@@ -21,7 +21,7 @@ pub(super) fn add_rescues(
                 Some(si) => a.slot_ap_fat_by_idx(si),
                 None => a.slot_ap_fat(SSID_ROTATION, 4, 25),
             };
-            if a.ap >= rot_ap_c && (!a.uses_fatigue() || a.fat + rot_fat_c <= a.fat_max) {
+            if a.ap >= rot_ap_c && a.can_afford_skill_fat(rot_fat_c) {
                 let mut items: Vec<(f32, i16, i16)> = Vec::new();
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, slot_opt, SSID_ROTATION, au) { continue; }
@@ -84,7 +84,7 @@ pub(super) fn add_rescues(
         let f_slot_opt = a.find_skill_slot_idx(SSID_BGP_FEINT);
         let (f_ap_c, f_fat_c) = a.slot_ap_fat(SSID_BGP_FEINT, 3, 15);
         let (f_rmin_c, f_rmax_c) = a.slot_range(SSID_BGP_FEINT, 1, 2);
-        if a.ap >= f_ap_c && (!a.uses_fatigue() || a.fat + f_fat_c <= a.fat_max) {
+        if a.ap >= f_ap_c && a.can_afford_skill_fat(f_fat_c) {
             let mut f_items: Vec<(f32, i16, i16)> = Vec::new();
             for au in 0..b.n_actors {
                 if au == uid || !b.is_root_skill_target_ok(uid, f_slot_opt, SSID_BGP_FEINT, au) { continue; }
@@ -139,7 +139,7 @@ pub(super) fn add_rescues(
             } else {
                 a.adjust_dynamic_skill_ap_fat(None, SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
             };
-            if a.ap >= sh_ap && (!a.uses_fatigue() || a.fat + sh_fat <= a.fat_max) {
+            if a.ap >= sh_ap && a.can_afford_skill_fat(sh_fat) {
                 push_cand_dedup(
                     alts,
                     CandidateAction::with_slot(DYNAMIC_DUO_SHUFFLE_KIND, sh_slot, al.tile, au as i16, 88),
@@ -185,7 +185,7 @@ pub(super) fn add_rescues(
     let (cov_ap_c, cov_fat_c) = a.slot_ap_fat(SSID_COVER_ALLY, 4, 20);
     if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_COVER_ALLY)
         && a.hp_pct() >= 0.55 && a.ap >= cov_ap_c
-        && (!a.uses_fatigue() || a.fat + cov_fat_c <= a.fat_max)
+        && a.can_afford_skill_fat(cov_fat_c)
     {
         let mut items: Vec<(f32, i16, i16)> = Vec::new();
         for d in 0..6 {
@@ -224,7 +224,7 @@ pub(super) fn add_rescues(
     let (fw_ap_c, fw_fat_c) = a.slot_ap_fat(SSID_FOOTWORK, 3, 20);
     if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_FOOTWORK)
         && melee_1tile_needs_footwork_escape(&a, my_zoc)
-        && a.ap >= fw_ap_c && (!a.uses_fatigue() || a.fat + fw_fat_c <= a.fat_max)
+        && a.ap >= fw_ap_c && a.can_afford_skill_fat(fw_fat_c)
     {
         let mut items: Vec<(f32, i16)> = Vec::new();
         for d in 0..6 {
@@ -424,7 +424,7 @@ pub(super) fn add_wait_and_stances(
     if a.disarm_turns == 0 {
         // 38. 3-tile dist-1 melee arc (`swing` / `rf_cleaving_swing` / `shatter` / `sweep`, zero friendly fire)
         let (sw_slots, n_sw_slots) = a.matching_skill_slot_indices(&[SSID_AOE_SWEEP]);
-        let sw_legacy = n_sw_slots == 0 && (a.skills & SK_AOE_SWEEP) != 0 && a.n_skill_slots == 0;
+        let sw_legacy = n_sw_slots == 0 && (a.skills & SK_AOE_SWEEP) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0;
         if !a.is_ranged() && (n_sw_slots > 0 || sw_legacy) {
             let iter_n = if n_sw_slots > 0 { n_sw_slots } else { 1 };
             let min_hits: usize = if is_wide_enum { 1 } else { 2 };
@@ -438,7 +438,7 @@ pub(super) fn add_wait_and_stances(
                     Some(si) => a.slot_ap_fat_by_idx(si),
                     None => a.slot_ap_fat(SSID_AOE_SWEEP, 6, 28),
                 };
-                if a.ap >= aoe_sw_ap && (!a.uses_fatigue() || a.fat + aoe_sw_fat <= a.fat_max) {
+                if a.ap >= aoe_sw_ap && a.can_afford_skill_fat(aoe_sw_fat) {
                     let mut sw_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
@@ -476,7 +476,7 @@ pub(super) fn add_wait_and_stances(
             let ds_slot_opt = a.find_skill_slot_idx(SSID_DEVASTATING_SWEEP);
             let ds_slot = ds_slot_opt.map_or(-1, |i| i as i8);
             let (ds_ap, ds_fat) = a.slot_ap_fat(SSID_DEVASTATING_SWEEP, 6, 35);
-            if a.ap >= ds_ap && (!a.uses_fatigue() || a.fat + ds_fat <= a.fat_max) {
+            if a.ap >= ds_ap && a.can_afford_skill_fat(ds_fat) {
                 let mut ds_items: Vec<(f32, i16, i16)> = Vec::new();
                 for d0 in 0..6 {
                     let aim = b.map.neighbors[a.tile as usize][d0];
@@ -516,7 +516,7 @@ pub(super) fn add_wait_and_stances(
                     Some(si) => a.slot_ap_fat_by_idx(si),
                     None => a.slot_ap_fat(SSID_AOE_SPLIT, 6, 28),
                 };
-                if a.ap >= aoe_sp_ap && (!a.uses_fatigue() || a.fat + aoe_sp_fat <= a.fat_max) {
+                if a.ap >= aoe_sp_ap && a.can_afford_skill_fat(aoe_sp_fat) {
                     let mut sp_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for d0 in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][d0];
@@ -540,7 +540,7 @@ pub(super) fn add_wait_and_stances(
         }
         // 40. Dist-2 `reap` 3-hex arc (`SSID_AOE_REAP`, separated from `swing` and `thresh`!)
         let (rp_slots, n_rp_slots) = a.matching_skill_slot_indices(&[SSID_AOE_REAP]);
-        let rp_legacy = n_rp_slots == 0 && (a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) != 0 && a.n_skill_slots == 0;
+        let rp_legacy = n_rp_slots == 0 && (a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0;
         if !a.is_ranged() && (n_rp_slots > 0 || rp_legacy) {
             let iter_n = if n_rp_slots > 0 { n_rp_slots } else { 1 };
             let min_hits: usize = if is_wide_enum { 1 } else { 2 };
@@ -553,7 +553,7 @@ pub(super) fn add_wait_and_stances(
                     Some(si) => a.slot_ap_fat_by_idx(si),
                     None => a.slot_ap_fat(SSID_AOE_REAP, 6, 28),
                 };
-                if a.ap >= aoe_rp_ap && (!a.uses_fatigue() || a.fat + aoe_rp_fat <= a.fat_max) {
+                if a.ap >= aoe_rp_ap && a.can_afford_skill_fat(aoe_rp_fat) {
                     let mut rp_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                     for &fi in foes {
                         let aim = b.actors[fi].tile;
@@ -577,7 +577,7 @@ pub(super) fn add_wait_and_stances(
         }
         // 94. Dist-1 360-degree `thresh` / `round_swing` ring (`SSID_AOE_THRESH`, separated from `reap` & `swing`!)
         let (th_slots, n_th_slots) = a.matching_skill_slot_indices(&[SSID_AOE_THRESH]);
-        let th_legacy = n_th_slots == 0 && (a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) == 0 && a.n_skill_slots == 0;
+        let th_legacy = n_th_slots == 0 && (a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) == 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0;
         if !a.is_ranged() && (n_th_slots > 0 || th_legacy) {
             let iter_n = if n_th_slots > 0 { n_th_slots } else { 1 };
             let min_hits = if is_wide_enum { 1 } else { 2 };
@@ -590,7 +590,7 @@ pub(super) fn add_wait_and_stances(
                     Some(si) => a.slot_ap_fat_by_idx(si),
                     None => a.slot_ap_fat(SSID_AOE_THRESH, 6, 28),
                 };
-                if a.ap >= aoe_th_ap && (!a.uses_fatigue() || a.fat + aoe_th_fat <= a.fat_max) {
+                if a.ap >= aoe_th_ap && a.can_afford_skill_fat(aoe_th_fat) {
                     let (ring, nr) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
                     let (nf_hit, nal_hit, p_foe, _) = eval_aoe_tiles(b, side, &ring[..nr]);
                     if nal_hit == 0
@@ -614,7 +614,7 @@ pub(super) fn add_wait_and_stances(
             let ar_slot = a.find_skill_slot_idx(SSID_PALE_ARROW_RAIN).map_or(-1, |i| i as i8);
             let (ar_ap, ar_fat) = a.slot_ap_fat(SSID_PALE_ARROW_RAIN, 5, 25);
             let (ar_rmin, ar_rmax) = a.slot_range(SSID_PALE_ARROW_RAIN, 2, 7);
-            if a.ap >= ar_ap && (!a.uses_fatigue() || a.fat + ar_fat <= a.fat_max) {
+            if a.ap >= ar_ap && a.can_afford_skill_fat(ar_fat) {
                 let mut ar_items: Vec<(f32, i16, i16, usize)> = Vec::new();
                 let min_hits: usize = if is_wide_enum { 1 } else { 2 };
                 for &fi in foes {
@@ -652,7 +652,7 @@ pub(super) fn add_wait_and_stances(
         if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0
             && !a.is_live_slot_root_unusable(SSID_FIRE_HANDGONNE)
             && a.ap >= hg_ap_c
-            && (!a.uses_fatigue() || a.fat + hg_fat_c <= a.fat_max)
+            && a.can_afford_skill_fat(hg_fat_c)
         {
             let has_ta = (a.effects & EFF_TAKE_AIM) != 0;
             let mut hg_items: Vec<(f32, i16, i16, usize)> = Vec::new();
@@ -679,7 +679,7 @@ pub(super) fn add_wait_and_stances(
         let punc_slot_opt = a.find_skill_slot_idx(SSID_PUNCTURE);
         let (punc_ap_c, punc_fat_c) = a.slot_ap_fat(SSID_PUNCTURE, i16::from(a.puncture_ap), i16::from(a.puncture_fat));
         if (a.skills & SK_PUNCTURE) != 0 && !a.is_live_slot_root_unusable(SSID_PUNCTURE) && a.ap >= punc_ap_c
-            && (!a.uses_fatigue() || a.fat + punc_fat_c <= a.fat_max)
+            && a.can_afford_skill_fat(punc_fat_c)
         {
             let p_prof = puncture_profile(&a);
             let mut pu_items: Vec<(f32, i16)> = Vec::new();
@@ -720,7 +720,7 @@ pub(super) fn add_wait_and_stances(
         let rip_slot = a.find_skill_slot_idx(SSID_RIPOSTE).map_or(-1, |i| i as i8);
         let (rip_ap_c, rip_fat_c) = a.slot_ap_fat(SSID_RIPOSTE, 4, 25);
         if (a.skills & SK_RIPOSTE) != 0 && (a.effects & EFF_RIPOSTE) == 0 && a.ap >= rip_ap_c
-            && (!a.uses_fatigue() || a.fat + rip_fat_c <= a.fat_max)
+            && a.can_afford_skill_fat(rip_fat_c)
         {
             let (rip_ok, _, rip_exp_misses) = evaluate_riposte_window_rs(b, uid, foes);
             if rip_ok {
@@ -732,7 +732,7 @@ pub(super) fn add_wait_and_stances(
         let jc_slot = a.find_skill_slot_idx(SSID_SWORDMASTER_CHARGE).map_or(-1, |i| i as i8);
         let (jc_ap_c, jc_fat_c) = a.slot_ap_fat(SSID_SWORDMASTER_CHARGE, 5, 25);
         if (a.skills & SK_JUGGERNAUT_CHARGE) != 0 && my_zoc == 0 && !a.is_rooted()
-            && a.ap >= jc_ap_c && (!a.uses_fatigue() || a.fat + jc_fat_c <= a.fat_max)
+            && a.ap >= jc_ap_c && a.can_afford_skill_fat(jc_fat_c)
         {
             let mut jc_items: Vec<(f32, i16, i16)> = Vec::new();
             for d1 in 0..6 {

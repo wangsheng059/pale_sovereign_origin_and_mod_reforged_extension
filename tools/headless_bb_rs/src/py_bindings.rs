@@ -326,7 +326,7 @@ fn audit_wait_physics_rs(snap_json: &str) -> PyResult<String> {
     a.perks = PERK_DECISIVE;
     a.hp = 100; a.hp_max = 100;
     a.brav = 60;
-    a.r1_init_base = 100;
+    a.set_init_base(100.0);
     a.init = 100; a.base_init = 100;
     a.fat = 0; a.fat_max = 100;
     a.dmg_min = 40; a.dmg_max = 40;
@@ -3231,7 +3231,7 @@ fn audit_stage1_gen84_rs(snap_json: &str) -> PyResult<String> {
         orc.hp = 140; orc.hp_max = 140; orc.ap = 9; orc.ap_max = 9; orc.fat = 0; orc.fat_max = 120;
         orc.msk = 70; orc.r1_msk_unbaked = 70.0; orc.mdef = 0; orc.r1_mdef_unbaked = 0.0;
         orc.dmg_min = 40; orc.dmg_max = 55; orc.pri_ap = 4; orc.pri_max_r = 1; orc.brav = 70;
-        orc.morale = MORALE_STEADY; orc.init = 90; orc.base_init = 90; orc.r1_init_base = 90;
+        orc.morale = MORALE_STEADY; orc.init = 90; orc.base_init = 90; orc.set_init_base(90.0);
 
         let mut def = FlatActor::default();
         def.uid = 1; def.side = 0; def.orig_side = 0; def.tile = t0;
@@ -3241,7 +3241,7 @@ fn audit_stage1_gen84_rs(snap_json: &str) -> PyResult<String> {
         def.hp = 100; def.hp_max = 100; def.ap = 9; def.ap_max = 9; def.fat = 0; def.fat_max = 120;
         def.msk = 220; def.r1_msk_unbaked = 220.0; def.mdef = 15; def.r1_mdef_unbaked = 15.0;
         def.dmg_min = 40; def.dmg_max = 50; def.pri_ap = 4; def.pri_max_r = 1; def.sh_cond = 48;
-        def.morale = MORALE_STEADY; def.init = 100; def.base_init = 100; def.r1_init_base = 100;
+        def.morale = MORALE_STEADY; def.init = 100; def.base_init = 100; def.set_init_base(100.0);
 
         st.actors[0] = orc; st.actors[1] = def; st.n_actors = 2; st.init_actor_count = 2;
         st.occ_actor[t2 as usize] = 0; st.occ_actor[t0 as usize] = 1;

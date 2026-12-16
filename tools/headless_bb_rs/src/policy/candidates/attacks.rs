@@ -26,7 +26,7 @@ pub(super) fn add_special_attacks(
                 Some(si) => a.slot_range_by_idx(si, 1, 1),
                 None => a.slot_range(SSID_DECAPITATE, 1, 1),
             };
-            if a.ap >= dec_ap_c && (!a.uses_fatigue() || a.fat + dec_fat_c <= a.fat_max) {
+            if a.ap >= dec_ap_c && a.can_afford_skill_fat(dec_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
@@ -89,13 +89,13 @@ pub(super) fn add_special_attacks(
             && (a.skills & SK_RELOAD) != 0
             && a.ammo > 0
             && a.ap >= fire_ap_ta + rl_ap_ta
-            && (!a.uses_fatigue() || a.fat + fire_fat_ta + rl_fat_ta <= a.fat_max);
+            && a.can_afford_skill_fat(fire_fat_ta + rl_fat_ta);
         let ta_ap_fat_ok = if xbow_can_shoot_and_rl {
             a.ap >= ta_ap_c + fire_ap_ta + rl_ap_ta
-                && (!a.uses_fatigue() || a.fat + ta_fat_c + fire_fat_ta + rl_fat_ta <= a.fat_max)
+                && a.can_afford_skill_fat(ta_fat_c + fire_fat_ta + rl_fat_ta)
         } else {
             a.ap >= ta_ap_c + fire_ap_ta
-                && (!a.uses_fatigue() || a.fat + ta_fat_c + fire_fat_ta + fat_headroom_ta <= a.fat_max)
+                && a.can_afford_skill_fat(ta_fat_c + fire_fat_ta + fat_headroom_ta)
         };
         if ta_ap_fat_ok {
             let (f_min_r, f_max_r) = if is_fa_ta { (1, 3) } else { (pri_ta.min_r, pri_ta.max_r) };
@@ -144,7 +144,7 @@ pub(super) fn add_special_attacks(
                 Some(si) => a.slot_range_by_idx(si, 2, 8),
                 None => a.slot_range(SSID_AIMED_SHOT, 2, 8),
             };
-            if a.ap >= as_ap_c && (!a.uses_fatigue() || a.fat + as_fat_c <= a.fat_max) {
+            if a.ap >= as_ap_c && a.can_afford_skill_fat(as_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
@@ -188,7 +188,7 @@ pub(super) fn add_special_attacks(
                 Some(si) => a.slot_range_by_idx(si, 2, 7),
                 None => a.slot_range(SSID_ARROW_KNEE, 2, 7),
             };
-            if a.ap >= ak_ap_c && (!a.uses_fatigue() || a.fat + ak_fat_c <= a.fat_max) {
+            if a.ap >= ak_ap_c && a.can_afford_skill_fat(ak_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, slot_opt, SSID_ARROW_KNEE, fi) {
@@ -238,7 +238,7 @@ pub(super) fn add_weapon_attacks(
         && pri_slot_idx.map_or(true, |si| !a.is_live_slot_idx_root_unusable(si))
         && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
-        && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max)
+        && a.can_afford_skill_fat(pri.fat_cost)
         && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)))
     {
         let any_unsh_or_hvt_c = pri.is_ranged
@@ -462,7 +462,7 @@ pub(super) fn add_weapon_attacks(
                 && lunge_ok
                 && dev_cd_ok
                 && a.ap >= alt_p.ap_cost
-                && (!a.uses_fatigue() || a.fat + alt_p.fat_cost <= a.fat_max)
+                && a.can_afford_skill_fat(alt_p.fat_cost)
             {
                 let sf = alt_p.sec_flags;
                 let mut alt_items: Vec<(f32, i16)> = Vec::new();
@@ -579,7 +579,7 @@ pub(super) fn add_weapon_attacks(
     {
         let vb_slot_opt = a.find_skill_slot_idx(SSID_VAMPIRE_BITE);
         let vb_p = AttackProfile::vampire_bite_of(&a);
-        if a.ap >= vb_p.ap_cost && (!a.uses_fatigue() || a.fat + vb_p.fat_cost <= a.fat_max) {
+        if a.ap >= vb_p.ap_cost && a.can_afford_skill_fat(vb_p.fat_cost) {
             let mut vb_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, vb_slot_opt, SSID_VAMPIRE_BITE, fi) {
@@ -609,7 +609,7 @@ pub(super) fn add_weapon_attacks(
         {
             let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
             let (ss_rmin, ss_rmax) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
-            if a.ap >= ss_ap && (!a.uses_fatigue() || a.fat + ss_fat <= a.fat_max) {
+            if a.ap >= ss_ap && a.can_afford_skill_fat(ss_fat) {
                 let mut ss_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, ss_slot_opt, SSID_PALE_SOUL_STRIKE, fi) {
@@ -634,7 +634,7 @@ pub(super) fn add_weapon_attacks(
             let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
             let (sc_rmin, sc_rmax) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
             let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
-            if a.ap >= sc_ap && (!a.uses_fatigue() || a.fat + sc_fat <= a.fat_max) {
+            if a.ap >= sc_ap && a.can_afford_skill_fat(sc_fat) {
                 let mut sc_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, sc_slot_opt, SSID_PALE_SOUL_CHAIN, fi) {
@@ -660,7 +660,7 @@ pub(super) fn add_weapon_attacks(
             let sb_slot = sb_slot_opt.map_or(-1, |i| i as i8);
             let (sb_ap, sb_fat) = a.slot_ap_fat(SSID_PALE_SOUL_BIND, 4, 20);
             let (sb_rmin, sb_rmax) = a.slot_range(SSID_PALE_SOUL_BIND, 1, 99);
-            if a.ap >= sb_ap && (!a.uses_fatigue() || a.fat + sb_fat <= a.fat_max) {
+            if a.ap >= sb_ap && a.can_afford_skill_fat(sb_fat) {
                 let mut sb_items: Vec<(f32, i16)> = Vec::new();
                 for t in 0..b.map.n_tiles {
                     let cf = b.corpse_tile[t];

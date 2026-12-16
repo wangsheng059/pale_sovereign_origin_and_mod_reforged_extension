@@ -21,7 +21,7 @@ pub(super) fn try_attacks_and_walls(
         }
         let p_z = AttackProfile::from_secondary_slot(&a, a.skill_slots[idx], a.slot_dmg_meta[idx], Some(idx));
         let f_z = a.active_skill_fat_cost(p_z.fat_cost);
-        if a.ap >= p_z.ap_cost && (!a.uses_fatigue() || a.fat + f_z <= a.fat_max) {
+        if a.ap >= p_z.ap_cost && a.can_afford_skill_fat(f_z) {
             Some(p_z)
         } else {
             None
@@ -38,7 +38,7 @@ pub(super) fn try_attacks_and_walls(
                 }
                 let p_c = AttackProfile::from_secondary_slot(&a, sl, a.slot_dmg_meta[idx], Some(idx));
                 let f_c = a.active_skill_fat_cost(p_c.fat_cost);
-                if a.ap >= p_c.ap_cost && (!a.uses_fatigue() || a.fat + f_c <= a.fat_max) {
+                if a.ap >= p_c.ap_cost && a.can_afford_skill_fat(f_c) {
                     Some(p_c)
                 } else {
                     None
@@ -63,9 +63,10 @@ pub(super) fn try_attacks_and_walls(
         true
     } else {
         (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
+            && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || a.primary_attack_slot_idx().is_some())
             && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
             && a.ap >= pri.ap_cost
-            && (!a.uses_fatigue() || a.fat + pri_eff_fat <= a.fat_max)
+            && a.can_afford_skill_fat(pri_eff_fat)
             && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)))
     };
     let pri = active_pri;
@@ -98,7 +99,7 @@ pub(super) fn try_attacks_and_walls(
                     if t == a.tile || rg_s.best_steps[tu] != 1 || zoc_count_at(b, t, side) > 0 {
                         continue;
                     }
-                    if a.uses_fatigue() && a.fat + rg_s.best_fat[tu] + pri_eff_fat > a.fat_max {
+                    if !a.can_afford_skill_fat(rg_s.best_fat[tu] + pri_eff_fat) {
                         continue;
                     }
                     let t_lvl_s = b.map.levels[tu];
@@ -236,7 +237,7 @@ pub(super) fn try_attacks_and_walls(
                         if a.ap - rg_r2.best_ap[tu] < p_ap_t {
                             continue;
                         }
-                        if a.uses_fatigue() && a.fat + rg_r2.best_fat[tu] + a.active_skill_fat_cost(p_fat_t) > a.fat_max {
+                        if !a.can_afford_skill_fat(rg_r2.best_fat[tu] + a.active_skill_fat_cost(p_fat_t)) {
                             continue;
                         }
                         let t_adj_eng = has_adj_eng_ally_e(t);
@@ -297,6 +298,86 @@ pub(super) fn try_attacks_and_walls(
                             return Some(1);
                         }
                     }
+                }
+            }
+        }
+    }
+    // Standalone active `SSID_AOE_SWEEP` outside `can_use_pri` (#121/#122/#123):
+    // Unholds with only `actives.sweep` (no primary melee slot) sweep >= 1 foe,
+    // while 2H melee actors with a primary melee attack require >= 2 foes in a 0-ally arc.
+    if a.disarm_turns == 0 && !a.is_ranged() {
+        let (sw_slots, n_sw_slots) = a.matching_skill_slot_indices(&[SSID_AOE_SWEEP]);
+        let sw_legacy = n_sw_slots == 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0 && (a.skills & SK_AOE_SWEEP) != 0;
+        if n_sw_slots > 0 || sw_legacy {
+            let min_hits: usize = if can_use_pri { 2 } else { 1 };
+            let iter_n = if n_sw_slots > 0 { n_sw_slots } else { 1 };
+            let mut best_sweep: Option<(usize, f32, i16, i16, i8)> = None;
+            for k in 0..iter_n {
+                let slot_opt = if n_sw_slots > 0 { Some(sw_slots[k]) } else { None };
+                if let Some(si) = slot_opt {
+                    if a.is_live_slot_idx_root_unusable(si) {
+                        continue;
+                    }
+                }
+                let (aoe_ap, aoe_fat) = match slot_opt {
+                    Some(si) => a.slot_ap_fat_by_idx(si),
+                    None => a.slot_ap_fat(SSID_AOE_SWEEP, 6, 28),
+                };
+                if a.ap < aoe_ap || !a.can_afford_skill_fat(aoe_fat) {
+                    continue;
+                }
+                let s_idx = slot_opt.map_or(-1, |i| i as i8);
+                for d0 in 0..6 {
+                    let aim = b.map.neighbors[a.tile as usize][d0];
+                    if aim < 0
+                        || b.occ_actor[aim as usize] < 0
+                        || (b.map.levels[a.tile as usize] - b.map.levels[aim as usize]).abs() > 1
+                    {
+                        continue;
+                    }
+                    let aim_occ = b.occ_actor[aim as usize] as usize;
+                    let aim_a = &b.actors[aim_occ];
+                    if !aim_a.alive() || aim_a.non_combatant() || aim_a.side == side {
+                        continue;
+                    }
+                    if !b.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
+                        continue;
+                    }
+                    let (arc, na) = aoe_swing_tiles(&b.map, a.tile, aim);
+                    let (nf_hit, nal_hit, p_foe, tsc) = eval_aoe_tiles(b, side, &arc[..na]);
+                    if nf_hit < min_hits
+                        || nal_hit > 0
+                        || aoe_has_unsafe_riposte_rs(b, uid, &arc[..na], aoe_ap, aoe_fat)
+                    {
+                        continue;
+                    }
+                    let better = match best_sweep {
+                        None => true,
+                        Some((bn, btsc, baim, _, _)) => {
+                            nf_hit > bn
+                                || (nf_hit == bn
+                                    && match tsc.total_cmp(&btsc) {
+                                        std::cmp::Ordering::Greater => true,
+                                        std::cmp::Ordering::Less => false,
+                                        std::cmp::Ordering::Equal => aim < baim,
+                                    })
+                        }
+                    };
+                    if better {
+                        best_sweep = Some((nf_hit, tsc, aim, p_foe, s_idx));
+                    }
+                }
+            }
+            if let Some((_, _, best_aim, best_p_foe, s_idx)) = best_sweep {
+                super::record_regime_probe(CandidateAction::with_slot(
+                    AOE_SWING_KIND,
+                    s_idx,
+                    best_aim,
+                    best_p_foe,
+                    100,
+                ));
+                if crate::policy::execution::try_execute_aoe_kind(b, uid, AOE_SWING_KIND, s_idx, best_aim) {
+                    return Some(1);
                 }
             }
         }
@@ -460,46 +541,6 @@ pub(super) fn try_attacks_and_walls(
             }
         }
         if let Some(ti) = best_ti {
-            // Check 3-tile AoE sweep for Unholds / 2H Hammer when >=2 adjacent foes
-            if (a.skills & SK_AOE_SWEEP) != 0 && !pri.is_ranged && a.ap >= pri.ap_cost {
-                let mut adj_foes = [0usize; 6];
-                let mut na = 0usize;
-                for &fi in foes {
-                    if b.map.tile_dist(a.tile, b.actors[fi].tile) == 1 && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[fi].tile as usize]).abs() <= 1 {
-                        adj_foes[na] = fi;
-                        na += 1;
-                        if na >= 3 { break; }
-                    }
-                }
-                if na >= 2 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
-                    let mut p_aoe = pri;
-                    p_aoe.is_aoe = true;
-                    p_aoe.fat_cost = 25;
-                    let aoe_rip_unsafe = adj_foes[..na].iter().any(|&efi| riposte_counter_risk_rs(b, uid, efi, a.tile, &p_aoe).0);
-                    if !aoe_rip_unsafe {
-                        if let Some((_, dm)) = a.find_skill_slot_with_meta(SSID_AOE_SWEEP) {
-                            p_aoe.dmg_meta = dm;
-                            p_aoe.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
-                        }
-                        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
-                        execute_attack(b, uid, adj_foes[0], &p_aoe);
-                        for &extra_fi in &adj_foes[1..na] {
-                            if b.actors[uid].alive() && b.actors[extra_fi].alive() {
-                                let mut p_free = p_aoe;
-                                p_free.ap_cost = 0;
-                                p_free.fat_cost = 0;
-                                p_free.later_hit = true;
-                                execute_attack(b, uid, extra_fi, &p_free);
-                            }
-                        }
-                        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
-                        if b.death_burst_defer_depth == 0 {
-                            flush_pending_death_bursts(b);
-                        }
-                        return Some(1);
-                    }
-                }
-            }
             // Gen 88 Round 6 (#88): prefer `rf_great_cleave` / `rf_heavy_cleave` when it deals strictly higher damage or bleed execution!
             if let Some(p_clv) = r6_cleave_prof {
                 let d_ti = b.map.tile_dist(a.tile, b.actors[ti].tile);
@@ -531,10 +572,10 @@ pub(super) fn try_attacks_and_walls(
             // raise Shieldwall if shielded & affordable, otherwise Wait (Phase 1) or cleanly Hold/Pass (Phase 2).
             let skip_sw_rip = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
             if !skip_sw_rip && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
-                && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max)
+                && a.ap >= sw_ap_s && a.can_afford_skill_fat(sw_fat_s)
             {
                 b.actors[uid].ap -= sw_ap_s;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(sw_fat_s);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
                 return Some(1);
@@ -557,7 +598,7 @@ pub(super) fn try_attacks_and_walls(
     let skip_sw_g83_eg = (b.g83_tac_mask & 4) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
         && (foes.len() <= 2 || (b.round >= 16 && foes.len() <= 3)) && a.hp_pct() >= 0.48
         && a.uses_fatigue() && a.fat + sw_fat_s + 18 > a.fat_max;
-    if !skip_sw_vs_unhold && !skip_sw_g83_eg && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max) {
+    if !skip_sw_vs_unhold && !skip_sw_g83_eg && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && a.can_afford_skill_fat(sw_fat_s) {
         let (sw_imm_m, sw_in_rng_s) = if a.side == 0 && my_zoc == 0 {
             shieldwall_precontact_threat(b, uid, foes)
         } else {
@@ -567,7 +608,7 @@ pub(super) fn try_attacks_and_walls(
             ((a.flags & FL_SKELETON) != 0 && min_ed <= 4)
             || ((a.flags & FL_SKELETON) == 0
                 && (my_zoc >= 1 || min_ed == 3 || (min_ed == 2 && a.ap < 2 + pri.ap_cost))
-                && (!a.uses_fatigue() || a.fat + sw_fat_s + 12 <= a.fat_max))
+                && a.can_afford_skill_fat(sw_fat_s + 12))
         );
         let low_val_sw = a.side == 0 && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
         let player_live_sw = a.side == 0 && !low_val_sw && (
@@ -575,11 +616,11 @@ pub(super) fn try_attacks_and_walls(
             || (my_zoc == 1 && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
             || (my_zoc == 0
                 && (sw_in_rng_s >= 3 || (b.round >= 2 && sw_imm_m && a.hp_pct() < 0.80))
-                && (!a.uses_fatigue() || a.fat + sw_fat_s + 20 <= a.fat_max))
+                && a.can_afford_skill_fat(sw_fat_s + 20))
         );
         if enemy_phalanx_sw || player_live_sw || (a.side == 1 && my_zoc >= 1) {
             b.actors[uid].ap -= sw_ap_s;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(sw_fat_s);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SHIELDWALL;
             return Some(1);
@@ -587,7 +628,7 @@ pub(super) fn try_attacks_and_walls(
     }
     let (spw_ap, spw_fat) = a.slot_ap_fat(SSID_SPEARWALL, 4, 30);
     if (a.skills & SK_SPEARWALL) != 0 && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0 && a.ap >= spw_ap
-        && (!a.uses_fatigue() || a.fat + spw_fat <= a.fat_max)
+        && a.can_afford_skill_fat(spw_fat)
     {
         let spw = evaluate_spearwall_potential_rs(b, uid);
         let spw_ok = if a.side == 0 {
@@ -603,7 +644,7 @@ pub(super) fn try_attacks_and_walls(
                 && min_ed <= 3
                 && (spw.unscreened_total >= 2
                     || (spw.engaged_allies_pre == 0 && spw.unscreened_dist2 >= 1 && spw.has_charger_or_beast_threat))
-                && (!a.uses_fatigue() || a.fat + spw_fat + 10 <= a.fat_max)
+                && a.can_afford_skill_fat(spw_fat + 10)
         } else {
             spw.open_facing_hexes >= 1
                 && spw.unscreened_total >= 1
@@ -613,7 +654,7 @@ pub(super) fn try_attacks_and_walls(
         };
         if spw_ok {
             b.actors[uid].ap -= spw_ap;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + spw_fat).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(spw_fat);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SPEARWALL;
             return Some(1);

@@ -75,6 +75,15 @@ pub const RALLY_KIND: u8 = 93;
 pub const PALE_CORPSE_SHOT_KIND: u8 = 95;
 pub const GRANT_NIGHT_VISION_KIND: u8 = 96;
 pub const AOE_THRESH_KIND: u8 = 94;
+// Gen 89 Block 0 (#126): `mod_undead_curse` 0.32.0 active skills (`actives.uc_*`)
+pub const UC_BLOOD_FLIGHT_KIND: u8 = 97;
+pub const UC_CONSUME_LIFE_KIND: u8 = 98;
+pub const UC_FUNERAL_SHROUDS_KIND: u8 = 99;
+pub const UC_INFECT_CORPSE_KIND: u8 = 100;
+pub const UC_NECROSAVANT_BITE_KIND: u8 = 101;
+pub const UC_RAISE_DEAD_KIND: u8 = 102;
+pub const UC_SUMMON_MINION_KIND: u8 = 103;
+pub const UC_WAVE_OF_TERROR_KIND: u8 = 104;
 
 // Subtype constants for compact subtype-bearing kinds
 pub const SM_STANCE_HALF_SWORD: i16 = 1;
@@ -299,6 +308,14 @@ pub fn atomic_kind_name(kind: u8) -> &'static str {
         95 => "pale_corpse_shot",
         96 => "grant_night_vision",
         94 => "aoe_thresh",
+        97 => "uc_blood_flight",
+        98 => "uc_consume_life",
+        99 => "uc_funeral_shrouds",
+        100 => "uc_infect_corpse",
+        101 => "uc_necrosavant_bite",
+        102 => "uc_raise_dead",
+        103 => "uc_summon_minion",
+        104 => "uc_wave_of_terror",
         _ => "base",
     }
 }

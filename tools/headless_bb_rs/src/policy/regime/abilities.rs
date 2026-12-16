@@ -15,7 +15,7 @@ pub(super) fn try_mentor_skills(
         } else {
             a.slot_ap_fat(SSID_UNLEASH_PET, 4, 0)
         };
-        if a.ap >= u_ap && (!a.uses_fatigue() || a.fat + u_fat <= a.fat_max) {
+        if a.ap >= u_ap && a.can_afford_skill_fat(u_fat) {
             let mut best_lt: i16 = -1;
             let mut best_ed = 99i32;
             for d in 0..6 {
@@ -38,9 +38,7 @@ pub(super) fn try_mentor_skills(
             if best_lt >= 0 && crate::policy::spawn_pet_from_profile(b, uid, best_lt) {
                 b.lich_deployed = 1;
                 b.actors[uid].ap -= u_ap;
-                if b.actors[uid].uses_fatigue() {
-                    b.actors[uid].fat = (b.actors[uid].fat + u_fat).min(b.actors[uid].fat_max);
-                }
+                b.actors[uid].spend_skill_fat(u_fat);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].skills &= !SK_UNLEASH_LICH;
                 b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
@@ -80,7 +78,7 @@ pub(super) fn try_mentor_skills(
         && !a.is_live_slot_root_unusable(SSID_CORPSE_EXPLOSION)
         && (a.has_skill_slot(SSID_CORPSE_EXPLOSION) || (a.flags2 & FL2_LIVE_SKILLS) == 0)
         && a.ap >= ce_ap_s
-        && (!a.uses_fatigue() || a.fat + ce_fat_s <= a.fat_max)
+        && a.can_afford_skill_fat(ce_fat_s)
     {
         let w_s = a.effective_necro_will() as f32;
         let mut best_ct: i16 = -1;
@@ -131,7 +129,7 @@ pub(super) fn try_mentor_skills(
             let (ra, rf) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 5, 20);
             (ra, rf, 9i32)
         };
-        if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
+        if a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
             let mut best_rt: i16 = -1;
             let mut best_rv = -1i32;
             for t in 0..b.map.n_tiles {
@@ -205,7 +203,7 @@ pub(super) fn try_mentor_skills(
     if (a.skills & SK_FLESH_REFORGE) != 0
         && !a.is_live_slot_root_unusable(SSID_FLESH_REFORGE)
         && a.ap >= rf_ap
-        && (!a.uses_fatigue() || a.fat + rf_fat <= a.fat_max)
+        && a.can_afford_skill_fat(rf_fat)
     {
         let mut best_ht: Option<usize> = None;
         let mut best_sc = -1.0f32;
@@ -236,7 +234,7 @@ pub(super) fn try_mentor_skills(
     // 5g. Pale Mentor: Curse of Ages (Gen 88 #18: 6/24 [5/18], r=1..7 [8], 7-hex AoE over any legal center tile, refreshable)
     let (cu_ap_s, cu_fat_s) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin_s, cu_rmax_s) = a.slot_range(SSID_CURSE_AGES, 1, 7);
-    if (a.skills & SK_CURSE_AGES) != 0 && a.ap >= cu_ap_s && (!a.uses_fatigue() || a.fat + cu_fat_s <= a.fat_max) {
+    if (a.skills & SK_CURSE_AGES) != 0 && a.ap >= cu_ap_s && a.can_afford_skill_fat(cu_fat_s) {
         let cu_slot_opt = a.find_skill_slot_idx(SSID_CURSE_AGES);
         let centers = score_curse_of_ages_centers(b, uid, foes, cu_slot_opt, cu_rmin_s, cu_rmax_s, 0.45, 0.10);
         if let Some(&(best_cs, best_ct, _)) = centers.first() {
@@ -249,14 +247,14 @@ pub(super) fn try_mentor_skills(
     // 5h. Pale Mentor: Necro Infusion (Gen 88 #19: 4/12 [3/9], r=1..8, heal+fat restore, refreshable) vs Possess Undead
     let (inf_ap_s, inf_fat_s) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
     let (inf_rmin_s, inf_rmax_s) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
-    let can_inf_now = (a.skills & SK_INFUSE) != 0 && a.ap >= inf_ap_s && (!a.uses_fatigue() || a.fat + inf_fat_s <= a.fat_max);
+    let can_inf_now = (a.skills & SK_INFUSE) != 0 && a.ap >= inf_ap_s && a.can_afford_skill_fat(inf_fat_s);
     let pos_slot_opt = a.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
     let (pos_ap_s, pos_fat_s) = a.necro_spell_ap_fat(SSID_POSSESS_UNDEAD, 2, a.possess_ap, a.possess_fat);
     let pos_rng_s = (a.possess_range as i32).max(1);
     let can_pos_now = (a.skills & SK_POSSESS) != 0
         && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         && a.ap >= pos_ap_s
-        && (!a.uses_fatigue() || a.fat + pos_fat_s <= a.fat_max);
+        && a.can_afford_skill_fat(pos_fat_s);
     if can_inf_now || can_pos_now {
         let mut best_inf: Option<usize> = None;
         let mut best_inf_sc = 0.0f32;
@@ -336,7 +334,7 @@ pub(super) fn try_rescues_and_oath_skills(
             return Some(1);
         }
     }
-    if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) && (a.is_ranged() || a.is_chief() || (!a.has_shield() && a.hp_pct() < 0.42)) {
+    if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= 3 && a.can_afford_skill_fat(20) && (a.is_ranged() || a.is_chief() || (!a.has_shield() && a.hp_pct() < 0.42)) {
         let mut best_fw: i16 = -1;
         let mut best_ed = -1i32;
         for d in 0..6 {
@@ -355,7 +353,7 @@ pub(super) fn try_rescues_and_oath_skills(
             return Some(1);
         }
     }
-    if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) && (a.has_shield() || a.hp_pct() >= 0.60) {
+    if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && a.ap >= 4 && a.can_afford_skill_fat(25) && (a.has_shield() || a.hp_pct() >= 0.60) {
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
@@ -368,7 +366,7 @@ pub(super) fn try_rescues_and_oath_skills(
                         let t_me = a.tile;
                         let t_al = al.tile;
                         b.actors[uid].ap -= 4;
-                        if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 25).min(b.actors[uid].fat_max); }
+                        b.actors[uid].spend_skill_fat(25);
                         b.actors[uid].used_skill = 1;
                         b.actors[uid].tile = t_al;
                         b.actors[au].tile = t_me;
@@ -386,7 +384,7 @@ pub(super) fn try_rescues_and_oath_skills(
     let (rot_ap_s, rot_fat_s) = a.slot_ap_fat(SSID_ROTATION, 4, 25);
     if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_ROTATION)
         && my_zoc >= 1 && (a.is_ranged() || a.is_chief())
-        && a.ap >= rot_ap_s && (!a.uses_fatigue() || a.fat + rot_fat_s <= a.fat_max)
+        && a.ap >= rot_ap_s && a.can_afford_skill_fat(rot_fat_s)
     {
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
@@ -404,7 +402,7 @@ pub(super) fn try_rescues_and_oath_skills(
                     let t_me = a.tile;
                     let t_al = al.tile;
                     b.actors[uid].ap -= rot_ap_s;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + rot_fat_s).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(rot_fat_s);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
@@ -420,7 +418,7 @@ pub(super) fn try_rescues_and_oath_skills(
     }
     let cover_fat = a.active_skill_fat_cost(20);
     if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && a.hp_pct() >= 0.55
-        && a.ap >= 4 && (!a.uses_fatigue() || a.fat + cover_fat + 15 <= a.fat_max) {
+        && a.ap >= 4 && a.can_afford_skill_fat(cover_fat + 15) {
         let pri_c = AttackProfile::primary_of(&a);
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
@@ -453,7 +451,7 @@ pub(super) fn try_rescues_and_oath_skills(
     // 5j. Bow `rf_arrow_to_the_knee` (Gen 88 #21: 4 AP / 20 Fat, hit -10, dist_pen -4, 1.0x dmg, no stagger, leg-immune gate)
     let (ak_ap_s, ak_fat_s) = a.slot_ap_fat(SSID_ARROW_KNEE, 4, 20);
     let (ak_rmin_s, ak_rmax_s) = a.slot_range(SSID_ARROW_KNEE, 2, 7);
-    if (a.skills & SK_ARROW_KNEE) != 0 && my_zoc == 0 && has_usable_ammo(&a) && a.ap >= ak_ap_s && (!a.uses_fatigue() || a.fat + ak_fat_s <= a.fat_max) {
+    if (a.skills & SK_ARROW_KNEE) != 0 && my_zoc == 0 && has_usable_ammo(&a) && a.ap >= ak_ap_s && a.can_afford_skill_fat(ak_fat_s) {
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
@@ -483,7 +481,7 @@ pub(super) fn try_rescues_and_oath_skills(
         let (sc_ap_s, sc_fat_s) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
         let (sc_rmin_s, sc_rmax_s) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
         let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
-        if a.ap >= sc_ap_s && (!a.uses_fatigue() || a.fat + sc_fat_s <= a.fat_max) {
+        if a.ap >= sc_ap_s && a.can_afford_skill_fat(sc_fat_s) {
             let mut best_sc_t: Option<usize> = None;
             let mut best_sc_v = 0.0f32;
             for &fi in foes {
@@ -503,7 +501,7 @@ pub(super) fn try_rescues_and_oath_skills(
     }
     if (a.skills & SK_PALE_SOUL_BIND) != 0 && b.soul_bind_avail != 0 && b.soul_bind_used == 0 && b.n_actors < MAX_ACTORS {
         let (sb_ap_s, sb_fat_s) = a.slot_ap_fat(SSID_PALE_SOUL_BIND, 4, 20);
-        if a.ap >= sb_ap_s && (!a.uses_fatigue() || a.fat + sb_fat_s <= a.fat_max) {
+        if a.ap >= sb_ap_s && a.can_afford_skill_fat(sb_fat_s) {
             let mut best_bt: i16 = -1;
             let mut best_bv = -1i32;
             for t in 0..b.map.n_tiles {
@@ -535,7 +533,7 @@ pub(super) fn try_rescues_and_oath_skills(
     if (a.skills & SK_PALE_SOUL_STRIKE) != 0 && a.disarm_turns == 0 {
         let (ss_ap_s, ss_fat_s) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
         let (ss_rmin_s, ss_rmax_s) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
-        if a.ap >= ss_ap_s && (!a.uses_fatigue() || a.fat + ss_fat_s <= a.fat_max) {
+        if a.ap >= ss_ap_s && a.can_afford_skill_fat(ss_fat_s) {
             for &fi in foes {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
@@ -556,7 +554,7 @@ pub(super) fn try_rescues_and_oath_skills(
     {
         let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], 2);
         let pri_ap_ps = (a.pri_ap as i16).max(4);
-        if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
+        if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
             for d in 0..6 {
                 let nb = b.map.neighbors[a.tile as usize][d];
                 if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0
@@ -568,7 +566,7 @@ pub(super) fn try_rescues_and_oath_skills(
                         uid,
                         nb,
                         a.ap - ps_ap,
-                        if a.uses_fatigue() { (a.fat_max - (a.fat + ps_fat)).max(0) } else { 999 },
+                        if a.is_uc_deathless() { (a.fat_max - (a.fat + ps_fat) - 1).max(0) } else if a.uses_fatigue() { (a.fat_max - (a.fat + ps_fat)).max(0) } else { 999 },
                         pri_ap_ps,
                         foes,
                         false,

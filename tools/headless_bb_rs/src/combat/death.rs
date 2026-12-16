@@ -4,7 +4,7 @@ use super::morale::check_morale_dir;
 use super::ghost::try_ghost_reform;
 use super::effects::{
     check_command_link_pain_trigger, clear_cover_ally_link, clear_sanguine_curse_link,
-    trigger_nine_lives_if_eligible,
+    trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
 };
 use crate::state::*;
 
@@ -54,8 +54,13 @@ pub fn try_command_link_share_death(
         return false;
     };
     let share = ((inflicted_hp_dmg.max(1) + 1) / 2) as i16;
-    b.actors[sharer_uid].hp = (b.actors[sharer_uid].hp - share).max(1);
-    b.actors[victim_uid].hp = 1;
+    let max_take = (b.actors[sharer_uid].hp - 1).max(0);
+    b.actors[sharer_uid].apply_hp_damage_uc_aware(share.min(max_take));
+    if b.actors[victim_uid].is_uc_deathless() {
+        b.actors[victim_uid].set_uc_pool_pct(0.0);
+    } else {
+        b.actors[victim_uid].hp = 1;
+    }
     b.actors[victim_uid].cmd_share_used = 1;
     true
 }
@@ -75,16 +80,26 @@ pub fn apply_corpse_blast_stage(
     let caster_side = b.actors[caster_uid].side;
     let is_head = b.rng.randint(1, 100) <= 25;
     let tgt = &b.actors[tgt_uid];
-    let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
-    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
+    let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
+    let cur_arm = if mummy_cov {
+        tgt.uc_mummy_shell[usize::from(is_head)].max(0) as f32
+    } else if is_head {
+        tgt.head_arm as f32
+    } else {
+        tgt.body_arm as f32
+    };
+    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32 + (tgt.uc_mummy_wraps_armor() as f32);
 
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
+    if mummy_cov {
+        ob_tot *= 0.75;
+    }
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
         ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
-    if (tgt.perks & PERK_NIMBLE) != 0 {
+    if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
         ob_reg *= tgt.nimble_hp;
         ob_arm *= tgt.nimble_arm;
     }
@@ -119,7 +134,10 @@ pub fn apply_corpse_blast_stage(
         0
     };
 
-    if is_head {
+    if mummy_cov {
+        let pi = usize::from(is_head);
+        b.actors[tgt_uid].uc_mummy_shell[pi] = (b.actors[tgt_uid].uc_mummy_shell[pi] as i32 - arm_loss).max(0) as i16;
+    } else if is_head {
         b.actors[tgt_uid].head_arm = (b.actors[tgt_uid].head_arm as i32 - arm_loss).max(0) as i16;
     } else {
         b.actors[tgt_uid].body_arm = (b.actors[tgt_uid].body_arm as i32 - arm_loss).max(0) as i16;
@@ -139,7 +157,7 @@ pub fn apply_corpse_blast_stage(
         }
     }
     if hp_dmg > 0 {
-        b.actors[tgt_uid].hp -= hp_dmg as i16;
+        b.actors[tgt_uid].apply_hp_damage_uc_aware(hp_dmg as i16);
     }
     let total_eff = hp_dmg + arm_loss + extra_decay_loss;
     if caster_side == 0 {
@@ -151,8 +169,14 @@ pub fn apply_corpse_blast_stage(
         try_ghost_reform(&mut b.actors[tgt_uid]);
         if b.actors[tgt_uid].hp <= 0 && (b.actors[tgt_uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[tgt_uid].unlife_used == 0 {
             b.actors[tgt_uid].unlife_used = 1;
-            b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            if b.actors[tgt_uid].is_uc_deathless() {
+                b.actors[tgt_uid].set_uc_pool_pct(0.30);
+            } else {
+                b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            }
         } else if trigger_nine_lives_if_eligible(b, tgt_uid) {
+        } else if try_uc_rise_from_bones(b, tgt_uid) {
+        } else if try_uc_deferred_death(b, tgt_uid) {
         }
         let saved_by_share = if b.actors[tgt_uid].hp <= 0 {
             try_command_link_share_death(b, tgt_uid, hp_dmg)
@@ -275,8 +299,14 @@ pub fn apply_gods_gaze_on_kill(b: &mut FlatBattleState, k: usize, roll_1_to_4: u
             b.actors[k].gods_gaze_new_move_stacks = b.actors[k].gods_gaze_new_move_stacks.saturating_add(1);
         }
         3 => {
-            b.actors[k].hp_max = b.actors[k].hp_max.saturating_add(20);
-            b.actors[k].hp = (b.actors[k].hp + 20).min(b.actors[k].hp_max);
+            if b.actors[k].is_uc_deathless() {
+                b.actors[k].fat_max = b.actors[k].fat_max.saturating_add(20);
+                b.actors[k].hp_max = b.actors[k].fat_max;
+                b.actors[k].hp = (b.actors[k].fat_max - b.actors[k].fat).max(1);
+            } else {
+                b.actors[k].hp_max = b.actors[k].hp_max.saturating_add(20);
+                b.actors[k].hp = (b.actors[k].hp + 20).min(b.actors[k].hp_max);
+            }
             // Live payloads clamp unequipped 0-max armor to sentinel `1` with `arm == 0`; only buff equipped armor slots.
             if b.actors[k].head_arm_max > 1 || b.actors[k].head_arm > 0 {
                 b.actors[k].head_arm_max = b.actors[k].head_arm_max.saturating_add(20);
@@ -320,13 +350,21 @@ pub fn on_actor_killed_ext(
         let killer = &mut b.actors[uid];
         if killer.side != v_side && killer.alive() {
             if killer.pale.followers & FOLLOWER_BLOOD != 0 {
-                killer.hp = (killer.hp + 10).min(killer.hp_max);
-                killer.fat = (killer.fat - 8).max(0);
+                if killer.is_uc_deathless() {
+                    killer.heal_hp_uc_aware(10);
+                } else {
+                    killer.hp = (killer.hp + 10).min(killer.hp_max);
+                    killer.fat = (killer.fat - 8).max(0);
+                }
             }
             if killer.pale.followers & FOLLOWER_BLOOD_FEAST != 0 {
                 killer.pale.followers &= !FOLLOWER_BLOOD_FEAST;
-                killer.hp = (killer.hp + 20).min(killer.hp_max);
-                killer.fat = (killer.fat - 10).max(0);
+                if killer.is_uc_deathless() {
+                    killer.heal_hp_uc_aware(20);
+                } else {
+                    killer.hp = (killer.hp + 20).min(killer.hp_max);
+                    killer.fat = (killer.fat - 10).max(0);
+                }
             }
         }
     }
@@ -510,12 +548,30 @@ pub fn on_actor_killed_ext(
             if (b.actors[ku].perks & PERK_BATTLE_FLOW) != 0 && b.actors[ku].battle_flow_spent == 0 && b.actors[ku].uses_fatigue() {
                 b.actors[ku].battle_flow_spent = 1;
                 let rec = ((b.actors[ku].base_stamina as f32) * 0.10).round() as i16;
-                b.actors[ku].fat = (b.actors[ku].fat - rec).max(0);
+                if b.actors[ku].is_uc_deathless() {
+                    b.actors[ku].heal_hp_uc_aware(rec);
+                } else {
+                    b.actors[ku].fat = (b.actors[ku].fat - rec).max(0);
+                }
             }
             if (b.actors[ku].perks & PERK_PALE_SOUL_SIPHON) != 0 {
-                b.actors[ku].hp = (b.actors[ku].hp + 20).min(b.actors[ku].hp_max);
-                if b.actors[ku].uses_fatigue() {
-                    b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
+                if b.actors[ku].is_uc_deathless() {
+                    b.actors[ku].heal_hp_uc_aware(20);
+                } else {
+                    b.actors[ku].hp = (b.actors[ku].hp + 20).min(b.actors[ku].hp_max);
+                    if b.actors[ku].uses_fatigue() {
+                        b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
+                    }
+                }
+            }
+            // Gen 89 (#126): `perk.uc_soul_harvest` (0..=3 charges) & `effects.uc_consume_life` primed kill restore (50% victim max HP)
+            if b.actors[ku].side != v_side {
+                if b.actors[ku].is_uc_deathless() && (b.actors[ku].uc_perks & UCPERK_SOUL_HARVEST) != 0 {
+                    b.actors[ku].uc_soul_charges = b.actors[ku].uc_soul_charges.saturating_add(1).min(3);
+                }
+                if (b.actors[ku].effects2 & EFF2_UC_CONSUME_PRIMED) != 0 {
+                    let heal = ((v_hp_max.max(1) as f32) * 0.50).round() as i16;
+                    b.actors[ku].heal_hp_uc_aware(heal);
                 }
             }
             // Exact Reforged `perk.rf_sanguinary` (#25: +3 AP on cleaver fatality, max 2/turn, max 1/attack skill!)

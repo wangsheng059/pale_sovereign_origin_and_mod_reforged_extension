@@ -22,14 +22,84 @@ pub(super) fn try_movement(
         ..
     } = *ctx;
 
+    let standing_in_fire = a.tile >= 0
+        && (a.tile as usize) < b.map.n_tiles
+        && (a.effects2 & EFF2_IMM_FIRE) == 0
+        && b.fire_tile_turns[a.tile as usize] > 0;
+    let enemy_has_corpse_user = foes.iter().any(|&fi| {
+        let e = &b.actors[fi];
+        (e.skills & (SK_RAISE_UNDEAD | SK_BGP_RAISE)) != 0
+            || (e.tac_abil_mask & TAC_MON_FEAST) != 0
+            || e.has_skill_slot(SSID_RAISE_UNDEAD)
+            || e.has_skill_slot(SSID_GRUESOME_FEAST)
+    });
+    let enemy_corpse_threat = |cf: u8| -> bool {
+        (cf & CORPSE_PRESENT) != 0
+            && (cf & CORPSE_GUARD) == 0
+            && ((cf & CORPSE_SELF_RES) != 0 || enemy_has_corpse_user)
+    };
+    let ally_has_necro = (0..b.n_actors).any(|j| {
+        let al = &b.actors[j];
+        al.alive()
+            && !al.non_combatant()
+            && al.side == side
+            && al.tile >= 0
+            && (al.is_pale_mentor()
+                || (al.skills & (SK_RAISE_UNDEAD | SK_BGP_RAISE | SK_CORPSE_EXP | SK_FLESH_REFORGE)) != 0)
+    });
+    // Pure tie-breaker only (-1.5 on destination tiles, never subtracted from cur_score).
+    let ally_corpse_tiebreak = |cf: u8| -> f32 {
+        if ally_has_necro
+            && !enemy_corpse_threat(cf)
+            && (cf & CORPSE_PRESENT) != 0
+            && (cf & (CORPSE_GUARD | CORPSE_SELF_RES)) == 0
+        {
+            1.5
+        } else {
+            0.0
+        }
+    };
+
     // 11. Tactical Movement (Chief safe-kite + melee/ranged movement with Rule #14 dz_melee/dz_ranged split + REGIME_ENEMY_AGGRO flanking/polearm snipe)
-    // Never walk while an active Spearwall/Shieldwall/Riposte stance is up (moving immediately cancels the stance!).
+    // Never walk while an active Spearwall/Shieldwall/Riposte stance is up unless stepping out of fire.
     if my_zoc == 0
         && !a.is_rooted()
-        && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
-        && a.ap >= 2
+        && ((a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 || standing_in_fire)
+        && (a.ap >= 2 || (standing_in_fire && a.ap >= 1))
     {
         if a.is_chief() {
+            // Immediate fire-tile escape for chief regardless of AP (1-3 AP) or `min_ed == 5`.
+            if standing_in_fire {
+                let rg = compute_reachable(b, uid, a.ap.min(6));
+                let mut best_t: i16 = -1;
+                let mut best_sc = f32::NEG_INFINITY;
+                for ri in 0..rg.n_reach {
+                    let t = rg.reachable[ri];
+                    let tu = t as usize;
+                    if t == a.tile || b.fire_tile_turns[tu] > 0 || zoc_count_at(b, t, side) > 0 {
+                        continue;
+                    }
+                    let mut nm = 99i32;
+                    for &fi in foes {
+                        nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile));
+                    }
+                    let sc = (nm.min(8) as f32) * 10.0
+                        + if nm >= 5 { 18.0 } else { 0.0 }
+                        + (b.map.levels[tu] as f32) * 2.0
+                        - (rg.best_ap[tu] as f32) * 0.5
+                        - ally_corpse_tiebreak(b.corpse_tile[tu]);
+                    if sc > best_sc {
+                        best_sc = sc;
+                        best_t = t;
+                    }
+                }
+                if best_t >= 0 {
+                    let bu = best_t as usize;
+                    if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
+                        return Some(1);
+                    }
+                }
+            }
             // Keep Pale Mentor safely back at dist 5..7 behind front line, AND follow 2-3 hexes behind an advancing melee squad!
             if min_ed <= 4 {
                 let rg = compute_reachable(b, uid, a.ap.min(6));
@@ -38,6 +108,7 @@ pub(super) fn try_movement(
                 for ri in 0..rg.n_reach {
                     let t = rg.reachable[ri];
                     if zoc_count_at(b, t, side) > 0 { continue; }
+                    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { continue; }
                     let mut nm = 99;
                     for &fi in foes { nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile)); }
                     if nm > best_d && nm <= 8 {
@@ -111,7 +182,9 @@ pub(super) fn try_movement(
                             let sc = ((cur_pack_d - nd_pack) as f32) * 14.0
                                 + if nd_pack >= 2 { 4.0 } else { 0.0 }
                                 + (b.map.levels[tu] as f32) * 2.0
-                                - (rg.best_ap[tu] as f32) * 0.5;
+                                - (rg.best_ap[tu] as f32) * 0.5
+                                - if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 { 28.0 } else { 0.0 }
+                                - ally_corpse_tiebreak(b.corpse_tile[tu]);
                             if sc > best_sc {
                                 best_sc = sc;
                                 best_t = t;
@@ -129,7 +202,7 @@ pub(super) fn try_movement(
         } else {
             let all_flee_unreach_s = n_active_foes == 0
                 && foes.iter().all(|&fi| is_unreachable_fleeing_foe(b, uid, fi));
-            if all_flee_unreach_s {
+            if all_flee_unreach_s && !standing_in_fire {
                 return Some(0);
             }
             let rg = compute_reachable(b, uid, a.ap);
@@ -276,7 +349,7 @@ pub(super) fn try_movement(
             } else {
                 (cur_lvl as f32) * if is_live_ranged_m { rng_lvl_w } else { 8.0 }
             };
-            let cur_score = if is_live_ranged_m {
+            let mut cur_score = if is_live_ranged_m {
                 let range_term = if let Some(dc) = cur_rng_clear_d {
                     46.0 - ((dc - rng_comfort_m).max(0) as f32) * 5.5 + if cur_is_row2_m { 16.0 } else { 0.0 }
                 } else if let Some(ds) = cur_rng_shot_d {
@@ -293,6 +366,9 @@ pub(super) fn try_movement(
             } else {
                 -((min_ed - ideal).abs() as f32) * 10.0 + cur_lvl_term + cur_lw_b - cur_aoe_r
             };
+            if standing_in_fire {
+                cur_score -= 26.0;
+            }
             let is_aggro = regime == REGIME_ENEMY_AGGRO;
             let (anc_tile_m, anc_cnt_m, _) = melee_formation_anchor_tile(b, uid, side);
             let cur_anc_d_m = if anc_tile_m >= 0 { b.map.tile_dist(a.tile, anc_tile_m) } else { 0 };
@@ -302,6 +378,9 @@ pub(super) fn try_movement(
 
             for ri in 0..rg.n_reach {
                 let t = rg.reachable[ri];
+                if t == a.tile {
+                    continue;
+                }
                 let tu = t as usize;
                 let ap_left = a.ap - rg.best_ap[tu];
                 // Split adjacent hostiles into melee ZoC (`dz_melee`) vs ranged targets (`dz_ranged`) per Rule #14!
@@ -455,12 +534,18 @@ pub(super) fn try_movement(
                 } else {
                     0.0
                 };
+                let fire_pen_m = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                    28.0
+                } else {
+                    0.0
+                };
+                let corpse_tb_m = ally_corpse_tiebreak(b.corpse_tile[tu]);
                 let sc = if is_live_ranged_m {
                     let dst_pin_pen = rng_threat_m.as_ref().map_or(0.0, |tm| tm.weighted_penalty(t));
                     let dst_is_row2 = is_safe_row2_m(t);
                     let dst_eng_d = min_eng_ally_dist_m(t);
                     // Prevent R1/midgame rear-hill over-retreat when under zero melee pin threat!
-                    if cur_rng_pin_pen <= 0.0 && nm > min_ed {
+                    if !standing_in_fire && cur_rng_pin_pen <= 0.0 && nm > min_ed {
                         if engaged_allies_m > 0 {
                             continue;
                         }
@@ -488,7 +573,8 @@ pub(super) fn try_movement(
                         && dst_pin_pen <= 0.0
                         && (dst_is_row2 || (dst_eng_d < cur_eng_ally_d_m && nm >= 3))
                         && (front_melee_d_m >= 99 || nm > front_melee_d_m);
-                    if cur_rng_pin_pen <= 0.0
+                    if !standing_in_fire
+                        && cur_rng_pin_pen <= 0.0
                         && cur_rng_shot_d.is_some()
                         && a.ap <= 3
                         && (b.map.levels[tu] as i32) <= cur_lvl
@@ -516,10 +602,11 @@ pub(super) fn try_movement(
                     } else {
                         0.0
                     };
-                    range_term + (b.map.levels[tu] as f32) * rng_lvl_w + hit_rb + lw_tile_b - dst_pin_pen - row2_pull_pen - (rg.best_ap[tu] as f32) * 0.5
+                    range_term + (b.map.levels[tu] as f32) * rng_lvl_w + hit_rb + lw_tile_b
+                        - dst_pin_pen - row2_pull_pen - fire_pen_m - corpse_tb_m - (rg.best_ap[tu] as f32) * 0.5
                 } else {
                     -((nm - ideal).abs() as f32) * 10.0 + lvl_b + open_flank_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + lw_tile_b
-                        - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - (rg.best_ap[tu] as f32) * 0.5
+                        - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - fire_pen_m - corpse_tb_m - (rg.best_ap[tu] as f32) * 0.5
                 };
                 if sc > cur_score + 1.0 && sc > best_sc {
                     best_sc = sc;

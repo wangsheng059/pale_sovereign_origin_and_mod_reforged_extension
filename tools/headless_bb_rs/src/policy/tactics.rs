@@ -29,7 +29,7 @@ pub(super) fn can_ally_escape_under_cover(b: &FlatBattleState, au: usize) -> boo
         return false;
     }
     let (fw_ap, fw_fat) = al.slot_ap_fat(SSID_FOOTWORK, 3, 20);
-    if (al.skills & SK_FOOTWORK) != 0 && al.ap >= fw_ap && (!al.uses_fatigue() || al.fat + fw_fat <= al.fat_max) {
+    if (al.skills & SK_FOOTWORK) != 0 && al.ap >= fw_ap && al.can_afford_skill_fat(fw_fat) {
         return false;
     }
     let nb = al.tile;
@@ -51,7 +51,7 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
     // P10: Companion pet unleash vs Ghost/Banshee (<=2 tiles) or unacted Orc Berserker threatening fragile ally!
     if (a.flags2 & FL2_HAS_UNLEASH_PET) != 0 && b.n_actors < MAX_ACTORS {
         let (pet_ap, pet_fat) = a.slot_ap_fat(SSID_UNLEASH_PET, 3, 15);
-        if a.ap >= pet_ap && (!a.uses_fatigue() || a.fat + pet_fat <= a.fat_max) {
+        if a.ap >= pet_ap && a.can_afford_skill_fat(pet_fat) {
             let mut urgent_foes: [usize; 8] = [0; 8];
             let mut n_urg = 0usize;
             for &fi in foes {
@@ -112,9 +112,7 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                 }
                 if best_pt >= 0 && spawn_pet_from_profile(b, uid, best_pt) {
                     b.actors[uid].ap -= pet_ap;
-                    if b.actors[uid].uses_fatigue() {
-                        b.actors[uid].fat = (b.actors[uid].fat + pet_fat).min(b.actors[uid].fat_max);
-                    }
+                    b.actors[uid].spend_skill_fat(pet_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
                     b.actors[uid].skills &= !SK_UNLEASH_LICH;
@@ -151,14 +149,14 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                 profile.ap_cost = 4;
                 profile.hit_bonus = 25;
                 let bash_f = a.active_skill_fat_cost(profile.fat_cost);
-                let ok_fat = !a.uses_fatigue() || a.fat + bash_f + 22 <= a.fat_max;
+                let ok_fat = a.can_afford_skill_fat(bash_f + 22);
                 if ok_fat && calc_hitchance(b, uid, target, &profile) >= 50 {
                     execute_attack(b, uid, target, &profile);
                     return Some(1);
                 }
             } else if (a.skills & SK_KNOCK_BACK) != 0 && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 {
                 let kb_f = a.active_skill_fat_cost(20);
-                let ok_fat = !a.uses_fatigue() || a.fat + kb_f + 22 <= a.fat_max;
+                let ok_fat = a.can_afford_skill_fat(kb_f + 22);
                 let ally_ready = (0..b.n_actors).any(|ai| {
                     let al = &b.actors[ai];
                     ai != uid && al.alive() && al.side == a.side && al.is_turn_done == 0

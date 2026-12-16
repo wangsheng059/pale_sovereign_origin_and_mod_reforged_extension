@@ -23,7 +23,7 @@ pub use actor::{
     PFLAG_SOUL_SIPHON, PFLAG_STEEL_BROW, PFLAG_UNDEAD, PFLAG_UNDERDOG, PFLAG_UNDYING_FLESH,
     PFLAG_UNHOLD_REGEN, PFLAG_UNLIFE, PFLAG_VAMPIRE, PFLAG_ZOMBIE,
 };
-pub use battle::FlatBattleState;
+pub use battle::{CorpseGearInfo, FlatBattleState};
 pub use flags::*;
 pub use live::{
     parse_live_public_json, parse_live_public_json_with_skill_maps,

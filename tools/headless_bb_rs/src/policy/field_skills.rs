@@ -15,7 +15,7 @@ pub(super) fn shot_ready(b: &FlatBattleState, uid: usize) -> Option<AttackProfil
         return None;
     }
     let p = AttackProfile::corpse_shot(a);
-    (a.ap >= p.ap_cost && (!a.uses_fatigue() || a.fat + p.fat_cost <= a.fat_max)).then_some(p)
+    (a.ap >= p.ap_cost && a.can_afford_skill_fat(p.fat_cost)).then_some(p)
 }
 
 pub(super) fn shot_target(b: &FlatBattleState, uid: usize, ti: usize, p: &AttackProfile) -> bool {
@@ -79,7 +79,7 @@ fn night_ready(b: &FlatBattleState, uid: usize) -> Option<(i16, i16)> {
         return None;
     }
     let (ap, fat) = a.slot_ap_fat(SSID_GRANT_NIGHT_VISION, 3, 5);
-    (a.ap >= ap && (!a.uses_fatigue() || a.fat + fat <= a.fat_max)).then_some((ap, fat))
+    (a.ap >= ap && a.can_afford_skill_fat(fat)).then_some((ap, fat))
 }
 
 fn night_in_range(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
@@ -162,9 +162,7 @@ pub(super) fn grant_night(b: &mut FlatBattleState, uid: usize, tile: i16) -> boo
     let a = &mut b.actors[uid];
     a.night_vision_spent = true;
     a.ap -= ap;
-    if a.uses_fatigue() {
-        a.fat += fat;
-    }
+    a.spend_skill_fat(fat);
     a.used_skill = 1;
     on_actor_used_active_skill(b, uid, false);
     on_non_free_skill_executed(b, uid, ap, false, false, false, false, false);

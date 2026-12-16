@@ -79,7 +79,7 @@ fn finalize_proc_actor(a: &mut FlatActor, is_night: bool) {
     a.base_mdef = a.mdef;
     a.base_rdef = a.rdef;
     a.base_init = a.init;
-    a.r1_init_base = a.init;
+    a.set_init_base(a.init as f32);
     a.aff_reach = 1;
     a.surr_bonus = 5.0;
     a.dmg_reg_mult = 1.0;
@@ -282,6 +282,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
+        corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===
@@ -343,7 +344,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
             a.mdef += 2;
             a.init += 5;
             a.base_init = a.init;
-            a.r1_init_base = a.init;
+            a.set_init_base(a.init as f32);
             a.r1_msk_unbaked = a.msk as f32;
             a.r1_mdef_unbaked = (a.mdef + a.r1_sh_mdef + a.r1_dodge_bonus) as f32;
         }

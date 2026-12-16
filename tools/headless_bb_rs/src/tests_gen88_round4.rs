@@ -1439,7 +1439,7 @@ fn test_r4_36_audit31_deferred_death_burst_after_aoe_fifo_and_tier_stagger() {
     ud2["bArm"] = json!(0);
     ud2["hArm"] = json!(0);
     ud2["mdef"] = json!(0);
-    let mut unacted_ally = base_actor(4, 0, 5, 7); // dist 1 from ud1 & ud2, unacted -> 1T stagger
+    let mut unacted_ally = base_actor(4, 0, 7, 6); // dist 1 from ud1 & ud2, outside (5,6)->(6,6) swing arc, unacted -> 1T stagger
     unacted_ally["hp"] = json!(300);
     unacted_ally["hpMax"] = json!(300);
     unacted_ally["turnStarted"] = json!(0);
@@ -1450,7 +1450,7 @@ fn test_r4_36_audit31_deferred_death_burst_after_aoe_fifo_and_tier_stagger() {
     acted_ally["turnDone"] = json!(1);
 
     let mut st = parse_scene(vec![atk, ud1, ud2, unacted_ally, acted_ally], vec![], 9046);
-    let aim_t = st.actors[2].tile; // (6,6): arc around (5,6) covers (6,7), (6,6), (5,5)
+    let aim_t = st.actors[2].tile; // (6,6): arc around (5,6) covers (6,6), (6,7), (5,7)
     let cand = CandidateAction {
         kind: AOE_SWING_KIND, slot_idx: -1,
         dest_tile: aim_t,

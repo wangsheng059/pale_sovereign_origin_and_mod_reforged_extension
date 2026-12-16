@@ -3047,9 +3047,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
         EACT_SHIELDWALL => {
             if cand.sub_op == ESUB_RIPOSTE {
                 let (ap_c, fat_c) = b.actors[uid].slot_ap_fat(SSID_RIPOSTE, 4, 25);
-                if b.actors[uid].ap >= ap_c && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fat_c <= b.actors[uid].fat_max) {
+                if b.actors[uid].ap >= ap_c && b.actors[uid].can_afford_skill_fat(fat_c) {
                     b.actors[uid].ap -= ap_c;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(fat_c);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects |= EFF_RIPOSTE;
                     1
@@ -3058,9 +3058,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 if execute_mon_grow_shield_rs(b, uid) { 1 } else { 0 }
             } else {
                 let (sw_ap, sw_fat) = shieldwall_costs(b, uid);
-                if b.actors[uid].ap >= sw_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + sw_fat <= b.actors[uid].fat_max) {
+                if b.actors[uid].ap >= sw_ap && b.actors[uid].can_afford_skill_fat(sw_fat) {
                     b.actors[uid].ap -= sw_ap;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(sw_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects |= EFF_SHIELDWALL;
                     1
@@ -3099,10 +3099,10 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 }
             }
             if b.actors[uid].alive() && b.actors[uid].ap >= sw_ap
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + sw_fat <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(sw_fat)
             {
                 b.actors[uid].ap -= sw_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(sw_fat);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
             }
@@ -3132,7 +3132,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let push_t = cand.aux_tile;
                 if bu < b.n_actors && push_t >= 0 && vacated >= 0 {
                     b.actors[uid].ap -= cand.ap_cost as i16;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     b.occ_actor[vacated as usize] = -1;
                     b.occ_actor[push_t as usize] = bu as i16;
@@ -3150,7 +3150,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
         EACT_HANDGONNE_MORTAR => {
             if cand.sub_op == ESUB_RELOAD {
                 b.actors[uid].ap -= cand.ap_cost as i16;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].flags |= FL_IS_LOADED;
                 b.actors[uid].used_skill = 1;
                 1
@@ -3158,7 +3158,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let mu = cand.target_uid as usize;
                 if mu < b.n_actors && b.actors[mu].alive() && b.actors[mu].side == a.side {
                     b.actors[uid].ap -= cand.ap_cost as i16;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     b.actors[mu].mortar_loaded = 1;
                     1
@@ -3264,7 +3264,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             } else if cand.sub_op == ESUB_WARCRY {
                 b.actors[uid].effects |= EFF_WARCRY_USED;
                 b.actors[uid].ap -= cand.ap_cost as i16;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
                 for i in 0..b.n_actors {
                     if !b.actors[i].alive() || b.actors[i].is_undead() || b.actors[i].morale == MORALE_FLEEING { continue; }
@@ -3273,7 +3273,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 1
             } else if cand.sub_op == ESUB_RALLY {
                 b.actors[uid].ap -= cand.ap_cost as i16;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
                 let rb = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
                 for i in 0..b.n_actors {
@@ -3294,7 +3294,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             if cand.sub_op == ESUB_THROW_DIRT && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
                 b.actors[uid].ap -= cand.ap_cost as i16;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
                 b.actors[ti].effects |= EFF_DISTRACTED;
                 b.actors[ti].distracted_turns = b.actors[ti].distracted_turns.max(1);
@@ -3302,7 +3302,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             } else if cand.sub_op == ESUB_SHAMAN_ROOT && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
                 b.actors[uid].ap -= 5;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 20).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(20);
                 b.actors[uid].used_skill = 1;
                 let tt = b.actors[ti].tile;
                 b.actors[ti].effects |= EFF_ROOTED;
@@ -3320,7 +3320,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let ti = cand.target_uid as usize;
                 if ti < b.n_actors && b.actors[ti].alive() {
                     b.actors[uid].ap -= cand.ap_cost as i16;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].skills &= !SK_THROW_NET;
                     b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
@@ -3333,7 +3333,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let ti = cand.target_uid as usize;
                 if ti < b.n_actors && b.actors[ti].alive() {
                     b.actors[uid].ap -= cand.ap_cost as i16;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     b.actors[ti].insects_turns = 3;
                     b.actors[ti].effects |= EFF_INSECTS;
@@ -3343,7 +3343,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let ti = cand.target_uid as usize;
                 if ti < b.n_actors && b.actors[ti].alive() {
                     b.actors[uid].ap -= cand.ap_cost as i16;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + cand.fat_cost as i16).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     if (b.actors[ti].flags & FL_IMM_ROOT) == 0 {
                         b.actors[ti].effects |= EFF_WEB;
@@ -3417,14 +3417,14 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let ti = cand.target_uid as usize;
                 let (ap_c, fat_c) = b.actors[uid].slot_ap_fat(SSID_SPLIT_SHIELD, 4, 18);
                 if ti < b.n_actors && b.actors[ti].alive() && b.actors[ti].has_shield()
-                    && b.actors[uid].ap >= ap_c && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fat_c <= b.actors[uid].fat_max)
+                    && b.actors[uid].ap >= ap_c && b.actors[uid].can_afford_skill_fat(fat_c)
                 {
                     let sh_dmg: i16 = if b.actors[uid].sh_dmg > 0 { b.actors[uid].sh_dmg } else if b.actors[uid].is_2h() { 36 } else { 24 };
                     b.actors[uid].ap -= ap_c;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(fat_c);
                     b.actors[uid].used_skill = 1;
                     b.actors[ti].sh_cond = (b.actors[ti].sh_cond - sh_dmg).max(0);
-                    if b.actors[ti].uses_fatigue() {
+                    if !b.actors[ti].is_uc_deathless() && b.actors[ti].uses_fatigue() {
                         b.actors[ti].fat = (b.actors[ti].fat + sh_dmg).min(b.actors[ti].fat_max);
                     }
                     if b.actors[ti].sh_cond <= 0 {

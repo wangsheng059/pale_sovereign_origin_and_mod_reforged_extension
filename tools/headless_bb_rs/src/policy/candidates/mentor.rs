@@ -38,7 +38,7 @@ pub(super) fn add_mentor_actions(
                 Some(si) => a.slot_ap_fat_by_idx(si),
                 None => a.slot_ap_fat(ssid, 4, 20),
             };
-            if a.ap < ps_ap_c || (a.uses_fatigue() && a.fat + ps_fat_c > a.fat_max) {
+            if a.ap < ps_ap_c || !a.can_afford_skill_fat(ps_fat_c) {
                 continue;
             }
             let mut st_items: Vec<(f32, i16)> = Vec::with_capacity(6);
@@ -79,7 +79,7 @@ pub(super) fn add_mentor_actions(
             let (ra, rf) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 5, 20);
             (ra, rf, 9i32)
         };
-        if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
+        if a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
             let mut rt_items: Vec<(f32, i16)> = Vec::new();
             for t in 0..b.map.n_tiles {
                 if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
@@ -105,7 +105,7 @@ pub(super) fn add_mentor_actions(
         && !a.is_live_slot_root_unusable(SSID_CORPSE_EXPLOSION)
         && (a.has_skill_slot(SSID_CORPSE_EXPLOSION) || (a.flags2 & FL2_LIVE_SKILLS) == 0)
         && a.ap >= ce_ap_c
-        && (!a.uses_fatigue() || a.fat + ce_fat_c <= a.fat_max)
+        && a.can_afford_skill_fat(ce_fat_c)
     {
         let w_c = a.effective_necro_will() as f32;
         let mut ce_items: Vec<(f32, i16)> = Vec::new();
@@ -140,7 +140,7 @@ pub(super) fn add_mentor_actions(
     // and keeps the top 3 distinct centers under the same action kind (27).
     let (cu_ap_c, cu_fat_c) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin_c, cu_rmax_c) = a.slot_range(SSID_CURSE_AGES, 1, 7);
-    if (a.skills & SK_CURSE_AGES) != 0 && !a.is_live_slot_root_unusable(SSID_CURSE_AGES) && a.ap >= cu_ap_c && (!a.uses_fatigue() || a.fat + cu_fat_c <= a.fat_max) {
+    if (a.skills & SK_CURSE_AGES) != 0 && !a.is_live_slot_root_unusable(SSID_CURSE_AGES) && a.ap >= cu_ap_c && a.can_afford_skill_fat(cu_fat_c) {
         let cu_slot_opt = a.find_skill_slot_idx(SSID_CURSE_AGES);
         let cu_slot = cu_slot_opt.map_or(-1, |i| i as i8);
         let centers = crate::policy::necromancy::score_curse_of_ages_centers(b, uid, foes, cu_slot_opt, cu_rmin_c, cu_rmax_c, 0.50, 0.15);
@@ -162,7 +162,7 @@ pub(super) fn add_mentor_actions(
     // 29. Necro Infusion (Gen 88 #19: 4/12 [3/9], r=1..8, heal+fat restore, refreshable)
     let (inf_ap_c, inf_fat_c) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
     let (inf_rmin_c, inf_rmax_c) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
-    if (a.skills & SK_INFUSE) != 0 && !a.is_live_slot_root_unusable(SSID_NECRO_INFUSION) && a.ap >= inf_ap_c && (!a.uses_fatigue() || a.fat + inf_fat_c <= a.fat_max) {
+    if (a.skills & SK_INFUSE) != 0 && !a.is_live_slot_root_unusable(SSID_NECRO_INFUSION) && a.ap >= inf_ap_c && a.can_afford_skill_fat(inf_fat_c) {
         let mut iu_items: Vec<(f32, i16)> = Vec::new();
         for i in 0..b.n_actors {
             let al = &b.actors[i];
@@ -195,7 +195,7 @@ pub(super) fn add_mentor_actions(
     {
         let (ss_ap_c, ss_fat_c) = a.slot_ap_fat(SSID_PALE_SOUL_STRIKE, 6, 16);
         let (ss_rmin_c, ss_rmax_c) = a.slot_range(SSID_PALE_SOUL_STRIKE, 1, 2);
-        if a.ap >= ss_ap_c && (!a.uses_fatigue() || a.fat + ss_fat_c <= a.fat_max) {
+        if a.ap >= ss_ap_c && a.can_afford_skill_fat(ss_fat_c) {
             let mut ss_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, ss_slot_opt, SSID_PALE_SOUL_STRIKE, fi) {
@@ -220,7 +220,7 @@ pub(super) fn add_mentor_actions(
         let (sc_ap_c, sc_fat_c) = a.slot_ap_fat(SSID_PALE_SOUL_CHAIN, 4, 16);
         let (sc_rmin_c, sc_rmax_c) = a.slot_range(SSID_PALE_SOUL_CHAIN, 1, 6);
         let thr = if b.soul_chain_thr > 0 { b.soul_chain_thr as i32 } else { 30 };
-        if a.ap >= sc_ap_c && (!a.uses_fatigue() || a.fat + sc_fat_c <= a.fat_max) {
+        if a.ap >= sc_ap_c && a.can_afford_skill_fat(sc_fat_c) {
             let mut sc_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, sc_slot_opt, SSID_PALE_SOUL_CHAIN, fi) {
@@ -245,7 +245,7 @@ pub(super) fn add_mentor_actions(
     {
         let (sb_ap_c, sb_fat_c) = a.slot_ap_fat(SSID_PALE_SOUL_BIND, 4, 20);
         let (sb_rmin_c, sb_rmax_c) = a.slot_range(SSID_PALE_SOUL_BIND, 1, 99);
-        if a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max) {
+        if a.ap >= sb_ap_c && a.can_afford_skill_fat(sb_fat_c) {
             let mut sb_items: Vec<(f32, i16)> = Vec::new();
             for t in 0..b.map.n_tiles {
                 let cf = b.corpse_tile[t];
@@ -271,7 +271,7 @@ pub(super) fn add_mentor_actions(
     if (a.skills & SK_POSSESS) != 0
         && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         && a.ap >= pos_ap_c
-        && (!a.uses_fatigue() || a.fat + pos_fat_c <= a.fat_max)
+        && a.can_afford_skill_fat(pos_fat_c)
     {
         let mut pu_items: Vec<(f32, i16)> = Vec::new();
         for i in 0..b.n_actors {
@@ -293,7 +293,7 @@ pub(super) fn add_mentor_actions(
     if (a.skills & SK_FLESH_REFORGE) != 0
         && !a.is_live_slot_root_unusable(SSID_FLESH_REFORGE)
         && a.ap >= rf_ap_c
-        && (!a.uses_fatigue() || a.fat + rf_fat_c <= a.fat_max)
+        && a.can_afford_skill_fat(rf_fat_c)
     {
         let mut hu_items: Vec<(f32, i16)> = Vec::new();
         for i in 0..b.n_actors {
@@ -438,7 +438,7 @@ pub(super) fn add_mentor_actions(
     } else {
         0.50f32
     };
-    if can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_min_m {
+    if !a.is_uc_deathless() && can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_min_m {
         let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
         push_cand_dedup(alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 88));
     }

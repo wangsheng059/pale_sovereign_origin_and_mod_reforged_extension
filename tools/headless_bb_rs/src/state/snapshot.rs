@@ -169,6 +169,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
+        corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
     };
 
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
@@ -524,9 +525,13 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 a.init as i32
             };
             let mut fat_init_m = 1.0f32;
-            if (a.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
-            if (a.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
-            a.r1_init_base = (r1_init_eff + ((a.fat as f32) * fat_init_m).round() as i32) as i16;
+            if a.is_uc_deathless() {
+                fat_init_m = 0.0;
+            } else {
+                if (a.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
+                if (a.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
+            }
+            a.set_init_base((r1_init_eff as f32) + (a.fat as f32) * fat_init_m);
             a.r1_dodge_bonus = if (a.perks & PERK_DODGE) != 0 {
                 ((r1_init_eff.max(0) as f32) * 0.15).floor() as i16
             } else {
@@ -843,10 +848,16 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             | (if !sh_rel { SSLOT_FL_IGNORE_SH } else { 0 })
                             | SSLOT_FL_USABLE;
                         let dm_p = sk["dirMult"].as_f64().map(|v| (v * 100.0).round().clamp(0.0, 255.0) as u8).unwrap_or(0);
+                        let raw_ap = sk["ap"].as_i64().unwrap_or(4);
+                        let ap_cost = if matches!(sl_ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC) {
+                            raw_ap.clamp(0, 99) as i8
+                        } else {
+                            raw_ap.clamp(0, 12) as i8
+                        };
                         a.push_skill_slot(
                             SkillSlot {
                                 ssid: sl_ssid,
-                                ap_cost: sk["ap"].as_i64().unwrap_or(4).clamp(0, 12) as i8,
+                                ap_cost,
                                 fat_cost: sk["fat"].as_i64().unwrap_or(10).clamp(0, 80) as i8,
                                 min_r: sk["minR"].as_i64().unwrap_or(1).clamp(0, 12) as i8,
                                 max_r: sk["maxR"].as_i64().unwrap_or(1).clamp(0, 16) as i8,
@@ -860,7 +871,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             .with_sec_flags16(sl_sec_fl),
                         );
                     }
-                    if is_atk && !is_aoe && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee" | "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound" | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.lunge" | "actives.rf_halberd_sunder" | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow" | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.puncture" | "actives.rf_shield_bash" | "actives.rf_pummel") {
+                    if is_atk && !is_aoe && sk["ap"].as_i64().unwrap_or(4) <= 12 && !matches!(sl_ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC | SSID_UC_BLOOD_FLIGHT..=SSID_UC_WAVE_OF_TERROR) && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee" | "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound" | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.lunge" | "actives.rf_halberd_sunder" | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow" | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.puncture" | "actives.rf_shield_bash" | "actives.rf_pummel") {
                         if !set_primary || (a.is_ranged() && is_rng) {
                             set_primary = true;
                             if is_rng { a.skills |= SK_PRIMARY_RANGED; } else { a.skills |= SK_PRIMARY_MELEE; }

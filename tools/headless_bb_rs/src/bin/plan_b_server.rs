@@ -1540,8 +1540,10 @@ fn server_main() {
     let force_g85 = std::env::var("BB_FORCE_GEN85").map(|s| s.trim() == "1").unwrap_or(false);
     let force_g86 = std::env::var("BB_FORCE_GEN86").map(|s| s.trim() == "1").unwrap_or(false);
     let force_g87 = std::env::var("BB_FORCE_GEN87").map(|s| s.trim() == "1").unwrap_or(false);
+    let force_g88 = std::env::var("BB_FORCE_GEN88").map(|s| s.trim() == "1").unwrap_or(false);
     let (model_path, head_path, gen_tag) = if model_arg.is_some() || head_arg.is_some() {
-        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen88_afterstate.onnx")
+        let mp = find_model_file(model_arg.as_deref(), &exe_dir, "gen89_afterstate.onnx")
+            .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen88_afterstate.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen87_afterstate.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen86_afterstate.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen85_afterstate.onnx"))
@@ -1549,7 +1551,8 @@ fn server_main() {
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen83_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen82_afterstate_9m.onnx"))
             .or_else(|| find_model_file(model_arg.as_deref(), &exe_dir, "gen81_afterstate_4m.onnx"));
-        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen88_afterstate_head.bin")
+        let hp = find_model_file(head_arg.as_deref(), &exe_dir, "gen89_afterstate_head.bin")
+            .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen88_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen87_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen86_afterstate_head.bin"))
             .or_else(|| find_model_file(head_arg.as_deref(), &exe_dir, "gen85_afterstate_head.bin"))
@@ -1560,8 +1563,10 @@ fn server_main() {
         let gt = mp
             .as_ref()
             .map(|p| {
-                let s = p.to_string_lossy();
-                if s.contains("gen88") {
+                let s = p.to_string_lossy().to_ascii_lowercase();
+                if s.contains("gen89") || s.contains("g89") {
+                    "gen89"
+                } else if s.contains("gen88") {
                     "gen88"
                 } else if s.contains("gen87") {
                     "gen87"
@@ -1581,6 +1586,20 @@ fn server_main() {
             })
             .unwrap_or("gen81");
         (mp, hp, gt)
+    } else if !force_g82
+        && !force_g84
+        && !force_g85
+        && !force_g86
+        && !force_g87
+        && !force_g88
+        && find_model_file(None, &exe_dir, "gen89_afterstate.onnx").is_some()
+        && find_model_file(None, &exe_dir, "gen89_afterstate_head.bin").is_some()
+    {
+        (
+            find_model_file(None, &exe_dir, "gen89_afterstate.onnx"),
+            find_model_file(None, &exe_dir, "gen89_afterstate_head.bin"),
+            "gen89",
+        )
     } else if !force_g82
         && !force_g84
         && !force_g85
@@ -1693,6 +1712,7 @@ fn server_main() {
                         println!("[AI] Head loaded: {hmsg}");
                         ranker_ready = true;
                         engine_tag = match gen_tag {
+                            "gen89" => "gen89_rust_4090_afterstate_9m".to_string(),
                             "gen88" => "gen88_rust_4090_afterstate_9m".to_string(),
                             "gen87" => "gen87_rust_4090_afterstate_10m".to_string(),
                             "gen86" => "gen86_rust_4090_afterstate_10m".to_string(),
@@ -1806,7 +1826,7 @@ fn server_main() {
         }
     }
 
-    let default_expected_afterstate = gen_tag == "gen88";
+    let default_expected_afterstate = matches!(gen_tag, "gen88" | "gen89");
     let _ = set_expected_afterstate_prior(default_expected_afterstate);
     println!("[AI] Expected afterstate prior: {}", default_expected_afterstate);
     if wide_budget {
@@ -1817,7 +1837,8 @@ fn server_main() {
 
     let mut enemy_bc_loaded = false;
     if !disable_ebc {
-        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.5.bin")
+        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.6.bin")
+            .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.5.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v3.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v2.bin"))

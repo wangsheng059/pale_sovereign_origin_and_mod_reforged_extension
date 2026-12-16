@@ -4,6 +4,7 @@ use super::profile::AttackProfile;
 use super::morale::check_morale_dir;
 use super::effects::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
+    trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
     validate_cover_ally_links,
 };
 use super::death::{check_morale, on_actor_killed, try_command_link_share_death};
@@ -73,12 +74,13 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         return false;
     }
     let eff_fat = b.actors[atk_uid].active_skill_fat_cost(20);
-    if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
+    if !b.actors[atk_uid].can_afford_skill_fat(eff_fat) {
         return false;
     }
     if (b.actors[tgt_uid].flags & FL_IMM_KB) != 0
         || b.actors[tgt_uid].is_rooted()
         || (b.actors[tgt_uid].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
+        || ((b.actors[tgt_uid].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[tgt_uid].uc_mummy_wraps_intact())
     {
         return false;
     }
@@ -91,9 +93,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
 
     // Spend Unhold AP & Fatigue
     b.actors[atk_uid].ap -= 4;
-    if b.actors[atk_uid].uses_fatigue() {
-        b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
-    }
+    b.actors[atk_uid].spend_skill_fat(eff_fat);
     b.actors[atk_uid].used_skill = 1;
 
     // Displace defender behind Unhold & Unhold steps into vacated tile ignoring ZoC
@@ -109,7 +109,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
 
     // Strip target defensive stances & add +10 Fatigue (vanilla `fling_back_skill.nut` does NOT apply Stagger!)
     b.actors[tgt_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-    if b.actors[tgt_uid].uses_fatigue() {
+    if !b.actors[tgt_uid].is_uc_deathless() && b.actors[tgt_uid].uses_fatigue() {
         b.actors[tgt_uid].fat = (b.actors[tgt_uid].fat + 10).min(b.actors[tgt_uid].fat_max);
     }
 
@@ -120,7 +120,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         recv_m *= 0.85;
     }
     let hp_dmg = ((raw_dmg as f32) * recv_m).floor().max(1.0) as i32;
-    b.actors[tgt_uid].hp -= hp_dmg as i16;
+    b.actors[tgt_uid].apply_hp_damage_uc_aware(hp_dmg as i16);
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg;
     } else {
@@ -132,18 +132,16 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         && b.actors[tgt_uid].unlife_used == 0
     {
         b.actors[tgt_uid].unlife_used = 1;
-        b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        if b.actors[tgt_uid].is_uc_deathless() {
+            b.actors[tgt_uid].set_uc_pool_pct(0.30);
+        } else {
+            b.actors[tgt_uid].hp = ((b.actors[tgt_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        }
         b.actors[tgt_uid].bleed_stacks = 0;
         b.actors[tgt_uid].poison_turns = 0;
-    }
-    if b.actors[tgt_uid].hp <= 0
-        && (b.actors[tgt_uid].perks & PERK_NINE_LIVES) != 0
-        && b.actors[tgt_uid].nine_lives_used == 0
-    {
-        b.actors[tgt_uid].nine_lives_used = 1;
-        b.actors[tgt_uid].hp = b.rng.randint(11, 15) as i16;
-        b.actors[tgt_uid].bleed_stacks = 0;
-        b.actors[tgt_uid].poison_turns = 0;
+    } else if trigger_nine_lives_if_eligible(b, tgt_uid) {
+    } else if try_uc_rise_from_bones(b, tgt_uid) {
+    } else if try_uc_deferred_death(b, tgt_uid) {
     }
     if b.actors[tgt_uid].hp <= 0 {
         let _ = try_command_link_share_death(b, tgt_uid, hp_dmg);
@@ -181,12 +179,53 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let eu = b.occ_actor[nb as usize] as usize;
                 if b.actors[eu].side != side && b.actors[eu].has_zoc() {
-                    let mut p = AttackProfile::primary_of(&b.actors[eu]);
-                    p.ap_cost = 0;
-                    p.fat_cost = 0;
-                    execute_attack(b, eu, uid, &p);
-                    if !b.actors[uid].alive() {
-                        return false;
+                    if let Some(si) = b.actors[eu].find_skill_slot_idx(SSID_SWEEP_ZOC) {
+                        let sl = b.actors[eu].skill_slots[si];
+                        let p = AttackProfile {
+                            is_free_counter: true,
+                            ap_cost: 0,
+                            fat_cost: 0,
+                            fat_is_final: true,
+                            min_r: 1,
+                            max_r: (sl.max_r as i32).max(1),
+                            hit_bonus: sl.hit_bonus as i32,
+                            dir_mult: if sl.dir_mult_pct > 0 { (sl.dir_mult_pct as f32) * 0.01 } else { 0.40 },
+                            arm_mult: if sl.arm_mult_pct > 0 { (sl.arm_mult_pct as f32) * 0.01 } else { b.actors[eu].arm_mult },
+                            dmg_mult: if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 },
+                            use_shield: (sl.flags & SSLOT_FL_IGNORE_SH) == 0,
+                            dmg_meta: b.actors[eu].slot_dmg_meta[si],
+                            slot_wep_meta: b.actors[eu].slot_wep_meta[si],
+                            sec_flags: sl.sec_flags16(),
+                            ..AttackProfile::default()
+                        };
+                        let hp_before = b.actors[uid].hp;
+                        let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
+                        let sh_before = b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1];
+                        execute_attack(b, eu, uid, &p);
+                        if !b.actors[uid].alive() {
+                            return false;
+                        }
+                        if b.actors[uid].hp < hp_before
+                            || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before
+                            || (b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1]) < sh_before
+                        {
+                            b.actors[uid].effects |= EFF_STAGGERED;
+                            b.actors[uid].stagger_turns = b.actors[uid].stagger_turns.max(1);
+                        }
+                    } else if (b.actors[eu].flags2 & FL2_LIVE_SKILLS) != 0
+                        && b.actors[eu].primary_attack_slot_idx().is_none()
+                        && !b.actors[eu].has_skill_slot(SSID_TAIL_SLAM_ZOC)
+                    {
+                        continue;
+                    } else {
+                        let mut p = AttackProfile::primary_of(&b.actors[eu]);
+                        p.is_free_counter = true;
+                        p.ap_cost = 0;
+                        p.fat_cost = 0;
+                        execute_attack(b, eu, uid, &p);
+                        if !b.actors[uid].alive() {
+                            return false;
+                        }
                     }
                 }
             }
@@ -204,14 +243,18 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
                 p.fat_cost = 0;
                 let hp_before = b.actors[uid].hp;
                 let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
+                let sh_before = b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1];
                 execute_attack(b, eu, uid, &p);
                 if !b.actors[uid].alive() {
                     return false;
                 }
                 // Spearwall hit repels the stepping actor back to `old_t` (still spends AP/fat)!
-                if b.actors[uid].hp < hp_before || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before {
+                if b.actors[uid].hp < hp_before
+                    || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before
+                    || (b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1]) < sh_before
+                {
                     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
-                    if b.actors[uid].uses_fatigue() {
+                    if !b.actors[uid].is_uc_deathless() && b.actors[uid].uses_fatigue() {
                         b.actors[uid].fat = (b.actors[uid].fat + fat_cost).min(b.actors[uid].fat_max);
                     }
                     b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
@@ -241,7 +284,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         fat_cost
     };
     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
-    if b.actors[uid].uses_fatigue() {
+    if !b.actors[uid].is_uc_deathless() && b.actors[uid].uses_fatigue() {
         b.actors[uid].fat = (b.actors[uid].fat + eff_fat_cost).min(b.actors[uid].fat_max);
     }
     b.actors[uid].tiles_moved += steps;

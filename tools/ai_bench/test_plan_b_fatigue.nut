@@ -1,12 +1,17 @@
 // From mod_src run: sq tools/ai_bench/test_plan_b_fatigue.nut
 // Load the complete client in a standalone Squirrel VM with two visible actors.
 ::MSU <- { isNull = @(x) x == null };
-::Hooks <- { hasMod = @(id) false };
-::BGP <- { Autopilot = { Frontline = {} }, HooksMod = { hook = @(path, fn) null }, hasShield = @(a) false };
+::Hooks <- { hasMod = @(id) false, QueueBucket = { VeryLate = 4 } };
+::BGP <- {
+    Autopilot = { Frontline = {} },
+    HooksMod = { hook = @(path, fn) null, queue = @(deps, fn, bucket = 0) null },
+    hasShield = @(a) false
+};
 ::Time <- { getRound = @() 2 };
 ::Math <- {
     min = @(a,b) a < b ? a : b, max = @(a,b) a > b ? a : b,
-    abs = @(n) n < 0 ? -n : n, round = @(n) floor(n + 0.5)
+    abs = @(n) n < 0 ? -n : n, round = @(n) floor(n + 0.5),
+    ceil = @(n) ::ceil(n)
 };
 ::Const <- {
     Faction = { Player = 1 }, ItemSlot = { Mainhand = 1, Offhand = 2, Bag = 3 },
@@ -29,13 +34,15 @@ local items = {
     ]
 };
 function makeActor(id, allied) {
-    local tile = { SquareCoords = { X = id - 1, Y = 0 }, Level = 0, IsVisibleForPlayer = true,
+    local tile = { ID = id, SquareCoords = { X = id - 1, Y = 0 }, Level = 0, IsVisibleForPlayer = true,
         IsOccupiedByActor = true, IsDiscovered = false, hasLineOfSightTo = @(t,v) true,
         getDistanceTo = @(t) ::Math.abs(id - 1 - t.SquareCoords.X) };
     local props = {
         FatigueEffectMult = 1.0, IsRooted = false, IsImmuneToRoot = false, IsImmuneToDisarm = false,
         IsImmuneToStun = false, IsImmuneToKnockBackAndGrab = false, IsImmuneToDaze = false,
-        IsImmuneToBleeding = false, IsStunned = false, getVision = @() 7,
+        IsImmuneToBleeding = false, IsStunned = false,
+        IsSpecializedInThrowing = false, IsSpecializedInCleavers = false,
+        getVision = @() 7,
         getMeleeSkill = @() 80, getRangedSkill = @() 40, getMeleeDefense = @() 10, getRangedDefense = @() 5
     };
     local flags = { undead = allied, function has(key) { return key == "undead" && this.undead; } };
@@ -58,23 +65,50 @@ local actor = makeActor(1, true), target = makeActor(2, false);
     getTileSquare = @(x,y) x == 0 ? actor.getTile() : target.getTile(), TurnSequenceBar = null
 };
 
-foreach (undead in [true, false])
-{
-    actor.getFlags().undead = undead;
-    foreach (uses in [true, false])
+local profiles = [
     {
-        actor.getCurrentProperties().FatigueEffectMult = uses ? 1.0 : 0.0;
-        foreach (room in [0, 14, 15, 19, 20])
+        specThr = false, specClv = false,
+        costs = { throw_net = 25, disarm = 30, fire_bomb = 20 }
+    },
+    {
+        specThr = true, specClv = true,
+        costs = { throw_net = 19, disarm = 23, fire_bomb = 20 }
+    }
+];
+local rooms = [0, 14, 15, 18, 19, 20, 22, 23, 24, 25, 29, 30];
+local nPayloads = 0;
+local nChecks = 0;
+
+foreach (prof in profiles)
+{
+    local cpA = actor.getCurrentProperties();
+    cpA.IsSpecializedInThrowing = prof.specThr;
+    cpA.IsSpecializedInCleavers = prof.specClv;
+    foreach (undead in [true, false])
+    {
+        actor.getFlags().undead = undead;
+        foreach (uses in [true, false])
         {
-            actor.fat = 100 - room;
-            local payload = F.serializePublicLiveJsonStr(actor, null, false, 1);
-            local first = payload.slice(payload.find("\"actors\":["), payload.find("},{\"id\":2"));
-            assert(first.find("\"usesFat\":" + (uses ? "true" : "false")) != null);
-            assert(first.find("\"mvC\":[2,4,3,6,4,14]") != null);
-            local legal = payload.slice(payload.find("\"liveLegal\":["));
-            foreach (sid, cost in { throw_net = 15, disarm = 20, fire_bomb = 20 })
-                assert((legal.find("\"skill_id\":\"bag:" + sid + "\"") != null) == (!uses || room >= cost));
+            cpA.FatigueEffectMult = uses ? 1.0 : 0.0;
+            foreach (room in rooms)
+            {
+                actor.fat = 100 - room;
+                local payload = F.serializePublicLiveJsonStr(actor, null, false, 1);
+                local first = payload.slice(payload.find("\"actors\":["), payload.find("},{\"id\":2"));
+                assert(first.find("\"usesFat\":" + (uses ? "true" : "false")) != null);
+                assert(first.find("\"mvC\":[2,4,3,6,4,14]") != null);
+                assert(first.find("\"bagNetC\":[4,5," + (uses ? prof.costs.throw_net : 0) + "]") != null);
+                assert(first.find("\"bagDisC\":[4,5," + (uses ? prof.costs.disarm : 0) + "]") != null);
+                local legal = payload.slice(payload.find("\"liveLegal\":["));
+                foreach (sid, cost in prof.costs)
+                {
+                    assert((legal.find("\"skill_id\":\"bag:" + sid + "\"") != null) == (!uses || room >= cost));
+                    ++nChecks;
+                }
+                ++nPayloads;
+            }
         }
     }
 }
-print("PASS: 20 client payloads, 60 bag action checks\n");
+assert(nPayloads == 96 && nChecks == 288);
+print("PASS: 96 client payloads, 288 bag action checks\n");

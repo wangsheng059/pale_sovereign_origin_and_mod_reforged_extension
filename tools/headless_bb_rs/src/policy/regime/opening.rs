@@ -50,11 +50,9 @@ pub(super) fn try_equipment_and_rally(
             if is_fa { 6 } else { 4 },
             if is_fa { 15 } else if a.side == 1 { 15 } else { 20 },
         );
-        if a.ap >= rl_ap && (!a.uses_fatigue() || a.fat + rl_fat <= a.fat_max) {
+        if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
             b.actors[uid].ap -= rl_ap;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + rl_fat).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(rl_fat);
             if b.actors[uid].ammo > 0 {
                 b.actors[uid].ammo -= 1;
             }
@@ -100,7 +98,7 @@ pub(super) fn try_equipment_and_rally(
         || (b.round >= 4 && n_active_foes <= 3 && n_living_allies_rec >= (n_active_foes * 2).max(4));
     let skip_mopup_far_rec = mopup_rec && my_zoc == 0 && min_ed >= 3 && (a.fat_max - a.fat) >= 18;
     let rec_thr = if regime == REGIME_DEFAULT { 0.80 } else { 0.62 };
-    if !skip_mopup_far_rec && can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_thr && !a.is_chief() {
+    if !skip_mopup_far_rec && !a.is_uc_deathless() && can_use_recover(&a) && (a.fat as f32) >= (a.fat_max as f32) * rec_thr && !a.is_chief() {
         if execute_recover(&mut b.actors[uid]) {
             return Some(0);
         }
@@ -111,7 +109,7 @@ pub(super) fn try_equipment_and_rally(
     // out-of-range allies into 4-hex radius or reduces BB's `-10 * dist` Resolve falloff; then blow Rally!
     let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
     let (_, ral_rng) = a.slot_range(SSID_RALLY, 0, 4);
-    if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
+    if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && a.can_afford_skill_fat(ral_fat) {
         if (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 {
             if let Some((rt, mv_ap, mv_fat, mv_steps)) = best_pre_rally_step_tile(b, uid, ral_ap, ral_fat, ral_rng) {
                 if move_actor(b, uid, rt, mv_ap, mv_fat, mv_steps) {
@@ -130,7 +128,7 @@ pub(super) fn try_equipment_and_rally(
         }
         if n_break >= 1 || n_waver >= 2 {
             b.actors[uid].ap -= ral_ap;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + ral_fat).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(ral_fat);
             b.actors[uid].used_skill = 1;
             let rally_bonus = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
             for i in 0..b.n_actors {
@@ -165,7 +163,7 @@ pub(super) fn try_creature_skills(
     {
         let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_HORRIFIC_SCREAM, 6, 0);
         let (sc_rmin, sc_rmax) = a.slot_range(SSID_HORRIFIC_SCREAM, 1, 4);
-        if a.ap >= sc_ap && (!a.uses_fatigue() || a.fat + sc_fat <= a.fat_max) {
+        if a.ap >= sc_ap && a.can_afford_skill_fat(sc_fat) {
             let mut best_ti: Option<usize> = None;
             let mut best_sc = -1e9f32;
             for &fi in foes {
@@ -178,7 +176,7 @@ pub(super) fn try_creature_skills(
             }
             if let Some(ti) = best_ti {
                 b.actors[uid].ap -= sc_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sc_fat).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(sc_fat);
                 b.actors[uid].used_skill = 1;
                 check_morale_dir(b, ti, -1, -10);
                 if b.actors[ti].alive() && (b.map.tile_dist(a.tile, b.actors[ti].tile) <= 1 || (a.effects & EFF_CHAMPION) != 0) {
@@ -191,7 +189,7 @@ pub(super) fn try_creature_skills(
     if a.has_skill_slot(SSID_HORROR) {
         let (hr_ap, hr_fat) = a.slot_ap_fat(SSID_HORROR, 6, 0);
         let (_, hr_rmax) = a.slot_range(SSID_HORROR, 1, 8);
-        if a.ap >= hr_ap && (!a.uses_fatigue() || a.fat + hr_fat <= a.fat_max) {
+        if a.ap >= hr_ap && a.can_afford_skill_fat(hr_fat) {
             let mut best_center: i16 = -1;
             let mut best_cnt = 0i32;
             for &fi in foes {
@@ -211,7 +209,7 @@ pub(super) fn try_creature_skills(
             }
             if best_center >= 0 && best_cnt >= 1 {
                 b.actors[uid].ap -= hr_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + hr_fat).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(hr_fat);
                 b.actors[uid].used_skill = 1;
                 for &fi in foes {
                     if b.actors[fi].alive() && b.map.tile_dist(best_center, b.actors[fi].tile) <= 1 {
@@ -225,7 +223,7 @@ pub(super) fn try_creature_skills(
     if a.has_skill_slot(SSID_MIASMA) {
         let (mi_ap, mi_fat) = a.slot_ap_fat(SSID_MIASMA, 6, 0);
         let (_, mi_rmax) = a.slot_range(SSID_MIASMA, 1, 8);
-        if a.ap >= mi_ap && (!a.uses_fatigue() || a.fat + mi_fat <= a.fat_max) {
+        if a.ap >= mi_ap && a.can_afford_skill_fat(mi_fat) {
             let mut best_center: i16 = -1;
             let mut best_cnt = 0i32;
             for &fi in foes {
@@ -241,7 +239,7 @@ pub(super) fn try_creature_skills(
             }
             if best_center >= 0 && best_cnt >= 2 {
                 b.actors[uid].ap -= mi_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + mi_fat).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(mi_fat);
                 b.actors[uid].used_skill = 1;
                 for &fi in foes {
                     if b.actors[fi].alive() && !b.actors[fi].is_undead() && b.map.tile_dist(best_center, b.actors[fi].tile) <= 1 {
@@ -270,7 +268,7 @@ pub(super) fn try_creature_skills(
     // 5-unhold. Authentic Unhold `actives.fling_back`: bypasses Shieldwall, flings frontline blocker into backline
     // & steps straight into the vacated tile ignoring ZoC!
     if (a.skills & SK_FLING_BACK) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= 4
-        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max)
+        && a.can_afford_skill_fat(a.active_skill_fat_cost(20))
     {
         let mut best_ft: Option<usize> = None;
         let mut best_fsc = 35.0f32;

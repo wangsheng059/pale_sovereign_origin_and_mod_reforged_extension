@@ -49,6 +49,16 @@ pub struct FlatActor {
     pub r1_sh_mdef: i16,
     pub r1_sh_rdef: i16,
     pub r1_init_base: i16,
+    pub r1_init_unbaked: f32,
+    pub has_r1_init_unbaked: u8,
+    pub uc_form: u8,
+    pub uc_perks: u16,
+    pub uc_mummy_shell: [i16; 2],
+    pub uc_rise_charges: u8,
+    pub uc_soul_charges: u8,
+    pub uc_minion_cnt: u8,
+    pub uc_minion_cap: u8,
+    pub uc_attacked_this_turn: u8,
     pub brav: i16,
     pub init: i16,
     pub base_init: i16,
@@ -438,6 +448,16 @@ impl Default for FlatActor {
             r1_sh_mdef: 0,
             r1_sh_rdef: 0,
             r1_init_base: 100,
+            r1_init_unbaked: 100.0,
+            has_r1_init_unbaked: 0,
+            uc_form: 0,
+            uc_perks: 0,
+            uc_mummy_shell: [0, 0],
+            uc_rise_charges: 0,
+            uc_soul_charges: 0,
+            uc_minion_cnt: 0,
+            uc_minion_cap: 0,
+            uc_attacked_this_turn: 0,
             brav: 50,
             init: 100,
             base_init: 100,
@@ -771,6 +791,161 @@ impl FlatActor {
             (self.brav - 20).max(0)
         }
     }
+
+    /// Store exact unbaked base initiative (`r1_init_unbaked`) alongside clamped integer `r1_init_base`.
+    #[inline]
+    pub fn set_init_base(&mut self, v: f32) {
+        self.r1_init_unbaked = v;
+        self.has_r1_init_unbaked = 1;
+        self.r1_init_base = v.round().clamp(-4000.0, 4000.0) as i16;
+    }
+
+    /// Apply a permanent/dynamic integer delta to base initiative while preserving `r1_init_unbaked` precision.
+    #[inline]
+    pub fn add_init_base(&mut self, delta: i16) {
+        let next = if self.has_r1_init_unbaked != 0
+            && (self.r1_init_base as f32 - self.r1_init_unbaked.round()).abs() < 1.0
+        {
+            self.r1_init_unbaked + delta as f32
+        } else {
+            self.r1_init_base as f32 + delta as f32
+        };
+        self.set_init_base(next);
+    }
+
+    /// True when actor carries `mod_undead_curse` `UC_IsDeathless` (`hp == max(1, fat_max - fat)` pool mirror).
+    #[inline]
+    pub fn is_uc_deathless(&self) -> bool {
+        (self.effects2 & EFF2_UC_DEATHLESS) != 0
+    }
+
+    /// True when actor can afford `fat_cost` for an active skill (`<` strict guard for `UC_IsDeathless` so
+    /// skills can never self-kill by reaching `fat_max`).
+    #[inline]
+    pub fn can_afford_skill_fat(&self, fat_cost: i16) -> bool {
+        if self.is_uc_deathless() {
+            fat_cost <= 0 || self.fat + fat_cost < self.fat_max
+        } else {
+            !self.uses_fatigue() || self.fat + fat_cost <= self.fat_max
+        }
+    }
+
+    /// Deduct active skill fatigue cost and keep `UC_IsDeathless` mirrored HP in sync.
+    #[inline]
+    pub fn spend_skill_fat(&mut self, fat_cost: i16) {
+        if self.is_uc_deathless() {
+            if fat_cost > 0 {
+                self.fat = (self.fat + fat_cost).min(self.fat_max);
+                if self.hp > 0 {
+                    self.hp = (self.fat_max - self.fat).max(1);
+                }
+            }
+        } else if self.uses_fatigue() && fat_cost > 0 {
+            self.fat = (self.fat + fat_cost).min(self.fat_max);
+        }
+    }
+
+    /// Apply HP damage while mirroring fatigue pool on `UC_IsDeathless` (never resurrects `hp <= 0` back to 1).
+    #[inline]
+    pub fn apply_hp_damage_uc_aware(&mut self, dmg: i16) {
+        if dmg <= 0 {
+            return;
+        }
+        self.hp = (self.hp - dmg).max(0);
+        if self.is_uc_deathless() {
+            self.fat = (self.fat + dmg).min(self.fat_max);
+            if self.hp > 0 {
+                self.hp = (self.fat_max - self.fat).max(1);
+            }
+        }
+    }
+
+    /// Heal HP (or restore fatigue pool on `UC_IsDeathless`) for living actors only (`hp > 0`).
+    #[inline]
+    pub fn heal_hp_uc_aware(&mut self, heal: i16) {
+        if heal <= 0 || self.hp <= 0 {
+            return;
+        }
+        if self.is_uc_deathless() {
+            self.fat = (self.fat - heal).max(0);
+            self.hp = (self.fat_max - self.fat).max(1);
+        } else {
+            self.hp = (self.hp + heal).min(self.hp_max);
+        }
+    }
+
+    /// Set `UC_IsDeathless` fatigue/HP pool to a target remaining fraction (`pct` in `0.0..=1.0`,
+    /// e.g. `0.50` for Nine Lives / Bone Pile revive, `0.0` for entering Bone Pile).
+    #[inline]
+    pub fn set_uc_pool_pct(&mut self, pct: f32) {
+        let p = pct.clamp(0.0, 1.0);
+        let target_fat = ((self.fat_max as f32) * (1.0 - p)).round().clamp(0.0, self.fat_max as f32) as i16;
+        self.fat = target_fat;
+        self.hp = (self.fat_max - self.fat).max(1);
+    }
+
+    /// True when UC Mummy virtual wraps cover the given body part (unarmored slot).
+    #[inline]
+    pub fn is_uc_mummy_part_covered(&self, is_head: bool) -> bool {
+        if !self.is_uc_deathless() || self.uc_form != 2 {
+            return false;
+        }
+        if is_head {
+            self.head_arm_max <= 1 && self.head_arm <= 0
+        } else {
+            self.body_arm_max <= 1 && self.body_arm <= 0
+        }
+    }
+
+    /// Current total UC Mummy virtual wraps armor on uncovered parts (counted by Battle Forged).
+    #[inline]
+    pub fn uc_mummy_wraps_armor(&self) -> i32 {
+        if !self.is_uc_deathless() || self.uc_form != 2 {
+            return 0;
+        }
+        let mut sum = 0i32;
+        if self.is_uc_mummy_part_covered(false) {
+            sum += self.uc_mummy_shell[0].max(0) as i32;
+        }
+        if self.is_uc_mummy_part_covered(true) {
+            sum += self.uc_mummy_shell[1].max(0) as i32;
+        }
+        sum
+    }
+
+    /// True when Funeral Shrouds wraps are completely intact (at least one part covered and all covered parts full).
+    #[inline]
+    pub fn uc_mummy_wraps_intact(&self) -> bool {
+        if !self.is_uc_deathless() || self.uc_form != 2 {
+            return false;
+        }
+        let mut any = false;
+        if self.is_uc_mummy_part_covered(false) {
+            any = true;
+            if self.uc_mummy_shell[0] < 320 {
+                return false;
+            }
+        }
+        if self.is_uc_mummy_part_covered(true) {
+            any = true;
+            if self.uc_mummy_shell[1] < 300 {
+                return false;
+            }
+        }
+        any
+    }
+
+    /// Restore UC Mummy virtual wraps (`[320, 300]`) by `pct` of each part's max shell.
+    #[inline]
+    pub fn restore_uc_mummy_shell(&mut self, pct: f32) {
+        if !self.is_uc_deathless() || self.uc_form != 2 || pct <= 0.0 {
+            return;
+        }
+        let b_add = (320.0 * pct).round() as i16;
+        let h_add = (300.0 * pct).round() as i16;
+        self.uc_mummy_shell[0] = (self.uc_mummy_shell[0] + b_add).min(320);
+        self.uc_mummy_shell[1] = (self.uc_mummy_shell[1] + h_add).min(300);
+    }
 }
 
 // ---- Gen 88 Round 6.2: Differentiated Living & Undead Pet Spawn Templates & Live `petStats` ----
@@ -849,6 +1024,8 @@ pub enum PetTemplateKind {
     UndeadLichGuard = 34,
     LivingArmoredFrostUnhold = 35,
     UndeadSchrat = 36,
+    UndeadWardog = 37,
+    UndeadWarhound = 38,
 }
 
 impl PetTemplateKind {
@@ -951,6 +1128,12 @@ impl PetTemplateKind {
     fn from_undead_short(short: &str) -> Self {
         if short.contains("hollenhund") {
             return Self::UndeadHollenhund;
+        }
+        if short.contains("warhound") || short.contains("hound") {
+            return Self::UndeadWarhound;
+        }
+        if short.contains("wardog") || short.contains("dog") {
+            return Self::UndeadWardog;
         }
         if short.contains("vampire") {
             return Self::UndeadVampire;
@@ -1286,6 +1469,18 @@ impl PetSpawnProfile {
                 p.msk = 80; p.mdef = 22; p.rdef = 18; p.init = 90; p.brav = 99; p.dmg_min = 45; p.dmg_max = 65;
                 p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 20;
                 p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_LICH | PFLAG_BATTLE_FORGED | PFLAG_UNDERDOG | PFLAG_SHIELD_EXP | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadWardog => {
+                p.hp = 50; p.hp_max = 50; p.ap_max = 12; p.fat_max = 130; p.fat_rec = 15;
+                p.msk = 55; p.mdef = 25; p.rdef = 30; p.init = 130; p.brav = 50;
+                p.dmg_min = 20; p.dmg_max = 35; p.pri_ap = 5; p.pri_fat = 10;
+                p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_NECRO_MINION;
+            }
+            PetTemplateKind::UndeadWarhound => {
+                p.hp = 70; p.hp_max = 70; p.ap_max = 11; p.fat_max = 140; p.fat_rec = 15;
+                p.msk = 60; p.mdef = 20; p.rdef = 20; p.init = 110; p.brav = 60;
+                p.dmg_min = 25; p.dmg_max = 40; p.pri_ap = 5; p.pri_fat = 10;
+                p.pflags = PFLAG_UNDEAD | PFLAG_BEAST | PFLAG_NECRO_MINION;
             }
         }
         p

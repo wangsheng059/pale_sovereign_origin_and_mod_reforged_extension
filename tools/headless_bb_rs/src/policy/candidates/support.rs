@@ -39,7 +39,7 @@ pub(super) fn add_support_and_items(
                 Some(si) => a.slot_range_by_idx(si, 1, (a.pri_max_r as i32).clamp(1, 2)),
                 None => a.slot_range(SSID_HOOK_SHIELD, 1, (a.pri_max_r as i32).clamp(1, 2)),
             };
-            if a.ap >= hs_ap && (!a.uses_fatigue() || a.fat + hs_fat <= a.fat_max) {
+            if a.ap >= hs_ap && a.can_afford_skill_fat(hs_fat) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, slot_opt, SSID_HOOK_SHIELD, fi) {
@@ -75,7 +75,7 @@ pub(super) fn add_support_and_items(
                 Some(si) => a.slot_ap_fat_by_idx(si),
                 None => a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30),
             };
-            if a.ap >= lb_ap && (!a.uses_fatigue() || a.fat + lb_fat <= a.fat_max) {
+            if a.ap >= lb_ap && a.can_afford_skill_fat(lb_fat) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
@@ -110,7 +110,7 @@ pub(super) fn add_support_and_items(
     if (a.tac_abil_mask & TAC_SM_TACKLE) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_SM_TACKLE) {
         let tc_slot_opt = a.find_skill_slot_idx(SSID_SM_TACKLE);
         let (tc_ap, tc_fat) = a.slot_ap_fat(SSID_SM_TACKLE, 6, 15);
-        if a.ap >= tc_ap && (!a.uses_fatigue() || a.fat + tc_fat <= a.fat_max) {
+        if a.ap >= tc_ap && a.can_afford_skill_fat(tc_fat) {
             let mut items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, tc_slot_opt, SSID_SM_TACKLE, fi) {
@@ -137,7 +137,7 @@ pub(super) fn add_support_and_items(
         {
             let st_slot = a.find_skill_slot_idx(SSID_SM_STANCE_HS).map_or(-1, |i| i as i8);
             let (st_ap, st_fat) = a.slot_ap_fat(SSID_SM_STANCE_HS, 3, 1);
-            if a.ap >= st_ap && (!a.uses_fatigue() || a.fat + st_fat <= a.fat_max) {
+            if a.ap >= st_ap && a.can_afford_skill_fat(st_fat) {
                 let has_heavy = a.ap >= st_ap + 4 && foes.iter().any(|&fi| b.map.tile_dist(a.tile, b.actors[fi].tile) <= 2 && b.actors[fi].body_arm >= 160);
                 if has_heavy {
                     push_cand_dedup(alts, CandidateAction::with_slot(SM_STANCE_KIND, st_slot, SM_STANCE_HALF_SWORD, -1, 84));
@@ -152,7 +152,7 @@ pub(super) fn add_support_and_items(
         {
             let st_slot = a.find_skill_slot_idx(SSID_SM_STANCE_RG).map_or(-1, |i| i as i8);
             let (st_ap, st_fat) = a.slot_ap_fat(SSID_SM_STANCE_RG, 3, 1);
-            if a.ap >= st_ap && (!a.uses_fatigue() || a.fat + st_fat <= a.fat_max) {
+            if a.ap >= st_ap && a.can_afford_skill_fat(st_fat) {
                 let has_stun_t = a.ap >= st_ap + 4 && foes.iter().any(|&fi| b.map.tile_dist(a.tile, b.actors[fi].tile) <= 2 && (b.actors[fi].flags & FL_IMM_STUN) == 0 && (b.actors[fi].flags & FL_HVT_ELITE) != 0);
                 if has_stun_t {
                     push_cand_dedup(alts, CandidateAction::with_slot(SM_STANCE_KIND, st_slot, SM_STANCE_REVERSE_GRIP, -1, 83));
@@ -167,7 +167,7 @@ pub(super) fn add_support_and_items(
         {
             let st_slot = a.find_skill_slot_idx(SSID_SM_STANCE_MH).map_or(-1, |i| i as i8);
             let (st_ap, st_fat) = a.slot_ap_fat(SSID_SM_STANCE_MH, 3, 1);
-            if a.ap >= st_ap && (!a.uses_fatigue() || a.fat + st_fat <= a.fat_max) {
+            if a.ap >= st_ap && a.can_afford_skill_fat(st_fat) {
                 if min_foe_d_pre <= 3 {
                     push_cand_dedup(alts, CandidateAction::with_slot(SM_STANCE_KIND, st_slot, SM_STANCE_MEISTERHAU, -1, 83));
                 } else if is_wide_enum {
@@ -190,7 +190,7 @@ pub(super) fn add_support_and_items(
                 let s_slot_opt = a.find_skill_slot_idx(seal_ssid);
                 let (s_ap, s_fat) = a.slot_ap_fat(seal_ssid, 0, 0);
                 let (s_rmin, s_rmax) = a.slot_range(seal_ssid, 1, 8);
-                if a.ap < s_ap || (a.uses_fatigue() && a.fat + s_fat > a.fat_max) {
+                if a.ap < s_ap || !a.can_afford_skill_fat(s_fat) {
                     continue;
                 }
                 let mut best_seal: Option<(f32, i16)> = None;
@@ -218,7 +218,7 @@ pub(super) fn add_support_and_items(
             let c_slot_opt = a.find_skill_slot_idx(SSID_RF_COMMAND);
             let (c_ap, c_fat) = a.slot_ap_fat(SSID_RF_COMMAND, 5, 20);
             let (c_rmin, c_rmax) = a.slot_range(SSID_RF_COMMAND, 1, 3);
-            if a.ap >= c_ap && (!a.uses_fatigue() || a.fat + c_fat <= a.fat_max) {
+            if a.ap >= c_ap && a.can_afford_skill_fat(c_fat) {
                 let mut cmd_items: Vec<(f32, i16)> = Vec::new();
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, c_slot_opt, SSID_RF_COMMAND, au) { continue; }
@@ -241,7 +241,7 @@ pub(super) fn add_support_and_items(
             let e_slot_opt = a.find_skill_slot_idx(SSID_RF_ENCOURAGE);
             let (e_ap, e_fat) = a.slot_ap_fat(SSID_RF_ENCOURAGE, 4, 15);
             let (e_rmin, e_rmax) = a.slot_range(SSID_RF_ENCOURAGE, 1, 2);
-            if a.ap >= e_ap && (!a.uses_fatigue() || a.fat + e_fat <= a.fat_max) {
+            if a.ap >= e_ap && a.can_afford_skill_fat(e_fat) {
                 let mut enc_items: Vec<(f32, i16)> = Vec::new();
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, e_slot_opt, SSID_RF_ENCOURAGE, au) { continue; }
@@ -267,7 +267,7 @@ pub(super) fn add_support_and_items(
             let d_slot_opt = a.find_skill_slot_idx(SSID_BGP_DISCERNING);
             let (d_ap, d_fat) = a.slot_ap_fat(SSID_BGP_DISCERNING, 3, 8);
             let (d_rmin, d_rmax) = a.slot_range(SSID_BGP_DISCERNING, 1, 4);
-            if a.ap >= d_ap && (!a.uses_fatigue() || a.fat + d_fat <= a.fat_max) {
+            if a.ap >= d_ap && a.can_afford_skill_fat(d_fat) {
                 let mut dis_items: Vec<(f32, i16)> = Vec::new();
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, d_slot_opt, SSID_BGP_DISCERNING, au) { continue; }
@@ -288,28 +288,28 @@ pub(super) fn add_support_and_items(
     if (a.tac_abil_mask & TAC_RF_BLITZKRIEG) != 0 && !a.is_live_slot_root_unusable(SSID_RF_BLITZKRIEG) {
         let s_idx = a.find_skill_slot_idx(SSID_RF_BLITZKRIEG).map_or(-1, |i| i as i8);
         let (o_ap, o_fat) = a.slot_ap_fat(SSID_RF_BLITZKRIEG, 7, 30);
-        if a.ap >= o_ap && (!a.uses_fatigue() || a.fat + o_fat <= a.fat_max) && min_foe_d_pre <= 5 {
+        if a.ap >= o_ap && a.can_afford_skill_fat(o_fat) && min_foe_d_pre <= 5 {
             push_cand_dedup(alts, CandidateAction::with_slot(COMPANY_ORDER_KIND, s_idx, ORD_SUB_BLITZKRIEG, -1, 90));
         }
     }
     if (a.tac_abil_mask & TAC_RF_ONSLAUGHT) != 0 && !a.is_live_slot_root_unusable(SSID_RF_ONSLAUGHT) {
         let s_idx = a.find_skill_slot_idx(SSID_RF_ONSLAUGHT).map_or(-1, |i| i as i8);
         let (o_ap, o_fat) = a.slot_ap_fat(SSID_RF_ONSLAUGHT, 7, 30);
-        if a.ap >= o_ap && (!a.uses_fatigue() || a.fat + o_fat <= a.fat_max) && (engaged_allies_pre >= 2 || min_foe_d_pre <= 3) {
+        if a.ap >= o_ap && a.can_afford_skill_fat(o_fat) && (engaged_allies_pre >= 2 || min_foe_d_pre <= 3) {
             push_cand_dedup(alts, CandidateAction::with_slot(COMPANY_ORDER_KIND, s_idx, ORD_SUB_ONSLAUGHT, -1, 91));
         }
     }
     if (a.tac_abil_mask & TAC_BGP_HUNTING_HOUR) != 0 && !a.is_live_slot_root_unusable(SSID_BGP_HUNTING_HOUR) {
         let s_idx = a.find_skill_slot_idx(SSID_BGP_HUNTING_HOUR).map_or(-1, |i| i as i8);
         let (o_ap, o_fat) = a.slot_ap_fat(SSID_BGP_HUNTING_HOUR, 4, 25);
-        if a.ap >= o_ap && (!a.uses_fatigue() || a.fat + o_fat <= a.fat_max) && (engaged_allies_pre >= 1 || a.fat >= a.fat_max / 2) {
+        if a.ap >= o_ap && a.can_afford_skill_fat(o_fat) && (engaged_allies_pre >= 1 || a.fat >= a.fat_max / 2) {
             push_cand_dedup(alts, CandidateAction::with_slot(COMPANY_ORDER_KIND, s_idx, ORD_SUB_HUNTING_HOUR, -1, 92));
         }
     }
     if (a.tac_abil_mask & TAC_VOICE_DAVKUL) != 0 && !a.is_live_slot_root_unusable(SSID_VOICE_DAVKUL) {
         let s_idx = a.find_skill_slot_idx(SSID_VOICE_DAVKUL).map_or(-1, |i| i as i8);
         let (o_ap, o_fat) = a.slot_ap_fat(SSID_VOICE_DAVKUL, 5, 15);
-        if a.ap >= o_ap && (!a.uses_fatigue() || a.fat + o_fat <= a.fat_max) {
+        if a.ap >= o_ap && a.can_afford_skill_fat(o_fat) {
             let fatigued_n = (0..b.n_actors).filter(|&j| b.actors[j].alive() && b.actors[j].side == side && b.actors[j].tile >= 0 && b.map.tile_dist(a.tile, b.actors[j].tile) <= 4 && b.actors[j].fat >= 40).count();
             if fatigued_n >= 2 {
                 push_cand_dedup(alts, CandidateAction::with_slot(COMPANY_ORDER_KIND, s_idx, ORD_SUB_VOICE_DAVKUL, -1, 87));
@@ -319,7 +319,7 @@ pub(super) fn add_support_and_items(
     if (a.tac_abil_mask & TAC_SB_MIRACLE) != 0 && !a.is_live_slot_root_unusable(SSID_SB_MIRACLE) {
         let s_idx = a.find_skill_slot_idx(SSID_SB_MIRACLE).map_or(-1, |i| i as i8);
         let (o_ap, o_fat) = a.slot_ap_fat(SSID_SB_MIRACLE, 4, 15);
-        if a.ap >= o_ap && (!a.uses_fatigue() || a.fat + o_fat <= a.fat_max) {
+        if a.ap >= o_ap && a.can_afford_skill_fat(o_fat) {
             let needy_n = (0..b.n_actors).filter(|&j| {
                 let al = &b.actors[j];
                 al.alive() && al.side == side && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 2 && (al.hp < al.hp_max || al.fat >= 25)
@@ -333,14 +333,14 @@ pub(super) fn add_support_and_items(
     if (a.tac_abil_mask & TAC_BETWEEN_EYES) != 0 && (a.effects & EFF_BETWEEN_THE_EYES) == 0 && !a.is_live_slot_root_unusable(SSID_BETWEEN_EYES) {
         let s_idx = a.find_skill_slot_idx(SSID_BETWEEN_EYES).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_BETWEEN_EYES, 2, 10);
-        if a.ap >= b_ap + (a.pri_ap as i16).max(4) && my_zoc >= 1 && (!a.uses_fatigue() || a.fat + b_fat + 15 <= a.fat_max) {
+        if a.ap >= b_ap + (a.pri_ap as i16).max(4) && my_zoc >= 1 && a.can_afford_skill_fat(b_fat + 15) {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_BETWEEN_EYES, -1, 86));
         }
     }
     if (a.tac_abil_mask & TAC_CHEAP_TRICK) != 0 && (a.effects & EFF_CHEAP_TRICK) == 0 && a.cheap_trick_spent == 0 && !a.is_live_slot_root_unusable(SSID_CHEAP_TRICK) {
         let s_idx = a.find_skill_slot_idx(SSID_CHEAP_TRICK).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_CHEAP_TRICK, 0, 10);
-        if my_zoc >= 1 && a.ap >= b_ap + (a.pri_ap as i16).max(4) && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+        if my_zoc >= 1 && a.ap >= b_ap + (a.pri_ap as i16).max(4) && a.can_afford_skill_fat(b_fat) {
             let low_hp_adj = foes.iter().any(|&fi| b.map.tile_dist(a.tile, b.actors[fi].tile) == 1 && b.actors[fi].hp <= 22);
             if low_hp_adj {
                 push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_CHEAP_TRICK, -1, 87));
@@ -350,7 +350,7 @@ pub(super) fn add_support_and_items(
     if (a.tac_abil_mask & TAC_RF_SPRINT) != 0 && (a.effects & EFF_SPRINT) == 0 && !a.is_live_slot_root_unusable(SSID_RF_SPRINT) {
         let s_idx = a.find_skill_slot_idx(SSID_RF_SPRINT).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_RF_SPRINT, 0, 10);
-        if my_zoc == 0 && !a.is_rooted() && a.ap >= b_ap + 6 && min_foe_d_pre >= 4 && (!a.uses_fatigue() || a.fat + b_fat + 15 <= a.fat_max) {
+        if my_zoc == 0 && !a.is_rooted() && a.ap >= b_ap + 6 && min_foe_d_pre >= 4 && a.can_afford_skill_fat(b_fat + 15) {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_SPRINT, -1, 82));
         }
     }
@@ -359,7 +359,7 @@ pub(super) fn add_support_and_items(
         let t_slot_opt = a.find_skill_slot_idx(SSID_TAUNT);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_TAUNT, 4, 15);
         let (t_rmin, t_rmax) = a.slot_range(SSID_TAUNT, 1, 3);
-        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+        if a.ap >= b_ap && a.can_afford_skill_fat(b_fat) {
             let mut t_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, t_slot_opt, SSID_TAUNT, fi) {
@@ -389,21 +389,21 @@ pub(super) fn add_support_and_items(
     {
         let s_idx = a.find_skill_slot_idx(SSID_RF_BESTIAL_VIGOR).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_RF_BESTIAL_VIGOR, 0, 0);
-        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+        if a.ap >= b_ap && a.can_afford_skill_fat(b_fat) {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_BESTIAL_VIGOR, -1, 93));
         }
     }
     if (a.tac_abil_mask & TAC_FALCON) != 0 && !a.is_live_slot_root_unusable(SSID_FALCON) {
         let s_idx = a.find_skill_slot_idx(SSID_FALCON).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_FALCON, 3, 15);
-        if b.round <= 2 && my_zoc == 0 && a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+        if b.round <= 2 && my_zoc == 0 && a.ap >= b_ap && a.can_afford_skill_fat(b_fat) {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_FALCON, -1, 85));
         }
     }
     if (a.tac_abil_mask & TAC_MUSHROOMS) != 0 && (a.effects & EFF_MUSHROOMS) == 0 && !a.is_live_slot_root_unusable(SSID_MUSHROOMS) {
         let s_idx = a.find_skill_slot_idx(SSID_MUSHROOMS).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_MUSHROOMS, 3, 5);
-        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) && min_foe_d_pre <= 5 {
+        if a.ap >= b_ap && a.can_afford_skill_fat(b_fat) && min_foe_d_pre <= 5 {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_MUSHROOMS, -1, 85));
         }
     }
@@ -418,7 +418,7 @@ pub(super) fn add_support_and_items(
     {
         let s_idx = a.find_skill_slot_idx(SSID_ANTIDOTE).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_ANTIDOTE, 3, 5);
-        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+        if a.ap >= b_ap && a.can_afford_skill_fat(b_fat) {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_ANTIDOTE, -1, 93));
         }
     }
@@ -429,7 +429,7 @@ pub(super) fn add_support_and_items(
     {
         let s_idx = a.find_skill_slot_idx(SSID_ADJUST_ARMOR).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_ADJUST_ARMOR, 7, 30);
-        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) {
+        if a.ap >= b_ap && a.can_afford_skill_fat(b_fat) {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_ADJUST_ARMOR, -1, 88));
         }
     }
@@ -441,7 +441,7 @@ pub(super) fn add_support_and_items(
         let s_idx = a.find_skill_slot_idx(SSID_RF_BEARDED_BLADE).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_RF_BEARDED_BLADE, 3, 15);
         if a.ap >= b_ap
-            && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max)
+            && a.can_afford_skill_fat(b_fat)
             && (my_zoc >= 1
                 || foes.iter().any(|&fi| {
                     let e = &b.actors[fi];
@@ -462,7 +462,7 @@ pub(super) fn add_support_and_items(
     {
         let s_idx = a.find_skill_slot_idx(SSID_RF_FOLLOW_UP).map_or(-1, |i| i as i8);
         let (b_ap, b_fat) = a.slot_ap_fat(SSID_RF_FOLLOW_UP, 4, 30);
-        if a.ap >= b_ap && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max) && min_foe_d_pre <= 3 {
+        if a.ap >= b_ap && a.can_afford_skill_fat(b_fat) && min_foe_d_pre <= 3 {
             push_cand_dedup(alts, CandidateAction::with_slot(TACTICAL_BUFF_KIND, s_idx, BUFF_SUB_FOLLOW_UP, -1, 87));
         }
     }
@@ -487,7 +487,7 @@ pub(super) fn add_support_and_items(
                     !e.is_undead() && (e.perks2 & PERK2_IMM_POISON) == 0
                 });
                 if a.ap >= b_ap
-                    && (!a.uses_fatigue() || a.fat + b_fat <= a.fat_max)
+                    && a.can_afford_skill_fat(b_fat)
                     && (has_poisonable_foe || is_wide_enum)
                     && (min_foe_d_pre <= 6 || a.is_ranged() || is_wide_enum)
                 {
@@ -518,16 +518,16 @@ pub(super) fn add_support_and_items(
             let (bd_ap, bd_fat) = a.slot_ap_fat(SSID_BANDAGE_ALLY, 4, 10);
             let (ad_ap, ad_fat) = a.slot_ap_fat(SSID_ADJUST_ARMOR_ALLY, 7, 20);
             let (mp_ap, mp_fat) = a.slot_ap_fat(SSID_MARROW_PASTE, 4, 10);
-            if al.is_sleeping() && a.ap >= wk_ap && !a.is_live_slot_root_unusable(SSID_WAKE_ALLY) && (!a.uses_fatigue() || a.fat + wk_fat <= a.fat_max) {
+            if al.is_sleeping() && a.ap >= wk_ap && !a.is_live_slot_root_unusable(SSID_WAKE_ALLY) && a.can_afford_skill_fat(wk_fat) {
                 push_cand_dedup(alts, CandidateAction::with_slot(ALLY_RESCUE_KIND, wk_slot, RESC_SUB_WAKE_ALLY, au as i16, 97));
-            } else if al.is_rooted() && a.ap >= bf_ap && !a.is_live_slot_root_unusable(SSID_BREAK_ALLY_FREE) && (!a.uses_fatigue() || a.fat + bf_fat <= a.fat_max)
+            } else if al.is_rooted() && a.ap >= bf_ap && !a.is_live_slot_root_unusable(SSID_BREAK_ALLY_FREE) && a.can_afford_skill_fat(bf_fat)
                 && ((a.tac_abil_mask & TAC_BREAK_ALLY_FREE) != 0 || zoc_count_at(b, al.tile, side) >= 1 || al.hp_pct() < 0.70)
             {
                 push_cand_dedup(alts, CandidateAction::with_slot(ALLY_RESCUE_KIND, bf_slot, RESC_SUB_BREAK_FREE, au as i16, 95));
             } else if (a.tac_abil_mask & TAC_BANDAGE_ALLY) != 0 && a.ap >= bd_ap && !a.is_live_slot_root_unusable(SSID_BANDAGE_ALLY) && al.bleed_stacks > 0 && {
                 let bdmg = ((al.bleed_stacks as f32) * al.rf_bleeding_mult()).floor() as i16;
                 bdmg >= 6 || (bdmg >= 2 && al.hp <= bdmg * 3 + 15)
-            } && (!a.uses_fatigue() || a.fat + bd_fat <= a.fat_max) {
+            } && a.can_afford_skill_fat(bd_fat) {
                 push_cand_dedup(alts, CandidateAction::with_slot(ALLY_RESCUE_KIND, bd_slot, RESC_SUB_BANDAGE, au as i16, 96));
             }
             if (a.tac_abil_mask & TAC_ADJUST_ARMOR_ALLY) != 0
@@ -536,7 +536,7 @@ pub(super) fn add_support_and_items(
                 && zoc_count_at(b, al.tile, al.side) == 0
                 && a.ap >= ad_ap
                 && !a.is_live_slot_root_unusable(SSID_ADJUST_ARMOR_ALLY)
-                && (!a.uses_fatigue() || a.fat + ad_fat <= a.fat_max)
+                && a.can_afford_skill_fat(ad_fat)
             {
                 push_cand_dedup(alts, CandidateAction::with_slot(ALLY_RESCUE_KIND, ad_slot, RESC_SUB_ADJUST_ARMOR_ALLY, au as i16, 88));
             }
@@ -545,7 +545,7 @@ pub(super) fn add_support_and_items(
                 && (al.hp_pct() < 0.75 || al.bleed_stacks > 0)
                 && a.ap >= mp_ap
                 && !a.is_live_slot_root_unusable(SSID_MARROW_PASTE)
-                && (!a.uses_fatigue() || a.fat + mp_fat <= a.fat_max)
+                && a.can_afford_skill_fat(mp_fat)
             {
                 push_cand_dedup(alts, CandidateAction::with_slot(ALLY_RESCUE_KIND, mp_slot, RESC_SUB_MARROW_PASTE, au as i16, 91));
             }
@@ -553,7 +553,7 @@ pub(super) fn add_support_and_items(
         if (a.tac_abil_mask & TAC_BANDAGE_ALLY) != 0 && !a.is_live_slot_root_unusable(SSID_BANDAGE_ALLY) {
             let (bd_ap, bd_fat) = a.slot_ap_fat(SSID_BANDAGE_ALLY, 4, 10);
             let self_bdmg = ((a.bleed_stacks as f32) * a.rf_bleeding_mult()).floor() as i16;
-            if a.ap >= bd_ap && a.bleed_stacks > 0 && (self_bdmg >= 6 || (self_bdmg >= 2 && a.hp <= self_bdmg * 3 + 15)) && (!a.uses_fatigue() || a.fat + bd_fat <= a.fat_max) {
+            if a.ap >= bd_ap && a.bleed_stacks > 0 && (self_bdmg >= 6 || (self_bdmg >= 2 && a.hp <= self_bdmg * 3 + 15)) && a.can_afford_skill_fat(bd_fat) {
                 push_cand_dedup(alts, CandidateAction::with_slot(ALLY_RESCUE_KIND, bd_slot, RESC_SUB_BANDAGE, uid as i16, 96));
             }
         }
@@ -564,7 +564,7 @@ pub(super) fn add_support_and_items(
             let sh_slot_opt = a.find_skill_slot_idx(SSID_SB_HEAL);
             let (sh_ap, sh_fat) = a.slot_ap_fat(SSID_SB_HEAL, 3, 15);
             let (sh_rmin, sh_rmax) = a.slot_range(SSID_SB_HEAL, 0, 5);
-            if a.ap >= sh_ap && (!a.uses_fatigue() || a.fat + sh_fat <= a.fat_max) {
+            if a.ap >= sh_ap && a.can_afford_skill_fat(sh_fat) {
                 let mut hl_items: Vec<(f32, i16)> = Vec::new();
                 for au in 0..b.n_actors {
                     if !b.is_root_skill_target_ok(uid, sh_slot_opt, SSID_SB_HEAL, au) { continue; }
@@ -690,7 +690,7 @@ pub(super) fn add_support_and_items(
         if !has_active_victim {
             let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_RF_SANGUINE_CURSE, 3, 0);
             let (sc_rmin, sc_rmax) = a.slot_range(SSID_RF_SANGUINE_CURSE, 1, 7);
-            if a.ap >= sc_ap && (!a.uses_fatigue() || a.fat + sc_fat <= a.fat_max) {
+            if a.ap >= sc_ap && a.can_afford_skill_fat(sc_fat) {
                 let mut sc_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, sc_slot_opt, SSID_RF_SANGUINE_CURSE, fi) { continue; }
@@ -715,7 +715,7 @@ pub(super) fn add_support_and_items(
         let w_slot_opt = a.find_skill_slot_idx(SSID_RF_WAIL);
         let (w_ap, w_fat) = a.slot_ap_fat(SSID_RF_WAIL, 6, 0);
         let (w_rmin, w_rmax) = a.slot_range(SSID_RF_WAIL, 1, 6);
-        if a.ap >= w_ap && (!a.uses_fatigue() || a.fat + w_fat <= a.fat_max) {
+        if a.ap >= w_ap && a.can_afford_skill_fat(w_fat) {
             let mut best_w: Option<(f32, i16)> = None;
             let mut n_vuln = 0i32;
             for &fi in foes {
@@ -743,7 +743,7 @@ pub(super) fn add_support_and_items(
     if (a.tac_abil_mask & TAC_SCHRAT_SMALL_ROOT) != 0 && !a.is_live_slot_root_unusable(SSID_SCHRAT_SMALL_ROOT) {
         let r_slot_opt = a.find_skill_slot_idx(SSID_SCHRAT_SMALL_ROOT);
         let (r_ap, r_fat) = a.slot_ap_fat(SSID_SCHRAT_SMALL_ROOT, 6, 25);
-        if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
+        if a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
             let mut r_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, r_slot_opt, SSID_SCHRAT_SMALL_ROOT, fi) { continue; }
@@ -764,7 +764,7 @@ pub(super) fn add_support_and_items(
         let ral_slot = a.find_skill_slot_idx(SSID_RALLY).map_or(-1, |i| i as i8);
         let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
         let (_, ral_rng) = a.slot_range(SSID_RALLY, 0, 4);
-        if a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
+        if a.ap >= ral_ap && a.can_afford_skill_fat(ral_fat) {
             let mut n_break = 0i32;
             let mut n_waver = 0i32;
             let mut n_sleep = 0i32;
@@ -798,7 +798,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_SANCTIFY, 5, 20);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_SANCTIFY, 1, 3);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_SANCTIFY, fi) { continue; }
                     let e = &b.actors[fi];
@@ -814,7 +814,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INDICTMENT, 4, 15);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_INDICTMENT, 1, 5);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_INDICTMENT, fi) { continue; }
                     let e = &b.actors[fi];
@@ -830,7 +830,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_HOLY_SMITE, 6, 20);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_HOLY_SMITE, 1, 2);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_HOLY_SMITE, fi) { continue; }
                     let e = &b.actors[fi];
@@ -846,7 +846,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_MERCY, 4, 15);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_MERCY, 1, 1);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_MERCY, fi) { continue; }
                     let e = &b.actors[fi];
@@ -863,7 +863,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_REDEMPTION, 4, 15);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_REDEMPTION, 1, 4);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for au in 0..b.n_actors {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_REDEMPTION, au) { continue; }
                     let al = &b.actors[au];
@@ -892,7 +892,7 @@ pub(super) fn add_support_and_items(
                     None => a.slot_range(SSID_CRUS_CLEANSE, 0, 3),
                 };
                 let s_idx = s_opt.map_or(-1, |i| i as i8);
-                if a.ap >= c_ap && (!a.uses_fatigue() || a.fat + c_fat <= a.fat_max) {
+                if a.ap >= c_ap && a.can_afford_skill_fat(c_fat) {
                     for au in 0..b.n_actors {
                         if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_CLEANSE, au) { continue; }
                         let al = &b.actors[au];
@@ -918,7 +918,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INSPIRATION, 4, 15);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_INSPIRATION, 1, 3);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for au in 0..b.n_actors {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_INSPIRATION, au) { continue; }
                     let al = &b.actors[au];
@@ -935,7 +935,7 @@ pub(super) fn add_support_and_items(
             let s_idx = s_opt.map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_BLESSING, 4, 15);
             let (_, rmax) = a.slot_range(SSID_CRUS_BLESSING, 0, 3);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for au in 0..b.n_actors {
                     if !b.is_root_skill_target_ok(uid, s_opt, SSID_CRUS_BLESSING, au) { continue; }
                     let al = &b.actors[au];
@@ -950,14 +950,14 @@ pub(super) fn add_support_and_items(
         if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0 && a.hp > 25 && !a.is_live_slot_root_unusable(SSID_CRUS_FLAGELLATE) {
             let s_idx = a.find_skill_slot_idx(SSID_CRUS_FLAGELLATE).map_or(-1, |i| i as i8);
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_FLAGELLATE, 2, 5);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 push_cand_dedup(alts, CandidateAction::with_slot(MON_CRUSADER_KIND, s_idx, CRUS_SUB_FLAGELLATE, -1, 89));
             }
         }
         if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && !a.is_live_slot_root_unusable(SSID_ANCESTRAL_SUMMONS) {
             let s_idx = a.find_skill_slot_idx(SSID_ANCESTRAL_SUMMONS).map_or(-1, |i| i as i8);
             let (s_ap, s_fat) = a.slot_ap_fat(SSID_ANCESTRAL_SUMMONS, 5, 10);
-            if a.ap >= s_ap && (!a.uses_fatigue() || a.fat + s_fat <= a.fat_max) && b.n_actors < MAX_ACTORS {
+            if a.ap >= s_ap && a.can_afford_skill_fat(s_fat) && b.n_actors < MAX_ACTORS {
                 push_cand_dedup(alts, CandidateAction::with_slot(MON_CRUSADER_KIND, s_idx, CRUS_SUB_ANCESTRAL_SUMMONS, -1, 89));
             }
         }
@@ -999,7 +999,7 @@ pub(super) fn add_unleash_pet_candidates(
         && has_usable_pet_slot
         && b.n_actors < MAX_ACTORS
         && a.ap >= pet_ap_c
-        && (!a.uses_fatigue() || a.fat + pet_fat_c <= a.fat_max)
+        && a.can_afford_skill_fat(pet_fat_c)
         && engage_window
     {
         let mut best_pt: Option<(f32, i16)> = None;
@@ -1028,4 +1028,309 @@ pub(super) fn add_unleash_pet_candidates(
             );
         }
     }
+}
+
+/// #126: Undead Curse (`mod_undead_curse`) active skill candidates (`UC_*_KIND` 97..=104).
+/// Paid-summon ban: `UC_SUMMON_MINION_KIND` (consumable bag item) is never auto-emitted, and
+/// `UC_RAISE_DEAD_KIND` is only auto-emitted when `fat_c == 0`.
+pub(super) fn add_uc_actions(
+    ctx: &CandidateContext<'_>,
+    alts: &mut Vec<CandidateAction>,
+) {
+    let CandidateContext {
+        b,
+        uid,
+        a,
+        side,
+        my_zoc,
+        foes,
+        min_foe_d_pre,
+        is_wide_enum,
+        ..
+    } = *ctx;
+    let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
+    let tile_cap = if is_wide_enum { 6 } else { 2 };
+
+    // (101) `actives.uc_necrosavant_bite`: 0 physical damage, dual Resolve subjugation check.
+    if let Some(si) = a.find_skill_slot_idx(SSID_UC_NECROSAVANT_BITE) {
+        if !a.is_live_slot_idx_root_unusable(si) {
+            let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+            let (rmin, rmax) = a.slot_range_by_idx(si, 1, 1);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let mut items: Vec<(f32, i16)> = Vec::new();
+                for &fi in foes {
+                    if !b.is_root_skill_target_ok(uid, Some(si), SSID_UC_NECROSAVANT_BITE, fi) {
+                        continue;
+                    }
+                    let e = &b.actors[fi];
+                    if e.is_undead() || (e.effects & EFF_CHARMED) != 0 || e.morale == MORALE_IGNORE {
+                        continue;
+                    }
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    if (rmin..=rmax).contains(&d)
+                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                    {
+                        let brav_vuln = (100.0 - (e.effective_bravery() as f32).clamp(0.0, 100.0)) * 0.8;
+                        let elite_b = if e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 { 25.0 } else { 0.0 };
+                        let sc = enemy_threat_score(e) + brav_vuln + elite_b;
+                        items.push((sc, fi as i16));
+                    }
+                }
+                push_top_targets_slot(
+                    alts,
+                    &mut items,
+                    tgt_cap,
+                    UC_NECROSAVANT_BITE_KIND,
+                    si as i8,
+                    a.tile,
+                    93,
+                    5,
+                );
+            }
+        }
+    }
+
+    // (97) `actives.uc_blood_flight`: ZoC-ignoring teleport `1..=max_r` to empty tile.
+    if !a.is_rooted() && !a.is_stunned() {
+        if let Some(si) = a.find_skill_slot_idx(SSID_UC_BLOOD_FLIGHT) {
+            if !a.is_live_slot_idx_root_unusable(si) {
+                let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+                let def_max_r = 2 + if (a.uc_perks & UCPERK_CHILD_OF_NIGHT) != 0
+                    && a.body_arm_max == 0
+                    && a.head_arm_max == 0
+                {
+                    1
+                } else {
+                    0
+                };
+                let (rmin, rmax) = a.slot_range_by_idx(si, 1, def_max_r);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    let cur_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0
+                        && a.tile >= 0
+                        && (a.tile as usize) < b.map.n_tiles
+                        && b.fire_tile_turns[a.tile as usize] > 0;
+                    let mut bf_items: Vec<(f32, i16)> = Vec::new();
+                    for tu in 0..b.map.n_tiles {
+                        let t = tu as i16;
+                        if t == a.tile || b.occ_actor[tu] >= 0 || b.map.static_blocked[tu] != 0 {
+                            continue;
+                        }
+                        let d = b.map.tile_dist(a.tile, t);
+                        if d < rmin || d > rmax || !b.is_root_skill_tile_ok(uid, SSID_UC_BLOOD_FLIGHT, t) {
+                            continue;
+                        }
+                        let dst_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0;
+                        if dst_in_fire && !is_wide_enum {
+                            continue;
+                        }
+                        let dst_zoc = zoc_count_at(b, t, side);
+                        let mut dst_min_foe_d = 99i32;
+                        let mut adj_hvt = false;
+                        for &fi in foes {
+                            let fe = &b.actors[fi];
+                            let df = b.map.tile_dist(t, fe.tile);
+                            if df < dst_min_foe_d {
+                                dst_min_foe_d = df;
+                            }
+                            if df == 1 && (fe.is_ranged() || (fe.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0) {
+                                adj_hvt = true;
+                            }
+                        }
+                        let mut sc = (b.map.levels[tu] as f32) * 4.0;
+                        if cur_in_fire && !dst_in_fire {
+                            sc += 36.0;
+                        } else if dst_in_fire {
+                            sc -= 40.0;
+                        }
+                        if a.hp_pct() < 0.45 && my_zoc >= 1 && dst_zoc == 0 {
+                            sc += 28.0;
+                        } else if my_zoc >= 2 && dst_zoc <= 1 {
+                            sc += 18.0;
+                        }
+                        if dst_min_foe_d < min_foe_d_pre {
+                            sc += ((min_foe_d_pre - dst_min_foe_d) as f32) * 10.0;
+                        }
+                        if adj_hvt {
+                            sc += 22.0;
+                        }
+                        if sc > 0.0 || is_wide_enum {
+                            bf_items.push((sc, t));
+                        }
+                    }
+                    push_top_tiles_slot(
+                        alts,
+                        &mut bf_items,
+                        tile_cap,
+                        UC_BLOOD_FLIGHT_KIND,
+                        si as i8,
+                        90,
+                        5,
+                    );
+                }
+            }
+        }
+    }
+
+    // (98) `actives.uc_consume_life`: untargeted self buff setting `EFF2_UC_CONSUME_PENDING`.
+    if (a.effects2 & (EFF2_UC_CONSUME_PENDING | EFF2_UC_CONSUME_PRIMED)) == 0 {
+        if let Some(si) = a.find_skill_slot_idx(SSID_UC_CONSUME_LIFE) {
+            if !a.is_live_slot_idx_root_unusable(si) {
+                let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    push_cand_dedup(
+                        alts,
+                        CandidateAction::with_slot(UC_CONSUME_LIFE_KIND, si as i8, a.tile, -1, 78),
+                    );
+                }
+            }
+        }
+    }
+
+    // (99) `actives.uc_funeral_shrouds`: untargeted stance toggle (free to turn off; unarmored to turn on).
+    if let Some(si) = a.find_skill_slot_idx(SSID_UC_FUNERAL_SHROUDS) {
+        if !a.is_live_slot_idx_root_unusable(si) {
+            let active = (a.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0;
+            if active {
+                push_cand_dedup(
+                    alts,
+                    CandidateAction::with_slot(UC_FUNERAL_SHROUDS_KIND, si as i8, a.tile, -1, 62),
+                );
+            } else {
+                let sl = a.skill_slots[si];
+                let unarmored_ok = if a.armor_weight >= 0 {
+                    a.armor_weight == 0
+                } else if (sl.flags & (SSLOT_FL_LIVE_CHECKED | SSLOT_FL_USABLE))
+                    == (SSLOT_FL_LIVE_CHECKED | SSLOT_FL_USABLE)
+                {
+                    true
+                } else {
+                    a.body_arm_max == 0 && a.head_arm_max == 0
+                };
+                let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+                if unarmored_ok && a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    let prio = if a.fat > 0 { 82 } else { 62 };
+                    push_cand_dedup(
+                        alts,
+                        CandidateAction::with_slot(UC_FUNERAL_SHROUDS_KIND, si as i8, a.tile, -1, prio),
+                    );
+                }
+            }
+        }
+    }
+
+    // (100) `actives.uc_infect_corpse`: adjacent empty corpse tile -> miasma / corpse infection.
+    if let Some(si) = a.find_skill_slot_idx(SSID_UC_INFECT_CORPSE) {
+        if !a.is_live_slot_idx_root_unusable(si) {
+            let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+            let (rmin, rmax) = a.slot_range_by_idx(si, 1, 1);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let mut ic_items: Vec<(f32, i16)> = Vec::new();
+                for ctu in 0..b.map.n_tiles {
+                    if b.occ_actor[ctu] >= 0 || (b.corpse_tile[ctu] & CORPSE_PRESENT) == 0 {
+                        continue;
+                    }
+                    let ct = ctu as i16;
+                    let d = b.map.tile_dist(a.tile, ct);
+                    if d < rmin || d > rmax || !b.is_root_skill_tile_ok(uid, SSID_UC_INFECT_CORPSE, ct) {
+                        continue;
+                    }
+                    let mut near_foes = 0i32;
+                    for &fi in foes {
+                        if b.map.tile_dist(ct, b.actors[fi].tile) <= 1 {
+                            near_foes += 1;
+                        }
+                    }
+                    let sc = (near_foes as f32) * 20.0
+                        + if (b.corpse_tile[ctu] & CORPSE_SELF_RES) != 0 { 15.0 } else { 0.0 }
+                        + 5.0;
+                    ic_items.push((sc, ct));
+                }
+                push_top_tiles_slot(
+                    alts,
+                    &mut ic_items,
+                    tile_cap,
+                    UC_INFECT_CORPSE_KIND,
+                    si as i8,
+                    80,
+                    5,
+                );
+            }
+        }
+    }
+
+    // (104) `actives.uc_wave_of_terror`: untargeted adjacent living morale check.
+    // Only emit if `foes_hit > 0` and either `allies_hit == 0` or `UCPERK_ROT_RESTRAINT` protects allies.
+    if let Some(si) = a.find_skill_slot_idx(SSID_UC_WAVE_OF_TERROR) {
+        if !a.is_live_slot_idx_root_unusable(si) {
+            let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let mut foes_hit = 0i32;
+                let mut allies_hit = 0i32;
+                for dir in 0..6 {
+                    let nb = b.map.neighbors[a.tile as usize][dir];
+                    if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                        let tu = b.occ_actor[nb as usize] as usize;
+                        let t = &b.actors[tu];
+                        if t.alive() && !t.non_combatant() && !t.is_undead() && t.morale != MORALE_IGNORE {
+                            if t.side != side {
+                                foes_hit += 1;
+                            } else {
+                                allies_hit += 1;
+                            }
+                        }
+                    }
+                }
+                if foes_hit > 0 && (allies_hit == 0 || (a.uc_perks & UCPERK_ROT_RESTRAINT) != 0) {
+                    let prio = 86 + (foes_hit.min(3) as i16) * 3;
+                    push_cand_dedup(
+                        alts,
+                        CandidateAction::with_slot(UC_WAVE_OF_TERROR_KIND, si as i8, a.tile, -1, prio),
+                    );
+                }
+            }
+        }
+    }
+
+    // (102) `actives.uc_raise_dead`: strictly enforce paid-summon ban — auto-emit ONLY when `fat_c == 0`.
+    if b.n_actors < MAX_ACTORS {
+        if let Some(si) = a.find_skill_slot_idx(SSID_UC_RAISE_DEAD) {
+            if !a.is_live_slot_idx_root_unusable(si) {
+                let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
+                let (rmin, rmax) = a.slot_range_by_idx(si, 1, 1);
+                if fat_c == 0 && a.ap >= ap_c {
+                    let mut rd_items: Vec<(f32, i16)> = Vec::new();
+                    for ctu in 0..b.map.n_tiles {
+                        let cf = b.corpse_tile[ctu];
+                        if b.occ_actor[ctu] >= 0
+                            || (cf & CORPSE_PRESENT) == 0
+                            || (cf & CORPSE_GUARD) != 0
+                            || (b.corpse_raise_info(ctu).0 & CORPSE_RFLAG_UNRAISABLE) != 0
+                        {
+                            continue;
+                        }
+                        let ct = ctu as i16;
+                        let d = b.map.tile_dist(a.tile, ct);
+                        if d < rmin || d > rmax || !b.is_root_skill_tile_ok(uid, SSID_UC_RAISE_DEAD, ct) {
+                            continue;
+                        }
+                        let sc = (b.corpse_max_hp[ctu] as f32)
+                            + (b.corpse_armor[ctu] as f32) * 0.5
+                            + if (cf & CORPSE_SELF_RES) != 0 { 60.0 } else { 0.0 };
+                        rd_items.push((sc, ct));
+                    }
+                    push_top_tiles_slot(
+                        alts,
+                        &mut rd_items,
+                        tile_cap,
+                        UC_RAISE_DEAD_KIND,
+                        si as i8,
+                        88,
+                        6,
+                    );
+                }
+            }
+        }
+    }
+
+    // (103) `actives.uc_summon_minion` (consumable bone-sack item): intentionally NEVER auto-emitted.
 }

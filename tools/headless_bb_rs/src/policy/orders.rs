@@ -30,13 +30,11 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_RF_COMMAND, 5, 20);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             // Exact `rf_command_skill.nut`: recover at most +1 AP capped at target's dynamic AP max (never exceeds max AP!)
@@ -80,13 +78,11 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_RF_ENCOURAGE, 4, 15);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_ENCOURAGE_SPENT;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -107,13 +103,11 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_BGP_DISCERNING, 3, 8);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[au].effects |= EFF_BGP_VESSEL;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -143,13 +137,11 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(seal_ssid, 0, 0);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].tac_abil_mask &= !tac_bit;
             b.actors[au].effects |= eff_bit;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -175,13 +167,11 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_RF_BLITZKRIEG, 7, 30);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             on_actor_used_active_skill(b, uid, false);
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             // Gen 88 (#16): Exact `rf_blitzkrieg_skill.nut:387-397` spent sync (player roster if PC; self-only for AI/non-PC!)
@@ -231,13 +221,11 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_RF_ONSLAUGHT, 7, 30);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             on_actor_used_active_skill(b, uid, false);
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             // Gen 88 (#26): Exact `rf_onslaught_skill.nut:618-628` spent sync (player roster if PC; self-only for AI/non-PC!), 2-round duration, temp LB
@@ -266,13 +254,11 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_BGP_HUNTING_HOUR, 4, 25);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_BGP_HUNTING_HOUR;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -286,7 +272,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                     b.actors[i].distracted_turns = 0;
                     let rec = b.actors[i].fat_max / 2;
                     b.actors[i].fat = (b.actors[i].fat - rec).max(0);
-                    b.actors[i].r1_init_base += 50;
+                    b.actors[i].add_init_base(50);
                     if !b.actors[i].is_undead() && b.actors[i].morale != MORALE_IGNORE {
                         b.actors[i].morale = MORALE_CONFIDENT;
                     }
@@ -299,13 +285,11 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_VOICE_DAVKUL, 5, 15);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             for i in 0..b.n_actors {
@@ -322,20 +306,18 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_SB_MIRACLE, 4, 15);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_SB_MIRACLE;
             crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             for i in 0..b.n_actors {
                 if b.actors[i].alive() && b.actors[i].side == side && b.actors[i].tile >= 0 && b.map.tile_dist(a.tile, b.actors[i].tile) <= 2 {
-                    b.actors[i].hp = (b.actors[i].hp + 20).min(b.actors[i].hp_max);
-                    if b.actors[i].uses_fatigue() {
+                    b.actors[i].heal_hp_uc_aware(20);
+                    if b.actors[i].uses_fatigue() && !b.actors[i].is_uc_deathless() {
                         b.actors[i].fat = (b.actors[i].fat - 20).max(0);
                     }
                 }
@@ -382,7 +364,7 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, def_ap, def_fat);
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     let mut taunt_ti: Option<(usize, i32)> = None;
@@ -452,9 +434,7 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
         _ => {}
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     on_actor_used_active_skill(b, uid, false);
     crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -480,7 +460,7 @@ pub fn execute_tactical_buff_targeted_rs(b: &mut FlatBattleState, uid: usize, su
         }
         BUFF_SUB_FALCON => {
             b.actors[uid].tac_abil_mask &= !TAC_FALCON;
-            b.actors[uid].r1_init_base += 20;
+            b.actors[uid].add_init_base(20);
         }
         BUFF_SUB_MUSHROOMS => {
             b.actors[uid].tac_abil_mask &= !TAC_MUSHROOMS;

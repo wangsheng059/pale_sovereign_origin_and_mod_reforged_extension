@@ -41,7 +41,7 @@ pub(super) fn nether_landing(b: &FlatBattleState, from: i16, target: i16) -> Opt
 
 pub(super) fn ghost_can_act(a: &FlatActor, flag: u64, ap: i16, fatigue: i16) -> bool {
     a.alive() && !a.is_stunned() && a.skills & flag != 0 && a.ap >= ap
-        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(fatigue) <= a.fat_max)
+        && a.can_afford_skill_fat(a.active_skill_fat_cost(fatigue))
 }
 
 pub(super) fn is_morale_target(a: &FlatActor) -> bool {
@@ -79,7 +79,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
         }
         b.actors[uid].pale.banshee_used = true;
         b.actors[uid].ap -= 6;
-        if a.uses_fatigue() { b.actors[uid].fat += a.active_skill_fat_cost(22); }
+        b.actors[uid].spend_skill_fat(a.active_skill_fat_cost(22));
         b.actors[uid].used_skill = 1;
         let extra = if a.perks & PERK_FEARSOME != 0 { ((b.actor_effective_bravery(uid) - 15.0) * 0.15).floor().max(0.0) as i32 } else { 0 }
             + if a.pale.traits & GHOST_WAILING != 0 { 5 } else { 0 };
@@ -131,7 +131,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
                 return false;
             }
             b.actors[uid].ap -= 5;
-            if a.uses_fatigue() { b.actors[uid].fat += a.active_skill_fat_cost(18); }
+            b.actors[uid].spend_skill_fat(a.active_skill_fat_cost(18));
             b.actors[uid].used_skill = 1;
             let brav = b.actor_effective_bravery(uid);
             let extra = if a.perks & PERK_FEARSOME != 0 {

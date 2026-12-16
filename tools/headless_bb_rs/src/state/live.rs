@@ -206,6 +206,7 @@ fn parse_live_public_value_inner(
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
+        corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -304,6 +305,10 @@ fn parse_live_public_value_inner(
                                     );
                                 }
                             }
+                            if arr.len() >= 30 {
+                                let sk = arr[29].as_u64().unwrap_or(0).min(255) as u8;
+                                state.corpse_spawn_kind[idx] = sk;
+                            }
                         }
                     }
                 }
@@ -377,7 +382,7 @@ fn parse_live_public_value_inner(
             a.r1_rdef_unbaked = a.rdef as f32;
             a.init = av.get("init").and_then(|x| x.as_i64()).unwrap_or(100) as i16;
             a.base_init = a.init;
-            a.r1_init_base = a.init;
+            a.set_init_base(a.init as f32);
             a.dmg_min = av.get("dMin").and_then(|x| x.as_i64()).unwrap_or(35) as i16;
             a.dmg_max = av.get("dMax").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
             if let Some(sd) = av.get("shDmg").and_then(|x| x.as_i64()) {
@@ -767,7 +772,7 @@ fn parse_live_public_value_inner(
             let parse_bag_cost = |key: &str| -> [i8; 3] {
                 if let Some(arr) = av.get(key).and_then(|x| x.as_array()) {
                     if arr.len() >= 3 {
-                        let sw = arr[0].as_i64().unwrap_or(-1).clamp(-1, 12) as i8;
+                        let sw = arr[0].as_i64().unwrap_or(-1).clamp(-2, 12) as i8;
                         let ap = arr[1].as_i64().unwrap_or(5).clamp(0, 12) as i8;
                         let ft = arr[2].as_i64().unwrap_or(20).clamp(0, 80) as i8;
                         return [sw, ap, ft];
@@ -1498,8 +1503,11 @@ fn parse_live_public_value_inner(
                         a.skills &= !SK_UNLEASH_LICH;
                     }
                 }
-                if av.get("noWep").and_then(|x| x.as_bool()).unwrap_or(false)
-                    && !a.has_skill_slot(SSID_PRIMARY_MELEE)
+                if (av.get("noWep").and_then(|x| x.as_bool()).unwrap_or(false)
+                    && !a.has_skill_slot(SSID_PRIMARY_MELEE))
+                    || ((a.flags2 & FL2_LIVE_SKILLS) != 0
+                        && !a.is_ranged()
+                        && a.primary_attack_slot_idx().is_none())
                 {
                     a.skills &= !SK_PRIMARY_MELEE;
                 }
@@ -1541,10 +1549,10 @@ fn parse_live_public_value_inner(
                     let hp = g(0, i64::from(hp_max)).clamp(1, i64::from(hp_max)) as i16;
                     let mut b_arm = g(2, i64::from(base_p.body_arm)).clamp(0, 3000) as i16;
                     let mut h_arm = g(3, i64::from(base_p.head_arm)).clamp(0, 3000) as i16;
-                    let ap_max = g(4, i64::from(base_p.ap_max.max(4))).clamp(4, 20) as i8;
+                    let mut ap_max = g(4, i64::from(base_p.ap_max.max(4))).clamp(4, 20) as i8;
                     let mut fat_max = g(5, i64::from(base_p.fat_max.max(40))).clamp(40, 600) as i16;
                     let msk = g(6, i64::from(base_p.msk)).clamp(20, 150) as i16;
-                    let (rsk, mdef, rdef, mut init, brav, d_min, d_max, mut pri_ap, mut pri_fat, max_r, sh_mdef, pflags) =
+                    let (rsk, mdef, rdef, mut init, brav, mut d_min, mut d_max, mut pri_ap, mut pri_fat, max_r, sh_mdef, pflags) =
                         if ps.len() >= 19 {
                             let rsk_v = g(7, i64::from(base_p.rsk)).clamp(0, 150) as i16;
                             let mdef_v = g(8, i64::from(base_p.mdef)).clamp(-20, 120) as i16;
@@ -1626,6 +1634,25 @@ fn parse_live_public_value_inner(
                                 pri_fat = 6;
                             }
                         }
+                    } else if matches!(kind, PetTemplateKind::UndeadWardog | PetTemplateKind::UndeadWarhound)
+                        && ap_max == 9
+                        && pri_ap == 4
+                        && d_min == 30
+                        && d_max == 45
+                    {
+                        if kind == PetTemplateKind::UndeadWardog {
+                            ap_max = 12;
+                            pri_ap = 5;
+                            pri_fat = 10;
+                            d_min = 20;
+                            d_max = 35;
+                        } else {
+                            ap_max = 11;
+                            pri_ap = 5;
+                            pri_fat = 10;
+                            d_min = 25;
+                            d_max = 40;
+                        }
                     }
                     a.pet_profile = PetSpawnProfile {
                         kind,
@@ -1691,6 +1718,65 @@ fn parse_live_public_value_inner(
             }
             if let Some(sbh) = av.get("sbHealC").and_then(|x| x.as_u64()) {
                 a.sb_heal_charges = sbh.min(10) as u8;
+            }
+            // Gen 89 Block 0 (#125, #126): Parse `mod_undead_curse` state BEFORE dynamic_ap_max & unbake_live_actor_stats
+            // so `EFF2_UC_DEATHLESS` and `EFF2_UC_FUNERAL_SHROUDS` participate in AP/Move/Initiative unbaking.
+            if av.get("ucDL").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_UC_DEATHLESS;
+                a.flags |= FL_UNDEAD | FL_IMM_BLEED;
+                a.perks2 |= PERK2_IMM_POISON;
+                a.morale = MORALE_IGNORE;
+                a.undead_fatigue_rule = 1;
+                a.skills &= !SK_RECOVER;
+                a.hp_max = a.fat_max;
+                if a.hp > 0 {
+                    a.hp = (a.fat_max - a.fat).max(1);
+                }
+            }
+            if let Some(uf) = av.get("ucForm").and_then(|x| x.as_u64()) {
+                a.uc_form = uf.min(3) as u8;
+            }
+            if let Some(sh) = av.get("ucSh").and_then(|x| x.as_array()) {
+                if sh.len() >= 2 {
+                    a.uc_mummy_shell = [
+                        sh[0].as_i64().unwrap_or(0).clamp(0, 1000) as i16,
+                        sh[1].as_i64().unwrap_or(0).clamp(0, 1000) as i16,
+                    ];
+                }
+            }
+            if let Some(rc) = av.get("ucRise").and_then(|x| x.as_u64()) {
+                a.uc_rise_charges = rc.min(10) as u8;
+            }
+            if av.get("ucPile").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_UC_BONE_PILE;
+            }
+            if let Some(sc) = av.get("ucSoul").and_then(|x| x.as_u64()) {
+                a.uc_soul_charges = sc.min(3) as u8;
+            }
+            if let Some(pks) = av.get("ucPks").and_then(|x| x.as_u64()) {
+                a.uc_perks = (pks & 0xFFFF) as u16;
+            }
+            if let Some(cl) = av.get("ucCL").and_then(|x| x.as_u64()) {
+                match cl {
+                    1 => a.effects2 |= EFF2_UC_CONSUME_PENDING,
+                    2 => a.effects2 |= EFF2_UC_CONSUME_PRIMED,
+                    _ => {}
+                }
+            }
+            if av.get("ucFS").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_UC_FUNERAL_SHROUDS;
+            }
+            if let Some(mn) = av.get("ucMin").and_then(|x| x.as_array()) {
+                if mn.len() >= 2 {
+                    a.uc_minion_cnt = mn[0].as_u64().unwrap_or(0).min(16) as u8;
+                    a.uc_minion_cap = mn[1].as_u64().unwrap_or(0).min(16) as u8;
+                }
+            }
+            if av.get("ucEdge").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_UC_ON_THE_EDGE;
+            }
+            if av.get("ucDecr").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_UC_DECREPITUDE;
             }
             let opt_live_ap_max = av.get("apMax").and_then(|x| x.as_i64()).map(|v| v.clamp(2, 30) as i16);
             let has_base_ap_max = if let Some(bam) = av.get("baseApMax").and_then(|x| x.as_i64()) {
@@ -1762,6 +1848,9 @@ fn parse_live_public_value_inner(
                     None => a.fat > 0 && a.find_skill_slot(SSID_SHIELDWALL).is_some_and(|s| s.fat_cost > 0),
                 };
                 if uses { a.undead_fatigue_rule = 1; }
+            }
+            if a.is_uc_deathless() {
+                a.undead_fatigue_rule = 1;
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);

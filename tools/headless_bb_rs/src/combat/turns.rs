@@ -4,6 +4,7 @@ use super::morale::roll_morale_check;
 use super::effects::{
     apply_direct_hp_damage, apply_fire_tile_damage, clear_cover_ally_link,
     clear_sanguine_curse_link, tick_rf_bleeding_once, tick_spider_poison_once,
+    trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
 };
 use super::death::{flush_pending_death_bursts, on_actor_killed};
 use super::movement::move_actor;
@@ -120,6 +121,11 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].duo_shuffle_spent = 0;
     b.actors[uid].bone_breaker_turn_mask = 0;
     b.actors[uid].bfv_attacked_turn = 0;
+    b.actors[uid].uc_attacked_this_turn = 0;
+    if (b.actors[uid].effects2 & EFF2_UC_CONSUME_PENDING) != 0 {
+        b.actors[uid].effects2 &= !EFF2_UC_CONSUME_PENDING;
+        b.actors[uid].effects2 |= EFF2_UC_CONSUME_PRIMED;
+    }
     b.actors[uid].faf_spent = 0;
     b.actors[uid].offhand_train_spent = 0;
     b.actors[uid].trip_artist_spent = 0;
@@ -143,7 +149,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &mut b.actors[uid];
     a.pale.chill_turns = a.pale.chill_turns.saturating_sub(1);
     if a.pale.followers & FOLLOWER_EMBALMER != 0 {
-        a.hp = (a.hp + (i32::from(a.hp_max) * 6 / 100).max(1) as i16).min(a.hp_max);
+        let heal = (i32::from(a.hp_max) * 6 / 100).max(1) as i16;
+        a.heal_hp_uc_aware(heal);
     }
     if a.pale.traits & GHOST_MIST_WARD != 0 && b.round.saturating_sub(a.pale.mist_round) >= 3 {
         a.pale.mist_round = b.round;
@@ -193,7 +200,11 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             let nb = b.map.neighbors[tu][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let eu = b.occ_actor[nb as usize] as usize;
-                if b.actors[eu].alive() && b.actors[eu].side != h_side && b.actors[eu].uses_fatigue() {
+                if b.actors[eu].alive()
+                    && b.actors[eu].side != h_side
+                    && b.actors[eu].uses_fatigue()
+                    && !b.actors[eu].is_uc_deathless()
+                {
                     b.actors[eu].fat = (b.actors[eu].fat + 5).min(b.actors[eu].fat_max);
                 }
             }
@@ -233,17 +244,17 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     // Unhold 15% HP regen & bleed-halving
     if (b.actors[uid].effects & EFF_UNHOLD_RACIAL) != 0 {
         let heal = ((b.actors[uid].hp_max as f32) * 0.15).floor().max(1.0) as i16;
-        b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
+        b.actors[uid].heal_hp_uc_aware(heal);
         b.actors[uid].bleed_stacks /= 2;
     }
     if (b.actors[uid].perks & PERK_PALE_REGEN) != 0 {
         let heal = ((b.actors[uid].hp_max as f32) * 0.08).floor().max(1.0) as i16;
-        b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
+        b.actors[uid].heal_hp_uc_aware(heal);
     }
     // Gen 88 (#31): `effects.pale_rot_regen` heals 10% max HP independently of `perk.pale_ud_regenerative` (8%)!
     if (b.actors[uid].effects2 & EFF2_PALE_ROT_REGEN) != 0 {
         let heal = ((b.actors[uid].hp_max as f32) * 0.10).floor().max(1.0) as i16;
-        b.actors[uid].hp = (b.actors[uid].hp + heal).min(b.actors[uid].hp_max);
+        b.actors[uid].heal_hp_uc_aware(heal);
     }
     // Exact `bgp_necro_minion_effect.nut:62-64, 178-189`:
     // Minion regen applies ONLY to actual minions (`minReg`/`minAReg` or bound `master_uid`), NEVER unlinked same-side undead.
@@ -253,7 +264,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         let h = b.apply_crusader_t4_heal_suppression(uid, b.actors[uid].minion_hp_regen as i16);
         let r = b.apply_crusader_t4_heal_suppression(uid, b.actors[uid].minion_arm_regen as i16);
         if h > 0 {
-            b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
+            b.actors[uid].heal_hp_uc_aware(h);
         }
         if r > 0 {
             b.actors[uid].body_arm = (b.actors[uid].body_arm + r).min(b.actors[uid].body_arm_max);
@@ -269,7 +280,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     uid,
                     5 + (b.actors[mu].effective_necro_will() / 5).max(0),
                 );
-                b.actors[uid].hp = (b.actors[uid].hp + h).min(b.actors[uid].hp_max);
+                b.actors[uid].heal_hp_uc_aware(h);
             }
             if has_arm_reg {
                 let r = b.apply_crusader_t4_heal_suppression(uid, 14i16);
@@ -291,7 +302,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                 let arm_d = (dmg / 2).min(b.actors[i].body_arm as i32);
                 b.actors[i].body_arm = (b.actors[i].body_arm - arm_d as i16).max(0);
                 let hp_d = (dmg - arm_d / 2).max(5);
-                b.actors[i].hp -= hp_d as i16;
+                b.actors[i].apply_hp_damage_uc_aware(hp_d as i16);
                 if b.actors[i].side != m_side {
                     if m_side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
                 }
@@ -300,7 +311,12 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     b.actors[i].effects |= EFF_DAZED;
                 }
                 if b.actors[i].hp <= 0 {
-                    on_actor_killed(b, Some(uid), i, false);
+                    if !trigger_nine_lives_if_eligible(b, i)
+                        && !try_uc_rise_from_bones(b, i)
+                        && !try_uc_deferred_death(b, i)
+                    {
+                        on_actor_killed(b, Some(uid), i, false);
+                    }
                 }
             }
         }
@@ -389,7 +405,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
     b.actors[uid].ap = b.actors[uid].dynamic_ap_max();
-    if b.actors[uid].uses_fatigue() {
+    if b.actors[uid].uses_fatigue() && !b.actors[uid].is_uc_deathless() {
         let mut eff_rec = b.actors[uid].fat_rec as f32;
         // Gen 88 (#44 & #66): `pale_corpse_poison` (-5) & `rf_sanguine_curse` (-3) reduce FatigueRecoveryRate before multipliers
         if (b.actors[uid].corpse_poison_turns > 0 || (b.actors[uid].effects2 & EFF2_PALE_CORPSE_POISON) != 0)
@@ -433,6 +449,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                         || al.is_summon()
                         || al.non_combatant()
                         || !al.uses_fatigue()
+                        || al.is_uc_deathless()
                         || al.tile < 0
                         || al.side != u_side
                         || al.faction != u_fac
@@ -475,7 +492,10 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].is_turn_done = 1;
         return false;
     }
-    if b.actors[uid].is_sleeping() || b.actors[uid].is_swallowed() {
+    if b.actors[uid].is_sleeping()
+        || b.actors[uid].is_swallowed()
+        || (b.actors[uid].effects2 & EFF2_UC_BONE_PILE) != 0
+    {
         b.actors[uid].is_turn_done = 1;
         return false;
     }
@@ -576,7 +596,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5 & Round 6 #91/#93/#95): Clear turn-end buffs, stances, and dynamic perk states
     a.effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
-    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN);
+    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN | EFF2_UC_CONSUME_PRIMED);
     a.taunted_by_uid = -1;
     a.taunt_def_pen = 0;
     a.duo_atk_mask = 0;
@@ -759,7 +779,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
                 * if (b.actors[uid].effects & EFF_INDOMITABLE) != 0 { 0.50 } else { 1.0 };
             let dmg = (10.0 * recv_m).floor().max(1.0) as i16;
             apply_direct_hp_damage(b, cu_u, uid, dmg);
-            b.actors[cu_u].hp = (b.actors[cu_u].hp + 10).min(b.actors[cu_u].hp_max);
+            b.actors[cu_u].heal_hp_uc_aware(10);
             if !b.actors[uid].alive() {
                 return;
             }
@@ -767,6 +787,85 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         b.actors[uid].sanguine_turns -= 1;
         if b.actors[uid].sanguine_turns <= 0 {
             clear_sanguine_curse_link(b, uid);
+        }
+    }
+    // Gen 89 (#126): UC Skeleton corpse absorption (`round(fat_max * 0.05 * n)`) & UC Mummy wraps/shrouds turn-end restore
+    if b.actors[uid].alive()
+        && b.actors[uid].is_uc_deathless()
+        && (b.actors[uid].effects2 & EFF2_UC_BONE_PILE) == 0
+    {
+        if b.actors[uid].uc_form == 1 && b.actors[uid].tile >= 0 {
+            let tu = b.actors[uid].tile as usize;
+            let mut n_corpses = 0i32;
+            if tu < b.map.n_tiles && (b.corpse_tile[tu] & CORPSE_PRESENT) != 0 {
+                n_corpses += 1;
+            }
+            if tu < b.map.n_tiles {
+                for d in 0..6 {
+                    let nb = b.map.neighbors[tu][d];
+                    if nb >= 0 && (nb as usize) < b.map.n_tiles && (b.corpse_tile[nb as usize] & CORPSE_PRESENT) != 0 {
+                        n_corpses += 1;
+                    }
+                }
+            }
+            if n_corpses > 0 {
+                let heal = ((b.actors[uid].fat_max as f32) * 0.05 * (n_corpses as f32)).round() as i16;
+                b.actors[uid].heal_hp_uc_aware(heal);
+            }
+        } else if b.actors[uid].uc_form == 2 {
+            let in_shrouds = (b.actors[uid].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0;
+            if b.actors[uid].uc_attacked_this_turn == 0 {
+                b.actors[uid].restore_uc_mummy_shell(0.10);
+            } else if in_shrouds {
+                b.actors[uid].restore_uc_mummy_shell(0.05);
+            }
+            if in_shrouds {
+                let skipped = b.actors[uid].ap >= b.actors[uid].dynamic_ap_max();
+                let pct = if skipped { 0.15 } else { 0.05 };
+                let heal = ((b.actors[uid].fat_max as f32) * pct).round() as i16;
+                b.actors[uid].heal_hp_uc_aware(heal);
+            }
+        }
+    }
+    // Gen 89 (#126): `perk.uc_grave_cold` aura damage at living actor's turn end (5% max HP, clamped 1..=15)
+    if b.actors[uid].alive() && !b.actors[uid].is_undead() && b.actors[uid].tile >= 0 {
+        let tu = b.actors[uid].tile as usize;
+        if tu < b.map.n_tiles {
+            let my_side = b.actors[uid].side;
+            let mut src_u: Option<usize> = None;
+            for d in 0..6 {
+                let nb = b.map.neighbors[tu][d];
+                if nb >= 0 && (nb as usize) < b.map.n_tiles && b.occ_actor[nb as usize] >= 0 {
+                    let ou = b.occ_actor[nb as usize] as usize;
+                    if ou < b.n_actors && b.actors[ou].alive() {
+                        let oa = &b.actors[ou];
+                        if (oa.uc_perks & UCPERK_GRAVE_COLD) != 0
+                            && (oa.effects2 & EFF2_UC_BONE_PILE) == 0
+                            && (oa.side != my_side || (oa.uc_perks & UCPERK_ROT_RESTRAINT) == 0)
+                        {
+                            src_u = Some(ou);
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(ou) = src_u {
+                let dmg = ((b.actors[uid].hp_max as f32) * 0.05).round().clamp(1.0, 15.0) as i16;
+                apply_direct_hp_damage(b, ou, uid, dmg);
+                if !b.actors[uid].alive() {
+                    return;
+                }
+            }
+        }
+    }
+    // Gen 89 (#126): `effects.uc_on_the_edge` kills unbandaged actor at turn end (Nine Lives may save, never re-triggers Deferred Death)
+    if b.actors[uid].alive() && (b.actors[uid].effects2 & EFF2_UC_ON_THE_EDGE) != 0 {
+        b.actors[uid].effects2 &= !EFF2_UC_ON_THE_EDGE;
+        let lethal = b.actors[uid].hp.saturating_add(1000);
+        b.actors[uid].apply_hp_damage_uc_aware(lethal);
+        if !trigger_nine_lives_if_eligible(b, uid) && b.actors[uid].hp <= 0 {
+            on_actor_killed(b, None, uid, false);
+            return;
         }
     }
     // Gen 88 (#36): Ground fire tile deals burn damage at turn end to non-fire-immune actors!
@@ -888,6 +987,15 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         let a = &mut b.actors[i];
         if !a.alive() || a.non_combatant() {
             continue;
+        }
+        // Gen 89 (#126): Revive UC Skeleton `EFF2_UC_BONE_PILE` at next round start to 50% pool
+        if (a.effects2 & EFF2_UC_BONE_PILE) != 0 {
+            a.effects2 &= !EFF2_UC_BONE_PILE;
+            if a.is_uc_deathless() {
+                a.set_uc_pool_pct(0.50);
+            } else {
+                a.hp = ((a.hp_max as f32) * 0.50).round().max(1.0) as i16;
+            }
         }
         // Gen 88 (#26): Onslaught & Hold Steady tick at round boundary (`start_new_round`)!
         if a.onslaught_rounds > 0 {

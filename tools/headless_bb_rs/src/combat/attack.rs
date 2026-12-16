@@ -12,7 +12,7 @@ use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
     clear_cover_ally_link, consume_offhand_training_if_active, on_actor_used_active_skill,
     on_non_free_skill_executed, trigger_nine_lives_if_eligible, try_apply_shellshocked,
-    validate_cover_ally_links,
+    try_uc_deferred_death, try_uc_rise_from_bones, validate_cover_ally_links,
 };
 use super::shockwave::apply_devastating_shockwave;
 use super::death::{
@@ -21,6 +21,89 @@ use super::death::{
 };
 use crate::hex::{adj_phalanx_allies, zoc_count_at};
 use crate::state::*;
+
+/// Gen 89 (#126): `perk.uc_decrepitude` 15% chance on melee hit received by deathless actor
+/// to permanently apply `-10` to combat/stat attributes and `0.75x` max HP to a living attacker (1/battle).
+#[inline]
+fn apply_uc_decrepitude_if_triggered(b: &mut FlatBattleState, def_uid: usize, atk_uid: usize) {
+    if b.expected_afterstate_mode || def_uid >= b.n_actors || atk_uid >= b.n_actors || def_uid == atk_uid {
+        return;
+    }
+    if !b.actors[def_uid].is_uc_deathless()
+        || (b.actors[def_uid].uc_perks & UCPERK_DECREPITUDE) == 0
+        || !b.actors[atk_uid].alive()
+        || b.actors[atk_uid].is_undead()
+        || b.actors[atk_uid].side == b.actors[def_uid].side
+        || (b.actors[atk_uid].effects2 & EFF2_UC_DECREPITUDE) != 0
+    {
+        return;
+    }
+    if b.rng.randint(1, 100) <= 15 {
+        let a = &mut b.actors[atk_uid];
+        a.effects2 |= EFF2_UC_DECREPITUDE;
+        a.msk -= 10;
+        a.r1_msk_unbaked -= 10.0;
+        a.rsk -= 10;
+        a.r1_rsk_unbaked -= 10.0;
+        a.mdef -= 10;
+        a.r1_mdef_unbaked -= 10.0;
+        a.rdef -= 10;
+        a.r1_rdef_unbaked -= 10.0;
+        a.brav = (a.brav - 10).max(0);
+        a.add_init_base(-10);
+        a.init -= 10;
+        a.base_init -= 10;
+        a.fat_max = (a.fat_max - 10).max(1);
+        a.fat = a.fat.min(a.fat_max);
+        a.hp_max = ((a.hp_max as f32) * 0.75).floor().max(1.0) as i16;
+        if !a.is_uc_deathless() {
+            a.hp = a.hp.min(a.hp_max);
+        }
+    }
+}
+
+/// Gen 89 (#126): UC Necrosavant (`uc_form == 3`) Blood Frenzy on-hit leech (25% adjacent / 10% ranged or lethal)
+/// and non-cleaver single bleed opening (`hp_dmg >= 6`).
+#[inline]
+fn apply_uc_necrosavant_on_hit(
+    b: &mut FlatBattleState,
+    atk_uid: usize,
+    tgt_uid: usize,
+    hp_dmg: i32,
+    was_bleeding: bool,
+    is_cleaver: bool,
+) {
+    if hp_dmg <= 0 || atk_uid >= b.n_actors || tgt_uid >= b.n_actors {
+        return;
+    }
+    if !b.actors[atk_uid].alive()
+        || !b.actors[atk_uid].is_uc_deathless()
+        || b.actors[atk_uid].uc_form != 3
+        || b.actors[tgt_uid].is_undead()
+    {
+        return;
+    }
+    if was_bleeding {
+        let tgt_on_map = b.actors[tgt_uid].alive() && b.actors[tgt_uid].tile >= 0;
+        let dist = if tgt_on_map && b.actors[atk_uid].tile >= 0 {
+            b.map.tile_dist(b.actors[atk_uid].tile, b.actors[tgt_uid].tile)
+        } else {
+            2
+        };
+        let pct = if tgt_on_map && dist <= 1 { 0.25 } else { 0.10 };
+        let heal = ((hp_dmg as f32) * pct).round() as i16;
+        b.actors[atk_uid].heal_hp_uc_aware(heal);
+        return;
+    }
+    if !is_cleaver
+        && b.actors[tgt_uid].alive()
+        && (b.actors[tgt_uid].flags & FL_IMM_BLEED) == 0
+        && hp_dmg >= 6
+        && b.actors[tgt_uid].bleed_stacks == 0
+    {
+        apply_rf_bleed_stacks(b, tgt_uid, 1);
+    }
+}
 
 /// Shared Reforged `effects.bleeding` stacking helper with per-stack Status Resistance and exact turn threshold morale check.
 #[inline]
@@ -136,7 +219,7 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     } else {
         let a = &b.actors[atk_uid];
         let chk_fat = if prof.fat_is_final { prof.fat_cost } else { a.active_skill_fat_cost(prof.fat_cost) };
-        if a.ap < prof.ap_cost || (a.uses_fatigue() && a.fat + chk_fat > a.fat_max) {
+        if a.ap < prof.ap_cost || !a.can_afford_skill_fat(chk_fat) {
             return false;
         }
         let mut hit_profile = *prof;
@@ -388,9 +471,17 @@ fn apply_pale_heavy_stomp_splash(
             );
             let arm_d = (sp_arm_f * w).round() as i32;
             let hp_d = (sp_hp_f * w).round() as i32;
-            let applied_arm = (b.actors[vu].body_arm as i32).min(arm_d.max(0));
-            b.actors[vu].body_arm = (b.actors[vu].body_arm - applied_arm as i16).max(0);
-            b.actors[vu].hp -= hp_d as i16;
+            let mummy_cov = b.actors[vu].is_uc_mummy_part_covered(false);
+            let applied_arm = if mummy_cov {
+                let a_loss = (b.actors[vu].uc_mummy_shell[0] as i32).min(arm_d.max(0));
+                b.actors[vu].uc_mummy_shell[0] = (b.actors[vu].uc_mummy_shell[0] - a_loss as i16).max(0);
+                a_loss
+            } else {
+                let a_loss = (b.actors[vu].body_arm as i32).min(arm_d.max(0));
+                b.actors[vu].body_arm = (b.actors[vu].body_arm - a_loss as i16).max(0);
+                a_loss
+            };
+            b.actors[vu].apply_hp_damage_uc_aware(hp_d as i16);
             if atk_side == 0 {
                 b.p_dmg += hp_d + applied_arm;
             } else {
@@ -399,9 +490,16 @@ fn apply_pale_heavy_stomp_splash(
             try_ghost_reform(&mut b.actors[vu]);
             if b.actors[vu].hp <= 0 && (b.actors[vu].perks & PERK_PALE_UNLIFE) != 0 && b.actors[vu].unlife_used == 0 {
                 b.actors[vu].unlife_used = 1;
-                b.actors[vu].hp = ((b.actors[vu].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                if b.actors[vu].is_uc_deathless() {
+                    b.actors[vu].set_uc_pool_pct(0.30);
+                } else {
+                    b.actors[vu].hp = ((b.actors[vu].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                }
             }
             trigger_nine_lives_if_eligible(b, vu);
+            if b.actors[vu].hp <= 0 {
+                let _ = try_uc_rise_from_bones(b, vu) || try_uc_deferred_death(b, vu);
+            }
             if b.actors[vu].hp <= 0 {
                 let _ = try_command_link_share_death(b, vu, hp_d);
             }
@@ -442,10 +540,18 @@ fn apply_pale_heavy_stomp_splash(
             dir_m,
             false,
         );
-        let applied_arm = (b.actors[vu].body_arm as i32).min(sp_arm.max(0));
-        b.actors[vu].body_arm = (b.actors[vu].body_arm - applied_arm as i16).max(0);
+        let mummy_cov = b.actors[vu].is_uc_mummy_part_covered(false);
+        let applied_arm = if mummy_cov {
+            let a_loss = (b.actors[vu].uc_mummy_shell[0] as i32).min(sp_arm.max(0));
+            b.actors[vu].uc_mummy_shell[0] = (b.actors[vu].uc_mummy_shell[0] - a_loss as i16).max(0);
+            a_loss
+        } else {
+            let a_loss = (b.actors[vu].body_arm as i32).min(sp_arm.max(0));
+            b.actors[vu].body_arm = (b.actors[vu].body_arm - a_loss as i16).max(0);
+            a_loss
+        };
         let pre_hp = b.actors[vu].hp as i32;
-        b.actors[vu].hp -= sp_hp as i16;
+        b.actors[vu].apply_hp_damage_uc_aware(sp_hp as i16);
         if atk_side == 0 {
             b.p_dmg += sp_hp + applied_arm;
         } else {
@@ -454,9 +560,16 @@ fn apply_pale_heavy_stomp_splash(
         try_ghost_reform(&mut b.actors[vu]);
         if b.actors[vu].hp <= 0 && (b.actors[vu].perks & PERK_PALE_UNLIFE) != 0 && b.actors[vu].unlife_used == 0 {
             b.actors[vu].unlife_used = 1;
-            b.actors[vu].hp = ((b.actors[vu].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            if b.actors[vu].is_uc_deathless() {
+                b.actors[vu].set_uc_pool_pct(0.30);
+            } else {
+                b.actors[vu].hp = ((b.actors[vu].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            }
         }
         trigger_nine_lives_if_eligible(b, vu);
+        if b.actors[vu].hp <= 0 {
+            let _ = try_uc_rise_from_bones(b, vu) || try_uc_deferred_death(b, vu);
+        }
         if b.actors[vu].hp <= 0 {
             let _ = try_command_link_share_death(b, vu, sp_hp);
         }
@@ -498,7 +611,7 @@ fn execute_attack_hit_expected(
         } else {
             b.actors[atk_uid].active_skill_fat_cost(prof.fat_cost)
         };
-        if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
+        if !b.actors[atk_uid].can_afford_skill_fat(eff_fat) {
             return false;
         }
         if prof.is_lunge {
@@ -529,9 +642,8 @@ fn execute_attack_hit_expected(
             b.actors[atk_uid].devastating_cd_until = b.round.saturating_add(2);
         }
         b.actors[atk_uid].ap -= prof.ap_cost;
-        if b.actors[atk_uid].uses_fatigue() {
-            b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
-        }
+        b.actors[atk_uid].spend_skill_fat(eff_fat);
+        b.actors[atk_uid].uc_attacked_this_turn = 1;
         if !prof.later_hit && !prof.is_free_counter {
             apply_fly_swarm_action_fatigue(b, atk_uid);
         }
@@ -621,14 +733,19 @@ fn execute_attack_hit_expected(
         && b.actors[atk_uid].side != b.actors[actual_tgt].side
     {
         let thorns = b.actors[actual_tgt].bone_thorns;
-        b.actors[atk_uid].hp -= thorns;
+        b.actors[atk_uid].apply_hp_damage_uc_aware(thorns);
         if b.actors[actual_tgt].side == 0 { b.p_dmg += thorns as i32; } else { b.e_dmg += thorns as i32; }
         if b.actors[atk_uid].hp <= 0 {
             if (b.actors[atk_uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[atk_uid].unlife_used == 0 {
                 b.actors[atk_uid].unlife_used = 1;
-                b.actors[atk_uid].hp = ((b.actors[atk_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
-            } else {
-                let _ = trigger_nine_lives_if_eligible(b, atk_uid);
+                if b.actors[atk_uid].is_uc_deathless() {
+                    b.actors[atk_uid].set_uc_pool_pct(0.30);
+                } else {
+                    b.actors[atk_uid].hp = ((b.actors[atk_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                }
+            } else if trigger_nine_lives_if_eligible(b, atk_uid) {
+            } else if try_uc_rise_from_bones(b, atk_uid) {
+            } else if try_uc_deferred_death(b, atk_uid) {
             }
             if b.actors[atk_uid].hp <= 0 {
                 on_actor_killed(b, Some(actual_tgt), atk_uid, false);
@@ -731,7 +848,7 @@ fn execute_attack_hit_expected(
             let aoo_fat = tgt_a.active_skill_fat_cost(tgt_a.pri_fat as i16);
             let has_rebuke_perk = (tgt_a.perks2 & PERK2_REBUKE) != 0 && tgt_a.rebuke_last_seq != b.skill_exec_seq;
             let reb_eligible = has_rebuke_perk
-                && (tgt_a.has_shield() || !tgt_a.uses_fatigue() || (tgt_a.fat_max - tgt_a.fat) >= aoo_fat);
+                && (tgt_a.has_shield() || tgt_a.can_afford_skill_fat(aoo_fat));
             let reb_ch = ((if reb_eligible { if tgt_a.has_shield() { 40 } else { 25 } } else { 0 })
                 + if eg_2h_active { 15 } else { 0 })
                 .min(100);
@@ -742,7 +859,7 @@ fn execute_attack_hit_expected(
     }
 
     // Expected defender fatigue from hit/dodge/block.
-    if b.actors[actual_tgt].uses_fatigue() && main_scale > 1e-4 {
+    if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() && main_scale > 1e-4 {
         let block_f = if !prof.is_ranged && b.actors[actual_tgt].has_shield() && prof.use_shield { 7.5f32 } else { 5.0f32 };
         let exp_def_fat = (p_eff * 5.0 + if prof.is_ranged { 0.0 } else { p_miss_eff * block_f }).round() as i16;
         b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + exp_def_fat).min(b.actors[actual_tgt].fat_max);
@@ -824,6 +941,7 @@ fn execute_attack_hit_expected(
             if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
                 && !b.actors[actual_tgt].is_rooted()
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
             {
                 let at = b.actors[atk_uid].tile;
                 let tt = b.actors[actual_tgt].tile;
@@ -869,6 +987,7 @@ fn execute_attack_hit_expected(
             && (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
             && !b.actors[actual_tgt].is_rooted()
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+            && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
         {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
@@ -1233,14 +1352,27 @@ fn execute_attack_hit_expected(
     let exp_body_arm = p_eff * (p_body * (ba + curse_b) + p_head * sb_a);
     let exp_head_arm = p_eff * (p_head * (ha + curse_h) + p_body * sh_a);
 
-    let body_arm_loss = (exp_body_arm.round() as i32).clamp(0, b.actors[actual_tgt].body_arm as i32) as i16;
-    let head_arm_loss = (exp_head_arm.round() as i32).clamp(0, b.actors[actual_tgt].head_arm as i32) as i16;
+    let mummy_cov_b = b.actors[actual_tgt].is_uc_mummy_part_covered(false);
+    let mummy_cov_h = b.actors[actual_tgt].is_uc_mummy_part_covered(true);
+    let body_arm_cap = if mummy_cov_b { b.actors[actual_tgt].uc_mummy_shell[0] as i32 } else { b.actors[actual_tgt].body_arm as i32 };
+    let head_arm_cap = if mummy_cov_h { b.actors[actual_tgt].uc_mummy_shell[1] as i32 } else { b.actors[actual_tgt].head_arm as i32 };
+    let body_arm_loss = (exp_body_arm.round() as i32).clamp(0, body_arm_cap.max(0)) as i16;
+    let head_arm_loss = (exp_head_arm.round() as i32).clamp(0, head_arm_cap.max(0)) as i16;
     let hp_dmg = exp_hp.round().max(0.0) as i32;
     let arm_dmg = (body_arm_loss as i32) + (head_arm_loss as i32);
+    let was_bleeding = b.actors[actual_tgt].bleed_stacks > 0;
 
-    b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - body_arm_loss).max(0);
-    b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - head_arm_loss).max(0);
-    b.actors[actual_tgt].hp -= hp_dmg as i16;
+    if mummy_cov_b {
+        b.actors[actual_tgt].uc_mummy_shell[0] = (b.actors[actual_tgt].uc_mummy_shell[0] - body_arm_loss).max(0);
+    } else {
+        b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - body_arm_loss).max(0);
+    }
+    if mummy_cov_h {
+        b.actors[actual_tgt].uc_mummy_shell[1] = (b.actors[actual_tgt].uc_mummy_shell[1] - head_arm_loss).max(0);
+    } else {
+        b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - head_arm_loss).max(0);
+    }
+    b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg + arm_dmg;
     } else {
@@ -1276,8 +1408,13 @@ fn execute_attack_hit_expected(
     if hp_dmg > 0 && (b.actors[actual_tgt].effects & EFF_HEX_MASTER) != 0 && b.actors[actual_tgt].hex_link_uid >= 0 {
         let slave_uid = b.actors[actual_tgt].hex_link_uid as usize;
         if slave_uid < b.n_actors && slave_uid != actual_tgt && b.actors[slave_uid].alive() {
-            b.actors[slave_uid].hp -= hp_dmg as i16;
+            b.actors[slave_uid].apply_hp_damage_uc_aware(hp_dmg as i16);
             if b.actors[slave_uid].side == 0 { b.e_dmg += hp_dmg; } else { b.p_dmg += hp_dmg; }
+            if b.actors[slave_uid].hp <= 0 {
+                let _ = trigger_nine_lives_if_eligible(b, slave_uid)
+                    || try_uc_rise_from_bones(b, slave_uid)
+                    || try_uc_deferred_death(b, slave_uid);
+            }
             if b.actors[slave_uid].hp <= 0 {
                 let _ = try_command_link_share_death(b, slave_uid, hp_dmg);
             }
@@ -1290,9 +1427,16 @@ fn execute_attack_hit_expected(
     try_ghost_reform(&mut b.actors[actual_tgt]);
     if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_PALE_UNLIFE) != 0 && b.actors[actual_tgt].unlife_used == 0 {
         b.actors[actual_tgt].unlife_used = 1;
-        b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        if b.actors[actual_tgt].is_uc_deathless() {
+            b.actors[actual_tgt].set_uc_pool_pct(0.30);
+        } else {
+            b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        }
     }
     let _ = trigger_nine_lives_if_eligible(b, actual_tgt);
+    if b.actors[actual_tgt].hp <= 0 {
+        let _ = try_uc_rise_from_bones(b, actual_tgt) || try_uc_deferred_death(b, actual_tgt);
+    }
     let saved_by_cmd_share = if b.actors[actual_tgt].hp <= 0 {
         try_command_link_share_death(b, actual_tgt, hp_dmg)
     } else {
@@ -1310,6 +1454,7 @@ fn execute_attack_hit_expected(
     // Lethal / Berserk / Killing Frenzy triggers ONLY when expected remaining HP <= 0!
     if b.actors[actual_tgt].hp <= 0 {
         on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
+        apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
         if prof.is_pummel
             && b.actors[atk_uid].alive()
             && !b.actors[atk_uid].is_rooted()
@@ -1338,6 +1483,7 @@ fn execute_attack_hit_expected(
     if hp_dmg > 0 && !saved_by_cmd_share {
         check_command_link_pain_trigger(b, actual_tgt, false);
     }
+    apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
     if prof.is_heavy_stomp {
         apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, Some(p_eff));
     }
@@ -1345,7 +1491,7 @@ fn execute_attack_hit_expected(
     // Post-hit deterministic status effects when `p_eff >= 0.50`.
     if p_eff >= 0.50 {
         if prof.is_soul_strike {
-            if b.actors[actual_tgt].uses_fatigue() {
+            if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
                 b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
             }
             if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
@@ -1366,6 +1512,7 @@ fn execute_attack_hit_expected(
             if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
                 && !b.actors[actual_tgt].is_rooted()
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
             {
                 let at = b.actors[atk_uid].tile;
                 let tt = b.actors[actual_tgt].tile;
@@ -1625,7 +1772,7 @@ fn execute_attack_hit(
     } else {
         b.actors[atk_uid].active_skill_fat_cost(prof.fat_cost)
     };
-    if b.actors[atk_uid].uses_fatigue() && b.actors[atk_uid].fat + eff_fat > b.actors[atk_uid].fat_max {
+    if !b.actors[atk_uid].can_afford_skill_fat(eff_fat) {
         return false;
     }
     // `actives.lunge`: verify unrooted + valid adjacent empty landing tile, teleport attacker ignoring ZoC before attack roll!
@@ -1660,9 +1807,8 @@ fn execute_attack_hit(
     }
 
     b.actors[atk_uid].ap -= prof.ap_cost;
-    if b.actors[atk_uid].uses_fatigue() {
-        b.actors[atk_uid].fat = (b.actors[atk_uid].fat + eff_fat).min(b.actors[atk_uid].fat_max);
-    }
+    b.actors[atk_uid].spend_skill_fat(eff_fat);
+    b.actors[atk_uid].uc_attacked_this_turn = 1;
     if !prof.later_hit && !prof.is_free_counter {
         apply_fly_swarm_action_fatigue(b, atk_uid);
     }
@@ -1742,12 +1888,16 @@ fn execute_attack_hit(
         && b.actors[atk_uid].side != b.actors[actual_tgt].side
     {
         let thorns = b.actors[actual_tgt].bone_thorns;
-        b.actors[atk_uid].hp -= thorns;
+        b.actors[atk_uid].apply_hp_damage_uc_aware(thorns);
         if b.actors[actual_tgt].side == 0 { b.p_dmg += thorns as i32; } else { b.e_dmg += thorns as i32; }
         if b.actors[atk_uid].hp <= 0 {
             if (b.actors[atk_uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[atk_uid].unlife_used == 0 {
                 b.actors[atk_uid].unlife_used = 1;
-                b.actors[atk_uid].hp = ((b.actors[atk_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                if b.actors[atk_uid].is_uc_deathless() {
+                    b.actors[atk_uid].set_uc_pool_pct(0.30);
+                } else {
+                    b.actors[atk_uid].hp = ((b.actors[atk_uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                }
                 b.actors[atk_uid].bleed_stacks = 0;
                 b.actors[atk_uid].poison_turns = 0;
                 b.actors[atk_uid].undead_poison_turns = 0;
@@ -1758,6 +1908,8 @@ fn execute_attack_hit(
                 b.actors[atk_uid].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
                 b.actors[atk_uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
             } else if trigger_nine_lives_if_eligible(b, atk_uid) {
+            } else if try_uc_rise_from_bones(b, atk_uid) {
+            } else if try_uc_deferred_death(b, atk_uid) {
             }
             if b.actors[atk_uid].hp <= 0 {
                 on_actor_killed(b, Some(actual_tgt), atk_uid, false);
@@ -1862,7 +2014,7 @@ fn execute_attack_hit(
             }
         }
         // Gen 87 Pillar 2: Authentic defender dodge / shield-block fatigue ledger (+5 dodge, +10 shield block on AoO/melee).
-        if !prof.is_ranged && b.actors[actual_tgt].uses_fatigue() {
+        if !prof.is_ranged && !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
             let block_fat: i16 = if b.actors[actual_tgt].has_shield() && prof.use_shield {
                 let (sh_m, _) = b.actors[actual_tgt].shield_live_def();
                 if sh_m > 0 && final_roll <= (hc + sh_m).min(100) { 10 } else { 5 }
@@ -1883,7 +2035,10 @@ fn execute_attack_hit(
                 if traits & GHOST_VOID_DUALITY != 0 && b.actors[atk_uid].side != b.actors[actual_tgt].side {
                     b.actors[atk_uid].pale.chill_turns = 2;
                 }
-                if traits & GHOST_MIST_WARD != 0 && b.actors[atk_uid].uses_fatigue() {
+                if traits & GHOST_MIST_WARD != 0
+                    && !b.actors[atk_uid].is_uc_deathless()
+                    && b.actors[atk_uid].uses_fatigue()
+                {
                     b.actors[atk_uid].fat = (b.actors[atk_uid].fat + 8).min(b.actors[atk_uid].fat_max);
                 }
             }
@@ -1964,7 +2119,7 @@ fn execute_attack_hit(
             let aoo_fat = tgt_a.active_skill_fat_cost(tgt_a.pri_fat as i16);
             let has_rebuke_perk = (tgt_a.perks2 & PERK2_REBUKE) != 0 && tgt_a.rebuke_last_seq != b.skill_exec_seq;
             let reb_eligible = has_rebuke_perk
-                && (tgt_a.has_shield() || !tgt_a.uses_fatigue() || (tgt_a.fat_max - tgt_a.fat) >= aoo_fat);
+                && (tgt_a.has_shield() || tgt_a.can_afford_skill_fat(aoo_fat));
             let reb_ch = ((if reb_eligible { if tgt_a.has_shield() { 40 } else { 25 } } else { 0 })
                 + if eg_2h_active { 15 } else { 0 })
                 .min(100);
@@ -1976,7 +2131,7 @@ fn execute_attack_hit(
                         && b.actors[actual_tgt].uses_fatigue()
                         && !roll_morale_check(b, actual_tgt, 0)
                     {
-                        b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + aoo_fat).min(b.actors[actual_tgt].fat_max);
+                        b.actors[actual_tgt].spend_skill_fat(aoo_fat);
                     }
                 }
                 let mut p_reb = AttackProfile::primary_of(&b.actors[actual_tgt]);
@@ -2024,7 +2179,7 @@ fn execute_attack_hit(
             validate_cover_ally_links(b, actual_tgt);
         }
     }
-    if b.actors[actual_tgt].uses_fatigue() {
+    if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
         b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
     }
     b.actors[atk_uid].fa_stacks = 0;
@@ -2123,7 +2278,11 @@ fn execute_attack_hit(
         return true;
     }
     if prof.is_knockback || prof.is_repel {
-        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
+            && !b.actors[actual_tgt].is_rooted()
+            && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+            && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
+        {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
             let mut push_t: i16 = -1;
@@ -2161,7 +2320,11 @@ fn execute_attack_hit(
         return true;
     }
     if prof.is_hook {
-        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
+            && !b.actors[actual_tgt].is_rooted()
+            && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+            && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
+        {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
             let mut pull_t: i16 = -1;
@@ -2520,22 +2683,41 @@ fn execute_attack_hit(
         for tile in b.map.neighbors[b.actors[actual_tgt].tile as usize] {
             if tile >= 0 && b.occ_actor[tile as usize] >= 0 {
                 let a = &mut b.actors[b.occ_actor[tile as usize] as usize];
-                if a.alive() && a.side != owner_side && a.uses_fatigue() {
+                if a.alive() && a.side != owner_side && a.uses_fatigue() && !a.is_uc_deathless() {
                     a.fat = (a.fat + 6).min(a.fat_max);
                 }
             }
         }
     }
 
+    let was_bleeding = b.actors[actual_tgt].bleed_stacks > 0;
+    let mummy_cov_pri = b.actors[actual_tgt].is_uc_mummy_part_covered(is_head);
+    let mummy_cov_sec = b.actors[actual_tgt].is_uc_mummy_part_covered(!is_head);
     if is_head {
-        b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - arm_dmg as i16).max(0);
+        if mummy_cov_pri {
+            b.actors[actual_tgt].uc_mummy_shell[1] = (b.actors[actual_tgt].uc_mummy_shell[1] - arm_dmg as i16).max(0);
+        } else {
+            b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - arm_dmg as i16).max(0);
+        }
         if arm_dmg_secondary > 0 {
-            b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg_secondary as i16).max(0);
+            if mummy_cov_sec {
+                b.actors[actual_tgt].uc_mummy_shell[0] = (b.actors[actual_tgt].uc_mummy_shell[0] - arm_dmg_secondary as i16).max(0);
+            } else {
+                b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg_secondary as i16).max(0);
+            }
         }
     } else {
-        b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg as i16).max(0);
+        if mummy_cov_pri {
+            b.actors[actual_tgt].uc_mummy_shell[0] = (b.actors[actual_tgt].uc_mummy_shell[0] - arm_dmg as i16).max(0);
+        } else {
+            b.actors[actual_tgt].body_arm = (b.actors[actual_tgt].body_arm - arm_dmg as i16).max(0);
+        }
         if arm_dmg_secondary > 0 {
-            b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - arm_dmg_secondary as i16).max(0);
+            if mummy_cov_sec {
+                b.actors[actual_tgt].uc_mummy_shell[1] = (b.actors[actual_tgt].uc_mummy_shell[1] - arm_dmg_secondary as i16).max(0);
+            } else {
+                b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - arm_dmg_secondary as i16).max(0);
+            }
         }
     }
     // Gen 88 (#18): Curse of Ages extra armor decay (`min(part_arm, 10 + floor(W/4))`) on hit body part!
@@ -2555,7 +2737,10 @@ fn execute_attack_hit(
     let primary_arm_dmg = arm_dmg;
     arm_dmg = total_arm_dmg + curse_arm_extra;
     let pre_hp = b.actors[actual_tgt].hp as i32;
-    b.actors[actual_tgt].hp -= hp_dmg as i16;
+    b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
+    if !prof.is_ranged {
+        apply_uc_decrepitude_if_triggered(b, actual_tgt, atk_uid);
+    }
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg + arm_dmg;
     } else {
@@ -2583,11 +2768,16 @@ fn execute_attack_hit(
     {
         let slave_uid = b.actors[actual_tgt].hex_link_uid as usize;
         if slave_uid < b.n_actors && slave_uid != actual_tgt && b.actors[slave_uid].alive() {
-            b.actors[slave_uid].hp -= hp_dmg as i16;
+            b.actors[slave_uid].apply_hp_damage_uc_aware(hp_dmg as i16);
             if b.actors[slave_uid].side == 0 {
                 b.e_dmg += hp_dmg;
             } else {
                 b.p_dmg += hp_dmg;
+            }
+            if b.actors[slave_uid].hp <= 0 {
+                let _ = trigger_nine_lives_if_eligible(b, slave_uid)
+                    || try_uc_rise_from_bones(b, slave_uid)
+                    || try_uc_deferred_death(b, slave_uid);
             }
             if b.actors[slave_uid].hp <= 0 {
                 let _ = try_command_link_share_death(b, slave_uid, hp_dmg);
@@ -2602,7 +2792,11 @@ fn execute_attack_hit(
     // Local `pale_ud_unlife` (1/battle cheat death -> 30% max HP, min 1) checked BEFORE Nine Lives
     if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_PALE_UNLIFE) != 0 && b.actors[actual_tgt].unlife_used == 0 {
         b.actors[actual_tgt].unlife_used = 1;
-        b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        if b.actors[actual_tgt].is_uc_deathless() {
+            b.actors[actual_tgt].set_uc_pool_pct(0.30);
+        } else {
+            b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        }
         b.actors[actual_tgt].bleed_stacks = 0;
         b.actors[actual_tgt].poison_turns = 0;
         b.actors[actual_tgt].undead_poison_turns = 0;
@@ -2613,8 +2807,11 @@ fn execute_attack_hit(
         b.actors[actual_tgt].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         b.actors[actual_tgt].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     }
-    // Nine Lives trigger (#25: 11-15 HP + clear bleed/poison + EFF2_NINE_LIVES_BUFF)
+    // Nine Lives trigger (#25 / #126: 11-15 HP or 50% UC pool + clear bleed/poison + EFF2_NINE_LIVES_BUFF)
     trigger_nine_lives_if_eligible(b, actual_tgt);
+    if b.actors[actual_tgt].hp <= 0 {
+        let _ = try_uc_rise_from_bones(b, actual_tgt) || try_uc_deferred_death(b, actual_tgt);
+    }
     // Gen 88 (#98): Command Link (`Count >= 7`) `tryShareDeath` AFTER cheat-deaths and BEFORE `onLethal` / `on_actor_killed`!
     let saved_by_cmd_share = if b.actors[actual_tgt].hp <= 0 {
         try_command_link_share_death(b, actual_tgt, hp_dmg)
@@ -2671,6 +2868,7 @@ fn execute_attack_hit(
                 && (b.actors[actual_tgt].effects & EFF_GHOST_RACIAL) == 0
                 && (hp_dmg >= pre_hp + 10 || (is_head && hp_dmg >= 20) || b.rng.randint(1, 100) <= 35));
         on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, is_fatality);
+        apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
         // Gen 88 (#41): If `rf_pummel` directly killed target leaving its tile empty, attacker steps in!
         if prof.is_pummel
             && b.actors[atk_uid].alive()
@@ -2700,10 +2898,11 @@ fn execute_attack_hit(
     if hp_dmg > 0 && !saved_by_cmd_share {
         check_command_link_pain_trigger(b, actual_tgt, false);
     }
+    apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
 
     // Pale Soul Strike bonus effects (#29: unique global Prey clearing old prey first, +5 Fat, Daze 2T, Will*0.20 direct HP dmg)
     if prof.is_soul_strike {
-        if b.actors[actual_tgt].uses_fatigue() {
+        if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
             b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
         }
         if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
@@ -2719,13 +2918,18 @@ fn execute_attack_hit(
         b.actors[actual_tgt].effects |= EFF_PALE_PREY;
         let bonus_hp = ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor() as i16;
         if bonus_hp > 0 {
-            b.actors[actual_tgt].hp -= bonus_hp;
+            b.actors[actual_tgt].apply_hp_damage_uc_aware(bonus_hp);
             if b.actors[atk_uid].side == 0 { b.p_dmg += bonus_hp as i32; } else { b.e_dmg += bonus_hp as i32; }
             if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_PALE_UNLIFE) != 0 && b.actors[actual_tgt].unlife_used == 0 {
                 b.actors[actual_tgt].unlife_used = 1;
-                b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
-            } else {
-                trigger_nine_lives_if_eligible(b, actual_tgt);
+                if b.actors[actual_tgt].is_uc_deathless() {
+                    b.actors[actual_tgt].set_uc_pool_pct(0.30);
+                } else {
+                    b.actors[actual_tgt].hp = ((b.actors[actual_tgt].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+                }
+            } else if trigger_nine_lives_if_eligible(b, actual_tgt) {
+            } else if try_uc_rise_from_bones(b, actual_tgt) {
+            } else if try_uc_deferred_death(b, actual_tgt) {
             }
             let ss_saved_share = if b.actors[actual_tgt].hp <= 0 {
                 try_command_link_share_death(b, actual_tgt, i32::from(bonus_hp))
@@ -2746,7 +2950,11 @@ fn execute_attack_hit(
     if prof.is_pummel {
         b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
         b.actors[actual_tgt].effects |= EFF_STAGGERED;
-        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0 && !b.actors[actual_tgt].is_rooted() && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
+        if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
+            && !b.actors[actual_tgt].is_rooted()
+            && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+            && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
+        {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
             let mut push_t: i16 = -1;

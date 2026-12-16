@@ -31,13 +31,11 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_BREAK_ALLY_FREE, 4, 15);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[au].effects &= !(EFF_NET | EFF_WEB | EFF_ROOTED);
             clear_angler_net_6ap(&mut b.actors[au]);
@@ -49,13 +47,11 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_WAKE_ALLY, 4, 10);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[au].effects &= !EFF_SLEEPING;
             on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -66,13 +62,11 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_BANDAGE_ALLY, 4, 10);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[au].bleed_stacks = 0;
             b.actors[au].bleed_turns = 0;
@@ -91,13 +85,11 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_ADJUST_ARMOR_ALLY, 7, 20);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             // Exact `rf_adjust_dented_armor_ally_skill.nut`: ONLY removes `effects.rf_dented_armor`; NEVER adds armor durability!
             b.actors[au].effects &= !EFF_DENTED_ARMOR;
@@ -120,13 +112,11 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_SB_HEAL, 3, 15);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             if b.actors[uid].sb_heal_charges > 0 {
                 b.actors[uid].sb_heal_charges -= 1;
@@ -156,13 +146,11 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 return false;
             }
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_MARROW_PASTE, 4, 10);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_MARROW_PASTE;
             let heal = ((b.actors[au].hp_max as i32) / 4).max(10) as i16;
@@ -236,7 +224,7 @@ impl BombAction {
                 return None;
             }
             let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
-            if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+            if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return None;
             }
             let (min_r, max_r) = a.slot_range_by_idx(si, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
@@ -281,7 +269,7 @@ impl BombAction {
             20
         };
         let (ap_c, fat_c) = a.slot_ap_fat(ssid, 5, def_fat);
-        if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
             return None;
         }
         let (min_r, max_r) = a.slot_range(ssid, if sling { 2 } else { 1 }, if sling { 6 } else { 3 });
@@ -298,7 +286,7 @@ impl BombAction {
         }
         let ssid = bomb_ssid_from_sub(sub);
         let (sw_ap, ap_c, fat_c) = a.bag_bomb_ap_fat(sub, bit, ssid);
-        if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        if a.ap < sw_ap + ap_c || !a.can_afford_skill_fat(fat_c) {
             return None;
         }
         Some(Self {
@@ -435,9 +423,7 @@ fn execute_throw_bomb_action_rs(
         b.actors[uid].deep_cuts_target_uid = -1;
     }
     b.actors[uid].ap -= sw_ap + ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     on_actor_used_active_skill(b, uid, false);
     if !sling {
@@ -752,6 +738,17 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
         if (pf & PFLAG_NECRO_REGEN) != 0 {
             pet.perks2 |= PERK2_NECRO_REGEN;
         }
+        // #124: Undead beasts inheriting living dog/wolf/hyena/ghoul bases use fatigue in BB and cannot be disarmed.
+        if matches!(
+            prof.kind,
+            PetTemplateKind::UndeadWardog
+                | PetTemplateKind::UndeadWarhound
+                | PetTemplateKind::UndeadBeastFast
+                | PetTemplateKind::UndeadGhoul
+        ) {
+            pet.undead_fatigue_rule = 1;
+            pet.flags |= FL_IMM_DISARM;
+        }
     } else {
         pet.morale = if (pf & PFLAG_CONFIDENT) != 0 {
             MORALE_CONFIDENT
@@ -788,7 +785,7 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     pet.r1_rdef_unbaked = pet.rdef as f32;
     pet.init = prof.init.clamp(10, 300);
     pet.base_init = pet.init;
-    pet.r1_init_base = pet.init;
+    pet.set_init_base(pet.init as f32);
     pet.brav = prof.brav.clamp(10, 300);
     pet.dmg_min = prof.dmg_min.max(5);
     pet.dmg_max = prof.dmg_max.max(pet.dmg_min);
@@ -829,15 +826,33 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
         }
     }
 
-    if is_lich {
-        pet.arm_mult = 1.15;
-        pet.dir_mult = 0.35;
-    } else if is_undead {
-        pet.arm_mult = 0.90;
-        pet.dir_mult = 0.25;
-    } else {
-        pet.arm_mult = 0.60;
-        pet.dir_mult = 0.25;
+    match prof.kind {
+        PetTemplateKind::Wardog
+        | PetTemplateKind::ArmoredWardog
+        | PetTemplateKind::HeavyWardog
+        | PetTemplateKind::UndeadWardog => {
+            pet.arm_mult = 0.40;
+            pet.dir_mult = 0.10;
+        }
+        PetTemplateKind::Warhound
+        | PetTemplateKind::ArmoredWarhound
+        | PetTemplateKind::HeavyWarhound
+        | PetTemplateKind::UndeadWarhound => {
+            pet.arm_mult = 0.40;
+            pet.dir_mult = 0.15;
+        }
+        _ if is_lich => {
+            pet.arm_mult = 1.15;
+            pet.dir_mult = 0.35;
+        }
+        _ if is_undead => {
+            pet.arm_mult = 0.90;
+            pet.dir_mult = 0.25;
+        }
+        _ => {
+            pet.arm_mult = 0.60;
+            pet.dir_mult = 0.25;
+        }
     }
     pet.init_default_blunt_inj_avail();
     pet.init_default_cut_inj_avail();
@@ -876,16 +891,14 @@ pub fn execute_unleash_pet_slot_rs(
         Some(si) if si < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) => a.slot_ap_fat_by_idx(si),
         _ => a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0),
     };
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     if !spawn_pet_from_profile(b, uid, dest_tile) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].flags2 &= !FL2_HAS_UNLEASH_PET;
     b.actors[uid].skills &= !SK_UNLEASH_LICH;
@@ -925,14 +938,12 @@ pub fn execute_cover_ally_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> 
     if b.map.tile_dist(a.tile, al.tile) != 1
         || (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() > 1
         || a.ap < cov_ap
-        || (a.uses_fatigue() && a.fat + cov_fat > a.fat_max)
+        || !a.can_afford_skill_fat(cov_fat)
     {
         return false;
     }
     b.actors[uid].ap -= cov_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + cov_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(cov_fat);
     on_actor_used_active_skill(b, uid, false);
     consume_offhand_training_if_active(b, uid);
     on_non_free_skill_executed(b, uid, cov_ap, false, false, false, false, false);

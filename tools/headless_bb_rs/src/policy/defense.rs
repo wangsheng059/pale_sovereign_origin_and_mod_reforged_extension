@@ -871,7 +871,7 @@ pub fn evaluate_riposte_window_rs(b: &FlatBattleState, uid: usize, foes: &[usize
     // Reforged `perk.rf_en_garde`: auto-triggers free Riposte at turn end when >= 15 Fatigue remains (or Meisterhau).
     if (a.perks2 & PERK2_EN_GARDE) != 0
         && ((a.flags2 & FL2_HAS_SWORD_WEP) != 0 || (a.flags2 & FL2_HAS_SPEAR_WEP) == 0)
-        && (!a.uses_fatigue() || (a.fat_max - a.fat) >= 15 || a.sm_stance == 3)
+        && (a.can_afford_skill_fat(15) || a.sm_stance == 3)
     {
         return (false, 0.0, 0.0);
     }
@@ -986,7 +986,7 @@ pub fn evaluate_riposte_window_rs(b: &FlatBattleState, uid: usize, foes: &[usize
     // Shielded 1v1 stamina & attack-first discipline: avoid gassing out or skipping a solid sword swing
     // when facing only 1 attacker who still has > 38% hit chance on us.
     if a.has_shield() && my_zoc == 1 && expected_swings < 1.5 {
-        if a.uses_fatigue() && (a.fat_max - a.fat) < rip_fat_c + 12 {
+        if !a.can_afford_skill_fat(rip_fat_c + 12) {
             return (false, expected_swings, expected_misses);
         }
         let pri = AttackProfile::primary_of(a);
@@ -1215,7 +1215,7 @@ pub fn can_walk_and_match_rotation_swings(
         if mv_ap > max_walk_ap {
             continue;
         }
-        if a.uses_fatigue() && a.fat + mv_fat + pri.fat_cost > a.fat_max {
+        if !a.can_afford_skill_fat(mv_fat + pri.fat_cost) {
             continue;
         }
         let walk_swings = ((a.ap - mv_ap) / atk_ap).min(2);

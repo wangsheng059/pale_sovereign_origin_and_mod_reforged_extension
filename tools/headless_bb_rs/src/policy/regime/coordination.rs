@@ -90,7 +90,7 @@ pub(super) fn try_coordination(
         let (sw_ap_c, sw_fat_raw) = shieldwall_costs(b, uid);
         let sw_fat_c = a.active_skill_fat_cost(sw_fat_raw);
         if a.has_shield() && my_zoc == 0 && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
-            && a.ap >= sw_ap_c && (!a.uses_fatigue() || a.fat + sw_fat_c <= a.fat_max)
+            && a.ap >= sw_ap_c && a.can_afford_skill_fat(sw_fat_c)
         {
             if b.round == 1 && a.tiles_moved == 0 && !a.is_rooted() && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 && a.ap >= sw_ap_c + 2 {
                 let mut cur_min_r = 99;
@@ -126,7 +126,7 @@ pub(super) fn try_coordination(
             let (sw_imminent_r1, sw_shooters_r1) = shieldwall_precontact_threat(b, uid, foes);
             if sw_imminent_r1 || sw_shooters_r1 >= 2 {
                 b.actors[uid].ap -= sw_ap_c;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_c).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(sw_fat_c);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
                 return Some(1);
@@ -146,7 +146,7 @@ pub(super) fn try_coordination(
             } else {
                 a.bag_net_ap_fat()
             };
-            if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
+            if a.ap >= sw_ap + net_ap && a.can_afford_skill_fat(net_fat) {
                 let mut best_nt: Option<usize> = None;
                 let mut best_ns = 0.0f32;
                 let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
@@ -170,7 +170,7 @@ pub(super) fn try_coordination(
                         b.actors[uid].sim_swapped_in_turn = 1;
                     }
                     b.actors[uid].ap -= sw_ap + net_ap;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + net_fat).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(net_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
@@ -184,7 +184,7 @@ pub(super) fn try_coordination(
         // (b) Proactive Stun (`strike_down`/`knock_out`) or Whip `disarm` on high-threat melee
         if (a.skills & SK_STUN) != 0 {
             let ap_st = if a.is_2h() { 6 } else { 4 };
-            if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+            if a.ap >= ap_st && a.can_afford_skill_fat(25) {
                 for &fi in foes {
                     let e = &b.actors[fi];
                     if (e.flags & FL_HVT_ELITE) != 0 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0 && (e.effects & EFF_INDOMITABLE) == 0 && b.map.tile_dist(a.tile, e.tile) == 1 {
@@ -199,7 +199,7 @@ pub(super) fn try_coordination(
                 }
             }
         }
-        if (a.skills & SK_DISARM) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 20 <= a.fat_max) {
+        if (a.skills & SK_DISARM) != 0 && a.ap >= 5 && a.can_afford_skill_fat(20) {
             for &fi in foes {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
@@ -231,13 +231,13 @@ pub(super) fn try_coordination(
         let can_shoot_and_rl_r = (a.skills & SK_RELOAD) != 0
             && a.ammo > 0
             && a.ap >= pri_r.ap_cost + rl_ap_r
-            && (!a.uses_fatigue() || a.fat + pri_r.fat_cost + rl_fat_r <= a.fat_max);
+            && a.can_afford_skill_fat(pri_r.fat_cost + rl_fat_r);
         let ta_lossless_r = if can_shoot_and_rl_r {
             a.ap >= ta_ap_r + pri_r.ap_cost + rl_ap_r
-                && (!a.uses_fatigue() || a.fat + ta_fat_r + pri_r.fat_cost + rl_fat_r <= a.fat_max)
+                && a.can_afford_skill_fat(ta_fat_r + pri_r.fat_cost + rl_fat_r)
         } else {
             a.ap >= ta_ap_r + pri_r.ap_cost
-                && (!a.uses_fatigue() || a.fat + ta_fat_r + pri_r.fat_cost + 10 <= a.fat_max)
+                && a.can_afford_skill_fat(ta_fat_r + pri_r.fat_cost + 10)
         };
         if (a.skills & SK_TAKE_AIM) != 0
             && (a.effects & EFF_TAKE_AIM) == 0
@@ -255,16 +255,14 @@ pub(super) fn try_coordination(
                     && find_ranged_cover_blocker(b, uid, fi).is_some()
             }) {
                 b.actors[uid].ap -= ta_ap_r;
-                if b.actors[uid].uses_fatigue() {
-                    b.actors[uid].fat = (b.actors[uid].fat + ta_fat_r).min(b.actors[uid].fat_max);
-                }
+                b.actors[uid].spend_skill_fat(ta_fat_r);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_TAKE_AIM;
                 return Some(1);
             }
         }
         // Cleaver `decapitate` vs wounded undead when Necromancer present
-        if has_necro && (a.skills & SK_DECAPITATE) != 0 && a.ap >= a.pri_ap as i16 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max) {
+        if has_necro && (a.skills & SK_DECAPITATE) != 0 && a.ap >= a.pri_ap as i16 && a.can_afford_skill_fat(18) {
             for &fi in foes {
                 let e = &b.actors[fi];
                 if e.is_undead() && (e.flags & FL_SKELETON) == 0 && e.hp_pct() <= 0.72 && b.map.tile_dist(a.tile, e.tile) == 1 {
@@ -290,7 +288,7 @@ pub(super) fn try_coordination(
             } else {
                 a.bag_net_ap_fat()
             };
-            if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
+            if a.ap >= sw_ap + net_ap && a.can_afford_skill_fat(net_fat) {
                 let mut best_nt: Option<usize> = None;
                 let mut best_ns = 0.0f32;
                 let def_net_rmax2 = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
@@ -312,7 +310,7 @@ pub(super) fn try_coordination(
                         b.actors[uid].sim_swapped_in_turn = 1;
                     }
                     b.actors[uid].ap -= sw_ap + net_ap;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + net_fat).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(net_fat);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
@@ -325,14 +323,14 @@ pub(super) fn try_coordination(
         }
         let use_sand_now = (a.skills & SK_POCKET_SAND) != 0 && a.pocket_sand_uses > 0 && !a.is_live_slot_root_unusable(SSID_POCKET_SAND);
         let use_dirt_now = !use_sand_now && (a.skills & SK_THROW_DIRT) != 0 && !a.is_live_slot_root_unusable(SSID_THROW_DIRT);
-        if (use_sand_now || use_dirt_now) && my_zoc >= 1 && a.ap >= 3 && (!a.uses_fatigue() || a.fat + 5 <= a.fat_max) {
+        if (use_sand_now || use_dirt_now) && my_zoc >= 1 && a.ap >= 3 && a.can_afford_skill_fat(5) {
             for &fi in foes {
                 let e = &b.actors[fi];
                 if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
                     && (e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 95)
                 {
                     b.actors[uid].ap -= 3;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 5).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(5);
                     b.actors[uid].used_skill = 1;
                     if use_sand_now {
                         b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);
@@ -346,7 +344,7 @@ pub(super) fn try_coordination(
                 }
             }
         }
-        if (a.skills & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + 18 <= a.fat_max) {
+        if (a.skills & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= 4 && a.can_afford_skill_fat(18) {
             let pri_chk = AttackProfile::primary_of(&a);
             let sh_dmg: i16 = if a.sh_dmg > 0 { a.sh_dmg } else if a.is_2h() { 36 } else { 24 };
             for &fi in foes {
@@ -359,7 +357,7 @@ pub(super) fn try_coordination(
                     && calc_hitchance(b, uid, fi, &pri_chk) <= max_ss_hc
                 {
                     b.actors[uid].ap -= 4;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 18).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(18);
                     b.actors[uid].used_skill = 1;
                     b.actors[fi].sh_cond = (b.actors[fi].sh_cond - sh_dmg).max(0);
                     // Exact Reforged `split_shield.nut`: deals `RF_getFatigueDamage() == sh_dmg` fatigue to living target!
@@ -378,7 +376,7 @@ pub(super) fn try_coordination(
         }
         if (a.skills & SK_STUN) != 0 && my_zoc >= 1 {
             let ap_st = if a.is_2h() { 6 } else { 4 };
-            if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max) {
+            if a.ap >= ap_st && a.can_afford_skill_fat(25) {
                 for &fi in foes {
                     let e = &b.actors[fi];
                     if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0

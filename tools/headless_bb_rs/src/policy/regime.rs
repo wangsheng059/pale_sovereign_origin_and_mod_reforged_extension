@@ -2,9 +2,9 @@
 
 use super::actions::*;
 use super::defense::{
-    evaluate_spearwall_potential_rs, is_unshielded_encirclement_pocket_rs,
-    reach2_tile_turn_exposure, riposte_counter_risk_rs, shieldwall_costs,
-    shieldwall_precontact_threat,
+    aoe_has_unsafe_riposte_rs, evaluate_spearwall_potential_rs,
+    is_unshielded_encirclement_pocket_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,
+    shieldwall_costs, shieldwall_precontact_threat,
 };
 use super::necromancy::{
     can_cast_weaken, execute_corpse_explosion_skill, execute_curse_of_ages_tile_rs, score_curse_of_ages_centers,
@@ -138,6 +138,32 @@ pub fn probe_regime_base_action(
                 PALE_CORPSE_SHOT_KIND, slot.map_or(-1, |i| i as i8), before.tile, c.target_uid, 100,
             ));
         }
+        if c.kind == AOE_SWING_KIND && after.tile == before.tile {
+            let slot_opt = if c.slot_idx >= 0 && (c.slot_idx as usize) < (before.n_skill_slots as usize) {
+                Some(c.slot_idx as usize)
+            } else {
+                before.find_skill_slot_idx(SSID_AOE_SWEEP)
+            };
+            if live_skills && slot_opt.is_none() {
+                return None;
+            }
+            if !before.is_live_slot_root_unusable(SSID_AOE_SWEEP)
+                && c.dest_tile >= 0
+                && (c.dest_tile as usize) < root.map.n_tiles
+                && root.occ_actor[c.dest_tile as usize] >= 0
+            {
+                let aim_occ = root.occ_actor[c.dest_tile as usize] as usize;
+                if root.is_root_skill_target_ok(uid, slot_opt, SSID_AOE_SWEEP, aim_occ) {
+                    return Some(CandidateAction::with_slot(
+                        AOE_SWING_KIND,
+                        slot_opt.map_or(-1, |i| i as i8),
+                        c.dest_tile,
+                        c.target_uid,
+                        100,
+                    ));
+                }
+            }
+        }
         if c.kind == ATTACK_PRIMARY_KIND && after.tile == before.tile {
             let tu = c.target_uid as usize;
             if c.target_uid >= 0 && tu < root.n_actors && root.actors[tu].alive() && root.actors[tu].side != before.side {
@@ -167,6 +193,10 @@ pub fn probe_regime_base_action(
     }
 
     // 2. Pure walk movement (`tiles_moved` incremented without using any skill/swap; tolerates passive positional effects like `EFF2_STEADY_BRACE_BROKEN`)
+    let before_standing_in_fire = before.tile >= 0
+        && (before.tile as usize) < root.map.n_tiles
+        && (before.effects2 & EFF2_IMM_FIRE) == 0
+        && root.fire_tile_turns[before.tile as usize] > 0;
     if after.tile != before.tile
         && after.tile >= 0
         && (after.tile as usize) < root.map.n_tiles
@@ -176,7 +206,7 @@ pub fn probe_regime_base_action(
         && after.used_skill == before.used_skill
         && (after.flags & FL_IS_RANGED) == (before.flags & FL_IS_RANGED)
         && after.is_rooted() == before.is_rooted()
-        && (before.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
+        && ((before.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 || before_standing_in_fire)
         && !root.is_root_turn_prev_tile(uid, after.tile)
         && (zoc_count_at(root, before.tile, before.side) == 0 || (before.effects & EFF_COVERED_BY_ALLY) != 0)
     {
@@ -198,6 +228,7 @@ pub fn probe_regime_base_action(
         if after.fat < before.fat
             && before.fat > 0
             && before.used_skill == 0
+            && !before.is_uc_deathless()
             && before.ap >= before.dynamic_ap_max()
             && (before.skills & SK_RECOVER) != 0
             && has_live_usable(SSID_RECOVER)
@@ -292,6 +323,10 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     if !a.alive() || a.tile < 0 || a.is_swallowed() {
         return 0;
     }
+    let standing_in_fire = a.tile >= 0
+        && (a.tile as usize) < b.map.n_tiles
+        && (a.effects2 & EFF2_IMM_FIRE) == 0
+        && b.fire_tile_turns[a.tile as usize] > 0;
     let has_0ap_ps = (a.passing_step_ready != 0
         && (a.skills & SK_PASSING_STEP) != 0
         && !a.is_rooted()
@@ -300,7 +335,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     let has_0ap_bv = (a.tac_abil_mask & TAC_RF_BESTIAL_VIGOR) != 0
         && a.bestial_vigor_spent == 0
         && !a.is_live_slot_root_unusable(SSID_RF_BESTIAL_VIGOR);
-    if a.ap < 2 && !has_0ap_ps && !has_0ap_bv {
+    if a.ap < 2 && !has_0ap_ps && !has_0ap_bv && !(standing_in_fire && a.ap >= 1) {
         return if a.can_second_wind_wait() { 2 } else { 0 };
     }
     let side = a.side;
@@ -310,7 +345,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     if a.is_rooted() {
         let def_bf_ap = if (a.effects2 & EFF2_ANGLER_NET_6AP) != 0 { 6 } else { 4 };
         let (bf_ap, bf_fat) = a.slot_ap_fat(SSID_BREAK_FREE, def_bf_ap, 15);
-        if a.ap >= bf_ap && (!a.uses_fatigue() || a.fat + bf_fat <= a.fat_max) {
+        if a.ap >= bf_ap && a.can_afford_skill_fat(bf_fat) {
             let mut defer = my_zoc == 0 && a.is_ranged() && has_usable_ammo(&a);
             if !defer && !a.is_ranged() && a.disarm_turns == 0 {
                 let pri_ap = (a.pri_ap as i16).max(3);
@@ -439,20 +474,20 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     });
     if (my_zoc >= 2 && a.hp_pct() < 0.65 || adj_unhold_fling)
         && (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0
-        && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 25 <= a.fat_max)
+        && a.ap >= 5 && a.can_afford_skill_fat(25)
     {
         b.actors[uid].ap -= 5;
-        if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 25).min(b.actors[uid].fat_max); }
+        b.actors[uid].spend_skill_fat(25);
         b.actors[uid].used_skill = 1;
         b.actors[uid].effects |= EFF_INDOMITABLE;
         return 1;
     }
     let (sw_ap_s, sw_fat_s_raw) = shieldwall_costs(b, uid);
     let sw_fat_s = a.active_skill_fat_cost(sw_fat_s_raw);
-    if a.is_lich() && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && (!a.uses_fatigue() || a.fat + sw_fat_s <= a.fat_max) {
+    if a.is_lich() && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && a.can_afford_skill_fat(sw_fat_s) {
         if my_zoc >= 2 || a.hp_pct() < 0.65 || (b.round <= 2 && n_ranged_foes >= 3) {
             b.actors[uid].ap -= sw_ap_s;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + sw_fat_s).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(sw_fat_s);
             b.actors[uid].used_skill = 1;
             b.actors[uid].effects |= EFF_SHIELDWALL;
             return 1;
@@ -462,7 +497,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     if living_tactics {
         // P8: 0-AP Quick Hands offhand net stow when engaged (`my_zoc >= 1`) with 1H melee weapon -> Double Grip (+25% dmg)!
         if my_zoc >= 1 && !a.is_ranged() && !a.is_2h() && a.ap >= 4 && (a.flags2 & FL2_HAS_OFFHAND_NET) != 0 {
-            let has_net_hvt = (a.skills & SK_THROW_NET) != 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max)
+            let has_net_hvt = (a.skills & SK_THROW_NET) != 0 && a.ap >= 5 && a.can_afford_skill_fat(15)
                 && foes[..nf].iter().any(|&fi| {
                     let fe = &b.actors[fi];
                     !fe.is_rooted() && (fe.flags & FL_IMM_ROOT) == 0 && fe.base_reach < 9
@@ -475,7 +510,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         }
         // P12: Juggernaut Charge (`actives.rf_swordmaster_charge`) base policy
         if my_zoc == 0 && !a.is_rooted() && (a.skills & SK_JUGGERNAUT_CHARGE) != 0 && a.ap >= 5
-            && a.hp_pct() >= 0.55 && (!a.uses_fatigue() || a.fat + 43 <= a.fat_max)
+            && a.hp_pct() >= 0.55 && a.can_afford_skill_fat(43)
         {
             let mut best_jc: Option<(f32, i16, i16)> = None;
             for d1 in 0..6 {
@@ -543,12 +578,13 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     }
 
     // 10. Disciplined R1 Wait + Gen 86 P1 #5 Pure-Melee Opening HoldLine + Gen 86.1 High-Ground Line Lock (`cand[0]` parity with live Plan A!)
-    if b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6 && (a.perks & PERK_DECISIVE) == 0
+    let bypass_hold_for_fire = standing_in_fire && my_zoc == 0 && !a.is_rooted();
+    if !bypass_hold_for_fire && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6 && (a.perks & PERK_DECISIVE) == 0
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
     {
         return 2;
     }
-    if a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
+    if !bypass_hold_for_fire && a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO
     {
         let mut engaged_allies_r = 0usize;
@@ -678,7 +714,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     // 10b. Turn-Order Sync Wait for unshielded Reach-2 Polearms / Bannermen (R1-R3 Phase 1):
     // Let slower heavy-armor Shieldbearers and unacted enemy frontliners move first instead of walking to unscreened dist == 2!
     let is_unsh_reach2_r = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
-    if a.side == 0 && is_unsh_reach2_r && my_zoc == 0 && min_ed > pri.max_r
+    if !bypass_hold_for_fire && a.side == 0 && is_unsh_reach2_r && my_zoc == 0 && min_ed > pri.max_r
         && a.wait_spent == 0 && b.round <= 3 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail
     {
         let mut has_unacted_shield_near = false;
@@ -716,9 +752,9 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
 
     // 12. Berserk post-kill Adrenaline follow-up (legal 1 AP!)
     let adr_fat = a.active_skill_fat_cost(20);
-    if a.berserk_spent != 0 && (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && (!a.uses_fatigue() || a.fat + adr_fat <= a.fat_max) {
+    if a.berserk_spent != 0 && (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && a.can_afford_skill_fat(adr_fat) {
         b.actors[uid].ap -= 1;
-        if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + adr_fat).min(b.actors[uid].fat_max); }
+        b.actors[uid].spend_skill_fat(adr_fat);
         b.actors[uid].used_skill = 1;
         b.actors[uid].effects |= EFF_ADRENALINE;
         return 1;

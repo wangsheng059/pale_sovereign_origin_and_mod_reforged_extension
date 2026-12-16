@@ -16,6 +16,41 @@ pub fn apply_pos_mult_f32(val: f32, mult: f32) -> f32 {
     }
 }
 
+/// Exact Reforged `character.nut:44-51` (`__getValueWithMult`) initiative multiplier for signed values:
+/// positive values multiply by `m`; non-positive values multiply by `1/m` when `m > 1` or `2 - m` when `m <= 1`.
+#[inline]
+pub fn rf_apply_init_mult(v: f32, m: f32) -> f32 {
+    if (m - 1.0).abs() <= 1e-5 {
+        return v;
+    }
+    if v > 0.0 {
+        v * m
+    } else {
+        let neg_m = if m > 1.0 { 1.0 / m } else { 2.0 - m };
+        v * neg_m
+    }
+}
+
+/// Exact inverse of `rf_apply_init_mult` for signed initiative unbaking (sign-preserving bijection for all `m > 0`).
+#[inline]
+pub fn rf_unbake_init_mult(v: f32, m: f32) -> f32 {
+    if (m - 1.0).abs() <= 1e-5 {
+        return v;
+    }
+    let eff_m = if v > 0.0 {
+        m
+    } else if m > 1.0 {
+        1.0 / m
+    } else {
+        2.0 - m
+    };
+    if eff_m.abs() < 1e-4 {
+        v
+    } else {
+        v / eff_m
+    }
+}
+
 impl FlatActor {
     /// Populate default per-actor terrain movement costs (`[flat, rough/forest, swamp]`) when `mvC` is absent.
     #[inline]
@@ -67,6 +102,9 @@ impl FlatActor {
         if (self.effects & EFF_SPRINT) != 0 {
             step_ap -= 1;
         }
+        if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 {
+            step_ap += 2;
+        }
         if self.gods_gaze_new_move_stacks > 0 {
             step_ap -= i16::from(self.gods_gaze_new_move_stacks);
         }
@@ -80,11 +118,12 @@ impl FlatActor {
         // Vanilla/Reforged `actor.nut:2466-2475`: Pathfinder zeroes `LevelActionPointCost` and halves terrain
         // `FatigueCosts`, but NEVER reduces `LevelFatigueCost` (default 4 on any elevation step, up or down).
         let elev_fat = if dl_abs > 0 { i16::from(self.level_fat_cost) } else { 0 };
-        let mut step_fat = if self.uses_fatigue() { base_fat + elev_fat } else { 0 };
-        if (self.effects & EFF_SPRINT) != 0 && self.uses_fatigue() {
+        let mv_uses_fat = self.uses_fatigue() && !self.is_uc_deathless();
+        let mut step_fat = if mv_uses_fat { base_fat + elev_fat } else { 0 };
+        if (self.effects & EFF_SPRINT) != 0 && mv_uses_fat {
             step_fat = (step_fat * 3 + 1) / 2;
         }
-        if (self.effects2 & EFF2_WORN_DOWN) != 0 && self.uses_fatigue() && step_fat > 0 {
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 && mv_uses_fat && step_fat > 0 {
             let raw = (step_fat as f32) * 1.1;
             step_fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
         }
@@ -171,15 +210,16 @@ impl FlatActor {
             2 => (super::skills::SSID_PASSING_STEP, -2i16, 2i16),
             _ => (super::skills::SSID_MOVE_UNDER_COVER, 0i16, 0i16),
         };
+        let mv_uses_fat = self.uses_fatigue() && !self.is_uc_deathless();
         if self.has_live_step_quote() {
             if let Some(idx) = self.find_skill_slot_idx(ssid) {
                 let (ap_s, fat_s) = self.slot_ap_fat_by_idx(idx);
-                return (ap_s.max(0), if self.uses_fatigue() { fat_s.max(0) } else { 0 });
+                return (ap_s.max(0), if mv_uses_fat { fat_s.max(0) } else { 0 });
             }
         }
         let (base_ap, _) = self.step_ap_fat(terr_bad, 0);
         let eff_ap = (base_ap + ap_delta).max(0);
-        let eff_fat = if self.uses_fatigue() {
+        let eff_fat = if mv_uses_fat {
             let cls = match terr_bad {
                 0 => 0usize,
                 2 => 2usize,
@@ -206,7 +246,15 @@ impl FlatActor {
     }
     #[inline]
     pub fn has_zoc(&self) -> bool {
-        if !self.alive() || self.non_combatant() || self.morale == MORALE_FLEEING || self.is_stunned() || self.is_sleeping() || self.is_swallowed() || self.disarm_turns > 0 {
+        if !self.alive()
+            || self.non_combatant()
+            || self.morale == MORALE_FLEEING
+            || self.is_stunned()
+            || self.is_sleeping()
+            || self.is_swallowed()
+            || self.disarm_turns > 0
+            || (self.effects2 & EFF2_UC_BONE_PILE) != 0
+        {
             return false;
         }
         if self.is_ranged() {
@@ -432,23 +480,42 @@ impl FlatActor {
 
     #[inline]
     pub fn stat_initiative(&self) -> f32 {
-        let mut fat_m = 1.0f32;
-        if (self.perks & PERK_RELENTLESS) != 0 { fat_m *= 0.50; }
-        if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_m *= 0.50; }
+        let mut fat_m = if self.is_uc_deathless() { 0.0f32 } else { 1.0f32 };
+        if !self.is_uc_deathless() {
+            if (self.perks & PERK_RELENTLESS) != 0 { fat_m *= 0.50; }
+            if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_m *= 0.50; }
+        }
         let tempo_init = if self.is_tempo_enabled() { (self.tempo_stacks as f32) * 15.0 } else { 0.0 };
         let unst_init = if (self.perks2 & PERK2_UNSTOPPABLE) != 0 { (self.unstoppable_stacks as f32) * 10.0 } else { 0.0 };
-        let mut v = (self.r1_init_base as f32) * if self.pale.malaise { 0.5 } else { 1.0 }
+        let base_f = if self.has_r1_init_unbaked != 0
+            && (self.r1_init_base as f32 - self.r1_init_unbaked.round()).abs() < 1.0
+        {
+            self.r1_init_unbaked
+        } else {
+            self.r1_init_base as f32
+        };
+        let mut v = if self.pale.malaise { rf_apply_init_mult(base_f, 0.5) } else { base_f }
             - (self.fat as f32) * fat_m * if self.pale.malaise { 1.2 } else { 1.0 }
             + tempo_init
             + unst_init;
-        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { v *= 1.15; }
-        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
-            v *= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 {
+            v = rf_apply_init_mult(v, 1.15);
         }
-        if self.bleed_stacks > 0 { v *= self.bleed_malus_mult(); }
-        if self.daze_turns > 0 { v *= 0.75; }
-        if self.stagger_turns > 0 { v *= 0.50; }
-        if self.is_rooted() { v *= 0.55; }
+        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+            v = rf_apply_init_mult(v, 1.0 + 0.15 * (self.bloodlust_stacks as f32));
+        }
+        if self.bleed_stacks > 0 {
+            v = rf_apply_init_mult(v, self.bleed_malus_mult());
+        }
+        if self.daze_turns > 0 {
+            v = rf_apply_init_mult(v, 0.75);
+        }
+        if self.stagger_turns > 0 {
+            v = rf_apply_init_mult(v, 0.50);
+        }
+        if self.is_rooted() {
+            v = rf_apply_init_mult(v, 0.55);
+        }
         if self.poison_turns > 0 && !self.is_undead() { v -= 10.0 * (self.poison_turns as f32); }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { v += 50.0; }
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { v += 75.0; }
@@ -457,9 +524,13 @@ impl FlatActor {
         if (self.effects & EFF_BGP_VESSEL) != 0 { v += 10.0; }
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { v += 30.0; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { v += 15.0; }
-        if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 { v *= 0.80; }
-        if (self.effects2 & EFF2_WORN_DOWN) != 0 { v *= 0.90; }
-        v *= self.shellshocked_mult();
+        if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 {
+            v = rf_apply_init_mult(v, 0.80);
+        }
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 {
+            v = rf_apply_init_mult(v, 0.90);
+        }
+        v = rf_apply_init_mult(v, self.shellshocked_mult());
         v
     }
 
@@ -576,7 +647,7 @@ impl FlatActor {
     /// Second Wind wait, 0-AP moves, or any usable affordable live `SkillSlot`).
     #[inline]
     pub fn can_continue_turn(&self) -> bool {
-        if self.is_sleeping() || self.is_swallowed() {
+        if self.is_sleeping() || self.is_swallowed() || (self.effects2 & EFF2_UC_BONE_PILE) != 0 {
             return false;
         }
         if self.ap >= 2 || self.can_second_wind_wait() {
@@ -635,7 +706,7 @@ impl FlatActor {
                 continue;
             }
             let (ap_c, fat_c) = self.slot_ap_fat_by_idx(i);
-            if ap_c <= self.ap && (!self.uses_fatigue() || self.fat + fat_c <= self.fat_max) {
+            if ap_c <= self.ap && self.can_afford_skill_fat(fat_c) {
                 return true;
             }
         }
@@ -922,6 +993,9 @@ impl FlatActor {
         if (self.effects2 & EFF2_BESTIAL_VIGOR) != 0 {
             m += 3;
         }
+        if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 {
+            m = (m - 2).max(2);
+        }
         m
     }
 
@@ -968,6 +1042,9 @@ impl FlatActor {
             }
             if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
                 ap_u -= self.unstoppable_stacks as i16;
+            }
+            if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 {
+                ap_u += 2;
             }
             self.ap_max = ap_u.max(2);
         }
@@ -1026,6 +1103,7 @@ impl FlatActor {
             for k in 0..3 {
                 let mut ap_k = self.mv_ap[k] as i16;
                 if has_spr { ap_k += 1; }
+                if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 { ap_k -= 2; }
                 if has_knee { ap_k -= 2; }
                 if gc_add > 0 { ap_k -= gc_add; }
                 if has_tend { ap_k += 1; }
@@ -1040,17 +1118,21 @@ impl FlatActor {
             }
         }
 
-        // 3. Unbake Initiative (`stat_initiative()` inverse)
-        let mut fat_init_m = 1.0f32;
-        if (self.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
-        if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
+        // 3. Unbake Initiative (`stat_initiative()` exact inverse, preserving negative values via `rf_unbake_init_mult`)
+        let mut fat_init_m = if self.is_uc_deathless() { 0.0f32 } else { 1.0f32 };
+        if !self.is_uc_deathless() {
+            if (self.perks & PERK_RELENTLESS) != 0 { fat_init_m *= 0.50; }
+            if (self.perks2 & PERK2_SKIRMISHER) != 0 { fat_init_m *= 0.50; }
+        }
         let mut init_u = self.init as f32;
-        init_u /= self.shellshocked_mult().max(0.50);
+        init_u = rf_unbake_init_mult(init_u, self.shellshocked_mult().max(0.50));
         if (self.effects2 & EFF2_WORN_DOWN) != 0 {
-            init_u /= 0.90;
+            init_u = rf_unbake_init_mult(init_u, 0.90);
             self.root_worn_down_baked = 1;
         }
-        if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 { init_u /= 0.80; }
+        if (self.perks2 & PERK2_CALCULATED_STRIKES) != 0 {
+            init_u = rf_unbake_init_mult(init_u, 0.80);
+        }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { init_u -= 15.0; }
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { init_u -= 30.0; }
         if (self.effects & EFF_BGP_VESSEL) != 0 { init_u -= 10.0; }
@@ -1059,14 +1141,18 @@ impl FlatActor {
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { init_u -= 75.0; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { init_u -= 50.0; }
         if self.poison_turns > 0 && !self.is_undead() { init_u += 10.0 * (self.poison_turns as f32); }
-        if self.is_rooted() { init_u /= 0.55; }
-        if self.stagger_turns > 0 { init_u /= 0.50; }
-        if self.daze_turns > 0 { init_u /= 0.75; }
-        if self.bleed_stacks > 0 { init_u /= self.bleed_malus_mult().max(0.25); }
-        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
-            init_u /= 1.0 + 0.15 * (self.bloodlust_stacks as f32);
+        if self.is_rooted() { init_u = rf_unbake_init_mult(init_u, 0.55); }
+        if self.stagger_turns > 0 { init_u = rf_unbake_init_mult(init_u, 0.50); }
+        if self.daze_turns > 0 { init_u = rf_unbake_init_mult(init_u, 0.75); }
+        if self.bleed_stacks > 0 {
+            init_u = rf_unbake_init_mult(init_u, self.bleed_malus_mult().max(0.25));
         }
-        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { init_u /= 1.15; }
+        if (self.perks2 & PERK2_BLOODLUST) != 0 && self.bloodlust_stacks > 0 {
+            init_u = rf_unbake_init_mult(init_u, 1.0 + 0.15 * (self.bloodlust_stacks as f32));
+        }
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 {
+            init_u = rf_unbake_init_mult(init_u, 1.15);
+        }
         if self.is_tempo_enabled() && self.tempo_stacks > 0 {
             init_u -= (self.tempo_stacks as f32) * 15.0;
         }
@@ -1074,8 +1160,8 @@ impl FlatActor {
             init_u -= (self.unstoppable_stacks as f32) * 10.0;
         }
         init_u += (self.fat as f32) * fat_init_m * if self.pale.malaise { 1.2 } else { 1.0 };
-        if self.pale.malaise { init_u /= 0.5; }
-        self.r1_init_base = init_u.round().clamp(-200.0, 600.0) as i16;
+        if self.pale.malaise { init_u = rf_unbake_init_mult(init_u, 0.5); }
+        self.set_init_base(init_u);
         if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
             self.base_init = self.base_init.saturating_sub(10 * (self.unstoppable_stacks as i16));
         }

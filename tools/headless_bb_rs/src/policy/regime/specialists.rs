@@ -12,7 +12,7 @@ pub(super) fn try_special_actions(
     if (a.skills & SK_HOLD_STEADY) != 0
         && !a.is_live_slot_root_unusable(SSID_HOLD_STEADY)
         && a.ap >= hs_ap_b
-        && (!a.uses_fatigue() || a.fat + hs_fat_b <= a.fat_max)
+        && a.can_afford_skill_fat(hs_fat_b)
     {
         let mut n_pressured = 0i32;
         for i in 0..b.n_actors {
@@ -110,7 +110,7 @@ pub(super) fn try_special_actions(
         let mut best_ts: Option<(i32, i16, i16)> = None;
         if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_BIG) != 0 && !a.is_live_slot_root_unusable(SSID_TAIL_SLAM_BIG) {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM_BIG, 4, 25);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 let mut nf_r = 0i32;
                 let mut na_r = 0i32;
                 for dir in 0..6 {
@@ -132,7 +132,7 @@ pub(super) fn try_special_actions(
         }
         if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_SPLIT) != 0 && !a.is_live_slot_root_unusable(SSID_TAIL_SLAM_SPLIT) {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM_SPLIT, 4, 25);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for dir in 0..6 {
                     let aim = b.map.neighbors[a.tile as usize][dir];
                     if aim < 0 { continue; }
@@ -149,7 +149,7 @@ pub(super) fn try_special_actions(
         }
         if (a.tac_abil_mask & TAC_MON_TAIL_SLAM) != 0 && !a.is_live_slot_root_unusable(SSID_TAIL_SLAM) {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM, 4, 20);
-            if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                 for dir in 0..6 {
                     let aim = b.map.neighbors[a.tile as usize][dir];
                     if aim < 0 { continue; }
@@ -518,7 +518,7 @@ pub(super) fn try_special_actions(
     // Orc Young/Berserker Charge (4 AP / 25 Fat / range 1..2 from live telemetry), & Line Breaker (4 AP / 30 Fat)
     let (wc_ap, wc_fat) = a.slot_ap_fat(SSID_WARCRY, 6, 30);
     if (a.flags2 & FL2_HAS_WARCRY) != 0 && my_zoc == 0 && b.round <= 3 && (a.effects & EFF_WARCRY_USED) == 0
-        && a.ap >= wc_ap && (!a.uses_fatigue() || a.fat + wc_fat <= a.fat_max)
+        && a.ap >= wc_ap && a.can_afford_skill_fat(wc_fat)
     {
         let mut need_boost = false;
         for i in 0..b.n_actors {
@@ -539,7 +539,7 @@ pub(super) fn try_special_actions(
         if need_boost && min_ed <= 8 && min_ed >= 2 {
             b.actors[uid].effects |= EFF_WARCRY_USED;
             b.actors[uid].ap -= wc_ap;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + wc_fat).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(wc_fat);
             b.actors[uid].used_skill = 1;
             for i in 0..b.n_actors {
                 if !b.actors[i].alive() || b.actors[i].is_undead() || b.actors[i].morale == MORALE_FLEEING { continue; }
@@ -559,7 +559,7 @@ pub(super) fn try_special_actions(
         let (_, chg_rmax) = a.slot_range(SSID_CHARGE, 1, 2);
         let chg_tile_max = chg_rmax.clamp(2, 3);
         if (a.flags2 & FL2_HAS_CHARGE) != 0 && my_zoc == 0 && a.ap >= chg_ap
-            && (!a.uses_fatigue() || a.fat + chg_fat <= a.fat_max)
+            && a.can_afford_skill_fat(chg_fat)
         {
             let mut chg_plan: Option<(i16, usize, i32)> = None;
             for &fi in foes {
@@ -602,7 +602,7 @@ pub(super) fn try_special_actions(
         }
         let (lb_ap, lb_fat) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
         if ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && my_zoc >= 1 && a.ap >= lb_ap
-            && (!a.uses_fatigue() || a.fat + lb_fat <= a.fat_max)
+            && a.can_afford_skill_fat(lb_fat)
         {
             let mut back_tiles = [0i16; MAX_ACTORS];
             let mut n_bl = 0usize;
@@ -650,7 +650,7 @@ pub(super) fn try_special_actions(
                 }
                 if let Some((bu, vacated, push_t)) = lb_plan {
                     b.actors[uid].ap -= lb_ap;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + lb_fat).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(lb_fat);
                     b.actors[uid].used_skill = 1;
                     b.occ_actor[vacated as usize] = -1;
                     b.occ_actor[push_t as usize] = bu as i16;
@@ -676,7 +676,7 @@ pub(super) fn try_ranged_control(
     let StepContext { uid, a, side, my_zoc, foes, .. } = *ctx;
 
     // 5m. Enemy & Tactical Specialties: Goblin Shaman Root/Insects, Overseer Whip, Handgonne Cone, Mortar, Nomad Throw Dirt, Billhook Hook
-    if (a.skills & SK_SHAMAN_ROOT) != 0 && my_zoc == 0 && a.ap >= 5 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max) {
+    if (a.skills & SK_SHAMAN_ROOT) != 0 && my_zoc == 0 && a.ap >= 5 && a.can_afford_skill_fat(a.active_skill_fat_cost(20)) {
         let mut best_rt: Option<usize> = None;
         let mut best_rc = 0i32;
         for &fi in foes {
@@ -698,7 +698,7 @@ pub(super) fn try_ranged_control(
         if let Some(ti) = best_rt {
             let fc = a.active_skill_fat_cost(20);
             b.actors[uid].ap -= 5;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(fc);
             b.actors[uid].used_skill = 1;
             let ct = b.actors[ti].tile;
             b.actors[ti].effects |= EFF_ROOTED;
@@ -714,7 +714,7 @@ pub(super) fn try_ranged_control(
             return Some(1);
         }
     }
-    if (a.skills & SK_INSECTS) != 0 && my_zoc == 0 && a.ap >= 4 && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(15) <= a.fat_max) {
+    if (a.skills & SK_INSECTS) != 0 && my_zoc == 0 && a.ap >= 4 && a.can_afford_skill_fat(a.active_skill_fat_cost(15)) {
         let mut best_it: Option<usize> = None;
         let mut best_iv = 0.0f32;
         for &fi in foes {
@@ -727,7 +727,7 @@ pub(super) fn try_ranged_control(
         if let Some(ti) = best_it {
             let fc = a.active_skill_fat_cost(15);
             b.actors[uid].ap -= 4;
-            if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+            b.actors[uid].spend_skill_fat(fc);
             b.actors[uid].used_skill = 1;
             b.actors[ti].insects_turns = 3;
             b.actors[ti].effects |= EFF_INSECTS;
@@ -750,7 +750,7 @@ pub(super) fn try_ranged_control(
         }
     }
     let (hg_ap, hg_fat) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, if a.side == 1 { 4 } else { 5 });
-    if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0 && a.ap >= hg_ap && (!a.uses_fatigue() || a.fat + hg_fat <= a.fat_max) {
+    if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0 && a.ap >= hg_ap && a.can_afford_skill_fat(hg_fat) {
         let has_ta = (a.effects & EFF_TAKE_AIM) != 0;
         let mut best_aim: i16 = -1;
         let mut best_sc = 0.0f32;
@@ -845,7 +845,7 @@ pub(super) fn try_ranged_control(
     let (td_ap, td_fat) = a.slot_ap_fat(td_ssid_r, 3, 5);
     if (use_ps_r || use_td_r) && my_zoc >= 1 && a.ap >= td_ap
         && (a.side == 1 || a.ap < a.dynamic_ap_max())
-        && (!a.uses_fatigue() || a.fat + td_fat <= a.fat_max)
+        && a.can_afford_skill_fat(td_fat)
     {
         for &fi in foes {
             let e = &b.actors[fi];
@@ -853,7 +853,7 @@ pub(super) fn try_ranged_control(
                 && (a.side == 1 || e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 85)
             {
                 b.actors[uid].ap -= td_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + td_fat).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(td_fat);
                 b.actors[uid].used_skill = 1;
                 if use_ps_r {
                     b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);
@@ -869,7 +869,7 @@ pub(super) fn try_ranged_control(
     }
     let hk_ap_s = (a.hook_ap as i16).clamp(1, 9);
     let hk_fat_s = (a.hook_fat as i16).max(0);
-    if (a.skills & SK_HOOK) != 0 && my_zoc == 0 && a.ap >= hk_ap_s && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(hk_fat_s) <= a.fat_max) {
+    if (a.skills & SK_HOOK) != 0 && my_zoc == 0 && a.ap >= hk_ap_s && a.can_afford_skill_fat(a.active_skill_fat_cost(hk_fat_s)) {
         for &fi in foes {
             let e = &b.actors[fi];
             if b.map.tile_dist(a.tile, e.tile) == 2 && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0

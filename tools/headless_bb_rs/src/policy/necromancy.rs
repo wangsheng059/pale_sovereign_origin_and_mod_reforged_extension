@@ -84,7 +84,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
     if d < ce_rmin || d > ce_rmax {
         return false;
     }
-    if b.actors[uid].ap < ce_ap || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + ce_fat > b.actors[uid].fat_max) {
+    if b.actors[uid].ap < ce_ap || !b.actors[uid].can_afford_skill_fat(ce_fat) {
         return false;
     }
     let side = b.actors[uid].side;
@@ -96,9 +96,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
 
     b.consume_corpse(ctu);
     b.actors[uid].ap -= ce_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + ce_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(ce_fat);
     on_actor_used_active_skill(b, uid, false);
     apply_fly_swarm_action_fatigue(b, uid);
 
@@ -187,7 +185,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
         return false;
     }
-    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+    if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
         return false;
     }
     let use_ct = find_adj_or_self_corpse(b, b.actors[ti].tile);
@@ -197,9 +195,7 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     let cu = use_ct as usize;
     b.consume_corpse(cu);
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fc);
     b.actors[uid].used_skill = 1;
     let w = b.actors[uid].effective_necro_will();
     if !has_bone {
@@ -285,9 +281,7 @@ pub fn execute_pale_summon_rs(
         Some(si) => b.actors[uid].slot_ap_fat_by_idx(si),
         None => b.actors[uid].slot_ap_fat(ssid, 4, 20),
     };
-    if b.actors[uid].ap < ps_ap
-        || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + ps_fat > b.actors[uid].fat_max)
-    {
+    if b.actors[uid].ap < ps_ap || !b.actors[uid].can_afford_skill_fat(ps_fat) {
         return false;
     }
     if is_skel {
@@ -296,9 +290,7 @@ pub fn execute_pale_summon_rs(
         b.consume_actor_zombie_free(uid);
     }
     b.actors[uid].ap -= ps_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + ps_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(ps_fat);
     b.actors[uid].used_skill = 1;
     on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
     let side = b.actors[uid].side;
@@ -350,7 +342,7 @@ pub fn execute_pale_summon_rs(
     m.r1_rsk_unbaked = 0.0;
     m.init = if is_skel { 20 } else { 45 };
     m.base_init = m.init;
-    m.r1_init_base = m.init;
+    m.set_init_base(m.init as f32);
     m.undead_fatigue_rule = 2; // Summoned skeletons & zombies are fatigue-exempt
     m.msk = if is_skel {
         if tier7 { 80 } else { 70 }
@@ -485,15 +477,43 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     if b.map.tile_dist(b.actors[uid].tile, rt) > max_rng {
         return false;
     }
-    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+    if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
         return false;
     }
     let side = b.actors[uid].side;
+    let sk = b.corpse_spawn_kind(rtu);
+    let is_dog_corpse = sk == CORPSE_SPAWN_WARDOG || sk == CORPSE_SPAWN_WARHOUND;
     let is_pale_shot = b.corpse_tile[rtu] & CORPSE_PALE_SHOT != 0;
     let raw_hp = b.corpse_max_hp[rtu].max(1);
     let [head, body, head_max, body_max] = b.corpse_armor_parts[rtu];
     let legacy = b.corpse_armor[rtu].max(0);
-    let (r_hp, r_hp_max, mut r_arm, mut r_arm_max, mut r_head, mut r_head_max, r_ap_max) = if is_bgp && is_pale_shot {
+    let (r_hp, r_hp_max, mut r_arm, mut r_arm_max, mut r_head, mut r_head_max, r_ap_max) = if is_dog_corpse {
+        let is_wd = sk == CORPSE_SPAWN_WARDOG;
+        let hp_m = if live_rhp > 0 {
+            live_rhp
+        } else if raw_hp > 1 {
+            raw_hp
+        } else if is_wd {
+            50
+        } else {
+            70
+        };
+        let ap_m = if live_rap > 0 {
+            live_rap as i16
+        } else if is_wd {
+            12
+        } else {
+            11
+        };
+        let rh = if head >= 0 { head } else { legacy * 3 / 4 };
+        let rb = if body >= 0 { body } else { legacy };
+        let hp_cur = if is_bgp {
+            ((i32::from(hp_m) * 45 / 100) as i16).max(1)
+        } else {
+            hp_m
+        };
+        (hp_cur, hp_m, rb, body_max.max(rb), rh, head_max.max(rh), ap_m)
+    } else if is_bgp && is_pale_shot {
         let ap_m = if live_rap > 0 { live_rap as i16 } else { 6 };
         (100, 100, 0, 0, 0, 0, ap_m)
     } else if is_bgp {
@@ -542,9 +562,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     let corpse_gear = b.corpse_gear_info(rtu);
     b.consume_corpse(rtu);
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fc);
     b.actors[uid].used_skill = 1;
     let nu = b.n_actors;
     let mut z = FlatActor::default();
@@ -552,90 +570,120 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     z.side = side;
     z.orig_side = side;
     z.tile = rt;
-    z.flags = FL_ALIVE | FL_UNDEAD | FL_IS_ZOMBIE | FL_SUMMON;
     z.skills = SK_PRIMARY_MELEE;
     z.morale = MORALE_IGNORE;
-    z.undead_fatigue_rule = 2; // Raised zombies are fatigue-exempt
-    z.ap_max = r_ap_max;
-    z.ap = r_ap_max;
-    z.fat_rec = 15;
     z.hp_max = r_hp_max;
     z.hp = r_hp;
     z.body_arm_max = r_arm_max;
     z.body_arm = r_arm;
     z.head_arm_max = r_head_max;
     z.head_arm = r_head;
-    if is_pale_shot {
-        // Pale Corpse Shot spawns an unarmed zombie (`zombie_bite`: 15-35 dmg, 45 msk, -5/-5 def, 45 init).
-        z.msk = 45;
-        z.rsk = 5;
-        z.mdef = -5;
-        z.rdef = -5;
-        z.init = 45;
-        z.dmg_min = 15;
-        z.dmg_max = 35;
-        z.pri_ap = 4;
-        z.pri_fat = 0;
-        z.pri_is_wep = 0;
-    } else if let Some(cg) = corpse_gear {
-        // #116: Inherit actual shield, weapon damage/skills, and stamina-adjusted initiative from the fallen corpse.
-        z.msk = if r_arm_max >= 120 { 60 } else { 50 };
+    if is_dog_corpse {
+        // #124: Resurrected undead wardog / warhound inherits species template, bite slot, and fatigue rule.
+        let is_wd = sk == CORPSE_SPAWN_WARDOG;
+        let stam_pen = corpse_gear.map_or(0, |cg| cg.stam_pen.max(0));
+        z.flags = FL_ALIVE | FL_UNDEAD | FL_BEAST | FL_SUMMON | FL_IMM_DISARM;
+        z.undead_fatigue_rule = 1;
+        z.ap_max = if r_ap_max > 0 { r_ap_max } else if is_wd { 12 } else { 11 };
+        z.ap = z.ap_max;
+        z.fat_max = (if is_wd { 130 } else { 140 } - stam_pen).max(40);
+        z.base_stamina = z.fat_max;
+        z.fat_rec = 15;
+        z.msk = if is_wd { 55 } else { 60 };
         z.rsk = 0;
-        let base_mdef = if r_arm_max >= 120 { 5i16 } else { -5i16 };
-        let base_rdef = -5i16;
-        z.mdef = base_mdef;
-        z.rdef = base_rdef;
-        z.init = (45 - cg.stam_pen).clamp(-40, 100);
-        if cg.sh_mdef > 0 {
-            let sm = i16::from(cg.sh_mdef);
-            let sr = i16::from(cg.sh_rdef.max(cg.sh_mdef));
-            z.flags |= FL_HAS_SHIELD;
-            z.sh_cond = cg.sh_cond.max(16);
-            z.sh_mdef = sm;
-            z.sh_rdef = sr;
-            z.r1_sh_mdef = sm;
-            z.r1_sh_rdef = sr;
-            z.mdef += sm;
-            z.rdef += sr;
-            z.skills |= SK_SHIELDWALL | SK_KNOCK_BACK;
-        }
-        if cg.dmg_max > 0 {
-            z.dmg_min = cg.dmg_min.max(10);
-            z.dmg_max = cg.dmg_max.max(z.dmg_min);
-            z.pri_ap = cg.pri_ap.clamp(3, 6);
-            z.pri_max_r = cg.max_r.clamp(1, 2);
-            z.pri_is_wep = 1;
-            if (cg.wep_flags & (1 << 0)) != 0 { z.flags |= FL_IS_2H; }
-            if (cg.wep_flags & (1 << 1)) != 0 { z.flags2 |= FL2_HAS_FLAIL_WEP; }
-            if (cg.wep_flags & (1 << 2)) != 0 { z.flags2 |= FL2_HAS_SWORD_WEP; }
-            if (cg.wep_flags & (1 << 3)) != 0 { z.flags2 |= FL2_HAS_HAMMER_WEP; }
-            if (cg.wep_flags & (1 << 4)) != 0 { z.flags2 |= FL2_HAS_MACE_WEP; }
-            if (cg.wep_flags & (1 << 5)) != 0 { z.flags |= FL_HAS_CLEAVER_WEP; }
-            if (cg.wep_flags & (1 << 6)) != 0 { z.flags2 |= FL2_HAS_SPEAR_WEP; }
-            if (cg.wep_flags & (1 << 7)) != 0 { z.wep_is_axe = 1; }
-        } else {
+        z.mdef = if is_wd { 25 } else { 20 };
+        z.rdef = if is_wd { 30 } else { 20 };
+        z.init = (if is_wd { 130 } else { 110 } - stam_pen).max(10);
+        z.brav = if is_wd { 50 } else { 60 };
+        z.pri_ap = 5;
+        z.pri_fat = 10;
+        z.pri_min_r = 1;
+        z.pri_max_r = 1;
+        z.ideal_range = 1;
+        z.dmg_min = if is_wd { 20 } else { 25 };
+        z.dmg_max = if is_wd { 35 } else { 40 };
+        z.arm_mult = 0.40;
+        z.dir_mult = if is_wd { 0.10 } else { 0.15 };
+        z.perks |= PERK_PATHFINDER | PERK_STEEL_BROW;
+        z.perks2 |= PERK2_IMM_POISON;
+    } else {
+        z.flags = FL_ALIVE | FL_UNDEAD | FL_IS_ZOMBIE | FL_SUMMON;
+        z.undead_fatigue_rule = 2; // Raised zombies are fatigue-exempt
+        z.ap_max = r_ap_max;
+        z.ap = r_ap_max;
+        z.fat_rec = 15;
+        if is_pale_shot {
+            // Pale Corpse Shot spawns an unarmed zombie (`zombie_bite`: 15-35 dmg, 45 msk, -5/-5 def, 45 init).
+            z.msk = 45;
+            z.rsk = 5;
+            z.mdef = -5;
+            z.rdef = -5;
+            z.init = 45;
             z.dmg_min = 15;
             z.dmg_max = 35;
             z.pri_ap = 4;
+            z.pri_fat = 0;
             z.pri_is_wep = 0;
+        } else if let Some(cg) = corpse_gear {
+            // #116: Inherit actual shield, weapon damage/skills, and stamina-adjusted initiative from the fallen corpse.
+            z.msk = if r_arm_max >= 120 { 60 } else { 50 };
+            z.rsk = 0;
+            let base_mdef = if r_arm_max >= 120 { 5i16 } else { -5i16 };
+            let base_rdef = -5i16;
+            z.mdef = base_mdef;
+            z.rdef = base_rdef;
+            z.init = (45 - cg.stam_pen).clamp(-40, 100);
+            if cg.sh_mdef > 0 {
+                let sm = i16::from(cg.sh_mdef);
+                let sr = i16::from(cg.sh_rdef.max(cg.sh_mdef));
+                z.flags |= FL_HAS_SHIELD;
+                z.sh_cond = cg.sh_cond.max(16);
+                z.sh_mdef = sm;
+                z.sh_rdef = sr;
+                z.r1_sh_mdef = sm;
+                z.r1_sh_rdef = sr;
+                z.mdef += sm;
+                z.rdef += sr;
+                z.skills |= SK_SHIELDWALL | SK_KNOCK_BACK;
+            }
+            if cg.dmg_max > 0 {
+                z.dmg_min = cg.dmg_min.max(10);
+                z.dmg_max = cg.dmg_max.max(z.dmg_min);
+                z.pri_ap = cg.pri_ap.clamp(3, 6);
+                z.pri_max_r = cg.max_r.clamp(1, 2);
+                z.pri_is_wep = 1;
+                if (cg.wep_flags & (1 << 0)) != 0 { z.flags |= FL_IS_2H; }
+                if (cg.wep_flags & (1 << 1)) != 0 { z.flags2 |= FL2_HAS_FLAIL_WEP; }
+                if (cg.wep_flags & (1 << 2)) != 0 { z.flags2 |= FL2_HAS_SWORD_WEP; }
+                if (cg.wep_flags & (1 << 3)) != 0 { z.flags2 |= FL2_HAS_HAMMER_WEP; }
+                if (cg.wep_flags & (1 << 4)) != 0 { z.flags2 |= FL2_HAS_MACE_WEP; }
+                if (cg.wep_flags & (1 << 5)) != 0 { z.flags |= FL_HAS_CLEAVER_WEP; }
+                if (cg.wep_flags & (1 << 6)) != 0 { z.flags2 |= FL2_HAS_SPEAR_WEP; }
+                if (cg.wep_flags & (1 << 7)) != 0 { z.wep_is_axe = 1; }
+            } else {
+                z.dmg_min = 15;
+                z.dmg_max = 35;
+                z.pri_ap = 4;
+                z.pri_is_wep = 0;
+            }
+            z.pri_fat = 0;
+        } else {
+            // Legacy payload without corpse gear breakdown.
+            z.msk = if r_arm_max >= 120 { 60 } else { 50 };
+            z.rsk = 0;
+            z.mdef = if r_arm_max >= 120 { 5 } else { -5 };
+            z.rdef = -5;
+            z.init = 20;
+            z.dmg_min = if r_arm_max >= 120 { 45 } else { 25 };
+            z.dmg_max = if r_arm_max >= 120 { 65 } else { 45 };
+            z.pri_ap = 4;
+            z.pri_fat = 0;
         }
-        z.pri_fat = 0;
-    } else {
-        // Legacy payload without corpse gear breakdown.
-        z.msk = if r_arm_max >= 120 { 60 } else { 50 };
-        z.rsk = 0;
-        z.mdef = if r_arm_max >= 120 { 5 } else { -5 };
-        z.rdef = -5;
-        z.init = 20;
-        z.dmg_min = if r_arm_max >= 120 { 45 } else { 25 };
-        z.dmg_max = if r_arm_max >= 120 { 65 } else { 45 };
-        z.pri_ap = 4;
-        z.pri_fat = 0;
     }
     z.base_mdef = z.mdef;
     z.base_rdef = z.rdef;
     z.base_init = z.init;
-    z.r1_init_base = z.init;
+    z.set_init_base(z.init as f32);
     z.r1_msk_unbaked = z.msk as f32;
     z.r1_rsk_unbaked = z.rsk as f32;
     z.r1_mdef_unbaked = z.mdef as f32;
@@ -648,11 +696,13 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         z.perks2 |= PERK2_FLY_SWARM_MINION;
     }
     z.hydrate_default_skill_slots();
-    if let Some(sec_sl) = z.secondary_attack_slot() {
-        if !z.has_skill_slot(sec_sl.ssid) {
-            let mut s2 = sec_sl;
-            s2.fat_cost = 0;
-            z.push_skill_slot(s2);
+    if !is_dog_corpse {
+        if let Some(sec_sl) = z.secondary_attack_slot() {
+            if !z.has_skill_slot(sec_sl.ssid) {
+                let mut s2 = sec_sl;
+                s2.fat_cost = 0;
+                z.push_skill_slot(s2);
+            }
         }
     }
     b.actors[nu] = z;
@@ -668,7 +718,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
 pub(super) fn can_cast_weaken(a: &FlatActor, round: u16) -> bool {
     a.skills & SK_PALE_WEAKEN != 0 && a.ap >= i16::from(a.weaken_ap)
         && a.weaken_cast_round != round
-        && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(i16::from(a.weaken_fat)) <= a.fat_max)
+        && a.can_afford_skill_fat(a.active_skill_fat_cost(i16::from(a.weaken_fat)))
 }
 
 pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
@@ -689,9 +739,8 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     let adjacent = b.map.neighbors[t.tile as usize];
     let caster = &mut b.actors[uid];
     caster.ap -= i16::from(caster.weaken_ap);
-    if caster.uses_fatigue() {
-        caster.fat += caster.active_skill_fat_cost(i16::from(caster.weaken_fat));
-    }
+    let w_fat = caster.active_skill_fat_cost(i16::from(caster.weaken_fat));
+    caster.spend_skill_fat(w_fat);
     caster.weaken_cast_round = b.round;
     caster.used_skill = 1;
     let damage = b.rng.randint(12, 20) as i16;
@@ -775,15 +824,13 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
         return false;
     }
-    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
+    if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
         return false;
     }
     let dur = 2 + if (b.actors[uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 1 } else { 0 };
     let caster_w = b.actors[uid].effective_necro_will();
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fc);
     b.actors[uid].used_skill = 1;
     b.actors[ti].possessed_turns = dur;
     b.actors[ti].possess_will = if b.actors[uid].is_chief() { caster_w } else { 0 };
@@ -903,13 +950,11 @@ pub fn execute_curse_of_ages_tile_rs(b: &mut FlatBattleState, uid: usize, ct: i1
     let (cu_ap, cu_fat) = a.slot_ap_fat(SSID_CURSE_AGES, 6, 24);
     let (cu_rmin, cu_rmax) = a.slot_range(SSID_CURSE_AGES, 1, 7);
     let d = b.map.tile_dist(a.tile, ct);
-    if d < cu_rmin || d > cu_rmax || a.ap < cu_ap || (a.uses_fatigue() && a.fat + cu_fat > a.fat_max) {
+    if d < cu_rmin || d > cu_rmax || a.ap < cu_ap || !a.can_afford_skill_fat(cu_fat) {
         return false;
     }
     b.actors[uid].ap -= cu_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + cu_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(cu_fat);
     on_actor_used_active_skill(b, uid, false);
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 4 } else { 3 };
     let w = a.effective_necro_will() as i32;
@@ -971,13 +1016,11 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     let (inf_ap, inf_fat) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
     let (inf_rmin, inf_rmax) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
     let d = b.map.tile_dist(a.tile, al.tile);
-    if d < inf_rmin || d > inf_rmax || a.ap < inf_ap || (a.uses_fatigue() && a.fat + inf_fat > a.fat_max) {
+    if d < inf_rmin || d > inf_rmax || a.ap < inf_ap || !a.can_afford_skill_fat(inf_fat) {
         return false;
     }
     b.actors[uid].ap -= inf_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + inf_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(inf_fat);
     on_actor_used_active_skill(b, uid, false);
     let had_infusion = b.actors[ti].infusion_turns > 0 || (b.actors[ti].effects & EFF_INFUSED) != 0;
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };

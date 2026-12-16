@@ -106,24 +106,47 @@ pub(super) fn calc_hit_damage_received_opts(
     dir_frac: f32,
     apply_head_mult: bool,
 ) -> (i32, i32) {
-    let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
-    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
+    let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
+    let cur_arm = if mummy_cov {
+        tgt.uc_mummy_shell[usize::from(is_head)].max(0) as f32
+    } else if is_head {
+        tgt.head_arm as f32
+    } else {
+        tgt.body_arm as f32
+    };
+    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32 + (tgt.uc_mummy_wraps_armor() as f32);
 
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
     let mut ob_dir = 1.0f32;
 
+    if tgt.is_uc_deathless() && tgt.uc_form == 2 && (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
+        ob_tot *= 1.25;
+    }
+    if mummy_cov {
+        ob_tot *= 0.75;
+    }
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
         ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
-    if (tgt.perks & PERK_NIMBLE) != 0 {
+    if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
         ob_reg *= tgt.nimble_hp;
         ob_arm *= tgt.nimble_arm;
     }
     if (tgt.perks & PERK_POISE) != 0 {
         ob_reg *= tgt.poise_hp;
         ob_arm *= tgt.poise_arm;
+    }
+    if tgt.is_uc_deathless() && tgt.uc_form == 1 && !prof.is_handgonne {
+        let is_pierce = if (prof.dmg_meta & SDMG_KNOWN) != 0 {
+            (prof.dmg_meta & SDMG_PIERCING) != 0
+        } else {
+            atk.pri_is_pierce != 0 || prof.is_puncture
+        };
+        if prof.is_ranged || is_pierce {
+            ob_reg *= 0.75;
+        }
     }
     if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
         if prof.is_ranged {
@@ -229,24 +252,47 @@ pub(super) fn calc_expected_damage_part_f32(
     dir_frac: f32,
     apply_head_mult: bool,
 ) -> (f32, f32) {
-    let cur_arm = if is_head { tgt.head_arm } else { tgt.body_arm } as f32;
-    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
+    let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
+    let cur_arm = if mummy_cov {
+        tgt.uc_mummy_shell[usize::from(is_head)].max(0) as f32
+    } else if is_head {
+        tgt.head_arm as f32
+    } else {
+        tgt.body_arm as f32
+    };
+    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32 + (tgt.uc_mummy_wraps_armor() as f32);
 
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
     let mut ob_dir = 1.0f32;
 
+    if tgt.is_uc_deathless() && tgt.uc_form == 2 && (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
+        ob_tot *= 1.25;
+    }
+    if mummy_cov {
+        ob_tot *= 0.75;
+    }
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
         ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
-    if (tgt.perks & PERK_NIMBLE) != 0 {
+    if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
         ob_reg *= tgt.nimble_hp;
         ob_arm *= tgt.nimble_arm;
     }
     if (tgt.perks & PERK_POISE) != 0 {
         ob_reg *= tgt.poise_hp;
         ob_arm *= tgt.poise_arm;
+    }
+    if tgt.is_uc_deathless() && tgt.uc_form == 1 && !prof.is_handgonne {
+        let is_pierce = if (prof.dmg_meta & SDMG_KNOWN) != 0 {
+            (prof.dmg_meta & SDMG_PIERCING) != 0
+        } else {
+            atk.pri_is_pierce != 0 || prof.is_puncture
+        };
+        if prof.is_ranged || is_pierce {
+            ob_reg *= 0.75;
+        }
     }
     if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
         if prof.is_ranged {

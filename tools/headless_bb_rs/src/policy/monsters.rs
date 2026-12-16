@@ -22,13 +22,11 @@ pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
     }
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_HEX, 4, 15);
     let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
-    if !(1..=8).contains(&d) || a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if !(1..=8).contains(&d) || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].effects |= EFF_HEX_MASTER;
     b.actors[uid].hex_link_uid = ti as i8;
@@ -48,13 +46,11 @@ pub fn execute_mon_charm_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
     }
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_CHARM, 5, 20);
     let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
-    if !(1..=7).contains(&d) || a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if !(1..=7).contains(&d) || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     let brv = (b.actor_effective_bravery(ti).round() as i32 + banner_resolve_aura_bonus(b, ti)).clamp(15, 95);
     let fail1 = b.rng.randint(1, 100) > brv;
@@ -91,13 +87,11 @@ pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) 
             return false;
         }
     }
-    if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fat_c > b.actors[uid].fat_max) {
+    if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.consume_corpse(corpse_t as usize);
     if b.actors[uid].nach_tier < 3 {
@@ -139,13 +133,11 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     {
         return false;
     }
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     apply_fly_swarm_action_fatigue(b, uid);
     b.actors[uid].swallowed_uid = ti as i8;
@@ -194,7 +186,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
         || b.actors[ti].is_rooted()
         || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
         || a.ap < ap_c
-        || (a.uses_fatigue() && a.fat + fat_c > a.fat_max)
+        || !a.can_afford_skill_fat(fat_c)
     {
         return false;
     }
@@ -220,9 +212,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     apply_fly_swarm_action_fatigue(b, uid);
     let orig_tgt_lvl = b.map.levels[tt as usize];
@@ -257,13 +247,11 @@ pub fn execute_mon_grow_shield_rs(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_GROW_SHIELD, 5, 50);
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].flags |= FL_HAS_SHIELD;
     b.actors[uid].sh_cond = 32;
@@ -298,7 +286,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
             return None;
         }
         let (ap_c, fat_c) = a.slot_ap_fat(ts_ssid, 4, def_fat);
-        if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+        if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
             return None;
         }
         let mut tile_buf = [-1i16; 6];

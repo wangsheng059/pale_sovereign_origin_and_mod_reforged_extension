@@ -434,6 +434,84 @@ pub fn is_pure_positioning_park_kind(kind: u8) -> bool {
     matches!(kind, 15 | 47 | 48 | 55 | 56)
 }
 
+/// Narrow Step 0.1(A) low-AP (`1..=3 AP`) fire-tile escape override applied AFTER `resolve_scheme_a_plan`
+/// materializes `base`: if an unrooted, unengaged actor standing in fire would otherwise stall
+/// (`base`/`wait`/`hold_pass`) or walk into fire while a safe non-fire pure move exists, select the best escape move.
+fn try_low_ap_fire_escape_override(
+    pub_st: &FlatBattleState,
+    pub_view: &PublicBoardView<'_>,
+    root_uid: usize,
+    eff_cand: CandidateAction,
+    cands: &[CandidateAction],
+    cand_visits: &[u32],
+    cand_q: &[f64],
+) -> Option<usize> {
+    if root_uid >= pub_st.n_actors {
+        return None;
+    }
+    let ra = &pub_st.actors[root_uid];
+    if !ra.alive()
+        || ra.is_rooted()
+        || ra.tile < 0
+        || (ra.tile as usize) >= pub_st.map.n_tiles
+        || (ra.effects2 & EFF2_IMM_FIRE) != 0
+        || pub_st.fire_tile_turns[ra.tile as usize] == 0
+        || pub_view.zoc_count_at(ra.tile, ra.side) != 0
+        || !(1..=3).contains(&ra.ap)
+    {
+        return None;
+    }
+    let bad_eff = matches!(eff_cand.kind, 0 | 1 | HOLD_PASS_KIND)
+        || (is_pure_move_cand_kind(eff_cand.kind)
+            && (eff_cand.dest_tile < 0
+                || (eff_cand.dest_tile as usize) >= pub_st.map.n_tiles
+                || pub_st.fire_tile_turns[eff_cand.dest_tile as usize] > 0));
+    if !bad_eff {
+        return None;
+    }
+    let mut best_i: Option<usize> = None;
+    let mut best_key: (bool, bool, f64, i16, i16) = (false, false, f64::NEG_INFINITY, i16::MIN, i16::MIN);
+    for (i, &c) in cands.iter().enumerate().skip(1) {
+        if !is_pure_move_cand_kind(c.kind)
+            || c.dest_tile < 0
+            || c.dest_tile == ra.tile
+            || (c.dest_tile as usize) >= pub_st.map.n_tiles
+            || pub_st.fire_tile_turns[c.dest_tile as usize] != 0
+        {
+            continue;
+        }
+        let is_ret = c.kind == MOVE_RETREAT_KIND;
+        let visited = cand_visits.get(i).copied().unwrap_or(0) > 0;
+        let q = if visited {
+            cand_q
+                .get(i)
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(f64::NEG_INFINITY)
+        } else {
+            f64::NEG_INFINITY
+        };
+        let key = (is_ret, visited, q, c.prio_q, -c.dest_tile);
+        let is_better = best_i.is_none()
+            || key.0 > best_key.0
+            || (key.0 == best_key.0
+                && (key.1 > best_key.1
+                    || (key.1 == best_key.1
+                        && match key.2.total_cmp(&best_key.2) {
+                            std::cmp::Ordering::Greater => true,
+                            std::cmp::Ordering::Less => false,
+                            std::cmp::Ordering::Equal => {
+                                key.3 > best_key.3 || (key.3 == best_key.3 && key.4 > best_key.4)
+                            }
+                        })));
+        if is_better {
+            best_i = Some(i);
+            best_key = key;
+        }
+    }
+    best_i
+}
+
 #[inline]
 pub fn is_safe_same_turn_followup_kind(kind: u8) -> bool {
     // Only single-step non-move actions (never chains a 2nd pure walk or full-AP Recover after moving).
@@ -1222,14 +1300,17 @@ pub fn decide_plan_b_on_state(
                 )
             {
                 let k_fs = probs.len();
-                let fs_cand = CandidateAction {
+                let mut fs_best_idx = 0usize;
+                let mut fs_cand = CandidateAction {
                     kind: 0, slot_idx: -1,
                     dest_tile: -1,
                     target_uid: -1,
                     prio_q: 0,
                 };
+                let mut fs_override_active = false;
+                let mut fs_consensus_top1 = true;
                 let fs_pub = pub_view.as_public_state_for_cands();
-                let (fs_mat, fs_mat_c, fs_park, fs_fu, fs_fu_meta) = resolve_scheme_a_plan(
+                let (mut fs_mat, mut fs_mat_c, mut fs_park, mut fs_fu, mut fs_fu_meta) = resolve_scheme_a_plan(
                     fs_pub.as_ref(),
                     root_uid,
                     fallback_regime,
@@ -1238,15 +1319,43 @@ pub fn decide_plan_b_on_state(
                     None,
                     cfg.rng_seed,
                 );
+                if let Some(esc_idx) = try_low_ap_fire_escape_override(
+                    fs_pub.as_ref(),
+                    &pub_view,
+                    root_uid,
+                    fs_mat_c.unwrap_or(fs_cand),
+                    &cands_fs,
+                    &[],
+                    &[],
+                ) {
+                    fs_best_idx = esc_idx;
+                    fs_cand = cands_fs[esc_idx];
+                    fs_override_active = true;
+                    fs_consensus_top1 = false;
+                    let (m, mc, pk, fu, fum) = resolve_scheme_a_plan(
+                        fs_pub.as_ref(),
+                        root_uid,
+                        fallback_regime,
+                        true,
+                        fs_cand,
+                        None,
+                        cfg.rng_seed,
+                    );
+                    fs_mat = m;
+                    fs_mat_c = mc;
+                    fs_park = pk;
+                    fs_fu = fu;
+                    fs_fu_meta = fum;
+                }
                 return PlanBDecisionOutput {
                     mode_macro: false,
                     regime_idx: fallback_regime,
                     active_regime: ALL_REGIMES[fallback_regime],
                     switched: false,
-                    override_active: false,
-                    consensus_top1: true,
+                    override_active: fs_override_active,
+                    consensus_top1: fs_consensus_top1,
                     fast_screened: true,
-                    best_idx: 0,
+                    best_idx: fs_best_idx,
                     best_cand: fs_cand,
                     gap: 0.0,
                     combined: vec![0.0; k_fs],
@@ -1721,7 +1830,7 @@ pub fn decide_plan_b_on_state(
 
     // Gen 88 §1.1 / §3.3 `consensus_top1`: Plan B & Plan A independently agree `cand 0 (base)` is optimal
     // (never force a suboptimal override just to inflate override rate!).
-    let consensus_top1 = if !cfg.mode_macro && !override_active && best_idx == 0 && !cand_q.is_empty() {
+    let mut consensus_top1 = if !cfg.mode_macro && !override_active && best_idx == 0 && !cand_q.is_empty() {
         let q0 = cand_q[0];
         let mut best_alt_q = f64::NEG_INFINITY;
         for i in 1..cand_q.len().min(cand_visits.len()) {
@@ -1737,7 +1846,7 @@ pub fn decide_plan_b_on_state(
     let (base_materialized, materialized_cand, park_after_move, follow_up, follow_up_meta) = if !cfg.mode_macro {
         let tree_fu = res.root_follow_ups.get(best_idx).copied().flatten();
         let sa_pub = pub_view.as_public_state_for_cands();
-        resolve_scheme_a_plan(
+        let mut plan = resolve_scheme_a_plan(
             sa_pub.as_ref(),
             root_uid,
             regime_idx,
@@ -1745,7 +1854,33 @@ pub fn decide_plan_b_on_state(
             best_cand,
             tree_fu,
             cfg.rng_seed,
-        )
+        );
+        let eff_cand = plan.1.unwrap_or(best_cand);
+        if let Some(esc_idx) = try_low_ap_fire_escape_override(
+            sa_pub.as_ref(),
+            &pub_view,
+            root_uid,
+            eff_cand,
+            &res.cands,
+            &cand_visits,
+            &cand_q,
+        ) {
+            best_idx = esc_idx;
+            best_cand = res.cands[esc_idx];
+            override_active = true;
+            consensus_top1 = false;
+            let tree_fu_esc = res.root_follow_ups.get(esc_idx).copied().flatten();
+            plan = resolve_scheme_a_plan(
+                sa_pub.as_ref(),
+                root_uid,
+                fallback_regime,
+                true,
+                best_cand,
+                tree_fu_esc,
+                cfg.rng_seed,
+            );
+        }
+        plan
     } else {
         (false, None, false, None, FollowUpPlanMeta::default())
     };

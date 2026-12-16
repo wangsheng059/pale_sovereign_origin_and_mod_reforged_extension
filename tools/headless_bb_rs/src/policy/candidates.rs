@@ -48,7 +48,6 @@ struct CandidateContext<'a> {
     n_ranged_foes: i32,
     has_necro: bool,
     has_active_heavy_melee_foe: bool,
-    has_undead_foe: bool,
     all_flee_unreach: bool,
     min_foe_d_pre: i32,
     has_orc_charger_threat: bool,
@@ -266,7 +265,6 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     if nf == 0 {
         return out;
     }
-    let has_undead_foe = foes[..nf].iter().any(|&fi| b.actors[fi].is_undead());
     let all_flee_unreach = n_active_foes == 0
         && foes[..nf].iter().all(|&fi| is_unreachable_fleeing_foe(b, uid, fi));
     if all_flee_unreach && my_zoc == 0 {
@@ -312,7 +310,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                     min_foe_d_m = min_foe_d_m.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
                 }
             }
-            if can_use_recover(&a) && a.fat > 0 {
+            if !a.is_uc_deathless() && can_use_recover(&a) && a.fat > 0 {
                 let ov_m = is_overwhelming_endgame_mopup(b, side, &foes[..nf], n_active_foes);
                 let rec_min_m = if ov_m && my_zoc == 0 && a.hp_pct() > 0.45 {
                     0.85f32
@@ -340,7 +338,6 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 n_ranged_foes,
                 has_necro,
                 has_active_heavy_melee_foe,
-                has_undead_foe,
                 all_flee_unreach,
                 min_foe_d_pre: min_foe_d_m,
                 has_orc_charger_threat: false,
@@ -351,8 +348,9 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
                 is_wide_enum,
                 is_unpruned_audit: max_k == usize::MAX,
             };
-            // Include Mentor's legal support items (`pale_marrow_paste`, bandages, etc.), Wait, and explicit weapon/attack slots (e.g. `pale_corpse_shot` or staff)
+            // Include Mentor's legal support items (`pale_marrow_paste`, bandages, etc.), UC actives, Wait, and explicit weapon/attack slots (e.g. `pale_corpse_shot` or staff)
             support::add_support_and_items(&ctx_m, &mut alts);
+            support::add_uc_actions(&ctx_m, &mut alts);
             let has_explicit_atk_slot = (0..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)).any(|si| {
                 let sl = &a.skill_slots[si];
                 (sl.flags & SSLOT_FL_ATK) != 0 && !a.is_live_slot_idx_root_unusable(si)
@@ -477,7 +475,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         && my_zoc == 0
         && min_foe_d_pre >= 3
         && (a.fat_max - a.fat) >= 18;
-    if can_use_recover(&a) {
+    if !a.is_uc_deathless() && can_use_recover(&a) {
         let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
         if !mopup_far_chase_no_rec && (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {
             push_cand_dedup(&mut alts, CandidateAction::with_slot(2, rec_slot, a.tile, -1, 80 + ((a.fat * 20) / a.fat_max.max(1))));
@@ -505,7 +503,6 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         n_ranged_foes,
         has_necro,
         has_active_heavy_melee_foe,
-        has_undead_foe,
         all_flee_unreach,
         min_foe_d_pre,
         has_orc_charger_threat,
@@ -533,6 +530,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     let arm_breaker_c = is_armor_breaker_melee(&a);
     let has_ranged_shot_now = attacks::add_weapon_attacks(&ctx, &mut alts, pri, arm_breaker_c);
     support::add_support_and_items(&ctx, &mut alts);
+    support::add_uc_actions(&ctx, &mut alts);
     movement::add_movement_actions(&ctx, &mut alts, pri, arm_breaker_c, has_ranged_shot_now, sw_ap_c, min_foe_d);
     finish_candidates(out, alts, max_k)
 }
@@ -550,6 +548,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
             0 | 4 | 6 | 7 | 8 | 9 | 10 | 11 | 13 | 17 | 25 | 26 | 27 | 28 | 32 | 33 | 34 | 36 | 37
                 | 38 | 39 | 40 | 41 | 42 | 44 | 49 | 50 | 51 | 52 | 53 | 54 | 62 | 63 | 64 | 70
                 | GRANT_NIGHT_VISION_KIND | PALE_CORPSE_SHOT_KIND | PALE_SOUL_STRIKE_KIND | PALE_SOUL_CHAIN_KIND | PALE_SOUL_BIND_KIND | DEVASTATING_SWEEP_KIND
+                | UC_BLOOD_FLIGHT_KIND | UC_NECROSAVANT_BITE_KIND | UC_WAVE_OF_TERROR_KIND
         );
         if keep {
             out.push(c);
@@ -563,7 +562,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
     if uid < b.n_actors && out.len() < lim {
         let a = b.actors[uid];
         if a.alive() && (a.skills & SK_FLING_BACK) != 0 && !a.is_rooted() && a.ap >= 4
-            && (!a.uses_fatigue() || a.fat + a.active_skill_fat_cost(20) <= a.fat_max)
+            && a.can_afford_skill_fat(a.active_skill_fat_cost(20))
         {
             for fi in 0..b.n_actors {
                 let e = &b.actors[fi];
@@ -635,7 +634,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
         if a.alive() && (a.tac_abil_mask & TAC_MON_TAIL_SLAM_ANY) != 0 && a.ap >= 4 && out.len() < lim {
             if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_BIG) != 0 && !a.is_live_slot_root_unusable(SSID_TAIL_SLAM_BIG) {
                 let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM_BIG, 4, 25);
-                if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                     let mut n_ring_m = 0usize;
                     for dir in 0..6 {
                         let nb = b.map.neighbors[a.tile as usize][dir];
@@ -653,7 +652,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
             }
             if (a.tac_abil_mask & TAC_MON_TAIL_SLAM_SPLIT) != 0 && !a.is_live_slot_root_unusable(SSID_TAIL_SLAM_SPLIT) && out.len() < lim {
                 let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM_SPLIT, 4, 25);
-                if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                     for dir in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][dir];
                         if aim < 0 { continue; }
@@ -667,7 +666,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
             }
             if (a.tac_abil_mask & TAC_MON_TAIL_SLAM) != 0 && !a.is_live_slot_root_unusable(SSID_TAIL_SLAM) && out.len() < lim {
                 let (ap_c, fat_c) = a.slot_ap_fat(SSID_TAIL_SLAM, 4, 20);
-                if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                     for dir in 0..6 {
                         let aim = b.map.neighbors[a.tile as usize][dir];
                         if aim < 0 { continue; }

@@ -11,11 +11,15 @@ pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: 
     }
     let original_hp = b.actors[target].hp;
     let victim = &mut b.actors[target];
-    victim.hp = (original_hp - damage).max(0);
+    victim.apply_hp_damage_uc_aware(damage);
     try_ghost_reform(victim);
     if victim.hp == 0 && (victim.perks & PERK_PALE_UNLIFE) != 0 && victim.unlife_used == 0 {
         victim.unlife_used = 1;
-        victim.hp = ((i32::from(victim.hp_max) * 30 / 100) as i16).max(1);
+        if victim.is_uc_deathless() {
+            victim.set_uc_pool_pct(0.30);
+        } else {
+            victim.hp = ((i32::from(victim.hp_max) * 30 / 100) as i16).max(1);
+        }
         victim.bleed_stacks = 0;
         victim.poison_turns = 0;
         victim.undead_poison_turns = 0;
@@ -26,6 +30,8 @@ pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: 
         victim.effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         victim.effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     } else if trigger_nine_lives_if_eligible(b, target) {
+    } else if try_uc_rise_from_bones(b, target) {
+    } else if try_uc_deferred_death(b, target) {
     }
     let saved_by_share = if b.actors[target].hp <= 0 {
         try_command_link_share_death(b, target, i32::from(damage))
@@ -262,6 +268,7 @@ pub fn on_non_free_skill_executed(
     // #82 `perk.rf_battle_fervor` & Round 5.2 `perk.rf_unstoppable`: any attack marks turn attack flag.
     if is_attack {
         a.bfv_attacked_turn = 1;
+        a.uc_attacked_this_turn = 1;
         if (a.perks2 & PERK2_UNSTOPPABLE) != 0 {
             a.unstoppable_gaining = 1;
         }
@@ -390,7 +397,8 @@ pub fn try_apply_shellshocked(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
     true
 }
 
-/// Gen 88 (#25): Nine Lives cheat-death trigger (11..=15 HP, clears bleed/poison, grants +15 MDef/RDef/Brav/Init buff).
+/// Gen 88 (#25) + Gen 89 (#126): Nine Lives cheat-death trigger.
+/// Living actors recover 11..=15 HP; `UC_IsDeathless` actors restore 50% of their fatigue/HP pool.
 #[inline]
 pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bool {
     if uid >= b.n_actors {
@@ -401,7 +409,11 @@ pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bo
         && b.actors[uid].nine_lives_used == 0
     {
         b.actors[uid].nine_lives_used = 1;
-        b.actors[uid].hp = if b.expected_afterstate_mode { 13 } else { b.rng.randint(11, 15) as i16 };
+        if b.actors[uid].is_uc_deathless() {
+            b.actors[uid].set_uc_pool_pct(0.50);
+        } else {
+            b.actors[uid].hp = if b.expected_afterstate_mode { 13 } else { b.rng.randint(11, 15) as i16 };
+        }
         b.actors[uid].bleed_stacks = 0;
         b.actors[uid].poison_turns = 0;
         b.actors[uid].undead_poison_turns = 0;
@@ -414,6 +426,63 @@ pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bo
         b.actors[uid].effects2 |= EFF2_NINE_LIVES_BUFF;
         b.actors[uid].nine_lives_buff_turns = 1;
         return true;
+    }
+    false
+}
+
+/// Gen 89 (#126): UC Skeleton `effects.uc_rise_from_bones` -> `EFF2_UC_BONE_PILE`.
+/// Runs AFTER Nine Lives when a deathless skeleton reaches `hp <= 0` with `uc_rise_charges > 0`.
+#[inline]
+pub fn try_uc_rise_from_bones(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    let a = &mut b.actors[uid];
+    if a.hp <= 0 && a.is_uc_deathless() && a.uc_form == 1 && a.uc_rise_charges > 0 {
+        a.uc_rise_charges -= 1;
+        a.effects2 |= EFF2_UC_BONE_PILE;
+        a.set_uc_pool_pct(0.0);
+        a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+        a.is_turn_done = 1;
+        return true;
+    }
+    false
+}
+
+/// Gen 89 (#126): UC Skeleton `perk.uc_deferred_death` saves an adjacent living ally at 1 HP with `EFF2_UC_ON_THE_EDGE`.
+#[inline]
+pub fn try_uc_deferred_death(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    let v = b.actors[uid];
+    if v.hp > 0 || v.is_undead() || (v.effects2 & EFF2_UC_ON_THE_EDGE) != 0 || v.tile < 0 {
+        return false;
+    }
+    let tu = v.tile as usize;
+    if tu >= b.map.n_tiles {
+        return false;
+    }
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb >= 0 && (nb as usize) < b.map.n_tiles && b.occ_actor[nb as usize] >= 0 {
+            let au = b.occ_actor[nb as usize] as usize;
+            if au == uid || au >= b.n_actors {
+                continue;
+            }
+            let al = &b.actors[au];
+            if al.alive()
+                && al.side == v.side
+                && (al.uc_perks & UCPERK_DEFERRED_DEATH) != 0
+                && !al.is_stunned()
+                && !al.is_rooted()
+                && (al.effects2 & EFF2_UC_BONE_PILE) == 0
+            {
+                b.actors[uid].hp = 1;
+                b.actors[uid].effects2 |= EFF2_UC_ON_THE_EDGE;
+                return true;
+            }
+        }
     }
     false
 }
@@ -436,11 +505,15 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
     while rem > 0 && b.actors[uid].alive() {
         let chunk = rem.min(10) as i16;
         rem -= chunk as i32;
-        b.actors[uid].hp -= chunk;
+        b.actors[uid].apply_hp_damage_uc_aware(chunk);
         try_ghost_reform(&mut b.actors[uid]);
         if b.actors[uid].hp <= 0 && (b.actors[uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[uid].unlife_used == 0 {
             b.actors[uid].unlife_used = 1;
-            b.actors[uid].hp = ((b.actors[uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            if b.actors[uid].is_uc_deathless() {
+                b.actors[uid].set_uc_pool_pct(0.30);
+            } else {
+                b.actors[uid].hp = ((b.actors[uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            }
             b.actors[uid].bleed_stacks = 0;
             b.actors[uid].poison_turns = 0;
             b.actors[uid].undead_poison_turns = 0;
@@ -453,6 +526,9 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
             break;
         }
         if trigger_nine_lives_if_eligible(b, uid) {
+            break;
+        }
+        if try_uc_rise_from_bones(b, uid) || try_uc_deferred_death(b, uid) {
             break;
         }
         let saved_by_share = if b.actors[uid].hp <= 0 {
@@ -497,7 +573,7 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].spider_poison_stacks.max(1)
     };
     let dmg = 5i16 * (stacks_to_tick as i16);
-    b.actors[uid].hp -= dmg;
+    b.actors[uid].apply_hp_damage_uc_aware(dmg);
     try_ghost_reform(&mut b.actors[uid]);
     if b.actors[uid].hp <= 0 && (b.actors[uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[uid].unlife_used == 0 {
         b.actors[uid].unlife_used = 1;
@@ -512,6 +588,7 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         b.actors[uid].effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
     } else if trigger_nine_lives_if_eligible(b, uid) {
+    } else if try_uc_deferred_death(b, uid) {
     }
     let saved_by_share = if b.actors[uid].hp <= 0 {
         try_command_link_share_death(b, uid, i32::from(dmg))
@@ -544,15 +621,22 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     let raw_reg = if b.expected_afterstate_mode { 22.5 } else { b.rng.randint(15, 30) as f32 };
     let raw_arm = if b.expected_afterstate_mode { 22.5 } else { b.rng.randint(15, 30) as f32 };
     let tgt = &b.actors[uid];
-    let cur_arm = tgt.body_arm as f32;
-    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32;
+    let mummy_cov = tgt.is_uc_mummy_part_covered(false);
+    let cur_arm = if mummy_cov { tgt.uc_mummy_shell[0].max(0) as f32 } else { tgt.body_arm as f32 };
+    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32 + (tgt.uc_mummy_wraps_armor() as f32);
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
+    if tgt.is_uc_deathless() && tgt.uc_form == 2 {
+        ob_tot *= 1.25;
+    }
+    if mummy_cov {
+        ob_tot *= 0.75;
+    }
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
         ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
-    if (tgt.perks & PERK_NIMBLE) != 0 {
+    if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
         ob_reg *= tgt.nimble_hp;
         ob_arm *= tgt.nimble_arm;
     }
@@ -585,9 +669,13 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
         dmg += (r_in * 0.90 - a_hit).max(0.0);
     }
     let hp_dmg = (dmg.floor() as i32).max(0);
-    b.actors[uid].body_arm = (b.actors[uid].body_arm as i32 - arm_loss).max(0) as i16;
+    if mummy_cov {
+        b.actors[uid].uc_mummy_shell[0] = (b.actors[uid].uc_mummy_shell[0] as i32 - arm_loss).max(0) as i16;
+    } else {
+        b.actors[uid].body_arm = (b.actors[uid].body_arm as i32 - arm_loss).max(0) as i16;
+    }
     if hp_dmg > 0 {
-        b.actors[uid].hp -= hp_dmg as i16;
+        b.actors[uid].apply_hp_damage_uc_aware(hp_dmg as i16);
     }
     if b.actors[uid].side == 1 {
         b.p_dmg += hp_dmg + arm_loss;
@@ -598,8 +686,14 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
         try_ghost_reform(&mut b.actors[uid]);
         if b.actors[uid].hp <= 0 && (b.actors[uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[uid].unlife_used == 0 {
             b.actors[uid].unlife_used = 1;
-            b.actors[uid].hp = ((b.actors[uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            if b.actors[uid].is_uc_deathless() {
+                b.actors[uid].set_uc_pool_pct(0.30);
+            } else {
+                b.actors[uid].hp = ((b.actors[uid].hp_max as f32) * 0.30).floor().max(1.0) as i16;
+            }
         } else if trigger_nine_lives_if_eligible(b, uid) {
+        } else if try_uc_rise_from_bones(b, uid) {
+        } else if try_uc_deferred_death(b, uid) {
         }
         let saved_by_share = if b.actors[uid].hp <= 0 {
             try_command_link_share_death(b, uid, hp_dmg)

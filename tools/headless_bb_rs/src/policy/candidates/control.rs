@@ -25,7 +25,7 @@ pub(super) fn add_defensive_actions(
     let ind_slot = a.find_skill_slot_idx(SSID_INDOMITABLE).map_or(-1, |i| i as i8);
     let (ind_ap_c, ind_fat_c) = a.slot_ap_fat(SSID_INDOMITABLE, 5, 25);
     if (a.skills & SK_INDOMITABLE) != 0 && (a.effects & EFF_INDOMITABLE) == 0 && !a.is_live_slot_root_unusable(SSID_INDOMITABLE)
-        && a.ap >= ind_ap_c && (!a.uses_fatigue() || a.fat + ind_fat_c <= a.fat_max)
+        && a.ap >= ind_ap_c && a.can_afford_skill_fat(ind_fat_c)
     {
         let pre_charge_brace = my_zoc == 0 && min_charger_d >= 2 && min_charger_d <= 5;
         if my_zoc >= 1 || a.berserk_spent != 0 || a.hp_pct() < 0.75 || pre_charge_brace {
@@ -43,7 +43,7 @@ pub(super) fn add_defensive_actions(
     let adr_slot = a.find_skill_slot_idx(SSID_ADRENALINE).map_or(-1, |i| i as i8);
     let (adr_ap_c, adr_fat_c) = a.slot_ap_fat(SSID_ADRENALINE, 1, 20);
     if (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && !a.is_live_slot_root_unusable(SSID_ADRENALINE)
-        && a.ap >= adr_ap_c && (!a.uses_fatigue() || a.fat + adr_fat_c <= a.fat_max)
+        && a.ap >= adr_ap_c && a.can_afford_skill_fat(adr_fat_c)
     {
         if a.berserk_spent != 0 || my_zoc >= 1 {
             push_cand_dedup(alts, CandidateAction::with_slot(4, adr_slot, a.tile, -1, if a.berserk_spent != 0 { 86 } else { 70 }));
@@ -54,7 +54,7 @@ pub(super) fn add_defensive_actions(
     let sw_slot = a.find_skill_slot_idx(SSID_SHIELDWALL).map_or(-1, |i| i as i8);
     let (sw_ap_c, sw_fat_c) = shieldwall_costs(b, uid);
     if a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
-        && a.ap >= sw_ap_c && (!a.uses_fatigue() || a.fat + sw_fat_c <= a.fat_max)
+        && a.ap >= sw_ap_c && a.can_afford_skill_fat(sw_fat_c)
     {
         let (sw_imm_m, sw_in_rng_s) = if my_zoc == 0 {
             shieldwall_precontact_threat(b, uid, foes)
@@ -75,7 +75,7 @@ pub(super) fn add_defensive_actions(
     let spw_slot = a.find_skill_slot_idx(SSID_SPEARWALL).map_or(-1, |i| i as i8);
     let (spw_ap_c, spw_fat_c) = a.slot_ap_fat(SSID_SPEARWALL, 4, 30);
     if (a.skills & SK_SPEARWALL) != 0 && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0
-        && a.ap >= spw_ap_c && (!a.uses_fatigue() || a.fat + spw_fat_c <= a.fat_max)
+        && a.ap >= spw_ap_c && a.can_afford_skill_fat(spw_fat_c)
     {
         let spw_pot = evaluate_spearwall_potential_rs(b, uid);
         if spw_pot.valid_for_cand {
@@ -94,7 +94,7 @@ pub(super) fn add_defensive_actions(
         let bf_slot = a.find_skill_slot_idx(SSID_BREAK_FREE).map_or(-1, |i| i as i8);
         let def_bf_ap_c = if (a.effects2 & EFF2_ANGLER_NET_6AP) != 0 { 6 } else { 4 };
         let (bf_ap_c, bf_fat_c) = a.slot_ap_fat(SSID_BREAK_FREE, def_bf_ap_c, 15);
-        if a.ap >= bf_ap_c && (!a.uses_fatigue() || a.fat + bf_fat_c <= a.fat_max) {
+        if a.ap >= bf_ap_c && a.can_afford_skill_fat(bf_fat_c) {
             push_cand_dedup(alts, CandidateAction::with_slot(BREAK_FREE_KIND, bf_slot, a.tile, -1, 90));
         }
     }
@@ -112,7 +112,7 @@ pub(super) fn add_defensive_actions(
             } else {
                 a.slot_ap_fat(SSID_RELOAD, 4, 15)
             };
-            if a.ap >= rl_ap_c && (!a.uses_fatigue() || a.fat + rl_fat_c <= a.fat_max) {
+            if a.ap >= rl_ap_c && a.can_afford_skill_fat(rl_fat_c) {
                 push_cand_dedup(alts, CandidateAction::with_slot(RELOAD_KIND, rl_slot, a.tile, -1, 92));
             }
         }
@@ -168,10 +168,16 @@ pub(super) fn add_defensive_actions(
                 2 => ps_slot,
                 _ => mc_slot,
             };
-            if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
+            if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
                 let nz = zoc_count_at(b, nb, side);
                 let rem_ap = a.ap - ps_ap;
-                let rem_fat = if a.uses_fatigue() { (a.fat_max - (a.fat + ps_fat)).max(0) } else { 999 };
+                let rem_fat = if a.is_uc_deathless() {
+                    (a.fat_max - (a.fat + ps_fat) - 1).max(0)
+                } else if a.uses_fatigue() {
+                    (a.fat_max - (a.fat + ps_fat)).max(0)
+                } else {
+                    999
+                };
                 if nz >= 3 && rem_ap < pri_ap_ps {
                     continue;
                 }
@@ -202,7 +208,7 @@ pub(super) fn add_defensive_actions(
                 if my_zoc >= 2 && nz < my_zoc {
                     sc += ((my_zoc - nz) as f32) * 32.0;
                 }
-                if rem_ap >= pri_ap_ps && (!a.uses_fatigue() || rem_fat >= a_pri_ps.fat_cost) {
+                if rem_ap >= pri_ap_ps && a.can_afford_skill_fat(ps_fat + a_pri_ps.fat_cost) {
                     for &fi in foes {
                         let e = &b.actors[fi];
                         if b.map.tile_dist(nb, e.tile) == 1
@@ -238,7 +244,7 @@ pub(super) fn add_defensive_actions(
     {
         let hs_slot = a.find_skill_slot_idx(SSID_HOLD_STEADY).map_or(-1, |i| i as i8);
         let (hs_ap_c, hs_fat_c) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
-        if a.ap >= hs_ap_c && (!a.uses_fatigue() || a.fat + hs_fat_c <= a.fat_max) {
+        if a.ap >= hs_ap_c && a.can_afford_skill_fat(hs_fat_c) {
             let mut n_eligible = 0i32;
             let mut n_threatened = 0i32;
             for j in 0..b.n_actors {
@@ -303,7 +309,7 @@ pub(super) fn add_control_actions(
             }
             let (net_ap, net_fat) = a.slot_ap_fat_by_idx(si);
             let (net_rmin, net_rmax) = a.slot_range_by_idx(si, 1, def_net_rmax);
-            if a.ap >= net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
+            if a.ap >= net_ap && a.can_afford_skill_fat(net_fat) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
@@ -341,7 +347,7 @@ pub(super) fn add_control_actions(
             a.bag_net_ap_fat()
         };
         let (net_rmin, net_rmax) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
-        if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
+        if a.ap >= sw_ap + net_ap && a.can_afford_skill_fat(net_fat) {
             let mut items: Vec<(f32, i16)> = Vec::new();
             let mut wide_items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
@@ -389,7 +395,7 @@ pub(super) fn add_control_actions(
                 Some(si) => a.slot_range_by_idx(si, 2, 2),
                 None => a.slot_range(SSID_RF_NET_PULL, 2, 2),
             };
-            if a.ap >= np_ap && (!a.uses_fatigue() || a.fat + np_fat <= a.fat_max) {
+            if a.ap >= np_ap && a.can_afford_skill_fat(np_fat) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, slot_opt, SSID_RF_NET_PULL, fi) {
@@ -441,7 +447,7 @@ pub(super) fn add_control_actions(
                 }
                 let (ap_st, fat_st) = a.slot_ap_fat_by_idx(si);
                 let (rmin_st, rmax_st) = a.slot_range_by_idx(si, 1, 1);
-                if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + fat_st <= a.fat_max) {
+                if a.ap >= ap_st && a.can_afford_skill_fat(fat_st) {
                     let mut items: Vec<(f32, i16)> = Vec::new();
                     for &fi in foes {
                         if !b.is_root_skill_target_ok(uid, Some(si), sl_ssid, fi) {
@@ -491,7 +497,7 @@ pub(super) fn add_control_actions(
         } else if a.disarm_turns == 0 && (a.skills & SK_STUN) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0 {
             let (ap_st, fat_st) = a.slot_ap_fat(SSID_STUN, if a.is_2h() { 6 } else { 4 }, 25);
             let (rmin_st, rmax_st) = a.slot_range(SSID_STUN, 1, 1);
-            if a.ap >= ap_st && (!a.uses_fatigue() || a.fat + fat_st <= a.fat_max) {
+            if a.ap >= ap_st && a.can_afford_skill_fat(fat_st) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, None, SSID_STUN, fi) {
@@ -531,7 +537,7 @@ pub(super) fn add_control_actions(
                 }
                 let (dis_ap, dis_fat) = a.slot_ap_fat_by_idx(si);
                 let (dis_rmin, dis_rmax) = a.slot_range_by_idx(si, 1, 3);
-                if a.ap >= dis_ap && (!a.uses_fatigue() || a.fat + dis_fat <= a.fat_max) {
+                if a.ap >= dis_ap && a.can_afford_skill_fat(dis_fat) {
                     let mut items: Vec<(f32, i16)> = Vec::new();
                     for &fi in foes {
                         if !b.is_root_skill_target_ok(uid, Some(si), SSID_DISARM, fi) {
@@ -562,7 +568,7 @@ pub(super) fn add_control_actions(
                 a.bag_disarm_ap_fat()
             };
             let (dis_rmin, dis_rmax) = a.slot_range(SSID_DISARM, 1, 3);
-            if a.ap >= sw_ap + dis_ap && (!a.uses_fatigue() || a.fat + dis_fat <= a.fat_max) {
+            if a.ap >= sw_ap + dis_ap && a.can_afford_skill_fat(dis_fat) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if eq_dis && !b.is_root_skill_target_ok(uid, None, SSID_DISARM, fi) {
@@ -592,7 +598,6 @@ pub(super) fn add_control_actions(
         && (n_sb_slots > 0 || ((a.skills & SK_SHIELD_BASH) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0))
     {
         let iter_n = if n_sb_slots > 0 { n_sb_slots } else { 1 };
-        let fat_rem = if a.uses_fatigue() { a.fat_max - a.fat } else { 999 };
         for k in 0..iter_n {
             let slot_opt = if n_sb_slots > 0 { Some(sb_slots[k]) } else { None };
             if let Some(si) = slot_opt {
@@ -606,7 +611,7 @@ pub(super) fn add_control_actions(
                 Some(si) => a.slot_range_by_idx(si, 1, 1),
                 None => a.slot_range(SSID_SHIELD_BASH, 1, 1),
             };
-            if a.ap >= sb_ap_c && (!a.uses_fatigue() || a.fat + sb_fat_c <= a.fat_max) {
+            if a.ap >= sb_ap_c && a.can_afford_skill_fat(sb_fat_c) {
                 let mut hi_items: Vec<(f32, i16)> = Vec::new();
                 let mut std_items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
@@ -632,7 +637,7 @@ pub(super) fn add_control_actions(
                             + if e.is_turn_done == 0 { 45.0 } else { 0.0 };
                         if is_high_output {
                             hi_items.push((s, fi as i16));
-                        } else if !a.uses_fatigue() || fat_rem >= sb_fat_c + 12 {
+                        } else if a.can_afford_skill_fat(sb_fat_c + 12) {
                             std_items.push((s, fi as i16));
                         } else if is_unpruned_audit {
                             wide_items.push((s, fi as i16));
@@ -670,7 +675,7 @@ pub(super) fn add_control_actions(
                 Some(si) => a.slot_range_by_idx(si, 1, 1),
                 None => a.slot_range(SSID_SPLIT_SHIELD, 1, 1),
             };
-            if a.ap >= ss_ap_c && (!a.uses_fatigue() || a.fat + ss_fat_c <= a.fat_max) {
+            if a.ap >= ss_ap_c && a.can_afford_skill_fat(ss_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
@@ -713,7 +718,7 @@ pub(super) fn add_control_actions(
             }
             let (td_ap_c, td_fat_c) = a.slot_ap_fat_by_idx(si);
             let (td_rmin_c, td_rmax_c) = a.slot_range_by_idx(si, 1, 1);
-            if a.ap >= td_ap_c && (!a.uses_fatigue() || a.fat + td_fat_c <= a.fat_max) {
+            if a.ap >= td_ap_c && a.can_afford_skill_fat(td_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, Some(si), sl_ssid, fi) {
@@ -740,7 +745,7 @@ pub(super) fn add_control_actions(
         let sand_ssid_c = if use_ps_cand { SSID_POCKET_SAND } else { SSID_THROW_DIRT };
         let (td_ap_c, td_fat_c) = a.slot_ap_fat(sand_ssid_c, 3, 5);
         let (td_rmin_c, td_rmax_c) = a.slot_range(sand_ssid_c, 1, 1);
-        if (use_ps_cand || use_td_cand) && a.ap >= td_ap_c && (!a.uses_fatigue() || a.fat + td_fat_c <= a.fat_max) {
+        if (use_ps_cand || use_td_cand) && a.ap >= td_ap_c && a.can_afford_skill_fat(td_fat_c) {
             let mut items: Vec<(f32, i16)> = Vec::new();
             for &fi in foes {
                 if !b.is_root_skill_target_ok(uid, None, sand_ssid_c, fi) {
@@ -777,7 +782,7 @@ pub(super) fn add_control_actions(
                 Some(si) => a.slot_range_by_idx(si, 2, 2),
                 None => a.slot_range(SSID_HOOK, 2, 2),
             };
-            if a.ap >= hk_ap_c && (!a.uses_fatigue() || a.fat + hk_fat_c <= a.fat_max) {
+            if a.ap >= hk_ap_c && a.can_afford_skill_fat(hk_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
                     if !b.is_root_skill_target_ok(uid, slot_opt, SSID_HOOK, fi) {
@@ -905,7 +910,7 @@ pub(super) fn add_control_actions(
             let (kb_ap_c, kb_fat_c) = a.slot_ap_fat_by_idx(si);
             let def_r = if kb_ssid == SSID_REPEL { 2 } else { 1 };
             let (kb_rmin_c, kb_rmax_c) = a.slot_range_by_idx(si, def_r, def_r);
-            if kb_weapon_ok && pummel_root_ok && sh_ok && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max) {
+            if kb_weapon_ok && pummel_root_ok && sh_ok && a.ap >= kb_ap_c && a.can_afford_skill_fat(kb_fat_c) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut low_items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
@@ -1012,7 +1017,7 @@ pub(super) fn add_control_actions(
             && kb_weapon_ok
             && pummel_root_ok
             && (kb_ssid != SSID_KNOCK_BACK || a.has_shield() || has_sm_kick)
-            && a.ap >= kb_ap_c && (!a.uses_fatigue() || a.fat + kb_fat_c <= a.fat_max)
+            && a.ap >= kb_ap_c && a.can_afford_skill_fat(kb_fat_c)
         {
             let mut items: Vec<(f32, i16)> = Vec::new();
             let mut low_items: Vec<(f32, i16)> = Vec::new();

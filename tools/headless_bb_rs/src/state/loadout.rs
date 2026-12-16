@@ -95,7 +95,7 @@ impl LiveActorSkillMap {
                     && !self.slot_sids[i].is_empty()
                 {
                     let (ap_c, fat_c) = a.slot_ap_fat_by_idx(i);
-                    if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
+                    if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
                         return Some(self.slot_sids[i].clone());
                     }
                 }
@@ -112,7 +112,7 @@ impl LiveActorSkillMap {
                 if sid == cid
                     && (*fl & SSLOT_FL_USABLE) != 0
                     && a.ap >= (*ap as i16)
-                    && (!a.uses_fatigue() || a.fat + (*fat as i16) <= a.fat_max)
+                    && a.can_afford_skill_fat(*fat as i16)
                 {
                     if best_aff.map_or(true, |(bap, bfat, _)| (*ap, *fat) < (bap, bfat)) {
                         best_aff = Some((*ap, *fat, cid));
@@ -136,18 +136,13 @@ impl LiveActorSkillMap {
     }
 
     fn pick_raw(&self, a: &FlatActor, cands: &[&str]) -> String {
-        let fat_headroom = if a.uses_fatigue() {
-            (a.fat_max - a.fat).max(0)
-        } else {
-            i16::MAX
-        };
         let mut best_aff: Option<(i8, i8, &str)> = None;
         for &cid in cands {
             for (sid, ap, fat, fl) in &self.raw_rows {
                 if sid == cid
                     && (*fl & SSLOT_FL_USABLE) != 0
                     && a.ap >= (*ap as i16)
-                    && (*fat as i16) <= fat_headroom
+                    && a.can_afford_skill_fat(*fat as i16)
                 {
                     let key = (*ap, *fat);
                     if best_aff.map_or(true, |(bap, bfat, _)| key < (bap, bfat)) {
@@ -185,7 +180,7 @@ impl LiveActorSkillMap {
                 if sid == cid
                     && (*fl & SSLOT_FL_USABLE) != 0
                     && a.ap >= (*ap as i16)
-                    && (!a.uses_fatigue() || a.fat + (*fat as i16) <= a.fat_max)
+                    && a.can_afford_skill_fat(*fat as i16)
                 {
                     if best_aff.map_or(true, |(bap, bfat, _)| (*ap, *fat) < (bap, bfat)) {
                         best_aff = Some((*ap, *fat, cid));
@@ -603,6 +598,30 @@ impl LiveActorSkillMap {
             },
             95 => "actives.pale_corpse_shot".to_string(),
             96 => "actives.grant_night_vision".to_string(),
+            97 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_BLOOD_FLIGHT])
+                .unwrap_or_else(|| "actives.uc_blood_flight".to_string()),
+            98 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_CONSUME_LIFE])
+                .unwrap_or_else(|| "actives.uc_consume_life".to_string()),
+            99 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_FUNERAL_SHROUDS])
+                .unwrap_or_else(|| "actives.uc_funeral_shrouds".to_string()),
+            100 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_INFECT_CORPSE])
+                .unwrap_or_else(|| "actives.uc_infect_corpse".to_string()),
+            101 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_NECROSAVANT_BITE])
+                .unwrap_or_else(|| "actives.uc_necrosavant_bite".to_string()),
+            102 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_RAISE_DEAD])
+                .unwrap_or_else(|| "actives.uc_raise_dead".to_string()),
+            103 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_SUMMON_MINION])
+                .unwrap_or_else(|| "actives.uc_summon_minion".to_string()),
+            104 => self
+                .slot_sid_for_ssids(a, &[SSID_UC_WAVE_OF_TERROR])
+                .unwrap_or_else(|| "actives.uc_wave_of_terror".to_string()),
             80 => "actives.pale_soul_strike".to_string(),
             81 => "actives.pale_soul_chain".to_string(),
             82 => "actives.pale_soul_bind".to_string(),
@@ -656,11 +675,6 @@ impl FlatActor {
             return None;
         }
         let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
-        let fat_headroom = if self.uses_fatigue() {
-            (self.fat_max - self.fat).max(0)
-        } else {
-            i16::MAX
-        };
         for i in 0..n {
             if self.skill_slots[i].ssid == slot.ssid {
                 let is_bomb_ssid = matches!(
@@ -726,9 +740,9 @@ impl FlatActor {
                             continue;
                         }
                         let old_aff = self.ap >= (self.skill_slots[i].ap_cost as i16)
-                            && (self.skill_slots[i].fat_cost as i16) <= fat_headroom;
+                            && self.can_afford_skill_fat(self.skill_slots[i].fat_cost as i16);
                         let new_aff = self.ap >= (slot.ap_cost as i16)
-                            && (slot.fat_cost as i16) <= fat_headroom;
+                            && self.can_afford_skill_fat(slot.fat_cost as i16);
                         let keep_old = (old_aff && !new_aff)
                             || (old_aff == new_aff
                                 && (self.skill_slots[i].ap_cost, self.skill_slots[i].fat_cost)
@@ -1084,13 +1098,22 @@ impl FlatActor {
         let unmodified_root = self.used_skill == 0
             && self.sim_swapped_in_turn == 0
             && self.quick_hands_spent == self.live_qhs_at_root;
+        if unmodified_root && self.bag_net_cost[0] == -2 {
+            return (99, 99, 99);
+        }
         if unmodified_root && self.bag_net_cost[0] >= 0 {
             let sw = i16::from(self.bag_net_cost[0]);
             let ap = i16::from(self.bag_net_cost[1]);
             let fat = if self.uses_fatigue() { i16::from(self.bag_net_cost[2]) } else { 0 };
             return (sw, ap, fat);
         }
-        let sw_ap = crate::combat::quick_hands_swap_ap(self, false, false);
+        // Legacy fallback (`bag_net_cost[0] == -1`): equipping an offhand net while wielding a 2H weapon
+        // requires unequipping the 2H weapon, which is NOT free under Quick Hands (4 AP swap).
+        let sw_ap = if self.is_2h() {
+            4
+        } else {
+            crate::combat::quick_hands_swap_ap(self, false, false)
+        };
         let base_fat = if (self.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
         let (mut net_ap, mut net_fat) =
             self.adjust_dynamic_skill_ap_fat(None, SSID_THROW_NET, 5, base_fat);
@@ -1115,6 +1138,9 @@ impl FlatActor {
         let unmodified_root = self.used_skill == 0
             && self.sim_swapped_in_turn == 0
             && self.quick_hands_spent == self.live_qhs_at_root;
+        if unmodified_root && self.bag_dis_cost[0] == -2 {
+            return (99, 99, 99);
+        }
         if unmodified_root && self.bag_dis_cost[0] >= 0 {
             let sw = i16::from(self.bag_dis_cost[0]);
             let ap = i16::from(self.bag_dis_cost[1]);
@@ -1415,7 +1441,12 @@ impl FlatActor {
             let tac_b = tac_bit_from_sid(sid);
             let bomb_b = bomb_bit_from_sid(sid);
             let mut sec_fl = sec_flags_from_sid(sid);
-            let ap = a[1].as_i64().unwrap_or(4).clamp(0, 12) as i8;
+            let raw_ap = a[1].as_i64().unwrap_or(4);
+            let ap = if matches!(ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC) {
+                raw_ap.clamp(0, 99) as i8
+            } else {
+                raw_ap.clamp(0, 12) as i8
+            };
             let fat = a[2].as_i64().unwrap_or(10).clamp(0, 80) as i8;
             let rmin = a[3].as_i64().unwrap_or(1).clamp(0, 12) as i8;
             let rmax = a[4].as_i64().unwrap_or(1).clamp(0, 16) as i8;
@@ -1465,7 +1496,7 @@ impl FlatActor {
             let is_aoe_atk = (fl & (SSLOT_FL_ATK | SSLOT_FL_AOE)) == (SSLOT_FL_ATK | SSLOT_FL_AOE);
             if ssid == SSID_NONE && is_aoe_atk && !self.has_skill_slot(SSID_AOE_SWEEP) {
                 ssid = SSID_AOE_SWEEP;
-            } else if ssid == SSID_NONE && is_non_aoe_atk {
+            } else if ssid == SSID_NONE && is_non_aoe_atk && raw_ap <= 12 {
                 if !set_pri {
                     ssid = if (fl & SSLOT_FL_RANGED) != 0 {
                         SSID_PRIMARY_RANGED
@@ -1552,6 +1583,15 @@ impl FlatActor {
                 SSID_TAIL_SLAM_BIG => self.tac_abil_mask |= TAC_MON_TAIL_SLAM_BIG,
                 SSID_TAIL_SLAM_SPLIT => self.tac_abil_mask |= TAC_MON_TAIL_SLAM_SPLIT,
                 SSID_TAIL_SLAM_ZOC => self.tac_abil_mask |= TAC_MON_TAIL_SLAM_ZOC,
+                SSID_SWEEP_ZOC
+                | SSID_UC_BLOOD_FLIGHT
+                | SSID_UC_CONSUME_LIFE
+                | SSID_UC_FUNERAL_SHROUDS
+                | SSID_UC_INFECT_CORPSE
+                | SSID_UC_NECROSAVANT_BITE
+                | SSID_UC_RAISE_DEAD
+                | SSID_UC_SUMMON_MINION
+                | SSID_UC_WAVE_OF_TERROR => {}
                 SSID_KNOCK_BACK => self.skills |= SK_KNOCK_BACK,
                 SSID_REPEL => self.skills |= SK_KNOCK_BACK | SK_REPEL,
                 SSID_PUMMEL => self.skills |= SK_KNOCK_BACK | SK_PUMMEL,

@@ -604,7 +604,7 @@ pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
 /// and root live `usable == 0` is strictly respected until next turn resets `SSLOT_FL_LIVE_CHECKED`).
 #[inline]
 pub fn can_use_recover(a: &FlatActor) -> bool {
-    if (a.skills & SK_RECOVER) == 0 || !a.uses_fatigue() {
+    if (a.skills & SK_RECOVER) == 0 || !a.uses_fatigue() || a.is_uc_deathless() {
         return false;
     }
     if a.is_live_slot_root_unusable(SSID_RECOVER) {

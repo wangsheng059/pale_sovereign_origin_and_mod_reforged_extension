@@ -38,3 +38,5 @@ include!("py_bindings.rs");
 mod tests_gen88_field_skills;
 #[cfg(test)]
 mod tests_gen88_round10;
+#[cfg(test)]
+mod tests_gen89_block0;

@@ -21,14 +21,46 @@ pub(super) fn add_movement_actions(
         foes,
         n_active_foes,
         n_ranged_foes,
-        has_necro,
         has_active_heavy_melee_foe,
-        has_undead_foe,
         all_flee_unreach,
         has_orc_charger_threat,
         engaged_allies_pre,
         ..
     } = *ctx;
+
+    let enemy_has_corpse_user = foes.iter().any(|&fi| {
+        let e = &b.actors[fi];
+        (e.skills & (SK_RAISE_UNDEAD | SK_BGP_RAISE)) != 0
+            || (e.tac_abil_mask & TAC_MON_FEAST) != 0
+            || e.has_skill_slot(SSID_RAISE_UNDEAD)
+            || e.has_skill_slot(SSID_GRUESOME_FEAST)
+    });
+    let enemy_corpse_threat = |cf: u8| -> bool {
+        (cf & CORPSE_PRESENT) != 0
+            && (cf & CORPSE_GUARD) == 0
+            && ((cf & CORPSE_SELF_RES) != 0 || enemy_has_corpse_user)
+    };
+    let ally_has_necro = (0..b.n_actors).any(|j| {
+        let al = &b.actors[j];
+        al.alive()
+            && !al.non_combatant()
+            && al.side == side
+            && al.tile >= 0
+            && (al.is_pale_mentor()
+                || (al.skills & (SK_RAISE_UNDEAD | SK_BGP_RAISE | SK_CORPSE_EXP | SK_FLESH_REFORGE)) != 0)
+    });
+    // Pure tie-breaker only: check admission thresholds BEFORE subtracting 1.5!
+    let ally_corpse_tiebreak = |cf: u8| -> f32 {
+        if ally_has_necro
+            && !enemy_corpse_threat(cf)
+            && (cf & CORPSE_PRESENT) != 0
+            && (cf & (CORPSE_GUARD | CORPSE_SELF_RES)) == 0
+        {
+            1.5
+        } else {
+            0.0
+        }
+    };
 
     // 9. Tactical Movement Forks (Top-2 distinct tiles each):
     //    (15) Defensive / High-Ground / Cramped-Dodge Escape Cover Tile (NEVER flat-plains drift!)
@@ -675,7 +707,7 @@ pub(super) fn add_movement_actions(
                     };
                     let ban_cand_sc = 18.0 + ban_gain * 3.5 + lvl_gain * 3.0 - (rg.best_ap[tu] as f32) * 0.4 - fire_pen_b;
                     if ban_cand_sc > 16.0 {
-                        cov_items.push((ban_cand_sc, t));
+                        cov_items.push((ban_cand_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                     }
                 }
             }
@@ -692,7 +724,7 @@ pub(super) fn add_movement_actions(
                             + if nd_pack >= 2 { 4.0 } else { 0.0 }
                             + (b.map.levels[tu] as f32) * 2.0
                             - (rg.best_ap[tu] as f32) * 0.4;
-                        cov_items.push((follow_sc, t));
+                        cov_items.push((follow_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                     }
                 }
             }
@@ -744,7 +776,7 @@ pub(super) fn add_movement_actions(
                             - fire_pen_r2
                             - (rg.best_ap[tu] as f32) * 0.5;
                         if row2_sc > 12.0 {
-                            cov_items.push((row2_sc, t));
+                            cov_items.push((row2_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                         }
                     }
                 }
@@ -808,7 +840,7 @@ pub(super) fn add_movement_actions(
                                 + lvl_gain.max(0.0) * 4.0
                                 - (rg.best_ap[tu] as f32) * 0.5;
                             if app_sc > 14.0 {
-                                cov_items.push((app_sc, t));
+                                cov_items.push((app_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                             }
                         }
                     }
@@ -964,7 +996,7 @@ pub(super) fn add_movement_actions(
                     };
                     let cov_sc = lvl_gain * 22.0 + out_of_bow_b + dodge_b + lw_space_b - lw_crowd_pen - cov_coh_pen - (rg.best_ap[tu] as f32) * 0.4;
                     if cov_sc > 12.0 {
-                        cov_items.push((cov_sc, t));
+                        cov_items.push((cov_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                     }
                 }
             }
@@ -992,7 +1024,7 @@ pub(super) fn add_movement_actions(
                 if arm_breaker_c && has_active_heavy_melee_foe {
                     dz_r = 0;
                 }
-                let corpse_b = if has_necro && b.corpse_tile[tu] != 0 && dz_m <= 1 { 26.0 } else { 0.0 };
+                let corpse_b = if enemy_corpse_threat(b.corpse_tile[tu]) && dz_m <= 1 { 26.0 } else { 0.0 };
                 let mut pole_reach_b = 0.0f32;
                 let is_unsh_reach2_f = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
                 if pri.max_r >= 2 && dz_m == 0 {
@@ -1037,7 +1069,7 @@ pub(super) fn add_movement_actions(
                     && b.map.tile_dist(t, anc_tile_c) > 4
                     && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c;
                 if !banner_flank_drift && flank_sc > 12.0 {
-                    flk_items.push((flank_sc, t));
+                    flk_items.push((flank_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                 }
             }
             // B3: Blocked rear 1-range melee wrap-around / flank advance into `MOVE_FLANK_KIND (16)` even when using >5 AP.
@@ -1081,7 +1113,7 @@ pub(super) fn add_movement_actions(
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 8.0 }
                             - (rg.best_ap[tu] as f32) * 0.6;
                         if wrap_sc > 12.0 && !flk_items.iter().any(|&(_, ft)| ft == t) {
-                            flk_items.push((wrap_sc, t));
+                            flk_items.push((wrap_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                         }
                     }
                 }
@@ -1149,7 +1181,7 @@ pub(super) fn add_movement_actions(
         let can_melee_strike_active_now = if !pri.is_ranged && can_pri_atk && n_active_foes > 0 {
             let is_unsh_r2_chk = !a.has_shield() && !a.is_chief() && pri.max_r >= 2;
             let mut found_act = false;
-            if a.ap >= pri.ap_cost && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max) {
+            if a.ap >= pri.ap_cost && a.can_afford_skill_fat(pri.fat_cost) {
                 for &fi_a in foes {
                     let fe_a = &b.actors[fi_a];
                     if fe_a.morale == MORALE_FLEEING {
@@ -1176,7 +1208,7 @@ pub(super) fn add_movement_actions(
                     let mv_ap_c = rg.best_ap[tcu];
                     let mv_fat_c = rg.best_fat[tcu];
                     let (pri_ap_c, pri_fat_c) = pri.cost_after_move(&a, rg.best_steps[tcu]);
-                    if a.ap - mv_ap_c < pri_ap_c || (a.uses_fatigue() && a.fat + mv_fat_c + pri_fat_c > a.fat_max) {
+                    if a.ap - mv_ap_c < pri_ap_c || !a.can_afford_skill_fat(mv_fat_c + pri_fat_c) {
                         continue;
                     }
                     let dz_c = zoc_count_at(b, tc, side);
@@ -1224,7 +1256,7 @@ pub(super) fn add_movement_actions(
             // and enforce `holding_hg_c` High-Ground Line Lock so elevated brothers never step down to poke healthy enemies!
             if !has_active_stance && can_pri_atk && ap_left >= pri_ap_t
                 && (!a.is_chief() || (foes.len() <= 2 && b.round >= 6 && dz == 0))
-                && (!a.uses_fatigue() || a.fat + mv_fat + pri_fat_t <= a.fat_max)
+                && a.can_afford_skill_fat(mv_fat + pri_fat_t)
                 && (!pri.is_ranged || dz == 0)
                 && (a.has_shield() || dz <= 2)
             {
@@ -1465,7 +1497,7 @@ pub(super) fn add_movement_actions(
                             - if is_pinned_flee_roadblock { 18.0 } else { 0.0 }
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
-                        step_atk_items.push((sc_sa, t, fi as i16));
+                        step_atk_items.push((sc_sa - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16));
                     }
                 }
                 }
@@ -1517,12 +1549,12 @@ pub(super) fn add_movement_actions(
                 }
             }
 
-            // (56) Gen 84 Pillar 1: Corpse & 2H-Weapon Denial (`move_occupy_corpse`) against self-resurrecting Zombie Orcs / Fallen Heroes / Necros!
+            // (56) Gen 84 Pillar 1 + Gen 89 Step 0.1(B): Corpse & 2H-Weapon Denial (`move_occupy_corpse`)
+            // Strictly gated on real enemy corpse threat (`CORPSE_SELF_RES` or live enemy Necromancer/Nachzehrer),
+            // never triggered merely by friendly necromancers or non-raising undead foes.
             if !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
                 let cf = b.corpse_tile[tu];
-                let self_res = (cf & CORPSE_SELF_RES) != 0;
-                let undead_wep_or_raise = (has_necro || has_undead_foe) && (cf & (CORPSE_HIGH_WEP | CORPSE_PRESENT)) != 0;
-                if n_active_foes > 0 && (self_res || undead_wep_or_raise) {
+                if n_active_foes > 0 && enemy_corpse_threat(cf) {
                     let sc_oc = if (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) == (CORPSE_SELF_RES | CORPSE_HIGH_WEP) {
                         65.0
                     } else if (cf & CORPSE_SELF_RES) != 0 {
@@ -1593,7 +1625,7 @@ pub(super) fn add_movement_actions(
                         }
                         let can_strike_now = can_pri_atk
                             && ap_left >= pri_ap_t
-                            && (!a.uses_fatigue() || a.fat + mv_fat + pri_fat_t <= a.fat_max);
+                            && a.can_afford_skill_fat(mv_fat + pri_fat_t);
                         let mut supertank_max_hc = 0i32;
                         let supertank_pin_b = if is_super_tank_c && dz >= 2 {
                             let surr_b = if (a.perks & PERK_UNDERDOG) != 0 { 0 } else { (dz - 1).max(0) * 5 };
@@ -1735,7 +1767,7 @@ pub(super) fn add_movement_actions(
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 8.0
                             - (mv_ap as f32) * 1.2;
                         if sc > 18.0 {
-                            eng_items.push((sc, t, fi as i16));
+                            eng_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16));
                         }
                     }
                 }
@@ -1861,7 +1893,7 @@ pub(super) fn add_movement_actions(
                             - (mv_ap as f32) * 0.8
                             - fire_pen_r;
                         if sc > 14.0 {
-                            ret_items.push((sc, t));
+                            ret_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                         }
                     }
                 }
@@ -1910,7 +1942,7 @@ pub(super) fn add_movement_actions(
                         - (mv_ap as f32) * 0.8
                         - fire_pen_s;
                     if sc > 16.0 {
-                        scr_items.push((sc, t, screens_fragile));
+                        scr_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t, screens_fragile));
                     }
                 }
             }
@@ -2009,7 +2041,7 @@ pub(super) fn add_movement_actions(
                             + if dst_chase_d <= pri.max_r { 18.0 } else { 0.0 }
                             + if ap_left >= pri.ap_cost { 10.0 } else { 0.0 }
                             - (mv_ap as f32) * 0.4
-                    };
+                    } - ally_corpse_tiebreak(b.corpse_tile[tu]);
                     if best_chase.map_or(true, |bc| sc_ch > bc.0) {
                         best_chase = Some((sc_ch, t, near_fi));
                     }
@@ -2110,7 +2142,8 @@ pub(super) fn add_movement_actions(
                 + ((t_lvl - cur_lvl) as f32) * 10.0
                 - (mv_ap as f32) * 0.8
                 - (dz as f32) * 12.0
-                + if a.is_ranged() || a.is_chief() { ((nm - min_foe_d).clamp(-2, 3) as f32) * 3.0 } else { 0.0 };
+                + if a.is_ranged() || a.is_chief() { ((nm - min_foe_d).clamp(-2, 3) as f32) * 3.0 } else { 0.0 }
+                - ally_corpse_tiebreak(b.corpse_tile[tu]);
             if dz == 0 {
                 safe_fire_ret.push((sc, t));
             } else {
@@ -2238,7 +2271,8 @@ pub(super) fn add_movement_actions(
                     }
                     let sc = (if is_r2 { 34.0 } else { 20.0 })
                         + ((cur_eng_d - dst_eng_d) as f32) * 10.0
-                        - (rg.best_ap[tu] as f32) * 0.5;
+                        - (rg.best_ap[tu] as f32) * 0.5
+                        - ally_corpse_tiebreak(b.corpse_tile[tu]);
                     if best_step.map_or(true, |(bs, _)| sc > bs) {
                         best_step = Some((sc, t));
                     }

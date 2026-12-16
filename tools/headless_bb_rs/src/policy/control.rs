@@ -56,7 +56,7 @@ pub fn best_pre_rally_step_tile(
         || a.ap < ral_ap + 2
         || a.is_rooted()
         || zoc_count_at(b, a.tile, side) > 0
-        || (a.uses_fatigue() && a.fat + ral_fat + 4 > a.fat_max)
+        || !a.can_afford_skill_fat(ral_fat + 4)
     {
         return None;
     }
@@ -128,7 +128,7 @@ pub fn best_pre_rally_step_tile(
         if mv_ap <= 0 || mv_ap > max_mv_ap {
             continue;
         }
-        if a.uses_fatigue() && a.fat + mv_fat + ral_fat > a.fat_max {
+        if !a.can_afford_skill_fat(mv_fat + ral_fat) {
             continue;
         }
         let (new_util, n_brk, n_wav) = rally_util_at(t);
@@ -237,13 +237,11 @@ pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = b.actors[uid];
     let def_bf_ap = if (a.effects2 & EFF2_ANGLER_NET_6AP) != 0 { 6 } else { 4 };
     let (bf_ap, bf_fat) = a.slot_ap_fat(SSID_BREAK_FREE, def_bf_ap, 15);
-    if a.ap < bf_ap || (a.uses_fatigue() && a.fat + bf_fat > a.fat_max) {
+    if a.ap < bf_ap || !a.can_afford_skill_fat(bf_fat) {
         return false;
     }
     b.actors[uid].ap -= bf_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + bf_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(bf_fat);
     b.actors[uid].used_skill = 1;
     b.actors[uid].passing_step_ready = 0;
     let mut adj_h = 0i32;
@@ -283,13 +281,11 @@ pub fn execute_hold_steady_rs(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     let (hs_ap, hs_fat) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
-    if a.ap < hs_ap || (a.uses_fatigue() && a.fat + hs_fat > a.fat_max) {
+    if a.ap < hs_ap || !a.can_afford_skill_fat(hs_fat) {
         return false;
     }
     b.actors[uid].ap -= hs_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + hs_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(hs_fat);
     on_actor_used_active_skill(b, uid, false);
     crate::combat::on_non_free_skill_executed(b, uid, hs_ap, false, false, false, false, false);
     // Gen 88 (#26): Exact `rf_hold_steady_skill.nut:507-528` spent sync (self + player roster if PC + same-faction non-noncombatants)
@@ -394,13 +390,11 @@ pub fn execute_hook_shield_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     if d < rmin || d > rmax || (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1 {
         return false;
     }
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     on_actor_used_active_skill(b, uid, false);
     b.actors[uid].deep_cuts_target_uid = -1;
     crate::combat::on_non_free_skill_executed(b, uid, ap_c, true, false, false, false, false);
@@ -450,7 +444,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     let at = a.tile;
@@ -469,9 +463,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     on_actor_used_active_skill(b, uid, false);
     apply_fly_swarm_action_fatigue(b, uid);
     // Gen 88 (#26): Onslaught's temporary Line Breaker is single-use and never removes native `FL2_HAS_LINE_BREAKER`
@@ -509,13 +501,11 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
     if b.map.tile_dist(at, tt) != 1 || (b.map.levels[at as usize] - b.map.levels[tt as usize]).abs() > 1 {
         return false;
     }
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].tile = tt;
     b.actors[uid].deep_cuts_target_uid = -1;
@@ -556,14 +546,12 @@ pub fn execute_sm_stance_rs(b: &mut FlatBattleState, uid: usize, stance_id: i16)
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, 3, 1);
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     let prev_stance = a.sm_stance;
     b.actors[uid].ap -= ap_c;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.actors[uid].sm_stance = stance_id as u8;
     match stance_id {

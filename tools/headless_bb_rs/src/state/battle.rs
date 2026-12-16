@@ -110,6 +110,8 @@ pub struct FlatBattleState {
     pub n_turn_prev_tiles: u8,
     // Round 7: Optional root-only per-skill legal tile lists from client `"skTileOk"` (Arc-shared, zero clone alloc).
     pub live_root_tile_ok: Option<Arc<Vec<(u8, Vec<i16>)>>>,
+    // Gen 89 Block 0 (#124): Optional corpse spawn species kind (`CORPSE_SPAWN_*`).
+    pub corpse_spawn_kind: [u8; MAX_TILES],
 }
 
 impl FlatBattleState {
@@ -189,10 +191,20 @@ impl FlatBattleState {
         }
     }
 
+    #[inline]
+    pub fn corpse_spawn_kind(&self, tile_u: usize) -> u8 {
+        if tile_u < MAX_TILES {
+            self.corpse_spawn_kind[tile_u]
+        } else {
+            CORPSE_SPAWN_DEFAULT
+        }
+    }
+
     pub fn consume_corpse(&mut self, tile: usize) {
         self.corpse_tile[tile] = 0;
         self.corpse_max_hp[tile] = 0;
         self.corpse_armor[tile] = 0;
+        self.corpse_spawn_kind[tile] = CORPSE_SPAWN_DEFAULT;
         self.clear_corpse_raise_info(tile);
         self.clear_corpse_gear_info(tile);
         self.corpse_armor_parts[tile] = [-1; 4];
@@ -909,6 +921,7 @@ impl FlatBattleState {
                 c.corpse_tile[t] = 0;
                 c.corpse_max_hp[t] = 0;
                 c.corpse_armor[t] = 0;
+                c.corpse_spawn_kind[t] = CORPSE_SPAWN_DEFAULT;
                 c.corpse_armor_parts[t] = [-1; 4];
             }
         }

@@ -117,6 +117,8 @@ F.getRaiseTemplateStats <- function( _script )
     if (bn == "zombie_treasure_hunter") return { hp = 125, ap = 6 };
     if (bn == "zombie_nomad") return { hp = 110, ap = 6 };
     if (bn == "zombie") return { hp = 60, ap = 6 };
+    if (bn == "wardog") return { hp = 50, ap = 12 };
+    if (bn == "warhound") return { hp = 70, ap = 11 };
     return null;
 };
 
@@ -309,6 +311,16 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                     if (ptL.find("schrat") != null) { apMax = 7; maxR = 2; fatRec = 25; }
                     pFlags = pFlags | 16 | 128 | 262144 | 524288; // BEAST | 2H | IMM_STUN | IMM_KB
                 }
+                else if (ptL.find("warhound") != null)
+                {
+                    apMax = 11; priAp = 5; priFat = 10; dMin = 25; dMax = 40; fatRec = 15;
+                    pFlags = pFlags | 16; // BEAST (no unconditional PATHFINDER; quirks scanned below)
+                }
+                else if (ptL.find("wardog") != null)
+                {
+                    apMax = 12; priAp = 5; priFat = 10; dMin = 20; dMax = 35; fatRec = 15;
+                    pFlags = pFlags | 16; // BEAST (no unconditional PATHFINDER; quirks scanned below)
+                }
                 else
                 {
                     pFlags = pFlags | 16 | 512; // Undead beast
@@ -325,13 +337,30 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                 if (gearStr != null && gearStr != "")
                 {
                     local gHead = 0, gBody = 0, gSh = 0;
+                    local noArmSc = (armSc == null || armSc == "");
                     foreach (gEnt in split(gearStr, ";"))
                     {
                         if (gEnt.len() < 3 || gEnt.slice(0, 2) != "S:") continue;
                         local gInfo = this.getPetGearInfo(gEnt.slice(2));
                         if (gInfo == null) continue;
-                        if (gInfo.slot == ::Const.ItemSlot.Head && gInfo.armMax > 0) gHead = gInfo.armMax;
-                        else if (gInfo.slot == ::Const.ItemSlot.Body && gInfo.armMax > 0) gBody = gInfo.armMax;
+                        if (gInfo.slot == ::Const.ItemSlot.Head && gInfo.armMax > 0)
+                        {
+                            gHead = gInfo.armMax;
+                            if (noArmSc && gInfo.stamMod < 0)
+                            {
+                                fatMax = ::Math.max(40, fatMax + gInfo.stamMod);
+                                init = ::Math.max(10, init + gInfo.stamMod);
+                            }
+                        }
+                        else if (gInfo.slot == ::Const.ItemSlot.Body && gInfo.armMax > 0)
+                        {
+                            gBody = gInfo.armMax;
+                            if (noArmSc && gInfo.stamMod < 0)
+                            {
+                                fatMax = ::Math.max(40, fatMax + gInfo.stamMod);
+                                init = ::Math.max(10, init + gInfo.stamMod);
+                            }
+                        }
                         else if (gInfo.shMdef > 0) gSh = gInfo.shMdef;
                         else if (gInfo.slot == ::Const.ItemSlot.Mainhand && gInfo.dMax > 0)
                         {
@@ -1789,33 +1818,44 @@ F.serializeActorBagJson <- function( _ctx )
                         if (needDropMainS) swNS.push(curMainS);
                         if (curOffS != null) swNS.push(curOffS);
                         swNS.push(bi);
-                        local swNAp = uItemsB.getActionCost(swNS).tointeger();
-                        local skNAp = (hasFreeOffTrS && biLight && !needDropMainS && curOffS == null) ? 0 : estActApS;
-                        local skNFat = calcBagFinalFat(25, specThrS ? 0.75 : 1.0);
-                        if (bNetCost == null || (swNAp + skNAp) < (bNetCost[0] + bNetCost[1])
-                            || ((swNAp + skNAp) == (bNetCost[0] + bNetCost[1]) && skNFat < bNetCost[2]))
+                        if (uItemsB.isActionAffordable(swNS))
                         {
-                            bNetCost = [swNAp, skNAp, skNFat];
+                            local swNAp = uItemsB.getActionCost(swNS).tointeger();
+                            local skNAp = (hasFreeOffTrS && biLight && !needDropMainS && curOffS == null) ? 0 : estActApS;
+                            local skNFat = calcBagFinalFat(25, specThrS ? 0.75 : 1.0);
+                            if (bNetCost == null || (swNAp + skNAp) < (bNetCost[0] + bNetCost[1])
+                                || ((swNAp + skNAp) == (bNetCost[0] + bNetCost[1]) && skNFat < bNetCost[2]))
+                            {
+                                bNetCost = [swNAp, skNAp, skNFat];
+                            }
                         }
                     } catch (eBNC) {}
                 }
             }
-            if (!bWhip && isW)
+            if (isW)
             {
                 bWhip = true;
-                if (bDisCost == null)
-                {
-                    try {
-                        local needDropOffS = (curOffS != null && bi.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
-                        local swWS = [];
-                        if (curMainS != null) swWS.push(curMainS);
-                        if (needDropOffS) swWS.push(curOffS);
-                        swWS.push(bi);
-                        local swWAp = uItemsB.getActionCost(swWS).tointeger();
-                        local skWFat = calcBagFinalFat(30, specClvS ? 0.75 : 1.0);
-                        bDisCost = [swWAp, estActApS, skWFat];
-                    } catch (eBDC) {}
-                }
+                try {
+                    local needDropOffS = (curOffS != null && bi.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                    local bagCapWhipOk = (!needDropOffS || curMainS == null || this.emptyBagSlots(uItemsB) > 0);
+                    if (bagCapWhipOk)
+                    {
+                        local swDS = [];
+                        if (curMainS != null) swDS.push(curMainS);
+                        if (needDropOffS) swDS.push(curOffS);
+                        swDS.push(bi);
+                        if (uItemsB.isActionAffordable(swDS))
+                        {
+                            local swWAp = uItemsB.getActionCost(swDS).tointeger();
+                            local skWFat = calcBagFinalFat(30, specClvS ? 0.75 : 1.0);
+                            if (bDisCost == null || (swWAp + estActApS) < (bDisCost[0] + bDisCost[1])
+                                || ((swWAp + estActApS) == (bDisCost[0] + bDisCost[1]) && skWFat < bDisCost[2]))
+                            {
+                                bDisCost = [swWAp, estActApS, skWFat];
+                            }
+                        }
+                    }
+                } catch (eBDC) {}
             }
             if (!bPole && isP) bPole = true;
             if (!bJav && isJ) bJav = true;
@@ -1858,11 +1898,19 @@ F.serializeActorBagJson <- function( _ctx )
             }
         }
         local onlyInBagM = bagBombM & (~(equipBombM & 159));
-        if (bNet) s += ",\"bagNet\":true";
-        if (bNetLight) s += ",\"bagNetLight\":true";
-        if (bNetCost != null) s += ",\"bagNetC\":[" + bNetCost[0] + "," + bNetCost[1] + "," + bNetCost[2] + "]";
-        if (bWhip) s += ",\"bagWhip\":true";
-        if (bDisCost != null) s += ",\"bagDisC\":[" + bDisCost[0] + "," + bDisCost[1] + "," + bDisCost[2] + "]";
+        if (bNet)
+        {
+            s += ",\"bagNet\":true";
+            if (bNetLight) s += ",\"bagNetLight\":true";
+            if (bNetCost != null) s += ",\"bagNetC\":[" + bNetCost[0] + "," + bNetCost[1] + "," + bNetCost[2] + "]";
+            else s += ",\"bagNetC\":[-2,0,0]";
+        }
+        if (bWhip)
+        {
+            s += ",\"bagWhip\":true";
+            if (bDisCost != null) s += ",\"bagDisC\":[" + bDisCost[0] + "," + bDisCost[1] + "," + bDisCost[2] + "]";
+            else s += ",\"bagDisC\":[-2,0,0]";
+        }
         if (onlyInBagM != 0)
         {
             local bmParts = [];
@@ -3133,6 +3181,83 @@ F.serializeActorPerksR6Json <- function( _ctx )
             }
         } catch (eHx) {}
     }
+    // Gen 89 (#125/#126): mod_undead_curse (`UC_IsDeathless`) state & perks serialization
+    // Always read directly inside try/catch (never use membership operator on u.m, which returns false for prototype-inherited keys).
+    local ucDL = false;
+    try { if (u.m.UC_IsDeathless == true) ucDL = true; } catch (eUCD) {}
+    if (ucDL)
+    {
+        s += ",\"ucDL\":true";
+        local ucForm = 0;
+        try {
+            local uf = u.getFlags();
+            if (uf != null && uf.has("uc.Form"))
+            {
+                local ufVal = uf.get("uc.Form");
+                if (ufVal == "uc_form_skeleton_effect") ucForm = 1;
+                else if (ufVal == "uc_form_mummy_effect") ucForm = 2;
+                else if (ufVal == "uc_form_necrosavant_effect") ucForm = 3;
+            }
+        } catch (eUCF) {}
+        if (ucForm > 0) s += ",\"ucForm\":" + ucForm;
+        if (ucForm == 2)
+        {
+            try {
+                local fSk = uSk.getSkillByID("effects.uc_form");
+                if (fSk != null && fSk.m.Shell != null && fSk.m.Shell.len() >= 2)
+                    s += ",\"ucSh\":[" + fSk.m.Shell[0].tointeger() + "," + fSk.m.Shell[1].tointeger() + "]";
+            } catch (eUCSh) {}
+        }
+        try {
+            local rfbSk = uSk.getSkillByID("effects.uc_rise_from_bones");
+            if (rfbSk != null)
+            {
+                local rfbCh = rfbSk.m.Charges.tointeger();
+                if (rfbCh > 0) s += ",\"ucRise\":" + rfbCh;
+            }
+        } catch (eUCRf) {}
+        if (uSk.hasSkill("effects.uc_bone_pile")) s += ",\"ucPile\":true";
+        try {
+            local shSk = uSk.getSkillByID("perk.uc_soul_harvest");
+            if (shSk != null)
+            {
+                local shCh = shSk.m.Charges.tointeger();
+                if (shCh > 0) s += ",\"ucSoul\":" + shCh;
+            }
+        } catch (eUCSH) {}
+        local ucPks = 0;
+        if (uSk.hasSkill("perk.uc_necrotic_resonance")) ucPks = ucPks | 1;
+        if (uSk.hasSkill("perk.uc_child_of_night")) ucPks = ucPks | 2;
+        if (uSk.hasSkill("perk.uc_rot_restraint")) ucPks = ucPks | 4;
+        if (uSk.hasSkill("perk.uc_dominion")) ucPks = ucPks | 8;
+        if (uSk.hasSkill("perk.uc_grave_cold")) ucPks = ucPks | 16;
+        if (uSk.hasSkill("perk.uc_grave_miasma")) ucPks = ucPks | 32;
+        if (uSk.hasSkill("perk.uc_horrifying_presence")) ucPks = ucPks | 64;
+        if (uSk.hasSkill("perk.uc_decrepitude")) ucPks = ucPks | 128;
+        if (uSk.hasSkill("perk.uc_deferred_death")) ucPks = ucPks | 256;
+        if (uSk.hasSkill("perk.uc_soul_harvest")) ucPks = ucPks | 512;
+        if (ucPks != 0) s += ",\"ucPks\":" + ucPks;
+        if (uSk.hasSkill("effects.uc_consume_life"))
+        {
+            local ucCLVal = 1;
+            try {
+                local clSk = uSk.getSkillByID("effects.uc_consume_life");
+                if (clSk != null && clSk.m.IsPrimed == true) ucCLVal = 2;
+            } catch (eUCCL) {}
+            s += ",\"ucCL\":" + ucCLVal;
+        }
+        if (uSk.hasSkill("effects.uc_funeral_shrouds")) s += ",\"ucFS\":true";
+        if (ucForm == 1 && ("UndeadCurse" in ::getroottable()))
+        {
+            try {
+                local curMin = ::UndeadCurse.getMinionsOnField(u).len().tointeger();
+                local capMin = ::UndeadCurse.getMinionLimit(u).tointeger();
+                s += ",\"ucMin\":[" + curMin + "," + capMin + "]";
+            } catch (eUCMin) {}
+        }
+    }
+    if (uSk.hasSkill("effects.uc_on_the_edge")) s += ",\"ucEdge\":true";
+    if (uSk.hasSkill("effects.uc_decrepitude")) s += ",\"ucDecr\":true";
     _ctx.offTrUnspent = offTrUnspent;
     return s;
 };
@@ -3252,7 +3377,9 @@ F.serializeActorSkillsJson <- function( _ctx )
             if (isRootAct && (afl & 8) != 0)
             {
                 try {
-                    if (ask.m.IsTargeted)
+                    local isTgtOk = false;
+                    try { isTgtOk = ask.m.IsTargeted; } catch (eIsT) { try { isTgtOk = ask.isTargeted(); } catch (eIsT2) {} }
+                    if (isTgtOk || asid == "actives.uc_necrosavant_bite")
                     {
                         local okIds = "";
                         foreach (vu in visActors)
@@ -3333,8 +3460,20 @@ F.serializeActorSkillsJson <- function( _ctx )
                     "actives.bgp_necro_curse_of_ages",
                     "actives.pale_soul_bind",
                     "actives.pale_summon_skeleton",
-                    "actives.pale_summon_zombie"
+                    "actives.pale_summon_zombie",
+                    "actives.uc_blood_flight",
+                    "actives.uc_infect_corpse",
+                    "actives.uc_raise_dead"
                 ];
+                try {
+                    foreach (askU in rawActList)
+                    {
+                        if (askU == null) continue;
+                        local uSid = askU.getID();
+                        if (uSid.find("actives.uc_summon_minion") == 0 && tileSids.find(uSid) == null)
+                            tileSids.push(uSid);
+                    }
+                } catch (eUCSum) {}
                 foreach (tsid in tileSids)
                 {
                     local tsk = uSk.getSkillByID(tsid);
@@ -3343,7 +3482,9 @@ F.serializeActorSkillsJson <- function( _ctx )
                     local ptsCnt = 0;
                     if (!tsk.isHidden() && tsk.isUsable() && tsk.isAffordable())
                     {
-                        if (tsid == "actives.pale_summon_skeleton" || tsid == "actives.pale_summon_zombie")
+                        if (tsid == "actives.pale_summon_skeleton" || tsid == "actives.pale_summon_zombie"
+                            || tsid == "actives.uc_infect_corpse" || tsid == "actives.uc_raise_dead"
+                            || tsid.find("actives.uc_summon_minion") == 0)
                         {
                             for (local ds = 0; ds < 6; ++ds)
                             {
@@ -3353,6 +3494,28 @@ F.serializeActorSkillsJson <- function( _ctx )
                                 {
                                     ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + nt.SquareCoords.X + "," + nt.SquareCoords.Y + "]";
                                     ++ptsCnt;
+                                }
+                            }
+                        }
+                        else if (tsid == "actives.uc_blood_flight")
+                        {
+                            local bfR = 6;
+                            try { bfR = ::Math.min(10, ::Math.max(1, tsk.getMaxRange().tointeger() + 1)); } catch (eBFR) {}
+                            local bfx0 = ::Math.max(0, ut.SquareCoords.X - bfR);
+                            local bfx1 = ::Math.min(mapW - 1, ut.SquareCoords.X + bfR);
+                            local bfy0 = ::Math.max(0, ut.SquareCoords.Y - bfR);
+                            local bfy1 = ::Math.min(mapH - 1, ut.SquareCoords.Y + bfR);
+                            for (local bfx = bfx0; bfx <= bfx1; ++bfx)
+                            {
+                                for (local bfy = bfy0; bfy <= bfy1; ++bfy)
+                                {
+                                    local btl = ::Tactical.getTileSquare(bfx, bfy);
+                                    if (btl == null || !btl.IsVisibleForPlayer || btl.IsOccupiedByActor) continue;
+                                    if (tsk.isUsableOn(btl, ut))
+                                    {
+                                        ptsBuf += (ptsCnt > 0 ? "," : "") + "[" + bfx + "," + bfy + "]";
+                                        ++ptsCnt;
+                                    }
                                 }
                             }
                         }
@@ -3588,7 +3751,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
                             if (::PaleSovereign.Battle != null && tl.ID in ::PaleSovereign.Battle.QueuedShots)
                                 queuedShots = ::PaleSovereign.Battle.QueuedShots[tl.ID];
                         } catch (eQueuedShots) {}
-                        local canRaiseC = 1, raiseModeC = 1, raiseHpMaxC = 0, raiseApMaxC = 0;
+                        local canRaiseC = 1, raiseModeC = 1, raiseHpMaxC = 0, raiseApMaxC = 0, spawnKindC = 0;
                         try {
                             if (rPlan == null)
                             {
@@ -3626,6 +3789,9 @@ F.serializeBoardMapAndTailJson <- function( _b )
                                 raiseApMaxC = 0;
                                 try {
                                     local rSc2 = ("Script" in rPlan && rPlan.Script != null) ? rPlan.Script : "";
+                                    local rSc2L = rSc2.tolower();
+                                    if (rSc2L.find("bgp_undead_warhound") != null) spawnKindC = 2;
+                                    else if (rSc2L.find("bgp_undead_wardog") != null) spawnKindC = 1;
                                     local rTSt2 = this.getRaiseTemplateStats(rSc2);
                                     if (rTSt2 != null)
                                     {
@@ -3635,7 +3801,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
                                 } catch (eRZ2) {}
                             }
                         } catch (eRPlan) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "," + cShMdef + "," + cShRdef + "," + cShCond + "," + cWepDMin + "," + cWepDMax + "," + cWepAp + "," + cWepMaxR + "," + cWepFlags + "," + cStamPen + "]");
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "," + cShMdef + "," + cShRdef + "," + cShCond + "," + cWepDMin + "," + cWepDMax + "," + cWepAp + "," + cWepMaxR + "," + cWepFlags + "," + cStamPen + "," + spawnKindC + "]");
                     }
                 }
             }
@@ -4161,12 +4327,18 @@ F.enumerateLiveLegalActions <- function( _entity )
                 out.push({ skill_id = sid, target_id = myID, tile_x = myPos.X, tile_y = myPos.Y });
                 continue;
             }
+            local emittedActorTiles = {};
             foreach (vu in visActors)
             {
                 local vt = vu.getTile();
                 if (vt != null && ask.isUsableOn(vt, myTile))
+                {
                     out.push({ skill_id = sid, target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
+                    emittedActorTiles[vt.ID] <- true;
+                }
             }
+            local isTileOnly = false;
+            try { isTileOnly = (ask.m.IsTargetingActor == false); } catch (eTA) {}
             local scanR = 2;
             try { scanR = ::Math.min(10, ::Math.max(2, ask.getMaxRange() + 1)); } catch (eELAR) {}
             local x0 = ::Math.max(0, myPos.X - scanR);
@@ -4178,7 +4350,8 @@ F.enumerateLiveLegalActions <- function( _entity )
                 for (local py = y0; py <= y1; ++py)
                 {
                     local tl = ::Tactical.getTileSquare(px, py);
-                    if (tl == null || !tl.IsVisibleForPlayer || tl.IsOccupiedByActor) continue;
+                    if (tl == null || !tl.IsVisibleForPlayer) continue;
+                    if (isTileOnly ? (tl.ID in emittedActorTiles) : tl.IsOccupiedByActor) continue;
                     if (ask.isUsableOn(tl, myTile))
                         out.push({ skill_id = sid, target_id = -1, tile_x = px, tile_y = py });
                 }

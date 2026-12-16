@@ -245,6 +245,26 @@ pub const EFF2_NECRO_SURGE: u64 = 1 << 27;
 pub const EFF2_NECRO_MINION: u64 = 1 << 28;
 // Gen 88 Round 9b (#111): Consecrated Crusader actor whose corpse is unraisable (still usable for Corpse Explosion / Flesh Reforge)
 pub const EFF2_CONSECRATED_CORPSE: u64 = 1 << 29;
+// Gen 89 Block 0 (#125, #126): `mod_undead_curse` (Undead Curse) status flags
+pub const EFF2_UC_DEATHLESS: u64 = 1 << 30;
+pub const EFF2_UC_FUNERAL_SHROUDS: u64 = 1 << 31;
+pub const EFF2_UC_CONSUME_PRIMED: u64 = 1 << 32;
+pub const EFF2_UC_CONSUME_PENDING: u64 = 1 << 33;
+pub const EFF2_UC_BONE_PILE: u64 = 1 << 34;
+pub const EFF2_UC_ON_THE_EDGE: u64 = 1 << 35;
+pub const EFF2_UC_DECREPITUDE: u64 = 1 << 36;
+
+// ---- `mod_undead_curse` perk bitflags (`FlatActor::uc_perks: u16`) ----
+pub const UCPERK_NECROTIC_RESONANCE: u16 = 1 << 0;
+pub const UCPERK_CHILD_OF_NIGHT: u16 = 1 << 1;
+pub const UCPERK_ROT_RESTRAINT: u16 = 1 << 2;
+pub const UCPERK_DOMINION: u16 = 1 << 3;
+pub const UCPERK_GRAVE_COLD: u16 = 1 << 4;
+pub const UCPERK_GRAVE_MIASMA: u16 = 1 << 5;
+pub const UCPERK_HORRIFYING_PRESENCE: u16 = 1 << 6;
+pub const UCPERK_DECREPITUDE: u16 = 1 << 7;
+pub const UCPERK_DEFERRED_DEATH: u16 = 1 << 8;
+pub const UCPERK_SOUL_HARVEST: u16 = 1 << 9;
 
 // ---- Category 2-4 Tactical & Monster Capability Bitmask (`FlatActor::tac_abil_mask: u64`) ----
 pub const TAC_HOOK_SHIELD: u64 = 1 << 0;
@@ -527,6 +547,11 @@ pub const CORPSE_SIDE1: u8 = 1 << 7;
 pub const CORPSE_RFLAG_UNRAISABLE: u8 = 1 << 0;
 pub const CORPSE_RFLAG_SPAWN: u8 = 1 << 1;
 pub const CORPSE_RFLAG_KNOWN: u8 = 1 << 2;
+
+// ---- Per-corpse spawn species kind (`FlatBattleState::corpse_spawn_kind`) ----
+pub const CORPSE_SPAWN_DEFAULT: u8 = 0;
+pub const CORPSE_SPAWN_WARDOG: u8 = 1;
+pub const CORPSE_SPAWN_WARHOUND: u8 = 2;
 
 // ---- Negative subtype sentinels for `kind == 24` (`mentor_summon`) so `target_uid` is NEVER a valid actor index ----
 pub const SUMMON_SUB_SKELETON: i16 = -1;

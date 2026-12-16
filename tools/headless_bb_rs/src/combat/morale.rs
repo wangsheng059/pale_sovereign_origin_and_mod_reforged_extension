@@ -47,6 +47,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
         let mut adj_allies = 0i32;
         let mut adj_foes = 0i32;
         let mut adj_menacing = 0i32;
+        let mut uc_ally_dread = false;
         if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
             for d in 0..6 {
                 let nb = b.map.neighbors[a.tile as usize][d];
@@ -56,15 +57,27 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
                     if !oa.alive() || oa.non_combatant() { continue; }
                     if oa.side == a.side {
                         if oa.morale != MORALE_FLEEING { adj_allies += 1; }
+                        if (oa.uc_perks & UCPERK_HORRIFYING_PRESENCE) != 0
+                            && (oa.uc_perks & UCPERK_ROT_RESTRAINT) == 0
+                            && (oa.effects2 & EFF2_UC_BONE_PILE) == 0
+                        {
+                            uc_ally_dread = true;
+                        }
                     } else if oa.morale != MORALE_FLEEING {
                         adj_foes += 1;
-                        if (oa.perks & PERK_MENACING) != 0 { adj_menacing += 1; }
+                        if (oa.perks & PERK_MENACING) != 0
+                            || ((oa.uc_perks & UCPERK_HORRIFYING_PRESENCE) != 0
+                                && (oa.effects2 & EFF2_UC_BONE_PILE) == 0)
+                        {
+                            adj_menacing += 1;
+                        }
                     }
                 }
             }
         }
         // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
-        let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 + mod_val).clamp(5, 95);
+        let uc_dread_pen = if uc_ally_dread { 10 } else { 0 };
+        let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 - uc_dread_pen + mod_val).clamp(5, 95);
         let failed = if b.expected_afterstate_mode { brav < 50 } else { b.rng.randint(1, 100) > brav };
         if failed {
             let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };

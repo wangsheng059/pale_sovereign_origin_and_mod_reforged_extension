@@ -28,7 +28,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
         return false;
     }
     let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, def_ap, def_fat);
-    if a.ap < ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
+    if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     let (rmin, rmax) = a.slot_range(sub_ssid, def_rmin, def_rmax);
@@ -39,11 +39,12 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c - 25).max(0);
+            b.actors[uid].spend_skill_fat(fat_c);
+            if b.actors[uid].uses_fatigue() && !b.actors[uid].is_uc_deathless() {
+                b.actors[uid].fat = (b.actors[uid].fat - 25).max(0);
             }
             b.actors[uid].used_skill = 1;
-            b.actors[uid].hp -= 10;
+            b.actors[uid].apply_hp_damage_uc_aware(10);
             b.actors[uid].kf_turns = b.actors[uid].kf_turns.max(2);
             if !b.actors[uid].is_undead() && b.actors[uid].morale != MORALE_IGNORE {
                 b.actors[uid].morale = MORALE_CONFIDENT;
@@ -60,9 +61,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 }
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_ANCESTRAL_SUMMONS;
             if spawn_t >= 0 && b.n_actors < MAX_ACTORS {
@@ -91,7 +90,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 sp.ap_max = 9;
                 sp.init = 85;
                 sp.base_init = 85;
-                sp.r1_init_base = 85;
+                sp.set_init_base(85.0);
                 sp.msk = 70;
                 sp.r1_msk_unbaked = 70.0;
                 sp.mdef = 15;
@@ -142,9 +141,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             for i in 0..b.n_actors {
                 if !b.actors[i].alive() || b.actors[i].side == side || b.actors[i].tile < 0 {
@@ -153,7 +150,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 if b.map.tile_dist(ct, b.actors[i].tile) <= 1 {
                     let raw = b.rng.randint(30, 45);
                     let hp_d = if b.actors[i].is_undead() { raw } else { (raw * 2) / 3 };
-                    b.actors[i].hp -= hp_d as i16;
+                    b.actors[i].apply_hp_damage_uc_aware(hp_d as i16);
                     if side == 0 { b.p_dmg += hp_d; } else { b.e_dmg += hp_d; }
                     if b.actors[i].hp <= 0 {
                         on_actor_killed(b, Some(uid), i, false);
@@ -203,9 +200,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[tu].effects |= EFF_CRUS_INDICTED;
             b.actors[tu].crus_turns = b.actors[tu].crus_turns.max(2);
@@ -221,13 +216,11 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             b.actors[uid].ap -= ap_c;
-            if b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat + fat_c).min(b.actors[uid].fat_max);
-            }
+            b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             match sub {
                 CRUS_SUB_REDEMPTION => {
-                    b.actors[au].hp = (b.actors[au].hp + 35).min(b.actors[au].hp_max);
+                    b.actors[au].heal_hp_uc_aware(35);
                     b.actors[au].effects |= EFF_CRUS_WARD;
                     b.actors[au].crus_turns = b.actors[au].crus_turns.max(2);
                 }

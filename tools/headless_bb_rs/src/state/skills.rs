@@ -157,6 +157,15 @@ pub const SSID_GRANT_NIGHT_VISION: u8 = 146;
 pub const SSID_PALE_SUMMON_ZOMBIE: u8 = 147;
 pub const SSID_COAT_SPIDER_POISON: u8 = 144;
 pub const SSID_FLESH_REFORGE: u8 = 148;
+pub const SSID_SWEEP_ZOC: u8 = 149;
+pub const SSID_UC_BLOOD_FLIGHT: u8 = 150;
+pub const SSID_UC_CONSUME_LIFE: u8 = 151;
+pub const SSID_UC_FUNERAL_SHROUDS: u8 = 152;
+pub const SSID_UC_INFECT_CORPSE: u8 = 153;
+pub const SSID_UC_NECROSAVANT_BITE: u8 = 154;
+pub const SSID_UC_RAISE_DEAD: u8 = 155;
+pub const SSID_UC_SUMMON_MINION: u8 = 156;
+pub const SSID_UC_WAVE_OF_TERROR: u8 = 157;
 
 /// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
 /// and sling-launched (2-6) bombs of the same subtype coexist cleanly without colliding.
@@ -561,6 +570,15 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.tail_slam_big" => SSID_TAIL_SLAM_BIG,
         "actives.tail_slam_split" => SSID_TAIL_SLAM_SPLIT,
         "actives.tail_slam_zoc" => SSID_TAIL_SLAM_ZOC,
+        "actives.sweep_zoc" => SSID_SWEEP_ZOC,
+        "actives.uc_blood_flight" => SSID_UC_BLOOD_FLIGHT,
+        "actives.uc_consume_life" => SSID_UC_CONSUME_LIFE,
+        "actives.uc_funeral_shrouds" => SSID_UC_FUNERAL_SHROUDS,
+        "actives.uc_infect_corpse" => SSID_UC_INFECT_CORPSE,
+        "actives.uc_necrosavant_bite" => SSID_UC_NECROSAVANT_BITE,
+        "actives.uc_raise_dead" => SSID_UC_RAISE_DEAD,
+        "actives.uc_summon_minion" => SSID_UC_SUMMON_MINION,
+        "actives.uc_wave_of_terror" => SSID_UC_WAVE_OF_TERROR,
         "actives.shoot_bolt" | "actives.quick_shot" | "actives.sling_stone"
         | "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls"
         | "actives.throw_spear" | "actives.shoot_stake" => SSID_PRIMARY_RANGED,
@@ -569,11 +587,13 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.strike" | "actives.impale" | "actives.prong" | "actives.overhead_strike"
         | "actives.smite" | "actives.cudgel"
         | "actives.whip" | "actives.hyena_bite" | "actives.werewolf_bite"
+        | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,
+        s if s.starts_with("actives.uc_summon_minion_") => SSID_UC_SUMMON_MINION,
         s if s.starts_with("actives.pale_") || s.starts_with("actives.bgp_") => SSID_PALE_SPECIAL,
         _ => SSID_NONE,
     }

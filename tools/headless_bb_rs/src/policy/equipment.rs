@@ -26,7 +26,7 @@ pub fn juggernaut_charge_info(b: &FlatBattleState, uid: usize, dest_tile: i16) -
         || a.disarm_turns > 0
         || a.is_rooted()
         || a.ap < jc_ap
-        || (a.uses_fatigue() && a.fat + jc_fat > a.fat_max)
+        || !a.can_afford_skill_fat(jc_fat)
         || zoc_count_at(b, a.tile, a.side) > 0
     {
         return None;
@@ -91,9 +91,7 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
     let dist = b.map.tile_dist(old_tile, dest_tile).clamp(1, 2) as i8;
     let (jc_ap, jc_fat) = b.actors[uid].slot_ap_fat(SSID_SWORDMASTER_CHARGE, 5, 25);
     b.actors[uid].ap -= jc_ap;
-    if b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + jc_fat).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_skill_fat(jc_fat);
     b.actors[uid].used_skill = 1;
     b.actors[uid].effects = (b.actors[uid].effects & !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY)) | EFF_INDOMITABLE;
     b.occ_actor[old_tile as usize] = -1;

@@ -32,7 +32,10 @@ use super::special::{
     execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
     execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,
     execute_pale_soul_strike_rs, execute_rf_net_pull_rs, execute_rf_sanguine_curse_rs,
-    execute_rf_wail_rs, execute_schrat_small_root_rs, execute_vampire_bite_rs,
+    execute_rf_wail_rs, execute_schrat_small_root_rs, execute_uc_blood_flight_rs,
+    execute_uc_consume_life_rs, execute_uc_funeral_shrouds_rs, execute_uc_infect_corpse_rs,
+    execute_uc_necrosavant_bite_rs, execute_uc_raise_dead_rs, execute_uc_summon_minion_rs,
+    execute_uc_wave_of_terror_rs, execute_vampire_bite_rs,
 };
 use super::monsters::{
     execute_mon_charm_rs, execute_mon_feast_rs, execute_mon_grow_shield_rs, execute_mon_hex_rs,
@@ -69,6 +72,173 @@ fn resolve_cand_slot_cost_range(
     }
 }
 
+/// Shared AoE execution (`AOE_SWING_KIND`, `AOE_SPLIT_KIND`, `AOE_REAP_THRESH_KIND`, `AOE_THRESH_KIND`)
+/// used by both explicit candidate execution and base regime (`#121/#122/#123`).
+pub(crate) fn try_execute_aoe_kind(
+    b: &mut FlatBattleState,
+    uid: usize,
+    kind: u8,
+    slot_idx: i8,
+    aim: i16,
+) -> bool {
+    if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
+        return false;
+    }
+    let a = b.actors[uid];
+    let side = a.side;
+    let aoe_ssid = match kind {
+        AOE_SPLIT_KIND => SSID_AOE_SPLIT,
+        AOE_REAP_THRESH_KIND => SSID_AOE_REAP,
+        AOE_THRESH_KIND => SSID_AOE_THRESH,
+        _ => SSID_AOE_SWEEP,
+    };
+    let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+    let aoe_slot_idx_opt = if slot_idx >= 0
+        && (slot_idx as usize) < n_sl
+        && a.skill_slots[slot_idx as usize].ssid == aoe_ssid
+    {
+        Some(slot_idx as usize)
+    } else {
+        a.find_skill_slot_idx(aoe_ssid)
+    };
+    if let Some(si) = aoe_slot_idx_opt {
+        if a.is_live_slot_idx_root_unusable(si) {
+            return false;
+        }
+    }
+    let (aoe_ap, fc, _, _) = resolve_cand_slot_cost_range(&a, slot_idx, aoe_ssid, 6, 28, 1, 2);
+    if a.disarm_turns != 0 || a.ap < aoe_ap || !a.can_afford_skill_fat(fc) {
+        return false;
+    }
+    let mut hit_tiles = [-1i16; 6];
+    let n_ht = match kind {
+        AOE_SWING_KIND
+            if a.has_skill_slot(SSID_AOE_SWEEP)
+                || ((a.flags2 & FL2_LIVE_SKILLS) == 0 && (a.skills & SK_AOE_SWEEP) != 0) =>
+        {
+            let (arc, n) = aoe_swing_tiles(&b.map, a.tile, aim);
+            hit_tiles[..n].copy_from_slice(&arc[..n]);
+            n
+        }
+        AOE_SPLIT_KIND
+            if a.has_skill_slot(SSID_AOE_SPLIT)
+                || ((a.flags2 & FL2_LIVE_SKILLS) == 0 && (a.skills & SK_AOE_SPLIT) != 0) =>
+        {
+            let (ln, n) = aoe_split_tiles(&b.map, a.tile, aim);
+            hit_tiles[..n].copy_from_slice(&ln[..n]);
+            n
+        }
+        AOE_REAP_THRESH_KIND
+            if a.has_skill_slot(SSID_AOE_REAP)
+                || ((a.flags2 & FL2_LIVE_SKILLS) == 0
+                    && (a.skills & SK_AOE_THRESH_REAP) != 0
+                    && (a.flags2 & FL2_AOE_IS_REAP) != 0) =>
+        {
+            let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
+            hit_tiles[..n].copy_from_slice(&rt[..n]);
+            n
+        }
+        AOE_THRESH_KIND
+            if a.has_skill_slot(SSID_AOE_THRESH)
+                || ((a.flags2 & FL2_LIVE_SKILLS) == 0
+                    && (a.skills & SK_AOE_THRESH_REAP) != 0
+                    && (a.flags2 & FL2_AOE_IS_REAP) == 0) =>
+        {
+            let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
+            hit_tiles[..n].copy_from_slice(&rt[..n]);
+            n
+        }
+        _ => 0,
+    };
+    let (nf_hit, nal_hit, _, _) = eval_aoe_tiles(b, side, &hit_tiles[..n_ht]);
+    if nal_hit != 0 || nf_hit == 0 {
+        return false;
+    }
+    let mut tgts = [0usize; 6];
+    let mut nt = 0usize;
+    for &t in &hit_tiles[..n_ht] {
+        if t >= 0 && b.occ_actor[t as usize] >= 0 {
+            let u = b.occ_actor[t as usize] as usize;
+            if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
+                tgts[nt] = u;
+                nt += 1;
+            }
+        }
+    }
+    if nt == 0 {
+        return false;
+    }
+    let mut p = AttackProfile::primary_of(&a);
+    p.is_ranged = false;
+    p.is_aoe = true;
+    // Clear single-target weapon flags so AoE never inherits Split Man / Cleave / Bite / Cascade.
+    p.is_split_man = false;
+    p.is_great_cleave = false;
+    p.is_heavy_cleave = false;
+    p.is_zombie_orc_bite = false;
+    p.is_quick_shot = false;
+    p.cascade = false;
+    p.ap_cost = aoe_ap;
+    p.fat_cost = fc;
+    p.fat_is_final = true;
+    p.min_r = 1;
+    p.max_r = 2;
+    let fallback_aoe_hit_bonus = match kind {
+        AOE_SPLIT_KIND => 0,
+        AOE_SWING_KIND | AOE_REAP_THRESH_KIND => -5,
+        _ => -15,
+    };
+    if let Some(si) = aoe_slot_idx_opt {
+        let sl = a.skill_slots[si];
+        let dm = a.slot_dmg_meta[si];
+        p.dmg_meta = dm;
+        p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
+        p.slot_wep_meta = a.slot_wep_meta[si];
+        p.hit_bonus = if (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 || sl.hit_bonus != 0 {
+            sl.hit_bonus as i32
+        } else {
+            fallback_aoe_hit_bonus
+        };
+        p.dmg_mult = if sl.dmg_mult_pct > 0 {
+            (sl.dmg_mult_pct as f32) * 0.01
+        } else {
+            1.0
+        };
+        p.arm_mult = if sl.arm_mult_pct > 0 {
+            a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
+        } else {
+            a.arm_mult
+        };
+        p.dir_mult = if sl.dir_mult_pct > 0 {
+            ((sl.dir_mult_pct as f32) * 0.01).clamp(0.0, 1.0)
+        } else {
+            a.dir_mult
+        };
+    } else {
+        p.hit_bonus = fallback_aoe_hit_bonus;
+    }
+    p.defer_aoe_retrib_clear = true;
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+    let fired = execute_attack(b, uid, tgts[0], &p);
+    if fired {
+        for &extra_u in &tgts[1..nt] {
+            if b.actors[uid].alive() && b.actors[extra_u].alive() {
+                let mut p_free = p;
+                p_free.ap_cost = 0;
+                p_free.fat_cost = 0;
+                p_free.later_hit = true;
+                execute_attack(b, uid, extra_u, &p_free);
+            }
+        }
+        b.actors[uid].retribution_stacks = 0;
+    }
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+    if b.death_burst_defer_depth == 0 {
+        flush_pending_death_bursts(b);
+    }
+    fired
+}
+
 /// Apply one atomic `CandidateAction` on `b` (`0=END`, `1=ACTED`, `2=WAIT`).
 pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &CandidateAction, fallback_regime: u8) -> u8 {
     if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
@@ -79,17 +249,19 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         0 => step_actor_regime(b, uid, fallback_regime),
         1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },
         2 => {
-            let pre_ap = b.actors[uid].ap;
-            if execute_recover(&mut b.actors[uid]) {
-                on_non_free_skill_executed(b, uid, pre_ap, false, false, false, false, false);
+            if !b.actors[uid].is_uc_deathless() {
+                let pre_ap = b.actors[uid].ap;
+                if execute_recover(&mut b.actors[uid]) {
+                    on_non_free_skill_executed(b, uid, pre_ap, false, false, false, false, false);
+                }
             }
             0
         }
         3 => {
             let (ap_c, fc) = b.actors[uid].slot_ap_fat(SSID_INDOMITABLE, 5, 25);
-            if b.actors[uid].ap >= ap_c && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
+            if b.actors[uid].ap >= ap_c && b.actors[uid].can_afford_skill_fat(fc) {
                 b.actors[uid].ap -= ap_c;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_INDOMITABLE;
                 on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -99,9 +271,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         4 => {
             let (ap_c, fc) = b.actors[uid].slot_ap_fat(SSID_ADRENALINE, 1, 20);
-            if b.actors[uid].ap >= ap_c && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
+            if b.actors[uid].ap >= ap_c && b.actors[uid].can_afford_skill_fat(fc) {
                 b.actors[uid].ap -= ap_c;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_ADRENALINE;
                 on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
@@ -111,9 +283,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         5 => {
             let (sw_ap, fc) = shieldwall_costs(b, uid);
-            if b.actors[uid].ap >= sw_ap && b.actors[uid].has_shield() && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max) {
+            if b.actors[uid].ap >= sw_ap && b.actors[uid].has_shield() && b.actors[uid].can_afford_skill_fat(fc) {
                 b.actors[uid].ap -= sw_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SHIELDWALL;
                 consume_offhand_training_if_active(b, uid);
@@ -139,7 +311,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             if ti < b.n_actors && b.actors[ti].alive_on_map() && !b.actors[ti].is_rooted() && b.actors[ti].base_reach < 9 && (b.actors[ti].flags & FL_IMM_ROOT) == 0
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= net_rmin && d <= net_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
-                && b.actors[uid].ap >= sw_ap + net_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
+                && b.actors[uid].ap >= sw_ap + net_ap && b.actors[uid].can_afford_skill_fat(fc)
             {
                 let d_net = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                 if !had_eq_net {
@@ -151,7 +323,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     b.actors[uid].deep_cuts_target_uid = -1;
                 }
                 b.actors[uid].ap -= sw_ap + net_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                 b.actors[uid].skills &= !SK_THROW_NET;
@@ -187,7 +359,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
                 && b.actors[uid].ap >= sw_ap + dis_ap
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + dis_fat <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(dis_fat)
             {
                 if !had_eq_dis {
                     if sw_ap == 0 {
@@ -407,10 +579,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         12 => {
             let (ta_ap, ta_fat) = b.actors[uid].slot_ap_fat(SSID_TAKE_AIM, 2, 25);
             if b.actors[uid].ap >= ta_ap && (b.actors[uid].effects & EFF_TAKE_AIM) == 0
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + ta_fat <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(ta_fat)
             {
                 b.actors[uid].ap -= ta_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + ta_fat).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(ta_fat);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_TAKE_AIM;
                 on_non_free_skill_executed(b, uid, ta_ap, false, false, false, false, false);
@@ -455,14 +627,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted() && !b.actors[au].is_stunned()
                 && !b.actors[au].is_immobile_mortar() && (b.actors[au].effects & EFF_UNHOLD_RACIAL) == 0
                 && b.actors[uid].ap >= rot_ap
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + rot_fat <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(rot_fat)
             {
                 let t_me = b.actors[uid].tile;
                 let t_al = b.actors[au].tile;
                 let d = b.map.tile_dist(t_me, t_al);
                 if d == 1 && (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() <= 1 {
                     b.actors[uid].ap -= rot_ap;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + rot_fat).min(b.actors[uid].fat_max); }
+                    b.actors[uid].spend_skill_fat(rot_fat);
                     b.actors[uid].used_skill = 1;
                     on_actor_used_active_skill(b, uid, false);
                     on_non_free_skill_executed(b, uid, rot_ap, false, false, false, false, false);
@@ -535,7 +707,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     && (!p.is_ranged || (zoc_count_at(b, dest, b.actors[uid].side) == 0 && has_los(&b.map, dest, b.actors[ti].tile)));
                 let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);
                 let res_ok = b.actors[uid].ap >= mv_ap + post_ap_c
-                    && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + mv_fat + post_fat_c <= b.actors[uid].fat_max);
+                    && b.actors[uid].can_afford_skill_fat(mv_fat + post_fat_c);
                 if can_reach && geom_ok && res_ok {
                     let moved = if dest == b.actors[uid].tile {
                         true
@@ -591,7 +763,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && zoc_count_at(b, cur_t, side) >= 1
                 && b.map.tile_dist(cur_t, dest) == 1
                 && (b.map.levels[dest as usize] - b.map.levels[cur_t as usize]).abs() <= 1
-                && b.actors[uid].ap >= fw_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fw_fat <= b.actors[uid].fat_max)
+                && b.actors[uid].ap >= fw_ap && b.actors[uid].can_afford_skill_fat(fw_fat)
             {
                 if move_actor_opts(b, uid, dest, fw_ap, fw_fat, 1, true) {
                     b.actors[uid].used_skill = 1;
@@ -738,12 +910,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= ss_rmin && d <= ss_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= ss_ap
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(fc)
             {
                 b.actors[uid].ap -= ss_ap;
-                if b.actors[uid].uses_fatigue() {
-                    b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
-                }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 apply_fly_swarm_action_fatigue(b, uid);
                 on_non_free_skill_executed(b, uid, ss_ap, true, false, false, false, false);
@@ -789,12 +959,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= td_rmin && d <= td_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && b.actors[uid].ap >= td_ap
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(fc)
             {
                 b.actors[uid].ap -= td_ap;
-                if b.actors[uid].uses_fatigue() {
-                    b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
-                }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 if use_ps {
                     b.actors[uid].pocket_sand_uses = b.actors[uid].pocket_sand_uses.saturating_sub(1);
@@ -813,10 +981,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             // Spearwall: exact `slot_ap_fat(SSID_SPEARWALL, 4, 30)`, blocks rushing beasts/melee with AoO!
             let (spw_ap, fc) = b.actors[uid].slot_ap_fat(SSID_SPEARWALL, 4, 30);
             if (b.actors[uid].skills & SK_SPEARWALL) != 0 && (b.actors[uid].effects & EFF_SPEARWALL) == 0
-                && b.actors[uid].ap >= spw_ap && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
+                && b.actors[uid].ap >= spw_ap && b.actors[uid].can_afford_skill_fat(fc)
             {
                 b.actors[uid].ap -= spw_ap;
-                if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max); }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_SPEARWALL;
                 on_non_free_skill_executed(b, uid, spw_ap, false, false, false, false, false);
@@ -863,124 +1031,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         AOE_SWING_KIND | AOE_SPLIT_KIND | AOE_REAP_THRESH_KIND | AOE_THRESH_KIND => {
-            let a = b.actors[uid];
-            let aim = cand.dest_tile;
-            let aoe_ssid = match cand.kind {
-                AOE_SPLIT_KIND => SSID_AOE_SPLIT,
-                AOE_REAP_THRESH_KIND => SSID_AOE_REAP,
-                AOE_THRESH_KIND => SSID_AOE_THRESH,
-                _ => SSID_AOE_SWEEP,
-            };
-            let (aoe_ap, fc, _, _) = resolve_cand_slot_cost_range(&a, cand.slot_idx, aoe_ssid, 6, 28, 1, 2);
-            if a.disarm_turns == 0 && a.ap >= aoe_ap && (!a.uses_fatigue() || a.fat + fc <= a.fat_max) {
-                let mut hit_tiles = [-1i16; 6];
-                let n_ht = match cand.kind {
-                    AOE_SWING_KIND if a.has_skill_slot(SSID_AOE_SWEEP) || (a.skills & SK_AOE_SWEEP) != 0 => {
-                        let (arc, n) = aoe_swing_tiles(&b.map, a.tile, aim);
-                        hit_tiles[..n].copy_from_slice(&arc[..n]);
-                        n
-                    }
-                    AOE_SPLIT_KIND if (a.skills & SK_AOE_SPLIT) != 0 => {
-                        let (ln, n) = aoe_split_tiles(&b.map, a.tile, aim);
-                        hit_tiles[..n].copy_from_slice(&ln[..n]);
-                        n
-                    }
-                    AOE_REAP_THRESH_KIND if a.has_skill_slot(SSID_AOE_REAP) || ((a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) != 0) => {
-                        let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
-                        hit_tiles[..n].copy_from_slice(&rt[..n]);
-                        n
-                    }
-                    AOE_THRESH_KIND if a.has_skill_slot(SSID_AOE_THRESH) || ((a.skills & SK_AOE_THRESH_REAP) != 0 && (a.flags2 & FL2_AOE_IS_REAP) == 0) => {
-                        let (rt, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
-                        hit_tiles[..n].copy_from_slice(&rt[..n]);
-                        n
-                    }
-                    _ => 0,
-                };
-                let (nf_hit, nal_hit, _, _) = eval_aoe_tiles(b, side, &hit_tiles[..n_ht]);
-                if nal_hit == 0 && nf_hit >= 1 {
-                    let mut tgts = [0usize; 6];
-                    let mut nt = 0usize;
-                    for &t in &hit_tiles[..n_ht] {
-                        if t >= 0 && b.occ_actor[t as usize] >= 0 {
-                            let u = b.occ_actor[t as usize] as usize;
-                            if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
-                                tgts[nt] = u;
-                                nt += 1;
-                            }
-                        }
-                    }
-                    if nt >= 1 {
-                        let mut p = AttackProfile::primary_of(&a);
-                        p.is_ranged = false;
-                        p.is_aoe = true;
-                        p.ap_cost = aoe_ap;
-                        p.fat_cost = fc;
-                        p.fat_is_final = true;
-                        p.min_r = 1;
-                        p.max_r = 2;
-                        let fallback_aoe_hit_bonus = match cand.kind {
-                            AOE_SPLIT_KIND => 0,
-                            AOE_SWING_KIND | AOE_REAP_THRESH_KIND => -5,
-                            _ => -15,
-                        };
-                        let aoe_slot_idx_opt = if cand.slot_idx >= 0
-                            && (cand.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)
-                            && a.skill_slots[cand.slot_idx as usize].ssid == aoe_ssid
-                        {
-                            Some(cand.slot_idx as usize)
-                        } else {
-                            a.find_skill_slot_idx(aoe_ssid)
-                        };
-                        if let Some(si) = aoe_slot_idx_opt {
-                            let sl = a.skill_slots[si];
-                            let dm = a.slot_dmg_meta[si];
-                            p.dmg_meta = dm;
-                            p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
-                            p.slot_wep_meta = a.slot_wep_meta[si];
-                            p.hit_bonus = if (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 || sl.hit_bonus != 0 {
-                                sl.hit_bonus as i32
-                            } else {
-                                fallback_aoe_hit_bonus
-                            };
-                            p.dmg_mult = if sl.dmg_mult_pct > 0 {
-                                (sl.dmg_mult_pct as f32) * 0.01
-                            } else {
-                                1.0
-                            };
-                            p.arm_mult = if sl.arm_mult_pct > 0 {
-                                a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
-                            } else {
-                                a.arm_mult
-                            };
-                            p.dir_mult = if sl.dir_mult_pct > 0 {
-                                ((sl.dir_mult_pct as f32) * 0.01).clamp(0.0, 1.0)
-                            } else {
-                                a.dir_mult
-                            };
-                        } else {
-                            p.hit_bonus = fallback_aoe_hit_bonus;
-                        }
-                        p.defer_aoe_retrib_clear = true;
-                        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
-                        execute_attack(b, uid, tgts[0], &p);
-                        for &extra_u in &tgts[1..nt] {
-                            if b.actors[uid].alive() && b.actors[extra_u].alive() {
-                                let mut p_free = p;
-                                p_free.ap_cost = 0;
-                                p_free.fat_cost = 0;
-                                p_free.later_hit = true;
-                                execute_attack(b, uid, extra_u, &p_free);
-                            }
-                        }
-                        b.actors[uid].retribution_stacks = 0;
-                        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
-                        if b.death_burst_defer_depth == 0 {
-                            flush_pending_death_bursts(b);
-                        }
-                        return 1;
-                    }
-                }
+            if try_execute_aoe_kind(b, uid, cand.kind, cand.slot_idx, cand.dest_tile) {
+                return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
         }
@@ -990,7 +1042,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let (hg_ap, fc) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4);
             if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0
                 && zoc_count_at(b, a.tile, side) == 0 && a.ap >= hg_ap
-                && (!a.uses_fatigue() || a.fat + fc <= a.fat_max)
+                && a.can_afford_skill_fat(fc)
             {
                 let (cone, nc) = handgonne_cone_tiles(&b.map, a.tile, aim, (a.effects & EFF_TAKE_AIM) != 0);
                 let (nf_hit, nal_hit, _, _) = eval_aoe_tiles(b, side, &cone[..nc]);
@@ -1064,12 +1116,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let (rip_ap, fc) = b.actors[uid].slot_ap_fat(SSID_RIPOSTE, 4, 25);
             if (b.actors[uid].skills & SK_RIPOSTE) != 0 && (b.actors[uid].effects & EFF_RIPOSTE) == 0
                 && b.actors[uid].disarm_turns == 0 && b.actors[uid].ap >= rip_ap
-                && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + fc <= b.actors[uid].fat_max)
+                && b.actors[uid].can_afford_skill_fat(fc)
             {
                 b.actors[uid].ap -= rip_ap;
-                if b.actors[uid].uses_fatigue() {
-                    b.actors[uid].fat = (b.actors[uid].fat + fc).min(b.actors[uid].fat_max);
-                }
+                b.actors[uid].spend_skill_fat(fc);
                 b.actors[uid].used_skill = 1;
                 b.actors[uid].effects |= EFF_RIPOSTE;
                 on_non_free_skill_executed(b, uid, rip_ap, false, false, false, false, false);
@@ -1109,11 +1159,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 } else {
                     a.slot_ap_fat(SSID_RELOAD, 4, 15)
                 };
-                if a.ap >= rl_ap && (!a.uses_fatigue() || a.fat + rl_fat <= a.fat_max) {
+                if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
                     b.actors[uid].ap -= rl_ap;
-                    if b.actors[uid].uses_fatigue() {
-                        b.actors[uid].fat = (b.actors[uid].fat + rl_fat).min(b.actors[uid].fat_max);
-                    }
+                    b.actors[uid].spend_skill_fat(rl_fat);
                     b.actors[uid].flags |= FL_IS_LOADED;
                     if b.actors[uid].ammo > 0 {
                         b.actors[uid].ammo -= 1;
@@ -1161,7 +1209,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
             {
                 let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], mode);
-                if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
+                if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
                     if mode == 2 {
                         b.actors[uid].passing_step_ready = 0;
                     }
@@ -1398,7 +1446,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && zoc_count_at(b, a.tile, side) == 0
                 && (a.ammo > 0 || (a.flags & FL_IS_RANGED) == 0)
                 && a.ap >= ar_ap
-                && (!a.uses_fatigue() || a.fat + fc <= a.fat_max)
+                && a.can_afford_skill_fat(fc)
             {
                 let d = b.map.tile_dist(a.tile, center);
                 let dl = ((b.map.levels[a.tile as usize] - b.map.levels[center as usize]) as i32).max(0);
@@ -1464,11 +1512,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let a = b.actors[uid];
             let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
             let (_, ral_rng) = a.slot_range(SSID_RALLY, 0, 4);
-            if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
+            if (a.skills & SK_RALLY) != 0 && a.ap >= ral_ap && a.can_afford_skill_fat(ral_fat) {
                 b.actors[uid].ap -= ral_ap;
-                if b.actors[uid].uses_fatigue() {
-                    b.actors[uid].fat = (b.actors[uid].fat + ral_fat).min(b.actors[uid].fat_max);
-                }
+                b.actors[uid].spend_skill_fat(ral_fat);
                 b.actors[uid].used_skill = 1;
                 let rally_bonus = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
                 for i in 0..b.n_actors {
@@ -1494,6 +1540,62 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     }
                 }
                 on_non_free_skill_executed(b, uid, ral_ap, false, false, false, false, false);
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_BLOOD_FLIGHT_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_blood_flight_rs(b, uid, cand.dest_tile, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_CONSUME_LIFE_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_consume_life_rs(b, uid, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_FUNERAL_SHROUDS_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_funeral_shrouds_rs(b, uid, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_INFECT_CORPSE_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_infect_corpse_rs(b, uid, cand.dest_tile, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_NECROSAVANT_BITE_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_necrosavant_bite_rs(b, uid, cand.target_uid as usize, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_RAISE_DEAD_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_raise_dead_rs(b, uid, cand.dest_tile, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_SUMMON_MINION_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_summon_minion_rs(b, uid, cand.dest_tile, slot_opt) {
+                return 1;
+            }
+            step_actor_regime(b, uid, fallback_regime)
+        }
+        UC_WAVE_OF_TERROR_KIND => {
+            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
+            if execute_uc_wave_of_terror_rs(b, uid, slot_opt) {
                 return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
