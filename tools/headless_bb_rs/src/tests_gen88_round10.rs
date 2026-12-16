@@ -1483,3 +1483,219 @@ fn test_g885_greatsword_passing_step_blocks_crossbow_encirclement_allows_escape(
         "Defensive Passing Step escaping a 2-ZoC surround down to 1-ZoC must remain allowed"
     );
 }
+
+#[test]
+fn test_g885_crossbow_no_r1_overretreat_and_midgame_row2_advance() {
+    let make_xbow = |id: i32, x: i32, y: i32, ap: i32| -> Value {
+        let mut xb = r10_actor(id, 0, x, y);
+        xb["ap"] = json!(ap);
+        xb["apMax"] = json!(9);
+        xb["isRng"] = json!(true);
+        xb["isXbow"] = json!(true);
+        xb["isLoad"] = json!(true);
+        xb["ammo"] = json!(9);
+        xb["rsk"] = json!(85);
+        xb["pAp"] = json!(3);
+        xb["pMinR"] = json!(1);
+        xb["pMaxR"] = json!(6);
+        xb["idealR"] = json!(6);
+        xb["hasBull"] = json!(true);
+        xb["hasTTR"] = json!(true);
+        xb["mvC"] = json!([2, 4, 2, 4, 3, 10]);
+        xb["skSlots"] = json!([
+            ["actives.shoot_bolt", 3, 5, 1, 6, 15, 13, 100, 100, 50, 204],
+            ["actives.reload_bolt", 4, 15, 0, 0, 0, 8, 100, 0, 0, 0]
+        ]);
+        xb
+    };
+    let make_shield_ally = |id: i32, x: i32, y: i32| -> Value {
+        let mut sh = r10_actor(id, 0, x, y);
+        sh["hasSh"] = json!(true);
+        sh["shMDef"] = json!(20);
+        sh["shRDef"] = json!(15);
+        sh["shCond"] = json!(48);
+        sh["bArm"] = json!(240);
+        sh["bArmMax"] = json!(240);
+        sh["hArm"] = json!(210);
+        sh["hArmMax"] = json!(210);
+        sh
+    };
+    let make_enemy_xbow = |id: i32, x: i32, y: i32| -> Value {
+        let mut ex = r10_actor(id, 1, x, y);
+        ex["isRng"] = json!(true);
+        ex["isXbow"] = json!(true);
+        ex["isLoad"] = json!(true);
+        ex["ammo"] = json!(9);
+        ex["pAp"] = json!(3);
+        ex["pMinR"] = json!(1);
+        ex["pMaxR"] = json!(6);
+        ex["skSlots"] = json!([["actives.shoot_bolt", 3, 5, 1, 6, 15, 13, 100, 100, 50, 204]]);
+        ex
+    };
+
+    // 1. Round 1 Opening: Screened Crossbowman at (4,6) behind Shieldbearers at (6,6)&(6,7),
+    //    facing enemies + 2 enemy Arbalesters at x=12..13, with a +1 rear hill 3 hexes back at (1,6).
+    //    Must NOT retreat onto the distant rear hill via MOVE_COVER_KIND or REGIME_COVER_SCREEN!
+    {
+        let xb_r1 = make_xbow(100, 4, 6, 9);
+        let sh1 = make_shield_ally(101, 6, 6);
+        let sh2 = make_shield_ally(102, 6, 7);
+        let sh3 = make_shield_ally(103, 6, 5);
+        let ef1 = r10_actor(201, 1, 12, 6);
+        let ex1 = make_enemy_xbow(202, 13, 5);
+        let ex2 = make_enemy_xbow(203, 13, 7);
+        let rear_hills = vec![
+            json!([1, 6, 1, 0, 0, 0, 0]),
+            json!([1, 7, 1, 0, 0, 0, 0]),
+        ];
+        let (mut st_r1, ruid_r1, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![xb_r1, sh1, sh2, sh3, ef1, ex1, ex2], rear_hills, vec![], 1),
+            10401,
+        )
+        .unwrap();
+        let cands_r1 = generate_candidates_rs(&st_r1, ruid_r1, 32);
+        assert!(
+            !cands_r1.iter().any(|c| c.kind == 15 && st_r1.map.pos_x[c.dest_tile as usize] <= 2),
+            "Crossbowman in R1 must NOT generate move_cover onto a distant rear hill out of range: {:?}",
+            cands_r1
+        );
+        let start_tile = st_r1.actors[ruid_r1].tile;
+        let res_r1 = step_actor_regime(&mut st_r1, ruid_r1, REGIME_COVER_SCREEN);
+        assert_eq!(res_r1, 2, "Screened R1 Crossbowman out of range must Wait instead of retreating");
+        assert_eq!(st_r1.actors[ruid_r1].tile, start_tile, "Screened R1 Crossbowman must not pull back under REGIME_COVER_SCREEN");
+    }
+
+    // 2. Midgame Rear-Hill Descent Into Row-2 (`mv_ap = 5`: 3 AP downhill + 2 AP flat + 3 AP bolt = 8 AP <= 9 AP):
+    //    Crossbowman on +1 hill at (3,6), engaged Shieldbearer at (6,6), ZoC-pinned enemy at (7,6) (ally-obstructed!).
+    //    Must unlock 5-AP `STEP_AND_ATTACK_KIND` onto Row-2 (5,6) outranking the ally-obstructed hill shot,
+    //    and `step_actor_regime` must descend off the hill into Row-2 before firing!
+    {
+        let xb_hill = make_xbow(100, 3, 6, 9);
+        let sh_eng = make_shield_ally(101, 6, 6);
+        let sh_wing = make_shield_ally(102, 6, 7);
+        let foe_pin = r10_actor(201, 1, 7, 6);
+        let hill_tiles = vec![json!([3, 6, 1, 0, 0, 0, 0])];
+        let (mut st_hill, ruid_h, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![xb_hill, sh_eng, sh_wing, foe_pin], hill_tiles, vec![], 4),
+            10402,
+        )
+        .unwrap();
+        let t_row2 = tile_at(&st_hill, 5, 6);
+        assert_eq!(find_ranged_cover_blocker(&st_hill, ruid_h, 3), Some(1));
+        assert_eq!(find_ranged_cover_blocker_from(&st_hill, ruid_h, t_row2, 3), None);
+
+        let cands_h = generate_candidates_rs(&st_hill, ruid_h, 32);
+        let p_sa_r2 = cands_h
+            .iter()
+            .find(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == t_row2 && c.target_uid == 3)
+            .map(|c| c.prio_q)
+            .expect("5-AP downhill Row-2 step_and_attack must be generated");
+        let p_blk_stand = cands_h
+            .iter()
+            .find(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 3)
+            .map(|c| c.prio_q)
+            .expect("standing shot still retained");
+        assert!(
+            p_sa_r2 > p_blk_stand,
+            "Unobstructed Row-2 step_and_attack ({p_sa_r2}) must outrank ally-obstructed rear-hill shot ({p_blk_stand})"
+        );
+
+        let res_h1 = step_actor_regime(&mut st_hill, ruid_h, REGIME_DEFAULT);
+        assert_eq!(res_h1, 1);
+        let landed_h = st_hill.actors[ruid_h].tile;
+        assert_eq!(
+            st_hill.map.levels[landed_h as usize], 0,
+            "Base policy must descend off ally-obstructed +1 rear hill onto flat Row-2"
+        );
+        assert_eq!(
+            st_hill.map.tile_dist(landed_h, st_hill.actors[3].tile), 2,
+            "Base policy must advance to dist-2 Row-2 shooting range"
+        );
+        assert!(
+            st_hill.map.tile_dist(landed_h, st_hill.actors[1].tile) == 1
+                || st_hill.map.tile_dist(landed_h, st_hill.actors[2].tile) == 1,
+            "Base policy must stand directly behind an engaged frontline ally (d=1)"
+        );
+        assert_eq!(
+            find_ranged_cover_blocker(&st_hill, ruid_h, 3), None,
+            "Row-2 shoulder-shoot position must have zero allied cover obstruction"
+        );
+    }
+
+    // 3. Far Rear Hill (`>= 4` hexes behind engaged allies at (2,6) L1 -> engaged ally at (6,6), enemy at (7,6)):
+    //    Single 5-AP move cannot reach (5,6) directly, so multi-turn Row-2 approach bridge MUST emit forward `move_cover`!
+    {
+        let xb_far = make_xbow(100, 2, 6, 9);
+        let sh_eng = make_shield_ally(101, 6, 6);
+        let sh_wing = make_shield_ally(102, 6, 7);
+        let foe_pin = r10_actor(201, 1, 7, 6);
+        let hill_tiles = vec![json!([2, 6, 1, 0, 0, 0, 0])];
+        let (st_far, ruid_f, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![xb_far, sh_eng, sh_wing, foe_pin], hill_tiles, vec![], 5),
+            10403,
+        )
+        .unwrap();
+        let cands_f = generate_candidates_rs(&st_far, ruid_f, 32);
+        assert!(
+            cands_f.iter().any(|c| c.kind == 15 && st_far.map.pos_x[c.dest_tile as usize] > 2),
+            "Crossbowman stranded 4 hexes behind engaged frontline on a rear hill must receive forward Row-2 approach move_cover: {:?}",
+            cands_f
+        );
+    }
+
+    // 4. Leftover 2-AP Post-Shot+Reload Free Step: Crossbowman at (4,6) with 2 AP left after Shoot(3)+Reload(4)
+    //    behind engaged ally at (6,6) & pinned enemy at (7,6) must step 1 hex forward into Row-2 (5,6)!
+    {
+        let xb_2ap = make_xbow(100, 4, 6, 2);
+        let sh_eng = make_shield_ally(101, 6, 6);
+        let sh_wing = make_shield_ally(102, 6, 7);
+        let foe_pin = r10_actor(201, 1, 7, 6);
+        let (mut st_2ap, ruid_2, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![xb_2ap, sh_eng, sh_wing, foe_pin], vec![], vec![], 3),
+            10404,
+        )
+        .unwrap();
+        let t_row2 = tile_at(&st_2ap, 5, 6);
+        let cands_2 = generate_candidates_rs(&st_2ap, ruid_2, 32);
+        assert!(
+            cands_2.iter().any(|c| c.kind == 15 && c.dest_tile == t_row2),
+            "Crossbowman with leftover 2 AP must generate 1-hex Row-2 forward move_cover onto (5,6): {:?}",
+            cands_2
+        );
+        let res_2 = step_actor_regime(&mut st_2ap, ruid_2, REGIME_DEFAULT);
+        assert_eq!(res_2, 1);
+        let landed_2 = st_2ap.actors[ruid_2].tile;
+        assert_eq!(
+            st_2ap.map.tile_dist(landed_2, st_2ap.actors[3].tile), 2,
+            "Base policy must use leftover 2 AP to step into dist-2 Row-2"
+        );
+        assert!(
+            st_2ap.map.tile_dist(landed_2, st_2ap.actors[1].tile) == 1
+                || st_2ap.map.tile_dist(landed_2, st_2ap.actors[2].tile) == 1,
+            "Leftover 2-AP step must dock directly behind an engaged frontline ally"
+        );
+    }
+
+    // 5. Safe Row-2 Anchor Retention (no Row-2 -> Row-3 oscillation):
+    //    Once already in safe Row-2 at (5,6) behind engaged ally (6,6) with unobstructed dist-2 shot on pinned enemy (7,6),
+    //    must NOT generate backward Row-3 `STEP_AND_ATTACK_KIND` onto (4,6) to shoot that same target!
+    {
+        let xb_in_r2 = make_xbow(100, 5, 6, 9);
+        let sh_eng = make_shield_ally(101, 6, 6);
+        let sh_wing = make_shield_ally(102, 6, 7);
+        let foe_pin = r10_actor(201, 1, 7, 6);
+        let (st_r2_hold, ruid_r2h, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![xb_in_r2, sh_eng, sh_wing, foe_pin], vec![], vec![], 6),
+            10405,
+        )
+        .unwrap();
+        let cands_r2h = generate_candidates_rs(&st_r2_hold, ruid_r2h, 32);
+        assert!(
+            !cands_r2h.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND
+                && c.target_uid == 3
+                && st_r2_hold.map.tile_dist(c.dest_tile, st_r2_hold.actors[3].tile) > 2),
+            "Crossbowman already in safe Row-2 must not emit backward Row-3 step_and_attack on the same unobstructed target: {:?}",
+            cands_r2h
+        );
+    }
+}

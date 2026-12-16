@@ -278,7 +278,25 @@ pub(super) fn add_wait_and_stances(
                     && a.ap >= a.slot_ap_fat(SSID_RELOAD, 4, 20).0;
                 if !unloaded_xbow_can_rl && min_foe_d >= 2 && (b.round <= 3 || (a.flags & FL_IS_THROW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0) {
                     allow_wait = true;
-                    wait_prio = if (a.flags2 & FL2_HAS_FIREARM) != 0 || (a.flags & FL_IS_THROW) != 0 { 82 } else { 75 };
+                    let r1_screened_out_of_rng = b.round == 1
+                        && min_foe_d > pri_w.max_r
+                        && (0..b.n_actors).any(|j| {
+                            if j == uid { return false; }
+                            let al = &b.actors[j];
+                            al.alive()
+                                && !al.non_combatant()
+                                && al.side == side
+                                && !al.is_summon()
+                                && !al.is_ranged()
+                                && !al.is_chief()
+                                && al.tile >= 0
+                                && foes.iter().any(|&fi| b.map.tile_dist(al.tile, b.actors[fi].tile) < min_foe_d)
+                        });
+                    wait_prio = if (a.flags2 & FL2_HAS_FIREARM) != 0 || (a.flags & FL_IS_THROW) != 0 || r1_screened_out_of_rng {
+                        83
+                    } else {
+                        75
+                    };
                 }
             } else if is_unsh_reach2_w && min_foe_d >= 3 {
                 let mut sync_wait = has_unacted_melee_2_4;

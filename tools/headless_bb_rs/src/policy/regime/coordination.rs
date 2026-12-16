@@ -22,6 +22,8 @@ pub(super) fn try_coordination(
     // 6. Regime-specific high-leverage coordination (100% public, faction-agnostic, side-symmetric!)
     if regime == REGIME_COVER_SCREEN && b.round <= 2 && n_ranged_foes >= 2 {
         // Unshielded melee/backliners pull back out of R1 bow kill box; Shieldbearers Shieldwall!
+        // Exempt short/medium-range shooters (`max_r <= 6`, e.g. Crossbows/Throwers) already screened behind our melee line
+        // or at `>= 8` hexes so they never retreat out of their own R1/R2 firing range.
         if b.round == 1 && !a.has_shield() && !a.is_lich() && my_zoc == 0 && !a.is_rooted() && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 && a.tiles_moved == 0 {
             let mut cur_min_r = 99;
             for &fi in foes {
@@ -29,8 +31,32 @@ pub(super) fn try_coordination(
                     cur_min_r = cur_min_r.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
                 }
             }
-            if cur_min_r <= 9 {
-                let ap_bud = if a.is_ranged() { (a.ap - 4).max(0) } else { a.ap };
+            let pri_c = AttackProfile::primary_of(&a);
+            let is_short_med_rng = a.is_ranged() && !is_ranged_ammo_depleted(&a) && pri_c.max_r <= 6;
+            let mut front_melee_r = 99;
+            if is_short_med_rng {
+                for j in 0..b.n_actors {
+                    if j == uid { continue; }
+                    let al = &b.actors[j];
+                    if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && !al.is_ranged() && !al.is_chief() && al.tile >= 0 {
+                        for &fi in foes {
+                            if b.actors[fi].is_ranged() {
+                                front_melee_r = front_melee_r.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                            }
+                        }
+                    }
+                }
+            }
+            let skip_short_rng_pull = is_short_med_rng && (cur_min_r >= 8 || cur_min_r > front_melee_r);
+            if !skip_short_rng_pull && cur_min_r <= 9 {
+                let ap_bud = if is_short_med_rng {
+                    (a.ap - 6).clamp(0, 3)
+                } else if a.is_ranged() {
+                    (a.ap - 4).max(0)
+                } else {
+                    a.ap
+                };
+                let min_pull_gain = if is_short_med_rng { 1 } else { 2 };
                 let rg = compute_reachable(b, uid, ap_bud);
                 let mut best_t: i16 = -1;
                 let mut best_sc = -1e9f32;
@@ -43,7 +69,8 @@ pub(super) fn try_coordination(
                             nr = nr.min(b.map.tile_dist(t, b.actors[fi].tile));
                         }
                     }
-                    if nr >= cur_min_r + 2 {
+                    if is_short_med_rng && nr > 8 { continue; }
+                    if nr >= cur_min_r + min_pull_gain {
                         let sc = ((nr - cur_min_r) as f32) * 20.0 + (b.map.levels[t as usize] as f32) * 6.0;
                         if sc > best_sc {
                             best_sc = sc;

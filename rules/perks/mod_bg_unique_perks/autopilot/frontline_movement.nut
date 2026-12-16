@@ -263,7 +263,7 @@ foreach (_k, _v in {
         local bestHighPriority = false;
         local broCount = _info.Brothers.len();
         local isLWTerr = _actor.getSkills().hasSkill("perk.lone_wolf");
-        local mAncTerr = (!isCaster && !isRanged && !isLWTerr) ? this.getMeleeFormationAnchor(_actor, _info) : null;
+        local mAncTerr = (!isCaster && !isLWTerr) ? this.getMeleeFormationAnchor(_actor, _info) : null;
         local curAncDTerr = (mAncTerr != null && mAncTerr.Tile != null) ? myTile.getDistanceTo(mAncTerr.Tile) : 0;
         local allowShieldRearHill = (_info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
             || (("HoldingHighGroundDef" in _info) && _info.HoldingHighGroundDef);
@@ -280,11 +280,18 @@ foreach (_k, _v in {
             if ((isRanged || !isShield) && newDist <= 2) continue;
             if (!isShield && newDist < curDist && curDist <= 4) continue;
             // Formation cohesion cap: non-Lone-Wolf melee never detach >4 hexes from melee centroid to chase isolated corner hills,
+            // short/medium-range shooters (e.g. Crossbows) never detach >3 hexes behind melee or walk backward once melee is joined,
             // and healthy shieldbearers never back away from enemies outside FALLBACK_REAR / HoldingHighGroundDef!
             if (mAncTerr != null && mAncTerr.Count >= 2 && mAncTerr.Tile != null)
             {
                 local dstAncDT = dest.getDistanceTo(mAncTerr.Tile);
-                if (dstAncDT > 4 && dstAncDT > curAncDTerr) continue;
+                local maxAncCap = (isRanged && _actor.getIdealRange() <= 6) ? 3 : 4;
+                if (dstAncDT > maxAncCap && dstAncDT > curAncDTerr) continue;
+            }
+            if (isRanged && curDist >= 4 && newDist > curDist)
+            {
+                if (_info.EngagedBrothers > 0 || (_actor.getIdealRange() <= 6 && newDist > _actor.getIdealRange() + 1))
+                    continue;
             }
             if (isShield && _actor.getHitpointsPct() > 0.65 && !allowShieldRearHill && newDist > curDist) continue;
             // Don't retreat farther away from the fight just to climb an even higher ridge once we already hold high ground above enemies.

@@ -1646,7 +1646,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             local drE = myTile.getDistanceTo(er.getTile());
                             if (drE < curMinR) curMinR = drE;
                         }
-                        if (::Time.getRound() == 1 && !isShield && !isCaster && curMinR <= 9)
+                        local skipShortRngPull = false;
+                        if (isRanged && _entity.getIdealRange() <= 6)
+                        {
+                            local frontMeleeR = 99;
+                            foreach (broP in info.Brothers)
+                            {
+                                if (broP.getID() == _entity.getID() || F.isRangedRole(broP) || F.isCasterRole(broP)) continue;
+                                foreach (er in eRanged)
+                                {
+                                    local dbE = broP.getTile().getDistanceTo(er.getTile());
+                                    if (dbE < frontMeleeR) frontMeleeR = dbE;
+                                }
+                            }
+                            if (curMinR >= 8 || curMinR > frontMeleeR)
+                                skipShortRngPull = true;
+                        }
+                        if (::Time.getRound() == 1 && !isShield && !isCaster && !skipShortRngPull && curMinR <= 9)
                         {
                             local bestPull = null;
                             local bestPullSc = -9999.0;

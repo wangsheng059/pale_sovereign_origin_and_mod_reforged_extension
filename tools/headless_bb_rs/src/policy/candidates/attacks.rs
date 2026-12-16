@@ -291,7 +291,19 @@ pub(super) fn add_weapon_attacks(
                 if rip_veto_p {
                     continue;
                 }
-                let hc = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
+                let raw_blocker = if pri.is_ranged && !used_ta_rng {
+                    find_ranged_cover_blocker(b, uid, fi)
+                } else {
+                    None
+                };
+                let is_ally_obstructed = raw_blocker.map_or(false, |bu| b.actors[bu].side == side);
+                let hc_raw = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
+                let hc = if raw_blocker.is_some() {
+                    let div_frac = if (a.perks & PERK_BULLSEYE) != 0 { 0.50 } else { 0.75 };
+                    hc_raw * (1.0 - div_frac)
+                } else {
+                    hc_raw
+                };
                 let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
                 let is_lethal = (e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32);
                 let is_unsh_2h_c = !e.has_shield() && (e.is_2h() || e.pri_max_r >= 2);
@@ -315,29 +327,29 @@ pub(super) fn add_weapon_attacks(
                 } else {
                     0.0
                 };
-                // Conditional stray-shot penalty when shooting past an allied unit AND a clean shot exists
-                // (never deletes candidates -> zero loss of total ranged output when all lines are obstructed).
-                let ff_ally_pen = if pri.is_ranged && !used_ta_rng && has_clean_ranged_shot {
-                    if let Some(bu) = find_ranged_cover_blocker(b, uid, fi) {
+                // Stray-shot friendly-fire penalty whenever shooting through a non-adjacent allied brother
+                // (never deletes candidates -> zero loss of ranged output when no clean shot or move exists,
+                // while allowing unobstructed targets and Row-2 step_and_attack / move_cover to outrank FF shots).
+                let ff_ally_pen = if is_ally_obstructed {
+                    if let Some(bu) = raw_blocker {
                         let al = &b.actors[bu];
-                        if al.side == side {
-                            let al_tot_arm = (al.body_arm as i32) + (al.head_arm as i32);
-                            let is_fragile_hvt = (al.perks & PERK_NIMBLE) != 0
-                                || al_tot_arm < 220
-                                || al.is_chief()
-                                || (al.flags2 & FL2_HAS_BANNER) != 0
-                                || al.hp_pct() < 0.65;
-                            let mut pen = if is_fragile_hvt { 65.0f32 } else { 10.0f32 };
-                            if (a.perks2 & PERK2_THROUGH_THE_RANKS) != 0 {
-                                pen *= 0.50;
-                            }
-                            if (a.perks & PERK_BULLSEYE) != 0 {
-                                pen *= 0.70;
-                            }
-                            pen
-                        } else {
-                            0.0
+                        let al_tot_arm = (al.body_arm as i32) + (al.head_arm as i32);
+                        let is_fragile_hvt = (al.perks & PERK_NIMBLE) != 0
+                            || al_tot_arm < 220
+                            || al.is_chief()
+                            || (al.flags2 & FL2_HAS_BANNER) != 0
+                            || al.hp_pct() < 0.65;
+                        let mut pen = if is_fragile_hvt { 68.0f32 } else { 36.0f32 };
+                        if (a.perks2 & PERK2_THROUGH_THE_RANKS) != 0 {
+                            pen *= 0.50;
                         }
+                        if (a.perks & PERK_BULLSEYE) != 0 {
+                            pen *= 0.70;
+                        }
+                        if !has_clean_ranged_shot {
+                            pen *= 0.75;
+                        }
+                        pen
                     } else {
                         0.0
                     }
@@ -402,12 +414,22 @@ pub(super) fn add_weapon_attacks(
             }
             let pri_slot_i8 = pri_slot_idx.map_or(-1, |i| i as i8);
             for (idx, tu) in picked_pri.into_iter().enumerate() {
+                let ally_blk_prio_pen = if pri.is_ranged
+                    && !used_ta_rng
+                    && (tu as usize) < b.n_actors
+                    && find_ranged_cover_blocker(b, uid, tu as usize)
+                        .map_or(false, |bu| b.actors[bu].side == side)
+                {
+                    8i16
+                } else {
+                    0i16
+                };
                 push_cand_dedup(alts, CandidateAction::with_slot(
                     ATTACK_PRIMARY_KIND,
                     pri_slot_i8,
                     a.tile,
                     tu,
-                    91 - (idx as i16) * 4,
+                    (91 - (idx as i16) * 4 - ally_blk_prio_pen).max(40),
                 ));
             }
         }

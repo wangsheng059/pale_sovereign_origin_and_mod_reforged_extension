@@ -136,6 +136,171 @@ pub(super) fn try_attacks_and_walls(
             }
         }
     }
+    if can_use_pri
+        && pri.is_ranged
+        && !a.is_chief()
+        && my_zoc == 0
+        && !a.is_rooted()
+        && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0
+        && a.ap >= pri.ap_cost + 2
+    {
+        let has_adj_eng_ally_e = |tile: i16| -> bool {
+            if tile < 0 {
+                return false;
+            }
+            for d0 in 0..6 {
+                let nb = b.map.neighbors[tile as usize][d0];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let au = b.occ_actor[nb as usize] as usize;
+                    if au != uid {
+                        let al = &b.actors[au];
+                        if al.alive()
+                            && !al.non_combatant()
+                            && al.side == side
+                            && !al.is_ranged()
+                            && !al.is_chief()
+                            && al.morale != MORALE_FLEEING
+                            && zoc_count_at(b, al.tile, al.side) > 0
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            false
+        };
+        let mut engaged_front_cnt_e = 0i32;
+        let mut front_melee_d_e = 99i32;
+        for j in 0..b.n_actors {
+            if j == uid { continue; }
+            let al = &b.actors[j];
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && !al.is_ranged() && !al.is_chief() && al.tile >= 0 {
+                if zoc_count_at(b, al.tile, side) > 0 {
+                    engaged_front_cnt_e += 1;
+                }
+                for &fi in foes {
+                    front_melee_d_e = front_melee_d_e.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                }
+            }
+        }
+        if engaged_front_cnt_e >= 1 && !has_adj_eng_ally_e(a.tile) {
+            let used_ta_pre = (a.effects & EFF_TAKE_AIM) != 0 && (a.flags & FL_IS_XBOW) != 0;
+            let cur_lvl_e = b.map.levels[a.tile as usize] as i32;
+            let mut cur_clear_cnt_e = 0usize;
+            let mut cur_ally_blk_cnt_e = 0usize;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if n_active_foes > 0 && fe.morale == MORALE_FLEEING { continue; }
+                let df = b.map.tile_dist(a.tile, fe.tile);
+                let dl = (cur_lvl_e - b.map.levels[fe.tile as usize] as i32).max(0);
+                if df >= pri.min_r && df <= pri.max_r + dl && has_los(&b.map, a.tile, fe.tile) {
+                    if used_ta_pre {
+                        cur_clear_cnt_e += 1;
+                    } else {
+                        match find_ranged_cover_blocker(b, uid, fi) {
+                            None => cur_clear_cnt_e += 1,
+                            Some(bu) if b.actors[bu].side == side => cur_ally_blk_cnt_e += 1,
+                            Some(_) => {}
+                        }
+                    }
+                }
+            }
+            let is_xbow_rl_e = (a.flags & FL_IS_XBOW) != 0 && (a.skills & SK_RELOAD) != 0 && a.ammo > 0;
+            let rl_ap_e = if is_xbow_rl_e { a.slot_ap_fat(SSID_RELOAD, 4, 15).0 } else { 0 };
+            let all_obstructed_by_allies = cur_clear_cnt_e == 0 && cur_ally_blk_cnt_e > 0;
+            let max_pre_mv_ap = if all_obstructed_by_allies {
+                (a.ap - pri.ap_cost).min(5)
+            } else if is_xbow_rl_e && a.ap >= pri.ap_cost + rl_ap_e + 2 {
+                (a.ap - pri.ap_cost - rl_ap_e).min(4)
+            } else if !is_xbow_rl_e {
+                (a.ap - pri.ap_cost).min(4)
+            } else {
+                0
+            };
+            if max_pre_mv_ap >= 2 {
+                let rng_tm_e = crate::policy::RangedPinThreatMap::compute(b, uid, foes);
+                if !rng_tm_e.any_threat(a.tile) {
+                    let rg_r2 = compute_reachable(b, uid, max_pre_mv_ap);
+                    let mut best_rt: i16 = -1;
+                    let mut best_rsc = 12.0f32;
+                    for ri in 0..rg_r2.n_reach {
+                        let t = rg_r2.reachable[ri];
+                        let tu = t as usize;
+                        if t == a.tile || zoc_count_at(b, t, side) > 0 || rng_tm_e.any_threat(t) {
+                            continue;
+                        }
+                        if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                            continue;
+                        }
+                        let (p_ap_t, p_fat_t) = pri.cost_after_move(&a, rg_r2.best_steps[tu]);
+                        if a.ap - rg_r2.best_ap[tu] < p_ap_t {
+                            continue;
+                        }
+                        if a.uses_fatigue() && a.fat + rg_r2.best_fat[tu] + a.active_skill_fat_cost(p_fat_t) > a.fat_max {
+                            continue;
+                        }
+                        let t_adj_eng = has_adj_eng_ally_e(t);
+                        if !t_adj_eng && !all_obstructed_by_allies {
+                            continue;
+                        }
+                        let mut safe_dm = true;
+                        let mut t_min_m = 99i32;
+                        for &fi in foes {
+                            let fe = &b.actors[fi];
+                            if !fe.is_ranged() && !fe.is_stunned() && fe.morale != MORALE_FLEEING {
+                                let dm = b.map.tile_dist(t, fe.tile);
+                                t_min_m = t_min_m.min(dm);
+                                if dm <= 1
+                                    || (dm == 2
+                                        && (!t_adj_eng
+                                            || (fe.flags2 & FL2_HAS_LINE_BREAKER) != 0
+                                            || (fe.pri_max_r >= 2 && fe.disarm_turns == 0)))
+                                {
+                                    safe_dm = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if !safe_dm || (front_melee_d_e < 99 && t_min_m <= front_melee_d_e) {
+                            continue;
+                        }
+                        let tl_e = b.map.levels[tu] as i32;
+                        let mut dst_clear_e = 0usize;
+                        let mut best_clear_df = 99i32;
+                        for &fi in foes {
+                            let fe = &b.actors[fi];
+                            if n_active_foes > 0 && fe.morale == MORALE_FLEEING { continue; }
+                            let df = b.map.tile_dist(t, fe.tile);
+                            let dl = (tl_e - b.map.levels[fe.tile as usize] as i32).max(0);
+                            if df >= pri.min_r && df <= pri.max_r + dl && has_los(&b.map, t, fe.tile) {
+                                if find_ranged_cover_blocker_from(b, uid, t, fi).is_none() {
+                                    dst_clear_e += 1;
+                                    best_clear_df = best_clear_df.min(df);
+                                }
+                            }
+                        }
+                        if dst_clear_e == 0 || (dst_clear_e <= cur_clear_cnt_e && !t_adj_eng) {
+                            continue;
+                        }
+                        let sc_r2 = (if t_adj_eng { 24.0 } else { 0.0 })
+                            + (if all_obstructed_by_allies { 26.0 } else { 0.0 })
+                            + ((min_ed - best_clear_df).clamp(0, 4) as f32) * 5.0
+                            - (rg_r2.best_ap[tu] as f32) * 1.2;
+                        if sc_r2 > best_rsc {
+                            best_rsc = sc_r2;
+                            best_rt = t;
+                        }
+                    }
+                    if best_rt >= 0 {
+                        let bu = best_rt as usize;
+                        if move_actor(b, uid, best_rt, rg_r2.best_ap[bu], rg_r2.best_fat[bu], rg_r2.best_steps[bu]) {
+                            return Some(1);
+                        }
+                    }
+                }
+            }
+        }
+    }
     if can_use_pri {
         let arm_breaker_s = is_armor_breaker_melee(&a);
         let any_unsh_or_hvt_in_rng = pri.is_ranged
@@ -171,7 +336,42 @@ pub(super) fn try_attacks_and_walls(
                 riposte_vetoed_any_s = true;
                 continue;
             }
-            let hc = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
+            let used_ta_s = pri.is_ranged && (a.effects & EFF_TAKE_AIM) != 0 && (a.flags & FL_IS_XBOW) != 0;
+            let raw_blk_s = if pri.is_ranged && !used_ta_s {
+                find_ranged_cover_blocker(b, uid, fi)
+            } else {
+                None
+            };
+            let hc_raw_s = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
+            let hc = if raw_blk_s.is_some() {
+                let div_frac = if (a.perks & PERK_BULLSEYE) != 0 { 0.50 } else { 0.75 };
+                hc_raw_s * (1.0 - div_frac)
+            } else {
+                hc_raw_s
+            };
+            let ff_ally_pen_s = if let Some(bu) = raw_blk_s {
+                let al = &b.actors[bu];
+                if al.side == side {
+                    let al_tot_arm = (al.body_arm as i32) + (al.head_arm as i32);
+                    let is_frag = (al.perks & PERK_NIMBLE) != 0
+                        || al_tot_arm < 220
+                        || al.is_chief()
+                        || (al.flags2 & FL2_HAS_BANNER) != 0
+                        || al.hp_pct() < 0.65;
+                    let mut pen = if is_frag { 45.0f32 } else { 24.0f32 };
+                    if (a.perks2 & PERK2_THROUGH_THE_RANKS) != 0 {
+                        pen *= 0.50;
+                    }
+                    if (a.perks & PERK_BULLSEYE) != 0 {
+                        pen *= 0.70;
+                    }
+                    pen
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
             let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
             let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
             let base_kill_pts = if regime == REGIME_ENEMY_AGGRO { 85.0 } else { 55.0 };
@@ -252,7 +452,8 @@ pub(super) fn try_attacks_and_walls(
                 + focus_b
                 + g83_crack_b
                 - flee_pen
-                - rip_pen_s;
+                - rip_pen_s
+                - ff_ally_pen_s;
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);

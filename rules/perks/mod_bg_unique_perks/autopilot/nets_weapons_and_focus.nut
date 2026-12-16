@@ -620,22 +620,45 @@ foreach (_k, _v in {
             }
             if (hasShotHere && !myTile.IsBadTerrain)
             {
-                if (myTile.Level >= 1 && _targetTile.Level < myTile.Level)
+                // Allow stepping off a distant rear hill or advancing toward safe Row-2 behind engaged allies
+                // when melee is already joined and `_targetTile` closes distance to engaged frontliners!
+                local advancingTowardRow2 = false;
+                if (decision.Info.EngagedBrothers >= 1 && _targetTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0)
+                {
+                    local curEngD = 99;
+                    local dstEngD = 99;
+                    foreach (broE in decision.Info.Brothers)
+                    {
+                        if (broE.getID() == _actor.getID() || this.isRangedRole(broE) || this.isCasterRole(broE)) continue;
+                        local btE = broE.getTile();
+                        if (btE.getZoneOfControlCountOtherThan(broE.getAlliedFactions()) > 0)
+                        {
+                            local dcE = myTile.getDistanceTo(btE);
+                            local ddE = _targetTile.getDistanceTo(btE);
+                            if (dcE < curEngD) curEngD = dcE;
+                            if (ddE < dstEngD) dstEngD = ddE;
+                        }
+                    }
+                    if (curEngD >= 2 && dstEngD < curEngD && (dstEngD == 1 || curEngD >= 3))
+                        advancingTowardRow2 = true;
+                }
+                if (!advancingTowardRow2 && myTile.Level >= 1 && _targetTile.Level < myTile.Level)
                     return true;
                 // Gen 53: Preserve firing AP on ALL firm ground (including Level == 0 plains!), preventing Bow/Crossbow units
                 // from burning their entire turn walking sideways with Engage.Ranged when a valid target is already in range!
                 local cheapAP = this.findCheapestUsableRangedAP(_actor, decision.Info);
                 if (cheapAP != null)
                 {
-                    // Gen 61: Quick Shot bowmen preserve 8 AP (4+4); Loaded Crossbows preserve shoot+reload (3+4 = 7 AP) on level/downhill ground!
+                    // Gen 61: Quick Shot bowmen preserve 8 AP (4+4); Loaded Crossbows preserve shoot+reload (3+4 = 7 AP) on level/downhill ground
+                    // UNLESS descending/advancing toward engaged Row-2 where keeping cheapAP (3 AP same-turn shot) unlocks leaving a rear hill!
                     local isQuickShotBow = _actor.getSkills().hasSkill("actives.quick_shot") && cheapAP == 4;
                     local relBolt = _actor.getSkills().getSkillByID("actives.reload_bolt");
                     local isLoadedXbow = !isUnloadedR && relBolt != null && this.hasAnyRangedAmmoLeft(_actor);
                     local xbowShotPlusReload = isLoadedXbow ? (cheapAP + 4) : cheapAP;
                     local reqShotAP = cheapAP;
-                    if (isQuickShotBow && _actor.getActionPoints() >= 8 && _targetTile.Level <= myTile.Level)
+                    if (isQuickShotBow && !advancingTowardRow2 && _actor.getActionPoints() >= 8 && _targetTile.Level <= myTile.Level)
                         reqShotAP = 8;
-                    else if (isLoadedXbow && _actor.getActionPoints() >= xbowShotPlusReload && _targetTile.Level <= myTile.Level)
+                    else if (isLoadedXbow && !advancingTowardRow2 && _actor.getActionPoints() >= xbowShotPlusReload && _targetTile.Level <= myTile.Level)
                         reqShotAP = xbowShotPlusReload;
                     if (_actor.getActionPoints() - turnMoveAP < reqShotAP)
                         return true;

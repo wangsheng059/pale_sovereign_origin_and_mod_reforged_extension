@@ -182,19 +182,67 @@ pub(super) fn try_movement(
             } else {
                 None
             };
-            let rng_comfort_m: i32 = if (a.flags & FL_IS_THROW) != 0 {
-                3.min(pri.max_r)
-            } else if (a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0 {
-                4.min(pri.max_r)
-            } else {
-                5.min(pri.max_r)
+            let mut front_melee_d_m = 99i32;
+            let mut engaged_front_tiles_m: Vec<i16> = Vec::new();
+            if is_live_ranged_m {
+                for j in 0..b.n_actors {
+                    if j == uid { continue; }
+                    let al = &b.actors[j];
+                    if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && !al.is_ranged() && !al.is_chief() && al.tile >= 0 {
+                        for &fi in foes {
+                            front_melee_d_m = front_melee_d_m.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                        }
+                        if al.morale != MORALE_FLEEING && zoc_count_at(b, al.tile, side) > 0 {
+                            engaged_front_tiles_m.push(al.tile);
+                        }
+                    }
+                }
+            }
+            let min_eng_ally_dist_m = |tile: i16| -> i32 {
+                let mut d_min = 99i32;
+                for &et in &engaged_front_tiles_m {
+                    d_min = d_min.min(b.map.tile_dist(tile, et));
+                }
+                d_min
             };
-            let tile_ranged_shot_d = |tile: i16| -> Option<i32> {
+            let is_safe_row2_m = |tile: i16| -> bool {
+                if tile < 0 || engaged_front_tiles_m.is_empty() || zoc_count_at(b, tile, side) > 0 {
+                    return false;
+                }
+                if !engaged_front_tiles_m.iter().any(|&et| b.map.tile_dist(tile, et) == 1) {
+                    return false;
+                }
+                if rng_threat_m.as_ref().map_or(false, |tm| tm.any_threat(tile)) {
+                    return false;
+                }
+                for &fi in foes {
+                    let fe = &b.actors[fi];
+                    if !fe.is_ranged() && !fe.is_stunned() && fe.morale != MORALE_FLEEING {
+                        let dm = b.map.tile_dist(tile, fe.tile);
+                        if dm <= 1 {
+                            return false;
+                        }
+                        if dm == 2 && ((fe.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (fe.pri_max_r >= 2 && fe.disarm_turns == 0)) {
+                            return false;
+                        }
+                    }
+                }
+                true
+            };
+            let rng_comfort_m: i32 = if (a.flags & FL_IS_THROW) != 0 {
+                if engaged_allies_m > 0 { 2.min(pri.max_r) } else { 3.min(pri.max_r) }
+            } else if (a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0 {
+                if engaged_allies_m > 0 { 2.min(pri.max_r) } else { 4.min(pri.max_r) }
+            } else {
+                if engaged_allies_m > 0 { 4.min(pri.max_r) } else { 5.min(pri.max_r) }
+            };
+            let tile_ranged_shot_eval = |tile: i16| -> (Option<i32>, Option<i32>) {
                 if !is_live_ranged_m {
-                    return None;
+                    return (None, None);
                 }
                 let tl = b.map.levels[tile as usize] as i32;
-                let mut best_d = 99i32;
+                let mut best_clear_d = 99i32;
+                let mut best_any_d = 99i32;
                 for &fi in foes {
                     let fe = &b.actors[fi];
                     if n_active_foes > 0 && fe.morale == MORALE_FLEEING {
@@ -203,21 +251,45 @@ pub(super) fn try_movement(
                     let df = b.map.tile_dist(tile, fe.tile);
                     let dl = tl - (b.map.levels[fe.tile as usize] as i32);
                     if df >= pri.min_r && df <= pri.max_r + dl.max(0) && has_los(&b.map, tile, fe.tile) {
-                        best_d = best_d.min(df);
+                        best_any_d = best_any_d.min(df);
+                        if find_ranged_cover_blocker_from(b, uid, tile, fi).is_none() {
+                            best_clear_d = best_clear_d.min(df);
+                        }
                     }
                 }
-                if best_d < 99 { Some(best_d) } else { None }
+                (
+                    if best_clear_d < 99 { Some(best_clear_d) } else { None },
+                    if best_any_d < 99 { Some(best_any_d) } else { None },
+                )
             };
-            let cur_rng_shot_d = tile_ranged_shot_d(a.tile);
+            let (cur_rng_clear_d, cur_rng_shot_d) = tile_ranged_shot_eval(a.tile);
+            let cur_is_row2_m = if is_live_ranged_m { is_safe_row2_m(a.tile) } else { false };
+            let cur_eng_ally_d_m = if is_live_ranged_m { min_eng_ally_dist_m(a.tile) } else { 99 };
             let cur_rng_pin_pen = rng_threat_m.as_ref().map_or(0.0, |tm| tm.weighted_penalty(a.tile));
-            let cur_lvl_term = if rear_hill_out_of_reach { 0.0 } else { (cur_lvl as f32) * if is_live_ranged_m { 10.0 } else { 8.0 } };
+            let rear_hill_ranged_stranded = is_live_ranged_m
+                && engaged_allies_m > 0
+                && !cur_is_row2_m
+                && (cur_rng_clear_d.is_none() || min_ed > pri.max_r || cur_eng_ally_d_m >= 3);
+            let rng_lvl_w = if rear_hill_ranged_stranded { 3.0f32 } else { 10.0f32 };
+            let cur_lvl_term = if rear_hill_out_of_reach {
+                0.0
+            } else {
+                (cur_lvl as f32) * if is_live_ranged_m { rng_lvl_w } else { 8.0 }
+            };
             let cur_score = if is_live_ranged_m {
-                let range_term = if let Some(ds) = cur_rng_shot_d {
-                    40.0 - ((ds - rng_comfort_m).max(0) as f32) * 5.0
+                let range_term = if let Some(dc) = cur_rng_clear_d {
+                    46.0 - ((dc - rng_comfort_m).max(0) as f32) * 5.5 + if cur_is_row2_m { 16.0 } else { 0.0 }
+                } else if let Some(ds) = cur_rng_shot_d {
+                    22.0 - ((ds - rng_comfort_m).max(0) as f32) * 6.0
                 } else {
                     -((min_ed - pri.max_r).max(0) as f32) * 14.0
                 };
-                range_term + cur_lvl_term + cur_lw_b - cur_rng_pin_pen
+                let row2_pull_pen = if engaged_allies_m > 0 && !cur_is_row2_m && cur_eng_ally_d_m < 99 {
+                    ((cur_eng_ally_d_m - 1).max(0) as f32) * 4.5
+                } else {
+                    0.0
+                };
+                range_term + cur_lvl_term + cur_lw_b - cur_rng_pin_pen - row2_pull_pen
             } else {
                 -((min_ed - ideal).abs() as f32) * 10.0 + cur_lvl_term + cur_lw_b - cur_aoe_r
             };
@@ -385,23 +457,66 @@ pub(super) fn try_movement(
                 };
                 let sc = if is_live_ranged_m {
                     let dst_pin_pen = rng_threat_m.as_ref().map_or(0.0, |tm| tm.weighted_penalty(t));
-                    // When already safe from next-move melee pinning and in firing range with <=3 AP left (post-shot/reload),
-                    // never waste AP drifting backward unless climbing higher ground!
+                    let dst_is_row2 = is_safe_row2_m(t);
+                    let dst_eng_d = min_eng_ally_dist_m(t);
+                    // Prevent R1/midgame rear-hill over-retreat when under zero melee pin threat!
+                    if cur_rng_pin_pen <= 0.0 && nm > min_ed {
+                        if engaged_allies_m > 0 {
+                            continue;
+                        }
+                        let dst_anc_rng = if anc_cnt_m >= 2 && anc_tile_m >= 0 {
+                            b.map.tile_dist(t, anc_tile_m)
+                        } else {
+                            0
+                        };
+                        if pri.max_r <= 6
+                            && (nm > pri.max_r + 1
+                                || (front_melee_d_m < min_ed && nm > min_ed + 1)
+                                || (dst_anc_rng > 3 && dst_anc_rng > cur_anc_d_m))
+                        {
+                            continue;
+                        }
+                    }
+                    // Never walk an unthreatened ranged unit onto an unscreened `nm == 2` tile!
+                    if cur_rng_pin_pen <= 0.0 && nm == 2 && !dst_is_row2 {
+                        continue;
+                    }
+                    // Allow leftover 2-3 AP (e.g. after Crossbow Shoot 3 + Reload 4 = 7 AP) to step safely forward
+                    // toward engaged frontline Row-2 pockets; only block flat/backward drift when already in Row-2 or pre-contact.
+                    let free_post_shot_row2_step = engaged_allies_m > 0
+                        && !cur_is_row2_m
+                        && dst_pin_pen <= 0.0
+                        && (dst_is_row2 || (dst_eng_d < cur_eng_ally_d_m && nm >= 3))
+                        && (front_melee_d_m >= 99 || nm > front_melee_d_m);
                     if cur_rng_pin_pen <= 0.0
                         && cur_rng_shot_d.is_some()
                         && a.ap <= 3
                         && (b.map.levels[tu] as i32) <= cur_lvl
+                        && !free_post_shot_row2_step
                     {
                         continue;
                     }
-                    let dst_shot_d = tile_ranged_shot_d(t);
-                    let range_term = if let Some(ds) = dst_shot_d {
-                        40.0 - ((ds - rng_comfort_m).max(0) as f32) * 5.0
+                    let (dst_clear_d, dst_shot_d) = tile_ranged_shot_eval(t);
+                    let range_term = if let Some(dc) = dst_clear_d {
+                        46.0 - ((dc - rng_comfort_m).max(0) as f32) * 5.5 + if dst_is_row2 { 16.0 } else { 0.0 }
+                    } else if let Some(ds) = dst_shot_d {
+                        22.0 - ((ds - rng_comfort_m).max(0) as f32) * 6.0
                     } else {
                         -((nm - pri.max_r).max(0) as f32) * 14.0
                     };
-                    let hit_rb = if can_hit_after && dst_shot_d.is_some() { 18.0 } else { 0.0 };
-                    range_term + (b.map.levels[tu] as f32) * 10.0 + hit_rb + lw_tile_b - dst_pin_pen - (rg.best_ap[tu] as f32) * 0.5
+                    let row2_pull_pen = if engaged_allies_m > 0 && !dst_is_row2 && dst_eng_d < 99 {
+                        ((dst_eng_d - 1).max(0) as f32) * 4.5
+                    } else {
+                        0.0
+                    };
+                    let hit_rb = if can_hit_after && dst_clear_d.is_some() {
+                        20.0
+                    } else if can_hit_after && dst_shot_d.is_some() {
+                        10.0
+                    } else {
+                        0.0
+                    };
+                    range_term + (b.map.levels[tu] as f32) * rng_lvl_w + hit_rb + lw_tile_b - dst_pin_pen - row2_pull_pen - (rg.best_ap[tu] as f32) * 0.5
                 } else {
                     -((nm - ideal).abs() as f32) * 10.0 + lvl_b + open_flank_b + hit_b + flank_b + arm_breaker_pos_b + aggro_pos_b + lw_tile_b
                         - zoc_pen - coh_pen_m - reach2_exp_pen - open_step_penalty - spw_pen_m - (rg.best_ap[tu] as f32) * 0.5

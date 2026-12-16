@@ -4586,10 +4586,12 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                 if (qh0 == null) qh0 = sks0.getSkillByID("perk.rf_hybridization");
                 if (qh0 != null && !qh0.m.IsSpent && !::BGP.hasShield(_actor)) has0APQH = true;
             } catch (eQ0) {}
+            local canRng2APStep = (curAP0 >= 2 && myZocSeg == 0 && !_actor.getCurrentProperties().IsRooted
+                && this.isRangedRole(_actor) && info.EngagedBrothers >= 1);
             local minAP2nd = 3;
             if (has0APPass || has0APQH || has0APSeal || hasLowAPAct) minAP2nd = 0;
-            else if (canSWWait || (sks0.hasSkill("actives.rf_take_aim") && !sks0.hasSkill("effects.rf_take_aim"))) minAP2nd = 2;
-            local key2nd0 = (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig) || has0APPass || has0APSeal || hasLowAPAct
+            else if (canSWWait || canRng2APStep || (sks0.hasSkill("actives.rf_take_aim") && !sks0.hasSkill("effects.rf_take_aim"))) minAP2nd = 2;
+            local key2nd0 = (curTileID0 != prevSeg.TileID) || (equipSig0 != prevSeg.EquipSig) || has0APPass || has0APSeal || hasLowAPAct || canRng2APStep
                 || (_actor.getHitpointsPct() < 0.58) || (myZocSeg >= 1) || (curAP0 >= 3);
             local underCountCap = isMentor
                 ? (prevPaid0 < 3 && prevSeg.Count < 4 && (curAP0 >= 3 || hasLowAPAct))
