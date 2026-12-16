@@ -27,6 +27,7 @@ this.bgp_necro_bind_skill <- ::inherit("scripts/skills/skill", {
 		this.m.FatigueCost = 16;
 		this.m.MinRange = 1;
 		this.m.MaxRange = 6;
+		this.m.MaxLevelDifference = 8;
 		this.m.AIBehaviorID = null;
 	}
 

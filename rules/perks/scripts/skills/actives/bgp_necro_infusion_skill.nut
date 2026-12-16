@@ -33,6 +33,7 @@ this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 		this.m.FatigueCost = this.m.BaseFatigue;
 		this.m.MinRange = 1;
 		this.m.MaxRange = 8;
+		this.m.MaxLevelDifference = 8;
 		this.m.AIBehaviorID = null;
 	}
 

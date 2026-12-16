@@ -3647,17 +3647,20 @@ F.serializeBoardMapAndTailJson <- function( _b )
             {
                 try {
                     local tEff = tl.Properties.Effect;
-                    if (tEff != null && tEff.Type == "miasma")
+                    if (tEff != null && (tEff.Type == "miasma" || tEff.Type == "瘴气"))
                     {
                         local ttl = ::Math.max(1, (tEff.Timeout - curRound).tointeger());
                         local exempt = -1;
                         if (("UC_Restrained" in tEff) && tEff.UC_Restrained) exempt = tEff.UC_Faction;
                         mistParts.push("[" + px + "," + py + "," + ttl + "," + exempt + "]");
                     }
-                    if (fireParts.len() < 48 && tEff != null && tEff.Type == "fire")
+                    if (fireParts.len() < 48 && tEff != null && (tEff.Type == "fire" || tEff.Type == "火焰"))
                     {
                         local fRem = 2;
-                        try { fRem = ::Math.max(1, (tEff.Time - curRound).tointeger()); } catch (eFT1) {}
+                        try {
+                            local fEnd = ("Timeout" in tEff) ? tEff.Timeout : tEff.Time;
+                            fRem = ::Math.max(1, (fEnd - curRound).tointeger());
+                        } catch (eFT1) {}
                         fireParts.push("[" + px + "," + py + "," + fRem + "]");
                     }
                 } catch (eFT) {}
@@ -4672,11 +4675,21 @@ F.resolvePlanBUC <- function( actor, cmd )
     return { Error = "", Skill = skill, Tile = aim, SelfCast = selfCast };
 };
 
+// Handle both English ("fire"/"miasma") and Chinese zdata_cn ("火焰"/"瘴气") tile effect Type strings.
+F.isFireTileEffect <- function( _eff )
+{
+    return _eff != null && ("Type" in _eff) && (_eff.Type == "fire" || _eff.Type == "火焰");
+};
+
+F.isMiasmaTileEffect <- function( _eff )
+{
+    return _eff != null && ("Type" in _eff) && (_eff.Type == "miasma" || _eff.Type == "瘴气");
+};
+
 // Only query for emergency low-AP moves if the live navigator can finish a safe path.
 F.planBFireExit <- function( actor, origin, target = null )
 {
-    if (origin == null || origin.Properties == null || origin.Properties.Effect == null
-        || origin.Properties.Effect.Type != "fire") return false;
+    if (origin == null || origin.Properties == null || !this.isFireTileEffect(origin.Properties.Effect)) return false;
     local p = actor.getCurrentProperties(), ap = actor.getActionPoints();
     if (ap < 1 || p.IsRooted || p.IsStunned) return false;
     try { if (p.IsImmuneToFire) return false; } catch (ignore) {}
@@ -4692,7 +4705,7 @@ F.planBFireExit <- function( actor, origin, target = null )
     {
         local tile = queue[i];
         if (tile.ID != origin.ID && tile.IsDiscovered && tile.IsEmpty
-            && (tile.Properties.Effect == null || (tile.Properties.Effect.Type != "fire" && tile.Properties.Effect.Type != "miasma"))
+            && (!this.isFireTileEffect(tile.Properties.Effect) && !this.isMiasmaTileEffect(tile.Properties.Effect))
             && tile.getZoneOfControlCountOtherThan(factions) == 0 && nav.findPath(origin, tile, settings, 0))
         {
             local cost = nav.getCostForPath(actor, settings, ap, fat);

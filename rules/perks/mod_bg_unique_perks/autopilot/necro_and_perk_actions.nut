@@ -44,6 +44,7 @@ A.add("bgp_necro_raise", "Corpses", function(c, s, t) {
         if (foe.getMoraleState() != ::Const.MoraleState.Fleeing) ++liveEnemies;
         if (foe.getSkills().hasSkill("actives.raise_undead")) enemyHasNecro = true;
     }
+    if (liveEnemies == 0 && ::Tactical.Entities.isEnemyRetreating()) return 0;
     // Prioritize Raise Dead while building/rebuilding the undead frontline, and aggressively deny high-value corpses vs enemy Necromancers!
     local smart = ::Autopilot.conf("bgpSmartFrontline");
     local isScourge = c.Actor.getSkills().hasSkill("actives.bgp_corpse_explosion");

@@ -1130,14 +1130,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         {
                             local freeMove = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
                             local hasActiveStanceMv = sks.hasSkill("effects.spearwall") || sks.hasSkill("effects.shieldwall") || sks.hasSkill("effects.riposte");
-                            local inFireMv = (myTile != null && myTile.Properties != null && myTile.Properties.Effect != null
-                                && (myTile.Properties.Effect.Type == "fire" || myTile.Properties.Effect.Type == "miasma"));
+                            local origFire = (myTile != null && myTile.Properties != null && F.isFireTileEffect(myTile.Properties.Effect));
+                            local inFireMv = origFire || (myTile != null && myTile.Properties != null && F.isMiasmaTileEffect(myTile.Properties.Effect));
                             local allowMv = freeMove && (!hasActiveStanceMv || inFireMv) && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
                             // A completed escape route may override positioning preferences, never movement legality.
-                            local safeFireExit = ck == "move_retreat" && inFireMv && myTile.Properties.Effect.Type == "fire"
+                            local safeFireExit = ck == "move_retreat" && origFire
                                 && F.planBFireExit(_entity, myTile, destTile);
-                            if (ck == "move_retreat" && inFireMv && myTile.Properties.Effect.Type == "fire"
-                                && destTile.Properties.Effect != null && destTile.Properties.Effect.Type == "fire")
+                            if (ck == "move_retreat" && origFire
+                                && destTile.Properties != null && F.isFireTileEffect(destTile.Properties.Effect))
                             {
                                 rejectReason = "move_destination_burning";
                                 allowMv = false;

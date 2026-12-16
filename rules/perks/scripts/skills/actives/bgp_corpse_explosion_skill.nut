@@ -40,6 +40,7 @@ this.bgp_corpse_explosion_skill <- ::inherit("scripts/skills/skill", {
 		this.m.FatigueCost = this.m.BaseFatigue;
 		this.m.MinRange = 1;
 		this.m.MaxRange = 6;
+		this.m.MaxLevelDifference = 8;
 		this.m.AIBehaviorID = null;
 		this.m.DamageType.add(::Const.Damage.DamageType.Blunt);
 	}

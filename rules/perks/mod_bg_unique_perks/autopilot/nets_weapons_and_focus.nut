@@ -731,6 +731,8 @@ foreach (_k, _v in {
             return false;
         if (_foe.getCurrentProperties().IsStunned || _foe.getCurrentProperties().IsRooted)
             return false;
+        if (::Time.getRound() >= 12)
+            return false;
         local myTile = _actor.getTile();
         local ft = _foe.getTile();
         if (myTile == null || ft == null)

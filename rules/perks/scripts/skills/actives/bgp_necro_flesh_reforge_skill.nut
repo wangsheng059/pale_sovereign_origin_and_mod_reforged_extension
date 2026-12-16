@@ -36,6 +36,7 @@ this.bgp_necro_flesh_reforge_skill <- ::inherit("scripts/skills/skill", {
 		this.m.FatigueCost = this.m.BaseFatigue;
 		this.m.MinRange = 1;
 		this.m.MaxRange = 5;
+		this.m.MaxLevelDifference = 8;
 		this.m.AIBehaviorID = null;
 	}
 

@@ -35,6 +35,7 @@ this.bgp_necro_curse_of_ages_skill <- ::inherit("scripts/skills/skill", {
 		this.m.FatigueCost = this.m.BaseFatigue;
 		this.m.MinRange = 1;
 		this.m.MaxRange = 7;
+		this.m.MaxLevelDifference = 8;
 		this.m.AIBehaviorID = null;
 	}
 

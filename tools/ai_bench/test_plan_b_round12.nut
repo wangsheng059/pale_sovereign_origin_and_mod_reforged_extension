@@ -54,6 +54,13 @@ foreach(ap in [1,2,3]){
 start.Properties.Effect=null;
 a.ap=2;
 assert(F.shouldQueryPlanB(a,{})==null);
+start.Properties.Effect={Type="火焰",Timeout=5};
+st.PlanBAtomicDone={};
+a.ap=2;
+assert(F.shouldQueryPlanB(a,{})=="atomic");
+st.PlanBAtomicCmd={Kind="move_retreat",DestX=4,DestY=6,TargetExtID=-1,Round=3,ActorID=100,SkillID=""};
+assert(front._onEvaluateInner(a)==5600);
+st.PlanBAtomicCmd=null;
 start.Properties.Effect={Type="fire"};
 st.PlanBAtomicDone["3:100:1"] <- {AP=5,TileID=106,EquipSig="sig",Count=1,BskUsed=false};
 assert(F.shouldQueryPlanB(a,{})=="atomic");

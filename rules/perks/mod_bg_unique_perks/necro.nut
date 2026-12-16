@@ -674,6 +674,7 @@
 	{
 		::BGP.Necro.applyRaisedHitpointsPct(e);
 	}
+	try { e.updateVisibilityForFaction(); } catch (err) {}
 	try { e.setDirty(true); } catch (err) {}
 	return e;
 }

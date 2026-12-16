@@ -25,6 +25,7 @@ this.pale_soul_bind <- ::inherit("scripts/skills/skill", {
         this.m.FatigueCost = 20;
         this.m.MinRange = 1;
         this.m.MaxRange = 99;
+        this.m.MaxLevelDifference = 99;
     }
 
     function getTooltip()
