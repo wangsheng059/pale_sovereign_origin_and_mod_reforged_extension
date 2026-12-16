@@ -3517,6 +3517,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     ActY = actY,
                     TgtEnt = tgtEnt,
                     Failure = "",
+                    Executed = false,
                     ModeUsed = this.m.Mode,
                     Pre = ::BGP.Autopilot.Frontline.capturePlanBExecSnap(_entity, tgtEnt)
                 };
@@ -3583,25 +3584,33 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 ::BGP.Autopilot.Frontline.markPlanBParkedTile(_entity, post.tile_id);
             if (trk.Failure == "" && qFu != null && pbStPost != null && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive() && _entity.isPlacedOnMap())
             {
-                local step1Ok = (trk.ModeUsed == "planb_cover_pull") ? didMoveOk : (post.ap != trk.Pre.ap || didMoveOk);
+                local s1Dead = (trk.Pre.tgt_alive == 1 && (post.tgt_alive == 0 || post.tgt_alive == -1));
+                local bskFired = (trk.Pre.bsk_spent == 0 && post.bsk_spent == 1);
+                // Do NOT judge Step-1 completion solely by net AP delta: a stationary 4-AP kill with a 4-AP Berserk
+                // refund ends with `post.ap == trk.Pre.ap` (e.g. 9 -> 9), and 0-AP Quick Hands / free skills also have
+                // zero net AP delta. Trust explicit execution confirmation, kill/Berserk events, fatigue, or movement.
+                local step1Ok = (trk.ModeUsed == "planb_cover_pull")
+                    ? didMoveOk
+                    : (trk.Executed || didMoveOk || s1Dead || bskFired || post.ap != trk.Pre.ap || post.fat != trk.Pre.fat);
                 if (step1Ok)
                 {
                     qFu.Step1PreAp <- trk.Pre.ap;
                     qFu.Step1PostAp <- post.ap;
                     qFu.Step1ObsApDelta <- post.ap - trk.Pre.ap;
                     qFu.Step1PostFat <- post.fat;
-                    local s1Dead = (trk.Pre.tgt_alive == 1 && (post.tgt_alive == 0 || post.tgt_alive == -1));
                     qFu.Step1Killed <- s1Dead ? 1 : 0;
                     qFu.Step1KilledID <- s1Dead
                         ? (trk.ActTgtId >= 0 ? trk.ActTgtId : ((trk.Cmd != null && ("TargetExtID" in trk.Cmd)) ? trk.Cmd.TargetExtID : -1))
                         : -1;
-                    qFu.BerserkFired <- (trk.Pre.bsk_spent == 0 && post.bsk_spent == 1) ? 1 : 0;
+                    qFu.BerserkFired <- bskFired ? 1 : 0;
                     pbStPost.PlanBFollowUp = qFu;
                 }
                 else
                 {
                     ++::BGP.Autopilot.Frontline.Perf.PlanBFollowUpDrops;
-                    ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "followup_dropped", qFu.Cmd, "", -1, -1, -1, "step1_no_progress[pre_ap=" + trk.Pre.ap + ",post_ap=" + post.ap + "]");
+                    ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "followup_dropped", qFu.Cmd, "", -1, -1, -1,
+                        "step1_no_progress[pre_ap=" + trk.Pre.ap + ",post_ap=" + post.ap
+                        + ",exec=" + (trk.Executed ? 1 : 0) + ",kill=" + (s1Dead ? 1 : 0) + ",bsk=" + (bskFired ? 1 : 0) + "]");
                 }
             }
             local deltas = {
@@ -3687,6 +3696,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (usedR || spentR)
                 {
                     executedRot = true;
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
                     {
@@ -3730,6 +3740,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (usedSw || spentSw)
                 {
                     executedSw = true;
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
                     {
@@ -3767,11 +3778,28 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 local preFatD = _entity.getFatigue();
                 local usedD = net.use(dest);
                 // In Battle Brothers `skill.use()` returns `false` on a missed attack even though AP/Fatigue were spent and the attack executed.
+                // Also recognize target death or Berserk trigger in case a 0-fat 4-AP attack + 4-AP Berserk refund leaves net AP & fatigue unchanged.
                 local spentD = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
                     && (_entity.getActionPoints() < preApD || _entity.getFatigue() > preFatD);
-                if (usedD || spentD)
+                local killedOrBskD = false;
+                if (this.m.PlanBExecTrack != null)
+                {
+                    local trD = this.m.PlanBExecTrack;
+                    if (trD.Pre.tgt_alive == 1 && (trD.TgtEnt == null || ::MSU.isNull(trD.TgtEnt) || !trD.TgtEnt.isAlive()))
+                        killedOrBskD = true;
+                    if (!killedOrBskD && trD.Pre.bsk_spent == 0 && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                    {
+                        try {
+                            local bskD = _entity.getSkills().getSkillByID("perk.berserk");
+                            if (bskD != null && ("IsSpent" in bskD.m) && bskD.m.IsSpent)
+                                killedOrBskD = true;
+                        } catch (eBskD) {}
+                    }
+                }
+                if (usedD || spentD || killedOrBskD)
                 {
                     executedD = true;
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                     if (isDirectStep) this.m.PlanBExecTrack.Failure = "";
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
@@ -3808,6 +3836,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     && (_entity.getActionPoints() < preApB || _entity.getFatigue() > preFatB);
                 if (usedB || spentB)
                 {
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))
                     {
@@ -3842,6 +3871,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     items.addToBag(offIt);
                     items.payForAction([offIt]);
                     this.getAgent().getIntentions().IsChangingWeapons = true;
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                 }
             }
             return true;
@@ -3882,6 +3912,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     items.payForAction(swapList);
                     this.getAgent().getIntentions().IsChangingWeapons = true;
                     equippedOk = true;
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                 }
             }
             if (!equippedOk && step2 == null)
@@ -3974,6 +4005,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local ag = this.getAgent();
                     ag.getIntentions().IsChangingWeapons = true;
                     equippedOkM = true;
+                    if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                     if (isOutOfAmmo)
                     {
                         if ("_autopilot" in _entity.m)
@@ -4156,8 +4188,24 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     // Battle Brothers `attackEntity` returns `false` on miss even when the attack executed and spent AP/Fatigue.
                     local spentS = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
                         && (_entity.getActionPoints() < preApS || _entity.getFatigue() > preFatS);
-                    if (usedS || spentS)
+                    local killedOrBskS = false;
+                    if (this.m.PlanBExecTrack != null)
                     {
+                        local trS = this.m.PlanBExecTrack;
+                        if (trS.Pre.tgt_alive == 1 && (trS.TgtEnt == null || ::MSU.isNull(trS.TgtEnt) || !trS.TgtEnt.isAlive()))
+                            killedOrBskS = true;
+                        if (!killedOrBskS && trS.Pre.bsk_spent == 0 && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
+                        {
+                            try {
+                                local bskS = _entity.getSkills().getSkillByID("perk.berserk");
+                                if (bskS != null && ("IsSpent" in bskS.m) && bskS.m.IsSpent)
+                                    killedOrBskS = true;
+                            } catch (eBskS) {}
+                        }
+                    }
+                    if (usedS || spentS || killedOrBskS)
+                    {
+                        if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                         if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "";
                         local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                         if (agPost != null && !::MSU.isNull(agPost))

@@ -252,7 +252,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         n_reach: 0,
     };
     let a = &b.actors[uid];
-    if a.tile < 0 || max_ap < 2 || a.is_rooted() {
+    if a.tile < 0 || max_ap < 1 || a.is_rooted() {
         return out;
     }
     let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
@@ -313,11 +313,12 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             if nap > max_ap || nfat > avail_fat {
                 continue;
             }
-            // Cannot stop on an occupied ally tile: require >= 2 AP remaining to step off it,
-            // and disallow passing through an ally pinned in hostile ZoC (unless Banshee pass).
+            // Disallow passing through an ally pinned in hostile ZoC (unless Banshee pass).
+            // Do not enforce a fixed 2-AP remainder here because reduced-AP movement states allow 1-AP steps:
+            // let each outgoing neighbor's actual `step_ap` / `step_fat` decide passability while
+            // `pass_ally_tiles` still resets every visited ally tile back to `999` (cannot stop on allies).
             if is_ally_pass
-                && (nap + 2 > max_ap
-                    || (a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, nu as i16, a.side) > 0))
+                && (a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, nu as i16, a.side) > 0)
             {
                 continue;
             }

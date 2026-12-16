@@ -960,6 +960,10 @@ fn test_r10_119_followup_resource_telemetry_contract() {
     assert!(frontline.contains("qFu.BerserkFired <-"));
     assert!(frontline.contains("qFu.Step1Killed <-"));
     assert!(frontline.contains("qFu.Step1KilledID <-"));
+    // Zero-net-AP Step 1 (e.g. stationary 4-AP kill + 4-AP Berserk refund 9->9 AP, or 0-AP Quick Hands swap)
+    // must still promote follow_up using execution/kill/Berserk/fatigue signals instead of raw net AP delta alone.
+    assert!(frontline.contains("Executed = false,"));
+    assert!(frontline.contains("trk.Executed || didMoveOk || s1Dead || bskFired"));
 }
 
 // =============================================================================
@@ -1114,6 +1118,48 @@ fn test_r10_ally_passthrough_pathfinding_and_replays() {
     assert!(
         !rg.reachable[..rg.n_reach].contains(&t_ally),
         "occupied ally tile must NEVER appear in rg.reachable"
+    );
+
+    // 1b. Reduced-AP movement (1 AP per flat step via EFF_INFUSED): same 2-step pass-through route costs
+    //     2 AP / 8 Fat -> MUST be reachable with max_ap=2 (matching max_ap=3), unreachable with max_ap=1,
+    //     and ally tile (6,6) must NEVER become a valid stopping destination at any max_ap!
+    let mut st_1ap = st.clone();
+    st_1ap.actors[ruid].effects |= EFF_INFUSED;
+    let rg_1ap_2 = compute_reachable(&st_1ap, ruid, 2);
+    let rg_1ap_3 = compute_reachable(&st_1ap, ruid, 3);
+    let rg_1ap_1 = compute_reachable(&st_1ap, ruid, 1);
+    assert_eq!(
+        (rg_1ap_2.best_ap[t_dest as usize], rg_1ap_2.best_fat[t_dest as usize]),
+        (2, 8),
+        "1-AP reduced-cost step must pass through unengaged ally (6,6) to reach (7,6) at max_ap=2 (2 AP, 8 Fat)"
+    );
+    assert_eq!(
+        (rg_1ap_3.best_ap[t_dest as usize], rg_1ap_3.best_fat[t_dest as usize]),
+        (2, 8),
+        "max_ap=3 must yield the exact same (2 AP, 8 Fat) as max_ap=2 without fixed +2 AP threshold contradiction"
+    );
+    assert_eq!(
+        rg_1ap_1.best_ap[t_dest as usize], 999,
+        "1 AP is insufficient to cross ally (6,6) AND step onto (7,6)"
+    );
+    for (cap, grid) in [(1, &rg_1ap_1), (2, &rg_1ap_2), (3, &rg_1ap_3)] {
+        assert_eq!(
+            grid.best_ap[t_ally as usize], 999,
+            "occupied ally tile must NEVER be stoppable even under 1-AP reduced cost (max_ap={cap})"
+        );
+        assert!(
+            !grid.reachable[..grid.n_reach].contains(&t_ally),
+            "occupied ally tile must NEVER appear in reachable under 1-AP reduced cost (max_ap={cap})"
+        );
+    }
+    let bp_src = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../rules/perks/mod_bg_unique_perks/autopilot/backline_and_pets.nut"),
+    )
+    .unwrap();
+    assert!(
+        !bp_src.contains("nextAP + 2 > moveAP"),
+        "backline_and_pets.nut must not hardcode a fixed +2 AP remainder for ally pass-through"
     );
 
     // 2. Hostile unit at (6,6) STILL blocks movement completely!

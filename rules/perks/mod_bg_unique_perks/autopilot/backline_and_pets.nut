@@ -109,19 +109,27 @@ foreach (_k, _v in {
         if (startInZoc && !hasFootwork)
             return false;
 
+        local apCosts = _foe.getActionPointCosts();
+        local minStepAP = 2;
+        try {
+            for (local ci = 0; ci < apCosts.len(); ++ci)
+            {
+                if (apCosts[ci] >= 1 && apCosts[ci] < minStepAP)
+                    minStepAP = apCosts[ci];
+            }
+        } catch (eMinAp) { minStepAP = 2; }
         local rawAP = _foe.isTurnDone()
-            ? ::Math.max(2, _foe.getActionPointsMax())
+            ? ::Math.max(minStepAP, _foe.getActionPointsMax())
             : (::Time.getRound() == 1 ? ::Math.max(_foe.getActionPoints(), _foe.getActionPointsMax()) : _foe.getActionPoints());
         local moveAP = (startInZoc && hasFootwork) ? ::Math.max(0, rawAP - 3) : rawAP;
-        if (moveAP < 2)
+        if (moveAP < minStepAP)
             return false;
 
         local hasCharge = fSkills.hasSkill("actives.charge");
-        local maxReachD = (moveAP / 2).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
+        local maxReachD = (moveAP / minStepAP).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
         if (dist > maxReachD || dist > 6)
             return false;
 
-        local apCosts = _foe.getActionPointCosts();
         local lvlDiffCost = _foe.getLevelActionPointCost();
         local maxTrav = 1;
         try { maxTrav = _foe.getMaxTraversibleLevels(); } catch (e) {}
@@ -203,8 +211,8 @@ foreach (_k, _v in {
                 if (nb.Level != cur.Level) sc += lvlDiffCost;
                 local nextAP = curAP + sc;
                 if (nextAP > moveAP) continue;
-                if (nbAllyPass && (nextAP + 2 > moveAP || hasOtherAllyZoc(nb))) continue;
-                local remSteps = ((moveAP - nextAP) / 2).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
+                if (nbAllyPass && hasOtherAllyZoc(nb)) continue;
+                local remSteps = ((moveAP - nextAP) / minStepAP).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
                 if (nb.getDistanceTo(_destTile) > remSteps) continue;
                 if (!(nb.ID in bestCost) || nextAP < bestCost[nb.ID])
                 {
