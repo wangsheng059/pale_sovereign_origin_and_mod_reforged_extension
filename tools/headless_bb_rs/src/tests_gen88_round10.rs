@@ -1162,6 +1162,51 @@ fn test_r10_ally_passthrough_pathfinding_and_replays() {
         "backline_and_pets.nut must not hardcode a fixed +2 AP remainder for ally pass-through"
     );
 
+    // 1c. Low-AP fire-tile escape exception (`policy/candidates/movement.rs`):
+    //     - Standing in fire at (5,6) with `ap=2` + `EFF_INFUSED` (1 AP/step through ally (6,6) -> (7,6)):
+    //       MUST generate `MOVE_RETREAT_KIND (47)` to (7,6) in both unpruned & pruned candidate sets!
+    //     - Same state WITHOUT fire on (5,6) (`ap=2`): MUST NOT unlock generic low-AP movement candidates!
+    //     - Same state WITH fire on (5,6) & `ap=2` WITHOUT `EFF_INFUSED` (path costs 4 AP > 2 AP):
+    //       MUST NOT generate unreachable move candidates (judges by actual path cost)!
+    let mut st_fire2 = st_1ap.clone();
+    let t_start = tile_at(&st_fire2, 5, 6) as usize;
+    let t_w46 = tile_at(&st_fire2, 4, 6) as usize;
+    let t_w47 = tile_at(&st_fire2, 4, 7) as usize;
+    st_fire2.actors[ruid].ap = 2;
+    // Wall off (4,6)/(4,7) on the left of (5,6) so passing through ally (6,6) -> (7,6) is the ONLY escape!
+    std::sync::Arc::make_mut(&mut st_fire2.map).static_blocked[t_w46] = 1;
+    std::sync::Arc::make_mut(&mut st_fire2.map).static_blocked[t_w47] = 1;
+    st_fire2.fire_tile_turns[t_start] = 2;
+    let c_fire2_unp = generate_candidates_unpruned_rs(&st_fire2, ruid);
+    let c_fire2_prn = generate_candidates_rs(&st_fire2, ruid, 32);
+    assert!(
+        c_fire2_unp.iter().any(|c| c.kind == MOVE_RETREAT_KIND && c.dest_tile == t_dest),
+        "standing in fire with 2 AP must emit unpruned fire-escape MOVE_RETREAT_KIND to (7,6) via ally pass-through"
+    );
+    assert!(
+        c_fire2_prn.iter().any(|c| c.kind == MOVE_RETREAT_KIND && c.dest_tile == t_dest),
+        "standing in fire with 2 AP must preserve fire-escape MOVE_RETREAT_KIND in pruned candidates"
+    );
+
+    let mut st_nofire2 = st_fire2.clone();
+    st_nofire2.fire_tile_turns[t_start] = 0;
+    let c_nofire2_unp = generate_candidates_unpruned_rs(&st_nofire2, ruid);
+    assert!(
+        !c_nofire2_unp.iter().any(|c| matches!(c.kind, 15 | 16 | MOVE_ENGAGE_KIND | MOVE_RETREAT_KIND | MOVE_SCREEN_KIND | MOVE_ANTI_CHARGE_KIND | MOVE_OCCUPY_CORPSE_KIND)),
+        "NOT standing in fire with 2 AP must still keep generic low-AP movement locked"
+    );
+
+    let mut st_fire2_unreach = st.clone();
+    st_fire2_unreach.actors[ruid].ap = 2;
+    std::sync::Arc::make_mut(&mut st_fire2_unreach.map).static_blocked[t_w46] = 1;
+    std::sync::Arc::make_mut(&mut st_fire2_unreach.map).static_blocked[t_w47] = 1;
+    st_fire2_unreach.fire_tile_turns[t_start] = 2;
+    let c_fire2_unreach = generate_candidates_unpruned_rs(&st_fire2_unreach, ruid);
+    assert!(
+        !c_fire2_unreach.iter().any(|c| c.kind == MOVE_RETREAT_KIND && c.dest_tile == t_dest),
+        "standing in fire with 2 AP when pass-through path costs 4 AP must NOT emit unreachable (7,6)"
+    );
+
     // 2. Hostile unit at (6,6) STILL blocks movement completely!
     let foe_blk = r10_actor(201, 1, 6, 6);
     let (st_e, ruid_e, _) = parse_live_public_json_with_skill_maps(

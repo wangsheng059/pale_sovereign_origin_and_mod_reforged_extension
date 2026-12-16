@@ -1712,5 +1712,57 @@ pub(super) fn add_movement_actions(
                 oc_picked.push(t);
             }
         }
+    } else if standing_in_fire && my_zoc == 0 && !a.is_rooted() && a.ap >= 1 {
+        // Low-AP (`1..=3 AP`) exception strictly for evacuating an active fire tile:
+        // let `compute_reachable` judge actual path AP/fatigue cost (including 1-AP reduced-cost
+        // stepping and ally pass-through), without unlocking generic low-AP moves or inflating K.
+        let rg = compute_reachable(b, uid, a.ap);
+        let cur_lvl = b.map.levels[a.tile as usize];
+        let mut safe_fire_ret: Vec<(f32, i16)> = Vec::new();
+        let mut zoc_fire_ret: Vec<(f32, i16)> = Vec::new();
+        for ri in 0..rg.n_reach {
+            let t = rg.reachable[ri];
+            let tu = t as usize;
+            if t == a.tile || b.fire_tile_turns[tu] > 0 {
+                continue;
+            }
+            let dz = zoc_count_at(b, t, side);
+            if dz > 0 && (a.is_ranged() || a.is_chief() || (!a.has_shield() && dz > 1) || dz > 2) {
+                continue;
+            }
+            let t_lvl = b.map.levels[tu];
+            let mv_ap = rg.best_ap[tu];
+            let mut nm = 99i32;
+            for &fi in foes {
+                nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile));
+            }
+            let sc = 26.0
+                + ((t_lvl - cur_lvl) as f32) * 10.0
+                - (mv_ap as f32) * 0.8
+                - (dz as f32) * 12.0
+                + if a.is_ranged() || a.is_chief() { ((nm - min_foe_d).clamp(-2, 3) as f32) * 3.0 } else { 0.0 };
+            if dz == 0 {
+                safe_fire_ret.push((sc, t));
+            } else {
+                zoc_fire_ret.push((sc, t));
+            }
+        }
+        let chosen = if !safe_fire_ret.is_empty() { &mut safe_fire_ret } else { &mut zoc_fire_ret };
+        chosen.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
+        let mut n_ret = 0usize;
+        for &(_, t) in chosen.iter() {
+            if n_ret >= 2 { break; }
+            push_cand_dedup(
+                alts,
+                CandidateAction {
+                    kind: MOVE_RETREAT_KIND,
+                    slot_idx: -1,
+                    dest_tile: t,
+                    target_uid: -1,
+                    prio_q: 84 - (n_ret as i16) * 6,
+                },
+            );
+            n_ret += 1;
+        }
     }
 }

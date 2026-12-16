@@ -316,7 +316,8 @@ pub(super) fn add_mentor_actions(
     }
     // Close-Quarters Emergency Retreat (`47`) & Safe Frontline Follow-Up (`15`) for Mentor using TRUE
     // enemy next-turn reachability (`RangedPinThreatMap`) + 2-tile polearm checks rather than raw `tile_dist <= 2/4`!
-    if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
+    let mentor_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
+    if my_zoc == 0 && !a.is_rooted() && (a.ap >= 2 || (mentor_in_fire && a.ap >= 1)) {
         let mentor_tm = crate::policy::RangedPinThreatMap::compute(b, uid, foes);
         let tile_has_reach2_or_adj = |tile: i16| -> bool {
             for &fi in foes {
@@ -360,7 +361,7 @@ pub(super) fn add_mentor_actions(
         let cur_true_danger = cur_pin_w > 0.0 || cur_reach2_or_adj;
         let cur_front_d = front_melee_dist(a.tile);
 
-        if cur_true_danger {
+        if cur_true_danger || mentor_in_fire {
             let rg_m = compute_reachable(b, uid, a.ap.min(6));
             let mut m_ret: Vec<(f32, i16)> = Vec::new();
             for ri in 0..rg_m.n_reach {
@@ -368,21 +369,29 @@ pub(super) fn add_mentor_actions(
                 if t == a.tile || zoc_count_at(b, t, side) > 0 {
                     continue;
                 }
-                let dst_pin_w = mentor_tm.weighted_penalty(t);
-                let dst_r2 = tile_has_reach2_or_adj(t);
-                if dst_r2 || dst_pin_w >= cur_pin_w.max(0.01) && cur_pin_w > 0.0 {
+                if mentor_in_fire && b.fire_tile_turns[t as usize] > 0 {
                     continue;
                 }
-                if cur_pin_w <= 0.0 && dst_pin_w > 0.0 {
+                let dst_pin_w = mentor_tm.weighted_penalty(t);
+                let dst_r2 = tile_has_reach2_or_adj(t);
+                if !mentor_in_fire {
+                    if dst_r2 || dst_pin_w >= cur_pin_w.max(0.01) && cur_pin_w > 0.0 {
+                        continue;
+                    }
+                    if cur_pin_w <= 0.0 && dst_pin_w > 0.0 {
+                        continue;
+                    }
+                } else if dst_r2 {
                     continue;
                 }
                 let f_d = front_melee_dist(t);
-                if cur_front_d < 99 && f_d > 5 && f_d > cur_front_d + 1 {
+                if !mentor_in_fire && cur_front_d < 99 && f_d > 5 && f_d > cur_front_d + 1 {
                     continue;
                 }
                 let fire_pen_m = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                 let coh_pen_m = if f_d < 99 { ((f_d - 3).max(0) as f32) * 12.0 } else { 0.0 };
-                let sc = (cur_pin_w - dst_pin_w).max(0.0) * 1.5
+                let sc = (if mentor_in_fire { 26.0 } else { 0.0 })
+                    + (cur_pin_w - dst_pin_w).max(0.0) * 1.5
                     + if !dst_r2 && cur_reach2_or_adj { 24.0 } else { 0.0 }
                     + (b.map.levels[t as usize] as f32) * 5.0
                     - coh_pen_m
@@ -391,7 +400,7 @@ pub(super) fn add_mentor_actions(
                 m_ret.push((sc, t));
             }
             push_top_tiles(alts, &mut m_ret, 2, MOVE_RETREAT_KIND, 93, 7);
-        } else if cur_front_d < 99 && cur_front_d >= 4 {
+        } else if a.ap >= 2 && cur_front_d < 99 && cur_front_d >= 4 {
             // Safe Mentor frontline follow-up: stay 2-3 hexes behind our melee line when no enemy can reach us!
             let rg_f = compute_reachable(b, uid, a.ap.min(6));
             let mut m_fol: Vec<(f32, i16)> = Vec::new();
