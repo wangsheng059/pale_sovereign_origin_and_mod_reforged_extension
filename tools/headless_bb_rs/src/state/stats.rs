@@ -77,7 +77,9 @@ impl FlatActor {
             let fat_red = (2 * i16::from(self.gods_gaze_new_move_stacks)).min((min_mv_fat - 1).max(0));
             base_fat = (base_fat - fat_red).max(1);
         }
-        let elev_fat = if dl_abs > 0 { if has_pf { 2 } else { 4 } } else { 0 };
+        // Vanilla/Reforged `actor.nut:2466-2475`: Pathfinder zeroes `LevelActionPointCost` and halves terrain
+        // `FatigueCosts`, but NEVER reduces `LevelFatigueCost` (default 4 on any elevation step, up or down).
+        let elev_fat = if dl_abs > 0 { i16::from(self.level_fat_cost) } else { 0 };
         let mut step_fat = if self.uses_fatigue() { base_fat + elev_fat } else { 0 };
         if (self.effects & EFF_SPRINT) != 0 && self.uses_fatigue() {
             step_fat = (step_fat * 3 + 1) / 2;

@@ -92,6 +92,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
     b.actors[uid].quick_hands_spent = 0;
+    b.actors[uid].live_qhs_at_root = 0;
+    b.actors[uid].sim_swapped_in_turn = 0;
     b.actors[uid].live_step_floor = i8::MIN;
     b.actors[uid].night_vision_spent = false;
     // Live affordability describes the captured turn only.

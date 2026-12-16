@@ -6,7 +6,7 @@ use crate::combat::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
     clear_cover_ally_link, consume_free_item_swap, consume_offhand_training_if_active,
     flush_pending_death_bursts, is_grave_chill_valid, on_actor_killed,
-    on_actor_used_active_skill, on_non_free_skill_executed, quick_hands_swap_ap,
+    on_actor_used_active_skill, on_non_free_skill_executed,
     try_apply_grave_chill,
 };
 use crate::hex::{has_los, zoc_count_at};
@@ -297,21 +297,7 @@ impl BombAction {
             return None;
         }
         let ssid = bomb_ssid_from_sub(sub);
-        let sw_ap = quick_hands_swap_ap(a, false, false);
-        let def_fat = if sub == BOMB_SUB_GRAVE_CHILL && a.perks & PERK_MAST_THROWING != 0 {
-            15
-        } else {
-            20
-        };
-        let (mut ap_c, fat_c) = a.adjust_dynamic_skill_ap_fat(None, ssid, 5, def_fat);
-        if (a.perks2 & PERK2_OFFHAND_TRAINING) != 0
-            && a.offhand_train_spent == 0
-            && !a.is_2h()
-            && !a.has_shield()
-            && (a.bag_bomb_light_mask & bit) != 0
-        {
-            ap_c = 0;
-        }
+        let (sw_ap, ap_c, fat_c) = a.bag_bomb_ap_fat(sub, bit, ssid);
         if a.ap < sw_ap + ap_c || (a.uses_fatigue() && a.fat + fat_c > a.fat_max) {
             return None;
         }
@@ -443,6 +429,8 @@ fn execute_throw_bomb_action_rs(
     if in_bag {
         if sw_ap == 0 {
             consume_free_item_swap(&mut b.actors[uid], false, false);
+        } else {
+            b.actors[uid].sim_swapped_in_turn = 1;
         }
         b.actors[uid].deep_cuts_target_uid = -1;
     }

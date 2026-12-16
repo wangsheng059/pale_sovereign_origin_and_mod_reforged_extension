@@ -381,7 +381,7 @@ impl LiveActorSkillMap {
             28 => "actives.pale_weaken".to_string(),
             29 => self.slot_sid_for_ssids(a, &[SSID_NECRO_INFUSION]).unwrap_or_else(|| "actives.bgp_necro_infusion".to_string()),
             30 => self.slot_sid_for_ssids(a, &[SSID_POSSESS_UNDEAD]).unwrap_or_else(|| "actives.possess_undead".to_string()),
-            31 => "actives.bgp_necro_flesh_reforge".to_string(),
+            31 => self.slot_sid_for_ssids(a, &[SSID_FLESH_REFORGE]).unwrap_or_else(|| "actives.bgp_necro_flesh_reforge".to_string()),
             32 => self.slot_sid_for_ssids(a, &[SSID_SHIELD_BASH]).unwrap_or_else(|| "actives.rf_shield_bash".to_string()),
             33 => self.slot_sid_for_ssids(a, &[SSID_SPLIT_SHIELD]).unwrap_or_else(|| "actives.split_shield".to_string()),
             34 => self
@@ -979,11 +979,14 @@ impl FlatActor {
 
     /// Root-only live usability guard: returns true iff the live client explicitly reported (`SSLOT_FL_LIVE_CHECKED`)
     /// that `ssid` is NOT usable/affordable at the unmodified root state (prevents `PlanBFb` rejections!).
+    /// Distinguishes a snapshot that already arrived with `quick_hands_spent == 1` (`live_qhs_at_root`)
+    /// from a NEW item swap performed inside search (`quick_hands_spent != live_qhs_at_root || sim_swapped_in_turn != 0`).
     #[inline]
     pub fn is_live_slot_root_unusable(&self, ssid: u8) -> bool {
         if (self.flags2 & FL2_LIVE_SKILLS) == 0
             || self.used_skill != 0
-            || self.quick_hands_spent != 0
+            || self.quick_hands_spent != self.live_qhs_at_root
+            || self.sim_swapped_in_turn != 0
             || self.tiles_moved != (self.live_tiles_moved_at_root as i8)
         {
             return false;
@@ -1000,13 +1003,163 @@ impl FlatActor {
     pub fn is_live_slot_idx_root_unusable(&self, idx: usize) -> bool {
         if (self.flags2 & FL2_LIVE_SKILLS) == 0
             || self.used_skill != 0
-            || self.quick_hands_spent != 0
+            || self.quick_hands_spent != self.live_qhs_at_root
+            || self.sim_swapped_in_turn != 0
             || self.tiles_moved != (self.live_tiles_moved_at_root as i8)
             || idx >= (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS)
         {
             return false;
         }
         self.live_slot_blocked(&self.skill_slots[idx])
+    }
+
+    /// Signature of multiplicative fatigue modifiers (`Worn Down`, `Decisive 2+`, `Tempo`) for `#117`.
+    #[inline]
+    pub fn current_necro_fat_sig(&self) -> u8 {
+        let mut sig = 0u8;
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 {
+            sig |= 1;
+        }
+        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 2 {
+            sig |= 2;
+        }
+        if self.is_tempo_enabled() {
+            sig |= (self.tempo_fat_stacks.min(15)) << 2;
+        }
+        sig
+    }
+
+    #[inline]
+    fn necro_fat_mult_from_sig(sig: u8) -> f32 {
+        let mut mult = 1.0f32;
+        if (sig & 2) != 0 {
+            mult *= 0.85;
+        }
+        let tst = (sig >> 2) & 15;
+        if tst > 0 {
+            mult *= (1.0 - 0.05 * (tst as f32)).max(0.0);
+        }
+        if (sig & 1) != 0 {
+            mult *= 1.1;
+        }
+        mult
+    }
+
+    /// `#117`: Single-pass final fatigue resolution for Raise Undead (`quote_bit=1`), Possess (`quote_bit=2`),
+    /// and Flesh Reforge (`quote_bit=4`). Never double-applies `Worn Down` or flat `skill_fat_add` onto
+    /// client `getFatigueCost()` quotes; if state changes mid-search, recovers raw base and recomputes ONCE.
+    #[inline]
+    pub fn necro_spell_ap_fat(&self, ssid: u8, quote_bit: u8, field_ap: i8, field_fat: i8) -> (i16, i16) {
+        if (self.flags2 & FL2_LIVE_SKILLS) != 0 {
+            if let Some(si) = self.find_skill_slot_idx(ssid) {
+                if (self.skill_slots[si].flags & SSLOT_FL_LIVE_CHECKED) != 0 {
+                    return self.slot_ap_fat_by_idx(si);
+                }
+            }
+        }
+        let ap = i16::from(field_ap).clamp(1, 9);
+        if !self.uses_fatigue() {
+            return (ap, 0);
+        }
+        let raw_q = i16::from(field_fat).max(0);
+        if (self.live_necro_quotes & quote_bit) != 0 {
+            let cur_sig = self.current_necro_fat_sig();
+            if cur_sig == self.root_necro_fat_sig && self.skill_fat_add == self.root_necro_fat_add {
+                return (ap, raw_q);
+            }
+            let root_mult = Self::necro_fat_mult_from_sig(self.root_necro_fat_sig).max(0.1);
+            let est_base = (((raw_q - i16::from(self.root_necro_fat_add)).max(0) as f32) / root_mult)
+                .round()
+                .max(0.0) as i16;
+            return (ap, self.active_skill_fat_cost(est_base));
+        }
+        (ap, self.active_skill_fat_cost(raw_q))
+    }
+
+    /// Unified bag Throw Net cost `(swap_ap, skill_ap, skill_fat)`: prefers exact live client quote `bagNetC`
+    /// at unmodified root, otherwise applies exact Reforged rules (`25` base fat, `19` with Throwing Mastery,
+    /// `quick_hands_swap_ap` strictly for `PERK_QUICK_HANDS`, and `perk.rf_offhand_training` 0 AP for light net).
+    #[inline]
+    pub fn bag_net_ap_fat(&self) -> (i16, i16, i16) {
+        let unmodified_root = self.used_skill == 0
+            && self.sim_swapped_in_turn == 0
+            && self.quick_hands_spent == self.live_qhs_at_root;
+        if unmodified_root && self.bag_net_cost[0] >= 0 {
+            let sw = i16::from(self.bag_net_cost[0]);
+            let ap = i16::from(self.bag_net_cost[1]);
+            let fat = if self.uses_fatigue() { i16::from(self.bag_net_cost[2]) } else { 0 };
+            return (sw, ap, fat);
+        }
+        let sw_ap = crate::combat::quick_hands_swap_ap(self, false, false);
+        let base_fat = if (self.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
+        let (mut net_ap, mut net_fat) =
+            self.adjust_dynamic_skill_ap_fat(None, SSID_THROW_NET, 5, base_fat);
+        if (self.perks2 & PERK2_OFFHAND_TRAINING) != 0
+            && self.offhand_train_spent == 0
+            && self.bag_net_light != 0
+            && !self.is_2h()
+            && !self.has_shield()
+        {
+            net_ap = 0;
+        }
+        if !self.uses_fatigue() {
+            net_fat = 0;
+        }
+        (sw_ap, net_ap, net_fat)
+    }
+
+    /// Unified bag Disarm (whip) cost `(swap_ap, skill_ap, skill_fat)`: prefers exact live client quote `bagDisC`
+    /// at unmodified root, otherwise applies exact Reforged rules (`30` base fat, `23` with Cleaver Mastery).
+    #[inline]
+    pub fn bag_disarm_ap_fat(&self) -> (i16, i16, i16) {
+        let unmodified_root = self.used_skill == 0
+            && self.sim_swapped_in_turn == 0
+            && self.quick_hands_spent == self.live_qhs_at_root;
+        if unmodified_root && self.bag_dis_cost[0] >= 0 {
+            let sw = i16::from(self.bag_dis_cost[0]);
+            let ap = i16::from(self.bag_dis_cost[1]);
+            let fat = if self.uses_fatigue() { i16::from(self.bag_dis_cost[2]) } else { 0 };
+            return (sw, ap, fat);
+        }
+        let sw_ap = crate::combat::quick_hands_swap_ap(self, false, false);
+        let base_fat = if (self.perks & PERK_MAST_CLEAVER) != 0 { 23 } else { 30 };
+        let (dis_ap, mut dis_fat) =
+            self.adjust_dynamic_skill_ap_fat(None, SSID_DISARM, 5, base_fat);
+        if !self.uses_fatigue() {
+            dis_fat = 0;
+        }
+        (sw_ap, dis_ap, dis_fat)
+    }
+
+    /// Unified bag hand-thrown bomb cost `(swap_ap, skill_ap, skill_fat)`: prefers exact live client quote `bagBombC`
+    /// at unmodified root, otherwise applies exact Reforged rules (`20` base fat, `15` for Grave Chill + Throwing Mastery).
+    #[inline]
+    pub fn bag_bomb_ap_fat(&self, sub: i16, bit: u8, ssid: u8) -> (i16, i16, i16) {
+        let unmodified_root = self.used_skill == 0
+            && self.sim_swapped_in_turn == 0
+            && self.quick_hands_spent == self.live_qhs_at_root;
+        if unmodified_root && self.bag_bomb_cost[0] >= 0 && sub != BOMB_SUB_GRAVE_CHILL {
+            let sw = i16::from(self.bag_bomb_cost[0]);
+            let ap = i16::from(self.bag_bomb_cost[1]);
+            let fat = if self.uses_fatigue() { i16::from(self.bag_bomb_cost[2]) } else { 0 };
+            return (sw, ap, fat);
+        }
+        let sw_ap = crate::combat::quick_hands_swap_ap(self, false, false);
+        let def_fat = if sub == BOMB_SUB_GRAVE_CHILL && (self.perks & PERK_MAST_THROWING) != 0 {
+            15
+        } else {
+            20
+        };
+        let (mut ap_c, fat_c) = self.adjust_dynamic_skill_ap_fat(None, ssid, 5, def_fat);
+        if (self.perks2 & PERK2_OFFHAND_TRAINING) != 0
+            && self.offhand_train_spent == 0
+            && !self.is_2h()
+            && !self.has_shield()
+            && (self.bag_bomb_light_mask & bit) != 0
+        {
+            ap_c = 0;
+        }
+        (sw_ap, ap_c, fat_c)
     }
 
     #[inline]

@@ -125,9 +125,11 @@ pub(super) fn try_mentor_skills(
     {
         let is_bgp = (a.skills & SK_BGP_RAISE) != 0;
         let (r_ap, r_fat, r_rng) = if is_bgp {
-            (a.raise_ap as i16, a.active_skill_fat_cost(a.raise_fat as i16), a.raise_range as i32)
+            let (ra, rf) = a.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, a.raise_ap, a.raise_fat);
+            (ra, rf, a.raise_range as i32)
         } else {
-            (5i16, a.active_skill_fat_cost(20), 9i32)
+            let (ra, rf) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 5, 20);
+            (ra, rf, 9i32)
         };
         if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
             let mut best_rt: i16 = -1;
@@ -196,15 +198,19 @@ pub(super) fn try_mentor_skills(
         }
     }
 
-    // 5f. Pale Mentor: Flesh Reforge (uses exact per-actor reforge_ap/reforge_fat/reforge_range: 4/15/5 base or 3/11/5 mastered!
-    // REQUIRES corpse on/adjacent to target! 1st graft = Bone Armor & Thorns, 2nd graft = Tendon; NEVER heals HP or repairs regular armor!)
-    let rf_ap = (a.reforge_ap as i16).clamp(1, 9);
-    let rf_fat = a.active_skill_fat_cost((a.reforge_fat as i16).max(0));
+    // 5f. Pale Mentor: Flesh Reforge (single-pass cost `#117` + live `skTgtOk` guard `#118`)
+    let rf_slot_opt = a.find_skill_slot_idx(SSID_FLESH_REFORGE);
+    let (rf_ap, rf_fat) = a.necro_spell_ap_fat(SSID_FLESH_REFORGE, 4, a.reforge_ap, a.reforge_fat);
     let rf_rng = (a.reforge_range as i32).max(1);
-    if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= rf_ap && (!a.uses_fatigue() || a.fat + rf_fat <= a.fat_max) {
+    if (a.skills & SK_FLESH_REFORGE) != 0
+        && !a.is_live_slot_root_unusable(SSID_FLESH_REFORGE)
+        && a.ap >= rf_ap
+        && (!a.uses_fatigue() || a.fat + rf_fat <= a.fat_max)
+    {
         let mut best_ht: Option<usize> = None;
         let mut best_sc = -1.0f32;
         for i in 0..b.n_actors {
+            if !b.is_root_skill_target_ok(uid, rf_slot_opt, SSID_FLESH_REFORGE, i) { continue; }
             let al = &b.actors[i];
             if !al.alive() || al.side != side || !al.is_undead() || al.is_summon() { continue; }
             if b.map.tile_dist(a.tile, al.tile) > rf_rng { continue; }
@@ -244,10 +250,13 @@ pub(super) fn try_mentor_skills(
     let (inf_ap_s, inf_fat_s) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
     let (inf_rmin_s, inf_rmax_s) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
     let can_inf_now = (a.skills & SK_INFUSE) != 0 && a.ap >= inf_ap_s && (!a.uses_fatigue() || a.fat + inf_fat_s <= a.fat_max);
-    let pos_ap_s = (a.possess_ap as i16).clamp(1, 9);
-    let pos_fat_s = a.active_skill_fat_cost((a.possess_fat as i16).max(0));
+    let pos_slot_opt = a.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
+    let (pos_ap_s, pos_fat_s) = a.necro_spell_ap_fat(SSID_POSSESS_UNDEAD, 2, a.possess_ap, a.possess_fat);
     let pos_rng_s = (a.possess_range as i32).max(1);
-    let can_pos_now = (a.skills & SK_POSSESS) != 0 && a.ap >= pos_ap_s && (!a.uses_fatigue() || a.fat + pos_fat_s <= a.fat_max);
+    let can_pos_now = (a.skills & SK_POSSESS) != 0
+        && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
+        && a.ap >= pos_ap_s
+        && (!a.uses_fatigue() || a.fat + pos_fat_s <= a.fat_max);
     if can_inf_now || can_pos_now {
         let mut best_inf: Option<usize> = None;
         let mut best_inf_sc = 0.0f32;
@@ -274,7 +283,12 @@ pub(super) fn try_mentor_skills(
                     best_inf = Some(i);
                 }
             }
-            if can_pos_now && d_al <= pos_rng_s && al.possessed_turns == 0 && (al.effects & EFF_POSSESSED) == 0 {
+            if can_pos_now
+                && b.is_root_skill_target_ok(uid, pos_slot_opt, SSID_POSSESS_UNDEAD, i)
+                && d_al <= pos_rng_s
+                && al.possessed_turns == 0
+                && (al.effects & EFF_POSSESSED) == 0
+            {
                 let sc = base_dps * 1.15 + if al_ed <= 2 { 30.0 } else { 0.0 } + if al.is_lich() { 25.0 } else { 0.0 };
                 if sc > best_pos_sc {
                     best_pos_sc = sc;

@@ -199,7 +199,19 @@ pub struct FlatActor {
     pub n_bag_weapons: u8,
     pub mv_ap: [u8; 3],
     pub mv_fat: [u8; 3],
+    pub level_fat_cost: u8,
     pub live_tiles_moved_at_root: u8,
+    pub live_qhs_at_root: u8,
+    pub sim_swapped_in_turn: u8,
+    /// Optional live client bag-action cost quotes `[swap_ap, skill_ap, skill_fat]` (`[0] == -1` when absent).
+    pub bag_net_cost: [i8; 3],
+    pub bag_dis_cost: [i8; 3],
+    pub bag_bomb_cost: [i8; 3],
+    /// #117: Bitmask of final client-quoted necro spell fatigue fields (`1=rFat, 2=posFat, 4=rfFat`)
+    /// plus captured root fatigue modifier state (`root_necro_fat_sig`, `root_necro_fat_add`).
+    pub live_necro_quotes: u8,
+    pub root_necro_fat_sig: u8,
+    pub root_necro_fat_add: i8,
     /// Standing tile of the current activation's live movement-skill prices, or -1 after expiry.
     pub live_step_tile: i16,
     pub live_spear_zero_baked: u8,
@@ -569,7 +581,16 @@ impl Default for FlatActor {
             n_bag_weapons: 0,
             mv_ap: [2, 3, 4],
             mv_fat: [4, 6, 14],
+            level_fat_cost: 4,
             live_tiles_moved_at_root: 0,
+            live_qhs_at_root: 0,
+            sim_swapped_in_turn: 0,
+            bag_net_cost: [-1, -1, -1],
+            bag_dis_cost: [-1, -1, -1],
+            bag_bomb_cost: [-1, -1, -1],
+            live_necro_quotes: 0,
+            root_necro_fat_sig: 0,
+            root_necro_fat_add: 0,
             live_step_tile: -1,
             live_spear_zero_baked: 0,
             pos_buff_state: 0,
@@ -1055,8 +1076,8 @@ impl PetSpawnProfile {
             brav: 40,
             dmg_min: 20,
             dmg_max: 35,
-            pri_ap: 3,
-            pri_fat: 6,
+            pri_ap: 5,
+            pri_fat: 10,
             pri_max_r: 1,
             sh_mdef: 0,
             pflags: PFLAG_BEAST,
@@ -1067,29 +1088,33 @@ impl PetSpawnProfile {
             PetTemplateKind::Wardog => {}
             PetTemplateKind::ArmoredWardog => {
                 p.body_arm = 40;
+                p.fat_max = 125;
+                p.init = 125;
             }
             PetTemplateKind::HeavyWardog => {
                 p.body_arm = 70;
+                p.fat_max = 115;
+                p.init = 115;
             }
             PetTemplateKind::Warhound => {
-                p.hp = 70; p.hp_max = 70; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
-                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40;
+                p.hp = 70; p.hp_max = 70; p.ap_max = 11; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
+                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40; p.pri_ap = 5; p.pri_fat = 10;
             }
             PetTemplateKind::ArmoredWarhound => {
-                p.hp = 70; p.hp_max = 70; p.body_arm = 40; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
-                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40;
+                p.hp = 70; p.hp_max = 70; p.ap_max = 11; p.body_arm = 40; p.fat_max = 135; p.msk = 55; p.mdef = 20; p.rdef = 20;
+                p.init = 105; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40; p.pri_ap = 5; p.pri_fat = 10;
             }
             PetTemplateKind::HeavyWarhound => {
-                p.hp = 70; p.hp_max = 70; p.body_arm = 70; p.fat_max = 140; p.msk = 55; p.mdef = 20; p.rdef = 20;
-                p.init = 110; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40;
+                p.hp = 70; p.hp_max = 70; p.ap_max = 11; p.body_arm = 70; p.fat_max = 125; p.msk = 55; p.mdef = 20; p.rdef = 20;
+                p.init = 95; p.brav = 50; p.dmg_min = 25; p.dmg_max = 40; p.pri_ap = 5; p.pri_fat = 10;
             }
             PetTemplateKind::Warwolf => {
                 p.hp = 90; p.hp_max = 90; p.fat_max = 150; p.msk = 65; p.mdef = 25; p.rdef = 25;
-                p.init = 135; p.brav = 60; p.dmg_min = 30; p.dmg_max = 50;
+                p.init = 135; p.brav = 60; p.dmg_min = 30; p.dmg_max = 50; p.pri_ap = 5; p.pri_fat = 10;
             }
             PetTemplateKind::Direwolf => {
-                p.hp = 130; p.hp_max = 130; p.fat_max = 180; p.msk = 60; p.mdef = 10; p.rdef = 10;
-                p.init = 150; p.brav = 50; p.dmg_min = 30; p.dmg_max = 50; p.pri_ap = 4; p.pri_fat = 8;
+                p.hp = 130; p.hp_max = 130; p.body_arm = 30; p.head_arm = 30; p.fat_max = 180; p.msk = 60; p.mdef = 10; p.rdef = 10;
+                p.init = 150; p.brav = 50; p.dmg_min = 30; p.dmg_max = 50; p.pri_ap = 4; p.pri_fat = 6;
                 p.pflags = PFLAG_BEAST | PFLAG_PATHFINDER;
             }
             PetTemplateKind::Hyena => {

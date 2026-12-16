@@ -551,22 +551,44 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                     }
                     local priSA = null;
+                    local saSkillDiag = "";
                     if (hasExactSid)
                     {
                         local exactSA = sks.getSkillByID(cmd.SkillID);
-                        if (exactSA != null && !exactSA.isHidden() && exactSA.isUsable())
-                            priSA = exactSA;
+                        if (exactSA == null)
+                            saSkillDiag = "step_attack_skill_unusable:" + cmd.SkillID + "[found=0,h=0,u=0,a=0]";
                         else
-                            rejectReason = "step_attack_skill_unusable:" + cmd.SkillID;
+                        {
+                            local saH = exactSA.isHidden() ? 1 : 0;
+                            local saU = exactSA.isUsable() ? 1 : 0;
+                            local saA = exactSA.isAffordable() ? 1 : 0;
+                            if (saH == 0 && saU == 1 && saA == 1)
+                                priSA = exactSA;
+                            else
+                                saSkillDiag = "step_attack_skill_unusable:" + cmd.SkillID + "[found=1,h=" + saH + ",u=" + saU + ",a=" + saA + "]";
+                        }
                     }
                     else
                     {
                         priSA = F.primaryRolloutSkill(_entity);
+                        if (priSA == null)
+                            saSkillDiag = "step_attack_skill_unusable:primary[found=0,h=0,u=0,a=0]";
+                        else
+                        {
+                            local saH2 = priSA.isHidden() ? 1 : 0;
+                            local saU2 = priSA.isUsable() ? 1 : 0;
+                            local saA2 = priSA.isAffordable() ? 1 : 0;
+                            if (saH2 != 0 || saU2 == 0 || saA2 == 0)
+                            {
+                                saSkillDiag = "step_attack_skill_unusable:" + priSA.getID() + "[found=1,h=" + saH2 + ",u=" + saU2 + ",a=" + saA2 + "]";
+                                priSA = null;
+                            }
+                        }
                     }
                     if (destTileSA == null) rejectReason = "step_destination_invalid";
                     else if (!destTileSA.IsDiscovered) rejectReason = "step_destination_undiscovered";
                     else if (tgtActorSA == null || !tgtActorSA.isPlacedOnMap()) rejectReason = "step_target_missing";
-                    else if (priSA == null || priSA.isHidden() || !priSA.isUsable()) rejectReason = "step_attack_skill_unusable";
+                    else if (priSA == null) rejectReason = (saSkillDiag != "" ? saSkillDiag : "step_attack_skill_unusable[found=0,h=0,u=0,a=0]");
                     else
                     {
                         local tTileSA = tgtActorSA.getTile();
@@ -2444,11 +2466,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local threat = F.assessBacklineThreat(_entity, info);
                     local curArch = F.nearestEnemyArcherDist(myTile, info.Enemies);
                     local isGoblinPoisoned = _entity.getSkills().hasSkill("effects.goblin_poison");
-                    local lowHpSniper = (_entity.getHitpointsPct() < 0.72 || (isGoblinPoisoned && _entity.getHitpointsPct() < 0.82))
+                    local lowHpSniper = (_entity.getHitpointsPct() < 0.58 || (isGoblinPoisoned && _entity.getHitpointsPct() < 0.70))
                         && info.EnemyProjectileRanged >= 2.0
                         && curArch <= (info.EnemyProjectileRanged >= 5.0 ? 9 : 7);
                     local deepVolleyZone = (info.EnemyProjectileRanged >= 10.0 && curArch <= 6)
-                        || (info.EnemyProjectileRanged >= 4.0 && curArch <= 5)
+                        || (info.EnemyProjectileRanged >= 5.0 && curArch <= 5)
                         || (info.EnemyProjectileRanged >= 5.0 && curArch <= 7 && !F.hasRangedCoverAt(myTile, _entity, info.Enemies, 8));
                     // Threat-tiered Mentor kiting priority:
                     // - Urgent high melee threat (dist <= 2, swarm, or fragile/hurt) OR Mentor HP < 55% (or goblin-poisoned < 78%) inside sniper range:
@@ -3529,9 +3551,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             {
                 local step1Ok = (trk.ModeUsed == "planb_cover_pull") ? didMoveOk : (post.ap != trk.Pre.ap || didMoveOk);
                 if (step1Ok)
+                {
+                    qFu.Step1PreAp <- trk.Pre.ap;
+                    qFu.Step1PostAp <- post.ap;
+                    qFu.Step1PostFat <- post.fat;
                     pbStPost.PlanBFollowUp = qFu;
+                }
                 else
+                {
                     ++::BGP.Autopilot.Frontline.Perf.PlanBFollowUpDrops;
+                    ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "followup_dropped", qFu.Cmd, "", -1, -1, -1, "step1_no_progress[pre_ap=" + trk.Pre.ap + ",post_ap=" + post.ap + "]");
+                }
             }
             local deltas = {
                 ap_before = trk.Pre.ap,

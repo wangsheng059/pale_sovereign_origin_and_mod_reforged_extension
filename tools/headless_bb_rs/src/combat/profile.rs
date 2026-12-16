@@ -602,12 +602,21 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     true
 }
 
-/// Exact Reforged 0.9.3 `perk_quick_hands` + BGP Command Link (`Count >= 3`) item-swap AP cost:
-/// Quick Hands grants 1 free swap/turn (`quick_hands_spent == 0`, NEVER Shields, NEVER 2H melee <-> 2H melee);
-/// Command Link (`cmd_link_count >= 3 && cmd_swap_spent == 0`) also grants 1 free swap/turn!
+/// Exact Reforged 0.9.3 `perk_quick_hands` + `perk_rf_hybridization` + BGP Command Link (`Count >= 3`) swap AP cost:
+/// - `perk_quick_hands`: 1 free swap/turn (`quick_hands_spent == 0`, NEVER Shields, NEVER 2H melee <-> 2H melee,
+///   NEVER when dropping an offhand shield for a 2H weapon).
+/// - `perk_rf_hybridization`: 1 free swap/turn ONLY when swapping to or from a Throwing Weapon (`involves_throwing`),
+///   NEVER for Nets, Whips, Bombs, or non-throwing swaps!
+/// - Command Link (`cmd_link_count >= 3 && cmd_swap_spent == 0`): 1 free swap/turn.
 #[inline]
-pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: bool) -> i16 {
-    let has_qh = (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) != 0;
+pub fn item_swap_ap(
+    a: &FlatActor,
+    new_is_shield: bool,
+    new_is_2h_melee: bool,
+    involves_throwing: bool,
+) -> i16 {
+    let has_qh = (a.perks & PERK_QUICK_HANDS) != 0
+        || (involves_throwing && (a.perks & PERK_HYBRIDIZATION) != 0);
     let old_is_2h_melee = a.is_2h() && !a.is_ranged();
     let both_2h_melee = old_is_2h_melee && new_is_2h_melee;
     let need_drop_off = new_is_2h_melee && a.has_shield();
@@ -620,10 +629,16 @@ pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: 
     }
 }
 
-/// Consume whichever 0-AP swap charge (`quick_hands_spent` or `cmd_swap_spent`) funded an item swap.
+#[inline]
+pub fn quick_hands_swap_ap(a: &FlatActor, new_is_shield: bool, new_is_2h_melee: bool) -> i16 {
+    item_swap_ap(a, new_is_shield, new_is_2h_melee, false)
+}
+
+/// Consume whichever 0-AP swap charge (`quick_hands_spent` or `cmd_swap_spent`) funded an item swap,
+/// and mark `sim_swapped_in_turn = 1` so search-time swaps invalidate pre-swap root slot quotes.
 #[inline]
 pub fn consume_free_item_swap(a: &mut FlatActor, new_is_shield: bool, new_is_2h_melee: bool) {
-    let has_qh = (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) != 0;
+    let has_qh = (a.perks & PERK_QUICK_HANDS) != 0;
     let old_is_2h_melee = a.is_2h() && !a.is_ranged();
     let both_2h_melee = old_is_2h_melee && new_is_2h_melee;
     let need_drop_off = new_is_2h_melee && a.has_shield();
@@ -632,4 +647,5 @@ pub fn consume_free_item_swap(a: &mut FlatActor, new_is_shield: bool, new_is_2h_
     } else if a.cmd_link_count >= 3 && a.cmd_swap_spent == 0 {
         a.cmd_swap_spent = 1;
     }
+    a.sim_swapped_in_turn = 1;
 }

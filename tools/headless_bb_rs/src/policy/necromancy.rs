@@ -166,18 +166,27 @@ pub fn execute_flesh_reforge(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if (b.actors[uid].skills & SK_FLESH_REFORGE) == 0 {
         return false;
     }
+    let rf_slot_opt = b.actors[uid].find_skill_slot_idx(SSID_FLESH_REFORGE);
+    if b.actors[uid].is_live_slot_root_unusable(SSID_FLESH_REFORGE)
+        || !b.is_root_skill_target_ok(uid, rf_slot_opt, SSID_FLESH_REFORGE, ti)
+    {
+        return false;
+    }
     let has_bone = (b.actors[ti].effects & EFF_GRAFT_BONE) != 0;
     let has_tendon = (b.actors[ti].effects & EFF_GRAFT_TENDON) != 0;
     if has_bone && has_tendon {
         return false;
     }
-    let ap_c = (b.actors[uid].reforge_ap as i16).clamp(1, 9);
-    let raw_fat = (b.actors[uid].reforge_fat as i16).max(0);
+    let (ap_c, fc) = b.actors[uid].necro_spell_ap_fat(
+        SSID_FLESH_REFORGE,
+        4,
+        b.actors[uid].reforge_ap,
+        b.actors[uid].reforge_fat,
+    );
     let max_rng = (b.actors[uid].reforge_range as i32).max(1);
     if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
         return false;
     }
-    let fc = b.actors[uid].active_skill_fat_cost(raw_fat);
     if b.actors[uid].ap < ap_c || (b.actors[uid].uses_fatigue() && b.actors[uid].fat + fc > b.actors[uid].fat_max) {
         return false;
     }
@@ -337,6 +346,12 @@ pub fn execute_pale_summon_rs(
         m.body_arm = m.body_arm.saturating_add(foi_bonus);
         m.body_arm_max = m.body_arm_max.saturating_add(foi_bonus);
     }
+    m.rsk = 0;
+    m.r1_rsk_unbaked = 0.0;
+    m.init = if is_skel { 20 } else { 45 };
+    m.base_init = m.init;
+    m.r1_init_base = m.init;
+    m.undead_fatigue_rule = 2; // Summoned skeletons & zombies are fatigue-exempt
     m.msk = if is_skel {
         if tier7 { 80 } else { 70 }
     } else if tier7 {
@@ -361,7 +376,9 @@ pub fn execute_pale_summon_rs(
         m.sh_rdef = 15;
         m.r1_sh_mdef = 15;
         m.r1_sh_rdef = 15;
+        m.mdef += 15;
         m.r1_mdef_unbaked += 15.0;
+        m.flags2 |= FL2_HAS_SWORD_WEP;
     }
     m.dmg_min = if is_skel {
         if tier7 { 38 } else { 25 }
@@ -377,12 +394,48 @@ pub fn execute_pale_summon_rs(
     } else {
         30
     };
-    m.pri_ap = 4;
-    m.pri_fat = 8;
-    m.skills = SK_PRIMARY_MELEE | if is_skel { SK_SHIELDWALL } else { 0 };
+    m.pri_ap = if is_skel && tier7 { 3 } else { 4 };
+    m.pri_fat = 0;
+    m.skills = SK_PRIMARY_MELEE
+        | if is_skel {
+            SK_SHIELDWALL | SK_KNOCK_BACK | if tier7 { SK_ROTATION } else { 0 }
+        } else {
+            0
+        };
     m.master_uid = uid as i16;
     if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
         m.perks2 |= PERK2_FLY_SWARM_MINION;
+    }
+    m.hydrate_default_skill_slots();
+    if is_skel {
+        if tier7 {
+            m.push_skill_slot(SkillSlot {
+                ssid: SSID_SECONDARY_ATTACK,
+                ap_cost: 4,
+                fat_cost: 0,
+                min_r: 1,
+                max_r: 1,
+                hit_bonus: 0,
+                dmg_mult_pct: 100,
+                arm_mult_pct: 0,
+                flags: SSLOT_FL_ATK | SSLOT_FL_USABLE,
+                dir_mult_pct: 0,
+                sec_flags: 0,
+            });
+        }
+        m.push_skill_slot(SkillSlot {
+            ssid: SSID_COVER_ALLY,
+            ap_cost: 4,
+            fat_cost: 0,
+            min_r: 1,
+            max_r: 1,
+            hit_bonus: 0,
+            dmg_mult_pct: 100,
+            arm_mult_pct: 0,
+            flags: SSLOT_FL_USABLE,
+            dir_mult_pct: 0,
+            sec_flags: 0,
+        });
     }
     b.actors[nu] = m;
     b.occ_actor[stu] = nu as i16;
@@ -417,7 +470,13 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         return false;
     }
     let (ap_c, fc, max_rng) = if is_bgp {
-        (b.actors[uid].raise_ap as i16, b.actors[uid].active_skill_fat_cost(b.actors[uid].raise_fat as i16), b.actors[uid].raise_range as i32)
+        let (ra, rf) = b.actors[uid].necro_spell_ap_fat(
+            SSID_RAISE_UNDEAD,
+            1,
+            b.actors[uid].raise_ap,
+            b.actors[uid].raise_fat,
+        );
+        (ra, rf, b.actors[uid].raise_range as i32)
     } else {
         let (ra, rf) = b.actors[uid].slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
         let (_, rr) = b.actors[uid].slot_range(SSID_RAISE_UNDEAD, 1, 9);
@@ -480,6 +539,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         r_arm = r_arm.saturating_add(foi_bonus);
         r_arm_max = r_arm_max.saturating_add(foi_bonus);
     }
+    let corpse_gear = b.corpse_gear_info(rtu);
     b.consume_corpse(rtu);
     b.actors[uid].ap -= ap_c;
     if b.actors[uid].uses_fatigue() {
@@ -495,6 +555,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     z.flags = FL_ALIVE | FL_UNDEAD | FL_IS_ZOMBIE | FL_SUMMON;
     z.skills = SK_PRIMARY_MELEE;
     z.morale = MORALE_IGNORE;
+    z.undead_fatigue_rule = 2; // Raised zombies are fatigue-exempt
     z.ap_max = r_ap_max;
     z.ap = r_ap_max;
     z.fat_rec = 15;
@@ -504,20 +565,95 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     z.body_arm = r_arm;
     z.head_arm_max = r_head_max;
     z.head_arm = r_head;
-    z.msk = if r_arm_max >= 120 { 66 } else { 58 };
+    if is_pale_shot {
+        // Pale Corpse Shot spawns an unarmed zombie (`zombie_bite`: 15-35 dmg, 45 msk, -5/-5 def, 45 init).
+        z.msk = 45;
+        z.rsk = 5;
+        z.mdef = -5;
+        z.rdef = -5;
+        z.init = 45;
+        z.dmg_min = 15;
+        z.dmg_max = 35;
+        z.pri_ap = 4;
+        z.pri_fat = 0;
+        z.pri_is_wep = 0;
+    } else if let Some(cg) = corpse_gear {
+        // #116: Inherit actual shield, weapon damage/skills, and stamina-adjusted initiative from the fallen corpse.
+        z.msk = if r_arm_max >= 120 { 60 } else { 50 };
+        z.rsk = 0;
+        let base_mdef = if r_arm_max >= 120 { 5i16 } else { -5i16 };
+        let base_rdef = -5i16;
+        z.mdef = base_mdef;
+        z.rdef = base_rdef;
+        z.init = (45 - cg.stam_pen).clamp(-40, 100);
+        if cg.sh_mdef > 0 {
+            let sm = i16::from(cg.sh_mdef);
+            let sr = i16::from(cg.sh_rdef.max(cg.sh_mdef));
+            z.flags |= FL_HAS_SHIELD;
+            z.sh_cond = cg.sh_cond.max(16);
+            z.sh_mdef = sm;
+            z.sh_rdef = sr;
+            z.r1_sh_mdef = sm;
+            z.r1_sh_rdef = sr;
+            z.mdef += sm;
+            z.rdef += sr;
+            z.skills |= SK_SHIELDWALL | SK_KNOCK_BACK;
+        }
+        if cg.dmg_max > 0 {
+            z.dmg_min = cg.dmg_min.max(10);
+            z.dmg_max = cg.dmg_max.max(z.dmg_min);
+            z.pri_ap = cg.pri_ap.clamp(3, 6);
+            z.pri_max_r = cg.max_r.clamp(1, 2);
+            z.pri_is_wep = 1;
+            if (cg.wep_flags & (1 << 0)) != 0 { z.flags |= FL_IS_2H; }
+            if (cg.wep_flags & (1 << 1)) != 0 { z.flags2 |= FL2_HAS_FLAIL_WEP; }
+            if (cg.wep_flags & (1 << 2)) != 0 { z.flags2 |= FL2_HAS_SWORD_WEP; }
+            if (cg.wep_flags & (1 << 3)) != 0 { z.flags2 |= FL2_HAS_HAMMER_WEP; }
+            if (cg.wep_flags & (1 << 4)) != 0 { z.flags2 |= FL2_HAS_MACE_WEP; }
+            if (cg.wep_flags & (1 << 5)) != 0 { z.flags |= FL_HAS_CLEAVER_WEP; }
+            if (cg.wep_flags & (1 << 6)) != 0 { z.flags2 |= FL2_HAS_SPEAR_WEP; }
+            if (cg.wep_flags & (1 << 7)) != 0 { z.wep_is_axe = 1; }
+        } else {
+            z.dmg_min = 15;
+            z.dmg_max = 35;
+            z.pri_ap = 4;
+            z.pri_is_wep = 0;
+        }
+        z.pri_fat = 0;
+    } else {
+        // Legacy payload without corpse gear breakdown.
+        z.msk = if r_arm_max >= 120 { 60 } else { 50 };
+        z.rsk = 0;
+        z.mdef = if r_arm_max >= 120 { 5 } else { -5 };
+        z.rdef = -5;
+        z.init = 20;
+        z.dmg_min = if r_arm_max >= 120 { 45 } else { 25 };
+        z.dmg_max = if r_arm_max >= 120 { 65 } else { 45 };
+        z.pri_ap = 4;
+        z.pri_fat = 0;
+    }
+    z.base_mdef = z.mdef;
+    z.base_rdef = z.rdef;
+    z.base_init = z.init;
+    z.r1_init_base = z.init;
     z.r1_msk_unbaked = z.msk as f32;
-    z.mdef = if r_arm_max >= 120 { 8 } else { 4 };
+    z.r1_rsk_unbaked = z.rsk as f32;
     z.r1_mdef_unbaked = z.mdef as f32;
-    z.dmg_min = if r_arm_max >= 120 { 45 } else { 35 };
-    z.dmg_max = if r_arm_max >= 120 { 65 } else { 50 };
-    z.pri_ap = 4;
-    z.pri_fat = 8;
+    z.r1_rdef_unbaked = z.rdef as f32;
     z.master_uid = uid as i16;
     if is_bgp {
         z.effects2 |= EFF2_NECRO_MINION;
     }
     if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
         z.perks2 |= PERK2_FLY_SWARM_MINION;
+    }
+    z.hydrate_default_skill_slots();
+    if let Some(sec_sl) = z.secondary_attack_slot() {
+        if !z.has_skill_slot(sec_sl.ssid) {
+            let mut s2 = sec_sl;
+            s2.fat_cost = 0;
+            z.push_skill_slot(s2);
+        }
     }
     b.actors[nu] = z;
     b.occ_actor[rtu] = nu as i16;
@@ -619,8 +755,19 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
         return false;
     }
-    let (ap_c, fc) = if b.actors[uid].is_chief() {
-        ((b.actors[uid].possess_ap as i16).clamp(1, 9), b.actors[uid].active_skill_fat_cost((b.actors[uid].possess_fat as i16).max(0)))
+    let pos_slot_opt = b.actors[uid].find_skill_slot_idx(SSID_POSSESS_UNDEAD);
+    if b.actors[uid].is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
+        || !b.is_root_skill_target_ok(uid, pos_slot_opt, SSID_POSSESS_UNDEAD, ti)
+    {
+        return false;
+    }
+    let (ap_c, fc) = if b.actors[uid].is_chief() || (b.actors[uid].live_necro_quotes & 2) != 0 {
+        b.actors[uid].necro_spell_ap_fat(
+            SSID_POSSESS_UNDEAD,
+            2,
+            b.actors[uid].possess_ap,
+            b.actors[uid].possess_fat,
+        )
     } else {
         b.actors[uid].slot_ap_fat(SSID_POSSESS_UNDEAD, 3, 10)
     };

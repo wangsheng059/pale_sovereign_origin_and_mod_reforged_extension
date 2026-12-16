@@ -132,6 +132,7 @@ fn parse_live_public_value_inner(
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
         corpse_raise_meta: Vec::new(),
+        corpse_gear_meta: Vec::new(),
         queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
         turn_queue: [0; MAX_TQ],
@@ -275,6 +276,34 @@ fn parse_live_public_value_inner(
                                     .map_or(0u8, |v| v.clamp(1, 20) as u8);
                                 state.set_corpse_raise_info(idx, rf, rhp_val, rap_val);
                             }
+                            if arr.len() >= 29 {
+                                let g = |i: usize| arr.get(i).and_then(Value::as_i64).unwrap_or(0);
+                                let sh_m = g(20).clamp(0, 60) as i8;
+                                let sh_r = g(21).clamp(0, 60) as i8;
+                                let sh_c = g(22).clamp(0, 400) as i16;
+                                let dmin = g(23).clamp(0, 200) as i16;
+                                let dmax = g(24).clamp(0, 300) as i16;
+                                let wap = g(25).clamp(0, 9) as i8;
+                                let wmr = g(26).clamp(0, 4) as i8;
+                                let wfl = (g(27) & 0xFF) as u8;
+                                let spen = g(28).clamp(0, 150) as i16;
+                                if sh_m > 0 || dmax > 0 || spen > 0 {
+                                    state.set_corpse_gear_info(
+                                        idx,
+                                        super::battle::CorpseGearInfo {
+                                            sh_mdef: sh_m,
+                                            sh_rdef: sh_r,
+                                            sh_cond: sh_c,
+                                            dmg_min: dmin,
+                                            dmg_max: dmax,
+                                            pri_ap: wap,
+                                            max_r: wmr,
+                                            wep_flags: wfl,
+                                            stam_pen: spen,
+                                        },
+                                    );
+                                }
+                            }
                         }
                     }
                 }
@@ -382,6 +411,8 @@ fn parse_live_public_value_inner(
             a.turn_started = (av["turnStarted"].as_i64() == Some(1)) as u8;
             a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.quick_hands_spent = av.get("qhs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.live_qhs_at_root = a.quick_hands_spent;
+            a.sim_swapped_in_turn = 0;
             a.spear_mastery_spent = if av.get("spUsed").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 };
             if let Some(pp) = av.get("pPierce").and_then(|x| x.as_u64()) {
                 a.pri_is_pierce = if pp != 0 { 1 } else { 0 };
@@ -663,7 +694,12 @@ fn parse_live_public_value_inner(
             if av.get("canBgpRaise").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_BGP_RAISE;
                 a.raise_ap = av.get("rAp").and_then(|x| x.as_i64()).unwrap_or(3).clamp(1, 9) as i8;
-                a.raise_fat = av.get("rFat").and_then(|x| x.as_i64()).unwrap_or(14).clamp(0, 40) as i8;
+                if let Some(rf) = av.get("rFat").and_then(|x| x.as_i64()) {
+                    a.raise_fat = rf.clamp(0, 80) as i8;
+                    a.live_necro_quotes |= 1;
+                } else {
+                    a.raise_fat = 14;
+                }
                 a.raise_range = av.get("rRng").and_then(|x| x.as_i64()).unwrap_or(99).clamp(1, 99) as i8;
             }
             if av.get("canRaise").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RAISE_UNDEAD; }
@@ -702,14 +738,24 @@ fn parse_live_public_value_inner(
             if av.get("canPoss").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_POSSESS;
                 a.possess_ap = av.get("posAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(1, 9) as i8;
-                a.possess_fat = av.get("posFat").and_then(|x| x.as_i64()).unwrap_or(16).clamp(0, 40) as i8;
+                if let Some(pf) = av.get("posFat").and_then(|x| x.as_i64()) {
+                    a.possess_fat = pf.clamp(0, 80) as i8;
+                    a.live_necro_quotes |= 2;
+                } else {
+                    a.possess_fat = 16;
+                }
                 a.possess_range = av.get("posRng").and_then(|x| x.as_i64()).unwrap_or(99).clamp(1, 99) as i8;
             }
             if av.get("canInf").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INFUSE; }
             if av.get("canReforge").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_FLESH_REFORGE;
                 a.reforge_ap = av.get("rfAp").and_then(|x| x.as_i64()).unwrap_or(4).clamp(1, 9) as i8;
-                a.reforge_fat = av.get("rfFat").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 40) as i8;
+                if let Some(rff) = av.get("rfFat").and_then(|x| x.as_i64()) {
+                    a.reforge_fat = rff.clamp(0, 80) as i8;
+                    a.live_necro_quotes |= 4;
+                } else {
+                    a.reforge_fat = 15;
+                }
                 a.reforge_range = av.get("rfRng").and_then(|x| x.as_i64()).unwrap_or(5).clamp(1, 9) as i8;
             }
             if av.get("canUnlLich").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_UNLEASH_LICH; }
@@ -718,6 +764,20 @@ fn parse_live_public_value_inner(
             if av.get("isBerserker").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_IS_ORC_BERSERKER; }
             if av.get("bagNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_NET; }
             if av.get("bagWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_WHIP; }
+            let parse_bag_cost = |key: &str| -> [i8; 3] {
+                if let Some(arr) = av.get(key).and_then(|x| x.as_array()) {
+                    if arr.len() >= 3 {
+                        let sw = arr[0].as_i64().unwrap_or(-1).clamp(-1, 12) as i8;
+                        let ap = arr[1].as_i64().unwrap_or(5).clamp(0, 12) as i8;
+                        let ft = arr[2].as_i64().unwrap_or(20).clamp(0, 80) as i8;
+                        return [sw, ap, ft];
+                    }
+                }
+                [-1, -1, -1]
+            };
+            a.bag_net_cost = parse_bag_cost("bagNetC");
+            a.bag_dis_cost = parse_bag_cost("bagDisC");
+            a.bag_bomb_cost = parse_bag_cost("bagBombC");
             if av.get("bagPole").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_POLEARM; }
             if av.get("bagJav").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; }
             if av.get("bagDag").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_DAGGER; }
@@ -764,6 +824,9 @@ fn parse_live_public_value_inner(
                 a.nimble_arm = av.get("nimArm").and_then(|x| x.as_f64()).unwrap_or(0.77).clamp(0.75, 1.0) as f32;
             }
             if av.get("hasQH").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_QUICK_HANDS; }
+            if av.get("hasHyb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_HYBRIDIZATION; }
+            if av.get("hasMClv").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAST_CLEAVER; }
+            if av.get("hasMThr").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAST_THROWING; }
             if av.get("hasUnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_UNDERDOG; }
             if av.get("hasPoise").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.perks |= PERK_POISE;
@@ -1451,12 +1514,12 @@ fn parse_live_public_value_inner(
                     let base_p = PetSpawnProfile::from_kind(kind);
                     let hp_max = g(1, i64::from(base_p.hp_max.max(1))).clamp(1, 5000) as i16;
                     let hp = g(0, i64::from(hp_max)).clamp(1, i64::from(hp_max)) as i16;
-                    let b_arm = g(2, i64::from(base_p.body_arm)).clamp(0, 3000) as i16;
-                    let h_arm = g(3, i64::from(base_p.head_arm)).clamp(0, 3000) as i16;
+                    let mut b_arm = g(2, i64::from(base_p.body_arm)).clamp(0, 3000) as i16;
+                    let mut h_arm = g(3, i64::from(base_p.head_arm)).clamp(0, 3000) as i16;
                     let ap_max = g(4, i64::from(base_p.ap_max.max(4))).clamp(4, 20) as i8;
-                    let fat_max = g(5, i64::from(base_p.fat_max.max(40))).clamp(40, 600) as i16;
+                    let mut fat_max = g(5, i64::from(base_p.fat_max.max(40))).clamp(40, 600) as i16;
                     let msk = g(6, i64::from(base_p.msk)).clamp(20, 150) as i16;
-                    let (rsk, mdef, rdef, init, brav, d_min, d_max, pri_ap, pri_fat, max_r, sh_mdef, pflags) =
+                    let (rsk, mdef, rdef, mut init, brav, d_min, d_max, mut pri_ap, mut pri_fat, max_r, sh_mdef, pflags) =
                         if ps.len() >= 19 {
                             let rsk_v = g(7, i64::from(base_p.rsk)).clamp(0, 150) as i16;
                             let mdef_v = g(8, i64::from(base_p.mdef)).clamp(-20, 120) as i16;
@@ -1505,6 +1568,40 @@ fn parse_live_public_value_inner(
                     } else {
                         base_p.fat_rec.max(5)
                     };
+                    // #115: Normalize legacy pre-fix `petStats` payloads for Warhound/Wardog/Warwolf
+                    // (bite is 5 AP / 10 Fat; heavy dog armor >=70 applies -15 stamina/init penalty)
+                    // and Direwolf/Dreadwolf (natural [30, 30] armor, werewolf_bite 4 AP / 6 Fat).
+                    // Unarmored Warhound/Wardog (`b_arm == 0`) keep 0 armor & unpenalized stamina/init.
+                    let is_undead_pet = (pflags & crate::state::PFLAG_UNDEAD) != 0;
+                    if !is_undead_pet {
+                        if matches!(
+                            kind,
+                            PetTemplateKind::Wardog
+                                | PetTemplateKind::ArmoredWardog
+                                | PetTemplateKind::HeavyWardog
+                                | PetTemplateKind::Warhound
+                                | PetTemplateKind::ArmoredWarhound
+                                | PetTemplateKind::HeavyWarhound
+                                | PetTemplateKind::Warwolf
+                        ) {
+                            if pri_ap == 3 && pri_fat == 6 {
+                                pri_ap = 5;
+                                pri_fat = 10;
+                            }
+                            if ps.len() < 21 && b_arm >= 70 && fat_max == 140 && init == 110 {
+                                fat_max = 125;
+                                init = 95;
+                            }
+                        } else if kind == PetTemplateKind::Direwolf {
+                            if b_arm == 0 && h_arm == 0 {
+                                b_arm = 30;
+                                h_arm = 30;
+                            }
+                            if pri_ap == 4 && pri_fat == 8 {
+                                pri_fat = 6;
+                            }
+                        }
+                    }
                     a.pet_profile = PetSpawnProfile {
                         kind,
                         hp,
@@ -1621,6 +1718,12 @@ fn parse_live_public_value_inner(
             } else {
                 a.init_default_mv_costs();
             }
+            a.level_fat_cost = av
+                .get("lvlFat")
+                .and_then(|x| x.as_u64())
+                .map_or(4, |v| v.min(20) as u8);
+            a.root_necro_fat_sig = a.current_necro_fat_sig();
+            a.root_necro_fat_add = a.skill_fat_add;
             // mvC omits FatigueEffectMult. A fixed slot price (e.g. Rotation) and
             // accumulated fatigue can both be positive on fatigue-immune actors.
             if let Some(uf) = av.get("usesFat").and_then(Value::as_bool) {

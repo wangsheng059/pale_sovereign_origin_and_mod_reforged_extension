@@ -9,6 +9,21 @@ use super::{MAX_ACTORS, MAX_SKILL_SLOTS, MAX_TILES, MAX_TQ};
 use std::sync::Arc;
 
 /// Complete mutable tactical battle state (~16 KB contiguous stack-copyable struct!).
+/// Inheritable shield & weapon metadata recorded on a fallen corpse tile (`#116`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CorpseGearInfo {
+    pub sh_mdef: i8,
+    pub sh_rdef: i8,
+    pub sh_cond: i16,
+    pub dmg_min: i16,
+    pub dmg_max: i16,
+    pub pri_ap: i8,
+    pub max_r: i8,
+    /// Bit 0=2H, 1=Flail, 2=Sword, 3=Hammer, 4=Mace, 5=Cleaver, 6=Spear, 7=Axe.
+    pub wep_flags: u8,
+    pub stam_pen: i16,
+}
+
 #[derive(Clone)]
 pub struct FlatBattleState {
     pub map: Arc<FlatMap>,
@@ -22,6 +37,7 @@ pub struct FlatBattleState {
     // Per-corpse raise-plan metadata from live client: sparse `(tile, flags, hp_max, ap_max)`.
     // Empty in non-Necro battles -> zero fast_clone copy cost & auto-growing without truncation.
     pub corpse_raise_meta: Vec<(i16, u8, i16, u8)>,
+    pub corpse_gear_meta: Vec<(i16, CorpseGearInfo)>,
     // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
     // Only occupied landing tiles need a queue. Most battles allocate nothing.
     pub queued_shots: Vec<(i16, u8)>,
@@ -144,11 +160,41 @@ impl FlatBattleState {
         }
     }
 
+    #[inline]
+    pub fn corpse_gear_info(&self, tile: usize) -> Option<CorpseGearInfo> {
+        let ti = tile as i16;
+        for &(t, g) in &self.corpse_gear_meta {
+            if t == ti {
+                return Some(g);
+            }
+        }
+        None
+    }
+
+    #[inline]
+    pub fn set_corpse_gear_info(&mut self, tile: usize, gear: CorpseGearInfo) {
+        let ti = tile as i16;
+        if let Some(entry) = self.corpse_gear_meta.iter_mut().find(|e| e.0 == ti) {
+            entry.1 = gear;
+        } else {
+            self.corpse_gear_meta.push((ti, gear));
+        }
+    }
+
+    #[inline]
+    pub fn clear_corpse_gear_info(&mut self, tile: usize) {
+        let ti = tile as i16;
+        if let Some(i) = self.corpse_gear_meta.iter().position(|e| e.0 == ti) {
+            self.corpse_gear_meta.swap_remove(i);
+        }
+    }
+
     pub fn consume_corpse(&mut self, tile: usize) {
         self.corpse_tile[tile] = 0;
         self.corpse_max_hp[tile] = 0;
         self.corpse_armor[tile] = 0;
         self.clear_corpse_raise_info(tile);
+        self.clear_corpse_gear_info(tile);
         self.corpse_armor_parts[tile] = [-1; 4];
         if let Some(i) = self.queued_shots.iter().position(|(t, _)| *t == tile as i16) {
             self.queued_shots[i].1 -= 1;

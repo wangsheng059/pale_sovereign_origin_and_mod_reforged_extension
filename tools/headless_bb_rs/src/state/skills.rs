@@ -156,6 +156,7 @@ pub const SSID_PALE_CORPSE_SHOT: u8 = 145;
 pub const SSID_GRANT_NIGHT_VISION: u8 = 146;
 pub const SSID_PALE_SUMMON_ZOMBIE: u8 = 147;
 pub const SSID_COAT_SPIDER_POISON: u8 = 144;
+pub const SSID_FLESH_REFORGE: u8 = 148;
 
 /// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
 /// and sling-launched (2-6) bombs of the same subtype coexist cleanly without colliding.
@@ -212,6 +213,9 @@ pub const SDMG_IS_WEAPON: u8 = 1 << 7;
 pub const SWEP_AXE: u8 = 1 << 0;
 pub const SWEP_CLEAVER: u8 = 1 << 1;
 pub const SWEP_OFFHAND_ITEM: u8 = 1 << 2;
+pub const SWEP_LIVE_USABLE_ONLY: u8 = 1 << 3;
+pub const SWEP_LIVE_AFFORDABLE: u8 = 1 << 4;
+pub const SWEP_LIVE_UA_SPLIT: u8 = 1 << 5;
 
 // ---- Per-actor `actives.rf_passing_step` trigger config (`FlatActor::passing_step_cfg`) ----
 pub const PSCFG_REQ_SWORD: u8 = 1 << 0;
@@ -460,7 +464,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.horrific_scream" => SSID_HORRIFIC_SCREAM,
         "actives.ghastly_touch" => SSID_GHASTLY_TOUCH,
         "actives.raise_undead" | "actives.bgp_necro_raise" => SSID_RAISE_UNDEAD,
-        "actives.possess_undead" => SSID_POSSESS_UNDEAD,
+        "actives.possess_undead" | "actives.bgp_necro_possess" => SSID_POSSESS_UNDEAD,
+        "actives.bgp_necro_flesh_reforge" => SSID_FLESH_REFORGE,
         "actives.bgp_corpse_explosion" => SSID_CORPSE_EXPLOSION,
         "actives.bgp_necro_curse_of_ages" | "actives.bgp_curse_of_ages" => SSID_CURSE_AGES,
         "actives.bgp_necro_infusion" => SSID_NECRO_INFUSION,

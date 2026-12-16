@@ -1,0 +1,895 @@
+//! Gen 88 Round 10 (#112-#120) & Part 1 (Backline Ranged Row-2 Shoulder-Shoot + Mentor Reachability)
+//! targeted regression tests and real live-capture replay verification.
+
+use crate::combat::*;
+use crate::hex::compute_reachable;
+use crate::policy::*;
+use crate::state::*;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+const RECOVER_KIND: u8 = 2;
+const THROW_NET_KIND: u8 = 6;
+const DISARM_KIND: u8 = 7;
+const MOVE_COVER_KIND: u8 = 15;
+const MENTOR_RAISE_KIND: u8 = 25;
+const MENTOR_POSSESS_KIND: u8 = 30;
+const MENTOR_FLESH_REFORGE_KIND: u8 = 31;
+
+fn tile_at(b: &FlatBattleState, x: i32, y: i32) -> i16 {
+    for t in 0..b.map.n_tiles {
+        if b.map.pos_x[t] as i32 == x && b.map.pos_y[t] as i32 == y {
+            return t as i16;
+        }
+    }
+    panic!("tile ({x},{y}) not found in map (n_tiles={})", b.map.n_tiles);
+}
+
+fn r10_actor(id: i32, side: i32, x: i32, y: i32) -> Value {
+    json!({
+        "id": id,
+        "side": side,
+        "fac": side + 1,
+        "x": x,
+        "y": y,
+        "hp": 100,
+        "hpMax": 100,
+        "bArm": 100,
+        "bArmMax": 100,
+        "hArm": 100,
+        "hArmMax": 100,
+        "fat": 0,
+        "fatMax": 120,
+        "fatRec": 15,
+        "ap": 9,
+        "apMax": 9,
+        "msk": 80,
+        "rsk": 80,
+        "mdef": 15,
+        "rdef": 10,
+        "init": 90,
+        "brav": 65,
+        "dMin": 40,
+        "dMax": 55,
+        "mor": 3,
+        "pAp": 4,
+        "pMaxR": 1,
+        "turnDone": 0
+    })
+}
+
+fn r10_payload(actors: Vec<Value>, tiles: Vec<Value>, corpses: Vec<Value>, round: i32) -> String {
+    let tq: Vec<Value> = actors.iter().map(|a| a["id"].clone()).collect();
+    let root_id = actors[0]["id"].clone();
+    json!({
+        "protocol_version": GEN88_PROTOCOL_VERSION,
+        "w": 20,
+        "h": 20,
+        "round": round,
+        "night": false,
+        "oath": 0,
+        "rootId": root_id,
+        "tiles": tiles,
+        "corpses": corpses,
+        "tq": tq,
+        "actors": actors
+    })
+    .to_string()
+}
+
+fn claude_project_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../claude_project")
+}
+
+fn load_diff_req_seq(rel_path: &str, req_seq: i64) -> Option<Value> {
+    let p = claude_project_dir().join(rel_path);
+    let txt = std::fs::read_to_string(&p).ok()?;
+    for line in txt.lines() {
+        let v: Value = serde_json::from_str(line).ok()?;
+        if v.get("req_seq").and_then(|x| x.as_i64()) == Some(req_seq) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+// =============================================================================
+// #112: Step-and-Attack Skill Usability Guard + Client Split Telemetry Contract
+// =============================================================================
+#[test]
+fn test_r10_112_step_and_attack_live_slot_usability_and_replay() {
+    // 1. Synthetic: archer with usable=0 (`flags = 5`) on quick_shot must NOT generate STEP_AND_ATTACK_KIND,
+    //    and direct execution must return 0 without moving or consuming AP.
+    let mut arch = r10_actor(100, 0, 5, 6);
+    arch["isRng"] = json!(true);
+    arch["isBow"] = json!(true);
+    arch["ammo"] = json!(10);
+    arch["pAp"] = json!(4);
+    arch["pMaxR"] = json!(6);
+    arch["skSlots"] = json!([
+        ["actives.quick_shot", 4, 11, 1, 6, 0, 5, 100, 0, 100, 137]
+    ]);
+    arch["skWep"] = json!([32 | 16]); // split present, usable=0, affordable=1
+    let mut foe = r10_actor(200, 1, 12, 6);
+    foe["hp"] = json!(60);
+    let data = r10_payload(vec![arch.clone(), foe.clone()], vec![], vec![], 3);
+    let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(&data, 10112).unwrap();
+    let cands = generate_candidates_unpruned_rs(&st, ruid);
+    assert!(
+        !cands.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND),
+        "#112: unusable quick_shot (flags=5) must produce zero step_and_attack candidates"
+    );
+    let dest = tile_at(&st, 6, 6);
+    let orig_tile = st.actors[ruid].tile;
+    let orig_ap = st.actors[ruid].ap;
+    let forced = CandidateAction {
+        kind: STEP_AND_ATTACK_KIND,
+        slot_idx: 0,
+        dest_tile: dest,
+        target_uid: 1,
+        prio_q: 90,
+    };
+    assert_eq!(
+        execute_candidate_rs(&mut st, ruid, &forced, 0),
+        0,
+        "#112: direct step_and_attack execution on unusable slot must fail without move masking"
+    );
+    assert_eq!(st.actors[ruid].tile, orig_tile);
+    assert_eq!(st.actors[ruid].ap, orig_ap);
+
+    // Flipping flags 5 -> 13 (usable=1) restores legal step_and_attack.
+    arch["skSlots"] = json!([
+        ["actives.quick_shot", 4, 11, 1, 6, 0, 13, 100, 0, 100, 137]
+    ]);
+    arch["skWep"] = json!([32 | 8 | 16]);
+    let data_ok = r10_payload(vec![arch, foe], vec![], vec![], 3);
+    let (mut st_ok, ruid_ok, _) = parse_live_public_json_with_skill_maps(&data_ok, 10113).unwrap();
+    let cands_ok = generate_candidates_unpruned_rs(&st_ok, ruid_ok);
+    let sa = cands_ok
+        .iter()
+        .find(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 1)
+        .copied()
+        .expect("#112: usable quick_shot (flags=13) must generate step_and_attack");
+    assert_eq!(execute_candidate_rs(&mut st_ok, ruid_ok, &sa, 0), 1);
+    assert!(st_ok.actors[ruid_ok].ap <= 3, "step + quick_shot must deduct move+attack AP");
+
+    // 2. Real capture replay: P3_PAL_02 req 109 (req_seq=105) & req 110 (req_seq=106).
+    for seq in [105i64, 106i64] {
+        if let Some(rec) = load_diff_req_seq("g885/live_ab/P3_PAL_02/diff.jsonl", seq) {
+            let live_str = rec["live"].to_string();
+            let (st_r, ruid_r, _) = parse_live_public_json_with_skill_maps(&live_str, 10114).unwrap();
+            let cands_r = generate_candidates_unpruned_rs(&st_r, ruid_r);
+            let bad_sa: Vec<_> = cands_r
+                .iter()
+                .filter(|c| c.kind == STEP_AND_ATTACK_KIND)
+                .collect();
+            assert!(
+                bad_sa.is_empty(),
+                "#112 replay P3_PAL_02 req_seq={seq}: expected 0 invalid step_and_attack candidates, got {:?}",
+                bad_sa
+            );
+            // Control check: flipping quick_shot flag 5 -> 13 reproduces legal step_and_attack!
+            let mut live_mut = rec["live"].clone();
+            if let Some(acts) = live_mut["actors"].as_array_mut() {
+                for a in acts.iter_mut() {
+                    if a["id"].as_i64() == Some(141677) {
+                        if let Some(sls) = a["skSlots"].as_array_mut() {
+                            for sl in sls.iter_mut() {
+                                if sl[0].as_str() == Some("actives.quick_shot") {
+                                    sl[6] = json!(13);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let (st_c, ruid_c, _) =
+                parse_live_public_json_with_skill_maps(&live_mut.to_string(), 10115).unwrap();
+            let cands_c = generate_candidates_unpruned_rs(&st_c, ruid_c);
+            assert!(
+                cands_c.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND),
+                "#112 control P3_PAL_02 req_seq={seq}: usable quick_shot (13) must generate step_and_attack"
+            );
+        }
+    }
+
+    // 3. Full 19-group capture sweep for #112: EVERY live request across g885/live_ab (6 groups) and
+    //    g88_fixed_time (13 groups) where root primary slot has `SSLOT_FL_LIVE_CHECKED` & `usable == 0`
+    //    must generate ZERO `STEP_AND_ATTACK_KIND` candidates!
+    let mut swept_112 = 0usize;
+    let mut bad_112 = 0usize;
+    for dir_rel in ["g885/live_ab", "g88_fixed_time/phase2/captures", "g88_fixed_time/phase3/live_ab"] {
+        let base_d = claude_project_dir().join(dir_rel);
+        if let Ok(entries) = std::fs::read_dir(&base_d) {
+            for ent in entries.flatten() {
+                let dp = ent.path().join("diff.jsonl");
+                if let Ok(txt) = std::fs::read_to_string(&dp) {
+                    for line in txt.lines() {
+                        if let Ok(v) = serde_json::from_str::<Value>(line) {
+                            if let Some(live) = v.get("live") {
+                                if let Ok((st_s, ruid_s, _)) = parse_live_public_json_with_skill_maps(&live.to_string(), 10119) {
+                                    swept_112 += 1;
+                                    let ra = &st_s.actors[ruid_s];
+                                    if let Some(psi) = ra.primary_attack_slot_idx() {
+                                        if ra.is_live_slot_idx_root_unusable(psi) {
+                                            let cands_s = generate_candidates_unpruned_rs(&st_s, ruid_s);
+                                            bad_112 += cands_s.iter().filter(|c| c.kind == STEP_AND_ATTACK_KIND).count();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(bad_112, 0, "#112 full sweep across {swept_112} captures must yield 0 invalid step_and_attack candidates");
+
+    // 4. Client Squirrel split telemetry contract check.
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
+    let frontline = std::fs::read_to_string(root.join("scripts/ai/bgp_autopilot_frontline.nut")).unwrap();
+    let micro = std::fs::read_to_string(root.join("mod_bg_unique_perks/autopilot/micro_rollout.nut")).unwrap();
+    assert!(frontline.contains("step_attack_skill_unusable:"));
+    assert!(frontline.contains("[found="));
+    assert!(micro.contains("swMeta = swMeta | 32"));
+}
+
+// =============================================================================
+// #120: Pathfinder Elevation Fatigue Cost (`lvlFat`, uphill/downhill/boundary/exempt)
+// =============================================================================
+#[test]
+fn test_r10_120_pathfinder_elevation_fatigue_and_replay() {
+    // 1. Synthetic: Pathfinder with mvC=[2,2,2,3,3,7], lvlFat=4
+    //    Tile (5,6) lvl 0 -> (6,6) lvl 1 (uphill): 2 AP, +6 Fat
+    //    Tile (6,6) lvl 1 -> (5,6) lvl 0 (downhill): 2 AP, +6 Fat
+    //    Tile (5,6) lvl 0 -> (5,5) lvl 0 (flat): 2 AP, +2 Fat
+    let tiles = vec![json!([6, 6, 1, 0, 0, 0, 0])];
+    let mut pf = r10_actor(100, 0, 5, 6);
+    pf["perks"] = json!(["perk.pathfinder"]);
+    pf["mvC"] = json!([2, 2, 2, 3, 3, 7]);
+    pf["lvlFat"] = json!(4);
+    pf["fat"] = json!(0);
+    pf["fatMax"] = json!(100);
+    let foe = r10_actor(200, 1, 14, 6);
+    let data = r10_payload(vec![pf.clone(), foe.clone()], tiles.clone(), vec![], 2);
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&data, 10120).unwrap();
+    let rg = compute_reachable(&st, ruid, 9);
+    let t_up = tile_at(&st, 6, 6) as usize;
+    let t_flat = tile_at(&st, 5, 5) as usize;
+    assert_eq!((rg.best_ap[t_up], rg.best_fat[t_up]), (2, 6), "#120 uphill must be 2 AP, 6 Fat");
+    assert_eq!((rg.best_ap[t_flat], rg.best_fat[t_flat]), (2, 2), "#120 flat must be 2 AP, 2 Fat");
+
+    // Downhill check: start on (6,6) lvl 1 -> (5,6) lvl 0
+    let mut pf_down = pf.clone();
+    pf_down["x"] = json!(6);
+    pf_down["y"] = json!(6);
+    let (st_d, ruid_d, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![pf_down, foe.clone()], tiles.clone(), vec![], 2),
+        10121,
+    )
+    .unwrap();
+    let rg_d = compute_reachable(&st_d, ruid_d, 9);
+    let t_dn = tile_at(&st_d, 5, 6) as usize;
+    assert_eq!((rg_d.best_ap[t_dn], rg_d.best_fat[t_dn]), (2, 6), "#120 downhill must be 2 AP, 6 Fat");
+
+    // Exact boundary: 5 remaining fat CANNOT climb uphill; 6 remaining fat CAN climb uphill!
+    let mut pf_5 = pf.clone();
+    pf_5["fat"] = json!(95);
+    let (st_5, ruid_5, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![pf_5, foe.clone()], tiles.clone(), vec![], 2),
+        10122,
+    )
+    .unwrap();
+    let rg_5 = compute_reachable(&st_5, ruid_5, 9);
+    let t_up_5 = tile_at(&st_5, 6, 6) as usize;
+    assert!(rg_5.best_ap[t_up_5] > 9, "#120 boundary: 5 remaining fat must NOT reach uphill tile (needs 6)");
+
+    let mut pf_6 = pf.clone();
+    pf_6["fat"] = json!(94);
+    let (st_6, ruid_6, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![pf_6, foe.clone()], tiles.clone(), vec![], 2),
+        10123,
+    )
+    .unwrap();
+    let rg_6 = compute_reachable(&st_6, ruid_6, 9);
+    let t_up_6 = tile_at(&st_6, 6, 6) as usize;
+    assert_eq!((rg_6.best_ap[t_up_6], rg_6.best_fat[t_up_6]), (2, 6), "#120 boundary: 6 remaining fat must reach uphill");
+
+    // Fatigue-exempt undead Pathfinder still pays 0 fat uphill!
+    let mut pf_ud = pf.clone();
+    pf_ud["isUd"] = json!(true);
+    pf_ud["usesFat"] = json!(false);
+    let (st_u, ruid_u, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![pf_ud, foe], tiles, vec![], 2),
+        10124,
+    )
+    .unwrap();
+    let rg_u = compute_reachable(&st_u, ruid_u, 9);
+    let t_up_u = tile_at(&st_u, 6, 6) as usize;
+    assert_eq!((rg_u.best_ap[t_up_u], rg_u.best_fat[t_up_u]), (2, 0), "#120 fatigue-exempt uphill must be 0 Fat");
+
+    // 2. Real capture replay: G885_NOB_01 req 103 (req_seq=100) & req 28 (req_seq=26)
+    if let Some(rec103) = load_diff_req_seq("g885/live_ab/G885_NOB_01/diff.jsonl", 100) {
+        let (st103, ruid103, _) =
+            parse_live_public_json_with_skill_maps(&rec103["live"].to_string(), 10125).unwrap();
+        let rg103 = compute_reachable(&st103, ruid103, 9);
+        let dst = tile_at(&st103, 15, 15) as usize;
+        assert_eq!(
+            (rg103.best_ap[dst], rg103.best_fat[dst]),
+            (2, 6),
+            "#120 replay G885_NOB_01 req 103 must be 2 AP, 6 Fat"
+        );
+    }
+    if let Some(rec28) = load_diff_req_seq("g885/live_ab/G885_NOB_01/diff.jsonl", 26) {
+        let (st28, ruid28, _) =
+            parse_live_public_json_with_skill_maps(&rec28["live"].to_string(), 10126).unwrap();
+        let rg28 = compute_reachable(&st28, ruid28, 9);
+        let dst = tile_at(&st28, 9, 18) as usize;
+        assert_eq!(
+            (rg28.best_ap[dst], rg28.best_fat[dst]),
+            (6, 10),
+            "#120 replay G885_NOB_01 req 28 must be 6 AP, 10 Fat"
+        );
+    }
+}
+
+// =============================================================================
+// #114: Bag Action AP & Fatigue Pricing (All 8 Receipts + P3_PAL_01 req 44)
+// =============================================================================
+#[test]
+fn test_r10_114_bag_swap_ap_and_fatigue_all_8_receipts() {
+    let foe_near = r10_actor(200, 1, 7, 6); // dist 2 from (5,6)
+    let foe_mid = r10_actor(201, 1, 8, 6);  // dist 3 from (5,6)
+
+    // Case A: G885_BRB_01 req 42 & G885_NOB_01 req 27 — Quick Hands + Bag Net (no Throwing Mastery) -> 5 AP, +25 Fat
+    {
+        let mut a = r10_actor(100, 0, 5, 6);
+        a["hasQH"] = json!(true);
+        a["bagNet"] = json!(true);
+        a["bagNetC"] = json!([0, 5, 25]);
+        let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a, foe_near.clone()], vec![], vec![], 2),
+            10140,
+        )
+        .unwrap();
+        let c = generate_candidates_unpruned_rs(&st, ruid)
+            .into_iter()
+            .find(|c| c.kind == THROW_NET_KIND && c.target_uid == 1)
+            .expect("bag:throw_net candidate");
+        assert_eq!(execute_candidate_rs(&mut st, ruid, &c, 0), 1);
+        assert_eq!((9 - st.actors[ruid].ap, st.actors[ruid].fat), (5, 25));
+    }
+
+    // Case B: G885_BRB_01 req 5 & G885_DRG_01 req 13 — Quick Hands + Cleaver Mastery + Bag Disarm -> 5 AP, +23 Fat
+    {
+        let mut a = r10_actor(100, 0, 5, 6);
+        a["hasQH"] = json!(true);
+        a["hasMClv"] = json!(true);
+        a["bagWhip"] = json!(true);
+        a["bagDisC"] = json!([0, 5, 23]);
+        let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a, foe_mid.clone()], vec![], vec![], 2),
+            10141,
+        )
+        .unwrap();
+        let c = generate_candidates_unpruned_rs(&st, ruid)
+            .into_iter()
+            .find(|c| c.kind == DISARM_KIND && c.target_uid == 1)
+            .expect("bag:disarm candidate");
+        assert_eq!(execute_candidate_rs(&mut st, ruid, &c, 0), 1);
+        assert_eq!((9 - st.actors[ruid].ap, st.actors[ruid].fat), (5, 23));
+    }
+
+    // Case C: P3_PAL_01 req 52 & 60 — Hybridization (NOT Quick Hands!) + Throwing Mastery + Bag Net -> 4+5 = 9 AP (0 AP left!), +19 Fat
+    //         AND P3_PAL_01 req 44 (6 AP) -> REJECTED!
+    for ap_start in [9i16, 6i16] {
+        let mut a = r10_actor(100, 0, 5, 6);
+        a["ap"] = json!(ap_start);
+        a["hasHyb"] = json!(true);
+        a["hasMThr"] = json!(true);
+        a["bagNet"] = json!(true);
+        // Pure formula path (no bagNetC) proves PERK_HYBRIDIZATION never waives net swap AP
+        let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a.clone(), foe_near.clone()], vec![], vec![], 5),
+            10142 + ap_start as u64,
+        )
+        .unwrap();
+        let c = generate_candidates_unpruned_rs(&st, ruid)
+            .into_iter()
+            .find(|c| c.kind == THROW_NET_KIND && c.target_uid == 1);
+        if ap_start == 9 {
+            let c = c.expect("Hybridization at 9 AP must afford 4 swap + 5 throw_net");
+            assert_eq!(execute_candidate_rs(&mut st, ruid, &c, 0), 1);
+            assert_eq!(st.actors[ruid].ap, 0, "P3_PAL_01 req 52/60 must end at 0 AP (4 swap + 5 net)");
+            assert_eq!(st.actors[ruid].fat, 19, "Throwing Mastery net must cost +19 Fat");
+        } else {
+            assert!(
+                c.is_none(),
+                "P3_PAL_01 req 44: Hybridization at 6 AP must NOT afford bag:throw_net (needs 9 AP)"
+            );
+        }
+    }
+
+    // Case D: G885_BRB_01 req 30 & G885_DRG_01 req 50 — Quick Hands + Bag Daze/Fire Bomb -> 5 AP, +20 Fat
+    for (bit, sub) in [(2i32, BOMB_SUB_DAZE), (1i32, BOMB_SUB_FIRE)] {
+        let mut a = r10_actor(100, 0, 5, 6);
+        a["hasQH"] = json!(true);
+        a["bombs"] = json!(bit);
+        a["bagBombs"] = json!(bit);
+        a["bagBombC"] = json!([0, 5, 20]);
+        let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a, foe_near.clone(), foe_mid.clone()], vec![], vec![], 3),
+            10145 + sub as u64,
+        )
+        .unwrap();
+        let c = generate_candidates_unpruned_rs(&st, ruid)
+            .into_iter()
+            .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == sub)
+            .expect("bag bomb candidate");
+        assert_eq!(execute_candidate_rs(&mut st, ruid, &c, 0), 1);
+        assert_eq!((9 - st.actors[ruid].ap, st.actors[ruid].fat), (5, 20));
+    }
+
+    // Case E: Hybridization STILL makes throwing-weapon swap free (0 AP)!
+    let mut hyb_actor = FlatActor::default();
+    hyb_actor.perks |= PERK_HYBRIDIZATION;
+    assert_eq!(item_swap_ap(&hyb_actor, false, false, true), 0, "Hybridization must keep throwing swap free");
+    assert_eq!(item_swap_ap(&hyb_actor, false, false, false), 4, "Hybridization must NOT waive net/whip/bomb swap");
+}
+
+// =============================================================================
+// #113: Recover Residual After Already-Spent Quick Hands
+// =============================================================================
+#[test]
+fn test_r10_113_recover_blocked_when_qhs_already_spent_at_root() {
+    // 1. Synthetic: root arrives with qhs=1, ap=9/9, fat=49/85, recover flags=0 (unusable at root)
+    let mut a = r10_actor(100, 0, 5, 6);
+    a["hasQH"] = json!(true);
+    a["qhs"] = json!(1);
+    a["ap"] = json!(9);
+    a["fat"] = json!(49);
+    a["fatMax"] = json!(85);
+    a["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 131],
+        ["actives.recover", 9, 0, 0, 0, 0, 0, 100, 0, 0, 0]
+    ]);
+    let foe = r10_actor(200, 1, 9, 6);
+    let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![a, foe], vec![], vec![], 4),
+        10130,
+    )
+    .unwrap();
+    let cands = generate_candidates_unpruned_rs(&st, ruid);
+    assert!(
+        !cands.iter().any(|c| c.kind == RECOVER_KIND),
+        "#113: Recover must NOT be generated when root arrived with qhs=1 and recover flags=0"
+    );
+    let rec_c = CandidateAction { kind: RECOVER_KIND, slot_idx: 1, dest_tile: -1, target_uid: -1, prio_q: 80 };
+    assert_eq!(execute_candidate_rs(&mut st, ruid, &rec_c, 0), 0);
+    assert_eq!(st.actors[ruid].fat, 49);
+
+    // After a NEW swap inside search (`sim_swapped_in_turn = 1`), root guard releases as designed!
+    st.actors[ruid].sim_swapped_in_turn = 1;
+    assert!(!st.actors[ruid].is_live_slot_root_unusable(SSID_RECOVER));
+
+    // 2. Real capture replay: P3_LIV_02_baseline_6a629c4 req 61 (req_seq=59) & req 76 (req_seq=74)
+    for seq in [59i64, 74i64] {
+        if let Some(rec) = load_diff_req_seq(
+            "g88_fixed_time/phase3/live_ab/P3_LIV_02_baseline_6a629c4/diff.jsonl",
+            seq,
+        ) {
+            let (st_r, ruid_r, _) =
+                parse_live_public_json_with_skill_maps(&rec["live"].to_string(), 10131).unwrap();
+            let cands_r = generate_candidates_unpruned_rs(&st_r, ruid_r);
+            assert!(
+                !cands_r.iter().any(|c| c.kind == RECOVER_KIND),
+                "#113 replay P3_LIV_02 req_seq={seq}: false Recover candidate must be 0"
+            );
+        }
+    }
+    // 3. Full 19-group capture sweep for #113: ZERO false Recover candidates across all 3,982 historical requests
+    //    whenever the live `actives.recover` slot explicitly reported `usable == 0` (clears all 20/20 original residuals)!
+    let mut swept_113 = 0usize;
+    let mut bad_113 = 0usize;
+    for dir_rel in ["g885/live_ab", "g88_fixed_time/phase2/captures", "g88_fixed_time/phase3/live_ab"] {
+        let base_d = claude_project_dir().join(dir_rel);
+        if let Ok(entries) = std::fs::read_dir(&base_d) {
+            for ent in entries.flatten() {
+                let dp = ent.path().join("diff.jsonl");
+                if let Ok(txt) = std::fs::read_to_string(&dp) {
+                    for line in txt.lines() {
+                        if let Ok(v) = serde_json::from_str::<Value>(line) {
+                            if let Some(live) = v.get("live") {
+                                if let Ok((st_s, ruid_s, _)) = parse_live_public_json_with_skill_maps(&live.to_string(), 10139) {
+                                    swept_113 += 1;
+                                    let ra = &st_s.actors[ruid_s];
+                                    if let Some(sl) = ra.find_skill_slot(SSID_RECOVER) {
+                                        if (sl.flags & SSLOT_FL_LIVE_CHECKED) != 0 && (sl.flags & SSLOT_FL_USABLE) == 0 {
+                                            let cands_s = generate_candidates_unpruned_rs(&st_s, ruid_s);
+                                            bad_113 += cands_s.iter().filter(|c| c.kind == RECOVER_KIND).count();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(bad_113, 0, "#113 full sweep across {swept_113} captures must clear all 20/20 false Recover candidates");
+}
+
+// =============================================================================
+// #115: Pet Templates (Warhound 5 AP/10 Fat/125/95 & Dreadwolf 30/30 Arm/4 AP/6 Fat)
+// =============================================================================
+#[test]
+fn test_r10_115_pet_templates_and_unarmored_preservation() {
+    // 1. Replay P3_PAL_01 req 32 (req_seq=30), P3_PAL_02 req 14 (req_seq=12) & req 18 (req_seq=16)
+    for (path, seq) in [
+        ("g885/live_ab/P3_PAL_01/diff.jsonl", 30i64),
+        ("g885/live_ab/P3_PAL_02/diff.jsonl", 12i64),
+    ] {
+        if let Some(rec) = load_diff_req_seq(path, seq) {
+            let (mut st, ruid, _) =
+                parse_live_public_json_with_skill_maps(&rec["live"].to_string(), 10150).unwrap();
+            let dx = rec["dest_x"].as_i64().unwrap() as i32;
+            let dy = rec["dest_y"].as_i64().unwrap() as i32;
+            let dst = tile_at(&st, dx, dy);
+            assert!(execute_unleash_pet_rs(&mut st, ruid, dst));
+            let pet = &st.actors[st.n_actors - 1];
+            assert_eq!((pet.hp_max, pet.ap_max, pet.fat_max, pet.init), (70, 11, 125, 95), "{path} seq={seq}");
+            assert_eq!((pet.body_arm_max, pet.pri_ap, pet.pri_fat), (85, 5, 10), "{path} seq={seq}");
+        }
+    }
+    if let Some(rec) = load_diff_req_seq("g885/live_ab/P3_PAL_02/diff.jsonl", 16) {
+        let (mut st, ruid, _) =
+            parse_live_public_json_with_skill_maps(&rec["live"].to_string(), 10151).unwrap();
+        let dx = rec["dest_x"].as_i64().unwrap() as i32;
+        let dy = rec["dest_y"].as_i64().unwrap() as i32;
+        let dst = tile_at(&st, dx, dy);
+        assert!(execute_unleash_pet_rs(&mut st, ruid, dst));
+        let pet = &st.actors[st.n_actors - 1];
+        assert_eq!((pet.hp_max, pet.ap_max, pet.body_arm_max, pet.head_arm_max), (120, 12, 30, 30));
+        assert_eq!((pet.pri_ap, pet.pri_fat), (4, 6));
+    }
+
+    // 2. Unarmored Warhound & Wardog preserve 0 armor and unpenalized fatMax/init!
+    let mut a = r10_actor(100, 0, 5, 6);
+    a["canUnlPet"] = json!(true);
+    a["petType"] = json!("companions_warhound");
+    a["petStats"] = json!([70, 70, 0, 0, 11, 140, 55, 0, 20, 20, 110, 50, 25, 40, 3, 6, 1, 0, 1552, 0]);
+    a["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 131],
+        ["actives.unleash_companion", 3, 15, 1, 1, 0, 8, 0, 0, 0, 0]
+    ]);
+    let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![a, r10_actor(200, 1, 10, 6)], vec![], vec![], 1),
+        10152,
+    )
+    .unwrap();
+    let dst = tile_at(&st, 6, 6);
+    assert!(execute_unleash_pet_rs(&mut st, ruid, dst));
+    let pet = &st.actors[st.n_actors - 1];
+    assert_eq!((pet.body_arm_max, pet.head_arm_max, pet.fat_max, pet.init, pet.pri_ap, pet.pri_fat), (0, 0, 140, 110, 5, 10));
+}
+
+// =============================================================================
+// #116: Summoned Skeleton & Resurrected Corpse Gear/Skills/Stats Inheritance
+// =============================================================================
+#[test]
+fn test_r10_116_summon_skeleton_and_resurrected_corpse_inheritance() {
+    // 1. Replay P3_PAL_02 req 25 (Summon Skeleton, req_seq=23) & req 40 (PaleShot Raise, req_seq=36)
+    if let Some(rec) = load_diff_req_seq("g885/live_ab/P3_PAL_02/diff.jsonl", 23) {
+        let (mut st, ruid, _) =
+            parse_live_public_json_with_skill_maps(&rec["live"].to_string(), 10160).unwrap();
+        let dst = tile_at(&st, rec["dest_x"].as_i64().unwrap() as i32, rec["dest_y"].as_i64().unwrap() as i32);
+        assert!(execute_pale_summon_rs(&mut st, ruid, dst, Some(false), None));
+        let sk = &st.actors[st.n_actors - 1];
+        assert_eq!((sk.rsk, sk.init, sk.pri_ap, sk.pri_fat), (0, 20, 3, 0));
+        assert!(!sk.uses_fatigue());
+        assert!(sk.has_shield());
+        assert!(sk.find_skill_slot(SSID_SHIELDWALL).is_some(), "summoned skeleton must have shieldwall slot");
+        assert!(sk.n_skill_slots >= 4);
+    }
+    if let Some(rec) = load_diff_req_seq("g885/live_ab/P3_PAL_02/diff.jsonl", 36) {
+        let (mut st, ruid, _) =
+            parse_live_public_json_with_skill_maps(&rec["live"].to_string(), 10161).unwrap();
+        let dst = tile_at(&st, rec["dest_x"].as_i64().unwrap() as i32, rec["dest_y"].as_i64().unwrap() as i32);
+        assert!(execute_raise_undead_skill(&mut st, ruid, dst, true));
+        let zb = &st.actors[st.n_actors - 1];
+        assert_eq!((zb.msk, zb.mdef, zb.rdef, zb.dmg_min, zb.dmg_max, zb.init, zb.pri_ap, zb.pri_fat), (45, -5, -5, 15, 35, 45, 4, 0));
+        assert!(!zb.uses_fatigue());
+    }
+
+    // 2. Equipped corpse (29-element corpse row with shield 15/25/48 + 1H Flail 25..55, 4 AP, stamPen=32)
+    let mut mentor = r10_actor(100, 0, 5, 6);
+    mentor["isChief"] = json!(true);
+    mentor["canBgpRaise"] = json!(true);
+    mentor["rAp"] = json!(3);
+    mentor["rFat"] = json!(14);
+    mentor["rRng"] = json!(6);
+    let corpse = json!([
+        7, 6, 130, 135, 0, 0, 0, 89, 46, 89, 46, 0, 0, 0, 1, 0, 1, 1, 130, 6,
+        15, 25, 48, 25, 55, 4, 1, 2, 32
+    ]);
+    let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![mentor, r10_actor(200, 1, 12, 6)], vec![], vec![corpse], 4),
+        10162,
+    )
+    .unwrap();
+    let dst = tile_at(&st, 7, 6);
+    assert!(execute_raise_undead_skill(&mut st, ruid, dst, true));
+    let rz = &st.actors[st.n_actors - 1];
+    assert!(rz.has_shield(), "resurrected corpse with shield must inherit FL_HAS_SHIELD");
+    assert_eq!((rz.sh_mdef, rz.sh_rdef, rz.sh_cond), (15, 25, 48));
+    assert_eq!((rz.dmg_min, rz.dmg_max, rz.pri_ap, rz.pri_fat), (25, 55, 4, 0));
+    assert!(!rz.uses_fatigue());
+    assert!(rz.find_skill_slot(SSID_SHIELDWALL).is_some());
+    assert!(rz.find_skill_slot(SSID_KNOCK_BACK).is_some());
+    assert!(rz.init < 45, "stamina penalty must reduce resurrected unit initiative");
+}
+
+// =============================================================================
+// #117 & #118: Necro Spells Single-Pass Fatigue + Explicit Empty `skTgtOk: []`
+// =============================================================================
+#[test]
+fn test_r10_117_118_necro_single_pass_fatigue_and_explicit_empty_sktgtok() {
+    // 1. #117: Normal (14/16/15), Worn Down x1.1 (16/18/17), flat +5 (19/21/20) — zero double-counting!
+    for (case_name, worn, flat_add, r_q, p_q, f_q) in [
+        ("normal", false, 0i16, 14i16, 16i16, 15i16),
+        ("worn_down", true, 0, 16, 18, 17),
+        ("flat_plus5", false, 5, 19, 21, 20),
+    ] {
+        let mut m = r10_actor(100, 0, 5, 6);
+        m["isChief"] = json!(true);
+        m["canBgpRaise"] = json!(true);
+        m["rAp"] = json!(3);
+        m["rFat"] = json!(r_q);
+        m["rRng"] = json!(6);
+        m["canPoss"] = json!(true);
+        m["posAp"] = json!(3);
+        m["posFat"] = json!(p_q);
+        m["posRng"] = json!(9);
+        m["canReforge"] = json!(true);
+        m["rfAp"] = json!(4);
+        m["rfFat"] = json!(f_q);
+        m["rfRng"] = json!(6);
+        m["fatOnSk"] = json!(flat_add);
+        if worn {
+            m["wornDown"] = json!(true);
+        }
+        // Boundary: exact fat headroom == r_q for Raise check
+        m["fat"] = json!(120 - r_q);
+        m["fatMax"] = json!(120);
+        let corpse = json!([7, 6, 100, 50, 0, 0, 0, 25, 25, 25, 25, 0, 0, 0, 1, 0, 1, 1, 100, 6]);
+        let (st, ruid, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![m, r10_actor(200, 1, 12, 6)], vec![], vec![corpse], 3),
+            10170,
+        )
+        .unwrap();
+        let ra = &st.actors[ruid];
+        assert_eq!(ra.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, ra.raise_ap, ra.raise_fat).1, r_q, "{case_name} raise");
+        assert_eq!(ra.necro_spell_ap_fat(SSID_POSSESS_UNDEAD, 2, ra.possess_ap, ra.possess_fat).1, p_q, "{case_name} possess");
+        assert_eq!(ra.necro_spell_ap_fat(SSID_FLESH_REFORGE, 4, ra.reforge_ap, ra.reforge_fat).1, f_q, "{case_name} reforge");
+        let cands = generate_candidates_unpruned_rs(&st, ruid);
+        assert!(
+            cands.iter().any(|c| c.kind == MENTOR_RAISE_KIND),
+            "#117 {case_name}: exact fatigue headroom {r_q} must still allow Raise candidate"
+        );
+        if case_name == "normal" {
+            let mut st_flip = st.clone();
+            st_flip.actors[ruid].effects2 |= EFF2_WORN_DOWN;
+            let ra_f = &st_flip.actors[ruid];
+            assert_eq!(ra_f.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, ra_f.raise_ap, ra_f.raise_fat).1, 16, "#117 mid-search Worn Down must recompute ONCE (14 -> 16)");
+        }
+    }
+
+    // 2. #118: Explicit empty `skTgtOk: []` blocks Possess & Flesh Reforge across candidates, base policy & execution;
+    //    omitting `skTgtOk` keeps legacy packets legal!
+    let mut ally_ud = r10_actor(333, 0, 7, 6);
+    ally_ud["isUd"] = json!(true);
+    ally_ud["hp"] = json!(40);
+    ally_ud["hpMax"] = json!(100);
+    ally_ud["bArm"] = json!(20);
+    ally_ud["bArmMax"] = json!(100);
+    let corpse_adj = json!([8, 6, 100, 50, 0, 0, 0, 25, 25, 25, 25, 0, 0, 0, 1, 0, 1, 1, 100, 6]);
+
+    let make_mentor = |with_empty_tgt_ok: bool| -> Value {
+        let mut m = r10_actor(100, 0, 5, 6);
+        m["isChief"] = json!(true);
+        m["canPoss"] = json!(true);
+        m["posAp"] = json!(3);
+        m["posFat"] = json!(16);
+        m["posRng"] = json!(9);
+        m["canReforge"] = json!(true);
+        m["rfAp"] = json!(4);
+        m["rfFat"] = json!(15);
+        m["rfRng"] = json!(6);
+        m["skSlots"] = json!([
+            ["actives.possess_undead", 3, 16, 1, 9, 0, 8, 0, 0, 0, 0],
+            ["actives.bgp_necro_flesh_reforge", 4, 15, 1, 6, 0, 8, 0, 0, 0, 0]
+        ]);
+        if with_empty_tgt_ok {
+            m["skTgtOk"] = json!({
+                "actives.possess_undead": [],
+                "actives.bgp_necro_flesh_reforge": []
+            });
+        }
+        m
+    };
+
+    // Blocked when explicit empty `skTgtOk: []`
+    let (mut st_blk, ruid_b, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(
+            vec![make_mentor(true), ally_ud.clone(), r10_actor(200, 1, 10, 6)],
+            vec![],
+            vec![corpse_adj.clone()],
+            3,
+        ),
+        10180,
+    )
+    .unwrap();
+    let cands_b = generate_candidates_unpruned_rs(&st_blk, ruid_b);
+    assert!(!cands_b.iter().any(|c| c.kind == MENTOR_POSSESS_KIND), "#118 empty skTgtOk must block Possess candidate");
+    assert!(!cands_b.iter().any(|c| c.kind == MENTOR_FLESH_REFORGE_KIND), "#118 empty skTgtOk must block Reforge candidate");
+    assert!(!execute_possess_skill(&mut st_blk, ruid_b, 1), "#118 empty skTgtOk must block direct Possess execution");
+    assert!(!execute_flesh_reforge(&mut st_blk, ruid_b, 1), "#118 empty skTgtOk must block direct Reforge execution");
+    // Base policy (`step_actor_regime`) must also obey empty `skTgtOk: []`!
+    let mut st_reg = st_blk.clone();
+    let _ = step_actor_regime(&mut st_reg, ruid_b, 0);
+    assert_eq!(st_reg.actors[1].possessed_turns, 0, "#118 base policy must not Possess when skTgtOk is []");
+    assert_eq!(st_reg.actors[1].effects & (EFF_GRAFT_BONE | EFF_GRAFT_TENDON), 0, "#118 base policy must not Reforge when skTgtOk is []");
+
+    // Legacy packet without `skTgtOk` still permits both!
+    let (mut st_leg, ruid_l, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(
+            vec![make_mentor(false), ally_ud, r10_actor(200, 1, 10, 6)],
+            vec![],
+            vec![corpse_adj],
+            3,
+        ),
+        10181,
+    )
+    .unwrap();
+    let cands_l = generate_candidates_unpruned_rs(&st_leg, ruid_l);
+    assert!(cands_l.iter().any(|c| c.kind == MENTOR_POSSESS_KIND), "#118 legacy packet without skTgtOk must allow Possess");
+    assert!(cands_l.iter().any(|c| c.kind == MENTOR_FLESH_REFORGE_KIND), "#118 legacy packet without skTgtOk must allow Reforge");
+    let mut st_leg_rf = st_leg.clone();
+    assert!(execute_possess_skill(&mut st_leg, ruid_l, 1));
+    assert!(execute_flesh_reforge(&mut st_leg_rf, ruid_l, 1));
+}
+
+// =============================================================================
+// #119: Follow-Up Telemetry Contract (Server + JS Bridge + Squirrel Receipt)
+// =============================================================================
+#[test]
+fn test_r10_119_followup_resource_telemetry_contract() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let server = std::fs::read_to_string(manifest.join("src/bin/plan_b_server.rs")).unwrap();
+    let bridge = std::fs::read_to_string(manifest.join("../../rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).unwrap();
+    let frontline = std::fs::read_to_string(manifest.join("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")).unwrap();
+    let micro = std::fs::read_to_string(manifest.join("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")).unwrap();
+
+    for key in ["exp_base_ap", "exp_refund_ap", "fu_req_ap", "fu_req_fat"] {
+        assert!(server.contains(key), "plan_b_server.rs missing #119 field {key}");
+        assert!(bridge.contains(key), "rollout_bridge.js missing #119 field {key}");
+    }
+    assert!(frontline.contains("step1_no_progress[pre_ap="));
+    assert!(micro.contains("fu_res[exp_base_ap="));
+}
+
+// =============================================================================
+// Part 1: Backline Crossbowman Row-2 Shoulder-Shoot & Mentor Reachability
+// =============================================================================
+#[test]
+fn test_r10_part1_ranged_row2_shoulder_shoot_and_mentor_reachability() {
+    // Scenario 1: Crossbowman behind a solid 3-brother engaged frontline wall!
+    // Frontline wall at x=7, y=5,6,7; Enemies engaged in front at x=8, y=5,6,7 (ZoC-locked!)
+    // + an unengaged enemy behind them at x=9, y=6 (dist 3 from Row 2 (6,6), completely walled off!).
+    let mut xbow = r10_actor(100, 0, 5, 6); // Row 3 initially (dist 3 from x=8)
+    xbow["isRng"] = json!(true);
+    xbow["isXbow"] = json!(true);
+    xbow["xLoaded"] = json!(true);
+    xbow["ammo"] = json!(10);
+    xbow["pAp"] = json!(3);
+    xbow["pMaxR"] = json!(6);
+    xbow["skSlots"] = json!([
+        ["actives.shoot_bolt", 3, 5, 1, 6, 0, 13, 100, 0, 50, 137],
+        ["actives.reload_bolt", 4, 15, 0, 0, 0, 0, 100, 0, 0, 0]
+    ]);
+    let mut actors = vec![xbow.clone()];
+    for (i, fy) in [5, 6, 7].iter().enumerate() {
+        let mut f = r10_actor(110 + i as i32, 0, 7, *fy);
+        f["hasSh"] = json!(true);
+        actors.push(f);
+        let e = r10_actor(210 + i as i32, 1, 8, *fy);
+        actors.push(e);
+    }
+    // Walled-off unengaged enemy at (9,6)
+    actors.push(r10_actor(220, 1, 9, 6));
+
+    // A) From Row 3 (5,6): Crossbowman SHOULD get a Row-2 move/step_and_attack to (6,6) directly behind frontline (7,6)!
+    let (st_r3, ruid_r3, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(actors.clone(), vec![], vec![], 3),
+        10200,
+    )
+    .unwrap();
+    let row2_tile = tile_at(&st_r3, 6, 6);
+    let cands_r3 = generate_candidates_unpruned_rs(&st_r3, ruid_r3);
+    assert!(
+        cands_r3
+            .iter()
+            .any(|c| matches!(c.kind, MOVE_COVER_KIND | STEP_AND_ATTACK_KIND) && c.dest_tile == row2_tile),
+        "Part 1: Crossbowman at Row 3 must consider stepping into safe Row 2 (6,6) behind engaged frontline"
+    );
+
+    // B) Already standing in Row 2 (6,6) directly behind engaged frontline wall:
+    //    MUST NOT generate MOVE_RETREAT_KIND (zero enemies can genuinely reach (6,6))!
+    let mut actors_r2 = actors.clone();
+    actors_r2[0]["x"] = json!(6);
+    actors_r2[0]["y"] = json!(6);
+    let (st_r2, ruid_r2, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(actors_r2, vec![], vec![], 3),
+        10201,
+    )
+    .unwrap();
+    let cands_r2 = generate_candidates_unpruned_rs(&st_r2, ruid_r2);
+    assert!(
+        !cands_r2.iter().any(|c| c.kind == MOVE_RETREAT_KIND),
+        "Part 1: Crossbowman safely in Row 2 behind ZoC wall must NOT retreat"
+    );
+
+    // Scenario 2: Necromancer Mentor behind the same solid frontline wall!
+    let mut mentor = r10_actor(100, 0, 6, 6); // 1 hex behind frontline (7,6), 2 hexes from ZoC-locked foes (8,6)
+    mentor["isChief"] = json!(true);
+    mentor["canBgpRaise"] = json!(true);
+    mentor["rAp"] = json!(3);
+    mentor["rFat"] = json!(14);
+    mentor["rRng"] = json!(6);
+    let mut m_actors = vec![mentor.clone()];
+    for (i, fy) in [5, 6, 7].iter().enumerate() {
+        let mut f = r10_actor(110 + i as i32, 0, 7, *fy);
+        f["hasSh"] = json!(true);
+        m_actors.push(f);
+        m_actors.push(r10_actor(210 + i as i32, 1, 8, *fy));
+    }
+    let (st_m1, ruid_m1, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(m_actors.clone(), vec![], vec![], 3),
+        10202,
+    )
+    .unwrap();
+    let cands_m1 = generate_candidates_unpruned_rs(&st_m1, ruid_m1);
+    assert!(
+        !cands_m1.iter().any(|c| c.kind == MOVE_RETREAT_KIND),
+        "Part 1: Mentor behind ZoC-locked frontline wall with 0 reachable threats must NOT flee"
+    );
+
+    // Mentor starting 5 hexes behind frontline at (2,6) MUST generate safe forward follow-up MOVE_COVER_KIND!
+    let mut m_far = m_actors;
+    m_far[0]["x"] = json!(2);
+    m_far[0]["y"] = json!(6);
+    let (st_m2, ruid_m2, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(m_far, vec![], vec![], 3),
+        10203,
+    )
+    .unwrap();
+    let cands_m2 = generate_candidates_unpruned_rs(&st_m2, ruid_m2);
+    let front_t = tile_at(&st_m2, 7, 6);
+    assert!(
+        cands_m2.iter().any(|c| c.kind == MOVE_COVER_KIND
+            && st_m2.map.tile_dist(c.dest_tile, front_t) < 5),
+        "Part 1: Mentor 5 hexes behind frontline must generate forward follow-up MOVE_COVER_KIND"
+    );
+
+    // Squirrel Part 1 contract check: backline_and_pets.nut has true reachability + over-the-shoulder blkNew exemption
+    let bp = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../rules/perks/mod_bg_unique_perks/autopilot/backline_and_pets.nut"),
+    )
+    .unwrap();
+    assert!(bp.contains("function canEnemyReachBacklineTile("));
+    assert!(bp.contains("function hasAdjEngagedFrontAlly("));
+    assert!(bp.contains("bDist2 <= 1 && bEnt2 != null && bEnt2.isAlliedWith(_actor)"));
+}

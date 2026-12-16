@@ -978,11 +978,11 @@ fn test_r6_2_worn_down_flat_fatigue_adjust_20_base_plus_5_flat_is_27() {
 fn test_r6_2_unleash_pet_distinct_living_and_undead_templates_and_live_pet_stats() {
     let e0 = base_actor(20, 1, 8, 6);
 
-    // 1. Living templates: plain Wardog (50 HP / 0 arm / 12 AP) vs Heavy Warhound (70 HP / 70 arm) vs Direwolf (130 HP) vs Hyena (120 HP / 14 AP)
+    // 1. Living templates (#115 calibrated): plain Wardog (50 HP / 0 arm / 12 AP) vs Heavy Warhound (70 HP / 70 arm / 11 AP) vs Direwolf (130 HP / 30 arm / 12 AP) vs Hyena (120 HP / 14 AP)
     let cases_living = [
         ("actives.unleash_wardog", None, 50i16, 0i16, 12i16),
-        ("actives.unleash_heavy_warhound", None, 70, 70, 12),
-        ("actives.unleash_direwolf", None, 130, 0, 12),
+        ("actives.unleash_heavy_warhound", None, 70, 70, 11),
+        ("actives.unleash_direwolf", None, 130, 30, 12),
         ("actives.unleash_companion", Some("companions_hyena"), 120, 0, 14),
     ];
     for (idx, (sid, ptype, exp_hp, exp_barm, exp_ap)) in cases_living.iter().enumerate() {

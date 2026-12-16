@@ -19,20 +19,188 @@ foreach (_k, _v in {
         return n;
     },
 
-    // Check if an enemy can genuinely reach/strike our backliner from <= 2 tiles (either UNENGAGED and not rooted/netted, or polearm/2-tile weapon, or Wolfrider/Footwork).
+    // Check if an enemy can genuinely reach/strike our backliner (coarse filter used by external callers).
     function isLiveBacklineThreat( _foe )
     {
         if (!this.isDangerousMeleeEnemy(_foe))
             return false;
         local ft = _foe.getTile();
-        if (_foe.getIdealRange() >= 2)
+        if (_foe.getIdealRange() >= 2 && !_foe.isArmedWithRangedWeapon())
             return true;
-        if (_foe.getCurrentProperties().IsRooted || _foe.getSkills().hasSkill("effects.net"))
+        local fcp = _foe.getCurrentProperties();
+        if (fcp.IsRooted || fcp.IsStunned || _foe.getSkills().hasSkill("effects.net"))
             return false;
         if (ft.getZoneOfControlCountOtherThan(_foe.getAlliedFactions()) == 0)
             return true;
         local s = _foe.getSkills();
-        return s.hasSkill("actives.footwork") || s.hasSkill("actives.werewolf_bite");
+        return s.hasSkill("actives.footwork") || s.hasSkill("actives.line_breaker") || s.hasSkill("actives.teleport");
+    },
+
+    // Check if `_tile` sits directly behind an alive, non-fleeing, melee frontline ally currently engaging an enemy in ZoC (Row-2 shoulder-shoot position).
+    function hasAdjEngagedFrontAlly( _tile, _actor, _info )
+    {
+        if (_tile == null || _actor == null)
+            return false;
+        local myID = _actor.getID();
+        for (local dir = 0; dir < 6; ++dir)
+        {
+            if (!_tile.hasNextTile(dir)) continue;
+            local nt = _tile.getNextTile(dir);
+            if (!nt.IsOccupiedByActor) continue;
+            local occ = nt.getEntity();
+            if (occ == null || ::MSU.isNull(occ) || !occ.isAlive() || occ.isDying()) continue;
+            if (occ.getID() == myID || !occ.isAlliedWith(_actor)) continue;
+            if (this.isRangedRole(occ) || this.isCasterRole(occ)) continue;
+            if (occ.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (nt.getZoneOfControlCountOtherThan(occ.getAlliedFactions()) > 0)
+                return true;
+        }
+        return false;
+    },
+
+    // Bounded hex reachability check: can `_foe` actually reach/pin/strike `_destTile` on its active/next turn
+    // respecting frontline ZoC locking, body-blocking, Rooted/Net/Stun, Footwork, Line Breaker, Orc Charge, and 2-tile polearms?
+    function canEnemyReachBacklineTile( _foe, _destTile, _actor )
+    {
+        if (_foe == null || _destTile == null || _actor == null || !this.isDangerousMeleeEnemy(_foe))
+            return false;
+        local ft = _foe.getTile();
+        if (ft == null)
+            return false;
+        local dist = ft.getDistanceTo(_destTile);
+        if (dist <= 1)
+            return true;
+        local fSkills = _foe.getSkills();
+        local isPole2 = (_foe.getIdealRange() >= 2 && !_foe.isArmedWithRangedWeapon());
+        if (isPole2 && dist <= 2 && ::Math.abs(ft.Level - _destTile.Level) <= 1)
+            return true;
+        local fcp = _foe.getCurrentProperties();
+        if (fcp.IsRooted || fcp.IsStunned || fSkills.hasSkill("effects.net"))
+            return false;
+        if (fSkills.hasSkill("actives.line_breaker") && dist <= 2 && ::Math.abs(ft.Level - _destTile.Level) <= 1)
+            return true;
+        if (fSkills.hasSkill("actives.teleport") && dist <= 4)
+            return true;
+
+        local myCurTile = _actor.getTile();
+        local myCurTileID = myCurTile != null ? myCurTile.ID : -1;
+        local hasOtherAllyZoc = function( tChk )
+        {
+            for (local zd = 0; zd < 6; ++zd)
+            {
+                if (!tChk.hasNextTile(zd)) continue;
+                local zt = tChk.getNextTile(zd);
+                if (!zt.IsOccupiedByActor || zt.ID == myCurTileID) continue;
+                local zocc = zt.getEntity();
+                if (zocc != null && !::MSU.isNull(zocc) && zocc.isAlive() && !zocc.isDying()
+                    && !zocc.isAlliedWith(_foe) && ::Math.abs(zt.Level - tChk.Level) <= 1)
+                {
+                    local zOk = false;
+                    try { zOk = zocc.hasZoneOfControl(); } catch (e) { zOk = false; }
+                    if (zOk)
+                        return true;
+                }
+            }
+            return false;
+        };
+
+        local hasFootwork = fSkills.hasSkill("actives.footwork");
+        local startInZoc = hasOtherAllyZoc(ft);
+        if (startInZoc && !hasFootwork)
+            return false;
+
+        local rawAP = _foe.isTurnDone()
+            ? ::Math.max(2, _foe.getActionPointsMax())
+            : (::Time.getRound() == 1 ? ::Math.max(_foe.getActionPoints(), _foe.getActionPointsMax()) : _foe.getActionPoints());
+        local moveAP = (startInZoc && hasFootwork) ? ::Math.max(0, rawAP - 3) : rawAP;
+        if (moveAP < 2)
+            return false;
+
+        local hasCharge = fSkills.hasSkill("actives.charge");
+        local maxReachD = (moveAP / 2).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
+        if (dist > maxReachD || dist > 6)
+            return false;
+
+        local apCosts = _foe.getActionPointCosts();
+        local lvlDiffCost = _foe.getLevelActionPointCost();
+        local maxTrav = 1;
+        try { maxTrav = _foe.getMaxTraversibleLevels(); } catch (e) {}
+
+        local bestCost = {};
+        bestCost[ft.ID] <- 0;
+        local open = [{ Tile = ft, AP = 0 }];
+        local expanded = 0;
+
+        while (open.len() > 0 && expanded < 48)
+        {
+            local bestIdx = 0;
+            for (local oi = 1; oi < open.len(); ++oi)
+            {
+                if (open[oi].AP < open[bestIdx].AP)
+                    bestIdx = oi;
+            }
+            local curNode = open[bestIdx];
+            open.remove(bestIdx);
+            local cur = curNode.Tile;
+            local curAP = curNode.AP;
+            if ((cur.ID in bestCost) && curAP > bestCost[cur.ID])
+                continue;
+            ++expanded;
+
+            local curInZoc = (cur.ID != ft.ID) && hasOtherAllyZoc(cur);
+            if (cur.ID != ft.ID)
+            {
+                local cd = cur.getDistanceTo(_destTile);
+                if (cd <= 1 && ::Math.abs(cur.Level - _destTile.Level) <= 1)
+                    return true;
+                if (isPole2 && cd <= 2 && ::Math.abs(cur.Level - _destTile.Level) <= 1 && (moveAP - curAP) >= 4)
+                    return true;
+                // Entering our frontline ZoC stops further enemy movement past `cur`.
+                if (curInZoc)
+                    continue;
+            }
+
+            // Orc Charge straight 2-tile leap from unengaged tile
+            if (hasCharge && (moveAP - curAP) >= 4 && !curInZoc && (cur.ID != ft.ID || !startInZoc))
+            {
+                for (local cdir = 0; cdir < 6; ++cdir)
+                {
+                    if (!cur.hasNextTile(cdir)) continue;
+                    local m1 = cur.getNextTile(cdir);
+                    if ((!m1.IsEmpty && m1.ID != myCurTileID) || m1.ID == _destTile.ID) continue;
+                    if (::Math.abs(m1.Level - cur.Level) > maxTrav) continue;
+                    if (!m1.hasNextTile(cdir)) continue;
+                    local m2 = m1.getNextTile(cdir);
+                    if ((!m2.IsEmpty && m2.ID != myCurTileID) || m2.ID == _destTile.ID) continue;
+                    if (::Math.abs(m2.Level - m1.Level) > maxTrav) continue;
+                    if (m2.getDistanceTo(_destTile) <= 1 && ::Math.abs(m2.Level - _destTile.Level) <= 1)
+                        return true;
+                }
+            }
+
+            for (local dir = 0; dir < 6; ++dir)
+            {
+                if (!cur.hasNextTile(dir)) continue;
+                local nb = cur.getNextTile(dir);
+                if (nb.ID == _destTile.ID) continue;
+                if (!nb.IsEmpty && nb.ID != myCurTileID) continue;
+                if (::Math.abs(nb.Level - cur.Level) > maxTrav) continue;
+                local sc = 2;
+                try { sc = apCosts[nb.Type]; } catch (e) { sc = 2; }
+                if (sc < 1 || sc > 9) continue;
+                if (nb.Level != cur.Level) sc += lvlDiffCost;
+                local nextAP = curAP + sc;
+                if (nextAP > moveAP) continue;
+                local remSteps = ((moveAP - nextAP) / 2).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
+                if (nb.getDistanceTo(_destTile) > remSteps) continue;
+                if (!(nb.ID in bestCost) || nextAP < bestCost[nb.ID])
+                {
+                    bestCost[nb.ID] <- nextAP;
+                    open.push({ Tile = nb, AP = nextAP });
+                }
+            }
+        }
+        return false;
     },
 
     // Rate whether a live melee threat near Mentor is truly dangerous (high burst/elite/polearm/swarm/hurt-or-fragile Mentor)
@@ -67,10 +235,12 @@ foreach (_k, _v in {
         local highNearestDist = 99;
         local highNearestTile = null;
         local closeCount2 = 0;
+        local reachableCount = 0;
         foreach (foe in _info.Enemies)
         {
-            if (!this.isLiveBacklineThreat(foe))
+            if (!this.canEnemyReachBacklineTile(foe, myTile, _actor))
                 continue;
+            ++reachableCount;
             local ft = foe.getTile();
             local d = myTile.getDistanceTo(ft);
             if (d < nearestDist) { nearestDist = d; nearestTile = ft; }
@@ -81,7 +251,7 @@ foreach (_k, _v in {
                 highNearestTile = ft;
             }
         }
-        // Two or more live melee threats within 2 tiles always escalate to urgent high threat.
+        // Two or more truly reachable melee threats within 2 tiles always escalate to urgent high threat.
         local urgentHigh = (highNearestDist <= 2) || (closeCount2 >= 2);
         local unscreenedHigh3 = (!urgentHigh && highNearestDist == 3 && highNearestTile != null
             && this.countScreenBlockersBetween(myTile, _actor, highNearestTile).Blockers == 0);
@@ -91,6 +261,7 @@ foreach (_k, _v in {
             HighDist = highNearestDist,
             HighTile = highNearestTile,
             CloseCount2 = closeCount2,
+            ReachableCount = reachableCount,
             UrgentHigh = urgentHigh,
             UnscreenedHigh3 = unscreenedHigh3,
             LowThreatClose = (!urgentHigh && nearestDist <= 2)
@@ -103,7 +274,7 @@ foreach (_k, _v in {
         local best = 99;
         foreach (foe in _enemies)
         {
-            if (!this.isLiveBacklineThreat(foe))
+            if (!this.canEnemyReachBacklineTile(foe, origin, _actor))
                 continue;
             local d = origin.getDistanceTo(foe.getTile());
             if (d < best)
@@ -234,16 +405,15 @@ foreach (_k, _v in {
             : { Blockers = 1, Strong = 0 };
         local meleeDanger = isCaster
             ? (threat.UrgentHigh || threat.UnscreenedHigh3 || threat.LowThreatClose)
-            : (curMeleeDist <= 2);
+            : (threat.ReachableCount > 0 && curMeleeDist <= 2);
         local curArcherDist = isCaster ? this.nearestEnemyArcherDist(myTile, _info.Enemies) : 99;
         local isGoblinPoisoned = isCaster && _actor.getSkills().hasSkill("effects.goblin_poison");
-        // Gen 46: Raise Mentor sniper-retreat HP threshold (0.55 -> 0.72) and treat close-range enemy shooters (<= 5 tiles, e.g. Take Aim Crossbows)
-        // as cover-saturated so Mentor kites out of point-blank sniper focus before dropping to lethal HP!
-        local lowHpMentor = isCaster && (_actor.getHitpointsPct() < 0.72 || (isGoblinPoisoned && _actor.getHitpointsPct() < 0.82));
+        // Keep healthy covered Mentor near the frontline (2-4 hexes); only trigger low-HP sniper flee below 58% HP (70% if goblin-poisoned).
+        local lowHpMentor = isCaster && (_actor.getHitpointsPct() < 0.58 || (isGoblinPoisoned && _actor.getHitpointsPct() < 0.70));
         local sniperRange = _info.EnemyProjectileRanged >= 5.0 ? (lowHpMentor ? 9 : 8) : 7;
         local hasCoverNow = isCaster ? this.hasRangedCoverAt(myTile, _actor, _info.Enemies, sniperRange) : true;
-        local coverSaturated = isCaster && ((_info.EnemyProjectileRanged >= 10.0 && curArcherDist <= 7)
-            || (_info.EnemyProjectileRanged >= 4.0 && curArcherDist <= 5));
+        local coverSaturated = isCaster && ((_info.EnemyProjectileRanged >= 10.0 && curArcherDist <= 6)
+            || (_info.EnemyProjectileRanged >= 5.0 && curArcherDist <= 5));
         local sniperDanger = isCaster && _info.EnemyProjectileRanged >= 2.0 && curArcherDist <= sniperRange && (!hasCoverNow || lowHpMentor || coverSaturated);
 
         if (!meleeDanger && !sniperDanger)
@@ -309,11 +479,13 @@ foreach (_k, _v in {
                 continue;
 
             local minMeleeDist = 99;
+            local destReachableCount = 0;
             local destNearestThreat = null;
             foreach (foe in _info.Enemies)
             {
-                if (!this.isLiveBacklineThreat(foe))
+                if (!this.canEnemyReachBacklineTile(foe, dest, _actor))
                     continue;
+                ++destReachableCount;
                 local ft = foe.getTile();
                 local d = dest.getDistanceTo(ft);
                 if (d < minMeleeDist) { minMeleeDist = d; destNearestThreat = ft; }
@@ -324,14 +496,18 @@ foreach (_k, _v in {
                 ? this.countScreenBlockersBetween(dest, _actor, destNearestThreat)
                 : { Blockers = 0, Strong = 0 };
 
-            // Allow stepping behind a friendly blocker at same distance if we were unscreened at dist 3, otherwise require more distance.
-            if (meleeDanger && minMeleeDist < curMeleeDist)
-                continue;
-            if (meleeDanger && minMeleeDist == curMeleeDist && !(newScreen.Blockers > curScreen.Blockers && minMeleeDist >= 3))
-                continue;
+            // Require strict threat reduction: fewer truly reachable threats, greater distance, or stepping behind a blocker at dist >= 3.
+            if (meleeDanger)
+            {
+                local reducedReach = destReachableCount < threat.ReachableCount;
+                if (!reducedReach && minMeleeDist < curMeleeDist)
+                    continue;
+                if (!reducedReach && minMeleeDist == curMeleeDist && !(newScreen.Blockers > curScreen.Blockers && minMeleeDist >= 3))
+                    continue;
+            }
             if (!meleeDanger && sniperDanger)
             {
-                if (minMeleeDist <= 2) continue;
+                if (destReachableCount > 0 && minMeleeDist <= 2) continue;
                 if (newArcherDist <= curArcherDist && (coverSaturated || !(newCover && !hasCoverNow))) continue;
             }
 
@@ -409,9 +585,13 @@ foreach (_k, _v in {
             local hasChargers = _info.EnemyChargers >= 3;
             if (meleeDanger)
             {
-                // Gen 40.1: Keep distance-from-threat primary (especially vs Orc Charge / Line Breaker!) so ally-hugging guides the DIRECTION
-                // of retreat without pinning Mentor 1 tile behind frontliners into Orc push range!
-                score += (minMeleeDist - curMeleeDist) * (hasChargers ? 20.0 : 16.0);
+                // Reward eliminating reachable threats outright (e.g. stepping safely behind frontline ZoC wall).
+                if (destReachableCount == 0)
+                    score += 32.0;
+                else
+                    score += (threat.ReachableCount - destReachableCount) * 18.0;
+                local effDistDelta = ::Math.min(4, minMeleeDist - curMeleeDist);
+                score += effDistDelta * (hasChargers ? 16.0 : 12.0);
                 if (newScreen.Blockers > 0)
                     score += 18.0 + (newScreen.Strong > 0 ? 8.0 : 0.0);
                 if (nearAllies == 0)
@@ -423,11 +603,11 @@ foreach (_k, _v in {
             {
                 score += peelSupportBonus + (hasChargers ? 0.0 : ::Math.min(2, adjAllies) * 3.5);
                 if (nearestAllyDist == 2 || (!hasChargers && nearestAllyDist == 1))
-                    score += 10.0;
+                    score += 12.0;
                 else if (nearestAllyDist == 3)
-                    score += 5.0;
+                    score += 6.0;
                 else if (nearestAllyDist < 90 && nearestAllyDist >= 4)
-                    score -= (nearestAllyDist - 3) * 9.0;
+                    score -= (nearestAllyDist - 3) * 12.0;
             }
             score += ::Math.min(3, nearAllies) * 4.5 + ::Math.min(3, openExits) * 1.2
                 + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, isCaster ? "caster" : "ranged") * 0.55
@@ -462,7 +642,7 @@ foreach (_k, _v in {
             return null;
 
         local threat = this.assessBacklineThreat(_actor, _info);
-        if (threat.UrgentHigh || threat.UnscreenedHigh3 || threat.LowThreatClose || threat.NearestDist <= 3)
+        if (threat.UrgentHigh || threat.UnscreenedHigh3 || threat.LowThreatClose)
             return null;
 
         local skills = _actor.getSkills();
@@ -472,9 +652,9 @@ foreach (_k, _v in {
         local hasWeaken = skills.hasSkill("actives.pale_weaken");
 
         local anchorTile = null;
-        local wantDist = 5;
+        local wantDist = 3;
 
-        // Priority 1: Champion / Scourge Mentor stays within Infusion/Reforge range (<= 6) of Lich King / Eternal Guard.
+        // Priority 1: Champion / Scourge Mentor stays within 2-4 tiles of Lich King / Eternal Guard (close enough for Infusion/Reforge & frontline corpses).
         if (hasMentorInfuse)
         {
             foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals))
@@ -488,10 +668,10 @@ foreach (_k, _v in {
                 if (isChampPet)
                 {
                     local pt = u.getTile();
-                    if (myTile.getDistanceTo(pt) > 6)
+                    if (myTile.getDistanceTo(pt) > 4)
                     {
                         anchorTile = pt;
-                        wantDist = 5;
+                        wantDist = 3;
                     }
                     break;
                 }
@@ -654,10 +834,7 @@ foreach (_k, _v in {
         local maxMoveAP = (lagDist >= 3) ? ::Math.min(ap, 8) : ::Math.min(ap, 5);
         local maxSteps = ::Math.max(1, ::Math.min(4, (maxMoveAP / 2).tointeger()));
         local sniperRange = _info.EnemyProjectileRanged >= 5.0 ? 8 : 7;
-        local coverSaturated = _info.EnemyProjectileRanged >= (this.FeatureSwitches.EliteVolleyFocus ? 8.0 : 10.0);
-        local minSafeMelee = (_info.ActiveEnemies <= 2 && !_info.HasUndiscovered && hpPct >= 0.75)
-            ? 3
-            : ((_info.EnemyChargers >= 3 || (this.FeatureSwitches.EliteVolleyFocus && _info.EnemyProjectileRanged >= 6.0)) ? 5 : 4);
+        local coverSaturated = _info.EnemyProjectileRanged >= (this.FeatureSwitches.EliteVolleyFocus ? 9.0 : 10.0);
 
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
@@ -673,22 +850,29 @@ foreach (_k, _v in {
             local newAnchorDist = dest.getDistanceTo(anchorTile);
             if (newAnchorDist >= curAnchorDist) continue;
 
-            local minMeleeDist = 99;
+            local destReachable = false;
+            local minAnyMelee = 99;
             local destNearestThreat = null;
             foreach (foe in _info.Enemies)
             {
-                if (!this.isLiveBacklineThreat(foe)) continue;
+                if (!this.isDangerousMeleeEnemy(foe)) continue;
                 local ft = foe.getTile();
                 local d = dest.getDistanceTo(ft);
-                if (d < minMeleeDist) { minMeleeDist = d; destNearestThreat = ft; }
+                if (d < minAnyMelee) { minAnyMelee = d; destNearestThreat = ft; }
+                if (d <= 1 || this.canEnemyReachBacklineTile(foe, dest, _actor))
+                {
+                    destReachable = true;
+                    break;
+                }
             }
-            if (minMeleeDist < minSafeMelee)
+            if (destReachable || minAnyMelee <= 1)
                 continue;
-            // Strictly stay behind our human melee frontline (works with both visible foes and ObsEnemyTiles fog memory!).
+            // Strictly stay behind our human melee frontline (works with both visible foes and ObsEnemyTiles fog memory!),
+            // without forcing an artificial 4-5 tile raw gap when frontline brothers lock enemies in ZoC.
             if (frontMeleeEDAll < 99)
             {
                 local destED = this.infoEnemyDistMetricsAt(dest, _info).Min;
-                if (destED < ::Math.max(minSafeMelee, frontMeleeEDAll + 1))
+                if (destED < ::Math.max(2, frontMeleeEDAll + 1))
                     continue;
             }
 
@@ -697,7 +881,7 @@ foreach (_k, _v in {
             {
                 local newArch = this.nearestEnemyArcherDist(dest, _info.Enemies);
                 newCover = this.hasRangedCoverAt(dest, _actor, _info.Enemies, sniperRange);
-                if (newArch <= sniperRange && (!newCover || (coverSaturated && newArch <= 7)))
+                if (newArch <= sniperRange && (!newCover || (coverSaturated && newArch <= 6)))
                     continue;
             }
 
@@ -1307,17 +1491,13 @@ foreach (_k, _v in {
         }
 
         local myLvl = myTile.Level;
-        local curMinMelee = 99;
-        foreach (mf in meleeFoes)
-        {
-            local d = myTile.getDistanceTo(mf.getTile());
-            if (d < curMinMelee) curMinMelee = d;
-        }
-        if (curMinMelee < 4)
+        local curThreat = this.assessBacklineThreat(_actor, _info);
+        if (curThreat.ReachableCount > 0 && curThreat.NearestDist <= 2)
         {
             this.addStepNetElapsed(_actor, _t0);
             return null;
         }
+        local curAdjEngFront = this.hasAdjEngagedFrontAlly(myTile, _actor, _info);
 
         local cp = _actor.getCurrentProperties();
         local vision = 7;
@@ -1527,22 +1707,23 @@ foreach (_k, _v in {
             local stCost = this.stepMoveCostO1(_actor, myTile, dest);
             if (stCost.AP > maxStepAP || stCost.Fat + reqFatAfter + fatHeadroom > availFat) continue;
 
-            // Melee safety distances
+            // True enemy next-turn reachability check (allows safe Row-2 shoulder-shooting directly behind engaged frontline allies!)
             local newMinMelee = 99;
-            local nearFastThreat = false;
+            local destReachableThreat = false;
             foreach (mf in meleeFoes)
             {
                 local mft = mf.getTile();
                 local dm = dest.getDistanceTo(mft);
                 if (dm < newMinMelee) newMinMelee = dm;
-                if (dm < 5 && (mf.getIdealRange() >= 2 || mf.getSkills().hasSkill("actives.charge"))
-                    && mft.getZoneOfControlCountOtherThan(mf.getAlliedFactions()) == 0)
+                if (dm <= 1 || this.canEnemyReachBacklineTile(mf, dest, _actor))
                 {
-                    nearFastThreat = true;
+                    destReachableThreat = true;
                     break;
                 }
             }
-            if (nearFastThreat || newMinMelee < 4) continue;
+            if (destReachableThreat) continue;
+            local isSafeRow2 = this.hasAdjEngagedFrontAlly(dest, _actor, _info) && newMinMelee >= 2;
+            if (!isSafeRow2 && newMinMelee < 3) continue;
 
             local minAnyE = 99;
             foreach (ef in allLiveE)
@@ -1550,8 +1731,8 @@ foreach (_k, _v in {
                 local de = dest.getDistanceTo(ef.getTile());
                 if (de < minAnyE) minAnyE = de;
             }
-            if (minAnyE < (isThrow ? 2 : 3)) continue;
-            if (frontMinMelee < 99 && newMinMelee < frontMinMelee && dLvl <= myLvl) continue;
+            if (minAnyE < ((isThrow || isSafeRow2) ? 2 : 3)) continue;
+            if (frontMinMelee < 99 && !isSafeRow2 && newMinMelee < frontMinMelee && dLvl <= myLvl) continue;
 
             if (frontAllies.len() > 0)
             {
@@ -1564,9 +1745,10 @@ foreach (_k, _v in {
                 }
                 if (nearA1 == 0 && nearA2 < 2 && dLvl <= myLvl) continue;
             }
-            if (::Time.getRound() <= 2 && _info.HoldLine && dLvl <= myLvl && anchorBlk0 == 0) continue;
+            if (::Time.getRound() <= 2 && _info.HoldLine && dLvl <= myLvl && anchorBlk0 == 0 && !isSafeRow2) continue;
 
-            // Enemy sniper cover & danger guard (P2v5 thresholds)
+            // Enemy sniper cover & danger guard (adjacent frontline ally in Row 2 also grants soft ranged cover)
+            local newHasRCov = true;
             if (eShooters.len() > 0)
             {
                 local newMinArch = 99;
@@ -1575,17 +1757,17 @@ foreach (_k, _v in {
                     local da = dest.getDistanceTo(es.getTile());
                     if (da < newMinArch) newMinArch = da;
                 }
-                local newHasRCov = hasAdjAllyCoverO1(dest, _actor, eShooters);
+                newHasRCov = hasAdjAllyCoverO1(dest, _actor, eShooters);
                 if (curHasRCov && !newHasRCov && dLvl <= myLvl && newMinArch <= 9) continue;
                 local archDangerR = eProj >= 8.0 ? 9 : 7;
                 if (eProj >= 4.0 && newMinArch < curMinArch && newMinArch <= archDangerR && dLvl <= myLvl)
                 {
-                    if (!(anchorBlk0 > 0 && newHasRCov && eProj < 8.0))
+                    if (!((anchorBlk0 > 0 || isSafeRow2) && newHasRCov && eProj < 8.0))
                         continue;
                 }
             }
 
-            // Pure O(1) shot improvement vs anchor target
+            // Pure O(1) shot improvement vs anchor target (with exact BB over-the-shoulder friendly exemption!)
             local dNew = dest.getDistanceTo(anchorTile);
             local lvlAdvNew = noElevAnc ? 0 : (ancMaxR >= 4 ? ::Math.max(0, dLvl - ancLvl) : 0);
             if (dNew < ancMinR || dNew > ancMaxR + lvlAdvNew) continue;
@@ -1598,7 +1780,15 @@ foreach (_k, _v in {
                 {
                     if (!anchorTile.hasNextTile(bd2)) continue;
                     local bt2 = anchorTile.getNextTile(bd2);
-                    if (bt2.IsOccupiedByActor && bt2.getDistanceTo(dest) < dNew) { blkNew = 1; break; }
+                    local bDist2 = bt2.getDistanceTo(dest);
+                    if (bt2.IsOccupiedByActor && bDist2 < dNew)
+                    {
+                        local bEnt2 = bt2.getEntity();
+                        if (bDist2 <= 1 && bEnt2 != null && bEnt2.isAlliedWith(_actor))
+                            continue;
+                        blkNew = 1;
+                        break;
+                    }
                 }
             }
             if (blkNew > anchorBlk0) continue;
@@ -1606,11 +1796,12 @@ foreach (_k, _v in {
             local climbsHill = dLvl > myLvl;
             local clearsCover = anchorBlk0 > 0 && blkNew == 0;
             local closesOuter = needRangeClose && dNew < anchorD0;
+            local entersRow2Shoot = isSafeRow2 && !curAdjEngFront && blkNew == 0 && dNew < anchorD0 && dNew >= 2;
             if (isXbow)
             {
-                if (!(climbsHill || (clearsCover && eProj < 4.0))) continue;
+                if (!(climbsHill || (clearsCover && (eProj < 4.0 || newHasRCov)) || entersRow2Shoot)) continue;
             }
-            else if (!(climbsHill || clearsCover || closesOuter))
+            else if (!(climbsHill || clearsCover || closesOuter || entersRow2Shoot))
             {
                 continue;
             }
@@ -1618,9 +1809,10 @@ foreach (_k, _v in {
             local distGain = (anchorD0 - dNew).tofloat() * perTileVal;
             local elevGain = climbsHill ? 10.0 : 0.0;
             local coverGain = clearsCover ? 18.0 : 0.0;
+            local row2Gain = entersRow2Shoot ? (dNew == 2 ? 14.0 : 10.0) : (isSafeRow2 && clearsCover ? 6.0 : 0.0);
             local sweetGain = (isThrow && anchorD0 >= 4 && dNew <= 3) ? 12.0 : 0.0;
-            local totGain = distGain + elevGain + coverGain + sweetGain;
-            if (totGain < (isXbow ? 10.0 : 2.5)) continue;
+            local totGain = distGain + elevGain + coverGain + row2Gain + sweetGain;
+            if (totGain < (isXbow ? 8.0 : 2.5)) continue;
 
             local sc = totGain + (dLvl - myLvl).tofloat() * 4.0 - stCost.AP.tofloat() * 0.5;
             if (sc > bestGain)

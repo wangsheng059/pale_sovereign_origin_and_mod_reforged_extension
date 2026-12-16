@@ -200,18 +200,17 @@ pub(super) fn add_movement_actions(
             if rng_threat_c.as_ref().map_or(false, |tm| tm.any_threat(tile)) {
                 return false;
             }
+            // True reachability via `RangedPinThreatMap` already accounts for enemy AP, charge, Footwork,
+            // and frontline ZoC/body-blocking; only reject direct adjacency (dm <= 1), Line Breaker at 2,
+            // or a live 2-tile polearm enemy that can strike over our frontline at dm <= 2.
             for &fi in foes {
                 let fe = &b.actors[fi];
-                if !fe.is_ranged() && fe.morale != MORALE_FLEEING {
+                if !fe.is_ranged() && !fe.is_stunned() && fe.morale != MORALE_FLEEING {
                     let dm = b.map.tile_dist(tile, fe.tile);
                     if dm <= 1 {
                         return false;
                     }
-                    let e_zoc = zoc_count_at(b, fe.tile, fe.side);
-                    if dm == 2 && (e_zoc == 0 || (fe.skills & SK_FOOTWORK) != 0 || (fe.flags2 & FL2_HAS_LINE_BREAKER) != 0) {
-                        return false;
-                    }
-                    if dm == 3 && e_zoc == 0 {
+                    if dm == 2 && ((fe.flags2 & FL2_HAS_LINE_BREAKER) != 0 || fe.pri_max_r >= 2) {
                         return false;
                     }
                 }
@@ -612,9 +611,9 @@ pub(super) fn add_movement_actions(
                         } else {
                             0.0
                         };
-                        let row2_sc = 20.0
-                            + if clears_cov { 22.0 } else { 0.0 }
-                            + (dist_gain as f32) * 5.0
+                        let row2_sc = 28.0
+                            + if clears_cov { 28.0 } else { 0.0 }
+                            + (dist_gain as f32) * 7.0
                             + lvl_gain * 10.0
                             - fire_pen_r2
                             - (rg.best_ap[tu] as f32) * 0.5;
@@ -878,8 +877,10 @@ pub(super) fn add_movement_actions(
         let mut step_atk_items: Vec<(f32, i16, i16)> = Vec::new();
         let mut anti_chg_items: Vec<(f32, i16)> = Vec::new();
         let mut occ_corpse_items: Vec<(f32, i16)> = Vec::new();
+        let pri_slot_idx = a.primary_attack_slot_idx();
         let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
-            && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || a.primary_attack_slot_idx().is_some())
+            && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || pri_slot_idx.is_some())
+            && pri_slot_idx.map_or(true, |si| !a.is_live_slot_idx_root_unusable(si))
             && a.disarm_turns == 0
             && (!pri.is_ranged || has_usable_ammo(&a));
         let cur_reach2_aoe_pen = if !a.has_shield() && !pri.is_ranged && !a.is_chief() && pri.max_r >= 2 {
@@ -984,19 +985,15 @@ pub(super) fn add_movement_actions(
                     let mut t_min_any_m = 99i32;
                     for &fi in foes {
                         let fe = &b.actors[fi];
-                        if !fe.is_ranged() && fe.morale != MORALE_FLEEING {
+                        if !fe.is_ranged() && !fe.is_stunned() && fe.morale != MORALE_FLEEING {
                             let dm = b.map.tile_dist(t, fe.tile);
                             if side == 0 && !a.is_chief() && my_zoc == 0 {
-                                let e_zoc_sa = zoc_count_at(b, fe.tile, fe.side);
-                                let pinned_row2_ok = dm == 2
-                                    && t_has_adj_eng_ally
-                                    && e_zoc_sa > 0
-                                    && (fe.skills & SK_FOOTWORK) == 0
-                                    && (fe.flags2 & FL2_HAS_LINE_BREAKER) == 0;
-                                if dm <= 1
-                                    || (dm == 2 && !pinned_row2_ok)
-                                    || (dm == 3 && e_zoc_sa == 0)
-                                {
+                                let row2_blocked = dm <= 1
+                                    || (dm == 2
+                                        && (!t_has_adj_eng_ally
+                                            || (fe.flags2 & FL2_HAS_LINE_BREAKER) != 0
+                                            || fe.pri_max_r >= 2));
+                                if row2_blocked {
                                     ranged_sa_safe = false;
                                     break;
                                 }
@@ -1439,10 +1436,14 @@ pub(super) fn add_movement_actions(
                         }
                     }
                     let dst_rng_threat_w = rng_threat_c.as_ref().map_or(0.0, |tm| tm.weighted_penalty(t));
-                    let ranged_threat_kite = a.is_ranged() && (
-                        (cur_rng_threat_w > 0.0 && dst_rng_threat_w < cur_rng_threat_w)
-                        || (a.hp_pct() <= 0.50 && n_ranged_foes > 0 && nm > min_foe_d)
-                    );
+                    let ranged_safe_row2_now = a.is_ranged()
+                        && !a.is_chief()
+                        && cur_adj_eng_ally
+                        && cur_rng_threat_w <= 0.0;
+                    let ranged_threat_kite = a.is_ranged()
+                        && !ranged_safe_row2_now
+                        && ((cur_rng_threat_w > 0.0 && dst_rng_threat_w < cur_rng_threat_w)
+                            || (a.hp_pct() <= 0.50 && n_ranged_foes > 0 && nm > min_foe_d));
                     let ranged_keep_shot_ok = !(a.is_ranged()
                         && !is_ranged_ammo_depleted(&a)
                         && has_ranged_shot_now
@@ -1684,7 +1685,7 @@ pub(super) fn add_movement_actions(
             }
         }
         step_atk_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
-        let sa_pri_slot = a.primary_attack_slot_idx().map_or(-1, |i| i as i8);
+        let sa_pri_slot = pri_slot_idx.map_or(-1, |i| i as i8);
         let mut sa_seen: Vec<(i16, i16)> = Vec::with_capacity(2);
         for &(_, t, fu) in &step_atk_items {
             if sa_seen.len() >= 2 { break; }

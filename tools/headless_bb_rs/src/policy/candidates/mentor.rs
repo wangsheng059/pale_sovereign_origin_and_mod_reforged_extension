@@ -73,9 +73,11 @@ pub(super) fn add_mentor_actions(
     {
         let is_bgp = (a.skills & SK_BGP_RAISE) != 0;
         let (r_ap, r_fat, r_rng) = if is_bgp {
-            (a.raise_ap as i16, a.active_skill_fat_cost(a.raise_fat as i16), a.raise_range as i32)
+            let (ra, rf) = a.necro_spell_ap_fat(SSID_RAISE_UNDEAD, 1, a.raise_ap, a.raise_fat);
+            (ra, rf, a.raise_range as i32)
         } else {
-            (5i16, a.active_skill_fat_cost(20), 9i32)
+            let (ra, rf) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 5, 20);
+            (ra, rf, 9i32)
         };
         if a.ap >= r_ap && (!a.uses_fatigue() || a.fat + r_fat <= a.fat_max) {
             let mut rt_items: Vec<(f32, i16)> = Vec::new();
@@ -262,28 +264,42 @@ pub(super) fn add_mentor_actions(
             push_top_tiles_slot(alts, &mut sb_items, 2, PALE_SOUL_BIND_KIND, sb_slot_opt.map_or(-1, |i| i as i8), 96, 8);
         }
     }
-    // 30. Possess Undead on Top-2 eligible undead allies (exact per-actor possess_ap/fat/range!)
-    let pos_ap_c = (a.possess_ap as i16).clamp(1, 9);
-    let pos_fat_c = a.active_skill_fat_cost((a.possess_fat as i16).max(0));
+    // 30. Possess Undead on Top-2 eligible undead allies (exact single-pass cost `#117` + live `skTgtOk` guard `#118`!)
+    let pos_slot_opt = a.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
+    let (pos_ap_c, pos_fat_c) = a.necro_spell_ap_fat(SSID_POSSESS_UNDEAD, 2, a.possess_ap, a.possess_fat);
     let pos_rng_c = (a.possess_range as i32).max(1);
-    if (a.skills & SK_POSSESS) != 0 && a.ap >= pos_ap_c && (!a.uses_fatigue() || a.fat + pos_fat_c <= a.fat_max) {
+    if (a.skills & SK_POSSESS) != 0
+        && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
+        && a.ap >= pos_ap_c
+        && (!a.uses_fatigue() || a.fat + pos_fat_c <= a.fat_max)
+    {
         let mut pu_items: Vec<(f32, i16)> = Vec::new();
         for i in 0..b.n_actors {
+            if !b.is_root_skill_target_ok(uid, pos_slot_opt, SSID_POSSESS_UNDEAD, i) {
+                continue;
+            }
             let al = &b.actors[i];
             if i != uid && al.alive() && al.side == side && al.is_undead() && al.possessed_turns == 0 && b.map.tile_dist(a.tile, al.tile) <= pos_rng_c {
                 let s = 0.5 * ((al.dmg_min + al.dmg_max) as f32) + if al.is_lich() { 30.0 } else { 0.0 } + if al.is_turn_done == 0 { 18.0 } else { 0.0 };
                 pu_items.push((s, i as i16));
             }
         }
-        push_top_targets(alts, &mut pu_items, 2, 30, a.tile, 89, 9);
+        push_top_targets_slot(alts, &mut pu_items, 2, 30, pos_slot_opt.map_or(-1, |i| i as i8), a.tile, 89, 9);
     }
-    // 31. Flesh Reforge Bone/Tendon grafting on Top-2 permanent undead allies with adjacent corpse (exact per-actor reforge_ap/fat/range!)
-    let rf_ap_c = (a.reforge_ap as i16).clamp(1, 9);
-    let rf_fat_c = a.active_skill_fat_cost((a.reforge_fat as i16).max(0));
+    // 31. Flesh Reforge Bone/Tendon grafting on Top-2 permanent undead allies with adjacent corpse (single-pass `#117` + `skTgtOk` `#118`!)
+    let rf_slot_opt = a.find_skill_slot_idx(SSID_FLESH_REFORGE);
+    let (rf_ap_c, rf_fat_c) = a.necro_spell_ap_fat(SSID_FLESH_REFORGE, 4, a.reforge_ap, a.reforge_fat);
     let rf_rng_c = (a.reforge_range as i32).max(1);
-    if (a.skills & SK_FLESH_REFORGE) != 0 && a.ap >= rf_ap_c && (!a.uses_fatigue() || a.fat + rf_fat_c <= a.fat_max) {
+    if (a.skills & SK_FLESH_REFORGE) != 0
+        && !a.is_live_slot_root_unusable(SSID_FLESH_REFORGE)
+        && a.ap >= rf_ap_c
+        && (!a.uses_fatigue() || a.fat + rf_fat_c <= a.fat_max)
+    {
         let mut hu_items: Vec<(f32, i16)> = Vec::new();
         for i in 0..b.n_actors {
+            if !b.is_root_skill_target_ok(uid, rf_slot_opt, SSID_FLESH_REFORGE, i) {
+                continue;
+            }
             let al = &b.actors[i];
             if al.alive() && al.side == side && al.is_undead() && !al.is_summon() && b.map.tile_dist(a.tile, al.tile) <= rf_rng_c {
                 let has_bone = (al.effects & EFF_GRAFT_BONE) != 0;
@@ -296,34 +312,109 @@ pub(super) fn add_mentor_actions(
                 hu_items.push((s, i as i16));
             }
         }
-        push_top_targets(alts, &mut hu_items, 2, 31, a.tile, 95, 9);
+        push_top_targets_slot(alts, &mut hu_items, 2, 31, rf_slot_opt.map_or(-1, |i| i as i8), a.tile, 95, 9);
     }
-    // Close-Quarters Emergency Retreat Kite (`47`) for Mentor ONLY when enemy is <=2 hexes or no spell is castable
-    // (otherwise cast 4-5 AP Summon/Raise/Weaken/Possess FIRST and let base policy kite with remaining AP!)
+    // Close-Quarters Emergency Retreat (`47`) & Safe Frontline Follow-Up (`15`) for Mentor using TRUE
+    // enemy next-turn reachability (`RangedPinThreatMap`) + 2-tile polearm checks rather than raw `tile_dist <= 2/4`!
     if my_zoc == 0 && !a.is_rooted() && a.ap >= 2 {
-        let mut min_md = 99i32;
-        for &fi in foes {
-            min_md = min_md.min(b.map.tile_dist(a.tile, b.actors[fi].tile));
-        }
-        if min_md <= 2 || (min_md <= 4 && alts.is_empty()) {
+        let mentor_tm = crate::policy::RangedPinThreatMap::compute(b, uid, foes);
+        let tile_has_reach2_or_adj = |tile: i16| -> bool {
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if fe.is_ranged() || fe.is_stunned() || fe.morale == MORALE_FLEEING {
+                    continue;
+                }
+                let dm = b.map.tile_dist(tile, fe.tile);
+                if dm <= 1 || (dm == 2 && (fe.pri_max_r >= 2 || (fe.flags2 & FL2_HAS_LINE_BREAKER) != 0)) {
+                    return true;
+                }
+            }
+            false
+        };
+        let front_melee_dist = |tile: i16| -> i32 {
+            let mut best_d = 99i32;
+            let mut best_sum_d = 99i32;
+            for j in 0..b.n_actors {
+                if j == uid {
+                    continue;
+                }
+                let al = &b.actors[j];
+                if !al.alive() || al.non_combatant() || al.side != side || al.tile < 0 || al.morale == MORALE_FLEEING {
+                    continue;
+                }
+                if al.is_ranged() || al.is_chief() {
+                    continue;
+                }
+                let d = b.map.tile_dist(tile, al.tile);
+                if al.is_summon() {
+                    best_sum_d = best_sum_d.min(d);
+                } else {
+                    best_d = best_d.min(d);
+                }
+            }
+            if best_d < 99 { best_d } else { best_sum_d }
+        };
+
+        let cur_pin_w = mentor_tm.weighted_penalty(a.tile);
+        let cur_reach2_or_adj = tile_has_reach2_or_adj(a.tile);
+        let cur_true_danger = cur_pin_w > 0.0 || cur_reach2_or_adj;
+        let cur_front_d = front_melee_dist(a.tile);
+
+        if cur_true_danger {
             let rg_m = compute_reachable(b, uid, a.ap.min(6));
             let mut m_ret: Vec<(f32, i16)> = Vec::new();
             for ri in 0..rg_m.n_reach {
                 let t = rg_m.reachable[ri];
-                if zoc_count_at(b, t, side) > 0 {
+                if t == a.tile || zoc_count_at(b, t, side) > 0 {
                     continue;
                 }
-                let mut nm = 99i32;
-                for &fi in foes {
-                    nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile));
+                let dst_pin_w = mentor_tm.weighted_penalty(t);
+                let dst_r2 = tile_has_reach2_or_adj(t);
+                if dst_r2 || dst_pin_w >= cur_pin_w.max(0.01) && cur_pin_w > 0.0 {
+                    continue;
                 }
-                if nm > min_md && nm <= 8 {
-                    let fire_pen_m = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
-                    let sc = ((nm - min_md) as f32) * 18.0 + (b.map.levels[t as usize] as f32) * 5.0 - (rg_m.best_ap[t as usize] as f32) * 0.6 - fire_pen_m;
-                    m_ret.push((sc, t));
+                if cur_pin_w <= 0.0 && dst_pin_w > 0.0 {
+                    continue;
                 }
+                let f_d = front_melee_dist(t);
+                if cur_front_d < 99 && f_d > 5 && f_d > cur_front_d + 1 {
+                    continue;
+                }
+                let fire_pen_m = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                let coh_pen_m = if f_d < 99 { ((f_d - 3).max(0) as f32) * 12.0 } else { 0.0 };
+                let sc = (cur_pin_w - dst_pin_w).max(0.0) * 1.5
+                    + if !dst_r2 && cur_reach2_or_adj { 24.0 } else { 0.0 }
+                    + (b.map.levels[t as usize] as f32) * 5.0
+                    - coh_pen_m
+                    - (rg_m.best_ap[t as usize] as f32) * 0.6
+                    - fire_pen_m;
+                m_ret.push((sc, t));
             }
             push_top_tiles(alts, &mut m_ret, 2, MOVE_RETREAT_KIND, 93, 7);
+        } else if cur_front_d < 99 && cur_front_d >= 4 {
+            // Safe Mentor frontline follow-up: stay 2-3 hexes behind our melee line when no enemy can reach us!
+            let rg_f = compute_reachable(b, uid, a.ap.min(6));
+            let mut m_fol: Vec<(f32, i16)> = Vec::new();
+            for ri in 0..rg_f.n_reach {
+                let t = rg_f.reachable[ri];
+                if t == a.tile || zoc_count_at(b, t, side) > 0 {
+                    continue;
+                }
+                if mentor_tm.any_threat(t) || tile_has_reach2_or_adj(t) {
+                    continue;
+                }
+                let f_d = front_melee_dist(t);
+                if f_d >= cur_front_d || f_d < 2 {
+                    continue;
+                }
+                let fire_pen_f = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                let sc = ((cur_front_d - f_d) as f32) * 14.0
+                    + (b.map.levels[t as usize] as f32) * 4.0
+                    - (rg_f.best_ap[t as usize] as f32) * 0.5
+                    - fire_pen_f;
+                m_fol.push((sc, t));
+            }
+            push_top_tiles(alts, &mut m_fol, 2, 15, 82, 6);
         }
     }
     if a.can_second_wind_wait() {

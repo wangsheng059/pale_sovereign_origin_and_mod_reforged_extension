@@ -261,7 +261,7 @@ pub(super) fn add_control_actions(
     let (net_slots, n_net_slots) = a.matching_skill_slot_indices(&[SSID_THROW_NET]);
     let can_bag_net = (a.flags & FL_BAG_NET) != 0
         && !a.has_shield()
-        && (!a.is_2h() || (a.perks & PERK_QUICK_HANDS) != 0);
+        && (!a.is_2h() || (a.perks & PERK_QUICK_HANDS) != 0 || a.bag_net_cost[0] >= 0);
     if n_net_slots > 0 {
         for &si in &net_slots[..n_net_slots] {
             if a.is_live_slot_idx_root_unusable(si) {
@@ -299,15 +299,13 @@ pub(super) fn add_control_actions(
         }
     } else if ((a.skills & SK_THROW_NET) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0) || can_bag_net {
         let eq_net = (a.skills & SK_THROW_NET) != 0;
-        let sw_ap = if eq_net { 0 } else { quick_hands_swap_ap(&a, false, false) };
-        let (mut net_ap, net_fat) = a.slot_ap_fat(SSID_THROW_NET, 5, 15);
-        if !eq_net
-            && (a.perks2 & PERK2_OFFHAND_TRAINING) != 0
-            && a.offhand_train_spent == 0
-            && a.bag_net_light != 0
-        {
-            net_ap = 0;
-        }
+        let (sw_ap, net_ap, net_fat) = if eq_net {
+            let def_nf = if (a.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
+            let (na, nf) = a.slot_ap_fat(SSID_THROW_NET, 5, def_nf);
+            (0i16, na, nf)
+        } else {
+            a.bag_net_ap_fat()
+        };
         let (net_rmin, net_rmax) = a.slot_range(SSID_THROW_NET, 1, def_net_rmax);
         if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
             let mut items: Vec<(f32, i16)> = Vec::new();
@@ -522,8 +520,13 @@ pub(super) fn add_control_actions(
             }
         } else if ((a.skills & SK_DISARM) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0) || can_bag_whip {
             let eq_dis = (a.skills & SK_DISARM) != 0;
-            let sw_ap = if eq_dis { 0 } else { quick_hands_swap_ap(&a, false, false) };
-            let (dis_ap, dis_fat) = a.slot_ap_fat(SSID_DISARM, 5, 20);
+            let (sw_ap, dis_ap, dis_fat) = if eq_dis {
+                let def_df = if (a.perks & PERK_MAST_CLEAVER) != 0 { 23 } else { 30 };
+                let (da, df) = a.slot_ap_fat(SSID_DISARM, 5, def_df);
+                (0i16, da, df)
+            } else {
+                a.bag_disarm_ap_fat()
+            };
             let (dis_rmin, dis_rmax) = a.slot_range(SSID_DISARM, 1, 3);
             if a.ap >= sw_ap + dis_ap && (!a.uses_fatigue() || a.fat + dis_fat <= a.fat_max) {
                 let mut items: Vec<(f32, i16)> = Vec::new();

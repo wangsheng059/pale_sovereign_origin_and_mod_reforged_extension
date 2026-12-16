@@ -111,8 +111,15 @@ pub(super) fn try_coordination(
         // (a) Proactive Throw Net on high-threat melee within range 1..2 (Reforged 5 AP, r<=2, target base_reach < 9!)
         let can_r3_bag_net = (a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield();
         if (a.skills & SK_THROW_NET) != 0 || can_r3_bag_net {
-            let sw_ap = if (a.skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&a, false, false) };
-            if a.ap >= sw_ap + 5 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+            let eq_r3 = (a.skills & SK_THROW_NET) != 0;
+            let (sw_ap, net_ap, net_fat) = if eq_r3 {
+                let def_nf = if (a.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
+                let (na, nf) = a.slot_ap_fat(SSID_THROW_NET, 5, def_nf);
+                (0i16, na, nf)
+            } else {
+                a.bag_net_ap_fat()
+            };
+            if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
                 let mut best_nt: Option<usize> = None;
                 let mut best_ns = 0.0f32;
                 let def_net_rmax = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
@@ -129,11 +136,14 @@ pub(super) fn try_coordination(
                 }
                 if let Some(ti) = best_nt {
                     let d_net = b.map.tile_dist(a.tile, b.actors[ti].tile);
-                    if sw_ap == 0 && (a.skills & SK_THROW_NET) == 0 {
-                        b.actors[uid].quick_hands_spent = 1;
+                    if !eq_r3 {
+                        if sw_ap == 0 {
+                            b.actors[uid].quick_hands_spent = 1;
+                        }
+                        b.actors[uid].sim_swapped_in_turn = 1;
                     }
-                    b.actors[uid].ap -= sw_ap + 5;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 15).min(b.actors[uid].fat_max); }
+                    b.actors[uid].ap -= sw_ap + net_ap;
+                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + net_fat).min(b.actors[uid].fat_max); }
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;
@@ -245,8 +255,15 @@ pub(super) fn try_coordination(
     if regime == REGIME_ENEMY_AGGRO {
         let can_agg_net = (a.skills & SK_THROW_NET) != 0 || ((a.flags & FL_BAG_NET) != 0 && !a.is_2h() && !a.has_shield());
         if can_agg_net {
-            let sw_ap = if (a.skills & SK_THROW_NET) != 0 { 0 } else { quick_hands_swap_ap(&a, false, false) };
-            if a.ap >= sw_ap + 5 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
+            let eq_agg = (a.skills & SK_THROW_NET) != 0;
+            let (sw_ap, net_ap, net_fat) = if eq_agg {
+                let def_nf = if (a.perks & PERK_MAST_THROWING) != 0 { 19 } else { 25 };
+                let (na, nf) = a.slot_ap_fat(SSID_THROW_NET, 5, def_nf);
+                (0i16, na, nf)
+            } else {
+                a.bag_net_ap_fat()
+            };
+            if a.ap >= sw_ap + net_ap && (!a.uses_fatigue() || a.fat + net_fat <= a.fat_max) {
                 let mut best_nt: Option<usize> = None;
                 let mut best_ns = 0.0f32;
                 let def_net_rmax2 = if (a.perks2 & PERK2_ANGLER) != 0 { 3 } else { 2 };
@@ -263,9 +280,12 @@ pub(super) fn try_coordination(
                 }
                 if let Some(ti) = best_nt {
                     let d_net = b.map.tile_dist(a.tile, b.actors[ti].tile);
-                    if sw_ap == 0 && (a.skills & SK_THROW_NET) == 0 { b.actors[uid].quick_hands_spent = 1; }
-                    b.actors[uid].ap -= sw_ap + 5;
-                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + 15).min(b.actors[uid].fat_max); }
+                    if !eq_agg {
+                        if sw_ap == 0 { b.actors[uid].quick_hands_spent = 1; }
+                        b.actors[uid].sim_swapped_in_turn = 1;
+                    }
+                    b.actors[uid].ap -= sw_ap + net_ap;
+                    if b.actors[uid].uses_fatigue() { b.actors[uid].fat = (b.actors[uid].fat + net_fat).min(b.actors[uid].fat_max); }
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].skills &= !SK_THROW_NET;

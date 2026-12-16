@@ -140,8 +140,13 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
         return false;
     }
     let a = b.actors[uid];
+    let has_qh = (a.perks & PERK_QUICK_HANDS) != 0;
+    let has_hyb = (a.perks & PERK_HYBRIDIZATION) != 0;
+    let hyb_ok = has_hyb
+        && (sub_mode == QH_SUB_BAG_THROW
+            || (sub_mode != QH_SUB_STOW_NET && (a.flags & FL_IS_THROW) != 0));
     if !a.alive()
-        || (a.perks & (PERK_QUICK_HANDS | PERK_HYBRIDIZATION)) == 0
+        || (!has_qh && !hyb_ok)
         || a.quick_hands_spent != 0
         || a.has_shield()
     {
@@ -161,6 +166,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 act.flags2 |= FL2_GAINED_DOUBLE_GRIP;
             }
             act.quick_hands_spent = 1;
+            act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.deep_cuts_target_uid = -1;
@@ -260,6 +266,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 sec_flags: 0,
             });
             act.quick_hands_spent = 1;
+            act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.deep_cuts_target_uid = -1;
@@ -372,6 +379,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 act.flags2 |= FL2_GAINED_DOUBLE_GRIP;
             }
             act.quick_hands_spent = 1;
+            act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.deep_cuts_target_uid = -1;
@@ -476,6 +484,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 sec_flags: 0,
             });
             act.quick_hands_spent = 1;
+            act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.deep_cuts_target_uid = -1;
@@ -586,6 +595,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 sec_flags: 0,
             });
             act.quick_hands_spent = 1;
+            act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.deep_cuts_target_uid = -1;
