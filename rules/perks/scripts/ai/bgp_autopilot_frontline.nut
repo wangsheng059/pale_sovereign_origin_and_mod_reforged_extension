@@ -249,7 +249,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         return 5800.0;
                     }
                 }
-                else if (ck == "hold_pass" && (!inZoC || F.allInRangeMeleeBlockedByRiposte(_entity, info)))
+                else if (ck == "hold_pass" && (!inZoC || F.allInRangeMeleeBlockedByRiposte(_entity, info)
+                    || (("FromFollowUp" in cmd) && cmd.FromFollowUp == true && _entity.getActionPoints() < 4)))
                 {
                     this.m.IsPlanBAtomic = true;
                     this.m.Mode = "planb_hold_pass";
@@ -806,35 +807,51 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                             local needDropMainBN = (curMainBN != null && curMainBN.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
                                             local bagCapOkBN = (!needDropMainBN || curOffBN == null || F.emptyBagSlots(itemsBN) > 0);
                                             local estNetAp = F.planBBagActionAP(sks);
+                                            local hasFreeOffTrBN = false;
+                                            try {
+                                                local otBN = sks.getSkillByID("perk.rf_offhand_training");
+                                                if (otBN != null && !otBN.m.IsSpent) hasFreeOffTrBN = true;
+                                            } catch (eOTBN) {}
+                                            local bestNetItem = null;
+                                            local bestNetTotAp = 999;
                                             foreach (bi in itemsBN.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                             {
                                                 if (bagCapOkBN && bi != null && (bi.getID() == "tool.throwing_net" || bi.getID() == "tool.reinforced_throwing_net"))
                                                 {
+                                                    local biLightBN = false;
+                                                    try { biLightBN = (bi.getStaminaModifier().tointeger() > -10); } catch (eLBN) {}
+                                                    local effNetAp = (hasFreeOffTrBN && biLightBN && !needDropMainBN && curOffBN == null) ? 0 : estNetAp;
                                                     local swapListBN = [];
                                                     if (needDropMainBN) swapListBN.push(curMainBN);
                                                     if (curOffBN != null) swapListBN.push(curOffBN);
                                                     swapListBN.push(bi);
-                                                    if (itemsBN.isActionAffordable(swapListBN) && _entity.getActionPoints() >= itemsBN.getActionCost(swapListBN) + estNetAp)
+                                                    local totNetAp = itemsBN.getActionCost(swapListBN) + effNetAp;
+                                                    if (itemsBN.isActionAffordable(swapListBN) && _entity.getActionPoints() >= totNetAp && totNetAp < bestNetTotAp)
                                                     {
-                                                        this.m.IsPlanBAtomic = true;
-                                                        this.m.Mode = "unbag_net";
-                                                        this.m.WeaponToEquip = bi;
-                                                        this.m.PlanBBagStep2 = {
-                                                            ActorID = _entity.getID(),
-                                                            Round = cmd.Round,
-                                                            Kind = ck,
-                                                            BKey = "",
-                                                            TargetExtID = cmd.TargetExtID,
-                                                            DestX = cmd.DestX,
-                                                            DestY = cmd.DestY,
-                                                            Gap = cmd.Gap,
-                                                            ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
-                                                            OrigSkillID = cmd.SkillID,
-                                                            OrigCmd = cmd
-                                                        };
-                                                        return 5800.0;
+                                                        bestNetTotAp = totNetAp;
+                                                        bestNetItem = bi;
                                                     }
                                                 }
+                                            }
+                                            if (bestNetItem != null)
+                                            {
+                                                this.m.IsPlanBAtomic = true;
+                                                this.m.Mode = "unbag_net";
+                                                this.m.WeaponToEquip = bestNetItem;
+                                                this.m.PlanBBagStep2 = {
+                                                    ActorID = _entity.getID(),
+                                                    Round = cmd.Round,
+                                                    Kind = ck,
+                                                    BKey = "",
+                                                    TargetExtID = cmd.TargetExtID,
+                                                    DestX = cmd.DestX,
+                                                    DestY = cmd.DestY,
+                                                    Gap = cmd.Gap,
+                                                    ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
+                                                    OrigSkillID = cmd.SkillID,
+                                                    OrigCmd = cmd
+                                                };
+                                                return 5800.0;
                                             }
                                         } catch (eBN) {}
                                     }
@@ -1338,35 +1355,51 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                                     local needDropMainBB = (curMainBB != null && curMainBB.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
                                                     local bagCapOkBB = (!needDropMainBB || curOffBB == null || F.emptyBagSlots(itemsBB) > 0);
                                                     local estBmAp = F.planBBagActionAP(sks);
+                                                    local hasFreeOffTrBB = false;
+                                                    try {
+                                                        local otBB = sks.getSkillByID("perk.rf_offhand_training");
+                                                        if (otBB != null && !otBB.m.IsSpent) hasFreeOffTrBB = true;
+                                                    } catch (eOTBB) {}
+                                                    local bestBmItem = null;
+                                                    local bestBmTotAp = 999;
                                                     foreach (biBm in itemsBB.getAllItemsAtSlot(::Const.ItemSlot.Bag))
                                                     {
                                                         if (bagCapOkBB && biBm != null && biBm.getID().find(bKeyB) != null)
                                                         {
+                                                            local biLightBB = false;
+                                                            try { biLightBB = (biBm.getStaminaModifier().tointeger() > -10); } catch (eLBB) {}
+                                                            local effBmAp = (hasFreeOffTrBB && biLightBB && !needDropMainBB && curOffBB == null) ? 0 : estBmAp;
                                                             local swapListBB = [];
                                                             if (needDropMainBB) swapListBB.push(curMainBB);
                                                             if (curOffBB != null) swapListBB.push(curOffBB);
                                                             swapListBB.push(biBm);
-                                                            if (itemsBB.isActionAffordable(swapListBB) && _entity.getActionPoints() >= itemsBB.getActionCost(swapListBB) + estBmAp)
+                                                            local totBmAp = itemsBB.getActionCost(swapListBB) + effBmAp;
+                                                            if (itemsBB.isActionAffordable(swapListBB) && _entity.getActionPoints() >= totBmAp && totBmAp < bestBmTotAp)
                                                             {
-                                                                this.m.IsPlanBAtomic = true;
-                                                                this.m.Mode = "unbag_net";
-                                                                this.m.WeaponToEquip = biBm;
-                                                                this.m.PlanBBagStep2 = {
-                                                                    ActorID = _entity.getID(),
-                                                                    Round = cmd.Round,
-                                                                    Kind = ck,
-                                                                    BKey = bKeyB,
-                                                                    TargetExtID = cmd.TargetExtID,
-                                                                    DestX = cmd.DestX,
-                                                                    DestY = cmd.DestY,
-                                                                    Gap = cmd.Gap,
-                                                                    ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
-                                                                    OrigSkillID = cmd.SkillID,
-                                                                    OrigCmd = cmd
-                                                                };
-                                                                return 5800.0;
+                                                                bestBmTotAp = totBmAp;
+                                                                bestBmItem = biBm;
                                                             }
                                                         }
+                                                    }
+                                                    if (bestBmItem != null)
+                                                    {
+                                                        this.m.IsPlanBAtomic = true;
+                                                        this.m.Mode = "unbag_net";
+                                                        this.m.WeaponToEquip = bestBmItem;
+                                                        this.m.PlanBBagStep2 = {
+                                                            ActorID = _entity.getID(),
+                                                            Round = cmd.Round,
+                                                            Kind = ck,
+                                                            BKey = bKeyB,
+                                                            TargetExtID = cmd.TargetExtID,
+                                                            DestX = cmd.DestX,
+                                                            DestY = cmd.DestY,
+                                                            Gap = cmd.Gap,
+                                                            ReqID = ("ReqID" in cmd) ? cmd.ReqID : -1,
+                                                            OrigSkillID = cmd.SkillID,
+                                                            OrigCmd = cmd
+                                                        };
+                                                        return 5800.0;
                                                     }
                                                 } catch (eBBm2) {}
                                             }
@@ -1544,7 +1577,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 // skill/target substitution, record structured audit, and trigger at most 1 loop-guarded re-search!
                 if (!matched)
                 {
-                    if (!(("BaseMaterialized" in cmd) && cmd.BaseMaterialized == true))
+                    if (!(("BaseMaterialized" in cmd) && cmd.BaseMaterialized == true)
+                        && !(("FromFollowUp" in cmd) && cmd.FromFollowUp == true))
                         ++F.Perf.PlanBAtomicFallbacks;
                     F.handlePlanBCommandRejected(_entity, agent, pbState, cmd, rejectReason);
                 }
@@ -3554,7 +3588,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 {
                     qFu.Step1PreAp <- trk.Pre.ap;
                     qFu.Step1PostAp <- post.ap;
+                    qFu.Step1ObsApDelta <- post.ap - trk.Pre.ap;
                     qFu.Step1PostFat <- post.fat;
+                    qFu.Step1Killed <- (trk.Pre.tgt_alive == 1 && post.tgt_alive == 0) ? 1 : 0;
+                    qFu.BerserkFired <- (trk.Pre.bsk_spent == 0 && post.bsk_spent == 1) ? 1 : 0;
                     pbStPost.PlanBFollowUp = qFu;
                 }
                 else

@@ -936,10 +936,13 @@
                                         fu_dest_x: Number(fu && fu.dest_x !== undefined ? fu.dest_x : -1),
                                         fu_dest_y: Number(fu && fu.dest_y !== undefined ? fu.dest_y : -1),
                                         fu_park: !!(fu && fu.park_after_move),
+                                        fu_conditional: !!(fu && fu.conditional),
+                                        fu_req_kill_refund: !!(fu && fu.requires_kill_refund),
                                         fu_exp_base_ap: Number(fu && fu.exp_base_ap !== undefined ? fu.exp_base_ap : -1),
-                                        fu_exp_refund_ap: Number(fu && fu.exp_refund_ap !== undefined ? fu.exp_refund_ap : 0),
+                                        fu_exp_ap_deficit: Number(fu && fu.exp_ap_deficit !== undefined ? fu.exp_ap_deficit : 0),
                                         fu_req_ap: Number(fu && fu.fu_req_ap !== undefined ? fu.fu_req_ap : -1),
                                         fu_req_fat: Number(fu && fu.fu_req_fat !== undefined ? fu.fu_req_fat : -1),
+                                        fu_probe_bsk: !!(fu && fu.probe_berserk_fired),
                                         gap: Number(data.gap || 0.0),
                                         rtt_ms: rtt
                                     });

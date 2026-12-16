@@ -777,7 +777,31 @@ fn parse_live_public_value_inner(
             };
             a.bag_net_cost = parse_bag_cost("bagNetC");
             a.bag_dis_cost = parse_bag_cost("bagDisC");
-            a.bag_bomb_cost = parse_bag_cost("bagBombC");
+            // #114: Prefer per-subtype bomb quotes `bagBombCM: [[sub, swap_ap, skill_ap, skill_fat], ...]`
+            // so differing swap/skill AP or fatigue across bomb items never bleed across subtypes.
+            if let Some(bm_arr) = av.get("bagBombCM").and_then(|x| x.as_array()) {
+                for row in bm_arr {
+                    if let Some(r) = row.as_array() {
+                        if r.len() >= 4 {
+                            let sub = r[0].as_i64().unwrap_or(-1);
+                            if (0..6).contains(&sub) {
+                                let sw = r[1].as_i64().unwrap_or(-1).clamp(-1, 12) as i8;
+                                let ap = r[2].as_i64().unwrap_or(5).clamp(0, 12) as i8;
+                                let ft = r[3].as_i64().unwrap_or(20).clamp(0, 80) as i8;
+                                a.bag_bomb_costs[sub as usize] = [sw, ap, ft];
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Legacy fallback only when per-item `bagBombCM` is absent (never applied to Grave Chill `sub=5`).
+                let leg_bc = parse_bag_cost("bagBombC");
+                if leg_bc[0] >= 0 {
+                    for s_idx in 0..5 {
+                        a.bag_bomb_costs[s_idx] = leg_bc;
+                    }
+                }
+            }
             if av.get("bagPole").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_POLEARM; }
             if av.get("bagJav").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_BAG_JAVELIN; }
             if av.get("bagDag").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags2 |= FL2_BAG_DAGGER; }

@@ -1131,18 +1131,22 @@ impl FlatActor {
         (sw_ap, dis_ap, dis_fat)
     }
 
-    /// Unified bag hand-thrown bomb cost `(swap_ap, skill_ap, skill_fat)`: prefers exact live client quote `bagBombC`
-    /// at unmodified root, otherwise applies exact Reforged rules (`20` base fat, `15` for Grave Chill + Throwing Mastery).
+    /// Unified bag hand-thrown bomb cost `(swap_ap, skill_ap, skill_fat)`: prefers exact per-subtype
+    /// live client quote `bagBombCM[sub]` at unmodified root (never sharing one item's quote across other
+    /// bomb types!), otherwise applies exact Reforged rules (`20` base fat, `15` for Grave Chill + Throwing Mastery).
     #[inline]
     pub fn bag_bomb_ap_fat(&self, sub: i16, bit: u8, ssid: u8) -> (i16, i16, i16) {
         let unmodified_root = self.used_skill == 0
             && self.sim_swapped_in_turn == 0
             && self.quick_hands_spent == self.live_qhs_at_root;
-        if unmodified_root && self.bag_bomb_cost[0] >= 0 && sub != BOMB_SUB_GRAVE_CHILL {
-            let sw = i16::from(self.bag_bomb_cost[0]);
-            let ap = i16::from(self.bag_bomb_cost[1]);
-            let fat = if self.uses_fatigue() { i16::from(self.bag_bomb_cost[2]) } else { 0 };
-            return (sw, ap, fat);
+        if unmodified_root && (0..6).contains(&sub) {
+            let q = self.bag_bomb_costs[sub as usize];
+            if q[0] >= 0 {
+                let sw = i16::from(q[0]);
+                let ap = i16::from(q[1]);
+                let fat = if self.uses_fatigue() { i16::from(q[2]) } else { 0 };
+                return (sw, ap, fat);
+            }
         }
         let sw_ap = crate::combat::quick_hands_swap_ap(self, false, false);
         let def_fat = if sub == BOMB_SUB_GRAVE_CHILL && (self.perks & PERK_MAST_THROWING) != 0 {

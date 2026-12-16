@@ -204,9 +204,10 @@ pub struct FlatActor {
     pub live_qhs_at_root: u8,
     pub sim_swapped_in_turn: u8,
     /// Optional live client bag-action cost quotes `[swap_ap, skill_ap, skill_fat]` (`[0] == -1` when absent).
+    /// `#114`: `bag_bomb_costs` is indexed strictly per bomb subtype (`0=fire..5=grave_chill`), never shared across items.
     pub bag_net_cost: [i8; 3],
     pub bag_dis_cost: [i8; 3],
-    pub bag_bomb_cost: [i8; 3],
+    pub bag_bomb_costs: [[i8; 3]; 6],
     /// #117: Bitmask of final client-quoted necro spell fatigue fields (`1=rFat, 2=posFat, 4=rfFat`)
     /// plus captured root fatigue modifier state (`root_necro_fat_sig`, `root_necro_fat_add`).
     pub live_necro_quotes: u8,
@@ -587,7 +588,7 @@ impl Default for FlatActor {
             sim_swapped_in_turn: 0,
             bag_net_cost: [-1, -1, -1],
             bag_dis_cost: [-1, -1, -1],
-            bag_bomb_cost: [-1, -1, -1],
+            bag_bomb_costs: [[-1, -1, -1]; 6],
             live_necro_quotes: 0,
             root_necro_fat_sig: 0,
             root_necro_fat_add: 0,

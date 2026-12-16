@@ -718,36 +718,9 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         {
             Value::Null
         } else {
-            // #119: Compute expected post-step1 AP without stochastic kill refund, expected refund AP,
-            // and follow-up skill AP/Fatigue so client follow-up drop receipts diagnose planning cause directly.
-            let (exp_base_ap, fu_req_ap, fu_req_fat, exp_refund_ap) = if use_ruid < state.n_actors {
-                let ra = &state.actors[use_ruid];
-                let mut s1_st = state.clone();
-                // Disable Berserk refund in deterministic no-kill probe to obtain base remaining AP.
-                s1_st.actors[use_ruid].berserk_spent = 1;
-                let s1_cand = eff_cand;
-                let _ = headless_bb_rs::policy::execute_candidate_rs(&mut s1_st, use_ruid, &s1_cand, 0);
-                let base_ap = if s1_st.actors[use_ruid].alive() && s1_st.actors[use_ruid].is_turn_done == 0 {
-                    s1_st.actors[use_ruid].ap as i64
-                } else {
-                    0i64
-                };
-                let (f_ap, f_fat) = if fc.slot_idx >= 0 && (fc.slot_idx as usize) < (ra.n_skill_slots as usize).min(24) {
-                    let (a_c, f_c) = ra.slot_ap_fat_by_idx(fc.slot_idx as usize);
-                    (a_c as i64, f_c as i64)
-                } else if matches!(f_kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND) {
-                    let p = headless_bb_rs::combat::AttackProfile::primary_slot_of(ra, fc.slot_idx);
-                    (p.ap_cost as i64, p.fat_cost as i64)
-                } else if matches!(f_kind, 1 | 2) {
-                    (0i64, 0i64)
-                } else {
-                    (-1i64, -1i64)
-                };
-                let exp_ref = if f_ap > 0 { (f_ap - base_ap).max(0) } else { 0 };
-                (base_ap, f_ap, f_fat, exp_ref)
-            } else {
-                (-1, -1, -1, 0)
-            };
+            // #119: Emit exact conditional follow-up plan metadata from `resolve_scheme_a_plan`
+            // (explicit `conditional`, `requires_kill_refund`, no-refund `exp_base_ap`, honest `exp_ap_deficit`).
+            let fm = dec.follow_up_meta;
             json!({
                 "action_kind": atomic_kind_name(f_kind),
                 "skill_id": f_sid,
@@ -758,10 +731,13 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
                 "park_after_move": park_after_move,
                 "visits": fv,
                 "total_visits": ftot,
-                "exp_base_ap": exp_base_ap,
-                "exp_refund_ap": exp_refund_ap,
-                "fu_req_ap": fu_req_ap,
-                "fu_req_fat": fu_req_fat,
+                "conditional": fm.conditional,
+                "requires_kill_refund": fm.requires_kill_refund,
+                "exp_base_ap": fm.base_ap_no_refund,
+                "exp_ap_deficit": fm.ap_deficit,
+                "fu_req_ap": fm.req_ap,
+                "fu_req_fat": fm.req_fat,
+                "probe_berserk_fired": fm.probe_berserk_fired,
             })
         }
     } else {

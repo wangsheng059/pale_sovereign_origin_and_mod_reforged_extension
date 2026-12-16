@@ -417,7 +417,7 @@ fn test_r10_114_bag_swap_ap_and_fatigue_all_8_receipts() {
         a["hasQH"] = json!(true);
         a["bombs"] = json!(bit);
         a["bagBombs"] = json!(bit);
-        a["bagBombC"] = json!([0, 5, 20]);
+        a["bagBombCM"] = json!([[sub, 0, 5, 20]]);
         let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
             &r10_payload(vec![a, foe_near.clone(), foe_mid.clone()], vec![], vec![], 3),
             10145 + sub as u64,
@@ -430,6 +430,75 @@ fn test_r10_114_bag_swap_ap_and_fatigue_all_8_receipts() {
         assert_eq!(execute_candidate_rs(&mut st, ruid, &c, 0), 1);
         assert_eq!((9 - st.actors[ruid].ap, st.actors[ruid].fat), (5, 20));
     }
+
+    // Case D2 (#114 per-item bomb isolation): different bag bomb subtypes with differing swap/skill AP
+    // MUST use their own quote (`bagBombCM`) and NEVER bleed into other bomb types!
+    {
+        // Fire bomb = [0, 0, 20] (light + Offhand Training), Daze bomb = [4, 5, 20] (heavy, needs 9 AP),
+        // Grave Chill = [0, 5, 15] (Throwing Mastery, needs 5 AP). At ap=5: Fire & Grave Chill legal, Daze blocked!
+        let mut a = r10_actor(100, 0, 5, 6);
+        a["ap"] = json!(5);
+        a["bombs"] = json!(1 | 2 | 128 | 64);
+        a["bagBombs"] = json!(1 | 2 | 128);
+        a["bagBombCM"] = json!([[0, 0, 0, 20], [1, 4, 5, 20], [5, 0, 5, 15]]);
+        let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a, foe_near.clone(), foe_mid.clone()], vec![], vec![], 3),
+            10148,
+        )
+        .unwrap();
+        let cands = generate_candidates_unpruned_rs(&st, ruid);
+        assert!(
+            cands.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE),
+            "#114 per-item: Fire bomb (0 AP) must be legal at 5 AP"
+        );
+        assert!(
+            !cands.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_DAZE),
+            "#114 per-item: Daze bomb (9 AP) must NOT borrow Fire bomb's 0 AP quote at 5 AP"
+        );
+        assert!(
+            cands.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_GRAVE_CHILL),
+            "#114 per-item: Grave Chill (5 AP, 15 Fat) must be legal at 5 AP"
+        );
+        let gc = cands
+            .iter()
+            .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_GRAVE_CHILL)
+            .copied()
+            .unwrap();
+        assert_eq!(execute_candidate_rs(&mut st, ruid, &gc, 0), 1);
+        assert_eq!((st.actors[ruid].ap, st.actors[ruid].fat), (0, 15));
+
+        // Reverse order: Fire bomb = 9 AP [4, 5, 20], Daze bomb = 5 AP [0, 5, 20] -> at ap=5 Daze legal, Fire blocked!
+        let mut a2 = r10_actor(100, 0, 5, 6);
+        a2["ap"] = json!(5);
+        a2["bombs"] = json!(1 | 2 | 64);
+        a2["bagBombs"] = json!(1 | 2);
+        a2["bagBombCM"] = json!([[0, 4, 5, 20], [1, 0, 5, 20]]);
+        let (st2, ruid2, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a2, foe_near.clone(), foe_mid.clone()], vec![], vec![], 3),
+            10149,
+        )
+        .unwrap();
+        let cands2 = generate_candidates_unpruned_rs(&st2, ruid2);
+        assert!(
+            !cands2.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE),
+            "#114 per-item reverse: Fire bomb (9 AP) must be blocked at 5 AP"
+        );
+        assert!(
+            cands2.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_DAZE),
+            "#114 per-item reverse: Daze bomb (5 AP) must NOT be blocked by Fire bomb's 9 AP quote"
+        );
+    }
+
+    // Squirrel contract for #114: `onlyInBagM` declared BEFORE emitting `bagBombCM` (no shared `bagBombC`).
+    let micro_114 = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut"),
+    )
+    .unwrap();
+    let idx_decl = micro_114.find("local onlyInBagM = bagBombM").expect("onlyInBagM decl");
+    let idx_emit = micro_114.find("\\\"bagBombCM\\\":[").expect("bagBombCM emit");
+    assert!(idx_decl < idx_emit, "#114: onlyInBagM must be declared before emitting bagBombCM");
+    assert!(!micro_114.contains("\\\"bagBombC\\\":"), "#114: shared bagBombC must not be emitted");
 
     // Case E: Hybridization STILL makes throwing-weapon swap free (0 AP)!
     let mut hyb_actor = FlatActor::default();
@@ -762,22 +831,92 @@ fn test_r10_117_118_necro_single_pass_fatigue_and_explicit_empty_sktgtok() {
 }
 
 // =============================================================================
-// #119: Follow-Up Telemetry Contract (Server + JS Bridge + Squirrel Receipt)
+// #119: Conditional Follow-Up Classification + Real Refund Observation & Replan
 // =============================================================================
 #[test]
 fn test_r10_119_followup_resource_telemetry_contract() {
+    use crate::plan_b_eval::resolve_scheme_a_plan;
+
+    // 1. Berserk actor (9 AP, 6-AP 2H weapon, unspent Berserk) attacking adjacent foe1 (killable -> 7 AP with refund,
+    //    3 AP without kill) with a 6-AP PV follow-up on foe2 -> MUST be tagged `conditional=true, requires_kill_refund=true,
+    //    base_ap_no_refund=3, ap_deficit=3`!
+    let make_fu_state = |has_berserk: bool, atk_ap: i32| -> FlatBattleState {
+        let mut a = r10_actor(100, 0, 5, 6);
+        a["ap"] = json!(9);
+        a["apMax"] = json!(9);
+        a["pAp"] = json!(atk_ap);
+        a["pMaxR"] = json!(1);
+        a["dMin"] = json!(120);
+        a["dMax"] = json!(140);
+        a["msk"] = json!(120);
+        if has_berserk {
+            a["hasBsk"] = json!(true);
+        }
+        a["skSlots"] = json!([
+            ["actives.overhead_strike", atk_ap, 12, 1, 1, 0, 9, 100, 0, 40, 131]
+        ]);
+        let mut foe1 = r10_actor(200, 1, 6, 6);
+        foe1["hp"] = json!(20);
+        foe1["bArm"] = json!(0);
+        foe1["hArm"] = json!(0);
+        foe1["mdef"] = json!(0);
+        let mut foe2 = r10_actor(201, 1, 5, 7);
+        foe2["hp"] = json!(100);
+        let (st, _, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a, foe1, foe2], vec![], vec![], 3),
+            10190,
+        )
+        .unwrap();
+        st
+    };
+
+    let s1_atk = CandidateAction { kind: ATTACK_PRIMARY_KIND, slot_idx: 0, dest_tile: -1, target_uid: 1, prio_q: 95 };
+    let fu_atk = CandidateAction { kind: ATTACK_PRIMARY_KIND, slot_idx: 0, dest_tile: -1, target_uid: 2, prio_q: 90 };
+
+    // Case A: Berserk actor, 6-AP 2H attack -> conditional kill-refund follow-up!
+    let st_bsk = make_fu_state(true, 6);
+    let (_, _, _, fu_a, meta_a) = resolve_scheme_a_plan(&st_bsk, 0, 0, true, s1_atk, Some((fu_atk, 50, 100)), 10191);
+    assert!(fu_a.is_some(), "#119: Berserk kill-refund follow-up must be emitted as conditional");
+    assert!(meta_a.conditional, "#119: kill-refund-dependent follow-up must set conditional=true");
+    assert!(meta_a.requires_kill_refund, "#119: must set requires_kill_refund=true");
+    assert_eq!((meta_a.base_ap_no_refund, meta_a.req_ap, meta_a.ap_deficit), (3, 6, 3));
+
+    // Case B: Non-Berserk actor, 6-AP 2H attack -> impossible 6-AP follow-up MUST NOT be emitted!
+    let st_nobsk = make_fu_state(false, 6);
+    let (_, _, _, fu_b, meta_b) = resolve_scheme_a_plan(&st_nobsk, 0, 0, true, s1_atk, Some((fu_atk, 50, 100)), 10192);
+    if let Some((fb, _, _)) = fu_b {
+        assert_ne!(fb.kind, ATTACK_PRIMARY_KIND, "#119: non-Berserk actor must NEVER get impossible 6-AP follow-up attack");
+        assert!(!meta_b.requires_kill_refund);
+    }
+
+    // Case C: Unconditional 4-AP follow-up (9 AP -> 5 AP left >= 4 AP needed) -> conditional=false!
+    let st_uncond = make_fu_state(true, 4);
+    let (_, _, _, fu_c, meta_c) = resolve_scheme_a_plan(&st_uncond, 0, 0, true, s1_atk, Some((fu_atk, 50, 100)), 10193);
+    assert!(fu_c.is_some());
+    assert!(!meta_c.conditional, "#119: 5 AP left for 4-AP attack must be unconditional");
+    assert!(!meta_c.requires_kill_refund);
+    assert_eq!((meta_c.base_ap_no_refund, meta_c.req_ap, meta_c.ap_deficit), (5, 4, 0));
+
+    // 2. End-to-end server / bridge / client replan & real-observation contract checks.
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let server = std::fs::read_to_string(manifest.join("src/bin/plan_b_server.rs")).unwrap();
     let bridge = std::fs::read_to_string(manifest.join("../../rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).unwrap();
     let frontline = std::fs::read_to_string(manifest.join("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")).unwrap();
     let micro = std::fs::read_to_string(manifest.join("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")).unwrap();
 
-    for key in ["exp_base_ap", "exp_refund_ap", "fu_req_ap", "fu_req_fat"] {
+    for key in ["conditional", "requires_kill_refund", "exp_base_ap", "exp_ap_deficit", "fu_req_ap", "fu_req_fat"] {
         assert!(server.contains(key), "plan_b_server.rs missing #119 field {key}");
+    }
+    for key in ["fu_conditional", "fu_req_kill_refund", "fu_exp_base_ap", "fu_exp_ap_deficit", "fu_req_ap", "fu_req_fat"] {
         assert!(bridge.contains(key), "rollout_bridge.js missing #119 field {key}");
     }
-    assert!(frontline.contains("step1_no_progress[pre_ap="));
-    assert!(micro.contains("fu_res[exp_base_ap="));
+    assert!(micro.contains("F.validatePlanBFollowUpLive <-"));
+    assert!(micro.contains("fu_cond_no_kill_refund"));
+    assert!(micro.contains("|fu_obs[s1_kill="));
+    assert!(micro.contains("bsk_spent ="));
+    assert!(!micro.contains("act_ref="), "#119: must not emit guessed act_ref");
+    assert!(frontline.contains("qFu.BerserkFired <-"));
+    assert!(frontline.contains("qFu.Step1Killed <-"));
 }
 
 // =============================================================================

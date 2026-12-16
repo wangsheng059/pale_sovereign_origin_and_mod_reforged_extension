@@ -377,6 +377,19 @@ impl Default for PlanBDecisionConfig {
 }
 
 /// Output of ONE Plan B decision call.
+/// `#119`: Planning-time resource & conditional metadata for a same-turn PV `follow_up`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FollowUpPlanMeta {
+    pub base_ap_no_refund: i16,
+    pub base_fat_left_no_refund: i16,
+    pub req_ap: i16,
+    pub req_fat: i16,
+    pub ap_deficit: i16,
+    pub conditional: bool,
+    pub requires_kill_refund: bool,
+    pub probe_berserk_fired: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct PlanBDecisionOutput {
     pub mode_macro: bool,
@@ -408,6 +421,7 @@ pub struct PlanBDecisionOutput {
     pub materialized_cand: Option<CandidateAction>,
     pub park_after_move: bool,
     pub follow_up: Option<(CandidateAction, u32, u32)>,
+    pub follow_up_meta: FollowUpPlanMeta,
 }
 
 #[inline]
@@ -472,8 +486,82 @@ pub fn is_safe_same_turn_followup_kind(kind: u8) -> bool {
     )
 }
 
-/// Gen 88 Scheme A helper: materialize `kind=0 (base)` and extract a validated same-turn PV `follow_up` + `park_after_move`.
-fn resolve_scheme_a_plan(
+#[inline]
+fn is_kill_capable_step1_kind(kind: u8) -> bool {
+    matches!(
+        kind,
+        8 | 10
+            | 17
+            | 38
+            | 39
+            | 40
+            | 41
+            | 42
+            | 52
+            | 53
+            | 54
+            | 80
+            | 81
+            | 83
+            | 89
+            | 92
+            | crate::policy::PALE_CORPSE_SHOT_KIND
+    )
+}
+
+fn estimate_followup_ap_fat(post_st: &FlatBattleState, uid: usize, fc: &CandidateAction) -> (i16, i16) {
+    if uid >= post_st.n_actors {
+        return (-1, -1);
+    }
+    let a = &post_st.actors[uid];
+    if matches!(fc.kind, 1 | 57) {
+        return (0, 0);
+    }
+    if fc.kind == 54 {
+        // Step-and-attack: combine reachable move cost + primary attack cost.
+        let p = crate::combat::AttackProfile::primary_slot_of(a, fc.slot_idx);
+        let (mv_ap, mv_fat) = if fc.dest_tile >= 0
+            && fc.dest_tile != a.tile
+            && (fc.dest_tile as usize) < post_st.map.n_tiles
+        {
+            let rg = crate::hex::compute_reachable(post_st, uid, a.ap_max);
+            let du = fc.dest_tile as usize;
+            if rg.best_ap[du] < 99 {
+                (rg.best_ap[du], rg.best_fat[du])
+            } else {
+                (2, 4)
+            }
+        } else {
+            (0, 0)
+        };
+        let fat = if a.uses_fatigue() { mv_fat + p.fat_cost } else { 0 };
+        return (mv_ap + p.ap_cost, fat);
+    }
+    if fc.slot_idx >= 0 && (fc.slot_idx as usize) < (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
+        let (ap_c, fat_c) = a.slot_ap_fat_by_idx(fc.slot_idx as usize);
+        return (ap_c, if a.uses_fatigue() { fat_c } else { 0 });
+    }
+    match fc.kind {
+        53 => {
+            let p = crate::combat::AttackProfile::primary_slot_of(a, fc.slot_idx);
+            (p.ap_cost, if a.uses_fatigue() { p.fat_cost } else { 0 })
+        }
+        3 => a.slot_ap_fat(SSID_INDOMITABLE, 5, 25),
+        4 => a.slot_ap_fat(SSID_ADRENALINE, 1, 20),
+        5 => {
+            let (ap_c, fat_c) = crate::policy::shieldwall_costs(post_st, uid);
+            (ap_c, if a.uses_fatigue() { fat_c } else { 0 })
+        }
+        58 => a.slot_ap_fat(SSID_RELOAD, 4, 20),
+        43 => a.slot_ap_fat(SSID_RIPOSTE, 4, 25),
+        93 => a.slot_ap_fat(SSID_RALLY, 5, 25),
+        _ => (-1, -1),
+    }
+}
+
+/// Gen 88 Scheme A helper: materialize `kind=0 (base)` and extract a validated same-turn PV `follow_up`
+/// plus `#119` conditional kill-refund metadata & `park_after_move`.
+pub(crate) fn resolve_scheme_a_plan(
     pub_state: &FlatBattleState,
     root_uid: usize,
     regime_idx: usize,
@@ -481,9 +569,19 @@ fn resolve_scheme_a_plan(
     best_cand: CandidateAction,
     tree_follow_up: Option<(CandidateAction, u32, u32)>,
     rng_seed: u64,
-) -> (bool, Option<CandidateAction>, bool, Option<(CandidateAction, u32, u32)>) {
+) -> (bool, Option<CandidateAction>, bool, Option<(CandidateAction, u32, u32)>, FollowUpPlanMeta) {
+    let default_meta = FollowUpPlanMeta {
+        base_ap_no_refund: -1,
+        base_fat_left_no_refund: -1,
+        req_ap: -1,
+        req_fat: -1,
+        ap_deficit: 0,
+        conditional: false,
+        requires_kill_refund: false,
+        probe_berserk_fired: false,
+    };
     if root_uid >= pub_state.n_actors || !pub_state.actors[root_uid].alive() {
-        return (false, None, false, None);
+        return (false, None, false, None, default_meta);
     }
     let mut base_materialized = false;
     let mut materialized_cand: Option<CandidateAction> = None;
@@ -496,6 +594,7 @@ fn resolve_scheme_a_plan(
     let eff_cand = materialized_cand.unwrap_or(best_cand);
     let mut park_after_move = is_pure_positioning_park_kind(eff_cand.kind);
     let mut follow_up: Option<(CandidateAction, u32, u32)> = None;
+    let mut follow_up_meta = default_meta;
 
     // Only extract a same-turn follow-up when step 1 is a concrete action that does NOT itself end/wait the turn
     // and the root actor is not a Pale Mentor / Ghost (keep Mentor spells single-step for fresh corpse/summon state).
@@ -507,11 +606,57 @@ fn resolve_scheme_a_plan(
     {
         let mut post1 = Box::new(pub_state.fast_clone(rng_seed ^ 0x5A5A_1111_2222_3333));
         let r1 = crate::policy::execute_candidate_rs(&mut post1, root_uid, &eff_cand, regime_idx as u8);
+        // Deterministic no-kill-refund probe (blocks Berserk AP refund & Battle Flow fatigue refund).
+        let mut post1_nr = Box::new(pub_state.fast_clone(rng_seed ^ 0x5A5A_1111_2222_3333));
+        post1_nr.actors[root_uid].berserk_spent = 1;
+        post1_nr.actors[root_uid].battle_flow_spent = 1;
+        let r1_nr = crate::policy::execute_candidate_rs(&mut post1_nr, root_uid, &eff_cand, regime_idx as u8);
+        let base_ap_nr = if r1_nr == 1 && post1_nr.actors[root_uid].alive() && post1_nr.actors[root_uid].is_turn_done == 0 {
+            post1_nr.actors[root_uid].ap
+        } else {
+            0
+        };
+        let base_fat_left_nr = if r1_nr == 1 && post1_nr.actors[root_uid].alive() {
+            (post1_nr.actors[root_uid].fat_max - post1_nr.actors[root_uid].fat).max(0)
+        } else {
+            0
+        };
+        let probe_bsk_fired = r1 == 1 && ra.berserk_spent == 0 && post1.actors[root_uid].berserk_spent != 0;
+        let can_bsk_refund = (ra.perks & PERK_BERSERK) != 0
+            && ra.berserk_spent == 0
+            && is_kill_capable_step1_kind(eff_cand.kind);
+        let max_bsk_gain = if can_bsk_refund { (ra.ap_max - base_ap_nr).clamp(0, 4) } else { 0 };
+
+        let classify_fu = |probe_st: &FlatBattleState, fc: &CandidateAction| -> Option<FollowUpPlanMeta> {
+            let (req_ap, req_fat) = estimate_followup_ap_fat(probe_st, root_uid, fc);
+            let ap_def = if req_ap > 0 { (req_ap - base_ap_nr).max(0) } else { 0 };
+            let fat_def = if req_fat > 0 && ra.uses_fatigue() {
+                (req_fat - base_fat_left_nr).max(0)
+            } else {
+                0
+            };
+            let req_kill_ref = ap_def > 0 && can_bsk_refund && ap_def <= max_bsk_gain;
+            // Reject impossible follow-ups whose AP deficit cannot even be covered by a real Berserk kill refund.
+            if ap_def > 0 && !req_kill_ref {
+                return None;
+            }
+            Some(FollowUpPlanMeta {
+                base_ap_no_refund: base_ap_nr,
+                base_fat_left_no_refund: base_fat_left_nr,
+                req_ap,
+                req_fat,
+                ap_deficit: ap_def,
+                conditional: ap_def > 0 || fat_def > 0 || req_kill_ref,
+                requires_kill_refund: req_kill_ref,
+                probe_berserk_fired: probe_bsk_fired,
+            })
+        };
+
         if r1 == 1 && post1.actors[root_uid].alive() && post1.actors[root_uid].tile >= 0 {
             let post_ap = post1.actors[root_uid].ap;
             let post_can_act = post_ap >= 2 || post1.actors[root_uid].can_second_wind_wait();
             if post_can_act {
-                let mut picked: Option<(CandidateAction, u32, u32)> = None;
+                let mut picked: Option<((CandidateAction, u32, u32), FollowUpPlanMeta)> = None;
                 if let Some((fc, fv, ftot)) = tree_follow_up {
                     if fc.kind != 0 && is_safe_same_turn_followup_kind(fc.kind) {
                         let tgt_ok = fc.target_uid < 0
@@ -522,21 +667,32 @@ fn resolve_scheme_a_plan(
                         let no_bag_disarm = !(fc.kind == 7 && (post1.actors[root_uid].skills & SK_DISARM) == 0);
                         let no_bag_net = !(fc.kind == 6 && (post1.actors[root_uid].skills & SK_THROW_NET) == 0);
                         if tgt_ok && no_bag_disarm && no_bag_net {
-                            picked = Some((fc, fv, ftot));
+                            if let Some(meta) = classify_fu(&post1, &fc) {
+                                picked = Some(((fc, fv, ftot), meta));
+                            }
                         }
                     }
                 }
                 if picked.is_none() {
-                    // Fallback: probe what `step_actor_regime` would do on `post1` (matches tree `arm 0`!).
-                    if let Some(mc2) = crate::policy::probe_regime_base_action(&post1, root_uid, regime_idx as u8) {
+                    // Fallback: probe what `step_actor_regime` would do on the no-refund post-step1 state first
+                    // (guarantees unconditional legality when step 1 does NOT kill!).
+                    let probe_ref = if r1_nr == 1 && post1_nr.actors[root_uid].alive() {
+                        post1_nr.as_ref()
+                    } else {
+                        post1.as_ref()
+                    };
+                    if let Some(mc2) = crate::policy::probe_regime_base_action(probe_ref, root_uid, regime_idx as u8) {
                         if is_safe_same_turn_followup_kind(mc2.kind) {
-                            let (fv, ftot) = tree_follow_up.map_or((0, 0), |(_, v, t)| (v, t));
-                            picked = Some((mc2, fv, ftot));
+                            if let Some(meta) = classify_fu(probe_ref, &mc2) {
+                                let (fv, ftot) = tree_follow_up.map_or((0, 0), |(_, v, t)| (v, t));
+                                picked = Some(((mc2, fv, ftot), meta));
+                            }
                         }
                     }
                 }
-                if let Some((fc, fv, ftot)) = picked {
+                if let Some(((fc, fv, ftot), meta)) = picked {
                     follow_up = Some((fc, fv, ftot));
+                    follow_up_meta = meta;
                     if is_pure_move_cand_kind(eff_cand.kind) {
                         park_after_move = true;
                     }
@@ -546,7 +702,7 @@ fn resolve_scheme_a_plan(
             }
         }
     }
-    (base_materialized, materialized_cand, park_after_move, follow_up)
+    (base_materialized, materialized_cand, park_after_move, follow_up, follow_up_meta)
 }
 
 /// Pure fast-screen eligibility helper (enforces all Gen 86 §2 safety valves; directly unit-testable!).
@@ -885,6 +1041,7 @@ pub fn decide_plan_b_on_state(
             materialized_cand: None,
             park_after_move: false,
             follow_up: None,
+            follow_up_meta: FollowUpPlanMeta::default(),
         };
     }
 
@@ -1072,7 +1229,7 @@ pub fn decide_plan_b_on_state(
                     prio_q: 0,
                 };
                 let fs_pub = pub_view.as_public_state_for_cands();
-                let (fs_mat, fs_mat_c, fs_park, fs_fu) = resolve_scheme_a_plan(
+                let (fs_mat, fs_mat_c, fs_park, fs_fu, fs_fu_meta) = resolve_scheme_a_plan(
                     fs_pub.as_ref(),
                     root_uid,
                     fallback_regime,
@@ -1110,6 +1267,7 @@ pub fn decide_plan_b_on_state(
                     materialized_cand: fs_mat_c,
                     park_after_move: fs_park,
                     follow_up: fs_fu,
+                    follow_up_meta: fs_fu_meta,
                 };
             }
             if want_wide_win_screen && nn_val >= 0.90 {
@@ -1576,7 +1734,7 @@ pub fn decide_plan_b_on_state(
         false
     };
 
-    let (base_materialized, materialized_cand, park_after_move, follow_up) = if !cfg.mode_macro {
+    let (base_materialized, materialized_cand, park_after_move, follow_up, follow_up_meta) = if !cfg.mode_macro {
         let tree_fu = res.root_follow_ups.get(best_idx).copied().flatten();
         let sa_pub = pub_view.as_public_state_for_cands();
         resolve_scheme_a_plan(
@@ -1589,7 +1747,7 @@ pub fn decide_plan_b_on_state(
             cfg.rng_seed,
         )
     } else {
-        (false, None, false, None)
+        (false, None, false, None, FollowUpPlanMeta::default())
     };
 
     planb_profile_record_decision(
@@ -1626,6 +1784,7 @@ pub fn decide_plan_b_on_state(
         materialized_cand,
         park_after_move,
         follow_up,
+        follow_up_meta,
     }
 }
 
