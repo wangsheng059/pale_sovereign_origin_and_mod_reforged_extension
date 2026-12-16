@@ -13,6 +13,7 @@ pub(super) fn add_defensive_actions(
         side,
         my_zoc,
         foes,
+        n_active_foes,
         has_orc_charger_threat,
         has_beast_rush_threat,
         min_charger_d,
@@ -131,12 +132,14 @@ pub(super) fn add_defensive_actions(
             || ((a.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0 && (a.effects & EFF_COVERED_BY_ALLY) != 0))
         && !a.is_live_slot_root_unusable(SSID_MOVE_UNDER_COVER);
     if has_gg_skill || has_ps_skill || has_mc_skill {
-        let mut ps_items: Vec<(f32, i16, i8)> = Vec::new();
+        let overwhelming_ps = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
+        let mut ps_items: Vec<(f32, i16, i8, i16)> = Vec::new();
         let gg_slot = a.find_skill_slot_idx(SSID_GAIN_GROUND).map_or(-1, |i| i as i8);
         let ps_slot = a.find_skill_slot_idx(SSID_PASSING_STEP).map_or(-1, |i| i as i8);
         let mc_slot = a.find_skill_slot_idx(SSID_MOVE_UNDER_COVER).map_or(-1, |i| i as i8);
         let cur_lvl_ps = b.map.levels[a.tile as usize];
-        let pri_ap_ps = (a.pri_ap as i16).max(4);
+        let a_pri_ps = AttackProfile::primary_of(&a);
+        let pri_ap_ps = if a_pri_ps.is_ranged { (a.pri_ap as i16).max(4) } else { a_pri_ps.ap_cost.max(1) };
         let cur_bad_ps = b.map.bad_terrain[a.tile as usize];
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
@@ -168,34 +171,65 @@ pub(super) fn add_defensive_actions(
             if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
                 let nz = zoc_count_at(b, nb, side);
                 let rem_ap = a.ap - ps_ap;
+                let rem_fat = if a.uses_fatigue() { (a.fat_max - (a.fat + ps_fat)).max(0) } else { 999 };
                 if nz >= 3 && rem_ap < pri_ap_ps {
                     continue;
                 }
-                let mut sc = ((b.map.levels[nb as usize] - cur_lvl_ps) as f32) * 18.0;
+                if (mode == 1 || mode == 2)
+                    && is_unshielded_encirclement_pocket_rs(b, uid, nb, rem_ap, rem_fat, pri_ap_ps, foes, overwhelming_ps)
+                {
+                    continue;
+                }
+                let nb_lvl = b.map.levels[nb as usize];
+                let mut reach2_threats = 0i32;
+                for &fi in foes {
+                    let e = &b.actors[fi];
+                    if !e.is_ranged()
+                        && e.morale != MORALE_FLEEING
+                        && !e.is_stunned()
+                        && e.disarm_turns == 0
+                        && b.map.tile_dist(nb, e.tile) == 2
+                        && (b.map.levels[e.tile as usize] - nb_lvl).abs() <= 1
+                        && (e.pri_max_r >= 2 || (e.skills & (SK_HOOK | SK_REPEL)) != 0 || AttackProfile::primary_of(e).max_r >= 2)
+                    {
+                        reach2_threats += 1;
+                    }
+                }
+                let mut sc = ((nb_lvl - cur_lvl_ps) as f32) * 18.0;
                 if mode == 1 {
                     sc += 28.0;
                 }
                 if my_zoc >= 2 && nz < my_zoc {
                     sc += ((my_zoc - nz) as f32) * 32.0;
                 }
-                if rem_ap >= pri_ap_ps {
+                if rem_ap >= pri_ap_ps && (!a.uses_fatigue() || rem_fat >= a_pri_ps.fat_cost) {
                     for &fi in foes {
                         let e = &b.actors[fi];
                         if b.map.tile_dist(nb, e.tile) == 1
-                            && (b.map.levels[nb as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                            && (nb_lvl - b.map.levels[e.tile as usize]).abs() <= 1
                         {
                             let hvt_b = if e.is_ranged() || (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 { 36.0 } else { 0.0 };
-                            sc += (1.0 - e.hp_pct()) * 35.0 + hvt_b;
+                            let kill_b = if !a_pri_ps.is_ranged && can_one_shot_kill_from_tile_rs(b, uid, nb, fi, &a_pri_ps) {
+                                42.0
+                            } else {
+                                0.0
+                            };
+                            sc += (1.0 - e.hp_pct()) * 35.0 + hvt_b + kill_b;
                         }
                     }
                 }
-                sc -= (nz as f32) * 10.0;
-                ps_items.push((sc, nb, mode_slot));
+                sc -= (nz as f32) * 10.0 + (reach2_threats as f32) * 14.0;
+                let base_prio: i16 = if rem_ap >= pri_ap_ps || (my_zoc >= 2 && nz < my_zoc) || mode == 3 {
+                    91
+                } else {
+                    74
+                };
+                ps_items.push((sc, nb, mode_slot, base_prio));
             }
         }
         ps_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-        for (idx, &(_, tile, mslot)) in ps_items.iter().take(2).enumerate() {
-            push_cand_dedup(alts, CandidateAction::with_slot(PASSING_STEP_KIND, mslot, tile, -1, 91 - (idx as i16) * 7));
+        for (idx, &(_, tile, mslot, bprio)) in ps_items.iter().take(2).enumerate() {
+            push_cand_dedup(alts, CandidateAction::with_slot(PASSING_STEP_KIND, mslot, tile, -1, bprio - (idx as i16) * 7));
         }
     }
     if (a.skills & SK_HOLD_STEADY) != 0

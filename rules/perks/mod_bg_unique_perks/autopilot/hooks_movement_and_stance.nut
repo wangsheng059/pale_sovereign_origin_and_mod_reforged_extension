@@ -1148,7 +1148,8 @@ local F = A.Frontline;
                     local minSavePre = isHeavyBruiser ? 16.0 : 9.0;
                     if (swEV.DmgSaved < minSavePre
                         && swEV.RangedDmgSaved < 7.5
-                        && F.countDangerousMeleeWithin(_entity, info.Enemies, 2) < 2)
+                        && ((swEV.FocusedThreats == 0 && swEV.DmgSaved < 5.0)
+                            || F.countDangerousMeleeWithin(_entity, info.Enemies, 2) < 2))
                     {
                         return ::Const.AI.Behavior.Score.Zero;
                     }

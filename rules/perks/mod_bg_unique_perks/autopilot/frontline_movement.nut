@@ -358,7 +358,7 @@ foreach (_k, _v in {
             local ft = foe.getTile();
             if (_tile.getDistanceTo(ft) == 2)
             {
-                if (foe.getIdealRange() >= 2 && ::Math.abs(ft.Level - _tile.Level) <= 1)
+                if ((foe.getIdealRange() >= 2 || this.getUnitDynamicProfile(foe).MaxMeleeReach >= 2) && ::Math.abs(ft.Level - _tile.Level) <= 1)
                     ++polearms2;
                 else if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
                     ++threatDist2;

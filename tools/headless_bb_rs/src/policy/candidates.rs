@@ -2,8 +2,9 @@
 
 use super::actions::*;
 use super::defense::{
-    aoe_has_unsafe_riposte_rs, can_walk_and_match_rotation_swings, evaluate_riposte_window_rs,
-    evaluate_spearwall_potential_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,
+    aoe_has_unsafe_riposte_rs, can_one_shot_kill_from_tile_rs, can_walk_and_match_rotation_swings,
+    evaluate_riposte_window_rs, evaluate_spearwall_potential_rs,
+    is_unshielded_encirclement_pocket_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,
     shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,
 };
 use super::necromancy::{can_cast_weaken, find_adj_or_self_corpse, weaken_target_score};

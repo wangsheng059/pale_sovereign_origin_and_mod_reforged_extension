@@ -234,23 +234,24 @@ pub(super) fn add_movement_actions(
             && (a.body_arm + a.head_arm) >= 350
             && (a.effective_mdef(0) >= 30
                 || (a.effective_mdef(0) >= 25 && (a.perks & PERK_UNDERDOG) != 0));
-        // Forbid unshielded 1-range melee DPS (e.g. 2H Greatsword) from diving solo into an enemy high-ground foot
-        // or multi-foe unacted pocket while our shield line is still unengaged behind them.
-        let is_unshielded_solo_dive = |t: i16, fe: &FlatActor, dz_t: i32, can_strike_now: bool| -> bool {
+        // Forbid unshielded 1-range melee DPS (e.g. 2H Greatsword) from diving solo into an enemy high-ground foot,
+        // multi-foe unacted pocket while our shield line is still unengaged, or an isolated midgame backline encirclement pocket.
+        let is_unshielded_solo_dive = |t: i16, fi_tgt: usize, dz_t: i32, can_strike_now: bool| -> bool {
+            let fe = &b.actors[fi_tgt];
             if overwhelming_mopup
                 || a.has_shield()
                 || a.is_ranged()
                 || a.is_chief()
                 || pri.max_r > 1
                 || my_zoc > 0
-                || n_unengaged_shields_c < 1
+                || (a.perks & PERK_LONE_WOLF) != 0
             {
                 return false;
             }
-            let is_true_lethal = can_strike_now && (fe.hp <= 25 || (fe.body_arm <= 30 && fe.hp_pct() <= 0.40));
-            if is_true_lethal {
-                return false;
-            }
+            let one_shot_lethal = can_strike_now
+                && (fe.hp <= 25
+                    || (fe.body_arm <= 30 && fe.hp_pct() <= 0.40)
+                    || can_one_shot_kill_from_tile_rs(b, uid, t, fi_tgt, &pri));
             let t_lvl = b.map.levels[t as usize];
             let mut adj_allies_at_t = 0i32;
             for d0 in 0..6 {
@@ -272,16 +273,38 @@ pub(super) fn add_movement_actions(
             if adj_allies_at_t > 0 {
                 return false;
             }
+            let mut ally_surr_fe = 0i32;
+            if fe.tile >= 0 {
+                let fe_lvl = b.map.levels[fe.tile as usize];
+                for d0 in 0..6 {
+                    let nb = b.map.neighbors[fe.tile as usize][d0];
+                    if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - fe_lvl).abs() <= 1 {
+                        let ou = b.occ_actor[nb as usize] as usize;
+                        if ou != uid && b.actors[ou].alive() && !b.actors[ou].non_combatant() && b.actors[ou].side == side {
+                            ally_surr_fe += 1;
+                        }
+                    }
+                }
+            }
             let mut max_adj_foe_lvl = t_lvl;
             let mut unacted_reach_at_t = 0i32;
+            let mut reach2_at_t = 0i32;
+            let mut free_step1_melee_at_t = 0i32;
             for &fi2 in foes {
                 let e2 = &b.actors[fi2];
-                if !e2.alive() || e2.tile < 0 || e2.morale == MORALE_FLEEING {
+                if !e2.alive() || e2.tile < 0 || e2.morale == MORALE_FLEEING || e2.is_stunned() {
                     continue;
                 }
                 let d2 = b.map.tile_dist(t, e2.tile);
+                let dl2 = (b.map.levels[e2.tile as usize] - t_lvl).abs();
                 if d2 == 1 {
                     max_adj_foe_lvl = max_adj_foe_lvl.max(b.map.levels[e2.tile as usize]);
+                } else if d2 == 2 && !e2.is_ranged() && e2.disarm_turns == 0 {
+                    if (e2.pri_max_r >= 2 || (e2.skills & (SK_HOOK | SK_REPEL)) != 0) && dl2 <= 1 {
+                        reach2_at_t += 1;
+                    } else if zoc_count_at(b, e2.tile, e2.side) == 0 {
+                        free_step1_melee_at_t += 1;
+                    }
                 }
                 if e2.is_turn_done == 0 && !e2.is_ranged() {
                     let reach_lim = if e2.pri_max_r >= 2 { 3 } else { 2 };
@@ -290,7 +313,29 @@ pub(super) fn add_movement_actions(
                     }
                 }
             }
+            let atk_at_t = dz_t + reach2_at_t;
+            if one_shot_lethal {
+                let post_atk = (atk_at_t - if fe.is_ranged() { 0 } else { 1 }).max(0);
+                let has_bsk_rdy = (a.perks & PERK_BERSERK) != 0 && a.berserk_spent == 0;
+                if post_atk <= 1 || (has_bsk_rdy && post_atk <= 2 && dz_t <= 2) {
+                    return false;
+                }
+            }
+            // Midgame anti-encirclement guard: never dive solo (0 adjacent allies) into an enemy backline pocket
+            // next to an enemy Crossbowman/Archer covered by >=2 melee/polearms/flankers, or walk into >=2 attackers with 0 swings left.
+            if fe.is_ranged() && (atk_at_t >= 2 || (atk_at_t >= 1 && atk_at_t + free_step1_melee_at_t >= 2)) {
+                return true;
+            }
+            if !can_strike_now && atk_at_t >= 2 {
+                return true;
+            }
+            if n_unengaged_shields_c < 1 {
+                return false;
+            }
             let is_low_ground_pocket = max_adj_foe_lvl > t_lvl;
+            if can_strike_now && ally_surr_fe >= 1 && dz_t <= 1 && !is_low_ground_pocket && unacted_reach_at_t <= 1 {
+                return false;
+            }
             if engaged_allies_pre == 0 {
                 is_low_ground_pocket || dz_t >= 2 || unacted_reach_at_t >= 2
             } else if b.round <= 3 && n_unengaged_shields_c >= 2 {
@@ -928,7 +973,8 @@ pub(super) fn add_movement_actions(
                     }
                     let mv_ap_c = rg.best_ap[tcu];
                     let mv_fat_c = rg.best_fat[tcu];
-                    if a.ap - mv_ap_c < pri.ap_cost || (a.uses_fatigue() && a.fat + mv_fat_c + pri.fat_cost > a.fat_max) {
+                    let (pri_ap_c, pri_fat_c) = pri.cost_after_move(&a, rg.best_steps[tcu]);
+                    if a.ap - mv_ap_c < pri_ap_c || (a.uses_fatigue() && a.fat + mv_fat_c + pri_fat_c > a.fat_max) {
                         continue;
                     }
                     let dz_c = zoc_count_at(b, tc, side);
@@ -967,15 +1013,16 @@ pub(super) fn add_movement_actions(
             let mv_ap = rg.best_ap[tu];
             let mv_fat = rg.best_fat[tu];
             let ap_left = a.ap - mv_ap;
+            let (pri_ap_t, pri_fat_t) = pri.cost_after_move(&a, rg.best_steps[tu]);
             let dz = zoc_count_at(b, t, side);
             let t_lvl = b.map.levels[tu];
 
             // (54) Gen 84 Pillar 2: Explicit `step_and_attack` (`dest_tile`, `target_uid`) when remaining AP/Fat supports primary strike!
             // Gen 86.2: Exclude Pale Mentor (`is_chief`) outside late endgame cleanup (`foes.len() <= 2 && round >= 6 && dz == 0`)
             // and enforce `holding_hg_c` High-Ground Line Lock so elevated brothers never step down to poke healthy enemies!
-            if !has_active_stance && can_pri_atk && ap_left >= pri.ap_cost
+            if !has_active_stance && can_pri_atk && ap_left >= pri_ap_t
                 && (!a.is_chief() || (foes.len() <= 2 && b.round >= 6 && dz == 0))
-                && (!a.uses_fatigue() || a.fat + mv_fat + pri.fat_cost <= a.fat_max)
+                && (!a.uses_fatigue() || a.fat + mv_fat + pri_fat_t <= a.fat_max)
                 && (!pri.is_ranged || dz == 0)
                 && (a.has_shield() || dz <= 2)
             {
@@ -1083,7 +1130,7 @@ pub(super) fn add_movement_actions(
                         if is_prev_turn_tile && !(is_leth && fe.hp <= 28) {
                             continue;
                         }
-                        if !pri.is_ranged && (is_unshielded_solo_dive(t, fe, dz, true) || is_reckless_shield_dive(t, fe, dz, true)) {
+                        if !pri.is_ranged && (is_unshielded_solo_dive(t, fi, dz, true) || is_reckless_shield_dive(t, fe, dz, true)) {
                             continue;
                         }
                         let is_true_leth_r2 = is_leth && (fe.hp <= 28 || (fe.body_arm <= 40 && fe.hp_pct() <= 0.55));
@@ -1146,6 +1193,22 @@ pub(super) fn add_movement_actions(
                         if rip_veto_sa {
                             continue;
                         }
+                        let surr_sa_b = if !pri.is_ranged && fe.tile >= 0 {
+                            let fe_lvl_s = b.map.levels[fe.tile as usize];
+                            let mut ally_surr_sa = 0i32;
+                            for d0 in 0..6 {
+                                let nb_s = b.map.neighbors[fe.tile as usize][d0];
+                                if nb_s >= 0 && b.occ_actor[nb_s as usize] >= 0 && (b.map.levels[nb_s as usize] - fe_lvl_s).abs() <= 1 {
+                                    let au_s = b.occ_actor[nb_s as usize] as usize;
+                                    if au_s != uid && b.actors[au_s].alive() && !b.actors[au_s].non_combatant() && b.actors[au_s].side == side {
+                                        ally_surr_sa += 1;
+                                    }
+                                }
+                            }
+                            (ally_surr_sa.min(3) as f32) * 10.0
+                        } else {
+                            0.0
+                        };
                         let sc_sa = enemy_threat_score(fe)
                             + if is_leth { 65.0 } else { 0.0 }
                             + if is_bsk { 40.0 } else { 0.0 }
@@ -1153,6 +1216,7 @@ pub(super) fn add_movement_actions(
                             + if is_foc { 30.0 } else { 0.0 }
                             + rng_sa_adj
                             + arm_sa_b
+                            + surr_sa_b
                             + aoe_dodge_b
                             + (1.0 - fe.hp_pct()) * 35.0
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 10.0
@@ -1229,7 +1293,7 @@ pub(super) fn add_movement_actions(
                     } else {
                         24.0
                     } + ((b.corpse_max_hp[tu] as f32) * 0.12)
-                        + if ap_left >= pri.ap_cost { 14.0 } else { 0.0 }
+                        + if ap_left >= pri_ap_t { 14.0 } else { 0.0 }
                         - (dz as f32) * if a.has_shield() { 2.0 } else { 8.0 }
                         - (mv_ap as f32) * 1.0;
                     occ_corpse_items.push((sc_oc, t));
@@ -1266,7 +1330,9 @@ pub(super) fn add_movement_actions(
                                 }
                             }
                         }
-                        let can_strike_now = ap_left >= pri.ap_cost;
+                        let can_strike_now = can_pri_atk
+                            && ap_left >= pri_ap_t
+                            && (!a.uses_fatigue() || a.fat + mv_fat + pri_fat_t <= a.fat_max);
                         let mut supertank_max_hc = 0i32;
                         let supertank_pin_b = if is_super_tank_c && dz >= 2 {
                             let surr_b = if (a.perks & PERK_UNDERDOG) != 0 { 0 } else { (dz - 1).max(0) * 5 };
@@ -1306,7 +1372,22 @@ pub(super) fn add_movement_actions(
                         {
                             continue;
                         }
-                        if is_unshielded_solo_dive(t, fe, dz, can_strike_now)
+                        // Unshielded 1-range melee (e.g. 2H Greatsword with 6-AP attack after walking 2 tiles -> 5 AP left):
+                        // never walk into enemy ZoC with 0 attacks this turn ahead of unengaged shieldbearers before any ally surrounds `fe`!
+                        if !overwhelming_mopup
+                            && !a.has_shield()
+                            && !a.is_ranged()
+                            && !a.is_chief()
+                            && pri.max_r == 1
+                            && (a.perks & PERK_LONE_WOLF) == 0
+                            && my_zoc == 0
+                            && !can_strike_now
+                            && dz >= 1
+                            && (dz >= 2 || (b.round <= 2 && ally_surr == 0 && n_unengaged_shields_c >= 1))
+                        {
+                            continue;
+                        }
+                        if is_unshielded_solo_dive(t, fi, dz, can_strike_now)
                             || is_reckless_shield_dive(t, fe, dz, can_strike_now)
                         {
                             continue;

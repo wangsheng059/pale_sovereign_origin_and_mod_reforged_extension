@@ -2144,7 +2144,7 @@ foreach (_k, _v in {
             if (!this.isDangerousMeleeEnemy(foe))
                 continue;
 
-            local foeReach = ::Math.max(1, foe.getIdealRange());
+            local foeReach = ::Math.max(1, ::Math.max(foe.getIdealRange(), foeProf.MaxMeleeReach));
             if (dist > foeReach + 1) continue;
             if (dist == foeReach + 1 && foeZoc > 0) continue; // Pinned enemy 1 step away cannot step to us.
             if (dist <= foeReach && ::Math.abs(ft.Level - myTile.Level) > 1) continue;
@@ -2152,12 +2152,15 @@ foreach (_k, _v in {
             local hitNoSW = this.enemyEffectiveHitOn(foe, _actor);
             local hitWithSW = ::Math.max(5, hitNoSW - swBonus);
             local deltaHit = (hitNoSW - hitWithSW) / 100.0;
+            local myMDef = 0;
+            try { myMDef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD) {}
 
-            // Compare attractiveness of _actor vs all OTHER allied units inside foe's immediate reach!
+            // Compare attractiveness of _actor vs all OTHER allied units inside foe's reach (including 2-tile polearms!).
             // Battle Brothers enemy AI strongly prefers attacking the lowest-MDef / softest target in range.
             local attrMe = hitNoSW + (1.0 - myHP) * 25.0 + (myArm <= 50 ? 18.0 : 0.0) - 10.0;
             local bestOtherAttr = -999.0;
             local comparableOthers = 0;
+            local hasMuchSofterInReach = false;
             local checkReach = (dist <= foeReach) ? foeReach : (foeReach + 1);
             foreach (ally in allAllies)
             {
@@ -2165,23 +2168,33 @@ foreach (_k, _v in {
                 local at = ally.getTile();
                 local ad = ft.getDistanceTo(at);
                 if (ad > checkReach || ::Math.abs(ft.Level - at.Level) > 1) continue;
-                // An enemy already adjacent to another ally strongly prefers standing still (2 swings) over stepping to us (1 swing)!
+                // An enemy already able to hit another ally in immediate reach strongly prefers standing still over stepping to us.
                 local reachBonus = (dist > foeReach && ad <= foeReach) ? 22.0 : 0.0;
                 local oHit = this.enemyEffectiveHitOn(foe, ally);
                 local oArm = ally.getArmor(::Const.BodyPart.Body) + ally.getArmor(::Const.BodyPart.Head) * 0.5;
                 local oSoft = (this.isCasterRole(ally) || this.isRangedRole(ally)) ? 15.0 : 0.0;
                 local oShield = ::BGP.hasShield(ally) ? -10.0 : 0.0;
-                local oAttr = oHit + (1.0 - ally.getHitpointsPct()) * 25.0 + (oArm <= 50 ? 18.0 : 0.0) + oSoft + oShield + reachBonus;
+                local oMDef = 0;
+                try { oMDef = ally.getCurrentProperties().getMeleeDefense(); } catch (eOMD) {}
+                local allyStance = ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.indomitable");
+                local mdefGapBonus = (!allyStance && oMDef + 15 <= myMDef) ? 22.0 : 0.0;
+                if (!allyStance && ad <= checkReach && (oMDef + 15 <= myMDef || oHit >= hitNoSW + 18))
+                    hasMuchSofterInReach = true;
+                local oAttr = oHit + (1.0 - ally.getHitpointsPct()) * 25.0 + (oArm <= 50 ? 18.0 : 0.0) + oSoft + oShield + reachBonus + mdefGapBonus;
                 if (oAttr > bestOtherAttr) bestOtherAttr = oAttr;
                 if (oAttr >= attrMe - 8.0) ++comparableOthers;
             }
 
             local pTgt = 1.0;
-            if (bestOtherAttr > -900.0)
+            if (hasMuchSofterInReach)
+            {
+                pTgt = 0.06;
+            }
+            else if (bestOtherAttr > -900.0)
             {
                 local diff = bestOtherAttr - attrMe;
-                if (diff >= 28.0) pTgt = 0.12;
-                else if (diff >= 14.0) pTgt = 0.28;
+                if (diff >= 28.0) pTgt = 0.08;
+                else if (diff >= 14.0) pTgt = 0.25;
                 else if (diff >= -8.0) pTgt = 1.0 / (1.0 + comparableOthers);
                 else pTgt = 0.85;
             }

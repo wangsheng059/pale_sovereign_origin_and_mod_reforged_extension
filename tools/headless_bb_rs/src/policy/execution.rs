@@ -533,8 +533,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     && d_dest <= max_r_eff
                     && (p.is_ranged || dl_dest.abs() <= 1)
                     && (!p.is_ranged || (zoc_count_at(b, dest, b.actors[uid].side) == 0 && has_los(&b.map, dest, b.actors[ti].tile)));
-                let res_ok = b.actors[uid].ap >= mv_ap + p.ap_cost
-                    && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + mv_fat + p.fat_cost <= b.actors[uid].fat_max);
+                let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);
+                let res_ok = b.actors[uid].ap >= mv_ap + post_ap_c
+                    && (!b.actors[uid].uses_fatigue() || b.actors[uid].fat + mv_fat + post_fat_c <= b.actors[uid].fat_max);
                 if can_reach && geom_ok && res_ok {
                     let moved = if dest == b.actors[uid].tile {
                         true

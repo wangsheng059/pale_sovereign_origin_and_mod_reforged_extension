@@ -205,9 +205,77 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
     res
 }
 
+#[inline]
+fn enemy_melee_reach_bounds(fe: &FlatActor, fe_pri: &AttackProfile) -> (i32, i32) {
+    let min_r = (fe_pri.min_r as i32).max(1);
+    let mut max_r = (fe_pri.max_r as i32).max(fe.pri_max_r as i32).max(1);
+    if !fe_pri.is_ranged && (fe.skills & (SK_HOOK | SK_REPEL)) != 0 && max_r < 2 {
+        max_r = 2;
+    }
+    (min_r.min(max_r), max_r)
+}
+
+/// Check whether enemy `fe_idx` already has a substantially softer allied target inside its weapon reach
+/// (`fe_min_r..=fe_max_r`, including 2-tile polearms!) or within `max_check_dist` when approaching pre-contact.
+/// When true, Battle Brothers enemy AI strongly prefers striking the lower-MDef decoy rather than Shieldbearer `uid`.
+fn enemy_has_softer_ally_decoy(
+    b: &FlatBattleState,
+    uid: usize,
+    my_mdef: i32,
+    fe_idx: usize,
+    fe_pri: &AttackProfile,
+    fe_min_r: i32,
+    fe_max_r: i32,
+    max_check_dist: i32,
+) -> bool {
+    let a = &b.actors[uid];
+    let fe = &b.actors[fe_idx];
+    if fe.tile < 0 {
+        return false;
+    }
+    let fe_lvl = b.map.levels[fe.tile as usize];
+    let immediate_only = max_check_dist <= fe_max_r;
+    let hc_me = if immediate_only {
+        calc_hitchance(b, fe_idx, uid, fe_pri)
+    } else {
+        99
+    };
+    for alu in 0..b.n_actors {
+        if alu == uid {
+            continue;
+        }
+        let al = &b.actors[alu];
+        if !al.alive()
+            || al.non_combatant()
+            || al.side != a.side
+            || al.tile < 0
+            || (al.effects & (EFF_SHIELDWALL | EFF_INDOMITABLE)) != 0
+        {
+            continue;
+        }
+        let ad = b.map.tile_dist(fe.tile, al.tile);
+        let dl_al = (b.map.levels[al.tile as usize] - fe_lvl).abs();
+        let in_env = if immediate_only {
+            ad >= fe_min_r && ad <= fe_max_r && dl_al <= 1
+        } else {
+            ad <= max_check_dist
+        };
+        if !in_env {
+            continue;
+        }
+        if al.effective_mdef(0) + 15 <= my_mdef {
+            return true;
+        }
+        if immediate_only && calc_hitchance(b, fe_idx, alu, fe_pri) >= hc_me + 18 {
+            return true;
+        }
+    }
+    false
+}
+
 /// Evaluate real pre-contact threats for a 0-ZoC Shieldbearer:
-/// returns `(imminent_melee, in_range_shooters)` using actual enemy weapon ranges,
-/// LoS, engagement state, and turn order (`is_turn_done == 0` or higher initiative).
+/// returns `(imminent_melee, in_range_shooters)` using actual enemy weapon ranges (including 2-tile polearms
+/// already in ZoC at dist 2!), softer-ally decoy deflection, LoS, and turn order.
 pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usize]) -> (bool, usize) {
     let a = &b.actors[uid];
     if a.tile < 0 {
@@ -215,6 +283,7 @@ pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usi
     }
     let my_lvl = b.map.levels[a.tile as usize] as i32;
     let my_init = a.effective_initiative();
+    let my_mdef = a.effective_mdef(0);
     let mut imminent_melee = false;
     let mut in_range_shooters = 0usize;
     for &fi in foes {
@@ -222,17 +291,14 @@ pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usi
         if !e.alive() || e.tile < 0 || e.morale == MORALE_FLEEING || e.is_stunned() {
             continue;
         }
-        let e_zoc = zoc_count_at(b, e.tile, e.side);
-        if e_zoc > 0 {
-            continue;
-        }
         let acts_before_next = e.is_turn_done == 0 || e.effective_initiative() > my_init;
         if !acts_before_next {
             continue;
         }
+        let e_zoc = zoc_count_at(b, e.tile, e.side);
         let df = b.map.tile_dist(a.tile, e.tile);
         if e.is_ranged() {
-            if !is_ranged_ammo_depleted(e) {
+            if e_zoc == 0 && !is_ranged_ammo_depleted(e) {
                 let e_pri = AttackProfile::primary_of(e);
                 let elev_b = ((b.map.levels[e.tile as usize] as i32) - my_lvl).max(0);
                 let eff_rmax = (e_pri.max_r as i32) + elev_b;
@@ -240,15 +306,31 @@ pub fn shieldwall_precontact_threat(b: &FlatBattleState, uid: usize, foes: &[usi
                     in_range_shooters += 1;
                 }
             }
-        } else {
-            let is_fast_rusher = (e.flags2 & FL2_HAS_CHARGE) != 0 || (e.flags & FL_BEAST) != 0 || e.ap_max > 9;
-            let melee_reach_ok = if b.round == 1 {
-                df <= 2 || (df <= 4 && is_fast_rusher)
-            } else {
-                df <= 3 || (df == 4 && is_fast_rusher)
-            };
-            if melee_reach_ok {
-                imminent_melee = true;
+        } else if e.disarm_turns == 0 {
+            let e_pri = AttackProfile::primary_of(e);
+            let (e_min_r, e_max_r) = enemy_melee_reach_bounds(e, &e_pri);
+            let dl_me = ((b.map.levels[e.tile as usize] as i32) - my_lvl).abs();
+            // 2-tile polearms at dist 2 can strike `uid` immediately even when engaged (`e_zoc > 0`),
+            // unless a much softer allied decoy already stands inside their 2-tile reach!
+            if df >= e_min_r && df <= e_max_r && dl_me <= 1 {
+                if !enemy_has_softer_ally_decoy(b, uid, my_mdef, fi, &e_pri, e_min_r, e_max_r, e_max_r) {
+                    imminent_melee = true;
+                }
+            } else if e_zoc == 0 {
+                let is_fast_rusher = (e.flags2 & FL2_HAS_CHARGE) != 0 || (e.flags & FL_BEAST) != 0 || e.ap_max > 9;
+                let extra_r = (e_max_r - 1).max(0);
+                let max_app_d = (if b.round == 1 {
+                    if is_fast_rusher { 4 } else { 2 }
+                } else if is_fast_rusher {
+                    4
+                } else {
+                    3
+                }) + extra_r;
+                if df <= max_app_d
+                    && !enemy_has_softer_ally_decoy(b, uid, my_mdef, fi, &e_pri, e_min_r, e_max_r, df)
+                {
+                    imminent_melee = true;
+                }
             }
         }
     }
@@ -416,9 +498,9 @@ impl RangedPinThreatMap {
 
 /// Returns `true` when raising Shieldwall on player Shieldbearer `uid` has negligible tactical value:
 /// (1) Overwhelming endgame mop-up (`n_active_foes <= 2`, living allies >= 2x active foes, healthy >= 65% HP, `my_zoc <= 1`), OR
-/// (2) Even if wounded or moderate MDef (`my_zoc == 1`, or `<= 2` in late cleanup `n_active_foes <= 3`), every adjacent active
-///     enemy is ALSO engaged by a noticeably softer ally (`ally_mdef + 15 <= my_mdef`, not in Shieldwall/Indomitable) —
-///     enemies will strike the softer brother instead of the shieldbearer, so attacking/stunning/pushing dominates Shieldwall.
+/// (2) All immediate melee/polearm threats (both adjacent 1-tile foes AND 2-tile reach weapons at dist 2!) either hit at near-floor
+///     (`<= 12%..15%`) OR already have a noticeably softer ally (`ally_mdef + 15 <= my_mdef`, not in Shieldwall/Indomitable)
+///     within their weapon reach (1..=2 hexes for polearms!) — enemies will strike the softer brother instead of the shieldbearer.
 pub fn is_low_value_shieldwall_rs(
     b: &FlatBattleState,
     uid: usize,
@@ -446,7 +528,9 @@ pub fn is_low_value_shieldwall_rs(
         }
     }
     let overwhelming_mopup = n_active_foes == 0
-        || (n_active_foes <= 2 && n_living_allies >= n_active_foes * 2 && b.round >= 4);
+        || (b.round >= 4
+            && ((n_active_foes <= 3 && n_living_allies >= (n_active_foes * 2).max(4))
+                || (n_active_foes <= 4 && n_living_allies >= n_active_foes * 3)));
     if overwhelming_mopup && a.hp_pct() >= 0.65 && my_zoc <= 1 {
         let (_, in_rng_s) = if my_zoc == 0 {
             shieldwall_precontact_threat(b, uid, foes)
@@ -458,40 +542,84 @@ pub fn is_low_value_shieldwall_rs(
         }
     }
     let my_mdef = a.effective_mdef(0);
-    // Low enemy hitchance guard: if all adjacent active melee foes already hit at near-floor (`<= 12%`,
-    // or `<= 15%` when healthy >= 70% HP without heavy ranged pressure), spending 4 AP + 20 Fat on
-    // Shieldwall yields minimal damage reduction compared to attacking/controlling.
-    if my_zoc >= 1 {
-        let au = a.tile as usize;
-        let a_lvl = b.map.levels[au];
-        let mut checked_foes = 0usize;
-        let mut max_adj_hc = 0i32;
-        for d in 0..6 {
-            let nb = b.map.neighbors[au][d];
-            if nb < 0 || b.occ_actor[nb as usize] < 0 || (b.map.levels[nb as usize] - a_lvl).abs() > 1 {
-                continue;
-            }
-            let eu = b.occ_actor[nb as usize] as usize;
+    let au = a.tile as usize;
+    let a_lvl = b.map.levels[au];
+    let low_hc_thr = if a.hp_pct() >= 0.70 { 15 } else { 12 };
+
+    // Collect all distinct immediate attackers able to strike `uid` without moving (1-tile adjacent + 2-tile polearms at dist 2).
+    let mut imm_foes = [0usize; MAX_ACTORS];
+    let mut seen_foe = [false; MAX_ACTORS];
+    let mut n_imm = 0usize;
+    let mut push_imm_if_threat = |eu: usize| {
+        if eu >= b.n_actors || seen_foe[eu] {
+            return;
+        }
+        let fe = &b.actors[eu];
+        if !fe.alive()
+            || fe.non_combatant()
+            || fe.side == a.side
+            || fe.tile < 0
+            || fe.morale == MORALE_FLEEING
+            || fe.is_stunned()
+            || fe.disarm_turns > 0
+        {
+            return;
+        }
+        let df = b.map.tile_dist(a.tile, fe.tile);
+        let dl = (b.map.levels[fe.tile as usize] - a_lvl).abs();
+        if dl > 1 {
+            return;
+        }
+        let fe_pri = AttackProfile::primary_of(fe);
+        let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+        let can_hit_me_now = (df == 1 && (!fe.is_ranged() || fe_min_r <= 1))
+            || (!fe.is_ranged() && df >= fe_min_r && df <= fe_max_r);
+        if can_hit_me_now {
+            seen_foe[eu] = true;
+            imm_foes[n_imm] = eu;
+            n_imm += 1;
+        }
+    };
+    for d in 0..6 {
+        let nb = b.map.neighbors[au][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            push_imm_if_threat(b.occ_actor[nb as usize] as usize);
+        }
+    }
+    for &fi in foes {
+        push_imm_if_threat(fi);
+    }
+
+    if n_imm >= 1 {
+        let mut all_low_hc = true;
+        let mut all_deflected_or_low = true;
+        for &eu in &imm_foes[..n_imm] {
             let fe = &b.actors[eu];
-            if !fe.alive() || fe.side == a.side || fe.morale == MORALE_FLEEING || fe.is_stunned() {
-                continue;
-            }
-            checked_foes += 1;
             let fe_pri = AttackProfile::primary_of(fe);
+            let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
             let hc = calc_hitchance(b, eu, uid, &fe_pri);
-            if hc > max_adj_hc {
-                max_adj_hc = hc;
+            let is_low = hc <= low_hc_thr;
+            if !is_low {
+                all_low_hc = false;
+            }
+            let has_decoy = enemy_has_softer_ally_decoy(b, uid, my_mdef, eu, &fe_pri, fe_min_r, fe_max_r, fe_max_r);
+            if !is_low && !has_decoy {
+                all_deflected_or_low = false;
             }
         }
-        let low_hc_thr = if a.hp_pct() >= 0.70 { 15 } else { 12 };
-        if checked_foes >= 1 && max_adj_hc <= low_hc_thr {
-            let (_, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
-            if in_rng_s < 2 {
-                return true;
-            }
+        let (_, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
+        if all_low_hc && in_rng_s < 2 {
+            return true;
+        }
+        let max_threat_share = if n_active_foes <= 3 || a.hp_pct() >= 0.45 { 2 } else { 1 };
+        if n_imm <= max_threat_share && all_deflected_or_low && in_rng_s < 2 {
+            return true;
         }
     } else {
         let (imm_m, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
+        if !imm_m && in_rng_s < 2 {
+            return true;
+        }
         if imm_m && in_rng_s < 2 {
             let mut checked_app = 0usize;
             let mut max_app_hc = 0i32;
@@ -500,70 +628,229 @@ pub fn is_low_value_shieldwall_rs(
                 if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_stunned() || fe.is_ranged() {
                     continue;
                 }
+                let fe_pri = AttackProfile::primary_of(fe);
+                let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
                 let df = b.map.tile_dist(a.tile, fe.tile);
-                if df <= 4 && zoc_count_at(b, fe.tile, fe.side) == 0 {
+                if df <= 4 + (fe_max_r - 1).max(0) && zoc_count_at(b, fe.tile, fe.side) == 0 {
+                    if enemy_has_softer_ally_decoy(b, uid, my_mdef, fi, &fe_pri, fe_min_r, fe_max_r, df) {
+                        continue;
+                    }
                     checked_app += 1;
-                    let fe_pri = AttackProfile::primary_of(fe);
                     let hc = calc_hitchance(b, fi, uid, &fe_pri);
                     if hc > max_app_hc {
                         max_app_hc = hc;
                     }
                 }
             }
-            let low_hc_thr = if a.hp_pct() >= 0.70 { 15 } else { 12 };
-            if checked_app >= 1 && max_app_hc <= low_hc_thr {
+            if checked_app == 0 || max_app_hc <= low_hc_thr {
                 return true;
             }
         }
     }
-    let max_zoc_share = if n_active_foes <= 3 { 2 } else { 1 };
-    if my_zoc >= 1 && my_zoc <= max_zoc_share {
-        let au = a.tile as usize;
-        let a_lvl = b.map.levels[au];
-        let mut checked_foes = 0usize;
-        let mut all_shared_with_softer = true;
-        for d in 0..6 {
-            let nb = b.map.neighbors[au][d];
-            if nb < 0 || b.occ_actor[nb as usize] < 0 || (b.map.levels[nb as usize] - a_lvl).abs() > 1 {
-                continue;
-            }
-            let eu = b.occ_actor[nb as usize] as usize;
-            let fe = &b.actors[eu];
-            if !fe.alive() || fe.side == a.side || fe.morale == MORALE_FLEEING || fe.is_stunned() {
-                continue;
-            }
-            checked_foes += 1;
-            let feu = fe.tile as usize;
-            let fe_lvl = b.map.levels[feu];
-            let mut has_softer_ally = false;
-            for d2 in 0..6 {
-                let nb2 = b.map.neighbors[feu][d2];
-                if nb2 < 0 || b.occ_actor[nb2 as usize] < 0 || (b.map.levels[nb2 as usize] - fe_lvl).abs() > 1 {
-                    continue;
-                }
-                let alu = b.occ_actor[nb2 as usize] as usize;
-                if alu == uid {
-                    continue;
-                }
-                let al = &b.actors[alu];
-                if al.alive()
-                    && !al.non_combatant()
-                    && al.side == a.side
-                    && (al.effects & (EFF_SHIELDWALL | EFF_INDOMITABLE)) == 0
-                    && al.effective_mdef(0) + 15 <= my_mdef
-                {
-                    has_softer_ally = true;
-                    break;
-                }
-            }
-            if !has_softer_ally {
-                all_shared_with_softer = false;
-                break;
+    false
+}
+
+/// Check whether `uid` standing on `from_tile` can reliably one-shot kill `foe_uid` in a single primary melee swing,
+/// using exact `expected_damage_against` (armor, Battle Forged, Nimble, Indomitable, Head crit, KF/CdG) and >=55% hit chance.
+pub fn can_one_shot_kill_from_tile_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    from_tile: i16,
+    foe_uid: usize,
+    a_pri: &AttackProfile,
+) -> bool {
+    if uid >= b.n_actors || foe_uid >= b.n_actors || from_tile < 0 || (from_tile as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let a = &b.actors[uid];
+    let e = &b.actors[foe_uid];
+    if a.disarm_turns > 0
+        || !e.alive()
+        || e.tile < 0
+        || ((e.perks & PERK_NINE_LIVES) != 0 && e.nine_lives_used == 0)
+    {
+        return false;
+    }
+    let d = b.map.tile_dist(from_tile, e.tile);
+    let dl = (b.map.levels[from_tile as usize] - b.map.levels[e.tile as usize]).abs();
+    if d < a_pri.min_r || d > a_pri.max_r || dl > 1 {
+        return false;
+    }
+    let fe_lvl = b.map.levels[e.tile as usize];
+    let mut adj_allies_on_e = 0i32;
+    for d0 in 0..6 {
+        let nb = b.map.neighbors[e.tile as usize][d0];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - fe_lvl).abs() <= 1 {
+            let au = b.occ_actor[nb as usize] as usize;
+            if au != uid && b.actors[au].alive() && !b.actors[au].non_combatant() && b.actors[au].side == a.side {
+                adj_allies_on_e += 1;
             }
         }
-        if checked_foes >= 1 && all_shared_with_softer {
+    }
+    let surr_cnt = adj_allies_on_e + if d == 1 { 1 } else { 0 };
+    let surr_b = if (e.perks & PERK_UNDERDOG) != 0 { 0 } else { (surr_cnt - 1).max(0) * 5 };
+    let elev_b = ((b.map.levels[from_tile as usize] - fe_lvl) as i32) * 10;
+    let e_mdef = e.effective_mdef(0) - if !a_pri.use_shield { e.sh_mdef as i32 } else { 0 };
+    let hc = (a.effective_msk() + a_pri.hit_bonus + surr_b + elev_b - e_mdef).clamp(5, 95);
+    if hc < 55 {
+        return false;
+    }
+    let (exp_hp_dmg, _) = expected_damage_against(b, uid, foe_uid, a_pri);
+    (e.hp as f32) <= exp_hp_dmg * 0.88
+}
+
+/// Detect whether stepping onto `dest_tile` via `rf_passing_step` / `rf_gain_ground` puts an unshielded brother
+/// into an enemy encirclement pocket (accounting for 2-tile polearms, non-ZoC enemy Crossbowmen/Archers,
+/// unengaged 1-step flankers, remaining AP/Fatigue, adjacent allied support, and one-shot kill encirclement breakout).
+pub fn is_unshielded_encirclement_pocket_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    dest_tile: i16,
+    rem_ap: i16,
+    rem_fat_avail: i16,
+    pri_ap: i16,
+    foes: &[usize],
+    overwhelming_mopup: bool,
+) -> bool {
+    if uid >= b.n_actors || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles || overwhelming_mopup {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if a.has_shield() || a.tile < 0 {
+        return false;
+    }
+    let a_pri = AttackProfile::primary_of(a);
+    let req_ap = if a_pri.is_ranged { pri_ap } else { a_pri.ap_cost.max(1) };
+    let can_swing_after = !a_pri.is_ranged
+        && a.disarm_turns == 0
+        && rem_ap >= req_ap
+        && (!a.uses_fatigue() || rem_fat_avail >= a_pri.fat_cost);
+
+    let eval_tile = |t: i16, check_kills: bool| -> (i32, i32, i32, bool, i32, i32, bool, bool) {
+        let zoc = zoc_count_at(b, t, a.side);
+        let t_lvl = b.map.levels[t as usize];
+        let mut reach2_foes = 0i32;
+        let mut adj_hostiles = 0i32;
+        let mut adj_ranged = false;
+        let mut free_step1_melee = 0i32;
+        let mut killable_adj_melee = false;
+        let mut killable_adj_ranged = false;
+        for &fi in foes {
+            let e = &b.actors[fi];
+            if !e.alive() || e.tile < 0 || e.morale == MORALE_FLEEING || e.is_stunned() {
+                continue;
+            }
+            let d = b.map.tile_dist(t, e.tile);
+            let dl = (b.map.levels[e.tile as usize] - t_lvl).abs();
+            let e_pri = AttackProfile::primary_of(e);
+            let (_, e_max_r) = enemy_melee_reach_bounds(e, &e_pri);
+            if d == 1 && dl <= 1 {
+                adj_hostiles += 1;
+                if e.is_ranged() {
+                    adj_ranged = true;
+                    if check_kills && can_one_shot_kill_from_tile_rs(b, uid, t, fi, &a_pri) {
+                        killable_adj_ranged = true;
+                    }
+                } else if check_kills && can_one_shot_kill_from_tile_rs(b, uid, t, fi, &a_pri) {
+                    killable_adj_melee = true;
+                }
+            } else if d == 2 && !e.is_ranged() && e.disarm_turns == 0 {
+                if e_max_r >= 2 && dl <= 1 {
+                    reach2_foes += 1;
+                } else if zoc_count_at(b, e.tile, e.side) == 0 {
+                    free_step1_melee += 1;
+                }
+            }
+        }
+        let mut adj_allies = 0i32;
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[t as usize][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - t_lvl).abs() <= 1 {
+                let au = b.occ_actor[nb as usize] as usize;
+                if au != uid {
+                    let al = &b.actors[au];
+                    if al.alive()
+                        && !al.non_combatant()
+                        && al.side == a.side
+                        && al.morale != MORALE_FLEEING
+                        && !al.is_stunned()
+                    {
+                        adj_allies += 1;
+                    }
+                }
+            }
+        }
+        (
+            zoc,
+            reach2_foes,
+            adj_hostiles,
+            adj_ranged,
+            free_step1_melee,
+            adj_allies,
+            killable_adj_melee,
+            killable_adj_ranged,
+        )
+    };
+
+    let (cur_zoc, cur_r2, _, _, _, _, _, _) = eval_tile(a.tile, false);
+    let (dst_zoc, dst_r2, dst_hostiles, dst_adj_ranged, dst_step1, dst_allies, dst_kill_m, dst_kill_r) =
+        eval_tile(dest_tile, can_swing_after);
+    let cur_atk = cur_zoc + cur_r2;
+    let dst_atk = dst_zoc + dst_r2;
+
+    // Never block defensive escapes that strictly reduce immediate melee/polearm exposure.
+    if (dst_zoc < cur_zoc && dst_atk <= cur_atk) || (dst_atk < cur_atk && dst_zoc <= cur_zoc) {
+        return false;
+    }
+
+    // Lethal encirclement breakout: if we have AP+Fatigue to swing immediately after Passing Step and can
+    // reliably one-shot kill an adjacent foe, check post-kill surround exposure (plus Berserk +4 AP / step refresh).
+    let has_berserk_ready = (a.perks & PERK_BERSERK) != 0 && a.berserk_spent == 0;
+    if can_swing_after && dst_kill_m {
+        let post_zoc = (dst_zoc - 1).max(0);
+        let post_atk = (dst_atk - 1).max(0);
+        if post_zoc <= 1 && (post_atk <= 1 || post_atk <= cur_atk || (has_berserk_ready && post_atk <= 2)) {
+            return false;
+        }
+    }
+    if can_swing_after && dst_kill_r {
+        if dst_atk <= 1 || (has_berserk_ready && dst_atk <= 2 && dst_zoc <= 2) {
+            return false;
+        }
+    }
+
+    if dst_zoc >= 3 {
+        return true;
+    }
+    if dst_atk >= 3 && (dst_atk > cur_atk || !can_swing_after || dst_allies == 0) {
+        return true;
+    }
+    if !can_swing_after {
+        if dst_zoc > cur_zoc || dst_atk > cur_atk || dst_atk >= 2 {
             return true;
         }
+        if dst_adj_ranged && (dst_atk >= 1 || dst_step1 >= 1) && dst_allies == 0 {
+            return true;
+        }
+    }
+    if dst_adj_ranged {
+        if dst_atk >= 2 {
+            return true;
+        }
+        if (dst_atk + dst_step1 >= 2 || (dst_atk >= 1 && dst_hostiles >= 2)) && dst_allies == 0 {
+            return true;
+        }
+    }
+    if dst_zoc >= 2
+        && (dst_zoc > cur_zoc
+            || dst_r2 >= 1
+            || dst_allies == 0
+            || ((a.perks & PERK_UNDERDOG) == 0 && a.hp_pct() < 0.80))
+    {
+        return true;
+    }
+    if dst_atk >= 2 && dst_atk > cur_atk && dst_allies == 0 && (dst_hostiles >= 2 || dst_step1 >= 1) {
+        return true;
     }
     false
 }

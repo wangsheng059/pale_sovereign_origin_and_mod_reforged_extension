@@ -481,6 +481,41 @@ impl AttackProfile {
         let (sl, sec_dm) = a.secondary_attack_slot_with_meta()?;
         Some(Self::from_secondary_slot(a, sl, sec_dm, None))
     }
+
+    /// Exact post-movement `(ap_cost, fat_cost)` after walking `add_steps` additional hexes this turn,
+    /// accounting for Reforged `perk.rf_vigorous_assault` (`-1 AP` & `-10% Fat` per 2 tiles moved before first skill)
+    /// and Spear Mastery 0-AP un-baking once total movement exceeds `max_sp_mv` (`0` for 2H spears, `1` for 1H spears).
+    #[inline]
+    pub fn cost_after_move(&self, a: &FlatActor, add_steps: i8) -> (i16, i16) {
+        let mut ap_c = self.ap_cost;
+        let mut fat_c = self.fat_cost;
+        if add_steps <= 0 {
+            return (ap_c, fat_c);
+        }
+        let new_tiles_moved = a.tiles_moved.saturating_add(add_steps);
+        if !self.is_ranged && (a.perks & PERK_MAST_SPEAR) != 0 && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+            let max_sp_mv = if a.is_2h() { 0 } else { 1 };
+            if ap_c == 0 && a.spear_mastery_spent == 0 && a.tiles_moved <= max_sp_mv && new_tiles_moved > max_sp_mv {
+                ap_c = (a.pri_ap as i16).max(4);
+                fat_c = (fat_c * 2).max(a.pri_fat as i16);
+            }
+        }
+        if (!self.is_ranged || (a.flags & FL_IS_THROW) != 0)
+            && (a.perks & PERK_VIGOROUS_ASSAULT) != 0
+            && a.used_skill == 0
+        {
+            let prev_red = (a.tiles_moved / 2) as i16;
+            let new_red = (new_tiles_moved / 2) as i16;
+            let delta = new_red - prev_red;
+            if delta > 0 && ap_c > 1 {
+                ap_c = (ap_c - delta).max(1);
+                let m_prev = (1.0 - 0.10 * (prev_red as f32)).max(0.5);
+                let m_new = (1.0 - 0.10 * (new_red as f32)).max(0.5);
+                fat_c = ((fat_c as f32) * (m_new / m_prev)).floor() as i16;
+            }
+        }
+        (ap_c, fat_c)
+    }
 }
 
 #[inline]

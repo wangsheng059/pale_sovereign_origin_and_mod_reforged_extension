@@ -263,6 +263,11 @@ pub(super) fn add_wait_and_stances(
         if my_zoc == 0 {
             let pri_w = AttackProfile::primary_of(&a);
             let is_unsh_reach2_w = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri_w.max_r >= 2;
+            let is_unsh_melee1_w = !a.has_shield()
+                && !a.is_ranged()
+                && !a.is_chief()
+                && pri_w.max_r == 1
+                && (a.perks & PERK_LONE_WOLF) == 0;
             if a.is_ranged() || (a.flags2 & FL2_HAS_FIREARM) != 0 {
                 // Ranged / Thrower / Handgonne waiting for enemies to enter sweet-spot range or cluster
                 // Never Wait with an unloaded Crossbow when Reload is immediately affordable!
@@ -293,6 +298,32 @@ pub(super) fn add_wait_and_stances(
                     allow_wait = true;
                     wait_prio = if sync_wait { 89 } else { 78 };
                 }
+            } else if is_unsh_melee1_w && b.round <= 3 && (2..=5).contains(&min_foe_d) {
+                // Unshielded 1-tile melee striker (e.g. 2H Greatsword): elevate Wait priority when unacted teammates
+                // nearby can engage first to soak contact and grant +5%..+15% surround hit bonus (`合围`).
+                let mut sync_wait_m1 = has_unacted_melee_2_4;
+                if !sync_wait_m1 {
+                    for j in 0..b.n_actors {
+                        if j == uid { continue; }
+                        let al = &b.actors[j];
+                        if al.alive()
+                            && !al.non_combatant()
+                            && al.side == side
+                            && !al.is_ranged()
+                            && !al.is_chief()
+                            && al.is_turn_done == 0
+                            && al.ap >= 4
+                            && !al.is_stunned()
+                            && al.tile >= 0
+                            && b.map.tile_dist(a.tile, al.tile) <= 4
+                        {
+                            sync_wait_m1 = true;
+                            break;
+                        }
+                    }
+                }
+                allow_wait = true;
+                wait_prio = if sync_wait_m1 { 86 } else { 78 };
             } else if min_foe_d >= 2 && (b.round >= 2 || min_foe_d <= 7) {
                 allow_wait = true;
                 wait_prio = 78;
@@ -327,7 +358,7 @@ pub(super) fn add_wait_and_stances(
                     if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned() {
                         if b.map.tile_dist(al.tile, a.tile) <= 3 {
                             allow_wait = true;
-                            wait_prio = 77;
+                            wait_prio = if !a.has_shield() && !al.is_ranged() { 83 } else { 77 };
                             break;
                         }
                     }

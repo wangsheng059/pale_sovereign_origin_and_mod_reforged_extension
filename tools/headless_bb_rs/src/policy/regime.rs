@@ -2,8 +2,9 @@
 
 use super::actions::*;
 use super::defense::{
-    evaluate_spearwall_potential_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,
-    shieldwall_costs, shieldwall_precontact_threat,
+    evaluate_spearwall_potential_rs, is_unshielded_encirclement_pocket_rs,
+    reach2_tile_turn_exposure, riposte_counter_risk_rs, shieldwall_costs,
+    shieldwall_precontact_threat,
 };
 use super::necromancy::{
     can_cast_weaken, execute_corpse_explosion_skill, execute_curse_of_ages_tile_rs, score_curse_of_ages_centers,

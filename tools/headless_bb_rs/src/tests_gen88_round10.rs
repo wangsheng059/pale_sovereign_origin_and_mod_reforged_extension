@@ -1267,3 +1267,219 @@ fn test_r10_ally_passthrough_pathfinding_and_replays() {
         );
     }
 }
+
+#[test]
+fn test_g885_shieldwall_reach2_polearm_threat_and_softer_decoy_suppression() {
+    // Subcase A: Shieldbearer (mdef=35) at (6,6) adjacent to Enemy Pikeman (max_r=2) at (6,7),
+    // while our softer Billman (mdef=10) stands at (6,5) — 2 tiles from Enemy Pikeman!
+    // Enemy Pikeman prefers the much softer mdef=10 target in its 2-tile envelope -> suppress Shieldwall!
+    let mut sh = r10_actor(101, 0, 6, 6);
+    sh["hasSh"] = json!(true);
+    sh["shM"] = json!(15);
+    sh["mdef"] = json!(35);
+    sh["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 5, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut soft_pole = r10_actor(102, 0, 6, 5);
+    soft_pole["mdef"] = json!(10);
+    let mut e_pike = r10_actor(201, 1, 6, 7);
+    e_pike["pAp"] = json!(5);
+    e_pike["pMaxR"] = json!(2);
+    e_pike["skSlots"] = json!([["actives.impale", 5, 12, 1, 2, 10, 9, 100, 0, 30, 137]]);
+    let e_far1 = r10_actor(202, 1, 12, 6);
+    let e_far2 = r10_actor(203, 1, 12, 7);
+    let e_far3 = r10_actor(204, 1, 12, 8);
+    let (st_decoy, ruid_decoy, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![sh.clone(), soft_pole, e_pike.clone(), e_far1.clone(), e_far2.clone(), e_far3.clone()], vec![], vec![], 2),
+        10301,
+    )
+    .unwrap();
+    let foes_a: Vec<usize> = (0..st_decoy.n_actors).filter(|&i| st_decoy.actors[i].side == 1).collect();
+    assert!(
+        is_low_value_shieldwall_rs(&st_decoy, ruid_decoy, &foes_a, 1),
+        "Shieldbearer facing 2-tile polearm that can strike a much softer mdef=10 ally at dist 2 must skip Shieldwall"
+    );
+    let cands_decoy = generate_candidates_rs(&st_decoy, ruid_decoy, 32);
+    assert!(
+        !cands_decoy.iter().any(|c| c.kind == 5),
+        "Shieldwall (kind=5) must be suppressed when 2-tile enemy has much softer decoy in 2-tile reach"
+    );
+
+    // Subcase B: Wounded 0-ZoC Shieldbearer (mdef=28, hp=50/100) at (6,5), Royal Knight (mdef=50) at (6,6),
+    // and Enemy Pikeman (max_r=2) at (6,7) engaged with Royal Knight. Here OUR Shieldbearer at dist 2 IS the softest target!
+    let mut sh_back = sh;
+    sh_back["x"] = json!(6);
+    sh_back["y"] = json!(5);
+    sh_back["mdef"] = json!(28);
+    sh_back["hp"] = json!(50);
+    let mut knight = r10_actor(103, 0, 6, 6);
+    knight["hasSh"] = json!(true);
+    knight["mdef"] = json!(50);
+    let (st_threat, ruid_threat, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![sh_back, knight, e_pike, e_far1, e_far2, e_far3], vec![], vec![], 2),
+        10302,
+    )
+    .unwrap();
+    let foes_b: Vec<usize> = (0..st_threat.n_actors).filter(|&i| st_threat.actors[i].side == 1).collect();
+    let (imm_m, _) = shieldwall_precontact_threat(&st_threat, ruid_threat, &foes_b);
+    assert!(imm_m, "Engaged 2-tile polearm at dist 2 without softer decoy must register imminent melee threat");
+    assert!(
+        !is_low_value_shieldwall_rs(&st_threat, ruid_threat, &foes_b, 0),
+        "0-ZoC Shieldbearer who is the softest target in an enemy polearm's 2-tile reach must allow Shieldwall"
+    );
+    let cands_threat = generate_candidates_rs(&st_threat, ruid_threat, 32);
+    assert!(
+        cands_threat.iter().any(|c| c.kind == 5),
+        "Shieldwall (kind=5) must be offered against dedicated 2-tile polearm threat"
+    );
+}
+
+#[test]
+fn test_g885_greatsword_va_2step_5ap_attack_and_opening_surround_wait() {
+    // Subcase A: 2H Greatsword with Vigorous Assault (`hasVA=true`) & 6-AP `overhead_strike` at (6,6), enemy at (6,9) (dist=3).
+    // Walking 2 tiles to (6,8) costs 4 AP (leaving 5 AP), and Vigorous Assault reduces `overhead_strike` from 6 AP -> 5 AP!
+    let mut gs_va = r10_actor(101, 0, 6, 6);
+    gs_va["is2H"] = json!(true);
+    gs_va["hasVA"] = json!(true);
+    gs_va["mdef"] = json!(20);
+    gs_va["pAp"] = json!(6);
+    gs_va["skSlots"] = json!([
+        ["actives.overhead_strike", 6, 12, 1, 1, 5, 9, 100, 0, 25, 163]
+    ]);
+    let mut e_front = r10_actor(201, 1, 6, 9);
+    e_front["turnDone"] = json!(1);
+    let (mut st_va, ruid_va, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![gs_va.clone(), e_front.clone()], vec![], vec![], 1),
+        10303,
+    )
+    .unwrap();
+    let t_step2 = tile_at(&st_va, 6, 8);
+    let cands_va = generate_candidates_rs(&st_va, ruid_va, 32);
+    let sa_cand = cands_va
+        .iter()
+        .copied()
+        .find(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == t_step2)
+        .expect("Vigorous Assault 2H Greatsword must generate 2-step + 5-AP overhead_strike STEP_AND_ATTACK_KIND");
+    assert_eq!(execute_candidate_rs(&mut st_va, ruid_va, &sa_cand, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(st_va.actors[ruid_va].tile, t_step2);
+    assert_eq!(st_va.actors[ruid_va].ap, 0, "4 AP move + 5 AP Vigorous Assault overhead_strike must spend all 9 AP");
+
+    // Subcase B: 2H Greatsword WITHOUT Vigorous Assault (6-AP `overhead_strike`) in Round 1 with unacted allied Shieldbearer nearby:
+    // walking 2 tiles to (6,8) leaves 5 AP < 6 AP (0 attacks) into enemy ZoC ahead of unengaged shields -> must NOT walk into ZoC
+    // with 0 attacks, and MUST elevate Wait (`prio_q = 86`) so teammates can engage & build surround (`合围`) first!
+    let mut gs_no_va = gs_va;
+    gs_no_va["hasVA"] = json!(false);
+    let mut sh_ally = r10_actor(102, 0, 5, 6);
+    sh_ally["hasSh"] = json!(true);
+    sh_ally["turnDone"] = json!(0);
+    let e_far = r10_actor(202, 1, 12, 9);
+    let (st_wait, ruid_wait, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![gs_no_va, sh_ally, e_front, e_far], vec![], vec![], 1),
+        10304,
+    )
+    .unwrap();
+    let t_step2_w = tile_at(&st_wait, 6, 8);
+    let cands_wait = generate_candidates_rs(&st_wait, ruid_wait, 32);
+    assert!(
+        !cands_wait.iter().any(|c| c.kind == MOVE_ENGAGE_KIND && c.dest_tile == t_step2_w),
+        "6-AP 2H Greatsword without VA must NOT walk 2 tiles into R1 enemy ZoC with 0 attacks ahead of unengaged shieldbearers"
+    );
+    let wait_c = cands_wait
+        .iter()
+        .find(|c| c.kind == 1)
+        .expect("2H Greatsword must offer Wait for teammate surround");
+    assert_eq!(wait_c.prio_q, 86, "2H Greatsword Wait-for-surround priority must be elevated to 86");
+}
+
+#[test]
+fn test_g885_greatsword_passing_step_blocks_crossbow_encirclement_allows_escape() {
+    // Build a midgame pocket on (6,6): stepping via `rf_passing_step` to (6,7) tags an Enemy Crossbowman at (6,8)
+    // while keeping Enemy Frontliner adjacent and entering Enemy Pikeman's 2-tile reach at (6,9) -> encirclement pocket!
+    let mut gs = r10_actor(101, 0, 6, 6);
+    gs["is2H"] = json!(true);
+    gs["mdef"] = json!(20);
+    gs["pAp"] = json!(6);
+    gs["psReady"] = json!(true);
+    gs["skSlots"] = json!([
+        ["actives.overhead_strike", 6, 12, 1, 1, 5, 9, 100, 0, 25, 163],
+        ["actives.rf_passing_step", 0, 6, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]);
+    let ally_far = r10_actor(102, 0, 3, 6);
+    // Probe map to find a shared neighbor of (6,6) and (6,7) for the Enemy Frontliner
+    let (probe, _, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![gs.clone(), r10_actor(299, 1, 10, 10)], vec![], vec![], 4),
+        10305,
+    )
+    .unwrap();
+    let t66 = tile_at(&probe, 6, 6) as usize;
+    let t67 = tile_at(&probe, 6, 7) as usize;
+    let shared_front_t = probe.map.neighbors[t66]
+        .iter()
+        .copied()
+        .find(|&nb| nb >= 0 && probe.map.tile_dist(nb, t67 as i16) == 1)
+        .expect("shared neighbor of (6,6) and (6,7)") as usize;
+    let fx = probe.map.pos_x[shared_front_t] as i32;
+    let fy = probe.map.pos_y[shared_front_t] as i32;
+
+    let e_front = r10_actor(201, 1, fx, fy);
+    let mut e_xbow = r10_actor(202, 1, 6, 8);
+    e_xbow["isRanged"] = json!(true);
+    e_xbow["hasNim"] = json!(true);
+    e_xbow["hp"] = json!(60);
+    e_xbow["hpMax"] = json!(60);
+    e_xbow["bArm"] = json!(50);
+    e_xbow["bArmMax"] = json!(50);
+    e_xbow["hArm"] = json!(40);
+    e_xbow["hArmMax"] = json!(40);
+    e_xbow["pAp"] = json!(3);
+    e_xbow["pMaxR"] = json!(6);
+    e_xbow["skSlots"] = json!([["actives.shoot_bolt", 3, 4, 1, 6, 15, 13, 100, 0, 50, 137]]);
+    let mut e_pike = r10_actor(203, 1, 6, 9);
+    e_pike["pAp"] = json!(5);
+    e_pike["pMaxR"] = json!(2);
+    e_pike["skSlots"] = json!([["actives.impale", 5, 12, 1, 2, 10, 9, 100, 0, 30, 137]]);
+    let e_extra = r10_actor(204, 1, 11, 8);
+
+    let (st_trap, ruid_trap, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![gs.clone(), ally_far.clone(), e_front.clone(), e_xbow.clone(), e_pike.clone(), e_extra.clone()], vec![], vec![], 4),
+        10306,
+    )
+    .unwrap();
+    let t_trap = tile_at(&st_trap, 6, 7);
+    let cands_trap = generate_candidates_rs(&st_trap, ruid_trap, 32);
+    assert!(
+        !cands_trap.iter().any(|c| c.kind == PASSING_STEP_KIND && c.dest_tile == t_trap),
+        "2H Greatsword must NOT use Passing Step to tag a healthy Nimble Crossbowman inside a melee+polearm encirclement pocket"
+    );
+
+    // Lethal encirclement breakout check: if the adjacent Frontliner in that exact pocket is critically wounded (18 HP)
+    // and our 2H Greatsword has 9 AP to immediately swing and one-shot kill him (reducing attackers 2 -> 1), ALLOW Passing Step!
+    let mut e_front_low = e_front.clone();
+    e_front_low["hp"] = json!(18);
+    e_front_low["bArm"] = json!(0);
+    let (st_kill_break, ruid_kb, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![gs.clone(), ally_far.clone(), e_front_low, e_xbow, e_pike, e_extra.clone()], vec![], vec![], 4),
+        10308,
+    )
+    .unwrap();
+    let cands_kb = generate_candidates_rs(&st_kill_break, ruid_kb, 32);
+    assert!(
+        cands_kb.iter().any(|c| c.kind == PASSING_STEP_KIND && c.dest_tile == t_trap),
+        "2H Greatsword with AP to one-shot kill an adjacent foe and break the encirclement MUST be allowed Passing Step"
+    );
+
+    // Defensive escape check: when surrounded by 2 melee foes at (6,6) (`e_front` + `e_second` at (6,7)),
+    // stepping away to an outer 1-ZoC tile (`nz=1 < my_zoc=2`, 0 polearms) MUST remain allowed!
+    let e_second = r10_actor(205, 1, 6, 7);
+    let (st_esc, ruid_esc, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![gs, ally_far, e_front, e_second, e_extra], vec![], vec![], 4),
+        10307,
+    )
+    .unwrap();
+    let cands_esc = generate_candidates_rs(&st_esc, ruid_esc, 32);
+    assert!(
+        cands_esc.iter().any(|c| c.kind == PASSING_STEP_KIND),
+        "Defensive Passing Step escaping a 2-ZoC surround down to 1-ZoC must remain allowed"
+    );
+}

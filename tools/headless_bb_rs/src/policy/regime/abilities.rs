@@ -555,6 +555,7 @@ pub(super) fn try_rescues_and_oath_skills(
         && !a.is_live_slot_root_unusable(SSID_PASSING_STEP)
     {
         let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], 2);
+        let pri_ap_ps = (a.pri_ap as i16).max(4);
         if a.ap >= ps_ap && (!a.uses_fatigue() || a.fat + ps_fat <= a.fat_max) {
             for d in 0..6 {
                 let nb = b.map.neighbors[a.tile as usize][d];
@@ -562,6 +563,16 @@ pub(super) fn try_rescues_and_oath_skills(
                     && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
                     && has_adjacent_hostile_within_lvl1(b, nb, side)
                     && zoc_count_at(b, nb, side) < my_zoc
+                    && !is_unshielded_encirclement_pocket_rs(
+                        b,
+                        uid,
+                        nb,
+                        a.ap - ps_ap,
+                        if a.uses_fatigue() { (a.fat_max - (a.fat + ps_fat)).max(0) } else { 999 },
+                        pri_ap_ps,
+                        foes,
+                        false,
+                    )
                 {
                     b.actors[uid].passing_step_ready = 0;
                     if move_actor_opts(b, uid, nb, ps_ap, ps_fat, 1, true) {
