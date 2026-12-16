@@ -122,6 +122,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].bone_breaker_turn_mask = 0;
     b.actors[uid].bfv_attacked_turn = 0;
     b.actors[uid].uc_attacked_this_turn = 0;
+    super::uc_cloud::detonate(b, uid);
     if (b.actors[uid].effects2 & EFF2_UC_CONSUME_PENDING) != 0 {
         b.actors[uid].effects2 &= !EFF2_UC_CONSUME_PENDING;
         b.actors[uid].effects2 |= EFF2_UC_CONSUME_PRIMED;
@@ -869,6 +870,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         }
     }
     // Gen 88 (#36): Ground fire tile deals burn damage at turn end to non-fire-immune actors!
+    super::uc_cloud::end_turn(b, uid);
     apply_fire_tile_damage(b, uid);
 }
 
@@ -975,6 +977,10 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         b.self_res = kept;
         b.n_self_res = n_kept as u8;
     }
+    b.miasma.retain_mut(|row| {
+        row.1 = row.1.saturating_sub(1);
+        row.1 > 0 && b.fire_tile_turns[row.0 as usize] == 0
+    });
     // Gen 88 (#36): Decrement ground fire tiles at round boundary
     for ft in &mut b.fire_tile_turns[..b.map.n_tiles] {
         if *ft > 0 {

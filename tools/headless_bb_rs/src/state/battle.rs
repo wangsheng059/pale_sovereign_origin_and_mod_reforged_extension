@@ -36,6 +36,11 @@ pub struct FlatBattleState {
     pub corpse_armor: [i16; MAX_TILES],
     // Per-corpse raise-plan metadata from live client: sparse `(tile, flags, hp_max, ap_max)`.
     // Empty in non-Necro battles -> zero fast_clone copy cost & auto-growing without truncation.
+    pub has_uc_dread: bool,
+    // Sparse public tile effects. Infection keys are (tile, owner uid); -1 means hidden owner.
+    pub uc_infections: Vec<(i16, i16)>,
+    // Tile, remaining rounds, exempt faction (-1 for none).
+    pub miasma: Vec<(i16, u8, i16)>,
     pub corpse_raise_meta: Vec<(i16, u8, i16, u8)>,
     pub corpse_gear_meta: Vec<(i16, CorpseGearInfo)>,
     // Head remaining, body remaining, head max, body max. -1 indicates a legacy aggregate.
@@ -441,10 +446,27 @@ impl FlatBattleState {
     }
 
     #[inline]
+    pub fn uc_dread_at(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        if !self.has_uc_dread || a.is_undead() || !a.alive_on_map() { return false; }
+        self.map.neighbors[a.tile as usize].iter().any(|&tile| {
+            if tile < 0 { return false; }
+            let source = self.occ_actor[tile as usize];
+            if source < 0 { return false; }
+            let other = &self.actors[source as usize];
+            other.uc_perks & (UCPERK_HORRIFYING_PRESENCE | UCPERK_ROT_RESTRAINT) == UCPERK_HORRIFYING_PRESENCE
+                && other.is_uc_deathless() && other.side == a.side && other.alive()
+                && other.effects2 & EFF2_UC_BONE_PILE == 0
+        })
+    }
+
+    #[inline]
     pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
         let fly_pen = (self.fly_swarm_adj_minions(uid) * 3) as f32;
         let sin_add = (self.sin_stat_delta(uid) * 5) as f32;
-        let base_b = (self.actors[uid].effective_bravery_with_delta(sin_add) - fly_pen).max(1.0);
+        // The live bravery field already includes this aura. Apply only the change since capture.
+        let dread_delta = 10.0 * (i32::from(self.actors[uid].uc_dread_baked) - i32::from(self.uc_dread_at(uid))) as f32;
+        let base_b = (self.actors[uid].effective_bravery_with_delta(sin_add + dread_delta) - fly_pen).max(1.0);
         let lw_m = self.actor_lone_wolf_stat_mult(uid);
         apply_pos_mult_f32(base_b, lw_m)
     }

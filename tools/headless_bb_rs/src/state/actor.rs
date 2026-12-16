@@ -59,6 +59,10 @@ pub struct FlatActor {
     pub uc_minion_cnt: u8,
     pub uc_minion_cap: u8,
     pub uc_attacked_this_turn: u8,
+    pub uc_limit_known: bool,
+    pub uc_owner: i16,
+    pub uc_dread_baked: bool,
+    pub miasma_mult: f32,
     pub brav: i16,
     pub init: i16,
     pub base_init: i16,
@@ -458,6 +462,10 @@ impl Default for FlatActor {
             uc_minion_cnt: 0,
             uc_minion_cap: 0,
             uc_attacked_this_turn: 0,
+            uc_limit_known: false,
+            uc_owner: -1,
+            uc_dread_baked: false,
+            miasma_mult: 1.0,
             brav: 50,
             init: 100,
             base_init: 100,
@@ -814,6 +822,11 @@ impl FlatActor {
     }
 
     /// True when actor carries `mod_undead_curse` `UC_IsDeathless` (`hp == max(1, fat_max - fat)` pool mirror).
+    #[inline]
+    pub fn can_add_uc_minion(&self) -> bool {
+        (!self.uc_limit_known && self.uc_minion_cap == 0) || self.uc_minion_cnt < self.uc_minion_cap
+    }
+
     #[inline]
     pub fn is_uc_deathless(&self) -> bool {
         (self.effects2 & EFF2_UC_DEATHLESS) != 0

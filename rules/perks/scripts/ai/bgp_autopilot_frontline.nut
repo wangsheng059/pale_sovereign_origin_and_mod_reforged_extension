@@ -146,10 +146,15 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
         if (::Tactical.State.isAutoRetreat() || _entity.getMoraleState() == ::Const.MoraleState.Fleeing)
             return ::Const.AI.Behavior.Score.Zero;
-        if (_entity.getCurrentProperties().IsStunned || _entity.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP)
-            return ::Const.AI.Behavior.Score.Zero;
-
+        if (_entity.getCurrentProperties().IsStunned) return ::Const.AI.Behavior.Score.Zero;
         local F = ::BGP.Autopilot.Frontline;
+        if (_entity.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP)
+        {
+            local urgent = F.battleState().PlanBAtomicCmd;
+            if (urgent == null || urgent.Kind != "move_retreat" || urgent.ActorID != _entity.getID()
+                || urgent.Round != ::Time.getRound() || !F.planBFireExit(_entity, _entity.getTile()))
+                return ::Const.AI.Behavior.Score.Zero;
+        }
         local agent = this.getAgent();
         local barTag = "" + ::Tactical.TurnSequenceBar;
         if (!("BGP_ParityBarTag" in _entity.m) || _entity.m.BGP_ParityBarTag != barTag)
@@ -225,6 +230,19 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     this.m.IsPlanBAtomic = true;
                     this.m.Mode = "wait";
                     return 5600.0;
+                }
+                else if (ck.find("uc_") == 0 || (hasExactSid && cmd.SkillID.find("actives.uc_") == 0))
+                {
+                    local uc = F.resolvePlanBUC(_entity, cmd);
+                    if (uc.Error == "")
+                    {
+                        this.m.IsPlanBAtomic = true;
+                        this.m.Mode = uc.SelfCast ? "planb_recover" : "planb_skill_target";
+                        this.m.Skill = uc.Skill;
+                        this.m.TargetTile = uc.Tile;
+                        return 5800.0;
+                    }
+                    rejectReason = uc.Error;
                 }
                 else if (ck == "pale_banshee_wail")
                 {
@@ -1115,16 +1133,25 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             local inFireMv = (myTile != null && myTile.Properties != null && myTile.Properties.Effect != null
                                 && (myTile.Properties.Effect.Type == "fire" || myTile.Properties.Effect.Type == "miasma"));
                             local allowMv = freeMove && (!hasActiveStanceMv || inFireMv) && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
-                            // High-ground descent guard: while HoldingHighGroundDef is active, refuse downhill Plan B move overrides!
-                            if (allowMv && !inZoC && !isRanged && !isCaster
+                            // A completed escape route may override positioning preferences, never movement legality.
+                            local safeFireExit = ck == "move_retreat" && inFireMv && myTile.Properties.Effect.Type == "fire"
+                                && F.planBFireExit(_entity, myTile, destTile);
+                            if (ck == "move_retreat" && inFireMv && myTile.Properties.Effect.Type == "fire"
+                                && destTile.Properties.Effect != null && destTile.Properties.Effect.Type == "fire")
+                            {
+                                rejectReason = "move_destination_burning";
+                                allowMv = false;
+                            }
+                            if (allowMv && !safeFireExit && !inZoC && !isRanged && !isCaster
                                 && ("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef
                                 && destTile.Level <= info.SquadMinLvl)
                             {
+                                rejectReason = "move_high_ground_guard";
                                 allowMv = false;
                             }
                             // Crossbow/Ranged anti-wander guard: when healthy and all melee foes are >=3 hexes (unpinned >3),
                             // refuse move_retreat / move_cover overrides that waste an in-range shot or starve Reload!
-                            if (allowMv && isRanged && !isCaster && !inZoC && (ck == "move_retreat" || ck == "move_cover")
+                            if (allowMv && !safeFireExit && isRanged && !isCaster && !inZoC && (ck == "move_retreat" || ck == "move_cover")
                                 && _entity.getHitpointsPct() > 0.50 && destTile.Level <= myTile.Level)
                             {
                                 local curAnyM = 99, curFreeM = 99;
@@ -3571,7 +3598,22 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             if (pbSt.PlanBAtomicCmd != null && pbSt.PlanBAtomicCmd.ActorID == _entity.getID())
                 pbSt.PlanBAtomicCmd = null;
         }
-        local done = this._onExecuteInner(_entity);
+        local beforeUse = this.m.PlanBExecTrack;
+        local ucAction = beforeUse != null && beforeUse.Cmd != null && beforeUse.Cmd.Kind.find("uc_") == 0;
+        if (ucAction)
+        {
+            local ucNow = ::BGP.Autopilot.Frontline.resolvePlanBUC(_entity, beforeUse.Cmd);
+            if (ucNow.Error != "" || ucNow.Skill != this.m.Skill || ucNow.Tile.ID != this.m.TargetTile.ID)
+            {
+                beforeUse.Failure = ucNow.Error != "" ? ucNow.Error : "uc_target_changed";
+                this.m.Mode = null;
+                this.m.Skill = null;
+                this.m.TargetTile = null;
+            }
+        }
+        local done = (ucAction && beforeUse.Failure != "") || this._onExecuteInner(_entity);
+        if (ucAction && done && !beforeUse.Executed && beforeUse.Failure == "")
+            beforeUse.Failure = "uc_skill_use_failed";
         if (done && this.m.PlanBExecTrack != null)
         {
             local trk = this.m.PlanBExecTrack;
@@ -3583,12 +3625,30 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             // and promote queued PV follow_up ONLY when step 1 progressed cleanly.
             local pbStPost = ::BGP.Autopilot.Frontline.battleState();
             local didMoveOk = (post.tile_id >= 0 && trk.Pre.tile_id >= 0 && post.tile_id != trk.Pre.tile_id);
+            local endX = -1, endY = -1;
+            if (post.tile_id >= 0 && _entity != null && !::MSU.isNull(_entity) && _entity.isPlacedOnMap())
+            {
+                local endPos = _entity.getTile().SquareCoords;
+                endX = endPos.X;
+                endY = endPos.Y;
+            }
+            local pureTravel = trk.ModeUsed == "planb_cover_pull";
+            local hasDest = trk.Cmd != null && (pureTravel || trk.ModeUsed == "planb_step_attack");
+            local arrived = hasDest && endX >= 0 && endX == trk.Cmd.DestX && endY == trk.Cmd.DestY;
+            if (pureTravel && !didMoveOk && trk.Failure == "") trk.Failure = "move_no_progress";
             local cmdCk = (trk.Cmd != null && ("Kind" in trk.Cmd)) ? trk.Cmd.Kind : "";
             local cmdPark = (trk.Cmd != null && ("ParkAfterMove" in trk.Cmd) && trk.Cmd.ParkAfterMove == true);
             local isPurePosMove = (cmdCk == "move_cover" || cmdCk == "move_screen" || cmdCk == "move_retreat"
                 || cmdCk == "move_anti_charge" || cmdCk == "move_occupy_corpse");
-            if (didMoveOk && (isPurePosMove || (cmdPark && trk.ModeUsed == "planb_cover_pull")))
+            if (didMoveOk && arrived && (isPurePosMove || (cmdPark && trk.ModeUsed == "planb_cover_pull")))
                 ::BGP.Autopilot.Frontline.markPlanBParkedTile(_entity, post.tile_id);
+            if (qFu != null && hasDest && !arrived)
+            {
+                ++::BGP.Autopilot.Frontline.Perf.PlanBFollowUpDrops;
+                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "followup_dropped", qFu.Cmd, "", -1, -1, -1,
+                    "move_destination_mismatch|replan=1");
+                qFu = null;
+            }
             if (trk.Failure == "" && qFu != null && pbStPost != null && _entity != null && !::MSU.isNull(_entity) && _entity.isAlive() && _entity.isPlacedOnMap())
             {
                 local s1Dead = (trk.Pre.tgt_alive == 1 && (post.tgt_alive == 0 || post.tgt_alive == -1));
@@ -3627,6 +3687,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 fat_after = post.fat,
                 tile_before = trk.Pre.tile_id,
                 tile_after = post.tile_id,
+                actor_tile_x = endX, actor_tile_y = endY,
+                aim_tile_x = pureTravel ? -1 : trk.ActX, aim_tile_y = pureTravel ? -1 : trk.ActY,
+                move_complete = hasDest ? (arrived ? 1 : 0) : -1,
                 tgt_hp_before = trk.Pre.tgt_hp,
                 tgt_hp_after = post.tgt_hp,
                 tgt_barm_before = trk.Pre.tgt_barm,
@@ -3645,7 +3708,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
             else
             {
-                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "executed", trk.Cmd, trk.ActSid, trk.ActTgtId, trk.ActX, trk.ActY, "", deltas);
+                ::BGP.Autopilot.Frontline.recordPlanBExecAudit(pbStPost, "executed", trk.Cmd, trk.ActSid, trk.ActTgtId,
+                    pureTravel ? endX : trk.ActX, pureTravel ? endY : trk.ActY,
+                    hasDest && !arrived ? "move_partial" : "", deltas);
             }
         }
         return done;

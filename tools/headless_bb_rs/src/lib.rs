@@ -40,3 +40,5 @@ mod tests_gen88_field_skills;
 mod tests_gen88_round10;
 #[cfg(test)]
 mod tests_gen89_block0;
+#[cfg(test)]
+mod tests_gen89_round12;

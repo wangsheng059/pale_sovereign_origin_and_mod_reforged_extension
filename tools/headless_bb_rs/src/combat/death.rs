@@ -334,6 +334,12 @@ pub fn on_actor_killed_ext(
     is_fatality: bool,
 ) {
     // Gen 88 Round 5.3: Trigger BGP Command Link lethal pain transference before clearing victim alive flag.
+    let owner = std::mem::replace(&mut b.actors[victim_uid].uc_owner, -1);
+    if owner >= 0 && (owner as usize) < b.n_actors {
+        let count = &mut b.actors[owner as usize].uc_minion_cnt;
+        *count = count.saturating_sub(1);
+    }
+    b.uc_infections.retain(|&(_, caster)| caster != victim_uid as i16);
     check_command_link_pain_trigger(b, victim_uid, true);
     let v_tile = b.actors[victim_uid].tile;
     let v_side = b.actors[victim_uid].side;

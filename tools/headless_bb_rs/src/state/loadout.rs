@@ -1260,6 +1260,17 @@ impl FlatActor {
         let fat_add = slot_idx
             .and_then(|idx| (idx < MAX_SKILL_SLOTS).then_some(self.slot_fat_add[idx] as i16))
             .unwrap_or(self.skill_fat_add as i16);
+        // A live 0 AP quote only covers removing the active wraps.
+        if ssid == SSID_UC_FUNERAL_SHROUDS {
+            let price = if self.effects2 & EFF2_UC_FUNERAL_SHROUDS != 0 {
+                0
+            } else if raw_ap > 0 {
+                raw_ap
+            } else {
+                slot_idx.and_then(|i| self.slot_base_ap.get(i)).copied().filter(|&v| v > 0).map_or(3, i16::from)
+            };
+            return (price, 0);
+        }
         let mut ap = raw_ap.max(0);
         let mut fat = if is_live {
             raw_fat.max(0)

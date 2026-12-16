@@ -1234,6 +1234,7 @@ pub(super) fn add_uc_actions(
                     if d < rmin || d > rmax || !b.is_root_skill_tile_ok(uid, SSID_UC_INFECT_CORPSE, ct) {
                         continue;
                     }
+                    if b.uc_infections.iter().any(|&(tile, _)| tile == ct) { continue; }
                     let mut near_foes = 0i32;
                     for &fi in foes {
                         if b.map.tile_dist(ct, b.actors[fi].tile) <= 1 {
@@ -1297,7 +1298,7 @@ pub(super) fn add_uc_actions(
             if !a.is_live_slot_idx_root_unusable(si) {
                 let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
                 let (rmin, rmax) = a.slot_range_by_idx(si, 1, 1);
-                if fat_c == 0 && a.ap >= ap_c {
+                if fat_c == 0 && a.ap >= ap_c && a.can_add_uc_minion() && !a.has_shield() {
                     let mut rd_items: Vec<(f32, i16)> = Vec::new();
                     for ctu in 0..b.map.n_tiles {
                         let cf = b.corpse_tile[ctu];

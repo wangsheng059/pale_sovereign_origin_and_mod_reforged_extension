@@ -6,6 +6,14 @@ use super::morale::check_morale_dir;
 use crate::state::*;
 
 pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: usize, damage: i16) {
+    direct_damage(b, Some(attacker), target, damage);
+}
+
+pub(super) fn apply_unowned_damage(b: &mut FlatBattleState, target: usize, damage: i16) {
+    direct_damage(b, None, target, damage);
+}
+
+fn direct_damage(b: &mut FlatBattleState, attacker: Option<usize>, target: usize, damage: i16) {
     if damage <= 0 || !b.actors[target].alive() {
         return;
     }
@@ -39,13 +47,14 @@ pub fn apply_direct_hp_damage(b: &mut FlatBattleState, attacker: usize, target: 
         false
     };
     let lost_hp = i32::from((original_hp - b.actors[target].hp).max(0));
-    if b.actors[attacker].side == 0 {
+    super::uc_cloud::on_hit(b, target, lost_hp);
+    if attacker.map_or(b.actors[target].side != 0, |i| b.actors[i].side == 0) {
         b.p_dmg += lost_hp;
     } else {
         b.e_dmg += lost_hp;
     }
     if b.actors[target].hp <= 0 {
-        on_actor_killed(b, Some(attacker), target, false);
+        on_actor_killed(b, attacker, target, false);
     } else if lost_hp > 0 && !saved_by_share {
         check_command_link_pain_trigger(b, target, false);
     }
@@ -677,6 +686,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if hp_dmg > 0 {
         b.actors[uid].apply_hp_damage_uc_aware(hp_dmg as i16);
     }
+    super::uc_cloud::on_hit(b, uid, hp_dmg + arm_loss);
     if b.actors[uid].side == 1 {
         b.p_dmg += hp_dmg + arm_loss;
     } else {

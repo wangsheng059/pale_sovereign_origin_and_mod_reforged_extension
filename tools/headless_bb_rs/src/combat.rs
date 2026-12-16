@@ -5,6 +5,7 @@ mod attack;
 mod damage;
 mod death;
 mod effects;
+pub(crate) mod uc_cloud;
 mod ghost;
 mod morale;
 mod movement;

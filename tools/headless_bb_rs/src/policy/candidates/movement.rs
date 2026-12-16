@@ -2150,6 +2150,10 @@ pub(super) fn add_movement_actions(
                 zoc_fire_ret.push((sc, t));
             }
         }
+        // Keep a safe high-ground exit when available. Emergency descent is permitted only off fire.
+        if safe_fire_ret.iter().any(|&(_, t)| b.map.levels[t as usize] >= cur_lvl) {
+            safe_fire_ret.retain(|&(_, t)| b.map.levels[t as usize] >= cur_lvl);
+        }
         let chosen = if !safe_fire_ret.is_empty() { &mut safe_fire_ret } else { &mut zoc_fire_ret };
         chosen.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
         let mut n_ret = 0usize;

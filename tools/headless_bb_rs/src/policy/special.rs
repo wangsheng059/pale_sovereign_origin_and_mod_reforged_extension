@@ -766,6 +766,8 @@ fn spawn_uc_skeleton_minion(b: &mut FlatBattleState, uid: usize, tile: i16, corp
         m.skills |= SK_SHIELDWALL | SK_KNOCK_BACK;
     }
     m.master_uid = uid as i16;
+    m.uc_owner = uid as i16;
+    b.actors[uid].uc_minion_cnt = b.actors[uid].uc_minion_cnt.saturating_add(1);
     m.hydrate_default_skill_slots();
     b.actors[nu] = m;
     b.occ_actor[tile as usize] = nu as i16;
@@ -897,7 +899,7 @@ pub fn execute_uc_infect_corpse_rs(b: &mut FlatBattleState, uid: usize, ct: i16,
     }
     let a = b.actors[uid];
     let ctu = ct as usize;
-    if b.occ_actor[ctu] >= 0 || (b.corpse_tile[ctu] & CORPSE_PRESENT) == 0 {
+    if b.uc_infections.iter().any(|&(tile, _)| tile == ct) || b.occ_actor[ctu] >= 0 || (b.corpse_tile[ctu] & CORPSE_PRESENT) == 0 {
         return false;
     }
     let Some(si) = resolve_uc_slot(&a, SSID_UC_INFECT_CORPSE, slot_opt) else {
@@ -912,6 +914,7 @@ pub fn execute_uc_infect_corpse_rs(b: &mut FlatBattleState, uid: usize, ct: i16,
     if d < rmin || d > rmax || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
+    b.uc_infections.push((ct, uid as i16));
     b.actors[uid].ap -= ap_c;
     b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
@@ -983,6 +986,7 @@ pub fn execute_uc_raise_dead_rs(b: &mut FlatBattleState, uid: usize, ct: i16, sl
         return false;
     }
     let a = b.actors[uid];
+    if !a.can_add_uc_minion() { return false; }
     let ctu = ct as usize;
     if b.occ_actor[ctu] >= 0
         || (b.corpse_tile[ctu] & CORPSE_PRESENT) == 0
@@ -1000,7 +1004,7 @@ pub fn execute_uc_raise_dead_rs(b: &mut FlatBattleState, uid: usize, ct: i16, sl
     let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
     let (rmin, rmax) = a.slot_range_by_idx(si, 1, 1);
     let d = b.map.tile_dist(a.tile, ct);
-    if d < rmin || d > rmax || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
+    if fat_c != 0 || a.has_shield() || d < rmin || d > rmax || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     let corpse_gear = b.corpse_gear_info(ctu);
@@ -1011,38 +1015,6 @@ pub fn execute_uc_raise_dead_rs(b: &mut FlatBattleState, uid: usize, ct: i16, sl
     on_actor_used_active_skill(b, uid, false);
     on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     spawn_uc_skeleton_minion(b, uid, ct, corpse_gear);
-    true
-}
-
-/// #126: `actives.uc_summon_minion` — deploy skeleton minion from consumable bone sack onto adjacent empty tile.
-pub fn execute_uc_summon_minion_rs(b: &mut FlatBattleState, uid: usize, st: i16, slot_opt: Option<usize>) -> bool {
-    if uid >= b.n_actors || !b.actors[uid].alive_on_map() || b.n_actors >= MAX_ACTORS || st < 0 || (st as usize) >= b.map.n_tiles {
-        return false;
-    }
-    let a = b.actors[uid];
-    let stu = st as usize;
-    if b.occ_actor[stu] >= 0 || b.map.static_blocked[stu] != 0 {
-        return false;
-    }
-    let Some(si) = resolve_uc_slot(&a, SSID_UC_SUMMON_MINION, slot_opt) else {
-        return false;
-    };
-    if a.is_live_slot_idx_root_unusable(si) || !b.is_root_skill_tile_ok(uid, SSID_UC_SUMMON_MINION, st) {
-        return false;
-    }
-    let (ap_c, fat_c) = a.slot_ap_fat_by_idx(si);
-    let (rmin, rmax) = a.slot_range_by_idx(si, 1, 1);
-    let d = b.map.tile_dist(a.tile, st);
-    if d < rmin || d > rmax || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
-        return false;
-    }
-    b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fat_c);
-    b.actors[uid].used_skill = 1;
-    b.actors[uid].skill_slots[si].flags &= !SSLOT_FL_USABLE;
-    on_actor_used_active_skill(b, uid, false);
-    on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
-    spawn_uc_skeleton_minion(b, uid, st, None);
     true
 }
 

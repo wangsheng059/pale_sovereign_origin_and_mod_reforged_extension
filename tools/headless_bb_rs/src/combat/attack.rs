@@ -482,6 +482,7 @@ fn apply_pale_heavy_stomp_splash(
                 a_loss
             };
             b.actors[vu].apply_hp_damage_uc_aware(hp_d as i16);
+            super::uc_cloud::on_hit(b, vu, hp_d + applied_arm);
             if atk_side == 0 {
                 b.p_dmg += hp_d + applied_arm;
             } else {
@@ -552,6 +553,7 @@ fn apply_pale_heavy_stomp_splash(
         };
         let pre_hp = b.actors[vu].hp as i32;
         b.actors[vu].apply_hp_damage_uc_aware(sp_hp as i16);
+        super::uc_cloud::on_hit(b, vu, sp_hp + applied_arm);
         if atk_side == 0 {
             b.p_dmg += sp_hp + applied_arm;
         } else {
@@ -1373,6 +1375,7 @@ fn execute_attack_hit_expected(
         b.actors[actual_tgt].head_arm = (b.actors[actual_tgt].head_arm - head_arm_loss).max(0);
     }
     b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
+    super::uc_cloud::on_hit(b, actual_tgt, hp_dmg + arm_dmg);
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg + arm_dmg;
     } else {
@@ -2738,6 +2741,7 @@ fn execute_attack_hit(
     arm_dmg = total_arm_dmg + curse_arm_extra;
     let pre_hp = b.actors[actual_tgt].hp as i32;
     b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
+    super::uc_cloud::on_hit(b, actual_tgt, hp_dmg + total_arm_dmg);
     if !prof.is_ranged {
         apply_uc_decrepitude_if_triggered(b, actual_tgt, atk_uid);
     }

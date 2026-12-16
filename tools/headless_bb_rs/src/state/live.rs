@@ -132,6 +132,9 @@ fn parse_live_public_value_inner(
         corpse_max_hp: [0; MAX_TILES],
         corpse_armor: [0; MAX_TILES],
         corpse_raise_meta: Vec::new(),
+        has_uc_dread: false,
+        uc_infections: Vec::new(),
+        miasma: Vec::new(),
         corpse_gear_meta: Vec::new(),
         queued_shots: Vec::new(),
         corpse_armor_parts: [[-1; 4]; MAX_TILES],
@@ -1721,8 +1724,11 @@ fn parse_live_public_value_inner(
             }
             // Gen 89 Block 0 (#125, #126): Parse `mod_undead_curse` state BEFORE dynamic_ap_max & unbake_live_actor_stats
             // so `EFF2_UC_DEATHLESS` and `EFF2_UC_FUNERAL_SHROUDS` participate in AP/Move/Initiative unbaking.
+            a.uc_dread_baked = av.get("ucDread").and_then(Value::as_bool).unwrap_or(false);
+            a.miasma_mult = av.get("miasmaMult").and_then(Value::as_f64).unwrap_or(1.0).max(0.0) as f32;
             if av.get("ucDL").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects2 |= EFF2_UC_DEATHLESS;
+                a.uc_attacked_this_turn = u8::from(av.get("ucAtk").and_then(Value::as_bool).unwrap_or(false));
                 a.flags |= FL_UNDEAD | FL_IMM_BLEED;
                 a.perks2 |= PERK2_IMM_POISON;
                 a.morale = MORALE_IGNORE;
@@ -1755,6 +1761,7 @@ fn parse_live_public_value_inner(
             }
             if let Some(pks) = av.get("ucPks").and_then(|x| x.as_u64()) {
                 a.uc_perks = (pks & 0xFFFF) as u16;
+                state.has_uc_dread |= a.uc_perks & UCPERK_HORRIFYING_PRESENCE != 0;
             }
             if let Some(cl) = av.get("ucCL").and_then(|x| x.as_u64()) {
                 match cl {
@@ -1768,7 +1775,8 @@ fn parse_live_public_value_inner(
             }
             if let Some(mn) = av.get("ucMin").and_then(|x| x.as_array()) {
                 if mn.len() >= 2 {
-                    a.uc_minion_cnt = mn[0].as_u64().unwrap_or(0).min(16) as u8;
+                    a.uc_limit_known = true;
+                        a.uc_minion_cnt = mn[0].as_u64().unwrap_or(0).min(16) as u8;
                     a.uc_minion_cap = mn[1].as_u64().unwrap_or(0).min(16) as u8;
                 }
             }
@@ -1966,14 +1974,37 @@ fn parse_live_public_value_inner(
                 }
             }
         }
-        // Second mini-pass: restore cross-actor external ID references (`hitIds`, `expIds`, `hexTgt`, `charmBy`, `covTgt`, `covBy`, `hkLastTgt`, `masterId`, `soulMarkId`) & unbake live Fly Swarm aura
+        for name in ["infectedTiles", "miasmaTiles"] {
+        if let Some(rows) = v.get(name).and_then(Value::as_array) {
+            for row in rows {
+                let Some(r) = row.as_array().filter(|r| r.len() >= 3) else { continue };
+                let (Some(x), Some(y)) = (r[0].as_u64(), r[1].as_u64()) else { continue };
+                if x >= width as u64 || y >= height as u64 { continue; }
+                let tile = x as usize * height + y as usize;
+                if tile >= n_tiles { continue; }
+                if name == "infectedTiles" {
+                    let id = r[2].as_i64().unwrap_or(-1);
+                    let owner = ext_ids[..state.n_actors].iter().position(|&e| id >= 0 && e == id).map_or(-1, |j| j as i16);
+                    state.uc_infections.push((tile as i16, owner));
+                } else {
+                    let turns = r[2].as_u64().unwrap_or(0).min(255) as u8;
+                    let exempt = r.get(3).and_then(Value::as_i64).unwrap_or(-1).clamp(-1, 255) as i16;
+                    if turns > 0 { state.miasma.push((tile as i16, turns, exempt)); }
+                }
+            }
+        }
+    }
+    // Second mini-pass: restore cross-actor external ID references (`hitIds`, `expIds`, `hexTgt`, `charmBy`, `covTgt`, `covBy`, `hkLastTgt`, `masterId`, `soulMarkId`) & unbake live Fly Swarm aura
         let n_act_snap = state.n_actors;
         for (uid, av) in raw_a.iter().take(n_act_snap).enumerate() {
             let resolve_ext = |eid: i64| -> Option<usize> {
                 if eid < 0 { return None; }
                 (0..n_act_snap).find(|&j| ext_ids[j] == eid)
             };
-            if let Some(hids) = av.get("hitIds").and_then(|x| x.as_array()) {
+            if let Some(owner) = av.get("ucOwner").and_then(Value::as_i64).and_then(resolve_ext) {
+            state.actors[uid].uc_owner = owner as i16;
+        }
+        if let Some(hids) = av.get("hitIds").and_then(|x| x.as_array()) {
                 for hv in hids {
                     if let Some(j) = hv.as_i64().and_then(resolve_ext) {
                         state.actors[uid].hit_enemies_mask |= 1u64 << (j.min(63));
@@ -2203,7 +2234,15 @@ fn parse_live_public_value_inner(
                 }
             }
         }
-        // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved
+        // Legacy live packets also contain final bravery, but lack the receiver bit.
+    if state.has_uc_dread {
+        for (uid, av) in raw_a.iter().take(n_act_snap).enumerate() {
+            if av.get("ucDread").is_none() {
+                state.actors[uid].uc_dread_baked = state.uc_dread_at(uid);
+            }
+        }
+    }
+    // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved
         for uid in 0..state.n_actors {
             let k = state.fly_swarm_adj_minions(uid);
             if k > 0 {

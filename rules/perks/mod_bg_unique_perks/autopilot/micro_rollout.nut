@@ -3183,6 +3183,17 @@ F.serializeActorPerksR6Json <- function( _ctx )
     }
     // Gen 89 (#125/#126): mod_undead_curse (`UC_IsDeathless`) state & perks serialization
     // Always read directly inside try/catch (never use membership operator on u.m, which returns false for prototype-inherited keys).
+    // Serialize live form state, not derived guesses based on gear weight.
+    try {
+        local aura = uSk.getSkillByID("special.uc_aura_manager");
+        if (aura != null) s += ",\"ucDread\":" + (aura.m.IsDreaded ? "true" : "false");
+        local flagsUC = u.getFlags();
+        if (flagsUC.has("uc.MinionOwner") && (flagsUC.has("uc.Minion") || flagsUC.has("uc.FallenShell")))
+            s += ",\"ucOwner\":" + flagsUC.getAsInt("uc.MinionOwner");
+    } catch (eOwnerUC) {}
+    try {
+        if (cp.DamageReceivedMiasmaMult != 1.0) s += ",\"miasmaMult\":" + cp.DamageReceivedMiasmaMult.tofloat();
+    } catch (eMiasmaMult) {}
     local ucDL = false;
     try { if (u.m.UC_IsDeathless == true) ucDL = true; } catch (eUCD) {}
     if (ucDL)
@@ -3204,6 +3215,7 @@ F.serializeActorPerksR6Json <- function( _ctx )
         {
             try {
                 local fSk = uSk.getSkillByID("effects.uc_form");
+                if (fSk != null && fSk.m.HasAttackedThisTurn) s += ",\"ucAtk\":true";
                 if (fSk != null && fSk.m.Shell != null && fSk.m.Shell.len() >= 2)
                     s += ",\"ucSh\":[" + fSk.m.Shell[0].tointeger() + "," + fSk.m.Shell[1].tointeger() + "]";
             } catch (eUCSh) {}
@@ -3232,7 +3244,9 @@ F.serializeActorPerksR6Json <- function( _ctx )
         if (uSk.hasSkill("perk.uc_dominion")) ucPks = ucPks | 8;
         if (uSk.hasSkill("perk.uc_grave_cold")) ucPks = ucPks | 16;
         if (uSk.hasSkill("perk.uc_grave_miasma")) ucPks = ucPks | 32;
-        if (uSk.hasSkill("perk.uc_horrifying_presence")) ucPks = ucPks | 64;
+        if (uSk.hasSkill("perk.uc_horrifying_presence") && ("UndeadCurse" in ::getroottable())
+            && ::UndeadCurse.getHelmetVision(u) >= ::UndeadCurse.Const.Perks.DreadMinVision)
+            ucPks = ucPks | 64;
         if (uSk.hasSkill("perk.uc_decrepitude")) ucPks = ucPks | 128;
         if (uSk.hasSkill("perk.uc_deferred_death")) ucPks = ucPks | 256;
         if (uSk.hasSkill("perk.uc_soul_harvest")) ucPks = ucPks | 512;
@@ -3586,7 +3600,18 @@ F.serializeBoardMapAndTailJson <- function( _b )
     // so full-map snow battles stay compact while preserving exact 3-AP movement costs for every non-Pathfinder tile.
     local tileParts = [];
     local corpseParts = [];
-    local fireParts = [];
+    local fireParts = [], mistParts = [], infectedParts = [];
+    // InfectedCorpses uses engine coordinates; convert to public square coordinates.
+    try {
+        if ("UndeadCurse" in ::getroottable())
+            foreach (c in ::UndeadCurse.InfectedCorpses)
+            {
+                local itile = ::Tactical.getTile(c.X, c.Y);
+                if (itile == null || !itile.IsVisibleForPlayer) continue;
+                local owner = (c.OwnerID in visIds) ? c.OwnerID : -1;
+                infectedParts.push("[" + itile.SquareCoords.X + "," + itile.SquareCoords.Y + "," + owner + "]");
+            }
+    } catch (eInfected) {}
     local x0 = ::Math.max(0, minX - 6);
     local x1 = ::Math.min(mapW - 1, maxX + 6);
     local y0 = ::Math.max(0, minY - 5);
@@ -3618,11 +3643,18 @@ F.serializeBoardMapAndTailJson <- function( _b )
         {
             local tl = ::Tactical.getTileSquare(px, py);
             if (tl == null || !tl.IsDiscovered) continue;
-            if (fireParts.len() < 48 && tl.IsVisibleForPlayer)
+            if (tl.IsVisibleForPlayer)
             {
                 try {
                     local tEff = tl.Properties.Effect;
-                    if (tEff != null && tEff.Type == "fire")
+                    if (tEff != null && tEff.Type == "miasma")
+                    {
+                        local ttl = ::Math.max(1, (tEff.Timeout - curRound).tointeger());
+                        local exempt = -1;
+                        if (("UC_Restrained" in tEff) && tEff.UC_Restrained) exempt = tEff.UC_Faction;
+                        mistParts.push("[" + px + "," + py + "," + ttl + "," + exempt + "]");
+                    }
+                    if (fireParts.len() < 48 && tEff != null && tEff.Type == "fire")
                     {
                         local fRem = 2;
                         try { fRem = ::Math.max(1, (tEff.Time - curRound).tointeger()); } catch (eFT1) {}
@@ -3814,6 +3846,9 @@ F.serializeBoardMapAndTailJson <- function( _b )
     foreach (i, p in tileParts) tilesJson += (i > 0 ? "," : "") + p;
     local corpsesJson = "";
     foreach (i, p in corpseParts) corpsesJson += (i > 0 ? "," : "") + p;
+    local mistJson = "", infectedJson = "";
+    foreach (i, p in mistParts) mistJson += (i > 0 ? "," : "") + p;
+    foreach (i, p in infectedParts) infectedJson += (i > 0 ? "," : "") + p;
     local fireJson = "";
     foreach (i, p in fireParts) fireJson += (i > 0 ? "," : "") + p;
 
@@ -3945,6 +3980,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + (defBad != 0 ? (",\"defBad\":" + defBad) : "")
         + ",\"tiles\":[" + tilesJson + "]"
         + ",\"fireTiles\":[" + fireJson + "]"
+        + (mistParts.len() ? ",\"miasmaTiles\":[" + mistJson + "]" : "")
+        + (infectedParts.len() ? ",\"infectedTiles\":[" + infectedJson + "]" : "")
         + ",\"corpses\":[" + corpsesJson + "]"
         + ",\"actors\":[" + actorsJson + "]"
         + turnPrevJson
@@ -4601,6 +4638,79 @@ F.planBStateSig <- function( _actor )
     return sig;
 };
 
+// Strict mapping at both evaluation and use. Inventory summons remain manual.
+F.resolvePlanBUC <- function( actor, cmd )
+{
+    local kind = cmd.Kind;
+    local selfCast = kind == "uc_consume_life" || kind == "uc_funeral_shrouds" || kind == "uc_wave_of_terror";
+    local bite = kind == "uc_necrosavant_bite";
+    local tileCast = kind == "uc_blood_flight" || kind == "uc_infect_corpse" || kind == "uc_raise_dead";
+    if (kind == "uc_summon_minion") return { Error = "uc_item_summon_disabled" };
+    if (!selfCast && !bite && !tileCast) return { Error = "uc_unknown_action" };
+    if (!("SkillID" in cmd) || cmd.SkillID != "actives." + kind) return { Error = "uc_skill_mismatch" };
+    local skill = actor.getSkills().getSkillByID(cmd.SkillID);
+    if (skill == null || skill.isHidden()) return { Error = "uc_skill_missing" };
+    if (kind == "uc_raise_dead" && skill.getFatigueCost() != 0) return { Error = "uc_paid_summon_disabled" };
+    if (!skill.isUsable()) return { Error = "uc_skill_unusable" };
+    if (!skill.isAffordable()) return { Error = "uc_skill_unaffordable" };
+    local origin = actor.getTile(), aim = origin;
+    if (bite)
+    {
+        local target = cmd.TargetExtID >= 0 ? ::Tactical.getEntityByID(cmd.TargetExtID) : null;
+        if (target == null || ::MSU.isNull(target) || !target.isAlive() || !target.isPlacedOnMap()
+            || target.isAlliedWith(actor)) return { Error = "uc_target_missing" };
+        aim = target.getTile();
+    }
+    else if (tileCast)
+    {
+        if (cmd.DestX < 0 || cmd.DestY < 0 || !::Tactical.isValidTileSquare(cmd.DestX, cmd.DestY))
+            return { Error = "uc_invalid_tile" };
+        aim = ::Tactical.getTileSquare(cmd.DestX, cmd.DestY);
+    }
+    if (!selfCast && (aim == null || !aim.IsVisibleForPlayer || !skill.isUsableOn(aim, origin)))
+        return { Error = "uc_target_illegal" };
+    return { Error = "", Skill = skill, Tile = aim, SelfCast = selfCast };
+};
+
+// Only query for emergency low-AP moves if the live navigator can finish a safe path.
+F.planBFireExit <- function( actor, origin, target = null )
+{
+    if (origin == null || origin.Properties == null || origin.Properties.Effect == null
+        || origin.Properties.Effect.Type != "fire") return false;
+    local p = actor.getCurrentProperties(), ap = actor.getActionPoints();
+    if (ap < 1 || p.IsRooted || p.IsStunned) return false;
+    try { if (p.IsImmuneToFire) return false; } catch (ignore) {}
+    local factions = actor.getAlliedFactions();
+    if (origin.getZoneOfControlCountOtherThan(factions) > 0) return false;
+    local nav = ::Tactical.getNavigator();
+    local settings = this.navSettings(actor, nav);
+    local fat = actor.getFatigueMax() - actor.getFatigue();
+    local queue = target == null ? [origin] : [target];
+    local seen = {};
+    seen[origin.ID] <- true;
+    for (local i = 0; i < queue.len(); ++i)
+    {
+        local tile = queue[i];
+        if (tile.ID != origin.ID && tile.IsDiscovered && tile.IsEmpty
+            && (tile.Properties.Effect == null || (tile.Properties.Effect.Type != "fire" && tile.Properties.Effect.Type != "miasma"))
+            && tile.getZoneOfControlCountOtherThan(factions) == 0 && nav.findPath(origin, tile, settings, 0))
+        {
+            local cost = nav.getCostForPath(actor, settings, ap, fat);
+            if (cost.IsComplete && cost.End != null && cost.End.ID == tile.ID) return true;
+        }
+        if (target != null || (tile.ID != origin.ID && origin.getDistanceTo(tile) >= ::Math.min(3, ap))) continue;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!tile.hasNextTile(d)) continue;
+            local nb = tile.getNextTile(d);
+            if (nb.ID in seen) continue;
+            seen[nb.ID] <- true;
+            queue.push(nb);
+        }
+    }
+    return false;
+};
+
 // Decide whether to trigger a live Plan B `/plan_b_decide` query for this actor/step.
 // Returns "macro", "atomic", or null (strictly public obs; zero FoW leakage; full-round Phase 3!).
 F.shouldQueryPlanB <- function( _actor, _agent )
@@ -4643,6 +4753,8 @@ F.shouldQueryPlanB <- function( _actor, _agent )
     // (0-AP seals/Offhand Training/Bestial Vigor/Dynamic Duo/Opportunist, 1-AP Adrenaline, 2-3 AP follow-ups, etc.)
     local hasLowAPAct = canSWWait || has0APPass || has0APSeal;
     local myTPre = _actor.getTile();
+    local fireExit = _actor.getActionPoints() <= 3 && this.planBFireExit(_actor, myTPre);
+    if (fireExit) hasLowAPAct = true;
     if (!hasLowAPAct && _actor.getActionPoints() <= 3)
     {
         try {
@@ -4685,7 +4797,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
         }
     }
     if (visActive < 1) return null;
-    if (visActive == 1 && curRound <= 4 && soleFoe != null && soleFoe.getTile() != null)
+    if (!fireExit && visActive == 1 && curRound <= 4 && soleFoe != null && soleFoe.getTile() != null)
     {
         local myZoc0 = myT0 != null ? myT0.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
         local minAllyD0 = 99;
@@ -5132,7 +5244,7 @@ F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _ac
         if (_deltas != null && typeof _deltas == "table")
         {
             foreach (dk in [
-                "ap_before", "ap_after", "fat_before", "fat_after", "tile_before", "tile_after",
+                "ap_before", "ap_after", "fat_before", "fat_after", "tile_before", "tile_after", "actor_tile_x", "actor_tile_y", "aim_tile_x", "aim_tile_y", "move_complete",
                 "tgt_hp_before", "tgt_hp_after", "tgt_barm_before", "tgt_barm_after",
                 "tgt_harm_before", "tgt_harm_after", "tgt_bleed_before", "tgt_bleed_after",
                 "tgt_inj_before", "tgt_inj_after"

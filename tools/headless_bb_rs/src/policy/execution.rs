@@ -34,7 +34,7 @@ use super::special::{
     execute_pale_soul_strike_rs, execute_rf_net_pull_rs, execute_rf_sanguine_curse_rs,
     execute_rf_wail_rs, execute_schrat_small_root_rs, execute_uc_blood_flight_rs,
     execute_uc_consume_life_rs, execute_uc_funeral_shrouds_rs, execute_uc_infect_corpse_rs,
-    execute_uc_necrosavant_bite_rs, execute_uc_raise_dead_rs, execute_uc_summon_minion_rs,
+    execute_uc_necrosavant_bite_rs, execute_uc_raise_dead_rs,
     execute_uc_wave_of_terror_rs, execute_vampire_bite_rs,
 };
 use super::monsters::{
@@ -1549,56 +1549,51 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             if execute_uc_blood_flight_rs(b, uid, cand.dest_tile, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
         UC_CONSUME_LIFE_KIND => {
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
             if execute_uc_consume_life_rs(b, uid, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
         UC_FUNERAL_SHROUDS_KIND => {
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
             if execute_uc_funeral_shrouds_rs(b, uid, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
         UC_INFECT_CORPSE_KIND => {
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
             if execute_uc_infect_corpse_rs(b, uid, cand.dest_tile, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
         UC_NECROSAVANT_BITE_KIND => {
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
             if execute_uc_necrosavant_bite_rs(b, uid, cand.target_uid as usize, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
         UC_RAISE_DEAD_KIND => {
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
             if execute_uc_raise_dead_rs(b, uid, cand.dest_tile, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
-        UC_SUMMON_MINION_KIND => {
-            let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
-            if execute_uc_summon_minion_rs(b, uid, cand.dest_tile, slot_opt) {
-                return 1;
-            }
-            step_actor_regime(b, uid, fallback_regime)
-        }
+        // Item summons are represented in live slots but never automatic actions.
+        UC_SUMMON_MINION_KIND => 0,
         UC_WAVE_OF_TERROR_KIND => {
             let slot_opt = if cand.slot_idx >= 0 { Some(cand.slot_idx as usize) } else { None };
             if execute_uc_wave_of_terror_rs(b, uid, slot_opt) {
                 return 1;
             }
-            step_actor_regime(b, uid, fallback_regime)
+            0
         }
         _ => step_actor_regime(b, uid, fallback_regime),
     }
