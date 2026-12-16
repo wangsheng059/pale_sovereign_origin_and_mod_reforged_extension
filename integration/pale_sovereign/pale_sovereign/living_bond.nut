@@ -421,7 +421,7 @@ S.ritualPanel <- function( _event, _screen )
 };
 
 S.addPage("x_convert", "阵亡回收", "soul_muster", @(_event, _screen) S.convertPanel(_event, _screen));
-S.addPage("x_ritual", "生前契约仪式", "mortuary", @(_event, _screen) S.ritualPanel(_event, _screen));
+S.addPage("x_ritual", "生前契约仪式", "living_ritual", @(_event, _screen) S.ritualPanel(_event, _screen));
 
 local campPanelBond = S.campPanel;
 S.campPanel = function( _event, _screen )

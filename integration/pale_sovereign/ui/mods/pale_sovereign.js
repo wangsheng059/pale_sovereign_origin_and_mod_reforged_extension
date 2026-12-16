@@ -707,13 +707,581 @@
     var origEventHide = WorldEventScreen.prototype.hide;
     WorldEventScreen.prototype.hide = function () {
         this.stopPalePromotionAnim(true, false);
+        if (this.mPaleCampEscHandler) {
+            window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
+            this.mPaleCampEscHandler = null;
+        }
         return origEventHide.apply(this, arguments);
     };
 
     var origEventDestroy = WorldEventScreen.prototype.destroyDIV;
     WorldEventScreen.prototype.destroyDIV = function () {
         this.stopPalePromotionAnim(true, false);
+        if (this.mPaleCampEscHandler) {
+            window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
+            this.mPaleCampEscHandler = null;
+        }
         this.mPalePromoCache = null;
+        this.mPaleCampUI = null;
         return origEventDestroy.apply(this, arguments);
+    };
+
+    // -------------------------------------------------------------------------
+    // Pale Sovereign Two-Column Widescreen Management UI (10 items/page)
+    // Activated ONLY when _data.title starts with "[[PALE_UI|group|hall]]".
+    // -------------------------------------------------------------------------
+    var PALE_UI_PREFIX_RE = /^\[\[PALE_UI\|([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]/;
+    var PALE_DESC_TAG_RE = /\[\[DESC:([\s\S]*?)\]\]$/;
+    var PALE_IMG_TAG_RE = /\[img\]([^\[]+)\[\/img\]/i;
+    var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者的营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|再想想)$/;
+    var PALE_COST_HINT_RE = /(点|枚|条|金|克朗|工具|铜锭|金锭|恢复|移除|注入|换取|换\s*\d|伤势|封存|经验|生命|伤害|单名|全队|全体|物品栏|急修|拆解)/;
+    var PALE_PAGE_SIZE = 10;
+
+    var PALE_HOVER_KB = {
+        "踏入古堡工事": { shortLabel: "踏入古堡工事", cost: "驻地设施", desc: "进入当前驻扎的亡灵古堡，调度魂炉、盐窖秘仪、缚魂锻台、勇士陵寝、亡者兵营与献祭深坑。" },
+        "亡者之城 · 检阅死卒": { shortLabel: "亡者之城 · 检阅死卒", cost: "防腐尸骸", desc: "检阅当前受统治亡者之城的待选死卒名册，从中征召常驻亡灵入列。" },
+        "处置营中异事": { shortLabel: "处置营中异事", cost: "营地事件", desc: "处理当前营地中待决的誓约、法杖蜕变、旧棺或古墓异动。" },
+        "让候补换到导师身边": { shortLabel: "切换候补勇士出战", cost: "无消耗", desc: "将仓库中的候补棺椁换至导师饰品栏随军出战，原出战棺椁转入候补。" },
+        "常驻亡灵升阶 · 重铸形骸": { shortLabel: "常驻亡灵升阶", cost: "魂玉 / 防腐尸骸", desc: "将达到 7 级的常驻骷髅、缝合行尸与无根幽魂送入重铸法阵，晋升中阶与高阶精锐分支。" },
+        "魂玉铭刻与灵阶突破": { shortLabel: "魂玉铭刻与灵阶突破", cost: "古代魂玉", desc: "为出战亡灵勇士铭刻魂玉词条，或进行一阶玉髓重铸与二阶不朽玉壳突破。" },
+        "册封魂玉统领": { shortLabel: "册封魂玉统领", cost: "古代魂玉", desc: "在亡灵天灾路线下册封高阶常驻亡灵为魂玉统领，赋予或切换军团统御光环。" },
+        "锁魂者破限": { shortLabel: "锁魂者破限", cost: "1–2 枚古代魂玉", desc: "消耗古代魂玉为锁魂者补充魂火，或开启【玉魂不灭】破限强化。" },
+        "打造缚魂镣铐": { shortLabel: "打造缚魂镣铐", cost: "战利品材料", desc: "利用特定怪物战利品锻造缚魂镣铐，用于在战场捕获强敌残魂与收编锁魂者。" },
+        "炼化常驻亡灵 · 换取古代魂玉": { shortLabel: "炼化换玉", cost: "6 级以上常驻亡灵", desc: "将达到 6 级的常驻亡灵炼化凝结为古代魂玉。" },
+        "双生魂链": { shortLabel: "双生魂链", cost: "缚魂锁链", desc: "以缚魂锁链锚定出战勇士与候补棺椁，开启借魂属性联动或危急替战。" },
+        "生前契约仪式": { shortLabel: "生前契约仪式", cost: "受伤活人弟兄", desc: "与活人弟兄缔结【生前死契】（军饷减半、免疫亡灵恐慌），或将其直接转化为【旧日同袍】常驻亡灵。" },
+        "魂炉": { shortLabel: "魂炉", cost: "魂玉 / 锭材", desc: "熔铸具名武器、传承候补棺椁灵魂、淬炼术法魂玉并镀铸亡灵骨甲。" },
+        "盐窖": { shortLabel: "盐窖秘仪", cost: "2–8 点防腐尸骸", desc: "尸骸库存上限 +20，驻留期间每日免费修补全体常驻亡灵，并可施加持续 3 场的六种防腐秘仪。" },
+        "勇士陵寝": { shortLabel: "勇士陵寝", cost: "免费寄存", desc: "妥善封存与领回多余的亡灵勇士棺椁，不占用战团随车仓库空间。" },
+        "亡者兵营": { shortLabel: "亡者兵营", cost: "3 点防腐尸骸", desc: "每 7 天提供一批待选常驻亡灵名册；升级兵营后新征召亡灵起始等级直接 +2。" },
+        "献祭坑": { shortLabel: "献祭深坑", cost: "仓库俘虏", desc: "将捕获的活人俘虏投入深坑献祭，封存防腐尸骸或为导师汲取实战经验。" },
+        "厚骨覆甲": { shortLabel: "厚骨覆甲", cost: "", desc: "开局头身各 +40 临时护甲，全程受击穿甲比例减少 15 个百分点，并免疫爆头额外伤害（持续 3 场）。" },
+        "死气灌注": { shortLabel: "死气灌注", cost: "", desc: "开局获 3 层充盈死气；攻击命中消耗 1 层追加无视护甲伤害、目标疲劳 +10 并触发士气检定（持续 3 场）。" },
+        "恶臭涂抹": { shortLabel: "恶臭涂抹", cost: "", desc: "攻击命中非亡灵敌人附加 2 回合【尸毒】：行动点 −2，每回合疲劳恢复 −5（持续 3 场）。" },
+        "残忆拓印": { shortLabel: "残忆拓印", cost: "", desc: "战斗经验 +40%；1–6 级常驻亡灵额外 +20%，合计 +60%（持续 3 场）。" },
+        "尸脂熏蒸": { shortLabel: "尸脂熏蒸", cost: "", desc: "远程防御 +15，免疫火焰与酸液，并在相邻非亡灵敌人脚下铺开【苍白冷焰】（持续 3 场）。" },
+        "韧筋接驳": { shortLabel: "韧筋接驳", cost: "", desc: "获得探路者地形减耗（已有则再减 AP 与疲劳）、免疫击退抓取，挣脱网蔓 AP 减半（持续 3 场）。" }
+    };
+
+    function paleStripBBCode(s) {
+        if (!s) return "";
+        return String(s).replace(/\[\/?[a-zA-Z0-9_=,#\s]+\]/g, "").replace(/^\s+|\s+$/g, "");
+    }
+
+    function paleResolveGfxUrl(rawPath) {
+        if (!rawPath) return Path.GFX + "ui/events/pale/camp.jpg";
+        if (rawPath.indexOf("coui://") === 0) return rawPath;
+        if (rawPath.indexOf("gfx/") === 0) return "coui://" + rawPath;
+        return Path.GFX + rawPath;
+    }
+
+    function paleSpacedChars(str) {
+        var clean = String(str || "").replace(/\s+/g, "");
+        if (clean.length >= 2 && clean.length <= 5) {
+            return clean.split("").join(" ");
+        }
+        return str;
+    }
+
+    function paleExtractCandidateInfo(rawBody, idxNum) {
+        if (!rawBody) return null;
+        var re = new RegExp("(?:^|\\n)" + idxNum + "\\.\\s*([^\\n]+)\\n([\\s\\S]*?)(?=\\n\\n\\d+\\.\\s|$)");
+        var m = rawBody.match(re);
+        if (!m) return null;
+        var lines = m[2].split(/\r?\n/);
+        var compact = [];
+        for (var i = 0; i < lines.length; ++i) {
+            var ln = paleStripBBCode(lines[i]);
+            if (ln) compact.push(ln);
+        }
+        return {
+            header: paleStripBBCode(m[1]),
+            summary: compact.join(" ｜ ")
+        };
+    }
+
+    function paleExtractBranchInfo(rawBody, branchName) {
+        if (!rawBody || !branchName) return null;
+        var escaped = branchName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        var re = new RegExp("【" + escaped + "】([\\s\\S]*?)(?=\\n\\n【|\\n\\n升阶将|$)");
+        var m = rawBody.match(re);
+        if (!m) return null;
+        var lines = m[1].split(/\r?\n/);
+        var out = [];
+        for (var i = 0; i < lines.length && out.length < 2; ++i) {
+            var ln = paleStripBBCode(lines[i]);
+            if (ln) out.push(ln);
+        }
+        return out.join(" ｜ ");
+    }
+
+    function paleParseOptionMeta(rawText, rawBodyText, hallName) {
+        var explicitDesc = "";
+        var text = String(rawText || "");
+        var dm = text.match(PALE_DESC_TAG_RE);
+        if (dm) {
+            explicitDesc = dm[1];
+            text = text.replace(PALE_DESC_TAG_RE, "");
+        }
+        var plain = paleStripBBCode(text);
+
+        // 1) Exact match in knowledge base
+        if (PALE_HOVER_KB.hasOwnProperty(plain)) {
+            var kb = PALE_HOVER_KB[plain];
+            return {
+                shortLabel: kb.shortLabel,
+                title: kb.shortLabel,
+                cost: kb.cost ? ("消耗：" + kb.cost) : "",
+                desc: explicitDesc || kb.desc
+            };
+        }
+
+        // 2) Special long camp buttons
+        if (plain.indexOf("尸骸工坊") === 0) {
+            var subIdx = plain.indexOf(" · ");
+            return {
+                shortLabel: "尸骸工坊",
+                title: "尸骸工坊",
+                cost: "消耗：防腐尸骸 / 工具",
+                desc: explicitDesc || (subIdx !== -1 ? ("包含项目：" + plain.slice(subIdx + 3) + "。") : "集中处理战地急修、特质拆解重组、急救骨髓膏、拆骨充备、加固尸车与宰杀俘虏。")
+            };
+        }
+        if (plain.indexOf("用 2 枚古代魂玉将荒坟守卫晋升为尸妖王") === 0) {
+            return {
+                shortLabel: "晋升荒坟守卫为尸妖王",
+                title: "晋升荒坟守卫为尸妖王",
+                cost: "消耗：2 枚古代魂玉",
+                desc: "荒坟守卫已达成并肩胜场，推入两枚古代魂玉晋升为【尸妖王】，大幅提升基础属性并获得【号令亡魂】【冢王威压】与护主减伤。"
+            };
+        }
+        var petCureM = plain.match(/^宠物祛伤\s*·\s*(\d+\s*点防腐尸骸)移除宠物永久伤（(\d+)）$/);
+        if (petCureM) {
+            return {
+                shortLabel: "宠物祛伤（" + petCureM[2] + "）",
+                title: "宠物祛伤",
+                cost: "消耗：" + petCureM[1],
+                desc: "消耗防腐尸骸修补受损的亡灵宠物躯壳，永久移除 1 处永久伤势。"
+            };
+        }
+        var mendM = plain.match(/^战地急修\s*·\s*(单名|全队)\s*(\d+\s*点)[，,]\s*(.+)$/);
+        if (mendM) {
+            return {
+                shortLabel: "战地急修（" + mendM[1] + "）",
+                title: "战地急修 · " + mendM[1],
+                cost: "消耗：" + mendM[2] + "防腐尸骸",
+                desc: mendM[3] + "。"
+            };
+        }
+
+        // 3) Recruit pool candidate ("征召 1 号 · 骷髅（3 点尸骸）")
+        var recM = plain.match(/^征召\s*(\d+)\s*号\s*·\s*([^（(]+)(?:[（(]([^）)]+)[）)])?$/);
+        if (recM) {
+            var cand = paleExtractCandidateInfo(rawBodyText, recM[1]);
+            return {
+                shortLabel: "征召 " + recM[1] + " 号 · " + recM[2].replace(/\s+$/g, ""),
+                title: cand ? (recM[1] + " 号 · " + cand.header) : ("征召 " + recM[1] + " 号 · " + recM[2]),
+                cost: recM[3] ? ("消耗：" + recM[3]) : "",
+                desc: explicitDesc || (cand ? cand.summary : "从待选名册中唤起该常驻亡灵加入战团。")
+            };
+        }
+
+        // 4) Ascension branch ("选择古墓禁卫")
+        var brM = plain.match(/^选择(.+)$/);
+        if (brM && hallName === "升阶秘仪") {
+            var bName = brM[1];
+            var bSummary = paleExtractBranchInfo(rawBodyText, bName);
+            return {
+                shortLabel: "选择 · " + bName,
+                title: "升阶分支 · 【" + bName + "】",
+                cost: "点击进入确认页",
+                desc: explicitDesc || bSummary || ("查看并确认晋升为【" + bName + "】的详细属性区间、专属技能与消耗。")
+            };
+        }
+
+        // 5) "Prefix · Cost/Effect" pattern (preserve unit names like "老哈肯 · 骷髅卫士（7 级）")
+        var dotIdx = plain.lastIndexOf(" · ");
+        if (dotIdx !== -1) {
+            var leftPart = plain.slice(0, dotIdx);
+            var rightPart = plain.slice(dotIdx + 3);
+            if (PALE_HOVER_KB.hasOwnProperty(leftPart)) {
+                var kb2 = PALE_HOVER_KB[leftPart];
+                return {
+                    shortLabel: kb2.shortLabel,
+                    title: kb2.shortLabel,
+                    cost: "消耗：" + rightPart,
+                    desc: explicitDesc || kb2.desc
+                };
+            }
+            if (PALE_COST_HINT_RE.test(rightPart) && !/（\d+\s*级[^）]*）$/.test(rightPart)) {
+                var colonIdx = rightPart.indexOf("：");
+                if (colonIdx === -1) colonIdx = rightPart.indexOf("，");
+                var costStr = "";
+                var descStr = rightPart;
+                if (colonIdx !== -1) {
+                    costStr = "消耗：" + rightPart.slice(0, colonIdx);
+                    descStr = rightPart.slice(colonIdx + 1);
+                } else if (/^[\d\s点枚条金克朗工具铜锭块+、\/单名全体]+$/.test(rightPart) || rightPart.length <= 18) {
+                    costStr = "消耗：" + rightPart;
+                    descStr = "执行「" + leftPart + "」（" + rightPart + "）。";
+                }
+                return {
+                    shortLabel: leftPart,
+                    title: leftPart,
+                    cost: costStr,
+                    desc: explicitDesc || descStr
+                };
+            }
+        }
+
+        // 6) Trailing parentheses with cost (e.g. "征召常驻亡灵（6 点防腐尸骸）", "为全体 5 名常驻亡灵施加（6 点）")
+        var parM = plain.match(/^(.+?)（([^）]+)）$/);
+        if (parM && /(点|枚|条|金|克朗|现有)/.test(parM[2])) {
+            return {
+                shortLabel: parM[1],
+                title: parM[1],
+                cost: "消耗：" + parM[2],
+                desc: explicitDesc || ("执行「" + parM[1] + "」，详情参见左侧账簿说明。")
+            };
+        }
+
+        // 7) Clean default (unit roster items, pending counts like "锁魂召返（2）", etc.)
+        var fallbackDesc = explicitDesc;
+        if (!fallbackDesc) {
+            if (plain.indexOf("锁魂者待收编") === 0) {
+                fallbackDesc = "审阅并收编战后由缚魂镣铐捕获的强敌锁魂者入列。";
+            } else if (plain.indexOf("锁魂召返") === 0) {
+                fallbackDesc = "使用缚魂锁链将刚阵亡的常驻亡灵残魂强行拽回躯壳复生。";
+            } else if (plain.indexOf("阵亡回收") === 0) {
+                fallbackDesc = "回收刚阵亡的活人弟兄遗体，转化为保留等级与特质的常驻亡灵。";
+            } else if (hallName === "升阶秘仪") {
+                fallbackDesc = "选定该常驻亡灵，查看可选中阶/高阶晋升分支、属性区间与专属技能。";
+            } else {
+                fallbackDesc = "选定并执行「" + plain + "」，具体规则与数值见上方账簿正文。";
+            }
+        }
+        return {
+            shortLabel: plain,
+            title: plain,
+            cost: "",
+            desc: fallbackDesc
+        };
+    }
+
+    WorldEventScreen.prototype.ensurePaleCampUI = function () {
+        if (this.mPaleCampUI) return this.mPaleCampUI;
+        var self = this;
+        var shell = $('<div class="pale-camp-shell"/>');
+        var topbar = $('<div class="pale-camp-topbar title-font-big"/>');
+
+        var leftCol = $('<div class="pale-camp-left"/>');
+        var bannerBox = $('<div class="pale-camp-banner"/>');
+        var bannerImg = $('<img class="pale-camp-banner-img"/>');
+        var vignette = $('<div class="pale-camp-banner-vignette"/>');
+        var crestImg = $('<img class="pale-camp-crest"/>').attr("src", Path.GFX + "ui/banners/banner_90.png");
+        var hallTitle = $('<div class="pale-camp-hall-title title-font-big"/>');
+        bannerBox.append(bannerImg).append(vignette).append(crestImg).append(hallTitle);
+
+        var card = $('<div class="pale-camp-card"/>');
+        var scrollBox = $('<div class="pale-camp-scroll text-font-medium"/>');
+        var previewBox = $('<div class="pale-camp-preview"/>');
+        var previewHead = $('<div class="pale-camp-preview-head"/>');
+        var previewTitle = $('<div class="pale-camp-preview-title"/>');
+        var previewCost = $('<div class="pale-camp-preview-cost"/>');
+        var previewDesc = $('<div class="pale-camp-preview-desc"/>');
+        previewHead.append(previewTitle).append(previewCost);
+        previewBox.append(previewHead).append(previewDesc);
+        card.append(scrollBox).append(previewBox);
+        leftCol.append(bannerBox).append(card);
+
+        var rightCol = $('<div class="pale-camp-right"/>');
+        var slotsBox = $('<div class="pale-camp-slots"/>');
+        var navBar = $('<div class="pale-camp-navbar"/>');
+        var prevBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-prev">上页</div>');
+        var pageInd = $('<div class="pale-camp-page-indicator">1 / 1</div>');
+        var nextBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-next">下页</div>');
+        var backBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-back">合上账簿</div>');
+        navBar.append(prevBtn).append(pageInd).append(nextBtn).append(backBtn);
+        rightCol.append(slotsBox).append(navBar);
+
+        rightCol.on("wheel mousewheel", function (ev) {
+            var ui = self.mPaleCampUI;
+            if (!ui || ui.backendPaged || ui.totalPages <= 1) return;
+            var oe = ev.originalEvent || ev;
+            var delta = oe.deltaY !== undefined ? oe.deltaY : -(oe.wheelDelta || 0);
+            if (delta > 0 && ui.curPage < ui.totalPages - 1) {
+                ui.renderPage(ui.curPage + 1);
+            } else if (delta < 0 && ui.curPage > 0) {
+                ui.renderPage(ui.curPage - 1);
+            }
+        });
+
+        shell.append(topbar).append(leftCol).append(rightCol);
+        this.mDialogContainer.append(shell);
+
+        this.mPaleCampUI = {
+            shell: shell,
+            topbar: topbar,
+            bannerImg: bannerImg,
+            hallTitle: hallTitle,
+            scrollBox: scrollBox,
+            previewTitle: previewTitle,
+            previewCost: previewCost,
+            previewDesc: previewDesc,
+            slotsBox: slotsBox,
+            prevBtn: prevBtn,
+            pageInd: pageInd,
+            nextBtn: nextBtn,
+            backBtn: backBtn,
+            curPage: 0,
+            totalPages: 1,
+            backendPaged: false,
+            backActionId: null,
+            renderPage: function () {}
+        };
+        return this.mPaleCampUI;
+    };
+
+    WorldEventScreen.prototype.exitPaleCampMode = function () {
+        if (this.mContainer) {
+            this.mContainer.removeClass("pale-camp-mode");
+        }
+        if (this.mPaleCampEscHandler) {
+            window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
+            this.mPaleCampEscHandler = null;
+        }
+    };
+
+    WorldEventScreen.prototype.renderPaleCampEvent = function (_data, _metaMatch) {
+        var self = this;
+        var groupName = _metaMatch[1];
+        var hallName = _metaMatch[2];
+        var backendPageHint = _metaMatch[3] || "";
+        var ui = this.ensurePaleCampUI();
+
+        this.mContainer.addClass("pale-camp-mode");
+        ui.topbar.text(paleSpacedChars(groupName) + "   ·   " + paleSpacedChars(hallName));
+        ui.hallTitle.text(paleSpacedChars(hallName));
+
+        // Extract banner image & XBBCODE body from _data.content
+        var contentList = (_data && jQuery.isArray(_data.content)) ? _data.content : [];
+        var bannerPath = null;
+        var rawBodyAccum = [];
+        var htmlParts = [];
+
+        for (var i = 0; i < contentList.length; ++i) {
+            var entry = contentList[i];
+            if (!entry) continue;
+            if (entry.type === "image" && entry.image) {
+                if (!bannerPath) bannerPath = entry.image;
+                continue;
+            }
+            if (typeof entry.text === "string") {
+                var txt = entry.text;
+                if (!bannerPath) {
+                    var im = txt.match(PALE_IMG_TAG_RE);
+                    if (im) {
+                        bannerPath = im[1];
+                        txt = txt.replace(PALE_IMG_TAG_RE, "");
+                    }
+                }
+                txt = txt.replace(/^\r?\n+/, "");
+                if (txt.length > 0) {
+                    rawBodyAccum.push(txt);
+                    var parsed = XBBCODE.process({
+                        text: txt,
+                        removeMisalignedTags: false,
+                        addInLineBreaks: true
+                    });
+                    htmlParts.push('<div class="pale-camp-paragraph">' + parsed.html + '</div>');
+                }
+            }
+        }
+
+        ui.bannerImg.attr("src", paleResolveGfxUrl(bannerPath));
+        ui.scrollBox.html(htmlParts.join(""));
+        ui.scrollBox.scrollTop(0);
+        var rawBodyText = rawBodyAccum.join("\n\n");
+
+        // Classify buttons: backend prev/next, trailing back/close, and action items
+        var rawBtns = (_data && jQuery.isArray(_data.buttons)) ? _data.buttons : [];
+        var backendPrev = null;
+        var backendNext = null;
+        var filtered = [];
+
+        for (var b = 0; b < rawBtns.length; ++b) {
+            var btnEntry = rawBtns[b];
+            if (!btnEntry || btnEntry.id === undefined || btnEntry.id === null) continue;
+            var cleanTxt = paleStripBBCode(String(btnEntry.text || "").replace(PALE_DESC_TAG_RE, ""));
+            if (cleanTxt === "上一页") {
+                backendPrev = btnEntry;
+            } else if (cleanTxt === "下一页") {
+                backendNext = btnEntry;
+            } else {
+                filtered.push(btnEntry);
+            }
+        }
+
+        var backEntry = null;
+        if (filtered.length > 0) {
+            var lastCand = filtered[filtered.length - 1];
+            var lastPlain = paleStripBBCode(String(lastCand.text || "").replace(PALE_DESC_TAG_RE, ""));
+            if (PALE_BACK_BTN_RE.test(lastPlain)) {
+                backEntry = filtered.pop();
+            }
+        }
+
+        var actionItems = [];
+        for (var a = 0; a < filtered.length; ++a) {
+            var item = filtered[a];
+            var meta = paleParseOptionMeta(item.text, rawBodyText, hallName);
+            actionItems.push({
+                id: item.id,
+                tooltip: item.tooltip || null,
+                shortLabel: meta.shortLabel,
+                title: meta.title,
+                cost: meta.cost,
+                desc: meta.desc
+            });
+        }
+
+        // Maintain mButtons compatibility for WorldEventScreen.getButtonSize()
+        this.mButtons = rawBtns.slice(0);
+
+        function setPreview(metaObj) {
+            if (!metaObj) {
+                ui.previewTitle.text("· 当前无可执行项目");
+                ui.previewCost.text("");
+                ui.previewDesc.text("请查阅上方账簿条件说明，或点击右下角返回。");
+                return;
+            }
+            ui.previewTitle.text("· " + metaObj.title);
+            ui.previewCost.text(metaObj.cost || "");
+            ui.previewDesc.text(metaObj.desc || "");
+        }
+
+        // Bind pinned bottom-right back/close button
+        ui.backBtn.off("click mouseenter");
+        if (backEntry !== null) {
+            var backPlain = paleStripBBCode(String(backEntry.text || "").replace(PALE_DESC_TAG_RE, ""));
+            ui.backActionId = backEntry.id;
+            ui.backBtn.removeClass("is-disabled").text(backPlain);
+            ui.backBtn.on("click", function () {
+                self.notifyBackendButtonPressed(backEntry.id);
+            });
+            ui.backBtn.on("mouseenter", function () {
+                ui.slotsBox.find(".pale-camp-btn").removeClass("is-active-preview");
+                setPreview({
+                    title: backPlain,
+                    cost: "快捷键：Esc",
+                    desc: backPlain === "合上账簿" ? "合上亡者账簿并返回世界地图。" : "返回上一级营地或古堡管理界面。"
+                });
+            });
+        } else {
+            ui.backActionId = null;
+            ui.backBtn.addClass("is-disabled").text("—");
+        }
+
+        // Bind Esc shortcut safely (yields to 3s promotion animation if playing)
+        if (this.mPaleCampEscHandler) {
+            window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
+        }
+        this.mPaleCampEscHandler = function (ev) {
+            var code = ev.keyCode || ev.which;
+            if (code !== 27) return;
+            if (!self.mIsVisible || !self.mContainer || !self.mContainer.hasClass("pale-camp-mode")) return;
+            if (self.mPalePromoState) return;
+            if (ui.backActionId !== null) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                self.notifyBackendButtonPressed(ui.backActionId);
+            }
+        };
+        window.addEventListener("keydown", this.mPaleCampEscHandler, false);
+
+        // Configure pagination (either backend-paged recruit pool or instant 10-item frontend paging)
+        ui.backendPaged = !!(backendPrev || backendNext || backendPageHint);
+        ui.totalPages = ui.backendPaged ? 2 : Math.max(1, Math.ceil(actionItems.length / PALE_PAGE_SIZE));
+        ui.curPage = 0;
+
+        ui.renderPage = function (pageIdx) {
+            ui.curPage = Math.max(0, Math.min(pageIdx, ui.totalPages - 1));
+            ui.slotsBox.empty();
+
+            var start = ui.backendPaged ? 0 : (ui.curPage * PALE_PAGE_SIZE);
+            var slice = actionItems.slice(start, start + PALE_PAGE_SIZE);
+
+            for (var s = 0; s < PALE_PAGE_SIZE; ++s) {
+                if (s < slice.length) {
+                    (function (act, slotIdx) {
+                        var btn = $('<div class="ui-control button pale-camp-btn"/>').text(act.shortLabel);
+                        if (slotIdx === 0) btn.addClass("is-active-preview");
+                        btn.on("mouseenter", function () {
+                            ui.slotsBox.find(".pale-camp-btn").removeClass("is-active-preview");
+                            btn.addClass("is-active-preview");
+                            setPreview(act);
+                        });
+                        btn.on("click", function () {
+                            self.notifyBackendButtonPressed(act.id);
+                        });
+                        ui.slotsBox.append(btn);
+                    }(slice[s], s));
+                } else {
+                    ui.slotsBox.append($('<div class="pale-camp-slot-empty"/>'));
+                }
+            }
+
+            setPreview(slice.length > 0 ? slice[0] : null);
+
+            ui.prevBtn.off("click");
+            ui.nextBtn.off("click");
+
+            if (ui.backendPaged) {
+                ui.pageInd.text(backendPageHint || ((backendPrev ? "2" : "1") + " / 2"));
+                if (backendPrev) {
+                    ui.prevBtn.removeClass("is-disabled").on("click", function () {
+                        self.notifyBackendButtonPressed(backendPrev.id);
+                    });
+                } else {
+                    ui.prevBtn.addClass("is-disabled");
+                }
+                if (backendNext) {
+                    ui.nextBtn.removeClass("is-disabled").on("click", function () {
+                        self.notifyBackendButtonPressed(backendNext.id);
+                    });
+                } else {
+                    ui.nextBtn.addClass("is-disabled");
+                }
+            } else {
+                ui.pageInd.text((ui.curPage + 1) + " / " + ui.totalPages);
+                if (ui.curPage > 0) {
+                    ui.prevBtn.removeClass("is-disabled").on("click", function () {
+                        ui.renderPage(ui.curPage - 1);
+                    });
+                } else {
+                    ui.prevBtn.addClass("is-disabled");
+                }
+                if (ui.curPage < ui.totalPages - 1) {
+                    ui.nextBtn.removeClass("is-disabled").on("click", function () {
+                        ui.renderPage(ui.curPage + 1);
+                    });
+                } else {
+                    ui.nextBtn.addClass("is-disabled");
+                }
+            }
+        };
+
+        ui.renderPage(0);
+    };
+
+    var origLoadEvent = WorldEventScreen.prototype.loadEvent;
+    WorldEventScreen.prototype.loadEvent = function (_data) {
+        var rawTitle = (_data && typeof _data.title === "string") ? _data.title : "";
+        var metaMatch = rawTitle.match(PALE_UI_PREFIX_RE);
+        if (metaMatch) {
+            this.renderPaleCampEvent(_data, metaMatch);
+            return;
+        }
+        this.exitPaleCampMode();
+        return origLoadEvent.apply(this, arguments);
     };
 }());

@@ -316,10 +316,38 @@ S.hasSkeleton <- function()
     return false;
 };
 
-S.option <- function( _screen, _text, _apply )
+S.LastPageHint <- "";
+
+S.ManagementPages <- {
+    camp = ["亡者的营地", "总账大厅"],
+    tier_roster = ["亡者的营地", "升阶秘仪"],
+    tier_branch = ["亡者的营地", "升阶秘仪"],
+    tier_confirm = ["亡者的营地", "升阶秘仪"],
+    recruit = ["亡者的营地", "粗盐征召"],
+    refine = ["亡者的营地", "炼化换玉"],
+    refine_confirm = ["亡者的营地", "炼化换玉"],
+    shackle = ["亡者的营地", "缚魂镣铐"],
+    soulbound = ["亡者的营地", "锁魂收编"],
+    castle = ["亡灵古堡", "古堡中庭"],
+    castle_forge = ["亡灵古堡", "缚魂锻台"],
+    castle_tombs = ["亡灵古堡", "古墓石椁"],
+    castle_barracks = ["亡灵古堡", "不死军营"],
+    castle_sacrifice = ["亡灵古堡", "献祭深坑"],
+    conquest_recruit = ["亡者之城", "骸骨征召"],
+    conquest_governor = ["亡者之城", "亡城政务"]
+};
+
+S.campUiTitle <- function( _group, _hall, _pageHint = "" )
 {
+    local tag = "[[PALE_UI|" + _group + "|" + _hall + (_pageHint != "" ? "|" + _pageHint : "") + "]]";
+    return tag + _group + "  ·  " + _hall;
+};
+
+S.option <- function( _screen, _text, _apply, _desc = null )
+{
+    local fullText = (_desc != null && _desc != "") ? (_text + "[[DESC:" + _desc + "]]") : _text;
     _screen.Options.push({
-        Text = _text,
+        Text = fullText,
         function getResult( _event )
         {
             local result = _apply();
@@ -487,6 +515,7 @@ local function eventIllustrationVariant( _stem, _step )
 
 S.renderEvent <- function( _event, _screen )
 {
+    this.LastPageHint = "";
     local pet = this.mainPet();
     local chief = this.chief();
     local assets = ::World.Assets;
@@ -545,7 +574,7 @@ S.renderEvent <- function( _event, _screen )
 
         case "recruit":
             title = "征召常驻亡灵";
-            art = "fort_barracks";
+            art = "reserve_salt";
             closing = false;
             this.recruitPanel(_screen);
             break;
@@ -1091,6 +1120,27 @@ S.renderEvent <- function( _event, _screen )
                 return "你没有念出那句彻底割裂尘世的真名。相反，在法阵的光芒攀升至顶峰的刹那，你猛然收紧五指，将那股足以让寻常凡人瞬间化作飞灰的磅礴神性洪流，硬生生压回了这具残破却熟悉的躯壳之中。狂暴的幽蓝魂火顺着你的血脉疯狂奔涌，骨骼在令人牙酸的脆响中重铸，衰老与疲惫被彻底逐出体外，原本跳动的心脏在胸腔里归于死一般的沉寂，取而代之的是一团永不熄灭的苍白冷焰。法阵渐渐暗淡，群星重新浮现，而你依然稳稳立在这片沾满泥泞与血污的大地之上。你亲手推开了触手可及的神座，只因尘世的清算尚未结束，那些高傲的领主、伪善的圣职与隐匿在暗处的强敌，还配不上你仓促离场。自今夜起，你不再是凡人，而是行走于人间的【苍白主宰】。\n\n（导师获得称号【苍白主宰】，永久 +10 决心、每回合额外恢复 3 点疲劳；" + route + "）";
             });
             break;
+    }
+    if (_screen.ID in this.ManagementPages)
+    {
+        local meta = this.ManagementPages[_screen.ID];
+        _event.m.PaleCampMode <- true;
+        _event.m.PaleCampGroup <- meta[0];
+        _event.m.PaleCampHall <- meta[1];
+        title = this.campUiTitle(meta[0], meta[1], this.LastPageHint);
+    }
+    else if (_screen.ID == "result")
+    {
+        local isCampRes = false;
+        local grp = "亡者的营地";
+        local hl = "总账大厅";
+        try { isCampRes = _event.m.PaleCampMode; grp = _event.m.PaleCampGroup; hl = _event.m.PaleCampHall; } catch (e) { isCampRes = false; }
+        if (isCampRes)
+            title = this.campUiTitle(grp, hl);
+    }
+    else
+    {
+        _event.m.PaleCampMode <- false;
     }
     _event.m.Title = title;
     _event.m.PaleArt = art;

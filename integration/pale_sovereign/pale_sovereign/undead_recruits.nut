@@ -616,7 +616,7 @@ S.recruitPanel <- function( _screen )
 // 1.6.12 亡者之城和古堡兵营的待选名单：每处 8 名（尸妖王侍卫长 2 级时 16 名），每 7 天刷新，征召后从名单移除。
 // 待选亡灵放在每处地点自己的花名册里（编号存在城镇标记 PaleRecruitRoster），和要塞模组存放本地花名册的做法相同。
 S.RecruitPoolDays <- 7;
-S.RecruitPerPage <- 4;
+S.RecruitPerPage <- 8;
 S.RecruitPage <- 0;
 S.RecruitTalentNames <- [
     ["Hitpoints", "生命"], ["Bravery", "决心"], ["Fatigue", "疲劳值"], ["Initiative", "主动值"],
@@ -765,7 +765,9 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
 {
     local list = this.recruitPool(_town);
     local per = this.RecruitPerPage;
-    local page = ::Math.max(0, ::Math.min(this.RecruitPage, (list.len() - 1) / per));
+    local totalPages = ::Math.max(1, (list.len() + per - 1) / per);
+    local page = ::Math.max(0, ::Math.min(this.RecruitPage, totalPages - 1));
+    this.LastPageHint = totalPages > 1 ? ((page + 1) + " / " + totalPages) : "";
     local nextDay = _town.getFlags().getAsInt("PaleRecruitDay") + this.RecruitPoolDays;
     _screen.Text += "\n\n待选亡灵 " + list.len() + " 名，每名 " + _price + " 点防腐尸骸（现有 " + this.get("Reserve") + " 点）"
         + (_levels > 0 ? "，征召后起始等级 +" + _levels : "") + "。名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + ::Math.max(1, nextDay - ::World.getTime().Days) + " 天。"

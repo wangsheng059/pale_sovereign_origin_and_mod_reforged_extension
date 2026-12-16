@@ -8,7 +8,7 @@ S.GraftLimit <- 2;
 S.limbCost <- @() ::Math.max(2, this.LimbCost - this.anatomistDiscount());
 S.graftCost <- @() ::Math.max(2, this.GraftCost - this.anatomistDiscount());
 S.anatomistDiscount <- @() 0;
-S.EmbalmPageSize <- 4;
+S.EmbalmPageSize <- 10;
 S.EmbalmPage <- 0;
 S.EmbalmUnit <- 0;
 
@@ -146,17 +146,11 @@ S.findUndeadByID <- function( _id )
 
 S.pagedUnits <- function( _screen, _units, _page, _label, _pick )
 {
-    local size = this.EmbalmPageSize;
-    local page = ::Math.min(_page, ::Math.max(0, (_units.len() - 1) / size));
-    for (local i = page * size; i < ::Math.min(_units.len(), (page + 1) * size); ++i)
+    for (local i = 0; i < _units.len(); ++i)
     {
         local target = _units[i];
         this.option(_screen, _label(target), @() _pick(target));
     }
-    if (page > 0)
-        this.option(_screen, "上一页", function() { S.EmbalmPage = page - 1; return "@" + _screen.ID; });
-    if ((page + 1) * size < _units.len())
-        this.option(_screen, "下一页", function() { S.EmbalmPage = page + 1; return "@" + _screen.ID; });
 };
 
 S.limbRosterPanel <- function( _screen )
@@ -257,9 +251,11 @@ S.renderEvent = function( _event, _screen )
         return renderEmbalm.call(this, _event, _screen);
     local title = "防腐工坊";
     local art = "reserve_workshop";
+    local group = "亡者的营地";
+    local hall = "尸骸工坊";
     if (_screen.ID == "limb_roster" || _screen.ID == "limb_pick")
     {
-        title = "肢体替换";
+        hall = "肢体替换";
         if (_screen.ID == "limb_roster")
             this.limbRosterPanel(_screen);
         else
@@ -267,19 +263,23 @@ S.renderEvent = function( _event, _screen )
     }
     else if (_screen.ID == "graft_roster")
     {
-        title = "优质拼装";
+        hall = "优质拼装";
         this.graftRosterPanel(_screen);
     }
     else
     {
-        title = "古堡";
+        group = "亡灵古堡";
+        hall = "盐窖秘仪";
         art = "reserve_salt";
         if ("castlePanel" in S)
             this.castlePanel(_screen);
         else
             _screen.Text = "这里没有已完工的古堡。";
     }
-    _event.m.Title = title;
+    _event.m.PaleCampMode <- true;
+    _event.m.PaleCampGroup <- group;
+    _event.m.PaleCampHall <- hall;
+    _event.m.Title = this.campUiTitle(group, hall);
     _event.m.PaleArt = art;
     _screen.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]" + _screen.Text;
     this.option(_screen, "返回营地", @() null);

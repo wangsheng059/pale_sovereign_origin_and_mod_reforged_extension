@@ -22,6 +22,13 @@ S.findBroByID <- function( _id )
     return null;
 };
 
+S.ExtraHallTitles <- {
+    x_jade_champion = "魂玉铭刻",
+    x_ritual = "生前契约",
+    x_forge_job = "缚魂锻台",
+    x_castle_sacrifice_pick = "献祭深坑"
+};
+
 local renderBase = S.renderEvent;
 S.renderEvent = function( _event, _screen )
 {
@@ -32,7 +39,12 @@ S.renderEvent = function( _event, _screen )
     local art = page.Render(_event, _screen);
     if (typeof art != "string")
         art = page.Art;
-    _event.m.Title = page.Title;
+    local group = (_screen.ID == "x_forge_job" || _screen.ID == "x_castle_sacrifice_pick") ? "亡灵古堡" : "亡者的营地";
+    local hall = (_screen.ID in this.ExtraHallTitles) ? this.ExtraHallTitles[_screen.ID] : page.Title;
+    _event.m.PaleCampMode <- true;
+    _event.m.PaleCampGroup <- group;
+    _event.m.PaleCampHall <- hall;
+    _event.m.Title = this.campUiTitle(group, hall);
     _event.m.PaleArt = art;
     _screen.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]" + _screen.Text;
     if (page.Back != null)

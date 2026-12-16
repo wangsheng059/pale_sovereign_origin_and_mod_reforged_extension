@@ -18,13 +18,12 @@ S.tierLedgerPanel <- function( _event, _screen )
         return;
     }
     local units = this.tierLedgerTargets();
-    local page = ::Math.min(_event.m.TierPage, ::Math.max(0, (units.len() - 1) / 4));
     _screen.Text = "空地上以骨灰与粗盐画好重铸法阵。历经血战、达到 7 级的常驻骷髅、行尸与无根幽魂可以踏入其中，重塑更凶悍的亡者形骸。\n\n"
         + "骷髅 / 行尸升阶需古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗；无根幽魂升阶需古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
         + "\n\n古代魂玉　" + this.countItems("misc.pale_jade") + "　防腐尸骸　" + this.get("Reserve") + "　幽灵之泪　" + this.countItems("misc.rf_geist_tear");
     if (units.len() == 0)
         _screen.Text += "\n\n目前没有达到 7 级、且尚未升至高阶的常驻亡灵。";
-    for (local i = page * 4; i < ::Math.min(units.len(), (page + 1) * 4); ++i)
+    for (local i = 0; i < units.len(); ++i)
     {
         local target = units[i];
         this.option(_screen, target.getName() + " · " + target.getBackground().getName() + "（" + target.getLevel() + " 级）", function()
@@ -33,10 +32,6 @@ S.tierLedgerPanel <- function( _event, _screen )
             return "@tier_branch";
         });
     }
-    if (page > 0)
-        this.option(_screen, "上一页", function() { _event.m.TierPage = page - 1; return "@tier_roster"; });
-    if ((page + 1) * 4 < units.len())
-        this.option(_screen, "下一页", function() { _event.m.TierPage = page + 1; return "@tier_roster"; });
 };
 
 S.tierBranchPanel <- function( _event, _screen )
