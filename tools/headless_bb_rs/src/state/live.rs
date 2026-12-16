@@ -780,6 +780,7 @@ fn parse_live_public_value_inner(
             // #114: Prefer per-subtype bomb quotes `bagBombCM: [[sub, swap_ap, skill_ap, skill_fat], ...]`
             // so differing swap/skill AP or fatigue across bomb items never bleed across subtypes.
             if let Some(bm_arr) = av.get("bagBombCM").and_then(|x| x.as_array()) {
+                a.has_live_bag_bomb_map = 1;
                 for row in bm_arr {
                     if let Some(r) = row.as_array() {
                         if r.len() >= 4 {

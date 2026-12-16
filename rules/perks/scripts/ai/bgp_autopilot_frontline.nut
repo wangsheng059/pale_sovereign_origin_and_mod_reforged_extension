@@ -3590,7 +3590,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     qFu.Step1PostAp <- post.ap;
                     qFu.Step1ObsApDelta <- post.ap - trk.Pre.ap;
                     qFu.Step1PostFat <- post.fat;
-                    qFu.Step1Killed <- (trk.Pre.tgt_alive == 1 && post.tgt_alive == 0) ? 1 : 0;
+                    local s1Dead = (trk.Pre.tgt_alive == 1 && (post.tgt_alive == 0 || post.tgt_alive == -1));
+                    qFu.Step1Killed <- s1Dead ? 1 : 0;
+                    qFu.Step1KilledID <- s1Dead
+                        ? (trk.ActTgtId >= 0 ? trk.ActTgtId : ((trk.Cmd != null && ("TargetExtID" in trk.Cmd)) ? trk.Cmd.TargetExtID : -1))
+                        : -1;
                     qFu.BerserkFired <- (trk.Pre.bsk_spent == 0 && post.bsk_spent == 1) ? 1 : 0;
                     pbStPost.PlanBFollowUp = qFu;
                 }

@@ -1760,14 +1760,17 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             if (needDropMainS) swBS.push(curMainS);
                             if (curOffS != null) swBS.push(curOffS);
                             swBS.push(bi);
-                            local swBAp = uItemsB.getActionCost(swBS).tointeger();
-                            local skBAp = (hasFreeOffTrS && biLight && !needDropMainS && curOffS == null) ? 0 : estActApS;
-                            local skBFat = calcBagFinalFat(20, (bSubS == 5 && specThrS) ? 0.75 : 1.0);
-                            local prevBC = bBombCosts[bSubS];
-                            if (prevBC == null || (swBAp + skBAp) < (prevBC[0] + prevBC[1])
-                                || ((swBAp + skBAp) == (prevBC[0] + prevBC[1]) && skBFat < prevBC[2]))
+                            if (uItemsB.isActionAffordable(swBS))
                             {
-                                bBombCosts[bSubS] = [swBAp, skBAp, skBFat];
+                                local swBAp = uItemsB.getActionCost(swBS).tointeger();
+                                local skBAp = (hasFreeOffTrS && biLight && !needDropMainS && curOffS == null) ? 0 : estActApS;
+                                local skBFat = calcBagFinalFat(20, (bSubS == 5 && specThrS) ? 0.75 : 1.0);
+                                local prevBC = bBombCosts[bSubS];
+                                if (prevBC == null || (swBAp + skBAp) < (prevBC[0] + prevBC[1])
+                                    || ((swBAp + skBAp) == (prevBC[0] + prevBC[1]) && skBFat < prevBC[2]))
+                                {
+                                    bBombCosts[bSubS] = [swBAp, skBAp, skBFat];
+                                }
                             }
                         } catch (eBBC) {}
                     }
@@ -1877,12 +1880,11 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                             bmParts.push("[" + bsi + "," + bc[0] + "," + bc[1] + "," + bc[2] + "]");
                         }
                     }
-                    if (bmParts.len() > 0)
-                    {
-                        local bmBuf = "";
-                        foreach (bmi, bms in bmParts) bmBuf += (bmi > 0 ? "," : "") + bms;
-                        s += ",\"bagBombCM\":[" + bmBuf + "]";
-                    }
+                    // Always emit `bagBombCM` whenever `onlyInBagM != 0` (even as `[]`) so Rust distinguishes
+                    // "currently unswappable bag bomb" from a legacy client omitting quotes.
+                    local bmBuf = "";
+                    foreach (bmi, bms in bmParts) bmBuf += (bmi > 0 ? "," : "") + bms;
+                    s += ",\"bagBombCM\":[" + bmBuf + "]";
                 }
                 if (bPole) s += ",\"bagPole\":true";
                 if (bJav) s += ",\"bagJav\":true";
@@ -4867,6 +4869,28 @@ F.formatPlanBFollowUpDiag <- function( _actor, _cmd, _fuMeta, _reason, _replan )
     return diag;
 };
 
+F.planBVisEnemySigMatches <- function( _beforeSig, _nowSig, _killedId )
+{
+    if (_beforeSig == _nowSig)
+        return true;
+    if (_killedId == null || _killedId < 0 || _beforeSig == null || _beforeSig == "")
+        return false;
+    local kStr = "" + _killedId;
+    local parts = split(_beforeSig, ",");
+    local filtered = "";
+    local removed = false;
+    foreach (p in parts)
+    {
+        if (!removed && p == kStr)
+        {
+            removed = true;
+            continue;
+        }
+        filtered += (filtered.len() > 0 ? "," : "") + p;
+    }
+    return removed && filtered == _nowSig;
+};
+
 // #119: Re-judge a queued (conditional or unconditional) follow-up strictly against actual post-step1
 // live AP, Fatigue, skill usability/affordability, and target state BEFORE promotion or execution.
 F.validatePlanBFollowUpLive <- function( _actor, _fu, _myTile )
@@ -4876,10 +4900,11 @@ F.validatePlanBFollowUpLive <- function( _actor, _fu, _myTile )
     if (_fu == null || _fu.Cmd == null)
         return { Ok = false, Reason = "fu_missing_cmd" };
     local cmd = _fu.Cmd;
+    local killedIdF = ("Step1KilledID" in _fu) ? _fu.Step1KilledID : -1;
     if (_fu.ActorID != _actor.getID()
         || _fu.Round != ::Time.getRound()
         || _fu.WaitSpent != (_actor.isWaitActionSpent() ? 1 : 0)
-        || _fu.VisEnemySig != this.planBVisEnemySig()
+        || !this.planBVisEnemySigMatches(_fu.VisEnemySig, this.planBVisEnemySig(), killedIdF)
         || (_fu.ExpectedX >= 0 && (_myTile.SquareCoords.X != _fu.ExpectedX || _myTile.SquareCoords.Y != _fu.ExpectedY)))
     {
         return { Ok = false, Reason = "fu_state_mismatch" };

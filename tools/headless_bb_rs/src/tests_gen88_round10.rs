@@ -487,6 +487,47 @@ fn test_r10_114_bag_swap_ap_and_fatigue_all_8_receipts() {
             cands2.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_DAZE),
             "#114 per-item reverse: Daze bomb (5 AP) must NOT be blocked by Fire bomb's 9 AP quote"
         );
+
+        // Explicit empty `bagBombCM: []` (new client reporting unswappable bomb at unmodified root):
+        // MUST block `bag:fire_bomb` in candidates AND direct execution (NEVER fall back to legacy formula)!
+        let mut a3 = r10_actor(100, 0, 5, 6);
+        a3["ap"] = json!(9);
+        a3["hasQH"] = json!(true);
+        a3["bombs"] = json!(1 | 64);
+        a3["bagBombs"] = json!(1);
+        a3["bagBombCM"] = json!([]);
+        let (mut st3, ruid3, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a3, foe_near.clone(), foe_mid.clone()], vec![], vec![], 3),
+            10150,
+        )
+        .unwrap();
+        let cands3 = generate_candidates_unpruned_rs(&st3, ruid3);
+        assert!(
+            !cands3.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE),
+            "#114: explicit empty bagBombCM: [] must block unquoted bag:fire_bomb at root"
+        );
+        let foe_t3 = st3.actors[1].tile;
+        assert!(
+            !execute_throw_bomb_rs(&mut st3, ruid3, foe_t3, BOMB_SUB_FIRE),
+            "#114: direct execution must also reject unquoted bag:fire_bomb when bagBombCM is []"
+        );
+
+        // Legacy packet omitting `bagBombCM` completely still falls back to formula cleanly!
+        let mut a4 = r10_actor(100, 0, 5, 6);
+        a4["ap"] = json!(9);
+        a4["hasQH"] = json!(true);
+        a4["bombs"] = json!(1 | 64);
+        a4["bagBombs"] = json!(1);
+        let (st4, ruid4, _) = parse_live_public_json_with_skill_maps(
+            &r10_payload(vec![a4, foe_near.clone(), foe_mid.clone()], vec![], vec![], 3),
+            10151,
+        )
+        .unwrap();
+        let cands4 = generate_candidates_unpruned_rs(&st4, ruid4);
+        assert!(
+            cands4.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE),
+            "#114: legacy packet omitting bagBombCM must keep formula fallback"
+        );
     }
 
     // Squirrel contract for #114: `onlyInBagM` declared BEFORE emitting `bagBombCM` (no shared `bagBombC`).
@@ -910,6 +951,7 @@ fn test_r10_119_followup_resource_telemetry_contract() {
     for key in ["fu_conditional", "fu_req_kill_refund", "fu_exp_base_ap", "fu_exp_ap_deficit", "fu_req_ap", "fu_req_fat"] {
         assert!(bridge.contains(key), "rollout_bridge.js missing #119 field {key}");
     }
+    assert!(micro.contains("F.planBVisEnemySigMatches <-"));
     assert!(micro.contains("F.validatePlanBFollowUpLive <-"));
     assert!(micro.contains("fu_cond_no_kill_refund"));
     assert!(micro.contains("|fu_obs[s1_kill="));
@@ -917,6 +959,7 @@ fn test_r10_119_followup_resource_telemetry_contract() {
     assert!(!micro.contains("act_ref="), "#119: must not emit guessed act_ref");
     assert!(frontline.contains("qFu.BerserkFired <-"));
     assert!(frontline.contains("qFu.Step1Killed <-"));
+    assert!(frontline.contains("qFu.Step1KilledID <-"));
 }
 
 // =============================================================================
@@ -1031,4 +1074,105 @@ fn test_r10_part1_ranged_row2_shoulder_shoot_and_mentor_reachability() {
     assert!(bp.contains("function canEnemyReachBacklineTile("));
     assert!(bp.contains("function hasAdjEngagedFrontAlly("));
     assert!(bp.contains("bDist2 <= 1 && bEnt2 != null && bEnt2.isAlliedWith(_actor)"));
+}
+
+// =============================================================================
+// Round 10c: Ally Pass-Through Pathfinding (`G885_MIR_12` req 100 & `P3_PAL_01` seq 39)
+// =============================================================================
+#[test]
+fn test_r10_ally_passthrough_pathfinding_and_replays() {
+    // 1. Synthetic corridor: mover at (5,6), friendly ally at (6,6), static obstacles at (5,7),(6,7),(5,5),(6,5)
+    //    so the ONLY path to (7,6) goes straight through friendly ally (6,6)!
+    let wall_tiles = vec![
+        json!([5, 7, 0, 0, 1, 0, 0]),
+        json!([6, 7, 0, 0, 1, 0, 0]),
+        json!([5, 5, 0, 0, 1, 0, 0]),
+        json!([6, 5, 0, 0, 1, 0, 0]),
+        json!([7, 7, 0, 0, 1, 0, 0]),
+        json!([7, 5, 0, 0, 1, 0, 0]),
+    ];
+    let mover = r10_actor(100, 0, 5, 6);
+    let ally = r10_actor(101, 0, 6, 6);
+    let far_foe = r10_actor(200, 1, 14, 6);
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![mover.clone(), ally.clone(), far_foe.clone()], wall_tiles.clone(), vec![], 2),
+        10210,
+    )
+    .unwrap();
+    let rg = compute_reachable(&st, ruid, 9);
+    let t_ally = tile_at(&st, 6, 6);
+    let t_dest = tile_at(&st, 7, 6);
+    assert_eq!(
+        (rg.best_ap[t_dest as usize], rg.best_fat[t_dest as usize]),
+        (4, 8),
+        "must walk straight through unengaged ally (6,6) to reach (7,6) in 2 steps (4 AP, 8 Fat)"
+    );
+    assert_eq!(
+        rg.best_ap[t_ally as usize], 999,
+        "occupied ally tile must NEVER be marked as a valid stopping destination in best_ap"
+    );
+    assert!(
+        !rg.reachable[..rg.n_reach].contains(&t_ally),
+        "occupied ally tile must NEVER appear in rg.reachable"
+    );
+
+    // 2. Hostile unit at (6,6) STILL blocks movement completely!
+    let foe_blk = r10_actor(201, 1, 6, 6);
+    let (st_e, ruid_e, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![mover.clone(), foe_blk], wall_tiles.clone(), vec![], 2),
+        10211,
+    )
+    .unwrap();
+    let rg_e = compute_reachable(&st_e, ruid_e, 9);
+    let t_dest_e = tile_at(&st_e, 7, 6) as usize;
+    assert_eq!(rg_e.best_ap[t_dest_e], 999, "must NEVER walk through an enemy unit");
+
+    // 3. Ally at (6,6) pinned in hostile ZoC (enemy at (7,7) unblocked adjacent to (6,6)) CANNOT be walked through!
+    let mut wall_zoc = wall_tiles;
+    wall_zoc.retain(|t| !(t[0] == 7 && t[1] == 7));
+    let foe_pin = r10_actor(202, 1, 7, 7); // adjacent to (6,6) on even x=6? Wait: even x=6 neighbors include (7,6),(7,5),(6,7),(6,5),(5,5),(5,6); place at (7,5) unblocked!
+    wall_zoc.retain(|t| !(t[0] == 7 && t[1] == 5));
+    let mut foe_pin_zoc = foe_pin;
+    foe_pin_zoc["x"] = json!(7);
+    foe_pin_zoc["y"] = json!(5);
+    let (st_z, ruid_z, _) = parse_live_public_json_with_skill_maps(
+        &r10_payload(vec![mover, ally, foe_pin_zoc], wall_zoc, vec![], 2),
+        10212,
+    )
+    .unwrap();
+    let rg_z = compute_reachable(&st_z, ruid_z, 9);
+    let t_dest_z = tile_at(&st_z, 7, 6) as usize;
+    assert_eq!(
+        rg_z.best_ap[t_dest_z], 999,
+        "must NOT pass through an ally standing in enemy ZoC"
+    );
+
+    // 4. Real capture replay #1: G885_MIR_12 req 100 (req_seq=98), actor 17091 (13,16)->(16,17) = 6 AP, 12 Fat!
+    if let Some(rec) = load_diff_req_seq("g885/live_ab/G885_MIR_12/diff.jsonl", 98) {
+        let (st_m, ruid_m, _) =
+            parse_live_public_json_with_skill_maps(&rec["live"].to_string(), 10213).unwrap();
+        let rg_m = compute_reachable(&st_m, ruid_m, 9);
+        let dst = tile_at(&st_m, 16, 17) as usize;
+        assert_eq!(
+            (rg_m.best_ap[dst], rg_m.best_fat[dst]),
+            (6, 12),
+            "G885_MIR_12 req 100 replay must match live 6 AP / 12 Fat via ally pass-through"
+        );
+    }
+
+    // 5. Real capture replay #2: P3_PAL_01_baseline req_seq=39, actor 141675 (12,17)->(12,19) = 4 AP, 8 Fat!
+    if let Some(rec2) = load_diff_req_seq(
+        "g88_fixed_time/phase3/live_ab/P3_PAL_01_baseline_6a629c4/diff.jsonl",
+        39,
+    ) {
+        let (st_p, ruid_p, _) =
+            parse_live_public_json_with_skill_maps(&rec2["live"].to_string(), 10214).unwrap();
+        let rg_p = compute_reachable(&st_p, ruid_p, 9);
+        let dst2 = tile_at(&st_p, 12, 19) as usize;
+        assert_eq!(
+            (rg_p.best_ap[dst2], rg_p.best_fat[dst2]),
+            (4, 8),
+            "P3_PAL_01_baseline seq 39 replay must match live 4 AP / 8 Fat via ally pass-through"
+        );
+    }
 }

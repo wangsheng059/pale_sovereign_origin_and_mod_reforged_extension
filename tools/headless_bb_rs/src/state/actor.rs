@@ -208,6 +208,9 @@ pub struct FlatActor {
     pub bag_net_cost: [i8; 3],
     pub bag_dis_cost: [i8; 3],
     pub bag_bomb_costs: [[i8; 3]; 6],
+    /// `1` when the live client explicitly supplied `bagBombCM` (even if `[]`), distinguishing
+    /// "this bag bomb is currently unswappable/unquoted at root" from a legacy packet omitting quotes.
+    pub has_live_bag_bomb_map: u8,
     /// #117: Bitmask of final client-quoted necro spell fatigue fields (`1=rFat, 2=posFat, 4=rfFat`)
     /// plus captured root fatigue modifier state (`root_necro_fat_sig`, `root_necro_fat_add`).
     pub live_necro_quotes: u8,
@@ -589,6 +592,7 @@ impl Default for FlatActor {
             bag_net_cost: [-1, -1, -1],
             bag_dis_cost: [-1, -1, -1],
             bag_bomb_costs: [[-1, -1, -1]; 6],
+            has_live_bag_bomb_map: 0,
             live_necro_quotes: 0,
             root_necro_fat_sig: 0,
             root_necro_fat_add: 0,

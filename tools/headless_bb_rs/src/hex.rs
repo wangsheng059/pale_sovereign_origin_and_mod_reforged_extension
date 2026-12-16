@@ -240,7 +240,9 @@ pub struct ReachGrid {
     pub n_reach: usize,
 }
 
-/// Fast zero-allocation BFS/Dijkstra reachability (stops expansion on entering hostile ZoC, respecting elevation & Pathfinder).
+/// Fast zero-allocation BFS/Dijkstra reachability: allows passing through unengaged allied units
+/// (matching live Battle Brothers `tactical_navigator`), while never allowing stopping on occupied tiles
+/// and always stopping expansion on entering hostile ZoC; respects elevation, Pathfinder & `level_fat_cost`.
 pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachGrid {
     let mut out = ReachGrid {
         best_ap: [999; MAX_TILES],
@@ -258,8 +260,13 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
 
-    // Small bucket queue (AP costs are 0..12)
-    let mut q = [0usize; 256];
+    // Record visited occupied-ally pass-through tiles so we reset their `best_ap`/`best_fat` back to `999`
+    // before returning, preserving the invariant that `best_ap[t] < 999` iff `t` is empty & reachable.
+    let mut pass_ally_tiles = [0usize; 64];
+    let mut n_pass_ally = 0usize;
+
+    // Small queue (512 entries accommodates re-relaxations through allied pass-through tiles).
+    let mut q = [0usize; 512];
     let mut qh = 0usize;
     let mut qt = 0usize;
     q[qt] = start;
@@ -271,7 +278,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         let u_ap = out.best_ap[u];
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        // Cannot keep walking through hostile ZoC (except from starting tile if we allow ZoC break? No, standard move stops in ZoC!)
+        // Cannot keep walking through hostile ZoC (standard move stops on entering enemy ZoC).
         if u != start && a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, u as i16, a.side) > 0 {
             continue;
         }
@@ -282,9 +289,20 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             let nu = nb as usize;
-            if b.map.static_blocked[nu] != 0 || b.occ_actor[nu] >= 0 {
+            if b.map.static_blocked[nu] != 0 {
                 continue;
             }
+            let occ_id = b.occ_actor[nu];
+            let is_ally_pass = if occ_id >= 0 {
+                let oa = &b.actors[occ_id as usize];
+                if oa.alive() && oa.side == a.side {
+                    true
+                } else {
+                    continue;
+                }
+            } else {
+                false
+            };
             let dl = b.map.levels[nu] - u_lvl;
             if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
                 continue;
@@ -295,21 +313,40 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             if nap > max_ap || nfat > avail_fat {
                 continue;
             }
+            // Cannot stop on an occupied ally tile: require >= 2 AP remaining to step off it,
+            // and disallow passing through an ally pinned in hostile ZoC (unless Banshee pass).
+            if is_ally_pass
+                && (nap + 2 > max_ap
+                    || (a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, nu as i16, a.side) > 0))
+            {
+                continue;
+            }
             if nap < out.best_ap[nu] || (nap == out.best_ap[nu] && nfat < out.best_fat[nu]) {
                 let first_visit = out.best_ap[nu] == 999;
                 out.best_ap[nu] = nap;
                 out.best_fat[nu] = nfat;
                 out.best_steps[nu] = u_st + 1;
-                if first_visit && out.n_reach < 128 {
+                if is_ally_pass {
+                    if first_visit && n_pass_ally < 64 {
+                        pass_ally_tiles[n_pass_ally] = nu;
+                        n_pass_ally += 1;
+                    }
+                } else if first_visit && out.n_reach < 128 {
                     out.reachable[out.n_reach] = nu as i16;
                     out.n_reach += 1;
                 }
-                if qt < 256 {
+                if qt < 512 {
                     q[qt] = nu;
                     qt += 1;
                 }
             }
         }
+    }
+    for i in 0..n_pass_ally {
+        let t = pass_ally_tiles[i];
+        out.best_ap[t] = 999;
+        out.best_fat[t] = 999;
+        out.best_steps[t] = 0;
     }
     out
 }

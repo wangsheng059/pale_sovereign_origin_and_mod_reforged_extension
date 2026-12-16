@@ -148,20 +148,24 @@ foreach (_k, _v in {
             ++expanded;
 
             local curInZoc = (cur.ID != ft.ID) && hasOtherAllyZoc(cur);
+            local curCanStop = (cur.IsEmpty || cur.ID == myCurTileID);
             if (cur.ID != ft.ID)
             {
-                local cd = cur.getDistanceTo(_destTile);
-                if (cd <= 1 && ::Math.abs(cur.Level - _destTile.Level) <= 1)
-                    return true;
-                if (isPole2 && cd <= 2 && ::Math.abs(cur.Level - _destTile.Level) <= 1 && (moveAP - curAP) >= 4)
-                    return true;
+                if (curCanStop)
+                {
+                    local cd = cur.getDistanceTo(_destTile);
+                    if (cd <= 1 && ::Math.abs(cur.Level - _destTile.Level) <= 1)
+                        return true;
+                    if (isPole2 && cd <= 2 && ::Math.abs(cur.Level - _destTile.Level) <= 1 && (moveAP - curAP) >= 4)
+                        return true;
+                }
                 // Entering our frontline ZoC stops further enemy movement past `cur`.
                 if (curInZoc)
                     continue;
             }
 
-            // Orc Charge straight 2-tile leap from unengaged tile
-            if (hasCharge && (moveAP - curAP) >= 4 && !curInZoc && (cur.ID != ft.ID || !startInZoc))
+            // Orc Charge straight 2-tile leap from unengaged empty tile
+            if (hasCharge && curCanStop && (moveAP - curAP) >= 4 && !curInZoc && (cur.ID != ft.ID || !startInZoc))
             {
                 for (local cdir = 0; cdir < 6; ++cdir)
                 {
@@ -183,7 +187,15 @@ foreach (_k, _v in {
                 if (!cur.hasNextTile(dir)) continue;
                 local nb = cur.getNextTile(dir);
                 if (nb.ID == _destTile.ID) continue;
-                if (!nb.IsEmpty && nb.ID != myCurTileID) continue;
+                local nbAllyPass = false;
+                if (!nb.IsEmpty && nb.ID != myCurTileID)
+                {
+                    if (!nb.IsOccupiedByActor) continue;
+                    local nbOcc = nb.getEntity();
+                    if (nbOcc == null || ::MSU.isNull(nbOcc) || !nbOcc.isAlive() || nbOcc.isDying() || !nbOcc.isAlliedWith(_foe))
+                        continue;
+                    nbAllyPass = true;
+                }
                 if (::Math.abs(nb.Level - cur.Level) > maxTrav) continue;
                 local sc = 2;
                 try { sc = apCosts[nb.Type]; } catch (e) { sc = 2; }
@@ -191,6 +203,7 @@ foreach (_k, _v in {
                 if (nb.Level != cur.Level) sc += lvlDiffCost;
                 local nextAP = curAP + sc;
                 if (nextAP > moveAP) continue;
+                if (nbAllyPass && (nextAP + 2 > moveAP || hasOtherAllyZoc(nb))) continue;
                 local remSteps = ((moveAP - nextAP) / 2).tointeger() + (hasCharge ? 1 : 0) + (isPole2 ? 2 : 1);
                 if (nb.getDistanceTo(_destTile) > remSteps) continue;
                 if (!(nb.ID in bestCost) || nextAP < bestCost[nb.ID])

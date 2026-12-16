@@ -3043,9 +3043,11 @@ fn test_mirror_b2_ranged_ttr_stray_physics_and_conditional_ff_penalty() {
 fn test_mirror_b3_b4_blocked_rear_wraparound_and_mopup_no_recover() {
     use serde_json::json;
 
-    // 1. B3: Blocked rear shieldbearer at (3,6) behind two rows of engaged allies at x=4..5,
-    //    facing enemies at (6,6) and (6,5) that have open flank hexes; rear unit has 4 AP (distance 3 ->
-    //    cannot reach direct melee in 4 AP) and MUST get a wrap-around `MOVE_FLANK_KIND (16)` candidate!
+    // 1. B3: Blocked rear shieldbearer at (3,6) behind two rows of allies at x=4..5,
+    //    facing enemies at (6,6), (6,5), (6,7) where the entire front row (5,4..7) is engaged in hostile ZoC
+    //    so even with ally pass-through through unengaged row 4, rear (6 AP) cannot reach direct melee
+    //    and MUST get a wrap-around `MOVE_FLANK_KIND (16)` candidate; whereas if (5,7) is unengaged
+    //    (no enemy at (6,7)), ally pass-through unlocks direct melee engagement at (6,7) adjacent to e1 (6,6).
     let mut rear = align_live_actor(10, 0, 3, 6);
     rear["hasSh"] = json!(true);
     rear["ap"] = json!(6);
@@ -3061,21 +3063,39 @@ fn test_mirror_b3_b4_blocked_rear_wraparound_and_mopup_no_recover() {
     fl5["hasSh"] = json!(true);
     let mut fl6 = align_live_actor(16, 0, 5, 7);
     fl6["hasSh"] = json!(true);
+    let mut fl7 = align_live_actor(17, 0, 5, 4);
+    fl7["hasSh"] = json!(true);
     let e1 = align_live_actor(20, 1, 6, 6);
     let e2 = align_live_actor(21, 1, 6, 5);
-    let (mut st_wrap, r_wrap, _) = align_parse_live(vec![rear, fl1, fl2, fl3, fl4, fl5, fl6, e1, e2], 89760);
+    let e3 = align_live_actor(22, 1, 6, 7);
+    let (mut st_wrap, r_wrap, _) = align_parse_live(
+        vec![rear.clone(), fl1.clone(), fl2.clone(), fl3.clone(), fl4.clone(), fl5.clone(), fl6.clone(), fl7, e1.clone(), e2.clone(), e3],
+        89760,
+    );
     st_wrap.round = 3;
     let c_wrap = generate_candidates_rs(&st_wrap, r_wrap, 32);
-    let cur_d = st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[7].tile)
-        .min(st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[8].tile));
+    let cur_d = st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[8].tile)
+        .min(st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[9].tile))
+        .min(st_wrap.map.tile_dist(st_wrap.actors[r_wrap].tile, st_wrap.actors[10].tile));
     let has_wrap = c_wrap.iter().any(|c| {
         c.kind == 16 && {
-            let nd = st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[7].tile)
-                .min(st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[8].tile));
+            let nd = st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[8].tile)
+                .min(st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[9].tile))
+                .min(st_wrap.map.tile_dist(c.dest_tile, st_wrap.actors[10].tile));
             nd < cur_d
         }
     });
     assert!(has_wrap, "Blocked rear shieldbearer must receive wrap-around MOVE_FLANK_KIND (16) candidate (cur_d={cur_d})");
+
+    // When (5,7) is unengaged (no e3 at (6,7)), ally pass-through through (4,7)->(5,7) directly reaches (6,7) adjacent to e1 (6,6).
+    let (mut st_pass, r_pass, _) = align_parse_live(vec![rear, fl1, fl2, fl3, fl4, fl5, fl6, e1, e2], 89760);
+    st_pass.round = 3;
+    let c_pass = generate_candidates_rs(&st_pass, r_pass, 32);
+    assert!(
+        c_pass.iter().any(|c| c.kind == MOVE_ENGAGE_KIND
+            && st_pass.map.tile_dist(c.dest_tile, st_pass.actors[7].tile) == 1),
+        "With unengaged allies at (4,7) and (5,7), ally pass-through must directly reach melee engagement adjacent to e1 (6,6)"
+    );
 
     // 2. B4: Overwhelming endgame mop-up (Round 8, 6 allies vs 1 distant active enemy at d=6, fat=25/55 -> fat_rem=30):
     //    - `generate_candidates_rs(..., 32)` suppresses `RECOVER (19)` and emits full-AP chase `MOVE_ENGAGE_KIND (46)`!

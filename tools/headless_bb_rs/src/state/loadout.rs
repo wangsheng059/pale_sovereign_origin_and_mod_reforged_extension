@@ -1147,6 +1147,11 @@ impl FlatActor {
                 let fat = if self.uses_fatigue() { i16::from(q[2]) } else { 0 };
                 return (sw, ap, fat);
             }
+            // Explicit `bagBombCM` present on new client packet: an omitted subtype means the bomb
+            // is currently unswappable/unaffordable at unmodified root (never fall back to legacy formula).
+            if self.has_live_bag_bomb_map != 0 {
+                return (99, 99, 99);
+            }
         }
         let sw_ap = crate::combat::quick_hands_swap_ap(self, false, false);
         let def_fat = if sub == BOMB_SUB_GRAVE_CHILL && (self.perks & PERK_MAST_THROWING) != 0 {
