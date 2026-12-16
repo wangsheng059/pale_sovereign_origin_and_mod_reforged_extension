@@ -332,6 +332,10 @@ def _compute_losses_gen87(
     sym_mult: float = 1.6,
     z_blend: float = 0.30,
     precontact_boost: float = 0.45,
+    val_rank_weight: float = 0.0,
+    val_rank_beta: float = 6.0,
+    val_rank_delta: float = 0.03,
+    val_rank_contested_mult: float = 2.0,
 ):
     """Gen 87 Joint Loss supporting Single-Head (`G79I`), Scheme 1 (`G87H`), and Scheme 1+2 (`MoE Value + G87H`)."""
     import torch
@@ -551,13 +555,53 @@ def _compute_losses_gen87(
         + 0.55 * (0.60 * bce_frac_pre + 0.40 * bce_frac_post)
     )
 
+    # Explicit Value-Head Pairwise Ranking Loss on 1B afterstate value predictions `v_pred_pad [B_nd, K_max]`
+    # Verified sign convention: higher `v_1b_f[post_n]` corresponds to higher `q_pad` (acting side's perspective).
+    vr_w = float(val_rank_weight)
+
+    def _calc_val_rank_loss():
+        v_pred_pad = v_1b_f[post_n]  # [B_nd, K_max] in [-1, 1]
+        dv = v_pred_pad.unsqueeze(2) - v_pred_pad.unsqueeze(1)
+        p_win_root = aux6_pre_t[:, 0]
+        is_con_pwin = (p_win_root >= 0.25) & (p_win_root <= 0.75)
+        vrank_node_w = torch.where(
+            is_con_pwin,
+            torch.full_like(p_win_root, float(val_rank_contested_mult)),
+            torch.ones_like(p_win_root),
+        )
+        dq_min_vrank = float(val_rank_delta) * 350.0
+        vrank_valid = (
+            k_mask.unsqueeze(2)
+            & k_mask.unsqueeze(1)
+            & (dq >= dq_min_vrank)
+            & (dq > 0.0)
+            & (se_i < 40.0)
+            & (se_j < 40.0)
+            & (z_snr >= PAIR_MIN_SNR_Z)
+        )
+        if vrank_valid.any():
+            w_vrank = vrank_valid.float() * vrank_node_w.view(-1, 1, 1)
+            margin_term = -float(val_rank_beta) * dv * torch.sign(dq)
+            l_vrank_mat = torch.where(vrank_valid, F.softplus(margin_term), torch.zeros_like(dv))
+            return (w_vrank * l_vrank_mat).sum() / (w_vrank.sum() + 1e-6)
+        return v_pred_pad.sum() * 0.0
+
+    if vr_w > 0.0:
+        loss_vrank = _calc_val_rank_loss()
+    else:
+        with torch.no_grad():
+            loss_vrank = _calc_val_rank_loss()
+
     loss_tot = 1.00 * loss_kl + 2.30 * loss_pair + float(val_weight) * loss_val + float(aux_weight) * loss_aux6
+    if vr_w > 0.0:
+        loss_tot = loss_tot + vr_w * loss_vrank
     return loss_tot, {
         "tot": float(loss_tot.item()),
         "kl": float(loss_kl.item()),
         "pair": float(loss_pair.item()),
         "val": float(loss_val.item()),
         "aux": float(loss_aux6.item()),
+        "vrank": float(loss_vrank.item()),
         "sym_v": float(v_sym_pen.item()),
         "sym_3w": float(sym3_logit_pen.item()),
     }
@@ -570,6 +614,10 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
 
     model.eval()
     pair10_ok = pair10_tot = pair10_con_ok = pair10_con_tot = 0.0
+    pair10_con_pwin_ok = pair10_con_pwin_tot = 0.0
+    val_pair10_ok = val_pair10_tot = 0.0
+    val_pair10_con_pwin_ok = val_pair10_con_pwin_tot = 0.0
+    n_con_pwin_nodes = 0
     pair_open_ok = pair_open_tot = 0.0
     pair_snr_ok = pair_snr_tot = 0.0
     top1_gain = oracle_gain = 0.0
@@ -613,6 +661,7 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
             g_open_np = g_open.float().cpu().numpy()
             v_pre_2b = v_2b_all[pre_n].float().cpu().numpy()
             v_pre_1b = v_1b_all[pre_n].float().cpu().numpy()
+            v_post_1b_np = v_1b_all[post_n].float().cpu().numpy()
             ax1_pre = aux_1b_all[pre_n].float().cpu().numpy()
             ax1_sw = aux_1b_sw.float().cpu().numpy()
             ax_tgt_pre = batch["aux6_pre"].float().cpu().numpy()
@@ -645,6 +694,11 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
                 top1_gain += float(qs[int(np.argmax(sc))] - qs[0])
                 oracle_gain += float(qs[int(np.argmax(qs))] - qs[0])
                 is_con = abs(float(qsym[0])) <= CONTESTED_Q_MAX
+                p_win_root = float(ax_tgt_pre[bi, 0])
+                is_con_pwin = (0.25 <= p_win_root <= 0.75)
+                if is_con_pwin:
+                    n_con_pwin_nodes += 1
+                vp = v_post_1b_np[bi, :k]
                 ses = r.get("se")
                 for a in range(k):
                     for b_i in range(k):
@@ -653,6 +707,9 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
                             pair10_tot += 1.0
                             ok = 1.0 if sc[a] > sc[b_i] else (0.5 if sc[a] == sc[b_i] else 0.0)
                             pair10_ok += ok
+                            v_ok = 1.0 if vp[a] > vp[b_i] else (0.5 if vp[a] == vp[b_i] else 0.0)
+                            val_pair10_tot += 1.0
+                            val_pair10_ok += v_ok
                             if is_open:
                                 pair_open_tot += 1.0
                                 pair_open_ok += ok
@@ -664,6 +721,11 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
                             if is_con:
                                 pair10_con_tot += 1.0
                                 pair10_con_ok += ok
+                            if is_con_pwin:
+                                pair10_con_pwin_tot += 1.0
+                                pair10_con_pwin_ok += ok
+                                val_pair10_con_pwin_tot += 1.0
+                                val_pair10_con_pwin_ok += v_ok
                             if 0 <= eco < 4:
                                 eco_p10_tot[eco] += 1.0
                                 eco_p10_ok[eco] += ok
@@ -672,6 +734,11 @@ def _evaluate_val_v5_g87(model, recs: List[Dict[str, object]], device, microbatc
     return {
         "pair_auc_10": 100.0 * pair10_ok / max(1.0, pair10_tot),
         "pair_auc_10_contested": 100.0 * pair10_con_ok / max(1.0, pair10_con_tot),
+        "pair_auc_10_contested_pwin": 100.0 * pair10_con_pwin_ok / max(1.0, pair10_con_pwin_tot),
+        "n_contested_pwin_nodes": int(n_con_pwin_nodes),
+        "n_contested_pwin_pairs": int(pair10_con_pwin_tot),
+        "val_pair_auc_10": 100.0 * val_pair10_ok / max(1.0, val_pair10_tot),
+        "val_pair_auc_10_contested_pwin": 100.0 * val_pair10_con_pwin_ok / max(1.0, val_pair10_con_pwin_tot),
         "pair_auc_open": 100.0 * pair_open_ok / max(1.0, pair_open_tot),
         "pair_auc_snr": 100.0 * pair_snr_ok / max(1.0, pair_snr_tot),
         "pale_auc_10": 100.0 * eco_p10_ok[0] / max(1.0, eco_p10_tot[0]),

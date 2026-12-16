@@ -131,6 +131,7 @@ def _export_and_check_g88(model, ckpt: dict, val64_recs: list, device, ckpt_out:
         )
 
     export_afterstate_gen79_to_onnx(model, onnx_out, head_out, head_magic="G88H")
+    model.to(device)
     bm = ckpt["val64_metrics"]
     n_params = int(ckpt.get("n_params", sum(p.numel() for p in model.parameters())))
     print(
@@ -138,8 +139,10 @@ def _export_and_check_g88(model, ckpt: dict, val64_recs: list, device, ckpt_out:
         f"Params={n_params:,} ({n_params/1e6:.2f}M) | L={model.n_layers} F_ENT={model.f_ent} | dual_head={model.use_dual_policy_head}(G88H) moe_val={model.use_moe_val_head}\n"
         f"Exact PyTorch 2B: |V++V-|={anti_err:.2e}, |P3_swap|={sym3_2b_err:.2e}\n"
         f"Unbiased CRN64_G88: PairAUC={bm['pair_auc_10']:.2f}% (Open={bm.get('pair_auc_open', 0.0):.2f}%, "
-        f"Contested={bm['pair_auc_10_contested']:.2f}%, SNR={bm['pair_auc_snr']:.2f}%, Mirror={bm.get('mirror_auc_10', 0.0):.2f}%)\n"
-        f"  ValMAE={bm['val_mae']:.4f} (1B={bm['val_mae_1b']:.4f}) | 1B-vs-2B MAE={bm['mae_1b_vs_2b']:.4f} | "
+        f"Contested={bm['pair_auc_10_contested']:.2f}%, ConPwin={bm.get('pair_auc_10_contested_pwin', 0.0):.2f}%, "
+        f"SNR={bm['pair_auc_snr']:.2f}%, Mirror={bm.get('mirror_auc_10', 0.0):.2f}%)\n"
+        f"  ValPAUC={bm.get('val_pair_auc_10', 0.0):.2f}% (ConPwin={bm.get('val_pair_auc_10_contested_pwin', 0.0):.2f}%) | "
+        f"ValMAE={bm['val_mae']:.4f} (1B={bm['val_mae_1b']:.4f}) | 1B-vs-2B MAE={bm['mae_1b_vs_2b']:.4f} | "
         f"P3_MAE={bm['p3_mae']:.4f} | Sym3_1B_MAE={bm['sym3_1b_mae']:.4f}\n"
         f"Exported: {ckpt_out.name} | {onnx_out.name} ({_sha256_file(onnx_out)[:12]}) | {head_out.name} ({_sha256_file(head_out)[:12]})",
         flush=True,
@@ -161,7 +164,8 @@ def train_and_export_g88(args) -> None:
     print(
         f"[Train Gen88 Pure-PyTorch] Device={device} ({torch.cuda.get_device_name(0) if device.type == 'cuda' else 'CPU'}) "
         f"| L={args.n_layers} F_ENT=60 dual_head={args.dual_policy_head} moe_val={args.moe_val_head} "
-        f"cold_start_head={args.cold_start_head} freeze_mid_frac={args.freeze_mid_frac:.2f}",
+        f"cold_start_head={args.cold_start_head} freeze_mid_frac={args.freeze_mid_frac:.2f} "
+        f"val_rank=(w={args.val_rank_weight:.2f}, beta={args.val_rank_beta:.1f}, delta={args.val_rank_delta:.3f}, cmult={args.val_rank_contested_mult:.1f})",
         flush=True,
     )
 
@@ -172,11 +176,16 @@ def train_and_export_g88(args) -> None:
     assert val64_path.exists(), f"Missing {val64_path}"
     val64_recs = unpack_afterstate_binary(zlib.decompress(val64_path.read_bytes()))
     print(f"[Val Primary] {val64_path.name}: {len(val64_recs):,} nodes | {_summarize_shard_v5(val64_recs)}", flush=True)
+    val2_path = pathlib.Path(args.val_zbin_2) if args.val_zbin_2 and pathlib.Path(args.val_zbin_2).exists() else None
     val2_recs = None
-    if args.val_zbin_2 and pathlib.Path(args.val_zbin_2).exists():
-        v2p = pathlib.Path(args.val_zbin_2)
-        val2_recs = unpack_afterstate_binary(zlib.decompress(v2p.read_bytes()))
-        print(f"[Val Secondary] {v2p.name}: {len(val2_recs):,} nodes | {_summarize_shard_v5(val2_recs)}", flush=True)
+    if val2_path is not None:
+        val2_recs = unpack_afterstate_binary(zlib.decompress(val2_path.read_bytes()))
+        print(f"[Val Secondary] {val2_path.name}: {len(val2_recs):,} nodes | {_summarize_shard_v5(val2_recs)}", flush=True)
+    val3_path = pathlib.Path(args.val_zbin_3) if args.val_zbin_3 and pathlib.Path(args.val_zbin_3).exists() else None
+    val3_recs = None
+    if val3_path is not None:
+        val3_recs = unpack_afterstate_binary(zlib.decompress(val3_path.read_bytes()))
+        print(f"[Val Tertiary] {val3_path.name}: {len(val3_recs):,} nodes | {_summarize_shard_v5(val3_recs)}", flush=True)
 
     cfg = {
         "d_model": 320,
@@ -208,7 +217,9 @@ def train_and_export_g88(args) -> None:
     init_m = _evaluate_val_v5_g87(model, val64_recs, device, microbatch=48)
     print(
         f"[Init Eval Primary] CRN64={init_m['pair_auc_10']:.2f}%(open={init_m['pair_auc_open']:.2f}% "
-        f"con={init_m['pair_auc_10_contested']:.2f}% snr={init_m['pair_auc_snr']:.2f}% M={init_m['mirror_auc_10']:.1f}%) "
+        f"con={init_m['pair_auc_10_contested']:.2f}% conPwin={init_m['pair_auc_10_contested_pwin']:.2f}% "
+        f"snr={init_m['pair_auc_snr']:.2f}% M={init_m['mirror_auc_10']:.1f}%) "
+        f"ValPAUC={init_m['val_pair_auc_10']:.2f}%(pwin={init_m['val_pair_auc_10_contested_pwin']:.2f}%) "
         f"Top1={init_m['top1_gain']:+.2f}/{init_m['oracle_gain']:+.2f} "
         f"ValMAE={init_m['val_mae']:.4f} 1B2B={init_m['mae_1b_vs_2b']:.4f} P3MAE={init_m['p3_mae']:.4f}",
         flush=True,
@@ -217,9 +228,20 @@ def train_and_export_g88(args) -> None:
         init_m2 = _evaluate_val_v5_g87(model, val2_recs, device, microbatch=48)
         print(
             f"[Init Eval Secondary] CRN64={init_m2['pair_auc_10']:.2f}%(open={init_m2['pair_auc_open']:.2f}% "
-            f"con={init_m2['pair_auc_10_contested']:.2f}% M={init_m2['mirror_auc_10']:.1f}%) "
+            f"con={init_m2['pair_auc_10_contested']:.2f}% conPwin={init_m2['pair_auc_10_contested_pwin']:.2f}% "
+            f"M={init_m2['mirror_auc_10']:.1f}%) ValPAUC={init_m2['val_pair_auc_10']:.2f}% "
             f"Top1={init_m2['top1_gain']:+.2f}/{init_m2['oracle_gain']:+.2f} "
             f"ValMAE={init_m2['val_mae']:.4f} 1B2B={init_m2['mae_1b_vs_2b']:.4f}",
+            flush=True,
+        )
+    if val3_recs is not None:
+        init_m3 = _evaluate_val_v5_g87(model, val3_recs, device, microbatch=48)
+        print(
+            f"[Init Eval Tertiary] CRN64={init_m3['pair_auc_10']:.2f}%(open={init_m3['pair_auc_open']:.2f}% "
+            f"con={init_m3['pair_auc_10_contested']:.2f}% conPwin={init_m3['pair_auc_10_contested_pwin']:.2f}% "
+            f"M={init_m3['mirror_auc_10']:.1f}%) ValPAUC={init_m3['val_pair_auc_10']:.2f}% "
+            f"Top1={init_m3['top1_gain']:+.2f}/{init_m3['oracle_gain']:+.2f} "
+            f"ValMAE={init_m3['val_mae']:.4f} 1B2B={init_m3['mae_1b_vs_2b']:.4f}",
             flush=True,
         )
 
@@ -333,7 +355,7 @@ def train_and_export_g88(args) -> None:
         th = threading.Thread(target=_prefetch, args=(order,), daemon=True)
         th.start()
 
-        loss_acc = {"tot": 0.0, "kl": 0.0, "pair": 0.0, "val": 0.0, "aux": 0.0}
+        loss_acc = {"tot": 0.0, "kl": 0.0, "pair": 0.0, "val": 0.0, "aux": 0.0, "vrank": 0.0}
         loss_cnt = 0
         ep_nodes = 0
         ep_states = 0
@@ -376,6 +398,10 @@ def train_and_export_g88(args) -> None:
                         sym_mult=args.sym_mult,
                         z_blend=cur_zb,
                         precontact_boost=args.precontact_boost,
+                        val_rank_weight=args.val_rank_weight,
+                        val_rank_beta=args.val_rank_beta,
+                        val_rank_delta=args.val_rank_delta,
+                        val_rank_contested_mult=args.val_rank_contested_mult,
                     )
                     (loss * (float(len(ch)) / float(n_sub * args.grad_accum))).backward()
                     ep_nodes += len(ch)
@@ -421,19 +447,35 @@ def train_and_export_g88(args) -> None:
         print(
             f"[G88 Ep {ep:02d}/{args.epochs:02d} {ep_dt:5.1f}s zb={ep_zb:.2f} | nd={ep_nodes:,} st={ep_states:,} VRAM={peak_vram_gb:.2f}GB lr={cur_lr:.2e}] "
             f"L={loss_acc['tot']/max(1,loss_cnt):.3f}(kl={loss_acc['kl']/max(1,loss_cnt):.3f} pr={loss_acc['pair']/max(1,loss_cnt):.3f} "
-            f"v={loss_acc['val']/max(1,loss_cnt):.3f} ax={loss_acc['aux']/max(1,loss_cnt):.3f}) | "
-            f"CRN64={v64['pair_auc_10']:.2f}%(open={v64['pair_auc_open']:.2f}% con={v64['pair_auc_10_contested']:.2f}% snr={v64['pair_auc_snr']:.2f}% "
+            f"v={loss_acc['val']/max(1,loss_cnt):.3f} ax={loss_acc['aux']/max(1,loss_cnt):.3f} l_vrank={loss_acc['vrank']/max(1,loss_cnt):.3f}) | "
+            f"CRN64={v64['pair_auc_10']:.2f}%(open={v64['pair_auc_open']:.2f}% con={v64['pair_auc_10_contested']:.2f}% "
+            f"conPwin={v64['pair_auc_10_contested_pwin']:.2f}% snr={v64['pair_auc_snr']:.2f}% "
             f"P={v64['pale_auc_10']:.1f}% L={v64['liv_auc_10']:.1f}% B={v64['beast_auc_10']:.1f}% M={v64['mirror_auc_10']:.1f}%) "
+            f"ValPAUC={v64['val_pair_auc_10']:.2f}%(pwin={v64['val_pair_auc_10_contested_pwin']:.2f}%) "
             f"Top1={v64['top1_gain']:+.2f}/{v64['oracle_gain']:+.2f} "
             f"ValMAE={v64['val_mae']:.4f} 1B2B={v64['mae_1b_vs_2b']:.4f} P3={v64['p3_mae']:.4f} Sym3={v64['sym3_1b_mae']:.4f}",
             flush=True,
         )
+        v64_2 = None
         if val2_recs is not None:
             v64_2 = _evaluate_val_v5_g87(model, val2_recs, device, microbatch=48)
             print(
                 f"  [Val2 Ep {ep:02d}] CRN64={v64_2['pair_auc_10']:.2f}%(con={v64_2['pair_auc_10_contested']:.2f}% "
-                f"M={v64_2['mirror_auc_10']:.1f}%) Top1={v64_2['top1_gain']:+.2f}/{v64_2['oracle_gain']:+.2f} "
+                f"conPwin={v64_2['pair_auc_10_contested_pwin']:.2f}% M={v64_2['mirror_auc_10']:.1f}%) "
+                f"ValPAUC={v64_2['val_pair_auc_10']:.2f}%(pwin={v64_2['val_pair_auc_10_contested_pwin']:.2f}%) "
+                f"Top1={v64_2['top1_gain']:+.2f}/{v64_2['oracle_gain']:+.2f} "
                 f"ValMAE={v64_2['val_mae']:.4f} 1B2B={v64_2['mae_1b_vs_2b']:.4f}",
+                flush=True,
+            )
+        v64_3 = None
+        if val3_recs is not None:
+            v64_3 = _evaluate_val_v5_g87(model, val3_recs, device, microbatch=48)
+            print(
+                f"  [Val3 Ep {ep:02d}] CRN64={v64_3['pair_auc_10']:.2f}%(con={v64_3['pair_auc_10_contested']:.2f}% "
+                f"conPwin={v64_3['pair_auc_10_contested_pwin']:.2f}% M={v64_3['mirror_auc_10']:.1f}%) "
+                f"ValPAUC={v64_3['val_pair_auc_10']:.2f}%(pwin={v64_3['val_pair_auc_10_contested_pwin']:.2f}%) "
+                f"Top1={v64_3['top1_gain']:+.2f}/{v64_3['oracle_gain']:+.2f} "
+                f"ValMAE={v64_3['val_mae']:.4f} 1B2B={v64_3['mae_1b_vs_2b']:.4f}",
                 flush=True,
             )
 
@@ -535,11 +577,21 @@ def train_and_export_g88(args) -> None:
         )
 
     _export_and_check_g88(model, ckpt, val64_recs, device, ckpt_out, onnx_out, head_out)
+    if args.pt_ref_out:
+        out_json = {"ckpt": str(ckpt_out), val64_path.name: ckpt["val64_metrics"]}
+        if val2_recs is not None and val2_path is not None:
+            out_json[val2_path.name] = _evaluate_val_v5_g87(model, val2_recs, device, microbatch=48)
+        if val3_recs is not None and val3_path is not None:
+            out_json[val3_path.name] = _evaluate_val_v5_g87(model, val3_recs, device, microbatch=48)
+        ref_out_p = pathlib.Path(args.pt_ref_out)
+        ref_out_p.parent.mkdir(parents=True, exist_ok=True)
+        ref_out_p.write_text(json.dumps(out_json, indent=2), encoding="utf-8")
+        print(f"[Train Triple-Val Summary] Saved {len(out_json)-1} val dict(s) -> {ref_out_p}", flush=True)
     print(f"Total training wall: {(time.perf_counter()-t_train0)/60.0:.1f} min", flush=True)
 
 
 def run_soup_g88(args) -> None:
-    """Uniform or greedy Model Soup over Gen 88 EI-2/3/4 checkpoints + CRN64_G88 eval + ONNX/Head export."""
+    """Uniform or greedy Model Soup over Gen 88 / Gen 89 checkpoints + triple-val CRN64 eval + ONNX/Head export."""
     import torch
     from tools.headless_bb.ml.ranker_net import build_gen88_afterstate, unpack_afterstate_binary
 
@@ -554,10 +606,12 @@ def run_soup_g88(args) -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_gen88_afterstate(dropout=0.0, n_layers=n_layers, use_dual_policy_head=dual_p, use_moe_val_head=moe_v).to(device)
     assert args.val_zbin
-    val64_recs = unpack_afterstate_binary(zlib.decompress(pathlib.Path(args.val_zbin).read_bytes()))
-    val2_recs = None
-    if args.val_zbin_2 and pathlib.Path(args.val_zbin_2).exists():
-        val2_recs = unpack_afterstate_binary(zlib.decompress(pathlib.Path(args.val_zbin_2).read_bytes()))
+    val1_path = pathlib.Path(args.val_zbin)
+    val64_recs = unpack_afterstate_binary(zlib.decompress(val1_path.read_bytes()))
+    val2_path = pathlib.Path(args.val_zbin_2) if args.val_zbin_2 and pathlib.Path(args.val_zbin_2).exists() else None
+    val2_recs = unpack_afterstate_binary(zlib.decompress(val2_path.read_bytes())) if val2_path is not None else None
+    val3_path = pathlib.Path(args.val_zbin_3) if args.val_zbin_3 and pathlib.Path(args.val_zbin_3).exists() else None
+    val3_recs = unpack_afterstate_binary(zlib.decompress(val3_path.read_bytes())) if val3_path is not None else None
 
     def _avg_sd(weights):
         ws = [float(x) for x in weights]
@@ -581,11 +635,11 @@ def run_soup_g88(args) -> None:
     if args.soup_weights:
         cand_weights = [[float(x) for x in args.soup_weights.split(",")]]
     else:
-        # Compare uniform soup, recency-weighted soup, anti-regression anchored soup, and pure latest/anchor
+        # Compare uniform soup, recency-weighted soup, anti-regression anchored soup, and individual checkpoints
         m_n = len(ckpts)
-        cand_weights = [[1.0] * m_n]
+        raw_cands: List[List[float]] = [[1.0] * m_n]
         if m_n == 4:
-            cand_weights.extend([
+            raw_cands.extend([
                 [0.15, 0.15, 0.30, 0.40],
                 [0.10, 0.20, 0.30, 0.40],
                 [0.10, 0.15, 0.25, 0.50],
@@ -594,41 +648,116 @@ def run_soup_g88(args) -> None:
                 [1.0, 0.0, 0.0, 0.0],
             ])
         elif m_n == 3:
-            cand_weights.extend([
-                [0.20, 0.35, 0.45],
-                [0.15, 0.30, 0.55],
-                [0.0, 0.40, 0.60],
+            # Gen 89 [Anchor0, EI1, EI2] comprehensive soup grid
+            raw_cands.extend([
+                [0.20, 0.30, 0.50],
+                [0.30, 0.25, 0.45],
+                [0.40, 0.20, 0.40],
+                [0.50, 0.20, 0.30],
+                [0.15, 0.35, 0.50],
+                [0.35, 0.35, 0.30],
+                [0.0, 0.35, 0.65],
                 [0.0, 0.0, 1.0],
+                [0.0, 1.0, 0.0],
                 [1.0, 0.0, 0.0],
             ])
         elif m_n == 2:
-            cand_weights.extend([[0.35, 0.65], [0.25, 0.75], [0.0, 1.0], [1.0, 0.0]])
+            # Gen 89 [Anchor0, EI1] soup grid
+            raw_cands.extend([
+                [0.25, 0.75],
+                [0.35, 0.65],
+                [0.50, 0.50],
+                [0.65, 0.35],
+                [0.0, 1.0],
+                [1.0, 0.0],
+            ])
+        # Deduplicate normalized weight vectors while preserving order
+        seen_w = set()
+        cand_weights = []
+        for cw in raw_cands:
+            s = sum(float(x) for x in cw)
+            wn = tuple(round(float(x) / max(1e-12, s), 6) for x in cw)
+            if wn not in seen_w:
+                seen_w.add(wn)
+                cand_weights.append(cw)
 
-    best_sel = -1e9
+    min_con_floor = float(args.min_contested_auc or 0.0)
+    best_key = (-1, -1e9)
     best_sd = None
     best_w = None
     best_v64 = None
+    best_val_all: Dict[str, Dict[str, float]] = {}
+    best_meets_floor = False
+
     for cw in cand_weights:
         sd_c, w_norm = _avg_sd(cw)
         model.load_state_dict(sd_c)
         v64 = _evaluate_val_v5_g87(model, val64_recs, device, microbatch=48)
-        sc = _score_m(v64)
+        sc1 = _score_m(v64)
+        cur_val_all: Dict[str, Dict[str, float]] = {val1_path.name: v64}
         extra_s = ""
-        if val2_recs is not None:
+        v64_2 = None
+        v64_3 = None
+        if val2_recs is not None and val2_path is not None:
             v64_2 = _evaluate_val_v5_g87(model, val2_recs, device, microbatch=48)
-            sc = 0.65 * sc + 0.35 * _score_m(v64_2)
-            extra_s = f" | Val2: CRN64={v64_2['pair_auc_10']:.2f}% ValMAE={v64_2['val_mae']:.4f}"
+            cur_val_all[val2_path.name] = v64_2
+            extra_s += (
+                f" | Val2: CRN64={v64_2['pair_auc_10']:.2f}% ConPwin={v64_2['pair_auc_10_contested_pwin']:.2f}% "
+                f"ValMAE={v64_2['val_mae']:.4f}"
+            )
+        if val3_recs is not None and val3_path is not None:
+            v64_3 = _evaluate_val_v5_g87(model, val3_recs, device, microbatch=48)
+            cur_val_all[val3_path.name] = v64_3
+            extra_s += (
+                f" | Val3: CRN64={v64_3['pair_auc_10']:.2f}% ConPwin={v64_3['pair_auc_10_contested_pwin']:.2f}% "
+                f"ValMAE={v64_3['val_mae']:.4f}"
+            )
+
+        if v64_2 is not None and v64_3 is not None:
+            sc = 0.50 * sc1 + 0.30 * _score_m(v64_2) + 0.20 * _score_m(v64_3)
+        elif v64_2 is not None:
+            sc = 0.65 * sc1 + 0.35 * _score_m(v64_2)
+        elif v64_3 is not None:
+            sc = 0.65 * sc1 + 0.35 * _score_m(v64_3)
+        else:
+            sc = sc1
+
+        if min_con_floor > 0.0:
+            if int(v64.get("n_contested_pwin_pairs", 0)) > 0:
+                meets_floor = (
+                    float(v64["pair_auc_10_contested_pwin"]) >= min_con_floor
+                    and float(v64["pair_auc_10_contested"]) >= min_con_floor
+                )
+            else:
+                meets_floor = float(v64["pair_auc_10_contested"]) >= min_con_floor
+            floor_s = f" floor>={min_con_floor:.1f}%:{'OK' if meets_floor else 'MISS'}"
+        else:
+            meets_floor = True
+            floor_s = ""
+
         print(
             f"  [Soup cand w={[round(x,2) for x in w_norm]}] CRN64={v64['pair_auc_10']:.2f}% "
-            f"Con={v64['pair_auc_10_contested']:.2f}% M={v64['mirror_auc_10']:.1f}% Top1={v64['top1_gain']:+.2f} "
-            f"ValMAE={v64['val_mae']:.4f} 1B2B={v64['mae_1b_vs_2b']:.4f}{extra_s} score={sc:.3f}",
+            f"Con={v64['pair_auc_10_contested']:.2f}% ConPwin={v64['pair_auc_10_contested_pwin']:.2f}% "
+            f"ValPAUC={v64['val_pair_auc_10']:.2f}%(pwin={v64['val_pair_auc_10_contested_pwin']:.2f}%) "
+            f"M={v64['mirror_auc_10']:.1f}% Top1={v64['top1_gain']:+.2f} "
+            f"ValMAE={v64['val_mae']:.4f} 1B2B={v64['mae_1b_vs_2b']:.4f}{extra_s}{floor_s} score={sc:.3f}",
             flush=True,
         )
-        if sc > best_sel:
-            best_sel = sc
+        cand_key = (1 if meets_floor else 0, sc)
+        if cand_key > best_key:
+            best_key = cand_key
             best_sd = sd_c
             best_w = w_norm
             best_v64 = v64
+            best_val_all = cur_val_all
+            best_meets_floor = meets_floor
+
+    if min_con_floor > 0.0 and not best_meets_floor:
+        print(
+            f"[Model Soup G88] WARNING: No soup candidate met --min-contested-auc={min_con_floor:.2f}%; "
+            f"falling back to highest composite score.",
+            flush=True,
+        )
 
     ckpt_out = pathlib.Path(args.out_ckpt)
     onnx_out = pathlib.Path(args.out_onnx)
@@ -641,13 +770,33 @@ def run_soup_g88(args) -> None:
         "cfg": cfg,
         "soup_sources": [p.name for p in paths],
         "soup_weights": best_w,
+        "min_contested_auc": min_con_floor,
+        "meets_contested_floor": best_meets_floor,
         "state_dict": best_sd,
         "val64_metrics": best_v64,
+        "val_metrics_all": best_val_all,
         "n_params": sum(p.numel() for p in model.parameters()),
     }
     torch.save(soup_ckpt, ckpt_out)
-    print(f"[Model Soup G88] Selected w={[round(x,3) for x in best_w]} from {[p.name for p in paths]}", flush=True)
+    print(
+        f"[Model Soup G88] Selected w={[round(x,3) for x in best_w]} from {[p.name for p in paths]} "
+        f"(meets_floor={best_meets_floor}, score={best_key[1]:.3f})",
+        flush=True,
+    )
     _export_and_check_g88(model, soup_ckpt, val64_recs, device, ckpt_out, onnx_out, head_out)
+    if args.pt_ref_out:
+        out_json = {
+            "ckpt": str(ckpt_out),
+            "soup_sources": [p.name for p in paths],
+            "soup_weights": best_w,
+            "min_contested_auc": min_con_floor,
+            "meets_contested_floor": best_meets_floor,
+        }
+        out_json.update(best_val_all)
+        ref_out_p = pathlib.Path(args.pt_ref_out)
+        ref_out_p.parent.mkdir(parents=True, exist_ok=True)
+        ref_out_p.write_text(json.dumps(out_json, indent=2), encoding="utf-8")
+        print(f"[Model Soup Triple-Val Summary] Saved {len(best_val_all)} val dict(s) -> {ref_out_p}", flush=True)
 
 
 def dump_pt_ref_g88(args) -> None:
@@ -761,7 +910,7 @@ def verify_parity_trt_g88(args) -> None:
 
 
 def eval_only_g88(args) -> None:
-    """Pure PyTorch dual-val evaluation of a checkpoint (`--init-ckpt`) on `--val-zbin` (+ optional `--val-zbin-2`)."""
+    """Pure PyTorch single/dual/triple-val evaluation of a checkpoint (`--init-ckpt`) on `--val-zbin` (+ optional `--val-zbin-2`, `--val-zbin-3`)."""
     import torch
     from tools.headless_bb.ml.ranker_net import build_gen88_afterstate, unpack_afterstate_binary
 
@@ -779,7 +928,7 @@ def eval_only_g88(args) -> None:
     model.eval()
 
     out = {"ckpt": str(args.init_ckpt)}
-    for tag, zp in (("val1", args.val_zbin), ("val2", args.val_zbin_2)):
+    for tag, zp in (("val1", args.val_zbin), ("val2", args.val_zbin_2), ("val3", args.val_zbin_3)):
         if not zp or not pathlib.Path(zp).exists():
             continue
         p = pathlib.Path(zp)
@@ -789,15 +938,19 @@ def eval_only_g88(args) -> None:
         print(
             f"[EvalOnly {p.name}] n={len(recs)} | PairAUC={m['pair_auc_10']:.2f}% "
             f"(Open={m['pair_auc_open']:.2f}% Con={m['pair_auc_10_contested']:.2f}% "
+            f"ConPwin={m['pair_auc_10_contested_pwin']:.2f}%[{m['n_contested_pwin_nodes']}n/{m['n_contested_pwin_pairs']}p] "
             f"SNR={m['pair_auc_snr']:.2f}% P={m['pale_auc_10']:.1f}% L={m['liv_auc_10']:.1f}% "
             f"B={m['beast_auc_10']:.1f}% M={m['mirror_auc_10']:.1f}%) | "
+            f"ValPAUC={m['val_pair_auc_10']:.2f}%(pwin={m['val_pair_auc_10_contested_pwin']:.2f}%) | "
             f"Top1={m['top1_gain']:+.2f}/{m['oracle_gain']:+.2f} | "
             f"ValMAE={m['val_mae']:.4f} (1B={m['val_mae_1b']:.4f}, 1B2B={m['mae_1b_vs_2b']:.4f}) | "
             f"P3={m['p3_mae']:.4f} Sym3={m['sym3_1b_mae']:.4f}",
             flush=True,
         )
     if args.pt_ref_out:
-        pathlib.Path(args.pt_ref_out).write_text(json.dumps(out, indent=2), encoding="utf-8")
+        ref_out_p = pathlib.Path(args.pt_ref_out)
+        ref_out_p.parent.mkdir(parents=True, exist_ok=True)
+        ref_out_p.write_text(json.dumps(out, indent=2), encoding="utf-8")
 
 
 def main() -> None:
@@ -815,10 +968,12 @@ def main() -> None:
     ap.add_argument("--replay-shards", type=int, default=0)
     ap.add_argument("--val-zbin", default="")
     ap.add_argument("--val-zbin-2", default="", help="Optional secondary val zbin for anti-regression monitoring")
+    ap.add_argument("--val-zbin-3", default=None, help="Optional tertiary val zbin for triple-val anti-regression monitoring")
     ap.add_argument("--pt-ref-out", default="")
 
     ap.add_argument("--soup-ckpts", default="")
     ap.add_argument("--soup-weights", default="")
+    ap.add_argument("--min-contested-auc", type=float, default=0.0, help="Optional floor on primary pair_auc_10_contested & pair_auc_10_contested_pwin for Model Soup selection")
 
     ap.add_argument("--n-layers", type=int, default=6)
     ap.add_argument("--dual-policy-head", action="store_true")
@@ -837,6 +992,10 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=2.2e-4)
     ap.add_argument("--backbone-lr-mult", type=float, default=0.45)
     ap.add_argument("--val-weight", type=float, default=2.0)
+    ap.add_argument("--val-rank-weight", type=float, default=0.0, help="Weight for explicit 1B value-head pairwise ranking loss (0.0 disables, Gen 89 uses 0.20)")
+    ap.add_argument("--val-rank-beta", type=float, default=6.0, help="Margin sharpness beta for value-head pairwise ranking loss")
+    ap.add_argument("--val-rank-delta", type=float, default=0.03, help="Normalized |q_i-q_j|/350.0 threshold for value-head pairwise ranking pairs")
+    ap.add_argument("--val-rank-contested-mult", type=float, default=2.0, help="Extra pair weight when root 0.25 <= p_win_root <= 0.75")
     ap.add_argument("--aux-weight", type=float, default=1.6)
     ap.add_argument("--sym-mult", type=float, default=1.6)
     ap.add_argument("--z-blend", type=float, default=0.30)

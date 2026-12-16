@@ -40,7 +40,46 @@ from tools.headless_bb.ml.gen87_sampler import (
 )
 
 
-def _load_protected_md5s_g88() -> Set[str]:
+def _parse_csv_paths(csv_str: str) -> List[pathlib.Path]:
+    return [pathlib.Path(x.strip()) for x in str(csv_str or "").split(",") if x.strip()]
+
+
+def _iter_bundle_snapshots(raw: object) -> List[dict]:
+    """Extract snapshot or live-record dicts from standard bundle JSON layouts."""
+    out: List[dict] = []
+    if isinstance(raw, dict):
+        if "snapshots" in raw:
+            snaps = raw["snapshots"]
+            if isinstance(snaps, dict):
+                for _k, s in sorted(snaps.items()):
+                    if isinstance(s, dict):
+                        out.append(s)
+            elif isinstance(snaps, list):
+                for s in snaps:
+                    if isinstance(s, dict):
+                        out.append(s)
+        elif "records" in raw and isinstance(raw["records"], list):
+            for rec in raw["records"]:
+                if isinstance(rec, dict):
+                    live = rec.get("live", rec)
+                    if isinstance(live, dict):
+                        out.append(live)
+        else:
+            for _k, s in sorted(raw.items()):
+                if isinstance(s, dict):
+                    out.append(s)
+    elif isinstance(raw, list):
+        for rec in raw:
+            if isinstance(rec, dict):
+                live = rec.get("live", rec)
+                if isinstance(live, dict):
+                    out.append(live)
+    return out
+
+
+def _load_protected_md5s_g88(
+    extra_protected_bundles: Optional[List[pathlib.Path]] = None,
+) -> Set[str]:
     from tools.headless_bb.ml.train_gen87 import _map_md5_from_snap_or_live
 
     md5s = _load_protected_md5s_g87()
@@ -56,36 +95,86 @@ def _load_protected_md5s_g88() -> Set[str]:
         p = DATA_DIR / fn
         if p.exists():
             raw = json.loads(p.read_text("utf-8"))
-            snaps = raw.get("snapshots", raw)
-            if isinstance(snaps, dict):
-                for s in snaps.values():
-                    if isinstance(s, dict):
-                        md5s.add(_map_md5_from_snap_or_live(s))
+            for s in _iter_bundle_snapshots(raw):
+                md5s.add(_map_md5_from_snap_or_live(s))
+    for ep in extra_protected_bundles or []:
+        assert ep.exists(), f"Missing --extra-protected-bundle: {ep}"
+        raw = json.loads(ep.read_text("utf-8"))
+        for s in _iter_bundle_snapshots(raw):
+            md5s.add(_map_md5_from_snap_or_live(s))
     return md5s
+
+
+def _select_with_extra_pool(
+    base_pool: List[str],
+    extra_pool: List[str],
+    n_target: int,
+    rng: np.random.Generator,
+) -> List[str]:
+    """Draw `n_target` items while ensuring supplied extra pools are well represented without starvation."""
+    if n_target <= 0:
+        return []
+    if not extra_pool:
+        idx = rng.permutation(len(base_pool))
+        return [base_pool[int(idx[i % len(base_pool)])] for i in range(n_target)]
+    if not base_pool:
+        idx = rng.permutation(len(extra_pool))
+        return [extra_pool[int(idx[i % len(extra_pool)])] for i in range(n_target)]
+    n_ext = min(len(extra_pool), max(1, n_target // 2))
+    n_base = n_target - n_ext
+    ext_idx = rng.permutation(len(extra_pool))
+    base_idx = rng.permutation(len(base_pool))
+    sel = [extra_pool[int(ext_idx[i % len(extra_pool)])] for i in range(n_ext)]
+    sel.extend(base_pool[int(base_idx[i % len(base_pool)])] for i in range(n_base))
+    order = rng.permutation(len(sel))
+    return [sel[int(i)] for i in order]
 
 
 def load_gen88_train_pool(
     oversample_cfg_path: Optional[pathlib.Path] = None,
     telemetry_clean_json: Optional[pathlib.Path] = None,
     hard_pool_json: Optional[pathlib.Path] = None,
+    mix_profile: str = "default",
+    extra_protected_bundles: Optional[List[pathlib.Path]] = None,
+    extra_mirror_pools: Optional[List[pathlib.Path]] = None,
+    extra_formation_pools: Optional[List[pathlib.Path]] = None,
 ) -> Tuple[List[str], Dict[str, object]]:
-    """Build Gen 88 3-source mix (65/25/10) or Gen 88.5 4-source mix when `hard_pool_json` is provided
-    (45% hard 13-drift PvE + 30% 6-origin sym mirror + 15% gen88 PvE + 10% clean R3-R12 telemetry).
+    """Build training pool:
+    - `default`: Gen 88 3-source mix (65/25/10) or Gen 88.5 4-source mix when `hard_pool_json` is provided
+      (45% hard 13-drift PvE + 30% 6-origin sym mirror + 15% gen88 PvE + 10% clean R3-R12 telemetry).
+    - `g89_balanced`: Gen 89 1000-slot interleaved 20-slot mix
+      (45% M contested mirror + 35% G+T standard/updated formations & R3-R12 telemetry + 20% H hard PvE camps).
     """
     from tools.headless_bb.ml.train_gen87 import _map_md5_from_snap_or_live
 
-    protected = _load_protected_md5s_g88()
+    assert mix_profile in ("default", "g89_balanced"), f"Unsupported mix_profile: {mix_profile}"
+    ext_prot = list(extra_protected_bundles or [])
+    if mix_profile == "g89_balanced":
+        # Auto-protect Gen 89 validation bundle if present in DATA_DIR to prevent accidental MD5 leakage
+        val_g89_default = DATA_DIR / "snapshots_val_gen89.json"
+        if val_g89_default.exists():
+            ext_resolved = {p.resolve() for p in ext_prot if p.exists()}
+            if val_g89_default.resolve() not in ext_resolved:
+                ext_prot.append(val_g89_default)
+        if hard_pool_json is None:
+            default_hp = DATA_DIR / "snapshots_hard_train_gen885.json"
+            if default_hp.exists():
+                hard_pool_json = default_hp
+
+    protected = _load_protected_md5s_g88(extra_protected_bundles=ext_prot)
     g88_tr_path = DATA_DIR / "snapshots_train_gen88.json"
     assert g88_tr_path.exists(), f"Missing {g88_tr_path}"
     raw_g88 = json.loads(g88_tr_path.read_text("utf-8")).get("snapshots", {})
 
     pve_entries: List[Tuple[str, str, str, str, bool]] = []
     mirror_entries: List[Tuple[str, str, str, str, bool]] = []
+    md5_by_str: Dict[str, str] = {}
     tot_da_v = 0
     tot_mor_v = 0
 
     for _k, s in sorted(raw_g88.items()):
-        if _map_md5_from_snap_or_live(s) in protected:
+        md5_s = _map_md5_from_snap_or_live(s)
+        if md5_s in protected:
             continue
         da_v, mor_v = _audit_single_armor_snap(s)
         tot_da_v += da_v
@@ -96,6 +185,7 @@ def load_gen88_train_pool(
         is_mir = bool(s.get("is_mirror", False) or s.get("enemy_family") == "Mirror")
         sc["is_mirror"] = is_mir
         s_str = json.dumps(sc, separators=(",", ":"))
+        md5_by_str[s_str] = md5_s
         rec_t = (
             s_str,
             str(s.get("origin", "")),
@@ -144,13 +234,16 @@ def load_gen88_train_pool(
         for k, s in sorted(raw_m3.items()):
             if not k.startswith("mirror_") or not any(tok in k for tok in tr_seeds):
                 continue
-            if _map_md5_from_snap_or_live(s) in protected:
+            md5_s = _map_md5_from_snap_or_live(s)
+            if md5_s in protected:
                 continue
             sc = dict(s)
             sc["g82Living"] = True
             sc["is_mirror"] = True
             sc["useUPve"] = False
-            real_mirrors.append(json.dumps(sc, separators=(",", ":")))
+            s_str = json.dumps(sc, separators=(",", ":"))
+            md5_by_str[s_str] = md5_s
+            real_mirrors.append(s_str)
 
     mirror_base: List[str] = []
     for s_str, ori, _fam, diff, _is_l in mirror_entries:
@@ -159,7 +252,7 @@ def load_gen88_train_pool(
             mirror_base.append(s_str)
     mirror_base.extend(real_mirrors)
 
-    # Sanitized live mid/endgame telemetry slices (`R3–R12`, zero blind overlap)
+    # Sanitized live mid/endgame telemetry slices (`R3-R12`, zero blind overlap)
     telem_base: List[str] = []
     t_path = telemetry_clean_json or (DATA_DIR / "live_telemetry_clean.json")
     if t_path and t_path.exists():
@@ -184,15 +277,18 @@ def load_gen88_train_pool(
             lc["g82Living"] = True
             lc["isMirror"] = False
             lc["useUPve"] = False
-            telem_base.append(json.dumps(lc, separators=(",", ":")))
+            s_str = json.dumps(lc, separators=(",", ":"))
+            md5_by_str[s_str] = md5_r
+            telem_base.append(s_str)
 
-    # Optional Gen 88.5 Hard 13-drift training pool (45% Hard PvE / 30% Mirror / 15% Gen88 PvE / 10% Telemetry)
+    # Optional Gen 88.5 Hard 13-drift training pool
     hard_pve_pool: List[str] = []
     hard_mirror_entries: List[str] = []
     if hard_pool_json and hard_pool_json.exists():
         raw_hp = json.loads(hard_pool_json.read_text("utf-8")).get("snapshots", {})
         for _k, s in sorted(raw_hp.items()):
-            if _map_md5_from_snap_or_live(s) in protected:
+            md5_s = _map_md5_from_snap_or_live(s)
+            if md5_s in protected:
                 continue
             da_v, mor_v = _audit_single_armor_snap(s)
             tot_da_v += da_v
@@ -203,6 +299,7 @@ def load_gen88_train_pool(
             is_mir = bool(s.get("is_mirror", False) or s.get("enemy_family") == "Mirror")
             sc["is_mirror"] = is_mir
             s_str = json.dumps(sc, separators=(",", ":"))
+            md5_by_str[s_str] = md5_s
             if is_mir:
                 hard_mirror_entries.append(s_str)
             else:
@@ -217,9 +314,136 @@ def load_gen88_train_pool(
         assert tot_da_v == 0, f"FATAL: Found {tot_da_v} double-armor violations in {hard_pool_json}!"
         assert tot_mor_v == 0, f"FATAL: Found {tot_mor_v} human morale<3 violations in {hard_pool_json}!"
 
+    # Optional Gen 89 extra mirror and updated-formation snapshot pools
+    extra_mirror_entries: List[str] = []
+    for mp in extra_mirror_pools or []:
+        assert mp.exists(), f"Missing --extra-mirror-pool: {mp}"
+        raw_em = json.loads(mp.read_text("utf-8"))
+        for s in _iter_bundle_snapshots(raw_em):
+            md5_s = _map_md5_from_snap_or_live(s)
+            if md5_s in protected:
+                continue
+            da_v, mor_v = _audit_single_armor_snap(s)
+            tot_da_v += da_v
+            tot_mor_v += mor_v
+            sc = dict(s)
+            sc["g82Living"] = True
+            sc["useUPve"] = False
+            sc["is_mirror"] = True
+            s_str = json.dumps(sc, separators=(",", ":"))
+            md5_by_str[s_str] = md5_s
+            extra_mirror_entries.append(s_str)
+        assert tot_da_v == 0, f"FATAL: Found {tot_da_v} double-armor violations in {mp}!"
+        assert tot_mor_v == 0, f"FATAL: Found {tot_mor_v} human morale<3 violations in {mp}!"
+
+    extra_formation_entries: List[str] = []
+    for fp in extra_formation_pools or []:
+        assert fp.exists(), f"Missing --extra-formation-pool: {fp}"
+        raw_ef = json.loads(fp.read_text("utf-8"))
+        for s in _iter_bundle_snapshots(raw_ef):
+            md5_s = _map_md5_from_snap_or_live(s)
+            if md5_s in protected:
+                continue
+            da_v, mor_v = _audit_single_armor_snap(s)
+            tot_da_v += da_v
+            tot_mor_v += mor_v
+            sc = dict(s)
+            sc["g82Living"] = True
+            sc["useUPve"] = False
+            is_mir = bool(s.get("is_mirror", False) or s.get("enemy_family") == "Mirror")
+            sc["is_mirror"] = is_mir
+            s_str = json.dumps(sc, separators=(",", ":"))
+            md5_by_str[s_str] = md5_s
+            extra_formation_entries.append(s_str)
+            ori = str(s.get("origin", ""))
+            fam = str(s.get("enemy_family", ""))
+            ex = pair_weights.get((ori, fam), 0)
+            if ex == 0 and (ori in hot_origins or fam in hot_fams):
+                ex = 1
+            if ex > 0:
+                extra_formation_entries.append(s_str)
+        assert tot_da_v == 0, f"FATAL: Found {tot_da_v} double-armor violations in {fp}!"
+        assert tot_mor_v == 0, f"FATAL: Found {tot_mor_v} human morale<3 violations in {fp}!"
+
+    if mix_profile == "g89_balanced":
+        # Gen 89 exact 1000-slot balanced mix:
+        #   45% (450 = 9/20) M: Contested Mirror & Close Tug-of-War
+        #   35% (350 = 7/20) G+T: Standard Dev + Updated Formations (25% G = 5/20) + Clean R3-R12 Telemetry (10% T = 2/20)
+        #   20% (200 = 4/20) H: High-Difficulty PvE Camps (excluding SymMirrorTrain which go to M)
+        mirror_core = list(hard_mirror_entries) + list(mirror_base)
+        assert mirror_core or extra_mirror_entries, "g89_balanced requires non-empty mirror pool"
+        assert pve_pool or extra_formation_entries, "g89_balanced requires non-empty standard/formation PvE pool"
+        assert hard_pve_pool, "g89_balanced requires non-empty hard PvE pool (--hard-pool or snapshots_hard_train_gen885.json)"
+
+        n_mir_t = 450
+        n_hpve_t = 200
+        n_tel_t = 100 if telem_base else 0
+        n_gpve_t = 350 - n_tel_t  # 250 when telemetry present, else 350 so G+T == 350 (35.0%) always
+
+        rng = np.random.default_rng(89301)
+        mr_sel = _select_with_extra_pool(mirror_core, extra_mirror_entries, n_mir_t, rng)
+        gp_sel = _select_with_extra_pool(pve_pool, extra_formation_entries, n_gpve_t, rng)
+        hp_idx = rng.permutation(len(hard_pve_pool))
+        hp_sel = [hard_pve_pool[int(hp_idx[i % len(hard_pve_pool)])] for i in range(n_hpve_t)]
+        tl_idx = rng.permutation(len(telem_base)) if telem_base else np.array([], dtype=np.int64)
+        tl_sel = [telem_base[int(tl_idx[i % len(telem_base)])] for i in range(n_tel_t)] if n_tel_t > 0 else []
+
+        # Exact 20-slot interleaved pattern: 9 M (45%), 5 G (25%), 2 T (10%), 4 H (20%)
+        pat20 = ("M", "G", "M", "H", "M", "G", "M", "T", "H", "M", "G", "M", "H", "M", "G", "M", "T", "G", "M", "H")
+        pool: List[str] = []
+        mi = gi = ti = hi = 0
+        for k in range(n_mir_t + n_gpve_t + n_tel_t + n_hpve_t):
+            code = pat20[k % 20]
+            if code == "M" and mi < len(mr_sel):
+                pool.append(mr_sel[mi]); mi += 1
+            elif code == "G" and gi < len(gp_sel):
+                pool.append(gp_sel[gi]); gi += 1
+            elif code == "T" and ti < len(tl_sel):
+                pool.append(tl_sel[ti]); ti += 1
+            elif code == "H" and hi < len(hp_sel):
+                pool.append(hp_sel[hi]); hi += 1
+            elif gi < len(gp_sel):
+                pool.append(gp_sel[gi]); gi += 1
+            elif mi < len(mr_sel):
+                pool.append(mr_sel[mi]); mi += 1
+            elif hi < len(hp_sel):
+                pool.append(hp_sel[hi]); hi += 1
+            elif ti < len(tl_sel):
+                pool.append(tl_sel[ti]); ti += 1
+
+        protected_overlap = sum(1 for s_str in pool if md5_by_str.get(s_str, "") in protected)
+        assert protected_overlap == 0, f"FATAL: Found {protected_overlap} protected MD5 overlaps in g89_balanced pool!"
+
+        stats = {
+            "mode": "g89_balanced",
+            "protected_md5s": len(protected),
+            "protected_md5_overlap": protected_overlap,
+            "hard_pve_with_oversample": len(hard_pve_pool),
+            "gen88_pve_with_oversample": len(pve_pool),
+            "extra_formation_pool": len(extra_formation_entries),
+            "extra_mirror_pool": len(extra_mirror_entries),
+            "mirror_total_pool": len(mirror_core) + len(extra_mirror_entries),
+            "telemetry_r3_r12_clean": len(telem_base),
+            "pool_mirror": mi,
+            "pool_gen88_pve": gi,
+            "pool_telemetry": ti,
+            "pool_g_plus_t": gi + ti,
+            "pool_hard_pve": hi,
+            "total_pool": len(pool),
+            "mirror_pct": round(100.0 * mi / max(1, len(pool)), 1),
+            "gen88_pve_pct": round(100.0 * gi / max(1, len(pool)), 1),
+            "telem_pct": round(100.0 * ti / max(1, len(pool)), 1),
+            "g_plus_t_pct": round(100.0 * (gi + ti) / max(1, len(pool)), 1),
+            "hard_pve_pct": round(100.0 * hi / max(1, len(pool)), 1),
+            "double_armor_violations": tot_da_v,
+            "human_morale_lt3": tot_mor_v,
+        }
+        return pool, stats
+
     if hard_pve_pool:
         # Gen 88.5 exact 4-source mix: 45% Hard PvE + 30% Sym Mirror + 15% Gen88 PvE + 10% Telemetry
-        mirror_all = list(hard_mirror_entries) + list(mirror_base)
+        mirror_all = list(hard_mirror_entries) + list(mirror_base) + list(extra_mirror_entries)
+        pve_all = list(pve_pool) + list(extra_formation_entries)
         n_hpve_t = 450
         n_mir_t = 300
         n_gpve_t = 150
@@ -229,11 +453,11 @@ def load_gen88_train_pool(
             n_gpve_t = 200
         rng = np.random.default_rng(885301)
         hp_idx = rng.permutation(len(hard_pve_pool))
-        gp_idx = rng.permutation(len(pve_pool))
+        gp_idx = rng.permutation(len(pve_all))
         mr_idx = rng.permutation(len(mirror_all))
         tl_idx = rng.permutation(len(telem_base)) if telem_base else np.array([], dtype=np.int64)
         hp_sel = [hard_pve_pool[int(hp_idx[i % len(hard_pve_pool)])] for i in range(n_hpve_t)]
-        gp_sel = [pve_pool[int(gp_idx[i % len(pve_pool)])] for i in range(n_gpve_t)]
+        gp_sel = [pve_all[int(gp_idx[i % len(pve_all)])] for i in range(n_gpve_t)]
         mr_sel = [mirror_all[int(mr_idx[i % len(mirror_all)])] for i in range(n_mir_t)]
         tl_sel = [telem_base[int(tl_idx[i % len(telem_base)])] for i in range(n_tel_t)] if n_tel_t > 0 else []
         # Exact 20-slot interleaved pattern: 9 HardPvE (45%), 6 Mirror (30%), 3 Gen88PvE (15%), 2 Telemetry (10%)
@@ -258,11 +482,14 @@ def load_gen88_train_pool(
                 pool.append(gp_sel[gi]); gi += 1
             elif ti < len(tl_sel):
                 pool.append(tl_sel[ti]); ti += 1
+        protected_overlap = sum(1 for s_str in pool if md5_by_str.get(s_str, "") in protected)
+        assert protected_overlap == 0, f"FATAL: Found {protected_overlap} protected MD5 overlaps in gen885_4source pool!"
         stats = {
             "mode": "gen885_4source",
             "protected_md5s": len(protected),
+            "protected_md5_overlap": protected_overlap,
             "hard_pve_with_oversample": len(hard_pve_pool),
-            "gen88_pve_with_oversample": len(pve_pool),
+            "gen88_pve_with_oversample": len(pve_all),
             "mirror_total_pool": len(mirror_all),
             "telemetry_r3_r12_clean": len(telem_base),
             "pool_hard_pve": hi,
@@ -280,6 +507,8 @@ def load_gen88_train_pool(
         return pool, stats
 
     # Construct exact 65% PvE / 25% Mirror / 10% Telemetry interleaved pool (total = 1000 slots so every shard keeps exact ratio!)
+    pve_all = list(pve_pool) + list(extra_formation_entries)
+    mirror_all = list(mirror_base) + list(extra_mirror_entries)
     n_pve_target = 650
     n_mir_target = 250
     n_tel_target = 100 if telem_base else 0
@@ -287,12 +516,12 @@ def load_gen88_train_pool(
         n_pve_target = 750
 
     rng = np.random.default_rng(88301)
-    pve_idx = rng.permutation(len(pve_pool))
-    mir_idx = rng.permutation(len(mirror_base))
+    pve_idx = rng.permutation(len(pve_all))
+    mir_idx = rng.permutation(len(mirror_all))
     tel_idx = rng.permutation(len(telem_base)) if telem_base else np.array([], dtype=np.int64)
 
-    pve_sel = [pve_pool[int(pve_idx[i % len(pve_pool)])] for i in range(n_pve_target)]
-    mir_sel = [mirror_base[int(mir_idx[i % len(mirror_base)])] for i in range(n_mir_target)]
+    pve_sel = [pve_all[int(pve_idx[i % len(pve_all)])] for i in range(n_pve_target)]
+    mir_sel = [mirror_all[int(mir_idx[i % len(mirror_all)])] for i in range(n_mir_target)]
     tel_sel = [telem_base[int(tel_idx[i % len(telem_base)])] for i in range(n_tel_target)] if n_tel_target > 0 else []
 
     # Interleave 65/25/10 across the pool so any contiguous slice `[off : off + n_snap_use]` preserves exact 65/25/10 ratio!
@@ -311,11 +540,14 @@ def load_gen88_train_pool(
         elif ti < len(tel_sel):
             pool.append(tel_sel[ti]); ti += 1
 
+    protected_overlap = sum(1 for s_str in pool if md5_by_str.get(s_str, "") in protected)
+    assert protected_overlap == 0, f"FATAL: Found {protected_overlap} protected MD5 overlaps in default pool!"
     stats = {
         "protected_md5s": len(protected),
+        "protected_md5_overlap": protected_overlap,
         "pve_unique": len(pve_entries),
-        "pve_with_oversample": len(pve_pool),
-        "mirror_unique": len(mirror_entries) + len(real_mirrors),
+        "pve_with_oversample": len(pve_all),
+        "mirror_unique": len(mirror_entries) + len(real_mirrors) + len(extra_mirror_entries),
         "telemetry_r3_r12_clean": len(telem_base),
         "pool_pve": pi,
         "pool_mirror": mi,
@@ -450,7 +682,7 @@ def run_gen_val_g88(args) -> None:
 
 
 def run_gen_ei_g88(args) -> None:
-    """Gen 88 EI-1..EI-4 multi-shard `.zbin v5` generation (65% 10-fam PvE + 25% sym mirror Plan-B + 10% R3-12 telem)."""
+    """Gen 88 / Gen 89 EI multi-shard `.zbin v5` generation (supports `--mix-profile default` & `g89_balanced`)."""
     import headless_bb_rs as rs
 
     out_dir = pathlib.Path(args.out_dir)
@@ -459,8 +691,24 @@ def run_gen_ei_g88(args) -> None:
         oversample_cfg_path=pathlib.Path(args.oversample_cfg) if args.oversample_cfg else None,
         telemetry_clean_json=pathlib.Path(args.telemetry_clean) if args.telemetry_clean else None,
         hard_pool_json=pathlib.Path(args.hard_pool) if args.hard_pool else None,
+        mix_profile=args.mix_profile,
+        extra_protected_bundles=_parse_csv_paths(args.extra_protected_bundle),
+        extra_mirror_pools=_parse_csv_paths(args.extra_mirror_pool),
+        extra_formation_pools=_parse_csv_paths(args.extra_formation_pool),
     )
     print(f"[Gen-EI G88] Pool stats: {stats}", flush=True)
+    if args.mix_profile == "g89_balanced":
+        print(
+            f"[Gen-EI G89 Balanced] slots={stats['total_pool']} | "
+            f"M={stats['pool_mirror']} ({stats['mirror_pct']:.1f}%) | "
+            f"G+T={stats['pool_g_plus_t']} ({stats['g_plus_t_pct']:.1f}% = "
+            f"G:{stats['pool_gen88_pve']}/{stats['gen88_pve_pct']:.1f}% + "
+            f"T:{stats['pool_telemetry']}/{stats['telem_pct']:.1f}%) | "
+            f"H={stats['pool_hard_pve']} ({stats['hard_pve_pct']:.1f}%) | "
+            f"protected_md5_overlap={stats['protected_md5_overlap']} "
+            f"da_viol={stats['double_armor_violations']} mor_lt3={stats['human_morale_lt3']}",
+            flush=True,
+        )
     rs.set_expected_afterstate_prior_rs(True)
     assert rs.get_expected_afterstate_prior_rs() is True
     assert rs.F_ENT == 60, f"Expected F_ENT=60, got {rs.F_ENT}"
@@ -549,6 +797,10 @@ def main() -> None:
     ap.add_argument("--out-val", default="")
     ap.add_argument("--val-bundle", default="", help="Optional snapshot bundle for --gen-val (default: snapshots_dev_gen88.json)")
     ap.add_argument("--hard-pool", default="", help="Optional Gen 88.5 hard train pool enabling 45/30/15/10 4-source mix")
+    ap.add_argument("--mix-profile", choices=["default", "g89_balanced"], default="default", help="Training pool mix profile (default or Gen 89 45/35/20 g89_balanced)")
+    ap.add_argument("--extra-protected-bundle", default="", help="Comma-separated extra validation/protected snapshot bundle JSON paths excluded from training MD5s")
+    ap.add_argument("--extra-mirror-pool", default="", help="Optional comma-separated extra contested mirror snapshot JSON paths")
+    ap.add_argument("--extra-formation-pool", default="", help="Optional comma-separated extra updated-formation PvE snapshot JSON paths")
     ap.add_argument("--oversample-cfg", default="")
     ap.add_argument("--telemetry-clean", default=str(DATA_DIR / "live_telemetry_clean.json"))
     ap.add_argument("--n-shards", type=int, default=48)
