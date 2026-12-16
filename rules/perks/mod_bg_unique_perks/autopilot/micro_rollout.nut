@@ -1721,9 +1721,8 @@ F.serializeActorBagJson <- function( _ctx )
         local fatMultS = 1.0, fatAddS = 0;
         try { fatMultS = cp.FatigueEffectMult.tofloat(); } catch (eFMS) { fatMultS = 1.0; }
         try { fatAddS = cp.FatigueOnSkillUse.tointeger(); } catch (eFAS) { fatAddS = 0; }
-        local specThrS = false, specClvS = false;
+        local specThrS = false;
         try { specThrS = (cp.IsSpecializedInThrowing == true); } catch (eSTS) {}
-        try { specClvS = (cp.IsSpecializedInCleavers == true); } catch (eSCS) {}
         local usesFatS = this.planBUsesFatigue(cp);
         local function calcBagFinalFat(_baseF, _specMult) {
             if (!usesFatS) return 0;
@@ -1847,7 +1846,7 @@ F.serializeActorBagJson <- function( _ctx )
                         if (uItemsB.isActionAffordable(swDS))
                         {
                             local swWAp = uItemsB.getActionCost(swDS).tointeger();
-                            local skWFat = calcBagFinalFat(30, specClvS ? 0.75 : 1.0);
+                            local skWFat = this.planBWhipFatigue(cp, uSk, bi, needDropOffS ? null : curOffS);
                             if (bDisCost == null || (swWAp + estActApS) < (bDisCost[0] + bDisCost[1])
                                 || ((swWAp + estActApS) == (bDisCost[0] + bDisCost[1]) && skWFat < bDisCost[2]))
                             {
@@ -4314,6 +4313,29 @@ F.getPlanBTurnPrevTiles <- function( _actor )
 
 // Gen 88 Round 5.2 (Table 1): Enumerate all live legal active actions on the current tactical state
 // for 4-Table synchronization auditing (`Table 1 Live Legal -> Table 2 Rust Pre-Prune -> Table 3 Rust Post-Prune -> Table 4 Actual Exec`).
+// Quote the whip after the planned swap, without equipping it during enumeration.
+// Modular Vanilla mastery and Reforged double_grip independently multiply skill costs.
+F.planBWhipFatigue <- function( props, skills, whip, offAfterSwap )
+{
+    if (!this.planBUsesFatigue(props)) return 0;
+    local mult = 1.0, add = 0;
+    try { mult = props.FatigueEffectMult.tofloat(); } catch (ignoredMult) {}
+    try { add = props.FatigueOnSkillUse.tointeger(); } catch (ignoredAdd) {}
+    try { if (props.IsSpecializedInCleavers) mult *= 0.75; } catch (ignoredSpec) {}
+    if (offAfterSwap == null && ::Hooks.hasMod("mod_reforged") && skills.hasSkill("special.double_grip"))
+    {
+        // Reforged resolves hybrid weapon types before applying the grip bonus.
+        local wt = ::Const.Items.WeaponType;
+        if (whip.isDoubleGrippable() && whip.isWeaponType(wt.Cleaver)
+            && !whip.isWeaponType(wt.Axe) && !whip.isWeaponType(wt.Dagger)
+            && !whip.isWeaponType(wt.Flail) && !whip.isWeaponType(wt.Hammer)
+            && !whip.isWeaponType(wt.Mace) && !whip.isWeaponType(wt.Spear)
+            && !whip.isWeaponType(wt.Sword))
+            mult *= 0.75;
+    }
+    return ::Math.max(0, ::Math.ceil(::Math.round((30.0 * mult + add) * 10.0) / 10.0).tointeger());
+};
+
 // Reforged stores Combo on the perk, including while it is hidden.
 F.planBBagActionAP <- function( _skills )
 {
@@ -4421,9 +4443,8 @@ F.enumerateLiveLegalActions <- function( _entity )
         local fatMultB = 1.0, fatAddB = 0;
         try { fatMultB = cpBag.FatigueEffectMult.tofloat(); } catch (eFMB) { fatMultB = 1.0; }
         try { fatAddB = cpBag.FatigueOnSkillUse.tointeger(); } catch (eFAB) { fatAddB = 0; }
-        local specThrB = false, specClvB = false;
+        local specThrB = false;
         try { specThrB = (cpBag.IsSpecializedInThrowing == true); } catch (eSTB) {}
-        try { specClvB = (cpBag.IsSpecializedInCleavers == true); } catch (eSCB) {}
         local function calcBagLegFat(_baseF, _specMult) {
             if (!usesFatB) return 0;
             local raw = _baseF.tofloat() * _specMult * fatMultB + fatAddB.tofloat();
@@ -4471,7 +4492,7 @@ F.enumerateLiveLegalActions <- function( _entity )
                 if (curMainB != null) swW.push(curMainB);
                 if (needDropOffB) swW.push(curOffB);
                 swW.push(bi);
-                local disFatB = calcBagLegFat(30, specClvB ? 0.75 : 1.0);
+                local disFatB = F.planBWhipFatigue(cpBag, sksBag, bi, needDropOffB ? null : curOffB);
                 if (itemsBag.isActionAffordable(swW) && (curMainB == null || !needDropOffB || this.emptyBagSlots(itemsBag) > 0)
                     && curApB >= itemsBag.getActionCost(swW) + estActApB && (!usesFatB || curFatB + disFatB <= fatMaxB))
                 {

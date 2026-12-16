@@ -37,7 +37,7 @@ F.shouldActorHold <- @(a,b){Info=info};
 F.canMeaningfullyWait <- @(a)false;
 F.Perf <- {PlanBAtomicOverrides=0,PlanBAtomicFallbacks=0,PlanBFollowUpDrops=0};
 local front=::bgp_autopilot_frontline;
-front.getAgent <- @(){};
+front.getAgent <- @(){adjustCameraToTarget=@(t)null,declareAction=@()null};
 foreach(ap in [1,2,3]){
     a.ap=ap;
     assert(F.shouldQueryPlanB(a,{})=="atomic");
@@ -78,39 +78,112 @@ F.recordPlanBExecAudit=function(s,status,c,sid,id,x,y,reason,delta=null){receive
 local partial=clone exitTile;
 partial.ID=107;
 partial.SquareCoords={X=5,Y=7};
-front._onExecuteInner=function(actor){at=partial;return true;};
-assert(front.onExecute(a));
-assert(received.status=="executed" && received.why=="move_partial" && received.x==5 && received.y==7 && received.delta.move_complete==0);
-at=start;
-local parked=0;
+// Keep the real execution path. Only the engine navigator supplies a simulated endpoint.
+local arrive=null, travelCount=0, parked=0;
 F.markPlanBParkedTile <- function(actor,tile){parked++;};
-st.PlanBAtomicCmd=cmd;
-assert(front._onEvaluateInner(a)==5600);
-front._onExecuteInner=function(actor){at=exitTile;return true;};
-assert(front.onExecute(a));
-assert(received.delta.move_complete==1 && received.x==4 && parked==1);
-at=start;
-st.PlanBAtomicCmd=cmd;
-assert(front._onEvaluateInner(a)==5600);
-front._onExecuteInner=function(actor){return true;};
-assert(front.onExecute(a));
-assert(received.status=="rejected" && received.why=="move_no_progress");
+nav.getCostForPath=@(a,s,ap,fat){IsComplete=true,End=exitTile,Tiles=1};
+nav.travel <- function(actor,ap,fat){travelCount++;at=arrive;return false;};
+front.m.IsFirstExecuted <- true;
+foreach(ap in [1,2,3]){
+    parked=0;
+    foreach(end in [partial,exitTile,start]){
+        at=start;
+        a.ap=ap;
+        received=null;
+        start.Properties.Effect={Type="火焰",Timeout=5};
+        arrive=end;
+        st.PlanBAtomicCmd=null;
+        assert(F.shouldQueryPlanB(a,{})=="atomic");
+        st.PlanBAtomicCmd=cmd;
+        assert(front._onEvaluateInner(a)==5600);
+        front.m.IsFirstExecuted=true;
+        assert(!front.onExecute(a));
+        assert(front.onExecute(a));
+        if (end==partial)
+            assert(received.status=="executed" && received.why=="move_partial" && received.x==5 && received.y==7 && received.delta.move_complete==0 && parked==0);
+        else if (end==exitTile)
+            assert(received.status=="executed" && received.delta.move_complete==1 && received.x==4 && parked==1);
+        else
+            assert(received.status=="rejected" && received.why=="move_no_progress");
+    }
+}
+assert(travelCount==9);
+local used=null, uses=0;
+skill.use <- function(dest){used=dest;uses++;return true;};
+skill.getDelay <- @()0;
+skill.isUsableOn = @(dest,origin=null) true;
+a.isHiddenToPlayer <- @()true;
+skill.m <- {IsTargeted=true};
 a.ap=9;
 foreach(k in ["uc_consume_life","uc_wave_of_terror","uc_funeral_shrouds","uc_blood_flight","uc_infect_corpse","uc_necrosavant_bite","uc_raise_dead"]){
     cmd.Kind=k;
     cmd.SkillID="actives."+k;
     cmd.TargetExtID=k=="uc_necrosavant_bite"?200:-1;
     skill.sid=cmd.SkillID;
+    skill.m.IsTargeted = k!="uc_consume_life" && k!="uc_wave_of_terror" && k!="uc_funeral_shrouds";
     st.PlanBAtomicCmd=cmd;
     assert(front._onEvaluateInner(a)==5800 && front.m.Skill==skill);
+    used=null;
+    assert(front.onExecute(a));
+    assert(received.status=="executed" && used!=null);
+    if (k=="uc_necrosavant_bite") assert(used.ID==206);
+    else if (k=="uc_infect_corpse" || k=="uc_blood_flight" || k=="uc_raise_dead") assert(used.ID==86);
+    else assert(used.ID==106);
 }
+assert(uses==7);
+st.PlanBAtomicCmd=cmd;
+assert(front._onEvaluateInner(a)==5800);
 skill.cost=20;
-front._onExecuteInner=function(actor){throw "stale skill executed";};
 assert(front.onExecute(a));
-assert(received.status=="rejected" && received.why=="uc_paid_summon_disabled");
+assert(received.status=="rejected" && received.why=="uc_paid_summon_disabled" && uses==7);
 assert(F.resolvePlanBUC(a,cmd).Error=="uc_paid_summon_disabled");
 cmd.Kind="uc_summon_minion";
 assert(F.resolvePlanBUC(a,cmd).Error=="uc_item_summon_disabled");
 cmd.Kind="uc_blood_flight";
 assert(F.resolvePlanBUC(a,cmd).Error=="uc_skill_mismatch");
+// Stop at the rejection handler so ordinary fallback AI cannot mask the guard.
+F.handlePlanBCommandRejected <- function(actor,agent,state,action,reason){throw reason;};
+local expectReject=function(reason){
+    st.PlanBAtomicCmd=cmd;
+    local rejected=null;
+    try { front._onEvaluateInner(a); } catch (e) { rejected=e; }
+    if (rejected!=reason) print("Unexpected rejection: "+rejected+"\n");
+    assert(rejected==reason);
+};
+cmd.Kind="move_retreat";
+cmd.TargetExtID=-1;
+cmd.SkillID="";
+start.Properties.Effect=null;
+expectReject("move_high_ground_guard");
+
+// The pre-swap cost gate must agree with the live quote at the 23 fatigue boundary.
+::Math.abs <- @(n)n<0?-n:n;
+::Math.round <- @(n)floor(n+0.5);
+::Math.ceil <- @(n)::ceil(n);
+::Hooks.hasMod=@(id)id=="mod_reforged";
+::Const.Items <- {WeaponType={Cleaver=1,Axe=2,Dagger=3,Flail=4,Hammer=5,Mace=6,Spear=7,Sword=8}};
+local whip={getID=@()"weapon.battle_whip",getBlockedSlotType=@()0,isDoubleGrippable=@()true,isWeaponType=@(t)t==1};
+items.getAllItemsAtSlot=@(slot)[whip];
+items.isActionAffordable <- @(list)true;
+items.getActionCost <- @(list)0;
+prop.FatigueEffectMult <- 1.0;
+prop.IsImmuneToDisarm <- false;
+prop.getVision <- @()7;
+a.isDisarmed <- @()false;
+foe.isDisarmed <- @()false;
+foe.getMainhandItem <- @(){};
+foe.getID=@()200;
+start.hasLineOfSightTo <- @(t,v)true;
+start.getDistanceTo=@(t)2;
+sk.hasSkill=@(id)id=="special.double_grip";
+cmd.Kind="disarm";
+cmd.SkillID="bag:disarm";
+cmd.TargetExtID=200;
+cmd.Gap <- 2;
+a.ap=5;
+a.getFatigue=@()78;
+expectReject("bag_cmd_unusable:bag:disarm");
+a.getFatigue=@()77;
+st.PlanBAtomicCmd=cmd;
+assert(front._onEvaluateInner(a)==5800 && front.m.WeaponToEquip==whip && front.m.PlanBBagStep2.TargetExtID==200);
 print("PASS: Plan B round 12 client checks\n");

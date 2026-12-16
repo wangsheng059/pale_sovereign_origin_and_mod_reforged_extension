@@ -110,5 +110,37 @@ foreach (prof in profiles)
         }
     }
 }
+// Reforged: an empty offhand can add a second, independent cleaver discount.
+::Hooks.hasMod = @(id) id == "mod_reforged";
+::Const.Items.WeaponType <- { Cleaver=1, Axe=2, Dagger=3, Flail=4, Hammer=5, Mace=6, Spear=7, Sword=8 };
+local whip = {
+    getID = @() "weapon.battle_whip",
+    getBlockedSlotType = @() 0,
+    isDoubleGrippable = @() true,
+    isWeaponType = @(t) t == ::Const.Items.WeaponType.Cleaver
+};
+local hasGrip = true, off = null;
+skills.hasSkill = @(id) hasGrip && id == "special.double_grip";
+items.getAllItemsAtSlot = @(slot) [whip];
+items.getItemAtSlot = @(slot) slot == ::Const.ItemSlot.Offhand ? off : null;
+local propW = actor.getCurrentProperties();
+propW.FatigueEffectMult = 1.0;
+foreach (example in [[false,true,null,23], [true,true,null,17], [false,true,{},30],
+                     [true,true,{},23], [false,false,null,30]])
+{
+    propW.IsSpecializedInCleavers = example[0];
+    hasGrip = example[1];
+    off = example[2];
+    local expected = example[3];
+    foreach (room in [expected-1, expected])
+    {
+        actor.fat = 100-room;
+        local data = F.serializePublicLiveJsonStr(actor, null, false, 1);
+        local srcRow = data.slice(data.find("\"actors\":["), data.find("},{\"id\":2"));
+        assert(srcRow.find("\"bagDisC\":[4,5," + expected + "]") != null);
+        assert((data.slice(data.find("\"liveLegal\":[")).find("\"skill_id\":\"bag:disarm\"") != null) == (room == expected));
+    }
+}
+
 assert(nPayloads == 96 && nChecks == 288);
 print("PASS: 96 client payloads, 288 bag action checks\n");

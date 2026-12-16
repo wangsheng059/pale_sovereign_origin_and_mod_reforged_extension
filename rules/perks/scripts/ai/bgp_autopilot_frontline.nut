@@ -911,7 +911,9 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                                     swapListBW.push(bi);
                                                     if (itemsBW.isActionAffordable(swapListBW)
                                                         && (curMainBW == null || !needDropOffBW || F.emptyBagSlots(itemsBW) > 0)
-                                                        && _entity.getActionPoints() >= itemsBW.getActionCost(swapListBW) + estDisAp)
+                                                        && _entity.getActionPoints() >= itemsBW.getActionCost(swapListBW) + estDisAp
+                                                        && _entity.getFatigue() + F.planBWhipFatigue(_entity.getCurrentProperties(), sks, bi,
+                                                            needDropOffBW ? null : curOffBW) <= _entity.getFatigueMax())
                                                     {
                                                         this.m.IsPlanBAtomic = true;
                                                         this.m.Mode = "switch_melee";
