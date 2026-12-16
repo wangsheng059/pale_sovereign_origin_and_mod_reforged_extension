@@ -242,6 +242,9 @@ S.findStaff <- function()
     local staff = this.equippedStaff(chief);
     if (staff != null && staff.getID() == "weapon.pale_staff")
         return staff;
+    foreach (item in chief.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+        if (item != null && item.getID() == "weapon.pale_staff")
+            return item;
     foreach (item in ::World.Assets.getStash().getItems())
         if (item != null && item.getID() == "weapon.pale_staff")
             return item;
@@ -274,6 +277,15 @@ S.evolveStaff <- function()
         if (!items.equip(upgraded))
         {
             items.equip(staff);
+            return false;
+        }
+    }
+    else if (staff.getCurrentSlotType() == ::Const.ItemSlot.Bag && items.getAllItemsAtSlot(::Const.ItemSlot.Bag).find(staff) != null)
+    {
+        items.removeFromBag(staff);
+        if (!items.addToBag(upgraded))
+        {
+            items.addToBag(staff);
             return false;
         }
     }

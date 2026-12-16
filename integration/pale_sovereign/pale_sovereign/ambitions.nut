@@ -66,6 +66,12 @@ S.hasEvolvedStaff <- function()
     local staff = chief == null ? null : this.equippedStaff(chief);
     if (staff != null && staff.getID() != "weapon.pale_staff")
         return true;
+    if (chief != null)
+    {
+        foreach (item in chief.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+            if (item != null && ["weapon.pale_staff_champion", "weapon.pale_staff_scourge"].find(item.getID()) != null)
+                return true;
+    }
     foreach (item in ::World.Assets.getStash().getItems())
         if (item != null && ["weapon.pale_staff_champion", "weapon.pale_staff_scourge"].find(item.getID()) != null)
             return true;

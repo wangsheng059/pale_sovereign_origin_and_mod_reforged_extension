@@ -23,7 +23,7 @@ this.pale_staff <- ::inherit("scripts/items/weapons/weapon", {
         this.m.ArmorDamageMult = 0.6;
         this.m.ChanceToHitHead = 0;
         this.m.Value = 500;
-        this.m.IsAllowedInBag = false;
+        this.m.IsAllowedInBag = true;
         this.updatePaleIcons();
     }
 
@@ -55,7 +55,8 @@ this.pale_staff <- ::inherit("scripts/items/weapons/weapon", {
     function onUpdateProperties( _properties )
     {
         this.weapon.onUpdateProperties(_properties);
-        _properties.Bravery += this.getPaleResolve();
+        if (this.getCurrentSlotType() != ::Const.ItemSlot.Bag)
+            _properties.Bravery += this.getPaleResolve();
     }
 
     function onEquip()

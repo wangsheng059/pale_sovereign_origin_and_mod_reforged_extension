@@ -423,6 +423,19 @@ mod.hook("scripts/items/item_container", function(q)
         }
         return __original(_item);
     };
+
+    q.addToBag = @(__original) function( ... )
+    {
+        local item = vargv.len() > 0 ? vargv[0] : null;
+        if (!::BGP.NecroPet.IsLoading && item != null && this.m.Actor != null && !::MSU.isNull(this.m.Actor))
+        {
+            if (item.getID().find("weapon.pale_staff") == 0 && this.m.Actor.getSkills().getSkillByID(S.Chief) == null)
+                return false;
+        }
+        local args = [this];
+        args.extend(vargv);
+        return __original.acall(args);
+    };
 });
 
 // Annotate Reforged Geist Tear tooltip with Champion-route Ghost promotion usage.
