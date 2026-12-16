@@ -298,11 +298,16 @@ pub(super) fn add_wait_and_stances(
                     allow_wait = true;
                     wait_prio = if sync_wait { 89 } else { 78 };
                 }
-            } else if is_unsh_melee1_w && b.round <= 3 && (2..=5).contains(&min_foe_d) {
-                // Unshielded 1-tile melee striker (e.g. 2H Greatsword): elevate Wait priority when unacted teammates
-                // nearby can engage first to soak contact and grant +5%..+15% surround hit bonus (`合围`).
-                let mut sync_wait_m1 = has_unacted_melee_2_4;
-                if !sync_wait_m1 {
+            } else if is_unsh_melee1_w && b.round == 1 && min_foe_d >= 2 {
+                // Unshielded 1-tile melee striker (e.g. 2H Greatsword) in Round 1 ONLY when no same-turn step_and_attack
+                // is yet in range: elevate Wait (`86`) so enemies close distance and allied shields engage/surround first.
+                // Once an enemy IS within same-turn strike reach (or in Round 2+), keep normal priority (`78`) for high-tempo first strike!
+                let max_va_steps: i8 = ((a.ap / 2) as i8).clamp(0, 4);
+                let min_atk_ap_r1 = pri_w.cost_after_move(&a, max_va_steps).0;
+                let max_strike_steps_r1 = ((a.ap - min_atk_ap_r1).max(0) / 2) as i32;
+                let can_reach_strike_r1 = min_foe_d <= 1 + max_strike_steps_r1;
+                let mut sync_wait_m1 = !can_reach_strike_r1 && has_unacted_melee_2_4;
+                if !can_reach_strike_r1 && !sync_wait_m1 && min_foe_d <= 6 {
                     for j in 0..b.n_actors {
                         if j == uid { continue; }
                         let al = &b.actors[j];
@@ -358,7 +363,7 @@ pub(super) fn add_wait_and_stances(
                     if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned() {
                         if b.map.tile_dist(al.tile, a.tile) <= 3 {
                             allow_wait = true;
-                            wait_prio = if !a.has_shield() && !al.is_ranged() { 83 } else { 77 };
+                            wait_prio = 77;
                             break;
                         }
                     }

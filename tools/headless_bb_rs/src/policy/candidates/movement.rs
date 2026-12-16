@@ -1314,12 +1314,34 @@ pub(super) fn add_movement_actions(
                         continue;
                     }
                     let arm_brk_heavy = arm_breaker_c && !fe.is_ranged() && (fe.body_arm + fe.head_arm) >= 200;
-                    let is_foc = overwhelming_mopup || is_side_focus_target(b, side, fi) || fe.hp_pct() <= 0.60 || (fe.flags & FL_HVT_CASTER) != 0 || arm_brk_heavy;
+                    let df = b.map.tile_dist(t, fe.tile);
+                    let cur_df_stage = b.map.tile_dist(a.tile, fe.tile);
+                    let is_r1_2h_dist2_stage = !overwhelming_mopup
+                        && b.round == 1
+                        && my_zoc == 0
+                        && dz == 0
+                        && !can_melee_strike_active_now
+                        && !a.has_shield()
+                        && !a.is_ranged()
+                        && !a.is_chief()
+                        && pri.max_r == 1
+                        && pri_ap_t >= 6
+                        && (a.perks & PERK_LONE_WOLF) == 0
+                        && mv_ap <= 4
+                        && df == 2
+                        && df < cur_df_stage;
+                    let is_foc = overwhelming_mopup
+                        || is_side_focus_target(b, side, fi)
+                        || fe.hp_pct() <= 0.60
+                        || (fe.flags & FL_HVT_CASTER) != 0
+                        || arm_brk_heavy
+                        || is_r1_2h_dist2_stage;
                     if !is_foc {
                         continue;
                     }
-                    let df = b.map.tile_dist(t, fe.tile);
-                    if df >= pri.min_r && df <= pri.max_r && (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1 {
+                    if ((df >= pri.min_r && df <= pri.max_r) || is_r1_2h_dist2_stage)
+                        && (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1
+                    {
                         let mut ally_surr = 0i32;
                         for d0 in 0..6 {
                             let nb = b.map.neighbors[fe.tile as usize][d0];
@@ -1373,7 +1395,8 @@ pub(super) fn add_movement_actions(
                             continue;
                         }
                         // Unshielded 1-range melee (e.g. 2H Greatsword with 6-AP attack after walking 2 tiles -> 5 AP left):
-                        // never walk into enemy ZoC with 0 attacks this turn ahead of unengaged shieldbearers before any ally surrounds `fe`!
+                        // in Round 1 when 0 attacks remain this turn (`!can_strike_now`), hold at `dist == 2, dz == 0` instead of
+                        // stepping into `dz >= 1` for free enemy Round-2 swings; and in all rounds forbid 0-attack `dz >= 2` walks.
                         if !overwhelming_mopup
                             && !a.has_shield()
                             && !a.is_ranged()
@@ -1383,7 +1406,7 @@ pub(super) fn add_movement_actions(
                             && my_zoc == 0
                             && !can_strike_now
                             && dz >= 1
-                            && (dz >= 2 || (b.round <= 2 && ally_surr == 0 && n_unengaged_shields_c >= 1))
+                            && (dz >= 2 || (b.round == 1 && pri_ap_t >= 6) || (b.round <= 2 && ally_surr == 0 && n_unengaged_shields_c >= 1))
                         {
                             continue;
                         }
@@ -1437,12 +1460,34 @@ pub(super) fn add_movement_actions(
                             0.0
                         };
                         let step4_b = if mv_ap <= 4 && ap_left >= 4 { 18.0 } else { 0.0 };
+                        let r1_stage_lane_b = if is_r1_2h_dist2_stage {
+                            let mut open_bridges = 0i32;
+                            for d0 in 0..6 {
+                                let nb_b = b.map.neighbors[tu][d0];
+                                if nb_b >= 0
+                                    && b.occ_actor[nb_b as usize] < 0
+                                    && b.map.static_blocked[nb_b as usize] == 0
+                                    && b.map.tile_dist(nb_b, fe.tile) == 1
+                                    && (b.map.levels[nb_b as usize] - t_lvl).abs() <= 1
+                                    && (b.map.levels[nb_b as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
+                                {
+                                    open_bridges += 1;
+                                }
+                            }
+                            if open_bridges == 0 {
+                                continue;
+                            }
+                            12.0 + (open_bridges.min(2) as f32) * 8.0
+                        } else {
+                            0.0
+                        };
                         let arm_eng_b = if arm_brk_heavy { 34.0 + if ally_surr >= 1 { 14.0 } else { 0.0 } } else { 0.0 };
                         let fire_pen_e = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                         let sc = (if is_side_focus_target(b, side, fi) { 30.0 } else { 16.0 })
                             + (ally_surr as f32) * 12.0
                             + (if can_strike_now { 24.0 } else { 0.0 })
                             + step4_b
+                            + r1_stage_lane_b
                             + arm_eng_b
                             + supertank_pin_b
                             + lw_eng_d
