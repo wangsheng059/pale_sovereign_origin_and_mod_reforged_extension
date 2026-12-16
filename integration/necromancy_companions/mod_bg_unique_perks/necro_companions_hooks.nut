@@ -186,6 +186,26 @@ if (::BGP.HasAC)
 		}
 	});
 
+	// Ensure bespoke undead sprite sheets are preloaded even when a non-necromancer brother equips a coffin pet.
+	::LocalNecroAC.hook("scripts/companions/onequip/companions_unleash", function(q)
+	{
+		q.addResources = @(__original) function()
+		{
+			__original();
+			try
+			{
+				if (this.m.Item != null && !this.m.Item.isNull() && ::BGP.NecroPet.isOwnType(this.m.Item.m.Type))
+				{
+					::Tactical.addResource("gfx/bgp_necro_bp_champions.png");
+					::Tactical.addResource("gfx/bgp_necro_dogs.png");
+				}
+			}
+			catch (e)
+			{
+			}
+		};
+	});
+
 	// Restore active 3-day "驯化亡灵" world/tactical debuff from brother flags on save load.
 	::LocalNecroAC.hook("scripts/entity/tactical/player", function(q)
 	{

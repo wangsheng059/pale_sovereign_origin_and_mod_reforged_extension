@@ -227,6 +227,18 @@
 		{
 		}
 	}
+	if (bpVar == null)
+	{
+		try
+		{
+			local dv = _e.m.DogVariant;
+			if (dv != null && dv >= 1 && dv <= 4)
+				bpVar = dv;
+		}
+		catch (e)
+		{
+		}
+	}
 	if (bpVar != null)
 	{
 		try { _item.m.Variant = bpVar; } catch (e) {}
@@ -268,7 +280,7 @@
 		return "sentient";
 	if (_short.find("goblin") != null)
 		return "corpse";
-	if (_short.find("wolf") != null || _short.find("hyena") != null || _short == "rf_hollenhund")
+	if (_short.find("wolf") != null || _short.find("hyena") != null || _short == "rf_hollenhund" || _short == "wardog" || _short == "warhound")
 		return "quadruped";
 	return "corpse";
 }

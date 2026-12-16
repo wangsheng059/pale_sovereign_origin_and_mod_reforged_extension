@@ -66,7 +66,8 @@
 ::BGP.Necro.addRaise <- function( _deadClass, _wrapperName, _category )
 {
 	local wrapper = ::BGP.Necro.WrapperDir + _wrapperName;
-	::BGP.Necro.RaiseMap["scripts/entity/tactical/" + _deadClass] <- wrapper;
+	local key = _deadClass.find("scripts/") == 0 ? _deadClass : ("scripts/entity/tactical/" + _deadClass);
+	::BGP.Necro.RaiseMap[key] <- wrapper;
 	// 复活出来的单位死后可以再复活成同一个类
 	::BGP.Necro.RaiseMap[wrapper] <- wrapper;
 	::BGP.Necro.WrapperCategory[wrapper] <- _category;
@@ -149,7 +150,11 @@
 		HeadArmor = 0,
 		BodyArmor = 0,
 		BPChampion = false,
-		BPVariant = null
+		BPVariant = null,
+		DogVariant = null,
+		BodyArmorScript = "",
+		GhoulSize = 1,
+		UnholdWrapper = null
 	};
 	try { info.Script = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) {}
 	try { info.IsHuman = ::isKindOf(_actor, "human"); } catch (e) {}
@@ -157,6 +162,59 @@
 	info.Armor = ::BGP.Necro.getArmorRemaining(_actor);
 	info.HeadArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Head, ::Const.BodyPart.Head);
 	info.BodyArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Body, ::Const.BodyPart.Body);
+
+	local rawBody = "";
+	try
+	{
+		if (_actor.hasSprite("body") && _actor.getSprite("body").HasBrush)
+		{
+			local bn = _actor.getSprite("body").getBrush().Name;
+			rawBody = bn.find("bgpu_") == 0 ? bn.slice(5) : bn;
+		}
+	}
+	catch (e)
+	{
+		rawBody = "";
+	}
+
+	if (rawBody.find("bust_dog_01_body_0") == 0)
+	{
+		try { info.DogVariant = ::Math.max(1, ::Math.min(4, rawBody.slice(18).tointeger())); } catch (e) {}
+	}
+	else if (rawBody.find("bust_hound_0") == 0 && rawBody.find("_body") != null)
+	{
+		try { info.DogVariant = ::Math.max(1, ::Math.min(2, rawBody.slice(12, 13).tointeger())); } catch (e) {}
+	}
+
+	local hasBodyItem = false;
+	try
+	{
+		local bodyPiece = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+		if (bodyPiece != null && typeof bodyPiece != "integer")
+		{
+			hasBodyItem = true;
+			local armScript = ::IO.scriptFilenameByHash(bodyPiece.ClassNameHash);
+			if (armScript.find("scripts/items/armor/special/wardog_") == 0)
+				info.BodyArmorScript = armScript;
+		}
+	}
+	catch (e)
+	{
+	}
+
+	if (info.Script == "scripts/companions/types/companions_nacho")
+	{
+		try { info.GhoulSize = ::Math.max(1, ::Math.min(3, _actor.m.Size)); } catch (e) { info.GhoulSize = 1; }
+	}
+	else if (info.Script == "scripts/companions/types/companions_unhold")
+	{
+		if (rawBody == "bust_unhold_body_01")
+			info.UnholdWrapper = hasBodyItem ? "bgp_undead_unhold_frost_armored" : "bgp_undead_unhold_frost";
+		else if (rawBody == "bust_unhold_body_03")
+			info.UnholdWrapper = "bgp_undead_unhold_bog";
+		else if (hasBodyItem)
+			info.UnholdWrapper = "bgp_undead_unhold_armored";
+	}
 
 	// Detect Black Pyramid champion variants (and fallen dedicated champion wrappers/pets).
 	// Read inherited Squirrel m-fields directly inside try blocks because `in _actor.m` is false on subclass instances.
@@ -214,6 +272,19 @@
 		}
 		catch (e)
 		{
+		}
+	}
+	if (!info.BPChampion)
+	{
+		if (rawBody == "bust_direwolf_04" || rawBody == "bp_direwolf_04")
+		{
+			info.BPChampion = true;
+			info.BPVariant = 4;
+		}
+		else if (rawBody == "bust_direwolf_05" || rawBody == "bp_direwolf_05")
+		{
+			info.BPChampion = true;
+			info.BPVariant = 5;
 		}
 	}
 	return info;
@@ -416,10 +487,21 @@
 	local wrapper = ::BGP.Necro.RaiseMap[info.Script];
 	if (("BPChampion" in info) && info.BPChampion)
 	{
-		if (info.Script.find("black_pyramid_direwolf_champion") != null)
+		if (info.Script.find("black_pyramid_direwolf_champion") != null || info.Script == "scripts/companions/types/companions_direwolf")
 			wrapper = ::BGP.Necro.WrapperDir + "bgp_undead_bp_direwolf_champion";
 		else if (info.Script.find("black_pyramid_mummy") != null)
 			wrapper = ::BGP.Necro.WrapperDir + "bgp_undead_bp_mummy_champion";
+	}
+	else if (info.Script == "scripts/companions/types/companions_nacho" && ("GhoulSize" in info))
+	{
+		if (info.GhoulSize >= 3)
+			wrapper = ::BGP.Necro.WrapperDir + "bgp_undead_ghoul_high";
+		else if (info.GhoulSize == 2)
+			wrapper = ::BGP.Necro.WrapperDir + "bgp_undead_ghoul_medium";
+	}
+	else if (("UnholdWrapper" in info) && info.UnholdWrapper != null)
+	{
+		wrapper = ::BGP.Necro.WrapperDir + info.UnholdWrapper;
 	}
 	return { Mode = "spawn", Script = wrapper, Category = ::BGP.Necro.WrapperCategory[wrapper] };
 }
@@ -562,6 +644,10 @@
 		if (bpInfo != null && ("BPVariant" in bpInfo) && bpInfo.BPVariant != null)
 		{
 			try { e.applyBPChampionLook(bpInfo.BPVariant); } catch (err) {}
+		}
+		if (bpInfo != null)
+		{
+			try { e.applyRaisedLook(bpInfo); } catch (err) {}
 		}
 		try { e.setFaction(::Const.Faction.PlayerAnimals); } catch (err) {}
 		// 1.5.1 起野兽也调用（装甲巨魔的甲在这里生成；其他野兽父类没有装备，调用不生成东西）

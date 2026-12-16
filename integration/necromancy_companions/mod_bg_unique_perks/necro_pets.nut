@@ -65,3 +65,6 @@
 // Black Pyramid champions (dedicated undead sprites; appended at tail to preserve saved type indices)
 ::BGP.NecroPet.addDef("bp_direwolf_champion", "亡灵恐狼冠军", "beast", ::Const.Attributes.MeleeSkill);
 ::BGP.NecroPet.addDef("bp_mummy_champion", "受缚古墓木乃伊", "undead", ::Const.Attributes.MeleeSkill);
+// Wardogs & Northern Warhounds (dedicated undead sprites; appended at tail to preserve saved type indices)
+::BGP.NecroPet.addDef("wardog", "亡灵战犬", "beast", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("warhound", "亡灵猎犬", "beast", ::Const.Attributes.MeleeSkill);

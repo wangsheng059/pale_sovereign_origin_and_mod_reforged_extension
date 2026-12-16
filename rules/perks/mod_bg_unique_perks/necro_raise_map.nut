@@ -86,3 +86,28 @@
 ::BGP.Necro.addRaise("enemies/rf_zombie_orc_warrior_bodyguard", "bgp_undead_rf_zombie_orc_warrior", "undead");
 ::BGP.Necro.addRaise("enemies/rf_zombie_orc_berserker", "bgp_undead_rf_zombie_orc_berserker", "undead");
 ::BGP.Necro.addRaise("enemies/rf_zombie_orc_warlord", "bgp_undead_rf_zombie_orc_warlord", "undead");
+
+// Wardogs, Northern Warhounds, crafted Warwolves/Dreadwolves, and Accessory Companions living beast pets
+::BGP.Necro.addRaise("wardog", "bgp_undead_wardog", "beast");
+::BGP.Necro.addRaise("armored_wardog", "bgp_undead_wardog", "beast");
+::BGP.Necro.addRaise("warhound", "bgp_undead_warhound", "beast");
+::BGP.Necro.addRaise("armored_warhound", "bgp_undead_warhound", "beast");
+::BGP.Necro.addRaise("warwolf", "bgp_undead_wolf", "beast");
+::BGP.Necro.addRaise("direwolf_pet", "bgp_undead_direwolf", "beast");
+::BGP.Necro.addRaise("ph_dreadwolf", "bgp_undead_direwolf_high", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_wardog", "bgp_undead_wardog", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_warhound", "bgp_undead_warhound", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_warwolf", "bgp_undead_wolf", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_direwolf", "bgp_undead_direwolf", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_direwolf_frenzied", "bgp_undead_direwolf_high", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_ph_dreadwolf", "bgp_undead_direwolf_high", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_ne_ghost", "bgp_undead_direwolf_high", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_alp", "bgp_undead_alp", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_hyena", "bgp_undead_hyena", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_hyena_frenzied", "bgp_undead_hyena_high", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_nacho", "bgp_undead_ghoul", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_schrat", "bgp_undead_schrat", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_snake", "bgp_undead_serpent", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_spider", "bgp_undead_spider", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_unhold", "bgp_undead_unhold", "beast");
+::BGP.Necro.addRaise("scripts/companions/types/companions_rf_hollenhund", "bgp_undead_rf_hollenhund", "undead");

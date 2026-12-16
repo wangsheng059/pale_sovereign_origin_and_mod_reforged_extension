@@ -38,6 +38,13 @@ this.bgp_necro_raise_skill <- ::inherit("scripts/skills/skill", {
 		this.m.AIBehaviorID = null;
 	}
 
+	function addResources()
+	{
+		this.skill.addResources();
+		::Tactical.addResource("gfx/bgp_necro_bp_champions.png");
+		::Tactical.addResource("gfx/bgp_necro_dogs.png");
+	}
+
 	function getTooltip()
 	{
 		local ret = this.skill.getDefaultUtilityTooltip();
