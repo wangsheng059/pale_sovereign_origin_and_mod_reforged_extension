@@ -91,6 +91,7 @@ def _load_protected_md5s_g88(
         "snapshots_hard_serial24_gen885.json",
         "snapshots_hard_blind36_gen885.json",
         "snapshots_mirror_arena36_gen885.json",
+        "snapshots_blind5fam60_gen90.json",
     ):
         p = DATA_DIR / fn
         if p.exists():

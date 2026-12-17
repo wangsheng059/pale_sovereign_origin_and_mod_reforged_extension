@@ -46,6 +46,7 @@ SPLIT_FILES = {
     "hard60_g885": "snapshots_hard60_gen885.json",
     "hard_serial24_g885": "snapshots_hard_serial24_gen885.json",
     "hard_blind36_g885": "snapshots_hard_blind36_gen885.json",
+    "blind_5fam_60": "snapshots_blind5fam60_gen90.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
@@ -206,7 +207,9 @@ def run_eval_rs(args) -> dict:
         assert ok, f"Failed to load Enemy BC model: {ep}"
         ebc_tag = f"{ep.name} ({_sha256_file(ep)[:12]})"
     elif args.enemy_regime in ("ebc", "ebc_pure"):
-        if "g88" in args.split or "gen88" in args.split or args.arm == "planb_g88":
+        if "g90" in args.split or "gen90" in args.split or args.split == "blind_5fam_60":
+            def_name = "enemy_bc_v4.5.bin"
+        elif "g88" in args.split or "gen88" in args.split or args.arm == "planb_g88":
             def_name = "enemy_bc_v4.bin"
         elif "g87" in args.split or "gen87" in args.split or args.arm == "planb_g87":
             def_name = "enemy_bc_v3.bin"
