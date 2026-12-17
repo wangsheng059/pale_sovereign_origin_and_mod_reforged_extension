@@ -669,7 +669,7 @@ fn test_g88_ebc_v4_11families_and_active_skills_cand_exec() {
 fn test_g88_f_ent_60_public_symmetric_and_zero_skew() {
     use crate::search::{extract_compact_board, extract_public_graph, F_ENT};
 
-    assert_eq!(F_ENT, 60, "Gen 88 F_ENT must be 60");
+    assert_eq!(F_ENT, 68, "Gen 90 F_ENT must be 68");
 
     let mut b = generate_procedural_battle(88301, 1, 0, 1);
     b.round = 3;
@@ -796,7 +796,7 @@ fn test_g88_f_ent_60_public_symmetric_and_zero_skew() {
         let rb = find_cb_row(&cb_flip, t);
         assert_eq!(ra[1], rb[2], "ally/foe col1<->col2 must swap exactly");
         assert_eq!(ra[2], rb[1], "foe/ally col2<->col1 must swap exactly");
-        for c in 3..60 {
+        for c in 3..F_ENT {
             assert_eq!(
                 ra[c], rb[c],
                 "Perspective asymmetry at tile={t} col={c}: orig={} vs flipped={}",
@@ -863,8 +863,8 @@ fn align_parse_live(actors: Vec<serde_json::Value>, seed: u64) -> (FlatBattleSta
 #[test]
 fn test_gen88_align1_pale_heavy_stomp_damage_splash_and_shield_bypass() {
     // ABI invariants stay untouched across all 5 alignment fixes.
-    assert_eq!(crate::search::F_ENT, 60);
-    assert_eq!(crate::search::F_CAND, 32);
+    assert_eq!(crate::search::F_ENT, 68);
+    assert_eq!(crate::search::F_CAND, 36);
     assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
@@ -2169,8 +2169,8 @@ fn test_scheme_a_over_64_actors_and_missing_root_fail_closed() {
 #[test]
 fn test_mirror_fix1_2h_no_solo_dive_into_highground_before_shields() {
     use serde_json::json;
-    assert_eq!(crate::search::F_ENT, 60);
-    assert_eq!(crate::search::F_CAND, 32);
+    assert_eq!(crate::search::F_ENT, 68);
+    assert_eq!(crate::search::F_CAND, 36);
     assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
 
     // Reproduce Noble Mirror R2: 12-AP 2H Greatsword (StandardBearer +3 AP) with two unengaged allied
@@ -2478,8 +2478,8 @@ fn test_round7_p0_free_summon_identity_per_actor_and_regime_parity() {
     use serde_json::json;
 
     // ABI invariants check across Round 7 + Workstream B edits.
-    assert_eq!(crate::search::F_ENT, 60);
-    assert_eq!(crate::search::F_CAND, 32);
+    assert_eq!(crate::search::F_ENT, 68);
+    assert_eq!(crate::search::F_CAND, 36);
     assert_eq!(std::mem::size_of::<CandidateAction>(), 8);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(ssid_from_name("actives.pale_summon_skeleton"), SSID_PALE_SUMMON);

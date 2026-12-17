@@ -640,6 +640,48 @@ pub fn find_ranged_cover_blocker(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
     find_ranged_cover_blocker_from(b, atk_uid, b.actors[atk_uid].tile, tgt_uid)
 }
 
+/// Strictly-public `PublicBoardView` mirror of `find_ranged_cover_blocker_from` (zero FoW leak).
+#[inline]
+pub fn find_ranged_cover_blocker_from_view(
+    view: &crate::state::PublicBoardView<'_>,
+    atk_uid: usize,
+    at: i16,
+    tgt_uid: usize,
+) -> Option<usize> {
+    let b = view.raw;
+    if atk_uid >= b.n_actors || tgt_uid >= b.n_actors || !view.is_alive_public(tgt_uid) {
+        return None;
+    }
+    let tt = b.actors[tgt_uid].tile;
+    if at < 0 || tt < 0 {
+        return None;
+    }
+    let d = b.map.tile_dist(at, tt);
+    if d < 2 {
+        return None;
+    }
+    let atk_side = b.actors[atk_uid].side;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tt as usize][dir];
+        if nb >= 0 {
+            let occ = view.occ_actor_at(nb as usize);
+            if occ >= 0 {
+                let d_nb = b.map.tile_dist(at, nb);
+                if d_nb < d {
+                    let bu = occ as usize;
+                    if bu != atk_uid && view.is_alive_public(bu) {
+                        if d_nb <= 1 && b.actors[bu].side == atk_side {
+                            continue;
+                        }
+                        return Some(bu);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Exact Reforged 0.9.3 `actives.recover` Hard Constraint:
 /// Legal iff `tiles_moved == 0 && used_skill == 0 && ap >= req_ap` (where `req_ap` is the live
 /// `SSID_RECOVER` slot AP cost — typically 9 — so 7/7 AP units never emit invalid Recover candidates,

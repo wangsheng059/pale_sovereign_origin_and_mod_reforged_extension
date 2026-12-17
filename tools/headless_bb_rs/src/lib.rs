@@ -46,3 +46,5 @@ mod tests_gen89_round12;
 mod tests_gen90_block0;
 #[cfg(test)]
 mod tests_gen90_block1;
+#[cfg(test)]
+mod tests_gen90_block2;

@@ -30,8 +30,11 @@ from typing import Dict, List
 import numpy as np
 
 MOD_SRC = pathlib.Path(__file__).resolve().parents[3]
+HBB_DIR = pathlib.Path(__file__).resolve().parents[1]
 if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
+if str(HBB_DIR) not in sys.path:
+    sys.path.insert(0, str(HBB_DIR))
 
 DATA_DIR = MOD_SRC / "tools" / "headless_bb" / "data"
 
@@ -270,7 +273,9 @@ def _collate_microbatch_v5(recs: List[Dict[str, object]], device) -> Dict[str, o
         q_sym_pad[ni_idx, :ki] = q_sym_list[ni_idx]
         se_pad[ni_idx, :ki] = np.nan_to_num(se_list[ni_idx][:ki], nan=0.0, posinf=50.0, neginf=0.0)
         pi_pad[ni_idx, :ki] = pi_list[ni_idx]
-        cand_pad[ni_idx, :ki] = cand_list[ni_idx]
+        c_arr = cand_list[ni_idx]
+        cf = min(F_CAND, int(c_arr.shape[1]))
+        cand_pad[ni_idx, :ki, :cf] = c_arr[:ki, :cf]
         k_mask[ni_idx, :ki] = True
         post_eco_list.extend([eco_list[ni_idx]] * ki)
 
@@ -336,6 +341,8 @@ def _compute_losses_gen87(
     val_rank_beta: float = 6.0,
     val_rank_delta: float = 0.03,
     val_rank_contested_mult: float = 2.0,
+    anchor_model=None,
+    prior_anchor_weight: float = 0.0,
 ):
     """Gen 87 Joint Loss supporting Single-Head (`G79I`), Scheme 1 (`G87H`), and Scheme 1+2 (`MoE Value + G87H`)."""
     import torch
@@ -592,9 +599,40 @@ def _compute_losses_gen87(
         with torch.no_grad():
             loss_vrank = _calc_val_rank_loss()
 
+    pa_w = float(prior_anchor_weight)
+    if anchor_model is not None and pa_w > 0.0:
+        with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
+            h_anc = anchor_model._encode_clean_board(ent_clean, batch["pair"], glob_clean)
+            v_anc_1b = torch.tanh(anchor_model._eval_val_raw(h_anc, ent_clean, glob_clean))
+            ax_anc_raw = anchor_model.aux_head(h_anc)
+            aux_anc_all = torch.cat(
+                [torch.softmax(ax_anc_raw[:, :3], dim=-1), torch.sigmoid(ax_anc_raw[:, 3:])], dim=-1
+            )
+            logits_anc_raw = anchor_model.score_candidates_set(
+                h_anc[pre_n].unsqueeze(1),
+                h_anc[post_n],
+                batch["cand_pad"],
+                v_anc_1b[pre_n].unsqueeze(1),
+                v_anc_1b[post_n],
+                aux_anc_all[post_n],
+                k_mask,
+                g_open=g_open,
+            )
+        km_f = k_mask.float()
+        logits_anc_m = logits_anc_raw.float().masked_fill(~k_mask, -1e4)
+        log_p0 = F.log_softmax(logits_anc_m, dim=-1)
+        p0 = torch.exp(log_p0) * km_f
+        kl_pa_node = (p0 * (log_p0.clamp(min=-20.0) - log_p.clamp(min=-20.0)) * km_f).sum(dim=-1).clamp(min=0.0)
+        valid_pa = (k_mask.sum(dim=-1) >= 2).float()
+        loss_p_anchor = (kl_pa_node * valid_pa).sum() / valid_pa.sum().clamp(min=1.0)
+    else:
+        loss_p_anchor = logits_raw.sum() * 0.0
+
     loss_tot = 1.00 * loss_kl + 2.30 * loss_pair + float(val_weight) * loss_val + float(aux_weight) * loss_aux6
     if vr_w > 0.0:
         loss_tot = loss_tot + vr_w * loss_vrank
+    if anchor_model is not None and pa_w > 0.0:
+        loss_tot = loss_tot + pa_w * loss_p_anchor
     return loss_tot, {
         "tot": float(loss_tot.item()),
         "kl": float(loss_kl.item()),
@@ -602,6 +640,7 @@ def _compute_losses_gen87(
         "val": float(loss_val.item()),
         "aux": float(loss_aux6.item()),
         "vrank": float(loss_vrank.item()),
+        "p_anchor": float(loss_p_anchor.item()),
         "sym_v": float(v_sym_pen.item()),
         "sym_3w": float(sym3_logit_pen.item()),
     }

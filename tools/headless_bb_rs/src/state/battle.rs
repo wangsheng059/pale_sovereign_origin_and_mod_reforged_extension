@@ -948,6 +948,18 @@ impl FlatBattleState {
             }
         }
         c.queued_shots.retain(|&(t, _)| c.corpse_tile[t as usize] != 0);
+        c.uc_infections.retain_mut(|entry| {
+            let keep = entry.0 >= 0
+                && (entry.0 as usize) < c.map.n_tiles
+                && (c.corpse_tile[entry.0 as usize] & CORPSE_PRESENT) != 0;
+            if keep && entry.1 >= 0 {
+                let ou = entry.1 as usize;
+                if ou >= c.n_actors || !c.actors[ou].alive() || c.actors[ou].non_combatant() {
+                    entry.1 = -1;
+                }
+            }
+            keep
+        });
         // Compact turn queue to living visible actors only
         let mut ntq = [0u16; MAX_TQ];
         let mut nt = 0usize;

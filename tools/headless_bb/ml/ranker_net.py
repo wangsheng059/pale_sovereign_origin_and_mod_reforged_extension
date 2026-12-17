@@ -31,6 +31,11 @@ if torch.cuda.is_available():
     except Exception:
         pass
 
+import sys
+_HBB_DIR = str(pathlib.Path(__file__).resolve().parents[1])
+if _HBB_DIR not in sys.path:
+    sys.path.insert(0, _HBB_DIR)
+
 try:
     import headless_bb_rs as rs
 except ImportError:
@@ -39,10 +44,10 @@ except ImportError:
 
 MAX_NN_ENTITIES = 64
 F_ENT_LEGACY = 40
-F_ENT = int(getattr(rs, "F_ENT", 54)) if rs is not None else 54
+F_ENT = int(getattr(rs, "F_ENT", 68)) if rs is not None else 68
 F_PAIR = 8
 MAX_NN_CANDS = int(getattr(rs, "MAX_NN_CANDS", 32)) if rs is not None else 32
-F_CAND = 32
+F_CAND = int(getattr(rs, "F_CAND", 36)) if rs is not None else 36
 F_GLOBAL = 16
 VALUE_SCALE = float(getattr(rs, "VALUE_SCALE_G82", 175.0)) if rs is not None else 175.0
 
@@ -793,16 +798,23 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
         version = int(np.frombuffer(mv[4:8], dtype="<u4")[0])
         n_recs = int(np.frombuffer(mv[8:12], dtype="<u4")[0])
         rec_f_ent = int(np.frombuffer(mv[12:16], dtype="<u4")[0])
-        pos = 16
+        if version >= 6 and len(mv) >= 20:
+            rec_f_cand = int(np.frombuffer(mv[16:20], dtype="<u4")[0])
+            pos = 20
+        else:
+            rec_f_cand = 32
+            pos = 16
     elif first_u32 == ZBIN_V2_MAGIC and len(mv) >= 12:
         version = int(np.frombuffer(mv[4:8], dtype="<u4")[0])
         n_recs = int(np.frombuffer(mv[8:12], dtype="<u4")[0])
         rec_f_ent = F_ENT_LEGACY
+        rec_f_cand = 32
         pos = 12
     else:
         version = 1
         n_recs = first_u32
         rec_f_ent = F_ENT_LEGACY
+        rec_f_cand = 32
         pos = 4
     out: List[Dict[str, object]] = []
     for _ in range(n_recs):
@@ -853,8 +865,8 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             z_ally_loss = 0.0
             z_enemy_clr = 1.0 if z_outcome == 0 else 0.0
             has_v5_pve = False
-        cand_feats = np.frombuffer(mv[pos : pos + k * F_CAND * 2], dtype="<f2").reshape(k, F_CAND).copy()
-        pos += k * F_CAND * 2
+        cand_feats = np.frombuffer(mv[pos : pos + k * rec_f_cand * 2], dtype="<f2").reshape(k, rec_f_cand).copy()
+        pos += k * rec_f_cand * 2
 
         states = []
         for _si in range(n_states):
@@ -1255,6 +1267,8 @@ class HexAfterstateNetGen79(nn.Module):
         Explicitly contrasts each candidate `k` against pre-state `s`, Plan A baseline `s'_0`,
         and the mean/max of ALL competing candidates `0..K-1`!
         """
+        if not torch.onnx.is_in_onnx_export() and cand_pad.size(-1) > self.f_cand:
+            cand_pad = cand_pad[..., : self.f_cand]
         B_nd, K_max, _ = h_post_pad.shape
         h_p0 = h_post_pad[:, 0:1, :]
         c_0 = cand_pad[:, 0:1, :]
@@ -1424,8 +1438,10 @@ def build_gen88_afterstate(
     n_layers: int = 6,
     use_dual_policy_head: bool = True,
     use_moe_val_head: bool = False,
+    f_ent: int = F_ENT,
+    f_cand: int = F_CAND,
 ) -> HexAfterstateNetGen79:
-    """Build Gen 88 F_ENT=60 antisymmetric afterstate network (6L ~10.1M primary; optional 8L ~12.6M)."""
+    """Build Gen 88/90 antisymmetric afterstate network (6L ~9.13M/10.1M primary; dynamic F_ENT/F_CAND)."""
     return HexAfterstateNetGen79(
         d_model=320,
         n_heads=8,
@@ -1433,8 +1449,8 @@ def build_gen88_afterstate(
         d_ff=1280,
         head_hidden=256,
         dropout=dropout,
-        f_ent=60,
-        f_cand=F_CAND,
+        f_ent=int(f_ent),
+        f_cand=int(f_cand),
         f_global=F_GLOBAL,
         shared_pair_bias=True,
         use_nat_win_aux=False,

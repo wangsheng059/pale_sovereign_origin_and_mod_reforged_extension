@@ -3818,6 +3818,11 @@ impl PyMirrorArenaSession {
     }
 }
 
+#[pyfunction]
+fn ort_can_overlap_leaf_rs() -> bool {
+    ort_eval::can_overlap_leaf_inference()
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Ensure Rayon global worker threads get 16 MiB stacks on Windows (default python.exe stack is 1-2 MiB).
@@ -3872,6 +3877,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ort_check_antisym_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ort_check_afterstate_antisym_gpu, m)?)?;
     m.add_function(wrap_pyfunction!(ort_check_afterstate_dual_sym_gpu, m)?)?;
+    m.add_function(wrap_pyfunction!(ort_can_overlap_leaf_rs, m)?)?;
     m.add_function(wrap_pyfunction!(ismcts_select_action, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_json, m)?)?;
     m.add_function(wrap_pyfunction!(extract_graph_features_bytes, m)?)?;

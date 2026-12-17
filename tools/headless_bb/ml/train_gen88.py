@@ -32,8 +32,11 @@ from typing import Dict, List
 import numpy as np
 
 MOD_SRC = pathlib.Path(__file__).resolve().parents[3]
+HBB_DIR = pathlib.Path(__file__).resolve().parents[1]
 if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
+if str(HBB_DIR) not in sys.path:
+    sys.path.insert(0, str(HBB_DIR))
 
 from tools.headless_bb.ml.train_gen87 import (
     DATA_DIR,
@@ -62,6 +65,7 @@ def _warm_start_gen88(model, ckpt_path: pathlib.Path, device, cold_start_head: b
     own = model.state_dict()
     matched = {}
     expanded_ent = False
+    expanded_delta = False
     skipped = []
     cold_skipped = 0
 
@@ -74,6 +78,21 @@ def _warm_start_gen88(model, ckpt_path: pathlib.Path, device, cold_start_head: b
             w_new[:, : v.shape[1]] = v.to(w_new.dtype)
             matched[k] = w_new
             expanded_ent = True
+            continue
+        if (
+            k == "delta_fc1.weight"
+            and k in own
+            and own[k].shape[0] == v.shape[0]
+            and v.shape[1] == 1040
+            and own[k].shape[1] == 1048
+        ):
+            w_new = torch.zeros_like(own[k])
+            vt = v.to(w_new.dtype)
+            w_new[:, 0:992] = vt[:, 0:992]
+            w_new[:, 996:1028] = vt[:, 992:1024]
+            w_new[:, 1032:1048] = vt[:, 1024:1040]
+            matched[k] = w_new
+            expanded_delta = True
             continue
         if k in own and own[k].shape == v.shape:
             matched[k] = v
@@ -97,7 +116,7 @@ def _warm_start_gen88(model, ckpt_path: pathlib.Path, device, cold_start_head: b
         zero_init_residual_extra_layers(model, base_layers=src_layers)
 
     return (
-        f"matched={len(matched)}/{len(own)}, expanded_54_to_60={expanded_ent}, "
+        f"matched={len(matched)}/{len(own)}, expanded_ent={expanded_ent}, expanded_delta_1040_to_1048={expanded_delta}, "
         f"cold_skipped_delta={cold_skipped}, extra_layers={max(0, model.n_layers - src_layers)}, skipped={len(skipped)}"
     )
 
@@ -154,6 +173,7 @@ def train_and_export_g88(args) -> None:
     import torch.nn.functional as F
     from tools.headless_bb.ml.ranker_net import (
         F_CAND,
+        F_ENT,
         F_GLOBAL,
         build_gen88_afterstate,
         unpack_afterstate_binary,
@@ -162,9 +182,10 @@ def train_and_export_g88(args) -> None:
     assert args.val_zbin, "--val-zbin is required for --train-only"
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(
-        f"[Train Gen88 Pure-PyTorch] Device={device} ({torch.cuda.get_device_name(0) if device.type == 'cuda' else 'CPU'}) "
-        f"| L={args.n_layers} F_ENT=60 dual_head={args.dual_policy_head} moe_val={args.moe_val_head} "
-        f"cold_start_head={args.cold_start_head} freeze_mid_frac={args.freeze_mid_frac:.2f} "
+        f"[Train Gen88/90 Pure-PyTorch] Device={device} ({torch.cuda.get_device_name(0) if device.type == 'cuda' else 'CPU'}) "
+        f"| L={args.n_layers} F_ENT={F_ENT} F_CAND={F_CAND} dual_head={args.dual_policy_head} moe_val={args.moe_val_head} "
+        f"cold_start_head={args.cold_start_head} freeze_mid_frac={args.freeze_mid_frac:.2f} freeze_all_blocks_frac={args.freeze_all_blocks_frac:.2f} "
+        f"prior_anchor=(w={args.prior_anchor_weight:.2f}, ckpt={bool(args.prior_anchor_ckpt)}) "
         f"val_rank=(w={args.val_rank_weight:.2f}, beta={args.val_rank_beta:.1f}, delta={args.val_rank_delta:.3f}, cmult={args.val_rank_contested_mult:.1f})",
         flush=True,
     )
@@ -186,6 +207,11 @@ def train_and_export_g88(args) -> None:
     if val3_path is not None:
         val3_recs = unpack_afterstate_binary(zlib.decompress(val3_path.read_bytes()))
         print(f"[Val Tertiary] {val3_path.name}: {len(val3_recs):,} nodes | {_summarize_shard_v5(val3_recs)}", flush=True)
+    val4_path = pathlib.Path(args.val_zbin_4) if args.val_zbin_4 and pathlib.Path(args.val_zbin_4).exists() else None
+    val4_recs = None
+    if val4_path is not None:
+        val4_recs = unpack_afterstate_binary(zlib.decompress(val4_path.read_bytes()))
+        print(f"[Val Quaternary] {val4_path.name}: {len(val4_recs):,} nodes | {_summarize_shard_v5(val4_recs)}", flush=True)
 
     cfg = {
         "d_model": 320,
@@ -193,8 +219,8 @@ def train_and_export_g88(args) -> None:
         "n_layers": int(args.n_layers),
         "d_ff": 1280,
         "head_hidden": 256,
-        "f_ent": 60,
-        "f_cand": F_CAND,
+        "f_ent": int(F_ENT),
+        "f_cand": int(F_CAND),
         "f_global": F_GLOBAL,
         "aux_dim": 6,
         "shared_pair_bias": True,
@@ -206,13 +232,39 @@ def train_and_export_g88(args) -> None:
         n_layers=args.n_layers,
         use_dual_policy_head=args.dual_policy_head,
         use_moe_val_head=args.moe_val_head,
+        f_ent=F_ENT,
+        f_cand=F_CAND,
     ).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"[Model Gen88] params={n_params:,} ({n_params/1e6:.2f}M)", flush=True)
+    print(f"[Model Gen88/90] params={n_params:,} ({n_params/1e6:.2f}M)", flush=True)
 
     if args.init_ckpt and pathlib.Path(args.init_ckpt).exists():
         ws_msg = _warm_start_gen88(model, pathlib.Path(args.init_ckpt), device, cold_start_head=args.cold_start_head)
-        print(f"[WarmStart G88] From {args.init_ckpt}: {ws_msg}", flush=True)
+        print(f"[WarmStart G88/90] From {args.init_ckpt}: {ws_msg}", flush=True)
+
+    anchor_model = None
+    if args.prior_anchor_ckpt and float(args.prior_anchor_weight) > 0.0:
+        ap_path = pathlib.Path(args.prior_anchor_ckpt)
+        assert ap_path.exists(), f"Missing --prior-anchor-ckpt: {ap_path}"
+        ack = torch.load(ap_path, map_location=device, weights_only=False)
+        acfg = ack.get("cfg", {})
+        anchor_model = build_gen88_afterstate(
+            dropout=0.0,
+            n_layers=int(acfg.get("n_layers", args.n_layers)),
+            use_dual_policy_head=bool(acfg.get("use_dual_policy_head", True)),
+            use_moe_val_head=bool(acfg.get("use_moe_val_head", False)),
+            f_ent=int(acfg.get("f_ent", F_ENT)),
+            f_cand=int(acfg.get("f_cand", F_CAND)),
+        ).to(device)
+        anchor_model.load_state_dict(ack["state_dict"])
+        anchor_model.eval()
+        for p in anchor_model.parameters():
+            p.requires_grad_(False)
+        print(
+            f"[Prior Anchor-KL] Loaded frozen anchor {ap_path.name} "
+            f"(f_ent={anchor_model.f_ent}, f_cand={anchor_model.f_cand}, w={args.prior_anchor_weight:.2f})",
+            flush=True,
+        )
 
     init_m = _evaluate_val_v5_g87(model, val64_recs, device, microbatch=48)
     print(
@@ -244,6 +296,16 @@ def train_and_export_g88(args) -> None:
             f"ValMAE={init_m3['val_mae']:.4f} 1B2B={init_m3['mae_1b_vs_2b']:.4f}",
             flush=True,
         )
+    if val4_recs is not None:
+        init_m4 = _evaluate_val_v5_g87(model, val4_recs, device, microbatch=48)
+        print(
+            f"[Init Eval Quaternary] CRN64={init_m4['pair_auc_10']:.2f}%(open={init_m4['pair_auc_open']:.2f}% "
+            f"con={init_m4['pair_auc_10_contested']:.2f}% conPwin={init_m4['pair_auc_10_contested_pwin']:.2f}% "
+            f"M={init_m4['mirror_auc_10']:.1f}%) ValPAUC={init_m4['val_pair_auc_10']:.2f}% "
+            f"Top1={init_m4['top1_gain']:+.2f}/{init_m4['oracle_gain']:+.2f} "
+            f"ValMAE={init_m4['val_mae']:.4f} 1B2B={init_m4['mae_1b_vs_2b']:.4f}",
+            flush=True,
+        )
 
     def _peek_zbin_n_recs(sp: pathlib.Path) -> int:
         with sp.open("rb") as f:
@@ -259,9 +321,13 @@ def train_and_export_g88(args) -> None:
     steps_per_ep = max(1, est_ep_nodes // (args.microbatch * args.grad_accum))
     total_steps = max(100, steps_per_ep * args.epochs)
     warmup_steps = max(20, int(0.06 * total_steps))
-    unfreeze_step = int(args.freeze_mid_frac * total_steps) if args.freeze_mid_frac > 0.0 else 0
+    if args.freeze_all_blocks_frac > 0.0:
+        unfreeze_step = int(args.freeze_all_blocks_frac * total_steps)
+        freeze_block_prefixes = tuple(f"blocks.{i}." for i in range(args.n_layers))
+    else:
+        unfreeze_step = int(args.freeze_mid_frac * total_steps) if args.freeze_mid_frac > 0.0 else 0
+        freeze_block_prefixes = tuple(f"blocks.{i}." for i in range(1, max(2, args.n_layers - 1)))
 
-    mid_block_prefixes = tuple(f"blocks.{i}." for i in range(1, max(2, args.n_layers - 1)))
     fast_params = []
     base_params = []
     for nm, p in model.named_parameters():
@@ -281,13 +347,13 @@ def train_and_export_g88(args) -> None:
 
     def _set_mid_frozen(frozen: bool) -> None:
         for nm, p in model.named_parameters():
-            if nm.startswith(mid_block_prefixes):
+            if nm.startswith(freeze_block_prefixes):
                 p.requires_grad = not frozen
 
     mid_frozen = unfreeze_step > 0
     if mid_frozen:
         _set_mid_frozen(True)
-        print(f"[EI-1 Phase Freeze] Froze middle blocks {mid_block_prefixes} until step {unfreeze_step}/{total_steps}", flush=True)
+        print(f"[EI-1 Phase Freeze] Froze blocks {freeze_block_prefixes} until step {unfreeze_step}/{total_steps}", flush=True)
 
     def lr_lambda(step: int) -> float:
         if step < warmup_steps:
@@ -355,7 +421,7 @@ def train_and_export_g88(args) -> None:
         th = threading.Thread(target=_prefetch, args=(order,), daemon=True)
         th.start()
 
-        loss_acc = {"tot": 0.0, "kl": 0.0, "pair": 0.0, "val": 0.0, "aux": 0.0, "vrank": 0.0}
+        loss_acc = {"tot": 0.0, "kl": 0.0, "pair": 0.0, "val": 0.0, "aux": 0.0, "vrank": 0.0, "p_anchor": 0.0}
         loss_cnt = 0
         ep_nodes = 0
         ep_states = 0
@@ -366,6 +432,16 @@ def train_and_export_g88(args) -> None:
         opt.zero_grad(set_to_none=True)
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats()
+
+        scale_ent_old60 = (model.ent_in[0].weight.shape[1] > 60) and (float(args.backbone_lr_mult) < 1.0)
+
+        def _opt_step_with_ent60_protection() -> None:
+            if scale_ent_old60:
+                w_pre60 = model.ent_in[0].weight.data[:, :60].detach().clone()
+                opt.step()
+                model.ent_in[0].weight.data[:, :60].lerp_(w_pre60, 1.0 - float(args.backbone_lr_mult))
+            else:
+                opt.step()
 
         def _train_on_records(recs: List[Dict[str, object]], cur_zb: float) -> None:
             nonlocal accum_i, ep_nodes, ep_states, loss_cnt, peak_vram_gb, global_opt_step, mid_frozen
@@ -402,6 +478,8 @@ def train_and_export_g88(args) -> None:
                         val_rank_beta=args.val_rank_beta,
                         val_rank_delta=args.val_rank_delta,
                         val_rank_contested_mult=args.val_rank_contested_mult,
+                        anchor_model=anchor_model,
+                        prior_anchor_weight=args.prior_anchor_weight,
                     )
                     (loss * (float(len(ch)) / float(n_sub * args.grad_accum))).backward()
                     ep_nodes += len(ch)
@@ -412,7 +490,7 @@ def train_and_export_g88(args) -> None:
                 accum_i += 1
                 if accum_i >= args.grad_accum:
                     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-                    opt.step()
+                    _opt_step_with_ent60_protection()
                     sched.step()
                     opt.zero_grad(set_to_none=True)
                     accum_i = 0
@@ -436,7 +514,7 @@ def train_and_export_g88(args) -> None:
 
         if accum_i > 0:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            _opt_step_with_ent60_protection()
             sched.step()
             opt.zero_grad(set_to_none=True)
             global_opt_step += 1
@@ -445,9 +523,10 @@ def train_and_export_g88(args) -> None:
         ep_dt = time.perf_counter() - ep_t0
         cur_lr = opt.param_groups[-1]["lr"]
         print(
-            f"[G88 Ep {ep:02d}/{args.epochs:02d} {ep_dt:5.1f}s zb={ep_zb:.2f} | nd={ep_nodes:,} st={ep_states:,} VRAM={peak_vram_gb:.2f}GB lr={cur_lr:.2e}] "
+            f"[G90 Ep {ep:02d}/{args.epochs:02d} {ep_dt:5.1f}s zb={ep_zb:.2f} | nd={ep_nodes:,} st={ep_states:,} VRAM={peak_vram_gb:.2f}GB lr={cur_lr:.2e}] "
             f"L={loss_acc['tot']/max(1,loss_cnt):.3f}(kl={loss_acc['kl']/max(1,loss_cnt):.3f} pr={loss_acc['pair']/max(1,loss_cnt):.3f} "
-            f"v={loss_acc['val']/max(1,loss_cnt):.3f} ax={loss_acc['aux']/max(1,loss_cnt):.3f} l_vrank={loss_acc['vrank']/max(1,loss_cnt):.3f}) | "
+            f"v={loss_acc['val']/max(1,loss_cnt):.3f} ax={loss_acc['aux']/max(1,loss_cnt):.3f} "
+            f"vrank={loss_acc['vrank']/max(1,loss_cnt):.3f} pa={loss_acc['p_anchor']/max(1,loss_cnt):.4f}) | "
             f"CRN64={v64['pair_auc_10']:.2f}%(open={v64['pair_auc_open']:.2f}% con={v64['pair_auc_10_contested']:.2f}% "
             f"conPwin={v64['pair_auc_10_contested_pwin']:.2f}% snr={v64['pair_auc_snr']:.2f}% "
             f"P={v64['pale_auc_10']:.1f}% L={v64['liv_auc_10']:.1f}% B={v64['beast_auc_10']:.1f}% M={v64['mirror_auc_10']:.1f}%) "
@@ -476,6 +555,16 @@ def train_and_export_g88(args) -> None:
                 f"ValPAUC={v64_3['val_pair_auc_10']:.2f}%(pwin={v64_3['val_pair_auc_10_contested_pwin']:.2f}%) "
                 f"Top1={v64_3['top1_gain']:+.2f}/{v64_3['oracle_gain']:+.2f} "
                 f"ValMAE={v64_3['val_mae']:.4f} 1B2B={v64_3['mae_1b_vs_2b']:.4f}",
+                flush=True,
+            )
+        if val4_recs is not None:
+            v64_4 = _evaluate_val_v5_g87(model, val4_recs, device, microbatch=48)
+            print(
+                f"  [Val4 Ep {ep:02d}] CRN64={v64_4['pair_auc_10']:.2f}%(con={v64_4['pair_auc_10_contested']:.2f}% "
+                f"conPwin={v64_4['pair_auc_10_contested_pwin']:.2f}% M={v64_4['mirror_auc_10']:.1f}%) "
+                f"ValPAUC={v64_4['val_pair_auc_10']:.2f}%(pwin={v64_4['val_pair_auc_10_contested_pwin']:.2f}%) "
+                f"Top1={v64_4['top1_gain']:+.2f}/{v64_4['oracle_gain']:+.2f} "
+                f"ValMAE={v64_4['val_mae']:.4f} 1B2B={v64_4['mae_1b_vs_2b']:.4f}",
                 flush=True,
             )
 
@@ -583,11 +672,78 @@ def train_and_export_g88(args) -> None:
             out_json[val2_path.name] = _evaluate_val_v5_g87(model, val2_recs, device, microbatch=48)
         if val3_recs is not None and val3_path is not None:
             out_json[val3_path.name] = _evaluate_val_v5_g87(model, val3_recs, device, microbatch=48)
+        if val4_recs is not None and val4_path is not None:
+            out_json[val4_path.name] = _evaluate_val_v5_g87(model, val4_recs, device, microbatch=48)
         ref_out_p = pathlib.Path(args.pt_ref_out)
         ref_out_p.parent.mkdir(parents=True, exist_ok=True)
         ref_out_p.write_text(json.dumps(out_json, indent=2), encoding="utf-8")
-        print(f"[Train Triple-Val Summary] Saved {len(out_json)-1} val dict(s) -> {ref_out_p}", flush=True)
+        print(f"[Train Quad-Val Summary] Saved {len(out_json)-1} val dict(s) -> {ref_out_p}", flush=True)
     print(f"Total training wall: {(time.perf_counter()-t_train0)/60.0:.1f} min", flush=True)
+
+
+def export_step0_g90(args) -> None:
+    """Zero-init warm-start export (`gen88 60/32` -> `gen90_step0 68/36`) with zero SGD steps."""
+    import torch
+    from tools.headless_bb.ml.ranker_net import (
+        F_CAND,
+        F_ENT,
+        F_GLOBAL,
+        build_gen88_afterstate,
+        export_afterstate_gen79_to_onnx,
+    )
+
+    assert args.init_ckpt and pathlib.Path(args.init_ckpt).exists(), f"Missing --init-ckpt: {args.init_ckpt}"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    cfg = {
+        "d_model": 320,
+        "n_heads": 8,
+        "n_layers": int(args.n_layers),
+        "d_ff": 1280,
+        "head_hidden": 256,
+        "f_ent": int(F_ENT),
+        "f_cand": int(F_CAND),
+        "f_global": F_GLOBAL,
+        "aux_dim": 6,
+        "shared_pair_bias": True,
+        "use_dual_policy_head": bool(args.dual_policy_head),
+        "use_moe_val_head": bool(args.moe_val_head),
+    }
+    model = build_gen88_afterstate(
+        dropout=0.0,
+        n_layers=args.n_layers,
+        use_dual_policy_head=args.dual_policy_head,
+        use_moe_val_head=args.moe_val_head,
+        f_ent=F_ENT,
+        f_cand=F_CAND,
+    ).to(device)
+    ws_msg = _warm_start_gen88(model, pathlib.Path(args.init_ckpt), device, cold_start_head=False)
+    print(f"[Export Step0 G90] WarmStart from {args.init_ckpt}: {ws_msg}", flush=True)
+    ckpt_out = pathlib.Path(args.out_ckpt)
+    onnx_out = pathlib.Path(args.out_onnx)
+    head_out = pathlib.Path(args.out_head)
+    ckpt_out.parent.mkdir(parents=True, exist_ok=True)
+    onnx_out.parent.mkdir(parents=True, exist_ok=True)
+    head_out.parent.mkdir(parents=True, exist_ok=True)
+    n_params = sum(p.numel() for p in model.parameters())
+    torch.save(
+        {
+            "version": 12,
+            "gen": 90,
+            "arch": f"HexAfterstateNetGen90_{args.n_layers}L_Step0",
+            "value_scale": VALUE_SCALE,
+            "softmax_tau": SOFTMAX_TAU,
+            "cfg": cfg,
+            "state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+            "n_params": n_params,
+        },
+        ckpt_out,
+    )
+    export_afterstate_gen79_to_onnx(model, onnx_out, head_out, head_magic="G88H")
+    print(
+        f"[Export Step0 G90] Saved {ckpt_out.name} ({n_params:,} params) | "
+        f"{onnx_out.name} ({onnx_out.stat().st_size:,} B) | {head_out.name} ({head_out.stat().st_size:,} B)",
+        flush=True,
+    )
 
 
 def run_soup_g88(args) -> None:
@@ -602,9 +758,18 @@ def run_soup_g88(args) -> None:
     n_layers = int(cfg.get("n_layers", 6))
     dual_p = bool(cfg.get("use_dual_policy_head", True))
     moe_v = bool(cfg.get("use_moe_val_head", False))
+    f_ent = int(cfg.get("f_ent", 60))
+    f_cand = int(cfg.get("f_cand", 32))
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = build_gen88_afterstate(dropout=0.0, n_layers=n_layers, use_dual_policy_head=dual_p, use_moe_val_head=moe_v).to(device)
+    model = build_gen88_afterstate(
+        dropout=0.0,
+        n_layers=n_layers,
+        use_dual_policy_head=dual_p,
+        use_moe_val_head=moe_v,
+        f_ent=f_ent,
+        f_cand=f_cand,
+    ).to(device)
     assert args.val_zbin
     val1_path = pathlib.Path(args.val_zbin)
     val64_recs = unpack_afterstate_binary(zlib.decompress(val1_path.read_bytes()))
@@ -612,6 +777,8 @@ def run_soup_g88(args) -> None:
     val2_recs = unpack_afterstate_binary(zlib.decompress(val2_path.read_bytes())) if val2_path is not None else None
     val3_path = pathlib.Path(args.val_zbin_3) if args.val_zbin_3 and pathlib.Path(args.val_zbin_3).exists() else None
     val3_recs = unpack_afterstate_binary(zlib.decompress(val3_path.read_bytes())) if val3_path is not None else None
+    val4_path = pathlib.Path(args.val_zbin_4) if args.val_zbin_4 and pathlib.Path(args.val_zbin_4).exists() else None
+    val4_recs = unpack_afterstate_binary(zlib.decompress(val4_path.read_bytes())) if val4_path is not None else None
 
     def _avg_sd(weights):
         ws = [float(x) for x in weights]
@@ -698,12 +865,13 @@ def run_soup_g88(args) -> None:
         extra_s = ""
         v64_2 = None
         v64_3 = None
+        v64_4 = None
         if val2_recs is not None and val2_path is not None:
             v64_2 = _evaluate_val_v5_g87(model, val2_recs, device, microbatch=48)
             cur_val_all[val2_path.name] = v64_2
             extra_s += (
-                f" | Val2: CRN64={v64_2['pair_auc_10']:.2f}% ConPwin={v64_2['pair_auc_10_contested_pwin']:.2f}% "
-                f"ValMAE={v64_2['val_mae']:.4f}"
+                f" | Val2: CRN64={v64_2['pair_auc_10']:.2f}% Con={v64_2['pair_auc_10_contested']:.2f}% "
+                f"ConPwin={v64_2['pair_auc_10_contested_pwin']:.2f}% ValMAE={v64_2['val_mae']:.4f}"
             )
         if val3_recs is not None and val3_path is not None:
             v64_3 = _evaluate_val_v5_g87(model, val3_recs, device, microbatch=48)
@@ -712,8 +880,16 @@ def run_soup_g88(args) -> None:
                 f" | Val3: CRN64={v64_3['pair_auc_10']:.2f}% ConPwin={v64_3['pair_auc_10_contested_pwin']:.2f}% "
                 f"ValMAE={v64_3['val_mae']:.4f}"
             )
+        if val4_recs is not None and val4_path is not None:
+            v64_4 = _evaluate_val_v5_g87(model, val4_recs, device, microbatch=48)
+            cur_val_all[val4_path.name] = v64_4
+            extra_s += (
+                f" | Val4: CRN64={v64_4['pair_auc_10']:.2f}% ValMAE={v64_4['val_mae']:.4f}"
+            )
 
-        if v64_2 is not None and v64_3 is not None:
+        if v64_2 is not None and v64_3 is not None and v64_4 is not None:
+            sc = 0.35 * sc1 + 0.30 * _score_m(v64_2) + 0.20 * _score_m(v64_3) + 0.15 * _score_m(v64_4)
+        elif v64_2 is not None and v64_3 is not None:
             sc = 0.50 * sc1 + 0.30 * _score_m(v64_2) + 0.20 * _score_m(v64_3)
         elif v64_2 is not None:
             sc = 0.65 * sc1 + 0.35 * _score_m(v64_2)
@@ -813,6 +989,8 @@ def dump_pt_ref_g88(args) -> None:
         n_layers=int(cfg.get("n_layers", 6)),
         use_dual_policy_head=bool(cfg.get("use_dual_policy_head", True)),
         use_moe_val_head=bool(cfg.get("use_moe_val_head", False)),
+        f_ent=int(cfg.get("f_ent", 60)),
+        f_cand=int(cfg.get("f_cand", 32)),
     ).to(device)
     model.load_state_dict(ck["state_dict"])
     model.eval()
@@ -820,8 +998,9 @@ def dump_pt_ref_g88(args) -> None:
     val_recs = unpack_afterstate_binary(zlib.decompress(pathlib.Path(args.val_zbin).read_bytes()))[:32]
     b = _collate_microbatch_v5(val_recs, device)
     pre_n = b["pre_node_idx"]
+    ent_pre = b["ent"][pre_n][..., : int(model.f_ent)]
     with torch.inference_mode():
-        _, vr_pt, ax_pt = model.forward_board_1b(b["ent"][pre_n], b["pair"][pre_n], b["glob"][pre_n])
+        _, vr_pt, ax_pt = model.forward_board_1b(ent_pre, b["pair"][pre_n], b["glob"][pre_n])
         v_pt = torch.tanh(vr_pt).float().cpu().numpy()
         ax_pt_np = ax_pt.float().cpu().numpy()
 
@@ -829,13 +1008,13 @@ def dump_pt_ref_g88(args) -> None:
     ref_p.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
         ref_p,
-        ent=b["ent"][pre_n].float().cpu().numpy(),
+        ent=ent_pre.float().cpu().numpy(),
         pair=b["pair"][pre_n].float().cpu().numpy(),
         glob=b["glob"][pre_n].float().cpu().numpy(),
         v_pt=v_pt,
         ax_pt=ax_pt_np,
     )
-    print(f"[Dump PT Ref G88] Saved 32-board FP32 PyTorch ref (F_ENT={b['ent'].shape[-1]}) -> {ref_p}", flush=True)
+    print(f"[Dump PT Ref G88/90] Saved 32-board FP32 PyTorch ref (F_ENT={ent_pre.shape[-1]}) -> {ref_p}", flush=True)
 
 
 def verify_onnx_trt_g88(args) -> None:
@@ -848,7 +1027,9 @@ def verify_onnx_trt_g88(args) -> None:
     assert ox_p.exists() and hd_p.exists(), f"Missing ONNX/head: {ox_p} / {hd_p}"
 
     inf = Gen79AfterstateInference(onnx_path=ox_p, head_path=hd_p, prefer_trt=True)
-    print(f"[Verify TRT FP16 G88 Tier A] Loaded {ox_p.name} ({inf.ort_info})", flush=True)
+    can_overlap = bool(rs.ort_can_overlap_leaf_rs())
+    print(f"[Verify TRT FP16 G88/90 Tier A] Loaded {ox_p.name} ({inf.ort_info}) | can_overlap_leaf={can_overlap}", flush=True)
+    assert can_overlap, "FATAL: ort_can_overlap_leaf_rs() returned False! Check ort_eval.rs model_fe>=60!"
 
     _ = rs.ort_benchmark_gpu([64, 128], 64, 20, "afterstate")
     b_res = json.loads(rs.ort_benchmark_gpu([1, 16, 64, 128], 64, 50, "afterstate"))["benchmarks"]
@@ -923,12 +1104,14 @@ def eval_only_g88(args) -> None:
         n_layers=int(cfg.get("n_layers", 6)),
         use_dual_policy_head=bool(cfg.get("use_dual_policy_head", True)),
         use_moe_val_head=bool(cfg.get("use_moe_val_head", False)),
+        f_ent=int(cfg.get("f_ent", 60)),
+        f_cand=int(cfg.get("f_cand", 32)),
     ).to(device)
     model.load_state_dict(ck["state_dict"])
     model.eval()
 
     out = {"ckpt": str(args.init_ckpt)}
-    for tag, zp in (("val1", args.val_zbin), ("val2", args.val_zbin_2), ("val3", args.val_zbin_3)):
+    for tag, zp in (("val1", args.val_zbin), ("val2", args.val_zbin_2), ("val3", args.val_zbin_3), ("val4", args.val_zbin_4)):
         if not zp or not pathlib.Path(zp).exists():
             continue
         p = pathlib.Path(zp)
@@ -958,6 +1141,7 @@ def main() -> None:
     ap.add_argument("--train-only", action="store_true")
     ap.add_argument("--soup-only", action="store_true")
     ap.add_argument("--eval-only", action="store_true")
+    ap.add_argument("--export-step0-only", action="store_true")
     ap.add_argument("--dump-pt-ref", action="store_true")
     ap.add_argument("--verify-onnx-only", action="store_true")
     ap.add_argument("--verify-parity-only", action="store_true")
@@ -969,6 +1153,7 @@ def main() -> None:
     ap.add_argument("--val-zbin", default="")
     ap.add_argument("--val-zbin-2", default="", help="Optional secondary val zbin for anti-regression monitoring")
     ap.add_argument("--val-zbin-3", default=None, help="Optional tertiary val zbin for triple-val anti-regression monitoring")
+    ap.add_argument("--val-zbin-4", default=None, help="Optional quaternary val zbin for Quad-Val anti-regression monitoring")
     ap.add_argument("--pt-ref-out", default="")
 
     ap.add_argument("--soup-ckpts", default="")
@@ -978,8 +1163,11 @@ def main() -> None:
     ap.add_argument("--n-layers", type=int, default=6)
     ap.add_argument("--dual-policy-head", action="store_true")
     ap.add_argument("--moe-val-head", action="store_true")
-    ap.add_argument("--cold-start-head", action="store_true", help="Cold-start G88H from scratch (MANDATORY in EI-1)")
-    ap.add_argument("--freeze-mid-frac", type=float, default=0.0, help="Fraction of steps to freeze middle Transformer layers (0.20 in EI-1)")
+    ap.add_argument("--cold-start-head", action="store_true", help="Cold-start G88H from scratch (NEVER use in Gen 90)")
+    ap.add_argument("--freeze-mid-frac", type=float, default=0.0, help="Fraction of steps to freeze middle Transformer layers")
+    ap.add_argument("--freeze-all-blocks-frac", type=float, default=0.0, help="Fraction of steps to freeze all Transformer blocks.0..L-1 (Gen 90 EI-1 uses 0.15)")
+    ap.add_argument("--prior-anchor-ckpt", default="", help="Optional frozen anchor checkpoint for Prior Entropy Anchor-KL")
+    ap.add_argument("--prior-anchor-weight", type=float, default=0.0, help="Weight for KL(pi_theta0 || pi_theta) Prior Entropy Anchor regularization (Gen 90 uses 0.35)")
     ap.add_argument("--precontact-boost", type=float, default=0.45)
 
     ap.add_argument("--init-ckpt", default=str(DATA_DIR / "gen87_afterstate.pt"))
@@ -1004,7 +1192,15 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=8801)
     args = ap.parse_args()
 
-    modes = [args.train_only, args.soup_only, args.eval_only, args.dump_pt_ref, args.verify_onnx_only, args.verify_parity_only]
+    modes = [
+        args.train_only,
+        args.soup_only,
+        args.eval_only,
+        args.export_step0_only,
+        args.dump_pt_ref,
+        args.verify_onnx_only,
+        args.verify_parity_only,
+    ]
     if sum(1 for m in modes if m) != 1:
         raise SystemExit("ERROR: Specify exactly ONE mode flag (strict single-GPU-process isolation!).")
 
@@ -1014,6 +1210,8 @@ def main() -> None:
         run_soup_g88(args)
     elif args.eval_only:
         eval_only_g88(args)
+    elif args.export_step0_only:
+        export_step0_g90(args)
     elif args.dump_pt_ref:
         dump_pt_ref_g88(args)
     elif args.verify_onnx_only:

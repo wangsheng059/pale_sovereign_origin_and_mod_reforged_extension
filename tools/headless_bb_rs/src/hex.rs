@@ -351,3 +351,108 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     }
     out
 }
+
+/// Strictly-public `PublicBoardView` mirror of `compute_reachable` (zero FoW leak, bit-identical to `compute_reachable(&pub_s, ...)`).
+pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usize, max_ap: i16) -> ReachGrid {
+    let mut out = ReachGrid {
+        best_ap: [999; MAX_TILES],
+        best_fat: [999; MAX_TILES],
+        best_steps: [0; MAX_TILES],
+        reachable: [-1; 128],
+        n_reach: 0,
+    };
+    let b = view.raw;
+    if uid >= b.n_actors || !view.is_alive_public(uid) {
+        return out;
+    }
+    let a = &b.actors[uid];
+    if a.tile < 0 || max_ap < 1 || a.is_rooted() {
+        return out;
+    }
+    let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
+    let start = a.tile as usize;
+    out.best_ap[start] = 0;
+    out.best_fat[start] = 0;
+
+    let mut pass_ally_tiles = [0usize; 64];
+    let mut n_pass_ally = 0usize;
+    let mut q = [0usize; 512];
+    let mut qh = 0usize;
+    let mut qt = 0usize;
+    q[qt] = start;
+    qt += 1;
+
+    while qh < qt {
+        let u = q[qh];
+        qh += 1;
+        let u_ap = out.best_ap[u];
+        let u_fat = out.best_fat[u];
+        let u_st = out.best_steps[u];
+        if u != start && a.pale.followers & FOLLOWER_BANSHEE == 0 && view.zoc_count_at(u as i16, a.side) > 0 {
+            continue;
+        }
+        let u_lvl = b.map.levels[u];
+        for d in 0..6 {
+            let nb = b.map.neighbors[u][d];
+            if nb < 0 {
+                continue;
+            }
+            let nu = nb as usize;
+            if b.map.static_blocked[nu] != 0 {
+                continue;
+            }
+            let occ_id = view.occ_actor_at(nu);
+            let is_ally_pass = if occ_id >= 0 {
+                let ou = occ_id as usize;
+                if view.is_alive_public(ou) && b.actors[ou].side == a.side {
+                    true
+                } else {
+                    continue;
+                }
+            } else {
+                false
+            };
+            let dl = b.map.levels[nu] - u_lvl;
+            if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
+                continue;
+            }
+            let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[nu], dl);
+            let nap = u_ap + step_ap;
+            let nfat = u_fat + step_fat;
+            if nap > max_ap || nfat > avail_fat {
+                continue;
+            }
+            if is_ally_pass
+                && (a.pale.followers & FOLLOWER_BANSHEE == 0 && view.zoc_count_at(nu as i16, a.side) > 0)
+            {
+                continue;
+            }
+            if nap < out.best_ap[nu] || (nap == out.best_ap[nu] && nfat < out.best_fat[nu]) {
+                let first_visit = out.best_ap[nu] == 999;
+                out.best_ap[nu] = nap;
+                out.best_fat[nu] = nfat;
+                out.best_steps[nu] = u_st + 1;
+                if is_ally_pass {
+                    if first_visit && n_pass_ally < 64 {
+                        pass_ally_tiles[n_pass_ally] = nu;
+                        n_pass_ally += 1;
+                    }
+                } else if first_visit && out.n_reach < 128 {
+                    out.reachable[out.n_reach] = nu as i16;
+                    out.n_reach += 1;
+                }
+                if qt < 512 {
+                    q[qt] = nu;
+                    qt += 1;
+                }
+            }
+        }
+    }
+    for i in 0..n_pass_ally {
+        let t = pass_ally_tiles[i];
+        out.best_ap[t] = 999;
+        out.best_fat[t] = 999;
+        out.best_steps[t] = 0;
+    }
+    out
+}

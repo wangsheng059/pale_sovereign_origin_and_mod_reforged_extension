@@ -828,7 +828,7 @@ pub(crate) fn can_overlap_leaf_inference() -> bool {
         && !is_rayon_sampling_active()
         && ORT_STATE.get().is_some_and(|st| {
             st.afterstate.lock().is_ok_and(|slot| {
-                slot.as_ref().is_some_and(|m| m.uses_cuda_pinned && m.model_fe == 60)
+                slot.as_ref().is_some_and(|m| m.uses_cuda_pinned && m.model_fe >= 60)
             })
         })
 }

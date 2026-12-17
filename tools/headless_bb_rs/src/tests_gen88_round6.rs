@@ -101,8 +101,8 @@ fn test_r6_unleash_companion_no_wardog_fallback() {
 
 #[test]
 fn test_r6_perks_array_all_9_recognized_and_slot_remap() {
-    assert_eq!(F_ENT, 60);
-    assert_eq!(F_CAND, 32);
+    assert_eq!(F_ENT, 68);
+    assert_eq!(F_CAND, 36);
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
     assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
@@ -848,8 +848,8 @@ fn test_r6_98_command_link_tier7() {
 fn test_r6_2_same_category_stun_and_push_never_cross_pollinate_targets_or_costs() {
     // Verify size_of::<CandidateAction>() ABI invariant stays 8 bytes with `slot_idx: i8`!
     assert_eq!(std::mem::size_of::<CandidateAction>(), 8, "CandidateAction must stay 8 bytes");
-    assert_eq!(F_ENT, 60);
-    assert_eq!(F_CAND, 32);
+    assert_eq!(F_ENT, 68);
+    assert_eq!(F_CAND, 36);
 
     // 1. Same-category stun skills: `knock_out` (4 AP / 25 Fat, legal ONLY on enemy A=20)
     //    and `strike_down` (6 AP / 30 Fat, legal ONLY on enemy B=21).

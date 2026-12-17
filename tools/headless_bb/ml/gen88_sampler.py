@@ -26,8 +26,11 @@ from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
 
 MOD_SRC = pathlib.Path(__file__).resolve().parents[3]
+HBB_DIR = pathlib.Path(__file__).resolve().parents[1]
 if str(MOD_SRC) not in sys.path:
     sys.path.insert(0, str(MOD_SRC))
+if str(HBB_DIR) not in sys.path:
+    sys.path.insert(0, str(HBB_DIR))
 
 from tools.headless_bb.ml.gen87_sampler import (
     DATA_DIR,
@@ -92,6 +95,8 @@ def _load_protected_md5s_g88(
         "snapshots_hard_blind36_gen885.json",
         "snapshots_mirror_arena36_gen885.json",
         "snapshots_blind5fam60_gen90.json",
+        "snapshots_val_gen89.json",
+        "snapshots_val_gen90.json",
     ):
         p = DATA_DIR / fn
         if p.exists():
@@ -148,15 +153,16 @@ def load_gen88_train_pool(
     """
     from tools.headless_bb.ml.train_gen87 import _map_md5_from_snap_or_live
 
-    assert mix_profile in ("default", "g89_balanced"), f"Unsupported mix_profile: {mix_profile}"
+    assert mix_profile in ("default", "g89_balanced", "g90_anchored"), f"Unsupported mix_profile: {mix_profile}"
     ext_prot = list(extra_protected_bundles or [])
-    if mix_profile == "g89_balanced":
-        # Auto-protect Gen 89 validation bundle if present in DATA_DIR to prevent accidental MD5 leakage
-        val_g89_default = DATA_DIR / "snapshots_val_gen89.json"
-        if val_g89_default.exists():
-            ext_resolved = {p.resolve() for p in ext_prot if p.exists()}
-            if val_g89_default.resolve() not in ext_resolved:
-                ext_prot.append(val_g89_default)
+    if mix_profile in ("g89_balanced", "g90_anchored"):
+        # Auto-protect Gen 89 & Gen 90 validation bundles if present in DATA_DIR to prevent accidental MD5 leakage
+        for val_fn in ("snapshots_val_gen89.json", "snapshots_val_gen90.json"):
+            val_def = DATA_DIR / val_fn
+            if val_def.exists():
+                ext_resolved = {p.resolve() for p in ext_prot if p.exists()}
+                if val_def.resolve() not in ext_resolved:
+                    ext_prot.append(val_def)
         if hard_pool_json is None:
             default_hp = DATA_DIR / "snapshots_hard_train_gen885.json"
             if default_hp.exists():
@@ -284,6 +290,7 @@ def load_gen88_train_pool(
 
     # Optional Gen 88.5 Hard 13-drift training pool
     hard_pve_pool: List[str] = []
+    hard_pve_meta: List[Tuple[str, str, str, str]] = []
     hard_mirror_entries: List[str] = []
     if hard_pool_json and hard_pool_json.exists():
         raw_hp = json.loads(hard_pool_json.read_text("utf-8")).get("snapshots", {})
@@ -306,7 +313,9 @@ def load_gen88_train_pool(
             else:
                 ori = str(s.get("origin", ""))
                 fam = str(s.get("enemy_family", ""))
+                diff = str(s.get("difficulty", ""))
                 hard_pve_pool.append(s_str)
+                hard_pve_meta.append((s_str, ori, fam, diff))
                 ex = pair_weights.get((ori, fam), 0)
                 if ex == 0 and (ori in hot_origins or fam in hot_fams):
                     ex = 1
@@ -338,6 +347,7 @@ def load_gen88_train_pool(
         assert tot_mor_v == 0, f"FATAL: Found {tot_mor_v} human morale<3 violations in {mp}!"
 
     extra_formation_entries: List[str] = []
+    extra_formation_meta: List[Tuple[str, str, str, str]] = []
     for fp in extra_formation_pools or []:
         assert fp.exists(), f"Missing --extra-formation-pool: {fp}"
         raw_ef = json.loads(fp.read_text("utf-8"))
@@ -358,6 +368,9 @@ def load_gen88_train_pool(
             extra_formation_entries.append(s_str)
             ori = str(s.get("origin", ""))
             fam = str(s.get("enemy_family", ""))
+            diff = str(s.get("difficulty", ""))
+            if not is_mir:
+                extra_formation_meta.append((s_str, ori, fam, diff))
             ex = pair_weights.get((ori, fam), 0)
             if ex == 0 and (ori in hot_origins or fam in hot_fams):
                 ex = 1
@@ -365,6 +378,119 @@ def load_gen88_train_pool(
                 extra_formation_entries.append(s_str)
         assert tot_da_v == 0, f"FATAL: Found {tot_da_v} double-armor violations in {fp}!"
         assert tot_mor_v == 0, f"FATAL: Found {tot_mor_v} human morale<3 violations in {fp}!"
+
+    if mix_profile == "g90_anchored":
+        # Gen 90 exact 1000-slot anchored mix (20-slot interleaved: 8 M / 7 B / 5 L):
+        #   40% (400 = 8/20) M: Contested Mirror & Close Tug-of-War
+        #   35% (350 = 7/20) B: 11-Family Balanced PvE (family round-robin + up to 70 R3-R12 telemetry)
+        #   25% (250 = 5/20) L: Late heavy-armor / Gladiators / Crusaders / Ancient endurance battles
+        mirror_core = list(hard_mirror_entries) + list(mirror_base)
+        assert mirror_core or extra_mirror_entries, "g90_anchored requires non-empty mirror pool"
+
+        by_fam_pve: Dict[str, List[str]] = defaultdict(list)
+        late_prio: List[str] = []
+        late_other: List[str] = []
+        prio_fams = {"DraugrCrusaders", "Undead", "Nobles", "SouthernNomads", "Southern", "Orcs"}
+        prio_oris = {"Gladiators", "LoneWolf", "Mercenaries", "PaleSovereign"}
+
+        def _add_pve_meta(s_str: str, ori: str, fam: str, diff: str) -> None:
+            fkey = fam if fam else "Unknown"
+            by_fam_pve[fkey].append(s_str)
+            if diff == "late":
+                if fam in prio_fams or ori in prio_oris:
+                    late_prio.append(s_str)
+                else:
+                    late_other.append(s_str)
+
+        for s_str, ori, fam, diff, _is_l in pve_entries:
+            _add_pve_meta(s_str, ori, fam, diff)
+        for s_str, ori, fam, diff in hard_pve_meta:
+            _add_pve_meta(s_str, ori, fam, diff)
+        for s_str, ori, fam, diff in extra_formation_meta:
+            _add_pve_meta(s_str, ori, fam, diff)
+
+        assert by_fam_pve, "g90_anchored requires non-empty PvE pool"
+        late_all = list(late_prio) + list(late_other)
+        assert late_all, "g90_anchored requires non-empty late endurance pool"
+
+        rng = np.random.default_rng(90301)
+        n_mir_t = 400
+        n_late_t = 250
+        n_tel_t = min(70, len(telem_base)) if telem_base else 0
+        n_bal_pve_t = 350 - n_tel_t
+
+        mr_sel = _select_with_extra_pool(mirror_core, extra_mirror_entries, n_mir_t, rng)
+
+        # Round-robin family-balanced PvE draw across all available enemy families
+        fam_names = sorted(by_fam_pve.keys())
+        fam_shuf: Dict[str, List[str]] = {}
+        fam_pos: Dict[str, int] = {}
+        for fn in fam_names:
+            arr = by_fam_pve[fn]
+            idx_f = rng.permutation(len(arr))
+            fam_shuf[fn] = [arr[int(i)] for i in idx_f]
+            fam_pos[fn] = 0
+        bal_sel: List[str] = []
+        fi_rr = 0
+        while len(bal_sel) < n_bal_pve_t:
+            fn = fam_names[fi_rr % len(fam_names)]
+            fi_rr += 1
+            arr = fam_shuf[fn]
+            pos_f = fam_pos[fn]
+            bal_sel.append(arr[pos_f % len(arr)])
+            fam_pos[fn] = pos_f + 1
+        if n_tel_t > 0:
+            tl_idx = rng.permutation(len(telem_base))
+            bal_sel.extend(telem_base[int(tl_idx[i % len(telem_base)])] for i in range(n_tel_t))
+        bal_order = rng.permutation(len(bal_sel))
+        bal_sel = [bal_sel[int(i)] for i in bal_order]
+
+        # Late endurance selection: prioritize heavy-armor/Crusader/Ancient/Gladiator camps
+        late_sel = _select_with_extra_pool(late_other if late_other else late_prio, late_prio, n_late_t, rng)
+
+        # Exact 20-slot interleaved pattern: 8 M (40%), 7 B (35%), 5 L (25%)
+        pat20 = ("M", "B", "L", "M", "B", "M", "L", "B", "M", "B", "L", "M", "B", "M", "L", "B", "M", "B", "L", "M")
+        pool: List[str] = []
+        mi = bi = li = 0
+        for k in range(n_mir_t + len(bal_sel) + n_late_t):
+            code = pat20[k % 20]
+            if code == "M" and mi < len(mr_sel):
+                pool.append(mr_sel[mi]); mi += 1
+            elif code == "B" and bi < len(bal_sel):
+                pool.append(bal_sel[bi]); bi += 1
+            elif code == "L" and li < len(late_sel):
+                pool.append(late_sel[li]); li += 1
+            elif bi < len(bal_sel):
+                pool.append(bal_sel[bi]); bi += 1
+            elif mi < len(mr_sel):
+                pool.append(mr_sel[mi]); mi += 1
+            elif li < len(late_sel):
+                pool.append(late_sel[li]); li += 1
+
+        protected_overlap = sum(1 for s_str in pool if md5_by_str.get(s_str, "") in protected)
+        assert protected_overlap == 0, f"FATAL: Found {protected_overlap} protected MD5 overlaps in g90_anchored pool!"
+
+        stats = {
+            "mode": "g90_anchored",
+            "protected_md5s": len(protected),
+            "protected_md5_overlap": protected_overlap,
+            "n_pve_families": len(fam_names),
+            "pve_families": fam_names,
+            "mirror_total_pool": len(mirror_core) + len(extra_mirror_entries),
+            "late_prio_pool": len(late_prio),
+            "late_total_pool": len(late_all),
+            "telemetry_r3_r12_clean": len(telem_base),
+            "pool_mirror": mi,
+            "pool_balanced_pve": bi,
+            "pool_late_endurance": li,
+            "total_pool": len(pool),
+            "mirror_pct": round(100.0 * mi / max(1, len(pool)), 1),
+            "balanced_pve_pct": round(100.0 * bi / max(1, len(pool)), 1),
+            "late_endurance_pct": round(100.0 * li / max(1, len(pool)), 1),
+            "double_armor_violations": tot_da_v,
+            "human_morale_lt3": tot_mor_v,
+        }
+        return pool, stats
 
     if mix_profile == "g89_balanced":
         # Gen 89 exact 1000-slot balanced mix:
@@ -646,7 +772,7 @@ def run_gen_val_g88(args) -> None:
     ]
     rs.set_expected_afterstate_prior_rs(True)
     assert rs.get_expected_afterstate_prior_rs() is True
-    assert rs.F_ENT == 60, f"Expected F_ENT=60, got {rs.F_ENT}"
+    assert rs.F_ENT == 68 and rs.F_CAND == 36, f"Expected F_ENT=68, F_CAND=36, got {rs.F_ENT}/{rs.F_CAND}"
     _load_models("", "", args.enemy_bc, args.ebc_temp, args.ebc_aggro_prob, use_trt=False)
     n_cached = rs.g85_cache_train_snapshots(dev_snaps, 889000)
     print(
@@ -712,14 +838,14 @@ def run_gen_ei_g88(args) -> None:
         )
     rs.set_expected_afterstate_prior_rs(True)
     assert rs.get_expected_afterstate_prior_rs() is True
-    assert rs.F_ENT == 60, f"Expected F_ENT=60, got {rs.F_ENT}"
+    assert rs.F_ENT == 68 and rs.F_CAND == 36, f"Expected F_ENT=68, F_CAND=36, got {rs.F_ENT}/{rs.F_CAND}"
 
     _load_models(args.onnx, args.head, args.enemy_bc, args.ebc_temp, args.ebc_aggro_prob, use_trt=True)
     n_cached = rs.g85_cache_train_snapshots(pool, args.seed_base)
     print(
-        f"[Gen-EI G88] Cached {n_cached} snapshots | shards={args.n_shards} target_nodes={args.target_nodes:,} | "
-        f"expected_afterstate=True dagger_prob={args.dagger_prob:.2f} trunc_prob={args.trunc_prob:.2f} H={args.trunc_rounds} "
-        f"snap/proc={args.n_snap_use}/{args.n_procgen}",
+        f"[Gen-EI G90] Cached {n_cached} snapshots | shards={args.n_shards} target_nodes={args.target_nodes:,} | "
+        f"expected_afterstate=True dagger_prob={args.dagger_prob:.2f} trunc_prob={args.trunc_prob:.2f} "
+        f"trunc0_shard_frac={args.trunc0_shard_frac:.2f} H={args.trunc_rounds} snap/proc={args.n_snap_use}/{args.n_procgen}",
         flush=True,
     )
 
@@ -730,6 +856,8 @@ def run_gen_ei_g88(args) -> None:
         )
 
     tot_nodes = 0
+    trunc0_shards = 0
+    trunc0_nodes = 0
     t_all = time.perf_counter()
     futs: List[concurrent.futures.Future] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as io_pool:
@@ -740,6 +868,10 @@ def run_gen_ei_g88(args) -> None:
                 continue
             sd = args.seed_base + si * 1009
             off = (si * args.n_snap_use) % max(n_cached, 1)
+            is_trunc0 = (args.trunc0_shard_frac > 0.0) and (
+                True if si == 0 else (int(si * args.trunc0_shard_frac + 1e-9) > int((si - 1) * args.trunc0_shard_frac + 1e-9))
+            )
+            cur_trunc = 0.0 if is_trunc0 else args.trunc_prob
             raw_b, n_recs, n_scan, rs_sec = rs.g85_generate_afterstate_bytes(
                 args.n_snap_use,
                 off,
@@ -753,11 +885,14 @@ def run_gen_ei_g88(args) -> None:
                 args.quiet_keep_prob,
                 sd,
                 args.q_abs_max,
-                args.trunc_prob,
+                cur_trunc,
                 args.trunc_rounds,
                 args.dagger_prob,
             )
             tot_nodes += n_recs
+            if is_trunc0:
+                trunc0_shards += 1
+                trunc0_nodes += n_recs
             while len(futs) >= 2:
                 fp, sz, dt_w = futs.pop(0).result()
                 print(f"    [async-io] flushed {pathlib.Path(fp).name} ({sz/1e6:.2f}MB, zlib={dt_w:.2f}s)", flush=True)
@@ -765,12 +900,12 @@ def run_gen_ei_g88(args) -> None:
             elapsed = time.perf_counter() - t_all
             rate = tot_nodes / max(elapsed, 1e-6)
             print(
-                f"  [shard {si+1:2d}/{args.n_shards}] recs={n_recs} scanned={n_scan} rs={rs_sec:.1f}s "
+                f"  [shard {si+1:2d}/{args.n_shards} trunc={cur_trunc:.2f}] recs={n_recs} scanned={n_scan} rs={rs_sec:.1f}s "
                 f"tot_nodes={tot_nodes:,} agg_rate={rate:.1f} nodes/s",
                 flush=True,
             )
             if args.target_nodes > 0 and tot_nodes >= args.target_nodes:
-                print(f"[Gen-EI G88] Reached target_nodes={args.target_nodes:,} (actual={tot_nodes:,}), stopping early!", flush=True)
+                print(f"[Gen-EI G90] Reached target_nodes={args.target_nodes:,} (actual={tot_nodes:,}), stopping early!", flush=True)
                 break
         for fut in futs:
             fp, sz, dt_w = fut.result()
@@ -778,7 +913,8 @@ def run_gen_ei_g88(args) -> None:
 
     wall = time.perf_counter() - t_all
     print(
-        f"[Gen-EI G88] COMPLETE: tot_nodes={tot_nodes:,} wall={wall:.1f}s avg_rate={tot_nodes/max(wall,1e-6):.1f} nodes/s -> {out_dir}",
+        f"[Gen-EI G90] COMPLETE: tot_nodes={tot_nodes:,} trunc0_shards={trunc0_shards} trunc0_nodes={trunc0_nodes:,} "
+        f"({100.0*trunc0_nodes/max(1,tot_nodes):.1f}%) wall={wall:.1f}s avg_rate={tot_nodes/max(wall,1e-6):.1f} nodes/s -> {out_dir}",
         flush=True,
     )
 
@@ -798,7 +934,7 @@ def main() -> None:
     ap.add_argument("--out-val", default="")
     ap.add_argument("--val-bundle", default="", help="Optional snapshot bundle for --gen-val (default: snapshots_dev_gen88.json)")
     ap.add_argument("--hard-pool", default="", help="Optional Gen 88.5 hard train pool enabling 45/30/15/10 4-source mix")
-    ap.add_argument("--mix-profile", choices=["default", "g89_balanced"], default="default", help="Training pool mix profile (default or Gen 89 45/35/20 g89_balanced)")
+    ap.add_argument("--mix-profile", choices=["default", "g89_balanced", "g90_anchored"], default="default", help="Training pool mix profile (default, g89_balanced, or Gen 90 40/35/25 g90_anchored)")
     ap.add_argument("--extra-protected-bundle", default="", help="Comma-separated extra validation/protected snapshot bundle JSON paths excluded from training MD5s")
     ap.add_argument("--extra-mirror-pool", default="", help="Optional comma-separated extra contested mirror snapshot JSON paths")
     ap.add_argument("--extra-formation-pool", default="", help="Optional comma-separated extra updated-formation PvE snapshot JSON paths")
@@ -818,6 +954,7 @@ def main() -> None:
     ap.add_argument("--quiet-keep-prob", type=float, default=0.35)
     ap.add_argument("--q-abs-max", type=float, default=260.0)
     ap.add_argument("--trunc-prob", type=float, default=0.70)
+    ap.add_argument("--trunc0-shard-frac", type=float, default=0.0, help="Fraction of shards forced to trunc_prob=0.0 (true terminal anchoring; Gen 90 uses 0.20)")
     ap.add_argument("--trunc-rounds", type=int, default=4)
     ap.add_argument("--dagger-prob", type=float, default=0.85)
     ap.add_argument("--seed-base", type=int, default=881001)
