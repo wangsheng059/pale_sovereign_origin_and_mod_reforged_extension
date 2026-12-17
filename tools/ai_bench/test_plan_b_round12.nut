@@ -155,6 +155,29 @@ cmd.TargetExtID=-1;
 cmd.SkillID="";
 start.Properties.Effect=null;
 expectReject("move_high_ground_guard");
+cmd.Kind="move_screen";
+expectReject("move_high_ground_guard");
+// Any pure-move kind escaping Chinese fire must bypass high-ground guard at 1 AP and 2 AP, while burning dests reject.
+start.Properties.Effect={Type="火焰",Timeout=3};
+exitTile.Level=0;
+info.SquadMinLvl=0;
+foreach(mk in ["move_screen","move_cover"]){
+    cmd.Kind=mk;
+    foreach(ap in [1,2]){
+        a.ap=ap;
+        st.PlanBAtomicCmd=cmd;
+        assert(front._onEvaluateInner(a)==5600);
+    }
+}
+exitTile.Properties.Effect={Type="火焰",Timeout=2};
+cmd.Kind="move_screen";
+a.ap=2;
+expectReject("move_destination_burning");
+exitTile.Properties.Effect=null;
+exitTile.Level=1;
+info.SquadMinLvl=1;
+start.Properties.Effect=null;
+a.ap=9;
 
 // The pre-swap cost gate must agree with the live quote at the 23 fatigue boundary.
 ::Math.abs <- @(n)n<0?-n:n;

@@ -234,6 +234,8 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
             "sbUsed",
             "soulMarkId",
             "fireTiles",
+            "miasmaTiles",
+            "infectedTiles",
             "turnPrevTiles",
             "turnPrevTile",
         ] {
@@ -371,6 +373,12 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
     }
     if let Some(tpt1) = payload.get("turnPrevTile").or_else(|| cs.get("turnPrevTile")).filter(|x| x.is_array()) {
         live_obj["turnPrevTile"] = tpt1.clone();
+    }
+    if let Some(mt) = payload.get("miasmaTiles").or_else(|| cs.get("miasmaTiles")).filter(|x| x.is_array()) {
+        live_obj["miasmaTiles"] = mt.clone();
+    }
+    if let Some(it) = payload.get("infectedTiles").or_else(|| cs.get("infectedTiles")).filter(|x| x.is_array()) {
+        live_obj["infectedTiles"] = it.clone();
     }
     Ok((live_obj, root_uid, actors, w, h))
 }
@@ -1939,4 +1947,55 @@ fn server_main() {
         let _ = jh.join();
     }
     println!("[AI] Plan B server shut down cleanly.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use headless_bb_rs::policy::generate_candidates_unpruned_rs;
+    use headless_bb_rs::state::parse_live_public_value_with_skill_maps;
+
+    #[test]
+    fn http_payload_forwards_miasma_and_infected_tiles() {
+        let payload = json!({
+            "req_id": 912,
+            "rootId": 100,
+            "w": 20,
+            "h": 20,
+            "round": 3,
+            "tq": [100, 200],
+            "tiles": [],
+            "fireTiles": [[4, 6, 3]],
+            "miasmaTiles": [[6, 6, 4, 3]],
+            "infectedTiles": [[6, 6, 100]],
+            "corpses": [[6, 6, 100, 50, 0, 0, 0, 25, 25, 25, 25, 0, 0, 0, 1, 0]],
+            "actors": [
+                {
+                    "id": 100, "side": 0, "fac": 1, "x": 5, "y": 6,
+                    "ap": 9, "apMax": 9, "fat": 20, "fatMax": 100,
+                    "hp": 80, "hpMax": 100, "ucDL": true, "ucForm": 2,
+                    "ucSh": [200, 200], "armWt": 0,
+                    "skSlots": [["actives.uc_infect_corpse", 9, 10, 1, 1, 0, 8]]
+                },
+                {
+                    "id": 200, "side": 1, "fac": 3, "x": 7, "y": 6,
+                    "ap": 9, "apMax": 9, "hp": 100, "hpMax": 100
+                }
+            ]
+        });
+        let (live_obj, root_uid, _actors, _w, _h) =
+            normalize_live_json(&payload).expect("normalize_live_json");
+        assert_eq!(live_obj["miasmaTiles"], json!([[6, 6, 4, 3]]));
+        assert_eq!(live_obj["infectedTiles"], json!([[6, 6, 100]]));
+        let (st, parsed_root, _) =
+            parse_live_public_value_with_skill_maps(&live_obj, 912).expect("parse forwarded live_obj");
+        assert_eq!(parsed_root, root_uid);
+        assert!(st.miasma.contains(&(126, 4, 3)), "miasmaTiles must populate st.miasma");
+        assert!(st.uc_infections.contains(&(126, 0)), "infectedTiles must populate st.uc_infections");
+        let cands = generate_candidates_unpruned_rs(&st, parsed_root);
+        assert!(
+            !cands.iter().any(|c| c.kind == 100),
+            "already-infected corpse must suppress duplicate uc_infect_corpse candidate"
+        );
+    }
 }

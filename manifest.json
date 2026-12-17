@@ -1582,6 +1582,7 @@
     "patches/davkul/cultist_clashes_has_skill.json",
     "patches/davkul/fear_hate_cultists_has_skill.json",
     "patches/black_pyramid/elemental_attacker_null_guard.json",
+    "patches/black_pyramid/uc_actor_set_charming_noop.json",
     "patches/maxi_tooltips/collapse_defaults_zero.json",
     "patches/maxi_tooltips/enemy_traits_and_typo.json",
     "patches/maxi_tooltips/effects_empty_guard.json",

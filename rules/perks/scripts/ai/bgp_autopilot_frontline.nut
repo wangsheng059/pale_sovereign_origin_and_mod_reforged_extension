@@ -151,7 +151,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (_entity.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP)
         {
             local urgent = F.battleState().PlanBAtomicCmd;
-            if (urgent == null || urgent.Kind != "move_retreat" || urgent.ActorID != _entity.getID()
+            if (urgent == null || !F.isPurePlanBMoveKind(urgent.Kind) || urgent.ActorID != _entity.getID()
                 || urgent.Round != ::Time.getRound() || !F.planBFireExit(_entity, _entity.getTile()))
                 return ::Const.AI.Behavior.Score.Zero;
         }
@@ -1135,11 +1135,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             local origFire = (myTile != null && myTile.Properties != null && F.isFireTileEffect(myTile.Properties.Effect));
                             local inFireMv = origFire || (myTile != null && myTile.Properties != null && F.isMiasmaTileEffect(myTile.Properties.Effect));
                             local allowMv = freeMove && (!hasActiveStanceMv || inFireMv) && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
-                            // A completed escape route may override positioning preferences, never movement legality.
-                            local safeFireExit = ck == "move_retreat" && origFire
-                                && F.planBFireExit(_entity, myTile, destTile);
-                            if (ck == "move_retreat" && origFire
-                                && destTile.Properties != null && F.isFireTileEffect(destTile.Properties.Effect))
+                            // A completed escape route from a burning tile may override positioning preferences, never movement legality.
+                            local fireVulnerable = origFire && !_entity.getCurrentProperties().IsImmuneToFire;
+                            local safeFireExit = fireVulnerable && F.planBFireExit(_entity, myTile, destTile);
+                            if (fireVulnerable && destTile.Properties != null && F.isFireTileEffect(destTile.Properties.Effect))
                             {
                                 rejectReason = "move_destination_burning";
                                 allowMv = false;

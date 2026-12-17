@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "mod_undead_curse/hooks/actor.nut",
+  "before": "520de121f7bed35b3f82a02290f0d41eda1fba91f0cf04ff55515a12f7cf7a37",
+  "after": "e0750b249ee0f79d1d8c0e7d80a55fb971838cdb9e0f046ef8cbd51b714dde35",
+  "old": "::UndeadCurse.MH.hook(\"scripts/entity/tactical/actor\", function(q) {\n\tq.m.UC_IsDeathless <- false;  // ставит эффект формы; кэш, чтобы не искать навык на каждом вызове",
+  "new": "::UndeadCurse.MH.hook(\"scripts/entity/tactical/actor\", function(q) {\n\tif (!(\"setCharming\" in q)) q.setCharming <- function( _f ) {};  // vanilla charm_skill / uc_necrosavant_bite calls setCharming on non-Hexe actors\n\tq.m.UC_IsDeathless <- false;  // ставит эффект формы; кэш, чтобы не искать навык на каждом вызове"
+}

@@ -4707,6 +4707,13 @@ F.isMiasmaTileEffect <- function( _eff )
     return _eff != null && ("Type" in _eff) && (_eff.Type == "miasma" || _eff.Type == "瘴气");
 };
 
+F.isPurePlanBMoveKind <- function( _ck )
+{
+    return _ck == "move_cover" || _ck == "move_flank" || _ck == "move_engage"
+        || _ck == "move_retreat" || _ck == "move_screen" || _ck == "move_anti_charge"
+        || _ck == "move_occupy_corpse";
+};
+
 // Only query for emergency low-AP moves if the live navigator can finish a safe path.
 F.planBFireExit <- function( actor, origin, target = null )
 {
