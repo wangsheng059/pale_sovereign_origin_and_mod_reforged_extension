@@ -572,3 +572,132 @@
     letter-spacing: 0.06em;
     text-shadow: 0 0.15rem 0.3rem rgba(0, 0, 0, 0.9);
 }
+
+/* --------------------------------------------------------------------------
+ * Campfire Hire Follower UI: Flow + Scrollable Middle Zone (Effects + Requirements)
+ * Fixes overlap caused by hardcoded top: 25.0rem on .row.is-requirements-container.
+ * -------------------------------------------------------------------------- */
+.world-campfire-screen > .l-hire-dialog-container .content .details-container > .row.is-character-container
+{
+    height: 15.6rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .column.is-character-background-container .row.is-bottom
+{
+    top: 4.8rem;
+    height: 10.6rem;
+    line-height: 2.2rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll
+{
+    position: absolute;
+    top: 15.8rem;
+    left: 0;
+    right: 0;
+    height: 24.8rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.2rem 0.6rem 0.4rem 0;
+    box-sizing: border-box;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll::-webkit-scrollbar
+{
+    width: 0.5rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll::-webkit-scrollbar-track
+{
+    background: rgba(8, 12, 14, 0.55);
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll::-webkit-scrollbar-thumb
+{
+    background: rgba(154, 136, 102, 0.48);
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll::-webkit-scrollbar-thumb:hover
+{
+    background: rgba(196, 176, 138, 0.78);
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-ingredients-container,
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-requirements-container
+{
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    width: auto;
+    height: auto;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-ingredients-container
+{
+    margin: 0 1.0rem 0.4rem 1.0rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-requirements-container
+{
+    margin: 0.6rem 1.0rem 0.2rem 1.0rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-ingredients-container > .is-components-container,
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-requirements-container > .is-requirements-components-container
+{
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    width: 100%;
+    height: auto;
+    padding: 0 0.6rem;
+    box-sizing: border-box;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-requirements-container > .row.is-header
+{
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    height: 3.4rem;
+    margin-bottom: 0.35rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll > .row.is-requirements-container > .row.is-header .label
+{
+    top: 0.4rem;
+    left: 0.8rem;
+    height: 2.8rem;
+    line-height: 2.8rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll table
+{
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0 0.32rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll table td:first-child
+{
+    width: 2.4rem;
+    padding-right: 0.4rem;
+    vertical-align: top;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll table td:first-child img
+{
+    display: block;
+    margin-top: 0.15rem;
+}
+
+.world-campfire-screen > .l-hire-dialog-container .content .details-container .pale-follower-mid-scroll table td:last-child > div
+{
+    line-height: 2.02rem;
+    text-align: left;
+}

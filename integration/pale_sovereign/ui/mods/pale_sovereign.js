@@ -1284,4 +1284,51 @@
         this.exitPaleCampMode();
         return origLoadEvent.apply(this, arguments);
     };
+
+    /* ----------------------------------------------------------------------
+     * Campfire Hire Follower UI: flow + scroll wrapper for Effects & Requirements
+     * Prevents multi-line follower effects from overlapping the absolute-positioned
+     * Requirements header/rows while keeping the full 24.8rem middle zone usable.
+     * ---------------------------------------------------------------------- */
+    if (typeof WorldCampfireScreenHireDialogModule !== "undefined") {
+        var origHireCreateDIV = WorldCampfireScreenHireDialogModule.prototype.createDIV;
+        WorldCampfireScreenHireDialogModule.prototype.createDIV = function (_parentDiv) {
+            origHireCreateDIV.call(this, _parentDiv);
+            var details = this.mDetailsPanel && this.mDetailsPanel.Container;
+            if (!details || details.length === 0) {
+                return;
+            }
+            var ingRow = details.children(".row.is-ingredients-container");
+            var reqRow = details.children(".row.is-requirements-container");
+            if (ingRow.length > 0 && reqRow.length > 0) {
+                var midScroll = $('<div class="pale-follower-mid-scroll"/>');
+                midScroll.insertBefore(ingRow);
+                midScroll.append(ingRow);
+                midScroll.append(reqRow);
+                this.mPaleFollowerMidScroll = midScroll;
+            }
+        };
+
+        var origHireDestroyDIV = WorldCampfireScreenHireDialogModule.prototype.destroyDIV;
+        WorldCampfireScreenHireDialogModule.prototype.destroyDIV = function () {
+            this.mPaleFollowerMidScroll = null;
+            origHireDestroyDIV.call(this);
+        };
+
+        var origHireUpdateDetails = WorldCampfireScreenHireDialogModule.prototype.updateDetailsPanel;
+        WorldCampfireScreenHireDialogModule.prototype.updateDetailsPanel = function (_element) {
+            origHireUpdateDetails.call(this, _element);
+            if (this.mDetailsPanel) {
+                if (this.mDetailsPanel.EffectsContainer) {
+                    this.mDetailsPanel.EffectsContainer.find("td").attr("valign", "top");
+                }
+                if (this.mDetailsPanel.RequirementsContainer) {
+                    this.mDetailsPanel.RequirementsContainer.find("td").attr("valign", "top");
+                }
+            }
+            if (this.mPaleFollowerMidScroll && this.mPaleFollowerMidScroll.length > 0) {
+                this.mPaleFollowerMidScroll.scrollTop(0);
+            }
+        };
+    }
 }());
