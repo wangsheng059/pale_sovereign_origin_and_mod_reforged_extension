@@ -2646,7 +2646,7 @@ pub fn run_full_battle_rs(
     let ranker_ready = is_planb && has_afterstate_scorer() && ort_eval::has_afterstate_model();
     let e_mode = EnemyRegimeMode::from_str_opt(&cfg.enemy_regime);
     let ebc_snap = if !b.is_mirror && matches!(e_mode, EnemyRegimeMode::Ebc | EnemyRegimeMode::EbcPure) {
-        enemy_bc::get_enemy_bc_snapshot()
+        enemy_bc::get_outer_or_default_ebc_snapshot()
     } else {
         None
     };

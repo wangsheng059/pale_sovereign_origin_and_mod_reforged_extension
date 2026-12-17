@@ -102,7 +102,8 @@ pub use special::{
     execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
     execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,
     execute_pale_soul_strike_rs, execute_rf_net_pull_rs, execute_rf_sanguine_curse_rs,
-    execute_rf_wail_rs, execute_schrat_small_root_rs, execute_vampire_bite_rs,
+    execute_rf_wail_rs, execute_schrat_small_root_rs, execute_uc_blood_flight_rs,
+    execute_vampire_bite_rs,
 };
 pub use support::{
     execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_bag_rs,

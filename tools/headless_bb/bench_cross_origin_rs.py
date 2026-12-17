@@ -226,6 +226,15 @@ def run_eval_rs(args) -> dict:
         rs.ebc_clear_model()
         ebc_tag = "none(handwritten)"
 
+    if hasattr(rs, "ebc_clear_outer_model"):
+        if args.outer_enemy_bc:
+            oep = pathlib.Path(args.outer_enemy_bc)
+            assert oep.exists(), f"Missing outer Enemy BC model: {oep}"
+            assert rs.ebc_load_outer_model(str(oep)), f"Failed to load outer Enemy BC model: {oep}"
+            ebc_tag += f" | outer={oep.name} ({_sha256_file(oep)[:12]})"
+        else:
+            rs.ebc_clear_outer_model()
+
     model_str = "PlanA_PureRust"
     is_planb = args.arm != "plana"
     if is_planb:
@@ -684,6 +693,7 @@ def main():
     ap.add_argument("--enemy-regime", choices=["ebc", "ebc_pure", "aggro", "default"], default="ebc")
     ap.add_argument("--search-enemy-aggro-mode", type=int, default=0)
     ap.add_argument("--enemy-bc", default="", help="Path to enemy_bc_v1.bin, or CLEAR")
+    ap.add_argument("--outer-enemy-bc", default="", help="Optional separate outer ground-truth Enemy BC model for paired inner-vs-inner A/B")
     ap.add_argument("--onnx-path", default="")
     ap.add_argument("--head-path", default="")
     ap.add_argument("--no-trt", action="store_true")

@@ -1845,7 +1845,8 @@ fn server_main() {
 
     let mut enemy_bc_loaded = false;
     if !disable_ebc {
-        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.6.bin")
+        let ebc_found = find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v5.bin")
+            .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.6.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.5.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v4.bin"))
             .or_else(|| find_model_file(ebc_arg.as_deref(), &exe_dir, "enemy_bc_v3.bin"))

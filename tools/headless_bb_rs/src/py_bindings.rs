@@ -3601,6 +3601,29 @@ fn ebc_clear_model() -> PyResult<bool> {
 }
 
 #[pyfunction]
+fn ebc_load_outer_model(path: &str) -> PyResult<bool> {
+    crate::enemy_bc::load_outer_enemy_bc_file(path).map_err(PyValueError::new_err)?;
+    Ok(true)
+}
+
+#[pyfunction]
+fn ebc_clear_outer_model() -> PyResult<bool> {
+    crate::enemy_bc::clear_outer_enemy_bc_model();
+    Ok(true)
+}
+
+#[pyfunction]
+fn ebc_score_cand_parity(fam: usize, act_type: usize, sub_op: usize, feat: Vec<f32>) -> PyResult<f32> {
+    if feat.len() != crate::enemy_bc::EBC_FEAT_DIM {
+        return Err(PyValueError::new_err(format!("expected {} floats, got {}", crate::enemy_bc::EBC_FEAT_DIM, feat.len())));
+    }
+    let m = crate::enemy_bc::get_enemy_bc_model().ok_or_else(|| PyValueError::new_err("no EBC model loaded"))?;
+    let mut arr = [0.0f32; crate::enemy_bc::EBC_FEAT_DIM];
+    arr.copy_from_slice(&feat);
+    Ok(m.score_cand_v5(fam, act_type, sub_op, &arr))
+}
+
+#[pyfunction]
 fn ebc_is_loaded() -> PyResult<bool> {
     Ok(crate::enemy_bc::get_enemy_bc_model().is_some())
 }
@@ -3810,6 +3833,9 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(g85_generate_afterstate_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_load_model, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_clear_model, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_load_outer_model, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_clear_outer_model, m)?)?;
+    m.add_function(wrap_pyfunction!(ebc_score_cand_parity, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_is_loaded, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_set_runtime_params, m)?)?;
     m.add_function(wrap_pyfunction!(ebc_extract_live_jsonl, m)?)?;

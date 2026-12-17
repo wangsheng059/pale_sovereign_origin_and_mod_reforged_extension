@@ -448,7 +448,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_bearded_blade" => SSID_RF_BEARDED_BLADE,
         "actives.rf_follow_up" => SSID_RF_FOLLOW_UP,
         "actives.rf_net_pull" => SSID_RF_NET_PULL,
-        "actives.knock_back" | "actives.rf_swordmaster_kick" => SSID_KNOCK_BACK,
+        "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.knock_over" => SSID_KNOCK_BACK,
         "actives.repel" => SSID_REPEL,
         "actives.rf_pummel" => SSID_PUMMEL,
         "actives.rf_shield_bash" => SSID_SHIELD_BASH,
@@ -462,7 +462,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.thresh" | "actives.round_swing" => SSID_AOE_THRESH,
         "actives.pale_arrow_rain" => SSID_PALE_ARROW_RAIN,
         "actives.bgp_devastating_sweep" => SSID_DEVASTATING_SWEEP,
-        "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance" => SSID_AOE_SPLIT,
+        "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance"
+        | "actives.uproot" => SSID_AOE_SPLIT,
         "actives.charge" | "actives.unstoppable_charge" => SSID_CHARGE,
         "actives.rf_swordmaster_charge" | "actives.juggernaut_charge" | "actives.rf_juggernaut_charge" => SSID_SWORDMASTER_CHARGE,
         "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught"
@@ -565,15 +566,15 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.hex" => SSID_HEX,
         "actives.charm" => SSID_CHARM,
         "actives.gruesome_feast" => SSID_GRUESOME_FEAST,
-        "actives.swallow_whole" => SSID_SWALLOW_WHOLE,
+        "actives.swallow_whole" | "actives.gorge" => SSID_SWALLOW_WHOLE,
         "actives.serpent_hook" => SSID_SERPENT_HOOK,
         "actives.grow_shield" => SSID_GROW_SHIELD,
-        "actives.tail_slam" => SSID_TAIL_SLAM,
+        "actives.tail_slam" | "actives.move_tail" => SSID_TAIL_SLAM,
         "actives.tail_slam_big" => SSID_TAIL_SLAM_BIG,
         "actives.tail_slam_split" => SSID_TAIL_SLAM_SPLIT,
         "actives.tail_slam_zoc" => SSID_TAIL_SLAM_ZOC,
         "actives.sweep_zoc" => SSID_SWEEP_ZOC,
-        "actives.uc_blood_flight" => SSID_UC_BLOOD_FLIGHT,
+        "actives.uc_blood_flight" | "actives.darkflight" => SSID_UC_BLOOD_FLIGHT,
         "actives.uc_consume_life" => SSID_UC_CONSUME_LIFE,
         "actives.uc_funeral_shrouds" => SSID_UC_FUNERAL_SHROUDS,
         "actives.uc_infect_corpse" => SSID_UC_INFECT_CORPSE,
@@ -583,15 +584,17 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.uc_wave_of_terror" => SSID_UC_WAVE_OF_TERROR,
         "actives.shoot_bolt" | "actives.quick_shot" | "actives.sling_stone"
         | "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls"
-        | "actives.throw_spear" | "actives.shoot_stake" => SSID_PRIMARY_RANGED,
+        | "actives.throw_spear" | "actives.shoot_stake" | "actives.corpse_hurl_skill" => SSID_PRIMARY_RANGED,
         "actives.slash" | "actives.thrust" | "actives.chop" | "actives.cleave" | "actives.bash"
         | "actives.hammer" | "actives.flail" | "actives.stab"
         | "actives.strike" | "actives.impale" | "actives.prong" | "actives.overhead_strike"
         | "actives.smite" | "actives.cudgel"
-        | "actives.whip" | "actives.hyena_bite" | "actives.werewolf_bite"
+        | "actives.whip" | "actives.hyena_bite" | "actives.werewolf_bite" | "actives.wolf_bite"
+        | "actives.ghoul_claws" | "actives.serpent_bite" | "actives.crumble"
         | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
-        | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" => SSID_PRIMARY_MELEE,
+        | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
+        | "actives.greater_flesh_golem_attack" | "actives.flurry_skill" | "actives.spike_skill" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,
