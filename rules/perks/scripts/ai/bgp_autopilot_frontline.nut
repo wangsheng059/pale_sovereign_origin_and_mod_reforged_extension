@@ -3028,7 +3028,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     needSW = false;
                 if (needSW && inZoC && meleeAdj == 1 && _entity.getHitpointsPct() >= 0.78
                     && (_entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head) >= 180
-                        || _entity.getArmorPct(::Const.BodyPart.Body) >= 0.70))
+                        || (_entity.getArmorMax(::Const.BodyPart.Body) > 0
+                            && _entity.getArmor(::Const.BodyPart.Body) >= _entity.getArmorMax(::Const.BodyPart.Body) * 0.70)))
                 {
                     local soleFoeF = null;
                     local myTF = _entity.getTile();

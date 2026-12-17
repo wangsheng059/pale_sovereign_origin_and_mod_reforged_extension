@@ -1128,7 +1128,8 @@ local F = A.Frontline;
                     // Gen 90 Step 0.1(B): Suppress healthy 1v1 Shieldwall spam vs a single non-burst enemy (<=45% hit).
                     if (meleeAdjSW == 1 && _entity.getHitpointsPct() >= 0.78
                         && (_entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head) >= 180
-                            || _entity.getArmorPct(::Const.BodyPart.Body) >= 0.70))
+                            || (_entity.getArmorMax(::Const.BodyPart.Body) > 0
+                                && _entity.getArmor(::Const.BodyPart.Body) >= _entity.getArmorMax(::Const.BodyPart.Body) * 0.70)))
                     {
                         local soleFoeSW = null;
                         local myTSW = _entity.getTile();
