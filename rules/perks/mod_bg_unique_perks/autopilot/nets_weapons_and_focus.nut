@@ -878,13 +878,13 @@ foreach (_k, _v in {
     {
         if (_actor == null || _info == null || _info.Enemies == null || _info.Enemies.len() == 0)
             return false;
-        if (this.isRangedRole(_actor) || this.isCasterRole(_actor) || _actor.isDisarmed())
+        if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
             return false;
         local myTile = _actor.getTile();
         if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0)
             return false;
         local priSk = this.cheapestMeleeSkill(_actor, true);
-        if (priSk == null)
+        if (priSk == null || (_actor.isDisarmed() && priSk.m.IsWeaponSkill))
             return false;
         local minR = priSk.getMinRange();
         local maxR = priSk.getMaxRange();

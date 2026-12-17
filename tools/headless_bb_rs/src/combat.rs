@@ -41,7 +41,7 @@ pub use outcome::{
 };
 pub use profile::{
     AttackProfile, can_use_recover, consume_free_item_swap, deathblow_applies, execute_recover,
-    find_lunge_dest, find_ranged_cover_blocker, find_ranged_cover_blocker_from,
+    find_lunge_dest, find_pounce_dest, find_ranged_cover_blocker, find_ranged_cover_blocker_from,
     item_swap_ap, quick_hands_swap_ap,
 };
 pub use shockwave::apply_devastating_shockwave;

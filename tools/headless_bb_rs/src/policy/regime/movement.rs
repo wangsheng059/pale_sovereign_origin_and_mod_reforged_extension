@@ -250,11 +250,38 @@ pub(super) fn try_movement(
                 0.0
             };
             let is_live_ranged_m = a.is_ranged() && !is_ranged_ammo_depleted(&a);
-            let rng_threat_m = if is_live_ranged_m {
+            let need_polearm_precontact_m = is_unsh_reach2_r && b.round <= 2 && engaged_allies_m == 0;
+            let rng_threat_m = if is_live_ranged_m || need_polearm_precontact_m {
                 Some(crate::policy::RangedPinThreatMap::compute(b, uid, foes))
             } else {
                 None
             };
+            let mut n_front1_allies_m = 0usize;
+            let mut front1_melee_d_m = 99i32;
+            let mut has_unacted_front1_near_m = false;
+            if need_polearm_precontact_m {
+                for j in 0..b.n_actors {
+                    if j == uid { continue; }
+                    let al = &b.actors[j];
+                    if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon()
+                        && !al.is_ranged() && !al.is_chief() && al.tile >= 0
+                        && (al.has_shield() || AttackProfile::primary_of(al).max_r <= 1)
+                    {
+                        n_front1_allies_m += 1;
+                        if al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned()
+                            && b.map.tile_dist(a.tile, al.tile) <= 4
+                        {
+                            has_unacted_front1_near_m = true;
+                        }
+                        for &fi in foes {
+                            let fe = &b.actors[fi];
+                            if fe.tile >= 0 && !fe.is_ranged() && !(n_active_foes > 0 && fe.morale == MORALE_FLEEING) {
+                                front1_melee_d_m = front1_melee_d_m.min(b.map.tile_dist(al.tile, fe.tile));
+                            }
+                        }
+                    }
+                }
+            }
             let mut front_melee_d_m = 99i32;
             let mut engaged_front_tiles_m: Vec<i16> = Vec::new();
             if is_live_ranged_m {
@@ -439,7 +466,8 @@ pub(super) fn try_movement(
                             dst_open_ed = d;
                         }
                     }
-                    if ap_left >= pri.ap_cost && d >= pri.min_r && d <= pri.max_r {
+                    let lvl_hit_ok = pri.is_ranged || (b.map.levels[tu] - b.map.levels[fe.tile as usize]).abs() <= 1;
+                    if ap_left >= pri.ap_cost && d >= pri.min_r && d <= pri.max_r && lvl_hit_ok {
                         can_hit_after = true;
                         if !fe.has_shield() || fe.hp_pct() < 0.70 || fe.is_ranged() || fe.is_chief() || fe.body_arm < 45 {
                             can_snipe_soft_after = true;
@@ -453,6 +481,37 @@ pub(super) fn try_movement(
                 if is_unsh_reach2_r {
                     if dz_melee > 0 && !(can_hit_after && adj_soft_or_wounded > 0 && foes.len() <= 3) {
                         continue;
+                    }
+                    if need_polearm_precontact_m && n_front1_allies_m >= 2 && !can_hit_after {
+                        let screened_by_front1_m = (0..b.n_actors).any(|j| {
+                            if j == uid { return false; }
+                            let al = &b.actors[j];
+                            if !al.alive() || al.non_combatant() || al.side != side || al.is_summon()
+                                || al.is_ranged() || al.is_chief() || al.tile < 0
+                                || !(al.has_shield() || AttackProfile::primary_of(al).max_r <= 1)
+                            {
+                                return false;
+                            }
+                            if b.map.tile_dist(t, al.tile) != 1 {
+                                return false;
+                            }
+                            let mut al_m_d = 99i32;
+                            for &fi in foes {
+                                let fe = &b.actors[fi];
+                                if fe.tile >= 0 && !fe.is_ranged() && !(n_active_foes > 0 && fe.morale == MORALE_FLEEING) {
+                                    al_m_d = al_m_d.min(b.map.tile_dist(al.tile, fe.tile));
+                                }
+                            }
+                            al_m_d < nm
+                        });
+                        let pin_threat_m = rng_threat_m.as_ref().is_some_and(|pm| pm.any_threat(t));
+                        if !screened_by_front1_m
+                            && (nm < front1_melee_d_m
+                                || (has_unacted_front1_near_m && nm == front1_melee_d_m && nm < min_ed)
+                                || pin_threat_m)
+                        {
+                            continue;
+                        }
                     }
                     let (unact2, pend2) = reach2_tile_turn_exposure(b, uid, t, foes);
                     if !can_hit_after && pend2 > 0 {

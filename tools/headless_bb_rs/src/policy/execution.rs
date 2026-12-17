@@ -518,12 +518,15 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let p = AttackProfile::secondary_slot_of(&b.actors[uid], cand.dest_tile)
                     .unwrap_or_else(|| AttackProfile::primary_of(&b.actors[uid]));
-                if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite {
+                if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite || p.is_rending_pounce {
                     let dev_cd_ok = (p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0
                         || b.round > b.actors[uid].devastating_cd_until;
+                    let pounce_cd_ok = !p.is_rending_pounce || b.round != b.actors[uid].pounce_used_round;
                     let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile);
                     let dl = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs();
-                    let geom_ok = if p.is_lunge {
+                    let geom_ok = if p.is_rending_pounce {
+                        !b.actors[uid].is_rooted() && d >= 1 && d <= 2 && find_pounce_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
+                    } else if p.is_lunge {
                         !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
                     } else if p.is_ranged {
                         let elev = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32;
@@ -531,7 +534,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     } else {
                         d >= p.min_r && d <= p.max_r && dl <= 1
                     };
-                    if dev_cd_ok && geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+                    if dev_cd_ok && pounce_cd_ok && geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
                 }
             }
             step_actor_regime(b, uid, fallback_regime)

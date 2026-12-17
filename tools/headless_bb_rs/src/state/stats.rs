@@ -713,6 +713,59 @@ impl FlatActor {
         false
     }
 
+    /// Exact Reforged 0.9.3 `special.double_grip` bonuses baked into `(melee_mult, dir_add, head_chance)`
+    /// for an actor holding a 1H melee weapon with an empty offhand (or mid-search `FL2_GAINED_DOUBLE_GRIP`).
+    /// Used to unbake weapon double-grip leakage from non-weapon body attacks (`pale_heavy_stomp`, `pale_rending_pounce`).
+    #[inline]
+    pub fn double_grip_bonuses(&self) -> (f32, f32, i32) {
+        if (self.flags2 & FL2_GAINED_DOUBLE_GRIP) != 0 {
+            return (1.25, 0.0, 0);
+        }
+        if self.disarm_turns != 0
+            || self.is_2h()
+            || self.is_ranged()
+            || self.has_shield()
+            || (self.flags2 & FL2_HAS_OFFHAND_NET) != 0
+            || self.pri_is_wep == 0
+        {
+            return (1.0, 0.0, 0);
+        }
+        let (mm, da, ha) = if self.wep_is_axe != 0 {
+            (1.15, 0.15, 20)
+        } else if (self.flags2 & FL2_HAS_DAGGER_WEP) != 0 {
+            (1.25, 0.0, 0)
+        } else if (self.flags2 & FL2_HAS_FLAIL_WEP) != 0 {
+            (1.10, 0.20, 10)
+        } else if (self.flags2 & FL2_HAS_HAMMER_WEP) != 0 {
+            (1.25, 0.0, 0)
+        } else if (self.flags2 & FL2_HAS_MACE_WEP) != 0 {
+            (1.20, 0.0, 0)
+        } else if (self.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
+            (1.10, 0.10, 0)
+        } else if (self.flags2 & FL2_HAS_SWORD_WEP) != 0 {
+            if (0..(self.n_skill_slots as usize).min(MAX_SKILL_SLOTS))
+                .any(|i| (self.skill_slots[i].sec_flags16() & crate::state::SEC_FL_LUNGE) != 0)
+            {
+                (1.0, 0.25, 0)
+            } else if (self.flags & FL_HAS_CLEAVER_WEP) != 0 {
+                (1.25, 0.0, 0)
+            } else {
+                (1.10, 0.20, 0)
+            }
+        } else if (self.flags & FL_HAS_CLEAVER_WEP) != 0 {
+            (1.30, 0.0, 0)
+        } else if self.melee_mult >= 1.24 {
+            (1.25, 0.0, 0)
+        } else {
+            (1.0, 0.0, 0)
+        };
+        // Guard against over-unbaking synthetic unit-test actors whose `melee_mult`/`dir_add` never had double_grip baked in.
+        let eff_mm = if mm > 1.0 && self.melee_mult >= mm - 0.02 { mm } else { 1.0 };
+        let eff_da = if da > 0.0 && self.dir_add >= da - 0.02 { da } else { 0.0 };
+        let eff_ha = if ha > 0 && (eff_mm > 1.0 || eff_da > 0.0) { ha } else { 0 };
+        (eff_mm, eff_da, eff_ha)
+    }
+
     #[inline]
     pub fn effective_initiative(&self) -> f32 {
         // Reforged `rf_covered_by_ally_effect.nut`: +5000 initiative for turn-order priority!

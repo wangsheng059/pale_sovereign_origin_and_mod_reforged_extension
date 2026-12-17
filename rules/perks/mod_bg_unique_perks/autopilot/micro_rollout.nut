@@ -4982,7 +4982,11 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             highLev = true;
         else
         {
-            local hasMeleeCC = sks.hasSkill("actives.strike_down") || sks.hasSkill("actives.knock_out") || sks.hasSkill("actives.knock_back");
+            local hasMeleeCC = sks.hasSkill("actives.strike_down")
+                || sks.hasSkill("actives.knock_out")
+                || sks.hasSkill("actives.knock_back")
+                || sks.hasSkill("actives.pale_heavy_stomp")
+                || sks.hasSkill("actives.pale_rending_pounce");
             local hasNetCC = sks.hasSkill("actives.throw_net");
             local hasWhipCC = sks.hasSkill("actives.disarm") || sks.hasSkill("actives.hook");
             if (!hasNetCC || !hasWhipCC)
@@ -5419,10 +5423,14 @@ F.validatePlanBFollowUpLive <- function( _actor, _fu, _myTile )
         if (fuTgt == null || ::MSU.isNull(fuTgt) || !fuTgt.isAlive() || fuTgt.isDying() || !fuTgt.isPlacedOnMap())
             return { Ok = false, Reason = "fu_target_gone" };
     }
+    local canSWF = (!_actor.isWaitActionSpent() && _actor.getSkills().hasSkill("perk.rf_second_wind")
+        && apF < ::Math.min(4, _actor.getActionPointsMax()));
     if (ck == "wait")
     {
         if (_actor.isWaitActionSpent())
             return { Ok = false, Reason = "fu_wait_spent" };
+        if (!canSWF && (apF < 2 || !this.canMeaningfullyWait(_actor)))
+            return { Ok = false, Reason = "fu_wait_unusable" };
         return { Ok = true, Reason = "" };
     }
     if (ck == "hold_pass")
@@ -5432,9 +5440,7 @@ F.validatePlanBFollowUpLive <- function( _actor, _fu, _myTile )
             return { Ok = false, Reason = "fu_hold_pass_in_zoc_high_ap" };
         return { Ok = true, Reason = "" };
     }
-    local canSWF = (!_actor.isWaitActionSpent() && _actor.getSkills().hasSkill("perk.rf_second_wind")
-        && apF < ::Math.min(4, _actor.getActionPointsMax()));
-    if (apF < 2 && !(ck == "wait" && canSWF))
+    if (apF < 2)
         return { Ok = false, Reason = (isCond && reqKillRef && bskFired == 0) ? "fu_cond_no_kill_refund" : "fu_low_ap" };
 
     local hasSid = ("SkillID" in cmd) && cmd.SkillID != "" && cmd.SkillID.find("bag:") != 0;
@@ -6311,7 +6317,8 @@ if (::Hooks.hasMod("mod_reforged"))
                         local primSk = F.cheapestMeleeSkill(_entity);
                         local minAtkAP = primSk != null ? ::Math.max(1, primSk.getActionPointCost()) : 4;
                         local minAtkFat = primSk != null ? ::Math.max(0, primSk.getFatigueCost()) : 10;
-                        local canSwingAfter = primSk != null && !_entity.isDisarmed() && apAfter >= minAtkAP && fatAfter >= minAtkFat;
+                        local primOkDisarm = primSk != null && (!_entity.isDisarmed() || !primSk.m.IsWeaponSkill);
+                        local canSwingAfter = primOkDisarm && apAfter >= minAtkAP && fatAfter >= minAtkFat;
                         local info = F.assessBattle(_entity, this.getAgent());
                         local myProf = F.getUnitDynamicProfile(_entity);
                         local exp = F.evaluateTileExposure(_entity, dest, info);

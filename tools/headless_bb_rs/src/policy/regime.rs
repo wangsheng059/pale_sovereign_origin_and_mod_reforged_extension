@@ -117,7 +117,7 @@ pub fn probe_regime_base_action(
             let u = root.turn_queue[i] as usize;
             u != uid && u < root.n_actors && root.actors[u].alive()
         });
-        let can_wait_norm = before.wait_spent == 0 && (before.perks & PERK_DECISIVE) == 0 && other_in_tq;
+        let can_wait_norm = before.wait_spent == 0 && ((before.perks & PERK_DECISIVE) == 0 || root.round == 1) && other_in_tq;
         if can_wait_norm || before.can_second_wind_wait() {
             return Some(CandidateAction::new(1, before.tile, -1, 100));
         }
@@ -579,7 +579,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
 
     // 10. Disciplined R1 Wait + Gen 86 P1 #5 Pure-Melee Opening HoldLine + Gen 86.1 High-Ground Line Lock (`cand[0]` parity with live Plan A!)
     let bypass_hold_for_fire = standing_in_fire && my_zoc == 0 && !a.is_rooted();
-    if !bypass_hold_for_fire && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6 && (a.perks & PERK_DECISIVE) == 0
+    if !bypass_hold_for_fire && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
     {
         return 2;
@@ -715,16 +715,19 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     // Let slower heavy-armor Shieldbearers and unacted enemy frontliners move first instead of walking to unscreened dist == 2!
     let is_unsh_reach2_r = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
     if !bypass_hold_for_fire && a.side == 0 && is_unsh_reach2_r && my_zoc == 0 && min_ed > pri.max_r
-        && a.wait_spent == 0 && b.round <= 3 && (a.perks & PERK_DECISIVE) == 0 && b.tq_head < b.tq_tail
+        && a.wait_spent == 0 && b.round <= 3 && ((a.perks & PERK_DECISIVE) == 0 || b.round == 1) && b.tq_head < b.tq_tail
     {
-        let mut has_unacted_shield_near = false;
+        let mut has_unacted_front1_near = false;
         for j in 0..b.n_actors {
             if j == uid { continue; }
             let al = &b.actors[j];
-            if al.alive() && !al.non_combatant() && al.side == side && al.has_shield()
-                && al.is_turn_done == 0 && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 4
+            if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon()
+                && !al.is_ranged() && !al.is_chief()
+                && (al.has_shield() || AttackProfile::primary_of(al).max_r <= 1)
+                && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned()
+                && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 4
             {
-                has_unacted_shield_near = true;
+                has_unacted_front1_near = true;
                 break;
             }
         }
@@ -741,7 +744,7 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 }
             }
         }
-        if has_unacted_shield_near || has_unacted_melee_near {
+        if has_unacted_front1_near || has_unacted_melee_near {
             return 2;
         }
     }

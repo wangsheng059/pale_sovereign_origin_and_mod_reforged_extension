@@ -151,8 +151,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (_entity.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP)
         {
             local urgent = F.battleState().PlanBAtomicCmd;
-            if (urgent == null || !F.isPurePlanBMoveKind(urgent.Kind) || urgent.ActorID != _entity.getID()
-                || urgent.Round != ::Time.getRound() || !F.planBFireExit(_entity, _entity.getTile()))
+            local urgentFireMove = urgent != null && F.isPurePlanBMoveKind(urgent.Kind) && urgent.ActorID == _entity.getID()
+                && urgent.Round == ::Time.getRound() && F.planBFireExit(_entity, _entity.getTile());
+            local urgentSWWait = urgent != null && urgent.Kind == "wait" && urgent.ActorID == _entity.getID()
+                && urgent.Round == ::Time.getRound() && !_entity.isWaitActionSpent()
+                && _entity.getSkills().hasSkill("perk.rf_second_wind");
+            if (!urgentFireMove && !urgentSWWait)
                 return ::Const.AI.Behavior.Score.Zero;
         }
         local agent = this.getAgent();
@@ -3022,6 +3026,31 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (needSW && inZoC && info.ActiveEnemies == 1 && meleeAdj == 1
                     && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)
                     needSW = false;
+                if (needSW && inZoC && meleeAdj == 1 && _entity.getHitpointsPct() >= 0.78
+                    && (_entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head) >= 180
+                        || _entity.getArmorPct(::Const.BodyPart.Body) >= 0.70))
+                {
+                    local soleFoeF = null;
+                    local myTF = _entity.getTile();
+                    foreach (fF in info.Enemies)
+                    {
+                        if (!F.isDangerousMeleeEnemy(fF)) continue;
+                        if (myTF.getDistanceTo(fF.getTile()) == 1 && ::Math.abs(myTF.Level - fF.getTile().Level) <= 1)
+                        { soleFoeF = fF; break; }
+                    }
+                    if (soleFoeF != null)
+                    {
+                        local fSksF = soleFoeF.getSkills();
+                        local fWepF = soleFoeF.getMainhandItem();
+                        local isBurstF = fSksF.hasSkill("racial.champion")
+                            || fSksF.hasSkill("effects.berserker_rage")
+                            || fSksF.hasSkill("racial.unhold")
+                            || (!::BGP.hasShield(soleFoeF) && fWepF != null && fWepF.isItemType(::Const.Items.ItemType.TwoHanded)
+                                && (fWepF.m.RegularDamage + fWepF.m.RegularDamageMax) >= 115);
+                        if (!isBurstF && F.enemyEffectiveHitOn(soleFoeF, _entity) <= 45)
+                            needSW = false;
+                    }
+                }
                 if (needSW && inZoC && !canComboSW && meleeAdj <= 2 && !lowHP && ::Time.getRound() >= 8)
                 {
                     local unshieldedAllies = 0;
@@ -3747,6 +3776,11 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             if (::Tactical.TurnSequenceBar.canEntityWait(_entity))
             {
                 ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
+                if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
+            }
+            else if (this.m.PlanBExecTrack != null)
+            {
+                this.m.PlanBExecTrack.Failure = "wait_unusable";
             }
             return true;
         }

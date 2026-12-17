@@ -1125,6 +1125,32 @@ local F = A.Frontline;
                     if (info.ActiveEnemies == 1 && meleeAdjSW == 1
                         && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)
                         return ::Const.AI.Behavior.Score.Zero;
+                    // Gen 90 Step 0.1(B): Suppress healthy 1v1 Shieldwall spam vs a single non-burst enemy (<=45% hit).
+                    if (meleeAdjSW == 1 && _entity.getHitpointsPct() >= 0.78
+                        && (_entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head) >= 180
+                            || _entity.getArmorPct(::Const.BodyPart.Body) >= 0.70))
+                    {
+                        local soleFoeSW = null;
+                        local myTSW = _entity.getTile();
+                        foreach (fSW in info.Enemies)
+                        {
+                            if (!F.isDangerousMeleeEnemy(fSW)) continue;
+                            if (myTSW.getDistanceTo(fSW.getTile()) == 1 && ::Math.abs(myTSW.Level - fSW.getTile().Level) <= 1)
+                            { soleFoeSW = fSW; break; }
+                        }
+                        if (soleFoeSW != null)
+                        {
+                            local fSksSW = soleFoeSW.getSkills();
+                            local fWepSW = soleFoeSW.getMainhandItem();
+                            local isBurstSW = fSksSW.hasSkill("racial.champion")
+                                || fSksSW.hasSkill("effects.berserker_rage")
+                                || fSksSW.hasSkill("racial.unhold")
+                                || (!::BGP.hasShield(soleFoeSW) && fWepSW != null && fWepSW.isItemType(::Const.Items.ItemType.TwoHanded)
+                                    && (fWepSW.m.RegularDamage + fWepSW.m.RegularDamageMax) >= 115);
+                            if (!isBurstSW && F.enemyEffectiveHitOn(soleFoeSW, _entity) <= 45)
+                                return ::Const.AI.Behavior.Score.Zero;
+                        }
+                    }
                     // Gen 43: Mirror BGP_Frontline late-game fatigued Shieldwall stalemate breaker so lone shieldbearers swing instead of timing out at R40!
                     local atkSW = F.cheapestMeleeSkill(_entity);
                     local availFatSW = _entity.getFatigueMax() - _entity.getFatigue();

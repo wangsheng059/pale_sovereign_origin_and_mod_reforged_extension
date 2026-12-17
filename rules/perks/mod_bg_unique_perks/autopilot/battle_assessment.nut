@@ -1512,7 +1512,13 @@ foreach (_k, _v in {
         {
             if (s == null || !s.m.IsActive || !s.m.IsAttack || !s.m.IsTargeted || s.m.IsRanged)
                 continue;
-            if (!s.m.IsWeaponSkill && s.getID() != "actives.hand_to_hand")
+            local sidM = s.getID();
+            local isBodyMeleeM = (sidM == "actives.hand_to_hand"
+                || sidM == "actives.pale_heavy_stomp"
+                || sidM == "actives.pale_rending_pounce"
+                || sidM == "actives.rf_vampire_bite"
+                || sidM == "actives.rf_zombie_orc_bite");
+            if (!s.m.IsWeaponSkill && !isBodyMeleeM)
                 continue;
             if (s.isHidden() || !s.isUsable() || (!_ignoreAffordable && !s.isAffordable()))
                 continue;
@@ -2162,28 +2168,45 @@ foreach (_k, _v in {
             local comparableOthers = 0;
             local hasMuchSofterInReach = false;
             local checkReach = (dist <= foeReach) ? foeReach : (foeReach + 1);
+            local myEhpTot = _actor.getHitpoints() + _actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head);
+            local check1StepSoft = (dist <= foeReach && _actor.getHitpointsPct() >= 0.80 && foeZoc <= 1);
+            local hasSoft1StepDecoy = false;
             foreach (ally in allAllies)
             {
                 if (ally.getID() == myID) continue;
                 local at = ally.getTile();
                 local ad = ft.getDistanceTo(at);
-                if (ad > checkReach || ::Math.abs(ft.Level - at.Level) > 1) continue;
+                if (::Math.abs(ft.Level - at.Level) > 1) continue;
+                local oHasShield = ::BGP.hasShield(ally);
+                local oMDef = 0;
+                try { oMDef = ally.getCurrentProperties().getMeleeDefense(); } catch (eOMD) {}
+                local allyStance = ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.indomitable");
+                if (ad > checkReach)
+                {
+                    if (check1StepSoft && !allyStance && !oHasShield && ad == foeReach + 1 && oMDef + 12 <= myMDef)
+                        hasSoft1StepDecoy = true;
+                    continue;
+                }
                 // An enemy already able to hit another ally in immediate reach strongly prefers standing still over stepping to us.
                 local reachBonus = (dist > foeReach && ad <= foeReach) ? 22.0 : 0.0;
                 local oHit = this.enemyEffectiveHitOn(foe, ally);
                 local oArm = ally.getArmor(::Const.BodyPart.Body) + ally.getArmor(::Const.BodyPart.Head) * 0.5;
+                local oEhpTot = ally.getHitpoints() + ally.getArmor(::Const.BodyPart.Body) + ally.getArmor(::Const.BodyPart.Head);
                 local oSoft = (this.isCasterRole(ally) || this.isRangedRole(ally)) ? 15.0 : 0.0;
-                local oShield = ::BGP.hasShield(ally) ? -10.0 : 0.0;
-                local oMDef = 0;
-                try { oMDef = ally.getCurrentProperties().getMeleeDefense(); } catch (eOMD) {}
-                local allyStance = ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.indomitable");
-                local mdefGapBonus = (!allyStance && oMDef + 15 <= myMDef) ? 22.0 : 0.0;
-                if (!allyStance && ad <= checkReach && (oMDef + 15 <= myMDef || oHit >= hitNoSW + 18))
+                local oShield = oHasShield ? -10.0 : 0.0;
+                local mdefGapBonus = (!allyStance && ((!oHasShield && oMDef + 8 <= myMDef) || oMDef + 11 <= myMDef)) ? 22.0 : 0.0;
+                if (!allyStance && ad <= checkReach
+                    && ((!oHasShield && oMDef + 8 <= myMDef)
+                        || oMDef + 11 <= myMDef
+                        || oHit >= hitNoSW + 10
+                        || (!oHasShield && (oEhpTot + 90) <= myEhpTot && oHit >= hitNoSW + 6)))
                     hasMuchSofterInReach = true;
                 local oAttr = oHit + (1.0 - ally.getHitpointsPct()) * 25.0 + (oArm <= 50 ? 18.0 : 0.0) + oSoft + oShield + reachBonus + mdefGapBonus;
                 if (oAttr > bestOtherAttr) bestOtherAttr = oAttr;
                 if (oAttr >= attrMe - 8.0) ++comparableOthers;
             }
+            if (!hasMuchSofterInReach && hasSoft1StepDecoy)
+                hasMuchSofterInReach = true;
 
             local pTgt = 1.0;
             if (hasMuchSofterInReach)

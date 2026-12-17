@@ -181,20 +181,61 @@ pub(super) fn try_coordination(
                 }
             }
         }
-        // (b) Proactive Stun (`strike_down`/`knock_out`) or Whip `disarm` on high-threat melee
+        // (b) Proactive Stun (`strike_down`/`knock_out` weapon stun vs weaponless 6-AP `pale_heavy_stomp`) or Whip `disarm`
         if (a.skills & SK_STUN) != 0 {
-            let ap_st = if a.is_2h() { 6 } else { 4 };
-            if a.ap >= ap_st && a.can_afford_skill_fat(25) {
+            let stomp_slot_opt = a.find_skill_slot_idx(SSID_PALE_HEAVY_STOMP)
+                .filter(|&i| !a.is_live_slot_idx_root_unusable(i));
+            let wep_stun_slot_opt = if a.disarm_turns == 0 {
+                a.find_skill_slot_idx(SSID_STUN)
+                    .filter(|&i| !a.is_live_slot_idx_root_unusable(i))
+            } else {
+                None
+            };
+            // Legacy synthetic actors may set `SK_STUN` without populating explicit skill slots.
+            let legacy_wep_stun = a.disarm_turns == 0
+                && !a.has_skill_slot(SSID_PALE_HEAVY_STOMP)
+                && !a.has_skill_slot(SSID_STUN)
+                && (a.flags2 & FL2_LIVE_SKILLS) == 0;
+            let stomp_prof_opt = stomp_slot_opt.map(|i| AttackProfile::pale_heavy_stomp_of(&a, i as i8));
+            let wep_prof_opt = if let Some(wi) = wep_stun_slot_opt {
+                let (ap_w, fat_w) = a.slot_ap_fat_by_idx(wi);
+                let mut p = AttackProfile::primary_of(&a);
+                p.is_stun = true;
+                p.ap_cost = ap_w;
+                p.fat_cost = fat_w;
+                p.fat_is_final = true;
+                p.dmg_mult = 0.50;
+                Some(p)
+            } else if legacy_wep_stun {
+                let ap_st = if a.is_2h() { 6 } else { 4 };
+                let mut p = AttackProfile::primary_of(&a);
+                p.is_stun = true;
+                p.ap_cost = ap_st;
+                p.fat_cost = 25;
+                p.dmg_mult = 0.50;
+                Some(p)
+            } else {
+                None
+            };
+            let chosen_stun = match (stomp_prof_opt, wep_prof_opt) {
+                (Some(sp), _) if a.ap >= sp.ap_cost && a.can_afford_skill_fat(sp.fat_cost) => Some(sp),
+                (_, Some(wp)) if a.ap >= wp.ap_cost && a.can_afford_skill_fat(wp.fat_cost) => Some(wp),
+                _ => None,
+            };
+            if let Some(p) = chosen_stun {
+                let a_lvl_st = b.map.levels[a.tile as usize];
                 for &fi in foes {
                     let e = &b.actors[fi];
-                    if (e.flags & FL_HVT_ELITE) != 0 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0 && (e.effects & EFF_INDOMITABLE) == 0 && b.map.tile_dist(a.tile, e.tile) == 1 {
-                        let mut p = AttackProfile::primary_of(&a);
-                        p.is_stun = true;
-                        p.ap_cost = ap_st;
-                        p.fat_cost = 25;
-                        p.dmg_mult = 0.50;
-                        execute_attack(b, uid, fi, &p);
-                        return Some(1);
+                    if (e.flags & FL_HVT_ELITE) != 0
+                        && !e.is_stunned()
+                        && (e.flags & FL_IMM_STUN) == 0
+                        && (e.effects & EFF_INDOMITABLE) == 0
+                        && b.map.tile_dist(a.tile, e.tile) == 1
+                        && (b.map.levels[e.tile as usize] - a_lvl_st).abs() <= 1
+                    {
+                        if execute_attack(b, uid, fi, &p) {
+                            return Some(1);
+                        }
                     }
                 }
             }

@@ -300,21 +300,35 @@ pub(super) fn add_wait_and_stances(
                 }
             } else if is_unsh_reach2_w && min_foe_d >= 3 {
                 let mut sync_wait = has_unacted_melee_2_4;
-                if !sync_wait {
-                    for j in 0..b.n_actors {
-                        if j == uid { continue; }
-                        let al = &b.actors[j];
-                        if al.alive() && !al.non_combatant() && al.side == side && al.has_shield()
-                            && al.is_turn_done == 0 && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 4
-                        {
+                let mut has_unacted_front1_near_w = false;
+                for j in 0..b.n_actors {
+                    if j == uid { continue; }
+                    let al = &b.actors[j];
+                    if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon()
+                        && !al.is_ranged() && !al.is_chief()
+                        && al.is_turn_done == 0 && al.ap >= 4 && !al.is_stunned()
+                        && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= 4
+                    {
+                        if al.has_shield() {
                             sync_wait = true;
+                            has_unacted_front1_near_w = true;
                             break;
+                        } else if AttackProfile::primary_of(al).max_r <= 1 {
+                            has_unacted_front1_near_w = true;
                         }
                     }
                 }
-                if sync_wait || b.round >= 2 || min_foe_d <= 7 {
+                let max_steps_r2 = ((a.ap - pri_w.ap_cost).max(0) / 2) as i32;
+                let can_melee_strike_now_r2 = min_foe_d <= pri_w.max_r + max_steps_r2;
+                if sync_wait || (b.round == 1 && !can_melee_strike_now_r2 && has_unacted_front1_near_w) || b.round >= 2 || min_foe_d <= 7 {
                     allow_wait = true;
-                    wait_prio = if sync_wait { 89 } else { 78 };
+                    wait_prio = if sync_wait {
+                        89
+                    } else if b.round == 1 && !can_melee_strike_now_r2 && has_unacted_front1_near_w {
+                        88
+                    } else {
+                        78
+                    };
                 }
             } else if is_unsh_melee1_w && b.round == 1 && min_foe_d >= 2 {
                 // Unshielded 1-tile melee striker (e.g. 2H Greatsword) in Round 1 ONLY when no same-turn step_and_attack
@@ -351,6 +365,12 @@ pub(super) fn add_wait_and_stances(
                 allow_wait = true;
                 wait_prio = 78;
             }
+            if !a.is_ranged() && !a.is_chief() && min_foe_d <= pri_w.max_r + 2
+                && crate::policy::can_zero_risk_surround_wait_rs(b, uid, a.tile, a.ap, foes)
+            {
+                allow_wait = true;
+                wait_prio = wait_prio.max(91);
+            }
         } else if !a.is_ranged() {
             // Check whether adjacent melee targets are blocked by active enemy Riposte at low hit chance
             let pri_rip_chk = AttackProfile::primary_of(&a);
@@ -373,6 +393,9 @@ pub(super) fn add_wait_and_stances(
             if any_rip_veto_w && !any_safe_melee_w {
                 allow_wait = true;
                 wait_prio = 93;
+            } else if crate::policy::can_zero_risk_surround_wait_rs(b, uid, a.tile, a.ap, foes) {
+                allow_wait = true;
+                wait_prio = 91;
             } else if my_zoc == 1 || a.hp_pct() >= 0.70 {
                 // Engaged melee waiting for an unacted teammate within 3 hexes to shred armor, finish, CC, or build surround!
                 for j in 0..b.n_actors {

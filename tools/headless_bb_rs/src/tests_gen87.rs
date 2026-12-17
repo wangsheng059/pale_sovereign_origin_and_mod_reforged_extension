@@ -2961,7 +2961,9 @@ fn test_g87_no_distant_shieldwall_when_enemies_out_of_reach() {
         "REGIME_COVER_SCREEN must NOT waste Round-1 Shieldwall when no enemy can reach"
     );
 
-    // Once engaged in melee (`dist == 1`), Shieldwall (kind=5) MUST be generated!
+    // Once engaged in melee (`dist == 1`) with genuine hit risk (`msk 85 vs mdef 32 -> 53% > 45%`), Shieldwall (kind=5) MUST be generated!
+    st.actors[1].msk = 85;
+    st.actors[1].r1_msk_unbaked = 85.0;
     let old_ft = st.actors[1].tile;
     let adj_ft = st.map.neighbors[st.actors[0].tile as usize]
         .iter()

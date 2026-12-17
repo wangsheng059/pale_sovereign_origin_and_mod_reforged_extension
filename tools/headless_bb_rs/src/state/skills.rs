@@ -166,6 +166,7 @@ pub const SSID_UC_NECROSAVANT_BITE: u8 = 154;
 pub const SSID_UC_RAISE_DEAD: u8 = 155;
 pub const SSID_UC_SUMMON_MINION: u8 = 156;
 pub const SSID_UC_WAVE_OF_TERROR: u8 = 157;
+pub const SSID_PALE_RENDING_POUNCE: u8 = 158;
 
 /// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
 /// and sling-launched (2-6) bombs of the same subtype coexist cleanly without colliding.
@@ -305,7 +306,7 @@ pub fn sec_flags_from_sid(sid: &str) -> u16 {
         "actives.lash" | "actives.rf_lash_pole" => SEC_FL_FORCE_HEAD | SEC_FL_IGNORE_RIPOSTE,
         "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT | SEC_FL_IGNORE_RIPOSTE,
         "actives.deathblow" => SEC_FL_DEATHBLOW,
-        "actives.lunge" | "actives.pale_rending_pounce" => SEC_FL_LUNGE,
+        "actives.lunge" => SEC_FL_LUNGE,
         "actives.gash" => SEC_FL_BLEED_GASH,
         "actives.rupture" => 0,
         "actives.rf_gouge" => SEC_FL_GOUGE,
@@ -504,7 +505,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound"
         | "actives.gash" | "actives.rf_gouge" | "actives.rf_halberd_sunder"
         | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow"
-        | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.pale_rending_pounce" => SSID_SECONDARY_ATTACK,
+        | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" => SSID_SECONDARY_ATTACK,
+        "actives.pale_rending_pounce" => SSID_PALE_RENDING_POUNCE,
         "actives.split_man" => SSID_SPLIT_MAN,
         "actives.rf_hook_shield" => SSID_HOOK_SHIELD,
         "actives.rf_swordmaster_tackle" => SSID_SM_TACKLE,

@@ -8,6 +8,7 @@ pub struct AttackProfile {
     pub is_aoe: bool,
     pub is_stun: bool,
     pub is_heavy_stomp: bool,
+    pub is_rending_pounce: bool,
     pub is_disarm: bool,
     pub is_decap: bool,
     pub is_knockback: bool,
@@ -200,6 +201,7 @@ impl AttackProfile {
             is_aoe: false,
             is_stun: false,
             is_heavy_stomp: false,
+            is_rending_pounce: false,
             is_disarm: false,
             is_decap: false,
             is_knockback: false,
@@ -351,6 +353,7 @@ impl AttackProfile {
         p.is_quick_shot = false;
         p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
         p.is_zombie_orc_bite = sl.ssid == SSID_ZOMBIE_ORC_BITE;
+        p.is_rending_pounce = sl.ssid == SSID_PALE_RENDING_POUNCE;
         p.is_heavy_cleave = sl.ssid == SSID_RF_HEAVY_CLEAVE;
         p.is_great_cleave = sl.ssid == SSID_RF_GREAT_CLEAVE;
         p.is_rupture = sl.ssid == SSID_RUPTURE;
@@ -359,14 +362,18 @@ impl AttackProfile {
             .filter(|&i| i < MAX_SKILL_SLOTS)
             .map(|i| a.slot_wep_meta[i])
             .unwrap_or(0);
-        p.dmg_meta = sec_dm;
+        p.dmg_meta = if p.is_rending_pounce {
+            (sec_dm & !SDMG_IS_WEAPON) | SDMG_KNOWN | SDMG_CUTTING
+        } else {
+            sec_dm
+        };
         p.no_hitchance = (sec_dm & SDMG_NO_HITCHANCE) != 0;
         p.is_crush_armor = (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0;
         p.is_lash = (sf & SEC_FL_FORCE_HEAD) != 0;
         p.is_gash = (sf & SEC_FL_BLEED_GASH) != 0;
         p.is_gouge = (sf & SEC_FL_GOUGE) != 0;
         p.is_devastating = (sf & SEC_FL_DEVASTATING_BLOW) != 0;
-        p.is_lunge = (sf & SEC_FL_LUNGE) != 0;
+        p.is_lunge = !p.is_rending_pounce && (sf & SEC_FL_LUNGE) != 0;
         p.cascade = (sf & SEC_FL_CASCADE_3HIT) != 0;
         p.fat_is_final = true;
 
@@ -407,7 +414,7 @@ impl AttackProfile {
         if (p.is_gash && !p.is_gouge && p.hit_bonus == 0) || (p.is_rupture && p.hit_bonus == 0) {
             p.hit_bonus = 5;
         }
-        p.dmg_mult = if p.is_zombie_orc_bite {
+        p.dmg_mult = if p.is_zombie_orc_bite || p.is_rending_pounce {
             1.0
         } else if p.is_great_cleave {
             unbake_great_cleave_dmg_mult(a, sl.dmg_mult_pct)
@@ -422,6 +429,8 @@ impl AttackProfile {
         };
         p.arm_mult = if p.is_zombie_orc_bite {
             0.70
+        } else if p.is_rending_pounce {
+            1.10
         } else if sl.arm_mult_pct > 0 {
             a.arm_mult * (sl.arm_mult_pct as f32) * 0.01
         } else if p.is_crush_armor {
@@ -431,6 +440,8 @@ impl AttackProfile {
         };
         p.dir_mult = if p.is_zombie_orc_bite {
             0.30
+        } else if p.is_rending_pounce {
+            0.25
         } else if sl.dir_mult_pct > 0 {
             (sl.dir_mult_pct as f32) * 0.01
         } else if p.is_devastating {
@@ -525,6 +536,37 @@ pub fn deathblow_applies(tgt: &FlatActor) -> bool {
         || tgt.distracted_turns > 0
         || tgt.is_rooted()
         || (tgt.effects & (EFF_DAZED | EFF_STUNNED | EFF_NET | EFF_WEB | EFF_ROOTED | EFF_DISTRACTED | EFF_SLEEPING)) != 0
+}
+
+/// Find a legal landing tile for `actives.pale_rending_pounce` (empty unblocked neighbor of `tgt_tile`
+/// within distance < 4 of `atk_tile` and `|ΔLevel| <= 1` to `tgt_tile`, preferring closest to `atk_tile`).
+#[inline]
+pub fn find_pounce_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16 {
+    if atk_tile < 0 || tgt_tile < 0 {
+        return -1;
+    }
+    let d_at = b.map.tile_dist(atk_tile, tgt_tile);
+    if d_at < 1 || d_at > 2 {
+        return -1;
+    }
+    let tl = b.map.levels[tgt_tile as usize];
+    let mut best: i16 = -1;
+    let mut best_d: i32 = 99;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[tgt_tile as usize][dir];
+        if nb >= 0
+            && (nb as usize) < b.map.n_tiles
+            && b.occ_actor[nb as usize] < 0
+            && b.map.static_blocked[nb as usize] == 0
+        {
+            let d_nb = b.map.tile_dist(atk_tile, nb);
+            if d_nb < 4 && (b.map.levels[nb as usize] - tl).abs() <= 1 && d_nb < best_d {
+                best_d = d_nb;
+                best = nb;
+            }
+        }
+    }
+    best
 }
 
 /// Find a legal landing tile for `actives.lunge` (empty unblocked neighbor of `tgt_tile` at distance 1 from `atk_tile`,

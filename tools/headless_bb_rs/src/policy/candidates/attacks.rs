@@ -445,7 +445,7 @@ pub(super) fn add_weapon_attacks(
             let Some(alt_p) = AttackProfile::secondary_slot_of(&a, slot_dest) else {
                 continue;
             };
-            if a.disarm_turns != 0 && !alt_p.is_zombie_orc_bite {
+            if a.disarm_turns != 0 && !alt_p.is_zombie_orc_bite && !alt_p.is_rending_pounce {
                 continue;
             }
             let slot_unusable = if slot_dest >= 0 {
@@ -455,11 +455,13 @@ pub(super) fn add_weapon_attacks(
                 a.is_live_slot_root_unusable(alt_sl_id)
             };
             let ranged_ok = !alt_p.is_ranged || (my_zoc == 0 && has_usable_ammo(&a));
-            let lunge_ok = !alt_p.is_lunge || !a.is_rooted();
+            let lunge_ok = (!alt_p.is_lunge && !alt_p.is_rending_pounce) || !a.is_rooted();
+            let pounce_cd_ok = !alt_p.is_rending_pounce || b.round != a.pounce_used_round;
             let dev_cd_ok = (alt_p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0 || b.round > a.devastating_cd_until;
             if !slot_unusable
                 && ranged_ok
                 && lunge_ok
+                && pounce_cd_ok
                 && dev_cd_ok
                 && a.ap >= alt_p.ap_cost
                 && a.can_afford_skill_fat(alt_p.fat_cost)
@@ -483,7 +485,13 @@ pub(super) fn add_weapon_attacks(
                     if d < alt_p.min_r || d > max_r_eff {
                         continue;
                     }
-                    let alt_atk_tile = if alt_p.is_lunge {
+                    let alt_atk_tile = if alt_p.is_rending_pounce {
+                        let pdest = find_pounce_dest(b, a.tile, e.tile);
+                        if pdest < 0 || zoc_count_at(b, pdest, side) >= 3 {
+                            continue;
+                        }
+                        pdest
+                    } else if alt_p.is_lunge {
                         let ldest = find_lunge_dest(b, a.tile, e.tile);
                         if ldest < 0 || zoc_count_at(b, ldest, side) >= 3 {
                             continue;

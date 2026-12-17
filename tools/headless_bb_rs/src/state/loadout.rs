@@ -894,6 +894,7 @@ impl FlatActor {
             let ssid = self.skill_slots[i].ssid;
             if ssid == SSID_SECONDARY_ATTACK
                 || ssid == SSID_RUPTURE
+                || ssid == SSID_PALE_RENDING_POUNCE
                 || (!self.is_ranged()
                     && matches!(ssid, SSID_SPLIT_MAN | SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE)
                     && pri_idx.is_some()

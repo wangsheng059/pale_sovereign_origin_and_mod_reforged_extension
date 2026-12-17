@@ -240,6 +240,9 @@ fn enemy_has_softer_ally_decoy(
     } else {
         99
     };
+    let mut soft_1step_decoy = false;
+    let check_1step = immediate_only && a.hp_pct() >= 0.80 && zoc_count_at(b, fe.tile, fe.side) <= 1;
+    let my_ehp_tot = a.hp as i32 + a.body_arm as i32 + a.head_arm as i32;
     for alu in 0..b.n_actors {
         if alu == uid {
             continue;
@@ -261,16 +264,146 @@ fn enemy_has_softer_ally_decoy(
             ad <= max_check_dist
         };
         if !in_env {
+            if check_1step
+                && !al.has_shield()
+                && ad == fe_max_r + 1
+                && dl_al <= 1
+                && al.effective_mdef(0) + 12 <= my_mdef
+            {
+                soft_1step_decoy = true;
+            }
             continue;
         }
-        if al.effective_mdef(0) + 15 <= my_mdef {
+        let al_mdef = al.effective_mdef(0);
+        if !al.has_shield() && al_mdef + 8 <= my_mdef {
             return true;
         }
-        if immediate_only && calc_hitchance(b, fe_idx, alu, fe_pri) >= hc_me + 18 {
+        if al_mdef + 11 <= my_mdef {
             return true;
+        }
+        if immediate_only {
+            let hc_al = calc_hitchance(b, fe_idx, alu, fe_pri);
+            if hc_al >= hc_me + 10 {
+                return true;
+            }
+            let al_ehp_tot = al.hp as i32 + al.body_arm as i32 + al.head_arm as i32;
+            if !al.has_shield() && al_ehp_tot + 90 <= my_ehp_tot && hc_al >= hc_me + 6 {
+                return true;
+            }
         }
     }
-    false
+    soft_1step_decoy
+}
+
+/// True when `fe` is a high-burst melee threat (Champion, Orc Berserker, Unhold/HVT elite, or heavy unshielded 1-tile 2H).
+#[inline]
+pub fn is_heavy_2h_or_burst_threat_foe(fe: &FlatActor, fe_pri: &AttackProfile) -> bool {
+    (fe.effects & EFF_CHAMPION) != 0
+        || (fe.flags2 & FL2_IS_ORC_BERSERKER) != 0
+        || (fe.effects & EFF_BERSERKER_RAGE) != 0
+        || fe.berserk_rage_stacks > 0
+        || (fe.flags & (FL_HVT_ELITE | FL_IS_ARMORED_UNHOLD)) != 0
+        || (fe.effects & EFF_UNHOLD_RACIAL) != 0
+        || (!fe.has_shield() && fe.is_2h() && fe_pri.max_r == 1 && (fe.dmg_min + fe.dmg_max) >= 115)
+}
+
+/// Gen 90 Step 0.1(B): Suppresses anti-productive Shieldwall spam for a full-HP, well-armored shieldbearer
+/// locked in a 1v1 against a single non-burst enemy with <=45% hit chance (or a softer decoy in reach).
+pub fn is_healthy_1v1_nonburst_shieldwall_spam(
+    b: &FlatBattleState,
+    uid: usize,
+    foes: &[usize],
+    my_zoc: i32,
+) -> bool {
+    if my_zoc != 1 {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if a.side != 0 || !a.has_shield() || a.tile < 0 || a.hp_pct() < 0.78 {
+        return false;
+    }
+    let arm_ok = (a.body_arm as i32 + a.head_arm as i32) >= 180
+        || (a.body_arm_max > 0 && (a.body_arm as f32) >= 0.70 * (a.body_arm_max as f32));
+    if !arm_ok {
+        return false;
+    }
+    let au = a.tile as usize;
+    let a_lvl = b.map.levels[au];
+    let my_mdef = a.effective_mdef(0);
+    let my_init = a.effective_initiative();
+    let mut imm_cnt = 0usize;
+    let mut only_eu = 0usize;
+    let mut seen = [false; MAX_ACTORS];
+    let mut scan_foe = |eu: usize| {
+        if eu >= b.n_actors || seen[eu] {
+            return;
+        }
+        let fe = &b.actors[eu];
+        if !fe.alive()
+            || fe.non_combatant()
+            || fe.side == a.side
+            || fe.tile < 0
+            || fe.morale == MORALE_FLEEING
+            || fe.is_stunned()
+            || fe.disarm_turns > 0
+        {
+            return;
+        }
+        if fe.is_turn_done != 0 && fe.effective_initiative() <= my_init {
+            return;
+        }
+        let df = b.map.tile_dist(a.tile, fe.tile);
+        let dl = (b.map.levels[fe.tile as usize] - a_lvl).abs();
+        if dl > 1 {
+            return;
+        }
+        let fe_pri = AttackProfile::primary_of(fe);
+        let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+        let can_hit_me_now = (df == 1 && (!fe.is_ranged() || fe_min_r <= 1))
+            || (!fe.is_ranged() && df >= fe_min_r && df <= fe_max_r);
+        if can_hit_me_now {
+            seen[eu] = true;
+            only_eu = eu;
+            imm_cnt += 1;
+        }
+    };
+    for d in 0..6 {
+        let nb = b.map.neighbors[au][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            scan_foe(b.occ_actor[nb as usize] as usize);
+        }
+    }
+    for &fi in foes {
+        scan_foe(fi);
+    }
+    if imm_cnt == 0 {
+        return true;
+    }
+    if imm_cnt != 1 {
+        return false;
+    }
+    let fe = &b.actors[only_eu];
+    let fe_pri = AttackProfile::primary_of(fe);
+    if is_heavy_2h_or_burst_threat_foe(fe, &fe_pri) {
+        return false;
+    }
+    let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+    let (_, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
+    if in_rng_s >= 2 {
+        let unsh_low_rdef_allies = (0..b.n_actors)
+            .filter(|&j| {
+                j != uid && {
+                    let al = &b.actors[j];
+                    al.alive() && !al.non_combatant() && al.side == a.side && !al.has_shield() && al.rdef < 20
+                }
+            })
+            .count();
+        if !(a.sh_rdef >= 15 && unsh_low_rdef_allies >= 2) {
+            return false;
+        }
+    }
+    let hc = calc_hitchance(b, only_eu, uid, &fe_pri);
+    hc <= 45 || enemy_has_softer_ally_decoy(b, uid, my_mdef, only_eu, &fe_pri, fe_min_r, fe_max_r, fe_max_r)
 }
 
 /// Evaluate real pre-contact threats for a 0-ZoC Shieldbearer:
@@ -544,9 +677,11 @@ pub fn is_low_value_shieldwall_rs(
     let my_mdef = a.effective_mdef(0);
     let au = a.tile as usize;
     let a_lvl = b.map.levels[au];
+    let my_init = a.effective_initiative();
     let low_hc_thr = if a.hp_pct() >= 0.70 { 15 } else { 12 };
 
-    // Collect all distinct immediate attackers able to strike `uid` without moving (1-tile adjacent + 2-tile polearms at dist 2).
+    // Collect all distinct immediate attackers able to strike `uid` without moving (1-tile adjacent + 2-tile polearms at dist 2)
+    // before `uid`'s next turn when Shieldwall expires.
     let mut imm_foes = [0usize; MAX_ACTORS];
     let mut seen_foe = [false; MAX_ACTORS];
     let mut n_imm = 0usize;
@@ -562,6 +697,7 @@ pub fn is_low_value_shieldwall_rs(
             || fe.morale == MORALE_FLEEING
             || fe.is_stunned()
             || fe.disarm_turns > 0
+            || (fe.is_turn_done != 0 && fe.effective_initiative() <= my_init)
         {
             return;
         }
@@ -608,11 +744,21 @@ pub fn is_low_value_shieldwall_rs(
             }
         }
         let (_, in_rng_s) = shieldwall_precontact_threat(b, uid, foes);
-        if all_low_hc && in_rng_s < 2 {
+        let unsh_low_rdef_allies = (0..b.n_actors)
+            .filter(|&j| {
+                j != uid && {
+                    let al = &b.actors[j];
+                    al.alive() && !al.non_combatant() && al.side == a.side && !al.has_shield() && al.rdef < 20
+                }
+            })
+            .count();
+        let ranged_focus_diverted = my_zoc >= 1 && a.hp_pct() >= 0.70 && a.sh_rdef >= 15 && unsh_low_rdef_allies >= 2;
+        let rng_gate_ok = in_rng_s < 2 || ranged_focus_diverted;
+        if all_low_hc && rng_gate_ok {
             return true;
         }
         let max_threat_share = if n_active_foes <= 3 || a.hp_pct() >= 0.45 { 2 } else { 1 };
-        if n_imm <= max_threat_share && all_deflected_or_low && in_rng_s < 2 {
+        if n_imm <= max_threat_share && all_deflected_or_low && rng_gate_ok {
             return true;
         }
     } else {
@@ -1231,6 +1377,223 @@ pub fn can_walk_and_match_rotation_swings(
             let df = b.map.tile_dist(t, fe.tile);
             if df >= pri.min_r && df <= pri.max_r && (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1 {
                 return true;
+            }
+        }
+    }
+    false
+}
+
+/// Estimates next-round base initiative after fatigue recovery, stripping one-round Adrenaline/Cover spikes.
+#[inline]
+fn next_round_unbaked_init_est(a: &FlatActor) -> f32 {
+    let fat_rec = a.fat_rec.max(0);
+    let fat_gain = (a.fat - (a.fat - fat_rec).max(0)).max(0) as f32;
+    (a.stat_initiative() + fat_gain).max(0.0)
+}
+
+/// Gen 90 Step 0.1(C): Strict zero-risk opening/contact surround & armor-shred synergy Wait predicate.
+/// Requires all 3 conjuncts:
+/// 1) Phase 1, R<=4, zero DoT/tile hazard/perk-window loss, non-lethal now;
+/// 2) Zero pre-slot enemy hit risk before our Phase-2 FIFO slot and zero 0.75x next-round initiative crossover;
+/// 3) Clear surround (+5%..+15%) or Hammer/Mace armor-shred gain from an unacted Phase-1 melee ally.
+pub fn can_zero_risk_surround_wait_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    eval_tile: i16,
+    eval_ap: i16,
+    foes: &[usize],
+) -> bool {
+    if uid >= b.n_actors || eval_tile < 0 || b.round > 4 {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if !a.alive() || a.non_combatant() || a.is_ranged() || a.is_chief() || a.wait_spent != 0 || a.disarm_turns > 0 {
+        return false;
+    }
+    let pri = AttackProfile::primary_of(a);
+    if pri.is_ranged || eval_ap < pri.ap_cost.max(2) {
+        return false;
+    }
+    // Must have another alive unacted actor remaining in the turn queue.
+    let other_in_tq = (b.tq_head..b.tq_tail).any(|i| {
+        let u = b.turn_queue[i] as usize;
+        u != uid && u < b.n_actors && b.actors[u].alive() && b.actors[u].is_turn_done == 0
+    });
+    if !other_in_tq {
+        return false;
+    }
+    // 1) Zero tile hazard, DoT tick, or Reforged buff/stance window loss on Wait.
+    let etu = eval_tile as usize;
+    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[etu] > 0 {
+        return false;
+    }
+    if !a.is_undead() && b.miasma.iter().any(|&(mt, tl, ex)| mt == eval_tile && tl > 0 && ex != a.faction as i16) {
+        return false;
+    }
+    if a.bleed_stacks > 0
+        || a.spider_poison_turns > 0
+        || a.poison_turns > 0
+        || a.undead_poison_turns > 0
+        || a.corpse_poison_turns > 0
+    {
+        return false;
+    }
+    if (b.round >= 2 && (a.perks & PERK_DECISIVE) != 0 && a.decisive_stacks > 0)
+        || a.tempo_carry_over != 0
+        || a.exploit_mask != 0
+        || a.passing_step_ready != 0
+        || a.n_gain_ground_tiles > 0
+        || a.combo_active != 0
+        || a.double_strike_active != 0
+        || a.opp_primed != 0
+        || a.unstoppable_stacks > 0
+        || (a.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_INDOMITABLE | EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT)) != 0
+    {
+        return false;
+    }
+
+    let side = a.side;
+    let eval_lvl = b.map.levels[etu];
+    let in_tq = |u: usize| -> bool {
+        (b.tq_head..b.tq_tail).any(|i| b.turn_queue[i] as usize == u)
+    };
+    let my_next_init = next_round_unbaked_init_est(a);
+    let has_relentless = (a.perks & PERK_RELENTLESS) != 0;
+    let has_adr = (a.effects & EFF_ADRENALINE) != 0;
+    let shield_screened_rng = a.has_shield() && a.sh_rdef >= 15;
+
+    // 2) Zero hit risk before our Phase-2 FIFO slot, zero 0.75x initiative crossover, and not immediately lethal.
+    let mut done_targets: [usize; MAX_ACTORS] = [0; MAX_ACTORS];
+    let mut n_done_tgts = 0usize;
+    let eval_zoc = zoc_count_at(b, eval_tile, side);
+    let max_tgt_dist = if eval_zoc >= 1 { pri.max_r } else { pri.max_r + 2 };
+
+    for &fi in foes {
+        if fi >= b.n_actors {
+            continue;
+        }
+        let fe = &b.actors[fi];
+        if !fe.alive() || fe.non_combatant() || fe.tile < 0 || fe.morale == MORALE_FLEEING {
+            continue;
+        }
+        let d = b.map.tile_dist(eval_tile, fe.tile);
+        let dl = (eval_lvl - b.map.levels[fe.tile as usize]).abs();
+        // Never delay an immediate lethal kill in range!
+        if d >= pri.min_r && d <= pri.max_r && dl <= 1 {
+            let (exp_hp, _) = expected_damage_against(b, uid, fi, &pri);
+            if exp_hp >= (fe.hp as f32) {
+                return false;
+            }
+        }
+        let pre_slot = fe.is_turn_done == 0 || in_tq(fi);
+        if !fe.is_stunned() {
+            let fe_pri = AttackProfile::primary_of(fe);
+            if pre_slot {
+                if fe.is_ranged() && !crate::policy::is_ranged_ammo_depleted(fe) {
+                    if !shield_screened_rng && d <= fe_pri.max_r + 1 {
+                        return false;
+                    }
+                } else if !fe.is_ranged() && fe.disarm_turns == 0 {
+                    let (_, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+                    if d <= fe_max_r && dl <= 1 {
+                        return false;
+                    }
+                    if !fe.is_rooted() && zoc_count_at(b, fe.tile, fe.side) == 0 {
+                        let fe_steps: i32 = ((fe.ap.max(fe.ap_max) as i32) / 2).clamp(1, 5)
+                            + if (fe.flags2 & FL2_HAS_CHARGE) != 0 { 1 } else { 0 };
+                        if d <= fe_steps + fe_max_r {
+                            return false;
+                        }
+                    }
+                }
+            }
+            if !fe.is_ranged() && !has_relentless && d <= 4 {
+                if !has_adr && d <= 3 && (fe.effects & EFF_ADRENALINE) != 0 {
+                    return false;
+                }
+                let mut fe_next_init = next_round_unbaked_init_est(fe);
+                if fe.wait_spent != 0 && (fe.perks & PERK_RELENTLESS) == 0 {
+                    fe_next_init *= 0.75;
+                }
+                if my_next_init > fe_next_init && (my_next_init * 0.75) < fe_next_init {
+                    return false;
+                }
+            }
+        }
+        if !pre_slot && d <= max_tgt_dist && (eval_zoc == 0 || (d >= pri.min_r && d <= pri.max_r && dl <= 1)) {
+            done_targets[n_done_tgts] = fi;
+            n_done_tgts += 1;
+        }
+    }
+    if n_done_tgts == 0 {
+        return false;
+    }
+
+    // 3) Explicit surround or armor-shred synergy from an unacted Phase-1 melee ally.
+    for &fi in &done_targets[..n_done_tgts] {
+        let fe = &b.actors[fi];
+        let cur_surround = zoc_count_at(b, fe.tile, fe.side);
+        if cur_surround > 1 {
+            continue;
+        }
+        let hc_now = calc_hitchance(b, uid, fi, &pri);
+        let need_surround = hc_now < 85;
+        let need_shred = fe.body_arm >= 150 && pri.arm_mult < 1.50;
+        if !need_surround && !need_shred {
+            continue;
+        }
+        let fe_lvl = b.map.levels[fe.tile as usize];
+        for j in 0..b.n_actors {
+            if j == uid {
+                continue;
+            }
+            let al = &b.actors[j];
+            if !al.alive()
+                || al.non_combatant()
+                || al.side != side
+                || al.is_ranged()
+                || al.is_chief()
+                || al.is_turn_done != 0
+                || al.wait_spent != 0
+                || al.ap < 4
+                || al.is_stunned()
+                || al.is_rooted()
+                || al.tile < 0
+            {
+                continue;
+            }
+            let d_al_fe = b.map.tile_dist(al.tile, fe.tile);
+            let al_pri = AttackProfile::primary_of(al);
+            let al_is_shredder = al_pri.arm_mult >= 1.50
+                || (al.flags2 & (FL2_HAS_HAMMER_WEP | FL2_HAS_MACE_WEP)) != 0;
+            // Already adjacent armor shredder ready to crack armor first
+            if need_shred && al_is_shredder && d_al_fe <= al_pri.max_r
+                && (b.map.levels[al.tile as usize] - fe_lvl).abs() <= 1
+                && al.ap >= al_pri.ap_cost
+            {
+                return true;
+            }
+            // Unacted melee ally within 2..=4 hexes able to step into an empty adjacent hex of `fe`
+            if (2..=4).contains(&d_al_fe) {
+                let rg_al = compute_reachable(b, j, al.ap);
+                for dir in 0..6 {
+                    let nb = b.map.neighbors[fe.tile as usize][dir];
+                    if nb < 0 || nb == eval_tile {
+                        continue;
+                    }
+                    let nbu = nb as usize;
+                    if b.occ_actor[nbu] >= 0 || b.map.static_blocked[nbu] != 0 {
+                        continue;
+                    }
+                    if (b.map.levels[nbu] - fe_lvl).abs() > 1 {
+                        continue;
+                    }
+                    if rg_al.best_ap[nbu] < 99 && rg_al.best_ap[nbu] <= al.ap {
+                        if need_surround || (need_shred && al_is_shredder && al.ap - rg_al.best_ap[nbu] >= al_pri.ap_cost) {
+                            return true;
+                        }
+                    }
+                }
             }
         }
     }

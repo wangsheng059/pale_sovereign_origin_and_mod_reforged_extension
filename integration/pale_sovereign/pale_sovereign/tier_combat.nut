@@ -388,3 +388,30 @@ foreach (perk in ["perk_mastery_cleaver", "perk_rf_sanguinary", "perk_rf_mauler"
         };
     });
 }
+
+// Gen 90 Step 0.1(D) Bug #1: Non-weapon body attacks (e.g. pale_heavy_stomp, pale_rending_pounce) and disarmed
+// attacks must NEVER degrade mainhand weapon durability in vanilla weapon::onDamageDealt.
+S.Mod.hook("scripts/items/weapons/weapon", function(q)
+{
+    q.onDamageDealt = @(__original) function( _target, _skill, _hitInfo )
+    {
+        if (_skill == null || !_skill.m.IsWeaponSkill)
+            return;
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? c.getActor() : null;
+        if (actor != null && !::MSU.isNull(actor) && actor.isDisarmed())
+            return;
+        return __original(_target, _skill, _hitInfo);
+    };
+});
+
+// Gen 90 Step 0.1(D) Bug #3: Prevent Reforged 1H Mace double_grip::onTargetHit from applying Dazed on non-weapon body attacks.
+S.Mod.hookTree("scripts/skills/special/double_grip", function(q)
+{
+    q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+    {
+        if (_skill == null || !_skill.m.IsWeaponSkill)
+            return;
+        return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
+    };
+});

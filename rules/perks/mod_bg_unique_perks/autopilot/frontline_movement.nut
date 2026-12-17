@@ -265,6 +265,24 @@ foreach (_k, _v in {
         local isLWTerr = _actor.getSkills().hasSkill("perk.lone_wolf");
         local mAncTerr = (!isCaster && !isLWTerr) ? this.getMeleeFormationAnchor(_actor, _info) : null;
         local curAncDTerr = (mAncTerr != null && mAncTerr.Tile != null) ? myTile.getDistanceTo(mAncTerr.Tile) : 0;
+        local isReach2Terr = (!isShield && !isRanged && !isCaster && _actor.getIdealRange() >= 2);
+        local nFront1Terr = 0;
+        local front1MinDistTerr = 99;
+        if (isReach2Terr && _info.EngagedBrothers == 0)
+        {
+            foreach (bro in _info.Brothers)
+            {
+                if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                if (::BGP.hasShield(bro) || bro.getIdealRange() <= 1)
+                {
+                    ++nFront1Terr;
+                    local bd = (_info.Enemies.len() > 0)
+                        ? this.nearestDangerousMeleeDistAt(bro.getTile(), _info.Enemies)
+                        : this.infoEnemyDistMetricsAt(bro.getTile(), _info).MinMelee;
+                    if (bd < front1MinDistTerr) front1MinDistTerr = bd;
+                }
+            }
+        }
         local allowShieldRearHill = (_info.OpeningPlan != null && _info.OpeningPlan.Mode == "FALLBACK_REAR")
             || (("HoldingHighGroundDef" in _info) && _info.HoldingHighGroundDef);
 
@@ -279,6 +297,25 @@ foreach (_k, _v in {
             if (isCaster && newDist < 4) continue;
             if ((isRanged || !isShield) && newDist <= 2) continue;
             if (!isShield && newDist < curDist && curDist <= 4) continue;
+            // Gen 90 Step 0.1(A): Pre-contact unshielded reach-2 polearms leave uncovered front hills for 1-tile frontliners.
+            if (isReach2Terr && _info.EngagedBrothers == 0 && nFront1Terr >= 2 && newDist <= front1MinDistTerr && newDist < curDist)
+            {
+                local screenedFront1 = false;
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                    if (!(::BGP.hasShield(bro) || bro.getIdealRange() <= 1)) continue;
+                    local bt = bro.getTile();
+                    if (dest.getDistanceTo(bt) == 1)
+                    {
+                        local bd = (_info.Enemies.len() > 0)
+                            ? this.nearestDangerousMeleeDistAt(bt, _info.Enemies)
+                            : this.infoEnemyDistMetricsAt(bt, _info).MinMelee;
+                        if (bd < newDist) { screenedFront1 = true; break; }
+                    }
+                }
+                if (!screenedFront1) continue;
+            }
             // Formation cohesion cap: non-Lone-Wolf melee never detach >4 hexes from melee centroid to chase isolated corner hills,
             // short/medium-range shooters (e.g. Crossbows) never detach >3 hexes behind melee or walk backward once melee is joined,
             // and healthy shieldbearers never back away from enemies outside FALLBACK_REAR / HoldingHighGroundDef!
@@ -293,7 +330,7 @@ foreach (_k, _v in {
                 if (_info.EngagedBrothers > 0 || (_actor.getIdealRange() <= 6 && newDist > _actor.getIdealRange() + 1))
                     continue;
             }
-            if (isShield && _actor.getHitpointsPct() > 0.65 && !allowShieldRearHill && newDist > curDist) continue;
+            if ((isShield || isReach2Terr) && _actor.getHitpointsPct() > 0.65 && !allowShieldRearHill && newDist > curDist) continue;
             // Don't retreat farther away from the fight just to climb an even higher ridge once we already hold high ground above enemies.
             if (!isCaster && !isRanged && maxNearbyEnemyLvl > -99 && myTile.Level >= maxNearbyEnemyLvl + 1 && newDist > curDist) continue;
             if (!navigator.findPath(myTile, dest, settings, 0)) continue;
@@ -1406,6 +1443,25 @@ foreach (_k, _v in {
             local newMeleeDist = this.nearestDangerousMeleeDistAt(dest, _info.Enemies);
             if (!isShield && newMeleeDist <= 2)
                 continue;
+            local isReach2Adv = (!isShield && _actor.getIdealRange() >= 2);
+            if (isReach2Adv && _info.EngagedBrothers == 0 && newMeleeDist < curEnemyDist)
+            {
+                local nF1Adv = 0;
+                local f1MinAdv = 99;
+                local scrAdv = false;
+                foreach (bro in _info.Brothers)
+                {
+                    if (bro.getID() == _actor.getID() || this.isCasterRole(bro) || this.isRangedRole(bro)) continue;
+                    if (!(::BGP.hasShield(bro) || bro.getIdealRange() <= 1)) continue;
+                    ++nF1Adv;
+                    local bt = bro.getTile();
+                    local bd = this.nearestDangerousMeleeDistAt(bt, _info.Enemies);
+                    if (bd < f1MinAdv) f1MinAdv = bd;
+                    if (dest.getDistanceTo(bt) == 1 && bd < newMeleeDist) scrAdv = true;
+                }
+                if (nF1Adv >= 2 && !scrAdv && newMeleeDist <= f1MinAdv)
+                    continue;
+            }
             // High-ground discipline: never park cohesive advance below uphill melee or inside uphill polearm reach.
             local uphillAdv = this.isUphillMeleeTrap(dest, _actor, _info);
             if (uphillAdv.IsTrap || uphillAdv.PolearmTrap)

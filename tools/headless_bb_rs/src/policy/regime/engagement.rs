@@ -383,6 +383,16 @@ pub(super) fn try_attacks_and_walls(
         }
     }
     if can_use_pri {
+        // Gen 90 Step 0.1(C): Under REGIME_DEFAULT, if engaged in zero-risk surround / armor-shred synergy window
+        // (target enemy already finished turn, zero pre-slot hit risk, zero initiative crossover, unacted melee ally ready),
+        // yield Wait (`Some(2)`) so allies close surround / shred armor before our Phase-2 strike.
+        if regime == REGIME_DEFAULT
+            && my_zoc >= 1
+            && !pri.is_ranged
+            && crate::policy::can_zero_risk_surround_wait_rs(b, uid, a.tile, a.ap, foes)
+        {
+            return Some(2);
+        }
         let arm_breaker_s = is_armor_breaker_melee(&a);
         let any_unsh_or_hvt_in_rng = pri.is_ranged
             && foes.iter().any(|&fi| {
@@ -611,9 +621,10 @@ pub(super) fn try_attacks_and_walls(
                 && a.can_afford_skill_fat(sw_fat_s + 12))
         );
         let low_val_sw = a.side == 0 && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
+        let healthy_1v1_sw_spam = a.side == 0 && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
         let player_live_sw = a.side == 0 && !low_val_sw && (
             my_zoc >= 2
-            || (my_zoc == 1 && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
+            || (my_zoc == 1 && !healthy_1v1_sw_spam && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
             || (my_zoc == 0
                 && (sw_in_rng_s >= 3 || (b.round >= 2 && sw_imm_m && a.hp_pct() < 0.80))
                 && a.can_afford_skill_fat(sw_fat_s + 20))

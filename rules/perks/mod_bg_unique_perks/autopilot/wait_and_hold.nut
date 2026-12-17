@@ -1029,7 +1029,15 @@ foreach (_k, _v in {
             if (this.isCasterRole(bro)) { hasMentor = true; break; }
         local rngPerchReady = this.FeatureSwitches.OpeningSlotMatch && hasMentor && ::Time.getRound() == 1 && this.isRangedRole(_actor)
             && ("BGP_PerchRound" in _actor.m) && _actor.m.BGP_PerchRound == 1 && _actor.getActionPoints() >= 4;
-        if ((!rngPerchReady && _actor.getActionPoints() < _actor.getActionPointsMax()) || _actor.getActionPoints() < 3
+        local cheapestMeleeW = this.isRangedRole(_actor) ? null : this.cheapestMeleeSkill(_actor);
+        local engagedStepWaitOk = (!this.isRangedRole(_actor)
+            && _actor.getTile() != null
+            && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0
+            && cheapestMeleeW != null
+            && _actor.getActionPoints() >= cheapestMeleeW.getActionPointCost()
+            && (_actor.getActionPointsMax() - _actor.getActionPoints()) <= 4
+            && ::Time.getRound() <= 4);
+        if ((!rngPerchReady && !engagedStepWaitOk && _actor.getActionPoints() < _actor.getActionPointsMax()) || _actor.getActionPoints() < 3
             || _actor.getCurrentProperties().IsStunned
             || _actor.getMoraleState() == ::Const.MoraleState.Fleeing)
             return null;
@@ -1079,60 +1087,93 @@ foreach (_k, _v in {
         local isRanged = this.isRangedRole(_actor);
         local rnd = ::Time.getRound();
 
-        // --- Mode 3 (Gen 63 #12B): Safe 1v1 In-ZoC Armor-Crack -> Flesh-Cleave Turn-Order Combo Wait ---
-        // Strictly when EVERY enemy in reach has ALREADY acted (`foe.isTurnDone()`), `bodyArmor >= 180`, `hpPct >= 0.75`, `myZocCnt == 1`,
-        // `crossover == 0`, and an unacted Phase-1 allied Hammer/Mace (`#4`/`#6`) is ALREADY in melee range to crack armor first!
-        if (false && myZocCnt == 1 && !isShield && !isRanged && _actor.getHitpointsPct() >= 0.75
-            && this.computeWaitCrossoverThreats(_actor, _info) == 0)
+        // --- Mode 3 (Gen 90 Step 0.1C): Zero-Risk In-ZoC Surround (+5%/+10%) & Armor-Shred Synergy Wait ---
+        // Triggers ONLY when ALL threats before our Phase-2 slot are zero (every in-reach foe already `isTurnDone()`,
+        // zero `PreSlotWaitEnemies`, zero unscreened shooters unless shielded, `crossover == 0`, zero bleed/poison/hazard),
+        // and an unacted Phase-1 melee ally can close surround (`<= 1` current surrounder) or crack `>= 150` armor first.
+        if (inZoC && !isRanged && rnd <= 4
+            && tb.PreSlotWaitEnemies.len() == 0
+            && (tb.ShootersBeforeSlot == 0 || isShield || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8))
+            && this.computeWaitCrossoverThreats(_actor, _info) == 0
+            && !_actor.getSkills().hasSkill("effects.bleeding")
+            && !_actor.getSkills().hasSkill("effects.spider_poison")
+            && !_actor.getSkills().hasSkill("effects.goblin_poison")
+            && !(myTile.Properties.Effect != null && myTile.Properties.Effect.Type != null))
         {
-            local mhW = _actor.getMainhandItem();
-            local isFleshCarver = mhW != null && (mhW.isWeaponType(::Const.Items.WeaponType.Cleaver)
-                || mhW.isWeaponType(::Const.Items.WeaponType.Sword)
-                || mhW.isWeaponType(::Const.Items.WeaponType.Spear));
-            if (isFleshCarver)
+            local myReach = _actor.getIdealRange();
+            local reachFoes = [];
+            local allSafeDone = true;
+            foreach (foe in _info.Enemies)
             {
-                local myReach = _actor.getIdealRange();
-                local reachFoes = [];
-                local allHeavyDone = true;
-                foreach (foe in _info.Enemies)
+                if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                local ft = foe.getTile();
+                if (myTile.getDistanceTo(ft) <= myReach && ::Math.abs(myTile.Level - ft.Level) <= 1)
                 {
-                    if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
-                    local ft = foe.getTile();
-                    if (myTile.getDistanceTo(ft) <= myReach && ::Math.abs(myTile.Level - ft.Level) <= 1)
+                    reachFoes.push(foe);
+                    if (!foe.isTurnDone())
                     {
-                        reachFoes.push(foe);
-                        if (!foe.isTurnDone() || foe.getArmor(::Const.BodyPart.Body) < 180)
-                        {
-                            allHeavyDone = false;
-                            break;
-                        }
+                        allSafeDone = false;
+                        break;
                     }
                 }
-                if (reachFoes.len() > 0 && allHeavyDone)
+            }
+            if (reachFoes.len() > 0 && allSafeDone)
+            {
+                local mhW = _actor.getMainhandItem();
+                local selfIsShredder = mhW != null && (mhW.isWeaponType(::Const.Items.WeaponType.Hammer)
+                    || mhW.isWeaponType(::Const.Items.WeaponType.Mace));
+                local hasSynergyAlly = false;
+                foreach (rf in reachFoes)
                 {
-                    local hasPhase1Cracker = false;
+                    local rft = rf.getTile();
+                    local curSurr = rft.getZoneOfControlCountOtherThan(rf.getAlliedFactions());
+                    if (curSurr > 1) continue;
+                    local needShred = (!selfIsShredder && rf.getArmor(::Const.BodyPart.Body) >= 150);
+                    local hcMe = 80;
+                    if (cheapestMeleeW != null)
+                    {
+                        try { hcMe = cheapestMeleeW.getHitchance(rf); } catch (eHC3) {}
+                    }
+                    local needSurr = (hcMe < 85);
+                    if (!needSurr && !needShred) continue;
                     foreach (ally in tb.Phase1Allies)
                     {
-                        if (ally.getID() == _actor.getID() || ally.getActionPoints() < 6) continue;
-                        local aw = ally.getMainhandItem();
-                        if (aw == null || !(aw.isWeaponType(::Const.Items.WeaponType.Hammer) || aw.isWeaponType(::Const.Items.WeaponType.Mace)))
+                        if (ally.getID() == _actor.getID() || ally.getActionPoints() < 4
+                            || this.isRangedRole(ally) || this.isCasterRole(ally)
+                            || ally.getCurrentProperties().IsStunned || ally.getCurrentProperties().IsRooted)
                             continue;
                         local aTile = ally.getTile();
-                        local aReach = ally.getIdealRange();
-                        foreach (rf in reachFoes)
+                        local dAF = aTile.getDistanceTo(rft);
+                        local aw = ally.getMainhandItem();
+                        local allyIsShredder = aw != null && (aw.isWeaponType(::Const.Items.WeaponType.Hammer)
+                            || aw.isWeaponType(::Const.Items.WeaponType.Mace));
+                        if (needShred && allyIsShredder && ally.getActionPoints() >= 6
+                            && dAF <= ally.getIdealRange() && ::Math.abs(aTile.Level - rft.Level) <= 1)
                         {
-                            local rft = rf.getTile();
-                            if (aTile.getDistanceTo(rft) <= aReach && ::Math.abs(aTile.Level - rft.Level) <= 1)
+                            hasSynergyAlly = true;
+                            break;
+                        }
+                        if (dAF >= 2 && dAF <= 4)
+                        {
+                            local hasOpenAdj = false;
+                            for (local dd = 0; dd < 6; ++dd)
                             {
-                                hasPhase1Cracker = true;
+                                if (!rft.hasNextTile(dd)) continue;
+                                local nb = rft.getNextTile(dd);
+                                if (nb.IsEmpty && ::Math.abs(nb.Level - rft.Level) <= 1 && aTile.getDistanceTo(nb) <= ::Math.floor(ally.getActionPoints() / 2))
+                                { hasOpenAdj = true; break; }
+                            }
+                            if (hasOpenAdj && (needSurr || (needShred && allyIsShredder)))
+                            {
+                                hasSynergyAlly = true;
                                 break;
                             }
                         }
-                        if (hasPhase1Cracker) break;
                     }
-                    if (hasPhase1Cracker)
-                        return { Reason = "wait_combo_inzoc", Score = 530.0, SuppressMove = true, SuppressAttack = true };
+                    if (hasSynergyAlly) break;
                 }
+                if (hasSynergyAlly)
+                    return { Reason = "wait_combo_inzoc", Score = 530.0, SuppressMove = true, SuppressAttack = true };
             }
         }
 

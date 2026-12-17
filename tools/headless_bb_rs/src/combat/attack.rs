@@ -1,6 +1,6 @@
 //! Resolve a skill use, including individual hits and follow-up attacks.
 
-use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_ranged_cover_blocker};
+use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_pounce_dest, find_ranged_cover_blocker};
 use super::accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 use super::damage::{
     between_the_ribs_mult, calc_expected_damage_part_f32, calc_hit_damage_received_opts,
@@ -213,7 +213,32 @@ pub fn execute_attack(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, p
     }
     let mut landing = orig_tgt_tile;
     let mut last_bb_hit: Option<(usize, i32, bool, bool)> = None;
-    let executed = if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
+    let executed = if prof.is_rending_pounce && !prof.later_hit {
+        let a = &b.actors[atk_uid];
+        if a.is_rooted() || a.pounce_used_round == b.round {
+            return false;
+        }
+        let chk_fat = if prof.fat_is_final { prof.fat_cost } else { a.active_skill_fat_cost(prof.fat_cost) };
+        if a.ap < prof.ap_cost || !a.can_afford_skill_fat(chk_fat) {
+            return false;
+        }
+        let n_hits = ((a.stat_initiative() / 60.0).floor() as i32).max(1);
+        let mut hit_profile = *prof;
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+        let mut hit = execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit, &mut landing);
+        hit_profile.ap_cost = 0;
+        hit_profile.fat_cost = 0;
+        hit_profile.later_hit = true;
+        for _ in 1..n_hits {
+            if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() { break; }
+            hit |= execute_attack_hit(b, atk_uid, tgt_uid, &hit_profile, &mut last_bb_hit, &mut landing);
+        }
+        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+        if b.death_burst_defer_depth == 0 {
+            flush_pending_death_bursts(b);
+        }
+        hit
+    } else if !prof.cascade || prof.nether_step || prof.ghost_touch || prof.is_aoe || prof.is_stun || prof.is_disarm
         || prof.is_decap || prof.is_knockback || prof.is_hook || prof.is_pummel || prof.is_repel || prof.is_puncture {
         execute_attack_hit(b, atk_uid, tgt_uid, prof, &mut last_bb_hit, &mut landing)
     } else {
@@ -616,14 +641,21 @@ fn execute_attack_hit_expected(
         if !b.actors[atk_uid].can_afford_skill_fat(eff_fat) {
             return false;
         }
-        if prof.is_lunge {
+        if prof.is_lunge || (prof.is_rending_pounce && !prof.later_hit) {
             if b.actors[atk_uid].is_rooted() {
                 return false;
             }
             let old_t = b.actors[atk_uid].tile;
-            let lunge_dest = find_lunge_dest(b, old_t, b.actors[tgt_uid].tile);
+            let lunge_dest = if prof.is_rending_pounce {
+                find_pounce_dest(b, old_t, b.actors[tgt_uid].tile)
+            } else {
+                find_lunge_dest(b, old_t, b.actors[tgt_uid].tile)
+            };
             if lunge_dest < 0 {
                 return false;
+            }
+            if prof.is_rending_pounce {
+                b.actors[atk_uid].pounce_used_round = b.round;
             }
             if old_t >= 0 && (old_t as usize) < b.map.n_tiles {
                 b.occ_actor[old_t as usize] = -1;
@@ -1042,6 +1074,8 @@ fn execute_attack_hit_expected(
         37.5f32
     } else if prof.is_heavy_stomp {
         b.actors[atk_uid].pale_heavy_stomp_damage()
+    } else if prof.is_rending_pounce {
+        44.0f32
     } else if prof.is_corpse_shot {
         25.0f32
     } else {
@@ -1055,6 +1089,7 @@ fn execute_attack_hit_expected(
         && !prof.is_vampire_bite
         && !prof.is_zombie_orc_bite
         && !prof.is_heavy_stomp
+        && !prof.is_rending_pounce
         && b.actors[atk_uid].pri_is_overhead != 0
         && !prof.is_ranged
         && !prof.is_stun
@@ -1070,9 +1105,14 @@ fn execute_attack_hit_expected(
     if had_ijug_chg {
         base_roll += (b.actors[atk_uid].ijug_dmg.max(6)) as f32;
     }
+    let (dg_mm_e, dg_da_e, dg_ha_e) = if prof.is_heavy_stomp || prof.is_rending_pounce {
+        b.actors[atk_uid].double_grip_bonuses()
+    } else {
+        (1.0, 0.0, 0)
+    };
     let mut mult = prof.dmg_mult
         * b.actors[atk_uid].dmg_tot_mult
-        * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult };
+        * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult / dg_mm_e };
     if (b.actors[atk_uid].perks2 & PERK2_RETRIBUTION) != 0
         && b.actors[atk_uid].retribution_stacks != b.actors[atk_uid].root_retrib_stacks
     {
@@ -1085,6 +1125,7 @@ fn execute_attack_hit_expected(
     if !prof.is_vampire_bite
         && !prof.is_zombie_orc_bite
         && !prof.is_heavy_stomp
+        && !prof.is_rending_pounce
         && !prof.is_split_man
         && b.actors[atk_uid].pri_is_split_man != 0
         && !prof.is_ranged
@@ -1171,8 +1212,8 @@ fn execute_attack_hit_expected(
 
     let mut eff_dir_add = b.actors[atk_uid].dir_add
         + if prof.is_ranged { b.actors[atk_uid].dir_ranged_add } else { b.actors[atk_uid].dir_melee_add };
-    if prof.is_zombie_orc_bite || prof.is_heavy_stomp {
-        eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01;
+    if prof.is_zombie_orc_bite || prof.is_heavy_stomp || prof.is_rending_pounce {
+        eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01 + dg_da_e;
     }
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) { eff_dir_add += 0.20; }
@@ -1186,6 +1227,7 @@ fn execute_attack_hit_expected(
     }
     if !prof.is_zombie_orc_bite
         && !prof.is_heavy_stomp
+        && !prof.is_rending_pounce
         && !prof.is_puncture
         && !prof.is_ranged
         && !prof.is_aoe
@@ -1243,8 +1285,8 @@ fn execute_attack_hit_expected(
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
         if prof.is_zombie_orc_bite {
             eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
-        } else if prof.is_heavy_stomp {
-            eff_hc -= b.actors[atk_uid].wep_head_add as i32;
+        } else if prof.is_heavy_stomp || prof.is_rending_pounce {
+            eff_hc -= b.actors[atk_uid].wep_head_add as i32 + dg_ha_e;
         }
         if had_between_eyes {
             eff_hc += (0.5 * b.actors[atk_uid].effective_msk_float()).round() as i32;
@@ -1628,7 +1670,7 @@ fn execute_attack_hit_expected(
                     bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 { 2 } else { 1 };
                 }
                 if prof.is_gash { bleed_add += 3; }
-                if prof.is_rupture { bleed_add += 1; }
+                if prof.is_rupture || prof.is_rending_pounce { bleed_add += 1; }
             }
             if bleed_add > 0 {
                 apply_rf_bleed_stacks(b, actual_tgt, bleed_add);
@@ -1778,15 +1820,22 @@ fn execute_attack_hit(
     if !b.actors[atk_uid].can_afford_skill_fat(eff_fat) {
         return false;
     }
-    // `actives.lunge`: verify unrooted + valid adjacent empty landing tile, teleport attacker ignoring ZoC before attack roll!
-    if prof.is_lunge {
+    // `actives.lunge` / `actives.pale_rending_pounce`: verify unrooted + valid adjacent empty landing tile, teleport attacker ignoring ZoC before attack roll!
+    if prof.is_lunge || (prof.is_rending_pounce && !prof.later_hit) {
         if b.actors[atk_uid].is_rooted() {
             return false;
         }
         let old_t = b.actors[atk_uid].tile;
-        let lunge_dest = find_lunge_dest(b, old_t, b.actors[tgt_uid].tile);
+        let lunge_dest = if prof.is_rending_pounce {
+            find_pounce_dest(b, old_t, b.actors[tgt_uid].tile)
+        } else {
+            find_lunge_dest(b, old_t, b.actors[tgt_uid].tile)
+        };
         if lunge_dest < 0 {
             return false;
+        }
+        if prof.is_rending_pounce {
+            b.actors[atk_uid].pounce_used_round = b.round;
         }
         if old_t >= 0 && (old_t as usize) < b.map.n_tiles {
             b.occ_actor[old_t as usize] = -1;
@@ -2363,6 +2412,8 @@ fn execute_attack_hit(
         b.rng.randint(25, 50) as f32
     } else if prof.is_heavy_stomp {
         b.actors[atk_uid].pale_heavy_stomp_damage()
+    } else if prof.is_rending_pounce {
+        b.rng.randint(32, 56) as f32
     } else if prof.is_corpse_shot {
         b.rng.randint(20, 30) as f32
     } else {
@@ -2371,7 +2422,7 @@ fn execute_attack_hit(
     if prof.is_great_cleave {
         base_roll += 20.0;
     }
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -2379,9 +2430,14 @@ fn execute_attack_hit(
         b.actors[atk_uid].effects &= !EFF_IJUG_CHARGED;
         base_roll += (b.actors[atk_uid].ijug_dmg.max(6)) as f32;
     }
+    let (dg_mm_mc, dg_da_mc, dg_ha_mc) = if prof.is_heavy_stomp || prof.is_rending_pounce {
+        b.actors[atk_uid].double_grip_bonuses()
+    } else {
+        (1.0, 0.0, 0)
+    };
     let mut mult = prof.dmg_mult
         * b.actors[atk_uid].dmg_tot_mult
-        * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult };
+        * if prof.is_ranged { b.actors[atk_uid].ranged_mult } else { b.actors[atk_uid].melee_mult / dg_mm_mc };
     // Gen 88 (#93): `perk.rf_retribution` (+25%/stack delta relative to live root_retrib_stacks baked into dmg_tot_mult)
     if (b.actors[atk_uid].perks2 & PERK2_RETRIBUTION) != 0
         && b.actors[atk_uid].retribution_stacks != b.actors[atk_uid].root_retrib_stacks
@@ -2392,7 +2448,7 @@ fn execute_attack_hit(
     }
     mult *= b.actors[atk_uid].shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
     if had_double_strike {
         mult *= 1.20;
@@ -2490,8 +2546,8 @@ fn execute_attack_hit(
     }
     let mut eff_dir_add = b.actors[atk_uid].dir_add
         + if prof.is_ranged { b.actors[atk_uid].dir_ranged_add } else { b.actors[atk_uid].dir_melee_add };
-    if prof.is_zombie_orc_bite || prof.is_heavy_stomp {
-        eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01;
+    if prof.is_zombie_orc_bite || prof.is_heavy_stomp || prof.is_rending_pounce {
+        eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01 + dg_da_mc;
     }
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) {
@@ -2507,7 +2563,7 @@ fn execute_attack_hit(
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
+    if !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
         if !b.actors[atk_uid].is_2h() {
             eff_dir_add += if b.actors[atk_uid].has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {
@@ -2561,8 +2617,8 @@ fn execute_attack_hit(
         let mut eff_hc = b.actors[atk_uid].head_chance as i32;
         if prof.is_zombie_orc_bite {
             eff_hc = (eff_hc - b.actors[atk_uid].wep_head_add as i32) + 15;
-        } else if prof.is_heavy_stomp {
-            eff_hc -= b.actors[atk_uid].wep_head_add as i32;
+        } else if prof.is_heavy_stomp || prof.is_rending_pounce {
+            eff_hc -= b.actors[atk_uid].wep_head_add as i32 + dg_ha_mc;
         }
         if had_between_eyes {
             eff_hc += (0.5 * b.actors[atk_uid].effective_msk_float()).round() as i32;
@@ -3159,8 +3215,8 @@ fn execute_attack_hit(
             if prof.is_gash {
                 bleed_add += 3;
             }
-            // Gen 88 (#71): `actives.rupture` adds 1 bleed stack on hp_dmg >= 6 (NOT 3 like Reforged gash!)
-            if prof.is_rupture {
+            // Gen 88 (#71): `actives.rupture` & Gen 90 `actives.pale_rending_pounce` add 1 bleed stack on hp_dmg >= 6
+            if prof.is_rupture || prof.is_rending_pounce {
                 bleed_add += 1;
             }
         }

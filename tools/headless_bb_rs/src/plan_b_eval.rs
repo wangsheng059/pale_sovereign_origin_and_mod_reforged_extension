@@ -706,6 +706,14 @@ pub(crate) fn resolve_scheme_a_plan(
         let max_bsk_gain = if can_bsk_refund { (ra.ap_max - base_ap_nr).clamp(0, 4) } else { 0 };
 
         let classify_fu = |probe_st: &FlatBattleState, fc: &CandidateAction| -> Option<FollowUpPlanMeta> {
+            if fc.kind == 1 {
+                let ra_nr = &post1_nr.actors[root_uid];
+                let can_wait_nr = ra_nr.wait_spent == 0
+                    && (base_ap_nr >= 2 || ra_nr.can_second_wind_wait());
+                if !can_wait_nr {
+                    return None;
+                }
+            }
             let (req_ap, req_fat) = estimate_followup_ap_fat(probe_st, root_uid, fc);
             let ap_def = if req_ap > 0 { (req_ap - base_ap_nr).max(0) } else { 0 };
             let fat_def = if req_fat > 0 && ra.uses_fatigue() {
@@ -771,7 +779,7 @@ pub(crate) fn resolve_scheme_a_plan(
                 if let Some(((fc, fv, ftot), meta)) = picked {
                     follow_up = Some((fc, fv, ftot));
                     follow_up_meta = meta;
-                    if is_pure_move_cand_kind(eff_cand.kind) {
+                    if is_pure_move_cand_kind(eff_cand.kind) && fc.kind != 1 {
                         park_after_move = true;
                     }
                 }
@@ -2293,6 +2301,33 @@ pub fn is_atomic_puct_trigger_rs(
     if has_melee_cc && my_zoc >= 1 && a.ap >= 4 {
         return (true, false);
     }
+    let mut min_ed = 999i32;
+    for &ei in &vis_enemies {
+        let d = b.map.tile_dist(a.tile, b.actors[ei].tile);
+        if d < min_ed {
+            min_ed = d;
+        }
+    }
+    // Gen 90 Step 0.1(D): Wake Plan B for non-weapon body attacks (`pale_heavy_stomp` / `pale_rending_pounce`)
+    // even when disarmed and at 1-step chase range (`my_zoc == 0 && min_ed == 2`, or pounce within 3 hexes).
+    if a.has_skill_slot(SSID_PALE_HEAVY_STOMP) && !a.is_live_slot_root_unusable(SSID_PALE_HEAVY_STOMP) {
+        let (st_ap, st_fat) = a.slot_ap_fat(SSID_PALE_HEAVY_STOMP, 6, 25);
+        if (my_zoc >= 1 && a.ap >= st_ap && a.can_afford_skill_fat(st_fat))
+            || (my_zoc == 0 && !a.is_rooted() && min_ed == 2 && a.ap >= st_ap + 2 && a.can_afford_skill_fat(st_fat + 4))
+        {
+            return (true, false);
+        }
+    }
+    if a.has_skill_slot(SSID_PALE_RENDING_POUNCE)
+        && !a.is_live_slot_root_unusable(SSID_PALE_RENDING_POUNCE)
+        && !a.is_rooted()
+        && b.round != a.pounce_used_round
+    {
+        let (pn_ap, pn_fat) = a.slot_ap_fat(SSID_PALE_RENDING_POUNCE, 5, 20);
+        if (my_zoc >= 1 || min_ed <= 3) && a.ap >= pn_ap && a.can_afford_skill_fat(pn_fat) {
+            return (true, false);
+        }
+    }
     if (has_net_cc || has_whip_cc) && (my_zoc >= 1 || b.round >= 2) {
         let max_cc_d = if has_whip_cc { 3 } else { 2 };
         for &ei in &vis_enemies {
@@ -2329,14 +2364,6 @@ pub fn is_atomic_puct_trigger_rs(
             {
                 return (true, false);
             }
-        }
-    }
-
-    let mut min_ed = 999i32;
-    for &ei in &vis_enemies {
-        let d = b.map.tile_dist(a.tile, b.actors[ei].tile);
-        if d < min_ed {
-            min_ed = d;
         }
     }
 
@@ -2425,7 +2452,9 @@ pub fn is_atomic_puct_trigger_rs(
         if (sk & SK_HOLD_STEADY) != 0 && b.hold_steady_used[(a.side as usize).min(1)] == 0 && a.ap >= 7 {
             return (true, false);
         }
-        if a.disarm_turns == 0
+        let has_disarm_exempt_sec = a.has_skill_slot(SSID_PALE_RENDING_POUNCE)
+            || a.has_skill_slot(SSID_ZOMBIE_ORC_BITE);
+        if (a.disarm_turns == 0 || has_disarm_exempt_sec)
             && a.secondary_attack_slot().is_some()
             && (my_zoc >= 1 || min_ed <= 2 || (is_rng && my_zoc == 0))
             && a.ap >= 3
