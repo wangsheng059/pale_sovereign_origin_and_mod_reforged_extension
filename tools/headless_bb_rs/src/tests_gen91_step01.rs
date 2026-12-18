@@ -2186,3 +2186,42 @@ fn test_g91_step1_8c_bannerman_endgame_mopup_prunes_0atk_orbit_and_false_retreat
         cands
     );
 }
+
+// Round 13 #140: same topology as the G90_GOB_01 #145 navigation probe.
+// The 4 AP shortcut changes elevation twice. With FatigueCostFactor=1 the
+// engine selects the 6 AP level path even when only 4 AP are available.
+#[test]
+fn pathfinder_prefers_level_detour_before_budget_check() {
+    let mut actor = g91_actor(1, 0, 3, 7);
+    actor["hasPath"] = json!(true);
+    actor["mvC"] = json!([2,2,2,3,3,7]);
+    actor["lvlFat"] = json!(4);
+    let friend = g91_actor(2, 0, 3, 6);
+    let foe = g91_actor(3, 1, 12, 8);
+    let data = g91_payload(vec![actor, friend, foe], vec![json!([4,7,1,0,0,0,0])], 5, 1, vec![1,2,3]);
+    let (mut b, uid) = parse_live_public_json(&data, 145).unwrap();
+    let goal = tile_at(&b, 5, 6) as usize;
+    let hill = tile_at(&b, 4, 7) as usize;
+    let view = PublicBoardView::from_state(&b);
+    for budget in [4, 6, 9] {
+        for grid in [compute_reachable(&b, uid, budget), crate::hex::compute_reachable_view(&view, uid, budget)] {
+            assert_eq!((grid.best_ap[hill], grid.best_fat[hill]), (2, 6));
+            let reached = grid.reachable[..grid.n_reach].contains(&(goal as i16));
+            if budget == 4 {
+                assert!(!reached);
+                assert_eq!(grid.best_ap[goal], 999);
+            } else {
+                assert!(reached);
+                assert_eq!((grid.best_steps[goal], grid.best_ap[goal], grid.best_fat[goal]), (3,6,6));
+            }
+        }
+    }
+    // With the detour physically blocked, preserve the exact two elevation charges.
+    let flat = tile_at(&b, 4, 6) as usize;
+    let other = tile_at(&b, 4, 8) as usize;
+    let map = std::sync::Arc::make_mut(&mut b.map);
+    map.static_blocked[flat] = 1;
+    map.static_blocked[other] = 1;
+    let grid = compute_reachable(&b,uid,9);
+    assert_eq!((grid.best_steps[goal], grid.best_ap[goal], grid.best_fat[goal]), (2,4,12));
+}

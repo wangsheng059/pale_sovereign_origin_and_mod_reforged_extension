@@ -789,11 +789,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                             else
                                             {
                                                 local effSA = F.previewSkillCostsAfterMove(_entity, priSA, cSA);
+                                                F.traceNavCost(_entity, cmd, cSA, priSA, effSA);
                                                 if (curApSA - cSA.ActionPointsRequired < effSA.AP
                                                     || availFatSA - cSA.FatigueRequired < effSA.Fat)
                                                 {
                                                     allowSA = false;
-                                                    rejectReason = "step_post_unaffordable";
+                                                    local shortAP = curApSA - cSA.ActionPointsRequired < effSA.AP;
+                                                    local shortFat = availFatSA - cSA.FatigueRequired < effSA.Fat;
+                                                    rejectReason = shortAP ? (shortFat ? "step_post_ap_and_fatigue" : "step_post_ap") : "step_post_fatigue";
                                                 }
                                             }
                                         }
@@ -3779,6 +3782,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         if (done && this.m.PlanBExecTrack != null)
         {
             local trk = this.m.PlanBExecTrack;
+            if (::BGP.Autopilot.Frontline.activeNavAudit == trk.Cmd)
+                ::BGP.Autopilot.Frontline.activeNavAudit = null;
             this.m.PlanBExecTrack = null;
             local qFu = this.m.PlanBQueuedFollowUp;
             this.m.PlanBQueuedFollowUp = null;
@@ -3891,6 +3896,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             if (target.getID() != tr.Cmd.TargetExtID) return "step_post_target_changed";
             if (("SkillID" in tr.Cmd) && tr.Cmd.SkillID != null && tr.Cmd.SkillID != "" && tr.Cmd.SkillID != _skill.getID())
                 return "step_post_skill_changed";
+        }
+        if (tr != null && tr.Cmd != null && "NavAudit" in tr.Cmd)
+        {
+            local d = tr.Cmd.NavAudit;
+            d.arrival_ap <- _entity.getActionPoints();
+            d.arrival_fat <- _entity.getFatigue();
+            d.arrival_skill_ap <- _skill.getActionPointCost();
+            d.arrival_skill_fat <- _skill.getFatigueCost();
         }
         if (_entity.getActionPoints() < _skill.getActionPointCost()) return "step_post_ap";
         if (!_skill.isAffordable())
@@ -4357,6 +4370,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     return true;
                 }
                 local cost = navigator.getCostForPath(_entity, settings, _entity.getActionPoints(), _entity.getFatigueMax() - _entity.getFatigue());
+                if (this.m.PlanBExecTrack != null) {
+                    local front = ::BGP.Autopilot.Frontline;
+                    local auditCmd = this.m.PlanBExecTrack.Cmd;
+                    front.traceNavCost(_entity, auditCmd, cost);
+                    if (auditCmd != null && "NavAudit" in auditCmd) front.activeNavAudit = auditCmd;
+                }
                 if (cost.Tiles < 1)
                 {
                     if (isStepAtk && this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Failure = "step_path_over_budget";
@@ -4482,6 +4501,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     return true;
                 }
                 local cost = navigator.getCostForPath(_entity, settings, _entity.getActionPoints(), _entity.getFatigueMax() - _entity.getFatigue());
+                if (this.m.PlanBExecTrack != null) {
+                    local front = ::BGP.Autopilot.Frontline;
+                    local auditCmd = this.m.PlanBExecTrack.Cmd;
+                    front.traceNavCost(_entity, auditCmd, cost);
+                    if (auditCmd != null && "NavAudit" in auditCmd) front.activeNavAudit = auditCmd;
+                }
                 if (cost.Tiles < 1)
                 {
                     this.m.BlockedRound = ::Time.getRound();

@@ -2,9 +2,10 @@
 // Load the complete client in a standalone Squirrel VM with two visible actors.
 ::MSU <- { isNull = @(x) x == null };
 ::Hooks <- { hasMod = @(id) false, QueueBucket = { VeryLate = 4 } };
+local actorHook = null;
 ::BGP <- {
     Autopilot = { Frontline = {} },
-    HooksMod = { hook = @(path, fn) null, queue = @(deps, fn, bucket = 0) null },
+    HooksMod = { hook = function(path, fn) { if(path=="scripts/entity/tactical/actor") actorHook=fn; }, queue = @(deps, fn, bucket = 0) null },
     hasShield = @(a) false
 };
 ::Time <- { getRound = @() 2 };
@@ -178,5 +179,26 @@ local after = F.previewSkillCostsAfterMove(actor,thrust,cost);
 assert(after.AP==4 && after.Fat==11);
 propW.FatigueOnSkillUse=2;
 assert(F.previewSkillCostsAfterMove(actor,thrust,cost).Fat==13);
+// The navigation trace must observe each step exactly once and leave the return value intact.
+F.PlanB.Audit4Table=true;
+local cmd={ActorID=1,Round=2,ReqID=10,Kind="step_and_attack"};
+local quote={Tiles=4,End=at,ActionPointsRequired=8,FatigueRequired=16};
+F.traceNavCost(actor,cmd,quote,thrust,{AP=2,Fat=8});
+F.traceNavCost(actor,cmd,quote);
+local logged=null, steps=0;
+local obj={getID=@()1, onMovementStep=null, onDamageReceived=null,
+    getActionPoints=@()9-steps*2, getFatigue=@()steps*6};
+actorHook(obj);
+obj.onMovementStep=obj.onMovementStep(function(tile,dl){steps++;return true;});
+F.activeNavAudit=cmd;
+assert(obj.onMovementStep(at,1));
+F.activeNavAudit=null;
+assert(obj.onMovementStep(at,-1) && steps==2);
+::TimeUnit <- {Real=0};
+::Time.scheduleEvent <- function(unit,delay,cb,data){logged=data;};
+F.recordPlanBExecAudit({},"rejected",cmd,"",-1,-1,-1,"step_post_ap");
+assert(logged.find("\"path\":[[0,0,0,1,1,9,7,0,6,1]]")!=null && logged.find("\"climbs\":1")!=null);
+assert(logged.find("\"preview_ap\":8")!=null && logged.find("\"travel_tiles\":4")!=null);
+assert(logged.find("\"after_fat\":8")!=null && logged.find("\"skill_fat\":12")!=null);
 assert(nPayloads == 96 && nChecks == 288);
 print("PASS: 96 client payloads, 288 bag action checks\n");

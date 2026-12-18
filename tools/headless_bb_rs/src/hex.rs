@@ -240,6 +240,36 @@ pub struct ReachGrid {
     pub n_reach: usize,
 }
 
+// For player Pathfinders the live navigator (FatigueCostFactor=1) prefers
+// a level detour to a shorter climb. Compare routes before checking whether
+// the chosen route can be completed, never combine AP and fatigue from two paths.
+#[inline]
+fn prefer_route(weighted: bool, ap: i16, fat: i16, old_ap: i16, old_fat: i16) -> bool {
+    if weighted {
+        (ap + fat, ap) < (old_ap + old_fat, old_ap)
+    } else {
+        (ap, fat) < (old_ap, old_fat)
+    }
+}
+
+impl ReachGrid {
+    fn drop_partial_paths(&mut self, max_ap: i16, avail_fat: i16) {
+        let mut kept = 0;
+        for i in 0..self.n_reach {
+            let t = self.reachable[i] as usize;
+            if self.best_ap[t] > max_ap || self.best_fat[t] > avail_fat {
+                self.best_ap[t] = 999;
+                self.best_fat[t] = 999;
+                self.best_steps[t] = 0;
+            } else {
+                self.reachable[kept] = t as i16;
+                kept += 1;
+            }
+        }
+        self.n_reach = kept;
+    }
+}
+
 /// Fast zero-allocation BFS/Dijkstra reachability: allows passing through unengaged allied units
 /// (matching live Battle Brothers `tactical_navigator`), while never allowing stopping on occupied tiles
 /// and always stopping expansion on entering hostile ZoC; respects elevation, Pathfinder & `level_fat_cost`.
@@ -257,6 +287,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     }
     let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
     let start = a.tile as usize;
+    let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
 
@@ -310,7 +341,9 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
-            if nap > max_ap || nfat > avail_fat {
+            // A later, less tiring route can invalidate a previously reached
+            // destination. Only revisit known cells beyond the budget frontier.
+            if (nap > max_ap || nfat > avail_fat) && !(weighted && out.best_ap[nu] != 999) {
                 continue;
             }
             // Disallow passing through an ally pinned in hostile ZoC (unless Banshee pass).
@@ -326,7 +359,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             {
                 continue;
             }
-            if nap < out.best_ap[nu] || (nap == out.best_ap[nu] && nfat < out.best_fat[nu]) {
+            if prefer_route(weighted, nap, nfat, out.best_ap[nu], out.best_fat[nu]) {
                 let first_visit = out.best_ap[nu] == 999;
                 out.best_ap[nu] = nap;
                 out.best_fat[nu] = nfat;
@@ -347,6 +380,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             }
         }
     }
+    if weighted { out.drop_partial_paths(max_ap, avail_fat); }
     for i in 0..n_pass_ally {
         let t = pass_ally_tiles[i];
         out.best_ap[t] = 999;
@@ -375,6 +409,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
     }
     let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
     let start = a.tile as usize;
+    let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
 
@@ -423,7 +458,9 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
-            if nap > max_ap || nfat > avail_fat {
+            // A later, less tiring route can invalidate a previously reached
+            // destination. Only revisit known cells beyond the budget frontier.
+            if (nap > max_ap || nfat > avail_fat) && !(weighted && out.best_ap[nu] != 999) {
                 continue;
             }
             // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
@@ -435,7 +472,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             {
                 continue;
             }
-            if nap < out.best_ap[nu] || (nap == out.best_ap[nu] && nfat < out.best_fat[nu]) {
+            if prefer_route(weighted, nap, nfat, out.best_ap[nu], out.best_fat[nu]) {
                 let first_visit = out.best_ap[nu] == 999;
                 out.best_ap[nu] = nap;
                 out.best_fat[nu] = nfat;
@@ -456,6 +493,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             }
         }
     }
+    if weighted { out.drop_partial_paths(max_ap, avail_fat); }
     for i in 0..n_pass_ally {
         let t = pass_ally_tiles[i];
         out.best_ap[t] = 999;

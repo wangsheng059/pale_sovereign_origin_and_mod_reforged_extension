@@ -5329,6 +5329,40 @@ F.shouldQueryPlanB <- function( _actor, _agent )
 };
 
 
+// Keep navigation telemetry on the command, including rejections before travel.
+F.activeNavAudit <- null;
+F.traceNavCost <- function(actor, cmd, cost, skill = null, preview = null)
+{
+    if (cmd == null || !this.PlanB.Audit4Table) return;
+    try {
+        local d = ("NavAudit" in cmd) ? cmd.NavAudit : {path = [], climbs = 0};
+        cmd.NavAudit <- d;
+        local t = actor.getTile();
+        d.start_x <- t.SquareCoords.X;
+        d.start_y <- t.SquareCoords.Y;
+        d.start_level <- t.Level;
+        d.ap <- actor.getActionPoints();
+        d.fat <- actor.getFatigue();
+        d.fat_room <- actor.getFatigueMax() - actor.getFatigue();
+        local phase = preview == null ? "travel_" : "preview_";
+        d[phase+"tiles"] <- cost.Tiles;
+        d[phase+"ap"] <- cost.ActionPointsRequired;
+        d[phase+"fat"] <- cost.FatigueRequired;
+        if (cost.End != null) {
+            d[phase+"x"] <- cost.End.SquareCoords.X;
+            d[phase+"y"] <- cost.End.SquareCoords.Y;
+        }
+        if (preview != null) {
+            d.skill_ap <- skill.getActionPointCost();
+            d.skill_fat <- skill.getFatigueCost();
+            d.after_ap <- preview.AP;
+            d.after_fat <- preview.Fat;
+            local va = actor.getSkills().getSkillByID("perk.rf_vigorous_assault");
+            d.va_tiles <- va == null ? -1 : va.m.NumTilesMoved;
+        }
+    } catch (ignoreNav) {}
+};
+
 F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _actualTargetExtId, _actualTileX, _actualTileY, _reason, _deltas = null )
 {
     if (_pbState == null) return;
@@ -5375,6 +5409,16 @@ F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _ac
                 if (dk in _deltas)
                     deltaJson += ",\"" + dk + "\":" + _deltas[dk];
             }
+        }
+        if (_cmd != null && "NavAudit" in _cmd)
+        {
+            local nav = _cmd.NavAudit;
+            local pathJson = "";
+            foreach (i,step in nav.path) pathJson += (i ? "," : "") + step;
+            deltaJson += ",\"nav\":{\"path\":[" + pathJson + "]";
+            foreach (k,v in nav)
+                if (k != "path" && typeof v == "integer") deltaJson += ",\"" + k + "\":" + v;
+            deltaJson += "}";
         }
         local audJson = "{\"req_id\":" + rec.ReqID
             + ",\"actor_id\":" + rec.ActorID
@@ -7112,6 +7156,28 @@ local function bgpHudTotalsJson()
 });
 
 ::BGP.HooksMod.hook("scripts/entity/tactical/actor", function(q) {
+    // Record actual AP/fatigue around each engine step, including allied pass-through.
+    q.onMovementStep = @(__original) function(tile, levelDifference) {
+        local cmd = F.activeNavAudit;
+        if (cmd == null) return __original(tile, levelDifference);
+        local track = false, ap = 0, fat = 0;
+        try {
+            if (cmd.ActorID == this.getID() && cmd.Round == ::Time.getRound()) {
+                ap = this.getActionPoints();
+                fat = this.getFatigue();
+                track = true;
+            }
+        } catch (ignoredBefore) {}
+        local ok = __original(tile, levelDifference);
+        if (track) {
+            try {
+                local d = cmd.NavAudit;
+                d.path.push("[" + tile.SquareCoords.X + "," + tile.SquareCoords.Y + "," + tile.Level + "," + tile.Type + "," + levelDifference + "," + ap + "," + this.getActionPoints() + "," + fat + "," + this.getFatigue() + "," + (ok ? 1 : 0) + "]");
+                d.climbs += ::Math.abs(levelDifference);
+            } catch (ignoredStep) {}
+        }
+        return ok;
+    };
     q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo ) {
         if (!F.Hud.Visible || bgpHudIsRecordingMode())
             return __original(_attacker, _skill, _hitInfo);
