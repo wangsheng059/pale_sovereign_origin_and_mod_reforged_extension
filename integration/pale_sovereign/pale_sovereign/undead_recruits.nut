@@ -304,44 +304,44 @@ S.addUndeadTraits <- function( _bro, _skeleton, _count = null, _purify = true )
     return added;
 };
 
-// 1.6.22 头衔与特质挂钩：有表里的特质时 70% 从这些头衔里挑（行尸 / 骷髅 / 骷髅弓手各一列）
+// 1.6.22 头衔与特质挂钩（支持每条特质多候选数组）；并新增与 15 段生前身世背景 1:1 对应的身世头衔池
 S.UndeadTraitTitles <- {
-    ["trait.pale_sleepless"] = { zombie = "不眠尸卫", skeleton = "长夜骨哨", archer = "不眠弓骸", ghost = "不眠幽魂" },
-    ["trait.pale_grudge"] = { zombie = "怨念死士", skeleton = "含恨枯骨", archer = "怨火射手", ghost = "含怨孤灵" },
-    ["trait.pale_soulfire"] = { zombie = "炽魂行尸", skeleton = "炽魂骨卒", archer = "炽魂射手", ghost = "炽魂幽影" },
-    ["trait.pale_dim_soulfire"] = { zombie = "残烛行尸", skeleton = "残烛骸骨", archer = "残烛弓骸", ghost = "残烛孤魂" },
-    ["trait.pale_forgotten_drill"] = { zombie = "失忆尸卒", skeleton = "忘武骨兵", archer = "忘弦弓骨", ghost = "忘武幽灵" },
-    ["trait.pale_ghost_ethereal"] = { ghost = "飘忽幽影" },
-    ["trait.pale_ghost_wailing"] = { ghost = "泣嚎怨魂" },
-    ["trait.pale_ghost_cold_edge"] = { ghost = "寒锋幽灵" },
-    ["trait.pale_ghost_nightmist"] = { ghost = "夜雾游魂" },
-    ["trait.pale_ghost_condensed"] = { ghost = "凝魂幽影" },
-    ["trait.pale_ghost_silent_glide"] = { ghost = "静影游魂" },
-    ["trait.pale_ghost_frayed"] = { ghost = "散缕残魂" },
-    ["trait.pale_ghost_faint_echo"] = { ghost = "淡影残灵" },
-    ["trait.pale_ghost_sun_shy"] = { ghost = "畏日幽魂" },
-    ["trait.pale_ghost_stagnant"] = { ghost = "滞灵孤魂" },
-    ["trait.pale_salted"] = { zombie = "盐腌重尸" },
-    ["trait.pale_gnawing"] = { zombie = "噬咬行尸" },
-    ["trait.pale_deathgrip"] = { zombie = "铁握尸卒" },
-    ["trait.pale_putrid"] = { zombie = "烂肉行尸" },
-    ["trait.pale_embalmed"] = { zombie = "精腌尸卫" },
-    ["trait.pale_thick_hide"] = { zombie = "硬痂尸兵" },
-    ["trait.pale_toxic_flesh"] = { zombie = "毒血行尸" },
-    ["trait.pale_stiff_corpse"] = { zombie = "僵直尸卒" },
-    ["trait.pale_broken_fingers"] = { zombie = "残指尸兵" },
-    ["trait.pale_maggot_ridden"] = { zombie = "蛆巢行尸" },
-    ["trait.pale_dense_bone"] = { skeleton = "石骨卫卒", archer = "石骨弓手" },
-    ["trait.pale_hollow_skull"] = { skeleton = "空颅骨兵", archer = "空颅射手" },
-    ["trait.pale_old_drill"] = { skeleton = "老练骨卒", archer = "老练弓骨" },
-    ["trait.pale_legion_discipline"] = { skeleton = "军团骨卫", archer = "军团弓卒" },
-    ["trait.pale_brittle"] = { skeleton = "朽节骸骨", archer = "朽节弓骸" },
-    ["trait.pale_refined_joints"] = { skeleton = "银线骨卒", archer = "银线射手" },
-    ["trait.pale_tall_frame"] = { skeleton = "长骨巨卒", archer = "长臂弓骸" },
-    ["trait.pale_frail_bone"] = { skeleton = "酥骨残兵", archer = "酥骨弓骸" },
-    ["trait.pale_loose_skull"] = { skeleton = "松颅骸骨", archer = "松颅弓骨" },
-    ["trait.pale_cracked_ribs"] = { skeleton = "裂肋骨兵", archer = "裂肋弓骸" },
-    ["trait.pale_rusted_pins"] = { skeleton = "锈钉枯骨", archer = "锈钉弓骸" },
+    ["trait.pale_sleepless"] = { zombie = ["不眠尸卫", "永动行尸"], skeleton = ["长夜骨哨", "无歇骸卒"], archer = ["不眠弓骸", "彻夜弦骨"], ghost = ["不眠幽魂", "长夜游灵"] },
+    ["trait.pale_grudge"] = { zombie = ["怨念死士", "残躯凶尸"], skeleton = ["含恨枯骨", "裂骨凶卒"], archer = ["怨火射手", "含恨弓骸"], ghost = ["含怨孤灵", "泣血怨影"] },
+    ["trait.pale_soulfire"] = { zombie = ["炽魂行尸", "急步尸卒"], skeleton = ["炽魂骨卒", "抢先骸兵"], archer = ["炽魂射手", "急弦弓骸"], ghost = ["炽魂幽影", "疾火游灵"] },
+    ["trait.pale_dim_soulfire"] = { zombie = ["残烛行尸", "暗火尸奴"], skeleton = ["残烛骸骨", "微火枯卒"], archer = ["残烛弓骸", "暗眶弓骨"], ghost = ["残烛孤魂", "微光残灵"] },
+    ["trait.pale_forgotten_drill"] = { zombie = ["失忆尸卒", "拙武行尸"], skeleton = ["忘武骨兵", "荒疏骸卒"], archer = ["忘弦弓骨", "生疏箭骸"], ghost = ["忘武幽灵", "迷茫游魂"] },
+    ["trait.pale_ghost_ethereal"] = { ghost = ["飘忽幽影", "半步虚灵"] },
+    ["trait.pale_ghost_wailing"] = { ghost = ["泣嚎怨魂", "刺骨哀灵"] },
+    ["trait.pale_ghost_cold_edge"] = { ghost = ["寒锋幽灵", "覆霜冷魂"] },
+    ["trait.pale_ghost_nightmist"] = { ghost = ["夜雾游魂", "暮色杀灵"] },
+    ["trait.pale_ghost_condensed"] = { ghost = ["凝魂幽影", "厚执冷灵"] },
+    ["trait.pale_ghost_silent_glide"] = { ghost = ["静影游魂", "掠草轻灵"] },
+    ["trait.pale_ghost_frayed"] = { ghost = ["散缕残魂", "剥雾孤灵"] },
+    ["trait.pale_ghost_faint_echo"] = { ghost = ["淡影残灵", "失恨游魂"] },
+    ["trait.pale_ghost_sun_shy"] = { ghost = ["畏日幽魂", "怯光寒影"] },
+    ["trait.pale_ghost_stagnant"] = { ghost = ["滞灵孤魂", "沉核残灵"] },
+    ["trait.pale_salted"] = { zombie = ["盐腌重尸", "盐坑硬躯"] },
+    ["trait.pale_gnawing"] = { zombie = ["噬咬行尸", "饥齿死卒"] },
+    ["trait.pale_deathgrip"] = { zombie = ["铁握尸卒", "扣地僵卫"] },
+    ["trait.pale_putrid"] = { zombie = ["烂肉行尸", "塌肉臭尸"] },
+    ["trait.pale_embalmed"] = { zombie = ["精腌尸卫", "松脂缝尸"] },
+    ["trait.pale_thick_hide"] = { zombie = ["硬痂尸兵", "老皮重尸"] },
+    ["trait.pale_toxic_flesh"] = { zombie = ["毒血行尸", "腐浆尸卒"] },
+    ["trait.pale_stiff_corpse"] = { zombie = ["僵直尸卒", "冻节行尸"] },
+    ["trait.pale_broken_fingers"] = { zombie = ["残指尸兵", "秃掌行尸"] },
+    ["trait.pale_maggot_ridden"] = { zombie = ["蛆巢行尸", "空腹腐尸"] },
+    ["trait.pale_dense_bone"] = { skeleton = ["石骨卫卒", "沉骨重骸"], archer = ["石骨弓手", "沉骨射骸"] },
+    ["trait.pale_hollow_skull"] = { skeleton = ["空颅骨兵", "闷响颅卒"], archer = ["空颅射手", "空腔弓骸"] },
+    ["trait.pale_old_drill"] = { skeleton = ["老练骨卒", "熟招骸卫"], archer = ["老练弓骨", "旧艺射骸"] },
+    ["trait.pale_legion_discipline"] = { skeleton = ["军团骨卫", "并肩阵骨"], archer = ["军团弓卒", "列阵弓骸"] },
+    ["trait.pale_brittle"] = { skeleton = ["朽节骸骨", "锈索枯兵"], archer = ["朽节弓骸", "松索箭骨"] },
+    ["trait.pale_refined_joints"] = { skeleton = ["银线骨卒", "滑节骸兵"], archer = ["银线射手", "细磨弓骸"] },
+    ["trait.pale_tall_frame"] = { skeleton = ["长骨巨卒", "高架重骸"], archer = ["长臂弓骸", "修骨射卒"] },
+    ["trait.pale_frail_bone"] = { skeleton = ["酥骨残兵", "脆质枯卒"], archer = ["酥骨弓骸", "脆骨箭手"] },
+    ["trait.pale_loose_skull"] = { skeleton = ["松颅骸骨", "晃首骨卒"], archer = ["松颅弓骨", "歪颅箭骸"] },
+    ["trait.pale_cracked_ribs"] = { skeleton = ["裂肋骨兵", "碎胸枯卒"], archer = ["裂肋弓骸", "裂胸射骨"] },
+    ["trait.pale_rusted_pins"] = { skeleton = ["锈钉枯骨", "滞节骨卒"], archer = ["锈钉弓骸", "涩节箭骨"] },
     ["trait.iron_jaw"] = { zombie = "铁颌尸卒", skeleton = "铁颌骨兵", archer = "铁颌弓骸" },
     ["trait.eagle_eyes"] = { zombie = "鹰眼行尸", skeleton = "鹰眼骨哨", archer = "鹰眼神射" },
     ["trait.clumsy"] = { zombie = "笨手尸奴", skeleton = "笨拙骨卒", archer = "拙手弓骸", ghost = "迟钝残灵" },
@@ -354,14 +354,86 @@ S.UndeadTraitTitles <- {
     ["trait.brute"] = { zombie = "蛮横尸卒", skeleton = "粗野骨兵", archer = "粗野弓骸" },
     ["trait.bright"] = { zombie = "机敏行尸", skeleton = "慧眼骨卒", archer = "慧眼射手", ghost = "慧眼游灵" },
     ["trait.dumb"] = { zombie = "呆滞行尸", skeleton = "痴骨骨卒", archer = "痴骨弓骸" },
-    ["trait.huge"] = { zombie = "巨躯行尸" },
-    ["trait.tough"] = { zombie = "铁皮尸卫" },
+    ["trait.huge"] = { zombie = ["巨躯行尸", "魁梧重尸"] },
+    ["trait.tough"] = { zombie = ["铁皮尸卫", "耐砍硬尸"] },
     ["trait.fat"] = { zombie = "臃肿行尸" },
     ["trait.clubfooted"] = { zombie = "跛足行尸" },
-    ["trait.iron_lungs"] = { zombie = "铁肺尸卒" },
+    ["trait.iron_lungs"] = { zombie = ["铁肺尸卒", "长息行尸"] },
     ["trait.tiny"] = { skeleton = "矮小骨卒", archer = "矮小弓骸" },
     ["trait.fragile"] = { skeleton = "薄骨残兵", archer = "薄骨弓骸" },
-    ["trait.athletic"] = { skeleton = "健骨骨卒", archer = "健骨弓手" }
+    ["trait.athletic"] = { skeleton = ["健骨骨卒", "轻步骸兵"], archer = ["健骨弓手", "疾步弓骸"] }
+};
+
+// Origin-matched titles indexed 1-to-1 with S.UndeadLore.Origins[family] (15 origins x 2 variants per family).
+S.UndeadOriginTitles <- {
+    zombie = [
+        ["磨梁悬尸", "扛麦死徒"],
+        ["守栅民尸", "百创村卒"],
+        ["攥银矿尸", "塌井死徒"],
+        ["芦荡溺尸", "夜渡冷尸"],
+        ["灰坑抬尸徒", "疫镇屠徒"],
+        ["攥钱冻尸", "雪路佃卒"],
+        ["讨饷毒尸", "旧团冤卒"],
+        ["缠网溺尸", "翻船渔尸"],
+        ["烫疤铁尸", "粗臂锤尸"],
+        ["驿道浅坟尸", "断途苦行尸"],
+        ["独眼悬尸", "麻塞眶尸"],
+        ["墓坑反葬尸", "掘坟死徒"],
+        ["凹胸木工尸", "折肋伐木尸"],
+        ["沙场斗奴尸", "败熊角斗尸"],
+        ["反噬猎巫尸", "焚坟受咒尸"]
+    ],
+    skeleton = [
+        ["磨肩戍骨", "长墙辅骸"],
+        ["抓门墓匠", "封陵工骸"],
+        ["沙磨玉骨", "荒漠信使骸"],
+        ["三断肋骨斗士", "沙场百活骸"],
+        ["守棺宫卫", "墓道宿卫骸"],
+        ["断颈百夫", "荒山叛骨"],
+        ["抬棺送葬骨", "狎药顺骸"],
+        ["细腕农骨", "末世征夫骸"],
+        ["嵌盐舰骨", "海风响节骸"],
+        ["镣痕苦役骨", "铺道囚骸"],
+        ["长短臂拼骨", "乱葬合骸"],
+        ["不倒旗骨", "执旗少卒"],
+        ["满痕百战骨", "善终老卒骸"],
+        ["绿戒贵胄骨", "失宝陵骸"],
+        ["灰坑白骨", "疫城闷响骸"]
+    ],
+    archer = [
+        ["磨指戍弓", "箭楼枯哨"],
+        ["握朽弓猎骸", "林根猎骨"],
+        ["歪颈偷猎骸", "侧瞄吊骨"],
+        ["厚肩城弩", "守夜重弩骸"],
+        ["刻腕猎骨", "遗族投矛骸"],
+        ["端姿射师", "宫廷教习骸"],
+        ["孤塔望骨", "远眺哨骸"],
+        ["海盐船弩", "三囊舰射骸"],
+        ["箍铁跛弓", "守城断腿骸"],
+        ["穿喉盗弓", "墓道亡弦"],
+        ["坠马沙骑弓", "箍裂游射骸"],
+        ["短弓雏骸", "未冠学徒骨"],
+        ["雪原猎骨", "七狼灵指骸"],
+        ["射马匪弓", "路吊劫射骸"],
+        ["无棺雇弩", "七年边战骸"]
+    ],
+    ghost = [
+        ["废堡守魂", "冻楼夜灵"],
+        ["深谷溺魂", "失躯河灵"],
+        ["烬歌残魂", "火刑吟灵"],
+        ["断剑驿魂", "死殿烈灵"],
+        ["锁库幽魂", "秘室寒灵"],
+        ["破庙剑魂", "冷雨流亡灵"],
+        ["沉礁舵魂", "咸风崖灵"],
+        ["叩壁矿魂", "深巷寒石灵"],
+        ["焦堂修士魂", "疫火孤灵"],
+        ["黑潭怨魂", "泥雾寻银灵"],
+        ["雪谷驿魂", "怀信孤灵"],
+        ["钟楼哑灵", "守墓残魂"],
+        ["含冤哨魂", "烬架孤灵"],
+        ["绝壁岚魂", "坠渊药灵"],
+        ["守冢忠魂", "塌祠孤灵"]
+    ]
 };
 
 S.undeadTitleFamily <- function( _bro )
@@ -380,14 +452,33 @@ S.assignUndeadTitle <- function( _bro )
     {
         local id = trait.getID();
         if (id in this.UndeadTraitTitles && family in this.UndeadTraitTitles[id])
-            picks.push([id, this.UndeadTraitTitles[id][family]]);
+        {
+            local entry = this.UndeadTraitTitles[id][family];
+            local title = typeof entry == "array" ? entry[::Math.rand(0, entry.len() - 1)] : entry;
+            picks.push([id, title]);
+        }
     }
     local flags = _bro.getFlags();
-    if (picks.len() > 0 && ::Math.rand(1, 100) <= 70)
+    local originPicks = null;
+    if (!flags.has("PaleFormerLiving") && flags.has("PaleLoreOrigin") && ("UndeadOriginTitles" in this) && (family in this.UndeadOriginTitles))
+    {
+        local oIdx = flags.getAsInt("PaleLoreOrigin");
+        local oPool = this.UndeadOriginTitles[family];
+        if (oIdx >= 0 && oIdx < oPool.len())
+            originPicks = oPool[oIdx];
+    }
+    local roll = ::Math.rand(1, 100);
+    if (picks.len() > 0 && roll <= 50)
     {
         local pick = picks[::Math.rand(0, picks.len() - 1)];
         _bro.setTitle(pick[1]);
         flags.set("PaleTitleTrait", pick[0]);
+        return;
+    }
+    if (originPicks != null && originPicks.len() > 0 && roll <= 80)
+    {
+        _bro.setTitle(originPicks[::Math.rand(0, originPicks.len() - 1)]);
+        flags.remove("PaleTitleTrait");
         return;
     }
     local titles = family == "ghost" ? this.GhostTitles : (family == "archer" ? this.ArcherTitles : family == "zombie" ? this.ZombieTitles : this.SkeletonTitles);
