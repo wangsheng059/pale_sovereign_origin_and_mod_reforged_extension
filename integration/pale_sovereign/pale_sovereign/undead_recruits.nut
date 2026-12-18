@@ -21,28 +21,60 @@ S.undeadKindOf <- function( _kind )
     return _kind in this.UndeadKinds ? _kind : "skeleton";
 };
 
-// Combine appropriate vanilla traits with the origin-specific traits.
+// Combine appropriate vanilla traits (physical/motor only) with the origin-specific traits, split into 4 family pools.
 S.UndeadTraitPool <- {
-    Both = ["iron_jaw_trait", "eagle_eyes_trait", "clumsy_trait", "dexterous_trait", "sure_footing_trait",
-        "quick_trait", "strong_trait", "lucky_trait", "bloodthirsty_trait", "brute_trait", "bright_trait", "dumb_trait",
+    Both = ["clumsy_trait", "dexterous_trait", "sure_footing_trait", "quick_trait", "brute_trait",
         "pale_undead_sleepless_trait", "pale_undead_grudge_trait", "pale_undead_soulfire_trait",
         "pale_undead_dim_soulfire_trait", "pale_undead_forgotten_drill_trait"],
-    Zombie = ["huge_trait", "tough_trait", "fat_trait", "clubfooted_trait", "iron_lungs_trait",
+    Zombie = ["huge_trait", "tough_trait", "strong_trait", "clubfooted_trait",
         "pale_undead_salted_trait", "pale_undead_gnawing_trait", "pale_undead_deathgrip_trait", "pale_undead_putrid_trait",
         "pale_undead_embalmed_trait", "pale_undead_thick_hide_trait", "pale_undead_toxic_flesh_trait",
-        "pale_undead_stiff_corpse_trait", "pale_undead_broken_fingers_trait", "pale_undead_maggot_ridden_trait"],
-    Skeleton = ["tiny_trait", "fragile_trait", "athletic_trait",
+        "pale_undead_stiff_corpse_trait", "pale_undead_broken_fingers_trait", "pale_undead_maggot_ridden_trait",
+        "pale_undead_zombie_charred_crust_trait", "pale_undead_zombie_dead_weight_trait", "pale_undead_zombie_iron_sinew_trait",
+        "pale_undead_zombie_slaughter_instinct_trait", "pale_undead_zombie_leaden_gait_trait", "pale_undead_zombie_seeping_ichor_trait"],
+    SkeletonShared = ["tiny_trait",
         "pale_undead_dense_bone_trait", "pale_undead_hollow_skull_trait", "pale_undead_old_drill_trait",
-        "pale_undead_legion_discipline_trait", "pale_undead_brittle_trait",
-        "pale_undead_refined_joints_trait", "pale_undead_tall_frame_trait", "pale_undead_frail_bone_trait",
-        "pale_undead_loose_skull_trait", "pale_undead_cracked_ribs_trait", "pale_undead_rusted_pins_trait"],
-    Ghost = ["quick_trait", "bright_trait", "lucky_trait", "dexterous_trait", "clumsy_trait",
+        "pale_undead_brittle_trait", "pale_undead_refined_joints_trait", "pale_undead_frail_bone_trait",
+        "pale_undead_loose_skull_trait", "pale_undead_cracked_ribs_trait", "pale_undead_rusted_pins_trait",
+        "pale_undead_skel_warped_hip_trait"],
+    Skeleton = ["pale_undead_legion_discipline_trait", "pale_undead_tall_frame_trait",
+        "pale_undead_skel_shield_lock_trait", "pale_undead_skel_armor_breaker_trait",
+        "pale_undead_skel_frost_marrow_trait", "pale_undead_skel_duelist_wrist_trait",
+        "pale_undead_skel_heavy_frame_trait"],
+    Archer = ["pale_undead_archer_slit_aim_trait", "pale_undead_archer_hollow_watch_trait",
+        "pale_undead_archer_swift_nock_trait", "pale_undead_archer_venom_bodkin_trait",
+        "pale_undead_archer_damp_string_trait", "pale_undead_archer_fractured_clavicle_trait"],
+    Ghost = ["quick_trait", "dexterous_trait", "clumsy_trait",
         "pale_undead_sleepless_trait", "pale_undead_grudge_trait", "pale_undead_soulfire_trait",
         "pale_undead_dim_soulfire_trait", "pale_undead_forgotten_drill_trait",
         "pale_ghost_ethereal_trait", "pale_ghost_wailing_trait", "pale_ghost_cold_edge_trait",
         "pale_ghost_nightmist_trait", "pale_ghost_condensed_trait", "pale_ghost_silent_glide_trait",
         "pale_ghost_frayed_trait", "pale_ghost_faint_echo_trait", "pale_ghost_sun_shy_trait",
-        "pale_ghost_stagnant_trait"]
+        "pale_ghost_stagnant_trait",
+        "pale_ghost_ice_shroud_trait", "pale_ghost_flaw_gaze_trait", "pale_ghost_dread_flute_trait",
+        "pale_ghost_shackle_breaker_trait", "pale_ghost_beacon_mist_trait", "pale_ghost_storm_rift_trait"]
+};
+
+S.traitPoolForKind <- function( _kind )
+{
+    if (_kind == "ghost")
+        return clone this.UndeadTraitPool.Ghost;
+    local pool = clone this.UndeadTraitPool.Both;
+    if (_kind == "zombie" || _kind == false)
+    {
+        pool.extend(this.UndeadTraitPool.Zombie);
+    }
+    else if (_kind == "archer")
+    {
+        pool.extend(this.UndeadTraitPool.SkeletonShared);
+        pool.extend(this.UndeadTraitPool.Archer);
+    }
+    else
+    {
+        pool.extend(this.UndeadTraitPool.SkeletonShared);
+        pool.extend(this.UndeadTraitPool.Skeleton);
+    }
+    return pool;
 };
 
 // 1.6.18 负面特质：队伍里等级最高的亡灵法师学会死灵精通后，新唤起的常驻亡灵不再抽到这些
@@ -51,7 +83,11 @@ S.UndeadNegativeTraits <- ["trait.clumsy", "trait.dumb", "trait.fat", "trait.clu
     "trait.pale_stiff_corpse", "trait.pale_broken_fingers", "trait.pale_maggot_ridden",
     "trait.pale_loose_skull", "trait.pale_cracked_ribs", "trait.pale_rusted_pins",
     "trait.pale_dim_soulfire", "trait.pale_forgotten_drill",
-    "trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_sun_shy", "trait.pale_ghost_stagnant"];
+    "trait.pale_ghost_frayed", "trait.pale_ghost_faint_echo", "trait.pale_ghost_sun_shy", "trait.pale_ghost_stagnant",
+    "trait.pale_zombie_leaden_gait", "trait.pale_zombie_seeping_ichor",
+    "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip",
+    "trait.pale_archer_damp_string", "trait.pale_archer_fractured_clavicle",
+    "trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"];
 
 // Origin-specific trait icons are derived from the stable trait keys.
 S.UndeadTraits <- {
@@ -182,9 +218,82 @@ S.UndeadTraits <- {
     ghost_sun_shy = { Name = "畏光残灵", Excluded = ["trait.pale_ghost_nightmist"],
         Description = "烈日照在它身上时，灵雾会发出细微的嘶响，形体也变得迟缓。",
         Effects = [["ui/icons/melee_defense.png", "白昼战斗时近战防御 " + ::MSU.Text.colorNegative("-5") + "、主动值 " + ::MSU.Text.colorNegative("-15")]] },
-    ghost_stagnant = { Name = "凝滞灵核", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_silent_glide"],
+    ghost_stagnant = { Name = "凝滞灵核", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_silent_glide", "trait.pale_ghost_shackle_breaker"],
         Description = "一团沉甸甸的死气堵在它的灵核里，让它飘浮起来格外吃力。",
-        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-15")], ["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10")]] }
+        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-15")], ["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10")]] },
+    // 2.1.2 Expanded 4-way linkage traits (24 new traits: 4 positive + 2 negative per family)
+    zombie_charred_crust = { Name = "焦痂硬壳", Excluded = ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"],
+        Description = "烈火与松烟在它体表焙出一层漆黑发硬的焦痂，刀斧砍上去只发出一声闷响。",
+        Effects = [["ui/icons/armor_body.png", "受到的火焰伤害 -35%，受到的劈砍伤害 -10%"]] },
+    zombie_dead_weight = { Name = "沉肩死力", Excluded = ["trait.pale_broken_fingers", "trait.pale_maggot_ridden"],
+        Description = "生前扛惯了百斤重负的肩背仍保留着蛮横死劲，抡起兵器沉实有力。",
+        Effects = [["ui/icons/regular_damage.png", "近战伤害 +5%"], ["ui/icons/fatigue.png", "疲劳值上限 +5"]] },
+    zombie_iron_sinew = { Name = "铜线缝筋", Excluded = ["trait.pale_stiff_corpse", "trait.pale_zombie_leaden_gait"],
+        Description = "缝尸人用细密铜线把断筋重新绞紧，让这具死躯站得更稳，砸甲也更狠。",
+        Effects = [["ui/icons/melee_defense.png", "近战防御 +3"], ["ui/icons/fatigue.png", "每回合疲劳恢复 +2"], ["ui/icons/armor_body.png", "近战对护甲伤害 +10%"]] },
+    zombie_slaughter_instinct = { Name = "屠案残劲", Excluded = ["trait.pale_forgotten_drill", "trait.clumsy"],
+        Description = "血腥味能轻易唤醒它生前的宰杀本能，对手一旦负伤，它的挥砍便愈发毒辣。",
+        Effects = [["ui/icons/melee_skill.png", "攻击生命值低于 75% 的目标时，近战技能 +6、近战伤害 +10%"]] },
+    zombie_leaden_gait = { Name = "拖沓腐步", Excluded = ["trait.quick", "trait.athletic", "trait.pale_soulfire", "trait.pale_zombie_iron_sinew"],
+        Description = "坏死的脚筋拖得它步履沉重，每跨出一步都要耗去格外多的气力。",
+        Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+35%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-10")]] },
+    zombie_seeping_ichor = { Name = "渗脓烂缝", Excluded = ["trait.tough", "trait.pale_salted", "trait.pale_embalmed", "trait.pale_zombie_charred_crust"],
+        Description = "旧缝线底下不停渗出浑浊腐水，利刃一挑便容易扯开大口。",
+        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("-6")], ["ui/icons/armor_body.png", "受到的穿刺与劈砍伤害 " + ::MSU.Text.colorNegative("+10%")]] },
+    skel_shield_lock = { Name = "扣盾残忆", Excluded = ["trait.pale_brittle", "trait.pale_forgotten_drill", "trait.pale_skel_duelist_wrist"],
+        Description = "即便血肉消尽，左臂骨节仍死死记着顶盾架枪的古军团角度。",
+        Effects = [["ui/icons/melee_defense.png", "装备盾牌时，近战防御额外 +4、远程防御额外 +3"]] },
+    skel_armor_breaker = { Name = "凿甲古法", Excluded = ["trait.pale_forgotten_drill", "trait.pale_frail_bone"],
+        Description = "它出招专挑板甲接缝与锁环铆钉，几下便能撬松精钢防具。",
+        Effects = [["ui/icons/armor_body.png", "近战对护甲伤害 +15%"], ["ui/icons/direct_damage.png", "近战穿甲伤害比例 +5 个百分点"]] },
+    skel_frost_marrow = { Name = "寒髓渗骨", Excluded = ["trait.pale_rusted_pins"],
+        Description = "千年寒气封在它的骨髓深处，每次劈砍都会令生者的筋骨随之发僵。",
+        Effects = [["ui/icons/fatigue.png", "疲劳值上限 +6"], ["ui/icons/special.png", "近战攻击命中非亡灵敌人时，使其疲劳 +6"]] },
+    skel_duelist_wrist = { Name = "灵腕轻骨", Excluded = ["trait.clumsy", "trait.pale_tall_frame", "trait.pale_skel_shield_lock", "trait.pale_skel_heavy_frame"],
+        Description = "细长轻灵的腕骨生来便适合快剑决斗，卸下重盾时出手格外刁钻。",
+        Effects = [["ui/icons/melee_skill.png", "近战技能 +4"], ["ui/icons/initiative.png", "主动值 +8"], ["ui/icons/regular_damage.png", "未装备盾牌时近战伤害 +5%"]] },
+    skel_heavy_frame = { Name = "沉骨滞步", Excluded = ["trait.athletic", "trait.pale_refined_joints", "trait.pale_skel_duelist_wrist"],
+        Description = "厚重的青铜销钉与沉骨让它步履迟缓，行军变阵颇费气力。",
+        Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+30%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-10")]] },
+    skel_warped_hip = { Name = "错位骨盆", Excluded = ["trait.sure_footing", "trait.pale_refined_joints"],
+        Description = "歪斜拼合的髋骨令它站姿失衡，迎击挥砍与冷箭时总露破绽。",
+        Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")], ["ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-4")]] },
+    archer_slit_aim = { Name = "穿缝死瞄", Excluded = ["trait.pale_forgotten_drill", "trait.pale_archer_damp_string"],
+        Description = "空洞的眼眶里只盯着头盔眼缝与甲片缺口，每一箭都奔着要害而去。",
+        Effects = [["ui/icons/ranged_skill.png", "远程技能 +5"], ["ui/icons/direct_damage.png", "远程穿甲伤害比例 +8 个百分点"]] },
+    archer_hollow_watch = { Name = "空眶远瞳", Excluded = ["trait.pale_dim_soulfire"],
+        Description = "眼眶深处那点魂火习惯死盯地平线，越是远处的靶子越看得真切。",
+        Effects = [["ui/icons/vision.png", "视野 +2"], ["ui/icons/ranged_skill.png", "攻击距离 ≥ 5 格的目标时，远程技能 +5、远程伤害 +10%"]] },
+    archer_swift_nock = { Name = "熟弦轻扣", Excluded = ["trait.pale_rusted_pins", "trait.pale_archer_fractured_clavicle"],
+        Description = "常年摸索弓弦与箭羽的指骨早已摸透省力诀窍，连射亦不显吃力。",
+        Effects = [["ui/icons/fatigue.png", "远程技能疲劳消耗 -20%"]] },
+    archer_venom_bodkin = { Name = "涂毒旧簇", Excluded = ["trait.pale_archer_damp_string"],
+        Description = "它习惯在箭簇倒刺上抹一层腐泥尸毒，见血便顺着伤口往里钻。",
+        Effects = [["ui/icons/special.png", "远程攻击造成至少 6 点生命伤害时，50% 概率使非亡灵目标中尸毒"], ["ui/icons/regular_damage.png", "攻击已中毒的目标时远程伤害 +10%"]] },
+    archer_damp_string = { Name = "潮弦松劲", Excluded = ["trait.pale_archer_slit_aim", "trait.pale_archer_venom_bodkin"],
+        Description = "久受海盐与湿气浸润的旧筋弦弹性大减，射出的箭矢少了几分力道。",
+        Effects = [["ui/icons/regular_damage.png", "远程伤害 " + ::MSU.Text.colorNegative("-10%")]] },
+    archer_fractured_clavicle = { Name = "裂锁偏弦", Excluded = ["trait.dexterous", "trait.pale_old_drill", "trait.pale_archer_swift_nock"],
+        Description = "带有旧裂痕的肩锁骨令它每次开弓拉弦都要多费一份死劲。",
+        Effects = [["ui/icons/fatigue.png", "远程技能疲劳消耗 " + ::MSU.Text.colorNegative("+20%")]] },
+    ghost_ice_shroud = { Name = "冻湖寒纱", Excluded = ["trait.pale_ghost_frayed", "trait.pale_ghost_storm_rift"],
+        Description = "周身灵雾夹着沉湖碎冰般的彻骨寒意，劈空的活人只会白白耗空体力。",
+        Effects = [["ui/icons/melee_defense.png", "近战防御 +4"], ["ui/icons/fatigue.png", "敌方对其发动近战攻击落空时，非亡灵攻击者疲劳 +6"]] },
+    ghost_flaw_gaze = { Name = "窥隙怨瞳", Excluded = ["trait.pale_ghost_faint_echo"],
+        Description = "它死死盯着生者眼里闪过的每一丝胆怯，越是动摇的猎物越难逃其刃。",
+        Effects = [["ui/icons/melee_skill.png", "近战技能 +6"], ["ui/icons/regular_damage.png", "攻击士气动摇或溃退的敌人时造成的伤害 +15%"]] },
+    ghost_dread_flute = { Name = "断笛乱神", Excluded = ["trait.pale_ghost_faint_echo"],
+        Description = "冷风穿过它的雾躯总会卷起一声凄厉裂响，劈落之际足以动摇军心。",
+        Effects = [["ui/icons/bravery.png", "决心 +10"], ["ui/icons/special.png", "近战攻击命中非亡灵目标时，额外触发一次带 -5 决心惩罚的士气检定"]] },
+    ghost_shackle_breaker = { Name = "断枷戾影", Excluded = ["trait.pale_ghost_stagnant"],
+        Description = "生前尝尽铁链枷锁之苦的怨魂，绝不容许任何绳网与抓握再困住自己。",
+        Effects = [["ui/icons/special.png", "免疫击退、抓取与定身网缚"], ["ui/icons/initiative.png", "主动值 +8"], ["ui/icons/fatigue.png", "移动疲劳消耗 -25%"]] },
+    ghost_beacon_mist = { Name = "孤灯显影", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_nightmist"],
+        Description = "这缕灵核在暗雾里亮得过分显眼，反倒令敌手更容易捉住实处挥刀。",
+        Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")], ["ui/icons/armor_body.png", "受到的近战伤害 " + ::MSU.Text.colorNegative("+10%")]] },
+    ghost_storm_rift = { Name = "雷痕易散", Excluded = ["trait.pale_ghost_condensed", "trait.pale_ghost_ice_shroud"],
+        Description = "雷劈留下的躁动裂痕让它的雾躯极不稳当，一旦受创便摇晃欲散。",
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-6")], ["ui/icons/warning.png", "生命低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("-4") + "、主动值 " + ::MSU.Text.colorNegative("-10")]] }
 };
 
 // 队伍里等级最高的亡灵法师（导师或死灵法师背景，可并列）中有人学会死灵精通
@@ -239,7 +348,7 @@ S.purgeNegativeUndeadTraits <- function( _bro )
         if (!trait.isHidden())
             ++left;
     if (left == 0)
-        this.addUndeadTraits(_bro, this.isGhost(_bro) ? "ghost" : kind.Skeleton, 1);
+        this.addUndeadTraits(_bro, this.undeadTitleFamily(_bro), 1);
     // 头衔来自被去掉的负面特质时重新挑一个
     local titleTrait = flags.has("PaleTitleTrait") ? flags.get("PaleTitleTrait") : null;
     if (titleTrait != null && !skills.hasSkill(titleTrait))
@@ -269,37 +378,201 @@ S.traitExcludes <- function( _trait, _otherID )
     }
 };
 
-S.addUndeadTraits <- function( _bro, _skeleton, _count = null, _purify = true )
+// Origin-to-trait 5.0x strong binding map indexed 1-to-1 with S.UndeadLore.Origins[family] (25 origins per family).
+S.OriginTraitBiasMult <- 5;
+S.UndeadOriginTraitBias <- {
+    zombie = [
+        ["trait.pale_zombie_dead_weight", "trait.strong", "trait.pale_stiff_corpse"],
+        ["trait.pale_deathgrip", "trait.tough", "trait.pale_zombie_seeping_ichor"],
+        ["trait.pale_deathgrip", "trait.pale_zombie_dead_weight", "trait.pale_broken_fingers"],
+        ["trait.pale_salted", "trait.pale_toxic_flesh", "trait.pale_zombie_seeping_ichor"],
+        ["trait.pale_toxic_flesh", "trait.pale_sleepless", "trait.pale_maggot_ridden"],
+        ["trait.pale_deathgrip", "trait.pale_grudge", "trait.pale_stiff_corpse"],
+        ["trait.pale_grudge", "trait.pale_toxic_flesh", "trait.pale_putrid"],
+        ["trait.pale_salted", "trait.pale_zombie_iron_sinew", "trait.pale_zombie_seeping_ichor"],
+        ["trait.pale_zombie_charred_crust", "trait.strong", "trait.pale_broken_fingers"],
+        ["trait.pale_sleepless", "trait.sure_footing", "trait.pale_dim_soulfire"],
+        ["trait.pale_grudge", "trait.pale_salted", "trait.pale_dim_soulfire"],
+        ["trait.pale_embalmed", "trait.pale_zombie_iron_sinew", "trait.pale_maggot_ridden"],
+        ["trait.pale_zombie_iron_sinew", "trait.strong", "trait.pale_zombie_seeping_ichor"],
+        ["trait.huge", "trait.pale_zombie_slaughter_instinct", "trait.pale_forgotten_drill"],
+        ["trait.pale_zombie_charred_crust", "trait.pale_grudge", "trait.pale_putrid"],
+        ["trait.pale_salted", "trait.pale_zombie_iron_sinew", "trait.pale_zombie_leaden_gait"],
+        ["trait.pale_zombie_charred_crust", "trait.pale_thick_hide", "trait.pale_putrid"],
+        ["trait.pale_zombie_dead_weight", "trait.strong", "trait.pale_zombie_seeping_ichor"],
+        ["trait.pale_zombie_slaughter_instinct", "trait.pale_toxic_flesh", "trait.pale_broken_fingers"],
+        ["trait.pale_zombie_dead_weight", "trait.pale_deathgrip", "trait.pale_zombie_leaden_gait"],
+        ["trait.pale_zombie_slaughter_instinct", "trait.pale_grudge", "trait.pale_stiff_corpse"],
+        ["trait.pale_gnawing", "trait.pale_deathgrip", "trait.pale_zombie_leaden_gait"],
+        ["trait.pale_embalmed", "trait.pale_zombie_charred_crust", "trait.pale_stiff_corpse"],
+        ["trait.pale_zombie_iron_sinew", "trait.pale_embalmed", "trait.pale_zombie_seeping_ichor"],
+        ["trait.pale_toxic_flesh", "trait.pale_sleepless", "trait.pale_maggot_ridden"]
+    ],
+    skeleton = [
+        ["trait.pale_legion_discipline", "trait.pale_skel_shield_lock", "trait.pale_rusted_pins"],
+        ["trait.pale_dense_bone", "trait.pale_grudge", "trait.pale_frail_bone"],
+        ["trait.pale_refined_joints", "trait.quick", "trait.pale_frail_bone"],
+        ["trait.pale_skel_armor_breaker", "trait.pale_old_drill", "trait.pale_cracked_ribs"],
+        ["trait.pale_skel_shield_lock", "trait.pale_sleepless", "trait.pale_rusted_pins"],
+        ["trait.pale_old_drill", "trait.pale_grudge", "trait.pale_loose_skull"],
+        ["trait.pale_dense_bone", "trait.pale_sleepless", "trait.pale_brittle"],
+        ["trait.pale_grudge", "trait.pale_legion_discipline", "trait.pale_forgotten_drill"],
+        ["trait.sure_footing", "trait.pale_skel_frost_marrow", "trait.pale_rusted_pins"],
+        ["trait.pale_dense_bone", "trait.pale_sleepless", "trait.pale_skel_heavy_frame"],
+        ["trait.pale_tall_frame", "trait.brute", "trait.pale_skel_warped_hip"],
+        ["trait.pale_legion_discipline", "trait.pale_soulfire", "trait.tiny"],
+        ["trait.pale_old_drill", "trait.pale_dense_bone", "trait.pale_cracked_ribs"],
+        ["trait.pale_refined_joints", "trait.pale_skel_duelist_wrist", "trait.pale_frail_bone"],
+        ["trait.pale_hollow_skull", "trait.pale_skel_frost_marrow", "trait.pale_frail_bone"],
+        ["trait.pale_skel_shield_lock", "trait.pale_legion_discipline", "trait.pale_brittle"],
+        ["trait.pale_dense_bone", "trait.pale_skel_shield_lock", "trait.pale_skel_heavy_frame"],
+        ["trait.pale_hollow_skull", "trait.pale_sleepless", "trait.pale_skel_warped_hip", "trait.pale_frail_bone"],
+        ["trait.pale_skel_armor_breaker", "trait.pale_tall_frame", "trait.pale_skel_heavy_frame"],
+        ["trait.pale_skel_duelist_wrist", "trait.pale_soulfire", "trait.pale_skel_warped_hip"],
+        ["trait.pale_skel_armor_breaker", "trait.pale_old_drill", "trait.pale_rusted_pins"],
+        ["trait.pale_skel_frost_marrow", "trait.pale_sleepless", "trait.pale_frail_bone"],
+        ["trait.pale_skel_duelist_wrist", "trait.pale_refined_joints", "trait.pale_cracked_ribs"],
+        ["trait.pale_soulfire", "trait.pale_grudge", "trait.pale_cracked_ribs", "trait.pale_loose_skull"],
+        ["trait.pale_skel_frost_marrow", "trait.pale_skel_shield_lock", "trait.pale_brittle"]
+    ],
+    archer = [
+        ["trait.pale_archer_slit_aim", "trait.pale_old_drill", "trait.pale_rusted_pins"],
+        ["trait.pale_archer_swift_nock", "trait.pale_archer_venom_bodkin", "trait.pale_frail_bone"],
+        ["trait.pale_archer_slit_aim", "trait.dexterous", "trait.pale_loose_skull"],
+        ["trait.pale_archer_slit_aim", "trait.pale_dense_bone", "trait.pale_brittle"],
+        ["trait.pale_archer_venom_bodkin", "trait.quick", "trait.pale_cracked_ribs"],
+        ["trait.pale_old_drill", "trait.pale_archer_slit_aim", "trait.pale_brittle"],
+        ["trait.pale_archer_hollow_watch", "trait.pale_sleepless", "trait.pale_dim_soulfire"],
+        ["trait.pale_archer_hollow_watch", "trait.sure_footing", "trait.pale_archer_damp_string"],
+        ["trait.pale_dense_bone", "trait.pale_grudge", "trait.pale_skel_warped_hip"],
+        ["trait.pale_archer_venom_bodkin", "trait.pale_hollow_skull", "trait.pale_loose_skull"],
+        ["trait.quick", "trait.pale_archer_swift_nock", "trait.pale_cracked_ribs"],
+        ["trait.pale_archer_swift_nock", "trait.pale_soulfire", "trait.tiny"],
+        ["trait.pale_archer_swift_nock", "trait.dexterous", "trait.pale_frail_bone"],
+        ["trait.pale_archer_slit_aim", "trait.pale_grudge", "trait.pale_loose_skull"],
+        ["trait.pale_old_drill", "trait.pale_sleepless", "trait.pale_forgotten_drill"],
+        ["trait.pale_archer_slit_aim", "trait.pale_old_drill", "trait.pale_archer_fractured_clavicle"],
+        ["trait.pale_archer_hollow_watch", "trait.pale_soulfire", "trait.pale_loose_skull"],
+        ["trait.pale_archer_venom_bodkin", "trait.pale_sleepless", "trait.pale_archer_damp_string"],
+        ["trait.pale_archer_hollow_watch", "trait.pale_archer_slit_aim", "trait.pale_dim_soulfire"],
+        ["trait.pale_archer_slit_aim", "trait.pale_refined_joints", "trait.pale_rusted_pins"],
+        ["trait.pale_archer_swift_nock", "trait.pale_refined_joints", "trait.pale_frail_bone"],
+        ["trait.pale_archer_hollow_watch", "trait.pale_archer_venom_bodkin", "trait.pale_archer_fractured_clavicle", "trait.pale_archer_damp_string"],
+        ["trait.pale_archer_swift_nock", "trait.pale_archer_slit_aim", "trait.pale_brittle"],
+        ["trait.pale_archer_swift_nock", "trait.quick", "trait.pale_skel_warped_hip"],
+        ["trait.pale_archer_swift_nock", "trait.pale_grudge", "trait.pale_archer_fractured_clavicle"]
+    ],
+    ghost = [
+        ["trait.pale_ghost_ice_shroud", "trait.pale_sleepless", "trait.pale_ghost_stagnant"],
+        ["trait.pale_ghost_ethereal", "trait.pale_ghost_silent_glide", "trait.pale_ghost_frayed"],
+        ["trait.pale_ghost_wailing", "trait.pale_ghost_dread_flute", "trait.pale_ghost_sun_shy"],
+        ["trait.pale_ghost_cold_edge", "trait.pale_ghost_shackle_breaker", "trait.pale_ghost_frayed"],
+        ["trait.pale_ghost_condensed", "trait.pale_ghost_flaw_gaze", "trait.pale_ghost_stagnant"],
+        ["trait.pale_ghost_cold_edge", "trait.pale_ghost_ethereal", "trait.pale_ghost_faint_echo"],
+        ["trait.pale_ghost_nightmist", "trait.pale_ghost_ice_shroud", "trait.pale_ghost_storm_rift"],
+        ["trait.pale_ghost_wailing", "trait.pale_ghost_condensed", "trait.pale_ghost_sun_shy"],
+        ["trait.pale_ghost_condensed", "trait.pale_sleepless", "trait.pale_ghost_beacon_mist"],
+        ["trait.pale_ghost_nightmist", "trait.pale_ghost_flaw_gaze", "trait.pale_ghost_stagnant"],
+        ["trait.pale_ghost_silent_glide", "trait.pale_ghost_ice_shroud", "trait.pale_ghost_frayed"],
+        ["trait.pale_ghost_dread_flute", "trait.pale_ghost_silent_glide", "trait.pale_ghost_faint_echo"],
+        ["trait.pale_ghost_flaw_gaze", "trait.pale_grudge", "trait.pale_ghost_sun_shy"],
+        ["trait.pale_ghost_ethereal", "trait.pale_ghost_ice_shroud", "trait.pale_ghost_storm_rift"],
+        ["trait.pale_ghost_condensed", "trait.pale_sleepless", "trait.pale_ghost_stagnant"],
+        ["trait.pale_ghost_ice_shroud", "trait.pale_ghost_condensed", "trait.pale_ghost_stagnant"],
+        ["trait.pale_ghost_flaw_gaze", "trait.dexterous", "trait.pale_ghost_faint_echo"],
+        ["trait.pale_ghost_shackle_breaker", "trait.pale_ghost_cold_edge", "trait.pale_ghost_beacon_mist"],
+        ["trait.pale_ghost_nightmist", "trait.pale_sleepless", "trait.pale_ghost_beacon_mist"],
+        ["trait.pale_ghost_dread_flute", "trait.pale_ghost_wailing", "trait.pale_ghost_frayed"],
+        ["trait.pale_ghost_condensed", "trait.pale_ghost_ice_shroud", "trait.pale_ghost_stagnant"],
+        ["trait.pale_ghost_silent_glide", "trait.pale_ghost_flaw_gaze", "trait.pale_ghost_frayed"],
+        ["trait.pale_ghost_ethereal", "trait.pale_soulfire", "trait.pale_ghost_storm_rift"],
+        ["trait.pale_ghost_shackle_breaker", "trait.pale_ghost_wailing", "trait.pale_ghost_sun_shy"],
+        ["trait.pale_ghost_ice_shroud", "trait.pale_ghost_cold_edge", "trait.pale_ghost_sun_shy", "trait.pale_ghost_storm_rift"]
+    ]
+};
+
+S.originBiasTraitsFor <- function( _bro )
 {
-    local pool = null;
-    if (_skeleton == "ghost")
-    {
-        pool = clone this.UndeadTraitPool.Ghost;
-    }
-    else
-    {
-        pool = clone this.UndeadTraitPool.Both;
-        pool.extend(_skeleton ? this.UndeadTraitPool.Skeleton : this.UndeadTraitPool.Zombie);
-    }
+    if (_bro == null || ::MSU.isNull(_bro))
+        return [];
+    local flags = _bro.getFlags();
+    if (flags.has("PaleFormerLiving") || !flags.has("PaleLoreOrigin"))
+        return [];
+    local family = this.undeadTitleFamily(_bro);
+    if (!(family in this.UndeadOriginTraitBias))
+        return [];
+    local oIdx = flags.getAsInt("PaleLoreOrigin");
+    local list = this.UndeadOriginTraitBias[family];
+    return (oIdx >= 0 && oIdx < list.len()) ? list[oIdx] : [];
+};
+
+S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = true )
+{
+    local family = typeof _kindOrSkeleton == "string" ? _kindOrSkeleton : this.undeadTitleFamily(_bro);
+    local pool = this.traitPoolForKind(family);
     local count = _count != null ? _count : ::Math.rand(1, 100) <= 40 ? 2 : 1;
     local purified = false;
     try { purified = _purify && this.undeadTraitsPurified(); } catch (e) { purified = false; }
-    local added = [];
-    while (added.len() < count && pool.len() > 0)
+    local biasIds = this.originBiasTraitsFor(_bro);
+    local biasMult = this.OriginTraitBiasMult;
+    local skills = _bro.getSkills();
+    local existing = skills.query(::Const.SkillType.Trait);
+    local candidates = [];
+    foreach (script in pool)
     {
-        local script = pool.remove(::Math.rand(0, pool.len() - 1));
         local trait = null;
         try { trait = ::new("scripts/skills/traits/" + script); } catch (e) { trait = null; }
-        if (trait == null || _bro.getSkills().hasSkill(trait.getID()) || (purified && this.isNegativeUndeadTrait(trait.getID())))
+        if (trait == null || skills.hasSkill(trait.getID()) || (purified && this.isNegativeUndeadTrait(trait.getID())))
             continue;
         local fits = true;
-        foreach (other in added)
+        foreach (other in existing)
             if (this.traitExcludes(other, trait.getID()) || this.traitExcludes(trait, other.getID()))
+            {
                 fits = false;
-        if (!fits)
-            continue;
-        _bro.getSkills().add(trait);
-        added.push(trait);
+                break;
+            }
+        if (fits)
+            candidates.push({ Trait = trait, Weight = biasIds.find(trait.getID()) != null ? biasMult : 1 });
+    }
+    local added = [];
+    while (added.len() < count && candidates.len() > 0)
+    {
+        local valid = [];
+        local totalWeight = 0;
+        foreach (c in candidates)
+        {
+            local fits = true;
+            foreach (other in added)
+                if (this.traitExcludes(other, c.Trait.getID()) || this.traitExcludes(c.Trait, other.getID()))
+                {
+                    fits = false;
+                    break;
+                }
+            if (fits)
+            {
+                valid.push(c);
+                totalWeight += c.Weight;
+            }
+        }
+        if (valid.len() == 0 || totalWeight <= 0)
+            break;
+        local roll = ::Math.rand(1, totalWeight);
+        local acc = 0;
+        local picked = valid[valid.len() - 1];
+        foreach (c in valid)
+        {
+            acc += c.Weight;
+            if (roll <= acc)
+            {
+                picked = c;
+                break;
+            }
+        }
+        skills.add(picked.Trait);
+        added.push(picked.Trait);
+        local idx = candidates.find(picked);
+        if (idx != null)
+            candidates.remove(idx);
     }
     return added;
 };
@@ -361,10 +634,34 @@ S.UndeadTraitTitles <- {
     ["trait.iron_lungs"] = { zombie = ["铁肺尸卒", "长息行尸"] },
     ["trait.tiny"] = { skeleton = "矮小骨卒", archer = "矮小弓骸" },
     ["trait.fragile"] = { skeleton = "薄骨残兵", archer = "薄骨弓骸" },
-    ["trait.athletic"] = { skeleton = ["健骨骨卒", "轻步骸兵"], archer = ["健骨弓手", "疾步弓骸"] }
+    ["trait.athletic"] = { skeleton = ["健骨骨卒", "轻步骸兵"], archer = ["健骨弓手", "疾步弓骸"] },
+    ["trait.pale_zombie_charred_crust"] = { zombie = ["焦痂重尸", "炭皮行尸"] },
+    ["trait.pale_zombie_dead_weight"] = { zombie = ["沉肩力尸", "夯骨重尸"] },
+    ["trait.pale_zombie_iron_sinew"] = { zombie = ["铜筋尸卫", "密缝死卒"] },
+    ["trait.pale_zombie_slaughter_instinct"] = { zombie = ["屠案凶尸", "趁伤死卒"] },
+    ["trait.pale_zombie_leaden_gait"] = { zombie = ["拖步慢尸", "滞脚腐卒"] },
+    ["trait.pale_zombie_seeping_ichor"] = { zombie = ["渗脓烂尸", "溃缝腐卒"] },
+    ["trait.pale_skel_shield_lock"] = { skeleton = ["扣盾骸卫", "铁臂阵骨"] },
+    ["trait.pale_skel_armor_breaker"] = { skeleton = ["凿甲骨卒", "破铁枯兵"] },
+    ["trait.pale_skel_frost_marrow"] = { skeleton = ["寒髓枯骨", "冰骨卫卒"] },
+    ["trait.pale_skel_duelist_wrist"] = { skeleton = ["灵腕剑骨", "轻锋枯卒"] },
+    ["trait.pale_skel_heavy_frame"] = { skeleton = ["沉骨滞卒", "铅踝骸兵"] },
+    ["trait.pale_skel_warped_hip"] = { skeleton = ["错盆枯骨", "歪步骸卒"], archer = ["错盆弓骨", "歪胯箭骸"] },
+    ["trait.pale_archer_slit_aim"] = { archer = ["穿缝死箭", "寻隙弓骸"] },
+    ["trait.pale_archer_hollow_watch"] = { archer = ["远瞳弓哨", "空眶长箭"] },
+    ["trait.pale_archer_swift_nock"] = { archer = ["熟弦快骨", "轻扣箭骸"] },
+    ["trait.pale_archer_venom_bodkin"] = { archer = ["毒簇弓骸", "黑箭枯手"] },
+    ["trait.pale_archer_damp_string"] = { archer = ["潮弦衰弓", "松劲箭骸"] },
+    ["trait.pale_archer_fractured_clavicle"] = { archer = ["裂锁偏弓", "滞弦枯手"] },
+    ["trait.pale_ghost_ice_shroud"] = { ghost = ["冻湖寒灵", "冰纱游魂"] },
+    ["trait.pale_ghost_flaw_gaze"] = { ghost = ["窥隙怨灵", "趁虚幽影"] },
+    ["trait.pale_ghost_dread_flute"] = { ghost = ["断笛哀灵", "乱神游魂"] },
+    ["trait.pale_ghost_shackle_breaker"] = { ghost = ["断枷厉灵", "脱锁幽影"] },
+    ["trait.pale_ghost_beacon_mist"] = { ghost = ["孤灯显魂", "露形幽灵"] },
+    ["trait.pale_ghost_storm_rift"] = { ghost = ["雷痕散魂", "裂雾残灵"] }
 };
 
-// Origin-matched titles indexed 1-to-1 with S.UndeadLore.Origins[family] (15 origins x 2 variants per family).
+// Origin-matched titles indexed 1-to-1 with S.UndeadLore.Origins[family] (25 origins x 2 variants per family).
 S.UndeadOriginTitles <- {
     zombie = [
         ["磨梁悬尸", "扛麦死徒"],
@@ -381,7 +678,17 @@ S.UndeadOriginTitles <- {
         ["墓坑反葬尸", "掘坟死徒"],
         ["凹胸木工尸", "折肋伐木尸"],
         ["沙场斗奴尸", "败熊角斗尸"],
-        ["反噬猎巫尸", "焚坟受咒尸"]
+        ["反噬猎巫尸", "焚坟受咒尸"],
+        ["盐棚车尸", "腌骨挽卒"],
+        ["焦油守尸", "沥青炭卒"],
+        ["冰港苦尸", "厚茧扛卒"],
+        ["血案屠尸", "染疫宰卒"],
+        ["凿岩囚尸", "断筋石卒"],
+        ["绞台斩尸", "冷面刽卒"],
+        ["铁夹猎尸", "咬腿荒卒"],
+        ["酒糟醉尸", "酸醪僵卒"],
+        ["收尸车奴", "板底烂尸"],
+        ["试毒药尸", "黑齿草卒"]
     ],
     skeleton = [
         ["磨肩戍骨", "长墙辅骸"],
@@ -398,7 +705,17 @@ S.UndeadOriginTitles <- {
         ["不倒旗骨", "执旗少卒"],
         ["满痕百战骨", "善终老卒骸"],
         ["绿戒贵胄骨", "失宝陵骸"],
-        ["灰坑白骨", "疫城闷响骸"]
+        ["灰坑白骨", "疫城闷响骸"],
+        ["盾阵教骨", "严操骸师"],
+        ["青铜殉骨", "王陵沉骸"],
+        ["阴渠守骨", "水栅蚀骸"],
+        ["撞门锤骨", "宽肩攻骸"],
+        ["翻车御骨", "铜箍车骸"],
+        ["军锻匠骨", "寻铆锤骸"],
+        ["冰岭冻骨", "寒腔哨骸"],
+        ["决斗细骨", "孤锋剑骸"],
+        ["祭坛残骨", "拼胸怨骸"],
+        ["守碑静骨", "孤碣老骸"]
     ],
     archer = [
         ["磨指戍弓", "箭楼枯哨"],
@@ -415,7 +732,17 @@ S.UndeadOriginTitles <- {
         ["短弓雏骸", "未冠学徒骨"],
         ["雪原猎骨", "七狼灵指骸"],
         ["射马匪弓", "路吊劫射骸"],
-        ["无棺雇弩", "七年边战骸"]
+        ["无棺雇弩", "七年边战骸"],
+        ["城垛重弩", "瞄缝死骸"],
+        ["驯鹰空眶", "远漠猎骸"],
+        ["泥毒箭骸", "泽雾枯射"],
+        ["烽台独眶", "荒峰远弓"],
+        ["抛射齐骸", "越盾箭骨"],
+        ["制弓巧骸", "筋弦老骨"],
+        ["护航裂弓", "商船枯射"],
+        ["雪貂冷弓", "冻林静骸"],
+        ["游弩斥骸", "退射轻骨"],
+        ["断指箭童", "猎苑怨骸"]
     ],
     ghost = [
         ["废堡守魂", "冻楼夜灵"],
@@ -432,7 +759,17 @@ S.UndeadOriginTitles <- {
         ["钟楼哑灵", "守墓残魂"],
         ["含冤哨魂", "烬架孤灵"],
         ["绝壁岚魂", "坠渊药灵"],
-        ["守冢忠魂", "塌祠孤灵"]
+        ["守冢忠魂", "塌祠孤灵"],
+        ["冰湖溺灵", "黑冰寒魂"],
+        ["荒宅冤魂", "冷目账灵"],
+        ["灰坑戾魂", "焚骨恶灵"],
+        ["灯塔孤魂", "明灭守灵"],
+        ["焦土笛魂", "裂音哀灵"],
+        ["盐矿晶灵", "深井冷魂"],
+        ["长廊鸩魂", "轻幔冷灵"],
+        ["雷橡焦魂", "惊电残灵"],
+        ["铁狱斥魂", "脱链厉灵"],
+        ["疫舟医魂", "孤帆冷灵"]
     ]
 };
 
@@ -560,7 +897,7 @@ S.createUndead <- function( _kind, _roster = null, _purify = true )
     if ("ensureUndeadInjurySupport" in this)
         this.ensureUndeadInjurySupport(bro);
     try { bro.fillTalentValues(); } catch (e) { ::logError("[PaleSovereign] 常驻亡灵天赋: " + e); }
-    this.addUndeadTraits(bro, kind.Skeleton, null, _purify);
+    this.addUndeadTraits(bro, this.undeadKindOf(_kind), null, _purify);
     bro.m.Attributes = [];
     bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
     this.assignUndeadTitle(bro);

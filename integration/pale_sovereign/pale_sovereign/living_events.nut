@@ -55,9 +55,11 @@ S.UndeadEvents.living_borrow_lantern <- {
         local skeletons = S.residents(@(bro) S.isSkeletonUnit(bro));
         if (rookies.len() == 0 || skeletons.len() == 0)
             return 0;
-        _event.m.Pools = { rookie = rookies, skeleton = skeletons };
+        local favoredSk = skeletons.filter(@(_, bro) S.uevtHasAny(bro, ["trait.pale_sleepless", "trait.pale_skel_shield_lock", "trait.pale_archer_hollow_watch"]));
+        _event.m.Pools = { rookie = rookies, skeleton = favoredSk.len() > 0 ? favoredSk : skeletons };
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
-        return [T.Swamp, T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest].find(t) != null ? 13.5 : 9;
+        local score = [T.Swamp, T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest].find(t) != null ? 13.5 : 9;
+        return favoredSk.len() > 0 ? score * 1.4 : score;
     },
     Options = [
         {
@@ -82,8 +84,18 @@ S.UndeadEvents.living_borrow_lantern <- {
                 S.uevtStat(_event, rookie, "Bravery", 1);
                 local archer = S.isArcher(skeleton);
                 S.uevtStat(_event, skeleton, archer ? "RangedDefense" : "MeleeDefense", archer ? 3 : 2);
-                if (::Math.rand(1, 100) <= 45 && (archer || !S.uevtGiveTrait(_event, skeleton, "legion_discipline")))
-                    S.uevtStat(_event, skeleton, "Stamina", 3);
+                if (::Math.rand(1, 100) <= 45)
+                {
+                    if (archer)
+                    {
+                        if (!S.uevtGiveTrait(_event, skeleton, "archer_hollow_watch"))
+                            S.uevtStat(_event, skeleton, "Stamina", 3);
+                    }
+                    else if (!S.uevtGiveTrait(_event, skeleton, "legion_discipline"))
+                    {
+                        S.uevtStat(_event, skeleton, "Stamina", 3);
+                    }
+                }
                 return "你在战阵图上把这两个名字划到了一处。活人提防冷箭、死人硬扛劈砍，往后的厮杀里，一活一死互相补位的架势竟意外地稳固。";
             }
         },
@@ -255,8 +267,10 @@ S.UndeadEvents.living_broken_prayer <- {
         local zombies = S.residents(@(bro) !S.isSkeletonUnit(bro) && !S.isGhost(bro));
         if (pious.len() == 0 || zombies.len() == 0)
             return 0;
-        _event.m.Pools = { pious = pious, zombie = zombies };
-        return pious.filter(@(_, bro) bro.getMoodState() <= ::Const.MoodState.Neutral).len() > 0 ? 15 : 10;
+        local favoredZ = zombies.filter(@(_, bro) S.uevtHasAny(bro, ["trait.pale_zombie_seeping_ichor", "trait.pale_zombie_charred_crust", "trait.pale_salted"]));
+        _event.m.Pools = { pious = pious, zombie = favoredZ.len() > 0 ? favoredZ : zombies };
+        local score = pious.filter(@(_, bro) bro.getMoodState() <= ::Const.MoodState.Neutral).len() > 0 ? 15 : 10;
+        return favoredZ.len() > 0 ? score * 1.4 : score;
     },
     Options = [
         {
@@ -290,8 +304,14 @@ S.UndeadEvents.living_broken_prayer <- {
                 local zombie = _event.role("zombie");
                 zombie.setHitpoints(::Math.min(zombie.getHitpointsMax(), zombie.getHitpoints() + ::Math.floor(zombie.getHitpointsMax() * 0.25)));
                 _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = zombie.getName() + " 恢复 25% 最大生命" });
-                if (::Math.rand(1, 100) <= 40 && !S.uevtGiveTrait(_event, zombie, "salted") && zombie.getSkills().hasSkill("trait.pale_salted"))
-                    S.uevtStat(_event, zombie, "Hitpoints", 2);
+                if (!S.uevtRemoveOne(_event, zombie, ["trait.pale_zombie_seeping_ichor"]))
+                {
+                    if (::Math.rand(1, 100) <= 40 && !S.uevtGiveTrait(_event, zombie, "salted"))
+                    {
+                        if (zombie.getSkills().hasSkill("trait.pale_salted") && !S.uevtGiveTrait(_event, zombie, "zombie_charred_crust"))
+                            S.uevtStat(_event, zombie, "Hitpoints", 2);
+                    }
+                }
                 local pious = _event.role("pious");
                 pious.worsenMood(0.5, "祷告被导师打断");
                 S.uevtXP(_event, pious, 80);
@@ -314,8 +334,10 @@ S.UndeadEvents.living_no_mercy_spar <- {
         if (fighters.len() == 0 || skeletons.len() == 0)
             return 0;
         local favored = fighters.filter(@(_, bro) S.isAcclimated(bro) || S.CombatBackgrounds.find(S.backgroundID(bro)) != null);
-        _event.m.Pools = { fighter = favored.len() > 0 ? favored : fighters, skeleton = skeletons };
-        return favored.len() > 0 ? 12 : 8;
+        local favoredSk = skeletons.filter(@(_, bro) S.uevtHasAny(bro, ["trait.pale_skel_duelist_wrist", "trait.pale_skel_shield_lock", "trait.pale_skel_armor_breaker", "trait.pale_old_drill"]));
+        _event.m.Pools = { fighter = favored.len() > 0 ? favored : fighters, skeleton = favoredSk.len() > 0 ? favoredSk : skeletons };
+        local score = favored.len() > 0 ? 12 : 8;
+        return favoredSk.len() > 0 ? score * 1.5 : score;
     },
     Options = [
         {
@@ -333,7 +355,15 @@ S.UndeadEvents.living_no_mercy_spar <- {
                 S.uevtStat(_event, skeleton, "MeleeSkill", 2);
                 S.uevtXP(_event, skeleton, 300);
                 if (::Math.rand(1, 100) <= 35 && !S.uevtGiveTrait(_event, skeleton, "old_drill") && skeleton.getSkills().hasSkill("trait.pale_old_drill"))
-                    S.uevtStat(_event, skeleton, "MeleeDefense", 1);
+                {
+                    local altKeys = ["skel_duelist_wrist", "skel_armor_breaker"];
+                    if (::Math.rand(0, 1) == 1) altKeys.reverse();
+                    if (::Math.rand(1, 100) <= 40 && (S.uevtGiveTrait(_event, skeleton, altKeys[0]) || S.uevtGiveTrait(_event, skeleton, altKeys[1])))
+                    {
+                    }
+                    else
+                        S.uevtStat(_event, skeleton, "MeleeDefense", 1);
+                }
                 return "你挥手拦住想劝架的人，只等两人力竭停手才上前替骷髅粘合裂骨、重铆铁钉。%fighter%甩着发红的手腕哈哈大笑，这一场不留情面的死磕，抵得上半个月的寻常操练。";
             }
         },

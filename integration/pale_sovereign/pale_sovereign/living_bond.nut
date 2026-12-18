@@ -195,8 +195,7 @@ S.convertBranch <- function( _kind, _rec )
 // 生前可继承的特质：亡灵特质池里出现过的原版特质
 S.signatureTrait <- function( _rec, _kind )
 {
-    local pool = clone this.UndeadTraitPool.Both;
-    pool.extend(_kind == "zombie" ? this.UndeadTraitPool.Zombie : this.UndeadTraitPool.Skeleton);
+    local pool = this.traitPoolForKind(_kind);
     foreach (script in this.splitList(_rec.Traits, ";"))
     {
         local name = this.scriptBase(script);

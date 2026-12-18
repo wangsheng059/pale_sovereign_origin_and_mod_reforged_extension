@@ -1,0 +1,19 @@
+Pale Sovereign 2.1.2 | Permanent Undead 4-Way Linkage Art Prompts
+
+1) Trait Icon Motif Sheet 1 (4x3 grid, 4:3 aspect, solid dark charcoal #1a1d21 background, no frames/borders/text):
+   Row 1: zombie_charred_crust, zombie_dead_weight, zombie_iron_sinew, zombie_slaughter_instinct
+   Row 2: zombie_leaden_gait, zombie_seeping_ichor, skel_shield_lock, skel_armor_breaker
+   Row 3: skel_frost_marrow, skel_duelist_wrist, skel_heavy_frame, skel_warped_hip
+
+2) Trait Icon Motif Sheet 2 (4x3 grid, 4:3 aspect, solid dark charcoal #1a1d21 background, no frames/borders/text):
+   Row 1: archer_slit_aim, archer_hollow_watch, archer_swift_nock, archer_venom_bodkin
+   Row 2: archer_damp_string, archer_fractured_clavicle, ghost_ice_shroud, ghost_flaw_gaze
+   Row 3: ghost_dread_flute, ghost_shackle_breaker, ghost_beacon_mist, ghost_storm_rift
+
+3) Six Wide Dark Medieval Oil-Painting Event Banners (16:9 master -> 640x256 5:2 center crop, 1.7.12 softening calibration):
+   - archer_damp_bowstring
+   - archer_horizon_watch
+   - zombie_charred_oven
+   - skeleton_broken_shieldwall
+   - ghost_shattered_bell
+   - undead_origin_echo

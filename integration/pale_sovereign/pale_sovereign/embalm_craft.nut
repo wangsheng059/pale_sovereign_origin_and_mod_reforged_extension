@@ -91,18 +91,7 @@ S.limbTargets <- function()
 
 S.graftCandidates <- function( _bro )
 {
-    local isGhost = this.isGhost(_bro);
-    local pool = null;
-    if (isGhost)
-    {
-        pool = clone this.UndeadTraitPool.Ghost;
-    }
-    else
-    {
-        local kind = this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))];
-        pool = clone this.UndeadTraitPool.Both;
-        pool.extend(kind.Skeleton ? this.UndeadTraitPool.Skeleton : this.UndeadTraitPool.Zombie);
-    }
+    local pool = this.traitPoolForKind(this.undeadTitleFamily(_bro));
     local skills = _bro.getSkills();
     local owned = skills.query(::Const.SkillType.Trait);
     local ret = [];

@@ -1,6 +1,6 @@
 // 1.6.33 常驻亡灵大地图随机事件的共用类：正文、选项、权重与结果都在 pale_sovereign/undead_events.nut 的 S.UndeadEvents
 this.pale_undead_event <- ::inherit("scripts/events/event", {
-    m = { PaleKey = "", Target = null, Living = null, Town = null, Candidates = [], Message = "", Effects = [], Pools = null, Roles = null },
+    m = { PaleKey = "", Target = null, Living = null, Town = null, Candidates = [], Message = "", Effects = [], Pools = null, Roles = null, RelicText = "" },
 
     function create()
     {
@@ -137,7 +137,10 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
         local name = this.m.Target == null || ::MSU.isNull(this.m.Target) ? "" : this.m.Target.getName();
         _vars.push(["zombie", name]);
         _vars.push(["skeleton", name]);
+        _vars.push(["archer", name]);
         _vars.push(["ghost", name]);
+        _vars.push(["undead", name]);
+        _vars.push(["relic", this.m.RelicText != null ? this.m.RelicText : ""]);
         _vars.push(["living", this.m.Living == null || ::MSU.isNull(this.m.Living) ? "" : this.m.Living.getName()]);
         _vars.push(["townname", this.m.Town == null || ::MSU.isNull(this.m.Town) ? "附近的村镇" : this.m.Town.getName()]);
     }
@@ -151,5 +154,6 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
         this.m.Effects = [];
         this.m.Pools = null;
         this.m.Roles = null;
+        this.m.RelicText = "";
     }
 });

@@ -166,6 +166,98 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             _properties.Initiative -= 15;
             _properties.Stamina -= 10;
         }
+        // 2.1.2 Expanded 4-way linkage traits (24 traits: 6 zombie, 6 skeleton, 6 archer, 6 ghost)
+        else if (key == "zombie_dead_weight")
+        {
+            _properties.MeleeDamageMult *= 1.05;
+            _properties.Stamina += 5;
+        }
+        else if (key == "zombie_iron_sinew")
+        {
+            _properties.MeleeDefense += 3;
+            _properties.FatigueRecoveryRate += 2;
+        }
+        else if (key == "zombie_leaden_gait")
+        {
+            _properties.MovementFatigueCostMult *= 1.35;
+            _properties.Initiative -= 10;
+        }
+        else if (key == "zombie_seeping_ichor")
+            _properties.Hitpoints -= 6;
+        else if (key == "skel_shield_lock")
+        {
+            local actor = this.getContainer().getActor();
+            local off = actor != null && !::MSU.isNull(actor) ? actor.getItems().getItemAtSlot(::Const.ItemSlot.Offhand) : null;
+            if (off != null && off.isItemType(::Const.Items.ItemType.Shield))
+            {
+                _properties.MeleeDefense += 4;
+                _properties.RangedDefense += 3;
+            }
+        }
+        else if (key == "skel_frost_marrow")
+            _properties.Stamina += 6;
+        else if (key == "skel_duelist_wrist")
+        {
+            _properties.MeleeSkill += 4;
+            _properties.Initiative += 8;
+            local actor = this.getContainer().getActor();
+            local off = actor != null && !::MSU.isNull(actor) ? actor.getItems().getItemAtSlot(::Const.ItemSlot.Offhand) : null;
+            if (off == null || !off.isItemType(::Const.Items.ItemType.Shield))
+                _properties.MeleeDamageMult *= 1.05;
+        }
+        else if (key == "skel_heavy_frame")
+        {
+            _properties.MovementFatigueCostMult *= 1.30;
+            _properties.Initiative -= 10;
+        }
+        else if (key == "skel_warped_hip")
+        {
+            _properties.MeleeDefense -= 4;
+            _properties.RangedDefense -= 4;
+        }
+        else if (key == "archer_slit_aim")
+            _properties.RangedSkill += 5;
+        else if (key == "archer_hollow_watch")
+            _properties.Vision += 2;
+        else if (key == "archer_damp_string")
+            _properties.RangedDamageMult *= 0.90;
+        else if (key == "ghost_ice_shroud")
+            _properties.MeleeDefense += 4;
+        else if (key == "ghost_flaw_gaze")
+            _properties.MeleeSkill += 6;
+        else if (key == "ghost_dread_flute")
+            _properties.Bravery += 10;
+        else if (key == "ghost_shackle_breaker")
+        {
+            _properties.IsImmuneToKnockBackAndGrab = true;
+            _properties.IsImmuneToRoot = true;
+            _properties.Initiative += 8;
+            _properties.MovementFatigueCostMult *= 0.75;
+        }
+        else if (key == "ghost_beacon_mist")
+            _properties.MeleeDefense -= 4;
+        else if (key == "ghost_storm_rift")
+        {
+            _properties.Hitpoints -= 6;
+            local actor = this.getContainer().getActor();
+            if (actor != null && !::MSU.isNull(actor) && actor.getHitpointsMax() > 0 && actor.getHitpointsPct() < 0.75)
+            {
+                _properties.MeleeDefense -= 4;
+                _properties.Initiative -= 10;
+            }
+        }
+    }
+
+    function onAfterUpdate( _properties )
+    {
+        local key = this.m.PaleKey;
+        if (key != "archer_swift_nock" && key != "archer_fractured_clavicle")
+            return;
+        local mult = key == "archer_swift_nock" ? 0.80 : 1.20;
+        local skills = this.getContainer().getSkillsByFunction(@(_s) _s.isActive()
+            && (_s.isRanged() || _s.getID() == "actives.reload_bolt" || _s.getID() == "actives.reload_handgonne"));
+        foreach (sk in skills)
+            sk.m.FatigueCostMult *= mult;
     }
 
     function countUndeadNeighbours()
@@ -202,6 +294,28 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             _properties.DamageReceivedTotalMult *= 1.15;
         else if (key == "cracked_ribs" && _hitInfo.BodyPart == ::Const.BodyPart.Body)
             _properties.DamageReceivedTotalMult *= 1.10;
+        else if (key == "zombie_charred_crust")
+        {
+            local burning = false;
+            try { burning = _hitInfo.DamageType == ::Const.Damage.DamageType.Burning; } catch (e) { burning = false; }
+            if (!burning && _skill != null)
+            {
+                local sid = _skill.getID();
+                if (sid.find("fire") != null || sid.find("flame") != null || sid.find("ignite") != null)
+                    burning = true;
+            }
+            if (burning)
+                _properties.DamageReceivedTotalMult *= 0.65;
+            else if (_hitInfo.DamageType == ::Const.Damage.DamageType.Cutting)
+                _properties.DamageReceivedTotalMult *= 0.90;
+        }
+        else if (key == "zombie_seeping_ichor"
+            && (_hitInfo.DamageType == ::Const.Damage.DamageType.Cutting || _hitInfo.DamageType == ::Const.Damage.DamageType.Piercing))
+        {
+            _properties.DamageReceivedTotalMult *= 1.10;
+        }
+        else if (key == "ghost_beacon_mist" && _skill != null && _skill.isAttack() && !_skill.isRanged())
+            _properties.DamageReceivedTotalMult *= 1.10;
     }
 
     function onDamageReceived( _attacker, _damageHitpoints, _damageArmor )
@@ -217,6 +331,8 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
 
     function onAnySkillUsed( _skill, _targetEntity, _properties )
     {
+        if (_skill == null)
+            return;
         local key = this.m.PaleKey;
         if (key == "grudge" && _skill.isAttack() && this.getContainer().getActor().getHitpointsPct() < 0.5)
             _properties.DamageTotalMult *= 1.15;
@@ -225,13 +341,94 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             _properties.DamageDirectAdd += 0.10;
             _properties.DamageTotalMult *= 1.05;
         }
+        else if (key == "zombie_iron_sinew" && _skill.isAttack() && !_skill.isRanged())
+            _properties.DamageArmorMult *= 1.10;
+        else if (key == "zombie_slaughter_instinct" && _skill.isAttack() && !_skill.isRanged()
+            && _targetEntity != null && !::MSU.isNull(_targetEntity) && _targetEntity.getHitpointsPct() < 0.75)
+        {
+            _properties.MeleeSkill += 6;
+            _properties.DamageTotalMult *= 1.10;
+        }
+        else if (key == "skel_armor_breaker" && _skill.isAttack() && !_skill.isRanged())
+        {
+            _properties.DamageArmorMult *= 1.15;
+            _properties.DamageDirectAdd += 0.05;
+        }
+        else if (key == "archer_slit_aim" && _skill.isAttack() && _skill.isRanged())
+            _properties.DamageDirectAdd += 0.08;
+        else if (key == "archer_hollow_watch" && _skill.isAttack() && _skill.isRanged()
+            && _targetEntity != null && !::MSU.isNull(_targetEntity) && _targetEntity.isPlacedOnMap())
+        {
+            local actor = this.getContainer().getActor();
+            if (actor != null && !::MSU.isNull(actor) && actor.isPlacedOnMap()
+                && actor.getTile().getDistanceTo(_targetEntity.getTile()) >= 5)
+            {
+                _properties.RangedSkill += 5;
+                _properties.DamageTotalMult *= 1.10;
+            }
+        }
+        else if (key == "archer_venom_bodkin" && _skill.isAttack() && _skill.isRanged()
+            && _targetEntity != null && !::MSU.isNull(_targetEntity))
+        {
+            local ts = _targetEntity.getSkills();
+            if (ts != null && (ts.hasSkill("effects.bgp_undead_poison") || ts.hasSkill("effects.goblin_poison") || ts.hasSkill("effects.spider_poison")))
+                _properties.DamageTotalMult *= 1.10;
+        }
+        else if (key == "ghost_flaw_gaze" && _skill.isAttack() && _targetEntity != null && !::MSU.isNull(_targetEntity))
+        {
+            local ms = _targetEntity.getMoraleState();
+            if (ms != ::Const.MoraleState.Ignore && ms < ::Const.MoraleState.Steady)
+                _properties.DamageTotalMult *= 1.15;
+        }
     }
 
     function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
     {
-        if (this.m.PaleKey != "gnawing" || !_skill.isAttack() || _skill.isRanged())
+        if (_skill == null || !_skill.isAttack())
+            return;
+        local key = this.m.PaleKey;
+        local actor = this.getContainer().getActor();
+        if (actor == null || ::MSU.isNull(actor))
+            return;
+        if (key == "gnawing" && !_skill.isRanged())
+        {
+            actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + 5));
+            return;
+        }
+        if (_targetEntity == null || ::MSU.isNull(_targetEntity) || !_targetEntity.isAlive() || _targetEntity.isDying() || _targetEntity.isAlliedWith(actor))
+            return;
+        if (key == "skel_frost_marrow" && !_skill.isRanged() && !_targetEntity.getFlags().has("undead"))
+        {
+            _targetEntity.setFatigue(::Math.min(_targetEntity.getFatigueMax(), _targetEntity.getFatigue() + 6));
+        }
+        else if (key == "archer_venom_bodkin" && _skill.isRanged() && _damageInflictedHitpoints >= 6
+            && !_targetEntity.getFlags().has("undead") && !_targetEntity.getCurrentProperties().IsImmuneToPoison
+            && !_targetEntity.getSkills().hasSkill("effects.bgp_undead_poison") && ::Math.rand(1, 100) <= 50)
+        {
+            _targetEntity.getSkills().add(::new("scripts/skills/effects/bgp_undead_poison_effect"));
+            if (!_targetEntity.isHiddenToPlayer())
+            {
+                try { this.spawnIcon("status_effect_54", _targetEntity.getTile()); } catch (e) {}
+                try { ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_targetEntity) + " 中了尸毒（涂毒旧簇）"); } catch (e) {}
+            }
+        }
+        else if (key == "ghost_dread_flute" && !_skill.isRanged() && !_targetEntity.getFlags().has("undead")
+            && _targetEntity.getMoraleState() != ::Const.MoraleState.Ignore)
+        {
+            _targetEntity.checkMorale(-1, -5);
+        }
+    }
+
+    function onMissed( _attacker, _skill )
+    {
+        if (this.m.PaleKey != "ghost_ice_shroud" || _skill == null || !_skill.isAttack() || _skill.isRanged())
+            return;
+        if (_attacker == null || ::MSU.isNull(_attacker) || !_attacker.isAlive() || _attacker.getFlags().has("undead"))
             return;
         local actor = this.getContainer().getActor();
-        actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + 5));
+        if (actor == null || ::MSU.isNull(actor) || !actor.isPlacedOnMap() || !_attacker.isPlacedOnMap())
+            return;
+        if (actor.getTile().getDistanceTo(_attacker.getTile()) <= 2)
+            _attacker.setFatigue(::Math.min(_attacker.getFatigueMax(), _attacker.getFatigue() + 6));
     }
 });
