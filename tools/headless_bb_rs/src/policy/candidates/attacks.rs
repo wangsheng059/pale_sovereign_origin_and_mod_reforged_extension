@@ -217,6 +217,12 @@ pub(super) fn add_weapon_attacks(
     let CandidateContext { b, uid, a, side, my_zoc, foes, n_active_foes, is_wide_enum, .. } = *ctx;
 
     let mut has_ranged_shot_now = false;
+    let wait_for_surround_synergy = my_zoc >= 1
+        && b.round <= 2
+        && a.wait_spent == 0
+        && b.tq_head < b.tq_tail
+        && !pri.is_ranged
+        && crate::policy::can_zero_risk_surround_wait_rs(b, uid, a.tile, a.ap, foes);
     let pri_slot_idx = a.primary_attack_slot_idx();
     let pri_ssid = pri_slot_idx
         .map(|si| a.skill_slots[si].ssid)
@@ -424,12 +430,22 @@ pub(super) fn add_weapon_attacks(
                 } else {
                     0i16
                 };
+                let surr_wait_prio_pen = if wait_for_surround_synergy
+                    && (tu as usize) < b.n_actors
+                    && zoc_count_at(b, b.actors[tu as usize].tile, b.actors[tu as usize].side) <= 1
+                    && b.actors[tu as usize].hp > 22
+                    && expected_damage_against(b, uid, tu as usize, &pri).0 < b.actors[tu as usize].hp as f32
+                {
+                    12i16
+                } else {
+                    0i16
+                };
                 push_cand_dedup(alts, CandidateAction::with_slot(
                     ATTACK_PRIMARY_KIND,
                     pri_slot_i8,
                     a.tile,
                     tu,
-                    (91 - (idx as i16) * 4 - ally_blk_prio_pen).max(40),
+                    (91 - (idx as i16) * 4 - ally_blk_prio_pen - surr_wait_prio_pen).max(40),
                 ));
             }
         }
@@ -576,7 +592,35 @@ pub(super) fn add_weapon_attacks(
                 let out_dest = if slot_dest >= 0 { slot_dest } else { a.tile };
                 let out_slot = if slot_dest >= 0 { slot_dest as i8 } else { -1 };
                 let sec_cap = if is_wide_enum { usize::MAX } else { 4 };
-                push_top_targets_slot(alts, &mut alt_items, sec_cap, 10, out_slot, out_dest, 91, 5);
+                if wait_for_surround_synergy && !alt_p.is_ranged && !alt_p.is_lunge && !alt_p.is_rending_pounce {
+                    alt_items.sort_by(|x, y| {
+                        y.0.partial_cmp(&x.0)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                            .then(x.1.cmp(&y.1))
+                    });
+                    for (idx, &(_, tu)) in alt_items.iter().take(sec_cap).enumerate() {
+                        let fi = tu as usize;
+                        let surr_wait_sec_pen = if fi < b.n_actors
+                            && zoc_count_at(b, b.actors[fi].tile, b.actors[fi].side) <= 1
+                            && b.actors[fi].hp > 22
+                            && expected_damage_against(b, uid, fi, &alt_p).0 < b.actors[fi].hp as f32
+                        {
+                            12i16
+                        } else {
+                            0i16
+                        };
+                        let p = (91 - (idx as i16) * 5 - surr_wait_sec_pen).max(40);
+                        push_cand_dedup(alts, CandidateAction {
+                            kind: 10,
+                            slot_idx: out_slot,
+                            dest_tile: out_dest,
+                            target_uid: tu,
+                            prio_q: p,
+                        });
+                    }
+                } else {
+                    push_top_targets_slot(alts, &mut alt_items, sec_cap, 10, out_slot, out_dest, 91, 5);
+                }
             }
         }
     }

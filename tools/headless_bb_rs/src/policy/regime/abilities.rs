@@ -313,10 +313,17 @@ pub(super) fn try_rescues_and_oath_skills(
     ctx: &StepContext<'_>,
     living_tactics: bool,
 ) -> Option<u8> {
-    let StepContext { uid, regime, a, side, my_zoc, foes, .. } = *ctx;
+    let StepContext { uid, regime, a, side, my_zoc, foes, n_active_foes, .. } = *ctx;
 
     // 5i. Reforged tactical rescues: Covered disengage / Footwork / Rotation / Cover Ally
-    if (a.effects & EFF_COVERED_BY_ALLY) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= 2 {
+    let has_mc_ab = !a.is_rooted()
+        && (a.move_under_cover_ready != 0
+            || ((a.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0 && (a.effects & EFF_COVERED_BY_ALLY) != 0)
+            || ((a.flags2 & FL2_LIVE_SKILLS) == 0 && (a.effects & EFF_COVERED_BY_ALLY) != 0))
+        && !a.is_live_slot_root_unusable(SSID_MOVE_UNDER_COVER);
+    let cur_bad_mc = b.map.movement_key(a.tile as usize);
+    let (mc_ap, mc_fat) = a.passing_step_mode_ap_fat(cur_bad_mc, 3);
+    if has_mc_ab && my_zoc >= 1 && a.ap >= mc_ap && a.can_afford_skill_fat(mc_fat) {
         let mut best_esc: i16 = -1;
         let mut best_ed = -1i32;
         for d in 0..6 {
@@ -330,7 +337,9 @@ pub(super) fn try_rescues_and_oath_skills(
                 if nd > best_ed { best_ed = nd; best_esc = nb; }
             }
         }
-        if best_esc >= 0 && move_actor_opts(b, uid, best_esc, 2, 4, 1, true) {
+        if best_esc >= 0 && move_actor_opts(b, uid, best_esc, mc_ap, mc_fat, 1, true) {
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].move_under_cover_ready = 0;
             return Some(1);
         }
     }
@@ -578,6 +587,85 @@ pub(super) fn try_rescues_and_oath_skills(
                         return Some(1);
                     }
                     break;
+                }
+            }
+        }
+    }
+
+    // 5m. Tier 5 Shield Knock-Back Dislodge & High-Ground Seizure (strict Kill First > Push boundary)
+    if my_zoc >= 1 && a.has_shield() && !a.is_ranged() && !a.is_chief() {
+        let overwhelming_a = movement::is_overwhelming_endgame_mopup_r(b, side, foes, n_active_foes);
+        let pri_kb = AttackProfile::primary_of(&a);
+        let pri_kb_fat = if pri_kb.fat_is_final {
+            pri_kb.fat_cost
+        } else {
+            a.active_skill_fat_cost(pri_kb.fat_cost)
+        };
+        let has_adj_lethal = a.disarm_turns == 0
+            && !pri_kb.is_ranged
+            && 1 >= pri_kb.min_r
+            && 1 <= pri_kb.max_r
+            && a.ap >= pri_kb.ap_cost
+            && a.can_afford_skill_fat(pri_kb_fat)
+            && foes.iter().any(|&fi| {
+                let e = &b.actors[fi];
+                e.alive()
+                    && e.tile >= 0
+                    && b.map.tile_dist(a.tile, e.tile) == 1
+                    && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                    && (e.hp <= 28
+                        || e.hp_pct() <= 0.35
+                        || expected_damage_against(b, uid, fi, &pri_kb).0
+                            * if b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize] { 0.88 } else { 1.0 }
+                            >= (e.hp as f32) * 0.85)
+            });
+        if !has_adj_lethal {
+            let mut best_kb: Option<(f32, usize)> = None;
+            for &fi in foes {
+                let e = &b.actors[fi];
+                if !e.alive() || e.tile < 0 || b.map.tile_dist(a.tile, e.tile) != 1 {
+                    continue;
+                }
+                let (kb_ok, kb_self, kb_ally) = eval_shield_uphill_dislodge_and_seize_rs(
+                    b,
+                    uid,
+                    a.tile,
+                    a.ap,
+                    0,
+                    fi,
+                    n_active_foes,
+                    overwhelming_a,
+                );
+                if kb_ok && (kb_self || kb_ally) {
+                    let sc = enemy_threat_score(e) + if kb_self { 36.0 } else { 24.0 };
+                    if best_kb.map_or(true, |(bs, _)| sc > bs) {
+                        best_kb = Some((sc, fi));
+                    }
+                }
+            }
+            if let Some((_, best_fi)) = best_kb {
+                let kb_slot_opt = a.find_skill_slot_idx(SSID_KNOCK_BACK);
+                let (kb_ap, kb_fat) = a.slot_ap_fat(SSID_KNOCK_BACK, 4, 20);
+                let kb_hit_bonus = kb_slot_opt
+                    .and_then(|si| {
+                        let sl = a.skill_slots[si];
+                        if sl.hit_bonus != 0 { Some(sl.hit_bonus as i32) } else { None }
+                    })
+                    .unwrap_or(25);
+                let mut p = AttackProfile::primary_of(&a);
+                p.is_ranged = false;
+                p.is_knockback = true;
+                p.ap_cost = kb_ap;
+                p.fat_cost = kb_fat;
+                p.fat_is_final = true;
+                p.min_r = 1;
+                p.max_r = 1;
+                p.hit_bonus = kb_hit_bonus;
+                p.dmg_mult = 0.0;
+                let sl_idx = kb_slot_opt.map_or(-1, |i| i as i8);
+                record_regime_probe(CandidateAction::with_slot(9, sl_idx, a.tile, best_fi as i16, 94));
+                if execute_attack(b, uid, best_fi, &p) {
+                    return Some(1);
                 }
             }
         }

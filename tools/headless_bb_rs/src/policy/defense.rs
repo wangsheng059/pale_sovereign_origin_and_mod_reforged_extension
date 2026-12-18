@@ -100,8 +100,28 @@ pub fn evaluate_spearwall_potential_rs(b: &FlatBattleState, uid: usize) -> Spear
             if j != uid && b.map.tile_dist(a.tile, al.tile) <= 2 {
                 res.n_allies_within_2 += 1;
             }
-            if zoc_count_at(b, al.tile, side) >= 1 {
-                res.engaged_allies_pre += 1;
+            if j != uid
+                && b.map.tile_dist(a.tile, al.tile) <= 3
+                && zoc_count_at(b, al.tile, side) >= 1
+            {
+                let same_sector = (0..b.n_actors).any(|ei| {
+                    let e = &b.actors[ei];
+                    if !e.alive()
+                        || e.non_combatant()
+                        || e.is_immobile_mortar()
+                        || e.side == side
+                        || e.tile < 0
+                        || e.morale == MORALE_FLEEING
+                    {
+                        return false;
+                    }
+                    let da = b.map.tile_dist(a.tile, e.tile);
+                    let dal = b.map.tile_dist(al.tile, e.tile);
+                    (dal == 1 && da <= 4) || (!e.is_ranged() && da <= 5 && dal <= da)
+                });
+                if same_sector {
+                    res.engaged_allies_pre += 1;
+                }
             }
         }
     }
@@ -1466,6 +1486,10 @@ pub fn can_zero_risk_surround_wait_rs(
     let mut done_targets: [usize; MAX_ACTORS] = [0; MAX_ACTORS];
     let mut n_done_tgts = 0usize;
     let eval_zoc = zoc_count_at(b, eval_tile, side);
+    let engaged_healthy_rng_ok = eval_zoc >= 1
+        && a.hp >= 60
+        && a.hp_pct() >= 0.65
+        && (a.body_arm as i32 + a.head_arm as i32) >= 120;
     let max_tgt_dist = if eval_zoc >= 1 { pri.max_r } else { pri.max_r + 2 };
 
     for &fi in foes {
@@ -1488,26 +1512,43 @@ pub fn can_zero_risk_surround_wait_rs(
         let pre_slot = fe.is_turn_done == 0 || in_tq(fi);
         if !fe.is_stunned() {
             let fe_pri = AttackProfile::primary_of(fe);
+            let (_, fe_max_r) = if !fe.is_ranged() {
+                enemy_melee_reach_bounds(fe, &fe_pri)
+            } else {
+                (1, 1)
+            };
+            let fe_steps: i32 = if !fe.is_ranged() && fe.disarm_turns == 0 && !fe.is_rooted() {
+                let fe_atk_ap = (fe_pri.ap_cost as i32).max(4);
+                let fe_ap_pool = fe.ap.max(fe.ap_max) as i32;
+                let va_bonus = if (fe.perks & PERK_VIGOROUS_ASSAULT) != 0 && fe_atk_ap <= 4 && fe_ap_pool >= 9 {
+                    1
+                } else {
+                    0
+                };
+                let chg_bonus = if (fe.flags2 & FL2_HAS_CHARGE) != 0 && fe_ap_pool >= 5 {
+                    1
+                } else {
+                    0
+                };
+                (((fe_ap_pool - fe_atk_ap).max(0) / 2) + va_bonus).clamp(0, 4) + chg_bonus
+            } else {
+                0
+            };
             if pre_slot {
                 if fe.is_ranged() && !crate::policy::is_ranged_ammo_depleted(fe) {
-                    if !shield_screened_rng && d <= fe_pri.max_r + 1 {
+                    if !shield_screened_rng && !engaged_healthy_rng_ok && d <= fe_pri.max_r + 1 {
                         return false;
                     }
                 } else if !fe.is_ranged() && fe.disarm_turns == 0 {
-                    let (_, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
                     if d <= fe_max_r && dl <= 1 {
                         return false;
                     }
-                    if !fe.is_rooted() && zoc_count_at(b, fe.tile, fe.side) == 0 {
-                        let fe_steps: i32 = ((fe.ap.max(fe.ap_max) as i32) / 2).clamp(1, 5)
-                            + if (fe.flags2 & FL2_HAS_CHARGE) != 0 { 1 } else { 0 };
-                        if d <= fe_steps + fe_max_r {
-                            return false;
-                        }
+                    if !fe.is_rooted() && zoc_count_at(b, fe.tile, fe.side) == 0 && d <= fe_steps + fe_max_r {
+                        return false;
                     }
                 }
             }
-            if !fe.is_ranged() && !has_relentless && d <= 4 {
+            if !fe.is_ranged() && !has_relentless && d <= (fe_steps + fe_max_r).min(4) {
                 if !has_adr && d <= 3 && (fe.effects & EFF_ADRENALINE) != 0 {
                     return false;
                 }

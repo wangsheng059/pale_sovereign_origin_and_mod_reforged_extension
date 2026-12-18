@@ -1739,17 +1739,22 @@ foreach (_k, _v in {
     },
 
     // Pure O(1) geometric Spearwall trigger potential:
-    // Counts only UNENGAGED non-charger dangerous melee enemies at dist 2..3 that are NOT screened behind
+    // Counts only UNENGAGED dangerous melee enemies at dist 2..maxDf (4 normal, 5 charger/beast) that are NOT screened behind
     // a closer allied frontline unit AND have at least one passable empty adjacent hex facing them.
-    // Also enforces squad-line cohesion so an isolated/protruding spearman never pins himself in front of a retreating squad.
+    // Also localizes engaged-ally checks to <= 3 hexes in the same engagement sector and enforces squad-line cohesion.
     function evaluateSpearwallPotential( _actor, _info )
     {
         local origin = _actor.getTile();
+        if (origin == null)
+            return { UnscreenedTotal = 0, UnscreenedDist2 = 0, UnscreenedChargerDist3 = 0, HasChargerOrBeastThreat = false, OpenFacingHexes = 0, LocalEngagedAllies = 0 };
         local myID = _actor.getID();
         local allies = ("AllAllies" in _info && _info.AllAllies != null) ? _info.AllAllies : _info.Brothers;
         local openFacingHexes = 0;
         local unscreenedTotal = 0;
         local unscreenedDist2 = 0;
+        local unscreenedChargerDist3 = 0;
+        local hasChargerOrBeastThreat = false;
+        local localEngagedAllies = 0;
 
         local openNbs = [];
         for (local dir = 0; dir < 6; ++dir)
@@ -1760,7 +1765,7 @@ foreach (_k, _v in {
                 openNbs.push(nb);
         }
         if (openNbs.len() == 0)
-            return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
+            return { UnscreenedTotal = 0, UnscreenedDist2 = 0, UnscreenedChargerDist3 = 0, HasChargerOrBeastThreat = false, OpenFacingHexes = 0, LocalEngagedAllies = 0 };
 
         local myMinFoeDist = 99;
         foreach (foe0 in _info.Enemies)
@@ -1783,12 +1788,37 @@ foreach (_k, _v in {
                 continue;
             if (ally.getMoraleState() == ::Const.MoraleState.Fleeing)
                 continue;
-            if (this.isRangedRole(ally) || this.isCasterRole(ally))
-                continue;
             local at = ally.getTile();
             if (at == null)
                 continue;
             local ad = origin.getDistanceTo(at);
+            if (ad <= 3 && at.getZoneOfControlCountOtherThan(ally.getAlliedFactions()) > 0)
+            {
+                local inSector = false;
+                foreach (feS in _info.Enemies)
+                {
+                    if (!this.isLivePlacedActor(feS) || feS.getMoraleState() == ::Const.MoraleState.Fleeing)
+                        continue;
+                    local ftS = feS.getTile();
+                    local dOrgF = origin.getDistanceTo(ftS);
+                    if (dOrgF <= 4 && at.getDistanceTo(ftS) == 1 && ::Math.abs(at.Level - ftS.Level) <= 1)
+                    {
+                        inSector = true;
+                        break;
+                    }
+                    if (dOrgF >= 2 && dOrgF <= 5 && this.isDangerousMeleeEnemy(feS)
+                        && ftS.getZoneOfControlCountOtherThan(feS.getAlliedFactions()) == 0
+                        && at.getDistanceTo(ftS) <= dOrgF)
+                    {
+                        inSector = true;
+                        break;
+                    }
+                }
+                if (inSector)
+                    ++localEngagedAllies;
+            }
+            if (this.isRangedRole(ally) || this.isCasterRole(ally))
+                continue;
             if (ad <= 4)
                 frontAllies.push(at);
             ++otherMeleeCount;
@@ -1811,25 +1841,48 @@ foreach (_k, _v in {
         {
             local avgOtherDist = otherMeleeDistSum / otherMeleeCount.tofloat();
             if (nearMelee2 == 0 || (adjMelee1 == 0 && (avgOtherDist - myMinFoeDist.tofloat()) >= 1.75))
-                return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
+                return { UnscreenedTotal = 0, UnscreenedDist2 = 0, UnscreenedChargerDist3 = 0, HasChargerOrBeastThreat = false, OpenFacingHexes = 0, LocalEngagedAllies = localEngagedAllies };
         }
         else if (otherMeleeCount == 1 && myMinFoeDist < 99)
         {
             if (nearMelee2 == 0 && (otherMeleeDistSum - myMinFoeDist.tofloat()) >= 2.0)
-                return { UnscreenedTotal = 0, UnscreenedDist2 = 0, OpenFacingHexes = 0 };
+                return { UnscreenedTotal = 0, UnscreenedDist2 = 0, UnscreenedChargerDist3 = 0, HasChargerOrBeastThreat = false, OpenFacingHexes = 0, LocalEngagedAllies = localEngagedAllies };
         }
 
+        local rndSpw = ::Time.getRound();
         local facingUsed = {};
         foreach (foe in _info.Enemies)
         {
-            if (!this.isDangerousMeleeEnemy(foe) || foe.getSkills().hasSkill("actives.charge"))
+            if (!this.isDangerousMeleeEnemy(foe))
                 continue;
             local ft = foe.getTile();
+            if (ft == null)
+                continue;
             // Already-engaged enemies in melee ZoC will not walk away into our spearwall.
             if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0)
                 continue;
+            if (foe.isTurnDone() && rndSpw > 2)
+                continue;
+            local fSkills = foe.getSkills();
+            local isBeast = foe.getFlags().has("beast");
+            if (!isBeast)
+            {
+                try {
+                    local clsL = foe.ClassName.tolower();
+                    if (clsL.find("unhold") != null || clsL.find("ghoul") != null || clsL.find("nachzehrer") != null
+                        || clsL.find("serpent") != null || clsL.find("lindwurm") != null
+                        || clsL.find("hyena") != null || clsL.find("spider") != null || clsL.find("direwolf") != null)
+                        isBeast = true;
+                } catch (eCls) {}
+            }
+            local isCharger = fSkills.hasSkill("actives.charge")
+                || fSkills.hasSkill("actives.line_breaker")
+                || fSkills.hasSkill("actives.rf_line_breaker")
+                || fSkills.hasSkill("actives.rf_line_breaker_onslaught");
+            local isChargerOrBeast = isCharger || isBeast;
+            local maxDf = isChargerOrBeast ? 5 : 4;
             local d = origin.getDistanceTo(ft);
-            if (d < 2 || d > 3)
+            if (d < 2 || d > maxDf)
                 continue;
 
             // Skip enemies screened behind a closer allied frontline blocker ahead of us.
@@ -1866,12 +1919,21 @@ foreach (_k, _v in {
             ++unscreenedTotal;
             if (d == 2)
                 ++unscreenedDist2;
+            if (isChargerOrBeast)
+            {
+                hasChargerOrBeastThreat = true;
+                if (d <= 3)
+                    ++unscreenedChargerDist3;
+            }
         }
 
         return {
             UnscreenedTotal = unscreenedTotal,
             UnscreenedDist2 = unscreenedDist2,
-            OpenFacingHexes = openFacingHexes
+            UnscreenedChargerDist3 = unscreenedChargerDist3,
+            HasChargerOrBeastThreat = hasChargerOrBeastThreat,
+            OpenFacingHexes = openFacingHexes,
+            LocalEngagedAllies = localEngagedAllies
         };
     },
 
@@ -2621,5 +2683,205 @@ foreach (_k, _v in {
             risk += p.Weight * p.Threat * (d <= p.Reach ? 1.0 : 0.55);
         }
         return risk;
+    },
+
+    // Gen 91 Step 0.1: True iff _tile is adjacent to an alive allied unit S in active Spearwall
+    // and strictly closer than S to a non-fleeing melee enemy E at d(S, E) in 2..4.
+    function isAlliedSpearwallKillZoneTile( _actor, _tile, _info )
+    {
+        if (_actor == null || _tile == null || _info == null)
+            return false;
+        local myID = _actor.getID();
+        local allies = ("AllAllies" in _info && _info.AllAllies != null) ? _info.AllAllies : _info.Brothers;
+        foreach (s in allies)
+        {
+            if (!this.isLivePlacedActor(s) || s.getID() == myID || s.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (!s.getSkills().hasSkill("effects.spearwall"))
+                continue;
+            local st = s.getTile();
+            if (st.getDistanceTo(_tile) != 1 || ::Math.abs(_tile.Level - st.Level) > 1)
+                continue;
+            foreach (foe in _info.Enemies)
+            {
+                if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                    continue;
+                if (this.isRangedRole(foe))
+                    continue;
+                local ft = foe.getTile();
+                local dSE = st.getDistanceTo(ft);
+                if (dSE >= 2 && dSE <= 4 && _tile.getDistanceTo(ft) < dSE)
+                    return true;
+            }
+        }
+        return false;
+    },
+
+    // Gen 91 Step 0.1: True iff _foe is an unengaged melee enemy funneled into an allied Spearwall (d in 2..3)
+    // and cannot walk+strike any fragile unshielded ally this turn.
+    function isSpearwallFunnelPrey( _actor, _foe, _info )
+    {
+        if (_actor == null || _foe == null || _info == null)
+            return false;
+        if (!this.isLivePlacedActor(_foe) || _foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+            return false;
+        if (this.isRangedRole(_foe) || _foe.getIdealRange() > 1)
+            return false;
+        local fSkills = _foe.getSkills();
+        if (fSkills.hasSkill("actives.throw_net") || fSkills.hasSkill("actives.hook") || fSkills.hasSkill("actives.repel"))
+            return false;
+        local ft = _foe.getTile();
+        if (ft.getZoneOfControlCountOtherThan(_foe.getAlliedFactions()) > 0)
+            return false;
+
+        local myID = _actor.getID();
+        local allies = ("AllAllies" in _info && _info.AllAllies != null) ? _info.AllAllies : _info.Brothers;
+        local hasFunnelSpearman = false;
+        foreach (s in allies)
+        {
+            if (!this.isLivePlacedActor(s) || s.getID() == myID || s.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (!s.getSkills().hasSkill("effects.spearwall"))
+                continue;
+            local st = s.getTile();
+            local dSF = st.getDistanceTo(ft);
+            if (dSF < 2 || dSF > 3)
+                continue;
+            for (local dir = 0; dir < 6; ++dir)
+            {
+                if (!st.hasNextTile(dir)) continue;
+                local nb = st.getNextTile(dir);
+                if (nb != null && nb.IsEmpty && ::Math.abs(nb.Level - st.Level) <= 1)
+                {
+                    local dn = nb.getDistanceTo(ft);
+                    if (dn < dSF && (dn > 1 || ::Math.abs(nb.Level - ft.Level) <= 1))
+                    {
+                        hasFunnelSpearman = true;
+                        break;
+                    }
+                }
+            }
+            if (hasFunnelSpearman)
+                break;
+        }
+        if (!hasFunnelSpearman)
+            return false;
+
+        local foeAP = _foe.isTurnDone() ? _foe.getActionPointsMax() : _foe.getActionPoints();
+        local hasCharge = fSkills.hasSkill("actives.charge");
+        local walkSteps = _foe.getCurrentProperties().IsRooted ? 0 : ::Math.floor(::Math.max(0, foeAP - 4) / 2.0).tointeger();
+        local foeReach = walkSteps + 1 + (hasCharge ? 1 : 0);
+
+        foreach (al in _info.Brothers)
+        {
+            if (!this.isLivePlacedActor(al) || al.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (::BGP.hasShield(al))
+                continue;
+            local isFragileAlly = this.isRangedRole(al) || this.isCasterRole(al) || al.getHitpointsPct() < 0.65
+                || (al.getArmor(::Const.BodyPart.Body) + al.getArmor(::Const.BodyPart.Head)) < 180;
+            if (isFragileAlly && ft.getDistanceTo(al.getTile()) <= foeReach)
+                return false;
+        }
+        return true;
+    },
+
+    // Gen 91 Step 0.1: True iff an unengaged ally within <= 2 hexes is ready to raise Spearwall in R1-R3
+    // against an unengaged non-fleeing melee enemy at dist 2..4.
+    function hasPreSpearwallYieldAlly( _actor, _info )
+    {
+        if (_actor == null || _info == null || ::Time.getRound() > 3)
+            return false;
+        if (_actor.isWaitActionSpent() || _actor.getSkills().hasSkill("actives.spearwall"))
+            return false;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return false;
+
+        local myID = _actor.getID();
+        local allies = ("AllAllies" in _info && _info.AllAllies != null) ? _info.AllAllies : _info.Brothers;
+        foreach (al in allies)
+        {
+            if (!this.isLivePlacedActor(al) || al.getID() == myID || al.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (al.isTurnDone() || al.getCurrentProperties().IsStunned)
+                continue;
+            local alTile = al.getTile();
+            if (myTile.getDistanceTo(alTile) > 2 || alTile.getZoneOfControlCountOtherThan(al.getAlliedFactions()) > 0)
+                continue;
+            local alSk = al.getSkills();
+            if (!alSk.hasSkill("actives.spearwall") || alSk.hasSkill("effects.spearwall"))
+                continue;
+            local spwSk = alSk.getSkillByID("actives.spearwall");
+            if (spwSk == null || spwSk.isHidden() || !spwSk.isUsable())
+                continue;
+            if (al.getActionPoints() < 4)
+                continue;
+            local isUd = al.getFlags().has("undead");
+            if (!isUd && al.getFatigueMax() > 0 && (al.getFatigueMax() - al.getFatigue()) < 35)
+                continue;
+            foreach (foe in _info.Enemies)
+            {
+                if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                    continue;
+                if (this.isRangedRole(foe))
+                    continue;
+                local ft = foe.getTile();
+                if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0)
+                    continue;
+                local dAF = alTile.getDistanceTo(ft);
+                if (dAF >= 2 && dAF <= 4)
+                    return true;
+            }
+        }
+        return false;
+    },
+
+    // Gen 91 Step 0.1: True iff _tile steps ahead of an unacted Spearwall-ready ally within <= 4 hexes
+    // toward an unengaged melee enemy at d(al, E) in 2..4 in R1-R3.
+    function isPreSpearwallForwardScreenTile( _actor, _tile, _info )
+    {
+        if (_actor == null || _tile == null || _info == null || ::Time.getRound() > 3)
+            return false;
+        if (this.isRangedRole(_actor) || _actor.getSkills().hasSkill("actives.spearwall"))
+            return false;
+
+        local myID = _actor.getID();
+        local allies = ("AllAllies" in _info && _info.AllAllies != null) ? _info.AllAllies : _info.Brothers;
+        foreach (al in allies)
+        {
+            if (!this.isLivePlacedActor(al) || al.getID() == myID || al.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (al.isTurnDone() || al.getCurrentProperties().IsStunned)
+                continue;
+            local alTile = al.getTile();
+            if (_tile.getDistanceTo(alTile) > 4 || alTile.getZoneOfControlCountOtherThan(al.getAlliedFactions()) > 0)
+                continue;
+            local alSk = al.getSkills();
+            if (!alSk.hasSkill("actives.spearwall") || alSk.hasSkill("effects.spearwall"))
+                continue;
+            local spwSk = alSk.getSkillByID("actives.spearwall");
+            if (spwSk == null || spwSk.isHidden() || !spwSk.isUsable())
+                continue;
+            if (al.getActionPoints() < 4)
+                continue;
+            local isUd = al.getFlags().has("undead");
+            if (!isUd && al.getFatigueMax() > 0 && (al.getFatigueMax() - al.getFatigue()) < 35)
+                continue;
+            foreach (foe in _info.Enemies)
+            {
+                if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                    continue;
+                if (this.isRangedRole(foe))
+                    continue;
+                local ft = foe.getTile();
+                if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0)
+                    continue;
+                local dAF = alTile.getDistanceTo(ft);
+                if (dAF >= 2 && dAF <= 4 && _tile.getDistanceTo(ft) < dAF)
+                    return true;
+            }
+        }
+        return false;
     }
 }) F[_k] <- _v;

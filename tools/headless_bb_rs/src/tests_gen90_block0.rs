@@ -250,7 +250,7 @@ fn test_g90_01c_zero_risk_opening_contact_surround_and_step_wait() {
     );
     let cands = generate_candidates_rs(&b, uid, 32);
     let wc = cands.iter().find(|c| c.kind == 1).expect("Wait candidate");
-    assert_eq!(wc.prio_q, 91, "Zero-risk surround Wait must have prio 91");
+    assert_eq!(wc.prio_q, 95, "Zero-risk surround Wait must have prio 95");
     let ret = step_actor_regime(&mut b, uid, REGIME_DEFAULT);
     assert_eq!(ret, 2, "Base regime in zero-risk surround window must return Wait (2)");
 

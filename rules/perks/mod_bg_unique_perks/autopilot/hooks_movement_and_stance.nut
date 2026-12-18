@@ -370,8 +370,54 @@ local F = A.Frontline;
                                 * strike.getHitchance(foe) * 0.01 < 11;
                         }
                     }
+                    local killFirstVeto = false;
+                    if (!peelsFragile && !emergencySelf)
+                    {
+                        local atkKB = null;
+                        try { atkKB = F.cheapestMeleeSkill(_entity, true); } catch (eAtkKB) {}
+                        if (atkKB != null && !atkKB.isHidden() && atkKB.isUsable() && atkKB.isAffordable()
+                            && _entity.getActionPoints() >= atkKB.getActionPointCost()
+                            && fatLeftKB >= atkKB.getFatigueCost())
+                        {
+                            local edKB = 0.0;
+                            try {
+                                if ("computeSkillExpectedDamage" in F)
+                                    edKB = F.computeSkillExpectedDamage(_entity, atkKB, foe, myTile).OnHitRawHP;
+                                else
+                                {
+                                    local dKB = atkKB.getExpectedDamage(foe);
+                                    edKB = dKB.HitpointDamage + dKB.DirectDamage;
+                                }
+                            } catch (eEdKB) {
+                                try {
+                                    local dKB2 = atkKB.getExpectedDamage(foe);
+                                    edKB = dKB2.HitpointDamage + dKB2.DirectDamage;
+                                } catch (eEdKB2) {}
+                            }
+                            if (foe.getHitpoints() <= 28 || edKB >= foe.getHitpoints() * 0.85)
+                                killFirstVeto = true;
+                        }
+                    }
+                    local highGroundDislodge = false;
+                    if (!killFirstVeto && ft.Level > myTile.Level && ::BGP.hasShield(_entity) && adjAllies <= 1)
+                    {
+                        try {
+                            local infoKB = F.assessBattle(_entity, this.getAgent());
+                            local disRes = F.canShieldDislodgeAndSeizeHighGround(_entity, myTile, ft, foe, infoKB);
+                            if (disRes.CanDislodge && (disRes.SelfClimb || disRes.AllySeize))
+                                highGroundDislodge = true;
+                        } catch (eDisKB) {}
+                    }
                     local vetoKB = false;
-                    if (cliffDrop >= 2 || weakAttackControl)
+                    if (killFirstVeto)
+                    {
+                        vetoKB = true;
+                    }
+                    else if (highGroundDislodge)
+                    {
+                        this.m.Score *= 1.45;
+                    }
+                    else if (cliffDrop >= 2 || weakAttackControl)
                     {
                         this.m.Score *= 1.35;
                     }
@@ -421,26 +467,32 @@ local F = A.Frontline;
             local info = F.assessBattle(_entity, this.getAgent());
             local myTile = _entity.getTile();
             local ap = _entity.getActionPoints();
+            local availFatOrig = _entity.getFatigueMax() - _entity.getFatigue();
             local approxApAfter = ap;
+            local approxFatAfter = availFatOrig;
             local effAtkAP = null;
+            local atkEM = F.cheapestMeleeSkill(_entity, true);
+            local moveCost = null;
             // Gen 52 Critical Fix: `this.m.TargetTile` in Vanilla `ai_engage_melee` is the multi-turn GOAL tile next to the enemy!
             // Always evaluate safety/exposure on `stopTile` (`cost.End` — the actual tile where `_entity` stops THIS TURN!),
             // never vetoing multi-turn approaches because the distant enemy formation currently surrounds the goal tile!
+            local origTargetTileID = this.m.TargetTile.ID;
             local stopTile = this.m.TargetTile;
             try {
                 local nav = ::Tactical.getNavigator();
                 local st = F.navSettings(_entity, nav);
                 if (nav.findPath(myTile, this.m.TargetTile, st, 0))
                 {
-                    local cost = nav.getCostForPath(_entity, st, ap, _entity.getFatigueMax() - _entity.getFatigue());
+                    local cost = nav.getCostForPath(_entity, st, ap, availFatOrig);
+                    moveCost = cost;
                     if (cost.Tiles > 0)
                     {
                         if (cost.End != null)
                             stopTile = cost.End;
                         approxApAfter = ap - cost.ActionPointsRequired;
-                        local atk = F.cheapestMeleeSkill(_entity, true);
-                        if (atk != null)
-                            effAtkAP = F.previewSkillCostsAfterMove(_entity, atk, cost).AP;
+                        approxFatAfter = availFatOrig - cost.FatigueRequired;
+                        if (atkEM != null)
+                            effAtkAP = F.previewSkillCostsAfterMove(_entity, atkEM, cost).AP;
                     }
                 }
                 else
@@ -453,6 +505,7 @@ local F = A.Frontline;
                 local stepCost = this.m.TargetTile.IsBadTerrain ? 3 : 2;
                 approxApAfter = ap - myTile.getDistanceTo(this.m.TargetTile) * stepCost;
             }
+            local stopContestedHG = F.isContestedForwardHighGroundForTank(_entity, stopTile, myTile);
             local veto = F.isSuicidalDiveV2(_entity, stopTile, info, approxApAfter, effAtkAP);
             // Never chase a fleeing enemy while active enemies remain, and abort mathematically unreachable map-edge pursuit in endgame!
             // Vanilla ai_engage_melee often leaves TargetActor == null while setting TargetTile, so inspect adjacent hostiles around TargetTile too.
@@ -504,8 +557,8 @@ local F = A.Frontline;
             {
                 veto = true;
             }
-            // Gen 41.2: High-ground point & refused-flank discipline on Rounds 1-2 `[hills]`.
-            if (!veto && F.isBadOpeningProtrusionOrDescent(_entity, stopTile, this.m.TargetActor, info))
+            // Gen 41.2: High-ground point & refused-flank discipline on Rounds 1-2 `[hills]` (exempt shield tank contested high-ground seizure).
+            if (!veto && !stopContestedHG && F.isBadOpeningProtrusionOrDescent(_entity, stopTile, this.m.TargetActor, info))
             {
                 veto = true;
             }
@@ -718,7 +771,7 @@ local F = A.Frontline;
                 local swAP = (sw != null && !sw.isHidden() && sw.isUsable()) ? sw.getActionPointCost() : 4;
                 if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || (approxApAfter < swAP && _entity.getCurrentProperties().getMeleeDefense() < 40)))
                     veto = true;
-                else if (exp.AdjAllies == 0 && exp.NearAllies2 == 0 && approxApAfter < swAP && exp.AdjEnemies >= 2)
+                else if (!stopContestedHG && exp.AdjAllies == 0 && exp.NearAllies2 == 0 && approxApAfter < swAP && exp.AdjEnemies >= 2)
                     veto = true;
             }
             if (veto)
@@ -727,7 +780,7 @@ local F = A.Frontline;
                 this.m.TargetActor = null;
                 this.m.Score = 0;
             }
-            else if (stopTile.ID != myTile.ID && stopTile.ID == this.m.TargetTile.ID
+            else if (stopTile.ID != myTile.ID && stopTile.ID == origTargetTileID
                 && !F.Rollout.ServerOnline && ::Autopilot.conf("bgpMicroRollout") && !_entity.getFlags().has("zombie_minion")
                 && !F.isRangedRole(_entity) && !F.isCasterRole(_entity) && _entity.getIdealRange() == 1)
             {
@@ -735,7 +788,7 @@ local F = A.Frontline;
                 // When stepping directly into 1-tile melee engagement this turn, compare Top-4 safe reachable engagement tiles
                 // using zero-mean Bellman-clean continuation rollout (Plan A + optional Plan B Coprocessor)!
                 try {
-                    local atkSk = F.cheapestMeleeSkill(_entity, true);
+                    local atkSk = atkEM != null ? atkEM : F.cheapestMeleeSkill(_entity, true);
                     if (atkSk != null && atkSk.getMaxRange() == 1)
                     {
                         local nav = ::Tactical.getNavigator();
@@ -747,12 +800,15 @@ local F = A.Frontline;
                         local seenTiles = {};
                         local engCands = [];
 
-                        local scoreEngTile = function( beh, dest, costAp, costFat, effAp, effFat ) {
+                        local scoreEngTile = function( beh, dest, cPath, effAp, effFat ) {
+                            local costAp = cPath.ActionPointsRequired;
+                            local costFat = cPath.FatigueRequired;
                             local dZoc = dest.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
                             if (!::BGP.hasShield(_entity) && dZoc > 2) return null;
                             local bestFoe = null;
                             local bestTV = -9999.0;
                             local bestSw = 0;
+                            local bestSurr = 0;
                             for (local d0 = 0; d0 < 6; ++d0)
                             {
                                 if (!dest.hasNextTile(d0)) continue;
@@ -773,7 +829,7 @@ local F = A.Frontline;
                                 tv += ::Math.max(0, surrCnt - 1) * 8.5 * flankM;
                                 local nSwHere = (ap - costAp >= effAp && availFat - costFat >= effFat) ? ::Math.min(2, ::Math.max(1, (ap - costAp) / ::Math.max(1, effAp))) : 0;
                                 if (nSwHere >= 1) tv *= 1.42;
-                                if (tv > bestTV) { bestTV = tv; bestFoe = occ; bestSw = nSwHere; }
+                                if (tv > bestTV) { bestTV = tv; bestFoe = occ; bestSw = nSwHere; bestSurr = surrCnt; }
                             }
                             if (bestFoe == null) return null;
                             local adjAllies = 0;
@@ -828,8 +884,37 @@ local F = A.Frontline;
                             }
                             if (F.FeatureSwitches.FoWParticles && !::BGP.hasShield(_entity))
                                 coordPen += 10.0 * F.fogMeleeExposureAt(_entity, dest, info);
-                            local sc = bestTV + dest.Level * 7.5 + adjAllies * 4.5 * formM - zocPen - spwPen - coordPen - costAp * 1.1 - (dest.IsBadTerrain ? 14.0 : 0.0);
-                            return { Tile = dest, Target = bestFoe, Swings = bestSw, Score = sc };
+                            local swSyn = F.evaluateTileSpearwallAndTankSynergy(_entity, dest, myTile, info, ap - costAp, availFat - costFat, cPath, atkSk, bestFoe);
+                            if (swSyn.KillZone) coordPen += 120.0;
+                            if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) coordPen += 65.0;
+                            if (swSyn.FunnelPinOnly) coordPen += 65.0;
+                            local hgBonus = swSyn.ContestedHG ? 38.0 : 0.0;
+                            local descentPen = 0.0;
+                            local bfDisarmed = false;
+                            try { bfDisarmed = bestFoe.isDisarmed() || bestFoe.getSkills().hasSkill("effects.disarmed"); } catch (eBfDis) {}
+                            if (dest.Level < myTile.Level && myTile.getDistanceTo(bestFoe.getTile()) <= 4
+                                && bestSurr <= 1 && bestFoe.getHitpoints() > 28 && bestFoe.getHitpointsPct() > 0.55
+                                && !bestFoe.isArmedWithRangedWeapon() && !bfDisarmed)
+                            {
+                                local myMskD = 60, myMdefD = 10, foeMskD = 60, foeMdefD = 10;
+                                try {
+                                    local mpD = _entity.getCurrentProperties();
+                                    myMskD = mpD.getMeleeSkill();
+                                    myMdefD = mpD.getMeleeDefense();
+                                } catch (eMyD) {}
+                                try {
+                                    local fpD = bestFoe.getCurrentProperties();
+                                    foeMskD = fpD.getMeleeSkill();
+                                    foeMdefD = fpD.getMeleeDefense();
+                                } catch (eFoeD) {}
+                                local allySurrD = ::Math.max(0, bestSurr - 1);
+                                local hcUsUp = ::Math.max(5, ::Math.min(95, myMskD + allySurrD * 5 - 10 - foeMdefD));
+                                local hcFoeDown = ::Math.max(5, ::Math.min(95, foeMskD + 10 - myMdefD));
+                                if (!((hcUsUp >= 68 && hcFoeDown <= 28) || (hcUsUp - hcFoeDown >= 35)))
+                                    descentPen = 16.0;
+                            }
+                            local sc = bestTV + hgBonus + dest.Level * 7.5 + adjAllies * 4.5 * formM - zocPen - spwPen - coordPen - descentPen - costAp * 1.1 - (dest.IsBadTerrain ? 14.0 : 0.0);
+                            return { Tile = dest, Target = bestFoe, Swings = bestSw, Score = sc, ContestedHG = swSyn.ContestedHG, KillZone = swSyn.KillZone, RescuingCrit = swSyn.RescuingCrit };
                         };
 
                         foreach (foe in info.Enemies)
@@ -850,19 +935,20 @@ local F = A.Frontline;
                                 if (!cPath.IsComplete || cPath.End == null || cPath.End.ID != dest.ID) continue;
                                 local dApAfter = ap - cPath.ActionPointsRequired;
                                 local dEff = F.previewSkillCostsAfterMove(_entity, atkSk, cPath);
+                                local isContestedHGDest = F.isContestedForwardHighGroundForTank(_entity, dest, myTile);
                                 if (dest.ID != stopTile.ID)
                                 {
                                     if (F.isSuicidalDiveV2(_entity, dest, info, dApAfter, dEff.AP)) continue;
                                     if (F.isGivingMeleeFirstStrike(_entity, dest, info, dApAfter, dEff.AP)) continue;
-                                    if (F.isBadOpeningProtrusionOrDescent(_entity, dest, foe, info)) continue;
+                                    if (!isContestedHGDest && F.isBadOpeningProtrusionOrDescent(_entity, dest, foe, info)) continue;
                                     if (F.isUphillMeleeTrap(dest, _entity, info).IsTrap) continue;
                                 }
-                                local candObj = scoreEngTile(this, dest, cPath.ActionPointsRequired, cPath.FatigueRequired, dEff.AP, dEff.Fat);
-                                if (candObj != null)
+                                local candObj = scoreEngTile(this, dest, cPath, dEff.AP, dEff.Fat);
+                                if (candObj != null && !(candObj.KillZone && !candObj.RescuingCrit))
                                     engCands.push(candObj);
                             }
                         }
-                        if (engCands.len() >= 2)
+                        if (engCands.len() >= 1)
                         {
                             engCands.sort(@(a, b) b.Score <=> a.Score);
                             local topSw = engCands[0].Swings;
@@ -871,7 +957,7 @@ local F = A.Frontline;
                             foreach (cp in engCands)
                             {
                                 if (top4.len() >= maxKE) break;
-                                if (cp.Score >= engCands[0].Score - 10.0 && (topSw == 0 || cp.Swings >= 1))
+                                if (cp.Score >= engCands[0].Score - 10.0 && (topSw == 0 || cp.Swings >= 1 || cp.ContestedHG))
                                     top4.push(cp);
                             }
                             if (top4.len() >= 2)
@@ -961,9 +1047,60 @@ local F = A.Frontline;
                                 this.m.TargetTile = bestPick.Tile;
                                 this.m.TargetActor = bestPick.Target;
                             }
+                            else if (top4.len() == 1)
+                            {
+                                this.m.TargetTile = top4[0].Tile;
+                                this.m.TargetActor = top4[0].Target;
+                            }
+                            else
+                            {
+                                this.m.TargetTile = engCands[0].Tile;
+                                this.m.TargetActor = engCands[0].Target;
+                            }
                         }
                     }
                 } catch (e) {}
+            }
+            // Gen 91 Step 0.1: Enforce Spearwall sanctuary, funnel-prey ZoC discipline, and pre-Spearwall forward screen
+            // on the final chosen stop tile (after engCands had a chance to redirect to safe flanks).
+            if (this.m.Score > 0 && this.m.TargetTile != null && !F.isRangedRole(_entity) && !F.isCasterRole(_entity))
+            {
+                local finalStop = stopTile;
+                local finalApAfter = approxApAfter;
+                local finalFatAfter = approxFatAfter;
+                local finalCost = moveCost;
+                if (this.m.TargetTile.ID != origTargetTileID)
+                {
+                    finalStop = this.m.TargetTile;
+                    try {
+                        local navF = ::Tactical.getNavigator();
+                        local stF = F.navSettings(_entity, navF);
+                        if (navF.findPath(myTile, this.m.TargetTile, stF, 0))
+                        {
+                            local cF = navF.getCostForPath(_entity, stF, ap, availFatOrig);
+                            finalCost = cF;
+                            if (cF.Tiles > 0)
+                            {
+                                if (cF.End != null)
+                                    finalStop = cF.End;
+                                finalApAfter = ap - cF.ActionPointsRequired;
+                                finalFatAfter = availFatOrig - cF.FatigueRequired;
+                            }
+                        }
+                    } catch (eFS) {}
+                }
+                if (finalStop != null && finalStop.ID != myTile.ID)
+                {
+                    local finalSyn = F.evaluateTileSpearwallAndTankSynergy(_entity, finalStop, myTile, info, finalApAfter, finalFatAfter, finalCost, atkEM, this.m.TargetActor);
+                    if ((finalSyn.KillZone && !finalSyn.RescuingCrit)
+                        || (finalSyn.FunnelPinOnly && !finalSyn.RescuingCrit)
+                        || (finalSyn.ForwardScreen && !finalSyn.HasAdjacentLethal && !finalSyn.RescuingCrit && !finalSyn.ContestedHG))
+                    {
+                        this.m.TargetTile = null;
+                        this.m.TargetActor = null;
+                        this.m.Score = 0;
+                    }
+                }
             }
         }
         return done;
@@ -1205,9 +1342,9 @@ local F = A.Frontline;
             local spwPot = F.evaluateSpearwallPotential(_entity, info);
             if (spwPot.OpenFacingHexes == 0 || spwPot.UnscreenedTotal == 0)
                 return ::Const.AI.Behavior.Score.Zero;
-            if (info.EngagedBrothers >= 1 && spwPot.UnscreenedDist2 == 0)
+            if (spwPot.LocalEngagedAllies >= 1 && spwPot.UnscreenedDist2 == 0 && spwPot.UnscreenedChargerDist3 == 0)
                 return ::Const.AI.Behavior.Score.Zero;
-            if (spwPot.UnscreenedDist2 == 0 && spwPot.UnscreenedTotal < 2)
+            if (spwPot.UnscreenedDist2 == 0 && spwPot.UnscreenedChargerDist3 == 0 && spwPot.UnscreenedTotal < 2)
                 return ::Const.AI.Behavior.Score.Zero;
         }
         return __original(_entity);
@@ -1524,6 +1661,28 @@ local F = A.Frontline;
         if (dZoc > 0) s *= 0.35;
         local info = F.assessBattle(_entity, this.getAgent());
         if (dZoc >= 2 && _entity.getMoraleState() == ::Const.MoraleState.Breaking && !info.IsCrushing) s *= 0.45;
+        local myTileSNH = _entity.getTile();
+        if (_apCost > 0 && myTileSNH != null && _tile.ID != myTileSNH.ID)
+        {
+            local rescuingCritSNH = F.isRescuingCriticallyWoundedAllyAt(_entity, _tile, info);
+            if (!rescuingCritSNH && F.isAlliedSpearwallKillZoneTile(_entity, _tile, info))
+                return 0;
+            local isImmLethSNH = false;
+            if (_target != null && _skill != null)
+            {
+                try {
+                    local hSNH = _skill.getHitchance(_target);
+                    local dSNH = _skill.getExpectedDamage(_target);
+                    if (hSNH >= 35 && (_target.getHitpoints() <= 22 || (dSNH.HitpointDamage + dSNH.DirectDamage) >= _target.getHitpoints()))
+                        isImmLethSNH = true;
+                } catch (eSNHL) {}
+            }
+            local availFatSNH = _entity.getFatigueMax() - _entity.getFatigue();
+            if (!isImmLethSNH && dZoc > 0 && F.isZoCPinOnlySpearwallFunnelPrey(_entity, _tile, myTileSNH, info, ::Math.max(0, _entity.getActionPoints() - _apCost), availFatSNH, null, _skill, _target, isImmLethSNH))
+                return 0;
+            if (!isImmLethSNH && F.isPreSpearwallForwardScreenTile(_entity, _tile, info))
+                s *= 0.20;
+        }
         local exp = F.evaluateTileExposure(_entity, _tile, info);
         local scr = F.countScreenBlockersBetween(_tile, _entity, targetTile);
         if (scr.Blockers > 0) s *= 1.18;

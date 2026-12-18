@@ -631,7 +631,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         }
                         else
                         {
-                            local freeMoveSA = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
+                            // Reforged `effects.rf_covered_by_ally` grants 1-hex `actives.rf_move_under_cover`, not free navigator walking out of ZoC.
+                            local freeMoveSA = !inZoC || sks.hasSkill("racial.pale_ghost");
                             local hasActiveStanceSA = sks.hasSkill("effects.spearwall") || sks.hasSkill("effects.shieldwall") || sks.hasSkill("effects.riposte");
                             local allowSA = freeMoveSA && !hasActiveStanceSA && !_entity.getCurrentProperties().IsRooted && destTileSA.IsEmpty;
                             if (!freeMoveSA) rejectReason = "step_origin_zoc";
@@ -649,10 +650,13 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             // Ranged anti-overrun guard: allow stepping into safe Row 2 (dAnyM == 2) when EVERY <=2 melee foe
                             // is ZoC-pinned (dFreeM > 3), lacks Footwork/Line Breaker, and destTileSA is directly behind an engaged ally!
+                            // At dmSA == 3, only count an unengaged (ezSA == 0) melee foe as a free-melee threat if it has Charge/
+                            // Line Breaker/Reach >= 2 or can actually reach an empty passable neighbor of destTileSA within AP/Fatigue.
                             if (allowSA && isRanged && !isCaster && !inZoC)
                             {
                                 local dAnyM = 99, dFreeM = 99;
                                 local dm2Unsafe = false;
+                                local navPinSA = null;
                                 foreach (efSA in info.Enemies)
                                 {
                                     if (efSA.getMoraleState() == ::Const.MoraleState.Fleeing || efSA.isArmedWithRangedWeapon()) continue;
@@ -660,7 +664,59 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     local dmSA = destTileSA.getDistanceTo(eftSA);
                                     if (dmSA < dAnyM) dAnyM = dmSA;
                                     local ezSA = eftSA.getZoneOfControlCountOtherThan(efSA.getAlliedFactions());
-                                    if (ezSA == 0 && dmSA < dFreeM) dFreeM = dmSA;
+                                    if (ezSA == 0 && dmSA <= 2)
+                                    {
+                                        if (dmSA < dFreeM) dFreeM = dmSA;
+                                    }
+                                    else if (ezSA == 0 && dmSA == 3)
+                                    {
+                                        local efSkSA = efSA.getSkills();
+                                        local dm3Threat = efSkSA.hasSkill("actives.charge")
+                                            || efSkSA.hasSkill("actives.rf_swordmaster_charge")
+                                            || efSkSA.hasSkill("actives.line_breaker")
+                                            || efSkSA.hasSkill("actives.rf_line_breaker")
+                                            || efSA.getIdealRange() >= 2;
+                                        if (!dm3Threat)
+                                        {
+                                            local efApSA = 0;
+                                            try {
+                                                efApSA = efSA.isTurnDone() ? efSA.getActionPointsMax() : efSA.getActionPoints();
+                                                if (!efSA.isTurnDone() && efSA.getCurrentProperties().IsRooted)
+                                                    efApSA = 0;
+                                            } catch (eEfAp) {
+                                                try { efApSA = efSA.getActionPoints(); } catch (eEfAp2) {}
+                                            }
+                                            if (efApSA >= 2)
+                                            {
+                                                local efFatSA = 9999;
+                                                try {
+                                                    if (F.planBUsesFatigue(efSA.getCurrentProperties()))
+                                                        efFatSA = ::Math.max(0, efSA.getFatigueMax() - efSA.getFatigue());
+                                                } catch (eEfFat) {}
+                                                for (local pdSA = 0; pdSA < 6; ++pdSA)
+                                                {
+                                                    if (!destTileSA.hasNextTile(pdSA)) continue;
+                                                    local nbSA = destTileSA.getNextTile(pdSA);
+                                                    if (!nbSA.IsEmpty || ::Math.abs(nbSA.Level - destTileSA.Level) > 1) continue;
+                                                    if (nbSA.getDistanceTo(eftSA) > 2) continue;
+                                                    try {
+                                                        if (navPinSA == null) navPinSA = ::Tactical.getNavigator();
+                                                        local navStEf = F.navSettings(efSA, navPinSA);
+                                                        if (navPinSA.findPath(eftSA, nbSA, navStEf, 0))
+                                                        {
+                                                            local cEf = navPinSA.getCostForPath(efSA, navStEf, efApSA, efFatSA);
+                                                            if (cEf != null && cEf.IsComplete && cEf.End != null && cEf.End.ID == nbSA.ID)
+                                                            {
+                                                                dm3Threat = true;
+                                                                break;
+                                                            }
+                                                        }
+                                                    } catch (ePinNav) {}
+                                                }
+                                            }
+                                        }
+                                        if (dm3Threat && dmSA < dFreeM) dFreeM = dmSA;
+                                    }
                                     if (dmSA == 2)
                                     {
                                         local efSkSA = efSA.getSkills();
@@ -1135,11 +1191,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     {
                         if (ck == "move_cover" || ck == "move_flank" || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse")
                         {
-                            local freeMove = !inZoC || sks.hasSkill("effects.rf_covered_by_ally") || sks.hasSkill("racial.pale_ghost");
+                            local coveredZoCMv = inZoC && !sks.hasSkill("racial.pale_ghost") && sks.hasSkill("effects.rf_covered_by_ally");
+                            local freeMove = !inZoC || coveredZoCMv || sks.hasSkill("racial.pale_ghost");
                             local hasActiveStanceMv = sks.hasSkill("effects.spearwall") || sks.hasSkill("effects.shieldwall") || sks.hasSkill("effects.riposte");
                             local origFire = (myTile != null && myTile.Properties != null && F.isFireTileEffect(myTile.Properties.Effect));
                             local inFireMv = origFire || (myTile != null && myTile.Properties != null && F.isMiasmaTileEffect(myTile.Properties.Effect));
                             local allowMv = freeMove && (!hasActiveStanceMv || inFireMv) && !_entity.getCurrentProperties().IsRooted && destTile.IsEmpty && destTile.ID != myTile.ID;
+                            local mcSkMv = null;
+                            if (allowMv && coveredZoCMv)
+                            {
+                                if (myTile.getDistanceTo(destTile) == 1)
+                                    mcSkMv = sks.getSkillByID("actives.rf_move_under_cover");
+                                if (mcSkMv == null || mcSkMv.isHidden() || !mcSkMv.isUsable() || !mcSkMv.isAffordable() || !mcSkMv.isUsableOn(destTile, myTile))
+                                {
+                                    allowMv = false;
+                                    rejectReason = "move_covered_zoc_unusable";
+                                }
+                            }
                             // A completed escape route from a burning tile may override positioning preferences, never movement legality.
                             local fireVulnerable = origFire && !_entity.getCurrentProperties().IsImmuneToFire;
                             local safeFireExit = fireVulnerable && F.planBFireExit(_entity, myTile, destTile);
@@ -1161,15 +1229,25 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                 && _entity.getHitpointsPct() > 0.50 && destTile.Level <= myTile.Level)
                             {
                                 local curAnyM = 99, curFreeM = 99;
+                                local hasFastRusherNear = false;
                                 foreach (efMv in info.Enemies)
                                 {
                                     if (efMv.getMoraleState() == ::Const.MoraleState.Fleeing || efMv.isArmedWithRangedWeapon()) continue;
                                     local eftMv = efMv.getTile();
                                     local dmMv = myTile.getDistanceTo(eftMv);
                                     if (dmMv < curAnyM) curAnyM = dmMv;
-                                    if (eftMv.getZoneOfControlCountOtherThan(efMv.getAlliedFactions()) == 0 && dmMv < curFreeM) curFreeM = dmMv;
+                                    if (eftMv.getZoneOfControlCountOtherThan(efMv.getAlliedFactions()) == 0)
+                                    {
+                                        if (dmMv < curFreeM) curFreeM = dmMv;
+                                        if (dmMv <= 4)
+                                        {
+                                            local efApMaxMv = 9;
+                                            try { efApMaxMv = efMv.getActionPointsMax(); } catch (eApMv) {}
+                                            if (efApMaxMv >= 10) hasFastRusherNear = true;
+                                        }
+                                    }
                                 }
-                                if (curAnyM >= 3 && curFreeM > 3)
+                                if (curAnyM >= 3 && curFreeM > 3 && !(ck == "move_retreat" && hasFastRusherNear))
                                 {
                                     local hasShotCur = F.hasRangedShotAvailable(_entity, info.Enemies);
                                     local starvesRel = false;
@@ -1223,7 +1301,10 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                             isRow2Adv = true;
                                     }
                                     if ((hasShotCur && !isRow2Adv) || starvesRel)
+                                    {
                                         allowMv = false;
+                                        rejectReason = "ranged_anti_wander_guard";
+                                    }
                                 }
                             }
                             // Strict enemy corpse-threat guard: only execute `move_occupy_corpse` when the tile holds
@@ -1252,6 +1333,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             }
                             if (allowMv)
                             {
+                                if (coveredZoCMv && mcSkMv != null)
+                                {
+                                    this.m.IsPlanBAtomic = true;
+                                    this.m.Mode = "planb_skill_target";
+                                    this.m.Skill = mcSkMv;
+                                    this.m.TargetTile = destTile;
+                                    return 5800.0;
+                                }
                                 this.m.IsPlanBAtomic = true;
                                 this.m.Mode = "planb_cover_pull";
                                 this.m.TargetTile = destTile;

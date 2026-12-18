@@ -3,7 +3,7 @@
 use super::actions::{SM_STANCE_HALF_SWORD, SM_STANCE_MEISTERHAU, SM_STANCE_REVERSE_GRIP};
 use crate::combat::{
     AttackProfile, apply_fly_swarm_action_fatigue, calc_hitchance, clear_cover_ally_link,
-    execute_attack, on_actor_used_active_skill, validate_cover_ally_links,
+    execute_attack, expected_damage_against, on_actor_used_active_skill, validate_cover_ally_links,
 };
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::state::*;
@@ -526,6 +526,303 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
         let _ = execute_attack(b, uid, ti, &p);
     }
     true
+}
+
+/// Evaluate Tier 5 Shield Knock-Back Dislodge & High-Ground Seizure from `atk_tile`
+/// against uphill melee enemy `foe_uid`, enforcing strict mutual-exclusion boundaries
+/// against Tiers 1-4 (`Kill First > Push`, ranged/caster pin, soft outclassed target,
+/// endgame mop-up, and surround preservation).
+/// Returns `(can_dislodge, self_can_climb_after, ally_seizes_before_enemy)`.
+pub fn eval_shield_uphill_dislodge_and_seize_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    atk_tile: i16,
+    ap_at_tile: i16,
+    fat_used_to_tile: i16,
+    foe_uid: usize,
+    n_active_foes: usize,
+    overwhelming_mopup: bool,
+) -> (bool, bool, bool) {
+    if uid >= b.n_actors
+        || foe_uid >= b.n_actors
+        || atk_tile < 0
+        || (atk_tile as usize) >= b.map.n_tiles
+    {
+        return (false, false, false);
+    }
+    let a = &b.actors[uid];
+    let ea = &b.actors[foe_uid];
+    if !a.alive() || !ea.alive() || ea.side == a.side || ea.tile < 0 || (ea.tile as usize) >= b.map.n_tiles {
+        return (false, false, false);
+    }
+    let side = a.side;
+    let hill_t = ea.tile;
+    let hill_lvl = b.map.levels[hill_t as usize];
+    let atk_lvl = b.map.levels[atk_tile as usize];
+
+    // 1. Tier 4 Endgame Mop-up: kill directly, never push.
+    if overwhelming_mopup || n_active_foes <= 2 {
+        return (false, false, false);
+    }
+    // 2. Tier 1 Ranged / Caster / Non-ZoC: keep pinned in ZoC, never push.
+    if ea.is_ranged() || (ea.flags & FL_HVT_CASTER) != 0 || ea.is_chief() || !ea.has_zoc() {
+        return (false, false, false);
+    }
+    // 3. Fleeing / Stunned / Multi-Ally Surround: never free fleeing foes or break >=2-ally surround.
+    let mut ally_surr_ea = 0i32;
+    for d0 in 0..6 {
+        let nb = b.map.neighbors[hill_t as usize][d0];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - hill_lvl).abs() <= 1 {
+            let au = b.occ_actor[nb as usize] as usize;
+            if au != uid {
+                let al = &b.actors[au];
+                if al.alive() && !al.non_combatant() && al.side == side && al.has_zoc() {
+                    ally_surr_ea += 1;
+                }
+            }
+        }
+    }
+    if ea.morale == MORALE_FLEEING || ea.is_stunned() || ally_surr_ea >= 2 {
+        return (false, false, false);
+    }
+    // 4. Tier 2 Kill-First Priority: direct kill beats dislodging.
+    if ea.hp <= 28 || ea.hp_pct() <= 0.35 {
+        return (false, false, false);
+    }
+    let pri = AttackProfile::primary_of(a);
+    let pri_eff_fat = if pri.fat_is_final {
+        pri.fat_cost
+    } else {
+        a.active_skill_fat_cost(pri.fat_cost)
+    };
+    let n_swings: i32 = if a.disarm_turns == 0
+        && !pri.is_ranged
+        && 1 >= pri.min_r
+        && 1 <= pri.max_r
+        && pri.ap_cost > 0
+    {
+        let by_ap = (ap_at_tile / pri.ap_cost).clamp(0, 2) as i32;
+        let mut sw = 0i32;
+        for k in 1..=by_ap {
+            if a.can_afford_skill_fat(fat_used_to_tile + pri_eff_fat * (k as i16)) {
+                sw = k;
+            }
+        }
+        sw
+    } else {
+        0
+    };
+    let exp_hp_1 = if n_swings >= 1 {
+        expected_damage_against(b, uid, foe_uid, &pri).0 * 0.88
+    } else {
+        0.0
+    };
+    if n_swings >= 1 && exp_hp_1 * (n_swings as f32) >= (ea.hp as f32) * 0.85 {
+        return (false, false, false);
+    }
+    // 5. Tier 3 Outclassed Soft Target: attack soft outclassed foes instead of pushing.
+    let hc_us_up = (a.effective_msk() + pri.hit_bonus + ally_surr_ea * 5 - 10 - ea.effective_mdef(0)).clamp(5, 95);
+    let hc_foe_down = (ea.effective_msk() + AttackProfile::primary_of(ea).hit_bonus + 10 - a.effective_mdef(0)).clamp(5, 95);
+    let outclassed = (hc_us_up >= 68 && hc_foe_down <= 28) || (hc_us_up - hc_foe_down >= 35);
+    if outclassed
+        && n_swings >= 1
+        && (ea.hp <= 45 || ea.body_arm <= 50 || exp_hp_1 * (n_swings as f32) >= (ea.hp as f32) * 0.50)
+    {
+        return (false, false, false);
+    }
+
+    // Dislodge Legality & Hit-Chance Gate
+    if !a.has_shield() || a.is_ranged() || a.is_chief() {
+        return (false, false, false);
+    }
+    let kb_slot_opt = a.find_skill_slot_idx(SSID_KNOCK_BACK);
+    let has_kb = ((a.skills & SK_KNOCK_BACK) != 0 || kb_slot_opt.is_some())
+        && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || kb_slot_opt.is_some())
+        && !a.is_live_slot_root_unusable(SSID_KNOCK_BACK);
+    if !has_kb {
+        return (false, false, false);
+    }
+    if atk_tile == a.tile && !b.is_root_skill_target_ok(uid, kb_slot_opt, SSID_KNOCK_BACK, foe_uid) {
+        return (false, false, false);
+    }
+    if b.map.tile_dist(atk_tile, hill_t) != 1 || hill_lvl != atk_lvl + 1 {
+        return (false, false, false);
+    }
+    if (ea.flags & FL_IMM_KB) != 0
+        || ea.is_rooted()
+        || (ea.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
+        || ((ea.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && ea.uc_mummy_wraps_intact())
+    {
+        return (false, false, false);
+    }
+    let (kb_ap, kb_fat) = a.slot_ap_fat(SSID_KNOCK_BACK, 4, 20);
+    if ap_at_tile < kb_ap || !a.can_afford_skill_fat(fat_used_to_tile + kb_fat) {
+        return (false, false, false);
+    }
+    let push_t = find_knockback_dest(b, atk_tile, hill_t);
+    if push_t < 0 || b.map.levels[push_t as usize] >= hill_lvl {
+        return (false, false, false);
+    }
+    let pt_lvl = b.map.levels[push_t as usize];
+    for d0 in 0..6 {
+        let nb = b.map.neighbors[push_t as usize][d0];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - pt_lvl).abs() <= 1 {
+            let au = b.occ_actor[nb as usize] as usize;
+            if au != uid {
+                let al = &b.actors[au];
+                if al.alive()
+                    && !al.non_combatant()
+                    && al.side == side
+                    && (al.is_ranged() || al.is_chief() || al.hp_pct() <= 0.40)
+                {
+                    return (false, false, false);
+                }
+            }
+        }
+    }
+    let kb_hit_bonus = kb_slot_opt
+        .and_then(|si| {
+            let sl = a.skill_slots[si];
+            if sl.hit_bonus != 0 { Some(sl.hit_bonus as i32) } else { None }
+        })
+        .unwrap_or(25);
+    let hc_kb = (a.effective_msk() + kb_hit_bonus + ally_surr_ea * 5 - 10 - ea.effective_mdef(0)).clamp(5, 95);
+    if hc_kb < 60 {
+        return (false, false, false);
+    }
+
+    // High-Ground Seizure Gate (1): Can `uid` climb vacated `hill_t` immediately after Knock Back?
+    let mut other_hostile_zoc_at_atk = false;
+    for d0 in 0..6 {
+        let nb = b.map.neighbors[atk_tile as usize][d0];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - atk_lvl).abs() <= 1 {
+            let ou = b.occ_actor[nb as usize] as usize;
+            if ou != foe_uid {
+                let oa = &b.actors[ou];
+                if oa.alive() && oa.side != side && oa.has_zoc() {
+                    other_hostile_zoc_at_atk = true;
+                    break;
+                }
+            }
+        }
+    }
+    let (climb_ap, climb_fat) = a.step_ap_fat(b.map.movement_key(hill_t as usize), hill_lvl - atk_lvl);
+    let self_can_climb_after = !other_hostile_zoc_at_atk
+        && !a.is_rooted()
+        && (a.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) == 0
+        && (ap_at_tile - kb_ap) >= climb_ap
+        && a.can_afford_skill_fat(fat_used_to_tile + kb_fat + climb_fat);
+
+    // High-Ground Seizure Gate (2): Does an unacted melee ally seize vacated `hill_t` before any enemy?
+    let mut order = [0usize; MAX_ACTORS];
+    let mut n_ord = 0usize;
+    let mut seen = [false; MAX_ACTORS];
+    if b.tq_head < b.tq_tail {
+        for qi in b.tq_head..b.tq_tail {
+            let u = b.turn_queue[qi] as usize;
+            if u < b.n_actors && u != uid && !seen[u] && b.actors[u].alive() && !b.actors[u].non_combatant() {
+                seen[u] = true;
+                if n_ord < MAX_ACTORS {
+                    order[n_ord] = u;
+                    n_ord += 1;
+                }
+            }
+        }
+    } else {
+        for u in 0..b.n_actors {
+            if u != uid && b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].is_turn_done == 0 {
+                if n_ord < MAX_ACTORS {
+                    order[n_ord] = u;
+                    n_ord += 1;
+                }
+            }
+        }
+        order[..n_ord].sort_by(|&i, &j| {
+            b.actors[j]
+                .effective_initiative()
+                .total_cmp(&b.actors[i].effective_initiative())
+                .then_with(|| i.cmp(&j))
+        });
+    }
+
+    // Check hostile ZoC on `tile` for an actor of `unit_side` after `uid -> atk_tile` and `foe_uid: hill_t -> push_t`.
+    let post_push_has_hostile_zoc = |tile: i16, unit_side: u8| -> bool {
+        let t_lvl = b.map.levels[tile as usize];
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[tile as usize][d0];
+            if nb < 0 || (b.map.levels[nb as usize] - t_lvl).abs() > 1 {
+                continue;
+            }
+            if unit_side == side {
+                if nb == push_t {
+                    return true; // `ea` (`has_zoc() == true`) is now at `push_t`.
+                }
+                if nb == hill_t {
+                    continue; // `hill_t` is now vacated.
+                }
+                let oid = b.occ_actor[nb as usize];
+                if oid >= 0 {
+                    let ou = oid as usize;
+                    if ou != foe_uid && b.actors[ou].side != side && b.actors[ou].has_zoc() {
+                        return true;
+                    }
+                }
+            } else {
+                if nb == atk_tile && a.has_zoc() {
+                    return true;
+                }
+                let oid = b.occ_actor[nb as usize];
+                if oid >= 0 {
+                    let ou = oid as usize;
+                    if ou != uid && b.actors[ou].side == side && b.actors[ou].has_zoc() {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    };
+
+    let mut best_ally_rank: Option<usize> = None;
+    let mut best_foe_rank: Option<usize> = None;
+    for (rank, &u) in order[..n_ord].iter().enumerate() {
+        let ac = &b.actors[u];
+        if ac.is_turn_done != 0 || ac.is_stunned() || ac.is_rooted() || ac.morale == MORALE_FLEEING || ac.tile < 0 {
+            continue;
+        }
+        if ac.side == side {
+            if best_ally_rank.is_none()
+                && rank < 4
+                && !ac.is_ranged()
+                && !ac.is_chief()
+                && (ac.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) == 0
+                && !post_push_has_hostile_zoc(ac.tile, side)
+            {
+                let dist = b.map.tile_dist(ac.tile, hill_t);
+                if dist <= 3 && ac.ap >= (dist as i16) * 2 + 1 {
+                    best_ally_rank = Some(rank);
+                }
+            }
+        } else if best_foe_rank.is_none() {
+            if u == foe_uid {
+                if !post_push_has_hostile_zoc(push_t, ac.side)
+                    && (hill_lvl - pt_lvl).abs() <= 1
+                    && ac.ap >= 3
+                {
+                    best_foe_rank = Some(rank);
+                }
+            } else if !post_push_has_hostile_zoc(ac.tile, ac.side) {
+                let dist = b.map.tile_dist(ac.tile, hill_t);
+                if dist <= 3 && ac.ap >= (dist as i16) * 2 + 1 {
+                    best_foe_rank = Some(rank);
+                }
+            }
+        }
+    }
+    let ally_seizes_before_enemy =
+        best_ally_rank.is_some_and(|ar| best_foe_rank.map_or(true, |fr| ar < fr));
+
+    (true, self_can_climb_after, ally_seizes_before_enemy)
 }
 
 /// Reforged Swordmaster stance toggle (`1=Half-Swording`, `2=Reverse-Grip`, `3=Meisterhau`; 3 AP / 1 Fat).

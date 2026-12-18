@@ -51,6 +51,7 @@ mod orders;
 mod playout;
 mod regime;
 mod special;
+pub mod spearwall;
 mod support;
 mod tactics;
 mod threat;
@@ -58,10 +59,10 @@ mod threat;
 pub use actions::*;
 pub use candidates::{generate_candidates_rs, generate_candidates_unpruned_rs, generate_enemy_min_cands_rs};
 pub use control::{
-    best_pre_rally_step_tile, execute_break_free_rs, execute_hold_steady_rs,
-    execute_hook_shield_rs, execute_line_breaker_rs, execute_sm_stance_rs, execute_sm_tackle_rs,
-    find_knockback_dest, has_adjacent_hostile_within_lvl1, has_linked_shieldwall,
-    has_usable_ammo, has_valid_knockback_dest, is_ranged_ammo_depleted,
+    best_pre_rally_step_tile, eval_shield_uphill_dislodge_and_seize_rs, execute_break_free_rs,
+    execute_hold_steady_rs, execute_hook_shield_rs, execute_line_breaker_rs, execute_sm_stance_rs,
+    execute_sm_tackle_rs, find_knockback_dest, has_adjacent_hostile_within_lvl1,
+    has_linked_shieldwall, has_usable_ammo, has_valid_knockback_dest, is_ranged_ammo_depleted,
 };
 pub use crusader::execute_crusader_skill_rs;
 pub use defense::{
@@ -105,6 +106,7 @@ pub use special::{
     execute_rf_wail_rs, execute_schrat_small_root_rs, execute_uc_blood_flight_rs,
     execute_vampire_bite_rs,
 };
+pub use spearwall::*;
 pub use support::{
     execute_ally_rescue_rs, execute_cover_ally_rs, execute_throw_bomb_bag_rs,
     execute_throw_bomb_rs, execute_throw_bomb_slot_rs, execute_unleash_pet_rs,

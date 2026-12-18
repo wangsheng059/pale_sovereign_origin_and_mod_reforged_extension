@@ -823,7 +823,7 @@ pub(super) fn add_control_actions(
     // Push (`kind=9`): iterate EVERY concrete push slot (`pummel`, `repel`, `knock_back`, `rf_swordmaster_kick`)
     // independently so each slot uses its exact AP/Fat, range, target legality mask, and returned `skill_id`!
     // For shield `knock_back`, prevent meaningless pushes that break allied surrounds or waste AP in endgame mop-up.
-    let eval_shield_knockback = |e: &FlatActor, is_kick: bool| -> (bool, f32) {
+    let eval_shield_knockback = |fi: usize, e: &FlatActor, is_kick: bool| -> (bool, f32, bool) {
         let on_hg = b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize];
         let has_stance = (e.effects & (EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
         let has_spear_or_riposte = (e.effects & (EFF_SPEARWALL | EFF_RIPOSTE)) != 0;
@@ -871,13 +871,33 @@ pub(super) fn add_control_actions(
             }
         }
         let emergency_self = a.hp_pct() <= 0.45 || (my_zoc >= 3 && a.hp_pct() <= 0.65);
-        let s = enemy_threat_score(e)
+        let mut s = enemy_threat_score(e)
             + if on_hg { 45.0 } else { 0.0 }
             + if cliff_drop >= 2 { 55.0 } else { 0.0 }
             + if peels_fragile { 40.0 } else { 0.0 }
             + if has_stance { 35.0 } else { 0.0 };
-        if e.is_ranged() {
-            return (false, s);
+        if e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 || e.is_chief() {
+            return (false, s, false);
+        }
+        let (kb_dislodge, kb_self_climb, kb_ally_seize) = if !is_kick {
+            crate::policy::eval_shield_uphill_dislodge_and_seize_rs(
+                b,
+                uid,
+                a.tile,
+                a.ap,
+                0,
+                fi,
+                n_active_foes,
+                overwhelming_mopup,
+            )
+        } else {
+            (false, false, false)
+        };
+        let is_hg_seize = kb_dislodge && (kb_self_climb || kb_ally_seize);
+        if kb_dislodge && kb_self_climb {
+            s += 36.0;
+        } else if kb_dislodge && kb_ally_seize {
+            s += 24.0;
         }
         let stance_val = has_spear_or_riposte
             || ((e.effects & EFF_SHIELDWALL) != 0
@@ -891,13 +911,14 @@ pub(super) fn add_control_actions(
             && push_t >= 0
             && zoc_count_at(b, push_t, e.side) == 0;
         let keep_normal = on_hg
+            || is_hg_seize
             || cliff_drop >= 2
             || peels_fragile
             || stance_val
             || (emergency_self && adj_allies_on_foe <= 1)
             || (is_kick && !overwhelming_mopup && adj_allies_on_foe <= 1)
             || tempo_delay_1v1;
-        (keep_normal, s)
+        (keep_normal, s, is_hg_seize)
     };
     let (kb_slots, n_kb_slots) = a.matching_skill_slot_indices(&[SSID_PUMMEL, SSID_REPEL, SSID_KNOCK_BACK]);
     if n_kb_slots > 0 {
@@ -915,6 +936,7 @@ pub(super) fn add_control_actions(
             let def_r = if kb_ssid == SSID_REPEL { 2 } else { 1 };
             let (kb_rmin_c, kb_rmax_c) = a.slot_range_by_idx(si, def_r, def_r);
             if kb_weapon_ok && pummel_root_ok && sh_ok && a.ap >= kb_ap_c && a.can_afford_skill_fat(kb_fat_c) {
+                let mut seize_items: Vec<(f32, i16)> = Vec::new();
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 let mut low_items: Vec<(f32, i16)> = Vec::new();
                 let mut wide_items: Vec<(f32, i16)> = Vec::new();
@@ -971,13 +993,18 @@ pub(super) fn add_control_actions(
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                         && has_valid_knockback_dest(b, a.tile, e.tile)
                     {
-                        let (keep_kb, s) = eval_shield_knockback(e, is_kick);
-                        if keep_kb {
+                        let (keep_kb, s, is_hg_seize) = eval_shield_knockback(fi, e, is_kick);
+                        if is_hg_seize {
+                            seize_items.push((s, fi as i16));
+                        } else if keep_kb {
                             items.push((s, fi as i16));
                         } else if is_unpruned_audit {
                             wide_items.push((s, fi as i16));
                         }
                     }
+                }
+                if !seize_items.is_empty() {
+                    push_top_targets_slot(alts, &mut seize_items, tgt_cap, 9, si as i8, a.tile, 94, 4);
                 }
                 push_top_targets_slot(alts, &mut items, tgt_cap, 9, si as i8, a.tile, 87, 10);
                 if !low_items.is_empty() {
@@ -1023,6 +1050,7 @@ pub(super) fn add_control_actions(
             && (kb_ssid != SSID_KNOCK_BACK || a.has_shield() || has_sm_kick)
             && a.ap >= kb_ap_c && a.can_afford_skill_fat(kb_fat_c)
         {
+            let mut seize_items: Vec<(f32, i16)> = Vec::new();
             let mut items: Vec<(f32, i16)> = Vec::new();
             let mut low_items: Vec<(f32, i16)> = Vec::new();
             let mut wide_items: Vec<(f32, i16)> = Vec::new();
@@ -1077,13 +1105,18 @@ pub(super) fn add_control_actions(
                     && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     && has_valid_knockback_dest(b, a.tile, e.tile)
                 {
-                    let (keep_kb, s) = eval_shield_knockback(e, has_sm_kick);
-                    if keep_kb {
+                    let (keep_kb, s, is_hg_seize) = eval_shield_knockback(fi, e, has_sm_kick);
+                    if is_hg_seize {
+                        seize_items.push((s, fi as i16));
+                    } else if keep_kb {
                         items.push((s, fi as i16));
                     } else if is_unpruned_audit {
                         wide_items.push((s, fi as i16));
                     }
                 }
+            }
+            if !seize_items.is_empty() {
+                push_top_targets(alts, &mut seize_items, tgt_cap, 9, a.tile, 94, 4);
             }
             push_top_targets(alts, &mut items, tgt_cap, 9, a.tile, 87, 10);
             if !low_items.is_empty() {

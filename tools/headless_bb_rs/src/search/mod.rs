@@ -1,0 +1,20 @@
+//! 24-Core Rayon Parallel Belief-State IS-MCTS, Synchronized CRN Evaluators,
+//! and Strictly-Public Perspective-Symmetric Entity-Graph Feature Extraction for RTX 4090 Training.
+
+mod afterstate;
+mod board_features;
+mod cand_features;
+mod compact;
+mod config;
+mod tree;
+
+pub use afterstate::*;
+pub use board_features::*;
+pub use cand_features::*;
+pub use compact::*;
+pub use config::*;
+pub use tree::*;
+
+#[cfg(test)]
+pub(crate) use board_features::battle_has_corpse_mechanics;
+pub(crate) use tree::MIN_EB_PAIRS;

@@ -146,6 +146,8 @@ foreach (_k, _v in {
         local myTile = _actor.getTile();
         if (_destTile.ID == myTile.ID || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
             return false;
+        if (this.isContestedForwardHighGroundForTank(_actor, _destTile, myTile))
+            return false;
         local reqAP = _effAtkAP != null ? _effAtkAP : 4;
         if (_effAtkAP == null)
         {
@@ -207,7 +209,8 @@ foreach (_k, _v in {
             // Gen 41.2: Never break Hold on R1-R2 for a flat-ground wing lunge that protrudes ahead of our high-ground anchor,
             // or for walking DOWN off high ground against an unengaged non-lethal enemy!
             local plan = this.findSameTurnStrikePlan(_actor, info.Enemies);
-            if (plan != null && !this.isBadOpeningProtrusionOrDescent(_actor, plan.Tile, plan.Enemy, info))
+            if (plan != null && (!this.isBadOpeningProtrusionOrDescent(_actor, plan.Tile, plan.Enemy, info)
+                || this.isContestedForwardHighGroundForTank(_actor, plan.Tile, _actor.getTile())))
                 return { Hold = false, Info = info, StrikePlan = plan };
             if (::BGP.hasShield(_actor) && !_actor.getSkills().hasSkill("effects.spearwall")
                 && info.FrontlineMinDist <= 4
@@ -219,15 +222,153 @@ foreach (_k, _v in {
                 {
                     local spwPot = this.evaluateSpearwallPotential(_actor, info);
                     if (spwPot.OpenFacingHexes >= 1 && spwPot.UnscreenedTotal >= 2
-                        && (info.EngagedBrothers == 0 || spwPot.UnscreenedDist2 >= 1))
+                        && (spwPot.LocalEngagedAllies == 0 || spwPot.UnscreenedDist2 >= 1 || spwPot.UnscreenedChargerDist3 >= 1))
                         return { Hold = false, Info = info, StrikePlan = null };
                 }
             }
+            if (this.isShieldAntiLagR1(_actor, info)
+                && !this.isFlatRetreatKiteR1Active(info) && !this.isOpeningFallbackActiveFor(_actor, info))
+                return { Hold = false, Info = info, StrikePlan = null };
             return { Hold = true, Info = info, StrikePlan = null };
         }
         if (info.EngagedBrothers > 0 || info.FrontlineMinDist <= 2)
             return { Hold = false, Info = info, StrikePlan = null };
         return { Hold = true, Info = info, StrikePlan = null };
+    },
+
+    // Gen 91 Step 0.1: True iff _actor is a high-MDef healthy shielded main tank stepping uphill
+    // onto forward high ground (1..2 enemy ZoC) higher than at least one adjacent melee enemy.
+    function isContestedForwardHighGroundForTank( _actor, _destTile, _myTile = null )
+    {
+        if (_actor == null || _destTile == null)
+            return false;
+        if (!::BGP.hasShield(_actor) || this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return false;
+        local mdef = 0;
+        try { mdef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD) {}
+        if (mdef < 30 || _actor.getHitpointsPct() < 0.72)
+            return false;
+        local myTile = _myTile != null ? _myTile : _actor.getTile();
+        if (myTile == null || _destTile.Level <= myTile.Level)
+            return false;
+        local dZoc = _destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+        if (dZoc < 1 || dZoc > 2)
+            return false;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!_destTile.hasNextTile(d)) continue;
+            local nt = _destTile.getNextTile(d);
+            if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - _destTile.Level) > 1) continue;
+            local occ = nt.getEntity();
+            if (occ != null && !::MSU.isNull(occ) && occ.isAlive() && !occ.isDying()
+                && !occ.isAlliedWith(_actor) && occ.getMoraleState() != ::Const.MoraleState.Fleeing
+                && !this.isRangedRole(occ) && _destTile.Level > nt.Level)
+                return true;
+        }
+        return false;
+    },
+
+    // Gen 91 Step 0.1: Suppress passive R1 opener Wait for a high-MDef shield tank when enemies are within <= 4 hexes
+    // and a nearby unshielded melee striker already waited or out-initiatives the tank (unless yielding for Spearwall).
+    function isShieldAntiLagR1( _actor, _info )
+    {
+        if (_actor == null || _info == null || ::Time.getRound() != 1)
+            return false;
+        local myTile = _actor.getTile();
+        if (myTile == null || myTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
+            return false;
+        if (!::BGP.hasShield(_actor) || this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return false;
+        local mdef = 0;
+        local myInit = 0;
+        try { mdef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD) {}
+        try { myInit = _actor.getInitiative(); } catch (eIn) {}
+        if (mdef < 30 || _actor.getHitpointsPct() < 0.72)
+            return false;
+        local hasNearEnemy = false;
+        foreach (foe in _info.Enemies)
+        {
+            if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (myTile.getDistanceTo(foe.getTile()) <= 4)
+            {
+                hasNearEnemy = true;
+                break;
+            }
+        }
+        if (!hasNearEnemy)
+            return false;
+        if (this.hasPreSpearwallYieldAlly(_actor, _info))
+            return false;
+        local myID = _actor.getID();
+        foreach (al in _info.Brothers)
+        {
+            if (!this.isLivePlacedActor(al) || al.getID() == myID || al.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            if (::BGP.hasShield(al) || this.isRangedRole(al) || this.isCasterRole(al))
+                continue;
+            if (myTile.getDistanceTo(al.getTile()) > 3)
+                continue;
+            local alInit = 0;
+            try { alInit = al.getInitiative(); } catch (eAI) {}
+            if (al.isWaitActionSpent() || alInit > myInit + 10)
+                return true;
+        }
+        return false;
+    },
+
+    // Compute true walk+strike reach of an unacted / pre-slot enemy melee unit against _targetTile.
+    function canEnemyMeleeThreatenTile( _foe, _targetTile )
+    {
+        if (!this.isLivePlacedActor(_foe) || _targetTile == null)
+            return false;
+        if (_foe.getMoraleState() == ::Const.MoraleState.Fleeing || _foe.getCurrentProperties().IsStunned)
+            return false;
+        if (_foe.isArmedWithRangedWeapon())
+        {
+            local w = _foe.getMainhandItem();
+            if (w != null && !w.isItemType(::Const.Items.ItemType.Ammo))
+                return false;
+        }
+        local fSkills = _foe.getSkills();
+        if (fSkills.hasSkill("actives.raise_undead") || fSkills.hasSkill("actives.root") || fSkills.hasSkill("actives.hex"))
+            return false;
+        local isDisarmed = false;
+        try { isDisarmed = _foe.isDisarmed() || fSkills.hasSkill("effects.disarmed"); } catch (eDis) {}
+        if (isDisarmed)
+            return false;
+        local ft = _foe.getTile();
+        if (ft == null)
+            return false;
+        local d = ft.getDistanceTo(_targetTile);
+        local foeProf = this.getUnitDynamicProfile(_foe);
+        local fAtk = this.cheapestMeleeSkill(_foe, true);
+        local foeReach = ::Math.max(1, ::Math.max(_foe.getIdealRange(), foeProf.MaxMeleeReach));
+        if (fAtk != null && fAtk.getMaxRange() > foeReach)
+            foeReach = fAtk.getMaxRange();
+        if (fSkills.hasSkill("actives.hook") || fSkills.hasSkill("actives.repel"))
+            foeReach = ::Math.max(2, foeReach);
+        if (d <= foeReach && ::Math.abs(_targetTile.Level - ft.Level) <= 1)
+            return true;
+        if (_foe.getCurrentProperties().IsRooted)
+            return false;
+        local foeAP = _foe.getActionPoints();
+        local foeAtkAP = (fAtk != null) ? ::Math.max(3, fAtk.getActionPointCost()) : ::Math.max(4, foeProf.PrimaryMeleeAP);
+        local hasCharge = fSkills.hasSkill("actives.charge") && foeAP >= 5;
+        local hasVA = fSkills.hasSkill("perk.rf_vigorous_assault");
+        local foeZoc = ft.getZoneOfControlCountOtherThan(_foe.getAlliedFactions());
+        if (foeZoc == 0)
+        {
+            local walkSteps = ::Math.floor(::Math.max(0, foeAP - foeAtkAP) / 2.0).tointeger();
+            local trueReach = walkSteps + foeReach + (hasCharge ? 1 : 0) + (hasVA && foeAtkAP <= 4 && foeAP >= 9 ? 1 : 0);
+            return d <= trueReach;
+        }
+        if (fSkills.hasSkill("actives.footwork") && foeAP >= foeAtkAP + 3)
+        {
+            local fwSteps = ::Math.floor(::Math.max(0, foeAP - 3 - foeAtkAP) / 2.0).tointeger();
+            return d <= (fwSteps + foeReach);
+        }
+        return false;
     },
 
     function hasUnactedShieldAlly( _actor, _info )
@@ -481,11 +622,345 @@ foreach (_k, _v in {
         return false;
     },
 
+    // Tier 5: Shieldbearer Knock-Back Dislodge & High-Ground Seizure with strict Kill-First > Push boundaries.
+    function canShieldDislodgeAndSeizeHighGround( _actor, _destTile, _hillTile, _occ, _info )
+    {
+        local noRes = { CanDislodge = false, SelfClimb = false, AllySeize = false };
+        if (_actor == null || _destTile == null || _hillTile == null || _occ == null || _info == null)
+            return noRes;
+
+        // Tier 4 endgame mop-up mutual exclusion.
+        if (_info.IsCrushing || _info.ActiveEnemies <= 2)
+            return noRes;
+
+        // Dislodge role and geometry legality.
+        if (!::BGP.hasShield(_actor) || this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return noRes;
+        if (_destTile.getDistanceTo(_hillTile) != 1 || _hillTile.Level != _destTile.Level + 1)
+            return noRes;
+
+        local mySkills = _actor.getSkills();
+        local kbSk = mySkills.getSkillByID("actives.knock_back");
+        if (kbSk == null || kbSk.isHidden() || !kbSk.isUsable())
+            return noRes;
+
+        // Tier 1 ranged / caster mutual exclusion.
+        local occSkills = _occ.getSkills();
+        if (_occ.isArmedWithRangedWeapon()
+            || occSkills.hasSkill("actives.raise_undead") || occSkills.hasSkill("actives.horror")
+            || occSkills.hasSkill("actives.miasma") || occSkills.hasSkill("actives.hex")
+            || occSkills.hasSkill("actives.root") || occSkills.hasSkill("actives.sleep"))
+            return noRes;
+
+        // Fleeing, stunned, immune, rooted, or Indomitable checks.
+        local fCp = _occ.getCurrentProperties();
+        if (_occ.getMoraleState() == ::Const.MoraleState.Fleeing || fCp.IsStunned)
+            return noRes;
+        local isImmKB = false;
+        local isOccRooted = false;
+        try { isImmKB = fCp.IsImmuneToKnockBackAndGrab; } catch (eImmKB) {}
+        try { isOccRooted = fCp.IsRooted; } catch (eOccRt) {}
+        if (isImmKB || isOccRooted || occSkills.hasSkill("effects.indomitable"))
+            return noRes;
+
+        // Multi-ally surround mutual exclusion (other living allies adjacent to _hillTile within |deltaLvl| <= 1).
+        local allySurr = 0;
+        for (local da = 0; da < 6; ++da)
+        {
+            if (!_hillTile.hasNextTile(da)) continue;
+            local at = _hillTile.getNextTile(da);
+            if (!at.IsOccupiedByActor || ::Math.abs(at.Level - _hillTile.Level) > 1) continue;
+            local ae = at.getEntity();
+            if (ae != null && !::MSU.isNull(ae) && ae.isAlive() && !ae.isDying()
+                && ae.isAlliedWith(_actor) && ae.getID() != _actor.getID())
+                ++allySurr;
+        }
+        if (allySurr >= 2)
+            return noRes;
+
+        // Estimate remaining AP and fatigue headroom at _destTile.
+        local myTile = _actor.getTile();
+        local estMoveAp = (myTile == null || myTile.ID == _destTile.ID) ? 0
+            : (myTile.getDistanceTo(_destTile) * 2 + ::Math.max(0, _destTile.Level - myTile.Level));
+        local apAtDest = _actor.getActionPoints() - estMoveAp;
+        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        local kbAp = 4;
+        local kbFat = 15;
+        try { kbAp = kbSk.getActionPointCost(); } catch (eKbAp) {}
+        try { kbFat = kbSk.getFatigueCost(); } catch (eKbFat) {}
+        if (apAtDest < kbAp || availFat < kbFat)
+            return noRes;
+
+        // Tier 2 Kill-First mutual exclusion (always kill directly rather than pushing).
+        local occHp = _occ.getHitpoints();
+        local occHpPct = 1.0;
+        try { occHpPct = _occ.getHitpointsPct(); } catch (eOccPct) {}
+        if (occHp <= 28 || occHpPct <= 0.35)
+            return noRes;
+
+        local atk = null;
+        try { atk = this.cheapestMeleeSkill(_actor, true); } catch (eAtkD) {}
+        local nSwings = 0;
+        local expDmg1 = 0.0;
+        if (atk != null)
+        {
+            local atkAp = ::Math.max(1, atk.getActionPointCost());
+            local atkFat = 0;
+            try { atkFat = atk.getFatigueCost(); } catch (eAtkFat) {}
+            local apSwings = apAtDest > 0 ? ::Math.floor(apAtDest.tofloat() / atkAp.tofloat()).tointeger() : 0;
+            local fatSwings = (atkFat > 0) ? ::Math.floor(::Math.max(0, availFat).tofloat() / atkFat.tofloat()).tointeger() : apSwings;
+            nSwings = ::Math.min(apSwings, fatSwings);
+            try {
+                if ("computeSkillExpectedDamage" in this)
+                    expDmg1 = this.computeSkillExpectedDamage(_actor, atk, _occ, _destTile).OnHitRawHP;
+                else
+                {
+                    local dExp = atk.getExpectedDamage(_occ);
+                    expDmg1 = dExp.HitpointDamage + dExp.DirectDamage;
+                }
+            } catch (eExp1) {
+                try {
+                    local dExp2 = atk.getExpectedDamage(_occ);
+                    expDmg1 = dExp2.HitpointDamage + dExp2.DirectDamage;
+                } catch (eExp2) {}
+            }
+        }
+        if (nSwings >= 1 && expDmg1 * 0.88 * nSwings >= occHp * 0.85)
+            return noRes;
+
+        // Tier 3 Outclassed Soft Target mutual exclusion (chunk/kill soft outclassed enemy directly).
+        local myMsk = 60;
+        local myMdef = 10;
+        try {
+            local mp = _actor.getCurrentProperties();
+            myMsk = mp.getMeleeSkill();
+            myMdef = mp.getMeleeDefense();
+        } catch (eMySt) {}
+        local foeMsk = 60;
+        local foeMdef = 10;
+        try {
+            foeMsk = fCp.getMeleeSkill();
+            foeMdef = fCp.getMeleeDefense();
+        } catch (eFoeSt) {}
+        local hcUsUp = ::Math.max(5, ::Math.min(95, myMsk + allySurr * 5 - 10 - foeMdef));
+        local hcFoeDown = ::Math.max(5, ::Math.min(95, foeMsk + 10 - myMdef));
+        local bodyArm = 0;
+        try { bodyArm = _occ.getArmor(::Const.BodyPart.Body); } catch (eBA) {}
+        if (((hcUsUp >= 68 && hcFoeDown <= 28) || (hcUsUp - hcFoeDown >= 35))
+            && nSwings >= 1
+            && (occHp <= 45 || bodyArm <= 50 || expDmg1 * 0.88 * nSwings >= occHp * 0.50))
+            return noRes;
+
+        // Find push destination behind _hillTile relative to _destTile (straight-back first, then adjacent back dirs).
+        local dirPush = _destTile.getDirectionTo(_hillTile);
+        local pushDirs = [dirPush, (dirPush + 5) % 6, (dirPush + 1) % 6];
+        local pushTile = null;
+        foreach (pd in pushDirs)
+        {
+            if (!_hillTile.hasNextTile(pd)) continue;
+            local bt = _hillTile.getNextTile(pd);
+            if (bt != null && bt.getDistanceTo(_destTile) > 1 && bt.IsEmpty && ::Math.abs(bt.Level - _hillTile.Level) <= 1)
+            {
+                pushTile = bt;
+                break;
+            }
+        }
+        // Must push strictly off the hill onto lower elevation, never into allied ranged/caster/crit-wounded units.
+        if (pushTile == null || pushTile.Level >= _hillTile.Level)
+            return noRes;
+        for (local dp = 0; dp < 6; ++dp)
+        {
+            if (!pushTile.hasNextTile(dp)) continue;
+            local ptAdj = pushTile.getNextTile(dp);
+            if (!ptAdj.IsOccupiedByActor || ::Math.abs(ptAdj.Level - pushTile.Level) > 1) continue;
+            local pa = ptAdj.getEntity();
+            if (pa != null && !::MSU.isNull(pa) && pa.isAlive() && !pa.isDying() && pa.isAlliedWith(_actor))
+            {
+                local paHpPct = 1.0;
+                try { paHpPct = pa.getHitpointsPct(); } catch (ePaHp) {}
+                if (this.isRangedRole(pa) || this.isCasterRole(pa) || paHpPct <= 0.40)
+                    return noRes;
+            }
+        }
+
+        // Uphill Knock Back hit chance gate (+25 base bonus, require >= 60%).
+        local hcKb = 0;
+        if (myTile != null && myTile.ID == _destTile.ID)
+        {
+            try { hcKb = kbSk.getHitchance(_occ); }
+            catch (eHcKb) { hcKb = ::Math.max(5, ::Math.min(95, myMsk + 25 + allySurr * 5 - 10 - foeMdef)); }
+        }
+        else
+        {
+            hcKb = ::Math.max(5, ::Math.min(95, myMsk + 25 + allySurr * 5 - 10 - foeMdef));
+        }
+        if (hcKb < 60)
+            return noRes;
+
+        // High-Ground Seizure Gate A: SelfClimb (no other living melee enemy ZoC on _destTile, not rooted, no active stance, AP & Fat).
+        local otherEnemyZocOnDest = false;
+        for (local dz = 0; dz < 6; ++dz)
+        {
+            if (!_destTile.hasNextTile(dz)) continue;
+            local zt = _destTile.getNextTile(dz);
+            if (!zt.IsOccupiedByActor || ::Math.abs(zt.Level - _destTile.Level) > 1) continue;
+            local ze = zt.getEntity();
+            if (ze != null && !::MSU.isNull(ze) && ze.isAlive() && !ze.isDying()
+                && !ze.isAlliedWith(_actor) && ze.getID() != _occ.getID())
+            {
+                local zHasZoc = true;
+                try { zHasZoc = ze.hasZoneOfControl(); } catch (eZHz) {}
+                local zStun = false;
+                try { zStun = ze.getCurrentProperties().IsStunned; } catch (eZSt) {}
+                if (zHasZoc && !ze.isArmedWithRangedWeapon() && !zStun && ze.getMoraleState() != ::Const.MoraleState.Fleeing)
+                {
+                    otherEnemyZocOnDest = true;
+                    break;
+                }
+            }
+        }
+        local actorRooted = false;
+        try { actorRooted = _actor.getCurrentProperties().IsRooted; } catch (eActRt) {}
+        local hasActiveStance = mySkills.hasSkill("effects.spearwall") || mySkills.hasSkill("effects.shieldwall") || mySkills.hasSkill("effects.riposte");
+        local climbApNeed = mySkills.hasSkill("perk.pathfinder") ? 2 : 3;
+        local selfClimb = !otherEnemyZocOnDest && !actorRooted && !hasActiveStance
+            && (apAtDest - kbAp >= climbApNeed) && (availFat >= kbFat + 8);
+
+        // High-Ground Seizure Gate B: AllySeize (fastest eligible unacted melee ally beats fastest unacted enemy able to reclaim _hillTile).
+        local allySeize = false;
+        if (!selfClimb)
+        {
+            local bestAllyInit = -9999;
+            foreach (bro in _info.Brothers)
+            {
+                if (!this.isLivePlacedActor(bro) || bro.getID() == _actor.getID()) continue;
+                if (bro.isTurnDone() || bro.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                if (this.isRangedRole(bro) || this.isCasterRole(bro)) continue;
+                local bCp = bro.getCurrentProperties();
+                local bRooted = false;
+                try { bRooted = bCp.IsRooted; } catch (eBRt) {}
+                if (bCp.IsStunned || bRooted) continue;
+                local bt = bro.getTile();
+                if (bt == null) continue;
+                local bd = bt.getDistanceTo(_hillTile);
+                if (bd < 1 || bd > 3 || bro.getActionPoints() < bd * 2 + 1) continue;
+                // Must be free of enemy ZoC once _occ moves from _hillTile to pushTile.
+                if (bt.getDistanceTo(pushTile) == 1 && ::Math.abs(bt.Level - pushTile.Level) <= 1) continue;
+                local broPinned = false;
+                for (local db = 0; db < 6; ++db)
+                {
+                    if (!bt.hasNextTile(db)) continue;
+                    local bnt = bt.getNextTile(db);
+                    if (!bnt.IsOccupiedByActor || ::Math.abs(bnt.Level - bt.Level) > 1) continue;
+                    local be = bnt.getEntity();
+                    if (be != null && !::MSU.isNull(be) && be.isAlive() && !be.isDying()
+                        && !be.isAlliedWith(_actor) && be.getID() != _occ.getID())
+                    {
+                        local beZoc = true;
+                        try { beZoc = be.hasZoneOfControl(); } catch (eBeZ) {}
+                        local beStun = false;
+                        try { beStun = be.getCurrentProperties().IsStunned; } catch (eBeS) {}
+                        if (beZoc && !be.isArmedWithRangedWeapon() && !beStun && be.getMoraleState() != ::Const.MoraleState.Fleeing)
+                        {
+                            broPinned = true;
+                            break;
+                        }
+                    }
+                }
+                if (broPinned) continue;
+                local bInit = 0;
+                try { bInit = bro.getInitiative(); } catch (eBIn) {}
+                local bWaited = false;
+                try { bWaited = bro.isWaitActionSpent(); } catch (eBWt) {}
+                local effBInit = bInit - (bWaited ? 500 : 0);
+                if (effBInit > bestAllyInit) bestAllyInit = effBInit;
+            }
+
+            if (bestAllyInit > -9999)
+            {
+                local bestFoeInit = -9999;
+                // Check whether _occ itself can climb back onto _hillTile from pushTile before our ally acts.
+                if (!_occ.isTurnDone() && _occ.getActionPoints() >= 3)
+                {
+                    local pushHasAllyZoc = false;
+                    for (local dpz = 0; dpz < 6; ++dpz)
+                    {
+                        if (!pushTile.hasNextTile(dpz)) continue;
+                        local pzt = pushTile.getNextTile(dpz);
+                        if (!pzt.IsOccupiedByActor || ::Math.abs(pzt.Level - pushTile.Level) > 1) continue;
+                        local pze = pzt.getEntity();
+                        if (pze != null && !::MSU.isNull(pze) && pze.isAlive() && !pze.isDying()
+                            && pze.isAlliedWith(_actor) && pze.getID() != _actor.getID())
+                        {
+                            local pzeZoc = true;
+                            try { pzeZoc = pze.hasZoneOfControl(); } catch (ePzZ) {}
+                            if (pzeZoc) { pushHasAllyZoc = true; break; }
+                        }
+                    }
+                    if (!pushHasAllyZoc)
+                    {
+                        local occInit = 0;
+                        try { occInit = _occ.getInitiative(); } catch (eOIn) {}
+                        local occWaited = false;
+                        try { occWaited = _occ.isWaitActionSpent(); } catch (eOWt) {}
+                        local effOInit = occInit - (occWaited ? 500 : 0);
+                        if (effOInit > bestFoeInit) bestFoeInit = effOInit;
+                    }
+                }
+                // Check other unacted, unengaged enemies within 3 hexes of _hillTile.
+                foreach (ef in _info.Enemies)
+                {
+                    if (!this.isLivePlacedActor(ef) || ef.getID() == _occ.getID()) continue;
+                    if (ef.isTurnDone() || ef.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local efCp = ef.getCurrentProperties();
+                    local efRooted = false;
+                    try { efRooted = efCp.IsRooted; } catch (eEfR) {}
+                    if (efCp.IsStunned || efRooted) continue;
+                    local eft = ef.getTile();
+                    if (eft == null) continue;
+                    local fd = eft.getDistanceTo(_hillTile);
+                    if (fd < 1 || fd > 3 || ef.getActionPoints() < fd * 2 + 1) continue;
+                    // Check whether ef is unengaged after _actor stands at _destTile.
+                    if (eft.getDistanceTo(_destTile) == 1 && ::Math.abs(eft.Level - _destTile.Level) <= 1) continue;
+                    local efPinned = false;
+                    for (local def = 0; def < 6; ++def)
+                    {
+                        if (!eft.hasNextTile(def)) continue;
+                        local ent = eft.getNextTile(def);
+                        if (!ent.IsOccupiedByActor || ::Math.abs(ent.Level - eft.Level) > 1) continue;
+                        local ee = ent.getEntity();
+                        if (ee != null && !::MSU.isNull(ee) && ee.isAlive() && !ee.isDying()
+                            && ee.isAlliedWith(_actor) && ee.getID() != _actor.getID())
+                        {
+                            local eeZoc = true;
+                            try { eeZoc = ee.hasZoneOfControl(); } catch (eEeZ) {}
+                            if (eeZoc) { efPinned = true; break; }
+                        }
+                    }
+                    if (efPinned) continue;
+                    local fInit = 0;
+                    try { fInit = ef.getInitiative(); } catch (eFIn) {}
+                    local fWaited = false;
+                    try { fWaited = ef.isWaitActionSpent(); } catch (eFWt) {}
+                    local effFInit = fInit - (fWaited ? 500 : 0);
+                    if (effFInit > bestFoeInit) bestFoeInit = effFInit;
+                }
+                allySeize = (bestAllyInit > bestFoeInit);
+            }
+        }
+
+        return {
+            CanDislodge = (selfClimb || allySeize),
+            SelfClimb = selfClimb,
+            AllySeize = allySeize
+        };
+    },
+
     // Detect whether stepping onto _destTile puts a melee brother at elevation disadvantage below an uphill melee/polearm enemy
     // (or inside an unengaged uphill 2-tile polearm's reach), which locks enemies ON their high ground instead of luring them down.
     function isUphillMeleeTrap( _destTile, _actor, _info )
     {
-        local emptyRes = { IsTrap = false, PolearmTrap = false, UphillCount = 0 };
+        local emptyRes = { IsTrap = false, PolearmTrap = false, UphillCount = 0, EmptyHillTrap = false };
         if (_destTile == null || _actor == null || _info == null)
             return emptyRes;
         if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
@@ -502,6 +977,16 @@ foreach (_k, _v in {
         local chiefTile = null;
         foreach (bro in _info.Brothers)
             if (this.isCasterRole(bro)) { chiefTile = bro.getTile(); break; }
+
+        local atkUp = null;
+        try { atkUp = this.cheapestMeleeSkill(_actor, true); } catch (eAtkUp) {}
+        local myMskUp = 60;
+        local myMdefUp = 10;
+        try {
+            local mpUp = _actor.getCurrentProperties();
+            myMskUp = mpUp.getMeleeSkill();
+            myMdefUp = mpUp.getMeleeDefense();
+        } catch (eMyStUp) {}
 
         local uphillCount = 0;
         local polearmTrap = false;
@@ -523,10 +1008,62 @@ foreach (_k, _v in {
                 || os.hasSkill("actives.hex") || os.hasSkill("actives.root") || os.hasSkill("actives.sleep"))
                 continue;
             if (!this.isDangerousMeleeEnemy(occ)) continue;
-            // Always allow peeling an uphill enemy breaching our Mentor, or finishing a critically dying foe.
+            // Always allow peeling an uphill enemy breaching our Mentor, or finishing/overmatching weak, disarmed, or outclassed foes.
             if (chiefTile != null && adj.getDistanceTo(chiefTile) <= 2)
                 continue;
-            if (occ.getHitpoints() <= 24)
+            local occHpPct = 1.0;
+            try { occHpPct = occ.getHitpointsPct(); } catch (eHpPct) {}
+            local occDisarmed = false;
+            try { occDisarmed = occ.isDisarmed() || os.hasSkill("effects.disarmed"); } catch (eDisUp) {}
+            local occUndead = false;
+            try { occUndead = occ.getFlags().has("undead"); } catch (eUdUp) {}
+            if (occ.getHitpoints() <= 28 || occHpPct <= 0.45 || occDisarmed
+                || (!occUndead && occ.getMoraleState() <= ::Const.MoraleState.Wavering))
+                continue;
+            local expDmgUp = 0.0;
+            if (atkUp != null)
+            {
+                try {
+                    if ("computeSkillExpectedDamage" in this)
+                        expDmgUp = this.computeSkillExpectedDamage(_actor, atkUp, occ, _destTile).OnHitRawHP;
+                    else
+                    {
+                        local dUp = atkUp.getExpectedDamage(occ);
+                        expDmgUp = dUp.HitpointDamage + dUp.DirectDamage;
+                    }
+                } catch (eDmgUp) {
+                    try {
+                        local dUp2 = atkUp.getExpectedDamage(occ);
+                        expDmgUp = dUp2.HitpointDamage + dUp2.DirectDamage;
+                    } catch (eDmgUp2) {}
+                }
+            }
+            if (expDmgUp * 0.88 >= occ.getHitpoints() * 0.85)
+                continue;
+            local foeMskUp = 60;
+            local foeMdefUp = 10;
+            try {
+                local fpUp = occ.getCurrentProperties();
+                foeMskUp = fpUp.getMeleeSkill();
+                foeMdefUp = fpUp.getMeleeDefense();
+            } catch (eFoeStUp) {}
+            local allySurrUp = 0;
+            for (local da = 0; da < 6; ++da)
+            {
+                if (!adj.hasNextTile(da)) continue;
+                local at = adj.getNextTile(da);
+                if (!at.IsOccupiedByActor || ::Math.abs(at.Level - adj.Level) > 1) continue;
+                local ae = at.getEntity();
+                if (ae != null && !::MSU.isNull(ae) && ae.isAlive() && !ae.isDying()
+                    && ae.isAlliedWith(_actor) && ae.getID() != _actor.getID())
+                    ++allySurrUp;
+            }
+            local hcUsUp = ::Math.max(5, ::Math.min(95, myMskUp + allySurrUp * 5 - 10 - foeMdefUp));
+            local hcFoeDown = ::Math.max(5, ::Math.min(95, foeMskUp + 10 - myMdefUp));
+            if ((hcUsUp >= 68 && hcFoeDown <= 28) || (hcUsUp - hcFoeDown >= 35))
+                continue;
+            local disRes = this.canShieldDislodgeAndSeizeHighGround(_actor, _destTile, adj, occ, _info);
+            if (disRes.CanDislodge && (disRes.SelfClimb || disRes.AllySeize))
                 continue;
             ++uphillCount;
         }
@@ -548,10 +1085,37 @@ foreach (_k, _v in {
             }
         }
 
+        // Detect stepping onto an unengaged low-ground tile directly below an empty uphill crest that an unengaged melee foe can claim next turn.
+        local emptyHillTrap = false;
+        if (_destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0)
+        {
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!_destTile.hasNextTile(d)) continue;
+                local adj = _destTile.getNextTile(d);
+                if (!adj.IsEmpty || adj.Level != _destTile.Level + 1) continue;
+                foreach (foe in _info.Enemies)
+                {
+                    if (!this.isDangerousMeleeEnemy(foe) || foe.isArmedWithRangedWeapon() || foe.getCurrentProperties().IsStunned)
+                        continue;
+                    local ft = foe.getTile();
+                    if (ft == null) continue;
+                    if (ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0
+                        && adj.getDistanceTo(ft) <= 2 && ::Math.abs(adj.Level - ft.Level) <= 1)
+                    {
+                        emptyHillTrap = true;
+                        break;
+                    }
+                }
+                if (emptyHillTrap) break;
+            }
+        }
+
         return {
             IsTrap = uphillCount > 0,
             PolearmTrap = polearmTrap,
-            UphillCount = uphillCount
+            UphillCount = uphillCount,
+            EmptyHillTrap = emptyHillTrap
         };
     },
 
@@ -733,6 +1297,7 @@ foreach (_k, _v in {
 
         local phase1Shooters = 0;
         local shootersBeforeSlot = 0;
+        local meleeBeforeSlot = 0;
         local phase1MeleeNear = 0;
         local phase1MeleeUphill = 0;
         local phase1MeleeAdj = 0;
@@ -749,6 +1314,8 @@ foreach (_k, _v in {
                 if (this.canEnemyShooterThreatenTile(foe, myTile, 0))
                     ++shootersBeforeSlot;
             }
+            if (this.canEnemyMeleeThreatenTile(foe, myTile))
+                ++meleeBeforeSlot;
             if (this.isDangerousMeleeEnemy(foe))
             {
                 if (d == 1 && ::Math.abs(myTile.Level - ft.Level) <= 1)
@@ -765,6 +1332,8 @@ foreach (_k, _v in {
         {
             if (this.canEnemyShooterThreatenTile(foe, myTile, 0))
                 ++shootersBeforeSlot;
+            if (this.canEnemyMeleeThreatenTile(foe, myTile))
+                ++meleeBeforeSlot;
         }
 
         local phase1ShieldAllies = 0;
@@ -800,6 +1369,7 @@ foreach (_k, _v in {
             Phase1Set = phase1Set,
             Phase1Shooters = phase1Shooters,
             ShootersBeforeSlot = shootersBeforeSlot,
+            MeleeBeforeSlot = meleeBeforeSlot,
             Phase1MeleeNear = phase1MeleeNear,
             Phase1MeleeUphill = phase1MeleeUphill,
             Phase1MeleeAdj = phase1MeleeAdj,
@@ -1088,12 +1658,13 @@ foreach (_k, _v in {
         local rnd = ::Time.getRound();
 
         // --- Mode 3 (Gen 90 Step 0.1C): Zero-Risk In-ZoC Surround (+5%/+10%) & Armor-Shred Synergy Wait ---
-        // Triggers ONLY when ALL threats before our Phase-2 slot are zero (every in-reach foe already `isTurnDone()`,
-        // zero `PreSlotWaitEnemies`, zero unscreened shooters unless shielded, `crossover == 0`, zero bleed/poison/hazard),
-        // and an unacted Phase-1 melee ally can close surround (`<= 1` current surrounder) or crack `>= 150` armor first.
+        // Triggers when zero pre-slot melee threats can walk+strike myTile, shooters are zero/screened (or engaged & healthy/armored),
+        // crossover == 0, zero bleed/poison/hazard, and an unacted Phase-1 melee ally can close surround or crack >= 150 armor first.
+        local mode3HealthyEngaged = inZoC && _actor.getHitpoints() >= 60 && _actor.getHitpointsPct() >= 0.65
+            && (_actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head)) >= 120;
         if (inZoC && !isRanged && rnd <= 4
-            && tb.PreSlotWaitEnemies.len() == 0
-            && (tb.ShootersBeforeSlot == 0 || isShield || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8))
+            && tb.MeleeBeforeSlot == 0
+            && (tb.ShootersBeforeSlot == 0 || isShield || mode3HealthyEngaged || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8))
             && this.computeWaitCrossoverThreats(_actor, _info) == 0
             && !_actor.getSkills().hasSkill("effects.bleeding")
             && !_actor.getSkills().hasSkill("effects.spider_poison")
@@ -1275,6 +1846,10 @@ foreach (_k, _v in {
             return null;
         }
 
+        // --- Pre-Spearwall Initiative Yield Wait (Rounds 1-3) ---
+        if (!inZoC && rnd <= 3 && !_actor.isWaitActionSpent() && this.hasPreSpearwallYieldAlly(_actor, _info))
+            return { Reason = "wait_yield_spearwall", Score = 525.0, SuppressMove = true, SuppressAttack = false };
+
         // --- Mode 1: Round 1 Phase 1 Coordinated Opener Wait (`r1_even_wait = 1.0`) & Gen 53 Outnumbered R2 Tank-First Sync ---
         if (!isShield && !inZoC && rnd == 1 && _info.EngagedBrothers == 0 && _info.EnemyMiasmaPriests == 0)
         {
@@ -1393,7 +1968,8 @@ foreach (_k, _v in {
         {
             local flatOpenerWait = (rnd == 1 && _info.EnemyMiasmaPriests == 0 && _info.EngagedBrothers == 0
                 && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"));
-            if (isShield && tb.ShootersBeforeSlot == 0 && (tb.Phase1MeleeUphill > 0 || flatOpenerWait))
+            local antiLagTankR1 = this.isShieldAntiLagR1(_actor, _info);
+            if (isShield && !antiLagTankR1 && tb.ShootersBeforeSlot == 0 && (tb.Phase1MeleeUphill > 0 || flatOpenerWait))
             {
                 local strikeNow = this.findSameTurnStrikePlan(_actor, _info.Enemies);
                 local hasPinnedStrike = false;

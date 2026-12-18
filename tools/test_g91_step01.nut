@@ -1,0 +1,1134 @@
+// Standalone Squirrel unit test for Gen 91 Step 0.1:
+// 1) All 5 target Squirrel modules load cleanly in the Squirrel 3.2 VM with zero syntax errors;
+// 2) Static + runtime checks for Spearwall 4-part synergy (Kill-Zone Sanctuary, Funnel Prey,
+//    Pre-Spearwall Yield Wait, localized engaged_allies_pre) & Tank Contested High Ground;
+// 3) Mode 3 relaxed engaged shooter check + walk-plus-strike threat range + wait_yield_spearwall;
+// 4) P3_PAL_01 req_seq=37 (step_ranged_free_melee reachability/charge/reach-2) and req_seq=8
+//    (step_post_unaffordable alignment after tactical_navigator detour) runtime execution tests.
+// Run with sq.exe from mod_src (or mod_src/tools).
+
+::MSU <- {
+    isNull = @(x) x == null,
+    isKindOf = @(obj, name) obj != null && ("__kind" in obj) && obj.__kind == name
+};
+::Hooks <- {
+    QueueBucket = { VeryLate = 1, Last = 2 },
+    hasMod = @(id) false
+};
+::Const <- {
+    Faction = { Player = 1, PlayerAnimals = 3 },
+    ItemSlot = { Accessory = 8, Bag = 3, Mainhand = 1, Offhand = 2 },
+    SkillType = { Active = 1, Passive = 2, TemporaryInjury = 4 },
+    SkillOrder = { OffensiveTargeted = 50, VeryLast = 100 },
+    BodyPart = { Body = 0, Head = 1 },
+    Items = {
+        ItemType = { MeleeWeapon = 1, Weapon = 2, TwoHanded = 4, Ammo = 8, Shield = 16, RangedWeapon = 32 },
+        WeaponType = { Axe = 1, Cleaver = 2, Dagger = 3, Flail = 4, Hammer = 5, Mace = 6, Spear = 7, Sword = 8 }
+    },
+    MoraleState = { Fleeing = 0, Breaking = 1, Wavering = 2, Steady = 3, Confident = 4 },
+    Movement = { AutoEndTurnBelowAP = 2 },
+    AI = { Behavior = { Score = { Zero = 0 }, ZoneOfControlAPPenalty = 0 } }
+};
+::Math <- {
+    abs = @(n) n < 0 ? -n : n,
+    min = @(a, b) a < b ? a : b,
+    max = @(a, b) a > b ? a : b,
+    maxf = @(a, b) a > b ? a : b,
+    minf = @(a, b) a < b ? a : b,
+    floor = floor,
+    ceil = @(n) ::ceil(n),
+    round = @(n) floor(n + 0.5)
+};
+local mockRound = 2;
+::Time <- { getRound = @() mockRound };
+::inherit <- @(path, obj) obj;
+::Autopilot <- {
+    isUnderAIControl = @(u) true,
+    conf = @(k) true
+};
+::BGP <- {
+    HooksMod = {
+        hook = function(path, fn) {},
+        queue = function(deps, fn, bucket = 0) {}
+    },
+    Autopilot = {
+        Frontline = {
+            FeatureSwitches = {
+                FoWParticles = false,
+                FoWLocalRollout = false,
+                OpeningSlotMatch = true,
+                DualTargetRollout = true,
+                AsymRiskScore = false,
+                EliteVolleyFocus = true,
+                AsymTau = 16.0,
+                AsymMovePos = 3.5,
+                AsymMoveNeg = 5.8,
+                G70R1ShieldBait = false,
+                G70RangedMoveThenShoot = true,
+                G70Reach2PreSurround = true,
+                G70FlatRetreatKite = false,
+                G74SmartBreakFree = true,
+                G75MentorSmartRecover = true,
+                G76BFHeavyR12CounterWait = false,
+                G76NecroDecapitate = false,
+                G77LichTieredSW = false,
+                G77PetLateCleanupHold = false,
+                G78ShieldBashUnban = true,
+                G82LivingTactics = true
+            },
+            EnemyCasterSkills = [
+                "actives.raise_undead", "actives.horror", "actives.miasma",
+                "actives.insect_swarm", "actives.root", "actives.hex", "actives.sleep"
+            ],
+            State = {
+                MeleeJoined = false,
+                UnitProfileRound = -1,
+                UnitProfileCache = {},
+                PlanBActiveRegime = "R0_gen75_default",
+                PlanBAtomicCmd = null,
+                PlanBAtomicDone = {},
+                PlanBMacroRounds = {},
+                PlanBFollowUp = null,
+                PlanBParked = {},
+                PlanBLastExecAudit = null,
+                PlanBRejectRetryKey = "",
+                PlanBRejectRetryCount = 0
+            },
+            function battleState() { return this.State; },
+            function isLivePlacedActor( _a ) {
+                return _a != null && !::MSU.isNull(_a) && _a.isAlive() && !_a.isDying() && _a.isPlacedOnMap() && _a.getTile() != null;
+            }
+        }
+    },
+    hasShield = function(u) {
+        if (u == null) return false;
+        try { return ("hasShFlag" in u) ? u.hasShFlag : false; } catch (e) { return false; }
+    }
+};
+
+// Detect whether cwd is mod_src/ or mod_src/tools/
+local rootPrefix = "";
+try {
+    local probeF = ::file("rules/perks/scripts/ai/bgp_autopilot_frontline.nut", "r");
+    probeF.close();
+} catch (eProbe) {
+    rootPrefix = "../";
+}
+
+// Fast file text reader avoiding quadratic char concat or recursive self-capture in Squirrel 3.2
+local function readFileContainsAll(relPath, needles) {
+    local f = ::file(rootPrefix + relPath, "r");
+    local n = f.len();
+    local b = f.readblob(n);
+    f.close();
+    local chunks = [];
+    local piece = "";
+    b.seek(0);
+    for (local i = 0; i < n; ++i)
+    {
+        piece += b.readn('b').tochar();
+        if (piece.len() >= 128)
+        {
+            chunks.push(piece);
+            piece = "";
+        }
+    }
+    if (piece.len() > 0) chunks.push(piece);
+    while (chunks.len() > 1)
+    {
+        local nextC = [];
+        for (local i = 0; i < chunks.len(); i += 2)
+            nextC.push(i + 1 < chunks.len() ? (chunks[i] + chunks[i + 1]) : chunks[i]);
+        chunks = nextC;
+    }
+    local txt = chunks.len() > 0 ? chunks[0] : "";
+    foreach (nd in needles)
+    {
+        if (txt.find(nd) == null)
+            throw "Missing required text in " + relPath + ": " + nd;
+    }
+    return txt;
+}
+
+// --- Part 1: Static source contract assertions across all 5 files ---
+readFileContainsAll("rules/perks/mod_bg_unique_perks/autopilot/battle_assessment.nut", [
+    "function isAlliedSpearwallKillZoneTile",
+    "function isSpearwallFunnelPrey",
+    "function hasPreSpearwallYieldAlly",
+    "function isPreSpearwallForwardScreenTile",
+    "function evaluateSpearwallPotential",
+    "localEngagedAllies"
+]);
+
+readFileContainsAll("rules/perks/mod_bg_unique_perks/autopilot/wait_and_hold.nut", [
+    "mode3HealthyEngaged",
+    "function canEnemyMeleeThreatenTile",
+    "walkSteps",
+    "wait_yield_spearwall",
+    "hasPreSpearwallYieldAlly",
+    "function isContestedForwardHighGroundForTank",
+    "EmptyHillTrap",
+    "hcUsUp",
+    "hcFoeDown",
+    "function canShieldDislodgeAndSeizeHighGround"
+]);
+
+readFileContainsAll("rules/perks/mod_bg_unique_perks/autopilot/frontline_movement.nut", [
+    "isAlliedSpearwallKillZoneTile",
+    "isPreSpearwallForwardScreenTile",
+    "isZoCPinOnlySpearwallFunnelPrey",
+    "isContestedForwardHighGroundForTank",
+    "evaluateTileSpearwallAndTankSynergy",
+    "uphill.EmptyHillTrap"
+]);
+
+readFileContainsAll("rules/perks/mod_bg_unique_perks/autopilot/hooks_movement_and_stance.nut", [
+    "isAlliedSpearwallKillZoneTile",
+    "isPreSpearwallForwardScreenTile",
+    "isZoCPinOnlySpearwallFunnelPrey",
+    "isContestedForwardHighGroundForTank",
+    "evaluateTileSpearwallAndTankSynergy",
+    "LocalEngagedAllies",
+    "bestSurr",
+    "descentPen",
+    "canShieldDislodgeAndSeizeHighGround",
+    "killFirstVeto"
+]);
+
+readFileContainsAll("rules/perks/scripts/ai/bgp_autopilot_frontline.nut", [
+    "ezSA == 0 && dmSA == 3",
+    "actives.rf_swordmaster_charge",
+    "actives.line_breaker",
+    "getIdealRange() >= 2",
+    "navPinSA.findPath(eftSA, nbSA, navStEf, 0)",
+    "step_ranged_free_melee",
+    "step_post_unaffordable",
+    "coveredZoCMv",
+    "move_covered_zoc_unusable",
+    "ranged_anti_wander_guard"
+]);
+
+// --- Part 2: Load all target Squirrel modules into live VM (verifies zero syntax errors) ---
+::Tactical <- {
+    State = { isAutoRetreat = @() false, m = { TacticalScreen = null } },
+    Entities = { getAllInstances = @() [[], []], getInstancesOfFaction = @(fac) [], isEnemyRetreating = @() false },
+    TurnSequenceBar = {
+        m = { CurrentEntities = [] },
+        canEntityWait = @(e) !e.isWaitActionSpent(),
+        entityWaitTurn = function(e) { e.waitSpent = true; }
+    },
+    getNavigator = @() null,
+    getEntityByID = @(id) null,
+    isValidTileSquare = @(x, y) false,
+    getTileSquare = @(x, y) null,
+    getMapSize = @() { X = 24, Y = 24 }
+};
+
+dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/battle_assessment.nut");
+dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/wait_and_hold.nut");
+dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/frontline_movement.nut");
+dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/hooks_movement_and_stance.nut");
+dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut");
+dofile(rootPrefix + "rules/perks/scripts/ai/bgp_autopilot_frontline.nut");
+
+local F = ::BGP.Autopilot.Frontline;
+assert(typeof F.isAlliedSpearwallKillZoneTile == "function");
+assert(typeof F.isSpearwallFunnelPrey == "function");
+assert(typeof F.hasPreSpearwallYieldAlly == "function");
+assert(typeof F.isPreSpearwallForwardScreenTile == "function");
+assert(typeof F.evaluateSpearwallPotential == "function");
+assert(typeof F.isContestedForwardHighGroundForTank == "function");
+assert(typeof F.canEnemyMeleeThreatenTile == "function");
+assert(typeof F.evaluateTacticalWait == "function");
+assert(typeof F.canShieldDislodgeAndSeizeHighGround == "function");
+
+// --- Part 3: Hex grid & mock helpers for runtime behavioral tests ---
+local hexDistXY = null;
+hexDistXY = function(x1, y1, x2, y2) {
+    local r1 = y1 - ((x1 - (x1 & 1)) / 2);
+    local r2 = y2 - ((x2 - (x2 & 1)) / 2);
+    local dq = x2 - x1;
+    local dr = r2 - r1;
+    local ds = -dq - dr;
+    local a = ::Math.abs(dq);
+    local b = ::Math.abs(dr);
+    local c = ::Math.abs(ds);
+    return a > b ? (a > c ? a : c) : (b > c ? b : c);
+};
+
+local tilesByKey = {};
+local allTiles = [];
+local getMockTile = null;
+getMockTile = function(x, y) {
+    if (x < 0 || y < 0 || x >= 24 || y >= 24) return null;
+    local key = x + "," + y;
+    if (key in tilesByKey) return tilesByKey[key];
+    local t = {
+        ID = y * 24 + x,
+        Level = 0,
+        Type = 0,
+        SquareCoords = { X = x, Y = y },
+        Properties = { Effect = null, IsMarkedForImpact = false },
+        IsEmpty = true,
+        IsOccupiedByActor = false,
+        IsBadTerrain = false,
+        IsDiscovered = true,
+        IsVisibleForPlayer = true,
+        OccActor = null,
+        ZocBySide = { [1] = 0, [2] = 0 },
+        getEntity = function() { return this.OccActor; },
+        getDistanceTo = function(other) {
+            return hexDistXY(this.SquareCoords.X, this.SquareCoords.Y, other.SquareCoords.X, other.SquareCoords.Y);
+        },
+        getZoneOfControlCountOtherThan = function(alliedFacs) {
+            local allyFac = (alliedFacs != null && alliedFacs.len() > 0) ? alliedFacs[0] : 1;
+            local oppFac = (allyFac == 1) ? 2 : 1;
+            return (oppFac in this.ZocBySide) ? this.ZocBySide[oppFac] : 0;
+        },
+        hasLineOfSightTo = @(other, vis) true,
+        _dirOffset = function(dir) {
+            local evenX = ((this.SquareCoords.X & 1) == 0);
+            if (dir == 0) return [0, 1];
+            if (dir == 1) return evenX ? [1, 0] : [1, 1];
+            if (dir == 2) return evenX ? [1, -1] : [1, 0];
+            if (dir == 3) return [0, -1];
+            if (dir == 4) return evenX ? [-1, -1] : [-1, 0];
+            if (dir == 5) return evenX ? [-1, 0] : [-1, 1];
+            return null;
+        },
+        hasNextTile = function(dir) {
+            if (dir < 0 || dir >= 6) return false;
+            local off = this._dirOffset(dir);
+            local nx = this.SquareCoords.X + off[0];
+            local ny = this.SquareCoords.Y + off[1];
+            return nx >= 0 && ny >= 0 && nx < 24 && ny < 24;
+        },
+        getNextTile = function(dir) {
+            local off = this._dirOffset(dir);
+            return getMockTile(this.SquareCoords.X + off[0], this.SquareCoords.Y + off[1]);
+        },
+        getDirectionTo = function(other) {
+            local bestDir = 0;
+            local bestD = 9999;
+            for (local dir = 0; dir < 6; ++dir)
+            {
+                if (!this.hasNextTile(dir)) continue;
+                local nt = this.getNextTile(dir);
+                if (nt.ID == other.ID) return dir;
+                local dd = nt.getDistanceTo(other);
+                if (dd < bestD)
+                {
+                    bestD = dd;
+                    bestDir = dir;
+                }
+            }
+            return bestDir;
+        },
+        getNeighbors = function() {
+            local res = [];
+            for (local dir = 0; dir < 6; ++dir)
+            {
+                if (this.hasNextTile(dir))
+                    res.push(this.getNextTile(dir));
+            }
+            return res;
+        }
+    };
+    tilesByKey[key] <- t;
+    allTiles.push(t);
+    return t;
+}
+
+local function resetGrid() {
+    foreach (t in allTiles) {
+        t.Level = 0;
+        t.Type = 0;
+        t.IsEmpty = true;
+        t.IsOccupiedByActor = false;
+        t.OccActor = null;
+        t.ZocBySide = { [1] = 0, [2] = 0 };
+        t.Properties = { Effect = null, IsMarkedForImpact = false };
+    }
+}
+
+local function makeSkill(sid, apCost = 4, fatCost = 10, maxR = 1, isRng = false, isAtk = true) {
+    return {
+        m = {
+            IsActive = true,
+            IsAttack = isAtk,
+            IsTargeted = (maxR > 0),
+            IsRanged = isRng,
+            IsWeaponSkill = isAtk,
+            IsAOE = false,
+            FatigueCost = fatCost,
+            FatigueCostMult = 1.0
+        },
+        sid = sid,
+        apCost = apCost,
+        fatCost = fatCost,
+        maxR = maxR,
+        minR = 1,
+        getID = function() { return this.sid; },
+        getActionPointCost = function() { return this.apCost; },
+        getFatigueCost = function() { return this.fatCost; },
+        getMinRange = function() { return this.minR; },
+        getMaxRange = function() { return this.maxR; },
+        isAttack = function() { return this.m.IsAttack; },
+        isRanged = function() { return this.m.IsRanged; },
+        isHidden = @() false,
+        isUsable = @() true,
+        isAffordable = @() true,
+        isUsableOn = @(t, o = null) true,
+        getHitchance = @(tgt) 75,
+        getExpectedDamage = @(tgt) { HitpointDamage = 35, DirectDamage = 10 }
+    };
+}
+
+local function makeActor(id, fac, x, y) {
+    local t = getMockTile(x, y);
+    local skMap = {};
+    local skList = [];
+    local skContainer = {
+        skMap = skMap,
+        m = { Skills = skList },
+        hasSkill = function(sid) { return (sid in this.skMap) && this.skMap[sid] != null; },
+        getSkillByID = function(sid) { return (sid in this.skMap) ? this.skMap[sid] : null; },
+        getAllSkillsOfType = @(tp) this.m.Skills,
+        addMock = function(sid, obj = true) {
+            this.skMap[sid] <- obj;
+            if (typeof obj == "table") this.m.Skills.push(obj);
+        }
+    };
+    local props = {
+        IsStunned = false,
+        IsRooted = false,
+        IsImmuneToFire = false,
+        IsImmuneToKnockBackAndGrab = false,
+        FatigueEffectMult = 1.0,
+        FatigueOnSkillUse = 0,
+        SkillCostAdjustments = [],
+        MovementAPCostAdditional = 0,
+        MovementAPCostMult = 1.0,
+        MovementFatigueCostAdditional = 0,
+        MovementFatigueCostMult = 1.0,
+        DamageRegularMin = 40,
+        DamageRegularMax = 60,
+        MeleeSkill = 75,
+        RangedSkill = 55,
+        MeleeDefense = 15,
+        RangedDefense = 10,
+        Vision = 7,
+        ActionPoints = 9,
+        AdditionalActionPointCost = 0,
+        FatigueRecoveryRate = 15,
+        getMeleeSkill = function() { return this.MeleeSkill; },
+        getRangedSkill = function() { return this.RangedSkill; },
+        getMeleeDefense = function() { return this.MeleeDefense; },
+        getRangedDefense = function() { return this.RangedDefense; },
+        getVision = function() { return this.Vision; },
+        getRegularDamageAverage = function() { return (this.DamageRegularMin + this.DamageRegularMax) * 0.5; }
+    };
+    local flags = { undead = false, beast = false, has = function(k) { return (k in this) ? this[k] : false; } };
+    local items = {
+        mainhand = null,
+        getItemAtSlot = function(slot) { return slot == ::Const.ItemSlot.Mainhand ? this.mainhand : null; },
+        getAllItemsAtSlot = @(slot) []
+    };
+    local act = {
+        m = {},
+        ClassName = "human",
+        id = id,
+        fac = fac,
+        tile = t,
+        ap = 9,
+        apMax = 9,
+        fat = 0,
+        fatMax = 100,
+        hp = 100,
+        hpMax = 100,
+        bArm = 150,
+        hArm = 150,
+        initVal = 90,
+        mor = 3,
+        idealR = 1,
+        rangedFlag = false,
+        hasShFlag = false,
+        waitSpent = false,
+        turnDoneFlag = false,
+        disarmedFlag = false,
+        props = props,
+        sks = skContainer,
+        flags = flags,
+        items = items,
+        getID = function() { return this.id; },
+        getFaction = function() { return this.fac; },
+        getAlliedFactions = function() { return [this.fac]; },
+        isAlliedWith = function(other) { return other != null && other.getFaction() == this.fac; },
+        isAlive = @() true,
+        isDying = @() false,
+        isPlacedOnMap = @() true,
+        isNonCombatant = @() false,
+        isHiddenToPlayer = @() false,
+        isDisarmed = function() { return this.disarmedFlag; },
+        isArmedWithRangedWeapon = function() { return this.rangedFlag; },
+        isWaitActionSpent = function() { return this.waitSpent; },
+        isTurnDone = function() { return this.turnDoneFlag; },
+        getTile = function() { return this.tile; },
+        getActionPoints = function() { return this.ap; },
+        getActionPointsMax = function() { return this.apMax; },
+        getFatigue = function() { return this.fat; },
+        getFatigueMax = function() { return this.fatMax; },
+        getHitpoints = function() { return this.hp; },
+        getHitpointsMax = function() { return this.hpMax; },
+        getHitpointsPct = function() { return this.hp.tofloat() / this.hpMax.tofloat(); },
+        getArmor = function(bp) { return bp == ::Const.BodyPart.Body ? this.bArm : this.hArm; },
+        getArmorMax = @(bp) 150,
+        getInitiative = function() { return this.initVal; },
+        getMoraleState = function() { return this.mor; },
+        getIdealRange = function() { return this.idealR; },
+        getSkills = function() { return this.sks; },
+        getFlags = function() { return this.flags; },
+        getItems = function() { return this.items; },
+        getCurrentProperties = function() { return this.props; },
+        getMainhandItem = function() { return this.items.mainhand; },
+        getActionPointCosts = @() [2, 2, 2, 2, 3, 3, 4],
+        getFatigueCosts = @() [4, 4, 4, 4, 6, 6, 14],
+        getLevelActionPointCost = @() 1,
+        getLevelFatigueCost = @() 4,
+        getMaxTraversibleLevels = @() 1,
+        hasZoneOfControl = function() { return !this.rangedFlag && !this.props.IsStunned && this.mor != 0; }
+    };
+    t.IsEmpty = false;
+    t.IsOccupiedByActor = true;
+    t.OccActor = act;
+    foreach (nb in t.getNeighbors()) {
+        local cur = (fac in nb.ZocBySide) ? nb.ZocBySide[fac] : 0;
+        nb.ZocBySide[fac] <- cur + 1;
+    }
+    return act;
+}
+
+// --- Part 4: Runtime behavioral checks for Spearwall 4-part synergy & Wait ---
+resetGrid();
+local bro = makeActor(101, 1, 6, 6);
+local spw = makeActor(102, 1, 7, 6);
+spw.hasShFlag = true;
+spw.fatMax = 90;
+spw.sks.addMock("actives.spearwall", makeSkill("actives.spearwall", 4, 30, 0, false, false));
+spw.sks.addMock("effects.spearwall", true);
+local foe = makeActor(201, 2, 10, 6);
+local infoSpw = {
+    Brothers = [bro, spw],
+    AllAllies = [bro, spw],
+    Enemies = [foe],
+    ActiveEnemies = 1,
+    EngagedBrothers = 0,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    FrontlineMinDist = 3,
+    NoEnemyRanged = true,
+    IsCrushing = false,
+    IsFavorable = false,
+    HasUndiscovered = false,
+    HillCampStall = false,
+    StallBroken = false,
+    LightMeleeVolleyRush = false,
+    EnemyProjectileRanged = 0.0,
+    PlayerRanged = 0.0
+};
+F.shouldWoundedRetreat <- @(a, b) false;
+F.allInRangeMeleeBlockedByRiposte <- @(a, b) false;
+F.isFlatRetreatKiteR1Active <- @(i) false;
+F.hasRangedCoverAt <- @(t, a, e, m = 9) false;
+F.nearestLiveBacklineThreatDist <- @(a, e) 99;
+F.isRangedBaitPhase1Active <- @(i, e) false;
+// 4a. Active Spearwall Kill-Zone Sanctuary: (8,6) is adjacent to spw=(7,6) and closer to foe=(10,6)
+assert(F.isAlliedSpearwallKillZoneTile(bro, getMockTile(8, 6), infoSpw));
+assert(!F.isAlliedSpearwallKillZoneTile(bro, getMockTile(6, 5), infoSpw));
+assert(F.isSpearwallFunnelPrey(bro, foe, infoSpw));
+
+// 4b. Pre-Spearwall Initiative Yield Wait (unacted Spearwall ally -> Wait + forward screen guard)
+mockRound = 1;
+delete spw.sks.skMap["effects.spearwall"];
+assert(F.hasPreSpearwallYieldAlly(bro, infoSpw));
+assert(F.isPreSpearwallForwardScreenTile(bro, getMockTile(8, 6), infoSpw));
+::Tactical.TurnSequenceBar.m.CurrentEntities = [bro, foe, spw];
+local waitRes = F.evaluateTacticalWait(bro, infoSpw, null);
+assert(waitRes != null && waitRes.Reason == "wait_yield_spearwall");
+
+// 4c. Localized engaged_allies_pre: distant center brawl (>3 hexes) leaves flank Spearwall LocalEngagedAllies == 0
+resetGrid();
+local cTank = makeActor(101, 1, 5, 5);
+local cFoe = makeActor(201, 2, 6, 5);
+local fSpw = makeActor(102, 1, 5, 11); // dist 6 from center brawl
+fSpw.hasShFlag = true;
+local fNear = makeActor(103, 1, 4, 11);
+local fFoe = makeActor(202, 2, 8, 11); // dist 3 from fSpw
+local potFlank = F.evaluateSpearwallPotential(fSpw, {
+    Brothers = [cTank, fSpw, fNear],
+    AllAllies = [cTank, fSpw, fNear],
+    Enemies = [cFoe, fFoe]
+});
+assert(potFlank.LocalEngagedAllies == 0);
+assert(potFlank.UnscreenedTotal >= 1);
+
+// 4d. Walk-plus-strike melee threat reach (canEnemyMeleeThreatenTile)
+resetGrid();
+local thrFoe = makeActor(201, 2, 10, 6);
+thrFoe.ap = 9; // (9 - 4)/2 + 1 = 3 hexes walk+strike reach
+assert(F.canEnemyMeleeThreatenTile(thrFoe, getMockTile(7, 6)));
+assert(!F.canEnemyMeleeThreatenTile(thrFoe, getMockTile(6, 6)));
+thrFoe.ap = 6; // (6 - 4)/2 + 1 = 2 hexes
+assert(!F.canEnemyMeleeThreatenTile(thrFoe, getMockTile(7, 6)));
+
+// --- Part 5: Runtime verification of P3_PAL_01 req_seq=37 & req_seq=8 fixes in bgp_autopilot_frontline.nut ---
+resetGrid();
+mockRound = 3;
+local navResult = { pathOk = true, complete = true, endTile = null, tiles = 1, apReq = 2, fatReq = 4, perFoePath = {}, last = null };
+local testNav = {
+    createSettings = @() {
+        ActionPointCosts = null, FatigueCosts = null, FatigueCostFactor = 1.0,
+        ActionPointCostPerLevel = 1, FatigueCostPerLevel = 4, MaxLevelDifference = 1,
+        AllowZoneOfControlPassing = false, ZoneOfControlCost = 0, AlliedFactions = [], Faction = 1
+    },
+    findPath = function(src, dst, settings, flags) {
+        if (src != null && (src.ID in navResult.perFoePath)) {
+            local rule = navResult.perFoePath[src.ID];
+            navResult.last = {
+                pathOk = rule.pathOk,
+                complete = rule.complete,
+                endTile = rule.complete ? dst : null,
+                tiles = rule.tiles,
+                apReq = rule.apReq,
+                fatReq = rule.fatReq
+            };
+            return rule.pathOk;
+        }
+        navResult.last = {
+            pathOk = navResult.pathOk,
+            complete = navResult.complete,
+            endTile = navResult.complete ? dst : null,
+            tiles = navResult.tiles,
+            apReq = navResult.apReq,
+            fatReq = navResult.fatReq
+        };
+        return navResult.pathOk;
+    },
+    getCostForPath = function(actor, settings, ap, fat) {
+        local st = navResult.last != null ? navResult.last : navResult;
+        local comp = st.complete && st.apReq <= ap && st.fatReq <= fat;
+        return {
+            IsComplete = comp,
+            End = comp ? st.endTile : null,
+            Tiles = st.tiles,
+            ActionPointsRequired = st.apReq,
+            FatigueRequired = st.fatReq
+        };
+    }
+};
+::Tactical.getNavigator = @() testNav;
+::Tactical.getTileSquare = @(x, y) getMockTile(x, y);
+::Tactical.getMapSize = @() { X = 24, Y = 24 };
+::Tactical.isValidTileSquare = @(x, y) x >= 0 && y >= 0 && x < 24 && y < 24;
+
+// 5a. P3_PAL_01 req_seq=37: Xbow (11,15) -> (11,14) with Level=1 behind blockers, unengaged foe at dmSA == 3
+local xbow = makeActor(141678, 1, 11, 15);
+xbow.rangedFlag = true;
+local boltSk = makeSkill("actives.shoot_bolt", 3, 4, 6, true, true);
+xbow.sks.addMock("actives.shoot_bolt", boltSk);
+local h14 = getMockTile(11, 14); h14.Level = 1;
+local h15 = getMockTile(11, 15); h15.Level = 1;
+local h12_15 = getMockTile(12, 15); h12_15.Level = 1;
+local al143504 = makeActor(143504, 1, 12, 14);
+local al141677 = makeActor(141677, 1, 12, 13);
+local e143294 = makeActor(143294, 2, 14, 14); // dmSA((11,14), (14,14)) == 3, ezSA == 0!
+local e143296 = makeActor(143296, 2, 16, 15); // Bolt target
+
+// When navigator confirms e143294 CANNOT reach any open neighbor (12,15) of (11,14): ACCEPTED!
+navResult.perFoePath[e143294.tile.ID] <- { pathOk = false, complete = false, tiles = 0, apReq = 99, fatReq = 99 };
+local stPB = F.battleState();
+stPB.PlanBAtomicCmd = null;
+stPB.PlanBAtomicDone = {};
+stPB.PlanBMacroRounds = {};
+stPB.PlanBFollowUp = null;
+F.assessBattle <- @(a, b) {
+    Enemies = [e143294, e143296],
+    Brothers = [xbow, al143504, al141677],
+    AllAllies = [xbow, al143504, al141677],
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    EngagedBrothers = 1,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HasUndiscovered = false,
+    FogDiscovered = 0
+};
+F.planBStateSig = @(a) "sig37";
+F.applyRoleAndBagParity <- function(a, b, c) {};
+F.shouldActorHold <- @(a, b) { Hold = true, Info = F.assessBattle(a, b) };
+F.canMeaningfullyWait <- @(a) true;
+F.evaluateTacticalWait <- function(...) { return null; };
+local lastAudit = null;
+F.Perf <- { PlanBAtomicOverrides = 0, PlanBAtomicFallbacks = 0, PlanBFollowUpDrops = 0 };
+F.recordPlanBExecAudit = function(s, status, c, sid, id, x, y, reason, delta = null) {
+    lastAudit = { status = status, reason = reason };
+};
+
+local front = ::bgp_autopilot_frontline;
+front.getAgent <- @() { adjustCameraToTarget = @(t) null, declareAction = @() null };
+F.Rollout.ServerOnline = true;
+
+stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.shoot_bolt", TargetExtID = 143296, DestX = 11, DestY = 14, Round = 3, ActorID = 141678 };
+assert(front._onEvaluateInner(xbow) == 5800.0);
+assert(front.m.Mode == "planb_step_attack");
+assert(front.m.TargetTile.ID == h14.ID);
+
+// When e143294 CAN reach open neighbor (12,15): VETOED as step_ranged_free_melee!
+navResult.perFoePath[e143294.tile.ID] = { pathOk = true, complete = true, tiles = 2, apReq = 4, fatReq = 8 };
+front.m.Mode = null;
+stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.shoot_bolt", TargetExtID = 143296, DestX = 11, DestY = 14, Round = 3, ActorID = 141678 };
+front._onEvaluateInner(xbow);
+assert(lastAudit != null && lastAudit.status == "rejected" && lastAudit.reason == "step_ranged_free_melee");
+
+// When e143294 has actives.charge (or actives.rf_swordmaster_charge / actives.line_breaker / reach>=2) even if path fails: VETOED!
+navResult.perFoePath[e143294.tile.ID] = { pathOk = false, complete = false, tiles = 0, apReq = 99, fatReq = 99 };
+e143294.sks.addMock("actives.charge", true);
+lastAudit = null;
+stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.shoot_bolt", TargetExtID = 143296, DestX = 11, DestY = 14, Round = 3, ActorID = 141678 };
+front._onEvaluateInner(xbow);
+assert(lastAudit != null && lastAudit.status == "rejected" && lastAudit.reason == "step_ranged_free_melee");
+
+delete e143294.sks.skMap["actives.charge"];
+e143294.idealR = 2; // Reach-2 Polearm at dmSA == 3 -> VETOED!
+lastAudit = null;
+stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.shoot_bolt", TargetExtID = 143296, DestX = 11, DestY = 14, Round = 3, ActorID = 141678 };
+front._onEvaluateInner(xbow);
+assert(lastAudit != null && lastAudit.status == "rejected" && lastAudit.reason == "step_ranged_free_melee");
+
+// 5b. P3_PAL_01 req_seq=8: actor 141676 (orc_cleaver, VA=true) 4-step detour = 8 AP leaves 1 AP < 2 AP -> step_post_unaffordable
+resetGrid();
+mockRound = 1;
+local cleaverBro = makeActor(141676, 1, 13, 11);
+local clvSk = makeSkill("actives.cleave", 4, 10, 1, false, true);
+cleaverBro.sks.addMock("actives.cleave", clvSk);
+cleaverBro.sks.addMock("perk.rf_vigorous_assault", {
+    m = { BonusEveryXTiles = 2, NumTilesMoved = 0 },
+    isSkillValid = @(sk) true
+});
+local tgtPal = makeActor(143299, 2, 15, 13);
+navResult.perFoePath = {};
+navResult.pathOk = true;
+navResult.complete = true;
+navResult.tiles = 4;
+navResult.apReq = 8;
+navResult.fatReq = 16;
+F.assessBattle <- @(a, b) {
+    Enemies = [tgtPal],
+    Brothers = [cleaverBro],
+    AllAllies = [cleaverBro],
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    EngagedBrothers = 1,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HasUndiscovered = false,
+    FogDiscovered = 0
+};
+lastAudit = null;
+front.m.Mode = null;
+stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.cleave", TargetExtID = 143299, DestX = 14, DestY = 14, Round = 1, ActorID = 141676 };
+front._onEvaluateInner(cleaverBro);
+assert(lastAudit != null && lastAudit.status == "rejected" && lastAudit.reason == "step_post_unaffordable");
+
+// --- Part 6: Wave-2 Uphill EmptyHillTrap, findSafeApproachFallbackTile & 4-tier uphill exemptions ---
+resetGrid();
+mockRound = 2;
+local broUp = makeActor(501, 1, 5, 6);
+broUp.ap = 5;
+broUp.props.MeleeSkill = 75;
+broUp.props.MeleeDefense = 15;
+broUp.sks.addMock("actives.slash", makeSkill("actives.slash", 4, 10, 1, false, true));
+local destL0 = getMockTile(6, 6);
+destL0.Level = 0;
+local crestL1 = getMockTile(7, 6);
+crestL1.Level = 1;
+local foeL0 = makeActor(601, 2, 8, 6);
+local infoUp = {
+    Brothers = [broUp],
+    AllAllies = [broUp],
+    Enemies = [foeL0],
+    ActiveEnemies = 4,
+    EngagedBrothers = 0,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    FrontlineMinDist = 3,
+    NoEnemyRanged = true,
+    IsCrushing = false,
+    IsFavorable = false,
+    HasUndiscovered = false,
+    HillCampStall = false,
+    StallBroken = false,
+    LightMeleeVolleyRush = false,
+    EnemyProjectileRanged = 0.0,
+    PlayerRanged = 0.0
+};
+
+// 6a. EmptyHillTrap true when parking at L0 next to empty L1 crest within 2 hexes of unengaged melee foe
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).EmptyHillTrap == true);
+
+// Engaged foe -> EmptyHillTrap false
+local pinAllyUp = makeActor(502, 1, 9, 6);
+infoUp.Brothers.push(pinAllyUp);
+infoUp.AllAllies.push(pinAllyUp);
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).EmptyHillTrap == false);
+
+// Unengaged foe far (>2 hexes from crestL1) -> EmptyHillTrap false
+resetGrid();
+broUp = makeActor(501, 1, 5, 6);
+broUp.ap = 5;
+broUp.sks.addMock("actives.slash", makeSkill("actives.slash", 4, 10, 1, false, true));
+destL0 = getMockTile(6, 6); destL0.Level = 0;
+crestL1 = getMockTile(7, 6); crestL1.Level = 1;
+local farFoe = makeActor(602, 2, 12, 6);
+infoUp.Brothers = [broUp];
+infoUp.AllAllies = [broUp];
+infoUp.Enemies = [farFoe];
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).EmptyHillTrap == false);
+
+// 6b. findSafeApproachFallbackTile skips EmptyHillTrap when 0-attack AP remains (apLeft=3 < slash AP=4)
+// Place foe at (9,6): dist(destL0, foe)=3 (beyond dist-2 first-strike), yet dist(crestL1, foe)=2 -> EmptyHillTrap!
+resetGrid();
+broUp = makeActor(501, 1, 5, 6);
+broUp.ap = 5;
+broUp.sks.addMock("actives.slash", makeSkill("actives.slash", 4, 10, 1, false, true));
+destL0 = getMockTile(6, 6); destL0.Level = 0;
+crestL1 = getMockTile(7, 6); crestL1.Level = 1;
+foeL0 = makeActor(601, 2, 9, 6);
+infoUp.Brothers = [broUp];
+infoUp.AllAllies = [broUp];
+infoUp.Enemies = [foeL0];
+F.isBadOpeningProtrusionOrDescent <- @(a, d, t, i) false;
+F.isSuicidalDiveV2 <- @(a, d, i, apA, effA) false;
+F.isUnreachableFleeingTarget <- @(a, f, i = null) false;
+F.estimateTileAggroRisk <- @(a, d, i, idx) { ExpectedDmg = 0.0 };
+local approachNav = {
+    createSettings = testNav.createSettings,
+    lastDst = null,
+    findPath = function(src, dst, settings, flags) {
+        this.lastDst = dst;
+        return dst != null && dst.ID == destL0.ID;
+    },
+    getCostForPath = function(actor, settings, ap, fat) {
+        local ok = (this.lastDst != null && this.lastDst.ID == destL0.ID && 2 <= ap && 4 <= fat);
+        return { IsComplete = ok, End = ok ? this.lastDst : null, Tiles = 1, ActionPointsRequired = 2, FatigueRequired = 4 };
+    }
+};
+::Tactical.getNavigator = @() approachNav;
+local mockBehUp = { hasNegativeTileEffect = @(d, a) false };
+assert(F.findSafeApproachFallbackTile(mockBehUp, broUp, infoUp) == null);
+crestL1.Level = 0; // Flatten crest -> EmptyHillTrap becomes false -> destL0 is accepted
+local pickedApp = F.findSafeApproachFallbackTile(mockBehUp, broUp, infoUp);
+assert(pickedApp != null && pickedApp.ID == destL0.ID);
+::Tactical.getNavigator = @() testNav;
+
+// 6c. isUphillMeleeTrap 4-tier exemptions (Step 1A)
+resetGrid();
+broUp = makeActor(501, 1, 5, 6);
+broUp.props.MeleeSkill = 75;
+broUp.props.MeleeDefense = 15;
+broUp.sks.addMock("actives.slash", makeSkill("actives.slash", 4, 10, 1, false, true));
+destL0 = getMockTile(6, 6); destL0.Level = 0;
+crestL1 = getMockTile(7, 6); crestL1.Level = 1;
+local nobleFootman = makeActor(610, 2, 7, 6);
+nobleFootman.hp = 100; nobleFootman.hpMax = 100;
+nobleFootman.props.MeleeSkill = 75;
+nobleFootman.props.MeleeDefense = 15;
+infoUp.Brothers = [broUp];
+infoUp.AllAllies = [broUp];
+infoUp.Enemies = [nobleFootman];
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).IsTrap == true);
+
+// Clearly outclassed Thug (MSk=50, MDef=5) vs bro (MSk=88, MDef=38) -> IsTrap == false
+broUp.props.MeleeSkill = 88;
+broUp.props.MeleeDefense = 38;
+nobleFootman.props.MeleeSkill = 50;
+nobleFootman.props.MeleeDefense = 5;
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).IsTrap == false);
+
+// Reset to peer stats, verify wounded foe (HP=22) -> IsTrap == false
+broUp.props.MeleeSkill = 75;
+broUp.props.MeleeDefense = 15;
+nobleFootman.props.MeleeSkill = 75;
+nobleFootman.props.MeleeDefense = 15;
+nobleFootman.hp = 22;
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).IsTrap == false);
+
+// Full HP disarmed or wavering peer foe -> IsTrap == false
+nobleFootman.hp = 100;
+nobleFootman.disarmedFlag = true;
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).IsTrap == false);
+nobleFootman.disarmedFlag = false;
+nobleFootman.mor = ::Const.MoraleState.Wavering;
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).IsTrap == false);
+
+// Full HP steady ranged archer on L1 -> IsTrap == false
+nobleFootman.mor = ::Const.MoraleState.Steady;
+nobleFootman.rangedFlag = true;
+assert(F.isUphillMeleeTrap(destL0, broUp, infoUp).IsTrap == false);
+
+// --- Part 7: Wave-2 bgp_autopilot_frontline.nut (freeMoveSA, coveredZoCMv, ranged_anti_wander_guard) ---
+resetGrid();
+mockRound = 3;
+navResult.perFoePath = {};
+navResult.pathOk = true;
+navResult.complete = true;
+navResult.tiles = 1;
+navResult.apReq = 2;
+navResult.fatReq = 4;
+
+// 7a. step_and_attack: effects.rf_covered_by_ally does NOT bypass ZoC for navigator walking
+local covBro = makeActor(701, 1, 10, 10);
+local slSk = makeSkill("actives.slash", 4, 10, 1, false, true);
+covBro.sks.addMock("actives.slash", slSk);
+covBro.sks.addMock("effects.rf_covered_by_ally", true);
+local mcSk = makeSkill("actives.rf_move_under_cover", 3, 12, 1, false, false);
+covBro.sks.addMock("actives.rf_move_under_cover", mcSk);
+local pinFoe = makeActor(702, 2, 11, 10); // adjacent -> inZoC == true
+local tgtSA = makeActor(703, 2, 11, 11);
+local saDest = getMockTile(10, 11);
+F.assessBattle <- @(a, b) {
+    Enemies = [pinFoe, tgtSA],
+    Brothers = [covBro],
+    AllAllies = [covBro],
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    EngagedBrothers = 1,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HasUndiscovered = false,
+    FogDiscovered = 0
+};
+F.shouldActorHold <- @(a, b) { Hold = true, Info = F.assessBattle(a, b) };
+F.isFireTileEffect <- @(e) false;
+F.isMiasmaTileEffect <- @(e) false;
+F.planBFireExit <- @(a, m, d) false;
+F.hasRangedShotAvailable <- @(a, e) true;
+
+// Stop cleanly at PlanB rejection handler in Part 7 so unloaded Plan-A heuristics do not run after veto
+local origRejectHandler = F.handlePlanBCommandRejected;
+F.handlePlanBCommandRejected <- function(actor, agent, state, action, reason) {
+    lastAudit = { status = "rejected", reason = reason };
+    throw reason;
+};
+local expectReject7 = function(ent, cmdObj, expectedReason) {
+    lastAudit = null;
+    front.m.Mode = null;
+    stPB.PlanBAtomicCmd = cmdObj;
+    local caught = null;
+    try { front._onEvaluateInner(ent); } catch (eRej7) { caught = eRej7; }
+    assert(caught == expectedReason);
+    assert(lastAudit != null && lastAudit.status == "rejected" && lastAudit.reason == expectedReason);
+};
+
+expectReject7(covBro, { Kind = "step_and_attack", SkillID = "actives.slash", TargetExtID = 703, DestX = 10, DestY = 11, Round = 3, ActorID = 701 }, "step_origin_zoc");
+
+// With racial.pale_ghost, step_and_attack out of ZoC is still allowed
+covBro.sks.addMock("racial.pale_ghost", true);
+front.m.Mode = null;
+stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.slash", TargetExtID = 703, DestX = 10, DestY = 11, Round = 3, ActorID = 701 };
+assert(front._onEvaluateInner(covBro) == 5800.0);
+assert(front.m.Mode == "planb_step_attack");
+delete covBro.sks.skMap["racial.pale_ghost"];
+
+// 7b. coveredZoCMv executes 1-hex move_cover via actives.rf_move_under_cover (5800.0 planb_skill_target)
+local covDest1 = getMockTile(9, 10);
+front.m.Mode = null;
+front.m.Skill = null;
+stPB.PlanBAtomicCmd = { Kind = "move_cover", SkillID = "", TargetExtID = -1, DestX = 9, DestY = 10, Round = 3, ActorID = 701 };
+assert(front._onEvaluateInner(covBro) == 5800.0);
+assert(front.m.Mode == "planb_skill_target" && front.m.Skill == mcSk && front.m.TargetTile.ID == covDest1.ID);
+
+// Dist == 2 under coveredZoCMv must reject as move_covered_zoc_unusable
+expectReject7(covBro, { Kind = "move_cover", SkillID = "", TargetExtID = -1, DestX = 8, DestY = 10, Round = 3, ActorID = 701 }, "move_covered_zoc_unusable");
+
+// Missing actives.rf_move_under_cover under coveredZoCMv at dist == 1 -> reject move_covered_zoc_unusable
+delete covBro.sks.skMap["actives.rf_move_under_cover"];
+expectReject7(covBro, { Kind = "move_retreat", SkillID = "", TargetExtID = -1, DestX = 9, DestY = 10, Round = 3, ActorID = 701 }, "move_covered_zoc_unusable");
+
+// 7c. ranged_anti_wander_guard records explicit rejectReason (both hasShotCur and starvesRel cases)
+resetGrid();
+mockRound = 3;
+local rngGuard = makeActor(801, 1, 5, 5);
+rngGuard.rangedFlag = true;
+local xbowLoaded = true;
+rngGuard.items.mainhand = {
+    isLoaded = @() xbowLoaded,
+    isItemType = @(t) t == ::Const.Items.ItemType.RangedWeapon,
+    getAmmo = @() 10,
+    getAmmoMax = @() 10
+};
+local rngFoe = makeActor(802, 2, 10, 5); // dist = 5 >= 3, unpinned > 3
+F.assessBattle <- @(a, b) {
+    Enemies = [rngFoe],
+    Brothers = [rngGuard],
+    AllAllies = [rngGuard],
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    EngagedBrothers = 0,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HasUndiscovered = false,
+    FogDiscovered = 0
+};
+F.shouldActorHold <- @(a, b) { Hold = true, Info = F.assessBattle(a, b) };
+expectReject7(rngGuard, { Kind = "move_retreat", SkillID = "", TargetExtID = -1, DestX = 4, DestY = 5, Round = 3, ActorID = 801 }, "ranged_anti_wander_guard");
+
+// Unloaded xbow where 1-step move (2 AP) starves reload_bolt (4 AP) from 5 AP -> ranged_anti_wander_guard
+xbowLoaded = false;
+rngGuard.ap = 5;
+rngGuard.sks.addMock("actives.reload_bolt", makeSkill("actives.reload_bolt", 4, 10, 0, false, false));
+F.hasRangedShotAvailable <- @(a, e) false;
+expectReject7(rngGuard, { Kind = "move_cover", SkillID = "", TargetExtID = -1, DestX = 4, DestY = 5, Round = 3, ActorID = 801 }, "ranged_anti_wander_guard");
+F.handlePlanBCommandRejected <- origRejectHandler;
+
+// --- Part 8: Tier 5 Shieldbearer Knock-Back Dislodge & High-Ground Seizure (with Kill First > Push) ---
+resetGrid();
+mockRound = 2;
+local sb8 = makeActor(901, 1, 5, 6);
+sb8.hasShFlag = true;
+sb8.ap = 9;
+sb8.fat = 0;
+sb8.fatMax = 100;
+sb8.props.MeleeSkill = 75;
+sb8.props.MeleeDefense = 15;
+local sbSlash8 = makeSkill("actives.slash", 4, 10, 1, false, true);
+sbSlash8.getExpectedDamage = @(tgt) { HitpointDamage = 20, DirectDamage = 10 };
+sb8.sks.addMock("actives.slash", sbSlash8);
+local sbKb8 = makeSkill("actives.knock_back", 4, 15, 1, false, false);
+sb8.sks.addMock("actives.knock_back", sbKb8);
+
+local dest8 = getMockTile(6, 6); dest8.Level = 0;
+local hill8 = getMockTile(7, 6); hill8.Level = 1;
+local dirPush8 = dest8.getDirectionTo(hill8);
+local back8 = hill8.getNextTile(dirPush8);
+back8.Level = 0;
+
+local foe8 = makeActor(951, 2, 7, 6);
+foe8.hp = 100;
+foe8.hpMax = 100;
+foe8.bArm = 150;
+foe8.props.MeleeSkill = 75;
+foe8.props.MeleeDefense = 15;
+foe8.initVal = 40;
+
+local info8 = {
+    Brothers = [sb8],
+    AllAllies = [sb8],
+    Enemies = [foe8],
+    ActiveEnemies = 4,
+    EngagedBrothers = 0,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    FrontlineMinDist = 2,
+    NoEnemyRanged = true,
+    IsCrushing = false,
+    IsFavorable = false,
+    HasUndiscovered = false,
+    HillCampStall = false,
+    StallBroken = false,
+    LightMeleeVolleyRush = false,
+    EnemyProjectileRanged = 0.0,
+    PlayerRanged = 0.0
+};
+
+// 8a. 9-AP Shieldbearer 1 flat hex from armored L1 foe with empty L0 tile behind foe -> SelfClimb dislodge!
+local dis8a = F.canShieldDislodgeAndSeizeHighGround(sb8, dest8, hill8, foe8, info8);
+assert(dis8a.CanDislodge == true && dis8a.SelfClimb == true);
+assert(F.isUphillMeleeTrap(dest8, sb8, info8).IsTrap == false);
+
+// 8b. L1 -> L1 plateau behind foe -> CanDislodge == false, IsTrap == true
+back8.Level = 1;
+local dis8b = F.canShieldDislodgeAndSeizeHighGround(sb8, dest8, hill8, foe8, info8);
+assert(dis8b.CanDislodge == false);
+assert(F.isUphillMeleeTrap(dest8, sb8, info8).IsTrap == true);
+
+// 8c. Killable 18-HP L1 foe -> CanDislodge == false (Kill First > Push!), while IsTrap == false (Tier 2 kill!)
+back8.Level = 0;
+foe8.hp = 18;
+local dis8c = F.canShieldDislodgeAndSeizeHighGround(sb8, dest8, hill8, foe8, info8);
+assert(dis8c.CanDislodge == false);
+assert(F.isUphillMeleeTrap(dest8, sb8, info8).IsTrap == false);
+
+// 8d. 5-AP Shieldbearer (cannot self-climb) with fast unacted melee ally (Ini=95) vs slow enemy (Ini=40)
+resetGrid();
+mockRound = 2;
+local dest8d = getMockTile(6, 6); dest8d.Level = 0;
+local hill8d = getMockTile(7, 6); hill8d.Level = 1;
+local dirPush8d = dest8d.getDirectionTo(hill8d);
+local back8d = hill8d.getNextTile(dirPush8d); back8d.Level = 0;
+
+local sb8d = makeActor(902, 1, 6, 6);
+sb8d.hasShFlag = true;
+sb8d.ap = 5; // standing at dest8d: apAtDest=5, kbAp=4 -> 1 AP left (cannot self-climb)
+sb8d.fat = 0;
+sb8d.fatMax = 100;
+sb8d.props.MeleeSkill = 75;
+sb8d.props.MeleeDefense = 15;
+local sbSlash8d = makeSkill("actives.slash", 4, 10, 1, false, true);
+sbSlash8d.getExpectedDamage = @(tgt) { HitpointDamage = 20, DirectDamage = 10 };
+sb8d.sks.addMock("actives.slash", sbSlash8d);
+sb8d.sks.addMock("actives.knock_back", makeSkill("actives.knock_back", 4, 15, 1, false, false));
+
+local foe8d = makeActor(952, 2, 7, 6);
+foe8d.hp = 100;
+foe8d.hpMax = 100;
+foe8d.bArm = 150;
+foe8d.props.MeleeSkill = 75;
+foe8d.props.MeleeDefense = 15;
+foe8d.initVal = 40;
+
+local ally8d = makeActor(903, 1, 6, 7); // dist 1 from hill8d=(7,6), dist >= 2 from back8d=(8,7)
+ally8d.ap = 9;
+ally8d.initVal = 95;
+ally8d.turnDoneFlag = false;
+
+local info8d = {
+    Brothers = [sb8d, ally8d],
+    AllAllies = [sb8d, ally8d],
+    Enemies = [foe8d],
+    ActiveEnemies = 4,
+    EngagedBrothers = 1,
+    EnemyMiasmaPriests = 0,
+    OpeningPlan = null,
+    HoldingHighGroundDef = false,
+    SquadMinLvl = 0,
+    FrontlineMinDist = 1,
+    NoEnemyRanged = true,
+    IsCrushing = false,
+    IsFavorable = false,
+    HasUndiscovered = false,
+    HillCampStall = false,
+    StallBroken = false,
+    LightMeleeVolleyRush = false,
+    EnemyProjectileRanged = 0.0,
+    PlayerRanged = 0.0
+};
+
+local dis8dFast = F.canShieldDislodgeAndSeizeHighGround(sb8d, dest8d, hill8d, foe8d, info8d);
+assert(dis8dFast.CanDislodge == true && dis8dFast.SelfClimb == false && dis8dFast.AllySeize == true);
+assert(F.isUphillMeleeTrap(dest8d, sb8d, info8d).IsTrap == false);
+
+// Flip initiatives: ally Ini=30 < foe Ini=95 -> AllySeize == false!
+ally8d.initVal = 30;
+foe8d.initVal = 95;
+local dis8dSlow = F.canShieldDislodgeAndSeizeHighGround(sb8d, dest8d, hill8d, foe8d, info8d);
+assert(dis8dSlow.SelfClimb == false && dis8dSlow.AllySeize == false && dis8dSlow.CanDislodge == false);
+assert(F.isUphillMeleeTrap(dest8d, sb8d, info8d).IsTrap == true);
+
+print("PASS: Gen 91 Step 0.1 Squirrel static + runtime suite (Spearwall 4-part + Wait + P3_PAL_01 req_seq 37/8 + Wave-2 + Tier 5)\n");

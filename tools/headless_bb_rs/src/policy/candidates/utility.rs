@@ -371,6 +371,39 @@ pub(super) fn add_wait_and_stances(
                 allow_wait = true;
                 wait_prio = wait_prio.max(91);
             }
+            let has_pre_spw_yield_u = crate::policy::has_pre_spearwall_yield_ally(b, uid, foes);
+            if has_pre_spw_yield_u {
+                allow_wait = true;
+                wait_prio = wait_prio.max(90);
+            }
+            let is_main_shield_tank_u = a.has_shield()
+                && !a.is_ranged()
+                && !a.is_chief()
+                && a.effective_mdef(0) >= 30
+                && a.hp_pct() >= 0.72;
+            let suppress_tank_lag_wait_u = b.round == 1
+                && a.wait_spent == 0
+                && is_main_shield_tank_u
+                && min_foe_d <= 4
+                && !has_pre_spw_yield_u
+                && (0..b.n_actors).any(|j| {
+                    if j == uid {
+                        return false;
+                    }
+                    let al = &b.actors[j];
+                    al.alive()
+                        && !al.non_combatant()
+                        && al.side == side
+                        && !al.has_shield()
+                        && !al.is_ranged()
+                        && !al.is_chief()
+                        && al.tile >= 0
+                        && b.map.tile_dist(a.tile, al.tile) <= 3
+                        && (al.wait_spent != 0 || al.init > a.init + 10)
+                });
+            if suppress_tank_lag_wait_u {
+                wait_prio = wait_prio.min(68);
+            }
         } else if !a.is_ranged() {
             // Check whether adjacent melee targets are blocked by active enemy Riposte at low hit chance
             let pri_rip_chk = AttackProfile::primary_of(&a);
@@ -395,7 +428,7 @@ pub(super) fn add_wait_and_stances(
                 wait_prio = 93;
             } else if crate::policy::can_zero_risk_surround_wait_rs(b, uid, a.tile, a.ap, foes) {
                 allow_wait = true;
-                wait_prio = 91;
+                wait_prio = 95;
             } else if my_zoc == 1 || a.hp_pct() >= 0.70 {
                 // Engaged melee waiting for an unacted teammate within 3 hexes to shred armor, finish, CC, or build surround!
                 for j in 0..b.n_actors {
@@ -416,10 +449,86 @@ pub(super) fn add_wait_and_stances(
         } else if is_wide_enum {
             push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 24));
         }
-    } else if a.wait_spent != 0 && my_zoc == 0 && min_foe_d >= 3 {
+    } else if a.wait_spent != 0 && my_zoc == 0 {
         // Gen 86 P0 #2: Explicit Phase-2 Hold/Pass candidate (`kind=57`) so Plan B can hold position cleanly
         // without abusing Spearwall/Shieldwall as an expensive brake!
-        push_cand_dedup(alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, 76));
+        let mut hold_prio: Option<i16> = if min_foe_d >= 3 { Some(76) } else { None };
+        let on_hg_r1_p2 = b.round == 1
+            && !a.is_ranged()
+            && !a.is_chief()
+            && b.map.levels[a.tile as usize] > 0
+            && ((a.effects2 & EFF2_IMM_FIRE) != 0 || b.fire_tile_turns[a.tile as usize] == 0);
+        if on_hg_r1_p2 {
+            let pri_hp = AttackProfile::primary_of(&a);
+            let mut all_reach_heavy_lower_sh = true;
+            if !pri_hp.is_ranged && a.disarm_turns == 0 && a.ap >= pri_hp.ap_cost {
+                let a_lvl_hp = b.map.levels[a.tile as usize];
+                let rg_hp = if !a.is_rooted() {
+                    Some(compute_reachable(b, uid, a.ap))
+                } else {
+                    None
+                };
+                for &fi in foes {
+                    let fe = &b.actors[fi];
+                    if fe.morale == MORALE_FLEEING || fe.tile < 0 {
+                        continue;
+                    }
+                    let mut reachable_1turn = false;
+                    let (ap0, fat0) = pri_hp.cost_after_move(&a, 0);
+                    if a.ap >= ap0 && a.can_afford_skill_fat(fat0) {
+                        let d0 = b.map.tile_dist(a.tile, fe.tile);
+                        if d0 >= pri_hp.min_r
+                            && d0 <= pri_hp.max_r
+                            && (a_lvl_hp - b.map.levels[fe.tile as usize]).abs() <= 1
+                        {
+                            reachable_1turn = true;
+                        }
+                    }
+                    if !reachable_1turn {
+                        if let Some(ref rg) = rg_hp {
+                            for ri in 0..rg.n_reach {
+                                let t = rg.reachable[ri];
+                                let tu = t as usize;
+                                let (ap_need, fat_need) = pri_hp.cost_after_move(&a, rg.best_steps[tu]);
+                                if a.ap - rg.best_ap[tu] < ap_need
+                                    || !a.can_afford_skill_fat(rg.best_fat[tu] + fat_need)
+                                {
+                                    continue;
+                                }
+                                if !a.has_shield() && zoc_count_at(b, t, side) > 2 {
+                                    continue;
+                                }
+                                let dt = b.map.tile_dist(t, fe.tile);
+                                if dt >= pri_hp.min_r
+                                    && dt <= pri_hp.max_r
+                                    && (b.map.levels[tu] - b.map.levels[fe.tile as usize]).abs() <= 1
+                                {
+                                    reachable_1turn = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if reachable_1turn {
+                        let heavy_lower_sh = !fe.is_ranged()
+                            && zoc_count_at(b, fe.tile, fe.side) == 0
+                            && b.map.levels[fe.tile as usize] < a_lvl_hp
+                            && (fe.body_arm as i32 + fe.head_arm as i32) >= 220
+                            && fe.has_shield();
+                        if !heavy_lower_sh {
+                            all_reach_heavy_lower_sh = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if all_reach_heavy_lower_sh {
+                hold_prio = Some(hold_prio.map_or(78, |p| p.max(78)));
+            }
+        }
+        if let Some(hp) = hold_prio {
+            push_cand_dedup(alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, hp));
+        }
     }
     // Unlock in-ZoC Hold/Pass (`kind=57`) when every reachable melee target is an unsafe Riposte trap!
     if my_zoc >= 1 && !a.is_ranged() && a.disarm_turns == 0 {

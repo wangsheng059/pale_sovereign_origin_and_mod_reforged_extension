@@ -21,9 +21,10 @@ use super::threat::{
     is_unreachable_fleeing_foe, melee_formation_anchor_tile, ranged_snipe_adjust,
 };
 use super::control::{
-    apply_angler_net_6ap_if_eligible, best_pre_rally_step_tile, execute_break_free_rs,
-    execute_hold_steady_rs, execute_hook_shield_rs, has_adjacent_hostile_within_lvl1,
-    has_usable_ammo, is_ranged_ammo_depleted,
+    apply_angler_net_6ap_if_eligible, best_pre_rally_step_tile,
+    eval_shield_uphill_dislodge_and_seize_rs, execute_break_free_rs, execute_hold_steady_rs,
+    execute_hook_shield_rs, has_adjacent_hostile_within_lvl1, has_usable_ammo,
+    is_ranged_ammo_depleted,
 };
 use super::orders::execute_tactical_buff_targeted_rs;
 use super::support::{execute_cover_ally_rs, execute_throw_bomb_rs};
@@ -189,6 +190,32 @@ pub fn probe_regime_base_action(
                 }
             }
         }
+        if c.kind == 9 && after.tile == before.tile {
+            let tu = c.target_uid as usize;
+            if c.target_uid >= 0
+                && tu < root.n_actors
+                && root.actors[tu].alive()
+                && root.actors[tu].side != before.side
+                && has_live_usable(SSID_KNOCK_BACK)
+            {
+                let slot_opt = if c.slot_idx >= 0 && (c.slot_idx as usize) < (before.n_skill_slots as usize) {
+                    Some(c.slot_idx as usize)
+                } else {
+                    before.find_skill_slot_idx(SSID_KNOCK_BACK)
+                };
+                if (!live_skills || slot_opt.is_some())
+                    && root.is_root_skill_target_ok(uid, slot_opt, SSID_KNOCK_BACK, tu)
+                {
+                    return Some(CandidateAction::with_slot(
+                        9,
+                        slot_opt.map_or(-1, |i| i as i8),
+                        before.tile,
+                        c.target_uid,
+                        100,
+                    ));
+                }
+            }
+        }
         return None;
     }
 
@@ -208,7 +235,7 @@ pub fn probe_regime_base_action(
         && after.is_rooted() == before.is_rooted()
         && ((before.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 || before_standing_in_fire)
         && !root.is_root_turn_prev_tile(uid, after.tile)
-        && (zoc_count_at(root, before.tile, before.side) == 0 || (before.effects & EFF_COVERED_BY_ALLY) != 0)
+        && (zoc_count_at(root, before.tile, before.side) == 0 || before.is_pale_ghost())
     {
         let mut d_before = 99i32;
         let mut d_after = 99i32;
@@ -221,6 +248,21 @@ pub fn probe_regime_base_action(
         }
         let mv_kind = if d_after < d_before { MOVE_ENGAGE_KIND } else { MOVE_SCREEN_KIND };
         return Some(CandidateAction::new(mv_kind, after.tile, -1, 100));
+    }
+
+    // 2b. 1-hex Move Under Cover
+    if after.tile != before.tile
+        && after.tile >= 0
+        && (after.tile as usize) < root.map.n_tiles
+        && root.map.tile_dist(before.tile, after.tile) == 1
+        && zoc_count_at(root, before.tile, before.side) > 0
+        && ((before.effects & EFF_COVERED_BY_ALLY) != 0 || before.move_under_cover_ready != 0)
+        && !before.is_rooted()
+        && root.occ_actor[after.tile as usize] < 0
+        && has_live_usable(SSID_MOVE_UNDER_COVER)
+    {
+        let sl = before.find_skill_slot_idx(SSID_MOVE_UNDER_COVER).map_or(-1, |i| i as i8);
+        return Some(CandidateAction::with_slot(PASSING_STEP_KIND, sl, after.tile, -1, 100));
     }
 
     // 3. Clean in-place stances, recover, take_aim, reload
@@ -579,12 +621,47 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
 
     // 10. Disciplined R1 Wait + Gen 86 P1 #5 Pure-Melee Opening HoldLine + Gen 86.1 High-Ground Line Lock (`cand[0]` parity with live Plan A!)
     let bypass_hold_for_fire = standing_in_fire && my_zoc == 0 && !a.is_rooted();
-    if !bypass_hold_for_fire && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6
+    let has_pre_spw_yield_r = regime == REGIME_DEFAULT
+        && my_zoc == 0
+        && a.wait_spent == 0
+        && ((a.perks & PERK_DECISIVE) == 0 || b.round == 1)
+        && b.tq_head < b.tq_tail
+        && crate::policy::has_pre_spearwall_yield_ally(b, uid, &foes);
+    if !bypass_hold_for_fire && has_pre_spw_yield_r {
+        return 2;
+    }
+    let is_main_shield_tank_r = a.has_shield()
+        && !a.is_ranged()
+        && !a.is_chief()
+        && a.effective_mdef(0) >= 30
+        && a.hp_pct() >= 0.72;
+    let suppress_tank_lag_wait = b.round == 1
+        && a.wait_spent == 0
+        && my_zoc == 0
+        && is_main_shield_tank_r
+        && min_ed <= 4
+        && !has_pre_spw_yield_r
+        && (0..b.n_actors).any(|j| {
+            if j == uid {
+                return false;
+            }
+            let al = &b.actors[j];
+            al.alive()
+                && !al.non_combatant()
+                && al.side == side
+                && !al.has_shield()
+                && !al.is_ranged()
+                && !al.is_chief()
+                && al.tile >= 0
+                && b.map.tile_dist(a.tile, al.tile) <= 3
+                && (al.wait_spent != 0 || al.init > a.init + 10)
+        });
+    if !bypass_hold_for_fire && !suppress_tank_lag_wait && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
     {
         return 2;
     }
-    if !bypass_hold_for_fire && a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
+    if !bypass_hold_for_fire && !suppress_tank_lag_wait && a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO
     {
         let mut engaged_allies_r = 0usize;

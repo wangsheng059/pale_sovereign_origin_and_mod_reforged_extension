@@ -3087,14 +3087,16 @@ fn test_mirror_b3_b4_blocked_rear_wraparound_and_mopup_no_recover() {
     });
     assert!(has_wrap, "Blocked rear shieldbearer must receive wrap-around MOVE_FLANK_KIND (16) candidate (cur_d={cur_d})");
 
-    // When (5,7) is unengaged (no e3 at (6,7)), ally pass-through through (4,7)->(5,7) directly reaches (6,7) adjacent to e1 (6,6).
-    let (mut st_pass, r_pass, _) = align_parse_live(vec![rear, fl1, fl2, fl3, fl4, fl5, fl6, e1, e2], 89760);
+    // When (4,7) is open and (5,7) is unengaged (no e3 at (6,7)), single-ally pass-through
+    // `(3,6)->(4,7)->(5,7)[ally]->(6,7)` directly reaches (6,7) adjacent to e1 (6,6)
+    // (live BB tactical_navigator forbids consecutive ally->ally steps like `(4,7)[ally]->(5,7)[ally]`).
+    let (mut st_pass, r_pass, _) = align_parse_live(vec![rear, fl1, fl2, fl4, fl5, fl6, e1, e2], 89760);
     st_pass.round = 3;
     let c_pass = generate_candidates_rs(&st_pass, r_pass, 32);
     assert!(
         c_pass.iter().any(|c| c.kind == MOVE_ENGAGE_KIND
-            && st_pass.map.tile_dist(c.dest_tile, st_pass.actors[7].tile) == 1),
-        "With unengaged allies at (4,7) and (5,7), ally pass-through must directly reach melee engagement adjacent to e1 (6,6)"
+            && st_pass.map.tile_dist(c.dest_tile, st_pass.actors[6].tile) == 1),
+        "With open (4,7) and unengaged ally at (5,7), single-ally pass-through must directly reach melee engagement adjacent to e1 (6,6)"
     );
 
     // 2. B4: Overwhelming endgame mop-up (Round 8, 6 allies vs 1 distant active enemy at d=6, fat=25/55 -> fat_rem=30):

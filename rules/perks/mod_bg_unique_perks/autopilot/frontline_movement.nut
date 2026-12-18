@@ -132,7 +132,8 @@ foreach (_k, _v in {
             }
             if (!closerMain && !closerFlank && detourGain <= 0) continue;
 
-            if (this.isBadOpeningProtrusionOrDescent(_actor, dest, null, _info)) continue;
+            local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile);
+            if (!isContestedHG && this.isBadOpeningProtrusionOrDescent(_actor, dest, null, _info)) continue;
             local uphill = this.isUphillMeleeTrap(dest, _actor, _info);
             if (uphill.IsTrap || (uphill.PolearmTrap && (isShield || dZoc > 0))) continue;
 
@@ -142,6 +143,8 @@ foreach (_k, _v in {
                 continue;
 
             local apLeft = ap - cost.ActionPointsRequired;
+            if (!isContestedHG && uphill.EmptyHillTrap && (atk == null || apLeft < atk.getActionPointCost()))
+                continue;
             local exp = this.evaluateTileExposure(_actor, dest, _info);
             if (!isShield)
             {
@@ -162,13 +165,16 @@ foreach (_k, _v in {
             }
             else
             {
-                if (::Time.getRound() <= 2 && dZoc >= 2) continue;
-                if (::Time.getRound() <= 2 && dZoc == 1 && apLeft < swAP) continue;
+                if (::Time.getRound() <= 2 && dZoc >= 2 && !isContestedHG) continue;
+                if (::Time.getRound() <= 2 && dZoc == 1 && apLeft < swAP && !isContestedHG) continue;
                 if (exp.AdjEnemies >= 3 && (exp.AdjAllies == 0 || apLeft < swAP)) continue;
-                if (exp.AdjEnemies >= 2 && exp.AdjAllies == 0 && exp.NearAllies2 == 0) continue;
+                if (exp.AdjEnemies >= 2 && exp.AdjAllies == 0 && exp.NearAllies2 == 0 && !isContestedHG) continue;
             }
             // Gen 46: Never block a non-ZoC (dZoc == 0) flanker/Champion from walking across open ground to rejoin the fight!
-            if (dZoc > 0 && exp.AdjAllies == 0 && exp.NearAllies2 == 0 && _info.Brothers.len() >= 3) continue;
+            if (dZoc > 0 && !isContestedHG && exp.AdjAllies == 0 && exp.NearAllies2 == 0 && _info.Brothers.len() >= 3) continue;
+
+            local swSyn = this.evaluateTileSpearwallAndTankSynergy(_actor, dest, myTile, _info, apLeft, availFat - cost.FatigueRequired, cost, atk);
+            if (swSyn.KillZone && !swSyn.RescuingCrit) continue;
 
             local sc = 10.0;
             if (closerMain) sc += (curMinDist - newMinDist) * 12.0;
@@ -181,6 +187,9 @@ foreach (_k, _v in {
                 + (dest.Level - myTile.Level) * (allowDetour && curMinDist >= 3 ? 2.0 : 8.0)
                 - (dest.IsBadTerrain ? 10.0 : 0.0)
                 - cost.ActionPointsRequired * 0.6;
+            if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) sc -= 65.0;
+            if (swSyn.FunnelPinOnly) sc -= 65.0;
+            if (isContestedHG) sc += 38.0;
             if (sc > bestScore)
             {
                 bestScore = sc;
@@ -290,6 +299,7 @@ foreach (_k, _v in {
         {
             if (!dest.IsEmpty || dest.ID == myTile.ID || _behavior.hasNegativeTileEffect(dest, _actor)) continue;
             if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            if (this.isAlliedSpearwallKillZoneTile(_actor, dest, _info) && !this.isRescuingCriticallyWoundedAllyAt(_actor, dest, _info)) continue;
             local newDist = (_info.Enemies.len() > 0)
                 ? this.nearestDangerousMeleeDistAt(dest, _info.Enemies)
                 : this.infoEnemyDistMetricsAt(dest, _info).MinMelee;
@@ -354,6 +364,8 @@ foreach (_k, _v in {
             local destScore = this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role);
             local slotB = (::Time.getRound() <= 2 && dest.Level > myTile.Level && this.FeatureSwitches.OpeningSlotMatch) ? this.openingSlotBiasAt(_actor, dest, _info) : 0.0;
             local gain = destScore - curScore + slotB * 0.55 + ::Math.min(2, exp.AdjAllies) * 2.5 - cost.ActionPointsRequired * 0.8;
+            if (this.isPreSpearwallForwardScreenTile(_actor, dest, _info))
+                gain -= 65.0;
             if (gain > bestGain)
             {
                 bestGain = gain;
@@ -729,6 +741,7 @@ foreach (_k, _v in {
                     continue;
                 if (_behavior.hasNegativeTileEffect(dest, _actor))
                     continue;
+                local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile);
                 if (!navigator.findPath(myTile, dest, settings, 0))
                     continue;
                 local cost = navigator.getCostForPath(_actor, settings, ap, availFat);
@@ -736,7 +749,7 @@ foreach (_k, _v in {
                     continue;
                 local canSWAfter = (ap - cost.ActionPointsRequired >= reserveAP)
                     && (reserveFat <= 0 || availFat - cost.FatigueRequired >= reserveFat);
-                if (!canSWAfter && !allowFullMove)
+                if (!canSWAfter && !allowFullMove && !isContestedHG)
                     continue;
 
                 // Evaluate enemy exposure, elite pinning, and allied line cohesion.
@@ -806,9 +819,9 @@ foreach (_k, _v in {
                 local isFav = (_info != null && ("IsFavorable" in _info) && _info.IsFavorable && !isCrush);
                 if (adjEnemies >= 3 && (isFav ? !pinsChiefThreat : (adjAllies == 0 && !pinsChiefThreat)))
                     continue;
-                if (cost.Tiles >= 2 && adjAllies == 0 && adjEnemies >= 2 && !pinsChiefThreat && !isCrush)
+                if (cost.Tiles >= 2 && adjAllies == 0 && adjEnemies >= 2 && !pinsChiefThreat && !isCrush && !isContestedHG)
                     continue;
-                if (!canSWAfter && !isCrush && (isFav ? (!pinsChiefThreat && adjEnemies >= 1) : (adjEnemies >= 2 || (largeBattle && !pinsChiefThreat))))
+                if (!canSWAfter && !isCrush && !isContestedHG && (isFav ? (!pinsChiefThreat && adjEnemies >= 1) : (adjEnemies >= 2 || (largeBattle && !pinsChiefThreat))))
                     continue;
                 // High-ground discipline: never pin an uphill melee/polearm enemy from below when we can engage equal-level targets or lure them down!
                 if (!pinsChiefThreat)
@@ -818,7 +831,7 @@ foreach (_k, _v in {
                         continue;
                 }
                 // Against melee-only enemies with NO ranged weapons, don't march a shieldbearer forward to feed Zombies first strike unless peeling Mentor or striking this turn!
-                if (_info.NoEnemyRanged && !pinsChiefThreat)
+                if (_info.NoEnemyRanged && !pinsChiefThreat && !isContestedHG)
                 {
                     local shAtk = this.cheapestMeleeSkill(_actor, true);
                     local canStrikeDest = false;
@@ -831,6 +844,11 @@ foreach (_k, _v in {
                     if (!canStrikeDest)
                         continue;
                 }
+
+                local shAtkSyn = this.cheapestMeleeSkill(_actor, true);
+                local swSyn = this.evaluateTileSpearwallAndTankSynergy(_actor, dest, myTile, _info, ap - cost.ActionPointsRequired, availFat - cost.FatigueRequired, cost, shAtkSyn, foe);
+                if (swSyn.KillZone && !swSyn.RescuingCrit && !pinsChiefThreat)
+                    continue;
 
                 // Gen 42: Strongly reward pinning UNENGAGED enemies BEFORE they reach softer allies (forces pTarget=1.0 onto Tank!),
                 // and discount hugging enemies already locked onto a lower-MDef ally (unless peeling Mentor or holding Bash/Rotation).
@@ -873,6 +891,10 @@ foreach (_k, _v in {
                 }
                 score += (dest.Level - ft.Level) * 6.0 + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, "tank") * 0.65
                     - cost.ActionPointsRequired * 0.6;
+                if (swSyn.KillZone && !swSyn.RescuingCrit) score -= 120.0;
+                if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) score -= 65.0;
+                if (swSyn.FunnelPinOnly) score -= 65.0;
+                if (isContestedHG) score += 38.0;
                 if (score > bestScore)
                 {
                     bestScore = score;
@@ -920,11 +942,14 @@ foreach (_k, _v in {
                     local step = myTile.getNextTile(d);
                     if (!step.IsEmpty || _behavior.hasNegativeTileEffect(step, _actor)) continue;
                     if (step.getDistanceTo(lft) >= curDist) continue;
+                    if (this.isAlliedSpearwallKillZoneTile(_actor, step, _info) && !this.isRescuingCriticallyWoundedAllyAt(_actor, step, _info)) continue;
+                    local stepContestedHG = this.isContestedForwardHighGroundForTank(_actor, step, myTile);
                     if (!navigator.findPath(myTile, step, settings, 0)) continue;
-                    local cost = navigator.getCostForPath(_actor, settings, moveAPBudget, availFat);
+                    local effLaneBudget = stepContestedHG ? ap : moveAPBudget;
+                    local cost = navigator.getCostForPath(_actor, settings, effLaneBudget, availFat);
                     if (!cost.IsComplete || cost.End == null || cost.End.ID != step.ID) continue;
-                    if (ap - cost.ActionPointsRequired < reserveAP) continue;
-                    if (reserveFat > 0 && availFat - cost.FatigueRequired < reserveFat) continue;
+                    if (!stepContestedHG && ap - cost.ActionPointsRequired < reserveAP) continue;
+                    if (!stepContestedHG && reserveFat > 0 && availFat - cost.FatigueRequired < reserveFat) continue;
                     local adjAllies = 0;
                     for (local d2 = 0; d2 < 6; ++d2)
                     {
@@ -937,6 +962,10 @@ foreach (_k, _v in {
                         + this.scoreTerrainAdvantage(_actor, step, myTile, _info.Enemies, "tank") * 0.7;
                     if (chiefTile != null && step.getDistanceTo(chiefTile) <= 4 && step.getDistanceTo(lft) < chiefTile.getDistanceTo(lft))
                         ls += 8.0;
+                    local stepSyn = this.evaluateTileSpearwallAndTankSynergy(_actor, step, myTile, _info, ap - cost.ActionPointsRequired, availFat - cost.FatigueRequired, cost, this.cheapestMeleeSkill(_actor, true));
+                    if (stepSyn.ForwardScreen && !stepSyn.HasAdjacentLethal) ls -= 65.0;
+                    if (stepSyn.FunnelPinOnly) ls -= 65.0;
+                    if (stepContestedHG) ls += 38.0;
                     if (ls > bestLaneScore) { bestLaneScore = ls; bestLaneTile = step; }
                 }
                 if (bestLaneTile != null)
@@ -1056,6 +1085,11 @@ foreach (_k, _v in {
                 // High-ground discipline: never dive adjacent below uphill melee enemies unless executing a lethal kill or peeling Mentor.
                 local urgentMentorPeel = (foeBreachChief && _actor.getHitpointsPct() >= 0.45);
                 if (!fleeing && !isLethalStrike && !urgentMentorPeel && this.isUphillMeleeTrap(dest, _actor, _info).IsTrap)
+                    continue;
+                local swSyn = this.evaluateTileSpearwallAndTankSynergy(_actor, dest, myTile, _info, apLeft, fatLeft, cost, atk, foe, isLethalStrike);
+                if (swSyn.KillZone && !swSyn.RescuingCrit)
+                    continue;
+                if (!fleeing && !urgentMentorPeel && !swSyn.RescuingCrit && swSyn.FunnelPinOnly)
                     continue;
                 // Fragile bros must not burn all AP walking into melee with zero attack left (except healthy Mentor breach peel).
                 if (isFragile && !canStrike && !fleeing && !urgentMentorPeel)
@@ -1180,6 +1214,8 @@ foreach (_k, _v in {
                     score -= 12.0;
                 score += (dest.Level - ft.Level) * 7.5 + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, "dps") * 0.65
                     - cost.ActionPointsRequired * 0.8;
+                if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) score -= 65.0;
+                if (swSyn.FunnelPinOnly) score -= 65.0;
 
                 local nSwDps = canStrike ? ::Math.min(2, ::Math.max(1, apLeft / ::Math.max(1, eff.AP))) : 0;
                 dpsCands.push({ Tile = dest, Target = foe, Swings = nSwDps, Score = score, ChiefPeel = urgentMentorPeel });
@@ -1288,6 +1324,7 @@ foreach (_k, _v in {
             if (!dest.IsEmpty || dest.ID == myTile.ID) continue;
             if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
             if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            if (this.isAlliedSpearwallKillZoneTile(_actor, dest, _info) && !this.isRescuingCriticallyWoundedAllyAt(_actor, dest, _info)) continue;
 
             local newDist = 99;
             local destNearestFoe = null;
@@ -1353,6 +1390,8 @@ foreach (_k, _v in {
             sc -= dstAoERisk * 0.85;
             sc += (dest.Level - destNearestFoe.Level) * 6.0 + (dest.Level - myTile.Level) * 4.0
                 - (dest.IsBadTerrain ? 6.0 : 0.0) - cost.ActionPointsRequired * 0.7;
+            if (this.isPreSpearwallForwardScreenTile(_actor, dest, _info))
+                sc -= 65.0;
             if (sc > bestScore)
             {
                 bestScore = sc;
@@ -1425,9 +1464,10 @@ foreach (_k, _v in {
         {
             if (!dest.IsEmpty || dest.ID == myTile.ID) continue;
             if (_behavior.hasNegativeTileEffect(dest, _actor)) continue;
+            local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile);
             local dZoc = dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
             if (!isShield && dZoc > 0) continue;
-            if (isShield && dZoc > 1) continue;
+            if (isShield && dZoc > (isContestedHG ? 2 : 1)) continue;
 
             local newEnemyDist = 99;
             foreach (foe in _info.Enemies)
@@ -1467,15 +1507,19 @@ foreach (_k, _v in {
             if (uphillAdv.IsTrap || uphillAdv.PolearmTrap)
                 continue;
 
+            local effBudget = isContestedHG ? ap : moveAPBudget;
             if (!navigator.findPath(myTile, dest, settings, 0)) continue;
-            local cost = navigator.getCostForPath(_actor, settings, moveAPBudget, availFat);
-            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > 2 || cost.ActionPointsRequired > moveAPBudget)
+            local cost = navigator.getCostForPath(_actor, settings, effBudget, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > 2 || cost.ActionPointsRequired > effBudget)
                 continue;
-            if (isShield && reserveFat > 0 && (availFat - cost.FatigueRequired) < reserveFat)
+            if (isShield && !isContestedHG && reserveFat > 0 && (availFat - cost.FatigueRequired) < reserveFat)
                 continue;
 
             local exp = this.evaluateTileExposure(_actor, dest, _info);
             if (exp.AdjAllies == 0 && exp.NearAllies2 < 2)
+                continue;
+            local swSyn = this.evaluateTileSpearwallAndTankSynergy(_actor, dest, myTile, _info, ap - cost.ActionPointsRequired, availFat - cost.FatigueRequired, cost, atk);
+            if (swSyn.KillZone && !swSyn.RescuingCrit)
                 continue;
 
             local sc = (curEnemyDist - newEnemyDist) * 14.0
@@ -1484,6 +1528,9 @@ foreach (_k, _v in {
                 + ::Math.min(3, exp.NearAllies2) * 3.5
                 + this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, isShield ? "tank" : "dps") * 0.75
                 - cost.ActionPointsRequired * 0.5;
+            if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) sc -= 65.0;
+            if (swSyn.FunnelPinOnly) sc -= 65.0;
+            if (isContestedHG) sc += 38.0;
             if (isShield)
             {
                 if (exp.AdjEnemies >= 2) sc -= 18.0;
@@ -1755,6 +1802,9 @@ foreach (_k, _v in {
                 local netHitDelta = lvlDelta + surrGain + reachUnlock - adjMalus;
                 if (netHitDelta <= 0) continue;
 
+                local swSyn = this.evaluateTileSpearwallAndTankSynergy(_actor, dest, myTile, _info, apLeft, fatLeft, { Tiles = 1, ActionPointsRequired = stCost.AP, FatigueRequired = stCost.Fat }, priSk, foe, false);
+                if (swSyn.KillZone && !swSyn.RescuingCrit) continue;
+
                 local adjADest = 0;
                 for (local dA = 0; dA < 6; ++dA)
                 {
@@ -1769,6 +1819,8 @@ foreach (_k, _v in {
                 }
                 local sc = netHitDelta.tofloat() * 2.0 + (dz == 0 ? 3.0 : 0.0)
                     + ::Math.min(2, adjADest).tofloat() * 1.5 - stCost.AP.tofloat() * 0.5;
+                if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) sc -= 65.0;
+                if (dz > 0 && swSyn.FunnelPinOnly) sc -= 65.0;
                 if (sc > bestSc)
                 {
                     bestSc = sc;
@@ -1778,5 +1830,171 @@ foreach (_k, _v in {
         }
         this.addStepNetElapsed(_actor, _t0);
         return bestDest;
+    },
+
+    // Gen 91 Step 0.1: True iff stepping onto _destTile directly screens/peels an engaged ally below 35% HP.
+    function isRescuingCriticallyWoundedAllyAt( _actor, _destTile, _info )
+    {
+        if (_actor == null || _destTile == null || _info == null)
+            return false;
+        local myID = _actor.getID();
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!_destTile.hasNextTile(d)) continue;
+            local nt = _destTile.getNextTile(d);
+            if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - _destTile.Level) > 1) continue;
+            local occ = nt.getEntity();
+            if (occ == null || ::MSU.isNull(occ) || !occ.isAlive() || occ.isDying() || occ.getID() == myID)
+                continue;
+            if (occ.isAlliedWith(_actor))
+            {
+                if (occ.getMoraleState() != ::Const.MoraleState.Fleeing
+                    && occ.getHitpointsPct() < 0.35
+                    && nt.getZoneOfControlCountOtherThan(occ.getAlliedFactions()) > 0)
+                    return true;
+            }
+            else if (occ.getMoraleState() != ::Const.MoraleState.Fleeing)
+            {
+                for (local d2 = 0; d2 < 6; ++d2)
+                {
+                    if (!nt.hasNextTile(d2)) continue;
+                    local nb2 = nt.getNextTile(d2);
+                    if (!nb2.IsOccupiedByActor || ::Math.abs(nb2.Level - nt.Level) > 1) continue;
+                    local al = nb2.getEntity();
+                    if (al != null && !::MSU.isNull(al) && al.isAlive() && !al.isDying()
+                        && al.getID() != myID && al.isAlliedWith(_actor)
+                        && al.getMoraleState() != ::Const.MoraleState.Fleeing
+                        && al.getHitpointsPct() < 0.35)
+                        return true;
+                }
+            }
+        }
+        return false;
+    },
+
+    // Check whether _actor has an immediate lethal kill at _destTile after moving with (_apAfter, _fatAfter).
+    function hasImmediateLethalAtTile( _actor, _destTile, _apAfter, _fatAfter, _moveCost = null, _atkSkill = null, _targetFoe = null, _knownLethal = false )
+    {
+        if (_knownLethal)
+            return true;
+        if (_actor == null || _destTile == null || this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return false;
+        local atk = _atkSkill != null ? _atkSkill : this.cheapestMeleeSkill(_actor, true);
+        if (atk == null)
+            return false;
+        local reqAP = atk.getActionPointCost();
+        local reqFat = atk.getFatigueCost();
+        if (_moveCost != null)
+        {
+            local eff = this.previewSkillCostsAfterMove(_actor, atk, _moveCost);
+            reqAP = eff.AP;
+            reqFat = eff.Fat;
+        }
+        local isUd = _actor.getFlags().has("undead");
+        if (_apAfter < reqAP || (!isUd && _fatAfter < reqFat))
+            return false;
+        local minR = atk.getMinRange();
+        local maxR = atk.getMaxRange();
+        local self = this;
+        local checkLethalOn = function( foe ) {
+            if (!self.isLivePlacedActor(foe) || foe.isAlliedWith(_actor))
+                return false;
+            local ft = foe.getTile();
+            local df = _destTile.getDistanceTo(ft);
+            if (df < minR || df > maxR || !atk.isUsableOn(ft, _destTile))
+                return false;
+            try {
+                local hit = atk.getHitchance(foe);
+                local dmg = atk.getExpectedDamage(foe);
+                if (hit >= 35 && (foe.getHitpoints() <= 22 || (dmg.HitpointDamage + dmg.DirectDamage) >= foe.getHitpoints()))
+                    return true;
+            } catch (eLeth) {}
+            return false;
+        };
+        if (_targetFoe != null && checkLethalOn(_targetFoe))
+            return true;
+        local candidates = this.tilesInRange(_destTile, minR, maxR);
+        foreach (nt in candidates)
+        {
+            if (!nt.IsOccupiedByActor) continue;
+            if (checkLethalOn(nt.getEntity()))
+                return true;
+        }
+        return false;
+    },
+
+    // Gen 91 Step 0.1: True iff _destTile steps into enemy ZoC solely to pin Spearwall funnel prey without an immediate lethal kill.
+    function isZoCPinOnlySpearwallFunnelPrey( _actor, _destTile, _myTile, _info, _apAfter, _fatAfter, _moveCost = null, _atkSkill = null, _targetFoe = null, _knownLethal = false )
+    {
+        if (_actor == null || _destTile == null || _info == null)
+            return false;
+        if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return false;
+        if (_destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) <= 0)
+            return false;
+        local hasFunnel = false;
+        local hasNonFunnel = false;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!_destTile.hasNextTile(d)) continue;
+            local nt = _destTile.getNextTile(d);
+            if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - _destTile.Level) > 1) continue;
+            local occ = nt.getEntity();
+            if (!this.isLivePlacedActor(occ) || occ.isAlliedWith(_actor)) continue;
+            if (_info.ActiveEnemies > 0 && occ.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            if (this.isSpearwallFunnelPrey(_actor, occ, _info))
+                hasFunnel = true;
+            else
+                hasNonFunnel = true;
+        }
+        if (!hasFunnel || hasNonFunnel)
+            return false;
+        return !this.hasImmediateLethalAtTile(_actor, _destTile, _apAfter, _fatAfter, _moveCost, _atkSkill, _targetFoe, _knownLethal);
+    },
+
+    // Gen 91 Step 0.1: Unified Spearwall sanctuary, forward-screen, funnel-prey ZoC, and tank contested high-ground check.
+    function evaluateTileSpearwallAndTankSynergy( _actor, _destTile, _myTile, _info, _apAfter, _fatAfter, _moveCost = null, _atkSkill = null, _targetFoe = null, _knownLethal = false )
+    {
+        local rescuingCrit = this.isRescuingCriticallyWoundedAllyAt(_actor, _destTile, _info);
+        local killZone = this.isAlliedSpearwallKillZoneTile(_actor, _destTile, _info);
+        local forwardScreen = this.isPreSpearwallForwardScreenTile(_actor, _destTile, _info);
+        local contestedHG = this.isContestedForwardHighGroundForTank(_actor, _destTile, _myTile);
+        local dZoc = _destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
+        local funnelOnly = false;
+        local hasAdjLethal = _knownLethal;
+        if (dZoc > 0 && !this.isRangedRole(_actor) && !this.isCasterRole(_actor))
+        {
+            local hasFunnel = false;
+            local hasNonFunnel = false;
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!_destTile.hasNextTile(d)) continue;
+                local nt = _destTile.getNextTile(d);
+                if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - _destTile.Level) > 1) continue;
+                local occ = nt.getEntity();
+                if (!this.isLivePlacedActor(occ) || occ.isAlliedWith(_actor)) continue;
+                if (_info.ActiveEnemies > 0 && occ.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                if (this.isSpearwallFunnelPrey(_actor, occ, _info))
+                    hasFunnel = true;
+                else
+                    hasNonFunnel = true;
+            }
+            if (hasFunnel && !hasNonFunnel)
+            {
+                if (!hasAdjLethal)
+                    hasAdjLethal = this.hasImmediateLethalAtTile(_actor, _destTile, _apAfter, _fatAfter, _moveCost, _atkSkill, _targetFoe, _knownLethal);
+                funnelOnly = !hasAdjLethal;
+            }
+        }
+        if (forwardScreen && !hasAdjLethal)
+            hasAdjLethal = this.hasImmediateLethalAtTile(_actor, _destTile, _apAfter, _fatAfter, _moveCost, _atkSkill, _targetFoe, _knownLethal);
+        return {
+            RescuingCrit = rescuingCrit,
+            KillZone = killZone,
+            ForwardScreen = forwardScreen,
+            ContestedHG = contestedHG,
+            HasAdjacentLethal = hasAdjLethal,
+            FunnelPinOnly = funnelOnly
+        };
     }
 }) F[_k] <- _v;

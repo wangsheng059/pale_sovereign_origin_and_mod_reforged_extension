@@ -1522,7 +1522,7 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
     assert!(srv_src.contains("\"hard_cap_ms\": if st.wide_budget { 4000 } else { 1000 }"), "/health hard_cap_ms must reflect wide_budget");
     assert!(srv_src.contains("GEN88_PROTOCOL_VERSION"), "/health must report GEN88_PROTOCOL_VERSION");
 
-    let srch_src = std::fs::read_to_string(root.join("src/search.rs")).expect("search.rs");
+    let srch_src = std::fs::read_to_string(root.join("src/search/tree.rs")).expect("search/tree.rs");
     assert!(srch_src.contains(".min(985)"), "search.rs standard eff_wall_cap_ms upper bound must be 985");
     assert!(srch_src.contains(".min(3975)"), "search.rs wide eff_wall_cap_ms upper bound must be 3975");
     assert!(srch_src.contains(".clamp(hard_ms, 945)"), "search.rs standard critical eff_hard_ms cap must be 945");

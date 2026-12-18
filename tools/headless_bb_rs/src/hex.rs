@@ -317,6 +317,10 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             // Do not enforce a fixed 2-AP remainder here because reduced-AP movement states allow 1-AP steps:
             // let each outgoing neighbor's actual `step_ap` / `step_fat` decide passability while
             // `pass_ally_tiles` still resets every visited ally tile back to `999` (cannot stop on allies).
+            // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
+            if is_ally_pass && u != start && b.occ_actor[u] >= 0 {
+                continue;
+            }
             if is_ally_pass
                 && (a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, nu as i16, a.side) > 0)
             {
@@ -420,6 +424,10 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             if nap > max_ap || nfat > avail_fat {
+                continue;
+            }
+            // Live BB tactical_navigator forbids stepping directly from one occupied allied tile onto another.
+            if is_ally_pass && u != start && view.occ_actor_at(u) >= 0 {
                 continue;
             }
             if is_ally_pass

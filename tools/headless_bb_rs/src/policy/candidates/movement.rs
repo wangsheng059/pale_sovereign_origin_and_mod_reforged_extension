@@ -9,6 +9,228 @@ fn free_melee_near(b: &FlatBattleState, dest: i16, foe: &FlatActor) -> bool {
         && zoc_count_at(b, foe.tile, foe.side) == 0
 }
 
+#[inline]
+fn count_adj_same_side_allies_c(
+    b: &FlatBattleState,
+    uid: usize,
+    side: u8,
+    center_tile: i16,
+) -> i32 {
+    if center_tile < 0 {
+        return 0;
+    }
+    let c_lvl = b.map.levels[center_tile as usize];
+    let mut cnt = 0i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[center_tile as usize][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - c_lvl).abs() <= 1 {
+            let au = b.occ_actor[nb as usize] as usize;
+            if au != uid && b.actors[au].alive() && !b.actors[au].non_combatant() && b.actors[au].side == side {
+                cnt += 1;
+            }
+        }
+    }
+    cnt
+}
+
+#[inline]
+fn is_uphill_enemy_outclassed_c(
+    a: &FlatActor,
+    pri: &AttackProfile,
+    ea: &FlatActor,
+    ally_surr_ea: i32,
+) -> (bool, i32) {
+    let hc_us_up = (a.effective_msk() + pri.hit_bonus + ally_surr_ea * 5 - 10 - ea.effective_mdef(0)).clamp(5, 95);
+    let ea_pri = AttackProfile::primary_of(ea);
+    let hc_foe_down = (ea.effective_msk() + ea_pri.hit_bonus + 10 - a.effective_mdef(0)).clamp(5, 95);
+    let outclassed = (hc_us_up >= 68 && hc_foe_down <= 28) || (hc_us_up - hc_foe_down >= 35);
+    (outclassed, hc_foe_down)
+}
+
+#[inline]
+fn is_easy_uphill_or_descent_kill_c(
+    b: &FlatBattleState,
+    uid: usize,
+    pri: &AttackProfile,
+    fi: usize,
+    can_strike_fi: bool,
+) -> bool {
+    let fe = &b.actors[fi];
+    fe.hp <= 28
+        || fe.hp_pct() <= 0.45
+        || fe.is_stunned()
+        || fe.disarm_turns > 0
+        || (!fe.is_undead()
+            && (fe.morale == MORALE_WAVERING
+                || fe.morale == MORALE_BREAKING
+                || fe.morale == MORALE_FLEEING))
+        || (can_strike_fi && expected_damage_against(b, uid, fi, pri).0 * 0.88 >= (fe.hp as f32) * 0.85)
+}
+
+fn eval_uphill_melee_zoc_c(
+    b: &FlatBattleState,
+    uid: usize,
+    a: &FlatActor,
+    pri: &AttackProfile,
+    side: u8,
+    t: i16,
+    ap_left: i16,
+    mv_fat: i16,
+    n_active_foes: usize,
+    overwhelming_mopup: bool,
+    can_strike_adj_pri: bool,
+) -> (i32, i32, bool, bool) {
+    let tu = t as usize;
+    let t_lvl = b.map.levels[tu] as i32;
+    let mut dz_uphill_melee = 0i32;
+    let mut max_ally_surr_uphill = 0i32;
+    let mut kb_self_any = false;
+    let mut kb_ally_any = false;
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+            let eu = b.occ_actor[nb as usize] as usize;
+            let ea = &b.actors[eu];
+            if ea.alive()
+                && ea.side != side
+                && !ea.is_ranged()
+                && (ea.flags & FL_HVT_CASTER) == 0
+                && !ea.is_chief()
+                && ea.has_zoc()
+                && (b.map.levels[nb as usize] as i32 - t_lvl) == 1
+            {
+                let (kb_ok, kb_self, kb_ally) = crate::policy::eval_shield_uphill_dislodge_and_seize_rs(
+                    b,
+                    uid,
+                    t,
+                    ap_left,
+                    mv_fat,
+                    eu,
+                    n_active_foes,
+                    overwhelming_mopup,
+                );
+                if kb_ok && (kb_self || kb_ally) {
+                    kb_self_any |= kb_self;
+                    kb_ally_any |= kb_ally;
+                } else if !is_easy_uphill_or_descent_kill_c(b, uid, pri, eu, can_strike_adj_pri) {
+                    let ally_surr_ea = count_adj_same_side_allies_c(b, uid, side, nb);
+                    let (outclassed, hc_foe_down) = is_uphill_enemy_outclassed_c(a, pri, ea, ally_surr_ea);
+                    if !(outclassed && (can_strike_adj_pri || a.has_shield() || hc_foe_down <= 20)) {
+                        dz_uphill_melee += 1;
+                        max_ally_surr_uphill = max_ally_surr_uphill.max(ally_surr_ea);
+                    }
+                }
+            }
+        }
+    }
+    (dz_uphill_melee, max_ally_surr_uphill, kb_self_any, kb_ally_any)
+}
+
+fn can_hit_any_active_foe_from_c(
+    b: &FlatBattleState,
+    a: &FlatActor,
+    pri: &AttackProfile,
+    foes: &[usize],
+    n_active_foes: usize,
+    t: i16,
+    ap_left: i16,
+    mv_fat: i16,
+    pri_ap_t: i16,
+    pri_fat_t: i16,
+    can_pri_atk: bool,
+) -> bool {
+    if !can_pri_atk || ap_left < pri_ap_t || !a.can_afford_skill_fat(mv_fat + pri_fat_t) {
+        return false;
+    }
+    let t_lvl = b.map.levels[t as usize];
+    for &fi in foes {
+        let fe = &b.actors[fi];
+        if (n_active_foes > 0 && fe.morale == MORALE_FLEEING) || fe.tile < 0 {
+            continue;
+        }
+        let d = b.map.tile_dist(t, fe.tile);
+        let lvl_ok = pri.is_ranged || (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1;
+        if d >= pri.min_r && d <= pri.max_r && lvl_ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_empty_hill_uphill_trap_c(
+    b: &FlatBattleState,
+    foes: &[usize],
+    t: i16,
+    can_hit_after_t: bool,
+) -> bool {
+    if can_hit_after_t || t < 0 {
+        return false;
+    }
+    let tu = t as usize;
+    let t_lvl = b.map.levels[tu] as i32;
+    for d in 0..6 {
+        let nb = b.map.neighbors[tu][d];
+        if nb >= 0
+            && b.occ_actor[nb as usize] < 0
+            && b.map.static_blocked[nb as usize] == 0
+            && (b.map.levels[nb as usize] as i32) == t_lvl + 1
+        {
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if fe.alive()
+                    && fe.tile >= 0
+                    && fe.morale != MORALE_FLEEING
+                    && !fe.is_stunned()
+                    && fe.disarm_turns == 0
+                    && !fe.is_ranged()
+                    && (fe.flags & FL_HVT_CASTER) == 0
+                    && !fe.is_chief()
+                    && zoc_count_at(b, fe.tile, fe.side) == 0
+                    && b.map.tile_dist(nb, fe.tile) <= 2
+                    && (b.map.levels[nb as usize] - b.map.levels[fe.tile as usize]).abs() <= 1
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+#[inline]
+fn is_valid_descent_focus_c(
+    b: &FlatBattleState,
+    uid: usize,
+    a: &FlatActor,
+    pri: &AttackProfile,
+    t_lvl: i8,
+    fi: usize,
+    ally_surr: i32,
+    can_strike_fe_pri: bool,
+) -> bool {
+    let fe = &b.actors[fi];
+    if fe.tile < 0 {
+        return false;
+    }
+    let fe_lvl = b.map.levels[fe.tile as usize];
+    if fe.is_ranged() || (fe.flags & FL_HVT_CASTER) != 0 || fe.is_chief() {
+        return true;
+    }
+    if fe_lvl <= t_lvl && (ally_surr >= 1 || fe.hp_pct() < 0.65 || fe.body_arm < 45) {
+        return true;
+    }
+    if is_easy_uphill_or_descent_kill_c(b, uid, pri, fi, can_strike_fe_pri) {
+        return true;
+    }
+    if can_strike_fe_pri && (fe_lvl as i32) == (t_lvl as i32) + 1 {
+        let (outclassed, _) = is_uphill_enemy_outclassed_c(a, pri, fe, ally_surr);
+        if outclassed {
+            return true;
+        }
+    }
+    false
+}
+
 #[test]
 fn ranged_step_tests_destination_not_charge_reach() {
     let mut b = crate::tests_round13::board(serde_json::json!({}), serde_json::json!({"x":11}), serde_json::json!({}));
@@ -87,6 +309,96 @@ pub(super) fn add_movement_actions(
     let standing_in_fire = (a.effects2 & EFF2_IMM_FIRE) == 0 && a.tile >= 0 && b.fire_tile_turns[a.tile as usize] > 0;
     let has_active_stance = (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) != 0;
     let active_stance_lock = has_active_stance && !standing_in_fire;
+    let has_adj_engaged_front_ally = |tile: i16| -> bool {
+        if tile < 0 {
+            return false;
+        }
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[tile as usize][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let au = b.occ_actor[nb as usize] as usize;
+                if au != uid {
+                    let al = &b.actors[au];
+                    if al.alive()
+                        && !al.non_combatant()
+                        && al.side == side
+                        && !al.is_ranged()
+                        && !al.is_chief()
+                        && al.morale != MORALE_FLEEING
+                        && zoc_count_at(b, al.tile, al.side) > 0
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    };
+    let cur_lvl_top = if a.tile >= 0 { b.map.levels[a.tile as usize] } else { 0 };
+    let cur_adj_eng_ally = if a.is_ranged() && !a.is_chief() {
+        has_adj_engaged_front_ally(a.tile)
+    } else {
+        false
+    };
+    let mut cur_any_m_c = 99i32;
+    let mut cur_free_m_c = 99i32;
+    if a.is_ranged() && !a.is_chief() && a.tile >= 0 {
+        for &fi in foes {
+            let fe = &b.actors[fi];
+            if fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_ranged() {
+                continue;
+            }
+            let dm = b.map.tile_dist(a.tile, fe.tile);
+            cur_any_m_c = cur_any_m_c.min(dm);
+            if zoc_count_at(b, fe.tile, fe.side) == 0 {
+                cur_free_m_c = cur_free_m_c.min(dm);
+            }
+        }
+    }
+    let unloaded_rl_ap_c = if a.is_ranged()
+        && !a.is_chief()
+        && ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
+        && (a.flags & FL_IS_LOADED) == 0
+        && (a.skills & SK_RELOAD) != 0
+        && a.ammo > 0
+    {
+        let is_fa = (a.flags2 & FL2_HAS_FIREARM) != 0;
+        let rl_ssid = if is_fa { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD };
+        let (rl_ap, rl_fat) = a.slot_ap_fat(rl_ssid, if is_fa { 6 } else { 4 }, 15);
+        if !a.is_live_slot_root_unusable(rl_ssid)
+            && a.ap >= rl_ap
+            && a.can_afford_skill_fat(rl_fat)
+        {
+            rl_ap
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    let client_rejects_ranged_cov_or_ret = |t: i16, best_ap_t: i16, is_cov: bool, allow_obstructed_bridge: bool| -> bool {
+        if side == 0
+            && a.is_ranged()
+            && !a.is_chief()
+            && my_zoc == 0
+            && !standing_in_fire
+            && a.hp_pct() > 0.50
+            && t >= 0
+            && b.map.levels[t as usize] <= cur_lvl_top
+            && cur_any_m_c >= 3
+            && cur_free_m_c > 3
+        {
+            let starves_rel = unloaded_rl_ap_c > 0
+                && (a.ap - (b.map.tile_dist(a.tile, t) as i16) * 2 < unloaded_rl_ap_c
+                    || a.ap - best_ap_t < unloaded_rl_ap_c);
+            let is_row2_adv = is_cov
+                && !starves_rel
+                && !cur_adj_eng_ally
+                && (has_adj_engaged_front_ally(t) || allow_obstructed_bridge);
+            return (has_ranged_shot_now && !is_row2_adv) || starves_rel;
+        }
+        false
+    };
     if my_zoc == 0 && !a.is_rooted() && !active_stance_lock && a.ap >= 4 {
         let rg = compute_reachable(b, uid, a.ap);
         let cur_lvl = b.map.levels[a.tile as usize];
@@ -218,31 +530,6 @@ pub(super) fn add_movement_actions(
             }
             false
         };
-        let has_adj_engaged_front_ally = |tile: i16| -> bool {
-            if tile < 0 {
-                return false;
-            }
-            for d0 in 0..6 {
-                let nb = b.map.neighbors[tile as usize][d0];
-                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                    let au = b.occ_actor[nb as usize] as usize;
-                    if au != uid {
-                        let al = &b.actors[au];
-                        if al.alive()
-                            && !al.non_combatant()
-                            && al.side == side
-                            && !al.is_ranged()
-                            && !al.is_chief()
-                            && al.morale != MORALE_FLEEING
-                            && zoc_count_at(b, al.tile, al.side) > 0
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-            false
-        };
         let ranged_shot_breakdown = |tile: i16| -> (usize, usize, i32, i32) {
             let tl = b.map.levels[tile as usize];
             let mut clear_cnt = 0usize;
@@ -320,11 +607,6 @@ pub(super) fn add_movement_actions(
             }
             true
         };
-        let cur_adj_eng_ally = if a.is_ranged() && !a.is_chief() {
-            has_adj_engaged_front_ally(a.tile)
-        } else {
-            false
-        };
         let (cur_clear_cnt_c, cur_ally_blk_cnt_c, cur_best_clear_dc, cur_best_any_dc) =
             if a.is_ranged() && !a.is_chief() && !is_ranged_ammo_depleted(&a) {
                 ranged_shot_breakdown(a.tile)
@@ -342,12 +624,28 @@ pub(super) fn add_movement_actions(
             99
         };
         let overwhelming_mopup = is_overwhelming_endgame_mopup(b, side, foes, n_active_foes);
+        let uphill_guard_active_c = !a.is_ranged()
+            && !a.is_chief()
+            && !overwhelming_mopup
+            && n_active_foes >= 3
+            && (n_ranged_foes as i32) <= n_ranged_allies_c + 1;
+        let pri_slot_idx = a.primary_attack_slot_idx();
+        let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
+            && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || pri_slot_idx.is_some())
+            && pri_slot_idx.map_or(true, |si| !a.is_live_slot_idx_root_unusable(si))
+            && a.disarm_turns == 0
+            && (!pri.is_ranged || has_usable_ammo(&a));
         let is_bannerman_c = (a.flags2 & FL2_HAS_BANNER) != 0 || (a.skills & SK_RALLY) != 0;
         let is_super_tank_c = a.has_shield()
             && a.hp_pct() >= 0.70
             && (a.body_arm + a.head_arm) >= 350
             && (a.effective_mdef(0) >= 30
                 || (a.effective_mdef(0) >= 25 && (a.perks & PERK_UNDERDOG) != 0));
+        let is_main_shield_tank = a.has_shield()
+            && !a.is_ranged()
+            && !a.is_chief()
+            && a.effective_mdef(0) >= 30
+            && a.hp_pct() >= 0.72;
         // Forbid unshielded 1-range melee DPS (e.g. 2H Greatsword) from diving solo into an enemy high-ground foot,
         // multi-foe unacted pocket while our shield line is still unengaged, or an isolated midgame backline encirclement pocket.
         let is_unshielded_solo_dive = |t: i16, fi_tgt: usize, dz_t: i32, can_strike_now: bool| -> bool {
@@ -471,7 +769,12 @@ pub(super) fn add_movement_actions(
             let (ral_ap_c, ral_fat_c) = a.slot_ap_fat(SSID_RALLY, 5, 25);
             let (_, ral_rng_c) = a.slot_range(SSID_RALLY, 0, 4);
             if let Some((rt, _, _, _)) = best_pre_rally_step_tile(b, uid, ral_ap_c, ral_fat_c, ral_rng_c) {
-                push_cand_dedup(alts, CandidateAction { kind: 15, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 94 });
+                if rt == a.tile
+                    || (!crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, rt, foes)
+                        && !crate::policy::is_pre_spearwall_forward_screen_hex(b, uid, rt, foes))
+                {
+                    push_cand_dedup(alts, CandidateAction { kind: 15, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 94 });
+                }
             }
         }
         // Gen 86.3: Precompute melee-pack follow anchor for Pale Mentor (`is_chief`) when squad is advancing off the ridge.
@@ -729,6 +1032,12 @@ pub(super) fn add_movement_actions(
             if b.is_root_turn_prev_tile(uid, t) {
                 continue;
             }
+            if t != a.tile
+                && (crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes)
+                    || crate::policy::is_pre_spearwall_forward_screen_hex(b, uid, t, foes))
+            {
+                continue;
+            }
             let tu = t as usize;
             let ap_left = a.ap - rg.best_ap[tu];
             let dz = zoc_count_at(b, t, side);
@@ -782,6 +1091,7 @@ pub(super) fn add_movement_actions(
                 && !cur_adj_eng_ally
                 && t != a.tile
                 && !(holding_hg_c && (b.map.levels[tu] as i32) < (cur_lvl as i32))
+                && !client_rejects_ranged_cov_or_ret(t, rg.best_ap[tu], true, false)
                 && ranged_tile_safe_row2(t)
                 && has_ranged_target_from(t)
             {
@@ -833,6 +1143,7 @@ pub(super) fn add_movement_actions(
                 && cur_eng_front_d_c >= 3
                 && dz == 0
                 && t != a.tile
+                && !client_rejects_ranged_cov_or_ret(t, rg.best_ap[tu], true, cur_clear_cnt_c == 0)
                 && (cur_clear_cnt_c == 0 || !has_ranged_shot_now || cur_ranged_best.1 >= 5)
                 && !rng_threat_c.as_ref().map_or(false, |tm| tm.any_threat(t))
                 && ((a.effects2 & EFF2_IMM_FIRE) != 0 || b.fire_tile_turns[tu] == 0)
@@ -914,6 +1225,7 @@ pub(super) fn add_movement_actions(
                 && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped || lw_cramped)
                 && (!has_ranged_shot_now || ap_left >= pri.ap_cost)
                 && xbow_cov_reload_ok
+                && !client_rejects_ranged_cov_or_ret(t, rg.best_ap[tu], true, false)
                 && (!(armed_ranged_safe && has_ranged_shot_now) || has_ranged_target_from(t))
             {
                 let mut nr = 99;
@@ -933,7 +1245,16 @@ pub(super) fn add_movement_actions(
                 }
                 let mut cov_cohesion_ok = true;
                 let mut cov_coh_pen = 0.0f32;
-                if non_lw_melee_c {
+                if uphill_guard_active_c && !standing_in_fire {
+                    let (pri_ap_cov, pri_fat_cov) = pri.cost_after_move(&a, rg.best_steps[tu]);
+                    let can_hit_cov = can_hit_any_active_foe_from_c(
+                        b, &a, &pri, foes, n_active_foes, t, ap_left, rg.best_fat[tu], pri_ap_cov, pri_fat_cov, can_pri_atk,
+                    );
+                    if is_empty_hill_uphill_trap_c(b, foes, t, can_hit_cov) {
+                        cov_cohesion_ok = false;
+                    }
+                }
+                if cov_cohesion_ok && non_lw_melee_c {
                     // Gen 90 Step 0.1(A): Pre-contact unshielded reach-2 polearms must leave uncovered front high ground
                     // for 1-tile frontline tanks/2H strikers instead of rushing ahead and getting pinned in R1/R2.
                     if is_unsh_reach2_c && engaged_allies_pre == 0 && n_front1_allies_c >= 2 && t_min_melee_f < 99 {
@@ -1234,18 +1555,12 @@ pub(super) fn add_movement_actions(
         let mut used_mv_tiles: Vec<i16> = Vec::with_capacity(8);
         used_mv_tiles.extend_from_slice(&cov_picked);
         used_mv_tiles.extend_from_slice(&flk_picked);
-        let mut eng_items: Vec<(f32, i16, i16)> = Vec::new();
+        let mut eng_items: Vec<(f32, i16, i16, i16)> = Vec::new();
         let mut ret_items: Vec<(f32, i16)> = Vec::new();
         let mut scr_items: Vec<(f32, i16, i16)> = Vec::new();
-        let mut step_atk_items: Vec<(f32, i16, i16)> = Vec::new();
+        let mut step_atk_items: Vec<(f32, i16, i16, bool)> = Vec::new();
         let mut anti_chg_items: Vec<(f32, i16)> = Vec::new();
         let mut occ_corpse_items: Vec<(f32, i16)> = Vec::new();
-        let pri_slot_idx = a.primary_attack_slot_idx();
-        let can_pri_atk = (a.skills & (SK_PRIMARY_MELEE | SK_PRIMARY_RANGED)) != 0
-            && ((a.flags2 & FL2_LIVE_SKILLS) == 0 || pri_slot_idx.is_some())
-            && pri_slot_idx.map_or(true, |si| !a.is_live_slot_idx_root_unusable(si))
-            && a.disarm_turns == 0
-            && (!pri.is_ranged || has_usable_ammo(&a));
         let cur_reach2_aoe_pen = if !a.has_shield() && !pri.is_ranged && !a.is_chief() && pri.max_r >= 2 {
             enemy_aoe_reach2_exposure_penalty(b, uid, a.tile, foes)
         } else {
@@ -1334,6 +1649,41 @@ pub(super) fn add_movement_actions(
             let (pri_ap_t, pri_fat_t) = pri.cost_after_move(&a, rg.best_steps[tu]);
             let dz = zoc_count_at(b, t, side);
             let t_lvl = b.map.levels[tu];
+            if crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes) {
+                continue;
+            }
+            let pre_spw_screen_t = crate::policy::is_pre_spearwall_forward_screen_hex(b, uid, t, foes);
+            let can_strike_adj_pri_t = !pri.is_ranged
+                && can_pri_atk
+                && ap_left >= pri_ap_t
+                && a.can_afford_skill_fat(mv_fat + pri_fat_t)
+                && 1 >= pri.min_r
+                && 1 <= pri.max_r;
+            let (dz_uphill_melee_t, max_ally_surr_uphill_t, kb_self_t, kb_ally_t) = if uphill_guard_active_c {
+                eval_uphill_melee_zoc_c(
+                    b,
+                    uid,
+                    &a,
+                    &pri,
+                    side,
+                    t,
+                    ap_left,
+                    mv_fat,
+                    n_active_foes,
+                    overwhelming_mopup,
+                    can_strike_adj_pri_t,
+                )
+            } else {
+                (0, 0, false, false)
+            };
+            let empty_hill_trap_t = if uphill_guard_active_c && dz == 0 && !standing_in_fire {
+                let can_hit_t = can_hit_any_active_foe_from_c(
+                    b, &a, &pri, foes, n_active_foes, t, ap_left, mv_fat, pri_ap_t, pri_fat_t, can_pri_atk,
+                );
+                is_empty_hill_uphill_trap_c(b, foes, t, can_hit_t)
+            } else {
+                false
+            };
 
             // (54) Gen 84 Pillar 2: Explicit `step_and_attack` (`dest_tile`, `target_uid`) when remaining AP/Fat supports primary strike!
             // Gen 86.2: Exclude Pale Mentor (`is_chief`) outside late endgame cleanup (`foes.len() <= 2 && round >= 6 && dz == 0`)
@@ -1362,6 +1712,7 @@ pub(super) fn add_movement_actions(
                                 let row2_blocked = dm <= 1
                                     || (dm == 2
                                         && (!t_has_adj_eng_ally
+                                            || zoc_count_at(b, fe.tile, fe.side) == 0
                                             || (fe.flags2 & FL2_HAS_LINE_BREAKER) != 0
                                             || (fe.skills & SK_FOOTWORK) != 0
                                             || (fe.pri_max_r >= 2 && fe.disarm_turns == 0)));
@@ -1483,6 +1834,19 @@ pub(super) fn add_movement_actions(
                         let is_mv = !fe.is_undead() && (fe.morale == MORALE_WAVERING || fe.morale == MORALE_BREAKING);
                         let is_foc = is_side_focus_target(b, side, fi);
                         let is_leth = (fe.hp as f32) <= 0.75 * ((a.dmg_min + a.dmg_max) as f32);
+                        let is_imm_lethal_sa = || -> bool {
+                            fe.hp <= 22 || expected_damage_against(b, uid, fi, &pri).0 >= fe.hp as f32
+                        };
+                        if pre_spw_screen_t && !is_imm_lethal_sa() {
+                            continue;
+                        }
+                        if !pri.is_ranged
+                            && dz >= 1
+                            && crate::policy::is_spearwall_funnel_prey(b, uid, fi, foes)
+                            && !is_imm_lethal_sa()
+                        {
+                            continue;
+                        }
                         if is_prev_turn_tile && !(is_leth && fe.hp <= 28) {
                             continue;
                         }
@@ -1551,22 +1915,65 @@ pub(super) fn add_movement_actions(
                         if rip_veto_sa {
                             continue;
                         }
-                        let surr_sa_b = if !pri.is_ranged && fe.tile >= 0 {
-                            let fe_lvl_s = b.map.levels[fe.tile as usize];
-                            let mut ally_surr_sa = 0i32;
-                            for d0 in 0..6 {
-                                let nb_s = b.map.neighbors[fe.tile as usize][d0];
-                                if nb_s >= 0 && b.occ_actor[nb_s as usize] >= 0 && (b.map.levels[nb_s as usize] - fe_lvl_s).abs() <= 1 {
-                                    let au_s = b.occ_actor[nb_s as usize] as usize;
-                                    if au_s != uid && b.actors[au_s].alive() && !b.actors[au_s].non_combatant() && b.actors[au_s].side == side {
-                                        ally_surr_sa += 1;
-                                    }
+                        let ally_surr_sa = if !pri.is_ranged {
+                            count_adj_same_side_allies_c(b, uid, side, fe.tile)
+                        } else {
+                            0
+                        };
+                        let surr_sa_b = (ally_surr_sa.min(3) as f32) * 10.0;
+                        let valid_descent_focus_sa = if !pri.is_ranged {
+                            is_valid_descent_focus_c(b, uid, &a, &pri, t_lvl, fi, ally_surr_sa, true)
+                        } else {
+                            true
+                        };
+                        if uphill_guard_active_c
+                            && !pri.is_ranged
+                            && !standing_in_fire
+                            && dz_uphill_melee_t >= 1
+                            && max_ally_surr_uphill_t == 0
+                            && t_lvl < cur_lvl
+                            && !valid_descent_focus_sa
+                        {
+                            continue;
+                        }
+                        let uphill_sa_pen = if uphill_guard_active_c
+                            && !pri.is_ranged
+                            && !standing_in_fire
+                            && dz_uphill_melee_t >= 1
+                        {
+                            (dz_uphill_melee_t as f32)
+                                * if max_ally_surr_uphill_t == 0 {
+                                    if a.has_shield() { 16.0 } else { 22.0 }
+                                } else if a.has_shield() {
+                                    8.0
+                                } else {
+                                    12.0
                                 }
-                            }
-                            (ally_surr_sa.min(3) as f32) * 10.0
                         } else {
                             0.0
                         };
+                        let descent_sa_pen = if !a.is_ranged()
+                            && !a.is_chief()
+                            && my_zoc == 0
+                            && !overwhelming_mopup
+                            && n_active_foes >= 3
+                            && !standing_in_fire
+                            && t_lvl < cur_lvl
+                            && min_foe_d <= 4
+                            && surr_sa_b == 0.0
+                            && !valid_descent_focus_sa
+                            && fe.hp_pct() > 0.55
+                        {
+                            14.0
+                        } else {
+                            0.0
+                        };
+                        let premature_wait_sa = !pri.is_ranged
+                            && !is_leth
+                            && (fe.body_arm + fe.head_arm) >= 160
+                            && dz >= 1
+                            && surr_sa_b == 0.0
+                            && crate::policy::can_zero_risk_surround_wait_rs(b, uid, t, ap_left, foes);
                         let sc_sa = enemy_threat_score(fe)
                             + if is_leth { 65.0 } else { 0.0 }
                             + if is_bsk { 40.0 } else { 0.0 }
@@ -1583,12 +1990,15 @@ pub(super) fn add_movement_actions(
                                 ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 10.0
                             }
                             + lw_sa_d
+                            - uphill_sa_pen
+                            - descent_sa_pen
                             - reach2_sa_pen
                             - rip_pen_sa
+                            - if premature_wait_sa { 20.0 } else { 0.0 }
                             - if is_pinned_flee_roadblock { 18.0 } else { 0.0 }
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
-                        step_atk_items.push((sc_sa - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16));
+                        step_atk_items.push((sc_sa - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16, premature_wait_sa));
                     }
                 }
                 }
@@ -1596,7 +2006,7 @@ pub(super) fn add_movement_actions(
 
             // (55) Gen 84 Pillar 1: Anti-Charge Spacing & Rear-Backing (`move_anti_charge`) vs Orc Young/Berserker/Warrior!
             // Ranged units only need anti-charge backing when `RangedPinThreatMap` shows an actual reachable charger (`cur_rng_threat_w > 0`).
-            if dz == 0 && (has_orc_charger_threat || b.squad_line_anchor == 3) && (!a.is_ranged() || cur_rng_threat_w > 0.0) {
+            if dz == 0 && !pre_spw_screen_t && (has_orc_charger_threat || b.squad_line_anchor == 3) && (!a.is_ranged() || cur_rng_threat_w > 0.0) {
                 let mut tile_min_chg_d = 99i32;
                 let mut escapes_chg_box = false;
                 let mut backs_front_ally = false;
@@ -1643,7 +2053,7 @@ pub(super) fn add_movement_actions(
             // (56) Gen 84 Pillar 1 + Gen 89 Step 0.1(B): Corpse & 2H-Weapon Denial (`move_occupy_corpse`)
             // Strictly gated on real enemy corpse threat (`CORPSE_SELF_RES` or live enemy Necromancer/Nachzehrer),
             // never triggered merely by friendly necromancers or non-raising undead foes.
-            if !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
+            if !pre_spw_screen_t && !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
                 let cf = b.corpse_tile[tu];
                 if n_active_foes > 0 && enemy_corpse_threat(cf) {
                     let sc_oc = if (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) == (CORPSE_SELF_RES | CORPSE_HIGH_WEP) {
@@ -1662,7 +2072,19 @@ pub(super) fn add_movement_actions(
                 }
             }
 
-            if used_mv_tiles.contains(&t) {
+            let is_contested_tank_hg_tile = is_main_shield_tank
+                && t_lvl > cur_lvl
+                && (1..=2).contains(&dz)
+                && foes.iter().any(|&fi0| {
+                    let fe0 = &b.actors[fi0];
+                    fe0.alive()
+                        && fe0.tile >= 0
+                        && fe0.morale != MORALE_FLEEING
+                        && !fe0.is_ranged()
+                        && b.map.tile_dist(t, fe0.tile) == 1
+                        && t_lvl > b.map.levels[fe0.tile as usize]
+                });
+            if used_mv_tiles.contains(&t) && !is_contested_tank_hg_tile && !(kb_self_t || kb_ally_t) {
                 continue;
             }
 
@@ -1682,6 +2104,7 @@ pub(super) fn add_movement_actions(
                         && b.round == 1
                         && my_zoc == 0
                         && dz == 0
+                        && t_lvl >= cur_lvl
                         && !can_melee_strike_active_now
                         && !a.has_shield()
                         && !a.is_ranged()
@@ -1696,13 +2119,36 @@ pub(super) fn add_movement_actions(
                         && df == 1
                         && ((a.has_skill_slot(SSID_PALE_HEAVY_STOMP) && !a.is_live_slot_root_unusable(SSID_PALE_HEAVY_STOMP))
                             || (a.has_skill_slot(SSID_PALE_RENDING_POUNCE) && !a.is_live_slot_root_unusable(SSID_PALE_RENDING_POUNCE)));
+                    let is_contested_tank_hg = is_main_shield_tank
+                        && df == 1
+                        && dz >= 1
+                        && dz <= 2
+                        && t_lvl > cur_lvl
+                        && t_lvl > b.map.levels[fe.tile as usize];
+                    let (kb_dislodge_fi, kb_self_fi, kb_ally_fi) = if df == 1 && a.has_shield() {
+                        crate::policy::eval_shield_uphill_dislodge_and_seize_rs(
+                            b,
+                            uid,
+                            t,
+                            ap_left,
+                            mv_fat,
+                            fi,
+                            n_active_foes,
+                            overwhelming_mopup,
+                        )
+                    } else {
+                        (false, false, false)
+                    };
+                    let is_kb_seize_fi = kb_dislodge_fi && (kb_self_fi || kb_ally_fi);
                     let is_foc = overwhelming_mopup
                         || is_side_focus_target(b, side, fi)
                         || fe.hp_pct() <= 0.60
                         || (fe.flags & FL_HVT_CASTER) != 0
                         || arm_brk_heavy
                         || is_r1_2h_dist2_stage
-                        || is_disarmed_body_chase;
+                        || is_disarmed_body_chase
+                        || is_contested_tank_hg
+                        || is_kb_seize_fi;
                     if !is_foc {
                         continue;
                     }
@@ -1740,6 +2186,46 @@ pub(super) fn add_movement_actions(
                             && a.can_afford_skill_fat(mv_fat + pri_fat_t))
                             || can_stomp_after
                             || can_pounce_after;
+                        let can_strike_fe_pri = can_pri_atk
+                            && ap_left >= pri_ap_t
+                            && a.can_afford_skill_fat(mv_fat + pri_fat_t)
+                            && !pri.is_ranged
+                            && df >= pri.min_r
+                            && df <= pri.max_r
+                            && (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1;
+                        let valid_descent_focus_eng = is_kb_seize_fi
+                            || is_valid_descent_focus_c(
+                                b, uid, &a, &pri, t_lvl, fi, ally_surr, can_strike_fe_pri,
+                            );
+                        if uphill_guard_active_c && !standing_in_fire && dz_uphill_melee_t >= 1 {
+                            if !can_strike_now
+                                && !is_kb_seize_fi
+                                && !(is_main_shield_tank && ap_left >= sw_ap_c && max_ally_surr_uphill_t >= 1)
+                            {
+                                continue;
+                            }
+                            if max_ally_surr_uphill_t == 0
+                                && t_lvl < cur_lvl
+                                && !((can_strike_now || is_kb_seize_fi) && valid_descent_focus_eng)
+                            {
+                                continue;
+                            }
+                        }
+                        let is_imm_lethal_eng = || -> bool {
+                            can_strike_now
+                                && df >= pri.min_r
+                                && df <= pri.max_r
+                                && (fe.hp <= 22 || expected_damage_against(b, uid, fi, &pri).0 >= fe.hp as f32)
+                        };
+                        if pre_spw_screen_t && !is_imm_lethal_eng() {
+                            continue;
+                        }
+                        if dz >= 1
+                            && crate::policy::is_spearwall_funnel_prey(b, uid, fi, foes)
+                            && !is_imm_lethal_eng()
+                        {
+                            continue;
+                        }
                         let mut supertank_max_hc = 0i32;
                         let supertank_pin_b = if is_super_tank_c && dz >= 2 {
                             let surr_b = if (a.perks & PERK_UNDERDOG) != 0 { 0 } else { (dz - 1).max(0) * 5 };
@@ -1775,6 +2261,8 @@ pub(super) fn add_movement_actions(
                         // Gen 86 P0 #3: Forbid unengaged pure-melee 0-AP solo suicide rushes when no allies are engaged!
                         if my_zoc == 0 && engaged_allies_pre == 0 && n_ranged_foes == 0
                             && !can_strike_now
+                            && !is_contested_tank_hg
+                            && !is_kb_seize_fi
                             && !(a.has_shield() && (ap_left >= sw_ap_c || (is_super_tank_c && dz >= 2 && supertank_max_hc < 18)))
                         {
                             continue;
@@ -1791,7 +2279,11 @@ pub(super) fn add_movement_actions(
                             && my_zoc == 0
                             && !can_strike_now
                             && dz >= 1
-                            && (dz >= 2 || (b.round == 1 && pri_ap_t >= 6) || (b.round <= 2 && ally_surr == 0 && n_unengaged_shields_c >= 1))
+                            && (dz >= 2
+                                || t_lvl < cur_lvl
+                                || dz_uphill_melee_t >= 1
+                                || (b.round <= 2 && pri_ap_t >= 6)
+                                || (b.round <= 2 && ally_surr == 0 && n_unengaged_shields_c >= 1))
                         {
                             continue;
                         }
@@ -1802,6 +2294,7 @@ pub(super) fn add_movement_actions(
                         }
                         // Gen 86.1 High-Ground Line Lock: forbid solo downhill/flat charges ahead of our defended ridge unless executing a same-turn lethal!
                         if holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c
+                            && !is_kb_seize_fi
                             && !(can_strike_now && (fe.hp <= 25 || fe.hp_pct() <= 0.40))
                         {
                             continue;
@@ -1867,21 +2360,72 @@ pub(super) fn add_movement_actions(
                             0.0
                         };
                         let arm_eng_b = if arm_brk_heavy { 34.0 + if ally_surr >= 1 { 14.0 } else { 0.0 } } else { 0.0 };
+                        let pin_wait_synergy = dz >= 1
+                            && ally_surr == 0
+                            && !a.is_ranged()
+                            && !a.is_chief()
+                            && crate::policy::can_zero_risk_surround_wait_rs(b, uid, t, ap_left, foes);
                         let fire_pen_e = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
+                        let uphill_eng_pen = if uphill_guard_active_c && !standing_in_fire && dz_uphill_melee_t >= 1 {
+                            (dz_uphill_melee_t as f32)
+                                * if max_ally_surr_uphill_t == 0 {
+                                    if a.has_shield() { 20.0 } else { 26.0 }
+                                } else if a.has_shield() {
+                                    10.0
+                                } else {
+                                    14.0
+                                }
+                        } else {
+                            0.0
+                        };
+                        let descent_eng_pen = if !a.is_ranged()
+                            && !a.is_chief()
+                            && my_zoc == 0
+                            && !overwhelming_mopup
+                            && n_active_foes >= 3
+                            && !standing_in_fire
+                            && t_lvl < cur_lvl
+                            && min_foe_d <= 4
+                            && ally_surr == 0
+                            && !valid_descent_focus_eng
+                        {
+                            16.0
+                        } else {
+                            0.0
+                        };
+                        let kb_seize_eng_b = if kb_dislodge_fi && kb_self_fi {
+                            26.0
+                        } else if kb_dislodge_fi && kb_ally_fi {
+                            18.0
+                        } else {
+                            0.0
+                        };
                         let sc = (if is_side_focus_target(b, side, fi) { 30.0 } else { 16.0 })
                             + (ally_surr as f32) * 12.0
                             + (if can_strike_now { 24.0 } else { 0.0 })
+                            + (if pin_wait_synergy { 22.0 } else { 0.0 })
+                            + (if is_contested_tank_hg { 48.0 } else { 0.0 })
+                            + kb_seize_eng_b
                             + step4_b
                             + r1_stage_lane_b
                             + arm_eng_b
                             + supertank_pin_b
                             + lw_eng_d
+                            - uphill_eng_pen
+                            - descent_eng_pen
                             - reach2_eng_pen
                             - fire_pen_e
                             + ((t_lvl - b.map.levels[fe.tile as usize]) as f32) * 8.0
                             - (mv_ap as f32) * 1.2;
                         if sc > 18.0 {
-                            eng_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16));
+                            let eng_base_prio: i16 = if pin_wait_synergy || is_contested_tank_hg {
+                                93
+                            } else if is_kb_seize_fi {
+                                92
+                            } else {
+                                84
+                            };
+                            eng_items.push((sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16, eng_base_prio));
                         }
                     }
                 }
@@ -1907,7 +2451,19 @@ pub(super) fn add_movement_actions(
             } else {
                 true
             };
-            if dz == 0 && xbow_ret_ap_ok {
+            let has_fast_rusher_pin = cur_rng_threat_w > 0.0
+                && foes.iter().any(|&fi| {
+                    let fe = &b.actors[fi];
+                    !fe.is_ranged()
+                        && fe.morale != MORALE_FLEEING
+                        && (fe.ap_max >= 10 || (fe.flags & FL_BEAST) != 0)
+                        && zoc_count_at(b, fe.tile, fe.side) == 0
+                });
+            if dz == 0
+                && !pre_spw_screen_t
+                && xbow_ret_ap_ok
+                && !(!has_fast_rusher_pin && client_rejects_ranged_cov_or_ret(t, rg.best_ap[tu], false, false))
+            {
                 let mut nm = 99i32;
                 let mut exact_uphill_bait = false;
                 let mut inside_uphill_trap = false;
@@ -1919,12 +2475,12 @@ pub(super) fn add_movement_actions(
                         let req = if fe.pri_max_r >= 2 { 3 } else { 2 };
                         if df < req {
                             inside_uphill_trap = true;
-                        } else if df == req {
+                        } else if df == req && !a.is_ranged() && !a.is_chief() {
                             exact_uphill_bait = true;
                         }
                     }
                 }
-                if !inside_uphill_trap {
+                if !inside_uphill_trap && !empty_hill_trap_t {
                     let mut adj_blk = 0i32;
                     for d0 in 0..6 {
                         let nb = b.map.neighbors[tu][d0];
@@ -2019,7 +2575,17 @@ pub(super) fn add_movement_actions(
             }
 
             // (48) Shieldwall Line Adjacency / Fragile-Ally Screen (respects High-Ground Line Lock & anchors high-ground crest!)
-            if !is_prev_turn_tile && !a.is_ranged() && dz <= 1 && !(holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c) {
+            let scr_uphill_blocked = uphill_guard_active_c
+                && !standing_in_fire
+                && (empty_hill_trap_t
+                    || (dz_uphill_melee_t >= 1 && (ap_left < sw_ap_c || (!a.has_shield() && ap_left < pri_ap_t))));
+            if !is_prev_turn_tile
+                && !pre_spw_screen_t
+                && !scr_uphill_blocked
+                && !a.is_ranged()
+                && dz <= 1
+                && !(holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c)
+            {
                 let mut adj_sw_ally = 0i32;
                 let mut screens_fragile: i16 = -1;
                 for d0 in 0..6 {
@@ -2097,10 +2663,15 @@ pub(super) fn add_movement_actions(
                 cur_chase_d = cur_chase_d.min(b.map.tile_dist(a.tile, fe.tile));
             }
             if cur_chase_d < 99 {
-                let mut best_chase: Option<(f32, i16, i16)> = None;
+                let mut best_chase: Option<(f32, i16, i16, i16)> = None;
                 for ri in 0..rg.n_reach {
                     let t = rg.reachable[ri];
-                    if t == a.tile || b.is_root_turn_prev_tile(uid, t) || used_mv_tiles.contains(&t) {
+                    if t == a.tile
+                        || b.is_root_turn_prev_tile(uid, t)
+                        || used_mv_tiles.contains(&t)
+                        || crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes)
+                        || crate::policy::is_pre_spearwall_forward_screen_hex(b, uid, t, foes)
+                    {
                         continue;
                     }
                     let tu = t as usize;
@@ -2162,7 +2733,7 @@ pub(super) fn add_movement_actions(
                             - (mv_ap as f32) * 0.4
                     } - ally_corpse_tiebreak(b.corpse_tile[tu]);
                     if best_chase.map_or(true, |bc| sc_ch > bc.0) {
-                        best_chase = Some((sc_ch, t, near_fi));
+                        best_chase = Some((sc_ch, t, near_fi, 84));
                     }
                 }
                 if let Some(bc) = best_chase {
@@ -2172,11 +2743,17 @@ pub(super) fn add_movement_actions(
         }
         eng_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
         let mut n_eng = 0usize;
-        for &(_, t, fu) in &eng_items {
+        for &(_, t, fu, eng_base_prio) in &eng_items {
             if n_eng >= 2 { break; }
-            if !used_mv_tiles.contains(&t) {
-                push_cand_dedup(alts, CandidateAction { kind: MOVE_ENGAGE_KIND, slot_idx: -1, dest_tile: t, target_uid: fu, prio_q: 84 - (n_eng as i16) * 6 });
-                used_mv_tiles.push(t);
+            let tile_free = !used_mv_tiles.contains(&t);
+            if tile_free || eng_base_prio >= 92 {
+                if !tile_free {
+                    alts.retain(|c| !((c.kind == 15 || c.kind == 16) && c.dest_tile == t));
+                }
+                push_cand_dedup(alts, CandidateAction { kind: MOVE_ENGAGE_KIND, slot_idx: -1, dest_tile: t, target_uid: fu, prio_q: eng_base_prio - (n_eng as i16) * 6 });
+                if tile_free {
+                    used_mv_tiles.push(t);
+                }
                 n_eng += 1;
             }
         }
@@ -2208,10 +2785,14 @@ pub(super) fn add_movement_actions(
             92
         };
         let mut sa_seen: Vec<(i16, i16)> = Vec::with_capacity(2);
-        for &(_, t, fu) in &step_atk_items {
+        for &(_, t, fu, premature_sa) in &step_atk_items {
             if sa_seen.len() >= 2 { break; }
             if !sa_seen.iter().any(|&(st, sf)| st == t && sf == fu) {
-                push_cand_dedup(alts, CandidateAction { kind: STEP_AND_ATTACK_KIND, slot_idx: sa_pri_slot, dest_tile: t, target_uid: fu, prio_q: sa_base_prio - (sa_seen.len() as i16) * 6 });
+                let mut pq = sa_base_prio - (sa_seen.len() as i16) * 6;
+                if premature_sa {
+                    pq = pq.min(84);
+                }
+                push_cand_dedup(alts, CandidateAction { kind: STEP_AND_ATTACK_KIND, slot_idx: sa_pri_slot, dest_tile: t, target_uid: fu, prio_q: pq });
                 sa_seen.push((t, fu));
             }
         }
@@ -2356,7 +2937,13 @@ pub(super) fn add_movement_actions(
                 for ri in 0..rg.n_reach {
                     let t = rg.reachable[ri];
                     let tu = t as usize;
-                    if t == a.tile || b.is_root_turn_prev_tile(uid, t) || zoc_count_at(b, t, side) > 0 || rng_tm_l.any_threat(t) {
+                    if t == a.tile
+                        || b.is_root_turn_prev_tile(uid, t)
+                        || zoc_count_at(b, t, side) > 0
+                        || rng_tm_l.any_threat(t)
+                        || crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes)
+                        || client_rejects_ranged_cov_or_ret(t, rg.best_ap[tu], true, false)
+                    {
                         continue;
                     }
                     if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
@@ -2413,6 +3000,75 @@ pub(super) fn add_movement_actions(
                     );
                 }
             }
+        }
+    } else if my_zoc == 0
+        && !a.is_rooted()
+        && !active_stance_lock
+        && !a.is_ranged()
+        && !a.is_chief()
+        && (2..=3).contains(&a.ap)
+    {
+        // Stage 3: 2..=3 AP 1-hex high-ground seizure (e.g. Shieldbearer climbing vacated L1 hex right after Knock Back).
+        let rg = compute_reachable(b, uid, a.ap);
+        let cur_lvl = b.map.levels[a.tile as usize];
+        let max_dz = if a.has_shield() { 2 } else { 1 };
+        let mut best_climb: Option<(f32, i16, i32)> = None;
+        for ri in 0..rg.n_reach {
+            let t = rg.reachable[ri];
+            let tu = t as usize;
+            if t == a.tile
+                || b.is_root_turn_prev_tile(uid, t)
+                || crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes)
+            {
+                continue;
+            }
+            if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+                continue;
+            }
+            let t_lvl = b.map.levels[tu];
+            if t_lvl <= cur_lvl {
+                continue;
+            }
+            let dz = zoc_count_at(b, t, side);
+            if dz > max_dz {
+                continue;
+            }
+            let mut nm = 99i32;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if fe.alive() && fe.tile >= 0 && !(n_active_foes > 0 && fe.morale == MORALE_FLEEING) {
+                    nm = nm.min(b.map.tile_dist(t, fe.tile));
+                }
+            }
+            let sc = ((t_lvl - cur_lvl) as f32) * 28.0
+                - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
+                - (nm.min(8) as f32) * 1.5
+                - (rg.best_ap[tu] as f32) * 0.5
+                - ally_corpse_tiebreak(b.corpse_tile[tu]);
+            if best_climb.map_or(true, |(bs, _, _)| sc > bs) {
+                best_climb = Some((sc, t, dz));
+            }
+        }
+        if let Some((_, bt, bdz)) = best_climb {
+            let kind = if bdz == 0 { 15 } else { MOVE_ENGAGE_KIND };
+            let tgt_u = if bdz >= 1 {
+                foes.iter()
+                    .copied()
+                    .find(|&fi| b.actors[fi].tile >= 0 && b.map.tile_dist(bt, b.actors[fi].tile) == 1)
+                    .map_or(-1, |fi| fi as i16)
+            } else {
+                -1
+            };
+            push_cand_dedup(
+                alts,
+                CandidateAction {
+                    kind,
+                    slot_idx: -1,
+                    dest_tile: bt,
+                    target_uid: tgt_u,
+                    prio_q: 92,
+                },
+            );
         }
     }
 }
