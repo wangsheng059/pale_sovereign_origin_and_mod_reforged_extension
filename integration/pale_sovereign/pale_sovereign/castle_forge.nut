@@ -156,7 +156,7 @@ S.forgeNamed <- function( _pet, _item )
     local slot = _item.isItemType(::Const.Items.ItemType.Helmet) ? "Helmet" : "Armor";
     this.petSet(_pet, "Named" + slot, ::IO.scriptFilenameByHash(_item.ClassNameHash));
     this.petSet(_pet, "Named" + slot + "Name", _item.getName());
-    foreach (key in ["ConditionMax", "StaminaModifier"])
+    foreach (key in ["ConditionMax", "StaminaModifier", "Variant"])
     {
         local value = null;
         try { value = _item.m[key]; } catch (e) { value = null; }
@@ -554,6 +554,17 @@ S.applyJadePet = function( _pet, _entity )
         try
         {
             local item = ::new(script);
+            // Restore saved visual variant before overriding stats, or lock first-seen variant for legacy saves.
+            local varFlag = "Pale." + this.petKey(_pet.m.PaleID, "Named" + slot + ".Variant");
+            if (::World.Flags.has(varFlag))
+            {
+                item.m.Variant = ::World.Flags.getAsInt(varFlag);
+                try { item.updateVariant(); } catch (e) {}
+            }
+            else
+            {
+                try { ::World.Flags.set(varFlag, item.m.Variant); } catch (e) {}
+            }
             item.m.Name = ::World.Flags.get("Pale." + this.petKey(_pet.m.PaleID, "Named" + slot + "Name"));
             foreach (key in ["ConditionMax", "StaminaModifier"])
             {

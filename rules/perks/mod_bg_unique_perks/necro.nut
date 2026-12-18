@@ -5,8 +5,9 @@
 // 复活：
 //   人类尸体：沿用原版复活（尸体本身可复活时），变成原版僵尸。
 //   野兽 / 亡灵 / 兽人 / 哥布林尸体：要有“死灵法术”，按 RaiseMap 在尸体格生成本 mod 单独的类
-//   （scripts/entity/tactical/bgp_undead/），装备新生成且不进战利品。原尸体身上掉落的战利品留在地上（格子的 Items），
-//   复活不碰它们；击杀经验在死亡时就已经给过，复活也不收回。
+//   （scripts/entity/tactical/bgp_undead/）。有生前装备记录时按原装备脚本实例化无掉落镜像装备（保留具名词条、外观变体与残甲），
+//   若掉落到地上的主/副手武器已被拾走则该栏位空手；无装备记录或纯野兽回退 assignRandomEquipment()。
+//   原尸体身上掉落的战利品留在地上（格子的 Items），复活不碰它们；击杀经验在死亡时就已经给过，复活也不收回。
 // 复活出来的单位都是战团的野兽阵营（PlayerAnimals，AI 控制），带 undead 旗标和“死灵仆从”效果。
 
 ::BGP.Necro <- {
@@ -140,6 +141,149 @@
 	return 0;
 }
 
+// Fields preserved when mirroring pre-death equipment onto spawn-mode resurrected units.
+::BGP.Necro.MirrorItemFields <- [
+	"Name",
+	"RegularDamage",
+	"RegularDamageMax",
+	"ArmorDamageMult",
+	"DirectDamageMult",
+	"DirectDamageAdd",
+	"ChanceToHitHead",
+	"ShieldDamage",
+	"AdditionalAccuracy",
+	"FatigueOnSkillUse",
+	"StaminaModifier",
+	"MeleeDefense",
+	"RangedDefense",
+	"Initiative",
+	"AmmoCost",
+	"Vision"
+];
+
+::BGP.Necro.wrapRef <- function( _obj )
+{
+	if (_obj == null)
+		return null;
+	try
+	{
+		if ("MSU" in ::getroottable() && ::MSU != null && "asWeakTableRef" in ::MSU)
+			return ::MSU.asWeakTableRef(_obj);
+	}
+	catch (e)
+	{
+	}
+	try { return _obj.weakref(); } catch (e) {}
+	return _obj;
+}
+
+::BGP.Necro.unwrapRef <- function( _ref )
+{
+	if (_ref == null)
+		return null;
+	try
+	{
+		if ("MSU" in ::getroottable() && ::MSU != null && "isNull" in ::MSU && ::MSU.isNull(_ref))
+			return null;
+	}
+	catch (e)
+	{
+	}
+	try
+	{
+		if (typeof _ref == "weakref")
+			return _ref.ref();
+	}
+	catch (e)
+	{
+	}
+	try
+	{
+		if ("get" in _ref && typeof _ref.get == "function")
+			return _ref.get();
+	}
+	catch (e)
+	{
+	}
+	return _ref;
+}
+
+::BGP.Necro.isSameItem <- function( _a, _b )
+{
+	if (_a == null || _b == null)
+		return false;
+	if (_a == _b)
+		return true;
+	try
+	{
+		if ("MSU" in ::getroottable() && ::MSU != null && "isEqual" in ::MSU)
+			return ::MSU.isEqual(_a, _b);
+	}
+	catch (e)
+	{
+	}
+	return false;
+}
+
+::BGP.Necro.snapshotEquippedItem <- function( _item )
+{
+	if (_item == null || typeof _item == "integer")
+		return null;
+	local script = "";
+	try { script = ::IO.scriptFilenameByHash(_item.ClassNameHash); } catch (e) { script = ""; }
+	if (script == null || script == "")
+	{
+		try { script = _item.m.Script; } catch (e) { script = ""; }
+	}
+	if (script == null || script == "")
+		return null;
+
+	local snap = {
+		Script = script,
+		Variant = null,
+		ConditionMax = null,
+		Condition = null,
+		AmmoMax = null,
+		Ammo = null,
+		UpgradeScript = "",
+		Fields = {},
+		ItemRef = ::BGP.Necro.wrapRef(_item),
+		DroppedOnTile = false,
+		DropTileRef = null
+	};
+	try { snap.Variant = _item.m.Variant; } catch (e) {}
+	try { snap.ConditionMax = _item.m.ConditionMax; } catch (e) {}
+	try { snap.Condition = _item.m.Condition; } catch (e) {}
+	try { snap.AmmoMax = _item.m.AmmoMax; } catch (e) {}
+	try { snap.Ammo = _item.m.Ammo; } catch (e) {}
+	try
+	{
+		local upg = _item.m.Upgrade;
+		if (upg != null)
+		{
+			local us = ::IO.scriptFilenameByHash(upg.ClassNameHash);
+			if (us != null && us != "")
+				snap.UpgradeScript = us;
+		}
+	}
+	catch (e)
+	{
+	}
+	foreach (key in ::BGP.Necro.MirrorItemFields)
+	{
+		try
+		{
+			local val = _item.m[key];
+			if (val != null)
+				snap.Fields[key] <- val;
+		}
+		catch (e)
+		{
+		}
+	}
+	return snap;
+}
+
 ::BGP.Necro.makeDeathInfo <- function( _actor )
 {
 	local info = {
@@ -154,7 +298,10 @@
 		DogVariant = null,
 		BodyArmorScript = "",
 		GhoulSize = 1,
-		UnholdWrapper = null
+		UnholdWrapper = null,
+		GearRecorded = false,
+		HasAnyGearItem = false,
+		EquippedGear = null
 	};
 	try { info.Script = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) {}
 	try { info.IsHuman = ::isKindOf(_actor, "human"); } catch (e) {}
@@ -162,6 +309,46 @@
 	info.Armor = ::BGP.Necro.getArmorRemaining(_actor);
 	info.HeadArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Head, ::Const.BodyPart.Head);
 	info.BodyArmor = ::BGP.Necro.getPartArmorRemaining(_actor, ::Const.ItemSlot.Body, ::Const.BodyPart.Body);
+
+	// Capture equipped and bag items before death drops loot onto the tile.
+	try
+	{
+		local items = _actor.getItems();
+		if (items != null)
+		{
+			local gear = {
+				Mainhand = ::BGP.Necro.snapshotEquippedItem(items.getItemAtSlot(::Const.ItemSlot.Mainhand)),
+				Offhand = ::BGP.Necro.snapshotEquippedItem(items.getItemAtSlot(::Const.ItemSlot.Offhand)),
+				Head = ::BGP.Necro.snapshotEquippedItem(items.getItemAtSlot(::Const.ItemSlot.Head)),
+				Body = ::BGP.Necro.snapshotEquippedItem(items.getItemAtSlot(::Const.ItemSlot.Body)),
+				Ammo = ::BGP.Necro.snapshotEquippedItem(items.getItemAtSlot(::Const.ItemSlot.Ammo)),
+				Bag = []
+			};
+			try
+			{
+				local bagItems = items.getAllItemsAtSlot(::Const.ItemSlot.Bag);
+				if (bagItems != null)
+				{
+					foreach (bi in bagItems)
+					{
+						local snap = ::BGP.Necro.snapshotEquippedItem(bi);
+						if (snap != null)
+							gear.Bag.push(snap);
+					}
+				}
+			}
+			catch (eBag)
+			{
+			}
+			info.EquippedGear = gear;
+			info.GearRecorded = true;
+			info.HasAnyGearItem = gear.Mainhand != null || gear.Offhand != null || gear.Head != null
+				|| gear.Body != null || gear.Ammo != null || gear.Bag.len() > 0;
+		}
+	}
+	catch (eGear)
+	{
+	}
 
 	local rawBody = "";
 	try
@@ -309,12 +496,86 @@
 	_corpse.BGP_Necro <- _info;
 }
 
+// Record which pre-death items actually dropped onto the ground so raise() can detect looted weapons.
+::BGP.Necro.markDroppedGearOnTile <- function( _info, _tile )
+{
+	if (_info == null || _tile == null || !("EquippedGear" in _info) || _info.EquippedGear == null)
+		return;
+	local tiles = [_tile];
+	try
+	{
+		if (!_tile.IsCorpseSpawned)
+		{
+			for (local dir = 0; dir < 6; ++dir)
+			{
+				if (_tile.hasNextTile(dir))
+				{
+					local nt = _tile.getNextTile(dir);
+					if (nt != null && nt.IsCorpseSpawned)
+						tiles.push(nt);
+				}
+			}
+		}
+	}
+	catch (e)
+	{
+	}
+
+	local g = _info.EquippedGear;
+	local entries = [];
+	foreach (slotKey in ["Mainhand", "Offhand", "Head", "Body", "Ammo"])
+	{
+		if (slotKey in g && g[slotKey] != null)
+			entries.push(g[slotKey]);
+	}
+	if ("Bag" in g && g.Bag != null)
+	{
+		foreach (bi in g.Bag)
+		{
+			if (bi != null)
+				entries.push(bi);
+		}
+	}
+
+	foreach (entry in entries)
+	{
+		local rawIt = ::BGP.Necro.unwrapRef(entry.ItemRef);
+		if (rawIt == null)
+			continue;
+		local found = false;
+		foreach (candTile in tiles)
+		{
+			try
+			{
+				if (candTile.Items == null)
+					continue;
+				foreach (ti in candTile.Items)
+				{
+					if (::BGP.Necro.isSameItem(ti, rawIt))
+					{
+						entry.DroppedOnTile = true;
+						entry.DropTileRef = ::BGP.Necro.wrapRef(candTile);
+						found = true;
+						break;
+					}
+				}
+			}
+			catch (e)
+			{
+			}
+			if (found)
+				break;
+		}
+	}
+}
+
 // actor.kill 之后：尸体所在格（死者原来的格）还没记的话补上
 ::BGP.Necro.afterKill <- function( _actor, _tile, _info )
 {
 	try { delete ::BGP.Necro.DeathStash[_actor.getID()]; } catch (e) {}
 	if (_tile == null || _info == null)
 		return;
+	::BGP.Necro.markDroppedGearOnTile(_info, _tile);
 	try
 	{
 		if (_tile.IsCorpseSpawned)
@@ -607,6 +868,239 @@
 	}
 }
 
+// Return true only when an item actually dropped onto the ground at death and is no longer there (picked up).
+::BGP.Necro.isGroundGearPickedUp <- function( _entry, _raiseTile )
+{
+	if (_entry == null || !("DroppedOnTile" in _entry) || !_entry.DroppedOnTile)
+		return false;
+	local rawIt = ::BGP.Necro.unwrapRef(_entry.ItemRef);
+	if (rawIt == null)
+		return true;
+	local checkTile = ::BGP.Necro.unwrapRef(_entry.DropTileRef);
+	local tiles = [];
+	if (checkTile != null)
+		tiles.push(checkTile);
+	if (_raiseTile != null && _raiseTile != checkTile)
+		tiles.push(_raiseTile);
+	foreach (t in tiles)
+	{
+		try
+		{
+			if (t.Items == null)
+				continue;
+			foreach (ti in t.Items)
+			{
+				if (::BGP.Necro.isSameItem(ti, rawIt))
+					return false;
+			}
+		}
+		catch (e)
+		{
+		}
+	}
+	return true;
+}
+
+// Instantiate a non-loot mirror of a pre-death item, restoring visual variant before stats and durability.
+::BGP.Necro.instantiateMirrorItem <- function( _entry, _isArmorSlot = false )
+{
+	if (_entry == null || !("Script" in _entry) || _entry.Script == null || _entry.Script == "")
+		return null;
+	local item = null;
+	try { item = ::new(_entry.Script); } catch (e) { return null; }
+	if (item == null)
+		return null;
+
+	// Apply Variant and updateVariant() first so icon/brush updates never overwrite saved stats.
+	if ("Variant" in _entry && _entry.Variant != null)
+	{
+		try { item.m.Variant = _entry.Variant; } catch (e) {}
+		try { item.updateVariant(); } catch (e) {}
+	}
+	if (_isArmorSlot && ("UpgradeScript" in _entry) && _entry.UpgradeScript != null && _entry.UpgradeScript != "")
+	{
+		try
+		{
+			local upg = ::new(_entry.UpgradeScript);
+			if (upg != null)
+				item.setUpgrade(upg);
+		}
+		catch (e)
+		{
+		}
+	}
+	if ("Fields" in _entry && _entry.Fields != null)
+	{
+		foreach (key, val in _entry.Fields)
+		{
+			try { item.m[key] = val; } catch (e) {}
+		}
+	}
+	if ("ConditionMax" in _entry && _entry.ConditionMax != null)
+	{
+		try { item.m.ConditionMax = _entry.ConditionMax; } catch (e) {}
+	}
+	if (!_isArmorSlot)
+	{
+		if ("Condition" in _entry && _entry.Condition != null && _entry.Condition > 0)
+		{
+			try { item.setCondition(::Math.min(item.getConditionMax(), _entry.Condition)); }
+			catch (e) { try { item.m.Condition = _entry.Condition; } catch (e2) {} }
+		}
+		else
+		{
+			try { item.setCondition(item.getConditionMax()); } catch (e) {}
+		}
+	}
+	else if ("Condition" in _entry && _entry.Condition != null)
+	{
+		try { item.setArmor(::Math.max(0, ::Math.min(item.getArmorMax(), _entry.Condition))); }
+		catch (e) { try { item.m.Condition = ::Math.max(0, _entry.Condition); } catch (e2) {} }
+	}
+	if ("AmmoMax" in _entry && _entry.AmmoMax != null)
+	{
+		try { item.m.AmmoMax = _entry.AmmoMax; } catch (e) {}
+	}
+	if ("Ammo" in _entry && _entry.Ammo != null)
+	{
+		try { item.m.Ammo = _entry.Ammo; } catch (e) {}
+	}
+	try { item.m.IsDroppedAsLoot = false; } catch (e) {}
+	return item;
+}
+
+// Equip mirrored pre-death gear on a spawn-mode resurrected entity; return false to fall back to assignRandomEquipment().
+::BGP.Necro.applyRaisedGear <- function( _e, _info, _raiseTile, _category )
+{
+	if (_e == null || _info == null || !("GearRecorded" in _info) || !_info.GearRecorded || _info.EquippedGear == null)
+		return false;
+	if (_category == "beast" && !("HasAnyGearItem" in _info && _info.HasAnyGearItem))
+		return false;
+
+	local g = _info.EquippedGear;
+	local items = null;
+	try { items = _e.getItems(); } catch (e) { return false; }
+	if (items == null)
+		return false;
+
+	local equippedAny = false;
+
+	// Mirror Head/Body armor only if the slot is empty (avoids double-equipping wardog armor from applyRaisedLook).
+	foreach (pair in [[g.Head, ::Const.ItemSlot.Head], [g.Body, ::Const.ItemSlot.Body]])
+	{
+		local existing = null;
+		try { existing = items.getItemAtSlot(pair[1]); } catch (e) { existing = null; }
+		if (existing != null && typeof existing != "integer")
+		{
+			equippedAny = true;
+			continue;
+		}
+		if (pair[0] != null)
+		{
+			local armorIt = ::BGP.Necro.instantiateMirrorItem(pair[0], true);
+			if (armorIt != null)
+			{
+				try
+				{
+					items.equip(armorIt);
+					equippedAny = true;
+				}
+				catch (e)
+				{
+				}
+			}
+		}
+	}
+
+	// Mirror Mainhand weapon unless it dropped onto the ground and was picked up before resurrection.
+	if (g.Mainhand != null && !::BGP.Necro.isGroundGearPickedUp(g.Mainhand, _raiseTile))
+	{
+		local mhIt = ::BGP.Necro.instantiateMirrorItem(g.Mainhand, false);
+		if (mhIt != null)
+		{
+			try
+			{
+				items.equip(mhIt);
+				equippedAny = true;
+			}
+			catch (e)
+			{
+			}
+		}
+	}
+
+	// Mirror Offhand item unless blocked by a two-handed Mainhand or picked up from the ground.
+	if (g.Offhand != null && !::BGP.Necro.isGroundGearPickedUp(g.Offhand, _raiseTile))
+	{
+		local offBlocked = false;
+		try
+		{
+			local curMh = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+			if (curMh != null && curMh.getBlockedSlotType() == ::Const.ItemSlot.Offhand)
+				offBlocked = true;
+		}
+		catch (e)
+		{
+		}
+		if (!offBlocked)
+		{
+			local ohIt = ::BGP.Necro.instantiateMirrorItem(g.Offhand, false);
+			if (ohIt != null)
+			{
+				try
+				{
+					items.equip(ohIt);
+					equippedAny = true;
+				}
+				catch (e)
+				{
+				}
+			}
+		}
+	}
+
+	// Mirror Ammo and Bag items unless picked up from the ground.
+	if (g.Ammo != null && !::BGP.Necro.isGroundGearPickedUp(g.Ammo, _raiseTile))
+	{
+		local ammoIt = ::BGP.Necro.instantiateMirrorItem(g.Ammo, false);
+		if (ammoIt != null)
+		{
+			try
+			{
+				items.equip(ammoIt);
+				equippedAny = true;
+			}
+			catch (e)
+			{
+			}
+		}
+	}
+	if ("Bag" in g && g.Bag != null)
+	{
+		foreach (bEntry in g.Bag)
+		{
+			if (bEntry == null || ::BGP.Necro.isGroundGearPickedUp(bEntry, _raiseTile))
+				continue;
+			local bagIt = ::BGP.Necro.instantiateMirrorItem(bEntry, false);
+			if (bagIt != null)
+			{
+				try
+				{
+					items.addToBag(bagIt);
+					equippedAny = true;
+				}
+				catch (e)
+				{
+				}
+			}
+		}
+	}
+
+	if (_category == "beast" && !equippedAny)
+		return false;
+	return true;
+}
+
 // 复活一具尸体，成功返回新单位
 ::BGP.Necro.raise <- function( _user, _tile )
 {
@@ -650,8 +1144,11 @@
 			try { e.applyRaisedLook(bpInfo); } catch (err) {}
 		}
 		try { e.setFaction(::Const.Faction.PlayerAnimals); } catch (err) {}
-		// 1.5.1 起野兽也调用（装甲巨魔的甲在这里生成；其他野兽父类没有装备，调用不生成东西）
-		try { e.assignRandomEquipment(); } catch (err) {}
+		// Use mirrored pre-death gear when recorded; fall back to assignRandomEquipment() only for unrecorded corpses or pure beasts.
+		if (!::BGP.Necro.applyRaisedGear(e, bpInfo, _tile, plan.Category))
+		{
+			try { e.assignRandomEquipment(); } catch (err) {}
+		}
 		::BGP.Necro.applyBoundArt(e, true);
 		try { e.onFactionChanged(); } catch (err) {}
 		// 新生成的装备不掉落（死亡时不进战利品，战斗结束时复活类的 onBeforeCombatResult 也不放出来）

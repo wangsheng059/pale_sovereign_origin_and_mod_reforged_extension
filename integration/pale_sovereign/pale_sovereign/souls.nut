@@ -1,7 +1,7 @@
 local S = ::PaleSovereign;
 
 S.Attributes <- ["Hitpoints", "Stamina", "Bravery", "Initiative", "MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense"];
-S.WeaponFields <- ["RegularDamage", "RegularDamageMax", "DirectDamageMult", "ArmorDamageMult", "StaminaModifier", "ConditionMax", "ChanceToHitHead", "ShieldDamage", "FatigueOnSkillUse", "AdditionalAccuracy", "Variant"];
+S.WeaponFields <- ["RegularDamage", "RegularDamageMax", "DirectDamageMult", "DirectDamageAdd", "ArmorDamageMult", "StaminaModifier", "ConditionMax", "ChanceToHitHead", "ShieldDamage", "FatigueOnSkillUse", "AdditionalAccuracy", "AmmoMax", "Variant"];
 S.PetTag <- "\npale_id=";
 
 // 吞魂特质。编号存进存档（Pet.<id>.Species.<n>），只能往后追加，不能改顺序。
@@ -240,7 +240,13 @@ S.markSoul <- function( _target )
         named = { Script = ::IO.scriptFilenameByHash(weapon.ClassNameHash), Name = weapon.getName(), Fields = {} };
         foreach (key in this.WeaponFields)
         {
-            try { named.Fields[key] <- weapon.m[key]; } catch (e) {}
+            try
+            {
+                local val = weapon.m[key];
+                if (val != null)
+                    named.Fields[key] <- val;
+            }
+            catch (e) {}
         }
     }
     this.Battle.Mark = {
@@ -364,19 +370,57 @@ S.applyPetProgress <- function( _pet, _entity )
     {
         local weapon = ::new(weaponPath);
         weapon.m.PaleReplica <- true;
+        // Restore visual variant and refresh icons/sprites before applying saved stats.
+        if (flags.getAsInt(prefix + "WeaponSet.Variant") != 0)
+        {
+            weapon.m.Variant = flags.getAsInt(prefix + "Weapon.Variant");
+            try { weapon.updateVariant(); } catch (e) {}
+        }
         weapon.m.Name = flags.get(prefix + "WeaponName");
         foreach (key in this.WeaponFields)
         {
-            if (flags.getAsInt(prefix + "WeaponSet." + key) == 0)
+            if (key == "Variant")
                 continue;
-            local datum = flags.get(prefix + "Weapon." + key);
-            if (key == "DirectDamageMult" || key == "ArmorDamageMult" || key == "ConditionMax")
+            if (flags.getAsInt(prefix + "WeaponSet." + key) == 0)
+            {
+                // Stabilize legacy saves where DirectDamageAdd was not stored yet so randomizeValues() does not fluctuate across battles.
+                if (key == "DirectDamageAdd")
+                {
+                    local baseAdd = null;
+                    try
+                    {
+                        if (weapon.m.NISDirectDamageAddOrig != null)
+                            baseAdd = weapon.m.NISDirectDamageAddOrig;
+                    }
+                    catch (e) {}
+                    if (baseAdd == null)
+                    {
+                        try
+                        {
+                            local bs = weapon.m.BaseItemScript;
+                            if (bs != null && bs != "")
+                                baseAdd = ::new(bs).m.DirectDamageAdd;
+                        }
+                        catch (e) {}
+                    }
+                    try { weapon.m.DirectDamageAdd = baseAdd != null ? baseAdd : 0.0; } catch (e) {}
+                }
+                continue;
+            }
+            local datum = null;
+            if (key == "DirectDamageMult" || key == "DirectDamageAdd" || key == "ArmorDamageMult" || key == "ConditionMax")
                 datum = flags.getAsFloat(prefix + "Weapon." + key);
             else
                 datum = flags.getAsInt(prefix + "Weapon." + key);
             weapon.m[key] = datum;
         }
         weapon.setCondition(weapon.getConditionMax());
+        try
+        {
+            if (weapon.m.AmmoMax > 0)
+                weapon.m.Ammo = weapon.m.AmmoMax;
+        }
+        catch (e) {}
         weapon.m.IsDroppedAsLoot = false;
         local items = _entity.getItems();
         local old = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
