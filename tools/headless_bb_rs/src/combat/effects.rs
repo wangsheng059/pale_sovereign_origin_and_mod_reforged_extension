@@ -229,6 +229,7 @@ pub fn on_actor_used_active_skill(b: &mut FlatBattleState, uid: usize, keep_gain
     if uid >= b.n_actors {
         return;
     }
+    b.actors[uid].va_tiles = 0;
     b.actors[uid].effects &= !(EFF_SPRINT | EFF_HOOKED_SHIELD);
     if !keep_gain_ground {
         b.actors[uid].clear_gain_ground_tiles();
@@ -251,6 +252,7 @@ pub fn on_non_free_skill_executed(
         return;
     }
     let a = &mut b.actors[uid];
+    a.va_tiles = 0;
     // #73 `perk.rf_combo`: toggles off on discounted skill; else activates if pre-execution AP cost != 0.
     if (a.perks2 & PERK2_COMBO) != 0 {
         if a.combo_active != 0 {

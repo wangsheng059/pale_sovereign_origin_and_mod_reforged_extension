@@ -2680,7 +2680,7 @@ pub fn generate_enemy_bc_cands_ext(
                     if nb < 0 || b.occ_actor[nb as usize] >= 0 || b.map.static_blocked[nb as usize] != 0 { continue; }
                     let dl = b.map.levels[nb as usize] - b.map.levels[ret_t as usize];
                     if dl.abs() > 1 { continue; }
-                    let (sa, sf) = a.step_ap_fat(b.map.bad_terrain[nb as usize], dl);
+                    let (sa, sf) = a.step_ap_fat(b.map.movement_key(nb as usize), dl);
                     if sa > rem_ap || (a.uses_fatigue() && a.fat + pri.fat_cost + m_fat_tot + sf > a.fat_max) { continue; }
                     if zoc_count_at(b, nb, side) > 0 { continue; }
                     let mut d = 99i32;
@@ -2711,7 +2711,7 @@ pub fn generate_enemy_bc_cands_ext(
     if my_zoc == 0 && !a.is_rooted() && (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE)) == 0 && a.ap >= 2 {
         let step_ap_fat_of = |from_t: i16, to_t: i16| -> (i16, i16) {
             let dl = b.map.levels[to_t as usize] - b.map.levels[from_t as usize];
-            a.step_ap_fat(b.map.bad_terrain[to_t as usize], dl)
+            a.step_ap_fat(b.map.movement_key(to_t as usize), dl)
         };
         let can_step = |from_t: i16, to_t: i16| -> bool {
             to_t >= 0

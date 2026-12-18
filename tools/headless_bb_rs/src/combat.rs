@@ -16,6 +16,8 @@ mod turns;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::execute_attack;
+#[cfg(test)]
+pub(crate) use attack::rebuke_chance;
 pub use damage::{calc_hit_damage_received, expected_damage_against, leverage_applies};
 pub use death::{
     apply_corpse_blast_stage, apply_gods_gaze_on_kill, check_morale, flush_pending_death_bursts,

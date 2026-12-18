@@ -100,6 +100,18 @@ fn parse_live_public_value_inner(
             }
         }
     }
+    if let Some([x0, y0, stride, cells]) = v.get("mvTypes").and_then(|v| v.as_array()).map(Vec::as_slice) {
+        if let (Some(x), Some(y), Some(h), Some(data)) = (x0.as_u64(), y0.as_u64(), stride.as_u64(), cells.as_str()) {
+            if x < width as u64 && y < height as u64 && h > 0 && h <= height as u64 - y {
+                for (i, ch) in data.bytes().take(n_tiles).enumerate() {
+                    let (px, py) = (x as usize + i / h as usize, y as usize + i % h as usize);
+                    let t = match ch { b'A'..=b'Z' => ch-b'A'+1, b'a'..=b'f' => ch-b'a'+27, _ => continue };
+                    let idx = px * height + py;
+                    if idx < n_tiles { fmap.tile_types[idx] = t; }
+                }
+            }
+        }
+    }
     if let Some(stiles) = v.get("tiles").and_then(|x| x.as_array()) {
         for row in stiles {
             if let Some(arr) = row.as_array() {
@@ -197,6 +209,7 @@ fn parse_live_public_value_inner(
         live_has_sk_tgt_ok: false,
         live_root_uid: 0,
         live_root_orig_tile: -1,
+        live_bag_disarm: None,
         live_root_orig_ap: 0,
         live_root_orig_fat: 0,
         live_root_orig_us: 0,
@@ -412,6 +425,9 @@ fn parse_live_public_value_inner(
             a.pri_dist_pen = av.get("pDistP").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.ideal_range = a.pri_max_r.max(1);
             a.tiles_moved = av.get("tm").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.va_tiles = av.get("vaTiles").and_then(Value::as_u64)
+                .unwrap_or(a.tiles_moved.max(0) as u64).min(127) as u8;
+            a.va_root_tiles = a.va_tiles;
             a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.is_turn_done = (av["turnDone"].as_i64() == Some(1) || av["turnDone"].as_bool() == Some(true)) as u8;
@@ -1352,7 +1368,14 @@ fn parse_live_public_value_inner(
             if av.get("isDis").and_then(|x| x.as_bool()).unwrap_or(false) { a.disarm_turns = 1; }
             if av.get("isSW").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_SHIELDWALL; }
             if av.get("isRip").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_RIPOSTE; }
+            if av.get("pounceSpent").and_then(Value::as_bool) == Some(true) {
+                a.pounce_used_round = state.round;
+            }
             if av.get("hasEnG").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_EN_GARDE; }
+            // New clients send the granted status separately from a permanent Rebuke perk.
+            a.en_garde_rebuke = av.get("egReb").and_then(Value::as_bool).unwrap_or_else(||
+                a.is_turn_done != 0 && a.is_2h() && a.perks2 & PERK2_EN_GARDE != 0
+                && a.flags2 & FL2_HAS_SWORD_WEP != 0 && (a.fat_max - a.fat >= 15 || a.sm_stance == 3));
             if let Some(hstr) = av.get("hstR").and_then(|x| x.as_i64()) {
                 if hstr > 0 {
                     a.effects |= EFF_HOLD_STEADY;
@@ -1837,6 +1860,13 @@ fn parse_live_public_value_inner(
             } else {
                 a.init_default_mv_costs();
             }
+            if let Some(costs) = av.get("mvByType").and_then(|v| v.as_array()) {
+                for (dst, pair) in a.mv_by_type.iter_mut().zip(costs.chunks_exact(2)) {
+                    if let (Some(ap @ 1..=8), Some(fat @ 0..=40)) = (pair[0].as_u64(), pair[1].as_u64()) {
+                        *dst = [ap as u8, fat as u8];
+                    }
+                }
+            }
             a.level_fat_cost = av
                 .get("lvlFat")
                 .and_then(|x| x.as_u64())
@@ -2134,6 +2164,18 @@ fn parse_live_public_value_inner(
             }
             // Gen 88 Round 5.2: Parse live root per-skill/target legality map `"skTgtOk"`.
             if uid == root_uid {
+                if let Some(ids) = av.get("bagDisTargets").and_then(|v| v.as_array()) {
+                    let mut mask = 0u64;
+                    for j in ids.iter().filter_map(|x| x.as_i64().and_then(resolve_ext)) {
+                        if j < 64 { mask |= 1u64 << j; }
+                    }
+                    state.live_bag_disarm = Some(mask);
+                    state.live_root_uid = uid as u16;
+                    state.live_root_orig_tile = state.actors[uid].tile;
+                    state.live_root_orig_ap = state.actors[uid].ap;
+                    state.live_root_orig_fat = state.actors[uid].fat;
+                    state.live_root_orig_us = state.actors[uid].used_skill;
+                }
                 if let Some(tok_obj) = av.get("skTgtOk").and_then(|x| x.as_object()) {
                     state.live_has_sk_tgt_ok = true;
                     state.live_root_uid = root_uid as u16;

@@ -664,7 +664,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     if (dmSA == 2)
                                     {
                                         local efSkSA = efSA.getSkills();
-                                        if (ezSA == 0 || efSkSA.hasSkill("actives.footwork") || efSkSA.hasSkill("actives.line_breaker"))
+                                        if (ezSA == 0 || efSkSA.hasSkill("actives.footwork") || efSkSA.hasSkill("actives.line_breaker")
+                                            || efSkSA.hasSkill("actives.rf_line_breaker") || efSkSA.hasSkill("actives.rf_swordmaster_push_through"))
                                             dm2Unsafe = true;
                                     }
                                 }

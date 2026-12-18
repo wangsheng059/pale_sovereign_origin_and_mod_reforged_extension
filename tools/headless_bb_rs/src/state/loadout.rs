@@ -1200,6 +1200,11 @@ impl FlatActor {
 
     #[inline]
     fn live_slot_blocked(&self, sl: &SkillSlot) -> bool {
+        // An unusable pounce slot captured after spending it must not lock the next turn.
+        // The explicit round test still blocks every same-round attempt.
+        if sl.ssid == SSID_PALE_RENDING_POUNCE && self.pounce_used_round != 0 && self.live_step_tile < 0 {
+            return false;
+        }
         if matches!(sl.ssid, SSID_PASSING_STEP | SSID_GAIN_GROUND | SSID_MOVE_UNDER_COVER)
             && !self.has_live_step_quote()
         {

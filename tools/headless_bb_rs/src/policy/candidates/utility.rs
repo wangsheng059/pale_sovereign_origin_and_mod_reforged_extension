@@ -133,7 +133,7 @@ pub(super) fn add_rescues(
             && b.map.tile_dist(a.tile, al.tile) == 1
             && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
         {
-            let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[a.tile as usize], 0);
+            let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(a.tile as usize), 0);
             let (sh_ap, sh_fat) = if a.tiles_moved == 0 {
                 a.slot_ap_fat(SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
             } else {

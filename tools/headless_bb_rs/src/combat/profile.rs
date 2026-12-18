@@ -78,6 +78,27 @@ fn unbake_great_cleave_dmg_mult(a: &FlatActor, dmg_mult_pct: u8) -> f32 {
     (dmg_mult_pct as f32) * 0.01
 }
 
+// Reprice only the multiplicative part. The snapshot quote already includes the root stacks.
+fn va_cost(a: &FlatActor, slot: Option<usize>, ap: i16, fat: i16, from: u8, to: u8) -> (i16, i16) {
+    let stacks = |n: u8| (n / 2) as i16;
+    let mult = |n: u8| (1.0 - stacks(n) as f64 * 0.1).max(0.0);
+    let delta = stacks(to) - stacks(from);
+    if delta == 0 { return (ap, fat); }
+    let new_ap = if ap == 0 { 0 } else { (ap - delta).max(1) };
+    if !a.uses_fatigue() || a.is_uc_deathless() { return (new_ap, 0); }
+    let idx = slot.filter(|&i| i < MAX_SKILL_SLOTS);
+    let add = idx.map_or(a.skill_fat_add, |i| a.slot_fat_add[i]) as f64;
+    let quoted = idx.filter(|&i| a.slot_fat_raw[i] >= 0.0 && a.flags2 & FL2_LIVE_SKILLS != 0);
+    let base = if let Some(i) = quoted {
+        let worn = if a.effects2 & EFF2_WORN_DOWN != 0 { 1.1 } else { 1.0 };
+        a.slot_fat_raw[i] as f64 * worn / mult(a.va_root_tiles).max(0.1)
+    } else {
+        (fat as f64 - add).max(0.0) / mult(from).max(0.1)
+    };
+    let raw = base * mult(to) + add;
+    (new_ap, ((raw * 10.0 + 1e-6).round() / 10.0).ceil().max(0.0) as i16)
+}
+
 impl AttackProfile {
     /// A dedicated skill, independent of main-hand ammo, damage and on-hit flags.
     pub fn corpse_shot(a: &FlatActor) -> Self {
@@ -170,31 +191,8 @@ impl AttackProfile {
                 fat_c /= 2;
             }
         }
-        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
-            if is_live {
-                let red_root = (a.live_tiles_moved_at_root / 2) as i16;
-                if a.used_skill != 0 {
-                    // Vigorous Assault is consumed on first skill execution -> restore pre-VA root cost.
-                    if red_root > 0 {
-                        ap_c = (ap_c + red_root).min((a.pri_ap as i16).max(4));
-                        let inv = (1.0 - 0.10 * (red_root as f32)).max(0.5);
-                        fat_c = ((fat_c as f32) / inv).round() as i16;
-                    }
-                } else {
-                    let red_now = (a.tiles_moved / 2) as i16;
-                    let delta = red_now - red_root;
-                    if delta > 0 {
-                        ap_c = (ap_c - delta).max(1);
-                        let m_root = (1.0 - 0.10 * (red_root as f32)).max(0.5);
-                        let m_now = (1.0 - 0.10 * (red_now as f32)).max(0.5);
-                        fat_c = ((fat_c as f32) * (m_now / m_root)).floor() as i16;
-                    }
-                }
-            } else if a.used_skill == 0 && a.tiles_moved >= 2 {
-                let red = (a.tiles_moved / 2) as i16;
-                ap_c = (ap_c - red).max(1);
-                fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
-            }
+        if a.perks & PERK_VIGOROUS_ASSAULT != 0 && (!is_r || a.flags & FL_IS_THROW != 0) {
+            (ap_c, fat_c) = va_cost(a, pri_idx, ap_c, fat_c, a.va_root_tiles, a.va_tiles);
         }
         Self {
             is_ranged: is_r,
@@ -382,29 +380,8 @@ impl AttackProfile {
         } else {
             a.slot_ap_fat(sl.ssid, sl.ap_cost as i16, sl.fat_cost as i16)
         };
-        let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
-        if (!is_r || (a.flags & FL_IS_THROW) != 0) && (a.perks & PERK_VIGOROUS_ASSAULT) != 0 {
-            if is_live {
-                let red_root = (a.live_tiles_moved_at_root / 2) as i16;
-                if a.used_skill != 0 && red_root > 0 {
-                    ap_c = (ap_c + red_root).min((sl.ap_cost as i16).max(4) + red_root);
-                    let inv = (1.0 - 0.10 * (red_root as f32)).max(0.5);
-                    fat_c = ((fat_c as f32) / inv).round() as i16;
-                } else if a.used_skill == 0 {
-                    let red_now = (a.tiles_moved / 2) as i16;
-                    let delta = red_now - red_root;
-                    if delta > 0 {
-                        ap_c = (ap_c - delta).max(1);
-                        let m_root = (1.0 - 0.10 * (red_root as f32)).max(0.5);
-                        let m_now = (1.0 - 0.10 * (red_now as f32)).max(0.5);
-                        fat_c = ((fat_c as f32) * (m_now / m_root)).floor() as i16;
-                    }
-                }
-            } else if a.used_skill == 0 && a.tiles_moved >= 2 {
-                let red = (a.tiles_moved / 2) as i16;
-                ap_c = (ap_c - red).max(1);
-                fat_c = ((fat_c as f32) * (1.0 - 0.10 * (red as f32)).max(0.5)).floor() as i16;
-            }
+        if a.perks & PERK_VIGOROUS_ASSAULT != 0 && (!is_r || a.flags & FL_IS_THROW != 0) {
+            (ap_c, fat_c) = va_cost(a, slot_idx, ap_c, fat_c, a.va_root_tiles, a.va_tiles);
         }
         p.ap_cost = ap_c;
         p.fat_cost = fat_c;
@@ -494,7 +471,7 @@ impl AttackProfile {
     }
 
     /// Exact post-movement `(ap_cost, fat_cost)` after walking `add_steps` additional hexes this turn,
-    /// accounting for Reforged `perk.rf_vigorous_assault` (`-1 AP` & `-10% Fat` per 2 tiles moved before first skill)
+    /// accounting for Reforged `perk.rf_vigorous_assault` (`-1 AP` & `-10% Fat` per 2 tiles moved since the last reset)
     /// and Spear Mastery 0-AP un-baking once total movement exceeds `max_sp_mv` (`0` for 2H spears, `1` for 1H spears).
     #[inline]
     pub fn cost_after_move(&self, a: &FlatActor, add_steps: i8) -> (i16, i16) {
@@ -511,19 +488,9 @@ impl AttackProfile {
                 fat_c = (fat_c * 2).max(a.pri_fat as i16);
             }
         }
-        if (!self.is_ranged || (a.flags & FL_IS_THROW) != 0)
-            && (a.perks & PERK_VIGOROUS_ASSAULT) != 0
-            && a.used_skill == 0
-        {
-            let prev_red = (a.tiles_moved / 2) as i16;
-            let new_red = (new_tiles_moved / 2) as i16;
-            let delta = new_red - prev_red;
-            if delta > 0 && ap_c > 1 {
-                ap_c = (ap_c - delta).max(1);
-                let m_prev = (1.0 - 0.10 * (prev_red as f32)).max(0.5);
-                let m_new = (1.0 - 0.10 * (new_red as f32)).max(0.5);
-                fat_c = ((fat_c as f32) * (m_new / m_prev)).floor() as i16;
-            }
+        if a.perks & PERK_VIGOROUS_ASSAULT != 0 && (!self.is_ranged || a.flags & FL_IS_THROW != 0) {
+            let future = a.va_tiles.saturating_add(add_steps as u8);
+            return va_cost(a, a.primary_attack_slot_idx(), ap_c, fat_c, a.va_tiles, future);
         }
         (ap_c, fat_c)
     }
@@ -709,6 +676,7 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     if !can_use_recover(a) {
         return false;
     }
+    a.va_tiles = 0;
     a.fat /= 2;
     a.ap = 0;
     a.used_skill = 1;

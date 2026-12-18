@@ -288,6 +288,9 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         b.actors[uid].fat = (b.actors[uid].fat + eff_fat_cost).min(b.actors[uid].fat_max);
     }
     b.actors[uid].tiles_moved += steps;
+    if b.actors[uid].perks & PERK_VIGOROUS_ASSAULT != 0 {
+        b.actors[uid].va_tiles = b.actors[uid].va_tiles.saturating_add(steps.max(0) as u8);
+    }
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[uid].passing_step_ready = 0;
     b.actors[uid].double_strike_active = 0;

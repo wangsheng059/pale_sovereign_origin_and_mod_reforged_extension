@@ -105,6 +105,17 @@ fn apply_uc_necrosavant_on_hit(
     }
 }
 
+// Both the expected and sampled miss paths use the same once-per-skill counter.
+pub(crate) fn rebuke_chance(a: &FlatActor, seq: u32) -> i32 {
+    if a.rebuke_last_seq == seq { return 0; }
+    if a.en_garde_rebuke { return if a.has_shield() { 55 } else { 40 }; }
+    if a.perks2 & PERK2_REBUKE == 0 { return 0; }
+    if a.has_shield() { return 40; }
+    let fat = a.active_skill_fat_cost(a.pri_fat as i16);
+    if a.can_afford_skill_fat(fat) { 25 } else { 0 }
+}
+
+
 /// Shared Reforged `effects.bleeding` stacking helper with per-stack Status Resistance and exact turn threshold morale check.
 #[inline]
 fn apply_rf_bleed_stacks(b: &mut FlatBattleState, tgt_uid: usize, bleed_add: i8) {
@@ -874,18 +885,7 @@ fn execute_attack_hit_expected(
             }
         } else if b.active_uid != actual_tgt as i16 && (b.actors[actual_tgt].effects & EFF_HOOKED_SHIELD) == 0 {
             let tgt_a = &b.actors[actual_tgt];
-            let eg_2h_active = (tgt_a.perks2 & PERK2_EN_GARDE) != 0
-                && tgt_a.is_2h()
-                && (tgt_a.flags2 & FL2_HAS_SWORD_WEP) != 0
-                && tgt_a.is_turn_done != 0
-                && (!tgt_a.uses_fatigue() || (tgt_a.fat_max - tgt_a.fat) >= 15 || tgt_a.sm_stance == 3);
-            let aoo_fat = tgt_a.active_skill_fat_cost(tgt_a.pri_fat as i16);
-            let has_rebuke_perk = (tgt_a.perks2 & PERK2_REBUKE) != 0 && tgt_a.rebuke_last_seq != b.skill_exec_seq;
-            let reb_eligible = has_rebuke_perk
-                && (tgt_a.has_shield() || tgt_a.can_afford_skill_fat(aoo_fat));
-            let reb_ch = ((if reb_eligible { if tgt_a.has_shield() { 40 } else { 25 } } else { 0 })
-                + if eg_2h_active { 15 } else { 0 })
-                .min(100);
+            let reb_ch = rebuke_chance(tgt_a, b.skill_exec_seq);
             if reb_ch > 0 {
                 counter_scale = p_miss_eff * (reb_ch as f32) * 0.01;
             }
@@ -1659,7 +1659,10 @@ fn execute_attack_hit_expected(
             b.actors[actual_tgt].knee_arrow_turns = b.actors[actual_tgt].knee_arrow_turns.max(k_dur);
             b.actors[actual_tgt].effects |= EFF_KNEE_ARROW;
         }
-        if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
+        if prof.is_rending_pounce {
+            // The body skill applies one stack on hit, independent of HP damage and mainhand.
+            apply_rf_bleed_stacks(b, actual_tgt, 1);
+        } else if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
             let mut bleed_add = 0i8;
             if prof.is_gouge {
                 bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 4 } else { 3 };
@@ -1670,7 +1673,7 @@ fn execute_attack_hit_expected(
                     bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 { 2 } else { 1 };
                 }
                 if prof.is_gash { bleed_add += 3; }
-                if prof.is_rupture || prof.is_rending_pounce { bleed_add += 1; }
+                if prof.is_rupture { bleed_add += 1; }
             }
             if bleed_add > 0 {
                 apply_rf_bleed_stacks(b, actual_tgt, bleed_add);
@@ -2163,28 +2166,17 @@ fn execute_attack_hit(
         {
             // Gen 88 (#47): Exact `perk.rf_rebuke` gate (ignore_riposte, !own turn, per-skill dedup, unshielded fatigue gate & morale check)
             let tgt_a = &b.actors[actual_tgt];
-            let eg_2h_active = (tgt_a.perks2 & PERK2_EN_GARDE) != 0
-                && tgt_a.is_2h()
-                && (tgt_a.flags2 & FL2_HAS_SWORD_WEP) != 0
-                && tgt_a.is_turn_done != 0
-                && (!tgt_a.uses_fatigue() || (tgt_a.fat_max - tgt_a.fat) >= 15 || tgt_a.sm_stance == 3);
-            let aoo_fat = tgt_a.active_skill_fat_cost(tgt_a.pri_fat as i16);
-            let has_rebuke_perk = (tgt_a.perks2 & PERK2_REBUKE) != 0 && tgt_a.rebuke_last_seq != b.skill_exec_seq;
-            let reb_eligible = has_rebuke_perk
-                && (tgt_a.has_shield() || tgt_a.can_afford_skill_fat(aoo_fat));
-            let reb_ch = ((if reb_eligible { if tgt_a.has_shield() { 40 } else { 25 } } else { 0 })
-                + if eg_2h_active { 15 } else { 0 })
-                .min(100);
+            let reb_ch = rebuke_chance(tgt_a, b.skill_exec_seq);
             if reb_ch > 0 && b.rng.randint(1, 100) <= reb_ch {
-                if reb_eligible {
-                    b.actors[actual_tgt].rebuke_last_seq = b.skill_exec_seq;
-                    if !b.actors[actual_tgt].has_shield()
-                        && !eg_2h_active
-                        && b.actors[actual_tgt].uses_fatigue()
-                        && !roll_morale_check(b, actual_tgt, 0)
-                    {
-                        b.actors[actual_tgt].spend_skill_fat(aoo_fat);
-                    }
+                b.actors[actual_tgt].rebuke_last_seq = b.skill_exec_seq;
+                if !b.actors[actual_tgt].has_shield()
+                    && !b.actors[actual_tgt].en_garde_rebuke
+                    && b.actors[actual_tgt].uses_fatigue()
+                    && !roll_morale_check(b, actual_tgt, 0)
+                {
+                    let defender = &mut b.actors[actual_tgt];
+                    let aoo_fat = defender.active_skill_fat_cost(defender.pri_fat as i16);
+                    defender.spend_skill_fat(aoo_fat);
                 }
                 let mut p_reb = AttackProfile::primary_of(&b.actors[actual_tgt]);
                 p_reb.ap_cost = 0;
@@ -3202,7 +3194,10 @@ fn execute_attack_hit(
     }
     // Gen 88 (#32 & #33 & #60 & #88): Exact Reforged `effects.bleeding` single-object real stacks + per-stack Status Resistance
     // + Heavy/Great Cleave (2 without / 3 with Cleaver Mastery) + Gouge 3/4 + exact threshold morale (NO bleed on spider bite!)
-    if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
+    if prof.is_rending_pounce {
+        // The body skill applies one stack on hit, independent of HP damage and mainhand.
+        apply_rf_bleed_stacks(b, actual_tgt, 1);
+    } else if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
         let mut bleed_add = 0i8;
         if prof.is_gouge {
             bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 4 } else { 3 };
@@ -3215,8 +3210,8 @@ fn execute_attack_hit(
             if prof.is_gash {
                 bleed_add += 3;
             }
-            // Gen 88 (#71): `actives.rupture` & Gen 90 `actives.pale_rending_pounce` add 1 bleed stack on hp_dmg >= 6
-            if prof.is_rupture || prof.is_rending_pounce {
+            // Gen 88 (#71): `actives.rupture` adds 1 bleed stack on hp_dmg >= 6
+            if prof.is_rupture {
                 bleed_add += 1;
             }
         }

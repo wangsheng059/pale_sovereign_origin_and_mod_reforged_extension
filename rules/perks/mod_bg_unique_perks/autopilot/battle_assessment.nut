@@ -1594,7 +1594,20 @@ foreach (_k, _v in {
                     {
                         local curMult = ::Math.maxf(0.0, 1.0 - 0.1 * curStacks);
                         local newMult = ::Math.maxf(0.0, 1.0 - 0.1 * newStacks);
-                        effFat = curMult > 0.01 ? ::Math.floor(effFat * newMult / curMult).tointeger() : 0;
+                        // Apply the movement multiplier before the flat adjustment and final rounding.
+                        local cp = _actor.getCurrentProperties();
+                        local raw = _skill.m.FatigueCost * _skill.m.FatigueCostMult * cp.FatigueEffectMult;
+                        local add = cp.FatigueOnSkillUse;
+                        try {
+                            foreach (adj in cp.SkillCostAdjustments) {
+                                if (adj == null || !_skill.isAdjustmentApplicable(adj)) continue;
+                                if ("FatigueMultAdjust" in adj) raw *= adj.FatigueMultAdjust;
+                                if ("FatigueAdjust" in adj) add += adj.FatigueAdjust;
+                            }
+                        } catch (ignoredAdjustments) {}
+                        if (spearExpired) raw /= ::Math.maxf(0.1, sp.m.FatigueCostMultMult);
+                        local scaled = curMult > 0.01 ? raw * newMult / curMult : 0.0;
+                        effFat = ::Math.max(0, ::Math.ceil(::Math.round((scaled + add) * 10.0) / 10.0).tointeger());
                         bonus = true;
                     }
                 }

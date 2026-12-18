@@ -1090,6 +1090,7 @@ F.serializeActorCoreJson <- function( _ctx )
         local vaSkM = uSk.getSkillByID("perk.rf_vigorous_assault");
         if (vaSkM != null)
         {
+            try { s += ",\"vaTiles\":" + ::Math.max(0, vaSkM.m.NumTilesMoved.tointeger()); } catch (ignoredVa) {}
             try { if (vaSkM.m.NumTilesMoved > tmVal) tmVal = vaSkM.m.NumTilesMoved.tointeger(); } catch (eTM1) {}
         }
         local spSkM = uSk.getSkillByID("perk.mastery.spear");
@@ -1109,6 +1110,16 @@ F.serializeActorCoreJson <- function( _ctx )
             local rAp = apC[4].tointeger(), rFat = ftC[4].tointeger();
             local sAp = apC[6].tointeger(), sFat = ftC[6].tointeger();
             s += ",\"mvC\":[" + fAp + "," + fFat + "," + rAp + "," + rFat + "," + sAp + "," + sFat + "]";
+        }
+        // Terrain types sharing AP costs can differ in fatigue (e.g. desert).
+        if (apC != null && ftC != null) {
+            local tableJson = "";
+            for (local i = 0; i < 32 && i < apC.len() && i < ftC.len(); ++i) {
+                local pair = "0,0";
+                try { pair = "" + apC[i].tointeger() + "," + ftC[i].tointeger(); } catch (ignoredType) {}
+                tableJson += (i ? "," : "") + pair;
+            }
+            s += ",\"mvByType\":[" + tableJson + "]";
         }
         local lFat = 4;
         try { lFat = u.getLevelFatigueCost().tointeger(); } catch (eLF) { lFat = 4; }
@@ -1541,9 +1552,16 @@ F.serializeActorCoreJson <- function( _ctx )
     if (uSk.hasSkill("actives.fire_handgonne")) s += ",\"canHGon\":true";
     if (uSk.hasSkill("actives.fire_mortar")) s += ",\"canMort\":true";
     if (uSk.hasSkill("actives.load_mortar")) s += ",\"canLMort\":true";
+    try {
+        local pounce = uSk.getSkillByID("actives.pale_rending_pounce");
+        if (pounce != null && pounce.m.UsedRound == ::Time.getRound()) s += ",\"pounceSpent\":true";
+    } catch (ignoredPounce) {}
     if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
     try {
         local egSk = uSk.getSkillByID("actives.rf_en_garde_toggle");
+        if (egSk != null) {
+            try { s += ",\"egReb\":" + (egSk.m.__AdjustRebuke ? "true" : "false"); } catch (ignoredEg) {}
+        }
         if (egSk != null && egSk.m.IsOn && egSk.isEnabled())
             s += ",\"hasEnG\":true";
     } catch (eEG) {}
@@ -1909,6 +1927,16 @@ F.serializeActorBagJson <- function( _ctx )
             s += ",\"bagWhip\":true";
             if (bDisCost != null) s += ",\"bagDisC\":[" + bDisCost[0] + "," + bDisCost[1] + "," + bDisCost[2] + "]";
             else s += ",\"bagDisC\":[-2,0,0]";
+            if (u.getID() == _ctx.rootID) {
+                local ids = "";
+                if (bDisCost != null && !u.isDisarmed() && !uSk.hasSkill("effects.disarmed")
+                    && uSk.getSkillByID("actives.disarm") == null
+                    && u.getActionPoints() >= bDisCost[0] + bDisCost[1]
+                    && (!usesFatS || u.getFatigue() + bDisCost[2] <= u.getFatigueMax()))
+                    foreach (target in this.planBDisarmTargets(u.getTile(), cp, _ctx.visActors))
+                        ids += (ids.len() ? "," : "") + target.getID();
+                s += ",\"bagDisTargets\":[" + ids + "]";
+            }
         }
         if (onlyInBagM != 0)
         {
@@ -2097,7 +2125,11 @@ F.serializeActorPerksR5Json <- function( _ctx )
             if (rtSk != null && rtSk.m.RequiredWeaponType == null) s += ",\"ratNoWep\":true";
         } catch (eRatW) {}
     }
-    if (uSk.hasSkill("perk.rf_rebuke")) s += ",\"hasReb\":true";
+    if (uSk.hasSkill("perk.rf_rebuke")) {
+        local nativeRebuke = true;
+        try { nativeRebuke = uSk.getSkillByID("perk.rf_rebuke").m.IsSerialized != false; } catch (ignoredRebuke) {}
+        if (nativeRebuke) s += ",\"hasReb\":true";
+    }
     if (uSk.hasSkill("perk.rf_vigilant"))
     {
         s += ",\"hasVig\":true";
@@ -3636,12 +3668,17 @@ F.serializeBoardMapAndTailJson <- function( _b )
         }
     }
     local defBad = (nRough1 > nFlat0) ? 1 : 0;
+    // Compact x-major rectangle. No undiscovered terrain is transmitted.
+    local typeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef";
+    local types = "";
     for (local px = x0; px <= x1; ++px)
     {
         for (local py = y0; py <= y1; ++py)
         {
             local tl = ::Tactical.getTileSquare(px, py);
-            if (tl == null || !tl.IsDiscovered) continue;
+            if (tl == null || !tl.IsDiscovered) { types += "-"; continue; }
+            local ti = tl.Type;
+            types += (ti >= 0 && ti < typeAlphabet.len()) ? typeAlphabet.slice(ti, ti + 1) : "-";
             if (tl.IsVisibleForPlayer)
             {
                 try {
@@ -3979,6 +4016,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"rootUid\":" + rootUid
         + ",\"tq\":[" + tqJson + "]"
         + ",\"tqPart\":" + (tqPart ? "true" : "false")
+        + ",\"mvTypes\":[" + x0 + "," + y0 + "," + (y1-y0+1) + ",\"" + types + "\"]"
         + (defBad != 0 ? (",\"defBad\":" + defBad) : "")
         + ",\"tiles\":[" + tilesJson + "]"
         + ",\"fireTiles\":[" + fireJson + "]"
@@ -4313,8 +4351,25 @@ F.getPlanBTurnPrevTiles <- function( _actor )
 
 // Gen 88 Round 5.2 (Table 1): Enumerate all live legal active actions on the current tactical state
 // for 4-Table synchronization auditing (`Table 1 Live Legal -> Table 2 Rust Pre-Prune -> Table 3 Rust Post-Prune -> Table 4 Actual Exec`).
+// Use the same visible-target predicate with and without audit logging.
+F.planBDisarmTargets <- function(myTile, cpBag, visActors)
+{
+    local targets = [];
+    foreach (vu in visActors) {
+        if (vu.isAlliedWith(::Const.Faction.Player) || !vu.isAlive() || !vu.isPlacedOnMap()) continue;
+        local vt = vu.getTile();
+        if (vt == null) continue;
+        local d = myTile.getDistanceTo(vt);
+        if (d >= 1 && d <= 3 && ::Math.abs(myTile.Level - vt.Level) <= 1
+            && !vu.isDisarmed() && !vu.getCurrentProperties().IsImmuneToDisarm
+            && !vu.getSkills().hasSkill("effects.disarmed") && vu.getMainhandItem() != null
+            && myTile.hasLineOfSightTo(vt, cpBag.getVision()))
+            targets.push(vu);
+    }
+    return targets;
+};
+
 // Quote the whip after the planned swap, without equipping it during enumeration.
-// Modular Vanilla mastery and Reforged double_grip independently multiply skill costs.
 F.planBWhipFatigue <- function( props, skills, whip, offAfterSwap )
 {
     if (!this.planBUsesFatigue(props)) return 0;
@@ -4497,18 +4552,9 @@ F.enumerateLiveLegalActions <- function( _entity )
                     && curApB >= itemsBag.getActionCost(swW) + estActApB && (!usesFatB || curFatB + disFatB <= fatMaxB))
                 {
                     seenBagKind["whip"] <- true;
-                    foreach (vu in visActors)
-                    {
-                        if (vu.isAlliedWith(::Const.Faction.Player)) continue;
-                        local vt = vu.getTile();
-                        if (vt == null) continue;
-                        local d = myTile.getDistanceTo(vt);
-                        local vpD = vu.getCurrentProperties();
-                        if (d >= 1 && d <= 3 && ::Math.abs(myTile.Level - vt.Level) <= 1
-                            && !vu.isDisarmed() && !vpD.IsImmuneToDisarm && !vu.getSkills().hasSkill("effects.disarmed")
-                            && vu.getMainhandItem() != null
-                            && myTile.hasLineOfSightTo(vt, cpBag.getVision()))
-                            out.push({ skill_id = "bag:disarm", target_id = vu.getID(), tile_x = vt.SquareCoords.X, tile_y = vt.SquareCoords.Y });
+                    foreach (vu in this.planBDisarmTargets(myTile, cpBag, visActors)) {
+                        local xy = vu.getTile().SquareCoords;
+                        out.push({skill_id="bag:disarm", target_id=vu.getID(), tile_x=xy.X, tile_y=xy.Y});
                     }
                 }
             }
@@ -5251,6 +5297,7 @@ F.shouldQueryPlanB <- function( _actor, _agent )
     }
     return null;
 };
+
 
 F.recordPlanBExecAudit <- function( _pbState, _status, _cmd, _actualSkillId, _actualTargetExtId, _actualTileX, _actualTileY, _reason, _deltas = null )
 {

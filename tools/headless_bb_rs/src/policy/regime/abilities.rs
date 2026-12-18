@@ -552,7 +552,7 @@ pub(super) fn try_rescues_and_oath_skills(
     if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2
         && !a.is_live_slot_root_unusable(SSID_PASSING_STEP)
     {
-        let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], 2);
+        let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize), 2);
         let pri_ap_ps = (a.pri_ap as i16).max(4);
         if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
             for d in 0..6 {

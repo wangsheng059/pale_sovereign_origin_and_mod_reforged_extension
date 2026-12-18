@@ -307,7 +307,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
             if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
                 continue;
             }
-            let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[nu], dl);
+            let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             if nap > max_ap || nfat > avail_fat {
@@ -416,7 +416,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
             if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
                 continue;
             }
-            let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[nu], dl);
+            let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;
             if nap > max_ap || nfat > avail_fat {

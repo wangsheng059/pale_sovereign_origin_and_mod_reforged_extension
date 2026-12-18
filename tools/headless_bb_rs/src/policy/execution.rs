@@ -358,6 +358,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && { let d = b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile); d >= dis_rmin && d <= dis_rmax }
                 && (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).abs() <= 1
                 && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)
+                && (had_eq_dis || b.bag_disarm_target_ok(uid, ti))
                 && b.actors[uid].ap >= sw_ap + dis_ap
                 && b.actors[uid].can_afford_skill_fat(dis_fat)
             {
@@ -1211,7 +1212,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 && b.map.tile_dist(a.tile, dest) == 1
                 && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
             {
-                let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.bad_terrain[a.tile as usize], mode);
+                let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize), mode);
                 if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
                     if mode == 2 {
                         b.actors[uid].passing_step_ready = 0;

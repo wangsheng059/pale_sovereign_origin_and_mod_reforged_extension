@@ -143,7 +143,7 @@ pub(super) fn add_defensive_actions(
         let cur_lvl_ps = b.map.levels[a.tile as usize];
         let a_pri_ps = AttackProfile::primary_of(&a);
         let pri_ap_ps = if a_pri_ps.is_ranged { (a.pri_ap as i16).max(4) } else { a_pri_ps.ap_cost.max(1) };
-        let cur_bad_ps = b.map.bad_terrain[a.tile as usize];
+        let cur_bad_ps = b.map.movement_key(a.tile as usize);
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb < 0
@@ -574,6 +574,7 @@ pub(super) fn add_control_actions(
             if a.ap >= sw_ap + dis_ap && a.can_afford_skill_fat(dis_fat) {
                 let mut items: Vec<(f32, i16)> = Vec::new();
                 for &fi in foes {
+                    if !eq_dis && !b.bag_disarm_target_ok(uid, fi) { continue; }
                     if eq_dis && !b.is_root_skill_target_ok(uid, None, SSID_DISARM, fi) {
                         continue;
                     }

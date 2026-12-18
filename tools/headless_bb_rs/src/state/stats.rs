@@ -69,16 +69,12 @@ impl FlatActor {
     #[inline]
     pub fn step_ap_fat(&self, terr_bad: u8, dl: i8) -> (i16, i16) {
         let has_pf = (self.perks & PERK_PATHFINDER) != 0;
-        let cls = match terr_bad {
-            0 => 0usize,
-            2 => 2usize,
-            _ => 1usize,
-        };
+        let [ap, fat] = self.terrain_cost(terr_bad);
         let dl_abs = dl.abs();
         let base_ap = if self.is_pale_ghost() {
             2i16
         } else {
-            (self.mv_ap[cls] as i16).max(1)
+            (ap as i16).max(1)
         };
         let mut step_ap = base_ap
             + if self.is_pale_ghost() {
@@ -109,7 +105,7 @@ impl FlatActor {
             step_ap -= i16::from(self.gods_gaze_new_move_stacks);
         }
         step_ap = step_ap.max(1);
-        let mut base_fat = (self.mv_fat[cls] as i16).max(0);
+        let mut base_fat = fat as i16;
         if self.gods_gaze_new_move_stacks > 0 && base_fat > 0 {
             let min_mv_fat = self.mv_fat.iter().copied().min().unwrap_or(2).max(1) as i16;
             let fat_red = (2 * i16::from(self.gods_gaze_new_move_stacks)).min((min_mv_fat - 1).max(0));
@@ -199,6 +195,15 @@ impl FlatActor {
             && self.tiles_moved == self.live_tiles_moved_at_root as i8
     }
 
+    #[inline]
+    fn terrain_cost(&self, key: u8) -> [u8; 2] {
+        if let Some(&pair) = self.mv_by_type.get(((key >> 2) as usize).wrapping_sub(1)) {
+            if pair[0] > 0 { return pair; }
+        }
+        let cls = (key & 3).min(2) as usize;
+        [self.mv_ap[cls], self.mv_fat[cls]]
+    }
+
     /// Unified `(ap, fat)` cost for `PASSING_STEP_KIND` modes (`1=Gain Ground, 2=Passing Step, 3=Move Under Cover`).
     /// When standing on the snapshotted live tile, prefers the exact live `skSlots` entry (`getActionPointCost()` /
     /// `getFatigueCost()`); otherwise computes Reforged `onAfterUpdate` (`standing_tile_cost + delta`) through
@@ -220,12 +225,7 @@ impl FlatActor {
         let (base_ap, _) = self.step_ap_fat(terr_bad, 0);
         let eff_ap = (base_ap + ap_delta).max(0);
         let eff_fat = if mv_uses_fat {
-            let cls = match terr_bad {
-                0 => 0usize,
-                2 => 2usize,
-                _ => 1usize,
-            };
-            let mut step_base = (self.mv_fat[cls] as i16).max(0);
+            let mut step_base = self.terrain_cost(terr_bad)[1] as i16;
             if self.gods_gaze_new_move_stacks > 0 && step_base > 0 {
                 let min_mv_fat = self.mv_fat.iter().copied().min().unwrap_or(2).max(1) as i16;
                 let fat_red = (2 * i16::from(self.gods_gaze_new_move_stacks)).min((min_mv_fat - 1).max(0));
@@ -1153,20 +1153,29 @@ impl FlatActor {
             let has_knee = self.knee_arrow_turns > 0 || (self.effects & EFF_KNEE_ARROW) != 0;
             let has_spr = (self.effects & EFF_SPRINT) != 0;
             let gc_add = self.grave_chill_turns.max(0) as i16;
-            for k in 0..3 {
-                let mut ap_k = self.mv_ap[k] as i16;
+            for k in 0..(3 + self.mv_by_type.len()) {
+                let [ap, fat] = if k < 3 { [self.mv_ap[k], self.mv_fat[k]] } else { self.mv_by_type[k - 3] };
+                if ap == 0 { continue; }
+                let mut base_fat = fat;
+                let mut ap_k = ap as i16;
                 if has_spr { ap_k += 1; }
                 if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 { ap_k -= 2; }
                 if has_knee { ap_k -= 2; }
                 if gc_add > 0 { ap_k -= gc_add; }
                 if has_tend { ap_k += 1; }
                 if has_inf { ap_k += 1; }
-                self.mv_ap[k] = ap_k.clamp(1, 8) as u8;
+                let base_ap = ap_k.clamp(1, 8) as u8;
                 if has_spr && self.uses_fatigue() {
-                    self.mv_fat[k] = (((self.mv_fat[k] as f32) / 1.5).round() as i32).clamp(0, 40) as u8;
+                    base_fat = (((base_fat as f32) / 1.5).round() as i32).clamp(0, 40) as u8;
                 }
                 if (self.effects2 & EFF2_WORN_DOWN) != 0 && self.uses_fatigue() {
-                    self.mv_fat[k] = (((self.mv_fat[k] as f32) / 1.1).floor() as i32).clamp(0, 40) as u8;
+                    base_fat = (((base_fat as f32) / 1.1).floor() as i32).clamp(0, 40) as u8;
+                }
+                if k < 3 {
+                    self.mv_ap[k] = base_ap;
+                    self.mv_fat[k] = base_fat;
+                } else {
+                    self.mv_by_type[k - 3] = [base_ap, base_fat];
                 }
             }
         }

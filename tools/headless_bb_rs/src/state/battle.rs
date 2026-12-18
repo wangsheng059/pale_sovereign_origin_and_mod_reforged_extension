@@ -100,6 +100,7 @@ pub struct FlatBattleState {
     pub live_has_sk_tgt_ok: bool,
     pub live_root_uid: u16,
     pub live_root_orig_tile: i16,
+    pub live_bag_disarm: Option<u64>,
     pub live_root_orig_ap: i16,
     pub live_root_orig_fat: i16,
     pub live_root_orig_us: u8,
@@ -120,6 +121,17 @@ pub struct FlatBattleState {
 }
 
 impl FlatBattleState {
+    // An empty live set is authoritative. A missing set is a legacy payload.
+    pub fn bag_disarm_target_ok(&self, uid: usize, target: usize) -> bool {
+        let Some(mask) = self.live_bag_disarm else { return true; };
+        if uid != self.live_root_uid as usize { return true; }
+        let a = &self.actors[uid];
+        if !a.has_live_step_quote() || a.ap != self.live_root_orig_ap || a.fat != self.live_root_orig_fat
+            || a.used_skill != self.live_root_orig_us || a.sim_swapped_in_turn != 0
+            || a.quick_hands_spent != a.live_qhs_at_root { return true; }
+        target < 64 && mask & (1u64 << target) != 0
+    }
+
     pub fn place_shot(&mut self, tile: usize) {
         if self.corpse_tile[tile] != 0 {
             if let Some((_, n)) = self.queued_shots.iter_mut().find(|(t, _)| *t == tile as i16) {

@@ -142,5 +142,41 @@ foreach (example in [[false,true,null,23], [true,true,null,17], [false,true,{},3
     }
 }
 
+// New clients must send authoritative targets outside four-table diagnostics too.
+F.PlanB.Audit4Table = false;
+actor.fat = 0;
+::Const.Tactical <- {TerrainType={Swamp=6,ShallowWater=8,DeepWater=9}};
+local at = actor.getTile();
+at.IsDiscovered = true;
+at.IsBadTerrain <- false;
+at.IsHidingEntity <- false;
+at.IsEmpty <- false;
+at.Type <- 1;
+at.IsCorpseSpawned <- false;
+actor.getActionPointCosts = @() [0,2,2,0,3,0,4];
+actor.getFatigueCosts = @() [0,6,4,0,6,0,14];
+::Math.maxf <- @(a,b)a>b?a:b;
+local va = {m={NumTilesMoved=2,BonusEveryXTiles=2},isSkillValid=@(s)true};
+skills.getSkillByID = @(id) id=="perk.rf_vigorous_assault"?va:
+    id=="actives.pale_rending_pounce"?{m={UsedRound=2}}:
+    id=="actives.rf_en_garde_toggle"?{m={__AdjustRebuke=true,IsOn=true},isEnabled=@()true}:null;
+local payload = F.serializePublicLiveJsonStr(actor,null,false,1);
+assert(payload.find("\"mvTypes\":[0,0,1,\"B-\"]")!=null);
+assert(payload.find("\"mvByType\":[0,0,2,6,2,4")!=null);
+assert(payload.find("\"bagDisTargets\":[2]")!=null);
+assert(payload.find("\"pounceSpent\":true")!=null && payload.find("\"egReb\":true")!=null);
+assert(payload.find("\"vaTiles\":2")!=null);
+at.hasLineOfSightTo = @(t,v)false;
+assert(F.serializePublicLiveJsonStr(actor,null,false,1).find("\"bagDisTargets\":[]")!=null);
+
+dofile("rules/perks/mod_bg_unique_perks/autopilot/battle_assessment.nut");
+local thrust = {m={FatigueCost=15,FatigueCostMult=0.75}, getFatigueCost=@()12,getActionPointCost=@()5};
+propW.FatigueOnSkillUse <- 0;
+va.m.NumTilesMoved=0;
+local cost = {Tiles=2,End=null,ActionPointsRequired=4,FatigueRequired=8};
+local after = F.previewSkillCostsAfterMove(actor,thrust,cost);
+assert(after.AP==4 && after.Fat==11);
+propW.FatigueOnSkillUse=2;
+assert(F.previewSkillCostsAfterMove(actor,thrust,cost).Fat==13);
 assert(nPayloads == 96 && nChecks == 288);
 print("PASS: 96 client payloads, 288 bag action checks\n");

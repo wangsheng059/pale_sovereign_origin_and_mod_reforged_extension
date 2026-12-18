@@ -615,7 +615,7 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
     if b.map.tile_dist(t_me, t_al) != 1 || (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() > 1 {
         return false;
     }
-    let (step_ap, step_fat) = a.step_ap_fat(b.map.bad_terrain[t_me as usize], 0);
+    let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(t_me as usize), 0);
     let (sh_ap, sh_fat) = if a.tiles_moved == 0 {
         a.slot_ap_fat(SSID_DYNAMIC_DUO_SHUFFLE, step_ap + 1, if a.uses_fatigue() { step_fat + 2 } else { 0 })
     } else {

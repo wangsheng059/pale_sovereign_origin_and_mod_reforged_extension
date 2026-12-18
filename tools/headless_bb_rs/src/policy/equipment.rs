@@ -150,7 +150,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
     {
         return false;
     }
-    match sub_mode {
+    let swapped = match sub_mode {
         QH_SUB_STOW_NET => {
             if (a.skills & SK_THROW_NET) == 0 || (a.flags2 & FL2_HAS_OFFHAND_NET) == 0 || a.is_2h() {
                 return false;
@@ -604,5 +604,10 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             true
         }
         _ => false,
+    };
+    // Throwing weapon swaps preserve the movement stacks.
+    if swapped && (sub_mode == QH_SUB_STOW_NET || (sub_mode != QH_SUB_BAG_THROW && a.flags & FL_IS_THROW == 0)) {
+        b.actors[uid].va_tiles = 0;
     }
+    swapped
 }

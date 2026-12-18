@@ -160,6 +160,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         live_has_sk_tgt_ok: false,
         live_root_uid: 0,
         live_root_orig_tile: -1,
+        live_bag_disarm: None,
         live_root_orig_ap: 0,
         live_root_orig_fat: 0,
         live_root_orig_us: 0,

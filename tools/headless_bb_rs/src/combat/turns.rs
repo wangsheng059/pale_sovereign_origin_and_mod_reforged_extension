@@ -15,6 +15,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if !b.actors[uid].alive() {
         return false;
     }
+    b.actors[uid].en_garde_rebuke = false;
+    b.actors[uid].va_tiles = 0;
     // Clear expired stances unless Shield Sergeant adjacent (same faction, SK_SHIELDWALL, |Δlevel| <= 1, #53)
     let mut keep_sw = false;
     if (b.actors[uid].effects & EFF_SHIELDWALL) != 0 && b.actors[uid].has_shield() && b.actors[uid].tile >= 0 {
@@ -533,7 +535,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             }
             if best_t >= 0 {
                 let dl = b.map.levels[best_t as usize] - b.map.levels[t as usize];
-                let (flee_ap, flee_fat) = b.actors[uid].step_ap_fat(b.map.bad_terrain[best_t as usize], dl);
+                let (flee_ap, flee_fat) = b.actors[uid].step_ap_fat(b.map.movement_key(best_t as usize), dl);
                 if b.actors[uid].ap >= flee_ap {
                     move_actor(b, uid, best_t, flee_ap, flee_fat, 1);
                 }
@@ -589,12 +591,16 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if (a.perks2 & PERK2_EN_GARDE) != 0
         && a.has_zoc()
         && a.disarm_turns == 0
-        && (a.skills & SK_RIPOSTE) != 0
         && ((a.flags2 & FL2_HAS_SWORD_WEP) != 0 || (a.flags2 & FL2_HAS_SPEAR_WEP) == 0)
         && (!a.uses_fatigue() || (a.fat_max - a.fat) >= 15 || a.sm_stance == 3)
     {
-        a.effects |= EFF_RIPOSTE;
+        if a.skills & SK_RIPOSTE != 0 {
+            a.effects |= EFF_RIPOSTE;
+        } else if a.flags2 & FL2_HAS_SWORD_WEP != 0 {
+            a.en_garde_rebuke = true;
+        }
     }
+    a.va_tiles = 0;
     // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5 & Round 6 #91/#93/#95): Clear turn-end buffs, stances, and dynamic perk states
     a.effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
     a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN | EFF2_UC_CONSUME_PRIMED);
@@ -883,6 +889,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
         b.actors[uid].is_turn_done = 1;
         return;
     }
+    b.actors[uid].va_tiles = 0;
     b.actors[uid].wait_spent = 1;
     b.actors[uid].waited_last_round = 1;
     b.actors[uid].decisive_stacks = 0;

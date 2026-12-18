@@ -2,6 +2,25 @@
 
 use super::*;
 
+#[inline]
+fn free_melee_near(b: &FlatBattleState, dest: i16, foe: &FlatActor) -> bool {
+    !foe.is_ranged() && foe.morale != MORALE_FLEEING
+        && b.map.tile_dist(dest, foe.tile) <= 3
+        && zoc_count_at(b, foe.tile, foe.side) == 0
+}
+
+#[test]
+fn ranged_step_tests_destination_not_charge_reach() {
+    let mut b = crate::tests_round13::board(serde_json::json!({}), serde_json::json!({"x":11}), serde_json::json!({}));
+    let dest = 8 * 20 + 5;
+    assert_eq!(b.map.tile_dist(dest, b.actors[1].tile), 3);
+    assert!(free_melee_near(&b, dest, &b.actors[1]));
+    assert!(!free_melee_near(&b, 7 * 20 + 5, &b.actors[1]));
+    b.actors[1].morale = MORALE_FLEEING;
+    assert!(!free_melee_near(&b, dest, &b.actors[1]));
+}
+
+
 #[inline(never)]
 pub(super) fn add_movement_actions(
     ctx: &CandidateContext<'_>,
@@ -1331,6 +1350,12 @@ pub(super) fn add_movement_actions(
                     let mut t_min_any_m = 99i32;
                     for &fi in foes {
                         let fe = &b.actors[fi];
+                        // The client rejects even a non-charging free melee enemy at distance 3.
+                        if side == 0 && !a.is_chief() && my_zoc == 0 && free_melee_near(b, t, fe)
+                        {
+                            ranged_sa_safe = false;
+                            break;
+                        }
                         if !fe.is_ranged() && !fe.is_stunned() && fe.morale != MORALE_FLEEING {
                             let dm = b.map.tile_dist(t, fe.tile);
                             if side == 0 && !a.is_chief() && my_zoc == 0 {
@@ -1338,6 +1363,7 @@ pub(super) fn add_movement_actions(
                                     || (dm == 2
                                         && (!t_has_adj_eng_ally
                                             || (fe.flags2 & FL2_HAS_LINE_BREAKER) != 0
+                                            || (fe.skills & SK_FOOTWORK) != 0
                                             || (fe.pri_max_r >= 2 && fe.disarm_turns == 0)));
                                 if row2_blocked {
                                     ranged_sa_safe = false;

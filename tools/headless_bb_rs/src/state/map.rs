@@ -60,6 +60,12 @@ pub struct FlatMap {
 }
 
 impl FlatMap {
+    // The low bits retain the legacy class if this actor has no exact quote.
+    #[inline]
+    pub fn movement_key(&self, i: usize) -> u8 {
+        (self.tile_types[i] << 2) | self.bad_terrain[i].min(2)
+    }
+
     #[inline]
     pub fn tile_dist(&self, t1: i16, t2: i16) -> i32 {
         if t1 < 0 || t2 < 0 {
