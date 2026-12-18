@@ -13,7 +13,7 @@ this.pale_nether_step <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_nether_step";
         this.m.Name = "幽冥穿行";
-        this.m.Description = "化作一道寒影无视控制区滑行至 2 格内目标身旁，以主手武器发动穿甲 +35 个百分点的凌厉一击；若击杀目标，立刻刷新 1 层「物理抗性」（不叠加）。";
+        this.m.Description = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。";
         this.m.Icon = "skills/pale_nether_step.png";
         this.m.IconDisabled = "skills/pale_nether_step_sw.png";
         this.m.Overlay = "";

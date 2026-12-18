@@ -11,7 +11,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_indictment";
         this.m.Name = "诉罪";
-        this.m.Description = "高声宣读圣廷讨伐罪状，以不可逃避的审判圣印锁定远处的异端或亡灵法师，令其双防骤降并暴露在全军火力之下（每场限用 2 次，每回合至多 1 次）。";
+        this.m.Description = "高声宣读圣廷讨伐罪状，以不可逃避的审判圣印锁定远处的异端或亡灵法师，令其暴露在全军火力之下。";
         this.m.Icon = "skills/pale_crusader_indictment.png";
         this.m.IconDisabled = "skills/pale_crusader_indictment_sw.png";
         this.m.Overlay = "pale_crusader_indictment";
@@ -160,7 +160,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
         {
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 高声宣读罪状，向 "
-                + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近防 -20、远防 -20，持续 2 回合）！");
+                + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近防 -22、远防 -22，持续 2 回合）！");
         }
         this.spawnIcon("pale_crusader_indicted", _targetTile);
         ::PaleSovereign.playCrusaderSkillFX("indictment", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, {

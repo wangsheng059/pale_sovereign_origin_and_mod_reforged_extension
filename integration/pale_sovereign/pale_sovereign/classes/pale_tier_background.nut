@@ -18,14 +18,6 @@ this.pale_tier_background <- ::inherit("scripts/skills/backgrounds/pale_undead_b
         this.m.BackgroundDescription = branch.Description;
     }
 
-    function getTooltip()
-    {
-        local ret = this.pale_undead_background.getTooltip();
-        ret.push({ id = 11, type = "text", icon = "ui/icons/pale_tier_" + this.m.PaleTier + ".png",
-            text = (this.m.PaleTier == 2 ? "中阶" : "高阶") + "常驻亡灵。升级属性与天赋星按常规规则正常成长。" });
-        return ret;
-    }
-
     function createPerkTreeBlueprint()
     {
         local S = ::PaleSovereign;

@@ -139,7 +139,7 @@ foreach (key, def in S.UndeadPerks)
         ID = "perk.pale_ud_" + key,
         Script = "scripts/skills/perks/perk_pale_ud_" + key,
         Name = def.Name,
-        Tooltip = def.Description + "\n\n升阶时永久保留。",
+        Tooltip = def.Description,
         Icon = def.Icon + ".png",
         IconDisabled = def.Icon + "_sw.png"
     });

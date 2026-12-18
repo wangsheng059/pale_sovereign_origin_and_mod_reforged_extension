@@ -6,7 +6,7 @@ this.pale_ghost_racial <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "racial.pale_ghost";
         this.m.Name = "无根灵体";
-        this.m.Description = "介于虚实之间的无根游魂。距离攻击者越远越难捕捉，全地形 2 AP 漂浮移动且可跨 3 级高差，免疫流血、毒素、击退抓取、定身、昏迷、缴械、火焰、夜战惩罚与临时创伤。";
+        this.m.Description = "介于虚实之间的无根灵体，飘忽难测，凡俗刀剑与伤病难以加身。";
         this.m.Icon = "skills/pale_ghost_ward_status.png";
         this.m.Type = ::Const.SkillType.Racial;
         this.m.Order = ::Const.SkillOrder.Last;

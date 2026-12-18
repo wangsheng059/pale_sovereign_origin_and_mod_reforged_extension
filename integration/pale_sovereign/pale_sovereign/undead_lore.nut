@@ -135,27 +135,27 @@ S.UndeadLore <- {
 ::include("pale_sovereign/undead_lore_ghosts");
 
 // Lore schema version: saves below this version (or with empty Description/RawDescription) are rebuilt on load.
-S.UndeadLoreVersion <- 3;
+S.UndeadLoreVersion <- 4;
 
 S.Tier3PhysicalBridges <- [
-    "自%mid%再入三阶法阵重锻后，",
-    "由%mid%经三阶魂玉重铸后，",
-    "褪去%mid%旧躯步出三阶法阵后，",
-    "从%mid%再经三阶碧火淬炼后，",
-    "自%mid%踏入三阶法阵蜕变后，"
+    "此后它褪去%mid%旧貌，",
+    "自%mid%更进一步之后，",
+    "在经历%mid%的浴血征战后，",
+    "离开%mid%的旧躯壳后，",
+    "自%mid%再度破境之后，"
 ];
 
 S.Tier3GhostBridges <- [
-    "自%mid%再入三阶灵阵凝形后，",
-    "由%mid%汲取三阶魂玉与幽寒后，",
-    "从%mid%再经三阶幽冥秘阵蜕变后，",
-    "褪去%mid%旧影步出三阶灵阵后，",
-    "自%mid%经三阶碧火重聚灵核后，"
+    "此后它褪去%mid%旧影，",
+    "自%mid%更进一步之后，",
+    "在经历%mid%的沙场历练后，",
+    "脱离%mid%的旧灵形后，",
+    "自%mid%再度凝魂之后，"
 ];
 
 S.Tier3FallbackBridges <- {
-    physical = ["踏出三阶魂玉法阵之后，", "经三阶碧火彻底重锻后，"],
-    ghost = ["踏出三阶灵阵重凝之后，", "经三阶魂玉重聚灵核后，"]
+    physical = ["再度破境成形之后，", "经由最终蜕变之后，"],
+    ghost = ["再度凝魂成形之后，", "经由最终蜕变之后，"]
 };
 
 S.replaceLoreToken <- function( _text, _token, _value )
@@ -267,19 +267,43 @@ S.undeadLore <- function( _bg )
         }
         else if (savedBranch != formKey)
         {
+            if ("TierBranches" in this && savedBranch in this.TierBranches
+                && this.TierBranches[savedBranch].Tier == 2 && flags.has("PaleLoreForm"))
+            {
+                flags.set("PaleLoreMidForm", flags.getAsInt("PaleLoreForm"));
+            }
             rerollBranch = true;
             flags.set("PaleLoreBranch", formKey);
         }
     }
 
     local formIdx = forms != null ? this.getOrRollUndeadIndex(flags, "PaleLoreForm", forms.len(), rerollBranch) : 0;
+    if (_bg.m.PaleTier == 2 && flags != null && forms != null)
+        flags.set("PaleLoreMidForm", formIdx);
     local form = forms != null ? forms[formIdx] : _bg.m.BackgroundDescription;
     if (form.find("%prev%") != null)
         form = this.replaceLoreToken(form, "%prev%", this.tier3PrevBridge(_bg, flags, formIdx));
     local camp = camps[this.getOrRollUndeadIndex(flags, "PaleLoreCamp", camps.len(), rerollBranch)];
 
+    local midForm = "";
+    if (_bg.m.PaleTier == 3 && flags != null && flags.has("PaleMiddleBranch"))
+    {
+        local midKey = flags.get("PaleMiddleBranch");
+        if (typeof midKey == "string" && midKey in this.UndeadLore.Forms)
+        {
+            local midForms = this.UndeadLore.Forms[midKey];
+            if (midForms != null && midForms.len() > 0)
+            {
+                local midIdx = this.getOrRollUndeadIndex(flags, "PaleLoreMidForm", midForms.len());
+                midForm = midForms[midIdx];
+            }
+        }
+    }
+
     if (flags != null)
         flags.set("PaleLoreVer", this.UndeadLoreVersion);
+    if (midForm != "")
+        return origin + midForm + "\n\n" + form + "\n\n" + camp;
     return origin + form + "\n\n" + camp;
 };
 

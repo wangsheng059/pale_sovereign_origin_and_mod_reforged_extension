@@ -6,7 +6,7 @@ this.pale_ghost_touch <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_ghost_touch";
         this.m.Name = "鬼触";
-        this.m.Description = "无根幽魂伸出冰冷的灵体利爪直透胸腔，完全无视护甲，且不受触及距离劣势影响（仅空手时可用）。";
+        this.m.Description = "无根幽魂在手无寸铁时伸出冰冷的灵体利爪，直透生者胸腔。";
         this.m.Icon = "skills/active_40.png";
         this.m.IconDisabled = "skills/active_40_sw.png";
         this.m.Overlay = "active_40";

@@ -7,7 +7,7 @@ this.pale_ghost_background <- ::inherit("scripts/skills/backgrounds/pale_undead_
         this.m.ID = "background.pale_ghost";
         this.m.Name = "无根幽魂";
         this.m.Icon = "ui/backgrounds/pale_ghost.png";
-        this.m.BackgroundDescription = "一缕没有归宿的苍白游魂，借着封魂符契凝出勉强握得住兵刃的虚形。它无法穿戴任何护甲与盾牌，却能在雾气中穿梭地形、化去首击伤害。";
+        this.m.BackgroundDescription = "一缕没有归宿的苍白游魂，借着封魂符契在冷雾中凝出半透明的人形，静候导师指明猎物。";
         this.m.PaleGhost = true;
         this.m.PaleSkeleton = false;
         this.m.PaleRanged = false;

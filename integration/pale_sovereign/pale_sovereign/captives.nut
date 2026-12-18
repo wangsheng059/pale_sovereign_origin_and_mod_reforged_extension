@@ -70,7 +70,12 @@ mod.hook("scripts/items/misc/hsc_captive_item", function(q)
         if (!S.isActive() || this.HSC_isEN())
             return desc;
         local cut = desc.find("双击（或右键使用）");
-        return (cut != null ? desc.slice(0, cut) : desc + "\n\n") + S.CaptiveUsageText + "也可以在商店里当作奴隶卖掉。";
+        if (cut == null)
+            return desc;
+        local trimmed = desc.slice(0, cut);
+        while (trimmed.len() > 0 && (trimmed[trimmed.len() - 1] == '\n' || trimmed[trimmed.len() - 1] == '\r' || trimmed[trimmed.len() - 1] == ' '))
+            trimmed = trimmed.slice(0, trimmed.len() - 1);
+        return trimmed;
     };
 
     q.getTooltip = @(__original) function()

@@ -349,8 +349,9 @@ S.tierPromote <- function( _bro, _branch )
     local skills = _bro.getSkills();
     local props = _bro.getBaseProperties();
     local oldStats = props.getClone();
+    local prevMidBranch = _bro.getFlags().has("PaleMiddleBranch") ? _bro.getFlags().get("PaleMiddleBranch") : null;
     local saved = { Level = _bro.m.Level, XP = _bro.m.XP, LevelUps = _bro.m.LevelUps,
-        Attributes = _bro.m.Attributes, Tree = _bro.m.PerkTree };
+        Attributes = _bro.m.Attributes, Tree = _bro.m.PerkTree, MidBranch = prevMidBranch };
     local level = this.tierNewLevel(_bro, oldBackground);
     // Retain the fraction of progress within the level, using the new level's XP curve.
     local oldMinimum = ::Const.LevelXP[oldLevel - 1];
@@ -395,6 +396,8 @@ S.tierPromote <- function( _bro, _branch )
         _bro.m.LevelUps = level - 1;
         _bro.m.Attributes = [];
         _bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
+        if (next.Tier == 2)
+            _bro.getFlags().set("PaleMiddleBranch", _branch);
         this.rebuildUndeadDescription(background);
         local tree = background.createPerkTreeBlueprint();
         tree.setActor(_bro);
@@ -418,6 +421,10 @@ S.tierPromote <- function( _bro, _branch )
         _bro.m.LevelUps = saved.LevelUps;
         _bro.m.Attributes = saved.Attributes;
         _bro.m.PerkTree = saved.Tree;
+        if (saved.MidBranch == null)
+            _bro.getFlags().remove("PaleMiddleBranch");
+        else
+            _bro.getFlags().set("PaleMiddleBranch", saved.MidBranch);
         skills.update();
         ::logError("Pale Sovereign: could not prepare promotion to " + _branch + ": " + e);
         return "升阶仪式未能完成，材料仍在账簿中。";
@@ -463,8 +470,6 @@ S.tierPromote <- function( _bro, _branch )
     _bro.resetPerkTier();
 
     local flags = _bro.getFlags();
-    if (next.Tier == 2)
-        flags.set("PaleMiddleBranch", _branch);
     this.resetTierArmor(_bro);
     // 1.7.7 升阶清空魂玉统领与镀金护甲，可再次施加；宝石眼窝已改为永久特质，随特质保留且终生限一次
     foreach (key in ["PaleJade", "PaleLeader", "PaleGilded"])

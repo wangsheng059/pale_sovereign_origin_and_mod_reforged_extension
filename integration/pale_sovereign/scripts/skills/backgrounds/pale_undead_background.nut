@@ -41,11 +41,11 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         local ret = this.character_background.getTooltip();
         if (this.m.PaleGhost)
         {
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻灵体亡灵。零薪水、零粮耗，免疫常规士气变化与临时创伤；无法装备身甲、头盔、盾牌与副手道具（允许双手武器与单手双握）；生命受损时需用防腐尸骸修补。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻灵体亡灵。零薪水、零粮耗；无法装备身甲、头盔、盾牌与副手道具（可握单双手武器）；生命不会自愈，需用防腐尸骸修补。" });
         }
         else
         {
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻亡灵。零薪水、零粮耗，免疫常规士气变化；战中会受临时伤，生命受伤时需要用防腐尸骸修复。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻亡灵。零薪水、零粮耗，免疫常规士气变化；生命不会自愈，需用防腐尸骸修补。" });
         }
         if (this.m.PaleRanged)
             ret.push({ id = 12, type = "text", icon = "skills/pale_night_archer.png",

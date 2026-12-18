@@ -11,7 +11,7 @@ this.pale_crusader_inquisitor_crossbow <- ::inherit("scripts/items/weapons/heavy
         this.heavy_crossbow.create();
         this.m.ID = "weapon.pale_crusader_inquisitor_crossbow";
         this.m.Name = "审判官圣银劲弩";
-        this.m.Description = "猎巫人冠军专用的加长轨道圣银劲弩，有效射程达七格，百步之外一矢穿心。";
+        this.m.Description = "猎巫人冠军专用的加长轨道圣银劲弩，百步之外一矢穿心。";
         this.m.IconLarge = "pale/pc_inquisitor_crossbow_140.png";
         this.m.Icon = "pale/pc_inquisitor_crossbow_70.png";
         this.m.ArmamentIcon = "icon_pc_inquisitor_crossbow";

@@ -16,7 +16,7 @@ this.pale_banshee_wail <- ::inherit("scripts/skills/skill", {
             this.m.DamageType = ::MSU.Class.DamageType();
         this.m.ID = "actives.pale_banshee_wail";
         this.m.Name = "哀伤尖嚎";
-        this.m.Description = "致敬重铸哀伤女妖的绝望悲嚎。主动（每场战斗限 1 次）：震撼 4 格内所有敌人（越近决心惩罚越高），士气跌落者陷入「悲痛萎靡」。被动【呜咽微帷】：每回合限 1 次，士气低于「稳定」的近战者攻击前须过一次士气检定，失败则此次攻击无效。";
+        this.m.Description = "她的悲泣里没有愤怒，只有让人放下兵刃的冰冷绝望。";
         this.m.Icon = "skills/pale_banshee_wail.png";
         this.m.IconDisabled = "skills/pale_banshee_wail_sw.png";
         this.m.Overlay = "";

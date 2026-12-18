@@ -9,7 +9,7 @@ this.pale_horrific_wail <- ::inherit("scripts/skills/skill", {
             this.m.DamageType = ::MSU.Class.DamageType();
         this.m.ID = "actives.pale_horrific_wail";
         this.m.Name = "凄厉哀嚎";
-        this.m.Description = "发出刺透骨髓的怨毒哀嚎，对 1–3 格内的目标连续施加 2 次精神士气检定（受自身决心与恐惧加成）。每失败 1 次，目标当回合近战防御 −5。";
+        this.m.Description = "发出刺透骨髓的怨毒哀嚎，以彻骨寒意击溃敌人的心神与防备。";
         this.m.Icon = "skills/pale_ud_horrific_wail.png";
         this.m.IconDisabled = "skills/pale_ud_horrific_wail_sw.png";
         this.m.Overlay = "";

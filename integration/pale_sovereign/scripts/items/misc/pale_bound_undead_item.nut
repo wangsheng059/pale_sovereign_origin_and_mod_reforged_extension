@@ -27,7 +27,7 @@ this.pale_bound_undead_item <- ::inherit("scripts/items/item", {
         this.m.Name = "受缚的" + this.getKindName();
         this.m.Icon = "pale/bound_" + ::PaleSovereign.undeadKindOf(this.m.PaleKind) + ".png";
         this.m.IconLarge = this.m.Icon;
-        this.m.Description = "从亡灵营地的废墟里拖出来的一具" + this.getKindName() + "，魂火被锁在一只封魂瓮里，还没认主。在仓库中右键使用可将其收编为常驻亡灵（属性、天赋与特质随机），也可以在商店卖掉。";
+        this.m.Description = "从亡灵营地的废墟里拖出来的一具" + this.getKindName() + "，魂火被锁在封魂瓮里，尚未认主。";
     }
 
     function getSellPrice()
@@ -42,7 +42,7 @@ this.pale_bound_undead_item <- ::inherit("scripts/items/item", {
             { id = 2, type = "description", text = this.getDescription() },
             { id = 66, type = "text", text = this.getValueString() },
             { id = 3, type = "image", image = this.getIcon() },
-            { id = 65, type = "text", icon = "ui/icons/special.png", text = "右键使用：收编为常驻亡灵（需要名册空位）" }
+            { id = 65, type = "text", icon = "ui/icons/special.png", text = "右键使用：收编为常驻亡灵（需要名册空位；属性、天赋与特质随机）" }
         ];
         return ret;
     }

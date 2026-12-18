@@ -8,7 +8,7 @@ this.pale_crusader_undying_frenzy_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_undying_frenzy";
         this.m.Name = "圣教不灭狂热";
-        this.m.Description = "圣火在残破躯壳内做最后一轮燃烧：持续 1 回合内免疫生命伤害、不受伤势影响且无法被杀死。";
+        this.m.Description = "圣火在残破躯壳内做最后一轮燃烧，强行锁住将绝的生机。";
         this.m.Icon = "skills/pale_crusader_undying_frenzy.png";
         this.m.IconMini = "pale_unbreakable_mini";
         this.m.Type = ::Const.SkillType.StatusEffect;
@@ -22,9 +22,9 @@ this.pale_crusader_undying_frenzy_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         return [
-            { id = 1, type = "title", text = this.getName() + "（持续 1 回合）" },
+            { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/health.png", text = "1 回合内不受任何生命值伤害且不会阵亡" }
+            { id = 10, type = "text", icon = "ui/icons/health.png", text = "持续 1 回合：免疫生命伤害、不受伤势影响且不会阵亡" }
         ];
     }
 

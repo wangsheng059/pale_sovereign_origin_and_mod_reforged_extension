@@ -11,7 +11,7 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_ghost_ward";
         this.m.Name = "物理抗性";
-        this.m.Description = "稀薄的灵雾包裹着无根幽魂的形体，能够彻底化去每场战斗中前几次受击造成的伤害。面对多段攻击技能时，仅免除首段伤害。";
+        this.m.Description = "稀薄的灵雾包裹着幽魂的形体，替它化去迎面落下的致命刀锋。";
         this.m.Icon = "skills/pale_ghost_ward_status.png";
         this.m.IconDisabled = "skills/pale_ghost_ward_status_sw.png";
         this.m.IconMini = "pale_ghost_ward_mini";
