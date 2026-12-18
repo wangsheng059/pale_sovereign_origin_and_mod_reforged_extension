@@ -246,6 +246,59 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
                 _properties.Initiative -= 10;
             }
         }
+        // 2.1.2 Soulbound exclusive traits (6 positive, 2 negative)
+        else if (key == "sb_chain_resonator")
+        {
+            if (::Tactical.isActive())
+            {
+                local actor = this.getContainer().getActor();
+                local chief = ::PaleSovereign.chief();
+                if (actor != null && !::MSU.isNull(actor) && actor.isPlacedOnMap()
+                    && chief != null && !::MSU.isNull(chief) && chief.isAlive() && chief.isPlacedOnMap()
+                    && actor.getTile().getDistanceTo(chief.getTile()) <= 4)
+                {
+                    _properties.MeleeSkill += 5;
+                    _properties.MeleeDefense += 4;
+                    _properties.Bravery += 10;
+                }
+            }
+        }
+        else if (key == "sb_imperial_aegis")
+        {
+            _properties.MeleeDefense += 4;
+            _properties.IsImmuneToStun = true;
+        }
+        else if (key == "sb_rusted_caparison")
+        {
+            _properties.DamageReceivedArmorMult *= 0.85;
+            _properties.DamageReceivedDirectMult *= 0.85;
+        }
+        else if (key == "sb_barrow_frostbite")
+        {
+            _properties.Hitpoints += 12;
+            _properties.MeleeDamageMult *= 1.08;
+        }
+        else if (key == "sb_cursed_scripture")
+        {
+            _properties.Bravery += 12;
+            _properties.RangedDefense += 6;
+            _properties.Threat += 6;
+        }
+        else if (key == "sb_crimson_aristocrat")
+        {
+            _properties.Initiative += 10;
+            _properties.MeleeDefense += 4;
+        }
+        else if (key == "sb_chain_backlash")
+        {
+            _properties.Stamina -= 10;
+            _properties.FatigueRecoveryRate -= 2;
+        }
+        else if (key == "sb_cracked_shackle")
+        {
+            _properties.Hitpoints -= 10;
+            _properties.DamageReceivedTotalMult *= 1.08;
+        }
     }
 
     function onAfterUpdate( _properties )
@@ -316,6 +369,8 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
         }
         else if (key == "ghost_beacon_mist" && _skill != null && _skill.isAttack() && !_skill.isRanged())
             _properties.DamageReceivedTotalMult *= 1.10;
+        else if (key == "sb_imperial_aegis" && _hitInfo.BodyPart == ::Const.BodyPart.Head && _hitInfo.BodyDamageMult > 1.0)
+            _hitInfo.BodyDamageMult = 1.0 + (_hitInfo.BodyDamageMult - 1.0) * 0.70;
     }
 
     function onDamageReceived( _attacker, _damageHitpoints, _damageArmor )
@@ -380,6 +435,16 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             if (ms != ::Const.MoraleState.Ignore && ms < ::Const.MoraleState.Steady)
                 _properties.DamageTotalMult *= 1.15;
         }
+        else if (key == "sb_crimson_aristocrat" && _skill.isAttack() && !_skill.isRanged()
+            && _targetEntity != null && !::MSU.isNull(_targetEntity))
+        {
+            local ts = _targetEntity.getSkills();
+            if (ts != null && (ts.hasSkill("effects.bleeding") || ts.getSkillsByFunction(@(_s) _s.isType(::Const.SkillType.TemporaryInjury)).len() > 0))
+            {
+                _properties.MeleeSkill += 6;
+                _properties.DamageTotalMult *= 1.10;
+            }
+        }
     }
 
     function onTargetHit( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
@@ -430,5 +495,15 @@ this.pale_undead_trait <- ::inherit("scripts/skills/traits/character_trait", {
             return;
         if (actor.getTile().getDistanceTo(_attacker.getTile()) <= 2)
             _attacker.setFatigue(::Math.min(_attacker.getFatigueMax(), _attacker.getFatigue() + 6));
+    }
+
+    function onTargetKilled( _targetEntity, _skill )
+    {
+        if (this.m.PaleKey != "sb_barrow_frostbite")
+            return;
+        local actor = this.getContainer().getActor();
+        if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || _targetEntity == null || ::MSU.isNull(_targetEntity) || _targetEntity.isAlliedWith(actor))
+            return;
+        actor.setFatigue(::Math.max(0, actor.getFatigue() - 8));
     }
 });

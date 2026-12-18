@@ -55,8 +55,69 @@ S.UndeadTraitPool <- {
         "pale_ghost_shackle_breaker_trait", "pale_ghost_beacon_mist_trait", "pale_ghost_storm_rift_trait"]
 };
 
+S.SoulboundTraitPool <- {
+    Shared = ["pale_undead_sleepless_trait", "pale_undead_grudge_trait", "pale_undead_soulfire_trait",
+        "pale_undead_dim_soulfire_trait", "pale_undead_sb_chain_resonator_trait",
+        "pale_undead_sb_chain_backlash_trait", "pale_undead_sb_cracked_shackle_trait"],
+    legion = ["sure_footing_trait", "dexterous_trait", "clumsy_trait",
+        "pale_undead_dense_bone_trait", "pale_undead_hollow_skull_trait", "pale_undead_old_drill_trait",
+        "pale_undead_legion_discipline_trait", "pale_undead_refined_joints_trait",
+        "pale_undead_skel_shield_lock_trait", "pale_undead_skel_armor_breaker_trait", "pale_undead_skel_frost_marrow_trait",
+        "pale_undead_brittle_trait", "pale_undead_frail_bone_trait", "pale_undead_rusted_pins_trait",
+        "pale_undead_skel_heavy_frame_trait", "pale_undead_skel_warped_hip_trait",
+        "pale_undead_sb_imperial_aegis_trait"],
+    knight = ["huge_trait", "tough_trait", "strong_trait", "brute_trait", "sure_footing_trait", "clumsy_trait",
+        "pale_undead_salted_trait", "pale_undead_deathgrip_trait", "pale_undead_thick_hide_trait", "pale_undead_old_drill_trait",
+        "pale_undead_zombie_charred_crust_trait", "pale_undead_zombie_dead_weight_trait",
+        "pale_undead_zombie_iron_sinew_trait", "pale_undead_zombie_slaughter_instinct_trait",
+        "pale_undead_stiff_corpse_trait", "pale_undead_broken_fingers_trait", "pale_undead_zombie_leaden_gait_trait",
+        "pale_undead_sb_rusted_caparison_trait"],
+    barrow = ["huge_trait", "tough_trait", "strong_trait", "brute_trait", "quick_trait", "clumsy_trait",
+        "pale_undead_gnawing_trait", "pale_undead_deathgrip_trait", "pale_undead_thick_hide_trait", "pale_undead_toxic_flesh_trait",
+        "pale_undead_zombie_dead_weight_trait", "pale_undead_zombie_slaughter_instinct_trait", "pale_undead_skel_frost_marrow_trait",
+        "pale_undead_putrid_trait", "pale_undead_stiff_corpse_trait", "pale_undead_broken_fingers_trait",
+        "pale_undead_zombie_seeping_ichor_trait", "pale_undead_sb_barrow_frostbite_trait"],
+    hex = ["dexterous_trait", "quick_trait", "clumsy_trait",
+        "pale_undead_hollow_skull_trait", "pale_undead_refined_joints_trait", "pale_undead_skel_frost_marrow_trait",
+        "pale_ghost_wailing_trait", "pale_ghost_flaw_gaze_trait", "pale_ghost_dread_flute_trait",
+        "pale_undead_frail_bone_trait", "pale_undead_loose_skull_trait", "pale_undead_cracked_ribs_trait",
+        "pale_undead_rusted_pins_trait", "pale_undead_sb_cursed_scripture_trait"],
+    blood = ["quick_trait", "dexterous_trait",
+        "pale_undead_gnawing_trait", "pale_undead_embalmed_trait", "pale_undead_skel_duelist_wrist_trait",
+        "pale_undead_zombie_slaughter_instinct_trait", "pale_ghost_nightmist_trait", "pale_ghost_cold_edge_trait",
+        "pale_ghost_silent_glide_trait", "pale_ghost_sun_shy_trait", "pale_undead_forgotten_drill_trait",
+        "pale_undead_broken_fingers_trait", "pale_undead_sb_crimson_aristocrat_trait"]
+};
+
+S.SoulboundSignatureTraits <- {
+    legion = ["trait.pale_sb_chain_resonator", "trait.pale_sb_imperial_aegis", "trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"],
+    knight = ["trait.pale_sb_chain_resonator", "trait.pale_sb_rusted_caparison", "trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"],
+    barrow = ["trait.pale_sb_chain_resonator", "trait.pale_sb_barrow_frostbite", "trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"],
+    hex = ["trait.pale_sb_chain_resonator", "trait.pale_sb_cursed_scripture", "trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"],
+    blood = ["trait.pale_sb_chain_resonator", "trait.pale_sb_crimson_aristocrat", "trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"]
+};
+
+S.undeadPoolKey <- function( _bro )
+{
+    if (_bro != null && !::MSU.isNull(_bro) && _bro.getFlags().has("PaleSoulbound"))
+    {
+        local cls = _bro.getFlags().get("PaleSoulbound");
+        if (typeof cls == "string" && cls in this.SoulboundTraitPool)
+            return "sb_" + cls;
+    }
+    return this.undeadTitleFamily(_bro);
+};
+
 S.traitPoolForKind <- function( _kind )
 {
+    if (typeof _kind == "string" && _kind.find("sb_") == 0)
+    {
+        local cls = _kind.slice(3);
+        local pool = clone this.SoulboundTraitPool.Shared;
+        if (cls in this.SoulboundTraitPool)
+            pool.extend(this.SoulboundTraitPool[cls]);
+        return pool;
+    }
     if (_kind == "ghost")
         return clone this.UndeadTraitPool.Ghost;
     local pool = clone this.UndeadTraitPool.Both;
@@ -77,7 +138,8 @@ S.traitPoolForKind <- function( _kind )
     return pool;
 };
 
-// 1.6.18 负面特质：队伍里等级最高的亡灵法师学会死灵精通后，新唤起的常驻亡灵不再抽到这些
+// 2.1.2 负面特质：队伍里等级最高的亡灵法师学会死灵精通后，新唤起的亡灵与锁魂者有 50% 概率过滤这些负面特质
+S.NecroMasteryNegFilterPct <- 50;
 S.UndeadNegativeTraits <- ["trait.clumsy", "trait.dumb", "trait.fat", "trait.clubfooted", "trait.tiny", "trait.fragile",
     "trait.pale_putrid", "trait.pale_brittle", "trait.pale_frail_bone",
     "trait.pale_stiff_corpse", "trait.pale_broken_fingers", "trait.pale_maggot_ridden",
@@ -87,7 +149,8 @@ S.UndeadNegativeTraits <- ["trait.clumsy", "trait.dumb", "trait.fat", "trait.clu
     "trait.pale_zombie_leaden_gait", "trait.pale_zombie_seeping_ichor",
     "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip",
     "trait.pale_archer_damp_string", "trait.pale_archer_fractured_clavicle",
-    "trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift"];
+    "trait.pale_ghost_beacon_mist", "trait.pale_ghost_storm_rift",
+    "trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"];
 
 // Origin-specific trait icons are derived from the stable trait keys.
 S.UndeadTraits <- {
@@ -293,7 +356,32 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")], ["ui/icons/armor_body.png", "受到的近战伤害 " + ::MSU.Text.colorNegative("+10%")]] },
     ghost_storm_rift = { Name = "雷痕易散", Excluded = ["trait.pale_ghost_condensed", "trait.pale_ghost_ice_shroud"],
         Description = "雷劈留下的躁动裂痕让它的雾躯极不稳当，一旦受创便摇晃欲散。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-6")], ["ui/icons/warning.png", "生命低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("-4") + "、主动值 " + ::MSU.Text.colorNegative("-10")]] }
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-6")], ["ui/icons/warning.png", "生命低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("-4") + "、主动值 " + ::MSU.Text.colorNegative("-10")]] },
+    // 2.1.2 Soulbound exclusive traits (6 positive, 2 negative)
+    sb_chain_resonator = { Name = "锁链共鸣", Excluded = ["trait.pale_sb_chain_backlash"],
+        Description = "缠在脊骨上的黄铜缚魂链与导师法杖同频震颤，离导师越近魂火越炽盛。",
+        Effects = [["ui/icons/special.png", "与导师距离 ≤ 4 格时，近战技能 +5、近战防御 +4、决心 +10"]] },
+    sb_imperial_aegis = { Name = "古帝宿卫", Excluded = [],
+        Description = "曾立于军团鹰旗与长官身侧的亲卫枯骨，结阵护卫时稳如山岳、无惧震荡。",
+        Effects = [["ui/icons/melee_defense.png", "近战防御 +4"], ["ui/icons/special.png", "免疫眩晕，被击中头部时的额外暴击伤害降低 30%"]] },
+    sb_rusted_caparison = { Name = "锈甲焊骨", Excluded = ["trait.pale_sb_cracked_shackle"],
+        Description = "百年血锈早已把重甲内衬与枯骨死死焊成一体，重锤与穿刺皆难撼分毫。",
+        Effects = [["ui/icons/armor_body.png", "受到的对护甲伤害 -15%，受到的穿甲直接伤害 -15%"]] },
+    sb_barrow_frostbite = { Name = "荒冢霜魄", Excluded = [],
+        Description = "北境古冢深处的严霜封住了它的痛觉与狂怒，每斩倒一敌便愈发不知疲惫。",
+        Effects = [["ui/icons/health.png", "生命 +12"], ["ui/icons/regular_damage.png", "近战伤害 +8%"], ["ui/icons/fatigue.png", "击杀敌人时恢复 8 点疲劳"]] },
+    sb_cursed_scripture = { Name = "刻骨咒文", Excluded = [],
+        Description = "颅骨与指节上密密麻麻刻满古祭司咒言，靠近它的活人无不心惊肉跳。",
+        Effects = [["ui/icons/bravery.png", "决心 +12"], ["ui/icons/ranged_defense.png", "远程防御 +6"], ["ui/icons/special.png", "施加士气检定与相邻威胁时额外 -6 决心惩罚"]] },
+    sb_crimson_aristocrat = { Name = "渴血贵胄", Excluded = [],
+        Description = "即便沦为链下囚徒，这头暗夜捕食者见血封喉的优雅剑步仍未褪色半分。",
+        Effects = [["ui/icons/initiative.png", "主动值 +10"], ["ui/icons/melee_defense.png", "近战防御 +4"], ["ui/icons/regular_damage.png", "攻击流血或带有临时伤的目标时，近战技能 +6、伤害 +10%"]] },
+    sb_chain_backlash = { Name = "逆链挣扎", Excluded = ["trait.pale_sb_chain_resonator", "trait.pale_sleepless"],
+        Description = "这具强敌的残魂仍在不甘地冲撞黄铜锁链，每次强行压制都要耗去额外气力。",
+        Effects = [["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10") + "，每回合疲劳恢复 " + ::MSU.Text.colorNegative("-2")]] },
+    sb_cracked_shackle = { Name = "裂环漏魂", Excluded = ["trait.pale_dense_bone", "trait.pale_sb_rusted_caparison"],
+        Description = "锁住脊骨的符环留有一道暗裂，受创时魂火便顺着裂口丝丝外泄。",
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-10")], ["ui/icons/armor_body.png", "受到的所有伤害 " + ::MSU.Text.colorNegative("+8%")]] }
 };
 
 // 队伍里等级最高的亡灵法师（导师或死灵法师背景，可并列）中有人学会死灵精通
@@ -324,7 +412,7 @@ S.isNegativeUndeadTrait <- function( _id )
     return this.UndeadNegativeTraits.find(_id) != null;
 };
 
-// 待选名单里已生成的亡灵：换成没有负面特质的版本（去掉负面特质，去完没有特质时补 1 个）
+// 待选名单里已生成的亡灵：死灵精通后每个负面特质有 50% 概率被过滤移除（去完没有特质时补 1 个正面特质）
 S.purgeNegativeUndeadTraits <- function( _bro )
 {
     local flags = _bro.getFlags();
@@ -334,7 +422,7 @@ S.purgeNegativeUndeadTraits <- function( _bro )
     local skills = _bro.getSkills();
     local removed = false;
     foreach (trait in skills.query(::Const.SkillType.Trait))
-        if (this.isNegativeUndeadTrait(trait.getID()))
+        if (this.isNegativeUndeadTrait(trait.getID()) && ::Math.rand(1, 100) <= this.NecroMasteryNegFilterPct)
         {
             skills.removeByID(trait.getID());
             removed = true;
@@ -342,13 +430,12 @@ S.purgeNegativeUndeadTraits <- function( _bro )
     if (!removed)
         return;
     skills.collectGarbage();
-    local kind = this.UndeadKinds[this.undeadKindOf(flags.get("PaleUndeadKind"))];
     local left = 0;
     foreach (trait in this.pureTraits(_bro, false))
         if (!trait.isHidden())
             ++left;
     if (left == 0)
-        this.addUndeadTraits(_bro, this.undeadTitleFamily(_bro), 1);
+        this.addUndeadTraits(_bro, this.undeadPoolKey(_bro), 1, false, true);
     // 头衔来自被去掉的负面特质时重新挑一个
     local titleTrait = flags.has("PaleTitleTrait") ? flags.get("PaleTitleTrait") : null;
     if (titleTrait != null && !skills.hasSkill(titleTrait))
@@ -491,11 +578,18 @@ S.UndeadOriginTraitBias <- {
     ]
 };
 
+S.SoulboundTraitBiasMult <- 3;
+
 S.originBiasTraitsFor <- function( _bro )
 {
     if (_bro == null || ::MSU.isNull(_bro))
         return [];
     local flags = _bro.getFlags();
+    if (flags.has("PaleSoulbound"))
+    {
+        local cls = flags.get("PaleSoulbound");
+        return (typeof cls == "string" && cls in this.SoulboundSignatureTraits) ? this.SoulboundSignatureTraits[cls] : [];
+    }
     if (flags.has("PaleFormerLiving") || !flags.has("PaleLoreOrigin"))
         return [];
     local family = this.undeadTitleFamily(_bro);
@@ -506,15 +600,33 @@ S.originBiasTraitsFor <- function( _bro )
     return (oIdx >= 0 && oIdx < list.len()) ? list[oIdx] : [];
 };
 
-S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = true )
+S.pickWeightedTrait <- function( _list )
 {
-    local family = typeof _kindOrSkeleton == "string" ? _kindOrSkeleton : this.undeadTitleFamily(_bro);
+    local total = 0;
+    foreach (c in _list)
+        total += c.Weight;
+    if (total <= 0)
+        return _list[_list.len() - 1];
+    local roll = ::Math.rand(1, total);
+    local acc = 0;
+    foreach (c in _list)
+    {
+        acc += c.Weight;
+        if (roll <= acc)
+            return c;
+    }
+    return _list[_list.len() - 1];
+};
+
+S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = true, _forceNoNeg = false )
+{
+    local family = typeof _kindOrSkeleton == "string" ? _kindOrSkeleton : this.undeadPoolKey(_bro);
     local pool = this.traitPoolForKind(family);
     local count = _count != null ? _count : ::Math.rand(1, 100) <= 40 ? 2 : 1;
     local purified = false;
-    try { purified = _purify && this.undeadTraitsPurified(); } catch (e) { purified = false; }
+    try { purified = !_forceNoNeg && _purify && this.undeadTraitsPurified(); } catch (e) { purified = false; }
     local biasIds = this.originBiasTraitsFor(_bro);
-    local biasMult = this.OriginTraitBiasMult;
+    local biasMult = family.find("sb_") == 0 ? this.SoulboundTraitBiasMult : this.OriginTraitBiasMult;
     local skills = _bro.getSkills();
     local existing = skills.query(::Const.SkillType.Trait);
     local candidates = [];
@@ -522,7 +634,7 @@ S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = t
     {
         local trait = null;
         try { trait = ::new("scripts/skills/traits/" + script); } catch (e) { trait = null; }
-        if (trait == null || skills.hasSkill(trait.getID()) || (purified && this.isNegativeUndeadTrait(trait.getID())))
+        if (trait == null || skills.hasSkill(trait.getID()) || (_forceNoNeg && this.isNegativeUndeadTrait(trait.getID())))
             continue;
         local fits = true;
         foreach (other in existing)
@@ -538,7 +650,6 @@ S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = t
     while (added.len() < count && candidates.len() > 0)
     {
         local valid = [];
-        local totalWeight = 0;
         foreach (c in candidates)
         {
             local fits = true;
@@ -549,24 +660,17 @@ S.addUndeadTraits <- function( _bro, _kindOrSkeleton, _count = null, _purify = t
                     break;
                 }
             if (fits)
-            {
                 valid.push(c);
-                totalWeight += c.Weight;
-            }
         }
-        if (valid.len() == 0 || totalWeight <= 0)
+        if (valid.len() == 0)
             break;
-        local roll = ::Math.rand(1, totalWeight);
-        local acc = 0;
-        local picked = valid[valid.len() - 1];
-        foreach (c in valid)
+        local picked = this.pickWeightedTrait(valid);
+        // Necromancy Mastery filters out 50% of rolled negative traits by re-drawing from positive candidates.
+        if (purified && this.isNegativeUndeadTrait(picked.Trait.getID()) && ::Math.rand(1, 100) <= this.NecroMasteryNegFilterPct)
         {
-            acc += c.Weight;
-            if (roll <= acc)
-            {
-                picked = c;
-                break;
-            }
+            local posValid = valid.filter(@(_, c) !S.isNegativeUndeadTrait(c.Trait.getID()));
+            if (posValid.len() > 0)
+                picked = this.pickWeightedTrait(posValid);
         }
         skills.add(picked.Trait);
         added.push(picked.Trait);
@@ -1028,7 +1132,7 @@ S.recruitPanel <- function( _screen )
         return;
     }
     _screen.Text = "在 " + site.Name + " 选择要从盐封棺里唤起的亡灵，花费 " + this.recruitCost() + " 点防腐尸骸，每处登记地点只能征召一次。属性按种类在范围内随机，另有天赋星和 1–2 个特质，升阶后特质保留。"
-        + (this.undeadTraitsPurified() ? "队伍里等级最高的亡灵法师已学会亡灵法术精通，新唤起的亡灵不会带负面特质。" : "队伍里等级最高的亡灵法师学会亡灵法术精通后，新唤起的亡灵不再带负面特质。");
+        + (this.undeadTraitsPurified() ? "队伍里等级最高的亡灵法师已学会亡灵法术精通，新唤起的亡灵有 50% 概率过滤负面特质。" : "队伍里等级最高的亡灵法师学会亡灵法术精通后，新唤起的亡灵有 50% 概率过滤负面特质。");
     foreach (kind in this.UndeadKindOrder)
     {
         local recruitKind = kind;

@@ -91,7 +91,7 @@ S.limbTargets <- function()
 
 S.graftCandidates <- function( _bro )
 {
-    local pool = this.traitPoolForKind(this.undeadTitleFamily(_bro));
+    local pool = this.traitPoolForKind(this.undeadPoolKey(_bro));
     local skills = _bro.getSkills();
     local owned = skills.query(::Const.SkillType.Trait);
     local ret = [];

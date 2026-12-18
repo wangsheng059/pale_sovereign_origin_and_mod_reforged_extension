@@ -445,6 +445,10 @@ S.recruitSoulbound <- function( _index )
         }
     }
 
+    local addedTraits = [];
+    try { addedTraits = this.addUndeadTraits(bro, "sb_" + rec.Class, null, true); } catch (e) { ::logError("[PaleSovereign] 锁魂者特质: " + e); }
+    flags.set("PaleSBTraitInit", true);
+
     local background = bro.getBackground();
     this.rebuildUndeadDescription(background);
     this.ensureSoulboundSkills(bro);
@@ -460,8 +464,12 @@ S.recruitSoulbound <- function( _index )
     ::World.Assets.updateFormation(true);
     list.remove(_index);
     this.saveSoulboundPending(list);
+    local traitNames = "";
+    foreach (i, tr in addedTraits)
+        traitNames += (i == 0 ? "" : "、") + tr.getName();
     return "锁链在 " + rec.Name + " 的脊骨上收紧最后一圈。它跪下，又站起，成了战团的一员。\n\n（" + def.Name + "：属性以生前 80% 为基准随机浮动，疲劳值至少 100"
-        + (rec.LegacyName != "" ? "，保留生前特技【" + rec.LegacyName + "】" : "") + "）";
+        + (rec.LegacyName != "" ? "，保留生前特技【" + rec.LegacyName + "】" : "")
+        + (traitNames != "" ? "，获得特质【" + traitNames + "】" : "") + "）";
 };
 
 // Grant innate vanilla Darkflight to Blood (vampire-line) Soulbound brothers (new recruits and existing saves).
@@ -562,6 +570,32 @@ S.repairSoulboundBro <- function( _bro )
     }
     if (this.ensureSoulboundSkills(_bro))
         changed = true;
+    local sbFlags = _bro.getFlags();
+    if (!sbFlags.has("PaleSBTraitInit"))
+    {
+        sbFlags.set("PaleSBTraitInit", true);
+        local visibleTraits = 0;
+        try
+        {
+            foreach (tr in this.pureTraits(_bro, false))
+                if (!tr.isHidden())
+                    ++visibleTraits;
+        }
+        catch (e) {}
+        if (visibleTraits == 0)
+        {
+            local cls = sbFlags.get("PaleSoulbound");
+            if (typeof cls == "string" && cls != "")
+            {
+                try
+                {
+                    this.addUndeadTraits(_bro, "sb_" + cls, 1, false, true);
+                    changed = true;
+                }
+                catch (e) { ::logError("[PaleSovereign] repair soulbound trait: " + e); }
+            }
+        }
+    }
     if (changed)
         try { _bro.getSkills().update(); } catch (e) {}
     return changed;

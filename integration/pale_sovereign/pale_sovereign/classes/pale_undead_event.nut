@@ -140,6 +140,7 @@ this.pale_undead_event <- ::inherit("scripts/events/event", {
         _vars.push(["archer", name]);
         _vars.push(["ghost", name]);
         _vars.push(["undead", name]);
+        _vars.push(["soulbound", name]);
         _vars.push(["relic", this.m.RelicText != null ? this.m.RelicText : ""]);
         _vars.push(["living", this.m.Living == null || ::MSU.isNull(this.m.Living) ? "" : this.m.Living.getName()]);
         _vars.push(["townname", this.m.Town == null || ::MSU.isNull(this.m.Town) ? "附近的村镇" : this.m.Town.getName()]);

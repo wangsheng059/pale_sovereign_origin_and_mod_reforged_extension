@@ -159,13 +159,15 @@ S.UndeadLore <- {
     }
 };
 
-// Load unit-specific Forms & Camp pools for all 25 mid/high-tier skeleton, zombie, and permanent ghost units.
+// Load unit-specific Forms & Camp pools for all 25 mid/high-tier skeleton, zombie, and permanent ghost units,
+// plus randomized multi-paragraph biographies for all 5 Soulbound classes.
 ::include("pale_sovereign/undead_lore_skeletons");
 ::include("pale_sovereign/undead_lore_zombies");
 ::include("pale_sovereign/undead_lore_ghosts");
+::include("pale_sovereign/undead_lore_soulbound");
 
 // Lore schema version: saves below this version (or with empty Description/RawDescription) are rebuilt on load.
-S.UndeadLoreVersion <- 4;
+S.UndeadLoreVersion <- 5;
 
 S.Tier3PhysicalBridges <- [
     "此后它褪去%mid%旧貌，",
@@ -355,8 +357,9 @@ S.refreshUndeadLore <- function()
         if (!this.isUndead(bro))
             continue;
         local bg = bro.getBackground();
-        if (bg == null || bg.getID().find("background.pale_") != 0 || bg.getID().find("background.pale_sb_") == 0 || bg.getID() == this.Chief)
+        if (bg == null || bg.getID().find("background.pale_") != 0 || bg.getID() == this.Chief)
             continue;
+        local isSB = bg.getID().find("background.pale_sb_") == 0;
         local empty = false;
         try
         {
@@ -366,7 +369,7 @@ S.refreshUndeadLore <- function()
         {
             empty = true;
         }
-        if (!empty && bro.getFlags().getAsInt("PaleLoreVer") >= this.UndeadLoreVersion)
+        if (!empty && bro.getFlags().getAsInt("PaleLoreVer") >= this.UndeadLoreVersion && (!isSB || bro.getFlags().has("PaleSBLoreOrigin")))
             continue;
         try
         {

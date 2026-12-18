@@ -330,7 +330,8 @@ S.UndeadEvents.living_no_mercy_spar <- {
             return 0;
         local fighters = S.livingBros().filter(@(_, bro) bro.getLevel() >= 3
             && bro.getBaseProperties().MeleeSkill >= bro.getBaseProperties().RangedSkill);
-        local skeletons = S.residents(@(bro) S.isSkeletonUnit(bro) && !S.isArcher(bro));
+        local skeletons = S.residents(@(bro) (S.isSkeletonUnit(bro) && !S.isArcher(bro))
+            || (S.isSoulbound(bro) && ["knight", "barrow", "blood"].find(bro.getFlags().get("PaleSoulbound")) != null));
         if (fighters.len() == 0 || skeletons.len() == 0)
             return 0;
         local favored = fighters.filter(@(_, bro) S.isAcclimated(bro) || S.CombatBackgrounds.find(S.backgroundID(bro)) != null);

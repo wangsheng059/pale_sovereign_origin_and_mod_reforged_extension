@@ -17,3 +17,12 @@ Pale Sovereign 2.1.2 | Permanent Undead 4-Way Linkage Art Prompts
    - skeleton_broken_shieldwall
    - ghost_shattered_bell
    - undead_origin_echo
+
+4) Soulbound Trait Icon Motif Sheet (4x2 grid, 16:9/3:2 wide, solid dark charcoal #1a1d21 background, no frames/borders/text):
+   Row 1: sb_chain_resonator, sb_imperial_aegis, sb_rusted_caparison, sb_barrow_frostbite
+   Row 2: sb_cursed_scripture, sb_crimson_aristocrat, sb_chain_backlash, sb_cracked_shackle
+
+5) Three Wide Dark Medieval Oil-Painting Soulbound Event Banners (16:9 master -> 640x256 5:2 center crop, 1.7.12 softening calibration):
+   - sb_straining_chains
+   - sb_crimson_hunt
+   - sb_ancient_oath_echo

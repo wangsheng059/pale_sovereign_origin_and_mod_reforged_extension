@@ -16,7 +16,7 @@ this.pale_soulbound_background <- ::inherit("scripts/skills/backgrounds/pale_und
 
     function onBuildDescription()
     {
-        return this.m.BackgroundDescription;
+        return ("soulboundLore" in ::PaleSovereign) ? ::PaleSovereign.soulboundLore(this) : this.m.BackgroundDescription;
     }
 
     function getTooltip()

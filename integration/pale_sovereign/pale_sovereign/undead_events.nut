@@ -25,6 +25,28 @@ S.uevtArchers <- function()
     return this.uevtUnits(true).filter(@(_, bro) S.isArcher(bro));
 };
 
+S.uevtSoulbounds <- function( _classes = null )
+{
+    return this.undead().filter(function( _, bro )
+    {
+        if (!bro.isAlive() || !bro.getFlags().has("PaleSoulbound"))
+            return false;
+        if (_classes == null)
+            return true;
+        local cls = bro.getFlags().get("PaleSoulbound");
+        return typeof cls == "string" && _classes.find(cls) != null;
+    });
+};
+
+S.uevtJoin <- function( _a, _b )
+{
+    local out = clone _a;
+    foreach (item in _b)
+        if (out.find(item) == null)
+            out.push(item);
+    return out;
+};
+
 S.uevtHasOrigin <- function( _bro, _indices )
 {
     if (_bro == null || ::MSU.isNull(_bro) || _indices == null || _indices.len() == 0)
@@ -500,7 +522,7 @@ S.UndeadEvents.zombie_spear_brace <- {
     {
         if (S.uevtSinceVictory() > 24)
             return 0;
-        local units = S.uevtUnits(false).filter(@(_, bro) bro.getLevel() >= 3 && bro.getHitpointsPct() < 0.85 && S.uevtCount(bro, "spear_brace") == 0);
+        local units = S.uevtJoin(S.uevtUnits(false), S.uevtSoulbounds(["knight", "barrow"])).filter(@(_, bro) bro.getLevel() >= 3 && bro.getHitpointsPct() < 0.85 && S.uevtCount(bro, "spear_brace") == 0);
         return S.uevtWeight(_event, units, 10, ["trait.pale_broken_fingers", "trait.pale_stiff_corpse", "trait.pale_zombie_leaden_gait"], 2);
     },
     Options = [
@@ -559,10 +581,10 @@ S.UndeadEvents.skeleton_midnight_drill <- {
     Text = "子夜无风，林子外头连猫头鹰都不叫一声，营地边缘却突然传出一阵整齐得令人头皮发麻的脚步声。你披衣走出帐篷，只见月色冷冷洒在草地上，以%skeleton%为首的几具常驻骷髅不知何时自行起了身，正扛着兵器排成一道笔直的半月阵。\n\n没人下令，也没人击鼓，可它们迈步、顿足、横盾、出刺的节拍却分毫不差，骨节敲击甲片的咔哒声像一架上了发条的旧钟表。那套步法沉稳古拙，绝非如今各路领主惯用的野路子，分明是早被黄土埋进史书里的古帝国军团操典。它们空洞的眼窝里幽火明灭，死死盯着黑漆漆的荒野，仿佛正面对着一支看不见的千军万马。\n\n几个起夜的活人弟兄吓得缩在车辕后头不敢出声，生怕这群白骨突然调转矛头。你靠在骨杖上细细打量这幕跨越百年的幽灵操演，思忖着该如何借题发挥。",
     Score = function( _event )
     {
-        local units = S.uevtUnits(true);
+        local units = S.uevtJoin(S.uevtUnits(true), S.uevtSoulbounds(["legion"]));
         if (!S.uevtNight() || units.len() < 2)
             return 0;
-        local weight = S.uevtWeightLinked(_event, units, 8, ["trait.pale_legion_discipline", "trait.pale_skel_shield_lock"], 1.6, [0, 5, 11, 15, 24], 1.5);
+        local weight = S.uevtWeightLinked(_event, units, 8, ["trait.pale_legion_discipline", "trait.pale_skel_shield_lock", "trait.pale_sb_imperial_aegis"], 1.6, [0, 5, 11, 15, 24], 1.5);
         return units.len() >= 3 ? weight * 1.5 : weight;
     },
     Options = [
@@ -635,7 +657,7 @@ S.UndeadEvents.skeleton_loose_pins <- {
     {
         if (::World.Assets.isCamping())
             return 0;
-        local units = S.uevtUnits(true).filter(@(_, bro) S.uevtCount(bro, "loose_pins") == 0);
+        local units = S.uevtJoin(S.uevtUnits(true), S.uevtSoulbounds(["legion", "hex"])).filter(@(_, bro) S.uevtCount(bro, "loose_pins") == 0);
         return S.uevtWeight(_event, units, 8, ["trait.pale_rusted_pins", "trait.pale_brittle", "trait.pale_loose_skull", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip"], 2.5);
     },
     Options = [
@@ -692,7 +714,8 @@ S.UndeadEvents.skeleton_ferryman_coin <- {
     {
         if (S.get("Victories") < 3 && S.localSite(0) == null)
             return 0;
-        return S.uevtWeightLinked(_event, S.uevtUnits(true), 7, null, 1, [4, 6, 13, 16, 23], 1.6);
+        local units = S.uevtJoin(S.uevtUnits(true), S.uevtSoulbounds(["legion", "hex"]));
+        return S.uevtWeightLinked(_event, units, 7, null, 1, [4, 6, 13, 16, 23], 1.6);
     },
     Options = [
         {
@@ -1223,7 +1246,7 @@ S.UndeadEvents.zombie_charred_oven <- {
     {
         if (S.uevtSinceVictory() > 36 && S.nearTown(10) == null)
             return 0;
-        local units = S.uevtUnits(false).filter(@(_, bro) S.uevtCount(bro, "charred_oven") < 2);
+        local units = S.uevtJoin(S.uevtUnits(false), S.uevtSoulbounds(["knight", "barrow"])).filter(@(_, bro) S.uevtCount(bro, "charred_oven") < 2);
         return S.uevtWeightLinked(_event, units, 8, ["trait.pale_zombie_charred_crust", "trait.pale_zombie_seeping_ichor", "trait.pale_zombie_leaden_gait"], 2.2, [8, 14, 16, 22], 1.8);
     },
     Options = [
@@ -1298,8 +1321,8 @@ S.UndeadEvents.skeleton_broken_shieldwall <- {
         local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
         if ([T.Plains, T.Steppe, T.Tundra, T.Badlands, T.Hills].find(t) == null)
             return 0;
-        local units = S.uevtMeleeSkeletons().filter(@(_, bro) S.uevtCount(bro, "broken_shieldwall") < 2);
-        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_skel_shield_lock", "trait.pale_skel_armor_breaker", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip"], 2.2, [0, 15, 18, 20, 22, 24], 1.8);
+        local units = S.uevtJoin(S.uevtMeleeSkeletons(), S.uevtSoulbounds(["legion"])).filter(@(_, bro) S.uevtCount(bro, "broken_shieldwall") < 2);
+        return S.uevtWeightLinked(_event, units, 8, ["trait.pale_skel_shield_lock", "trait.pale_skel_armor_breaker", "trait.pale_skel_heavy_frame", "trait.pale_skel_warped_hip", "trait.pale_sb_imperial_aegis"], 2.2, [0, 15, 18, 20, 22, 24], 1.8);
     },
     Options = [
         {
@@ -1539,6 +1562,213 @@ S.UndeadEvents.undead_origin_echo <- {
                     S.uevtStat(_event, living, "Bravery", 1);
                 }
                 return "你没有打扰它。这一夜%undead%静静守在废墟箱旁直到晨雾散尽，几个远远瞧见的活人弟兄神情复杂，心头对死者的畏惧倒似又淡了几分。";
+            }
+        }
+    ]
+};
+
+// ---------------- 2.1.2 Three New Soulbound Exclusive World Events (200-380 chars prose) ----------------
+
+S.UndeadEvents.sb_straining_chains <- {
+    Title = "发烫的缚魂链", Image = "sb_straining_chains", Cooldown = 14,
+    Text = "深夜的营地陷入死寂，唯独拴在%soulbound%脊骨与护喉间的黄铜缚魂链忽然烧得暗红发烫，沉重链环在暗影里绷得咯咯作响。它单膝压地稳住身躯，眼窝里的幽蓝魂火剧烈翻涌，生前统领军阵或纵横暗夜的凶悍傲气正与死灵契约激烈冲撞。\n\n几名值夜的活人弟兄提着火把远远退到木箱后头，连大气都不敢喘。虽然锁链一时还未崩断，但任凭这股反噬暗劲反复冲刷符环，早晚会拖垮它的气力，甚至令魂火顺着裂口外泄。你拄着骨杖缓步走近，思量着是重锻符环顺势同频，还是以铁腕强行压服这具凶灵。",
+    Score = function( _event )
+    {
+        if (!S.uevtNight())
+            return 0;
+        local units = S.uevtSoulbounds().filter(@(_, bro) S.uevtCount(bro, "sb_straining_chains") < 2);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle", "trait.pale_grudge"], 2.5);
+    },
+    Options = [
+        {
+            Text = "以防腐死气与工具重锻符环、理顺链脉。（2 点防腐尸骸、5 工具）",
+            Usable = @(_event) S.get("Reserve") >= 2 && ::World.Assets.getArmorParts() >= 5,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_straining_chains");
+                S.uevtAsset(_event, "reserve", -2);
+                S.uevtAsset(_event, "tools", -5);
+                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"]))
+                {
+                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, "sb_chain_resonator"))
+                    {
+                    }
+                    else
+                    {
+                        S.uevtStat(_event, bro, "MeleeSkill", 2);
+                        S.uevtStat(_event, bro, "Stamina", 4);
+                    }
+                }
+                return "你趁黄铜链环尚未冷却，用铁钳修平裂口并灌入死灵黑气。暗红灼光很快转作沉稳幽蓝，%soulbound%缓缓垂首，锁链反倒与你的法杖生出了几分微妙共鸣。";
+            }
+        },
+        {
+            Text = "取一条新的缚魂锁链烙入双层主仆契印。（1 条缚魂锁链）",
+            Usable = @(_event) S.countItems("misc.pale_chain") >= 1,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_straining_chains");
+                S.uevtConsumeItem(_event, "misc.pale_chain");
+                S.uevtRemoveOne(_event, bro, ["trait.pale_sb_chain_backlash", "trait.pale_sb_cracked_shackle"]);
+                if (!S.uevtGiveTrait(_event, bro, "sb_chain_resonator"))
+                {
+                    S.uevtStat(_event, bro, "MeleeSkill", 3);
+                    S.uevtStat(_event, bro, "MeleeDefense", 3);
+                }
+                S.uevtStat(_event, S.chief(), "Bravery", 2);
+                return "你干脆再套上一重铭文铜链，以双环锁死它的凶魂。%soulbound%发出一声低沉闷响后彻底臣服，从此只要站在你的法杖近侧，战意便稳如磐石。";
+            }
+        },
+        {
+            Text = "亲自执杖彻夜镇压这股不甘残识。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_straining_chains");
+                S.uevtHurt(_event, bro, 0.15);
+                S.uevtXP(_event, S.chief(), 450);
+                S.uevtXP(_event, bro, 400);
+                return "你没有浪费半点耗材，单凭枯骨法杖硬生生压着这具强敌僵持到天亮。%soulbound%的躯壳虽被反噬震损些许，你与它对死灵契约的掌控却一同精进。";
+            }
+        }
+    ]
+};
+
+S.UndeadEvents.sb_crimson_hunt <- {
+    Title = "暗夜的血腥归巢", Image = "sb_crimson_hunt", Cooldown = 16,
+    Text = "后半夜换岗清点哨位时，原本立在尸车侧影里的%soulbound%竟不翼而飞，草地上只留着半截拖进浓雾密林的黄铜链痕。正当值夜活人握紧长矛惊疑不定时，一阵冷风掠过树梢，%soulbound%已悄无声息地落回林缘空地。\n\n它手里的兵刃正往下滴落温热兽血，脚边横躺着两头被瞬间撕开咽喉的灰毛恶狼，旁边还丢着一只不知从哪位倒霉盗匪身上扯来的旧皮囊。它垂眸敛去凶光，腕间锁链轻轻晃动，显然只是按捺不住捕食本能出去独自巡猎了一圈。你提灯扫过那滩狼血与猎物，很快拿定主意。",
+    Score = function( _event )
+    {
+        if (!S.uevtNight())
+            return 0;
+        local t = ::World.State.getPlayer().getTile().Type, T = ::Const.World.TerrainType;
+        if ([T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest, T.Swamp, T.Hills, T.Steppe].find(t) == null)
+            return 0;
+        local units = S.uevtSoulbounds(["blood", "barrow"]).filter(@(_, bro) S.uevtCount(bro, "sb_crimson_hunt") < 2);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_crimson_aristocrat", "trait.pale_sb_barrow_frostbite", "trait.pale_gnawing", "trait.pale_ghost_sun_shy"], 2.2);
+    },
+    Options = [
+        {
+            Text = "准它饮尽温血淬炼凶性，顺手稳固锁链。（1 点防腐尸骸）",
+            Usable = @(_event) S.get("Reserve") >= 1,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_crimson_hunt");
+                S.uevtAsset(_event, "reserve", -1);
+                S.uevtMoodAll(_event, false, "看见锁魂者在林边饮血猎兽");
+                local cls = bro.getFlags().get("PaleSoulbound");
+                local done = false;
+                if (cls == "blood" && S.uevtRemoveOne(_event, bro, ["trait.pale_ghost_sun_shy"]))
+                    done = true;
+                if (!done)
+                {
+                    local sig = cls == "blood" ? "sb_crimson_aristocrat" : "sb_barrow_frostbite";
+                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, sig))
+                        done = true;
+                }
+                if (!done)
+                {
+                    S.uevtStat(_event, bro, "MeleeSkill", 3);
+                    S.uevtStat(_event, bro, "Initiative", 5);
+                }
+                return "你默许这头暗夜猎手享用战利品，同时以死灵黑气稳住腕间铜链。活人弟兄看得脊背发凉，可%soulbound%抬起头时，那股嗜血冷酷的杀伐气势已凌厉得叫人不敢直视。";
+            }
+        },
+        {
+            Text = "割取狼肉充作军粮，顺手翻检盗匪旧皮囊。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_crimson_hunt");
+                S.uevtItem(_event, "supplies/cured_venison_item");
+                S.uevtAsset(_event, "money", ::Math.rand(70, 120));
+                S.uevtXP(_event, bro, 250);
+                return "白送上门的鲜肉和银币没有不要的道理。你命伙夫收拾起两头恶狼，又从皮囊里抖出一把沾血克朗；%soulbound%擦净刃口，安静退回了暗影之中。";
+            }
+        },
+        {
+            Text = "勒紧锁链责罚擅自离营，严立队列禁令。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_crimson_hunt");
+                S.uevtStat(_event, bro, "MeleeDefense", 2);
+                S.uevtStat(_event, bro, "Bravery", 4);
+                S.uevtMoodAll(_event, true, "安心于导师牢牢锁住了凶悍的锁魂者");
+                return "无论生前多么桀骜，既入苍白战旗便容不得私自离列。你猛地收紧契约令它跪伏领罚，围观的活人弟兄顿时松了口气，觉得导师的缰绳果然攥得足够牢靠。";
+            }
+        }
+    ]
+};
+
+S.UndeadEvents.sb_ancient_oath_echo <- {
+    Title = "旧主残章的回响", Image = "sb_ancient_oath_echo", Cooldown = 16,
+    Text = "阴云压低了散落断柱的古战场旧道，队列中的%soulbound%忽然放慢步子，低头凝视泥泞里半截镌着旧世军徽与祷文的残破铜铁。它胸前的黄铜锁链轻轻绷紧，却没有半点挣扎之意，只缓缓抬起伤痕累累的铁手按在胸前，朝荒芜天际行了一个早已绝迹百年的庄重古礼。\n\n随行的活人老兵看得暗暗凛然——哪怕成了死灵囚徒，这副强敌躯壳里沉淀的旧世宿卫誓、骑士铁律与古祭司威仪仍未彻底湮灭。你拄着骨杖驻足旁观，思量着是借这些古铁残章重修它的甲骨咒刻，还是干脆熔作军资赶路。",
+    Score = function( _event )
+    {
+        if (S.uevtSinceVictory() > 36 && !::World.State.getPlayer().getTile().HasRoad)
+            return 0;
+        local units = S.uevtSoulbounds(["legion", "knight", "hex"]).filter(@(_, bro) S.uevtCount(bro, "sb_ancient_oath_echo") < 2);
+        return S.uevtWeight(_event, units, 8, ["trait.pale_sb_imperial_aegis", "trait.pale_sb_rusted_caparison", "trait.pale_sb_cursed_scripture", "trait.pale_skel_heavy_frame", "trait.pale_sb_cracked_shackle"], 2.2);
+    },
+    Options = [
+        {
+            Text = "以古铁纹章重修它的甲骨与咒刻。（6 工具、80 克朗）",
+            Usable = @(_event) ::World.Assets.getArmorParts() >= 6 && ::World.Assets.getMoney() >= 80,
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_ancient_oath_echo");
+                S.uevtAsset(_event, "tools", -6);
+                S.uevtAsset(_event, "money", -80);
+                if (!S.uevtRemoveOne(_event, bro, ["trait.pale_sb_cracked_shackle", "trait.pale_skel_heavy_frame"]))
+                {
+                    local cls = bro.getFlags().get("PaleSoulbound");
+                    local sig = cls == "legion" ? "sb_imperial_aegis" : (cls == "knight" ? "sb_rusted_caparison" : "sb_cursed_scripture");
+                    if (::Math.rand(1, 100) <= 65 && S.uevtGiveTrait(_event, bro, sig))
+                    {
+                    }
+                    else
+                    {
+                        S.uevtStat(_event, bro, "MeleeDefense", 3);
+                        S.uevtStat(_event, bro, "Hitpoints", 5);
+                    }
+                }
+                return "你命人将那块古铜残章锤平铆进它的护胸与符环，顺带修补了多处暗裂。再站定列阵时，%soulbound%周身那股沉凝厚重的旧世威压仿佛彻底回到了巅峰。";
+            }
+        },
+        {
+            Text = "命它与队中活人老兵拆招演武，印证古法。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_ancient_oath_echo");
+                S.uevtXP(_event, bro, 350);
+                local living = S.uevtLiving(true);
+                if (living != null)
+                {
+                    S.uevtStat(_event, living, "MeleeSkill", 2);
+                    S.uevtStat(_event, living, "Bravery", 2);
+                    S.uevtMood(_event, living, true, "从锁魂者身上见识了失传古战法");
+                }
+                return "你在断柱旁划出空地，令%soulbound%收着杀意演示旧世战阵步法。几名活人老兵越看越心惊，一番拆解下来，对生死与搏杀的理解竟凭空深了一层。";
+            }
+        },
+        {
+            Text = "撬起残铁与碑底旧币充入辎重，命全军赶路。",
+            Apply = function( _event )
+            {
+                local bro = _event.m.Target;
+                S.uevtMark(bro, "sb_ancient_oath_echo");
+                S.uevtAsset(_event, "tools", ::Math.rand(6, 9));
+                if (::Math.rand(1, 100) <= 35)
+                    S.uevtItem(_event, "loot/ancient_gold_coins_item");
+                else
+                    S.uevtAsset(_event, "money", ::Math.rand(80, 120));
+                return "逝去的帝国早该化作眼前的军资。你收起铜牌和泥里的旧钱，轻敲骨杖唤回队伍；%soulbound%静静放下铁手，一言不发地重新迈入行军序列。";
             }
         }
     ]
