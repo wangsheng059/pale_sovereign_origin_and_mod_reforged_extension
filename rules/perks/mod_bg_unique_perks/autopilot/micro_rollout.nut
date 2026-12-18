@@ -386,7 +386,8 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                             pFlags = pFlags | 8 | 2 | 4096 | 16384; // LICH | SKELETON | BF | UNDERDOG
                         if (PS.isActive() && PS.isCoffin(acc))
                         {
-                            local marrow = PS.petGet(acc, "Breakthrough");
+                            local marrowCap = ("BreakCost" in PS) ? PS.BreakCost.MarrowLimit : 3;
+                            local marrow = ::Math.min(marrowCap, PS.petGet(acc, "Breakthrough"));
                             if (marrow > 0)
                                 apMax += marrow;
                             if (PS.petGet(acc, "ChampionRacial") != 0 && ::MSU.isEqual(PS.mainPet(), acc))

@@ -21,28 +21,40 @@ S.inscriptionCount <- function( _pet )
 };
 
 // ---------------- 冠军：灵阶突破 ----------------
-S.BreakCost <- { Marrow = 2, Shell = 3, MarrowLimit = 5 };
+S.BreakCost <- { Marrow = 2, Shell = 3, MarrowLimit = 3 };
 S.canBreakthrough <- @(_pet) this.isLich(_pet) || this.petGet(_pet, "Devours") >= 1;
 S.canJadeShell <- @(_pet) this.petGet(_pet, "Devours") >= 2 || this.isAscended();
 
-// One-time migration for legacy saves where Marrow Reforge wrote +20 HP per stack instead of +5 Stamina.
+// One-time migration for legacy saves: V2 converts +20 HP -> +5 Stamina per stack, and cap-3 clamps stacks > MarrowLimit with jade refund.
 S.migrateBreakthrough <- function( _pet )
 {
     if (_pet == null || _pet.m.PaleID == 0)
         return;
     local marrow = this.petGet(_pet, "Breakthrough");
-    if (marrow <= 0)
+    local changed = false;
+    if (this.petGet(_pet, "BreakthroughV2") == 0)
     {
-        if (this.petGet(_pet, "BreakthroughV2") == 0)
-            this.petSet(_pet, "BreakthroughV2", 1);
-        return;
+        this.petSet(_pet, "BreakthroughV2", 1);
+        if (marrow > 0)
+        {
+            _pet.m.Attributes.Hitpoints = ::Math.max(1, _pet.m.Attributes.Hitpoints - 20 * marrow);
+            _pet.m.Attributes.Stamina += 5 * marrow;
+            changed = true;
+        }
     }
-    if (this.petGet(_pet, "BreakthroughV2") != 0)
-        return;
-    this.petSet(_pet, "BreakthroughV2", 1);
-    _pet.m.Attributes.Hitpoints = ::Math.max(1, _pet.m.Attributes.Hitpoints - 20 * marrow);
-    _pet.m.Attributes.Stamina += 5 * marrow;
-    _pet.updateCompanion();
+    if (marrow > this.BreakCost.MarrowLimit)
+    {
+        local excess = marrow - this.BreakCost.MarrowLimit;
+        this.petSet(_pet, "Breakthrough", this.BreakCost.MarrowLimit);
+        _pet.m.Attributes.Stamina = ::Math.max(20, _pet.m.Attributes.Stamina - 5 * excess);
+        if ("pendingItem" in this)
+        {
+            try { this.pendingItem("misc/pale_jade_item", this.BreakCost.Marrow * excess); } catch (e) {}
+        }
+        changed = true;
+    }
+    if (changed)
+        _pet.updateCompanion();
 };
 
 S.jadeChampionPanel <- function( _event, _screen )
@@ -82,7 +94,7 @@ S.jadeChampionPanel <- function( _event, _screen )
     {
         local marrow = this.petGet(pet, "Breakthrough");
         if (marrow < this.BreakCost.MarrowLimit && jade >= this.BreakCost.Marrow)
-            this.option(_screen, "一阶·玉髓重铸（" + marrow + " / 5）· 2 枚魂玉：行动点 +1、疲劳值上限 +5", function()
+            this.option(_screen, "一阶·玉髓重铸（" + marrow + " / " + this.BreakCost.MarrowLimit + "）· 2 枚魂玉：行动点 +1、疲劳值上限 +5", function()
             {
                 if (S.petGet(pet, "Breakthrough") >= S.BreakCost.MarrowLimit || S.countItems("misc.pale_jade") < S.BreakCost.Marrow)
                     return null;
@@ -93,7 +105,7 @@ S.jadeChampionPanel <- function( _event, _screen )
                 S.petSet(pet, "Breakthrough", S.petGet(pet, "Breakthrough") + 1);
                 pet.m.Attributes.Stamina += 5;
                 pet.updateCompanion();
-                return "两枚魂玉在铁钵里熔成碧色的浆，顺着骨缝灌进勇士的髓腔。它的骨头发出一阵低沉的鸣响。\n\n（永久行动点 +1、疲劳值上限 +5，已重铸 " + S.petGet(pet, "Breakthrough") + " / 5 次）";
+                return "两枚魂玉在铁钵里熔成碧色的浆，顺着骨缝灌进勇士的髓腔。它的骨头发出一阵低沉的鸣响。\n\n（永久行动点 +1、疲劳值上限 +5，已重铸 " + S.petGet(pet, "Breakthrough") + " / " + S.BreakCost.MarrowLimit + " 次）";
             });
         if (this.petGet(pet, "JadeShell") == 0)
         {
@@ -141,7 +153,7 @@ S.applyJadePet <- function( _pet, _entity )
         if (keys.find("dread") != null)
             effect.terrify();
     }
-    local marrow = this.petGet(_pet, "Breakthrough");
+    local marrow = ::Math.min(this.BreakCost.MarrowLimit, this.petGet(_pet, "Breakthrough"));
     if (marrow > 0 && !skills.hasSkill("effects.pale_breakthrough"))
     {
         local effect = ::new(this.SkillDir + "effects/pale_breakthrough_effect");
