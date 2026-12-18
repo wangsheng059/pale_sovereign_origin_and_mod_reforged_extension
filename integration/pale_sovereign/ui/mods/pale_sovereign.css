@@ -426,7 +426,7 @@
     overflow: hidden;
 }
 
-/* Right Column: 44.4rem wide, 10 high-density slots per page + pinned nav/return bar */
+/* Right Column: 44.4rem wide, 9 slots per page + pinned nav/return bar */
 .pale-camp-right
 {
     position: absolute;
@@ -448,8 +448,8 @@
 .pale-camp-slot-empty
 {
     width: 100%;
-    height: 5.1rem;
-    margin-bottom: 0.7rem;
+    height: 5.5rem;
+    margin-bottom: 0.95rem;
     background-color: rgba(14, 15, 16, 0.72);
     border: 0.1rem solid #221f1a;
 }
@@ -464,10 +464,10 @@
     display: block;
     position: relative;
     width: 100%;
-    height: 5.1rem;
-    margin-bottom: 0.7rem;
+    height: 5.5rem;
+    margin-bottom: 0.95rem;
     padding: 0 1.4rem;
-    line-height: 4.9rem;
+    line-height: 5.3rem;
     text-align: center;
     background-image: -webkit-linear-gradient(top, #251e18 0%, #15110e 100%) !important;
     background-size: 100% 100% !important;

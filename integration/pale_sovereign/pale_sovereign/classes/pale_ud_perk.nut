@@ -25,7 +25,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         this.m.Description = def.Description;
         this.m.Icon = def.Icon + ".png";
         this.m.IconDisabled = def.Icon + "_sw.png";
-        this.m.Type = ::Const.SkillType.Perk;
+        this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
         this.m.Order = ::Const.SkillOrder.Perk;
         this.m.IsActive = false;
         this.m.IsStacking = false;
@@ -39,22 +39,58 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function isHidden()
+    {
+        switch (this.m.PaleKey)
+        {
+            case "healthy":
+            case "undying_flesh":
+            case "necro_pact":
+            case "soul_rend":
+            case "ghastly_edge":
+            case "regenerative":
+            case "soften_blows":
+            case "unlife":
+            case "ghost_reform":
+                return false;
+            case "phase_shift":
+                return this.m.PhaseBuffTurns <= 0;
+            case "ethereal_veil":
+                return this.m.VeilStacks <= 0;
+            case "soul_fear":
+                local actor = null;
+                try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+                return this.countShakenNearby(actor) <= 0;
+            default:
+                return true;
+        }
+    }
+
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
         local actor = null;
         try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+        local isRealActor = actor != null && !::MSU.isNull(actor) && !::MSU.isEqual(actor, ::MSU.getDummyPlayer());
         switch (this.m.PaleKey)
         {
+            case "healthy":
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png",
+                    text = "生命值上限 " + ::MSU.Text.colorPositive("+25") });
+                break;
+            case "undying_flesh":
+                ret.push({ id = 10, type = "text", icon = "ui/icons/special.png",
+                    text = "受到的所有伤害 " + ::MSU.Text.colorPositive("-10%") });
+                break;
             case "necro_pact":
-                local lvl = actor != null && !::MSU.isNull(actor) ? actor.getLevel() : 1;
+                local lvl = isRealActor ? actor.getLevel() : 1;
                 local minB = ::Math.floor((lvl + 1) * 0.5);
                 local maxB = lvl;
                 ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
                     text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + minB) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + maxB) });
                 break;
             case "regenerative":
-                if (actor != null && !::MSU.isNull(actor))
+                if (isRealActor)
                 {
                     local heal = ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.08));
                     ret.push({ id = 10, type = "text", icon = "ui/icons/health.png",
@@ -64,14 +100,18 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
             case "soften_blows":
                 if (this.m.IsUsed)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本回合已触发") });
+                else
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "本回合首次受击伤害 " + ::MSU.Text.colorPositive("-25%") });
                 break;
             case "unlife":
             case "ghost_reform":
                 if (this.m.IsSpent)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本场已经用过") });
+                else
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("本场免死就绪") + "：致命伤回到 30% 生命并清除持续伤害" });
                 break;
             case "ghastly_edge":
-                if (actor != null && !::MSU.isNull(actor))
+                if (isRealActor)
                 {
                     local bonus = ::Math.floor(actor.getBravery() * 0.08);
                     ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png",
@@ -89,7 +129,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                         text = "当前灵雾层数：" + ::MSU.Text.colorPositive("" + this.m.VeilStacks) + " / 3（近战防御 +" + (this.m.VeilStacks * 3) + "）" });
                 break;
             case "soul_fear":
-                if (actor != null && !::MSU.isNull(actor) && ::Tactical.isActive())
+                if (isRealActor && ::Tactical.isActive())
                 {
                     local c = this.countShakenNearby(actor);
                     ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
@@ -97,7 +137,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 }
                 break;
             case "soul_rend":
-                local lvlR = actor != null && !::MSU.isNull(actor) ? actor.getLevel() : 1;
+                local lvlR = isRealActor ? actor.getLevel() : 1;
                 ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png",
                     text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + ::Math.floor((lvlR + 1) * 0.5)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + lvlR) + "；对动摇以下目标穿甲 +15%" });
                 break;

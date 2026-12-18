@@ -7,8 +7,21 @@ this.perk_bgp_art_of_war <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.ArtOfWar;
 		this.m.Description = ::BGP.PerkDescriptions.ArtOfWar;
 		this.m.Icon = "ui/perks/perk_bgp_art_of_war.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
+	}
+
+	function isHidden()
+	{
+		return false;
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		ret.push({ id = 10, type = "text", icon = "ui/icons/action_points.png", text = "指挥技能行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最低 1）、疲劳消耗 " + ::MSU.Text.colorPositive("-30%") });
+		ret.push({ id = 11, type = "text", icon = "ui/icons/xp_received.png", text = "全队战斗经验 " + ::MSU.Text.colorPositive("+15%") + "、日薪 " + ::MSU.Text.colorPositive("-15%") });
+		return ret;
 	}
 
 	function onAfterUpdate( _properties )

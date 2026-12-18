@@ -18,7 +18,8 @@ S.convertCaptive <- function( _item )
     if (!this.isActive() || _item.m.HSC_Used || (::Tactical != null && ::Tactical.isActive()) || !this.hasUndeadSlot())
         return false;
     local bro = this.createUndead(this.CaptiveConvertKind);
-    local level = _item.m.HSC_Level == null ? 1 : _item.m.HSC_Level;
+    local maxLvl = ("HSC_ChampionRules" in ::getroottable() && "MaxRecruitLevel" in ::HSC_ChampionRules) ? ::HSC_ChampionRules.MaxRecruitLevel : 4;
+    local level = _item.m.HSC_Level == null ? 1 : ::Math.min(maxLvl, ::Math.max(1, _item.m.HSC_Level));
     if (level > 1)
         this.castleTrain(bro, level - 1);
     if (_item.m.HSC_ExtraPerkPoints != null && _item.m.HSC_ExtraPerkPoints > 0)
@@ -44,7 +45,18 @@ S.ensureCaptiveChampion <- function( _bro )
     catch (e) { ::logError("[PaleSovereign] 俘虏冠军词条: " + e); }
 };
 
-S.CaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级；冠军转化后仍是冠军）。右键：招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+S.CaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后仍是冠军）。右键：招募为活人兄弟（最高 4 级）。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+S.CrusaderCaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后仍是冠军）。净世圣廷俘虏宁死不屈，无法右键招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+
+S.isCrusaderCaptive <- function( _item )
+{
+    try
+    {
+        return ("HSC_BgExt" in ::getroottable()) && ::HSC_BgExt != null && ("isPaleCrusaderCaptive" in ::HSC_BgExt) && ::HSC_BgExt.isPaleCrusaderCaptive(_item);
+    }
+    catch (e) {}
+    return false;
+};
 
 mod.hook("scripts/ui/screens/character/character_screen", function(q)
 {
@@ -61,6 +73,8 @@ mod.hook("scripts/items/misc/hsc_captive_item", function(q)
     {
         if (S.takeCaptiveConvertMark(this) && S.isActive())
             return S.convertCaptive(this);
+        if (S.isCrusaderCaptive(this))
+            return false;
         return __original(_actor, _item);
     };
 
@@ -85,7 +99,7 @@ mod.hook("scripts/items/misc/hsc_captive_item", function(q)
             return ret;
         foreach (row in ret)
             if ("id" in row && row.id == 65)
-                row.text = "使用方式：" + S.CaptiveUsageText;
+                row.text = "使用方式：" + (S.isCrusaderCaptive(this) ? S.CrusaderCaptiveUsageText : S.CaptiveUsageText);
         if (!S.hasUndeadSlot())
             ret.push({ id = 67, type = "hint", icon = "ui/icons/warning.png", text = "常驻亡灵已达上限或战团已满，现在无法转化。" });
         return ret;

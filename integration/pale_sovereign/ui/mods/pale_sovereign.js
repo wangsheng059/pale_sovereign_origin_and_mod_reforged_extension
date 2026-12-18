@@ -727,7 +727,7 @@
     };
 
     // -------------------------------------------------------------------------
-    // Pale Sovereign Two-Column Widescreen Management UI (10 items/page)
+    // Pale Sovereign Two-Column Widescreen Management UI (9 items/page)
     // Activated ONLY when _data.title starts with "[[PALE_UI|group|hall]]".
     // -------------------------------------------------------------------------
     var PALE_UI_PREFIX_RE = /^\[\[PALE_UI\|([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]/;
@@ -735,7 +735,7 @@
     var PALE_IMG_TAG_RE = /\[img\]([^\[]+)\[\/img\]/i;
     var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者的营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|再想想)$/;
     var PALE_COST_HINT_RE = /(点|枚|条|金|克朗|工具|铜锭|金锭|恢复|移除|注入|换取|换\s*\d|伤势|封存|经验|生命|伤害|单名|全队|全体|物品栏|急修|拆解)/;
-    var PALE_PAGE_SIZE = 10;
+    var PALE_PAGE_SIZE = 9;
 
     var PALE_HOVER_KB = {
         "踏入古堡工事": { shortLabel: "踏入古堡工事", cost: "驻地设施", desc: "进入当前驻扎的亡灵古堡，调度魂炉、盐窖秘仪、缚魂锻台、勇士陵寝、亡者兵营与献祭深坑。" },
@@ -1198,7 +1198,7 @@
         };
         window.addEventListener("keydown", this.mPaleCampEscHandler, false);
 
-        // Configure pagination (either backend-paged recruit pool or instant 10-item frontend paging)
+        // Configure pagination (either backend-paged recruit pool or instant 9-item frontend paging)
         ui.backendPaged = !!(backendPrev || backendNext || backendPageHint);
         ui.totalPages = ui.backendPaged ? 2 : Math.max(1, Math.ceil(actionItems.length / PALE_PAGE_SIZE));
         ui.curPage = 0;

@@ -88,6 +88,26 @@ this.pale_necromancer_background <- ::inherit("scripts/skills/backgrounds/bgp_ne
         }
     }
 
+    function getTooltip()
+    {
+        local ret = this.bgp_necromancer_background.getTooltip();
+        if (::PaleSovereign.isActive() && "countDeployedSoulbound" in ::PaleSovereign)
+        {
+            local sbCount = ::PaleSovereign.countDeployedSoulbound();
+            if (sbCount > 0)
+            {
+                local cost = ::PaleSovereign.SoulboundFatigueCost * sbCount;
+                ret.push({
+                    id = 14,
+                    type = "text",
+                    icon = "ui/icons/fatigue.png",
+                    text = "统御上阵锁魂者（" + sbCount + " 名）：疲劳值上限 " + ::MSU.Text.colorNegative("-" + cost) + "（后备锁魂者不消耗）"
+                });
+            }
+        }
+        return ret;
+    }
+
     function onUpdate( _properties )
     {
         this.bgp_necromancer_background.onUpdate(_properties);
@@ -96,6 +116,12 @@ this.pale_necromancer_background <- ::inherit("scripts/skills/backgrounds/bgp_ne
             _properties.Bravery += 20;
         if (::PaleSovereign.isActive())
         {
+            if ("countDeployedSoulbound" in ::PaleSovereign)
+            {
+                local sbCount = ::PaleSovereign.countDeployedSoulbound();
+                if (sbCount > 0)
+                    _properties.Stamina -= ::PaleSovereign.SoulboundFatigueCost * sbCount;
+            }
             local now = ::World.getTime().Days + ::World.getTime().Hours / 24.0;
             if (::World.Flags.getAsFloat("Pale.RitualUntil") > now)
             {

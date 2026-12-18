@@ -22,18 +22,35 @@ this.perk_bgp_iron_juggernaut <- ::inherit("scripts/skills/skill", {
 
 	function isHidden()
 	{
-		return !this.m.IsCharged;
+		return false;
 	}
 
 	function getDescription()
 	{
-		return "沿直线冲锋，下一次近战攻击会更重。";
+		return "厚重的甲胄赋予你钢铁般的镇定与冲击力。";
 	}
 
 	function getTooltip()
 	{
 		local ret = this.skill.getTooltip();
-		ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "下一次近战攻击基础伤害增加 " + ::MSU.Text.colorPositive(this.getChargeDamage()) + " 点（再次移动会打断蓄势），命中时 " + ::MSU.Text.colorPositive(this.m.StaggerChance + "%") + " 概率使目标踉跄" });
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor != null && !::MSU.isNull(actor) && !::MSU.isEqual(actor, ::MSU.getDummyPlayer()))
+		{
+			local dur = this.getArmorDurability();
+			local n = ::Math.floor(dur / 100);
+			if (n > 0)
+			{
+				ret.push({ id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 " + ::MSU.Text.colorPositive("+" + (3 * n)) + "（当前头身护甲耐久 " + dur + "）" });
+				ret.push({ id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = "远程防御 " + ::MSU.Text.colorPositive("+" + (2 * n)) });
+			}
+			ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "免疫击退与抓取" });
+			local dmg = this.getChargeDamage();
+			if (this.m.IsCharged)
+				ret.push({ id = 13, type = "text", icon = "ui/icons/regular_damage.png", text = ::MSU.Text.colorPositive("冲锋已蓄势") + "：下一次近战攻击基础伤害 " + ::MSU.Text.colorPositive("+" + dmg) + "，命中时 " + ::MSU.Text.colorPositive(this.m.StaggerChance + "%") + " 概率使目标踉跄" });
+			else if (dmg > 0)
+				ret.push({ id = 13, type = "text", icon = "ui/icons/regular_damage.png", text = "直线移动 ≥2 格后，下一次近战攻击基础伤害 " + ::MSU.Text.colorPositive("+" + dmg) + "（" + this.m.StaggerChance + "% 概率踉跄）" });
+		}
 		return ret;
 	}
 

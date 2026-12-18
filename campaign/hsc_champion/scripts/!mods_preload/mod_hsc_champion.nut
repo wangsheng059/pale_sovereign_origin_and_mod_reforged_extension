@@ -115,6 +115,46 @@
 	::HSC_ChampionRules.attachSettings(H);
 
 	H.TarnishedChampionID <- "trait.hsc_tarnished_champion";
+	::HSC_ChampionRules.MaxRecruitLevel <- 4;
+
+	// Cap rolled captive level to <= 4 so newly captured prisoners match the recruited cap.
+	if ("rollCaptiveLevel" in H)
+	{
+		local origRollCaptiveLevel = H.rollCaptiveLevel;
+		H.rollCaptiveLevel = function()
+		{
+			local lvl = origRollCaptiveLevel.call(this);
+			if (lvl == null || lvl < 1)
+				return 1;
+			return ::Math.min(::HSC_ChampionRules.MaxRecruitLevel, lvl);
+		};
+	}
+
+	mod.hook("scripts/items/misc/hsc_captive_item", function( q )
+	{
+		q.getTooltip = @(__original) function()
+		{
+			local ret = __original();
+			try
+			{
+				local lvl = this.m.HSC_Level == null ? 1 : this.m.HSC_Level;
+				if (lvl > ::HSC_ChampionRules.MaxRecruitLevel)
+				{
+					ret.push({
+						id = 66,
+						type = "text",
+						icon = "ui/icons/special.png",
+						text = this.HSC_L(
+							"招募或转化后最高等级为 " + ::HSC_ChampionRules.MaxRecruitLevel + " 级。",
+							"Recruited or converted level is capped at " + ::HSC_ChampionRules.MaxRecruitLevel + "."
+						)
+					});
+				}
+			}
+			catch (e) {}
+			return ret;
+		};
+	});
 
 	// Returns true for undead permanent roster entities (e.g. Pale Sovereign zombies/skeletons)
 	// so human champion rivalry events never pull mindless undead into duels.
@@ -165,11 +205,12 @@
 		return ret;
 	};
 
-	// Wrap createBrother so captured champions receive trait.hsc_tarnished_champion
-	// instead of racial.champion. Enemy champions and Eightfold Trial rewards are untouched.
+	// Wrap createBrother so all recruited captives are capped at level 4 and captured champions
+	// receive trait.hsc_tarnished_champion instead of racial.champion.
 	local origCreateBrother = H.createBrother;
 	H.createBrother = function( _entry, _level, _extraPerkPoints )
 	{
+		local cappedLevel = _level == null ? 1 : ::Math.min(::HSC_ChampionRules.MaxRecruitLevel, ::Math.max(1, _level));
 		local isChampion = false;
 		try
 		{
@@ -180,12 +221,12 @@
 		}
 
 		if (!isChampion || !::HSC_ChampionRules.getSetting("TarnishedChampionRecruit", true))
-			return origCreateBrother.call(this, _entry, _level, _extraPerkPoints);
+			return origCreateBrother.call(this, _entry, cappedLevel, _extraPerkPoints);
 
 		local entry = clone _entry;
 		entry.Champion = false;
 
-		local bro = origCreateBrother.call(this, entry, _level, _extraPerkPoints);
+		local bro = origCreateBrother.call(this, entry, cappedLevel, _extraPerkPoints);
 		if (bro != null)
 		{
 			try

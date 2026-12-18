@@ -9,8 +9,41 @@ this.perk_bgp_necro_mind_meld <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.NecroMindMeld;
 		this.m.Description = ::BGP.PerkDescriptions.NecroMindMeld;
 		this.m.Icon = "ui/perks/perk_bgp_necro_mind_meld.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
+	}
+
+	function isHidden()
+	{
+		return this.getEquippedUndeadPet() == null;
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		local pet = this.getEquippedUndeadPet();
+		if (pet != null)
+		{
+			local a = pet.m.Attributes;
+			local labels = [
+				["Hitpoints", "生命值上限", "ui/icons/health.png"],
+				["Stamina", "疲劳值上限", "ui/icons/fatigue.png"],
+				["Bravery", "决心", "ui/icons/bravery.png"],
+				["Initiative", "主动值", "ui/icons/initiative.png"],
+				["MeleeSkill", "近战技能", "ui/icons/melee_skill.png"],
+				["RangedSkill", "远程技能", "ui/icons/ranged_skill.png"],
+				["MeleeDefense", "近战防御", "ui/icons/melee_defense.png"],
+				["RangedDefense", "远程防御", "ui/icons/ranged_defense.png"]
+			];
+			local nextId = 10;
+			foreach (entry in labels)
+			{
+				local gain = ::Math.max(0, ::Math.floor(a[entry[0]] * 0.1));
+				if (gain > 0)
+					ret.push({ id = nextId++, type = "text", icon = entry[2], text = entry[1] + " " + ::MSU.Text.colorPositive("+" + gain) + "（来自 " + pet.m.Name + "）" });
+			}
+		}
+		return ret;
 	}
 
 	function getEquippedUndeadPet()

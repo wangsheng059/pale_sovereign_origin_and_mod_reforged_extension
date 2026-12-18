@@ -10,9 +10,21 @@ this.perk_bgp_one_strike <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.OneStrike;
 		this.m.Description = ::BGP.PerkDescriptions.OneStrike;
 		this.m.Icon = "ui/perks/perk_bgp_one_strike.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
 		this.m.Attacked = {};
+	}
+
+	function isHidden()
+	{
+		return false;
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "对未交手目标首次攻击总伤害 " + ::MSU.Text.colorPositive("+30%") + "（目标本回合未行动时 " + ::MSU.Text.colorPositive("+50%") + "）" });
+		return ret;
 	}
 
 	function getBonus( _targetEntity )

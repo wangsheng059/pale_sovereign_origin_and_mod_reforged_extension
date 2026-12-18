@@ -189,8 +189,27 @@ S.randomNamed <- function( _list )
     return _list.len() == 0 ? null : _list[::Math.rand(0, _list.len() - 1)];
 };
 
+// Pale Sovereign disables vanilla ambition.battle_standard in favor of ambition.ps_pale_banner,
+// so sync battle_standard's done state once pale_banner is complete to unlock vanilla downstream
+// ambitions (most notably ambition.make_nobles_aware for Noble House contracts).
+S.syncVanillaBannerPrerequisite <- function()
+{
+    if (!this.isActive() || !this.ambitionDone("pale_banner"))
+        return;
+    if (!("Ambitions" in ::World) || ::World.Ambitions == null)
+        return;
+    try
+    {
+        local std = ::World.Ambitions.getAmbition("ambition.battle_standard");
+        if (std != null && !std.isDone())
+            std.setDone(true);
+    }
+    catch (e) {}
+};
+
 S.deliverAmbitionItems <- function()
 {
+    this.syncVanillaBannerPrerequisite();
     local stash = ::World.Assets.getStash();
     foreach (path in this.rewardPaths())
     {
@@ -243,6 +262,7 @@ S.rewardAmbition <- function( _ambition, _key )
             break;
         case "pale_banner":
             this.pendingItem("tools/pale_battle_standard");
+            this.syncVanillaBannerPrerequisite();
             this.amReward(_ambition, "获得苍白战旗");
             break;
         case "first_soul_theft":
@@ -335,6 +355,35 @@ S.Mod.hook("scripts/ambitions/ambitions/battle_standard_ambition", function(q)
             this.m.Score = 0;
         else
             __original();
+    };
+});
+
+// Allow ambition.make_nobles_aware (unlocking Noble House contracts) in Pale Sovereign even though
+// vanilla battle_standard_ambition is disabled in favor of ambition.ps_pale_banner.
+S.Mod.hook("scripts/ambitions/ambitions/make_nobles_aware_ambition", function(q)
+{
+    q.onUpdateScore = @(__original) function()
+    {
+        if (!S.isActive() || this.isDone())
+            return __original();
+        S.syncVanillaBannerPrerequisite();
+        local std = null;
+        local tempSet = false;
+        try
+        {
+            std = ::World.Ambitions.getAmbition("ambition.battle_standard");
+            if (std != null && !std.isDone() && (S.ambitionDone("pale_banner") || ::World.Ambitions.getDone() >= 1))
+            {
+                std.setDone(true);
+                tempSet = !S.ambitionDone("pale_banner");
+            }
+        }
+        catch (e) {}
+        __original();
+        if (tempSet && std != null)
+        {
+            try { std.setDone(false); } catch (e2) {}
+        }
     };
 });
 

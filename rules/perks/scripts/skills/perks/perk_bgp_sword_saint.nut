@@ -11,9 +11,37 @@ this.perk_bgp_sword_saint <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.SwordSaint;
 		this.m.Description = ::BGP.PerkDescriptions.SwordSaint;
 		this.m.Icon = "ui/perks/perk_bgp_sword_saint.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
 		this.m.InjuriesBefore = {};
+	}
+
+	function isWieldingSword()
+	{
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor == null || ::MSU.isNull(actor) || ::MSU.isEqual(actor, ::MSU.getDummyPlayer()))
+			return false;
+		local w = actor.getMainhandItem();
+		if (w == null)
+			return false;
+		try { return w.isWeaponType(::Const.Items.WeaponType.Sword); } catch (eW) { return false; }
+	}
+
+	function isHidden()
+	{
+		return !this.isWieldingSword();
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		if (this.isWieldingSword())
+		{
+			ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "剑类近战攻击无视目标盾牌近防与一半盾墙近防" });
+			ret.push({ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "对动摇及以下士气目标造成的总伤害 " + ::MSU.Text.colorPositive("+20%") });
+		}
+		return ret;
 	}
 
 	// 盾牌提供的近战防御：无视；盾墙额外的那份按一半算（即再补回一半）

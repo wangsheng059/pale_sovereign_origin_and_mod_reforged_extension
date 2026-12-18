@@ -8,8 +8,28 @@ this.perk_bgp_arena_veteran <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.ArenaVeteran;
 		this.m.Description = ::BGP.PerkDescriptions.ArenaVeteran;
 		this.m.Icon = "ui/perks/perk_bgp_arena_veteran.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
+	}
+
+	function isHidden()
+	{
+		return false;
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor != null && !::MSU.isNull(actor) && !::MSU.isEqual(actor, ::MSU.getDummyPlayer()))
+		{
+			ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "免疫敌方围攻命中加成" });
+			local adj = ::BGP.isInBattle() ? this.countAdjacentEnemies() : 0;
+			if (adj > 0)
+				ret.push({ id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "相邻敌人 " + adj + " 名：被攻击时近战防御 " + ::MSU.Text.colorPositive("+" + (adj * this.m.DefensePerEnemy)) });
+		}
+		return ret;
 	}
 
 	function countAdjacentEnemies()

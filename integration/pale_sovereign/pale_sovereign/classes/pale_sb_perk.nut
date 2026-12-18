@@ -16,18 +16,98 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
         this.m.Description = def.Description;
         this.m.Icon = def.Icon + ".png";
         this.m.IconDisabled = def.Icon + "_sw.png";
-        this.m.Type = ::Const.SkillType.Perk;
+        this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
         this.m.Order = ::Const.SkillOrder.Perk;
         this.m.IsActive = false;
         this.m.IsStacking = false;
         this.m.IsHidden = false;
     }
 
+    function countAdjacentFriendlyUndead()
+    {
+        local actor = null;
+        try { actor = this.getActor(); } catch (e) { actor = null; }
+        if (actor == null || ::MSU.isNull(actor) || !::Tactical.isActive() || !actor.isPlacedOnMap())
+            return 0;
+        local tile = actor.getTile();
+        local count = 0;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!tile.hasNextTile(d))
+                continue;
+            local next = tile.getNextTile(d);
+            if (!next.IsOccupiedByActor)
+                continue;
+            local other = next.getEntity();
+            if (other != null && other.isAlive() && other.isAlliedWith(actor) && other.getFlags().has("undead"))
+                ++count;
+        }
+        return ::Math.min(4, count);
+    }
+
+    function isHidden()
+    {
+        switch (this.m.PaleKey)
+        {
+            case "barrow_lord":
+            case "blood_thirst":
+            case "necro_attune":
+                return false;
+            case "blood_feast":
+                return this.m.Stacks <= 0;
+            case "death_ride":
+                return this.m.Used;
+            case "eternal_legion":
+                return this.countAdjacentFriendlyUndead() <= 0;
+            case "night_walker":
+                return !(::PaleSovereign.Battle != null && ::PaleSovereign.Battle.Night);
+            default:
+                return true;
+        }
+    }
+
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        if (this.m.PaleKey == "blood_feast" && this.m.Stacks > 0)
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "本场已叠加 " + this.m.Stacks + " 层：伤害 +" + (this.m.Stacks * 5) + "%，主动值 +" + (this.m.Stacks * 20) });
+        local actor = null;
+        try { actor = this.getActor(); } catch (e) { actor = null; }
+        local isRealActor = actor != null && !::MSU.isNull(actor) && !::MSU.isEqual(actor, ::MSU.getDummyPlayer());
+        switch (this.m.PaleKey)
+        {
+            case "blood_feast":
+                if (this.m.Stacks > 0)
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "本场已叠加 " + this.m.Stacks + " 层：伤害 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 5) + "%") + "，主动值 " + ::MSU.Text.colorPositive("+" + (this.m.Stacks * 20)) });
+                break;
+            case "barrow_lord":
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合开始恢复 " + ::MSU.Text.colorPositive("+25") + " 点生命" });
+                if (isRealActor)
+                {
+                    local lost = 1.0 - actor.getHitpoints().tofloat() / ::Math.max(1, actor.getHitpointsMax());
+                    local pct = 10 * ::Math.floor(::Math.maxf(0.0, lost) * 10.0);
+                    if (pct > 0)
+                        ret.push({ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "当前生命缺失：造成的伤害 " + ::MSU.Text.colorPositive("+" + pct + "%") });
+                }
+                break;
+            case "eternal_legion":
+                local adj = this.countAdjacentFriendlyUndead();
+                if (adj > 0)
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "相邻友方亡灵 " + adj + " 名：受到的伤害 " + ::MSU.Text.colorPositive("-" + (adj * 8) + "%") });
+                break;
+            case "death_ride":
+                if (!this.m.Used)
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = ::MSU.Text.colorPositive("冲阵就绪") + "：本场第一次攻击伤害 +30%，命中降目标士气一级" });
+                break;
+            case "night_walker":
+                if (::PaleSovereign.Battle != null && ::PaleSovereign.Battle.Night)
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/initiative.png", text = "夜战加成：主动值 " + ::MSU.Text.colorPositive("+20") });
+                break;
+            case "blood_thirst":
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "攻击造成生命伤害时恢复 " + ::MSU.Text.colorPositive("35%") + " 生命" });
+                break;
+            case "necro_attune":
+                ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "在场光环：「复活死者」唤起的亡灵生命上限 " + ::MSU.Text.colorPositive("+10") });
+                break;
+        }
         return ret;
     }
 

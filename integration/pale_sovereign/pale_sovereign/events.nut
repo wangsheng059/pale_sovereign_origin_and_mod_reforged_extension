@@ -206,7 +206,7 @@ S.worldEvent <- function()
         return;
     if (this.oath() == this.Oath.Champion && this.canSmith() && this.nearTown(1, true) != null)
         this.openEvent("smith");
-    else if (!day && this.oath() == this.Oath.Champion && this.canCrown() && this.get("CrownDeferred") == 0)
+    else if (!day && this.canCrown() && this.get("CrownDeferred") == 0)
         this.openEvent("crown");
 };
 
@@ -277,12 +277,12 @@ S.campStory <- function()
         return "camp";
 
     local site = this.localSite(0, true);
+    if (this.canCrown() && (this.get("CrownDeferred") == 0 || this.localSite(1, true) != null))
+        return "crown";
     if (oath == this.Oath.Champion)
     {
         if (this.get("LostChampion") != 0 && this.get("EmptyCoffin") == 0 && pet == null && this.reservePet() == null)
             return "empty";
-        if (this.canCrown() && (this.get("CrownDeferred") == 0 || this.localSite(1, true) != null))
-            return "crown";
         if (this.canSmith())
             return "smith";
     }
@@ -425,6 +425,12 @@ S.campPanel <- function( _event, _screen )
             + "\n候补　" + (reserve == null ? "无" : reserve.m.Name)
             + "\n荒坟守卫并肩胜仗　" + this.get("GuardWins") + " / " + S.GuardWinsNeeded;
     }
+    else if (pet != null)
+    {
+        _screen.Text += "\n出战　" + pet.m.Name;
+        if (pet.m.PaleID == this.get("StarterID") && this.petGet(pet, "Promoted") == 0)
+            _screen.Text += "\n荒坟守卫并肩胜仗　" + this.get("GuardWins") + " / " + S.GuardWinsNeeded;
+    }
 
     if (this.castleHere() != null)
         this.option(_screen, "踏入古堡工事", @() "@castle");
@@ -461,25 +467,25 @@ S.campPanel <- function( _event, _screen )
                 });
             }
         }
-        if (pet != null && pet.m.PaleID == this.get("StarterID") && this.get("GuardWins") >= S.GuardWinsNeeded && this.petGet(pet, "Promoted") == 0 && jade >= 2)
-            this.option(_screen, "用 2 枚古代魂玉将荒坟守卫晋升为尸妖王", function()
-            {
-                if (S.countItems("misc.pale_jade") < 2)
-                    return null;
-                for (local i = 0; i < 2; ++i)
-                    S.removeMaterial("jade");
-                S.promoteGuard(pet);
-                return "导师将两枚魂玉依次推入守卫的胸腔。碧光沿着肋骨爬满全身，它稳稳立起长矛，向你致礼。\n\n（晋升为尸妖王：基础生命 150、决心 150、主动值 150、近战技能 80、近战防御 20，之前的成长保留；获得【号令亡魂】【冢王威压】和换位，在场时导师每回合首次受击生命与护甲伤害各 −20，并免疫爆头额外伤害与击退、抓取）";
-            });
-        if (this.get("BannerReward") != 0 && pet != null && pet.m.PaleID == this.get("StarterID"))
-            this.option(_screen, "授予荒坟守卫第三面残旗", function()
-            {
-                S.set("BannerReward", 0);
-                S.petSet(pet, "Species.4", 1);
-                S.setPetTitle(pet, "执旗者");
-                return "卫士将残旗系在矛杆上，眼中的魂火骤然明亮了几分。\n\n（获得专属称号与【护驾遗志】：每战首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半）";
-            });
     }
+    if (pet != null && pet.m.PaleID == this.get("StarterID") && this.get("GuardWins") >= S.GuardWinsNeeded && this.petGet(pet, "Promoted") == 0 && jade >= 2)
+        this.option(_screen, "用 2 枚古代魂玉将荒坟守卫晋升为尸妖王", function()
+        {
+            if (S.countItems("misc.pale_jade") < 2)
+                return null;
+            for (local i = 0; i < 2; ++i)
+                S.removeMaterial("jade");
+            S.promoteGuard(pet);
+            return "导师将两枚魂玉依次推入守卫的胸腔。碧光沿着肋骨爬满全身，它稳稳立起长矛，向你致礼。\n\n（晋升为尸妖王：基础生命 150、决心 150、主动值 150、近战技能 80、近战防御 20，之前的成长保留；获得【号令亡魂】【冢王威压】和换位，在场时导师每回合首次受击生命与护甲伤害各 −20，并免疫爆头额外伤害与击退、抓取）";
+        });
+    if (this.get("BannerReward") != 0 && pet != null && pet.m.PaleID == this.get("StarterID"))
+        this.option(_screen, "授予荒坟守卫第三面残旗", function()
+        {
+            S.set("BannerReward", 0);
+            S.petSet(pet, "Species.4", 1);
+            S.setPetTitle(pet, "执旗者");
+            return "卫士将残旗系在矛杆上，眼中的魂火骤然明亮了几分。\n\n（获得专属称号与【护驾遗志】：每战首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半）";
+        });
     if (oath == this.Oath.Champion && this.undead().len() > 0)
         this.option(_screen, "常驻亡灵升阶 · 重铸形骸", function() { _event.m.TierPage = 0; return "@tier_roster"; });
     if (site != null && oath != this.Oath.None)
@@ -633,7 +639,7 @@ S.renderEvent <- function( _event, _screen )
                 title = "天灾之誓";
                 art = "oath_scourge";
                 _screen.Text = "你把法杖插进营地边的冻土，对着荒野里看不见尽头的黑暗低声立誓。没有勇士，没有王座，也不需要谁来替你挡刀——你要的是数量，是潮水，是让每一片战场都在你身后重新站起来的死者。\n\n誓词出口时，四周的风忽然停了。盗墓贼放下铲子，不安地望向远处的坟岗；马车里的盐封裹尸布轻轻鼓动，像是底下有什么东西翻了个身。你知道，从这一夜起，你走过的每一处战场都会成为你的兵源，而另一条路已经永远关上了门。"
-                    + "\n\n（立下【亡灵天灾】誓约，另一条路线的独有特技永久封闭，亡灵法术精通与亡灵法术大师仍可学习。名册上限 " + ::World.Assets.getBrothersMax() + " 人、每场部署 " + ::World.Assets.getBrothersMaxInCombat() + " 人；全队可投掷防腐尸骸作尸弹；常驻亡灵数量只受名册限制（不可升阶）；古代魂玉可册封魂玉统领、为锁魂者破限，营地可炼化 7 级以上常驻亡灵换取魂玉；学会第 6 阶路线特技后，初生骷髅法杖将蜕变为千魂法杖。）";
+                    + "\n\n（立下【亡灵天灾】誓约，另一条路线的独有特技永久封闭，亡灵法术精通与亡灵法术大师仍可学习。名册上限 " + ::World.Assets.getBrothersMax() + " 人、每场部署 " + ::World.Assets.getBrothersMaxInCombat() + " 人；全队可投掷防腐尸骸作尸弹；常驻亡灵数量只受名册限制（不可升阶）；古代魂玉可册封魂玉统领、为锁魂者破限、晋升荒坟守卫，营地可炼化 7 级以上常驻亡灵换取魂玉；学会第 6 阶路线特技后，初生骷髅法杖将蜕变为千魂法杖。）";
                 this.option(_screen, "“让死者涨潮。”", @() null);
             }
             break;

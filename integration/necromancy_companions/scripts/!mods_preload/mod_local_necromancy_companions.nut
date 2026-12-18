@@ -1,6 +1,6 @@
 ::LocalNecroAC <- ::Hooks.register("mod_local_necromancy_companions", "1.6.5", "死灵法师 × 配件兄弟");
 ::LocalNecroAC.require("mod_local_rules");
-::LocalNecroAC.queue([">mod_local_rules", ">mod_AC"], function()
+::LocalNecroAC.queue([">mod_reforged", ">mod_local_rules", ">mod_AC", ">mod_ac_ph_compat"], function()
 {
 	if (!::Hooks.hasMod("mod_AC"))
 		return;

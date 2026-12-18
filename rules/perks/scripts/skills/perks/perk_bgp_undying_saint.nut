@@ -11,8 +11,29 @@ this.perk_bgp_undying_saint <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.UndyingSaint;
 		this.m.Description = ::BGP.PerkDescriptions.UndyingSaint;
 		this.m.Icon = "ui/perks/perk_bgp_undying_saint.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
+	}
+
+	function isHidden()
+	{
+		return false;
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor != null && !::MSU.isNull(actor) && !::MSU.isEqual(actor, ::MSU.getDummyPlayer()))
+		{
+			local brav = 0;
+			try { brav = actor.getCurrentProperties().getBravery(); } catch (eB) { brav = 0; }
+			local pct = ::Math.round(this.getReduction() * 1000.0) / 10.0;
+			ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "受到的所有伤害降低 " + ::MSU.Text.colorPositive(pct + "%") + "（当前决心 " + brav + "）" });
+			ret.push({ id = 11, type = "text", icon = this.m.IsSpent ? "ui/tooltips/warning.png" : "ui/icons/health.png", text = this.m.IsSpent ? ::MSU.Text.colorNegative("本场绝境免死已触发") : ::MSU.Text.colorPositive("绝境免死就绪") + "：致命伤保留 1 点生命并进入誓言狂怒" });
+		}
+		return ret;
 	}
 
 	function getReduction()

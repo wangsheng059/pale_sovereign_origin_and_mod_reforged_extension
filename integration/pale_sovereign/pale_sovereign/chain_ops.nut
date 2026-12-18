@@ -228,9 +228,9 @@ local releaseItemChain = ::BGP.NecroPet.releaseItem;
 
 // ---------------- 锁魂召返 ----------------
 S.RecallCost <- { Chain = 1, Reserve = 4 };
-S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript"];
+S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript", "PerkTree", "LearnedPerks", "PerkPoints", "PerkPointsSpent"];
 S.RecallStatKeys <- ["Hitpoints", "Stamina", "Bravery", "Initiative", "MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense", "ActionPoints"];
-S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3"];
+S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3", "mpt_veteran_points"];
 
 S.canRecall <- function( _bro )
 {
@@ -285,6 +285,56 @@ S.snapshotBro <- function( _bro )
             try { legacyScript = ::IO.scriptFilenameByHash(skill.ClassNameHash); break; } catch (e) {}
         }
     }
+    local perkTreeStr = "";
+    try
+    {
+        local tree = _bro.getPerkTree();
+        if (tree != null)
+        {
+            local groupIDs = [];
+            try
+            {
+                if ("m" in tree && "PerkGroupIDs" in tree.m && tree.m.PerkGroupIDs != null)
+                    foreach (pgID in tree.m.PerkGroupIDs)
+                        if (pgID != "" && groupIDs.find(pgID) == null)
+                            groupIDs.push(pgID);
+            }
+            catch (eG0) {}
+            try
+            {
+                foreach (pgID in tree.getPerkGroups())
+                    if (pgID != "" && groupIDs.find(pgID) == null)
+                        groupIDs.push(pgID);
+            }
+            catch (eG1) {}
+            local groupStr = this.joinList(groupIDs, ",");
+            local tpl = tree.toTemplate();
+            local rowStrs = [];
+            foreach (row in tpl)
+                rowStrs.push(this.joinList(row, ","));
+            perkTreeStr = groupStr + "#" + this.joinList(rowStrs, "|");
+        }
+    }
+    catch (eTree) { perkTreeStr = ""; }
+    local learnedPerks = [];
+    try
+    {
+        foreach (skill in _bro.getSkills().m.Skills)
+        {
+            if (skill == null || skill.isGarbage() || !skill.isType(::Const.SkillType.Perk) || !::MSU.isNull(skill.getItem()))
+                continue;
+            if (("PaleTierSkill" in skill.m) && skill.m.PaleTierSkill)
+                continue;
+            local script = "";
+            try { script = ::IO.scriptFilenameByHash(skill.ClassNameHash); } catch (eSc) { script = ""; }
+            if (script == "")
+                continue;
+            local refFlag = "1";
+            try { refFlag = skill.m.IsRefundable ? "1" : "0"; } catch (eRef) { refFlag = "1"; }
+            learnedPerks.push(script + ":" + refFlag);
+        }
+    }
+    catch (eLP) {}
     return {
         Name = _bro.getName(), Title = _bro.getTitle(), Background = background,
         Kind = _bro.getFlags().has("PaleUndeadKind") ? _bro.getFlags().get("PaleUndeadKind") : "skeleton",
@@ -292,7 +342,11 @@ S.snapshotBro <- function( _bro )
         Talents = this.joinList(_bro.getTalents()), Flags = this.joinList(flags, ";"), Kills = kills,
         Soulbound = this.isSoulbound(_bro) ? "1" : "", ExtraPerks = extraPerks,
         ChampionRacial = _bro.getSkills().hasSkill("racial.champion") ? "1" : "",
-        LegacyScript = legacyScript
+        LegacyScript = legacyScript,
+        PerkTree = perkTreeStr,
+        LearnedPerks = this.joinList(learnedPerks, ";"),
+        PerkPoints = "" + _bro.m.PerkPoints,
+        PerkPointsSpent = "" + _bro.m.PerkPointsSpent
     };
 };
 
@@ -406,11 +460,105 @@ S.rebuildUndead <- function( _rec )
     bro.m.Attributes = [];
     bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
     local bg = bro.getBackground();
-    local tree = bg.createPerkTreeBlueprint();
-    tree.setActor(bro);
-    bro.m.PerkTree = tree;
-    tree.build();
+    local savedTreeStr = ("PerkTree" in _rec && typeof _rec.PerkTree == "string") ? _rec.PerkTree : "";
+    local restoredTree = false;
+    if (savedTreeStr != "")
+    {
+        try
+        {
+            local sep = savedTreeStr.find("#");
+            local groupPart = sep != null ? savedTreeStr.slice(0, sep) : "";
+            local rowsPart = sep != null ? savedTreeStr.slice(sep + 1) : savedTreeStr;
+            local tree = ::new(::DynamicPerks.Class.PerkTree);
+            tree.setActor(bro);
+            bro.m.PerkTree = tree;
+            if (rowsPart != "")
+            {
+                local rowStrs = [];
+                local cursor = 0;
+                while (cursor <= rowsPart.len())
+                {
+                    local bar = rowsPart.find("|", cursor);
+                    rowStrs.push(bar != null ? rowsPart.slice(cursor, bar) : rowsPart.slice(cursor));
+                    if (bar == null)
+                        break;
+                    cursor = bar + 1;
+                }
+                if ("m" in tree && "Tree" in tree.m)
+                    while (tree.m.Tree.len() < rowStrs.len())
+                        tree.m.Tree.push([]);
+                foreach (rowIdx, rowStr in rowStrs)
+                {
+                    foreach (perkID in this.splitList(rowStr, ","))
+                    {
+                        if (perkID != "" && !tree.hasPerk(perkID) && ::Const.Perks.findById(perkID) != null)
+                            tree.addPerk(perkID, rowIdx + 1, true);
+                    }
+                }
+            }
+            foreach (pgID in this.splitList(groupPart, ","))
+            {
+                if (pgID != "" && ::DynamicPerks.PerkGroups.findById(pgID) != null && !tree.hasPerkGroup(pgID))
+                {
+                    if ("m" in tree && "PerkGroupIDs" in tree.m)
+                    {
+                        if (tree.m.PerkGroupIDs.find(pgID) == null)
+                            tree.m.PerkGroupIDs.push(pgID);
+                    }
+                    else
+                    {
+                        tree.addPerkGroup(pgID);
+                    }
+                }
+            }
+            restoredTree = tree.getTree().len() > 0;
+        }
+        catch (eRestTree)
+        {
+            restoredTree = false;
+        }
+    }
+    if (!restoredTree)
+    {
+        local tree = bg.createPerkTreeBlueprint();
+        tree.setActor(bro);
+        bro.m.PerkTree = tree;
+        tree.build();
+    }
     bro.resetPerkTier();
+    local hasSavedPerkMeta = ("LearnedPerks" in _rec && typeof _rec.LearnedPerks == "string" && _rec.LearnedPerks != "")
+        || ("PerkPoints" in _rec && ((typeof _rec.PerkPoints == "string" && _rec.PerkPoints != "") || typeof _rec.PerkPoints == "integer"));
+    if (hasSavedPerkMeta)
+    {
+        local savedLP = ("LearnedPerks" in _rec && typeof _rec.LearnedPerks == "string") ? _rec.LearnedPerks : "";
+        foreach (entry in this.splitList(savedLP, ";"))
+        {
+            local colon = entry.find(":");
+            local scriptPath = colon != null ? entry.slice(0, colon) : entry;
+            local refStr = colon != null ? entry.slice(colon + 1) : "1";
+            if (scriptPath == "")
+                continue;
+            try
+            {
+                local pSkill = ::new(scriptPath);
+                if (!skills.hasSkill(pSkill.getID()))
+                {
+                    try { pSkill.m.IsRefundable = (refStr != "0"); } catch (eR) {}
+                    skills.add(pSkill);
+                }
+            }
+            catch (eAddP) {}
+        }
+        try
+        {
+            if ("PerkPoints" in _rec && _rec.PerkPoints != "")
+                bro.m.PerkPoints = typeof _rec.PerkPoints == "integer" ? _rec.PerkPoints : _rec.PerkPoints.tointeger();
+            if ("PerkPointsSpent" in _rec && _rec.PerkPointsSpent != "")
+                bro.m.PerkPointsSpent = typeof _rec.PerkPointsSpent == "integer" ? _rec.PerkPointsSpent : _rec.PerkPointsSpent.tointeger();
+        }
+        catch (ePP) {}
+        bro.resetPerkTier();
+    }
     if (("ChampionRacial" in _rec && (_rec.ChampionRacial == "1" || _rec.ChampionRacial == 1)) || flags.has("PaleCaptiveChampion"))
     {
         if (!skills.hasSkill("racial.champion"))
@@ -484,7 +632,7 @@ S.recallPanel <- function( _event, _screen )
 {
     local list = this.pendingList("Recall");
     _screen.Text = "锁链还能够到那几缕没散尽的魂火。现在拘回来，它们能带着生前的一切回到队列里；等下一场仗开打，就来不及了。\n\n"
-        + "（每名消耗 " + this.RecallCost.Chain + " 条缚魂锁链、" + this.RecallCost.Reserve + " 点防腐尸骸。召返者以 10% 生命回到名册，保留等级、属性、特质与升阶，特技点重新分配，装备已遗失；附带【裂魂印记】，不能再次召返）\n" + this.resourceLine();
+        + "（每名消耗 " + this.RecallCost.Chain + " 条缚魂锁链、" + this.RecallCost.Reserve + " 点防腐尸骸。召返者以 10% 生命回到名册，保留等级、属性、特质、升阶、完整特技树（含已解锁的额外特技树）与已学特技，装备已遗失；附带【裂魂印记】，不能再次召返）\n" + this.resourceLine();
     foreach (i, rec in list)
     {
         local index = i;

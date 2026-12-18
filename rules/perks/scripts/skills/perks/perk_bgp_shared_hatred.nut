@@ -10,8 +10,24 @@ this.perk_bgp_shared_hatred <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.SharedHatred;
 		this.m.Description = ::BGP.PerkDescriptions.SharedHatred;
 		this.m.Icon = "ui/perks/perk_bgp_shared_hatred.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
+	}
+
+	function isHidden()
+	{
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor == null || ::MSU.isNull(actor) || !::BGP.isInBattle())
+			return true;
+		return !::BGP.hasOwnPetAdjacent(actor);
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "与己方宠物相邻：受到的所有伤害 " + ::MSU.Text.colorPositive("-20%") });
+		return ret;
 	}
 
 	function onCombatStarted()

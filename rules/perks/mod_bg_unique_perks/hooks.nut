@@ -641,3 +641,82 @@ foreach (entry in [
 
 	::logInfo("[BGP] Installed Reforged Virtual schedule/teleport arity guards in AfterHooks.");
 };
+
+// Expose third-party passive stat-granting perks that lack SkillType.StatusEffect on the character panel bar.
+try
+{
+	if (::Hooks.hasMod("mod_bp_augmenteds") || ::Hooks.hasMod("mod_black_pyramid") || ::Hooks.hasMod("black_pyramid"))
+	{
+		::BGP.HooksMod.hook("scripts/skills/perks/perk_bp_aug_quick", function(q)
+		{
+			q.create = @(__original) function()
+			{
+				__original();
+				this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
+			};
+			q.isHidden <- function()
+			{
+				return false;
+			};
+			q.getTooltip <- function()
+			{
+				local ret = this.skill.getTooltip();
+				ret.push({ id = 10, type = "text", icon = "ui/icons/initiative.png", text = "主动值上限 " + ::MSU.Text.colorPositive("+10%") });
+				return ret;
+			};
+		});
+
+		::BGP.HooksMod.hook("scripts/skills/perks/perk_bp_aug_qi_energy", function(q)
+		{
+			q.create = @(__original) function()
+			{
+				__original();
+				this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
+			};
+			q.isHidden <- function()
+			{
+				local c = this.getContainer();
+				if (c == null)
+					return true;
+				return !c.hasSkill("effects.bp_aug.monk_stance");
+			};
+		});
+	}
+}
+catch (eBP) {}
+
+try
+{
+	if (::Hooks.hasMod("mod_druid"))
+	{
+		::BGP.HooksMod.hook("scripts/skills/perks/perk_druid_beastform", function(q)
+		{
+			q.create = @(__original) function()
+			{
+				__original();
+				this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
+			};
+			q.isHidden <- function()
+			{
+				return false;
+			};
+			q.getTooltip <- function()
+			{
+				local ret = this.skill.getTooltip();
+				try
+				{
+					local B = ::Const.Druid.Beastform;
+					local hpPct = ::Math.round((B.HitpointsMult - 1.0) * 100);
+					local msPct = ::Math.round((B.MeleeSkillMult - 1.0) * 100);
+					local mdPct = ::Math.round((B.MeleeDefenseMult - 1.0) * 100);
+					ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "生命值 " + ::MSU.Text.colorPositive("+" + hpPct + "%") });
+					ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能 " + ::MSU.Text.colorPositive("+" + msPct + "%") });
+					ret.push({ id = 12, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 " + ::MSU.Text.colorPositive("+" + mdPct + "%") });
+				}
+				catch (eD) {}
+				return ret;
+			};
+		});
+	}
+}
+catch (eDr) {}

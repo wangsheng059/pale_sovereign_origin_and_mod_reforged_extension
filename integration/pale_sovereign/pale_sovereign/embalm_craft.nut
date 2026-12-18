@@ -8,7 +8,7 @@ S.GraftLimit <- 2;
 S.limbCost <- @() ::Math.max(2, this.LimbCost - this.anatomistDiscount());
 S.graftCost <- @() ::Math.max(2, this.GraftCost - this.anatomistDiscount());
 S.anatomistDiscount <- @() 0;
-S.EmbalmPageSize <- 10;
+S.EmbalmPageSize <- 9;
 S.EmbalmPage <- 0;
 S.EmbalmUnit <- 0;
 

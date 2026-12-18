@@ -229,4 +229,99 @@ if (::BGP.HasAC)
 			}
 		};
 	});
+
+	// Carrying any beast or undead pet reduces owner's max fatigue by 10 (excludes Tome of Reanimation spellbook).
+	::BGP.NecroPet.PetStaminaPenalty <- -10;
+	::BGP.NecroPet.isTaxedPetAccessory <- function( _item )
+	{
+		if (_item == null)
+			return false;
+		try
+		{
+			if (("Type" in _item.m) && _item.m.Type != null
+				&& ("Companions" in ::Const) && ("TypeList" in ::Const.Companions)
+				&& ("TomeReanimation" in ::Const.Companions.TypeList)
+				&& _item.m.Type == ::Const.Companions.TypeList.TomeReanimation)
+				return false;
+		}
+		catch (e) {}
+		return true;
+	};
+
+	::LocalNecroAC.rawHookTree("scripts/items/accessory/accessory", function(p)
+	{
+		if (!("setEntity" in p))
+			return;
+		if ("BGP_PetStaminaApplied" in p.m)
+			return;
+		p.m.BGP_PetStaminaApplied <- true;
+
+		if ("create" in p)
+		{
+			local origCreate = p.create;
+			p.create <- function()
+			{
+				origCreate.call(this);
+				this.m.StaminaModifier = ::BGP.NecroPet.isTaxedPetAccessory(this) ? ::BGP.NecroPet.PetStaminaPenalty : 0;
+			};
+		}
+		if ("setType" in p)
+		{
+			local origSetType = p.setType;
+			p.setType <- function( _t )
+			{
+				origSetType.call(this, _t);
+				this.m.StaminaModifier = ::BGP.NecroPet.isTaxedPetAccessory(this) ? ::BGP.NecroPet.PetStaminaPenalty : 0;
+			};
+		}
+		if ("updateCompanion" in p)
+		{
+			local origUpdComp = p.updateCompanion;
+			p.updateCompanion <- function()
+			{
+				origUpdComp.call(this);
+				this.m.StaminaModifier = ::BGP.NecroPet.isTaxedPetAccessory(this) ? ::BGP.NecroPet.PetStaminaPenalty : 0;
+			};
+		}
+		p.getStaminaModifier <- function()
+		{
+			return ::BGP.NecroPet.isTaxedPetAccessory(this) ? ::BGP.NecroPet.PetStaminaPenalty : 0;
+		};
+	});
+
+	if ("AC" in ::getroottable() && ::AC != null && "buildCompanionItemTooltip" in ::AC)
+	{
+		local origBuildPetTooltip = ::AC.buildCompanionItemTooltip;
+		::AC.buildCompanionItemTooltip = function( _item )
+		{
+			local ret = origBuildPetTooltip(_item);
+			try
+			{
+				if (_item != null && _item.getStaminaModifier() < 0)
+				{
+					local hasFat = false;
+					foreach (row in ret)
+					{
+						if (typeof row == "table" && "icon" in row && row.icon == "ui/icons/fatigue.png" && "text" in row && row.text.find("疲劳") != null)
+						{
+							hasFat = true;
+							break;
+						}
+					}
+					if (!hasFat)
+					{
+						local insertAt = ::Math.min(5, ret.len());
+						ret.insert(insertAt, {
+							id = 15,
+							type = "text",
+							icon = "ui/icons/fatigue.png",
+							text = "疲劳值上限 " + ::MSU.Text.colorNegative("" + _item.getStaminaModifier())
+						});
+					}
+				}
+			}
+			catch (e) {}
+			return ret;
+		};
+	}
 }

@@ -129,15 +129,11 @@ S.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q
     {
         if (!S.isActive())
             return __original(_force);
+        // Clear only the town's hireable recruits roster (this.getID()); NEVER clear RosterSeed (getLocalRoster),
+        // which stores the player's garrisoned brothers in the Stronghold Roster tab.
         local roster = ::World.getRoster(this.getID());
         local seed = this.getFlags().get("RosterSeed");
-        if (typeof seed == "integer" && seed != this.getID())
-        {
-            local locals = ::World.getRoster(seed);
-            if (locals != null)
-                locals.clear();
-        }
-        if (roster != null)
+        if (roster != null && (typeof seed != "integer" || seed != this.getID()))
             roster.clear();
     };
 });

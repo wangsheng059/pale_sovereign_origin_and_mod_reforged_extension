@@ -19,7 +19,18 @@
 	ForceBeastmaster = false,
 	AddedRules = [],
 	BaseRules = [],
-	NameToClass = null
+	NameToClass = null,
+	CrusaderEntityNames = [
+		"苦修僧侣",
+		"圣战武僧",
+		"圣教执誓者",
+		"圣教猎巫人",
+		"猎巫人冠军",
+		"圣殿骑士",
+		"圣光裁决骑士",
+		"圣教牧师",
+		"大审判官"
+	]
 };
 
 ::HSC_BgExt.HooksMod <- ::Hooks.register(::HSC_BgExt.ID, ::HSC_BgExt.Version, ::HSC_BgExt.Name);
@@ -131,6 +142,97 @@
 	return _background;
 }
 
+// Helper for string replacement without modifying HSC core scripts.
+::HSC_BgExt.replaceOnce <- function( _str, _old, _new )
+{
+	if (_str == null || _old == null || _old == "") return _str;
+	local idx = _str.find(_old);
+	if (idx == null) return _str;
+	return _str.slice(0, idx) + _new + _str.slice(idx + _old.len());
+}
+
+::HSC_BgExt.isPaleCrusaderName <- function( _name )
+{
+	if (typeof _name != "string" || _name == "") return false;
+	if (this.CrusaderEntityNames.find(_name) != null) return true;
+	try
+	{
+		if (("PaleSovereign" in ::getroottable()) && ::PaleSovereign != null && ("CrusaderTitles" in ::PaleSovereign))
+		{
+			foreach (_, titleList in ::PaleSovereign.CrusaderTitles)
+			{
+				foreach (t in titleList)
+				{
+					if (t != "" && _name.find(t) != null)
+						return true;
+				}
+			}
+		}
+	}
+	catch (e) {}
+	return false;
+}
+
+::HSC_BgExt.isPaleCrusaderBrushes <- function( _brushes )
+{
+	if (_brushes == null || typeof _brushes != "table") return false;
+	return ("_pale_crusader" in _brushes) && _brushes["_pale_crusader"] == "1";
+}
+
+::HSC_BgExt.isPaleCrusaderEntry <- function( _entry )
+{
+	if (_entry == null || typeof _entry != "table") return false;
+	try
+	{
+		if (("PaleCrusader" in _entry) && _entry.PaleCrusader == true) return true;
+		if (("ClassName" in _entry) && typeof _entry.ClassName == "string" && _entry.ClassName.find("pale_crusader_") != null) return true;
+		if (("Brushes" in _entry) && this.isPaleCrusaderBrushes(_entry.Brushes)) return true;
+		if (("BackgroundName" in _entry) && this.isPaleCrusaderName(_entry.BackgroundName)) return true;
+	}
+	catch (e) {}
+	return false;
+}
+
+::HSC_BgExt.isPaleCrusaderCaptive <- function( _item )
+{
+	if (_item == null) return false;
+	try
+	{
+		if (this.isPaleCrusaderBrushes(_item.m.HSC_Brushes)) return true;
+		if (this.isPaleCrusaderName(_item.m.HSC_BackgroundName)) return true;
+	}
+	catch (e) {}
+	return false;
+}
+
+::HSC_BgExt.isPaleCrusaderActor <- function( _actor )
+{
+	if (_actor == null || ::MSU.isNull(_actor)) return false;
+	try
+	{
+		if ("ClassName" in _actor && typeof _actor.ClassName == "string" && _actor.ClassName.find("pale_crusader_") != null)
+			return true;
+	}
+	catch (e) {}
+	try
+	{
+		if (("PaleSovereign" in ::getroottable()) && ::PaleSovereign != null && ("isCrusaderActor" in ::PaleSovereign) && ::PaleSovereign.isCrusaderActor(_actor))
+			return true;
+	}
+	catch (e2) {}
+	return false;
+}
+
+::HSC_BgExt.isPaleSovereignActive <- function()
+{
+	try
+	{
+		return ("PaleSovereign" in ::getroottable()) && ::PaleSovereign != null && ("isActive" in ::PaleSovereign) && ::PaleSovereign.isActive();
+	}
+	catch (e) {}
+	return false;
+}
+
 ::HSC_BgExt.HooksMod.queue([">hsc_human_slave_capture", ">mod_AC", ">mod_reforged", ">mod_local_rules"], function()
 {
 	// 配件兄弟的驯兽师不是单独的背景脚本：这里在新兄弟的驯犬师背景加入时改造成驯兽师（和配件兄弟在驯兽城镇招募的做法相同）
@@ -164,6 +266,43 @@
 				}
 			}
 			catch (e) {}
+		}
+
+		q.HSC_buildDescription = @(__original) function()
+		{
+			local desc = __original();
+			if (!::HSC_BgExt.isPaleCrusaderCaptive(this))
+				return desc;
+			if (this.HSC_isEN())
+			{
+				desc = ::HSC_BgExt.replaceOnce(desc, "\nLevel: ", "\nFaction: Purification Order (cannot be recruited as a living brother)\nLevel: ");
+				if (!::HSC_BgExt.isPaleSovereignActive())
+					desc = ::HSC_BgExt.replaceOnce(desc, "Double-click (or right-click) to recruit him into the company.", "A fanatic of the Purification Order who refuses to serve you — cannot be recruited into the company.");
+			}
+			else
+			{
+				desc = ::HSC_BgExt.replaceOnce(desc, "\n等级：", "\n阵营：净世圣廷（狂热信徒，不可招募为活人兄弟）\n等级：");
+				if (!::HSC_BgExt.isPaleSovereignActive())
+					desc = ::HSC_BgExt.replaceOnce(desc, "双击（或右键使用）可以将其招募为战团兄弟。", "净世圣廷的狂热信徒宁死不屈，无法招募为战团兄弟。");
+			}
+			return desc;
+		}
+
+		q.getTooltip = @(__original) function()
+		{
+			local ret = __original();
+			if (::HSC_BgExt.isPaleCrusaderCaptive(this) && !::HSC_BgExt.isPaleSovereignActive())
+			{
+				foreach (row in ret)
+				{
+					if ("id" in row && row.id == 65)
+						row.text = this.HSC_L(
+							"使用方式：净世圣廷俘虏宁死不屈，无法招募为兄弟（可在商店出售）。",
+							"How to use: Purification Order captives refuse to join your company (can still be sold in shops)."
+						);
+				}
+			}
+			return ret;
 		}
 	});
 });
@@ -239,6 +378,10 @@
 	local createBrother = H.createBrother;
 	H.createBrother = function( _entry, _level, _extraPerkPoints )
 	{
+		// Purification Order captives cannot be recruited as living brothers (also blocks FallbackToRosterIfStashFull).
+		if (::HSC_BgExt.isPaleCrusaderEntry(_entry))
+			return null;
+
 		try
 		{
 			local fixed = ::HSC_BgExt.fixStaleBackground(_entry.Background, _entry.BackgroundName);
@@ -286,7 +429,19 @@
 		return getNameEN.call(this, _background);
 	}
 
-	// 净世圣廷 3 位唯一传奇 Boss（带 PaleCrusaderBoss 旗标）免疫奴隶捕获
+	// Block living recruitment of Purification Order captives via recruitCaptive (zombie conversion in Pale Sovereign bypasses this).
+	if ("recruitCaptive" in H)
+	{
+		local baseRecruitCaptive = H.recruitCaptive;
+		H.recruitCaptive = function( _item )
+		{
+			if (::HSC_BgExt.isPaleCrusaderCaptive(_item))
+				return false;
+			return baseRecruitCaptive.call(this, _item);
+		};
+	}
+
+	// 净世圣廷 3 位唯一传奇 Boss（带 PaleCrusaderBoss 旗标）免疫奴隶捕获；其余净世圣廷俘虏写入 _pale_crusader 标记以禁止活人招募
 	if ("onActorDeath" in H)
 	{
 		local baseOnActorDeath = H.onActorDeath;
@@ -298,7 +453,23 @@
 					return;
 			}
 			catch (e) {}
-			return baseOnActorDeath.call(this, _victim, _killer);
+			local isCrusader = ::HSC_BgExt.isPaleCrusaderActor(_victim);
+			local prevLen = ("Pending" in this && this.Pending != null) ? this.Pending.len() : 0;
+			local ret = baseOnActorDeath.call(this, _victim, _killer);
+			if (isCrusader && ("Pending" in this) && this.Pending != null && this.Pending.len() > prevLen)
+			{
+				for (local i = prevLen; i < this.Pending.len(); ++i)
+				{
+					local e = this.Pending[i];
+					if (e == null || typeof e != "table")
+						continue;
+					e.PaleCrusader <- true;
+					if (!("Brushes" in e) || e.Brushes == null || typeof e.Brushes != "table")
+						e.Brushes <- {};
+					e.Brushes["_pale_crusader"] <- "1";
+				}
+			}
+			return ret;
 		};
 	}
 

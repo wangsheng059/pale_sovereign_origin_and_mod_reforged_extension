@@ -10,9 +10,31 @@ this.perk_bgp_armor_breaker <- ::inherit("scripts/skills/skill", {
 		this.m.Name = ::BGP.PerkNames.ArmorBreaker;
 		this.m.Description = ::BGP.PerkDescriptions.ArmorBreaker;
 		this.m.Icon = "ui/perks/perk_bgp_armor_breaker.png";
-		this.m.Type = ::Const.SkillType.Perk;
+		this.m.Type = ::Const.SkillType.Perk | ::Const.SkillType.StatusEffect;
 		this.m.Order = ::Const.SkillOrder.Perk;
 		this.m.ArmorBefore = {};
+	}
+
+	function isHidden()
+	{
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor == null || ::MSU.isNull(actor) || ::MSU.isEqual(actor, ::MSU.getDummyPlayer()))
+			return true;
+		return !this.isHeavyTwoHander();
+	}
+
+	function getTooltip()
+	{
+		local ret = this.skill.getTooltip();
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (actor != null && !::MSU.isNull(actor) && !::MSU.isEqual(actor, ::MSU.getDummyPlayer()) && this.isHeavyTwoHander())
+		{
+			ret.push({ id = 10, type = "text", icon = "ui/icons/armor_damage.png", text = "双手重兵生效：近战护甲伤害 " + ::MSU.Text.colorPositive("+20%") });
+			ret.push({ id = 11, type = "text", icon = "ui/icons/morale.png", text = "击碎目标头甲或身甲时触发 " + ::MSU.Text.colorNegative("" + this.m.MoraleDifficulty) + " 士气检定" });
+		}
+		return ret;
 	}
 
 	// 双手斧、双手锤、双手钉头锤、双手剑

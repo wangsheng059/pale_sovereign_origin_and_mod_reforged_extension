@@ -888,3 +888,150 @@ S.campPanel = function( _event, _screen )
         this.option(_screen, "炼化常驻亡灵 · 换取古代魂玉", @() "@refine");
     return campPanel.call(this, _event, _screen);
 };
+
+// ---------------------------------------------------------------------------
+// Deployed Soulbound mentor max-fatigue upkeep (-10 Max Fatigue per deployed Soulbound; reserve costs 0)
+// ---------------------------------------------------------------------------
+S.SoulboundFatigueCost <- 10;
+S._RefreshingChiefSoulbound <- false;
+
+S.countDeployedSoulbound <- function()
+{
+    if (!this.isActive())
+        return 0;
+    try
+    {
+        if (this.Battle != null && ::Tactical != null && ::Tactical.isActive())
+        {
+            if ("SoulboundDeployed" in this.Battle && this.Battle.SoulboundDeployed >= 0)
+                return this.Battle.SoulboundDeployed;
+            local placedCount = 0;
+            local formCount = 0;
+            local anyPlaced = false;
+            foreach (bro in ::World.getPlayerRoster().getAll())
+            {
+                if (bro == null || ::MSU.isNull(bro) || !bro.isAlive())
+                    continue;
+                local placed = false;
+                try { placed = bro.isPlacedOnMap(); } catch (eP) { placed = false; }
+                if (placed)
+                    anyPlaced = true;
+                if (!this.isSoulbound(bro))
+                    continue;
+                if (placed)
+                    ++placedCount;
+                local slot = -1;
+                try { slot = bro.getPlaceInFormation(); } catch (eS) { slot = -1; }
+                if (slot >= 0 && slot < 18)
+                    ++formCount;
+            }
+            return anyPlaced ? placedCount : formCount;
+        }
+        local roster = ::World.getPlayerRoster();
+        if (roster == null)
+            return 0;
+        local n = 0;
+        foreach (bro in roster.getAll())
+        {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || !this.isSoulbound(bro))
+                continue;
+            local slot = -1;
+            try { slot = bro.getPlaceInFormation(); } catch (eSlot) { slot = -1; }
+            if (slot >= 0 && slot < 18)
+                ++n;
+        }
+        return n;
+    }
+    catch (e)
+    {
+        return 0;
+    }
+};
+
+S.refreshChiefSoulboundPenalty <- function()
+{
+    if (this._RefreshingChiefSoulbound || !this.isActive())
+        return;
+    this._RefreshingChiefSoulbound = true;
+    try
+    {
+        local c = this.chief();
+        if (c != null && !::MSU.isNull(c) && c.isAlive())
+        {
+            local sk = c.getSkills();
+            if (sk != null && (!("IsUpdating" in sk.m) || !sk.m.IsUpdating))
+                sk.update();
+        }
+    }
+    catch (e) {}
+    this._RefreshingChiefSoulbound = false;
+};
+
+S.lockBattleSoulboundDeployed <- function()
+{
+    if (this.Battle == null || !this.isActive())
+        return;
+    if ("SoulboundDeployed" in this.Battle && this.Battle.SoulboundDeployed >= 0)
+        return;
+    local placedCount = 0;
+    local anyPlaced = false;
+    try
+    {
+        foreach (bro in ::World.getPlayerRoster().getAll())
+        {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive())
+                continue;
+            local placed = false;
+            try { placed = bro.isPlacedOnMap(); } catch (eP) { placed = false; }
+            if (placed)
+            {
+                anyPlaced = true;
+                if (this.isSoulbound(bro))
+                    ++placedCount;
+            }
+        }
+    }
+    catch (e) {}
+    if (anyPlaced)
+    {
+        this.Battle.SoulboundDeployed = placedCount;
+        this.refreshChiefSoulboundPenalty();
+    }
+};
+
+S.Mod.hook("scripts/entity/tactical/player", function(q)
+{
+    q.setPlaceInFormation = @(__original) function( _p )
+    {
+        local ret = __original(_p);
+        if (S.isActive() && S.isSoulbound(this))
+            S.refreshChiefSoulboundPenalty();
+        return ret;
+    };
+
+    q.onCombatStarted = @(__original) function()
+    {
+        local ret = __original();
+        if (S.Battle != null && S.isActive() && S.isChief(this))
+            S.lockBattleSoulboundDeployed();
+        return ret;
+    };
+
+    q.onTurnStart = @(__original) function()
+    {
+        if (S.Battle != null && S.isActive() && S.isChief(this) && ("SoulboundDeployed" in S.Battle) && S.Battle.SoulboundDeployed < 0)
+            S.lockBattleSoulboundDeployed();
+        return __original();
+    };
+});
+
+S.Mod.hook("scripts/states/world/asset_manager", function(q)
+{
+    q.updateFormation = @(__original) function( _update = false )
+    {
+        local ret = __original(_update);
+        if (S.isActive())
+            S.refreshChiefSoulboundPenalty();
+        return ret;
+    };
+});
