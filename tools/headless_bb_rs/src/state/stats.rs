@@ -282,7 +282,10 @@ impl FlatActor {
         if (self.effects & EFF_CHAMPION) == 0 {
             return 1.0;
         }
-        if self.base_mdef >= 20 || self.base_rdef >= 20 || (self.base_mdef >= 15 && self.base_rdef >= 15) {
+        let high_def = self.base_mdef >= 20 || self.base_rdef >= 20 || (self.base_mdef >= 15 && self.base_rdef >= 15);
+        if self.pale.oath_champ {
+            if high_def { 1.3225 } else { 1.15 }
+        } else if high_def {
             1.5625
         } else {
             1.25

@@ -25,6 +25,26 @@ S.BreakCost <- { Marrow = 2, Shell = 3, MarrowLimit = 5 };
 S.canBreakthrough <- @(_pet) this.isLich(_pet) || this.petGet(_pet, "Devours") >= 1;
 S.canJadeShell <- @(_pet) this.petGet(_pet, "Devours") >= 2 || this.isAscended();
 
+// One-time migration for legacy saves where Marrow Reforge wrote +20 HP per stack instead of +5 Stamina.
+S.migrateBreakthrough <- function( _pet )
+{
+    if (_pet == null || _pet.m.PaleID == 0)
+        return;
+    local marrow = this.petGet(_pet, "Breakthrough");
+    if (marrow <= 0)
+    {
+        if (this.petGet(_pet, "BreakthroughV2") == 0)
+            this.petSet(_pet, "BreakthroughV2", 1);
+        return;
+    }
+    if (this.petGet(_pet, "BreakthroughV2") != 0)
+        return;
+    this.petSet(_pet, "BreakthroughV2", 1);
+    _pet.m.Attributes.Hitpoints = ::Math.max(1, _pet.m.Attributes.Hitpoints - 20 * marrow);
+    _pet.m.Attributes.Stamina += 5 * marrow;
+    _pet.updateCompanion();
+};
+
 S.jadeChampionPanel <- function( _event, _screen )
 {
     local pet = this.mainPet();
@@ -34,6 +54,7 @@ S.jadeChampionPanel <- function( _event, _screen )
         _screen.Text = "先把勇士的棺椁装进导师的饰品栏。";
         return;
     }
+    this.migrateBreakthrough(pet);
     _screen.Text = "魂玉不再只是磨成粉抹进骨缝。把它刻进勇士的骨头，它会记住一种杀戮的方式；把它熔进骨髓，它会跨过生前的极限。\n\n"
         + pet.m.Name + "　铭刻 " + this.inscriptionCount(pet) + " / " + this.inscriptionCap()
         + "　玉髓重铸 " + this.petGet(pet, "Breakthrough") + " / " + this.BreakCost.MarrowLimit
@@ -61,16 +82,18 @@ S.jadeChampionPanel <- function( _event, _screen )
     {
         local marrow = this.petGet(pet, "Breakthrough");
         if (marrow < this.BreakCost.MarrowLimit && jade >= this.BreakCost.Marrow)
-            this.option(_screen, "一阶·玉髓重铸（" + marrow + " / 5）· 2 枚魂玉：生命 +20、伤害 +10%、行动点 +1", function()
+            this.option(_screen, "一阶·玉髓重铸（" + marrow + " / 5）· 2 枚魂玉：行动点 +1、疲劳值上限 +5", function()
             {
                 if (S.petGet(pet, "Breakthrough") >= S.BreakCost.MarrowLimit || S.countItems("misc.pale_jade") < S.BreakCost.Marrow)
                     return null;
                 for (local i = 0; i < S.BreakCost.Marrow; ++i)
                     S.removeMaterial("jade");
+                S.migrateBreakthrough(pet);
+                S.petSet(pet, "BreakthroughV2", 1);
                 S.petSet(pet, "Breakthrough", S.petGet(pet, "Breakthrough") + 1);
-                pet.m.Attributes.Hitpoints += 20;
+                pet.m.Attributes.Stamina += 5;
                 pet.updateCompanion();
-                return "两枚魂玉在铁钵里熔成碧色的浆，顺着骨缝灌进勇士的髓腔。它的骨头发出一阵低沉的鸣响。\n\n（永久生命 +20、伤害 +10%、行动点 +1，已重铸 " + S.petGet(pet, "Breakthrough") + " / 5 次）";
+                return "两枚魂玉在铁钵里熔成碧色的浆，顺着骨缝灌进勇士的髓腔。它的骨头发出一阵低沉的鸣响。\n\n（永久行动点 +1、疲劳值上限 +5，已重铸 " + S.petGet(pet, "Breakthrough") + " / 5 次）";
             });
         if (this.petGet(pet, "JadeShell") == 0)
         {
@@ -93,6 +116,7 @@ S.jadeChampionPanel <- function( _event, _screen )
 // 放出冠军时挂上铭刻与突破效果
 S.applyJadePet <- function( _pet, _entity )
 {
+    this.migrateBreakthrough(_pet);
     local skills = _entity.getSkills();
     local keys = this.InscriptionOrder.filter(@(_, key) S.petGet(_pet, "Inscribe." + key) != 0);
     if (keys.len() > 0 && !skills.hasSkill("effects.pale_inscription"))

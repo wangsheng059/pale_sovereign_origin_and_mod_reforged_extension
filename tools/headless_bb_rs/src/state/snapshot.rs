@@ -336,6 +336,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             }
             if (a.effects & EFF_CHAMPION) != 0 {
                 a.flags |= FL_HVT_ELITE;
+                if a_val["paleOathChamp"].as_bool().unwrap_or(false) || a.is_lich() {
+                    a.pale.oath_champ = true;
+                }
             }
 
             a.hp = a_val["hp"].as_i64().unwrap_or(60) as i16;

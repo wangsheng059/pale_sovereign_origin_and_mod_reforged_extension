@@ -559,6 +559,11 @@ fn parse_live_public_value_inner(
             if av.get("isHvt").and_then(|x| x.as_bool()).unwrap_or(false) { a.flags |= FL_HVT_ELITE; }
             if av.get("isGhost").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_GHOST_RACIAL; a.flags |= FL_HVT_CASTER; }
             if av.get("isChamp").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_CHAMPION; a.flags |= FL_HVT_ELITE; }
+            if av.get("paleOathChamp").and_then(|x| x.as_bool()).unwrap_or(false)
+                || (a.is_lich() && (a.effects & EFF_CHAMPION) != 0)
+            {
+                a.pale.oath_champ = true;
+            }
             if av.get("canRec").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_RECOVER; }
             if av.get("canInd").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INDOMITABLE; }
             if av.get("canAdr").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_ADRENALINE; }

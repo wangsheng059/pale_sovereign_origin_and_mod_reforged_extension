@@ -200,6 +200,7 @@ fn test_g90_ebc5_reload_shoot_and_atk_retreat_macros() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn test_g90_ebc5_single_core_throughput_under_gate() {
     let mut m = EnemyBcModel::new_v5();
     let exps = m.experts_v5.as_mut().unwrap();

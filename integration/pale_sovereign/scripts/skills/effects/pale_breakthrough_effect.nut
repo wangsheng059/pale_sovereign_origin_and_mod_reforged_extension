@@ -1,4 +1,4 @@
-// 1.7.0 灵阶突破·玉髓重铸：每层伤害 +10%、行动点 +1（生命加成已写进冠军属性）
+// 1.7.0 灵阶突破·玉髓重铸：每层行动点 +1（疲劳值上限 +5 已写进冠军属性）
 this.pale_breakthrough_effect <- ::inherit("scripts/skills/skill", {
     m = { Stacks = 0 },
     function create()
@@ -14,12 +14,11 @@ this.pale_breakthrough_effect <- ::inherit("scripts/skills/skill", {
 
     function getDescription()
     {
-        return "熔进髓腔的魂玉让勇士跨过了生前的极限。玉髓重铸 " + this.m.Stacks + " 层：伤害 +" + (this.m.Stacks * 10) + "%，行动点 +" + this.m.Stacks + "（生命加成已计入属性）。";
+        return "熔进髓腔的魂玉让勇士跨过了生前的极限。玉髓重铸 " + this.m.Stacks + " 层：行动点 +" + this.m.Stacks + "（疲劳加成已计入属性）。";
     }
 
     function onUpdate( _properties )
     {
-        _properties.DamageTotalMult *= 1.0 + 0.1 * this.m.Stacks;
         _properties.ActionPoints += this.m.Stacks;
     }
 });

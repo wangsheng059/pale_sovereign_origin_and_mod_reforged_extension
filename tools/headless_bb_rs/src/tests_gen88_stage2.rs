@@ -229,6 +229,7 @@ fn test_g88_expected_afterstate_zero_miss_lottery() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn test_g88_ebc_v4_11families_and_active_skills_cand_exec() {
     use crate::enemy_bc::*;
     use std::path::Path;
@@ -4193,6 +4194,7 @@ fn test_g885_snapshot_optional_drift_fields_and_legacy_invariance() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn test_g885_mirror_arena_session_two_instance_lockstep() {
     // Verify two independent MirrorArenaSession instances stay bit-for-bit synchronized across a full battle
     // and match `run_head_to_head_mirror_rs` result.

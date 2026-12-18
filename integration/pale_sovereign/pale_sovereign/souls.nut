@@ -435,7 +435,11 @@ S.applyPetProgress <- function( _pet, _entity )
     local skills = _entity.getSkills();
     local maxBefore = _entity.getHitpointsMax();
     if (this.petGet(_pet, "ChampionRacial") != 0 && !skills.hasSkill("racial.champion"))
-        skills.add(::new(this.SkillDir + "racial/champion_racial"));
+    {
+        local champ = ::new(this.SkillDir + "racial/champion_racial");
+        champ.m.IsPaleOathChampion = true;
+        skills.add(champ);
+    }
     for (local species = 1; species < this.Souls.len(); ++species)
     {
         if (this.petGet(_pet, "Species." + species) == 0)
@@ -530,10 +534,14 @@ S.promoteGuard <- function( _pet )
     _pet.updateCompanion();
 };
 
-// 旧存档里已晋升的尸妖王补到新属性，只执行一次（含 LichV3 基础近防 30 -> 20 迁移）
+// 旧存档里已晋升的尸妖王补到新属性，只执行一次（含 LichV3 基础近防 30 -> 20 与玉髓重铸 V2 迁移）
 S.upgradeLich <- function( _pet )
 {
-    if (_pet == null || _pet.m.PaleID == 0 || this.petGet(_pet, "Promoted") == 0)
+    if (_pet == null || _pet.m.PaleID == 0)
+        return;
+    if ("migrateBreakthrough" in this)
+        this.migrateBreakthrough(_pet);
+    if (this.petGet(_pet, "Promoted") == 0)
         return;
     local changed = false;
     if (this.petGet(_pet, "LichV2") == 0)
@@ -578,3 +586,95 @@ S.raiseRandomAttributes <- function( _target, _count, _gain )
         text += (i == 0 ? "" : "、") + name;
     return text;
 };
+
+// Rebalance Pale Sovereign oath-inherited champion_racial for our main pet only (enemy wild champions remain Reforged vanilla).
+// Base HP mult 1.35 -> 1.15, base Def mult 1.25 -> 1.15, preserving Reforged two-tier squared scaling (1.15 vs 1.15 * 1.15 = 1.3225).
+S.Mod.hook("scripts/skills/racial/champion_racial", function(q)
+{
+    q.m.IsPaleOathChampion <- false;
+
+    q.isPaleHighDef <- function()
+    {
+        local b = this.getContainer().getActor().getBaseProperties();
+        return b.MeleeDefense >= 20 || b.RangedDefense >= 20 || (b.MeleeDefense >= 15 && b.RangedDefense >= 15);
+    };
+
+    if ("getDefenseMultiplier" in q)
+    {
+        q.getDefenseMultiplier = @(__original) function()
+        {
+            if (!this.m.IsPaleOathChampion)
+                return __original();
+            return this.isPaleHighDef() ? (1.15 * 1.15) : 1.15;
+        };
+    }
+    else
+    {
+        q.getDefenseMultiplier <- function()
+        {
+            if (!this.m.IsPaleOathChampion)
+                return this.isPaleHighDef() ? (1.25 * 1.25) : 1.25;
+            return this.isPaleHighDef() ? (1.15 * 1.15) : 1.15;
+        };
+    }
+
+    if ("getHitpointMult" in q)
+    {
+        q.getHitpointMult = @(__original) function()
+        {
+            if (!this.m.IsPaleOathChampion)
+                return __original();
+            return this.isPaleHighDef() ? 1.15 : (1.15 * 1.15);
+        };
+    }
+    else
+    {
+        q.getHitpointMult <- function()
+        {
+            if (!this.m.IsPaleOathChampion)
+                return this.isPaleHighDef() ? 1.35 : (1.35 * 1.35);
+            return this.isPaleHighDef() ? 1.15 : (1.15 * 1.15);
+        };
+    }
+
+    q.onUpdate = @(__original) function( _properties )
+    {
+        if (!this.m.IsPaleOathChampion)
+            return __original(_properties);
+        local hpBefore = _properties.HitpointsMult;
+        local mdBefore = _properties.MeleeDefenseMult;
+        local rdBefore = _properties.RangedDefenseMult;
+        __original(_properties);
+        local defMult = this.getDefenseMultiplier();
+        local hpMult = this.getHitpointMult();
+        _properties.HitpointsMult = hpBefore * hpMult;
+        _properties.MeleeDefenseMult = mdBefore * defMult;
+        _properties.RangedDefenseMult = rdBefore * defMult;
+    };
+
+    if ("getTooltip" in q)
+    {
+        q.getTooltip = @(__original) function()
+        {
+            local ret = __original();
+            if (!this.m.IsPaleOathChampion)
+                return ret;
+            // Avoid 32-bit SQFloat Math.floor((1.15 - 1.0) * 100) == 14 truncation in Reforged tooltip rows 13..15.
+            local defPct = ::Math.round((this.getDefenseMultiplier() - 1.0) * 100);
+            local hpPct = ::Math.round((this.getHitpointMult() - 1.0) * 100);
+            local hasRf = ("Reforged" in ::getroottable()) && ("MSU" in ::getroottable());
+            foreach (row in ret)
+            {
+                if (!("id" in row))
+                    continue;
+                if (row.id == 13)
+                    row.text = hasRf ? ::Reforged.Mod.Tooltips.parseString(::MSU.Text.colorPositive("[近战防御|Concept.MeleeDefense]提高" + defPct + "%")) : ("近战防御提高" + defPct + "%");
+                else if (row.id == 14)
+                    row.text = hasRf ? ::Reforged.Mod.Tooltips.parseString(::MSU.Text.colorPositive("[远程防御|Concept.RangeDefense]提高" + defPct + "%")) : ("远程防御提高" + defPct + "%");
+                else if (row.id == 15)
+                    row.text = hasRf ? ::Reforged.Mod.Tooltips.parseString(::MSU.Text.colorPositive("[生命值|Concept.Hitpoints]上限提高" + hpPct + "%")) : ("生命值上限提高" + hpPct + "%");
+            }
+            return ret;
+        };
+    }
+});

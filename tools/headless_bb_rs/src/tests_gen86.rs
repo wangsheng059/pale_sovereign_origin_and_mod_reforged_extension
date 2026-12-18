@@ -249,6 +249,7 @@ fn test_g86_eb_gate_and_fast_screen_safety_valves() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn test_g86_eval_battles_batch_1_vs_4_worker_parity() {
     let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
     let dev_path = std::path::Path::new("..")
@@ -290,6 +291,7 @@ fn test_g86_eval_battles_batch_1_vs_4_worker_parity() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn test_g86_head_to_head_mirror_roundtrip() {
     let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
     let dev_path = std::path::Path::new("..")

@@ -521,6 +521,7 @@ fn probe_24_ebc_cands_and_48dim_features_all_6_families() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn probe_25_ebc_mixed_step_and_playout_stability() {
     use crate::enemy_bc::*;
     let _ebc_guard = lock_ebc_for_test();

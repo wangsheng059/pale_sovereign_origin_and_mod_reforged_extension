@@ -376,13 +376,22 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                     if (gSh > 0) shMdef = gSh;
                 }
 
-                // Pale Sovereign Lich King & Elite Raised checks.
+                // Pale Sovereign Lich King, Marrow Reforge AP, Oath Champion & Elite Raised checks.
+                local paleOathChamp = false;
                 try {
                     if ("PaleSovereign" in ::getroottable())
                     {
                         local PS = ::PaleSovereign;
                         if (PS.isActive() && PS.isLich(acc))
                             pFlags = pFlags | 8 | 2 | 4096 | 16384; // LICH | SKELETON | BF | UNDERDOG
+                        if (PS.isActive() && PS.isCoffin(acc))
+                        {
+                            local marrow = PS.petGet(acc, "Breakthrough");
+                            if (marrow > 0)
+                                apMax += marrow;
+                            if (PS.petGet(acc, "ChampionRacial") != 0 && ::MSU.isEqual(PS.mainPet(), acc))
+                                paleOathChamp = true;
+                        }
                         local shortName = ptL.find("bgp_pet_") == 0 ? ptL.slice(8) : ptL;
                         if (shortName in PS.EliteRaisedKinds)
                             pFlags = pFlags | 2048; // FEARSOME (Terrifying Visage)
@@ -403,6 +412,20 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                         rsk = ::Math.round(rsk * 1.1).tointeger();
                         mdef = ::Math.round(mdef * 1.1).tointeger();
                         rdef = ::Math.round(rdef * 1.1).tointeger();
+                    }
+                    if (paleOathChamp)
+                    {
+                        local highDef = mdef >= 20 || rdef >= 20 || (mdef >= 15 && rdef >= 15);
+                        local hpM = highDef ? 1.15 : (1.15 * 1.15);
+                        local defM = highDef ? (1.15 * 1.15) : 1.15;
+                        hpMax = ::Math.floor(hpMax * hpM).tointeger();
+                        fatMax = ::Math.floor(fatMax * 1.50).tointeger();
+                        brav = ::Math.floor(brav * 1.50).tointeger();
+                        init = ::Math.floor(init * 1.15).tointeger();
+                        msk = ::Math.floor(msk * 1.15).tointeger();
+                        rsk = ::Math.floor(rsk * 1.15).tointeger();
+                        mdef = ::Math.floor(mdef * defM).tointeger();
+                        rdef = ::Math.floor(rdef * defM).tointeger();
                     }
                     local willVal = 0;
                     try { willVal = ::BGP.Necro.getWill(_u); } catch (eWl) { willVal = ::Math.max(0, ::Math.floor(_cp.getBravery()).tointeger() - 20); }
@@ -1422,7 +1445,13 @@ F.serializeActorCoreJson <- function( _ctx )
     s += ",\"usesFat\":" + (F.planBUsesFatigue(cp) ? "true" : "false");
     if (this.isCasterRole(u)) s += ",\"isChief\":true";
     if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
-    if (uSk.hasSkill("racial.champion")) s += ",\"isChamp\":true";
+    if (uSk.hasSkill("racial.champion"))
+    {
+        s += ",\"isChamp\":true";
+        local chSk = uSk.getSkillByID("racial.champion");
+        if (chSk != null && ("IsPaleOathChampion" in chSk.m) && chSk.m.IsPaleOathChampion)
+            s += ",\"paleOathChamp\":true";
+    }
     if (this.isPlanBHvtCasterOrSniper(u)) s += ",\"isCaster\":true";
     if (this.isPlanBHighThreat(u)) s += ",\"isHvt\":true";
     if (uSk.hasSkill("actives.recover")) s += ",\"canRec\":true";

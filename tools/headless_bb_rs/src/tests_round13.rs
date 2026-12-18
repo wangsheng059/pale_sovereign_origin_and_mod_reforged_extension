@@ -168,3 +168,20 @@ fn en_garde_grant_is_latched_and_never_converts_to_a_permanent_perk() {
         assert_eq!(b.actors[0].perks2 & PERK2_REBUKE != 0, native);
     }
 }
+
+#[test]
+fn pale_oath_champion_def_mult_leaves_enemy_champions_untouched() {
+    let mut b = board(
+        json!({"isChamp":true,"paleOathChamp":true,"isLich":true,"bMdef":20,"mdef":26,"bRdef":5,"rdef":6}),
+        json!({"isChamp":true,"bMdef":20,"mdef":31,"bRdef":5,"rdef":7}),
+        json!({}),
+    );
+    // Pale Sovereign oath champion uses 1.15 base (1.15^2 = 1.3225 high-def, 1.15 low-def).
+    assert!((b.actors[0].champion_def_mult() - 1.3225).abs() < 1e-4);
+    b.actors[0].base_mdef = 10;
+    assert!((b.actors[0].champion_def_mult() - 1.15).abs() < 1e-4);
+    // Enemy wild champion stays Reforged vanilla (1.25^2 = 1.5625 high-def, 1.25 low-def).
+    assert!((b.actors[1].champion_def_mult() - 1.5625).abs() < 1e-4);
+    b.actors[1].base_mdef = 10;
+    assert!((b.actors[1].champion_def_mult() - 1.25).abs() < 1e-4);
+}

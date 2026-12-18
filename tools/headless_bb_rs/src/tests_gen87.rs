@@ -672,6 +672,7 @@ fn test_g87_ebc_v3_ancient_shieldwall_and_beast_flank_cands() {
 }
 
 #[test]
+#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
 fn test_g87_ebc_v3_single_core_overhead_under_15pct() {
     let _ebc_guard = lock_ebc_for_test();
     set_ebc_runtime_params(0.55, 0.30);

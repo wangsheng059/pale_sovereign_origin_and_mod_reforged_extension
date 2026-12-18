@@ -1565,6 +1565,7 @@ pub struct PaleCombatState {
     pub numb_turns: u8,
     pub followers: u8,
     pub wight_adjacency_at_capture: u8,
+    pub oath_champ: bool,
 }
 
 impl PaleCombatState {
@@ -1602,6 +1603,7 @@ impl PaleCombatState {
             numb_turns: field("gNumb").clamp(0, 20) as u8,
             followers: field("flwFlags").clamp(0, 63) as u8,
             wight_adjacency_at_capture: 0,
+            oath_champ: v["paleOathChamp"].as_bool().unwrap_or(false),
         }
     }
 

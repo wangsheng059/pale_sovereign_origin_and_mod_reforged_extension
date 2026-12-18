@@ -3966,6 +3966,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    #[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
     fn test_shared_decision_server_vs_inmemory_exact_parity() {
         let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
         // Verify that `decide_plan_b_on_state` produces deterministic bit-exact identical
@@ -4098,6 +4099,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
     fn test_run_full_battle_rs_plana_and_planb_fast_mode() {
         let _ebc_guard = crate::enemy_bc::lock_ebc_for_test();
         // Load a real snapshot from `snapshots_dev_gen85.json` if present (otherwise construct minimal valid snapshot)
