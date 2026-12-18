@@ -447,6 +447,7 @@ S.recruitSoulbound <- function( _index )
 
     local background = bro.getBackground();
     this.rebuildUndeadDescription(background);
+    this.ensureSoulboundSkills(bro);
     bro.getSkills().update();
     local tree = background.createPerkTreeBlueprint();
     tree.setActor(bro);
@@ -461,6 +462,49 @@ S.recruitSoulbound <- function( _index )
     this.saveSoulboundPending(list);
     return "锁链在 " + rec.Name + " 的脊骨上收紧最后一圈。它跪下，又站起，成了战团的一员。\n\n（" + def.Name + "：属性以生前 80% 为基准随机浮动，疲劳值至少 100"
         + (rec.LegacyName != "" ? "，保留生前特技【" + rec.LegacyName + "】" : "") + "）";
+};
+
+// Grant innate vanilla Darkflight to Blood (vampire-line) Soulbound brothers (new recruits and existing saves).
+S.ensureSoulboundSkills <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    local skills = null;
+    try { skills = _actor.getSkills(); } catch (e) { skills = null; }
+    if (skills == null)
+        return false;
+    local isBlood = false;
+    try
+    {
+        local flags = _actor.getFlags();
+        if (flags != null && flags.has("PaleSoulbound") && flags.get("PaleSoulbound") == "blood")
+            isBlood = true;
+    }
+    catch (e) {}
+    if (!isBlood)
+    {
+        try
+        {
+            local bg = _actor.getBackground();
+            if (bg != null && bg.getID() == "background.pale_sb_blood")
+                isBlood = true;
+        }
+        catch (e) {}
+    }
+    if (!isBlood || skills.hasSkill("actives.darkflight"))
+        return false;
+    try
+    {
+        local df = ::new("scripts/skills/actives/darkflight");
+        df.m.IsSerialized = false;
+        skills.add(df);
+        return true;
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign] ensureSoulboundSkills darkflight: " + e);
+    }
+    return false;
 };
 
 // Backfill missing talent stars and legacy 13-perk template trees on existing Soulbound brothers.
@@ -516,6 +560,8 @@ S.repairSoulboundBro <- function( _bro )
             ::logError("[PaleSovereign] repair soulbound perk tree: " + e);
         }
     }
+    if (this.ensureSoulboundSkills(_bro))
+        changed = true;
     if (changed)
         try { _bro.getSkills().update(); } catch (e) {}
     return changed;
@@ -674,6 +720,49 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
         if (S.Battle != null && S.isChief(actor) && S.oath() == S.Oath.Scourge && !this.hasSkill("actives.pale_soul_bind"))
             this.add(::new(S.SkillDir + "actives/pale_soul_bind"));
         __original();
+    };
+});
+
+// Harden vanilla Darkflight for player-controlled Blood Soulbound brothers without altering enemy Necrosavants.
+S.Mod.hook("scripts/skills/actives/darkflight", function(q)
+{
+    q.create = @(__original) function()
+    {
+        __original();
+        if ((this.m.IconDisabled == null || this.m.IconDisabled == "")
+            && this.m.Icon != null && this.m.Icon.len() > 4 && this.m.Icon.slice(-4) == ".png")
+        {
+            this.m.IconDisabled = this.m.Icon.slice(0, -4) + "_sw.png";
+        }
+    };
+
+    q.isUsable = @(__original) function()
+    {
+        if (!__original())
+            return false;
+        local c = this.getContainer();
+        local actor = c != null ? c.getActor() : null;
+        if (actor != null && !::MSU.isNull(actor) && actor.isPlayerControlled())
+        {
+            local p = actor.getCurrentProperties();
+            if (p.IsRooted || p.IsStunned)
+                return false;
+        }
+        return true;
+    };
+
+    q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+    {
+        if (!__original(_originTile, _targetTile))
+            return false;
+        local c = this.getContainer();
+        local actor = c != null ? c.getActor() : null;
+        if (actor != null && !::MSU.isNull(actor) && actor.isPlayerControlled())
+        {
+            if (_targetTile == null || !_targetTile.IsVisibleForPlayer)
+                return false;
+        }
+        return true;
     };
 });
 

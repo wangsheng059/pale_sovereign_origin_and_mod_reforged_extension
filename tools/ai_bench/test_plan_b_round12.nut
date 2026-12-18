@@ -141,6 +141,12 @@ cmd.Kind="uc_summon_minion";
 assert(F.resolvePlanBUC(a,cmd).Error=="uc_item_summon_disabled");
 cmd.Kind="uc_blood_flight";
 assert(F.resolvePlanBUC(a,cmd).Error=="uc_skill_mismatch");
+cmd.SkillID="actives.darkflight";
+skill.sid="actives.darkflight";
+skill.cost=1;
+skill.m.IsTargeted=true;
+local dfRes=F.resolvePlanBUC(a,cmd);
+assert(dfRes.Error=="" && dfRes.Skill==skill && dfRes.Tile.ID==86);
 // Stop at the rejection handler so ordinary fallback AI cannot mask the guard.
 F.handlePlanBCommandRejected <- function(actor,agent,state,action,reason){throw reason;};
 local expectReject=function(reason){

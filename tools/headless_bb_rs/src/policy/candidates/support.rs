@@ -1046,6 +1046,7 @@ pub(super) fn add_uc_actions(
         foes,
         min_foe_d_pre,
         is_wide_enum,
+        is_unpruned_audit,
         ..
     } = *ctx;
     let tgt_cap = if is_wide_enum { usize::MAX } else { 2 };
@@ -1124,6 +1125,32 @@ pub(super) fn add_uc_actions(
                             continue;
                         }
                         let dst_zoc = zoc_count_at(b, t, side);
+                        let mut allies_near_dst = 0i32;
+                        if rmax >= 4 {
+                            for oi in 0..b.n_actors {
+                                if oi == uid {
+                                    continue;
+                                }
+                                let o = &b.actors[oi];
+                                if o.alive()
+                                    && !o.non_combatant()
+                                    && o.side == side
+                                    && o.tile >= 0
+                                    && b.map.tile_dist(t, o.tile) <= 3
+                                {
+                                    allies_near_dst += 1;
+                                }
+                            }
+                            // Prevent R1 solo 6-hex Darkflight suicide dives ahead of the company into enemy ZoC.
+                            if !is_unpruned_audit
+                                && dst_zoc >= 1
+                                && allies_near_dst == 0
+                                && b.round <= 1
+                                && !cur_in_fire
+                            {
+                                continue;
+                            }
+                        }
                         let mut dst_min_foe_d = 99i32;
                         let mut adj_hvt = false;
                         for &fi in foes {
@@ -1152,6 +1179,9 @@ pub(super) fn add_uc_actions(
                         }
                         if adj_hvt {
                             sc += 22.0;
+                        }
+                        if rmax >= 4 && dst_zoc >= 2 && allies_near_dst == 0 {
+                            sc -= 22.0 * (dst_zoc as f32);
                         }
                         if sc > 0.0 || is_wide_enum {
                             bf_items.push((sc, t));

@@ -1261,6 +1261,60 @@ fn test_g89_125_126_undead_curse_pool_and_all_8_skills() {
         assert_eq!((st.actors[ruid].ap, st.actors[ruid].fat, st.actors[ruid].hp), (5, 50, 50));
     }
 
+    // Soulbound Blood vanilla `actives.darkflight` (4 AP / 1 Fat, range 1..=6, skTileOk & R1 anti-solo-dive)
+    {
+        let mut blood = g89_actor(10, 0, 4, 6);
+        blood["ap"] = json!(9);
+        blood["fat"] = json!(0);
+        blood["fatMax"] = json!(100);
+        blood["skSlots"] = json!([
+            ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 131],
+            ["actives.darkflight", 4, 1, 1, 6, 0, 8, 0, 0, 0, 0]
+        ]);
+        blood["skTileOk"] = json!({
+            "actives.darkflight": [[9, 6]]
+        });
+        let mut foe_melee = g89_actor(201, 1, 10, 6);
+        foe_melee["isHvt"] = json!(true);
+
+        // R1 with 0 nearby allies around (9, 6): pruned candidate generation blocks solo 6-hex dive into enemy ZoC.
+        let (st_r1, ruid_r1, _) = parse_live_public_json_with_skill_maps(
+            &g89_payload(vec![blood.clone(), foe_melee.clone()], vec![], vec![], 1),
+            891620,
+        )
+        .unwrap();
+        let cands_r1 = generate_candidates_rs(&st_r1, ruid_r1, 32);
+        assert!(
+            !cands_r1.iter().any(|c| c.kind == UC_BLOOD_FLIGHT_KIND),
+            "R1 solo Darkflight into unsupported enemy ZoC must be suppressed"
+        );
+
+        // R2+: Darkflight generates UC_BLOOD_FLIGHT_KIND, resolves exact `actives.darkflight`, and teleports to (9, 6).
+        let (mut st_r2, ruid_r2, smaps_r2) = parse_live_public_json_with_skill_maps(
+            &g89_payload(vec![blood, foe_melee], vec![], vec![], 2),
+            891621,
+        )
+        .unwrap();
+        let cands_r2 = generate_candidates_rs(&st_r2, ruid_r2, 32);
+        let c_df = cands_r2
+            .into_iter()
+            .find(|c| c.kind == UC_BLOOD_FLIGHT_KIND)
+            .expect("R2+ Blood Soulbound actives.darkflight must generate candidate");
+        assert_eq!(
+            smaps_r2[ruid_r2].resolve_selected_skill_id(&st_r2.actors[ruid_r2], &c_df),
+            "actives.darkflight"
+        );
+        assert_eq!(execute_candidate_rs(&mut st_r2, ruid_r2, &c_df, REGIME_DEFAULT), 1);
+        assert_eq!((st_r2.actors[ruid_r2].ap, st_r2.actors[ruid_r2].fat), (5, 1));
+        assert_eq!(
+            (
+                st_r2.map.pos_x[st_r2.actors[ruid_r2].tile as usize],
+                st_r2.map.pos_y[st_r2.actors[ruid_r2].tile as usize]
+            ),
+            (9, 6)
+        );
+    }
+
     // Non-summon skill 2: `uc_consume_life` (9 AP / 0 Fat self buff)
     {
         let mut uc = make_uc_actor(5, 6, 40, 60, 80);

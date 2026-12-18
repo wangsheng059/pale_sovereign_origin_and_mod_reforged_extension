@@ -626,6 +626,32 @@ A.add("pale_arrow_rain", "Centers", function(c, s, t) {
     }
     return count >= 2 ? value : 0;
 });
+A.add("darkflight", "Centers", function(c, s, t) {
+    if (!S.isBloodSoulbound(c.Actor) || t == null || !t.IsEmpty || c.Behavior.hasNegativeTileEffect(t, c.Actor))
+        return 0;
+    local d = c.Origin.getDistanceTo(t);
+    if (d < 2)
+        return 0;
+    local dstZoC = A.zone(c.Actor, t);
+    if (dstZoC > 1 || c.Actor.getHitpointsPct() < 0.60)
+        return 0;
+    local alliesNear = A.countNear(c.Allies, t, 3);
+    if (alliesNear == 0 && ::Time.getRound() <= 2)
+        return 0;
+    local hasAdjRanged = false;
+    foreach (et in c.Enemies) {
+        if (et.getDistanceTo(t) == 1) {
+            local foe = et.getEntity();
+            if (foe != null && !::MSU.isNull(foe) && foe.isArmedWithRangedWeapon()) {
+                hasAdjRanged = true;
+                break;
+            }
+        }
+    }
+    if (!hasAdjRanged)
+        return 0;
+    return 3.5 + (d >= 3 ? 0.5 : 0.0) + (c.Engaged ? -0.4 : 0.3);
+});
 
 S.Mod.hook("scripts/skills/actives/pale_corpse_shot", function(q) {
     q.onUse = @(__original) function(_user, _tile) {

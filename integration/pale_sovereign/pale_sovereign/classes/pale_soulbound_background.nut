@@ -32,7 +32,23 @@ this.pale_soulbound_background <- ::inherit("scripts/skills/backgrounds/pale_und
         catch (e)
         {
         }
+        if (this.m.PaleSoulClass == "blood")
+            ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "天生掌握原版【暗夜飞行】：化为蝙蝠无视控制区域飞跃战场。" });
         return ret;
+    }
+
+    function onAdded()
+    {
+        this.pale_undead_background.onAdded();
+        if ("ensureSoulboundSkills" in ::PaleSovereign)
+            ::PaleSovereign.ensureSoulboundSkills(this.getContainer().getActor());
+    }
+
+    function onCombatStarted()
+    {
+        this.pale_undead_background.onCombatStarted();
+        if ("ensureSoulboundSkills" in ::PaleSovereign)
+            ::PaleSovereign.ensureSoulboundSkills(this.getContainer().getActor());
     }
 
     function createPerkTreeBlueprint()

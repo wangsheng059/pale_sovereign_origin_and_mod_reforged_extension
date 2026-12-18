@@ -3534,6 +3534,7 @@ F.serializeActorSkillsJson <- function( _ctx )
                     "actives.pale_summon_skeleton",
                     "actives.pale_summon_zombie",
                     "actives.uc_blood_flight",
+                    "actives.darkflight",
                     "actives.uc_infect_corpse",
                     "actives.uc_raise_dead"
                 ];
@@ -3569,7 +3570,7 @@ F.serializeActorSkillsJson <- function( _ctx )
                                 }
                             }
                         }
-                        else if (tsid == "actives.uc_blood_flight")
+                        else if (tsid == "actives.uc_blood_flight" || tsid == "actives.darkflight")
                         {
                             local bfR = 6;
                             try { bfR = ::Math.min(10, ::Math.max(1, tsk.getMaxRange().tointeger() + 1)); } catch (eBFR) {}
@@ -4744,7 +4745,9 @@ F.resolvePlanBUC <- function( actor, cmd )
     local tileCast = kind == "uc_blood_flight" || kind == "uc_infect_corpse" || kind == "uc_raise_dead";
     if (kind == "uc_summon_minion") return { Error = "uc_item_summon_disabled" };
     if (!selfCast && !bite && !tileCast) return { Error = "uc_unknown_action" };
-    if (!("SkillID" in cmd) || cmd.SkillID != "actives." + kind) return { Error = "uc_skill_mismatch" };
+    local sidOk = ("SkillID" in cmd) && (cmd.SkillID == "actives." + kind
+        || (kind == "uc_blood_flight" && cmd.SkillID == "actives.darkflight"));
+    if (!sidOk) return { Error = "uc_skill_mismatch" };
     local skill = actor.getSkills().getSkillByID(cmd.SkillID);
     if (skill == null || skill.isHidden()) return { Error = "uc_skill_missing" };
     if (kind == "uc_raise_dead" && skill.getFatigueCost() != 0) return { Error = "uc_paid_summon_disabled" };
