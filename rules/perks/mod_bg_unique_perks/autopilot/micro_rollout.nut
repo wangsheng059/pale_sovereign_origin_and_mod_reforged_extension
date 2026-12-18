@@ -195,6 +195,8 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
         local msk = 50, rsk = 0, mdef = 20, rdef = 25, init = 130, brav = 40;
         local dMin = 20, dMax = 35, priAp = 3, priFat = 6, maxR = 1, shMdef = 0;
         local pFlags = 0;
+        local pFlags2 = 0;
+        local rawMDef = 20, rawRDef = 25;
         local wounds = 0;
         try { wounds = ::Math.max(0, ::Math.min(99, acc.m.Wounds.tointeger())); } catch (eW) { wounds = 0; }
 
@@ -223,6 +225,8 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
             try { rsk = ::Math.max(0, attrs.RangedSkill.tointeger()); } catch (e6) {}
             try { mdef = attrs.MeleeDefense.tointeger(); } catch (e7) {}
             try { rdef = attrs.RangedDefense.tointeger(); } catch (e8) {}
+            rawMDef = mdef;
+            rawRDef = rdef;
 
             // Armor from Companions armor script (e.g. wardog_armor 40/-5, wardog_heavy_armor 70-85/-15).
             local armSc = null;
@@ -376,8 +380,9 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                     if (gSh > 0) shMdef = gSh;
                 }
 
-                // Pale Sovereign Lich King, Marrow Reforge AP, Oath Champion & Elite Raised checks.
+                // Pale Sovereign Lich King, Marrow Reforge AP, Oath Champion, Swallowed Souls & Jade Shell checks.
                 local paleOathChamp = false;
+                local soulHeroDmg = false;
                 try {
                     if ("PaleSovereign" in ::getroottable())
                     {
@@ -392,6 +397,39 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                                 apMax += marrow;
                             if (PS.petGet(acc, "ChampionRacial") != 0 && ::MSU.isEqual(PS.mainPet(), acc))
                                 paleOathChamp = true;
+                            // Swallowed soul traits (flat stats applied BEFORE undying_champion / Oath / Colossus mults).
+                            if (PS.petGet(acc, "Species.1") != 0)
+                                pFlags = pFlags | 268435456; // PFLAG_SHIELD_EXP (Honor Guard)
+                            if (PS.petGet(acc, "Species.2") != 0)
+                            {
+                                msk += 5;
+                                soulHeroDmg = true; // Fallen Hero (+5 MSk, x1.10 melee dmg)
+                            }
+                            if (PS.petGet(acc, "Species.5") != 0)
+                            {
+                                msk += 5;
+                                mdef += 5;
+                                brav += 10; // Legion Commander
+                            }
+                            if (PS.petGet(acc, "Species.9") != 0)
+                            {
+                                hpMax += 30;
+                                pFlags = pFlags | 524288; // PFLAG_IMM_KB (Lindwurm)
+                            }
+                            if (PS.petGet(acc, "Species.10") != 0)
+                                pFlags2 = pFlags2 | 1; // PFLAG2_TROLL_REGEN10 (Unhold 10% turn-start heal)
+                            if (PS.petGet(acc, "Species.11") != 0)
+                            {
+                                hpMax += 15;
+                                pFlags2 = pFlags2 | 2; // PFLAG2_SCHRAT_RANGED75 (Schrat +15 HP, x0.75 ranged dmg taken)
+                            }
+                            if (PS.petGet(acc, "Species.12") != 0)
+                            {
+                                mdef += 7;
+                                rdef += 7; // Alp (+7 MDef / +7 RDef)
+                            }
+                            if (PS.petGet(acc, "JadeShell") != 0)
+                                pFlags2 = pFlags2 | 4; // PFLAG2_JADE_SHELL (Tier-2 Immortal Jade Shell cheat-death)
                         }
                         local shortName = ptL.find("bgp_pet_") == 0 ? ptL.slice(8) : ptL;
                         if (shortName in PS.EliteRaisedKinds)
@@ -416,7 +454,8 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                     }
                     if (paleOathChamp)
                     {
-                        local highDef = mdef >= 20 || rdef >= 20 || (mdef >= 15 && rdef >= 15);
+                        // Determine `highDef` from raw `acc.m.Attributes` BEFORE `undying_champion` (1.1x) & soul flats.
+                        local highDef = rawMDef >= 20 || rawRDef >= 20 || (rawMDef >= 15 && rawRDef >= 15);
                         local hpM = highDef ? 1.15 : (1.15 * 1.15);
                         local defM = highDef ? (1.15 * 1.15) : 1.15;
                         hpMax = ::Math.floor(hpMax * hpM).tointeger();
@@ -427,6 +466,13 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                         rsk = ::Math.floor(rsk * 1.15).tointeger();
                         mdef = ::Math.floor(mdef * defM).tointeger();
                         rdef = ::Math.floor(rdef * defM).tointeger();
+                        dMin = ::Math.floor(dMin * 1.15).tointeger();
+                        dMax = ::Math.floor(dMax * 1.15).tointeger();
+                    }
+                    if (soulHeroDmg)
+                    {
+                        dMin = ::Math.floor(dMin * 1.10).tointeger();
+                        dMax = ::Math.floor(dMax * 1.10).tointeger();
                     }
                     local willVal = 0;
                     try { willVal = ::BGP.Necro.getWill(_u); } catch (eWl) { willVal = ::Math.max(0, ::Math.floor(_cp.getBravery()).tointeger() - 20); }
@@ -577,7 +623,8 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
         if (cleanType != "") ret += ",\"petType\":\"" + cleanType + "\"";
         ret += ",\"petStats\":[" + hp + "," + hpMax + "," + bArm + "," + hArm + "," + apMax + "," + fatMax
             + "," + msk + "," + rsk + "," + mdef + "," + rdef + "," + init + "," + brav
-            + "," + dMin + "," + dMax + "," + priAp + "," + priFat + "," + maxR + "," + shMdef + "," + pFlags + "," + fatRec + "]";
+            + "," + dMin + "," + dMax + "," + priAp + "," + priFat + "," + maxR + "," + shMdef + "," + pFlags + "," + fatRec
+            + (pFlags2 != 0 ? ("," + pFlags2) : "") + "]";
         return ret;
     } catch (ePet) {}
     return "";
@@ -1593,6 +1640,11 @@ F.serializeActorCoreJson <- function( _ctx )
             s += ",\"hasEnG\":true";
     } catch (eEG) {}
     if (uSk.hasSkill("actives.rally_the_troops")) s += ",\"canRally\":true";
+    try {
+        local jsSk = uSk.getSkillByID("effects.pale_jade_shell");
+        if (jsSk != null && (!("Spent" in jsSk.m) || !jsSk.m.Spent)) s += ",\"hasJShell\":true";
+        if (uSk.hasSkill("effects.pale_jade_guard")) s += ",\"hasJGuard\":true";
+    } catch (eJS) {}
     if (uSk.hasSkill("actives.spider_bite") || uSk.hasSkill("actives.webknecht_bite")) s += ",\"canPois\":true";
     if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
     if (uSk.hasSkill("actives.rf_take_aim")) s += ",\"canTA\":true";
@@ -3650,6 +3702,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
     local actorParts = _b.actorParts, visIds = _b.visIds;
     local mapW = _b.mapW, mapH = _b.mapH, minX = _b.minX, maxX = _b.maxX, minY = _b.minY, maxY = _b.maxY;
     local curRound = _b.curRound, isNight = _b.isNight, oathVal = _b.oathVal;
+    local isCamp = ("isCamp" in _b) ? _b.isCamp : false;
+    local isAmbush = ("isAmbush" in _b) ? _b.isAmbush : false;
     local freeSkel = _b.freeSkel, freeZomb = _b.freeZomb, cPool = _b.cPool, csRem = _b.csRem;
     local canSChainB = _b.canSChainB, sChainThrB = _b.sChainThrB, canSBindB = _b.canSBindB;
     local sbUsedB = _b.sbUsedB, soulMarkIdB = _b.soulMarkIdB, lichDep = _b.lichDep;
@@ -4028,6 +4082,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"h\":" + mapH
         + ",\"round\":" + curRound
         + ",\"night\":" + (isNight ? "true" : "false")
+        + ",\"isCamp\":" + (isCamp ? "1" : "0")
+        + ",\"isAmbush\":" + (isAmbush ? "1" : "0")
         + ",\"oath\":" + oathVal
         + ",\"g82Living\":" + (this.FeatureSwitches.G82LivingTactics ? "true" : "false")
         + ",\"freeSkel\":" + freeSkel
@@ -4064,9 +4120,23 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local curRound = ::Time.getRound();
     local oathVal = 0;
     local isNight = false;
+    local isCamp = false;
+    local isAmbush = false;
     try {
-        if (::Tactical.State != null && ::Tactical.State.m.StrategicProperties != null)
-            isNight = ::Tactical.State.m.StrategicProperties.IsNight;
+        local sp = null;
+        if (::Tactical.State != null)
+        {
+            if ("getStrategicProperties" in ::Tactical.State)
+                sp = ::Tactical.State.getStrategicProperties();
+            else if ("StrategicProperties" in ::Tactical.State.m)
+                sp = ::Tactical.State.m.StrategicProperties;
+        }
+        if (sp != null)
+        {
+            if ("IsNight" in sp) isNight = sp.IsNight;
+            if ("IsAttackingLocation" in sp && sp.IsAttackingLocation) isCamp = true;
+            if ("IsPlayerInitiated" in sp && !sp.IsPlayerInitiated) isAmbush = true;
+        }
     } catch (eN) {}
     if (!isNight)
     {
@@ -4241,6 +4311,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         maxY = maxY,
         curRound = curRound,
         isNight = isNight,
+        isCamp = isCamp,
+        isAmbush = isAmbush,
         oathVal = oathVal,
         freeSkel = freeSkel,
         freeZomb = freeZomb,
@@ -5219,8 +5291,6 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         "actives.line_breaker", "actives.rf_line_breaker_onslaught", "actives.rf_swordmaster_push_through",
                         "actives.voice_of_davkul", "actives.berserker_mushrooms", "actives.eat_mushrooms",
                         "actives.coat_poison", "actives.coat_spider_poison",
-                        "actives.unleash_wardog", "actives.unleash_direwolf", "actives.unleash_wolf",
-                        "actives.unleash_armored_wardog", "actives.unleash_hound",
                         "actives.sb_heal_skill", "actives.sb_miracle_skill", "actives.sb_puri_skill",
                         "actives.pale_marrow_paste", "actives.rf_ancestral_summons",
                         "actives.rf_adjust_dented_armor", "actives.rf_adjust_dented_armor_ally"
@@ -5229,9 +5299,52 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         local tSk = sks.getSkillByID(tacId);
                         if (tSk != null && !tSk.isHidden() && tSk.isUsable() && tSk.isAffordable())
                         {
-                            if (this.isUnleashPetSkillID(tacId) && !this.hasValidUnleashTile(tSk, myT)) continue;
                             highLev = true;
                             break;
+                        }
+                    }
+                    // Cover all pet-unleash skills via `isUnleashPetSkillID` with contact/emergency gating for non-Lich pets.
+                    if (!highLev)
+                    {
+                        local isLichCarrier = false;
+                        try {
+                            local accU = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+                            if (accU != null && ("PaleSovereign" in ::getroottable()) && ::PaleSovereign.isActive() && ::PaleSovereign.isLich(accU))
+                                isLichCarrier = true;
+                        } catch (eLU) {}
+                        local petWindowOk = isLichCarrier
+                            || myZoc >= 1
+                            || curRound >= 5
+                            || (curRound >= 2 && minFoeDist <= 4 && info != null && ("EngagedBrothers" in info) && info.EngagedBrothers >= 1)
+                            || (_actor.getHitpointsPct() <= 0.50 && minFoeDist <= 3);
+                        if (!petWindowOk && info != null && ("Brothers" in info) && info.Brothers != null)
+                        {
+                            // Check if any allied squishy/ranged within 2 hexes is already pinned in enemy ZoC.
+                            foreach (alP in info.Brothers)
+                            {
+                                if (alP == null || ::MSU.isNull(alP) || !alP.isAlive() || alP.getID() == _actor.getID()) continue;
+                                local atP = alP.getTile();
+                                if (atP == null || myT.getDistanceTo(atP) > 2) continue;
+                                if ((alP.isArmedWithRangedWeapon() || this.isCasterRole(alP))
+                                    && atP.getZoneOfControlCountOtherThan(alP.getAlliedFactions()) >= 1)
+                                {
+                                    petWindowOk = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (petWindowOk)
+                        {
+                            local allActPet = sks.getAllSkillsOfType(::Const.SkillType.Active);
+                            foreach (pSk in allActPet)
+                            {
+                                if (pSk == null || pSk.isHidden() || !pSk.isUsable() || !pSk.isAffordable()) continue;
+                                if (this.isUnleashPetSkillID(pSk.getID()) && this.hasValidUnleashTile(pSk, myT))
+                                {
+                                    highLev = true;
+                                    break;
+                                }
+                            }
                         }
                     }
                 }

@@ -253,6 +253,9 @@ pub const EFF2_UC_CONSUME_PENDING: u64 = 1 << 33;
 pub const EFF2_UC_BONE_PILE: u64 = 1 << 34;
 pub const EFF2_UC_ON_THE_EDGE: u64 = 1 << 35;
 pub const EFF2_UC_DECREPITUDE: u64 = 1 << 36;
+// Gen 91 Block 0: Tier-2 Immortal Jade Shell (cheat-death -> 20% HP + 1-turn 50% damage guard)
+pub const EFF2_PALE_JADE_SHELL: u64 = 1 << 37;
+pub const EFF2_PALE_JADE_GUARD: u64 = 1 << 38;
 
 // ---- `mod_undead_curse` perk bitflags (`FlatActor::uc_perks: u16`) ----
 pub const UCPERK_NECROTIC_RESONANCE: u16 = 1 << 0;

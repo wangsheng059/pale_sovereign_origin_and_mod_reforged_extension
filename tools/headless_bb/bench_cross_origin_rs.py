@@ -47,6 +47,8 @@ SPLIT_FILES = {
     "hard_serial24_g885": "snapshots_hard_serial24_gen885.json",
     "hard_blind36_g885": "snapshots_hard_blind36_gen885.json",
     "blind_5fam_60": "snapshots_blind5fam60_gen90.json",
+    "camp_blind36_gen91": "snapshots_camp_blind36_gen91.json",
+    "spearwall_synergy24_gen91": "snapshots_spearwall_synergy24_gen91.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",

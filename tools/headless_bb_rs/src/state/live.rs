@@ -80,6 +80,7 @@ fn parse_live_public_value_inner(
         hides_entity: [0; MAX_TILES],
         neighbors: [[-1; 6]; MAX_TILES],
         dist_mat: Vec::new(),
+        fort_choke_cover: [0.0; MAX_TILES],
     };
     // Exact Battle Brothers even-q hex neighbor topology (verified bit-exact against snapshots_multi_v3.json!)
     let even_dirs: [(i32, i32); 6] = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0)];
@@ -223,6 +224,8 @@ fn parse_live_public_value_inner(
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
+        is_camp: v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
+        is_ambush: v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -1278,6 +1281,12 @@ fn parse_live_public_value_inner(
                 a.effects2 |= EFF2_NINE_LIVES_BUFF;
                 a.nine_lives_buff_turns = 1;
             }
+            if av.get("hasJShell").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_JADE_SHELL;
+            }
+            if av.get("hasJGuard").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_JADE_GUARD;
+            }
             if av.get("bfUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 a.battle_flow_spent = 1;
             }
@@ -1706,6 +1715,7 @@ fn parse_live_public_value_inner(
                         pri_max_r: max_r,
                         sh_mdef,
                         pflags,
+                        pflags2: if ps.len() >= 21 { (g(20, 0) as i32) as u32 } else { 0 },
                         fat_rec,
                     };
                 }

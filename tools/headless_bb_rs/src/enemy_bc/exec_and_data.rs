@@ -1395,11 +1395,13 @@ pub fn extract_ebc_dataset_from_live_jsonl_opts(
             if !b.actors[uid].alive() { return out_v; }
 
             // Inferred pre-G90 records snapshot before the acting enemy's own turn-start stance expiration
-            if v.get("source").and_then(|x| x.as_str()) != Some("g90_direct_s1") {
+            let src_s = v.get("source").and_then(|x| x.as_str()).unwrap_or("");
+            let is_true_microstep = src_s == "g91_microstep_s1";
+            if src_s != "g90_direct_s1" && !is_true_microstep {
                 b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             }
 
-            // Hydrate exact live acting enemy AP/Fat/Morale + `esk` weapon/skills!
+            // Hydrate exact live acting enemy AP/Fat/Morale + mid-turn microstep flags + `esk` weapon/skills!
             b.actors[uid].ap = v["ap0"].as_i64().unwrap_or(b.actors[uid].ap as i64) as i16;
             if b.actors[uid].ap_max < b.actors[uid].ap || b.actors[uid].ap_max <= 0 {
                 b.actors[uid].ap_max = b.actors[uid].ap.max(9);
@@ -1407,6 +1409,18 @@ pub fn extract_ebc_dataset_from_live_jsonl_opts(
             b.actors[uid].fat = v["fat0"].as_i64().unwrap_or(b.actors[uid].fat as i64) as i16;
             b.actors[uid].morale = v["mor0"].as_i64().unwrap_or(b.actors[uid].morale as i64) as i8;
             b.actors[uid].wait_spent = if v["fw"].as_i64().unwrap_or(0) != 0 { 1 } else { 0 };
+            if let Some(tm0) = v.get("tm0").and_then(|x| x.as_i64()) {
+                b.actors[uid].tiles_moved = tm0.clamp(0, 127) as i8;
+            }
+            if let Some(us0) = v.get("us0").and_then(|x| x.as_i64()) {
+                b.actors[uid].used_skill = if us0 != 0 { 1 } else { 0 };
+            }
+            if let Some(ic) = v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+                b.is_camp = ic;
+            }
+            if let Some(ia) = v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+                b.is_ambush = ia;
+            }
             if let Some(esk) = v.get("esk") {
                 if let Some(warr) = esk.get("w").and_then(|x| x.as_array()) {
                     if warr.len() >= 4 {
@@ -1535,8 +1549,8 @@ pub fn extract_ebc_dataset_from_live_jsonl_opts(
                 feats,
             }));
 
-            // Gen 87 Pillar 2: Emit 2nd-action remaining 4..5 AP Shieldwall sub-decision sample for shieldbearers!
-            if b.actors[uid].has_shield() && (b.actors[uid].skills & SK_SHIELDWALL) != 0 && !waited {
+            // Gen 87 Pillar 2: Emit 2nd-action remaining 4..5 AP Shieldwall sub-decision sample for legacy whole-turn logs!
+            if !is_true_microstep && b.actors[uid].has_shield() && (b.actors[uid].skills & SK_SHIELDWALL) != 0 && !waited {
                 let first_act_atk = acts.first().and_then(|av| av["sid"].as_str()).map(|s| {
                     let ss = ssid_from_name(s);
                     ss == SSID_PRIMARY_MELEE || ss == SSID_SPLIT_SHIELD || ss == SSID_STUN

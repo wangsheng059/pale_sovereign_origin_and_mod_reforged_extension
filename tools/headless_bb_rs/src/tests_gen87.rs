@@ -2476,7 +2476,7 @@ fn test_g87_audit_08_09_crusader_skills_and_skillbook_heal_miracle() {
         let md0 = s.actors[0].effective_mdef(0);
         assert!(execute_crusader_skill_rs(&mut s, 2, 0, CRUS_SUB_INDICTMENT));
         assert_ne!(s.actors[0].effects & EFF_CRUS_INDICTED, 0);
-        assert_eq!(s.actors[0].effective_mdef(0), md0 - 20);
+        assert_eq!(s.actors[0].effective_mdef(0), md0 - 22);
     }
 }
 

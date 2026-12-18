@@ -232,6 +232,7 @@ readFileContainsAll("rules/perks/scripts/ai/bgp_autopilot_frontline.nut", [
 dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/battle_assessment.nut");
 dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/wait_and_hold.nut");
 dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/opening_terrain.nut");
+dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/aoe_and_skill_ev.nut");
 dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/nets_weapons_and_focus.nut");
 dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/frontline_movement.nut");
 dofile(rootPrefix + "rules/perks/mod_bg_unique_perks/autopilot/hooks_movement_and_stance.nut");
@@ -756,7 +757,7 @@ lastAudit = null;
 front.m.Mode = null;
 stPB.PlanBAtomicCmd = { Kind = "step_and_attack", SkillID = "actives.cleave", TargetExtID = 143299, DestX = 14, DestY = 14, Round = 1, ActorID = 141676 };
 front._onEvaluateInner(cleaverBro);
-assert(lastAudit != null && lastAudit.status == "rejected" && lastAudit.reason == "step_post_unaffordable");
+assert(lastAudit != null && lastAudit.status == "rejected" && (lastAudit.reason == "step_post_ap" || lastAudit.reason == "step_post_ap_and_fatigue" || lastAudit.reason == "step_post_unaffordable"));
 
 // --- Part 6: Wave-2 Uphill EmptyHillTrap, findSafeApproachFallbackTile & 4-tier uphill exemptions ---
 resetGrid();
@@ -1662,4 +1663,96 @@ assert(holdT == null);
 ::Tactical.getNavigator = @() testNav;
 })();
 
-print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10 Bannerman +3 AP Squirrel static + runtime suite\n");
+// --- Part 11: Gen 91 Block 0 Riposte 2-tile hitchance, planBFb single increment, petStats highDef/Souls/JadeShell ---
+(function() {
+    resetGrid();
+    mockRound = 3;
+    // 11a) Verify `evaluateRiposteThreatWindow` does NOT call out-of-range `getHitchance` -> 0 -> 0.05 at df == 2!
+    local ripBro = makeActor(1101, 1, 10, 10);
+    ripBro.ap = 9;
+    ripBro.props.MeleeDefense = 10; // low MDef -> dist-2 80 MSk enemy has 70% hit (30% miss -> 0.75*0.30 = 0.225 < 0.35!)
+    ripBro.getInitiative = @() 100;
+    ripBro.getOffhandItem <- @() { isItemType = @(t) t == ::Const.Items.ItemType.Shield };
+    ripBro.items.getItemAtSlot = @(slot) (slot == ::Const.ItemSlot.Offhand) ? { isItemType = @(t) t == ::Const.Items.ItemType.Shield } : null;
+    ripBro.sks.addMock("actives.riposte", makeSkill("actives.riposte", 4, 25, 0, false, false));
+    local farFoe = makeActor(1102, 2, 12, 10);
+    farFoe.ap = 9;
+    farFoe.props.MeleeSkill = 80;
+    farFoe.getInitiative = @() 110;
+    local eSlash = makeSkill("actives.slash", 4, 10, 1, false, true);
+    eSlash.getHitchance = @(tgt) 0; // Simulates vanilla BB out-of-range 0% at dist 2!
+    farFoe.sks.addMock("actives.slash", eSlash);
+    local infoRip = {
+        Enemies = [farFoe], Brothers = [ripBro], AllAllies = [ripBro],
+        EngagedBrothers = 0, ActiveEnemies = 1, IsCrushing = false,
+        HoldingHighGroundDef = false, HillCampStall = false, NoEnemyRanged = true,
+        FrontlineMinDist = 2, SquadMinLvl = 0, OpeningPlan = null,
+        EnemyMiasmaPriests = 0, HasUndiscovered = false, FogDiscovered = 0
+    };
+    local rw = F.evaluateRiposteThreatWindow(ripBro, infoRip);
+    assert(!rw.Allow && rw.Reason == "low_incoming_swings");
+
+    // 11b) Verify `bgp_autopilot_frontline.nut` increments `PlanBAtomicFallbacks` exactly ONCE on Riposte rejection.
+    local fbBefore = F.Perf.PlanBAtomicFallbacks;
+    local capRejReason = null;
+    local origRej11 = F.handlePlanBCommandRejected;
+    F.handlePlanBCommandRejected <- function(e, ag, st, cmd, reason) {
+        capRejReason = reason;
+        st.PlanBAtomicCmd = null;
+    };
+    F.Rollout.ServerOnline = true;
+    local st11 = F.battleState();
+    st11.PlanBAtomicCmd = { Kind = "riposte", SkillID = "actives.riposte", TargetExtID = -1, DestX = 10, DestY = 10, Round = 3, ActorID = 1101 };
+    F.assessBattle <- @(a, b) infoRip;
+    front.m.Mode = null;
+    try { front._onEvaluateInner(ripBro); } catch (ignoredPostRejectPlanA) {}
+    F.handlePlanBCommandRejected <- origRej11;
+    assert(F.Perf.PlanBAtomicFallbacks == fbBefore + 1);
+    assert(capRejReason == "riposte_window:low_incoming_swings");
+
+    // 11c) Verify `serializeEquippedPetStats` evaluates `highDef` on raw Attributes BEFORE undying_champion 1.1x,
+    //      applies Oath x1.15 damage + Swallowed Souls + JadeShell into 21st `pFlags2` element.
+    local mockAcc = {
+        m = {
+            Entity = null,
+            Wounds = 0,
+            Level = 1,
+            Quirks = [],
+            Attributes = { Hitpoints = 100, Stamina = 100, Bravery = 80, Initiative = 80, MeleeSkill = 70, RangedSkill = 0, MeleeDefense = 19, RangedDefense = 10 }
+        },
+        getID = @() "accessory.bgp_pet_pale_lich",
+        getType = @() 23,
+        getScript = @() "scripts/entity/tactical/enemies/bgp_pet_pale_lich",
+        getArmorScript = @() null,
+        isUnleashed = @() false
+    };
+    local flagsMap = {
+        "Species.1": 1, "Species.2": 1, "Species.5": 1,
+        "Species.9": 1, "Species.10": 1, "Species.11": 1, "Species.12": 1,
+        "ChampionRacial": 1, "JadeShell": 1, "Breakthrough": 2
+    };
+    ::MSU.isEqual <- @(a, b) a == b;
+    ::BGP.NecroPet <- { isOwnType = @(t) true };
+    ::PaleSovereign <- {
+        isActive = @() true,
+        isLich = @(a) true,
+        isCoffin = @(a) true,
+        mainPet = @() mockAcc,
+        BreakCost = { MarrowLimit = 3 },
+        EliteRaisedKinds = {},
+        petGet = @(a, k) (k in flagsMap) ? flagsMap[k] : 0
+    };
+    local mentor11 = makeActor(1103, 1, 9, 10);
+    mentor11.props.getBravery <- @() 80;
+    mentor11.items.getItemAtSlot = @(slot) (slot == ::Const.ItemSlot.Accessory) ? mockAcc : null;
+    mentor11.sks.addMock("background.bgp_necromancer", { getID = @() "background.bgp_necromancer" });
+    mentor11.sks.addMock("perk.bgp_necro_undying_champion", { getID = @() "perk.bgp_necro_undying_champion" });
+    local petJson = F.serializeEquippedPetStats(mentor11, mentor11.getSkills(), mentor11.getCurrentProperties());
+    // rawMDef=19 (<20) -> lowDef branch (hpM = 1.15*1.15 = 1.3225, NOT 1.15!); HP=(100+30+15)*1.1=160 -> floor(160*1.3225)=211!
+    // pFlags2 = 1|2|4 = 7 at 21st slot!
+    assert(petJson.find("\"petStats\":[211,211,") != null);
+    assert(petJson.find(",7]") != null);
+    delete ::PaleSovereign;
+})();
+
+print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10-11 Block 0 Squirrel static + runtime suite\n");

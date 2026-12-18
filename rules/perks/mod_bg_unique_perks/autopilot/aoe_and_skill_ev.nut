@@ -1612,6 +1612,10 @@ foreach (_k, _v in {
         local myNextInit = _actor.getInitiative().tofloat()
             - (fatAfterRip - _actor.getFatigue()).tofloat() * myFatM
             + ::Math.min(fatAfterRip, myFatRec).tofloat() * myFatM;
+        try {
+            if (_actor.isWaitActionSpent() && !sks.hasSkill("perk.relentless"))
+                myNextInit *= 0.75;
+        } catch (eMW) {}
 
         local expectedSwings = 0.0;
         local expectedMisses = 0.0;
@@ -1631,6 +1635,10 @@ foreach (_k, _v in {
             local eNextInit = foe.getInitiative().tofloat()
                 + ::Math.min(foe.getFatigue(), eFatRec).tofloat() * eFatM
                 + (foe.getSkills().hasSkill("effects.adrenaline") ? 200.0 : 0.0);
+            try {
+                if (foe.isWaitActionSpent() && !foe.getSkills().hasSkill("perk.relentless"))
+                    eNextInit *= 0.75;
+            } catch (eEW) {}
             local actsBeforeNext = !foe.isTurnDone() || (eNextInit > myNextInit + 2.0);
             if (!actsBeforeNext) continue;
 
@@ -1704,11 +1712,16 @@ foreach (_k, _v in {
                 }
                 if (!closerOrSofter)
                 {
+                    // Avoid calling `eSk.getHitchance(_actor)` at dist 2 for a 1-tile melee skill (returns 0 out-of-range in BB).
                     local eHit2 = 0.50;
-                    if (eSk != null)
-                    {
-                        try { eHit2 = ::Math.maxf(0.05, ::Math.minf(0.95, eSk.getHitchance(_actor) * 0.01)); } catch (eEH2) {}
-                    }
+                    try {
+                        local eMSk2 = foe.getCurrentProperties().getMeleeSkill();
+                        local addAcc2 = 0;
+                        if (eSk != null && ("AdditionalAccuracy" in eSk.m))
+                            addAcc2 = eSk.m.AdditionalAccuracy;
+                        local lvlDiff2 = ft.Level - myTile.Level;
+                        eHit2 = ::Math.maxf(0.05, ::Math.minf(0.95, (eMSk2 + addAcc2 + lvlDiff2 * 10 - myMDef) * 0.01));
+                    } catch (eEH2) {}
                     expectedSwings += 0.75;
                     expectedMisses += 0.75 * (1.0 - eHit2);
                     if (eHit2 > maxDedEHit) maxDedEHit = eHit2;

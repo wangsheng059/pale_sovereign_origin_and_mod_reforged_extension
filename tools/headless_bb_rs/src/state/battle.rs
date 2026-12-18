@@ -118,6 +118,9 @@ pub struct FlatBattleState {
     pub live_root_tile_ok: Option<Arc<Vec<(u8, Vec<i16>)>>>,
     // Gen 89 Block 0 (#124): Optional corpse spawn species kind (`CORPSE_SPAWN_*`).
     pub corpse_spawn_kind: [u8; MAX_TILES],
+    // Gen 91 Block 0: Tactical camp-assault / ambush flags (backward-compatible default false).
+    pub is_camp: bool,
+    pub is_ambush: bool,
 }
 
 impl FlatBattleState {

@@ -877,7 +877,10 @@ pub(super) fn add_wait_and_stances(
         // 43. `riposte` sword counter-stance strictly when enemies will actually swing at `uid` before next turn
         let rip_slot = a.find_skill_slot_idx(SSID_RIPOSTE).map_or(-1, |i| i as i8);
         let (rip_ap_c, rip_fat_c) = a.slot_ap_fat(SSID_RIPOSTE, 4, 25);
-        if (a.skills & SK_RIPOSTE) != 0 && (a.effects & EFF_RIPOSTE) == 0 && a.ap >= rip_ap_c
+        if (a.skills & SK_RIPOSTE) != 0
+            && (a.effects & EFF_RIPOSTE) == 0
+            && !a.is_live_slot_root_unusable(SSID_RIPOSTE)
+            && a.ap >= rip_ap_c
             && a.can_afford_skill_fat(rip_fat_c)
         {
             let (rip_ok, _, rip_exp_misses) = evaluate_riposte_window_rs(b, uid, foes);

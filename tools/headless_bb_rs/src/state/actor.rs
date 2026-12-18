@@ -1004,6 +1004,10 @@ pub const PFLAG_LINDWURM: u32 = 1 << 27;
 pub const PFLAG_SHIELD_EXP: u32 = 1 << 28;
 pub const PFLAG_DODGE: u32 = 1 << 29;
 pub const PFLAG_NECRO_REGEN: u32 = 1 << 30;
+// Gen 91 Block 0: Optional `petStats[20]` secondary bitmask for Swallowed Souls & Tier-2 Jade Shell.
+pub const PFLAG2_TROLL_REGEN10: u32 = 1 << 0;
+pub const PFLAG2_SCHRAT_RANGED75: u32 = 1 << 1;
+pub const PFLAG2_JADE_SHELL: u32 = 1 << 2;
 
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -1249,6 +1253,7 @@ pub struct PetSpawnProfile {
     pub pri_max_r: i8,
     pub sh_mdef: i8,
     pub pflags: u32,
+    pub pflags2: u32,
     pub fat_rec: i8,
 }
 
@@ -1293,6 +1298,7 @@ impl PetSpawnProfile {
             pri_max_r: 1,
             sh_mdef: 0,
             pflags: PFLAG_BEAST,
+            pflags2: 0,
             fat_rec: kind.default_fat_rec(),
         };
         match kind {

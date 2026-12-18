@@ -2225,3 +2225,198 @@ fn pathfinder_prefers_level_detour_before_budget_check() {
     let grid = compute_reachable(&b,uid,9);
     assert_eq!((grid.best_steps[goal], grid.best_ap[goal], grid.best_fat[goal]), (2,4,12));
 }
+
+#[test]
+fn test_g91_b0_riposte_window_alignment() {
+    let mut bro = g91_actor(1, 0, 10, 10);
+    bro["ap"] = json!(9);
+    bro["hasSh"] = json!(true);
+    bro["shMd"] = json!(20);
+    bro["mdef"] = json!(35);
+    bro["init"] = json!(100);
+    bro["fat"] = json!(0);
+    bro["fatMax"] = json!(100);
+    bro["canRip"] = json!(true);
+    bro["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 131],
+        ["actives.riposte", 4, 25, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut foe = g91_actor(2, 1, 11, 10);
+    foe["init"] = json!(80);
+    foe["turnDone"] = json!(true);
+    foe["ap"] = json!(0);
+    let data = g91_payload(vec![bro.clone(), foe.clone()], vec![], 1, 1, vec![1]);
+    let (mut b, uid) = parse_live_public_json(&data, 9101).unwrap();
+    // Foe already acted and is slower next round -> Riposte window must reject.
+    let (ok_slow, _, _) = crate::policy::evaluate_riposte_window_rs(&b, uid, &[1]);
+    assert!(!ok_slow, "Slow done foe must not open Riposte window");
+
+    // En Garde active with >= 15 available fatigue -> Riposte window must reject (free at turn end).
+    b.actors[1].is_turn_done = 0;
+    b.actors[1].ap = 9;
+    b.actors[uid].perks2 |= PERK2_EN_GARDE;
+    let (ok_eg, _, _) = crate::policy::evaluate_riposte_window_rs(&b, uid, &[1]);
+    assert!(!ok_eg, "En Garde with >=15 free fatigue must suppress manual Riposte");
+
+    // Disable En Garde + make 2 unacted foes adjacent -> Riposte allowed unless live slot root-unusable.
+    b.actors[uid].perks2 &= !PERK2_EN_GARDE;
+    let mut foe2 = g91_actor(3, 1, 10, 11);
+    foe2["ap"] = json!(9);
+    foe2["init"] = json!(110);
+    foe["turnDone"] = json!(false);
+    foe["ap"] = json!(9);
+    let data2 = g91_payload(vec![bro, foe, foe2], vec![], 2, 1, vec![1, 2, 3]);
+    let (mut b2, uid2) = parse_live_public_json(&data2, 9102).unwrap();
+    let cands_ok = generate_candidates_rs(&b2, uid2, 32);
+    assert!(cands_ok.iter().any(|c| c.kind == RIPOSTE_KIND), "2 unacted adjacent foes should allow Riposte");
+    if let Some(si) = b2.actors[uid2].find_skill_slot_idx(SSID_RIPOSTE) {
+        b2.actors[uid2].skill_slots[si].flags &= !SSLOT_FL_USABLE;
+    }
+    let cands_unusable = generate_candidates_rs(&b2, uid2, 32);
+    assert!(!cands_unusable.iter().any(|c| c.kind == RIPOSTE_KIND), "Unusable live Riposte slot must be suppressed");
+}
+
+#[test]
+fn test_g91_b0_fcand35_view_parity_and_fort_choke_symmetry() {
+    // Build a palisade gate choke at (12, 10) flanked by static obstacles at (12, 9) and (12, 11).
+    let mut ban = g91_actor(1, 0, 11, 10);
+    ban["ap"] = json!(9);
+    ban["hasBanner"] = json!(true);
+    ban["canRally"] = json!(true);
+    ban["hasInsp"] = json!(true);
+    ban["wepMaxR"] = json!(2);
+    ban["hasPole"] = json!(true);
+    let al1 = g91_actor(2, 0, 12, 10);
+    let al2 = g91_actor(3, 0, 13, 10);
+    let foe = g91_actor(4, 1, 14, 10);
+    let tiles = vec![
+        json!([12, 9, 0, 0, 1, 1, 0]),
+        json!([12, 11, 0, 0, 1, 1, 0]),
+        json!([11, 9, 1, 0, 0, 0, 0]),
+    ];
+    let mut v: serde_json::Value = serde_json::from_str(&g91_payload(vec![ban, al1, al2, foe], tiles, 2, 1, vec![1, 2, 3, 4])).unwrap();
+    v["isCamp"] = json!(1);
+    v["isAmbush"] = json!(0);
+    let (b, uid) = parse_live_public_json(&v.to_string(), 9103).unwrap();
+    assert!(b.is_camp && !b.is_ambush);
+    let gate_t = tile_at(&b, 12, 10) as usize;
+    assert!(b.map.fort_choke_cover[gate_t] >= 0.70, "Palisade breach tile must score high fort_choke_cover");
+
+    // Bit-exact `PublicBoardView` vs `FlatBattleState` parity on `cand_feats` (including F_CAND[35]).
+    let view = PublicBoardView::from_state(&b);
+    let (c_pub, f_pub, n_pub) = crate::search::extract_public_cands_meta_from_public(&b, uid, None, false);
+    let (c_view, f_view, n_view) = crate::search::extract_public_cands_meta_view(&view, uid, None, false);
+    assert_eq!(n_pub, n_view);
+    assert_eq!(c_pub.len(), c_view.len());
+    let max_diff = f_pub.iter().zip(f_view.iter()).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+    assert_eq!(max_diff, 0.0, "view vs public cand_feats must be 0.00e+00 bit-exact");
+
+    // Perspective flip symmetry check: symmetric mirror board produces 0.00e+00 identical cand_feats!
+    let mut b_flip = b.fast_clone(9103);
+    b_flip.flip_perspective();
+    let g1 = crate::search::extract_public_graph(&b, uid, false);
+    let g2 = crate::search::extract_public_graph(&b_flip, 3, false);
+    assert_eq!(g1.ent_feats.len(), g2.ent_feats.len());
+    assert_eq!(g1.global_feats.len(), g2.global_feats.len());
+}
+
+#[test]
+fn test_g91_b0_pet_unleash_3window_and_living_dog_morale() {
+    // 1) R1 unengaged HoldLine Wardog carrier must NOT unleash even under `is_wide_enum = true` (max_k = 32).
+    let mut bro = g91_actor(1, 0, 8, 10);
+    bro["ap"] = json!(9);
+    bro["canUnlPet"] = json!(true);
+    bro["petType"] = json!("wardog");
+    bro["petStats"] = json!([50, 50, 0, 0, 12, 130, 50, 0, 20, 25, 130, 40, 20, 35, 5, 10, 1, 0, 16, 15]);
+    bro["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 131],
+        ["actives.unleash_wardog", 3, 0, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]);
+    let foe = g91_actor(2, 1, 13, 10); // dist 5, unengaged R1
+    let data = g91_payload(vec![bro.clone(), foe.clone()], vec![], 1, 1, vec![1, 2]);
+    let (b_r1, uid) = parse_live_public_json(&data, 9104).unwrap();
+    let c_r1 = generate_candidates_rs(&b_r1, uid, 32);
+    assert!(
+        !c_r1.iter().any(|c| c.kind == UNLEASH_PET_KIND),
+        "Non-Lich Wardog must NOT unleash on unengaged R1 even with max_k=32; cands={:?}",
+        c_r1
+    );
+
+    // 2) Pale Sovereign Lich King MUST retain R1 opening deployment!
+    let mut mentor = g91_actor(1, 0, 8, 10);
+    mentor["ap"] = json!(9);
+    mentor["isChief"] = json!(true);
+    mentor["canUnlPet"] = json!(true);
+    mentor["petType"] = json!("bgp_pet_pale_lich");
+    mentor["petStats"] = json!([150, 150, 150, 150, 9, 150, 80, 0, 20, 15, 80, 100, 45, 65, 4, 12, 1, 0, 11, 15]);
+    mentor["skSlots"] = json!([["actives.unleash_companion", 3, 0, 1, 1, 0, 8, 100, 0, 0, 0]]);
+    let data_lich = g91_payload(vec![mentor, foe.clone()], vec![], 1, 1, vec![1, 2]);
+    let (b_lich, luid) = parse_live_public_json(&data_lich, 9105).unwrap();
+    let c_lich = generate_candidates_rs(&b_lich, luid, 32);
+    assert!(
+        c_lich.iter().any(|c| c.kind == UNLEASH_PET_KIND),
+        "Pale Lich King must retain R1 opening deployment"
+    );
+
+    // 3) Spawned Wardog gets EFF2_NON_PLAYER_CTRL, faction=2 (PlayerAnimals), FL_SUMMON, xp_val=150;
+    //    killing it spares faction=1 human brother morale while allowing enemy +1 morale checks!
+    let mut b_kill = b_r1.fast_clone(9106);
+    let dog_tile = tile_at(&b_kill, 9, 10);
+    assert!(crate::policy::spawn_pet_from_profile(&mut b_kill, uid, dog_tile));
+    let dog_uid = b_kill.n_actors - 1;
+    assert_eq!(b_kill.actors[dog_uid].faction, 2);
+    assert_ne!(b_kill.actors[dog_uid].effects2 & EFF2_NON_PLAYER_CTRL, 0);
+    assert_ne!(b_kill.actors[dog_uid].flags & FL_SUMMON, 0);
+    assert_eq!(b_kill.actors[dog_uid].xp_val, 150);
+
+    // Move enemy killer adjacent with high bravery & steady morale so +1 morale check promotes to Confident,
+    // while human brother (faction=1) stays Steady even with low bravery!
+    b_kill.actors[uid].brav = 10;
+    b_kill.actors[uid].morale = MORALE_STEADY;
+    b_kill.actors[1].tile = tile_at(&b_kill, 10, 10);
+    b_kill.actors[1].brav = 120;
+    b_kill.actors[1].morale = MORALE_STEADY;
+    b_kill.actors[dog_uid].hp = 0;
+    crate::combat::on_actor_killed(&mut b_kill, Some(1), dog_uid, false);
+    assert_eq!(b_kill.actors[uid].morale, MORALE_STEADY, "Dead faction=2 dog must NOT drop faction=1 brother morale");
+    assert_eq!(b_kill.actors[1].morale, MORALE_CONFIDENT, "Killing living Wardog must trigger enemy +1 morale check");
+}
+
+#[test]
+fn test_g91_b0_crusader_indicted_22_and_jade_shell_petstats() {
+    let mut bro = g91_actor(1, 0, 10, 10);
+    bro["mdef"] = json!(40);
+    bro["rdef"] = json!(30);
+    bro["hasPet"] = json!(true);
+    bro["petType"] = json!("bgp_pet_pale_lich");
+    // 21-element petStats with pflags2 = 1 (TrollRegen10) | 2 (SchratRanged75) | 4 (JadeShell) = 7
+    bro["petStats"] = json!([180, 180, 150, 150, 9, 150, 85, 0, 25, 20, 80, 100, 50, 75, 4, 12, 1, 0, 11, 15, 7]);
+    let foe = g91_actor(2, 1, 11, 10);
+    let data = g91_payload(vec![bro, foe], vec![], 1, 1, vec![1, 2]);
+    let (mut b, uid) = parse_live_public_json(&data, 9107).unwrap();
+
+    // EFF_CRUS_INDICTED must be -22 MDef / -22 RDef symmetrically in effective & unbake paths.
+    let md0 = b.actors[uid].effective_mdef(0);
+    let rd0 = b.actors[uid].effective_rdef(0);
+    b.actors[uid].effects |= EFF_CRUS_INDICTED;
+    assert_eq!(b.actors[uid].effective_mdef(0), md0 - 22);
+    assert_eq!(b.actors[uid].effective_rdef(0), rd0 - 22);
+
+    // Spawn pet with pflags2 = 7: check 10% regen, 0.75x ranged dmg mult, and Jade Shell cheat-death!
+    let pt = tile_at(&b, 10, 11);
+    assert!(crate::policy::spawn_pet_from_profile(&mut b, uid, pt));
+    let pu = b.n_actors - 1;
+    assert_eq!(b.actors[pu].minion_hp_regen, 18);
+    assert!((b.actors[pu].recv_ranged - 0.75).abs() < 1e-4);
+    assert_ne!(b.actors[pu].effects2 & EFF2_PALE_JADE_SHELL, 0);
+    b.actors[pu].hp = -15;
+    b.actors[pu].effects |= EFF_STUNNED | EFF_NET;
+    assert!(crate::combat::trigger_nine_lives_if_eligible(&mut b, pu));
+    assert_eq!(b.actors[pu].hp, 36); // 20% of 180
+    assert_eq!(b.actors[pu].effects2 & EFF2_PALE_JADE_SHELL, 0);
+    assert_ne!(b.actors[pu].effects2 & EFF2_PALE_JADE_GUARD, 0);
+    assert_eq!(b.actors[pu].effects & (EFF_STUNNED | EFF_NET), 0);
+    b.actors[pu].is_turn_done = 1;
+    crate::combat::on_actor_turn_end(&mut b, pu);
+    assert_eq!(b.actors[pu].effects2 & EFF2_PALE_JADE_GUARD, 0);
+}

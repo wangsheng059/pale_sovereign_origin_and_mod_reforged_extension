@@ -20,6 +20,7 @@ pub fn generate_procedural_map(rng: &mut FastRng, width: usize, height: usize, n
         hides_entity: [0; MAX_TILES],
         neighbors: [[-1; 6]; MAX_TILES],
         dist_mat: Vec::new(),
+        fort_choke_cover: [0.0; MAX_TILES],
     };
 
     let n_hills = rng.randint(1, 3) as usize;

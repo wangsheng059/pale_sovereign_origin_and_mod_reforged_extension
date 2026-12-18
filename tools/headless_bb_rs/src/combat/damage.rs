@@ -203,6 +203,9 @@ pub(super) fn calc_hit_damage_received_opts(
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }
+    if (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
+        recv_tot *= 0.50;
+    }
 
     let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;
     let (a_hit, rem_a, arm_loss) = if dir_frac < 1.0 {
@@ -346,6 +349,9 @@ pub(super) fn calc_expected_damage_part_f32(
         recv_tot *= 1.10;
     }
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
+        recv_tot *= 0.50;
+    }
+    if (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
         recv_tot *= 0.50;
     }
 

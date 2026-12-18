@@ -603,7 +603,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.va_tiles = 0;
     // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5 & Round 6 #91/#93/#95): Clear turn-end buffs, stances, and dynamic perk states
     a.effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
-    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN | EFF2_UC_CONSUME_PRIMED);
+    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN | EFF2_UC_CONSUME_PRIMED | EFF2_PALE_JADE_GUARD);
     a.taunted_by_uid = -1;
     a.taunt_def_pen = 0;
     a.duo_atk_mask = 0;

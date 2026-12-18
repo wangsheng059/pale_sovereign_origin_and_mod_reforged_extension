@@ -897,7 +897,7 @@ impl FlatActor {
             v -= 15.0;
         }
         if (self.effects & EFF_CRUS_INDICTED) != 0 {
-            v -= 20.0;
+            v -= 22.0;
         }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
             v -= 15.0;
@@ -968,7 +968,7 @@ impl FlatActor {
             v -= 15.0;
         }
         if (self.effects & EFF_CRUS_INDICTED) != 0 {
-            v -= 20.0;
+            v -= 22.0;
         }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
             v -= 15.0;
@@ -1301,7 +1301,7 @@ impl FlatActor {
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { md_u -= 15.0; }
         if (self.effects2 & EFF2_FEINT_GUARD) != 0 { md_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { md_u += 15.0; }
-        if (self.effects & EFF_CRUS_INDICTED) != 0 { md_u += 20.0; }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 { md_u += 22.0; }
         if (self.effects & EFF_MUSHROOMS) != 0 { md_u += 15.0; }
         if (self.effects & EFF_BGP_VESSEL) != 0 { md_u -= 5.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
@@ -1322,7 +1322,7 @@ impl FlatActor {
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { rd_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { rd_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { rd_u += 15.0; }
-        if (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 20.0; }
+        if (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 22.0; }
         if (self.effects & EFF_MUSHROOMS) != 0 { rd_u += 15.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { rd_u -= 10.0; }
         if self.from_all_sides_stacks > 0 { rd_u += 5.0 * (self.from_all_sides_stacks as f32); }

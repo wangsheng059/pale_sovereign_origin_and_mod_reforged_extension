@@ -601,8 +601,10 @@ pub fn on_actor_killed_ext(
         }
     }
 
-    // Exact Reforged `mod_reforged/hooks/entity/tactical/actor.nut:222-246` XP-ratio + distance morale cascade
-    if v_tile >= 0 && !v_sum && v_xp > 1 && v_valid_attr {
+    // Exact Reforged `mod_reforged/hooks/entity/tactical/actor.nut:222-246` XP-ratio + distance morale cascade.
+    // Living beast pets (`FL_BEAST && !FL_UNDEAD`) trigger enemy positive morale checks on death (faction=2 spares human brothers).
+    let is_living_beast_pet = (v_flags & FL_UNDEAD) == 0 && (v_flags & FL_BEAST) != 0;
+    if v_tile >= 0 && (!v_sum || is_living_beast_pet) && v_xp > 1 && v_valid_attr {
         let k_side = killer_uid.map(|ku| b.actors[ku].side);
         for i in 0..b.n_actors {
             if i == victim_uid || !b.actors[i].alive() || b.actors[i].is_undead() { continue; }

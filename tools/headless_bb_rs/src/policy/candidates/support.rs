@@ -972,7 +972,7 @@ pub(super) fn add_unleash_pet_candidates(
     foes: &[usize],
     my_zoc: i32,
     min_foe_d_pre: i32,
-    is_wide_enum: bool,
+    _is_wide_enum: bool,
     alts: &mut Vec<CandidateAction>,
 ) {
     let a = b.actors[uid];
@@ -991,42 +991,192 @@ pub(super) fn add_unleash_pet_candidates(
         Some(si) => a.slot_ap_fat_by_idx(si),
         None => a.slot_ap_fat(SSID_UNLEASH_PET, 3, 0),
     };
-    let engage_window = min_foe_d_pre <= 5
-        || my_zoc >= 1
-        || is_wide_enum
-        || (a.is_chief() && (b.round <= 2 || min_foe_d_pre <= 11));
-    if can_pet_flag
-        && has_usable_pet_slot
-        && b.n_actors < MAX_ACTORS
-        && a.ap >= pet_ap_c
-        && a.can_afford_skill_fat(pet_fat_c)
-        && engage_window
+    if !can_pet_flag
+        || !has_usable_pet_slot
+        || b.n_actors >= MAX_ACTORS
+        || a.ap < pet_ap_c
+        || !a.can_afford_skill_fat(pet_fat_c)
     {
-        let mut best_pt: Option<(f32, i16)> = None;
-        for d in 0..6 {
-            let nb = b.map.neighbors[a.tile as usize][d];
-            if nb >= 0
-                && b.occ_actor[nb as usize] < 0
-                && b.map.static_blocked[nb as usize] == 0
-                && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+        return;
+    }
+
+    // Distinguish Pale Sovereign Lich King (allowed early opening deployment) from Wardogs & regular pets.
+    let is_lich = (a.pet_profile.pflags & PFLAG_LICH) != 0
+        || (a.is_chief() && (a.skills & SK_UNLEASH_LICH) != 0 && b.lich_deployed == 0);
+
+    let mut n_active_foes = 0usize;
+    let mut n_fleeing_foes = 0usize;
+    let mut has_urgent_spirit_or_zerker = false;
+    let mut has_exposed_caster_7 = false;
+    for &fi in foes {
+        let e = &b.actors[fi];
+        if !e.alive() || e.tile < 0 {
+            continue;
+        }
+        if e.morale == MORALE_FLEEING {
+            n_fleeing_foes += 1;
+        } else {
+            n_active_foes += 1;
+            let df = b.map.tile_dist(a.tile, e.tile);
+            if df <= 2 && ((e.effects & EFF_GHOST_RACIAL) != 0 || ((e.effects & EFF_BERSERKER_RAGE) != 0 && e.is_turn_done == 0)) {
+                has_urgent_spirit_or_zerker = true;
+            }
+            if df <= 7
+                && ((e.flags & FL_HVT_CASTER) != 0 || (e.effects & EFF_CHAMPION) != 0 && e.is_ranged())
+                && zoc_count_at(b, e.tile, e.side) == 0
             {
-                let mut md = 99i32;
-                for &fi in foes {
-                    md = md.min(b.map.tile_dist(nb, b.actors[fi].tile));
-                }
-                let sc = 40.0 - (md as f32) * 5.0;
-                if best_pt.map_or(true, |(bs, _)| sc > bs) {
-                    best_pt = Some((sc, nb));
+                has_exposed_caster_7 = true;
+            }
+        }
+    }
+
+    let mut engaged_allies_pre = 0usize;
+    let mut threatened_backliner_near = false;
+    for j in 0..b.n_actors {
+        let al = &b.actors[j];
+        if !al.alive() || al.non_combatant() || al.side != a.side || al.tile < 0 {
+            continue;
+        }
+        let az = zoc_count_at(b, al.tile, a.side);
+        if az > 0 {
+            engaged_allies_pre += 1;
+            if j != uid
+                && b.map.tile_dist(a.tile, al.tile) <= 2
+                && (al.is_ranged() || al.is_chief() || (!al.has_shield() && al.effective_mdef(0) <= 12))
+            {
+                threatened_backliner_near = true;
+            }
+        }
+    }
+
+    let emergency_window = my_zoc >= 3
+        || (!a.has_shield() && my_zoc >= 2)
+        || (my_zoc >= 1 && a.hp_pct() <= 0.50)
+        || threatened_backliner_near
+        || has_urgent_spirit_or_zerker;
+    let surround_window = b.round >= 2
+        && my_zoc >= 1
+        && engaged_allies_pre >= 1
+        && !(n_active_foes >= 8 && b.round <= 4)
+        && ((a.ap - pet_ap_c) >= i16::from(a.pri_ap) || b.round >= 3);
+    let overwhelming_mopup = super::is_overwhelming_endgame_mopup(b, a.side, foes, n_active_foes);
+    let cleanup_window = overwhelming_mopup
+        || (n_fleeing_foes >= 2 && n_fleeing_foes >= n_active_foes)
+        || (b.round >= 5 && n_active_foes <= 5 && engaged_allies_pre >= 1)
+        || (b.round >= 6 && has_exposed_caster_7);
+
+    let engage_window = if is_lich {
+        b.round <= 2 || min_foe_d_pre <= 11 || my_zoc >= 1
+    } else {
+        // Strictly remove unconditional `|| is_wide_enum` bypass for non-Lich pets to prevent R1/R2 dog feeding.
+        emergency_window || surround_window || cleanup_window
+    };
+    if !engage_window {
+        return;
+    }
+
+    let my_lvl = b.map.levels[a.tile as usize];
+    let is_undead_pet = (a.pet_profile.pflags & PFLAG_UNDEAD) != 0 || is_lich;
+    let mut best_pt: Option<(f32, i16)> = None;
+    for d in 0..6 {
+        let nb = b.map.neighbors[a.tile as usize][d];
+        if nb < 0 || (nb as usize) >= b.map.n_tiles {
+            continue;
+        }
+        let nbu = nb as usize;
+        if b.occ_actor[nbu] >= 0
+            || b.map.static_blocked[nbu] != 0
+            || (b.map.levels[nbu] - my_lvl).abs() > 1
+            || !b.is_root_skill_tile_ok(uid, SSID_UNLEASH_PET, nb)
+        {
+            continue;
+        }
+        // Reject fire/miasma death traps for non-emergency living pets.
+        if !emergency_window && !is_lich {
+            if b.fire_tile_turns[nbu] > 0 {
+                continue;
+            }
+            if !is_undead_pet && b.miasma.iter().any(|&(mt, rem, _)| mt == nb && rem > 0) {
+                continue;
+            }
+        }
+
+        let nb_lvl = b.map.levels[nbu];
+        let mut md = 99i32;
+        let mut adj_foes = 0i32;
+        let mut adj_dang = 0i32;
+        for &fi in foes {
+            let fe = &b.actors[fi];
+            if !fe.alive() || fe.tile < 0 {
+                continue;
+            }
+            let df = b.map.tile_dist(nb, fe.tile);
+            md = md.min(df);
+            if df == 1 && (nb_lvl - b.map.levels[fe.tile as usize]).abs() <= 1 {
+                adj_foes += 1;
+                if fe.morale != MORALE_FLEEING && !fe.is_stunned() && fe.disarm_turns == 0 && !fe.is_ranged() {
+                    adj_dang += 1;
                 }
             }
         }
-        if let Some((_, pt)) = best_pt {
-            let prio = a.pet_profile.combat_power_prio();
-            push_cand_dedup(
-                alts,
-                CandidateAction::with_slot(UNLEASH_PET_KIND, pet_slot_opt.map_or(-1, |i| i as i8), pt, -1, prio),
-            );
+        // Non-emergency windows forbid dropping non-Lich pets into >= 3 active melee enemy meatgrinders.
+        if !is_lich && !emergency_window && adj_dang >= 3 {
+            continue;
         }
+        // Pure surround window requires real flanking contact (`adj_foes >= 1`) unless screening a threatened squishy.
+        let mut adj_allies = 0i32;
+        let mut screens_backliner = false;
+        for dir2 in 0..6 {
+            let nb2 = b.map.neighbors[nbu][dir2];
+            if nb2 >= 0 && b.occ_actor[nb2 as usize] >= 0 {
+                let au = b.occ_actor[nb2 as usize] as usize;
+                if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == a.side {
+                    adj_allies += 1;
+                    if au != uid
+                        && (b.actors[au].is_ranged() || b.actors[au].is_chief() || !b.actors[au].has_shield())
+                        && zoc_count_at(b, b.actors[au].tile, a.side) > 0
+                    {
+                        screens_backliner = true;
+                    }
+                }
+            }
+        }
+        if !is_lich && !emergency_window && !cleanup_window && adj_foes == 0 && !screens_backliner {
+            continue;
+        }
+
+        let mut sc = if is_lich {
+            40.0 - (md as f32) * 5.0 + (adj_allies.min(3) as f32) * 4.0
+        } else {
+            let mut s = 20.0 - (md as f32) * 3.0;
+            if adj_foes >= 1 {
+                s += 40.0;
+            }
+            if screens_backliner {
+                s += 28.0;
+            }
+            s += (adj_allies.min(3) as f32) * 6.0;
+            if adj_dang == 2 {
+                s -= 8.0;
+            }
+            if b.map.bad_terrain[nbu] != 0 {
+                s -= 8.0;
+            }
+            s
+        };
+        if nb_lvl > my_lvl {
+            sc += 4.0;
+        }
+        if best_pt.map_or(true, |(bs, _)| sc > bs) {
+            best_pt = Some((sc, nb));
+        }
+    }
+    if let Some((_, pt)) = best_pt {
+        let prio = a.pet_profile.combat_power_prio();
+        push_cand_dedup(
+            alts,
+            CandidateAction::with_slot(UNLEASH_PET_KIND, pet_slot_opt.map_or(-1, |i| i as i8), pt, -1, prio),
+        );
     }
 }
 

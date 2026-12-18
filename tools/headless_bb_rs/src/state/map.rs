@@ -57,6 +57,8 @@ pub struct FlatMap {
     pub hides_entity: [u8; MAX_TILES],
     pub neighbors: [[i16; 6]; MAX_TILES],
     pub dist_mat: Vec<u8>, // n_tiles * n_tiles flat BFS distances
+    // Gen 91 Block 0: Pure undirected local fortification breach/window/parapet cover score in [0.0, 1.0].
+    pub fort_choke_cover: [f32; MAX_TILES],
 }
 
 impl FlatMap {
@@ -86,8 +88,76 @@ impl FlatMap {
         (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1
     }
 
+    /// Precompute pure undirected local fortification choke/window/parapet cover score in [0.0, 1.0].
+    /// Strictly symmetric (zero dependency on left/right side or spawn orientation) for 0.00e+00 perspective flip.
+    pub fn precompute_fort_choke_cover(&mut self) {
+        let n = self.n_tiles.min(MAX_TILES);
+        for i in 0..n {
+            if self.static_blocked[i] != 0 {
+                self.fort_choke_cover[i] = 0.0;
+                continue;
+            }
+            let my_lvl = self.levels[i];
+            let mut n_static_blk = 0i32;
+            let mut n_los_blk = 0i32;
+            let mut n_lower = 0i32;
+            let mut blk_mask = 0u8;
+            for d in 0..6 {
+                let nb = self.neighbors[i][d];
+                if nb >= 0 && (nb as usize) < n {
+                    let nbu = nb as usize;
+                    if self.static_blocked[nbu] != 0 {
+                        n_static_blk += 1;
+                        blk_mask |= 1u8 << d;
+                    }
+                    if self.blocks_los[nbu] != 0 {
+                        n_los_blk += 1;
+                    }
+                    if self.levels[nbu] < my_lvl {
+                        n_lower += 1;
+                    }
+                }
+            }
+            // Check opposing or near-opposing static obstacle pairs (palisade breach / doorway choke).
+            let mut has_gate_choke = false;
+            for d in 0..3 {
+                let opp = (d + 3) % 6;
+                let opp_l = (d + 2) % 6;
+                let opp_r = (d + 4) % 6;
+                if ((blk_mask >> d) & 1) != 0
+                    && ((((blk_mask >> opp) & 1) != 0)
+                        || (((blk_mask >> opp_l) & 1) != 0)
+                        || (((blk_mask >> opp_r) & 1) != 0))
+                {
+                    has_gate_choke = true;
+                    break;
+                }
+            }
+            let mut score = 0.0f32;
+            if has_gate_choke {
+                score = (0.75 + 0.10 * ((n_static_blk - 2).max(0) as f32)).min(1.0);
+            } else if n_static_blk >= 2 {
+                score = (0.55 + 0.10 * ((n_static_blk - 2) as f32)).min(0.85);
+            } else if n_static_blk >= 1 && n_los_blk >= 1 {
+                // Firing window beside palisade/ruin wall
+                score = 0.50;
+            }
+            if my_lvl >= 1 {
+                if n_static_blk >= 1 {
+                    // Elevated parapet / watchtower cover
+                    score = score.max((0.65 + 0.10 * (my_lvl.min(2) as f32)).min(0.95));
+                } else if n_lower >= 3 {
+                    // Elevated crest overlooking lower approach hexes
+                    score = score.max(0.45);
+                }
+            }
+            self.fort_choke_cover[i] = score;
+        }
+    }
+
     #[inline]
     pub fn precompute_dist_mat(&mut self) {
-        // No-op: `tile_dist` now uses exact O(1) even-q axial distance (eliminates ~15ms 1024x1024 BFS!)
+        // `tile_dist` uses exact O(1) even-q axial distance; precompute undirected fort/choke cover here.
+        self.precompute_fort_choke_cover();
     }
 }

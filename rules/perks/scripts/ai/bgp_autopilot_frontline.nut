@@ -296,7 +296,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         if (!hasThreat)
                         {
                             allowSelf = false;
-                            ++F.Perf.PlanBAtomicFallbacks;
+                            rejectReason = "spearwall_no_threat";
                         }
                     }
                     // Client-side Riposte timing guard: skip manual 4-AP/25-Fat Riposte when En Garde grants it for free
@@ -307,7 +307,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                         if (!ripWinPB.Allow)
                         {
                             allowSelf = false;
-                            ++F.Perf.PlanBAtomicFallbacks;
+                            rejectReason = "riposte_window:" + ripWinPB.Reason;
                         }
                     }
                     // Client-side AP & Fatigue guard on Take Aim (effect expires on turn end; Crossbows must stay AP/Fat-lossless w.r.t. same-turn Reload!).
@@ -321,7 +321,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                             || availFatTA < sSelf.getFatigueCost() + fireSk.getFatigueCost())
                         {
                             allowSelf = false;
-                            ++F.Perf.PlanBAtomicFallbacks;
+                            rejectReason = "take_aim_unaffordable";
                         }
                         else if (fireSk.getID() == "actives.shoot_bolt")
                         {
@@ -334,7 +334,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                                     || availFatTA < sSelf.getFatigueCost() + fireSk.getFatigueCost() + 15)
                                 {
                                     allowSelf = false;
-                                    ++F.Perf.PlanBAtomicFallbacks;
+                                    rejectReason = "take_aim_crossbow_reload";
                                 }
                             }
                         }

@@ -1047,10 +1047,14 @@ pub fn evaluate_riposte_window_rs(b: &FlatBattleState, uid: usize, foes: &[usize
     let my_mdef = a.effective_mdef(0);
     let my_hp_pct = a.hp_pct();
     let my_fat_m = if (a.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+    let my_fat_rec = (a.fat_rec as i32).max(1) as i16;
     let fat_after_rip = if a.uses_fatigue() { (a.fat + rip_fat_c).min(a.fat_max) } else { a.fat };
-    let my_next_init = a.effective_initiative()
+    let mut my_next_init = a.effective_initiative()
         - ((fat_after_rip - a.fat) as f32) * my_fat_m
-        + (fat_after_rip.min(15) as f32) * my_fat_m;
+        + (fat_after_rip.min(my_fat_rec) as f32) * my_fat_m;
+    if a.wait_spent != 0 && (a.perks & PERK_RELENTLESS) == 0 {
+        my_next_init *= 0.75;
+    }
 
     let mut expected_swings = 0.0f32;
     let mut expected_misses = 0.0f32;
@@ -1064,9 +1068,13 @@ pub fn evaluate_riposte_window_rs(b: &FlatBattleState, uid: usize, foes: &[usize
             continue;
         }
         let e_fat_m = if (e.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
-        let e_next_init = e.effective_initiative()
-            + (e.fat.min(15) as f32) * e_fat_m
+        let e_fat_rec = (e.fat_rec as i32).max(1) as i16;
+        let mut e_next_init = e.effective_initiative()
+            + (e.fat.min(e_fat_rec) as f32) * e_fat_m
             + if (e.effects & EFF_ADRENALINE) != 0 { 200.0 } else { 0.0 };
+        if e.wait_spent != 0 && (e.perks & PERK_RELENTLESS) == 0 {
+            e_next_init *= 0.75;
+        }
         let acts_before_next = e.is_turn_done == 0 || e_next_init > my_next_init + 2.0;
         if !acts_before_next {
             continue;

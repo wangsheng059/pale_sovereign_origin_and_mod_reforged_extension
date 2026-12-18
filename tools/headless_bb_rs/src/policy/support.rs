@@ -638,11 +638,28 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     pet.uid = nu as u16;
     pet.side = owner.side;
     pet.orig_side = owner.orig_side;
-    pet.faction = if owner.faction != 0 { owner.faction } else { 2 };
+    // Gen 91 Block 0: Non-Lich pets belong to PlayerAnimals (faction 2 for Player faction 1; faction 22 for mirror faction 2)
+    // and are non-player-controlled AI units, keeping `FL_SUMMON` so `eval_pve_utility_terminal` stays untouched.
+    pet.faction = if !is_lich && owner.faction == 1 {
+        2
+    } else if !is_lich && owner.faction == 2 {
+        22
+    } else if owner.faction != 0 {
+        owner.faction
+    } else {
+        2
+    };
     pet.tile = dest_tile;
     pet.flags = FL_ALIVE | if is_lich { 0 } else { FL_SUMMON };
+    if !is_lich {
+        pet.effects2 |= EFF2_NON_PLAYER_CTRL;
+    }
     if (pf & PFLAG_BEAST) != 0 {
         pet.flags |= FL_BEAST;
+        if !is_undead {
+            pet.perks2 |= PERK2_FRIENDLY_BEAST;
+            pet.xp_val = 150;
+        }
     }
     if (pf & PFLAG_GOBLIN) != 0 {
         pet.flags |= FL_IS_GOBLIN;
@@ -763,6 +780,16 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
 
     pet.hp_max = prof.hp_max.max(1);
     pet.hp = prof.hp.clamp(1, pet.hp_max);
+    // Gen 91 Block 0: Swallowed soul traits (Unhold 10% turn-start heal, Schrat 0.75x ranged dmg taken) & Tier-2 Jade Shell.
+    if (prof.pflags2 & PFLAG2_TROLL_REGEN10) != 0 {
+        pet.minion_hp_regen = ((pet.hp_max as f32 * 0.10).floor() as i32).clamp(1, 255) as u8;
+    }
+    if (prof.pflags2 & PFLAG2_SCHRAT_RANGED75) != 0 {
+        pet.recv_ranged *= 0.75;
+    }
+    if (prof.pflags2 & PFLAG2_JADE_SHELL) != 0 {
+        pet.effects2 |= EFF2_PALE_JADE_SHELL;
+    }
     pet.body_arm_max = prof.body_arm.max(0);
     pet.body_arm = pet.body_arm_max;
     pet.head_arm_max = prof.head_arm.max(0);

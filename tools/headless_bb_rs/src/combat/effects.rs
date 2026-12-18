@@ -408,12 +408,36 @@ pub fn try_apply_shellshocked(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
     true
 }
 
+/// Gen 91 Block 0: Tier-2 Immortal Jade Shell (`effects.pale_jade_shell`) cheat-death trigger.
+/// On first lethal hit, clamps HP to `max(1, floor(hp_max * 0.20))`, clears stun/root/net/web/bleed,
+/// consumes the shell, and grants 1-turn `EFF2_PALE_JADE_GUARD` (0.5x incoming damage).
+#[inline]
+pub fn try_pale_jade_shell_if_eligible(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    if b.actors[uid].hp <= 0 && (b.actors[uid].effects2 & EFF2_PALE_JADE_SHELL) != 0 {
+        b.actors[uid].effects2 &= !EFF2_PALE_JADE_SHELL;
+        let saved_hp = ((b.actors[uid].hp_max as f32) * 0.20).floor().max(1.0) as i16;
+        b.actors[uid].hp = saved_hp;
+        b.actors[uid].stun_turns = 0;
+        b.actors[uid].bleed_stacks = 0;
+        b.actors[uid].effects &= !(EFF_STUNNED | EFF_ROOTED | EFF_NET | EFF_WEB);
+        b.actors[uid].effects2 |= EFF2_PALE_JADE_GUARD;
+        return true;
+    }
+    false
+}
+
 /// Gen 88 (#25) + Gen 89 (#126): Nine Lives cheat-death trigger.
 /// Living actors recover 11..=15 HP; `UC_IsDeathless` actors restore 50% of their fatigue/HP pool.
 #[inline]
 pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bool {
     if uid >= b.n_actors {
         return false;
+    }
+    if try_pale_jade_shell_if_eligible(b, uid) {
+        return true;
     }
     if b.actors[uid].hp <= 0
         && (b.actors[uid].perks & PERK_NINE_LIVES) != 0

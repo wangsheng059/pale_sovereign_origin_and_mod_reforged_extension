@@ -57,7 +57,8 @@ fn test_r6_unleash_companion_no_wardog_fallback() {
         ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 25, 131],
         ["actives.unleash_companion", 3, 15, 1, 1, 0, 8, 100, 0, 0, 0]
     ]);
-    let e0 = base_actor(20, 1, 7, 6);
+    // Engaged at dist 1 so Plan A/B surround-assist unleash window is legitimately open.
+    let e0 = base_actor(20, 1, 6, 6);
     let (st1, ruid1, maps1) = parse_with_maps(vec![a0.clone(), e0.clone()], 6001);
     let cands1 = generate_candidates_unpruned_rs(&st1, ruid1);
     let pet_c1 = cands1.iter().find(|c| c.kind == UNLEASH_PET_KIND).expect("usable unleash_companion candidate");

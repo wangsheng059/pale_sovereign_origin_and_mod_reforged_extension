@@ -471,6 +471,7 @@ fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction) -> i16 {
         14 => root_a.slot_ap_fat(SSID_ROTATION, 3, 25).1,
         19 => root_a.slot_ap_fat(SSID_FOOTWORK, 3, 20).1,
         35 => root_a.slot_ap_fat(SSID_SPEARWALL, 4, 30).1,
+        RIPOSTE_KIND => root_a.slot_ap_fat(SSID_RIPOSTE, 4, 25).1,
         RELOAD_KIND => root_a.slot_ap_fat(SSID_RELOAD, 4, 20).1,
         _ => 0,
     }
@@ -605,7 +606,8 @@ where
     })
 }
 
-/// True when `post_tile` borders at least two blocked/OOB hexes while unengaged or shielded.
+/// True when `post_tile` borders at least two blocked/OOB hexes OR has precomputed undirected
+/// fortification breach/window/parapet cover (`fort_choke_cover >= 0.45`) while unengaged or shielded.
 #[inline]
 fn is_choke_cover_tile<F>(map: &FlatMap, root_a: &FlatActor, post_tile: i16, zoc_at: F) -> bool
 where
@@ -615,6 +617,12 @@ where
         return false;
     }
     let ptu = post_tile as usize;
+    if !(zoc_at(post_tile, root_a.side) == 0 || root_a.has_shield()) {
+        return false;
+    }
+    if map.fort_choke_cover[ptu] >= 0.45 {
+        return true;
+    }
     let mut blk_nbs = 0i32;
     for dir in 0..6 {
         let nb = map.neighbors[ptu][dir];
@@ -622,7 +630,68 @@ where
             blk_nbs += 1;
         }
     }
-    blk_nbs >= 2 && (zoc_at(post_tile, root_a.side) == 0 || root_a.has_shield())
+    blk_nbs >= 2
+}
+
+/// Gen 91 Block 0: Symmetric `F_CAND[35]` incremental tactical signals (Banner +3 AP pocket net gain,
+/// contested L1+ high-ground claim, and Shield 3-step uphill dislodgement/seize).
+/// Strictly symmetric w.r.t. `root_a.side` & `root_a.faction` for `0.00e+00` perspective flip.
+#[inline]
+fn eval_v35_g91_symmetric_bonus(
+    s: &FlatBattleState,
+    eff_root: usize,
+    root_a: &FlatActor,
+    c: CandidateAction,
+    reloc: bool,
+    post_tile: i16,
+    vis_foes: &[usize],
+    is_banner_or_insp: bool,
+    cur_ban_insp: i32,
+    n_active_foes: usize,
+) -> f32 {
+    let mut bonus = 0.0f32;
+    if is_banner_or_insp && post_tile >= 0 && (post_tile as usize) < s.map.n_tiles {
+        if reloc && post_tile != root_a.tile {
+            let post_ev = eval_banner_aura_tile_rs(s, eff_root, post_tile, vis_foes, n_active_foes, -1, 0);
+            let delta = post_ev.inspired_allies - cur_ban_insp;
+            bonus += ((delta as f32) * 0.18).clamp(-0.35, 0.55);
+        } else if cur_ban_insp >= 3 && (c.kind == 1 || c.kind == HOLD_PASS_KIND || c.kind == ATTACK_PRIMARY_KIND) {
+            bonus += 0.30;
+        }
+    }
+    if reloc && post_tile != root_a.tile && !root_a.is_ranged() && root_a.tile >= 0 {
+        let pre_lvl = s.map.levels[root_a.tile as usize];
+        let post_lvl = s.map.levels[post_tile as usize];
+        if post_lvl > pre_lvl {
+            let contested_hg = vis_foes.iter().any(|&fi| {
+                let fe = &s.actors[fi];
+                fe.alive()
+                    && fe.morale != MORALE_FLEEING
+                    && fe.tile >= 0
+                    && s.map.levels[fe.tile as usize] <= post_lvl
+                    && (1..=4).contains(&s.map.tile_dist(post_tile, fe.tile))
+            });
+            if contested_hg {
+                bonus += 0.35;
+            }
+        }
+    }
+    if (c.kind == 9 || c.kind == 32) && c.target_uid >= 0 && (c.target_uid as usize) < s.n_actors {
+        let (can_dislodge, self_climb, ally_seizes) = eval_shield_uphill_dislodge_and_seize_rs(
+            s,
+            eff_root,
+            root_a.tile,
+            root_a.ap,
+            0,
+            c.target_uid as usize,
+            n_active_foes,
+            false,
+        );
+        if can_dislodge && (self_climb || ally_seizes) {
+            bonus += 0.55;
+        }
+    }
+    bonus
 }
 
 /// True when `fe` is an injured Unhold-regen foe within finish threshold of `root_a`'s damage roll.
@@ -707,6 +776,19 @@ pub(super) fn fill_cand_feats_rs(
         false
     };
     let cur_haz = actor_tile_hazard_norm(root_a, pub_s.map.n_tiles, &pub_s.fire_tile_turns, &pub_s.miasma, root_a.tile);
+    let n_active_foes_v35 = vis_foes[..n_vis_foes]
+        .iter()
+        .filter(|&&fi| pub_s.actors[fi].morale != MORALE_FLEEING)
+        .count();
+    let is_banner_or_insp_v35 = (root_a.flags2 & FL2_HAS_BANNER) != 0
+        || (root_a.skills & SK_RALLY) != 0
+        || root_a.has_inspiring_presence_active();
+    let cur_ban_insp_v35 = if is_banner_or_insp_v35 {
+        eval_banner_aura_tile_rs(pub_s, eff_root, root_a.tile, &vis_foes[..n_vis_foes], n_active_foes_v35, -1, 0)
+            .inspired_allies
+    } else {
+        0
+    };
 
     for (ci, c) in cands.iter().enumerate() {
         let base = ci * F_CAND;
@@ -1052,6 +1134,18 @@ pub(super) fn fill_cand_feats_rs(
         if c.slot_idx == SLOT_IDX_BAG || c.kind == 26 || c.kind == UC_INFECT_CORPSE_KIND {
             v35 += 0.5;
         }
+        v35 += eval_v35_g91_symmetric_bonus(
+            pub_s,
+            eff_root,
+            root_a,
+            *c,
+            reloc,
+            post_tile,
+            &vis_foes[..n_vis_foes],
+            is_banner_or_insp_v35,
+            cur_ban_insp_v35,
+            n_active_foes_v35,
+        );
         cand_feats[base + 35] = v35.clamp(-1.0, 1.5);
     }
 }
@@ -1114,9 +1208,26 @@ pub(super) fn fill_cand_feats_view(
             }
         }
     }
+    let cands_state_v35: Option<Cow<'_, FlatBattleState>> = {
+        let need_cs = cands.iter().any(|c| c.kind == 1 || c.kind == 9 || c.kind == 32)
+            || (root_a.flags2 & FL2_HAS_BANNER) != 0
+            || (root_a.skills & SK_RALLY) != 0
+            || root_a.has_inspiring_presence_active()
+            || !root_a.is_ranged();
+        if need_cs {
+            Some(view.as_public_state_for_cands())
+        } else {
+            None
+        }
+    };
     let sync_wait_ok = if cands.iter().any(|c| c.kind == 1) {
-        let cands_state = view.as_public_state_for_cands();
-        can_zero_risk_surround_wait_rs(cands_state.as_ref(), eff_root, root_a.tile, root_a.ap, &vis_foes[..n_vis_foes])
+        can_zero_risk_surround_wait_rs(
+            cands_state_v35.as_ref().unwrap().as_ref(),
+            eff_root,
+            root_a.tile,
+            root_a.ap,
+            &vis_foes[..n_vis_foes],
+        )
     } else {
         false
     };
@@ -1147,6 +1258,27 @@ pub(super) fn fill_cand_feats_view(
         false
     };
     let cur_haz = actor_tile_hazard_norm(root_a, raw.map.n_tiles, &raw.fire_tile_turns, &raw.miasma, root_a.tile);
+    let n_active_foes_v35 = vis_foes[..n_vis_foes]
+        .iter()
+        .filter(|&&fi| raw.actors[fi].morale != MORALE_FLEEING)
+        .count();
+    let is_banner_or_insp_v35 = (root_a.flags2 & FL2_HAS_BANNER) != 0
+        || (root_a.skills & SK_RALLY) != 0
+        || root_a.has_inspiring_presence_active();
+    let cur_ban_insp_v35 = if is_banner_or_insp_v35 {
+        eval_banner_aura_tile_rs(
+            cands_state_v35.as_ref().unwrap().as_ref(),
+            eff_root,
+            root_a.tile,
+            &vis_foes[..n_vis_foes],
+            n_active_foes_v35,
+            -1,
+            0,
+        )
+        .inspired_allies
+    } else {
+        0
+    };
 
     for (ci, c) in cands.iter().enumerate() {
         let base = ci * F_CAND;
@@ -1497,6 +1629,20 @@ pub(super) fn fill_cand_feats_view(
         }
         if c.slot_idx == SLOT_IDX_BAG || c.kind == 26 || c.kind == UC_INFECT_CORPSE_KIND {
             v35 += 0.5;
+        }
+        if let Some(cs_ref) = cands_state_v35.as_ref() {
+            v35 += eval_v35_g91_symmetric_bonus(
+                cs_ref.as_ref(),
+                eff_root,
+                root_a,
+                *c,
+                reloc,
+                post_tile,
+                &vis_foes[..n_vis_foes],
+                is_banner_or_insp_v35,
+                cur_ban_insp_v35,
+                n_active_foes_v35,
+            );
         }
         cand_feats[base + 35] = v35.clamp(-1.0, 1.5);
     }
