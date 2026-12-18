@@ -207,6 +207,27 @@ S.syncVanillaBannerPrerequisite <- function()
     catch (e) {}
 };
 
+// Grant 1 bound undead item restricted strictly to skeleton or skeleton archer (never zombie),
+// queuing pending delivery if the player's stash is currently full.
+S.giveBoundSkeletonOrArcher <- function()
+{
+    local kind = ::Math.rand(0, 1) == 0 ? "skeleton" : "archer";
+    local item = ::new(this.ItemDir + "misc/pale_bound_undead_item");
+    item.m.PaleKind = kind;
+    item.refresh();
+    local name = item.getName();
+    local stash = ::World.Assets.getStash();
+    if (stash != null && stash.hasEmptySlot())
+    {
+        stash.add(item);
+        if (stash.getItems().find(item) != null)
+            return name;
+    }
+    local key = "Reward.bound_" + kind;
+    this.set(key, this.get(key) + 1);
+    return name;
+};
+
 S.deliverAmbitionItems <- function()
 {
     this.syncVanillaBannerPrerequisite();
@@ -218,6 +239,21 @@ S.deliverAmbitionItems <- function()
         while (count > 0 && stash.hasEmptySlot())
         {
             local item = ::new(this.ItemDir + path);
+            stash.add(item);
+            if (stash.getItems().find(item) == null)
+                break;
+            this.set(key, --count);
+        }
+    }
+    foreach (kind in ["skeleton", "archer"])
+    {
+        local key = "Reward.bound_" + kind;
+        local count = this.get(key);
+        while (count > 0 && stash.hasEmptySlot())
+        {
+            local item = ::new(this.ItemDir + "misc/pale_bound_undead_item");
+            item.m.PaleKind = kind;
+            item.refresh();
             stash.add(item);
             if (stash.getItems().find(item) == null)
                 break;

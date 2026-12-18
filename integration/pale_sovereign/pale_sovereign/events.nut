@@ -737,7 +737,8 @@ S.renderEvent <- function( _event, _screen )
             {
                 S.set("Shovels", 1);
                 S.changeReserve(4);
-                return "两人立刻麻利地干起了老本行。半夜过后，车厢角落里多了几捆裹得严严实实的盐封裹尸布，空气里弥漫着刺鼻的咸腥味。\n\n（获得 4 点防腐尸骸）";
+                local boundName = S.giveBoundSkeletonOrArcher();
+                return "两人立刻麻利地干起了老本行。半夜过后，车厢角落里多了几捆裹得严严实实的盐封裹尸布，还顺手从尸堆底下挑出一副筋骨齐整的骨架捆进封魂瓮里留作现成兵源。\n\n（获得 4 点防腐尸骸与 1 件【" + boundName + "】，在仓库右键即可直接收编）";
             });
             break;
 
