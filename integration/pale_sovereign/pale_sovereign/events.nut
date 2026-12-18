@@ -633,7 +633,7 @@ S.renderEvent <- function( _event, _screen )
                 title = "天灾之誓";
                 art = "oath_scourge";
                 _screen.Text = "你把法杖插进营地边的冻土，对着荒野里看不见尽头的黑暗低声立誓。没有勇士，没有王座，也不需要谁来替你挡刀——你要的是数量，是潮水，是让每一片战场都在你身后重新站起来的死者。\n\n誓词出口时，四周的风忽然停了。盗墓贼放下铲子，不安地望向远处的坟岗；马车里的盐封裹尸布轻轻鼓动，像是底下有什么东西翻了个身。你知道，从这一夜起，你走过的每一处战场都会成为你的兵源，而另一条路已经永远关上了门。"
-                    + "\n\n（立下【亡灵天灾】誓约，另一条路线的独有特技永久封闭，亡灵法术精通与亡灵法术大师仍可学习。名册上限 " + ::World.Assets.getBrothersMax() + " 人、每场部署 " + ::World.Assets.getBrothersMaxInCombat() + " 人；全队可投掷防腐尸骸作尸弹；常驻亡灵数量只受名册限制（不可升阶）；古代魂玉可册封魂玉统领、为锁魂者破限，营地可炼化 6 级以上常驻亡灵换取魂玉；学会第 6 阶路线特技后，初生骷髅法杖将蜕变为千魂法杖。）";
+                    + "\n\n（立下【亡灵天灾】誓约，另一条路线的独有特技永久封闭，亡灵法术精通与亡灵法术大师仍可学习。名册上限 " + ::World.Assets.getBrothersMax() + " 人、每场部署 " + ::World.Assets.getBrothersMaxInCombat() + " 人；全队可投掷防腐尸骸作尸弹；常驻亡灵数量只受名册限制（不可升阶）；古代魂玉可册封魂玉统领、为锁魂者破限，营地可炼化 7 级以上常驻亡灵换取魂玉；学会第 6 阶路线特技后，初生骷髅法杖将蜕变为千魂法杖。）";
                 this.option(_screen, "“让死者涨潮。”", @() null);
             }
             break;
@@ -648,7 +648,7 @@ S.renderEvent <- function( _event, _screen )
                 this.focusLocation(lead);
             local gkDays = this.followerRank("gravekeeper") >= 2 ? 4 : 5;
             _screen.Text = "掘墓人首领一大早就蹲在路边，用铲尖拨弄着一片颜色发暗的野草。他抓起一把土凑到鼻子底下闻了闻，又用指甲刮开草根下面的碎石，露出半块刻着古帝国纹样的墓砖。\n\n“错不了，”他把墓砖往你手里一塞，咧嘴露出一口黄牙，“下面是空的，而且还没被人撬开过。”他在地图边缘画了个歪歪扭扭的圈，又在圈里点了三下，那是他们这一行表示“值得一挖”的暗号。"
-                + "\n\n（掘墓人首领标出了 " + leadName + "，已在大地图上标出并移动镜头。攻破随从标记的亡灵营地必掉 1 条缚魂锁链与 1 枚古代魂玉；每 " + gkDays + " 天标出一处未发现的亡灵营地）";
+                + "\n\n（掘墓人首领标出了 " + leadName + "，已在大地图上标出并移动镜头；每 " + gkDays + " 天标出一处未发现的亡灵营地）";
             this.option(_screen, "“记下来，我们会去的。”", @() null);
             break;
 
@@ -694,7 +694,7 @@ S.renderEvent <- function( _event, _screen )
             _screen.Text = "硝烟尚未散尽，" + flags.get("Pale.SoulName") + " 残破的遗骸仍躺在血泊之中，缠绕其上的黄铜锁链正发出急促而尖锐的嗡鸣。马车里的旧棺随之剧烈震颤，" + pet.m.Name + " 仿佛闻到了某种令它渴望已久的古老气息。\n\n趁这缕残魂尚未彻底消散，你握紧法杖，决定如何将其彻底榨干并注入勇士体内。（选定注魂方式后消耗 1 条缚魂锁链）";
             this.option(_screen, "强化躯体 · " + S.soulBodyText(), @() S.resolveSoul("body") ? "勇士的骸骨又紧实了几分。" : "这次注魂未完成。");
             if (soul != null && this.canDevour(pet))
-                this.option(_screen, "吞魂 · 获得【" + soul.Name + "】：" + soul.Desc, @() S.resolveSoul("soul") ? "一缕残魂沉入勇士的躯体。（获得【" + soul.Name + "】）" + S.soulJadeText() : "这次注魂未完成。");
+                this.option(_screen, "吞魂 · 获得【" + soul.Name + "】：" + soul.Desc, @() S.resolveSoul("soul") ? "一缕残魂沉入勇士的躯体。（获得【" + soul.Name + "】）" : "这次注魂未完成。");
             else if (soul != null && this.petGet(pet, "Species." + species) != 0)
                 _screen.Text += "\n\n该勇士已拥有【" + soul.Name + "】。";
             else
@@ -705,7 +705,7 @@ S.renderEvent <- function( _event, _screen )
                 local inheritText = "";
                 foreach (i, part in inherit)
                     inheritText += (i == 0 ? "" : "、") + part;
-                this.option(_screen, "承誓 · 继承" + inheritText, @() S.resolveSoul("inherit") ? "勇士接过亡者的誓言与武艺。（继承" + inheritText + "）" + S.soulJadeText() : "这次注魂未完成。");
+                this.option(_screen, "承誓 · 继承" + inheritText, @() S.resolveSoul("inherit") ? "勇士接过亡者的誓言与武艺。（继承" + inheritText + "）" : "这次注魂未完成。");
             }
             else
                 _screen.Text += "\n\n它既没有冠军加成可传（或勇士已经有了），也没有具名武器，无可承誓。";

@@ -309,9 +309,9 @@ S.conquestDay = function()
             foreach (attached in town.getActiveAttachedLocations())
                 if (attached.getTypeID() == "attached_location.pale_cemetery")
                 {
-                    S.changeReserve(3);
-                    // 1.7.4 天灾路线：墓园每天 15% 产出 1 枚古代魂玉（1.7.0 为 5%）
-                    if (S.oath() == S.Oath.Scourge && ::Math.rand(1, 100) <= 15)
+                    S.changeReserve(1);
+                    // 天灾路线：墓园每天 10% 产出 1 枚古代魂玉
+                    if (S.oath() == S.Oath.Scourge && ::Math.rand(1, 100) <= 10)
                         S.pendingItem("misc/pale_jade_item");
                 }
 };

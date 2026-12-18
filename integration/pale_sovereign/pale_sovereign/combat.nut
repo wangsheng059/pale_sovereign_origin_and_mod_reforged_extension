@@ -197,11 +197,11 @@ S.onVictory <- function( _loot )
         ::World.Assets.addArmorParts(8);
         ::Tactical.EventLog.log("从巡逻队的遗物里搜刮出 8 点工具。");
     }
-    // 1.7.0 击杀敌方冠军（带冠军标记）：每击杀一名 80% 得 1 枚魂玉，两条路线通用
+    // 击杀敌方冠军（带冠军标记）：每击杀一名 25% 得 1 枚魂玉，两条路线通用
     local jadeDrops = 0;
     if (this.oath() != this.Oath.None)
         for (local i = 0; i < this.Battle.Champions; ++i)
-            if (::Math.rand(1, 100) <= 80 && this.addMaterials("jade", 1))
+            if (::Math.rand(1, 100) <= 25 && this.addMaterials("jade", 1))
                 ++jadeDrops;
     if (jadeDrops > 0)
         ::Tactical.EventLog.log("冠军的遗骸里滚出 " + jadeDrops + " 枚冰冷的古代魂玉。");
@@ -260,8 +260,8 @@ S.onVictory <- function( _loot )
         }
         local used = ::Math.ceil(::Math.min(gathered, (total * rate[0] / rate[1]).tointeger()) * rate[1].tofloat() / rate[0]);
         this.Battle.Uncollected = ::Math.max(0, corpses.len() - used);
-        // Scourge: 50% chance for 1 Ancient Soul Jade when harvesting an elite undead corpse (max 1 per battle).
-        if (eliteUndead && this.oath() == this.Oath.Scourge && ::Math.rand(1, 100) <= 50 && this.addMaterials("jade", 1))
+        // Scourge: 25% chance for 1 Ancient Soul Jade when harvesting an elite undead corpse (max 1 per battle).
+        if (eliteUndead && this.oath() == this.Oath.Scourge && ::Math.rand(1, 100) <= 25 && this.addMaterials("jade", 1))
             ::Tactical.EventLog.log("精锐亡灵的骸骨里藏着一枚古代魂玉。");
         this.set("LastHarvest", gathered);
         this.set("LastCorpseCount", total);

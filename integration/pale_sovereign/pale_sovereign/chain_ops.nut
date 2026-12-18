@@ -28,14 +28,7 @@ S.soulBodyText <- function()
     return names + " 各 +" + this.soulBodyGain() + (this.get("SoulChampionKill") != 0 ? "（勇士亲手斩杀，+1）" : "");
 };
 
-S.SoulJadeNote <- false;
-S.soulJadeText <- function()
-{
-    if (!this.SoulJadeNote)
-        return "";
-    this.SoulJadeNote = false;
-    return "\n\n（残魂消散时析出 1 枚古代魂玉）";
-};
+S.soulJadeText <- @() "";
 
 local resolveSoulChain = S.resolveSoul;
 S.resolveSoul = function( _choice )
@@ -57,14 +50,7 @@ S.resolveSoul = function( _choice )
     }
     local ok = resolveSoulChain.call(this, _choice);
     if (ok)
-    {
         this.set("SoulChampionKill", 0);
-        if ((_choice == "soul" || _choice == "inherit") && ::Math.rand(1, 100) <= 50)
-        {
-            this.pendingItem("misc/pale_jade_item");
-            this.SoulJadeNote = true;
-        }
-    }
     return ok;
 };
 

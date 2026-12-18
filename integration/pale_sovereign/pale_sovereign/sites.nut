@@ -340,8 +340,8 @@ S.queuePostCampLoot <- function( _location )
 
         local baseChance = this.calcCampNamedChance(_location);
         local gkBonus = this.followerRank("gravekeeper") >= 3 ? 10 : 0;
-        local chainChance = followerMarked ? 100 : ::Math.min(100, baseChance + gkBonus);
-        local jadeChance = followerMarked ? 100 : ::Math.min(100, baseChance + gkBonus);
+        local chainChance = ::Math.min(100, baseChance + gkBonus);
+        local jadeChance = ::Math.min(100, baseChance + gkBonus);
         local ghostChance = baseChance; // Strictly no follower bonus on Unrooted Ghost drop chance.
 
         if (chainChance > 0 && ::Math.rand(1, 100) <= chainChance)
@@ -406,9 +406,9 @@ S.queuePostCampLoot <- function( _location )
                 lines.push("· 回收防腐尸骸 +" + gained + "（库存 " + before + " → " + this.get("Reserve") + "）");
         }
         if (gotChain)
-            lines.push("· 缚魂锁链 ×1" + (followerMarked ? "（随从标记必掉）" : ""));
+            lines.push("· 缚魂锁链 ×1");
         if (gotJade)
-            lines.push("· 古代魂玉 ×1" + (followerMarked ? "（随从标记必掉）" : ""));
+            lines.push("· 古代魂玉 ×1");
         if (gotGhost)
             lines.push("· 封魂灵匣（无根幽魂）×1（仓库右键使用可收编）");
         if (gotUndead)

@@ -101,7 +101,7 @@ S.FollowerData <- {
         Description = "他能从野草的颜色和地面的塌陷看出帝国旧墓的位置，也知道哪道墓门还没被人撬开过。",
         XPHint = "发现新地点 +2 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；标出亡灵营地线索 +1 经验；按已发现传奇地点数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
-            "昼大地图移速 +15%、夜 +50%；每 5 天标出 1 处未发现亡灵营地（含重铸墓穴尸鬼营地），攻破随从标记的亡灵营地必掉 1 锁链 + 1 魂玉",
+            "昼大地图移速 +15%、夜 +50%；每 5 天标出 1 处未发现亡灵营地（含重铸墓穴尸鬼营地）",
             "标记冷却缩至 4 天；攻破随从标记的亡灵营地触发「遗址古藏」时，古币翻倍且额外必出 1 件高价值古董",
             "清剿任意普通野外营地时，缚魂锁链与古代魂玉的等价红装爆率各 +10 个百分点（不影响无根幽魂掉率）；清剿古代遗址额外得古代武器或古代金币"
         ]
@@ -114,7 +114,7 @@ S.FollowerData <- {
         Effects = [
             "活人回血 +50%，击倒必幸存且无永久伤；战后全系常驻亡灵（僵尸/骷髅/幽魂）恢复 20% 最大生命",
             "大地图移速 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 生命与 8 疲劳；血族锁魂者额外伤害 +10%、近战防御 +5",
-            "导师每战首杀回 20 生命与 10 疲劳；击败活人额外掠夺 30% 金币与 30% 几率多 1 件珠宝古董；酒馆花钱打听必标 1 处亡灵营地（同享随从标记必掉 1 锁链 + 1 魂玉）"
+            "导师每战首杀回 20 生命与 10 疲劳；击败活人额外掠夺 30% 金币与 30% 几率多 1 件珠宝古董；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天）"
         ]
     },
     wight_captain = {
@@ -192,8 +192,8 @@ S.followerEvaluate <- function( _follower )
         case "gravekeeper":
             local cleared = ::Math.max(this.get("CampsCleared"), this.get("AncientRuinWins"));
             try { cleared = ::Math.max(cleared, ::World.Statistics.getFlags().getAsInt("LocationsDestroyed")); } catch (e) {}
-            ok = cleared >= 3;
-            text = "清剿野外营地或古代遗址 " + ::Math.min(3, cleared) + " / 3 座";
+            ok = cleared >= 10;
+            text = "清剿野外营地或古代遗址 " + ::Math.min(10, cleared) + " / 10 座";
             break;
         case "blood_steward":
             local wins = this.get("HumanBattlesWon");
@@ -437,7 +437,7 @@ S.followerLoot = function( _loot )
     }
 };
 
-// 血宴管家 3 级：在酒馆付钱打听消息时，必定多给一条随从标记的亡灵营地线索（必掉 1 锁链 + 1 魂玉）
+// 血宴管家 3 级：在酒馆付钱打听消息时，可标出 1 处未发现的亡灵营地线索（7 天冷却，不附带随从必掉标记）
 S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", function(q)
 {
     q.getRumor = @(__original) function( _isPaidFor = false )
@@ -445,11 +445,14 @@ S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", functio
         local ret = __original(_isPaidFor);
         if (!_isPaidFor || !S.isActive() || S.followerRank("blood_steward") < 3 || ::World.State.getPlayer() == null)
             return ret;
-        local lead = S.revealAncient(true, true, false, true);
-        if (lead == null)
-            lead = S.revealAncient(true, false, false, true);
+        if (S.worldHours() < S.get("BloodRumorAfter"))
+            return ret;
+        local lead = S.revealAncient(true, true, false, false);
         if (lead != null)
-            ret = (ret == null ? "" : ret + "\n\n") + "血宴管家端着酒杯回到桌边，低声补了一句：“" + lead + "那边，有人还守着没被撬开的墓。”（已在地图上标出，攻破必掉 1 锁链 + 1 魂玉）";
+        {
+            S.set("BloodRumorAfter", S.worldHours() + 7 * 24);
+            ret = (ret == null ? "" : ret + "\n\n") + "血宴管家端着酒杯回到桌边，低声补了一句：“" + lead + "那边，有人还守着没被撬开的墓。”（已在地图上标出位置）";
+        }
         return ret;
     };
 });
