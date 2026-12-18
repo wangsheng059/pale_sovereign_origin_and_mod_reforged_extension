@@ -562,6 +562,30 @@ local F = A.Frontline;
             {
                 veto = true;
             }
+            // Late-game Bannerman / Inspiring Presence (+3 AP) anti-wander guard: when already within weapon range,
+            // veto `ai_engage_melee` orbit moves that cannot strike this turn without improving +3 AP ally contact or that drop contact.
+            if (!veto && stopTile.ID != myTile.ID && !F.isRangedRole(_entity) && !F.isCasterRole(_entity)
+                && F.isBannermanOrInspirer(_entity) && myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+            {
+                local curMinDBan = 99;
+                foreach (feB in info.Enemies)
+                {
+                    if (info.ActiveEnemies > 0 && feB.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local dB = myTile.getDistanceTo(feB.getTile());
+                    if (dB < curMinDBan) curMinDBan = dB;
+                }
+                if (curMinDBan <= _entity.getIdealRange())
+                {
+                    local curInspE = F.evaluateBannerInspiringPocket(_entity, myTile, info);
+                    local dstInspE = F.evaluateBannerInspiringPocket(_entity, stopTile, info);
+                    local atkNeedAP = effAtkAP != null ? effAtkAP : (atkEM != null ? atkEM.getActionPointCost() : 5);
+                    if ((approxApAfter < atkNeedAP && dstInspE.Inspired <= curInspE.Inspired)
+                        || dstInspE.Inspired < curInspE.Inspired)
+                    {
+                        veto = true;
+                    }
+                }
+            }
             // Prevent living brothers from ending their turn inside Miasma / Fire / negative tile hazards unless finishing a dying target or peeling Mentor!
             if (!veto && stopTile.ID != myTile.ID && this.hasNegativeTileEffect(stopTile, _entity))
             {
@@ -1689,6 +1713,11 @@ local F = A.Frontline;
         if (exp.AdjShieldAllies >= 1) s *= 1.22;
         else if (exp.AdjAllies >= 1) s *= 1.10;
         else if (exp.NearAllies2 == 0) s *= 0.62;
+        if (F.isBannermanOrInspirer(_entity))
+        {
+            local inspSNH = F.evaluateBannerInspiringPocket(_entity, _tile, info);
+            s *= (1.0 + 0.14 * inspSNH.Inspired + 0.04 * inspSNH.NearContact);
+        }
         if (exp.ThreatDist2 >= 2 && exp.AdjShieldAllies == 0 && scr.Blockers == 0) s *= 0.75;
         if (!::BGP.hasShield(_entity) && _skill != null && _skill.getMaxRange() >= 2 && dZoc == 0)
         {

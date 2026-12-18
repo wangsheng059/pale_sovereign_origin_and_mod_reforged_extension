@@ -2416,6 +2416,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         {
             local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
             local myHP = _entity.getHitpointsPct();
+            local myTotArm = 0;
+            try { myTotArm = _entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head); } catch (eMArm) {}
             local selfReach2 = !isShield && _entity.getIdealRange() >= 2;
             local myHasSW = _entity.getSkills().hasSkill("effects.shieldwall");
             local bestRotTile = null;
@@ -2431,23 +2433,36 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (ally.getFaction() != ::Const.Faction.Player) continue;
                 local allyZone = nt.getZoneOfControlCountOtherThan(ally.getAlliedFactions());
                 local allyHP = ally.getHitpointsPct();
+                local allyBodyArm = 0;
+                local allyTotArm = 0;
+                try {
+                    allyBodyArm = ally.getArmor(::Const.BodyPart.Body);
+                    allyTotArm = allyBodyArm + ally.getArmor(::Const.BodyPart.Head);
+                } catch (eAArm) {}
                 local isMentor = F.isCasterRole(ally);
                 local allyIsRanged = F.isRangedRole(ally);
                 local allyReach2 = !::BGP.hasShield(ally) && ally.getIdealRange() >= 2;
                 local fragile = isMentor || allyIsRanged;
                 local allyWantsZeroZoC = fragile || allyReach2;
 
-                // Mode B (Self-Escape Rotation): engaged Ranged / Caster / threatened Reach-2 swaps out of ZoC onto an adjacent 0-ZoC Shieldbearer / 1-tile frontliner!
+                // Mode B (Self-Escape Rotation): engaged Ranged / Caster / threatened Reach-2 swaps out of ZoC onto an adjacent 0-ZoC
+                // Shieldbearer / 1-tile frontliner, or (for Ranged / Caster) an armored healthy Reach-2 melee/banner ally!
+                local allyFrontEscape = !allyIsRanged && !isMentor && !allyReach2
+                    && (::BGP.hasShield(ally) || ally.getIdealRange() <= 1)
+                    && allyHP >= 0.55;
+                local allyArmoredReach2Escape = (isRanged || isCaster) && allyReach2
+                    && !allyIsRanged && !isMentor
+                    && allyHP >= 0.65 && allyTotArm >= 140;
                 local selfEscapeRot = (isRanged || isCaster || (selfReach2 && (myHP < 0.65 || myZone >= 2)))
                     && myZone >= 1 && allyZone == 0
-                    && !allyIsRanged && !isMentor && !allyReach2
-                    && (::BGP.hasShield(ally) || ally.getIdealRange() <= 1)
-                    && allyHP >= 0.55
+                    && (allyFrontEscape || allyArmoredReach2Escape)
                     && !ally.getSkills().hasSkill("effects.shieldwall")
                     && !ally.getSkills().hasSkill("effects.spearwall");
                 if (selfEscapeRot)
                 {
-                    local sEsc = (isCaster ? 1260.0 : (isRanged ? 1160.0 : 960.0)) + myZone * 35.0 + allyHP * 40.0;
+                    local sEsc = (isCaster ? 1260.0 : (isRanged ? 1160.0 : 960.0))
+                        + (allyFrontEscape ? 0.0 : -25.0)
+                        + myZone * 35.0 + allyHP * 40.0;
                     if (sEsc > bestRotScore) { bestRotScore = sEsc; bestRotTile = nt; }
                     continue;
                 }
@@ -2462,16 +2477,23 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                 if (allyWantsZeroZoC && myZone > 0 && !isMentor)
                     continue;
                 // Self Role Safety: Ranged, Caster, and 2-tile Polearms never rotate themselves into `allyZone > 0`
-                // except a healthy Reach-2 brother (`>= 65%` HP) at `myZone == 0` rescuing Mentor!
-                if ((isRanged || isCaster || selfReach2) && !(selfReach2 && isMentor && myZone == 0 && myHP >= 0.65))
+                // except a healthy Reach-2 brother (`>= 65%` HP) at `myZone == 0` rescuing Mentor, or a healthy armored Reach-2 ally
+                // (`>= 70%` HP, total armor >= 150) at `myZone == 0` extracting an adjacent `allyZone == 1` Ranged/Mentor ally!
+                local reach2ExtractFragile = selfReach2 && myZone == 0 && myHP >= 0.70 && myTotArm >= 150
+                    && allyZone == 1 && (allyIsRanged || isMentor);
+                if ((isRanged || isCaster || selfReach2)
+                    && !(selfReach2 && isMentor && myZone == 0 && myHP >= 0.65)
+                    && !reach2ExtractFragile)
                     continue;
                 // Do not pull an allied Shieldwall/Spearwall anchor out of position unless critically hurt (`< 38%` HP).
                 if ((ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.spearwall")) && allyHP >= 0.38)
                     continue;
 
                 local availFatRot = _entity.getFatigueMax() - _entity.getFatigue();
+                local allyArmorCracked = allyBodyArm <= 35 && allyHP <= 0.65 && (allyZone >= 2 || !::BGP.hasShield(ally));
                 local trueEmergRot = isMentor || allyIsRanged || allyHP < 0.42
-                    || (!::BGP.hasShield(ally) && allyHP < 0.52 && (allyZone >= 2 || ally.getArmor(::Const.BodyPart.Body) < 60));
+                    || allyArmorCracked
+                    || (!::BGP.hasShield(ally) && allyHP < 0.52 && (allyZone >= 2 || allyBodyArm < 60));
                 local canDirectWalkStrikeSame = false;
                 if (!trueEmergRot && myZone == 0 && !isRanged && !isCaster)
                 {
@@ -2529,15 +2551,17 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
 
                 local proactivePoleExtract = isShield && myZone == 0 && myHP >= 0.50 && allyZone >= 1 && (
                     allyIsRanged
-                    || (allyReach2 && (allyHP < 0.62 || ally.getArmor(::Const.BodyPart.Body) < 90 || allyZone >= 2)
+                    || (allyReach2 && (allyHP < 0.62 || allyBodyArm < 90 || allyZone >= 2)
                         && !canDirectWalkStrikeSame && availFatRot >= rot.getFatigueCost() + 18)
                 );
-                local tankSwapDying = isShield && myHP >= (info.IsPressure ? 0.30 : 0.60) && myZone < allyZone
-                    && !::BGP.hasShield(ally) && allyZone >= 1 && allyHP <= (info.IsPressure ? 0.52 : 0.45);
-                local favSaveTank = !info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.38 && allyZone >= 2
-                    && myHP >= 0.72 && myZone == 0;
+                local tankSwapDying = isShield && myZone < allyZone && !::BGP.hasShield(ally) && allyZone >= 1
+                    && ((myHP >= (info.IsPressure ? 0.30 : 0.60) && allyHP <= (info.IsPressure ? 0.52 : 0.45))
+                        || (myZone == 0 && myHP >= 0.72 && allyArmorCracked));
+                local favSaveTank = myHP >= 0.72 && myZone == 0 && allyZone >= 1
+                    && ((!info.IsPressure && ::BGP.hasShield(ally) && allyHP <= 0.38 && allyZone >= 2)
+                        || allyArmorCracked);
 
-                if (isMentor || proactivePoleExtract || tankSwapDying || favSaveTank || (myHP >= 0.58 && allyHP <= 0.46))
+                if (isMentor || proactivePoleExtract || reach2ExtractFragile || tankSwapDying || favSaveTank || (myHP >= 0.58 && allyHP <= 0.46))
                 {
                     local s = (isMentor ? 1250.0 : (fragile ? 980.0 : (proactivePoleExtract ? 945.0 : 900.0)))
                         + (1.0 - allyHP) * 180.0 + (allyZone - myZone) * 35.0;
@@ -3536,11 +3560,14 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             }
         }
 
-        // 7b. Out-of-Range Loaded Ranged Advance Fallback (score 16.0, strictly below EngageRanged/Attack/Wait, strictly above ai_idle 1):
-        // Prevents loaded Crossbows/Bows parked 7-8 hexes out of range from idling when Vanilla EngageRanged returns 0 due to bushes/LoS!
+        // 7b. Out-of-Range Ranged Advance Fallback (score 16.0, strictly below EngageRanged/Attack/Wait/Reload, strictly above ai_idle 1):
+        // Prevents loaded Crossbows/Bows parked out of range (or fleeing-cleanup shooters & unloaded shooters below reload AP)
+        // from idling or falling through to vanilla melee-charge when Vanilla EngageRanged returns 0 due to bushes/LoS!
         if (isRanged && !inZoC && !_entity.getCurrentProperties().IsRooted && _entity.isArmedWithRangedWeapon()
-            && _entity.getActionPoints() >= 4
-            && !decision.Hold && !(("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef)
+            && F.hasAnyRangedAmmoLeft(_entity)
+            && _entity.getActionPoints() >= 2
+            && !decision.Hold
+            && (info.ActiveEnemies == 0 || !(("HoldingHighGroundDef" in info) && info.HoldingHighGroundDef))
             && this.m.SafeApproachRound != ::Time.getRound()
             && this.m.BlockedRound != ::Time.getRound()
             && this.m.MovedTileID == -1
@@ -3549,7 +3576,16 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
             local rwAdv = _entity.getMainhandItem();
             local isLoadedAdv = true;
             try { if (rwAdv != null && ("isLoaded" in rwAdv) && !rwAdv.isLoaded()) isLoadedAdv = false; } catch (eRA) {}
-            if (isLoadedAdv)
+            local canReloadFirst = false;
+            if (!isLoadedAdv)
+            {
+                local relAdv = _entity.getSkills().getSkillByID("actives.reload_bolt");
+                if (relAdv == null) relAdv = _entity.getSkills().getSkillByID("actives.reload_handgonne");
+                if (relAdv != null && !relAdv.isHidden() && relAdv.isUsable() && relAdv.isAffordable()
+                    && _entity.getActionPoints() >= relAdv.getActionPointCost())
+                    canReloadFirst = true;
+            }
+            if (isLoadedAdv || !canReloadFirst)
             {
                 local validFoesR = [];
                 local curMinDR = 99;
@@ -3561,7 +3597,12 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
                     local dr0 = myTile.getDistanceTo(foeR.getTile());
                     if (dr0 < curMinDR) curMinDR = dr0;
                 }
-                if (validFoesR.len() > 0 && curMinDR > 5)
+                local canAdvR = validFoesR.len() > 0 && (
+                    curMinDR > 5
+                    || (info.ActiveEnemies == 0 && curMinDR > 2)
+                    || (!isLoadedAdv && !canReloadFirst && curMinDR > 4)
+                );
+                if (canAdvR)
                 {
                     local maxMoveR = ::Math.min(_entity.getActionPoints(), 6);
                     local availFatRA = _entity.getFlags().has("undead") ? 999 : ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue());

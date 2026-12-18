@@ -362,25 +362,57 @@ pub(super) fn try_rescues_and_oath_skills(
             return Some(1);
         }
     }
-    if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && a.ap >= 4 && a.can_afford_skill_fat(25) && (a.has_shield() || a.hp_pct() >= 0.60) {
+    let (rot_ap_s, rot_fat_s) = a.slot_ap_fat(SSID_ROTATION, 4, 25);
+    if (a.skills & SK_ROTATION) != 0
+        && !a.is_rooted()
+        && !a.is_live_slot_root_unusable(SSID_ROTATION)
+        && a.ap >= rot_ap_s
+        && a.can_afford_skill_fat(rot_fat_s)
+        && my_zoc == 0
+        && !a.is_ranged()
+        && !a.is_chief()
+        && (a.has_shield() || a.hp_pct() >= 0.60)
+    {
         for d in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 let al = &b.actors[au];
-                if al.alive() && al.side == side && !al.is_rooted() && !al.is_stunned() {
+                if al.alive()
+                    && al.side == side
+                    && !al.is_rooted()
+                    && !al.is_stunned()
+                    && !al.is_immobile_mortar()
+                    && (al.effects & EFF_UNHOLD_RACIAL) == 0
+                    && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
+                {
                     let az = zoc_count_at(b, al.tile, side);
-                    let need_rescue = az >= 1 && (al.is_chief() || al.is_ranged() || al.hp_pct() < 0.42);
-                    if need_rescue && my_zoc == 0 && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1 {
+                    let ranged_or_chief_extract = az >= 1
+                        && (al.is_chief() || al.is_ranged())
+                        && (a.has_shield()
+                            || a.ideal_range <= 1
+                            || (a.hp_pct() >= 0.70 && (a.body_arm as i32 + a.head_arm as i32) >= 150));
+                    let cracked_armor_rescue = az >= 1
+                        && (al.body_arm <= 35
+                            || (al.body_arm_max > 0 && (al.body_arm as f32) < 0.25 * (al.body_arm_max as f32)))
+                        && al.hp_pct() < 0.65
+                        && a.hp_pct() >= 0.72
+                        && (a.body_arm as i32) >= 110
+                        && (az >= 2 || !al.has_shield());
+                    let need_rescue = ranged_or_chief_extract
+                        || cracked_armor_rescue
+                        || (az >= 1 && al.hp_pct() < 0.42);
+                    if need_rescue {
                         let t_me = a.tile;
                         let t_al = al.tile;
-                        b.actors[uid].ap -= 4;
-                        b.actors[uid].spend_skill_fat(25);
+                        b.actors[uid].ap -= rot_ap_s;
+                        b.actors[uid].spend_skill_fat(rot_fat_s);
                         b.actors[uid].used_skill = 1;
                         b.actors[uid].tile = t_al;
                         b.actors[au].tile = t_me;
                         b.occ_actor[t_al as usize] = uid as i16;
                         b.occ_actor[t_me as usize] = au as i16;
+                        b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                         b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                         b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                         return Some(1);
@@ -389,8 +421,8 @@ pub(super) fn try_rescues_and_oath_skills(
             }
         }
     }
-    // Self-Escape Rotation for engaged Ranged/Caster swapping onto an adjacent 0-ZoC Shieldbearer / 1-tile frontliner
-    let (rot_ap_s, rot_fat_s) = a.slot_ap_fat(SSID_ROTATION, 4, 25);
+    // Self-Escape Rotation for engaged Ranged/Caster swapping onto an adjacent 0-ZoC Shieldbearer,
+    // 1-tile frontliner, or healthy armored Reach-2 ally.
     if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_ROTATION)
         && my_zoc >= 1 && (a.is_ranged() || a.is_chief())
         && a.ap >= rot_ap_s && a.can_afford_skill_fat(rot_fat_s)
@@ -401,8 +433,11 @@ pub(super) fn try_rescues_and_oath_skills(
                 let au = b.occ_actor[nb as usize] as usize;
                 let al = &b.actors[au];
                 if al.alive() && al.side == side && !al.is_rooted() && !al.is_stunned()
+                    && !al.is_immobile_mortar() && (al.effects & EFF_UNHOLD_RACIAL) == 0
                     && !al.is_ranged() && !al.is_chief()
-                    && (al.has_shield() || al.ideal_range <= 1)
+                    && (al.has_shield()
+                        || al.ideal_range <= 1
+                        || (al.hp_pct() >= 0.65 && (al.body_arm as i32 + al.head_arm as i32) >= 140))
                     && al.hp_pct() >= 0.55
                     && (al.effects & (EFF_SHIELDWALL | EFF_SPEARWALL)) == 0
                     && zoc_count_at(b, al.tile, side) == 0

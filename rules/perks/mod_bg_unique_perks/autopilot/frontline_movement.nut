@@ -65,7 +65,7 @@ foreach (_k, _v in {
             return null;
 
         local allowDetour = (::Time.getRound() >= 3 && _info.EngagedBrothers >= 1 && curMinDist >= 2);
-        local maxMoveAP = allowDetour ? ::Math.min(ap, 8) : ::Math.min(ap, 6);
+        local maxMoveAP = allowDetour ? ::Math.min(ap, 8) : (isShield ? ::Math.min(ap, 7) : ::Math.min(ap, 6));
         local maxSteps = maxMoveAP >= 6 ? 3 : (maxMoveAP >= 4 ? 2 : 1);
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
@@ -132,14 +132,15 @@ foreach (_k, _v in {
             }
             if (!closerMain && !closerFlank && detourGain <= 0) continue;
 
-            local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile);
+            local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile, _info);
             if (!isContestedHG && this.isBadOpeningProtrusionOrDescent(_actor, dest, null, _info)) continue;
             local uphill = this.isUphillMeleeTrap(dest, _actor, _info);
             if (uphill.IsTrap || (uphill.PolearmTrap && (isShield || dZoc > 0))) continue;
 
+            local destMaxAP = (allowDetour || isContestedHG || (isShield && dest.Level > myTile.Level)) ? maxMoveAP : ::Math.min(maxMoveAP, 6);
             if (!navigator.findPath(myTile, dest, settings, 0)) continue;
-            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
-            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > maxMoveAP)
+            local cost = navigator.getCostForPath(_actor, settings, destMaxAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxSteps || cost.ActionPointsRequired > destMaxAP)
                 continue;
 
             local apLeft = ap - cost.ActionPointsRequired;
@@ -187,6 +188,8 @@ foreach (_k, _v in {
                 + (dest.Level - myTile.Level) * (allowDetour && curMinDist >= 3 ? 2.0 : 8.0)
                 - (dest.IsBadTerrain ? 10.0 : 0.0)
                 - cost.ActionPointsRequired * 0.6;
+            if (this.isBannermanOrInspirer(_actor))
+                sc += this.evaluateBannerInspiringPocket(_actor, dest, _info).Inspired * 8.0;
             if (swSyn.ForwardScreen && !swSyn.HasAdjacentLethal) sc -= 65.0;
             if (swSyn.FunnelPinOnly) sc -= 65.0;
             if (isContestedHG) sc += 38.0;
@@ -250,8 +253,10 @@ foreach (_k, _v in {
             if (cheapestShot < 99 && (this.hasRangedShotAvailable(_actor, _info.Enemies) || curDist <= 9))
                 reserveAP = cheapestShot;
         }
-        local maxMoveAP = ::Math.min(ap - reserveAP, isCaster ? 3 : (isRanged ? 4 : 6));
-        if (maxMoveAP < 2)
+        local baseMoveAP = ::Math.min(ap - reserveAP, isCaster ? 3 : (isRanged ? 4 : 6));
+        local allowContestedClimbR12 = isShield && ::Time.getRound() <= 2 && _info.EnemyProjectileRanged < 3.0 && ap >= 6;
+        local climbMoveAP = allowContestedClimbR12 ? ::Math.min(ap, 7) : baseMoveAP;
+        if (baseMoveAP < 2 && climbMoveAP < 2)
             return null;
 
         local curScore = this.scoreTerrainAdvantage(_actor, myTile, null, _info.Enemies, role);
@@ -265,8 +270,9 @@ foreach (_k, _v in {
         }
         local navigator = ::Tactical.getNavigator();
         local settings = this.navSettings(_actor, navigator);
-        local maxRange = (!isCaster && maxMoveAP >= 4) ? 2 : 1;
-        local candidates = this.tilesInRange(myTile, 1, maxRange);
+        local baseMaxRange = (!isCaster && baseMoveAP >= 4) ? 2 : 1;
+        local scanMaxRange = allowContestedClimbR12 ? 3 : baseMaxRange;
+        local candidates = this.tilesInRange(myTile, 1, scanMaxRange);
         local bestTile = null;
         local bestGain = 10.0; // Require clear meaningful terrain improvement (e.g. +1 elevation or leaving bad terrain).
         local bestHighPriority = false;
@@ -299,6 +305,14 @@ foreach (_k, _v in {
         {
             if (!dest.IsEmpty || dest.ID == myTile.ID || _behavior.hasNegativeTileEffect(dest, _actor)) continue;
             if (dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0) continue;
+            local isContestedClimb = allowContestedClimbR12 && dest.Level > myTile.Level
+                && this.isContestedForwardHighGroundForTank(_actor, dest, myTile, _info);
+            if (!isContestedClimb)
+            {
+                if (baseMoveAP < 2 || myTile.getDistanceTo(dest) > baseMaxRange)
+                    continue;
+            }
+            local effMaxMoveAP = isContestedClimb ? climbMoveAP : baseMoveAP;
             if (this.isAlliedSpearwallKillZoneTile(_actor, dest, _info) && !this.isRescuingCriticallyWoundedAllyAt(_actor, dest, _info)) continue;
             local newDist = (_info.Enemies.len() > 0)
                 ? this.nearestDangerousMeleeDistAt(dest, _info.Enemies)
@@ -344,8 +358,8 @@ foreach (_k, _v in {
             // Don't retreat farther away from the fight just to climb an even higher ridge once we already hold high ground above enemies.
             if (!isCaster && !isRanged && maxNearbyEnemyLvl > -99 && myTile.Level >= maxNearbyEnemyLvl + 1 && newDist > curDist) continue;
             if (!navigator.findPath(myTile, dest, settings, 0)) continue;
-            local cost = navigator.getCostForPath(_actor, settings, maxMoveAP, availFat);
-            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.ActionPointsRequired > maxMoveAP) continue;
+            local cost = navigator.getCostForPath(_actor, settings, effMaxMoveAP, availFat);
+            if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.ActionPointsRequired > effMaxMoveAP) continue;
 
             local exp = this.evaluateTileExposure(_actor, dest, _info);
             local nearAny2 = exp.NearAllies2;
@@ -357,13 +371,15 @@ foreach (_k, _v in {
                         ++nearAny2;
                 }
             }
-            if (broCount > 2 && nearAny2 == 0) continue; // Stay connected to the company line!
+            if (broCount > 2 && nearAny2 == 0 && !isContestedClimb) continue; // Stay connected to the company line!
             if (isCaster && broCount >= 4 && nearAny2 < 2) continue;
             local highPriority = (dest.Level > myTile.Level) || (myTile.IsBadTerrain && !dest.IsBadTerrain);
             if (isCaster && !highPriority) continue;
             local destScore = this.scoreTerrainAdvantage(_actor, dest, myTile, _info.Enemies, role);
             local slotB = (::Time.getRound() <= 2 && dest.Level > myTile.Level && this.FeatureSwitches.OpeningSlotMatch) ? this.openingSlotBiasAt(_actor, dest, _info) : 0.0;
             local gain = destScore - curScore + slotB * 0.55 + ::Math.min(2, exp.AdjAllies) * 2.5 - cost.ActionPointsRequired * 0.8;
+            if (isContestedClimb)
+                gain += 12.0;
             if (this.isPreSpearwallForwardScreenTile(_actor, dest, _info))
                 gain -= 65.0;
             if (gain > bestGain)
@@ -711,6 +727,12 @@ foreach (_k, _v in {
         local bestScore = 0.0;
         local bestUrgent = false;
         local largeBattle = _info.Enemies.len() >= 12;
+        local tankMDefSI = 0;
+        local tankArmSI = 0;
+        try { tankMDefSI = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMSI) {}
+        try { tankArmSI = _actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head); } catch (eASI) {}
+        local canTryContestedHGSI = ap >= 6 && _actor.getHitpointsPct() >= 0.72
+            && (tankMDefSI >= 24 || (tankMDefSI >= 22 && tankArmSI >= 220));
 
         foreach (foe in _info.Enemies)
         {
@@ -720,14 +742,16 @@ foreach (_k, _v in {
             local foeElite = this.enemyEliteScore(foe, _info);
             local foeNearChief = (chiefTile != null && ft.getDistanceTo(chiefTile) <= 3);
             local foeBreachChief = (chiefTile != null && ft.getDistanceTo(chiefTile) <= 2 && this.isDangerousMeleeEnemy(foe));
-            // Always preserve Shieldwall AP/Fat in large battles except for emergency Mentor peels;
+            // Always preserve Shieldwall AP/Fat in large battles except for emergency Mentor peels or contested high-ground seizures;
             // allow early low-tier single-elite intercepts (<10 enemies) to pin Marauders in snow.
             local isCrushMove = (_info != null && ("IsCrushing" in _info) && _info.IsCrushing && _actor.getHitpointsPct() >= 0.50);
             local allowFullMove = (isCrushMove || foeNearChief || (!largeBattle && foeElite >= 1.5)) && _actor.getHitpointsPct() >= (foeBreachChief ? 0.45 : (isCrushMove ? 0.50 : 0.65));
             local effAP = allowFullMove ? ::Math.max(moveAPBudget, ::Math.min(ap, (foeBreachChief || isCrushMove) ? 7 : 6)) : moveAPBudget;
             local maxTileCap = (foeBreachChief || isCrushMove) ? 3 : 2;
             local effSteps = ::Math.min(maxTileCap, ::Math.max(maxSteps, (effAP / 2).tointeger()));
-            if (myTile.getDistanceTo(ft) > effSteps + 1)
+            local scanSteps = canTryContestedHGSI ? ::Math.max(effSteps, 3) : effSteps;
+            local dMeFoe = myTile.getDistanceTo(ft);
+            if (dMeFoe > scanSteps + 1)
                 continue;
             for (local dir = 0; dir < 6; ++dir)
             {
@@ -736,16 +760,22 @@ foreach (_k, _v in {
                 local dest = ft.getNextTile(dir);
                 if (!dest.IsEmpty || dest.ID == myTile.ID || (dest.ID in seen))
                     continue;
-                seen[dest.ID] <- true;
                 if (::Math.abs(dest.Level - ft.Level) > 1)
                     continue;
+                local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile, _info);
+                if (!isContestedHG && dMeFoe > effSteps + 1)
+                    continue;
+                seen[dest.ID] <- true;
                 if (_behavior.hasNegativeTileEffect(dest, _actor))
                     continue;
-                local isContestedHG = this.isContestedForwardHighGroundForTank(_actor, dest, myTile);
+                local tileCap = isContestedHG ? 3 : maxTileCap;
+                local apCap = isContestedHG ? ::Math.min(ap, 7) : effAP;
                 if (!navigator.findPath(myTile, dest, settings, 0))
                     continue;
-                local cost = navigator.getCostForPath(_actor, settings, ap, availFat);
-                if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > maxTileCap)
+                local cost = navigator.getCostForPath(_actor, settings, isContestedHG ? apCap : ap, availFat);
+                if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.Tiles > tileCap)
+                    continue;
+                if (isContestedHG && cost.ActionPointsRequired > apCap)
                     continue;
                 local canSWAfter = (ap - cost.ActionPointsRequired >= reserveAP)
                     && (reserveFat <= 0 || availFat - cost.FatigueRequired >= reserveFat);
@@ -1267,6 +1297,150 @@ foreach (_k, _v in {
         return bestTile != null ? { Tile = bestTile, ChiefPeel = bestChiefPeel } : null;
     },
 
+    // Detect active Reforged `perk.inspiring_presence` (+3 AP at adjacent ally turn start).
+    function hasActiveInspiringPresence( _actor )
+    {
+        if (_actor == null || ::MSU.isNull(_actor))
+            return false;
+        local sks = _actor.getSkills();
+        if (sks == null)
+            return false;
+        local ipSk = sks.getSkillByID("perk.inspiring_presence");
+        if (ipSk == null)
+            return false;
+        try { if (("isEnabled" in ipSk) && ipSk.isEnabled()) return true; } catch (eIP1) {}
+        try { if (("m" in ipSk) && ipSk.m != null && ("IsForceEnabled" in ipSk.m) && ipSk.m.IsForceEnabled) return true; } catch (eIP2) {}
+        try {
+            local mh = _actor.getMainhandItem();
+            if (mh != null && ("getID" in mh))
+            {
+                local mhid = mh.getID();
+                if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+                    return true;
+            }
+        } catch (eIP3) {}
+        return false;
+    },
+
+    function isBannermanOrInspirer( _actor )
+    {
+        if (_actor == null || ::MSU.isNull(_actor) || this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return false;
+        if (this.hasActiveInspiringPresence(_actor))
+            return true;
+        local sks = _actor.getSkills();
+        if (sks != null && sks.hasSkill("actives.rally_the_troops"))
+            return true;
+        try {
+            local mh = _actor.getMainhandItem();
+            if (mh != null && ("getID" in mh))
+            {
+                local mhid = mh.getID();
+                if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+                    return true;
+            }
+        } catch (eBnI) {}
+        return false;
+    },
+
+    // Evaluate Reforged `perk.inspiring_presence` (+3 AP) teammate adjacency at `_tile` (all 6 neighbors,
+    // including Row-2 ranged/polearm allies next to engaged frontliners, excluding allies already covered by another inspirer).
+    function evaluateBannerInspiringPocket( _actor, _tile, _info )
+    {
+        local ret = { Inspired = 0, NearContact = 0, AdjAllies = 0, Score = 0.0 };
+        if (_actor == null || _tile == null)
+            return ret;
+        local myID = _actor.getID();
+        local myFac = _actor.getFaction();
+        local inspActive = this.hasActiveInspiringPresence(_actor);
+        local tileHasAdjHostile = function( _t0 )
+        {
+            if (_t0 == null) return false;
+            for (local d0 = 0; d0 < 6; ++d0)
+            {
+                if (!_t0.hasNextTile(d0)) continue;
+                local nb0 = _t0.getNextTile(d0);
+                if (!nb0.IsOccupiedByActor) continue;
+                local h0 = nb0.getEntity();
+                if (h0 != null && !::MSU.isNull(h0) && h0.isAlive() && !h0.isDying() && !h0.isAlliedWith(_actor))
+                    return true;
+            }
+            return false;
+        };
+        local selfAdjHostile = tileHasAdjHostile(_tile);
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!_tile.hasNextTile(d)) continue;
+            local nb = _tile.getNextTile(d);
+            if (!nb.IsOccupiedByActor) continue;
+            local occ = nb.getEntity();
+            if (occ == null || ::MSU.isNull(occ) || !occ.isAlive() || occ.isDying() || occ.getID() == myID) continue;
+            if (!occ.isAlliedWith(_actor)) continue;
+            if (occ.getMoraleState() == ::Const.MoraleState.Fleeing || occ.getCurrentProperties().IsStunned) continue;
+            ++ret.AdjAllies;
+            local sameFac = (occ.getFaction() == myFac);
+            local occTile = occ.getTile();
+            local alreadyCovered = false;
+            local occHasHostile = tileHasAdjHostile(occTile);
+            local occAdjAllyHasHostile = (sameFac && selfAdjHostile);
+            for (local d2 = 0; d2 < 6; ++d2)
+            {
+                if (!occTile.hasNextTile(d2)) continue;
+                local nb2 = occTile.getNextTile(d2);
+                if (!nb2.IsOccupiedByActor) continue;
+                local oth = nb2.getEntity();
+                if (oth == null || ::MSU.isNull(oth) || !oth.isAlive() || oth.isDying()) continue;
+                local othID = oth.getID();
+                if (othID == myID || othID == occ.getID()) continue;
+                if (oth.getFaction() == occ.getFaction())
+                {
+                    if (!alreadyCovered && this.hasActiveInspiringPresence(oth))
+                        alreadyCovered = true;
+                    if (!occAdjAllyHasHostile && tileHasAdjHostile(oth.getTile()))
+                        occAdjAllyHasHostile = true;
+                }
+            }
+            local qualifies = occHasHostile || occAdjAllyHasHostile;
+            local nearFoeD = 99;
+            if (_info != null && ("Enemies" in _info) && _info.Enemies != null)
+            {
+                foreach (fe in _info.Enemies)
+                {
+                    if (fe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local fd = occTile.getDistanceTo(fe.getTile());
+                    if (fd < nearFoeD) nearFoeD = fd;
+                }
+            }
+            if (inspActive && sameFac && !alreadyCovered)
+            {
+                if (qualifies)
+                {
+                    ++ret.Inspired;
+                    ret.Score += (this.isRangedRole(occ) ? 9.5 : 11.0);
+                    try { if (!occ.isTurnDone()) ret.Score += 1.5; } catch (eTD) {}
+                }
+                else if (nearFoeD <= 2)
+                {
+                    ++ret.NearContact;
+                    ret.Score += 3.0;
+                }
+                else
+                {
+                    ret.Score += 1.0;
+                }
+            }
+            else if (qualifies)
+            {
+                ret.Score += 2.5;
+            }
+            else
+            {
+                ret.Score += 1.0;
+            }
+        }
+        return ret;
+    },
+
     // Gen 38: Row-2 safe positioning for 2-tile polearms (Halberd / Billhook / Polehammer / Voulge / Warscythe / Ancient Pike)
     // when no same-turn step-and-hit or Reap is available: advance cleanly to Row-2 behind allied Shieldbearers/frontline
     // (dist 2-3 from live enemies, zoc == 0 to avoid Reforged rf_polearm_adjacency -10% malus, screened from unengaged melee)
@@ -1302,14 +1476,22 @@ foreach (_k, _v in {
         }
         if (nearestFoeTile == null)
             return null;
-        // Gen 44: Never burn leftover AP double-moving after EngageMelee already stepped within Row-2 striking vicinity!
-        if (ap < _actor.getActionPointsMax() && curMeleeDist <= 3)
-            return null;
-        // Already in ideal Row-2 striking pocket (dist == 2-3 behind allies) and not on bad ground or an enemy Split/Reap AoE ray? Keep position if screened.
+        local isBanInsp = this.isBannermanOrInspirer(_actor);
+        local curInsp = isBanInsp ? this.evaluateBannerInspiringPocket(_actor, myTile, _info) : null;
         local curScreen = this.countScreenBlockersBetween(myTile, _actor, nearestFoeTile);
         local curAoERisk = this.evaluateEnemyAoEReach2Risk(_actor, myTile, _info);
-        if (curMeleeDist == 2 && curScreen.Blockers > 0 && curAoERisk < 30.0 && !myTile.IsBadTerrain && !_behavior.hasNegativeTileEffect(myTile, _actor))
-            return null;
+        local alreadySettledRow2 = (curMeleeDist == 2 && curScreen.Blockers > 0 && curAoERisk < 30.0 && !myTile.IsBadTerrain && !_behavior.hasNegativeTileEffect(myTile, _actor));
+        local leftoverAPNear = (ap < _actor.getActionPointsMax() && curMeleeDist <= 3);
+        // Gen 44: Non-banner polearms never burn leftover AP double-moving near Row-2 or leave a settled Row-2 pocket.
+        // Active Bannerman / Inspiring Presence bearers MAY spend leftover 2..=4 AP strictly to tuck into a dz==0, dist==2
+        // pocket that touches MORE qualifying +3 AP allies; if already on the max-ally pocket, return null (hold steady)!
+        local requireInspireGain = false;
+        if (leftoverAPNear || alreadySettledRow2)
+        {
+            if (!isBanInsp)
+                return null;
+            requireInspireGain = true;
+        }
 
         local maxMoveAP = (curMeleeDist == 3 && ap >= 7) ? 3 : ::Math.min(ap, 6);
         local maxRange = maxMoveAP >= 4 ? 2 : 1;
@@ -1356,12 +1538,23 @@ foreach (_k, _v in {
                 }
             }
             if (newDist <= 1 || destNearestFoe == null) continue;
-            // Require meaningful forward progress toward Row-2 (dist 2-3), high ground / screen, or dodging an active enemy Split/Reap ray.
+            local dstInsp = isBanInsp ? this.evaluateBannerInspiringPocket(_actor, dest, _info) : null;
+            if (requireInspireGain)
+            {
+                if (newDist > 2 || dstInsp == null || dstInsp.Inspired <= curInsp.Inspired)
+                    continue;
+            }
+            else if (isBanInsp && curMeleeDist == 2 && curAoERisk < 30.0 && !myTile.IsBadTerrain && dstInsp != null && dstInsp.Inspired < curInsp.Inspired)
+            {
+                continue;
+            }
+            // Require meaningful forward progress toward Row-2 (dist 2-3), high ground / screen, +3 AP pocket upgrade, or dodging an active enemy Split/Reap ray.
             local dstAoERisk = this.evaluateEnemyAoEReach2Risk(_actor, dest, _info);
             local dodgesAoE = (curAoERisk >= 30.0 && newDist == 2 && dstAoERisk + 20.0 <= curAoERisk);
             local improvedDist = (curMeleeDist > 3 && newDist < curMeleeDist) || (curMeleeDist == 3 && newDist == 2);
             local improvedPos = (newDist <= 3 && (dest.Level > myTile.Level || (curScreen.Blockers == 0 && this.countScreenBlockersBetween(dest, _actor, destNearestFoe).Blockers > 0)));
-            if (!improvedDist && !improvedPos && !dodgesAoE)
+            local improvedInsp = (isBanInsp && newDist <= 2 && dstInsp != null && curInsp != null && dstInsp.Inspired > curInsp.Inspired);
+            if (!improvedDist && !improvedPos && !dodgesAoE && !improvedInsp)
                 continue;
 
             local exp = this.evaluateTileExposure(_actor, dest, _info);
@@ -1383,7 +1576,10 @@ foreach (_k, _v in {
             else if (newDist == 3) sc += 14.0 + ::Math.max(0, curMeleeDist - newDist) * 8.0;
             else sc += ::Math.max(0, curMeleeDist - newDist) * 10.0;
             if (scr.Blockers > 0) sc += 16.0 + (scr.Strong > 0 ? 6.0 : 0.0);
-            sc += ::Math.min(2, exp.AdjShieldAllies) * 9.0 + ::Math.min(2, exp.AdjAllies) * 5.0;
+            if (isBanInsp && dstInsp != null)
+                sc += ::Math.min(2, exp.AdjShieldAllies) * 6.0 + dstInsp.Score;
+            else
+                sc += ::Math.min(2, exp.AdjShieldAllies) * 9.0 + ::Math.min(2, exp.AdjAllies) * 5.0;
             if (exp.Polearms2 >= 1 && scr.Blockers == 0) sc -= 8.0;
             if (unengagedMeleesAt2 >= 1) sc -= unengagedMeleesAt2 * 6.0;
             if (dodgesAoE) sc += 24.0;

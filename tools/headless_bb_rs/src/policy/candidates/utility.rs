@@ -22,7 +22,7 @@ pub(super) fn add_rescues(
                 None => a.slot_ap_fat(SSID_ROTATION, 4, 25),
             };
             if a.ap >= rot_ap_c && a.can_afford_skill_fat(rot_fat_c) {
-                let mut items: Vec<(f32, i16, i16)> = Vec::new();
+                let mut items: Vec<(f32, i16, i16, bool)> = Vec::new();
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, slot_opt, SSID_ROTATION, au) { continue; }
                     let al = &b.actors[au];
@@ -36,24 +36,46 @@ pub(super) fn add_rescues(
                         continue;
                     }
                     let az = zoc_count_at(b, al.tile, side);
-                    let true_emergency = az >= 1 && (
-                        al.is_chief()
-                        || al.is_ranged()
-                        || al.hp_pct() < 0.42
-                        || (!al.has_shield() && al.hp_pct() < 0.52
-                            && (az >= 2 || (al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32))))
-                    );
+                    let proactive_ranged_extract = !a.is_ranged()
+                        && !a.is_chief()
+                        && my_zoc == 0
+                        && a.hp_pct() >= 0.70
+                        && (a.body_arm as i32 + a.head_arm as i32) >= 150
+                        && az >= 1
+                        && (al.is_ranged() || al.is_chief());
+                    let cracked_armor_rescue = az >= 1
+                        && (al.body_arm <= 35
+                            || (al.body_arm_max > 0 && (al.body_arm as f32) < 0.25 * (al.body_arm_max as f32)))
+                        && al.hp_pct() < 0.65
+                        && my_zoc == 0
+                        && a.hp_pct() >= 0.72
+                        && (a.body_arm as i32) >= 110
+                        && (az >= 2 || !al.has_shield());
+                    let true_emergency = proactive_ranged_extract
+                        || cracked_armor_rescue
+                        || (az >= 1 && (
+                            al.is_chief()
+                            || al.is_ranged()
+                            || al.hp_pct() < 0.42
+                            || (!al.has_shield() && al.hp_pct() < 0.52
+                                && (az >= 2 || (al.body_arm_max > 0 && (al.body_arm as f32) < 0.35 * (al.body_arm_max as f32))))
+                        ));
                     let rescue_need = true_emergency || (az >= 1 && (al.hp_pct() < 0.48 || (az >= 2 && al.hp_pct() < 0.55)));
                     let pri_self_r = AttackProfile::primary_of(&a);
                     let self_wants_0zoc = a.is_ranged()
                         || a.is_chief()
                         || (!a.has_shield() && pri_self_r.max_r >= 2 && (a.hp_pct() < 0.65 || my_zoc >= 2));
+                    let al_can_take_zoc = al.has_shield()
+                        || al.ideal_range <= 1
+                        || ((a.is_ranged() || a.is_chief())
+                            && al.hp_pct() >= 0.65
+                            && (al.body_arm as i32 + al.head_arm as i32) >= 140);
                     let self_escape_rot = self_wants_0zoc
                         && my_zoc >= 1
                         && az == 0
                         && !al.is_ranged()
                         && !al.is_chief()
-                        && (al.has_shield() || al.ideal_range <= 1)
+                        && al_can_take_zoc
                         && al.hp_pct() >= 0.55
                         && (al.effects & (EFF_SHIELDWALL | EFF_SPEARWALL)) == 0;
                     let cheap_swap = rot_ap_c <= 2 && (az >= 1 || my_zoc >= 1);
@@ -66,15 +88,18 @@ pub(super) fn add_rescues(
                         }
                         let s = (1.0 - al.hp_pct()) * 90.0 + (az as f32) * 18.0
                             + if al.is_chief() { 50.0 } else if al.is_ranged() { 35.0 } else { 0.0 }
+                            + if proactive_ranged_extract { 20.0 } else { 0.0 }
+                            + if cracked_armor_rescue { 28.0 } else { 0.0 }
                             + if self_escape_rot { 72.0 + (my_zoc as f32) * 15.0 } else { 0.0 }
                             + if cheap_swap { 20.0 } else { 0.0 };
-                        items.push((s, al.tile, au as i16));
+                        items.push((s, al.tile, au as i16, true_emergency || self_escape_rot));
                     }
                 }
                 items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.2.cmp(&y.2)));
                 let rot_slot = slot_opt.map_or(-1, |i| i as i8);
-                for (idx, &(_, dt, au)) in items.iter().take(2).enumerate() {
-                    push_cand_dedup(alts, CandidateAction::with_slot(14, rot_slot, dt, au, 95 - (idx as i16) * 9));
+                for (idx, &(_, dt, au, is_hi)) in items.iter().take(2).enumerate() {
+                    let prio_q: i16 = if idx == 0 && is_hi { 96 } else { 95 - (idx as i16) * 9 };
+                    push_cand_dedup(alts, CandidateAction::with_slot(14, rot_slot, dt, au, prio_q));
                 }
             }
         }
@@ -249,7 +274,7 @@ pub(super) fn add_wait_and_stances(
     alts: &mut Vec<CandidateAction>,
     min_foe_d: i32,
 ) {
-    let CandidateContext { b, uid, a, side, my_zoc, foes, has_unacted_melee_2_4, is_wide_enum, .. } = *ctx;
+    let CandidateContext { b, uid, a, side, my_zoc, foes, has_unacted_melee_2_4, engaged_allies_pre, is_wide_enum, .. } = *ctx;
 
     if a.can_second_wind_wait() {
         push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 94));
@@ -379,12 +404,13 @@ pub(super) fn add_wait_and_stances(
             let is_main_shield_tank_u = a.has_shield()
                 && !a.is_ranged()
                 && !a.is_chief()
-                && a.effective_mdef(0) >= 30
+                && (a.effective_mdef(0) >= 24
+                    || (a.effective_mdef(0) >= 22 && (a.body_arm as i32 + a.head_arm as i32) >= 220))
                 && a.hp_pct() >= 0.72;
             let suppress_tank_lag_wait_u = b.round == 1
                 && a.wait_spent == 0
                 && is_main_shield_tank_u
-                && min_foe_d <= 4
+                && (min_foe_d <= 5 || engaged_allies_pre >= 1)
                 && !has_pre_spw_yield_u
                 && (0..b.n_actors).any(|j| {
                     if j == uid {

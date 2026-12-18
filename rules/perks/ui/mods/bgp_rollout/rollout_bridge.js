@@ -484,7 +484,7 @@
             feedHtml += '<div class="bh-feed-item">' + S.feed[fi].tag + ' ' + esc(S.feed[fi].text) + '</div>';
         }
         if (!feedHtml) {
-            feedHtml = '<div class="bh-sub">' + (isLive ? 'Gen 88 联机推演已连接，等待指令...' : '自动战斗已接管，实时记录战术行动...') + '</div>';
+            feedHtml = '<div class="bh-sub">' + (isLive ? 'Gen 90 联机推演已连接，等待指令...' : '自动战斗已接管，实时记录战术行动...') + '</div>';
         }
 
         var badgeHtml = isLive
@@ -497,14 +497,14 @@
         el.innerHTML = ''
             + '<div class="bh-hdr">'
             +   '<div class="bh-row">'
-            +     '<div class="bh-title">GEN 88 实时运算 · R' + S.round + '</div>'
+            +     '<div class="bh-title">GEN 90 实时运算 · R' + S.round + '</div>'
             +     badgeHtml
             +   '</div>'
             + '</div>'
             + '<div class="bh-sec">'
             +   '<div class="bh-score-grid">'
             +     '<div class="bh-army">'
-            +       '<div class="bh-row"><strong style="color:#60a5fa;">' + (isLive ? '我方 Gen88' : '我方 AI') + '</strong><span class="bh-mono">' + t.pAlive + '/' + pDen + '</span></div>'
+            +       '<div class="bh-row"><strong style="color:#60a5fa;">' + (isLive ? '我方 Gen90' : '我方 AI') + '</strong><span class="bh-mono">' + t.pAlive + '/' + pDen + '</span></div>'
             +       '<div class="bh-bar-bg"><div class="bh-bar-fill bh-p-hp" style="width:' + pTotPct + '%"></div></div>'
             +     '</div>'
             +     '<div class="bh-army">'
@@ -723,7 +723,7 @@
                     S.visible = true;
                     if (S.feed.length === 0) {
                         pushFeed('<span class="bh-tag-b">[自动战斗]</span>',
-                            (sidecarOnline || S.online) ? 'Gen 88 联机推演已接管战场' : 'Plan A 自动战斗已接管战场');
+                            (sidecarOnline || S.online) ? 'Gen 90 联机推演已接管战场' : 'Plan A 自动战斗已接管战场');
                     }
                     computePhaseMetrics(null);
                 } else {

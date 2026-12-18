@@ -721,9 +721,6 @@ foreach (_k, _v in {
             return false;
         if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
             return false;
-        // Strict HoldLine gate: guarantees RangedAdvantage && EnemyChargers < 3 && EnemyMiasmaPriests == 0 && !MeleeJoined && !StallBroken && !IsCrushing!
-        if (!_info.HoldLine)
-            return false;
         if ((_info.ActiveEnemies <= 2 && !_info.HasUndiscovered && !hgLock && rnd > 2) || ::Tactical.Entities.isEnemyRetreating() || this.hasBacklineBreach(_info))
             return false;
 
@@ -757,6 +754,46 @@ foreach (_k, _v in {
                 }
             }
         }
+
+        // Gen 91 Step 2: Veto R1 pre-shield solo protrusion when an unshielded low-MDef (< 22) 1-tile melee striker
+        // steps into walk+strike reach of >= 2 unacted enemy melee units while >= 2 allied shieldbearers are unengaged.
+        if (!foeEngaged && rnd == 1 && _info.EngagedBrothers == 0
+            && !::BGP.hasShield(_actor) && _actor.getIdealRange() == 1)
+        {
+            local myMdefR1 = 0;
+            try { myMdefR1 = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD1) {}
+            if (myMdefR1 < 22)
+            {
+                local unengShieldAllies = 0;
+                foreach (broS in _info.Brothers)
+                {
+                    if (!this.isLivePlacedActor(broS) || broS.getID() == _actor.getID()
+                        || broS.getMoraleState() == ::Const.MoraleState.Fleeing)
+                        continue;
+                    if (::BGP.hasShield(broS) && !this.isRangedRole(broS) && !this.isCasterRole(broS)
+                        && broS.getTile().getZoneOfControlCountOtherThan(broS.getAlliedFactions()) == 0)
+                        ++unengShieldAllies;
+                }
+                if (unengShieldAllies >= 2)
+                {
+                    local unactedMeleeThreats = 0;
+                    foreach (foeT in _info.Enemies)
+                    {
+                        if (!this.isLivePlacedActor(foeT) || foeT.isTurnDone()) continue;
+                        if (this.canEnemyMeleeThreatenTile(foeT, _destTile))
+                        {
+                            ++unactedMeleeThreats;
+                            if (unactedMeleeThreats >= 2)
+                                return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Strict HoldLine gate: guarantees RangedAdvantage && EnemyChargers < 3 && EnemyMiasmaPriests == 0 && !MeleeJoined && !StallBroken && !IsCrushing!
+        if (!_info.HoldLine)
+            return false;
 
         // Case 1 (Rounds 1-2 HoldLine): Do not step DOWN off high ground we currently hold while enemy walks into us!
         if (_destTile.Level < myTile.Level && !foeEngaged)

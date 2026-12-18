@@ -382,7 +382,57 @@ pub(super) fn try_attacks_and_walls(
             }
         }
     }
+    let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
+    let low_val_sw = a.side == 0 && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
+    let mut has_adj_uphill_melee = false;
+    let mut unacted_melee_within_3 = 0i32;
+    if a.side == 0 && my_zoc >= 1 && a.tile >= 0 {
+        let a_lvl_eng = b.map.levels[a.tile as usize];
+        for &fi in foes {
+            let fe = &b.actors[fi];
+            if !fe.alive()
+                || fe.tile < 0
+                || fe.morale == MORALE_FLEEING
+                || fe.is_stunned()
+                || fe.disarm_turns > 0
+                || fe.is_ranged()
+            {
+                continue;
+            }
+            let df = b.map.tile_dist(a.tile, fe.tile);
+            let fe_lvl = b.map.levels[fe.tile as usize];
+            if df == 1 && fe_lvl > a_lvl_eng && (fe_lvl - a_lvl_eng).abs() <= 1 {
+                has_adj_uphill_melee = true;
+            }
+            if fe.is_turn_done == 0
+                && df <= 3
+                && (df == 1 || zoc_count_at(b, fe.tile, fe.side) == 0 || fe.pri_max_r >= 2)
+            {
+                unacted_melee_within_3 += 1;
+            }
+        }
+    }
     if can_use_pri {
+        // Under heavy multi-source or uphill ZoC pressure, raise Shieldwall before the primary melee swing
+        // whenever AP and fatigue still support 1 swing afterwards.
+        if a.side == 0
+            && !pri.is_ranged
+            && a.has_shield()
+            && (a.skills & SK_SHIELDWALL) != 0
+            && (a.effects & EFF_SHIELDWALL) == 0
+            && !a.is_live_slot_root_unusable(SSID_SHIELDWALL)
+            && !skip_sw_vs_unhold
+            && !low_val_sw
+            && a.ap >= sw_ap_s + pri.ap_cost
+            && a.can_afford_skill_fat(sw_fat_s + pri_eff_fat + 12)
+            && (my_zoc >= 3 || (my_zoc >= 2 && (a.hp_pct() < 0.85 || has_adj_uphill_melee)))
+        {
+            b.actors[uid].ap -= sw_ap_s;
+            b.actors[uid].spend_skill_fat(sw_fat_s);
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].effects |= EFF_SHIELDWALL;
+            return Some(1);
+        }
         // Gen 90 Step 0.1(C): Under REGIME_DEFAULT, if engaged in zero-risk surround / armor-shred synergy window
         // (target enemy already finished turn, zero pre-slot hit risk, zero initiative crossover, unacted melee ally ready),
         // yield Wait (`Some(2)`) so allies close surround / shred armor before our Phase-2 strike.
@@ -604,7 +654,6 @@ pub(super) fn try_attacks_and_walls(
     // - Never waste AP on Shieldwall in a 1v1 against an adjacent Unhold (SK_FLING_BACK strips Shieldwall)
     // - Enemy Ancient Undead & shielded frontline infantry proactively phalanx-Shieldwall when closing (min_ed <= 3)
     // - Player base_plan_a Spearwall uses exact 30 Fat and conservative R<=3 multi-foe trigger (eliminates 98/106 spam!)
-    let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
     let skip_sw_g83_eg = (b.g83_tac_mask & 4) != 0 && regime != REGIME_ENEMY_AGGRO && a.faction == 1
         && (foes.len() <= 2 || (b.round >= 16 && foes.len() <= 3)) && a.hp_pct() >= 0.48
         && a.uses_fatigue() && a.fat + sw_fat_s + 18 > a.fat_max;
@@ -620,11 +669,15 @@ pub(super) fn try_attacks_and_walls(
                 && (my_zoc >= 1 || min_ed == 3 || (min_ed == 2 && a.ap < 2 + pri.ap_cost))
                 && a.can_afford_skill_fat(sw_fat_s + 12))
         );
-        let low_val_sw = a.side == 0 && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
         let healthy_1v1_sw_spam = a.side == 0 && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
         let player_live_sw = a.side == 0 && !low_val_sw && (
             my_zoc >= 2
-            || (my_zoc == 1 && !healthy_1v1_sw_spam && (a.hp_pct() < 0.72 || a.ap < pri.ap_cost))
+            || (my_zoc == 1
+                && !healthy_1v1_sw_spam
+                && (a.hp_pct() < 0.72
+                    || a.ap < pri.ap_cost
+                    || has_adj_uphill_melee
+                    || unacted_melee_within_3 >= 2))
             || (my_zoc == 0
                 && (sw_in_rng_s >= 3 || (b.round >= 2 && sw_imm_m && a.hp_pct() < 0.80))
                 && a.can_afford_skill_fat(sw_fat_s + 20))

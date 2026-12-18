@@ -1486,6 +1486,31 @@ pub fn can_zero_risk_surround_wait_rs(
     let mut done_targets: [usize; MAX_ACTORS] = [0; MAX_ACTORS];
     let mut n_done_tgts = 0usize;
     let eval_zoc = zoc_count_at(b, eval_tile, side);
+    let already_pinned_here = eval_tile == a.tile && eval_zoc >= 1 && (a.skills & SK_FOOTWORK) == 0;
+    let has_unacted_p1_frontliner_near = if already_pinned_here && b.round <= 2 {
+        (0..b.n_actors).any(|j| {
+            if j == uid {
+                return false;
+            }
+            let al = &b.actors[j];
+            al.alive()
+                && !al.non_combatant()
+                && al.side == side
+                && !al.is_ranged()
+                && !al.is_chief()
+                && al.is_turn_done == 0
+                && al.wait_spent == 0
+                && al.ap >= 4
+                && !al.is_stunned()
+                && !al.is_rooted()
+                && al.tile >= 0
+                && b.map.tile_dist(al.tile, eval_tile) <= 4
+        })
+    } else {
+        false
+    };
+    let mut n_crossovers: usize = 0;
+    let mut n_adj_crossovers: usize = 0;
     let engaged_healthy_rng_ok = eval_zoc >= 1
         && a.hp >= 60
         && a.hp_pct() >= 0.65
@@ -1544,7 +1569,9 @@ pub fn can_zero_risk_surround_wait_rs(
                         return false;
                     }
                     if !fe.is_rooted() && zoc_count_at(b, fe.tile, fe.side) == 0 && d <= fe_steps + fe_max_r {
-                        return false;
+                        if !(already_pinned_here && b.round <= 2 && has_unacted_p1_frontliner_near) {
+                            return false;
+                        }
                     }
                 }
             }
@@ -1557,7 +1584,10 @@ pub fn can_zero_risk_surround_wait_rs(
                     fe_next_init *= 0.75;
                 }
                 if my_next_init > fe_next_init && (my_next_init * 0.75) < fe_next_init {
-                    return false;
+                    n_crossovers += 1;
+                    if d == 1 {
+                        n_adj_crossovers += 1;
+                    }
                 }
             }
         }
@@ -1568,6 +1598,22 @@ pub fn can_zero_risk_surround_wait_rs(
     }
     if n_done_tgts == 0 {
         return false;
+    }
+    if n_crossovers > 0 {
+        // When already pinned in ZoC in R1-R2 (after stepping in or facing only a non-adjacent crossover),
+        // tolerate at most 1 next-round initiative crossover when a low-hit-chance (<=62%) 1-surround target needs ally surround.
+        let post_step_pin = a.tiles_moved > 0 || a.ap < a.ap_max;
+        let allow_1_crossover = already_pinned_here
+            && b.round <= 2
+            && n_crossovers <= 1
+            && (post_step_pin || n_adj_crossovers == 0)
+            && done_targets[..n_done_tgts].iter().any(|&fi| {
+                let fe = &b.actors[fi];
+                zoc_count_at(b, fe.tile, fe.side) == 1 && calc_hitchance(b, uid, fi, &pri) <= 62
+            });
+        if !allow_1_crossover {
+            return false;
+        }
     }
 
     // 3) Explicit surround or armor-shred synergy from an unacted Phase-1 melee ally.
@@ -1639,4 +1685,137 @@ pub fn can_zero_risk_surround_wait_rs(
         }
     }
     false
+}
+
+/// Evaluation of Reforged `perk.inspiring_presence` (+3 AP at ally turn start) and 4-hex Banner
+/// Resolve aura value for an active inspirer or Bannerman (`uid`) standing on `tile`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BannerAuraEval {
+    pub score: f32,
+    pub inspired_allies: i32,
+    pub adj_combat_allies: i32,
+}
+
+/// Score a tile for an active inspirer (`has_inspiring_presence_active()`) or Bannerman (`FL2_HAS_BANNER` / `SK_RALLY`),
+/// matching Reforged `rf_inspiring_presence_buff_effect.onTurnStart` semantics:
+/// - Counts all 6 adjacent same-faction living non-fleeing/non-stunned allies (no artificial 3-ally cap,
+///   and includes Row-2 ranged/polearm/2H allies who stand adjacent to an engaged frontliner).
+/// - Excludes allies already covered by another active same-faction inspirer.
+/// - Rewards unacted allies (`is_turn_done == 0`) that gain `+3 AP` immediately later in the same round,
+///   plus 4-hex Banner Resolve aura coverage and melee formation anchor cohesion.
+pub fn eval_banner_aura_tile_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    tile: i16,
+    foes: &[usize],
+    n_active_foes: usize,
+    anc_tile: i16,
+    anc_cnt: usize,
+) -> BannerAuraEval {
+    if uid >= b.n_actors || tile < 0 || (tile as usize) >= b.map.n_tiles {
+        return BannerAuraEval::default();
+    }
+    let a = &b.actors[uid];
+    let side = a.side;
+    let insp_active = a.has_inspiring_presence_active();
+    let has_banner = (a.flags2 & FL2_HAS_BANNER) != 0 || (a.skills & SK_RALLY) != 0;
+    if (!insp_active && !has_banner) || a.is_chief() || a.is_ranged() {
+        return BannerAuraEval::default();
+    }
+    let tile_has_adj_hostile = |t0: i16| -> bool {
+        if t0 < 0 || (t0 as usize) >= b.map.n_tiles {
+            return false;
+        }
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[t0 as usize][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                let hu = b.occ_actor[nb as usize] as usize;
+                let h = &b.actors[hu];
+                if h.alive() && !h.non_combatant() && h.side != side {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+    let uid_adj_foe = tile_has_adj_hostile(tile);
+    let mut out = BannerAuraEval::default();
+
+    for j in 0..b.n_actors {
+        if j == uid {
+            continue;
+        }
+        let al = &b.actors[j];
+        if !al.alive() || al.non_combatant() || al.side != side || al.is_summon() || al.tile < 0 {
+            continue;
+        }
+        let d_al = b.map.tile_dist(tile, al.tile);
+        if has_banner && d_al <= 4 {
+            out.score += if !al.is_undead() { 2.2 } else { 0.4 };
+            if !al.is_ranged() && !al.is_chief() {
+                out.score += 0.8;
+            }
+            if !al.is_undead() && al.morale <= MORALE_WAVERING {
+                out.score += 1.2;
+            }
+        }
+        if d_al == 1 && al.morale != MORALE_FLEEING && !al.is_stunned() {
+            out.adj_combat_allies += 1;
+            let already_inspired_by_other = (0..b.n_actors).any(|k| {
+                if k == uid || k == j {
+                    return false;
+                }
+                let ak = &b.actors[k];
+                ak.alive()
+                    && !ak.non_combatant()
+                    && ak.side == side
+                    && ak.faction == al.faction
+                    && ak.tile >= 0
+                    && ak.has_inspiring_presence_active()
+                    && b.map.tile_dist(al.tile, ak.tile) == 1
+            });
+            let al_has_adj_foe = tile_has_adj_hostile(al.tile);
+            let al_adj_ally_has_foe = (uid_adj_foe && al.faction == a.faction)
+                || (0..b.n_actors).any(|m| {
+                    if m == uid || m == j {
+                        return false;
+                    }
+                    let am = &b.actors[m];
+                    am.alive()
+                        && !am.non_combatant()
+                        && am.side == side
+                        && am.faction == al.faction
+                        && am.tile >= 0
+                        && b.map.tile_dist(al.tile, am.tile) == 1
+                        && tile_has_adj_hostile(am.tile)
+                });
+            let qualifies_plus3_ap = al_has_adj_foe || al_adj_ally_has_foe;
+            let mut al_foe_d = 99i32;
+            for &fi in foes {
+                if n_active_foes == 0 || b.actors[fi].morale != MORALE_FLEEING {
+                    al_foe_d = al_foe_d.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                }
+            }
+            if insp_active && al.faction == a.faction && !already_inspired_by_other {
+                if qualifies_plus3_ap {
+                    out.inspired_allies += 1;
+                    out.score += if !al.is_ranged() && !al.is_chief() { 7.5 } else { 6.0 };
+                    if al.is_turn_done == 0 {
+                        out.score += 1.5;
+                    }
+                } else if al_foe_d <= 2 {
+                    out.score += 3.5;
+                } else {
+                    out.score += 1.2;
+                }
+            } else {
+                out.score += if qualifies_plus3_ap { 2.0 } else { 1.0 };
+            }
+        }
+    }
+    if anc_cnt >= 2 && anc_tile >= 0 {
+        let d_anc = b.map.tile_dist(tile, anc_tile);
+        out.score -= ((d_anc - 1).max(0) as f32) * 1.5;
+    }
+    out
 }

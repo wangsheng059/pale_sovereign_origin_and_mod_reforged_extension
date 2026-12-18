@@ -1373,3 +1373,816 @@ fn test_g91_w2_loaded_crossbow_suppresses_client_rejected_cov_and_ret() {
         cands
     );
 }
+
+#[test]
+fn test_g91_step1_1_main_shield_tank_threshold_and_precontact_crest_seizure() {
+    // 1.1.1 + 1.1.3: Shieldbearer with mdef=22 & armor=230 (>=220) qualifies as main shield tank,
+    // suppresses R1 lag-wait at min_foe_d=5 when a faster unshielded ally is nearby,
+    // emits pre-contact contested crest MOVE_COVER_KIND (15) with prio_q=93, and climbs it in base regime.
+    let mut tank = g91_actor(20101, 0, 10, 10);
+    tank["hasSh"] = json!(true);
+    tank["shC"] = json!(80);
+    tank["mdef"] = json!(22);
+    tank["bArm"] = json!(120);
+    tank["bArmMax"] = json!(120);
+    tank["hArm"] = json!(110);
+    tank["hArmMax"] = json!(110);
+    tank["init"] = json!(75);
+    tank["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut fast_dps = g91_actor(20102, 0, 9, 10);
+    fast_dps["hasSh"] = json!(false);
+    fast_dps["init"] = json!(105);
+    fast_dps["ws"] = json!(1);
+
+    let f1 = g91_actor(20201, 1, 15, 10); // dist=5 from tank@(10,10), dist=3 from crest@(12,10)
+    let f2 = g91_actor(20202, 1, 16, 10);
+    let f3 = g91_actor(20203, 1, 16, 11);
+
+    let payload = g91_payload(
+        vec![tank, fast_dps, f1, f2, f3],
+        vec![json!([12, 10, 1, 0, 0, 0, 0])],
+        1,
+        20101,
+        vec![20101, 20102, 20201, 20202, 20203],
+    );
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 9301).expect("parse step1.1 crest");
+    let crest_t = tile_at(&st, 12, 10);
+    let cands = generate_candidates_rs(&st, ruid, 32);
+
+    let crest_c = cands
+        .iter()
+        .find(|c| c.kind == MOVE_COVER_KIND && c.dest_tile == crest_t)
+        .expect("Main shield tank (mdef=22, arm=230) must emit MOVE_COVER_KIND on contested L1 crest (12,10)");
+    assert_eq!(
+        crest_c.prio_q, 93,
+        "Pre-contact contested crest MOVE_COVER_KIND must have prio_q=93, got {}",
+        crest_c.prio_q
+    );
+    if let Some(wait_c) = cands.iter().find(|c| c.kind == WAIT_KIND) {
+        assert!(
+            wait_c.prio_q <= 68,
+            "Main shield tank lag-wait must be suppressed at min_foe_d=5 (prio_q <= 68), got {}",
+            wait_c.prio_q
+        );
+    }
+    let pr = probe_regime_base_action(&st, ruid, REGIME_DEFAULT).expect("probe base crest seizure");
+    assert_eq!(
+        pr.dest_tile, crest_t,
+        "Base regime must climb pre-contact contested crest (12,10), got {:?}",
+        pr
+    );
+}
+
+#[test]
+fn test_g91_step1_1_empty_hill_trap_dist3_and_ceding_reachable_hill() {
+    // 1.1.2:
+    // (A) EmptyHillTrap catches unacted AP>=7 melee foe at dist=3 from empty L1 neighbor (12,10) of trap tile (11,10).
+    // (B) When stepping to L0 (11,10) engages a non-lethal foe at (11,11) while ceding reachable empty L1 (12,10)
+    //     to unengaged foe at (15,10) (dist 3 from (12,10)), base regime prefers climbing (12,10) L1;
+    //     whereas when (11,11) is immediately lethal (hp=15, bArm=0), the lethal strike is exempted.
+    let mut bro = g91_actor(20301, 0, 10, 10);
+    bro["hasSh"] = json!(true);
+    bro["shC"] = json!(80);
+    bro["mdef"] = json!(26);
+    bro["ap"] = json!(9);
+    bro["dMin"] = json!(35);
+    bro["dMax"] = json!(45);
+    bro["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut foe_adj_healthy = g91_actor(20401, 1, 11, 11);
+    foe_adj_healthy["hp"] = json!(120);
+    foe_adj_healthy["hpMax"] = json!(120);
+    foe_adj_healthy["bArm"] = json!(180);
+    foe_adj_healthy["bArmMax"] = json!(180);
+    foe_adj_healthy["turnDone"] = json!(1);
+
+    let mut foe_hill_runner = g91_actor(20402, 1, 15, 10); // dist=3 from empty L1 hill (12,10), unacted AP=9
+    foe_hill_runner["ap"] = json!(9);
+    foe_hill_runner["turnDone"] = json!(0);
+
+    let foe3 = g91_actor(20403, 1, 17, 10);
+
+    let p_cede = g91_payload(
+        vec![bro.clone(), foe_adj_healthy, foe_hill_runner.clone(), foe3.clone()],
+        vec![json!([12, 10, 1, 0, 0, 0, 0])],
+        2,
+        20301,
+        vec![20301, 20402, 20403],
+    );
+    let (st_cede, ruid_cede, _) = parse_live_public_json_with_skill_maps(&p_cede, 9302).expect("parse cede hill");
+    let hill_12_10 = tile_at(&st_cede, 12, 10);
+    let flat_11_10 = tile_at(&st_cede, 11, 10);
+    assert_eq!(st_cede.map.tile_dist(hill_12_10, tile_at(&st_cede, 15, 10)), 3);
+
+    let pr_cede = probe_regime_base_action(&st_cede, ruid_cede, REGIME_DEFAULT).expect("probe cede hill");
+    assert_eq!(
+        pr_cede.dest_tile, hill_12_10,
+        "Actor able to climb empty L1 (12,10) must not cede it by stepping to L0 (11,10) for non-lethal ZoC; got {:?}",
+        pr_cede
+    );
+    assert_ne!(pr_cede.dest_tile, flat_11_10);
+
+    // Lethal exemption: adjacent foe at (11,11) has 15 HP / 0 armor -> immediate expected-damage lethal strike allowed!
+    let mut foe_adj_lethal = g91_actor(20401, 1, 11, 11);
+    foe_adj_lethal["hp"] = json!(15);
+    foe_adj_lethal["hpMax"] = json!(100);
+    foe_adj_lethal["bArm"] = json!(0);
+    foe_adj_lethal["bArmMax"] = json!(150);
+    foe_adj_lethal["hArm"] = json!(0);
+    foe_adj_lethal["hArmMax"] = json!(150);
+    foe_adj_lethal["turnDone"] = json!(1);
+
+    let p_leth = g91_payload(
+        vec![bro, foe_adj_lethal, foe_hill_runner, foe3],
+        vec![json!([12, 10, 1, 0, 0, 0, 0])],
+        2,
+        20301,
+        vec![20301, 20402, 20403],
+    );
+    let (st_leth, ruid_leth, _) = parse_live_public_json_with_skill_maps(&p_leth, 9303).expect("parse lethal exempt");
+    let cands_leth = generate_candidates_rs(&st_leth, ruid_leth, 32);
+    assert!(
+        cands_leth
+            .iter()
+            .any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == flat_11_10 && c.target_uid == 1),
+        "Immediate lethal strike on (11,11) must remain available via STEP_AND_ATTACK_KIND; cands={:?}",
+        cands_leth
+    );
+}
+
+#[test]
+fn test_g91_step1_2_in_zoc_step_pin_wait_and_r1_unshielded_protrusion() {
+    // 1.2.1: Already-pinned Round-2 actor after stepping (ap=5, tm=2) next to a done foe (hc<=62%, 1 crossover)
+    // AND a distant unengaged pre-slot enemy at dist=3 while an unacted Phase-1 frontliner is within 4 hexes
+    // MUST satisfy `can_zero_risk_surround_wait_rs`.
+    let mut pinner = g91_actor(20501, 0, 10, 10);
+    pinner["ap"] = json!(5);
+    pinner["apMax"] = json!(9);
+    pinner["tm"] = json!(2);
+    pinner["init"] = json!(80);
+    pinner["msk"] = json!(75);
+    pinner["dMin"] = json!(30);
+    pinner["dMax"] = json!(40);
+
+    let mut ally_p1 = g91_actor(20502, 0, 9, 11);
+    ally_p1["ap"] = json!(9);
+    ally_p1["init"] = json!(65);
+    ally_p1["turnDone"] = json!(0);
+    ally_p1["ws"] = json!(0);
+
+    let mut foe_pinned = g91_actor(20601, 1, 11, 10); // d=1, done, init=70 -> 1 crossover, hc=75-25=50<=62
+    foe_pinned["turnDone"] = json!(1);
+    foe_pinned["init"] = json!(70);
+    foe_pinned["mdef"] = json!(25);
+    foe_pinned["hp"] = json!(110);
+    foe_pinned["hpMax"] = json!(110);
+    foe_pinned["bArm"] = json!(180);
+
+    let mut foe_dist = g91_actor(20602, 1, 13, 10); // d=3, unacted, outside fe_max_r=1, init=40 -> no crossover
+    foe_dist["turnDone"] = json!(0);
+    foe_dist["ap"] = json!(9);
+    foe_dist["init"] = json!(40);
+
+    let p_wait = g91_payload(
+        vec![pinner.clone(), ally_p1.clone(), foe_pinned.clone(), foe_dist.clone()],
+        vec![],
+        2,
+        20501,
+        vec![20501, 20502, 20602],
+    );
+    let (st_w, ruid_w) = parse_live_public_json(&p_wait, 9304).expect("parse step-pin wait");
+    assert!(
+        can_zero_risk_surround_wait_rs(&st_w, ruid_w, st_w.actors[ruid_w].tile, st_w.actors[ruid_w].ap, &[2, 3]),
+        "Already-pinned R2 step-pin actor with 1 crossover (hc<=62%) and distant unacted foe + P1 frontliner must allow Wait"
+    );
+
+    // Negative: unacted enemy within immediate melee reach (d=1 <= fe_max_r) MUST still veto unconditionally!
+    let mut foe_adj_unacted = foe_dist.clone();
+    foe_adj_unacted["x"] = json!(10);
+    foe_adj_unacted["y"] = json!(11);
+    let p_veto = g91_payload(
+        vec![pinner.clone(), ally_p1.clone(), foe_pinned.clone(), foe_adj_unacted],
+        vec![],
+        2,
+        20501,
+        vec![20501, 20502, 20602],
+    );
+    let (st_v, ruid_v) = parse_live_public_json(&p_veto, 9305).expect("parse adj unacted veto");
+    assert!(
+        !can_zero_risk_surround_wait_rs(&st_v, ruid_v, st_v.actors[ruid_v].tile, st_v.actors[ruid_v].ap, &[2, 3]),
+        "Pre-slot enemy at d <= fe_max_r must unconditionally veto can_zero_risk_surround_wait_rs"
+    );
+
+    // 1.2.2: Pre-shield R1 unshielded low-MDef (<22) solo protrusion guard:
+    // Blocked when unacted_reach_at_t >= 2 (2 unacted foes in reach), allowed 1v1 vs isolated scout (unacted_reach_at_t == 1).
+    let mut striker = g91_actor(20510, 0, 10, 10);
+    striker["hasSh"] = json!(false);
+    striker["mdef"] = json!(10);
+    striker["pAp"] = json!(4);
+    striker["pMaxR"] = json!(1);
+    striker["skSlots"] = json!([["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163]]);
+
+    let mut sh1 = g91_actor(20511, 0, 7, 10);
+    sh1["hasSh"] = json!(true);
+    let mut sh2 = g91_actor(20512, 0, 7, 11);
+    sh2["hasSh"] = json!(true);
+
+    let mut scout1 = g91_actor(20611, 1, 12, 10);
+    scout1["hp"] = json!(120);
+    scout1["hpMax"] = json!(120);
+    scout1["bArm"] = json!(160);
+    scout1["turnDone"] = json!(0);
+
+    let mut scout2 = g91_actor(20612, 1, 13, 10); // dist=2 from (11,10)
+    scout2["turnDone"] = json!(0);
+
+    let p_dive2 = g91_payload(
+        vec![striker.clone(), sh1.clone(), sh2.clone(), scout1.clone(), scout2],
+        vec![],
+        1,
+        20510,
+        vec![20510, 20511, 20512, 20611, 20612],
+    );
+    let (st_d2, ruid_d2, _) = parse_live_public_json_with_skill_maps(&p_dive2, 9306).expect("parse r1 solo dive 2");
+    let dive_tile = tile_at(&st_d2, 11, 10);
+    let cands_d2 = generate_candidates_rs(&st_d2, ruid_d2, 32);
+    assert!(
+        !cands_d2
+            .iter()
+            .any(|c| matches!(c.kind, STEP_AND_ATTACK_KIND | MOVE_ENGAGE_KIND) && c.dest_tile == dive_tile),
+        "R1 low-MDef unshielded melee must not solo-protrude into unacted_reach>=2 while >=2 shields unengaged; cands={:?}",
+        cands_d2
+    );
+
+    // 1v1 against isolated scout (unacted_reach_at_t == 1) remains allowed!
+    let mut far_foe = g91_actor(20613, 1, 18, 10);
+    far_foe["turnDone"] = json!(0);
+    let p_dive1 = g91_payload(
+        vec![striker, sh1, sh2, scout1, far_foe],
+        vec![],
+        1,
+        20510,
+        vec![20510, 20511, 20512, 20611, 20613],
+    );
+    let (st_d1, ruid_d1, _) = parse_live_public_json_with_skill_maps(&p_dive1, 9307).expect("parse r1 1v1 scout");
+    let cands_d1 = generate_candidates_rs(&st_d1, ruid_d1, 32);
+    assert!(
+        cands_d1
+            .iter()
+            .any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == dive_tile),
+        "R1 1v1 step_and_attack against an isolated scout (unacted_reach==1) must remain allowed; cands={:?}",
+        cands_d1
+    );
+}
+
+#[test]
+fn test_g91_step1_3_bannerman_reach2_anti_rear_hill_camp() {
+    // 1.3: Unshielded Reach-2 Bannerman in Round 2 with engaged allies in front and a rear L1 hill + ranged ally behind:
+    // (1) Must NEVER emit MOVE_SCREEN_KIND (48) screening the ranged ally;
+    // (2) Must NEVER emit MOVE_COVER_KIND (15) onto the rear L1 hill (t_min_f > min_foe_d);
+    // (3) Base regime (`rear_hill_out_of_reach` R2 clause) steps forward off a rear L1 hill when engaged_allies >= 1.
+    let mut banner = g91_actor(20701, 0, 10, 10);
+    banner["hasSh"] = json!(false);
+    banner["is2h"] = json!(true);
+    banner["hasBan"] = json!(true);
+    banner["ws"] = json!(1);
+    banner["pAp"] = json!(5);
+    banner["pMaxR"] = json!(2);
+    banner["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 0, 9, 100, 0, 20, 163],
+        ["actives.rally_the_troops", 5, 25, 0, 4, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut archer = g91_actor(20702, 0, 8, 10);
+    archer["isRng"] = json!(true);
+    archer["pMaxR"] = json!(7);
+
+    let mut front_ally = g91_actor(20703, 0, 13, 10);
+    front_ally["hasSh"] = json!(true);
+
+    let foe1 = g91_actor(20801, 1, 14, 10); // engaged with front_ally@(13,10); dist=4 from banner@(10,10)
+    let foe2 = g91_actor(20802, 1, 15, 11);
+
+    let payload = g91_payload(
+        vec![banner, archer, front_ally, foe1, foe2],
+        vec![json!([9, 10, 1, 0, 0, 0, 0]), json!([10, 10, 1, 0, 0, 0, 0])],
+        2,
+        20701,
+        vec![20701, 20702, 20703, 20801, 20802],
+    );
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 9308).expect("parse bannerman anti-camp");
+    let rear_hill = tile_at(&st, 9, 10);
+    let cands = generate_candidates_rs(&st, ruid, 32);
+
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_SCREEN_KIND),
+        "Unshielded Reach-2 Bannerman must never emit MOVE_SCREEN_KIND (48); cands={:?}",
+        cands
+    );
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_COVER_KIND && c.dest_tile == rear_hill),
+        "Reach-2 Bannerman must not emit MOVE_COVER_KIND onto rear hill (9,10) while allies are engaged; cands={:?}",
+        cands
+    );
+
+    let pr = probe_regime_base_action(&st, ruid, REGIME_DEFAULT).expect("probe bannerman R2 advance");
+    let end_d = st.map.tile_dist(pr.dest_tile, tile_at(&st, 14, 10));
+    let cur_d = st.map.tile_dist(st.actors[ruid].tile, tile_at(&st, 14, 10));
+    assert!(
+        end_d < cur_d,
+        "R2 rear-hill Bannerman with engaged_allies>=1 must advance closer to fight (cur_d={cur_d}, end_d={end_d}, pr={:?})",
+        pr
+    );
+}
+
+#[test]
+fn test_g91_step1_4_rotation_ranged_extraction_and_cracked_armor_rescue() {
+    // 1.4 Case A: Engaged Archer with Rotation swaps with adjacent 0-ZoC healthy armored Reach-2 ally (prio_q=96 & base regime).
+    let mut archer = g91_actor(20901, 0, 10, 10);
+    archer["isRng"] = json!(true);
+    archer["pMaxR"] = json!(7);
+    archer["skSlots"] = json!([
+        ["actives.quick_shot", 4, 15, 2, 7, 0, 9, 100, 0, 20, 163],
+        ["actives.rotation", 4, 25, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut pole = g91_actor(20902, 0, 9, 10);
+    pole["hasSh"] = json!(false);
+    pole["is2h"] = json!(true);
+    pole["pAp"] = json!(5);
+    pole["pMaxR"] = json!(2);
+    pole["hp"] = json!(90);
+    pole["hpMax"] = json!(100);
+    pole["bArm"] = json!(100);
+    pole["bArmMax"] = json!(100);
+    pole["hArm"] = json!(80);
+    pole["hArmMax"] = json!(80);
+    pole["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 0, 9, 100, 0, 20, 163],
+        ["actives.rotation", 4, 25, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let foe = g91_actor(21001, 1, 11, 10);
+
+    let p_a = g91_payload(
+        vec![archer.clone(), pole.clone(), foe.clone()],
+        vec![],
+        3,
+        20901,
+        vec![20901, 20902, 21001],
+    );
+    let (mut st_a, ruid_a, _) = parse_live_public_json_with_skill_maps(&p_a, 9309).expect("parse self escape rot");
+    let cands_a = generate_candidates_rs(&st_a, ruid_a, 32);
+    let rot_a = cands_a
+        .iter()
+        .find(|c| c.kind == 14 && c.target_uid == 1)
+        .expect("Engaged Archer must emit ROTATION_KIND (14) onto armored Reach-2 ally");
+    assert_eq!(rot_a.prio_q, 96, "Self-escape Rotation top priority must be 96, got {}", rot_a.prio_q);
+    let pole_tile_a = st_a.actors[1].tile;
+    let ret_a = step_actor_regime(&mut st_a, ruid_a, REGIME_DEFAULT);
+    assert_eq!(ret_a, 1);
+    assert_eq!(st_a.actors[ruid_a].tile, pole_tile_a, "Base regime must execute Archer self-escape Rotation");
+
+    // 1.4 Case B: Healthy armored Reach-2 ally proactively extracts adjacent az=1 Archer via Rotation!
+    let p_b = g91_payload(
+        vec![pole.clone(), archer, foe.clone()],
+        vec![],
+        3,
+        20902,
+        vec![20902, 20901, 21001],
+    );
+    let (mut st_b, ruid_b, _) = parse_live_public_json_with_skill_maps(&p_b, 9310).expect("parse proactive extract");
+    let cands_b = generate_candidates_rs(&st_b, ruid_b, 32);
+    let rot_b = cands_b
+        .iter()
+        .find(|c| c.kind == 14 && c.target_uid == 1)
+        .expect("Healthy armored Reach-2 ally must emit ROTATION_KIND (14) to extract engaged Archer");
+    assert_eq!(rot_b.prio_q, 96, "Proactive ranged extraction Rotation must have prio_q=96");
+    let arch_tile_b = st_b.actors[1].tile;
+    let ret_b = step_actor_regime(&mut st_b, ruid_b, REGIME_DEFAULT);
+    assert_eq!(ret_b, 1);
+    assert_eq!(st_b.actors[ruid_b].tile, arch_tile_b, "Base regime must proactively extract engaged Archer");
+
+    // 1.4 Case C: Healthy armored ally rescues cracked-armor shieldbearer (`bArm=20, hp_pct=0.55, az=2`)!
+    let mut rescuer = g91_actor(20903, 0, 9, 10);
+    rescuer["hasSh"] = json!(true);
+    rescuer["hp"] = json!(90);
+    rescuer["hpMax"] = json!(100);
+    rescuer["bArm"] = json!(180);
+    rescuer["bArmMax"] = json!(180);
+    rescuer["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.rotation", 4, 25, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut cracked_tank = g91_actor(20904, 0, 10, 10);
+    cracked_tank["hasSh"] = json!(true);
+    cracked_tank["hp"] = json!(55);
+    cracked_tank["hpMax"] = json!(100);
+    cracked_tank["bArm"] = json!(20);
+    cracked_tank["bArmMax"] = json!(200);
+
+    let foe_c2 = g91_actor(21002, 1, 11, 9);
+    let p_c = g91_payload(
+        vec![rescuer, cracked_tank, foe, foe_c2],
+        vec![],
+        3,
+        20903,
+        vec![20903, 20904, 21001, 21002],
+    );
+    let (mut st_c, ruid_c, _) = parse_live_public_json_with_skill_maps(&p_c, 9311).expect("parse cracked rescue");
+    assert_eq!(zoc_count_at(&st_c, st_c.actors[ruid_c].tile, 0), 0, "Rescuer must start at 0 ZoC");
+    assert_eq!(zoc_count_at(&st_c, st_c.actors[1].tile, 0), 2, "Cracked-armor shieldbearer must be in az=2 ZoC");
+    let cands_c = generate_candidates_rs(&st_c, ruid_c, 32);
+    let rot_c = cands_c
+        .iter()
+        .find(|c| c.kind == 14 && c.target_uid == 1)
+        .expect("Healthy rescuer must emit ROTATION_KIND (14) for cracked-armor az=2 shieldbearer");
+    assert_eq!(rot_c.prio_q, 96, "Cracked-armor emergency Rotation must have prio_q=96");
+    let cracked_tile = st_c.actors[1].tile;
+    let ret_c = step_actor_regime(&mut st_c, ruid_c, REGIME_DEFAULT);
+    assert_eq!(ret_c, 1);
+    assert_eq!(st_c.actors[ruid_c].tile, cracked_tile, "Base regime must rescue cracked-armor shieldbearer");
+}
+
+#[test]
+fn test_g91_step1_5_shieldwall_pressure_and_xbow_same_turn_reload() {
+    // 1.5.1 + 1.5.2: Shieldbearer under my_zoc==2 + uphill melee pressure gets SHIELDWALL_KIND prio_q=93,
+    // and in base regime casts Shieldwall BEFORE swinging while retaining >= 4 AP to swing once under Shieldwall.
+    let mut tank = g91_actor(21101, 0, 10, 10);
+    tank["hasSh"] = json!(true);
+    tank["shC"] = json!(80);
+    tank["mdef"] = json!(25);
+    tank["hp"] = json!(80);
+    tank["hpMax"] = json!(100);
+    tank["ap"] = json!(9);
+    tank["fat"] = json!(0);
+    tank["fatMax"] = json!(120);
+    tank["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut f_uphill = g91_actor(21201, 1, 11, 10); // L1 uphill
+    f_uphill["msk"] = json!(75);
+    let mut f_flat = g91_actor(21202, 1, 10, 11); // L0
+    f_flat["msk"] = json!(75);
+
+    let p_sw = g91_payload(
+        vec![tank.clone(), f_uphill.clone(), f_flat],
+        vec![json!([11, 10, 1, 0, 0, 0, 0])],
+        3,
+        21101,
+        vec![21101, 21201, 21202],
+    );
+    let (mut st_sw, ruid_sw, _) = parse_live_public_json_with_skill_maps(&p_sw, 9312).expect("parse sw pressure");
+    let cands_sw = generate_candidates_rs(&st_sw, ruid_sw, 32);
+    let sw_c = cands_sw
+        .iter()
+        .find(|c| c.kind == 5)
+        .expect("Pressured shieldbearer must emit SHIELDWALL_KIND (5)");
+    assert_eq!(sw_c.prio_q, 93, "Multi-source/uphill SHIELDWALL_KIND must have prio_q=93, got {}", sw_c.prio_q);
+
+    let ret_sw = step_actor_regime(&mut st_sw, ruid_sw, REGIME_DEFAULT);
+    assert_eq!(ret_sw, 1);
+    assert_ne!(
+        st_sw.actors[ruid_sw].effects & EFF_SHIELDWALL,
+        0,
+        "Base regime under my_zoc==2 + uphill pressure must raise Shieldwall before swinging"
+    );
+    assert!(
+        st_sw.actors[ruid_sw].ap >= 4,
+        "Shieldbearer must retain >= 4 AP after Shieldwall to swing once; got ap={}",
+        st_sw.actors[ruid_sw].ap
+    );
+
+    // 1.5.1 (1v1 uphill) + 1.5.2 (leftover-AP 1v1 uphill):
+    let mut tank_1v1 = tank;
+    tank_1v1["hp"] = json!(75);
+    tank_1v1["ap"] = json!(4);
+    let p_sw1 = g91_payload(
+        vec![tank_1v1, f_uphill],
+        vec![json!([11, 10, 1, 0, 0, 0, 0])],
+        3,
+        21101,
+        vec![21101, 21201],
+    );
+    let (mut st_sw1, ruid_sw1, _) = parse_live_public_json_with_skill_maps(&p_sw1, 9313).expect("parse sw 1v1 uphill");
+    let cands_sw1 = generate_candidates_rs(&st_sw1, ruid_sw1, 32);
+    let sw_c1 = cands_sw1.iter().find(|c| c.kind == 5).expect("1v1 uphill shieldwall cand");
+    assert_eq!(sw_c1.prio_q, 93, "1v1 uphill SHIELDWALL_KIND must have prio_q=93, got {}", sw_c1.prio_q);
+    // Simulate leftover 4 AP (after 1 swing, primary already unaffordable or uphill pressure):
+    st_sw1.actors[ruid_sw1].ap = 4;
+    st_sw1.actors[ruid_sw1].skill_slots[0].ap_cost = 5;
+    let _ = step_actor_regime(&mut st_sw1, ruid_sw1, REGIME_DEFAULT);
+    assert_ne!(
+        st_sw1.actors[ruid_sw1].effects & EFF_SHIELDWALL,
+        0,
+        "Leftover-AP 1v1 vs adjacent uphill melee foe must raise Shieldwall"
+    );
+
+    // 1.5.3: Crossbow same-turn Reload (+24.0) in step_and_attack:
+    // Loaded crossbowman at (8,10) (ap=9, shoot=3, reload=4) shooting foe at (15,10) (dist=7, out of range 6):
+    // 1-step (9,10) costs 2 AP -> 7 AP left >= 3+4 (can shoot + reload!), whereas 2-step (10,10) costs 4 AP -> 5 AP left < 7.
+    let mut xbow = g91_actor(21102, 0, 8, 10);
+    xbow["isRng"] = json!(true);
+    xbow["isXbow"] = json!(true);
+    xbow["isLoad"] = json!(true);
+    xbow["ammo"] = json!(10);
+    xbow["ap"] = json!(9);
+    xbow["fat"] = json!(0);
+    xbow["fatMax"] = json!(120);
+    xbow["pAp"] = json!(3);
+    xbow["pFat"] = json!(4);
+    xbow["pMaxR"] = json!(6);
+    xbow["skSlots"] = json!([
+        ["actives.shoot_bolt", 3, 4, 1, 6, 15, 13, 100, 0, 50, 137],
+        ["actives.reload_bolt", 4, 15, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut front_screen = g91_actor(21103, 0, 13, 11);
+    front_screen["hasSh"] = json!(true);
+    let mut foe_x = g91_actor(21203, 1, 15, 10);
+    foe_x["pMaxR"] = json!(1);
+    let p_xb = g91_payload(
+        vec![xbow, front_screen, foe_x],
+        vec![],
+        2,
+        21102,
+        vec![21102, 21103, 21203],
+    );
+    let (st_xb, ruid_xb, _) = parse_live_public_json_with_skill_maps(&p_xb, 9314).expect("parse xbow same-turn reload");
+    let rg_xb = compute_reachable(&st_xb, ruid_xb, st_xb.actors[ruid_xb].ap);
+    let step2_tile = tile_at(&st_xb, 10, 10);
+    let cands_xb = generate_candidates_rs(&st_xb, ruid_xb, 32);
+    let top_sa = cands_xb
+        .iter()
+        .find(|c| c.kind == STEP_AND_ATTACK_KIND)
+        .expect("Loaded crossbowman must emit STEP_AND_ATTACK_KIND");
+    let mv_ap_top = rg_xb.best_ap[top_sa.dest_tile as usize];
+    assert!(
+        st_xb.actors[ruid_xb].ap - mv_ap_top >= 3 + 4,
+        "Loaded crossbowman must prefer a 2-AP step preserving same-turn Reload (ap_left>=7) over 4-AP step (10,10); mv_ap_top={}, top_sa={:?}, cands={:?}",
+        mv_ap_top, top_sa, cands_xb
+    );
+    assert_ne!(top_sa.dest_tile, step2_tile);
+}
+
+#[test]
+fn test_g91_step1_8a_bannerman_inspiring_presence_6ally_and_ranged_row2_pocket() {
+    // Bannerman with `perk.inspiring_presence` at (12,14) attacking enemy at (14,12):
+    // - Inner pocket (13,13) is 1 step (2 AP) from (12,14), dist=2 from enemy@(14,12), and adjacent to 4 allies:
+    //   engaged f1@(13,12), engaged f2@(14,13), Row-2 Crossbow@(14,14) (adj to engaged f2 -> qualifies +3 AP!),
+    //   and Row-2 Billman@(13,14) -> inspired_allies == 3, adj_combat_allies == 4.
+    // - Engaged f_cov@(15,11) is already adjacent to another active inspirer other_ban@(15,10),
+    //   so tile (16,12) (adjacent only to f_cov) must yield inspired_allies == 0, adj_combat_allies == 1.
+    // - Outer flank (12,12) has fewer inspired allies (only f1@(13,12)); `step_and_attack` MUST pick (13,13).
+    let mut ban = g91_actor(22001, 0, 12, 14);
+    ban["fac"] = json!(1);
+    ban["hasSh"] = json!(false);
+    ban["is2h"] = json!(true);
+    ban["hasBan"] = json!(true);
+    ban["inspPres"] = json!(1);
+    ban["ap"] = json!(9);
+    ban["pAp"] = json!(5);
+    ban["pMaxR"] = json!(2);
+    ban["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 10, 9, 100, 0, 30, 137],
+        ["actives.rally_the_troops", 5, 25, 0, 4, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut f1 = g91_actor(22002, 0, 13, 12); // engaged with foe@(14,12), adj to (13,13)
+    f1["fac"] = json!(1);
+    f1["hasSh"] = json!(true);
+    let mut f2 = g91_actor(22003, 0, 14, 13); // engaged with foe@(14,12), adj to (13,13)
+    f2["fac"] = json!(1);
+    f2["hasSh"] = json!(true);
+    let mut xbow = g91_actor(22004, 0, 14, 14); // Row-2 Crossbow adj to (13,13) & engaged f2@(14,13)
+    xbow["fac"] = json!(1);
+    xbow["isRng"] = json!(true);
+    xbow["isXbow"] = json!(true);
+    xbow["pMaxR"] = json!(6);
+    let mut bill = g91_actor(22005, 0, 13, 14); // Row-2 Billman adj to (13,13)
+    bill["fac"] = json!(1);
+    bill["pMaxR"] = json!(2);
+    // Engaged ally at (15,11) already adjacent to another active inspirer at (15,10) -> must not be double-counted
+    let mut f_cov = g91_actor(22006, 0, 15, 11);
+    f_cov["fac"] = json!(1);
+    f_cov["hasSh"] = json!(true);
+    let mut other_ban = g91_actor(22007, 0, 15, 10);
+    other_ban["fac"] = json!(1);
+    other_ban["hasBan"] = json!(true);
+    other_ban["inspPres"] = json!(1);
+    let mut foe = g91_actor(22101, 1, 14, 12);
+    foe["fac"] = json!(3);
+    foe["hp"] = json!(120);
+    foe["hpMax"] = json!(120);
+    let payload = g91_payload(
+        vec![ban, f1, f2, xbow, bill, f_cov, other_ban, foe],
+        vec![],
+        5,
+        22001,
+        vec![22001, 22002, 22003, 22004, 22005, 22006, 22007, 22101],
+    );
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 9321).expect("parse banner 6-ally");
+    let foes: Vec<usize> = (0..st.n_actors).filter(|&i| st.actors[i].side == 1).collect();
+    let t_inner = tile_at(&st, 13, 13);
+    let t_outer = tile_at(&st, 12, 12);
+    let t_cov_adj = tile_at(&st, 16, 12);
+    let (anc_t, anc_c, _) = crate::policy::melee_formation_anchor_tile(&st, ruid, 0);
+    let ev_inner = crate::policy::eval_banner_aura_tile_rs(&st, ruid, t_inner, &foes, 1, anc_t, anc_c);
+    let ev_outer = crate::policy::eval_banner_aura_tile_rs(&st, ruid, t_outer, &foes, 1, anc_t, anc_c);
+    let ev_cov = crate::policy::eval_banner_aura_tile_rs(&st, ruid, t_cov_adj, &foes, 1, anc_t, anc_c);
+    assert_eq!(
+        ev_inner.inspired_allies, 3,
+        "Inner pocket (13,13) must count 3 newly inspired allies (f1 + f2 + Row-2 Crossbow); got {:?}",
+        ev_inner
+    );
+    assert_eq!(
+        ev_inner.adj_combat_allies, 4,
+        "Inner pocket (13,13) must count 4 adjacent combat allies (no 3-ally cap); got {:?}",
+        ev_inner
+    );
+    assert!(
+        ev_outer.inspired_allies < ev_inner.inspired_allies,
+        "Outer flank (12,12) should have fewer inspired allies than (13,13); outer={:?}, inner={:?}",
+        ev_outer, ev_inner
+    );
+    assert_eq!(
+        ev_cov.inspired_allies, 0,
+        "Tile (16,12) adjacent only to already-inspired f_cov@(15,11) must not double-count f_cov; got {:?}",
+        ev_cov
+    );
+    assert_eq!(ev_cov.adj_combat_allies, 1);
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    let top_sa = cands
+        .iter()
+        .find(|c| c.kind == STEP_AND_ATTACK_KIND)
+        .expect("Bannerman must emit STEP_AND_ATTACK_KIND");
+    assert_eq!(
+        top_sa.dest_tile, t_inner,
+        "Bannerman step_and_attack must pick multi-ally inner pocket (13,13) over outer flank (12,12); top_sa={:?}, cands={:?}",
+        top_sa, cands
+    );
+}
+
+#[test]
+fn test_g91_step1_8b_bannerman_post_attack_4ap_no_rear_bump_and_pocket_tuck_or_hold() {
+    // Regression for live R6 call#112:
+    // Case A: Bannerman at (12,13) L0 with 4 AP left after `impale` against enemy@(14,12) L0.
+    // Empty rear hill (11,12) L1 has 0 adjacent allies and dist=3 > ideal=2, while safe (13,13) L0 touches
+    // engaged Knight@(13,12) + engaged Footman@(14,13) (+3 AP x2).
+    // `probe_regime_base_action` must NOT climb (11,12) L1 and MUST tuck into a higher-ally pocket.
+    let mut ban = g91_actor(22201, 0, 12, 13);
+    ban["fac"] = json!(1);
+    ban["hasSh"] = json!(false);
+    ban["is2h"] = json!(true);
+    ban["hasBan"] = json!(true);
+    ban["inspPres"] = json!(1);
+    ban["ap"] = json!(4);
+    ban["apMax"] = json!(9);
+    ban["pAp"] = json!(5);
+    ban["pMaxR"] = json!(2);
+    ban["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 10, 1, 100, 0, 30, 137],
+        ["actives.rally_the_troops", 5, 25, 0, 4, 0, 0, 100, 0, 0, 0]
+    ]);
+    let mut knt = g91_actor(22202, 0, 13, 12);
+    knt["fac"] = json!(1);
+    knt["hasSh"] = json!(true);
+    let mut ftm = g91_actor(22203, 0, 14, 13);
+    ftm["fac"] = json!(1);
+    ftm["hasSh"] = json!(true);
+    let mut foe = g91_actor(22301, 1, 14, 12);
+    foe["fac"] = json!(3);
+    foe["hp"] = json!(110);
+    foe["hpMax"] = json!(110);
+    let tiles_hill = vec![json!([11, 12, 1, 0, 0, 0, 0])];
+    let p_tuck = g91_payload(
+        vec![ban.clone(), knt.clone(), ftm.clone(), foe.clone()],
+        tiles_hill.clone(),
+        6,
+        22201,
+        vec![22201, 22202, 22203, 22301],
+    );
+    let (st_tuck, ruid_tuck, _) = parse_live_public_json_with_skill_maps(&p_tuck, 9322).expect("parse 4ap tuck");
+    let t_rear_hill = tile_at(&st_tuck, 11, 12);
+    let mat_tuck = crate::policy::probe_regime_base_action(&st_tuck, ruid_tuck, 0)
+        .expect("probe_regime_base_action must resolve");
+    assert_ne!(
+        mat_tuck.dest_tile, t_rear_hill,
+        "4-AP post-attack Bannerman must NEVER climb empty rear hill (11,12) L1; got {:?}",
+        mat_tuck
+    );
+    let foes_t: Vec<usize> = (0..st_tuck.n_actors).filter(|&i| st_tuck.actors[i].side == 1).collect();
+    let (anc_t, anc_c, _) = crate::policy::melee_formation_anchor_tile(&st_tuck, ruid_tuck, 0);
+    let before_insp = crate::policy::eval_banner_aura_tile_rs(&st_tuck, ruid_tuck, st_tuck.actors[ruid_tuck].tile, &foes_t, 1, anc_t, anc_c).inspired_allies;
+    let after_insp = crate::policy::eval_banner_aura_tile_rs(&st_tuck, ruid_tuck, mat_tuck.dest_tile, &foes_t, 1, anc_t, anc_c).inspired_allies;
+    assert!(
+        after_insp > before_insp,
+        "4-AP post-attack Bannerman should tuck into a pocket with strictly more +3 AP allies ({} -> {}); mat={:?}",
+        before_insp, after_insp, mat_tuck
+    );
+
+    // Case B: Once Bannerman is ALREADY seated at (13,13) L0 (touching both engaged allies, maximum +3 AP pocket),
+    // with 4 AP left after `impale`, `probe_regime_base_action` must return `hold_pass` (kind=57) instead of wandering!
+    let mut ban_max = ban;
+    ban_max["x"] = json!(13);
+    ban_max["y"] = json!(13);
+    let p_hold = g91_payload(
+        vec![ban_max, knt, ftm, foe],
+        tiles_hill,
+        6,
+        22201,
+        vec![22201, 22202, 22203, 22301],
+    );
+    let (st_hold, ruid_hold, _) = parse_live_public_json_with_skill_maps(&p_hold, 9323).expect("parse 4ap hold");
+    let mat_hold = crate::policy::probe_regime_base_action(&st_hold, ruid_hold, 0)
+        .expect("probe_regime_base_action must resolve");
+    assert_eq!(
+        mat_hold.kind, 57,
+        "4-AP post-attack Bannerman already on max-ally pocket (13,13) must hold_pass (57) instead of wandering; got {:?}",
+        mat_hold
+    );
+}
+
+#[test]
+fn test_g91_step1_8c_bannerman_endgame_mopup_prunes_0atk_orbit_and_false_retreat() {
+    // Regression for live R8 call#148:
+    // 11v1 mop-up: Bannerman (47/80 HP = 58.8%, 150 Body Armor) at (12,13) adjacent to engaged Knight@(13,12)
+    // and Row-2 Crossbow@(13,13), already at dist=2 from sole 28-HP enemy Knight@(14,12).
+    // Must emit 0 `move_retreat` candidates and 0 non-attacking / aura-degrading `move_engage` orbit candidates,
+    // keeping `attack_primary` (impale) clean!
+    let mut ban = g91_actor(22401, 0, 12, 13);
+    ban["fac"] = json!(1);
+    ban["hasSh"] = json!(false);
+    ban["is2h"] = json!(true);
+    ban["hasBan"] = json!(true);
+    ban["inspPres"] = json!(1);
+    ban["hp"] = json!(47);
+    ban["hpMax"] = json!(80);
+    ban["bArm"] = json!(150);
+    ban["bArmMax"] = json!(150);
+    ban["ap"] = json!(9);
+    ban["pAp"] = json!(5);
+    ban["pMaxR"] = json!(2);
+    ban["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 10, 9, 100, 0, 30, 137],
+        ["actives.rally_the_troops", 5, 25, 0, 4, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut actors = vec![ban];
+    for (idx, (ax, ay, is_rng)) in [
+        (13, 12, false),
+        (13, 13, true),
+        (14, 11, false),
+        (14, 13, false),
+        (14, 14, true),
+        (15, 11, false),
+        (15, 12, false),
+        (15, 13, false),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut al = g91_actor(22402 + idx as i32, 0, *ax, *ay);
+        al["fac"] = json!(1);
+        al["hasSh"] = json!(!*is_rng);
+        al["isRng"] = json!(*is_rng);
+        actors.push(al);
+    }
+    let mut foe = g91_actor(22501, 1, 14, 12);
+    foe["fac"] = json!(3);
+    foe["hp"] = json!(28);
+    foe["hpMax"] = json!(135);
+    foe["bArm"] = json!(3);
+    foe["mor"] = json!(1);
+    actors.push(foe);
+    let tq: Vec<i32> = actors.iter().map(|a| a["id"].as_i64().unwrap() as i32).collect();
+    let payload = g91_payload(actors, vec![], 8, 22401, tq);
+    let (st, ruid, _) = parse_live_public_json_with_skill_maps(&payload, 9324).expect("parse R8 mopup");
+    let cands = generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        !cands.iter().any(|c| c.kind == MOVE_RETREAT_KIND),
+        "Armored Bannerman in 9v1 mop-up must NOT emit false-alarm move_retreat; cands={:?}",
+        cands
+    );
+    let t_orbit = tile_at(&st, 13, 10);
+    let t_outer = tile_at(&st, 12, 11);
+    assert!(
+        !cands
+            .iter()
+            .any(|c| c.kind == MOVE_ENGAGE_KIND && (c.dest_tile == t_orbit || c.dest_tile == t_outer)),
+        "In-range Bannerman in mop-up must NOT emit 0-attack/aura-losing move_engage orbit to (13,10) or (12,11); cands={:?}",
+        cands
+    );
+    assert!(
+        cands.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND),
+        "In-range Bannerman must retain ATTACK_PRIMARY_KIND (impale); cands={:?}",
+        cands
+    );
+}

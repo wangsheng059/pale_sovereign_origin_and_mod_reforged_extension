@@ -383,6 +383,11 @@ foreach (_k, _v in {
             return false;
         if (::Tactical.State.isAutoRetreat() || _actor.getMoraleState() == ::Const.MoraleState.Fleeing)
             return false;
+        // Gen 91 Step 2: An unengaged armed Crossbowman/Archer with usable ammo must NEVER fall through into vanilla ai_engage_melee.
+        if (this.isRangedRole(_actor) && _actor.isArmedWithRangedWeapon() && this.hasAnyRangedAmmoLeft(_actor)
+            && _actor.getTile() != null
+            && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0)
+            return true;
         // Never walk away and cancel an active Shieldwall or Spearwall raised this turn.
         if (_actor.getSkills().hasSkill("effects.shieldwall") || _actor.getSkills().hasSkill("effects.spearwall"))
             return true;
@@ -415,10 +420,11 @@ foreach (_k, _v in {
         // Suppress EngageMelee across the entire squad while R1 flat-ground retreat kite is active so no brother charges forward.
         if (curRound == 1 && this.isFlatRetreatKiteR1Active(decision.Info))
             return true;
-        // Gen 43: During Round 1 Phase 1 ranged-bait wait, suppress vanilla EngageMelee sprints so unshielded melee wait
-        // and shieldbearers take a controlled ~2-tile step then wait before charging together in Phase 2.
+        // Gen 43 + Gen 91 Step 2: During Round 1 Phase 1 ranged-bait wait, suppress vanilla EngageMelee sprints so unshielded melee wait
+        // and non-anti-lag shieldbearers take a controlled ~2-tile step, while calibrated anti-lag main shield tanks may seize forward L1 hills.
         if (curRound == 1 && !this.isRangedRole(_actor) && !this.isCasterRole(_actor)
             && ::Tactical.TurnSequenceBar.canEntityWait(_actor)
+            && !this.isShieldAntiLagR1(_actor, decision.Info)
             && this.isRangedBaitPhase1Active(decision.Info, _actor))
             return true;
         // Hold our claimed Round 1-2 ridge/rear-fallback position until contact or a same-turn strike is available.
@@ -459,10 +465,11 @@ foreach (_k, _v in {
         local holdingHG = ("HoldingHighGroundDef" in decision.Info) && decision.Info.HoldingHighGroundDef;
         if (_targetTile.ID != myTile.ID)
         {
-            // Gen 86.2: Never let vanilla EngageRanged undo a same-turn kite/opening/high-ground step (for BOTH Mentor and archers).
+            // Gen 86.2 + Gen 91 Step 2: Never let vanilla EngageRanged undo a same-turn kite/opening/high-ground/safe-approach step.
             if (fl != null && (("KitedRound" in fl.m) && fl.m.KitedRound == curRound
                 || ("OpeningMovedRound" in fl.m) && fl.m.OpeningMovedRound == curRound
                 || ("FlatRetreatDoneRound" in fl.m) && fl.m.FlatRetreatDoneRound == curRound
+                || ("SafeApproachRound" in fl.m) && fl.m.SafeApproachRound == curRound
                 || ((curRound <= 2 || holdingHG) && ("TerrainMovedRound" in fl.m) && fl.m.TerrainMovedRound == curRound)))
                 return true;
             local oPlan = decision.Info.OpeningPlan;
@@ -583,7 +590,10 @@ foreach (_k, _v in {
             local flR = _agent != null ? _agent.getBehavior(::Const.AI.Behavior.ID.BGP_Frontline) : null;
             local curRoundR = ::Time.getRound();
             if (flR != null && (("OpeningMovedRound" in flR.m) && flR.m.OpeningMovedRound == curRoundR
-                || ("TerrainMovedRound" in flR.m) && flR.m.TerrainMovedRound == curRoundR))
+                || ("TerrainMovedRound" in flR.m) && flR.m.TerrainMovedRound == curRoundR
+                || ("SafeApproachRound" in flR.m) && flR.m.SafeApproachRound == curRoundR))
+                return true;
+            if (_targetTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
                 return true;
             local oPlanR = decision.Info.OpeningPlan;
             if (curRoundR <= 2 && oPlanR != null && oPlanR.Mode != "NONE"

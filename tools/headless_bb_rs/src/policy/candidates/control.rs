@@ -69,7 +69,36 @@ pub(super) fn add_defensive_actions(
         let healthy_1v1_sw_spam = a.ap >= pri_ap_sw_c
             && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
         if !low_val_sw_c && !healthy_1v1_sw_spam && (my_zoc >= 1 || sw_precontact_ok) {
-            let sw_prio = if my_zoc >= 1 { 88 } else if sw_imm_m { 85 } else { 73 };
+            let sw_high_pressure = my_zoc >= 2
+                || (my_zoc == 1 && a.tile >= 0 && {
+                    let a_lvl_sw = b.map.levels[a.tile as usize];
+                    foes.iter().any(|&fi| {
+                        let fe = &b.actors[fi];
+                        if !fe.alive()
+                            || fe.tile < 0
+                            || fe.morale == MORALE_FLEEING
+                            || fe.is_stunned()
+                            || fe.disarm_turns > 0
+                            || fe.is_ranged()
+                        {
+                            return false;
+                        }
+                        let df = b.map.tile_dist(a.tile, fe.tile);
+                        let fe_lvl = b.map.levels[fe.tile as usize];
+                        let adj_uphill = df == 1 && fe_lvl > a_lvl_sw && (fe_lvl - a_lvl_sw).abs() <= 1;
+                        let reach2_pole = df == 2
+                            && (fe_lvl - a_lvl_sw).abs() <= 1
+                            && (fe.pri_max_r >= 2 || AttackProfile::primary_of(fe).max_r >= 2);
+                        adj_uphill || reach2_pole
+                    })
+                });
+            let sw_prio = if my_zoc >= 1 {
+                if sw_high_pressure { 93 } else { 88 }
+            } else if sw_imm_m {
+                85
+            } else {
+                73
+            };
             push_cand_dedup(alts, CandidateAction::with_slot(5, sw_slot, a.tile, -1, sw_prio));
         }
     }
