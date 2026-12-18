@@ -787,12 +787,12 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
     }
 }
 
-/// Execute one enemy step using Enemy BC (`EBC3` or `EBC5` MoE with per-family temperature & AGGRO mix).
+/// Execute one enemy step using Enemy BC (`EBC3`, `EBC5`, or `EBC6` L1d micro-expert MoE with dynamic pruning & PvE/Mirror dual aggro).
 pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcModel, temp: f32, aggro_prob: f32) -> u8 {
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return 0;
     }
-    let (already_acted, is_second_act_sw_choice, can_fast_march, a_wait_spent, a_tile, a_side) = {
+    let (already_acted, is_second_act_sw_choice, can_fast_march, a_wait_spent, a_tile, a_side, a_role) = {
         let a = &b.actors[uid];
         let act = a.used_skill != 0 || a.tiles_moved > 0;
         let sw2 = act
@@ -805,15 +805,22 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
             && (a.flags2 & (FL2_HAS_WARCRY | FL2_HAS_BANNER | FL2_HAS_FIREARM)) == 0
             && (a.skills & SK_RALLY) == 0
             && (a.tac_abil_mask & (TAC_CRUS_ANY | TAC_MON_HEX | TAC_MON_CHARM | TAC_RF_SANGUINE_CURSE | TAC_RF_WAIL)) == 0;
-        (act, sw2, fm, a.wait_spent, a.tile, a.side)
+        (act, sw2, fm, a.wait_spent, a.tile, a.side, infer_enemy_role(a))
     };
-    if already_acted && !is_second_act_sw_choice {
+    // EBC6 drives ALL microsteps (s0, s1, s2...); legacy EBC1..5 falls back to AGGRO after first action except 4-5 AP Shieldwall.
+    if !model.is_v6_moe && already_acted && !is_second_act_sw_choice {
         return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
     }
-    // Fast-path uniform aggro check BEFORE scanning family when all 11 experts share `aggro_prob_calib`!
     let mut fam_hint: Option<usize> = None;
     let eff_aggro = if aggro_prob <= 0.0 {
         0.0
+    } else if model.is_v6_moe {
+        let fh = infer_battle_enemy_family(b, uid);
+        fam_hint = Some(fh);
+        model
+            .expert_v6_runtime_params(fh, a_role, b.is_mirror)
+            .map(|(_, ag)| ag.clamp(0.0, 0.40))
+            .unwrap_or(aggro_prob)
     } else if model.is_v5_moe {
         if let Some(u_ag) = model.uniform_aggro_v5 {
             u_ag.clamp(0.0, 0.35)
@@ -831,8 +838,8 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     if eff_aggro > 0.0 && b.rng.next_f32() < eff_aggro {
         return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
     }
-    // Fast-path pure distant march BEFORE building EbcTurnCtx or inferring family (legacy v4.5 requires wait_spent != 0!)
-    if can_fast_march && (model.is_v5_moe || a_wait_spent != 0) && a_tile >= 0 {
+    // Fast-path pure distant march BEFORE building EbcTurnCtx (disabled when camp defense is active under EBC6!).
+    if can_fast_march && !(model.is_v6_moe && b.is_camp) && (model.is_v5_moe || model.is_v6_moe || a_wait_spent != 0) && a_tile >= 0 {
         let march_thr = if a_wait_spent != 0 { 6 } else { 8 };
         let mut far = true;
         for i in 0..b.n_actors {
@@ -848,7 +855,11 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
             return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
         }
     }
-    let (cands, nc) = generate_enemy_bc_cands_ext(b, uid, model.is_v5_moe);
+    let (cands, nc) = if model.is_v6_moe {
+        generate_enemy_bc_cands_v6(b, uid)
+    } else {
+        generate_enemy_bc_cands_ext(b, uid, model.is_v5_moe)
+    };
     if nc == 0 {
         return 0;
     }
@@ -857,8 +868,14 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     }
     let ctx = EbcTurnCtx::build(b, uid, fam_hint);
     let fam = ctx.fam;
+    let role = ctx.role;
     let eff_temp = if temp <= 0.05 {
         temp
+    } else if model.is_v6_moe {
+        model
+            .expert_v6_runtime_params(fam, role, b.is_mirror)
+            .map(|(tc, _)| tc.clamp(0.25, 1.5))
+            .unwrap_or(temp)
     } else if model.is_v5_moe {
         model
             .expert_v5_runtime_params(fam)
@@ -869,7 +886,18 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     };
     let mut logits = [0.0f32; MAX_EBC_CANDS];
     let mut max_l = f32::NEG_INFINITY;
-    if model.is_v5_moe {
+    if model.is_v6_moe {
+        let base_z = model.precompute_turn_hidden_v6(&ctx.base_f_v6, fam, role);
+        let mut tails = [[0.0f32; EBC6_TAIL_DIM]; MAX_EBC_CANDS];
+        extract_ebc_tails_v6(b, uid, &ctx, &cands[..nc], &mut tails);
+        for i in 0..nc {
+            let l = model.score_cand_tail_v6(fam, role, cands[i].act_type as usize, cands[i].sub_op as usize, &base_z, &tails[i]);
+            logits[i] = l;
+            if l > max_l {
+                max_l = l;
+            }
+        }
+    } else if model.is_v5_moe {
         let base_z = model.precompute_turn_hidden_v5(&ctx.base_f_v5, fam);
         for i in 0..nc {
             let tail = extract_ebc_tail_ctx_v5(b, uid, &ctx, &cands[i]);
@@ -898,6 +926,48 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
             }
         }
         bi
+    } else if model.is_v6_moe {
+        // Dynamic nucleus pruning (`cum_prob >= 0.95`, `K_active <= 14`) on stack (zero heap!)
+        let inv_t = 1.0 / eff_temp;
+        let mut pairs: [(f32, u8); MAX_EBC_CANDS] = [(0.0, 0); MAX_EBC_CANDS];
+        let mut sum = 0.0f32;
+        for i in 0..nc {
+            let p = ((logits[i] - max_l) * inv_t).clamp(-20.0, 0.0).exp();
+            pairs[i] = (p, i as u8);
+            sum += p;
+        }
+        // Insertion sort descending on `nc <= 24` elements
+        for i in 1..nc {
+            let key = pairs[i];
+            let mut j = i;
+            while j > 0 && pairs[j - 1].0 < key.0 {
+                pairs[j] = pairs[j - 1];
+                j -= 1;
+            }
+            pairs[j] = key;
+        }
+        let thresh = sum * 0.95;
+        let mut k_act = 0usize;
+        let mut kept_sum = 0.0f32;
+        let k_cap = nc.min(14);
+        while k_act < k_cap {
+            kept_sum += pairs[k_act].0;
+            k_act += 1;
+            if kept_sum >= thresh {
+                break;
+            }
+        }
+        let u = b.rng.next_f32() * kept_sum;
+        let mut acc = 0.0f32;
+        let mut pick = pairs[k_act - 1].1 as usize;
+        for i in 0..k_act {
+            acc += pairs[i].0;
+            if u <= acc {
+                pick = pairs[i].1 as usize;
+                break;
+            }
+        }
+        pick
     } else {
         let inv_t = 1.0 / eff_temp;
         let mut probs = [0.0f32; MAX_EBC_CANDS];
@@ -1122,7 +1192,7 @@ fn classify_live_turn_target(
                 SSID_PUNCTURE => c.sub_op == ESUB_PUNCTURE || c.act_type == EACT_ATTACK_MELEE,
                 SSID_DECAPITATE => c.sub_op == ESUB_DECAPITATE || c.act_type == EACT_ATTACK_MELEE,
                 SSID_RF_COMMAND | SSID_RF_ENCOURAGE | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT => c.sub_op == ESUB_OFFICER_CMD,
-                SSID_GOBLIN_WHIP => c.sub_op == ESUB_GOBLIN_WHIP || c.act_type == EACT_CC_DEBUFF,
+                SSID_GOBLIN_WHIP => c.sub_op == ESUB_GOBLIN_WHIP || c.act_type == EACT_CC_DEBUFF || c.act_type == EACT_MORALE_CASTER,
                 SSID_CRUS_SANCTIFY => c.sub_op == ESUB_CRUS_SANCTIFY,
                 SSID_CRUS_HOLY_SMITE => c.sub_op == ESUB_CRUS_HOLY_SMITE,
                 SSID_CRUS_INDICTMENT => c.sub_op == ESUB_CRUS_INDICTMENT,
@@ -1185,7 +1255,7 @@ fn classify_live_turn_target(
                     if moved { c.act_type == EACT_STEP_AND_ATTACK || c.act_type == EACT_ATTACK_RANGED }
                     else { c.act_type == EACT_ATTACK_RANGED }
                 }
-                SSID_PRIMARY_MELEE => {
+                SSID_PRIMARY_MELEE | SSID_SPLIT_MAN | SSID_RUPTURE => {
                     if moved { c.act_type == EACT_STEP_AND_ATTACK || c.act_type == EACT_ATTACK_MELEE }
                     else { c.act_type == EACT_ATTACK_MELEE }
                 }
@@ -1252,6 +1322,451 @@ fn match_handwritten_to_cand(b: &FlatBattleState, uid: usize, cands: &[EnemyBcCa
         if sc > best_sc { best_sc = sc; best_i = ci; }
     }
     best_i as u8
+}
+
+/// Gen 91 `EBCD v5` sample with 76-dim features, role ID, tactical subset flags, and Rust-verified `tactical_eq_mask`.
+struct EbcSampleV6 {
+    bid_hash: u32,
+    fam: u8,
+    role: u8,
+    flags: u8, // bit0=is_camp, bit1=is_ambush, bit2=has_hostile_spearwall, bit3=step_gt_0
+    n_cands: u8,
+    label_idx: u8,
+    hand_idx: u8,
+    tactical_eq_mask: u32,
+    act_types: [u8; MAX_EBC_CANDS],
+    sub_ops: [u8; MAX_EBC_CANDS],
+    feats: [[f32; EBC6_FEAT_DIM]; MAX_EBC_CANDS],
+}
+
+/// Compute exact tactical-equivalence bitmask for `label_idx` over `cands[..nc]`:
+/// same skill/target & symmetric destination elevation / fort cover / ZoC / foe distance.
+pub fn compute_tactical_eq_mask(
+    b: &FlatBattleState,
+    uid: usize,
+    ctx: &EbcTurnCtx,
+    cands: &[EnemyBcCand],
+    label_idx: usize,
+) -> u32 {
+    let nc = cands.len().min(MAX_EBC_CANDS);
+    if label_idx >= nc || uid >= b.n_actors {
+        return 1u32 << (label_idx.min(31));
+    }
+    let mut mask = 1u32 << label_idx;
+    let l = &cands[label_idx];
+    let side = b.actors[uid].side;
+    let l_dst = if l.dest_tile >= 0 && (l.dest_tile as usize) < b.map.n_tiles { l.dest_tile } else { b.actors[uid].tile };
+    let l_elev = if l_dst >= 0 { b.map.levels[l_dst as usize] } else { 0 };
+    let l_cov = l_dst >= 0 && (l_dst as usize) < b.map.fort_choke_cover.len() && b.map.fort_choke_cover[l_dst as usize] >= 0.45;
+    let l_zoc = if l_dst >= 0 { crate::hex::zoc_count_at(b, l_dst, side) } else { 0 };
+    let mut l_d = 99i32;
+    if l_dst >= 0 {
+        for fi in 0..ctx.n_foes {
+            l_d = l_d.min(b.map.tile_dist(l_dst, ctx.foe_tiles[fi]));
+        }
+    }
+    let l_is_pure_move = matches!(l.act_type, EACT_MOVE_ADVANCE | EACT_MOVE_FLANK | EACT_MOVE_RETREAT) && l.sub_op == ESUB_NONE;
+    for (ci, c) in cands[..nc].iter().enumerate() {
+        if ci == label_idx {
+            continue;
+        }
+        let c_is_pure_move = matches!(c.act_type, EACT_MOVE_ADVANCE | EACT_MOVE_FLANK | EACT_MOVE_RETREAT) && c.sub_op == ESUB_NONE;
+        if l_is_pure_move {
+            if !c_is_pure_move {
+                continue;
+            }
+        } else {
+            if c.act_type != l.act_type || c.sub_op != l.sub_op || c.target_uid != l.target_uid {
+                continue;
+            }
+        }
+        let c_dst = if c.dest_tile >= 0 && (c.dest_tile as usize) < b.map.n_tiles { c.dest_tile } else { b.actors[uid].tile };
+        if c_dst < 0 || l_dst < 0 {
+            continue;
+        }
+        if l_is_pure_move && b.map.tile_dist(c_dst, l_dst) > 2 {
+            continue;
+        }
+        if b.map.levels[c_dst as usize] != l_elev {
+            continue;
+        }
+        let c_cov = (c_dst as usize) < b.map.fort_choke_cover.len() && b.map.fort_choke_cover[c_dst as usize] >= 0.45;
+        if c_cov != l_cov {
+            continue;
+        }
+        if crate::hex::zoc_count_at(b, c_dst, side) != l_zoc {
+            continue;
+        }
+        let mut c_d = 99i32;
+        for fi in 0..ctx.n_foes {
+            c_d = c_d.min(b.map.tile_dist(c_dst, ctx.foe_tiles[fi]));
+        }
+        if (c_d - l_d).abs() <= 1 {
+            mask |= 1u32 << ci;
+        }
+    }
+    mask
+}
+
+fn write_ebc_dataset_v5_bin(samples: &[Box<EbcSampleV6>], out_path: &str) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(12 + samples.len() * 3400);
+    buf.extend_from_slice(b"EBCD");
+    buf.extend_from_slice(&5u32.to_le_bytes());
+    buf.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+    for s in samples {
+        buf.extend_from_slice(&s.bid_hash.to_le_bytes());
+        buf.push(s.fam);
+        buf.push(s.role);
+        buf.push(s.flags);
+        buf.push(s.n_cands);
+        buf.push(s.label_idx);
+        buf.push(s.hand_idx);
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&s.tactical_eq_mask.to_le_bytes());
+        let nc = s.n_cands as usize;
+        for ci in 0..nc {
+            buf.push(s.act_types[ci]);
+        }
+        for ci in 0..nc {
+            buf.push(s.sub_ops[ci]);
+        }
+        for ci in 0..nc {
+            for j in 0..EBC6_FEAT_DIM {
+                buf.extend_from_slice(&s.feats[ci][j].to_le_bytes());
+            }
+        }
+    }
+    std::fs::write(out_path, &buf).map_err(|e| format!("write {out_path}: {e}"))
+}
+
+/// Parallel extraction of 76-dim Gen 91 EBC6 gold microstep samples (`EBCD v5`) from live JSONL.
+pub fn extract_ebc_dataset_v6_from_live_jsonl(
+    jsonl_path: &str,
+    out_bin_path: &str,
+    require_clean_g88: bool,
+) -> Result<String, String> {
+    let raw = std::fs::read_to_string(jsonl_path).map_err(|e| format!("read {jsonl_path}: {e}"))?;
+    let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+    let total_lines = lines.len();
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .stack_size(16 * 1024 * 1024)
+        .build()
+        .map_err(|e| format!("rayon pool: {e}"))?;
+    let fam_attempted: [AtomicU32; EBC_NUM_FAMILIES] = std::array::from_fn(|_| AtomicU32::new(0));
+    let fam_matched: [AtomicU32; EBC_NUM_FAMILIES] = std::array::from_fn(|_| AtomicU32::new(0));
+    let fam_strict_matched: [AtomicU32; EBC_NUM_FAMILIES] = std::array::from_fn(|_| AtomicU32::new(0));
+    let samples: Vec<Box<EbcSampleV6>> = pool.install(|| lines
+        .par_iter()
+        .enumerate()
+        .filter_map(|(li, line)| {
+            let v = serde_json::from_str::<Value>(line).ok()?;
+            let snap_val = v.get("snap")?;
+            if require_clean_g88 && !is_clean_g88_live_ebc_record(&v, snap_val) {
+                return None;
+            }
+            let snap_str = serde_json::to_string(snap_val).ok()?;
+            let (mut b, _) = parse_live_public_json(&snap_str, 91_000 + li as u64).ok()?;
+
+            let mut ext_to_uid: Vec<(i64, usize)> = Vec::with_capacity(MAX_ACTORS);
+            if let Some(arr) = snap_val.get("actors").and_then(|x| x.as_array()) {
+                for (i, av) in arr.iter().take(b.n_actors).enumerate() {
+                    if let Some(eid) = av.get("id").and_then(|x| x.as_i64()) {
+                        ext_to_uid.push((eid, i));
+                    }
+                }
+            }
+            let width = b.map.width;
+            let height = b.map.height;
+            if let Some(harr) = v.get("hid").and_then(|x| x.as_array()) {
+                for hv in harr {
+                    if b.n_actors >= MAX_ACTORS { break; }
+                    let hid_id = hv.get("id").and_then(|x| x.as_i64()).unwrap_or(-1);
+                    if hid_id >= 0 && ext_to_uid.iter().any(|&(e, _)| e == hid_id) { continue; }
+                    let hx = hv.get("x").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (width - 1) as i64) as usize;
+                    let hy = hv.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
+                    let ht = (hx * height + hy) as i16;
+                    if b.occ_actor[ht as usize] >= 0 { continue; }
+                    let uid = b.n_actors;
+                    let mut a = FlatActor::default();
+                    a.uid = uid as u16;
+                    a.side = 1;
+                    a.orig_side = 1;
+                    a.tile = ht;
+                    a.flags = FL_ALIVE | FL_IS_LOADED;
+                    a.hp = hv["hp"].as_i64().unwrap_or(80).max(1) as i16;
+                    a.hp_max = hv["hpMax"].as_i64().unwrap_or(a.hp as i64).max(1) as i16;
+                    a.body_arm = hv["bArm"].as_i64().unwrap_or(0) as i16;
+                    a.body_arm_max = a.body_arm.max(1);
+                    a.head_arm = hv["hArm"].as_i64().unwrap_or(0) as i16;
+                    a.head_arm_max = a.head_arm.max(1);
+                    a.fat = hv["fat"].as_i64().unwrap_or(0) as i16;
+                    a.fat_max = hv["fatMax"].as_i64().unwrap_or(100).max(1) as i16;
+                    a.ap = hv["ap"].as_i64().unwrap_or(9) as i16;
+                    a.ap_max = a.ap.max(9);
+                    a.ammo = 20;
+                    a.msk = hv["msk"].as_i64().unwrap_or(60) as i16;
+                    a.rsk = hv["rsk"].as_i64().unwrap_or(40) as i16;
+                    a.mdef = hv["mdef"].as_i64().unwrap_or(5) as i16;
+                    a.rdef = hv["rdef"].as_i64().unwrap_or(5) as i16;
+                    a.init = hv["init"].as_i64().unwrap_or(90) as i16;
+                    a.dmg_min = hv["dMin"].as_i64().unwrap_or(25) as i16;
+                    a.dmg_max = hv["dMax"].as_i64().unwrap_or(45) as i16;
+                    a.morale = hv["mor"].as_i64().unwrap_or(3) as i8;
+                    a.skills = SK_PRIMARY_MELEE;
+                    a.hydrate_default_skill_slots();
+                    b.actors[uid] = a;
+                    b.occ_actor[ht as usize] = uid as i16;
+                    b.n_actors += 1;
+                    if hid_id >= 0 { ext_to_uid.push((hid_id, uid)); }
+                }
+            }
+
+            let target_eid = v["eid"].as_i64()?;
+            let &(_, uid) = ext_to_uid.iter().find(|&&(e, _)| e == target_eid)?;
+            if !b.actors[uid].alive() { return None; }
+
+            let src_s = v.get("source").and_then(|x| x.as_str()).unwrap_or("");
+            let is_true_microstep = src_s == "g91_microstep_s1";
+            if src_s != "g90_direct_s1" && !is_true_microstep {
+                b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+            }
+
+            b.actors[uid].ap = v["ap0"].as_i64().unwrap_or(b.actors[uid].ap as i64) as i16;
+            if b.actors[uid].ap_max < b.actors[uid].ap || b.actors[uid].ap_max <= 0 {
+                b.actors[uid].ap_max = b.actors[uid].ap.max(9);
+            }
+            b.actors[uid].fat = v["fat0"].as_i64().unwrap_or(b.actors[uid].fat as i64) as i16;
+            b.actors[uid].morale = v["mor0"].as_i64().unwrap_or(b.actors[uid].morale as i64) as i8;
+            b.actors[uid].wait_spent = if v["fw"].as_i64().unwrap_or(0) != 0 { 1 } else { 0 };
+            if let Some(tm0) = v.get("tm0").and_then(|x| x.as_i64()) {
+                b.actors[uid].tiles_moved = tm0.clamp(0, 127) as i8;
+            }
+            if let Some(us0) = v.get("us0").and_then(|x| x.as_i64()) {
+                b.actors[uid].used_skill = if us0 != 0 { 1 } else { 0 };
+            }
+            if let Some(ic) = v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+                b.is_camp = ic;
+            }
+            if let Some(ia) = v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+                b.is_ambush = ia;
+            }
+            if let Some(esk) = v.get("esk") {
+                if let Some(warr) = esk.get("w").and_then(|x| x.as_array()) {
+                    if warr.len() >= 4 {
+                        let wmin = warr[0].as_i64().unwrap_or(0) as i16;
+                        let wmax = warr[1].as_i64().unwrap_or(0) as i16;
+                        if wmax > 0 { b.actors[uid].dmg_min = wmin; b.actors[uid].dmg_max = wmax; }
+                        let warm = warr[2].as_i64().unwrap_or(100) as f32 * 0.01;
+                        let wdir = warr[3].as_i64().unwrap_or(25) as f32 * 0.01;
+                        if warm > 0.05 { b.actors[uid].arm_mult = warm; }
+                        if wdir > 0.0 && wdir <= 1.0 { b.actors[uid].dir_mult = wdir; }
+                    }
+                }
+                if let Some(sarr) = esk.get("s").and_then(|x| x.as_array()) {
+                    let converted: Vec<Value> = sarr.iter().filter_map(|it| {
+                        let a = it.as_array()?;
+                        if a.len() < 10 { return None; }
+                        let fl = (if a[6].as_i64().unwrap_or(0) != 0 { 1 } else { 0 })
+                            | (if a[7].as_i64().unwrap_or(0) != 0 { 2 } else { 0 })
+                            | (if a[8].as_i64().unwrap_or(0) != 0 { 4 } else { 0 })
+                            | (if a[9].as_i64().unwrap_or(0) != 0 { 8 } else { 0 });
+                        Some(json!([a[0], a[1], a[2], a[3], a[4], a[5], fl]))
+                    }).collect();
+                    if !converted.is_empty() {
+                        b.actors[uid].parse_live_skill_slots(&converted);
+                        b.actors[uid].hydrate_default_skill_slots();
+                        let mut has_r_slot = false;
+                        let mut r_usable = false;
+                        let mut rel_usable = false;
+                        let mut best_r_ap = 0i8;
+                        let mut best_r_fat = 0i8;
+                        let mut best_r_min = 0i8;
+                        let mut best_r_max = 0i8;
+                        let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+                        for si in 0..n_sl {
+                            let sl = b.actors[uid].skill_slots[si];
+                            let usable = (sl.flags & SSLOT_FL_USABLE) != 0;
+                            match sl.ssid {
+                                SSID_PRIMARY_RANGED | SSID_AIMED_SHOT => {
+                                    has_r_slot = true;
+                                    if usable { r_usable = true; }
+                                    if sl.ssid == SSID_PRIMARY_RANGED && sl.max_r > best_r_max {
+                                        best_r_ap = sl.ap_cost;
+                                        best_r_fat = sl.fat_cost;
+                                        best_r_min = sl.min_r;
+                                        best_r_max = sl.max_r;
+                                    }
+                                }
+                                SSID_FIRE_HANDGONNE => {
+                                    has_r_slot = true;
+                                    b.actors[uid].flags2 |= FL2_HAS_FIREARM;
+                                    b.actors[uid].skills |= SK_FIRE_HANDGONNE;
+                                    if usable { r_usable = true; }
+                                }
+                                SSID_RELOAD => {
+                                    b.actors[uid].flags |= FL_IS_XBOW;
+                                    if usable { rel_usable = true; }
+                                }
+                                SSID_RELOAD_HANDGONNE => {
+                                    b.actors[uid].flags2 |= FL2_HAS_FIREARM;
+                                    if usable { rel_usable = true; }
+                                }
+                                _ => {}
+                            }
+                        }
+                        if has_r_slot {
+                            b.actors[uid].flags |= FL_IS_RANGED;
+                            if b.actors[uid].ammo == 0 && (r_usable || rel_usable) {
+                                b.actors[uid].ammo = 12;
+                            }
+                            if best_r_max > b.actors[uid].pri_max_r {
+                                b.actors[uid].pri_ap = best_r_ap.max(2);
+                                b.actors[uid].pri_fat = best_r_fat;
+                                b.actors[uid].pri_min_r = best_r_min.max(1);
+                                b.actors[uid].pri_max_r = best_r_max;
+                            }
+                            if r_usable {
+                                b.actors[uid].flags |= FL_IS_LOADED;
+                            } else if rel_usable {
+                                b.actors[uid].flags &= !FL_IS_LOADED;
+                            }
+                        }
+                    }
+                }
+            }
+
+            let (cands, nc) = generate_enemy_bc_cands_v6(&b, uid);
+            if nc < 2 { return None; }
+            let camp = v["camp"].as_str().unwrap_or("");
+            let fam = camp_str_to_fam(camp, infer_battle_enemy_family(&b, uid)) as u8;
+            let fi_cnt = (fam as usize).min(EBC_NUM_FAMILIES - 1);
+            fam_attempted[fi_cnt].fetch_add(1, Ordering::Relaxed);
+
+            let fx = v["fx"].as_i64().unwrap_or(0) as i32;
+            let fy = v["fy"].as_i64().unwrap_or(0) as i32;
+            let ex = v["ex"].as_i64().unwrap_or(fx as i64) as i32;
+            let ey = v["ey"].as_i64().unwrap_or(fy as i64) as i32;
+            let waited = v["w"].as_i64().unwrap_or(0) != 0;
+            let acts = v.get("acts").and_then(|x| x.as_array()).map(|a| a.as_slice()).unwrap_or(&[]);
+
+            let label_idx = classify_live_turn_target(&b, uid, &cands[..nc], &ext_to_uid, fx, fy, ex, ey, waited, acts)?;
+            fam_matched[fi_cnt].fetch_add(1, Ordering::Relaxed);
+            let end_tile = if ex >= 0 && ex < width as i32 && ey >= 0 && ey < height as i32 {
+                (ex * height as i32 + ey) as i16
+            } else {
+                b.actors[uid].tile
+            };
+            let d_lbl = if cands[label_idx].dest_tile >= 0 && end_tile >= 0 {
+                b.map.tile_dist(cands[label_idx].dest_tile, end_tile)
+            } else {
+                0
+            };
+            if d_lbl <= 1 {
+                fam_strict_matched[fi_cnt].fetch_add(1, Ordering::Relaxed);
+            }
+            let hand_idx = match_handwritten_to_cand(&b, uid, &cands[..nc]);
+            let bid = v["bid"].as_str().unwrap_or("unknown");
+            let bid_hash = hash_str_u32(bid);
+
+            let ctx = EbcTurnCtx::build(&b, uid, Some(fam as usize));
+            let role = ctx.role as u8;
+            let mut flags = 0u8;
+            if b.is_camp { flags |= 1; }
+            if b.is_ambush { flags |= 2; }
+            if ctx.n_foe_spearwall > 0 { flags |= 4; }
+            if b.actors[uid].tiles_moved > 0 || b.actors[uid].used_skill != 0 { flags |= 8; }
+            let tactical_eq_mask = compute_tactical_eq_mask(&b, uid, &ctx, &cands[..nc], label_idx);
+
+            let mut act_types = [0u8; MAX_EBC_CANDS];
+            let mut sub_ops = [0u8; MAX_EBC_CANDS];
+            let mut feats = [[0.0f32; EBC6_FEAT_DIM]; MAX_EBC_CANDS];
+            for ci in 0..nc {
+                act_types[ci] = cands[ci].act_type;
+                sub_ops[ci] = cands[ci].sub_op;
+            }
+            extract_ebc_features_v6_all(&b, uid, &ctx, &cands[..nc], &mut feats);
+
+            Some(Box::new(EbcSampleV6 {
+                bid_hash,
+                fam,
+                role,
+                flags,
+                n_cands: nc as u8,
+                label_idx: label_idx as u8,
+                hand_idx,
+                tactical_eq_mask,
+                act_types,
+                sub_ops,
+                feats,
+            }))
+        })
+        .collect());
+
+    write_ebc_dataset_v5_bin(&samples, out_bin_path)?;
+
+    let mut fam_tot = [0usize; EBC_NUM_FAMILIES];
+    let mut fam_hand_ok = [0usize; EBC_NUM_FAMILIES];
+    let mut role_tot = [0usize; EBC6_NUM_ROLES];
+    let mut n_camp = 0usize;
+    let mut n_ambush = 0usize;
+    let mut n_spw = 0usize;
+    let mut n_mid = 0usize;
+    let mut tot_hand_ok = 0usize;
+    let mut tot_att = 0usize;
+    let mut tot_mat = 0usize;
+    let mut tot_strict = 0usize;
+    for s in &samples {
+        let fi = (s.fam as usize).min(EBC_NUM_FAMILIES - 1);
+        fam_tot[fi] += 1;
+        role_tot[(s.role as usize).min(EBC6_NUM_ROLES - 1)] += 1;
+        if (s.flags & 1) != 0 { n_camp += 1; }
+        if (s.flags & 2) != 0 { n_ambush += 1; }
+        if (s.flags & 4) != 0 { n_spw += 1; }
+        if (s.flags & 8) != 0 { n_mid += 1; }
+        if s.hand_idx == s.label_idx {
+            fam_hand_ok[fi] += 1;
+            tot_hand_ok += 1;
+        }
+    }
+    let fam_names = EBC_FAM_NAMES;
+    let mut by_fam = serde_json::Map::new();
+    for fi in 0..EBC_NUM_FAMILIES {
+        let att = fam_attempted[fi].load(Ordering::Relaxed) as usize;
+        let mat = fam_matched[fi].load(Ordering::Relaxed) as usize;
+        let smat = fam_strict_matched[fi].load(Ordering::Relaxed) as usize;
+        tot_att += att;
+        tot_mat += mat;
+        tot_strict += smat;
+        let mr = if att > 0 { 100.0 * (mat as f64) / (att as f64) } else { 0.0 };
+        let smr = if att > 0 { 100.0 * (smat as f64) / (att as f64) } else { 0.0 };
+        let acc = if fam_tot[fi] > 0 { 100.0 * (fam_hand_ok[fi] as f64) / (fam_tot[fi] as f64) } else { 0.0 };
+        by_fam.insert(fam_names[fi].to_string(), json!({
+            "n": fam_tot[fi],
+            "attempted": att,
+            "matched": mat,
+            "match_rate_pct": (mr * 100.0).round() / 100.0,
+            "strict_dtile1_pct": (smr * 100.0).round() / 100.0,
+            "hand_top1_pct": (acc * 100.0).round() / 100.0,
+        }));
+    }
+    let hand_pct = if !samples.is_empty() { 100.0 * (tot_hand_ok as f64) / (samples.len() as f64) } else { 0.0 };
+    let match_pct = if tot_att > 0 { 100.0 * (tot_mat as f64) / (tot_att as f64) } else { 0.0 };
+    let strict_pct = if tot_att > 0 { 100.0 * (tot_strict as f64) / (tot_att as f64) } else { 0.0 };
+    Ok(json!({
+        "ebcd_version": 5,
+        "total_lines": total_lines,
+        "attempted_turns": tot_att,
+        "matched_turns": tot_mat,
+        "turn_match_rate_pct": (match_pct * 100.0).round() / 100.0,
+        "strict_dtile1_pct": (strict_pct * 100.0).round() / 100.0,
+        "extracted_samples": samples.len(),
+        "handwritten_top1_pct": (hand_pct * 100.0).round() / 100.0,
+        "role_counts": role_tot,
+        "subsets": {"camp": n_camp, "ambush": n_ambush, "spearwall": n_spw, "step_gt_0": n_mid},
+        "by_family": by_fam,
+    })
+    .to_string())
 }
 
 fn write_ebc_dataset_bin(samples: &[Box<EbcSample>], out_path: &str) -> Result<(), String> {
@@ -1782,13 +2297,27 @@ pub fn bench_ebc_single_core_throughput(n_battles: usize, seed_base: u64) -> Str
     cleanest.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     let (deg_pct, ms_pure, ms_bc, sum_r_pure, sum_r_bc) = cleanest[1];
 
-    // Also micro-benchmark pure MLP score_cand latency over 100,000 candidates
+    // Also micro-benchmark pure MLP score_cand latency over 100,000 candidates (amortizing base_z once per 16 cands for EBC6!)
     let model = get_enemy_bc_model().unwrap_or_else(|| Arc::new(EnemyBcModel::default()));
-    let feat = [0.25f32; EBC_FEAT_DIM];
     let tm = std::time::Instant::now();
     let mut acc = 0.0f32;
-    for k in 0..100_000usize {
-        acc += model.score_cand_v5(k % EBC_NUM_FAMILIES, k % EBC_NUM_ACT_TYPES, k % EBC5_NUM_SUB_OPS, &feat);
+    if model.is_v6_moe {
+        let base_f = [0.25f32; EBC6_BASE_DIM];
+        let tail_f = [0.25f32; EBC6_TAIL_DIM];
+        let mut bz = model.precompute_turn_hidden_v6(&base_f, 0, 0);
+        for k in 0..100_000usize {
+            let fam = (k >> 4) % EBC_NUM_FAMILIES;
+            let role = (k >> 4) % EBC6_NUM_ROLES;
+            if (k & 15) == 0 {
+                bz = model.precompute_turn_hidden_v6(&base_f, fam, role);
+            }
+            acc += model.score_cand_tail_v6(fam, role, k % EBC_NUM_ACT_TYPES, k % EBC5_NUM_SUB_OPS, &bz, &tail_f);
+        }
+    } else {
+        let feat = [0.25f32; EBC_FEAT_DIM];
+        for k in 0..100_000usize {
+            acc += model.score_cand_v5(k % EBC_NUM_FAMILIES, k % EBC_NUM_ACT_TYPES, k % EBC5_NUM_SUB_OPS, &feat);
+        }
     }
     let ns_per_cand = tm.elapsed().as_nanos() as f64 / 100_000.0;
     let ms_per_round_pure = ms_pure / sum_r_pure.max(1) as f64;

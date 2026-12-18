@@ -24,8 +24,8 @@ pub fn playout_battle_with_deadline(
     t0_opt: Option<std::time::Instant>,
     max_wall_ms: u64,
 ) -> (i8, f32, u16) {
-    let ebc_snap = if !b.is_mirror && e_regime == REGIME_ENEMY_BC {
-        crate::enemy_bc::get_enemy_bc_snapshot()
+    let ebc_snap = if e_regime == REGIME_ENEMY_BC {
+        crate::enemy_bc::get_enemy_bc_snapshot().filter(|(m, _, _)| !b.is_mirror || m.is_v6_moe)
     } else {
         None
     };

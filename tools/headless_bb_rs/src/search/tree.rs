@@ -401,8 +401,8 @@ pub(super) fn sync_actor_rng(b: &mut FlatBattleState, sync_seed: u64, uid: usize
 /// so stopping PUCT descent at `max_depth` or unexpanded edges NEVER drops a popped ally's turn!
 #[inline]
 pub(super) fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, sync_seed: u64) {
-    let ebc_snap = if !b.is_mirror && uid < b.n_actors && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC {
-        crate::enemy_bc::get_enemy_bc_snapshot()
+    let ebc_snap = if uid < b.n_actors && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC {
+        crate::enemy_bc::get_enemy_bc_snapshot().filter(|(m, _, _)| !b.is_mirror || m.is_v6_moe)
     } else {
         None
     };
@@ -422,7 +422,9 @@ fn finish_popped_actor_turn_with_ebc(
         return;
     }
     sync_actor_rng(b, sync_seed, uid);
-    let use_ebc = !b.is_mirror && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC;
+    let use_ebc = b.actors[uid].side == 1
+        && regime == REGIME_ENEMY_BC
+        && ebc_ref.map_or(false, |(m, _, _)| !b.is_mirror || m.is_v6_moe);
     let eff_rg = if regime == REGIME_ENEMY_BC || regime == REGIME_ENEMY_AGGRO_PURE {
         REGIME_ENEMY_AGGRO
     } else {
@@ -530,8 +532,8 @@ fn step_and_advance_to_next_decision(
     }
 
     // Advance turn queue until next Side-0 tactical fork OR Side-1 Enemy HVT Min-node fork!
-    let ebc_snap = if !b.is_mirror && enemy_regime == REGIME_ENEMY_BC {
-        crate::enemy_bc::get_enemy_bc_snapshot()
+    let ebc_snap = if enemy_regime == REGIME_ENEMY_BC {
+        crate::enemy_bc::get_enemy_bc_snapshot().filter(|(m, _, _)| !b.is_mirror || m.is_v6_moe)
     } else {
         None
     };

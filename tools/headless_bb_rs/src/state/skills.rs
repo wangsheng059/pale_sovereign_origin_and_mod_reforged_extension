@@ -494,7 +494,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.web" => SSID_WEB,
         "actives.root" => SSID_SHAMAN_ROOT,
         "actives.insects" | "actives.insect_swarm" => SSID_INSECTS,
-        "actives.goblin_whip" => SSID_GOBLIN_WHIP,
+        "actives.goblin_whip" | "actives.crack_the_whip" => SSID_GOBLIN_WHIP,
         "actives.rf_passing_step" => SSID_PASSING_STEP,
         "actives.rf_gain_ground" => SSID_GAIN_GROUND,
         "actives.rf_move_under_cover" => SSID_MOVE_UNDER_COVER,
@@ -514,7 +514,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_swordmaster_stance_half_swording" => SSID_SM_STANCE_HS,
         "actives.rf_swordmaster_stance_reverse_grip" => SSID_SM_STANCE_RG,
         "actives.rf_swordmaster_stance_meisterhau" => SSID_SM_STANCE_MH,
-        "actives.rf_command" => SSID_RF_COMMAND,
+        "actives.rf_command" | "actives.drums_of_war" => SSID_RF_COMMAND,
         "actives.rf_encourage" => SSID_RF_ENCOURAGE,
         "actives.bgp_discerning" => SSID_BGP_DISCERNING,
         "actives.bgp_seal_vanguard" => SSID_BGP_SEAL_VANGUARD,
@@ -588,7 +588,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.slash" | "actives.thrust" | "actives.chop" | "actives.cleave" | "actives.bash"
         | "actives.hammer" | "actives.flail" | "actives.stab"
         | "actives.strike" | "actives.impale" | "actives.prong" | "actives.overhead_strike"
-        | "actives.smite" | "actives.cudgel"
+        | "actives.smite" | "actives.cudgel" | "actives.batter"
         | "actives.whip" | "actives.hyena_bite" | "actives.werewolf_bite" | "actives.wolf_bite"
         | "actives.ghoul_claws" | "actives.serpent_bite" | "actives.crumble"
         | "actives.wardog_bite" | "actives.warhound_bite"

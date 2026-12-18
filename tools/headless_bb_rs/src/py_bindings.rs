@@ -3613,11 +3613,17 @@ fn ebc_clear_outer_model() -> PyResult<bool> {
 }
 
 #[pyfunction]
-fn ebc_score_cand_parity(fam: usize, act_type: usize, sub_op: usize, feat: Vec<f32>) -> PyResult<f32> {
-    if feat.len() != crate::enemy_bc::EBC_FEAT_DIM {
-        return Err(PyValueError::new_err(format!("expected {} floats, got {}", crate::enemy_bc::EBC_FEAT_DIM, feat.len())));
-    }
+#[pyo3(signature = (fam, act_type, sub_op, feat, role=0))]
+fn ebc_score_cand_parity(fam: usize, act_type: usize, sub_op: usize, feat: Vec<f32>, role: usize) -> PyResult<f32> {
     let m = crate::enemy_bc::get_enemy_bc_model().ok_or_else(|| PyValueError::new_err("no EBC model loaded"))?;
+    if feat.len() == crate::enemy_bc::EBC6_FEAT_DIM && m.is_v6_moe {
+        let mut arr = [0.0f32; crate::enemy_bc::EBC6_FEAT_DIM];
+        arr.copy_from_slice(&feat);
+        return Ok(m.score_cand_v6(fam, role, act_type, sub_op, &arr));
+    }
+    if feat.len() != crate::enemy_bc::EBC_FEAT_DIM {
+        return Err(PyValueError::new_err(format!("expected {} or {} floats, got {}", crate::enemy_bc::EBC_FEAT_DIM, crate::enemy_bc::EBC6_FEAT_DIM, feat.len())));
+    }
     let mut arr = [0.0f32; crate::enemy_bc::EBC_FEAT_DIM];
     arr.copy_from_slice(&feat);
     Ok(m.score_cand_v5(fam, act_type, sub_op, &arr))
@@ -3636,15 +3642,20 @@ fn ebc_set_runtime_params(temp: f32, aggro_prob: f32) -> PyResult<(f32, f32)> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (jsonl_path, out_bin_path, require_clean_g88=false))]
+#[pyo3(signature = (jsonl_path, out_bin_path, require_clean_g88=false, v6_mode=false))]
 fn ebc_extract_live_jsonl(
     py: Python<'_>,
     jsonl_path: &str,
     out_bin_path: &str,
     require_clean_g88: bool,
+    v6_mode: bool,
 ) -> PyResult<String> {
     py.allow_threads(|| {
-        crate::enemy_bc::extract_ebc_dataset_from_live_jsonl_opts(jsonl_path, out_bin_path, require_clean_g88)
+        if v6_mode {
+            crate::enemy_bc::extract_ebc_dataset_v6_from_live_jsonl(jsonl_path, out_bin_path, require_clean_g88)
+        } else {
+            crate::enemy_bc::extract_ebc_dataset_from_live_jsonl_opts(jsonl_path, out_bin_path, require_clean_g88)
+        }
     })
     .map_err(PyValueError::new_err)
 }

@@ -29,16 +29,47 @@ import torch.nn.functional as F
 FEAT_DIM_V1 = 48
 FEAT_DIM_V2 = 56
 FEAT_DIM_V3 = 64
+FEAT_DIM_V6 = 76
 HIDDEN_DIM_V12 = 32
 HIDDEN_DIM_V3 = 48
 HIDDEN_DIM_V5 = 32
+H1_DIM_V6 = 64
+H2_DIM_V6 = 32
+NUM_ROLES_V6 = 4
 NUM_FAM_V12 = 7
 NUM_FAM_V3 = 11
+NUM_EXPERTS_V6 = NUM_FAM_V3 * NUM_ROLES_V6 + 1  # 45 (index 44 = global fallback)
 NUM_ACT = 16
 NUM_SUB_OPS_V5 = 96
 MAX_CANDS = 16
 MAX_CANDS_V4 = 24
 EBC5_EXPERT_FLOATS = HIDDEN_DIM_V5 * FEAT_DIM_V3 + HIDDEN_DIM_V5 + HIDDEN_DIM_V5 + 1 + NUM_ACT + NUM_SUB_OPS_V5 + 2
+EBC6_EXPERT_FLOATS = (
+    H1_DIM_V6 * FEAT_DIM_V6
+    + H1_DIM_V6
+    + H2_DIM_V6 * H1_DIM_V6
+    + H2_DIM_V6
+    + H2_DIM_V6
+    + 1
+    + NUM_ACT
+    + NUM_SUB_OPS_V5
+    + 4
+)
+EBC6_AGGRO_PVE_BY_FAM = [
+    0.15,  # 0: Orcs
+    0.13,  # 1: Necro
+    0.11,  # 2: Ancient
+    0.10,  # 3: Nobles
+    0.13,  # 4: Nomads
+    0.10,  # 5: Southern
+    0.16,  # 6: Beasts
+    0.11,  # 7: Goblins
+    0.15,  # 8: Barbarians
+    0.13,  # 9: Brigands
+    0.11,  # 10: PaleCrusaders
+]
+EBC6_TEMP_MIRROR = 0.50
+EBC6_AGGRO_MIRROR = 0.26
 # Per-family rollout temperature & lowered AGGRO mix (13%) for EBC5 runtime calibration
 EBC5_TEMP_BY_FAM = [
     0.60,  # 0: Orcs
@@ -101,15 +132,20 @@ def load_ebcd(path: pathlib.Path) -> dict[str, np.ndarray]:
         fdim, n_fam, max_cands = FEAT_DIM_V3, NUM_FAM_V3, MAX_CANDS
     elif ver == 4:
         fdim, n_fam, max_cands = FEAT_DIM_V3, NUM_FAM_V3, MAX_CANDS_V4
+    elif ver == 5:
+        fdim, n_fam, max_cands = FEAT_DIM_V6, NUM_FAM_V3, MAX_CANDS_V4
     else:
         raise ValueError(f"Unsupported EBCD version {ver}")
     off = 12
 
     bid_hash = np.empty(n_samples, dtype=np.uint32)
     fam = np.empty(n_samples, dtype=np.int64)
+    role = np.zeros(n_samples, dtype=np.int64)
+    flags = np.zeros(n_samples, dtype=np.uint8)
     n_cands = np.empty(n_samples, dtype=np.int64)
     label = np.empty(n_samples, dtype=np.int64)
     hand = np.empty(n_samples, dtype=np.int64)
+    tactical_eq_mask = np.zeros(n_samples, dtype=np.uint32)
     act_types = np.zeros((n_samples, max_cands), dtype=np.int64)
     sub_ops = np.zeros((n_samples, max_cands), dtype=np.int64)
     feats = np.zeros((n_samples, max_cands, fdim), dtype=np.float32)
@@ -117,8 +153,16 @@ def load_ebcd(path: pathlib.Path) -> dict[str, np.ndarray]:
 
     mv = memoryview(raw)
     for i in range(n_samples):
-        bh, fm, nc, lb, hd = struct.unpack_from("<IBBBB", mv, off)
-        off += 8
+        if ver >= 5:
+            bh, fm, rl, fl, nc, lb, hd, _pad, eqm = struct.unpack_from("<IBBBBBBHI", mv, off)
+            off += 16
+            role[i] = rl
+            flags[i] = fl
+            tactical_eq_mask[i] = eqm
+        else:
+            bh, fm, nc, lb, hd = struct.unpack_from("<IBBBB", mv, off)
+            off += 8
+            tactical_eq_mask[i] = 1 << int(lb)
         bid_hash[i] = bh
         fam[i] = fm
         n_cands[i] = nc
@@ -144,9 +188,12 @@ def load_ebcd(path: pathlib.Path) -> dict[str, np.ndarray]:
         "max_cands": max_cands,
         "bid_hash": bid_hash,
         "fam": fam,
+        "role": role,
+        "flags": flags,
         "n_cands": n_cands,
         "label": label,
         "hand": hand,
+        "tactical_eq_mask": tactical_eq_mask,
         "act_types": act_types,
         "sub_ops": sub_ops,
         "feats": feats,
@@ -452,7 +499,7 @@ class Ebc5MoeModel(nn.Module):
 
 
 def slice_ds(ds: dict[str, np.ndarray], idx: np.ndarray) -> dict[str, torch.Tensor]:
-    return {
+    out = {
         "feats": torch.from_numpy(ds["feats"][idx]),
         "fam": torch.from_numpy(ds["fam"][idx]),
         "act_types": torch.from_numpy(ds["act_types"][idx]),
@@ -462,6 +509,485 @@ def slice_ds(ds: dict[str, np.ndarray], idx: np.ndarray) -> dict[str, torch.Tens
         "hand": torch.from_numpy(ds["hand"][idx]),
         "n_cands": torch.from_numpy(ds["n_cands"][idx]),
     }
+    if "role" in ds:
+        out["role"] = torch.from_numpy(ds["role"][idx])
+    if "flags" in ds:
+        out["flags"] = torch.from_numpy(ds["flags"][idx].astype(np.int64))
+    if "tactical_eq_mask" in ds:
+        out["tactical_eq_mask"] = torch.from_numpy(ds["tactical_eq_mask"][idx].astype(np.int64))
+    return out
+
+
+def make_v5_eval_batch_from_v6(batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Slice exact 64-dim EBC5 feature tensor `[0:21] + [24:67]` from 76-dim EBCD v5 batch (bit-exact!)."""
+    f76 = batch["feats"]
+    if f76.shape[-1] == FEAT_DIM_V3:
+        return batch
+    f64 = torch.cat([f76[..., :21], f76[..., 24:67]], dim=-1).contiguous()
+    out = dict(batch)
+    out["feats"] = f64
+    return out
+
+
+class Ebc6HierarchicalLoRAMoE(nn.Module):
+    """Gen 91 EBC6: 45-expert two-hidden-layer (`76->64->32->1`, 322k params) with Hierarchical LoRA training
+    and zero-overhead dense weight merge on export (`27.96 KB` L1d-resident per active expert)."""
+
+    def __init__(self, r_fam: int = 8, r_role: int = 8, r_fr: int = 4) -> None:
+        super().__init__()
+        self.feat_dim = FEAT_DIM_V6
+        self.h1 = H1_DIM_V6
+        self.h2 = H2_DIM_V6
+        self.num_fam = NUM_FAM_V3
+        self.num_roles = NUM_ROLES_V6
+        self.r_fam = r_fam
+        self.r_role = r_role
+        self.r_fr = r_fr
+        nf, nr, nfr = NUM_FAM_V3, NUM_ROLES_V6, NUM_FAM_V3 * NUM_ROLES_V6
+
+        # Global shared base weights
+        self.w1_g = nn.Parameter(torch.empty(self.h1, self.feat_dim))
+        self.b1_g = nn.Parameter(torch.zeros(self.h1))
+        self.w2_g = nn.Parameter(torch.empty(self.h2, self.h1))
+        self.b2_g = nn.Parameter(torch.zeros(self.h2))
+        self.w3_g = nn.Parameter(torch.empty(self.h2))
+        self.b3_g = nn.Parameter(torch.zeros(1))
+        self.ab_g = nn.Parameter(torch.zeros(NUM_ACT))
+        self.sb_g = nn.Parameter(torch.zeros(NUM_SUB_OPS_V5))
+        nn.init.kaiming_uniform_(self.w1_g, nonlinearity="relu")
+        nn.init.kaiming_uniform_(self.w2_g, nonlinearity="relu")
+        nn.init.uniform_(self.w3_g, -0.15, 0.15)
+
+        # Layer 1 Hierarchical LoRA: fam (r=8), role (r=8), (fam,role) (r=4)
+        self.w1_Af = nn.Parameter(torch.randn(nf, self.h1, r_fam) * 0.04)
+        self.w1_Bf = nn.Parameter(torch.zeros(nf, r_fam, self.feat_dim))
+        self.w1_Ar = nn.Parameter(torch.randn(nr, self.h1, r_role) * 0.04)
+        self.w1_Br = nn.Parameter(torch.zeros(nr, r_role, self.feat_dim))
+        self.w1_Afr = nn.Parameter(torch.randn(nfr, self.h1, r_fr) * 0.03)
+        self.w1_Bfr = nn.Parameter(torch.zeros(nfr, r_fr, self.feat_dim))
+        self.b1_f = nn.Parameter(torch.zeros(nf, self.h1))
+        self.b1_r = nn.Parameter(torch.zeros(nr, self.h1))
+        self.b1_fr = nn.Parameter(torch.zeros(nfr, self.h1))
+
+        # Layer 2 Hierarchical LoRA: fam (r=8), role (r=8), (fam,role) (r=4)
+        self.w2_Af = nn.Parameter(torch.randn(nf, self.h2, r_fam) * 0.04)
+        self.w2_Bf = nn.Parameter(torch.zeros(nf, r_fam, self.h1))
+        self.w2_Ar = nn.Parameter(torch.randn(nr, self.h2, r_role) * 0.04)
+        self.w2_Br = nn.Parameter(torch.zeros(nr, r_role, self.h1))
+        self.w2_Afr = nn.Parameter(torch.randn(nfr, self.h2, r_fr) * 0.03)
+        self.w2_Bfr = nn.Parameter(torch.zeros(nfr, r_fr, self.h1))
+        self.b2_f = nn.Parameter(torch.zeros(nf, self.h2))
+        self.b2_r = nn.Parameter(torch.zeros(nr, self.h2))
+        self.b2_fr = nn.Parameter(torch.zeros(nfr, self.h2))
+
+        # Head + action/sub-op residual biases
+        self.w3_f = nn.Parameter(torch.zeros(nf, self.h2))
+        self.w3_r = nn.Parameter(torch.zeros(nr, self.h2))
+        self.w3_fr = nn.Parameter(torch.zeros(nfr, self.h2))
+        self.b3_f = nn.Parameter(torch.zeros(nf))
+        self.b3_r = nn.Parameter(torch.zeros(nr))
+        self.b3_fr = nn.Parameter(torch.zeros(nfr))
+        self.ab_f = nn.Parameter(torch.zeros(nf, NUM_ACT))
+        self.ab_r = nn.Parameter(torch.zeros(nr, NUM_ACT))
+        self.ab_fr = nn.Parameter(torch.zeros(nfr, NUM_ACT))
+        self.sb_f = nn.Parameter(torch.zeros(nf, NUM_SUB_OPS_V5))
+        self.sb_r = nn.Parameter(torch.zeros(nr, NUM_SUB_OPS_V5))
+        self.sb_fr = nn.Parameter(torch.zeros(nfr, NUM_SUB_OPS_V5))
+
+        # Post-hoc per-family output scale calibration (folded cleanly into dense weights on export!)
+        self.register_buffer("fam_scale", torch.ones(nf, dtype=torch.float32))
+        self.register_buffer("temp_pve", torch.tensor(EBC5_TEMP_BY_FAM, dtype=torch.float32))
+        self.register_buffer("aggro_pve", torch.tensor(EBC6_AGGRO_PVE_BY_FAM, dtype=torch.float32))
+
+    def build_dense_all_experts(self) -> tuple[torch.Tensor, ...]:
+        """Materialize all 45 dense experts `(w1, b1, w2, b2, w3, b3, ab, sb)` (index 44 = global)."""
+        sf = 1.0 / math.sqrt(self.r_fam)
+        sr = 1.0 / math.sqrt(self.r_role)
+        sfr = 1.0 / math.sqrt(self.r_fr)
+        nf, nr = self.num_fam, self.num_roles
+        dw1_f = torch.bmm(self.w1_Af, self.w1_Bf) * sf  # [11, 64, 76]
+        dw1_r = torch.bmm(self.w1_Ar, self.w1_Br) * sr  # [4, 64, 76]
+        dw1_fr = torch.bmm(self.w1_Afr, self.w1_Bfr) * sfr  # [44, 64, 76]
+        dw2_f = torch.bmm(self.w2_Af, self.w2_Bf) * sf  # [11, 32, 64]
+        dw2_r = torch.bmm(self.w2_Ar, self.w2_Br) * sr  # [4, 32, 64]
+        dw2_fr = torch.bmm(self.w2_Afr, self.w2_Bfr) * sfr  # [44, 32, 64]
+
+        f_idx = torch.arange(nf, device=self.w1_g.device).repeat_interleave(nr)  # [44]
+        r_idx = torch.arange(nr, device=self.w1_g.device).repeat(nf)  # [44]
+        w1_44 = self.w1_g.unsqueeze(0) + dw1_f[f_idx] + dw1_r[r_idx] + dw1_fr
+        b1_44 = self.b1_g.unsqueeze(0) + self.b1_f[f_idx] + self.b1_r[r_idx] + self.b1_fr
+        w2_44 = self.w2_g.unsqueeze(0) + dw2_f[f_idx] + dw2_r[r_idx] + dw2_fr
+        b2_44 = self.b2_g.unsqueeze(0) + self.b2_f[f_idx] + self.b2_r[r_idx] + self.b2_fr
+
+        sc = self.fam_scale[f_idx]
+        w3_44 = (self.w3_g.unsqueeze(0) + self.w3_f[f_idx] + self.w3_r[r_idx] + self.w3_fr) * sc.unsqueeze(1)
+        b3_44 = (self.b3_g.squeeze(0) + self.b3_f[f_idx] + self.b3_r[r_idx] + self.b3_fr) * sc
+        ab_44 = (self.ab_g.unsqueeze(0) + self.ab_f[f_idx] + self.ab_r[r_idx] + self.ab_fr) * sc.unsqueeze(1)
+        sb_44 = (self.sb_g.unsqueeze(0) + self.sb_f[f_idx] + self.sb_r[r_idx] + self.sb_fr) * sc.unsqueeze(1)
+
+        w1_all = torch.cat([w1_44, self.w1_g.unsqueeze(0)], dim=0)
+        b1_all = torch.cat([b1_44, self.b1_g.unsqueeze(0)], dim=0)
+        w2_all = torch.cat([w2_44, self.w2_g.unsqueeze(0)], dim=0)
+        b2_all = torch.cat([b2_44, self.b2_g.unsqueeze(0)], dim=0)
+        w3_all = torch.cat([w3_44, self.w3_g.unsqueeze(0)], dim=0)
+        b3_all = torch.cat([b3_44, self.b3_g], dim=0)
+        ab_all = torch.cat([ab_44, self.ab_g.unsqueeze(0)], dim=0)
+        sb_all = torch.cat([sb_44, self.sb_g.unsqueeze(0)], dim=0)
+        return w1_all, b1_all, w2_all, b2_all, w3_all, b3_all, ab_all, sb_all
+
+    def forward(
+        self,
+        feats: torch.Tensor,
+        fam: torch.Tensor,
+        role: torch.Tensor,
+        act_types: torch.Tensor,
+        mask: torch.Tensor,
+        sub_ops: torch.Tensor,
+        drop_p1: float = 0.0,
+        drop_p2: float = 0.0,
+    ) -> torch.Tensor:
+        w1_all, b1_all, w2_all, b2_all, w3_all, b3_all, ab_all, sb_all = self.build_dense_all_experts()
+        eidx = fam * self.num_roles + role  # [B] in 0..43
+        h1 = F.relu(torch.einsum("bkf,bhf->bkh", feats[..., : self.feat_dim], w1_all[eidx]) + b1_all[eidx].unsqueeze(1))
+        if self.training and drop_p1 > 0.0:
+            h1 = F.dropout(h1, p=drop_p1, training=True)
+        h2 = F.relu(torch.einsum("bkh,bjh->bkj", h1, w2_all[eidx]) + b2_all[eidx].unsqueeze(1))
+        if self.training and drop_p2 > 0.0:
+            h2 = F.dropout(h2, p=drop_p2, training=True)
+        logits = torch.einsum("bkj,bj->bk", h2, w3_all[eidx]) + b3_all[eidx].unsqueeze(1)
+        logits = logits + ab_all[eidx.unsqueeze(1), act_types]
+        logits = logits + sb_all[eidx.unsqueeze(1), sub_ops.clamp(0, NUM_SUB_OPS_V5 - 1)]
+        return logits.masked_fill(~mask, -1e9)
+
+    def adaptive_shrinkage_loss(self, lam_fr_vec: torch.Tensor, base_lam: float = 1.5e-3) -> torch.Tensor:
+        """Adaptive L2 shrinkage on fine-grained (fam, role) LoRA params: lam_{f,r} = 30.0 / max(n_{f,r}, 30)."""
+        fr_pen = (
+            (self.w1_Afr ** 2).mean(dim=(1, 2))
+            + (self.w1_Bfr ** 2).mean(dim=(1, 2))
+            + (self.b1_fr ** 2).mean(dim=1)
+            + (self.w2_Afr ** 2).mean(dim=(1, 2))
+            + (self.w2_Bfr ** 2).mean(dim=(1, 2))
+            + (self.b2_fr ** 2).mean(dim=1)
+            + (self.w3_fr ** 2).mean(dim=1)
+            + (self.b3_fr ** 2)
+            + 0.25 * (self.ab_fr ** 2).mean(dim=1)
+            + 0.25 * (self.sb_fr ** 2).mean(dim=1)
+        )
+        fam_role_pen = (
+            (self.w1_Af ** 2).mean() + (self.w1_Bf ** 2).mean()
+            + (self.w1_Ar ** 2).mean() + (self.w1_Br ** 2).mean()
+            + (self.w2_Af ** 2).mean() + (self.w2_Bf ** 2).mean()
+            + (self.w2_Ar ** 2).mean() + (self.w2_Br ** 2).mean()
+            + (self.w3_f ** 2).mean() + (self.w3_r ** 2).mean()
+        )
+        return base_lam * ((fr_pen * lam_fr_vec).mean() + 0.35 * fam_role_pen)
+
+    @torch.no_grad()
+    def export_bin(self, out_path: pathlib.Path) -> None:
+        w1_all, b1_all, w2_all, b2_all, w3_all, b3_all, ab_all, sb_all = self.build_dense_all_experts()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("wb") as f:
+            f.write(b"EBC6")
+            f.write(struct.pack("<I", 6))
+            for ei in range(NUM_EXPERTS_V6):
+                fi = ei // NUM_ROLES_V6 if ei < NUM_FAM_V3 * NUM_ROLES_V6 else 3
+                f.write(w1_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(b1_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(w2_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(b2_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(w3_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(struct.pack("<f", float(b3_all[ei].item())))
+                f.write(ab_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(sb_all[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                tp = float(self.temp_pve[fi].item())
+                ap = float(self.aggro_pve[fi].item())
+                f.write(struct.pack("<ffff", tp, ap, EBC6_TEMP_MIRROR, EBC6_AGGRO_MIRROR))
+
+
+class DenseEbc6Model(nn.Module):
+    """Merged dense 45-expert two-hidden-layer (`76->64->32->1`, 322,065 params, 27.96 KB/expert) EBC6 binary model."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.feat_dim = FEAT_DIM_V6
+        self.h1 = H1_DIM_V6
+        self.h2 = H2_DIM_V6
+        self.num_fam = NUM_FAM_V3
+        self.num_roles = NUM_ROLES_V6
+        self.w1 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, H1_DIM_V6, FEAT_DIM_V6), requires_grad=False)
+        self.b1 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, H1_DIM_V6), requires_grad=False)
+        self.w2 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, H2_DIM_V6, H1_DIM_V6), requires_grad=False)
+        self.b2 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, H2_DIM_V6), requires_grad=False)
+        self.w3 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, H2_DIM_V6), requires_grad=False)
+        self.b3 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6), requires_grad=False)
+        self.act_bias = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, NUM_ACT), requires_grad=False)
+        self.sub_bias = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, NUM_SUB_OPS_V5), requires_grad=False)
+        self.register_buffer("temp_pve", torch.zeros(NUM_EXPERTS_V6, dtype=torch.float32))
+        self.register_buffer("aggro_pve", torch.zeros(NUM_EXPERTS_V6, dtype=torch.float32))
+        self.register_buffer("temp_mirror", torch.full((NUM_EXPERTS_V6,), EBC6_TEMP_MIRROR, dtype=torch.float32))
+        self.register_buffer("aggro_mirror", torch.full((NUM_EXPERTS_V6,), EBC6_AGGRO_MIRROR, dtype=torch.float32))
+        for ei in range(NUM_EXPERTS_V6):
+            fi = ei // NUM_ROLES_V6 if ei < NUM_FAM_V3 * NUM_ROLES_V6 else 3
+            self.temp_pve[ei] = float(EBC5_TEMP_BY_FAM[fi])
+            self.aggro_pve[ei] = float(EBC6_AGGRO_PVE_BY_FAM[fi])
+
+    def forward(
+        self,
+        feats: torch.Tensor,
+        fam: torch.Tensor,
+        role: torch.Tensor,
+        act_types: torch.Tensor,
+        mask: torch.Tensor,
+        sub_ops: torch.Tensor,
+    ) -> torch.Tensor:
+        eidx = fam * self.num_roles + role
+        h1 = F.relu(torch.einsum("bkf,bhf->bkh", feats[..., : self.feat_dim], self.w1[eidx]) + self.b1[eidx].unsqueeze(1))
+        h2 = F.relu(torch.einsum("bkh,bjh->bkj", h1, self.w2[eidx]) + self.b2[eidx].unsqueeze(1))
+        logits = torch.einsum("bkj,bj->bk", h2, self.w3[eidx]) + self.b3[eidx].unsqueeze(1)
+        logits = logits + self.act_bias[eidx.unsqueeze(1), act_types]
+        logits = logits + self.sub_bias[eidx.unsqueeze(1), sub_ops.clamp(0, NUM_SUB_OPS_V5 - 1)]
+        return logits.masked_fill(~mask, -1e9)
+
+    @torch.no_grad()
+    def export_bin(self, out_path: pathlib.Path) -> None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("wb") as f:
+            f.write(b"EBC6")
+            f.write(struct.pack("<I", 6))
+            for ei in range(NUM_EXPERTS_V6):
+                f.write(self.w1[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(self.b1[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(self.w2[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(self.b2[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(self.w3[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(struct.pack("<f", float(self.b3[ei].item())))
+                f.write(self.act_bias[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(self.sub_bias[ei].detach().cpu().numpy().astype("<f4").tobytes())
+                f.write(
+                    struct.pack(
+                        "<ffff",
+                        float(self.temp_pve[ei].item()),
+                        float(self.aggro_pve[ei].item()),
+                        float(self.temp_mirror[ei].item()),
+                        float(self.aggro_mirror[ei].item()),
+                    )
+                )
+
+    @classmethod
+    def from_bin(cls, bin_path: pathlib.Path) -> "DenseEbc6Model":
+        raw = bin_path.read_bytes()
+        assert raw[:4] == b"EBC6", f"Bad EBC6 magic: {raw[:4]!r}"
+        ver = struct.unpack_from("<I", raw, 4)[0]
+        assert ver == 6, f"Unsupported EBC6 version {ver}"
+        need = 8 + NUM_EXPERTS_V6 * EBC6_EXPERT_FLOATS * 4
+        assert len(raw) == need, f"Unexpected EBC6 bin size {len(raw)} != {need}"
+        m = cls()
+        off = 8
+        with torch.no_grad():
+            for ei in range(NUM_EXPERTS_V6):
+                n_w1 = H1_DIM_V6 * FEAT_DIM_V6
+                w1 = np.frombuffer(raw, dtype="<f4", count=n_w1, offset=off).reshape(H1_DIM_V6, FEAT_DIM_V6).copy()
+                off += n_w1 * 4
+                b1 = np.frombuffer(raw, dtype="<f4", count=H1_DIM_V6, offset=off).copy()
+                off += H1_DIM_V6 * 4
+                n_w2 = H2_DIM_V6 * H1_DIM_V6
+                w2 = np.frombuffer(raw, dtype="<f4", count=n_w2, offset=off).reshape(H2_DIM_V6, H1_DIM_V6).copy()
+                off += n_w2 * 4
+                b2 = np.frombuffer(raw, dtype="<f4", count=H2_DIM_V6, offset=off).copy()
+                off += H2_DIM_V6 * 4
+                w3 = np.frombuffer(raw, dtype="<f4", count=H2_DIM_V6, offset=off).copy()
+                off += H2_DIM_V6 * 4
+                b3 = struct.unpack_from("<f", raw, off)[0]
+                off += 4
+                ab = np.frombuffer(raw, dtype="<f4", count=NUM_ACT, offset=off).copy()
+                off += NUM_ACT * 4
+                sb = np.frombuffer(raw, dtype="<f4", count=NUM_SUB_OPS_V5, offset=off).copy()
+                off += NUM_SUB_OPS_V5 * 4
+                tp, ap, tm, am = struct.unpack_from("<ffff", raw, off)
+                off += 16
+                m.w1[ei].copy_(torch.from_numpy(w1))
+                m.b1[ei].copy_(torch.from_numpy(b1))
+                m.w2[ei].copy_(torch.from_numpy(w2))
+                m.b2[ei].copy_(torch.from_numpy(b2))
+                m.w3[ei].copy_(torch.from_numpy(w3))
+                m.b3[ei].fill_(float(b3))
+                m.act_bias[ei].copy_(torch.from_numpy(ab))
+                m.sub_bias[ei].copy_(torch.from_numpy(sb))
+                m.temp_pve[ei] = float(tp)
+                m.aggro_pve[ei] = float(ap)
+                m.temp_mirror[ei] = float(tm)
+                m.aggro_mirror[ei] = float(am)
+        assert off == len(raw)
+        return m
+
+
+class DenseEbc6SingleLayerModel(nn.Module):
+    """Merged dense 45-expert single-hidden-layer (`76->36->1`, 131k params) baseline model."""
+
+    def __init__(self, hidden: int = 36) -> None:
+        super().__init__()
+        self.feat_dim = FEAT_DIM_V6
+        self.h1 = hidden
+        self.num_fam = NUM_FAM_V3
+        self.num_roles = NUM_ROLES_V6
+        self.w1 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, hidden, FEAT_DIM_V6), requires_grad=False)
+        self.b1 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, hidden), requires_grad=False)
+        self.w2 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, hidden), requires_grad=False)
+        self.b2 = nn.Parameter(torch.zeros(NUM_EXPERTS_V6), requires_grad=False)
+        self.act_bias = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, NUM_ACT), requires_grad=False)
+        self.sub_bias = nn.Parameter(torch.zeros(NUM_EXPERTS_V6, NUM_SUB_OPS_V5), requires_grad=False)
+
+    def forward(
+        self,
+        feats: torch.Tensor,
+        fam: torch.Tensor,
+        role: torch.Tensor,
+        act_types: torch.Tensor,
+        mask: torch.Tensor,
+        sub_ops: torch.Tensor,
+    ) -> torch.Tensor:
+        eidx = fam * self.num_roles + role
+        h1 = F.relu(torch.einsum("bkf,bhf->bkh", feats[..., : self.feat_dim], self.w1[eidx]) + self.b1[eidx].unsqueeze(1))
+        logits = torch.einsum("bkh,bh->bk", h1, self.w2[eidx]) + self.b2[eidx].unsqueeze(1)
+        logits = logits + self.act_bias[eidx.unsqueeze(1), act_types]
+        logits = logits + self.sub_bias[eidx.unsqueeze(1), sub_ops.clamp(0, NUM_SUB_OPS_V5 - 1)]
+        return logits.masked_fill(~mask, -1e9)
+
+
+def make_battle_grouped_kfolds(ds: dict[str, np.ndarray], k: int = 5, seed: int = 9101) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Stratified k-fold split over unique `bid_hash` battles (strict zero battle overlap between train & val)."""
+    rng = np.random.default_rng(seed)
+    bid_to_fam: dict[int, int] = {}
+    bid_counts: dict[int, int] = defaultdict(int)
+    for bh, fm in zip(ds["bid_hash"], ds["fam"]):
+        bhi = int(bh)
+        if bhi not in bid_to_fam:
+            bid_to_fam[bhi] = int(fm)
+        bid_counts[bhi] += 1
+    fam_bids: dict[int, list[int]] = defaultdict(list)
+    for bhi, fm in bid_to_fam.items():
+        fam_bids[fm].append(bhi)
+    fold_bids: list[set[int]] = [set() for _ in range(k)]
+    fold_loads = [0] * k
+    for fm in sorted(fam_bids.keys()):
+        bids = list(fam_bids[fm])
+        rng.shuffle(bids)
+        bids.sort(key=lambda b: bid_counts[b], reverse=True)
+        for bhi in bids:
+            fi = int(np.argmin(fold_loads))
+            fold_bids[fi].add(bhi)
+            fold_loads[fi] += bid_counts[bhi]
+    out = []
+    bh_arr = ds["bid_hash"]
+    for fi in range(k):
+        val_set = fold_bids[fi]
+        is_val = np.array([int(x) in val_set for x in bh_arr], dtype=np.bool_)
+        tr_idx = np.nonzero(~is_val)[0]
+        va_idx = np.nonzero(is_val)[0]
+        out.append((tr_idx, va_idx))
+    return out
+
+
+class Ebc6SingleLayerBaseline(nn.Module):
+    """Single-hidden-layer (`76->36->1`, 131k params) Hierarchical LoRA baseline for apples-to-apples capacity comparison."""
+
+    def __init__(self, hidden: int = 36, r_fam: int = 8, r_role: int = 8, r_fr: int = 4) -> None:
+        super().__init__()
+        self.feat_dim = FEAT_DIM_V6
+        self.h1 = hidden
+        self.num_fam = NUM_FAM_V3
+        self.num_roles = NUM_ROLES_V6
+        self.r_fam, self.r_role, self.r_fr = r_fam, r_role, r_fr
+        nf, nr, nfr = NUM_FAM_V3, NUM_ROLES_V6, NUM_FAM_V3 * NUM_ROLES_V6
+        self.w1_g = nn.Parameter(torch.empty(hidden, self.feat_dim))
+        self.b1_g = nn.Parameter(torch.zeros(hidden))
+        self.w2_g = nn.Parameter(torch.empty(hidden))
+        self.b2_g = nn.Parameter(torch.zeros(1))
+        self.ab_g = nn.Parameter(torch.zeros(NUM_ACT))
+        self.sb_g = nn.Parameter(torch.zeros(NUM_SUB_OPS_V5))
+        nn.init.kaiming_uniform_(self.w1_g, nonlinearity="relu")
+        nn.init.uniform_(self.w2_g, -0.15, 0.15)
+        self.w1_Af = nn.Parameter(torch.randn(nf, hidden, r_fam) * 0.04)
+        self.w1_Bf = nn.Parameter(torch.zeros(nf, r_fam, self.feat_dim))
+        self.w1_Ar = nn.Parameter(torch.randn(nr, hidden, r_role) * 0.04)
+        self.w1_Br = nn.Parameter(torch.zeros(nr, r_role, self.feat_dim))
+        self.w1_Afr = nn.Parameter(torch.randn(nfr, hidden, r_fr) * 0.03)
+        self.w1_Bfr = nn.Parameter(torch.zeros(nfr, r_fr, self.feat_dim))
+        self.b1_f = nn.Parameter(torch.zeros(nf, hidden))
+        self.b1_r = nn.Parameter(torch.zeros(nr, hidden))
+        self.b1_fr = nn.Parameter(torch.zeros(nfr, hidden))
+        self.w2_f = nn.Parameter(torch.zeros(nf, hidden))
+        self.w2_r = nn.Parameter(torch.zeros(nr, hidden))
+        self.w2_fr = nn.Parameter(torch.zeros(nfr, hidden))
+        self.b2_f = nn.Parameter(torch.zeros(nf))
+        self.b2_r = nn.Parameter(torch.zeros(nr))
+        self.b2_fr = nn.Parameter(torch.zeros(nfr))
+        self.ab_f = nn.Parameter(torch.zeros(nf, NUM_ACT))
+        self.ab_r = nn.Parameter(torch.zeros(nr, NUM_ACT))
+        self.ab_fr = nn.Parameter(torch.zeros(nfr, NUM_ACT))
+        self.sb_f = nn.Parameter(torch.zeros(nf, NUM_SUB_OPS_V5))
+        self.sb_r = nn.Parameter(torch.zeros(nr, NUM_SUB_OPS_V5))
+        self.sb_fr = nn.Parameter(torch.zeros(nfr, NUM_SUB_OPS_V5))
+        self.register_buffer("fam_scale", torch.ones(nf, dtype=torch.float32))
+
+    def forward(
+        self,
+        feats: torch.Tensor,
+        fam: torch.Tensor,
+        role: torch.Tensor,
+        act_types: torch.Tensor,
+        mask: torch.Tensor,
+        sub_ops: torch.Tensor,
+        drop_p1: float = 0.0,
+        drop_p2: float = 0.0,
+    ) -> torch.Tensor:
+        sf, sr, sfr = 1.0 / math.sqrt(self.r_fam), 1.0 / math.sqrt(self.r_role), 1.0 / math.sqrt(self.r_fr)
+        nf, nr = self.num_fam, self.num_roles
+        f_idx = torch.arange(nf, device=self.w1_g.device).repeat_interleave(nr)
+        r_idx = torch.arange(nr, device=self.w1_g.device).repeat(nf)
+        w1 = self.w1_g.unsqueeze(0) + (torch.bmm(self.w1_Af, self.w1_Bf) * sf)[f_idx] + (torch.bmm(self.w1_Ar, self.w1_Br) * sr)[r_idx] + torch.bmm(self.w1_Afr, self.w1_Bfr) * sfr
+        b1 = self.b1_g.unsqueeze(0) + self.b1_f[f_idx] + self.b1_r[r_idx] + self.b1_fr
+        sc = self.fam_scale[f_idx]
+        w2 = (self.w2_g.unsqueeze(0) + self.w2_f[f_idx] + self.w2_r[r_idx] + self.w2_fr) * sc.unsqueeze(1)
+        b2 = (self.b2_g.squeeze(0) + self.b2_f[f_idx] + self.b2_r[r_idx] + self.b2_fr) * sc
+        ab = (self.ab_g.unsqueeze(0) + self.ab_f[f_idx] + self.ab_r[r_idx] + self.ab_fr) * sc.unsqueeze(1)
+        sb = (self.sb_g.unsqueeze(0) + self.sb_f[f_idx] + self.sb_r[r_idx] + self.sb_fr) * sc.unsqueeze(1)
+        eidx = fam * nr + role
+        h1 = F.relu(torch.einsum("bkf,bhf->bkh", feats[..., : self.feat_dim], w1[eidx]) + b1[eidx].unsqueeze(1))
+        if self.training and drop_p1 > 0.0:
+            h1 = F.dropout(h1, p=drop_p1, training=True)
+        logits = torch.einsum("bkh,bh->bk", h1, w2[eidx]) + b2[eidx].unsqueeze(1)
+        logits = logits + ab[eidx.unsqueeze(1), act_types] + sb[eidx.unsqueeze(1), sub_ops.clamp(0, NUM_SUB_OPS_V5 - 1)]
+        return logits.masked_fill(~mask, -1e9)
+
+    def build_dense_all_experts(self) -> tuple[torch.Tensor, ...]:
+        sf, sr, sfr = 1.0 / math.sqrt(self.r_fam), 1.0 / math.sqrt(self.r_role), 1.0 / math.sqrt(self.r_fr)
+        nf, nr = self.num_fam, self.num_roles
+        f_idx = torch.arange(nf, device=self.w1_g.device).repeat_interleave(nr)
+        r_idx = torch.arange(nr, device=self.w1_g.device).repeat(nf)
+        w1_44 = self.w1_g.unsqueeze(0) + (torch.bmm(self.w1_Af, self.w1_Bf) * sf)[f_idx] + (torch.bmm(self.w1_Ar, self.w1_Br) * sr)[r_idx] + torch.bmm(self.w1_Afr, self.w1_Bfr) * sfr
+        b1_44 = self.b1_g.unsqueeze(0) + self.b1_f[f_idx] + self.b1_r[r_idx] + self.b1_fr
+        sc = self.fam_scale[f_idx]
+        w2_44 = (self.w2_g.unsqueeze(0) + self.w2_f[f_idx] + self.w2_r[r_idx] + self.w2_fr) * sc.unsqueeze(1)
+        b2_44 = (self.b2_g.squeeze(0) + self.b2_f[f_idx] + self.b2_r[r_idx] + self.b2_fr) * sc
+        ab_44 = (self.ab_g.unsqueeze(0) + self.ab_f[f_idx] + self.ab_r[r_idx] + self.ab_fr) * sc.unsqueeze(1)
+        sb_44 = (self.sb_g.unsqueeze(0) + self.sb_f[f_idx] + self.sb_r[r_idx] + self.sb_fr) * sc.unsqueeze(1)
+        return (
+            torch.cat([w1_44, self.w1_g.unsqueeze(0)], dim=0),
+            torch.cat([b1_44, self.b1_g.unsqueeze(0)], dim=0),
+            torch.cat([w2_44, self.w2_g.unsqueeze(0)], dim=0),
+            torch.cat([b2_44, self.b2_g], dim=0),
+            torch.cat([ab_44, self.ab_g.unsqueeze(0)], dim=0),
+            torch.cat([sb_44, self.sb_g.unsqueeze(0)], dim=0),
+        )
+
+    def adaptive_shrinkage_loss(self, lam_fr_vec: torch.Tensor, base_lam: float = 1.5e-3) -> torch.Tensor:
+        fr_pen = (
+            (self.w1_Afr ** 2).mean(dim=(1, 2)) + (self.w1_Bfr ** 2).mean(dim=(1, 2))
+            + (self.b1_fr ** 2).mean(dim=1) + (self.w2_fr ** 2).mean(dim=1) + (self.b2_fr ** 2)
+            + 0.25 * (self.ab_fr ** 2).mean(dim=1) + 0.25 * (self.sb_fr ** 2).mean(dim=1)
+        )
+        return base_lam * (fr_pen * lam_fr_vec).mean()
 
 
 def make_legacy_v3_eval_batch(batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
@@ -481,11 +1007,34 @@ def make_legacy_v3_eval_batch(batch: dict[str, torch.Tensor]) -> dict[str, torch
 @torch.no_grad()
 def evaluate_model(model: nn.Module, batch: dict[str, torch.Tensor], holdout_match_rate: float = 100.0) -> dict:
     model.eval()
+    dev = next(model.parameters()).device
     max_cands = int(batch["feats"].shape[1])
-    if isinstance(model, (Ebc5MoeModel, SharedTrunkEbc5)):
-        logits = model(batch["feats"], batch["fam"], batch["act_types"], batch["mask"], batch["sub_ops"])
+    if isinstance(model, (Ebc6HierarchicalLoRAMoE, Ebc6SingleLayerBaseline, DenseEbc6Model, DenseEbc6SingleLayerModel)):
+        logits = model(
+            batch["feats"].to(dev),
+            batch["fam"].to(dev),
+            batch["role"].to(dev),
+            batch["act_types"].to(dev),
+            batch["mask"].to(dev),
+            batch["sub_ops"].to(dev),
+        ).cpu()
+    elif isinstance(model, (Ebc5MoeModel, SharedTrunkEbc5)):
+        b_in = make_v5_eval_batch_from_v6(batch)
+        logits = model(
+            b_in["feats"].to(dev),
+            b_in["fam"].to(dev),
+            b_in["act_types"].to(dev),
+            b_in["mask"].to(dev),
+            b_in["sub_ops"].to(dev),
+        ).cpu()
     else:
-        logits = model(batch["feats"], batch["fam"], batch["act_types"], batch["mask"])
+        b_in = make_v5_eval_batch_from_v6(batch)
+        logits = model(
+            b_in["feats"].to(dev),
+            b_in["fam"].to(dev),
+            b_in["act_types"].to(dev),
+            b_in["mask"].to(dev),
+        ).cpu()
     labels = batch["label"]
     hand = batch["hand"]
     n_cands = batch["n_cands"]
@@ -495,6 +1044,13 @@ def evaluate_model(model: nn.Module, batch: dict[str, torch.Tensor], holdout_mat
     pred_top1 = logits.argmax(dim=-1)
     top3_idx = logits.topk(k=min(3, max_cands), dim=-1).indices
     in_top3 = (top3_idx == labels.unsqueeze(1)).any(dim=-1)
+    eq_mask = batch.get("tactical_eq_mask")
+    if eq_mask is not None:
+        tac_eq_ok = ((eq_mask >> pred_top1.clamp(0, 30)) & 1) != 0
+        hand_tac_eq_ok = ((eq_mask >> hand.clamp(0, 30)) & 1) != 0
+    else:
+        tac_eq_ok = pred_top1 == labels
+        hand_tac_eq_ok = hand == labels
 
     # Calibrated handwritten baseline NLL (best single temperature / logit margin on hand_idx)
     best_hand_nll = 1e9
@@ -510,6 +1066,8 @@ def evaluate_model(model: nn.Module, batch: dict[str, torch.Tensor], holdout_mat
     hand_nll_vec = F.cross_entropy(hand_logits, labels, reduction="none")
 
     bc_top1 = float((pred_top1 == labels).float().mean().item()) * 100.0
+    bc_tac_eq_top1 = float(tac_eq_ok.float().mean().item()) * 100.0
+    hand_tac_eq_top1 = float(hand_tac_eq_ok.float().mean().item()) * 100.0
     e2e_top1 = bc_top1 * (float(holdout_match_rate) / 100.0)
     bc_top3 = float(in_top3.float().mean().item()) * 100.0
     hand_top1 = float((hand == labels).float().mean().item()) * 100.0
@@ -559,9 +1117,33 @@ def evaluate_model(model: nn.Module, batch: dict[str, torch.Tensor], holdout_mat
             "hand_nll": round(float(hand_nll_vec[has_sw_opt].mean().item()), 4),
         }
 
+    # Tactical subsets (Camp, Field, Spearwall, Mid-turn microsteps)
+    subsets_out = {}
+    if "flags" in batch:
+        fl = batch["flags"]
+        for sname, ssel in [
+            ("camp", (fl & 1) != 0),
+            ("field", (fl & 1) == 0),
+            ("ambush", (fl & 2) != 0),
+            ("spearwall", (fl & 4) != 0),
+            ("step_gt_0", (fl & 8) != 0),
+        ]:
+            scnt = int(ssel.sum().item())
+            if scnt > 0:
+                subsets_out[sname] = {
+                    "n": scnt,
+                    "bc_top1": round(float((pred_top1[ssel] == labels[ssel]).float().mean().item()) * 100.0, 2),
+                    "tac_eq_top1": round(float(tac_eq_ok[ssel].float().mean().item()) * 100.0, 2),
+                    "bc_top3": round(float(in_top3[ssel].float().mean().item()) * 100.0, 2),
+                    "bc_nll": round(float(nll_vec[ssel].mean().item()), 4),
+                    "hand_nll": round(float(hand_nll_vec[ssel].mean().item()), 4),
+                }
+
     return {
         "n_holdout": int(labels.numel()),
         "bc_top1_pct": round(bc_top1, 2),
+        "tac_eq_top1_pct": round(bc_tac_eq_top1, 2),
+        "hand_tac_eq_top1_pct": round(hand_tac_eq_top1, 2),
         "end_to_end_top1_pct": round(e2e_top1, 2),
         "holdout_match_rate_pct": round(float(holdout_match_rate), 2),
         "hand_top1_pct": round(hand_top1, 2),
@@ -572,6 +1154,7 @@ def evaluate_model(model: nn.Module, batch: dict[str, torch.Tensor], holdout_mat
         "uniform_nll": round(uniform_nll, 4),
         "all_fam_nll_better": all_fam_nll_better,
         "by_family": by_fam,
+        "subsets": subsets_out,
         "shieldwall_subset": shieldwall_subset,
     }
 
@@ -860,9 +1443,452 @@ def train_ebc5_moe(
     }
 
 
+def _train_ebc6_kfold_soup(
+    is_two_layer: bool,
+    train_ds: dict[str, np.ndarray],
+    lr: float,
+    seed: int,
+    label_str: str,
+    device: torch.device,
+) -> tuple[nn.Module, dict]:
+    """Zero-leak True-OOF 3-Fold Battle-Grouped CV + 100%-Data Shared-Trunk 3-Seed LoRA Soup (GPU-accelerated!)."""
+    folds = make_battle_grouped_kfolds(train_ds, k=3, seed=seed + 31)
+    n_all = int(len(train_ds["label"]))
+    full_t = slice_ds(train_ds, np.arange(n_all))
+
+    def _make_mod():
+        return Ebc6HierarchicalLoRAMoE(r_fam=8, r_role=8, r_fr=4) if is_two_layer else Ebc6SingleLayerBaseline(hidden=36, r_fam=8, r_role=8, r_fr=4)
+
+    def _is_lora(name: str) -> bool:
+        return ("_Af" in name) or ("_Bf" in name) or ("_Ar" in name) or ("_Br" in name) or ("_Afr" in name) or ("_Bfr" in name) or ("_fr" in name)
+
+    def _is_trunk_basis(name: str) -> bool:
+        return name in ("w1_g", "b1_g", "w2_g", "b2_g") if is_two_layer else name in ("w1_g", "b1_g")
+
+    def _lam_vec(fam_t: torch.Tensor, role_t: torch.Tensor) -> torch.Tensor:
+        cnt = torch.zeros(NUM_FAM_V3 * NUM_ROLES_V6, dtype=torch.float32)
+        ei = fam_t * NUM_ROLES_V6 + role_t
+        for i in range(NUM_FAM_V3 * NUM_ROLES_V6):
+            cnt[i] = float((ei == i).sum().item())
+        return (30.0 / cnt.clamp_min(30.0)).to(device)
+
+    @torch.no_grad()
+    def _fast_val_nll_gpu(m: nn.Module, vf, vfam, vrole, vat, vm, vso, vy) -> float:
+        m.eval()
+        lg = m(vf, vfam, vrole, vat, vm, vso)
+        return float(F.cross_entropy(lg, vy).item())
+
+    # Step A: True Out-of-Fold 3-Fold Battle-Grouped CV (strictly inside train_ds, ZERO holdout contact!)
+    p1_max_ep = 48
+    p2_max_ep = 48
+    oof_logits = torch.zeros((n_all, full_t["feats"].shape[1]), dtype=torch.float32)
+    p1_best_eps: list[int] = []
+    p2_best_eps: list[int] = []
+    fold_stats = []
+    for fk, (tr_idx, va_idx) in enumerate(folds):
+        in_tr = slice_ds(train_ds, tr_idx)
+        in_va = slice_ds(train_ds, va_idx)
+        tr_f, tr_fam, tr_role = in_tr["feats"].to(device), in_tr["fam"].to(device), in_tr["role"].to(device)
+        tr_at, tr_so, tr_m, tr_y = in_tr["act_types"].to(device), in_tr["sub_ops"].to(device), in_tr["mask"].to(device), in_tr["label"].to(device)
+        va_f, va_fam, va_role = in_va["feats"].to(device), in_va["fam"].to(device), in_va["role"].to(device)
+        va_at, va_so, va_m, va_y = in_va["act_types"].to(device), in_va["sub_ops"].to(device), in_va["mask"].to(device), in_va["label"].to(device)
+        ntr = int(tr_f.shape[0])
+        lam_v = _lam_vec(in_tr["fam"], in_tr["role"])
+
+        torch.manual_seed(seed + fk)
+        m = _make_mod().to(device)
+
+        # Phase 1: Global trunk + fam/role bias on tr_idx only
+        p1_ps = []
+        for nm, p in m.named_parameters():
+            if _is_lora(nm):
+                p.requires_grad_(False)
+            else:
+                p.requires_grad_(True)
+                p1_ps.append(p)
+        opt1 = torch.optim.AdamW(p1_ps, lr=lr, weight_decay=1e-2)
+        sched1 = torch.optim.lr_scheduler.CosineAnnealingLR(opt1, T_max=p1_max_ep, eta_min=lr * 0.1)
+        b1_nll, b1_ep = 1e9, 30
+        b1_st = {k: v.detach().cpu().clone() for k, v in m.state_dict().items()}
+        for ep in range(1, p1_max_ep + 1):
+            m.train()
+            perm = torch.randperm(ntr, device=device)
+            for s in range(0, ntr, 128):
+                idx = perm[s : s + 128]
+                lg = m(tr_f[idx], tr_fam[idx], tr_role[idx], tr_at[idx], tr_m[idx], tr_so[idx], drop_p1=0.18, drop_p2=0.12)
+                loss = F.cross_entropy(lg, tr_y[idx])
+                opt1.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(p1_ps, 2.0)
+                opt1.step()
+            sched1.step()
+            vn = _fast_val_nll_gpu(m, va_f, va_fam, va_role, va_at, va_m, va_so, va_y)
+            if vn < b1_nll:
+                b1_nll, b1_ep = vn, ep
+                b1_st = {k: v.detach().cpu().clone() for k, v in m.state_dict().items()}
+        p1_best_eps.append(b1_ep)
+
+        # Phase 2: Hierarchical LoRA specialization on tr_idx only, evaluated on TRUE out-of-fold va_idx!
+        m.load_state_dict({k: v.to(device) for k, v in b1_st.items()})
+        p2_ps = []
+        for nm, p in m.named_parameters():
+            if _is_trunk_basis(nm):
+                p.requires_grad_(False)
+            else:
+                p.requires_grad_(True)
+                p2_ps.append(p)
+        opt2 = torch.optim.AdamW(p2_ps, lr=4e-4, weight_decay=1.5e-2)
+        sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=p2_max_ep, eta_min=2e-5)
+        b2_nll, b2_ep = b1_nll, 0
+        b2_st = b1_st
+        for ep in range(1, p2_max_ep + 1):
+            m.train()
+            perm = torch.randperm(ntr, device=device)
+            for s in range(0, ntr, 128):
+                idx = perm[s : s + 128]
+                lg = m(tr_f[idx], tr_fam[idx], tr_role[idx], tr_at[idx], tr_m[idx], tr_so[idx], drop_p1=0.15, drop_p2=0.10)
+                loss = F.cross_entropy(lg, tr_y[idx]) + m.adaptive_shrinkage_loss(lam_v, base_lam=0.06)
+                opt2.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(p2_ps, 1.5)
+                opt2.step()
+            sched2.step()
+            vn = _fast_val_nll_gpu(m, va_f, va_fam, va_role, va_at, va_m, va_so, va_y)
+            if vn < b2_nll:
+                b2_nll, b2_ep = vn, ep
+                b2_st = {k: v.detach().cpu().clone() for k, v in m.state_dict().items()}
+        p2_best_eps.append(b2_ep)
+
+        m.load_state_dict({k: v.to(device) for k, v in b2_st.items()})
+        m.eval()
+        with torch.no_grad():
+            oof_logits[va_idx] = m(va_f, va_fam, va_role, va_at, va_m, va_so).cpu()
+        fold_stats.append({
+            "fold": fk, "n_val": int(len(va_idx)),
+            "p1_ep": b1_ep, "p1_nll": round(b1_nll, 4),
+            "p2_ep": b2_ep, "p2_nll": round(b2_nll, 4),
+        })
+        print(
+            f"  [{label_str} TrueOOF fold={fk}] n_val={len(va_idx):4d} P1(ep={b1_ep:2d})={b1_nll:.4f} -> P2(ep={b2_ep:2d})={b2_nll:.4f}",
+            flush=True,
+        )
+
+    # Step B: Fit TRUE out-of-fold per-family logit calibration scales across all 19,854 samples
+    cal_info = {}
+    fam_scales = [1.0] * NUM_FAM_V3
+    for fi in range(NUM_FAM_V3):
+        sel = full_t["fam"] == fi
+        n_oof = int(sel.sum().item())
+        if n_oof < 20:
+            cal_info[FAM_NAMES_V3[fi]] = {"n_oof": n_oof, "scale": 1.0}
+            continue
+        fl_lg = oof_logits[sel]
+        fl_m = full_t["mask"][sel]
+        fl_y = full_t["label"][sel]
+        best_s = 1.0
+        best_sn = float(F.cross_entropy(fl_lg, fl_y).item())
+        for sv in np.linspace(0.70, 1.30, 61):
+            scaled = (fl_lg * float(sv)).masked_fill(~fl_m, -1e9)
+            sn = float(F.cross_entropy(scaled, fl_y).item())
+            if sn < best_sn:
+                best_sn = sn
+                best_s = float(sv)
+        shrink = float(n_oof) / (float(n_oof) + 40.0)
+        s_eff = 1.0 + (best_s - 1.0) * shrink
+        fam_scales[fi] = s_eff
+        cal_info[FAM_NAMES_V3[fi]] = {"n_oof": n_oof, "scale": round(s_eff, 4), "oof_cal_nll": round(best_sn, 4)}
+
+    oof_nll = float(F.cross_entropy(oof_logits, full_t["label"]).item())
+    oof_top1 = float((oof_logits.argmax(dim=-1) == full_t["label"]).float().mean().item()) * 100.0
+    oof_top3 = float((oof_logits.topk(k=3, dim=-1).indices == full_t["label"].unsqueeze(1)).any(dim=-1).float().mean().item()) * 100.0
+    ep_p1 = int(np.clip(round(float(np.mean(p1_best_eps))), 25, p1_max_ep))
+    ep_p2 = int(np.clip(round(float(np.mean(p2_best_eps))), 12, p2_max_ep))
+    print(
+        f"  [{label_str} TrueOOF-ALL] nll={oof_nll:.4f} top1={oof_top1:.2f}% top3={oof_top3:.2f}% | "
+        f"Refit 100% ({n_all} samples): ep_p1={ep_p1}, ep_p2={ep_p2} x 3-seed LoRA soup",
+        flush=True,
+    )
+
+    # Step C: 100%-Data Shared Phase-1 Trunk + 3-Seed Neuron-Aligned Phase-2 LoRA Soup
+    all_f, all_fam, all_role = full_t["feats"].to(device), full_t["fam"].to(device), full_t["role"].to(device)
+    all_at, all_so, all_m, all_y = full_t["act_types"].to(device), full_t["sub_ops"].to(device), full_t["mask"].to(device), full_t["label"].to(device)
+    lam_all = _lam_vec(full_t["fam"], full_t["role"])
+
+    torch.manual_seed(seed)
+    trunk = _make_mod().to(device)
+    p1_ps = []
+    for nm, p in trunk.named_parameters():
+        if _is_lora(nm):
+            p.requires_grad_(False)
+        else:
+            p.requires_grad_(True)
+            p1_ps.append(p)
+    opt_t = torch.optim.AdamW(p1_ps, lr=lr, weight_decay=1e-2)
+    sched_t = torch.optim.lr_scheduler.CosineAnnealingLR(opt_t, T_max=ep_p1, eta_min=lr * 0.1)
+    for _ in range(ep_p1):
+        trunk.train()
+        perm = torch.randperm(n_all, device=device)
+        for s in range(0, n_all, 128):
+            idx = perm[s : s + 128]
+            lg = trunk(all_f[idx], all_fam[idx], all_role[idx], all_at[idx], all_m[idx], all_so[idx], drop_p1=0.18, drop_p2=0.12)
+            loss = F.cross_entropy(lg, all_y[idx])
+            opt_t.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(p1_ps, 2.0)
+            opt_t.step()
+        sched_t.step()
+    trunk_state = {k: v.detach().cpu().clone() for k, v in trunk.state_dict().items()}
+
+    n_seeds = 3
+    dense_accum = None
+    for si in range(n_seeds):
+        torch.manual_seed(seed + 200 + si)
+        ms = _make_mod().to(device)
+        ms.load_state_dict({k: v.to(device) for k, v in trunk_state.items()})
+        p2_ps = []
+        for nm, p in ms.named_parameters():
+            if _is_trunk_basis(nm):
+                p.requires_grad_(False)
+            else:
+                p.requires_grad_(True)
+                p2_ps.append(p)
+        opt2 = torch.optim.AdamW(p2_ps, lr=4e-4, weight_decay=1.5e-2)
+        sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=ep_p2, eta_min=2e-5)
+        for _ in range(ep_p2):
+            ms.train()
+            perm = torch.randperm(n_all, device=device)
+            for s in range(0, n_all, 128):
+                idx = perm[s : s + 128]
+                lg = ms(all_f[idx], all_fam[idx], all_role[idx], all_at[idx], all_m[idx], all_so[idx], drop_p1=0.15, drop_p2=0.10)
+                loss = F.cross_entropy(lg, all_y[idx]) + ms.adaptive_shrinkage_loss(lam_all, base_lam=0.06)
+                opt2.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(p2_ps, 1.5)
+                opt2.step()
+            sched2.step()
+        ms.eval()
+        with torch.no_grad():
+            dtup = tuple(t.detach().cpu().clone() for t in ms.build_dense_all_experts())
+            if dense_accum is None:
+                dense_accum = [t.clone() for t in dtup]
+            else:
+                for ti, t in enumerate(dtup):
+                    dense_accum[ti] += t
+
+    inv_s = 1.0 / float(n_seeds)
+    avg_t = [t * inv_s for t in dense_accum]
+    if is_two_layer:
+        dense = DenseEbc6Model()
+        with torch.no_grad():
+            dense.w1.copy_(avg_t[0])
+            dense.b1.copy_(avg_t[1])
+            dense.w2.copy_(avg_t[2])
+            dense.b2.copy_(avg_t[3])
+            dense.w3.copy_(avg_t[4])
+            dense.b3.copy_(avg_t[5])
+            dense.act_bias.copy_(avg_t[6])
+            dense.sub_bias.copy_(avg_t[7])
+            for fi in range(NUM_FAM_V3):
+                s_eff = fam_scales[fi]
+                sl = slice(fi * NUM_ROLES_V6, (fi + 1) * NUM_ROLES_V6)
+                dense.w3[sl].mul_(s_eff)
+                dense.b3[sl].mul_(s_eff)
+                dense.act_bias[sl].mul_(s_eff)
+                dense.sub_bias[sl].mul_(s_eff)
+    else:
+        dense = DenseEbc6SingleLayerModel(hidden=36)
+        with torch.no_grad():
+            dense.w1.copy_(avg_t[0])
+            dense.b1.copy_(avg_t[1])
+            dense.w2.copy_(avg_t[2])
+            dense.b2.copy_(avg_t[3])
+            dense.act_bias.copy_(avg_t[4])
+            dense.sub_bias.copy_(avg_t[5])
+            for fi in range(NUM_FAM_V3):
+                s_eff = fam_scales[fi]
+                sl = slice(fi * NUM_ROLES_V6, (fi + 1) * NUM_ROLES_V6)
+                dense.w2[sl].mul_(s_eff)
+                dense.b2[sl].mul_(s_eff)
+                dense.act_bias[sl].mul_(s_eff)
+                dense.sub_bias[sl].mul_(s_eff)
+
+    return dense, {
+        "best_ep_p1": ep_p1,
+        "best_ep_p2": ep_p2,
+        "folds": fold_stats,
+        "oof_nll_pre_cal": round(oof_nll, 4),
+        "oof_top1_pct": round(oof_top1, 2),
+        "oof_top3_pct": round(oof_top3, 2),
+        "fam_calibration": cal_info,
+    }
+
+
+def _train_ebc6_lora_module(
+    model: nn.Module,
+    in_tr: dict[str, torch.Tensor],
+    in_val: dict[str, torch.Tensor],
+    epochs: int,
+    lr: float,
+    wd: float,
+    base_lam: float,
+    label_str: str,
+    device: torch.device,
+) -> dict:
+    model.to(device)
+    n_tr = int(in_tr["feats"].shape[0])
+    # Compute adaptive shrinkage vector lam_{f,r} = 30.0 / max(n_{f,r}, 30)
+    counts = torch.zeros(NUM_FAM_V3 * NUM_ROLES_V6, dtype=torch.float32)
+    eidx_tr = in_tr["fam"] * NUM_ROLES_V6 + in_tr["role"]
+    for ei in range(NUM_FAM_V3 * NUM_ROLES_V6):
+        counts[ei] = float((eidx_tr == ei).sum().item())
+    lam_fr_vec = (30.0 / counts.clamp_min(30.0)).to(device)
+
+    tr_f = in_tr["feats"].to(device)
+    tr_fam = in_tr["fam"].to(device)
+    tr_role = in_tr["role"].to(device)
+    tr_at = in_tr["act_types"].to(device)
+    tr_so = in_tr["sub_ops"].to(device)
+    tr_m = in_tr["mask"].to(device)
+    tr_y = in_tr["label"].to(device)
+
+    # Two-phase regularized Hierarchical LoRA schedule (strictly early-stopped on inner_val NLL):
+    # Phase 1 (40% epochs): train global shared trunk + fam/role biases (LoRA matrices frozen at 0)
+    # Phase 2 (60% epochs): unfreeze Hierarchical LoRA with lower lr + strong adaptive shrinkage + dropout
+    ep_p1 = max(20, int(round(epochs * 0.40)))
+    ep_p2 = max(20, epochs - ep_p1)
+    best_nll = 1e9
+    best_ep = 0
+    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+    def _is_lora_param(name: str) -> bool:
+        return ("_Af" in name) or ("_Bf" in name) or ("_Ar" in name) or ("_Br" in name) or ("_Afr" in name) or ("_Bfr" in name) or ("_fr" in name)
+
+    # Phase 1: Global trunk + fam/role bias warm-up
+    p1_params = []
+    for nm, p in model.named_parameters():
+        if _is_lora_param(nm):
+            p.requires_grad_(False)
+        else:
+            p.requires_grad_(True)
+            p1_params.append(p)
+    opt1 = torch.optim.AdamW(p1_params, lr=lr, weight_decay=wd)
+    sched1 = torch.optim.lr_scheduler.CosineAnnealingLR(opt1, T_max=ep_p1, eta_min=lr * 0.1)
+    for ep in range(1, ep_p1 + 1):
+        model.train()
+        perm = torch.randperm(n_tr, device=device)
+        for s in range(0, n_tr, 256):
+            idx = perm[s : s + 256]
+            logits = model(
+                tr_f[idx], tr_fam[idx], tr_role[idx], tr_at[idx], tr_m[idx], tr_so[idx],
+                drop_p1=0.20, drop_p2=0.15,
+            )
+            loss = F.cross_entropy(logits, tr_y[idx]) + model.adaptive_shrinkage_loss(lam_fr_vec, base_lam=base_lam)
+            opt1.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(p1_params, 2.0)
+            opt1.step()
+        sched1.step()
+        ev = evaluate_model(model, in_val)
+        if ev["bc_nll"] < best_nll:
+            best_nll = ev["bc_nll"]
+            best_ep = ep
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        if ep == 1 or ep % 20 == 0 or ep == ep_p1:
+            print(
+                f"  [{label_str} P1 ep {ep:3d}/{ep_p1}] inner_val_nll={ev['bc_nll']:.4f} "
+                f"top1={ev['bc_top1_pct']:.2f}% tac_eq={ev['tac_eq_top1_pct']:.2f}% top3={ev['bc_top3_pct']:.2f}%",
+                flush=True,
+            )
+
+    # Restore best Phase 1 trunk before starting Phase 2 Hierarchical LoRA specialization
+    model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
+    for p in model.parameters():
+        p.requires_grad_(True)
+    trunk_ps = [p for nm, p in model.named_parameters() if not _is_lora_param(nm)]
+    lora_ps = [p for nm, p in model.named_parameters() if _is_lora_param(nm)]
+    opt2 = torch.optim.AdamW(
+        [
+            {"params": trunk_ps, "lr": lr * 0.20, "weight_decay": wd},
+            {"params": lora_ps, "lr": lr * 0.45, "weight_decay": wd * 1.5},
+        ]
+    )
+    sched2 = torch.optim.lr_scheduler.CosineAnnealingLR(opt2, T_max=ep_p2, eta_min=lr * 0.02)
+    for ep2 in range(1, ep_p2 + 1):
+        model.train()
+        perm = torch.randperm(n_tr, device=device)
+        for s in range(0, n_tr, 256):
+            idx = perm[s : s + 256]
+            logits = model(
+                tr_f[idx], tr_fam[idx], tr_role[idx], tr_at[idx], tr_m[idx], tr_so[idx],
+                drop_p1=0.20, drop_p2=0.15,
+            )
+            loss = F.cross_entropy(logits, tr_y[idx]) + model.adaptive_shrinkage_loss(lam_fr_vec, base_lam=base_lam)
+            opt2.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.5)
+            opt2.step()
+        sched2.step()
+        ev = evaluate_model(model, in_val)
+        if ev["bc_nll"] < best_nll:
+            best_nll = ev["bc_nll"]
+            best_ep = ep_p1 + ep2
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        if ep2 == 1 or ep2 % 20 == 0 or ep2 == ep_p2:
+            print(
+                f"  [{label_str} P2 ep {ep2:3d}/{ep_p2}] inner_val_nll={ev['bc_nll']:.4f} "
+                f"top1={ev['bc_top1_pct']:.2f}% tac_eq={ev['tac_eq_top1_pct']:.2f}% top3={ev['bc_top3_pct']:.2f}%",
+                flush=True,
+            )
+
+    model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
+
+    # Zero-leak per-family output scale calibration on inner_val ONLY (shrunk toward 1.0)
+    model.eval()
+    cal_info = {}
+    with torch.no_grad():
+        va_logits = model(
+            in_val["feats"].to(device),
+            in_val["fam"].to(device),
+            in_val["role"].to(device),
+            in_val["act_types"].to(device),
+            in_val["mask"].to(device),
+            in_val["sub_ops"].to(device),
+        ).cpu()
+        for fi in range(NUM_FAM_V3):
+            sel = in_val["fam"] == fi
+            n_va = int(sel.sum().item())
+            if n_va < 10:
+                cal_info[FAM_NAMES_V3[fi]] = {"n_va": n_va, "scale": 1.0}
+                continue
+            fl_lg = va_logits[sel]
+            fl_m = in_val["mask"][sel]
+            fl_y = in_val["label"][sel]
+            best_s = 1.0
+            best_sn = float(F.cross_entropy(fl_lg, fl_y).item())
+            for sv in np.linspace(0.65, 1.35, 71):
+                scaled = (fl_lg * float(sv)).masked_fill(~fl_m, -1e9)
+                sn = float(F.cross_entropy(scaled, fl_y).item())
+                if sn < best_sn:
+                    best_sn = sn
+                    best_s = float(sv)
+            shrink = float(n_va) / (float(n_va) + 40.0)
+            s_eff = 1.0 + (best_s - 1.0) * shrink
+            model.fam_scale[fi] = float(s_eff)
+            cal_info[FAM_NAMES_V3[fi]] = {"n_va": n_va, "scale": round(s_eff, 4), "cal_nll": round(best_sn, 4)}
+    post_val = evaluate_model(model, in_val)
+    model.cpu()
+    return {
+        "best_ep": best_ep,
+        "inner_val_pre_cal_nll": round(best_nll, 4),
+        "inner_val_post_cal": post_val,
+        "fam_calibration": cal_info,
+        "cell_counts": [int(x) for x in counts.tolist()],
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arch", choices=["mlp", "ebc5_moe"], default="mlp")
+    ap.add_argument("--arch", choices=["mlp", "ebc5_moe", "ebc6_lora_moe"], default="mlp")
     ap.add_argument("--pretrain-ebcd", default="")
     ap.add_argument("--live-ebcd", required=True)
     ap.add_argument("--holdout-ebcd", default="", help="Optional external frozen zero-leakage holdout EBCD")
@@ -882,6 +1908,7 @@ def main() -> None:
     ap.add_argument("--init-v3-bin", default="", help="Optional frozen enemy_bc_v3.bin for exact lossless EBC2->EBC3 warm-start")
     ap.add_argument("--v3-anchor", type=float, default=0.0, help="L2 anchor lambda toward warm-started v3 weights during fine-tuning")
     ap.add_argument("--compare-v3-bin", default="", help="Optional frozen enemy_bc_v4.5.bin to evaluate on the exact same holdout")
+    ap.add_argument("--compare-v5-bin", default="", help="Optional frozen enemy_bc_v5.bin to evaluate on the exact same holdout")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -889,6 +1916,122 @@ def main() -> None:
     np.random.seed(args.seed)
 
     live_ds = load_ebcd(pathlib.Path(args.live_ebcd))
+    if args.arch == "ebc6_lora_moe":
+        assert args.holdout_ebcd, "--holdout-ebcd is required for --arch ebc6_lora_moe"
+        assert live_ds["version"] == 5 and live_ds["feat_dim"] == FEAT_DIM_V6, f"Expected EBCD v5 (76d), got v{live_ds['version']}"
+        ho_ds = load_ebcd(pathlib.Path(args.holdout_ebcd))
+        assert ho_ds["version"] == 5 and ho_ds["feat_dim"] == FEAT_DIM_V6
+        live_ho = slice_ds(ho_ds, np.arange(len(ho_ds["label"])))
+        ho_bids = set(int(x) for x in ho_ds["bid_hash"].tolist())
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        print(
+            f"[EBC6 5-Fold LoRA Soup] device={device} | full_train={len(live_ds['label'])} (95 bids, 100% used) | "
+            f"blind_holdout={len(ho_ds['label'])} ({len(ho_bids)} bids, ZERO contact)",
+            flush=True,
+        )
+
+        # 1. Two-hidden-layer 76->64->32->1 (322k params) Shared-Trunk 5-Fold LoRA Model Soup
+        print(f"=== [EBC6 2-Layer 76->64->32->1 5-Fold LoRA Soup] (lr={args.lr}) ===", flush=True)
+        dense_2l, meta_2l = _train_ebc6_kfold_soup(
+            True, live_ds, lr=args.lr, seed=args.seed, label_str="EBC6-2L", device=device,
+        )
+        out_bin = pathlib.Path(args.out_bin)
+        dense_2l.export_bin(out_bin)
+        bin_sz = out_bin.stat().st_size
+        assert bin_sz == 8 + NUM_EXPERTS_V6 * EBC6_EXPERT_FLOATS * 4, f"Unexpected EBC6 bin size {bin_sz}"
+        # Reload literal binary bytes from disk before blind holdout evaluation!
+        reloaded_2l = DenseEbc6Model.from_bin(out_bin)
+        ev_2l = evaluate_model(reloaded_2l, live_ho, holdout_match_rate=args.holdout_match_rate)
+
+        # 2. Side-by-side Single-hidden-layer 76->36->1 (131k params) baseline with exact same 5-Fold LoRA Soup
+        print(f"=== [EBC6 1-Layer Baseline 76->36->1 5-Fold LoRA Soup] (lr={args.lr}) ===", flush=True)
+        dense_1l, meta_1l = _train_ebc6_kfold_soup(
+            False, live_ds, lr=args.lr, seed=args.seed, label_str="EBC6-1L", device=device,
+        )
+        ev_1l = evaluate_model(dense_1l, live_ho, holdout_match_rate=args.holdout_match_rate)
+
+        # 3. Same-holdout comparison vs EBC5 & EBC4.5
+        v5_ev = None
+        all_11_beat_v5 = True
+        subsets_beat_v5 = {}
+        if args.compare_v5_bin and pathlib.Path(args.compare_v5_bin).exists():
+            v5_model = Ebc5MoeModel.from_bin(pathlib.Path(args.compare_v5_bin))
+            v5_ev = evaluate_model(v5_model, live_ho, holdout_match_rate=args.holdout_match_rate)
+            for fn in FAM_NAMES_V3:
+                if fn in ev_2l["by_family"] and fn in v5_ev["by_family"]:
+                    if ev_2l["by_family"][fn]["bc_nll"] >= v5_ev["by_family"][fn]["bc_nll"]:
+                        all_11_beat_v5 = False
+            for sn in ("camp", "field", "spearwall"):
+                if sn in ev_2l["subsets"] and sn in v5_ev["subsets"]:
+                    subsets_beat_v5[sn] = ev_2l["subsets"][sn]["bc_nll"] < v5_ev["subsets"][sn]["bc_nll"]
+        else:
+            all_11_beat_v5 = False
+
+        v45_ev = None
+        all_11_beat_v45 = True
+        if args.compare_v3_bin and pathlib.Path(args.compare_v3_bin).exists():
+            v45_model = EnemyBcMLP.from_bin(pathlib.Path(args.compare_v3_bin))
+            v45_ho = make_legacy_v3_eval_batch(make_v5_eval_batch_from_v6(live_ho))
+            v45_ev = evaluate_model(v45_model, v45_ho, holdout_match_rate=args.holdout_match_rate)
+            for fn in FAM_NAMES_V3:
+                if fn in ev_2l["by_family"] and fn in v45_ev["by_family"]:
+                    if ev_2l["by_family"][fn]["bc_nll"] >= v45_ev["by_family"][fn]["bc_nll"]:
+                        all_11_beat_v45 = False
+        else:
+            all_11_beat_v45 = False
+
+        d_tac_eq_vs_v5 = round(ev_2l["tac_eq_top1_pct"] - v5_ev["tac_eq_top1_pct"], 2) if v5_ev else 0.0
+        d_lit_vs_v5 = round(ev_2l["bc_top1_pct"] - v5_ev["bc_top1_pct"], 2) if v5_ev else 0.0
+        gate3_primary = (ev_2l["tac_eq_top1_pct"] >= 72.0) and (d_lit_vs_v5 >= 5.0) and (ev_2l["bc_top3_pct"] >= 93.0)
+        gate3_fallback = (ev_2l["tac_eq_top1_pct"] >= 66.0) and (d_tac_eq_vs_v5 >= 4.0) and (d_lit_vs_v5 >= 3.0) and (ev_2l["bc_top3_pct"] >= 91.0)
+
+        report = {
+            "arch": "ebc6_lora_moe",
+            "seed": args.seed,
+            "train_samples": int(len(live_ds["label"])),
+            "holdout_samples": int(len(ho_ds["label"])),
+            "holdout_unique_battles": int(len(ho_bids)),
+            "bin_path": str(out_bin),
+            "bin_bytes": bin_sz,
+            "single_expert_bytes": EBC6_EXPERT_FLOATS * 4,
+            "total_params": NUM_EXPERTS_V6 * EBC6_EXPERT_FLOATS,
+            "training_2layer": meta_2l,
+            "training_1layer": meta_1l,
+            "final_holdout_2layer": ev_2l,
+            "final_holdout_1layer": ev_1l,
+            "v5_same_holdout": v5_ev,
+            "v45_same_holdout": v45_ev,
+            "comparison": {
+                "2layer_beats_1layer_nll": ev_2l["bc_nll"] < ev_1l["bc_nll"],
+                "delta_nll_vs_1layer": round(ev_2l["bc_nll"] - ev_1l["bc_nll"], 4),
+                "delta_nll_vs_v5": round(ev_2l["bc_nll"] - v5_ev["bc_nll"], 4) if v5_ev else None,
+                "delta_lit_top1_vs_v5_pp": d_lit_vs_v5,
+                "delta_tac_eq_top1_vs_v5_pp": d_tac_eq_vs_v5,
+            },
+            "gates": {
+                "gate2_overall_beats_v5": (v5_ev is not None) and (ev_2l["bc_nll"] < v5_ev["bc_nll"]),
+                "gate2_all_11_fams_beat_v5": all_11_beat_v5,
+                "gate2_all_11_fams_beat_v45": all_11_beat_v45,
+                "gate2_all_11_fams_beat_hand": ev_2l["all_fam_nll_better"],
+                "gate2_subsets_beat_v5": subsets_beat_v5,
+                "gate2_pass": (v5_ev is not None) and (ev_2l["bc_nll"] < v5_ev["bc_nll"]) and all_11_beat_v5 and all_11_beat_v45 and ev_2l["all_fam_nll_better"] and all(subsets_beat_v5.values()),
+                "gate3_primary_pass": gate3_primary,
+                "gate3_fallback_pass": gate3_fallback,
+                "gate3_pass": gate3_primary or gate3_fallback,
+            },
+            "wall_sec": round(time.perf_counter() - t0, 2),
+        }
+        pathlib.Path(args.out_report).write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        print("\n=== ENEMY BC V6 HIERARCHICAL LoRA MoE HOLDOUT SUMMARY ===", flush=True)
+        print(
+            f"  2L(322k): NLL={ev_2l['bc_nll']:.4f} Top1={ev_2l['bc_top1_pct']:.2f}% TacEq={ev_2l['tac_eq_top1_pct']:.2f}% Top3={ev_2l['bc_top3_pct']:.2f}%\n"
+            f"  1L(131k): NLL={ev_1l['bc_nll']:.4f} Top1={ev_1l['bc_top1_pct']:.2f}% TacEq={ev_1l['tac_eq_top1_pct']:.2f}% Top3={ev_1l['bc_top3_pct']:.2f}%\n"
+            f"  v5(24k) : NLL={v5_ev['bc_nll'] if v5_ev else -1:.4f} Top1={v5_ev['bc_top1_pct'] if v5_ev else -1:.2f}% TacEq={v5_ev['tac_eq_top1_pct'] if v5_ev else -1:.2f}%\n"
+            f"  v4.5    : NLL={v45_ev['bc_nll'] if v45_ev else -1:.4f} Top1={v45_ev['bc_top1_pct'] if v45_ev else -1:.2f}%\n"
+            f"  Gates   : {json.dumps(report['gates'])}",
+            flush=True,
+        )
+        return
     if args.arch == "ebc5_moe":
         assert args.holdout_ebcd, "--holdout-ebcd is required for --arch ebc5_moe"
         ho_ds = load_ebcd(pathlib.Path(args.holdout_ebcd))

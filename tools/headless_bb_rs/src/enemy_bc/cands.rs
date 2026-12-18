@@ -25,7 +25,12 @@ fn push_ebc_dedup_cap(buf: &mut [EnemyBcCand; MAX_EBC_CANDS], n: &mut usize, cap
 
 /// Generate up to `MAX_EBC_CANDS = 24` legal, diverse tactical actions for enemy `uid` (EBC5 macro space, zero heap!).
 pub fn generate_enemy_bc_cands(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand; MAX_EBC_CANDS], usize) {
-    generate_enemy_bc_cands_ext(b, uid, true)
+    generate_enemy_bc_cands_mode(b, uid, 1)
+}
+
+/// Generate up to `MAX_EBC_CANDS = 24` legal microstep candidates for Gen 91 `EBC6` (zero heap!).
+pub fn generate_enemy_bc_cands_v6(b: &FlatBattleState, uid: usize) -> ([EnemyBcCand; MAX_EBC_CANDS], usize) {
+    generate_enemy_bc_cands_mode(b, uid, 2)
 }
 
 /// Generate legal enemy candidates (`cap = 24` with EBC5 turn macros when `enable_v5_macros`, or legacy `cap = 16` for EBC1/2/3).
@@ -34,7 +39,19 @@ pub fn generate_enemy_bc_cands_ext(
     uid: usize,
     enable_v5_macros: bool,
 ) -> ([EnemyBcCand; MAX_EBC_CANDS], usize) {
-    let cap = if enable_v5_macros { MAX_EBC_CANDS } else { 16 };
+    generate_enemy_bc_cands_mode(b, uid, if enable_v5_macros { 1 } else { 0 })
+}
+
+/// Unified zero-heap enemy candidate generator (`mode`: 0=legacy EBC1..3, 1=EBC5 macros, 2=EBC6 microsteps).
+pub fn generate_enemy_bc_cands_mode(
+    b: &FlatBattleState,
+    uid: usize,
+    mode: u8,
+) -> ([EnemyBcCand; MAX_EBC_CANDS], usize) {
+    let enable_v5_macros = mode >= 1;
+    let is_v6 = mode >= 2;
+    // Reserve 1 slot for guaranteed Wait/Pass fallback in v6 mode so it is never evicted at cap=24.
+    let cap = if is_v6 { MAX_EBC_CANDS - 1 } else if enable_v5_macros { MAX_EBC_CANDS } else { 16 };
     let push_ebc_dedup = |buf: &mut [EnemyBcCand; MAX_EBC_CANDS], n: &mut usize, c: EnemyBcCand| {
         push_ebc_dedup_cap(buf, n, cap, c);
     };
@@ -360,6 +377,8 @@ pub fn generate_enemy_bc_cands_ext(
         let (_, chg_rmax) = a.slot_range(SSID_CHARGE, 1, 2);
         let cmax = if enable_v5_macros { chg_rmax.clamp(2, 5) } else { chg_rmax.clamp(2, 3) };
         if a.ap >= chg_ap && (!a.uses_fatigue() || a.fat + chg_fat <= a.fat_max) {
+            let max_chg_cands = if is_v6 { 2usize } else { 1usize };
+            let mut chg_emitted = 0usize;
             'chg: for &fi in &foes[..nf] {
                 let ft = b.actors[fi].tile;
                 let df = b.map.tile_dist(a.tile, ft);
@@ -376,7 +395,11 @@ pub fn generate_enemy_bc_cands_ext(
                                     act_type: EACT_CHARGE_OR_LB, sub_op: ESUB_CHARGE, dest_tile: nb, target_uid: fi as i16,
                                     ap_cost: chg_ap as i8, fat_cost: chg_fat as i8, aux_tile: -1,
                                 });
-                                break 'chg;
+                                chg_emitted += 1;
+                                if chg_emitted >= max_chg_cands {
+                                    break 'chg;
+                                }
+                                break;
                             }
                         }
                     }
@@ -1159,17 +1182,21 @@ pub fn generate_enemy_bc_cands_ext(
             });
         }
     }
-    if (a.skills & SK_GOBLIN_WHIP) != 0 && a.ap >= 3 {
-        for dir in 0..6 {
-            let nb = b.map.neighbors[a.tile as usize][dir];
-            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                let au = b.occ_actor[nb as usize] as usize;
-                if b.actors[au].alive() && b.actors[au].side == side && b.actors[au].morale < MORALE_CONFIDENT {
-                    push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                        act_type: EACT_MORALE_CASTER, sub_op: ESUB_GOBLIN_WHIP, dest_tile: a.tile, target_uid: au as i16,
-                        ap_cost: 3, fat_cost: 0, aux_tile: -1,
-                    });
-                    break;
+    if ((a.skills & SK_GOBLIN_WHIP) != 0 || (is_v6 && a.has_skill_slot(SSID_GOBLIN_WHIP))) && a.ap >= 3 {
+        let (gw_ap, gw_fat) = a.slot_ap_fat(SSID_GOBLIN_WHIP, 3, 0);
+        let (_, gw_rmax) = if is_v6 { a.slot_range(SSID_GOBLIN_WHIP, 1, 4) } else { (1, 1) };
+        if a.ap >= gw_ap && (!a.uses_fatigue() || a.fat + gw_fat <= a.fat_max) {
+            for i in 0..b.n_actors {
+                let al = &b.actors[i];
+                if i != uid && al.alive() && al.side == side && al.tile >= 0 && al.morale < MORALE_CONFIDENT {
+                    let d = b.map.tile_dist(a.tile, al.tile);
+                    if (1..=gw_rmax).contains(&d) {
+                        push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                            act_type: EACT_MORALE_CASTER, sub_op: ESUB_GOBLIN_WHIP, dest_tile: a.tile, target_uid: i as i16,
+                            ap_cost: gw_ap as i8, fat_cost: gw_fat as i8, aux_tile: -1,
+                        });
+                        break;
+                    }
                 }
             }
         }
@@ -1235,7 +1262,7 @@ pub fn generate_enemy_bc_cands_ext(
         }
     }
 
-    // 4. Primary Attack in place (up to 2 best targets: highest kill/damage & nearest/softest)
+    // 4. Primary Attack in place (v5 & v6: top 2 diverse targets; v6 scores with vanilla Shieldwall/Riposte/Indomitable avoidance)
     let pri = AttackProfile::primary_of(&a);
     let can_pri = (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
@@ -1256,7 +1283,12 @@ pub fn generate_enemy_bc_cands_ext(
             let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
             if ehp <= 0.0 && earm <= 0.0 { continue; }
             let kill_b = if ehp >= fe.hp as f32 { 60.0 } else { 0.0 };
-            let sc = ehp * 1.4 + earm * 0.45 + kill_b + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 };
+            let mut sc = ehp * 1.4 + earm * 0.45 + kill_b + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 };
+            if is_v6 {
+                if (fe.effects & EFF_SHIELDWALL) != 0 { sc *= 0.72; }
+                if (fe.effects & EFF_RIPOSTE) != 0 && !pri.is_ranged { sc *= 0.55; }
+                if (fe.effects & EFF_INDOMITABLE) != 0 { sc *= 0.58; }
+            }
             if sc > best_s1 {
                 best_s2 = best_s1; best_t2 = best_t1;
                 best_s1 = sc; best_t1 = fi as i16;
@@ -1422,8 +1454,8 @@ pub fn generate_enemy_bc_cands_ext(
         }
     }
 
-    // 5c. Gen 90 EBC5 ②: Bag Swap + Throw / Net / Bomb / Whip Disarm Macros (bitmask-gated, zero heap)
-    if enable_v5_macros && (a.n_bag_weapons > 0 || a.bag_bomb_mask != 0 || (a.flags & (FL_BAG_NET | FL_BAG_WHIP)) != 0) {
+    // 5c. Gen 90 EBC5 ②: Bag Swap + Throw / Net / Bomb / Whip Disarm Macros (v5 only; v6 captures atomic post-swap microsteps directly)
+    if enable_v5_macros && !is_v6 && (a.n_bag_weapons > 0 || a.bag_bomb_mask != 0 || (a.flags & (FL_BAG_NET | FL_BAG_WHIP)) != 0) {
         let swap_ap: i16 = quick_hands_swap_ap(&a, false, false);
         if (a.flags & FL_BAG_NET) != 0 && a.ap >= swap_ap + 4 && (!a.uses_fatigue() || a.fat + 15 <= a.fat_max) {
             let mut best_t = -1i16;
@@ -1622,8 +1654,8 @@ pub fn generate_enemy_bc_cands_ext(
     }
     }
 
-    // 5e. Gen 90 EBC5 ③: Ranged & Goblin Turn-Level Combos (`Reload -> Shoot` & `Attack -> Retreat`)
-    if enable_v5_macros
+    // 5e. Gen 90 EBC5 ③: Ranged & Goblin Turn-Level Combos (`Reload -> Shoot` & `Attack -> Retreat`, v5 whole-turn only!)
+    if enable_v5_macros && !is_v6
         && ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
         && (a.flags & FL_IS_LOADED) == 0
         && a.ammo > 0
@@ -1654,7 +1686,7 @@ pub fn generate_enemy_bc_cands_ext(
             }
         }
     }
-    if enable_v5_macros && pri.is_ranged && has_usable_ammo(&a) && my_zoc == 0 && !a.is_rooted() && a.ap >= pri.ap_cost + 2 && min_ed <= 6 {
+    if enable_v5_macros && !is_v6 && pri.is_ranged && has_usable_ammo(&a) && my_zoc == 0 && !a.is_rooted() && a.ap >= pri.ap_cost + 2 && min_ed <= 6 {
         let mut best_shot_t = -1i16;
         let mut best_shot_sc = -1e9f32;
         for &fi in &foes[..nf] {
@@ -1960,16 +1992,56 @@ pub fn generate_enemy_bc_cands_ext(
             }
         }
 
-        // 6a-2. Gen 90 EBC5 ⑤: Lean Single-Walk Mid-Range Flank (1 Advance + <=1 Flank + <=1 Retreat)
+        // 6a-2. Gen 90/91 Wide Flank & Camp Cover / Short-Step Microsteps
         let mut wide_flank_t = -1i16;
         let mut wide_flank_ap = 0i16;
         let mut wide_flank_fat = 0i16;
+        let mut wide_flank2_t = -1i16;
+        let mut wide_flank2_ap = 0i16;
+        let mut wide_flank2_fat = 0i16;
+        let mut short_step_t = -1i16;
+        let mut short_step_ap = 0i16;
+        let mut short_step_fat = 0i16;
+        let mut camp_cover_t = -1i16;
+        let mut camp_cover_ap = 0i16;
+        let mut camp_cover_fat = 0i16;
+        if is_v6 {
+            let mut best_short_sc = -1e9f32;
+            let mut best_camp_sc = -1e9f32;
+            for ci in 0..n_ct {
+                let t = cand_tiles[ci];
+                let dm = b.map.tile_dist(a.tile, t);
+                let elev = b.map.levels[t as usize] as f32;
+                let fc = if (t as usize) < b.map.fort_choke_cover.len() { b.map.fort_choke_cover[t as usize] } else { 0.0 };
+                let dz = zoc_count_at(b, t, side) as f32;
+                let dn = b.map.tile_dist(t, nearest_foe_tile);
+                if dm <= 2 {
+                    let spw_p = if has_hostile_spw { (crate::policy::adj_hostile_spearwall_count(b, t, side) as f32) * 45.0 } else { 0.0 };
+                    let s_sc = ((min_ed - dn) as f32) * 14.0 + elev * 10.0 + fc * 18.0 - dz * 6.0 - spw_p;
+                    if s_sc > best_short_sc {
+                        best_short_sc = s_sc;
+                        short_step_t = t;
+                        short_step_ap = cand_aps[ci];
+                        short_step_fat = cand_fats[ci];
+                    }
+                }
+                if (b.is_camp || fc >= 0.40) && (fc >= 0.35 || elev > b.map.levels[a.tile as usize] as f32) {
+                    let c_sc = fc * 45.0 + elev * 18.0 - dz * 12.0 - ((dn - 3).abs() as f32) * 3.0;
+                    if c_sc > best_camp_sc {
+                        best_camp_sc = c_sc;
+                        camp_cover_t = t;
+                        camp_cover_ap = cand_aps[ci];
+                        camp_cover_fat = cand_fats[ci];
+                    }
+                }
+            }
+        }
         let max_walk_steps = if enable_v5_macros { ((a.ap / 2) as usize).clamp(2, 6) } else { 4 };
         let is_beast_flank = (a.flags & FL_BEAST) != 0;
         if enable_v5_macros
             && a.ap >= 4
             && nf > 0
-            && ((is_beast_flank && (2..=8).contains(&min_ed)) || (3..=7).contains(&min_ed))
+            && (is_v6 || (is_beast_flank && (2..=8).contains(&min_ed)) || (3..=7).contains(&min_ed))
             && !a.is_ranged()
             && (a.flags & FL_HVT_CASTER) == 0
         {
@@ -1993,7 +2065,7 @@ pub fn generate_enemy_bc_cands_ext(
                 let ay = b.map.pos_y[a.tile as usize] as f32;
                 let vx = fx - ax;
                 let vy = fy - ay;
-                let flank_steps = max_walk_steps.min(5);
+                let flank_steps = max_walk_steps.min(if is_v6 { 6 } else { 5 });
                 let primary_sign = if (uid & 1) == 0 { 1.0f32 } else { -1.0f32 };
                 for &side_sign in &[primary_sign, -primary_sign] {
                     let mut cur = a.tile;
@@ -2020,7 +2092,12 @@ pub fn generate_enemy_bc_cands_ext(
                             let ny = b.map.pos_y[nb as usize] as f32;
                             let cross = vx * (ny - ay) - vy * (nx - ax);
                             let side_b = (cross * side_sign).clamp(-8.0, 8.0) * 1.6;
-                            let sc = (cur_df - df) as f32 * 12.0 + side_b - (nz as f32) * 12.0 + (b.map.levels[nb as usize] as f32) * 4.0 - (sa as f32) * 1.0;
+                            let spw_p = if is_v6 && has_hostile_spw {
+                                (crate::policy::adj_hostile_spearwall_count(b, nb, side) as f32) * 35.0
+                            } else {
+                                0.0
+                            };
+                            let sc = (cur_df - df) as f32 * 12.0 + side_b - (nz as f32) * 12.0 - spw_p + (b.map.levels[nb as usize] as f32) * 4.0 - (sa as f32) * 1.0;
                             if sc > nxt_sc {
                                 nxt_sc = sc;
                                 nxt = nb;
@@ -2035,10 +2112,18 @@ pub fn generate_enemy_bc_cands_ext(
                         fat_u += nxt_fat;
                     }
                     if cur != a.tile {
-                        wide_flank_t = cur;
-                        wide_flank_ap = ap_u;
-                        wide_flank_fat = fat_u;
-                        break;
+                        if wide_flank_t < 0 {
+                            wide_flank_t = cur;
+                            wide_flank_ap = ap_u;
+                            wide_flank_fat = fat_u;
+                            if !is_v6 {
+                                break;
+                            }
+                        } else if cur != wide_flank_t {
+                            wide_flank2_t = cur;
+                            wide_flank2_ap = ap_u;
+                            wide_flank2_fat = fat_u;
+                        }
                     }
                 }
             }
@@ -2049,7 +2134,8 @@ pub fn generate_enemy_bc_cands_ext(
         let is_ammo_ranged_or_caster = (a.is_ranged() && has_usable_ammo(&a)) || is_caster_or_ghost;
         let allow_adv_walk = !enable_v5_macros
             || !is_ammo_ranged_or_caster
-            || min_ed > (pri.max_r.max(5) as i32);
+            || min_ed > (pri.max_r.max(5) as i32)
+            || (is_v6 && min_ed >= 3);
         let adv_stop_d = if enable_v5_macros && is_ammo_ranged_or_caster {
             pri.max_r.max(4) as i32
         } else {
@@ -2126,7 +2212,8 @@ pub fn generate_enemy_bc_cands_ext(
                 && (b.actors[j].flags & FL_HVT_CASTER) == 0 && (b.actors[j].flags2 & FL2_IS_ENEMY_GHOST) == 0
         });
         let allow_kite = a.hp_pct() < 0.55 || a.morale <= MORALE_BREAKING
-            || ((a.is_ranged() || is_caster_or_ghost) && (has_melee_allies || b.round <= 18));
+            || ((a.is_ranged() || is_caster_or_ghost) && (has_melee_allies || b.round <= 18))
+            || (is_v6 && (b.is_camp || a.hp_pct() < 0.78));
         if allow_kite {
             let mut cur = a.tile;
             let mut prev_r = -1i16;
@@ -2199,26 +2286,29 @@ pub fn generate_enemy_bc_cands_ext(
             }
         }
 
-        if best_sa_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_STEP_AND_ATTACK, sub_op: ESUB_NONE, dest_tile: best_sa_t, target_uid: best_sa_tgt,
-                ap_cost: best_sa_ap, fat_cost: best_sa_fat, aux_tile: -1,
-            });
-        }
-        if best_srel_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_HANDGONNE_MORTAR, sub_op: ESUB_STEP_AND_RELOAD, dest_tile: best_srel_t, target_uid: -1,
-                ap_cost: best_srel_ap, fat_cost: best_srel_fat, aux_tile: -1,
-            });
-        }
-        if best_ssw_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_STEP_AND_SHIELDWALL, sub_op: ESUB_NONE, dest_tile: best_ssw_t, target_uid: -1,
-                ap_cost: best_ssw_ap, fat_cost: best_ssw_fat, aux_tile: -1,
-            });
+        if !is_v6 {
+            if best_sa_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_STEP_AND_ATTACK, sub_op: ESUB_NONE, dest_tile: best_sa_t, target_uid: best_sa_tgt,
+                    ap_cost: best_sa_ap, fat_cost: best_sa_fat, aux_tile: -1,
+                });
+            }
+            if best_srel_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_HANDGONNE_MORTAR, sub_op: ESUB_STEP_AND_RELOAD, dest_tile: best_srel_t, target_uid: -1,
+                    ap_cost: best_srel_ap, fat_cost: best_srel_fat, aux_tile: -1,
+                });
+            }
+            if best_ssw_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_STEP_AND_SHIELDWALL, sub_op: ESUB_NONE, dest_tile: best_ssw_t, target_uid: -1,
+                    ap_cost: best_ssw_ap, fat_cost: best_ssw_fat, aux_tile: -1,
+                });
+            }
         }
         let mut skel_emitted_as_ssw = false;
-        if skel_form_t >= 0
+        if !is_v6
+            && skel_form_t >= 0
             && a.has_shield()
             && can_sw
             && skel_form_ap + sw_ap <= a.ap
@@ -2230,48 +2320,99 @@ pub fn generate_enemy_bc_cands_ext(
             });
             skel_emitted_as_ssw = true;
         }
-        // Lean pure movement: 1 Advance (pushed first) + <=1 distinct Flank + <=1 Retreat
-        if best_adv_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_MOVE_ADVANCE, sub_op: ESUB_NONE, dest_tile: best_adv_t, target_uid: nearest_foe as i16,
-                ap_cost: best_adv_ap.min(120) as i8, fat_cost: best_adv_fat.min(120) as i8, aux_tile: -1,
-            });
-        }
-        let (flank_t, flank_ap, flank_fat) = if enable_v5_macros {
-            if skel_form_t >= 0 && !skel_emitted_as_ssw && skel_form_t != best_adv_t {
+        // Pure movement pool:
+        // - v5: lean (1 Adv + <=1 Flank + <=1 Ret)
+        // - v6: spatially separated (tile_dist >= 2) canonical <=3 pure moves (Advance + 1 distinct Flank/CampCover + Retreat)
+        if is_v6 {
+            let (adv_t, adv_ap, adv_fat) = if best_adv_t >= 0 {
+                (best_adv_t, best_adv_ap, best_adv_fat)
+            } else if best_sa_t >= 0 {
+                (best_sa_t, (best_sa_ap as i16 - pri.ap_cost).max(2), (best_sa_fat as i16 - pri.fat_cost).max(0))
+            } else {
+                (short_step_t, short_step_ap, short_step_fat)
+            };
+            if adv_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_ADVANCE, sub_op: ESUB_NONE, dest_tile: adv_t, target_uid: nearest_foe as i16,
+                    ap_cost: adv_ap.min(120) as i8, fat_cost: adv_fat.min(120) as i8, aux_tile: -1,
+                });
+            }
+            let sep_from = |t: i16, ref_t: i16, min_sep: i32| -> bool {
+                t >= 0 && (ref_t < 0 || b.map.tile_dist(t, ref_t) >= min_sep)
+            };
+            let flk_candidates: [(i16, i16, i16); 5] = [
+                (if b.is_camp { camp_cover_t } else { -1 }, camp_cover_ap, camp_cover_fat),
+                (if is_skel { skel_form_t } else { -1 }, skel_form_ap, skel_form_fat),
+                (wide_flank_t, wide_flank_ap, wide_flank_fat),
+                (wide_flank2_t, wide_flank2_ap, wide_flank2_fat),
+                (best_flank_t, best_flank_ap, best_flank_fat),
+            ];
+            let mut flk_t = -1i16;
+            let mut flk_ap = 0i16;
+            let mut flk_fat = 0i16;
+            for &(ct, cap_m, cfat_m) in &flk_candidates {
+                if sep_from(ct, adv_t, 2) {
+                    flk_t = ct;
+                    flk_ap = cap_m;
+                    flk_fat = cfat_m;
+                    break;
+                }
+            }
+            if flk_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_FLANK, sub_op: ESUB_NONE, dest_tile: flk_t, target_uid: nearest_foe as i16,
+                    ap_cost: flk_ap.min(120) as i8, fat_cost: flk_fat.min(120) as i8, aux_tile: -1,
+                });
+            }
+            if best_ret_t >= 0 && sep_from(best_ret_t, adv_t, 2) && sep_from(best_ret_t, flk_t, 2) {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_RETREAT, sub_op: ESUB_NONE, dest_tile: best_ret_t, target_uid: -1,
+                    ap_cost: best_ret_ap.min(120) as i8, fat_cost: best_ret_fat.min(120) as i8, aux_tile: -1,
+                });
+            }
+        } else {
+            if best_adv_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_ADVANCE, sub_op: ESUB_NONE, dest_tile: best_adv_t, target_uid: nearest_foe as i16,
+                    ap_cost: best_adv_ap.min(120) as i8, fat_cost: best_adv_fat.min(120) as i8, aux_tile: -1,
+                });
+            }
+            let (flank_t, flank_ap, flank_fat) = if enable_v5_macros {
+                if skel_form_t >= 0 && !skel_emitted_as_ssw && skel_form_t != best_adv_t {
+                    (skel_form_t, skel_form_ap, skel_form_fat)
+                } else if a.is_ranged()
+                    && best_flank_t >= 0
+                    && best_flank_t != best_adv_t
+                    && best_flank_t != best_ret_t
+                {
+                    (best_flank_t, best_flank_ap, best_flank_fat)
+                } else if (a.flags & FL_BEAST) != 0
+                    && wide_flank_t >= 0
+                    && wide_flank_t != best_adv_t
+                {
+                    (wide_flank_t, wide_flank_ap, wide_flank_fat)
+                } else {
+                    (-1i16, 0i16, 0i16)
+                }
+            } else if skel_form_t >= 0 && !skel_emitted_as_ssw && skel_form_t != best_adv_t {
                 (skel_form_t, skel_form_ap, skel_form_fat)
-            } else if a.is_ranged()
-                && best_flank_t >= 0
-                && best_flank_t != best_adv_t
-                && best_flank_t != best_ret_t
-            {
+            } else if best_flank_t >= 0 && best_flank_t != best_adv_t {
                 (best_flank_t, best_flank_ap, best_flank_fat)
-            } else if (a.flags & FL_BEAST) != 0
-                && wide_flank_t >= 0
-                && wide_flank_t != best_adv_t
-            {
-                (wide_flank_t, wide_flank_ap, wide_flank_fat)
             } else {
                 (-1i16, 0i16, 0i16)
+            };
+            if flank_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_FLANK, sub_op: ESUB_NONE, dest_tile: flank_t, target_uid: nearest_foe as i16,
+                    ap_cost: flank_ap.min(120) as i8, fat_cost: flank_fat.min(120) as i8, aux_tile: -1,
+                });
             }
-        } else if skel_form_t >= 0 && !skel_emitted_as_ssw && skel_form_t != best_adv_t {
-            (skel_form_t, skel_form_ap, skel_form_fat)
-        } else if best_flank_t >= 0 && best_flank_t != best_adv_t {
-            (best_flank_t, best_flank_ap, best_flank_fat)
-        } else {
-            (-1i16, 0i16, 0i16)
-        };
-        if flank_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_MOVE_FLANK, sub_op: ESUB_NONE, dest_tile: flank_t, target_uid: nearest_foe as i16,
-                ap_cost: flank_ap.min(120) as i8, fat_cost: flank_fat.min(120) as i8, aux_tile: -1,
-            });
-        }
-        if best_ret_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_MOVE_RETREAT, sub_op: ESUB_NONE, dest_tile: best_ret_t, target_uid: -1,
-                ap_cost: best_ret_ap.min(120) as i8, fat_cost: best_ret_fat.min(120) as i8, aux_tile: -1,
-            });
+            if best_ret_t >= 0 {
+                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+                    act_type: EACT_MOVE_RETREAT, sub_op: ESUB_NONE, dest_tile: best_ret_t, target_uid: -1,
+                    ap_cost: best_ret_ap.min(120) as i8, fat_cost: best_ret_fat.min(120) as i8, aux_tile: -1,
+                });
+            }
         }
     }
 
@@ -2283,8 +2424,8 @@ pub fn generate_enemy_bc_cands_ext(
         });
     }
 
-    // 8. Wait / End Turn always available as fallback
-    push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
+    // 8. Wait / End Turn always available as fallback (uses full MAX_EBC_CANDS cap in v6 so it is guaranteed present!)
+    push_ebc_dedup_cap(&mut out, &mut n, if enable_v5_macros { MAX_EBC_CANDS } else { 16 }, EnemyBcCand {
         act_type: EACT_WAIT_OR_PASS,
         sub_op: if a.wait_spent == 0 { ESUB_WAIT } else { ESUB_NONE },
         dest_tile: a.tile,

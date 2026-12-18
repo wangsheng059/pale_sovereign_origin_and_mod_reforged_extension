@@ -52,3 +52,5 @@ mod tests_gen90_block1;
 mod tests_gen90_block2;
 #[cfg(test)]
 mod tests_gen91_step01;
+#[cfg(test)]
+mod tests_gen91_ebc6;

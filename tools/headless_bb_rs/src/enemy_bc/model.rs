@@ -20,6 +20,99 @@ pub const EBC5_MAGIC: &[u8; 4] = b"EBC5";
 pub const EBC5_VERSION: u32 = 5;
 pub const EBC5_EXPERT_FLOATS: usize =
     EBC5_HIDDEN_DIM * EBC_FEAT_DIM + EBC5_HIDDEN_DIM + EBC5_HIDDEN_DIM + 1 + EBC_NUM_ACT_TYPES + EBC5_NUM_SUB_OPS + 2;
+
+// Gen 91 EBC6: Two-hidden-layer 322k-param L1d-resident micro-expert opponent brain (11x4+1 = 45 experts)
+pub const EBC6_BASE_DIM: usize = 24;
+pub const EBC6_TAIL_DIM: usize = 36;
+pub const EBC6_FEAT_DIM: usize = EBC6_BASE_DIM + EBC_NUM_ACT_TYPES + EBC6_TAIL_DIM; // 76 (4-byte AVX2 aligned)
+pub const EBC6_H1_DIM: usize = 64;
+pub const EBC6_H2_DIM: usize = 32;
+pub const EBC6_NUM_ROLES: usize = 4;
+pub const EBC6_NUM_EXPERTS: usize = EBC_NUM_FAMILIES * EBC6_NUM_ROLES + 1; // 45 (index 44 = global fallback)
+pub const EBC6_MAGIC: &[u8; 4] = b"EBC6";
+pub const EBC6_VERSION: u32 = 6;
+pub const EBC6_EXPERT_FLOATS: usize =
+    EBC6_H1_DIM * EBC6_FEAT_DIM
+        + EBC6_H1_DIM
+        + EBC6_H2_DIM * EBC6_H1_DIM
+        + EBC6_H2_DIM
+        + EBC6_H2_DIM
+        + 1
+        + EBC_NUM_ACT_TYPES
+        + EBC5_NUM_SUB_OPS
+        + 4; // 7,157 floats = 28,628 B (27.96 KB L1d-resident!)
+
+pub const EROLE_FRONT_SHIELD: usize = 0;
+pub const EROLE_ASSAULT_2H_FLANK: usize = 1;
+pub const EROLE_POLE_BANNER_REACH: usize = 2;
+pub const EROLE_RANGED_CASTER_SUPPORT: usize = 3;
+
+#[inline]
+pub const fn ebc6_expert_idx(fam: usize, role: usize) -> usize {
+    if fam < EBC_NUM_FAMILIES && role < EBC6_NUM_ROLES {
+        fam * EBC6_NUM_ROLES + role
+    } else {
+        EBC6_NUM_EXPERTS - 1
+    }
+}
+
+/// Deterministic O(1) role classifier (`0..4`) for EBC6 micro-expert routing.
+#[inline]
+pub fn infer_enemy_role(a: &FlatActor) -> usize {
+    const TAC_SUPPORT_CASTER: u64 = TAC_MON_HEX
+        | TAC_MON_CHARM
+        | TAC_RF_COMMAND
+        | TAC_RF_ENCOURAGE
+        | TAC_RF_BLITZKRIEG
+        | TAC_CRUS_BLESSING
+        | TAC_CRUS_INSPIRATION
+        | TAC_CRUS_REDEMPTION
+        | TAC_CRUS_CLEANSE
+        | TAC_RF_SANGUINE_CURSE
+        | TAC_RF_WAIL;
+    if a.is_ranged()
+        || (a.flags2 & FL2_HAS_FIREARM) != 0
+        || (a.flags & FL_HVT_CASTER) != 0
+        || (a.skills
+            & (SK_RAISE_UNDEAD
+                | SK_POSSESS
+                | SK_SHAMAN_ROOT
+                | SK_INSECTS
+                | SK_FIRE_MORTAR
+                | SK_LOAD_MORTAR
+                | SK_FIRE_HANDGONNE
+                | SK_GOBLIN_WHIP))
+            != 0
+        || a.has_skill_slot(SSID_HORROR)
+        || a.has_skill_slot(SSID_MIASMA)
+        || a.has_skill_slot(SSID_RF_COMMAND)
+        || (a.tac_abil_mask & TAC_SUPPORT_CASTER) != 0
+    {
+        return EROLE_RANGED_CASTER_SUPPORT;
+    }
+    if !a.has_shield()
+        && (a.pri_max_r >= 2
+            || (a.flags2 & FL2_HAS_BANNER) != 0
+            || (a.skills & (SK_RALLY | SK_HOOK)) != 0
+            || (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0
+            || a.has_skill_slot(SSID_REPEL)
+            || a.has_skill_slot(SSID_DISARM))
+    {
+        return EROLE_POLE_BANNER_REACH;
+    }
+    if a.has_shield() {
+        return EROLE_FRONT_SHIELD;
+    }
+    if a.is_2h()
+        || (a.flags & FL_BEAST) != 0
+        || (a.flags2 & (FL2_IS_ORC_BERSERKER | FL2_HAS_CHARGE | FL2_IS_ENEMY_GHOST)) != 0
+        || a.ap_max >= 11
+        || a.init >= 120
+    {
+        return EROLE_ASSAULT_2H_FLANK;
+    }
+    EROLE_FRONT_SHIELD
+}
 pub const EBC_PARAM_COUNT_V1: usize =
     EBC_HIDDEN_DIM_V12 * EBC_FEAT_DIM_V1 + EBC_HIDDEN_DIM_V12 + EBC_HIDDEN_DIM_V12 + 1 + EBC_NUM_FAMILIES_V12 * EBC_NUM_ACT_TYPES;
 pub const EBC_PARAM_COUNT_V2: usize =
@@ -225,12 +318,55 @@ impl Default for EbcExpertV5 {
     }
 }
 
+/// Single-active L1d-resident (`28,628 B = 27.96 KB`) two-hidden-layer micro-expert for Gen 91 `EBC6`.
+/// Stores `w1[64][76]` split cleanly into `(w1_base[64][24], w1_act[64][16], w1_tail[64][36])` with ZERO duplication!
+#[repr(C, align(64))]
+#[derive(Clone, Debug)]
+pub struct EbcExpertV6 {
+    pub w1_base: [[f32; EBC6_BASE_DIM]; EBC6_H1_DIM],
+    pub w1_act: [[f32; EBC_NUM_ACT_TYPES]; EBC6_H1_DIM],
+    pub w1_tail: [[f32; EBC6_TAIL_DIM]; EBC6_H1_DIM],
+    pub b1: [f32; EBC6_H1_DIM],
+    pub w2: [[f32; EBC6_H1_DIM]; EBC6_H2_DIM],
+    pub b2: [f32; EBC6_H2_DIM],
+    pub w3: [f32; EBC6_H2_DIM],
+    pub b3: f32,
+    pub act_bias: [f32; EBC_NUM_ACT_TYPES],
+    pub sub_bias: [f32; EBC5_NUM_SUB_OPS],
+    pub temp_pve: f32,
+    pub aggro_pve: f32,
+    pub temp_mirror: f32,
+    pub aggro_mirror: f32,
+}
+
+impl Default for EbcExpertV6 {
+    fn default() -> Self {
+        Self {
+            w1_base: [[0.0; EBC6_BASE_DIM]; EBC6_H1_DIM],
+            w1_act: [[0.0; EBC_NUM_ACT_TYPES]; EBC6_H1_DIM],
+            w1_tail: [[0.0; EBC6_TAIL_DIM]; EBC6_H1_DIM],
+            b1: [0.0; EBC6_H1_DIM],
+            w2: [[0.0; EBC6_H1_DIM]; EBC6_H2_DIM],
+            b2: [0.0; EBC6_H2_DIM],
+            w3: [0.0; EBC6_H2_DIM],
+            b3: 0.0,
+            act_bias: [0.0; EBC_NUM_ACT_TYPES],
+            sub_bias: [0.0; EBC5_NUM_SUB_OPS],
+            temp_pve: 0.55,
+            aggro_pve: 0.13,
+            temp_mirror: 0.50,
+            aggro_mirror: 0.26,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct EnemyBcModel {
     pub feat_dim: usize,
     pub hidden_dim: usize,
     pub num_families: usize,
     pub is_v5_moe: bool,
+    pub is_v6_moe: bool,
     pub w1: [[f32; EBC_FEAT_DIM]; EBC_HIDDEN_DIM],
     /// Contiguous cache-packed slice `w1[h][37..64]` (padded to 28 floats) for SIMD-friendly `score_cand_with_base`.
     pub w1_tail: [[f32; 28]; EBC_HIDDEN_DIM],
@@ -239,6 +375,7 @@ pub struct EnemyBcModel {
     pub b2: f32,
     pub fam_act_bias: [[f32; EBC_NUM_ACT_TYPES]; EBC_NUM_FAMILIES],
     pub experts_v5: Option<Box<[EbcExpertV5; EBC_NUM_FAMILIES]>>,
+    pub experts_v6: Option<Box<[EbcExpertV6]>>,
     pub uniform_aggro_v5: Option<f32>,
 }
 
@@ -249,6 +386,7 @@ impl Default for EnemyBcModel {
             hidden_dim: EBC_HIDDEN_DIM,
             num_families: EBC_NUM_FAMILIES,
             is_v5_moe: false,
+            is_v6_moe: false,
             w1: [[0.0; EBC_FEAT_DIM]; EBC_HIDDEN_DIM],
             w1_tail: [[0.0; 28]; EBC_HIDDEN_DIM],
             b1: [0.0; EBC_HIDDEN_DIM],
@@ -256,6 +394,7 @@ impl Default for EnemyBcModel {
             b2: 0.0,
             fam_act_bias: [[0.0; EBC_NUM_ACT_TYPES]; EBC_NUM_FAMILIES],
             experts_v5: None,
+            experts_v6: None,
             uniform_aggro_v5: None,
         }
     }
@@ -282,9 +421,82 @@ impl EnemyBcModel {
         m
     }
 
+    pub fn new_v6() -> Self {
+        let mut m = Self::default();
+        m.feat_dim = EBC6_FEAT_DIM;
+        m.hidden_dim = EBC6_H1_DIM;
+        m.num_families = EBC_NUM_FAMILIES;
+        m.is_v6_moe = true;
+        // Allocate directly on the heap via Vec::into_boxed_slice to avoid ~1.29 MB stack frame!
+        m.experts_v6 = Some(vec![EbcExpertV6::default(); EBC6_NUM_EXPERTS].into_boxed_slice());
+        m
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() < 8 {
             return Err("enemy_bc bin too short (<8 bytes)".to_string());
+        }
+        if &bytes[0..4] == EBC6_MAGIC {
+            let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+            if ver != EBC6_VERSION {
+                return Err(format!("enemy_bc EBC6 unsupported version {ver}"));
+            }
+            let need = 8 + EBC6_NUM_EXPERTS * EBC6_EXPERT_FLOATS * 4;
+            if bytes.len() < need {
+                return Err(format!("enemy_bc EBC6 bin too short: {} < {}", bytes.len(), need));
+            }
+            let mut off = 8usize;
+            let mut next_f = || -> f32 {
+                let v = f32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]);
+                off += 4;
+                v
+            };
+            let mut m = Self::new_v6();
+            let exps = m.experts_v6.as_mut().unwrap();
+            for ei in 0..EBC6_NUM_EXPERTS {
+                let e = &mut exps[ei];
+                for h in 0..EBC6_H1_DIM {
+                    for j in 0..EBC6_BASE_DIM {
+                        e.w1_base[h][j] = next_f();
+                    }
+                    for j in 0..EBC_NUM_ACT_TYPES {
+                        e.w1_act[h][j] = next_f();
+                    }
+                    for j in 0..EBC6_TAIL_DIM {
+                        e.w1_tail[h][j] = next_f();
+                    }
+                }
+                for h in 0..EBC6_H1_DIM {
+                    e.b1[h] = next_f();
+                }
+                for j in 0..EBC6_H2_DIM {
+                    for h in 0..EBC6_H1_DIM {
+                        e.w2[j][h] = next_f();
+                    }
+                }
+                for j in 0..EBC6_H2_DIM {
+                    e.b2[j] = next_f();
+                }
+                for j in 0..EBC6_H2_DIM {
+                    e.w3[j] = next_f();
+                }
+                e.b3 = next_f();
+                for a in 0..EBC_NUM_ACT_TYPES {
+                    e.act_bias[a] = next_f();
+                }
+                for s in 0..EBC5_NUM_SUB_OPS {
+                    e.sub_bias[s] = next_f();
+                }
+                let tp = next_f();
+                let ap = next_f();
+                let tm = next_f();
+                let am = next_f();
+                e.temp_pve = if tp.is_finite() && tp >= 0.10 { tp.clamp(0.10, 2.0) } else { 0.55 };
+                e.aggro_pve = if ap.is_finite() { ap.clamp(0.0, 0.50) } else { 0.13 };
+                e.temp_mirror = if tm.is_finite() && tm >= 0.10 { tm.clamp(0.10, 2.0) } else { 0.50 };
+                e.aggro_mirror = if am.is_finite() { am.clamp(0.0, 0.50) } else { 0.26 };
+            }
+            return Ok(m);
         }
         if &bytes[0..4] == EBC5_MAGIC {
             let ver = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
@@ -356,7 +568,7 @@ impl EnemyBcModel {
             }
             (EBC_FEAT_DIM_V1, EBC_HIDDEN_DIM_V12, EBC_NUM_FAMILIES_V12, EBC_PARAM_COUNT_V1)
         } else {
-            return Err("enemy_bc bad magic (expected EBC1, EBC2, EBC3, or EBC5)".to_string());
+            return Err("enemy_bc bad magic (expected EBC1, EBC2, EBC3, EBC5, or EBC6)".to_string());
         };
         let need = 8 + need_params * 4;
         if bytes.len() < need {
@@ -397,6 +609,53 @@ impl EnemyBcModel {
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
+        if self.is_v6_moe {
+            if let Some(exps) = self.experts_v6.as_ref() {
+                let mut out = Vec::with_capacity(8 + EBC6_NUM_EXPERTS * EBC6_EXPERT_FLOATS * 4);
+                out.extend_from_slice(EBC6_MAGIC);
+                out.extend_from_slice(&EBC6_VERSION.to_le_bytes());
+                for ei in 0..EBC6_NUM_EXPERTS {
+                    let e = &exps[ei];
+                    for h in 0..EBC6_H1_DIM {
+                        for j in 0..EBC6_BASE_DIM {
+                            out.extend_from_slice(&e.w1_base[h][j].to_le_bytes());
+                        }
+                        for j in 0..EBC_NUM_ACT_TYPES {
+                            out.extend_from_slice(&e.w1_act[h][j].to_le_bytes());
+                        }
+                        for j in 0..EBC6_TAIL_DIM {
+                            out.extend_from_slice(&e.w1_tail[h][j].to_le_bytes());
+                        }
+                    }
+                    for h in 0..EBC6_H1_DIM {
+                        out.extend_from_slice(&e.b1[h].to_le_bytes());
+                    }
+                    for j in 0..EBC6_H2_DIM {
+                        for h in 0..EBC6_H1_DIM {
+                            out.extend_from_slice(&e.w2[j][h].to_le_bytes());
+                        }
+                    }
+                    for j in 0..EBC6_H2_DIM {
+                        out.extend_from_slice(&e.b2[j].to_le_bytes());
+                    }
+                    for j in 0..EBC6_H2_DIM {
+                        out.extend_from_slice(&e.w3[j].to_le_bytes());
+                    }
+                    out.extend_from_slice(&e.b3.to_le_bytes());
+                    for a in 0..EBC_NUM_ACT_TYPES {
+                        out.extend_from_slice(&e.act_bias[a].to_le_bytes());
+                    }
+                    for s in 0..EBC5_NUM_SUB_OPS {
+                        out.extend_from_slice(&e.sub_bias[s].to_le_bytes());
+                    }
+                    out.extend_from_slice(&e.temp_pve.to_le_bytes());
+                    out.extend_from_slice(&e.aggro_pve.to_le_bytes());
+                    out.extend_from_slice(&e.temp_mirror.to_le_bytes());
+                    out.extend_from_slice(&e.aggro_mirror.to_le_bytes());
+                }
+                return out;
+            }
+        }
         if self.is_v5_moe {
             if let Some(exps) = self.experts_v5.as_ref() {
                 let mut out = Vec::with_capacity(8 + EBC_NUM_FAMILIES * EBC5_EXPERT_FLOATS * 4);
@@ -466,6 +725,228 @@ impl EnemyBcModel {
         let exps = self.experts_v5.as_ref()?;
         let e = &exps[fam.min(EBC_NUM_FAMILIES - 1)];
         Some((e.temp_calib, e.aggro_prob_calib))
+    }
+
+    #[inline]
+    pub fn expert_v6_runtime_params(&self, fam: usize, role: usize, is_mirror: bool) -> Option<(f32, f32)> {
+        if !self.is_v6_moe {
+            return None;
+        }
+        let exps = self.experts_v6.as_ref()?;
+        let e = &exps[ebc6_expert_idx(fam, role)];
+        if is_mirror {
+            Some((e.temp_mirror, e.aggro_mirror))
+        } else {
+            Some((e.temp_pve, e.aggro_pve))
+        }
+    }
+
+    /// Precompute the 24 turn-shared base features into 64 H1 pre-activations ONCE per microstep for EBC6.
+    #[inline]
+    pub fn precompute_turn_hidden_v6(&self, base_f_v6: &[f32; EBC6_BASE_DIM], fam: usize, role: usize) -> [f32; EBC6_H1_DIM] {
+        let mut bz = [0.0f32; EBC6_H1_DIM];
+        if let Some(exps) = self.experts_v6.as_ref() {
+            let e = &exps[ebc6_expert_idx(fam, role)];
+            for h in 0..EBC6_H1_DIM {
+                let row = &e.w1_base[h];
+                let mut s0 = 0.0f32;
+                let mut s1 = 0.0f32;
+                let mut s2 = 0.0f32;
+                let mut s3 = 0.0f32;
+                let mut k = 0usize;
+                while k < EBC6_BASE_DIM {
+                    s0 += row[k] * base_f_v6[k];
+                    s1 += row[k + 1] * base_f_v6[k + 1];
+                    s2 += row[k + 2] * base_f_v6[k + 2];
+                    s3 += row[k + 3] * base_f_v6[k + 3];
+                    k += 4;
+                }
+                bz[h] = e.b1[h] + (s0 + s1) + (s2 + s3);
+            }
+        }
+        bz
+    }
+
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    #[target_feature(enable = "avx2", enable = "fma")]
+    unsafe fn score_cand_tail_v6_avx2(
+        e: &EbcExpertV6,
+        act_type: usize,
+        sub_op: usize,
+        base_z: &[f32; EBC6_H1_DIM],
+        tail: &[f32; EBC6_TAIL_DIM],
+    ) -> f32 {
+        #[cfg(target_arch = "x86")]
+        use std::arch::x86::*;
+        #[cfg(target_arch = "x86_64")]
+        use std::arch::x86_64::*;
+
+        let mut h1 = [0.0f32; EBC6_H1_DIM];
+        let act_ok = act_type < EBC_NUM_ACT_TYPES;
+        let t0 = _mm256_loadu_ps(tail.as_ptr());
+        let t1 = _mm256_loadu_ps(tail.as_ptr().add(8));
+        let t2 = _mm256_loadu_ps(tail.as_ptr().add(16));
+        let t3 = _mm256_loadu_ps(tail.as_ptr().add(24));
+        let t4 = _mm_loadu_ps(tail.as_ptr().add(32));
+
+        for h in 0..EBC6_H1_DIM {
+            let wp = e.w1_tail[h].as_ptr();
+            let v0 = _mm256_mul_ps(_mm256_loadu_ps(wp), t0);
+            let v1 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(8)), t1, v0);
+            let v2 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(16)), t2, v1);
+            let v3 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(24)), t3, v2);
+            let lo = _mm256_castps256_ps128(v3);
+            let hi = _mm256_extractf128_ps(v3, 1);
+            let s4 = _mm_fmadd_ps(_mm_loadu_ps(wp.add(32)), t4, _mm_add_ps(lo, hi));
+            let shuf = _mm_movehdup_ps(s4);
+            let sums = _mm_add_ps(s4, shuf);
+            let shuf2 = _mm_movehl_ps(shuf, sums);
+            let dot = _mm_cvtss_f32(_mm_add_ss(sums, shuf2));
+            let mut z = base_z[h] + dot;
+            if act_ok {
+                z += e.w1_act[h][act_type];
+            }
+            h1[h] = if z > 0.0 { z } else { 0.0 };
+        }
+
+        let mut acc = e.b3;
+        if act_ok {
+            acc += e.act_bias[act_type];
+        }
+        if sub_op < EBC5_NUM_SUB_OPS {
+            acc += e.sub_bias[sub_op];
+        }
+        let h0 = _mm256_loadu_ps(h1.as_ptr());
+        let h1v = _mm256_loadu_ps(h1.as_ptr().add(8));
+        let h2v = _mm256_loadu_ps(h1.as_ptr().add(16));
+        let h3v = _mm256_loadu_ps(h1.as_ptr().add(24));
+        let h4v = _mm256_loadu_ps(h1.as_ptr().add(32));
+        let h5v = _mm256_loadu_ps(h1.as_ptr().add(40));
+        let h6v = _mm256_loadu_ps(h1.as_ptr().add(48));
+        let h7v = _mm256_loadu_ps(h1.as_ptr().add(56));
+        for j in 0..EBC6_H2_DIM {
+            let wp = e.w2[j].as_ptr();
+            let mut a0 = _mm256_mul_ps(_mm256_loadu_ps(wp), h0);
+            let mut a1 = _mm256_mul_ps(_mm256_loadu_ps(wp.add(8)), h1v);
+            a0 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(16)), h2v, a0);
+            a1 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(24)), h3v, a1);
+            a0 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(32)), h4v, a0);
+            a1 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(40)), h5v, a1);
+            a0 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(48)), h6v, a0);
+            a1 = _mm256_fmadd_ps(_mm256_loadu_ps(wp.add(56)), h7v, a1);
+            let s8 = _mm256_add_ps(a0, a1);
+            let s4 = _mm_add_ps(_mm256_castps256_ps128(s8), _mm256_extractf128_ps(s8, 1));
+            let shuf = _mm_movehdup_ps(s4);
+            let sums = _mm_add_ps(s4, shuf);
+            let shuf2 = _mm_movehl_ps(shuf, sums);
+            let z2 = e.b2[j] + _mm_cvtss_f32(_mm_add_ss(sums, shuf2));
+            if z2 > 0.0 {
+                acc += e.w3[j] * z2;
+            }
+        }
+        acc
+    }
+
+    #[inline]
+    pub fn score_cand_tail_v6_scalar(
+        e: &EbcExpertV6,
+        act_type: usize,
+        sub_op: usize,
+        base_z: &[f32; EBC6_H1_DIM],
+        tail: &[f32; EBC6_TAIL_DIM],
+    ) -> f32 {
+        let mut h1 = [0.0f32; EBC6_H1_DIM];
+        let act_ok = act_type < EBC_NUM_ACT_TYPES;
+        for h in 0..EBC6_H1_DIM {
+            let wt = &e.w1_tail[h];
+            let mut s0 = 0.0f32;
+            let mut s1 = 0.0f32;
+            let mut s2 = 0.0f32;
+            let mut s3 = 0.0f32;
+            let mut k = 0usize;
+            while k < EBC6_TAIL_DIM {
+                s0 += wt[k] * tail[k];
+                s1 += wt[k + 1] * tail[k + 1];
+                s2 += wt[k + 2] * tail[k + 2];
+                s3 += wt[k + 3] * tail[k + 3];
+                k += 4;
+            }
+            let mut z = base_z[h] + (s0 + s1) + (s2 + s3);
+            if act_ok {
+                z += e.w1_act[h][act_type];
+            }
+            h1[h] = if z > 0.0 { z } else { 0.0 };
+        }
+        let mut acc = e.b3;
+        if act_ok {
+            acc += e.act_bias[act_type];
+        }
+        if sub_op < EBC5_NUM_SUB_OPS {
+            acc += e.sub_bias[sub_op];
+        }
+        for j in 0..EBC6_H2_DIM {
+            let w2r = &e.w2[j];
+            let mut s0 = 0.0f32;
+            let mut s1 = 0.0f32;
+            let mut s2 = 0.0f32;
+            let mut s3 = 0.0f32;
+            let mut k = 0usize;
+            while k < EBC6_H1_DIM {
+                s0 += w2r[k] * h1[k];
+                s1 += w2r[k + 1] * h1[k + 1];
+                s2 += w2r[k + 2] * h1[k + 2];
+                s3 += w2r[k + 3] * h1[k + 3];
+                k += 4;
+            }
+            let z2 = e.b2[j] + (s0 + s1) + (s2 + s3);
+            if z2 > 0.0 {
+                acc += e.w3[j] * z2;
+            }
+        }
+        acc
+    }
+
+    /// Ultra-fast AVX2+FMA L1d-resident EBC6 candidate scoring from precomputed `base_z[64]` and `tail[36]`.
+    #[inline]
+    pub fn score_cand_tail_v6(
+        &self,
+        fam: usize,
+        role: usize,
+        act_type: usize,
+        sub_op: usize,
+        base_z: &[f32; EBC6_H1_DIM],
+        tail: &[f32; EBC6_TAIL_DIM],
+    ) -> f32 {
+        let Some(exps) = self.experts_v6.as_ref() else {
+            return 0.0;
+        };
+        let e = &exps[ebc6_expert_idx(fam, role)];
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        {
+            if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
+                // SAFETY: runtime-guarded by avx2 + fma feature detection; all slices have fixed sizes 36 and 64.
+                return unsafe { Self::score_cand_tail_v6_avx2(e, act_type, sub_op, base_z, tail) };
+            }
+        }
+        Self::score_cand_tail_v6_scalar(e, act_type, sub_op, base_z, tail)
+    }
+
+    /// Full 76-dim EBC6 candidate scorer (for parity verification and standalone evaluation).
+    #[inline]
+    pub fn score_cand_v6(
+        &self,
+        fam: usize,
+        role: usize,
+        act_type: usize,
+        sub_op: usize,
+        feat: &[f32; EBC6_FEAT_DIM],
+    ) -> f32 {
+        let mut base = [0.0f32; EBC6_BASE_DIM];
+        base.copy_from_slice(&feat[..EBC6_BASE_DIM]);
+        let mut tail = [0.0f32; EBC6_TAIL_DIM];
+        tail.copy_from_slice(&feat[EBC6_BASE_DIM + EBC_NUM_ACT_TYPES..EBC6_FEAT_DIM]);
+        let bz = self.precompute_turn_hidden_v6(&base, fam, role);
+        self.score_cand_tail_v6(fam, role, act_type, sub_op, &bz, &tail)
     }
 
     /// Ultra-fast pure-CPU stack forward pass supporting EBC1/EBC2/EBC3 and EBC5 MoE (with `sub_op`).
