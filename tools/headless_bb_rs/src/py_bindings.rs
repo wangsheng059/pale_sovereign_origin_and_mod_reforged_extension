@@ -1866,7 +1866,7 @@ fn audit_v180_rules_rs(live_json: &str) -> PyResult<String> {
     let _ = on_actor_turn_start(&mut mist, 0);
     probe("mist_refresh_round_four", mist.actors[0].pale.ward == 1 && mist.actors[0].pale.mist_round == 4);
     probe("ethereal_veil_stacks", mist.actors[0].pale.ether_stacks == 1);
-    probe("embalmer_six_percent", mist.actors[0].hp == 56);
+    probe("embalmer_four_percent", mist.actors[0].hp == 54);
 
     let mut terrain = board.fast_clone(24082);
     terrain.actors[0].flags2 |= FL2_PALE_GHOST;

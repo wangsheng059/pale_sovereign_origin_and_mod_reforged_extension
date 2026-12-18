@@ -86,20 +86,20 @@ S.countGhostUnits <- function()
 S.FollowerData <- {
     embalmer = {
         Name = "防腐师", Archetype = "Steward", Image = "ui/campfire/pale_embalmer",
-        BaseCost = 3500, Surcharge = 1000,
+        BaseCost = 3500, Surcharge = 3500,
         Description = "他身上的盐味和松脂味怎么也洗不掉。再破烂的尸体到了他手里，也能腌得整整齐齐，在车厢里码得严丝合缝。",
         XPHint = "每封存 3 点防腐尸骸 +1 经验；尸骸工坊、防腐秘仪与古堡魂炉操作每次 +2 经验；按马车扩容每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
-            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系（行尸 1–3 阶、堕落骑士/墓穴恶鬼锁魂者）生命上限 +15%、受击重伤阈值 +25%",
-            "工具 +50、弹药 +100、医疗 +100、修理速度 +50%、常驻亡灵每日修补 70%；僵尸系每回合开始回复 6% 最大生命、疲劳值上限 +10、受到伤害 −8%",
-            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级，行尸/骷髅升阶尸骸消耗 −2）；僵尸系开局头身各 +30 临时护甲、近战伤害 +15%、近战受击令相邻非亡灵敌人疲劳 +6"
+            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系（行尸 1–3 阶、堕落骑士/墓穴恶鬼锁魂者）生命上限 +10%、受击重伤阈值 +10%",
+            "工具 +50、弹药 +100、医疗 +100、修理速度 +50%、常驻亡灵每日修补 40%；僵尸系每回合开始回复 4% 最大生命、疲劳值上限 +10、受到伤害 −5%",
+            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级）；僵尸系开局头身各 +30 临时护甲、近战伤害 +5%"
         ]
     },
     gravekeeper = {
         Name = "掘墓人首领", Archetype = "Ranger", Image = "ui/campfire/pale_gravekeeper",
-        BaseCost = 4500, Surcharge = 1000,
+        BaseCost = 4500, Surcharge = 4500,
         Description = "他能从野草的颜色和地面的塌陷看出帝国旧墓的位置，也知道哪道墓门还没被人撬开过。",
-        XPHint = "发现新地点 +2 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；标出亡灵营地线索 +1 经验；按已发现传奇地点数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        XPHint = "发现新地点 +1 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；标出亡灵营地线索 +1 经验；按已发现传奇地点数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
             "昼大地图移速 +15%、夜 +50%；每 5 天标出 1 处未发现亡灵营地（含重铸墓穴尸鬼营地）",
             "标记冷却缩至 4 天；攻破随从标记的亡灵营地触发「遗址古藏」时，古币翻倍且额外必出 1 件高价值古董",
@@ -108,34 +108,34 @@ S.FollowerData <- {
     },
     blood_steward = {
         Name = "血宴管家", Archetype = "Healer", Image = "ui/campfire/pale_blood_steward",
-        BaseCost = 5000, Surcharge = 1000,
+        BaseCost = 5000, Surcharge = 5000,
         Description = "一个举止得体的吸血鬼，深谙如何让活人的血保持新鲜。战团接受了这个有些滑稽的安排，只是没人愿意和他单独吃饭。",
         XPHint = "击败人类部队 +2 经验；熬制急救骨髓膏 +2 经验；战后触发活人/亡灵伤势修补 +1 经验（每日上限 2；升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
             "活人回血 +50%，击倒必幸存且无永久伤；战后全系常驻亡灵（僵尸/骷髅/幽魂）恢复 20% 最大生命",
-            "大地图移速 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 生命与 8 疲劳；血族锁魂者额外伤害 +10%、近战防御 +5",
-            "导师每战首杀回 20 生命与 10 疲劳；击败活人额外掠夺 30% 金币与 30% 几率多 1 件珠宝古董；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天）"
+            "大地图移速 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 生命；血族锁魂者额外伤害 +10%",
+            "击败活人额外掠夺 30% 金币与 30% 几率多 1 件珠宝古董；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天）"
         ]
     },
     wight_captain = {
         Name = "尸妖王侍卫长", Archetype = "Officer", Image = "ui/campfire/pale_wight_captain",
-        BaseCost = 5500, Surcharge = 1500,
+        BaseCost = 5500, Surcharge = 5500,
         Description = "一名从古帝国站岗至今的沉默军官。它早已不记得自己的名字，却还记得怎样操练一名勇士。",
-        XPHint = "携骷髅系或主勇士取胜 +2 经验；击杀敌方冠军每名 +3 经验；常驻亡灵升级或升阶 +2 经验；按队内骷髅数每日概率 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        XPHint = "携骷髅系或主勇士取胜 +1 经验；击杀敌方冠军每名 +1 经验；常驻亡灵升阶 +2 经验（升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
             "勇士经验 +50%；骷髅系（近战骷髅/弓手 1–3 阶、古帝军团/禁咒师锁魂者）近战技能 +5、远程技能 +5、近战防御 +5",
             "缚魂锁链生命门槛 +5 个百分点；亡者之城/古堡兵营待选名单扩至 16 名；全战团与宠物经验 +20%；骷髅系每相邻 1 名友方亡灵近/远防再 +2（上限 +6），攻防触及忽略各 +1",
-            "勇士前 5 回合近战技能 +10；击杀敌方冠军得 250 克朗；骷髅系武器技能疲劳消耗 −2、造成的伤害 +10%，骷髅弓手夜战惩罚全免"
+            "击杀敌方冠军得 250 克朗；骷髅系武器技能疲劳消耗 −2、造成的伤害 +10%，骷髅弓手夜战惩罚全免"
         ]
     },
     banshee = {
         Name = "女妖", Archetype = "Agent", Image = "ui/campfire/pale_banshee",
-        BaseCost = 6000, Surcharge = 1500,
+        BaseCost = 6000, Surcharge = 6000,
         Description = "只有守夜的人听见过她的歌声。第二天早上，他们谁也不肯复述那首歌。",
-        XPHint = "携无根幽魂出战取胜 +2 经验；夜战取胜 +2 经验；战中每令敌人崩溃/溃逃 3 人 +1 经验（单场上限 3）；林沼避伏击 +1 经验（升至 3 级 / 6 级解锁高阶效果）。",
+        XPHint = "携无根幽魂出战取胜 +1 经验；夜战取胜 +1 经验；战中每令敌人崩溃/溃逃 3 人 +1 经验（单场上限 3；升至 3 级 / 6 级解锁高阶效果）。",
         Effects = [
             "战斗中所有非亡灵敌人决心 −5（夜战 −10）；幽灵系（无根幽魂 1–3 阶）生命上限 +5、近战防御 +5、决心 +5",
-            "夜间大地图视野 +50%、林沼免伏击；幽灵系近战穿甲伤害比例 +10 个百分点、移动无视控制区（ZoC）、攻击士气低于「稳定」的敌人时伤害 +15%",
+            "夜间大地图视野 +50%；幽灵系近战穿甲伤害比例 +5 个百分点、移动无视控制区（ZoC）、攻击士气低于「稳定」的敌人时伤害 +10%",
             "首回合随机 1 敌做 −50 士气检定、人类势力大地图警戒距离 −30%；幽灵系「物理抗性」每场首次受击免疫层数 +1"
         ]
     }
@@ -186,8 +186,8 @@ S.followerEvaluate <- function( _follower )
     {
         case "embalmer":
             local harvested = ::Math.max(this.get("TotalReserveHarvested"), this.get("Reserve"));
-            ok = harvested >= 30;
-            text = "累计封存防腐尸骸 " + ::Math.min(30, harvested) + " / 30 点";
+            ok = harvested >= 100;
+            text = "累计封存防腐尸骸 " + ::Math.min(100, harvested) + " / 100 点";
             break;
         case "gravekeeper":
             local cleared = ::Math.max(this.get("CampsCleared"), this.get("AncientRuinWins"));
@@ -197,21 +197,21 @@ S.followerEvaluate <- function( _follower )
             break;
         case "blood_steward":
             local wins = this.get("HumanBattlesWon");
-            ok = wins >= 5;
-            text = "击败人类部队 " + ::Math.min(5, wins) + " / 5 支";
+            ok = wins >= 10;
+            text = "击败人类部队 " + ::Math.min(10, wins) + " / 10 支";
             break;
         case "wight_captain":
             local skels = this.countSkeletonUnits();
             local pet = this.mainPet();
             local petLv = pet != null ? pet.m.Level : 0;
-            ok = skels >= 4 || petLv >= 5;
-            text = "队内常驻骷髅 " + ::Math.min(4, skels) + " / 4 名，或主勇士达 5 级（当前 " + petLv + " 级）";
+            ok = skels >= 4 || petLv >= 9;
+            text = "队内常驻骷髅 " + ::Math.min(4, skels) + " / 4 名，或主勇士达 9 级（当前 " + petLv + " 级）";
             break;
         case "banshee":
             local nights = this.get("NightWins");
             local ghosts = this.countGhostUnits();
-            ok = nights >= 5 || ghosts >= 1;
-            text = "赢得夜战 " + ::Math.min(5, nights) + " / 5 场，或队内拥有无根幽魂（当前 " + ghosts + " 名）";
+            ok = nights >= 10 || ghosts >= 2;
+            text = "赢得夜战 " + ::Math.min(10, nights) + " / 10 场，或队内拥有无根幽魂 " + ::Math.min(2, ghosts) + " / 2 名";
             break;
     }
     _follower.m.Cost = data.BaseCost;
@@ -253,7 +253,7 @@ S.followerDailyXP <- function( _key )
                     }
                     else if (statLocs > tracked)
                     {
-                        gain += (statLocs - tracked) * 2;
+                        gain += (statLocs - tracked);
                         f.setFlag("PaleLocsTracked", statLocs);
                     }
                 }
@@ -266,9 +266,6 @@ S.followerDailyXP <- function( _key )
             if (legs > 0 && ::Math.rand(1, 100) <= ::Math.min(80, legs * 15))
                 ++gain;
             return gain;
-        case "wight_captain":
-            local skels = this.countSkeletonUnits();
-            return skels > 0 && ::Math.rand(1, 100) <= ::Math.min(75, skels * 12) ? 1 : 0;
     }
     return 0;
 };
@@ -328,15 +325,15 @@ S.followerVictory = function()
     // Wight Captain thematic XP
     local deployedChamp = this.isDeployed(this.mainPet());
     if (this.Battle.SkeletonDeployed || deployedChamp)
-        this.followerAwardXP("wight_captain", 2);
+        this.followerAwardXP("wight_captain", 1);
     if (this.Battle.Champions > 0)
-        this.followerAwardXP("wight_captain", this.Battle.Champions * 3);
+        this.followerAwardXP("wight_captain", this.Battle.Champions);
 
     // Banshee thematic XP
     if (this.Battle.GhostDeployed)
-        this.followerAwardXP("banshee", 2);
+        this.followerAwardXP("banshee", 1);
     if (this.Battle.Night)
-        this.followerAwardXP("banshee", 2);
+        this.followerAwardXP("banshee", 1);
     if (this.Battle.FledEnemies >= 3)
         this.followerAwardXP("banshee", ::Math.min(3, ::Math.floor(this.Battle.FledEnemies / 3)));
 };
@@ -457,16 +454,10 @@ S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", functio
     };
 });
 
-// 女妖 2 级：在森林与沼泽中不会被伏击
-S.AmbushSafeTerrain <- [
-    ::Const.World.TerrainType.Forest, ::Const.World.TerrainType.SnowyForest, ::Const.World.TerrainType.LeaveForest,
-    ::Const.World.TerrainType.AutumnForest, ::Const.World.TerrainType.Swamp
-];
+// Banshee R2 forest/swamp ambush immunity removed; keep helper returning false for compatibility.
 S.isAmbushSafe = function()
 {
-    if (!this.isActive() || this.followerRank("banshee") < 2 || ::World.State.getPlayer() == null)
-        return false;
-    return this.AmbushSafeTerrain.find(::World.State.getPlayer().getTile().Type) != null;
+    return false;
 };
 
 // 女妖 3 级：这些人类势力的队伍发现战团的距离缩短 30%
@@ -481,15 +472,8 @@ S.isWaryHumanParty = function( _party )
     return !faction.isAlliedWithPlayer();
 };
 
-S.followerOnKill = function( _killer )
-{
-    if (_killer == null || ::MSU.isNull(_killer) || !this.isChief(_killer) || this.Battle.BloodFeast || this.followerRank("blood_steward") < 3)
-        return;
-    this.Battle.BloodFeast = true;
-    _killer.setHitpoints(::Math.min(_killer.getHitpointsMax(), _killer.getHitpoints() + 20));
-    _killer.setFatigue(::Math.max(0, _killer.getFatigue() - 10));
-    ::Tactical.EventLog.log("血宴管家的秘法生效，导师从首个击杀中恢复了生命和疲劳。");
-};
+// Blood Steward R3 mentor first-kill heal/fatigue removed; keep no-op hook for combat.nut call site compatibility.
+S.followerOnKill = function( _killer ) {};
 
 S.followerBattleOpening <- function( _actor )
 {
@@ -523,22 +507,7 @@ S.Mod.hook("scripts/retinue/retinue_manager", function(q)
     };
 });
 
-// 女妖 2 级：在森林与沼泽中遭遇敌人时，战前照常显示敌情、允许撤退和选阵型（触发时女妖 +1 XP）
-S.Mod.hook("scripts/states/world_state", function(q)
-{
-    q.showCombatDialog = @(__original) function( _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true, _properties = null, _pos = null )
-    {
-        if (!_isPlayerInitiated && S.isAmbushSafe())
-        {
-            _isCombatantsVisible = true;
-            _allowFormationPicking = true;
-            S.followerAwardXP("banshee", 1);
-        }
-        return __original(_isPlayerInitiated, _isCombatantsVisible, _allowFormationPicking, _properties, _pos);
-    };
-});
-
-// 掘墓人首领：通过原版随从标准回调 onLocationDiscovered 即时加 +2 XP，并同步已发现计数避免每日重复计算
+// 掘墓人首领：通过原版随从标准回调 onLocationDiscovered 即时加 +1 XP，并同步已发现计数避免每日重复计算
 S.followerOnLocationDiscovered <- function( _follower, _location )
 {
     if (!this.isActive() || _follower == null || _follower.m.PaleKey != "gravekeeper")
@@ -555,7 +524,7 @@ S.followerOnLocationDiscovered <- function( _follower, _location )
         _follower.setFlag("PaleLocsTracked", ::Math.max(statLocs, tracked + 1));
     }
     catch (e) {}
-    _follower.addPaleXP(2);
+    _follower.addPaleXP(1);
 };
 
 // 女妖 3 级：贵族、南方城邦和民兵的队伍视野 −30%，更晚发现战团
@@ -569,7 +538,7 @@ S.Mod.hook("scripts/entity/world/party", function(q)
 });
 
 // 血宴管家 1 级：活人被击倒时必定幸存（不论致命方式），且不留下永久伤势
-// 尸妖王侍卫长 2 级：全战团常规经验 +20%；常驻亡灵升级 +2 XP
+// 尸妖王侍卫长 2 级：全战团常规经验 +20%
 S.Mod.hook("scripts/entity/tactical/player", function(q)
 {
     q.isReallyKilled = @(__original) function( _fatalityType )
@@ -606,14 +575,6 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         if (_scale && _xp > 0 && S.isActive() && S.followerRank("wight_captain") >= 2)
             _xp = _xp * 1.20;
         return __original(_xp, _scale);
-    };
-
-    q.updateLevel = @(__original) function()
-    {
-        local before = this.m.Level;
-        __original();
-        if (this.m.Level > before && S.isActive() && S.isUndead(this))
-            S.followerAwardXP("wight_captain", 2);
     };
 });
 

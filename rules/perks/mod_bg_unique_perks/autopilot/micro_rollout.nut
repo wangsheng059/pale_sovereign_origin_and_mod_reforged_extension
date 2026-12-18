@@ -716,12 +716,9 @@ F.capturePaleCombatState <- function( _actor )
         if (hasBuff && S.isZombieFamily(_actor))
         {
             if (S.followerRank("embalmer") >= 2) followers = followers | 2;
-            if (S.followerRank("embalmer") >= 3) followers = followers | 4;
         }
         if (hasBuff && S.isSkeletonFamily(_actor) && S.followerRank("wight_captain") >= 2) followers = followers | 8;
         if (hasBuff && S.followerRank("blood_steward") >= 2) followers = followers | 16;
-        if (S.isChief(_actor) && S.followerRank("blood_steward") >= 3 && !S.Battle.BloodFeast)
-            followers = followers | 32;
         if (followers != 0) state.flwFlags <- followers;
     }
     return state;

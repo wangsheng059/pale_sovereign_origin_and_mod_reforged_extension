@@ -129,9 +129,6 @@ local oldScale = ::BGP.NecroPet.applyScaling;
     if (S.petGet(item, "Gilded") != 0 && "gildArmor" in S)
         S.gildArmor(_entity);
     S.addBattleBoons(_entity);
-    if (S.followerRank("wight_captain") >= 3 && ::Time.getRound() <= 5
-        && !_entity.getSkills().hasSkill("effects.pale_wight_order"))
-        _entity.getSkills().add(::new(S.SkillDir + "effects/pale_wight_order_effect"));
     if (S.ambitionDone("immortal_guard") && !_entity.getSkills().hasSkill("effects.pale_guard_shield"))
         _entity.getSkills().add(::new(S.SkillDir + "effects/pale_guard_shield"));
     if (S.isLich(item))

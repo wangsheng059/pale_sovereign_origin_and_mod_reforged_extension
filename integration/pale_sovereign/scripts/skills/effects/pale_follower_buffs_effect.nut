@@ -33,11 +33,11 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
 
         if (emb > 0 && S.isZombieFamily(_actor))
         {
-            lines.push(["ui/icons/health.png", "防腐师（1 阶）：生命上限 +15%，受击重伤阈值 +25%"]);
+            lines.push(["ui/icons/health.png", "防腐师（1 阶）：生命上限 +10%，受击重伤阈值 +10%"]);
             if (emb >= 2)
-                lines.push(["ui/icons/fatigue.png", "防腐师（2 阶）：每回合开始回复 6% 最大生命，疲劳值上限 +10，受到伤害 −8%"]);
+                lines.push(["ui/icons/fatigue.png", "防腐师（2 阶）：每回合开始回复 4% 最大生命，疲劳值上限 +10，受到伤害 −5%"]);
             if (emb >= 3)
-                lines.push(["ui/icons/armor_body.png", "防腐师（3 阶）：开局头身各 +30 临时护甲，近战伤害 +15%，近战受击令相邻非亡灵敌人疲劳 +6"]);
+                lines.push(["ui/icons/armor_body.png", "防腐师（3 阶）：开局头身各 +30 临时护甲，近战伤害 +5%"]);
         }
 
         if (wight > 0 && S.isSkeletonFamily(_actor))
@@ -56,16 +56,16 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         {
             lines.push(["ui/icons/melee_defense.png", "女妖（1 阶）：生命上限 +5，近战防御 +5，决心 +5"]);
             if (ban >= 2)
-                lines.push(["ui/icons/direct_damage.png", "女妖（2 阶）：近战穿甲比例 +10 个百分点，移动无视控制区，攻击动摇以下敌人伤害 +15%"]);
+                lines.push(["ui/icons/direct_damage.png", "女妖（2 阶）：近战穿甲比例 +5 个百分点，移动无视控制区，攻击动摇以下敌人伤害 +10%"]);
             if (ban >= 3)
                 lines.push(["ui/icons/special.png", "女妖（3 阶）：开局「物理抗性」受击免疫层数 +1"]);
         }
 
         if (blood >= 2 && (S.isUndead(_actor) || S.isSoulbound(_actor)))
         {
-            lines.push(["ui/icons/health.png", "血宴管家（2 阶）：击杀敌人恢复 10 生命与 8 疲劳"]);
+            lines.push(["ui/icons/health.png", "血宴管家（2 阶）：击杀敌人恢复 10 生命"]);
             if (S.isBloodSoulbound(_actor))
-                lines.push(["ui/icons/regular_damage.png", "血宴管家（血族共鸣）：造成的伤害 +10%，近战防御 +5"]);
+                lines.push(["ui/icons/regular_damage.png", "血宴管家（血族共鸣）：造成的伤害 +10%"]);
         }
         return lines;
     }
@@ -181,15 +181,15 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         local emb = S.followerRank("embalmer");
         if (emb > 0 && S.isZombieFamily(actor))
         {
-            _properties.HitpointsMult *= 1.15;
-            _properties.ThresholdToReceiveInjuryMult *= 1.25;
+            _properties.HitpointsMult *= 1.10;
+            _properties.ThresholdToReceiveInjuryMult *= 1.10;
             if (emb >= 2)
             {
                 _properties.Stamina += 10;
-                _properties.DamageReceivedTotalMult *= 0.92;
+                _properties.DamageReceivedTotalMult *= 0.95;
             }
             if (emb >= 3)
-                _properties.MeleeDamageMult *= 1.15;
+                _properties.MeleeDamageMult *= 1.05;
         }
 
         local wight = S.followerRank("wight_captain");
@@ -227,7 +227,6 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (S.followerRank("blood_steward") >= 2 && S.isBloodSoulbound(actor))
         {
             _properties.DamageTotalMult *= 1.10;
-            _properties.MeleeDefense += 5;
         }
     }
 
@@ -243,12 +242,12 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (S.followerRank("banshee") >= 2 && S.isGhostFamily(actor))
         {
             if (!_skill.isRanged())
-                _properties.DamageDirectAdd += 0.10;
+                _properties.DamageDirectAdd += 0.05;
             if (_targetEntity != null && !::MSU.isNull(_targetEntity))
             {
                 local m = _targetEntity.getMoraleState();
                 if (m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady)
-                    _properties.DamageTotalMult *= 1.15;
+                    _properties.DamageTotalMult *= 1.10;
             }
         }
     }
@@ -267,50 +266,12 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             local missing = actor.getHitpointsMax() - actor.getHitpoints();
             if (missing > 0)
             {
-                local heal = ::Math.min(missing, ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.06)));
+                local heal = ::Math.min(missing, ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.04)));
                 actor.setHitpoints(actor.getHitpoints() + heal);
                 actor.setDirty(true);
                 if (!actor.isHiddenToPlayer())
                     ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 恢复了 " + heal + " 点生命（防腐师秘法）");
             }
-        }
-    }
-
-    function onDamageReceived( _attacker, _damageHitpoints, _damageArmor )
-    {
-        local S = ::PaleSovereign;
-        if (!S.isActive() || this.getContainer() == null || !::Tactical.isActive())
-            return;
-        if (_damageHitpoints <= 0 && _damageArmor <= 0)
-            return;
-        local actor = this.getContainer().getActor();
-        if (actor == null || ::MSU.isNull(actor) || !actor.isPlacedOnMap())
-            return;
-        if (S.followerRank("embalmer") < 3 || !S.isZombieFamily(actor))
-            return;
-        if (_attacker == null || ::MSU.isNull(_attacker) || !_attacker.isPlacedOnMap())
-            return;
-        if (actor.getTile().getDistanceTo(_attacker.getTile()) > 1)
-            return;
-
-        // Melee hit on Embalmer R3 zombie exhausts all adjacent non-undead enemies by +6 fatigue.
-        local tile = actor.getTile();
-        for (local d = 0; d < 6; ++d)
-        {
-            if (!tile.hasNextTile(d))
-                continue;
-            local next = tile.getNextTile(d);
-            if (!next.IsOccupiedByActor)
-                continue;
-            local e = next.getEntity();
-            if (e == null || !e.isAlive() || e.isDying() || e.isAlliedWith(actor) || e.getFlags().has("undead"))
-                continue;
-            try
-            {
-                e.setFatigue(::Math.min(e.getFatigueMax(), e.getFatigue() + 6));
-                e.setDirty(true);
-            }
-            catch (err) {}
         }
     }
 
@@ -330,7 +291,6 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             return;
 
         actor.setHitpoints(::Math.min(actor.getHitpointsMax(), actor.getHitpoints() + 10));
-        actor.setFatigue(::Math.max(0, actor.getFatigue() - 8));
         actor.setDirty(true);
     }
 });

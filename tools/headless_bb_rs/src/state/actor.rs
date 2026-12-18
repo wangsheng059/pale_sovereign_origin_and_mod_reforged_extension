@@ -1490,7 +1490,7 @@ impl PetSpawnProfile {
             }
             PetTemplateKind::UndeadLichGuard => {
                 p.hp = 175; p.hp_max = 175; p.body_arm = 260; p.head_arm = 240; p.ap_max = 9; p.fat_max = 140;
-                p.msk = 80; p.mdef = 22; p.rdef = 18; p.init = 90; p.brav = 99; p.dmg_min = 45; p.dmg_max = 65;
+                p.msk = 80; p.mdef = 20; p.rdef = 18; p.init = 90; p.brav = 99; p.dmg_min = 45; p.dmg_max = 65;
                 p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 20;
                 p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_LICH | PFLAG_BATTLE_FORGED | PFLAG_UNDERDOG | PFLAG_SHIELD_EXP | PFLAG_NECRO_MINION;
             }

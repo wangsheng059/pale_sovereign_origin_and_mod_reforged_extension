@@ -167,7 +167,7 @@ S.repairUndead <- function( _free = false )
         return;
     // Prioritize most severely injured permanent undead when preserved corpse reserve is partially insufficient.
     injured.sort(@(a, b) a.getHitpointsPct() <=> b.getHitpointsPct());
-    local ratio = ::Math.maxf(this.ambitionDone("ranks_of_dead") ? 0.55 : 0.40, this.followerRank("embalmer") >= 2 ? 0.70 : 0.0);
+    local ratio = ::Math.maxf(this.ambitionDone("ranks_of_dead") ? 0.35 : 0.30, this.followerRank("embalmer") >= 2 ? 0.40 : 0.0);
     foreach (bro in injured)
     {
         if (!_free && !this.changeReserve(-1))

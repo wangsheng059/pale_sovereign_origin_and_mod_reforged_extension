@@ -2729,17 +2729,6 @@ fn execute_attack_hit(
             b.actors[atk_uid].pale.numb_turns = b.actors[atk_uid].pale.numb_turns.max(turns);
         }
     }
-    if adjacent_enemy && hp_dmg + total_arm_dmg > 0 && b.actors[actual_tgt].pale.followers & FOLLOWER_EMBALMER_MASTER != 0 && b.actors[actual_tgt].tile >= 0 {
-        let owner_side = b.actors[actual_tgt].side;
-        for tile in b.map.neighbors[b.actors[actual_tgt].tile as usize] {
-            if tile >= 0 && b.occ_actor[tile as usize] >= 0 {
-                let a = &mut b.actors[b.occ_actor[tile as usize] as usize];
-                if a.alive() && a.side != owner_side && a.uses_fatigue() && !a.is_uc_deathless() {
-                    a.fat = (a.fat + 6).min(a.fat_max);
-                }
-            }
-        }
-    }
 
     let was_bleeding = b.actors[actual_tgt].bleed_stacks > 0;
     let mummy_cov_pri = b.actors[actual_tgt].is_uc_mummy_part_covered(is_head);

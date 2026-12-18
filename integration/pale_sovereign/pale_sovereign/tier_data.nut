@@ -51,9 +51,9 @@ S.rollTierStamina <- function( _branch = null )
     local r = this.tierStaminaRangeFor(_branch);
     return ::Math.rand(r[0], r[1]);
 };
-// 防腐师 3 级：升阶少退 2 级（7 级升阶为 3 级），尸骸消耗 −2
+// 防腐师 3 级：升阶少退 2 级（7 级升阶为 3 级）
 S.tierLevelsSpent <- @() this.TierCost.LevelsSpent - (this.followerRank("embalmer") >= 3 ? 2 : 0);
-S.tierReserveCost <- @() this.TierCost.Reserve - (this.followerRank("embalmer") >= 3 ? 2 : 0);
+S.tierReserveCost <- @() this.TierCost.Reserve;
 S.TierBrushStems <- {
     tomb_blademaster = "blademaster", bloated_corpse = "bloated", frenzied_corpse = "frenzied",
     dread_corpse_lord = "dread_lord", corpse_colossus = "colossus", carnage_fiend = "carnage"

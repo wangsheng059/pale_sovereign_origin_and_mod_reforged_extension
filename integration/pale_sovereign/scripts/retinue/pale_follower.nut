@@ -55,6 +55,12 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
         return this.m.Level >= 6;
     }
 
+    function getXPForNextLevel()
+    {
+        // 5x Pandora base follower XP curve: 50, 75 (125 total -> R2), 100, 125, 150 (500 total -> R3).
+        return (10 + (this.m.Level - 1) * 5) * 5;
+    }
+
     function getPaleRank()
     {
         if (this.m.Level >= 6 || (this.m.Skills & 16777216) != 0)

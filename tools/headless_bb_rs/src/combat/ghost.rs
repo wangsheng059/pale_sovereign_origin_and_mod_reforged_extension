@@ -18,7 +18,7 @@ pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, r
     let a = &b.actors[uid];
     let mut mult = 1.0 + 0.08 * f32::from(ghost_soul_fear_count(b, uid));
     if !ranged && a.pale.phase_turns > 0 { mult *= 1.15; }
-    if a.pale.followers & FOLLOWER_BANSHEE != 0 && low_morale(&b.actors[target]) { mult *= 1.15; }
+    if a.pale.followers & FOLLOWER_BANSHEE != 0 && low_morale(&b.actors[target]) { mult *= 1.10; }
     if a.pale.numb_turns > 0 { mult *= 0.75; }
     mult
 }
@@ -28,7 +28,7 @@ pub(super) fn pale_direct_bonus(a: &FlatActor, target: &FlatActor, profile: &Att
     if a.pale.traits & GHOST_SOUL_REND != 0 && low_morale(target) { bonus += 0.15; }
     if !profile.is_ranged {
         if a.pale.traits & GHOST_COLD_PIERCE != 0 { bonus += 0.20; }
-        if a.pale.followers & FOLLOWER_BANSHEE != 0 { bonus += 0.10; }
+        if a.pale.followers & FOLLOWER_BANSHEE != 0 { bonus += 0.05; }
     }
     bonus
 }

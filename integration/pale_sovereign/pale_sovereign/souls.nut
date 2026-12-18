@@ -465,7 +465,7 @@ S.applyPetProgress <- function( _pet, _entity )
 // 1.6.32 尸妖王的基础属性改为固定值；守卫起步是死灵宠物的通用基础值（necro_ac_library.nut），
 // 晋升时补上两者之差，之前的成长与淬骨保留
 S.GuardBaseStats <- { Hitpoints = 60, Bravery = 50, Initiative = 80, MeleeSkill = 55, MeleeDefense = 5 };
-S.LichStats <- { Hitpoints = 150, Bravery = 150, Initiative = 150, MeleeSkill = 80, MeleeDefense = 30 };
+S.LichStats <- { Hitpoints = 150, Bravery = 150, Initiative = 150, MeleeSkill = 80, MeleeDefense = 20 };
 // 1.6.31 及以前的晋升加成，旧存档补差时扣掉
 S.OldLichBonus <- { Hitpoints = 15, Bravery = 10, Initiative = 0, MeleeSkill = 5, MeleeDefense = 5 };
 
@@ -498,6 +498,7 @@ S.promoteGuard <- function( _pet )
     local isAux = this.petGet(_pet, "AuxBase") != 0;
     this.petSet(_pet, "Promoted", 1);
     this.petSet(_pet, "LichV2", 1);
+    this.petSet(_pet, "LichV3", 1);
     local medType = ::BGP.NecroPet.getTypeForScript("scripts/entity/tactical/enemies/skeleton_medium", true);
     if (medType != null && _pet.getType() != medType)
     {
@@ -529,15 +530,28 @@ S.promoteGuard <- function( _pet )
     _pet.updateCompanion();
 };
 
-// 旧存档里已晋升的尸妖王补到新属性，只执行一次
+// 旧存档里已晋升的尸妖王补到新属性，只执行一次（含 LichV3 基础近防 30 -> 20 迁移）
 S.upgradeLich <- function( _pet )
 {
-    if (_pet == null || _pet.m.PaleID == 0 || this.petGet(_pet, "Promoted") == 0 || this.petGet(_pet, "LichV2") != 0)
+    if (_pet == null || _pet.m.PaleID == 0 || this.petGet(_pet, "Promoted") == 0)
         return;
-    this.petSet(_pet, "LichV2", 1);
-    foreach (key, value in this.LichStats)
-        _pet.m.Attributes[key] += value - this.GuardBaseStats[key] - this.OldLichBonus[key];
-    _pet.updateCompanion();
+    local changed = false;
+    if (this.petGet(_pet, "LichV2") == 0)
+    {
+        this.petSet(_pet, "LichV2", 1);
+        this.petSet(_pet, "LichV3", 1);
+        foreach (key, value in this.LichStats)
+            _pet.m.Attributes[key] += value - this.GuardBaseStats[key] - this.OldLichBonus[key];
+        changed = true;
+    }
+    else if (this.petGet(_pet, "LichV3") == 0)
+    {
+        this.petSet(_pet, "LichV3", 1);
+        _pet.m.Attributes.MeleeDefense -= 10;
+        changed = true;
+    }
+    if (changed)
+        _pet.updateCompanion();
 };
 
 S.isLich <- function( _pet )

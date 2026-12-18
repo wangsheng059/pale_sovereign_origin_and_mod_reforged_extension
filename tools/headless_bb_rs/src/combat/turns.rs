@@ -152,7 +152,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &mut b.actors[uid];
     a.pale.chill_turns = a.pale.chill_turns.saturating_sub(1);
     if a.pale.followers & FOLLOWER_EMBALMER != 0 {
-        let heal = (i32::from(a.hp_max) * 6 / 100).max(1) as i16;
+        let heal = (i32::from(a.hp_max) * 4 / 100).max(1) as i16;
         a.heal_hp_uc_aware(heal);
     }
     if a.pale.traits & GHOST_MIST_WARD != 0 && b.round.saturating_sub(a.pale.mist_round) >= 3 {

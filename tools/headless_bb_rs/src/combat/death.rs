@@ -360,16 +360,6 @@ pub fn on_actor_killed_ext(
                     killer.heal_hp_uc_aware(10);
                 } else {
                     killer.hp = (killer.hp + 10).min(killer.hp_max);
-                    killer.fat = (killer.fat - 8).max(0);
-                }
-            }
-            if killer.pale.followers & FOLLOWER_BLOOD_FEAST != 0 {
-                killer.pale.followers &= !FOLLOWER_BLOOD_FEAST;
-                if killer.is_uc_deathless() {
-                    killer.heal_hp_uc_aware(20);
-                } else {
-                    killer.hp = (killer.hp + 20).min(killer.hp_max);
-                    killer.fat = (killer.fat - 10).max(0);
                 }
             }
         }
