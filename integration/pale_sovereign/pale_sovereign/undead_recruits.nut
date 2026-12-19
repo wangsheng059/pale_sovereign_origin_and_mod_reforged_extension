@@ -960,6 +960,9 @@ S.canonicalUndeadAP <- function( _bro )
     try { if ("getUndeadTier" in this) tier = this.getUndeadTier(_bro); } catch (e) { tier = 1; }
     if (tier >= 3) return 9;
     if (tier == 2) return 8;
+    local refine = 0;
+    try { if (_bro.getFlags().has("PaleScourgeRefine")) refine = _bro.getFlags().getAsInt("PaleScourgeRefine"); } catch (e) { refine = 0; }
+    if (refine >= 3) return 8;
     return 7;
 };
 
@@ -968,10 +971,18 @@ S.syncUndeadBaseAP <- function( _bro )
     if (_bro == null || ::MSU.isNull(_bro) || this.isSoulbound(_bro))
         return;
     local flags = _bro.getFlags();
-    if (flags.has("PaleAPv3"))
-        return;
     local targetAP = this.canonicalUndeadAP(_bro);
     local props = _bro.getBaseProperties();
+    if (flags.has("PaleAPv3"))
+    {
+        if (targetAP >= 8 && props.ActionPoints < targetAP)
+        {
+            props.ActionPoints = targetAP;
+            _bro.m.ActionPoints = targetAP;
+            _bro.getSkills().update();
+        }
+        return;
+    }
     props.ActionPoints = targetAP;
     _bro.m.ActionPoints = targetAP;
     flags.set("PaleAPv3", 1);

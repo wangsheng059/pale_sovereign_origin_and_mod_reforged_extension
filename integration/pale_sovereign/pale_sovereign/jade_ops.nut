@@ -174,6 +174,7 @@ S.applyPetProgress = function( _pet, _entity )
 
 // ---------------- 天灾：魂玉统领 ----------------
 S.LeaderCost <- 3;
+S.LeaderCrownCost <- 300;
 S.LeaderLevel <- 7;
 S.LeaderAuras <- [
     null,
@@ -181,18 +182,40 @@ S.LeaderAuras <- [
     { Name = "噬生回流", Desc = "2 格内的友方常驻亡灵与召唤物每击杀一名敌人，击杀者恢复 12 生命、统领恢复 8 生命；范围内常驻亡灵受到的死灵治疗 +25%。" },
     { Name = "死兆导引", Desc = "统领 3 格内被尸弹命中、或处于衰弱术 / 尸毒 / 岁月诅咒的敌人，受到友方亡灵的伤害 +15%，受到尸爆的伤害 +25%。" }
 ];
-S.leaderCap <- @() this.isAscended() ? 4 : 2;
+S.leaderCap <- @() this.isAscended() ? 5 : 3;
 S.leaderAura <- function( _bro )
 {
     return _bro.getFlags().has("PaleLeader") ? _bro.getFlags().getAsInt("PaleLeader") : 0;
 };
 S.leaders <- @() this.undead().filter(@(_, bro) S.leaderAura(bro) > 0);
 
+S.migrateLegacyLeader <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || !this.isUndead(_bro))
+        return;
+    if (this.leaderAura(_bro) <= 0 || _bro.getFlags().has("PaleLeaderV2"))
+        return;
+    local props = _bro.getBaseProperties();
+    foreach (key in this.Attributes)
+    {
+        if (key == "RangedDefense" && this.isGhost(_bro))
+            continue;
+        props[key] += 1;
+    }
+    props.Hitpoints += 10;
+    _bro.getFlags().set("PaleLeaderV2", 1);
+    _bro.getSkills().update();
+    _bro.setHitpoints(::Math.min(_bro.getHitpointsMax(), _bro.getHitpoints() + 11));
+};
+
 S.leaderPanel <- function( _event, _screen )
 {
     local jade = this.countItems("misc.pale_jade");
+    local crowns = ::World.Assets.getMoney();
     _screen.Text = "把三枚魂玉嵌进一名老练亡灵的胸腔，它就成了亡者队列里的一枚灵核，身边的同类会跟着它的魂火一起燃烧。\n\n"
-        + "（册封需 " + this.LeaderCost + " 枚魂玉、目标 " + this.LeaderLevel + " 级以上；统领 8 项属性各 +2、生命再 +10。全团最多 " + this.leaderCap() + " 名，当前 " + this.leaders().len() + " 名。切换光环 1 枚魂玉）\n" + this.resourceLine();
+        + "（册封需 " + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗、目标 " + this.LeaderLevel + " 级以上常驻亡灵［含无根幽魂，不含锁魂者］；统领 8 项属性各 +3、生命再 +20（无根幽魂保留远程防御上限）。全团最多 " + this.leaderCap() + " 名，当前 " + this.leaders().len() + " 名。切换光环 1 枚魂玉）\n"
+        + "【共通光环】2 格内的友方常驻亡灵获得 近战技能 +4、远程技能 +4、近战防御 +3（多名统领不叠加）。\n"
+        + this.resourceLine() + "　资金 " + crowns + " 克朗";
     for (local i = 1; i < this.LeaderAuras.len(); ++i)
         _screen.Text += "\n\n【" + this.LeaderAuras[i].Name + "】" + this.LeaderAuras[i].Desc;
     foreach (bro in this.leaders())
@@ -202,11 +225,19 @@ S.leaderPanel <- function( _event, _screen )
         if (jade >= 1)
             this.option(_screen, "为 " + leader.getName() + " 切换光环 · 1 枚魂玉", function() { S.PickUnitID = leader.getID(); S.PickValue = "switch"; return "@x_leader_aura"; });
     }
-    if (this.leaders().len() < this.leaderCap() && jade >= this.LeaderCost)
+    if (this.leaders().len() < this.leaderCap())
     {
-        local units = this.undead().filter(@(_, bro) S.leaderAura(bro) == 0 && bro.getLevel() >= S.LeaderLevel && !S.isSoulbound(bro));
-        this.pagedUnits(_screen, units, this.EmbalmPage, @(bro) "册封 " + bro.getName() + "（" + bro.getLevel() + " 级）",
-            function( bro ) { S.PickUnitID = bro.getID(); S.PickValue = "crown"; return "@x_leader_aura"; });
+        if (jade >= this.LeaderCost && crowns >= this.LeaderCrownCost)
+        {
+            local units = this.undead().filter(@(_, bro) S.leaderAura(bro) == 0 && bro.getLevel() >= S.LeaderLevel && !S.isSoulbound(bro));
+            this.pagedUnits(_screen, units, this.EmbalmPage, function( _bro )
+            {
+                local kindLabel = ("scourgeRefineKindLabel" in S && "scourgeRefineKind" in S) ? "，" + S.scourgeRefineKindLabel(S.scourgeRefineKind(_bro)) : "";
+                return "册封 " + _bro.getName() + "（" + _bro.getLevel() + " 级" + kindLabel + "）";
+            }, function( bro ) { S.PickUnitID = bro.getID(); S.PickValue = "crown"; return "@x_leader_aura"; });
+        }
+        else if (jade >= this.LeaderCost && crowns < this.LeaderCrownCost)
+            _screen.Text += "\n\n资金不足 " + this.LeaderCrownCost + " 克朗，暂无法册封。";
     }
 };
 
@@ -219,7 +250,7 @@ S.leaderAuraPanel <- function( _event, _screen )
         return;
     }
     local crown = this.PickValue == "crown";
-    _screen.Text = "为 " + bro.getName() + " 选定光环。" + (crown ? "（册封消耗 3 枚魂玉）" : "（切换消耗 1 枚魂玉）");
+    _screen.Text = "为 " + bro.getName() + " 选定光环。" + (crown ? "（册封消耗 " + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗）" : "（切换消耗 1 枚魂玉）");
     for (local i = 1; i < this.LeaderAuras.len(); ++i)
     {
         if (!crown && this.leaderAura(bro) == i)
@@ -228,20 +259,27 @@ S.leaderAuraPanel <- function( _event, _screen )
         this.option(_screen, "【" + this.LeaderAuras[i].Name + "】", function()
         {
             local cost = crown ? S.LeaderCost : 1;
-            if (S.countItems("misc.pale_jade") < cost || (crown && (S.leaders().len() >= S.leaderCap() || S.leaderAura(bro) != 0)))
+            if (S.countItems("misc.pale_jade") < cost || (crown && (::World.Assets.getMoney() < S.LeaderCrownCost || S.leaders().len() >= S.leaderCap() || S.leaderAura(bro) != 0)))
                 return null;
             for (local n = 0; n < cost; ++n)
                 S.removeMaterial("jade");
             if (crown)
             {
+                ::World.Assets.addMoney(-S.LeaderCrownCost);
                 local b = bro.getBaseProperties();
                 foreach (key in S.Attributes)
-                    b[key] += 2;
-                b.Hitpoints += 10;
+                {
+                    if (key == "RangedDefense" && S.isGhost(bro))
+                        continue;
+                    b[key] += 3;
+                }
+                b.Hitpoints += 20;
+                bro.getFlags().set("PaleLeaderV2", 1);
                 bro.getSkills().update();
+                bro.setHitpoints(::Math.min(bro.getHitpointsMax(), bro.getHitpoints() + 23));
             }
             bro.getFlags().set("PaleLeader", aura);
-            return (crown ? "三枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领：8 项属性各 +2、生命再 +10，光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
+            return (crown ? "三枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领：8 项属性各 +3、生命再 +20（无根幽魂保留远程防御上限），2 格内友方常驻亡灵享共通光环（近/远攻 +4、近防 +3），光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
                 + S.LeaderAuras[aura].Name + "】）";
         });
     }
@@ -366,6 +404,16 @@ S.nearLeader <- function( _actor, _aura, _range )
     return null;
 };
 
+S.nearAnyLeader <- function( _actor, _range )
+{
+    if (!this.tierActorOnMap(_actor))
+        return null;
+    foreach (leader in ::World.getPlayerRoster().getAll())
+        if (this.isLeaderActor(leader) && leader.getID() != _actor.getID() && leader.getTile().getDistanceTo(_actor.getTile()) <= _range)
+            return leader;
+    return null;
+};
+
 S.firstPositivePaleTrait <- function( _bro )
 {
     foreach (trait in _bro.getSkills().query(::Const.SkillType.Trait))
@@ -386,7 +434,11 @@ S.refreshLeaderAuras <- function()
         if (this.isLeaderActor(bro))
             anyLeader = true;
     if (!anyLeader && !("HadLeaders" in this.Battle))
+    {
+        if ("refreshScourgeFormation" in this)
+            this.refreshScourgeFormation();
         return;
+    }
     this.Battle.HadLeaders <- true;
     foreach (faction in ::Tactical.Entities.getAllInstances())
     {
@@ -397,6 +449,14 @@ S.refreshLeaderAuras <- function()
             local skills = actor.getSkills();
             if (this.isFriendlyUndead(actor) && this.isUndead(actor))
             {
+                // Shared non-stacking 2-tile base aura from any Jade Leader.
+                local baseLeader = this.nearAnyLeader(actor, 2);
+                local baseAura = skills.getSkillByID("effects.pale_jade_leader_aura");
+                if (baseLeader != null && baseAura == null)
+                    skills.add(::new(this.SkillDir + "effects/pale_jade_leader_aura_effect"));
+                else if (baseLeader == null && baseAura != null)
+                    baseAura.removeSelf();
+
                 // 执念共鸣
                 local leader = this.nearLeader(actor, 1, 2);
                 local shared = skills.getSkillsByFunction(@(skill) "PaleShared" in skill.m);
@@ -454,6 +514,8 @@ S.refreshLeaderAuras <- function()
             }
         }
     }
+    if ("refreshScourgeFormation" in this)
+        this.refreshScourgeFormation();
 };
 
 S.clearLeaderShares <- function()
@@ -465,6 +527,7 @@ S.clearLeaderShares <- function()
             skill.removeSelf();
         skills.collectGarbage();
         skills.removeByID("effects.pale_leader_echo");
+        skills.removeByID("effects.pale_jade_leader_aura");
     }
 };
 

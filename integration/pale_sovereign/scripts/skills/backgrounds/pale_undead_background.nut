@@ -86,6 +86,8 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
             this.getContainer().add(::new("scripts/skills/racial/skeleton_racial"));
         if ("ensureUndeadInjurySupport" in ::PaleSovereign)
             ::PaleSovereign.ensureUndeadInjurySupport(this.getContainer().getActor());
+        if ("syncScourgeUndeadEffects" in ::PaleSovereign)
+            ::PaleSovereign.syncScourgeUndeadEffects(this.getContainer().getActor());
     }
 
     function onCombatStarted()
@@ -94,6 +96,8 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         this.ensureReducedBaseAP();
         if ("ensureUndeadInjurySupport" in ::PaleSovereign)
             ::PaleSovereign.ensureUndeadInjurySupport(this.getContainer().getActor());
+        if ("syncScourgeUndeadEffects" in ::PaleSovereign)
+            ::PaleSovereign.syncScourgeUndeadEffects(this.getContainer().getActor());
     }
 
     function onUpdate( _properties )
@@ -112,10 +116,14 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         }
         _properties.IsImmuneToBleeding = true;
         _properties.IsImmuneToPoison = true;
-        // 飞升仪式（天灾）：常驻亡灵 +20 生命、+10% 伤害
-        if (::PaleSovereign.isActive() && ::PaleSovereign.isAscended() && ::PaleSovereign.oath() == ::PaleSovereign.Oath.Scourge)
+        // Scourge Ascension bonus fallback when effects.pale_scourge_ascend is not yet attached.
+        if (::PaleSovereign.isActive() && ::PaleSovereign.isAscended() && ::PaleSovereign.oath() == ::PaleSovereign.Oath.Scourge
+            && !this.getContainer().hasSkill("effects.pale_scourge_ascend"))
         {
-            _properties.Hitpoints += 20;
+            _properties.Hitpoints += 25;
+            _properties.MeleeSkill += 5;
+            _properties.RangedSkill += 5;
+            _properties.MeleeDefense += 4;
             _properties.DamageTotalMult *= 1.1;
         }
     }

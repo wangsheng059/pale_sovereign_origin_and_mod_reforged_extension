@@ -158,6 +158,8 @@ local oldRaise = ::BGP.Necro.raise;
         if (S.isAscended() && S.oath() == S.Oath.Scourge && _actor != null && _actor.isPlayerControlled()
             && !entity.getSkills().hasSkill("effects.pale_dominion"))
             entity.getSkills().add(::new(S.SkillDir + "effects/pale_dominion_effect"));
+        if ("refreshScourgeFormation" in S)
+            S.refreshScourgeFormation();
     }
     return entity;
 };
@@ -213,6 +215,8 @@ mod.hook("scripts/entity/tactical/player", function(q)
             S.set("Oath", route);
             S.applyRosterLimits();
             S.set("OathNotice", 1);
+            if ("syncAllScourgeUndeadEffects" in S)
+                S.syncAllScourgeUndeadEffects();
         }
         return ok;
     };
@@ -554,6 +558,8 @@ mod.hook("scripts/states/world_state", function(q)
                 S.ensureUndeadPerkGroups();
             if ("ensureUndeadBaseAP" in S)
                 S.ensureUndeadBaseAP();
+            if ("syncAllScourgeUndeadEffects" in S)
+                S.syncAllScourgeUndeadEffects();
         }
         return ret;
     };
