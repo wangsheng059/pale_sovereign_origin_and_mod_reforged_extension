@@ -79,6 +79,8 @@
     if ("installConsecratedHookTree" in ::PaleSovereign)
         ::PaleSovereign.installConsecratedHookTree();
     ::include("pale_sovereign/crusader_spawns");
+    if ("installCrusaderDetachmentHooks" in ::PaleSovereign)
+        ::PaleSovereign.installCrusaderDetachmentHooks();
 }, ::Hooks.QueueBucket.AfterHooks);
 
 ::PaleSovereign.Mod.queue([">mod_local_rules", ">mod_autopilot_new"], function()

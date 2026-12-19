@@ -1463,6 +1463,22 @@ mod.hook("scripts/states/world_state", function(q)
             S.crusaderWorldTick();
     };
 
+    q.startScriptedCombat = @(__original) function( _properties = null, _isPlayerInitiated = true, _isCombatantsVisible = true, _allowFormationPicking = true )
+    {
+        try
+        {
+            if (S.isCrusadersEnabled() && _properties != null && ("CombatID" in _properties) && _properties.CombatID == "ConquestAssault"
+                && ("Tile" in _properties) && _properties.Tile != null && ("Entities" in _properties) && _properties.Entities != null)
+            {
+                local town = S.findOriginSupportTownNearTile(_properties.Tile, 1);
+                if (town != null)
+                    S.injectCrusaderDetachmentIntoAssaultEntities(_properties.Entities, town);
+            }
+        }
+        catch (e) {}
+        return __original(_properties, _isPlayerInitiated, _isCombatantsVisible, _allowFormationPicking);
+    };
+
     q.getLocalCombatProperties = @(__original) function( _pos, _ignoreNoEnemies = false )
     {
         local props = __original(_pos, _ignoreNoEnemies);
@@ -1611,6 +1627,400 @@ mod.hook("scripts/states/tactical_state", function(q)
                 }
             }
         }
+        return ret;
+    };
+});
+
+// ---------------- Near-Camp Town Garrison & Patrol Detachments (10%-25% Crusaders) ----------------
+// Matches findCrusaderCampTile near-town rings (Outpost 6-9, Bastion 8-11, HQ <=12); distant towns & frontier camps do not trigger.
+S.CrusaderTownSupportRange <- { Outpost = 9, Bastion = 11, HQ = 12 };
+S.CrusaderDetachmentHooksInstalled <- false;
+
+S.isEligibleCrusaderSupportTown <- function( _town )
+{
+    if (!this.isCrusadersEnabled() || !this.isNorthernHumanTown(_town))
+        return false;
+    try
+    {
+        if (_town.getFlags().get("IsMainBase"))
+            return false;
+    }
+    catch (e) {}
+    try
+    {
+        if (("Conquest" in ::getroottable()) && ::Conquest != null && ("isOwnedByPlayer" in ::Conquest) && ::Conquest.isOwnedByPlayer(_town))
+            return false;
+    }
+    catch (e2) {}
+    return true;
+};
+
+S.findNearbyCrusaderCampForTown <- function( _town )
+{
+    if (!this.isEligibleCrusaderSupportTown(_town))
+        return null;
+    local townTile = null;
+    try { townTile = _town.getTile(); } catch (e) { townTile = null; }
+    if (townTile == null)
+        return null;
+    local locations = null;
+    try { locations = ::World.EntityManager.getLocations(); } catch (e2) { locations = null; }
+    if (locations == null)
+        return null;
+
+    local best = null;
+    local bestDist = 9999;
+    foreach (loc in locations)
+    {
+        if (loc == null || ::MSU.isNull(loc) || !loc.isAlive())
+            continue;
+        local tid = "";
+        try { tid = loc.getTypeID(); } catch (e3) { tid = ""; }
+        local maxRange = -1;
+        local isBastion = false;
+        local isHQ = false;
+        if (tid == "location.pale_crusader_outpost")
+            maxRange = this.CrusaderTownSupportRange.Outpost;
+        else if (tid == "location.pale_crusader_bastion")
+        {
+            maxRange = this.CrusaderTownSupportRange.Bastion;
+            isBastion = true;
+        }
+        else if (tid == "location.pale_crusader_hq")
+        {
+            maxRange = this.CrusaderTownSupportRange.HQ;
+            isHQ = true;
+        }
+        if (maxRange < 0)
+            continue;
+        local d = loc.getTile().getDistanceTo(townTile);
+        if (d <= maxRange && d < bestDist)
+        {
+            bestDist = d;
+            best = { Camp = loc, Dist = d, IsBastion = isBastion, IsHQ = isHQ };
+        }
+    }
+    return best;
+};
+
+S.findOriginSupportTownNearTile <- function( _tile, _maxDist = 2 )
+{
+    if (_tile == null || !("EntityManager" in ::World) || ::World.EntityManager == null)
+        return null;
+    local settlements = null;
+    try { settlements = ::World.EntityManager.getSettlements(); } catch (e) { settlements = null; }
+    if (settlements == null)
+        return null;
+
+    local best = null;
+    local bestDist = _maxDist + 1;
+    foreach (s in settlements)
+    {
+        if (!this.isEligibleCrusaderSupportTown(s))
+            continue;
+        local d = s.getTile().getDistanceTo(_tile);
+        if (d <= _maxDist && d < bestDist)
+        {
+            bestDist = d;
+            best = s;
+        }
+    }
+    return best;
+};
+
+S.computeCrusaderDetachmentCount <- function( _total )
+{
+    if (_total <= 2)
+        return 0;
+    if (_total == 3)
+        return ::Math.rand(1, 100) <= 50 ? 1 : 0;
+    local minC = ::Math.max(1, ::Math.ceil(_total * 0.10).tointeger());
+    local maxC = ::Math.max(minC, ::Math.floor(_total * 0.25).tointeger());
+    return ::Math.rand(minC, maxC);
+};
+
+S.buildCrusaderDetachmentPool <- function( _resources, _nearInfo )
+{
+    local pool = [];
+    local T = ::Const.World.Spawn.Troops;
+    local stage = this.crusaderStage();
+    local hasStrongCamp = _nearInfo != null && (_nearInfo.IsBastion || _nearInfo.IsHQ);
+    foreach (k in ["PaleCrusaderMonk", "PaleCrusaderWitchHunter"])
+    {
+        if (k in T)
+            pool.push({ Key = k, Type = T[k], Cap = 99 });
+    }
+    if ((_resources >= 150 || stage >= 1) && ("PaleCrusaderBattleMonk" in T))
+        pool.push({ Key = "PaleCrusaderBattleMonk", Type = T.PaleCrusaderBattleMonk, Cap = 99 });
+    if (_resources >= 180 || hasStrongCamp)
+    {
+        if ("PaleCrusaderPaladin" in T)
+            pool.push({ Key = "PaleCrusaderPaladin", Type = T.PaleCrusaderPaladin, Cap = 99 });
+        if ("PaleCrusaderPriest" in T)
+            pool.push({ Key = "PaleCrusaderPriest", Type = T.PaleCrusaderPriest, Cap = 1 });
+    }
+    if (_resources >= 220 && (stage >= 1 || hasStrongCamp) && ("PaleCrusaderOathbringer" in T))
+        pool.push({ Key = "PaleCrusaderOathbringer", Type = T.PaleCrusaderOathbringer, Cap = 99 });
+    if (_resources >= 330 && stage >= 1 && hasStrongCamp && ("PaleCrusaderPaladinExemplar" in T))
+        pool.push({ Key = "PaleCrusaderPaladinExemplar", Type = T.PaleCrusaderPaladinExemplar, Cap = 1 });
+    return pool;
+};
+
+S.isNonMilitaryOrExcludedParty <- function( _partyList, _troops )
+{
+    if (_partyList != null && ("World" in ::getroottable()) && ::World != null && ("Spawn" in ::Const.World))
+    {
+        local Sp = ::Const.World.Spawn;
+        foreach (k in ["Caravan", "NobleCaravan", "SouthernCaravan", "Peasants", "PeasantsSouthern", "Refugees"])
+        {
+            if ((k in Sp) && Sp[k] == _partyList)
+                return true;
+        }
+    }
+    if (_troops != null)
+    {
+        foreach (e in _troops)
+        {
+            if (e == null || !("Script" in e) || typeof e.Script != "string")
+                continue;
+            local sc = e.Script;
+            if (sc.find("caravan_donkey") != null || sc.find("caravan_hand") != null || sc.find("/peasant") != null || sc.find("/slave") != null)
+                return true;
+        }
+    }
+    return false;
+};
+
+S.pickSwappableTownTroopIndices <- function( _troops, _enemyFactionFilter = null )
+{
+    local primary = [];
+    local fallback = [];
+    if (_troops == null)
+        return { Primary = primary, Fallback = fallback };
+    for (local i = 0; i < _troops.len(); ++i)
+    {
+        local e = _troops[i];
+        if (e == null || typeof e != "table")
+            continue;
+        if (_enemyFactionFilter != null && (!("Faction" in e) || e.Faction != _enemyFactionFilter))
+            continue;
+        local variant = ("Variant" in e && e.Variant != null) ? e.Variant : 0;
+        if (variant > 0)
+            continue;
+        local sc = ("Script" in e && typeof e.Script == "string") ? e.Script : "";
+        if (sc.find("pale_crusader_") != null)
+            continue;
+        if (sc.find("rf_marshal") != null || sc.find("/noble") != null)
+            continue;
+        fallback.push(i);
+        if (sc.find("rf_herald") == null && sc.find("militia_captain") == null && sc.find("standard_bearer") == null && sc.find("/knight") == null)
+            primary.push(i);
+    }
+    return { Primary = primary, Fallback = fallback };
+};
+
+S.pickCrusaderFromDetachmentPool <- function( _pool, _pickedCounts )
+{
+    local avail = [];
+    foreach (item in _pool)
+    {
+        local cur = (item.Key in _pickedCounts) ? _pickedCounts[item.Key] : 0;
+        if (cur < item.Cap)
+            avail.push(item);
+    }
+    if (avail.len() == 0)
+        return null;
+    local chosen = avail[::Math.rand(0, avail.len() - 1)];
+    if (chosen.Key in _pickedCounts)
+        _pickedCounts[chosen.Key] += 1;
+    else
+        _pickedCounts[chosen.Key] <- 1;
+    return chosen.Type;
+};
+
+S.injectCrusaderDetachmentIntoParty <- function( _worldParty, _partyList, _resources )
+{
+    if (!this.isCrusadersEnabled() || _worldParty == null || ::MSU.isNull(_worldParty) || !::isKindOf(_worldParty, "party"))
+        return 0;
+    try
+    {
+        if (_worldParty.getFlags().has("PaleCrusaderDetachment"))
+            return 0;
+    }
+    catch (e) {}
+
+    local fac = null;
+    try { fac = ::World.FactionManager.getFaction(_worldParty.getFaction()); } catch (e2) { fac = null; }
+    if (fac == null)
+        return 0;
+    local ft = fac.getType();
+    if (ft != ::Const.FactionType.NobleHouse && ft != ::Const.FactionType.Settlement)
+        return 0;
+
+    local troops = null;
+    try { troops = _worldParty.getTroops(); } catch (e3) { troops = null; }
+    if (troops == null || troops.len() < 3 || this.isNonMilitaryOrExcludedParty(_partyList, troops))
+        return 0;
+
+    local originTown = this.findOriginSupportTownNearTile(_worldParty.getTile(), 2);
+    if (originTown == null)
+        return 0;
+    local nearInfo = this.findNearbyCrusaderCampForTown(originTown);
+    if (nearInfo == null)
+        return 0;
+
+    local existingCrus = 0;
+    foreach (e in troops)
+    {
+        if (e != null && ("Script" in e) && typeof e.Script == "string" && e.Script.find("pale_crusader_") != null)
+            ++existingCrus;
+    }
+    local targetTotal = this.computeCrusaderDetachmentCount(troops.len());
+    local toSwap = targetTotal - existingCrus;
+    if (toSwap <= 0)
+        return 0;
+
+    local pool = this.buildCrusaderDetachmentPool(_resources, nearInfo);
+    if (pool.len() == 0)
+        return 0;
+
+    local pickedCounts = {};
+    local stage = this.crusaderStage();
+    local bonusChamp = stage >= 1 ? 10 : 0;
+    local swapped = 0;
+    for (local s = 0; s < toSwap; ++s)
+    {
+        local idxs = this.pickSwappableTownTroopIndices(troops, null);
+        local cands = idxs.Primary.len() > 0 ? idxs.Primary : idxs.Fallback;
+        if (cands.len() == 0)
+            break;
+        local chosenType = this.pickCrusaderFromDetachmentPool(pool, pickedCounts);
+        if (chosenType == null)
+            break;
+        local rmIdx = cands[::Math.rand(0, cands.len() - 1)];
+        troops.remove(rmIdx);
+        ::Const.World.Common.addTroop(_worldParty, { Type = chosenType }, false, bonusChamp);
+        ++swapped;
+    }
+
+    if (swapped > 0)
+    {
+        try { _worldParty.getFlags().set("PaleCrusaderDetachment", true); } catch (e4) {}
+        this.promoteWitchHunterChampsInTroops(_worldParty);
+        try { _worldParty.updateStrength(); } catch (e5) {}
+    }
+    return swapped;
+};
+
+S.injectCrusaderDetachmentIntoAssaultEntities <- function( _entities, _town )
+{
+    if (!this.isCrusadersEnabled() || _entities == null || _town == null)
+        return 0;
+    local nearInfo = this.findNearbyCrusaderCampForTown(_town);
+    if (nearInfo == null)
+        return 0;
+
+    local enemyList = [];
+    local existingCrus = 0;
+    foreach (e in _entities)
+    {
+        if (e == null || typeof e != "table" || !("Faction" in e) || e.Faction != ::Const.Faction.Enemy)
+            continue;
+        enemyList.push(e);
+        if (("Script" in e) && typeof e.Script == "string" && e.Script.find("pale_crusader_") != null)
+            ++existingCrus;
+    }
+    if (enemyList.len() < 3 || this.isNonMilitaryOrExcludedParty(null, enemyList))
+        return 0;
+
+    local resources = 180.0;
+    try
+    {
+        if (("Conquest" in ::getroottable()) && ::Conquest != null && ("getGarrisonStrength" in ::Conquest))
+            resources = ::Conquest.getGarrisonStrength(_town);
+        else
+            resources = _town.getResources() * 1.5;
+    }
+    catch (e) { resources = 180.0; }
+
+    local targetTotal = this.computeCrusaderDetachmentCount(enemyList.len());
+    local toSwap = targetTotal - existingCrus;
+    if (toSwap <= 0)
+        return 0;
+
+    local pool = this.buildCrusaderDetachmentPool(resources, nearInfo);
+    if (pool.len() == 0)
+        return 0;
+
+    local pickedCounts = {};
+    local stage = this.crusaderStage();
+    local bonusChamp = stage >= 1 ? 10 : 0;
+    local swapped = 0;
+    for (local s = 0; s < toSwap; ++s)
+    {
+        local idxs = this.pickSwappableTownTroopIndices(_entities, ::Const.Faction.Enemy);
+        local cands = idxs.Primary.len() > 0 ? idxs.Primary : idxs.Fallback;
+        if (cands.len() == 0)
+            break;
+        local chosenType = this.pickCrusaderFromDetachmentPool(pool, pickedCounts);
+        if (chosenType == null)
+            break;
+        local swapIdx = cands[::Math.rand(0, cands.len() - 1)];
+        local holder = { m = { Troops = [] }, function getTroops() { return this.m.Troops; } };
+        ::Const.World.Common.addTroop(holder, { Type = chosenType }, false, bonusChamp);
+        if (holder.m.Troops.len() == 0)
+            break;
+        local newUnit = holder.m.Troops[0];
+        newUnit.Faction <- ::Const.Faction.Enemy;
+        _entities[swapIdx] = newUnit;
+        ++swapped;
+    }
+    return swapped;
+};
+
+S.installCrusaderDetachmentHooks <- function()
+{
+    if (this.CrusaderDetachmentHooksInstalled)
+        return;
+    if (!("World" in ::Const) || !("Common" in ::Const.World) || !("assignTroops" in ::Const.World.Common))
+        return;
+    this.CrusaderDetachmentHooksInstalled = true;
+    local origAssignTroops = ::Const.World.Common.assignTroops;
+    ::Const.World.Common.assignTroops = function( _worldParty, _partyList, _resources, _minibossify = 0, _weightMode = 1 )
+    {
+        local ret = origAssignTroops.call(this, _worldParty, _partyList, _resources, _minibossify, _weightMode);
+        try
+        {
+            if (::PaleSovereign.isCrusadersEnabled())
+                ::PaleSovereign.injectCrusaderDetachmentIntoParty(_worldParty, _partyList, _resources);
+        }
+        catch (e) {}
+        return ret;
+    };
+};
+
+mod.hookTree("scripts/entity/world/settlement", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        try
+        {
+            if (S.isCrusadersEnabled())
+            {
+                local nearInfo = S.findNearbyCrusaderCampForTown(this);
+                if (nearInfo != null)
+                {
+                    ret.push({
+                        id = 78,
+                        type = "text",
+                        icon = "ui/icons/special.png",
+                        text = "邻近" + nearInfo.Camp.getName() + "：城防驻军与新派巡逻队编入 10%–25% 净世圣教军协防"
+                    });
+                }
+            }
+        }
+        catch (e) {}
         return ret;
     };
 });
