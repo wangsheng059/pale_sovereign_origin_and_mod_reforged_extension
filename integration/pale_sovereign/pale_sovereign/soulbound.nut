@@ -4,7 +4,7 @@ local S = ::PaleSovereign;
 // 五类锁魂者。Scripts 是死者类名（复活后的 bgp_undead_ 类会去掉前缀再比对）
 S.SoulboundClasses <- {
     legion = {
-        Name = "古帝军团", Skeleton = true, Look = "grave_guard",
+        Name = "古帝军团", Skeleton = true, Look = "grave_guard", Scale = 1.13,
         Description = "古帝国军团的残兵被黄铜锁链重新钉进了队列。它仍记得盾牌该举多高、该与哪位同袍肩并着肩。",
         Scripts = ["skeleton_heavy", "skeleton_heavy_bodyguard", "skeleton_heavy_polearm", "rf_skeleton_heavy_elite",
             "rf_skeleton_heavy_elite_bodyguard", "rf_skeleton_medium_elite", "rf_skeleton_medium_elite_polearm",
@@ -23,7 +23,7 @@ S.SoulboundClasses <- {
         ]
     },
     knight = {
-        Name = "堕落骑士", Skeleton = false, Look = "dread_corpse_lord",
+        Name = "堕落骑士", Skeleton = false, Look = "dread_corpse_lord", Scale = 1.17,
         Description = "锈死的板甲里仍裹着一具不肯腐烂的骑士躯体。锁链勒进它的护喉，它便把那份旧日的冲锋之力交给了导师。",
         Scripts = ["zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard"],
         Groups = [["sword", "axe"], ["power", "shield"], ["heavy_armor", "medium_armor"], ["unstoppable", "tough"]],
@@ -40,7 +40,7 @@ S.SoulboundClasses <- {
         ]
     },
     barrow = {
-        Name = "墓穴恶鬼", Skeleton = false, Look = "fallen_hero",
+        Name = "墓穴恶鬼", Skeleton = false, Look = "fallen_hero", Scale = 1.16,
         Description = "墓冢里爬出的北地亡者，须发上还结着霜。黄铜锁链套在它腕上，把那股蛮横的杀气指往你的敌人。",
         Scripts = ["rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard", "rf_draugr_hero"],
         Groups = [["axe", "cleaver"], ["power", "swift"], ["medium_armor", "heavy_armor"], ["vicious", "unstoppable"]],
@@ -57,7 +57,7 @@ S.SoulboundClasses <- {
         ]
     },
     hex = {
-        Name = "禁咒师", Skeleton = true, Look = "skeleton_king",
+        Name = "禁咒师", Skeleton = true, Look = "skeleton_king", Scale = 1.12,
         Description = "祭司与先知的禁咒刻在它的骨头上。旧神早已无人记起，那些古老的音节依旧能让活人发抖。",
         Scripts = ["skeleton_priest", "rf_draugr_shaman"],
         Groups = [["polearm", "dagger"], ["swift", "shield"], ["light_armor", "medium_armor"], ["tactician", "fast"]],
@@ -74,7 +74,7 @@ S.SoulboundClasses <- {
         ]
     },
     blood = {
-        Name = "血族", Skeleton = false, Look = "tomb_blademaster",
+        Name = "血族", Skeleton = false, Look = "tomb_blademaster", Scale = 1.14,
         Description = "暗夜里的捕食者如今被锁在导师影子里。它照样嗜血，只是该扑向哪根喉咙，得听绳索那一头吩咐。",
         Scripts = ["vampire", "vampire_low", "rf_vampire_lord", "black_pyramid_mummy"],
         Groups = [["sword", "cleaver"], ["swift", "power"], ["light_armor", "medium_armor"], ["agile", "fast"]],

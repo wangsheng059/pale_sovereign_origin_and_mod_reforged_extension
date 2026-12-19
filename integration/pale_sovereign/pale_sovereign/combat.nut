@@ -531,16 +531,21 @@ S.applyUndeadLook <- function( _bro )
     body.Color = ::createColor(branch != null || skeleton ? "#ffffff" : "#b4c4a5");
     head.Color = body.Color;
     local targetScale = (branch != null && ("Scale" in branch)) ? branch.Scale : 1.0;
+    if (look != null)
+    {
+        local sbCls = null;
+        try { sbCls = background.m.PaleSoulClass; } catch (e) { sbCls = null; }
+        if (sbCls != null && sbCls in this.SoulboundClasses && ("Scale" in this.SoulboundClasses[sbCls]))
+            targetScale = this.SoulboundClasses[sbCls].Scale;
+    }
     local headItem = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Head);
-    local bareHeadScale = (headItem == null) ? (targetScale * 1.06) : targetScale;
     foreach (layer in ["body", "head", "armor", "helmet", "helmet_damage", "armor_upgrade", "armor_upgrade_back", "armor_upgrade_front", "body_injury", "injury_body", "body_blood", "head_blood", "dirt", "quiver"])
         if (_bro.hasSprite(layer))
         {
             local sp = _bro.getSprite(layer);
-            local wantScale = (layer == "head") ? bareHeadScale : targetScale;
-            if (sp.Scale != wantScale)
+            if (sp.Scale != targetScale)
             {
-                sp.Scale = wantScale;
+                sp.Scale = targetScale;
                 dirty = true;
             }
         }
@@ -550,9 +555,9 @@ S.applyUndeadLook <- function( _bro )
         local crown = _bro.getSprite("helmet");
         if (this.setSpriteBrushIfChanged(crown, "pale_skeleton_king_crown"))
             dirty = true;
-        if (crown.Scale != bareHeadScale)
+        if (crown.Scale != targetScale)
         {
-            crown.Scale = bareHeadScale;
+            crown.Scale = targetScale;
             dirty = true;
         }
         if (!crown.Visible)
