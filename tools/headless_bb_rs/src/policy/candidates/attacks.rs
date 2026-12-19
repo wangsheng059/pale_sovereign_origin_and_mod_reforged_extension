@@ -291,7 +291,7 @@ pub(super) fn add_weapon_attacks(
             let d = b.map.tile_dist(a.tile, e.tile);
             let dl = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
             let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-            if d >= pri.min_r && d <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && (!pri.is_ranged || has_los(&b.map, a.tile, e.tile)) {
+            if d >= pri.min_r && d <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && has_los(&b.map, a.tile, e.tile) {
                 if pri.is_ranged { has_ranged_shot_now = true; }
                 let (rip_veto_p, rip_pen_p) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);
                 if rip_veto_p {
@@ -518,7 +518,7 @@ pub(super) fn add_weapon_attacks(
                             if !has_los(&b.map, a.tile, e.tile) {
                                 continue;
                             }
-                        } else if dl_s.abs() > 1 {
+                        } else if dl_s.abs() > 1 || !has_los(&b.map, a.tile, e.tile) {
                             continue;
                         }
                         a.tile

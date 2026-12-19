@@ -754,6 +754,8 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
         if (S.Battle != null && S.isChief(actor) && S.oath() == S.Oath.Scourge && !this.hasSkill("actives.pale_soul_bind"))
             this.add(::new(S.SkillDir + "actives/pale_soul_bind"));
         __original();
+        if (S.Battle != null && S.isActive() && S.isChief(actor))
+            S.lockBattleSoulboundDeployed();
     };
 });
 
@@ -1040,14 +1042,6 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         local ret = __original(_p);
         if (S.isActive() && S.isSoulbound(this))
             S.refreshChiefSoulboundPenalty();
-        return ret;
-    };
-
-    q.onCombatStarted = @(__original) function()
-    {
-        local ret = __original();
-        if (S.Battle != null && S.isActive() && S.isChief(this))
-            S.lockBattleSoulboundDeployed();
         return ret;
     };
 

@@ -31,6 +31,24 @@ this.named_pale_crusader_inquisitor_crossbow <- ::inherit("scripts/items/weapons
     function setLoaded( _l ) { this.m.IsLoaded = _l; }
     function getAmmoID() { return "ammo.bolts"; }
     function onCombatFinished() { this.named_weapon.onCombatFinished(); this.m.IsLoaded = true; }
+    function onEquip()
+    {
+        this.named_weapon.onEquip();
+        local c = this.getContainer();
+        local a = c != null && !::MSU.isNull(c) ? c.getActor() : null;
+        if (!this.m.IsLoaded && (a == null || ::MSU.isNull(a) || !a.getSkills().hasSkill("actives.reload_bolt")))
+            this.addSkill(::new("scripts/skills/actives/reload_bolt"));
+    }
+
+    function onUnequip()
+    {
+        local c = this.getContainer();
+        local a = c != null && !::MSU.isNull(c) ? c.getActor() : null;
+        if (a != null && !::MSU.isNull(a) && a.getSkills() != null)
+            a.getSkills().removeByID("actives.reload_bolt");
+        this.named_weapon.onUnequip();
+    }
+
     function addSkill( _skill )
     {
         if (_skill != null && _skill.getID() == "actives.shoot_bolt" && this.m.RangeMax > 6)

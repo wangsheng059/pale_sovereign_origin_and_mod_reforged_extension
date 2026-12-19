@@ -2493,3 +2493,56 @@ fn test_pale_crusader_bane_30_eternal_plate_15_and_dawnstar_kill() {
     crate::combat::on_actor_killed(&mut b, Some(c_uid), u_uid, false);
     assert_eq!(b.actors[c_uid].fat, 20, "dawnstar kill must recover 10 fatigue");
 }
+
+#[test]
+fn test_g91_reach2_melee_step_and_attack_respects_los_blocker() {
+    // Reproduces G90_STH_01 req_id=59: reach-2 billhook at (15,17), enemy at (16,16),
+    // LOS-blocking tile (15,16) (blocks_los=1) sits on the exact midpoint between (14,17) and (16,16).
+    let mut bro = g91_actor(19859, 0, 15, 17);
+    bro["ap"] = json!(9);
+    bro["fat"] = json!(5);
+    bro["fatMax"] = json!(100);
+    bro["pAp"] = json!(5);
+    bro["pFat"] = json!(12);
+    bro["pMinR"] = json!(1);
+    bro["pMaxR"] = json!(2);
+    bro["wepMaxR"] = json!(2);
+    bro["hasPole"] = json!(true);
+    bro["skSlots"] = json!([
+        ["actives.strike", 5, 12, 1, 2, 0, 9, 100, 0, 30, 129]
+    ]);
+    let mut foe = g91_actor(20044, 1, 16, 16);
+    foe["hp"] = json!(44);
+    foe["hpMax"] = json!(100);
+    let ally_pin = g91_actor(19529, 0, 16, 17);
+    let tiles = vec![
+        json!([15, 16, 0, 0, 1, 1, 0]),
+    ];
+    let data = g91_payload(vec![bro, ally_pin, foe], tiles, 5, 19859, vec![19859, 19529, 20044]);
+    let (mut b, uid) = parse_live_public_json(&data, 9199).unwrap();
+    let dst_14_17 = tile_at(&b, 14, 17);
+    let mid_15_16 = tile_at(&b, 15, 16) as usize;
+    let foe_uid = (0..b.n_actors).find(|&i| b.actors[i].side == 1).unwrap() as i16;
+    assert_eq!(b.map.blocks_los[mid_15_16], 1, "(15,16) must have blocks_los=1");
+
+    // With LOS blocker at (15,16): standing d=1 attack is legal, but d=2 step_and_attack to (14,17) must be suppressed.
+    let cands_blocked = generate_candidates_rs(&b, uid, 32);
+    assert!(
+        cands_blocked.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == foe_uid),
+        "Standing d=1 attack from (15,17) to (16,16) must remain legal"
+    );
+    assert!(
+        !cands_blocked.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == dst_14_17 && c.target_uid == foe_uid),
+        "Reach-2 step_and_attack (14,17)->(16,16) across LOS-blocking (15,16) must be suppressed; cands={:?}",
+        cands_blocked
+    );
+
+    // Clearing blocks_los at (15,16) must re-enable reach-2 step_and_attack to (14,17)->(16,16).
+    std::sync::Arc::make_mut(&mut b.map).blocks_los[mid_15_16] = 0;
+    let cands_clear = generate_candidates_rs(&b, uid, 32);
+    assert!(
+        cands_clear.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND && c.dest_tile == dst_14_17 && c.target_uid == foe_uid),
+        "Once (15,16) LOS blocker is cleared, reach-2 step_and_attack (14,17)->(16,16) must be legal; cands={:?}",
+        cands_clear
+    );
+}

@@ -3805,7 +3805,28 @@ F.serializeBoardMapAndTailJson <- function( _b )
                     || tType == ::Const.Tactical.TerrainType.ShallowWater
                     || tType == ::Const.Tactical.TerrainType.DeepWater) ? 2 : (isRoughT ? 1 : 0);
                 local blk = (!tl.IsEmpty && !tl.IsOccupiedByActor) ? 1 : 0;
-                local blos = (blk == 1 && lvl >= 1) ? 1 : 0;
+                local blos = 0;
+                if (blk == 1)
+                {
+                    try
+                    {
+                        local probed = false;
+                        for (local dLos = 0; dLos < 3; ++dLos)
+                        {
+                            if (tl.hasNextTile(dLos) && tl.hasNextTile(dLos + 3))
+                            {
+                                local nA = tl.getNextTile(dLos), nB = tl.getNextTile(dLos + 3);
+                                if (nA != null && nB != null && nA.Level <= lvl && nB.Level <= lvl && (nA.Level == lvl || nB.Level == lvl))
+                                {
+                                    probed = true;
+                                    if (!nA.hasLineOfSightTo(nB, 4)) { blos = 1; break; }
+                                }
+                            }
+                        }
+                        if (!probed && lvl >= 1) blos = 1;
+                    }
+                    catch (eLos) { if (lvl >= 1) blos = 1; }
+                }
                 local hide = tl.IsHidingEntity ? 1 : 0;
                 if (lvl != 0 || bad != defBad || blk != 0 || blos != 0 || hide != 0)
                     tileParts.push("[" + px + "," + py + "," + lvl + "," + bad + "," + blk + "," + blos + "," + hide + "]");
