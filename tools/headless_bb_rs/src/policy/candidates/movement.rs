@@ -701,6 +701,105 @@ pub(super) fn add_movement_actions(
             && (a.effective_mdef(0) >= 24
                 || (a.effective_mdef(0) >= 22 && (a.body_arm as i32 + a.head_arm as i32) >= 220))
             && a.hp_pct() >= 0.72;
+        let n_unacted_p1_shields_near_c: i32 = if b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && engaged_allies_pre == 0 {
+            let mut cnt = 0i32;
+            for j in 0..b.n_actors {
+                if j == uid { continue; }
+                let al = &b.actors[j];
+                if al.alive()
+                    && !al.non_combatant()
+                    && al.side == side
+                    && al.has_shield()
+                    && !al.is_ranged()
+                    && !al.is_chief()
+                    && al.is_turn_done == 0
+                    && al.wait_spent == 0
+                    && al.ap >= 6
+                    && !al.is_stunned()
+                    && !al.is_rooted()
+                    && al.tile >= 0
+                    && zoc_count_at(b, al.tile, side) == 0
+                    && b.map.tile_dist(a.tile, al.tile) <= 4
+                {
+                    cnt += 1;
+                }
+            }
+            cnt
+        } else {
+            0
+        };
+        let r1_p1_defer_to_shields_c = b.round == 1
+            && a.wait_spent == 0
+            && !overwhelming_mopup
+            && !a.has_shield()
+            && !a.is_ranged()
+            && !a.is_chief()
+            && pri.max_r == 1
+            && (a.perks & PERK_LONE_WOLF) == 0
+            && my_zoc == 0
+            && engaged_allies_pre == 0
+            && n_unacted_p1_shields_near_c >= 1;
+        // Side-symmetric Enemy Melee Threat Medoid (`press_anchor_tile`) weighted by 2H/elite/heavy-armor threat,
+        // anchoring Super-Tanks (`is_super_tank_c`) onto the highest-pressure enemy melee cluster!
+        let mut melee_foe_idx: [usize; MAX_ACTORS] = [0; MAX_ACTORS];
+        let mut melee_foe_w: [f32; MAX_ACTORS] = [0.0; MAX_ACTORS];
+        let mut n_active_melee_foes_c: usize = 0;
+        for &fi in foes {
+            let fe = &b.actors[fi];
+            if fe.alive() && fe.tile >= 0 && !fe.is_ranged() && fe.morale != MORALE_FLEEING {
+                let w = 1.0
+                    + if fe.is_2h() { 0.8 } else { 0.0 }
+                    + if (fe.flags & FL_HVT_ELITE) != 0 { 0.7 } else { 0.0 }
+                    + if (fe.body_arm as i32 + fe.head_arm as i32) >= 300 { 0.5 } else { 0.0 };
+                melee_foe_idx[n_active_melee_foes_c] = fi;
+                melee_foe_w[n_active_melee_foes_c] = w;
+                n_active_melee_foes_c += 1;
+            }
+        }
+        let mut press_anchor_tile: i16 = -1;
+        if n_active_melee_foes_c >= 2 {
+            let mut best_cost = f32::MAX;
+            for i in 0..n_active_melee_foes_c {
+                let ti_m = b.actors[melee_foe_idx[i]].tile;
+                let mut c_sum = 0.0f32;
+                for j in 0..n_active_melee_foes_c {
+                    let tj_m = b.actors[melee_foe_idx[j]].tile;
+                    c_sum += melee_foe_w[j] * (b.map.tile_dist(ti_m, tj_m) as f32);
+                }
+                // Deterministic tie-break by tile index
+                if c_sum < best_cost - 1e-4 || ((c_sum - best_cost).abs() <= 1e-4 && (press_anchor_tile < 0 || ti_m < press_anchor_tile)) {
+                    best_cost = c_sum;
+                    press_anchor_tile = ti_m;
+                }
+            }
+        } else if n_active_melee_foes_c == 1 {
+            press_anchor_tile = b.actors[melee_foe_idx[0]].tile;
+        }
+        let cur_press_d_c: i32 = if press_anchor_tile >= 0 {
+            b.map.tile_dist(a.tile, press_anchor_tile)
+        } else {
+            99
+        };
+        let has_unacted_supertank_near_press_c = b.round == 1
+            && press_anchor_tile >= 0
+            && !is_super_tank_c
+            && (a.body_arm as i32 + a.head_arm as i32) < 350
+            && (0..b.n_actors).any(|j| {
+                if j == uid { return false; }
+                let al = &b.actors[j];
+                al.alive()
+                    && !al.non_combatant()
+                    && al.side == side
+                    && al.has_shield()
+                    && al.is_turn_done == 0
+                    && !al.is_stunned()
+                    && !al.is_rooted()
+                    && al.tile >= 0
+                    && al.hp_pct() >= 0.70
+                    && (al.body_arm + al.head_arm) >= 350
+                    && (al.effective_mdef(0) >= 30 || (al.effective_mdef(0) >= 25 && (al.perks & PERK_UNDERDOG) != 0))
+                    && b.map.tile_dist(al.tile, press_anchor_tile) <= 5
+            });
         // Forbid unshielded 1-range melee DPS (e.g. 2H Greatsword) from diving solo into an enemy high-ground foot,
         // multi-foe unacted pocket while our shield line is still unengaged, or an isolated midgame backline encirclement pocket.
         let is_unshielded_solo_dive = |t: i16, fi_tgt: usize, dz_t: i32, can_strike_now: bool| -> bool {
@@ -1576,7 +1675,19 @@ pub(super) fn add_movement_actions(
                     && anc_tile_c >= 0
                     && b.map.tile_dist(t, anc_tile_c) > 4
                     && b.map.tile_dist(t, anc_tile_c) > cur_anc_d_c;
-                if !banner_flank_drift && !ban_flk_redundant && flank_sc > 12.0 {
+                let r1_defer_front_flk = r1_p1_defer_to_shields_c && dz >= 1 && {
+                    let mut m_near = 0i32;
+                    for &fi_n in foes {
+                        let fe_n = &b.actors[fi_n];
+                        if fe_n.alive() && !fe_n.is_ranged() && fe_n.morale != MORALE_FLEEING && !fe_n.is_stunned()
+                            && b.map.tile_dist(t, fe_n.tile) <= 5
+                        {
+                            m_near += 1;
+                        }
+                    }
+                    m_near >= 2
+                };
+                if !banner_flank_drift && !ban_flk_redundant && !r1_defer_front_flk && flank_sc > 12.0 {
                     flk_items.push((flank_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                 }
             }
@@ -2048,6 +2159,26 @@ pub(super) fn add_movement_actions(
                         } else {
                             0
                         };
+                        if r1_p1_defer_to_shields_c
+                            && !pri.is_ranged
+                            && dz >= 1
+                            && ally_surr_sa == 0
+                            && !fe.is_ranged()
+                            && !is_leth
+                        {
+                            let mut melee_near_sa = 0i32;
+                            for &fi_n in foes {
+                                let fe_n = &b.actors[fi_n];
+                                if fe_n.alive() && !fe_n.is_ranged() && fe_n.morale != MORALE_FLEEING && !fe_n.is_stunned()
+                                    && b.map.tile_dist(t, fe_n.tile) <= 5
+                                {
+                                    melee_near_sa += 1;
+                                }
+                            }
+                            if melee_near_sa >= 2 {
+                                continue;
+                            }
+                        }
                         let surr_sa_b = (ally_surr_sa.min(3) as f32) * 10.0;
                         let valid_descent_focus_sa = if !pri.is_ranged {
                             is_valid_descent_focus_c(b, uid, &a, &pri, t_lvl, fi, ally_surr_sa, true)
@@ -2128,6 +2259,29 @@ pub(super) fn add_movement_actions(
                         } else {
                             0.0
                         };
+                        let supertank_press_sa_d = if is_super_tank_c
+                            && !pri.is_ranged
+                            && press_anchor_tile >= 0
+                            && n_active_melee_foes_c >= 3
+                        {
+                            let dst_pd = b.map.tile_dist(t, press_anchor_tile);
+                            ((cur_press_d_c - dst_pd).clamp(-3, 3) as f32) * 8.5
+                                + if dst_pd <= 2 {
+                                    14.0
+                                } else if dst_pd >= 4 {
+                                    -((dst_pd - 3) as f32) * 11.0
+                                } else {
+                                    0.0
+                                }
+                        } else if has_unacted_supertank_near_press_c
+                            && !pri.is_ranged
+                            && dz >= 2
+                            && b.map.tile_dist(t, press_anchor_tile) <= 1
+                        {
+                            -12.0
+                        } else {
+                            0.0
+                        };
                         let sc_sa = enemy_threat_score(fe)
                             + if is_leth { 65.0 } else { 0.0 }
                             + if is_bsk { 40.0 } else { 0.0 }
@@ -2138,6 +2292,7 @@ pub(super) fn add_movement_actions(
                             + surr_sa_b
                             + aoe_dodge_b
                             + ban_sa_d
+                            + supertank_press_sa_d
                             + (1.0 - fe.hp_pct()) * 35.0
                             + if pri.is_ranged && (t_has_adj_eng_ally || cur_clear_cnt_c == 0) {
                                 ((t_lvl - b.map.levels[fe.tile as usize]).max(0) as f32) * 6.0
@@ -2404,13 +2559,35 @@ pub(super) fn add_movement_actions(
                                     }
                                 }
                             }
-                            if ap_left >= sw_ap_c && supertank_max_hc >= 18 {
-                                14.0
-                            } else if supertank_max_hc < 18 {
-                                8.0
+                            if supertank_max_hc <= 48 {
+                                (if dz >= 3 { 32.0 } else { 24.0 })
+                                    + if ap_left >= sw_ap_c { 10.0 } else { 0.0 }
+                            } else if ap_left >= sw_ap_c {
+                                12.0
                             } else {
                                 0.0
                             }
+                        } else {
+                            0.0
+                        };
+                        let supertank_press_eng_d = if is_super_tank_c
+                            && press_anchor_tile >= 0
+                            && n_active_melee_foes_c >= 3
+                        {
+                            let dst_pd = b.map.tile_dist(t, press_anchor_tile);
+                            ((cur_press_d_c - dst_pd).clamp(-3, 3) as f32) * 8.5
+                                + if dst_pd <= 2 {
+                                    14.0
+                                } else if dst_pd >= 4 {
+                                    -((dst_pd - 3) as f32) * 11.0
+                                } else {
+                                    0.0
+                                }
+                        } else if has_unacted_supertank_near_press_c
+                            && dz >= 2
+                            && b.map.tile_dist(t, press_anchor_tile) <= 1
+                        {
+                            -12.0
                         } else {
                             0.0
                         };
@@ -2419,9 +2596,30 @@ pub(super) fn add_movement_actions(
                             && !can_strike_now
                             && !is_contested_tank_hg
                             && !is_kb_seize_fi
-                            && !(a.has_shield() && (ap_left >= sw_ap_c || (is_super_tank_c && dz >= 2 && supertank_max_hc < 18)))
+                            && !(a.has_shield() && (ap_left >= sw_ap_c || (is_super_tank_c && dz >= 2 && supertank_max_hc <= 35)))
                         {
                             continue;
+                        }
+                        // Round 1 Phase 1 Shield-First Defer Guard: unshielded 1-tile melee (including 4-AP 1H Hammer/Cleaver!)
+                        // waits for nearby unacted Phase-1 shield tanks instead of solo-charging into an enemy melee line (>=2 foes within 5 hexes).
+                        if r1_p1_defer_to_shields_c
+                            && dz >= 1
+                            && ally_surr == 0
+                            && !fe.is_ranged()
+                            && !is_imm_lethal_eng()
+                        {
+                            let mut melee_near_eng = 0i32;
+                            for &fi_n in foes {
+                                let fe_n = &b.actors[fi_n];
+                                if fe_n.alive() && !fe_n.is_ranged() && fe_n.morale != MORALE_FLEEING && !fe_n.is_stunned()
+                                    && b.map.tile_dist(t, fe_n.tile) <= 5
+                                {
+                                    melee_near_eng += 1;
+                                }
+                            }
+                            if melee_near_eng >= 2 {
+                                continue;
+                            }
                         }
                         // Unshielded 1-range melee (e.g. 2H Greatsword with 6-AP attack after walking 2 tiles -> 5 AP left):
                         // in Round 1 when 0 attacks remain this turn (`!can_strike_now`), hold at `dist == 2, dz == 0` instead of
@@ -2594,6 +2792,7 @@ pub(super) fn add_movement_actions(
                             + r1_stage_lane_b
                             + arm_eng_b
                             + supertank_pin_b
+                            + supertank_press_eng_d
                             + lw_eng_d
                             + ban_eng_d
                             - uphill_eng_pen
@@ -2796,22 +2995,59 @@ pub(super) fn add_movement_actions(
                                 && ((al.perks & PERK_LONE_WOLF) == 0 || al.hp_pct() <= 0.30)
                                 && screens_fragile < 0
                             {
-                                // Must stand strictly closer to nearest foe than the fragile ally!
+                                // Must stand strictly closer to nearest foe than the fragile ally AND `al` must face a genuine unscreened threat!
                                 let mut d_me = 99i32;
                                 let mut d_al = 99i32;
+                                let mut has_unscreened_melee_threat_al = zoc_count_at(b, al.tile, side) >= 1;
                                 for &fi in foes {
-                                    d_me = d_me.min(b.map.tile_dist(t, b.actors[fi].tile));
-                                    d_al = d_al.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                                    let fe_s = &b.actors[fi];
+                                    let d_t_fe = b.map.tile_dist(t, fe_s.tile);
+                                    let d_al_fe = b.map.tile_dist(al.tile, fe_s.tile);
+                                    d_me = d_me.min(d_t_fe);
+                                    d_al = d_al.min(d_al_fe);
+                                    if !has_unscreened_melee_threat_al
+                                        && !fe_s.is_ranged()
+                                        && fe_s.morale != MORALE_FLEEING
+                                        && !fe_s.is_stunned()
+                                        && d_al_fe <= 3
+                                    {
+                                        let other_closer_melee = (0..b.n_actors).any(|k| {
+                                            if k == uid || k == au { return false; }
+                                            let ak = &b.actors[k];
+                                            ak.alive()
+                                                && !ak.non_combatant()
+                                                && ak.side == side
+                                                && !ak.is_ranged()
+                                                && !ak.is_chief()
+                                                && ak.hp_pct() >= 0.45
+                                                && ak.tile >= 0
+                                                && b.map.tile_dist(ak.tile, fe_s.tile) < d_al_fe
+                                                && b.map.tile_dist(ak.tile, al.tile) <= 3
+                                        });
+                                        if !other_closer_melee {
+                                            has_unscreened_melee_threat_al = true;
+                                        }
+                                    }
                                 }
+                                let rng_screen_need = a.has_shield() && n_ranged_foes > 0 && al.hp_pct() <= 0.55;
                                 let crest_screen_ok = holding_hg_c && a.has_shield() && (t_lvl as i32) >= min_ally_lvl_c + 1 && d_me <= 7;
-                                if d_me < d_al && (d_me <= 3 || crest_screen_ok) {
+                                if d_me < d_al
+                                    && ((d_me <= 3 && (has_unscreened_melee_threat_al || rng_screen_need || al.is_chief()))
+                                        || crest_screen_ok)
+                                {
                                     screens_fragile = au as i16;
                                 }
                             }
                         }
                     }
                 }
-                if (a.has_shield() && adj_sw_ally >= 1) || screens_fragile >= 0 {
+                let heavy_tank_backtrack_screen = (is_super_tank_c
+                    || (a.has_shield() && a.hp_pct() >= 0.70 && (a.body_arm as i32 + a.head_arm as i32) >= 260))
+                    && press_anchor_tile >= 0
+                    && dz == 0
+                    && b.map.tile_dist(t, press_anchor_tile) > cur_press_d_c
+                    && !(screens_fragile >= 0 && b.actors[screens_fragile as usize].is_chief());
+                if !heavy_tank_backtrack_screen && ((a.has_shield() && adj_sw_ally >= 1) || screens_fragile >= 0) {
                     let hg_crest_b = if holding_hg_c && (t_lvl as i32) >= min_ally_lvl_c + 1 { 14.0 } else { 0.0 };
                     let fire_pen_s = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                     let sc = (adj_sw_ally as f32) * 18.0

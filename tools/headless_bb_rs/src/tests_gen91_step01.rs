@@ -1720,10 +1720,10 @@ fn test_g91_step1_4_rotation_ranged_extraction_and_cracked_armor_rescue() {
     pole["pMaxR"] = json!(2);
     pole["hp"] = json!(90);
     pole["hpMax"] = json!(100);
-    pole["bArm"] = json!(100);
-    pole["bArmMax"] = json!(100);
-    pole["hArm"] = json!(80);
-    pole["hArmMax"] = json!(80);
+    pole["bArm"] = json!(220);
+    pole["bArmMax"] = json!(220);
+    pole["hArm"] = json!(180);
+    pole["hArmMax"] = json!(180);
     pole["skSlots"] = json!([
         ["actives.impale", 5, 12, 1, 2, 0, 9, 100, 0, 20, 163],
         ["actives.rotation", 4, 25, 1, 1, 0, 8, 100, 0, 0, 0]
@@ -1743,12 +1743,32 @@ fn test_g91_step1_4_rotation_ranged_extraction_and_cracked_armor_rescue() {
     let rot_a = cands_a
         .iter()
         .find(|c| c.kind == 14 && c.target_uid == 1)
-        .expect("Engaged Archer must emit ROTATION_KIND (14) onto armored Reach-2 ally");
+        .expect("Engaged Archer must emit ROTATION_KIND (14) onto heavy-armored Reach-2 ally");
     assert_eq!(rot_a.prio_q, 96, "Self-escape Rotation top priority must be 96, got {}", rot_a.prio_q);
     let pole_tile_a = st_a.actors[1].tile;
     let ret_a = step_actor_regime(&mut st_a, ruid_a, REGIME_DEFAULT);
     assert_eq!(ret_a, 1);
     assert_eq!(st_a.actors[ruid_a].tile, pole_tile_a, "Base regime must execute Archer self-escape Rotation");
+
+    // 1.4 Case A2: Light mail_shirt Reach-2 Pikeman (bArm=130, hArm=140, totArm=270 < 380) must NOT be sacrificed into ZoC!
+    let mut light_pole = pole.clone();
+    light_pole["bArm"] = json!(130);
+    light_pole["bArmMax"] = json!(130);
+    light_pole["hArm"] = json!(140);
+    light_pole["hArmMax"] = json!(140);
+    let p_a2 = g91_payload(
+        vec![archer.clone(), light_pole, foe.clone()],
+        vec![],
+        3,
+        20901,
+        vec![20901, 20902, 21001],
+    );
+    let (st_a2, ruid_a2, _) = parse_live_public_json_with_skill_maps(&p_a2, 9312).expect("parse light pole block");
+    let cands_a2 = generate_candidates_rs(&st_a2, ruid_a2, 32);
+    assert!(
+        !cands_a2.iter().any(|c| c.kind == 14 && c.target_uid == 1),
+        "Engaged Archer must NOT sacrifice 130-body-armor mail_shirt Pikeman into frontline ZoC"
+    );
 
     // 1.4 Case B: Healthy armored Reach-2 ally proactively extracts adjacent az=1 Archer via Rotation!
     let p_b = g91_payload(
@@ -2545,4 +2565,309 @@ fn test_g91_reach2_melee_step_and_attack_respects_los_blocker() {
         "Once (15,16) LOS blocker is cleared, reach-2 step_and_attack (14,17)->(16,16) must be legal; cands={:?}",
         cands_clear
     );
+}
+
+#[test]
+fn test_noble_mirror_hotfix_1_r1_1h_warhammer_waits_for_shields_then_attacks_phase2() {
+    // Bug 1: Nimble 1H Warhammer Sergeant (4-AP attack, min_foe_d=3, 2 unacted shields within 4 hexes,
+    // enemy frontline with >=2 melee foes within 3 hexes of contact tile) must Wait (prio_q=94) and prune
+    // solo Phase-1 dives, then unlock step_and_attack in Phase 2 (`ws=1`).
+    let mut sgt = g91_actor(30101, 0, 10, 10);
+    sgt["hasSh"] = json!(false);
+    sgt["mdef"] = json!(28);
+    sgt["bArm"] = json!(210);
+    sgt["hArm"] = json!(140);
+    sgt["pAp"] = json!(4);
+    sgt["pMaxR"] = json!(1);
+    sgt["ap"] = json!(9);
+    sgt["skSlots"] = json!([["actives.hammer", 4, 13, 1, 1, 0, 9, 100, 0, 20, 163]]);
+
+    let mut sh1 = g91_actor(30102, 0, 9, 10);
+    sh1["hasSh"] = json!(true);
+    sh1["ap"] = json!(9);
+    let mut sh2 = g91_actor(30103, 0, 9, 11);
+    sh2["hasSh"] = json!(true);
+    sh2["ap"] = json!(9);
+
+    let mut f1 = g91_actor(30201, 1, 13, 10);
+    f1["hp"] = json!(110);
+    f1["bArm"] = json!(220);
+    let mut f2 = g91_actor(30202, 1, 13, 11);
+    f2["hp"] = json!(110);
+    f2["bArm"] = json!(220);
+
+    let p1 = g91_payload(
+        vec![sgt.clone(), sh1.clone(), sh2.clone(), f1.clone(), f2.clone()],
+        vec![],
+        1,
+        30101,
+        vec![30101, 30102, 30103, 30201, 30202],
+    );
+    let (mut st, ruid, _) = parse_live_public_json_with_skill_maps(&p1, 9501).expect("parse r1 hammer");
+    let cands_p1 = generate_candidates_rs(&st, ruid, 32);
+    let wait_c = cands_p1.iter().find(|c| c.kind == WAIT_KIND).expect("R1 P1 Warhammer must emit WAIT_KIND");
+    assert!(wait_c.prio_q >= 94, "R1 P1 shield-first Wait must have prio_q >= 94, got {}", wait_c.prio_q);
+    assert!(
+        !cands_p1.iter().any(|c| matches!(c.kind, STEP_AND_ATTACK_KIND | MOVE_ENGAGE_KIND)),
+        "R1 P1 Warhammer must not solo-charge enemy line ahead of unacted shields; cands={:?}",
+        cands_p1
+    );
+    assert_eq!(
+        step_actor_regime(&mut st.fast_clone(9599), ruid, REGIME_DEFAULT),
+        2,
+        "R1 P1 Warhammer base regime must Wait (2) for nearby unacted shields"
+    );
+
+    // Phase 2 (`wait_spent = 1`, after shieldman sh1 engages f1): Sergeant unlocks step_and_attack!
+    let old_sh1 = st.actors[1].tile;
+    let eng_sh1 = tile_at(&st, 12, 10);
+    st.occ_actor[old_sh1 as usize] = -1;
+    st.actors[1].tile = eng_sh1;
+    st.occ_actor[eng_sh1 as usize] = 1;
+    st.actors[ruid].wait_spent = 1;
+    let cands_p2 = generate_candidates_rs(&st, ruid, 32);
+    assert!(
+        cands_p2.iter().any(|c| c.kind == STEP_AND_ATTACK_KIND),
+        "R1 P2 Warhammer after waiting and shield contact must unlock step_and_attack; cands={:?}",
+        cands_p2
+    );
+}
+
+#[test]
+fn test_noble_mirror_hotfix_2_pure_ev_riposte_and_shieldwall_fat_starvation() {
+    // Bug 2A: Pure-EV Riposte allows healthy high-MDef shieldman at ~38% hit chance vs Riposting 2H sword,
+    // while still vetoing a wounded 22-HP unshielded brother swinging at 25% into lethal Riposte.
+    let mut sh = g91_actor(30301, 0, 10, 10);
+    sh["hasSh"] = json!(true);
+    sh["shM"] = json!(20);
+    sh["hp"] = json!(90);
+    sh["hpMax"] = json!(90);
+    sh["bArm"] = json!(210);
+    sh["hArm"] = json!(180);
+    sh["msk"] = json!(73);
+    sh["mdef"] = json!(42);
+    sh["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut rip_gs = g91_actor(30401, 1, 11, 10);
+    rip_gs["hasSh"] = json!(false);
+    rip_gs["is2h"] = json!(true);
+    rip_gs["isRip"] = json!(true);
+    rip_gs["hp"] = json!(100);
+    rip_gs["bArm"] = json!(200);
+    rip_gs["msk"] = json!(75);
+    rip_gs["mdef"] = json!(35); // 73 - 35 = 38% hit chance (< old 48% hard floor!)
+    rip_gs["dMin"] = json!(55);
+    rip_gs["dMax"] = json!(75);
+    let p_ev_ok = g91_payload(vec![sh.clone(), rip_gs.clone()], vec![], 4, 30301, vec![30301, 30401]);
+    let (st_ok, ruid_ok, _) = parse_live_public_json_with_skill_maps(&p_ev_ok, 9502).expect("parse ev rip ok");
+    let pri_ok = crate::combat::AttackProfile::primary_of(&st_ok.actors[ruid_ok]);
+    let (veto_ok, _) = riposte_counter_risk_rs(&st_ok, ruid_ok, 1, st_ok.actors[ruid_ok].tile, &pri_ok);
+    assert!(!veto_ok, "Healthy Shieldman at 38% hit chance with positive EV must NOT be vetoed by Riposte");
+
+    let mut low = g91_actor(30302, 0, 10, 10);
+    low["hasSh"] = json!(false);
+    low["hp"] = json!(22);
+    low["hpMax"] = json!(80);
+    low["bArm"] = json!(0);
+    low["hArm"] = json!(0);
+    low["msk"] = json!(60);
+    low["mdef"] = json!(5);
+    let mut sm_rip = rip_gs.clone();
+    sm_rip["msk"] = json!(90);
+    sm_rip["mdef"] = json!(35);
+    sm_rip["perks"] = json!(["perk.mastery.sword"]);
+    let p_ev_bad = g91_payload(vec![low, sm_rip], vec![], 4, 30302, vec![30302, 30401]);
+    let (st_bad, ruid_bad, _) = parse_live_public_json_with_skill_maps(&p_ev_bad, 9503).expect("parse ev rip bad");
+    let pri_bad = crate::combat::AttackProfile::primary_of(&st_bad.actors[ruid_bad]);
+    let (veto_bad, _) = riposte_counter_risk_rs(&st_bad, ruid_bad, 1, st_bad.actors[ruid_bad].tile, &pri_bad);
+    assert!(veto_bad, "22-HP unshielded brother swinging at 25% into lethal Riposte MUST be vetoed");
+
+    // Bug 2B: Shieldman surrounding 2H Greatsword with 9 AP and 22 free Fat (sw=20, slash=10)
+    // must suppress Shieldwall (avoiding 5-AP fatigue-starved stall) and attack instead!
+    let mut sh_fat = sh.clone();
+    sh_fat["fat"] = json!(52);
+    sh_fat["fatMax"] = json!(74); // 22 free fat: can afford sw (20) OR slash (10), NOT both!
+    sh_fat["ap"] = json!(9);
+    let mut gs_foe = rip_gs.clone();
+    gs_foe["isRip"] = json!(false);
+    gs_foe["turnDone"] = json!(1);
+    let ally_surr = g91_actor(30303, 0, 12, 10);
+    let p_sw = g91_payload(vec![sh_fat, ally_surr, gs_foe], vec![], 4, 30301, vec![30301, 30303, 30401]);
+    let (st_sw, ruid_sw, _) = parse_live_public_json_with_skill_maps(&p_sw, 9504).expect("parse sw fat starve");
+    assert!(
+        shieldwall_starves_valuable_attack_rs(&st_sw, ruid_sw, &[2], 1, 4, 20),
+        "Shieldwall consuming last attack fatigue vs surrounded 2H Greatsword must be flagged"
+    );
+    let cands_sw = generate_candidates_rs(&st_sw, ruid_sw, 32);
+    assert!(
+        !cands_sw.iter().any(|c| c.kind == 5),
+        "Fatigue-starving Shieldwall must be suppressed in favor of attacking surrounded 2H foe; cands={:?}",
+        cands_sw
+    );
+    assert!(
+        cands_sw.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND && c.target_uid == 2),
+        "Shieldman must offer primary melee attack against surrounded 2H Greatsword"
+    );
+}
+
+#[test]
+fn test_noble_mirror_hotfix_3_rotation_blocks_futile_and_allows_two_rot_shieldman_rescue() {
+    // Bug 3A: Futile 1-hop swap where 15-HP wounded ally still sits next to 2 unacted enemies on rescuer's tile -> veto!
+    let mut resc = g91_actor(30501, 0, 10, 10);
+    resc["hasSh"] = json!(true);
+    resc["hp"] = json!(95);
+    resc["bArm"] = json!(220);
+    resc["hArm"] = json!(200);
+    resc["skSlots"] = json!([["actives.rotation", 3, 20, 1, 1, 0, 8, 100, 0, 0, 0]]);
+    let mut dying = g91_actor(30502, 0, 11, 10);
+    dying["hp"] = json!(15);
+    dying["hpMax"] = json!(80);
+    dying["bArm"] = json!(0);
+    dying["hArm"] = json!(0);
+    dying["turnDone"] = json!(1);
+    let mut f_a = g91_actor(30601, 1, 10, 9); // adjacent to BOTH (10,10) and (11,10)
+    f_a["turnDone"] = json!(0);
+    f_a["msk"] = json!(85);
+    f_a["dMin"] = json!(45);
+    f_a["dMax"] = json!(60);
+    let mut f_b = g91_actor(30602, 1, 10, 11); // adjacent to (10,10)
+    f_b["turnDone"] = json!(0);
+    f_b["msk"] = json!(85);
+    f_b["dMin"] = json!(45);
+    f_b["dMax"] = json!(60);
+    let p_fut = g91_payload(vec![resc.clone(), dying, f_a, f_b], vec![], 5, 30501, vec![30501, 30502, 30601, 30602]);
+    let (st_fut, ruid_fut, _) = parse_live_public_json_with_skill_maps(&p_fut, 9505).expect("parse futile rot");
+    assert!(
+        is_futile_or_sacrificial_rotation_rs(&st_fut, ruid_fut, 1, 3, 20, false, &[2, 3]),
+        "Futile Rotation leaving 15-HP ally in lethal reach with no 2nd hop MUST be vetoed"
+    );
+
+    // Bug 3B: 9-AP Shieldman (3-AP Rotation) executes a 2-Rotation relay chain (Hop 1 swap with mid ally,
+    // Follow-Up Hop 2 swap with trapped Archer) while exact same-partner A<->B reversal is blocked!
+    let mut sh = g91_actor(30510, 0, 8, 10);
+    sh["hasSh"] = json!(true);
+    sh["hp"] = json!(95);
+    sh["hpMax"] = json!(100);
+    sh["bArm"] = json!(240);
+    sh["hArm"] = json!(200);
+    sh["ap"] = json!(9);
+    sh["fat"] = json!(10);
+    sh["fatMax"] = json!(100);
+    sh["skSlots"] = json!([["actives.rotation", 3, 20, 1, 1, 0, 8, 100, 0, 0, 0]]);
+    let mut mid = g91_actor(30511, 0, 9, 10);
+    mid["hp"] = json!(85);
+    mid["bArm"] = json!(150);
+    mid["hArm"] = json!(120);
+    let mut hvt = g91_actor(30512, 0, 10, 10);
+    hvt["isRng"] = json!(true);
+    hvt["hp"] = json!(55);
+    hvt["hpMax"] = json!(65);
+    hvt["bArm"] = json!(90);
+    hvt["hArm"] = json!(90);
+    let mut foe_h = g91_actor(30610, 1, 11, 10);
+    foe_h["turnDone"] = json!(0);
+    let p_2rot = g91_payload(vec![sh, mid, hvt, foe_h], vec![], 4, 30510, vec![30510, 30511, 30512, 30610]);
+    let (st_2rot, ruid_2rot, _) = parse_live_public_json_with_skill_maps(&p_2rot, 9506).expect("parse 2rot relay");
+    let cands_h1 = generate_candidates_rs(&st_2rot, ruid_2rot, 32);
+    let hop1 = cands_h1
+        .iter()
+        .copied()
+        .find(|c| c.kind == 14 && c.target_uid == 1)
+        .expect("Shieldman with AP/Fat for 2 Rotations MUST emit Hop-1 relay Rotation onto mid ally");
+    let (_, _, _, fu_opt, _) = resolve_scheme_a_plan(&st_2rot, ruid_2rot, REGIME_DEFAULT as usize, true, hop1, None, 9506);
+    let (fu_cand, _, _) = fu_opt.expect("Hop-1 Rotation must chain Hop-2 Rotation follow_up");
+    assert_eq!(fu_cand.kind, 14, "Follow-up after Hop-1 relay must be Rotation (kind=14)");
+    assert_eq!(fu_cand.target_uid, 2, "Follow-up Hop-2 must extract trapped HVT (uid=2), NOT ping-pong back to mid (uid=1)");
+}
+
+#[test]
+fn test_noble_mirror_hotfix_4_royal_knight_no_backtrack_screen_and_pressure_medoid() {
+    // Bug 4: Royal Knight (is_super_tank_c) at center (15,15) must NOT backtrack via MOVE_SCREEN_KIND (48)
+    // to (14,12) behind an already-screened crossbowman, and must favor central 3-enemy cluster over lone flanker.
+    let mut rk = g91_actor(30701, 0, 15, 15);
+    rk["hasSh"] = json!(true);
+    rk["shM"] = json!(25);
+    rk["hp"] = json!(110);
+    rk["hpMax"] = json!(110);
+    rk["bArm"] = json!(320);
+    rk["hArm"] = json!(336);
+    rk["mdef"] = json!(46);
+    rk["perks"] = json!(["perk.underdog", "perk.battle_forged"]);
+    rk["ap"] = json!(9);
+    rk["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut xbow_l = g91_actor(30702, 0, 13, 12);
+    xbow_l["isRng"] = json!(true);
+    xbow_l["hp"] = json!(65);
+    xbow_l["hpMax"] = json!(65);
+    let mut screen_ally = g91_actor(30703, 0, 14, 13);
+    screen_ally["hasSh"] = json!(true);
+    screen_ally["hp"] = json!(90);
+    // Central 3-enemy cluster around (17,14..16) + lone north flanker at (16,11), rk at (15,15) with my_zoc=0
+    let f_c1 = g91_actor(30801, 1, 17, 15);
+    let mut f_c2 = g91_actor(30802, 1, 17, 16);
+    f_c2["is2h"] = json!(true);
+    let f_c3 = g91_actor(30803, 1, 17, 14);
+    let f_north = g91_actor(30804, 1, 16, 11);
+
+    let p_rk = g91_payload(
+        vec![rk, xbow_l, screen_ally, f_c1, f_c2, f_c3, f_north],
+        vec![],
+        2,
+        30701,
+        vec![30701, 30702, 30703, 30801, 30802, 30803, 30804],
+    );
+    let (st_rk, ruid_rk, _) = parse_live_public_json_with_skill_maps(&p_rk, 9507).expect("parse rk medoid");
+    let cands_rk = generate_candidates_rs(&st_rk, ruid_rk, 32);
+    let back_tile = tile_at(&st_rk, 14, 12);
+    assert!(
+        !cands_rk.iter().any(|c| c.kind == MOVE_SCREEN_KIND && c.dest_tile == back_tile),
+        "Royal Knight must NOT emit backward MOVE_SCREEN_KIND (48) to (14,12) away from central pressure; cands={:?}",
+        cands_rk
+    );
+    let best_eng = cands_rk
+        .iter()
+        .find(|c| matches!(c.kind, MOVE_ENGAGE_KIND | STEP_AND_ATTACK_KIND))
+        .expect("Royal Knight must emit central engagement candidate");
+    let north_foe_t = st_rk.actors[6].tile;
+    let center_foe_t = st_rk.actors[3].tile;
+    assert!(
+        st_rk.map.tile_dist(best_eng.dest_tile, center_foe_t) < st_rk.map.tile_dist(best_eng.dest_tile, north_foe_t),
+        "Royal Knight top engagement {:?} must gravitate toward central 3-foe cluster rather than lone north flanker",
+        best_eng
+    );
+
+    // Zero-drift antisymmetry check: bit-exact `0.00e+00` on CompactBoardState (`F_ENT=68`, `F_GLOBAL`)!
+    let mut st_flip = st_rk.fast_clone(9508);
+    st_flip.flip_perspective();
+    let cb0 = extract_compact_board(&st_rk);
+    let cb1 = extract_compact_board(&st_flip);
+    assert_eq!(F_ENT, 68, "Entity feature dim must remain strictly 68");
+    assert_eq!(cb0.n_ent, cb1.n_ent);
+    assert_eq!((cb0.glob[2] - cb1.glob[3]).abs(), 0.0, "Ally/Enemy count ratio must swap bit-exactly");
+    assert_eq!((cb0.glob[3] - cb1.glob[2]).abs(), 0.0, "Enemy/Ally count ratio must swap bit-exactly");
+    for s in 0..(cb0.n_ent as usize) {
+        let row0 = &cb0.ent[s * F_ENT..(s + 1) * F_ENT];
+        let x0 = cb0.geom[s * 6];
+        let y0 = cb0.geom[s * 6 + 1];
+        let s1 = (0..(cb1.n_ent as usize))
+            .find(|&j| cb1.geom[j * 6] == x0 && cb1.geom[j * 6 + 1] == y0 && (cb1.ent[j * F_ENT + 36] - row0[36]).abs() == 0.0)
+            .expect("Matching flipped entity row");
+        let row1 = &cb1.ent[s1 * F_ENT..(s1 + 1) * F_ENT];
+        assert_eq!(row0[1].to_bits(), row1[2].to_bits());
+        assert_eq!(row0[2].to_bits(), row1[1].to_bits());
+        for col in 3..F_ENT {
+            assert_eq!(
+                (row0[col] - row1[col]).abs(),
+                0.0,
+                "Entity perspective symmetry drift at col={col}: {} vs {}",
+                row0[col],
+                row1[col]
+            );
+        }
+    }
 }

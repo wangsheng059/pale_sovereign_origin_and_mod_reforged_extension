@@ -265,6 +265,28 @@ pub fn probe_regime_base_action(
         return Some(CandidateAction::with_slot(PASSING_STEP_KIND, sl, after.tile, -1, 100));
     }
 
+    // 2c. Rotation (`kind=14`: swapped positions with an adjacent living same-side ally)
+    if after.tile != before.tile
+        && after.tile >= 0
+        && (after.tile as usize) < root.map.n_tiles
+        && after.used_skill != 0
+        && after.ap < before.ap
+        && root.map.tile_dist(before.tile, after.tile) == 1
+        && root.occ_actor[after.tile as usize] >= 0
+        && has_live_usable(SSID_ROTATION)
+    {
+        let au = root.occ_actor[after.tile as usize] as usize;
+        if au != uid
+            && au < root.n_actors
+            && root.actors[au].alive()
+            && root.actors[au].side == before.side
+            && probe.actors[au].tile == before.tile
+        {
+            let sl = before.find_skill_slot_idx(SSID_ROTATION).map_or(-1, |i| i as i8);
+            return Some(CandidateAction::with_slot(14, sl, after.tile, au as i16, 100));
+        }
+    }
+
     // 3. Clean in-place stances, recover, take_aim, reload
     if after.tile == before.tile {
         if after.fat < before.fat
@@ -671,6 +693,59 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     if !bypass_hold_for_fire && !suppress_tank_lag_wait && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
     {
+        return 2;
+    }
+    // Round 1 Phase 1 Shield-First Wait: unshielded 1-tile melee (including 4-AP 1H Warhammer/Cleaver)
+    // yields Phase 1 so nearby unacted shield tanks advance and establish the frontline first!
+    let r1_p1_unsh1_wait_for_shields = !bypass_hold_for_fire
+        && b.round == 1
+        && a.wait_spent == 0
+        && my_zoc == 0
+        && engaged_allies_r_pre == 0
+        && !a.has_shield()
+        && !a.is_ranged()
+        && !a.is_chief()
+        && pri.max_r == 1
+        && (a.perks & (PERK_LONE_WOLF | PERK_DECISIVE)) == 0
+        && regime != REGIME_AGGRESSIVE_HVT
+        && regime != REGIME_ENEMY_AGGRO
+        && b.tq_head < b.tq_tail
+        && {
+            let mut near_melee_foes = 0i32;
+            let mut has_imm_kill = false;
+            let max_s = ((a.ap - pri.ap_cost).max(0) / 2) as i32;
+            for &fi in &foes[..nf] {
+                let fe = &b.actors[fi];
+                if fe.alive() && fe.tile >= 0 && fe.morale != MORALE_FLEEING && !fe.is_stunned() {
+                    let df = b.map.tile_dist(a.tile, fe.tile);
+                    if !fe.is_ranged() && df <= 7 {
+                        near_melee_foes += 1;
+                    }
+                    if df <= 1 + max_s && (fe.hp <= 25 || (fe.body_arm <= 30 && fe.hp_pct() <= 0.40)) {
+                        has_imm_kill = true;
+                    }
+                }
+            }
+            near_melee_foes >= 2 && !has_imm_kill
+        }
+        && (0..b.n_actors).any(|j| {
+            if j == uid { return false; }
+            let al = &b.actors[j];
+            al.alive()
+                && !al.non_combatant()
+                && al.side == side
+                && al.has_shield()
+                && !al.is_ranged()
+                && !al.is_chief()
+                && al.is_turn_done == 0
+                && al.wait_spent == 0
+                && al.ap >= 6
+                && !al.is_stunned()
+                && !al.is_rooted()
+                && al.tile >= 0
+                && b.map.tile_dist(a.tile, al.tile) <= 4
+        });
+    if r1_p1_unsh1_wait_for_shields {
         return 2;
     }
     if !bypass_hold_for_fire && !suppress_tank_lag_wait && a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()

@@ -819,7 +819,7 @@ foreach (_k, _v in {
     },
 
     // Evaluate enemy Riposte counterattack risk for a melee skill strike from `_fromTile` against `_target`.
-    // Mirrors Rust `riposte_counter_risk_rs` (48/58/68 dynamic hit floor + safe lethal exemption).
+    // Mirrors Rust `riposte_counter_risk_rs` (pure expected-value trade; no rigid hit-chance hard floor).
     function evaluateRiposteAttackSafety( _actor, _target, _skill, _fromTile = null )
     {
         local pass = { Allow = true, Triggered = false, Mult = 1.0 };
@@ -843,11 +843,19 @@ foreach (_k, _v in {
 
         local ed = this.computeSkillExpectedDamage(_actor, _skill, _target, origT);
         local hc = ed.Hit;
-        local tHP = _target.getHitpoints();
-        local isSafeKill = (ed.OnHitRawHP >= tHP * 0.95 && hc >= 52) || (tHP <= 12 && hc >= 42);
+        local pHit = hc * 0.01;
+        local pMiss = 1.0 - pHit;
+        local tHP = _target.getHitpoints().tofloat();
+        local isSafeKill = (ed.OnHitRawHP >= tHP * 0.95 && hc >= 52) || (tHP <= 12.0 && hc >= 42);
+        local killB = (ed.OnHitRawHP >= tHP) ? 38.0 : ((ed.OnHitRawHP >= tHP * 0.60) ? 14.0 : 0.0);
+        local ccB = (sid == "actives.knock_out" || sid == "actives.disarm" || sid == "actives.cudgel" || sid == "actives.strike_down")
+            ? 22.0 : ((sid == "actives.bash" || sid == "actives.rf_pummel" || sid == "actives.rf_shield_bash") ? 10.0 : 0.0);
+        local vulnB = !::BGP.hasShield(_target) ? 6.0 : 2.5;
+        local evGain = pHit * (ed.OnHitRawHP * 1.65 + ed.OnHitArm * 0.38 + killB + ccB + vulnB);
 
         local ripHit = 55;
         local ripEHP = 30.0;
+        local ripEArm = 18.0;
         local eSk = this.cheapestMeleeSkill(_target, true);
         if (eSk != null)
         {
@@ -858,6 +866,7 @@ foreach (_k, _v in {
                 ripHit = ::Math.max(5, ::Math.min(95, ripHit));
                 local eExp = eSk.getExpectedDamage(_actor);
                 ripEHP = (eExp.HitpointDamage + eExp.DirectDamage).tofloat();
+                ripEArm = ("ArmorDamage" in eExp) ? eExp.ArmorDamage.tofloat() : 18.0;
             } catch (eRE) {}
         }
         else
@@ -868,17 +877,22 @@ foreach (_k, _v in {
                 ripHit = ::Math.max(5, ::Math.min(95, eMSk - (tSkills.hasSkill("perk.mastery.sword") ? 0 : 10) - myMDef));
             } catch (eRE2) {}
         }
+        local ripF = ripHit * 0.01;
         local myHP = _actor.getHitpoints().tofloat();
         local myHpPct = _actor.getHitpointsPct();
-        local counterLethal = (ripEHP >= myHP * 0.65) || (myHP <= 28.0);
-        local counterDangerous = counterLethal || (ripEHP >= myHP * 0.35) || (myHpPct <= 0.58)
-            || (!::BGP.hasShield(_actor) && ripHit >= 50);
-        local minHC = counterLethal ? 68 : (counterDangerous ? 58 : 48);
-        if (!isSafeKill && hc < minHC)
+        local counterOneShot = (ripEHP >= myHP * 0.85) || (myHP <= 22.0 && ripEHP >= myHP * 0.60);
+        local counterDangerous = counterOneShot || (ripEHP >= myHP * 0.40) || (myHpPct <= 0.45);
+        local dangerMult = counterOneShot ? 1.85 : (counterDangerous ? 1.35 : 1.0);
+        local hpUrg = ::Math.minf(2.5, ::Math.maxf(1.0, 100.0 / ::Math.maxf(25.0, myHP)));
+        local myBodyArmR = 120;
+        try { myBodyArmR = _actor.getArmor(::Const.BodyPart.Body); } catch (eBAR) {}
+        local armUrg = (!::BGP.hasShield(_actor) && myBodyArmR <= 110) ? 0.60 : 0.40;
+        local evLoss = pMiss * ripF * (ripEHP * 1.55 * hpUrg + ripEArm * armUrg) * dangerMult;
+
+        if (!isSafeKill && ((counterOneShot && pMiss * ripF >= 0.18 && evLoss > evGain) || (evLoss > evGain * 1.05)))
             return { Allow = false, Triggered = true, Mult = 0.0 };
 
-        local missF = (100.0 - hc) * 0.01;
-        local mult = ::Math.maxf(0.22, 1.0 - missF * (ripHit * 0.01) * (counterDangerous ? 1.15 : 0.80));
+        local mult = ::Math.maxf(0.28, 1.0 - (evLoss / ::Math.maxf(12.0, evGain + evLoss)) * (counterDangerous ? 0.90 : 0.65));
         return { Allow = true, Triggered = true, Mult = mult };
     },
 

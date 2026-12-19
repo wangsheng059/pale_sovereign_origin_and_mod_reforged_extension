@@ -670,10 +670,12 @@ pub(super) fn try_attacks_and_walls(
                 && a.can_afford_skill_fat(sw_fat_s + 12))
         );
         let healthy_1v1_sw_spam = a.side == 0 && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
+        let starves_atk_sw = crate::policy::shieldwall_starves_valuable_attack_rs(b, uid, foes, my_zoc, sw_ap_s, sw_fat_s);
         let player_live_sw = a.side == 0 && !low_val_sw && (
             my_zoc >= 2
             || (my_zoc == 1
                 && !healthy_1v1_sw_spam
+                && !(starves_atk_sw && !has_adj_uphill_melee)
                 && (a.hp_pct() < 0.72
                     || a.ap < pri.ap_cost
                     || has_adj_uphill_melee

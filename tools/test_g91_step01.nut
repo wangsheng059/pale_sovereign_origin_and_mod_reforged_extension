@@ -1522,12 +1522,12 @@ F.findBestRangedMoveThenShoot <- @(b, a, i) null;
 F.findRangedMoveThenShootTile <- @(b, a, i) null;
 F.findBestReapPlan <- @(b, a, i) null;
 
-// 9f-1: Engaged Ranged self-escapes via Rotation onto adjacent 0-ZoC armored Reach-2 ally (totArm = 160 >= 140)
+// 9f-1: Engaged Ranged self-escapes via Rotation onto adjacent 0-ZoC heavy-armored Reach-2 ally (bArm=220 >= 210, totArm=400 >= 380)
 local rngRot = makeActor(1501, 1, 6, 6);
 rngRot.rangedFlag = true; rngRot.ap = 9;
 rngRot.sks.addMock("actives.rotation", makeSkill("actives.rotation", 3, 25, 1, false, false));
 local poleRot = makeActor(1502, 1, 5, 6); // dist 1 from rngRot, 0-ZoC
-poleRot.idealR = 2; poleRot.hp = 85; poleRot.hpMax = 100; poleRot.bArm = 80; poleRot.hArm = 80;
+poleRot.idealR = 2; poleRot.hp = 85; poleRot.hpMax = 100; poleRot.bArm = 220; poleRot.hArm = 180;
 local foeRot = makeActor(2501, 2, 7, 6); // adjacent to rngRot -> myZone == 1, poleRot allyZone == 0
 F.assessBattle <- @(a, b) {
     Enemies = [foeRot], Brothers = [rngRot, poleRot], AllAllies = [rngRot, poleRot],
@@ -1539,20 +1539,20 @@ F.assessBattle <- @(a, b) {
 };
 front.hasNegativeTileEffect <- @(t, a) false;
 front.m.Mode = null; front.m.TargetTile = null; front.m.FailedSkills = {}; front.m.FailedSkillRound = -1;
-front.m.SafeApproachRound = -1; front.m.BlockedRound = -1; front.m.MovedTileID = -1;
+front.m.SafeApproachRound = -1; front.m.BlockedRound = -1; front.m.MovedTileID = -1; front.m.LastRotPartnerID = -1;
 local scRot1 = front._onEvaluateInner(rngRot);
 assert(scRot1 > 1000.0 && front.m.Mode == "rotate_rescue" && front.m.TargetTile.ID == poleRot.getTile().ID);
 
-// If Reach-2 ally armor is below 140 (totArm = 100), self-escape onto Reach-2 must NOT trigger
-poleRot.bArm = 50; poleRot.hArm = 50;
-front.m.Mode = null; front.m.TargetTile = null;
+// Light mail_shirt Reach-2 Pikeman (bArm = 130, hArm = 140, totArm = 270 < 380) MUST NOT be sacrificed into frontline ZoC
+poleRot.bArm = 130; poleRot.hArm = 140;
+front.m.Mode = null; front.m.TargetTile = null; front.m.LastRotPartnerID = -1;
 front._onEvaluateInner(rngRot);
 assert(front.m.Mode != "rotate_rescue");
 
-// 9f-2: Healthy armored Reach-2 ally (totArm = 160 >= 150, HP = 85% >= 70%) extracts adjacent allyZone == 1 Ranged ally
-poleRot.bArm = 80; poleRot.hArm = 80;
+// 9f-2: Healthy heavy-armored Reach-2 ally (bArm = 220 >= 210, totArm = 400 >= 380, HP = 85% >= 75%) extracts adjacent allyZone == 1 Ranged ally
+poleRot.bArm = 220; poleRot.hArm = 180;
 poleRot.sks.addMock("actives.rotation", makeSkill("actives.rotation", 3, 25, 1, false, false));
-front.m.Mode = null; front.m.TargetTile = null;
+front.m.Mode = null; front.m.TargetTile = null; front.m.LastRotPartnerID = -1;
 local scRot2 = front._onEvaluateInner(poleRot);
 assert(scRot2 > 900.0 && front.m.Mode == "rotate_rescue" && front.m.TargetTile.ID == rngRot.getTile().ID);
 
@@ -1788,4 +1788,67 @@ assert(holdT == null);
     delete ::PaleSovereign;
 })();
 
-print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10-11 Block 0 Squirrel static + runtime suite\n");
+// ============================================================================
+// Part 12: Noble Mirror 4-Bug Tactical Hotfix (Pure-EV Riposte & 2-Rot Relay)
+// ============================================================================
+(function() {
+    resetGrid();
+    mockRound = 4;
+    local origCompDmg = F.computeSkillExpectedDamage;
+    local origCheapest = F.cheapestMeleeSkill;
+    // 12a: Pure-EV Riposte allows healthy Shieldman at 38% hit chance (positive EV) and vetoes wounded 22-HP suicide
+    local shBro = makeActor(1201, 1, 6, 6);
+    shBro.hasShFlag = true; shBro.hp = 90; shBro.hpMax = 90; shBro.bArm = 210; shBro.hArm = 180;
+    local ripFoe = makeActor(2201, 2, 7, 6);
+    ripFoe.hasShFlag = false; ripFoe.hp = 100; ripFoe.hpMax = 100;
+    ripFoe.sks.addMock("effects.riposte", { getID = @() "effects.riposte" });
+    local mySlash = makeSkill("actives.slash", 4, 10, 1, false, true);
+    local eRipSk = makeSkill("actives.slash", 4, 10, 1, false, true);
+    eRipSk.getHitchance <- @(t) (t.getID() == 1201) ? 20 : 75;
+    eRipSk.getExpectedDamage <- @(t) (t.getID() == 1201)
+        ? { HitpointDamage = 8, DirectDamage = 2, ArmorDamage = 14 }
+        : { HitpointDamage = 28, DirectDamage = 8, ArmorDamage = 20 };
+    F.cheapestMeleeSkill <- @(a, inc = false) (a.getID() == 2201) ? eRipSk : mySlash;
+    F.computeSkillExpectedDamage <- @(a, s, t, ot = null) { Hit = 38, OnHitRawHP = 22.0, OnHitArm = 24.0 };
+    local rSafe = F.evaluateRiposteAttackSafety(shBro, ripFoe, mySlash, shBro.getTile());
+    assert(rSafe.Allow == true && rSafe.Triggered == true);
+
+    local lowBro = makeActor(1202, 1, 6, 7);
+    lowBro.hasShFlag = false; lowBro.hp = 22; lowBro.hpMax = 80; lowBro.bArm = 0; lowBro.hArm = 0;
+    F.computeSkillExpectedDamage <- @(a, s, t, ot = null) { Hit = 25, OnHitRawHP = 14.0, OnHitArm = 12.0 };
+    local rVeto = F.evaluateRiposteAttackSafety(lowBro, ripFoe, mySlash, lowBro.getTile());
+    assert(rVeto.Allow == false && rVeto.Triggered == true);
+    F.computeSkillExpectedDamage <- origCompDmg;
+    F.cheapestMeleeSkill <- origCheapest;
+
+    // 12b: LastRotPartnerID blocks exact A<->B ping-pong while allowing A<->B then A<->C 2-Rotation relay
+    resetGrid();
+    mockRound = 3;
+    local sh12 = makeActor(1210, 1, 4, 6);
+    sh12.hasShFlag = true; sh12.hp = 95; sh12.hpMax = 100; sh12.bArm = 240; sh12.hArm = 200; sh12.ap = 9;
+    sh12.fat = 10; sh12.fatMax = 100;
+    sh12.sks.addMock("actives.rotation", makeSkill("actives.rotation", 3, 20, 1, false, false));
+    local mid12 = makeActor(1211, 1, 5, 6);
+    mid12.hp = 85; mid12.hpMax = 100; mid12.bArm = 150; mid12.hArm = 120;
+    local hvt12 = makeActor(1212, 1, 6, 6);
+    hvt12.rangedFlag = true; hvt12.hp = 55; hvt12.hpMax = 65; hvt12.bArm = 90; hvt12.hArm = 90;
+    local foe12 = makeActor(2210, 2, 7, 6);
+    F.assessBattle <- @(a, b) {
+        Enemies = [foe12], Brothers = [sh12, mid12, hvt12], AllAllies = [sh12, mid12, hvt12],
+        ActiveEnemies = 1, EngagedBrothers = 1, EnemyMiasmaPriests = 0, OpeningPlan = null,
+        HoldingHighGroundDef = false, SquadMinLvl = 0, FrontlineMinDist = 1, NoEnemyRanged = true,
+        HoldLine = false, IsCrushing = false, IsFavorable = false, IsPressure = false,
+        HasUndiscovered = false, FogDiscovered = 0, HillCampStall = false, StallBroken = false,
+        LightMeleeVolleyRush = false, EnemyProjectileRanged = 0.0, PlayerRanged = 1.0
+    };
+    front.m.Mode = null; front.m.TargetTile = null; front.m.FailedSkills = {}; front.m.FailedSkillRound = -1;
+    front.m.LastRotPartnerID = -1;
+    local scRelay = front._onEvaluateInner(sh12);
+    assert(scRelay > 850.0 && front.m.Mode == "rotate_rescue" && front.m.TargetTile.ID == mid12.getTile().ID);
+    // Block same-partner ping-pong when LastRotPartnerID == mid12.getID()
+    front.m.Mode = null; front.m.TargetTile = null; front.m.LastRotPartnerID = mid12.getID();
+    front._onEvaluateInner(sh12);
+    assert(front.m.Mode != "rotate_rescue" || front.m.TargetTile.ID != mid12.getTile().ID);
+})();
+
+print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10-12 Block 0 + Noble Mirror Hotfix Squirrel suite\n");

@@ -646,6 +646,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
                     b.actors[uid].deep_cuts_target_uid = -1;
+                    b.actors[uid].last_rot_partner_uid = au as i16;
                     b.occ_actor[t_al as usize] = uid as i16;
                     b.occ_actor[t_me as usize] = au as i16;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;

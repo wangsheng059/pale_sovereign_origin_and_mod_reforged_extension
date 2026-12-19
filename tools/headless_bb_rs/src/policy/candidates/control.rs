@@ -68,6 +68,14 @@ pub(super) fn add_defensive_actions(
         let pri_ap_sw_c = AttackProfile::primary_of(&a).ap_cost;
         let healthy_1v1_sw_spam = a.ap >= pri_ap_sw_c
             && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
+        let starves_atk_sw_c = crate::policy::shieldwall_starves_valuable_attack_rs(
+            b,
+            uid,
+            foes,
+            my_zoc,
+            sw_ap_c,
+            sw_fat_c,
+        );
         if !low_val_sw_c && !healthy_1v1_sw_spam && (my_zoc >= 1 || sw_precontact_ok) {
             let sw_high_pressure = my_zoc >= 2
                 || (my_zoc == 1 && a.tile >= 0 && {
@@ -92,14 +100,20 @@ pub(super) fn add_defensive_actions(
                         adj_uphill || reach2_pole
                     })
                 });
-            let sw_prio = if my_zoc >= 1 {
-                if sw_high_pressure { 93 } else { 88 }
-            } else if sw_imm_m {
-                85
+            if !sw_high_pressure && starves_atk_sw_c {
+                if ctx.is_unpruned_audit {
+                    push_cand_dedup(alts, CandidateAction::with_slot(5, sw_slot, a.tile, -1, 30));
+                }
             } else {
-                73
-            };
-            push_cand_dedup(alts, CandidateAction::with_slot(5, sw_slot, a.tile, -1, sw_prio));
+                let sw_prio = if my_zoc >= 1 {
+                    if sw_high_pressure { 93 } else { 88 }
+                } else if sw_imm_m {
+                    85
+                } else {
+                    73
+                };
+                push_cand_dedup(alts, CandidateAction::with_slot(5, sw_slot, a.tile, -1, sw_prio));
+            }
         }
     }
     // 2b. Gen 87 Pillar 0 #5: 1:1 Spearwall (`kind=35`) geometric parity with Squirrel `evaluateSpearwallPotential`

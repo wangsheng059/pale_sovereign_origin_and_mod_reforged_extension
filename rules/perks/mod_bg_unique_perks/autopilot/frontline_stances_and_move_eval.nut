@@ -215,9 +215,38 @@ F.frontlineEvalStancesAndMovement <- function( _entity, F, agent, decision, info
                 }
 
                 // Skip Shieldwall in CRUSHING blitz mode when healthy facing <= 2 enemies,
-                // or in a 1v1 last-enemy duel (breaks Knight vs Knight Shieldwall stalemates!).
+                // or in a 1v1 last-enemy duel (breaks Knight vs Knight Shieldwall stalemates!),
+                // or when casting Shieldwall at 1-ZoC would fatigue-starve our ONLY melee attack against a surrounded/2H foe!
                 if (needSW && info.IsCrushing && _entity.getHitpointsPct() >= 0.50 && meleeAdj <= 2)
                     needSW = false;
+                if (needSW && inZoC && canAtkNow && !canComboSW && meleeAdj == 1
+                    && _entity.getHitpointsPct() >= 0.58
+                    && (_entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head)) >= 130
+                    && _entity.getActionPoints() >= atkSW.getActionPointCost()
+                    && availFatSW >= atkSW.getFatigueCost()
+                    && !(swEV.DmgNoSW >= ::Math.maxf(1.0, _entity.getHitpoints().tofloat()) * 0.42)
+                    && swEV.FocusedThreats <= 1)
+                {
+                    local myTSW = _entity.getTile();
+                    foreach (fSW in info.Enemies)
+                    {
+                        if (fSW == null || ::MSU.isNull(fSW) || !fSW.isAlive() || fSW.isDying()
+                            || fSW.getMoraleState() == ::Const.MoraleState.Fleeing)
+                            continue;
+                        local ftSW = fSW.getTile();
+                        if (ftSW == null || myTSW.getDistanceTo(ftSW) > atkSW.getMaxRange()
+                            || ::Math.abs(myTSW.Level - ftSW.Level) > 1)
+                            continue;
+                        local ripSafeSW = F.evaluateRiposteAttackSafety(_entity, fSW, atkSW, myTSW);
+                        if (!ripSafeSW.Allow) continue;
+                        local foeZocSW = ftSW.getZoneOfControlCountOtherThan(fSW.getAlliedFactions());
+                        if (!::BGP.hasShield(fSW) || foeZocSW >= 2 || fSW.getHitpointsPct() <= 0.40)
+                        {
+                            needSW = false;
+                            break;
+                        }
+                    }
+                }
                 if (needSW && inZoC && info.ActiveEnemies == 1 && meleeAdj == 1
                     && _entity.getHitpointsPct() >= 0.45 && _entity.getArmor(::Const.BodyPart.Body) >= 40)
                     needSW = false;

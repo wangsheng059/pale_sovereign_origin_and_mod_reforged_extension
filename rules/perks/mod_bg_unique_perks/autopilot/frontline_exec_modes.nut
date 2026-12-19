@@ -275,12 +275,15 @@ F.frontlineOnExecuteInner <- function( _entity )
             {
                 local preApR = _entity.getActionPoints();
                 local preFatR = _entity.getFatigue();
+                local partnerRotId = (dest.IsOccupiedByActor && dest.getEntity() != null && !::MSU.isNull(dest.getEntity()))
+                    ? dest.getEntity().getID() : -1;
                 local usedR = rot.use(dest);
                 local spentR = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
                     && (_entity.getActionPoints() < preApR || _entity.getFatigue() > preFatR);
                 if (usedR || spentR)
                 {
                     executedRot = true;
+                    if (partnerRotId >= 0) this.m.LastRotPartnerID = partnerRotId;
                     if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
                     local agPost = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()) ? this.getAgent() : null;
                     if (agPost != null && !::MSU.isNull(agPost))

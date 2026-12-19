@@ -379,6 +379,7 @@ pub struct FlatActor {
     /// Sum of abs(head + body armor StaminaModifier) for `pale_heavy_stomp` (`-1` = absent -> max-armor estimate).
     pub armor_weight: i16,
     pub deep_cuts_target_uid: i16,
+    pub last_rot_partner_uid: i16,
     pub deep_cuts_last_seq: u32,
     pub deep_cuts_hit_mask: u64,
     pub sin_root_adj: i8,
@@ -767,6 +768,7 @@ impl Default for FlatActor {
             slot_fat_raw: [-1.0; MAX_SKILL_SLOTS],
             armor_weight: -1,
             deep_cuts_target_uid: -1,
+            last_rot_partner_uid: -1,
             deep_cuts_last_seq: 0,
             deep_cuts_hit_mask: 0,
             sin_root_adj: -1,

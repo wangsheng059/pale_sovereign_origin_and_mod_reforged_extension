@@ -1217,8 +1217,26 @@ pub fn riposte_counter_risk_rs(
         0
     };
     let hc = (calc_hitchance(b, uid, fi, prof) + lvl_adj).clamp(5, 95);
-    let (ehp, _) = expected_damage_against(b, uid, fi, prof);
+    let p_hit = (hc as f32) * 0.01;
+    let p_miss = 1.0 - p_hit;
+    let (ehp, earm) = expected_damage_against(b, uid, fi, prof);
     let is_safe_kill = (ehp >= (e.hp as f32) * 0.95 && hc >= 52) || (e.hp <= 12 && hc >= 42);
+    let kill_bonus = if ehp >= (e.hp as f32) {
+        38.0
+    } else if ehp >= (e.hp as f32) * 0.60 {
+        14.0
+    } else {
+        0.0
+    };
+    let cc_bonus = if prof.is_stun || prof.is_disarm {
+        22.0
+    } else if prof.is_pummel || prof.is_knockback || prof.is_shield_bash || prof.is_heavy_stomp {
+        10.0
+    } else {
+        0.0
+    };
+    let vuln_foe_b = if e.is_2h() || !e.has_shield() { 6.0 } else { 2.5 };
+    let ev_gain = p_hit * (ehp * 1.65 + earm * 0.38 + kill_bonus + cc_bonus + vuln_foe_b);
 
     let mut p_rip = AttackProfile::primary_of(e);
     p_rip.ap_cost = 0;
@@ -1230,21 +1248,25 @@ pub fn riposte_counter_risk_rs(
     let rip_hc = ((calc_hitchance(b, fi, uid, &p_rip) - lvl_adj).clamp(5, 95) as f32) * 0.01;
     let (rip_ehp, rip_earm) = expected_damage_against(b, fi, uid, &p_rip);
 
-    let counter_lethal = rip_ehp >= (a.hp as f32) * 0.65 || a.hp <= 28;
-    let counter_dangerous = counter_lethal
-        || rip_ehp >= (a.hp as f32) * 0.35
-        || a.hp_pct() <= 0.58
-        || (!a.has_shield() && rip_hc >= 0.50);
-    let min_hc = if counter_lethal {
-        68
+    // Pure expected-value Riposte trade (no hard hit-chance floor): weight counter loss by
+    // remaining HP/armor urgency and veto only genuine negative-EV or one-shot counter-lethal trades.
+    let counter_one_shot =
+        rip_ehp >= (a.hp as f32) * 0.85 || (a.hp <= 22 && rip_ehp >= (a.hp as f32) * 0.60);
+    let counter_dangerous =
+        counter_one_shot || rip_ehp >= (a.hp as f32) * 0.40 || a.hp_pct() <= 0.45;
+    let danger_mult = if counter_one_shot {
+        1.85
     } else if counter_dangerous {
-        58
+        1.35
     } else {
-        48
+        1.0
     };
-    let veto = !is_safe_kill && hc < min_hc;
-    let danger_mult = if counter_lethal { 1.85 } else if counter_dangerous { 1.45 } else { 1.0 };
-    let ev_pen = (1.0 - (hc as f32) * 0.01) * rip_hc * (rip_ehp * 1.55 + rip_earm * 0.45) * danger_mult;
+    let hp_urgency = (100.0 / (a.hp.max(25) as f32)).clamp(1.0, 2.5);
+    let arm_urgency = if !a.has_shield() && a.body_arm <= 110 { 0.60 } else { 0.40 };
+    let ev_pen = p_miss * rip_hc * (rip_ehp * 1.55 * hp_urgency + rip_earm * arm_urgency) * danger_mult;
+    let veto = !is_safe_kill
+        && ((counter_one_shot && p_miss * rip_hc >= 0.18 && ev_pen > ev_gain)
+            || (ev_pen > ev_gain * 1.05));
     (veto, ev_pen)
 }
 
@@ -1826,4 +1848,349 @@ pub fn eval_banner_aura_tile_rs(
         out.score -= ((d_anc - 1).max(0) as f32) * 1.5;
     }
     out
+}
+
+/// Side-symmetric guard preventing a healthy 1-ZoC shieldbearer from casting Shieldwall
+/// when doing so consumes the last remaining Fatigue needed for an affordable melee attack
+/// against an adjacent vulnerable/surrounded/2H enemy (which would otherwise end the turn with 5 AP unused).
+pub fn shieldwall_starves_valuable_attack_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    foes: &[usize],
+    my_zoc: i32,
+    sw_ap: i16,
+    sw_fat: i16,
+) -> bool {
+    if uid >= b.n_actors || my_zoc != 1 {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if !a.alive()
+        || a.tile < 0
+        || !a.has_shield()
+        || !a.uses_fatigue()
+        || a.disarm_turns > 0
+        || a.hp_pct() < 0.58
+        || (a.body_arm as i32 + a.head_arm as i32) < 130
+    {
+        return false;
+    }
+    let pri = AttackProfile::primary_of(a);
+    if pri.is_ranged || a.ap < pri.ap_cost || !a.can_afford_skill_fat(pri.fat_cost) {
+        return false;
+    }
+    // Only triggers when Shieldwall would starve our primary melee attack on Fatigue (while leaving AP!).
+    if a.can_afford_skill_fat(sw_fat + pri.fat_cost) && a.ap >= sw_ap + pri.ap_cost {
+        return false;
+    }
+    if a.can_afford_skill_fat(sw_fat + pri.fat_cost) {
+        return false;
+    }
+    let a_lvl = b.map.levels[a.tile as usize];
+    let my_mdef = a.effective_mdef(0);
+    let mut has_valuable_target = false;
+    let mut unacted_direct_threats = 0i32;
+    let mut has_adj_uphill = false;
+    let mut has_reach2_pole = false;
+    for &fi in foes {
+        let fe = &b.actors[fi];
+        if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING {
+            continue;
+        }
+        let df = b.map.tile_dist(a.tile, fe.tile);
+        let fe_lvl = b.map.levels[fe.tile as usize];
+        let dl = (a_lvl - fe_lvl).abs();
+        if dl > 1 {
+            continue;
+        }
+        if df >= pri.min_r && df <= pri.max_r && !riposte_counter_risk_rs(b, uid, fi, a.tile, &pri).0 {
+            let foe_surr = zoc_count_at(b, fe.tile, fe.side);
+            if fe.is_2h() || !fe.has_shield() || foe_surr >= 2 || fe.hp <= 38 {
+                has_valuable_target = true;
+            }
+        }
+        if !fe.is_ranged() && !fe.is_stunned() && fe.disarm_turns == 0 {
+            let fe_pri = AttackProfile::primary_of(fe);
+            let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+            if df == 1 && fe_lvl > a_lvl {
+                has_adj_uphill = true;
+            }
+            if df == 2 && fe_max_r >= 2 {
+                has_reach2_pole = true;
+            }
+            if fe.is_turn_done == 0 && df >= fe_min_r && df <= fe_max_r {
+                if !enemy_has_softer_ally_decoy(b, uid, my_mdef, fi, &fe_pri, fe_min_r, fe_max_r, fe_max_r) {
+                    unacted_direct_threats += 1;
+                }
+            }
+        }
+    }
+    has_valuable_target && !(has_adj_uphill && has_reach2_pole) && unacted_direct_threats <= 1
+}
+
+/// Estimate expected incoming HP damage and post-swap enemy melee ZoC on `victim_uid`
+/// standing at `victim_tile` after swapping positions with `partner_uid` (now at `partner_tile`).
+pub fn estimate_post_swap_incoming_threat_rs(
+    b: &FlatBattleState,
+    victim_uid: usize,
+    victim_tile: i16,
+    partner_uid: usize,
+    partner_tile: i16,
+    foes: &[usize],
+) -> (f32, i32) {
+    if victim_uid >= b.n_actors || victim_tile < 0 || (victim_tile as usize) >= b.map.n_tiles {
+        return (0.0, 0);
+    }
+    let v = &b.actors[victim_uid];
+    if !v.alive() {
+        return (0.0, 0);
+    }
+    let side = v.side;
+    let v_lvl = b.map.levels[victim_tile as usize];
+    let v_init = v.effective_initiative();
+    let v_mdef = v.effective_mdef(0);
+    let p_has_zoc = partner_uid < b.n_actors
+        && partner_tile >= 0
+        && b.actors[partner_uid].alive()
+        && b.actors[partner_uid].has_zoc();
+    let p_lvl = if partner_tile >= 0 && (partner_tile as usize) < b.map.n_tiles {
+        b.map.levels[partner_tile as usize]
+    } else {
+        0
+    };
+    let mut post_zoc = 0i32;
+    let mut exp_hp_dmg = 0.0f32;
+    for &fi in foes {
+        let fe = &b.actors[fi];
+        if !fe.alive()
+            || fe.non_combatant()
+            || fe.side == side
+            || fe.tile < 0
+            || fe.morale == MORALE_FLEEING
+            || fe.is_stunned()
+        {
+            continue;
+        }
+        let df = b.map.tile_dist(victim_tile, fe.tile);
+        let fe_lvl = b.map.levels[fe.tile as usize];
+        let dl = (v_lvl - fe_lvl).abs();
+        if df == 1 && dl <= 1 && fe.has_zoc() {
+            post_zoc += 1;
+        }
+        if fe.disarm_turns > 0 {
+            continue;
+        }
+        let acts_before = fe.is_turn_done == 0 || fe.effective_initiative() > v_init + 2.0;
+        if !acts_before {
+            continue;
+        }
+        let fe_pri = AttackProfile::primary_of(fe);
+        if !fe.is_ranged() {
+            let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+            let mut swings = 0.0f32;
+            if df == 1 && dl <= 1 && fe_min_r <= 1 {
+                swings = if fe_pri.ap_cost <= 4 && (fe.is_turn_done != 0 || fe.ap >= 8) {
+                    1.35
+                } else {
+                    1.0
+                };
+            } else if df == 2 && dl <= 1 && fe_max_r >= 2 {
+                swings = 1.0;
+            } else if df == 2 && !fe.is_rooted() && fe_min_r <= 1 {
+                // Check if `fe` is still unengaged after the swap (partner at `partner_tile` may now pin `fe`!).
+                let pinned_by_partner = p_has_zoc
+                    && b.map.tile_dist(partner_tile, fe.tile) == 1
+                    && (p_lvl - fe_lvl).abs() <= 1;
+                let mut pinned_by_other = false;
+                if !pinned_by_partner {
+                    for d0 in 0..6 {
+                        let nb = b.map.neighbors[fe.tile as usize][d0];
+                        if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - fe_lvl).abs() <= 1 {
+                            let ou = b.occ_actor[nb as usize] as usize;
+                            if ou != victim_uid && ou != partner_uid {
+                                let o = &b.actors[ou];
+                                if o.alive() && !o.non_combatant() && o.side == side && o.has_zoc() {
+                                    pinned_by_other = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if !pinned_by_partner && !pinned_by_other {
+                    let fe_ap_pool = if fe.is_turn_done == 0 { fe.ap.max(fe.ap_max) } else { fe.ap_max };
+                    if fe_ap_pool >= fe_pri.ap_cost + 2 {
+                        swings = 0.85;
+                    }
+                }
+            }
+            if swings > 0.0 {
+                // Account for elevation delta at `victim_tile` relative to `v.tile`.
+                let lvl_adj = if v.tile >= 0 {
+                    ((v_lvl - b.map.levels[v.tile as usize]) as i32) * 10
+                } else {
+                    0
+                };
+                let hc = ((calc_hitchance(b, fi, victim_uid, &fe_pri) - lvl_adj).clamp(5, 95) as f32) * 0.01;
+                let (ehp, _) = expected_damage_against(b, fi, victim_uid, &fe_pri);
+                // Discount if `fe` also borders a significantly softer ally decoy at post-swap positions.
+                let mut decoy_mult = 1.0f32;
+                if df == 1 && v.has_shield() {
+                    for d0 in 0..6 {
+                        let nb = b.map.neighbors[fe.tile as usize][d0];
+                        if nb >= 0 && (b.map.levels[nb as usize] - fe_lvl).abs() <= 1 {
+                            let occ_u = if nb == partner_tile {
+                                Some(partner_uid)
+                            } else if nb == victim_tile {
+                                None
+                            } else if b.occ_actor[nb as usize] >= 0 {
+                                let ou = b.occ_actor[nb as usize] as usize;
+                                if ou == victim_uid || ou == partner_uid { None } else { Some(ou) }
+                            } else {
+                                None
+                            };
+                            if let Some(ou) = occ_u {
+                                let o = &b.actors[ou];
+                                if o.alive() && !o.non_combatant() && o.side == side && o.effective_mdef(0) + 12 <= v_mdef {
+                                    decoy_mult = 0.40;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                exp_hp_dmg += swings * hc * ehp * decoy_mult;
+            }
+        } else if !crate::policy::is_ranged_ammo_depleted(fe)
+            && v.hp <= 48
+            && v.body_arm <= 60
+            && df <= fe_pri.max_r + 1
+        {
+            let hc = (calc_hitchance(b, fi, victim_uid, &fe_pri).clamp(5, 95) as f32) * 0.01;
+            let (ehp, _) = expected_damage_against(b, fi, victim_uid, &fe_pri);
+            exp_hp_dmg += 0.55 * hc * ehp;
+        }
+    }
+    (exp_hp_dmg, post_zoc)
+}
+
+/// Returns `true` when rotating `uid` with adjacent ally `au` is futile, sacrificial, or a same-pair ping-pong.
+/// Explicitly preserves multi-hop 2-Rotation shieldman rescues (no per-turn cap of 1 Rotation!).
+pub fn is_futile_or_sacrificial_rotation_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    au: usize,
+    _rot_ap: i16,
+    _rot_fat: i16,
+    is_self_escape: bool,
+    foes: &[usize],
+) -> bool {
+    if uid >= b.n_actors || au >= b.n_actors || uid == au {
+        return true;
+    }
+    let a = &b.actors[uid];
+    let al = &b.actors[au];
+    if !a.alive() || !al.alive() || a.tile < 0 || al.tile < 0 {
+        return true;
+    }
+    // 1. Block exact same-partner ping-pong in the same turn (allows A<->B followed by A<->C!).
+    if a.last_rot_partner_uid == au as i16
+        || ((a.used_skill != 0 || a.tiles_moved > 0) && b.is_root_turn_prev_tile(uid, al.tile))
+    {
+        return true;
+    }
+    let (entering_uid, entering_tile, rescued_uid, rescued_from, rescued_to) = if is_self_escape {
+        (au, a.tile, uid, a.tile, al.tile)
+    } else {
+        (uid, al.tile, au, al.tile, a.tile)
+    };
+    let ent = &b.actors[entering_uid];
+    let resc = &b.actors[rescued_uid];
+    let ent_pri = AttackProfile::primary_of(ent);
+    let (ent_dmg, ent_zoc) = estimate_post_swap_incoming_threat_rs(
+        b,
+        entering_uid,
+        entering_tile,
+        rescued_uid,
+        rescued_to,
+        foes,
+    );
+    // 2. Protect unshielded Reach-2 polearms (e.g. 130-armor mail_shirt Pikemen) from frontline ZoC sacrifice.
+    if !ent.has_shield() && !ent.is_ranged() && !ent.is_chief() && ent_pri.max_r >= 2 && ent_zoc >= 1 {
+        let heavy_pole_emergency_ok = (resc.is_chief() || resc.is_ranged())
+            && ent_zoc == 1
+            && ent.hp_pct() >= 0.75
+            && ent.body_arm >= 210
+            && (ent.body_arm as i32 + ent.head_arm as i32) >= 380
+            && ent_dmg < (ent.hp as f32) * 0.45;
+        if !heavy_pole_emergency_ok {
+            return true;
+        }
+    }
+    // 3. Do not suicide a low-HP rescuer into the frontline unless saving Mentor (`is_chief`).
+    if !resc.is_chief() && ent_dmg >= (ent.hp as f32) * 0.90 {
+        return true;
+    }
+    // 4. Rescued unit must meaningfully drop threat and survive (or have a viable 2nd-hop escape this round).
+    let (dmg_before, zoc_before) = estimate_post_swap_incoming_threat_rs(
+        b,
+        rescued_uid,
+        rescued_from,
+        entering_uid,
+        rescued_to,
+        foes,
+    );
+    let (dmg_after, zoc_after) = estimate_post_swap_incoming_threat_rs(
+        b,
+        rescued_uid,
+        rescued_to,
+        entering_uid,
+        entering_tile,
+        foes,
+    );
+    if zoc_after >= zoc_before && dmg_after >= dmg_before * 0.80 - 1.0 {
+        return true;
+    }
+    if dmg_after >= (resc.hp as f32) * 0.88 {
+        // Still expected lethal after 1 swap -> allow ONLY if a 2nd escape hop exists this round!
+        let self_walk_out = zoc_after == 0
+            && resc.is_turn_done == 0
+            && !resc.is_stunned()
+            && !resc.is_rooted()
+            && resc.ap >= 4;
+        let mut ally_second_hop = false;
+        if !self_walk_out {
+            let side = a.side;
+            let to_lvl = b.map.levels[rescued_to as usize];
+            for s2 in 0..b.n_actors {
+                if s2 == uid || s2 == au {
+                    continue;
+                }
+                let o = &b.actors[s2];
+                if o.alive()
+                    && !o.non_combatant()
+                    && o.side == side
+                    && o.is_turn_done == 0
+                    && !o.is_stunned()
+                    && !o.is_rooted()
+                    && (o.skills & SK_ROTATION) != 0
+                    && o.ap >= 4
+                    && o.tile >= 0
+                    && b.map.tile_dist(o.tile, rescued_to) == 1
+                    && (b.map.levels[o.tile as usize] - to_lvl).abs() <= 1
+                    && zoc_count_at(b, o.tile, side) == 0
+                {
+                    let (dmg2, _) = estimate_post_swap_incoming_threat_rs(b, rescued_uid, o.tile, s2, rescued_to, foes);
+                    if dmg2 < (resc.hp as f32) * 0.65 {
+                        ally_second_hop = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if !self_walk_out && !ally_second_hop {
+            return true;
+        }
+    }
+    false
 }

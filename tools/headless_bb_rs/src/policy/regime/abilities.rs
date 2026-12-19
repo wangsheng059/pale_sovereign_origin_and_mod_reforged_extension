@@ -391,7 +391,7 @@ pub(super) fn try_rescues_and_oath_skills(
                         && (al.is_chief() || al.is_ranged())
                         && (a.has_shield()
                             || a.ideal_range <= 1
-                            || (a.hp_pct() >= 0.70 && (a.body_arm as i32 + a.head_arm as i32) >= 150));
+                            || (a.hp_pct() >= 0.75 && a.body_arm >= 210 && (a.body_arm as i32 + a.head_arm as i32) >= 380));
                     let cracked_armor_rescue = az >= 1
                         && (al.body_arm <= 35
                             || (al.body_arm_max > 0 && (al.body_arm as f32) < 0.25 * (al.body_arm_max as f32)))
@@ -402,12 +402,23 @@ pub(super) fn try_rescues_and_oath_skills(
                     let need_rescue = ranged_or_chief_extract
                         || cracked_armor_rescue
                         || (az >= 1 && al.hp_pct() < 0.42);
-                    if need_rescue {
+                    if need_rescue
+                        && !crate::policy::is_futile_or_sacrificial_rotation_rs(
+                            b,
+                            uid,
+                            au,
+                            rot_ap_s,
+                            rot_fat_s,
+                            false,
+                            foes,
+                        )
+                    {
                         let t_me = a.tile;
                         let t_al = al.tile;
                         b.actors[uid].ap -= rot_ap_s;
                         b.actors[uid].spend_skill_fat(rot_fat_s);
                         b.actors[uid].used_skill = 1;
+                        b.actors[uid].last_rot_partner_uid = au as i16;
                         b.actors[uid].tile = t_al;
                         b.actors[au].tile = t_me;
                         b.occ_actor[t_al as usize] = uid as i16;
@@ -422,7 +433,7 @@ pub(super) fn try_rescues_and_oath_skills(
         }
     }
     // Self-Escape Rotation for engaged Ranged/Caster swapping onto an adjacent 0-ZoC Shieldbearer,
-    // 1-tile frontliner, or healthy armored Reach-2 ally.
+    // 1-tile frontliner, or heavy armored Reach-2 ally.
     if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_ROTATION)
         && my_zoc >= 1 && (a.is_ranged() || a.is_chief())
         && a.ap >= rot_ap_s && a.can_afford_skill_fat(rot_fat_s)
@@ -437,17 +448,27 @@ pub(super) fn try_rescues_and_oath_skills(
                     && !al.is_ranged() && !al.is_chief()
                     && (al.has_shield()
                         || al.ideal_range <= 1
-                        || (al.hp_pct() >= 0.65 && (al.body_arm as i32 + al.head_arm as i32) >= 140))
+                        || (al.hp_pct() >= 0.75 && al.body_arm >= 210 && (al.body_arm as i32 + al.head_arm as i32) >= 380))
                     && al.hp_pct() >= 0.55
                     && (al.effects & (EFF_SHIELDWALL | EFF_SPEARWALL)) == 0
                     && zoc_count_at(b, al.tile, side) == 0
                     && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 1
+                    && !crate::policy::is_futile_or_sacrificial_rotation_rs(
+                        b,
+                        uid,
+                        au,
+                        rot_ap_s,
+                        rot_fat_s,
+                        true,
+                        foes,
+                    )
                 {
                     let t_me = a.tile;
                     let t_al = al.tile;
                     b.actors[uid].ap -= rot_ap_s;
                     b.actors[uid].spend_skill_fat(rot_fat_s);
                     b.actors[uid].used_skill = 1;
+                    b.actors[uid].last_rot_partner_uid = au as i16;
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
                     b.occ_actor[t_al as usize] = uid as i16;

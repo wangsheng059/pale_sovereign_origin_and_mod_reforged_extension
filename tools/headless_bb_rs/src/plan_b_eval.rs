@@ -528,6 +528,7 @@ pub fn is_safe_same_turn_followup_kind(kind: u8) -> bool {
             | 11
             | 12
             | 13
+            | 14
             | 17
             | 18
             | 32
@@ -632,6 +633,7 @@ fn estimate_followup_ap_fat(post_st: &FlatBattleState, uid: usize, fc: &Candidat
         }
         58 => a.slot_ap_fat(SSID_RELOAD, 4, 20),
         43 => a.slot_ap_fat(SSID_RIPOSTE, 4, 25),
+        14 => a.slot_ap_fat(SSID_ROTATION, 4, 25),
         93 => a.slot_ap_fat(SSID_RALLY, 5, 25),
         _ => (-1, -1),
     }
@@ -678,7 +680,7 @@ pub(crate) fn resolve_scheme_a_plan(
     // and the root actor is not a Pale Mentor / Ghost (keep Mentor spells single-step for fresh corpse/summon state).
     let ra = &pub_state.actors[root_uid];
     if eff_cand.kind != 0
-        && !matches!(eff_cand.kind, 1 | 2 | 57 | 45 | 6 | 7 | 14 | 19 | 44 | 59 | 63 | 64 | 70 | 71)
+        && !matches!(eff_cand.kind, 1 | 2 | 57 | 45 | 6 | 7 | 19 | 44 | 59 | 63 | 64 | 70 | 71)
         && !ra.is_pale_mentor()
         && (ra.flags2 & FL2_PALE_GHOST) == 0
     {

@@ -389,10 +389,94 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
         {
             local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
             local myHP = _entity.getHitpointsPct();
+            local myBodyArm = 0;
             local myTotArm = 0;
-            try { myTotArm = _entity.getArmor(::Const.BodyPart.Body) + _entity.getArmor(::Const.BodyPart.Head); } catch (eMArm) {}
+            try {
+                myBodyArm = _entity.getArmor(::Const.BodyPart.Body);
+                myTotArm = myBodyArm + _entity.getArmor(::Const.BodyPart.Head);
+            } catch (eMArm) {}
             local selfReach2 = !isShield && _entity.getIdealRange() >= 2;
             local myHasSW = _entity.getSkills().hasSkill("effects.shieldwall");
+            local availFatRotTop = _entity.getFatigueMax() - _entity.getFatigue();
+            local canTwoHopRot = isShield && !isRanged && !isCaster && myZone == 0 && myHP >= 0.65
+                && _entity.getActionPoints() >= rot.getActionPointCost() * 2
+                && availFatRotTop >= rot.getFatigueCost() * 2;
+            local estPostSwapThreat = function( _victim, _vTile, _partner, _pTile ) {
+                local dmgSum = 0.0;
+                local vInit = _victim.getInitiative();
+                local pHasZoc = (_partner != null && !::MSU.isNull(_partner) && _partner.isAlive() && _partner.hasZoneOfControl());
+                foreach (feT in info.Enemies)
+                {
+                    if (feT == null || ::MSU.isNull(feT) || !feT.isAlive() || feT.isDying()
+                        || feT.getMoraleState() == ::Const.MoraleState.Fleeing
+                        || feT.getCurrentProperties().IsStunned || feT.isDisarmed())
+                        continue;
+                    if (feT.isTurnDone() && feT.getInitiative() <= vInit + 2)
+                        continue;
+                    local ftT = feT.getTile();
+                    if (ftT == null) continue;
+                    local dT = _vTile.getDistanceTo(ftT);
+                    local dlT = ::Math.abs(_vTile.Level - ftT.Level);
+                    if (!feT.isArmedWithRangedWeapon())
+                    {
+                        local swingsT = 0.0;
+                        local eR = ::Math.max(1, feT.getIdealRange());
+                        if (dT == 1 && dlT <= 1) swingsT = 1.15;
+                        else if (dT == 2 && dlT <= 1 && eR >= 2) swingsT = 1.0;
+                        else if (dT == 2 && !feT.getCurrentProperties().IsRooted)
+                        {
+                            local pinnedP = pHasZoc && _pTile != null && _pTile.getDistanceTo(ftT) == 1 && ::Math.abs(_pTile.Level - ftT.Level) <= 1;
+                            if (!pinnedP && ftT.getZoneOfControlCountOtherThan(feT.getAlliedFactions()) == 0)
+                                swingsT = 0.85;
+                        }
+                        if (swingsT > 0.0)
+                        {
+                            local eSkT = F.cheapestMeleeSkill(feT, true);
+                            local hcT = 0.45;
+                            local ehpT = 22.0;
+                            if (eSkT != null)
+                            {
+                                try {
+                                    hcT = ::Math.max(5, ::Math.min(95, eSkT.getHitchance(_victim))) * 0.01;
+                                    local exT = eSkT.getExpectedDamage(_victim);
+                                    ehpT = (exT.HitpointDamage + exT.DirectDamage).tofloat();
+                                } catch (eET) {}
+                            }
+                            dmgSum += swingsT * hcT * ehpT;
+                        }
+                    }
+                    else if (_victim.getHitpoints() <= 48 && _victim.getArmor(::Const.BodyPart.Body) <= 60 && dT <= 7)
+                    {
+                        dmgSum += 9.0;
+                    }
+                }
+                return dmgSum;
+            };
+            local hasSecondHopEscape = function( _resc, _landTile, _partner ) {
+                local landZoc = _landTile.getZoneOfControlCountOtherThan(_resc.getAlliedFactions());
+                if (landZoc == 0 && !_resc.isTurnDone() && !_resc.getCurrentProperties().IsStunned
+                    && !_resc.getCurrentProperties().IsRooted && _resc.getActionPoints() >= 4)
+                    return true;
+                for (local ds = 0; ds < 6; ++ds)
+                {
+                    if (!_landTile.hasNextTile(ds)) continue;
+                    local nbS = _landTile.getNextTile(ds);
+                    if (!nbS.IsOccupiedByActor || ::Math.abs(nbS.Level - _landTile.Level) > 1) continue;
+                    local oS = nbS.getEntity();
+                    if (oS == null || ::MSU.isNull(oS) || !oS.isAlive() || oS.isDying()
+                        || oS.getID() == _resc.getID() || oS.getID() == _partner.getID()
+                        || !oS.isAlliedWith(_resc) || oS.isTurnDone() || oS.getActionPoints() < 4
+                        || oS.getCurrentProperties().IsStunned || oS.getCurrentProperties().IsRooted)
+                        continue;
+                    if (oS.getSkills().hasSkill("actives.rotation")
+                        && nbS.getZoneOfControlCountOtherThan(oS.getAlliedFactions()) == 0)
+                    {
+                        if (estPostSwapThreat(_resc, nbS, oS, _landTile) < _resc.getHitpoints() * 0.65)
+                            return true;
+                    }
+                }
+                return false;
+            };
             local bestRotTile = null;
             local bestRotScore = 0.0;
             for (local d = 0; d < 6; ++d)
@@ -404,6 +488,8 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                 local ally = nt.getEntity();
                 if (ally == null || ::MSU.isNull(ally) || !ally.isAlive() || ally.isDying() || !ally.isAlliedWith(_entity)) continue;
                 if (ally.getFaction() != ::Const.Faction.Player) continue;
+                // Block exact same-partner A<->B ping-pong in the same turn (multi-hop A<->B then A<->C remains allowed!).
+                if (ally.getID() == this.m.LastRotPartnerID) continue;
                 local allyZone = nt.getZoneOfControlCountOtherThan(ally.getAlliedFactions());
                 local allyHP = ally.getHitpointsPct();
                 local allyBodyArm = 0;
@@ -418,14 +504,50 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                 local fragile = isMentor || allyIsRanged;
                 local allyWantsZeroZoC = fragile || allyReach2;
 
+                // Mode A2 (Shieldman 2-Rotation Relay Hop): healthy 0-ZoC shieldman with AP+Fat for 2 Rotations
+                // swaps with an adjacent 0-ZoC ally to reach and immediately extract a critically endangered HVT!
+                if (canTwoHopRot && allyZone == 0 && !myHasSW
+                    && !ally.getSkills().hasSkill("effects.shieldwall")
+                    && !ally.getSkills().hasSkill("effects.spearwall"))
+                {
+                    for (local dh = 0; dh < 6; ++dh)
+                    {
+                        if (!nt.hasNextTile(dh)) continue;
+                        local ht = nt.getNextTile(dh);
+                        if (!ht.IsOccupiedByActor || ::Math.abs(ht.Level - nt.Level) > 1) continue;
+                        local hEnt = ht.getEntity();
+                        if (hEnt == null || ::MSU.isNull(hEnt) || !hEnt.isAlive() || hEnt.isDying()
+                            || hEnt.getID() == _entity.getID() || hEnt.getID() == ally.getID()
+                            || hEnt.getFaction() != ::Const.Faction.Player)
+                            continue;
+                        local hz = ht.getZoneOfControlCountOtherThan(hEnt.getAlliedFactions());
+                        local hBodyArm = 0;
+                        try { hBodyArm = hEnt.getArmor(::Const.BodyPart.Body); } catch (eHA) {}
+                        local hCrit = hz >= 1 && (F.isCasterRole(hEnt) || F.isRangedRole(hEnt)
+                            || hEnt.getHitpointsPct() < 0.38 || (hBodyArm <= 35 && hEnt.getHitpointsPct() < 0.52));
+                        if (!hCrit) continue;
+                        local hDmgPre = estPostSwapThreat(hEnt, ht, _entity, nt);
+                        local hDmgPost = estPostSwapThreat(hEnt, nt, _entity, ht);
+                        local sDmgFront = estPostSwapThreat(_entity, ht, hEnt, nt);
+                        if (hDmgPost < hEnt.getHitpoints() * 0.80
+                            && hDmgPost + 2.0 < hDmgPre * 0.78
+                            && (F.isCasterRole(hEnt) || sDmgFront < _entity.getHitpoints() * 0.85))
+                        {
+                            local sRelay = (F.isCasterRole(hEnt) ? 1180.0 : (F.isRangedRole(hEnt) ? 940.0 : 880.0))
+                                + (1.0 - hEnt.getHitpointsPct()) * 140.0;
+                            if (sRelay > bestRotScore) { bestRotScore = sRelay; bestRotTile = nt; }
+                        }
+                    }
+                }
+
                 // Mode B (Self-Escape Rotation): engaged Ranged / Caster / threatened Reach-2 swaps out of ZoC onto an adjacent 0-ZoC
-                // Shieldbearer / 1-tile frontliner, or (for Ranged / Caster) an armored healthy Reach-2 melee/banner ally!
+                // Shieldbearer / 1-tile frontliner, or (for Ranged / Caster) a heavily armored Reach-2 ally (>=210 body, >=380 total)!
                 local allyFrontEscape = !allyIsRanged && !isMentor && !allyReach2
                     && (::BGP.hasShield(ally) || ally.getIdealRange() <= 1)
                     && allyHP >= 0.55;
                 local allyArmoredReach2Escape = (isRanged || isCaster) && allyReach2
                     && !allyIsRanged && !isMentor
-                    && allyHP >= 0.65 && allyTotArm >= 140;
+                    && allyHP >= 0.75 && allyBodyArm >= 210 && allyTotArm >= 380 && myZone == 1;
                 local selfEscapeRot = (isRanged || isCaster || (selfReach2 && (myHP < 0.65 || myZone >= 2)))
                     && myZone >= 1 && allyZone == 0
                     && (allyFrontEscape || allyArmoredReach2Escape)
@@ -433,10 +555,16 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                     && !ally.getSkills().hasSkill("effects.spearwall");
                 if (selfEscapeRot)
                 {
-                    local sEsc = (isCaster ? 1260.0 : (isRanged ? 1160.0 : 960.0))
-                        + (allyFrontEscape ? 0.0 : -25.0)
-                        + myZone * 35.0 + allyHP * 40.0;
-                    if (sEsc > bestRotScore) { bestRotScore = sEsc; bestRotTile = nt; }
+                    local selfDmgPost = estPostSwapThreat(_entity, nt, ally, myTile);
+                    local allyDmgFront = estPostSwapThreat(ally, myTile, _entity, nt);
+                    if ((isCaster || allyDmgFront < ally.getHitpoints() * 0.90)
+                        && (selfDmgPost < _entity.getHitpoints() * 0.88 || hasSecondHopEscape(_entity, nt, ally)))
+                    {
+                        local sEsc = (isCaster ? 1260.0 : (isRanged ? 1160.0 : 960.0))
+                            + (allyFrontEscape ? 0.0 : -25.0)
+                            + myZone * 35.0 + allyHP * 40.0;
+                        if (sEsc > bestRotScore) { bestRotScore = sEsc; bestRotTile = nt; }
+                    }
                     continue;
                 }
 
@@ -449,14 +577,22 @@ F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, 
                 // Target Role Safety: NEVER put a 2-tile Polearm, Ranged, or Caster into `myZone > 0` (except emergency Mentor ZoC reduction)!
                 if (allyWantsZeroZoC && myZone > 0 && !isMentor)
                     continue;
-                // Self Role Safety: Ranged, Caster, and 2-tile Polearms never rotate themselves into `allyZone > 0`
-                // except a healthy Reach-2 brother (`>= 65%` HP) at `myZone == 0` rescuing Mentor, or a healthy armored Reach-2 ally
-                // (`>= 70%` HP, total armor >= 150) at `myZone == 0` extracting an adjacent `allyZone == 1` Ranged/Mentor ally!
-                local reach2ExtractFragile = selfReach2 && myZone == 0 && myHP >= 0.70 && myTotArm >= 150
+                // Self Role Safety: Ranged, Caster, and unshielded 2-tile Polearms never rotate themselves into `allyZone > 0`
+                // except a heavily armored Reach-2 brother (>=75% HP, >=210 body, >=380 total) rescuing Mentor/Ranged from 1-ZoC!
+                local reach2ExtractFragile = selfReach2 && myZone == 0 && myHP >= 0.75 && myBodyArm >= 210 && myTotArm >= 380
                     && allyZone == 1 && (allyIsRanged || isMentor);
-                if ((isRanged || isCaster || selfReach2)
-                    && !(selfReach2 && isMentor && myZone == 0 && myHP >= 0.65)
-                    && !reach2ExtractFragile)
+                if ((isRanged || isCaster || selfReach2) && !reach2ExtractFragile)
+                    continue;
+                // Post-swap survival check: veto futile swaps where `ally` still dies on `myTile` without a 2nd escape hop,
+                // or where the rescuer gets suicided on `nt` (unless rescuing Mentor).
+                local allyDmgPre = estPostSwapThreat(ally, nt, _entity, myTile);
+                local allyDmgPost = estPostSwapThreat(ally, myTile, _entity, nt);
+                local myDmgFront = estPostSwapThreat(_entity, nt, ally, myTile);
+                if (!isMentor && myDmgFront >= _entity.getHitpoints() * 0.90)
+                    continue;
+                if (allyDmgPost >= ally.getHitpoints() * 0.88 && !hasSecondHopEscape(ally, myTile, _entity))
+                    continue;
+                if (allyDmgPost >= allyDmgPre * 0.85 && myZone > 0)
                     continue;
                 // Do not pull an allied Shieldwall/Spearwall anchor out of position unless critically hurt (`< 38%` HP).
                 if ((ally.getSkills().hasSkill("effects.shieldwall") || ally.getSkills().hasSkill("effects.spearwall")) && allyHP >= 0.38)

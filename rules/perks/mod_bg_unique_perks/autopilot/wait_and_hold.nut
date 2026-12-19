@@ -1990,6 +1990,27 @@ foreach (_k, _v in {
         if (!inZoC && rnd <= 3 && !_actor.isWaitActionSpent() && this.hasPreSpearwallYieldAlly(_actor, _info))
             return { Reason = "wait_yield_spearwall", Score = 525.0, SuppressMove = true, SuppressAttack = false };
 
+        // --- Mode 3b: Round 1 Phase 1 Shield-First Opening Wait for Unshielded 1-Tile Melee ---
+        // Unshielded 1-tile melee (including 4-AP 1H Warhammer/Cleaver Duelists) waits for nearby unacted Phase-1
+        // shieldbearers when zero allies are engaged yet, so shield tanks occupy direct contact hexes first!
+        if (!inZoC && !isShield && !isRanged && rnd == 1
+            && _actor.getIdealRange() == 1
+            && !_actor.getSkills().hasSkill("perk.lone_wolf")
+            && _info.EngagedBrothers == 0)
+        {
+            foreach (allyS1 in tb.Phase1Allies)
+            {
+                if (allyS1.getID() == _actor.getID() || allyS1.isTurnDone() || allyS1.isWaitActionSpent()
+                    || allyS1.getActionPoints() < 6 || !::BGP.hasShield(allyS1)
+                    || this.isRangedRole(allyS1) || this.isCasterRole(allyS1)
+                    || allyS1.getCurrentProperties().IsStunned || allyS1.getCurrentProperties().IsRooted)
+                    continue;
+                local aTileS1 = allyS1.getTile();
+                if (aTileS1 != null && myTile.getDistanceTo(aTileS1) <= 4)
+                    return { Reason = "wait_r1_shield_first", Score = 535.0, SuppressMove = true, SuppressAttack = true };
+            }
+        }
+
         // --- Mode 1: Round 1 Phase 1 Coordinated Opener Wait (`r1_even_wait = 1.0`) & Gen 53 Outnumbered R2 Tank-First Sync ---
         if (!isShield && !inZoC && rnd == 1 && _info.EngagedBrothers == 0 && _info.EnemyMiasmaPriests == 0)
         {

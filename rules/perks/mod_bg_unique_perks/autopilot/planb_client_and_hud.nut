@@ -193,16 +193,50 @@ F.validatePlanBFollowUpLive <- function( _actor, _fu, _myTile )
     if (_fu == null || _fu.Cmd == null)
         return { Ok = false, Reason = "fu_missing_cmd" };
     local cmd = _fu.Cmd;
+    local ck = ("Kind" in cmd) ? cmd.Kind : "";
     local killedIdF = ("Step1KilledID" in _fu) ? _fu.Step1KilledID : -1;
+    local sigOkF = this.planBVisEnemySigMatches(_fu.VisEnemySig, this.planBVisEnemySig(), killedIdF);
+    if (!sigOkF && ck == "wait")
+    {
+        // Distant fog-of-war enemy reveals after a forward Step->Pin move MUST NOT abort a planned Wait follow-up,
+        // unless an unacted hostile melee threat is now immediately within strike reach (d==1 or Reach-2 at d==2).
+        local hasImmUnactedMeleeF = false;
+        try {
+            local allF = ::Tactical.Entities.getAllInstances();
+            foreach (facF in allF)
+            {
+                foreach (entF in facF)
+                {
+                    if (entF == null || ::MSU.isNull(entF) || !entF.isAlive() || entF.isDying()
+                        || !entF.isPlacedOnMap() || entF.isAlliedWith(_actor)
+                        || entF.getMoraleState() == ::Const.MoraleState.Fleeing
+                        || entF.isTurnDone() || entF.getCurrentProperties().IsStunned
+                        || entF.isArmedWithRangedWeapon())
+                        continue;
+                    local ftF = entF.getTile();
+                    if (ftF == null || ::Math.abs(ftF.Level - _myTile.Level) > 1)
+                        continue;
+                    local dF = _myTile.getDistanceTo(ftF);
+                    if (dF == 1 || (dF == 2 && entF.getIdealRange() >= 2))
+                    {
+                        hasImmUnactedMeleeF = true;
+                        break;
+                    }
+                }
+                if (hasImmUnactedMeleeF) break;
+            }
+        } catch (eSigW) {}
+        if (!hasImmUnactedMeleeF)
+            sigOkF = true;
+    }
     if (_fu.ActorID != _actor.getID()
         || _fu.Round != ::Time.getRound()
         || _fu.WaitSpent != (_actor.isWaitActionSpent() ? 1 : 0)
-        || !this.planBVisEnemySigMatches(_fu.VisEnemySig, this.planBVisEnemySig(), killedIdF)
+        || !sigOkF
         || (_fu.ExpectedX >= 0 && (_myTile.SquareCoords.X != _fu.ExpectedX || _myTile.SquareCoords.Y != _fu.ExpectedY)))
     {
         return { Ok = false, Reason = "fu_state_mismatch" };
     }
-    local ck = ("Kind" in cmd) ? cmd.Kind : "";
     local apF = _actor.getActionPoints();
     local fatLeft = ::Math.max(0, _actor.getFatigueMax() - _actor.getFatigue());
     local usesFat = this.planBUsesFatigue(_actor.getCurrentProperties());

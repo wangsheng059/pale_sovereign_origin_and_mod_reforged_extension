@@ -50,7 +50,8 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         PlanBExecTrack = null,
         FailedSkillRound = -1,
         FailedSkills = null,
-        SwapFailedRound = -1
+        SwapFailedRound = -1,
+        LastRotPartnerID = -1
     },
 
     function create()
@@ -76,6 +77,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.FailedSkills = {};
         this.m.FailedSkillRound = ::Time.getRound();
         this.m.SwapFailedRound = -1;
+        this.m.LastRotPartnerID = -1;
     }
 
     function onTurnResumed()
@@ -94,6 +96,7 @@ this.bgp_autopilot_frontline <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.FailedSkills = {};
         this.m.FailedSkillRound = ::Time.getRound();
         this.m.SwapFailedRound = -1;
+        this.m.LastRotPartnerID = -1;
     }
 
     function isMechTargeted( _skill )

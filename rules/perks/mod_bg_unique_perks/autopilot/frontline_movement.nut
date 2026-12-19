@@ -907,8 +907,37 @@ foreach (_k, _v in {
                     score -= 4.0;
                 // Reward staying connected to the allied line and adjacent to fellow shieldbearers!
                 score += ::Math.min(2, adjAllies) * 4.5 + ::Math.min(2, adjShieldAllies) * (isFav ? 6.0 : 3.5);
-                // Penalize taking 3+ enemies at once (softer in PRESSURE when Shieldbearers sacrifice to hold the line).
-                if (adjEnemies >= 3)
+                // Super-Tank (Royal Knight / Underdog heavy shield tank) pressure-medoid anchoring & multi-pin bonus:
+                // pull heavy shield tanks into the thickest enemy melee cluster instead of drifting onto lone flank duels.
+                local myArmST = 0;
+                try { myArmST = _actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head); } catch (eAST) {}
+                local isSuperTankM = ::BGP.hasShield(_actor) && _actor.getHitpointsPct() >= 0.70 && myArmST >= 350
+                    && (myMDefTank >= 30 || (myMDefTank >= 25 && _actor.getSkills().hasSkill("perk.underdog")));
+                if (isSuperTankM)
+                {
+                    if (adjEnemies >= 2)
+                        score += (adjEnemies >= 3) ? 18.0 : 12.0;
+                    local meleeCntST = 0;
+                    local sumDistST = 0.0;
+                    foreach (feST in _info.Enemies)
+                    {
+                        if (feST == null || ::MSU.isNull(feST) || !feST.isAlive() || feST.isDying()
+                            || feST.isArmedWithRangedWeapon() || feST.getMoraleState() == ::Const.MoraleState.Fleeing)
+                            continue;
+                        local ftST = feST.getTile();
+                        if (ftST != null)
+                        {
+                            sumDistST += dest.getDistanceTo(ftST);
+                            ++meleeCntST;
+                        }
+                    }
+                    if (meleeCntST >= 3)
+                    {
+                        local avgD = sumDistST / meleeCntST.tofloat();
+                        score += ::Math.maxf(-18.0, 14.0 - avgD * 4.5);
+                    }
+                }
+                else if (adjEnemies >= 3)
                     score -= (adjEnemies - 2) * (isPres ? 3.5 : 8.5);
                 foreach (sq in squishies)
                 {

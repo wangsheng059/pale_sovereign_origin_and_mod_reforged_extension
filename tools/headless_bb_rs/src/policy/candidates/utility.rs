@@ -23,6 +23,13 @@ pub(super) fn add_rescues(
             };
             if a.ap >= rot_ap_c && a.can_afford_skill_fat(rot_fat_c) {
                 let mut items: Vec<(f32, i16, i16, bool)> = Vec::new();
+                let can_two_hop_rot = a.has_shield()
+                    && !a.is_ranged()
+                    && !a.is_chief()
+                    && my_zoc == 0
+                    && a.hp_pct() >= 0.65
+                    && a.ap >= rot_ap_c * 2
+                    && a.can_afford_skill_fat(rot_fat_c * 2);
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, slot_opt, SSID_ROTATION, au) { continue; }
                     let al = &b.actors[au];
@@ -68,8 +75,9 @@ pub(super) fn add_rescues(
                     let al_can_take_zoc = al.has_shield()
                         || al.ideal_range <= 1
                         || ((a.is_ranged() || a.is_chief())
-                            && al.hp_pct() >= 0.65
-                            && (al.body_arm as i32 + al.head_arm as i32) >= 140);
+                            && al.hp_pct() >= 0.75
+                            && al.body_arm >= 210
+                            && (al.body_arm as i32 + al.head_arm as i32) >= 380);
                     let self_escape_rot = self_wants_0zoc
                         && my_zoc >= 1
                         && az == 0
@@ -78,8 +86,79 @@ pub(super) fn add_rescues(
                         && al_can_take_zoc
                         && al.hp_pct() >= 0.55
                         && (al.effects & (EFF_SHIELDWALL | EFF_SPEARWALL)) == 0;
+                    // Multi-hop 2-Rotation relay: a healthy 0-ZoC shieldman with AP+Fat for 2 Rotations
+                    // may swap with a 0-ZoC intermediate ally to reach and immediately pull a critically endangered HVT!
+                    let mut two_hop_relay_score = 0.0f32;
+                    if can_two_hop_rot
+                        && !rescue_need
+                        && !self_escape_rot
+                        && az == 0
+                        && a.last_rot_partner_uid != au as i16
+                        && !b.is_root_turn_prev_tile(uid, al.tile)
+                        && (al.effects & (EFF_SHIELDWALL | EFF_SPEARWALL)) == 0
+                    {
+                        let mid_tile = al.tile;
+                        let mid_lvl = b.map.levels[mid_tile as usize];
+                        for hu in 0..b.n_actors {
+                            if hu == uid || hu == au {
+                                continue;
+                            }
+                            let h = &b.actors[hu];
+                            if !h.alive() || h.side != side || h.tile < 0 || h.is_rooted() || h.is_stunned()
+                                || h.is_immobile_mortar() || (h.effects & EFF_UNHOLD_RACIAL) != 0
+                            {
+                                continue;
+                            }
+                            if b.map.tile_dist(mid_tile, h.tile) != 1
+                                || (mid_lvl - b.map.levels[h.tile as usize]).abs() > 1
+                            {
+                                continue;
+                            }
+                            let hz = zoc_count_at(b, h.tile, side);
+                            let h_crit_hvt = hz >= 1
+                                && (h.is_chief()
+                                    || h.is_ranged()
+                                    || h.hp_pct() < 0.38
+                                    || (h.body_arm <= 35 && h.hp_pct() < 0.52));
+                            if !h_crit_hvt {
+                                continue;
+                            }
+                            // Only relay if `h` survives on `mid_tile` (Hop 2 drops threat meaningfully and isn't lethal)
+                            // and `h` does not already have an adjacent unacted 0-ZoC shield rescuer.
+                            let (h_dmg_before, _) = crate::policy::estimate_post_swap_incoming_threat_rs(b, hu, h.tile, uid, mid_tile, foes);
+                            let (h_dmg_after, h_zoc_after) = crate::policy::estimate_post_swap_incoming_threat_rs(b, hu, mid_tile, uid, h.tile, foes);
+                            let (s_dmg_front, _) = crate::policy::estimate_post_swap_incoming_threat_rs(b, uid, h.tile, hu, mid_tile, foes);
+                            if h_zoc_after == 0
+                                && h_dmg_after < (h.hp as f32) * 0.80
+                                && h_dmg_after + 2.0 < h_dmg_before * 0.78
+                                && (h.is_chief() || s_dmg_front < (a.hp as f32) * 0.85)
+                            {
+                                let relay_s = 78.0
+                                    + (1.0 - h.hp_pct()) * 65.0
+                                    + if h.is_chief() { 45.0 } else if h.is_ranged() { 30.0 } else { 0.0 };
+                                if relay_s > two_hop_relay_score {
+                                    two_hop_relay_score = relay_s;
+                                }
+                            }
+                        }
+                    }
+                    if two_hop_relay_score > 0.0 {
+                        items.push((two_hop_relay_score, al.tile, au as i16, true));
+                        continue;
+                    }
                     let cheap_swap = rot_ap_c <= 2 && (az >= 1 || my_zoc >= 1);
                     if rescue_need || self_escape_rot || cheap_swap {
+                        if crate::policy::is_futile_or_sacrificial_rotation_rs(
+                            b,
+                            uid,
+                            au,
+                            rot_ap_c,
+                            rot_fat_c,
+                            self_escape_rot,
+                            foes,
+                        ) {
+                            continue;
+                        }
                         if !true_emergency && !self_escape_rot && my_zoc == 0 {
                             let pri_rot = AttackProfile::primary_of(&a);
                             if can_walk_and_match_rotation_swings(b, uid, au, &pri_rot, rot_ap_c) {
@@ -356,13 +435,42 @@ pub(super) fn add_wait_and_stances(
                     };
                 }
             } else if is_unsh_melee1_w && b.round == 1 && min_foe_d >= 2 {
-                // Unshielded 1-tile melee striker (e.g. 2H Greatsword) in Round 1 ONLY when no same-turn step_and_attack
-                // is yet in range: elevate Wait (`86`) so enemies close distance and allied shields engage/surround first.
-                // Once an enemy IS within same-turn strike reach (or in Round 2+), keep normal priority (`78`) for high-tempo first strike!
+                // Unshielded 1-tile melee striker (e.g. 2H Greatsword or Nimble 1H Warhammer) in Round 1 Phase 1:
+                // (1) If zero allies are engaged yet and an unacted Phase-1 allied shieldbearer sits within 4 hexes,
+                //     elevate Wait (`94`) EVEN when `can_reach_strike_r1` is true (unless an immediate guaranteed 1-shot kill exists),
+                //     so shield tanks advance first and occupy direct contact hexes before fragile 1H/2H strikers step in!
+                // (2) Otherwise, elevate Wait (`86`) when no same-turn step_and_attack is yet in range.
                 let max_va_steps: i8 = ((a.ap / 2) as i8).clamp(0, 4);
                 let min_atk_ap_r1 = pri_w.cost_after_move(&a, max_va_steps).0;
                 let max_strike_steps_r1 = ((a.ap - min_atk_ap_r1).max(0) / 2) as i32;
                 let can_reach_strike_r1 = min_foe_d <= 1 + max_strike_steps_r1;
+                let has_unacted_p1_shield_near = engaged_allies_pre == 0
+                    && (a.perks & PERK_LONE_WOLF) == 0
+                    && (0..b.n_actors).any(|j| {
+                        if j == uid { return false; }
+                        let al = &b.actors[j];
+                        al.alive()
+                            && !al.non_combatant()
+                            && al.side == side
+                            && al.has_shield()
+                            && !al.is_ranged()
+                            && !al.is_chief()
+                            && al.is_turn_done == 0
+                            && al.wait_spent == 0
+                            && al.ap >= 6
+                            && !al.is_stunned()
+                            && !al.is_rooted()
+                            && al.tile >= 0
+                            && b.map.tile_dist(a.tile, al.tile) <= 4
+                    });
+                let has_imm_r1_kill = has_unacted_p1_shield_near && can_reach_strike_r1 && foes.iter().any(|&fi| {
+                    let fe = &b.actors[fi];
+                    fe.alive()
+                        && fe.tile >= 0
+                        && fe.morale != MORALE_FLEEING
+                        && b.map.tile_dist(a.tile, fe.tile) <= 1 + max_strike_steps_r1
+                        && (fe.hp <= 25 || (fe.body_arm <= 30 && fe.hp_pct() <= 0.40))
+                });
                 let mut sync_wait_m1 = !can_reach_strike_r1 && has_unacted_melee_2_4;
                 if !can_reach_strike_r1 && !sync_wait_m1 && min_foe_d <= 6 {
                     for j in 0..b.n_actors {
@@ -385,7 +493,13 @@ pub(super) fn add_wait_and_stances(
                     }
                 }
                 allow_wait = true;
-                wait_prio = if sync_wait_m1 { 86 } else { 78 };
+                wait_prio = if has_unacted_p1_shield_near && !has_imm_r1_kill {
+                    94
+                } else if sync_wait_m1 {
+                    86
+                } else {
+                    78
+                };
             } else if min_foe_d >= 2 && (b.round >= 2 || min_foe_d <= 7) {
                 allow_wait = true;
                 wait_prio = 78;

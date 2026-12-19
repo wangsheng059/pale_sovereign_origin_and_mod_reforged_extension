@@ -611,6 +611,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.combo_active = 0;
     a.double_strike_active = 0;
     a.deep_cuts_target_uid = -1;
+    a.last_rot_partner_uid = -1;
     a.retribution_stacks = 0;
     a.hip_shooter_cnt = 0;
     a.opp_primed = 0;
@@ -902,6 +903,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].opp_primed = 0;
     b.actors[uid].faf_spent = 1;
     b.actors[uid].deep_cuts_target_uid = -1;
+    b.actors[uid].last_rot_partner_uid = -1;
     b.actors[uid].unstoppable_stacks = 0;
     b.actors[uid].unstoppable_gaining = 0;
     // Gen 88 (#28): Wait clears ONLY carried-over Tempo stacks, keeping this turn's newly gained stacks!
