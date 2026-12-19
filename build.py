@@ -1,16 +1,20 @@
 """Build deployment archives from the frozen, individually maintained sources."""
 import argparse
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import struct
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "manifest.json"
+COMPRESS_POLICY = "media-stored-v1"
+PRECOMPRESSED_SUFFIXES = (".png", ".jpg", ".jpeg", ".ogg", ".mp3", ".flac", ".webp")
+SOURCE_SHA_CACHE = ROOT / "dist" / ".source_sha_cache.json"
 
 
 def sha(data):
@@ -66,13 +70,64 @@ def validate_path(name):
         raise ValueError(f"Unsafe archive member: {name!r}")
 
 
-def inventory(manifest, archive, stack):
+def member_compress_type(name):
+    return ZIP_STORED if name.casefold().endswith(PRECOMPRESSED_SUFFIXES) else ZIP_DEFLATED
+
+
+def _load_source_sha_cache():
+    if not SOURCE_SHA_CACHE.is_file():
+        return {}
+    try:
+        data = json.loads(SOURCE_SHA_CACHE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_source_sha_cache(cache):
+    SOURCE_SHA_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SOURCE_SHA_CACHE.with_suffix(".tmp")
+    save_json(tmp, cache)
+    tmp.replace(SOURCE_SHA_CACHE)
+
+
+def inventory(manifest, archive, stack, use_cache=True):
+    cache = _load_source_sha_cache() if use_cache else {}
+    cache_dirty = False
+    to_hash = []
+    stats = {}
+    for source in manifest["sources"]:
+        name = source["name"]
+        path = archive / name
+        st = path.stat()
+        stats[name] = (st.st_size, st.st_mtime_ns)
+        cached = cache.get(name) if use_cache else None
+        if (cached and cached.get("size") == st.st_size
+                and cached.get("mtime_ns") == st.st_mtime_ns
+                and cached.get("sha256") == source["sha256"]):
+            continue
+        to_hash.append((name, path, source["sha256"]))
+
+    if to_hash:
+        workers = min(4, len(to_hash))
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                digests = list(pool.map(lambda item: file_sha(item[1]), to_hash))
+        else:
+            digests = [file_sha(item[1]) for item in to_hash]
+        for (name, _, expected), actual in zip(to_hash, digests):
+            if actual != expected:
+                raise ValueError(f"Changed source archive: {name}")
+            size, mtime_ns = stats[name]
+            cache[name] = {"size": size, "mtime_ns": mtime_ns, "sha256": actual}
+            cache_dirty = True
+        if cache_dirty:
+            _save_source_sha_cache(cache)
+
     sources = {}
     for source in manifest["sources"]:
         name = source["name"]
         path = archive / name
-        if file_sha(path) != source["sha256"]:
-            raise ValueError(f"Changed source archive: {name}")
         z = stack.enter_context(ZipFile(path))
         seen = set()
         for entry in z.infolist():
@@ -228,33 +283,161 @@ def add_member(entries, name, encoding, data, origin, extra=b""):
 
 def verify_archive(path, entries):
     with ZipFile(path) as z:
-        bad = z.testzip()
-        if bad:
-            raise ValueError(f"Bad CRC: {path.name}:{bad}")
-        actual = {member_key(e.filename): e for e in z.infolist()}
-        if len(z.infolist()) != len(entries) or actual.keys() != entries.keys():
+        infos = z.infolist()
+        if any(e.is_dir() for e in infos):
+            raise ValueError(f"Unexpected directory entry in {path.name}")
+        actual = {member_key(e.filename): e for e in infos}
+        if len(infos) != len(entries) or actual.keys() != entries.keys():
             raise ValueError(f"Unexpected member list in {path.name}")
         for key, (name, encoding, data, origin, extra) in entries.items():
             entry = actual[key]
+            # ZipFile.read() checks CRC32 on every entry in addition to exact byte equality.
             if (entry.filename != name or raw_name(entry) != encoding
                     or name_extra(entry) != extra or z.read(entry) != data):
                 raise ValueError(f"Output differs: {path.name}:{name} from {origin}")
 
 
-def publish(target, groups, report):
+def _pack_and_verify(staging_path, entries):
+    with ZipFile(staging_path, "w", ZIP_DEFLATED) as z:
+        for key in sorted(entries):
+            path, encoding, data, _, extra = entries[key]
+            ct = member_compress_type(path)
+            z.writestr(ArchiveMember(path, encoding, extra), data, compress_type=ct)
+    verify_archive(staging_path, entries)
+    return file_sha(staging_path)
+
+
+def _load_prev_report(target):
+    path = target / "deployment.json"
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def publish(target, groups, report, full=False):
     target.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix="build-", dir=target.parent) as temp:
-        staging = Path(temp)
-        for name, entries in groups.items():
-            with ZipFile(staging / name, "w", ZIP_DEFLATED) as z:
-                for key in sorted(entries):
-                    path, encoding, data, _, extra = entries[key]
-                    z.writestr(ArchiveMember(path, encoding, extra), data, compress_type=ZIP_DEFLATED)
-            verify_archive(staging / name, entries)
-        for name in groups:
-            (staging / name).replace(target / name)
-    report["generated"] = {name: file_sha(target / name) for name in groups}
+    prev = None if full else _load_prev_report(target)
+    can_reuse_base = (
+        prev is not None
+        and prev.get("profile") == report["profile"]
+        and prev.get("omitted_modules") == report["omitted_modules"]
+        and prev.get("compress_policy") == report["compress_policy"]
+    )
+
+    reusable_candidates = []
+    dirty = {}
+    for name, entries in groups.items():
+        prev_sha = prev.get("generated", {}).get(name) if can_reuse_base else None
+        if (can_reuse_base
+                and prev_sha
+                and prev.get("members", {}).get(name) == report["members"][name]
+                and (target / name).is_file()):
+            reusable_candidates.append((name, prev_sha))
+        else:
+            dirty[name] = entries
+
+    generated = {}
+    reused = []
+    if reusable_candidates:
+        workers = min(4, len(reusable_candidates))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            actual_shas = list(pool.map(lambda item: file_sha(target / item[0]), reusable_candidates))
+        for (name, prev_sha), actual_sha in zip(reusable_candidates, actual_shas):
+            if actual_sha == prev_sha:
+                generated[name] = prev_sha
+                reused.append(name)
+            else:
+                dirty[name] = groups[name]
+
+    rebuilt = sorted(dirty)
+    if dirty:
+        with TemporaryDirectory(prefix="build-", dir=target.parent) as temp:
+            staging = Path(temp)
+            workers = min(4, len(dirty))
+            if workers > 1:
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    futs = {name: pool.submit(_pack_and_verify, staging / name, entries)
+                            for name, entries in dirty.items()}
+                    for name, fut in futs.items():
+                        generated[name] = fut.result()
+            else:
+                for name, entries in dirty.items():
+                    generated[name] = _pack_and_verify(staging / name, entries)
+            for name in dirty:
+                (staging / name).replace(target / name)
+
+    report["generated"] = {name: generated[name] for name in groups}
     save_json(target / "deployment.json", report)
+    return rebuilt, sorted(reused)
+
+
+def run_build(command="build", profile="repack", group=None, individual=None,
+              omit_module=(), full=False):
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    disabled = set(omit_module)
+    optional = {m["directory"] for m in manifest["modules"] if m["directory"].startswith("integration/")}
+    if disabled and (profile != "modular" or disabled - optional):
+        raise ValueError("--omit-module requires a modular profile and an integration module directory")
+    archive = ROOT.parent / manifest["snapshot"] / "packages"
+    target = ROOT / "dist" / profile
+    use_cache = (command != "audit") and (not full)
+    with ExitStack() as stack:
+        sources = inventory(manifest, archive, stack, use_cache=use_cache)
+        for name, (source, _) in sources.items():
+            validate_virtual_layout(source, source["output"] or name)
+        exclusions, collisions = exclusion_plan(manifest, sources)
+        module_files = module_collisions(manifest, sources)
+        if command == "audit":
+            for name, (_, z) in sources.items():
+                if bad := z.testzip():
+                    raise ValueError(f"Bad CRC: {name}:{bad}")
+            print(f"Audit passed: {len(sources)} source ZIPs, {len(collisions)} conflict policies, "
+                  f"{module_files} module files without path collisions")
+            return {"command": "audit", "sources": len(sources), "module_files": module_files}
+        if individual and (individual not in sources or not sources[individual][0]["output"]):
+            raise ValueError("--individual requires an original bundled ZIP filename")
+        groups, omissions = collect(manifest, sources, exclusions, profile, individual, disabled)
+        if group:
+            if group not in groups:
+                raise ValueError(f"Unknown group: {group}")
+            groups = {group: groups[group]}
+        if group or individual or disabled:
+            label = group or ("individual" if individual else "all")
+            if disabled:
+                label += "-without-" + "-".join(Path(name).name for name in sorted(disabled))
+            target = target / "isolated" / label
+        if command == "verify":
+            workers = min(4, len(groups))
+            if workers > 1:
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    futs = [pool.submit(verify_archive, target / name, entries)
+                            for name, entries in groups.items()]
+                    for fut in futs:
+                        fut.result()
+            else:
+                for name, entries in groups.items():
+                    verify_archive(target / name, entries)
+            print(f"verify passed: {len(groups)} outputs, {sum(map(len, groups.values()))} members")
+            return {"command": "verify", "outputs": len(groups)}
+        report = {
+            "profile": profile,
+            "compress_policy": COMPRESS_POLICY,
+            "omitted_modules": sorted(disabled),
+            "standalone": {s["name"]: s["sha256"] for s in manifest["sources"] if not s["output"]},
+            "conflicts": collisions,
+            "replaced": omissions,
+            "members": {name: {v[0]: {"sha256": sha(v[2]), "source": v[3],
+                                     "name_bytes": v[1][0].hex(), "utf8": bool(v[1][1])}
+                               for v in entries.values()} for name, entries in groups.items()},
+        }
+        rebuilt, reused = publish(target, groups, report, full=full)
+        detail = f" [rebuilt: {', '.join(rebuilt)}]" if rebuilt and reused else ""
+        print(f"build passed: {len(groups)} outputs (rebuilt {len(rebuilt)}, reused {len(reused)}), "
+              f"{sum(map(len, groups.values()))} members{detail}")
+        return {"command": "build", "rebuilt": rebuilt, "reused": reused, "target": target}
 
 
 def main():
@@ -266,55 +449,16 @@ def main():
     selection.add_argument("--individual", help="Original bundled ZIP filename")
     parser.add_argument("--omit-module", action="append", default=[],
                         help="Omit a local module when building an isolated modular configuration")
+    parser.add_argument("--full", action="store_true",
+                        help="Force uncached source hashing and full rebuild of every output ZIP")
     args = parser.parse_args()
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    disabled = set(args.omit_module)
-    optional = {m["directory"] for m in manifest["modules"] if m["directory"].startswith("integration/")}
-    if disabled and (args.profile != "modular" or disabled - optional):
-        parser.error("--omit-module requires a modular profile and an integration module directory")
-    archive = ROOT.parent / manifest["snapshot"] / "packages"
-    target = ROOT / "dist" / args.profile
-    with ExitStack() as stack:
-        sources = inventory(manifest, archive, stack)
-        for name, (source, _) in sources.items():
-            validate_virtual_layout(source, source["output"] or name)
-        exclusions, collisions = exclusion_plan(manifest, sources)
-        module_files = module_collisions(manifest, sources)
-        if args.command == "audit":
-            for name, (_, z) in sources.items():
-                if bad := z.testzip():
-                    raise ValueError(f"Bad CRC: {name}:{bad}")
-            print(f"Audit passed: {len(sources)} source ZIPs, {len(collisions)} conflict policies, "
-                  f"{module_files} module files without path collisions")
-            return
-        if args.individual and (args.individual not in sources or not sources[args.individual][0]["output"]):
-            parser.error("--individual requires an original bundled ZIP filename")
-        groups, omissions = collect(manifest, sources, exclusions, args.profile, args.individual, disabled)
-        if args.group:
-            if args.group not in groups:
-                parser.error(f"Unknown group: {args.group}")
-            groups = {args.group: groups[args.group]}
-        if args.group or args.individual or disabled:
-            label = args.group or ("individual" if args.individual else "all")
-            if disabled:
-                label += "-without-" + "-".join(Path(name).name for name in sorted(disabled))
-            target = target / "isolated" / label
-        if args.command == "verify":
-            for name, entries in groups.items():
-                verify_archive(target / name, entries)
-        else:
-            report = {
-                "profile": args.profile,
-                "omitted_modules": sorted(disabled),
-                "standalone": {s["name"]: s["sha256"] for s in manifest["sources"] if not s["output"]},
-                "conflicts": collisions,
-                "replaced": omissions,
-                "members": {name: {v[0]: {"sha256": sha(v[2]), "source": v[3],
-                                         "name_bytes": v[1][0].hex(), "utf8": bool(v[1][1])}
-                                   for v in entries.values()} for name, entries in groups.items()},
-            }
-            publish(target, groups, report)
-        print(f"{args.command} passed: {len(groups)} outputs, {sum(map(len, groups.values()))} members")
+    try:
+        run_build(command=args.command, profile=args.profile, group=args.group,
+                  individual=args.individual, omit_module=args.omit_module, full=args.full)
+    except ValueError as exc:
+        if "--omit-module" in str(exc) or "--individual" in str(exc) or "Unknown group" in str(exc):
+            parser.error(str(exc))
+        raise
 
 
 if __name__ == "__main__":

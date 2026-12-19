@@ -1,5 +1,6 @@
 """Apply or roll back a local bundle deployment using retained ZIP files."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import shutil
@@ -8,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from datetime import datetime
 
-from build import ROOT, MANIFEST, file_sha, save_json
+from build import ROOT, MANIFEST, file_sha, run_build, save_json
 
 
 def game_running():
@@ -16,6 +17,27 @@ def game_running():
                           capture_output=True, text=True, errors="replace")
     return any(line.casefold().startswith(('"bb-launcher-gog.exe",', '"battlebrothers.exe",'))
                for line in proc.stdout.splitlines())
+
+
+def hash_paths(paths):
+    paths = list(paths)
+    if not paths:
+        return {}
+    workers = min(4, len(paths))
+    if workers > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            digests = list(pool.map(file_sha, paths))
+    else:
+        digests = [file_sha(p) for p in paths]
+    return {p.name: digest for p, digest in zip(paths, digests)}
+
+
+def stat_zip_dir(data):
+    stats = {}
+    for p in data.glob("*.zip"):
+        st = p.stat()
+        stats[p.name] = (st.st_size, st.st_mtime_ns)
+    return stats
 
 
 def desired_files(manifest, snapshot, profile, enable_groups):
@@ -40,14 +62,16 @@ def deploy(data, snapshot, desired, profile):
     ledger = snapshot / "active.json"
     reference = ledger if ledger.exists() else snapshot / "original.json"
     previous = json.loads(reference.read_text(encoding="utf-8"))
-    current = {p.name: file_sha(p) for p in data.glob("*.zip")}
+    pre_paths = list(data.glob("*.zip"))
+    pre_stats = {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in pre_paths}
+    current = hash_paths(pre_paths)
     if current != previous:
         raise ValueError(f"Active files differ from ledger: "
                          f"{sorted(n for n in current.keys() | previous.keys() if current.get(n) != previous.get(n))}")
     target = {name: checksum for name, (_, checksum) in desired.items()}
     changed = {name for name in current.keys() | target.keys() if current.get(name) != target.get(name)}
     if not changed:
-        print(f"Already active: {profile} ({len(target)} ZIPs)")
+        print(f"Already active: {profile} ({len(target)} ZIPs, 0 changed)")
         return
     if game_running():
         raise ValueError("Exit Battle Brothers and its launcher first")
@@ -73,7 +97,19 @@ def deploy(data, snapshot, desired, profile):
             for name in sorted(changed & target.keys()):
                 (staging / name).rename(data / name)
                 added.append(name)
-            if {p.name: file_sha(p) for p in data.glob("*.zip")} != target:
+            post_stats = stat_zip_dir(data)
+            if set(post_stats) != set(target):
+                raise ValueError("Final deployment file list did not match target")
+            # Re-hash all newly placed files plus any untouched file whose stat shifted during swap.
+            verify_names = set(added)
+            for name in target.keys() - verify_names:
+                if post_stats.get(name) != pre_stats.get(name):
+                    verify_names.add(name)
+            post_hashes = dict(current)
+            for name in removed:
+                post_hashes.pop(name, None)
+            post_hashes.update(hash_paths(data / name for name in sorted(verify_names)))
+            if post_hashes != target:
                 raise ValueError("Final deployment did not match target")
             save_json(staging / "active.json", target)
             (staging / "active.json").replace(ledger)
@@ -83,7 +119,9 @@ def deploy(data, snapshot, desired, profile):
             for name in reversed(removed):
                 (retained / name).rename(data / name)
             raise
-    print(f"Deployed {profile}: {len(current)} -> {len(target)} ZIPs")
+    replaced_summary = ", ".join(sorted(added)) if added else "none"
+    print(f"Deployed {profile}: {len(current)} -> {len(target)} ZIPs "
+          f"(replaced {len(added)}: {replaced_summary})")
     print(f"Retained replaced files in {retained}")
 
 
@@ -94,8 +132,18 @@ def main():
     choice.add_argument("profile", nargs="?", choices=profiles)
     choice.add_argument("--profile", dest="named_profile", choices=profiles)
     parser.add_argument("--group", action="append", help="Deploy only these bundle groups")
+    parser.add_argument("--build", action="store_true",
+                        help="Run incremental build for the profile in-process before deploying")
+    parser.add_argument("--full", action="store_true",
+                        help="With --build, force uncached source hashing and full rebuild")
     args = parser.parse_args()
     profile = args.named_profile or args.profile
+    if args.full and not args.build:
+        parser.error("--full requires --build")
+    if args.build:
+        if profile == "original":
+            parser.error("--build cannot be used with profile 'original'")
+        run_build(command="build", profile=profile, full=args.full)
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     snapshot = ROOT.parent / manifest["snapshot"]
     deploy(ROOT.parent / "data", snapshot,
