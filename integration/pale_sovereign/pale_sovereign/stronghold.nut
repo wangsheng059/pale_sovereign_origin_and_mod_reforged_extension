@@ -75,17 +75,132 @@ S.castleReserveBonus = function()
 S.CastleForbidden <- ["building.crowd", "building.hiring", "building.tavern", "building.temple"];
 S.CastleForbiddenKeys <- ["Hire", "Hireable", "Hireables", "Hireling", "Hiring", "Crowd", "Tavern", "Temple"];
 
+S.castleBuildingPriceScale <- function()
+{
+    try
+    {
+        if ("Barber" in ::Stronghold.Buildings && ::Stronghold.Buildings.Barber.Price <= 20)
+            return 0.001;
+    }
+    catch (e) {}
+    return 1.0;
+};
+
 S.registerCastleBuildings <- function()
 {
+    local scale = this.castleBuildingPriceScale();
     foreach (key, definition in this.CastleBuildings)
     {
         if (key in ::Stronghold.Buildings)
+        {
+            ::Stronghold.Buildings[key].ConstID <- key;
+            ::Stronghold.Buildings[key].Name = definition.Name;
+            ::Stronghold.Buildings[key].Description = definition.Description;
+            ::Stronghold.Buildings[key].Price = definition.Cost * scale;
             continue;
+        }
         ::Stronghold.Buildings[key] <- {
-            Name = definition.Name, Description = definition.Description, ID = "building." + key,
-            Path = key + "_building", SouthPath = "", Requirements = [], Price = definition.Cost,
+            ConstID = key,
+            Name = definition.Name,
+            Description = definition.Description,
+            ID = "building." + key,
+            Path = key + "_building",
+            SouthPath = "",
+            Requirements = [],
+            Price = definition.Cost * scale,
             ImagePath = "ui/settlements/" + definition.Icon + ".png"
         };
+    }
+};
+S.registerCastleBuildings();
+
+S.sanitizeCastleBuildings <- function( _town )
+{
+    if (!this.isCastle(_town))
+        return;
+    local list = _town.m.Buildings;
+    if (list.len() < 7)
+        list.resize(7, null);
+    local displaced = [];
+    for (local i = 6; i < list.len(); ++i)
+    {
+        local b = list[i];
+        if (b != null && b.getID() != "building.management_building")
+        {
+            displaced.push(b);
+            list[i] = null;
+        }
+    }
+    if (list.len() > 7)
+        list.resize(7);
+    if (list[6] == null)
+    {
+        local mgmt = ::new("scripts/entity/world/settlements/buildings/stronghold_management_building");
+        mgmt.setSettlement(_town);
+        list[6] = mgmt;
+    }
+    foreach (b in displaced)
+    {
+        if (_town.hasBuilding(b.getID()))
+            continue;
+        for (local j = 0; j < 6; ++j)
+        {
+            if (list[j] == null)
+            {
+                list[j] = b;
+                b.setSettlement(_town);
+                break;
+            }
+        }
+    }
+    if (list[6] != null)
+    {
+        try { list[6].updateSprite(); } catch (e) {}
+    }
+};
+
+S.snapshotCastleBuildings <- function( _town )
+{
+    local snap = [];
+    if (!this.isCastle(_town))
+        return snap;
+    local maxSlot = ::Math.min(6, _town.m.Buildings.len());
+    for (local i = 0; i < maxSlot; ++i)
+    {
+        local b = _town.m.Buildings[i];
+        if (b == null || b.getID() == "building.management_building")
+            continue;
+        if (this.isActive() && this.CastleForbidden.find(b.getID()) != null)
+            continue;
+        snap.push({ Slot = i, Building = b });
+    }
+    return snap;
+};
+
+S.restoreCastleBuildings <- function( _town, _snap )
+{
+    if (!this.isCastle(_town) || _snap == null)
+        return;
+    this.sanitizeCastleBuildings(_town);
+    foreach (entry in _snap)
+    {
+        if (_town.hasBuilding(entry.Building.getID()))
+            continue;
+        if (entry.Slot >= 0 && entry.Slot < 6 && _town.m.Buildings[entry.Slot] == null)
+        {
+            _town.m.Buildings[entry.Slot] = entry.Building;
+            entry.Building.setSettlement(_town);
+            continue;
+        }
+        for (local j = 0; j < 6; ++j)
+        {
+            if (_town.m.Buildings[j] == null)
+            {
+                _town.m.Buildings[j] = entry.Building;
+                entry.Building.setSettlement(_town);
+                break;
+            }
+        }
     }
 };
 
@@ -93,30 +208,68 @@ S.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q
 {
     q.getSizeName = @(__original) function( _next = false )
     {
-        return S.isActive() ? "古堡" : __original(_next);
+        return (S.isActive() && S.isCastle(this)) ? "古堡" : __original(_next);
+    };
+
+    q.onVisualsChanged = @(__original) function( _newSprite )
+    {
+        this.getFlags().set("PaleLookInit", true);
+        return __original(_newSprite);
     };
 
     q.updateLook = @(__original) function()
     {
-        if (S.isActive())
-            this.m.Spriteset = "Luft_Necro";
+        if (S.isActive() && S.isCastle(this) && !this.getFlags().has("PaleLookInit"))
+        {
+            this.getFlags().set("PaleLookInit", true);
+            if (this.m.Spriteset == "Default")
+                this.m.Spriteset = "Luft_Necro";
+        }
         return __original();
     };
 
     q.updateTown = @(__original) function()
     {
         local result = __original();
-        if (S.isActive())
+        if (S.isActive() && S.isCastle(this))
+        {
             foreach (building in clone this.m.Buildings)
                 if (building != null && S.CastleForbidden.find(building.getID()) != null)
                     this.removeBuilding(building.getID());
+            S.sanitizeCastleBuildings(this);
+        }
         return result;
+    };
+
+    q.startUpgrading = @(__original) function()
+    {
+        local snap = S.isCastle(this) ? S.snapshotCastleBuildings(this) : null;
+        local result = __original();
+        if (snap != null)
+            S.restoreCastleBuildings(this, snap);
+        return result;
+    };
+
+    q.finishUpgrading = @(__original) function( _success )
+    {
+        local snap = S.isCastle(this) ? S.snapshotCastleBuildings(this) : null;
+        local result = __original(_success);
+        if (snap != null)
+            S.restoreCastleBuildings(this, snap);
+        return result;
+    };
+
+    q.onSerialize = @(__original) function( _out )
+    {
+        if (S.isCastle(this))
+            S.sanitizeCastleBuildings(this);
+        return __original(_out);
     };
 
     q.getUIInformation = @(__original) function()
     {
         local info = __original();
-        if (S.isActive())
+        if (S.isActive() && S.isCastle(this) && this.m.Spriteset == "Luft_Necro")
         {
             info.Background <- "ui/events/pale/mortuary.jpg";
             foreach (layer in ["BackgroundCenter", "BackgroundLeft", "BackgroundRight", "Ramp", "RampPathway"])
@@ -127,7 +280,7 @@ S.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q
 
     q.updateRoster = @(__original) function( _force = false )
     {
-        if (!S.isActive())
+        if (!S.isActive() || !S.isCastle(this))
             return __original(_force);
         // Clear only the town's hireable recruits roster (this.getID()); NEVER clear RosterSeed (getLocalRoster),
         // which stores the player's garrisoned brothers in the Stronghold Roster tab.
@@ -155,11 +308,14 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_buildings_mo
 
     q.addBuilding = @(__original) function( _key )
     {
+        if (_key == null)
+            return;
+        S.registerCastleBuildings();
         if (_key in S.CastleBuildings)
         {
             if (!S.castleBuildingAllowed(_key) || this.getTown().getActiveBuildings().len() >= this.getTown().getMaxBuildings()
                 || S.castleHas(this.getTown(), _key)
-                || ::World.Assets.getMoney() < S.CastleBuildings[_key].Cost * ::Stronghold.GeneralSettings.PriceMult)
+                || ::World.Assets.getMoney() < ::Stronghold.Buildings[_key].Price * ::Stronghold.GeneralSettings.PriceMult)
                 return;
         }
         else if (S.isActive() && (S.CastleForbiddenKeys.find(_key) != null || S.CastleForbidden.find(::Stronghold.Buildings[_key].ID) != null))
@@ -189,6 +345,19 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_locations_mo
             data.Stone_Watchtower.Description = "塔顶的骨灯整夜不熄，守望的骷髅能看清黑暗里的每一处动静。夜间在古堡势力范围内视野 +50%。围攻时每回合召来一具骷髅。";
         }
         return data;
+    };
+
+    q.upgradeLocation = @(__original) function( _data )
+    {
+        if (_data == null || !(_data in ::Stronghold.Locations))
+            return;
+        local locationDef = ::Stronghold.Locations[_data];
+        local location = this.getTown().getLocation(locationDef.ID);
+        if (location == null)
+            return;
+        location.upgrade();
+        ::Stronghold.addRoundedMoney(-locationDef.UpgradePrice * ::Stronghold.GeneralSettings.PriceMult);
+        this.updateData(["TownAssets", "Assets", "LocationsModule"]);
     };
 });
 

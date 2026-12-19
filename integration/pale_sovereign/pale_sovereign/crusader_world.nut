@@ -2025,15 +2025,17 @@ mod.hookTree("scripts/entity/world/settlement", function(q)
     };
 });
 
-// Stronghold Wave 3 integration: in Stage 1+, human Wave 3 attackers can be led by Pale Crusader elites.
+// Stronghold final-wave integration: in Stage 1+, human final-wave attackers can be led by Pale Crusader elites.
 if ("spawnCastleAttackers" in S)
 {
     local baseSpawnCastleAttackers = S.spawnCastleAttackers;
     S.spawnCastleAttackers = function( _contract )
     {
-        local isWave3 = (4 - _contract.m.AttacksRemaining) == 3;
+        local totalWaves = ("castleTotalWaves" in this) ? this.castleTotalWaves(_contract) : 3;
+        local waveNum = ::Math.max(1, totalWaves - _contract.m.AttacksRemaining + 1);
+        local isFinalWave = _contract.m.AttacksRemaining == 1;
         baseSpawnCastleAttackers.call(this, _contract);
-        if (isWave3 && this.isCrusadersEnabled() && this.crusaderStage() >= 1
+        if (isFinalWave && this.isCrusadersEnabled() && this.crusaderStage() >= 1
             && _contract.m.Target != null && !_contract.m.Target.isNull() && ::Math.rand(1, 100) <= 65)
         {
             local party = _contract.m.Target.get();
@@ -2043,7 +2045,7 @@ if ("spawnCastleAttackers" in S)
                 ::Const.World.Common.addTroop(party, { Type = T.PaleCrusaderPaladin }, false, 15);
                 ::Const.World.Common.addTroop(party, { Type = T.PaleCrusaderPriest }, false, 0);
                 ::Const.World.Common.addTroop(party, { Type = T.PaleCrusaderWitchHunter }, false, 0);
-                party.setDescription("由圣教军圣骑士、牧师与猎巫人领衔的第三波古堡讨伐联军。");
+                party.setDescription("由圣教军圣骑士、牧师与猎巫人领衔的" + (totalWaves > 1 ? ("第" + waveNum + "波") : "") + "古堡讨伐联军。");
                 party.updateStrength();
             }
         }

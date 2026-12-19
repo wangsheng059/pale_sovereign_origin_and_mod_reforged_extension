@@ -44,6 +44,27 @@ S.holyTroop <- function( _script, _fallback )
     return troop;
 };
 
+S.castleTotalWaves <- function( _contract )
+{
+    if (_contract == null)
+        return 3;
+    if (_contract.m.Flags.has("PaleTotalWaves"))
+        return ::Math.max(0, _contract.m.Flags.getAsInt("PaleTotalWaves"));
+    local tierWaves = 3;
+    try
+    {
+        if (_contract.m.TargetLevel != null && (_contract.m.TargetLevel in ::Stronghold.BaseTiers))
+            tierWaves = ::Math.max(0, ::Stronghold.BaseTiers[_contract.m.TargetLevel].BattleCount);
+    }
+    catch (e) {}
+    local held = ::Math.max(0, _contract.m.Flags.getAsInt("PaleWavesHeld"));
+    local rem = ::Math.max(0, _contract.m.AttacksRemaining);
+    local inferred = held + rem + (_contract.m.HasSpawnedUnit ? 1 : 0);
+    local total = inferred > 0 ? inferred : tierWaves;
+    _contract.m.Flags.set("PaleTotalWaves", total);
+    return total;
+};
+
 S.spawnCastleAttackers <- function( _contract )
 {
     local town = _contract.m.Home;
@@ -56,7 +77,8 @@ S.spawnCastleAttackers <- function( _contract )
     local template = southern ? ::Const.World.Spawn.Southern : human ? ::Const.World.Spawn.Noble : ::Const.World.Spawn.BanditRaiders;
     if (source != null)
         faction.copyLooks(source.Faction);
-    local wave = 4 - _contract.m.AttacksRemaining;
+    local totalWaves = this.castleTotalWaves(_contract);
+    local wave = ::Math.max(1, totalWaves - _contract.m.AttacksRemaining + 1);
     local resources = (130 + (_contract.m.TargetLevel - 1) * 75 + (wave - 1) * 35) * _contract.getScaledDifficultyMult();
     local fType = source != null ? source.Faction.getType() : (human ? ::Const.FactionType.NobleHouse : ::Const.FactionType.Bandits);
     local party = ("spawnCompactEliteSiegeParty" in faction)
@@ -122,17 +144,23 @@ S.spawnCastleAttackers <- function( _contract )
 S.castleDefenseLoot = function( _strategic, _count )
 {
     local siege = this.castleSiege();
-    if (siege == null || _strategic == null || _strategic.CombatID != "Stronghold")
+    if (siege == null || _strategic == null)
         return false;
-    local wave = 3 - siege.m.AttacksRemaining;
+    local isSiegeCombat = _strategic.CombatID == "Stronghold"
+        || (siege.m.HasSpawnedUnit && (siege.m.Target == null || siege.m.Target.isNull() || !siege.m.Target.isAlive()));
+    if (!isSiegeCombat)
+        return false;
+    local totalWaves = this.castleTotalWaves(siege);
+    local wave = ::Math.max(1, totalWaves - siege.m.AttacksRemaining);
     siege.m.Flags.set("PaleWaveCorpses" + wave, _count);
     return true;
 };
 
 S.castleFinishSiege <- function( _contract )
 {
+    local maxWaves = ::Math.max(this.castleTotalWaves(_contract), 3);
     local corpses = 0;
-    for (local i = 1; i <= 3; ++i)
+    for (local i = 1; i <= maxWaves; ++i)
         corpses += _contract.m.Flags.getAsInt("PaleWaveCorpses" + i);
     this.changeReserve(corpses);
 };
@@ -142,12 +170,14 @@ S.castleRetrySiege <- function( _contract )
     local home = _contract.m.Home;
     if (_contract.m.Target != null && !_contract.m.Target.isNull())
         _contract.m.Target.die();
+    local totalWaves = this.castleTotalWaves(_contract);
     local held = _contract.m.Flags.getAsInt("PaleWavesHeld");
     held = (held / 2).tointeger();
     _contract.m.Flags.set("PaleWavesHeld", held);
-    for (local i = held + 1; i <= 3; ++i)
+    local maxWaves = ::Math.max(totalWaves, 3);
+    for (local i = held + 1; i <= maxWaves; ++i)
         _contract.m.Flags.remove("PaleWaveCorpses" + i);
-    _contract.m.AttacksRemaining = 3 - held;
+    _contract.m.AttacksRemaining = ::Math.max(0, totalWaves - held);
     home.getFlags().remove("BuildInterrupted");
     home.getFlags().remove("UpgradeInterrupted");
     home.getFlags().remove("UnderAttackBy");
@@ -158,10 +188,34 @@ S.castleRetrySiege <- function( _contract )
 };
 
 S.CastleSiegeText <- {
-    Start = "第一块墓石刚被抬上地基，消息就已经顺着商道传开了。附近村落的钟声连敲了一整夜，教堂执事在布道台上点名诅咒这座尚未落成的古堡，猎巫人带着随军僧侣在各处集市募兵，连山里的强盗也闻风而动，盘算着趁墙垣还没合拢时抢先下手。骷髅们不知疲倦地搬运石料，行尸用双手把灰浆抹进石缝，盗墓贼则在工地四周挖出浅沟，插满削尖的木桩，又在木桩之间埋好了绊索。夜里工地上从不点火，可干活的声响一刻也没有停过，路过的商队宁可绕上半天的远路。导师站在半截城墙上，望着远处一缕缕升起的炊烟，神情平静，像是在估算一笔早已算清的账。活人总会来的，他们越是恐惧，送上门来的尸骸就越多。等到城墙合拢的那一天，每一个倒在墙下的讨伐者，都会变成这座古堡的第一批守军。\n\n（两天后第一波敌军抵达，此后每隔一天一波，共三波。守住古堡后，讨伐者的遗骸都归战团。）",
+    StartBody = "第一块墓石刚被抬上地基，消息就已经顺着商道传开了。附近村落的钟声连敲了一整夜，教堂执事在布道台上点名诅咒这座尚未落成的古堡，猎巫人带着随军僧侣在各处集市募兵，连山里的强盗也闻风而动，盘算着趁墙垣还没合拢时抢先下手。骷髅们不知疲倦地搬运石料，行尸用双手把灰浆抹进石缝，盗墓贼则在工地四周挖出浅沟，插满削尖的木桩，又在木桩之间埋好了绊索。夜里工地上从不点火，可干活的声响一刻也没有停过，路过的商队宁可绕上半天的远路。导师站在半截城墙上，望着远处一缕缕升起的炊烟，神情平静，像是在估算一笔早已算清的账。活人总会来的，他们越是恐惧，送上门来的尸骸就越多。等到城墙合拢的那一天，每一个倒在墙下的讨伐者，都会变成这座古堡的第一批守军。",
     Fail = "[img]gfx/ui/events/pale/fort_loss.jpg[/img]来敌趁着守军被拖在外围的空当冲进了工地。等战团赶回来时，脚手架已经烧成一地焦黑的木炭，刚砌好的墙垣被撞开了好几道缺口，堆在一旁的石料滚得满坡都是。几具负责搬运的骷髅被砸成了碎骨，混在瓦砾里，分不清哪块是石头、哪块是肋骨。缺口边还插着一面猎巫人的小旗，旗杆上钉着一张写满经文的羊皮纸，墨迹被烟熏得发黑。盗墓贼们骂骂咧咧地扑灭余火，清点着被抢走的工具和材料，嘴里把讨伐者的祖宗挨个问候了一遍。好在地基深埋在土里，已经完工的厅堂也还屹立不倒，敌人终究没能把它连根拔起。导师在废墟间走了一圈，用法杖拨开一块熏黑的墓碑，吩咐亡灵们天亮之前把缺口重新垒起来。讨伐者明天还会再来，到那时，城墙下只会多出更多的尸骸。\n\n（施工进度退回一半，已完工的建筑仍在。明日继续抵御围攻。）",
-    Wave = "[img]gfx/ui/events/pale/fort_wave.jpg[/img]最后一名讨伐者倒在墙根下时，天边已经泛起了灰白。城墙下横七竖八地躺满了尸体，碎裂的圣徽和折断的长矛散落在泥泞里，几面绣着圣火纹章的旗帜被踩进血水，再也辨不出原来的颜色。骷髅们沉默地回到缺口处站定，仿佛这场厮杀从未发生过；行尸拖着残缺的躯体，把敌人的尸首一具具拽进古堡的庭院，在墙角码成齐整的一排。盗墓贼们忙着剥下还算完好的锁甲，顺手把死人的钱袋塞进怀里，为一枚镶着假宝石的戒指争了半天。导师俯身察看几具保存完好的尸体，吩咐手下先用盐把它们腌起来，免得放坏了。缺口处的血迹还没干，新砌的石块就已经压了上去。远处的山脊上，又有新的火把一支接一支地亮起。活人还没有死心，下一波讨伐军已经在路上了，而古堡的城墙也还没有合拢。\n\n（守住全部三波后，各波讨伐者的遗骸一并归入防腐尸骸。下一波敌军将在一天后抵达。）",
-    Win = "[img]gfx/ui/events/pale/fort_victory.jpg[/img]第三波讨伐军溃散时，连随军僧侣都扔下了圣典，提着袍角逃进了雾里。城墙下堆积的尸体已经填平了壕沟，猎巫人的银十字架和强盗的破斧头混在同一摊血泥里，谁也分不清彼此，也没人想去分清。古堡终于合上了最后一道城门，沉重的门闩落下时，整座山头都跟着震了一震。骷髅们在城垛上一字排开，魂火在暮色中连成一线，远远望去，像是在山头上点起了一圈永不熄灭的鬼火。盗墓贼们在庭院里生起了第一堆篝火，难得地撬开了一桶麦酒，为自己还活着干了一杯，又往火里扔了一面缴来的圣火旗。导师独自登上最高的塔楼，俯视着脚下这片刚被鲜血浸透的土地。从今往后，这里就是亡者的据点。讨伐者的尸骸会被腌好入库，而他们留下的恐惧，会替古堡守住每一条通往这里的道路。\n\n（三波讨伐者的遗骸全部归入防腐尸骸。）"
+    WaveBody = "[img]gfx/ui/events/pale/fort_wave.jpg[/img]最后一名讨伐者倒在墙根下时，天边已经泛起了灰白。城墙下横七竖八地躺满了尸体，碎裂的圣徽和折断的长矛散落在泥泞里，几面绣着圣火纹章的旗帜被踩进血水，再也辨不出原来的颜色。骷髅们沉默地回到缺口处站定，仿佛这场厮杀从未发生过；行尸拖着残缺的躯体，把敌人的尸首一具具拽进古堡的庭院，在墙角码成齐整的一排。盗墓贼们忙着剥下还算完好的锁甲，顺手把死人的钱袋塞进怀里，为一枚镶着假宝石的戒指争了半天。导师俯身察看几具保存完好的尸体，吩咐手下先用盐把它们腌起来，免得放坏了。缺口处的血迹还没干，新砌的石块就已经压了上去。远处的山脊上，又有新的火把一支接一支地亮起。活人还没有死心，下一波讨伐军已经在路上了，而古堡的城墙也还没有合拢。",
+    WinBody = "城墙下堆积的尸体已经填平了壕沟，猎巫人的银十字架和强盗的破斧头混在同一摊血泥里，谁也分不清彼此，也没人想去分清。古堡终于合上了最后一道城门，沉重的门闩落下时，整座山头都跟着震了一震。骷髅们在城垛上一字排开，魂火在暮色中连成一线，远远望去，像是在山头上点起了一圈永不熄灭的鬼火。盗墓贼们在庭院里生起了第一堆篝火，难得地撬开了一桶麦酒，为自己还活着干了一杯，又往火里扔了一面缴来的圣火旗。导师独自登上最高的塔楼，俯视着脚下这片刚被鲜血浸透的土地。从今往后，这里就是亡者的据点。讨伐者的尸骸会被腌好入库，而他们留下的恐惧，会替古堡守住每一条通往这里的道路。"
+};
+
+S.getCastleSiegeStartText <- function( _total )
+{
+    local tail = _total <= 0
+        ? "（古堡周边暂无敌军来犯，工程将直接完工。）"
+        : _total == 1
+            ? "（两天后敌军抵达，共 1 波。守住古堡后，讨伐者的遗骸都归战团。）"
+            : "（两天后第一波敌军抵达，此后每隔一天一波，共 " + _total + " 波。守住古堡后，讨伐者的遗骸都归战团。）";
+    return this.CastleSiegeText.StartBody + "\n\n" + tail;
+};
+
+S.getCastleSiegeWaveText <- function( _total, _remaining )
+{
+    return this.CastleSiegeText.WaveBody + "\n\n（守住全部 " + _total + " 波后，各波讨伐者的遗骸一并归入防腐尸骸。剩余 " + _remaining + " 波，下一波敌军将在一天后抵达。）";
+};
+
+S.getCastleSiegeWinText <- function( _total )
+{
+    if (_total <= 0)
+        return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]古堡周边暂无敌军敢来进犯。骷髅们沉默地合上最后一道城门，魂火在暮色中连成一线。导师独自登上最高的塔楼，俯视着脚下这片死寂的土地。从今往后，这里就是亡者的据点。\n\n（古堡顺利落成。）";
+    if (_total == 1)
+        return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]讨伐军溃散时，连随军僧侣都扔下了圣典，提着袍角逃进了雾里。" + this.CastleSiegeText.WinBody + "\n\n（讨伐者的遗骸全部归入防腐尸骸。）";
+    return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]最后一波讨伐军溃散时，连随军僧侣都扔下了圣典，提着袍角逃进了雾里。" + this.CastleSiegeText.WinBody + "\n\n（全部 " + _total + " 波讨伐者的遗骸尽数归入防腐尸骸。）";
 };
 
 S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", function(q)
@@ -171,10 +225,16 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
         local result = __original();
         if (S.isActive() && S.isCastle(this.m.Home))
         {
+            local totalWaves = ::Math.max(0, this.m.AttacksRemaining);
             this.m.Flags.set("PaleCastle", true);
-            this.m.AttacksRemaining = 3;
+            this.m.Flags.set("PaleTotalWaves", totalWaves);
+            this.m.Flags.set("PaleWavesHeld", 0);
+            this.m.AttacksRemaining = totalWaves;
             this.m.TimeOfNextAttack = ::Time.getVirtualTimeF() + 2 * ::World.getTime().SecondsPerDay;
             this.m.Name = "防守古堡";
+            this.m.BulletpointsObjectives = [
+                totalWaves > 0 ? ("抵御 " + totalWaves + " 波攻击。") : "完成古堡工程。"
+            ];
         }
         return result;
     };
@@ -216,17 +276,19 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
                     ::World.Contracts.showActiveContract();
                     return;
                 }
-                if (contract.m.HasSpawnedUnit && (contract.m.Target == null || contract.m.Target.isNull()))
+                local totalWaves = S.castleTotalWaves(contract);
+                if (totalWaves <= 0 || (!contract.m.HasSpawnedUnit && contract.m.AttacksRemaining <= 0))
                 {
-                    if (contract.m.Flags.getAsInt("PaleWavesHeld") != 3 - contract.m.AttacksRemaining)
-                    {
-                        ++contract.m.AttacksRemaining;
-                        contract.m.HasSpawnedUnit = false;
-                        contract.m.TimeOfNextAttack = ::Time.getVirtualTimeF() + ::World.getTime().SecondsPerDay;
-                        return;
-                    }
+                    contract.setScreen("Victory_None_Left");
+                    ::World.Contracts.showActiveContract();
+                    return;
+                }
+                if (contract.m.HasSpawnedUnit && (contract.m.Target == null || contract.m.Target.isNull() || !contract.m.Target.isAlive()))
+                {
+                    contract.m.Flags.set("PaleWavesHeld", ::Math.max(0, totalWaves - contract.m.AttacksRemaining));
                     contract.m.HasSpawnedUnit = false;
-                    contract.setScreen(contract.m.AttacksRemaining == 0 ? "Victory_None_Left" : "Victory_More_Left");
+                    contract.m.Target = null;
+                    contract.setScreen(contract.m.AttacksRemaining <= 0 ? "Victory_None_Left" : "Victory_More_Left");
                     ::World.Contracts.showActiveContract();
                     return;
                 }
@@ -239,7 +301,10 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
             state.onCombatVictory = function( _id )
             {
                 if (_id == "Stronghold" && this.Contract.m.Flags.get("PaleCastle") == true)
-                    this.Contract.m.Flags.set("PaleWavesHeld", 3 - this.Contract.m.AttacksRemaining);
+                {
+                    local totalWaves = S.castleTotalWaves(this.Contract);
+                    this.Contract.m.Flags.set("PaleWavesHeld", ::Math.max(0, totalWaves - this.Contract.m.AttacksRemaining));
+                }
                 return won.call(this, _id);
             };
         }
@@ -257,7 +322,13 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
                 {
                     start.call(this);
                     if (this.Contract.m.Flags.get("PaleCastle") == true)
-                        this.Text = "[img]gfx/ui/events/pale/fort_start.jpg[/img]" + S.CastleSiegeText.Start;
+                    {
+                        local totalWaves = S.castleTotalWaves(this.Contract);
+                        this.Text = "[img]gfx/ui/events/pale/fort_start.jpg[/img]" + S.getCastleSiegeStartText(totalWaves);
+                        this.Contract.m.BulletpointsObjectives = [
+                            totalWaves > 0 ? ("抵御 " + totalWaves + " 波攻击。") : "完成古堡工程。"
+                        ];
+                    }
                 };
             }
             if (screen.ID == "FailureInterrupt" || screen.ID == "FailureBuild")
@@ -286,7 +357,10 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
                 {
                     victoryStart.call(this);
                     if (this.Contract.m.Flags.get("PaleCastle") == true)
-                        this.Text = last ? S.CastleSiegeText.Win : S.CastleSiegeText.Wave;
+                    {
+                        local totalWaves = S.castleTotalWaves(this.Contract);
+                        this.Text = last ? S.getCastleSiegeWinText(totalWaves) : S.getCastleSiegeWaveText(totalWaves, this.Contract.m.AttacksRemaining);
+                    }
                 };
                 local apply = screen.Options[0].getResult;
                 screen.Options[0].getResult = function()
