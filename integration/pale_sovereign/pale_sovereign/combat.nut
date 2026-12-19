@@ -530,19 +530,17 @@ S.applyUndeadLook <- function( _bro )
 
     body.Color = ::createColor(branch != null || skeleton ? "#ffffff" : "#b4c4a5");
     head.Color = body.Color;
-    if (branch != null && branch.Scale != 1.0)
-    {
-        foreach (layer in ["body", "head", "armor", "helmet", "armor_upgrade", "body_blood", "head_blood"])
-            if (_bro.hasSprite(layer))
+    local targetScale = (branch != null && ("Scale" in branch)) ? branch.Scale : 1.0;
+    foreach (layer in ["body", "head", "armor", "helmet", "helmet_damage", "armor_upgrade", "armor_upgrade_back", "armor_upgrade_front", "body_injury", "injury_body", "body_blood", "head_blood", "dirt", "quiver"])
+        if (_bro.hasSprite(layer))
+        {
+            local sp = _bro.getSprite(layer);
+            if (sp.Scale != targetScale)
             {
-                local sp = _bro.getSprite(layer);
-                if (sp.Scale != branch.Scale)
-                {
-                    sp.Scale = branch.Scale;
-                    dirty = true;
-                }
+                sp.Scale = targetScale;
+                dirty = true;
             }
-    }
+        }
     if (background.m.PaleBranch == "skeleton_king" && _bro.hasSprite("helmet")
         && _bro.getItems().getItemAtSlot(::Const.ItemSlot.Head) == null)
     {
