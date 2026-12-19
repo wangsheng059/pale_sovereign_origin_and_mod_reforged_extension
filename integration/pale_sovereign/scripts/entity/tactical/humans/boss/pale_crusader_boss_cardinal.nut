@@ -1,5 +1,5 @@
 // HQ Boss 2: Cardinal Sebastian (红衣主教 · 塞巴斯蒂安)
-// Wields Legendary Radiant Scepter + Named Cardinal Crown/Plate; full-battlefield T4 Sanctuary Aura, full Commander suite + Art of War + Holy Seal, immune to capture.
+// Wields full Legendary 3-piece set: Radiant Scepter + Cardinal Flame-Gilded Vestment + Supreme Tiara; full-battlefield T4 Sanctuary Aura, full Commander suite + Art of War + Holy Seal, immune to capture.
 this.pale_crusader_boss_cardinal <- ::inherit("scripts/entity/tactical/human", {
     m = {},
     function create()
@@ -86,8 +86,13 @@ this.pale_crusader_boss_cardinal <- ::inherit("scripts/entity/tactical/human", {
         this.m.Items.equip(scepter);
         ::Reforged.Skills.addPerkGroupOfWeapon(this, scepter, 7);
 
-        this.m.Items.equip(::new("scripts/items/armor/named/named_pale_crusader_cardinal_plate"));
-        this.m.Items.equip(::new("scripts/items/helmets/named/named_pale_crusader_cardinal_crown"));
+        local vest = ::new("scripts/items/armor/legendary/pale_crusader_cardinal_vestment");
+        vest.m.IsDroppedAsLoot = false;
+        this.m.Items.equip(vest);
+
+        local tiara = ::new("scripts/items/helmets/legendary/pale_crusader_cardinal_tiara");
+        tiara.m.IsDroppedAsLoot = false;
+        this.m.Items.equip(tiara);
     }
 
     function makeMiniboss()

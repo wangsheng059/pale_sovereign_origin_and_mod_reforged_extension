@@ -1,5 +1,5 @@
 // HQ Boss 1: Grandmaster Valerian (圣廷大团长 · 瓦勒里安)
-// Wields Legendary Eternal Plate + Dawnstar 2H Sword; 1-round Undying Saint, Vengeance (8), Wrath (5), Sword Saint, Devastating Blow, immune to capture.
+// Wields full Legendary 3-piece set: Dawnstar Sword + Eternal Plate + Eternal Seraph Helm; 1-round Undying Saint, Vengeance (8), Wrath (5), Sword Saint, Devastating Blow, immune to capture.
 this.pale_crusader_boss_grandmaster <- ::inherit("scripts/entity/tactical/human", {
     m = {},
     function create()
@@ -73,7 +73,7 @@ this.pale_crusader_boss_grandmaster <- ::inherit("scripts/entity/tactical/human"
 
     function assignRandomEquipment()
     {
-        // Pristine copies of the 3 guaranteed HQ legendaries are awarded in pale_crusader_hq_location.onDropLootForPlayer
+        // Pristine copies of all 9 guaranteed HQ legendaries (3 full Boss 3-piece sets) are awarded in pale_crusader_hq_location.onDropLootForPlayer
         // so worn copies set IsDroppedAsLoot = false to avoid duplicate drops under BGP_ForceEnemyLoot.
         local sword = ::new("scripts/items/weapons/legendary/pale_crusader_dawnstar_sword");
         sword.m.IsDroppedAsLoot = false;
@@ -84,7 +84,9 @@ this.pale_crusader_boss_grandmaster <- ::inherit("scripts/entity/tactical/human"
         plate.m.IsDroppedAsLoot = false;
         this.m.Items.equip(plate);
 
-        this.m.Items.equip(::new("scripts/items/helmets/named/named_pale_crusader_exemplar_helm"));
+        local helm = ::new("scripts/items/helmets/legendary/pale_crusader_eternal_helm");
+        helm.m.IsDroppedAsLoot = false;
+        this.m.Items.equip(helm);
     }
 
     function makeMiniboss()

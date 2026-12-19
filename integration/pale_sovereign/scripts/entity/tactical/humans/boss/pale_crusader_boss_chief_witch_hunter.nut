@@ -1,5 +1,5 @@
 // HQ Boss 3: Chief Witch Hunter Malcolm (首席猎巫人 · 马尔科姆)
-// Wields Legendary Judgement Crossbow; "诉罪" (-20/-20, strictly 2 uses per battle!), Heretic Bane, One Strike, Marksmanship, immune to capture.
+// Wields full Legendary 3-piece set: Judgement Crossbow + Judgement Trench-Coat + Hawkeye Judgement Hat; "诉罪" (-22/-22, strictly 2 uses per battle!), Heretic Bane, One Strike, Marksmanship, immune to capture.
 this.pale_crusader_boss_chief_witch_hunter <- ::inherit("scripts/entity/tactical/human", {
     m = {},
     function create()
@@ -71,8 +71,15 @@ this.pale_crusader_boss_chief_witch_hunter <- ::inherit("scripts/entity/tactical
         ::Reforged.Skills.addPerkGroupOfWeapon(this, xbow, 7);
 
         this.m.Items.equip(::new("scripts/items/ammo/quiver_of_bolts"));
-        this.m.Items.equip(::new("scripts/items/armor/named/named_pale_crusader_inquisitor_coat"));
-        this.m.Items.equip(::new("scripts/items/helmets/named/named_pale_crusader_inquisitor_hat"));
+
+        local coat = ::new("scripts/items/armor/legendary/pale_crusader_judgement_coat");
+        coat.m.IsDroppedAsLoot = false;
+        this.m.Items.equip(coat);
+
+        local hat = ::new("scripts/items/helmets/legendary/pale_crusader_judgement_hat");
+        hat.m.IsDroppedAsLoot = false;
+        this.m.Items.equip(hat);
+
         this.m.Items.addToBag(::new("scripts/items/weapons/pale_crusader_sword"));
     }
 

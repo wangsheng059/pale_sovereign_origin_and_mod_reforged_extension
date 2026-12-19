@@ -1,6 +1,6 @@
 // Legendary Pale Crusader Headquarters: 净世圣廷 (location.pale_crusader_hq)
 // Exact 33-defender garrison (3 Unique Bosses + 30 elites including 6 guaranteed Champions),
-// Sanctuary barrier mechanic, 2 guaranteed Soul Jades, 4 guaranteed Legendary Consecrated Items, and Reliquary Chest loot.
+// Sanctuary barrier mechanic, 2 guaranteed Soul Jades, 9 guaranteed Legendary Consecrated Items (all 3 Boss 3-piece sets), and Reliquary Chest loot.
 this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
     m = {},
 
@@ -112,11 +112,19 @@ this.pale_crusader_hq_location <- ::inherit("scripts/entity/world/location", {
             _lootTable.push(::new("scripts/items/misc/pale_jade_item"));
         }
 
-        // 2. Guaranteed 4 Legendary Consecrated Crusader Items
+        // 2. Guaranteed 9 Legendary Consecrated Crusader Items (all 3 Boss complete 3-piece sets)
+        // Boss 1 Grandmaster Valerian set
         _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_dawnstar_sword"));
-        _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_radiant_scepter"));
-        _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_judgement_crossbow"));
         _lootTable.push(::new("scripts/items/armor/legendary/pale_crusader_eternal_plate"));
+        _lootTable.push(::new("scripts/items/helmets/legendary/pale_crusader_eternal_helm"));
+        // Boss 2 Cardinal Sebastian set
+        _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_radiant_scepter"));
+        _lootTable.push(::new("scripts/items/armor/legendary/pale_crusader_cardinal_vestment"));
+        _lootTable.push(::new("scripts/items/helmets/legendary/pale_crusader_cardinal_tiara"));
+        // Boss 3 Chief Witch Hunter Malcolm set
+        _lootTable.push(::new("scripts/items/weapons/legendary/pale_crusader_judgement_crossbow"));
+        _lootTable.push(::new("scripts/items/armor/legendary/pale_crusader_judgement_coat"));
+        _lootTable.push(::new("scripts/items/helmets/legendary/pale_crusader_judgement_hat"));
 
         // 3. Reliquary Chest (圣廷密藏箱): 2500-4000 crowns + 2 high-tier armor attachments + supplies
         this.dropMoney(::Math.rand(2500, 4000), _lootTable);
