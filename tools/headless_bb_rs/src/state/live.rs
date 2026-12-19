@@ -1269,6 +1269,18 @@ fn parse_live_public_value_inner(
             if av.get("isCrus").and_then(|x| x.as_bool()).unwrap_or(false) || a.crusader_t4_aura_radius > 0 {
                 a.effects2 |= EFF2_CONSECRATED_CORPSE;
             }
+            if av.get("crusBane").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_CRUS_BANE_UNDEAD;
+            }
+            if av.get("etPlate").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_ETERNAL_PLATE;
+            }
+            if av.get("etPlateUsed").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_ETERNAL_PLATE_USED;
+            }
+            if av.get("dawnstar").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_DAWNSTAR_SWORD;
+            }
             if av.get("hasNSurge").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_NECRO_SURGE; }
             if av.get("hasPath").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_PATHFINDER; }
             if av.get("hasOvw").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_OVERWHELM; }

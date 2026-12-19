@@ -27,8 +27,8 @@ this.pale_crusader_monk_staff <- ::inherit("scripts/items/weapons/weapon", {
         this.m.Condition = 68.0;
         this.m.ConditionMax = 68.0;
         this.m.StaminaModifier = -10;
-        this.m.RegularDamage = 45;
-        this.m.RegularDamageMax = 65;
+        this.m.RegularDamage = 55;
+        this.m.RegularDamageMax = 75;
         this.m.DirectDamageMult = 0.40;
         this.m.ArmorDamageMult = 0.95;
         this.m.ChanceToHitHead = 5;

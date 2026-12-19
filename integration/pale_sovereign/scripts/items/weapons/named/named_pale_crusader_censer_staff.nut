@@ -3,7 +3,8 @@ this.named_pale_crusader_censer_staff <- ::inherit("scripts/items/weapons/named/
     m = {
         IsPaleCrusaderConsecrated = true,
         IsPaleDesecrated = false,
-        PaleBraveryBonus = 12
+        PaleBraveryBonus = 12,
+        PaleRDefBonus = 4
     },
 
     function create()
@@ -29,13 +30,15 @@ this.named_pale_crusader_censer_staff <- ::inherit("scripts/items/weapons/named/
     function getTooltip()
     {
         local ret = this.named_weapon.getTooltip();
-        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, null);
+        local extra = this.m.PaleRDefBonus > 0 ? [{ icon = "ui/icons/ranged_defense.png", text = "远程防御 [color=" + ::Const.UI.Color.PositiveValue + "]+" + this.m.PaleRDefBonus + "[/color]" }] : null;
+        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
     }
 
     function onUpdateProperties( _properties )
     {
         this.named_weapon.onUpdateProperties(_properties);
         _properties.Bravery += this.m.PaleBraveryBonus;
+        _properties.RangedDefense += this.m.PaleRDefBonus;
     }
 
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )

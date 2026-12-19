@@ -24,10 +24,10 @@ this.pale_crusader_judgement_crossbow <- ::inherit("scripts/items/weapons/heavy_
         this.m.RangeMax = 7;
         this.m.RangeIdeal = 7;
         this.m.StaminaModifier = -14;
-        this.m.RegularDamage = 75;
-        this.m.RegularDamageMax = 96;
-        this.m.DirectDamageMult = 0.85;
-        this.m.ArmorDamageMult = 0.90;
+        this.m.RegularDamage = 80;
+        this.m.RegularDamageMax = 102;
+        this.m.DirectDamageMult = 0.80;
+        this.m.ArmorDamageMult = 1.30;
         this.m.AdditionalAccuracy = 8;
         this.m.ChanceToHitHead = 10;
         this.m.Reach = 0;

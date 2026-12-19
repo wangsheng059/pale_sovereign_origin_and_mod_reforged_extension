@@ -2420,3 +2420,76 @@ fn test_g91_b0_crusader_indicted_22_and_jade_shell_petstats() {
     crate::combat::on_actor_turn_end(&mut b, pu);
     assert_eq!(b.actors[pu].effects2 & EFF2_PALE_JADE_GUARD, 0);
 }
+
+#[test]
+fn test_pale_crusader_bane_30_eternal_plate_15_and_dawnstar_kill() {
+    let mut crus = g91_actor(1, 0, 10, 10);
+    crus["crusBane"] = json!(true);
+    crus["etPlate"] = json!(true);
+    crus["dawnstar"] = json!(true);
+    crus["fat"] = json!(30);
+    crus["fatMax"] = json!(100);
+    crus["dMin"] = json!(100);
+    crus["dMax"] = json!(100);
+    crus["armM"] = json!(1.0);
+    crus["dirM"] = json!(1.0);
+    crus["morale"] = json!(2);
+    crus["brav"] = json!(100);
+
+    let mut undead = g91_actor(2, 1, 11, 10);
+    undead["hp"] = json!(500);
+    undead["hpMax"] = json!(500);
+    undead["bArm"] = json!(0);
+    undead["hArm"] = json!(0);
+    undead["flags"] = json!(["undead", "zombie"]);
+    undead["undead"] = json!(true);
+
+    let mut living = g91_actor(3, 1, 10, 11);
+    living["hp"] = json!(500);
+    living["hpMax"] = json!(500);
+    living["bArm"] = json!(0);
+    living["hArm"] = json!(0);
+    living["dMin"] = json!(100);
+    living["dMax"] = json!(100);
+    living["armM"] = json!(1.0);
+    living["dirM"] = json!(1.0);
+
+    let data = g91_payload(vec![crus, undead, living], vec![], 1, 1, vec![1, 2, 3]);
+    let (mut b, c_uid) = parse_live_public_json(&data, 9108).unwrap();
+    let u_tile = tile_at(&b, 11, 10);
+    let l_tile = tile_at(&b, 10, 11);
+    let u_uid = (0..b.n_actors).find(|&i| b.actors[i].tile == u_tile).unwrap();
+    let l_uid = (0..b.n_actors).find(|&i| b.actors[i].tile == l_tile).unwrap();
+    // Ensure undead & living flags for standalone test
+    b.actors[u_uid].flags |= FL_UNDEAD;
+    b.actors[l_uid].flags &= !FL_UNDEAD;
+
+    // 1. Crusader bane_undead: +30% vs undead, +0% vs living
+    let p_atk = crate::combat::AttackProfile::primary_of(&b.actors[c_uid]);
+    let (exp_u, _) = crate::combat::expected_damage_against(&b, c_uid, u_uid, &p_atk);
+    let (exp_l, _) = crate::combat::expected_damage_against(&b, c_uid, l_uid, &p_atk);
+    assert!(exp_l > 0.0, "expected living damage must be positive");
+    assert!(
+        ((exp_u / exp_l) - 1.30).abs() < 0.03,
+        "bane_undead ratio must be ~1.30, got {exp_u}/{exp_l}"
+    );
+
+    // 2. Eternal Plate: first hit per round *0.85, second hit *1.00, reset on new round
+    b.actors[c_uid].effects2 &= !EFF2_ETERNAL_PLATE_USED;
+    let p_in = crate::combat::AttackProfile::primary_of(&b.actors[l_uid]);
+    let (exp_e1, _) = crate::combat::expected_damage_against(&b, l_uid, c_uid, &p_in);
+    b.actors[c_uid].effects2 |= EFF2_ETERNAL_PLATE_USED;
+    let (exp_e2, _) = crate::combat::expected_damage_against(&b, l_uid, c_uid, &p_in);
+    assert!(
+        ((exp_e1 / exp_e2) - 0.85).abs() < 0.02,
+        "eternal_plate first-hit mitigation ratio must be ~0.85, got {exp_e1}/{exp_e2}"
+    );
+    crate::combat::start_new_round(&mut b);
+    assert_eq!(b.actors[c_uid].effects2 & EFF2_ETERNAL_PLATE_USED, 0, "new round must clear EFF2_ETERNAL_PLATE_USED");
+
+    // 3. Dawnstar Sword: kill restores 10 fatigue (floor 0)
+    b.actors[c_uid].fat = 30;
+    b.actors[u_uid].hp = 0;
+    crate::combat::on_actor_killed(&mut b, Some(c_uid), u_uid, false);
+    assert_eq!(b.actors[c_uid].fat, 20, "dawnstar kill must recover 10 fatigue");
+}

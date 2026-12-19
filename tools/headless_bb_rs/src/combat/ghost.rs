@@ -20,6 +20,7 @@ pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, r
     if !ranged && a.pale.phase_turns > 0 { mult *= 1.15; }
     if a.pale.followers & FOLLOWER_BANSHEE != 0 && low_morale(&b.actors[target]) { mult *= 1.10; }
     if a.pale.numb_turns > 0 { mult *= 0.75; }
+    if (a.effects2 & EFF2_CRUS_BANE_UNDEAD) != 0 && b.actors[target].is_undead() { mult *= 1.30; }
     mult
 }
 

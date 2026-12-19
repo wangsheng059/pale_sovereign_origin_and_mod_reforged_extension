@@ -15,11 +15,11 @@ this.pale_crusader_tower_shield <- ::inherit("scripts/items/shields/kite_shield"
         this.m.Variant = 1;
         this.updateVariant();
         this.m.Value = 2800;
-        this.m.MeleeDefense = 20;
-        this.m.RangedDefense = 26;
+        this.m.MeleeDefense = 27;
+        this.m.RangedDefense = 28;
         this.m.StaminaModifier = -18;
-        this.m.Condition = 72;
-        this.m.ConditionMax = 72;
+        this.m.Condition = 90;
+        this.m.ConditionMax = 90;
     }
 
     function updateVariant()

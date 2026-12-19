@@ -21,9 +21,9 @@ this.pale_crusader_exemplar_helm <- ::inherit("scripts/items/helmets/helmet", {
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 5800;
-        this.m.Condition = 330;
-        this.m.ConditionMax = 330;
-        this.m.StaminaModifier = -20;
+        this.m.Condition = 365;
+        this.m.ConditionMax = 365;
+        this.m.StaminaModifier = -19;
         this.m.Vision = -2;
     }
 

@@ -23,9 +23,9 @@ this.pale_crusader_eternal_plate <- ::inherit("scripts/items/armor/armor", {
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 16000;
-        this.m.Condition = 380;
-        this.m.ConditionMax = 380;
-        this.m.StaminaModifier = -36;
+        this.m.Condition = 425;
+        this.m.ConditionMax = 425;
+        this.m.StaminaModifier = -35;
     }
 
     function updateVariant()
@@ -42,7 +42,7 @@ this.pale_crusader_eternal_plate <- ::inherit("scripts/items/armor/armor", {
         local ret = this.armor.getTooltip();
         local extra = [
             { icon = "ui/icons/special.png", text = "免疫毒素" },
-            { icon = "ui/icons/special.png", text = "每回合首次遭受攻击时受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-12%[/color]" }
+            { icon = "ui/icons/special.png", text = "每回合首次遭受攻击时受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-15%[/color]" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
     }
@@ -70,7 +70,7 @@ this.pale_crusader_eternal_plate <- ::inherit("scripts/items/armor/armor", {
     {
         this.armor.onBeforeDamageReceived(_attacker, _skill, _hitInfo, _properties);
         if (("State" in ::Tactical) && ::Tactical.State != null && ::Time.getRound() != this.m.LastMitigatedRound)
-            _properties.DamageReceivedTotalMult *= 0.88;
+            _properties.DamageReceivedTotalMult *= 0.85;
         ::PaleSovereign.applyDesecratedHolyPenalty(this, _skill, _properties);
     }
 

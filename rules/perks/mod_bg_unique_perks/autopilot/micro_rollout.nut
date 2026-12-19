@@ -1717,6 +1717,19 @@ F.serializeActorCoreJson <- function( _ctx )
         try { if ("PaleSovereign" in ::getroottable()) isCrusUnit = ::PaleSovereign.isCrusaderActor(u); } catch (eCrU) {}
     }
     if (isCrusUnit) s += ",\"isCrus\":true";
+    if (uSk.hasSkill("racial.pale_crusader_bane_undead")) s += ",\"crusBane\":true";
+    try {
+        local bItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+        if (bItem != null && bItem.getID() == "armor.pale_crusader_eternal_plate")
+        {
+            s += ",\"etPlate\":true";
+            if ("LastMitigatedRound" in bItem.m && bItem.m.LastMitigatedRound == ::Time.getRound())
+                s += ",\"etPlateUsed\":true";
+        }
+        local mItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (uSk.hasSkill("effects.pale_crusader_dawnstar") || (mItem != null && mItem.getID() == "weapon.pale_crusader_dawnstar_sword"))
+            s += ",\"dawnstar\":true";
+    } catch (eCrItem) {}
     // Emit the actual per-actor status: immunity and previously granted vision matter.
     if (uSk.hasSkill("special.night") && cp.IsAffectedByNight)
     {

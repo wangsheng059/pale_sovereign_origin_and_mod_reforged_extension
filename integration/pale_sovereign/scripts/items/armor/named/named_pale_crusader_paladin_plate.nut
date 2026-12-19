@@ -17,9 +17,9 @@ this.named_pale_crusader_paladin_plate <- ::inherit("scripts/items/armor/named/n
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 8400;
-        this.m.Condition = 295;
-        this.m.ConditionMax = 295;
-        this.m.StaminaModifier = -31;
+        this.m.Condition = 330;
+        this.m.ConditionMax = 330;
+        this.m.StaminaModifier = -30;
         this.randomizeValues();
     }
 

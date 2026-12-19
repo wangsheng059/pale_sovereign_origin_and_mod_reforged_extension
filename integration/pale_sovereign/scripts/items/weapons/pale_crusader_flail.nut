@@ -19,10 +19,10 @@ this.pale_crusader_flail <- ::inherit("scripts/items/weapons/three_headed_flail"
         this.m.Condition = 80.0;
         this.m.ConditionMax = 80.0;
         this.m.StaminaModifier = -12;
-        this.m.RegularDamage = 35;
-        this.m.RegularDamageMax = 75;
-        this.m.DirectDamageMult = 0.35;
-        this.m.ArmorDamageMult = 1.05;
+        this.m.RegularDamage = 45;
+        this.m.RegularDamageMax = 85;
+        this.m.DirectDamageMult = 0.40;
+        this.m.ArmorDamageMult = 1.25;
         this.m.AdditionalAccuracy = 0;
         this.m.ChanceToHitHead = 20;
         this.m.FatigueOnSkillUse = 0;

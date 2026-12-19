@@ -176,6 +176,12 @@ pub(super) fn calc_hit_damage_received_opts(
     if (tgt.effects & EFF_CRUS_WARD) != 0 {
         ob_tot *= 0.85;
     }
+    if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
+        && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
+        && atk.uid != tgt.uid
+    {
+        ob_tot *= 0.85;
+    }
     if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
         if tgt.possess_will > 0 {
             let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
@@ -323,6 +329,12 @@ pub(super) fn calc_expected_damage_part_f32(
         ob_tot *= 0.90;
     }
     if (tgt.effects & EFF_CRUS_WARD) != 0 {
+        ob_tot *= 0.85;
+    }
+    if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
+        && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
+        && atk.uid != tgt.uid
+    {
         ob_tot *= 0.85;
     }
     if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {

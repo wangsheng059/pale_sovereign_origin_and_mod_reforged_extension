@@ -19,10 +19,10 @@ this.pale_crusader_sword <- ::inherit("scripts/items/weapons/noble_sword", {
         this.m.Condition = 80.0;
         this.m.ConditionMax = 80.0;
         this.m.StaminaModifier = -8;
-        this.m.RegularDamage = 48;
-        this.m.RegularDamageMax = 56;
-        this.m.DirectDamageMult = 0.25;
-        this.m.ArmorDamageMult = 0.9;
+        this.m.RegularDamage = 52;
+        this.m.RegularDamageMax = 62;
+        this.m.DirectDamageMult = 0.30;
+        this.m.ArmorDamageMult = 1.0;
         this.m.AdditionalAccuracy = 5;
         this.m.ChanceToHitHead = 10;
         this.m.FatigueOnSkillUse = 0;

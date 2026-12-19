@@ -435,6 +435,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 let sm = bd.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
                 arm_stam += sm;
                 tot_eq_stam += sm;
+                if bd.get("id").and_then(|x| x.as_str()) == Some("armor.pale_crusader_eternal_plate") {
+                    a.effects2 |= EFF2_ETERNAL_PLATE;
+                }
             }
             if let Some(hd) = items.get("head").and_then(|x| x.as_object()) {
                 let c = hd.get("cond").and_then(|x| x.as_i64()).unwrap_or(0) as i16;
@@ -468,6 +471,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     }
                     if (id_s.contains("banner") || id_s.contains("standard")) && !id_s.contains("pale_battle_standard") {
                         a.flags2 |= FL2_HAS_BANNER;
+                    }
+                    if id_s == "weapon.pale_crusader_dawnstar_sword" {
+                        a.effects2 |= EFF2_DAWNSTAR_SWORD;
                     }
                 }
                 if let Some(am) = mn.get("armMult").and_then(|x| x.as_f64()) {
@@ -955,6 +961,22 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             }
             if a_val.get("isCrus").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects2 |= EFF2_CONSECRATED_CORPSE;
+            }
+            if a_val.get("crusBane").and_then(|x| x.as_bool()).unwrap_or(false)
+                || a_val["effects"].as_array().is_some_and(|efs| efs.iter().any(|e| e.as_str() == Some("racial.pale_crusader_bane_undead")))
+            {
+                a.effects2 |= EFF2_CRUS_BANE_UNDEAD;
+            }
+            if a_val.get("etPlate").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_ETERNAL_PLATE;
+            }
+            if a_val.get("etPlateUsed").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 |= EFF2_ETERNAL_PLATE_USED;
+            }
+            if a_val.get("dawnstar").and_then(|x| x.as_bool()).unwrap_or(false)
+                || a_val["effects"].as_array().is_some_and(|efs| efs.iter().any(|e| e.as_str() == Some("effects.pale_crusader_dawnstar")))
+            {
+                a.effects2 |= EFF2_DAWNSTAR_SWORD;
             }
 
             let ghost = a_val["effects"].as_array().is_some_and(|effects| effects.iter()

@@ -19,8 +19,8 @@ this.pale_crusader_great_hammer <- ::inherit("scripts/items/weapons/two_handed_h
         this.m.Condition = 80.0;
         this.m.ConditionMax = 80.0;
         this.m.StaminaModifier = -18;
-        this.m.RegularDamage = 65;
-        this.m.RegularDamageMax = 95;
+        this.m.RegularDamage = 80;
+        this.m.RegularDamageMax = 105;
         this.m.DirectDamageMult = 0.5;
         this.m.ArmorDamageMult = 2.15;
         this.m.AdditionalAccuracy = 0;

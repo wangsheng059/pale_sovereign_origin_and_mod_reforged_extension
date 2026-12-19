@@ -1433,6 +1433,12 @@ fn execute_attack_hit_expected(
         {
             b.actors[actual_tgt].soften_blows_used = 1;
         }
+        if (b.actors[actual_tgt].effects2 & EFF2_ETERNAL_PLATE) != 0
+            && (b.actors[actual_tgt].effects2 & EFF2_ETERNAL_PLATE_USED) == 0
+            && atk_uid != actual_tgt
+        {
+            b.actors[actual_tgt].effects2 |= EFF2_ETERNAL_PLATE_USED;
+        }
         if (b.actors[actual_tgt].perks2 & PERK2_RETRIBUTION) != 0
             && atk_uid != actual_tgt
             && b.actors[atk_uid].side != b.actors[actual_tgt].side
@@ -2710,6 +2716,12 @@ fn execute_attack_hit(
         && atk_uid != actual_tgt
     {
         b.actors[actual_tgt].soften_blows_used = 1;
+    }
+    if (b.actors[actual_tgt].effects2 & EFF2_ETERNAL_PLATE) != 0
+        && (b.actors[actual_tgt].effects2 & EFF2_ETERNAL_PLATE_USED) == 0
+        && atk_uid != actual_tgt
+    {
+        b.actors[actual_tgt].effects2 |= EFF2_ETERNAL_PLATE_USED;
     }
     let mut arm_dmg_secondary = 0i32;
     if prof.is_split_man {

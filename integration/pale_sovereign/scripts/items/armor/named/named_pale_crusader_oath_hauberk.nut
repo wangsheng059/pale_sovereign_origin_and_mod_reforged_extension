@@ -17,9 +17,9 @@ this.named_pale_crusader_oath_hauberk <- ::inherit("scripts/items/armor/named/na
         this.m.ImpactSound = ::Const.Sound.ArmorChainmailImpact;
         this.m.InventorySound = ::Const.Sound.ArmorChainmailImpact;
         this.m.Value = 8200;
-        this.m.Condition = 295;
-        this.m.ConditionMax = 295;
-        this.m.StaminaModifier = -32;
+        this.m.Condition = 340;
+        this.m.ConditionMax = 340;
+        this.m.StaminaModifier = -31;
         this.randomizeValues();
     }
 

@@ -462,6 +462,19 @@ S.applyUndeadLook <- function( _bro )
                 }
             }
         }
+        local whiteScale = 1.0;
+        if (branchKey != null && branchKey in this.TierBranches && "Scale" in this.TierBranches[branchKey])
+            whiteScale = this.TierBranches[branchKey].Scale;
+        if (body.Scale != whiteScale)
+        {
+            body.Scale = whiteScale;
+            dirty = true;
+        }
+        if (head.Scale != whiteScale)
+        {
+            head.Scale = whiteScale;
+            dirty = true;
+        }
         if (dirty)
             _bro.setDirty(true);
         return;

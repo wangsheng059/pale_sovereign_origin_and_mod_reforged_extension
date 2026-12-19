@@ -21,8 +21,8 @@ this.pale_crusader_inquisitor_hat <- ::inherit("scripts/items/helmets/helmet", {
         this.m.ImpactSound = ::Const.Sound.ArmorChainmailImpact;
         this.m.InventorySound = ::Const.Sound.ArmorChainmailImpact;
         this.m.Value = 2600;
-        this.m.Condition = 165;
-        this.m.ConditionMax = 165;
+        this.m.Condition = 200;
+        this.m.ConditionMax = 200;
         this.m.StaminaModifier = -6;
         this.m.Vision = 1;
     }

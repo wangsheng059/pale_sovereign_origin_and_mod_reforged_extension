@@ -17,11 +17,11 @@ this.named_pale_crusader_kite_shield <- ::inherit("scripts/items/shields/named/n
         this.m.AddGenericSkill = true;
         this.m.ShowOnCharacter = true;
         this.m.Value = 3600;
-        this.m.MeleeDefense = 18;
-        this.m.RangedDefense = 22;
+        this.m.MeleeDefense = 23;
+        this.m.RangedDefense = 25;
         this.m.StaminaModifier = -14;
-        this.m.Condition = 68;
-        this.m.ConditionMax = 68;
+        this.m.Condition = 80;
+        this.m.ConditionMax = 80;
         this.randomizeValues();
     }
 

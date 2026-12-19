@@ -19,10 +19,10 @@ this.pale_crusader_mace <- ::inherit("scripts/items/weapons/winged_mace", {
         this.m.Condition = 80.0;
         this.m.ConditionMax = 80.0;
         this.m.StaminaModifier = -11;
-        this.m.RegularDamage = 42;
-        this.m.RegularDamageMax = 60;
-        this.m.DirectDamageMult = 0.45;
-        this.m.ArmorDamageMult = 1.15;
+        this.m.RegularDamage = 46;
+        this.m.RegularDamageMax = 65;
+        this.m.DirectDamageMult = 0.48;
+        this.m.ArmorDamageMult = 1.25;
         this.m.AdditionalAccuracy = 0;
         this.m.ChanceToHitHead = 5;
         this.m.FatigueOnSkillUse = 0;

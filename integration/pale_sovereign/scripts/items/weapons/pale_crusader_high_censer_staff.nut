@@ -15,10 +15,10 @@ this.pale_crusader_high_censer_staff <- ::inherit("scripts/items/weapons/pale_cr
         this.m.Condition = 88.0;
         this.m.ConditionMax = 88.0;
         this.m.StaminaModifier = -12;
-        this.m.RegularDamage = 56;
-        this.m.RegularDamageMax = 78;
-        this.m.DirectDamageMult = 0.48;
-        this.m.ArmorDamageMult = 1.10;
+        this.m.RegularDamage = 66;
+        this.m.RegularDamageMax = 96;
+        this.m.DirectDamageMult = 0.50;
+        this.m.ArmorDamageMult = 1.45;
         this.m.PaleBraveryBonus = 12;
         this.m.PaleRDefBonus = 4;
     }

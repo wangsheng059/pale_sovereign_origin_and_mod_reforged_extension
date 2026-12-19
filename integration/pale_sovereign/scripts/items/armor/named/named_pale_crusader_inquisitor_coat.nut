@@ -17,9 +17,9 @@ this.named_pale_crusader_inquisitor_coat <- ::inherit("scripts/items/armor/named
         this.m.ImpactSound = ::Const.Sound.ArmorChainmailImpact;
         this.m.InventorySound = ::Const.Sound.ArmorChainmailImpact;
         this.m.Value = 6200;
-        this.m.Condition = 210;
-        this.m.ConditionMax = 210;
-        this.m.StaminaModifier = -16;
+        this.m.Condition = 255;
+        this.m.ConditionMax = 255;
+        this.m.StaminaModifier = -15;
         this.randomizeValues();
     }
 

@@ -935,7 +935,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     b.active_uid = -1;
     for a in &mut b.actors[..b.n_actors] {
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
-        a.effects2 &= !EFF2_NECRO_SURGE;
+        a.effects2 &= !(EFF2_NECRO_SURGE | EFF2_ETERNAL_PLATE_USED);
         a.live_step_tile = -1;
         if b.round == 6 {
             a.wight_order = false;

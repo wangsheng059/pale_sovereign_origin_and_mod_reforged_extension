@@ -24,10 +24,10 @@ this.pale_crusader_censer_staff <- ::inherit("scripts/items/weapons/polehammer",
         this.m.Condition = 76.0;
         this.m.ConditionMax = 76.0;
         this.m.StaminaModifier = -10;
-        this.m.RegularDamage = 48;
-        this.m.RegularDamageMax = 68;
+        this.m.RegularDamage = 60;
+        this.m.RegularDamageMax = 90;
         this.m.DirectDamageMult = 0.45;
-        this.m.ArmorDamageMult = 1.00;
+        this.m.ArmorDamageMult = 1.45;
     }
 
     function getTooltip()

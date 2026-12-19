@@ -19,10 +19,10 @@ this.pale_crusader_greatsword <- ::inherit("scripts/items/weapons/greatsword", {
         this.m.Condition = 80.0;
         this.m.ConditionMax = 80.0;
         this.m.StaminaModifier = -14;
-        this.m.RegularDamage = 88;
-        this.m.RegularDamageMax = 108;
-        this.m.DirectDamageMult = 0.3;
-        this.m.ArmorDamageMult = 1.05;
+        this.m.RegularDamage = 95;
+        this.m.RegularDamageMax = 120;
+        this.m.DirectDamageMult = 0.35;
+        this.m.ArmorDamageMult = 1.25;
         this.m.AdditionalAccuracy = 5;
         this.m.ChanceToHitHead = 10;
         this.m.FatigueOnSkillUse = -2;

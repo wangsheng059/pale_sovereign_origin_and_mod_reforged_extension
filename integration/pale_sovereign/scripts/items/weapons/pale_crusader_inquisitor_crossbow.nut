@@ -22,10 +22,10 @@ this.pale_crusader_inquisitor_crossbow <- ::inherit("scripts/items/weapons/heavy
         this.m.RangeMax = 7;
         this.m.RangeIdeal = 7;
         this.m.StaminaModifier = -14;
-        this.m.RegularDamage = 68;
-        this.m.RegularDamageMax = 88;
-        this.m.DirectDamageMult = 0.8;
-        this.m.ArmorDamageMult = 0.85;
+        this.m.RegularDamage = 72;
+        this.m.RegularDamageMax = 92;
+        this.m.DirectDamageMult = 0.75;
+        this.m.ArmorDamageMult = 1.25;
         this.m.AdditionalAccuracy = 5;
         this.m.ChanceToHitHead = 10;
         this.m.Reach = 0;

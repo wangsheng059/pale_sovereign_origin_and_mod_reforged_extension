@@ -1,12 +1,12 @@
 // T4 Paladin Exemplar & Boss Grandmaster active: Holy Verdict Smite (圣光裁决).
-// 4 AP / 18 Fat / Range 1 / Requires >= 2 Holy Wrath stacks (consumes 2) -> weapon hit + 28 direct holy dmg (x1.25 vs Undead = 35) + Baptism Burn + Stagger.
+// 4 AP / 18 Fat / Range 1 / Requires >= 2 Holy Wrath stacks (consumes 2) -> weapon hit + 28 direct holy dmg (x1.30 vs Undead = 36) + Baptism Burn + Stagger.
 this.pale_crusader_holy_smite_skill <- ::inherit("scripts/skills/skill", {
     m = {},
     function create()
     {
         this.m.ID = "actives.pale_crusader_holy_smite";
         this.m.Name = "圣光裁决";
-        this.m.Description = "消耗 2 层【圣怒】，将炽烈圣光灌注兵刃劈下毁灭重击：除武器伤害外额外附加 28 点无视护甲圣伤（对亡灵再乘 1.25 倍），并施加【圣洗礼】与【踉跄】。";
+        this.m.Description = "消耗 2 层【圣怒】，将炽烈圣光灌注兵刃劈下毁灭重击：除武器伤害外额外附加 28 点无视护甲圣伤（对亡灵再乘 1.30 倍），并施加【圣洗礼】与【踉跄】。";
         this.m.KilledString = "被圣光裁决劈作两半";
         this.m.Icon = "skills/pale_crusader_holy_smite.png";
         this.m.IconDisabled = "skills/pale_crusader_holy_smite_sw.png";
@@ -74,7 +74,7 @@ this.pale_crusader_holy_smite_skill <- ::inherit("scripts/skills/skill", {
         ::PaleSovereign.playCrusaderSkillFX("holy_smite", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, { Hit = hit });
         if (hit && !::MSU.isNull(target) && target.isAlive() && !target.isDying())
         {
-            local holyDmg = ::PaleSovereign.isUndeadTarget(target) ? 35 : 28;
+            local holyDmg = ::PaleSovereign.isUndeadTarget(target) ? 36 : 28;
             ::PaleSovereign.directDamage(_user, this, target, holyDmg);
             if (!::MSU.isNull(target) && target.isAlive() && !target.isDying())
             {

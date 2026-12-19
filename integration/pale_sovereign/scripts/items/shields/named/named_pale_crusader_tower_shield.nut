@@ -17,11 +17,11 @@ this.named_pale_crusader_tower_shield <- ::inherit("scripts/items/shields/named/
         this.m.AddGenericSkill = true;
         this.m.ShowOnCharacter = true;
         this.m.Value = 5400;
-        this.m.MeleeDefense = 20;
-        this.m.RangedDefense = 26;
+        this.m.MeleeDefense = 27;
+        this.m.RangedDefense = 28;
         this.m.StaminaModifier = -18;
-        this.m.Condition = 84;
-        this.m.ConditionMax = 84;
+        this.m.Condition = 102;
+        this.m.ConditionMax = 102;
         this.randomizeValues();
     }
 

@@ -20,8 +20,8 @@ this.pale_crusader_cardinal_plate <- ::inherit("scripts/items/armor/armor", {
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 3800;
-        this.m.Condition = 175;
-        this.m.ConditionMax = 175;
+        this.m.Condition = 220;
+        this.m.ConditionMax = 220;
         this.m.StaminaModifier = -14;
     }
 

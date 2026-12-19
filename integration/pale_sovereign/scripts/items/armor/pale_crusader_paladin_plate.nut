@@ -20,9 +20,9 @@ this.pale_crusader_paladin_plate <- ::inherit("scripts/items/armor/armor", {
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 4600;
-        this.m.Condition = 285;
-        this.m.ConditionMax = 285;
-        this.m.StaminaModifier = -31;
+        this.m.Condition = 320;
+        this.m.ConditionMax = 320;
+        this.m.StaminaModifier = -30;
     }
 
     function updateVariant()

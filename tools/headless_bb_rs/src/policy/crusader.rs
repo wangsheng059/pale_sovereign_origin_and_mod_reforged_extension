@@ -149,7 +149,15 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 }
                 if b.map.tile_dist(ct, b.actors[i].tile) <= 1 {
                     let raw = b.rng.randint(30, 45);
-                    let hp_d = if b.actors[i].is_undead() { raw } else { (raw * 2) / 3 };
+                    let hp_d = if b.actors[i].is_undead() {
+                        if (a.effects2 & EFF2_CRUS_BANE_UNDEAD) != 0 {
+                            ((raw as f32) * (1.30 / 1.25)).round() as i32
+                        } else {
+                            raw
+                        }
+                    } else {
+                        (raw * 2) / 3
+                    };
                     b.actors[i].apply_hp_damage_uc_aware(hp_d as i16);
                     if side == 0 { b.p_dmg += hp_d; } else { b.e_dmg += hp_d; }
                     if b.actors[i].hp <= 0 {

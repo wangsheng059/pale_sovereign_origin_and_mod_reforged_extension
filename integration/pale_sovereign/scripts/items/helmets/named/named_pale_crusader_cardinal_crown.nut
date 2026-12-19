@@ -20,8 +20,8 @@ this.named_pale_crusader_cardinal_crown <- ::inherit("scripts/items/helmets/name
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 5600;
-        this.m.Condition = 165;
-        this.m.ConditionMax = 165;
+        this.m.Condition = 205;
+        this.m.ConditionMax = 205;
         this.m.StaminaModifier = -7;
         this.m.Vision = 0;
         this.randomizeValues();

@@ -20,9 +20,9 @@ this.pale_crusader_oath_hauberk <- ::inherit("scripts/items/armor/armor", {
         this.m.ImpactSound = ::Const.Sound.ArmorChainmailImpact;
         this.m.InventorySound = ::Const.Sound.ArmorChainmailImpact;
         this.m.Value = 4800;
-        this.m.Condition = 290;
-        this.m.ConditionMax = 290;
-        this.m.StaminaModifier = -32;
+        this.m.Condition = 330;
+        this.m.ConditionMax = 330;
+        this.m.StaminaModifier = -31;
     }
 
     function updateVariant()

@@ -1,5 +1,5 @@
 // T3 Priest & T4 High Priest active: Holy Fire Chastisement (圣火惩戒).
-// High armor-ignoring holy strike (+25% vs Undead via racial) + corpse purification (exempts BGP_Guard & PaleSoul).
+// High armor-ignoring holy strike (+30% vs Undead via racial) + corpse purification (exempts BGP_Guard & PaleSoul).
 this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     m = {
         CooldownLeft = 0,
@@ -153,7 +153,7 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
                 local hi = this.m.IsHighPriest ? 48 : this.m.DamageMax;
                 local mult = this.m.ExtraDamageMult * p.DamageTotalMult;
                 if (::PaleSovereign.isUndeadTarget(target) && _user.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
-                    mult *= 1.25;
+                    mult *= 1.30;
                 local aura = _user.getSkills().getSkillByID("effects.pale_crusader_aura_receiver");
                 if (aura != null && ::PaleSovereign.isUndeadTarget(target) && aura.m.ActiveTier > 0)
                     mult *= (aura.m.ActiveTier == 4 ? 1.15 : 1.10);

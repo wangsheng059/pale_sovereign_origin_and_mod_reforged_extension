@@ -21,8 +21,8 @@ this.pale_crusader_cardinal_crown <- ::inherit("scripts/items/helmets/helmet", {
         this.m.ImpactSound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.InventorySound = ::Const.Sound.ArmorHalfplateImpact;
         this.m.Value = 2800;
-        this.m.Condition = 155;
-        this.m.ConditionMax = 155;
+        this.m.Condition = 195;
+        this.m.ConditionMax = 195;
         this.m.StaminaModifier = -7;
         this.m.Vision = 0;
     }

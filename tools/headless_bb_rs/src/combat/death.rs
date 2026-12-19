@@ -352,6 +352,7 @@ pub fn on_actor_killed_ext(
     let v_sum = b.actors[victim_uid].is_summon();
     let v_soulbound = (v_flags2 & FL2_SOULBOUND_CORPSE_SRC) != 0;
     let v_hp_max = b.actors[victim_uid].hp_max;
+    let mut dawnstar_morale_uid: Option<usize> = None;
     if let Some(uid) = killer_uid {
         let killer = &mut b.actors[uid];
         if killer.side != v_side && killer.alive() {
@@ -362,7 +363,14 @@ pub fn on_actor_killed_ext(
                     killer.hp = (killer.hp + 10).min(killer.hp_max);
                 }
             }
+            if (killer.effects2 & EFF2_DAWNSTAR_SWORD) != 0 {
+                killer.fat = (killer.fat - 10).max(0);
+                dawnstar_morale_uid = Some(uid);
+            }
         }
+    }
+    if let Some(uid) = dawnstar_morale_uid {
+        super::morale::check_morale_dir(b, uid, 1, 0);
     }
     if let Some(uid) = killer_uid {
         crate::policy::spread_ghost_grief(b, uid);

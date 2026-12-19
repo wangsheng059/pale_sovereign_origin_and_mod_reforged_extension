@@ -21,10 +21,10 @@ this.pale_crusader_dawnstar_sword <- ::inherit("scripts/items/weapons/greatsword
         this.m.Condition = 100.0;
         this.m.ConditionMax = 100.0;
         this.m.StaminaModifier = -14;
-        this.m.RegularDamage = 95;
-        this.m.RegularDamageMax = 118;
-        this.m.DirectDamageMult = 0.35;
-        this.m.ArmorDamageMult = 1.15;
+        this.m.RegularDamage = 105;
+        this.m.RegularDamageMax = 130;
+        this.m.DirectDamageMult = 0.42;
+        this.m.ArmorDamageMult = 1.30;
         this.m.AdditionalAccuracy = 10;
         this.m.FatigueOnSkillUse = -2;
         this.m.Reach = 6;

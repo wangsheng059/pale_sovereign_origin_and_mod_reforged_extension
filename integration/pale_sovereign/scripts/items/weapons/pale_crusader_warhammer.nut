@@ -19,8 +19,8 @@ this.pale_crusader_warhammer <- ::inherit("scripts/items/weapons/warhammer", {
         this.m.Condition = 80.0;
         this.m.ConditionMax = 80.0;
         this.m.StaminaModifier = -10;
-        this.m.RegularDamage = 35;
-        this.m.RegularDamageMax = 48;
+        this.m.RegularDamage = 42;
+        this.m.RegularDamageMax = 55;
         this.m.DirectDamageMult = 0.5;
         this.m.ArmorDamageMult = 2.35;
         this.m.AdditionalAccuracy = 0;
