@@ -236,50 +236,45 @@ foreach (_k, _v in {
         return { Hold = true, Info = info, StrikePlan = null };
     },
 
-    // Gen 91 Step 0.1 / Step 2: True iff _actor is a calibrated healthy shielded main tank stepping uphill
-    // onto forward high ground (1..2 enemy ZoC above an adjacent melee foe, or 0-ZoC R1-R2 crest within 2..3 hexes of lower melee foes).
+    // Pure-EV check: True iff _actor is a shielded frontliner stepping uphill onto forward high ground
+    // (0-ZoC R1-R2 crest within 2..=3 hexes of lower melee foes, or 4 hexes of unacted AP>=7 foes;
+    // or dz >= 1 crest strictly above all adjacent melee foes, gated by `evaluateZoCEntryTradeEV` with zero hard dz<=2 or HP% cutoffs).
     function isContestedForwardHighGroundForTank( _actor, _destTile, _myTile = null, _info = null )
     {
         if (_actor == null || _destTile == null)
             return false;
         if (!::BGP.hasShield(_actor) || this.isRangedRole(_actor) || this.isCasterRole(_actor))
             return false;
-        local mdef = 0;
-        try { mdef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD) {}
-        local totArm = 0;
-        try { totArm = _actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head); } catch (eArm) {}
-        if (!(mdef >= 24 || (mdef >= 22 && totArm >= 220)) || _actor.getHitpointsPct() < 0.72)
-            return false;
         local myTile = _myTile != null ? _myTile : _actor.getTile();
         if (myTile == null || _destTile.Level <= myTile.Level)
             return false;
+        local foes = null;
+        if (_info != null && ("Enemies" in _info) && _info.Enemies != null)
+        {
+            foes = _info.Enemies;
+        }
+        else
+        {
+            foes = [];
+            try {
+                local allInst = ::Tactical.Entities.getAllInstances();
+                foreach (facIdx, lst in allInst)
+                {
+                    if (lst == null || lst.len() == 0) continue;
+                    foreach (e in lst)
+                    {
+                        if (this.isLivePlacedActor(e) && !e.isAlliedWith(_actor)
+                            && !e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)
+                            foes.push(e);
+                    }
+                }
+            } catch (eScan) {}
+        }
         local dZoc = _destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions());
         if (dZoc == 0)
         {
             if (::Time.getRound() > 2)
                 return false;
-            local foes = null;
-            if (_info != null && ("Enemies" in _info) && _info.Enemies != null)
-            {
-                foes = _info.Enemies;
-            }
-            else
-            {
-                foes = [];
-                try {
-                    local allInst = ::Tactical.Entities.getAllInstances();
-                    foreach (facIdx, lst in allInst)
-                    {
-                        if (lst == null || lst.len() == 0) continue;
-                        foreach (e in lst)
-                        {
-                            if (this.isLivePlacedActor(e) && !e.isAlliedWith(_actor)
-                                && !e.isHiddenToPlayer() && e.getTile().IsVisibleForPlayer)
-                                foes.push(e);
-                        }
-                    }
-                } catch (eScan) {}
-            }
             foreach (foe in foes)
             {
                 if (!this.isLivePlacedActor(foe) || foe.isAlliedWith(_actor)
@@ -289,13 +284,23 @@ foreach (_k, _v in {
                 local ft = foe.getTile();
                 if (ft == null || ft.Level >= _destTile.Level) continue;
                 local dDest = _destTile.getDistanceTo(ft);
-                if (dDest >= 2 && dDest <= 3 && dDest < myTile.getDistanceTo(ft))
+                if (dDest >= myTile.getDistanceTo(ft)) continue;
+                local fAp = 0;
+                try { fAp = foe.getActionPoints(); } catch (eFAp) {}
+                local fUnactedFree = false;
+                try {
+                    fUnactedFree = !foe.isTurnDone() && !foe.getCurrentProperties().IsStunned
+                        && !foe.getCurrentProperties().IsRooted
+                        && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0
+                        && fAp >= 7;
+                } catch (eFU) {}
+                if ((dDest >= 2 && dDest <= 3) || (dDest == 4 && fUnactedFree))
                     return true;
             }
             return false;
         }
-        if (dZoc > 2)
-            return false;
+        local nLowerAdj = 0;
+        local anyEqOrHigherAdj = false;
         for (local d = 0; d < 6; ++d)
         {
             if (!_destTile.hasNextTile(d)) continue;
@@ -304,15 +309,24 @@ foreach (_k, _v in {
             local occ = nt.getEntity();
             if (occ != null && !::MSU.isNull(occ) && occ.isAlive() && !occ.isDying()
                 && !occ.isAlliedWith(_actor) && occ.getMoraleState() != ::Const.MoraleState.Fleeing
-                && !this.isRangedRole(occ) && _destTile.Level > nt.Level)
-                return true;
+                && !this.isRangedRole(occ))
+            {
+                if (_destTile.Level > nt.Level)
+                    ++nLowerAdj;
+                else
+                    anyEqOrHigherAdj = true;
+            }
         }
-        return false;
+        if (nLowerAdj == 0 || (dZoc > 2 && anyEqOrHigherAdj))
+            return false;
+        local infoEv = (_info != null && ("Enemies" in _info)) ? _info : { Enemies = foes, Brothers = [] };
+        local stepEst = myTile.getDistanceTo(_destTile);
+        return this.evaluateZoCEntryTradeEV(_actor, _destTile, null, null, false, stepEst * 2 + 1, stepEst * 4 + 2, infoEv).Allow;
     },
 
-    // Gen 91 Step 0.1 / Step 2: Suppress passive R1 opener Wait for a calibrated shield tank when enemies are within <= 5 hexes,
-    // an ally is already engaged, or a forward passable L1+ hill sits within 1..3 hexes closer to enemies, and a nearby unshielded melee
-    // striker already waited or out-initiatives the tank (unless yielding for Spearwall).
+    // Gen 91 Step 0.1 / Step 2: Suppress passive R1 opener Wait for a shielded frontliner when an unacted enemy melee
+    // contests a reachable forward empty hill (2..=4 hexes below it), OR when enemies are within <= 5 hexes / engaged
+    // and a nearby unshielded melee striker already waited or out-initiatives the tank (unless yielding for Spearwall).
     function isShieldAntiLagR1( _actor, _info )
     {
         if (_actor == null || _info == null || ::Time.getRound() != 1)
@@ -322,6 +336,50 @@ foreach (_k, _v in {
             return false;
         if (!::BGP.hasShield(_actor) || this.isRangedRole(_actor) || this.isCasterRole(_actor))
             return false;
+        if (this.hasPreSpearwallYieldAlly(_actor, _info))
+            return false;
+        local myMinFoeDist = 99;
+        local activeFoeTiles = [];
+        local activeMeleeFoes = [];
+        foreach (foe in _info.Enemies)
+        {
+            if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            local ft = foe.getTile();
+            activeFoeTiles.push(ft);
+            if (!this.isRangedRole(foe) && !foe.isArmedWithRangedWeapon())
+                activeMeleeFoes.push({ Actor = foe, Tile = ft });
+            local dF = myTile.getDistanceTo(ft);
+            if (dF < myMinFoeDist) myMinFoeDist = dF;
+        }
+        // Direct contested-crest anti-lag: if a reachable forward empty elevated hill within 1..3 hexes has an
+        // unacted enemy melee contester within 2..=4 hexes below it, seize it immediately without waiting for nearby allies.
+        if (activeMeleeFoes.len() > 0 && !_actor.getCurrentProperties().IsRooted && _actor.getActionPoints() >= 3)
+        {
+            foreach (tH in this.tilesInRange(myTile, 1, 3))
+            {
+                if (tH == null || !tH.IsEmpty || tH.Level <= myTile.Level)
+                    continue;
+                if (tH.Level - myTile.Level > myTile.getDistanceTo(tH))
+                    continue;
+                if (tH.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) != 0)
+                    continue;
+                foreach (mf in activeMeleeFoes)
+                {
+                    local fAct = mf.Actor;
+                    local ftH = mf.Tile;
+                    if (ftH.Level >= tH.Level) continue;
+                    local dTH = tH.getDistanceTo(ftH);
+                    if (dTH >= 2 && dTH <= 4 && dTH < myTile.getDistanceTo(ftH))
+                    {
+                        local fUnact = false;
+                        try { fUnact = !fAct.isTurnDone() && !fAct.getCurrentProperties().IsStunned && !fAct.getCurrentProperties().IsRooted; } catch (eFU2) {}
+                        if (fUnact)
+                            return true;
+                    }
+                }
+            }
+        }
         local mdef = 0;
         local myInit = 0;
         local totArm = 0;
@@ -331,19 +389,8 @@ foreach (_k, _v in {
         if (!(mdef >= 24 || (mdef >= 22 && totArm >= 220)) || _actor.getHitpointsPct() < 0.72)
             return false;
         local hasNearEnemy = (("EngagedBrothers" in _info) && _info.EngagedBrothers >= 1);
-        local myMinFoeDist = 99;
-        local activeFoeTiles = [];
-        foreach (foe in _info.Enemies)
-        {
-            if (!this.isLivePlacedActor(foe) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
-                continue;
-            local ft = foe.getTile();
-            activeFoeTiles.push(ft);
-            local dF = myTile.getDistanceTo(ft);
-            if (dF < myMinFoeDist) myMinFoeDist = dF;
-            if (dF <= 5)
-                hasNearEnemy = true;
-        }
+        if (!hasNearEnemy && myMinFoeDist <= 5)
+            hasNearEnemy = true;
         if (!hasNearEnemy && activeFoeTiles.len() > 0)
         {
             foreach (t in this.tilesInRange(myTile, 1, 3))
@@ -366,8 +413,6 @@ foreach (_k, _v in {
             }
         }
         if (!hasNearEnemy)
-            return false;
-        if (this.hasPreSpearwallYieldAlly(_actor, _info))
             return false;
         local myID = _actor.getID();
         foreach (al in _info.Brothers)

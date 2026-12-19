@@ -669,27 +669,43 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
                 && zoc_count_at(b, al.tile, side) >= 1
         })
         .count();
-    let suppress_tank_lag_wait = b.round == 1
+    let n_active_foes_r = foes[..nf]
+        .iter()
+        .filter(|&&fi| b.actors[fi].morale != MORALE_FLEEING)
+        .count();
+    let can_seize_precontact_crest_r = !has_pre_spw_yield_r
+        && crate::policy::can_seize_imminent_contested_crest_ev_rs(
+            b,
+            uid,
+            &foes[..nf],
+            n_active_foes_r,
+            false,
+        );
+    let suppress_tank_lag_wait = (b.round <= 2
         && a.wait_spent == 0
         && my_zoc == 0
-        && is_main_shield_tank_r
-        && (min_ed <= 5 || engaged_allies_r_pre >= 1)
-        && !has_pre_spw_yield_r
-        && (0..b.n_actors).any(|j| {
-            if j == uid {
-                return false;
-            }
-            let al = &b.actors[j];
-            al.alive()
-                && !al.non_combatant()
-                && al.side == side
-                && !al.has_shield()
-                && !al.is_ranged()
-                && !al.is_chief()
-                && al.tile >= 0
-                && b.map.tile_dist(a.tile, al.tile) <= 3
-                && (al.wait_spent != 0 || al.init > a.init + 10)
-        });
+        && can_seize_precontact_crest_r)
+        || (b.round == 1
+            && a.wait_spent == 0
+            && my_zoc == 0
+            && is_main_shield_tank_r
+            && (min_ed <= 5 || engaged_allies_r_pre >= 1)
+            && !has_pre_spw_yield_r
+            && (0..b.n_actors).any(|j| {
+                if j == uid {
+                    return false;
+                }
+                let al = &b.actors[j];
+                al.alive()
+                    && !al.non_combatant()
+                    && al.side == side
+                    && !al.has_shield()
+                    && !al.is_ranged()
+                    && !al.is_chief()
+                    && al.tile >= 0
+                    && b.map.tile_dist(a.tile, al.tile) <= 3
+                    && (al.wait_spent != 0 || al.init > a.init + 10)
+            }));
     if !bypass_hold_for_fire && !suppress_tank_lag_wait && b.round == 1 && a.wait_spent == 0 && my_zoc == 0 && min_ed >= 6
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO && b.tq_head < b.tq_tail
     {
@@ -862,33 +878,8 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
             return 0;
         }
         // Case 3: Pure-melee pre-contact opening HoldLine (R1-R4); allow a crowded Lone Wolf to step out and activate +15%,
-        // and allow a main shield tank in R1-R2 to seize a reachable forward contested high-ground crest.
+        // and allow a shielded frontliner in R1-R2 to seize a reachable forward contested high-ground crest (`can_seize_precontact_crest_r`).
         let lw_needs_space = (a.perks & PERK_LONE_WOLF) != 0 && !b.actor_lone_wolf_valid_pos(uid);
-        let can_seize_precontact_crest_r = is_main_shield_tank_r
-            && b.round <= 2
-            && !a.is_rooted()
-            && a.ap >= 3
-            && {
-                let rg_crest = compute_reachable(b, uid, a.ap);
-                (0..rg_crest.n_reach).any(|ri| {
-                    let t = rg_crest.reachable[ri];
-                    if t == a.tile || zoc_count_at(b, t, side) != 0 {
-                        return false;
-                    }
-                    let tl = b.map.levels[t as usize] as i32;
-                    tl > cur_lvl_h
-                        && foes[..nf].iter().any(|&fi0| {
-                            let fe0 = &b.actors[fi0];
-                            fe0.alive()
-                                && fe0.tile >= 0
-                                && fe0.morale != MORALE_FLEEING
-                                && !fe0.is_ranged()
-                                && tl > b.map.levels[fe0.tile as usize] as i32
-                                && (2..=3).contains(&b.map.tile_dist(t, fe0.tile))
-                                && b.map.tile_dist(t, fe0.tile) < b.map.tile_dist(a.tile, fe0.tile)
-                        })
-                })
-            };
         if !a.is_chief() && !lw_needs_space && !can_seize_precontact_crest_r && b.round <= 4 && min_ed >= 4 {
             let max_move_steps = ((a.ap - pri.ap_cost).max(0) / 2) as i32;
             let can_reach_and_hit = min_ed <= pri.max_r + max_move_steps;

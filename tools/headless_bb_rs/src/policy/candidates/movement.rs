@@ -1379,21 +1379,22 @@ pub(super) fn add_movement_actions(
                 true
             };
             let t_lvl_cov = b.map.levels[tu];
-            let is_precontact_contested_crest = is_main_shield_tank
+            let is_precontact_contested_crest = a.has_shield()
+                && !a.is_ranged()
+                && !a.is_chief()
+                && !a.is_summon()
                 && b.round <= 2
                 && my_zoc == 0
                 && dz == 0
                 && t_lvl_cov > cur_lvl
-                && foes.iter().any(|&fi0| {
-                    let fe0 = &b.actors[fi0];
-                    fe0.alive()
-                        && fe0.tile >= 0
-                        && fe0.morale != MORALE_FLEEING
-                        && !fe0.is_ranged()
-                        && t_lvl_cov > b.map.levels[fe0.tile as usize]
-                        && (2..=3).contains(&b.map.tile_dist(t, fe0.tile))
-                        && b.map.tile_dist(t, fe0.tile) < b.map.tile_dist(a.tile, fe0.tile)
-                });
+                && crate::policy::eval_precontact_contested_crest_tile_ev_rs(
+                    b,
+                    uid,
+                    t,
+                    rg.best_ap[tu],
+                    rg.best_fat[tu],
+                    foes,
+                ).0;
             if dz == 0
                 && (!(holding_hg_c && (t_lvl_cov as i32) <= min_ally_lvl_c) || is_precontact_contested_crest)
                 && (n_ranged_foes >= 2 || a.is_ranged() || lvl_gain >= 1.0 || dodge_cramped || lw_cramped)
@@ -2447,18 +2448,67 @@ pub(super) fn add_movement_actions(
                 }
             }
 
-            let is_contested_tank_hg_tile = is_main_shield_tank
+            let (all_adj_melee_lower_t, hg_tile_ev_ok) = if a.has_shield()
+                && !a.is_ranged()
+                && !a.is_chief()
                 && t_lvl > cur_lvl
-                && (1..=2).contains(&dz)
-                && foes.iter().any(|&fi0| {
-                    let fe0 = &b.actors[fi0];
-                    fe0.alive()
-                        && fe0.tile >= 0
-                        && fe0.morale != MORALE_FLEEING
-                        && !fe0.is_ranged()
-                        && b.map.tile_dist(t, fe0.tile) == 1
-                        && t_lvl > b.map.levels[fe0.tile as usize]
-                });
+                && dz >= 1
+            {
+                let mut n_low_t = 0i32;
+                let mut any_eq_hi_t = false;
+                for d0 in 0..6 {
+                    let nb = b.map.neighbors[tu][d0];
+                    if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] - t_lvl).abs() <= 1 {
+                        let eu = b.occ_actor[nb as usize] as usize;
+                        let ea = &b.actors[eu];
+                        if ea.alive()
+                            && !ea.non_combatant()
+                            && ea.side != side
+                            && ea.morale != MORALE_FLEEING
+                            && !ea.is_ranged()
+                            && ea.has_zoc()
+                        {
+                            if t_lvl > b.map.levels[nb as usize] {
+                                n_low_t += 1;
+                            } else {
+                                any_eq_hi_t = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                let ev_ok = !crate::policy::eval_zoc_entry_trade_ev_rs(
+                    b,
+                    uid,
+                    t,
+                    dz,
+                    ap_left,
+                    mv_fat,
+                    None,
+                    can_strike_adj_pri_t,
+                    foes,
+                    n_active_foes,
+                ).veto;
+                (n_low_t > 0 && !any_eq_hi_t, ev_ok)
+            } else {
+                (false, false)
+            };
+            let is_contested_tank_hg_tile = a.has_shield()
+                && !a.is_ranged()
+                && !a.is_chief()
+                && t_lvl > cur_lvl
+                && hg_tile_ev_ok
+                && (all_adj_melee_lower_t
+                    || (dz <= 2
+                        && foes.iter().any(|&fi0| {
+                            let fe0 = &b.actors[fi0];
+                            fe0.alive()
+                                && fe0.tile >= 0
+                                && fe0.morale != MORALE_FLEEING
+                                && !fe0.is_ranged()
+                                && b.map.tile_dist(t, fe0.tile) == 1
+                                && t_lvl > b.map.levels[fe0.tile as usize]
+                        })));
             if used_mv_tiles.contains(&t) && !is_contested_tank_hg_tile && !(kb_self_t || kb_ally_t) {
                 continue;
             }
@@ -2494,12 +2544,15 @@ pub(super) fn add_movement_actions(
                         && df == 1
                         && ((a.has_skill_slot(SSID_PALE_HEAVY_STOMP) && !a.is_live_slot_root_unusable(SSID_PALE_HEAVY_STOMP))
                             || (a.has_skill_slot(SSID_PALE_RENDING_POUNCE) && !a.is_live_slot_root_unusable(SSID_PALE_RENDING_POUNCE)));
-                    let is_contested_tank_hg = is_main_shield_tank
+                    let is_contested_tank_hg = a.has_shield()
+                        && !a.is_ranged()
+                        && !a.is_chief()
                         && df == 1
                         && dz >= 1
-                        && dz <= 2
                         && t_lvl > cur_lvl
-                        && t_lvl > b.map.levels[fe.tile as usize];
+                        && t_lvl > b.map.levels[fe.tile as usize]
+                        && hg_tile_ev_ok
+                        && (all_adj_melee_lower_t || dz <= 2);
                     let (kb_dislodge_fi, kb_self_fi, kb_ally_fi) = if df == 1 && a.has_shield() {
                         crate::policy::eval_shield_uphill_dislodge_and_seize_rs(
                             b,

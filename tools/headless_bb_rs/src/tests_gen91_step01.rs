@@ -3056,3 +3056,215 @@ fn test_g91_hotfix_zero_benefit_rally_and_pure_ev_zoc_entry() {
     assert_eq!(ev_sm.veto, ev_sm_f.veto);
     assert!((ev_sm.net_ev - ev_sm_f.net_ev).abs() < 1e-5, "EV trade must be side-symmetric");
 }
+
+#[test]
+fn test_g91_hotfix_shieldman_crest_seizure_no_wait_and_dz3_supertank_ev() {
+    // 1. Point 1 (min_ed == 6, engaged_allies == 0): exact Noble Footman 17087 stats (150/140 armor, mdef=35, init=64)
+    //    at (13,17) must climb (16,15) L1 even with Sergeant & ally waited, an already-acted 2H Greatsword at (16,13),
+    //    4 unacted enemy shieldmen at x=19, and 2 enemy crossbows at (20,13)/(20,17).
+    let mut sgt_w = g91_actor(16774, 0, 13, 14);
+    sgt_w["ws"] = json!(1);
+    sgt_w["hasSh"] = json!(false);
+    sgt_w["init"] = json!(110);
+
+    let mut ally_w2 = g91_actor(17088, 0, 13, 13);
+    ally_w2["ws"] = json!(1);
+    ally_w2["hasSh"] = json!(true);
+    ally_w2["init"] = json!(64);
+
+    let mut sh_l = g91_actor(17087, 0, 13, 17);
+    sh_l["hasSh"] = json!(true);
+    sh_l["shC"] = json!(80);
+    sh_l["shM"] = json!(20);
+    sh_l["shR"] = json!(20);
+    sh_l["mdef"] = json!(35);
+    sh_l["rdef"] = json!(23);
+    sh_l["bArm"] = json!(150);
+    sh_l["bArmMax"] = json!(150);
+    sh_l["hArm"] = json!(140);
+    sh_l["hArmMax"] = json!(140);
+    sh_l["hp"] = json!(93);
+    sh_l["hpMax"] = json!(93);
+    sh_l["init"] = json!(64);
+    sh_l["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+
+    let mut gs_done = g91_actor(18219, 1, 16, 13);
+    gs_done["turnDone"] = json!(1);
+    gs_done["ap"] = json!(0);
+    gs_done["init"] = json!(83);
+    gs_done["is2H"] = json!(true);
+    gs_done["dMin"] = json!(91);
+    gs_done["dMax"] = json!(105);
+
+    let mut f1 = g91_actor(18221, 1, 19, 16); // dist=6 from sh_l@(13,17), dist=3 from (16,15)
+    f1["hasSh"] = json!(true);
+    f1["init"] = json!(64);
+    let mut f2 = g91_actor(18222, 1, 19, 14); // dist=3 from (16,15)
+    f2["hasSh"] = json!(true);
+    f2["init"] = json!(64);
+    let mut f3 = g91_actor(18223, 1, 19, 17);
+    f3["hasSh"] = json!(true);
+    f3["init"] = json!(57);
+    let mut f4 = g91_actor(18224, 1, 19, 13);
+    f4["hasSh"] = json!(true);
+    f4["init"] = json!(57);
+    let mut xb1 = g91_actor(18225, 1, 20, 13);
+    xb1["isRng"] = json!(true);
+    xb1["isXbow"] = json!(true);
+    xb1["isLoad"] = json!(true);
+    xb1["ammo"] = json!(10);
+    xb1["pMaxR"] = json!(6);
+    xb1["dMin"] = json!(60);
+    xb1["dMax"] = json!(80);
+    let mut xb2 = xb1.clone();
+    xb2["id"] = json!(18226);
+    xb2["y"] = json!(17);
+
+    let p1 = g91_payload(
+        vec![sgt_w.clone(), ally_w2, sh_l.clone(), gs_done, f1, f2, f3, f4, xb1, xb2],
+        vec![json!([13, 15, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+        1,
+        17087,
+        vec![17087, 18221, 18222, 18223, 18224, 18225, 18226, 16774, 17088],
+    );
+    let (st1, ruid1, _) = parse_live_public_json_with_skill_maps(&p1, 9701).expect("parse point 1");
+    let hill_t = tile_at(&st1, 16, 15);
+    let pr1 = probe_regime_base_action(&st1, ruid1, REGIME_DEFAULT).expect("probe point 1");
+    assert_eq!(
+        pr1.dest_tile, hill_t,
+        "Point 1: unengaged shieldman at min_ed==6 must climb (16,15) instead of forced R1 Wait, got {:?}",
+        pr1
+    );
+
+    // 2A. Point 2: with imminent unacted enemy melee contesting (16,15), Phase-1 Wait must be suppressed.
+    let cands1 = generate_candidates_rs(&st1, ruid1, 32);
+    let cov1 = cands1
+        .iter()
+        .find(|c| c.kind == MOVE_COVER_KIND && c.dest_tile == hill_t)
+        .expect("Healthy shieldman must emit MOVE_COVER_KIND onto contested (16,15)");
+    assert_eq!(cov1.prio_q, 93, "Contested crest MOVE_COVER_KIND must keep prio_q=93");
+    assert!(
+        !cands1.iter().any(|c| c.kind == WAIT_KIND),
+        "Point 2: Phase-1 Wait must be suppressed when imminent enemy contests reachable crest (16,15); cands={:?}",
+        cands1
+    );
+
+    // 2B. Point 2 EV Safety: battered unarmored low-MDef shieldman facing 3 unacted 2H attackers at dist=2
+    //     must NOT be forced to suppress Wait for a suicidal crest climb.
+    let mut weak_sh = sh_l.clone();
+    weak_sh["hp"] = json!(18);
+    weak_sh["hpMax"] = json!(80);
+    weak_sh["bArm"] = json!(0);
+    weak_sh["hArm"] = json!(0);
+    weak_sh["mdef"] = json!(12);
+    let mut br1 = g91_actor(18301, 1, 18, 15);
+    br1["is2H"] = json!(true);
+    br1["dMin"] = json!(65);
+    br1["dMax"] = json!(85);
+    br1["msk"] = json!(82);
+    let mut br2 = br1.clone();
+    br2["id"] = json!(18302);
+    br2["x"] = json!(18);
+    br2["y"] = json!(14);
+    let mut br3 = br1.clone();
+    br3["id"] = json!(18303);
+    br3["x"] = json!(18);
+    br3["y"] = json!(16);
+    let p2_bad = g91_payload(
+        vec![sgt_w.clone(), weak_sh, br1, br2, br3],
+        vec![json!([16, 15, 1, 0, 0, 0, 0])],
+        1,
+        17087,
+        vec![17087, 18301, 18302, 18303, 16774],
+    );
+    let (st2_bad, ruid2_bad, _) = parse_live_public_json_with_skill_maps(&p2_bad, 9702).expect("parse point 2 bad");
+    let cands2_bad = generate_candidates_rs(&st2_bad, ruid2_bad, 32);
+    assert!(
+        cands2_bad.iter().any(|c| c.kind == WAIT_KIND),
+        "Battered shieldman facing suicidal 2H rush onto crest must retain WAIT_KIND via EV check; cands={:?}",
+        cands2_bad
+    );
+
+    // 3A. Point 3: Royal Knight (Underdog + heavy plate) at (13,16) facing 3 flat Level=0 enemy shieldmen
+    //     at (17,15), (17,14), (16,14) surrounding empty Level=1 crest (16,15) (`dz == 3`) must still seize (16,15)!
+    let mut rk = g91_actor(16772, 0, 13, 16);
+    rk["hasSh"] = json!(true);
+    rk["shC"] = json!(80);
+    rk["shM"] = json!(20);
+    rk["shR"] = json!(20);
+    rk["hp"] = json!(105);
+    rk["hpMax"] = json!(105);
+    rk["bArm"] = json!(320);
+    rk["bArmMax"] = json!(320);
+    rk["hArm"] = json!(300);
+    rk["hArmMax"] = json!(300);
+    rk["mdef"] = json!(38);
+    rk["perks"] = json!(["perk.underdog"]);
+    rk["skSlots"] = json!([
+        ["actives.slash", 4, 8, 1, 1, 0, 9, 100, 0, 20, 163],
+        ["actives.shieldwall", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut e_dz1 = g91_actor(18401, 1, 17, 15);
+    e_dz1["hasSh"] = json!(true);
+    e_dz1["turnDone"] = json!(1);
+    e_dz1["ap"] = json!(0);
+    let mut e_dz2 = e_dz1.clone();
+    e_dz2["id"] = json!(18402);
+    e_dz2["x"] = json!(17);
+    e_dz2["y"] = json!(14);
+    let mut e_dz3 = e_dz1.clone();
+    e_dz3["id"] = json!(18403);
+    e_dz3["x"] = json!(16);
+    e_dz3["y"] = json!(14);
+    let p3 = g91_payload(
+        vec![rk, sgt_w.clone(), e_dz1.clone(), e_dz2.clone(), e_dz3.clone()],
+        vec![json!([13, 15, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+        1,
+        16772,
+        vec![16772, 16774],
+    );
+    let (st3, ruid3, _) = parse_live_public_json_with_skill_maps(&p3, 9703).expect("parse point 3");
+    let hill3 = tile_at(&st3, 16, 15);
+    assert_eq!(crate::hex::zoc_count_at(&st3, hill3, 0), 3, "Setup must place 3 lower melee enemies adjacent to (16,15)");
+    let pr3 = probe_regime_base_action(&st3, ruid3, REGIME_DEFAULT).expect("probe point 3");
+    assert_eq!(
+        pr3.dest_tile, hill3,
+        "Point 3: Underdog heavy Royal Knight must seize dz==3 elevated crest (16,15), got {:?}",
+        pr3
+    );
+    let cands3 = generate_candidates_rs(&st3, ruid3, 32);
+    let eng3 = cands3
+        .iter()
+        .find(|c| c.kind == MOVE_ENGAGE_KIND && c.dest_tile == hill3)
+        .expect("Point 3: Royal Knight must emit MOVE_ENGAGE_KIND onto dz==3 crest (16,15)");
+    assert!(eng3.prio_q >= 93, "Contested dz==3 crest MOVE_ENGAGE_KIND must have prio_q >= 93, got {}", eng3.prio_q);
+
+    // 3B. Point 3 EV Safety: wounded unarmored non-Underdog shieldman in the same dz==3 setup must be vetoed.
+    let mut frag_sh = g91_actor(16772, 0, 13, 16);
+    frag_sh["hasSh"] = json!(true);
+    frag_sh["hp"] = json!(24);
+    frag_sh["hpMax"] = json!(80);
+    frag_sh["bArm"] = json!(10);
+    frag_sh["bArmMax"] = json!(10);
+    frag_sh["hArm"] = json!(0);
+    frag_sh["hArmMax"] = json!(0);
+    frag_sh["mdef"] = json!(16);
+    frag_sh["perks"] = json!([]);
+    let p3_bad = g91_payload(
+        vec![frag_sh, sgt_w, e_dz1, e_dz2, e_dz3],
+        vec![json!([13, 15, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+        1,
+        16772,
+        vec![16772, 16774],
+    );
+    let (st3_bad, ruid3_bad, _) = parse_live_public_json_with_skill_maps(&p3_bad, 9704).expect("parse point 3 bad");
+    let cands3_bad = generate_candidates_rs(&st3_bad, ruid3_bad, 32);
+    assert!(
+        !cands3_bad.iter().any(|c| c.dest_tile == tile_at(&st3_bad, 16, 15)),
+        "Wounded unarmored non-Underdog shieldman must be vetoed from dz==3 crest climb by EV; cands={:?}",
+        cands3_bad
+    );
+}

@@ -1250,12 +1250,12 @@ local info9a = {
     PlayerRanged = 0.0
 };
 
-// MDef=25 qualifies for dZoc==0 R1-R2 contested HG; MDef=22 + Arm=220 qualifies; MDef=22 + Arm=200 fails; R3 dZoc==0 fails
+// Pure-EV policy (Gen 91 hotfix): no hard MDef=22 / Arm=220 wall on dZoc==0 R1-R2 contested HG; R3 dZoc==0 still fails
 assert(F.isContestedForwardHighGroundForTank(footman, hill3Hex, footman.getTile(), info9a) == true);
 footman.props.MeleeDefense = 22;
 assert(F.isContestedForwardHighGroundForTank(footman, hill3Hex, footman.getTile(), info9a) == true);
-footman.bArm = 90; // totArm = 200 < 220
-assert(F.isContestedForwardHighGroundForTank(footman, hill3Hex, footman.getTile(), info9a) == false);
+footman.bArm = 90; // totArm = 200: still allowed without hard arm wall
+assert(F.isContestedForwardHighGroundForTank(footman, hill3Hex, footman.getTile(), info9a) == true);
 footman.bArm = 110;
 footman.props.MeleeDefense = 25;
 mockRound = 3;

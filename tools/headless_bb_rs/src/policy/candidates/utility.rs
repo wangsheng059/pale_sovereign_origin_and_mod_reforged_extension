@@ -363,6 +363,7 @@ pub(super) fn add_wait_and_stances(
         && b.tq_head < b.tq_tail
     {
         let mut allow_wait = false;
+        let mut suppress_wide_wait_crest = false;
         let mut wait_prio: i16 = 76;
         if my_zoc == 0 {
             let pri_w = AttackProfile::primary_of(&a);
@@ -515,34 +516,69 @@ pub(super) fn add_wait_and_stances(
                 allow_wait = true;
                 wait_prio = wait_prio.max(90);
             }
+            let n_active_foes_w = foes
+                .iter()
+                .filter(|&&fi| b.actors[fi].morale != MORALE_FLEEING)
+                .count();
+            let standing_in_fire_u = (a.effects2 & EFF2_IMM_FIRE) == 0
+                && a.tile >= 0
+                && b.fire_tile_turns[a.tile as usize] > 0;
+            let seize_imminent_crest_no_wait = !has_pre_spw_yield_u
+                && !standing_in_fire_u
+                && b.round <= 2
+                && a.wait_spent == 0
+                && crate::policy::can_seize_imminent_contested_crest_ev_rs(
+                    b,
+                    uid,
+                    foes,
+                    n_active_foes_w,
+                    true,
+                );
             let is_main_shield_tank_u = a.has_shield()
                 && !a.is_ranged()
                 && !a.is_chief()
                 && (a.effective_mdef(0) >= 24
                     || (a.effective_mdef(0) >= 22 && (a.body_arm as i32 + a.head_arm as i32) >= 220))
                 && a.hp_pct() >= 0.72;
-            let suppress_tank_lag_wait_u = b.round == 1
-                && a.wait_spent == 0
-                && is_main_shield_tank_u
-                && (min_foe_d <= 5 || engaged_allies_pre >= 1)
-                && !has_pre_spw_yield_u
-                && (0..b.n_actors).any(|j| {
-                    if j == uid {
-                        return false;
-                    }
-                    let al = &b.actors[j];
-                    al.alive()
-                        && !al.non_combatant()
-                        && al.side == side
-                        && !al.has_shield()
-                        && !al.is_ranged()
-                        && !al.is_chief()
-                        && al.tile >= 0
-                        && b.map.tile_dist(a.tile, al.tile) <= 3
-                        && (al.wait_spent != 0 || al.init > a.init + 10)
-                });
-            if suppress_tank_lag_wait_u {
-                wait_prio = wait_prio.min(68);
+            if seize_imminent_crest_no_wait {
+                allow_wait = false;
+                suppress_wide_wait_crest = true;
+            } else {
+                let can_seize_crest_any_u = !has_pre_spw_yield_u
+                    && !standing_in_fire_u
+                    && b.round <= 2
+                    && a.wait_spent == 0
+                    && crate::policy::can_seize_imminent_contested_crest_ev_rs(
+                        b,
+                        uid,
+                        foes,
+                        n_active_foes_w,
+                        false,
+                    );
+                let suppress_tank_lag_wait_u = can_seize_crest_any_u
+                    || (b.round == 1
+                        && a.wait_spent == 0
+                        && is_main_shield_tank_u
+                        && (min_foe_d <= 5 || engaged_allies_pre >= 1)
+                        && !has_pre_spw_yield_u
+                        && (0..b.n_actors).any(|j| {
+                            if j == uid {
+                                return false;
+                            }
+                            let al = &b.actors[j];
+                            al.alive()
+                                && !al.non_combatant()
+                                && al.side == side
+                                && !al.has_shield()
+                                && !al.is_ranged()
+                                && !al.is_chief()
+                                && al.tile >= 0
+                                && b.map.tile_dist(a.tile, al.tile) <= 3
+                                && (al.wait_spent != 0 || al.init > a.init + 10)
+                        }));
+                if suppress_tank_lag_wait_u {
+                    wait_prio = wait_prio.min(68);
+                }
             }
         } else if !a.is_ranged() {
             // Check whether adjacent melee targets are blocked by active enemy Riposte at low hit chance
@@ -586,7 +622,7 @@ pub(super) fn add_wait_and_stances(
         }
         if allow_wait {
             push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, wait_prio));
-        } else if is_wide_enum {
+        } else if is_wide_enum && !suppress_wide_wait_crest {
             push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 24));
         }
         if my_zoc == 0 && a.rot_rescued_round != 0 && a.rot_rescued_round == b.round && min_foe_d >= 2 {

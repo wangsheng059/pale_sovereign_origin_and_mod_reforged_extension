@@ -2350,6 +2350,7 @@ pub fn eval_zoc_entry_trade_ev_rs(
     } else {
         let mut pins_unengaged_foe = false;
         let mut saves_backline = false;
+        let mut lower_adj_melee_foes = 0i32;
         let mut unacted_allies_sharing_foe = 0i32;
         for d0 in 0..6 {
             let nb = b.map.neighbors[du][d0];
@@ -2358,6 +2359,9 @@ pub fn eval_zoc_entry_trade_ev_rs(
                 let fe = &b.actors[eu];
                 if !fe.alive() || fe.side == side || fe.morale == MORALE_FLEEING || fe.is_ranged() {
                     continue;
+                }
+                if dest_lvl > b.map.levels[nb as usize] as i32 {
+                    lower_adj_melee_foes += 1;
                 }
                 let e_zoc = zoc_count_at(b, fe.tile, fe.side);
                 if e_zoc == 0 {
@@ -2393,8 +2397,13 @@ pub fn eval_zoc_entry_trade_ev_rs(
                 }
             }
         }
+        let hg_denial_b = if a.has_shield() && dest_lvl > cur_lvl && lower_adj_melee_foes > 0 {
+            (lower_adj_melee_foes.min(3) as f32) * 5.0
+        } else {
+            0.0
+        };
         let base_pin = if a.has_shield() {
-            26.0 + if will_sw { 12.0 } else { 0.0 }
+            26.0 + if will_sw { 12.0 } else { 0.0 } + hg_denial_b
         } else if saves_backline {
             32.0
         } else if pins_unengaged_foe {
@@ -2548,4 +2557,365 @@ pub fn eval_zoc_entry_trade_ev_rs(
         && (p_collapse >= 0.12 || rescued_this_round)
         && (healthy_other_fighters >= 1 || rescued_this_round);
     ZoCEntryTradeEv { veto, net_ev, ev_gain, ev_cost, exp_hp_loss, p_collapse }
+}
+
+/// Pure-EV evaluation of whether an unoccupied elevated `dz == 0` tile `t` is a worthwhile,
+/// survivable forward contested crest for shielded frontliner `uid` in Rounds 1-2.
+/// Returns `(qualifies_any_contester, qualifies_imminent_contester)`.
+pub fn eval_precontact_contested_crest_tile_ev_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    t: i16,
+    mv_ap: i16,
+    mv_fat: i16,
+    foes: &[usize],
+) -> (bool, bool) {
+    if uid >= b.n_actors || t < 0 || (t as usize) >= b.map.n_tiles {
+        return (false, false);
+    }
+    let a = &b.actors[uid];
+    if !a.alive()
+        || a.non_combatant()
+        || a.tile < 0
+        || !a.has_shield()
+        || a.is_ranged()
+        || a.is_chief()
+        || a.is_summon()
+        || b.round > 2
+        || t == a.tile
+    {
+        return (false, false);
+    }
+    let side = a.side;
+    let tu = t as usize;
+    let cur_lvl = b.map.levels[a.tile as usize] as i32;
+    let t_lvl = b.map.levels[tu] as i32;
+    if t_lvl <= cur_lvl {
+        return (false, false);
+    }
+    if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+        return (false, false);
+    }
+    if zoc_count_at(b, t, side) != 0 {
+        return (false, false);
+    }
+    let (anc_t, anc_cnt, _) = super::threat::melee_formation_anchor_tile(b, uid, side);
+    let cur_anc_d = if anc_t >= 0 { b.map.tile_dist(a.tile, anc_t) } else { 0 };
+    if anc_cnt >= 2 && anc_t >= 0 && b.map.tile_dist(t, anc_t) > 4 && b.map.tile_dist(t, anc_t) > cur_anc_d {
+        return (false, false);
+    }
+    let my_init = a.effective_initiative();
+    let mut n_contesters = 0i32;
+    let mut has_imminent_contester = false;
+    for &fi0 in foes {
+        let fe0 = &b.actors[fi0];
+        if !fe0.alive()
+            || fe0.non_combatant()
+            || fe0.tile < 0
+            || fe0.morale == MORALE_FLEEING
+            || fe0.is_ranged()
+        {
+            continue;
+        }
+        if t_lvl <= b.map.levels[fe0.tile as usize] as i32 {
+            continue;
+        }
+        let d_fe0 = b.map.tile_dist(t, fe0.tile);
+        if d_fe0 >= b.map.tile_dist(a.tile, fe0.tile) {
+            continue;
+        }
+        let fe0_ap = fe0.ap.max(if b.round == 1 && fe0.wait_spent == 0 { fe0.ap_max } else { fe0.ap });
+        let fe0_free = fe0.is_turn_done == 0
+            && !fe0.is_stunned()
+            && !fe0.is_rooted()
+            && zoc_count_at(b, fe0.tile, fe0.side) == 0;
+        let in_contest = (2..=3).contains(&d_fe0) || (d_fe0 == 4 && fe0_free && fe0_ap >= 7);
+        if !in_contest {
+            continue;
+        }
+        n_contesters += 1;
+        let fe0_reach_steps = ((fe0_ap / 2) as i32).clamp(2, 4);
+        if fe0_free && (fe0.wait_spent == 0 || fe0.effective_initiative() >= my_init - 2.0) && d_fe0 <= fe0_reach_steps {
+            has_imminent_contester = true;
+        }
+    }
+    if n_contesters == 0 {
+        return (false, false);
+    }
+
+    let (sw_ap, sw_fat) = shieldwall_costs(b, uid);
+    let pri = AttackProfile::primary_of(a);
+    let ap_left = a.ap - mv_ap;
+    let will_sw = (a.skills & SK_SHIELDWALL) != 0
+        && (a.effects & EFF_SHIELDWALL) == 0
+        && ap_left >= sw_ap
+        && a.can_afford_skill_fat(mv_fat + sw_fat);
+    let sw_mdef_b: i32 = if will_sw { a.sh_mdef.max(15) as i32 } else { 0 };
+    let my_rdef_t: i32 = a.effective_rdef(0) + if will_sw { a.sh_rdef.max(15) as i32 } else { 0 };
+    let hp_rem = (a.hp.max(1)) as f32;
+
+    let mut n_other_allies = 0usize;
+    let mut n_unacted_allies = 0usize;
+    for j in 0..b.n_actors {
+        if j == uid {
+            continue;
+        }
+        let al = &b.actors[j];
+        if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.morale != MORALE_FLEEING {
+            n_other_allies += 1;
+            if al.is_turn_done == 0 {
+                n_unacted_allies += 1;
+            }
+        }
+    }
+
+    let mut est_rushers = 0i32;
+    for &fi in foes {
+        let fe = &b.actors[fi];
+        if !fe.alive()
+            || fe.non_combatant()
+            || fe.tile < 0
+            || fe.morale == MORALE_FLEEING
+            || fe.is_ranged()
+            || fe.is_stunned()
+            || fe.is_rooted()
+            || fe.is_turn_done != 0
+            || zoc_count_at(b, fe.tile, fe.side) > 0
+        {
+            continue;
+        }
+        let fe_ap = fe.ap.max(if b.round == 1 && fe.wait_spent == 0 { fe.ap_max } else { fe.ap });
+        let d_fe = b.map.tile_dist(t, fe.tile);
+        if fe_ap >= (((d_fe - 1).max(0)) * 2) as i16 {
+            est_rushers += 1;
+        }
+    }
+    let est_surr_pen = if (a.perks & PERK_UNDERDOG) != 0 {
+        0
+    } else {
+        (est_rushers.min(3) - 1).max(0) * 5
+    };
+
+    let mut exp_hp_loss = 0.0f32;
+    let mut exp_arm_loss = 0.0f32;
+    let mut peak_hit_hazard = 0.0f32;
+    let mut melee_threats: [(f32, f32, f32, f32); 3] = [(0.0, 0.0, 0.0, 0.0); 3];
+    let r_share = if n_other_allies >= 3 { 0.45f32 } else { 0.75f32 };
+    for &fi in foes {
+        let fe = &b.actors[fi];
+        if !fe.alive() || fe.non_combatant() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_stunned() {
+            continue;
+        }
+        if fe.is_turn_done != 0 && (fe.effective_initiative() <= my_init || n_unacted_allies >= 2) {
+            continue;
+        }
+        let fe_ap = if fe.is_turn_done == 0 {
+            fe.ap.max(if b.round == 1 && fe.wait_spent == 0 { fe.ap_max } else { fe.ap })
+        } else {
+            fe.ap_max
+        };
+        let fe_pri = AttackProfile::primary_of(fe);
+        let fe_lvl = b.map.levels[fe.tile as usize] as i32;
+        let d_fe = b.map.tile_dist(t, fe.tile);
+        if !fe.is_ranged() {
+            if fe.disarm_turns > 0 {
+                continue;
+            }
+            let (_, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+            let steps_to_rng = (d_fe - fe_max_r).max(0);
+            if steps_to_rng > 0 && (fe.is_rooted() || zoc_count_at(b, fe.tile, fe.side) > 0) {
+                continue;
+            }
+            let rem_ap = fe_ap - (steps_to_rng * 2) as i16;
+            let raw_swings = if rem_ap >= fe_pri.ap_cost * 2 && fe_pri.ap_cost <= 4 {
+                1.55f32
+            } else if rem_ap >= fe_pri.ap_cost {
+                1.0f32
+            } else if fe_ap >= (((d_fe - 1).max(0)) * 2) as i16 {
+                0.35f32
+            } else {
+                0.0f32
+            };
+            if raw_swings > 0.0 {
+                let lvl_shift = ((fe_lvl - t_lvl).clamp(-1, 1) - (fe_lvl - cur_lvl).clamp(-1, 1)) * 10;
+                let adj_hc = (calc_hitchance(b, fi, uid, &fe_pri) + lvl_shift + est_surr_pen - sw_mdef_b).clamp(5, 95);
+                let p_hit = (adj_hc as f32) * 0.01;
+                let (fe_ehp, fe_earm) = expected_damage_against(b, fi, uid, &fe_pri);
+                let w = if fe.is_turn_done == 0 { 1.0f32 } else { 0.20f32 };
+                let foe_hp = w * raw_swings * p_hit * fe_ehp;
+                let foe_arm = w * raw_swings * p_hit * fe_earm;
+                let foe_haz = w * p_hit * (fe_ehp / hp_rem);
+                let sev = foe_hp + foe_arm * 0.22;
+                // Keep only the top 3 melee threats able to physically crowd the crest's forward arc.
+                if sev > melee_threats[2].0 {
+                    melee_threats[2] = (sev, foe_hp, foe_arm, foe_haz);
+                    if melee_threats[2].0 > melee_threats[1].0 {
+                        melee_threats.swap(1, 2);
+                    }
+                    if melee_threats[1].0 > melee_threats[0].0 {
+                        melee_threats.swap(0, 1);
+                    }
+                }
+            }
+        } else if !is_ranged_ammo_depleted(fe) && zoc_count_at(b, fe.tile, fe.side) == 0 {
+            if d_fe <= (fe_pri.max_r as i32) + (fe_lvl - t_lvl).max(0) + 2 {
+                let dist_pen = ((d_fe - 2).max(0)) * 2;
+                let up_pen = if t_lvl > fe_lvl { 10 } else { 0 };
+                let r_hc = (fe.effective_rsk() + fe_pri.hit_bonus - dist_pen - up_pen - my_rdef_t).clamp(5, 95);
+                let p_rh = (r_hc as f32) * 0.01;
+                let (r_ehp, r_earm) = expected_damage_against(b, fi, uid, &fe_pri);
+                let w = (if fe.is_turn_done == 0 { 0.65f32 } else { 0.20f32 }) * r_share;
+                exp_hp_loss += w * p_rh * r_ehp;
+                exp_arm_loss += w * p_rh * r_earm;
+                peak_hit_hazard = peak_hit_hazard.max(w * p_rh * (r_ehp / hp_rem));
+            }
+        }
+    }
+    for &(_, foe_hp, foe_arm, foe_haz) in &melee_threats {
+        exp_hp_loss += foe_hp;
+        exp_arm_loss += foe_arm;
+        peak_hit_hazard = peak_hit_hazard.max(foe_haz);
+    }
+
+    let danger_frac = exp_hp_loss / hp_rem;
+    let eff_hazard = danger_frac.max(peak_hit_hazard * 0.92);
+    let p_collapse = (eff_hazard * eff_hazard * (0.85 + 0.75 * eff_hazard)).clamp(0.0, 1.0);
+    let exhaust_pen = if a.uses_fatigue() && (a.fat_max - a.fat - mv_fat) < pri.fat_cost + 8 {
+        exp_hp_loss * 0.45 + p_collapse * 25.0
+    } else {
+        0.0
+    };
+    let ev_cost = p_collapse * 125.0 + exp_hp_loss * 0.55 + exp_arm_loss * 0.12 + exhaust_pen;
+    let ev_gain = 34.0 + if will_sw { 10.0 } else { 0.0 } + (n_contesters.min(3) as f32) * 6.0;
+    let ok = ev_cost <= ev_gain;
+    (ok, ok && has_imminent_contester)
+}
+
+/// Side-symmetric pure-EV check for whether an unengaged shielded frontliner can seize a reachable
+/// forward contested high-ground crest in Rounds 1-2 (either `dz == 0` pre-contact crest or `dz >= 1`
+/// hill-top strictly above all adjacent melee foes), without hard `dz <= 2` or HP%/MDef cutoffs.
+pub fn can_seize_imminent_contested_crest_ev_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    foes: &[usize],
+    n_active_foes: usize,
+    require_imminent_contester: bool,
+) -> bool {
+    if uid >= b.n_actors || b.round > 2 {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if !a.alive()
+        || a.non_combatant()
+        || a.tile < 0
+        || !a.has_shield()
+        || a.is_ranged()
+        || a.is_chief()
+        || a.is_summon()
+        || a.is_rooted()
+        || a.ap < 3
+    {
+        return false;
+    }
+    let side = a.side;
+    if zoc_count_at(b, a.tile, side) != 0 {
+        return false;
+    }
+    if (a.effects & (EFF_SPEARWALL | EFF_SHIELDWALL | EFF_RIPOSTE | EFF_INDOMITABLE)) != 0 {
+        return false;
+    }
+    let (anc_t, anc_cnt, _) = super::threat::melee_formation_anchor_tile(b, uid, side);
+    let cur_anc_d = if anc_t >= 0 { b.map.tile_dist(a.tile, anc_t) } else { 0 };
+    let cur_lvl = b.map.levels[a.tile as usize] as i32;
+    let my_init = a.effective_initiative();
+    let pri = AttackProfile::primary_of(a);
+    let rg = compute_reachable(b, uid, a.ap);
+
+    for ri in 0..rg.n_reach {
+        let t = rg.reachable[ri];
+        if t == a.tile {
+            continue;
+        }
+        let tu = t as usize;
+        let t_lvl = b.map.levels[tu] as i32;
+        if t_lvl <= cur_lvl {
+            continue;
+        }
+        if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[tu] > 0 {
+            continue;
+        }
+        if crate::policy::is_allied_active_spearwall_killzone_hex(b, uid, t, foes)
+            || crate::policy::is_pre_spearwall_forward_screen_hex(b, uid, t, foes)
+        {
+            continue;
+        }
+        if anc_cnt >= 2 && anc_t >= 0 && b.map.tile_dist(t, anc_t) > 4 && b.map.tile_dist(t, anc_t) > cur_anc_d {
+            continue;
+        }
+        let mv_ap = rg.best_ap[tu];
+        let mv_fat = rg.best_fat[tu];
+        let ap_left = a.ap - mv_ap;
+        let dz = zoc_count_at(b, t, side);
+        if dz == 0 {
+            let (ok_any, ok_imm) = eval_precontact_contested_crest_tile_ev_rs(b, uid, t, mv_ap, mv_fat, foes);
+            if ok_any && (!require_imminent_contester || ok_imm) {
+                return true;
+            }
+        } else {
+            let mut n_lower_adj = 0i32;
+            let mut any_eq_or_higher_adj = false;
+            for d0 in 0..6 {
+                let nb = b.map.neighbors[tu][d0];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] as i32 - t_lvl).abs() <= 1 {
+                    let eu = b.occ_actor[nb as usize] as usize;
+                    let ea = &b.actors[eu];
+                    if ea.alive()
+                        && !ea.non_combatant()
+                        && ea.side != side
+                        && ea.morale != MORALE_FLEEING
+                        && !ea.is_ranged()
+                        && ea.has_zoc()
+                    {
+                        if t_lvl > b.map.levels[nb as usize] as i32 {
+                            n_lower_adj += 1;
+                        } else {
+                            any_eq_or_higher_adj = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if n_lower_adj == 0 || any_eq_or_higher_adj {
+                continue;
+            }
+            if require_imminent_contester {
+                let imm = foes.iter().any(|&fi0| {
+                    let fe0 = &b.actors[fi0];
+                    if !fe0.alive() || fe0.non_combatant() || fe0.tile < 0 || fe0.morale == MORALE_FLEEING || fe0.is_ranged() {
+                        return false;
+                    }
+                    let d0 = b.map.tile_dist(t, fe0.tile);
+                    d0 == 1
+                        || (fe0.is_turn_done == 0
+                            && (fe0.wait_spent == 0 || fe0.effective_initiative() >= my_init - 2.0)
+                            && d0 <= 4)
+                });
+                if !imm {
+                    continue;
+                }
+            }
+            let (pri_ap_t, pri_fat_t) = pri.cost_after_move(a, rg.best_steps[tu]);
+            let can_strike_t = !pri.is_ranged
+                && a.disarm_turns == 0
+                && ap_left >= pri_ap_t
+                && a.can_afford_skill_fat(mv_fat + pri_fat_t)
+                && 1 >= pri.min_r
+                && 1 <= pri.max_r;
+            let tr = eval_zoc_entry_trade_ev_rs(b, uid, t, dz, ap_left, mv_fat, None, can_strike_t, foes, n_active_foes);
+            if !tr.veto && tr.net_ev >= 0.0 {
+                return true;
+            }
+        }
+    }
+    false
 }

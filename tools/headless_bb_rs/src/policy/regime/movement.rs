@@ -561,6 +561,7 @@ pub(super) fn try_movement(
                 let mut kb_dislodge_ally_m = false;
                 let mut adj_soft_or_wounded = 0i32;
                 let mut adj_lower_melee_foe = false;
+                let mut adj_eq_or_higher_melee_foe = false;
                 for d in 0..6 {
                     let nb = b.map.neighbors[tu][d];
                     if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
@@ -570,9 +571,12 @@ pub(super) fn try_movement(
                             if !ea.is_ranged()
                                 && ea.morale != MORALE_FLEEING
                                 && (b.map.levels[tu] - b.map.levels[nb as usize]).abs() <= 1
-                                && b.map.levels[tu] > b.map.levels[nb as usize]
                             {
-                                adj_lower_melee_foe = true;
+                                if b.map.levels[tu] > b.map.levels[nb as usize] {
+                                    adj_lower_melee_foe = true;
+                                } else if ea.has_zoc() {
+                                    adj_eq_or_higher_melee_foe = true;
+                                }
                             }
                             if n_active_foes > 0 && ea.morale == MORALE_FLEEING {
                                 continue;
@@ -968,27 +972,32 @@ pub(super) fn try_movement(
                 }
                 let lvl_b = (b.map.levels[tu] as f32) * if rear_hill_out_of_reach && !can_hit_after && nm > ideal { 2.0 } else if rear_hill_out_of_reach { 8.0 } else { 13.0 };
                 let t_lvl_m = b.map.levels[tu] as i32;
-                let is_precontact_contested_crest_m = is_main_shield_tank_m
+                let all_adj_melee_lower_m = dz_melee >= 1 && adj_lower_melee_foe && !adj_eq_or_higher_melee_foe;
+                let is_precontact_contested_crest_m = a.has_shield()
+                    && !a.is_ranged()
+                    && !a.is_chief()
+                    && !a.is_summon()
                     && b.round <= 2
                     && my_zoc == 0
                     && dz_tot == 0
                     && t_lvl_m > cur_lvl
-                    && foes.iter().any(|&fi0| {
-                        let fe0 = &b.actors[fi0];
-                        fe0.alive()
-                            && fe0.tile >= 0
-                            && fe0.morale != MORALE_FLEEING
-                            && !fe0.is_ranged()
-                            && t_lvl_m > b.map.levels[fe0.tile as usize] as i32
-                            && (2..=3).contains(&b.map.tile_dist(t, fe0.tile))
-                            && b.map.tile_dist(t, fe0.tile) < b.map.tile_dist(a.tile, fe0.tile)
-                    });
-                let contested_tank_hg_b = if is_main_shield_tank_m
+                    && crate::policy::eval_precontact_contested_crest_tile_ev_rs(
+                        b,
+                        uid,
+                        t,
+                        rg.best_ap[tu],
+                        rg.best_fat[tu],
+                        foes,
+                    ).0;
+                let contested_tank_hg_b = if a.has_shield()
+                    && !a.is_ranged()
+                    && !a.is_chief()
                     && t_lvl_m > cur_lvl
-                    && (1..=2).contains(&dz_melee)
+                    && dz_melee >= 1
                     && adj_lower_melee_foe
+                    && (all_adj_melee_lower_m || (is_main_shield_tank_m && dz_melee <= 2))
                 {
-                    40.0
+                    40.0 + if (a.perks & PERK_UNDERDOG) != 0 && dz_melee >= 3 { 8.0 } else { 0.0 }
                 } else if is_precontact_contested_crest_m {
                     34.0
                 } else {
@@ -1000,7 +1009,9 @@ pub(super) fn try_movement(
                     0.0
                 };
                 let hit_b = if can_hit_after { if is_aggro { 38.0 } else { 32.0 } } else { 0.0 };
-                let zoc_pen = if a.has_shield() {
+                let zoc_pen = if a.has_shield() && (a.perks & PERK_UNDERDOG) != 0 && all_adj_melee_lower_m {
+                    (dz_melee as f32) * 1.0
+                } else if a.has_shield() {
                     (dz_melee as f32) * 3.0
                 } else if is_aggro {
                     (dz_melee as f32) * 7.5
