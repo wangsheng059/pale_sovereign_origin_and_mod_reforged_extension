@@ -415,12 +415,19 @@ pub(super) fn try_rescues_and_oath_skills(
                     {
                         let t_me = a.tile;
                         let t_al = al.tile;
+                        let u_pre_zoc = zoc_count_at(b, t_me, side);
+                        let al_pre_zoc = zoc_count_at(b, t_al, side);
                         b.actors[uid].ap -= rot_ap_s;
                         b.actors[uid].spend_skill_fat(rot_fat_s);
                         b.actors[uid].used_skill = 1;
                         b.actors[uid].last_rot_partner_uid = au as i16;
                         b.actors[uid].tile = t_al;
                         b.actors[au].tile = t_me;
+                        if al_pre_zoc >= 1 && u_pre_zoc == 0 {
+                            b.actors[au].rot_rescued_round = b.round;
+                        } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
+                            b.actors[uid].rot_rescued_round = b.round;
+                        }
                         b.occ_actor[t_al as usize] = uid as i16;
                         b.occ_actor[t_me as usize] = au as i16;
                         b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -465,12 +472,19 @@ pub(super) fn try_rescues_and_oath_skills(
                 {
                     let t_me = a.tile;
                     let t_al = al.tile;
+                    let u_pre_zoc = zoc_count_at(b, t_me, side);
+                    let al_pre_zoc = zoc_count_at(b, t_al, side);
                     b.actors[uid].ap -= rot_ap_s;
                     b.actors[uid].spend_skill_fat(rot_fat_s);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].last_rot_partner_uid = au as i16;
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
+                    if al_pre_zoc >= 1 && u_pre_zoc == 0 {
+                        b.actors[au].rot_rescued_round = b.round;
+                    } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
+                        b.actors[uid].rot_rescued_round = b.round;
+                    }
                     b.occ_actor[t_al as usize] = uid as i16;
                     b.occ_actor[t_me as usize] = au as i16;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;

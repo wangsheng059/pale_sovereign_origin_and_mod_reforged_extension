@@ -1397,6 +1397,11 @@ fn parse_live_public_value_inner(
             if av.get("pounceSpent").and_then(Value::as_bool) == Some(true) {
                 a.pounce_used_round = state.round;
             }
+            if av.get("rotResc").and_then(Value::as_bool) == Some(true)
+                || av.get("rotRescR").and_then(Value::as_u64) == Some(state.round as u64)
+            {
+                a.rot_rescued_round = state.round;
+            }
             if av.get("hasEnG").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_EN_GARDE; }
             // New clients send the granted status separately from a permanent Rebuke perk.
             a.en_garde_rebuke = av.get("egReb").and_then(Value::as_bool).unwrap_or_else(||

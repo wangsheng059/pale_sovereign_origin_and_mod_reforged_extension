@@ -1687,7 +1687,30 @@ pub(super) fn add_movement_actions(
                     }
                     m_near >= 2
                 };
-                if !banner_flank_drift && !ban_flk_redundant && !r1_defer_front_flk && flank_sc > 12.0 {
+                let flk_ev_veto = !standing_in_fire
+                    && my_zoc == 0
+                    && dz >= 1
+                    && {
+                        let can_hit_flk = !a.is_ranged()
+                            && a.disarm_turns == 0
+                            && ap_left >= pri.ap_cost
+                            && a.can_afford_skill_fat(rg.best_fat[tu] + pri.fat_cost)
+                            && foes.iter().any(|&fi_f| {
+                                let fe_f = &b.actors[fi_f];
+                                fe_f.alive()
+                                    && fe_f.morale != MORALE_FLEEING
+                                    && {
+                                        let df_f = b.map.tile_dist(t, fe_f.tile);
+                                        df_f >= pri.min_r
+                                            && df_f <= pri.max_r
+                                            && (b.map.levels[tu] - b.map.levels[fe_f.tile as usize]).abs() <= 1
+                                    }
+                            });
+                        crate::policy::eval_zoc_entry_trade_ev_rs(
+                            b, uid, t, dz, ap_left, rg.best_fat[tu], None, can_hit_flk, foes, n_active_foes,
+                        ).veto
+                    };
+                if !banner_flank_drift && !ban_flk_redundant && !r1_defer_front_flk && !flk_ev_veto && flank_sc > 12.0 {
                     flk_items.push((flank_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                 }
             }
@@ -1731,7 +1754,30 @@ pub(super) fn add_movement_actions(
                             - fire_pen_w
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 8.0 }
                             - (rg.best_ap[tu] as f32) * 0.6;
-                        if wrap_sc > 12.0 && !flk_items.iter().any(|&(_, ft)| ft == t) {
+                        let wrap_ev_veto = !standing_in_fire
+                            && my_zoc == 0
+                            && dz >= 1
+                            && {
+                                let can_hit_wrap = !a.is_ranged()
+                                    && a.disarm_turns == 0
+                                    && ap_left >= pri.ap_cost
+                                    && a.can_afford_skill_fat(rg.best_fat[tu] + pri.fat_cost)
+                                    && foes.iter().any(|&fi_w| {
+                                        let fe_w = &b.actors[fi_w];
+                                        fe_w.alive()
+                                            && fe_w.morale != MORALE_FLEEING
+                                            && {
+                                                let df_w = b.map.tile_dist(t, fe_w.tile);
+                                                df_w >= pri.min_r
+                                                    && df_w <= pri.max_r
+                                                    && (b.map.levels[tu] - b.map.levels[fe_w.tile as usize]).abs() <= 1
+                                            }
+                                    });
+                                crate::policy::eval_zoc_entry_trade_ev_rs(
+                                    b, uid, t, dz, ap_left, rg.best_fat[tu], None, can_hit_wrap, foes, n_active_foes,
+                                ).veto
+                            };
+                        if !wrap_ev_veto && wrap_sc > 12.0 && !flk_items.iter().any(|&(_, ft)| ft == t) {
                             flk_items.push((wrap_sc - ally_corpse_tiebreak(b.corpse_tile[tu]), t));
                         }
                     }
@@ -2065,6 +2111,17 @@ pub(super) fn add_movement_actions(
                         if pre_spw_screen_t && !is_imm_lethal_sa() {
                             continue;
                         }
+                        let sa_ev_adj = if !pri.is_ranged && my_zoc == 0 && dz >= 1 && !standing_in_fire {
+                            let tr_sa = crate::policy::eval_zoc_entry_trade_ev_rs(
+                                b, uid, t, dz, ap_left, mv_fat, Some(fi), true, foes, n_active_foes,
+                            );
+                            if tr_sa.veto {
+                                continue;
+                            }
+                            (tr_sa.net_ev * 0.18).clamp(-22.0, 10.0)
+                        } else {
+                            0.0
+                        };
                         if !pri.is_ranged
                             && dz >= 1
                             && crate::policy::is_spearwall_funnel_prey(b, uid, fi, foes)
@@ -2293,6 +2350,7 @@ pub(super) fn add_movement_actions(
                             + aoe_dodge_b
                             + ban_sa_d
                             + supertank_press_sa_d
+                            + sa_ev_adj
                             + (1.0 - fe.hp_pct()) * 35.0
                             + if pri.is_ranged && (t_has_adj_eng_ally || cur_clear_cnt_c == 0) {
                                 ((t_lvl - b.map.levels[fe.tile as usize]).max(0) as f32) * 6.0
@@ -2366,7 +2424,13 @@ pub(super) fn add_movement_actions(
             // never triggered merely by friendly necromancers or non-raising undead foes.
             if !pre_spw_screen_t && !a.is_ranged() && !a.is_chief() && (a.has_shield() || dz <= 2) {
                 let cf = b.corpse_tile[tu];
-                if n_active_foes > 0 && enemy_corpse_threat(cf) {
+                let corpse_ev_veto = !standing_in_fire
+                    && my_zoc == 0
+                    && dz >= 1
+                    && crate::policy::eval_zoc_entry_trade_ev_rs(
+                        b, uid, t, dz, ap_left, mv_fat, None, false, foes, n_active_foes,
+                    ).veto;
+                if n_active_foes > 0 && enemy_corpse_threat(cf) && !corpse_ev_veto {
                     let sc_oc = if (cf & (CORPSE_SELF_RES | CORPSE_HIGH_WEP)) == (CORPSE_SELF_RES | CORPSE_HIGH_WEP) {
                         65.0
                     } else if (cf & CORPSE_SELF_RES) != 0 {
@@ -2537,6 +2601,26 @@ pub(super) fn add_movement_actions(
                         {
                             continue;
                         }
+                        let eng_ev_adj = if my_zoc == 0 && dz >= 1 && !standing_in_fire {
+                            let tr_eng = crate::policy::eval_zoc_entry_trade_ev_rs(
+                                b,
+                                uid,
+                                t,
+                                dz,
+                                ap_left,
+                                mv_fat,
+                                if can_strike_fe_pri { Some(fi) } else { None },
+                                can_strike_now,
+                                foes,
+                                n_active_foes,
+                            );
+                            if tr_eng.veto {
+                                continue;
+                            }
+                            (tr_eng.net_ev * 0.18).clamp(-22.0, 10.0)
+                        } else {
+                            0.0
+                        };
                         let mut supertank_max_hc = 0i32;
                         let supertank_pin_b = if is_super_tank_c && dz >= 2 {
                             let surr_b = if (a.perks & PERK_UNDERDOG) != 0 { 0 } else { (dz - 1).max(0) * 5 };
@@ -2795,6 +2879,7 @@ pub(super) fn add_movement_actions(
                             + supertank_press_eng_d
                             + lw_eng_d
                             + ban_eng_d
+                            + eng_ev_adj
                             - uphill_eng_pen
                             - cede_hill_eng_pen
                             - descent_eng_pen
@@ -2939,7 +3024,28 @@ pub(super) fn add_movement_actions(
                         && a.tile >= 0
                         && b.fire_tile_turns[a.tile as usize] > 0
                         && b.fire_tile_turns[t as usize] == 0;
-                    if fire_escape_r || (!is_prev_turn_tile && ret_cohesion_ok && (low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure)) {
+                    let rescued_now_r = a.rot_rescued_round != 0 && a.rot_rescued_round == b.round;
+                    let post_rescue_stepback_b = if !a.is_ranged()
+                        && !a.is_chief()
+                        && !a.is_summon()
+                        && my_zoc == 0
+                        && (rescued_now_r || a.hp_pct() <= 0.62)
+                    {
+                        let cur_th = crate::policy::estimate_post_swap_incoming_threat_rs(
+                            b, uid, a.tile, usize::MAX, -1, foes,
+                        ).0;
+                        if rescued_now_r || cur_th >= (a.hp as f32) * 0.40 {
+                            let dst_th = crate::policy::estimate_post_swap_incoming_threat_rs(
+                                b, uid, t, usize::MAX, -1, foes,
+                            ).0;
+                            if dst_th < cur_th * 0.60 - 2.0 { 28.0 } else { 0.0 }
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        0.0
+                    };
+                    if fire_escape_r || post_rescue_stepback_b > 0.0 || (!is_prev_turn_tile && ret_cohesion_ok && (low_hp_kite || healthy_melee_kite || hg_regroup || choke_or_lure)) {
                         let fire_pen_r = if (a.effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[t as usize] > 0 { 18.0 } else { 0.0 };
                         let ranged_ret_b = if a.is_ranged() && ranged_threat_kite {
                             (cur_rng_threat_w - dst_rng_threat_w).max(0.0)
@@ -2953,6 +3059,7 @@ pub(super) fn add_movement_actions(
                             0.0
                         };
                         let sc = (if fire_escape_r { 26.0 } else { 0.0 })
+                            + post_rescue_stepback_b
                             + (if exact_uphill_bait { 28.0 } else { 0.0 })
                             + ranged_ret_b
                             + (if hg_regroup { 24.0 + ((nm - min_foe_d) as f32) * 6.0 } else { 0.0 })
@@ -2972,9 +3079,25 @@ pub(super) fn add_movement_actions(
                 && !standing_in_fire
                 && (empty_hill_trap_t
                     || (dz_uphill_melee_t >= 1 && (ap_left < sw_ap_c || (!a.has_shield() && ap_left < pri_ap_t))));
+            let scr_ev_veto = !standing_in_fire
+                && my_zoc == 0
+                && dz >= 1
+                && crate::policy::eval_zoc_entry_trade_ev_rs(
+                    b,
+                    uid,
+                    t,
+                    dz,
+                    ap_left,
+                    mv_fat,
+                    None,
+                    ap_left >= pri_ap_t && a.can_afford_skill_fat(mv_fat + pri_fat_t),
+                    foes,
+                    n_active_foes,
+                ).veto;
             if !is_prev_turn_tile
                 && !pre_spw_screen_t
                 && !scr_uphill_blocked
+                && !scr_ev_veto
                 && !a.is_ranged()
                 && dz <= 1
                 && !(holding_hg_c && (t_lvl as i32) <= min_ally_lvl_c)
@@ -3149,6 +3272,28 @@ pub(super) fn add_movement_actions(
                     }
                     let mv_ap = rg.best_ap[tu];
                     let ap_left = a.ap - mv_ap;
+                    if dz >= 1 && !standing_in_fire {
+                        let can_strike_ch = !a.is_ranged()
+                            && a.disarm_turns == 0
+                            && ap_left >= pri.ap_cost
+                            && a.can_afford_skill_fat(rg.best_fat[tu] + pri.fat_cost)
+                            && dst_chase_d >= pri.min_r
+                            && dst_chase_d <= pri.max_r;
+                        if crate::policy::eval_zoc_entry_trade_ev_rs(
+                            b,
+                            uid,
+                            t,
+                            dz,
+                            ap_left,
+                            rg.best_fat[tu],
+                            if can_strike_ch && near_fi >= 0 { Some(near_fi as usize) } else { None },
+                            can_strike_ch,
+                            foes,
+                            n_active_foes,
+                        ).veto {
+                            continue;
+                        }
+                    }
                     let sc_ch = if a.is_ranged() {
                         (gain_d.max(0) as f32) * 14.0
                             + if rng_gains_shot {
@@ -3531,6 +3676,22 @@ pub(super) fn add_movement_actions(
             }
             let dz = zoc_count_at(b, t, side);
             if dz > max_dz {
+                continue;
+            }
+            if dz >= 1
+                && crate::policy::eval_zoc_entry_trade_ev_rs(
+                    b,
+                    uid,
+                    t,
+                    dz,
+                    a.ap - rg.best_ap[tu],
+                    rg.best_fat[tu],
+                    None,
+                    false,
+                    foes,
+                    n_active_foes,
+                ).veto
+            {
                 continue;
             }
             let mut nm = 99i32;

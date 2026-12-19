@@ -26,7 +26,7 @@
         WeaponType = { Axe = 1, Cleaver = 2, Dagger = 3, Flail = 4, Hammer = 5, Mace = 6, Spear = 7, Sword = 8, Bow = 9, Crossbow = 10, Firearm = 11, Musical = 12 },
         AmmoType = { Arrows = 1, Bolts = 2, Powder = 3 }
     },
-    MoraleState = { Fleeing = 0, Breaking = 1, Wavering = 2, Steady = 3, Confident = 4 },
+    MoraleState = { Fleeing = 0, Breaking = 1, Wavering = 2, Steady = 3, Confident = 4, Ignore = 5 },
     Movement = { AutoEndTurnBelowAP = 2 },
     AI = { Behavior = { ID = { BGP_Frontline = 99 }, Score = { Zero = 0 }, ZoneOfControlAPPenalty = 0 } }
 };
@@ -478,7 +478,13 @@ local function makeActor(id, fac, x, y) {
         getVision = function() { return this.Vision; },
         getRegularDamageAverage = function() { return (this.DamageRegularMin + this.DamageRegularMax) * 0.5; }
     };
-    local flags = { undead = false, beast = false, has = function(k) { return (k in this) ? this[k] : false; } };
+    local flags = {
+        undead = false,
+        beast = false,
+        has = function(k) { return (k in this) ? (this[k] != false && this[k] != null) : false; },
+        set = function(k, v) { this[k] <- v; },
+        getAsInt = function(k) { return (k in this) ? this[k].tointeger() : 0; }
+    };
     local items = {
         mainhand = null,
         getItemAtSlot = function(slot) { return slot == ::Const.ItemSlot.Mainhand ? this.mainhand : null; },
@@ -1851,4 +1857,63 @@ assert(holdT == null);
     assert(front.m.Mode != "rotate_rescue" || front.m.TargetTile.ID != mid12.getTile().ID);
 })();
 
-print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10-12 Block 0 + Noble Mirror Hotfix Squirrel suite\n");
+// ============================================================================
+// Part 13: Zero-Benefit Rally Guard & Pure-EV ZoC Entry (No Hard HP/Armor Cutoff)
+// ============================================================================
+(function() {
+    resetGrid();
+    mockRound = 1;
+    // 13a: Load hooks_attacks_and_support.nut helper directly or test F.hasRallyBeneficiaryInRange
+    local hookTxt = readFileText("rules/perks/mod_bg_unique_perks/autopilot/hooks_attacks_and_support.nut");
+    assert(hookTxt.find("hasRallyBeneficiaryInRange") != null);
+    local atomicTxt = readFileText("rules/perks/mod_bg_unique_perks/autopilot/frontline_planb_atomic_eval.nut");
+    assert(atomicTxt.find("rally_zero_benefit") != null);
+    assert(atomicTxt.find("step_negative_ev_zoc_trade") != null);
+    assert(atomicTxt.find("move_negative_ev_zoc_trade") != null);
+    local execTxt = readFileText("rules/perks/mod_bg_unique_perks/autopilot/frontline_exec_modes.nut");
+    assert(execTxt.find("bgp_rot_rescued_round") != null);
+    local serTxt = readFileText("rules/perks/mod_bg_unique_perks/autopilot/planb_actor_serializer.nut");
+    assert(serTxt.find("rotResc") != null);
+
+    // 13b: Runtime check of F.evaluateZoCEntryTradeEV (wounded low-MDef vs high-MDef Nimble vs lethal finish)
+    local origCompDmg = F.computeSkillExpectedDamage;
+    local origCheapest = F.cheapestMeleeSkill;
+    local origPri = F.primaryRolloutSkill;
+
+    local sgt = makeActor(1301, 1, 12, 12);
+    sgt.hasShFlag = false; sgt.hp = 32; sgt.hpMax = 90; sgt.bArm = 10; sgt.hArm = 10;
+    sgt.props.getMeleeDefense <- @() 28;
+    sgt.props.getMeleeSkill <- @() 75;
+    sgt.flags.set("bgp_rot_rescued_round", mockRound);
+    local rk = makeActor(2301, 2, 14, 12);
+    rk.hp = 130; rk.hpMax = 130; rk.bArm = 260; rk.hArm = 240;
+    rk.props.getMeleeSkill <- @() 85;
+    rk.props.getMeleeDefense <- @() 15;
+    local myAtk = makeSkill("actives.hammer", 4, 12, 1, false, true);
+    local rkAtk = makeSkill("actives.slash", 4, 12, 1, false, true);
+    rkAtk.getHitchance <- @(t) (t.getID() == 1301) ? 62 : 10;
+    F.primaryRolloutSkill <- @(a) myAtk;
+    F.cheapestMeleeSkill <- @(a, inc = false) (a.getID() == 2301) ? rkAtk : myAtk;
+    F.computeSkillExpectedDamage <- function(a, s, t, ot = null) {
+        if (a.getID() == 2301) return { Hit = (t.getID() == 1301 ? 62 : 10), OnHitRawHP = 34.0, OnHitArm = 28.0 };
+        return { Hit = 60, OnHitRawHP = 18.0, OnHitArm = 28.0 };
+    };
+    local dest13 = getMockTile(13, 12);
+    local info13 = { Enemies = [rk], Brothers = [sgt, makeActor(1302, 1, 10, 12), makeActor(1303, 1, 10, 13), makeActor(1304, 1, 10, 14)] };
+    local evSgt = F.evaluateZoCEntryTradeEV(sgt, dest13, rk, myAtk, false, 2, 4, info13);
+    assert(evSgt.Allow == false);
+
+    // High-MDef Nimble duelist (38/80 HP, 20 armor, 65 MDef, 10% enemy hit chance) MUST be allowed!
+    local sm = makeActor(1309, 1, 12, 12);
+    sm.hasShFlag = false; sm.hp = 38; sm.hpMax = 80; sm.bArm = 20; sm.hArm = 20;
+    sm.props.getMeleeDefense <- @() 65;
+    sm.props.getMeleeSkill <- @() 90;
+    local evSm = F.evaluateZoCEntryTradeEV(sm, dest13, rk, myAtk, true, 2, 4, info13);
+    assert(evSm.Allow == true);
+
+    F.computeSkillExpectedDamage <- origCompDmg;
+    F.cheapestMeleeSkill <- origCheapest;
+    F.primaryRolloutSkill <- origPri;
+})();
+
+print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10-13 Block 0 + Noble Mirror Hotfix Squirrel suite\n");

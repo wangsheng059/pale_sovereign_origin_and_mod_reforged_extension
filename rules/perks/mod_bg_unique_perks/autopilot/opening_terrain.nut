@@ -190,6 +190,324 @@ foreach (_k, _v in {
     //   - PRESSURE (win-first): only critically wounded unshielded melee (<= 30% HP) pull back; Shieldbearers NEVER retreat and hold the line!
     //   - FAVORABLE (survival-first): raise unshielded threshold to <= 44% HP (or armor broken <= 25 & HP <= 58%) AND allow critically wounded
     //     unarmored Shieldbearers (<= 35% HP, armor <= 35, free of ZoC) to rotate behind healthy allies when 3+ healthy fighters can finish cleanup!
+    // Pure Expected-Value evaluation for moving a 0-ZoC melee actor into an enemy melee ZoC tile.
+    // Mirrors Rust `eval_zoc_entry_trade_ev_rs`: incorporates enemy hit chance (elevation, surround, Shieldwall),
+    // expected HP/Armor damage, target survival discount `(1 - p_my_kill)`, smooth collapse hazard `pCollapse`,
+    // team surplus multiplier (remains active even in overwhelming mop-up), exhaustion-in-ZoC risk, and
+    // same-round Rotation rescue reversal cost (`bgp_rot_rescued_round`). Zero hard HP/armor cutoffs!
+    function evaluateZoCEntryTradeEV( _actor, _destTile, _optTarget, _optSkill, _canStrikeAfter, _mvAp, _mvFat, _info )
+    {
+        local pass = { Allow = true, NetEV = 0.0, EvGain = 0.0, EvCost = 0.0, ExpHPLoss = 0.0, PCollapse = 0.0 };
+        if (_actor == null || _destTile == null || _info == null || !("Enemies" in _info) || _info.Enemies == null)
+            return pass;
+        if (this.isRangedRole(_actor) || this.isCasterRole(_actor))
+            return pass;
+        local dz = 0;
+        try { dz = _destTile.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()); } catch (eDZ) { dz = 0; }
+        if (dz <= 0)
+            return pass;
+        try {
+            if (_actor.getSkills().hasSkill("effects.uc_deathless")) return pass;
+        } catch (eUD) {}
+        local myTile = null;
+        try { myTile = _actor.getTile(); } catch (eMT) { myTile = null; }
+        local curLvl = myTile != null ? myTile.Level : _destTile.Level;
+        local dstLvl = _destTile.Level;
+        local sks = _actor.getSkills();
+        local hasSh = false;
+        try { hasSh = ::BGP.hasShield(_actor); } catch (eSH) {}
+        local curAp = 9, fatNow = 0, fatMax = 100;
+        try { curAp = _actor.getActionPoints(); } catch (eAP) {}
+        try { fatNow = _actor.getFatigue(); fatMax = _actor.getFatigueMax(); } catch (eFat) {}
+        local apLeft = ::Math.max(0, curAp - _mvAp);
+        local usesFat = true;
+        try { usesFat = this.planBUsesFatigue(_actor.getCurrentProperties()); } catch (eUF) {}
+        local shMDefB = 0;
+        local willSW = false;
+        if (hasSh && sks != null && sks.hasSkill("actives.shieldwall") && !sks.hasSkill("effects.shieldwall") && apLeft >= 4
+            && (!usesFat || fatMax - fatNow - _mvFat >= 20))
+        {
+            willSW = true;
+            shMDefB = 15;
+            try {
+                local shItem = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+                if (shItem != null) shMDefB = ::Math.max(15, shItem.getMeleeDefense());
+            } catch (eShD) {}
+        }
+        local myMDef = 0, myInit = 100.0;
+        try { myMDef = _actor.getCurrentProperties().getMeleeDefense() + shMDefB; } catch (eMD) {}
+        try { myInit = _actor.getInitiative().tofloat(); } catch (eIN) {}
+        local myHP = ::Math.maxf(1.0, _actor.getHitpoints().tofloat());
+        local myBodyArm = 0;
+        try { myBodyArm = _actor.getArmor(::Const.BodyPart.Body); } catch (eBA) {}
+        local myPool = myHP + myBodyArm * 0.5;
+        local hasUnderdog = (sks != null && sks.hasSkill("perk.underdog"));
+        local hasFootwork = (sks != null && sks.hasSkill("actives.footwork"));
+        local mySurrPen = hasUnderdog ? 0 : ::Math.max(0, (dz - 1) * 5);
+
+        local priSk = _optSkill;
+        if (priSk == null)
+            try { priSk = this.primaryRolloutSkill(_actor); } catch (ePS) { priSk = null; }
+        local priAp = 4, priFat = 12;
+        if (priSk != null)
+        {
+            try { priAp = priSk.getActionPointCost(); } catch (ePA) {}
+            try { priFat = priSk.getFatigueCost(); } catch (ePF) {}
+        }
+
+        // 1. Offensive Expected Gain & target survival discount
+        local resolvedTgtID = -1;
+        local targetSurviveProb = 1.0;
+        local evGain = 0.0;
+        if (_canStrikeAfter && priSk != null && !_actor.isDisarmed())
+        {
+            local tgt = _optTarget;
+            if (tgt == null)
+            {
+                local bestSc = -1.0;
+                local minR = 1, maxR = 1;
+                try { minR = priSk.getMinRange(); maxR = priSk.getMaxRange(); } catch (eRng) {}
+                foreach (fe in _info.Enemies)
+                {
+                    if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    local ft = fe.getTile();
+                    if (ft == null) continue;
+                    local dF = _destTile.getDistanceTo(ft);
+                    if (dF >= minR && dF <= maxR && ::Math.abs(dstLvl - ft.Level) <= 1)
+                    {
+                        local scF = (1.0 - fe.getHitpointsPct()) * 30.0 + (fe.isArmedWithRangedWeapon() ? 25.0 : 15.0);
+                        if (scF > bestSc) { bestSc = scF; tgt = fe; }
+                    }
+                }
+            }
+            if (tgt != null && !::MSU.isNull(tgt) && tgt.isAlive())
+            {
+                resolvedTgtID = tgt.getID();
+                local ed = this.computeSkillExpectedDamage(_actor, priSk, tgt, _destTile);
+                local pMyHit = ::Math.maxf(0.05, ::Math.minf(0.95, ed.Hit * 0.01));
+                local mySwings = (priAp > 0 && apLeft >= priAp * 2 && (!usesFat || fatMax - fatNow - _mvFat >= priFat * 2)) ? 1.85 : 1.0;
+                local tHP = ::Math.maxf(1.0, tgt.getHitpoints().tofloat());
+                local pMyKill = 0.0;
+                if (ed.OnHitRawHP >= tHP * 0.96)
+                    pMyKill = mySwings > 1.5 ? (1.0 - (1.0 - pMyHit) * (1.0 - pMyHit)) : pMyHit;
+                else if (mySwings * ed.OnHitRawHP >= tHP * 1.05)
+                    pMyKill = ::Math.minf(0.85, pMyHit * pMyHit * 0.85);
+                else if (ed.OnHitRawHP >= tHP * 0.78)
+                    pMyKill = pMyHit * 0.45;
+                targetSurviveProb = ::Math.maxf(0.0, ::Math.minf(1.0, 1.0 - pMyKill));
+                local unactAdj = 0;
+                local tt = tgt.getTile();
+                if (tt != null)
+                {
+                    for (local d0 = 0; d0 < 6; ++d0)
+                    {
+                        if (!tt.hasNextTile(d0)) continue;
+                        local nb = tt.getNextTile(d0);
+                        if (!nb.IsOccupiedByActor) continue;
+                        local al = nb.getEntity();
+                        if (al != null && !::MSU.isNull(al) && al.isAlive() && al.getID() != _actor.getID()
+                            && al.isAlliedWith(_actor) && !al.isTurnDone())
+                            ++unactAdj;
+                    }
+                }
+                local isArmBrk = false;
+                try { isArmBrk = this.isArmorShredder(_actor); } catch (eAB) {}
+                local tgtTotArm = 0;
+                try { tgtTotArm = tgt.getArmor(::Const.BodyPart.Body) + tgt.getArmor(::Const.BodyPart.Head); } catch (eTA) {}
+                local shredB = (isArmBrk && tgtTotArm >= 180) ? (pMyHit * 10.0) : 0.0;
+                local tThreat = 22.0;
+                try { if (this.isHeavyMeleeThreat(tgt)) tThreat = 36.0; } catch (eHT) {}
+                evGain = mySwings * pMyHit * (ed.OnHitRawHP * 1.25 + ed.OnHitArm * 0.40)
+                    + pMyKill * (48.0 + tThreat * 0.55)
+                    + shredB + unactAdj * 3.5 + 8.0;
+            }
+            else
+            {
+                evGain = hasSh ? (26.0 + (willSW ? 12.0 : 0.0)) : 6.0;
+            }
+        }
+        else
+        {
+            local pinsUnengaged = false, savesBackline = false, unactShare = 0;
+            for (local d0 = 0; d0 < 6; ++d0)
+            {
+                if (!_destTile.hasNextTile(d0)) continue;
+                local nb = _destTile.getNextTile(d0);
+                if (!nb.IsOccupiedByActor || ::Math.abs(nb.Level - dstLvl) > 1) continue;
+                local fe = nb.getEntity();
+                if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isAlliedWith(_actor)
+                    || fe.getMoraleState() == ::Const.MoraleState.Fleeing || fe.isArmedWithRangedWeapon())
+                    continue;
+                local eZoc = 0;
+                try { eZoc = nb.getZoneOfControlCountOtherThan(fe.getAlliedFactions()); } catch (eEZ) {}
+                if (eZoc == 0)
+                {
+                    pinsUnengaged = true;
+                    if ("Brothers" in _info && _info.Brothers != null)
+                    {
+                        foreach (al in _info.Brothers)
+                        {
+                            if (al != null && !::MSU.isNull(al) && al.isAlive() && al.getID() != _actor.getID()
+                                && (this.isRangedRole(al) || this.isCasterRole(al))
+                                && nb.getDistanceTo(al.getTile()) <= 3)
+                            { savesBackline = true; break; }
+                        }
+                    }
+                }
+                for (local d1 = 0; d1 < 6; ++d1)
+                {
+                    if (!nb.hasNextTile(d1)) continue;
+                    local nb2 = nb.getNextTile(d1);
+                    if (!nb2.IsOccupiedByActor) continue;
+                    local al2 = nb2.getEntity();
+                    if (al2 != null && !::MSU.isNull(al2) && al2.isAlive() && al2.getID() != _actor.getID()
+                        && al2.isAlliedWith(_actor) && !al2.isTurnDone())
+                        ++unactShare;
+                }
+            }
+            local basePin = hasSh ? (26.0 + (willSW ? 12.0 : 0.0)) : (savesBackline ? 32.0 : (pinsUnengaged ? 20.0 : 6.0));
+            evGain = basePin + ::Math.min(3, unactShare) * 3.5;
+        }
+
+        // 2. Incoming retaliation expected cost incorporating enemy hit chance & live armor
+        local expHPLoss = 0.0, expArmLoss = 0.0, peakHazard = 0.0;
+        local nActiveFoes = 0;
+        foreach (fe in _info.Enemies)
+        {
+            if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying()
+                || fe.getMoraleState() == ::Const.MoraleState.Fleeing)
+                continue;
+            ++nActiveFoes;
+            if (fe.getCurrentProperties().IsStunned || fe.isDisarmed() || fe.isArmedWithRangedWeapon())
+                continue;
+            local ft = fe.getTile();
+            if (ft == null) continue;
+            local df = _destTile.getDistanceTo(ft);
+            if (df > 2) continue;
+            local dl = ::Math.abs(dstLvl - ft.Level);
+            local eMaxR = 1;
+            try { eMaxR = ::Math.max(1, fe.getIdealRange()); } catch (eER) {}
+            local eSk = this.cheapestMeleeSkill(fe, true);
+            local eApCost = 4;
+            if (eSk != null) try { eApCost = eSk.getActionPointCost(); } catch (eEA) {}
+            local rawSwings = 0.0;
+            if (df == 1 && dl <= 1)
+                rawSwings = (eApCost <= 4 && (fe.isTurnDone() || fe.getActionPoints() >= 8)) ? 1.65 : 1.0;
+            else if (df == 2 && dl <= 1 && eMaxR >= 2)
+                rawSwings = 0.95;
+            else if (df == 2 && !fe.getCurrentProperties().IsRooted && ft.getZoneOfControlCountOtherThan(fe.getAlliedFactions()) == 0)
+                rawSwings = 0.65;
+            if (rawSwings <= 0.0) continue;
+
+            local feInit = 90.0;
+            try { feInit = fe.getInitiative().tofloat(); } catch (eFI) {}
+            local rWeight = (!fe.isTurnDone()) ? 1.0 : ((feInit > myInit - 5.0) ? 0.85 : (hasFootwork ? 0.25 : 0.55));
+            if (fe.getID() == resolvedTgtID)
+                rawSwings *= targetSurviveProb;
+            if (rawSwings <= 0.001) continue;
+
+            local lvlShift = (::Math.max(-1, ::Math.min(1, ft.Level - dstLvl)) - ::Math.max(-1, ::Math.min(1, ft.Level - curLvl))) * 10;
+            local eHC = 50;
+            local eHP = 24.0, eArm = 18.0;
+            if (eSk != null)
+            {
+                try {
+                    local rawH = eSk.getHitchance(_actor);
+                    if (rawH > 0)
+                        eHC = ::Math.max(5, ::Math.min(95, rawH + lvlShift + mySurrPen - shMDefB));
+                    else
+                    {
+                        local eMSk = fe.getCurrentProperties().getMeleeSkill();
+                        local eLvlB = ::Math.max(-1, ::Math.min(1, ft.Level - dstLvl)) * 10;
+                        eHC = ::Math.max(5, ::Math.min(95, eMSk + eLvlB + mySurrPen - myMDef));
+                    }
+                } catch (eHCe) {}
+                try {
+                    local edE = this.computeSkillExpectedDamage(fe, eSk, _actor, null);
+                    eHP = edE.OnHitRawHP;
+                    eArm = edE.OnHitArm;
+                } catch (eEDE) {
+                    try {
+                        local exE = eSk.getExpectedDamage(_actor);
+                        eHP = (exE.HitpointDamage + exE.DirectDamage).tofloat();
+                        eArm = ("ArmorDamage" in exE) ? exE.ArmorDamage.tofloat() : 18.0;
+                    } catch (eExE) {}
+                }
+            }
+            else
+            {
+                try {
+                    local eMSk2 = fe.getCurrentProperties().getMeleeSkill();
+                    local eLvlB2 = ::Math.max(-1, ::Math.min(1, ft.Level - dstLvl)) * 10;
+                    eHC = ::Math.max(5, ::Math.min(95, eMSk2 + eLvlB2 + mySurrPen - myMDef));
+                } catch (eM2) {}
+            }
+            local pEnemyHit = eHC * 0.01;
+
+            local targetShare = 0.95;
+            local hasOtherAlly = false, allOtherGE = true;
+            for (local d0 = 0; d0 < 6; ++d0)
+            {
+                if (!ft.hasNextTile(d0)) continue;
+                local nbA = ft.getNextTile(d0);
+                if (!nbA.IsOccupiedByActor || ::Math.abs(nbA.Level - ft.Level) > 1) continue;
+                local al = nbA.getEntity();
+                if (al == null || ::MSU.isNull(al) || !al.isAlive() || al.getID() == _actor.getID() || !al.isAlliedWith(_actor)) continue;
+                local alMDef = 0, alPool = 60.0;
+                try { alMDef = al.getCurrentProperties().getMeleeDefense(); } catch (eAMD) {}
+                try { alPool = al.getHitpoints().tofloat() + al.getArmor(::Const.BodyPart.Body) * 0.5; } catch (eAP2) {}
+                if (alMDef + 12 <= myMDef && alPool <= myPool)
+                {
+                    targetShare = 0.40; hasOtherAlly = true; allOtherGE = false; break;
+                }
+                hasOtherAlly = true;
+                if (!(myMDef >= alMDef - 6 && myPool * 4.0 >= alPool * 3.0))
+                    allOtherGE = false;
+            }
+            if (targetShare > 0.50 && hasOtherAlly && allOtherGE)
+                targetShare = 0.65;
+
+            local ovf2 = (rawSwings > 1.0 && myBodyArm > 0 && eArm >= myBodyArm * 0.75)
+                ? ((rawSwings - 1.0) * pEnemyHit * ::Math.minf(eArm, myBodyArm.tofloat()) * 0.45) : 0.0;
+            expHPLoss += rWeight * (rawSwings * pEnemyHit * eHP + ovf2) * targetShare;
+            expArmLoss += rWeight * rawSwings * pEnemyHit * eArm * targetShare;
+            local pk = rWeight * targetShare * pEnemyHit * (eHP / myHP);
+            if (pk > peakHazard) peakHazard = pk;
+        }
+
+        local dangerFrac = expHPLoss / myHP;
+        local effHaz = ::Math.maxf(dangerFrac, peakHazard * 0.92);
+        local pCollapse = ::Math.maxf(0.0, ::Math.minf(1.0, effHaz * effHaz * (0.85 + 0.75 * effHaz)));
+
+        local nLivingAllies = 0, healthyOthers = 0;
+        if ("Brothers" in _info && _info.Brothers != null)
+        {
+            foreach (bro in _info.Brothers)
+            {
+                if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || bro.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                ++nLivingAllies;
+                if (bro.getID() != _actor.getID() && !this.isCasterRole(bro) && bro.getHitpointsPct() > 0.50)
+                    ++healthyOthers;
+            }
+        }
+        local forceRatio = nLivingAllies.tofloat() / ::Math.maxf(1.0, nActiveFoes.tofloat());
+        local surplusMult = (healthyOthers >= 2)
+            ? ::Math.minf(1.65, 1.0 + 0.28 * ::Math.maxf(0.0, ::Math.minf(2.5, forceRatio - 1.1)))
+            : 1.0;
+        local evCost = pCollapse * (88.0 * surplusMult) + expHPLoss * 0.55 + expArmLoss * 0.12;
+        if (!_canStrikeAfter && usesFat && (fatMax - fatNow - _mvFat) < priFat + 8)
+            evCost += expHPLoss * 0.45 + pCollapse * 25.0;
+        local rescuedThisRound = false;
+        try {
+            rescuedThisRound = _actor.getFlags().has("bgp_rot_rescued_round")
+                && _actor.getFlags().getAsInt("bgp_rot_rescued_round") == ::Time.getRound();
+        } catch (eRTR) {}
+        if (rescuedThisRound) evCost += 26.0;
+        local netEV = evGain - evCost;
+        local veto = (evCost > evGain * 1.05) && (pCollapse >= 0.12 || rescuedThisRound) && (healthyOthers >= 1 || rescuedThisRound);
+        return { Allow = !veto, NetEV = netEV, EvGain = evGain, EvCost = evCost, ExpHPLoss = expHPLoss, PCollapse = pCollapse };
+    },
+
     function shouldWoundedRetreat( _actor, _info )
     {
         if (this.isRangedRole(_actor) || this.isCasterRole(_actor) || _actor.getCurrentProperties().IsRooted)
@@ -198,35 +516,73 @@ foreach (_k, _v in {
         local isFav = (_info != null && ("IsFavorable" in _info) && _info.IsFavorable);
         local hpPct = _actor.getHitpointsPct();
         local bodyArm = _actor.getArmor(::Const.BodyPart.Body);
+        local rescuedNow = false;
+        try {
+            rescuedNow = _actor.getFlags().has("bgp_rot_rescued_round")
+                && _actor.getFlags().getAsInt("bgp_rot_rescued_round") == ::Time.getRound();
+        } catch (eRW) {}
 
-        if (isShield)
+        local myT = null;
+        try { myT = _actor.getTile(); } catch (eMTW) { myT = null; }
+        local myZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
+
+        // Evaluate expected incoming contact hazard (incorporating enemy hit chance & live MDef) instead of rigid HP/armor cutoffs!
+        local expThreatHP = 0.0;
+        local myHP = ::Math.maxf(1.0, _actor.getHitpoints().tofloat());
+        if (myT != null && _info != null && ("Enemies" in _info) && _info.Enemies != null)
         {
-            if (!isFav)
+            local myMDef = 0;
+            try { myMDef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMDW) {}
+            foreach (fe in _info.Enemies)
+            {
+                if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying()
+                    || fe.getMoraleState() == ::Const.MoraleState.Fleeing
+                    || fe.isArmedWithRangedWeapon() || fe.getCurrentProperties().IsStunned || fe.isDisarmed())
+                    continue;
+                local ft = fe.getTile();
+                if (ft == null) continue;
+                local dF = myT.getDistanceTo(ft);
+                if (dF > 3) continue;
+                local eSk = this.cheapestMeleeSkill(fe, true);
+                local eHC = 50, eDmg = 24.0;
+                if (eSk != null)
+                {
+                    try {
+                        local rH = eSk.getHitchance(_actor);
+                        if (rH > 0) eHC = ::Math.max(5, ::Math.min(95, rH));
+                        else eHC = ::Math.max(5, ::Math.min(95, fe.getCurrentProperties().getMeleeSkill() - myMDef));
+                    } catch (eHW) {}
+                    try { eDmg = this.computeSkillExpectedDamage(fe, eSk, _actor, null).OnHitRawHP; }
+                    catch (eDW) { try { local ex = eSk.getExpectedDamage(_actor); eDmg = (ex.HitpointDamage + ex.DirectDamage).tofloat(); } catch (eDW2) {} }
+                }
+                local wD = (dF == 1) ? 1.15 : ((dF == 2) ? 0.70 : 0.35);
+                expThreatHP += wD * (eHC * 0.01) * eDmg;
+            }
+        }
+        local threatFrac = expThreatHP / myHP;
+
+        if (!rescuedNow && threatFrac < 0.22)
+            return false;
+        if (isShield && !rescuedNow)
+        {
+            if (!isFav && threatFrac < 0.55)
                 return false;
-            if (hpPct > 0.35 || bodyArm > 35)
+            if (threatFrac < 0.38 && (hpPct > 0.35 || bodyArm > 35))
                 return false;
         }
-        else
+        else if (!rescuedNow)
         {
-            local thresh = isFav ? 0.44 : 0.30;
-            local brokenArmorWounded = isFav && bodyArm <= 25 && hpPct <= 0.58;
-            if (hpPct > thresh && !brokenArmorWounded)
-                return false;
-            if (!isFav && _actor.getSkills().hasSkill("perk.battle_forged") && bodyArm >= 100
+            if (!isFav && _actor.getSkills().hasSkill("perk.battle_forged") && bodyArm >= 100 && threatFrac < 0.45
                 && (_actor.getFlags().has("undead") || (hpPct > 0.22 && _actor.getMoraleState() > ::Const.MoraleState.Wavering)))
                 return false;
-            if (isFav && _actor.getSkills().hasSkill("perk.battle_forged") && bodyArm >= 140 && hpPct > 0.30)
-                return false;
-            // Gen 40: A 2-tile polearm standing safely free of ZoC behind our frontline only retreats if an unengaged melee threat is within 2 tiles!
-            if (_actor.getIdealRange() >= 2 && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) == 0)
+            if (_actor.getIdealRange() >= 2 && myZoc == 0)
             {
                 local closeThreat = false;
-                local myT = _actor.getTile();
                 foreach (foe in _info.Enemies)
                 {
                     if (!this.isDangerousMeleeEnemy(foe)) continue;
                     local ft = foe.getTile();
-                    if (myT.getDistanceTo(ft) <= 2 && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
+                    if (myT != null && myT.getDistanceTo(ft) <= 2 && ft.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) == 0)
                     {
                         closeThreat = true;
                         break;
@@ -236,17 +592,17 @@ foreach (_k, _v in {
                     return false;
             }
         }
-        if (!isFav && ::Time.getRound() >= 14)
-            return false;
-        local activeEnemies = 0;
-        foreach (foe in _info.Enemies)
-            if (foe.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeEnemies;
-        if (activeEnemies <= (isFav ? 1 : 2))
+        if (!isFav && !rescuedNow && ::Time.getRound() >= 14 && threatFrac < 0.45)
             return false;
         local otherFighters = 0;
         foreach (bro in _info.Brothers)
             if (bro.getID() != _actor.getID() && bro.getHitpointsPct() > (isFav ? 0.50 : 0.28) && !this.isCasterRole(bro)) ++otherFighters;
         if (otherFighters < (isShield ? 3 : 2))
+            return false;
+        local activeEnemies = 0;
+        foreach (foe in _info.Enemies)
+            if (foe.getMoraleState() != ::Const.MoraleState.Fleeing) ++activeEnemies;
+        if (!rescuedNow && threatFrac < 0.40 && activeEnemies <= (isFav ? 1 : 2))
             return false;
         return true;
     },

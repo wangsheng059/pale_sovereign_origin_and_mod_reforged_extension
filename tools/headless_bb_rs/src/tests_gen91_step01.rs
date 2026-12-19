@@ -2871,3 +2871,188 @@ fn test_noble_mirror_hotfix_4_royal_knight_no_backtrack_screen_and_pressure_medo
         }
     }
 }
+
+#[test]
+fn test_g91_hotfix_zero_benefit_rally_and_pure_ev_zoc_entry() {
+    // 1. Zero-benefit Rally suppression:
+    // Bannerman on Round 1 with all Steady awake allies must NOT emit RALLY_KIND (93) in live K=32 search,
+    // while unpruned audit (`usize::MAX`) retains it; adding 1 Wavering ally within 4 hexes enables it!
+    let mut ban = g91_actor(31001, 0, 10, 12);
+    ban["hasBan"] = json!(true);
+    ban["inspPres"] = json!(1);
+    ban["canRally"] = json!(true);
+    ban["ap"] = json!(9);
+    ban["mor"] = json!(3);
+    ban["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 10, 9, 100, 0, 30, 137],
+        ["actives.rally_the_troops", 5, 25, 0, 4, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut ally = g91_actor(31002, 0, 11, 12);
+    ally["mor"] = json!(3);
+    let foe_far = g91_actor(31101, 1, 18, 12);
+    let p_ral = g91_payload(vec![ban.clone(), ally.clone(), foe_far.clone()], vec![], 1, 31001, vec![31001, 31002, 31101]);
+    let (st_ral, ruid_ral) = parse_live_public_json(&p_ral, 9601).unwrap();
+    let c_live = generate_candidates_rs(&st_ral, ruid_ral, 32);
+    assert!(
+        !c_live.iter().any(|c| c.kind == RALLY_KIND),
+        "Zero-benefit RALLY_KIND must NOT leak into live K=32 root search; cands={:?}",
+        c_live
+    );
+    let c_aud = generate_candidates_unpruned_rs(&st_ral, ruid_ral);
+    assert!(
+        c_aud.iter().any(|c| c.kind == RALLY_KIND),
+        "Unpruned audit should retain RALLY_KIND for diagnostics"
+    );
+    // Wavering ally within 4 hexes enables RALLY_KIND
+    let mut ally_wav = ally.clone();
+    ally_wav["mor"] = json!(2);
+    let p_wav = g91_payload(vec![ban.clone(), ally_wav, foe_far.clone()], vec![], 1, 31001, vec![31001, 31002, 31101]);
+    let (st_wav, ruid_wav) = parse_live_public_json(&p_wav, 9602).unwrap();
+    assert!(generate_candidates_rs(&st_wav, ruid_wav, 32).iter().any(|c| c.kind == RALLY_KIND));
+
+    // Self-only Wavering must NOT trigger RALLY_KIND (Rally never targets caster himself)
+    let mut ban_wav = ban.clone();
+    ban_wav["mor"] = json!(2);
+    let p_self_wav = g91_payload(vec![ban_wav, ally, foe_far], vec![], 1, 31001, vec![31001, 31002, 31101]);
+    let (st_sw, ruid_sw) = parse_live_public_json(&p_self_wav, 9603).unwrap();
+    assert!(!generate_candidates_rs(&st_sw, ruid_sw, 32).iter().any(|c| c.kind == RALLY_KIND));
+
+    // 2. Pure-EV ZoC entry in 10v3 overwhelming_mopup:
+    // Wounded armor-broken Sergeant (32 HP, 10 armor, 28 MDef) vs Royal Knight (85 MAtk) at dist=2
+    // must be vetoed from walking into ZoC (0-AP move_engage, non-lethal step_and_attack, and kind=0 base movement),
+    // and must retain HOLD_PASS_KIND (57) / Recover (2) at 0-ZoC!
+    let mut sgt = g91_actor(32001, 0, 12, 12);
+    sgt["hp"] = json!(32);
+    sgt["hpMax"] = json!(90);
+    sgt["bArm"] = json!(10);
+    sgt["bArmMax"] = json!(150);
+    sgt["hArm"] = json!(10);
+    sgt["hArmMax"] = json!(150);
+    sgt["mdef"] = json!(28);
+    sgt["msk"] = json!(75);
+    sgt["hasSh"] = json!(false);
+    sgt["dMin"] = json!(30);
+    sgt["dMax"] = json!(40);
+    sgt["pAp"] = json!(4);
+    sgt["pMaxR"] = json!(1);
+    sgt["ap"] = json!(6);
+    sgt["fat"] = json!(70);
+    sgt["fatMax"] = json!(110);
+    sgt["rotResc"] = json!(true);
+    let mut actors_m = vec![sgt.clone()];
+    for i in 0..9 {
+        let mut h = g91_actor(32010 + i, 0, 9 + (i % 3), 10 + (i / 3));
+        h["hp"] = json!(95);
+        h["hpMax"] = json!(100);
+        h["hasSh"] = json!(true);
+        actors_m.push(h);
+    }
+    let mut r_knight = g91_actor(32101, 1, 14, 12);
+    r_knight["hp"] = json!(130);
+    r_knight["hpMax"] = json!(130);
+    r_knight["bArm"] = json!(260);
+    r_knight["bArmMax"] = json!(260);
+    r_knight["hArm"] = json!(240);
+    r_knight["hArmMax"] = json!(240);
+    r_knight["msk"] = json!(85);
+    r_knight["dMin"] = json!(45);
+    r_knight["dMax"] = json!(65);
+    r_knight["ap"] = json!(9);
+    r_knight["turnDone"] = json!(false);
+    actors_m.push(r_knight);
+    let foe2 = g91_actor(32102, 1, 17, 13);
+    let foe3 = g91_actor(32103, 1, 18, 12);
+    actors_m.push(foe2);
+    actors_m.push(foe3);
+    let tq_m: Vec<i32> = actors_m.iter().map(|a| a["id"].as_i64().unwrap() as i32).collect();
+    let p_mop = g91_payload(actors_m.clone(), vec![], 5, 32001, tq_m.clone());
+    let (st_mop, ruid_mop) = parse_live_public_json(&p_mop, 9604).unwrap();
+    let c_mop = generate_candidates_rs(&st_mop, ruid_mop, 32);
+    assert!(
+        !c_mop.iter().any(|c| matches!(c.kind, MOVE_ENGAGE_KIND | 16 | STEP_AND_ATTACK_KIND)
+            && crate::hex::zoc_count_at(&st_mop, c.dest_tile, 0) > 0),
+        "Wounded armor-broken rescued Sergeant must NOT re-enter Royal Knight ZoC in 10v3 mop-up; cands={:?}",
+        c_mop
+    );
+    assert!(
+        c_mop.iter().any(|c| c.kind == HOLD_PASS_KIND),
+        "Rescued Sergeant at dist=2 must have HOLD_PASS_KIND (57) available; cands={:?}",
+        c_mop
+    );
+    let mut st_mop_base = st_mop.fast_clone(9605);
+    let pre_tile = st_mop_base.actors[ruid_mop].tile;
+    let _ = step_actor_regime(&mut st_mop_base, ruid_mop, REGIME_COVER_SCREEN);
+    assert_eq!(
+        crate::hex::zoc_count_at(&st_mop_base, st_mop_base.actors[ruid_mop].tile, 0),
+        0,
+        "Base regime movement must NOT walk wounded Sergeant back into ZoC (from {pre_tile} to {})",
+        st_mop_base.actors[ruid_mop].tile
+    );
+
+    // 3. Proof of NO hard HP/armor cutoff:
+    // Low-HP unarmored high-MDef Nimble Swordmaster (38/80 HP, 20 armor, 65 MDef) vs low-MAtk foe (65 MAtk -> 5%..10% hit chance)
+    // MUST still be allowed to enter ZoC and attack!
+    let mut sm = g91_actor(33001, 0, 12, 12);
+    sm["hp"] = json!(38);
+    sm["hpMax"] = json!(80);
+    sm["bArm"] = json!(20);
+    sm["bArmMax"] = json!(90);
+    sm["hArm"] = json!(20);
+    sm["hArmMax"] = json!(90);
+    sm["mdef"] = json!(65);
+    sm["msk"] = json!(90);
+    sm["dMin"] = json!(45);
+    sm["dMax"] = json!(60);
+    sm["ap"] = json!(9);
+    sm["pAp"] = json!(4);
+    sm["fat"] = json!(10);
+    sm["fatMax"] = json!(110);
+    let mut weak_foe = g91_actor(33101, 1, 14, 12);
+    weak_foe["hp"] = json!(90);
+    weak_foe["hpMax"] = json!(90);
+    weak_foe["msk"] = json!(65);
+    weak_foe["mdef"] = json!(10);
+    weak_foe["dMin"] = json!(35);
+    weak_foe["dMax"] = json!(45);
+    weak_foe["ap"] = json!(9);
+    let p_sm = g91_payload(vec![sm, weak_foe], vec![], 3, 33001, vec![33001, 33101]);
+    let (st_sm, ruid_sm) = parse_live_public_json(&p_sm, 9606).unwrap();
+    let step_t_sm = tile_at(&st_sm, 13, 12);
+    let ev_sm = crate::policy::eval_zoc_entry_trade_ev_rs(&st_sm, ruid_sm, step_t_sm, 1, 7, 4, Some(1), true, &[1], 1);
+    assert!(
+        !ev_sm.veto,
+        "High-MDef Nimble Swordmaster facing low hit-chance foe must NOT be vetoed by any hard HP/armor cutoff! ev={:?}",
+        ev_sm
+    );
+
+    // 4. Wounded Sergeant IS allowed to step_and_attack into ZoC for a high-probability 1-shot kill on a 15-HP foe!
+    let mut sgt_k = sgt;
+    sgt_k["rotResc"] = json!(false);
+    sgt_k["ap"] = json!(9);
+    sgt_k["fat"] = json!(10);
+    sgt_k["msk"] = json!(90);
+    let mut low_foe = g91_actor(34101, 1, 14, 12);
+    low_foe["hp"] = json!(15);
+    low_foe["hpMax"] = json!(80);
+    low_foe["bArm"] = json!(0);
+    low_foe["hArm"] = json!(0);
+    low_foe["msk"] = json!(85);
+    low_foe["mdef"] = json!(5);
+    low_foe["ap"] = json!(9);
+    let p_kill = g91_payload(vec![sgt_k, low_foe], vec![], 5, 32001, vec![32001, 34101]);
+    let (st_k, ruid_k) = parse_live_public_json(&p_kill, 9607).unwrap();
+    let step_t_k = tile_at(&st_k, 13, 12);
+    let ev_k = crate::policy::eval_zoc_entry_trade_ev_rs(&st_k, ruid_k, step_t_k, 1, 7, 4, Some(1), true, &[1], 1);
+    assert!(
+        !ev_k.veto,
+        "Wounded Sergeant stepping in for guaranteed high-probability 1-shot kill must be allowed! ev={:?}",
+        ev_k
+    );
+
+    // 5. Perspective symmetry on eval_zoc_entry_trade_ev_rs (`flip_perspective`)
+    let mut st_sm_f = st_sm.fast_clone(9608);
+    st_sm_f.flip_perspective();
+    let ev_sm_f = crate::policy::eval_zoc_entry_trade_ev_rs(&st_sm_f, ruid_sm, step_t_sm, 1, 7, 4, Some(1), true, &[1], 1);
+    assert_eq!(ev_sm.veto, ev_sm_f.veto);
+    assert!((ev_sm.net_ev - ev_sm_f.net_ev).abs() < 1e-5, "EV trade must be side-symmetric");
+}

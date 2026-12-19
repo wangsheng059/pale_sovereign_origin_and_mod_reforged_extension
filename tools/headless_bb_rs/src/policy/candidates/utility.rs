@@ -589,10 +589,18 @@ pub(super) fn add_wait_and_stances(
         } else if is_wide_enum {
             push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 24));
         }
+        if my_zoc == 0 && a.rot_rescued_round != 0 && a.rot_rescued_round == b.round && min_foe_d >= 2 {
+            push_cand_dedup(alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, 86));
+        }
     } else if a.wait_spent != 0 && my_zoc == 0 {
         // Gen 86 P0 #2: Explicit Phase-2 Hold/Pass candidate (`kind=57`) so Plan B can hold position cleanly
         // without abusing Spearwall/Shieldwall as an expensive brake!
-        let mut hold_prio: Option<i16> = if min_foe_d >= 3 { Some(76) } else { None };
+        let rescued_hold_p = if a.rot_rescued_round != 0 && a.rot_rescued_round == b.round && min_foe_d >= 2 {
+            Some(88)
+        } else {
+            None
+        };
+        let mut hold_prio: Option<i16> = rescued_hold_p.or(if min_foe_d >= 2 { Some(76) } else { None });
         let on_hg_r1_p2 = b.round == 1
             && !a.is_ranged()
             && !a.is_chief()

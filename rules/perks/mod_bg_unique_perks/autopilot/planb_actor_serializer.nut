@@ -585,6 +585,10 @@ F.serializeActorCoreJson <- function( _ctx )
         local pounce = uSk.getSkillByID("actives.pale_rending_pounce");
         if (pounce != null && pounce.m.UsedRound == ::Time.getRound()) s += ",\"pounceSpent\":true";
     } catch (ignoredPounce) {}
+    try {
+        if (u.getFlags().has("bgp_rot_rescued_round") && u.getFlags().getAsInt("bgp_rot_rescued_round") == ::Time.getRound())
+            s += ",\"rotResc\":true";
+    } catch (ignoredRotResc) {}
     if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
     try {
         local egSk = uSk.getSkillByID("actives.rf_en_garde_toggle");

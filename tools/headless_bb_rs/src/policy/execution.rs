@@ -637,6 +637,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let t_al = b.actors[au].tile;
                 let d = b.map.tile_dist(t_me, t_al);
                 if d == 1 && (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() <= 1 {
+                    let u_pre_zoc = crate::hex::zoc_count_at(b, t_me, side);
+                    let al_pre_zoc = crate::hex::zoc_count_at(b, t_al, side);
                     b.actors[uid].ap -= rot_ap;
                     b.actors[uid].spend_skill_fat(rot_fat);
                     b.actors[uid].used_skill = 1;
@@ -645,6 +647,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     apply_fly_swarm_action_fatigue(b, uid);
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
+                    if al_pre_zoc >= 1 && u_pre_zoc == 0 {
+                        b.actors[au].rot_rescued_round = b.round;
+                    } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
+                        b.actors[uid].rot_rescued_round = b.round;
+                    }
                     b.actors[uid].deep_cuts_target_uid = -1;
                     b.actors[uid].last_rot_partner_uid = au as i16;
                     b.occ_actor[t_al as usize] = uid as i16;

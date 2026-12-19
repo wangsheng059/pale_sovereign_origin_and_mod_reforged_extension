@@ -66,11 +66,11 @@ pub use control::{
 };
 pub use crusader::execute_crusader_skill_rs;
 pub use defense::{
-    BannerAuraEval, RangedPinThreatMap, SpearwallPotentialRs, adj_hostile_spearwall_count,
-    can_one_shot_kill_from_tile_rs, can_walk_and_match_rotation_swings,
+    BannerAuraEval, RangedPinThreatMap, SpearwallPotentialRs, ZoCEntryTradeEv,
+    adj_hostile_spearwall_count, can_one_shot_kill_from_tile_rs, can_walk_and_match_rotation_swings,
     can_zero_risk_surround_wait_rs, estimate_post_swap_incoming_threat_rs,
-    eval_banner_aura_tile_rs, evaluate_riposte_window_rs, evaluate_spearwall_potential_rs,
-    is_futile_or_sacrificial_rotation_rs, is_healthy_1v1_nonburst_shieldwall_spam,
+    eval_banner_aura_tile_rs, eval_zoc_entry_trade_ev_rs, evaluate_riposte_window_rs,
+    evaluate_spearwall_potential_rs, is_futile_or_sacrificial_rotation_rs, is_healthy_1v1_nonburst_shieldwall_spam,
     is_heavy_2h_or_burst_threat_foe, is_low_value_shieldwall_rs, is_spearwall_rusher_rs,
     is_unshielded_encirclement_pocket_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,
     shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,

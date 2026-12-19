@@ -2,25 +2,59 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
+// Return true when at least one living non-self ally within `_maxRange` hexes benefits from Rally (Sleeping or < Steady non-undead morale).
+F.hasRallyBeneficiaryInRange <- function( _actor, _maxRange = 4 )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    local myT = null;
+    try { myT = _actor.getTile(); } catch (eRT) { myT = null; }
+    if (myT == null)
+        return false;
+    local allies = null;
+    try { allies = ::Tactical.Entities.getInstancesOfFaction(_actor.getFaction()); } catch (eRA) { return false; }
+    if (allies == null)
+        return false;
+    foreach (a in allies)
+    {
+        if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap() || a.getID() == _actor.getID()) continue;
+        local at = null;
+        try { at = a.getTile(); } catch (eAT) { at = null; }
+        if (at == null || myT.getDistanceTo(at) > _maxRange) continue;
+        try {
+            if (a.getSkills().hasSkill("effects.sleeping"))
+                return true;
+        } catch (eSlp) {}
+        try {
+            if (a.getFlags().has("undead")) continue;
+            local ms = a.getMoraleState();
+            if (ms != ::Const.MoraleState.Ignore && ms < ::Const.MoraleState.Steady)
+                return true;
+        } catch (eMor) {}
+    }
+    return false;
+};
+
 // Gen 38: Tactical timing hooks for Bannerman Rally, Orc Warlord Warcry, Ancient Priest Miasma & Horror, and Polearm Hook (ai_drag).
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_rally", function(q) {
     q.evaluate = @(__original) function( _entity ) {
         local smart = ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline");
-        local fleeing = 0, breaking = 0, wavering = 0;
+        local fleeing = 0, breaking = 0, wavering = 0, sleeping = 0;
         if (smart)
         {
             local myT = _entity.getTile();
             foreach (a in ::Tactical.Entities.getInstancesOfFaction(_entity.getFaction()))
             {
                 if (a == null || ::MSU.isNull(a) || !a.isAlive() || a.isDying() || !a.isPlacedOnMap() || a.getID() == _entity.getID()) continue;
-                if (a.getFlags().has("undead")) continue;
                 if (myT.getDistanceTo(a.getTile()) > 4) continue;
+                try { if (a.getSkills().hasSkill("effects.sleeping")) ++sleeping; } catch (eSlp2) {}
+                if (a.getFlags().has("undead")) continue;
                 local ms = a.getMoraleState();
                 if (ms == ::Const.MoraleState.Fleeing) ++fleeing;
                 else if (ms == ::Const.MoraleState.Breaking) ++breaking;
                 else if (ms == ::Const.MoraleState.Wavering) ++wavering;
             }
-            if (fleeing == 0 && breaking == 0 && wavering == 0)
+            if (fleeing == 0 && breaking == 0 && wavering == 0 && sleeping == 0)
             {
                 this.m.Score = 0;
                 return true;

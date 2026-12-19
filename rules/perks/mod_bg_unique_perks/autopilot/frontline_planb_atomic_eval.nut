@@ -185,6 +185,11 @@ F.frontlineEvalPlanBSelfSwapStep <- function( _entity, F, info, myTile, inZoC, i
                 cmdSt.RejectReason = "self_skill_unusable:" + csid;
                 continue;
             }
+            if (csid == "actives.rally_the_troops" && !F.hasRallyBeneficiaryInRange(_entity, 4))
+            {
+                cmdSt.RejectReason = "rally_zero_benefit";
+                continue;
+            }
             if (csid == "actives.rf_ancestral_summons" && this.isMechTargeted(cSk))
             {
                 local bestBarrowTile = null;
@@ -582,6 +587,16 @@ F.frontlineEvalPlanBSelfSwapStep <- function( _entity, F, info, myTile, inZoC, i
                                         local shortAP = curApSA - cSA.ActionPointsRequired < effSA.AP;
                                         local shortFat = availFatSA - cSA.FatigueRequired < effSA.Fat;
                                         cmdSt.RejectReason = shortAP ? (shortFat ? "step_post_ap_and_fatigue" : "step_post_ap") : "step_post_fatigue";
+                                    }
+                                    else if (!priSA.isRanged() && !isRanged && !isCaster && !inZoC
+                                        && destTileSA.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0)
+                                    {
+                                        local evSA = F.evaluateZoCEntryTradeEV(_entity, destTileSA, tgtActorSA, priSA, true, cSA.ActionPointsRequired, cSA.FatigueRequired, info);
+                                        if (!evSA.Allow)
+                                        {
+                                            allowSA = false;
+                                            cmdSt.RejectReason = "step_negative_ev_zoc_trade";
+                                        }
                                     }
                                 }
                             }
@@ -1127,6 +1142,60 @@ F.frontlineEvalPlanBTargetAndMove <- function( _entity, F, info, myTile, inZoC, 
                     }
                     if (!hasCorpseThreat)
                         allowMv = false;
+                }
+                if (allowMv && !safeFireExit && !inZoC && !isRanged && !isCaster
+                    && (ck == "move_engage" || ck == "move_flank" || ck == "move_occupy_corpse")
+                    && destTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0)
+                {
+                    local mvApEv = myTile.getDistanceTo(destTile) * 2;
+                    local mvFatEv = myTile.getDistanceTo(destTile) * 4;
+                    try {
+                        local navEv = ::Tactical.getNavigator();
+                        local navStEv = F.navSettings(_entity, navEv);
+                        if (navEv.findPath(myTile, destTile, navStEv, 0))
+                        {
+                            local availFatEv = F.planBUsesFatigue(_entity.getCurrentProperties())
+                                ? ::Math.max(0, _entity.getFatigueMax() - _entity.getFatigue()) : 9999;
+                            local cEv = navEv.getCostForPath(_entity, navStEv, _entity.getActionPoints(), availFatEv);
+                            if (cEv != null && cEv.IsComplete)
+                            {
+                                mvApEv = cEv.ActionPointsRequired;
+                                mvFatEv = cEv.FatigueRequired;
+                            }
+                        }
+                    } catch (eNavEv) {}
+                    local priEv = F.primaryRolloutSkill(_entity);
+                    local canStrikeEv = false;
+                    if (priEv != null && !priEv.isRanged() && !_entity.isDisarmed())
+                    {
+                        local apRemEv = _entity.getActionPoints() - mvApEv;
+                        local fatRemEv = F.planBUsesFatigue(_entity.getCurrentProperties())
+                            ? (_entity.getFatigueMax() - _entity.getFatigue() - mvFatEv) : 9999;
+                        if (apRemEv >= priEv.getActionPointCost() && fatRemEv >= priEv.getFatigueCost())
+                        {
+                            local minREv = priEv.getMinRange(), maxREv = priEv.getMaxRange();
+                            foreach (feEv in info.Enemies)
+                            {
+                                if (feEv != null && !::MSU.isNull(feEv) && feEv.isAlive()
+                                    && feEv.getMoraleState() != ::Const.MoraleState.Fleeing
+                                    && feEv.getTile() != null)
+                                {
+                                    local dEv = destTile.getDistanceTo(feEv.getTile());
+                                    if (dEv >= minREv && dEv <= maxREv && ::Math.abs(destTile.Level - feEv.getTile().Level) <= 1)
+                                    {
+                                        canStrikeEv = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    local evMv = F.evaluateZoCEntryTradeEV(_entity, destTile, null, priEv, canStrikeEv, mvApEv, mvFatEv, info);
+                    if (!evMv.Allow)
+                    {
+                        allowMv = false;
+                        cmdSt.RejectReason = "move_negative_ev_zoc_trade";
+                    }
                 }
                 if (allowMv)
                 {

@@ -769,6 +769,9 @@ pub(super) fn add_support_and_items(
             let mut n_waver = 0i32;
             let mut n_sleep = 0i32;
             for au in 0..b.n_actors {
+                if au == uid {
+                    continue;
+                }
                 let al = &b.actors[au];
                 if al.alive() && al.side == side && al.tile >= 0 && b.map.tile_dist(a.tile, al.tile) <= ral_rng {
                     if al.is_sleeping() {
@@ -786,7 +789,7 @@ pub(super) fn add_support_and_items(
             if n_break >= 1 || n_waver >= 1 || n_sleep >= 1 {
                 let r_prio = if n_break >= 1 || n_sleep >= 1 { 95 } else if n_waver >= 2 { 92 } else { 84 };
                 push_cand_dedup(alts, CandidateAction::with_slot(RALLY_KIND, ral_slot, a.tile, -1, r_prio));
-            } else if is_wide_enum {
+            } else if ctx.is_unpruned_audit {
                 push_cand_dedup(alts, CandidateAction::with_slot(RALLY_KIND, ral_slot, a.tile, -1, 28));
             }
         }

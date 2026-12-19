@@ -742,6 +742,37 @@ pub(super) fn try_movement(
                             14.0
                         };
                 }
+                // Pure-EV ZoC-entry self-preservation (remains active even during `overwhelming_m`, excludes aggressive enemy regime!)
+                if !is_aggro
+                    && !standing_in_fire
+                    && my_zoc == 0
+                    && dz_melee >= 1
+                    && !a.is_ranged()
+                    && !a.is_chief()
+                    && !a.is_summon()
+                    && !a.is_uc_deathless()
+                {
+                    let best_strike_foe_m = if can_hit_after {
+                        foes.iter().copied().filter(|&fi_e| {
+                            let fe_e = &b.actors[fi_e];
+                            fe_e.alive()
+                                && !(n_active_foes > 0 && fe_e.morale == MORALE_FLEEING)
+                                && {
+                                    let d_e = b.map.tile_dist(t, fe_e.tile);
+                                    d_e >= pri.min_r
+                                        && d_e <= pri.max_r
+                                        && (b.map.levels[tu] - b.map.levels[fe_e.tile as usize]).abs() <= 1
+                                }
+                        }).min_by_key(|&fi_e| b.actors[fi_e].hp)
+                    } else {
+                        None
+                    };
+                    if crate::policy::eval_zoc_entry_trade_ev_rs(
+                        b, uid, t, dz_melee, ap_left, rg.best_fat[tu], best_strike_foe_m, can_hit_after, foes, n_active_foes,
+                    ).veto {
+                        continue;
+                    }
+                }
                 // Unshielded 1-tile / 2H Greatsword 0-attack ZoC ban & R1-R2 drift cap
                 if !overwhelming_m
                     && !standing_in_fire

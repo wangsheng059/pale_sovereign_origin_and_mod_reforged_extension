@@ -474,7 +474,9 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         && !all_flee_unreach
         && my_zoc == 0
         && min_foe_d_pre >= 3
-        && (a.fat_max - a.fat) >= 18;
+        && (a.fat_max - a.fat) >= 18
+        && a.hp_pct() > 0.60
+        && !(a.rot_rescued_round != 0 && a.rot_rescued_round == b.round);
     if !a.is_uc_deathless() && can_use_recover(&a) {
         let rec_slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
         if !mopup_far_chase_no_rec && (a.fat as f32) >= (a.fat_max as f32) * rec_min_frac {

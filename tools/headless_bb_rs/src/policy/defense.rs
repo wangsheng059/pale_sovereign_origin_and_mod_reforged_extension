@@ -2194,3 +2194,358 @@ pub fn is_futile_or_sacrificial_rotation_rs(
     }
     false
 }
+
+/// Pure Expected-Value evaluation for moving a `0-ZoC` melee actor into an enemy melee ZoC tile (`dz >= 1`).
+/// Incorporates live enemy hit chance (with elevation, surround, and optional Shieldwall MDef), expected HP/Armor
+/// damage, target kill discount `(1 - p_my_kill)`, smooth convex collapse hazard `p_collapse`, team surplus
+/// multiplier (stays active even during `overwhelming_mopup`), exhaustion-in-ZoC risk, and same-round Rotation
+/// rescue reversal cost (`rot_rescued_round == b.round`). Zero hard HP/armor cutoffs!
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ZoCEntryTradeEv {
+    pub veto: bool,
+    pub net_ev: f32,
+    pub ev_gain: f32,
+    pub ev_cost: f32,
+    pub exp_hp_loss: f32,
+    pub p_collapse: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn eval_zoc_entry_trade_ev_rs(
+    b: &FlatBattleState,
+    uid: usize,
+    dest_tile: i16,
+    dz: i32,
+    ap_left: i16,
+    mv_fat: i16,
+    opt_target: Option<usize>,
+    can_strike_now: bool,
+    foes: &[usize],
+    n_active_foes: usize,
+) -> ZoCEntryTradeEv {
+    let pass = ZoCEntryTradeEv::default();
+    if uid >= b.n_actors || dz <= 0 || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {
+        return pass;
+    }
+    let a = &b.actors[uid];
+    if !a.alive() || a.is_summon() || a.is_uc_deathless() || a.is_ranged() || a.is_chief() {
+        return pass;
+    }
+    let side = a.side;
+    let du = dest_tile as usize;
+    let dest_lvl = b.map.levels[du] as i32;
+    let cur_lvl = if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
+        b.map.levels[a.tile as usize] as i32
+    } else {
+        dest_lvl
+    };
+    let pri = AttackProfile::primary_of(a);
+    let est_steps = ((a.ap - ap_left).max(0) / 2).clamp(0, 4) as i8;
+    let (pri_ap_after, pri_fat_after) = pri.cost_after_move(a, est_steps);
+    let will_sw = a.has_shield()
+        && (a.skills & SK_SHIELDWALL) != 0
+        && (a.effects & EFF_SHIELDWALL) == 0
+        && ap_left >= 4
+        && a.can_afford_skill_fat(mv_fat + 20);
+    let sw_mdef_b: i32 = if will_sw { a.sh_mdef.max(15) as i32 } else { 0 };
+    let my_mdef_dest = a.effective_mdef(0) + sw_mdef_b;
+    let my_init = a.effective_initiative();
+    let hp_rem = (a.hp.max(1)) as f32;
+
+    // 1. Offensive Expected Gain (`ev_gain`) & target kill survival discount (`target_survive_prob`)
+    let mut resolved_tu: Option<usize> = None;
+    let mut target_survive_prob = 1.0f32;
+    let ev_gain: f32;
+    if can_strike_now && a.disarm_turns == 0 {
+        let mut best_tu = opt_target.filter(|&tu| {
+            tu < b.n_actors
+                && b.actors[tu].alive()
+                && b.actors[tu].side != side
+                && b.actors[tu].tile >= 0
+                && {
+                    let df = b.map.tile_dist(dest_tile, b.actors[tu].tile);
+                    let dl = (dest_lvl - b.map.levels[b.actors[tu].tile as usize] as i32).abs();
+                    df >= pri.min_r && df <= pri.max_r && dl <= 1
+                }
+        });
+        if best_tu.is_none() {
+            let mut best_sc = -1.0f32;
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING {
+                    continue;
+                }
+                let df = b.map.tile_dist(dest_tile, fe.tile);
+                let dl = (dest_lvl - b.map.levels[fe.tile as usize] as i32).abs();
+                if df >= pri.min_r && df <= pri.max_r && dl <= 1 {
+                    let sc = super::threat::enemy_threat_score(fe) + (1.0 - fe.hp_pct()) * 30.0;
+                    if sc > best_sc {
+                        best_sc = sc;
+                        best_tu = Some(fi);
+                    }
+                }
+            }
+        }
+        if let Some(tu) = best_tu {
+            resolved_tu = Some(tu);
+            let tgt = &b.actors[tu];
+            let tu_lvl = b.map.levels[tgt.tile as usize] as i32;
+            let my_lvl_shift = ((dest_lvl - tu_lvl).clamp(-1, 1) - (cur_lvl - tu_lvl).clamp(-1, 1)) * 10;
+            let my_hc = (calc_hitchance(b, uid, tu, &pri) + my_lvl_shift).clamp(5, 95);
+            let p_my_hit = (my_hc as f32) * 0.01;
+            let (my_ehp, my_earm) = expected_damage_against(b, uid, tu, &pri);
+            let my_swings = if pri_ap_after > 0
+                && ap_left >= pri_ap_after * 2
+                && a.can_afford_skill_fat(mv_fat + pri_fat_after * 2)
+            {
+                1.85f32
+            } else {
+                1.0f32
+            };
+            let tu_hp = (tgt.hp.max(1)) as f32;
+            let p_my_kill = if my_ehp >= tu_hp * 0.96 {
+                if my_swings > 1.5 {
+                    1.0 - (1.0 - p_my_hit) * (1.0 - p_my_hit)
+                } else {
+                    p_my_hit
+                }
+            } else if my_swings * my_ehp >= tu_hp * 1.05 {
+                (p_my_hit * p_my_hit * 0.85).clamp(0.0, 0.85)
+            } else if my_ehp >= tu_hp * 0.78 {
+                p_my_hit * 0.45
+            } else {
+                0.0
+            };
+            target_survive_prob = (1.0 - p_my_kill).clamp(0.0, 1.0);
+            let mut unacted_allies_adj_tu = 0i32;
+            for d0 in 0..6 {
+                let nb = b.map.neighbors[tgt.tile as usize][d0];
+                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                    let au = b.occ_actor[nb as usize] as usize;
+                    if au != uid {
+                        let al = &b.actors[au];
+                        if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 {
+                            unacted_allies_adj_tu += 1;
+                        }
+                    }
+                }
+            }
+            let shred_or_cc_b = if (super::threat::is_armor_breaker_melee(a)
+                && (tgt.body_arm as i32 + tgt.head_arm as i32) >= 180)
+                || pri.is_stun
+                || pri.is_disarm
+            {
+                p_my_hit * 10.0
+            } else {
+                0.0
+            };
+            ev_gain = my_swings * p_my_hit * (my_ehp * 1.25 + my_earm * 0.40)
+                + p_my_kill * (48.0 + super::threat::enemy_threat_score(tgt) * 0.55)
+                + shred_or_cc_b
+                + (unacted_allies_adj_tu as f32) * 3.5
+                + 8.0;
+        } else {
+            ev_gain = if a.has_shield() { 26.0 + if will_sw { 12.0 } else { 0.0 } } else { 6.0 };
+        }
+    } else {
+        let mut pins_unengaged_foe = false;
+        let mut saves_backline = false;
+        let mut unacted_allies_sharing_foe = 0i32;
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[du][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] as i32 - dest_lvl).abs() <= 1 {
+                let eu = b.occ_actor[nb as usize] as usize;
+                let fe = &b.actors[eu];
+                if !fe.alive() || fe.side == side || fe.morale == MORALE_FLEEING || fe.is_ranged() {
+                    continue;
+                }
+                let e_zoc = zoc_count_at(b, fe.tile, fe.side);
+                if e_zoc == 0 {
+                    pins_unengaged_foe = true;
+                    for j in 0..b.n_actors {
+                        if j == uid {
+                            continue;
+                        }
+                        let al = &b.actors[j];
+                        if al.alive()
+                            && !al.non_combatant()
+                            && al.side == side
+                            && al.tile >= 0
+                            && (al.is_ranged() || al.is_chief())
+                            && b.map.tile_dist(fe.tile, al.tile) <= 3
+                        {
+                            saves_backline = true;
+                            break;
+                        }
+                    }
+                }
+                for d1 in 0..6 {
+                    let nb2 = b.map.neighbors[fe.tile as usize][d1];
+                    if nb2 >= 0 && b.occ_actor[nb2 as usize] >= 0 {
+                        let au = b.occ_actor[nb2 as usize] as usize;
+                        if au != uid {
+                            let al = &b.actors[au];
+                            if al.alive() && !al.non_combatant() && al.side == side && al.is_turn_done == 0 {
+                                unacted_allies_sharing_foe += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let base_pin = if a.has_shield() {
+            26.0 + if will_sw { 12.0 } else { 0.0 }
+        } else if saves_backline {
+            32.0
+        } else if pins_unengaged_foe {
+            20.0
+        } else {
+            6.0
+        };
+        ev_gain = base_pin + (unacted_allies_sharing_foe.min(3) as f32) * 3.5;
+    }
+
+    // 2. Incoming Retaliation Expected Cost (`ev_cost`) incorporating enemy hit chance & live armor
+    let my_surr_pen = if (a.perks & PERK_UNDERDOG) != 0 { 0 } else { (dz - 1).max(0) * 5 };
+    let my_ehp_pool = a.hp as i32 + (a.body_arm as i32) / 2;
+    let mut exp_hp_loss = 0.0f32;
+    let mut exp_arm_loss = 0.0f32;
+    let mut peak_hit_hazard = 0.0f32;
+    for &fi in foes {
+        let fe = &b.actors[fi];
+        if !fe.alive()
+            || fe.non_combatant()
+            || fe.side == side
+            || fe.tile < 0
+            || fe.morale == MORALE_FLEEING
+            || fe.is_stunned()
+            || fe.disarm_turns > 0
+            || fe.is_ranged()
+        {
+            continue;
+        }
+        let df = b.map.tile_dist(dest_tile, fe.tile);
+        if df > 2 {
+            continue;
+        }
+        let fe_lvl = b.map.levels[fe.tile as usize] as i32;
+        let dl = (dest_lvl - fe_lvl).abs();
+        let fe_pri = AttackProfile::primary_of(fe);
+        let (fe_min_r, fe_max_r) = enemy_melee_reach_bounds(fe, &fe_pri);
+        let mut raw_swings = 0.0f32;
+        if df == 1 && dl <= 1 && fe_min_r <= 1 {
+            raw_swings = if fe_pri.ap_cost <= 4 && (fe.is_turn_done != 0 || fe.ap >= 8) {
+                1.65
+            } else {
+                1.0
+            };
+        } else if df == 2 && dl <= 1 && fe_max_r >= 2 {
+            raw_swings = 0.95;
+        } else if df == 2
+            && !fe.is_rooted()
+            && fe_min_r <= 1
+            && zoc_count_at(b, fe.tile, fe.side) == 0
+        {
+            raw_swings = 0.65;
+        }
+        if raw_swings <= 0.0 {
+            continue;
+        }
+        let round_weight = if fe.is_turn_done == 0 {
+            1.0f32
+        } else if fe.effective_initiative() > my_init - 5.0 {
+            0.85f32
+        } else if (a.skills & SK_FOOTWORK) != 0 {
+            0.25f32
+        } else {
+            0.55f32
+        };
+        if resolved_tu == Some(fi) {
+            raw_swings *= target_survive_prob;
+        }
+        if raw_swings <= 0.001 {
+            continue;
+        }
+        let lvl_shift = ((fe_lvl - dest_lvl).clamp(-1, 1) - (fe_lvl - cur_lvl).clamp(-1, 1)) * 10;
+        let base_hc = calc_hitchance(b, fi, uid, &fe_pri);
+        let adj_hc = (base_hc + lvl_shift + my_surr_pen - sw_mdef_b).clamp(5, 95);
+        let p_enemy_hit = (adj_hc as f32) * 0.01;
+
+        let mut target_share = 0.95f32;
+        let mut has_any_other_ally = false;
+        let mut all_other_strong_or_equal = true;
+        for d0 in 0..6 {
+            let nb = b.map.neighbors[fe.tile as usize][d0];
+            if nb >= 0 && b.occ_actor[nb as usize] >= 0 && (b.map.levels[nb as usize] as i32 - fe_lvl).abs() <= 1 {
+                let ou = b.occ_actor[nb as usize] as usize;
+                if ou == uid {
+                    continue;
+                }
+                let al = &b.actors[ou];
+                if al.alive() && !al.non_combatant() && al.side == side {
+                    let al_mdef = al.effective_mdef(0);
+                    let al_pool = al.hp as i32 + (al.body_arm as i32) / 2;
+                    if al_mdef + 12 <= my_mdef_dest && al_pool <= my_ehp_pool {
+                        target_share = 0.40;
+                        has_any_other_ally = true;
+                        all_other_strong_or_equal = false;
+                        break;
+                    }
+                    has_any_other_ally = true;
+                    if !(my_mdef_dest >= al_mdef - 6 && my_ehp_pool * 4 >= al_pool * 3) {
+                        all_other_strong_or_equal = false;
+                    }
+                }
+            }
+        }
+        if target_share > 0.50 && has_any_other_ally && all_other_strong_or_equal {
+            target_share = 0.65;
+        }
+        let (fe_ehp, fe_earm) = expected_damage_against(b, fi, uid, &fe_pri);
+        let second_swing_ovf = if raw_swings > 1.0 && a.body_arm > 0 && fe_earm >= (a.body_arm as f32) * 0.75 {
+            (raw_swings - 1.0) * p_enemy_hit * fe_earm.min(a.body_arm as f32) * 0.45
+        } else {
+            0.0
+        };
+        exp_hp_loss += round_weight * (raw_swings * p_enemy_hit * fe_ehp + second_swing_ovf) * target_share;
+        exp_arm_loss += round_weight * raw_swings * p_enemy_hit * fe_earm * target_share;
+        peak_hit_hazard = peak_hit_hazard.max(round_weight * target_share * p_enemy_hit * (fe_ehp / hp_rem));
+    }
+
+    let danger_frac = exp_hp_loss / hp_rem;
+    let eff_hazard = danger_frac.max(peak_hit_hazard * 0.92);
+    let p_collapse = (eff_hazard * eff_hazard * (0.85 + 0.75 * eff_hazard)).clamp(0.0, 1.0);
+
+    let mut n_living_allies = 0usize;
+    let mut healthy_other_fighters = 0usize;
+    for j in 0..b.n_actors {
+        let al = &b.actors[j];
+        if al.alive() && !al.non_combatant() && al.side == side && !al.is_summon() && al.morale != MORALE_FLEEING {
+            n_living_allies += 1;
+            if j != uid && !al.is_chief() && al.hp_pct() > 0.50 {
+                healthy_other_fighters += 1;
+            }
+        }
+    }
+    let force_ratio = (n_living_allies as f32) / (n_active_foes.max(1) as f32);
+    let surplus_mult = if healthy_other_fighters >= 2 {
+        (1.0 + 0.28 * (force_ratio - 1.1).clamp(0.0, 2.5)).min(1.65)
+    } else {
+        1.0
+    };
+    let death_value = 88.0 * surplus_mult;
+    let attrition_cost = exp_hp_loss * 0.55 + exp_arm_loss * 0.12;
+    let exhaust_pen = if !can_strike_now && a.uses_fatigue() && (a.fat_max - a.fat - mv_fat) < pri.fat_cost + 8 {
+        exp_hp_loss * 0.45 + p_collapse * 25.0
+    } else {
+        0.0
+    };
+    let rescued_this_round = a.rot_rescued_round != 0 && a.rot_rescued_round == b.round;
+    let rescue_rev_cost = if rescued_this_round { 26.0 } else { 0.0 };
+    let ev_cost = p_collapse * death_value + attrition_cost + exhaust_pen + rescue_rev_cost;
+    let net_ev = ev_gain - ev_cost;
+    let veto = ev_cost > ev_gain * 1.05
+        && (p_collapse >= 0.12 || rescued_this_round)
+        && (healthy_other_fighters >= 1 || rescued_this_round);
+    ZoCEntryTradeEv { veto, net_ev, ev_gain, ev_cost, exp_hp_loss, p_collapse }
+}

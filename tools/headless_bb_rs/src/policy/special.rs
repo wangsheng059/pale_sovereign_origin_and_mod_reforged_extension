@@ -632,9 +632,16 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
     apply_fly_swarm_action_fatigue(b, uid);
     on_non_free_skill_executed(b, uid, sh_ap, false, false, false, false, false);
 
+    let u_pre_zoc = crate::hex::zoc_count_at(b, t_me, a.side);
+    let al_pre_zoc = crate::hex::zoc_count_at(b, t_al, a.side);
     b.actors[uid].tile = t_al;
     b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[au].tile = t_me;
+    if al_pre_zoc >= 1 && u_pre_zoc == 0 {
+        b.actors[au].rot_rescued_round = b.round;
+    } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
+        b.actors[uid].rot_rescued_round = b.round;
+    }
     b.occ_actor[t_al as usize] = uid as i16;
     b.occ_actor[t_me as usize] = au as i16;
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
