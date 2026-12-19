@@ -16,7 +16,7 @@ this.pale_ghost_tier_effect <- ::inherit("scripts/skills/effects/pale_tier_passi
             local r = ::Time.getRound();
             local nextR = this.m.LastMistRefreshRound + 3;
             local rem = ::Math.max(0, nextR - r);
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = rem == 0 ? "本回合触发物理抗性刷新判定。" : "距下次刷新物理抗性还有 " + rem + " 回合。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = rem == 0 ? "本回合刷新物理抗性。" : "距下次刷新物理抗性还有 " + rem + " 回合。" });
         }
         return ret;
     }

@@ -215,7 +215,7 @@ S.getCastleSiegeWinText <- function( _total )
         return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]古堡周边暂无敌军敢来进犯。骷髅们沉默地合上最后一道城门，魂火在暮色中连成一线。导师独自登上最高的塔楼，俯视着脚下这片死寂的土地。从今往后，这里就是亡者的据点。\n\n（古堡顺利落成。）";
     if (_total == 1)
         return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]讨伐军溃散时，连随军僧侣都扔下了圣典，提着袍角逃进了雾里。" + this.CastleSiegeText.WinBody + "\n\n（讨伐者的遗骸全部归入防腐尸骸。）";
-    return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]最后一波讨伐军溃散时，连随军僧侣都扔下了圣典，提着袍角逃进了雾里。" + this.CastleSiegeText.WinBody + "\n\n（全部 " + _total + " 波讨伐者的遗骸尽数归入防腐尸骸。）";
+    return "[img]gfx/ui/events/pale/fort_victory.jpg[/img]最后一波讨伐军溃散时，连随军僧侣都扔下了圣典，提着袍角逃进了雾里。" + this.CastleSiegeText.WinBody + "\n\n（" + _total + " 波讨伐者的遗骸全部归入防腐尸骸。）";
 };
 
 S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", function(q)

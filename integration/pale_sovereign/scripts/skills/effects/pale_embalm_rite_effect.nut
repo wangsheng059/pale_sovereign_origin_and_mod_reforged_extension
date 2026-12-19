@@ -5,7 +5,7 @@ this.pale_embalm_rite_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_embalm_rite";
         this.m.Name = "防腐秘仪";
-        this.m.Description = "盐窖里的防腐师用尸骸为这具躯壳做了额外的处理，效果会持续到本场战斗结束。";
+        this.m.Description = "盐窖里的防腐师用尸骸为这具躯壳做了额外的处理。";
         this.m.Icon = "skills/pale_embalm_rite_status.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;
@@ -173,7 +173,7 @@ this.pale_embalm_rite_effect <- ::inherit("scripts/skills/skill", {
 
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
-        // 厚骨覆甲：受到攻击时穿甲比例减 15 个百分点（30% → 15%），本来无视护甲的伤害不变；爆头免疫在 onUpdate
+        // 厚骨覆甲：受到攻击时穿甲比例 −15%（30% → 15%），本来无视护甲的伤害不变；爆头免疫在 onUpdate
         if (this.hasRite("armor") && _skill != null && _skill.isAttack() && _hitInfo.DamageDirect < 1.0)
             _hitInfo.DamageDirect = ::Math.maxf(0.0, _hitInfo.DamageDirect - 0.15);
         if (!this.hasRite("fumigate"))

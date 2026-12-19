@@ -27,7 +27,7 @@ this.pale_shackle_effect <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip();
         ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("+10") + " 生命" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/fatigue.png", text = ::MSU.Text.colorPositive("+10") + " 疲劳值上限" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "每场战斗首次被击倒时，以 30% 生命站起" + (this.m.Spent ? "（本场已用过）" : "") });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "每场战斗首次被击倒时，以 30% 生命站起" + (this.m.Spent ? "（本场已使用）" : "") });
         return ret;
     }
 

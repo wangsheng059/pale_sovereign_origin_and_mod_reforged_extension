@@ -57,9 +57,9 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip();
         local cur = ::Tactical.isActive() ? this.m.Charges : this.computeStartingCharges();
         if (cur > 0)
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "当前剩余免疫层数：" + ::MSU.Text.colorPositive("" + cur) + " 层（每层免疫 1 次受击伤害；多段技能仅免除首段）。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "剩余 " + ::MSU.Text.colorPositive("" + cur) + " 层（每层免疫 1 次受击伤害；多段技能仅免除首段）。" });
         else
-            ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("当前层数已耗尽（0 层）。") });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("层数已耗尽。") });
         return ret;
     }
 

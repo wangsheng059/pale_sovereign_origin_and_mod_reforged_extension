@@ -5,7 +5,7 @@ this.pale_crusader_bane_undead_racial <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "racial.pale_crusader_bane_undead";
         this.m.Name = "净世圣裁";
-        this.m.Description = "经净世圣廷祝圣洗礼的战士与圣职人员，对一切亡灵造物与受缚死尸造成额外 +30% 伤害。";
+        this.m.Description = "经净世圣廷祝圣洗礼的战士与圣职人员，对一切亡灵造物与受缚死尸格外致命。";
         this.m.Icon = "skills/pale_crusader_bane_undead.png";
         this.m.Type = ::Const.SkillType.Racial | ::Const.SkillType.StatusEffect;
         this.m.Order = ::Const.SkillOrder.First + 5;
@@ -27,7 +27,7 @@ this.pale_crusader_bane_undead_racial <- ::inherit("scripts/skills/skill", {
             id = 11,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "阵亡后的祝圣遗骸无法被死灵法术复活或因僵尸感染爬起（仍可用于尸爆、血肉重铸与战后封存）"
+            text = "阵亡后的祝圣遗骸无法被复活或尸变，但可用于尸爆、血肉重铸与战后封存"
         });
         return ret;
     }

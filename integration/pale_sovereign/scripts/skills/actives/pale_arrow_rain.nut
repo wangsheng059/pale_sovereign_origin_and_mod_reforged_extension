@@ -89,7 +89,7 @@ this.pale_arrow_rain <- ::inherit("scripts/skills/effects/pale_tier_passive", {
         local ret = this.getDefaultTooltip();
         ret.push({ id = 10, type = "text", icon = "ui/icons/ammo.png", text = "每次齐射消耗 1 份弹药。" });
         if (this.m.Used)
-            ret.push({ id = 11, type = "text", icon = "ui/tooltips/warning.png", text = "本场已经施放。" });
+            ret.push({ id = 11, type = "text", icon = "ui/tooltips/warning.png", text = "本场已使用。" });
         else if (!this.hasVolleyAmmo())
             ret.push({ id = 11, type = "text", icon = "ui/tooltips/warning.png", text = "需要装有弹药的弓或投掷武器。" });
         return ret;

@@ -2,9 +2,9 @@ local S = ::PaleSovereign;
 
 S.CastleBuildings <- {
     pale_soul_furnace = { Name = "魂炉", Cost = 1500, Icon = "pale_soul_furnace", Page = "castle_forge",
-        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "七种古堡独占配方：魂玉洗骨、名器熔铸、棺魂传承、术法淬玉、古币灌注、镀金骨甲、宝石眼窝。每次在古堡停留 4 小时完工。" },
+        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "提供 7 种古堡独占配方，每次在古堡停留 4 小时完工。" },
     pale_salt_cellar = { Name = "盐窖", Cost = 850, Icon = "pale_salt_cellar", Page = "castle",
-        Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "尸骸库存上限 +20。在古堡停留时，每天免费修补全体常驻亡灵。" },
+        Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "防腐尸骸上限 +20。在古堡停留时，每天免费修补全体常驻亡灵。" },
     pale_soul_anvil = { Name = "缚魂锻台", Cost = 1200, Icon = "pale_soul_anvil", Page = "castle",
         Flavor = "这座黄铜锻台取自古帝国的刑场，铸在上面的每一环铜链都缠着死者的哀嚎。", Effect = "每 10 天可用 200 克朗、10 工具和 1 块铜锭铸一条缚魂锁链（队里有学徒或铁匠时冷却缩短 2 天）。" },
     pale_mausoleum = { Name = "勇士陵寝", Cost = 1300, Icon = "pale_mausoleum", Page = "castle_tombs",

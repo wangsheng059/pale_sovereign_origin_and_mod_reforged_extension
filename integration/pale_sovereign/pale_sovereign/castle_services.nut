@@ -158,12 +158,12 @@ S.castlePanel <- function( _screen )
                 this.option(_screen, data.Name, function() { S.EmbalmPage = 0; return "@" + page; });
             }
             if (this.castleHas(town, "pale_soul_anvil"))
-                this.option(_screen, "缚魂锻台 · 200 金、10 工具、1 块铜锭", @() S.castleAnvil(town));
+                this.option(_screen, "缚魂锻台 · 200 克朗、10 工具、1 块铜锭", @() S.castleAnvil(town));
             _screen.Text += "\n\n每座古堡使防腐尸骸上限 +30（当前上限 " + this.reserveLimit() + "）。";
             local jadeDay = town.getFlags().getAsInt("PaleJadeDay");
             _screen.Text += "\n\n古堡地窖每 10 天凝出 1 枚古代魂玉" + (jadeDay > 0 ? "，下一枚在战役第 " + jadeDay + " 天。" : "。");
             if (this.castleHas(town, "pale_salt_cellar"))
-                _screen.Text += "\n\n盐窖仓储 +20。留在古堡地格时，每日免费修补。";
+                _screen.Text += "\n\n防腐尸骸上限 +20。留在古堡时，每日免费修补。";
             break;
         case "castle_tombs":
             if (!this.castleHas(town, "pale_mausoleum"))
@@ -214,7 +214,7 @@ S.castlePanel <- function( _screen )
                 });
             break;
     }
-    this.option(_screen, _screen.ID == "castle" ? "回到亡者的营地" : "回到亡灵古堡", @() _screen.ID == "castle" ? "@camp" : "@castle");
+    this.option(_screen, _screen.ID == "castle" ? "回到亡者营地" : "回到亡灵古堡", @() _screen.ID == "castle" ? "@camp" : "@castle");
 };
 
 S.SacrificeItemID <- 0;
@@ -256,7 +256,7 @@ S.castleSacrificePickPanel <- function( _event, _screen )
         });
     }
     else
-        _screen.Text += "\n\n防腐尸骸已满，暂时不能献祭换取尸骸。";
+        _screen.Text += "\n\n防腐尸骸已满，无法献祭换取尸骸。";
     if (this.chief() != null)
     {
         this.option(_screen, "献祭 " + label + " · 导师获得 200 经验", function()

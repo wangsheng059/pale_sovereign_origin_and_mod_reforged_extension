@@ -77,18 +77,18 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         local isChief = this.isChiefCaster(actor);
         local names = [this.m.MinionName, this.m.MasteryName, this.m.EliteName];
         ret.push({ id = 10, type = "text", icon = "ui/backgrounds/" + this.m.ArtStem + "_" + rank + ".png",
-            text = "在相邻的空格召出一名" + names[rank] + "，自带武器和护甲，由 AI 控制，战斗结束后消散（不可被收入棺椁）" });
+            text = "在相邻的空格召出一名" + names[rank] + "，自带武器和护甲，由 AI 控制，战斗结束后消散" });
         if (isChief)
         {
             ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "导师学会第 4 阶「亡灵法术精通」后解锁并召出" + this.m.MasteryName + (this.hasMastery() ? "（已生效）" : "")
-                + "；学会第 7 阶「召唤精通」后升级召出" + this.m.EliteName + "且免费次数 +1" + (rank >= 2 ? "（已生效）" : "") });
+                + "；学会第 7 阶「召唤精通」后升级召出" + this.m.EliteName + (rank >= 2 ? "（已生效）" : "") });
         }
         else
         {
             ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "由第 7 阶「召唤精通」解锁，召出" + this.m.EliteName + (rank >= 2 ? "（已生效）" : "") });
         }
         if (this.m.FearInsteadOfOverwhelm)
-            ret.push({ id = 14, type = "text", icon = "ui/icons/special.png", text = "召出的僵尸用“恐惧”取代“压制”，决心为施法者当前决心的一半，可获得战旗加成" });
+            ret.push({ id = 14, type = "text", icon = "ui/icons/special.png", text = "召出的僵尸用「恐惧」取代「压制」，决心为施法者当前决心的一半，可获得战旗加成" });
         if (this.m.EliteExtraText != "")
             ret.push({ id = 15, type = "text", icon = "ui/icons/special.png", text = this.m.EliteExtraText });
         local freeMax = this.getFreeUses();
@@ -97,7 +97,7 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "每场战斗免费施放 " + freeMax + " 次" + bonusTag + (this.m.FreeUsed > 0 ? "，剩余 " + freeLeft + " 次" : "") });
         local s = ::PaleSovereign;
         if (s.isActive() && s.isChief(actor))
-            ret.push({ id = 16, type = "text", icon = "ui/icons/special.png", text = "耗骸续召：免费次数用完后可再消耗 " + s.ExtraSummonCost + " 点防腐尸骸追加施放，每场共 " + s.extraSummonCap() + " 次（两种召唤共用）；续召仆从所穿戴的头甲、身甲各 +25 临时护甲" });
+            ret.push({ id = 16, type = "text", icon = "ui/icons/special.png", text = "耗骸续召：免费次数用完后，每次消耗 " + s.ExtraSummonCost + " 点防腐尸骸追加施放，每场共 " + s.extraSummonCap() + " 次（两种召唤共用）；续召仆从头甲、身甲各 +25 临时护甲" });
         if (!this.hasFreeUseLeft())
             ret.push({ id = 13, type = "text", icon = "ui/icons/warning.png", text = s.canExtraSummon(actor) ? "本场免费次数已用完，可耗骸续召" : "本场免费次数已用完" });
         return ret;

@@ -15,7 +15,7 @@ this.pale_co_valor_trait <- ::inherit("scripts/skills/traits/character_trait", {
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "死战到底，绝不会进入【溃逃】状态" }
+            { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "免疫溃逃" }
         ];
     }
 

@@ -19,7 +19,7 @@ this.pale_wail_shaken_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "当回合近战防御 " + ::MSU.Text.colorNegative("-" + (this.m.Stacks * 5)) + "。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "当回合近战防御 " + ::MSU.Text.colorNegative("−" + (this.m.Stacks * 5)) + "。" });
         return ret;
     }
 

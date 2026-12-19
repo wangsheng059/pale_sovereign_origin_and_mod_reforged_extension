@@ -6,7 +6,7 @@ this.pale_crusader_holy_smite_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_holy_smite";
         this.m.Name = "圣光裁决";
-        this.m.Description = "消耗 2 层【圣怒】，将炽烈圣光灌注兵刃劈下毁灭重击：除武器伤害外额外附加 28 点无视护甲圣伤（对亡灵再乘 1.30 倍），并施加【圣洗礼】与【踉跄】。";
+        this.m.Description = "消耗 2 层【圣怒】，将炽烈圣光灌注兵刃劈下毁灭重击：除武器伤害外额外附加 28 点无视护甲圣伤（对亡灵 +30%），并施加【圣洗礼】与【踉跄】。";
         this.m.KilledString = "被圣光裁决劈作两半";
         this.m.Icon = "skills/pale_crusader_holy_smite.png";
         this.m.IconDisabled = "skills/pale_crusader_holy_smite_sw.png";

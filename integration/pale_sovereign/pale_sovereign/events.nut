@@ -144,7 +144,7 @@ S.worldEvent <- function()
         this.set("OathNotice", 0);
         return;
     }
-    // 首战胜利后自动弹出「两把军铲」，无需手动点进亡者的营地
+    // 首战胜利后自动弹出「两把军铲」，无需手动点进亡者营地
     if (this.get("Victories") > 0 && this.get("Shovels") == 0 && this.openEvent("shovels"))
         return;
     if (this.get("BannerPopupPending") != 0)
@@ -319,15 +319,15 @@ S.hasSkeleton <- function()
 S.LastPageHint <- "";
 
 S.ManagementPages <- {
-    camp = ["亡者的营地", "总账大厅"],
-    tier_roster = ["亡者的营地", "升阶秘仪"],
-    tier_branch = ["亡者的营地", "升阶秘仪"],
-    tier_confirm = ["亡者的营地", "升阶秘仪"],
-    recruit = ["亡者的营地", "粗盐征召"],
-    refine = ["亡者的营地", "炼化换玉"],
-    refine_confirm = ["亡者的营地", "炼化换玉"],
-    shackle = ["亡者的营地", "缚魂镣铐"],
-    soulbound = ["亡者的营地", "锁魂收编"],
+    camp = ["亡者营地", "总账大厅"],
+    tier_roster = ["亡者营地", "升阶秘仪"],
+    tier_branch = ["亡者营地", "升阶秘仪"],
+    tier_confirm = ["亡者营地", "升阶秘仪"],
+    recruit = ["亡者营地", "粗盐征召"],
+    refine = ["亡者营地", "炼化换玉"],
+    refine_confirm = ["亡者营地", "炼化换玉"],
+    shackle = ["亡者营地", "缚魂镣铐"],
+    soulbound = ["亡者营地", "锁魂收编"],
     castle = ["亡灵古堡", "古堡中庭"],
     castle_forge = ["亡灵古堡", "缚魂锻台"],
     castle_tombs = ["亡灵古堡", "古墓石椁"],
@@ -534,7 +534,7 @@ S.renderEvent <- function( _event, _screen )
     switch (_screen.ID)
     {
         case "camp":
-            title = "亡者的营地";
+            title = "亡者营地";
             this.campPanel(_event, _screen);
             break;
 
@@ -818,7 +818,7 @@ S.renderEvent <- function( _event, _screen )
             this.option(_screen, "“先别打扰它，等它练完这套剑法。”", function()
             {
                 S.set("CrownDeferred", 1);
-                return "你示意守夜人退回篝火旁，静静看着它在月光下收招归位。\n\n（下次在古代遗址附近打开亡者的营地账簿时可再次触发）";
+                return "你示意守夜人退回篝火旁，静静看着它在月光下收招归位。\n\n（下次在古代遗址附近打开亡者营地账簿时可再次触发）";
             });
             break;
 
@@ -1124,7 +1124,7 @@ S.renderEvent <- function( _event, _screen )
                 local route = S.oath() == S.Oath.Champion
                     ? "勇士吞魂上限 +1、魂玉铭刻上限 +1，缚魂锁链可标记生命不高于 50% 的目标，“强化躯体”改为固定 3 项属性各 +4"
                     : S.oath() == S.Oath.Scourge
-                        ? "所有常驻亡灵 +25 生命、+5 近/远攻、+4 近防、+10% 伤害（复活单位 +20 生命、+10% 伤害），防腐尸骸上限提至 " + S.reserveLimit() + "，每场最多部署 16 人；魂玉统领上限 5 名，死灵精炼可直接开放 3 阶，术法淬玉可同时 2 种，炼化不再虚弱"
+                        ? "所有常驻亡灵 +25 生命、+5 近/远攻、+4 近战防御、+10% 伤害（复活单位 +20 生命、+10% 伤害），防腐尸骸上限提至 " + S.reserveLimit() + "，每场最多部署 16 人；魂玉统领上限 5 名，死灵精炼可直接开放 3 阶，术法淬玉可同时 2 种，炼化不再虚弱"
                         : "尚未立誓，路线加成在立誓后生效";
                 return "你没有念出那句彻底割裂尘世的真名。相反，在法阵的光芒攀升至顶峰的刹那，你猛然收紧五指，将那股足以让寻常凡人瞬间化作飞灰的磅礴神性洪流，硬生生压回了这具残破却熟悉的躯壳之中。狂暴的幽蓝魂火顺着你的血脉疯狂奔涌，骨骼在令人牙酸的脆响中重铸，衰老与疲惫被彻底逐出体外，原本跳动的心脏在胸腔里归于死一般的沉寂，取而代之的是一团永不熄灭的苍白冷焰。法阵渐渐暗淡，群星重新浮现，而你依然稳稳立在这片沾满泥泞与血污的大地之上。你亲手推开了触手可及的神座，只因尘世的清算尚未结束，那些高傲的领主、伪善的圣职与隐匿在暗处的强敌，还配不上你仓促离场。自今夜起，你不再是凡人，而是行走于人间的【苍白主宰】。\n\n（导师获得称号【苍白主宰】，永久 +10 决心、每回合额外恢复 3 点疲劳；" + route + "）";
             });
@@ -1141,7 +1141,7 @@ S.renderEvent <- function( _event, _screen )
     else if (_screen.ID == "result")
     {
         local isCampRes = false;
-        local grp = "亡者的营地";
+        local grp = "亡者营地";
         local hl = "总账大厅";
         try { isCampRes = _event.m.PaleCampMode; grp = _event.m.PaleCampGroup; hl = _event.m.PaleCampHall; } catch (e) { isCampRes = false; }
         if (isCampRes)

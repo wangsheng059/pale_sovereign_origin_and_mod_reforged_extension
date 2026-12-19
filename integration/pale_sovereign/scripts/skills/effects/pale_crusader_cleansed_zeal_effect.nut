@@ -5,7 +5,7 @@ this.pale_crusader_cleansed_zeal_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_cleansed_zeal";
         this.m.Name = "净血虔敬";
-        this.m.Description = "污血与毒瘴尽数散去，2 回合内决心 +17、受到总伤害 -11%。";
+        this.m.Description = "污血与毒瘴尽数散去，2 回合内决心 +17、受到总伤害 −11%。";
         this.m.Icon = "skills/pale_crusader_cleanse.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;

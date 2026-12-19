@@ -39,7 +39,7 @@ this.pale_crusader_warhammer <- ::inherit("scripts/items/weapons/warhammer", {
     function getTooltip()
     {
         local ret = this.warhammer.getTooltip();
-        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, [{ icon = "ui/icons/fatigue.png", text = "基础攻击技能疲劳消耗 [color=" + ::Const.UI.Color.PositiveValue + "]-1[/color]" }]);
+        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, [{ icon = "ui/icons/fatigue.png", text = "基础攻击技能疲劳消耗 [color=" + ::Const.UI.Color.PositiveValue + "]−1[/color]" }]);
     }
 
     function onUpdateProperties( _properties )

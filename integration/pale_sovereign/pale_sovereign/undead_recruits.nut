@@ -165,13 +165,13 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/special.png", "免疫击退与抓取"]] },
     putrid = { Name = "腐坏之躯", Excluded = ["trait.tough", "trait.huge", "trait.pale_salted"],
         Description = "盐没能留住这具身体，腐肉一碰就往下掉。",
-        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("-12")]] },
+        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("−12")]] },
     dense_bone = { Name = "致密骨骼", Excluded = ["trait.fragile", "trait.pale_brittle", "trait.pale_frail_bone"],
         Description = "这副骨架沉得出奇，像是在墓土里慢慢长成了石头。",
-        Effects = [["ui/icons/armor_body.png", "受到的伤害 -10%"]] },
+        Effects = [["ui/icons/armor_body.png", "受到的伤害 −10%"]] },
     hollow_skull = { Name = "空鸣颅骨", Excluded = [],
         Description = "颅腔里早已空空如也，敲上去只有一声闷响。",
-        Effects = [["ui/icons/armor_head.png", "头部受到的伤害 -25%"]] },
+        Effects = [["ui/icons/armor_head.png", "头部受到的伤害 −25%"]] },
     old_drill = { Name = "旧日武艺", Excluded = ["trait.clumsy"],
         Description = "它忘了自己的名字，却没忘生前操练过千百遍的招式。",
         Effects = [["ui/icons/melee_skill.png", "近战技能 +4"], ["ui/icons/ranged_skill.png", "远程技能 +4"],
@@ -181,7 +181,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_defense.png", "每有 1 名相邻的友方亡灵，近战防御 +3（最多 +9）"]] },
     brittle = { Name = "朽坏关节", Excluded = ["trait.quick", "trait.dexterous", "trait.pale_soulfire", "trait.pale_dense_bone"],
         Description = "捆住关节的铜索早已锈蚀，每走一步都咯吱作响。",
-        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-10")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-3")]] },
+        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−10")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−3")]] },
     sleepless = { Name = "不眠者", Excluded = [],
         Description = "死人不需要喘息，它只是在等下一道命令。",
         Effects = [["ui/icons/fatigue.png", "每回合疲劳恢复 +3"]] },
@@ -190,36 +190,36 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/regular_damage.png", "生命低于 50% 时造成的伤害 +15%"]] },
     embalmed = { Name = "精良防腐", Excluded = ["trait.pale_putrid"],
         Description = "缝合它的人用足了药草和松脂，这具身体几乎看不出腐坏的痕迹。",
-        Effects = [["ui/icons/health.png", "每日用防腐尸骸修补时额外恢复 10% 最大生命"], ["ui/icons/health.png", "战斗中受到死灵技能的治疗 +25%"]] },
+        Effects = [["ui/icons/health.png", "每日修补额外恢复 10% 最大生命"], ["ui/icons/health.png", "战斗中受到死灵技能的治疗 +25%"]] },
     thick_hide = { Name = "硬皮", Excluded = [],
         Description = "盐痂结成了厚厚一层硬壳，刀砍上去像劈在老树皮上。",
         Effects = [["ui/icons/special.png", "受到重伤的阈值提高 25%"], ["ui/icons/armor_head.png", "被击中头部时的额外伤害降低 25%"]] },
     toxic_flesh = { Name = "腐毒血肉", Excluded = [],
         Description = "砍开它的皮肉，溅出来的不是血，而是一股呛人的腐毒。",
-        Effects = [["ui/icons/fatigue.png", "每次受到近战生命伤害时，1 格内的非亡灵敌人疲劳 +5"]] },
+        Effects = [["ui/icons/fatigue.png", "每次受到近战生命伤害时，相邻的非亡灵敌人疲劳 +5"]] },
     refined_joints = { Name = "精炼骨节", Excluded = [],
         Description = "关节被细细打磨过，铜索换成了上好的银线，动起来几乎没有声响。",
-        Effects = [["ui/icons/fatigue.png", "疲劳值上限 +10，每回合额外恢复 2 点疲劳"]] },
+        Effects = [["ui/icons/fatigue.png", "疲劳值上限 +10，每回合疲劳恢复 +2"]] },
     tall_frame = { Name = "高大骨架", Excluded = ["trait.tiny"],
         Description = "这副骨架生前属于一个异常高大的人，挥起兵器来分量十足，却也更容易被打中。",
         Effects = [["ui/icons/regular_damage.png", "近战伤害 +10%"], ["ui/icons/health.png", "生命 +8"],
-            ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-5")], ["ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-5")]] },
+            ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−5")], ["ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("−5")]] },
     frail_bone = { Name = "脆化骨质", Excluded = ["trait.pale_dense_bone"],
         Description = "骨头在墓里放得太久，已经发酥发脆，一锤下去就是一片裂纹。",
-        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("-10")], ["ui/icons/armor_body.png", "受到的钝击伤害 " + ::MSU.Text.colorNegative("+10%")]] },
+        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("−10")], ["ui/icons/armor_body.png", "受到的钝击伤害 " + ::MSU.Text.colorNegative("+10%")]] },
     soulfire = { Name = "魂火炽烈", Excluded = ["trait.hesitant", "trait.pale_brittle"],
         Description = "眼窝里的魂火烧得比同类更旺，总是第一个动起来。",
         Effects = [["ui/icons/initiative.png", "主动值 +10"]] },
     // Eight negative traits with dedicated origin art.
     stiff_corpse = { Name = "僵直尸身", Excluded = ["trait.quick", "trait.dexterous", "trait.pale_soulfire"],
         Description = "尸僵从没真正褪去，关节像冻住的门轴，每个动作都慢半拍。",
-        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-15")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-3")]] },
+        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−15")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−3")]] },
     broken_fingers = { Name = "残缺手指", Excluded = ["trait.strong", "trait.pale_gnawing"],
         Description = "几根手指早已烂掉，剩下的勉强攥住兵器，砍下去总是使不上劲。",
-        Effects = [["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("-10%")]] },
+        Effects = [["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("−10%")]] },
     maggot_ridden = { Name = "蛆虫蛀空", Excluded = ["trait.tough", "trait.pale_salted", "trait.pale_embalmed", "trait.pale_putrid"],
         Description = "蛆虫在它的腹腔里筑了巢，皮肉底下空了一大块，一刀就能捅穿。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-10%")]] },
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−10%")]] },
     loose_skull = { Name = "松脱颅骨", Excluded = ["trait.iron_jaw", "trait.pale_hollow_skull"],
         Description = "连着颈骨的铜丝早就锈断了，颅骨只是搁在上面，一碰就晃。",
         Effects = [["ui/icons/armor_head.png", "头部受到的伤害 " + ::MSU.Text.colorNegative("+15%")]] },
@@ -228,32 +228,32 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/armor_body.png", "身体受到的伤害 " + ::MSU.Text.colorNegative("+10%")]] },
     rusted_pins = { Name = "锈蚀骨钉", Excluded = ["trait.athletic", "trait.pale_refined_joints", "trait.pale_brittle"],
         Description = "固定骨节的铁钉锈成了一团，每动一下都要多费一份力气。",
-        Effects = [["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10") + "，每回合疲劳恢复 " + ::MSU.Text.colorNegative("-2")]] },
+        Effects = [["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("−10") + "，每回合疲劳恢复 " + ::MSU.Text.colorNegative("−2")]] },
     dim_soulfire = { Name = "魂火黯淡", Excluded = ["trait.quick", "trait.eagle_eyes", "trait.pale_soulfire"],
         Description = "眼窝里只剩一点将熄的余烬，它看不远，也总是最后一个动起来。",
-        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-10")], ["ui/icons/vision.png", "视野 " + ::MSU.Text.colorNegative("-1")]] },
+        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−10")], ["ui/icons/vision.png", "视野 " + ::MSU.Text.colorNegative("−1")]] },
     // 1.7.0 活人与亡灵联动的特质（不进随机池）
     former_comrade = { Name = "旧日同袍", Excluded = [],
         Description = "它还记得自己活着时和谁并肩站过队。只要身边有活人弟兄，它站得比谁都稳。",
-        Effects = [["ui/icons/melee_defense.png", "与任意活人兄弟（含导师）相邻时，自身与相邻的活人各获得近战防御 +3、决心 +5（不叠加）"]] },
+        Effects = [["ui/icons/melee_defense.png", "与活人兄弟（含导师）相邻时，自身与相邻活人近战防御 +3、决心 +5（多个不叠加）"]] },
     soul_scar = { Name = "裂魂印记", Excluded = [],
         Description = "它曾被锁链从死亡边缘硬拽回来，魂火上留着一道再也合不拢的裂口。",
-        Effects = [["ui/icons/warning.png", "已被缚魂锁链召返过一次，不能再次召返；无法移除"]] },
+        Effects = [["ui/icons/warning.png", "无法再被缚魂锁链召返；不可移除"]] },
     acclimated = { Name = "见怪不怪", Excluded = [],
         Description = "和死人同吃同住久了，这点阵仗早就吓不住他了。",
-        Effects = [["ui/icons/bravery.png", "免疫亡灵相关事件的心情下降，免疫孤立心悸（身边只有亡灵时不 −2 决心）"], ["ui/icons/special.png", "友方亡灵（含常驻亡灵、亡灵宠物与召唤仆从）阵亡不再触发他的士气检定"]] },
+        Effects = [["ui/icons/bravery.png", "免疫亡灵事件心情下降、孤立心悸与友方亡灵阵亡士气检定"]] },
     death_indenture = { Name = "生前死契", Excluded = [],
         Description = "他已经和导师签好了死后的去处。活着时少拿一半军饷，死了也还要跟着老弟兄们走。",
-        Effects = [["ui/icons/asset_daily_money.png", "日常军饷 -50%"], ["ui/icons/bravery.png", "决心 +4"], ["ui/icons/special.png", "免疫亡灵相关事件的心情下降、孤立心悸（身边只有亡灵时不 −2 决心）及友方亡灵（含常驻亡灵、亡灵宠物与召唤仆从）阵亡士气检定；阵亡且遗体完整时，战后只需 2 点防腐尸骸即可转化为同名常驻亡灵"]] },
+        Effects = [["ui/icons/asset_daily_money.png", "日常军饷 −50%"], ["ui/icons/bravery.png", "决心 +4"], ["ui/icons/special.png", "含【见怪不怪】效果"], ["ui/icons/special.png", "阵亡且遗体完整时，战后只需 2 点防腐尸骸即可转化为同名常驻亡灵"]] },
     fallen_saint = { Name = "堕落圣徒", Excluded = [],
         Description = "他亲手丢掉了旧护符。救下他的是一具行尸，而不是天上的神。",
-        Effects = [["ui/icons/bravery.png", "决心 +4"], ["ui/icons/special.png", "免疫亡灵相关事件的心情下降、孤立心悸（身边只有亡灵时不 −2 决心），友方亡灵（含常驻亡灵、亡灵宠物与召唤仆从）阵亡不再触发他的士气检定"]] },
+        Effects = [["ui/icons/bravery.png", "决心 +4"], ["ui/icons/special.png", "含【见怪不怪】效果"]] },
     gem_eyes = { Name = "宝石眼窝", Icon = "soulfire", Excluded = [],
         Description = "古堡魂炉将打磨过的宝石嵌进它的眼眶，幽冷的折光让它在暗夜与箭雨里也能一眼看清猎物。",
-        Effects = [["ui/icons/initiative.png", "主动值 +10"], ["ui/icons/ranged_defense.png", "远程防御 +5"], ["ui/icons/vision.png", "视野 +3"], ["ui/icons/special.png", "古堡魂炉镶嵌，升阶保留，每名单位限镶嵌一次"]] },
+        Effects = [["ui/icons/initiative.png", "主动值 +10"], ["ui/icons/ranged_defense.png", "远程防御 +5"], ["ui/icons/vision.png", "视野 +3"], ["ui/icons/special.png", "每名限镶嵌 1 次"]] },
     forgotten_drill = { Name = "遗忘武艺", Excluded = ["trait.bright", "trait.pale_old_drill"],
         Description = "生前学过的招式早已随魂魄散尽，它挥舞兵器的样子和村夫抡锄头没什么两样。",
-        Effects = [["ui/icons/melee_skill.png", "近战技能 " + ::MSU.Text.colorNegative("-5")], ["ui/icons/ranged_skill.png", "远程技能 " + ::MSU.Text.colorNegative("-5")]] },
+        Effects = [["ui/icons/melee_skill.png", "近战技能 " + ::MSU.Text.colorNegative("−5")], ["ui/icons/ranged_skill.png", "远程技能 " + ::MSU.Text.colorNegative("−5")]] },
     ghost_ethereal = { Name = "虚相飘忽", Excluded = ["trait.pale_ghost_frayed", "trait.pale_ghost_stagnant"],
         Description = "它的轮廓总在半步之外微微晃动，刀锋劈过去往往只切中一团冷雾。",
         Effects = [["ui/icons/melee_defense.png", "近战防御 +5"], ["ui/icons/initiative.png", "主动值 +10"]] },
@@ -262,7 +262,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/bravery.png", "决心 +15"], ["ui/icons/special.png", "施加士气检定与相邻威胁时额外 −5 决心惩罚"]] },
     ghost_cold_edge = { Name = "噬魂冷锋", Excluded = [],
         Description = "它握过的刃口很快便会覆上一层白霜，顺着甲缝钻进活人的血肉。",
-        Effects = [["ui/icons/direct_damage.png", "近战穿甲伤害比例 +10 个百分点"], ["ui/icons/regular_damage.png", "近战伤害 +5%"]] },
+        Effects = [["ui/icons/direct_damage.png", "近战穿甲伤害比例 +10%"], ["ui/icons/regular_damage.png", "近战伤害 +5%"]] },
     ghost_nightmist = { Name = "夜雾化身", Excluded = ["trait.pale_ghost_sun_shy"],
         Description = "一旦暮色吞没原野，它与夜雾便再难分清彼此，出手既快又狠。",
         Effects = [["ui/icons/melee_skill.png", "夜战时近战技能 +8、近战防御 +8、伤害 +10%"]] },
@@ -274,20 +274,20 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/fatigue.png", "每回合疲劳恢复 +3，移动疲劳消耗 −50%"]] },
     ghost_frayed = { Name = "魂丝涣散", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_condensed"],
         Description = "它边缘的幽雾一直在细细剥落，稍受震荡便摇晃欲散。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-8")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")]] },
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−8")], ["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−4")]] },
     ghost_faint_echo = { Name = "怨意稀薄", Excluded = ["trait.pale_ghost_wailing"],
         Description = "它几乎快忘了自己为何停留人间，挥刃与哀嚎都少了半分狠劲。",
-        Effects = [["ui/icons/bravery.png", "决心 " + ::MSU.Text.colorNegative("-20")], ["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("-10%")]] },
+        Effects = [["ui/icons/bravery.png", "决心 " + ::MSU.Text.colorNegative("−20")], ["ui/icons/regular_damage.png", "近战伤害 " + ::MSU.Text.colorNegative("−10%")]] },
     ghost_sun_shy = { Name = "畏光残灵", Excluded = ["trait.pale_ghost_nightmist"],
         Description = "烈日照在它身上时，灵雾会发出细微的嘶响，形体也变得迟缓。",
-        Effects = [["ui/icons/melee_defense.png", "白昼战斗时近战防御 " + ::MSU.Text.colorNegative("-5") + "、主动值 " + ::MSU.Text.colorNegative("-15")]] },
+        Effects = [["ui/icons/melee_defense.png", "白昼战斗时近战防御 " + ::MSU.Text.colorNegative("−5") + "、主动值 " + ::MSU.Text.colorNegative("−15")]] },
     ghost_stagnant = { Name = "凝滞灵核", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_silent_glide", "trait.pale_ghost_shackle_breaker"],
         Description = "一团沉甸甸的死气堵在它的灵核里，让它飘浮起来格外吃力。",
-        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-15")], ["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10")]] },
+        Effects = [["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−15")], ["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("−10")]] },
     // 2.1.2 Expanded 4-way linkage traits (24 new traits: 4 positive + 2 negative per family)
     zombie_charred_crust = { Name = "焦痂硬壳", Excluded = ["trait.pale_putrid", "trait.pale_maggot_ridden", "trait.pale_zombie_seeping_ichor"],
         Description = "烈火与松烟在它体表焙出一层漆黑发硬的焦痂，刀斧砍上去只发出一声闷响。",
-        Effects = [["ui/icons/armor_body.png", "受到的火焰伤害 -35%，受到的劈砍伤害 -10%"]] },
+        Effects = [["ui/icons/armor_body.png", "受到的火焰伤害 −35%，受到的劈砍伤害 −10%"]] },
     zombie_dead_weight = { Name = "沉肩死力", Excluded = ["trait.pale_broken_fingers", "trait.pale_maggot_ridden"],
         Description = "生前扛惯了百斤重负的肩背仍保留着蛮横死劲，抡起兵器沉实有力。",
         Effects = [["ui/icons/regular_damage.png", "近战伤害 +5%"], ["ui/icons/fatigue.png", "疲劳值上限 +5"]] },
@@ -299,16 +299,16 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_skill.png", "攻击生命值低于 75% 的目标时，近战技能 +6、近战伤害 +10%"]] },
     zombie_leaden_gait = { Name = "拖沓腐步", Excluded = ["trait.quick", "trait.athletic", "trait.pale_soulfire", "trait.pale_zombie_iron_sinew"],
         Description = "坏死的脚筋拖得它步履沉重，每跨出一步都要耗去格外多的气力。",
-        Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+35%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-10")]] },
+        Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+35%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−10")]] },
     zombie_seeping_ichor = { Name = "渗脓烂缝", Excluded = ["trait.tough", "trait.pale_salted", "trait.pale_embalmed", "trait.pale_zombie_charred_crust"],
         Description = "旧缝线底下不停渗出浑浊腐水，利刃一挑便容易扯开大口。",
-        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("-6")], ["ui/icons/armor_body.png", "受到的穿刺与劈砍伤害 " + ::MSU.Text.colorNegative("+10%")]] },
+        Effects = [["ui/icons/health.png", "生命 " + ::MSU.Text.colorNegative("−6")], ["ui/icons/armor_body.png", "受到的穿刺与劈砍伤害 " + ::MSU.Text.colorNegative("+10%")]] },
     skel_shield_lock = { Name = "扣盾残忆", Excluded = ["trait.pale_brittle", "trait.pale_forgotten_drill", "trait.pale_skel_duelist_wrist"],
         Description = "即便血肉消尽，左臂骨节仍死死记着顶盾架枪的古军团角度。",
         Effects = [["ui/icons/melee_defense.png", "装备盾牌时，近战防御额外 +4、远程防御额外 +3"]] },
     skel_armor_breaker = { Name = "凿甲古法", Excluded = ["trait.pale_forgotten_drill", "trait.pale_frail_bone"],
         Description = "它出招专挑板甲接缝与锁环铆钉，几下便能撬松精钢防具。",
-        Effects = [["ui/icons/armor_body.png", "近战对护甲伤害 +15%"], ["ui/icons/direct_damage.png", "近战穿甲伤害比例 +5 个百分点"]] },
+        Effects = [["ui/icons/armor_body.png", "近战对护甲伤害 +15%"], ["ui/icons/direct_damage.png", "近战穿甲伤害比例 +5%"]] },
     skel_frost_marrow = { Name = "寒髓渗骨", Excluded = ["trait.pale_rusted_pins"],
         Description = "千年寒气封在它的骨髓深处，每次劈砍都会令生者的筋骨随之发僵。",
         Effects = [["ui/icons/fatigue.png", "疲劳值上限 +6"], ["ui/icons/special.png", "近战攻击命中非亡灵敌人时，使其疲劳 +6"]] },
@@ -317,25 +317,25 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_skill.png", "近战技能 +4"], ["ui/icons/initiative.png", "主动值 +8"], ["ui/icons/regular_damage.png", "未装备盾牌时近战伤害 +5%"]] },
     skel_heavy_frame = { Name = "沉骨滞步", Excluded = ["trait.athletic", "trait.pale_refined_joints", "trait.pale_skel_duelist_wrist"],
         Description = "厚重的青铜销钉与沉骨让它步履迟缓，行军变阵颇费气力。",
-        Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+30%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("-10")]] },
+        Effects = [["ui/icons/fatigue.png", "移动疲劳消耗 " + ::MSU.Text.colorNegative("+30%")], ["ui/icons/initiative.png", "主动值 " + ::MSU.Text.colorNegative("−10")]] },
     skel_warped_hip = { Name = "错位骨盆", Excluded = ["trait.sure_footing", "trait.pale_refined_joints"],
         Description = "歪斜拼合的髋骨令它站姿失衡，迎击挥砍与冷箭时总露破绽。",
-        Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")], ["ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-4")]] },
+        Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−4")], ["ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("−4")]] },
     archer_slit_aim = { Name = "穿缝死瞄", Excluded = ["trait.pale_forgotten_drill", "trait.pale_archer_damp_string"],
         Description = "空洞的眼眶里只盯着头盔眼缝与甲片缺口，每一箭都奔着要害而去。",
-        Effects = [["ui/icons/ranged_skill.png", "远程技能 +5"], ["ui/icons/direct_damage.png", "远程穿甲伤害比例 +8 个百分点"]] },
+        Effects = [["ui/icons/ranged_skill.png", "远程技能 +5"], ["ui/icons/direct_damage.png", "远程穿甲伤害比例 +8%"]] },
     archer_hollow_watch = { Name = "空眶远瞳", Excluded = ["trait.pale_dim_soulfire"],
         Description = "眼眶深处那点魂火习惯死盯地平线，越是远处的靶子越看得真切。",
         Effects = [["ui/icons/vision.png", "视野 +2"], ["ui/icons/ranged_skill.png", "攻击距离 ≥ 5 格的目标时，远程技能 +5、远程伤害 +10%"]] },
     archer_swift_nock = { Name = "熟弦轻扣", Excluded = ["trait.pale_rusted_pins", "trait.pale_archer_fractured_clavicle"],
         Description = "常年摸索弓弦与箭羽的指骨早已摸透省力诀窍，连射亦不显吃力。",
-        Effects = [["ui/icons/fatigue.png", "远程技能疲劳消耗 -20%"]] },
+        Effects = [["ui/icons/fatigue.png", "远程技能疲劳消耗 −20%"]] },
     archer_venom_bodkin = { Name = "涂毒旧簇", Excluded = ["trait.pale_archer_damp_string"],
         Description = "它习惯在箭簇倒刺上抹一层腐泥尸毒，见血便顺着伤口往里钻。",
         Effects = [["ui/icons/special.png", "远程攻击造成至少 6 点生命伤害时，50% 概率使非亡灵目标中尸毒"], ["ui/icons/regular_damage.png", "攻击已中毒的目标时远程伤害 +10%"]] },
     archer_damp_string = { Name = "潮弦松劲", Excluded = ["trait.pale_archer_slit_aim", "trait.pale_archer_venom_bodkin"],
         Description = "久受海盐与湿气浸润的旧筋弦弹性大减，射出的箭矢少了几分力道。",
-        Effects = [["ui/icons/regular_damage.png", "远程伤害 " + ::MSU.Text.colorNegative("-10%")]] },
+        Effects = [["ui/icons/regular_damage.png", "远程伤害 " + ::MSU.Text.colorNegative("−10%")]] },
     archer_fractured_clavicle = { Name = "裂锁偏弦", Excluded = ["trait.dexterous", "trait.pale_old_drill", "trait.pale_archer_swift_nock"],
         Description = "带有旧裂痕的肩锁骨令它每次开弓拉弦都要多费一份死劲。",
         Effects = [["ui/icons/fatigue.png", "远程技能疲劳消耗 " + ::MSU.Text.colorNegative("+20%")]] },
@@ -347,16 +347,16 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_skill.png", "近战技能 +6"], ["ui/icons/regular_damage.png", "攻击士气动摇或溃退的敌人时造成的伤害 +15%"]] },
     ghost_dread_flute = { Name = "断笛乱神", Excluded = ["trait.pale_ghost_faint_echo"],
         Description = "冷风穿过它的雾躯总会卷起一声凄厉裂响，劈落之际足以动摇军心。",
-        Effects = [["ui/icons/bravery.png", "决心 +10"], ["ui/icons/special.png", "近战攻击命中非亡灵目标时，额外触发一次带 -5 决心惩罚的士气检定"]] },
+        Effects = [["ui/icons/bravery.png", "决心 +10"], ["ui/icons/special.png", "近战攻击命中非亡灵目标时，额外触发一次带 −5 决心惩罚的士气检定"]] },
     ghost_shackle_breaker = { Name = "断枷戾影", Excluded = ["trait.pale_ghost_stagnant"],
         Description = "生前尝尽铁链枷锁之苦的怨魂，绝不容许任何绳网与抓握再困住自己。",
-        Effects = [["ui/icons/special.png", "免疫击退、抓取与定身网缚"], ["ui/icons/initiative.png", "主动值 +8"], ["ui/icons/fatigue.png", "移动疲劳消耗 -25%"]] },
+        Effects = [["ui/icons/special.png", "免疫击退、抓取与定身网缚"], ["ui/icons/initiative.png", "主动值 +8"], ["ui/icons/fatigue.png", "移动疲劳消耗 −25%"]] },
     ghost_beacon_mist = { Name = "孤灯显影", Excluded = ["trait.pale_ghost_ethereal", "trait.pale_ghost_nightmist"],
         Description = "这缕灵核在暗雾里亮得过分显眼，反倒令敌手更容易捉住实处挥刀。",
-        Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("-4")], ["ui/icons/armor_body.png", "受到的近战伤害 " + ::MSU.Text.colorNegative("+10%")]] },
+        Effects = [["ui/icons/melee_defense.png", "近战防御 " + ::MSU.Text.colorNegative("−4")], ["ui/icons/armor_body.png", "受到的近战伤害 " + ::MSU.Text.colorNegative("+10%")]] },
     ghost_storm_rift = { Name = "雷痕易散", Excluded = ["trait.pale_ghost_condensed", "trait.pale_ghost_ice_shroud"],
         Description = "雷劈留下的躁动裂痕让它的雾躯极不稳当，一旦受创便摇晃欲散。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-6")], ["ui/icons/warning.png", "生命低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("-4") + "、主动值 " + ::MSU.Text.colorNegative("-10")]] },
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−6")], ["ui/icons/warning.png", "生命低于 75% 时，近战防御 " + ::MSU.Text.colorNegative("−4") + "、主动值 " + ::MSU.Text.colorNegative("−10")]] },
     // 2.1.2 Soulbound exclusive traits (6 positive, 2 negative)
     sb_chain_resonator = { Name = "锁链共鸣", Excluded = ["trait.pale_sb_chain_backlash"],
         Description = "缠在脊骨上的黄铜缚魂链与导师法杖同频震颤，离导师越近魂火越炽盛。",
@@ -366,22 +366,22 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/melee_defense.png", "近战防御 +4"], ["ui/icons/special.png", "免疫眩晕，被击中头部时的额外暴击伤害降低 30%"]] },
     sb_rusted_caparison = { Name = "锈甲焊骨", Excluded = ["trait.pale_sb_cracked_shackle"],
         Description = "百年血锈早已把重甲内衬与枯骨死死焊成一体，重锤与穿刺皆难撼分毫。",
-        Effects = [["ui/icons/armor_body.png", "受到的对护甲伤害 -15%，受到的穿甲直接伤害 -15%"]] },
+        Effects = [["ui/icons/armor_body.png", "受到的对护甲伤害 −15%，受到的穿甲直接伤害 −15%"]] },
     sb_barrow_frostbite = { Name = "荒冢霜魄", Excluded = [],
         Description = "北境古冢深处的严霜封住了它的痛觉与狂怒，每斩倒一敌便愈发不知疲惫。",
         Effects = [["ui/icons/health.png", "生命 +12"], ["ui/icons/regular_damage.png", "近战伤害 +8%"], ["ui/icons/fatigue.png", "击杀敌人时恢复 8 点疲劳"]] },
     sb_cursed_scripture = { Name = "刻骨咒文", Excluded = [],
         Description = "颅骨与指节上密密麻麻刻满古祭司咒言，靠近它的活人无不心惊肉跳。",
-        Effects = [["ui/icons/bravery.png", "决心 +12"], ["ui/icons/ranged_defense.png", "远程防御 +6"], ["ui/icons/special.png", "施加士气检定与相邻威胁时额外 -6 决心惩罚"]] },
+        Effects = [["ui/icons/bravery.png", "决心 +12"], ["ui/icons/ranged_defense.png", "远程防御 +6"], ["ui/icons/special.png", "施加士气检定与相邻威胁时额外 −6 决心惩罚"]] },
     sb_crimson_aristocrat = { Name = "渴血贵胄", Excluded = [],
         Description = "即便沦为链下囚徒，这头暗夜捕食者见血封喉的优雅剑步仍未褪色半分。",
         Effects = [["ui/icons/initiative.png", "主动值 +10"], ["ui/icons/melee_defense.png", "近战防御 +4"], ["ui/icons/regular_damage.png", "攻击流血或带有临时伤的目标时，近战技能 +6、伤害 +10%"]] },
     sb_chain_backlash = { Name = "逆链挣扎", Excluded = ["trait.pale_sb_chain_resonator", "trait.pale_sleepless"],
         Description = "这具强敌的残魂仍在不甘地冲撞黄铜锁链，每次强行压制都要耗去额外气力。",
-        Effects = [["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("-10") + "，每回合疲劳恢复 " + ::MSU.Text.colorNegative("-2")]] },
+        Effects = [["ui/icons/fatigue.png", "疲劳值上限 " + ::MSU.Text.colorNegative("−10") + "，每回合疲劳恢复 " + ::MSU.Text.colorNegative("−2")]] },
     sb_cracked_shackle = { Name = "裂环漏魂", Excluded = ["trait.pale_dense_bone", "trait.pale_sb_rusted_caparison"],
         Description = "锁住脊骨的符环留有一道暗裂，受创时魂火便顺着裂口丝丝外泄。",
-        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("-10")], ["ui/icons/armor_body.png", "受到的所有伤害 " + ::MSU.Text.colorNegative("+8%")]] }
+        Effects = [["ui/icons/health.png", "生命上限 " + ::MSU.Text.colorNegative("−10")], ["ui/icons/armor_body.png", "受到的所有伤害 " + ::MSU.Text.colorNegative("+8%")]] }
 };
 
 // 队伍里等级最高的亡灵法师（导师或死灵法师背景，可并列）中有人学会死灵精通
@@ -1142,8 +1142,8 @@ S.recruitPanel <- function( _screen )
         this.option(_screen, "返回营地", @() "@camp");
         return;
     }
-    _screen.Text = "在 " + site.Name + " 选择要从盐封棺里唤起的亡灵，花费 " + this.recruitCost() + " 点防腐尸骸，每处登记地点只能征召一次。属性按种类在范围内随机，另有天赋星和 1–2 个特质，升阶后特质保留。"
-        + (this.undeadTraitsPurified() ? "队伍里等级最高的亡灵法师已学会亡灵法术精通，新唤起的亡灵有 50% 概率过滤负面特质。" : "队伍里等级最高的亡灵法师学会亡灵法术精通后，新唤起的亡灵有 50% 概率过滤负面特质。");
+    _screen.Text = "在 " + site.Name + " 唤起一具亡灵，花费 " + this.recruitCost() + " 点防腐尸骸，每处限一次。"
+        + (this.undeadTraitsPurified() ? "亡灵法术精通已生效：负面特质有 50% 概率被剔除。" : "等级最高的亡灵法师掌握亡灵法术精通后，负面特质有 50% 概率被剔除。");
     foreach (kind in this.UndeadKindOrder)
     {
         local recruitKind = kind;
@@ -1163,7 +1163,7 @@ S.RecruitPerPage <- 8;
 S.RecruitPage <- 0;
 S.RecruitTalentNames <- [
     ["Hitpoints", "生命"], ["Bravery", "决心"], ["Fatigue", "疲劳值"], ["Initiative", "主动值"],
-    ["MeleeSkill", "近战"], ["RangedSkill", "远程"], ["MeleeDefense", "近防"], ["RangedDefense", "远防"]
+    ["MeleeSkill", "近战"], ["RangedSkill", "远程"], ["MeleeDefense", "近战防御"], ["RangedDefense", "远程防御"]
 ];
 
 S.recruitPoolSize <- function()
@@ -1254,7 +1254,7 @@ S.recruitCandidateText <- function( _bro, _index )
     {
         local p = _bro.getCurrentProperties();
         text += "\n生命 " + _bro.getHitpointsMax() + "　决心 " + p.getBravery() + "　疲劳值 " + _bro.getFatigueMax() + "　主动值 " + p.getInitiative()
-            + "\n近战 " + p.getMeleeSkill() + "　远程 " + p.getRangedSkill() + "　近防 " + p.getMeleeDefense() + "　远防 " + p.getRangedDefense();
+            + "\n近战 " + p.getMeleeSkill() + "　远程 " + p.getRangedSkill() + "　近战防御 " + p.getMeleeDefense() + "　远程防御 " + p.getRangedDefense();
     }
     catch (e)
     {
@@ -1322,7 +1322,15 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
     }
     local canRecruit = this.canRecruitUndead(null, _price);
     if (!canRecruit)
-        _screen.Text += "\n\n防腐尸骸不足、常驻亡灵已达上限或战团已满，暂时无法征召。";
+    {
+        local limit = this.permanentUndeadLimit();
+        if (this.get("Reserve") < _price)
+            _screen.Text += "\n\n防腐尸骸不足，无法征召。";
+        else if (limit != null && this.undead().len() >= limit)
+            _screen.Text += "\n\n常驻亡灵已达上限（" + limit + " 名），无法征召。";
+        else
+            _screen.Text += "\n\n战团已满，无法征召。";
+    }
     local pageID = _screen.ID;
     for (local i = page * per; i < ::Math.min(list.len(), (page + 1) * per); ++i)
     {

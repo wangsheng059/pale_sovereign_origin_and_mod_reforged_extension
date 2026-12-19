@@ -16,7 +16,7 @@ this.pale_crusader_ward_full_trait <- ::inherit("scripts/skills/traits/character
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
             { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "失败的士气检定有 [color=" + ::Const.UI.Color.PositiveValue + "]100%[/color] 几率重掷一次" },
-            { id = 11, type = "text", icon = "ui/icons/fatigue.png", text = "受击与格挡产生的疲劳累积 [color=" + ::Const.UI.Color.PositiveValue + "]-50%[/color]" },
+            { id = 11, type = "text", icon = "ui/icons/fatigue.png", text = "受击与格挡产生的疲劳累积 [color=" + ::Const.UI.Color.PositiveValue + "]−50%[/color]" },
             { id = 12, type = "text", icon = "ui/icons/special.png", text = "免疫毒素，且精通盾牌技能" }
         ];
     }

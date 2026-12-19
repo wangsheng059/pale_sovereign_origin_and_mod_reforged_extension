@@ -5,24 +5,24 @@ local S = ::PaleSovereign;
 S.ForgeHours <- 4;
 S.CastleJobs <- [
     { Key = "wash", Name = "魂玉洗骨", Cost = "1 枚魂玉、2 点防腐尸骸", Items = [["misc.pale_jade", 1]], Reserve = 2, Pet = false, Unit = true, Route = 0,
-      Desc = "从常驻亡灵所属种类的正面专属特质中随机注入 1 个。每名常驻亡灵限 2 次。" },
+      Desc = "从常驻亡灵所属种类的正面专属特质中随机注入 1 个。每名限 2 次。" },
     { Key = "named", Name = "名器熔铸", Cost = "1 枚魂玉 + 1 件名器（或 1 枚魂玉 + 1 块金锭重铸承誓武器）", Items = [["misc.pale_jade", 1]], Reserve = 0, Pet = true, Unit = false, Route = 1,
-      Desc = "勇士独占。把仓库里的一件名器武器、头盔或护甲熔进勇士对应的栏位（保留名器基础属性）；或消耗 1 枚魂玉与 1 块金锭，重随勇士承誓武器的两项属性（只升不降，每项至多 +5%）。" },
+      Desc = "勇士独占。把仓库里的一件名器武器、头盔或护甲熔进勇士对应的栏位（保留名器基础属性）；或重随勇士承誓武器的两项属性（只升不降，每项至多 +5%）。" },
     { Key = "inherit", Name = "棺魂传承", Cost = "1 枚魂玉", Items = [["misc.pale_jade", 1]], Reserve = 0, Pet = true, Unit = false, Route = 1,
-      Desc = "勇士独占。把勇士陵寝里一口候补棺椁的吞魂特质转给出战勇士（受吞魂上限约束，不含护驾遗志），那口棺椁随之销毁。" },
+      Desc = "勇士独占。把勇士陵寝里一口候补棺椁的吞魂特质转给勇士（受吞魂上限约束，不含护驾遗志），那口棺椁随之销毁。" },
     { Key = "enchant", Name = "术法淬玉", Cost = "2 枚魂玉（切换 1 枚）", Items = [["misc.pale_jade", 2]], Reserve = 0, Pet = false, Unit = false, Route = 2,
       Desc = "天灾独占。为整个战团附上一种死灵术法（同时生效 1 种，飞升后 2 种）。" },
     { Key = "coin", Name = "古币灌注", Cost = "1 枚古代金币", Items = [["misc.ancient_gold_coins", 1]], Reserve = 0, Pet = false, Unit = true, Route = 0,
-      Desc = "选定的常驻亡灵直接补满当前等级剩余的经验，升 1 级。" },
+      Desc = "选定的常驻亡灵立即升 1 级。" },
     { Key = "gild", Name = "镀金骨甲", Cost = "1 块金锭", Items = [["loot.pale_gold_ingot", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
-      Desc = "头盔与护甲最大耐久永久 +20（勇士棺椁自带的护甲也可以）。每名 1 次。" },
+      Desc = "头盔与护甲最大耐久永久 +20（勇士棺椁自带的护甲也可以）。每名限 1 次。" },
     { Key = "gem", Name = "宝石眼窝", Cost = "1 颗宝石", Items = [["misc.gemstones", 1]], Reserve = 0, Pet = true, Unit = true, Route = 0,
-      Desc = "赋予永久特质【宝石眼窝】：主动值 +10、远程防御 +5、视野 +3。升阶保留，每名单位限镶嵌一次。" }
+      Desc = "赋予永久特质【宝石眼窝】：主动值 +10、远程防御 +5、视野 +3。每名限 1 次。" }
 ];
 S.Enchants <- [
     { Key = "miasma", Name = "玉毒尸弹", Desc = "尸弹落地时在目标格及周围 1 格生成 2 回合苍白尸瘴：非亡灵敌人进入或在其中结束回合时受到 10–15 点无视护甲伤害，近战防御 −5。" },
     { Key = "echo", Name = "千魂回响", Desc = "导师每场前 2 次复活或召唤的疲劳消耗 −50%；唤起的临时亡灵带 3 回合玉骨盾：头、身各 +30 临时护甲，伤害 +15%。" },
-    { Key = "tide", Name = "亡潮蓄能", Desc = "每场我方每累计击杀 4 名敌人，导师恢复 15 点疲劳，下一次衰弱术与岁月诅咒不耗行动点与疲劳（每场最多 3 次）。" }
+    { Key = "tide", Name = "亡潮蓄能", Desc = "每场我方每累计击杀 4 名敌人，导师恢复 15 点疲劳，下一次衰弱术与岁月诅咒免费（每场最多 3 次）。" }
 ];
 S.WashLimit <- 2;
 S.enchantCap <- @() this.isAscended() ? 2 : 1;
@@ -105,7 +105,7 @@ S.queueCastleForge <- function( _town, _job, _target, _isPet, _extra = "" )
     flags.set("PaleForgeExtra", _extra);
     flags.set("PaleForgeNotice", "");
     return "冷火在魂炉深处悄然升起，已开始" + (_target == null ? "" : "为 " + this.forgeTargetName(_target, _isPet) + " ") + "筹备【" + recipe.Name
-        + "】。请在古堡地格停留或扎营 " + this.ForgeHours + " 小时，待冷火熄灭完工后扣除材料；中途离开地格需重新计时。";
+        + "】。请在古堡停留 " + this.ForgeHours + " 小时，完工时扣除材料；中途离开需重新计时。";
 };
 
 S.forgeConsume <- function( _job, _extra )
@@ -367,7 +367,7 @@ S.forgeMenuPanel <- function( _screen, _town )
     local flags = _town.getFlags();
     if (flags.getAsInt("PaleForge") != 0)
     {
-        _screen.Text += "\n\n幽冷的碧火正在炉膛里翻涌，【" + this.CastleJobs[flags.getAsInt("PaleForge") - 1].Name + "】尚在淬炼中。请在古堡地格停留到战役第 "
+        _screen.Text += "\n\n幽冷的碧火正在炉膛里翻涌，【" + this.CastleJobs[flags.getAsInt("PaleForge") - 1].Name + "】尚在淬炼中。请在古堡停留到战役第 "
             + (flags.getAsInt("PaleForgeEnd") / 24 + 1) + " 天 " + (flags.getAsInt("PaleForgeEnd") % 24) + " 时。";
         this.option(_screen, "熄火撤回委托", function() { flags.set("PaleForge", 0); return "你挥杖压熄炉火，未耗的材料仍留在仓库中。"; });
         return;
@@ -426,12 +426,12 @@ S.forgeJobPanel <- function( _event, _screen )
         case "inherit":
             if (pet == null)
             {
-                _screen.Text += "\n\n先把主勇士的棺椁装进导师的饰品栏。";
+                _screen.Text += "\n\n先把勇士的棺椁装进导师的饰品栏。";
                 break;
             }
             if (this.petGet(pet, "Devours") >= this.devourCap(pet))
             {
-                _screen.Text += "\n\n出战勇士的吞魂次数已满（" + this.petGet(pet, "Devours") + " / " + this.devourCap(pet) + "），无法再承接残魂。";
+                _screen.Text += "\n\n勇士的吞魂次数已满（" + this.petGet(pet, "Devours") + " / " + this.devourCap(pet) + "），无法再承接残魂。";
                 break;
             }
             local shown = 0;
@@ -535,7 +535,7 @@ S.castlePanel = function( _screen )
     this.option(_screen, "回到亡灵古堡", @() "@castle");
 };
 
-// 宝石眼窝（冠军）：挂上宝石眼窝特质（仅补视野 +3，主动与远防已在棺椁属性中）；名器头盔 / 护甲按记录生成
+// 宝石眼窝（冠军）：挂上宝石眼窝特质（仅补视野 +3，主动值与远程防御已在棺椁属性中）；名器头盔 / 护甲按记录生成
 local applyJadePetForge = S.applyJadePet;
 S.applyJadePet = function( _pet, _entity )
 {

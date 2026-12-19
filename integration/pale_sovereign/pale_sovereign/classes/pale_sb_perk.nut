@@ -91,7 +91,7 @@ this.pale_sb_perk <- ::inherit("scripts/skills/skill", {
             case "eternal_legion":
                 local adj = this.countAdjacentFriendlyUndead();
                 if (adj > 0)
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "相邻友方亡灵 " + adj + " 名：受到的伤害 " + ::MSU.Text.colorPositive("-" + (adj * 8) + "%") });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "相邻友方亡灵 " + adj + " 名：受到的伤害 " + ::MSU.Text.colorPositive("−" + (adj * 8) + "%") });
                 break;
             case "death_ride":
                 if (!this.m.Used)

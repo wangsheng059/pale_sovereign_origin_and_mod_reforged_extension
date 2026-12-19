@@ -15,15 +15,15 @@ S.EmbalmUnit <- 0;
 // 临时秘仪：Single / All 为指定 1 名 / 全体常驻亡灵的花费，Battles 为参战场数
 S.Rites <- [
     { Key = "armor", Icon = "skills/pale_rite_armor.png", Name = "厚骨覆甲", Single = 3, All = 6, Battles = 3,
-        Effect = "每场战斗开局头部与身体各获得 +40 临时护甲（先于装备承受伤害）；战斗全程受到攻击的穿甲比例减少 15 个百分点（如 30% → 15%），免疫爆头额外伤害" },
+        Effect = "开局头部与身体各 +40 临时护甲；受到攻击的穿甲比例 −15%；免疫爆头额外伤害" },
     { Key = "infuse", Icon = "skills/pale_rite_infuse.png", Name = "死气灌注", Single = 4, All = 8, Battles = 3,
         Effect = "开局获得 3 层【充盈死气】。近战或远程攻击命中敌人时消耗 1 层，额外造成 8 + 导师决心 × 10% 点无视护甲伤害，目标疲劳 +10 并进行一次低难度士气检定" },
     { Key = "poison", Icon = "skills/pale_rite_poison.png", Name = "恶臭涂抹", Single = 3, All = 6, Battles = 3,
         Effect = "近战或远程命中非亡灵敌人时附加 2 回合【尸毒】：行动点 −2，每回合疲劳恢复 −5" },
     { Key = "imprint", Icon = "skills/pale_rite_imprint.png", Name = "残忆拓印", Single = 2, All = 4, Battles = 3,
-        Effect = "战斗经验 +40%；1–6 级的常驻亡灵再 +20%（共 +60%）" },
+        Effect = "战斗经验 +40%（1–6 级 +60%）" },
     { Key = "fumigate", Icon = "skills/pale_rite_fumigate.png", Name = "尸脂熏蒸", Single = 3, All = 6, Battles = 3,
-        Effect = "远程防御 +15；免疫火焰（燃烧地面、燃烧瓶等燃烧伤害）与酸液（酸液瓶、林德蠕龙酸液）；自己回合开始和结束时，在相邻敌人脚下铺开持续 2 回合的【苍白冷焰】（只灼伤非亡灵敌人，在其中结束回合受到 15–30 点火焰伤害）" },
+        Effect = "远程防御 +15；免疫火焰与酸液；回合开始和结束时，在相邻敌人脚下点燃【苍白冷焰】（2 回合，只灼伤非亡灵；在其中结束回合受到 15–30 点火焰伤害）" },
     { Key = "tendon", Icon = "skills/pale_rite_tendon.png", Name = "韧筋接驳", Single = 2, All = 4, Battles = 3,
         Effect = "获得探路者的移动消耗；已有探路者时每格行动点再 −1（最低 1）、疲劳再减半；免疫击退与抓取；挣脱投网、藤蔓等的行动点消耗减半" }
 ];
@@ -70,9 +70,9 @@ S.applyRite <- function( _index, _target )
         bro.getFlags().set(this.riteFlag(rite.Key), rite.Battles);
     this.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
-    return this.RiteFlavor[_index] + "\n\n（消耗 " + cost + " 点防腐尸骸。"
+    return this.RiteFlavor[_index] + "\n\n（"
         + (_target == null ? "全体 " + units.len() + " 名常驻亡灵" : _target.getName())
-        + "获得【" + rite.Name + "】，持续接下来参战的 " + rite.Battles + " 场战斗；已有同名秘仪的改为重新计数。防腐尸骸剩余 " + this.get("Reserve") + " 点）";
+        + "获得【" + rite.Name + "】（" + rite.Battles + " 场）。防腐尸骸剩余 " + this.get("Reserve") + " 点）";
 };
 
 // ---------------- 营地：肢体替换 / 优质拼装 ----------------
@@ -185,7 +185,7 @@ S.limbPickPanel <- function( _screen )
             skills.update();
             ::World.State.updateTopbarAssets();
             return "防腐师剜掉朽坏的部分，把从尸骸上取下的骨肉嵌了进去，用浸过松脂的麻线一圈圈缝牢。魂火在新换的部位上停留了片刻，便接纳了它。\n\n（"
-                + bro.getName() + " 永久失去【" + name + "】。消耗 " + S.limbCost() + " 点防腐尸骸，剩余 " + S.get("Reserve") + " 点）";
+                + bro.getName() + " 永久失去【" + name + "】。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
         });
     }
     this.option(_screen, "返回选择亡灵", @() "@limb_roster");
@@ -195,7 +195,7 @@ S.graftRosterPanel <- function( _screen )
 {
     local units = this.graftTargets();
     _screen.Text = "最好的料子从不拿去填坑。防腐师从库存里翻出几具骨相端正、筋肉完整的尸骸，打算拆下来，拼进一名常驻亡灵的躯壳。"
-        + "\n\n（选一名常驻亡灵，消耗 " + this.graftCost() + " 点防腐尸骸，随机获得 1 个它还没有、且与现有特质不冲突的正面亡灵特质。每名常驻亡灵限 " + this.GraftLimit + " 次。防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "）";
+        + "\n\n（选一名常驻亡灵，消耗 " + this.graftCost() + " 点防腐尸骸，随机获得 1 个正面亡灵特质。每名限 " + this.GraftLimit + " 次。防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "）";
     if (units.len() == 0)
         _screen.Text += "\n\n目前没有还能拼装的常驻亡灵。";
     else if (this.get("Reserve") < this.graftCost())
@@ -214,7 +214,7 @@ S.graftRosterPanel <- function( _screen )
                 bro.getSkills().update();
                 ::World.State.updateTopbarAssets();
                 return "拆下的骨节与筋肉被一件件嵌进它的躯壳，防腐师用铜丝和松脂把接缝封死。魂火沿着新拼上的部位烧了一圈，像是在辨认，又像是在吞咽。\n\n（"
-                    + bro.getName() + " 获得【" + trait.getName() + "】。已拼装 " + S.graftCount(bro) + " / " + S.GraftLimit + " 次。消耗 " + S.graftCost() + " 点防腐尸骸，剩余 " + S.get("Reserve") + " 点）";
+                    + bro.getName() + " 获得【" + trait.getName() + "】。已拼装 " + S.graftCount(bro) + " / " + S.GraftLimit + " 次。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
             });
     this.option(_screen, "合上油布", @() "@camp");
 };
@@ -240,7 +240,7 @@ S.renderEvent = function( _event, _screen )
         return renderEmbalm.call(this, _event, _screen);
     local title = "防腐工坊";
     local art = "reserve_workshop";
-    local group = "亡者的营地";
+    local group = "亡者营地";
     local hall = "尸骸工坊";
     if (_screen.ID == "limb_roster" || _screen.ID == "limb_pick")
     {

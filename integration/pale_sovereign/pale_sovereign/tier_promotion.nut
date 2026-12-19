@@ -345,7 +345,7 @@ S.tierPromote <- function( _bro, _branch )
     }
     local background = ::new(this.SkillDir + "backgrounds/pale_" + _branch + "_background");
     if (!::MSU.isKindOf(background, "pale_tier_background"))
-        return "升阶背景未能加载，材料仍在账簿中。";
+        return "升阶失败，材料已退回账簿。";
     local skills = _bro.getSkills();
     local props = _bro.getBaseProperties();
     local oldStats = props.getClone();
@@ -427,7 +427,7 @@ S.tierPromote <- function( _bro, _branch )
             _bro.getFlags().set("PaleMiddleBranch", saved.MidBranch);
         skills.update();
         ::logError("Pale Sovereign: could not prepare promotion to " + _branch + ": " + e);
-        return "升阶仪式未能完成，材料仍在账簿中。";
+        return "升阶失败，材料已退回账簿。";
     }
 
     local retainedKeys = "retainedUndeadPerkKeys" in this ? this.retainedUndeadPerkKeys(_bro) : [];

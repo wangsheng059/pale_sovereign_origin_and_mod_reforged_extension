@@ -101,7 +101,7 @@ this.pale_necromancer_background <- ::inherit("scripts/skills/backgrounds/bgp_ne
                     id = 14,
                     type = "text",
                     icon = "ui/icons/fatigue.png",
-                    text = "统御上阵锁魂者（" + sbCount + " 名）：疲劳值上限 " + ::MSU.Text.colorNegative("-" + cost) + "（后备锁魂者不消耗）"
+                    text = "统御上阵锁魂者（" + sbCount + " 名）：疲劳值上限 " + ::MSU.Text.colorNegative("−" + cost)
                 });
             }
         }

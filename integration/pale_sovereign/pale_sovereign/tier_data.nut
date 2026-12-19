@@ -200,23 +200,23 @@ S.GhostTierChoices <- [
 S.TierTalents <- {
     grave_blade = { Flavor = "锈蚀的剑刃划开的伤口，从来不会真正愈合。", Name = "墓之刃", Description = "攻击命中后，目标受到的伤害提高 10%，持续 2 回合。重复命中刷新持续时间。", Script = "effects/pale_tier_attack_effect" },
     bone_break = { Flavor = "长戟的分量足以砸裂盾牌后面的骨头。", Name = "断骨", Description = "长柄武器攻击命中后，目标的近战防御降低 5 点，持续 2 回合。", Script = "effects/pale_tier_attack_effect" },
-    chain_slash = { Flavor = "倒下一个，就立刻去找下一个。", Name = "连斩", Description = "每回合首次击杀敌人时回复 4 点行动点，最多回到行动点上限。", Script = "effects/pale_tier_attack_effect" },
+    chain_slash = { Flavor = "倒下一个，就立刻去找下一个。", Name = "连斩", Description = "每回合首次击杀敌人时回复 4 点行动点。", Script = "effects/pale_tier_attack_effect" },
     dead_command = { Flavor = "王冠所在之处，死者便列队听令。", Name = "号令亡魂", Description = "4 格内友方亡灵的近战技能 +5，对敌人造成的伤害 +10%。同名光环不叠加。", Script = "effects/pale_tier_aura" },
     death_charge = { Flavor = "墓冢骑士的第一击，总是最重的那一击。", Name = "死亡冲锋", Description = "每场战斗第一次攻击的伤害 +30%，命中使敌人踉跄。", Script = "effects/pale_tier_attack_effect" },
     first_strike = { Flavor = "敌人还没拔刀，胜负就已经分出。", Name = "先手斩", Description = "攻击本回合尚未行动的敌人时伤害 +25%。命中生命低于 50% 的敌人时必定击中头部。", Script = "effects/pale_tier_attack_effect" },
     rot_regen = { Flavor = "砍开的腐肉会自己慢慢合拢。", Name = "腐肉再生", Description = "每回合开始时恢复最大生命的 10%。", Script = "effects/pale_tier_body_effect" },
-    death_burst = { Flavor = "就算倒下，也要把围攻者一起拖进坟墓。", Name = "死亡自爆", Description = "死亡时引爆自己的尸体。判定同尸爆，伤害为两倍，波及 2 格内的敌人，不伤友军。", Script = "effects/pale_tier_body_effect" },
+    death_burst = { Flavor = "就算倒下，也要把围攻者一起拖进坟墓。", Name = "死亡自爆", Description = "死亡时自爆，对 2 格内敌人造成两倍尸爆伤害，不伤友军。", Script = "effects/pale_tier_body_effect" },
     unyielding = { Flavor = "黑线越绷越紧，这具残躯就越难倒下。", Name = "不屈残躯", Description = "生命低于 50% 时受到的伤害降低 15%。", Script = "effects/pale_tier_body_effect" },
     flesh_frenzy = { Flavor = "流出的血越多，它就越疯狂。", Name = "血肉狂热", Description = "每损失 10% 最大生命，攻击伤害 +5%，最多 +30%。", Script = "effects/pale_tier_attack_effect" },
     heavy_stomp = { Flavor = "一脚下去，盾牌和骨头一起碎裂。", Name = "沉重践踏", Description = "沉重一脚踏向身前敌人，震晕主目标并波及旁人。", Script = "actives/pale_heavy_stomp" },
     stench_aura = { Flavor = "离得太近的人，很快就会喘不过气。", Name = "腐臭光环", Description = "相邻敌人在回合开始时获得 8 点疲劳，本回合决心 −5。", Script = "effects/pale_tier_aura" },
     rending_pounce = { Flavor = "它总能越过挡路的人，扑向真正的猎物。", Name = "撕裂扑击", Description = "跃至 2 格内敌人身旁的空格并连续砍击，每次命中叠加流血。", Script = "actives/pale_rending_pounce" },
-    grief_echo = { Flavor = "哭嚎落定之处，连甲胄里的心跳都跟着乱了拍。", Name = "悲恸回响", Description = "使用哀嚎或击杀敌人时，使 3 格内士气低于「稳定」的敌人陷入「悲痛萎靡」；每有敌人因自身技能士气检定失败时，对其造成 12 点无视护甲魂伤。", Script = "effects/pale_ghost_tier_effect" },
-    cold_pierce = { Flavor = "寒锋穿过铁甲，只挑魂魄最脆的那一寸下手。", Name = "透甲寒锋", Description = "近战武器穿甲伤害比例 +20 个百分点；攻击本回合尚未行动或士气低于「稳定」的目标时，额外附加 12 点无视护甲魂伤。", Script = "effects/pale_ghost_tier_effect" },
-    mist_ward = { Flavor = "散去的寒雾总会重新拢起，徒劳挥刀的活人先喘不过气。", Name = "凝雾重盾", Description = "每 3 回合开始时刷新 1 次「物理抗性」（不叠加，仅在已耗尽时补回 1 层）；每次闪避近战攻击时，令攻击者疲劳 +8。", Script = "effects/pale_ghost_tier_effect" },
-    banshee_wail = { Flavor = "她的悲泣里没有愤怒，只有让人放下兵刃的冰冷绝望。", Name = "哀伤尖嚎", Description = "主动（6 AP、22 疲劳、每场战斗限 1 次、4 格群恐，降士气者挂「悲痛萎靡」）+ 被动【呜咽微帷】（每回合限 1 次：士气低于稳定的近战者攻击前须过一次士气检定，失败则攻击无效）。", Script = "actives/pale_banshee_wail" },
-    nether_step = { Flavor = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。", Name = "幽冥穿行", Description = "主动（4 AP、18 疲劳、每回合 1 次）：无视控制区滑行至 2 格内目标相邻空格并立刻以主手武器发动穿甲 +35 个百分点的打击；击杀时刷新 1 层「物理抗性」（不叠加）。", Script = "actives/pale_nether_step" },
-    void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "开局自带 2 层「物理抗性」（可与女妖 3 级叠加至 3 层）；每次遭受近战攻击时（无论闪避还是受击），对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" }
+    grief_echo = { Flavor = "哭嚎落定之处，连甲胄里的心跳都跟着乱了拍。", Name = "悲恸回响", Description = "使用哀嚎或击杀敌人时，使 3 格内士气低于「稳定」的敌人陷入「悲痛萎靡」；敌人因本单位技能士气检定失败时，对其造成 12 点无视护甲魂伤。", Script = "effects/pale_ghost_tier_effect" },
+    cold_pierce = { Flavor = "寒锋穿过铁甲，只挑魂魄最脆的那一寸下手。", Name = "透甲寒锋", Description = "近战武器穿甲伤害比例 +20%；攻击本回合尚未行动或士气低于「稳定」的目标时，额外附加 12 点无视护甲魂伤。", Script = "effects/pale_ghost_tier_effect" },
+    mist_ward = { Flavor = "散去的寒雾总会重新拢起，徒劳挥刀的活人先喘不过气。", Name = "凝雾重盾", Description = "每 3 回合开始时，若「物理抗性」已耗尽则恢复 1 层；每次闪避近战攻击时，令攻击者疲劳 +8。", Script = "effects/pale_ghost_tier_effect" },
+    banshee_wail = { Flavor = "她的悲泣里没有愤怒，只有让人放下兵刃的冰冷绝望。", Name = "哀伤尖嚎", Description = "主动（6 行动点，22 疲劳，每场 1 次）：4 格内敌人进行士气检定，士气下降者陷入「悲痛萎靡」。\n被动【呜咽微帷】：每回合 1 次，士气低于「稳定」的近战攻击者须先通过士气检定，失败则攻击无效。", Script = "actives/pale_banshee_wail" },
+    nether_step = { Flavor = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。", Name = "幽冥穿行", Description = "主动（4 行动点，18 疲劳，每回合 1 次）：无视控制区滑到 2 格内目标身旁，以主手武器攻击，穿甲伤害比例 +35%。击杀时「物理抗性」恢复至 1 层。", Script = "actives/pale_nether_step" },
+    void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "战斗开始时获得 2 层「物理抗性」（随从女妖 3 级时为 3 层）；被近战攻击时（含闪避），对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" }
 };
 
 S.tierTalentID <- function( _key )

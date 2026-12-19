@@ -12,7 +12,7 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_sanctify";
         this.m.Name = "圣火惩戒";
-        this.m.Description = "自天穹召落炽白圣火轰击目标并挂 2 回合【圣火灼烧】，同时焚化落点未消耗的普通尸骸使其无法被复活或引爆（永恒禁卫与锁魂锚定残骸不受焚毁）。";
+        this.m.Description = "自天穹召落炽白圣火轰击目标并施加 2 回合【圣火灼烧】，同时焚毁落点尸骸（永恒禁卫与锁魂残骸除外），使其无法被复活或引爆。";
         this.m.KilledString = "被净世圣火焚作飞灰";
         this.m.Icon = "skills/pale_crusader_sanctify.png";
         this.m.IconDisabled = "skills/pale_crusader_sanctify_sw.png";

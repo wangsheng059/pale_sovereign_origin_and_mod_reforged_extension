@@ -28,8 +28,8 @@ this.pale_crusader_indicted_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() + "（剩余 " + this.m.TurnsLeft + " 回合）" },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]" },
-            { id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = "远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]" }
+            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]−22[/color]" },
+            { id = 11, type = "text", icon = "ui/icons/ranged_defense.png", text = "远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]−22[/color]" }
         ];
     }
 

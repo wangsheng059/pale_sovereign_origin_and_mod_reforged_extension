@@ -321,8 +321,8 @@ S.convertPanel <- function( _event, _screen )
     local tier2 = this.canUseTierSystem();
     local list = this.pendingList("Convert");
     _screen.Text = "战死的老兵还没有凉透。只要导师点头，他们可以带着生前的名字和本事，换一副不会疼的身体回到队列里。\n\n"
-        + "（转为" + (tier2 ? "中阶" : "") + "常驻亡灵：清除全部永久伤势，保留名字、击杀数、约 70% 的等级与较高的天赋星，继承 1 个生前特质，并获得【旧日同袍】。"
-        + "每名消耗 " + this.ConvertCost.Reserve + " 点防腐尸骸 + 1 枚古代魂玉或 1 条缚魂锁链；签过【生前死契】的只要 " + this.ConvertCost.Indenture + " 点防腐尸骸）\n" + this.resourceLine();
+        + "（转为" + (tier2 ? "中阶" : "") + "常驻亡灵：清除全部永久伤，等级约为生前的 70%，继承 1 个生前特质，获得【旧日同袍】。"
+        + "每名花费 " + this.ConvertCost.Reserve + " 点防腐尸骸 + 1 枚魂玉或 1 条锁链；签过【生前死契】的只需 " + this.ConvertCost.Indenture + " 点防腐尸骸）\n" + this.resourceLine();
     foreach (i, rec in list)
     {
         local index = i;
@@ -402,22 +402,22 @@ S.injuredLiving <- function()
 S.ritualPanel <- function( _event, _screen )
 {
     _screen.Text = "有些伤一辈子也好不了。导师可以替愿意的人了结这副残躯，让他换一副不会疼的身体，继续跟着老弟兄们走。\n\n"
-        + "（仅限带永久伤势且击杀数大于 " + this.RitualMinKills + " 的活人兄弟。转为低阶常驻亡灵：清除全部永久伤势，保留名字、击杀数、约 70% 的等级与较高的天赋星，继承 1 个生前特质，并获得【旧日同袍】。"
-        + "每名消耗 " + this.ConvertCost.Ritual + " 点防腐尸骸，身上的装备放回仓库）\n" + this.resourceLine();
+        + "（仅限带永久伤且击杀数大于 " + this.RitualMinKills + " 的活人兄弟。转为低阶常驻亡灵：清除全部永久伤，等级约为生前的 70%，继承 1 个生前特质，获得【旧日同袍】。"
+        + "每名花费 " + this.ConvertCost.Ritual + " 点防腐尸骸，装备放回仓库）\n" + this.resourceLine();
     if (this.get("Reserve") < this.ConvertCost.Ritual)
         return;
     this.pagedUnits(_screen, this.injuredLiving(), this.EmbalmPage,
-        @(bro) bro.getName() + "（" + bro.getLevel() + " 级，击杀 " + S.broKills(bro) + "，永久伤势 " + bro.getSkills().query(::Const.SkillType.PermanentInjury).len() + " 处）",
+        @(bro) bro.getName() + "（" + bro.getLevel() + " 级，击杀 " + S.broKills(bro) + "，永久伤 " + bro.getSkills().query(::Const.SkillType.PermanentInjury).len() + " 处）",
         function( bro )
         {
             if (bro == null || ::MSU.isNull(bro) || ::World.getPlayerRoster().getAll().find(bro) == null)
                 return "此人已不在队列之中。";
             if (S.broKills(bro) <= S.RitualMinKills)
-                return "该兄弟击杀数尚未超过 " + S.RitualMinKills + "，无法进行生前契约仪式。";
+                return "击杀数需超过 " + S.RitualMinKills + "。";
             local stash = ::World.Assets.getStash();
             local need = bro.getItems().getAllItems().len();
             if (stash.getNumberOfEmptySlots() < need)
-                return "仓库空位不足（需要 " + need + " 格存放卸下的装备），请先清理仓库。";
+                return "仓库需空出 " + need + " 格。";
             if (!S.changeReserve(-S.ConvertCost.Ritual))
                 return null;
             local rec = S.snapshotBro(bro);

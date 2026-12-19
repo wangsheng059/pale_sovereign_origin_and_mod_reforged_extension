@@ -39,7 +39,7 @@ S.renderEvent = function( _event, _screen )
     local art = page.Render(_event, _screen);
     if (typeof art != "string")
         art = page.Art;
-    local group = (_screen.ID == "x_forge_job" || _screen.ID == "x_castle_sacrifice_pick") ? "亡灵古堡" : "亡者的营地";
+    local group = (_screen.ID == "x_forge_job" || _screen.ID == "x_castle_sacrifice_pick") ? "亡灵古堡" : "亡者营地";
     local hall = (_screen.ID in this.ExtraHallTitles) ? this.ExtraHallTitles[_screen.ID] : page.Title;
     _event.m.PaleCampMode <- true;
     _event.m.PaleCampGroup <- group;

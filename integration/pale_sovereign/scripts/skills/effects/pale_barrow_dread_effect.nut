@@ -18,7 +18,7 @@ this.pale_barrow_dread_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "每回合开始：[color=" + ::Const.UI.Color.PositiveValue + "]2[/color] 格内敌人士气检定，失败者成为猎物（所有友方亡灵优先攻击；它们和导师对其命中 +10、伤害 +20%，持续 2 回合）" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "每回合开始：[color=" + ::Const.UI.Color.PositiveValue + "]2[/color] 格内敌人进行士气检定，失败者成为【勇士猎物】（2 回合）" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/rf_reach.png", text = "触及距离 [color=" + ::Const.UI.Color.PositiveValue + "]+1[/color]" });
         return ret;
     }
@@ -58,6 +58,6 @@ this.pale_barrow_dread_effect <- ::inherit("scripts/skills/skill", {
         if (marked > 0)
             S.playActorArt("mark_barrow_dread", actor, 37, 0.95);
         if (marked > 0 && !actor.isHiddenToPlayer())
-            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 的威压让 " + marked + " 名敌人沦为猎物");
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 的威压让 " + marked + " 名敌人沦为勇士猎物");
     }
 });

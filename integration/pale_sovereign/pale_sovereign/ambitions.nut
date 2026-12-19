@@ -304,24 +304,24 @@ S.rewardAmbition <- function( _ambition, _key )
         case "first_soul_theft":
             this.pendingItem("misc/pale_chain_item");
             local lead = this.revealAncient(true);
-            this.amReward(_ambition, "返还 1 条缚魂锁链。黄铜的私活此后只收 250 克朗");
+            this.amReward(_ambition, "返还 1 条缚魂锁链。此后铁匠私铸缚魂锁链只收 250 克朗");
             if (lead != null)
                 this.amReward(_ambition, "已在地图上标出古代遗址 " + lead);
             break;
         case "immortal_guard":
             this.pendingItem("misc/pale_jade_item");
             this.pendingItem("misc/pale_chain_item");
-            this.amReward(_ambition, "获得魂玉与锁链各 1 件。出战勇士获得首次受击护盾，棺椁自然恢复翻倍，贴身护卫使导师近防、远防各 +5");
+            this.amReward(_ambition, "获得 1 枚魂玉、1 条锁链。勇士获得首次受击护盾，棺椁自然恢复翻倍，贴身护卫使导师近战防御、远程防御各 +5");
             break;
         case "laden_cart":
             this.changeReserve(6);
             this.growStash(9);
-            this.amReward(_ambition, "尸骸上限 +10，补充 6 点尸骸。仓库 +9 格，尸弹疲劳消耗 20 → 16");
+            this.amReward(_ambition, "防腐尸骸上限 +10，补充 6 点尸骸。仓库 +9 格，尸弹疲劳消耗 20 → 16");
             break;
         case "ranks_of_dead":
             this.changeReserve(4);
             ::World.Assets.addArmorParts(10);
-            this.amReward(_ambition, "修补恢复量提高至 55%，征召消耗降为 2 点尸骸。补充 4 点尸骸、10 点工具");
+            this.amReward(_ambition, "修补恢复量提高至 35%，征召消耗降为 2 点尸骸。补充 4 点尸骸、10 点工具");
             break;
         case "forbidden_glimpse":
             this.pendingItem("accessory/pale_signet");

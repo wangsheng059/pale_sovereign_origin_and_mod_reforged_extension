@@ -80,7 +80,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 break;
             case "undying_flesh":
                 ret.push({ id = 10, type = "text", icon = "ui/icons/special.png",
-                    text = "受到的所有伤害 " + ::MSU.Text.colorPositive("-10%") });
+                    text = "受到的所有伤害 " + ::MSU.Text.colorPositive("−10%") });
                 break;
             case "necro_pact":
                 local lvl = isRealActor ? actor.getLevel() : 1;
@@ -101,7 +101,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 if (this.m.IsUsed)
                     ret.push({ id = 10, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本回合已触发") });
                 else
-                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "本回合首次受击伤害 " + ::MSU.Text.colorPositive("-25%") });
+                    ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "本回合首次受击伤害 " + ::MSU.Text.colorPositive("−25%") });
                 break;
             case "unlife":
             case "ghost_reform":
@@ -142,7 +142,6 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                     text = "当前最小伤害 " + ::MSU.Text.colorPositive("+" + ::Math.floor((lvlR + 1) * 0.5)) + "、最大伤害 " + ::MSU.Text.colorPositive("+" + lvlR) + "；对动摇以下目标穿甲 +15%" });
                 break;
         }
-        ret.push({ id = 15, type = "text", icon = "ui/icons/special.png", text = "常驻亡灵专属特技：升阶时永久保留。" });
         return ret;
     }
 

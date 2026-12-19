@@ -39,7 +39,7 @@ this.pale_crusader_mace <- ::inherit("scripts/items/weapons/winged_mace", {
     function getTooltip()
     {
         local ret = this.winged_mace.getTooltip();
-        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, [{ icon = "ui/icons/fatigue.png", text = "基础攻击技能疲劳消耗 [color=" + ::Const.UI.Color.PositiveValue + "]-1[/color]" }]);
+        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, [{ icon = "ui/icons/fatigue.png", text = "基础攻击技能疲劳消耗 [color=" + ::Const.UI.Color.PositiveValue + "]−1[/color]" }]);
     }
 
     function onUpdateProperties( _properties )

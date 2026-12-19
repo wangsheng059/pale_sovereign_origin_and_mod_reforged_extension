@@ -22,7 +22,7 @@ this.pale_soulbound_background <- ::inherit("scripts/skills/backgrounds/pale_und
     function getTooltip()
     {
         local ret = this.pale_undead_background.getTooltip();
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "锁魂者：以缚魂锁链收编的亡灵强敌，使用" + this.m.Name + "专属技能树，不参与常驻亡灵升阶。" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "锁魂者：以缚魂锁链收编的亡灵强敌，使用" + this.m.Name + "专属技能树。" });
         try
         {
             local legacy = this.getContainer().getActor().getFlags().get("PaleLegacy");
@@ -33,7 +33,7 @@ this.pale_soulbound_background <- ::inherit("scripts/skills/backgrounds/pale_und
         {
         }
         if (this.m.PaleSoulClass == "blood")
-            ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "天生掌握原版【暗夜飞行】：化为蝙蝠无视控制区域飞跃战场。" });
+            ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "天生掌握【暗夜飞行】：化为蝙蝠无视控制区域飞跃战场。" });
         return ret;
     }
 

@@ -2,7 +2,7 @@ local S = ::PaleSovereign;
 
 // 1.6.30 盐窖：用防腐尸骸为常驻亡灵施加临时秘仪（数据与效果在 embalm_craft.nut）
 S.CastleBuildings.pale_salt_cellar.Page = "castle_salt";
-S.CastleBuildings.pale_salt_cellar.Effect = "尸骸库存上限 +20。在古堡停留时，每天免费修补全体常驻亡灵。可消耗防腐尸骸为常驻亡灵施加持续 3 场战斗的防腐秘仪。";
+S.CastleBuildings.pale_salt_cellar.Effect = "防腐尸骸上限 +20。在古堡停留时，每天免费修补全体常驻亡灵。可消耗防腐尸骸为常驻亡灵施加防腐秘仪（3 场）。";
 S.CastleBuildings.pale_salt_cellar.Description = S.CastleBuildings.pale_salt_cellar.Flavor + S.CastleBuildings.pale_salt_cellar.Effect;
 
 local castlePanelRites = S.castlePanel;
@@ -25,7 +25,7 @@ S.castlePanel = function( _screen )
     if (id == "castle_salt")
     {
         _screen.Text = this.CastleBuildings.pale_salt_cellar.Flavor
-            + "\n\n防腐师在盐桶之间支起了工作台。只要尸骸管够，他们可以在下一次出征前为常驻亡灵做些额外的处理。每种秘仪持续接下来参战的 3 场战斗（没上场的亡灵不扣次数），重复施加只会重新计数。"
+            + "\n\n防腐师在盐桶之间支起了工作台。只要尸骸管够，他们可以在下一次出征前为常驻亡灵做些额外的处理。每种秘仪持续参战 3 场，重复施加刷新场数。"
             + "\n\n防腐尸骸　" + this.get("Reserve") + " / " + this.reserveLimit() + "　常驻亡灵　" + this.undead().len();
         local active = [];
         foreach (bro in this.undead())
@@ -47,7 +47,7 @@ S.castlePanel = function( _screen )
 
     local index = id.slice(12).tointeger();
     local rite = this.Rites[index];
-    _screen.Text = this.RiteFlavor[index] + "\n\n【" + rite.Name + "】" + rite.Effect + "。持续接下来参战的 " + rite.Battles + " 场战斗。"
+    _screen.Text = this.RiteFlavor[index] + "\n\n【" + rite.Name + "】" + rite.Effect + "（" + rite.Battles + " 场）。"
         + "\n\n指定 1 名：" + rite.Single + " 点防腐尸骸　全体常驻亡灵：" + rite.All + " 点（当前库存 " + this.get("Reserve") + " 点）";
     local units = this.undead();
     if (units.len() == 0)

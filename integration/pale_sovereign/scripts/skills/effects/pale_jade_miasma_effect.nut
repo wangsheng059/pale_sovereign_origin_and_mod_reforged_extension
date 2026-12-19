@@ -16,7 +16,7 @@ this.pale_jade_miasma_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = ::MSU.Text.colorNegative("-5") + " 近战防御" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = ::MSU.Text.colorNegative("−5") + " 近战防御" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "还剩 " + (this.m.Turns + 1) + " 回合" });
         return ret;
     }

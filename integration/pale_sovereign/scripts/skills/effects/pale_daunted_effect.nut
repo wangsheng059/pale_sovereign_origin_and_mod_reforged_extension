@@ -17,7 +17,7 @@ this.pale_daunted_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "造成的伤害 [color=" + ::Const.UI.Color.NegativeValue + "]-50%[/color]，剩余 " + this.m.Turns + " 回合" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "造成的伤害 [color=" + ::Const.UI.Color.NegativeValue + "]−50%[/color]，剩余 " + this.m.Turns + " 回合" });
         return ret;
     }
 

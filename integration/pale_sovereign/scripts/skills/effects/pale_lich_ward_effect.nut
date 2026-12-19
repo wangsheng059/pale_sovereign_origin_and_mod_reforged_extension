@@ -33,7 +33,7 @@ this.pale_lich_ward_effect <- ::inherit("scripts/skills/skill", {
     {
         local ret = this.skill.getTooltip();
         local ready = this.m.UsedRound != ::Time.getRound();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "每回合首次受到敌方攻击时，生命伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-" + ::PaleSovereign.LichWardFlat + "[/color]（最低保留 1 点）、护甲伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-" + ::PaleSovereign.LichWardFlat + "[/color]（最低降至 0）" + (ready ? "（本回合可用）" : "（本回合已触发）") });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "每回合首次受到敌方攻击时，生命与护甲伤害各 [color=" + ::Const.UI.Color.PositiveValue + "]−" + ::PaleSovereign.LichWardFlat + "[/color]（生命伤害至少 1）" + (ready ? "" : "（本回合已触发）") });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "免疫爆头额外伤害、击退与抓取" });
         return ret;
     }

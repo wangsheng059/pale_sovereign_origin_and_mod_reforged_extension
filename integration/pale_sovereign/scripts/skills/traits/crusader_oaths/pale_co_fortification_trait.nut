@@ -15,7 +15,7 @@ this.pale_co_fortification_trait <- ::inherit("scripts/skills/traits/character_t
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "盾牌技能疲劳消耗 -25%，【盾墙】额外提供 +5 近防与 +5 远防，【盾击】造成踉跄" }
+            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "盾牌技能疲劳消耗 −25%，【盾墙】额外提供 +5 近战防御与 +5 远程防御，【盾击】造成踉跄" }
         ];
     }
 

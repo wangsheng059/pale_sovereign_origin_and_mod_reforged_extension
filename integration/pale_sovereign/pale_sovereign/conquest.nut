@@ -76,7 +76,7 @@ S.conquestChoose <- function( _town, _mode )
     local label = _town.getLabel("name");
     if (label != null)
         label.Text = _town.getName();
-    return "这一夜过后，城里再也听不到活人的声音。城镇成为亡者之城：收集 20 点防腐尸骸，尸骸上限 +" + cap + "，周边定居点关系 −20。这里此后不再有活人招募、合同或税收。";
+    return "这一夜过后，城里再也听不到活人的声音。城镇成为亡者之城：收集 20 点防腐尸骸，防腐尸骸上限 +" + cap + "，周边定居点关系 −20。这里此后不再有活人招募、合同或税收。";
 };
 
 S.conquestChoices <- function( _screen, _town )
@@ -86,7 +86,7 @@ S.conquestChoices <- function( _screen, _town )
     {
         local decision = mode;
         _screen.Options.push({
-            Text = decision == 1 ? "统治 · 恐惧税 +25%，每周繁荣度 −1，尸骸上限 +" + cap : "屠城 · 建立亡者之城，收集 20 点尸骸，尸骸上限 +" + cap,
+            Text = decision == 1 ? "统治 · 恐惧税 +25%，每周繁荣度 −1，防腐尸骸上限 +" + cap : "屠城 · 建立亡者之城，收集 20 点尸骸，防腐尸骸上限 +" + cap,
             function getResult( _event )
             {
                 local text = S.conquestChoose(_town, decision);
@@ -516,9 +516,9 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                         art = "town_cemetery";
                         break;
                     }
-                this.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]基础亡灵驻军 " + level + " 级";
+                this.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]亡灵驻军 " + level + " 级";
                 if (strength > level)
-                    this.Text += "，计入勇士坐镇为 " + strength + " 级";
+                    this.Text += "（勇士坐镇后 " + strength + " 级）";
                 this.Text += "。防腐尸骸储备 " + S.get("Reserve") + " 点。驻军每周消耗 3 点防腐尸骸。";
                 this.Options = [];
                 if (mode > 0 && level < maxGarrison)

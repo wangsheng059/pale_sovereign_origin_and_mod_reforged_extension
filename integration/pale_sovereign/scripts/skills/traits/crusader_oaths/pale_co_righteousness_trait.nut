@@ -33,7 +33,7 @@ this.pale_co_righteousness_trait <- ::inherit("scripts/skills/traits/character_t
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/special.png", text = "战场上存在敌方亡灵单位时：决心 +15、近战技能 +10、近防 +5、远防 +5；否则上述四项 -5" }
+            { id = 10, type = "text", icon = "ui/icons/special.png", text = "战场上存在敌方亡灵单位时：决心 +15、近战技能 +10、近战防御 +5、远程防御 +5；否则上述四项 −5" }
         ];
     }
 

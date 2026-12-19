@@ -25,7 +25,7 @@ this.pale_soul_chain <- ::inherit("scripts/skills/skill", {
     {
         local ret = this.getDefaultUtilityTooltip();
         local count = ::PaleSovereign.countItems("misc.pale_chain");
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "无需视野。标记 6 格内生命不高于 " + ::PaleSovereign.markThreshold() + "% 的强敌（敌阵中带有【可缚之魂】提示的目标），同时附加【锁链牵制】（无法溃逃、近战防御 −10、对导师伤害 −20%）。战胜并保全遗骸（头颅完整）后可注魂，每战限一名。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "标记 6 格内生命 ≤" + ::PaleSovereign.markThreshold() + "% 的【可缚之魂】目标并施加【锁链牵制】（无法溃逃、近战防御 −10、对导师伤害 −20%），无需视野。胜利且头颅完整即可注魂，每场 1 名。" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "战团持有 " + count + " 条锁链。需由导师放出勇士后使用，完成注魂时才消耗。" });
         return ret;
     }

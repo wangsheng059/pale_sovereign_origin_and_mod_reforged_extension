@@ -15,7 +15,7 @@ this.pale_co_endurance_trait <- ::inherit("scripts/skills/traits/character_trait
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/fatigue.png", text = "每回合疲劳恢复 +4，受击触发的疲劳累积 -35%" }
+            { id = 10, type = "text", icon = "ui/icons/fatigue.png", text = "每回合疲劳恢复 +4，受击触发的疲劳累积 −35%" }
         ];
     }
 

@@ -17,8 +17,8 @@ this.pale_corpse_poison_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/action_points.png", text = "行动点 " + ::MSU.Text.colorNegative("-2") });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/fatigue.png", text = "每回合疲劳恢复 " + ::MSU.Text.colorNegative("-5") });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/action_points.png", text = "行动点 " + ::MSU.Text.colorNegative("−2") });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/fatigue.png", text = "每回合疲劳恢复 " + ::MSU.Text.colorNegative("−5") });
         ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "还剩 " + this.m.TurnsLeft + " 回合" });
         return ret;
     }

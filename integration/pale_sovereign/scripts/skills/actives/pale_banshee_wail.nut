@@ -53,10 +53,10 @@ this.pale_banshee_wail <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/bravery.png", text = "主动（每场战斗限 1 次）：令 4 格内所有敌人进行精神士气检定（1/2/3/4 格基础惩罚 −20/−15/−10/−5，另计自身决心/恐惧与怨嚎刺骨），士气跌落者陷入【悲痛萎靡】。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/bravery.png", text = "主动（每场 1 次）：4 格内敌人进行士气检定（距离 1–4 格惩罚 −20/−15/−10/−5），失败者陷入【悲痛萎靡】。" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "被动【呜咽微帷】（每回合限 1 次）：士气低于「稳定」的近战攻击者须先通过一次士气检定，失败则攻击无效。" });
         if (this.m.UsedInBattle && ::Tactical.isActive())
-            ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本场战斗已使用过哀伤尖嚎。") });
+            ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本场已使用。") });
         return ret;
     }
 

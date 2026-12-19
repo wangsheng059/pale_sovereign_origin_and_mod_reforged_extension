@@ -84,7 +84,7 @@ S.assignGovernor <- function( _town, _coffin )
     this.petID(_coffin);
     this.storeGovernor(_town, _coffin);
     stash.remove(_coffin);
-    return _coffin.m.Name + " 的棺椁被抬进了城中的旧兵营，从此由它统领这里的亡灵。驻军强度 +1 级，守城战中它会以宠物身份出战。";
+    return _coffin.m.Name + " 的棺椁被抬进了城中的旧兵营，从此由它统领这里的亡灵。驻军强度 +1 级，守城战时随军出战。";
 };
 
 S.governorPanel <- function( _screen )

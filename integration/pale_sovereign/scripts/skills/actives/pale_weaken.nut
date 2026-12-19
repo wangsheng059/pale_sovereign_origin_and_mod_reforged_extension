@@ -4,7 +4,7 @@ this.pale_weaken <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_weaken";
         this.m.Name = "衰弱术";
-        this.m.Description = "无视遮挡的阴冷诅咒，抽干目标的气力，让它出刃无力、架盾发虚。必定命中，不会造成临时伤。";
+        this.m.Description = "无视遮挡的阴冷诅咒，抽干目标的气力，让它出刃无力、架盾发虚。";
         this.m.Icon = "skills/pale_weaken.png";
         this.m.IconDisabled = "skills/pale_weaken_sw.png";
         this.m.Type = ::Const.SkillType.Active;
@@ -31,9 +31,9 @@ this.pale_weaken <- ::inherit("scripts/skills/skill", {
         local actor = this.getContainer().getActor();
         local w = ::BGP.Necro.getWill(actor);
         local turns = 2 + ::BGP.Necro.spellDurationBonus(actor);
-        ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "距离 2–" + this.m.MaxRange + " 格，无需视野。造成 12–20 点无视护甲伤害。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/regular_damage.png", text = "距离 2–" + this.m.MaxRange + " 格，无需视野，必定命中。造成 12–20 点无视护甲伤害，不造成临时伤。" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "近战技能、远程技能、近战防御各 −" + (2 + ::Math.floor(w / 20.0)) + "，持续 " + turns + " 回合。" });
-        ret.push({ id = 13, type = "text", icon = "ui/icons/hitchance.png", text = "将主目标标记为【勇士猎物】（" + turns + " 回合，场上唯一）：友方亡灵优先集火，导师与友方亡灵对其命中 +10、伤害 +20%。" });
+        ret.push({ id = 13, type = "text", icon = "ui/icons/hitchance.png", text = "使主目标成为【勇士猎物】（" + turns + " 回合，场上唯一）。" });
         if (this.m.Scourge)
             ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "相邻敌人承受一半伤害和完整的衰弱效果。" });
         return ret;

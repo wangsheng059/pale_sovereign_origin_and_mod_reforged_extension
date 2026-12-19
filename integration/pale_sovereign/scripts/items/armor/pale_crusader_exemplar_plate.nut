@@ -37,7 +37,7 @@ this.pale_crusader_exemplar_plate <- ::inherit("scripts/items/armor/armor", {
     function getTooltip()
     {
         local ret = this.armor.getTooltip();
-        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, [{ icon = "ui/icons/fatigue.png", text = "受击产生的疲劳累积 [color=" + ::Const.UI.Color.PositiveValue + "]-15%[/color]" }]);
+        return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, [{ icon = "ui/icons/fatigue.png", text = "受击产生的疲劳累积 [color=" + ::Const.UI.Color.PositiveValue + "]−15%[/color]" }]);
     }
 
     function onUpdateProperties( _properties )

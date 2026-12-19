@@ -57,13 +57,13 @@ this.pale_crusader_aura_receiver_effect <- ::inherit("scripts/skills/skill", {
             return [
                 { id = 1, type = "title", text = "净世圣域庇护" },
                 { id = 2, type = "description", text = "受大审判官或红衣主教的净世圣域笼罩。" },
-                { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +28，近防 +9，远防 +9，受总伤害 -12%，失败士气 50% 重掷，对亡灵伤害 +15%" }
+                { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +28，近战防御 +9，远程防御 +9，受总伤害 −12%，失败士气 50% 重掷，对亡灵伤害 +15%" }
             ];
         }
         return [
             { id = 1, type = "title", text = "祝圣祈祷庇护" },
             { id = 2, type = "description", text = "受圣教牧师的祈祷光环笼罩。" },
-            { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +18，近防 +6，远防 +6，抗恐决心 +12，对亡灵伤害 +10%，回合初消除 1 层流血" }
+            { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +18，近战防御 +6，远程防御 +6，抗恐决心 +12，对亡灵伤害 +10%，回合初消除 1 层流血" }
         ];
     }
 

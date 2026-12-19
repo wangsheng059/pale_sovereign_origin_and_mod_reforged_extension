@@ -69,7 +69,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/melee_defense.png",
-            text = "令目标陷入 2 回合【罪责缠身】：近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]、远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]-22[/color]"
+            text = "令目标陷入 2 回合【罪责缠身】：近战防御 [color=" + ::Const.UI.Color.NegativeValue + "]−22[/color]、远程防御 [color=" + ::Const.UI.Color.NegativeValue + "]−22[/color]"
         });
         ret.push({
             id = 11,
@@ -160,7 +160,7 @@ this.pale_crusader_indictment_skill <- ::inherit("scripts/skills/skill", {
         if (!_user.isHiddenToPlayer() || !target.isHiddenToPlayer())
         {
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 高声宣读罪状，向 "
-                + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近防 -22、远防 -22，持续 2 回合）！");
+                + ::Const.UI.getColorizedEntityName(target) + " 降下「诉罪」（近战防御 −22、远程防御 −22，持续 2 回合）！");
         }
         this.spawnIcon("pale_crusader_indicted", _targetTile);
         ::PaleSovereign.playCrusaderSkillFX("indictment", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, {

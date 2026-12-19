@@ -2,9 +2,9 @@ local S = ::PaleSovereign, A = ::BGP.Autopilot;
 local staffStrikeMult = 0.25;
 local page = ::Autopilot.msu.ModSettings.getPage("背景与亡灵");
 page.addElement(::MSU.Class.BooleanSetting("paleAutoChampion", true, "导师自动放出勇士", "第一回合召唤僵尸和骷髅，第二回合起放出饰品栏勇士并优先支配它。"));
-page.addElement(::MSU.Class.BooleanSetting("paleAutoExtraSummon", false, "导师自动耗骸续召", "允许导师在每场免费召唤用完后消耗防腐尸骸续召僵尸和骷髅；关闭时每场默认各免费召唤 1 次。"));
-page.addElement(::MSU.Class.BooleanSetting("paleAutoCorpseShot", true, "自动投掷防腐尸骸", "有尸骸储备时，可向敌群投掷尸弹。优先利用战场已有的尸体。"));
-page.addRangeSetting("paleAutoCorpseShotLimit", 3, 0, 20, 1, "尸弹每场允许使用次数", "自动战斗中每场战斗最多允许投掷尸弹的次数（默认 3 次；0 表示自动战斗不投掷）。不影响手动操作。");
+page.addElement(::MSU.Class.BooleanSetting("paleAutoExtraSummon", false, "导师自动耗骸续召", "允许导师在每场免费召唤用完后消耗防腐尸骸续召僵尸和骷髅。"));
+page.addElement(::MSU.Class.BooleanSetting("paleAutoCorpseShot", true, "自动投掷尸弹", "有防腐尸骸时向敌群投掷尸弹，优先利用战场已有的尸体。"));
+page.addRangeSetting("paleAutoCorpseShotLimit", 3, 0, 20, 1, "尸弹每场允许使用次数", "自动战斗中每场最多投掷尸弹的次数，0 为不投掷。");
 page.addElement(::MSU.Class.BooleanSetting("paleAutoChain", false, "自动使用缚魂锁链", "允许导师标记可吞魂的强敌，或用一条锁链复活可收编的亡灵强敌。"));
 
 // Count Mentor's total remaining free summon charges across Skeleton & Zombie summons.

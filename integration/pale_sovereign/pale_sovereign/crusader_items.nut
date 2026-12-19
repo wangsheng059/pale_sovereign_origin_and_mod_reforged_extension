@@ -1,10 +1,10 @@
 // Consecrated Crusader equipment restrictions (5-layer wear/bag/fusion/soul-mark/load guard)
-// and Castle Soul Furnace high-cost "Desecrate" (亵渎重铸, job index 7, 24h) recipe.
+// and Castle Soul Furnace high-cost "Desecrate" (亵渎重铸, job index 7, 24 hours) recipe.
 local S = ::PaleSovereign;
 local mod = S.Mod;
 
-S.ConsecratedTooltipText <- "[color=#d49b2a][圣教祝圣][/color] 散溢净世圣光：亡灵单位与亡灵法师（包括导师）无法穿戴或携带入背包。";
-S.DesecratedTooltipText <- "[color=#8a5cc4][堕圣重铸][/color] 净世圣光已被古堡魂炉幽火侵蚀：亡灵单位与亡灵法师可正常穿戴，承受圣火与祝圣伤害 [color=" + ::Const.UI.Color.NegativeValue + "]+10%[/color]。";
+S.ConsecratedTooltipText <- "[color=#d49b2a][圣教祝圣][/color] 散溢净世圣光：亡灵单位与亡灵法师（包括导师）无法穿戴或放入背包。";
+S.DesecratedTooltipText <- "[color=#8a5cc4][堕圣重铸][/color] 净世圣光已被古堡魂炉幽火侵蚀：亡灵单位与亡灵法师可穿戴，承受圣火与祝圣伤害 [color=" + ::Const.UI.Color.NegativeValue + "]+10%[/color]。";
 
 S.unwrapItem <- function( _item )
 {
@@ -293,7 +293,7 @@ S.sanitizeConsecratedRosterOnLoad <- function()
     }
 };
 
-// ---------------- Castle Soul Furnace Recipe #7: Desecrate (亵渎重铸, 24h) ----------------
+// ---------------- Castle Soul Furnace Recipe #7: Desecrate (亵渎重铸, 24 hours) ----------------
 S.DesecrateHours <- 24;
 
 S.desecratableStashItems <- function()
@@ -349,7 +349,7 @@ if ("CastleJobs" in S)
             Pet = false,
             Unit = false,
             Route = 0,
-            Desc = "以古堡魂炉幽火强行侵蚀仓库中的具名或传奇圣教祝圣装备（普通白板圣教装备不可重铸），转化为亡灵与亡灵法师皆可穿戴、亦可熔入勇士棺椁的「堕圣」形态（折损决心加成并承受 +10% 圣火伤害；亵渎传奇圣器完工时会令全队活人兄弟心情下降）。"
+            Desc = "将仓库中的具名或传奇圣教祝圣装备转为「堕圣」形态：亡灵与亡灵法师可穿戴，也可熔入勇士棺椁；决心加成折损，承受的圣火伤害 +10%。亵渎传奇圣器会令全队活人兄弟心情下降。"
         });
     }
 
@@ -392,7 +392,7 @@ if ("CastleJobs" in S)
             flags.set("PaleForgeTier", 0);
             flags.set("PaleForgeExtra", _extra);
             flags.set("PaleForgeNotice", "");
-            return "幽暗苍白的炉火缠上了【" + item.getName() + "】，祝圣铭文在高温寒焰下发出刺耳的哀鸣。请在古堡地格停留或扎营 " + spec.Hours + " 小时完成【亵渎重铸】（中途离开地格需重新计时）。";
+            return "幽暗苍白的炉火缠上了【" + item.getName() + "】，祝圣铭文在高温寒焰下发出刺耳的哀鸣。请在古堡停留 " + spec.Hours + " 小时，完工时扣除材料；中途离开需重新计时。";
         }
         local msg = baseQueueCastleForge.call(this, _town, _job, _target, _isPet, _extra);
         if (_town != null && _town.getFlags().getAsInt("PaleForge") == _job + 1)
@@ -434,7 +434,7 @@ if ("CastleJobs" in S)
                 || !this.takeItems("loot.pale_gold_ingot", spec.Gold)
                 || !this.changeReserve(-spec.Reserve))
             {
-                flags.set("PaleForgeNotice", "炉火熄灭，亵渎重铸扣料失败。");
+                flags.set("PaleForgeNotice", "炉火熄灭，材料不足，亵渎重铸失败。");
                 return;
             }
             ::World.Assets.addMoney(-spec.Money);
@@ -473,7 +473,7 @@ if ("CastleJobs" in S)
             local candidates = this.desecratableStashItems();
             if (candidates.len() == 0)
             {
-                _screen.Text += "\n\n仓库里没有可亵渎重铸的具名或传奇圣教祝圣装备（已穿戴的装备请先卸回仓库；普通白板圣教装备不可重铸）。";
+                _screen.Text += "\n\n仓库里没有可亵渎重铸的具名或传奇圣教祝圣装备（已穿戴的装备请先卸回仓库）。";
                 return "fort_forge";
             }
             local shown = 0;
@@ -482,7 +482,7 @@ if ("CastleJobs" in S)
                 local targetItem = it;
                 local spec = this.desecrateCostSpec(targetItem);
                 local tag = spec.IsLegendary ? "传奇" : "具名";
-                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（24h）";
+                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（24 小时）";
                 if (this.canAffordDesecrateItem(targetItem))
                 {
                     this.option(_screen, "亵渎【" + targetItem.getName() + "】（" + tag + " · " + costStr + "）",

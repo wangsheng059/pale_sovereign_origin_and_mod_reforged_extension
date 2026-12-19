@@ -15,7 +15,7 @@ this.pale_co_wrath_trait <- ::inherit("scripts/skills/traits/character_trait", {
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "双手或双握近战武器时近战技能 +15、致死/斩首率大幅提升；近防 -5、远防 -10" }
+            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "近战防御 −5、远程防御 −10；持双手或双握近战武器时，近战技能 +15、致死/斩首率 ×3" }
         ];
     }
 

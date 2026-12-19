@@ -22,7 +22,7 @@ this.pale_crusader_sanctified_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() + "（剩余 " + this.m.TurnsLeft + " 回合）" },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 -7，每回合结束时承受 " + this.m.BurnDamage + " 点无视护甲圣火伤害" }
+            { id = 10, type = "text", icon = "ui/icons/melee_defense.png", text = "近战防御 −7，每回合结束时承受 " + this.m.BurnDamage + " 点无视护甲圣火伤害" }
         ];
     }
 

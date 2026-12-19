@@ -14,7 +14,7 @@ this.pale_breakthrough_effect <- ::inherit("scripts/skills/skill", {
 
     function getDescription()
     {
-        return "熔进髓腔的魂玉让勇士跨过了生前的极限。玉髓重铸 " + this.m.Stacks + " 层：行动点 +" + this.m.Stacks + "（疲劳加成已计入属性）。";
+        return "熔进髓腔的魂玉让勇士跨过了生前的极限。玉髓重铸 " + this.m.Stacks + " 层：行动点 +" + this.m.Stacks + "、疲劳值上限 +" + (this.m.Stacks * 5) + "。";
     }
 
     function onUpdate( _properties )

@@ -446,7 +446,7 @@ mod.hook("scripts/items/loot/rf_geist_tear_item", function(q)
     {
         local ret = __original();
         if (S.isActive() && ret != null)
-            ret.push({ id = 68, type = "text", icon = "ui/icons/special.png", text = "亡灵主宰（勇士路线）：可用于常驻「无根幽魂」升阶（每次消耗 1 颗）。" });
+            ret.push({ id = 68, type = "text", icon = "ui/icons/special.png", text = "勇士路线：可用于常驻「无根幽魂」升阶（每次消耗 1 颗）。" });
         return ret;
     };
 });
@@ -949,7 +949,6 @@ S.canStashPet <- function( _actor )
     local acc = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
     return acc != null && ::BGP.NecroPet.isOwnItem(acc) && ::World.Assets.getStash().hasEmptySlot();
 };
-S.StashRule <- "亡灵法师导师：饰品栏已有亡灵宠物时仍可使用，收服的宠物放进仓库";
 
 mod.hook("scripts/skills/actives/bgp_necro_bind_skill", function(q)
 {
@@ -971,7 +970,7 @@ mod.hook("scripts/skills/actives/bgp_necro_bind_skill", function(q)
                 if (!("id" in row))
                     continue;
                 if (row.id == 11)
-                    row.text = "饰品栏空着时收服并直接装备（本场不能再放出）；饰品栏已有亡灵宠物时可继续收服并放进仓库；属性、名字、伤势沿用这个单位，默认生命上限相比模板 " + ::MSU.Text.colorNegative("-40%") + (::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，并随机获得 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "");
+                    row.text = "饰品栏空时收服并装备（本场不能再放出）；已装备亡灵宠物时收进仓库。生命上限 " + ::MSU.Text.colorNegative("−40%") + (::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，随机 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "");
                 else if (row.id == 20 && stashFull)
                     row.text = ::MSU.Text.colorNegative("仓库已满，无法收进仓库");
             }
@@ -1005,7 +1004,7 @@ mod.hook("scripts/companions/player/companions_tame", function(q)
             {
                 if ("id" in row && row.id == 2)
                 {
-                    row.text = "可驯服敌方野兽或亡灵。饰品栏空着时收服并直接装备；饰品栏已有亡灵宠物时可继续收服并放进仓库。";
+                    row.text = "可驯服敌方野兽或亡灵。饰品栏空时收服并装备；已装备亡灵宠物时收进仓库。";
                     break;
                 }
             }

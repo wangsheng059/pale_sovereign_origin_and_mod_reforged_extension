@@ -42,7 +42,7 @@ this.pale_crusader_eternal_plate <- ::inherit("scripts/items/armor/armor", {
         local ret = this.armor.getTooltip();
         local extra = [
             { icon = "ui/icons/special.png", text = "免疫毒素" },
-            { icon = "ui/icons/special.png", text = "每回合首次遭受攻击时受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-15%[/color]" }
+            { icon = "ui/icons/special.png", text = "每回合首次遭受攻击时受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]−15%[/color]" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
     }

@@ -5,7 +5,7 @@ this.pale_soul_cleric_aura_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_soul_cleric_aura";
         this.m.Name = "死寂裁决";
-        this.m.Description = "受不朽勇士体内【圣职裁决之魂】笼罩：近战技能 +5、受到的总伤害 -5%。";
+        this.m.Description = "受不朽勇士体内【圣职裁决之魂】笼罩：近战技能 +5、受到的总伤害 −5%。";
         this.m.Icon = "skills/pale_soul_crusader_cleric.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;

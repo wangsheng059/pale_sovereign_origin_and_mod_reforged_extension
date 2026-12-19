@@ -14,11 +14,7 @@ this.pale_jade_leader_effect <- ::inherit("scripts/skills/skill", {
 
     function getDescription()
     {
-        local S = ::PaleSovereign;
-        local aura = S.leaderAura(this.getContainer().getActor());
-        if (aura <= 0 || aura >= S.LeaderAuras.len())
-            return "胸腔里嵌着魂玉的亡者灵核。";
-        return "胸腔里嵌着魂玉的亡者灵核。\n【共通光环】2 格内友方常驻亡灵：近战技能 +4、远程技能 +4、近战防御 +3（多名统领不叠加）。\n【" + S.LeaderAuras[aura].Name + "】" + S.LeaderAuras[aura].Desc;
+        return "胸腔里嵌着魂玉的亡者灵核。";
     }
 
     function getTooltip()

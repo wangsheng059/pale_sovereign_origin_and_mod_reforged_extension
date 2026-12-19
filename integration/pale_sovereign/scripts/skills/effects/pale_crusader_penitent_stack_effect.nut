@@ -32,7 +32,7 @@ this.pale_crusader_penitent_stack_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/special.png", text = "受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-" + (4 * this.m.Stacks) + "%[/color]" },
+            { id = 10, type = "text", icon = "ui/icons/special.png", text = "受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]−" + (4 * this.m.Stacks) + "%[/color]" },
             { id = 11, type = "text", icon = "ui/icons/direct_damage.png", text = "近战穿甲比例 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (3 * this.m.Stacks) + "%[/color]，近战伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (4 * this.m.Stacks) + "%[/color]" }
         ];
     }

@@ -14,7 +14,7 @@ S.tierLedgerPanel <- function( _event, _screen )
 {
     if (!this.canUseTierSystem())
     {
-        _screen.Text = "常驻亡灵升阶为【亡灵勇士】路线专属机制，当前路线无法为常驻亡灵升阶。";
+        _screen.Text = "常驻亡灵升阶仅限【亡灵勇士】路线。";
         return;
     }
     local units = this.tierLedgerTargets();
@@ -22,7 +22,7 @@ S.tierLedgerPanel <- function( _event, _screen )
         + "骷髅 / 行尸升阶需古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗；无根幽魂升阶需古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
         + "\n\n古代魂玉　" + this.countItems("misc.pale_jade") + "　防腐尸骸　" + this.get("Reserve") + "　幽灵之泪　" + this.countItems("misc.rf_geist_tear");
     if (units.len() == 0)
-        _screen.Text += "\n\n目前没有达到 7 级、且尚未升至高阶的常驻亡灵。";
+        _screen.Text += "\n\n没有可升阶的常驻亡灵（需 7 级且未达高阶）。";
     for (local i = 0; i < units.len(); ++i)
     {
         local target = units[i];
@@ -58,8 +58,8 @@ S.tierBranchPanel <- function( _event, _screen )
             ? "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
             : "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗。";
         _screen.Text += "\n\n" + this.tierBranchSummary(chosen)
-            + "\n\n升阶将重置基础属性、普通已学特技和动态特技树，退回新等级对应的属性升级次数和特技点。保留天赋星、特质（含宝石眼窝）、已学会的常驻亡灵专属特技组技能、装备和中阶专长；旧阶段的镀金骨甲清空，升阶后可再次进行。"
-            + (background.m.PaleRanged ? "\n\n已有合用武器会继续使用；若需换装，配发分支武器和适用的弹药，换下的装备送入仓库。" : "")
+            + "\n\n升阶会重置基础属性与特技，按新等级返还属性点与特技点；保留天赋星、特质、已学的常驻亡灵专属特技、装备与中阶专长。镀金骨甲清空，升阶后可再次进行。"
+            + (background.m.PaleRanged ? "\n\n武器不合用时配发分支武器与弹药，换下的装备送入仓库。" : "")
             + costLine;
         if (this.tierCanPromote(target, chosen))
             this.option(_screen, "确认升阶为" + branch.Name, @() S.tierPromote(target, chosen));
@@ -100,7 +100,7 @@ S.tierBranchSummary <- function( _key )
     local text = "【" + branch.Name + "】" + branch.Description
         + "\n生命 " + fmt(hp) + "　疲劳 " + fmt(sta) + "　近战 " + fmt(ms)
         + ("RangedSkill" in branch ? "　远程 " + fmt(this.statRange(branch.RangedSkill, sp.RangedSkill, 1)) : "")
-        + "　近防 " + fmt(md) + "　远防 " + rdText + "　主动值 " + fmt(ini)
+        + "　近战防御 " + fmt(md) + "　远程防御 " + rdText + "　主动值 " + fmt(ini)
         + "　决心 " + fmt(brv) + "　行动点 " + stats[5];
     foreach (key in branch.Skills)
     {

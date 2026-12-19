@@ -48,8 +48,8 @@ this.pale_nether_step <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格，每回合限 1 次。无视控制区滑行至目标相邻空格，立刻以主手近战武器发动一次攻击，穿甲伤害比例额外 +35 个百分点。" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "若此击击杀目标，立刻刷新 1 层「物理抗性」（不叠加）。" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格，每回合限 1 次。无视控制区滑行至目标相邻空格，立刻以主手近战武器攻击，穿甲 +35%。" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "击杀目标时，若「物理抗性」已耗尽则恢复 1 层。" });
         if (this.m.UsedRound == ::Time.getRound() && ::Tactical.isActive())
             ret.push({ id = 12, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("本回合已使用。") });
         return ret;

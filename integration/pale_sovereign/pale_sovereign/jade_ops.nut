@@ -6,9 +6,9 @@ local S = ::PaleSovereign;
 S.InscriptionOrder <- ["dread", "resonance", "pact", "edge"];
 S.Inscriptions <- {
     dread = { Name = "玉骨威压", Desc = "勇士出棺或击杀敌人时，2 格内的非亡灵敌人做一次 −10 的士气检定（导师在 4 格内时 −15），失败者 2 回合内造成的伤害 −50%。" },
-    resonance = { Name = "苍白共鸣", Desc = "勇士每回合第一次攻击猎物时命中 +15、穿甲 +15 个百分点，命中后返还 2 行动点。" },
+    resonance = { Name = "苍白共鸣", Desc = "勇士每回合第一次攻击【勇士猎物】时命中 +15、穿甲 +15%，命中后返还 2 行动点。" },
     pact = { Name = "守墓死契", Desc = "勇士在导师 2 格内时，导师受到的生命伤害有 35% 转由勇士承受；每替导师分担一次，勇士获得 1 层护主之怒（伤害 +10%、近战技能 +5，最多 3 层，持续到战斗结束）。" },
-    edge = { Name = "裂魂锋芒", Desc = "勇士攻击生命不高于 50% 或带猎物标记的目标时穿甲 +15 个百分点；击杀敌人时恢复 15% 最大生命，头、身护甲各修复 25 点。" }
+    edge = { Name = "裂魂锋芒", Desc = "勇士攻击生命不高于 50% 或带【勇士猎物】标记的目标时穿甲 +15%；击杀敌人时恢复 15% 最大生命，头、身护甲各修复 25 点。" }
 };
 S.inscriptionCap <- @() this.isAscended() ? 4 : 3;
 S.inscriptionCount <- function( _pet )
@@ -112,14 +112,14 @@ S.jadeChampionPanel <- function( _event, _screen )
             if (!this.canJadeShell(pet))
                 _screen.Text += "\n\n二阶·不朽玉壳需要勇士至少吞魂 2 次，或导师已飞升。";
             else if (jade >= this.BreakCost.Shell)
-                this.option(_screen, "二阶·不朽玉壳 · 3 枚魂玉：每场第一次致命伤改为锁定 20% 生命", function()
+                this.option(_screen, "二阶·不朽玉壳 · 3 枚魂玉：每场首次受到致命伤害时免死，生命锁定为 20%，清除眩晕、定身、流血，1 回合内受到的伤害 −50%", function()
                 {
                     if (S.countItems("misc.pale_jade") < S.BreakCost.Shell)
                         return null;
                     for (local i = 0; i < S.BreakCost.Shell; ++i)
                         S.removeMaterial("jade");
                     S.petSet(pet, "JadeShell", 1);
-                    return "魂玉碾成的碧粉在勇士的骨架外结了一层薄壳，摸上去像冷玉。\n\n（每场战斗第一次受到致命伤害时免于死亡，生命锁定为 20%，清除眩晕、定身、流血，并在 1 回合内受到的伤害 −50%）";
+                    return "魂玉碾成的碧粉在勇士的骨架外结了一层薄壳，摸上去像冷玉。\n\n（" + pet.m.Name + " 获得【不朽玉壳】）";
                 });
         }
     }
@@ -213,8 +213,10 @@ S.leaderPanel <- function( _event, _screen )
     local jade = this.countItems("misc.pale_jade");
     local crowns = ::World.Assets.getMoney();
     _screen.Text = "把三枚魂玉嵌进一名老练亡灵的胸腔，它就成了亡者队列里的一枚灵核，身边的同类会跟着它的魂火一起燃烧。\n\n"
-        + "（册封需 " + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗、目标 " + this.LeaderLevel + " 级以上常驻亡灵［含无根幽魂，不含锁魂者］；统领 8 项属性各 +3、生命再 +20（无根幽魂保留远程防御上限）。全团最多 " + this.leaderCap() + " 名，当前 " + this.leaders().len() + " 名。切换光环 1 枚魂玉）\n"
-        + "【共通光环】2 格内的友方常驻亡灵获得 近战技能 +4、远程技能 +4、近战防御 +3（多名统领不叠加）。\n"
+        + "册封条件：" + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗，" + this.LeaderLevel + " 级以上常驻亡灵（含无根幽魂，不含锁魂者）。\n"
+        + "统领效果：8 项属性各 +3，生命再 +20。\n"
+        + "数量：全团最多 " + this.leaderCap() + " 名，当前 " + this.leaders().len() + " 名；切换光环需 1 枚魂玉。\n"
+        + "【共通光环】2 格内友方常驻亡灵近战技能 +4、远程技能 +4、近战防御 +3（多名统领不叠加）。\n"
         + this.resourceLine() + "　资金 " + crowns + " 克朗";
     for (local i = 1; i < this.LeaderAuras.len(); ++i)
         _screen.Text += "\n\n【" + this.LeaderAuras[i].Name + "】" + this.LeaderAuras[i].Desc;
@@ -279,7 +281,7 @@ S.leaderAuraPanel <- function( _event, _screen )
                 bro.setHitpoints(::Math.min(bro.getHitpointsMax(), bro.getHitpoints() + 23));
             }
             bro.getFlags().set("PaleLeader", aura);
-            return (crown ? "三枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领：8 项属性各 +3、生命再 +20（无根幽魂保留远程防御上限），2 格内友方常驻亡灵享共通光环（近/远攻 +4、近防 +3），光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
+            return (crown ? "三枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领，光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
                 + S.LeaderAuras[aura].Name + "】）";
         });
     }
@@ -295,7 +297,9 @@ S.limitPanel <- function( _event, _screen )
 {
     local jade = this.countItems("misc.pale_jade");
     _screen.Text = "锁魂者只带着生前八成的力量回来。用魂玉补上缺掉的那一截残魂，它们还能再往前走一步。\n\n"
-        + "一阶·补魂（1 枚魂玉）：8 项属性各 +3、生命再 +15，并获得 1 个特技点。\n二阶·玉魂不灭（2 枚魂玉，需 9 级）：再得 1 个特技点；每场第一次被击倒时，只要导师在场就以 35% 生命站起（带缚魂镣铐时改为 50% 生命、恢复 25 疲劳，并在 2 回合内受到的伤害 −50%）。\n" + this.resourceLine();
+        + "一阶·补魂（1 枚魂玉）：8 项属性各 +3、生命再 +15，获得 1 个特技点。\n"
+        + "二阶·玉魂不灭（2 枚魂玉，需 9 级）：获得 1 个特技点；每场首次被击倒时，若导师在场，以 35% 生命站起。\n"
+        + "佩戴缚魂镣铐且其复起未用掉时：改为 50% 生命站起、恢复 25 疲劳，2 回合内受到的伤害 −50%。\n" + this.resourceLine();
     foreach (bro in this.undead())
     {
         if (!this.isSoulbound(bro))
@@ -314,7 +318,7 @@ S.limitPanel <- function( _event, _screen )
                 unit.m.PerkPoints += 1;
                 unit.getFlags().set("PaleLimitBreak", 1);
                 unit.getSkills().update();
-                return "魂玉碎在锁魂者的胸骨上，缺掉的残魂一点点补了回来。\n\n（" + unit.getName() + " 8 项属性各 +3、生命再 +15，获得 1 个特技点）";
+                return "魂玉碎在锁魂者的胸骨上，缺掉的残魂一点点补了回来。\n\n（" + unit.getName() + " 完成补魂）";
             });
         else if (stage == 1 && jade >= 2 && unit.getLevel() >= 9)
             this.option(_screen, unit.getName() + " · 玉魂不灭（2 枚魂玉）", function()
@@ -326,7 +330,7 @@ S.limitPanel <- function( _event, _screen )
                 unit.m.PerkPoints += 1;
                 unit.getFlags().set("PaleLimitBreak", 2);
                 unit.getSkills().update();
-                return "两枚魂玉沉进锁魂者的颅腔，它眼里的魂火再也不会被一刀砍灭。\n\n（" + unit.getName() + " 获得 1 个特技点与【玉魂不灭】）";
+                return "两枚魂玉沉进锁魂者的颅腔，它眼里的魂火再也不会被一刀砍灭。\n\n（" + unit.getName() + " 获得【玉魂不灭】）";
             });
         else if (stage == 1 && unit.getLevel() < 9)
             _screen.Text += "\n\n" + unit.getName() + " 需要 9 级才能二阶破限。";
@@ -374,7 +378,7 @@ S.refineUndead = function( _bro )
         local chief = this.chief();
         if (chief != null)
             chief.getSkills().update();
-        result += "\n\n（抽取魂火耗尽了导师的心神：2 天内决心与疲劳值上限 −15%，虚弱消退前不能再次炼化。飞升后不再有这个代价）";
+        result += "\n\n（导师虚弱 2 天）";
     }
     return result;
 };

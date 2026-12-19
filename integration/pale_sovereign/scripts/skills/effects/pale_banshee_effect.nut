@@ -14,7 +14,7 @@ this.pale_banshee_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/bravery.png", text = ::MSU.Text.colorNegative("-" + this.m.Penalty) + " 决心" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/bravery.png", text = ::MSU.Text.colorNegative("−" + this.m.Penalty) + " 决心" });
         return ret;
     }
 

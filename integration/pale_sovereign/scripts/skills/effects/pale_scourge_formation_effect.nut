@@ -5,7 +5,7 @@ this.pale_scourge_formation_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_scourge_formation";
         this.m.Name = "亡潮列阵";
-        this.m.Description = "亡灵天灾路线常驻亡灵专属（不含锁魂者）：友方亡灵结阵越多，战力越强，不设上限。";
+        this.m.Description = "亡灵天灾路线常驻亡灵专属，锁魂者不享受加成：友方亡灵结阵越多，战力越强，不设上限。";
         this.m.Icon = "skills/pale_unbreakable_status.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.Order = ::Const.SkillOrder.Background + 3;
@@ -88,11 +88,11 @@ this.pale_scourge_formation_effect <- ::inherit("scripts/skills/skill", {
         local ranged = this.isRangedUnit(actor);
         local maxDist = ranged ? 2 : 1;
         if (ranged)
-            ret.push({ id = 10, type = "text", icon = "ui/icons/ranged_skill.png", text = "2 格内每有 1 名其他友方亡灵，远程技能 [color=" + ::Const.UI.Color.PositiveValue + "]+2[/color]（不设上限）" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/ranged_skill.png", text = "2 格内每有 1 名其他友方亡灵，远程技能 [color=" + ::Const.UI.Color.PositiveValue + "]+2[/color]" });
         else
         {
-            ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "相邻每有 1 名其他友方亡灵，近战技能 [color=" + ::Const.UI.Color.PositiveValue + "]+2[/color]（不设上限）" });
-            ret.push({ id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "相邻每有 1 名其他友方亡灵，近战防御 [color=" + ::Const.UI.Color.PositiveValue + "]+2[/color]（不设上限）" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "相邻每有 1 名其他友方亡灵，近战技能 [color=" + ::Const.UI.Color.PositiveValue + "]+2[/color]" });
+            ret.push({ id = 11, type = "text", icon = "ui/icons/melee_defense.png", text = "相邻每有 1 名其他友方亡灵，近战防御 [color=" + ::Const.UI.Color.PositiveValue + "]+2[/color]" });
         }
         if (::Tactical.isActive() && actor.isPlacedOnMap())
         {
@@ -103,7 +103,7 @@ this.pale_scourge_formation_effect <- ::inherit("scripts/skills/skill", {
                 ret.push({ id = 12, type = "text", icon = "ui/icons/melee_defense.png", text = "当前：相邻友方亡灵 " + n + " 名 → 近战技能 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (2 * n) + "[/color]，近战防御 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (2 * n) + "[/color]" });
         }
         else
-            ret.push({ id = 12, type = "hint", icon = "ui/icons/info.png", text = "战斗中根据实时站位自动生效（含常驻亡灵、锁魂者、亡灵宠物与召唤物）。" });
+            ret.push({ id = 12, type = "hint", icon = "ui/icons/info.png", text = "战斗中按实时站位生效。计入人数：常驻亡灵、锁魂者、亡灵宠物与召唤物。" });
         return ret;
     }
 });

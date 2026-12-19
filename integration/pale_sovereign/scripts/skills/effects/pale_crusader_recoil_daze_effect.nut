@@ -19,7 +19,7 @@ this.pale_crusader_recoil_daze_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "下一次近战攻击前近战技能 [color=" + ::Const.UI.Color.NegativeValue + "]-5[/color]" }
+            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "下一次近战攻击前近战技能 [color=" + ::Const.UI.Color.NegativeValue + "]−5[/color]" }
         ];
     }
 

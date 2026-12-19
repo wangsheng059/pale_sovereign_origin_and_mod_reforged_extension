@@ -66,7 +66,7 @@ foreach (id, branch in branches)
 local talents = {
     bone_piercing_arrow = {
         Name = "穿骨箭", Flavor = "枯骨记得将箭头磨到什么角度，才能穿过甲片的接缝。",
-        Description = "弓类攻击的穿甲比例 +20 个百分点，攻击距离 +1（不含亡者箭雨）。"
+        Description = "弓类攻击的穿甲比例 +20%，攻击距离 +1（不含亡者箭雨）。"
     },
     fixed_shot = {
         Name = "定点射击", Flavor = "它能在扣下机括以前站上整整一夜。",
@@ -78,7 +78,7 @@ local talents = {
     },
     soulfire_lock = {
         Name = "魂火锁定", Flavor = "诅咒的寒光与远处的靶影，在它眼中一样清楚。",
-        Description = "攻击受【衰弱】或【岁月诅咒】影响的敌人，或攻击 4 格以外的敌人时，伤害 +25%、命中头部概率 +25 个百分点。"
+        Description = "攻击受【衰弱】/【岁月诅咒】影响或 4 格外的敌人时，伤害 +25%、命中头部概率 +25%。"
     },
     armor_shattering_bolt = {
         Name = "碎甲重矢", Flavor = "重矢撕开铁片，霰弹则把立足点从敌人脚下打掉。",

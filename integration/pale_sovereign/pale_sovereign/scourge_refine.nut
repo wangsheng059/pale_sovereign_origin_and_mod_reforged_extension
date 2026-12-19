@@ -246,10 +246,10 @@ S.scourgeRefinePanel <- function( _event, _screen )
 
     _screen.Text = "在天灾军团的防腐工坊中，可用古代魂玉与防腐尸骸逐阶重塑常驻亡灵的筋骨（不含锁魂者），每名最多精炼 " + this.ScourgeRefineMax + " 阶。\n\n"
         + "（每阶消耗：" + cost.Jade + " 枚古代魂玉 + " + cost.Crowns + " 克朗 + " + cost.Reserve + " 点防腐尸骸；解锁等级：1 阶 5 级 / 2 阶 8 级 / 3 阶 11 级或导师飞升）\n"
-        + "· 常驻行尸：每阶 生命 +10、近攻 +2、近防 +2、疲劳 +5；3 阶行动点 7 → 8\n"
-        + "· 常驻骷髅：每阶 生命 +5、近攻 +4、近防 +3、疲劳 +4\n"
-        + "· 常驻骷髅弓手：每阶 生命 +5、远攻 +5、近防 +2、疲劳 +4\n"
-        + "· 无根幽魂：每阶 生命 +5、近攻 +4、近防 +3、疲劳 +4\n\n"
+        + "· 常驻行尸：每阶 生命 +10、近攻 +2、近战防御 +2、疲劳 +5；3 阶行动点 7 → 8\n"
+        + "· 常驻骷髅：每阶 生命 +5、近攻 +4、近战防御 +3、疲劳 +4\n"
+        + "· 常驻骷髅弓手：每阶 生命 +5、远攻 +5、近战防御 +2、疲劳 +4\n"
+        + "· 无根幽魂：每阶 生命 +5、近攻 +4、近战防御 +3、疲劳 +4\n\n"
         + this.resourceLine() + "　资金 " + crowns + " 克朗";
 
     local ready = [];
@@ -281,7 +281,7 @@ S.scourgeRefinePanel <- function( _event, _screen )
         local missingText = "";
         foreach (i, item in missing)
             missingText += (i == 0 ? "" : "、") + item;
-        _screen.Text += "\n\n当前资源不足（" + missingText + "），暂无法进行精炼。";
+        _screen.Text += "\n\n资源不足（" + missingText + "）。";
     }
     if (needLevel > 0)
         _screen.Text += "\n\n另有 " + needLevel + " 名常驻亡灵等级尚不足以开启下一阶精炼。";

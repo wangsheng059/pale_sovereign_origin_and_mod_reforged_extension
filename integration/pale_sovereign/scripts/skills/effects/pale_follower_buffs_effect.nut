@@ -8,7 +8,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_follower_buffs";
         this.m.Name = "随从加持";
-        this.m.Description = "营地随从的筹备与秘法正在战场上为这名亡灵提供强化。";
+        this.m.Description = "营地随从提供的战斗加成。";
         this.m.Icon = "skills/pale_follower_buffs_status.png";
         this.m.IconMini = "";
         this.m.Type = ::Const.SkillType.StatusEffect;
@@ -46,7 +46,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (wight >= 2)
             {
                 local adj = this.countAdjacentUndead(_actor);
-                lines.push(["ui/icons/melee_defense.png", "尸妖王侍卫长（2 阶）：相邻友方亡灵每名近/远防 +2（当前 +" + (adj * 2) + "/+6 上限），攻防触及忽略各 +1"]);
+                lines.push(["ui/icons/melee_defense.png", "尸妖王侍卫长（2 阶）：相邻友方亡灵每名使近战与远程防御 +2（当前 +" + (adj * 2) + "/+6 上限），攻击与防御时的触及忽略各 +1"]);
             }
             if (wight >= 3)
                 lines.push(["ui/icons/regular_damage.png", "尸妖王侍卫长（3 阶）：武器技能疲劳消耗 −2，造成的伤害 +10%" + (S.isRangedSkeleton(_actor) ? "，夜战惩罚全免" : "")]);
@@ -56,7 +56,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         {
             lines.push(["ui/icons/melee_defense.png", "女妖（1 阶）：生命上限 +5，近战防御 +5，决心 +5"]);
             if (ban >= 2)
-                lines.push(["ui/icons/direct_damage.png", "女妖（2 阶）：近战穿甲比例 +5 个百分点，移动无视控制区，攻击动摇以下敌人伤害 +10%"]);
+                lines.push(["ui/icons/direct_damage.png", "女妖（2 阶）：近战穿甲比例 +5%，移动无视控制区，攻击动摇以下敌人伤害 +10%"]);
             if (ban >= 3)
                 lines.push(["ui/icons/special.png", "女妖（3 阶）：开局「物理抗性」受击免疫层数 +1"]);
         }

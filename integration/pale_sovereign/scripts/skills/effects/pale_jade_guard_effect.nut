@@ -16,7 +16,7 @@ this.pale_jade_guard_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/armor_body.png", text = "受到的伤害 " + ::MSU.Text.colorPositive("-50%") });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/armor_body.png", text = "受到的伤害 " + ::MSU.Text.colorPositive("−50%") });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "还剩 " + this.m.Turns + " 回合" });
         return ret;
     }

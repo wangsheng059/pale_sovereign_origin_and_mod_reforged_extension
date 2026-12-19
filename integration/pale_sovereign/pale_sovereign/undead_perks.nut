@@ -75,7 +75,7 @@ S.UndeadPerks <- {
     soul_rend = {
         Name = "穿魂契约",
         Icon = "ui/perks/pale_ud_soul_rend",
-        Description = "按自身等级提高武器基础伤害（最小 +⌊(等级 + 1) ÷ 2⌋、最大 +等级）；攻击士气低于「稳定」的目标时穿甲伤害比例额外 +15 个百分点。"
+        Description = "按自身等级提高武器基础伤害（最小 +⌊(等级 + 1) ÷ 2⌋、最大 +等级）；攻击士气低于「稳定」的目标时穿甲伤害比例 +15%。"
     },
     ghost_reform = {
         Name = "魂散重聚",

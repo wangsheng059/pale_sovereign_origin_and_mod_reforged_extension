@@ -60,7 +60,7 @@ this.pale_scourge_refine_effect <- ::inherit("scripts/skills/skill", {
             ret.push({ id = id++, type = "text", icon = "ui/icons/fatigue.png", text = "疲劳值上限 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (gains.Stamina * stage) + "[/color]" });
         if (kind == "zombie" && stage >= 3)
             ret.push({ id = id++, type = "text", icon = "ui/icons/action_points.png", text = "行动点上限 [color=" + ::Const.UI.Color.PositiveValue + "]+1[/color]（7 → 8）" });
-        ret.push({ id = id++, type = "hint", icon = "ui/icons/info.png", text = "以上加成已永久写入基础属性（当前 " + stage + " / " + ::PaleSovereign.ScourgeRefineMax + " 阶）。" });
+        ret.push({ id = id++, type = "hint", icon = "ui/icons/info.png", text = "精炼阶段：" + stage + " / " + ::PaleSovereign.ScourgeRefineMax });
         return ret;
     }
 });

@@ -5,7 +5,7 @@ this.pale_crusader_holy_prayer_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_holy_prayer";
         this.m.Name = "圣祈";
-        this.m.Description = "受高阶圣骑士圣言激励，近战技能 +15、受到总伤害 -17%。";
+        this.m.Description = "受高阶圣骑士圣言激励，近战技能 +15、受到总伤害 −17%。";
         this.m.Icon = "skills/pale_crusader_inspiration.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;

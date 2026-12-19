@@ -136,12 +136,12 @@ S.twinPanel <- function( _event, _screen )
     local chains = this.countItems("misc.pale_chain");
     local twin = this.twinPet();
     local mode = this.get("TwinMode");
-    _screen.Text = "两口棺椁之间缠上一条锁链，候补勇士的残魂便能借给主勇士，或在主勇士倒下时立刻接替它。\n\n"
-        + "【借魂】主勇士额外获得候补棺椁的第 1 个吞魂特质，不占吞魂上限。\n【替战】主勇士阵亡后，候补棺椁立刻挂上导师的饰品栏，导师可以当场放出它接战（每场 1 次）。\n\n"
+    _screen.Text = "两口棺椁之间缠上一条锁链，候补棺椁里的残魂便能借给勇士，或在勇士倒下时立刻接替它。\n\n"
+        + "【借魂】勇士额外获得候补棺椁的第 1 个吞魂特质，不占吞魂上限。\n【替战】勇士阵亡后，候补棺椁立刻挂上导师的饰品栏，导师可当场放出它接战（每场 1 次）。\n\n"
         + "锚定消耗 2 条锁链；切换效果或改换候补消耗 1 条。\n" + this.resourceLine();
     if (pet == null || reserve == null)
     {
-        _screen.Text += "\n\n需要主勇士装在导师饰品栏，并在营地账簿登记 1 口候补棺椁。";
+        _screen.Text += "\n\n需要将勇士的棺椁装在导师饰品栏，并在营地账簿登记 1 口候补棺椁。";
         return;
     }
     if (twin != null)
@@ -166,7 +166,7 @@ S.twinPanel <- function( _event, _screen )
     }
 };
 
-// 借魂：放出主勇士时加上候补的第 1 个吞魂特质（不写进存档）
+// 借魂：放出勇士时加上候补的第 1 个吞魂特质（不写进存档）
 local applyJadePetChain = S.applyJadePet;
 S.applyJadePet = function( _pet, _entity )
 {
@@ -187,7 +187,7 @@ S.applyJadePet = function( _pet, _entity )
     }
 };
 
-// 替战：主勇士阵亡后把候补棺椁挂到导师身上
+// 替战：勇士阵亡后把候补棺椁挂到导师身上
 local releaseItemChain = ::BGP.NecroPet.releaseItem;
 ::BGP.NecroPet.releaseItem = function( _e )
 {
@@ -645,7 +645,7 @@ S.recallPanel <- function( _event, _screen )
 {
     local list = this.pendingList("Recall");
     _screen.Text = "锁链还能够到那几缕没散尽的魂火。现在拘回来，它们能带着生前的一切回到队列里；等下一场仗开打，就来不及了。\n\n"
-        + "（每名消耗 " + this.RecallCost.Chain + " 条缚魂锁链、" + this.RecallCost.Reserve + " 点防腐尸骸。召返者以 10% 生命回到名册，保留等级、属性、特质、升阶、完整特技树（含已解锁的额外特技树）与已学特技，装备已遗失；附带【裂魂印记】，不能再次召返）\n" + this.resourceLine();
+        + "（每名消耗 " + this.RecallCost.Chain + " 条缚魂锁链、" + this.RecallCost.Reserve + " 点防腐尸骸。召返者以 10% 生命归队，保留全部成长，装备遗失；获得【裂魂印记】，不可再次召返）\n" + this.resourceLine();
     foreach (i, rec in list)
     {
         local index = i;
@@ -747,7 +747,7 @@ S.hintSoulElite <- function( _actor )
         return;
     _actor.getSkills().add(::new(this.SkillDir + "effects/pale_soul_elite_effect"));
     ::Tactical.EventLog.log("[color=#bcad8c]可缚之魂：[/color]" + ::Const.UI.getColorizedEntityName(_actor)
-        + "的灵魂可以被缚魂锁链锚定。等它的生命降到 " + this.markThreshold() + "% 以下，让导师使用「缚魂锁链」。");
+        + "，生命不高于 " + this.markThreshold() + "% 时，导师可对其使用「缚魂锁链」。");
 };
 
 S.Mod.hook("scripts/entity/tactical/actor", function(q)

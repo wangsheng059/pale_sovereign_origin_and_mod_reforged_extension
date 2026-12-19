@@ -6,7 +6,7 @@ this.pale_crusader_hq_sanctuary_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_hq_sanctuary";
         this.m.Name = "圣廷祝圣结界";
-        this.m.Description = "只要圣廷大团长瓦勒里安或红衣主教塞巴斯蒂安任一人存活，净世圣廷主祭坛的金辉结界便持续庇护全军（决心 +15、受总伤害 -8%）；若二者皆殁，结界当场崩裂反噬全军士气！";
+        this.m.Description = "只要圣廷大团长瓦勒里安或红衣主教塞巴斯蒂安任一人存活，净世圣廷主祭坛的金辉结界便持续庇护全军（决心 +15、受总伤害 −8%）；若二者皆殁，结界当场崩裂反噬全军士气！";
         this.m.Icon = "skills/pale_crusader_aura_t4.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;

@@ -1,5 +1,5 @@
 this.pale_sovereign_camp_event <- ::inherit("scripts/events/event", {
-    m = { Page = "camp", Message = "", PaleArt = "camp", TierPage = 0, TierUnit = 0, TierBranch = "", PaleCampMode = false, PaleCampGroup = "亡者的营地", PaleCampHall = "总账大厅" },
+    m = { Page = "camp", Message = "", PaleArt = "camp", TierPage = 0, TierUnit = 0, TierBranch = "", PaleCampMode = false, PaleCampGroup = "亡者营地", PaleCampHall = "总账大厅" },
     function create()
     {
         this.m.ID = "event.pale_sovereign_camp";

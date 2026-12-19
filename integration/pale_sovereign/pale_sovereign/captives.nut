@@ -121,14 +121,11 @@ S.syncCaptiveChampionsOnRoster <- function()
 
 S.getCaptiveUsageText <- function( _isCrusader )
 {
-    local champNote = this.useTarnishedCaptiveChampion() ? "冠军转化后获得蒙尘冠军" : "冠军转化后仍是冠军";
+    local champNote = this.useTarnishedCaptiveChampion() ? "冠军获得蒙尘冠军" : "冠军仍为冠军";
     if (_isCrusader)
-        return "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；" + champNote + "）。净世圣廷俘虏宁死不屈，无法右键招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
-    return "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；" + champNote + "）。右键：招募为活人兄弟（最高 4 级）。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+        return "双击：转化为常驻行尸（最高 4 级；" + champNote + "）。净世圣廷俘虏宁死不屈，不可招募。立誓后可在尸骸工坊宰杀，防腐尸骸 +1。";
+    return "双击：转化为常驻行尸（最高 4 级；" + champNote + "）。右键：招募为活人兄弟（最高 4 级）。立誓后可在尸骸工坊宰杀，防腐尸骸 +1。";
 };
-
-S.CaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后获得蒙尘冠军）。右键：招募为活人兄弟（最高 4 级）。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
-S.CrusaderCaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后获得蒙尘冠军）。净世圣廷俘虏宁死不屈，无法右键招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
 
 S.isCrusaderCaptive <- function( _item )
 {

@@ -147,7 +147,7 @@ S.SoulPerks <- {
     barrow_chant = { Name = "墓穴挽歌", Icon = "skills/pale_sb_barrow_chant",
         Description = "每回合开始时，3 格内的敌人受挽歌影响直到其下一回合结束：士气每低于稳定一级，造成的伤害 −10%。" },
     necro_attune = { Name = "死灵共鸣", Icon = "skills/pale_sb_necro_attune",
-        Description = "此人在场时，战团通过「复活死者」唤起的亡灵生命上限 +10（不叠加，不含主动召唤技能）。" },
+        Description = "在场时，「复活死者」唤起的亡灵生命上限 +10（不叠加）。" },
     blinding_hex = { Name = "致盲禁咒", Icon = "skills/pale_sb_blinding_hex",
         Description = "攻击命中后目标陷入致盲：近战技能、远程技能 −15，持续到其下一回合结束。" },
     blood_thirst = { Name = "血之渴", Icon = "skills/pale_sb_blood_thirst",
@@ -467,7 +467,7 @@ S.recruitSoulbound <- function( _index )
     local traitNames = "";
     foreach (i, tr in addedTraits)
         traitNames += (i == 0 ? "" : "、") + tr.getName();
-    return "锁链在 " + rec.Name + " 的脊骨上收紧最后一圈。它跪下，又站起，成了战团的一员。\n\n（" + def.Name + "：属性以生前 80% 为基准随机浮动，疲劳值至少 100"
+    return "锁链在 " + rec.Name + " 的脊骨上收紧最后一圈。它跪下，又站起，成了战团的一员。\n\n（加入战团：" + def.Name
         + (rec.LegacyName != "" ? "，保留生前特技【" + rec.LegacyName + "】" : "")
         + (traitNames != "" ? "，获得特质【" + traitNames + "】" : "") + "）";
 };
@@ -842,7 +842,7 @@ S.refineUndead <- function( _bro )
     local stash = ::World.Assets.getStash();
     local need = 1 + _bro.getItems().getAllItems().len();
     if (stash.getNumberOfEmptySlots() < need)
-        return "仓库空位不足（需要 " + need + " 格存放魂玉与卸下的装备），请先清理仓库。";
+        return "仓库需空出 " + need + " 格（存放魂玉与卸下的装备）。";
     local name = _bro.getName();
     local level = _bro.getLevel();
     stash.add(::new(this.ItemDir + "misc/pale_jade_item"));
@@ -856,12 +856,10 @@ S.refineUndead <- function( _bro )
 S.refinePanel <- function( _screen )
 {
     _screen.Text = "炼化会把一名常驻亡灵的魂火凝成古代魂玉，躯壳随之化为骨渣，无法挽回。只有 " + this.RefineLevel + " 级以上的常驻亡灵才有足够的魂火。";
-    if (!this.isAscended())
-        _screen.Text += "\n\n（飞升前，每次炼化都会令导师虚弱 2 天：决心与疲劳值上限 −15%，虚弱消退前无法再次炼化）";
     if ("isRefineWeak" in this && this.isRefineWeak())
     {
         local left = ::Math.max(1, ::Math.ceil((::World.Flags.getAsFloat("Pale.RefineWeakUntil") - (::World.getTime().Days + ::World.getTime().Hours / 24.0)) * 24.0));
-        _screen.Text += "\n\n导师尚在炼化后的虚弱期中，约 " + left + " 小时后才能再次炼化。";
+        _screen.Text += "\n\n导师虚弱中，约 " + left + " 小时后可再次炼化。";
     }
     else if (!this.canRefine())
         _screen.Text += "\n\n目前没有达到 " + this.RefineLevel + " 级、可供炼化的常驻亡灵。";

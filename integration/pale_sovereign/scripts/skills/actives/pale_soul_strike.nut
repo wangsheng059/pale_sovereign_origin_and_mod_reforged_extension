@@ -33,7 +33,7 @@ this.pale_soul_strike <- ::inherit("scripts/skills/skill", {
         local bonus = ::Math.floor(::BGP.Necro.getWill(actor) * 0.20);
         local turns = 2 + ::BGP.Necro.spellDurationBonus(actor);
         ret.push({ id = 11, type = "text", icon = "ui/icons/direct_damage.png", text = "距离 1–2 格。命中时追加 ⌊(决心 − " + ::BGP.Necro.WillOffset + ") × 20%⌋ 点无视护甲伤害（当前 +" + bonus + " 点），令目标疲劳 +5 并陷入【茫然】。" });
-        ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "命中后标记为【勇士猎物】（" + turns + " 回合，场上唯一）：友方亡灵优先集火，导师与友方亡灵对其命中 +10、伤害 +20%。" });
+        ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "命中后使目标成为【勇士猎物】（" + turns + " 回合，场上唯一）。" });
         if (!actor.getCurrentProperties().IsSpecializedInPolearms)
             ret.push({ id = 12, type = "text", icon = "ui/icons/hitchance.png", text = "贴身命中 −15。长柄专精取消此惩罚、降低疲劳消耗" + (this.m.Champion ? "，并将行动点消耗降为 4 点。" : "。") });
         return ret;

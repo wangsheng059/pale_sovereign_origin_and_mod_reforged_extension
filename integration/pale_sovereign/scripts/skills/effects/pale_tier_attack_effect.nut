@@ -39,7 +39,7 @@ this.pale_tier_attack_effect <- ::inherit("scripts/skills/effects/pale_tier_pass
                 text = "当前伤害 +" + this.getFrenzyBonus() + "%。" });
         else if (this.isSpent())
             ret.push({ id = 10, type = "text", icon = "ui/icons/special.png",
-                text = this.m.TierTalent == "death_charge" ? "本场已用。" : "本回合已用。" });
+                text = this.m.TierTalent == "death_charge" ? "本场已使用。" : "本回合已使用。" });
         return ret;
     }
 

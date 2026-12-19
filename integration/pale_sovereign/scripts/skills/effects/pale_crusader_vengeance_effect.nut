@@ -32,7 +32,7 @@ this.pale_crusader_vengeance_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/special.png", text = "受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]-" + (this.m.Stacks * 3) + "%[/color]" },
+            { id = 10, type = "text", icon = "ui/icons/special.png", text = "受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]−" + (this.m.Stacks * 3) + "%[/color]" },
             { id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "近战基础伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+" + (this.m.Stacks * 3) + "[/color]" }
         ];
     }

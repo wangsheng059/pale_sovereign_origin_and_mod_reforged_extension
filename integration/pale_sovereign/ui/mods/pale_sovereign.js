@@ -40,7 +40,7 @@
     WorldScreenTopbarOptionsModule.prototype.createDIV = function (parent) {
         createOptionsBar.call(this, parent);
         var optionsBar = this;
-        this.mPaleCampButton = this.mContainer.createTextButton("亡者的营地", function () {
+        this.mPaleCampButton = this.mContainer.createTextButton("亡者营地", function () {
             if (optionsBar.mSQHandle !== null) {
                 SQ.call(optionsBar.mSQHandle, "onPaleCampButtonPressed");
             }
@@ -733,7 +733,7 @@
     var PALE_UI_PREFIX_RE = /^\[\[PALE_UI\|([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]/;
     var PALE_DESC_TAG_RE = /\[\[DESC:([\s\S]*?)\]\]$/;
     var PALE_IMG_TAG_RE = /\[img\]([^\[]+)\[\/img\]/i;
-    var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者的营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|再想想)$/;
+    var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|再想想)$/;
     var PALE_COST_HINT_RE = /(点|枚|条|金|克朗|工具|铜锭|金锭|恢复|移除|注入|换取|换\s*\d|伤势|封存|经验|生命|伤害|单名|全队|全体|物品栏|急修|拆解)/;
     var PALE_PAGE_SIZE = 9;
 
@@ -748,14 +748,14 @@
         "锁魂者破限": { shortLabel: "锁魂者破限", cost: "1–2 枚古代魂玉", desc: "消耗古代魂玉为锁魂者补充魂火，或开启【玉魂不灭】破限强化。" },
         "打造缚魂镣铐": { shortLabel: "打造缚魂镣铐", cost: "战利品材料", desc: "利用特定怪物战利品锻造缚魂镣铐，用于在战场捕获强敌残魂与收编锁魂者。" },
         "炼化常驻亡灵 · 换取古代魂玉": { shortLabel: "炼化换玉", cost: "7 级以上常驻亡灵", desc: "将达到 7 级的常驻亡灵炼化凝结为古代魂玉。" },
-        "双生魂链": { shortLabel: "双生魂链", cost: "缚魂锁链", desc: "以缚魂锁链锚定出战勇士与候补棺椁，开启借魂属性联动或危急替战。" },
+        "双生魂链": { shortLabel: "双生魂链", cost: "缚魂锁链", desc: "以缚魂锁链锚定勇士与候补棺椁，开启借魂属性联动或危急替战。" },
         "生前契约仪式": { shortLabel: "生前契约仪式", cost: "受伤活人弟兄", desc: "与活人弟兄缔结【生前死契】（军饷减半、免疫亡灵恐慌），或将其直接转化为【旧日同袍】常驻亡灵。" },
         "魂炉": { shortLabel: "魂炉", cost: "魂玉 / 锭材", desc: "熔铸具名武器、传承候补棺椁灵魂、淬炼术法魂玉并镀铸亡灵骨甲。" },
-        "盐窖": { shortLabel: "盐窖秘仪", cost: "2–8 点防腐尸骸", desc: "尸骸库存上限 +20，驻留期间每日免费修补全体常驻亡灵，并可施加持续 3 场的六种防腐秘仪。" },
+        "盐窖": { shortLabel: "盐窖秘仪", cost: "2–8 点防腐尸骸", desc: "防腐尸骸上限 +20，停留古堡时每日免费修补全体常驻亡灵，并可施加六种防腐秘仪（3 场）。" },
         "勇士陵寝": { shortLabel: "勇士陵寝", cost: "免费寄存", desc: "妥善封存与领回多余的亡灵勇士棺椁，不占用战团随车仓库空间。" },
         "亡者兵营": { shortLabel: "亡者兵营", cost: "3 点防腐尸骸", desc: "每 7 天提供一批待选常驻亡灵名册；升级兵营后新征召亡灵起始等级直接 +2。" },
         "献祭坑": { shortLabel: "献祭深坑", cost: "仓库俘虏", desc: "将捕获的活人俘虏投入深坑献祭，封存防腐尸骸或为导师汲取实战经验。" },
-        "厚骨覆甲": { shortLabel: "厚骨覆甲", cost: "", desc: "开局头身各 +40 临时护甲，全程受击穿甲比例减少 15 个百分点，并免疫爆头额外伤害（持续 3 场）。" },
+        "厚骨覆甲": { shortLabel: "厚骨覆甲", cost: "", desc: "开局头、身各 +40 临时护甲；受到攻击的穿甲比例 −15%；免疫爆头额外伤害（3 场）。" },
         "死气灌注": { shortLabel: "死气灌注", cost: "", desc: "开局获 3 层充盈死气；攻击命中消耗 1 层追加无视护甲伤害、目标疲劳 +10 并触发士气检定（持续 3 场）。" },
         "恶臭涂抹": { shortLabel: "恶臭涂抹", cost: "", desc: "攻击命中非亡灵敌人附加 2 回合【尸毒】：行动点 −2，每回合疲劳恢复 −5（持续 3 场）。" },
         "残忆拓印": { shortLabel: "残忆拓印", cost: "", desc: "战斗经验 +40%；1–6 级常驻亡灵额外 +20%，合计 +60%（持续 3 场）。" },
@@ -860,7 +860,7 @@
                 shortLabel: "宠物祛伤（" + petCureM[2] + "）",
                 title: "宠物祛伤",
                 cost: "消耗：" + petCureM[1],
-                desc: "消耗防腐尸骸修补受损的亡灵宠物躯壳，永久移除 1 处永久伤势。"
+                desc: "消耗防腐尸骸移除宠物 1 处永久伤。"
             };
         }
         var mendM = plain.match(/^战地急修\s*·\s*(单名|全队)\s*(\d+\s*点)[，,]\s*(.+)$/);

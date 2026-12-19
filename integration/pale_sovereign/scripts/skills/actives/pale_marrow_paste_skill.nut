@@ -21,7 +21,6 @@ this.pale_marrow_paste_skill <- ::inherit("scripts/skills/actives/bandage_ally_s
     {
         local ret = this.getDefaultUtilityTooltip();
         ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "相邻的常驻亡灵或勇士恢复 " + ::Math.floor(this.getHealPct() * 100) + "% 最大生命，并清除流血、酸液、燃烧" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "使用后消耗这罐骨髓膏" });
         return ret;
     }
 

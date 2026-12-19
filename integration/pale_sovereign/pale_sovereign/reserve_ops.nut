@@ -204,8 +204,8 @@ S.captiveLabel <- function( _item )
 
 S.slaughterPanel <- function( _event, _screen )
 {
-    _screen.Text = "俘虏被拖到盐袋旁，绳子还没解开。盗墓贼已经磨好了刀，只等你点头。宰下的血肉会和战场上收来的遗骸一起封进盐里。\n\n（选一名俘虏，宰杀后防腐尸骸 +"
-        + this.SlaughterGain + "。在古堡献祭坑献祭能得 2 点。双击仓库里的俘虏则是转化为常驻行尸。" + this.resourceLine() + "）";
+    _screen.Text = "俘虏被拖到盐袋旁，绳子还没解开。盗墓贼已经磨好了刀，只等你点头。宰下的血肉会和战场上收来的遗骸一起封进盐里。\n\n（选一名俘虏，防腐尸骸 +"
+        + this.SlaughterGain + "。" + this.resourceLine() + "）";
     local captives = this.slaughterableCaptives();
     if (captives.len() == 0)
     {
@@ -246,7 +246,7 @@ S.mendPanel <- function( _event, _screen )
 
 S.stripPanel <- function( _event, _screen )
 {
-    _screen.Text = "拆掉那些让你不满意的旧零件，腾出地方以后再拼新的。\n\n（选一名常驻亡灵，消耗 " + this.StripCost + " 点防腐尸骸移除 1 个特质，正面负面都可以。每名限 " + this.StripLimit + " 次）";
+    _screen.Text = "拆掉那些让你不满意的旧零件，腾出地方以后再拼新的。\n\n（选一名常驻亡灵，消耗 " + this.StripCost + " 点防腐尸骸移除 1 个任意特质。每名限 " + this.StripLimit + " 次）";
     local units = this.undead().filter(@(_, bro) S.stripCount(bro) < S.StripLimit && S.strippableTraits(bro).len() > 0);
     this.pagedUnits(_screen, units, this.EmbalmPage,
         @(bro) bro.getName() + "（已拆解 " + S.stripCount(bro) + " / " + S.StripLimit + "）",
@@ -399,7 +399,7 @@ S.petCurePanel <- function( _event, _screen )
 {
     local pets = this.injuredCompanionPets();
     _screen.Text = "无论是野兽还是亡灵宠物，驯服或驱役时留下的永久暗伤都能靠精炼的尸骸骨髓修补。防腐师已把骨锯、粗盐与缝合针摊在油布上。\n\n"
-        + "（选一只带有永久伤的野兽或亡灵宠物，消耗 " + this.PetInjuryCureCost + " 点防腐尸骸永久移除 1 处永久伤；装备在饰品栏、背包或存放在仓库中的宠物均可处理。" + this.resourceLine() + "）";
+        + "（选一只宠物，消耗 " + this.PetInjuryCureCost + " 点防腐尸骸移除 1 处永久伤。" + this.resourceLine() + "）";
     if (pets.len() == 0)
     {
         _screen.Text += "\n\n目前没有带永久伤的野兽或亡灵宠物。";
@@ -456,6 +456,6 @@ S.campPanel = function( _event, _screen )
     if (injuredPets.len() > 0)
         this.option(_screen, "宠物祛伤 · " + this.PetInjuryCureCost + " 点防腐尸骸移除宠物永久伤（" + injuredPets.len() + "）", function() { S.EmbalmPage = 0; return "@x_pet_cure"; });
     if (this.oath() != this.Oath.None)
-        this.option(_screen, "尸骸工坊 · 急修、拆解、骨髓膏、拆骨充备、加固尸车、宰杀俘虏", @() "@x_reserve");
+        this.option(_screen, "尸骸工坊", @() "@x_reserve");
     return campPanelReserve.call(this, _event, _screen);
 };
