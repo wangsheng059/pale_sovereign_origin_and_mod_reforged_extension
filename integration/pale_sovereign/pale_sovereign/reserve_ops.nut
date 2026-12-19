@@ -84,7 +84,8 @@ S.strippableTraits <- function( _bro )
     // Query pure visible Trait skills only so backgrounds/specials/dynamic badges are never strippable.
     return this.pureTraits(_bro, false).filter(@(_, trait) !trait.isHidden()
         && trait.getID() != "trait.pale_former_comrade" && trait.getID() != "trait.pale_soul_scar"
-        && trait.getID() != "trait.pale_gem_eyes" && trait.getID() != "trait.legacy_top");
+        && trait.getID() != "trait.pale_gem_eyes" && trait.getID() != "trait.legacy_top"
+        && trait.getID() != "trait.hsc_tarnished_champion");
 };
 
 S.injuredUndead <- function()

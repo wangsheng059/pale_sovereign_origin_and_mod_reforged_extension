@@ -36,17 +36,99 @@ S.convertCaptive <- function( _item )
     return true;
 };
 
-// 冠军词条就是原版 / 重铸的 racial.champion（和捕奴 mod 招募冠军俘虏时一样）；升阶不移除种族技能，这里再兜底补一次
-S.ensureCaptiveChampion <- function( _bro )
+S.useTarnishedCaptiveChampion <- function()
 {
-    if (!_bro.getFlags().has("PaleCaptiveChampion") || _bro.getSkills().hasSkill("racial.champion"))
-        return;
-    try { _bro.getSkills().add(::new("scripts/skills/racial/champion_racial")); }
-    catch (e) { ::logError("[PaleSovereign] 俘虏冠军词条: " + e); }
+    try
+    {
+        if (("HSC_ChampionRules" in ::getroottable()) && ::HSC_ChampionRules != null)
+            return ::HSC_ChampionRules.getSetting("TarnishedChampionRecruit", true);
+    }
+    catch (e) {}
+    return true;
 };
 
-S.CaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后仍是冠军）。右键：招募为活人兄弟（最高 4 级）。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
-S.CrusaderCaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后仍是冠军）。净世圣廷俘虏宁死不屈，无法右键招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+// Converted captive champions use Tarnished Champion (no Resolve penalty on undead) when the HSC toggle is on,
+// falling back to vanilla/Reforged racial.champion when disabled. Also migrates existing saves idempotently.
+S.ensureCaptiveChampion <- function( _bro )
+{
+    if (_bro == null || !_bro.getFlags().has("PaleCaptiveChampion"))
+        return false;
+    local skills = _bro.getSkills();
+    local changed = false;
+    if (this.useTarnishedCaptiveChampion())
+    {
+        if (skills.hasSkill("racial.champion"))
+        {
+            skills.removeByID("racial.champion");
+            changed = true;
+        }
+        if (!skills.hasSkill("trait.hsc_tarnished_champion"))
+        {
+            try
+            {
+                skills.add(::new("scripts/skills/traits/hsc_tarnished_champion_trait"));
+                changed = true;
+            }
+            catch (e) { ::logError("[PaleSovereign] 俘虏冠军蒙尘特质: " + e); }
+        }
+    }
+    else
+    {
+        if (skills.hasSkill("trait.hsc_tarnished_champion"))
+        {
+            skills.removeByID("trait.hsc_tarnished_champion");
+            changed = true;
+        }
+        if (!skills.hasSkill("racial.champion"))
+        {
+            try
+            {
+                skills.add(::new("scripts/skills/racial/champion_racial"));
+                changed = true;
+            }
+            catch (e) { ::logError("[PaleSovereign] 俘虏冠军词条: " + e); }
+        }
+    }
+    return changed;
+};
+
+S.syncCaptiveChampionsOnRoster <- function()
+{
+    if (!this.isActive())
+        return 0;
+    local migrated = 0;
+    try
+    {
+        foreach (bro in ::World.getPlayerRoster().getAll())
+        {
+            if (bro == null)
+                continue;
+            if (this.ensureCaptiveChampion(bro))
+            {
+                bro.getSkills().update();
+                if (bro.getHitpoints() > bro.getHitpointsMax())
+                    bro.setHitpoints(bro.getHitpointsMax());
+                ++migrated;
+            }
+        }
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign] syncCaptiveChampionsOnRoster: " + e);
+    }
+    return migrated;
+};
+
+S.getCaptiveUsageText <- function( _isCrusader )
+{
+    local champNote = this.useTarnishedCaptiveChampion() ? "冠军转化后获得蒙尘冠军" : "冠军转化后仍是冠军";
+    if (_isCrusader)
+        return "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；" + champNote + "）。净世圣廷俘虏宁死不屈，无法右键招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+    return "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；" + champNote + "）。右键：招募为活人兄弟（最高 4 级）。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+};
+
+S.CaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后获得蒙尘冠军）。右键：招募为活人兄弟（最高 4 级）。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
+S.CrusaderCaptiveUsageText <- "双击：转化为常驻行尸（不耗防腐尸骸，保留等级但最高 4 级；冠军转化后获得蒙尘冠军）。净世圣廷俘虏宁死不屈，无法右键招募为活人兄弟。立誓后也可以在亡者的营地的尸骸工坊宰杀，防腐尸骸 +1。";
 
 S.isCrusaderCaptive <- function( _item )
 {
@@ -99,7 +181,7 @@ mod.hook("scripts/items/misc/hsc_captive_item", function(q)
             return ret;
         foreach (row in ret)
             if ("id" in row && row.id == 65)
-                row.text = "使用方式：" + (S.isCrusaderCaptive(this) ? S.CrusaderCaptiveUsageText : S.CaptiveUsageText);
+                row.text = "使用方式：" + S.getCaptiveUsageText(S.isCrusaderCaptive(this));
         if (!S.hasUndeadSlot())
             ret.push({ id = 67, type = "hint", icon = "ui/icons/warning.png", text = "常驻亡灵已达上限或战团已满，现在无法转化。" });
         return ret;

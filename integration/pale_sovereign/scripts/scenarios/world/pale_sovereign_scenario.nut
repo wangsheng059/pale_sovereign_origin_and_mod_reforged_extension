@@ -19,6 +19,8 @@ this.pale_sovereign_scenario <- ::inherit("scripts/scenarios/world/starting_scen
     function onInit()
     {
         ::PaleSovereign.applyRosterLimits();
+        if ("syncCaptiveChampionsOnRoster" in ::PaleSovereign)
+            ::PaleSovereign.syncCaptiveChampionsOnRoster();
     }
 
     function onSpawnAssets()

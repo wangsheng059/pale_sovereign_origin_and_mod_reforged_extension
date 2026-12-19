@@ -559,7 +559,12 @@ S.rebuildUndead <- function( _rec )
         catch (ePP) {}
         bro.resetPerkTier();
     }
-    if (("ChampionRacial" in _rec && (_rec.ChampionRacial == "1" || _rec.ChampionRacial == 1)) || flags.has("PaleCaptiveChampion"))
+    if (flags.has("PaleCaptiveChampion"))
+    {
+        if ("ensureCaptiveChampion" in this)
+            this.ensureCaptiveChampion(bro);
+    }
+    else if ("ChampionRacial" in _rec && (_rec.ChampionRacial == "1" || _rec.ChampionRacial == 1))
     {
         if (!skills.hasSkill("racial.champion"))
             try { skills.add(::new("scripts/skills/racial/champion_racial")); } catch (e) {}

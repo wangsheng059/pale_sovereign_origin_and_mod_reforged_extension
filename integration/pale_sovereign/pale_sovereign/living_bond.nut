@@ -242,6 +242,15 @@ S.convertToUndead <- function( _rec, _tier2 )
     if (signature != null)
         skills.add(signature);
     skills.add(::new("scripts/skills/traits/pale_undead_former_comrade_trait"));
+    // Preserve Tarnished Champion (undead variant: no Resolve penalty) when converting a captured living champion.
+    local hadCaptiveFlag = typeof _rec.Flags == "string" && _rec.Flags.find("PaleCaptiveChampion") != null;
+    local hadTarnished = typeof _rec.Traits == "string" && _rec.Traits.find("hsc_tarnished_champion_trait") != null;
+    if (hadCaptiveFlag || hadTarnished)
+    {
+        bro.getFlags().set("PaleCaptiveChampion", true);
+        if ("ensureCaptiveChampion" in this)
+            this.ensureCaptiveChampion(bro);
+    }
     local talents = this.splitList(_rec.Talents);
     local own = bro.getTalents();
     foreach (i, value in talents)
