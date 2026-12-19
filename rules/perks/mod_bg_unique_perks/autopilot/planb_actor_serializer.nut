@@ -1,0 +1,1034 @@
+// Plan B JSON serializers for actor core combat state and bag/inventory payloads.
+local A = ::BGP.Autopilot;
+local F = A.Frontline;
+
+F.serializeActorCoreJson <- function( _ctx )
+{
+    local u = _ctx.u, ut = _ctx.ut, tx = _ctx.tx, ty = _ctx.ty, isAlly = _ctx.isAlly;
+    local uSk = _ctx.uSk, uFlags = _ctx.uFlags, cp = _ctx.cp;
+    local _actor = _ctx.actor, _agent = _ctx.agent, rootID = _ctx.rootID, visIds = _ctx.visIds;
+    local mh = u.getMainhandItem();
+    local is2H = (mh != null && mh.isItemType(::Const.Items.ItemType.TwoHanded));
+    local isRng = u.isArmedWithRangedWeapon();
+    local priSk = this.primaryRolloutSkill(u);
+    local cascade = priSk != null && priSk.getID() == "actives.cascade";
+    local priAP = priSk != null ? priSk.getActionPointCost().tointeger() : (is2H ? 6 : 4);
+    if (priAP <= 0) priAP = is2H ? 6 : 4;
+    local priMaxR = priSk != null ? ::Math.max(1, priSk.getMaxRange()) : (isRng ? 6 : 1);
+    local dMin = 25, dMax = 45;
+    try {
+        dMin = cp.DamageRegularMin.tointeger();
+        dMax = cp.DamageRegularMax.tointeger();
+    } catch (eD) {}
+    if (dMax <= 1 && mh != null)
+    {
+        try { dMin = mh.getRegularDamage(); dMax = mh.getRegularDamageMax(); } catch (eD2) {}
+    }
+
+    local priFat = priSk != null ? priSk.getFatigueCost().tointeger() : 10;
+    local priHitB = 0;
+    try { if (priSk != null && "HitChanceBonus" in priSk.m) priHitB = priSk.m.HitChanceBonus.tointeger(); } catch (ePHB) {}
+    local armM = 1.0, dirM = 0.30;
+    if (mh != null)
+    {
+        try { armM = mh.m.ArmorDamageMult; } catch (eAM) { try { armM = mh.getArmorDamageMult(); } catch (eAM2) {} }
+        try { dirM = mh.m.DirectDamageMult; } catch (eDM) {}
+    }
+    local s = "{\"id\":" + u.getID()
+        + ",\"side\":" + (isAlly ? 0 : 1)
+        + ",\"x\":" + tx
+        + ",\"y\":" + ty
+        + ",\"hp\":" + u.getHitpoints().tointeger()
+        + ",\"hpMax\":" + u.getHitpointsMax().tointeger()
+        + ",\"bArm\":" + u.getArmor(::Const.BodyPart.Body).tointeger()
+        + ",\"bArmMax\":" + u.getArmorMax(::Const.BodyPart.Body).tointeger()
+        + ",\"hArm\":" + u.getArmor(::Const.BodyPart.Head).tointeger()
+        + ",\"hArmMax\":" + u.getArmorMax(::Const.BodyPart.Head).tointeger()
+        + ",\"fat\":" + u.getFatigue().tointeger()
+        + ",\"fatMax\":" + u.getFatigueMax().tointeger()
+        + ",\"ap\":" + u.getActionPoints().tointeger()
+        + ",\"msk\":" + cp.getMeleeSkill().tointeger()
+        + ",\"rsk\":" + cp.getRangedSkill().tointeger()
+        + ",\"mdef\":" + cp.getMeleeDefense().tointeger()
+        + ",\"rdef\":" + cp.getRangedDefense().tointeger()
+        + ",\"init\":" + u.getInitiative().tointeger()
+        + ",\"dMin\":" + dMin
+        + ",\"dMax\":" + dMax
+        + ",\"armM\":" + (::Math.round(armM * 100.0) / 100.0)
+        + ",\"dirM\":" + (::Math.round(dirM * 100.0) / 100.0)
+        + ",\"mor\":" + u.getMoraleState().tointeger()
+        + ",\"pAp\":" + priAP
+        + ",\"pFat\":" + priFat
+        + ",\"pHitB\":" + priHitB
+        + ",\"pMaxR\":" + priMaxR;
+    local apM = u.getActionPointsMax().tointeger();
+    s += ",\"apMax\":" + apM;
+    // Gen 88 (U1): Omit `baseApMax` because `cp.ActionPoints` already includes live poison/buff/debuff
+    // deltas while `getBaseProperties().ActionPoints` omits equipment/injury modifiers; Rust unbakes dynamic deltas from `apMax`.
+    try {
+        local brv = cp.getBravery().tointeger();
+        s += ",\"brav\":" + brv;
+        local vis = cp.getVision().tointeger();
+        s += ",\"vis\":" + vis;
+        local rch = cp.getReach().tointeger();
+        s += ",\"reach\":" + rch;
+        local brch = u.getBaseProperties().Reach.tointeger();
+        if (brch != 2) s += ",\"bReach\":" + brch;
+        local frec = cp.getFatigueRecoveryRate().tointeger();
+        s += ",\"fatRec\":" + frec;
+        local bfrec = cp.FatigueRecoveryRate.tointeger();
+        s += ",\"baseFatRec\":" + bfrec;
+    } catch (eBV) {}
+    if (mh == null) s += ",\"noWep\":true";
+    try { if (u.isDisarmed() || u.getSkills().hasSkill("effects.disarmed")) s += ",\"isDis\":true"; } catch (eDis) {}
+    try {
+        if (mh != null)
+        {
+            local amx = mh.getAmmoMax().tointeger();
+            if (amx > 0) s += ",\"ammoMax\":" + amx;
+        }
+    } catch (eAMX) {}
+    // Gen 87: Non-default surround bonus (SurroundedBonus * SurroundedBonusMult) & SurroundedDefense
+    try {
+        local sbMult = 1.0;
+        try { sbMult = cp.SurroundedBonusMult; } catch (eSBM) {}
+        local sbVal = ::Math.round(cp.SurroundedBonus * sbMult * 100.0) / 100.0;
+        if (::Math.abs(sbVal - 5.0) > 0.01) s += ",\"surrB\":" + sbVal;
+    } catch (eSB) {}
+    try {
+        local sdVal = ::Math.round(cp.SurroundedDefense * 100.0) / 100.0;
+        if (::Math.abs(sdVal) > 0.01) s += ",\"surrD\":" + sdVal;
+    } catch (eSD) {}
+    try {
+        local hcVal = 25;
+        try { hcVal = cp.getHitchance(::Const.BodyPart.Head).tointeger(); } catch (eHC1) { try { hcVal = cp.HitChance[::Const.BodyPart.Head].tointeger(); } catch (eHC2) {} }
+        if (hcVal != 25) s += ",\"headC\":" + hcVal;
+    } catch (eHC0) {}
+    if (u.isWaitActionSpent()) s += ",\"ws\":1";
+    if (u.isTurnStarted()) s += ",\"turnStarted\":1";
+    if (u.isTurnDone()) s += ",\"turnDone\":1";
+    // Gen 87 Pillar 1: Exact turn tiles moved (`tm`) and per-actor terrain movement costs (`mvC`: [fAp,fFat,rAp,rFat,sAp,sFat])
+    try {
+        local tmVal = 0;
+        local vaSkM = uSk.getSkillByID("perk.rf_vigorous_assault");
+        if (vaSkM != null)
+        {
+            try { s += ",\"vaTiles\":" + ::Math.max(0, vaSkM.m.NumTilesMoved.tointeger()); } catch (ignoredVa) {}
+            try { if (vaSkM.m.NumTilesMoved > tmVal) tmVal = vaSkM.m.NumTilesMoved.tointeger(); } catch (eTM1) {}
+        }
+        local spSkM = uSk.getSkillByID("perk.mastery.spear");
+        if (spSkM != null)
+        {
+            try { if (spSkM.m.TilesMoved > tmVal) tmVal = spSkM.m.TilesMoved.tointeger(); } catch (eTM2) {}
+        }
+        try { if (u.m.TilesMoved > tmVal) tmVal = u.m.TilesMoved.tointeger(); } catch (eTM3) {}
+        if (tmVal > 0) s += ",\"tm\":" + tmVal;
+    } catch (eTM) {}
+    try {
+        local apC = u.getActionPointCosts();
+        local ftC = u.getFatigueCosts();
+        if (apC != null && ftC != null && apC.len() >= 7 && ftC.len() >= 7)
+        {
+            local fAp = apC[2].tointeger(), fFat = ftC[2].tointeger();
+            local rAp = apC[4].tointeger(), rFat = ftC[4].tointeger();
+            local sAp = apC[6].tointeger(), sFat = ftC[6].tointeger();
+            s += ",\"mvC\":[" + fAp + "," + fFat + "," + rAp + "," + rFat + "," + sAp + "," + sFat + "]";
+        }
+        // Terrain types sharing AP costs can differ in fatigue (e.g. desert).
+        if (apC != null && ftC != null) {
+            local tableJson = "";
+            for (local i = 0; i < 32 && i < apC.len() && i < ftC.len(); ++i) {
+                local pair = "0,0";
+                try { pair = "" + apC[i].tointeger() + "," + ftC[i].tointeger(); } catch (ignoredType) {}
+                tableJson += (i ? "," : "") + pair;
+            }
+            s += ",\"mvByType\":[" + tableJson + "]";
+        }
+        local lFat = 4;
+        try { lFat = u.getLevelFatigueCost().tointeger(); } catch (eLF) { lFat = 4; }
+        s += ",\"lvlFat\":" + lFat;
+    } catch (eMVC) {}
+    if (cascade) s += ",\"pCascade\":true";
+    local paleCombat = this.capturePaleCombatState(u);
+    foreach (key, value in paleCombat)
+        s += ",\"" + key + "\":" + value.tointeger();
+    try {
+        local uFac = u.getFaction().tointeger();
+        if (uFac != (isAlly ? 0 : 1)) s += ",\"fac\":" + uFac;
+        local uXp = u.getXPValue().tointeger();
+        if (uXp != 200) s += ",\"xp\":" + uXp;
+    } catch (eFX) {}
+    try {
+        if (mh != null)
+        {
+            local wm = 0;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Polearm)) wm = wm | 1;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Cleaver)) wm = wm | 2;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Mace)) wm = wm | 4;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Hammer)) wm = wm | 8;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Sword)) wm = wm | 16;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Spear)) wm = wm | 32;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Flail)) wm = wm | 64;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Firearm)) wm = wm | 128;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Dagger)) wm = wm | 256;
+            if (wm != 0) s += ",\"wepM\":" + wm;
+            if (mh.isWeaponType(::Const.Items.WeaponType.Axe)) s += ",\"isAxe\":true";
+            try {
+                local wrm = mh.getRangeMax().tointeger();
+                if (wrm > 0) s += ",\"wepRMax\":" + wrm;
+            } catch (eWRM) {}
+            try {
+                local whc = mh.m.ChanceToHitHead.tointeger();
+                if (whc != 0) s += ",\"wepHead\":" + whc;
+            } catch (eWHC) {}
+            try {
+                local wda = ::Math.round(mh.m.DirectDamageAdd * 100.0).tointeger();
+                if (wda != 0) s += ",\"wepDirAdd\":" + wda;
+            } catch (eWDA) {}
+            try {
+                local wrch = 0;
+                try { wrch = mh.getReach().tointeger(); } catch (eWR1) { try { wrch = mh.m.Reach.tointeger(); } catch (eWR2) {} }
+                if (wrch > 0) s += ",\"wepReach\":" + wrch;
+            } catch (eWRch) {}
+        }
+    } catch (eWM) {}
+    try {
+        local rchSk = uSk.getSkillByID("special.rf_reach");
+        if (rchSk != null && ("HitEnemies" in rchSk.m) && rchSk.m.HitEnemies.len() > 0)
+        {
+            local hStr = "";
+            foreach (hid in rchSk.m.HitEnemies)
+            {
+                if (hid in visIds) hStr += (hStr.len() > 0 ? "," : "") + hid;
+            }
+            if (hStr.len() > 0) s += ",\"hitIds\":[" + hStr + "]";
+        }
+    } catch (eRH) {}
+    try {
+        if ("PaleSovereign" in ::getroottable())
+        {
+            local uScr = ::IO.scriptFilenameByHash(u.ClassNameHash);
+            if (::PaleSovereign.soulSpecies(uScr) != 0) s += ",\"isSoulCol\":true";
+            if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
+        }
+    } catch (ePS) {}
+    try { if (!u.isPlayerControlled()) s += ",\"nonPC\":true"; } catch (eNPC) {}
+    if (is2H) s += ",\"is2H\":true";
+    if (isRng)
+    {
+        s += ",\"isRng\":true";
+        try {
+            if (mh != null)
+            {
+                if (mh.isWeaponType(::Const.Items.WeaponType.Crossbow))
+                {
+                    s += ",\"isXbow\":true";
+                    s += ",\"isLoad\":" + (mh.isLoaded() ? "true" : "false");
+                }
+                else if (mh.isWeaponType(::Const.Items.WeaponType.Firearm) || uSk.hasSkill("actives.fire_handgonne"))
+                {
+                    s += ",\"isLoad\":" + (mh.isLoaded() ? "true" : "false");
+                }
+                if (mh.isWeaponType(::Const.Items.WeaponType.Bow)) s += ",\"isBow\":true";
+                if (mh.isWeaponType(::Const.Items.WeaponType.Throwing)) s += ",\"isThrow\":true";
+                // Serialize real remaining ranged ammo (quiver + bag quivers for Bow/Xbow/Firearm; weapon ammo for Throwing)
+                local remAmmo = 10;
+                try {
+                    if (mh.isWeaponType(::Const.Items.WeaponType.Throwing))
+                    {
+                        remAmmo = mh.getAmmo().tointeger();
+                    }
+                    else
+                    {
+                        local wantAT = -1;
+                        if (mh.isWeaponType(::Const.Items.WeaponType.Bow)) wantAT = ::Const.Items.AmmoType.Arrows;
+                        else if (mh.isWeaponType(::Const.Items.WeaponType.Crossbow)) wantAT = ::Const.Items.AmmoType.Bolts;
+                        else if (mh.isWeaponType(::Const.Items.WeaponType.Firearm)) wantAT = ::Const.Items.AmmoType.Powder;
+                        if (wantAT >= 0)
+                        {
+                            remAmmo = 0;
+                            local eqAm = u.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+                            if (eqAm != null && eqAm.getAmmoType() == wantAT)
+                                remAmmo += eqAm.getAmmo().tointeger();
+                            foreach (bAm in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                            {
+                                if (bAm != null && bAm.isItemType(::Const.Items.ItemType.Ammo) && bAm.getAmmoType() == wantAT)
+                                    remAmmo += bAm.getAmmo().tointeger();
+                            }
+                        }
+                    }
+                } catch (eAmS) {}
+                if (remAmmo < 0) remAmmo = 0;
+                if (remAmmo > 60) remAmmo = 60;
+                s += ",\"ammo\":" + remAmmo;
+            }
+        } catch (eWT) {}
+    }
+    try {
+        if (mh != null)
+        {
+            if (mh.getID().find("fencing_sword") != null || uSk.hasSkill("actives.lunge"))
+                s += ",\"isFenc\":true";
+            local shDmg = mh.getShieldDamage().tointeger();
+            if (shDmg > 0 && shDmg != 24) s += ",\"shDmg\":" + shDmg;
+        }
+        local ohIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+        if (ohIt != null)
+        {
+            if (ohIt.getID() == "tool.throwing_net" || ohIt.getID() == "tool.reinforced_throwing_net")
+                s += ",\"offNet\":true";
+            try {
+                local ost = ohIt.getStaminaModifier().tointeger();
+                s += ",\"offStam\":" + ost;
+            } catch (eOSt) {}
+        }
+        local armWt = 0;
+        try {
+            local hIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+            if (hIt != null) armWt += ::Math.abs(hIt.getStaminaModifier().tointeger());
+        } catch (eAW1) {}
+        try {
+            local bIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+            if (bIt != null) armWt += ::Math.abs(bIt.getStaminaModifier().tointeger());
+        } catch (eAW2) {}
+        if (armWt > 0) s += ",\"armWt\":" + armWt;
+        local qhSp = uSk.getSkillByID("perk.quick_hands");
+        if (qhSp == null) qhSp = uSk.getSkillByID("perk.rf_hybridization");
+        if (qhSp != null && qhSp.m.IsSpent) s += ",\"qhs\":1";
+    } catch (eFNO) {}
+    if (::BGP.hasShield(u))
+    {
+        s += ",\"hasSh\":true";
+        try {
+            local shItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+            if (shItem != null && shItem.isItemType(::Const.Items.ItemType.Shield))
+            {
+                local shM = shItem.getMeleeDefense();
+                local shR = shItem.getRangedDefense();
+                local shC = shItem.getCondition();
+                if (shM != 15) s += ",\"shM\":" + shM;
+                if (shR != 15) s += ",\"shR\":" + shR;
+                if (shC != 32) s += ",\"shC\":" + shC;
+            }
+        } catch (eSh) {}
+    }
+    if (uFlags.has("undead")) s += ",\"isUd\":true";
+    if (uFlags.has("skeleton") || u.ClassName.find("skeleton") != null) s += ",\"isSkel\":true";
+    if (u.ClassName.find("zombie") != null) s += ",\"isZomb\":true";
+    if (uFlags.has("pale_lich") || u.ClassName.find("lich") != null) s += ",\"isLich\":true";
+    if (uFlags.has("bgp_necro_minion")) s += ",\"isSum\":true";
+    if (uFlags.has("beast") || u.ClassName.find("unhold") != null || u.ClassName.find("hyena") != null || u.ClassName.find("spider") != null || u.ClassName.find("direwolf") != null) s += ",\"isBeast\":true";
+    try {
+        local isFB = false;
+        try { isFB = ::BGP.isFriendlyBeast(u); } catch (eFB1) {
+            isFB = isAlly && !uFlags.has("undead") && u.getFaction() == ::Const.Faction.PlayerAnimals;
+        }
+        if (isFB) s += ",\"isFBeast\":true";
+    } catch (eFB) {}
+    if (uSk.hasSkill("racial.unhold") || u.ClassName.find("unhold") != null) s += ",\"isUnhold\":true";
+    if (uSk.hasSkill("actives.web")) s += ",\"canWeb\":true";
+    if (uSk.hasSkill("actives.fling_back")) s += ",\"canFling\":true";
+    if (uSk.hasSkill("actives.charge")) s += ",\"canChg\":true";
+    if (uSk.hasSkill("actives.line_breaker") || uSk.hasSkill("actives.rf_line_breaker") || uSk.hasSkill("actives.rf_swordmaster_push_through")) s += ",\"canLB\":true";
+    if (uSk.hasSkill("actives.rf_line_breaker_onslaught")) s += ",\"tempLB\":true";
+    if (uSk.hasSkill("actives.warcry"))
+    {
+        s += ",\"canWC\":true";
+        try {
+            local wcSk = uSk.getSkillByID("actives.warcry");
+            if (wcSk != null && !wcSk.isUsable()) s += ",\"wcUsed\":true";
+        } catch (eWC) {}
+    }
+    try {
+        if (mh != null)
+        {
+            local mhid = mh.getID();
+            if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+                s += ",\"hasBan\":true";
+        }
+    } catch (eBn) {}
+    try {
+        local ipSk = uSk.getSkillByID("perk.inspiring_presence");
+        if (ipSk != null)
+        {
+            local ipForce = false;
+            try { if (ipSk.m.IsForceEnabled) ipForce = true; } catch (eIPF) {}
+            s += ",\"inspPres\":" + (ipForce ? 2 : 1);
+        }
+        local ipBuf = uSk.getSkillByID("effects.rf_inspiring_presence_buff");
+        if (ipBuf != null)
+        {
+            local ipAct = false;
+            try { if (ipBuf.m.IsInEffect) ipAct = true; } catch (eIPA) {}
+            if (ipAct)
+            {
+                local ipAp = 3;
+                try { ipAp = ipBuf.m.BonusActionPoints.tointeger(); } catch (eIPB) {}
+                if (ipAp > 0) s += ",\"inspAp\":" + ipAp;
+            }
+        }
+    } catch (eIP) {}
+    if (uSk.hasSkill("actives.horrific_scream")) s += ",\"canScream\":true";
+    if (uSk.hasSkill("actives.horror")) s += ",\"canHorror\":true";
+    if (uSk.hasSkill("actives.miasma")) s += ",\"canMiasma\":true";
+    if (uFlags.has("IsPlayerCharacter")) s += ",\"isAvat\":true";
+    if (uSk.hasSkill("perk.lone_wolf"))
+    {
+        s += ",\"hasLW\":true";
+        try {
+            local lwSk = uSk.getSkillByID("effects.lone_wolf");
+            if (lwSk != null) s += ",\"lwAct\":" + (!lwSk.isHidden() ? "true" : "false");
+        } catch (eLW) {}
+    }
+    if (uSk.hasSkill("effects.indomitable")) s += ",\"isInd\":true";
+    if (uSk.hasSkill("effects.spearwall")) s += ",\"isSpw\":true";
+    // Gen 87: Dynamic terrain.swamp (-25% MSk/MDef/RDef) root sync & terrain immunity tag
+    try {
+        local hasSwpEff = uSk.hasSkill("terrain.swamp");
+        local onSwpTile = (ut.Type == ::Const.Tactical.TerrainType.Swamp
+            || ut.Type == ::Const.Tactical.TerrainType.ShallowWater
+            || ut.Type == ::Const.Tactical.TerrainType.DeepWater);
+        local isSwpImm = false;
+        try { if (!u.m.IsAffectedByTerrain) isSwpImm = true; } catch (eSwI1) {}
+        if (onSwpTile && !hasSwpEff) isSwpImm = true;
+        if (!isSwpImm && (uSk.hasSkill("racial.ghost") || uSk.hasSkill("racial.pale_ghost")
+            || u.ClassName == "ghost" || u.ClassName == "rf_banshee"
+            || u.ClassName.find("kraken") != null || u.ClassName.find("alp") != null))
+            isSwpImm = true;
+        if (hasSwpEff) s += ",\"inSwp\":true";
+        else if (onSwpTile) s += ",\"inSwp\":false";
+        if (isSwpImm) s += ",\"immSwp\":true";
+    } catch (eSwp) {}
+    try {
+        local rageEff = uSk.getSkillByID("effects.berserker_rage");
+        if (rageEff != null)
+        {
+            local rSt = 1;
+            if ("m" in rageEff && "RageStacks" in rageEff.m) rSt = ::Math.max(1, rageEff.m.RageStacks.tointeger());
+            else if ("m" in rageEff && "Stacks" in rageEff.m) rSt = ::Math.max(1, rageEff.m.Stacks.tointeger());
+            s += ",\"rageSt\":" + rSt;
+        }
+    } catch (eRg) {}
+    if (cp.IsImmuneToStun) s += ",\"immStun\":true";
+    if (cp.IsImmuneToKnockBackAndGrab) s += ",\"immKB\":true";
+    if (cp.IsImmuneToRoot) s += ",\"immRoot\":true";
+    if (cp.IsImmuneToDisarm) s += ",\"immDis\":true";
+    if (cp.IsImmuneToDaze) s += ",\"immDaze\":true";
+    if (cp.IsImmuneToBleeding) s += ",\"immBleed\":true";
+    try { if (cp.IsImmuneToPoison) s += ",\"immPois\":true"; } catch (eIPo) {}
+    try { if (cp.IsImmuneToHeadshots) s += ",\"immHead\":true"; } catch (eIHd) {}
+    try { if (cp.IsImmuneToFire) s += ",\"immFire\":true"; } catch (eIFi) {}
+    try { if (cp.IsImmuneToSurrounding) s += ",\"immSurr\":true"; } catch (eISr) {}
+    try { if (!cp.IsAffectedByInjuries) s += ",\"immInj\":true"; } catch (eIIn) {}
+    try { if (cp.IsResistantToPhysicalStatuses) s += ",\"physStRes\":true"; } catch (ePSR) {}
+    if (uFlags.has("lindwurm") || u.ClassName.find("lindwurm") != null) s += ",\"isLind\":true";
+    try {
+        local nDur = cp.NegativeStatusEffectDuration.tointeger();
+        if (nDur != 0) s += ",\"negDur\":" + nDur;
+    } catch (eND) {}
+    try {
+        local isLegImm = !cp.IsAffectedByInjuries
+            || (uFlags.has("undead") && u.m.BaseProperties.FatigueEffectMult == 0.0);
+        if (!isLegImm)
+        {
+            try {
+                local legInj = ::Const.Injury.ExcludedInjuries.get(::Const.Injury.ExcludedInjuries.Leg);
+                isLegImm = (legInj.filter(@(_, _id) u.m.ExcludedInjuries.find(_id) == null).len() == 0);
+            } catch (eILg2) {
+                isLegImm = (cp.FatigueEffectMult <= 0.0)
+                    || uSk.hasSkill("racial.ghost") || uSk.hasSkill("racial.pale_ghost")
+                    || u.ClassName == "ghost" || u.ClassName == "rf_banshee"
+                    || u.ClassName.find("serpent") != null || u.ClassName.find("lindwurm") != null
+                    || u.ClassName.find("schrat") != null || u.ClassName.find("kraken") != null
+                    || u.ClassName.find("alp") != null;
+            }
+        }
+        if (isLegImm) s += ",\"immLeg\":true";
+    } catch (eILg) {}
+    s += ",\"usesFat\":" + (F.planBUsesFatigue(cp) ? "true" : "false");
+    if (this.isCasterRole(u)) s += ",\"isChief\":true";
+    if (uSk.hasSkill("racial.ghost") || u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhost\":true";
+    if (uSk.hasSkill("racial.champion"))
+    {
+        s += ",\"isChamp\":true";
+        local chSk = uSk.getSkillByID("racial.champion");
+        if (chSk != null && ("IsPaleOathChampion" in chSk.m) && chSk.m.IsPaleOathChampion)
+            s += ",\"paleOathChamp\":true";
+    }
+    if (this.isPlanBHvtCasterOrSniper(u)) s += ",\"isCaster\":true";
+    if (this.isPlanBHighThreat(u)) s += ",\"isHvt\":true";
+    if (uSk.hasSkill("actives.recover")) s += ",\"canRec\":true";
+    if (uSk.hasSkill("actives.indomitable")) s += ",\"canInd\":true";
+    if (uSk.hasSkill("actives.adrenaline")) s += ",\"canAdr\":true";
+    if (uSk.hasSkill("actives.throw_net")) s += ",\"canNet\":true";
+    if (uSk.hasSkill("actives.knock_out") || uSk.hasSkill("actives.strike_down")) s += ",\"canStun\":true";
+    if (uSk.hasSkill("actives.disarm")) s += ",\"canDis\":true";
+    if (uSk.hasSkill("actives.rotation")) s += ",\"canRot\":true";
+    if (uSk.hasSkill("actives.footwork")) s += ",\"canFw\":true";
+    if (uSk.hasSkill("actives.spearwall")) s += ",\"canSpw\":true";
+    if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.rf_cleaving_swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
+    if (uSk.hasSkill("actives.split") || uSk.hasSkill("actives.rf_cleaving_split") || uSk.hasSkill("actives.split_axe") || uSk.hasSkill("actives.ignite_firelance")) s += ",\"canSplit\":true";
+    if (uSk.hasSkill("actives.thresh") || uSk.hasSkill("actives.round_swing")) s += ",\"canThresh\":true";
+    if (uSk.hasSkill("actives.reap")) s += ",\"canReap\":true";
+    if (uSk.hasSkill("actives.rf_swordmaster_charge")) s += ",\"canJug\":true";
+    if (uSk.hasSkill("actives.rf_arrow_to_the_knee")) s += ",\"canKnee\":true";
+    if (uSk.hasSkill("actives.rf_cover_ally")) s += ",\"canCov\":true";
+    local puncture = uSk.getSkillByID("actives.puncture");
+    if (puncture != null && !puncture.isHidden())
+        s += ",\"canPuncture\":true,\"puAp\":" + puncture.getActionPointCost()
+            + ",\"puFat\":" + puncture.getFatigueCost();
+    if (uSk.hasSkill("actives.knock_back") || uSk.hasSkill("actives.repel") || uSk.hasSkill("actives.rf_pummel")) s += ",\"canKB\":true";
+    if (uSk.hasSkill("actives.repel")) s += ",\"canRepel\":true";
+    if (uSk.hasSkill("actives.rf_pummel")) s += ",\"canPummel\":true";
+    if (uSk.hasSkill("actives.hook"))
+    {
+        s += ",\"canHook\":true";
+        try {
+            local hkSk = uSk.getSkillByID("actives.hook");
+            if (hkSk != null)
+                s += ",\"hkAp\":" + hkSk.getActionPointCost().tointeger() + ",\"hkFat\":" + hkSk.getFatigueCost().tointeger();
+        } catch (eHk) {}
+    }
+    if (uSk.hasSkill("actives.rf_shield_bash")) s += ",\"canShBash\":true";
+    if (uSk.hasSkill("actives.split_shield")) s += ",\"canSplitSh\":true";
+    if (uSk.hasSkill("actives.rf_pocket_sand_skill"))
+    {
+        s += ",\"canSand\":true";
+        try {
+            local psSk = uSk.getSkillByID("actives.rf_pocket_sand_skill");
+            if (psSk != null) s += ",\"sandU\":" + psSk.getRemainingUses().tointeger();
+        } catch (ePSd) {}
+    }
+    if (uSk.hasSkill("actives.throw_dirt")) s += ",\"canDirt\":true";
+    if (uSk.hasSkill("actives.rf_passing_step") || uSk.hasSkill("actives.rf_gain_ground") || uSk.hasSkill("actives.rf_move_under_cover")) s += ",\"canPass\":true";
+    if (uSk.hasSkill("actives.rf_hold_steady"))
+    {
+        s += ",\"canHold\":true";
+        try {
+            local hsSk = uSk.getSkillByID("actives.rf_hold_steady");
+            if (hsSk != null && hsSk.m.IsSpent) s += ",\"holdUsed\":true";
+        } catch (eHSU) {}
+    }
+    try {
+        local bzSk = uSk.getSkillByID("actives.rf_blitzkrieg");
+        if (bzSk != null && bzSk.m.IsSpent) s += ",\"blitzUsed\":true";
+    } catch (eBZU) {}
+    try {
+        local onSk = uSk.getSkillByID("actives.rf_onslaught");
+        if (onSk != null && onSk.m.IsSpent) s += ",\"onsUsed\":true";
+    } catch (eONU) {}
+    try {
+        local psSk1 = uSk.getSkillByID("actives.rf_passing_step");
+        if (psSk1 != null)
+        {
+            if (!psSk1.isHidden() && psSk1.isUsable() && psSk1.isAffordable())
+                s += ",\"psRdy\":1";
+            local psC = 7;
+            try {
+                psC = (psSk1.m.RequiredWeaponType == ::Const.Items.WeaponType.Sword ? 1 : 0)
+                    | (psSk1.m.RequiredDamageType == ::Const.Damage.DamageType.Cutting ? 2 : 0)
+                    | ((psSk1.m.RequiredWeaponType != null && psSk1.m.RequireOffhandFree) ? 4 : 0);
+            } catch (ePSC) {}
+            if (psC != 7) s += ",\"psCfg\":" + psC;
+        }
+    } catch (ePR1) {}
+    try {
+        local mcSk1 = uSk.getSkillByID("actives.rf_move_under_cover");
+        if (mcSk1 != null && !mcSk1.isHidden() && mcSk1.isUsable() && mcSk1.isAffordable())
+            s += ",\"mcRdy\":1";
+    } catch (ePR2) {}
+    try {
+        local ggSk1 = uSk.getSkillByID("actives.rf_gain_ground");
+        if (ggSk1 != null && !ggSk1.isHidden() && ggSk1.isUsable())
+        {
+            local ggList = null;
+            try { ggList = ggSk1.m.ValidTiles; } catch (eGG1) {}
+            if (ggList == null) { try { ggList = ggSk1.m.Tiles; } catch (eGG2) {} }
+            if (ggList != null && ggList.len() > 0)
+            {
+                local ggBuf = "";
+                local ggCnt = 0;
+                foreach (ggt in ggList)
+                {
+                    if (ggt != null && ggt.IsEmpty)
+                    {
+                        ggBuf += (ggCnt > 0 ? "," : "") + "[" + ggt.SquareCoords.X + "," + ggt.SquareCoords.Y + "]";
+                        if (++ggCnt >= 8) break;
+                    }
+                }
+                if (ggCnt > 0) s += ",\"ggTiles\":[" + ggBuf + "]";
+            }
+        }
+    } catch (ePR3) {}
+    if (uSk.hasSkill("actives.hex")) s += ",\"canHex\":true";
+    if (uSk.hasSkill("actives.charm")) s += ",\"canCharm\":true";
+    if (uSk.hasSkill("actives.gruesome_feast")) s += ",\"canFeast\":true";
+    if (uSk.hasSkill("actives.swallow_whole")) s += ",\"canSwallow\":true";
+    if (uSk.hasSkill("actives.serpent_hook")) s += ",\"canSHook\":true";
+    if (uSk.hasSkill("actives.grow_shield")) s += ",\"canGrowSh\":true";
+    if (uSk.hasSkill("actives.tail_slam") || uSk.hasSkill("actives.tail_slam_big") || uSk.hasSkill("actives.tail_slam_split") || uSk.hasSkill("actives.tail_slam_zoc")) s += ",\"canTail\":true";
+    if (uSk.hasSkill("actives.gruesome_feast") || uSk.hasSkill("actives.swallow_whole") || u.ClassName == "ghoul" || u.ClassName == "ghoul_high")
+    {
+        local nTier = uSk.hasSkill("actives.swallow_whole") ? 3 : 1;
+        try {
+            if ("Size" in u.m && u.m.Size != null) nTier = ::Math.max(nTier, ::Math.min(3, u.m.Size.tointeger()));
+        } catch (eNT) {}
+        s += ",\"nachT\":" + nTier;
+    }
+    if (uSk.hasSkill("actives.root")) s += ",\"canShRoot\":true";
+    if (uSk.hasSkill("actives.insects") || uSk.hasSkill("actives.insect_swarm")) s += ",\"canIns\":true";
+    if (uSk.hasSkill("actives.goblin_whip")) s += ",\"canGWhip\":true";
+    if (uSk.hasSkill("actives.fire_handgonne")) s += ",\"canHGon\":true";
+    if (uSk.hasSkill("actives.fire_mortar")) s += ",\"canMort\":true";
+    if (uSk.hasSkill("actives.load_mortar")) s += ",\"canLMort\":true";
+    try {
+        local pounce = uSk.getSkillByID("actives.pale_rending_pounce");
+        if (pounce != null && pounce.m.UsedRound == ::Time.getRound()) s += ",\"pounceSpent\":true";
+    } catch (ignoredPounce) {}
+    if (uSk.hasSkill("actives.riposte")) s += ",\"canRip\":true";
+    try {
+        local egSk = uSk.getSkillByID("actives.rf_en_garde_toggle");
+        if (egSk != null) {
+            try { s += ",\"egReb\":" + (egSk.m.__AdjustRebuke ? "true" : "false"); } catch (ignoredEg) {}
+        }
+        if (egSk != null && egSk.m.IsOn && egSk.isEnabled())
+            s += ",\"hasEnG\":true";
+    } catch (eEG) {}
+    if (uSk.hasSkill("actives.rally_the_troops")) s += ",\"canRally\":true";
+    try {
+        local jsSk = uSk.getSkillByID("effects.pale_jade_shell");
+        if (jsSk != null && (!("Spent" in jsSk.m) || !jsSk.m.Spent)) s += ",\"hasJShell\":true";
+        if (uSk.hasSkill("effects.pale_jade_guard")) s += ",\"hasJGuard\":true";
+    } catch (eJS) {}
+    if (uSk.hasSkill("actives.spider_bite") || uSk.hasSkill("actives.webknecht_bite")) s += ",\"canPois\":true";
+    if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
+    if (uSk.hasSkill("actives.rf_take_aim")) s += ",\"canTA\":true";
+    if (uSk.hasSkill("actives.aimed_shot")) s += ",\"canAim\":true";
+    if (uSk.hasSkill("actives.pale_summon_skeleton"))
+    {
+        s += ",\"canSumS\":true";
+        local remSkAct = 0;
+        try {
+            local sSkA = uSk.getSkillByID("actives.pale_summon_skeleton");
+            if (sSkA != null)
+                remSkAct = ::Math.max(0, sSkA.getFreeUses() - sSkA.m.FreeUsed);
+        } catch (eFSA) {}
+        s += ",\"skFree\":" + remSkAct;
+    }
+    if (uSk.hasSkill("actives.pale_summon_zombie"))
+    {
+        s += ",\"canSumZ\":true";
+        local remZbAct = 0;
+        try {
+            local sZbA = uSk.getSkillByID("actives.pale_summon_zombie");
+            if (sZbA != null)
+                remZbAct = ::Math.max(0, sZbA.getFreeUses() - sZbA.m.FreeUsed);
+        } catch (eFZA) {}
+        s += ",\"zbFree\":" + remZbAct;
+    }
+    if (uSk.hasSkill("perk.bgp_necro_summon_mastery")) s += ",\"hasSumM\":true";
+    local rSk = uSk.getSkillByID("actives.bgp_necro_raise");
+    if (rSk != null && !rSk.isHidden())
+    {
+        s += ",\"canBgpRaise\":true";
+        try {
+            s += ",\"rAp\":" + rSk.getActionPointCost().tointeger() + ",\"rFat\":" + rSk.getFatigueCost().tointeger() + ",\"rRng\":" + rSk.getMaxRange().tointeger();
+        } catch (eRR) {}
+    }
+    else
+    {
+        local rVanSk = uSk.getSkillByID("actives.raise_undead");
+        if (rVanSk != null && !rVanSk.isHidden()) s += ",\"canRaise\":true";
+    }
+    local ceSk0 = uSk.getSkillByID("actives.bgp_corpse_explosion");
+    if (ceSk0 != null && !ceSk0.isHidden()) s += ",\"canCE\":true";
+    local cuSk0 = uSk.getSkillByID("actives.bgp_necro_curse_of_ages");
+    if (cuSk0 != null && !cuSk0.isHidden()) s += ",\"canCurse\":true";
+    local weaken = uSk.getSkillByID("actives.pale_weaken");
+    if (weaken != null)
+    {
+        s += ",\"canWeaken\":true,\"wkAp\":" + weaken.getActionPointCost().tointeger()
+            + ",\"wkFat\":" + weaken.getFatigueCost().tointeger()
+            + ",\"wkRng\":" + weaken.getMaxRange().tointeger();
+        if (weaken.m.Scourge) s += ",\"wkAOE\":true";
+        if (weaken.m.Used) s += ",\"wkUsed\":true";
+    }
+    local weakEffect = uSk.getSkillByID("effects.pale_weaken");
+    if (weakEffect != null)
+        s += ",\"wkTurns\":" + weakEffect.m.Turns + ",\"wkPenalty\":" + weakEffect.m.Penalty;
+    local prey = uSk.getSkillByID("effects.pale_prey");
+    if (prey != null) s += ",\"preyT\":" + prey.m.Turns;
+    if (::Time.getRound() <= 5 && uSk.hasSkill("effects.pale_wight_order")) s += ",\"wightOrder\":true";
+    local crusAuraSk = uSk.getSkillByID("effects.pale_crusader_aura_t4");
+    if (crusAuraSk != null)
+    {
+        local crusAuraR = 6;
+        try { crusAuraR = ::Math.max(1, ::Math.min(99, crusAuraSk.getEffectiveRadius().tointeger())); } catch (eCrA) {}
+        s += ",\"crusAuraR\":" + crusAuraR;
+    }
+    local isCrusUnit = uSk.hasSkill("racial.pale_crusader_bane_undead");
+    if (!isCrusUnit)
+    {
+        try { if ("PaleSovereign" in ::getroottable()) isCrusUnit = ::PaleSovereign.isCrusaderActor(u); } catch (eCrU) {}
+    }
+    if (isCrusUnit) s += ",\"isCrus\":true";
+    if (uSk.hasSkill("racial.pale_crusader_bane_undead")) s += ",\"crusBane\":true";
+    try {
+        local bItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+        if (bItem != null && bItem.getID() == "armor.pale_crusader_eternal_plate")
+        {
+            s += ",\"etPlate\":true";
+            if ("LastMitigatedRound" in bItem.m && bItem.m.LastMitigatedRound == ::Time.getRound())
+                s += ",\"etPlateUsed\":true";
+        }
+        local mItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (uSk.hasSkill("effects.pale_crusader_dawnstar") || (mItem != null && mItem.getID() == "weapon.pale_crusader_dawnstar_sword"))
+            s += ",\"dawnstar\":true";
+    } catch (eCrItem) {}
+    // Emit the actual per-actor status: immunity and previously granted vision matter.
+    if (uSk.hasSkill("special.night") && cp.IsAffectedByNight)
+    {
+        s += ",\"nightAffected\":true";
+        try {
+            local dayProps = clone cp;
+            dayProps.RangedDefense /= 0.7;
+            s += ",\"nightDefDelta\":" + (dayProps.getRangedDefense().tointeger() - cp.getRangedDefense().tointeger());
+        } catch (eNightDef) {}
+    }
+    local nvSkill = uSk.getSkillByID("actives.grant_night_vision");
+    if (nvSkill != null && nvSkill.m.IsSpent) s += ",\"nvSpent\":true";
+    if (u.getID() == rootID && !this.isCasterRole(u))
+    {
+        // Pass the executor's public assessment, including terrain memory, to the root only.
+        try {
+            local stepInfo = this.assessBattle(_actor, _agent);
+            if (stepInfo != null && stepInfo.HoldingHighGroundDef && !this.isRangedRole(u))
+                s += ",\"stepFloor\":" + stepInfo.SquadMinLvl.tointeger();
+        } catch (eStepInfo) {}
+    }
+    local csSk = uSk.getSkillByID("actives.pale_corpse_shot");
+    if (csSk != null && !csSk.isHidden())
+    {
+        s += ",\"canCShot\":true";
+        s += ",\"csFat\":" + csSk.getFatigueCost().tointeger();
+    }
+    local ssSk = uSk.getSkillByID("actives.pale_soul_strike");
+    if (ssSk != null && !ssSk.isHidden()) s += ",\"canSStrike\":true";
+    local scSk = uSk.getSkillByID("actives.pale_soul_chain");
+    if (scSk != null && !scSk.isHidden()) s += ",\"canSChain\":true";
+    local sbSk = uSk.getSkillByID("actives.pale_soul_bind");
+    if (sbSk != null && !sbSk.isHidden()) s += ",\"canSBind\":true";
+    if (uSk.hasSkill("actives.possess_undead"))
+    {
+        s += ",\"canPoss\":true";
+        try {
+            local poSk = uSk.getSkillByID("actives.possess_undead");
+            if (poSk != null)
+                s += ",\"posAp\":" + poSk.getActionPointCost().tointeger() + ",\"posFat\":" + poSk.getFatigueCost().tointeger() + ",\"posRng\":" + poSk.getMaxRange().tointeger();
+        } catch (ePo) {}
+    }
+    if (uSk.hasSkill("actives.bgp_necro_infusion")) s += ",\"canInf\":true";
+    if (uSk.hasSkill("actives.bgp_necro_flesh_reforge"))
+    {
+        s += ",\"canReforge\":true";
+        try {
+            local rfSk = uSk.getSkillByID("actives.bgp_necro_flesh_reforge");
+            if (rfSk != null)
+                s += ",\"rfAp\":" + rfSk.getActionPointCost().tointeger() + ",\"rfFat\":" + rfSk.getFatigueCost().tointeger() + ",\"rfRng\":" + rfSk.getMaxRange().tointeger();
+        } catch (eRF) {}
+    }
+    local hasValidUnleash = false;
+    try {
+        foreach (skP in uSk.m.Skills)
+        {
+            if (skP == null) continue;
+            local pSid = skP.getID();
+            if (this.isUnleashPetSkillID(pSid) && this.hasValidUnleashTile(skP, ut))
+            {
+                hasValidUnleash = true;
+                break;
+            }
+        }
+    } catch (eUP) {}
+    if (hasValidUnleash)
+    {
+        s += ",\"canUnlPet\":true";
+        if (this.isCasterRole(u))
+        {
+            local unlLSk = uSk.getSkillByID("actives.unleash_companion");
+            if (this.hasValidUnleashTile(unlLSk, ut)) s += ",\"canUnlLich\":true";
+        }
+        s += this.serializeEquippedPetStats(u, uSk, cp);
+    }
+    return s;
+};
+
+F.serializeActorBagJson <- function( _ctx )
+{
+    local u = _ctx.u, uSk = _ctx.uSk, cp = _ctx.cp, s = "";
+    if (u.ClassName == "ghost" || u.ClassName == "rf_banshee") s += ",\"isGhostCls\":true";
+    else if (u.ClassName == "orc_berserker") s += ",\"isBerserker\":true";
+    try {
+        local bNet = false, bNetLight = false, bWhip = false, bPole = false, bJav = false, bTAxe = false, bDag = false, bHGon = false;
+        local bNetCost = null, bDisCost = null;
+        local bBombCosts = [null, null, null, null, null, null];
+        local uItemsB = u.getItems();
+        local curMainS = uItemsB.getItemAtSlot(::Const.ItemSlot.Mainhand);
+        local curOffS = uItemsB.getItemAtSlot(::Const.ItemSlot.Offhand);
+        local needDropMainS = (curMainS != null && curMainS.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+        local bagCapOkS = (!needDropMainS || curOffS == null || this.emptyBagSlots(uItemsB) > 0);
+        local estActApS = this.planBBagActionAP(uSk);
+        local hasFreeOffTrS = false;
+        try {
+            local otS = uSk.getSkillByID("perk.rf_offhand_training");
+            if (otS != null && !otS.m.IsSpent) hasFreeOffTrS = true;
+        } catch (eOTS) {}
+        local fatMultS = 1.0, fatAddS = 0;
+        try { fatMultS = cp.FatigueEffectMult.tofloat(); } catch (eFMS) { fatMultS = 1.0; }
+        try { fatAddS = cp.FatigueOnSkillUse.tointeger(); } catch (eFAS) { fatAddS = 0; }
+        local specThrS = false;
+        try { specThrS = (cp.IsSpecializedInThrowing == true); } catch (eSTS) {}
+        local usesFatS = this.planBUsesFatigue(cp);
+        local function calcBagFinalFat(_baseF, _specMult) {
+            if (!usesFatS) return 0;
+            local raw = _baseF.tofloat() * _specMult * fatMultS + fatAddS.tofloat();
+            local r10 = ::Math.round(raw * 10.0) / 10.0;
+            local c = ::Math.ceil(r10).tointeger();
+            return c < 0 ? 0 : c;
+        }
+        local equipBombM = 0;
+        local slingBombM = 0;
+        local bagBombM = 0;
+        local bagBombLightM = 0;
+        foreach (bPair in [
+            [1, "actives.throw_fire_bomb", "actives.sling_fire_bomb", "actives.rf_sling_fire_bomb"],
+            [2, "actives.throw_daze_bomb", "actives.sling_daze_bomb", "actives.rf_sling_daze_bomb"],
+            [4, "actives.throw_smoke_bomb", "actives.sling_smoke_bomb", "actives.rf_sling_smoke_bomb"],
+            [8, "actives.throw_acid_flask", "actives.sling_acid_flask", "actives.rf_sling_acid_flask"],
+            [16, "actives.throw_holy_water", "actives.sling_holy_water", "actives.rf_sling_holy_water"]
+        ])
+        {
+            local bs1 = uSk.getSkillByID(bPair[1]);
+            local bs2 = uSk.getSkillByID(bPair[2]);
+            local bs3 = uSk.getSkillByID(bPair[3]);
+            local hasThrowB = (bs1 != null && !bs1.isHidden() && bs1.isUsable());
+            local hasSlingB = ((bs2 != null && !bs2.isHidden() && bs2.isUsable())
+                || (bs3 != null && !bs3.isHidden() && bs3.isUsable()));
+            if (hasThrowB || hasSlingB)
+            {
+                equipBombM = equipBombM | bPair[0];
+                if (hasSlingB)
+                {
+                    slingBombM = slingBombM | bPair[0];
+                    equipBombM = equipBombM | 32;
+                }
+            }
+        }
+        local gcEqSk = uSk.getSkillByID("actives.rf_throw_grave_chill_bomb");
+        if (gcEqSk != null && !gcEqSk.isHidden() && gcEqSk.isUsable())
+            equipBombM = equipBombM | 128;
+        local bagSlotArr = [];
+        foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+        {
+            if (bi == null) continue;
+            local bid = bi.getID();
+            local biLight = false;
+            try { biLight = (bi.getStaminaModifier().tointeger() > -10); } catch (eBiL) {}
+            local bSubS = -1;
+            if (bid.find("fire_bomb") != null) { bagBombM = bagBombM | 1; if (biLight) bagBombLightM = bagBombLightM | 1; bSubS = 0; }
+            else if (bid.find("daze_bomb") != null) { bagBombM = bagBombM | 2; if (biLight) bagBombLightM = bagBombLightM | 2; bSubS = 1; }
+            else if (bid.find("smoke_bomb") != null) { bagBombM = bagBombM | 4; if (biLight) bagBombLightM = bagBombLightM | 4; bSubS = 2; }
+            else if (bid.find("acid_flask") != null) { bagBombM = bagBombM | 8; if (biLight) bagBombLightM = bagBombLightM | 8; bSubS = 3; }
+            else if (bid.find("holy_water") != null) { bagBombM = bagBombM | 16; if (biLight) bagBombLightM = bagBombLightM | 16; bSubS = 4; }
+            else if (bid.find("grave_chill_bomb") != null) { bagBombM = bagBombM | 128; if (biLight) bagBombLightM = bagBombLightM | 128; bSubS = 5; }
+            if (bSubS >= 0 && bagCapOkS)
+            {
+                try {
+                    local swBS = [];
+                    if (needDropMainS) swBS.push(curMainS);
+                    if (curOffS != null) swBS.push(curOffS);
+                    swBS.push(bi);
+                    if (uItemsB.isActionAffordable(swBS))
+                    {
+                        local swBAp = uItemsB.getActionCost(swBS).tointeger();
+                        local skBAp = (hasFreeOffTrS && biLight && !needDropMainS && curOffS == null) ? 0 : estActApS;
+                        local skBFat = calcBagFinalFat(20, (bSubS == 5 && specThrS) ? 0.75 : 1.0);
+                        local prevBC = bBombCosts[bSubS];
+                        if (prevBC == null || (swBAp + skBAp) < (prevBC[0] + prevBC[1])
+                            || ((swBAp + skBAp) == (prevBC[0] + prevBC[1]) && skBFat < prevBC[2]))
+                        {
+                            bBombCosts[bSubS] = [swBAp, skBAp, skBFat];
+                        }
+                    }
+                } catch (eBBC) {}
+            }
+            local isP = (bid.find("billhook") != null || bid.find("pike") != null || bid.find("pole") != null);
+            local isJ = (bid.find("javelin") != null || bid.find("throwing_axe") != null);
+            local isD = (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null);
+            local isW = (bid.find("whip") != null);
+            local isHG = (bid.find("handgonne") != null || bid.find("firelance") != null);
+            try { if (!isP && bi.isWeaponType(::Const.Items.WeaponType.Polearm)) isP = true; } catch (eBP1) {}
+            try { if (!isJ && bi.isWeaponType(::Const.Items.WeaponType.Throwing)) isJ = true; } catch (eBP2) {}
+            try { if (!isD && bi.isWeaponType(::Const.Items.WeaponType.Dagger)) isD = true; } catch (eBP3) {}
+            try { if (!isHG && bi.isWeaponType(::Const.Items.WeaponType.Firearm)) isHG = true; } catch (eBP4) {}
+            if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")
+            {
+                bNet = true;
+                if (biLight) bNetLight = true;
+                if (bagCapOkS)
+                {
+                    try {
+                        local swNS = [];
+                        if (needDropMainS) swNS.push(curMainS);
+                        if (curOffS != null) swNS.push(curOffS);
+                        swNS.push(bi);
+                        if (uItemsB.isActionAffordable(swNS))
+                        {
+                            local swNAp = uItemsB.getActionCost(swNS).tointeger();
+                            local skNAp = (hasFreeOffTrS && biLight && !needDropMainS && curOffS == null) ? 0 : estActApS;
+                            local skNFat = calcBagFinalFat(25, specThrS ? 0.75 : 1.0);
+                            if (bNetCost == null || (swNAp + skNAp) < (bNetCost[0] + bNetCost[1])
+                                || ((swNAp + skNAp) == (bNetCost[0] + bNetCost[1]) && skNFat < bNetCost[2]))
+                            {
+                                bNetCost = [swNAp, skNAp, skNFat];
+                            }
+                        }
+                    } catch (eBNC) {}
+                }
+            }
+            if (isW)
+            {
+                bWhip = true;
+                try {
+                    local needDropOffS = (curOffS != null && bi.getBlockedSlotType() == ::Const.ItemSlot.Offhand);
+                    local bagCapWhipOk = (!needDropOffS || curMainS == null || this.emptyBagSlots(uItemsB) > 0);
+                    if (bagCapWhipOk)
+                    {
+                        local swDS = [];
+                        if (curMainS != null) swDS.push(curMainS);
+                        if (needDropOffS) swDS.push(curOffS);
+                        swDS.push(bi);
+                        if (uItemsB.isActionAffordable(swDS))
+                        {
+                            local swWAp = uItemsB.getActionCost(swDS).tointeger();
+                            local skWFat = this.planBWhipFatigue(cp, uSk, bi, needDropOffS ? null : curOffS);
+                            if (bDisCost == null || (swWAp + estActApS) < (bDisCost[0] + bDisCost[1])
+                                || ((swWAp + estActApS) == (bDisCost[0] + bDisCost[1]) && skWFat < bDisCost[2]))
+                            {
+                                bDisCost = [swWAp, estActApS, skWFat];
+                            }
+                        }
+                    }
+                } catch (eBDC) {}
+            }
+            if (!bPole && isP) bPole = true;
+            if (!bJav && isJ) bJav = true;
+            if (!bTAxe && bid.find("throwing_axe") != null) bTAxe = true;
+            if (!bDag && isD) bDag = true;
+            local hgLoaded = false;
+            if (isHG)
+            {
+                try { if (bi.isLoaded()) { bHGon = true; hgLoaded = true; } } catch (eBHL) {}
+            }
+            // Gen 87 Pillar 1: Capture top-2 real swappable bag weapons (`[kind,ap,fat,rmin,rmax,hitb,dMin,dMax,armPct,dirPct,ammo,bfl]`)
+            local bKind = 0;
+            if (isHG) bKind = 4;
+            else if (isP) bKind = 1;
+            else if (isJ) bKind = 2;
+            else if (isD) bKind = 3;
+            else if (isW) bKind = 5;
+            else {
+                try { if (bi.isItemType(::Const.Items.ItemType.Weapon)) bKind = 6; } catch (eBW) {}
+            }
+            if (bKind > 0 && bagSlotArr.len() < 2)
+            {
+                local bdMin = 30, bdMax = 45, bArmP = 100, bDirP = 30, bAmmo = 0;
+                local bIs2H = 0, bIsRng = 0, bAp = 4, bFat = 10, bRMin = 1, bRMax = 1, bHitB = 0;
+                try { bdMin = bi.getRegularDamage().tointeger(); } catch (eBD1) { try { bdMin = bi.m.RegularDamage.tointeger(); } catch (eBD1b) {} }
+                try { bdMax = bi.getRegularDamageMax().tointeger(); } catch (eBD2) { try { bdMax = bi.m.RegularDamageMax.tointeger(); } catch (eBD2b) {} }
+                try { bArmP = ::Math.round(bi.m.ArmorDamageMult * 100.0).tointeger(); } catch (eBA1) { try { bArmP = ::Math.round(bi.getArmorDamageMult() * 100.0).tointeger(); } catch (eBA2) {} }
+                try { bDirP = ::Math.round(bi.m.DirectDamageMult * 100.0).tointeger(); } catch (eBDr) {}
+                try { bAmmo = bi.getAmmo().tointeger(); } catch (eBAm) {}
+                try { if (bi.isItemType(::Const.Items.ItemType.TwoHanded)) bIs2H = 1; } catch (eB2) {}
+                try { if (bi.isItemType(::Const.Items.ItemType.RangedWeapon)) bIsRng = 1; } catch (eBR) {}
+                if (bKind == 1) { bAp = 5; bFat = 12; bRMin = 1; bRMax = 2; bHitB = 5; bIs2H = 1; }
+                else if (bKind == 2) { bAp = 4; bFat = 10; bRMin = 2; bRMax = 4; bIsRng = 1; }
+                else if (bKind == 3) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 1; }
+                else if (bKind == 4) { bAp = 3; bFat = 4; bRMin = 1; bRMax = 2; bIs2H = 1; bIsRng = 1; }
+                else if (bKind == 5) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 3; }
+                else if (bIs2H == 1) { bAp = 6; bFat = 15; }
+                local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0);
+                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "]");
+            }
+        }
+        local onlyInBagM = bagBombM & (~(equipBombM & 159));
+        if (bNet)
+        {
+            s += ",\"bagNet\":true";
+            if (bNetLight) s += ",\"bagNetLight\":true";
+            if (bNetCost != null) s += ",\"bagNetC\":[" + bNetCost[0] + "," + bNetCost[1] + "," + bNetCost[2] + "]";
+            else s += ",\"bagNetC\":[-2,0,0]";
+        }
+        if (bWhip)
+        {
+            s += ",\"bagWhip\":true";
+            if (bDisCost != null) s += ",\"bagDisC\":[" + bDisCost[0] + "," + bDisCost[1] + "," + bDisCost[2] + "]";
+            else s += ",\"bagDisC\":[-2,0,0]";
+            if (u.getID() == _ctx.rootID) {
+                local ids = "";
+                if (bDisCost != null && !u.isDisarmed() && !uSk.hasSkill("effects.disarmed")
+                    && uSk.getSkillByID("actives.disarm") == null
+                    && u.getActionPoints() >= bDisCost[0] + bDisCost[1]
+                    && (!usesFatS || u.getFatigue() + bDisCost[2] <= u.getFatigueMax()))
+                    foreach (target in this.planBDisarmTargets(u.getTile(), cp, _ctx.visActors))
+                        ids += (ids.len() ? "," : "") + target.getID();
+                s += ",\"bagDisTargets\":[" + ids + "]";
+            }
+        }
+        if (onlyInBagM != 0)
+        {
+            local bmParts = [];
+            local bmBits = [1, 2, 4, 8, 16, 128];
+            for (local bsi = 0; bsi < 6; ++bsi)
+            {
+                if ((onlyInBagM & bmBits[bsi]) != 0 && bBombCosts[bsi] != null)
+                {
+                    local bc = bBombCosts[bsi];
+                    bmParts.push("[" + bsi + "," + bc[0] + "," + bc[1] + "," + bc[2] + "]");
+                }
+            }
+            // Always emit `bagBombCM` whenever `onlyInBagM != 0` (even as `[]`) so Rust distinguishes
+            // "currently unswappable bag bomb" from a legacy client omitting quotes.
+            local bmBuf = "";
+            foreach (bmi, bms in bmParts) bmBuf += (bmi > 0 ? "," : "") + bms;
+            s += ",\"bagBombCM\":[" + bmBuf + "]";
+        }
+        if (bPole) s += ",\"bagPole\":true";
+        if (bJav) s += ",\"bagJav\":true";
+        if (bTAxe) s += ",\"bagTAxe\":true";
+        if (bDag) s += ",\"bagDag\":true";
+        if (bHGon) s += ",\"bagHGon\":true";
+        local bombM = equipBombM | bagBombM | (onlyInBagM != 0 ? 64 : 0);
+        if (bombM != 0) s += ",\"bombs\":" + bombM;
+        if (slingBombM != 0) s += ",\"slingBombs\":" + slingBombM;
+        if (onlyInBagM != 0) s += ",\"bagBombs\":" + onlyInBagM;
+        if (bagBombLightM != 0) s += ",\"bagBombLight\":" + bagBombLightM;
+        if (bagSlotArr.len() > 0)
+        {
+            local bsBuf = "";
+            foreach (bi2, bsItem in bagSlotArr) bsBuf += (bi2 > 0 ? "," : "") + bsItem;
+            s += ",\"bagSlots\":[" + bsBuf + "]";
+        }
+    } catch (eBg) {}
+    if (uSk.hasSkill("perk.battle_forged")) s += ",\"hasBF\":true";
+    if (uSk.hasSkill("perk.nimble"))
+    {
+        s += ",\"hasNim\":true";
+        try {
+            local nSk = uSk.getSkillByID("perk.nimble");
+            if (nSk != null)
+                s += ",\"nimHp\":" + (::Math.round(nSk.getHitpointsDamage() * 1000.0) / 1000.0) + ",\"nimArm\":" + (::Math.round(nSk.getArmorDamage() * 1000.0) / 1000.0);
+        } catch (eNim) {}
+    }
+    return s;
+};

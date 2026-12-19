@@ -77,6 +77,45 @@ fn add_actor(b: &mut FlatBattleState, side: u8, x: i32, y: i32) -> usize {
     uid
 }
 
+fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
+        .expect("read micro_rollout.nut");
+    for sibling in [
+        "planb_templates_and_probe.nut",
+        "planb_actor_serializer.nut",
+        "planb_perks_serializer.nut",
+        "planb_board_serializer.nut",
+        "planb_gate_and_legal.nut",
+        "planb_client_and_hud.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
+fn read_frontline_family(perks_root: &std::path::Path) -> String {
+    let mut out =
+        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
+            .expect("read bgp_autopilot_frontline.nut for client dispatch contract check");
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    for sibling in [
+        "frontline_planb_atomic_eval.nut",
+        "frontline_opening_and_rescue_eval.nut",
+        "frontline_stances_and_move_eval.nut",
+        "frontline_exec_modes.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
 #[test]
 fn test_r5_00_invariants_f_ent_f_cand_skill_slot_size() {
     assert_eq!(F_ENT, 68, "Gen 90 ONNX entity feature width must be 68");
@@ -1120,16 +1159,8 @@ fn test_r5_20_a2_a3_a5_a6_candidates_and_search_features() {
 fn test_r5_21_frontline_dispatch_contract_and_6_new_actions() {
     // 1. Static client dispatch contract: all 6 Round 5 action kinds MUST be permitted by the
     //    outer `cmd.TargetExtID >= 0` gate AND handled in the inner dispatch switch.
-    let frontline_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("rules")
-        .join("perks")
-        .join("scripts")
-        .join("ai")
-        .join("bgp_autopilot_frontline.nut");
-    let frontline_src = std::fs::read_to_string(&frontline_path)
-        .expect("read bgp_autopilot_frontline.nut for client dispatch contract check");
+    let perks_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
+    let frontline_src = read_frontline_family(&perks_root);
     let gate_start = frontline_src
         .find("else if (cmd.TargetExtID >= 0")
         .expect("outer TargetExtID dispatch gate must exist");
@@ -1343,15 +1374,8 @@ fn test_r5_22_u1_poison_ap_max_three_way_regression() {
     }
 
     // Verify Squirrel serializer no longer emits `cp.ActionPoints` as `baseApMax`.
-    let micro_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("rules")
-        .join("perks")
-        .join("mod_bg_unique_perks")
-        .join("autopilot")
-        .join("micro_rollout.nut");
-    let micro_src = std::fs::read_to_string(&micro_path).expect("read micro_rollout.nut");
+    let perks_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
+    let micro_src = read_micro_rollout_family(&perks_root);
     assert!(
         !micro_src.contains("\"baseApMax\":"),
         "micro_rollout.nut must not emit already-modified cp.ActionPoints as baseApMax"

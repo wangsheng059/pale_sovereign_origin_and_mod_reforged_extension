@@ -333,7 +333,9 @@ local F = A.Frontline <- {
 
 // Load modular Autopilot tactical sub-systems in deterministic dependency order.
 ::include("mod_bg_unique_perks/autopilot/necro_and_perk_actions");
+::include("mod_bg_unique_perks/autopilot/unit_and_weapon_profile");
 ::include("mod_bg_unique_perks/autopilot/battle_assessment");
+::include("mod_bg_unique_perks/autopilot/tile_risk_and_spearwall_eval");
 ::include("mod_bg_unique_perks/autopilot/wait_and_hold");
 ::include("mod_bg_unique_perks/autopilot/opening_terrain");
 ::include("mod_bg_unique_perks/autopilot/frontline_movement");
@@ -342,4 +344,14 @@ local F = A.Frontline <- {
 ::include("mod_bg_unique_perks/autopilot/aoe_and_skill_ev");
 ::include("mod_bg_unique_perks/autopilot/hooks_movement_and_stance");
 ::include("mod_bg_unique_perks/autopilot/hooks_attacks_and_support");
+::include("mod_bg_unique_perks/autopilot/planb_templates_and_probe");
+::include("mod_bg_unique_perks/autopilot/planb_actor_serializer");
+::include("mod_bg_unique_perks/autopilot/planb_perks_serializer");
+::include("mod_bg_unique_perks/autopilot/planb_board_serializer");
+::include("mod_bg_unique_perks/autopilot/planb_gate_and_legal");
 ::include("mod_bg_unique_perks/autopilot/micro_rollout");
+::include("mod_bg_unique_perks/autopilot/planb_client_and_hud");
+::include("mod_bg_unique_perks/autopilot/frontline_planb_atomic_eval");
+::include("mod_bg_unique_perks/autopilot/frontline_opening_and_rescue_eval");
+::include("mod_bg_unique_perks/autopilot/frontline_stances_and_move_eval");
+::include("mod_bg_unique_perks/autopilot/frontline_exec_modes");

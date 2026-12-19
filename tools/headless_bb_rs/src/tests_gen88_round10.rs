@@ -93,6 +93,45 @@ fn load_diff_req_seq(rel_path: &str, req_seq: i64) -> Option<Value> {
     None
 }
 
+fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
+        .expect("read micro_rollout.nut");
+    for sibling in [
+        "planb_templates_and_probe.nut",
+        "planb_actor_serializer.nut",
+        "planb_perks_serializer.nut",
+        "planb_board_serializer.nut",
+        "planb_gate_and_legal.nut",
+        "planb_client_and_hud.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
+fn read_frontline_family(perks_root: &std::path::Path) -> String {
+    let mut out =
+        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
+            .expect("read bgp_autopilot_frontline.nut");
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    for sibling in [
+        "frontline_planb_atomic_eval.nut",
+        "frontline_opening_and_rescue_eval.nut",
+        "frontline_stances_and_move_eval.nut",
+        "frontline_exec_modes.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
 // =============================================================================
 // #112: Step-and-Attack Skill Usability Guard + Client Split Telemetry Contract
 // =============================================================================
@@ -228,8 +267,8 @@ fn test_r10_112_step_and_attack_live_slot_usability_and_replay() {
 
     // 4. Client Squirrel split telemetry contract check.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
-    let frontline = std::fs::read_to_string(root.join("scripts/ai/bgp_autopilot_frontline.nut")).unwrap();
-    let micro = std::fs::read_to_string(root.join("mod_bg_unique_perks/autopilot/micro_rollout.nut")).unwrap();
+    let frontline = read_frontline_family(&root);
+    let micro = read_micro_rollout_family(&root);
     assert!(frontline.contains("step_attack_skill_unusable:"));
     assert!(frontline.contains("[found="));
     assert!(micro.contains("swMeta = swMeta | 32"));
@@ -531,11 +570,9 @@ fn test_r10_114_bag_swap_ap_and_fatigue_all_8_receipts() {
     }
 
     // Squirrel contract for #114: `onlyInBagM` declared BEFORE emitting `bagBombCM` (no shared `bagBombC`).
-    let micro_114 = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut"),
-    )
-    .unwrap();
+    let micro_114 = read_micro_rollout_family(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks"),
+    );
     let idx_decl = micro_114.find("local onlyInBagM = bagBombM").expect("onlyInBagM decl");
     let idx_emit = micro_114.find("\\\"bagBombCM\\\":[").expect("bagBombCM emit");
     assert!(idx_decl < idx_emit, "#114: onlyInBagM must be declared before emitting bagBombCM");
@@ -942,8 +979,9 @@ fn test_r10_119_followup_resource_telemetry_contract() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let server = std::fs::read_to_string(manifest.join("src/bin/plan_b_server.rs")).unwrap();
     let bridge = std::fs::read_to_string(manifest.join("../../rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).unwrap();
-    let frontline = std::fs::read_to_string(manifest.join("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")).unwrap();
-    let micro = std::fs::read_to_string(manifest.join("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")).unwrap();
+    let perks_root = manifest.join("../../rules/perks");
+    let frontline = read_frontline_family(&perks_root);
+    let micro = read_micro_rollout_family(&perks_root);
 
     for key in ["conditional", "requires_kill_refund", "exp_base_ap", "exp_ap_deficit", "fu_req_ap", "fu_req_fat"] {
         assert!(server.contains(key), "plan_b_server.rs missing #119 field {key}");

@@ -1,9 +1,15 @@
 local S = ::PaleSovereign;
 
-// 1.7.0 缚魂锁链重构：定向强化躯体、标记牵制、剥离吞魂、双生魂链、锁魂召返；注魂（吞魂 / 承誓）50% 析出魂玉
+// Soul Chain mechanics (2.0.0): targeted body infusion, mark-and-pin, devour stripping, twin-coffin link,
+// and soul recall (the legacy 1.7.0 50% soul-jade refund on devour/oath was removed in aacce73).
 
-// ---------------- 注魂：强化躯体定向化，吞魂 / 承誓 50% 得魂玉 ----------------
-// 按强敌种类固定 3 项属性：A 重装 / 督军 / 巨魔 / 蠕龙；B 剑圣 / 骑士 / 血族 / 荣誉卫队；C 祭司 / 梦魇 / 神兽
+// ---------------- Soul Infusion: Targeted 3-Stat Body Upgrade by Elite Species Group ----------------
+// Fixed 3-stat groups across all 21 bindable elite species (indices 1..21):
+//   Group A (HP / Stamina / MeleeDefense): heavy armor, Orc Warlord, Unhold, Lindwurm, Schrat, Flesh Golem, etc.
+//   Group B (MeleeSkill / MeleeDefense / Initiative): Swordmaster, Knight, Vampire/Necrosavant, Honor Guard,
+//            Templar (18), Witch Hunter Champion (20).
+//   Group C (Bravery / Hitpoints / MeleeDefense): Priest, Alp/Nightmare, Mythic Beast, Cleric (19),
+//            Davkul High Priest (21).
 S.SoulBodyStats <- {
     A = ["Hitpoints", "Stamina", "MeleeDefense"],
     B = ["MeleeSkill", "MeleeDefense", "Initiative"],
@@ -28,6 +34,7 @@ S.soulBodyText <- function()
     return names + " 各 +" + this.soulBodyGain() + (this.get("SoulChampionKill") != 0 ? "（勇士亲手斩杀，+1）" : "");
 };
 
+// Legacy hook kept empty: soul-jade refund on devour/oath is disabled in 2.0.0.
 S.soulJadeText <- @() "";
 
 local resolveSoulChain = S.resolveSoul;
@@ -597,7 +604,7 @@ S.rebuildUndead <- function( _rec )
     return bro;
 };
 
-// 阵亡时记下快照（召返用，以及活人转化在 living_bond.nut 里读 Battle.FallenLiving）
+// Record tactical death snapshots for Soul Recall (and delegate living-brother fallen tracking to S.onLivingDeath).
 S.Mod.hook("scripts/entity/tactical/player", function(q)
 {
     q.onDeath = @(__original) function( _killer, _skill, _tile, _fatality )
@@ -623,6 +630,7 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
     };
 });
 
+// Default no-op stub; overridden at load time by living_bond.nut to populate Battle.FallenLiving.
 S.onLivingDeath <- function( _bro, _fatality ) {};
 
 S.VictoryHooks.push(function()
@@ -710,8 +718,9 @@ S.worldEvent = function()
     return worldEventChain.call(this);
 };
 
-// ---------------- 1.7.4 敌阵精英提示 ----------------
-// 冠军路线每轮开始时，给可被缚魂锁链标记的敌人挂「可缚之魂」提示状态，并在战斗记录里说明一次（中途增援也会提示）
+// ---------------- Enemy Bindable Soul Elite Indicator ----------------
+// At the start of each round on the Champion path, tag eligible bindable enemies (including mid-battle reinforcements)
+// with `effects.pale_soul_elite` and log a one-time tactical reminder.
 S.inheritPreview <- function( _actor )
 {
     local parts = [];

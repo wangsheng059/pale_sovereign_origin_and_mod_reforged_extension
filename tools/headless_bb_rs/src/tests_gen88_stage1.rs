@@ -36,6 +36,26 @@ fn parse_actors(actors: Vec<serde_json::Value>, seed: u64) -> FlatBattleState {
     st
 }
 
+fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
+        .expect("read micro_rollout.nut");
+    for sibling in [
+        "planb_templates_and_probe.nut",
+        "planb_actor_serializer.nut",
+        "planb_perks_serializer.nut",
+        "planb_board_serializer.nut",
+        "planb_gate_and_legal.nut",
+        "planb_client_and_hud.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
 #[test]
 fn test_g88_audit07_sling_alchemy_flask_ids_range_and_zoc_gate() {
     assert_eq!(F_ENT, 68, "Gen 90 locks F_ENT == 68");
@@ -1533,7 +1553,7 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
     assert!(srch_src.contains("budget_ms.clamp(5, 3950)"), "search.rs wide hard_ms cap must be 3950");
 
     let mod_src = root.parent().unwrap().parent().unwrap();
-    let mr_src = std::fs::read_to_string(mod_src.join("rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")).expect("micro_rollout.nut");
+    let mr_src = read_micro_rollout_family(&mod_src.join("rules/perks"));
     assert!(mr_src.contains(r#"\"protocol_version\":\"gen88.round6.v1\""#), "micro_rollout must emit gen88.round6.v1");
     assert!(mr_src.contains("WideBudget) ? 3400 : 1000"), "micro_rollout must send 1000ms default and 3400ms wide criticalBudgetMs");
     assert!(mr_src.contains("ClientTimeoutMs = 1500.0") && mr_src.contains("5000.0 : 1500.0"), "micro_rollout timeout must default 1500.0 and lift to 5000.0 in wide mode");

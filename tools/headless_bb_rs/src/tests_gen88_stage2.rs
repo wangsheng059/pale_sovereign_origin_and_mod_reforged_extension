@@ -16,6 +16,45 @@ use crate::search::{
 };
 use crate::state::*;
 
+fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
+        .expect("read micro_rollout.nut");
+    for sibling in [
+        "planb_templates_and_probe.nut",
+        "planb_actor_serializer.nut",
+        "planb_perks_serializer.nut",
+        "planb_board_serializer.nut",
+        "planb_gate_and_legal.nut",
+        "planb_client_and_hud.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
+fn read_frontline_family(perks_root: &std::path::Path) -> String {
+    let mut out =
+        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
+            .expect("read bgp_autopilot_frontline.nut");
+    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
+    for sibling in [
+        "frontline_planb_atomic_eval.nut",
+        "frontline_opening_and_rescue_eval.nut",
+        "frontline_stances_and_move_eval.nut",
+        "frontline_exec_modes.nut",
+    ] {
+        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
+            out.push('\n');
+            out.push_str(&s);
+        }
+    }
+    out
+}
+
 #[test]
 fn test_g88_expected_afterstate_zero_miss_lottery() {
     // Build a clean 1v1 melee duel where attacker has exact 85% hit chance against an unarmored target.
@@ -2143,10 +2182,7 @@ fn test_scheme_a_over_64_actors_and_missing_root_fail_closed() {
     );
 
     // Control 5 (Client & server Scheme A contract parity checks):
-    let nut_src = std::fs::read_to_string(
-        "../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut",
-    )
-    .expect("read micro_rollout.nut");
+    let nut_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
     assert!(nut_src.contains("local rootUid = -1;"));
     assert!(nut_src.contains("if (visActors.len() > 64 || !(rootID in visIds))"));
     assert!(nut_src.contains("if (idx >= 64) return null;"));
@@ -2560,8 +2596,7 @@ fn test_round7_p0_free_summon_identity_per_actor_and_regime_parity() {
     assert_eq!(z_reg.head_arm_max, z_exp.head_arm_max, "Regime vs explicit zombie head armor parity");
 
     // 3. Static Squirrel contract check: no silent fallback to paid summon in frontline autopilot!
-    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
-        .expect("read bgp_autopilot_frontline.nut");
+    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
     assert!(
         front_src.contains("summon_no_free_uses"),
         "Frontend mentor_summon must guard free uses and never fall back to paid summon"
@@ -2872,14 +2907,12 @@ fn test_round7_p2_p3_soul_dedup_flee_cost_zero_fatrec_and_contracts() {
     );
 
     // 5. P1-7 & P2-1 Squirrel contract verification.
-    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
-        .expect("read micro_rollout.nut");
+    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
     assert!(micro_src.contains("InFlightStateSig"), "micro_rollout.nut must track InFlightStateSig");
     assert!(micro_src.contains("state_sig_mismatch"), "bgpPlanBDeliver must verify full planBStateSig");
     assert!(micro_src.contains("skTileOk"), "micro_rollout.nut must emit root skTileOk");
 
-    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
-        .expect("read bgp_autopilot_frontline.nut");
+    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
     assert!(front_src.contains("previewSkillCostsAfterMove"), "step_and_attack must pre-validate path + skill costs");
     assert!(
         front_src.contains("_entity.getActionPoints() < preApS || _entity.getFatigue() > preFatS"),
@@ -3522,8 +3555,7 @@ fn test_round8_100_minion_regen_master_binding_and_fixed_14_armor() {
     }
 
     // Static contract check on micro_rollout.nut: removed nonexistent getHPRegen/getArmorRegen methods.
-    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
-        .expect("read micro_rollout.nut");
+    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
     assert!(!micro_src.contains("getHPRegen()"), "micro_rollout.nut must not call nonexistent getHPRegen()");
     assert!(!micro_src.contains("getArmorRegen()"), "micro_rollout.nut must not call nonexistent getArmorRegen()");
     assert!(micro_src.contains("minEff.m.HasRegen"), "micro_rollout.nut must read minEff.m.HasRegen");
@@ -3755,8 +3787,7 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     assert_eq!((z_raise.hp_max, z_raise.ap_max), (z_t4.hp_max, z_t4.ap_max), "Tier-4 zombie summon and vanilla human raise must share identical (130, 6) template");
 
     // 3. Static Squirrel checks for Round 8 micro_rollout.nut fixes.
-    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
-        .expect("read micro_rollout.nut");
+    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
     assert!(micro_src.contains("if (wVal >= 0) s += \",\\\"will\\\":\" + wVal"), "micro_rollout.nut must emit will:0");
     assert!(micro_src.contains("if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC)"), "Corpse pre-filter must include rPlan != null and isConsecratedC");
     assert!(micro_src.contains("getRaiseTemplateStats"), "micro_rollout.nut must resolve spawn/vanilla raise template stats");
@@ -3998,13 +4029,11 @@ fn test_round9_109_summon_templates_crusader_t4_aura_and_squirrel_getfreeuses() 
     }
 
     // 3. Static Squirrel anti-regression guards for Round 9 fixes (`getFreeUses` inheritance `in` trap, `defBad`, `crusAuraR`).
-    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
-        .expect("read micro_rollout.nut");
+    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
     assert!(!micro_src.contains("\"getFreeUses\" in "), "micro_rollout.nut must NEVER use `\"getFreeUses\" in` (always false on inherited method!)");
     assert!(micro_src.contains("\\\"defBad\\\":"), "micro_rollout.nut must emit defBad for majority rough/snow maps");
     assert!(micro_src.contains("\\\"crusAuraR\\\":"), "micro_rollout.nut must emit crusAuraR for Crusader T4 aura");
-    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
-        .expect("read bgp_autopilot_frontline.nut");
+    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
     assert!(!front_src.contains("\"getFreeUses\" in "), "bgp_autopilot_frontline.nut must NEVER use `\"getFreeUses\" in`");
     let pale_ap_src = std::fs::read_to_string("../../integration/pale_sovereign/pale_sovereign/autopilot.nut")
         .expect("read pale_sovereign/autopilot.nut");
@@ -4016,13 +4045,11 @@ fn test_round9b_110_111_sort_behaviors_lock_and_consecrated_crusader_corpse() {
     // 1. Static Squirrel contract (#110): `sortBehaviors` zeroes non-BGP_Frontline behaviors whenever
     //    `fl.m.IsPlanBAtomic && fl.getScore() > 0` so BB's weighted-random `pickBehavior()` cannot pre-empt
     //    validated Plan B atomic commands; and `hasFreeUseLeft` must not use inherited-method `in` check.
-    let micro_src = std::fs::read_to_string("../../rules/perks/mod_bg_unique_perks/autopilot/micro_rollout.nut")
-        .expect("read micro_rollout.nut");
+    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
     assert!(micro_src.contains("q.sortBehaviors = @(__original)"), "micro_rollout.nut must hook agent.sortBehaviors");
     assert!(micro_src.contains("fl.m.IsPlanBAtomic && fl.getScore() > 0"), "sortBehaviors must lock validated Plan B atomic commands");
     assert!(micro_src.contains("\\\"isCrus\\\":true"), "micro_rollout.nut must serialize isCrus for Crusader units");
-    let front_src = std::fs::read_to_string("../../rules/perks/scripts/ai/bgp_autopilot_frontline.nut")
-        .expect("read bgp_autopilot_frontline.nut");
+    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
     assert!(
         front_src.contains("function onEvaluate( _entity )\r\n    {\r\n        this.m.IsPlanBAtomic = false;")
             || front_src.contains("function onEvaluate( _entity )\n    {\n        this.m.IsPlanBAtomic = false;"),

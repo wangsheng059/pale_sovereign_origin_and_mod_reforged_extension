@@ -121,7 +121,7 @@ try {
 }
 
 // Fast file text reader avoiding quadratic char concat or recursive self-capture in Squirrel 3.2
-local function readFileContainsAll(relPath, needles) {
+local function readFileText(relPath) {
     local f = ::file(rootPrefix + relPath, "r");
     local n = f.len();
     local b = f.readblob(n);
@@ -146,7 +146,11 @@ local function readFileContainsAll(relPath, needles) {
             nextC.push(i + 1 < chunks.len() ? (chunks[i] + chunks[i + 1]) : chunks[i]);
         chunks = nextC;
     }
-    local txt = chunks.len() > 0 ? chunks[0] : "";
+    return chunks.len() > 0 ? chunks[0] : "";
+}
+
+local function readFileContainsAll(relPath, needles) {
+    local txt = readFileText(relPath);
     foreach (nd in needles)
     {
         if (txt.find(nd) == null)
@@ -155,8 +159,31 @@ local function readFileContainsAll(relPath, needles) {
     return txt;
 }
 
+// Concatenate a primary module with optional split sibling modules before checking needles.
+local function readFamilyContainsAll(relPaths, needles) {
+    if (relPaths.len() == 0)
+        throw "Empty module family path list";
+    local txt = readFileText(relPaths[0]);
+    for (local i = 1; i < relPaths.len(); ++i)
+    {
+        try {
+            txt += "\n" + readFileText(relPaths[i]);
+        } catch (eSib) {}
+    }
+    foreach (nd in needles)
+    {
+        if (txt.find(nd) == null)
+            throw "Missing required text in " + relPaths[0] + ": " + nd;
+    }
+    return txt;
+}
+
 // --- Part 1: Static source contract assertions across all 5 files ---
-readFileContainsAll("rules/perks/mod_bg_unique_perks/autopilot/battle_assessment.nut", [
+readFamilyContainsAll([
+    "rules/perks/mod_bg_unique_perks/autopilot/battle_assessment.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/unit_and_weapon_profile.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/tile_risk_and_spearwall_eval.nut"
+], [
     "function isAlliedSpearwallKillZoneTile",
     "function isSpearwallFunnelPrey",
     "function hasPreSpearwallYieldAlly",
@@ -200,7 +227,13 @@ readFileContainsAll("rules/perks/mod_bg_unique_perks/autopilot/hooks_movement_an
     "killFirstVeto"
 ]);
 
-readFileContainsAll("rules/perks/scripts/ai/bgp_autopilot_frontline.nut", [
+readFamilyContainsAll([
+    "rules/perks/scripts/ai/bgp_autopilot_frontline.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/frontline_planb_atomic_eval.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/frontline_opening_and_rescue_eval.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/frontline_stances_and_move_eval.nut",
+    "rules/perks/mod_bg_unique_perks/autopilot/frontline_exec_modes.nut"
+], [
     "ezSA == 0 && dmSA == 3",
     "actives.rf_swordmaster_charge",
     "actives.line_breaker",
