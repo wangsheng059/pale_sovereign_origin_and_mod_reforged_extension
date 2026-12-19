@@ -1,4 +1,4 @@
-// T3+ Crusader Witch Hunter (圣教猎巫人): HP 71 glass-cannon skirmisher, 50% Heavy Crossbow / 50% Mercenary-style Melee.
+// T3+ Crusader Witch Hunter (圣教猎巫人): HP 68 glass-cannon skirmisher, 50% Heavy Crossbow / 50% Mercenary-style Melee.
 this.pale_crusader_witch_hunter <- ::inherit("scripts/entity/tactical/human", {
     m = {
         ForceCrossbowMode = null // null = 50/50 random, true = Form A Crossbow, false = Form B Mercenary Melee
@@ -24,7 +24,7 @@ this.pale_crusader_witch_hunter <- ::inherit("scripts/entity/tactical/human", {
         b.setValues(::Const.Tactical.Actor.PaleCrusaderWitchHunter);
         b.Vision = 8;
         this.m.ActionPoints = b.ActionPoints;
-        this.m.Hitpoints = b.Hitpoints; // Strictly 71 HP
+        this.m.Hitpoints = b.Hitpoints; // Strictly 68 HP
         this.m.CurrentProperties = clone b;
         this.setAppearance();
         this.getSprite("socket").setBrush("bust_base_pale_crusader");

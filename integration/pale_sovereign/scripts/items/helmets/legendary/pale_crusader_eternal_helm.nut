@@ -43,7 +43,7 @@ this.pale_crusader_eternal_helm <- ::inherit("scripts/items/helmets/helmet", {
     {
         local ret = this.helmet.getTooltip();
         local extra = [
-            { icon = "ui/icons/special.png", text = "免疫 [color=" + ::Const.UI.Color.PositiveValue + "]眩晕[/color] 与 [color=" + ::Const.UI.Color.PositiveValue + "]茫然[/color]" },
+            { icon = "ui/icons/special.png", text = "免疫 [color=" + ::Const.UI.Color.PositiveValue + "]眩晕[/color]" },
             { icon = "ui/icons/special.png", text = "头部遭受攻击时受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]−15%[/color]" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
@@ -54,7 +54,6 @@ this.pale_crusader_eternal_helm <- ::inherit("scripts/items/helmets/helmet", {
         this.helmet.onUpdateProperties(_properties);
         _properties.Bravery += this.m.PaleBraveryBonus;
         _properties.IsImmuneToStun = true;
-        _properties.IsImmuneToDaze = true;
     }
 
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )

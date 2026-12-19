@@ -3,9 +3,7 @@ this.pale_crusader_judgement_coat <- ::inherit("scripts/items/armor/armor", {
     m = {
         IsPaleCrusaderConsecrated = true,
         IsPaleDesecrated = false,
-        PaleBraveryBonus = 10,
-        LastMeleeMitigatedRound = -1,
-        PendingMeleeMitigate = false
+        PaleBraveryBonus = 10
     },
 
     function create()
@@ -42,24 +40,9 @@ this.pale_crusader_judgement_coat <- ::inherit("scripts/items/armor/armor", {
     {
         local ret = this.armor.getTooltip();
         local extra = [
-            { icon = "ui/icons/direct_damage.png", text = "远程攻击带有【诉罪】、流血、中毒、眩晕、茫然、定身或踉跄的目标时，总伤害与直接穿甲各 [color=" + ::Const.UI.Color.PositiveValue + "]+10%[/color]" },
-            { icon = "ui/icons/melee_defense.png", text = "每回合首次遭受近战攻击时受到的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]−20%[/color]" }
+            { icon = "ui/icons/direct_damage.png", text = "远程攻击带有【诉罪】、流血、中毒、眩晕、茫然、定身或踉跄的目标时，总伤害与直接穿甲各 [color=" + ::Const.UI.Color.PositiveValue + "]+10%[/color]" }
         ];
         return ::PaleSovereign.appendConsecratedTooltip(this, ret, this.m.PaleBraveryBonus, extra);
-    }
-
-    function onCombatStarted()
-    {
-        this.armor.onCombatStarted();
-        this.m.LastMeleeMitigatedRound = -1;
-        this.m.PendingMeleeMitigate = false;
-    }
-
-    function onCombatFinished()
-    {
-        this.armor.onCombatFinished();
-        this.m.LastMeleeMitigatedRound = -1;
-        this.m.PendingMeleeMitigate = false;
     }
 
     function onUpdateProperties( _properties )
@@ -101,23 +84,7 @@ this.pale_crusader_judgement_coat <- ::inherit("scripts/items/armor/armor", {
     function onBeforeDamageReceived( _attacker, _skill, _hitInfo, _properties )
     {
         this.armor.onBeforeDamageReceived(_attacker, _skill, _hitInfo, _properties);
-        this.m.PendingMeleeMitigate = false;
-        if (_skill != null && !_skill.isRanged() && ("State" in ::Tactical) && ::Tactical.State != null && ::Time.getRound() != this.m.LastMeleeMitigatedRound)
-        {
-            _properties.DamageReceivedTotalMult *= 0.80;
-            this.m.PendingMeleeMitigate = true;
-        }
         ::PaleSovereign.applyDesecratedHolyPenalty(this, _skill, _properties);
-    }
-
-    function onDamageReceived( _damage, _fatalityType, _attacker )
-    {
-        if (this.m.PendingMeleeMitigate && ("State" in ::Tactical) && ::Tactical.State != null)
-        {
-            this.m.LastMeleeMitigatedRound = ::Time.getRound();
-            this.m.PendingMeleeMitigate = false;
-        }
-        return this.armor.onDamageReceived(_damage, _fatalityType, _attacker);
     }
 
     function onPaleDesecrate()
