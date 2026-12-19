@@ -5,7 +5,7 @@ this.pale_crusader_build_camp_action <- ::inherit("scripts/factions/faction_acti
     function create()
     {
         this.m.ID = "pale_crusader_build_camp_action";
-        this.m.Cooldown = 8.0 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 5.0 * ::World.getTime().SecondsPerDay;
         this.m.IsRunOnNewCampaign = false;
         this.faction_action.create();
     }

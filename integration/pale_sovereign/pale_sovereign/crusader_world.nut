@@ -181,25 +181,25 @@ S.crusaderCampCaps <- function()
     if (stage == 0)
     {
         if (days >= 180)
-            return { MaxTotal = 9, MaxSmall = 5, MaxLarge = 4 };
+            return { MaxTotal = 12, MaxSmall = 7, MaxLarge = 6 };
         if (days >= 120)
-            return { MaxTotal = 7, MaxSmall = 4, MaxLarge = 3 };
-        return { MaxTotal = 5, MaxSmall = 3, MaxLarge = 2 };
+            return { MaxTotal = 10, MaxSmall = 6, MaxLarge = 5 };
+        return { MaxTotal = 8, MaxSmall = 5, MaxLarge = 4 };
     }
     if (stage == 1)
     {
         if (days >= 180)
-            return { MaxTotal = 18, MaxSmall = 11, MaxLarge = 9 };
+            return { MaxTotal = 21, MaxSmall = 13, MaxLarge = 10 };
         if (days >= 120)
-            return { MaxTotal = 15, MaxSmall = 9, MaxLarge = 8 };
-        return { MaxTotal = 12, MaxSmall = 8, MaxLarge = 6 };
+            return { MaxTotal = 18, MaxSmall = 11, MaxLarge = 9 };
+        return { MaxTotal = 15, MaxSmall = 10, MaxLarge = 7 };
     }
-    // Stage 2 (after conquering 净世圣廷): cap drops sharply below Stage 1 (existing camps on map are preserved, never deleted).
+    // Stage 2 (after conquering 净世圣廷): cap drops below Stage 1 (existing camps on map are preserved, never deleted).
     if (days >= 180)
-        return { MaxTotal = 7, MaxSmall = 4, MaxLarge = 3 };
+        return { MaxTotal = 10, MaxSmall = 6, MaxLarge = 5 };
     if (days >= 120)
-        return { MaxTotal = 6, MaxSmall = 4, MaxLarge = 3 };
-    return { MaxTotal = 5, MaxSmall = 3, MaxLarge = 2 };
+        return { MaxTotal = 9, MaxSmall = 6, MaxLarge = 4 };
+    return { MaxTotal = 8, MaxSmall = 5, MaxLarge = 4 };
 };
 
 S.crusaderPartyCaps <- function()
@@ -209,25 +209,25 @@ S.crusaderPartyCaps <- function()
     if (stage == 0)
     {
         if (days >= 180)
-            return { MaxUnits = 6, MaxHunters = 0 };
+            return { MaxUnits = 9, MaxHunters = 0 };
         if (days >= 120)
-            return { MaxUnits = 5, MaxHunters = 0 };
-        return { MaxUnits = 3, MaxHunters = 0 };
+            return { MaxUnits = 8, MaxHunters = 0 };
+        return { MaxUnits = 6, MaxHunters = 0 };
     }
     if (stage == 1)
     {
         if (days >= 180)
-            return { MaxUnits = 12, MaxHunters = 3 };
+            return { MaxUnits = 15, MaxHunters = 3 };
         if (days >= 120)
-            return { MaxUnits = 10, MaxHunters = 3 };
-        return { MaxUnits = 7, MaxHunters = 2 };
+            return { MaxUnits = 13, MaxHunters = 3 };
+        return { MaxUnits = 10, MaxHunters = 2 };
     }
     // Stage 2 (after conquering 净世圣廷): patrol cap drops below Stage 1 (existing roaming patrols are preserved, never deleted).
     if (days >= 180)
-        return { MaxUnits = 7, MaxHunters = 2 };
+        return { MaxUnits = 10, MaxHunters = 2 };
     if (days >= 120)
-        return { MaxUnits = 6, MaxHunters = 1 };
-    return { MaxUnits = 5, MaxHunters = 1 };
+        return { MaxUnits = 9, MaxHunters = 1 };
+    return { MaxUnits = 8, MaxHunters = 1 };
 };
 
 S.crusaderCampBuildCooldownDays <- function()
@@ -237,20 +237,20 @@ S.crusaderCampBuildCooldownDays <- function()
     if (stage == 1)
     {
         if (days >= 180)
-            return 5.0;
+            return 3.5;
         if (days >= 120)
-            return 6.0;
-        return 8.0;
+            return 4.5;
+        return 6.0;
     }
     if (stage == 0)
     {
         if (days >= 180)
-            return 8.0;
+            return 5.5;
         if (days >= 120)
-            return 9.0;
-        return 12.0;
+            return 6.5;
+        return 8.5;
     }
-    return 12.0;
+    return 8.5;
 };
 
 S.crusaderPatrolSpawnCooldownDays <- function()
@@ -260,20 +260,20 @@ S.crusaderPatrolSpawnCooldownDays <- function()
     if (stage == 0)
     {
         if (days >= 180)
-            return 3.5;
+            return 0.75;
         if (days >= 120)
-            return 4.0;
-        return 5.5;
+            return 0.85;
+        return 1.1;
     }
     if (stage == 1)
     {
         if (days >= 180)
-            return 1.25;
+            return 0.50;
         if (days >= 120)
-            return 1.5;
-        return 2.0;
+            return 0.55;
+        return 0.70;
     }
-    return 3.5;
+    return 0.85;
 };
 
 S.countCrusaderCamps <- function( _faction = null )
@@ -435,16 +435,18 @@ S.findCrusaderCampTile <- function( _isBastion, _faction, _ignorePlayerDist = fa
     if (!_ignorePlayerDist && ("State" in ::World) && ::World.State != null && ::World.State.getPlayer() != null && !::MSU.isNull(::World.State.getPlayer()))
         playerTile = ::World.State.getPlayer().getTile();
 
-    // Primary near-town bands first; fallback frontier band (inter-camp >= 7, town gate <= 7 uniqueness) supports 15-18 camps at Day 120+.
+    // Primary near-town bands first; fallback frontier bands support up to 18-21 camps at Day 120+.
     local bands = _isBastion
         ? [
             { Min = 8, Max = 12, TownUniqueR = 8, CampGap = 8 },
             { Min = 10, Max = 18, TownUniqueR = 8, CampGap = 8 },
-            { Min = 11, Max = 22, TownUniqueR = 7, CampGap = 7 }
+            { Min = 11, Max = 22, TownUniqueR = 7, CampGap = 7 },
+            { Min = 10, Max = 24, TownUniqueR = 6, CampGap = 6 }
         ]
         : [
             { Min = 6, Max = 9, TownUniqueR = 8, CampGap = 8 },
-            { Min = 8, Max = 15, TownUniqueR = 7, CampGap = 7 }
+            { Min = 8, Max = 15, TownUniqueR = 7, CampGap = 7 },
+            { Min = 8, Max = 20, TownUniqueR = 6, CampGap = 6 }
         ];
     local mapSize = ::World.getMapSize();
 
@@ -1109,6 +1111,84 @@ S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRin
     return party;
 };
 
+// Shared roaming patrol spawner used by pale_crusader_send_patrol_action and initial/legacy save seeding.
+S.spawnCrusaderRoamingPatrol <- function( _faction, _diffMult = 1.0 )
+{
+    if (_faction == null)
+        return null;
+    local caps = this.crusaderPartyCaps();
+    if (_faction.getUnits().len() >= caps.MaxUnits)
+        return null;
+
+    local settlements = [];
+    foreach (s in _faction.getSettlements())
+    {
+        if (s != null && !::MSU.isNull(s) && s.isAlive())
+            settlements.push(s);
+    }
+    if (settlements.len() == 0)
+        return null;
+
+    local origin = settlements[::Math.rand(0, settlements.len() - 1)];
+    local stage = this.crusaderStage();
+    local mult = _diffMult * this.crusaderIntensityMult();
+    local lateMult = this.crusaderLateGameResourceMult();
+    local res = 180.0;
+    local tmpl = ::Const.World.Spawn.PaleCrusaderPatrol;
+    local pName = "圣教军巡逻队";
+
+    if (stage == 0)
+    {
+        res = ::Math.minf(260.0 * lateMult, ::Math.maxf(150.0 * lateMult, 210.0 * 0.85 * mult * lateMult));
+        tmpl = ::Const.World.Spawn.PaleCrusaderPatrol;
+        pName = "圣教军巡查队";
+    }
+    else if (stage == 1)
+    {
+        res = ::Math.minf(550.0 * lateMult, ::Math.maxf(320.0 * lateMult, 340.0 * 1.30 * mult * lateMult));
+        tmpl = ::Math.rand(1, 100) <= 65 ? ::Const.World.Spawn.PaleCrusaderCrusade : ::Const.World.Spawn.PaleCrusaderPatrol;
+        pName = tmpl == ::Const.World.Spawn.PaleCrusaderCrusade ? "圣教围剿大军" : "圣教精锐巡逻队";
+    }
+    else
+    {
+        res = ::Math.minf(480.0 * lateMult, ::Math.maxf(300.0 * lateMult, 320.0 * 1.15 * mult * lateMult));
+        tmpl = ::Math.rand(1, 100) <= 55 ? ::Const.World.Spawn.PaleCrusaderCrusade : ::Const.World.Spawn.PaleCrusaderPatrol;
+        pName = "圣廷复仇残部";
+    }
+
+    local bonusMiniboss = stage == 1 ? 15 : (stage >= 2 ? 8 : 0);
+    local roundedRes = ::Math.round(res);
+    local party = _faction.spawnEntity(origin.getTile(), pName, false, tmpl, roundedRes, bonusMiniboss);
+    if (party == null)
+        return null;
+
+    this.enforceCrusaderPatrolAuxRatio(party, roundedRes);
+    party.setDescription("奉圣廷敕令巡弋荒野的净世圣教军联合讨伐队，随军编入北方贵族与南方城邦正规协军。");
+    party.m.IsAttackableByAI = true;
+    party.setMovementSpeed(96.0);
+
+    // 4 waypoints x (135s roam + 15s wait) ~= 7.5 in-game days patrol lifetime so steady-state active patrols can reach MaxUnits.
+    local c = party.getController();
+    local waypoints = this.pickCrusaderPatrolTiles(origin.getTile(), 4);
+    foreach (wt in waypoints)
+    {
+        local move = ::new("scripts/ai/world/orders/roam_order");
+        move.setPivot(origin);
+        move.setMinRange(4);
+        move.setMaxRange(20);
+        move.setTime(135.0);
+        c.addOrder(move);
+        local wait = ::new("scripts/ai/world/orders/wait_order");
+        wait.setTime(15.0);
+        c.addOrder(wait);
+    }
+    local retMove = ::new("scripts/ai/world/orders/move_order");
+    retMove.setDestination(origin.getTile());
+    c.addOrder(retMove);
+    c.addOrder(::new("scripts/ai/world/orders/despawn_order"));
+    return party;
+};
+
 // Spawn immediate Stage 1 edict reinforcements (2 Crusade Armies + 1-2 Inquisition Hunter Squads, strictly >= 12 tiles from player).
 S.spawnEdictCrusadeForces <- function()
 {
@@ -1170,8 +1250,8 @@ S.spawnEdictCrusadeForces <- function()
             ++spawned;
     }
 
-    // Also expand initial Stage 1 camps by 2-3 new camps immediately.
-    for (local k = 0; k < 3; ++k)
+    // Also expand initial Stage 1 camps by 5 new camps immediately.
+    for (local k = 0; k < 5; ++k)
         this.spawnNextCrusaderCamp(fac, false);
 
     return spawned;
@@ -1203,11 +1283,32 @@ S.ensureCrusadersInitialized <- function( _isNewCampaign = false )
 
     if (this.get("CrusaderInitialCamps") == 0)
     {
-        local targetInitial = ::Math.rand(4, 5);
+        local targetInitial = ::Math.rand(7, 8);
         for (local i = 0; i < targetInitial; ++i)
             this.spawnNextCrusaderCamp(fac, _isNewCampaign);
+        for (local p = 0; p < 3; ++p)
+            this.spawnCrusaderRoamingPatrol(fac, 1.0);
         this.set("CrusaderInitialCamps", 1);
-        this.setCrusaderCampCooldown(12);
+        this.set("CrusaderCapPlus3V1", 1);
+        this.setCrusaderCampCooldown(this.crusaderCampBuildCooldownDays());
+        this.setCrusaderPatrolCooldown(this.crusaderPatrolSpawnCooldownDays());
+    }
+    else if (this.get("CrusaderCapPlus3V1") == 0)
+    {
+        // One-time legacy save top-up: immediately spawn up to +3 camps and +3 patrols under the raised stage caps.
+        for (local i = 0; i < 3; ++i)
+            this.spawnNextCrusaderCamp(fac, false);
+        local diffMult = 1.0 + ::Math.minf(0.6, this.crusaderWorldDays() / 180.0);
+        for (local p = 0; p < 3; ++p)
+            this.spawnCrusaderRoamingPatrol(fac, diffMult);
+        local nowH = this.worldHours();
+        local maxCampH = nowH + ::Math.round(this.crusaderCampBuildCooldownDays() * 24.0);
+        if (this.get("CrusaderNextCampHour") > maxCampH)
+            this.set("CrusaderNextCampHour", maxCampH);
+        local maxPatrolH = nowH + ::Math.round(this.crusaderPatrolSpawnCooldownDays() * 24.0);
+        if (this.get("CrusaderNextPatrolHour") > maxPatrolH)
+            this.set("CrusaderNextPatrolHour", maxPatrolH);
+        this.set("CrusaderCapPlus3V1", 1);
     }
 
     // Legacy save catch-up: if first crisis was already defeated, schedule the Edict shortly after loading onto the world map.

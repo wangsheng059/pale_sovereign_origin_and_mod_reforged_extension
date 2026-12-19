@@ -26,3 +26,5 @@ Pale Sovereign 2.1.2 | Permanent Undead 4-Way Linkage Art Prompts
    - sb_straining_chains
    - sb_crimson_hunt
    - sb_ancient_oath_echo
+
+6) Classical Oil-Painting Repaint Pass (all 9 2.1.2 event banners repainted referencing undead_loose_pins.jpg, living_early_indenture.jpg, ghost_frost_hearth.jpg, and soul_shackle.jpg; pure impasto oil brushwork, zero ink outlines, pure-spirit legless ghost, historical medieval armor, 1.7.12 calibrated 640x256 RGB JPG).
