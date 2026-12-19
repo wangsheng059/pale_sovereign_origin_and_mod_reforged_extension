@@ -347,7 +347,9 @@ pub(super) fn try_movement(
             }
             let rear_hill_out_of_reach = !a.is_ranged()
                 && !a.is_chief()
-                && ((b.round >= 3 && min_ed > ideal) || (b.round == 2 && engaged_allies_m >= 1 && min_ed > ideal));
+                && min_ed > ideal
+                && (b.round >= 3
+                    || (engaged_allies_m >= 1 && (b.round >= 2 || a.wait_spent != 0)));
             let cur_lw_b = if (a.perks & PERK_LONE_WOLF) != 0 {
                 if b.actor_lone_wolf_valid_pos(uid) { 18.0 } else { -18.0 }
             } else if b.tile_breaks_allied_lone_wolf(uid, a.tile) {
@@ -796,11 +798,48 @@ pub(super) fn try_movement(
                     {
                         continue;
                     }
+                    let allow_engaged_rear_stage_m = engaged_allies_m >= 1
+                        && (b.round >= 2 || a.wait_spent != 0)
+                        && min_ed > ideal
+                        && rg.best_ap[tu] <= 6
+                        && (nm < min_ed || (cur_open_ed < 99 && dst_open_ed < cur_open_ed));
                     if b.round <= 2
                         && pri_ap_m >= 6
                         && dz_tot == 0
+                        && !allow_engaged_rear_stage_m
                         && (rg.best_ap[tu] > 4 || (b.map.levels[tu] as i32) < cur_lvl)
                     {
+                        continue;
+                    }
+                }
+                // Mid/late-battle anti-dead-rear-hill guard: once allies are engaged and `rear_hill_out_of_reach` is active,
+                // a melee unit out of ZoC that cannot strike from `t` (`!can_hit_after`) must not waste AP climbing an
+                // uncontested lateral/rear `dz_tot == 0` bump (`nm >= min_ed`, no open-flank progress).
+                if rear_hill_out_of_reach
+                    && engaged_allies_m >= 1
+                    && !is_live_ranged_m
+                    && !a.is_chief()
+                    && !is_banner_or_insp_m
+                    && !standing_in_fire
+                    && my_zoc == 0
+                    && !can_hit_after
+                    && dz_tot == 0
+                    && (b.map.levels[tu] as i32) > cur_lvl
+                    && nm >= min_ed
+                    && (cur_open_ed >= 99 || dst_open_ed >= cur_open_ed)
+                {
+                    let has_unpinned_melee_near2 = foes.iter().any(|&fi_h| {
+                        let fe_h = &b.actors[fi_h];
+                        fe_h.alive()
+                            && fe_h.tile >= 0
+                            && fe_h.morale != MORALE_FLEEING
+                            && !fe_h.is_ranged()
+                            && !fe_h.is_stunned()
+                            && !fe_h.is_rooted()
+                            && zoc_count_at(b, fe_h.tile, fe_h.side) == 0
+                            && b.map.tile_dist(t, fe_h.tile) <= 2
+                    });
+                    if !has_unpinned_melee_near2 {
                         continue;
                     }
                 }
@@ -970,7 +1009,16 @@ pub(super) fn try_movement(
                     }
                     reach2_exp_pen += enemy_aoe_reach2_exposure_penalty(b, uid, t, foes);
                 }
-                let lvl_b = (b.map.levels[tu] as f32) * if rear_hill_out_of_reach && !can_hit_after && nm > ideal { 2.0 } else if rear_hill_out_of_reach { 8.0 } else { 13.0 };
+                let lvl_b = (b.map.levels[tu] as f32)
+                    * if rear_hill_out_of_reach && !can_hit_after && nm >= min_ed {
+                        0.0
+                    } else if rear_hill_out_of_reach && !can_hit_after && nm > ideal {
+                        2.0
+                    } else if rear_hill_out_of_reach {
+                        8.0
+                    } else {
+                        13.0
+                    };
                 let t_lvl_m = b.map.levels[tu] as i32;
                 let all_adj_melee_lower_m = dz_melee >= 1 && adj_lower_melee_foe && !adj_eq_or_higher_melee_foe;
                 let is_precontact_contested_crest_m = a.has_shield()

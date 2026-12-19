@@ -354,7 +354,7 @@ foreach (_k, _v in {
                 if (_info.EngagedBrothers > 0 || (_actor.getIdealRange() <= 6 && newDist > _actor.getIdealRange() + 1))
                     continue;
             }
-            if ((isShield || isReach2Terr) && _actor.getHitpointsPct() > 0.65 && !allowShieldRearHill && newDist > curDist) continue;
+            if ((isShield || isReach2Terr) && !allowShieldRearHill && (_info.EngagedBrothers > 0 || _actor.getHitpointsPct() > 0.65) && newDist > curDist) continue;
             // Don't retreat farther away from the fight just to climb an even higher ridge once we already hold high ground above enemies.
             if (!isCaster && !isRanged && maxNearbyEnemyLvl > -99 && myTile.Level >= maxNearbyEnemyLvl + 1 && newDist > curDist) continue;
             if (!navigator.findPath(myTile, dest, settings, 0)) continue;
@@ -362,6 +362,11 @@ foreach (_k, _v in {
             if (!cost.IsComplete || cost.End == null || cost.End.ID != dest.ID || cost.ActionPointsRequired > effMaxMoveAP) continue;
 
             local exp = this.evaluateTileExposure(_actor, dest, _info);
+            // Once melee is joined ahead, never waste AP climbing an uncontested rear/lateral hill that no enemy melee will approach.
+            if (!isCaster && !isRanged && !isContestedClimb && !allowShieldRearHill
+                && _info.EngagedBrothers > 0 && dest.Level > myTile.Level
+                && newDist >= curDist && exp.AdjEnemies == 0 && exp.ThreatDist2 == 0 && exp.Polearms2 == 0)
+                continue;
             local nearAny2 = exp.NearAllies2;
             if (nearAny2 == 0 && broCount > 1)
             {

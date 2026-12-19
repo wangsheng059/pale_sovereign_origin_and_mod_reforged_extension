@@ -1829,9 +1829,9 @@ pub fn eval_banner_aura_tile_rs(
             if insp_active && al.faction == a.faction && !already_inspired_by_other {
                 if qualifies_plus3_ap {
                     out.inspired_allies += 1;
-                    out.score += if !al.is_ranged() && !al.is_chief() { 7.5 } else { 6.0 };
+                    out.score += if !al.is_ranged() && !al.is_chief() { 9.0 } else { 6.5 };
                     if al.is_turn_done == 0 {
-                        out.score += 1.5;
+                        out.score += 2.0;
                     }
                 } else if al_foe_d <= 2 {
                     out.score += 3.5;

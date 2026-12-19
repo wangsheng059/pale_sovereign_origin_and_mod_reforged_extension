@@ -3268,3 +3268,197 @@ fn test_g91_hotfix_shieldman_crest_seizure_no_wait_and_dz3_supertank_ev() {
         cands3_bad
     );
 }
+
+#[test]
+fn test_g91_hotfix_greatsword_rear_hill_descent_banner_no_retreat_and_knight_no_rear_hill() {
+    // 1. 2H Greatsword (`pri_ap = 6`) starting on isolated single-tile L1 rear hill (13,15) once frontline shieldmen
+    //    have engaged ahead at (15,13)/(16,15) MUST descend into a safe dz==0 Row-2 staging tile in BOTH R1 Phase 2 (`ws=1`) and Round 2!
+    let mut gs = g91_actor(16773, 0, 13, 15);
+    gs["hasSh"] = json!(false);
+    gs["is2h"] = json!(true);
+    gs["ws"] = json!(1);
+    gs["ap"] = json!(9);
+    gs["pAp"] = json!(6);
+    gs["pMaxR"] = json!(1);
+    gs["skSlots"] = json!([
+        ["actives.overhead_strike", 6, 15, 1, 1, 0, 9, 100, 0, 85, 105]
+    ]);
+    let mut sh_eng1 = g91_actor(17087, 0, 16, 15);
+    sh_eng1["hasSh"] = json!(true);
+    sh_eng1["turnDone"] = json!(1);
+    sh_eng1["ap"] = json!(0);
+    let mut sh_eng2 = g91_actor(17088, 0, 15, 13);
+    sh_eng2["hasSh"] = json!(true);
+    sh_eng2["turnDone"] = json!(1);
+    sh_eng2["ap"] = json!(0);
+    let mut e_gs = g91_actor(18001, 1, 16, 13);
+    e_gs["hasSh"] = json!(false);
+    e_gs["is2h"] = json!(true);
+    e_gs["pAp"] = json!(6);
+    e_gs["turnDone"] = json!(1);
+    e_gs["ap"] = json!(0);
+    let mut e_ft1 = g91_actor(18002, 1, 17, 15);
+    e_ft1["hasSh"] = json!(true);
+    e_ft1["turnDone"] = json!(1);
+    e_ft1["ap"] = json!(0);
+    let mut e_ft2 = g91_actor(18003, 1, 17, 16);
+    e_ft2["hasSh"] = json!(true);
+    e_ft2["turnDone"] = json!(1);
+    e_ft2["ap"] = json!(0);
+
+    for (rnd, ws_val) in [(1, 1), (2, 0)] {
+        let mut gs_r = gs.clone();
+        gs_r["ws"] = json!(ws_val);
+        let p_gs = g91_payload(
+            vec![gs_r, sh_eng1.clone(), sh_eng2.clone(), e_gs.clone(), e_ft1.clone(), e_ft2.clone()],
+            vec![json!([13, 15, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+            rnd,
+            16773,
+            vec![16773],
+        );
+        let (st_gs, ruid_gs, _) = parse_live_public_json_with_skill_maps(&p_gs, 9710 + rnd as u64).expect("parse gs rear hill");
+        let rear_hill = tile_at(&st_gs, 13, 15);
+        let pr_gs = probe_regime_base_action(&st_gs, ruid_gs, REGIME_DEFAULT).expect("probe gs rear hill");
+        assert_ne!(
+            pr_gs.dest_tile, rear_hill,
+            "2H Greatsword on isolated rear L1 hill (13,15) with engaged allies ahead must descend in round={} ws={}; got {:?}",
+            rnd, ws_val, pr_gs
+        );
+        assert_eq!(
+            crate::hex::zoc_count_at(&st_gs, pr_gs.dest_tile, 0),
+            0,
+            "2H Greatsword descent staging tile must stay at dz==0 behind engaged frontline in round={}; got {:?}",
+            rnd, pr_gs
+        );
+        let cands_gs = generate_candidates_rs(&st_gs, ruid_gs, 32);
+        assert!(
+            cands_gs.iter().any(|c| matches!(c.kind, MOVE_ENGAGE_KIND | 16) && c.dest_tile != rear_hill),
+            "2H Greatsword must also emit explicit MOVE_ENGAGE_KIND / MOVE_FLANK_KIND off rear hill (13,15) in round={}; cands={:?}",
+            rnd, cands_gs
+        );
+    }
+
+    // 2. Bannerman (`贵族军旗官`) at (12,16) in Round 1 Phase 1 vs 2 enemy Crossbowmen@(20,15)/(20,16) + acted enemy melee@(16,13)
+    //    and rear L1 hill@(11,12) + nr>=9 tile@(11,15):
+    //    - R1 Phase 1 (`engaged_allies == 0, ws == 0`): 0 backward/premature `MOVE_COVER_KIND` or `MOVE_RETREAT_KIND`!
+    //    - R1 Phase 2 (`engaged_allies >= 1, ws == 1`): emits prio_q=91 `MOVE_COVER_KIND` stepping forward into +3 AP frontline pocket!
+    let mut ban = g91_actor(17091, 0, 12, 16);
+    ban["fac"] = json!(1);
+    ban["hasSh"] = json!(false);
+    ban["is2h"] = json!(true);
+    ban["hasBan"] = json!(true);
+    ban["inspPres"] = json!(1);
+    ban["bArm"] = json!(190);
+    ban["bArmMax"] = json!(190);
+    ban["hArm"] = json!(140);
+    ban["hArmMax"] = json!(140);
+    ban["ap"] = json!(9);
+    ban["pAp"] = json!(5);
+    ban["pMaxR"] = json!(2);
+    ban["skSlots"] = json!([
+        ["actives.impale", 5, 12, 1, 2, 10, 9, 100, 0, 30, 137],
+        ["actives.rally_the_troops", 5, 25, 0, 4, 0, 8, 100, 0, 0, 0]
+    ]);
+    let mut sh_p1_a = g91_actor(17087, 0, 13, 16);
+    sh_p1_a["fac"] = json!(1);
+    sh_p1_a["hasSh"] = json!(true);
+    let mut sh_p1_b = g91_actor(17088, 0, 13, 17);
+    sh_p1_b["fac"] = json!(1);
+    sh_p1_b["hasSh"] = json!(true);
+    let mut exb1 = g91_actor(18101, 1, 20, 15);
+    exb1["isRng"] = json!(true);
+    exb1["isXbow"] = json!(true);
+    exb1["pMaxR"] = json!(6);
+    let mut exb2 = exb1.clone();
+    exb2["id"] = json!(18102);
+    exb2["y"] = json!(16);
+    let p_ban_p1 = g91_payload(
+        vec![ban.clone(), sh_p1_a, sh_p1_b, e_gs.clone(), exb1.clone(), exb2.clone()],
+        vec![json!([11, 12, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+        1,
+        17091,
+        vec![17091, 17087, 17088],
+    );
+    let (st_bp1, ruid_bp1, _) = parse_live_public_json_with_skill_maps(&p_ban_p1, 9713).expect("parse ban R1 P1");
+    let cands_bp1 = generate_candidates_rs(&st_bp1, ruid_bp1, 32);
+    assert!(
+        !cands_bp1.iter().any(|c| matches!(c.kind, MOVE_COVER_KIND | MOVE_RETREAT_KIND)),
+        "Bannerman in R1 Phase 1 must NOT retreat backward onto (11,15) or (11,12) before frontline engages; cands={:?}",
+        cands_bp1
+    );
+    assert!(
+        cands_bp1.iter().any(|c| c.kind == 1),
+        "Bannerman in R1 Phase 1 must offer WAIT_KIND (1); cands={:?}",
+        cands_bp1
+    );
+
+    let mut ban_p2 = ban;
+    ban_p2["ws"] = json!(1);
+    let mut sh_eng1_f = sh_eng1.clone();
+    sh_eng1_f["fac"] = json!(1);
+    let mut sh_eng2_f = sh_eng2.clone();
+    sh_eng2_f["fac"] = json!(1);
+    let p_ban_p2 = g91_payload(
+        vec![ban_p2, sh_eng1_f, sh_eng2_f, e_gs.clone(), e_ft1.clone(), exb1, exb2],
+        vec![json!([11, 12, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+        1,
+        17091,
+        vec![17091],
+    );
+    let (st_bp2, ruid_bp2, _) = parse_live_public_json_with_skill_maps(&p_ban_p2, 9714).expect("parse ban R1 P2");
+    let cands_bp2 = generate_candidates_rs(&st_bp2, ruid_bp2, 32);
+    let foes_bp2: Vec<usize> = (0..st_bp2.n_actors).filter(|&i| st_bp2.actors[i].side == 1).collect();
+    let (anc_bp2, cnt_bp2, _) = crate::policy::melee_formation_anchor_tile(&st_bp2, ruid_bp2, 0);
+    let cov_pocket = cands_bp2
+        .iter()
+        .find(|c| {
+            c.kind == MOVE_COVER_KIND
+                && crate::policy::eval_banner_aura_tile_rs(&st_bp2, ruid_bp2, c.dest_tile, &foes_bp2, foes_bp2.len(), anc_bp2, cnt_bp2).inspired_allies >= 1
+        })
+        .expect("Bannerman in R1 Phase 2 must emit MOVE_COVER_KIND stepping forward into +3 AP pocket behind engaged shieldmen");
+    assert_eq!(cov_pocket.prio_q, 91, "Bannerman +3 AP pocket entry must carry prio_q=91");
+
+    // 3. Mid/late-battle Royal Knight (`皇家骑士`, 50% HP = 48/95, 240/240 heavy armor, Shield, 0-ZoC at (14,15))
+    //    with empty rear L1 hill (13,15) behind him, adjacent Shieldwall ally at (15,15), and all enemies pinned at x=16..17:
+    //    MUST emit 0 candidates onto empty rear hill (13,15) and advance toward active enemies instead!
+    let mut rk_mid = g91_actor(16772, 0, 14, 15);
+    rk_mid["hasSh"] = json!(true);
+    rk_mid["hp"] = json!(48);
+    rk_mid["hpMax"] = json!(95);
+    rk_mid["bArm"] = json!(240);
+    rk_mid["bArmMax"] = json!(260);
+    rk_mid["hArm"] = json!(240);
+    rk_mid["hArmMax"] = json!(260);
+    rk_mid["mdef"] = json!(38);
+    rk_mid["perks"] = json!(["perk.underdog", "perk.battle_forged", "perk.shield_expert"]);
+    let mut sw_ally = g91_actor(17089, 0, 15, 15);
+    sw_ally["hasSh"] = json!(true);
+    sw_ally["sw"] = json!(1);
+    let p_rk = g91_payload(
+        vec![rk_mid, sw_ally, sh_eng1, e_ft1, e_ft2],
+        vec![json!([13, 15, 1, 0, 0, 0, 0]), json!([16, 15, 1, 0, 0, 0, 0])],
+        5,
+        16772,
+        vec![16772],
+    );
+    let (st_rk, ruid_rk, _) = parse_live_public_json_with_skill_maps(&p_rk, 9715).expect("parse rk midgame rear hill");
+    let rear_hill_rk = tile_at(&st_rk, 13, 15);
+    let cands_rk = generate_candidates_rs(&st_rk, ruid_rk, 32);
+    assert!(
+        !cands_rk.iter().any(|c| c.dest_tile == rear_hill_rk),
+        "Midgame Royal Knight must emit 0 candidates onto uncontested rear L1 hill (13,15); cands={:?}",
+        cands_rk
+    );
+    let pr_rk = probe_regime_base_action(&st_rk, ruid_rk, REGIME_DEFAULT).expect("probe rk midgame");
+    assert_ne!(
+        pr_rk.dest_tile, rear_hill_rk,
+        "Midgame Royal Knight base movement must NOT climb uncontested rear hill (13,15); got {:?}",
+        pr_rk
+    );
+    let foe_t = tile_at(&st_rk, 17, 15);
+    assert!(
+        st_rk.map.tile_dist(pr_rk.dest_tile, foe_t) < st_rk.map.tile_dist(st_rk.actors[ruid_rk].tile, foe_t),
+        "Midgame Royal Knight must advance closer to active enemies instead of retreating; pr_rk={:?}",
+        pr_rk
+    );
+}
