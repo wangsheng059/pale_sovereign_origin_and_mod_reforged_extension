@@ -1914,6 +1914,43 @@ assert(holdT == null);
     F.computeSkillExpectedDamage <- origCompDmg;
     F.cheapestMeleeSkill <- origCheapest;
     F.primaryRolloutSkill <- origPri;
+
+    // 13c: Rotation rescue must NEVER call .getTile() after rot.use(dest) (C++ switchEntities unplaces both actors mid-swap)
+    resetGrid();
+    mockRound = 5;
+    local origExecTileSafe = true;
+    local rUser = makeActor(1320, 1, 10, 10);
+    local rPart = makeActor(1321, 1, 11, 10);
+    local rFoe = makeActor(2320, 2, 12, 10);
+    local rDest = getMockTile(11, 10);
+    local rOrig = getMockTile(10, 10);
+    rDest.IsOccupiedByActor = true;
+    rDest.getEntity <- @() rPart;
+    rDest.getZoneOfControlCountOtherThan <- @(f) 1;
+    rOrig.getZoneOfControlCountOtherThan <- @(f) 0;
+    local rBadTile = {
+        ID = -1, Level = 0, IsEmpty = false, IsOccupiedByActor = false,
+        getZoneOfControlCountOtherThan = function(f) { origExecTileSafe = false; throw "NATIVE_UNPLACED_TILE_CRASH"; }
+    };
+    local rotSk = makeSkill("actives.rotation", 3, 20, 1, false, false);
+    rotSk.getDelay <- @() 0;
+    rotSk.use <- function(t) {
+        rUser.placed <- false; rPart.placed <- false;
+        rUser.getTile <- @() rBadTile;
+        rPart.getTile <- @() rBadTile;
+        rUser.ap -= 3;
+        return true;
+    };
+    rUser.getTile <- @() rOrig;
+    rPart.getTile <- @() rDest;
+    front.m.Mode = "rotate_rescue";
+    front.m.Skill = rotSk;
+    front.m.TargetTile = rDest;
+    front.m.PlanBExecTrack = null;
+    front._onExecuteInner(rUser);
+    assert(origExecTileSafe == true);
+    assert(rPart.flags.has("bgp_rot_rescued_round") && rPart.flags.getAsInt("bgp_rot_rescued_round") == mockRound);
+    assert(!rUser.flags.has("bgp_rot_rescued_round"));
 })();
 
 print("PASS: Gen 91 Step 0.1 + Step 2 + Part 10-13 Block 0 + Noble Mirror Hotfix Squirrel suite\n");

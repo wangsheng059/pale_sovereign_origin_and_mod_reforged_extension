@@ -278,9 +278,22 @@ F.frontlineOnExecuteInner <- function( _entity )
                 local partnerEntR = (dest.IsOccupiedByActor && dest.getEntity() != null && !::MSU.isNull(dest.getEntity()))
                     ? dest.getEntity() : null;
                 local partnerRotId = partnerEntR != null ? partnerEntR.getID() : -1;
-                local myPreZocR = 0, partnerPreZocR = 0;
-                try { myPreZocR = _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions()); } catch (eRZ1) {}
-                try { if (partnerEntR != null) partnerPreZocR = dest.getZoneOfControlCountOtherThan(partnerEntR.getAlliedFactions()); } catch (eRZ2) {}
+                // Compute all pre/post ZoC counts BEFORE rot.use(dest): C++ switchEntities temporarily unplaces
+                // both entities during the async swap animation, so calling .getTile() right after crashes natively!
+                local origTileR = null;
+                try { if (_entity.isPlacedOnMap()) origTileR = _entity.getTile(); } catch (eRZ0) {}
+                local myPreZocR = 0, myPostZocR = 0, partnerPreZocR = 0, partnerPostZocR = 0;
+                try {
+                    if (origTileR != null) myPreZocR = origTileR.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                    myPostZocR = dest.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
+                } catch (eRZ1) {}
+                try {
+                    if (partnerEntR != null)
+                    {
+                        partnerPreZocR = dest.getZoneOfControlCountOtherThan(partnerEntR.getAlliedFactions());
+                        if (origTileR != null) partnerPostZocR = origTileR.getZoneOfControlCountOtherThan(partnerEntR.getAlliedFactions());
+                    }
+                } catch (eRZ2) {}
                 local usedR = rot.use(dest);
                 local spentR = (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive())
                     && (_entity.getActionPoints() < preApR || _entity.getFatigue() > preFatR);
@@ -290,14 +303,12 @@ F.frontlineOnExecuteInner <- function( _entity )
                     if (partnerRotId >= 0) this.m.LastRotPartnerID = partnerRotId;
                     try {
                         if (partnerEntR != null && !::MSU.isNull(partnerEntR) && partnerEntR.isAlive()
-                            && partnerPreZocR >= 1
-                            && partnerEntR.getTile().getZoneOfControlCountOtherThan(partnerEntR.getAlliedFactions()) == 0)
+                            && partnerPreZocR >= 1 && partnerPostZocR == 0)
                             partnerEntR.getFlags().set("bgp_rot_rescued_round", ::Time.getRound());
                     } catch (eRR1) {}
                     try {
                         if (_entity != null && !::MSU.isNull(_entity) && _entity.isAlive()
-                            && myPreZocR >= 1
-                            && _entity.getTile().getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) == 0)
+                            && myPreZocR >= 1 && myPostZocR == 0)
                             _entity.getFlags().set("bgp_rot_rescued_round", ::Time.getRound());
                     } catch (eRR2) {}
                     if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;

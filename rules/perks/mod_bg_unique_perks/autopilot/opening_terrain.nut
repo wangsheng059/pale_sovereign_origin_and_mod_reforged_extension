@@ -210,7 +210,7 @@ foreach (_k, _v in {
             if (_actor.getSkills().hasSkill("effects.uc_deathless")) return pass;
         } catch (eUD) {}
         local myTile = null;
-        try { myTile = _actor.getTile(); } catch (eMT) { myTile = null; }
+        try { if (_actor.isPlacedOnMap()) myTile = _actor.getTile(); } catch (eMT) { myTile = null; }
         local curLvl = myTile != null ? myTile.Level : _destTile.Level;
         local dstLvl = _destTile.Level;
         local sks = _actor.getSkills();
@@ -269,7 +269,7 @@ foreach (_k, _v in {
                 try { minR = priSk.getMinRange(); maxR = priSk.getMaxRange(); } catch (eRng) {}
                 foreach (fe in _info.Enemies)
                 {
-                    if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+                    if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || !fe.isPlacedOnMap() || fe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                     local ft = fe.getTile();
                     if (ft == null) continue;
                     local dF = _destTile.getDistanceTo(ft);
@@ -374,7 +374,7 @@ foreach (_k, _v in {
         local nActiveFoes = 0;
         foreach (fe in _info.Enemies)
         {
-            if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying()
+            if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying() || !fe.isPlacedOnMap()
                 || fe.getMoraleState() == ::Const.MoraleState.Fleeing)
                 continue;
             ++nActiveFoes;
@@ -523,7 +523,7 @@ foreach (_k, _v in {
         } catch (eRW) {}
 
         local myT = null;
-        try { myT = _actor.getTile(); } catch (eMTW) { myT = null; }
+        try { if (_actor.isPlacedOnMap()) myT = _actor.getTile(); } catch (eMTW) { myT = null; }
         local myZoc = myT != null ? myT.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) : 0;
 
         // Evaluate expected incoming contact hazard (incorporating enemy hit chance & live MDef) instead of rigid HP/armor cutoffs!
@@ -535,7 +535,7 @@ foreach (_k, _v in {
             try { myMDef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMDW) {}
             foreach (fe in _info.Enemies)
             {
-                if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying()
+                if (fe == null || ::MSU.isNull(fe) || !fe.isAlive() || fe.isDying() || !fe.isPlacedOnMap()
                     || fe.getMoraleState() == ::Const.MoraleState.Fleeing
                     || fe.isArmedWithRangedWeapon() || fe.getCurrentProperties().IsStunned || fe.isDisarmed())
                     continue;
