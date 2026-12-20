@@ -115,6 +115,17 @@ if (!("Hollenhund" in C.TypeList) && ("RF_Hollenhund" in ::Const.EntityType) && 
 	local originalResolve = C.resolveTameType;
 	C.resolveTameType = function( _entity )
 	{
+		if (_entity != null)
+		{
+			try
+			{
+				if (_entity.isAlive() && _entity.getType() == ::Const.EntityType.Direwolf
+					&& _entity.getFlags() != null && _entity.getFlags().has("isChampionDirewolf"))
+					return ::Const.Companions.TypeList.DirewolfFrenzied;
+			}
+			catch (e) {}
+		}
+
 		local ret = originalResolve.call(this, _entity);
 
 		if (ret == null && _entity != null)

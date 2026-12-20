@@ -65,7 +65,8 @@
 });
 
 // 配件兄弟的宠物库和特质表定义在 scripts/companions 下，要等全部脚本加载完才存在。
-::AC_PH_Compat.HooksMod.queue([">mod_AC", ">mod_pandoras_hobby"], function()
+::AC_PH_Compat.HooksMod.queue([">mod_AC", ">mod_pandoras_hobby", ">mod_reforged"], function()
 {
 	::include("mod_ac_ph_compat/library");
+	::include("mod_ac_ph_compat/beast_champion_cap");
 }, ::Hooks.QueueBucket.AfterHooks);
