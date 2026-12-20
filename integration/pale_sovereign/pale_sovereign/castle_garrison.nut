@@ -18,6 +18,61 @@ S.CastleTierCaps <- {
     [4] = { T3 = 99, T4 = 3, T5 = 1 }
 };
 
+// True Champion (crown icon + racial.champion) promotion rules per level:
+// Lv 1: 0% | Lv 2: T3 12% (max 1, ~23%/squad) | Lv 3: T4 18%, T3 10% (max 1, ~51%/squad) |
+// Lv 4: sole T5 100% guaranteed Champion + T4 18%, T3 10% (max 1 extra, ~67%/squad).
+S.CastleChampionRules <- {
+    [1] = { T5Chance = 0,   T4Chance = 0,  T3Chance = 0,  MaxNonT5 = 0 },
+    [2] = { T5Chance = 0,   T4Chance = 0,  T3Chance = 12, MaxNonT5 = 1 },
+    [3] = { T5Chance = 0,   T4Chance = 18, T3Chance = 10, MaxNonT5 = 1 },
+    [4] = { T5Chance = 100, T4Chance = 18, T3Chance = 10, MaxNonT5 = 1 }
+};
+
+S.ChampionBiomeNames <- {
+    desert = ["哈赫特", "阿蒙霍特", "塞提斯", "门卡拉", "纳尔迈", "卡赫摩斯"],
+    snow = ["哈拉尔", "乌尔夫", "斯格尔德", "伊瓦尔", "奥姆", "格里姆"],
+    heartland = ["卡修斯", "瓦莱里乌斯", "奥勒留", "塞维鲁", "提比略", "马库斯"]
+};
+
+S.ChampionMonsterNames <- {
+    LesserFleshGolem = ["碎骨巨骸", "缝合灾兽", "血肉苦力王"],
+    GreaterFleshGolem = ["深渊巨傀", "血肉暴君", "百骸巨像"],
+    RF_Hollenhund = ["冥渊头狼", "噬魂魔獒", "灰烬猎犬"]
+};
+
+S.ChampionUnitTitles <- {
+    PalePharaohMummy = "不朽法老",
+    PaleMummyGuard = "陵墓圣卫",
+    RF_SkeletonLegatus = "不朽军团长",
+    RF_SkeletonCenturion = "铁冠百夫长",
+    RF_SkeletonHeavyElite = "金甲禁卫",
+    SkeletonHeavy = "古帝铁卫",
+    SkeletonHeavyPolearm = "古帝戟卫",
+    RF_SkeletonDecanus = "苍白十夫长",
+    SkeletonPriest = "死寂大祭司",
+    RR_SkeletonChief = "焦骨督军",
+    RR_SkeletonAsh = "灰烬神射",
+    RR_SkeletonExecutioner = "断头行刑官",
+    RR_SkeletonWarrior = "焦骨剑卫",
+    RR_SkeletonSkullWarrior = "焦骨颅卫",
+    RR_SkeletonBerserker = "狂骨屠夫",
+    RR_SkeletonArcher = "冥火猎手",
+    RF_DraugrHero = "霜冢古王",
+    RF_DraugrHuskarl = "寒铁亲卫",
+    RF_DraugrShaman = "凛冬骨巫",
+    RF_DraugrWarrior = "冻土狂魂",
+    RF_Banshee = "恸哭怨主",
+    Ghost = "噬魂幽影",
+    RF_VampireLord = "血月亲王",
+    RF_ZombieHero = "荒冢死骑",
+    ZombieKnight = "腐铁骑士",
+    RF_ZombieOrcWarrior = "腐骨战狂",
+    ZombieTreasureHunter = "古墓夺宝王",
+    LesserFleshGolem = "血肉恶兽",
+    GreaterFleshGolem = "百骸巨神",
+    RF_Hollenhund = "冥焰魔犬"
+};
+
 S.MummyGuardTitles <- [
     "陵墓卫士", "裹布守卫", "古墓禁兵", "防腐侍卫"
 ];
@@ -287,7 +342,8 @@ S.makeTierSlots <- function( _counts, _biome, _oathValue )
                 Tier = t,
                 Key = this.pickPoolUnit(_biome, t, _oathValue, i),
                 Role = "",
-                RelicBuff = false
+                RelicBuff = false,
+                IsChampion = false
             });
             ++seq;
         }
@@ -346,7 +402,8 @@ S.buildConquestGarrisonSlots <- function( _town, _levelOverride = -1, _daysOverr
     }
 
     local slots = this.makeTierSlots(counts, biome, oathVal);
-    return this.enforceTierCaps(slots, level, false, biome, oathVal);
+    slots = this.enforceTierCaps(slots, level, false, biome, oathVal);
+    return this.rollSlotChampions(slots, level);
 };
 
 // Build Stronghold Undead Citadel slots (Tier 1..4 + same-tier building/relic swaps).
@@ -479,10 +536,87 @@ S.buildCastleUndeadSlots <- function( _castle, _role = "guard" )
                 item.Key = "SkeletonHeavy";
             trimmed.push(item);
         }
-        return this.enforceTierCaps(trimmed, ::Math.min(tier, 3), false, biome, oathVal);
+        local caravanLevel = ::Math.min(tier, 3);
+        trimmed = this.enforceTierCaps(trimmed, caravanLevel, false, biome, oathVal);
+        return this.rollSlotChampions(trimmed, caravanLevel);
     }
 
-    return slots;
+    return this.rollSlotChampions(slots, tier);
+};
+
+S.rollSlotChampions <- function( _slots, _level )
+{
+    local lv = ::Math.max(1, ::Math.min(4, _level));
+    local rule = this.CastleChampionRules[lv];
+    local nonT5Champs = 0;
+
+    foreach (slot in _slots)
+    {
+        slot.IsChampion <- false;
+        if (slot.Tier == 5)
+        {
+            if (rule.T5Chance >= 100 || (rule.T5Chance > 0 && ::Math.rand(1, 100) <= rule.T5Chance))
+                slot.IsChampion <- true;
+        }
+        else if (slot.Tier == 4 && nonT5Champs < rule.MaxNonT5)
+        {
+            if (rule.T4Chance > 0 && ::Math.rand(1, 100) <= rule.T4Chance)
+            {
+                slot.IsChampion <- true;
+                ++nonT5Champs;
+            }
+        }
+        else if (slot.Tier == 3 && nonT5Champs < rule.MaxNonT5)
+        {
+            if (rule.T3Chance > 0 && ::Math.rand(1, 100) <= rule.T3Chance)
+            {
+                slot.IsChampion <- true;
+                ++nonT5Champs;
+            }
+        }
+    }
+    return _slots;
+};
+
+S.rollUndeadChampionName <- function( _unitKey, _biome = "heartland", _presetName = "" )
+{
+    if (typeof _presetName == "string" && _presetName != "")
+        return _presetName;
+    if (_unitKey in this.ChampionMonsterNames)
+    {
+        local mPool = this.ChampionMonsterNames[_unitKey];
+        local mBase = mPool[::Math.rand(0, mPool.len() - 1)];
+        local mTitle = (_unitKey in this.ChampionUnitTitles) ? this.ChampionUnitTitles[_unitKey] : "冥渊统领";
+        return mBase + "·" + mTitle;
+    }
+    local bKey = (_biome in this.ChampionBiomeNames) ? _biome : "heartland";
+    local nPool = this.ChampionBiomeNames[bKey];
+    local baseName = nPool[::Math.rand(0, nPool.len() - 1)];
+    local title = (_unitKey in this.ChampionUnitTitles) ? this.ChampionUnitTitles[_unitKey] : "苍白冠军";
+    return baseName + "·" + title;
+};
+
+S.finalizeChampionTroop <- function( _troop, _unitKey, _biome = "heartland", _presetName = "" )
+{
+    if (_troop == null)
+        return;
+    _troop.Variant <- 1;
+    _troop.PaleChampion <- true;
+    _troop.Name <- this.rollUndeadChampionName(_unitKey, _biome, _presetName);
+    local baseStr = ("Strength" in _troop) ? _troop.Strength : (("Cost" in _troop) ? _troop.Cost : 30);
+    _troop.Strength <- ::Math.max(baseStr, ::Math.round(baseStr * 1.35));
+
+    // Ensure valid EntityIcon index so world_entity.getTroopComposition() never indexes out of bounds.
+    try
+    {
+        if ("EntityIcon" in ::Const)
+        {
+            local validId = ("ID" in _troop) && typeof _troop.ID == "integer" && _troop.ID >= 0 && _troop.ID < ::Const.EntityIcon.len();
+            if (!validId && "EntityType" in ::Const && "SkeletonHeavy" in ::Const.EntityType)
+                _troop.ID <- ::Const.EntityType.SkeletonHeavy;
+        }
+    }
+    catch (e) {}
 };
 
 // Safely materialize a World.Spawn.Troops template with fallback guarantees.
@@ -569,13 +703,21 @@ S.populateCastleUndeadParty <- function( _party, _castle, _targetStrength, _role
         _party.m.Troops.push(k);
 
     local slots = this.buildCastleUndeadSlots(_castle, _role);
+    local biome = this.settlementBiome(_castle);
     local natural = 0;
     foreach (slot in slots)
     {
         local cost = this.CastleTierCosts[slot.Tier];
-        local troop = this.makeUndeadTroop(slot.Key, cost, ("RelicBuff" in slot) && slot.RelicBuff);
-        natural += cost;
+        local relicBuff = ("RelicBuff" in slot) && slot.RelicBuff;
+        local troop = this.makeUndeadTroop(slot.Key, cost, relicBuff);
         ::Const.World.Common.addTroop(_party, { Type = troop }, false);
+        local pushed = _party.m.Troops[_party.m.Troops.len() - 1];
+        if (("IsChampion" in slot) && slot.IsChampion)
+        {
+            local preset = (relicBuff && slot.Key == "PalePharaohMummy") ? this.CastleRelicMummyTitle : "";
+            this.finalizeChampionTroop(pushed, slot.Key, biome, preset);
+        }
+        natural += ("Strength" in pushed) ? pushed.Strength : cost;
     }
 
     // Align worldmap Strength with targetStrength without bloating tactical headcount.
@@ -599,11 +741,14 @@ S.populateCastleUndeadParty <- function( _party, _castle, _targetStrength, _role
 // Append Conquest Undead City garrison (+ optional Scourge T5 Overlord) to ConquestSiege.
 S.appendConquestGarrisonToCombat <- function( _properties, _town )
 {
+    local biome = this.settlementBiome(_town);
     local slots = this.buildConquestGarrisonSlots(_town);
     foreach (slot in slots)
     {
         local cost = this.CastleTierCosts[slot.Tier];
         local soldier = this.makeUndeadTroop(slot.Key, cost, false);
+        if (("IsChampion" in slot) && slot.IsChampion)
+            this.finalizeChampionTroop(soldier, slot.Key, biome, "");
         soldier.Faction <- ::Const.Faction.PlayerAnimals;
         _properties.Entities.push(soldier);
     }
@@ -611,13 +756,13 @@ S.appendConquestGarrisonToCombat <- function( _properties, _town )
     local flags = _town.getFlags();
     if (this.oath() == this.Oath.Scourge && flags.get("PaleOverlord") == true && flags.get("PaleGarrisonHungry") != true)
     {
-        local biome = this.settlementBiome(_town);
         local lordKey = biome == "desert" ? "PalePharaohMummy" : (biome == "snow" ? "RF_DraugrHero" : "RF_SkeletonLegatus");
         local lord = this.makeUndeadTroop(lordKey, this.CastleTierCosts[5], false);
-        lord.Faction <- ::Const.Faction.PlayerAnimals;
         local lordName = flags.get("PaleOverlordName");
-        if (typeof lordName == "string" && lordName != "")
-            lord.Name <- lordName;
+        local presetName = (typeof lordName == "string" && lordName != "") ? lordName : "";
+        // Level 4 Undead City sole T5 Overlord is always a true Champion.
+        this.finalizeChampionTroop(lord, lordKey, biome, presetName);
+        lord.Faction <- ::Const.Faction.PlayerAnimals;
         _properties.Entities.push(lord);
     }
 };
@@ -706,7 +851,7 @@ S.replaceArmorSafely <- function( _entity, _slot, _scriptPath )
 };
 
 // Apply tiered Black Pyramid Mummy appearance, nerfed balanced stats, and skills.
-S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false )
+S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false, _isChamp = false )
 {
     if (_entity == null || ::MSU.isNull(_entity))
         return;
@@ -763,17 +908,22 @@ S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false )
 
     if (_isPharaoh)
     {
-        b.Hitpoints = 275;
-        b.MeleeSkill = 84 + (_relicBuff ? 5 : 0);
-        b.MeleeDefense = 24 + (_relicBuff ? 5 : 0);
-        b.RangedDefense = 20;
-        b.DamageDirectMult = 1.15;
+        // Account for racial.champion (+35% HP, +15% MS, +25-56% MD, +15% DMG) when _isChamp is active
+        // so Champion Pharaoh lands around ~345 HP / 87-93 MS / 31-39 MD instead of double-dipping.
+        b.Hitpoints = _isChamp ? 205 : 275;
+        b.MeleeSkill = (_isChamp ? 76 : 84) + (_relicBuff ? 5 : 0);
+        b.MeleeDefense = (_isChamp ? 20 : 24) + (_relicBuff ? 5 : 0);
+        b.RangedDefense = _isChamp ? 16 : 20;
+        b.DamageDirectMult = _isChamp ? 1.10 : 1.15;
         b.Initiative = 70;
         if (_relicBuff)
             _entity.setName(this.CastleRelicMummyTitle);
         else if (_entity.getName() == "" || _entity.getName() == "Vampire" || _entity.getName() == "吸血鬼")
             _entity.setName("法老木乃伊统领");
-        this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, "scripts/items/weapons/ancient/crypt_cleaver");
+        local pharaohWeapon = _isChamp ? "scripts/items/weapons/named/named_khopesh" : "scripts/items/weapons/ancient/crypt_cleaver";
+        this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, pharaohWeapon);
+        if (_entity.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand) == null)
+            this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, "scripts/items/weapons/ancient/crypt_cleaver");
         this.replaceArmorSafely(_entity, ::Const.ItemSlot.Body, "scripts/items/armor/ancient/ancient_plated_scale_hauberk");
         this.replaceArmorSafely(_entity, ::Const.ItemSlot.Head, "scripts/items/helmets/ancient/ancient_honorguard_helmet");
     }
@@ -787,7 +937,10 @@ S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false )
         b.Initiative = 65;
         if (_entity.getName() == "" || _entity.getName() == "Vampire" || _entity.getName() == "吸血鬼")
             _entity.setName("古墓木乃伊卫士");
-        this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, "scripts/items/weapons/ancient/ancient_sword");
+        local guardWeapon = _isChamp ? "scripts/items/weapons/named/named_khopesh" : "scripts/items/weapons/ancient/ancient_sword";
+        this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, guardWeapon);
+        if (_entity.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand) == null)
+            this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, "scripts/items/weapons/ancient/ancient_sword");
         this.replaceArmorSafely(_entity, ::Const.ItemSlot.Body, "scripts/items/armor/ancient/ancient_scale_harness");
         this.replaceArmorSafely(_entity, ::Const.ItemSlot.Head, "scripts/items/helmets/ancient/ancient_legionary_helmet");
     }
@@ -933,16 +1086,51 @@ S.postSpawnPaleAllies <- function()
                 profile = "ash_ally";
         }
 
+        local isChamp = (wt != null && ((("PaleChampion" in wt) && wt.PaleChampion == true) || (("Variant" in wt) && wt.Variant > 0)))
+            || (("IsMiniboss" in entity.m) && entity.m.IsMiniboss == true);
+        local wasFullHp = true;
+        try { wasFullHp = entity.getHitpointsPct() >= 0.99; } catch (e) { wasFullHp = true; }
+
         entity.getFlags().set("PaleRaised", true);
 
         if (profile == "mummy_guard")
-            this.applyPaleMummyProfile(entity, false, false);
+            this.applyPaleMummyProfile(entity, false, false, isChamp);
         else if (profile == "pharaoh_mummy")
-            this.applyPaleMummyProfile(entity, true, relicBuff);
+            this.applyPaleMummyProfile(entity, true, relicBuff, isChamp);
         else if (profile == "ash_ally")
             this.applyAshAllyProfile(entity);
-        else
-            this.lockAllyLoot(entity);
+
+        if (isChamp)
+        {
+            entity.m.IsMiniboss = true;
+            entity.m.IsGeneratingKillName = false;
+            try
+            {
+                if (!entity.getSkills().hasSkill("racial.champion"))
+                    entity.getSkills().add(::new("scripts/skills/racial/champion_racial"));
+            }
+            catch (e) {}
+            try
+            {
+                if (entity.hasSprite("miniboss"))
+                {
+                    entity.getSprite("miniboss").setBrush("bust_miniboss");
+                    entity.getSprite("miniboss").Visible = true;
+                }
+            }
+            catch (e) {}
+            if (wt != null && ("Name" in wt) && typeof wt.Name == "string" && wt.Name != "" && !relicBuff)
+                entity.setName(wt.Name);
+            try
+            {
+                entity.getSkills().update();
+                if (wasFullHp)
+                    entity.setHitpoints(entity.getHitpointsMax());
+            }
+            catch (e) {}
+        }
+
+        this.lockAllyLoot(entity);
     }
 };
 
@@ -1443,6 +1631,20 @@ S.Mod.hook("scripts/skills/actives/miasma_skill", function(q)
     };
 });
 
+// Prevent allied Black Pyramid Mummies from dropping boss rings, gold ingots, or mummy_card on death.
+S.Mod.hook("scripts/entity/tactical/enemies/black_pyramid_mummy", function(q)
+{
+    q.onDeath = @(__original) function( _killer, _skill, _tile, _fatalityType )
+    {
+        if (this.isAlliedWithPlayer() || this.getFlags().get("PaleRaised") == true)
+        {
+            this.vampire.onDeath(_killer, _skill, _tile, _fatalityType);
+            return;
+        }
+        return __original(_killer, _skill, _tile, _fatalityType);
+    };
+});
+
 // Stronghold siege combat: Mausoleum coffin substitution + unlock manual control of undead allies.
 S.Mod.hook("scripts/states/world_state", function(q)
 {
@@ -1903,12 +2105,19 @@ S.buildPatrolCommandScreen <- function( _screen, _event )
             local castle = this.findPartyHomeCastle(p);
             local cName = castle != null ? castle.getName() : "亡灵古堡";
             local tCount = p.getTroops().len();
+            local champNames = [];
+            foreach (tr in p.getTroops())
+            {
+                if (("Variant" in tr) && tr.Variant > 0 && ("Name" in tr) && tr.Name != "")
+                    champNames.push("★" + tr.Name);
+            }
+            local champTag = champNames.len() > 0 ? ("｜冠军：" + champNames.reduce(@(a, b) a + "、" + b)) : "";
             local stateStr = p.getFlags().get("PalePatrolFollowing") == true
                 ? "随军出征中（每日 1 尸骸 + 300 克朗）"
                 : (p.getFlags().get("Stronghold_Mercenaries") == true
                     ? "冥卫团奉诏随军中"
                     : (p.getFlags().get("PaleReturning") == true ? "返回" + cName + "归建中" : "沿道巡视领地中"));
-            lines.push("· 【" + p.getName() + "】（所属：" + cName + "｜兵力：" + tCount + " 具亡灵｜状态：" + stateStr + "）");
+            lines.push("· 【" + p.getName() + "】（所属：" + cName + "｜兵力：" + tCount + " 具亡灵" + champTag + "｜状态：" + stateStr + "）");
         }
     }
 
