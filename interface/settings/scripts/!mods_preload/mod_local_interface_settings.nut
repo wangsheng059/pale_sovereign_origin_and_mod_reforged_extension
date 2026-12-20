@@ -168,3 +168,117 @@
 	}
 	catch (e) {}
 }, ::Hooks.QueueBucket.AfterHooks);
+
+// Fix Nested Tooltips empty popups for:
+// 1) skills living outside scripts/skills/ (e.g. Accessories Companions quirks/actives under scripts/companions/);
+// 2) late-registered perks missing from ::MSU.NestedTooltips.PerkIDByFilename (e.g. Black Pyramid perks);
+// 3) dynamic-ID skills (e.g. pale_pet_trait, pale_tier_passive) that pass exact skillId alongside entityId.
+::LocalInterface.HooksMod.queue([">mod_msu", ">mod_nested_tooltips"], function()
+{
+	::LocalInterface.HooksMod.hook("scripts/ui/screens/tooltip/tooltip_events", function(q)
+	{
+		q.general_querySkillNestedTooltipData = @(__original) function( _data )
+		{
+			local entityId = ("entityId" in _data) ? _data.entityId : null;
+			local skillIdOverride = ("skillId" in _data) ? _data.skillId : null;
+			if (entityId != null && skillIdOverride != null && skillIdOverride != "")
+			{
+				local entity = null;
+				try { entity = ::Tactical.getEntityByID(entityId); } catch (e1) { entity = null; }
+				if (entity != null)
+				{
+					local liveSkill = entity.getSkills().getSkillByID(skillIdOverride);
+					if (liveSkill != null)
+						return liveSkill.__MSU_getNestedTooltipSafe();
+				}
+			}
+			if (entityId != null && ("filename" in _data) && !(_data.filename in ::MSU.NestedTooltips.SkillObjectsByFilename))
+			{
+				local entity = null;
+				try { entity = ::Tactical.getEntityByID(entityId); } catch (e2) { entity = null; }
+				if (entity != null)
+				{
+					foreach (sk in entity.getSkills().m.Skills)
+					{
+						if (sk != null && sk.ClassName == _data.filename)
+							return sk.__MSU_getNestedTooltipSafe();
+					}
+				}
+			}
+			return __original(_data);
+		};
+	});
+}, ::Hooks.QueueBucket.VeryLate);
+
+::LocalInterface.syncNestedTooltipMaps <- function()
+{
+	if (!("NestedTooltips" in ::MSU))
+		return;
+
+	local skillTable = ::MSU.NestedTooltips.SkillObjectsByFilename;
+	local addedSkills = 0;
+	foreach (dir in [
+		"scripts/companions/onequip",
+		"scripts/companions/player",
+		"scripts/companions/quirks",
+		"scripts/companions/skills"
+	])
+	{
+		try
+		{
+			foreach (path in ::IO.enumerateFiles(dir))
+			{
+				local arr = split(path, "/");
+				local filename = arr.pop();
+				while (filename in skillTable)
+				{
+					if (skillTable[filename] == path)
+						break;
+					if (arr.len() == 0)
+						break;
+					filename = arr.pop() + "/" + filename;
+				}
+				if (!(filename in skillTable))
+				{
+					skillTable[filename] <- path;
+					++addedSkills;
+				}
+			}
+		}
+		catch (eDir) {}
+	}
+
+	local addedPerks = 0;
+	try
+	{
+		if ("Perks" in ::Const && "LookupMap" in ::Const.Perks)
+		{
+			local perkMap = ::MSU.NestedTooltips.PerkIDByFilename;
+			foreach (k, perk in ::Const.Perks.LookupMap)
+			{
+				if (perk == null || !("Script" in perk) || perk.Script == null || perk.Script == "")
+					continue;
+				local filename = split(perk.Script, "/").top();
+				if (!(filename in perkMap))
+				{
+					perkMap[filename] <- perk.ID;
+					++addedPerks;
+				}
+			}
+		}
+	}
+	catch (ePerk) {}
+
+	if (addedSkills > 0 || addedPerks > 0)
+		::logInfo("mod_local_interface: registered " + addedSkills + " extra nested skills and " + addedPerks + " late perks.");
+};
+
+::LocalInterface.HooksMod.queue([">mod_msu", ">mod_nested_tooltips"], function()
+{
+	::LocalInterface.syncNestedTooltipMaps();
+}, ::Hooks.QueueBucket.AfterHooks);
+
+::LocalInterface.HooksMod.queue([">mod_msu", ">mod_nested_tooltips"], function()
+{
+	::LocalInterface.syncNestedTooltipMaps();
+}, ::Hooks.QueueBucket.FirstWorldInit);

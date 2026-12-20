@@ -1128,7 +1128,12 @@ local bgpHeal = ::BGP.heal;
 S.isUndeadCamp <- function( _location )
 {
     local faction = ::World.FactionManager.getFaction(_location.getFaction());
-    return faction != null && [::Const.FactionType.Undead, ::Const.FactionType.Zombies].find(faction.getType()) != null;
+    if (faction == null)
+        return false;
+    local ft = faction.getType();
+    if (ft == ::Const.FactionType.Undead || ft == ::Const.FactionType.Zombies)
+        return true;
+    return ("RF_Draugr" in ::Const.FactionType) && ft == ::Const.FactionType.RF_Draugr;
 };
 
 // 亡灵营地的征召子页（在登记地点附近，每处一次）

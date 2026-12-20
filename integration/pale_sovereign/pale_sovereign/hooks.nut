@@ -534,6 +534,14 @@ mod.hook("scripts/states/world_state", function(q)
         local result = __original();
         if (S.isActive())
         {
+            try
+            {
+                S.registerVictorySite();
+            }
+            catch (e)
+            {
+                ::logError("[PaleSovereign] onCombatFinished registerVictorySite failed: " + e);
+            }
             if (S.get("FightingPet") != 0 && S.mainPet() == null)
                 S.set("LostChampion", 1);
             S.set("FightingPet", 0);
@@ -646,8 +654,12 @@ mod.hook("scripts/entity/world/locations/battlefield_location", function(q)
     q.onSpawned = @(__original) function()
     {
         __original();
-        if (S.Battle != null && ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1)
+        if (S.Battle != null && !("SiteRegistered" in S.Battle && S.Battle.SiteRegistered)
+            && ::World.Statistics.getFlags().getAsInt("LastCombatResult") == 1)
+        {
             S.registerSite(this.getTile(), 2, this.getName(), S.Battle.Uncollected, true);
+            S.Battle.SiteRegistered <- true;
+        }
     };
 });
 

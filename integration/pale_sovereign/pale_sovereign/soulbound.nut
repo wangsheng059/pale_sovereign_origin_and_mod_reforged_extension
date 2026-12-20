@@ -650,13 +650,14 @@ S.soulboundPanel <- function( _screen )
 // ---------------------------------------------------------------------------
 // 缚魂镣铐
 // ---------------------------------------------------------------------------
-// 固定 1 条缚魂锁链，另从下面六种里任选一种
+// 固定 1 条缚魂锁链，另从下面七种里任选一种
 S.ShackleMaterials <- [
     { ID = "misc.golden_chalice", Name = "黄金餐杯", Count = 1 },
     { ID = "misc.ancient_gold_coins", Name = "古代金币", Count = 1 },
     { ID = "misc.jeweled_crown", Name = "宝石王冠", Count = 1 },
     { ID = "misc.gemstones", Name = "宝石", Count = 1 },
     { ID = "misc.lindwurm_hoard", Name = "蠕龙珍宝", Count = 1 },
+    { ID = "misc.goblin_rank_insignia", Name = "金质军阶徽章", Count = 2 },
     { ID = "misc.signet_ring", Name = "纹章戒指", Count = 3 }
 ];
 
@@ -691,7 +692,7 @@ S.forgeShackle <- function( _material )
 
 S.shacklePanel <- function( _screen )
 {
-    _screen.Text = "打造缚魂镣铐需要 1 条缚魂锁链，另加下列材料中的一种：黄金餐杯、古代金币、宝石王冠、宝石、蠕龙珍宝各 1 件，或纹章戒指 3 枚。\n\n缚魂锁链　" + this.countItems("misc.pale_chain");
+    _screen.Text = "打造缚魂镣铐需要 1 条缚魂锁链，另加下列材料中的一种：黄金餐杯、古代金币、宝石王冠、宝石、蠕龙珍宝各 1 件，金质军阶徽章 2 枚，或纹章戒指 3 枚。\n\n缚魂锁链　" + this.countItems("misc.pale_chain");
     if (this.canForgeShackle())
     {
         foreach (mat in this.shackleMaterialsAvailable())

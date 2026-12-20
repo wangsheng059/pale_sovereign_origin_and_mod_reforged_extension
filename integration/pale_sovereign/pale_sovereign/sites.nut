@@ -28,7 +28,10 @@ S.isAncientSite <- function( _location )
     local name = ::IO.scriptFilenameByHash(_location.ClassNameHash);
     return name != null && (name.find("ancient_") != null || name.find("undead_graveyard") != null
         || name.find("undead_crypt") != null || name.find("undead_ruin") != null || name.find("undead_tomb") != null
-        || name.find("undead_necromancers_lair") != null || name.find("rf_draugr_barrows") != null
+        || name.find("undead_necromancers_lair") != null || name.find("undead_buried_castle") != null
+        || name.find("undead_hideout") != null || name.find("undead_mass_grave") != null
+        || name.find("undead_necropolis") != null || name.find("undead_vampire_coven") != null
+        || name.find("rf_draugr_barrows") != null
         || name.find("rf_draugr_crypt") != null || name.find("rf_draugr_fane") != null);
 };
 
@@ -180,6 +183,39 @@ S.registerSite <- function( _tile, _kind, _name, _supply, _cleared )
     }
     if (_cleared)
         this.set(key + "Cleared", 1);
+};
+
+// Fallback site registration on combat victory when battlefield_location.onSpawned() did not fire
+// or a camp battle did not register via queuePostCampLoot().
+S.registerVictorySite <- function()
+{
+    if (!this.isActive() || this.Battle == null || ::World.Statistics.getFlags().getAsInt("LastCombatResult") != 1)
+        return false;
+    if ("SiteRegistered" in this.Battle && this.Battle.SiteRegistered)
+        return false;
+    local player = ::World.State != null ? ::World.State.getPlayer() : null;
+    if (player == null || ::MSU.isNull(player))
+        return false;
+    local pt = player.getTile();
+    local bestBf = null;
+    local bestDist = 99;
+    foreach (loc in ::World.EntityManager.getLocations())
+    {
+        if (loc == null || !loc.isAlive() || loc.ClassName != "battlefield_location")
+            continue;
+        local lt = loc.getTile();
+        local d = pt.getDistanceTo(lt);
+        if (d <= 1 && d < bestDist && this.get(this.siteKey(lt) + "Kind") == 0)
+        {
+            bestBf = loc;
+            bestDist = d;
+        }
+    }
+    local siteTile = bestBf != null ? bestBf.getTile() : pt;
+    local siteName = bestBf != null ? bestBf.getName() : "战场";
+    this.registerSite(siteTile, 2, siteName, this.Battle.Uncollected, true);
+    this.Battle.SiteRegistered <- true;
+    return true;
 };
 
 S.localSite <- function( _kind = 0, _cleared = false )
@@ -366,6 +402,7 @@ S.queuePostCampLoot <- function( _location )
         local tile = _location.getTile();
         local siteKey = this.siteKey(tile);
         this.registerSite(tile, 1, _location.getName(), 4, true);
+        this.Battle.SiteRegistered <- true;
         this.set(siteKey + "Inspected", 1);
         if (!this.Battle.AncientCleared)
         {
@@ -428,23 +465,31 @@ S.queuePostCampLoot <- function( _location )
         if (this.oath() == this.Oath.Champion && starter && this.get("BannerEvent") == 0)
             this.set("BannerPopupPending", 1);
     }
-    else if (gotChain || gotJade || gotGhost)
+    else
     {
-        local lines = [];
-        if (gotChain)
-            lines.push("· 缚魂锁链 ×1");
-        if (gotJade)
-            lines.push("· 古代魂玉 ×1");
-        if (gotGhost)
-            lines.push("· 封魂灵匣（无根幽魂）×1（仓库右键使用可收编）");
-        if (gotUndead)
-            lines.push("· 受缚亡灵 ×1（仓库右键使用可收编）");
-        local summary = "";
-        foreach (i, ln in lines)
-            summary += (i == 0 ? "" : "\n") + ln;
-        ::World.Flags.set("Pale.CampPopupName", _location.getName());
-        ::World.Flags.set("Pale.CampPopupSummary", summary);
-        this.set("CampPopupPending", 1);
+        if (isUndead || isNormalCamp)
+        {
+            this.registerSite(_location.getTile(), isUndead ? 1 : 2, _location.getName(), isUndead ? 4 : this.Battle.Uncollected, true);
+            this.Battle.SiteRegistered <- true;
+        }
+        if (gotChain || gotJade || gotGhost)
+        {
+            local lines = [];
+            if (gotChain)
+                lines.push("· 缚魂锁链 ×1");
+            if (gotJade)
+                lines.push("· 古代魂玉 ×1");
+            if (gotGhost)
+                lines.push("· 封魂灵匣（无根幽魂）×1（仓库右键使用可收编）");
+            if (gotUndead)
+                lines.push("· 受缚亡灵 ×1（仓库右键使用可收编）");
+            local summary = "";
+            foreach (i, ln in lines)
+                summary += (i == 0 ? "" : "\n") + ln;
+            ::World.Flags.set("Pale.CampPopupName", _location.getName());
+            ::World.Flags.set("Pale.CampPopupSummary", summary);
+            this.set("CampPopupPending", 1);
+        }
     }
 };
 
