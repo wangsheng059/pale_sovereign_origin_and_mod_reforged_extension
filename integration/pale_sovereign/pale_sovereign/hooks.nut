@@ -1197,6 +1197,19 @@ S.Mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
         }
         catch (e) {}
     };
+    q.onPaleGetPetInspector <- function( _arg = null )
+    {
+        try
+        {
+            if ("buildPetInspectorData" in S)
+                return S.buildPetInspectorData();
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] onPaleGetPetInspector: " + e);
+        }
+        return { pets = [] };
+    };
 });
 
 // Fix Reforged 0.9.3 typo in rf_draugr_fane_location.onDropLootForPlayer ("jeweled_crown_item" missing "loot/" prefix)

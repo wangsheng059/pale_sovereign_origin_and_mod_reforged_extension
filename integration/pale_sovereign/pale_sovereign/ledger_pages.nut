@@ -34,6 +34,7 @@ S.renderEvent = function( _event, _screen )
 {
     if (!(_screen.ID in this.ExtraPages))
         return renderBase.call(this, _event, _screen);
+    this.LastPageHint = "";
     local page = this.ExtraPages[_screen.ID];
     _screen.Text = "";
     local art = page.Render(_event, _screen);
@@ -44,7 +45,7 @@ S.renderEvent = function( _event, _screen )
     _event.m.PaleCampMode <- true;
     _event.m.PaleCampGroup <- group;
     _event.m.PaleCampHall <- hall;
-    _event.m.Title = this.campUiTitle(group, hall);
+    _event.m.Title = this.campUiTitle(group, hall, this.LastPageHint);
     _event.m.PaleArt = art;
     _screen.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]" + _screen.Text;
     if (page.Back != null)

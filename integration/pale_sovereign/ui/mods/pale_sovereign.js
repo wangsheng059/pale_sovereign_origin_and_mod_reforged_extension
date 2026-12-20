@@ -929,6 +929,7 @@
         this.mPalePromoPinBox = null;
         this.mPalePromoCache = null;
         this.mPaleCampUI = null;
+        this.mPaleInspectUI = null;
         return origEventDestroy.apply(this, arguments);
     };
 
@@ -949,6 +950,7 @@
         "处置营中异事": { shortLabel: "处置营中异事", cost: "营地事件", desc: "处理当前营地中待决的誓约、法杖蜕变、旧棺或古墓异动。" },
         "让候补换到导师身边": { shortLabel: "切换候补勇士出战", cost: "无消耗", desc: "将仓库中的候补棺椁换至导师饰品栏随军出战，原出战棺椁转入候补。" },
         "常驻亡灵升阶 · 重铸形骸": { shortLabel: "常驻亡灵升阶", cost: "魂玉 / 防腐尸骸", desc: "将达到 7 级的常驻骷髅、缝合行尸与无根幽魂送入重铸法阵，晋升中阶与高阶精锐分支。" },
+        "检阅亡灵勇士 · 吞魂与装备": { shortLabel: "检阅亡灵勇士 · 吞魂与装备", cost: "只读查看", desc: "打开专属检阅界面，只读查看战团全部亡灵宠物的基础属性、已吞噬魂质效果、魂玉铭刻、灵阶突破与穿戴装备详情（不可替换装备）。" },
         "魂玉铭刻与灵阶突破": { shortLabel: "魂玉铭刻与灵阶突破", cost: "古代魂玉", desc: "为出战亡灵勇士铭刻魂玉词条，或进行一阶玉髓重铸与二阶不朽玉壳突破。" },
         "册封魂玉统领": { shortLabel: "册封魂玉统领", cost: "古代魂玉", desc: "在亡灵天灾路线下册封高阶常驻亡灵为魂玉统领，赋予或切换军团统御光环。" },
         "锁魂者破限": { shortLabel: "锁魂者破限", cost: "1–2 枚古代魂玉", desc: "消耗古代魂玉为锁魂者补充魂火，或开启【玉魂不灭】破限强化。" },
@@ -1250,6 +1252,7 @@
     WorldEventScreen.prototype.exitPaleCampMode = function () {
         if (this.mContainer) {
             this.mContainer.removeClass("pale-camp-mode");
+            this.mContainer.removeClass("pale-inspect-mode");
         }
         if (this.mPaleCampEscHandler) {
             window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
@@ -1257,7 +1260,347 @@
         }
     };
 
+    // -------------------------------------------------------------------------
+    // Champion-Route Read-Only Undead Pet Inspector UI (Souls, Stats & Gear)
+    // Strictly read-only: no drag/drop, no equip/unequip buttons or mutations.
+    // -------------------------------------------------------------------------
+    function paleEscapeHtml(s) {
+        return String(s === undefined || s === null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    WorldEventScreen.prototype.ensurePaleInspectorUI = function () {
+        if (this.mPaleInspectUI) return this.mPaleInspectUI;
+        var shell = $('<div class="pale-inspect-shell"/>');
+
+        var topbar = $('<div class="pale-inspect-topbar"/>');
+        var topTitle = $('<div class="pale-inspect-title title-font-big">亡 者 营 地   ·   勇 士 检 阅</div>');
+        var topBadge = $('<div class="pale-inspect-ro-badge">只读检阅 · 不可替换装备</div>');
+        topbar.append(topTitle).append(topBadge);
+
+        var tabsBar = $('<div class="pale-inspect-tabs"/>');
+
+        var body = $('<div class="pale-inspect-body"/>');
+        var leftCol = $('<div class="pale-inspect-left"/>');
+        var rightCol = $('<div class="pale-inspect-right"/>');
+        body.append(leftCol).append(rightCol);
+
+        var footer = $('<div class="pale-inspect-footer"/>');
+        var footHint = $('<div class="pale-inspect-foot-hint">仅用于检阅亡灵宠物基础属性、已吞噬魂质效果及穿戴装备详情，无法替换或卸下装备。</div>');
+        var backBtn = $('<div class="ui-control button pale-camp-btn pale-inspect-back-btn">返回营地</div>');
+        footer.append(footHint).append(backBtn);
+
+        shell.append(topbar).append(tabsBar).append(body).append(footer);
+        this.mDialogContainer.append(shell);
+
+        this.mPaleInspectUI = {
+            shell: shell,
+            topTitle: topTitle,
+            tabsBar: tabsBar,
+            leftCol: leftCol,
+            rightCol: rightCol,
+            backBtn: backBtn,
+            backActionId: null,
+            selectedIdx: 0,
+            lastData: null
+        };
+        return this.mPaleInspectUI;
+    };
+
+    WorldEventScreen.prototype.renderPaleInspectorPet = function (_ui, _data, _idx) {
+        var pets = (_data && jQuery.isArray(_data.pets)) ? _data.pets : [];
+        _ui.leftCol.empty();
+        _ui.rightCol.empty();
+
+        if (pets.length === 0) {
+            _ui.leftCol.html('<div class="pale-inspect-empty">当前战团内没有任何亡灵宠物棺椁。<br/>将亡灵棺椁装备至导师饰品栏或收入仓库后，即可在此检阅其吞魂效果、基础属性与穿戴装备。</div>');
+            _ui.rightCol.html('<div class="pale-inspect-empty">暂无可检阅的亡灵装备记录。</div>');
+            return;
+        }
+
+        var idx = (_idx >= 0 && _idx < pets.length) ? _idx : 0;
+        _ui.selectedIdx = idx;
+        var pet = pets[idx];
+
+        _ui.tabsBar.find(".pale-inspect-tab").removeClass("is-active");
+        _ui.tabsBar.find('.pale-inspect-tab[data-pet-idx="' + idx + '"]').addClass("is-active");
+
+        // --- LEFT COLUMN: Profile + 8 Base Stats + Devoured Souls + Progression ---
+        var iconUrl = pet.icon ? paleResolveGfxUrl(pet.icon) : "";
+        var lichTag = pet.isLich ? '<span class="pale-inspect-pill is-gold">尸妖王</span>' : "";
+        var roleClass = pet.roleKey === "main" ? "is-cyan" : (pet.roleKey === "reserve" ? "is-violet" : "");
+        var woundHtml = pet.wounds > 0
+            ? ('<span class="pale-inspect-pill is-red">伤势 ' + pet.wounds + '%</span>')
+            : '<span class="pale-inspect-pill is-green">状态完好</span>';
+
+        var attrs = pet.attrs || {};
+        var statRows = [
+            ["生命", attrs.Hitpoints || 0],
+            ["疲劳", attrs.Stamina || 0],
+            ["决心", attrs.Bravery || 0],
+            ["主动值", attrs.Initiative || 0],
+            ["近战技能", attrs.MeleeSkill || 0],
+            ["远程技能", attrs.RangedSkill || 0],
+            ["近战防御", attrs.MeleeDefense || 0],
+            ["远程防御", attrs.RangedDefense || 0],
+            ["行动点", pet.actionPoints || 9]
+        ];
+        var statCells = [];
+        for (var st = 0; st < statRows.length; ++st) {
+            statCells.push(
+                '<div class="pale-inspect-stat-cell">' +
+                    '<div class="pale-inspect-stat-k">' + statRows[st][0] + '</div>' +
+                    '<div class="pale-inspect-stat-v">' + statRows[st][1] + '</div>' +
+                '</div>'
+            );
+        }
+
+        var profileHtml =
+            '<div class="pale-inspect-profile">' +
+                '<div class="pale-inspect-portrait-box">' +
+                    (iconUrl ? ('<img class="pale-inspect-portrait-img" src="' + paleEscapeHtml(iconUrl) + '"/>') : '') +
+                '</div>' +
+                '<div class="pale-inspect-profile-meta">' +
+                    '<div class="pale-inspect-pet-name">' + paleEscapeHtml(pet.name) + '</div>' +
+                    '<div class="pale-inspect-pet-sub">' +
+                        '<span class="pale-inspect-pill ' + roleClass + '">' + paleEscapeHtml(pet.role) + '</span>' +
+                        '<span class="pale-inspect-pill">' + paleEscapeHtml(pet.speciesName) + ' · ' + (pet.level || 1) + ' 级</span>' +
+                        lichTag + woundHtml +
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+            '<div class="pale-inspect-sec-title">基础属性</div>' +
+            '<div class="pale-inspect-stats-grid">' + statCells.join("") + '</div>';
+
+        // Devoured souls list
+        var souls = jQuery.isArray(pet.souls) ? pet.souls : [];
+        var soulCards = [];
+        if (souls.length === 0) {
+            soulCards.push(
+                '<div class="pale-inspect-note-box">' +
+                    '尚未吞噬任何强敌残魂（' + (pet.devours || 0) + ' / ' + (pet.devourCap || 3) + '）。<br/>' +
+                    '在战斗中由导师使用【缚魂锁链】标记濒死强敌并击杀，即可在战后选择【吞魂】注入永久魂质效果。' +
+                '</div>'
+            );
+        } else {
+            for (var s = 0; s < souls.length; ++s) {
+                var sl = souls[s];
+                var sIconUrl = sl.icon ? paleResolveGfxUrl(sl.icon) : "";
+                var extraBadge = "";
+                if (sl.isTwinShared) {
+                    extraBadge = '<span class="pale-inspect-pill is-violet">双生借魂</span>';
+                } else if (sl.isBanner) {
+                    extraBadge = '<span class="pale-inspect-pill is-gold">事件专属</span>';
+                } else {
+                    extraBadge = '<span class="pale-inspect-pill is-cyan">#' + sl.id + '</span>';
+                }
+                soulCards.push(
+                    '<div class="pale-inspect-soul-card' + (sl.isTwinShared ? ' is-twin' : '') + '">' +
+                        '<div class="pale-inspect-soul-icon-wrap">' +
+                            (sIconUrl ? ('<img class="pale-inspect-soul-icon" src="' + paleEscapeHtml(sIconUrl) + '"/>') : '') +
+                        '</div>' +
+                        '<div class="pale-inspect-soul-body">' +
+                            '<div class="pale-inspect-soul-head">' +
+                                '<span class="pale-inspect-soul-name">' + paleEscapeHtml(sl.name) + '</span>' +
+                                extraBadge +
+                            '</div>' +
+                            '<div class="pale-inspect-soul-desc">' + paleEscapeHtml(sl.desc) + '</div>' +
+                        '</div>' +
+                    '</div>'
+                );
+            }
+        }
+
+        // Progression & Enhancement summary (ChampionRacial, Inscriptions, Breakthrough, JadeShell, etc.)
+        var progRows = [];
+        if (pet.championRacial) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">承誓冠军</span><span class="pale-inspect-prog-txt">' + paleEscapeHtml(pet.championRacialDesc) + '</span></div>');
+        }
+        if (pet.breakthrough > 0) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">玉髓重铸 ' + pet.breakthrough + '/' + pet.breakthroughCap + '</span><span class="pale-inspect-prog-txt">永久行动点 +' + pet.breakthrough + '、疲劳上限 +' + (pet.breakthrough * 5) + '。</span></div>');
+        }
+        if (pet.jadeShell) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">不朽玉壳</span><span class="pale-inspect-prog-txt">每场首次致命伤免死（锁血 20%），清除眩晕/定身/流血，1 回合受伤害 −50%。</span></div>');
+        }
+        var inscs = jQuery.isArray(pet.inscriptions) ? pet.inscriptions : [];
+        for (var k = 0; k < inscs.length; ++k) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">铭刻·' + paleEscapeHtml(inscs[k].name) + '</span><span class="pale-inspect-prog-txt">' + paleEscapeHtml(inscs[k].desc) + '</span></div>');
+        }
+        if (pet.mastery) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag">武器专精</span><span class="pale-inspect-prog-txt">出战时自动获得当前主手武器的对应精通特技。</span></div>');
+        }
+        if (pet.gilded) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">骨甲镀铸</span><span class="pale-inspect-prog-txt">头、身护甲耐久各 +20（空槽出战自动补镀金骸骨壳）。</span></div>');
+        }
+        if (pet.gemEyes) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">宝石眼窝</span><span class="pale-inspect-prog-txt">视野 +3（主动值与远程防御加成已计入基础属性）。</span></div>');
+        }
+        if (pet.twinMode === 1) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链·借魂</span><span class="pale-inspect-prog-txt">出战时共享候补棺椁（' + paleEscapeHtml(_data.reserveName || "候补") + '）的已吞魂质。</span></div>');
+        } else if (pet.twinMode === 2) {
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链·替战</span><span class="pale-inspect-prog-txt">主勇士战死时由候补棺椁顶替出战。</span></div>');
+        }
+
+        // Quirks & Permanent Injuries
+        var quirks = jQuery.isArray(pet.quirks) ? pet.quirks : [];
+        var injuries = jQuery.isArray(pet.injuries) ? pet.injuries : [];
+        var quirkPills = [];
+        for (var q = 0; q < quirks.length; ++q) {
+            quirkPills.push('<span class="pale-inspect-pill">' + paleEscapeHtml(quirks[q].name) + '</span>');
+        }
+        for (var inj = 0; inj < injuries.length; ++inj) {
+            quirkPills.push('<span class="pale-inspect-pill is-red">永久伤：' + paleEscapeHtml(injuries[inj].name) + '</span>');
+        }
+
+        var leftScrollHtml =
+            '<div class="pale-inspect-scroll-pane">' +
+                '<div class="pale-inspect-sec-title">已吞噬魂质 <span class="pale-inspect-sec-sub">（' + (pet.devours || 0) + ' / ' + (pet.devourCap || 3) + ' 槽）</span></div>' +
+                soulCards.join("") +
+                (progRows.length > 0 ? ('<div class="pale-inspect-sec-title">魂玉养成与强化 <span class="pale-inspect-sec-sub">（铭刻 ' + inscs.length + ' / ' + (pet.inscriptionCap || 3) + '）</span></div>' + progRows.join("")) : '') +
+                (quirkPills.length > 0 ? ('<div class="pale-inspect-sec-title">成长特质与伤势</div><div class="pale-inspect-quirk-wrap">' + quirkPills.join("") + '</div>') : '') +
+            '</div>';
+
+        _ui.leftCol.html(profileHtml + leftScrollHtml);
+
+        // --- RIGHT COLUMN: Read-Only Equipped Gear Cards (4 Primary Slots + Extra) ---
+        var slots = jQuery.isArray(pet.slots) ? pet.slots : [];
+        var extraGear = jQuery.isArray(pet.extraGear) ? pet.extraGear : [];
+
+        function buildGearCardHtml(g) {
+            var gIcon = g.icon ? paleResolveGfxUrl(g.icon) : "";
+            var cardCls = "pale-inspect-gear-card" + (g.empty ? " is-empty" : "") + (g.isNamed ? " is-named" : "");
+            var srcHtml = g.source ? ('<span class="pale-inspect-pill ' + (g.isNamed ? 'is-named-pill' : '') + '">' + paleEscapeHtml(g.source) + '</span>') : "";
+            var tagsHtml = "";
+            if (g.empty) {
+                tagsHtml = '<div class="pale-inspect-gear-empty-note">' + paleEscapeHtml(g.occupiedNote || "无装备") + '</div>';
+            } else {
+                var tg = [];
+                var arr = jQuery.isArray(g.tags) ? g.tags : [];
+                for (var t = 0; t < arr.length; ++t) {
+                    tg.push('<span class="pale-inspect-gear-tag">' + paleEscapeHtml(arr[t]) + '</span>');
+                }
+                tagsHtml = '<div class="pale-inspect-gear-tags">' + (tg.length > 0 ? tg.join("") : '<span class="pale-inspect-gear-tag">无额外数值</span>') + '</div>';
+            }
+            return (
+                '<div class="' + cardCls + '">' +
+                    '<div class="pale-inspect-gear-icon-box">' +
+                        (gIcon ? ('<img class="pale-inspect-gear-icon" src="' + paleEscapeHtml(gIcon) + '"/>') : ('<div class="pale-inspect-gear-empty-slot">' + paleEscapeHtml(g.slot) + '</div>')) +
+                    '</div>' +
+                    '<div class="pale-inspect-gear-info">' +
+                        '<div class="pale-inspect-gear-head">' +
+                            '<span class="pale-inspect-gear-slot">' + paleEscapeHtml(g.slot) + '</span>' +
+                            '<span class="pale-inspect-gear-name">' + paleEscapeHtml(g.name) + '</span>' +
+                            srcHtml +
+                        '</div>' +
+                        tagsHtml +
+                    '</div>' +
+                '</div>'
+            );
+        }
+
+        var gearCards = [];
+        for (var gIdx = 0; gIdx < slots.length; ++gIdx) {
+            gearCards.push(buildGearCardHtml(slots[gIdx]));
+        }
+        var extraHtml = "";
+        if (extraGear.length > 0) {
+            var exCards = [];
+            for (var eIdx = 0; eIdx < extraGear.length; ++eIdx) {
+                exCards.push(buildGearCardHtml(extraGear[eIdx]));
+            }
+            extraHtml = '<div class="pale-inspect-sec-title">弹药与随携背包</div>' + exCards.join("");
+        }
+
+        var rightHtml =
+            '<div class="pale-inspect-right-head">' +
+                '<span class="pale-inspect-sec-title" style="margin:0;border:none;padding:0;">穿戴装备情况</span>' +
+                '<span class="pale-inspect-lock-hint">只读 · 不可替换</span>' +
+            '</div>' +
+            '<div class="pale-inspect-gear-scroll">' +
+                gearCards.join("") +
+                extraHtml +
+            '</div>';
+
+        _ui.rightCol.html(rightHtml);
+    };
+
+    WorldEventScreen.prototype.renderPalePetInspector = function (_data, _metaMatch) {
+        var self = this;
+        var ui = this.ensurePaleInspectorUI();
+        this.mContainer.addClass("pale-camp-mode").addClass("pale-inspect-mode");
+        ui.topTitle.text(paleSpacedChars(_metaMatch[1]) + "   ·   " + paleSpacedChars(_metaMatch[2]));
+
+        var rawBtns = (_data && jQuery.isArray(_data.buttons)) ? _data.buttons : [];
+        this.mButtons = rawBtns.slice(0);
+        var backEntry = rawBtns.length > 0 ? rawBtns[rawBtns.length - 1] : null;
+
+        ui.backBtn.off("click");
+        if (backEntry !== null) {
+            ui.backActionId = backEntry.id;
+            ui.backBtn.removeClass("is-disabled").text("返回营地");
+            ui.backBtn.on("click", function () {
+                self.notifyBackendButtonPressed(backEntry.id);
+            });
+        } else {
+            ui.backActionId = null;
+            ui.backBtn.addClass("is-disabled").text("—");
+        }
+
+        if (this.mPaleCampEscHandler) {
+            window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
+        }
+        this.mPaleCampEscHandler = function (ev) {
+            var code = ev.keyCode || ev.which;
+            if (code !== 27) return;
+            if (!self.mIsVisible || !self.mContainer || !self.mContainer.hasClass("pale-inspect-mode")) return;
+            if (ui.backActionId !== null) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                self.notifyBackendButtonPressed(ui.backActionId);
+            }
+        };
+        window.addEventListener("keydown", this.mPaleCampEscHandler, false);
+
+        ui.tabsBar.empty();
+        ui.leftCol.html('<div class="pale-inspect-empty">正在读取亡灵宠物吞魂与装备档案…</div>');
+        ui.rightCol.empty();
+
+        if (this.mSQHandle !== null) {
+            SQ.call(this.mSQHandle, "onPaleGetPetInspector", null, function (resp) {
+                if (!self.mContainer || !self.mContainer.hasClass("pale-inspect-mode")) return;
+                ui.lastData = resp || { pets: [] };
+                var pets = jQuery.isArray(ui.lastData.pets) ? ui.lastData.pets : [];
+                ui.tabsBar.empty();
+                for (var i = 0; i < pets.length; ++i) {
+                    (function (p, pIdx) {
+                        var roleShort = p.roleKey === "main" ? "主勇士" : (p.roleKey === "reserve" ? "候补" : p.role);
+                        var tab = $('<div class="pale-inspect-tab" data-pet-idx="' + pIdx + '"/>');
+                        tab.html(
+                            '<span class="pale-inspect-tab-name">' + paleEscapeHtml(p.name) + '</span>' +
+                            '<span class="pale-inspect-tab-role">' + paleEscapeHtml(roleShort) + ' · ' + (p.devours || 0) + '/' + (p.devourCap || 3) + '魂</span>'
+                        );
+                        tab.on("click", function () {
+                            self.renderPaleInspectorPet(ui, ui.lastData, pIdx);
+                        });
+                        ui.tabsBar.append(tab);
+                    }(pets[i], i));
+                }
+                self.renderPaleInspectorPet(ui, ui.lastData, 0);
+            });
+        }
+    };
+
     WorldEventScreen.prototype.renderPaleCampEvent = function (_data, _metaMatch) {
+        if (_metaMatch[3] === "INSPECT") {
+            this.renderPalePetInspector(_data, _metaMatch);
+            return;
+        }
+        if (this.mContainer) {
+            this.mContainer.removeClass("pale-inspect-mode");
+        }
         var self = this;
         var groupName = _metaMatch[1];
         var hallName = _metaMatch[2];

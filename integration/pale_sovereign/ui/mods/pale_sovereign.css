@@ -791,3 +791,665 @@
     line-height: 2.02rem;
     text-align: left;
 }
+
+/* --------------------------------------------------------------------------
+ * Champion-Route Read-Only Pet Inspector UI (116.0rem x 72.0rem)
+ * Coherent GT Chrome 45 compatible (absolute layout + inline-block, no CSS Grid).
+ * -------------------------------------------------------------------------- */
+.world-event-screen .pale-inspect-shell
+{
+    display: none;
+}
+
+.world-event-screen.pale-inspect-mode .pale-camp-shell
+{
+    display: none !important;
+}
+
+.world-event-screen.pale-inspect-mode .pale-inspect-shell
+{
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    -webkit-user-select: none;
+}
+
+.pale-inspect-topbar
+{
+    position: absolute;
+    top: 0;
+    left: 2.8rem;
+    right: 2.8rem;
+    height: 5.2rem;
+    border-bottom: 0.1rem solid #403728;
+}
+
+.pale-inspect-title
+{
+    line-height: 5.2rem;
+    text-align: center;
+    color: #dbc69c;
+    font-size: 2.2rem;
+    font-weight: bold;
+    letter-spacing: 0.18em;
+    text-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.96);
+}
+
+.pale-inspect-ro-badge
+{
+    position: absolute;
+    right: 0;
+    top: 1.25rem;
+    padding: 0.3rem 1.0rem;
+    border: 0.1rem solid #5c9490;
+    background-color: #0e1c1f;
+    color: #86d8ce;
+    font-size: 1.32rem;
+    letter-spacing: 0.06em;
+}
+
+.pale-inspect-tabs
+{
+    position: absolute;
+    top: 6.0rem;
+    left: 2.8rem;
+    right: 2.8rem;
+    height: 4.8rem;
+    white-space: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 0.1rem solid #2a3335;
+}
+
+.pale-inspect-tabs::-webkit-scrollbar
+{
+    height: 0.4rem;
+}
+
+.pale-inspect-tabs::-webkit-scrollbar-thumb
+{
+    background: rgba(154, 136, 102, 0.45);
+}
+
+.pale-inspect-tab
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 4.0rem;
+    line-height: 4.0rem;
+    margin-right: 0.8rem;
+    padding: 0 1.4rem;
+    background-image: -webkit-linear-gradient(top, #221c16 0%, #13100d 100%);
+    border: 0.1rem solid #4d4231;
+    color: #cbbba0;
+    font-size: 1.48rem;
+    cursor: pointer;
+}
+
+.pale-inspect-tab:hover
+{
+    border-color: #84d6ce;
+    color: #f4ead2;
+}
+
+.pale-inspect-tab.is-active
+{
+    background-image: -webkit-linear-gradient(top, #1c2c30 0%, #101b1e 100%);
+    border-color: #84d6ce;
+    box-shadow: inset 0 0 1.0rem rgba(132, 214, 206, 0.18);
+    color: #fceec8;
+}
+
+.pale-inspect-tab-name
+{
+    font-weight: bold;
+    margin-right: 0.7rem;
+}
+
+.pale-inspect-tab-role
+{
+    font-size: 1.28rem;
+    color: #86d8ce;
+}
+
+.pale-inspect-body
+{
+    position: absolute;
+    top: 11.8rem;
+    left: 2.8rem;
+    right: 2.8rem;
+    bottom: 7.4rem;
+}
+
+.pale-inspect-left
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 56.8rem;
+    bottom: 0;
+    background-color: #0b1416;
+    border: 0.1rem solid #444032;
+    padding: 1.2rem 1.4rem;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.pale-inspect-right
+{
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 51.6rem;
+    bottom: 0;
+    background-color: #0b1315;
+    border: 0.1rem solid #444032;
+    padding: 1.2rem 1.4rem;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.pale-inspect-profile
+{
+    position: relative;
+    height: 7.4rem;
+    margin-bottom: 0.6rem;
+    padding-bottom: 0.8rem;
+    box-sizing: border-box;
+    border-bottom: 0.1rem solid #293638;
+}
+
+.pale-inspect-portrait-box
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 6.0rem;
+    height: 6.0rem;
+    background-color: #080d0e;
+    border: 0.1rem solid #5a4c36;
+    text-align: center;
+    line-height: 5.8rem;
+}
+
+.pale-inspect-portrait-img
+{
+    max-width: 5.4rem;
+    max-height: 5.4rem;
+    vertical-align: middle;
+}
+
+.pale-inspect-profile-meta
+{
+    margin-left: 7.4rem;
+    padding-top: 0.2rem;
+}
+
+.pale-inspect-pet-name
+{
+    color: #fceec8;
+    font-size: 2.0rem;
+    font-weight: bold;
+    line-height: 2.6rem;
+    margin-bottom: 0.45rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pale-inspect-pet-sub
+{
+    line-height: 2.2rem;
+}
+
+.pale-inspect-pill
+{
+    display: inline-block;
+    padding: 0.12rem 0.7rem;
+    margin-right: 0.5rem;
+    margin-bottom: 0.3rem;
+    border: 0.1rem solid #4a4234;
+    background-color: #161411;
+    color: #cfc3ab;
+    font-size: 1.26rem;
+    line-height: 1.8rem;
+}
+
+.pale-inspect-pill.is-cyan
+{
+    border-color: #55948f;
+    background-color: #0f2124;
+    color: #8ce2d8;
+}
+
+.pale-inspect-pill.is-gold
+{
+    border-color: #b58d4a;
+    background-color: #241c0f;
+    color: #f4d38c;
+}
+
+.pale-inspect-pill.is-violet
+{
+    border-color: #8860b8;
+    background-color: #1c1228;
+    color: #d6b6ff;
+}
+
+.pale-inspect-pill.is-green
+{
+    border-color: #4f8a58;
+    background-color: #112114;
+    color: #9be2a3;
+}
+
+.pale-inspect-pill.is-red
+{
+    border-color: #9e4343;
+    background-color: #271111;
+    color: #f39a9a;
+}
+
+.pale-inspect-pill.is-named-pill
+{
+    border-color: #c97b2b;
+    background-color: #29180a;
+    color: #ffae52;
+}
+
+.pale-inspect-sec-title
+{
+    color: #dbc69c;
+    font-size: 1.54rem;
+    font-weight: bold;
+    letter-spacing: 0.06em;
+    margin: 0.55rem 0 0.55rem 0;
+    padding-bottom: 0.3rem;
+    border-bottom: 0.1rem solid #2a3436;
+}
+
+.pale-inspect-sec-sub
+{
+    font-weight: normal;
+    font-size: 1.32rem;
+    color: #86d8ce;
+}
+
+.pale-inspect-stats-grid
+{
+    margin-bottom: 0.6rem;
+    font-size: 0;
+}
+
+.pale-inspect-stat-cell
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 17.3rem;
+    height: 3.1rem;
+    line-height: 3.1rem;
+    margin: 0 0.7rem 0.5rem 0;
+    padding: 0 0.9rem;
+    box-sizing: border-box;
+    background-color: #101b1e;
+    border: 0.1rem solid #2c3c3e;
+}
+
+.pale-inspect-stat-cell:nth-child(3n)
+{
+    margin-right: 0;
+}
+
+.pale-inspect-stat-k
+{
+    display: inline-block;
+    width: 64%;
+    color: #aab8b6;
+    font-size: 1.34rem;
+}
+
+.pale-inspect-stat-v
+{
+    display: inline-block;
+    width: 36%;
+    text-align: right;
+    color: #f4e6c6;
+    font-size: 1.46rem;
+    font-weight: bold;
+}
+
+.pale-inspect-scroll-pane
+{
+    position: absolute;
+    top: 24.0rem;
+    left: 1.4rem;
+    right: 1.0rem;
+    bottom: 1.0rem;
+    padding-right: 0.6rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.pale-inspect-scroll-pane::-webkit-scrollbar,
+.pale-inspect-gear-scroll::-webkit-scrollbar
+{
+    width: 0.5rem;
+}
+
+.pale-inspect-scroll-pane::-webkit-scrollbar-track,
+.pale-inspect-gear-scroll::-webkit-scrollbar-track
+{
+    background: rgba(8, 12, 14, 0.65);
+}
+
+.pale-inspect-scroll-pane::-webkit-scrollbar-thumb,
+.pale-inspect-gear-scroll::-webkit-scrollbar-thumb
+{
+    background: rgba(154, 136, 102, 0.48);
+}
+
+.pale-inspect-soul-card
+{
+    position: relative;
+    min-height: 5.4rem;
+    margin-bottom: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    background-color: #101d20;
+    border: 0.1rem solid #4c6d6c;
+    box-sizing: border-box;
+}
+
+.pale-inspect-soul-card.is-twin
+{
+    border-color: #7c5ba8;
+    background-color: #161220;
+}
+
+.pale-inspect-soul-icon-wrap
+{
+    position: absolute;
+    left: 0.8rem;
+    top: 0.8rem;
+    width: 4.4rem;
+    height: 4.4rem;
+}
+
+.pale-inspect-soul-icon
+{
+    display: block;
+    width: 4.4rem;
+    height: 4.4rem;
+}
+
+.pale-inspect-soul-body
+{
+    margin-left: 5.4rem;
+}
+
+.pale-inspect-soul-head
+{
+    margin-bottom: 0.25rem;
+}
+
+.pale-inspect-soul-name
+{
+    color: #f4e2bc;
+    font-size: 1.5rem;
+    font-weight: bold;
+    margin-right: 0.6rem;
+}
+
+.pale-inspect-soul-desc
+{
+    color: #c2cecc;
+    font-size: 1.34rem;
+    line-height: 1.92rem;
+}
+
+.pale-inspect-prog-row
+{
+    margin-bottom: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    background-color: #0e1719;
+    border-left: 0.25rem solid #55948f;
+    font-size: 1.34rem;
+    line-height: 1.9rem;
+}
+
+.pale-inspect-prog-tag
+{
+    display: inline-block;
+    font-weight: bold;
+    color: #e4d4b2;
+    margin-right: 0.7rem;
+}
+
+.pale-inspect-prog-tag.is-cyan
+{
+    color: #86d8ce;
+}
+
+.pale-inspect-prog-tag.is-gold
+{
+    color: #f4d38c;
+}
+
+.pale-inspect-prog-tag.is-violet
+{
+    color: #d6b6ff;
+}
+
+.pale-inspect-prog-txt
+{
+    color: #bcc8c6;
+}
+
+.pale-inspect-quirk-wrap
+{
+    padding-top: 0.2rem;
+}
+
+.pale-inspect-note-box,
+.pale-inspect-empty
+{
+    padding: 1.2rem;
+    background-color: #0f181a;
+    border: 0.1rem dashed #3a4648;
+    color: #9fb0ae;
+    font-size: 1.42rem;
+    line-height: 2.15rem;
+}
+
+.pale-inspect-right-head
+{
+    position: relative;
+    height: 2.8rem;
+    margin-bottom: 0.8rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 0.1rem solid #2a3436;
+}
+
+.pale-inspect-lock-hint
+{
+    position: absolute;
+    right: 0;
+    top: 0.1rem;
+    color: #889b99;
+    font-size: 1.3rem;
+}
+
+.pale-inspect-gear-scroll
+{
+    position: absolute;
+    top: 4.6rem;
+    left: 1.4rem;
+    right: 1.0rem;
+    bottom: 1.0rem;
+    padding-right: 0.6rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.pale-inspect-gear-card
+{
+    position: relative;
+    min-height: 8.6rem;
+    margin-bottom: 0.95rem;
+    padding: 0.9rem 1.0rem;
+    background-color: #11191b;
+    border: 0.1rem solid #4c4232;
+    box-sizing: border-box;
+    cursor: default;
+}
+
+.pale-inspect-gear-card.is-named
+{
+    background-color: #1a1510;
+    border-color: #c97b2b;
+    box-shadow: inset 0 0 1.4rem rgba(255, 148, 48, 0.14);
+}
+
+.pale-inspect-gear-card.is-empty
+{
+    background-color: #0d1214;
+    border-color: #283032;
+    opacity: 0.85;
+}
+
+.pale-inspect-gear-icon-box
+{
+    position: absolute;
+    left: 1.0rem;
+    top: 1.0rem;
+    width: 6.4rem;
+    height: 6.4rem;
+    background-color: #080c0d;
+    border: 0.1rem solid #433a2c;
+    text-align: center;
+    line-height: 6.2rem;
+}
+
+.pale-inspect-gear-card.is-named .pale-inspect-gear-icon-box
+{
+    border-color: #c97b2b;
+}
+
+.pale-inspect-gear-icon
+{
+    max-width: 5.8rem;
+    max-height: 5.8rem;
+    vertical-align: middle;
+}
+
+.pale-inspect-gear-empty-slot
+{
+    color: #5b6668;
+    font-size: 1.34rem;
+}
+
+.pale-inspect-gear-info
+{
+    margin-left: 7.8rem;
+}
+
+.pale-inspect-gear-head
+{
+    margin-bottom: 0.5rem;
+    line-height: 2.2rem;
+}
+
+.pale-inspect-gear-slot
+{
+    display: inline-block;
+    padding: 0.08rem 0.55rem;
+    margin-right: 0.6rem;
+    background-color: #1b2528;
+    border: 0.1rem solid #3c5254;
+    color: #86d8ce;
+    font-size: 1.24rem;
+}
+
+.pale-inspect-gear-name
+{
+    color: #ece0c2;
+    font-size: 1.58rem;
+    font-weight: bold;
+    margin-right: 0.6rem;
+}
+
+.pale-inspect-gear-card.is-named .pale-inspect-gear-name
+{
+    color: #ffae52;
+}
+
+.pale-inspect-gear-tags
+{
+    font-size: 0;
+}
+
+.pale-inspect-gear-tag
+{
+    display: inline-block;
+    margin: 0 0.5rem 0.45rem 0;
+    padding: 0.18rem 0.7rem;
+    background-color: #0c1315;
+    border: 0.1rem solid #324042;
+    color: #c6d4d2;
+    font-size: 1.3rem;
+    line-height: 1.8rem;
+}
+
+.pale-inspect-gear-empty-note
+{
+    color: #7b8a89;
+    font-size: 1.34rem;
+    line-height: 1.95rem;
+}
+
+.pale-inspect-footer
+{
+    position: absolute;
+    left: 2.8rem;
+    right: 2.8rem;
+    bottom: 1.8rem;
+    height: 4.6rem;
+}
+
+.pale-inspect-foot-hint
+{
+    position: absolute;
+    left: 0;
+    right: 20.0rem;
+    top: 0;
+    line-height: 4.6rem;
+    color: #8d9d9b;
+    font-size: 1.38rem;
+}
+
+.pale-inspect-shell .pale-inspect-back-btn
+{
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 17.6rem;
+    height: 4.6rem;
+    line-height: 4.4rem;
+    margin-bottom: 0;
+    background-image: -webkit-linear-gradient(top, #2b221b 0%, #17120f 100%) !important;
+    border-color: #746248;
+    color: #ecddbe;
+    text-align: center;
+    font-size: 1.56rem;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.pale-inspect-shell .pale-inspect-back-btn:hover
+{
+    border-color: #84d6ce;
+    color: #fceec8;
+}
