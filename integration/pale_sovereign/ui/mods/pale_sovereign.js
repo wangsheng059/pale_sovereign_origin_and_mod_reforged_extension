@@ -1253,6 +1253,9 @@
     };
 
     WorldEventScreen.prototype.exitPaleCampMode = function () {
+        if (typeof this.hidePaleHubTooltip === "function") {
+            this.hidePaleHubTooltip();
+        }
         if (this.mContainer) {
             this.mContainer.removeClass("pale-camp-mode");
             this.mContainer.removeClass("pale-inspect-mode");

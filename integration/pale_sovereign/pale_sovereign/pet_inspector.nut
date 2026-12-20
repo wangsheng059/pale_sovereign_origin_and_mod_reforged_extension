@@ -79,20 +79,18 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
     try { name = _item.getName(); } catch (e) { try { name = _item.m.Name; } catch (e2) { name = "未知装备"; } }
 
     local icon = "";
-    try
+    local rawCandidates = [];
+    try { rawCandidates.push(_item.getIcon()); } catch (e) {}
+    try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
+    try { rawCandidates.push(_item.m.Icon); } catch (e) {}
+    try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
+    foreach (cand in rawCandidates)
     {
-        local rawIcon = _item.getIcon();
-        if (typeof rawIcon == "string" && rawIcon.len() > 0)
-            icon = "ui/items/" + rawIcon;
-    }
-    catch (e)
-    {
-        try
+        if (typeof cand == "string" && cand.len() > 0)
         {
-            if (typeof _item.m.Icon == "string" && _item.m.Icon.len() > 0)
-                icon = "ui/items/" + _item.m.Icon;
+            icon = "ui/items/" + cand;
+            break;
         }
-        catch (e2) {}
     }
 
     local isNamed = _isNamed;
@@ -435,6 +433,147 @@ S.buildPetGearList <- function( _pet )
         slots = ordered,
         extraGear = extraGear
     };
+};
+
+// Concrete mechanical descriptions for companion & undead-pet quirks whose create() Description is flavor-only.
+S.PetQuirkMechanicDesc <- {
+    ["quirk.berserker_rage"] = "每次命中叠加 +2 层狂怒（击杀/受击继续叠加，每回合初 −1 层）；每层伤害 +1、决心 +1、主动值 +1、受到的伤害 −2%（减伤上限 −70%）。",
+    ["quirk.good_boy"] = "11 级起随等级提高基础伤害：每超过 10 级 1 级，最小伤害 +0.5（向下取整）、最大伤害 +1。",
+    ["quirk.healthy"] = "生命上限永久 +25。",
+    ["quirk.poison_coat"] = "攻击对非亡灵敌人造成足够生命伤害时，使目标陷入中毒状态（持续受到毒素伤害；免疫中毒者无效）。",
+    ["quirk.regenerative"] = "每回合开始时恢复最大生命的 10%（部分高血量野兽/首领恢复比例减半）。",
+    ["quirk.soften_blows"] = "每回合首次受到攻击时，受到的伤害 −25%（处于眩晕或溃逃状态时失效）。",
+    ["quirk.bgp_necro_pact"] = "按宠物自身等级提高武器基础伤害：最小伤害 +⌊(等级 + 1) ÷ 2⌋、最大伤害 +等级。",
+    ["quirk.bgp_plague"] = "攻击命中敌人后，使其陷入【尸毒】：行动点 −2、造成的伤害 −15%，持续 2 回合（不叠加不刷新；免疫中毒的敌人不受影响）。",
+    ["quirk.bgp_rot_stench"] = "自己回合开始时，相邻的每个敌人疲劳 +5。",
+    ["quirk.bgp_soul_siphon"] = "击杀敌人时回复 20 点生命与 20 点疲劳。",
+    ["quirk.bgp_undying_flesh"] = "受到的所有伤害 −10%。",
+    ["quirk.bgp_unlife"] = "每场战斗一次：受到致命伤害时不死，生命回到上限的 30%，并清除所有持续伤害效果（流血、中毒等）。"
+};
+
+S.stripBBCodeSimple <- function( _text )
+{
+    if (typeof _text != "string" || _text.len() == 0)
+        return "";
+    local out = "";
+    local inTag = false;
+    for (local i = 0; i < _text.len(); ++i)
+    {
+        local ch = _text.slice(i, i + 1);
+        if (ch == "[")
+        {
+            inTag = true;
+            continue;
+        }
+        if (inTag)
+        {
+            if (ch == "]")
+                inTag = false;
+            continue;
+        }
+        out += ch;
+    }
+    return out;
+};
+
+S.extractSkillHoverDesc <- function( _inst, _fallbackID = "" )
+{
+    local sid = _fallbackID;
+    if (_inst != null)
+    {
+        try { sid = _inst.getID(); } catch (e) {}
+    }
+    if (typeof sid == "string" && sid in this.PetQuirkMechanicDesc)
+        return this.PetQuirkMechanicDesc[sid];
+
+    // Check DynamicPerks / Const.Perks Tooltip first for vanilla & Reforged perks
+    if (typeof sid == "string" && sid.len() > 0)
+    {
+        local pDef = null;
+        try
+        {
+            if (("DynamicPerks" in ::getroottable()) && ::DynamicPerks != null && ("Perks" in ::DynamicPerks))
+                pDef = ::DynamicPerks.Perks.findById(sid);
+        }
+        catch (e) { pDef = null; }
+        if (pDef == null)
+        {
+            try
+            {
+                if (("Const" in ::getroottable()) && ("Perks" in ::Const) && ("findById" in ::Const.Perks))
+                    pDef = ::Const.Perks.findById(sid);
+            }
+            catch (e2) { pDef = null; }
+        }
+        if (pDef == null)
+        {
+            try
+            {
+                if (("Const" in ::getroottable()) && ("Perks" in ::Const) && ("LookupMap" in ::Const.Perks) && (sid in ::Const.Perks.LookupMap))
+                    pDef = ::Const.Perks.LookupMap[sid];
+            }
+            catch (e3) { pDef = null; }
+        }
+        if (pDef != null)
+        {
+            try
+            {
+                if ("Tooltip" in pDef && typeof pDef.Tooltip == "string" && pDef.Tooltip.len() > 0)
+                    return this.stripBBCodeSimple(pDef.Tooltip);
+            }
+            catch (e4) {}
+        }
+    }
+
+    // Extract mechanical lines from getTooltip() (especially useful for permanent injuries & traits)
+    local mechLines = [];
+    local descLine = "";
+    if (_inst != null)
+    {
+        try
+        {
+            if ("getTooltip" in _inst)
+            {
+                local tt = _inst.getTooltip();
+                if (typeof tt == "array")
+                {
+                    foreach (entry in tt)
+                    {
+                        if (entry == null || !("type" in entry) || !("text" in entry) || typeof entry.text != "string")
+                            continue;
+                        local clean = this.stripBBCodeSimple(entry.text);
+                        if (clean.len() == 0)
+                            continue;
+                        if (entry.type == "text")
+                            mechLines.push(clean);
+                        else if (entry.type == "description" && descLine == "")
+                            descLine = clean;
+                    }
+                }
+            }
+        }
+        catch (e) {}
+
+        if (descLine == "")
+        {
+            try { descLine = this.stripBBCodeSimple(_inst.getDescription()); }
+            catch (e2)
+            {
+                try { descLine = this.stripBBCodeSimple(_inst.m.Description); } catch (e3) { descLine = ""; }
+            }
+        }
+    }
+
+    if (mechLines.len() > 0)
+    {
+        local joined = "";
+        foreach (i, ln in mechLines)
+            joined += (i == 0 ? "" : "\n") + "• " + ln;
+        if (descLine != "" && descLine != mechLines[0])
+            return joined + "\n" + descLine;
+        return joined;
+    }
+    return descLine != "" ? descLine : "（该特质暂无额外说明文本）";
 };
 
 // Readable Chinese labels for bindable enemy scripts shared by Soul Codex & Soulbound Archive.
@@ -787,8 +926,7 @@ S.buildPetInspectorData <- function()
                         local inst = ::new(qScript);
                         if ("getName" in inst) qName = inst.getName();
                         else if ("Name" in inst.m) qName = inst.m.Name;
-                        if ("getDescription" in inst) qDesc = inst.getDescription();
-                        else if ("Description" in inst.m) qDesc = inst.m.Description;
+                        qDesc = this.extractSkillHoverDesc(inst);
                     }
                     catch (e) {}
                     if (qScript.find("scripts/skills/injury_permanent/") == 0)
@@ -880,15 +1018,4 @@ S.petInspectorPanel <- function( _event, _screen )
 };
 
 S.addPage("x_pet_inspect", "勇士检阅", "camp", @(_event, _screen) S.petInspectorPanel(_event, _screen), "@camp");
-
-// Add Champion-route camp entry button cleanly on top of campPanel.
-local campPanelInspector = S.campPanel;
-S.campPanel = function( _event, _screen )
-{
-    campPanelInspector.call(this, _event, _screen);
-    if (this.oath() == this.Oath.Champion)
-    {
-        this.option(_screen, "检阅亡灵勇士 · 吞魂与装备", @() "@x_pet_inspect",
-            "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 25 项可缚之魂图鉴（不可替换装备）。");
-    }
-};
+// Camp entry button is registered at the top of S.campPanel by ui_inspectors.nut (loaded last).

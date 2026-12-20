@@ -1,7 +1,11 @@
 /* --------------------------------------------------------------------------
  * Pale Sovereign Unified Read-Only Hub UI (116.0rem x 72.0rem)
  * Covers all 5 read-only panels inside one tabbed necromantic archive shell.
- * Coherent GT Chrome 45 compatible: absolute + inline-block only (no Grid/gap/sticky/var).
+ * Coherent GT Chrome 45 + zdata_cn CJK safe:
+ *   - Absolute + inline-block layout only (no Grid/gap/sticky/var).
+ *   - Generous right-side CJK advance-width buffers on pills, tabs, right-aligned
+ *     badges, and wrapped text blocks to prevent zdata_cn glyph overlap/clipping.
+ *   - Title lines and badge rows stacked as distinct block rows (never inline-colliding).
  * -------------------------------------------------------------------------- */
 
 .world-event-screen .pale-hub-shell
@@ -27,14 +31,14 @@
     -webkit-user-select: none;
 }
 
-/* --- Top Primary Nav Bar (5.2rem) --- */
+/* --- Top Primary Nav Bar (5.4rem) --- */
 .pale-hub-topbar
 {
     position: absolute;
     top: 0;
-    left: 2.4rem;
-    right: 2.4rem;
-    height: 5.2rem;
+    left: 2.2rem;
+    right: 2.2rem;
+    height: 5.4rem;
     border-bottom: 0.1rem solid #463c2b;
 }
 
@@ -43,21 +47,21 @@
     position: absolute;
     left: 0;
     top: 0;
-    height: 5.2rem;
-    line-height: 5.2rem;
+    height: 5.4rem;
+    line-height: 5.4rem;
     color: #e4cf9f;
-    font-size: 1.88rem;
+    font-size: 1.78rem;
     font-weight: bold;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.04em;
     text-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.96);
 }
 
 .pale-hub-main-tabs
 {
     position: absolute;
-    left: 22.8rem;
-    right: 15.8rem;
-    top: 0.7rem;
+    left: 21.5rem;
+    right: 18.8rem;
+    top: 0.8rem;
     height: 3.8rem;
     text-align: center;
     font-size: 0;
@@ -70,15 +74,14 @@
     vertical-align: top;
     height: 3.8rem;
     line-height: 3.6rem;
-    padding: 0 1.55rem;
-    margin: 0 0.35rem;
+    padding: 0 2.0rem 0 1.25rem;
+    margin: 0 0.45rem;
     box-sizing: border-box;
     background-image: -webkit-linear-gradient(top, #231d16 0%, #14100d 100%);
     border: 0.1rem solid #4d4231;
     color: #cabaa0;
-    font-size: 1.46rem;
+    font-size: 1.4rem;
     font-weight: bold;
-    letter-spacing: 0.05em;
     cursor: pointer;
 }
 
@@ -99,24 +102,24 @@
 .pale-hub-ro-badge
 {
     position: absolute;
-    right: 0;
-    top: 1.2rem;
-    padding: 0.28rem 0.95rem;
+    right: 0.8rem;
+    top: 1.15rem;
+    padding: 0.28rem 2.1rem 0.28rem 1.0rem;
     border: 0.1rem solid #55908c;
     background-color: #0e1c1f;
     color: #86d8ce;
-    font-size: 1.28rem;
-    letter-spacing: 0.05em;
+    font-size: 1.24rem;
+    white-space: nowrap;
 }
 
 /* --- Sub-Tab & KPI Strip (4.6rem) --- */
 .pale-hub-subbar
 {
     position: absolute;
-    top: 5.6rem;
-    left: 2.4rem;
-    right: 2.4rem;
-    height: 4.4rem;
+    top: 5.8rem;
+    left: 2.2rem;
+    right: 2.2rem;
+    height: 4.5rem;
     border-bottom: 0.1rem solid #2a3436;
 }
 
@@ -124,8 +127,8 @@
 {
     position: absolute;
     left: 0;
-    top: 0.35rem;
-    right: 39.0rem;
+    top: 0.4rem;
+    right: 37.5rem;
     height: 3.6rem;
     white-space: nowrap;
     overflow: hidden;
@@ -138,13 +141,13 @@
     vertical-align: top;
     height: 3.5rem;
     line-height: 3.3rem;
-    margin-right: 0.6rem;
-    padding: 0 1.05rem;
+    margin-right: 0.75rem;
+    padding: 0 1.95rem 0 1.1rem;
     box-sizing: border-box;
     background-color: #121719;
     border: 0.1rem solid #3e382d;
     color: #c1b59d;
-    font-size: 1.34rem;
+    font-size: 1.32rem;
     cursor: pointer;
 }
 
@@ -165,26 +168,27 @@
 .pale-hub-kpi
 {
     position: absolute;
-    right: 0;
+    right: 0.4rem;
     top: 0.55rem;
-    max-width: 38.5rem;
+    width: 36.5rem;
     height: 3.2rem;
     line-height: 3.2rem;
+    padding-right: 2.2rem;
+    box-sizing: border-box;
     text-align: right;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
     color: #9bb8b5;
-    font-size: 1.32rem;
+    font-size: 1.26rem;
 }
 
-/* --- Main Content Canvas (111.2rem x 54.8rem) --- */
+/* --- Main Content Canvas (111.6rem x 54.4rem) --- */
 .pale-hub-body
 {
     position: absolute;
-    top: 10.6rem;
-    left: 2.4rem;
-    right: 2.4rem;
+    top: 10.9rem;
+    left: 2.2rem;
+    right: 2.2rem;
     bottom: 6.4rem;
     overflow: hidden;
 }
@@ -196,7 +200,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 0.6rem 0.8rem 0.6rem 0;
+    padding: 0.6rem 1.2rem 0.8rem 0;
     box-sizing: border-box;
     overflow-y: auto;
     overflow-x: hidden;
@@ -228,8 +232,8 @@
 .pale-hub-footer
 {
     position: absolute;
-    left: 2.4rem;
-    right: 2.4rem;
+    left: 2.2rem;
+    right: 2.2rem;
     bottom: 1.3rem;
     height: 4.4rem;
 }
@@ -238,14 +242,14 @@
 {
     position: absolute;
     left: 0;
-    right: 19.6rem;
+    right: 20.0rem;
     top: 0;
+    padding-right: 2.0rem;
     line-height: 4.4rem;
     color: #8f9f9d;
-    font-size: 1.34rem;
+    font-size: 1.3rem;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .pale-hub-shell .pale-hub-back-btn
@@ -253,15 +257,17 @@
     position: absolute;
     right: 0;
     top: 0;
-    width: 17.6rem;
+    width: 18.0rem;
     height: 4.4rem;
     line-height: 4.2rem;
     margin: 0;
+    padding: 0 1.2rem 0 0.6rem;
+    box-sizing: border-box;
     background-image: -webkit-linear-gradient(top, #2b221b 0%, #17120f 100%) !important;
     border-color: #746248;
     color: #ecddbe;
     text-align: center;
-    font-size: 1.54rem;
+    font-size: 1.5rem;
     font-weight: bold;
     cursor: pointer;
 }
@@ -272,7 +278,81 @@
     color: #fceec8;
 }
 
-/* --- Shared Cards, Grids, Pills & Banners --- */
+/* --- CJK-Safe Pills & Hoverable Badges (Override pale_sovereign.css inside hub) --- */
+.pale-hub-shell .pale-inspect-pill
+{
+    display: inline-block;
+    vertical-align: top;
+    padding: 0.16rem 1.55rem 0.16rem 0.85rem;
+    margin: 0 0.9rem 0.42rem 0;
+    border: 0.1rem solid #4a4234;
+    background-color: #161411;
+    color: #cfc3ab;
+    font-size: 1.24rem;
+    line-height: 1.85rem;
+    white-space: nowrap;
+}
+
+.pale-hub-shell .pale-inspect-pill.is-hoverable
+{
+    border-bottom: 0.15rem dotted #84d6ce;
+    cursor: help;
+}
+
+.pale-hub-shell .pale-inspect-pill.is-hoverable:hover
+{
+    border-color: #8ce2d8;
+    background-color: #16292d;
+    color: #fff2ce;
+}
+
+.pale-hub-shell .pale-inspect-pill.is-red.is-hoverable
+{
+    border-bottom: 0.15rem dotted #f39a9a;
+}
+
+.pale-hub-shell .pale-inspect-pill.is-red.is-hoverable:hover
+{
+    border-color: #ff9c9c;
+    background-color: #361515;
+    color: #ffd5d5;
+}
+
+.pale-hub-shell .pale-inspect-lock-hint
+{
+    right: 2.4rem;
+    font-size: 1.26rem;
+}
+
+/* --- Card Title / Badge Separation Helpers --- */
+.pale-card-title
+{
+    display: block;
+    color: #f6e4be;
+    font-size: 1.5rem;
+    font-weight: bold;
+    line-height: 2.15rem;
+    margin-bottom: 0.35rem;
+    padding-right: 2.2rem;
+}
+
+.pale-card-pills
+{
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0;
+}
+
+.pale-card-text
+{
+    display: block;
+    color: #c2cecc;
+    font-size: 1.28rem;
+    line-height: 1.9rem;
+    padding-right: 2.4rem;
+}
+
+/* --- Filter Bar & Two-Line Unit Switcher Bar --- */
 .pale-hub-pill-bar
 {
     margin-bottom: 0.85rem;
@@ -283,15 +363,15 @@
 {
     display: inline-block;
     vertical-align: top;
-    height: 3.1rem;
-    line-height: 2.9rem;
-    padding: 0 1.15rem;
-    margin: 0 0.6rem 0.4rem 0;
+    height: 3.2rem;
+    line-height: 3.0rem;
+    padding: 0 1.9rem 0 1.1rem;
+    margin: 0 0.75rem 0.45rem 0;
     box-sizing: border-box;
     background-color: #11181a;
     border: 0.1rem solid #3a4244;
     color: #b7c4c2;
-    font-size: 1.3rem;
+    font-size: 1.28rem;
     cursor: pointer;
 }
 
@@ -315,7 +395,7 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 4.3rem;
+    height: 5.5rem;
     white-space: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
@@ -327,15 +407,14 @@
 {
     display: inline-block;
     vertical-align: top;
-    height: 3.6rem;
-    line-height: 3.4rem;
-    padding: 0 1.25rem;
-    margin-right: 0.7rem;
+    min-width: 18.0rem;
+    height: 4.8rem;
+    padding: 0.38rem 2.8rem 0.35rem 1.2rem;
+    margin-right: 0.9rem;
     box-sizing: border-box;
     background-image: -webkit-linear-gradient(top, #221c16 0%, #13100d 100%);
     border: 0.1rem solid #4c4130;
     color: #cbbba0;
-    font-size: 1.36rem;
     cursor: pointer;
 }
 
@@ -352,17 +431,28 @@
     color: #fceec8;
 }
 
+.pale-hub-unit-pill-name
+{
+    display: block;
+    font-size: 1.38rem;
+    font-weight: bold;
+    line-height: 2.05rem;
+    color: #f4e2bc;
+}
+
 .pale-hub-unit-pill-sub
 {
-    margin-left: 0.65rem;
-    font-size: 1.22rem;
+    display: block;
+    font-size: 1.2rem;
+    line-height: 1.85rem;
     color: #86d8ce;
 }
 
+/* --- Two-Column Split Layout (Pet Profile & Soulbound Dossier) --- */
 .pale-hub-split
 {
     position: absolute;
-    top: 4.9rem;
+    top: 6.1rem;
     left: 0;
     right: 0;
     bottom: 0;
@@ -392,7 +482,7 @@
     position: absolute;
     top: 0;
     right: 0;
-    width: 52.2rem;
+    width: 52.6rem;
     bottom: 0;
     background-color: #0b1315;
     border: 0.1rem solid #444032;
@@ -404,11 +494,11 @@
 .pale-hub-col-scroll
 {
     position: absolute;
-    top: 24.6rem;
+    top: 25.0rem;
     left: 1.3rem;
-    right: 0.9rem;
+    right: 0.8rem;
     bottom: 0.9rem;
-    padding-right: 0.6rem;
+    padding-right: 1.2rem;
     overflow-y: auto;
     overflow-x: hidden;
 }
@@ -418,14 +508,84 @@
     top: 4.4rem;
 }
 
+/* CJK-safe overrides for shared profile & gear cards inside hub */
+.pale-hub-shell .pale-inspect-profile
+{
+    height: 8.0rem;
+}
+
+.pale-hub-shell .pale-inspect-pet-name
+{
+    padding-right: 2.0rem;
+    margin-bottom: 0.3rem;
+}
+
+.pale-hub-shell .pale-inspect-soul-card
+{
+    padding: 0.75rem 2.2rem 0.75rem 0.9rem;
+}
+
+.pale-hub-shell .pale-inspect-soul-desc
+{
+    padding-right: 1.2rem;
+}
+
+.pale-hub-shell .pale-inspect-prog-row
+{
+    padding: 0.5rem 2.2rem 0.5rem 0.85rem;
+}
+
+.pale-hub-shell .pale-inspect-gear-card
+{
+    padding: 0.9rem 2.0rem 0.9rem 1.0rem;
+}
+
+.pale-hub-shell .pale-inspect-gear-head
+{
+    margin-bottom: 0.45rem;
+    line-height: 2.2rem;
+}
+
+.pale-hub-shell .pale-inspect-gear-slot
+{
+    display: inline-block;
+    vertical-align: middle;
+    min-width: 5.2rem;
+    padding: 0.08rem 0.9rem 0.08rem 0.6rem;
+    margin-right: 0.9rem;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.pale-hub-shell .pale-inspect-gear-name
+{
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 1.54rem;
+    margin-right: 0;
+    padding-right: 1.4rem;
+}
+
+.pale-hub-shell .pale-inspect-gear-tag
+{
+    padding: 0.16rem 1.35rem 0.16rem 0.75rem;
+    margin: 0 0.75rem 0.45rem 0;
+}
+
+.pale-hub-shell .pale-inspect-gear-empty-note
+{
+    padding-right: 1.8rem;
+}
+
+/* --- Section Headings & Banners --- */
 .pale-hub-sec
 {
     color: #dbc69c;
-    font-size: 1.54rem;
+    font-size: 1.5rem;
     font-weight: bold;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.03em;
     margin: 0.95rem 0 0.65rem 0;
-    padding-bottom: 0.35rem;
+    padding: 0 2.0rem 0.35rem 0;
     border-bottom: 0.1rem solid #2c3739;
 }
 
@@ -436,21 +596,23 @@
 
 .pale-hub-sec-note
 {
+    display: block;
     font-weight: normal;
-    font-size: 1.28rem;
+    font-size: 1.24rem;
     color: #88bcb7;
-    margin-left: 0.7rem;
+    margin-top: 0.2rem;
+    padding-right: 2.0rem;
 }
 
 .pale-hub-banner
 {
-    padding: 0.95rem 1.25rem;
+    padding: 0.9rem 2.6rem 0.9rem 1.25rem;
     margin-bottom: 0.95rem;
     background-color: #0e191c;
     border: 0.1rem solid #3e5254;
     color: #cad6d4;
-    font-size: 1.36rem;
-    line-height: 2.02rem;
+    font-size: 1.32rem;
+    line-height: 2.0rem;
     box-sizing: border-box;
 }
 
@@ -468,6 +630,7 @@
     color: #f3b0b0;
 }
 
+/* --- 2-Col / 3-Col / Full-Width Card Grids --- */
 .pale-hub-grid-2
 {
     font-size: 0;
@@ -477,13 +640,13 @@
 {
     display: inline-block;
     vertical-align: top;
-    width: 53.8rem;
+    width: 53.6rem;
     margin: 0 1.2rem 0.95rem 0;
-    padding: 0.95rem 1.15rem;
+    padding: 0.95rem 2.2rem 0.95rem 1.15rem;
     box-sizing: border-box;
     background-color: #0e171a;
     border: 0.1rem solid #3a4446;
-    font-size: 1.34rem;
+    font-size: 1.3rem;
 }
 
 .pale-hub-card-2.is-even
@@ -500,13 +663,13 @@
 {
     display: inline-block;
     vertical-align: top;
-    width: 35.4rem;
+    width: 35.2rem;
     margin: 0 1.2rem 0.95rem 0;
-    padding: 0.95rem 1.05rem;
+    padding: 0.95rem 2.0rem 0.95rem 1.05rem;
     box-sizing: border-box;
     background-color: #0e171a;
     border: 0.1rem solid #3c4648;
-    font-size: 1.32rem;
+    font-size: 1.28rem;
 }
 
 .pale-hub-card-3.is-last3
@@ -517,11 +680,11 @@
 .pale-hub-card-full
 {
     margin-bottom: 0.95rem;
-    padding: 1.0rem 1.2rem;
+    padding: 1.0rem 2.2rem 1.0rem 1.2rem;
     box-sizing: border-box;
     background-color: #0e171a;
     border: 0.1rem solid #3c4648;
-    font-size: 1.34rem;
+    font-size: 1.3rem;
 }
 
 /* Status highlight borders */
@@ -588,7 +751,7 @@
 .pale-codex-card
 {
     position: relative;
-    min-height: 10.6rem;
+    min-height: 11.4rem;
 }
 
 .pale-codex-icon-wrap
@@ -614,56 +777,45 @@
     margin-left: 5.9rem;
 }
 
-.pale-codex-head
-{
-    margin-bottom: 0.3rem;
-    line-height: 2.1rem;
-}
-
 .pale-codex-id
 {
     color: #84d6ce;
     font-weight: bold;
-    margin-right: 0.5rem;
+    margin-right: 0.65rem;
     font-size: 1.36rem;
-}
-
-.pale-codex-name
-{
-    color: #f6e4be;
-    font-size: 1.5rem;
-    font-weight: bold;
-    margin-right: 0.6rem;
 }
 
 .pale-codex-desc
 {
     color: #c6d2d0;
-    font-size: 1.3rem;
+    font-size: 1.28rem;
     line-height: 1.88rem;
     margin-bottom: 0.45rem;
+    padding-right: 1.2rem;
 }
 
 .pale-codex-enemies
 {
     color: #93a9a7;
-    font-size: 1.24rem;
-    line-height: 1.8rem;
+    font-size: 1.22rem;
+    line-height: 1.82rem;
+    padding-right: 1.2rem;
 }
 
 .pale-codex-holders
 {
     margin-top: 0.35rem;
     color: #8de2d8;
-    font-size: 1.24rem;
+    font-size: 1.22rem;
+    padding-right: 1.2rem;
 }
 
 /* --- Tier Atlas --- */
 .pale-tier-t1-box
 {
     position: relative;
-    min-height: 9.2rem;
-    padding: 1.0rem 1.2rem;
+    min-height: 9.6rem;
+    padding: 1.0rem 2.4rem 1.0rem 1.2rem;
     margin-bottom: 0.9rem;
     background-color: #0f1b1e;
     border: 0.1rem solid #4c6466;
@@ -689,7 +841,7 @@
 .pale-tier-head
 {
     position: relative;
-    min-height: 5.2rem;
+    min-height: 5.6rem;
     margin-bottom: 0.55rem;
 }
 
@@ -711,10 +863,11 @@
 
 .pale-tier-name
 {
+    display: block;
     color: #f6e4be;
-    font-size: 1.56rem;
+    font-size: 1.52rem;
     font-weight: bold;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.3rem;
 }
 
 .pale-tier-mini-stats
@@ -727,14 +880,15 @@
 {
     display: inline-block;
     vertical-align: top;
-    width: 10.6rem;
-    margin: 0 0.5rem 0.35rem 0;
-    padding: 0.18rem 0.5rem;
+    width: 10.2rem;
+    margin: 0 0.45rem 0.38rem 0;
+    padding: 0.18rem 0.7rem 0.18rem 0.48rem;
     box-sizing: border-box;
     background-color: #0a1214;
     border: 0.1rem solid #263436;
-    font-size: 1.22rem;
+    font-size: 1.18rem;
     color: #c2d0ce;
+    white-space: nowrap;
 }
 
 .pale-tier-ms b
@@ -746,10 +900,10 @@
 .pale-tier-skill-box
 {
     margin-top: 0.45rem;
-    padding: 0.55rem 0.7rem;
+    padding: 0.55rem 1.8rem 0.55rem 0.75rem;
     background-color: #0b1417;
     border-left: 0.25rem solid #589a94;
-    font-size: 1.26rem;
+    font-size: 1.24rem;
     line-height: 1.84rem;
     color: #c2cecc;
 }
@@ -761,19 +915,20 @@
 
 .pale-tier-skill-name
 {
+    display: block;
     color: #f4dca6;
     font-weight: bold;
-    margin-bottom: 0.2rem;
+    margin-bottom: 0.25rem;
 }
 
 .pale-tier-next
 {
     margin-top: 0.45rem;
-    padding: 0.32rem 0.6rem;
+    padding: 0.35rem 1.8rem 0.35rem 0.7rem;
     background-color: #112124;
     border: 0.1rem solid #3e6466;
     color: #8ee2d8;
-    font-size: 1.24rem;
+    font-size: 1.22rem;
 }
 
 .pale-pg-row
@@ -785,15 +940,15 @@
 {
     display: inline-block;
     vertical-align: top;
-    width: 35.4rem;
-    min-height: 7.4rem;
+    width: 35.2rem;
+    min-height: 8.2rem;
     margin: 0 1.2rem 0.75rem 0;
-    padding: 0.7rem 0.85rem;
+    padding: 0.75rem 2.0rem 0.75rem 0.85rem;
     box-sizing: border-box;
     background-color: #0d1618;
     border: 0.1rem solid #344446;
     position: relative;
-    font-size: 1.26rem;
+    font-size: 1.24rem;
 }
 
 .pale-pg-item.is-last3
@@ -826,9 +981,9 @@
 {
     display: inline-block;
     vertical-align: top;
-    width: 17.3rem;
+    width: 17.2rem;
     margin: 0 0.95rem 0.65rem 0;
-    padding: 0.55rem 0.85rem;
+    padding: 0.55rem 1.4rem 0.55rem 0.85rem;
     box-sizing: border-box;
     background-color: #0f191c;
     border: 0.1rem solid #364547;
@@ -842,15 +997,17 @@
 .pale-kpi-k
 {
     color: #95aba9;
-    font-size: 1.22rem;
-    margin-bottom: 0.15rem;
+    font-size: 1.18rem;
+    margin-bottom: 0.18rem;
+    white-space: nowrap;
 }
 
 .pale-kpi-v
 {
     color: #f6e7c4;
-    font-size: 1.56rem;
+    font-size: 1.48rem;
     font-weight: bold;
+    white-space: nowrap;
 }
 
 .pale-kpi-v.is-cyan { color: #84e0d6; }
@@ -881,11 +1038,11 @@
 
 .pale-row-item
 {
-    padding: 0.52rem 0.78rem;
-    margin-bottom: 0.45rem;
+    padding: 0.52rem 2.0rem 0.52rem 0.85rem;
+    margin-bottom: 0.48rem;
     background-color: #0c1416;
     border-left: 0.25rem solid #4c6c6e;
-    font-size: 1.3rem;
+    font-size: 1.28rem;
     line-height: 1.88rem;
     color: #c2cecc;
 }
@@ -899,15 +1056,15 @@
 .pale-sb-star
 {
     color: #f4cc6a;
-    font-size: 1.18rem;
-    margin-left: 0.28rem;
+    font-size: 1.15rem;
+    margin-left: 0.35rem;
 }
 
 .pale-sb-tree-row
 {
     position: relative;
-    margin-bottom: 0.45rem;
-    padding: 0.42rem 0.65rem 0.42rem 5.4rem;
+    margin-bottom: 0.48rem;
+    padding: 0.45rem 1.4rem 0.45rem 6.2rem;
     background-color: #0c1517;
     border: 0.1rem solid #263436;
     font-size: 0;
@@ -916,11 +1073,11 @@
 .pale-sb-tier-lbl
 {
     position: absolute;
-    left: 0.65rem;
-    top: 0.55rem;
-    width: 4.2rem;
+    left: 0.7rem;
+    top: 0.58rem;
+    width: 5.0rem;
     color: #88a6a4;
-    font-size: 1.24rem;
+    font-size: 1.22rem;
     font-weight: bold;
 }
 
@@ -928,13 +1085,20 @@
 {
     display: inline-block;
     vertical-align: top;
-    margin: 0 0.6rem 0.25rem 0;
-    padding: 0.25rem 0.75rem;
+    margin: 0 0.85rem 0.32rem 0;
+    padding: 0.22rem 1.65rem 0.22rem 0.75rem;
     background-color: #10181a;
     border: 0.1rem solid #323e40;
     color: #8f9e9c;
-    font-size: 1.28rem;
+    font-size: 1.24rem;
     line-height: 2.0rem;
+    cursor: help;
+}
+
+.pale-sb-perk-chip:hover
+{
+    border-color: #84d6ce;
+    color: #fff2ce;
 }
 
 .pale-sb-perk-chip.is-learned
@@ -962,7 +1126,7 @@
     width: 1.8rem;
     height: 1.8rem;
     vertical-align: middle;
-    margin-right: 0.45rem;
+    margin-right: 0.5rem;
 }
 
 .pale-sb-comp-perk
@@ -970,13 +1134,13 @@
     position: relative;
     display: inline-block;
     vertical-align: top;
-    width: 50.0rem;
-    margin: 0 1.0rem 0.5rem 0;
-    padding: 0.55rem 0.75rem;
+    width: 48.8rem;
+    margin: 0 1.2rem 0.55rem 0;
+    padding: 0.6rem 2.2rem 0.6rem 0.85rem;
     box-sizing: border-box;
     background-color: #0e181b;
     border: 0.1rem solid #334244;
-    font-size: 1.26rem;
+    font-size: 1.24rem;
 }
 
 .pale-sb-comp-perk.is-sig
@@ -989,7 +1153,7 @@
 .pale-leg-card
 {
     position: relative;
-    min-height: 12.6rem;
+    min-height: 13.8rem;
 }
 
 .pale-leg-icon-box
@@ -1017,32 +1181,96 @@
     margin-left: 6.9rem;
 }
 
-.pale-leg-name
-{
-    color: #f8e4b6;
-    font-size: 1.5rem;
-    font-weight: bold;
-    margin-bottom: 0.25rem;
-}
-
 .pale-leg-stats
 {
     color: #9ad8d0;
-    font-size: 1.22rem;
+    font-size: 1.2rem;
     line-height: 1.75rem;
     margin-bottom: 0.3rem;
+    padding-right: 1.2rem;
 }
 
 .pale-leg-effect
 {
     color: #c2cecc;
-    font-size: 1.24rem;
+    font-size: 1.22rem;
     line-height: 1.8rem;
     margin-bottom: 0.45rem;
+    padding-right: 1.2rem;
 }
 
 .pale-leg-loc
 {
-    font-size: 1.24rem;
+    font-size: 1.22rem;
     color: #e6d5ad;
+    padding-right: 1.2rem;
+}
+
+/* --- Interactive Floating Hover Tooltip (Quirks / Injuries / Traits / Perks) --- */
+.pale-hub-tooltip
+{
+    display: none;
+    position: absolute;
+    z-index: 120;
+    width: 36.0rem;
+    padding: 0.95rem 2.4rem 0.95rem 1.25rem;
+    box-sizing: border-box;
+    background-color: #091114;
+    border: 0.15rem solid #79c6be;
+    box-shadow: 0 0.6rem 2.0rem rgba(0, 0, 0, 0.92);
+    pointer-events: none;
+}
+
+.pale-hub-tooltip.is-visible
+{
+    display: block;
+}
+
+.pale-hub-tooltip.is-red
+{
+    border-color: #c85858;
+    background-color: #190c0d;
+}
+
+.pale-hub-tooltip.is-gold
+{
+    border-color: #d6aa52;
+    background-color: #17130b;
+}
+
+.pale-hub-tooltip.is-violet
+{
+    border-color: #9a70cc;
+    background-color: #140e1d;
+}
+
+.pale-hub-tt-title
+{
+    color: #fceec8;
+    font-size: 1.46rem;
+    font-weight: bold;
+    line-height: 2.0rem;
+    margin-bottom: 0.4rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 0.1rem solid #2c3e40;
+}
+
+.pale-hub-tooltip.is-red .pale-hub-tt-title
+{
+    color: #ffb8b8;
+    border-bottom-color: #542424;
+}
+
+.pale-hub-tooltip.is-gold .pale-hub-tt-title
+{
+    color: #ffe39c;
+    border-bottom-color: #594624;
+}
+
+.pale-hub-tt-body
+{
+    color: #cfe0de;
+    font-size: 1.3rem;
+    line-height: 1.94rem;
+    white-space: pre-line;
 }

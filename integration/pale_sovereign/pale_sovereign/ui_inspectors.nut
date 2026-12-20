@@ -1196,10 +1196,11 @@ S.buildSoulboundArchiveData <- function()
             foreach (tr in this.pureTraits(bro, false))
             {
                 local tid = tr.getID();
+                local tDesc = ("extractSkillHoverDesc" in this) ? this.extractSkillHoverDesc(tr, tid) : tr.getDescription();
                 traitsOut.push({
                     id = tid,
                     name = tr.getName(),
-                    desc = tr.getDescription(),
+                    desc = tDesc,
                     isNegative = this.isNegativeUndeadTrait(tid)
                 });
             }
@@ -1242,9 +1243,11 @@ S.buildSoulboundArchiveData <- function()
                 if (sk == null || sk.isGarbage()) continue;
                 local pid = sk.getID();
                 if (pid in treeSet) continue;
+                local pDesc = ("extractSkillHoverDesc" in this) ? this.extractSkillHoverDesc(sk, pid) : "";
                 extraPerks.push({
                     id = pid,
                     name = sk.getName(),
+                    desc = pDesc,
                     icon = ("Icon" in sk.m && typeof sk.m.Icon == "string") ? sk.m.Icon : ""
                 });
             }
@@ -2119,7 +2122,12 @@ S.addPage("x_pale_hub", "冥府总览", "camp", @(_event, _screen) S.paleHubPane
 local campPanelHub = S.campPanel;
 S.campPanel = function( _event, _screen )
 {
-    campPanelHub.call(this, _event, _screen);
+    // Place all read-only UI archive entries at the very top of the right-hand camp menu.
+    if (this.oath() == this.Oath.Champion)
+    {
+        this.option(_screen, "检阅亡灵勇士 · 吞魂与装备", @() "@x_pet_inspect",
+            "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 25 项可缚之魂图鉴（不可替换装备）。");
+    }
     if (this.oath() == this.Oath.Scourge)
     {
         this.option(_screen, "检阅锁魂者 · 职业与破限", @() "@x_sb_inspect",
@@ -2127,4 +2135,5 @@ S.campPanel = function( _event, _screen )
     }
     this.option(_screen, "冥府总览 · 看板、图谱与军情", @() "@x_pale_hub",
         "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/术法/精炼/统领/随从）、24 升阶分支图谱、古堡亡城驻防与净世圣教军军情传奇图鉴。");
+    campPanelHub.call(this, _event, _screen);
 };
