@@ -1778,8 +1778,10 @@ fn execute_attack_hit_expected(
             b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
             b.actors[actual_tgt].effects |= EFF_STAGGERED;
         }
-        if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {
-            let fearsome_pen = if (b.actors[atk_uid].perks & PERK_FEARSOME) != 0 {
+        let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
+        let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
+        if hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1) {
+            let fearsome_pen = if fearsome_active {
                 (b.actor_effective_bravery(atk_uid) * 0.20).max(0.0)
             } else {
                 0.0
@@ -3539,8 +3541,10 @@ fn execute_attack_hit(
     // onBeforeTargetHit replaces the prior record even when only armor was damaged.
     *bb_last_hit = Some((actual_tgt, hp_dmg, is_blunt_atk, is_head));
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
-    if hp_dmg >= 15 || ((b.actors[atk_uid].perks & PERK_FEARSOME) != 0 && hp_dmg >= 1) {
-        let fearsome_pen = if (b.actors[atk_uid].perks & PERK_FEARSOME) != 0 {
+    let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
+    let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
+    if hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1) {
+        let fearsome_pen = if fearsome_active {
             (b.actor_effective_bravery(atk_uid) * 0.20).max(0.0)
         } else {
             0.0

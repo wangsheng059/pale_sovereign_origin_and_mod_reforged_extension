@@ -521,7 +521,7 @@ pub fn execute_rf_wail_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
             continue;
         }
         let dj = b.map.tile_dist(at, b.actors[j].tile);
-        if dj >= 1 && dj <= w_rmax {
+        if dj >= 1 && dj <= w_rmax && b.actors[j].crus_zeal_turns == 0 {
             // Exact Reforged `rf_wail_skill.nut`: difficulty = -5 * maxRange - (-5) * (d - 1) = -5 * (maxRange + 1 - d).
             let pen = -5 * (w_rmax + 1 - dj);
             if check_morale_drop_did_drop(b, j, pen) {

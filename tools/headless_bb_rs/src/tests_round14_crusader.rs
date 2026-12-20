@@ -1,7 +1,7 @@
 //! Round 14 tests for Marrow Paste candidate gates (`#152`) and Crusader skills (`#153-#161`),
 //! including Plan B / EBC6 / enemy-min candidate parity and Table 05 cooldown-repeat regressions.
 
-use crate::combat::on_actor_turn_end;
+use crate::combat::{expected_damage_against, on_actor_turn_end, AttackProfile};
 use crate::enemy_bc::{
     execute_enemy_bc_cand, generate_enemy_bc_cands_v6, ESUB_CRUS_BLESSING, ESUB_CRUS_CLEANSE,
     ESUB_CRUS_FLAGELLATE, ESUB_CRUS_INDICTMENT, ESUB_CRUS_INSPIRATION, ESUB_CRUS_MERCY,
@@ -396,7 +396,7 @@ fn r14_156_blessing_cd_no_self_max_msk_and_narrow_cleanse() {
 }
 
 #[test]
-fn r14_157_inspiration_no_ap_gain_uses_two_and_no_cooldown() {
+fn r14_157_inspiration_grants_3ap_on_first_cast_uses_two_and_no_cooldown() {
     let mut b = make_crusader_arena();
     let pal = add_actor(&mut b, 1, 5, 5);
     b.actors[pal].tac_abil_mask |= TAC_CRUS_INSPIRATION;
@@ -404,22 +404,110 @@ fn r14_157_inspiration_no_ap_gain_uses_two_and_no_cooldown() {
     b.actors[ally].ap = 3;
     b.actors[ally].fat = 55;
     b.actors[ally].pri_ap = 4;
+    let ally_done = add_actor(&mut b, 1, 6, 5);
+    b.actors[ally_done].ap = 0;
+    b.actors[ally_done].is_turn_done = 1;
 
     assert!(execute_crusader_skill_rs(&mut b, pal, ally as i16, CRUS_SUB_INSPIRATION));
-    assert_eq!(b.actors[ally].ap, 3, "NO +2 AP granted");
+    assert_eq!(b.actors[ally].dynamic_ap_max(), 12, "Holy Prayer raises dynamic_ap_max 9 -> 12");
+    assert_eq!(b.actors[ally].ap, 6, "First cast grants immediate +3 AP when !is_turn_done");
     assert_eq!(b.actors[ally].fat, 33, "Fat 55 -> 33");
     assert_eq!(b.actors[ally].crus_prayer_turns, 2);
     assert_eq!(b.actors[pal].crus_inspiration_uses, 1);
 
-    // Next-layer candidates on ally still have NO 4 AP primary attack.
+    // Ally now has 6 AP and CAN perform its 4 AP primary attack (add adjacent foe first).
+    let foe = add_actor(&mut b, 0, 8, 5);
+    let _ = foe;
     let ally_cands = generate_candidates_unpruned_rs(&b, ally);
-    assert!(!ally_cands.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND));
+    assert!(ally_cands.iter().any(|c| c.kind == ATTACK_PRIMARY_KIND));
 
-    // 2nd cast is legal on same turn (no cooldown!), 3rd is blocked.
+    // 2nd cast on already-prayed ally refreshes turns without double-granting AP; 3rd is blocked.
     assert!(execute_crusader_skill_rs(&mut b, pal, ally as i16, CRUS_SUB_INSPIRATION));
+    assert_eq!(b.actors[ally].ap, 6, "Refresh does not double-grant +3 AP");
     assert_eq!(b.actors[pal].crus_inspiration_uses, 0);
     b.actors[pal].ap = 9;
     assert!(!execute_crusader_skill_rs(&mut b, pal, ally as i16, CRUS_SUB_INSPIRATION));
+
+    // Cast on an ally whose turn is already done raises dynamic_ap_max (+3) without adding current-turn AP.
+    b.actors[pal].crus_inspiration_uses = 1;
+    assert!(execute_crusader_skill_rs(&mut b, pal, ally_done as i16, CRUS_SUB_INSPIRATION));
+    assert_eq!(b.actors[ally_done].dynamic_ap_max(), 12);
+    assert_eq!(b.actors[ally_done].ap, 0);
+}
+
+#[test]
+fn crusader_rebalance_dr_holy_prayer_unbake_zeal_fear_immunity_and_pale_banner() {
+    let mut b = make_crusader_arena();
+    let atk = add_actor(&mut b, 0, 5, 5);
+    let def = add_actor(&mut b, 1, 6, 5);
+    b.actors[atk].dmg_min = 100;
+    b.actors[atk].dmg_max = 100;
+    b.actors[atk].dir_mult = 1.0;
+    b.actors[atk].arm_mult = 1.0;
+    b.actors[atk].msk = 95;
+    b.actors[def].mdef = 0;
+    b.actors[def].body_arm = 0;
+    b.actors[def].body_arm_max = 0;
+    b.actors[def].head_arm = 0;
+    b.actors[def].head_arm_max = 0;
+
+    let prof = AttackProfile::primary_of(&b.actors[atk]);
+    let base_dmg = expected_damage_against(&b, atk, def, &prof).0;
+
+    // 1. Light Shield: -15% DR (0.85x)
+    b.actors[def].crus_light_shield_turns = 1;
+    let ls_dmg = expected_damage_against(&b, atk, def, &prof).0;
+    assert!((ls_dmg / base_dmg - 0.85).abs() < 0.02, "Light Shield expected 0.85x, got {}", ls_dmg / base_dmg);
+    b.actors[def].crus_light_shield_turns = 0;
+
+    // 2. Holy Prayer: DR removed (1.0x), +3 AP in dynamic_ap_max & unbake round-trip
+    b.actors[def].crus_prayer_turns = 2;
+    let pr_dmg = expected_damage_against(&b, atk, def, &prof).0;
+    assert!((pr_dmg / base_dmg - 1.0).abs() < 0.02, "Holy Prayer must have 1.0x DR, got {}", pr_dmg / base_dmg);
+    b.actors[def].ap_max = 12; // live baked AP max with Holy Prayer active
+    b.actors[def].unbake_live_actor_stats(true, false, false, false, false, false);
+    assert_eq!(b.actors[def].ap_max, 9);
+    assert_eq!(b.actors[def].dynamic_ap_max(), 12);
+    b.actors[def].crus_prayer_turns = 0;
+
+    // 3. Cleansed Zeal: -10% DR (0.90x), cleanses fear debuffs, blocks wail & Fearsome
+    b.actors[def].crus_zeal_turns = 2;
+    let zl_dmg = expected_damage_against(&b, atk, def, &prof).0;
+    assert!((zl_dmg / base_dmg - 0.90).abs() < 0.02, "Cleansed Zeal expected 0.90x, got {}", zl_dmg / base_dmg);
+
+    // Wail & Fearsome blocked while Cleansed Zeal is active
+    b.expected_afterstate_mode = true;
+    b.actors[def].brav = 10; // would always fail morale checks without immunity
+    b.actors[def].morale = MORALE_STEADY;
+    b.actors[atk].tac_abil_mask |= TAC_RF_WAIL;
+    b.actors[atk].ap = 9;
+    assert!(execute_rf_wail_rs(&mut b, atk, def));
+    assert_eq!(b.actors[def].morale, MORALE_STEADY, "Cleansed Zeal blocks RF Wail morale drop");
+    assert!(!b.actors[def].pale.malaise, "Cleansed Zeal blocks Grieving Malaise");
+
+    // Cleanse Ally recognizes and strips malaise + wail shaken
+    b.actors[def].crus_zeal_turns = 0;
+    b.actors[def].pale.malaise = true;
+    b.actors[def].pale.shaken_stacks = 2;
+    assert!(crate::policy::crusader::has_crusader_cleanse_ally_debuff(&b.actors[def]));
+    assert!(b.actors[def].cleanse_cleanse_ally());
+    assert!(!b.actors[def].pale.malaise && b.actors[def].pale.shaken_stacks == 0);
+
+    // 4. weapon.pale_battle_standard sets FL2_HAS_BANNER in snapshot parser
+    let snap = json!({
+        "round": 1, "activeActorId": 1,
+        "map": {"width": 4, "height": 4, "tiles": [
+            [1, 1, 0, 0, 0, 0, 0]
+        ]},
+        "actors": [{
+            "id": 1, "faction": 1, "isPlayer": true, "x": 1, "y": 1,
+            "hp": 80, "hpMax": 80, "ap": 9, "apMax": 9,
+            "brav": 90, "msk": 70, "mdef": 15, "rdef": 10, "fat": 0, "fatMax": 100,
+            "items": {"main": {"id": "weapon.pale_battle_standard", "dmgMin": 70, "dmgMax": 90}}
+        }]
+    });
+    let st = parse_snapshot_json(&snap.to_string(), 1).expect("pale banner snap");
+    assert_ne!(st.actors[0].flags2 & FL2_HAS_BANNER, 0, "weapon.pale_battle_standard must set FL2_HAS_BANNER");
 }
 
 #[test]

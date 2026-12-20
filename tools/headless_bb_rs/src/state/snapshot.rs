@@ -474,7 +474,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     if id_s.contains("fencing") {
                         a.flags2 |= FL2_FENCING_SWORD;
                     }
-                    if (id_s.contains("banner") || id_s.contains("standard")) && !id_s.contains("pale_battle_standard") {
+                    if id_s.contains("banner") || id_s.contains("standard") {
                         a.flags2 |= FL2_HAS_BANNER;
                     }
                     if id_s == "weapon.pale_crusader_dawnstar_sword" {

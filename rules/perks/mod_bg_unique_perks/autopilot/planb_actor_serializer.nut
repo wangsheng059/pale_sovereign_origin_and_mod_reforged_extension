@@ -343,7 +343,7 @@ F.serializeActorCoreJson <- function( _ctx )
         if (mh != null)
         {
             local mhid = mh.getID();
-            if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+            if (mhid.find("banner") != null || mhid.find("standard") != null)
                 s += ",\"hasBan\":true";
         }
     } catch (eBn) {}

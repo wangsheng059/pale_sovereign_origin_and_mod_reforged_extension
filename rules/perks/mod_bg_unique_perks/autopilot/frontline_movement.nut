@@ -1349,7 +1349,7 @@ foreach (_k, _v in {
             if (mh != null && ("getID" in mh))
             {
                 local mhid = mh.getID();
-                if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+                if (mhid.find("banner") != null || mhid.find("standard") != null)
                     return true;
             }
         } catch (eIP3) {}
@@ -1370,7 +1370,7 @@ foreach (_k, _v in {
             if (mh != null && ("getID" in mh))
             {
                 local mhid = mh.getID();
-                if ((mhid.find("banner") != null || mhid.find("standard") != null) && mhid.find("pale_battle_standard") == null)
+                if (mhid.find("banner") != null || mhid.find("standard") != null)
                     return true;
             }
         } catch (eBnI) {}

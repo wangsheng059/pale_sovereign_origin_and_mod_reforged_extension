@@ -136,16 +136,13 @@ pub fn apply_corpse_blast_stage_ex(
         ob_tot *= 0.85;
     }
     if tgt.crus_light_shield_turns > 0 {
-        ob_tot *= 0.83;
+        ob_tot *= 0.85;
     }
     if tgt.crus_blessed_turns > 0 {
         ob_tot *= 0.83;
     }
-    if tgt.crus_prayer_turns > 0 {
-        ob_tot *= 0.83;
-    }
     if tgt.crus_zeal_turns > 0 {
-        ob_tot *= 0.89;
+        ob_tot *= 0.90;
     }
     let mut recv_tot = tgt.recv_tot * ob_tot * doom_m;
     if (tgt.effects & EFF_INDOMITABLE) != 0 {

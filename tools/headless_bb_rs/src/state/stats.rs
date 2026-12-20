@@ -1061,6 +1061,9 @@ impl FlatActor {
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
             m += 4;
         }
+        if self.crus_prayer_turns > 0 {
+            m += 3;
+        }
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
             m = (m - 1).max(2);
         }
@@ -1098,6 +1101,7 @@ impl FlatActor {
         if has_live_ap_max {
             let mut ap_u = self.ap_max;
             if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { ap_u -= 4; }
+            if self.crus_prayer_turns > 0 { ap_u -= 3; }
             if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
             if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { ap_u -= 3; }
             if (self.effects2 & EFF2_BESTIAL_VIGOR) != 0 { ap_u -= 3; }

@@ -62,7 +62,7 @@ pub fn spread_ghost_grief(b: &mut FlatBattleState, uid: usize) {
     }
     let caster = b.actors[uid];
     for t in &mut b.actors[..b.n_actors] {
-        if t.alive() && t.side != caster.side && low_morale(t) && b.map.tile_dist(caster.tile, t.tile) <= 3 {
+        if t.alive() && t.side != caster.side && low_morale(t) && t.crus_zeal_turns == 0 && b.map.tile_dist(caster.tile, t.tile) <= 3 {
             t.pale.malaise = true;
         }
     }
@@ -85,7 +85,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
             + if a.pale.traits & GHOST_WAILING != 0 { 5 } else { 0 };
         for ti in 0..b.n_actors {
             let e = b.actors[ti];
-            if !is_morale_target(&e) || e.side == a.side { continue; }
+            if !is_morale_target(&e) || e.side == a.side || e.crus_zeal_turns > 0 { continue; }
             let distance = b.map.tile_dist(a.tile, e.tile);
             if distance <= 4 {
                 check_morale(b, ti, -((25 - 5 * distance).max(5) + extra));
@@ -140,7 +140,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
             } else { ((brav - 100.0) * 0.15).floor().max(0.0) as i32 }
                 + if a.pale.traits & GHOST_WAILING != 0 { 5 } else { 0 };
             for _ in 0..2 {
-                if !b.actors[target].alive() { break; }
+                if !b.actors[target].alive() || b.actors[target].crus_zeal_turns > 0 { break; }
                 let previous = b.actors[target].morale;
                 check_morale(b, target, -extra);
                 if b.actors[target].morale < previous {

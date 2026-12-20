@@ -51,7 +51,8 @@ pub fn has_crusader_blessing_debuff(a: &FlatActor) -> bool {
 }
 
 /// True iff actor has any debuff cleansed by `pale_crusader_cleanse_ally`.
-/// Includes `effects.bgp_fly_swarm`; excludes `sleeping`, `curse_of_ages`, `stunned`, and `charmed`.
+/// Includes `effects.bgp_fly_swarm` and fear debuffs (`rf_grieving_malaise`, `pale_wail_shaken`);
+/// excludes `sleeping`, `curse_of_ages`, `stunned`, and `charmed`.
 #[inline]
 pub fn has_crusader_cleanse_ally_debuff(a: &FlatActor) -> bool {
     a.bleed_stacks > 0
@@ -68,6 +69,8 @@ pub fn has_crusader_cleanse_ally_debuff(a: &FlatActor) -> bool {
         || (a.effects & EFF_DAZED) != 0
         || a.rf_dazed_turns > 0
         || (a.effects & (EFF_ROOTED | EFF_NET | EFF_WEB)) != 0
+        || a.pale.malaise
+        || a.pale.shaken_stacks > 0
 }
 
 /// Execute `actives.pale_crusader_sanctify` centered on a pure purifiable corpse tile (`#153`).
@@ -522,7 +525,12 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                     if !b.actors[au].is_undead() && b.actors[au].morale != MORALE_IGNORE {
                         check_morale_dir(b, au, 1, 17);
                     }
+                    let had_prayer = b.actors[au].crus_prayer_turns > 0;
                     b.actors[au].crus_prayer_turns = 2;
+                    if !had_prayer && b.actors[au].is_turn_done == 0 {
+                        let ap_cap = b.actors[au].dynamic_ap_max();
+                        b.actors[au].ap = (b.actors[au].ap + 3).min(ap_cap);
+                    }
                 }
                 _ => {
                     if a.crus_cleanse_cd > 0 {

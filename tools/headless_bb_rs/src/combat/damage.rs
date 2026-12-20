@@ -178,16 +178,13 @@ pub(super) fn calc_hit_damage_received_opts(
         ob_tot *= 0.85;
     }
     if tgt.crus_light_shield_turns > 0 {
-        ob_tot *= 0.83;
+        ob_tot *= 0.85;
     }
     if tgt.crus_blessed_turns > 0 {
         ob_tot *= 0.83;
     }
-    if tgt.crus_prayer_turns > 0 {
-        ob_tot *= 0.83;
-    }
     if tgt.crus_zeal_turns > 0 {
-        ob_tot *= 0.89;
+        ob_tot *= 0.90;
     }
     if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
         && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
@@ -346,16 +343,13 @@ pub(super) fn calc_expected_damage_part_f32(
         ob_tot *= 0.85;
     }
     if tgt.crus_light_shield_turns > 0 {
-        ob_tot *= 0.83;
+        ob_tot *= 0.85;
     }
     if tgt.crus_blessed_turns > 0 {
         ob_tot *= 0.83;
     }
-    if tgt.crus_prayer_turns > 0 {
-        ob_tot *= 0.83;
-    }
     if tgt.crus_zeal_turns > 0 {
-        ob_tot *= 0.89;
+        ob_tot *= 0.90;
     }
     if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
         && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
