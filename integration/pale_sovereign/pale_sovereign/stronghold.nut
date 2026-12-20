@@ -269,9 +269,11 @@ S.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q
     q.getUIInformation = @(__original) function()
     {
         local info = __original();
-        if (S.isActive() && S.isCastle(this) && this.m.Spriteset == "Luft_Necro")
+        if (S.isActive() && S.isCastle(this))
         {
-            info.Background <- "ui/events/pale/mortuary.jpg";
+            local tier = ("effectiveCastleTier" in S) ? S.effectiveCastleTier(this) : ::Math.max(1, ::Math.min(4, this.getSize()));
+            local isNight = !::World.getTime().IsDaytime;
+            info.Background <- "ui/settlements/pale_castle_bg_0" + tier + (isNight ? "_night.jpg" : ".jpg");
             foreach (layer in ["BackgroundCenter", "BackgroundLeft", "BackgroundRight", "Ramp", "RampPathway"])
                 info[layer] <- "";
         }
@@ -342,7 +344,12 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_locations_mo
         if (S.isActive() && "Stone_Watchtower" in data)
         {
             data.Stone_Watchtower.Name = "骨塔";
-            data.Stone_Watchtower.Description = "塔顶的骨灯整夜不熄，守望的骷髅能看清黑暗里的每一处动静。夜间在古堡势力范围内视野 +50%。围攻时每回合召来一具骷髅。";
+            data.Stone_Watchtower.Description = "塔顶的骨灯整夜不熄，守望的骷髅能看清黑暗里的每一处动静。夜间在古堡势力范围内视野 +50%。围攻时每回合召来一具随古堡等级升阶的骷髅（每场最多 4 具）。";
+        }
+        if (S.isActive() && "Militia_Trainingcamp" in data)
+        {
+            data.Militia_Trainingcamp.Name = "骸骨校场";
+            data.Militia_Trainingcamp.Description = "亡灵军团在冰冷的校场上日夜演练阵型。驻留兄弟仍可获得经验，古堡禁卫、冥途巡逻队与随军冥卫团额外增加 1 名 T2 军团步兵。";
         }
         return data;
     };
@@ -366,6 +373,56 @@ S.Mod.hook("scripts/entity/world/attached_location/stone_watchtower_location", f
     q.getName = @(__original) function()
     {
         return S.isActive() && S.isCastle(this.m.Settlement) ? "骨塔" : __original();
+    };
+});
+
+S.Mod.hook("scripts/entity/world/attached_location/militia_trainingcamp_location", function(q)
+{
+    q.getName = @(__original) function()
+    {
+        return S.isActive() && S.isCastle(this.m.Settlement) ? "骸骨校场" : __original();
+    };
+});
+
+// Upgrade Luft_Necro visuals to complete Tier 1-4 worldmap progression & window lights.
+S.upgradeCastleVisualsMap <- function()
+{
+    if (!("Stronghold" in ::getroottable()) || !("VisualsMap" in ::Stronghold) || !("Luft_Necro" in ::Stronghold.VisualsMap))
+        return;
+    local v = ::Stronghold.VisualsMap["Luft_Necro"];
+    v.Name = "苍白古堡";
+    v.Author = "Luftwaffle & PaleSovereign";
+    v.Base = [
+        ["pale_castle_01", "pale_castle_01_light"],
+        ["luft_necro_02", "luft_necro_02_light"],
+        ["luft_necro_03", "luft_necro_03_light"],
+        ["luft_necro_04", "luft_necro_04_light"]
+    ];
+    v.Upgrading = [
+        ["pale_castle_01u", "pale_castle_01u_light"],
+        ["luft_necro_02u", "pale_castle_02u_light"],
+        ["luft_necro_03u", "luft_necro_03u_light"],
+        ["luft_necro_04u", "luft_necro_04u_light"]
+    ];
+    v.Houses = [
+        ["luft_necro_houses_01", "pale_castle_houses_01_light"],
+        ["luft_necro_houses_02", "pale_castle_houses_02_light"],
+        ["luft_necro_houses_03", "pale_castle_houses_03_light"]
+    ];
+};
+S.upgradeCastleVisualsMap();
+
+S.Mod.hook("scripts/entity/world/settlements/buildings/stronghold_management_building", function(q)
+{
+    q.updateSprite = @(__original) function()
+    {
+        __original();
+        if (S.isActive() && S.isCastle(this.m.Settlement))
+        {
+            local tier = ("effectiveCastleTier" in S) ? S.effectiveCastleTier(this.m.Settlement) : ::Math.max(1, ::Math.min(4, this.m.Settlement.getSize()));
+            this.m.UIImage = "ui/settlements/pale_castle_keep_0" + tier;
+            this.m.UIImageNight = "ui/settlements/pale_castle_keep_0" + tier + "_night";
+        }
     };
 });
 

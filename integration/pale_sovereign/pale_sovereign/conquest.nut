@@ -233,7 +233,9 @@ C.Garrison.push(championGarrison);
 C.getGarrisonLevel = function( _town )
 {
     local flags = _town.getFlags();
-    local bonus = S.conquestMode(_town) > 0 && flags.get("PaleGovernor") == true
+    local hasChampion = S.oath() == S.Oath.Champion && flags.get("PaleGovernor") == true;
+    local hasOverlord = S.oath() == S.Oath.Scourge && flags.get("PaleOverlord") == true;
+    local bonus = S.conquestMode(_town) > 0 && (hasChampion || hasOverlord)
         && flags.get("PaleGarrisonHungry") != true ? 1 : 0;
     return ::Math.min(maxGarrison, getGarrison(_town)) + bonus;
 };
@@ -273,7 +275,8 @@ C.updateTaxes = function()
         if (mode == 1)
             localFlags.set("ConquestProsperity", ::Math.max(0, C.getProsperity(town) - 1));
         local level = getGarrison(town);
-        if (level > 0 || localFlags.get("PaleGovernor") == true)
+        local hasLeader = localFlags.get("PaleGovernor") == true || localFlags.get("PaleOverlord") == true;
+        if (level > 0 || hasLeader)
         {
             local paid = S.changeReserve(-3);
             localFlags.set("PaleGarrisonHungry", !paid && level == 0);
@@ -390,6 +393,8 @@ C.onSiegeLost = function( _town )
         flags.set("PaleConquestMode", 0);
         flags.set("PaleConquestPending", false);
         flags.set("PaleHolySiege", false);
+        flags.remove("PaleOverlord");
+        flags.remove("PaleOverlordName");
         S.returnGovernor(_town);
         S.clearRecruitPool(_town);
         local label = _town.getLabel("name");
@@ -432,15 +437,25 @@ S.Mod.hook("scripts/states/world_state", function(q)
                 enemies[0].Script = "scripts/entity/tactical/humans/pale_witch_hunter";
                 enemies[1].Script = "scripts/entity/tactical/humans/oathbringer";
             }
-            local resources = C.Garrison[C.getGarrisonLevel(town)].Resources;
-            if (resources > 0)
+            if ("appendConquestGarrisonToCombat" in S)
             {
-                local count = ::Math.max(2, (resources / 14).tointeger());
-                for (local i = 0; i < count; ++i)
-                {
-                    local soldier = clone ::Const.World.Spawn.Troops[i % 2 == 0 ? "SkeletonLight" : "Zombie"];
-                    soldier.Faction <- ::Const.Faction.PlayerAnimals;
+                local gProps = { Entities = [] };
+                S.appendConquestGarrisonToCombat(gProps, town);
+                foreach (soldier in gProps.Entities)
                     enemies.push(soldier);
+            }
+            else
+            {
+                local resources = C.Garrison[C.getGarrisonLevel(town)].Resources;
+                if (resources > 0)
+                {
+                    local count = ::Math.max(2, (resources / 14).tointeger());
+                    for (local i = 0; i < count; ++i)
+                    {
+                        local soldier = clone ::Const.World.Spawn.Troops[i % 2 == 0 ? "SkeletonLight" : "Zombie"];
+                        soldier.Faction <- ::Const.Faction.PlayerAnimals;
+                        enemies.push(soldier);
+                    }
                 }
             }
             _properties.Entities = enemies;
@@ -560,6 +575,27 @@ S.Mod.hook("scripts/events/events/conquest_manage_event", function(q)
                             return 0;
                         }
                     });
+                }
+                if (mode > 0 && S.oath() == S.Oath.Scourge && level >= maxGarrison)
+                {
+                    local flags = town.getFlags();
+                    if (flags.get("PaleOverlord") == true)
+                    {
+                        local oName = flags.get("PaleOverlordName");
+                        this.Text += "\n\n古墓督军：" + (typeof oName == "string" && oName != "" ? oName : "已敕封") + "（驻军 4 级）。";
+                    }
+                    else
+                    {
+                        this.Options.push({
+                            Text = "敕封古墓督军（消耗 1 枚古代魂玉）",
+                            function getResult( _event )
+                            {
+                                local msg = S.consecrateTownOverlord(town);
+                                town.getFlags().set("ConquestLastResult", msg);
+                                return "PaleDefense";
+                            }
+                        });
+                    }
                 }
                 this.Options.push({
                     Text = "返回城镇管理",

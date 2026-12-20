@@ -59,6 +59,8 @@ S.forgeTargetName <- function( _target, _pet )
 
 S.castleDaily = function()
 {
+    if ("migrateCastleParties" in this)
+        this.migrateCastleParties();
     local present = this.castleHere(0);
     if (this.castleHas(present, "pale_salt_cellar"))
         this.repairUndead(true);

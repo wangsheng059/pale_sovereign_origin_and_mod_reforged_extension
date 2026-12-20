@@ -61,6 +61,8 @@
     if ("Conquest" in ::getroottable())
         foreach (file in ["conquest", "conquest_governor"])
             ::include("pale_sovereign/" + file);
+    if ("Stronghold" in ::getroottable() || "Conquest" in ::getroottable())
+        ::include("pale_sovereign/castle_garrison");
     if ("PandorasHobby" in ::getroottable())
         ::include("pale_sovereign/followers");
     if ("HumanSlaveCapture" in ::getroottable())

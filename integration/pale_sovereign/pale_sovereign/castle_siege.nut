@@ -383,6 +383,10 @@ S.spawnCastleSkeleton <- function( _actor )
 {
     if (this.Battle == null || this.Battle.BoneRound == ::Time.getRound() || !_actor.isPlayerControlled() || !_actor.isPlacedOnMap())
         return;
+    if (!("BoneSpawnCount" in this.Battle))
+        this.Battle.BoneSpawnCount <- 0;
+    if (this.Battle.BoneSpawnCount >= 4)
+        return;
     local strategic = ::Tactical.State.getStrategicProperties();
     local siege = this.castleSiege();
     if (siege == null || strategic == null || strategic.CombatID != "Stronghold" || !this.castleHasTower(siege.m.Home))
@@ -391,11 +395,17 @@ S.spawnCastleSkeleton <- function( _actor )
     if (tile == null)
         return;
     this.Battle.BoneRound = ::Time.getRound();
-    local skeleton = ::Tactical.spawnEntity("scripts/entity/tactical/enemies/skeleton_light", tile.Coords.X, tile.Coords.Y);
+    local scriptPath = ("castleTowerSkeletonScript" in this)
+        ? this.castleTowerSkeletonScript(siege.m.Home)
+        : "scripts/entity/tactical/enemies/skeleton_light";
+    local skeleton = ::Tactical.spawnEntity(scriptPath, tile.Coords.X, tile.Coords.Y);
     if (skeleton == null)
         return;
+    this.Battle.BoneSpawnCount += 1;
     skeleton.setFaction(::Const.Faction.PlayerAnimals);
     skeleton.getFlags().set("PaleRaised", true);
+    if ("lockAllyLoot" in this)
+        this.lockAllyLoot(skeleton);
     this.addBattleBoons(skeleton);
     skeleton.riseFromGround();
 };
