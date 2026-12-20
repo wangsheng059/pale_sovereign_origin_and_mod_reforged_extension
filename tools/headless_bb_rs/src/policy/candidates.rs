@@ -683,99 +683,242 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
         }
         // Single-bitmask gate so non-Crusader units incur zero extra overhead (<15% EBC2 hot-path budget)
         if a.alive() && (a.tac_abil_mask & TAC_CRUS_ANY) != 0 && out.len() < lim {
-            if (a.tac_abil_mask & TAC_CRUS_SANCTIFY) != 0 && a.ap >= 5 && !a.is_live_slot_root_unusable(SSID_CRUS_SANCTIFY) {
-                for fi in 0..b.n_actors {
-                    let e = &b.actors[fi];
-                    if e.alive() && !e.non_combatant() && e.side != a.side && (1..=3).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_SANCTIFY, target_uid: fi as i16, prio_q: 97 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_SANCTIFY) != 0
+                && a.crus_sanctify_cd == 0
+                && !a.is_live_slot_root_unusable(SSID_CRUS_SANCTIFY)
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_SANCTIFY, 5, 22);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_SANCTIFY, 2, 6);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for fi in 0..b.n_actors {
+                        let e = &b.actors[fi];
+                        if e.alive() && !e.non_combatant() && e.side != a.side
+                            && (rmin..=rmax).contains(&b.map.tile_dist(a.tile, e.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_SANCTIFY, target_uid: fi as i16, prio_q: 97 });
+                            if out.len() >= lim { break; }
+                        }
+                    }
+                    if out.len() < lim {
+                        for t in 0..b.map.n_tiles {
+                            if b.occ_actor[t] >= 0 || !b.can_sanctify_corpse_tile(t) { continue; }
+                            let ct = t as i16;
+                            if (rmin..=rmax).contains(&b.map.tile_dist(a.tile, ct))
+                                && (b.map.levels[a.tile as usize] - b.map.levels[t]).abs() <= 4
+                            {
+                                push_cand_dedup(&mut out, CandidateAction {
+                                    kind: MON_CRUSADER_KIND,
+                                    slot_idx: -1,
+                                    dest_tile: CRUS_SUB_SANCTIFY,
+                                    target_uid: crate::policy::crusader::encode_sanctify_corpse_target(ct),
+                                    prio_q: 94,
+                                });
+                                if out.len() >= lim { break; }
+                            }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_INDICTMENT) != 0 && a.ap >= 4 && !a.is_live_slot_root_unusable(SSID_CRUS_INDICTMENT) && out.len() < lim {
-                for fi in 0..b.n_actors {
-                    let e = &b.actors[fi];
-                    if e.alive() && !e.non_combatant() && e.side != a.side && (e.effects & EFF_CRUS_INDICTED) == 0 && (1..=5).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_INDICTMENT, target_uid: fi as i16, prio_q: 96 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_INDICTMENT) != 0
+                && a.crus_indict_uses > 0
+                && a.crus_indict_last_round != b.round as i16
+                && (!a.is_crusader_indict_xbow() || a.hp > 4)
+                && ((a.crus_indict_last_round >= 0 && a.crus_indict_last_round != b.round as i16)
+                    || !a.is_live_slot_root_unusable(SSID_CRUS_INDICTMENT))
+                && out.len() < lim
+            {
+                let def_fat = if a.is_crusader_indict_xbow() { 20 } else { 8 };
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INDICTMENT, 0, def_fat);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_INDICTMENT, 1, 8);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for fi in 0..b.n_actors {
+                        let e = &b.actors[fi];
+                        if e.alive() && !e.non_combatant() && e.side != a.side
+                            && (rmin..=rmax).contains(&b.map.tile_dist(a.tile, e.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                        {
+                            let pq = if e.crus_indicted_turns == 0 && (e.effects & EFF_CRUS_INDICTED) == 0 { 96 } else { 88 };
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_INDICTMENT, target_uid: fi as i16, prio_q: pq });
+                            if out.len() >= lim { break; }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0 && a.ap >= 6 && !a.is_live_slot_root_unusable(SSID_CRUS_HOLY_SMITE) && out.len() < lim {
-                for fi in 0..b.n_actors {
-                    let e = &b.actors[fi];
-                    if e.alive() && !e.non_combatant() && e.side != a.side && (1..=2).contains(&b.map.tile_dist(a.tile, e.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_HOLY_SMITE, target_uid: fi as i16, prio_q: 96 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0
+                && a.disarm_turns == 0
+                && a.can_use_holy_smite_wrath()
+                && (a.holy_wrath_known || !a.is_live_slot_root_unusable(SSID_CRUS_HOLY_SMITE))
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_HOLY_SMITE, 4, 18);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_HOLY_SMITE, 1, 1);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for fi in 0..b.n_actors {
+                        let e = &b.actors[fi];
+                        if e.alive() && !e.non_combatant() && e.side != a.side
+                            && (rmin..=rmax).contains(&b.map.tile_dist(a.tile, e.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_HOLY_SMITE, target_uid: fi as i16, prio_q: 96 });
+                            if out.len() >= lim { break; }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_MERCY) != 0 && a.ap >= 4 && !a.is_live_slot_root_unusable(SSID_CRUS_MERCY) && out.len() < lim {
-                for fi in 0..b.n_actors {
-                    let e = &b.actors[fi];
-                    if e.alive() && !e.non_combatant() && e.side != a.side && e.hp_pct() < 0.50 && b.map.tile_dist(a.tile, e.tile) == 1 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_MERCY, target_uid: fi as i16, prio_q: 98 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_MERCY) != 0
+                && a.crus_mercy_cd == 0
+                && !a.is_live_slot_root_unusable(SSID_CRUS_MERCY)
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_MERCY, 4, 18);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_MERCY, 1, 2);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for fi in 0..b.n_actors {
+                        let e = &b.actors[fi];
+                        if e.alive() && !e.non_combatant() && e.side != a.side
+                            && e.is_crusader_undead_target()
+                            && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, e.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_MERCY, target_uid: fi as i16, prio_q: 98 });
+                            if out.len() >= lim { break; }
+                        }
+                    }
+                    if out.len() < lim {
+                        for ai in 0..b.n_actors {
+                            if ai == uid { continue; }
+                            let al = &b.actors[ai];
+                            if al.alive() && !al.non_combatant() && al.side == a.side
+                                && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                                && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                                && (crate::policy::crusader::has_crusader_mercy_debuff(al) || al.crus_light_shield_turns == 0)
+                            {
+                                let pq = if crate::policy::crusader::has_crusader_mercy_debuff(al) { 97 } else { 91 };
+                                push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_MERCY, target_uid: ai as i16, prio_q: pq });
+                                if out.len() >= lim { break; }
+                            }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_REDEMPTION) != 0 && a.ap >= 4 && !a.is_live_slot_root_unusable(SSID_CRUS_REDEMPTION) && out.len() < lim {
-                for ai in 0..b.n_actors {
-                    let al = &b.actors[ai];
-                    if ai != uid && al.alive() && al.side == a.side && al.hp_pct() < 0.70 && (1..=4).contains(&b.map.tile_dist(a.tile, al.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_REDEMPTION, target_uid: ai as i16, prio_q: 95 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_REDEMPTION) != 0
+                && a.crus_redemption_cd == 0
+                && a.crus_redemption_uses > 0
+                && !a.is_live_slot_root_unusable(SSID_CRUS_REDEMPTION)
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_REDEMPTION, 5, 25);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_REDEMPTION, 1, 5);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for ai in 0..b.n_actors {
+                        let al = &b.actors[ai];
+                        if ai != uid && al.alive() && al.side == a.side && al.hp_max > 0
+                            && (al.hp as i32) * 100 < (al.hp_max as i32) * 65
+                            && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_REDEMPTION, target_uid: ai as i16, prio_q: 95 });
+                            if out.len() >= lim { break; }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_CLEANSE) != 0 && a.ap >= 3 && !a.is_live_slot_root_unusable(SSID_CRUS_CLEANSE) && out.len() < lim {
-                for ai in 0..b.n_actors {
-                    let al = &b.actors[ai];
-                    if al.alive() && al.side == a.side && b.map.tile_dist(a.tile, al.tile) <= 3
-                        && (al.is_stunned()
-                            || al.daze_turns > 0
-                            || al.bleed_stacks >= 2
-                            || al.poison_turns > 0
-                            || al.spider_poison_turns > 0
-                            || al.undead_poison_turns > 0
-                            || al.corpse_poison_turns > 0
-                            || al.curse_turns > 0)
-                    {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_CLEANSE, target_uid: ai as i16, prio_q: 96 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_CLEANSE) != 0
+                && a.crus_cleanse_cd == 0
+                && !a.is_live_slot_root_unusable(SSID_CRUS_CLEANSE)
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_CLEANSE, 4, 14);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_CLEANSE, 1, 1);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    let self_dirty = crate::policy::crusader::has_crusader_cleanse_ally_debuff(&a);
+                    for ai in 0..b.n_actors {
+                        if ai == uid { continue; }
+                        let al = &b.actors[ai];
+                        if al.alive() && al.side == a.side
+                            && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                            && (self_dirty || crate::policy::crusader::has_crusader_cleanse_ally_debuff(al))
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_CLEANSE, target_uid: ai as i16, prio_q: 96 });
+                            if out.len() >= lim { break; }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_INSPIRATION) != 0 && a.ap >= 4 && !a.is_live_slot_root_unusable(SSID_CRUS_INSPIRATION) && out.len() < lim {
-                for ai in 0..b.n_actors {
-                    let al = &b.actors[ai];
-                    if ai != uid && al.alive() && al.side == a.side && al.is_turn_done == 0 && (1..=3).contains(&b.map.tile_dist(a.tile, al.tile)) {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_INSPIRATION, target_uid: ai as i16, prio_q: 94 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_INSPIRATION) != 0
+                && a.crus_inspiration_uses > 0
+                && !a.is_live_slot_root_unusable(SSID_CRUS_INSPIRATION)
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INSPIRATION, 4, 20);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_INSPIRATION, 1, 2);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for ai in 0..b.n_actors {
+                        let al = &b.actors[ai];
+                        if ai != uid && al.alive() && !al.non_combatant() && al.side == a.side
+                            && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_INSPIRATION, target_uid: ai as i16, prio_q: 94 });
+                            if out.len() >= lim { break; }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_BLESSING) != 0 && a.ap >= 4 && !a.is_live_slot_root_unusable(SSID_CRUS_BLESSING) && out.len() < lim {
-                for ai in 0..b.n_actors {
-                    let al = &b.actors[ai];
-                    if al.alive() && al.side == a.side && (al.effects & EFF_CRUS_WARD) == 0 && b.map.tile_dist(a.tile, al.tile) <= 3 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_BLESSING, target_uid: ai as i16, prio_q: 93 });
-                        if out.len() >= lim { break; }
+            if (a.tac_abil_mask & TAC_CRUS_BLESSING) != 0
+                && a.crus_blessing_cd == 0
+                && !a.is_live_slot_root_unusable(SSID_CRUS_BLESSING)
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_BLESSING, 4, 18);
+                let (rmin, rmax) = a.slot_range(SSID_CRUS_BLESSING, 1, 5);
+                let my_msk = if a.is_crusader_high_priest() { 20i16 } else { 15i16 };
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    for ai in 0..b.n_actors {
+                        if ai == uid { continue; }
+                        let al = &b.actors[ai];
+                        if al.alive() && !al.non_combatant() && al.side == a.side
+                            && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                            && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                            && (al.crus_blessed_turns == 0
+                                || al.effective_blessed_msk() < my_msk
+                                || crate::policy::crusader::has_crusader_blessing_debuff(al))
+                        {
+                            push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_BLESSING, target_uid: ai as i16, prio_q: 93 });
+                            if out.len() >= lim { break; }
+                        }
                     }
                 }
             }
-            if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0 && a.hp > 25 && a.ap >= 2 && !a.is_live_slot_root_unusable(SSID_CRUS_FLAGELLATE) && out.len() < lim {
-                push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_FLAGELLATE, target_uid: -1, prio_q: 92 });
+            if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0
+                && a.crus_flagellate_cd == 0
+                && a.hp > 15
+                && !a.is_live_slot_root_unusable(SSID_CRUS_FLAGELLATE)
+                && out.len() < lim
+            {
+                let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_FLAGELLATE, 2, 0);
+                if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                    push_cand_dedup(&mut out, CandidateAction { kind: MON_CRUSADER_KIND, slot_idx: -1, dest_tile: CRUS_SUB_FLAGELLATE, target_uid: -1, prio_q: 92 });
+                }
             }
         }
-        if a.alive() && (a.tac_abil_mask & TAC_MARROW_PASTE) != 0 && a.ap >= 4 && out.len() < lim {
-            for dir in 0..6 {
-                let nb = b.map.neighbors[a.tile as usize][dir];
-                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                    let au = b.occ_actor[nb as usize] as usize;
-                    if b.actors[au].alive() && b.actors[au].side == a.side && b.actors[au].is_undead() && b.actors[au].hp_pct() < 0.75 {
-                        push_cand_dedup(&mut out, CandidateAction { kind: ALLY_RESCUE_KIND, slot_idx: -1, dest_tile: RESC_SUB_MARROW_PASTE, target_uid: au as i16, prio_q: 94 });
-                        break;
+        if a.alive() && (a.tac_abil_mask & TAC_MARROW_PASTE) != 0 && !a.is_live_slot_root_unusable(SSID_MARROW_PASTE) && out.len() < lim {
+            let (mp_ap, mp_fat) = a.slot_ap_fat(
+                SSID_MARROW_PASTE,
+                if a.is_pale_necro_handler() { 3 } else { 4 },
+                10,
+            );
+            if a.ap >= mp_ap && a.can_afford_skill_fat(mp_fat) {
+                for dir in 0..6 {
+                    let nb = b.map.neighbors[a.tile as usize][dir];
+                    if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
+                        let au = b.occ_actor[nb as usize] as usize;
+                        if b.actors[au].alive() && b.actors[au].side == a.side && b.actors[au].can_receive_marrow_paste() {
+                            push_cand_dedup(&mut out, CandidateAction { kind: ALLY_RESCUE_KIND, slot_idx: -1, dest_tile: RESC_SUB_MARROW_PASTE, target_uid: au as i16, prio_q: 94 });
+                            break;
+                        }
                     }
                 }
             }

@@ -482,6 +482,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
     clear_cover_ally_link(b, uid);
     validate_cover_ally_links(b, ti);
+    b.refresh_dynamic_auras();
     crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     true
 }
@@ -513,6 +514,7 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
     b.occ_actor[tt as usize] = uid as i16;
     b.occ_actor[at as usize] = ti as i16;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    b.refresh_dynamic_auras();
     crate::combat::on_non_free_skill_executed(b, uid, ap_c, true, false, false, false, false);
     if (b.actors[ti].flags & FL_IMM_STUN) == 0 && (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
         b.actors[ti].stun_turns = b.actors[ti].stun_turns.max(1);

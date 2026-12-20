@@ -256,6 +256,11 @@ pub(super) fn eff2_str_to_bit(s: &str) -> u64 {
         "effects.taunted" => EFF2_TAUNTED,
         "effects.rf_trip_artist" | "perk.rf_trip_artist" => EFF2_TRIP_ARTIST,
         "effects.rf_worn_down" => EFF2_WORN_DOWN,
+        "effects.pale_leader_echo" => EFF2_PALE_LEADER_ECHO,
+        "effects.pale_doom_mark" => EFF2_PALE_DOOM_MARK,
+        "effects.pale_crusader_radiant_scepter" => EFF2_CRUS_RADIANT_SCEPTER,
+        "effects.poison" => EFF2_HAS_GEN_POISON,
+        "effects.bgp_fly_swarm" => EFF2_HAS_FLY_SWARM,
         _ => 0,
     }
 }
@@ -320,6 +325,7 @@ pub(super) fn eff_str_to_bit(s: &str) -> u64 {
         "effects.rf_commanded" => EFF_RF_COMMANDED,
         "effects.rf_dented_armor" => EFF_DENTED_ARMOR,
         "effects.berserker_mushrooms" => EFF_MUSHROOMS,
+        "effects.pale_crusader_indicted" => EFF_CRUS_INDICTED,
         _ => 0,
     }
 }

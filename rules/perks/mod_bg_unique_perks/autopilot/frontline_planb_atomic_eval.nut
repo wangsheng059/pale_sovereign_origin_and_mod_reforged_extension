@@ -636,11 +636,12 @@ F.frontlineEvalPlanBTargetAndMove <- function( _entity, F, info, myTile, inZoC, 
     {
         cmdSt.BranchHit = true;
         local tgtActor = null;
+        local isDualCmd = (ck == "mon_crusader" && (cmd.DestX == 7 || (hasExactSid && cmd.SkillID == "actives.pale_crusader_mercy")));
         local isAllyCmd = (ck == "rotation" || ck == "dynamic_duo_shuffle" || ck == "dynamic_duo_select"
             || ck == "bgp_feint" || ck == "cover_ally" || ck == "officer_cmd" || ck == "ally_rescue"
             || (ck == "mon_crusader" && (cmd.DestX == 4 || cmd.DestX == 5 || cmd.DestX == 6 || cmd.DestX == 8))
             || ck == "mentor_infuse" || ck == "mentor_possess" || ck == "mentor_reforge");
-        if (isAllyCmd)
+        if (isAllyCmd || isDualCmd)
         {
             // Search BOTH Faction.Player AND Faction.PlayerAnimals (Lich King, Bound Fallen Knight, Zombies, Skeletons!)
             foreach (fId in [::Const.Faction.Player, ::Const.Faction.PlayerAnimals])
@@ -656,7 +657,7 @@ F.frontlineEvalPlanBTargetAndMove <- function( _entity, F, info, myTile, inZoC, 
                 if (tgtActor != null) break;
             }
         }
-        else
+        if (tgtActor == null && (!isAllyCmd || isDualCmd))
         {
             foreach (candA in info.Enemies)
             {
@@ -990,7 +991,8 @@ F.frontlineEvalPlanBTargetAndMove <- function( _entity, F, info, myTile, inZoC, 
         || ck == "move_engage" || ck == "move_retreat" || ck == "move_screen" || ck == "move_anti_charge" || ck == "move_occupy_corpse" || ck == "juggernaut_charge"
         || ck == "aoe_swing" || ck == "aoe_split" || ck == "aoe_reap_thresh" || ck == "aoe_thresh" || ck == "pale_arrow_rain" || ck == "fire_handgonne" || ck == "bgp_devastating_sweep"
         || ck == "throw_bomb" || ck == "unleash_pet"
-        || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce" || ck == "mentor_curse" || ck == "pale_soul_bind"))
+        || ck == "mentor_summon" || ck == "mentor_raise" || ck == "mentor_ce" || ck == "mentor_curse" || ck == "pale_soul_bind"
+        || (ck == "mon_crusader" && hasExactSid && cmd.SkillID == "actives.pale_crusader_sanctify")))
     {
         local destTile = null;
         try {

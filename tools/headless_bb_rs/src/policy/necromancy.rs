@@ -47,7 +47,8 @@ pub fn trigger_grandmaster_pulse(b: &mut FlatBattleState, caster_uid: usize) {
             continue;
         }
         if b.map.tile_dist(ctile, a.tile) <= 4 {
-            let cap_heal = b.apply_crusader_t4_heal_suppression(i, 8);
+            let refluxed = b.reflux_heal_amount(i, 8);
+            let cap_heal = b.apply_crusader_t4_heal_suppression(i, refluxed);
             let heal = (a.hp_max - a.hp).clamp(0, cap_heal);
             if heal > 0 {
                 b.actors[i].hp += heal;
@@ -125,6 +126,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
     if b.death_burst_defer_depth == 0 {
         flush_pending_death_bursts(b);
     }
+    b.refresh_dynamic_auras();
     trigger_grandmaster_pulse(b, uid);
     true
 }
@@ -302,7 +304,7 @@ pub fn execute_pale_summon_rs(
     m.orig_side = side;
     m.tile = st;
     m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
-    m.effects2 |= EFF2_NECRO_MINION;
+    m.effects2 |= EFF2_NECRO_MINION | EFF2_PALE_UD;
     m.morale = MORALE_IGNORE;
     // Shared undead templates (live-verified on R8_PAL_T4 & R8_PAL_NOB before Flesh of Iron temp armor):
     // - Tier-4 Zombie Yeoman: 130 HP / 6 AP, ~60H/80B, msk 55, mdef -5, dmg 25-30
@@ -433,6 +435,7 @@ pub fn execute_pale_summon_rs(
     b.occ_actor[stu] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    b.refresh_dynamic_auras();
     trigger_grandmaster_pulse(b, uid);
     true
 }
@@ -690,7 +693,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     z.r1_rdef_unbaked = z.rdef as f32;
     z.master_uid = uid as i16;
     if is_bgp {
-        z.effects2 |= EFF2_NECRO_MINION;
+        z.effects2 |= EFF2_NECRO_MINION | EFF2_PALE_UD;
     }
     if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
         z.perks2 |= PERK2_FLY_SWARM_MINION;
@@ -709,6 +712,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     b.occ_actor[rtu] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    b.refresh_dynamic_auras();
     if is_bgp {
         trigger_grandmaster_pulse(b, uid);
     }
@@ -761,10 +765,13 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
     if aoe {
         for tile in adjacent.into_iter().filter(|&tile| tile >= 0) {
             let neighbor = b.occ_actor[tile as usize];
-            if neighbor < 0 || b.actors[neighbor as usize].side == side {
+            if neighbor < 0 {
                 continue;
             }
             let neighbor = neighbor as usize;
+            if b.actors[neighbor].side == side || !b.actors[neighbor].alive_on_map() {
+                continue;
+            }
             apply_direct_hp_damage(b, uid, neighbor, damage / 2);
             if b.actors[neighbor].alive() {
                 b.actors[neighbor].weaken_turns = duration;
@@ -772,6 +779,7 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
             }
         }
     }
+    b.refresh_dynamic_auras();
     trigger_grandmaster_pulse(b, uid);
     true
 }
@@ -779,19 +787,33 @@ pub fn execute_weaken(b: &mut FlatBattleState, uid: usize, target: usize) -> boo
 pub(super) fn weaken_target_score(b: &FlatBattleState, uid: usize, target: usize) -> f32 {
     let caster = &b.actors[uid];
     let enemy = &b.actors[target];
+    if !caster.alive_on_map() || !enemy.alive_on_map() || enemy.side == caster.side {
+        return 0.0;
+    }
     let dist = b.map.tile_dist(caster.tile, enemy.tile);
     if !(2..=i32::from(caster.weaken_range)).contains(&dist) {
         return 0.0;
     }
-    let splash = if caster.weaken_aoe {
-        b.map.neighbors[enemy.tile as usize].iter()
-            .any(|&t| t >= 0 && b.occ_actor[t as usize] >= 0
-                && b.actors[b.occ_actor[t as usize] as usize].side != caster.side)
+    let splash_cnt = if caster.weaken_aoe {
+        b.map.neighbors[enemy.tile as usize]
+            .iter()
+            .filter(|&&t| {
+                t >= 0
+                    && (t as usize) < b.map.n_tiles
+                    && b.occ_actor[t as usize] >= 0
+                    && {
+                        let ou = b.occ_actor[t as usize] as usize;
+                        b.actors[ou].alive_on_map() && b.actors[ou].side != caster.side
+                    }
+            })
+            .count()
     } else {
-        false
+        0
     };
+    let splash = splash_cnt > 0;
     if enemy.hp <= 16 || splash || enemy.prey_turns == 0 {
-        enemy_threat_score(enemy) + if splash { 25.0 } else { 0.0 }
+        enemy_threat_score(enemy)
+            + (splash_cnt as f32) * 25.0
             + if enemy.hp <= 16 { 25.0 } else { 0.0 }
     } else {
         0.0
@@ -982,6 +1004,7 @@ pub fn execute_curse_of_ages_tile_rs(b: &mut FlatBattleState, uid: usize, ct: i1
             b.actors[tu].effects |= EFF_CURSED;
         }
     }
+    b.refresh_dynamic_auras();
     trigger_grandmaster_pulse(b, uid);
     true
 }
@@ -1025,7 +1048,8 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     let had_infusion = b.actors[ti].infusion_turns > 0 || (b.actors[ti].effects & EFF_INFUSED) != 0;
     let dur: i8 = if (a.perks & PERK_NECRO_GRANDMASTER) != 0 { 3 } else { 2 };
     let w = a.effective_necro_will() as i32;
-    let heal_hp = b.apply_crusader_t4_heal_suppression(ti, (10 + w / 4) as i16);
+    let reflux_hp = b.reflux_heal_amount(ti, (10 + w / 4) as i16);
+    let heal_hp = b.apply_crusader_t4_heal_suppression(ti, reflux_hp);
     b.actors[ti].hp = (b.actors[ti].hp + heal_hp).min(b.actors[ti].hp_max);
     if b.actors[ti].fat > 0 {
         let rec_fat = (10 + w / 6) as i16;

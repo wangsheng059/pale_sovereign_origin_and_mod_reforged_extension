@@ -65,7 +65,8 @@ pub fn try_command_link_share_death(
     true
 }
 
-/// Shared exact corpse explosion stage (`necro.nut::applyBlast`) with Gen 88 (#18) once-per-blast Curse of Ages extra armor decay.
+/// Shared exact corpse explosion stage (`necro.nut::applyBlast`) with Gen 88 (#18) once-per-blast Curse of Ages extra armor decay
+/// and Round 14 (#150) Doom Guidance (`1.25x` for Corpse Explosion).
 pub fn apply_corpse_blast_stage(
     b: &mut FlatBattleState,
     caster_uid: usize,
@@ -74,9 +75,22 @@ pub fn apply_corpse_blast_stage(
     arm_mult: f32,
     apply_curse_decay: bool,
 ) {
+    apply_corpse_blast_stage_ex(b, caster_uid, tgt_uid, raw_dmg, arm_mult, apply_curse_decay, true);
+}
+
+pub fn apply_corpse_blast_stage_ex(
+    b: &mut FlatBattleState,
+    caster_uid: usize,
+    tgt_uid: usize,
+    raw_dmg: i32,
+    arm_mult: f32,
+    apply_curse_decay: bool,
+    is_corpse_explosion: bool,
+) {
     if raw_dmg <= 0 || tgt_uid >= b.n_actors || !b.actors[tgt_uid].alive() {
         return;
     }
+    let doom_m = b.doom_guidance_mult(tgt_uid, Some(caster_uid), is_corpse_explosion);
     let caster_side = b.actors[caster_uid].side;
     let is_head = b.rng.randint(1, 100) <= 25;
     let tgt = &b.actors[tgt_uid];
@@ -118,8 +132,26 @@ pub fn apply_corpse_blast_stage(
             ob_tot *= 0.75;
         }
     }
-    let mut recv_tot = tgt.recv_tot * ob_tot;
+    if (tgt.effects & EFF_CRUS_WARD) != 0 {
+        ob_tot *= 0.85;
+    }
+    if tgt.crus_light_shield_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_blessed_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_prayer_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_zeal_turns > 0 {
+        ob_tot *= 0.89;
+    }
+    let mut recv_tot = tgt.recv_tot * ob_tot * doom_m;
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
+        recv_tot *= 0.50;
+    }
+    if tgt.jade_guard_turns > 0 || (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
         recv_tot *= 0.50;
     }
     let r_base = raw_dmg as f32;
@@ -234,9 +266,9 @@ fn trigger_pale_death_burst(
     for idx in 0..nt {
         let ti = targets[idx];
         if !b.actors[ti].alive() { continue; }
-        apply_corpse_blast_stage(b, victim_uid, ti, blunt_raw, 1.0, true);
+        apply_corpse_blast_stage_ex(b, victim_uid, ti, blunt_raw, 1.0, true, false);
         if cut_raw > 0 && b.actors[ti].alive() {
-            apply_corpse_blast_stage(b, victim_uid, ti, cut_raw, 1.5, false);
+            apply_corpse_blast_stage_ex(b, victim_uid, ti, cut_raw, 1.5, false, false);
         }
         if b.actors[ti].alive() {
             // Exact `tier_combat.nut:108-120` (`applyTierStagger`): 1 turn if unacted, 2 turns if turn already started/done.
@@ -366,6 +398,15 @@ pub fn on_actor_killed_ext(
             if (killer.effects2 & EFF2_DAWNSTAR_SWORD) != 0 {
                 killer.fat = (killer.fat - 10).max(0);
                 dawnstar_morale_uid = Some(uid);
+            }
+        }
+    }
+    // Round 14 (#150): Lifeforce Reflux kill heal (+12 killer / +8 nearby jLead==2 leader; solo leader +20).
+    if let Some(uid) = killer_uid {
+        if uid < b.n_actors && b.actors[uid].side != v_side && b.actors[uid].alive_on_map() {
+            if let Some(lu) = b.nearby_reflux_leaders(uid) {
+                b.actors[uid].hp = (b.actors[uid].hp + 12).min(b.actors[uid].hp_max);
+                b.actors[lu].hp = (b.actors[lu].hp + 8).min(b.actors[lu].hp_max);
             }
         }
     }
@@ -633,6 +674,8 @@ pub fn on_actor_killed_ext(
     if b.death_burst_defer_depth == 0 && b.n_pending_death_bursts > 0 {
         flush_pending_death_bursts(b);
     }
+    // Round 14 (#149/#150/#163): Recompute dynamic auras after death/swallow-release/uncharm.
+    b.refresh_dynamic_auras();
 }
 
 #[inline]

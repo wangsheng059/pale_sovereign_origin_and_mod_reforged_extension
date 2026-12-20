@@ -261,6 +261,32 @@ pub const EFF2_CRUS_BANE_UNDEAD: u64 = 1 << 39;
 pub const EFF2_ETERNAL_PLATE: u64 = 1 << 40;
 pub const EFF2_ETERNAL_PLATE_USED: u64 = 1 << 41;
 pub const EFF2_DAWNSTAR_SWORD: u64 = 1 << 42;
+// Round 14 (#149-#163): Pale Sovereign & Crusader eligibility, equipment, and snapshot flags
+pub const EFF2_PALE_UD: u64 = 1 << 43;               // PaleSovereign.isPaleUndeadActor(u)
+pub const EFF2_PALE_PERM_UD: u64 = 1 << 44;          // PaleSovereign.isUndead(u) (PalePermanentUndead)
+pub const EFF2_PALE_PERM_UD_KNOWN: u64 = 1 << 45;    // isPalePermUd explicitly provided in payload
+pub const EFF2_PALE_CHIEF: u64 = 1 << 46;            // PaleSovereign.isChief(u)
+pub const EFF2_PALE_CHIEF_KNOWN: u64 = 1 << 47;      // isPaleChief explicitly provided in payload
+pub const EFF2_PALE_NECRO_HANDLER: u64 = 1 << 48;    // PaleSovereign.isNecroHandler(u)
+pub const EFF2_PALE_EXCLUSIVE_CHAMP: u64 = 1 << 49;  // PaleSovereign.isChampionActor(u)
+pub const EFF2_PALE_LEADER_ECHO: u64 = 1 << 50;      // effects.pale_leader_echo
+pub const EFF2_PALE_DOOM_MARK: u64 = 1 << 51;        // effects.pale_doom_mark (recomputed on refresh)
+pub const EFF2_CRUS_UD_TARGET: u64 = 1 << 52;        // PaleSovereign.isUndeadTarget(u)
+pub const EFF2_CRUS_UD_KNOWN: u64 = 1 << 53;         // isCrusUd explicitly provided in payload
+pub const EFF2_CRUS_HIGH_PRIEST: u64 = 1 << 54;      // sanctify/blessing m.IsHighPriest
+pub const EFF2_CRUS_INDICT_XBOW: u64 = 1 << 55;      // indictment.isDesecratedCrossbowCast()
+pub const EFF2_CRUS_JUDGEMENT_COAT: u64 = 1 << 56;   // armor.pale_crusader_judgement_coat
+pub const EFF2_CRUS_CARDINAL_VEST: u64 = 1 << 57;    // armor.pale_crusader_cardinal_vestment
+pub const EFF2_CRUS_RADIANT_SCEPTER: u64 = 1 << 58;  // effects.pale_crusader_radiant_scepter
+pub const EFF2_HAS_GEN_POISON: u64 = 1 << 59;        // effects.poison
+pub const EFF2_HAS_FLY_SWARM: u64 = 1 << 60;         // effects.bgp_fly_swarm
+pub const EFF2_SCOURGE_FORM_ELIG: u64 = 1 << 61;     // effects.pale_scourge_formation active
+pub const EFF2_SCOURGE_FORM_ARCHER: u64 = 1 << 62;   // scourgeRefineKind(u) == "archer"
+
+// ---- Marrow Paste cleanseable DoT mask (`FlatActor::mp_dot_mask: u8`, #152) ----
+pub const MP_DOT_BLEED: u8 = 1 << 0;
+pub const MP_DOT_ACID: u8 = 1 << 1;
+pub const MP_DOT_BURN: u8 = 1 << 2;
 
 // ---- `mod_undead_curse` perk bitflags (`FlatActor::uc_perks: u16`) ----
 pub const UCPERK_NECROTIC_RESONANCE: u16 = 1 << 0;
@@ -555,6 +581,9 @@ pub const CORPSE_SIDE1: u8 = 1 << 7;
 pub const CORPSE_RFLAG_UNRAISABLE: u8 = 1 << 0;
 pub const CORPSE_RFLAG_SPAWN: u8 = 1 << 1;
 pub const CORPSE_RFLAG_KNOWN: u8 = 1 << 2;
+pub const CORPSE_RFLAG_PALE_SOUL: u8 = 1 << 3;
+pub const CORPSE_RFLAG_SANCT_KNOWN: u8 = 1 << 4;
+pub const CORPSE_RFLAG_SANCTIFIABLE: u8 = 1 << 5;
 
 // ---- Per-corpse spawn species kind (`FlatBattleState::corpse_spawn_kind`) ----
 pub const CORPSE_SPAWN_DEFAULT: u8 = 0;

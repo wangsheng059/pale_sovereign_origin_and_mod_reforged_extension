@@ -100,6 +100,7 @@ pub fn apply_devastating_shockwave(b: &mut FlatBattleState, atk_uid: usize, cent
                 b.occ_actor[kb_dest as usize] = vu as i16;
                 b.actors[vu].tile = kb_dest;
                 validate_cover_ally_links(b, vu);
+                b.refresh_dynamic_auras();
             }
         }
         // Regardless of whether knockback moved the target: 50% Stun (if !imm_stun & !indom/hold_steady) else Stagger!

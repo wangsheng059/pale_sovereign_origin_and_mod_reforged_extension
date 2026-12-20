@@ -255,6 +255,329 @@ impl FlatBattleState {
         }
     }
 
+    // ---- Round 14 (#149-#153, #162-#163): Dynamic aura refresh & shared Pale/Crusader combat queries ----
+
+    /// Recompute and apply dynamic positional auras strictly from current living on-map positions:
+    /// - `#149` Scourge Formation (`+2 RSk` range 2 for archers, `+2 MSk/+2 MDef` range 1 for melee; excludes self)
+    /// - `#150` Jade Leader base aura (`+4 MSk/+4 RSk/+3 MDef` range 2, non-stacking, excludes self, `isPalePermUd` only)
+    /// - `#150` `EFF2_PALE_DOOM_MARK` snapshot sync (`jLead == 3` range 3 + one of the 4 doom debuffs)
+    /// - `#163` Radiant Scepter aura (`+6 Bravery` range 4, non-stacking, includes self)
+    ///
+    /// Two-pass delta update guarantees order-independence and exact idempotency (zero double-baking).
+    pub fn refresh_dynamic_auras(&mut self) {
+        let n = self.n_actors.min(MAX_ACTORS);
+        let mut new_sf_n = [0u8; MAX_ACTORS];
+        let mut new_jade = [false; MAX_ACTORS];
+        let mut new_rad = [false; MAX_ACTORS];
+        let mut new_doom = [false; MAX_ACTORS];
+
+        let any_chief = (0..n).any(|k| self.actors[k].is_pale_chief());
+        let mut side_has_chief = [false; 2];
+        if any_chief {
+            for k in 0..n {
+                if self.actors[k].is_pale_chief() {
+                    side_has_chief[(self.actors[k].side as usize).min(1)] = true;
+                }
+            }
+        } else {
+            side_has_chief = [true, true];
+        }
+
+        for uid in 0..n {
+            let a = &self.actors[uid];
+            if !a.alive_on_map() {
+                continue;
+            }
+            let sf_elig = (a.effects2 & EFF2_SCOURGE_FORM_ELIG) != 0;
+            let sf_arch = (a.effects2 & EFF2_SCOURGE_FORM_ARCHER) != 0;
+            let sf_dist = if sf_arch { 2 } else { 1 };
+            let perm_ud = a.is_pale_perm_undead();
+            let has_doom_debuff = a.doom_mark_turns > 0
+                || a.weaken_turns > 0
+                || a.corpse_poison_turns > 0
+                || (a.effects2 & EFF2_PALE_CORPSE_POISON) != 0
+                || a.curse_turns > 0
+                || (a.effects & EFF_CURSED) != 0;
+            let opp_side = 1 - a.side.min(1);
+            let check_doom = has_doom_debuff && side_has_chief[opp_side as usize];
+
+            let mut cnt_sf = 0u8;
+            let mut has_j = false;
+            let mut has_r = false;
+            let mut has_d = false;
+            for j in 0..n {
+                let oa = &self.actors[j];
+                if !oa.alive_on_map() {
+                    continue;
+                }
+                let d = self.map.tile_dist(a.tile, oa.tile);
+                if oa.side == a.side {
+                    if !has_r && (oa.effects2 & EFF2_CRUS_RADIANT_SCEPTER) != 0 && d <= 4 {
+                        has_r = true;
+                    }
+                    if j != uid {
+                        if sf_elig && oa.is_pale_undead_actor() && d <= sf_dist {
+                            cnt_sf = cnt_sf.saturating_add(1);
+                        }
+                        if perm_ud && !has_j && oa.jade_leader_type > 0 && d <= 2 {
+                            has_j = true;
+                        }
+                    }
+                } else if check_doom && !has_d && oa.jade_leader_type == 3 && d <= 3 {
+                    has_d = true;
+                }
+            }
+            new_sf_n[uid] = cnt_sf;
+            new_jade[uid] = has_j;
+            new_rad[uid] = has_r;
+            new_doom[uid] = has_d;
+        }
+
+        for uid in 0..n {
+            let a = &mut self.actors[uid];
+            let sf_arch = (a.effects2 & EFF2_SCOURGE_FORM_ARCHER) != 0;
+            let dn_sf = new_sf_n[uid] as i32 - a.sf_applied_n as i32;
+            if dn_sf != 0 {
+                if sf_arch {
+                    a.r1_rsk_unbaked += (2 * dn_sf) as f32;
+                    a.rsk = (a.rsk as i32 + 2 * dn_sf) as i16;
+                } else {
+                    a.r1_msk_unbaked += (2 * dn_sf) as f32;
+                    a.r1_mdef_unbaked += (2 * dn_sf) as f32;
+                    a.msk = (a.msk as i32 + 2 * dn_sf) as i16;
+                    a.mdef = (a.mdef as i32 + 2 * dn_sf) as i16;
+                }
+                a.sf_applied_n = new_sf_n[uid];
+            }
+            if new_jade[uid] != a.jade_aura_applied {
+                let d = if new_jade[uid] { 1i32 } else { -1i32 };
+                a.r1_msk_unbaked += (4 * d) as f32;
+                a.r1_rsk_unbaked += (4 * d) as f32;
+                a.r1_mdef_unbaked += (3 * d) as f32;
+                a.msk = (a.msk as i32 + 4 * d) as i16;
+                a.rsk = (a.rsk as i32 + 4 * d) as i16;
+                a.mdef = (a.mdef as i32 + 3 * d) as i16;
+                a.jade_aura_applied = new_jade[uid];
+            }
+            if new_rad[uid] != a.rad_scep_aura_applied {
+                let d = if new_rad[uid] { 6i16 } else { -6i16 };
+                a.brav = (a.brav + d).clamp(1, 500);
+                a.rad_scep_aura_applied = new_rad[uid];
+            }
+            if new_doom[uid] {
+                a.effects2 |= EFF2_PALE_DOOM_MARK;
+            } else {
+                a.effects2 &= !EFF2_PALE_DOOM_MARK;
+            }
+        }
+    }
+
+    /// True iff a living on-map Pale Chief exists on `side` (required for `#151` Jade Undying).
+    #[inline]
+    pub fn has_living_pale_chief_on_map(&self, side: u8) -> bool {
+        (0..self.n_actors).any(|k| {
+            let a = &self.actors[k];
+            a.alive_on_map() && a.side == side && a.is_pale_chief()
+        })
+    }
+
+    /// Nearby allied living on-map Reflux leader (`jLead == 2`) within `dist <= 2`, excluding `actor_uid`.
+    /// Matches `S.nearLeader(_a, 2, 2)` for `BGP.heal` (`#150`).
+    #[inline]
+    pub fn nearby_reflux_leader_excl_self(&self, actor_uid: usize) -> Option<usize> {
+        if actor_uid >= self.n_actors {
+            return None;
+        }
+        let a = &self.actors[actor_uid];
+        if !a.alive_on_map() {
+            return None;
+        }
+        for j in 0..self.n_actors {
+            if j == actor_uid {
+                continue;
+            }
+            let oa = &self.actors[j];
+            if oa.alive_on_map()
+                && oa.side == a.side
+                && oa.jade_leader_type == 2
+                && self.map.tile_dist(a.tile, oa.tile) <= 2
+            {
+                return Some(j);
+            }
+        }
+        None
+    }
+
+    /// Reflux kill leader lookup (`jade_ops.nut:563-577`): prefers a nearby living on-map allied
+    /// `jLead == 2` leader (`uid != killer_uid && dist <= 2`), falling back to `killer_uid` when the
+    /// killer itself is a `jLead == 2` leader (solo leader kill heals `+12 + +8 = +20` HP).
+    #[inline]
+    pub fn nearby_reflux_leaders(&self, killer_uid: usize) -> Option<usize> {
+        if killer_uid >= self.n_actors {
+            return None;
+        }
+        let k = &self.actors[killer_uid];
+        if !k.alive_on_map() || !k.is_pale_undead_actor() {
+            return None;
+        }
+        if let Some(other) = self.nearby_reflux_leader_excl_self(killer_uid) {
+            return Some(other);
+        }
+        if k.jade_leader_type == 2 {
+            Some(killer_uid)
+        } else {
+            None
+        }
+    }
+
+    /// Exact `jade_ops.nut:651-663` `BGP.heal` Reflux amplification:
+    /// `floor(amount * 1.25)` ONLY for `isPalePermUd` targets with a nearby (`dist <= 2`, excl. self) `jLead == 2` leader.
+    #[inline]
+    pub fn reflux_heal_amount(&self, target_uid: usize, amount: i16) -> i16 {
+        if amount > 0
+            && target_uid < self.n_actors
+            && self.actors[target_uid].is_pale_perm_undead()
+            && self.nearby_reflux_leader_excl_self(target_uid).is_some()
+        {
+            ((amount as f32) * 1.25).floor() as i16
+        } else {
+            amount
+        }
+    }
+
+    /// Exact `#150` Doom Guidance multiplier (`pale_doom_mark_effect.nut:25-31`, `jade_ops.nut:507-517`):
+    /// returns `1.25` for `actives.bgp_corpse_explosion`, else `1.15` for allied `isPaleUd` attacker
+    /// (mutually exclusive), else `1.0`.
+    #[inline]
+    pub fn doom_guidance_mult(
+        &self,
+        target_uid: usize,
+        attacker_uid: Option<usize>,
+        is_corpse_explosion: bool,
+    ) -> f32 {
+        if target_uid >= self.n_actors {
+            return 1.0;
+        }
+        let t = &self.actors[target_uid];
+        if !t.alive_on_map() {
+            return 1.0;
+        }
+        let has_doom_debuff = t.doom_mark_turns > 0
+            || t.weaken_turns > 0
+            || t.corpse_poison_turns > 0
+            || (t.effects2 & EFF2_PALE_CORPSE_POISON) != 0
+            || t.curse_turns > 0
+            || (t.effects & EFF_CURSED) != 0;
+        if !has_doom_debuff {
+            return 1.0;
+        }
+        let opp_side = 1 - t.side.min(1);
+        let any_chief = (0..self.n_actors).any(|k| self.actors[k].is_pale_chief());
+        if any_chief && !(0..self.n_actors).any(|k| self.actors[k].side == opp_side && self.actors[k].is_pale_chief()) {
+            return 1.0;
+        }
+        let has_doom_leader = (0..self.n_actors).any(|j| {
+            let oa = &self.actors[j];
+            oa.alive_on_map()
+                && oa.side == opp_side
+                && oa.jade_leader_type == 3
+                && self.map.tile_dist(oa.tile, t.tile) <= 3
+        });
+        if !has_doom_leader {
+            return 1.0;
+        }
+        if is_corpse_explosion {
+            return 1.25;
+        }
+        if let Some(au) = attacker_uid {
+            if au < self.n_actors {
+                let atk = &self.actors[au];
+                if atk.side == opp_side && atk.is_pale_undead_actor() {
+                    return 1.15;
+                }
+            }
+        }
+        1.0
+    }
+
+    /// Exact `pale_crusader_sanctify_skill.nut:61-77` corpse purification eligibility (`#153`).
+    /// Excludes consumed/absent, guard, unconscious, and `PaleSoul` corpses.
+    #[inline]
+    pub fn can_sanctify_corpse_tile(&self, tile: usize) -> bool {
+        if tile >= self.map.n_tiles {
+            return false;
+        }
+        let c = self.corpse_tile[tile];
+        if (c & CORPSE_PRESENT) == 0 || (c & CORPSE_GUARD) != 0 {
+            return false;
+        }
+        let (rf, _, _) = self.corpse_raise_info(tile);
+        if (rf & CORPSE_RFLAG_PALE_SOUL) != 0 {
+            return false;
+        }
+        if (rf & CORPSE_RFLAG_SANCT_KNOWN) != 0 {
+            return (rf & CORPSE_RFLAG_SANCTIFIABLE) != 0;
+        }
+        true
+    }
+
+    /// Purify a single corpse tile if eligible (`#153`), returning `true` iff a corpse was removed.
+    #[inline]
+    pub fn purify_corpse_tile(&mut self, tile: usize) -> bool {
+        if !self.can_sanctify_corpse_tile(tile) {
+            return false;
+        }
+        self.consume_corpse(tile);
+        true
+    }
+
+    /// Exact `pale_crusader_sanctify_skill.nut:121-140` multi-corpse purification order:
+    /// center tile first, then neighbor directions `0..6` up to `2` corpses if `is_high_priest` (else `1`).
+    pub fn purify_corpses_for_sanctify(&mut self, center_tile: usize, is_high_priest: bool) -> u8 {
+        if center_tile >= self.map.n_tiles {
+            return 0;
+        }
+        let cap = if is_high_priest { 2u8 } else { 1u8 };
+        let mut purified = 0u8;
+        if self.purify_corpse_tile(center_tile) {
+            purified += 1;
+        }
+        if is_high_priest && purified < cap {
+            for d in 0..6 {
+                let adj = self.map.neighbors[center_tile][d];
+                if adj >= 0 && self.purify_corpse_tile(adj as usize) {
+                    purified += 1;
+                    if purified >= cap {
+                        break;
+                    }
+                }
+            }
+        }
+        purified
+    }
+
+    /// Exact `#162` Judgement Coat ranged bonus (`pale_crusader_judgement_coat.nut:54-82`):
+    /// returns `(dmg_tot_mult, dir_add)` = `(1.10, 0.10)` non-stacking vs living target with any of the 10 debuffs,
+    /// else `(1.0, 0.0)`.
+    #[inline]
+    pub fn judgement_coat_ranged_bonus(
+        &self,
+        attacker_uid: usize,
+        target_uid: usize,
+        is_ranged_skill: bool,
+    ) -> (f32, f32) {
+        if !is_ranged_skill || attacker_uid >= self.n_actors || target_uid >= self.n_actors {
+            return (1.0, 0.0);
+        }
+        let atk = &self.actors[attacker_uid];
+        let tgt = &self.actors[target_uid];
+        if atk.has_judgement_coat() && tgt.is_judgement_coat_target() {
+            (1.10, 0.10)
+        } else {
+            (1.0, 0.0)
+        }
+    }
+
     #[inline]
     pub fn tile_is_swamp(&self, tile: i16) -> bool {
         tile >= 0 && (tile as usize) < self.map.n_tiles && self.map.bad_terrain[tile as usize] == 2
@@ -959,6 +1282,8 @@ impl FlatBattleState {
                 c.corpse_max_hp[t] = 0;
                 c.corpse_armor[t] = 0;
                 c.corpse_spawn_kind[t] = CORPSE_SPAWN_DEFAULT;
+                c.clear_corpse_raise_info(t);
+                c.clear_corpse_gear_info(t);
                 c.corpse_armor_parts[t] = [-1; 4];
             }
         }

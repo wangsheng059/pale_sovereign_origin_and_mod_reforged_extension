@@ -98,6 +98,7 @@ F.secondaryRolloutSkill <- function( _u )
         "actives.rf_sling_acid_flask": true,
         "actives.rf_sling_holy_water": true,
         "actives.pale_heavy_stomp": true,
+        "actives.pale_crusader_sanctify": true,
         "actives.pale_crusader_holy_smite": true,
         "actives.pale_crusader_mercy": true,
         "actives.pale_corpse_shot": true,

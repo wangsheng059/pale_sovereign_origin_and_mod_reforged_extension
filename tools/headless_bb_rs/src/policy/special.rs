@@ -127,6 +127,7 @@ pub fn execute_pale_soul_bind_rs(b: &mut FlatBattleState, uid: usize, bt: i16) -
     z.faction = a.faction;
     z.tile = bt;
     z.flags = FL_ALIVE | FL_UNDEAD | FL_IS_ZOMBIE | FL_SUMMON;
+    z.effects2 |= EFF2_PALE_UD;
     z.skills = SK_PRIMARY_MELEE;
     z.morale = MORALE_IGNORE;
     z.ap_max = 9;
@@ -168,6 +169,7 @@ pub fn execute_pale_soul_bind_rs(b: &mut FlatBattleState, uid: usize, bt: i16) -
     b.occ_actor[btu] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    b.refresh_dynamic_auras();
     super::necromancy::trigger_grandmaster_pulse(b, uid);
     true
 }
@@ -318,6 +320,7 @@ pub fn execute_bgp_feint_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> b
     b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, uid);
     validate_cover_ally_links(b, au);
+    b.refresh_dynamic_auras();
     b.actors[au].effects2 |= EFF2_FEINT_GUARD;
     b.actors[uid].effects2 |= EFF2_FEINT_HASTE;
     b.actors[uid].feint_haste_round = b.round;
@@ -393,6 +396,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     b.actors[ti].tile = pull_t;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, ti);
+    b.refresh_dynamic_auras();
     let lvl_drop = (orig_tgt_lvl as i32 - pull_lvl as i32).abs();
     if lvl_drop >= 2 {
         let fdmg = ((lvl_drop - 1) * 10) as i16;
@@ -649,6 +653,7 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
     b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, uid);
     validate_cover_ally_links(b, au);
+    b.refresh_dynamic_auras();
     // Reforged `TurnSequenceBar.moveEntityToFront(partner.getID())` (no-op if partner already finished turn).
     b.move_actor_to_tq_front(au);
     true
@@ -780,6 +785,7 @@ fn spawn_uc_skeleton_minion(b: &mut FlatBattleState, uid: usize, tile: i16, corp
     b.occ_actor[tile as usize] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    b.refresh_dynamic_auras();
 }
 
 /// #126: `actives.uc_blood_flight` — teleport `1..=max_r` to empty tile ignoring ZoC (no AoO).
@@ -819,6 +825,7 @@ pub fn execute_uc_blood_flight_rs(b: &mut FlatBattleState, uid: usize, dest_tile
     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     validate_cover_ally_links(b, uid);
+    b.refresh_dynamic_auras();
     on_actor_used_active_skill(b, uid, false);
     on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     if (b.actors[uid].effects2 & EFF2_IMM_FIRE) == 0 && b.fire_tile_turns[du] > 0 {

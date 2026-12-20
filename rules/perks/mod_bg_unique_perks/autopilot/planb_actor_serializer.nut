@@ -601,8 +601,34 @@ F.serializeActorCoreJson <- function( _ctx )
     if (uSk.hasSkill("actives.rally_the_troops")) s += ",\"canRally\":true";
     try {
         local jsSk = uSk.getSkillByID("effects.pale_jade_shell");
-        if (jsSk != null && (!("Spent" in jsSk.m) || !jsSk.m.Spent)) s += ",\"hasJShell\":true";
-        if (uSk.hasSkill("effects.pale_jade_guard")) s += ",\"hasJGuard\":true";
+        if (jsSk != null)
+        {
+            local jsSpent = false;
+            try { jsSpent = (jsSk.m.Spent == true); } catch (eJSS) {}
+            if (jsSpent) s += ",\"jShellSp\":true";
+            else s += ",\"hasJShell\":true";
+        }
+        local juSk = uSk.getSkillByID("effects.pale_jade_undying");
+        if (juSk != null)
+        {
+            local juSpent = false;
+            try { juSpent = (juSk.m.Spent == true); } catch (eJUS) {}
+            s += ",\"jUndy\":" + (juSpent ? 2 : 1);
+        }
+        local shSk = uSk.getSkillByID("effects.pale_shackle");
+        if (shSk != null)
+        {
+            local shSpent = false;
+            try { shSpent = (shSk.m.Spent == true); } catch (eShS) {}
+            s += ",\"shack\":" + (shSpent ? 2 : 1);
+        }
+        local jgSk = uSk.getSkillByID("effects.pale_jade_guard");
+        if (jgSk != null)
+        {
+            local jgT = 1;
+            try { jgT = ::Math.max(1, jgSk.m.Turns.tointeger()); } catch (eJGT) {}
+            s += ",\"hasJGuard\":true,\"jGuardT\":" + jgT;
+        }
     } catch (eJS) {}
     if (uSk.hasSkill("actives.spider_bite") || uSk.hasSkill("actives.webknecht_bite")) s += ",\"canPois\":true";
     if (uSk.hasSkill("actives.decapitate")) s += ",\"canDecap\":true";
@@ -651,11 +677,15 @@ F.serializeActorCoreJson <- function( _ctx )
     local weaken = uSk.getSkillByID("actives.pale_weaken");
     if (weaken != null)
     {
+        local isWkScourge = false;
+        try { isWkScourge = (weaken.m.Scourge == true); } catch (eWkS) {}
+        local isWkUsed = false;
+        try { isWkUsed = (weaken.m.Used == true); } catch (eWkU) {}
         s += ",\"canWeaken\":true,\"wkAp\":" + weaken.getActionPointCost().tointeger()
             + ",\"wkFat\":" + weaken.getFatigueCost().tointeger()
-            + ",\"wkRng\":" + weaken.getMaxRange().tointeger();
-        if (weaken.m.Scourge) s += ",\"wkAOE\":true";
-        if (weaken.m.Used) s += ",\"wkUsed\":true";
+            + ",\"wkRng\":" + weaken.getMaxRange().tointeger()
+            + ",\"wkAOE\":" + (isWkScourge ? "true" : "false");
+        if (isWkUsed) s += ",\"wkUsed\":true";
     }
     local weakEffect = uSk.getSkillByID("effects.pale_weaken");
     if (weakEffect != null)
@@ -688,7 +718,12 @@ F.serializeActorCoreJson <- function( _ctx )
         local mItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
         if (uSk.hasSkill("effects.pale_crusader_dawnstar") || (mItem != null && mItem.getID() == "weapon.pale_crusader_dawnstar_sword"))
             s += ",\"dawnstar\":true";
+        if (bItem != null && bItem.getID() == "armor.pale_crusader_judgement_coat")
+            s += ",\"jCoat\":true";
+        if (bItem != null && bItem.getID() == "armor.pale_crusader_cardinal_vestment")
+            s += ",\"cardVest\":true";
     } catch (eCrItem) {}
+    s += this.serializeActorRound14Json(_ctx);
     // Emit the actual per-actor status: immunity and previously granted vision matter.
     if (uSk.hasSkill("special.night") && cp.IsAffectedByNight)
     {
@@ -764,6 +799,281 @@ F.serializeActorCoreJson <- function( _ctx )
         }
         s += this.serializeEquippedPetStats(u, uSk, cp);
     }
+    return s;
+};
+
+// Round 14 (#149-#163): Pale Sovereign formation/jade/marrow and Crusader skills/effects/equipment fields.
+F.serializeActorRound14Json <- function( _ctx )
+{
+    local u = _ctx.u, ut = _ctx.ut, isAlly = _ctx.isAlly, uSk = _ctx.uSk, s = "";
+    local hasPale = ("PaleSovereign" in ::getroottable()) && ::PaleSovereign != null;
+    local isPalePermUd = false;
+    if (hasPale)
+    {
+        local PS = ::PaleSovereign;
+        try {
+            if (PS.isActive() && PS.isChief(u)) s += ",\"isPaleChief\":true";
+        } catch (eR14C) {}
+        try {
+            if (isAlly && PS.isPaleUndeadActor(u)) s += ",\"isPaleUd\":true";
+        } catch (eR14PU) {}
+        try {
+            isPalePermUd = (PS.isUndead(u) == true);
+            if (isPalePermUd) s += ",\"isPalePermUd\":true";
+        } catch (eR14PPU) {}
+        try {
+            if (PS.isChampionActor(u)) s += ",\"isPaleChmp\":true";
+        } catch (eR14PC) {}
+        try {
+            if (PS.isNecroHandler(u)) s += ",\"isNecHnd\":true";
+        } catch (eR14NH) {}
+        try {
+            s += ",\"isCrusUd\":" + (PS.isUndeadTarget(u) ? "true" : "false");
+        } catch (eR14CU) {}
+
+        // #149 Scourge Formation eligibility, unit class, and root-baked neighbor count.
+        try {
+            local formEff = uSk.getSkillByID("effects.pale_scourge_formation");
+            if (formEff != null && formEff.isActiveFor(u))
+            {
+                local isArch = false;
+                try { isArch = (formEff.isRangedUnit(u) == true); } catch (eSFK) {
+                    try { isArch = (PS.scourgeRefineKind(u) == "archer"); } catch (eSFK2) {}
+                }
+                local maxD = isArch ? 2 : 1;
+                local sfN = 0;
+                try { sfN = ::Math.max(0, formEff.countNearbyFriendlyUndead(u, maxD).tointeger()); } catch (eSFN) {
+                    if (ut != null && ("visActors" in _ctx) && _ctx.visActors != null)
+                    {
+                        foreach (vu in _ctx.visActors)
+                        {
+                            if (vu == null || ::MSU.isNull(vu) || vu.getID() == u.getID() || !vu.isAlive() || vu.isDying() || !vu.isPlacedOnMap())
+                                continue;
+                            if (!PS.isFriendlyUndead(vu)) continue;
+                            local vt = vu.getTile();
+                            if (vt != null && ut.getDistanceTo(vt) <= maxD) ++sfN;
+                        }
+                    }
+                }
+                s += ",\"sfElig\":true,\"sfArch\":" + (isArch ? "true" : "false") + ",\"sfN\":" + sfN;
+            }
+        } catch (eSF) {}
+
+        // #150 Jade Leader source type, root-baked base aura flag, echo fallback, and Doom marks.
+        try {
+            if (uSk.hasSkill("effects.pale_jade_leader"))
+            {
+                local jAura = PS.leaderAura(u).tointeger();
+                if (jAura > 0 && jAura <= 3) s += ",\"jLead\":" + jAura;
+            }
+        } catch (eJL) {}
+    }
+
+    local hasJLAura = uSk.hasSkill("effects.pale_jade_leader_aura");
+    if (hasJLAura) s += ",\"jLAuraOn\":true";
+    else if (isPalePermUd) s += ",\"jLAuraOn\":false";
+    if (uSk.hasSkill("effects.pale_leader_echo")) s += ",\"hasLEcho\":true";
+    try {
+        local smEff = uSk.getSkillByID("effects.pale_shot_mark");
+        if (smEff != null)
+        {
+            local smT = 2;
+            try { smT = ::Math.max(1, smEff.m.Turns.tointeger()); } catch (eSMT) {}
+            s += ",\"shotMarkT\":" + smT;
+        }
+    } catch (eSM) {}
+    if (uSk.hasSkill("effects.pale_doom_mark")) s += ",\"doomMarkOn\":true";
+
+    // #152 Marrow Paste DoT bitmask: bit0=bleed, bit1=acid, bit2=burn (matches pale_marrow_paste_skill.nut:64).
+    try {
+        local mpDotMask = 0;
+        foreach (skMp in uSk.m.Skills)
+        {
+            if (skMp == null) continue;
+            local isG = false;
+            try { isG = skMp.isGarbage(); } catch (eMpG) {}
+            if (isG) continue;
+            local mpId = skMp.getID();
+            if (mpId.find("effects.") == 0)
+            {
+                if (mpId.find("bleed") != null) mpDotMask = mpDotMask | 1;
+                if (mpId.find("acid") != null) mpDotMask = mpDotMask | 2;
+                if (mpId.find("burn") != null) mpDotMask = mpDotMask | 4;
+            }
+        }
+        if (mpDotMask != 0) s += ",\"mpDotMask\":" + mpDotMask;
+    } catch (eMp) {}
+
+    // #153-#161 Crusader skill counters (always emit 0 / -1 when skill exists), wrath, and active effects.
+    local isHighPr = false;
+    try {
+        local sanSk = uSk.getSkillByID("actives.pale_crusader_sanctify");
+        if (sanSk != null)
+        {
+            local sanCd = 0;
+            try { sanCd = ::Math.max(0, sanSk.m.CooldownLeft.tointeger()); } catch (eS1) {}
+            try { if (sanSk.m.IsHighPriest == true) isHighPr = true; } catch (eS2) {}
+            s += ",\"crSanCd\":" + sanCd;
+        }
+        local merSk = uSk.getSkillByID("actives.pale_crusader_mercy");
+        if (merSk != null)
+        {
+            local merCd = 0;
+            try { merCd = ::Math.max(0, merSk.m.CooldownLeft.tointeger()); } catch (eM1) {}
+            s += ",\"crMerCd\":" + merCd;
+        }
+        local redSk = uSk.getSkillByID("actives.pale_crusader_redemption");
+        if (redSk != null)
+        {
+            local redCd = 0, redU = 3;
+            try { redCd = ::Math.max(0, redSk.m.CooldownLeft.tointeger()); } catch (eR1) {}
+            try { redU = ::Math.max(0, redSk.m.UsesLeft.tointeger()); } catch (eR2) {}
+            s += ",\"crRedCd\":" + redCd + ",\"crRedU\":" + redU;
+        }
+        local bleSk = uSk.getSkillByID("actives.pale_crusader_blessing");
+        if (bleSk != null)
+        {
+            local bleCd = 0;
+            try { bleCd = ::Math.max(0, bleSk.m.CooldownLeft.tointeger()); } catch (eB1) {}
+            try { if (bleSk.m.IsHighPriest == true) isHighPr = true; } catch (eB2) {}
+            s += ",\"crBleCd\":" + bleCd;
+        }
+        if (isHighPr) s += ",\"isHighPr\":true";
+        local insSk = uSk.getSkillByID("actives.pale_crusader_inspiration");
+        if (insSk != null)
+        {
+            local insU = 2;
+            try { insU = ::Math.max(0, insSk.m.UsesLeft.tointeger()); } catch (eI1) {}
+            s += ",\"crInsU\":" + insU;
+        }
+        local clnSk = uSk.getSkillByID("actives.pale_crusader_cleanse_ally");
+        if (clnSk != null)
+        {
+            local clnCd = 0;
+            try { clnCd = ::Math.max(0, clnSk.m.CooldownLeft.tointeger()); } catch (eC1) {}
+            s += ",\"crClnCd\":" + clnCd;
+        }
+        local flgSk = uSk.getSkillByID("actives.pale_crusader_flagellate");
+        if (flgSk != null)
+        {
+            local flgCd = 0;
+            try { flgCd = ::Math.max(0, flgSk.m.CooldownLeft.tointeger()); } catch (eF1) {}
+            s += ",\"crFlgCd\":" + flgCd;
+        }
+        local indSk = uSk.getSkillByID("actives.pale_crusader_indictment");
+        if (indSk != null)
+        {
+            local indU = 2, indLR = -1, indXbow = false;
+            try { indU = ::Math.max(0, indSk.m.UsesLeft.tointeger()); } catch (eInd1) {}
+            try { indLR = indSk.m.LastRoundUsed.tointeger(); } catch (eInd2) {}
+            try { indXbow = (indSk.isDesecratedCrossbowCast() == true); } catch (eInd3) {}
+            s += ",\"crIndU\":" + indU + ",\"crIndLR\":" + indLR + ",\"crIndXbow\":" + (indXbow ? "true" : "false");
+        }
+        local wrathSk = uSk.getSkillByID("effects.pale_crusader_wrath");
+        local smiteSk = uSk.getSkillByID("actives.pale_crusader_holy_smite");
+        if (wrathSk != null || smiteSk != null)
+        {
+            local wSt = 0;
+            if (wrathSk != null)
+                try { wSt = ::Math.max(0, ::Math.min(3, wrathSk.m.Stacks.tointeger())); } catch (eW1) {}
+            s += ",\"crWrath\":" + wSt;
+        }
+    } catch (eCrSk) {}
+
+    // Active Crusader buffs, debuffs, burns, and extra cleanse-only statuses.
+    try {
+        local sancE = uSk.getSkillByID("effects.pale_crusader_sanctified");
+        if (sancE != null)
+        {
+            local t = 2;
+            try { t = ::Math.max(1, sancE.m.TurnsLeft.tointeger()); } catch (e1) {}
+            s += ",\"crSancT\":" + t;
+        }
+        local lshE = uSk.getSkillByID("effects.pale_crusader_light_shield");
+        if (lshE != null)
+        {
+            local t = 1;
+            try { t = ::Math.max(1, lshE.m.TurnsLeft.tointeger()); } catch (e2) {}
+            s += ",\"crLShT\":" + t;
+        }
+        local baptE = uSk.getSkillByID("effects.pale_crusader_baptism_burn");
+        if (baptE != null)
+        {
+            local t = 2;
+            try { t = ::Math.max(1, baptE.m.TurnsLeft.tointeger()); } catch (e3) {}
+            s += ",\"crBaptT\":" + t;
+        }
+        local blesE = uSk.getSkillByID("effects.pale_crusader_blessed");
+        if (blesE != null)
+        {
+            local t = 2, m = 15;
+            try { t = ::Math.max(1, blesE.m.TurnsLeft.tointeger()); } catch (e4a) {}
+            try { m = ::Math.max(1, blesE.m.MeleeBonus.tointeger()); } catch (e4b) {}
+            s += ",\"crBlesT\":" + t + ",\"crBlesM\":" + m;
+        }
+        local prayE = uSk.getSkillByID("effects.pale_crusader_holy_prayer");
+        if (prayE != null)
+        {
+            local t = 2;
+            try { t = ::Math.max(1, prayE.m.TurnsLeft.tointeger()); } catch (e5) {}
+            s += ",\"crPrayT\":" + t;
+        }
+        local zealE = uSk.getSkillByID("effects.pale_crusader_cleansed_zeal");
+        if (zealE != null)
+        {
+            local t = 2;
+            try { t = ::Math.max(1, zealE.m.TurnsLeft.tointeger()); } catch (e6) {}
+            s += ",\"crZealT\":" + t;
+        }
+        local fervE = uSk.getSkillByID("effects.pale_crusader_flagellate_fervor");
+        if (fervE != null)
+        {
+            local t = 2;
+            try { t = ::Math.max(1, fervE.m.TurnsLeft.tointeger()); } catch (e7) {}
+            s += ",\"crFervT\":" + t;
+        }
+        local indE = uSk.getSkillByID("effects.pale_crusader_indicted");
+        if (indE != null)
+        {
+            local t = 2;
+            try { t = ::Math.max(1, indE.m.TurnsLeft.tointeger()); } catch (e8) {}
+            s += ",\"crIndT\":" + t;
+        }
+        if (uSk.hasSkill("effects.poison")) s += ",\"hasGenPois\":true";
+        if (uSk.hasSkill("effects.bgp_fly_swarm")) s += ",\"hasFlySwarm\":true";
+        local rfdE = uSk.getSkillByID("effects.rf_dazed");
+        if (rfdE != null)
+        {
+            local t = 1;
+            try { t = ::Math.max(1, rfdE.m.TurnsLeft.tointeger()); } catch (e9) {}
+            s += ",\"rfDazeT\":" + t;
+        }
+    } catch (eCrEff) {}
+
+    // #163 Radiant Scepter source and baked +6 Bravery aura state (do not read m.IsActiveAura, which is false on bearer).
+    try {
+        if (uSk.hasSkill("effects.pale_crusader_radiant_scepter")) s += ",\"radScep\":true";
+        if (uSk.hasSkill("effects.pale_crusader_radiant_scepter_buff"))
+        {
+            local radOn = false;
+            if (ut != null && ("visActors" in _ctx) && _ctx.visActors != null)
+            {
+                foreach (va in _ctx.visActors)
+                {
+                    if (va == null || ::MSU.isNull(va) || !va.isAlive() || va.isDying() || !va.isPlacedOnMap()) continue;
+                    if (!va.isAlliedWith(u)) continue;
+                    local vt = va.getTile();
+                    if (vt != null && va.getSkills().hasSkill("effects.pale_crusader_radiant_scepter") && ut.getDistanceTo(vt) <= 4)
+                    {
+                        radOn = true;
+                        break;
+                    }
+                }
+            }
+            s += ",\"radScepOn\":" + (radOn ? "true" : "false");
+        }
+    } catch (eRad) {}
+
     return s;
 };
 

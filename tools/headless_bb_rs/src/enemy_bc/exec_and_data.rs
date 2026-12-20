@@ -656,7 +656,12 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             if cand.sub_op == ESUB_FLING_BACK && cand.target_uid >= 0 {
                 if execute_fling_back(b, uid, cand.target_uid as usize) { 1 } else { 0 }
             } else if cand.sub_op == ESUB_CRUS_SANCTIFY {
-                if execute_crusader_skill_rs(b, uid, cand.target_uid, CRUS_SUB_SANCTIFY) { 1 } else { 0 }
+                let ok = if cand.target_uid >= 0 {
+                    execute_crusader_skill_rs(b, uid, cand.target_uid, CRUS_SUB_SANCTIFY)
+                } else {
+                    crate::policy::crusader::execute_crusader_sanctify_tile_rs(b, uid, cand.aux_tile)
+                };
+                if ok { 1 } else { 0 }
             } else if cand.sub_op == ESUB_CRUS_HOLY_SMITE {
                 if execute_crusader_skill_rs(b, uid, cand.target_uid, CRUS_SUB_HOLY_SMITE) { 1 } else { 0 }
             } else if cand.sub_op == ESUB_CRUS_MERCY {

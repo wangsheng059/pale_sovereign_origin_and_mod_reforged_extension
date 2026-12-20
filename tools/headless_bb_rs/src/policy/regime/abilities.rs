@@ -433,6 +433,7 @@ pub(super) fn try_rescues_and_oath_skills(
                         b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                         b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                         b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                        b.refresh_dynamic_auras();
                         return Some(1);
                     }
                 }
@@ -490,6 +491,7 @@ pub(super) fn try_rescues_and_oath_skills(
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                     b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                    b.refresh_dynamic_auras();
                     return Some(1);
                 }
             }

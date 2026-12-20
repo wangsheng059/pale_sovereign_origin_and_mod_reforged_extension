@@ -52,3 +52,7 @@ mod tests_gen90_block2;
 mod tests_gen91_step01;
 #[cfg(test)]
 mod tests_gen91_ebc6;
+#[cfg(test)]
+mod tests_round14_pale;
+#[cfg(test)]
+mod tests_round14_crusader;

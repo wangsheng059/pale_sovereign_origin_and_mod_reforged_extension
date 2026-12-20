@@ -661,6 +661,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     validate_cover_ally_links(b, uid);
                     validate_cover_ally_links(b, au);
+                    b.refresh_dynamic_auras();
                     return 1;
                 }
             }

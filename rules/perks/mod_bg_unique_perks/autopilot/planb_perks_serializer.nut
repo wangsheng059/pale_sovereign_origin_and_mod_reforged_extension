@@ -1520,6 +1520,7 @@ F.serializeActorSkillsJson <- function( _ctx )
                     "actives.bgp_corpse_explosion",
                     "actives.bgp_necro_curse_of_ages",
                     "actives.pale_soul_bind",
+                    "actives.pale_crusader_sanctify",
                     "actives.pale_summon_skeleton",
                     "actives.pale_summon_zombie",
                     "actives.uc_blood_flight",

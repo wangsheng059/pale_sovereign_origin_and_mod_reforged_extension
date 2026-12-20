@@ -99,6 +99,7 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
     b.actors[uid].tile = dest_tile;
     b.actors[uid].tiles_moved = b.actors[uid].tiles_moved.saturating_add(dist);
     b.actors[uid].deep_cuts_target_uid = -1;
+    b.refresh_dynamic_auras();
     crate::combat::on_non_free_skill_executed(b, uid, jc_ap, true, false, false, false, false);
 
     let side = b.actors[uid].side;

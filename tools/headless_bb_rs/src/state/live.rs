@@ -294,6 +294,15 @@ fn parse_live_public_value_inner(
                                     .and_then(|x| x.as_i64())
                                     .filter(|&v| v > 0)
                                     .map_or(0u8, |v| v.clamp(1, 20) as u8);
+                                if arr.get(30).and_then(Value::as_i64).unwrap_or(0) != 0 {
+                                    rf |= CORPSE_RFLAG_PALE_SOUL;
+                                }
+                                if let Some(sv) = arr.get(31).and_then(Value::as_i64) {
+                                    rf |= CORPSE_RFLAG_SANCT_KNOWN;
+                                    if sv != 0 && is_g == 0 && (rf & CORPSE_RFLAG_PALE_SOUL) == 0 {
+                                        rf |= CORPSE_RFLAG_SANCTIFIABLE;
+                                    }
+                                }
                                 state.set_corpse_raise_info(idx, rf, rhp_val, rap_val);
                             }
                             if arr.len() >= 29 {
@@ -739,10 +748,28 @@ fn parse_live_public_value_inner(
             if av.get("canCurse").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_CURSE_AGES; }
             if av.get("canWeaken").and_then(Value::as_bool).unwrap_or(false) {
                 a.skills |= SK_PALE_WEAKEN;
-                a.weaken_aoe = av["wkAOE"].as_bool().unwrap_or(state.oath == 2);
-                a.weaken_ap = av["wkAp"].as_i64().unwrap_or(if a.weaken_aoe { 4 } else { 5 }).clamp(1, 9) as i8;
+                let mh_id = av
+                    .get("mhId")
+                    .or_else(|| av.get("mainhand"))
+                    .or_else(|| av.get("items").and_then(|i| i.get("main")).and_then(|m| m.get("id")))
+                    .and_then(|x| x.as_str().or_else(|| x.get("id").and_then(Value::as_str)));
+                let wk_rng_opt = av.get("wkRng").and_then(Value::as_i64);
+                // Legacy fallback strictly prefers equipped staff ID, then range >= 6; never oath==2 or AP.
+                a.weaken_aoe = match av.get("wkAOE").and_then(Value::as_bool) {
+                    Some(b) => b,
+                    None => {
+                        if let Some(id) = mh_id {
+                            id == "weapon.pale_staff_scourge"
+                        } else if let Some(r) = wk_rng_opt {
+                            r >= 6
+                        } else {
+                            false
+                        }
+                    }
+                };
+                a.weaken_ap = av["wkAp"].as_i64().unwrap_or(if a.weaken_aoe { 4 } else { 5 }).clamp(0, 9) as i8;
                 a.weaken_fat = av["wkFat"].as_i64().unwrap_or(12).clamp(0, 40) as i8;
-                a.weaken_range = av["wkRng"].as_i64().unwrap_or(if a.weaken_aoe { 6 } else { 5 }).clamp(2, 99) as i8;
+                a.weaken_range = wk_rng_opt.unwrap_or(if a.weaken_aoe { 6 } else { 5 }).clamp(2, 99) as i8;
                 if av["wkUsed"].as_bool().unwrap_or(false) {
                     a.weaken_cast_round = state.round;
                 }
@@ -1295,9 +1322,132 @@ fn parse_live_public_value_inner(
             }
             if av.get("hasJShell").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects2 |= EFF2_PALE_JADE_SHELL;
+                a.jade_shell_state = 1;
             }
-            if av.get("hasJGuard").and_then(|x| x.as_bool()).unwrap_or(false) {
+            if av.get("jShellSp").and_then(|x| x.as_bool()).unwrap_or(false) {
+                a.effects2 &= !EFF2_PALE_JADE_SHELL;
+                a.jade_shell_state = 2;
+            }
+            if let Some(ju) = av.get("jUndy").and_then(|x| x.as_u64()) {
+                a.jade_undying_state = ju.min(2) as u8;
+            }
+            if let Some(sh) = av.get("shack").and_then(|x| x.as_u64()) {
+                a.shackle_state = sh.min(2) as u8;
+            }
+            if let Some(jgt) = av.get("jGuardT").and_then(|x| x.as_i64()) {
+                a.jade_guard_turns = jgt.clamp(0, 20) as i8;
+                if a.jade_guard_turns > 0 {
+                    a.effects2 |= EFF2_PALE_JADE_GUARD;
+                } else {
+                    a.effects2 &= !EFF2_PALE_JADE_GUARD;
+                }
+            } else if av.get("hasJGuard").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects2 |= EFF2_PALE_JADE_GUARD;
+                a.jade_guard_turns = 1;
+            }
+            // Round 14 (#149-#150, #152, #153-#163): Scourge Formation, Jade Leader, Marrow Paste, Crusader & Relics
+            if av.get("sfElig").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_SCOURGE_FORM_ELIG;
+                if av.get("sfArch").and_then(Value::as_bool).unwrap_or(false) {
+                    a.effects2 |= EFF2_SCOURGE_FORM_ARCHER;
+                }
+                a.sf_applied_n = av.get("sfN").and_then(Value::as_u64).unwrap_or(0).min(63) as u8;
+            }
+            if av.get("isPaleUd").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_UD;
+            }
+            if let Some(ppu) = av.get("isPalePermUd").and_then(Value::as_bool) {
+                a.effects2 |= EFF2_PALE_PERM_UD_KNOWN;
+                if ppu { a.effects2 |= EFF2_PALE_PERM_UD; }
+            }
+            if let Some(pc) = av.get("isPaleChief").and_then(Value::as_bool) {
+                a.effects2 |= EFF2_PALE_CHIEF_KNOWN;
+                if pc { a.effects2 |= EFF2_PALE_CHIEF; }
+            }
+            if let Some(jl) = av.get("jLead").and_then(Value::as_u64) {
+                a.jade_leader_type = jl.min(3) as u8;
+            }
+            if av.get("jLAuraOn").and_then(Value::as_bool).unwrap_or(false) {
+                a.jade_aura_applied = true;
+            }
+            if av.get("hasLEcho").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_LEADER_ECHO;
+            }
+            if let Some(sm) = av.get("shotMarkT").and_then(Value::as_i64) {
+                a.doom_mark_turns = sm.clamp(0, 20) as i8;
+            }
+            if av.get("doomMarkOn").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_DOOM_MARK;
+            }
+            if av.get("isNecHnd").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_NECRO_HANDLER;
+            }
+            if av.get("isPaleChmp").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_EXCLUSIVE_CHAMP;
+            }
+            if let Some(md) = av.get("mpDotMask").and_then(Value::as_u64) {
+                a.mp_dot_mask = (md & 0x07) as u8;
+            }
+            if let Some(cu) = av.get("isCrusUd").and_then(Value::as_bool) {
+                a.effects2 |= EFF2_CRUS_UD_KNOWN;
+                if cu { a.effects2 |= EFF2_CRUS_UD_TARGET; }
+            }
+            if av.get("isHighPr").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_CRUS_HIGH_PRIEST;
+            }
+            if let Some(v) = av.get("crSanCd").and_then(Value::as_u64) { a.crus_sanctify_cd = v.min(20) as u8; }
+            if let Some(v) = av.get("crMerCd").and_then(Value::as_u64) { a.crus_mercy_cd = v.min(20) as u8; }
+            if let Some(v) = av.get("crRedCd").and_then(Value::as_u64) { a.crus_redemption_cd = v.min(20) as u8; }
+            if let Some(v) = av.get("crRedU").and_then(Value::as_u64) { a.crus_redemption_uses = v.min(20) as u8; }
+            if let Some(v) = av.get("crBleCd").and_then(Value::as_u64) { a.crus_blessing_cd = v.min(20) as u8; }
+            if let Some(v) = av.get("crInsU").and_then(Value::as_u64) { a.crus_inspiration_uses = v.min(20) as u8; }
+            if let Some(v) = av.get("crClnCd").and_then(Value::as_u64) { a.crus_cleanse_cd = v.min(20) as u8; }
+            if let Some(v) = av.get("crFlgCd").and_then(Value::as_u64) { a.crus_flagellate_cd = v.min(20) as u8; }
+            if let Some(v) = av.get("crIndU").and_then(Value::as_u64) { a.crus_indict_uses = v.min(20) as u8; }
+            if let Some(v) = av.get("crIndLR").and_then(Value::as_i64) {
+                a.crus_indict_last_round = v.clamp(-1, i16::MAX as i64) as i16;
+            }
+            if av.get("crIndXbow").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_CRUS_INDICT_XBOW;
+            }
+            if let Some(v) = av.get("crSancT").and_then(Value::as_i64) { a.crus_sanctified_turns = v.clamp(0, 20) as i8; }
+            if let Some(v) = av.get("crLShT").and_then(Value::as_i64) { a.crus_light_shield_turns = v.clamp(0, 20) as i8; }
+            if let Some(v) = av.get("crBaptT").and_then(Value::as_i64) { a.crus_baptism_burn_turns = v.clamp(0, 20) as i8; }
+            if let Some(v) = av.get("crBlesT").and_then(Value::as_i64) {
+                a.crus_blessed_turns = v.clamp(0, 20) as i8;
+                if a.crus_blessed_turns > 0 {
+                    a.crus_blessed_msk_bonus = av.get("crBlesM").and_then(Value::as_u64).unwrap_or(15).clamp(1, 50) as u8;
+                }
+            }
+            if let Some(v) = av.get("crPrayT").and_then(Value::as_i64) { a.crus_prayer_turns = v.clamp(0, 20) as i8; }
+            if let Some(v) = av.get("crZealT").and_then(Value::as_i64) { a.crus_zeal_turns = v.clamp(0, 20) as i8; }
+            if let Some(v) = av.get("crFervT").and_then(Value::as_i64) { a.crus_fervor_turns = v.clamp(0, 20) as i8; }
+            if let Some(v) = av.get("crIndT").and_then(Value::as_i64) {
+                a.crus_indicted_turns = v.clamp(0, 20) as i8;
+                if a.crus_indicted_turns > 0 {
+                    a.effects |= EFF_CRUS_INDICTED;
+                }
+            }
+            if av.get("hasGenPois").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_HAS_GEN_POISON;
+            }
+            if av.get("hasFlySwarm").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_HAS_FLY_SWARM;
+            }
+            if let Some(v) = av.get("rfDazeT").and_then(Value::as_i64) {
+                a.rf_dazed_turns = v.clamp(0, 20) as i8;
+            }
+            if av.get("jCoat").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_CRUS_JUDGEMENT_COAT;
+            }
+            if av.get("cardVest").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_CRUS_CARDINAL_VEST;
+            }
+            if av.get("radScep").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_CRUS_RADIANT_SCEPTER;
+            }
+            if av.get("radScepOn").and_then(Value::as_bool).unwrap_or(false) {
+                a.rad_scep_aura_applied = true;
             }
             if av.get("bfUsed").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
                 a.battle_flow_spent = 1;
@@ -1584,6 +1734,14 @@ fn parse_live_public_value_inner(
                         }
                     }
                 }
+            }
+            // Parse Crusader Wrath after `skSlots` so legacy payloads lacking `crWrath` can inspect `SSLOT_FL_USABLE`.
+            if let Some(w) = av.get("crWrath").and_then(Value::as_u64) {
+                a.holy_wrath = w.min(3) as u8;
+                a.holy_wrath_known = true;
+            } else if let Some(sm_slot) = a.find_skill_slot(SSID_CRUS_HOLY_SMITE) {
+                a.holy_wrath = if (sm_slot.flags & SSLOT_FL_USABLE) != 0 { 2 } else { 0 };
+                a.holy_wrath_known = false;
             }
             // Gen 88 Round 6.2: Populate differentiated living & undead pet spawn profile (`petStats` / `petType` / skill ID fallback).
             let pet_type_kind = av
@@ -2384,6 +2542,7 @@ fn parse_live_public_value_inner(
     if root_uid < state.n_actors {
         state.live_root_uid = root_uid as u16;
         state.live_root_orig_tile = state.actors[root_uid].tile;
+        state.actors[root_uid].root_turn_started_guard = state.actors[root_uid].turn_started != 0;
         let map_w_p = state.map.width as i64;
         let map_h_p = state.map.height as i64;
         let mut push_prev_xy = |px: i64, py: i64| {
@@ -2417,6 +2576,7 @@ fn parse_live_public_value_inner(
         }
     }
     state.capture_wight_adjacency();
+    state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid, skill_maps))
 }

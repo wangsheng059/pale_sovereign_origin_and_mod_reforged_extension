@@ -435,8 +435,13 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 let sm = bd.get("stamMod").and_then(|x| x.as_i64()).unwrap_or(0).abs() as i32;
                 arm_stam += sm;
                 tot_eq_stam += sm;
-                if bd.get("id").and_then(|x| x.as_str()) == Some("armor.pale_crusader_eternal_plate") {
+                let bd_id = bd.get("id").and_then(|x| x.as_str());
+                if bd_id == Some("armor.pale_crusader_eternal_plate") {
                     a.effects2 |= EFF2_ETERNAL_PLATE;
+                } else if bd_id == Some("armor.pale_crusader_judgement_coat") {
+                    a.effects2 |= EFF2_CRUS_JUDGEMENT_COAT;
+                } else if bd_id == Some("armor.pale_crusader_cardinal_vestment") {
+                    a.effects2 |= EFF2_CRUS_CARDINAL_VEST;
                 }
             }
             if let Some(hd) = items.get("head").and_then(|x| x.as_object()) {
@@ -771,10 +776,23 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         "actives.hyena_bite" => a.skills |= SK_HYENA_BITE,
                         "actives.pale_weaken" => {
                             a.skills |= SK_PALE_WEAKEN;
-                            a.weaken_aoe = sk["scourge"].as_bool().unwrap_or(false) || sk["maxR"].as_i64() == Some(6);
-                            a.weaken_ap = if a.weaken_aoe { 4 } else { 5 };
-                            a.weaken_range = if a.weaken_aoe { 6 } else { 5 };
-                            a.weaken_fat = sk["bFat"].as_i64().filter(|&fat| fat >= 0).unwrap_or(12).clamp(0, 40) as i8;
+                            let mh_id = items.get("main").and_then(|x| x.get("id")).and_then(Value::as_str);
+                            let wk_rng_opt = sk["maxR"].as_i64();
+                            a.weaken_aoe = match sk["wkAOE"].as_bool().or_else(|| sk["scourge"].as_bool()) {
+                                Some(b) => b,
+                                None => {
+                                    if let Some(id) = mh_id {
+                                        id == "weapon.pale_staff_scourge"
+                                    } else if let Some(r) = wk_rng_opt {
+                                        r >= 6
+                                    } else {
+                                        false
+                                    }
+                                }
+                            };
+                            a.weaken_ap = sk["ap"].as_i64().unwrap_or(if a.weaken_aoe { 4 } else { 5 }).clamp(0, 9) as i8;
+                            a.weaken_range = wk_rng_opt.unwrap_or(if a.weaken_aoe { 6 } else { 5 }).clamp(2, 99) as i8;
+                            a.weaken_fat = sk["bFat"].as_i64().or_else(|| sk["fat"].as_i64()).filter(|&fat| fat >= 0).unwrap_or(12).clamp(0, 40) as i8;
                             if sk["used"].as_bool().unwrap_or(false) {
                                 a.weaken_cast_round = state.round.max(1);
                             }
@@ -887,7 +905,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             .with_sec_flags16(sl_sec_fl),
                         );
                     }
-                    if is_atk && !is_aoe && sk["ap"].as_i64().unwrap_or(4) <= 12 && !matches!(sl_ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC | SSID_UC_BLOOD_FLIGHT..=SSID_UC_WAVE_OF_TERROR) && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee" | "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound" | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.lunge" | "actives.rf_halberd_sunder" | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow" | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.puncture" | "actives.rf_shield_bash" | "actives.rf_pummel") {
+                    if is_atk && !is_aoe && sk["ap"].as_i64().unwrap_or(4) <= 12 && !matches!(sl_ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC | SSID_UC_BLOOD_FLIGHT..=SSID_UC_WAVE_OF_TERROR) && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee" | "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound" | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.lunge" | "actives.rf_halberd_sunder" | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow" | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.puncture" | "actives.rf_shield_bash" | "actives.rf_pummel" | "actives.pale_crusader_sanctify" | "actives.pale_crusader_holy_smite") {
                         if !set_primary || (a.is_ranged() && is_rng) {
                             set_primary = true;
                             if is_rng { a.skills |= SK_PRIMARY_RANGED; } else { a.skills |= SK_PRIMARY_MELEE; }
@@ -978,17 +996,135 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             {
                 a.effects2 |= EFF2_DAWNSTAR_SWORD;
             }
+            // Round 14 (#149-#163): Optional snapshot parity fields (exact match with live.rs).
+            if a_val.get("hasJShell").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_JADE_SHELL;
+                a.jade_shell_state = 1;
+            }
+            if a_val.get("jShellSp").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 &= !EFF2_PALE_JADE_SHELL;
+                a.jade_shell_state = 2;
+            }
+            if let Some(ju) = a_val.get("jUndy").and_then(Value::as_u64) { a.jade_undying_state = ju.min(2) as u8; }
+            if let Some(sh) = a_val.get("shack").and_then(Value::as_u64) { a.shackle_state = sh.min(2) as u8; }
+            if let Some(jgt) = a_val.get("jGuardT").and_then(Value::as_i64) {
+                a.jade_guard_turns = jgt.clamp(0, 20) as i8;
+                if a.jade_guard_turns > 0 { a.effects2 |= EFF2_PALE_JADE_GUARD; } else { a.effects2 &= !EFF2_PALE_JADE_GUARD; }
+            } else if a_val.get("hasJGuard").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_PALE_JADE_GUARD;
+                a.jade_guard_turns = 1;
+            }
+            if a_val.get("sfElig").and_then(Value::as_bool).unwrap_or(false) {
+                a.effects2 |= EFF2_SCOURGE_FORM_ELIG;
+                if a_val.get("sfArch").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_SCOURGE_FORM_ARCHER; }
+                a.sf_applied_n = a_val.get("sfN").and_then(Value::as_u64).unwrap_or(0).min(63) as u8;
+            }
+            if a_val.get("isPaleUd").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_PALE_UD; }
+            if let Some(ppu) = a_val.get("isPalePermUd").and_then(Value::as_bool) {
+                a.effects2 |= EFF2_PALE_PERM_UD_KNOWN;
+                if ppu { a.effects2 |= EFF2_PALE_PERM_UD; }
+            }
+            if let Some(pc) = a_val.get("isPaleChief").and_then(Value::as_bool) {
+                a.effects2 |= EFF2_PALE_CHIEF_KNOWN;
+                if pc { a.effects2 |= EFF2_PALE_CHIEF; }
+            }
+            if let Some(jl) = a_val.get("jLead").and_then(Value::as_u64) { a.jade_leader_type = jl.min(3) as u8; }
+            if a_val.get("jLAuraOn").and_then(Value::as_bool).unwrap_or(false) { a.jade_aura_applied = true; }
+            if a_val.get("hasLEcho").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_PALE_LEADER_ECHO; }
+            if let Some(sm) = a_val.get("shotMarkT").and_then(Value::as_i64) { a.doom_mark_turns = sm.clamp(0, 20) as i8; }
+            if a_val.get("doomMarkOn").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_PALE_DOOM_MARK; }
+            if a_val.get("isNecHnd").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_PALE_NECRO_HANDLER; }
+            if a_val.get("isPaleChmp").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_PALE_EXCLUSIVE_CHAMP; }
+            if let Some(md) = a_val.get("mpDotMask").and_then(Value::as_u64) { a.mp_dot_mask = (md & 0x07) as u8; }
+            if let Some(cu) = a_val.get("isCrusUd").and_then(Value::as_bool) {
+                a.effects2 |= EFF2_CRUS_UD_KNOWN;
+                if cu { a.effects2 |= EFF2_CRUS_UD_TARGET; }
+            }
+            if a_val.get("isHighPr").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_HIGH_PRIEST; }
+            if let Some(w) = a_val.get("crSanCd").and_then(Value::as_u64) { a.crus_sanctify_cd = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crMerCd").and_then(Value::as_u64) { a.crus_mercy_cd = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crRedCd").and_then(Value::as_u64) { a.crus_redemption_cd = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crRedU").and_then(Value::as_u64) { a.crus_redemption_uses = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crBleCd").and_then(Value::as_u64) { a.crus_blessing_cd = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crInsU").and_then(Value::as_u64) { a.crus_inspiration_uses = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crClnCd").and_then(Value::as_u64) { a.crus_cleanse_cd = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crFlgCd").and_then(Value::as_u64) { a.crus_flagellate_cd = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crIndU").and_then(Value::as_u64) { a.crus_indict_uses = w.min(20) as u8; }
+            if let Some(w) = a_val.get("crIndLR").and_then(Value::as_i64) { a.crus_indict_last_round = w.clamp(-1, i16::MAX as i64) as i16; }
+            if a_val.get("crIndXbow").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_INDICT_XBOW; }
+            if let Some(w) = a_val.get("crSancT").and_then(Value::as_i64) { a.crus_sanctified_turns = w.clamp(0, 20) as i8; }
+            if let Some(w) = a_val.get("crLShT").and_then(Value::as_i64) { a.crus_light_shield_turns = w.clamp(0, 20) as i8; }
+            if let Some(w) = a_val.get("crBaptT").and_then(Value::as_i64) { a.crus_baptism_burn_turns = w.clamp(0, 20) as i8; }
+            if let Some(w) = a_val.get("crBlesT").and_then(Value::as_i64) {
+                a.crus_blessed_turns = w.clamp(0, 20) as i8;
+                if a.crus_blessed_turns > 0 {
+                    a.crus_blessed_msk_bonus = a_val.get("crBlesM").and_then(Value::as_u64).unwrap_or(15).clamp(1, 50) as u8;
+                }
+            }
+            if let Some(w) = a_val.get("crPrayT").and_then(Value::as_i64) { a.crus_prayer_turns = w.clamp(0, 20) as i8; }
+            if let Some(w) = a_val.get("crZealT").and_then(Value::as_i64) { a.crus_zeal_turns = w.clamp(0, 20) as i8; }
+            if let Some(w) = a_val.get("crFervT").and_then(Value::as_i64) { a.crus_fervor_turns = w.clamp(0, 20) as i8; }
+            if let Some(w) = a_val.get("crIndT").and_then(Value::as_i64) {
+                a.crus_indicted_turns = w.clamp(0, 20) as i8;
+                if a.crus_indicted_turns > 0 { a.effects |= EFF_CRUS_INDICTED; }
+            }
+            if a_val.get("hasGenPois").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_HAS_GEN_POISON; }
+            if a_val.get("hasFlySwarm").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_HAS_FLY_SWARM; }
+            if let Some(w) = a_val.get("rfDazeT").and_then(Value::as_i64) { a.rf_dazed_turns = w.clamp(0, 20) as i8; }
+            if a_val.get("jCoat").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_JUDGEMENT_COAT; }
+            if a_val.get("cardVest").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_CARDINAL_VEST; }
+            if a_val.get("radScep").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_RADIANT_SCEPTER; }
+            if a_val.get("radScepOn").and_then(Value::as_bool).unwrap_or(false) { a.rad_scep_aura_applied = true; }
+            if a_val.get("turnStarted").and_then(|x| x.as_i64().or_else(|| x.as_bool().map(|b| if b { 1 } else { 0 }))).unwrap_or(0) != 0 {
+                a.turn_started = 1;
+            }
 
             let ghost = a_val["effects"].as_array().is_some_and(|effects| effects.iter()
                 .any(|id| id.as_str() == Some("racial.pale_ghost")));
             a.parse_pale_combat(&a_val["paleCombat"], ghost);
             let unchill = 1.0 / a.pale.chill_mult();
-            a.r1_msk_unbaked *= unchill;
-            a.r1_rsk_unbaked *= unchill;
-            a.r1_mdef_unbaked = a.r1_mdef_unbaked * unchill - a.pale.melee_defense_modifier();
-            a.r1_rdef_unbaked *= unchill;
+            let sf_n = a.sf_applied_n as i32;
+            let sf_arch = (a.effects2 & EFF2_SCOURGE_FORM_ARCHER) != 0;
+            let sf_msk_sub = if sf_n > 0 && !sf_arch { 2 * sf_n } else { 0 };
+            let sf_rsk_sub = if sf_n > 0 && sf_arch { 2 * sf_n } else { 0 };
+            let jade_msk_sub = if a.jade_aura_applied { 4 } else { 0 };
+            let jade_rsk_sub = if a.jade_aura_applied { 4 } else { 0 };
+            let jade_mdef_sub = if a.jade_aura_applied { 3 } else { 0 };
+            a.r1_msk_unbaked = a.r1_msk_unbaked * unchill
+                - (a.effective_blessed_msk() as f32)
+                - if a.crus_prayer_turns > 0 { 15.0 } else { 0.0 }
+                - if a.crus_fervor_turns > 0 { 9.0 } else { 0.0 }
+                - (sf_msk_sub + jade_msk_sub) as f32;
+            a.r1_rsk_unbaked = a.r1_rsk_unbaked * unchill - (sf_rsk_sub + jade_rsk_sub) as f32;
+            a.r1_mdef_unbaked = a.r1_mdef_unbaked * unchill
+                - a.pale.melee_defense_modifier()
+                + if a.crus_indicted_turns > 0 || (a.effects & EFF_CRUS_INDICTED) != 0 { 22.0 } else { 0.0 }
+                + if a.crus_sanctified_turns > 0 { 7.0 } else { 0.0 }
+                - (sf_msk_sub + jade_mdef_sub) as f32;
+            a.r1_rdef_unbaked = a.r1_rdef_unbaked * unchill
+                + if a.crus_indicted_turns > 0 || (a.effects & EFF_CRUS_INDICTED) != 0 { 22.0 } else { 0.0 };
+            if a.crus_blessed_turns > 0 { a.brav = (a.brav - 20).max(1); }
+            if a.crus_zeal_turns > 0 { a.brav = (a.brav - 17).max(1); }
+            if a.rad_scep_aura_applied {
+                a.brav = (a.brav - 6).max(1);
+                a.rad_scep_aura_applied = false;
+            }
+            if sf_n > 0 || a.jade_aura_applied {
+                a.msk = (a.msk as i32 - sf_msk_sub - jade_msk_sub) as i16;
+                a.rsk = (a.rsk as i32 - sf_rsk_sub - jade_rsk_sub) as i16;
+                a.mdef = (a.mdef as i32 - sf_msk_sub - jade_mdef_sub) as i16;
+                a.sf_applied_n = 0;
+                a.jade_aura_applied = false;
+            }
             a.init_default_mv_costs();
             a.hydrate_default_skill_slots();
+            if let Some(w) = a_val.get("crWrath").and_then(Value::as_u64) {
+                a.holy_wrath = w.min(3) as u8;
+                a.holy_wrath_known = true;
+            } else if let Some(sm_slot) = a.find_skill_slot(SSID_CRUS_HOLY_SMITE) {
+                a.holy_wrath = if (sm_slot.flags & SSLOT_FL_USABLE) != 0 { 2 } else { 0 };
+                a.holy_wrath_known = false;
+            }
             let has_swamp_eff = a_val["effects"]
                 .as_array()
                 .is_some_and(|efs| efs.iter().any(|e| e.as_str() == Some("terrain.swamp")));
@@ -1042,7 +1178,14 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         }
     }
     state.init_actor_count = state.n_actors;
+    if let Some(raw_ruid) = v.get("rootUid").and_then(Value::as_u64) {
+        let ruid = raw_ruid as usize;
+        if ruid < state.n_actors {
+            state.actors[ruid].root_turn_started_guard = state.actors[ruid].turn_started != 0;
+        }
+    }
     state.capture_wight_adjacency();
+    state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok(state)
 }

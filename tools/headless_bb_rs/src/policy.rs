@@ -37,7 +37,7 @@ impl Drop for SoftGuardrailsGuard {
 mod actions;
 mod candidates;
 mod control;
-mod crusader;
+pub mod crusader;
 mod defense;
 mod equipment;
 mod execution;

@@ -140,12 +140,13 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             if (a.tac_abil_mask & TAC_MARROW_PASTE) == 0
                 || a.is_live_slot_root_unusable(SSID_MARROW_PASTE)
                 || d > 1
-                || !b.actors[au].is_undead()
-                || (b.actors[au].hp >= b.actors[au].hp_max && b.actors[au].bleed_stacks == 0)
+                || !b.actors[au].can_receive_marrow_paste()
             {
                 return false;
             }
-            let (ap_c, fat_c) = a.slot_ap_fat(SSID_MARROW_PASTE, 4, 10);
+            let is_handler = a.is_pale_necro_handler();
+            let def_ap = if is_handler { 3 } else { 4 };
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_MARROW_PASTE, def_ap, 10);
             if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
                 return false;
             }
@@ -153,10 +154,10 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[uid].spend_skill_fat(fat_c);
             b.actors[uid].used_skill = 1;
             b.actors[uid].tac_abil_mask &= !TAC_MARROW_PASTE;
-            let heal = ((b.actors[au].hp_max as i32) / 4).max(10) as i16;
+            let pct = if is_handler { 0.3125f32 } else { 0.25f32 };
+            let heal = ((b.actors[au].hp_max as f32) * pct).floor().max(1.0) as i16;
             b.actors[au].hp = (b.actors[au].hp + heal).min(b.actors[au].hp_max);
-            b.actors[au].bleed_stacks = 0;
-            b.actors[au].bleed_turns = 0;
+            b.actors[au].cleanse_marrow_paste();
             on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }
@@ -737,6 +738,12 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
                 pet.perks2 |= PERK2_FLY_SWARM_MINION;
             }
         }
+        if owner.is_pale_chief() || is_lich || (pf & PFLAG_NECRO_MINION) != 0 {
+            pet.effects2 |= EFF2_PALE_UD;
+        }
+        if owner.is_pale_chief() && (is_lich || (pf & PFLAG_NECRO_MINION) != 0) {
+            pet.effects2 |= EFF2_PALE_EXCLUSIVE_CHAMP;
+        }
         if (pf & PFLAG_UNDYING_FLESH) != 0 {
             pet.recv_tot *= 0.9;
         }
@@ -889,6 +896,7 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     b.occ_actor[dest_tile as usize] = nu as i16;
     b.push_tq(nu as u16);
     b.n_actors += 1;
+    b.refresh_dynamic_auras();
     true
 }
 

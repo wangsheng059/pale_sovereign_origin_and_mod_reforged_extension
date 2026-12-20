@@ -170,131 +170,231 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_CRUS_ANY) != 0 && a.ap >= 2 {
-        if (a.tac_abil_mask & TAC_CRUS_CLEANSE) != 0 && a.ap >= 3 {
-            for i in 0..b.n_actors {
-                let al = &b.actors[i];
-                if al.alive() && al.side == side && b.map.tile_dist(a.tile, al.tile) <= 3
-                    && (al.is_stunned() || al.daze_turns > 0 || al.bleed_stacks >= 2 || al.poison_turns > 0 || al.spider_poison_turns > 0 || al.corpse_poison_turns > 0 || al.curse_turns > 0)
-                {
-                    if execute_crusader_skill_rs(b, uid, i as i16, CRUS_SUB_CLEANSE) {
-                        return Some(1);
-                    }
-                }
-            }
-        }
-        if (a.tac_abil_mask & TAC_CRUS_INDICTMENT) != 0 && a.ap >= 4 {
-            for &fi in foes {
-                if (b.actors[fi].effects & EFF_CRUS_INDICTED) == 0 && (1..=5).contains(&b.map.tile_dist(a.tile, b.actors[fi].tile)) {
-                    if execute_crusader_skill_rs(b, uid, fi as i16, CRUS_SUB_INDICTMENT) {
-                        return Some(1);
-                    }
-                }
-            }
-        }
-        if (a.tac_abil_mask & TAC_CRUS_SANCTIFY) != 0 && a.ap >= 5 {
-            for &fi in foes {
-                if (1..=3).contains(&b.map.tile_dist(a.tile, b.actors[fi].tile)) {
-                    if execute_crusader_skill_rs(b, uid, fi as i16, CRUS_SUB_SANCTIFY) {
-                        return Some(1);
-                    }
-                }
-            }
-        }
-        if (a.tac_abil_mask & TAC_CRUS_MERCY) != 0 && a.ap >= 4 {
-            for &fi in foes {
-                if b.actors[fi].hp_pct() < 0.50 && b.map.tile_dist(a.tile, b.actors[fi].tile) == 1 {
-                    if execute_crusader_skill_rs(b, uid, fi as i16, CRUS_SUB_MERCY) {
-                        return Some(1);
-                    }
-                }
-            }
-        }
-        if (a.tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0 && a.ap >= 6 {
-            let mut best_hs: Option<(f32, usize)> = None;
-            for &fi in foes {
-                let e = &b.actors[fi];
-                let d = b.map.tile_dist(a.tile, e.tile);
-                if (1..=2).contains(&d) && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1 {
-                    let sc = enemy_threat_score(e)
-                        + if e.is_undead() { 28.0 } else { 0.0 }
-                        + (1.0 - e.hp_pct()) * 30.0
-                        - (d as f32) * 4.0;
-                    if best_hs.map_or(true, |(bs, _)| sc > bs) {
-                        best_hs = Some((sc, fi));
-                    }
-                }
-            }
-            if let Some((_, ti)) = best_hs {
-                if execute_crusader_skill_rs(b, uid, ti as i16, CRUS_SUB_HOLY_SMITE) {
-                    return Some(1);
-                }
-            }
-        }
-        if (a.tac_abil_mask & TAC_CRUS_REDEMPTION) != 0 && a.ap >= 4 {
-            for i in 0..b.n_actors {
-                if i != uid && b.actors[i].alive() && b.actors[i].side == side && b.actors[i].hp_pct() < 0.65 && (1..=4).contains(&b.map.tile_dist(a.tile, b.actors[i].tile)) {
-                    if execute_crusader_skill_rs(b, uid, i as i16, CRUS_SUB_REDEMPTION) {
-                        return Some(1);
-                    }
-                }
-            }
-        }
-        if (a.tac_abil_mask & TAC_CRUS_BLESSING) != 0 && a.ap >= 4 {
-            let mut best_bl: Option<(f32, usize)> = None;
-            for i in 0..b.n_actors {
-                let al = &b.actors[i];
-                if al.alive() && !al.non_combatant() && al.side == side && (al.effects & EFF_CRUS_WARD) == 0 {
-                    let d = b.map.tile_dist(a.tile, al.tile);
-                    if d <= 3 {
-                        let az = zoc_count_at(b, al.tile, side);
-                        let low_mor = !al.is_undead() && al.morale != MORALE_IGNORE && al.morale < MORALE_CONFIDENT;
-                        if az >= 1 || low_mor || min_ed <= 4 {
-                            let sc = (az as f32) * 20.0
-                                + if low_mor { (4 - al.morale as i32) as f32 * 14.0 } else { 0.0 }
-                                + (1.0 - al.hp_pct()) * 25.0;
-                            if best_bl.map_or(true, |(bs, _)| sc > bs) {
-                                best_bl = Some((sc, i));
-                            }
+    if (a.tac_abil_mask & TAC_CRUS_ANY) != 0 {
+        if (a.tac_abil_mask & TAC_CRUS_CLEANSE) != 0 && a.crus_cleanse_cd == 0 {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_CLEANSE, 4, 14);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_CLEANSE, 1, 1);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let self_dirty = crate::policy::crusader::has_crusader_cleanse_ally_debuff(&a);
+                for i in 0..b.n_actors {
+                    if i == uid { continue; }
+                    let al = &b.actors[i];
+                    if al.alive() && !al.non_combatant() && al.side == side
+                        && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                        && (self_dirty || crate::policy::crusader::has_crusader_cleanse_ally_debuff(al))
+                    {
+                        if execute_crusader_skill_rs(b, uid, i as i16, CRUS_SUB_CLEANSE) {
+                            return Some(1);
                         }
                     }
                 }
             }
-            if let Some((_, ai)) = best_bl {
-                if execute_crusader_skill_rs(b, uid, ai as i16, CRUS_SUB_BLESSING) {
-                    return Some(1);
+        }
+        if (a.tac_abil_mask & TAC_CRUS_INDICTMENT) != 0
+            && a.crus_indict_uses > 0
+            && a.crus_indict_last_round != b.round as i16
+            && (!a.is_crusader_indict_xbow() || a.hp > 4)
+        {
+            let def_fat = if a.is_crusader_indict_xbow() { 20 } else { 8 };
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INDICTMENT, 0, def_fat);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_INDICTMENT, 1, 8);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                for &fi in foes {
+                    let e = &b.actors[fi];
+                    if (rmin..=rmax).contains(&b.map.tile_dist(a.tile, e.tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                        && e.crus_indicted_turns == 0
+                        && (e.effects & EFF_CRUS_INDICTED) == 0
+                    {
+                        if execute_crusader_skill_rs(b, uid, fi as i16, CRUS_SUB_INDICTMENT) {
+                            return Some(1);
+                        }
+                    }
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_INSPIRATION) != 0 && a.ap >= 4 {
-            let mut best_in: Option<(f32, usize)> = None;
-            for i in 0..b.n_actors {
-                if i == uid { continue; }
-                let al = &b.actors[i];
-                if al.alive() && !al.non_combatant() && al.side == side && !al.is_stunned() {
-                    let d = b.map.tile_dist(a.tile, al.tile);
-                    if (1..=3).contains(&d) && (al.is_turn_done == 0 || (al.uses_fatigue() && al.fat >= 25)) {
+        if (a.tac_abil_mask & TAC_CRUS_SANCTIFY) != 0 && a.crus_sanctify_cd == 0 {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_SANCTIFY, 5, 22);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_SANCTIFY, 2, 6);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                for &fi in foes {
+                    if (rmin..=rmax).contains(&b.map.tile_dist(a.tile, b.actors[fi].tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[fi].tile as usize]).abs() <= 4
+                    {
+                        if execute_crusader_skill_rs(b, uid, fi as i16, CRUS_SUB_SANCTIFY) {
+                            return Some(1);
+                        }
+                    }
+                }
+                for t in 0..b.map.n_tiles {
+                    if b.occ_actor[t] >= 0 || !b.can_sanctify_corpse_tile(t) { continue; }
+                    let ct = t as i16;
+                    if (rmin..=rmax).contains(&b.map.tile_dist(a.tile, ct))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[t]).abs() <= 4
+                    {
+                        if crate::policy::crusader::execute_crusader_sanctify_tile_rs(b, uid, ct) {
+                            return Some(1);
+                        }
+                    }
+                }
+            }
+        }
+        if (a.tac_abil_mask & TAC_CRUS_MERCY) != 0 && a.crus_mercy_cd == 0 {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_MERCY, 4, 18);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_MERCY, 1, 2);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                for &fi in foes {
+                    let e = &b.actors[fi];
+                    if e.is_crusader_undead_target()
+                        && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, e.tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 4
+                    {
+                        if execute_crusader_skill_rs(b, uid, fi as i16, CRUS_SUB_MERCY) {
+                            return Some(1);
+                        }
+                    }
+                }
+                for i in 0..b.n_actors {
+                    if i == uid { continue; }
+                    let al = &b.actors[i];
+                    if al.alive() && !al.non_combatant() && al.side == side
+                        && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                        && (crate::policy::crusader::has_crusader_mercy_debuff(al)
+                            || (al.crus_light_shield_turns == 0 && zoc_count_at(b, al.tile, side) >= 1))
+                    {
+                        if execute_crusader_skill_rs(b, uid, i as i16, CRUS_SUB_MERCY) {
+                            return Some(1);
+                        }
+                    }
+                }
+            }
+        }
+        if (a.tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0
+            && a.disarm_turns == 0
+            && a.can_use_holy_smite_wrath()
+        {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_HOLY_SMITE, 4, 18);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_HOLY_SMITE, 1, 1);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let mut best_hs: Option<(f32, usize)> = None;
+                for &fi in foes {
+                    let e = &b.actors[fi];
+                    let d = b.map.tile_dist(a.tile, e.tile);
+                    if (rmin..=rmax).contains(&d)
+                        && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+                    {
+                        let sc = enemy_threat_score(e)
+                            + if e.is_crusader_undead_target() { 28.0 } else { 0.0 }
+                            + (1.0 - e.hp_pct()) * 30.0
+                            - (d as f32) * 4.0;
+                        if best_hs.map_or(true, |(bs, _)| sc > bs) {
+                            best_hs = Some((sc, fi));
+                        }
+                    }
+                }
+                if let Some((_, ti)) = best_hs {
+                    if execute_crusader_skill_rs(b, uid, ti as i16, CRUS_SUB_HOLY_SMITE) {
+                        return Some(1);
+                    }
+                }
+            }
+        }
+        if (a.tac_abil_mask & TAC_CRUS_REDEMPTION) != 0
+            && a.crus_redemption_cd == 0
+            && a.crus_redemption_uses > 0
+        {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_REDEMPTION, 5, 25);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_REDEMPTION, 1, 5);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                for i in 0..b.n_actors {
+                    if i != uid && b.actors[i].alive() && b.actors[i].side == side && b.actors[i].hp_max > 0
+                        && (b.actors[i].hp as i32) * 100 < (b.actors[i].hp_max as i32) * 65
+                        && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, b.actors[i].tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[b.actors[i].tile as usize]).abs() <= 4
+                    {
+                        if execute_crusader_skill_rs(b, uid, i as i16, CRUS_SUB_REDEMPTION) {
+                            return Some(1);
+                        }
+                    }
+                }
+            }
+        }
+        if (a.tac_abil_mask & TAC_CRUS_BLESSING) != 0 && a.crus_blessing_cd == 0 {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_BLESSING, 4, 18);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_BLESSING, 1, 5);
+            let my_msk = if a.is_crusader_high_priest() { 20i16 } else { 15i16 };
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let mut best_bl: Option<(f32, usize)> = None;
+                for i in 0..b.n_actors {
+                    if i == uid { continue; }
+                    let al = &b.actors[i];
+                    if al.alive() && !al.non_combatant() && al.side == side
+                        && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                    {
+                        let needs_cln = crate::policy::crusader::has_crusader_blessing_debuff(al);
+                        let unblessed_or_upg = al.crus_blessed_turns == 0 || al.effective_blessed_msk() < my_msk;
+                        if needs_cln || unblessed_or_upg {
+                            let az = zoc_count_at(b, al.tile, side);
+                            if needs_cln || az >= 1 || min_ed <= 4 {
+                                let sc = (if needs_cln { 35.0 } else { 0.0 })
+                                    + (az as f32) * 20.0
+                                    + (1.0 - al.hp_pct()) * 25.0;
+                                if best_bl.map_or(true, |(bs, _)| sc > bs) {
+                                    best_bl = Some((sc, i));
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some((_, ai)) = best_bl {
+                    if execute_crusader_skill_rs(b, uid, ai as i16, CRUS_SUB_BLESSING) {
+                        return Some(1);
+                    }
+                }
+            }
+        }
+        if (a.tac_abil_mask & TAC_CRUS_INSPIRATION) != 0 && a.crus_inspiration_uses > 0 {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INSPIRATION, 4, 20);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_INSPIRATION, 1, 2);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                let mut best_in: Option<(f32, usize)> = None;
+                for i in 0..b.n_actors {
+                    if i == uid { continue; }
+                    let al = &b.actors[i];
+                    if al.alive() && !al.non_combatant() && al.side == side && !al.is_stunned()
+                        && (rmin.max(1)..=rmax).contains(&b.map.tile_dist(a.tile, al.tile))
+                        && (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() <= 4
+                        && ((al.uses_fatigue() && al.fat >= 22) || al.crus_prayer_turns == 0)
+                    {
                         let az = zoc_count_at(b, al.tile, side);
                         if az >= 1 || min_ed <= 4 {
-                            let sc = (if al.is_turn_done == 0 { 25.0 } else { 0.0 })
-                                + (al.fat as f32) * 0.4
-                                + (az as f32) * 12.0;
+                            let sc = (al.fat as f32) * 0.4 + (az as f32) * 12.0;
                             if best_in.map_or(true, |(bs, _)| sc > bs) {
                                 best_in = Some((sc, i));
                             }
                         }
                     }
                 }
-            }
-            if let Some((_, ai)) = best_in {
-                if execute_crusader_skill_rs(b, uid, ai as i16, CRUS_SUB_INSPIRATION) {
-                    return Some(1);
+                if let Some((_, ai)) = best_in {
+                    if execute_crusader_skill_rs(b, uid, ai as i16, CRUS_SUB_INSPIRATION) {
+                        return Some(1);
+                    }
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0 && a.hp > 35 && a.fat >= 40 && a.ap >= 2 {
-            if execute_crusader_skill_rs(b, uid, -1, CRUS_SUB_FLAGELLATE) {
-                return Some(1);
+        if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0
+            && a.crus_flagellate_cd == 0
+            && a.hp > 15
+            && (a.fat >= 20 || a.bleed_stacks > 0)
+        {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_FLAGELLATE, 2, 0);
+            if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
+                if execute_crusader_skill_rs(b, uid, -1, CRUS_SUB_FLAGELLATE) {
+                    return Some(1);
+                }
             }
         }
         if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && a.ap >= 5 && min_ed <= 7 {
@@ -661,6 +761,7 @@ pub(super) fn try_special_actions(
                     b.occ_actor[vacated as usize] = uid as i16;
                     b.actors[uid].tile = vacated;
                     b.actors[uid].tiles_moved = b.actors[uid].tiles_moved.saturating_add(1);
+                    b.refresh_dynamic_auras();
                     return Some(1);
                 }
             }

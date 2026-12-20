@@ -551,6 +551,12 @@ impl FlatActor {
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 {
             b += 15.0;
         }
+        if self.crus_blessed_turns > 0 {
+            b += 20.0;
+        }
+        if self.crus_zeal_turns > 0 {
+            b += 17.0;
+        }
         if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 {
             b *= 1.15;
         }
@@ -826,6 +832,15 @@ impl FlatActor {
         if (self.effects2 & EFF2_NECRO_SURGE) != 0 {
             v += 5.0;
         }
+        if self.crus_blessed_turns > 0 {
+            v += self.effective_blessed_msk() as f32;
+        }
+        if self.crus_prayer_turns > 0 {
+            v += 15.0;
+        }
+        if self.crus_fervor_turns > 0 {
+            v += 9.0;
+        }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
         v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
@@ -851,6 +866,15 @@ impl FlatActor {
         }
         if (self.effects2 & EFF2_NECRO_SURGE) != 0 {
             v += 5.0;
+        }
+        if self.crus_blessed_turns > 0 {
+            v += self.effective_blessed_msk() as f32;
+        }
+        if self.crus_prayer_turns > 0 {
+            v += 15.0;
+        }
+        if self.crus_fervor_turns > 0 {
+            v += 9.0;
         }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
@@ -896,8 +920,11 @@ impl FlatActor {
         if (self.effects & EFF_MUSHROOMS) != 0 {
             v -= 15.0;
         }
-        if (self.effects & EFF_CRUS_INDICTED) != 0 {
+        if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 {
             v -= 22.0;
+        }
+        if self.crus_sanctified_turns > 0 {
+            v -= 7.0;
         }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
             v -= 15.0;
@@ -967,7 +994,7 @@ impl FlatActor {
         if (self.effects & EFF_MUSHROOMS) != 0 {
             v -= 15.0;
         }
-        if (self.effects & EFF_CRUS_INDICTED) != 0 {
+        if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 {
             v -= 22.0;
         }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 {
@@ -1242,6 +1269,13 @@ impl FlatActor {
         if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 1 { br_u /= 1.15; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { br_u -= 15.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { br_u -= 10.0; }
+        if self.crus_blessed_turns > 0 { br_u -= 20.0; }
+        if self.crus_zeal_turns > 0 { br_u -= 17.0; }
+        // One-time root unbake for Radiant Scepter +6 Bravery aura (#163); refresh_dynamic_auras() re-applies live.
+        if self.rad_scep_aura_applied {
+            br_u -= 6.0;
+            self.rad_scep_aura_applied = false;
+        }
         self.brav = br_u.round().clamp(1.0, 500.0) as i16;
 
         // 5. Record Dodge & live Shield root anchors AFTER all effects (including EFF_HOOKED_SHIELD) are known
@@ -1269,6 +1303,14 @@ impl FlatActor {
         } else {
             0.0
         };
+        let sf_n = self.sf_applied_n as i32;
+        let sf_arch = (self.effects2 & EFF2_SCOURGE_FORM_ARCHER) != 0;
+        let sf_msk_sub = if sf_n > 0 && !sf_arch { 2 * sf_n } else { 0 };
+        let sf_rsk_sub = if sf_n > 0 && sf_arch { 2 * sf_n } else { 0 };
+        let sf_mdef_sub = sf_msk_sub;
+        let jade_msk_sub = if self.jade_aura_applied { 4 } else { 0 };
+        let jade_rsk_sub = if self.jade_aura_applied { 4 } else { 0 };
+        let jade_mdef_sub = if self.jade_aura_applied { 3 } else { 0 };
         self.r1_msk_unbaked = (self.msk as f32) / sk_m
             + f32::from(self.weaken_penalty)
             - if self.wight_order { 10.0 } else { 0.0 }
@@ -1276,12 +1318,17 @@ impl FlatActor {
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
+            - (self.effective_blessed_msk() as f32)
+            - if self.crus_prayer_turns > 0 { 15.0 } else { 0.0 }
+            - if self.crus_fervor_turns > 0 { 9.0 } else { 0.0 }
+            - (sf_msk_sub + jade_msk_sub) as f32
             - poss_msk;
         self.r1_rsk_unbaked = (self.rsk as f32) / sk_m
             + f32::from(self.weaken_penalty)
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
-            - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 };
+            - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
+            - (sf_rsk_sub + jade_rsk_sub) as f32;
 
         let mut md_u = (self.mdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
@@ -1301,13 +1348,25 @@ impl FlatActor {
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { md_u -= 15.0; }
         if (self.effects2 & EFF2_FEINT_GUARD) != 0 { md_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { md_u += 15.0; }
-        if (self.effects & EFF_CRUS_INDICTED) != 0 { md_u += 22.0; }
+        if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 { md_u += 22.0; }
+        if self.crus_sanctified_turns > 0 { md_u += 7.0; }
         if (self.effects & EFF_MUSHROOMS) != 0 { md_u += 15.0; }
         if (self.effects & EFF_BGP_VESSEL) != 0 { md_u -= 5.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
         if (self.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
         if self.from_all_sides_stacks > 0 { md_u += 5.0 * (self.from_all_sides_stacks as f32); }
-        self.r1_mdef_unbaked = md_u + f32::from(self.weaken_penalty) - self.pale.melee_defense_modifier();
+        self.r1_mdef_unbaked = md_u
+            + f32::from(self.weaken_penalty)
+            - self.pale.melee_defense_modifier()
+            - (sf_mdef_sub + jade_mdef_sub) as f32;
+        if sf_n > 0 || self.jade_aura_applied {
+            // Keep raw panel fields aligned with one-time aura unbaking; refresh_dynamic_auras() re-adds live values.
+            self.msk = (self.msk as i32 - sf_msk_sub - jade_msk_sub) as i16;
+            self.rsk = (self.rsk as i32 - sf_rsk_sub - jade_rsk_sub) as i16;
+            self.mdef = (self.mdef as i32 - sf_mdef_sub - jade_mdef_sub) as i16;
+            self.sf_applied_n = 0;
+            self.jade_aura_applied = false;
+        }
 
         let mut rd_u = (self.rdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
@@ -1322,7 +1381,7 @@ impl FlatActor {
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { rd_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { rd_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { rd_u += 15.0; }
-        if (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 22.0; }
+        if self.crus_indicted_turns > 0 || (self.effects & EFF_CRUS_INDICTED) != 0 { rd_u += 22.0; }
         if (self.effects & EFF_MUSHROOMS) != 0 { rd_u += 15.0; }
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { rd_u -= 10.0; }
         if self.from_all_sides_stacks > 0 { rd_u += 5.0 * (self.from_all_sides_stacks as f32); }

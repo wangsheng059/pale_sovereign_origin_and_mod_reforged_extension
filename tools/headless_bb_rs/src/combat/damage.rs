@@ -92,7 +92,7 @@ pub fn calc_hit_damage_received(
     raw_arm: f32,
     dir_frac: f32,
 ) -> (i32, i32) {
-    calc_hit_damage_received_opts(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, true)
+    calc_hit_damage_received_opts(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, true, 1.0)
 }
 
 #[inline]
@@ -105,6 +105,7 @@ pub(super) fn calc_hit_damage_received_opts(
     raw_arm: f32,
     dir_frac: f32,
     apply_head_mult: bool,
+    extra_recv_mult: f32,
 ) -> (i32, i32) {
     let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
     let cur_arm = if mummy_cov {
@@ -176,6 +177,18 @@ pub(super) fn calc_hit_damage_received_opts(
     if (tgt.effects & EFF_CRUS_WARD) != 0 {
         ob_tot *= 0.85;
     }
+    if tgt.crus_light_shield_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_blessed_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_prayer_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_zeal_turns > 0 {
+        ob_tot *= 0.89;
+    }
     if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
         && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
         && atk.uid != tgt.uid
@@ -202,14 +215,14 @@ pub(super) fn calc_hit_damage_received_opts(
         }
     }
 
-    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot;
+    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
         recv_tot *= 1.10;
     }
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }
-    if (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
+    if tgt.jade_guard_turns > 0 || (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
         recv_tot *= 0.50;
     }
 
@@ -260,6 +273,7 @@ pub(super) fn calc_expected_damage_part_f32(
     raw_arm: f32,
     dir_frac: f32,
     apply_head_mult: bool,
+    extra_recv_mult: f32,
 ) -> (f32, f32) {
     let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
     let cur_arm = if mummy_cov {
@@ -331,6 +345,18 @@ pub(super) fn calc_expected_damage_part_f32(
     if (tgt.effects & EFF_CRUS_WARD) != 0 {
         ob_tot *= 0.85;
     }
+    if tgt.crus_light_shield_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_blessed_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_prayer_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_zeal_turns > 0 {
+        ob_tot *= 0.89;
+    }
     if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
         && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
         && atk.uid != tgt.uid
@@ -356,14 +382,14 @@ pub(super) fn calc_expected_damage_part_f32(
         }
     }
 
-    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot;
+    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
         recv_tot *= 1.10;
     }
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }
-    if (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
+    if tgt.jade_guard_turns > 0 || (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
         recv_tot *= 0.50;
     }
 
@@ -439,6 +465,11 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     }
     mult *= atk.shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
+    if atk.has_leader_echo() { mult *= 1.08; }
+    if atk.crus_fervor_turns > 0 { mult *= 1.13; }
+    let (jc_mult, jc_dir) = b.judgement_coat_ranged_bonus(atk_uid, tgt_uid, prof.is_ranged);
+    mult *= jc_mult;
+    let doom_m = b.doom_guidance_mult(tgt_uid, Some(atk_uid), false);
     if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
@@ -506,6 +537,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         eff_dir_add -= (atk.wep_dir_add_pct as f32) * 0.01 + dg_da;
     }
     eff_dir_add += pale_direct_bonus(atk, tgt, prof);
+    eff_dir_add += jc_dir;
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) {
         eff_dir_add += 0.20;
     }
@@ -562,12 +594,12 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         raw_reg -= absorb;
         raw_arm *= frac_rem;
     }
-    let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true);
-    let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true);
+    let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true, doom_m);
+    let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true, doom_m);
     if prof.is_split_man {
         // Exact vanilla/Reforged `split_man`: 100% primary bodypart + 50% opposite bodypart (no extra head crit mult on secondary hit).
-        let (sh_h, sh_a) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
-        let (sb_h, sb_a) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg * 0.50, raw_arm * 0.50, dir_m, false);
+        let (sh_h, sh_a) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg * 0.50, raw_arm * 0.50, dir_m, false, doom_m);
+        let (sb_h, sb_a) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg * 0.50, raw_arm * 0.50, dir_m, false, doom_m);
         bh += sh_h;
         ba += sh_a;
         hh += sb_h;

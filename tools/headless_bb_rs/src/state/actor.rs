@@ -416,6 +416,58 @@ pub struct FlatActor {
     pub crusader_t4_aura_radius: u8,
     /// Round in which `perk.bgp_necro_grandmaster` last triggered its once-per-round 4-tile Necro Surge (`0` = never).
     pub ngm_pulse_round: u16,
+    // Round 14 (#149-#163): Scourge Formation, Jade Leader, Jade Undying/Soulbind, Marrow Paste, Crusader & Relic state
+    /// Currently baked Scourge Formation neighbor count in `msk`/`mdef` (melee) or `rsk` (archer) and `r1_*_unbaked`.
+    /// Initialized from root `sfN` for one-time unbaking, reset to `0`, then maintained by `refresh_dynamic_auras()`.
+    pub sf_applied_n: u8,
+    /// Jade Leader aura type (`0`=none, `1`=Echo, `2`=Reflux, `3`=Doom).
+    pub jade_leader_type: u8,
+    /// Whether Jade Leader `+4 MSk/+4 RSk/+3 MDef` is currently baked into `msk`/`rsk`/`mdef` and `r1_*_unbaked`.
+    pub jade_aura_applied: bool,
+    /// Remaining turns on `effects.pale_shot_mark` (`m.Turns`, Corpse Shot refreshes to `2`).
+    pub doom_mark_turns: i8,
+    /// Jade Shell state (`0`=absent, `1`=unspent, `2`=spent).
+    pub jade_shell_state: u8,
+    /// Jade Undying state (`0`=absent, `1`=unspent, `2`=spent).
+    pub jade_undying_state: u8,
+    /// Pale Shackle / Soulbind state (`0`=absent, `1`=unspent, `2`=spent).
+    pub shackle_state: u8,
+    /// Remaining turns on `effects.pale_jade_guard` (`×0.50` incoming dmg; 2-turn merged ward survives first turn-end).
+    pub jade_guard_turns: i8,
+    /// Marrow Paste cleanseable DoT bitmask (`MP_DOT_BLEED | MP_DOT_ACID | MP_DOT_BURN`).
+    pub mp_dot_mask: u8,
+    /// Per-skill Crusader cooldown counters (decremented at script callback timing).
+    pub crus_sanctify_cd: u8,
+    pub crus_mercy_cd: u8,
+    pub crus_redemption_cd: u8,
+    pub crus_redemption_uses: u8,
+    pub crus_blessing_cd: u8,
+    pub crus_inspiration_uses: u8,
+    pub crus_cleanse_cd: u8,
+    pub crus_flagellate_cd: u8,
+    pub crus_indict_uses: u8,
+    pub crus_indict_last_round: i16,
+    /// Crusader Wrath stacks (`0..=3`); `holy_wrath_known` distinguishes explicit `0` from legacy omission.
+    pub holy_wrath: u8,
+    pub holy_wrath_known: bool,
+    /// Active Crusader buff/debuff/burn remaining turns (all decrement at `onTurnEnd`).
+    pub crus_sanctified_turns: i8,
+    pub crus_light_shield_turns: i8,
+    pub crus_baptism_burn_turns: i8,
+    pub crus_blessed_turns: i8,
+    /// `effects.pale_crusader_blessed` `MeleeBonus` (`15` or `20`; keep `max` on refresh).
+    pub crus_blessed_msk_bonus: u8,
+    pub crus_prayer_turns: i8,
+    pub crus_zeal_turns: i8,
+    pub crus_fervor_turns: i8,
+    pub crus_indicted_turns: i8,
+    /// Remaining turns on `effects.rf_dazed` (cleansed by mercy/blessing/cleanse_ally, NOT matched by Judgement Coat).
+    pub rf_dazed_turns: i8,
+    /// Whether Radiant Scepter `+6 Bravery` aura is currently baked into `brav`.
+    pub rad_scep_aura_applied: bool,
+    /// Depth-0 guard set when the root actor's turn had already started (`turnStarted == 1`),
+    /// preventing Cardinal Vestment / Radiant Scepter turn-start effects from double-firing.
+    pub root_turn_started_guard: bool,
 }
 
 impl Default for FlatActor {
@@ -798,6 +850,39 @@ impl Default for FlatActor {
             has_actor_summon_free: 0,
             crusader_t4_aura_radius: 0,
             ngm_pulse_round: 0,
+            sf_applied_n: 0,
+            jade_leader_type: 0,
+            jade_aura_applied: false,
+            doom_mark_turns: 0,
+            jade_shell_state: 0,
+            jade_undying_state: 0,
+            shackle_state: 0,
+            jade_guard_turns: 0,
+            mp_dot_mask: 0,
+            crus_sanctify_cd: 0,
+            crus_mercy_cd: 0,
+            crus_redemption_cd: 0,
+            crus_redemption_uses: 3,
+            crus_blessing_cd: 0,
+            crus_inspiration_uses: 2,
+            crus_cleanse_cd: 0,
+            crus_flagellate_cd: 0,
+            crus_indict_uses: 2,
+            crus_indict_last_round: -1,
+            holy_wrath: 0,
+            holy_wrath_known: false,
+            crus_sanctified_turns: 0,
+            crus_light_shield_turns: 0,
+            crus_baptism_burn_turns: 0,
+            crus_blessed_turns: 0,
+            crus_blessed_msk_bonus: 0,
+            crus_prayer_turns: 0,
+            crus_zeal_turns: 0,
+            crus_fervor_turns: 0,
+            crus_indicted_turns: 0,
+            rf_dazed_turns: 0,
+            rad_scep_aura_applied: false,
+            root_turn_started_guard: false,
         }
     }
 }
@@ -1786,5 +1871,341 @@ impl FlatActor {
         }
         self.injury_count = self.injury_count.saturating_add(1).min(3);
         true
+    }
+
+    // ---- Round 14 (#149-#163): Shared eligibility, aura, relic, and exact narrow cleanse helpers ----
+
+    #[inline]
+    pub fn is_pale_undead_actor(&self) -> bool {
+        (self.effects2 & EFF2_PALE_UD) != 0
+    }
+
+    #[inline]
+    pub fn is_pale_perm_undead(&self) -> bool {
+        (self.effects2 & EFF2_PALE_PERM_UD) != 0
+    }
+
+    #[inline]
+    pub fn is_pale_chief(&self) -> bool {
+        if (self.effects2 & EFF2_PALE_CHIEF_KNOWN) != 0 {
+            (self.effects2 & EFF2_PALE_CHIEF) != 0
+        } else {
+            self.is_chief()
+        }
+    }
+
+    #[inline]
+    pub fn is_pale_necro_handler(&self) -> bool {
+        (self.effects2 & EFF2_PALE_NECRO_HANDLER) != 0
+    }
+
+    #[inline]
+    pub fn is_pale_exclusive_champion(&self) -> bool {
+        (self.effects2 & EFF2_PALE_EXCLUSIVE_CHAMP) != 0
+    }
+
+    #[inline]
+    pub fn has_leader_echo(&self) -> bool {
+        (self.effects2 & EFF2_PALE_LEADER_ECHO) != 0
+    }
+
+    #[inline]
+    pub fn is_crusader_high_priest(&self) -> bool {
+        (self.effects2 & EFF2_CRUS_HIGH_PRIEST) != 0
+    }
+
+    #[inline]
+    pub fn is_crusader_indict_xbow(&self) -> bool {
+        (self.effects2 & EFF2_CRUS_INDICT_XBOW) != 0
+    }
+
+    #[inline]
+    pub fn has_judgement_coat(&self) -> bool {
+        (self.effects2 & EFF2_CRUS_JUDGEMENT_COAT) != 0
+    }
+
+    #[inline]
+    pub fn has_cardinal_vestment(&self) -> bool {
+        (self.effects2 & EFF2_CRUS_CARDINAL_VEST) != 0
+    }
+
+    #[inline]
+    pub fn has_radiant_scepter(&self) -> bool {
+        (self.effects2 & EFF2_CRUS_RADIANT_SCEPTER) != 0
+    }
+
+    /// Unified Crusader undead-target predicate (`crusader_config.nut:210-229`).
+    /// When `isCrusUd` was explicitly provided (`EFF2_CRUS_UD_KNOWN`), returns it verbatim;
+    /// otherwise falls back to `is_undead | is_pale_ghost | EFF2_PALE_PERM_UD | EFF2_PALE_EXCLUSIVE_CHAMP`.
+    #[inline]
+    pub fn is_crusader_undead_target(&self) -> bool {
+        if (self.effects2 & EFF2_CRUS_UD_KNOWN) != 0 {
+            (self.effects2 & EFF2_CRUS_UD_TARGET) != 0
+        } else {
+            self.is_undead()
+                || self.is_pale_ghost()
+                || (self.effects2 & (EFF2_PALE_PERM_UD | EFF2_PALE_EXCLUSIVE_CHAMP)) != 0
+        }
+    }
+
+    /// Marrow Paste role eligibility (`#152`): living `isPalePermUd || isPaleChmp`.
+    /// Legacy fallback (when `isPalePermUd` was omitted) accepts `is_undead() || is_pale_exclusive_champion()`.
+    /// Never accepts generic `EFF_CHAMPION` / `pale.oath_champ` alone.
+    #[inline]
+    pub fn is_marrow_paste_target_eligible(&self) -> bool {
+        if !self.alive() {
+            return false;
+        }
+        if (self.effects2 & EFF2_PALE_PERM_UD_KNOWN) != 0 {
+            (self.effects2 & (EFF2_PALE_PERM_UD | EFF2_PALE_EXCLUSIVE_CHAMP)) != 0
+        } else {
+            self.is_undead() || (self.effects2 & EFF2_PALE_EXCLUSIVE_CHAMP) != 0
+        }
+    }
+
+    /// True if actor carries any bleed, acid, or burn status cleansed by Marrow Paste.
+    #[inline]
+    pub fn has_marrow_paste_dot(&self) -> bool {
+        self.mp_dot_mask != 0 || self.bleed_stacks > 0 || self.crus_baptism_burn_turns > 0
+    }
+
+    /// Full Marrow Paste recipient gate (`#152`): eligible role AND missing HP OR bleed/acid/burn DoT.
+    #[inline]
+    pub fn can_receive_marrow_paste(&self) -> bool {
+        self.is_marrow_paste_target_eligible() && (self.hp < self.hp_max || self.has_marrow_paste_dot())
+    }
+
+    /// Active `effects.pale_crusader_blessed` MeleeSkill bonus (`15` normal, `20` High Priest, `0` inactive).
+    #[inline]
+    pub fn effective_blessed_msk(&self) -> i16 {
+        if self.crus_blessed_turns > 0 {
+            if self.crus_blessed_msk_bonus > 0 {
+                self.crus_blessed_msk_bonus as i16
+            } else {
+                15
+            }
+        } else {
+            0
+        }
+    }
+
+    /// True iff actor meets the Wrath stack & melee-mainhand prerequisite of `holy_smite` (`#161`).
+    #[inline]
+    pub fn can_use_holy_smite_wrath(&self) -> bool {
+        self.holy_wrath >= 2 && !self.is_ranged() && self.pri_is_wep != 0
+    }
+
+    /// Exact 10-ID Judgement Coat target predicate (`pale_crusader_judgement_coat.nut:57-81`).
+    /// Excludes `effects.rf_dazed`, `effects.web`, `effects.poison`, and `effects.pale_crusader_sanctified`.
+    #[inline]
+    pub fn is_judgement_coat_target(&self) -> bool {
+        self.alive()
+            && (self.crus_indicted_turns > 0
+                || (self.effects & EFF_CRUS_INDICTED) != 0
+                || self.bleed_stacks > 0
+                || self.spider_poison_turns > 0
+                || (self.effects2 & EFF2_SPIDER_POISON) != 0
+                || self.poison_turns > 0
+                || (self.effects & EFF_POISONED) != 0
+                || self.is_stunned()
+                || self.daze_turns > 0
+                || (self.effects & EFF_DAZED) != 0
+                || (self.effects & EFF_NET) != 0
+                || (self.effects & EFF_ROOTED) != 0
+                || self.stagger_turns > 0
+                || (self.effects & EFF_STAGGERED) != 0
+                || self.crus_baptism_burn_turns > 0)
+    }
+
+    #[inline]
+    fn clear_bleed(&mut self) -> bool {
+        let had = self.bleed_stacks > 0
+            || self.bleed_turns > 0
+            || (self.mp_dot_mask & MP_DOT_BLEED) != 0;
+        self.bleed_stacks = 0;
+        self.bleed_turns = 0;
+        self.bleed_added_this_turn = 0;
+        self.bleed_ticked_round = 0;
+        self.mp_dot_mask &= !MP_DOT_BLEED;
+        had
+    }
+
+    #[inline]
+    fn clear_spider_poison(&mut self) -> bool {
+        let had = self.spider_poison_turns > 0
+            || self.spider_poison_stacks > 0
+            || (self.effects2 & EFF2_SPIDER_POISON) != 0;
+        self.spider_poison_turns = 0;
+        self.spider_poison_stacks = 0;
+        self.spider_poison_unticked = 0;
+        self.spider_poison_ticked_round = 0;
+        self.effects2 &= !EFF2_SPIDER_POISON;
+        had
+    }
+
+    #[inline]
+    fn clear_goblin_poison(&mut self) -> bool {
+        let had = self.poison_turns > 0 || (self.effects & EFF_POISONED) != 0;
+        self.poison_turns = 0;
+        self.effects &= !EFF_POISONED;
+        had
+    }
+
+    #[inline]
+    fn clear_gen_poison(&mut self) -> bool {
+        let had = (self.effects2 & EFF2_HAS_GEN_POISON) != 0;
+        self.effects2 &= !EFF2_HAS_GEN_POISON;
+        had
+    }
+
+    #[inline]
+    fn clear_all_poisons(&mut self) -> bool {
+        let a = self.clear_spider_poison();
+        let b = self.clear_goblin_poison();
+        let c = self.clear_gen_poison();
+        a || b || c
+    }
+
+    #[inline]
+    fn clear_first_poison(&mut self) -> bool {
+        if self.clear_spider_poison() {
+            return true;
+        }
+        if self.clear_goblin_poison() {
+            return true;
+        }
+        self.clear_gen_poison()
+    }
+
+    #[inline]
+    fn clear_daze_both(&mut self) -> bool {
+        let had = self.daze_turns > 0 || (self.effects & EFF_DAZED) != 0 || self.rf_dazed_turns > 0;
+        self.daze_turns = 0;
+        self.effects &= !EFF_DAZED;
+        self.rf_dazed_turns = 0;
+        had
+    }
+
+    #[inline]
+    fn clear_roots_net_web(&mut self) -> bool {
+        let mask = EFF_ROOTED | EFF_NET | EFF_WEB;
+        let had = (self.effects & mask) != 0;
+        self.effects &= !mask;
+        had
+    }
+
+    #[inline]
+    fn clear_sleeping(&mut self) -> bool {
+        let had = (self.effects & EFF_SLEEPING) != 0;
+        self.effects &= !EFF_SLEEPING;
+        had
+    }
+
+    #[inline]
+    fn clear_fly_swarm(&mut self) -> bool {
+        let had = (self.effects2 & EFF2_HAS_FLY_SWARM) != 0;
+        self.effects2 &= !EFF2_HAS_FLY_SWARM;
+        had
+    }
+
+    /// Exact `redemption` cleanse (`bleed`, `spider_poison`, `goblin_poison`, `poison`).
+    #[inline]
+    pub fn cleanse_redemption(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let b = self.clear_all_poisons();
+        a || b
+    }
+
+    /// Exact `mercy` ally cleanse (`bleed`, all 3 poisons, `sleeping`, `dazed`, `rf_dazed`).
+    #[inline]
+    pub fn cleanse_mercy(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let b = self.clear_all_poisons();
+        let c = self.clear_sleeping();
+        let d = self.clear_daze_both();
+        a || b || c || d
+    }
+
+    /// Exact `blessing` cleanse (`bleed`, all 3 poisons, `sleeping`, `dazed`, `rf_dazed`, `rooted`, `net`, `web`).
+    /// Never removes `bgp_fly_swarm`, `bgp_curse_of_ages`, `stunned`, or `charmed`.
+    #[inline]
+    pub fn cleanse_blessing(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let b = self.clear_all_poisons();
+        let c = self.clear_sleeping();
+        let d = self.clear_daze_both();
+        let e = self.clear_roots_net_web();
+        a || b || c || d || e
+    }
+
+    /// Exact `cleanse_ally` cleanse (`bleed`, all 3 poisons, `bgp_fly_swarm`, `dazed`, `rf_dazed`, `rooted`, `net`, `web`).
+    /// Never removes `sleeping`, `bgp_curse_of_ages`, `stunned`, or `charmed`.
+    #[inline]
+    pub fn cleanse_cleanse_ally(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let b = self.clear_all_poisons();
+        let c = self.clear_fly_swarm();
+        let d = self.clear_daze_both();
+        let e = self.clear_roots_net_web();
+        a || b || c || d || e
+    }
+
+    /// Exact `flagellate` cleanse (`bleed` + FIRST match among `[spider_poison, goblin_poison, poison]`).
+    #[inline]
+    pub fn cleanse_flagellate(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let b = self.clear_first_poison();
+        a || b
+    }
+
+    /// Exact `marrow_paste` cleanse (all bleed/acid/burn DoTs; leaves `crus_sanctified_turns` untouched).
+    #[inline]
+    pub fn cleanse_marrow_paste(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let had_dot = (self.mp_dot_mask & (MP_DOT_BLEED | MP_DOT_ACID | MP_DOT_BURN)) != 0;
+        self.mp_dot_mask &= !(MP_DOT_BLEED | MP_DOT_ACID | MP_DOT_BURN);
+        let had_burn = self.crus_baptism_burn_turns > 0;
+        self.crus_baptism_burn_turns = 0;
+        a || had_dot || had_burn
+    }
+
+    /// Exact `cardinal_vestment` turn-start cleanse: removes FIRST match among
+    /// `[bleeding, spider_poison, goblin_poison, pale_crusader_baptism_burn]` (NOT `effects.poison`).
+    #[inline]
+    pub fn cleanse_cardinal_vestment(&mut self) -> bool {
+        if self.clear_bleed() {
+            return true;
+        }
+        if self.clear_spider_poison() {
+            return true;
+        }
+        if self.clear_goblin_poison() {
+            return true;
+        }
+        if self.crus_baptism_burn_turns > 0 {
+            self.crus_baptism_burn_turns = 0;
+            return true;
+        }
+        false
+    }
+
+    /// Remove all DamageOverTime statuses for `#151` Jade Undying (`removeByType(DamageOverTime)`).
+    #[inline]
+    pub fn cleanse_all_dots(&mut self) -> bool {
+        let a = self.clear_bleed();
+        let b = self.clear_all_poisons();
+        let had_cp = self.corpse_poison_turns > 0 || (self.effects2 & EFF2_PALE_CORPSE_POISON) != 0;
+        self.corpse_poison_turns = 0;
+        self.effects2 &= !EFF2_PALE_CORPSE_POISON;
+        let had_up = self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0;
+        self.undead_poison_turns = 0;
+        self.effects &= !EFF_UNDEAD_POISON;
+        let had_mp = self.mp_dot_mask != 0;
+        self.mp_dot_mask = 0;
+        let had_sanc = self.crus_sanctified_turns > 0;
+        self.crus_sanctified_turns = 0;
+        let had_bapt = self.crus_baptism_burn_turns > 0;
+        self.crus_baptism_burn_turns = 0;
+        a || b || had_cp || had_up || had_mp || had_sanc || had_bapt
     }
 }

@@ -152,6 +152,7 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     b.actors[ti].tile = -1;
     b.actors[ti].effects |= EFF_SWALLOWED;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    b.refresh_dynamic_auras();
     // Gen 88 (#61): Swallow deals 10..=20 HP damage leaving min 5 HP!
     if b.actors[ti].hp > 5 {
         let dmg = b.rng.randint(10, 20) as i16;
@@ -222,6 +223,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
     b.actors[ti].tile = pull_t;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, ti);
+    b.refresh_dynamic_auras();
     let lvl_drop = (orig_tgt_lvl as i32 - pull_lvl as i32).abs();
     if lvl_drop >= 2 {
         let fdmg = ((lvl_drop - 1) * 10) as i16;
@@ -441,6 +443,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
                             b.actors[tu].tile = push_t;
                             b.actors[tu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                             validate_cover_ally_links(b, tu);
+                            b.refresh_dynamic_auras();
                         }
                     }
                 }

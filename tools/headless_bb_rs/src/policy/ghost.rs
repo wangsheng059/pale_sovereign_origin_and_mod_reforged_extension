@@ -117,6 +117,7 @@ pub fn execute_ghost_skill(b: &mut FlatBattleState, uid: usize, kind: u8, target
                 b.occ_actor[a.tile as usize] = -1;
                 b.occ_actor[landing as usize] = uid as i16;
                 b.actors[uid].tile = landing;
+                b.refresh_dynamic_auras();
             }
             b.actors[uid].pale.nether_round = b.round as i16;
             let prof = ghost_attack_profile(&a, kind);

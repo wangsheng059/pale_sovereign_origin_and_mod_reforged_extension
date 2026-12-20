@@ -408,35 +408,80 @@ pub fn try_apply_shellshocked(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
     true
 }
 
-/// Gen 91 Block 0: Tier-2 Immortal Jade Shell (`effects.pale_jade_shell`) cheat-death trigger.
-/// On first lethal hit, clamps HP to `max(1, floor(hp_max * 0.20))`, clears stun/root/net/web/bleed,
-/// consumes the shell, and grants 1-turn `EFF2_PALE_JADE_GUARD` (0.5x incoming damage).
+/// Round 14 (#151): Exact `jade_ops.nut:596-648` death prevention short-circuit order:
+/// 1. Jade Shell (`20%` MaxHP, cleanse `stunned`/`rooted`/`net`/`bleeding`, 1-turn `×0.50` ward)
+/// 2. Jade Undying (if living on-map Sovereign on same side: `35%` + DoT clear solo;
+///    merged with unspent Soulbind -> `50%` MaxHP, `-25` Fat, DoT clear, 2-turn `×0.50` ward)
+/// 3. Independent Soulbind (`30%` MaxHP)
 #[inline]
-pub fn try_pale_jade_shell_if_eligible(b: &mut FlatBattleState, uid: usize) -> bool {
-    if uid >= b.n_actors {
+pub fn try_pale_death_prevention(b: &mut FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors || b.actors[uid].hp > 0 {
         return false;
     }
-    if b.actors[uid].hp <= 0 && (b.actors[uid].effects2 & EFF2_PALE_JADE_SHELL) != 0 {
-        b.actors[uid].effects2 &= !EFF2_PALE_JADE_SHELL;
-        let saved_hp = ((b.actors[uid].hp_max as f32) * 0.20).floor().max(1.0) as i16;
-        b.actors[uid].hp = saved_hp;
-        b.actors[uid].stun_turns = 0;
-        b.actors[uid].bleed_stacks = 0;
-        b.actors[uid].effects &= !(EFF_STUNNED | EFF_ROOTED | EFF_NET | EFF_WEB);
-        b.actors[uid].effects2 |= EFF2_PALE_JADE_GUARD;
+    let side = b.actors[uid].side;
+    // 1. Jade Shell
+    let shell_ready = b.actors[uid].jade_shell_state == 1
+        || (b.actors[uid].jade_shell_state == 0
+            && (b.actors[uid].effects2 & EFF2_PALE_JADE_SHELL) != 0);
+    if shell_ready {
+        let a = &mut b.actors[uid];
+        a.jade_shell_state = 2;
+        a.effects2 &= !EFF2_PALE_JADE_SHELL;
+        let saved_hp = ((a.hp_max as f32) * 0.20).floor().max(1.0) as i16;
+        a.hp = saved_hp;
+        a.stun_turns = 0;
+        a.bleed_stacks = 0;
+        a.bleed_turns = 0;
+        a.mp_dot_mask &= !MP_DOT_BLEED;
+        a.effects &= !(EFF_STUNNED | EFF_ROOTED | EFF_NET);
+        a.jade_guard_turns = a.jade_guard_turns.max(1);
+        a.effects2 |= EFF2_PALE_JADE_GUARD;
+        return true;
+    }
+    // 2. Jade Undying (requires living on-map Pale Chief on same side)
+    if b.actors[uid].jade_undying_state == 1 && b.has_living_pale_chief_on_map(side) {
+        let a = &mut b.actors[uid];
+        a.jade_undying_state = 2;
+        let merged = a.shackle_state == 1;
+        if merged {
+            a.shackle_state = 2;
+        }
+        let pct = if merged { 0.50f32 } else { 0.35f32 };
+        let saved_hp = ((a.hp_max as f32) * pct).floor().max(1.0) as i16;
+        a.hp = saved_hp;
+        a.cleanse_all_dots();
+        if merged {
+            a.fat = (a.fat - 25).max(0);
+            a.jade_guard_turns = a.jade_guard_turns.max(2);
+            a.effects2 |= EFF2_PALE_JADE_GUARD;
+        }
+        return true;
+    }
+    // 3. Independent Soulbind (Shackle)
+    if b.actors[uid].shackle_state == 1 {
+        let a = &mut b.actors[uid];
+        a.shackle_state = 2;
+        let saved_hp = ((a.hp_max as f32) * 0.30).floor().max(1.0) as i16;
+        a.hp = saved_hp;
         return true;
     }
     false
 }
 
-/// Gen 88 (#25) + Gen 89 (#126): Nine Lives cheat-death trigger.
+/// Legacy alias delegating to the full `#151` short-circuit chain.
+#[inline]
+pub fn try_pale_jade_shell_if_eligible(b: &mut FlatBattleState, uid: usize) -> bool {
+    try_pale_death_prevention(b, uid)
+}
+
+/// Gen 88 (#25) + Gen 89 (#126) + Round 14 (#151): Pale death prevention then Nine Lives cheat-death trigger.
 /// Living actors recover 11..=15 HP; `UC_IsDeathless` actors restore 50% of their fatigue/HP pool.
 #[inline]
 pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bool {
     if uid >= b.n_actors {
         return false;
     }
-    if try_pale_jade_shell_if_eligible(b, uid) {
+    if try_pale_death_prevention(b, uid) {
         return true;
     }
     if b.actors[uid].hp <= 0
@@ -690,8 +735,26 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
             ob_tot *= 0.75;
         }
     }
+    if (tgt.effects & EFF_CRUS_WARD) != 0 {
+        ob_tot *= 0.85;
+    }
+    if tgt.crus_light_shield_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_blessed_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_prayer_turns > 0 {
+        ob_tot *= 0.83;
+    }
+    if tgt.crus_zeal_turns > 0 {
+        ob_tot *= 0.89;
+    }
     let mut recv_tot = tgt.recv_tot * ob_tot;
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
+        recv_tot *= 0.50;
+    }
+    if tgt.jade_guard_turns > 0 || (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
         recv_tot *= 0.50;
     }
     let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;

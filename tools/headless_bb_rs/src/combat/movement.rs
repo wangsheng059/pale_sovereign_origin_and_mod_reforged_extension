@@ -106,6 +106,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[atk_uid].tiles_moved += 1;
     b.actors[atk_uid].deep_cuts_target_uid = -1;
     b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    b.refresh_dynamic_auras();
 
     // Strip target defensive stances & add +10 Fatigue (vanilla `fling_back_skill.nut` does NOT apply Stagger!)
     b.actors[tgt_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
@@ -371,6 +372,8 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
             }
         }
     }
+    // Round 14 (#149/#150/#163): Recompute dynamic auras after actor displacement.
+    b.refresh_dynamic_auras();
     // Gen 88 (#36): Stepping onto a burning ground fire tile immediately deals fire damage!
     if b.fire_tile_turns[dest as usize] > 0 {
         apply_fire_tile_damage(b, uid);

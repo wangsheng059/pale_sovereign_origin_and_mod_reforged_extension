@@ -2,7 +2,7 @@
 
 use super::morale::roll_morale_check;
 use super::effects::{
-    apply_direct_hp_damage, apply_fire_tile_damage, clear_cover_ally_link,
+    apply_direct_hp_damage, apply_fire_tile_damage, apply_unowned_damage, clear_cover_ally_link,
     clear_sanguine_curse_link, tick_rf_bleeding_once, tick_spider_poison_once,
     trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
 };
@@ -14,6 +14,21 @@ use crate::state::*;
 pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if !b.actors[uid].alive() {
         return false;
+    }
+    // Round 14 (#163): Capture & clear root turn-already-started guard so Cardinal Vestment / Radiant Scepter
+    // do not double-fire on a depth-0 snapshot whose turn has already started.
+    let skip_root_equip_start = b.actors[uid].root_turn_started_guard;
+    b.actors[uid].root_turn_started_guard = false;
+    // Round 14 (#153-#161): Crusader skill cooldowns & Holy Wrath decay on turn start (`onTurnStart()`).
+    {
+        let a_cd = &mut b.actors[uid];
+        a_cd.crus_sanctify_cd = a_cd.crus_sanctify_cd.saturating_sub(1);
+        a_cd.crus_mercy_cd = a_cd.crus_mercy_cd.saturating_sub(1);
+        a_cd.crus_redemption_cd = a_cd.crus_redemption_cd.saturating_sub(1);
+        a_cd.crus_blessing_cd = a_cd.crus_blessing_cd.saturating_sub(1);
+        a_cd.crus_cleanse_cd = a_cd.crus_cleanse_cd.saturating_sub(1);
+        a_cd.crus_flagellate_cd = a_cd.crus_flagellate_cd.saturating_sub(1);
+        a_cd.holy_wrath = a_cd.holy_wrath.saturating_sub(1);
     }
     b.actors[uid].en_garde_rebuke = false;
     b.actors[uid].va_tiles = 0;
@@ -482,6 +497,31 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if b.actors[uid].bloodlust_stacks > 0 {
         b.actors[uid].bloodlust_stacks -= 1;
     }
+    // Round 14 (#163): Cardinal Vestment & Radiant Scepter owner turn-start events (guarded against root double-fire).
+    if !skip_root_equip_start {
+        if b.actors[uid].has_cardinal_vestment() && b.actors[uid].alive() {
+            if !b.actors[uid].is_uc_deathless() && b.actors[uid].uses_fatigue() {
+                b.actors[uid].fat = (b.actors[uid].fat - 4).max(0);
+            }
+            b.actors[uid].cleanse_cardinal_vestment();
+        }
+        if b.actors[uid].has_radiant_scepter() && b.actors[uid].alive_on_map() {
+            b.refresh_dynamic_auras();
+            let o_side = b.actors[uid].side;
+            let o_tile = b.actors[uid].tile;
+            for au in 0..b.n_actors {
+                let al = &mut b.actors[au];
+                if al.alive_on_map()
+                    && al.side == o_side
+                    && !al.is_uc_deathless()
+                    && al.uses_fatigue()
+                    && b.map.tile_dist(o_tile, al.tile) <= 2
+                {
+                    al.fat = (al.fat - 3).max(0);
+                }
+            }
+        }
+    }
 
     // Turn-start-scoped debuffs only (Insects); Rattled (#48), Goblin/Spider/Corpse poisons (#44/#60),
     // and #21 statuses tick at `on_actor_turn_end`, while Hold Steady / Onslaught tick at `start_new_round` (#26)!
@@ -603,7 +643,16 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.va_tiles = 0;
     // Gen 88 (#27 & Round 5 #65/#72-#77/#82/A5 & Round 6 #91/#93/#95): Clear turn-end buffs, stances, and dynamic perk states
     a.effects &= !(EFF_BETWEEN_THE_EYES | EFF_CHEAP_TRICK | EFF_SPRINT);
-    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN | EFF2_UC_CONSUME_PRIMED | EFF2_PALE_JADE_GUARD);
+    a.effects2 &= !(EFF2_BESTIAL_VIGOR | EFF2_TAUNTED | EFF2_WORN_DOWN | EFF2_UC_CONSUME_PRIMED);
+    // Round 14 (#151): Jade Guard decrements at turn end (2-turn merged ward survives first turn-end!).
+    if a.jade_guard_turns > 0 {
+        a.jade_guard_turns -= 1;
+        if a.jade_guard_turns <= 0 {
+            a.effects2 &= !EFF2_PALE_JADE_GUARD;
+        }
+    } else if (a.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
+        a.effects2 &= !EFF2_PALE_JADE_GUARD;
+    }
     a.taunted_by_uid = -1;
     a.taunt_def_pen = 0;
     a.duo_atk_mask = 0;
@@ -705,6 +754,38 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
             a.weaken_penalty = 0;
         }
     }
+    // Round 14 (#150): Corpse Shot mark ticks at turn end.
+    if a.doom_mark_turns > 0 {
+        a.doom_mark_turns -= 1;
+    }
+    // Round 14 (#153-#161): Crusader non-DoT buffs/debuffs tick at turn end.
+    if a.crus_light_shield_turns > 0 {
+        a.crus_light_shield_turns -= 1;
+    }
+    if a.crus_blessed_turns > 0 {
+        a.crus_blessed_turns -= 1;
+        if a.crus_blessed_turns == 0 {
+            a.crus_blessed_msk_bonus = 0;
+        }
+    }
+    if a.crus_prayer_turns > 0 {
+        a.crus_prayer_turns -= 1;
+    }
+    if a.crus_zeal_turns > 0 {
+        a.crus_zeal_turns -= 1;
+    }
+    if a.crus_fervor_turns > 0 {
+        a.crus_fervor_turns -= 1;
+    }
+    if a.crus_indicted_turns > 0 {
+        a.crus_indicted_turns -= 1;
+        if a.crus_indicted_turns == 0 {
+            a.effects &= !EFF_CRUS_INDICTED;
+        }
+    }
+    if a.rf_dazed_turns > 0 {
+        a.rf_dazed_turns -= 1;
+    }
     // Gen 88 (#28): On turn end, clear carried-over Tempo stacks only; mark this turn's fresh stacks to carry over!
     if a.tempo_carry_over != 0 {
         a.tempo_stacks = 0;
@@ -764,6 +845,21 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     // Gen 88 (#32): Reforged Bleeding ticks once per round at turn end (if not already ticked on Wait!)
     if !tick_rf_bleeding_once(b, uid) {
         return;
+    }
+    // Round 14 (#153/#154/#161): Sanctify Burn (15 direct EOT) & Baptism Burn (20 direct EOT) tick at turn end.
+    if b.actors[uid].alive() && b.actors[uid].crus_sanctified_turns > 0 {
+        b.actors[uid].crus_sanctified_turns -= 1;
+        apply_unowned_damage(b, uid, 15);
+        if !b.actors[uid].alive() {
+            return;
+        }
+    }
+    if b.actors[uid].alive() && b.actors[uid].crus_baptism_burn_turns > 0 {
+        b.actors[uid].crus_baptism_burn_turns -= 1;
+        apply_unowned_damage(b, uid, 20);
+        if !b.actors[uid].alive() {
+            return;
+        }
     }
     // Gen 88 (#60): Vanilla Spider Poison ticks once per round (Wait or TurnEnd), then decrements TurnsLeft at turn end!
     if !tick_spider_poison_once(b, uid) {
@@ -879,6 +975,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     // Gen 88 (#36): Ground fire tile deals burn damage at turn end to non-fire-immune actors!
     super::uc_cloud::end_turn(b, uid);
     apply_fire_tile_damage(b, uid);
+    b.refresh_dynamic_auras();
 }
 
 #[inline]
@@ -939,6 +1036,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
         a.effects2 &= !(EFF2_NECRO_SURGE | EFF2_ETERNAL_PLATE_USED);
         a.live_step_tile = -1;
+        a.root_turn_started_guard = false;
         if b.round == 6 {
             a.wight_order = false;
         }
@@ -1040,7 +1138,10 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         if a.crus_turns > 0 {
             a.crus_turns -= 1;
             if a.crus_turns == 0 {
-                a.effects &= !(EFF_CRUS_INDICTED | EFF_CRUS_WARD);
+                if a.crus_indicted_turns == 0 {
+                    a.effects &= !EFF_CRUS_INDICTED;
+                }
+                a.effects &= !EFF_CRUS_WARD;
             }
         }
         let mut eff_i = a.effective_initiative();
@@ -1061,5 +1162,6 @@ pub fn start_new_round(b: &mut FlatBattleState) {
     for item in &order[..n] {
         b.push_tq(item.1);
     }
+    b.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(b);
 }

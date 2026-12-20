@@ -378,14 +378,9 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             p.dmg_mult *= 0.65;
             Some(p)
         }
-        MON_CRUSADER_KIND if matches!(c.dest_tile, CRUS_SUB_HOLY_SMITE | CRUS_SUB_MERCY) => {
-            let (sub_ssid, def_ap, def_fat, def_rmin, def_rmax) = if c.dest_tile == CRUS_SUB_HOLY_SMITE {
-                (SSID_CRUS_HOLY_SMITE, 6, 20, 1, 2)
-            } else {
-                (SSID_CRUS_MERCY, 4, 15, 1, 1)
-            };
-            let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, def_ap, def_fat);
-            let (rmin, rmax) = a.slot_range(sub_ssid, def_rmin, def_rmax);
+        MON_CRUSADER_KIND if c.dest_tile == CRUS_SUB_HOLY_SMITE => {
+            let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_HOLY_SMITE, 4, 18);
+            let (rmin, rmax) = a.slot_range(SSID_CRUS_HOLY_SMITE, 1, 1);
             let mut p = AttackProfile::primary_of(a);
             p.is_ranged = false;
             p.ap_cost = ap_c;
@@ -393,7 +388,7 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             p.fat_is_final = true;
             p.min_r = rmin;
             p.max_r = rmax.max(1);
-            p.dmg_mult = 1.25;
+            p.dmg_mult = 1.0;
             Some(p)
         }
         _ => None,
@@ -473,6 +468,22 @@ fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction) -> i16 {
         35 => root_a.slot_ap_fat(SSID_SPEARWALL, 4, 30).1,
         RIPOSTE_KIND => root_a.slot_ap_fat(SSID_RIPOSTE, 4, 25).1,
         RELOAD_KIND => root_a.slot_ap_fat(SSID_RELOAD, 4, 20).1,
+        MON_CRUSADER_KIND => match c.dest_tile {
+            CRUS_SUB_SANCTIFY => root_a.slot_ap_fat(SSID_CRUS_SANCTIFY, 5, 22).1,
+            CRUS_SUB_HOLY_SMITE => root_a.slot_ap_fat(SSID_CRUS_HOLY_SMITE, 4, 18).1,
+            CRUS_SUB_INDICTMENT => {
+                let def_fat = if root_a.is_crusader_indict_xbow() { 20 } else { 8 };
+                root_a.slot_ap_fat(SSID_CRUS_INDICTMENT, 0, def_fat).1
+            }
+            CRUS_SUB_REDEMPTION => root_a.slot_ap_fat(SSID_CRUS_REDEMPTION, 5, 25).1,
+            CRUS_SUB_BLESSING => root_a.slot_ap_fat(SSID_CRUS_BLESSING, 4, 18).1,
+            CRUS_SUB_INSPIRATION => root_a.slot_ap_fat(SSID_CRUS_INSPIRATION, 4, 20).1,
+            CRUS_SUB_MERCY => root_a.slot_ap_fat(SSID_CRUS_MERCY, 4, 18).1,
+            CRUS_SUB_CLEANSE => root_a.slot_ap_fat(SSID_CRUS_CLEANSE, 4, 14).1,
+            CRUS_SUB_FLAGELLATE => root_a.slot_ap_fat(SSID_CRUS_FLAGELLATE, 2, 0).1,
+            CRUS_SUB_ANCESTRAL_SUMMONS => root_a.slot_ap_fat(SSID_ANCESTRAL_SUMMONS, 5, 10).1,
+            _ => 0,
+        },
         _ => 0,
     }
 }
@@ -830,6 +841,14 @@ pub(super) fn fill_cand_feats_rs(
         let mut is_corpse_tgt: f32 = 0.0;
         let mut geom_tile: i16 = if is_subtype_dest { -1 } else { c.dest_tile };
         let mut direct_atk_regen = false;
+        if c.kind == MON_CRUSADER_KIND && c.dest_tile == CRUS_SUB_SANCTIFY {
+            if let Some(ct) = crate::policy::crusader::decode_sanctify_corpse_target(c.target_uid) {
+                if ct < pub_s.map.n_tiles {
+                    geom_tile = ct as i16;
+                    is_corpse_tgt = 1.0;
+                }
+            }
+        }
 
         if !is_subtype_target && c.target_uid >= 0 && (c.target_uid as usize) < pub_s.n_actors && root_a.tile >= 0 {
             let tu = c.target_uid as usize;
@@ -1320,6 +1339,14 @@ pub(super) fn fill_cand_feats_view(
         let mut is_corpse_tgt: f32 = 0.0;
         let mut geom_tile: i16 = if is_subtype_dest { -1 } else { c.dest_tile };
         let mut direct_atk_regen = false;
+        if c.kind == MON_CRUSADER_KIND && c.dest_tile == CRUS_SUB_SANCTIFY {
+            if let Some(ct) = crate::policy::crusader::decode_sanctify_corpse_target(c.target_uid) {
+                if ct < raw.map.n_tiles {
+                    geom_tile = ct as i16;
+                    is_corpse_tgt = 1.0;
+                }
+            }
+        }
 
         if !is_subtype_target && c.target_uid >= 0 && (c.target_uid as usize) < raw.n_actors && root_a.tile >= 0 {
             let tu = c.target_uid as usize;

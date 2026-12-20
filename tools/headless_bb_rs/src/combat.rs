@@ -15,13 +15,13 @@ mod shockwave;
 mod turns;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
-pub use attack::execute_attack;
+pub use attack::{execute_attack, execute_attack_report_hit};
 #[cfg(test)]
 pub(crate) use attack::rebuke_chance;
 pub use damage::{calc_hit_damage_received, expected_damage_against, leverage_applies};
 pub use death::{
-    apply_corpse_blast_stage, apply_gods_gaze_on_kill, check_morale, flush_pending_death_bursts,
-    on_actor_killed, on_actor_killed_ext, try_command_link_share_death,
+    apply_corpse_blast_stage, apply_corpse_blast_stage_ex, apply_gods_gaze_on_kill, check_morale,
+    flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext, try_command_link_share_death,
 };
 pub use effects::{
     apply_direct_hp_damage, apply_fire_tile_damage, apply_fly_swarm_action_fatigue,
@@ -29,7 +29,7 @@ pub use effects::{
     consume_offhand_training_if_active, is_grave_chill_valid, on_actor_used_active_skill,
     on_non_free_skill_executed, tick_rf_bleeding_once, tick_spider_poison_once,
     trigger_nine_lives_if_eligible, try_apply_grave_chill, try_apply_shellshocked,
-    validate_cover_ally_links,
+    try_pale_death_prevention, validate_cover_ally_links,
 };
 pub use morale::{
     banner_resolve_aura_bonus, check_morale_dir, check_morale_drop_did_drop, low_morale,

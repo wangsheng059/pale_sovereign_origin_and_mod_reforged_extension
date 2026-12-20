@@ -72,7 +72,14 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
         let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 + mod_val).clamp(5, 95);
         let failed = if b.expected_afterstate_mode { brav < 50 } else { b.rng.randint(1, 100) > brav };
         if failed {
-            let floor_m = if (a.effects & EFF_PALE_BOUND_SOUL) != 0 { MORALE_BREAKING } else { MORALE_FLEEING };
+            // Round 14 (#159): Flagellate Fervor forbids Wavering/Breaking/Fleeing without forcing Confident.
+            let floor_m = if a.crus_fervor_turns > 0 {
+                MORALE_STEADY
+            } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 {
+                MORALE_BREAKING
+            } else {
+                MORALE_FLEEING
+            };
             b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
             // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
             if b.actors[uid].morale != MORALE_CONFIDENT {

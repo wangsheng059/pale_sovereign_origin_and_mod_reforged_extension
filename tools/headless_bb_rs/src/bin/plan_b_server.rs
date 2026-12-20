@@ -24,7 +24,10 @@ use headless_bb_rs::plan_b_eval::{
     DEFAULT_S2_VAR_UCB, DEFAULT_CORE_TIEBREAK, DEFAULT_USE_INTERNAL_NN_PRIORS, DEFAULT_USE_U_PVE,
     DEFAULT_WIDE_HEAVY_CRISIS_BUDGET_MS, DEFAULT_WIDE_ROUTINE_BUDGET_MS,
 };
-use headless_bb_rs::policy::{atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND, STEP_AND_ATTACK_KIND};
+use headless_bb_rs::policy::{
+    atomic_kind_name, CandidateAction, ATTACK_PRIMARY_KIND, CRUS_SUB_SANCTIFY, MON_CRUSADER_KIND,
+    STEP_AND_ATTACK_KIND,
+};
 use headless_bb_rs::search::{load_afterstate_head_file, set_expected_afterstate_prior};
 use headless_bb_rs::state::{
     parse_live_public_value_with_skill_maps, FL2_LIVE_SKILLS, GEN88_PROTOCOL_VERSION, MAX_ACTORS,
@@ -40,6 +43,49 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex, TryLockError};
 use std::thread;
+
+/// Decode candidate `dest_tile` into wire `(dest_x, dest_y)`.
+/// Pure corpse-tile `sanctify` (`MON_CRUSADER_KIND`, `CRUS_SUB_SANCTIFY`, `target_uid <= -2`)
+/// encodes the tile index as `-(tile) - 2`, unpacked into `(pos_x, pos_y)` for `frontline_planb_atomic_eval.nut:995`.
+fn resolve_wire_dest_xy(
+    state: &headless_bb_rs::state::FlatBattleState,
+    map_w: i64,
+    map_h: i64,
+    kind: u8,
+    target_uid: i16,
+    dest_tile: i16,
+) -> (i64, i64) {
+    let is_sanctify_corpse_tile =
+        kind == MON_CRUSADER_KIND && dest_tile == CRUS_SUB_SANCTIFY && target_uid <= -2;
+    let dt = if is_sanctify_corpse_tile {
+        (-target_uid - 2) as i64
+    } else {
+        dest_tile as i64
+    };
+    let is_sub = (kind == 10 && dest_tile >= 0)
+        || (kind == 45 && dest_tile < -1)
+        || matches!(kind, 65 | 66 | 67 | 68 | 69)
+        || (kind == MON_CRUSADER_KIND && !is_sanctify_corpse_tile);
+    let (mut dx, mut dy) = if is_sub {
+        (dt, -1i64)
+    } else if dt >= 0 && (dt as usize) < state.map.n_tiles {
+        (
+            state.map.pos_x[dt as usize] as i64,
+            state.map.pos_y[dt as usize] as i64,
+        )
+    } else {
+        (-1i64, -1i64)
+    };
+    if !is_sub && dx < 0 && dt >= 0 && map_h > 0 {
+        let cx = dt / map_h;
+        let cy = dt % map_h;
+        if cx >= 0 && cx < map_w && cy >= 0 && cy < map_h {
+            dx = cx;
+            dy = cy;
+        }
+    }
+    (dx, dy)
+}
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Stack size (16 MiB) for main server, HTTP request workers, and Rayon pool threads
@@ -688,7 +734,6 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     let follow_up_json: Value = if let Some((fc, fv, ftot)) = dec.follow_up {
         let f_kind = fc.kind;
         let f_tu = fc.target_uid as i64;
-        let f_dt = fc.dest_tile as i64;
         let f_tid = if f_kind == 70 {
             f_tu
         } else if f_kind == 24 {
@@ -706,27 +751,14 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         } else {
             String::new()
         };
-        let f_is_sub = (f_kind == 10 && f_dt >= 0)
-            || (f_kind == 45 && f_dt < -1)
-            || matches!(f_kind, 65 | 66 | 67 | 68 | 69 | 79);
-        let (mut fx, mut fy) = if f_is_sub {
-            (f_dt, -1i64)
-        } else if f_dt >= 0 && (f_dt as usize) < state.map.n_tiles {
-            (
-                state.map.pos_x[f_dt as usize] as i64,
-                state.map.pos_y[f_dt as usize] as i64,
-            )
-        } else {
-            (-1i64, -1i64)
-        };
-        if !f_is_sub && fx < 0 && f_dt >= 0 && map_h > 0 {
-            let cx = f_dt / map_h;
-            let cy = f_dt % map_h;
-            if cx >= 0 && cx < map_w && cy >= 0 && cy < map_h {
-                fx = cx;
-                fy = cy;
-            }
-        }
+        let (fx, fy) = resolve_wire_dest_xy(
+            &state,
+            map_w,
+            map_h,
+            f_kind,
+            fc.target_uid,
+            fc.dest_tile,
+        );
         if matches!(f_kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND)
             && f_sid.is_empty()
             && use_ruid < state.n_actors
@@ -764,27 +796,14 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         .and_then(|v| v.as_str())
         .unwrap_or("");
 
-    let is_subtype_dest = (best_kind == 10 && best_dest_tile >= 0)
-        || (best_kind == 45 && best_dest_tile < -1)
-        || matches!(best_kind, 65 | 66 | 67 | 68 | 69 | 79);
-    let (mut dest_x, mut dest_y) = if is_subtype_dest {
-        (best_dest_tile, -1i64)
-    } else if best_dest_tile >= 0 && (best_dest_tile as usize) < state.map.n_tiles {
-        (
-            state.map.pos_x[best_dest_tile as usize] as i64,
-            state.map.pos_y[best_dest_tile as usize] as i64,
-        )
-    } else {
-        (-1i64, -1i64)
-    };
-    if !is_subtype_dest && dest_x < 0 && best_dest_tile >= 0 && map_h > 0 {
-        let cx = best_dest_tile / map_h;
-        let cy = best_dest_tile % map_h;
-        if cx >= 0 && cx < map_w && cy >= 0 && cy < map_h {
-            dest_x = cx;
-            dest_y = cy;
-        }
-    }
+    let (dest_x, dest_y) = resolve_wire_dest_xy(
+        &state,
+        map_w,
+        map_h,
+        best_kind,
+        best_target_uid as i16,
+        best_dest_tile as i16,
+    );
 
     if let Some(ref tx) = st.telemetry_tx {
         let root_ap = actors_list.get(root_uid).map(|ra| val_i64(ra, "ap", -1)).unwrap_or(-1);
@@ -902,7 +921,6 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
         let cand_to_json = |c: &CandidateAction| -> Value {
             let ck = c.kind;
             let ctu = c.target_uid as i64;
-            let cdt = c.dest_tile as i64;
             let tid_ext = if ck == 70 {
                 ctu
             } else if ck == 24 {
@@ -912,27 +930,14 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
             } else {
                 -1
             };
-            let is_sub_d = (ck == 10 && cdt >= 0)
-                || (ck == 45 && cdt < -1)
-                || matches!(ck, 65 | 66 | 67 | 68 | 69 | 79);
-            let (mut cx, mut cy) = if is_sub_d {
-                (cdt, -1i64)
-            } else if cdt >= 0 && (cdt as usize) < state.map.n_tiles {
-                (
-                    state.map.pos_x[cdt as usize] as i64,
-                    state.map.pos_y[cdt as usize] as i64,
-                )
-            } else {
-                (-1i64, -1i64)
-            };
-            if !is_sub_d && cx < 0 && cdt >= 0 && map_h > 0 {
-                let fx = cdt / map_h;
-                let fy = cdt % map_h;
-                if fx >= 0 && fx < map_w && fy >= 0 && fy < map_h {
-                    cx = fx;
-                    cy = fy;
-                }
-            }
+            let (cx, cy) = resolve_wire_dest_xy(
+                &state,
+                map_w,
+                map_h,
+                ck,
+                c.target_uid,
+                c.dest_tile,
+            );
             let sid = smap
                 .map(|m| m.resolve_selected_skill_id(ra, c))
                 .unwrap_or_default();
@@ -2031,5 +2036,31 @@ mod tests {
             !cands.iter().any(|c| c.kind == 100),
             "already-infected corpse must suppress duplicate uc_infect_corpse candidate"
         );
+    }
+
+    #[test]
+    fn wire_dest_xy_decodes_sanctify_corpse_and_unit_targets() {
+        let payload = json!({
+            "req_id": 914,
+            "rootId": 1,
+            "w": 10,
+            "h": 10,
+            "round": 1,
+            "tq": [1, 2],
+            "tiles": [],
+            "actors": [
+                {"id": 1, "side": 0, "fac": 1, "x": 1, "y": 1, "ap": 9, "apMax": 9, "hp": 100, "hpMax": 100},
+                {"id": 2, "side": 1, "fac": 3, "x": 4, "y": 3, "ap": 9, "apMax": 9, "hp": 100, "hpMax": 100}
+            ]
+        });
+        let (st, _, _) =
+            parse_live_public_value_with_skill_maps(&payload, 914).expect("parse sanctify state");
+        let corpse_tile = (4 * 10 + 3) as usize;
+        let encoded_tgt = -(corpse_tile as i16) - 2;
+        let (dx_c, dy_c) = resolve_wire_dest_xy(&st, 10, 10, MON_CRUSADER_KIND, encoded_tgt, CRUS_SUB_SANCTIFY);
+        assert_eq!(dx_c, st.map.pos_x[corpse_tile] as i64);
+        assert_eq!(dy_c, st.map.pos_y[corpse_tile] as i64);
+        let (dx_u, dy_u) = resolve_wire_dest_xy(&st, 10, 10, MON_CRUSADER_KIND, 1, CRUS_SUB_SANCTIFY);
+        assert_eq!((dx_u, dy_u), (CRUS_SUB_SANCTIFY as i64, -1));
     }
 }

@@ -130,16 +130,19 @@ F.serializeBoardMapAndTailJson <- function( _b )
             if (corpseParts.len() < 48 && tl.IsVisibleForPlayer && tl.IsCorpseSpawned)
             {
                 local cpObj = ::BGP.Necro.getCorpse(tl);
-                if (cpObj != null && !(("BGP_Consumed" in cpObj) && cpObj.BGP_Consumed) && !::BGP.Necro.isUnconsciousCorpse(cpObj))
+                if (cpObj != null && typeof cpObj == "table" && !(("BGP_Consumed" in cpObj) && cpObj.BGP_Consumed) && !::BGP.Necro.isUnconsciousCorpse(cpObj))
                 {
                     local isRaisable = true;
                     try { if ("IsResurrectable" in cpObj) isRaisable = cpObj.IsResurrectable; } catch (eCR) {}
-                    local isGuardC = ::BGP.Necro.isGuardCorpse(cpObj);
+                    local isGuardC = (("BGP_Guard" in cpObj) || ::BGP.Necro.isGuardCorpse(cpObj));
+                    local isPaleSoulC = 0;
+                    try { if (("PaleSoul" in cpObj) && cpObj.PaleSoul) isPaleSoulC = 1; } catch (ePSl) {}
+                    local isSanctC = (!isGuardC && isPaleSoulC == 0) ? 1 : 0;
                     local isPendingSR = (!isGuardC && ::BGP.Necro.isPendingResurrection(cpObj));
                     local isConsecratedC = ::BGP.Necro.isConsecratedCorpse(cpObj);
                     local rPlan = null;
                     try { rPlan = ::BGP.Necro.getRaisePlan(_actor, cpObj); } catch (eRPlan0) {}
-                    if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC)
+                    if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC || isSanctC != 0)
                     {
                         local cHp = 95, cArm = 0, cHeadArm = -1, cBodyArm = -1, cHeadMax = -1, cBodyMax = -1, isG = 0, isPS = 0, isSB = 0, isSR = 0, has2H = 0;
                         local cInfo = ::BGP.Necro.getInfo(cpObj);
@@ -281,7 +284,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
                                 } catch (eRZ2) {}
                             }
                         } catch (eRPlan) {}
-                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "," + cShMdef + "," + cShRdef + "," + cShCond + "," + cWepDMin + "," + cWepDMax + "," + cWepAp + "," + cWepMaxR + "," + cWepFlags + "," + cStamPen + "," + spawnKindC + "]");
+                        corpseParts.push("[" + px + "," + py + "," + cHp + "," + cArm + "," + isG + "," + isPS + "," + isSB + "," + cHeadArm + "," + cBodyArm + "," + cHeadMax + "," + cBodyMax + "," + isSR + "," + has2H + "," + oppU + "," + cSide + "," + queuedShots + "," + canRaiseC + "," + raiseModeC + "," + raiseHpMaxC + "," + raiseApMaxC + "," + cShMdef + "," + cShRdef + "," + cShCond + "," + cWepDMin + "," + cWepDMax + "," + cWepAp + "," + cWepMaxR + "," + cWepFlags + "," + cStamPen + "," + spawnKindC + "," + isPaleSoulC + "," + isSanctC + "]");
                     }
                 }
             }
