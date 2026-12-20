@@ -16,6 +16,8 @@ fn test_g90_b2_f_ent_68_f_cand_36_semantics_symmetry_and_view_parity() {
     assert_eq!(F_ENT, 68);
     assert_eq!(F_CAND, 36);
     assert_eq!(ZBIN_V3_VERSION, 6);
+    assert_eq!(MAX_SKILL_SLOTS, 24);
+    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
     assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
     assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
     assert_eq!(std::mem::size_of::<CandidateAction>(), 8);

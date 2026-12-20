@@ -183,3 +183,56 @@ fn test_g91_b2_ssid_mapping_for_whip_drums_batter() {
     assert_eq!(ssid_from_name("actives.drums_of_war"), SSID_RF_COMMAND);
     assert_eq!(ssid_from_name("actives.batter"), SSID_PRIMARY_MELEE);
 }
+
+#[test]
+fn test_g91_b2_ebc_reload_shoot_and_atk_retreat_macros() {
+    let mut b = generate_procedural_battle(90_401, 1, 0, 2);
+    let e_uid = (0..b.n_actors)
+        .find(|&i| b.actors[i].alive() && b.actors[i].side == 1)
+        .expect("enemy");
+    let p_uid = (0..b.n_actors)
+        .find(|&i| b.actors[i].alive() && b.actors[i].side == 0)
+        .expect("player");
+    // Place enemy unloaded xbow at range 3 from player
+    let pt = b.actors[p_uid].tile;
+    let et = (0..b.map.n_tiles as i16)
+        .find(|&t| {
+            b.occ_actor[t as usize] < 0
+                && b.map.static_blocked[t as usize] == 0
+                && b.map.tile_dist(t, pt) == 3
+                && crate::hex::zoc_count_at(&b, t, 1) == 0
+        })
+        .expect("range 3 tile");
+    let old_t = b.actors[e_uid].tile;
+    b.occ_actor[old_t as usize] = -1;
+    b.actors[e_uid].tile = et;
+    b.occ_actor[et as usize] = e_uid as i16;
+    b.actors[e_uid].ap = 9;
+    b.actors[e_uid].fat = 0;
+    b.actors[e_uid].fat_max = 100;
+    b.actors[e_uid].flags |= FL_IS_RANGED | FL_IS_XBOW;
+    b.actors[e_uid].flags &= !FL_IS_LOADED;
+    b.actors[e_uid].ammo = 10;
+    b.actors[e_uid].pri_ap = 4;
+    b.actors[e_uid].pri_fat = 10;
+    b.actors[e_uid].pri_min_r = 1;
+    b.actors[e_uid].pri_max_r = 6;
+
+    let (cands, nc) = generate_enemy_bc_cands(&b, e_uid);
+    let rel_shoot = cands[..nc]
+        .iter()
+        .find(|c| c.sub_op == ESUB_RELOAD_AND_SHOOT)
+        .copied()
+        .expect("ESUB_RELOAD_AND_SHOOT must be generated for unloaded xbow in range");
+    let mut b_rs = b.fast_clone(90_402);
+    assert_eq!(execute_enemy_bc_cand(&mut b_rs, e_uid, &rel_shoot), 1);
+
+    // Loaded bow at range 3 should generate ESUB_ATK_AND_RETREAT
+    b.actors[e_uid].flags &= !FL_IS_XBOW;
+    b.actors[e_uid].flags |= FL_IS_LOADED;
+    let (cands2, nc2) = generate_enemy_bc_cands(&b, e_uid);
+    if let Some(ar) = cands2[..nc2].iter().find(|c| c.sub_op == ESUB_ATK_AND_RETREAT).copied() {
+        let mut b_ar = b.fast_clone(90_403);
+        assert_eq!(execute_enemy_bc_cand(&mut b_ar, e_uid, &ar), 1);
+    }
+}

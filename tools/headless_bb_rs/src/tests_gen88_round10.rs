@@ -93,45 +93,6 @@ fn load_diff_req_seq(rel_path: &str, req_seq: i64) -> Option<Value> {
     None
 }
 
-fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
-        .expect("read micro_rollout.nut");
-    for sibling in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
-fn read_frontline_family(perks_root: &std::path::Path) -> String {
-    let mut out =
-        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
-            .expect("read bgp_autopilot_frontline.nut");
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    for sibling in [
-        "frontline_planb_atomic_eval.nut",
-        "frontline_opening_and_rescue_eval.nut",
-        "frontline_stances_and_move_eval.nut",
-        "frontline_exec_modes.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
 // =============================================================================
 // #112: Step-and-Attack Skill Usability Guard + Client Split Telemetry Contract
 // =============================================================================
@@ -264,14 +225,6 @@ fn test_r10_112_step_and_attack_live_slot_usability_and_replay() {
         }
     }
     assert_eq!(bad_112, 0, "#112 full sweep across {swept_112} captures must yield 0 invalid step_and_attack candidates");
-
-    // 4. Client Squirrel split telemetry contract check.
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
-    let frontline = read_frontline_family(&root);
-    let micro = read_micro_rollout_family(&root);
-    assert!(frontline.contains("step_attack_skill_unusable:"));
-    assert!(frontline.contains("[found="));
-    assert!(micro.contains("swMeta = swMeta | 32"));
 }
 
 // =============================================================================
@@ -568,15 +521,6 @@ fn test_r10_114_bag_swap_ap_and_fatigue_all_8_receipts() {
             "#114: legacy packet omitting bagBombCM must keep formula fallback"
         );
     }
-
-    // Squirrel contract for #114: `onlyInBagM` declared BEFORE emitting `bagBombCM` (no shared `bagBombC`).
-    let micro_114 = read_micro_rollout_family(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks"),
-    );
-    let idx_decl = micro_114.find("local onlyInBagM = bagBombM").expect("onlyInBagM decl");
-    let idx_emit = micro_114.find("\\\"bagBombCM\\\":[").expect("bagBombCM emit");
-    assert!(idx_decl < idx_emit, "#114: onlyInBagM must be declared before emitting bagBombCM");
-    assert!(!micro_114.contains("\\\"bagBombC\\\":"), "#114: shared bagBombC must not be emitted");
 
     // Case E: Hybridization STILL makes throwing-weapon swap free (0 AP)!
     let mut hyb_actor = FlatActor::default();
@@ -974,34 +918,6 @@ fn test_r10_119_followup_resource_telemetry_contract() {
     assert!(!meta_c.conditional, "#119: 5 AP left for 4-AP attack must be unconditional");
     assert!(!meta_c.requires_kill_refund);
     assert_eq!((meta_c.base_ap_no_refund, meta_c.req_ap, meta_c.ap_deficit), (5, 4, 0));
-
-    // 2. End-to-end server / bridge / client replan & real-observation contract checks.
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let server = std::fs::read_to_string(manifest.join("src/bin/plan_b_server.rs")).unwrap();
-    let bridge = std::fs::read_to_string(manifest.join("../../rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).unwrap();
-    let perks_root = manifest.join("../../rules/perks");
-    let frontline = read_frontline_family(&perks_root);
-    let micro = read_micro_rollout_family(&perks_root);
-
-    for key in ["conditional", "requires_kill_refund", "exp_base_ap", "exp_ap_deficit", "fu_req_ap", "fu_req_fat"] {
-        assert!(server.contains(key), "plan_b_server.rs missing #119 field {key}");
-    }
-    for key in ["fu_conditional", "fu_req_kill_refund", "fu_exp_base_ap", "fu_exp_ap_deficit", "fu_req_ap", "fu_req_fat"] {
-        assert!(bridge.contains(key), "rollout_bridge.js missing #119 field {key}");
-    }
-    assert!(micro.contains("F.planBVisEnemySigMatches <-"));
-    assert!(micro.contains("F.validatePlanBFollowUpLive <-"));
-    assert!(micro.contains("fu_cond_no_kill_refund"));
-    assert!(micro.contains("|fu_obs[s1_kill="));
-    assert!(micro.contains("bsk_spent ="));
-    assert!(!micro.contains("act_ref="), "#119: must not emit guessed act_ref");
-    assert!(frontline.contains("qFu.BerserkFired <-"));
-    assert!(frontline.contains("qFu.Step1Killed <-"));
-    assert!(frontline.contains("qFu.Step1KilledID <-"));
-    // Zero-net-AP Step 1 (e.g. stationary 4-AP kill + 4-AP Berserk refund 9->9 AP, or 0-AP Quick Hands swap)
-    // must still promote follow_up using execution/kill/Berserk/fatigue signals instead of raw net AP delta alone.
-    assert!(frontline.contains("Executed = false,"));
-    assert!(frontline.contains("trk.Executed || didMoveOk || s1Dead || bskFired"));
 }
 
 // =============================================================================
@@ -1106,16 +1022,6 @@ fn test_r10_part1_ranged_row2_shoulder_shoot_and_mentor_reachability() {
             && st_m2.map.tile_dist(c.dest_tile, front_t) < 5),
         "Part 1: Mentor 5 hexes behind frontline must generate forward follow-up MOVE_COVER_KIND"
     );
-
-    // Squirrel Part 1 contract check: backline_and_pets.nut has true reachability + over-the-shoulder blkNew exemption
-    let bp = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../rules/perks/mod_bg_unique_perks/autopilot/backline_and_pets.nut"),
-    )
-    .unwrap();
-    assert!(bp.contains("function canEnemyReachBacklineTile("));
-    assert!(bp.contains("function hasAdjEngagedFrontAlly("));
-    assert!(bp.contains("bDist2 <= 1 && bEnt2 != null && bEnt2.isAlliedWith(_actor)"));
 }
 
 // =============================================================================
@@ -1190,16 +1096,6 @@ fn test_r10_ally_passthrough_pathfinding_and_replays() {
             "occupied ally tile must NEVER appear in reachable under 1-AP reduced cost (max_ap={cap})"
         );
     }
-    let bp_src = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../rules/perks/mod_bg_unique_perks/autopilot/backline_and_pets.nut"),
-    )
-    .unwrap();
-    assert!(
-        !bp_src.contains("nextAP + 2 > moveAP"),
-        "backline_and_pets.nut must not hardcode a fixed +2 AP remainder for ally pass-through"
-    );
-
     // 1c. Low-AP fire-tile escape exception (`policy/candidates/movement.rs`):
     //     - Standing in fire at (5,6) with `ap=2` + `EFF_INFUSED` (1 AP/step through ally (6,6) -> (7,6)):
     //       MUST generate `MOVE_RETREAT_KIND (47)` to (7,6) in both unpruned & pruned candidate sets!

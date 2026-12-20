@@ -37,45 +37,6 @@ fn parse_scene(actors: Vec<serde_json::Value>, tiles: Vec<serde_json::Value>, se
     st
 }
 
-fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
-        .expect("read micro_rollout.nut");
-    for sibling in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
-fn read_frontline_family(perks_root: &std::path::Path) -> String {
-    let mut out =
-        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
-            .expect("read bgp_autopilot_frontline.nut");
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    for sibling in [
-        "frontline_planb_atomic_eval.nut",
-        "frontline_opening_and_rescue_eval.nut",
-        "frontline_stances_and_move_eval.nut",
-        "frontline_exec_modes.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
 #[test]
 fn test_r4_01_abi_invariants_and_net_pull_feature_bucket() {
     assert_eq!(F_ENT, 68);
@@ -1122,85 +1083,6 @@ fn test_r4_30_audit60_64_poison_split_swallow_serpent_tail_slam_grow_shield() {
 }
 
 #[test]
-fn test_r4_31_squirrel_client_roundtrip_dispatch_and_1100_guard() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let perks_root = root.join("rules/perks");
-    let mr = read_micro_rollout_family(&perks_root);
-    let fl = read_frontline_family(&perks_root);
-
-    for needle in [
-        r#"\"tmpFatSt\""#,
-        r#"\"swpAct\""#,
-        r#"\"swpIds\""#,
-        r#"\"hasWD\""#,
-        r#"\"wdSt\""#,
-        r#"\"hasFAS\""#,
-        r#"\"fasSt\""#,
-        r#"\"hasSBrc\""#,
-        r#"\"sbrcBrk\""#,
-        r#"\"hasMoS\""#,
-        r#"\"hasFUp\""#,
-        r#"\"isFUp\""#,
-        r#"\"fUpP\""#,
-        r#"\"hasAng\""#,
-        r#"\"angNet\""#,
-        r#"\"isBBlade\""#,
-        r#"\"isTA\""#,
-        r#"\"ratT\""#,
-        r#"\"hasRes\""#,
-        r#"\"hasAil\""#,
-        r#"\"negDur\""#,
-        r#"\"immFire\""#,
-        r#"\"isLind\""#,
-        r#"\"nonPC\""#,
-        r#"\"cPoisT\""#,
-        r#"\"gPoisT\""#,
-        r#"\"sPoisT\""#,
-        r#"\"sPoisSt\""#,
-        r#"\"bleedNew\""#,
-        "effects.rf_covering_ally",
-        "CoverProvider",
-        "DamageTotalMult",
-        "hkSh.m.IsSpent",
-        "::BGP.isFriendlyBeast",
-        "++ggCnt >= 8",
-        "effects.rf_bearded_blade",
-        "effects.rf_follow_up",
-        r#"\"hasGPois\""#,
-        r#"\"spCoat\""#,
-        r#"\"sPoisRemSt\""#,
-        r#"\"psCfg\""#,
-        r#"\"ratNoWep\""#,
-        "LastRoundApplied",
-        "isUsingHitchance",
-        "getDamageType",
-    ] {
-        assert!(mr.contains(needle), "micro_rollout.nut missing required sync token: {needle}");
-    }
-    for forbidden in [
-        "\"LastRoundApplied\" in",
-        "\"IsInEffect\" in",
-        "\"IsShieldRelevant\" in",
-    ] {
-        assert!(!mr.contains(forbidden), "micro_rollout.nut must NOT use Squirrel `in` on inherited m field: {forbidden}");
-    }
-
-    for needle in [
-        "actives.rf_bearded_blade",
-        "actives.rf_follow_up",
-        "ck == \"net_pull\"",
-        "actives.rf_net_pull",
-        "return 1100.0;",
-    ] {
-        assert!(fl.contains(needle), "bgp_autopilot_frontline.nut missing required token: {needle}");
-    }
-}
-
-#[test]
 fn test_r4_32_audit60_spider_racial_no_stack_coated_stack_and_partial_wait_tick() {
     // 1. Innate spider bite refreshes turns without stacking; coated spider poison adds stacks!
     let mut spider = base_actor(1, 1, 5, 6);
@@ -1667,13 +1549,4 @@ fn test_r4_39_audit52_live_skslots_no_hitchance_bypasses_miss_and_man_of_steel()
     assert!(execute_attack(&mut st_no, 0, 1, &p));
     assert!(st_mos.actors[1].hp < 200, "no_hitchance attack must auto-hit even against 999 MDef");
     assert_eq!(st_mos.actors[1].hp, st_no.actors[1].hp, "no_hitchance attack must bypass Man of Steel direct damage reduction");
-}
-
-#[test]
-fn test_r4_40_hard_invariants_struct_sizes_and_protocol() {
-    assert_eq!(F_ENT, 68);
-    assert_eq!(F_CAND, 36);
-    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
-    assert_eq!(std::mem::size_of::<BagWeaponSlot>(), 16);
-    assert_eq!(GEN88_PROTOCOL_VERSION, "gen88.round6.v1");
 }

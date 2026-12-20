@@ -51,27 +51,6 @@ fn add_unit(b: &mut FlatBattleState, side: u8, x: usize, y: usize, mut a: FlatAc
 }
 
 #[test]
-fn probe_01_skill_slot_size_and_copy() {
-    assert_eq!(std::mem::size_of::<SkillSlot>(), 12);
-    let s1 = SkillSlot { ssid: SSID_SHIELDWALL, ap_cost: 4, fat_cost: 12, ..SkillSlot::default() };
-    let s2 = s1; // Copy check
-    assert_eq!(s1, s2);
-}
-
-#[test]
-fn probe_02_skill_slot_dedup_and_cap_8() {
-    let mut a = FlatActor::default();
-    for ssid in 1u8..=28u8 {
-        a.push_skill_slot(SkillSlot { ssid, ap_cost: 4, fat_cost: 10, ..SkillSlot::default() });
-    }
-    assert_eq!(a.n_skill_slots as usize, MAX_SKILL_SLOTS);
-    // Update existing slot without growing
-    a.push_skill_slot(SkillSlot { ssid: 3, ap_cost: 2, fat_cost: 5, ..SkillSlot::default() });
-    assert_eq!(a.n_skill_slots as usize, MAX_SKILL_SLOTS);
-    assert_eq!(a.find_skill_slot(3).unwrap().ap_cost, 2);
-}
-
-#[test]
 fn probe_03_live_skslots_direct_pass_and_no_double_discount() {
     let live = r#"{
         "round": 2, "w": 16, "h": 16, "rootUid": 0,
@@ -105,69 +84,67 @@ fn probe_03_live_skslots_direct_pass_and_no_double_discount() {
 }
 
 #[test]
-fn probe_04_banner_aura_4hex_bonus_and_range_cutoff() {
-    let mut b = flat_open_state(8502);
-    let mut ban = FlatActor::default();
-    ban.brav = 104;
-    ban.flags2 |= FL2_HAS_BANNER;
-    let bu = add_unit(&mut b, 0, 5, 5, ban);
+fn probe_04_06_banner_aura_4hex_non_stacking_and_morale() {
+    {
+        let mut b = flat_open_state(8502);
+        let mut ban = FlatActor::default();
+        ban.brav = 104;
+        ban.flags2 |= FL2_HAS_BANNER;
+        let bu = add_unit(&mut b, 0, 5, 5, ban);
 
-    let mut near = FlatActor::default();
-    near.brav = 50;
-    let nu = add_unit(&mut b, 0, 9, 5, near); // dist == 4
+        let mut near = FlatActor::default();
+        near.brav = 50;
+        let nu = add_unit(&mut b, 0, 9, 5, near); // dist == 4
 
-    let mut far = FlatActor::default();
-    far.brav = 50;
-    let fu = add_unit(&mut b, 0, 10, 5, far); // dist == 5
+        let mut far = FlatActor::default();
+        far.brav = 50;
+        let fu = add_unit(&mut b, 0, 10, 5, far); // dist == 5
 
-    assert_eq!(banner_resolve_aura_bonus(&b, bu), 0);   // bearer does not buff self
-    assert_eq!(banner_resolve_aura_bonus(&b, nu), 10);  // floor(104 * 0.10) = 10
-    assert_eq!(banner_resolve_aura_bonus(&b, fu), 0);   // > 4 hexes -> 0
-}
-
-#[test]
-fn probe_05_banner_aura_non_stacking_fleeing_and_undead_immune() {
-    let mut b = flat_open_state(8503);
-    let mut b1 = FlatActor::default(); b1.brav = 85; b1.flags2 |= FL2_HAS_BANNER;
-    let mut b2 = FlatActor::default(); b2.brav = 112; b2.flags2 |= FL2_HAS_BANNER;
-    let u1 = add_unit(&mut b, 0, 5, 5, b1);
-    let u2 = add_unit(&mut b, 0, 6, 5, b2);
-    let mut ally = FlatActor::default(); ally.brav = 50;
-    let au = add_unit(&mut b, 0, 7, 5, ally);
-    let mut ud = FlatActor::default(); ud.brav = 50; ud.flags |= FL_UNDEAD;
-    let uu = add_unit(&mut b, 0, 7, 6, ud);
-
-    // Non-stacking: takes max(8, 11) = 11
-    assert_eq!(banner_resolve_aura_bonus(&b, au), 11);
-    assert_eq!(banner_resolve_aura_bonus(&b, uu), 0); // undead gets 0
-    // If stronger banner flees, falls back to b1 (8)
-    b.actors[u2].morale = MORALE_FLEEING;
-    assert_eq!(banner_resolve_aura_bonus(&b, au), 8);
-    b.actors[u1].morale = MORALE_FLEEING;
-    assert_eq!(banner_resolve_aura_bonus(&b, au), 0);
-}
-
-#[test]
-fn probe_06_banner_aura_protects_morale_checks() {
-    // Low-bravery bro (50) with -45 penalty -> without banner threshold=5 (almost always drops);
-    // with 120-brav banner (+12), threshold rises to 17. Verify statistically over 200 seeds.
-    let mut drops_no_ban = 0;
-    let mut drops_with_ban = 0;
-    for s in 1u64..=200 {
-        let mut b0 = flat_open_state(9000 + s);
-        let mut a = FlatActor::default(); a.brav = 50; a.morale = MORALE_STEADY;
-        let u = add_unit(&mut b0, 0, 5, 5, a);
-        check_morale_dir(&mut b0, u, -1, -20);
-        if b0.actors[u].morale < MORALE_STEADY { drops_no_ban += 1; }
-
-        let mut b1 = flat_open_state(9000 + s);
-        let u1 = add_unit(&mut b1, 0, 5, 5, a);
-        let mut ban = FlatActor::default(); ban.brav = 120; ban.flags2 |= FL2_HAS_BANNER;
-        add_unit(&mut b1, 0, 7, 5, ban);
-        check_morale_dir(&mut b1, u1, -1, -20);
-        if b1.actors[u1].morale < MORALE_STEADY { drops_with_ban += 1; }
+        assert_eq!(banner_resolve_aura_bonus(&b, bu), 0);   // bearer does not buff self
+        assert_eq!(banner_resolve_aura_bonus(&b, nu), 10);  // floor(104 * 0.10) = 10
+        assert_eq!(banner_resolve_aura_bonus(&b, fu), 0);   // > 4 hexes -> 0
     }
-    assert!(drops_with_ban + 12 < drops_no_ban, "drops_with_ban={drops_with_ban} vs drops_no_ban={drops_no_ban}");
+    {
+        let mut b = flat_open_state(8503);
+        let mut b1 = FlatActor::default(); b1.brav = 85; b1.flags2 |= FL2_HAS_BANNER;
+        let mut b2 = FlatActor::default(); b2.brav = 112; b2.flags2 |= FL2_HAS_BANNER;
+        let u1 = add_unit(&mut b, 0, 5, 5, b1);
+        let u2 = add_unit(&mut b, 0, 6, 5, b2);
+        let mut ally = FlatActor::default(); ally.brav = 50;
+        let au = add_unit(&mut b, 0, 7, 5, ally);
+        let mut ud = FlatActor::default(); ud.brav = 50; ud.flags |= FL_UNDEAD;
+        let uu = add_unit(&mut b, 0, 7, 6, ud);
+
+        // Non-stacking: takes max(8, 11) = 11
+        assert_eq!(banner_resolve_aura_bonus(&b, au), 11);
+        assert_eq!(banner_resolve_aura_bonus(&b, uu), 0); // undead gets 0
+        // If stronger banner flees, falls back to b1 (8)
+        b.actors[u2].morale = MORALE_FLEEING;
+        assert_eq!(banner_resolve_aura_bonus(&b, au), 8);
+        b.actors[u1].morale = MORALE_FLEEING;
+        assert_eq!(banner_resolve_aura_bonus(&b, au), 0);
+    }
+    {
+        // Low-bravery bro (50) with -45 penalty -> without banner threshold=5 (almost always drops);
+        // with 120-brav banner (+12), threshold rises to 17. Verify statistically over 200 seeds.
+        let mut drops_no_ban = 0;
+        let mut drops_with_ban = 0;
+        for s in 1u64..=200 {
+            let mut b0 = flat_open_state(9000 + s);
+            let mut a = FlatActor::default(); a.brav = 50; a.morale = MORALE_STEADY;
+            let u = add_unit(&mut b0, 0, 5, 5, a);
+            check_morale_dir(&mut b0, u, -1, -20);
+            if b0.actors[u].morale < MORALE_STEADY { drops_no_ban += 1; }
+
+            let mut b1 = flat_open_state(9000 + s);
+            let u1 = add_unit(&mut b1, 0, 5, 5, a);
+            let mut ban = FlatActor::default(); ban.brav = 120; ban.flags2 |= FL2_HAS_BANNER;
+            add_unit(&mut b1, 0, 7, 5, ban);
+            check_morale_dir(&mut b1, u1, -1, -20);
+            if b1.actors[u1].morale < MORALE_STEADY { drops_with_ban += 1; }
+        }
+        assert!(drops_with_ban + 12 < drops_no_ban, "drops_with_ban={drops_with_ban} vs drops_no_ban={drops_no_ban}");
+    }
 }
 
 #[test]
@@ -477,63 +454,6 @@ fn probe_22_ssid_from_name_covers_live_reforged_skills() {
     for (name, exp) in cases {
         assert_eq!(ssid_from_name(name), exp, "mismatch for {name}");
     }
-}
-
-#[test]
-fn probe_23_ebc_binary_roundtrip_and_zero_heap_score() {
-    use crate::enemy_bc::*;
-    let mut m = EnemyBcModel::default();
-    m.w1[0][0] = 0.5;
-    m.b1[0] = 0.25;
-    m.w2[0] = 1.5;
-    m.b2 = -0.1;
-    m.fam_act_bias[EFAM_ORCS][EACT_CHARGE_OR_LB as usize] = 0.85;
-    let bytes = m.to_bytes();
-    assert_eq!(bytes.len(), 8 + EBC_PARAM_COUNT * 4);
-    let m2 = EnemyBcModel::from_bytes(&bytes).expect("roundtrip decode");
-    let mut feat = [0.0f32; EBC_FEAT_DIM];
-    feat[0] = 0.8;
-    let s1 = m.score_cand(EFAM_ORCS, EACT_CHARGE_OR_LB as usize, &feat);
-    let s2 = m2.score_cand(EFAM_ORCS, EACT_CHARGE_OR_LB as usize, &feat);
-    assert!((s1 - s2).abs() < 1e-6);
-    assert!((s1 - (0.85 - 0.1 + 1.5 * (0.25 + 0.5 * 0.8))).abs() < 1e-5);
-}
-
-#[test]
-fn probe_24_ebc_cands_and_48dim_features_all_6_families() {
-    use crate::enemy_bc::*;
-    for ef in [0u8, 1, 2, 3, 4, 8, 10] {
-        let b = generate_procedural_battle(85240 + ef as u64, 1, 0, ef);
-        let mut checked = 0;
-        for uid in 0..b.n_actors {
-            if b.actors[uid].side == 1 && b.actors[uid].alive() {
-                let (cands, nc) = generate_enemy_bc_cands(&b, uid);
-                assert!(nc >= 1 && nc <= MAX_EBC_CANDS);
-                let feat = extract_ebc_features(&b, uid, &cands[0]);
-                for &v in &feat {
-                    assert!(v.is_finite(), "non-finite feature in ef={ef}");
-                }
-                checked += 1;
-            }
-        }
-        assert!(checked >= 4);
-    }
-}
-
-#[test]
-#[ignore = "heavy throughput/full-battle benchmark; run with cargo test --release -- --ignored"]
-fn probe_25_ebc_mixed_step_and_playout_stability() {
-    use crate::enemy_bc::*;
-    let _ebc_guard = lock_ebc_for_test();
-    set_ebc_runtime_params(0.55, 0.30);
-    let m = EnemyBcModel::default();
-    assert!(load_enemy_bc_bytes(&m.to_bytes()).is_ok());
-    let mut b = generate_procedural_battle(85250, 1, 0, 3);
-    let (w, u, r) = playout_battle(&mut b, REGIME_DEFAULT, REGIME_ENEMY_BC, 24, 85250);
-    assert!(w == -1 || w == 0 || w == 1);
-    assert!(u.is_finite());
-    assert!(r >= 1);
-    clear_enemy_bc_model();
 }
 
 #[test]

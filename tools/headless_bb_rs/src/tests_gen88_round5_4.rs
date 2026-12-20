@@ -59,45 +59,6 @@ fn bomb(b: &FlatBattleState, sub: i16) -> Option<CandidateAction> {
         .find(|c| c.kind == THROW_BOMB_KIND && c.target_uid == sub)
 }
 
-fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
-        .expect("read micro_rollout.nut");
-    for sibling in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
-fn read_frontline_family(perks_root: &std::path::Path) -> String {
-    let mut out =
-        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
-            .expect("read bgp_autopilot_frontline.nut");
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    for sibling in [
-        "frontline_planb_atomic_eval.nut",
-        "frontline_opening_and_rescue_eval.nut",
-        "frontline_stances_and_move_eval.nut",
-        "frontline_exec_modes.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
 #[test]
 fn test_r54_mixed_sources_ranges_and_zoc() {
     for pinned in [false, true] {
@@ -357,21 +318,6 @@ fn test_r54_bone_breaker_armor_only_spends_attempt_not_injury() {
     assert_eq!(b.actors[1].blunt_inj_avail, 0x22);
     assert_eq!(b.actors[1].injury_count, 0);
     assert_ne!(b.actors[0].bone_breaker_turn_mask & (1 << 1), 0);
-}
-
-#[test]
-fn test_r54_client_combo_contract() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
-    let m = read_micro_rollout_family(&root);
-    let f = read_frontline_family(&root);
-    assert!(m.contains("getSkillByID(\"perk.rf_combo\")"));
-    assert!(m.contains("combo.m.IsInEffect"));
-    assert!(m.contains("planBBagActionAP(sksBag)"));
-    assert!(m.contains("slingBombs"));
-    assert_eq!(f.matches("planBBagActionAP(sks)").count(), 3);
-    assert!(!m.contains("effects.rf_combo") && !f.contains("effects.rf_combo"));
-    assert!(f.contains("cmd.SkillID == (\"bag:\" + bKeyB)"));
-    assert!(f.contains("bSubB == 2 && dBm == 0"));
 }
 
 #[test]

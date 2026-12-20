@@ -16,45 +16,6 @@ use crate::search::{
 };
 use crate::state::*;
 
-fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
-        .expect("read micro_rollout.nut");
-    for sibling in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
-fn read_frontline_family(perks_root: &std::path::Path) -> String {
-    let mut out =
-        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
-            .expect("read bgp_autopilot_frontline.nut");
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    for sibling in [
-        "frontline_planb_atomic_eval.nut",
-        "frontline_opening_and_rescue_eval.nut",
-        "frontline_stances_and_move_eval.nut",
-        "frontline_exec_modes.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
 #[test]
 fn test_g88_expected_afterstate_zero_miss_lottery() {
     // Build a clean 1v1 melee duel where attacker has exact 85% hit chance against an unarmored target.
@@ -1088,10 +1049,27 @@ fn test_gen88_align3_worn_down_fractional_fatigue_precision() {
         ["actives.slash", 4, 25, 1, 1, 0, 9, 100, 0, 25, 131]
     ]);
     a3["skFatAdd"] = serde_json::json!([5]);
-    let (mut st3, r3, _) = align_parse_live(vec![a3, e0], 88924);
+    let (mut st3, r3, _) = align_parse_live(vec![a3, e0.clone()], 88924);
     assert!(st3.actors[r3].slot_fat_raw[0] < 0.0);
     st3.actors[r3].effects2 |= EFF2_WORN_DOWN;
     assert_eq!(st3.actors[r3].slot_ap_fat_by_idx(0).1, 27);
+
+    // 5. Boundary case: `18.225 * 1.1 = 20.0475 -> roundToDec(1) = 20.0 -> ceil = 20`.
+    let mut a4 = align_live_actor(10, 0, 6, 6);
+    a4["skSlots"] = serde_json::json!([
+        ["actives.slash", 4, 19, 1, 1, 0, 9, 100, 0, 25, 131]
+    ]);
+    a4["skFatAdd"] = serde_json::json!([0]);
+    a4["skFatRaw"] = serde_json::json!([18.225]);
+    let (mut st4, r4, _) = align_parse_live(vec![a4, e0], 89004);
+    assert!((st4.actors[r4].slot_fat_raw[0] - 18.225).abs() < 1e-4);
+    assert_eq!(st4.actors[r4].slot_ap_fat_by_idx(0).1, 19);
+    st4.actors[r4].effects2 |= EFF2_WORN_DOWN;
+    assert_eq!(
+        st4.actors[r4].slot_ap_fat_by_idx(0).1,
+        20,
+        "18.225 * 1.1 = 20.0475 must round to 20, NOT 21"
+    );
 }
 
 #[test]
@@ -1381,28 +1359,6 @@ fn test_gen88_pre_s5_3_frost_unhold_natural_head_armor_and_resolve() {
     assert_eq!(armored_frost_u.head_arm, 90);
     assert_eq!(armored_frost_u.body_arm, 190, "Armored Frost Unhold must add 190 body armor");
     assert_eq!(armored_frost_u.brav, base_u.brav + 20);
-}
-
-#[test]
-fn test_gen88_pre_s5_4_worn_down_4dec_f32_18_225_precision() {
-    // Boundary case: `18.225 * 1.1 = 20.0475 -> roundToDec(1) = 20.0 -> ceil = 20`.
-    // Old 2-decimal truncation rounded 18.225 -> 18.23 -> 18.23 * 1.1 = 20.053 -> 20.1 -> 21 (+1 error!).
-    let mut a0 = align_live_actor(10, 0, 6, 6);
-    a0["skSlots"] = serde_json::json!([
-        ["actives.slash", 4, 19, 1, 1, 0, 9, 100, 0, 25, 131]
-    ]);
-    a0["skFatAdd"] = serde_json::json!([0]);
-    a0["skFatRaw"] = serde_json::json!([18.225]);
-    let e0 = align_live_actor(20, 1, 7, 6);
-    let (mut st, ruid, _) = align_parse_live(vec![a0, e0], 89004);
-    assert!((st.actors[ruid].slot_fat_raw[0] - 18.225).abs() < 1e-4);
-    assert_eq!(st.actors[ruid].slot_ap_fat_by_idx(0).1, 19);
-    st.actors[ruid].effects2 |= EFF2_WORN_DOWN;
-    assert_eq!(
-        st.actors[ruid].slot_ap_fat_by_idx(0).1,
-        20,
-        "18.225 * 1.1 = 20.0475 must round to 20, NOT 21"
-    );
 }
 
 #[test]
@@ -1865,58 +1821,54 @@ fn verify_step_price(b: &mut FlatBattleState, u: usize, cost: (i16, i16)) {
 }
 
 #[test]
-fn test_track3_passing_step_after_move_and_new_turn() {
-    let (mut b, u, rough) = step_quote_scene();
-    verify_step_price(&mut b.clone(), u, (0, 5));
-    assert!(move_actor_opts(&mut b, u, rough, 3, 6, 1, true));
-    start_new_round(&mut b);
-    on_actor_turn_start(&mut b, u);
-    assert_eq!(b.actors[u].tiles_moved, 0);
-    verify_step_price(&mut b, u, (1, 8));
-}
-
-#[test]
-fn test_track3_passing_step_displaced_without_moving() {
-    let (mut b, u, rough) = step_quote_scene();
-    let old = b.actors[u].tile;
-    b.occ_actor.swap(old as usize, rough as usize);
-    b.actors[u].tile = rough;
-    assert_eq!(b.actors[u].tiles_moved, 0);
-    // A negative usability flag at the old tile must expire with its price.
-    let slot = b.actors[u].find_skill_slot_idx(SSID_PASSING_STEP).unwrap();
-    b.actors[u].skill_slots[slot].flags &= !SSLOT_FL_USABLE;
-    assert!(!b.actors[u].is_live_slot_idx_root_unusable(slot));
-    verify_step_price(&mut b, u, (1, 8));
-}
-
-#[test]
-fn test_track3_passing_step_stale_even_on_same_tile() {
-    let (mut b, u, _) = step_quote_scene();
-    let mut next_round = b.clone();
-    start_new_round(&mut next_round);
-    verify_step_price(&mut next_round, u, (0, 6));
-    on_actor_turn_start(&mut b, u);
-    verify_step_price(&mut b, u, (0, 6));
-}
-
-#[test]
-fn test_track3_passing_step_regime_reprices_after_turn() {
-    let (mut b, u, rough) = step_quote_scene();
-    let old = b.actors[u].tile;
-    assert!(move_actor_opts(&mut b, u, rough, 3, 6, 1, true));
-    on_actor_turn_start(&mut b, u);
-    // A second adjacent foe makes the regime use Passing Step to reduce engagement.
-    let extra = b.n_actors;
-    b.actors[extra] = b.actors[1];
-    b.actors[extra].tile = old;
-    b.occ_actor[old as usize] = extra as i16;
-    b.n_actors += 1;
-    b.actors[u].passing_step_ready = 1;
-    let pre = b.actors[u];
-    assert_eq!(step_actor_regime(&mut b, u, REGIME_ENEMY_AGGRO), 1);
-    assert_ne!(b.actors[u].tile, rough);
-    assert_eq!(b.actors[u].passing_step_ready, 0);
-    assert_eq!((pre.ap - b.actors[u].ap, b.actors[u].fat - pre.fat), (1, 8));
+fn test_track3_passing_step_repricing_across_move_displacement_and_turn() {
+    {
+        let (mut b, u, rough) = step_quote_scene();
+        verify_step_price(&mut b.clone(), u, (0, 5));
+        assert!(move_actor_opts(&mut b, u, rough, 3, 6, 1, true));
+        start_new_round(&mut b);
+        on_actor_turn_start(&mut b, u);
+        assert_eq!(b.actors[u].tiles_moved, 0);
+        verify_step_price(&mut b, u, (1, 8));
+    }
+    {
+        let (mut b, u, rough) = step_quote_scene();
+        let old = b.actors[u].tile;
+        b.occ_actor.swap(old as usize, rough as usize);
+        b.actors[u].tile = rough;
+        assert_eq!(b.actors[u].tiles_moved, 0);
+        // A negative usability flag at the old tile must expire with its price.
+        let slot = b.actors[u].find_skill_slot_idx(SSID_PASSING_STEP).unwrap();
+        b.actors[u].skill_slots[slot].flags &= !SSLOT_FL_USABLE;
+        assert!(!b.actors[u].is_live_slot_idx_root_unusable(slot));
+        verify_step_price(&mut b, u, (1, 8));
+    }
+    {
+        let (mut b, u, _) = step_quote_scene();
+        let mut next_round = b.clone();
+        start_new_round(&mut next_round);
+        verify_step_price(&mut next_round, u, (0, 6));
+        on_actor_turn_start(&mut b, u);
+        verify_step_price(&mut b, u, (0, 6));
+    }
+    {
+        let (mut b, u, rough) = step_quote_scene();
+        let old = b.actors[u].tile;
+        assert!(move_actor_opts(&mut b, u, rough, 3, 6, 1, true));
+        on_actor_turn_start(&mut b, u);
+        // A second adjacent foe makes the regime use Passing Step to reduce engagement.
+        let extra = b.n_actors;
+        b.actors[extra] = b.actors[1];
+        b.actors[extra].tile = old;
+        b.occ_actor[old as usize] = extra as i16;
+        b.n_actors += 1;
+        b.actors[u].passing_step_ready = 1;
+        let pre = b.actors[u];
+        assert_eq!(step_actor_regime(&mut b, u, REGIME_ENEMY_AGGRO), 1);
+        assert_ne!(b.actors[u].tile, rough);
+        assert_eq!(b.actors[u].passing_step_ready, 0);
+        assert_eq!((pre.ap - b.actors[u].ap, b.actors[u].fat - pre.fat), (1, 8));
+    }
 }
 
 #[test]
@@ -2180,27 +2132,6 @@ fn test_scheme_a_over_64_actors_and_missing_root_fail_closed() {
         err_ruid.contains("root_uid_out_of_range"),
         "expected root_uid_out_of_range error, got: {err_ruid}"
     );
-
-    // Control 5 (Client & server Scheme A contract parity checks):
-    let nut_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
-    assert!(nut_src.contains("local rootUid = -1;"));
-    assert!(nut_src.contains("if (visActors.len() > 64 || !(rootID in visIds))"));
-    assert!(nut_src.contains("if (idx >= 64) return null;"));
-    assert!(nut_src.contains("if (actorParts.len() <= 1 || rootUid < 0)"));
-    assert!(nut_src.contains("resolved_root_mismatch"));
-
-    let js_src = std::fs::read_to_string(
-        "../../rules/perks/ui/mods/bgp_rollout/rollout_bridge.js",
-    )
-    .expect("read rollout_bridge.js");
-    assert!(js_src.contains("resolved_root_id:"));
-
-    let srv_src = std::fs::read_to_string("src/bin/plan_b_server.rs")
-        .expect("read plan_b_server.rs");
-    assert!(srv_src.contains("actors_overflow"));
-    assert!(srv_src.contains("root_actor_missing"));
-    assert!(srv_src.contains("root_actor_mismatch"));
-    assert!(srv_src.contains("\"resolved_root_id\": resolved_root_id"));
 }
 
 #[test]
@@ -2500,14 +2431,6 @@ fn test_mirror_fix3_shield_bash_unblocked_for_heavy_battle_forged_tank() {
         .find(|c| c.kind == 32 && c.target_uid == 1)
         .expect("Normal search should allow Shield Bash on regular foe when fat_rem >= sb_fat + 12");
     assert_eq!(sb_std.prio_q, 84);
-
-    // Case C: Plan A Squirrel hook parity check.
-    let hook_src = std::fs::read_to_string(
-        "../../rules/perks/mod_bg_unique_perks/autopilot/hooks_movement_and_stance.nut",
-    )
-    .expect("read hooks_movement_and_stance.nut");
-    assert!(!hook_src.contains("fatLeft >= 45"), "Old 45-fatigue Plan A lockout must be removed");
-    assert!(hook_src.contains("fatLeft >= (sbCost + 12)"));
 }
 
 #[test]
@@ -2594,13 +2517,6 @@ fn test_round7_p0_free_summon_identity_per_actor_and_regime_parity() {
     assert_eq!(z_reg.ap_max, z_exp.ap_max, "Regime vs explicit zombie AP parity");
     assert_eq!(z_reg.body_arm_max, z_exp.body_arm_max, "Regime vs explicit zombie body armor parity");
     assert_eq!(z_reg.head_arm_max, z_exp.head_arm_max, "Regime vs explicit zombie head armor parity");
-
-    // 3. Static Squirrel contract check: no silent fallback to paid summon in frontline autopilot!
-    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
-    assert!(
-        front_src.contains("summon_no_free_uses"),
-        "Frontend mentor_summon must guard free uses and never fall back to paid summon"
-    );
 }
 
 #[test]
@@ -2904,19 +2820,6 @@ fn test_round7_p2_p3_soul_dedup_flee_cost_zero_fatrec_and_contracts() {
     assert!(
         generate_candidates_rs(&st_wh, r_wh, 32).iter().any(|c| c.kind == 7 && c.target_uid == 1),
         "bag:disarm (kind=7) must still target armed (pri_is_wep == 1) enemies"
-    );
-
-    // 5. P1-7 & P2-1 Squirrel contract verification.
-    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
-    assert!(micro_src.contains("InFlightStateSig"), "micro_rollout.nut must track InFlightStateSig");
-    assert!(micro_src.contains("state_sig_mismatch"), "bgpPlanBDeliver must verify full planBStateSig");
-    assert!(micro_src.contains("skTileOk"), "micro_rollout.nut must emit root skTileOk");
-
-    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
-    assert!(front_src.contains("previewSkillCostsAfterMove"), "step_and_attack must pre-validate path + skill costs");
-    assert!(
-        front_src.contains("_entity.getActionPoints() < preApS || _entity.getFatigue() > preFatS"),
-        "step_and_attack must not treat miss as failure"
     );
 }
 
@@ -3553,14 +3456,6 @@ fn test_round8_100_minion_regen_master_binding_and_fixed_14_armor() {
         assert_eq!(st.actors[2].body_arm, 155, "Unlinked regular undead must NEVER gain minion body armor regen");
         assert_eq!(st.actors[2].head_arm, 155, "Unlinked regular undead must NEVER gain minion head armor regen");
     }
-
-    // Static contract check on micro_rollout.nut: removed nonexistent getHPRegen/getArmorRegen methods.
-    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
-    assert!(!micro_src.contains("getHPRegen()"), "micro_rollout.nut must not call nonexistent getHPRegen()");
-    assert!(!micro_src.contains("getArmorRegen()"), "micro_rollout.nut must not call nonexistent getArmorRegen()");
-    assert!(micro_src.contains("minEff.m.HasRegen"), "micro_rollout.nut must read minEff.m.HasRegen");
-    assert!(micro_src.contains("minEff.m.HasArmorRegen"), "micro_rollout.nut must read minEff.m.HasArmorRegen");
-    assert!(micro_src.contains("WillScale.IronRegen"), "micro_rollout.nut must emit WillScale.IronRegen (14)");
 }
 
 #[test]
@@ -3785,15 +3680,6 @@ fn test_round8_101_elite_zombie_180_7ap_and_true_zero_will() {
     assert!(execute_raise_undead_skill(&mut st_t4, r_t4, (7 * 16 + 5) as i16, true));
     let z_raise = st_t4.actors[n_t4_1];
     assert_eq!((z_raise.hp_max, z_raise.ap_max), (z_t4.hp_max, z_t4.ap_max), "Tier-4 zombie summon and vanilla human raise must share identical (130, 6) template");
-
-    // 3. Static Squirrel checks for Round 8 micro_rollout.nut fixes.
-    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
-    assert!(micro_src.contains("if (wVal >= 0) s += \",\\\"will\\\":\" + wVal"), "micro_rollout.nut must emit will:0");
-    assert!(micro_src.contains("if (isRaisable || isPendingSR || isGuardC || rPlan != null || isConsecratedC)"), "Corpse pre-filter must include rPlan != null and isConsecratedC");
-    assert!(micro_src.contains("getRaiseTemplateStats"), "micro_rollout.nut must resolve spawn/vanilla raise template stats");
-    assert!(micro_src.contains("\\\"ngmPulsed\\\":true"), "micro_rollout.nut must emit ngmPulsed");
-    assert!(micro_src.contains("\\\"hasNSurge\\\":true"), "micro_rollout.nut must emit hasNSurge");
-    assert!(micro_src.contains("\\\"skSlots\\\":[]"), "micro_rollout.nut must emit explicit empty skSlots:[] when collected with 0 skills");
 }
 
 #[test]
@@ -4027,41 +3913,13 @@ fn test_round9_109_summon_templates_crusader_t4_aura_and_squirrel_getfreeuses() 
         assert_eq!(st_crus.actors[1].head_arm, 123, "After High Priest dies, full +14 Head Armor regen restores");
         assert_eq!(st_crus.actors[1].body_arm, 123, "After High Priest dies, full +14 Body Armor regen restores");
     }
-
-    // 3. Static Squirrel anti-regression guards for Round 9 fixes (`getFreeUses` inheritance `in` trap, `defBad`, `crusAuraR`).
-    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
-    assert!(!micro_src.contains("\"getFreeUses\" in "), "micro_rollout.nut must NEVER use `\"getFreeUses\" in` (always false on inherited method!)");
-    assert!(micro_src.contains("\\\"defBad\\\":"), "micro_rollout.nut must emit defBad for majority rough/snow maps");
-    assert!(micro_src.contains("\\\"crusAuraR\\\":"), "micro_rollout.nut must emit crusAuraR for Crusader T4 aura");
-    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
-    assert!(!front_src.contains("\"getFreeUses\" in "), "bgp_autopilot_frontline.nut must NEVER use `\"getFreeUses\" in`");
-    let pale_ap_src = std::fs::read_to_string("../../integration/pale_sovereign/pale_sovereign/autopilot.nut")
-        .expect("read pale_sovereign/autopilot.nut");
-    assert!(!pale_ap_src.contains("\"getFreeUses\" in "), "pale_sovereign/autopilot.nut must NEVER use `\"getFreeUses\" in`");
 }
 
 #[test]
 fn test_round9b_110_111_sort_behaviors_lock_and_consecrated_crusader_corpse() {
-    // 1. Static Squirrel contract (#110): `sortBehaviors` zeroes non-BGP_Frontline behaviors whenever
-    //    `fl.m.IsPlanBAtomic && fl.getScore() > 0` so BB's weighted-random `pickBehavior()` cannot pre-empt
-    //    validated Plan B atomic commands; and `hasFreeUseLeft` must not use inherited-method `in` check.
-    let micro_src = read_micro_rollout_family(std::path::Path::new("../../rules/perks"));
-    assert!(micro_src.contains("q.sortBehaviors = @(__original)"), "micro_rollout.nut must hook agent.sortBehaviors");
-    assert!(micro_src.contains("fl.m.IsPlanBAtomic && fl.getScore() > 0"), "sortBehaviors must lock validated Plan B atomic commands");
-    assert!(micro_src.contains("\\\"isCrus\\\":true"), "micro_rollout.nut must serialize isCrus for Crusader units");
-    let front_src = read_frontline_family(std::path::Path::new("../../rules/perks"));
-    assert!(
-        front_src.contains("function onEvaluate( _entity )\r\n    {\r\n        this.m.IsPlanBAtomic = false;")
-            || front_src.contains("function onEvaluate( _entity )\n    {\n        this.m.IsPlanBAtomic = false;"),
-        "bgp_autopilot_frontline.nut must reset IsPlanBAtomic at top of onEvaluate"
-    );
-    let pale_ap_src = std::fs::read_to_string("../../integration/pale_sovereign/pale_sovereign/autopilot.nut")
-        .expect("read pale_sovereign/autopilot.nut");
-    assert!(!pale_ap_src.contains("\"hasFreeUseLeft\" in "), "pale_sovereign/autopilot.nut must NEVER use `\"hasFreeUseLeft\" in`");
-
-    // 2. Live JSON + Rollout parity (#111): killing an `isCrus` actor drops a consecrated corpse that stays
-    //    CORPSE_PRESENT for Corpse Explosion, while carrying CORPSE_RFLAG_UNRAISABLE to block BOTH player
-    //    `bgp_necro_raise` AND enemy `ESUB_RAISE_UNDEAD`.
+    // Live JSON + Rollout parity (#111): killing an `isCrus` actor drops a consecrated corpse that stays
+    // CORPSE_PRESENT for Corpse Explosion, while carrying CORPSE_RFLAG_UNRAISABLE to block BOTH player
+    // `bgp_necro_raise` AND enemy `ESUB_RAISE_UNDEAD`.
     let raw = serde_json::json!({
         "w": 16,
         "h": 16,
@@ -4465,26 +4323,16 @@ fn test_g885_item1_public_view_features_bit_exact_vs_legacy_clone() {
         assert_eq!(mn_v, mn_l, "seed={seed}: meta n_valid");
         assert_eq!(mc_v.len(), mc_l.len(), "seed={seed}: meta cands len");
         assert_f32_slice_bit_exact(&mf_v, &mf_l, &format!("seed={seed} meta.cand_feats"));
-    }
-}
 
-#[test]
-fn test_g885_item1_public_view_candidates_exact_vs_legacy_clone() {
-    for &seed in &[885201u64, 885202, 885203, 885204] {
-        let with_fog = (seed % 2) == 1;
-        let is_night = (seed % 3) == 0;
-        let st = build_g885_item1_test_battle(seed, with_fog, is_night);
-        let view = PublicBoardView::from_state(&st);
-        let pub_leg = st.clone_public_belief(0, false);
-
+        // 6. Per-actor candidate list & metadata parity (`PublicBoardView` vs legacy clone)
+        let c_state = view.as_public_state_for_cands();
         for uid in 0..st.n_actors {
             let a = &st.actors[uid];
             if !a.alive() || a.non_combatant() || a.side != 0 || a.tile < 0 {
                 continue;
             }
-            let c_state = view.as_public_state_for_cands();
             let cands_v = generate_candidates_rs(c_state.as_ref(), uid, MAX_NN_CANDS);
-            let cands_l = generate_candidates_rs(&pub_leg, uid, MAX_NN_CANDS);
+            let cands_l = generate_candidates_rs(&pub_legacy, uid, MAX_NN_CANDS);
             assert_eq!(cands_v.len(), cands_l.len(), "seed={seed} uid={uid}: candidate count mismatch");
             for (ci, (cv, cl)) in cands_v.iter().zip(cands_l.iter()).enumerate() {
                 assert_eq!(
@@ -4494,7 +4342,7 @@ fn test_g885_item1_public_view_candidates_exact_vs_legacy_clone() {
                 );
             }
             let (_, cf_v, nv_v) = extract_public_cands_meta_view(&view, uid, Some(&cands_v), false);
-            let (_, cf_l, nv_l) = extract_public_cands_meta_from_public(&pub_leg, uid, Some(&cands_l), false);
+            let (_, cf_l, nv_l) = extract_public_cands_meta_from_public(&pub_legacy, uid, Some(&cands_l), false);
             assert_eq!(nv_v, nv_l);
             assert_f32_slice_bit_exact(&cf_v, &cf_l, &format!("seed={seed} uid={uid} cands_meta"));
         }

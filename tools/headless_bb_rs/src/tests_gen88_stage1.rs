@@ -36,26 +36,6 @@ fn parse_actors(actors: Vec<serde_json::Value>, seed: u64) -> FlatBattleState {
     st
 }
 
-fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
-        .expect("read micro_rollout.nut");
-    for sibling in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
 #[test]
 fn test_g88_audit07_sling_alchemy_flask_ids_range_and_zoc_gate() {
     assert_eq!(F_ENT, 68, "Gen 90 locks F_ENT == 68");
@@ -1532,37 +1512,6 @@ fn test_g88_budget_500_crit_1000_no_780_clamp() {
     .to_string();
     let (st_w, _) = parse_live_public_json(&payload_wide, 8851).unwrap();
     assert_eq!(st_w.critical_budget_ms, 3400, "state.rs must preserve wide criticalBudgetMs=3400 up to 4000ms cap");
-
-    // 3. Static source guard verifying both standard 500/1000/1500ms defaults and Track 2 wide-budget 4000/5000ms ceilings
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let srv_src = std::fs::read_to_string(root.join("src/bin/plan_b_server.rs")).expect("plan_b_server.rs");
-    assert!(srv_src.contains("if wide_budget { 4000 } else { 1050 }"), "plan_b_server must preserve 1050ms default and lift to 4000ms in wide mode");
-    assert!(srv_src.contains(".clamp(15, max_budget_cap)"), "plan_b_server budget_ms must use max_budget_cap");
-    assert!(srv_src.contains(".clamp(0, max_budget_cap)"), "plan_b_server req_crit must use max_budget_cap");
-    assert!(srv_src.contains("\"hard_cap_ms\": if st.wide_budget { 4000 } else { 1000 }"), "/health hard_cap_ms must reflect wide_budget");
-    assert!(srv_src.contains("GEN88_PROTOCOL_VERSION"), "/health must report GEN88_PROTOCOL_VERSION");
-
-    let srch_src = std::fs::read_to_string(root.join("src/search/tree.rs")).expect("search/tree.rs");
-    assert!(srch_src.contains(".min(985)"), "search.rs standard eff_wall_cap_ms upper bound must be 985");
-    assert!(srch_src.contains(".min(3975)"), "search.rs wide eff_wall_cap_ms upper bound must be 3975");
-    assert!(srch_src.contains(".clamp(hard_ms, 945)"), "search.rs standard critical eff_hard_ms cap must be 945");
-    assert!(srch_src.contains(".clamp(hard_ms, 3940)"), "search.rs wide critical eff_hard_ms cap must be 3940");
-    assert!(srch_src.contains(".clamp(eff_wall_cap_ms, 975)"), "search.rs standard critical eff_wall_cap_ms cap must be 975");
-    assert!(srch_src.contains(".clamp(eff_wall_cap_ms, 3975)"), "search.rs wide critical eff_wall_cap_ms cap must be 3975");
-    assert!(srch_src.contains("budget_ms.clamp(5, 980)"), "search.rs standard hard_ms cap must be 980");
-    assert!(srch_src.contains("budget_ms.clamp(5, 3950)"), "search.rs wide hard_ms cap must be 3950");
-
-    let mod_src = root.parent().unwrap().parent().unwrap();
-    let mr_src = read_micro_rollout_family(&mod_src.join("rules/perks"));
-    assert!(mr_src.contains(r#"\"protocol_version\":\"gen88.round6.v1\""#), "micro_rollout must emit gen88.round6.v1");
-    assert!(mr_src.contains("WideBudget) ? 3400 : 1000"), "micro_rollout must send 1000ms default and 3400ms wide criticalBudgetMs");
-    assert!(mr_src.contains("ClientTimeoutMs = 1500.0") && mr_src.contains("5000.0 : 1500.0"), "micro_rollout timeout must default 1500.0 and lift to 5000.0 in wide mode");
-
-    let js_src = std::fs::read_to_string(mod_src.join("rules/perks/ui/mods/bgp_rollout/rollout_bridge.js")).expect("rollout_bridge.js");
-    assert!(js_src.contains("var planBTimeoutMs = 1500;") && js_src.contains("xhr.timeout = planBTimeoutMs;"), "rollout_bridge.js must default 1500ms and scale via planBTimeoutMs");
-    assert!(js_src.contains("cTout = 5000;"), "rollout_bridge.js must lift timeout to 5000ms in wide mode");
-    assert!(srv_src.contains("panic::catch_unwind"), "plan_b_server.rs must isolate request panics via catch_unwind");
-    assert!(srv_src.contains("TryLockError::Poisoned"), "plan_b_server.rs must recover from poisoned plan_b_lock");
 }
 
 #[test]

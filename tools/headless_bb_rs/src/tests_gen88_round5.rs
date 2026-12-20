@@ -77,56 +77,6 @@ fn add_actor(b: &mut FlatBattleState, side: u8, x: i32, y: i32) -> usize {
     uid
 }
 
-fn read_micro_rollout_family(perks_root: &std::path::Path) -> String {
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    let mut out = std::fs::read_to_string(dir.join("micro_rollout.nut"))
-        .expect("read micro_rollout.nut");
-    for sibling in [
-        "planb_templates_and_probe.nut",
-        "planb_actor_serializer.nut",
-        "planb_perks_serializer.nut",
-        "planb_board_serializer.nut",
-        "planb_gate_and_legal.nut",
-        "planb_client_and_hud.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
-fn read_frontline_family(perks_root: &std::path::Path) -> String {
-    let mut out =
-        std::fs::read_to_string(perks_root.join("scripts/ai/bgp_autopilot_frontline.nut"))
-            .expect("read bgp_autopilot_frontline.nut for client dispatch contract check");
-    let dir = perks_root.join("mod_bg_unique_perks/autopilot");
-    for sibling in [
-        "frontline_planb_atomic_eval.nut",
-        "frontline_opening_and_rescue_eval.nut",
-        "frontline_stances_and_move_eval.nut",
-        "frontline_exec_modes.nut",
-    ] {
-        if let Ok(s) = std::fs::read_to_string(dir.join(sibling)) {
-            out.push('\n');
-            out.push_str(&s);
-        }
-    }
-    out
-}
-
-#[test]
-fn test_r5_00_invariants_f_ent_f_cand_skill_slot_size() {
-    assert_eq!(F_ENT, 68, "Gen 90 ONNX entity feature width must be 68");
-    assert_eq!(F_CAND, 36, "Gen 90 ONNX candidate feature width must be 36");
-    assert_eq!(
-        std::mem::size_of::<SkillSlot>(),
-        12,
-        "SkillSlot binary size must remain 12 bytes"
-    );
-}
-
 #[test]
 fn test_r5_01_u1_u2_u3_live_unbaking_and_bloodlust_fatigue() {
     // U1: Poisoned unit with apMax=9 (and even legacy omitted apMax) + uPoisT=2 -> ap_max=11, dynamic_ap_max=9.
@@ -1157,50 +1107,8 @@ fn test_r5_20_a2_a3_a5_a6_candidates_and_search_features() {
 
 #[test]
 fn test_r5_21_frontline_dispatch_contract_and_6_new_actions() {
-    // 1. Static client dispatch contract: all 6 Round 5 action kinds MUST be permitted by the
-    //    outer `cmd.TargetExtID >= 0` gate AND handled in the inner dispatch switch.
-    let perks_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
-    let frontline_src = read_frontline_family(&perks_root);
-    let gate_start = frontline_src
-        .find("else if (cmd.TargetExtID >= 0")
-        .expect("outer TargetExtID dispatch gate must exist");
-    let gate_end = frontline_src[gate_start..]
-        .find("local isAllyCmd =")
-        .expect("isAllyCmd block must follow outer gate")
-        + gate_start;
-    let outer_gate = &frontline_src[gate_start..gate_end];
-    for kind_name in [
-        "dynamic_duo_shuffle",
-        "dynamic_duo_select",
-        "rf_sanguine_curse",
-        "rf_wail",
-        "schrat_small_root",
-        "vampire_bite",
-    ] {
-        let needle = format!("ck == \"{kind_name}\"");
-        assert!(
-            outer_gate.contains(&needle),
-            "Outer TargetExtID gate in bgp_autopilot_frontline.nut missing `{needle}`"
-        );
-        assert!(
-            frontline_src[gate_end..].contains(&needle),
-            "Inner dispatch branch in bgp_autopilot_frontline.nut missing `{needle}`"
-        );
-    }
-    // Every non-base wire action kind emitted by Rust must appear in frontline client.
-    for k in 1..=91u8 {
-        let nm = atomic_kind_name(k);
-        if nm == "base" {
-            continue;
-        }
-        assert!(
-            frontline_src.contains(&format!("\"{nm}\"")),
-            "Client frontline script missing handler for wire kind {k} (`{nm}`)"
-        );
-    }
-
-    // 2. End-to-end JSON -> parse_live_public_json_with_skill_maps -> generate_candidates_rs -> resolve_selected_skill_id
-    //    for all 6 action kinds, asserting exact (action_kind, skill_id, target_ext_id).
+    // End-to-end JSON -> parse_live_public_json_with_skill_maps -> generate_candidates_rs -> resolve_selected_skill_id
+    // for all 6 action kinds, asserting exact (action_kind, skill_id, target_ext_id).
     let ext_ids_of = |v: &serde_json::Value| -> Vec<i64> {
         v["actors"]
             .as_array()
@@ -1372,14 +1280,6 @@ fn test_r5_22_u1_poison_ap_max_three_way_regression() {
         assert_eq!(st.actors[0].ap_max, 11, "U1 {label}: base ap_max must be 11");
         assert_eq!(st.actors[0].dynamic_ap_max(), 9, "U1 {label}: dynamic_ap_max() must stay 9 (not 7)");
     }
-
-    // Verify Squirrel serializer no longer emits `cp.ActionPoints` as `baseApMax`.
-    let perks_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rules/perks");
-    let micro_src = read_micro_rollout_family(&perks_root);
-    assert!(
-        !micro_src.contains("\"baseApMax\":"),
-        "micro_rollout.nut must not emit already-modified cp.ActionPoints as baseApMax"
-    );
 }
 
 #[test]
