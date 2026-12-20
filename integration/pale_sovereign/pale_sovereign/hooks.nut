@@ -1208,7 +1208,59 @@ S.Mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
         {
             ::logError("[PaleSovereign] onPaleGetPetInspector: " + e);
         }
-        return { pets = [] };
+        return { pets = [], soulCodex = { souls = [] } };
+    };
+    q.onPaleGetTierAtlas <- function( _arg = null )
+    {
+        try
+        {
+            if ("buildTierAtlasData" in S)
+                return S.buildTierAtlasData();
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] onPaleGetTierAtlas: " + e);
+        }
+        return { families = [] };
+    };
+    q.onPaleGetDashboard <- function( _arg = null )
+    {
+        try
+        {
+            if ("buildDashboardData" in S)
+                return S.buildDashboardData();
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] onPaleGetDashboard: " + e);
+        }
+        return {};
+    };
+    q.onPaleGetSoulboundArchive <- function( _arg = null )
+    {
+        try
+        {
+            if ("buildSoulboundArchiveData" in S)
+                return S.buildSoulboundArchiveData();
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] onPaleGetSoulboundArchive: " + e);
+        }
+        return { units = [], classes = [] };
+    };
+    q.onPaleGetMilitaryIntel <- function( _arg = null )
+    {
+        try
+        {
+            if ("buildMilitaryIntelData" in S)
+                return S.buildMilitaryIntelData();
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] onPaleGetMilitaryIntel: " + e);
+        }
+        return { castles = [], cities = [], bossSets = [] };
     };
 });
 

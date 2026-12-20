@@ -1,0 +1,1048 @@
+/* --------------------------------------------------------------------------
+ * Pale Sovereign Unified Read-Only Hub UI (116.0rem x 72.0rem)
+ * Covers all 5 read-only panels inside one tabbed necromantic archive shell.
+ * Coherent GT Chrome 45 compatible: absolute + inline-block only (no Grid/gap/sticky/var).
+ * -------------------------------------------------------------------------- */
+
+.world-event-screen .pale-hub-shell
+{
+    display: none;
+}
+
+.world-event-screen.pale-hub-mode .pale-camp-shell,
+.world-event-screen.pale-hub-mode .pale-inspect-shell
+{
+    display: none !important;
+}
+
+.world-event-screen.pale-hub-mode .pale-hub-shell
+{
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    -webkit-user-select: none;
+}
+
+/* --- Top Primary Nav Bar (5.2rem) --- */
+.pale-hub-topbar
+{
+    position: absolute;
+    top: 0;
+    left: 2.4rem;
+    right: 2.4rem;
+    height: 5.2rem;
+    border-bottom: 0.1rem solid #463c2b;
+}
+
+.pale-hub-brand
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 5.2rem;
+    line-height: 5.2rem;
+    color: #e4cf9f;
+    font-size: 1.88rem;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    text-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.96);
+}
+
+.pale-hub-main-tabs
+{
+    position: absolute;
+    left: 22.8rem;
+    right: 15.8rem;
+    top: 0.7rem;
+    height: 3.8rem;
+    text-align: center;
+    font-size: 0;
+    white-space: nowrap;
+}
+
+.pale-hub-nav-tab
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 3.8rem;
+    line-height: 3.6rem;
+    padding: 0 1.55rem;
+    margin: 0 0.35rem;
+    box-sizing: border-box;
+    background-image: -webkit-linear-gradient(top, #231d16 0%, #14100d 100%);
+    border: 0.1rem solid #4d4231;
+    color: #cabaa0;
+    font-size: 1.46rem;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+}
+
+.pale-hub-nav-tab:hover
+{
+    border-color: #84d6ce;
+    color: #f6ebd2;
+}
+
+.pale-hub-nav-tab.is-active
+{
+    background-image: -webkit-linear-gradient(top, #1c3135 0%, #0f1c1f 100%);
+    border-color: #84d6ce;
+    box-shadow: inset 0 0 1.2rem rgba(132, 214, 206, 0.22);
+    color: #fceec8;
+}
+
+.pale-hub-ro-badge
+{
+    position: absolute;
+    right: 0;
+    top: 1.2rem;
+    padding: 0.28rem 0.95rem;
+    border: 0.1rem solid #55908c;
+    background-color: #0e1c1f;
+    color: #86d8ce;
+    font-size: 1.28rem;
+    letter-spacing: 0.05em;
+}
+
+/* --- Sub-Tab & KPI Strip (4.6rem) --- */
+.pale-hub-subbar
+{
+    position: absolute;
+    top: 5.6rem;
+    left: 2.4rem;
+    right: 2.4rem;
+    height: 4.4rem;
+    border-bottom: 0.1rem solid #2a3436;
+}
+
+.pale-hub-subtabs
+{
+    position: absolute;
+    left: 0;
+    top: 0.35rem;
+    right: 39.0rem;
+    height: 3.6rem;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 0;
+}
+
+.pale-hub-subtab
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 3.5rem;
+    line-height: 3.3rem;
+    margin-right: 0.6rem;
+    padding: 0 1.05rem;
+    box-sizing: border-box;
+    background-color: #121719;
+    border: 0.1rem solid #3e382d;
+    color: #c1b59d;
+    font-size: 1.34rem;
+    cursor: pointer;
+}
+
+.pale-hub-subtab:hover
+{
+    border-color: #7ac7bf;
+    color: #f4ead2;
+}
+
+.pale-hub-subtab.is-active
+{
+    background-color: #162629;
+    border-color: #84d6ce;
+    color: #fceec8;
+    font-weight: bold;
+}
+
+.pale-hub-kpi
+{
+    position: absolute;
+    right: 0;
+    top: 0.55rem;
+    max-width: 38.5rem;
+    height: 3.2rem;
+    line-height: 3.2rem;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #9bb8b5;
+    font-size: 1.32rem;
+}
+
+/* --- Main Content Canvas (111.2rem x 54.8rem) --- */
+.pale-hub-body
+{
+    position: absolute;
+    top: 10.6rem;
+    left: 2.4rem;
+    right: 2.4rem;
+    bottom: 6.4rem;
+    overflow: hidden;
+}
+
+.pale-hub-scroll
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0.6rem 0.8rem 0.6rem 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.pale-hub-scroll::-webkit-scrollbar,
+.pale-hub-col-scroll::-webkit-scrollbar,
+.pale-hub-unit-bar::-webkit-scrollbar
+{
+    width: 0.55rem;
+    height: 0.45rem;
+}
+
+.pale-hub-scroll::-webkit-scrollbar-track,
+.pale-hub-col-scroll::-webkit-scrollbar-track,
+.pale-hub-unit-bar::-webkit-scrollbar-track
+{
+    background: rgba(8, 12, 14, 0.65);
+}
+
+.pale-hub-scroll::-webkit-scrollbar-thumb,
+.pale-hub-col-scroll::-webkit-scrollbar-thumb,
+.pale-hub-unit-bar::-webkit-scrollbar-thumb
+{
+    background: rgba(154, 136, 102, 0.48);
+}
+
+/* --- Footer (4.4rem) --- */
+.pale-hub-footer
+{
+    position: absolute;
+    left: 2.4rem;
+    right: 2.4rem;
+    bottom: 1.3rem;
+    height: 4.4rem;
+}
+
+.pale-hub-foot-hint
+{
+    position: absolute;
+    left: 0;
+    right: 19.6rem;
+    top: 0;
+    line-height: 4.4rem;
+    color: #8f9f9d;
+    font-size: 1.34rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pale-hub-shell .pale-hub-back-btn
+{
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 17.6rem;
+    height: 4.4rem;
+    line-height: 4.2rem;
+    margin: 0;
+    background-image: -webkit-linear-gradient(top, #2b221b 0%, #17120f 100%) !important;
+    border-color: #746248;
+    color: #ecddbe;
+    text-align: center;
+    font-size: 1.54rem;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.pale-hub-shell .pale-hub-back-btn:hover
+{
+    border-color: #84d6ce;
+    color: #fceec8;
+}
+
+/* --- Shared Cards, Grids, Pills & Banners --- */
+.pale-hub-pill-bar
+{
+    margin-bottom: 0.85rem;
+    font-size: 0;
+}
+
+.pale-hub-filter-btn
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 3.1rem;
+    line-height: 2.9rem;
+    padding: 0 1.15rem;
+    margin: 0 0.6rem 0.4rem 0;
+    box-sizing: border-box;
+    background-color: #11181a;
+    border: 0.1rem solid #3a4244;
+    color: #b7c4c2;
+    font-size: 1.3rem;
+    cursor: pointer;
+}
+
+.pale-hub-filter-btn:hover
+{
+    border-color: #84d6ce;
+    color: #f4ead2;
+}
+
+.pale-hub-filter-btn.is-active
+{
+    background-color: #162a2e;
+    border-color: #84d6ce;
+    color: #fceec8;
+    font-weight: bold;
+}
+
+.pale-hub-unit-bar
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4.3rem;
+    white-space: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 0.1rem solid #263133;
+    font-size: 0;
+}
+
+.pale-hub-unit-pill
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 3.6rem;
+    line-height: 3.4rem;
+    padding: 0 1.25rem;
+    margin-right: 0.7rem;
+    box-sizing: border-box;
+    background-image: -webkit-linear-gradient(top, #221c16 0%, #13100d 100%);
+    border: 0.1rem solid #4c4130;
+    color: #cbbba0;
+    font-size: 1.36rem;
+    cursor: pointer;
+}
+
+.pale-hub-unit-pill:hover
+{
+    border-color: #84d6ce;
+    color: #f5ebd2;
+}
+
+.pale-hub-unit-pill.is-active
+{
+    background-image: -webkit-linear-gradient(top, #1c2e32 0%, #101b1e 100%);
+    border-color: #84d6ce;
+    color: #fceec8;
+}
+
+.pale-hub-unit-pill-sub
+{
+    margin-left: 0.65rem;
+    font-size: 1.22rem;
+    color: #86d8ce;
+}
+
+.pale-hub-split
+{
+    position: absolute;
+    top: 4.9rem;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pale-hub-split.is-fulltop
+{
+    top: 0;
+}
+
+.pale-hub-col-left
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 57.6rem;
+    bottom: 0;
+    background-color: #0b1416;
+    border: 0.1rem solid #444032;
+    padding: 1.1rem 1.3rem;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.pale-hub-col-right
+{
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 52.2rem;
+    bottom: 0;
+    background-color: #0b1315;
+    border: 0.1rem solid #444032;
+    padding: 1.1rem 1.3rem;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.pale-hub-col-scroll
+{
+    position: absolute;
+    top: 24.6rem;
+    left: 1.3rem;
+    right: 0.9rem;
+    bottom: 0.9rem;
+    padding-right: 0.6rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.pale-hub-col-scroll.is-high
+{
+    top: 4.4rem;
+}
+
+.pale-hub-sec
+{
+    color: #dbc69c;
+    font-size: 1.54rem;
+    font-weight: bold;
+    letter-spacing: 0.05em;
+    margin: 0.95rem 0 0.65rem 0;
+    padding-bottom: 0.35rem;
+    border-bottom: 0.1rem solid #2c3739;
+}
+
+.pale-hub-sec.is-first
+{
+    margin-top: 0.1rem;
+}
+
+.pale-hub-sec-note
+{
+    font-weight: normal;
+    font-size: 1.28rem;
+    color: #88bcb7;
+    margin-left: 0.7rem;
+}
+
+.pale-hub-banner
+{
+    padding: 0.95rem 1.25rem;
+    margin-bottom: 0.95rem;
+    background-color: #0e191c;
+    border: 0.1rem solid #3e5254;
+    color: #cad6d4;
+    font-size: 1.36rem;
+    line-height: 2.02rem;
+    box-sizing: border-box;
+}
+
+.pale-hub-banner.is-warn
+{
+    background-color: #1f1710;
+    border-color: #8d6832;
+    color: #ead3a8;
+}
+
+.pale-hub-banner.is-danger
+{
+    background-color: #211112;
+    border-color: #9e4343;
+    color: #f3b0b0;
+}
+
+.pale-hub-grid-2
+{
+    font-size: 0;
+}
+
+.pale-hub-card-2
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 53.8rem;
+    margin: 0 1.2rem 0.95rem 0;
+    padding: 0.95rem 1.15rem;
+    box-sizing: border-box;
+    background-color: #0e171a;
+    border: 0.1rem solid #3a4446;
+    font-size: 1.34rem;
+}
+
+.pale-hub-card-2.is-even
+{
+    margin-right: 0;
+}
+
+.pale-hub-grid-3
+{
+    font-size: 0;
+}
+
+.pale-hub-card-3
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 35.4rem;
+    margin: 0 1.2rem 0.95rem 0;
+    padding: 0.95rem 1.05rem;
+    box-sizing: border-box;
+    background-color: #0e171a;
+    border: 0.1rem solid #3c4648;
+    font-size: 1.32rem;
+}
+
+.pale-hub-card-3.is-last3
+{
+    margin-right: 0;
+}
+
+.pale-hub-card-full
+{
+    margin-bottom: 0.95rem;
+    padding: 1.0rem 1.2rem;
+    box-sizing: border-box;
+    background-color: #0e171a;
+    border: 0.1rem solid #3c4648;
+    font-size: 1.34rem;
+}
+
+/* Status highlight borders */
+.pale-hub-card-2.is-owned-main,
+.pale-hub-card-3.is-owned-main
+{
+    border-color: #55a49c;
+    background-color: #0f2023;
+}
+
+.pale-hub-card-2.is-owned-reserve,
+.pale-hub-card-3.is-owned-reserve
+{
+    border-color: #8860b8;
+    background-color: #161221;
+}
+
+.pale-hub-card-2.is-owned-other,
+.pale-hub-card-3.is-owned-other
+{
+    border-color: #b58d4a;
+    background-color: #1c1810;
+}
+
+.pale-hub-card-2.is-missing,
+.pale-hub-card-3.is-missing
+{
+    border-color: #2c3436;
+    background-color: #0b1113;
+    opacity: 0.88;
+}
+
+.pale-hub-card-3.is-t3
+{
+    border-color: #9e7e44;
+    background-color: #15140f;
+}
+
+.pale-hub-card-3.is-desecrated
+{
+    border-color: #8860b8;
+    background-color: #161122;
+}
+
+.pale-hub-card-3.is-fused
+{
+    border-color: #c98f3a;
+    background-color: #1d160e;
+}
+
+.pale-hub-card-3.is-forging
+{
+    border-color: #559e97;
+    background-color: #0f2124;
+}
+
+.pale-hub-card-3.is-consecrated
+{
+    border-color: #b58536;
+    background-color: #1d170f;
+}
+
+/* --- Soul Codex Card --- */
+.pale-codex-card
+{
+    position: relative;
+    min-height: 10.6rem;
+}
+
+.pale-codex-icon-wrap
+{
+    position: absolute;
+    left: 1.0rem;
+    top: 1.0rem;
+    width: 4.8rem;
+    height: 4.8rem;
+    background-color: #080d0e;
+    border: 0.1rem solid #554834;
+}
+
+.pale-codex-icon
+{
+    display: block;
+    width: 4.6rem;
+    height: 4.6rem;
+}
+
+.pale-codex-body
+{
+    margin-left: 5.9rem;
+}
+
+.pale-codex-head
+{
+    margin-bottom: 0.3rem;
+    line-height: 2.1rem;
+}
+
+.pale-codex-id
+{
+    color: #84d6ce;
+    font-weight: bold;
+    margin-right: 0.5rem;
+    font-size: 1.36rem;
+}
+
+.pale-codex-name
+{
+    color: #f6e4be;
+    font-size: 1.5rem;
+    font-weight: bold;
+    margin-right: 0.6rem;
+}
+
+.pale-codex-desc
+{
+    color: #c6d2d0;
+    font-size: 1.3rem;
+    line-height: 1.88rem;
+    margin-bottom: 0.45rem;
+}
+
+.pale-codex-enemies
+{
+    color: #93a9a7;
+    font-size: 1.24rem;
+    line-height: 1.8rem;
+}
+
+.pale-codex-holders
+{
+    margin-top: 0.35rem;
+    color: #8de2d8;
+    font-size: 1.24rem;
+}
+
+/* --- Tier Atlas --- */
+.pale-tier-t1-box
+{
+    position: relative;
+    min-height: 9.2rem;
+    padding: 1.0rem 1.2rem;
+    margin-bottom: 0.9rem;
+    background-color: #0f1b1e;
+    border: 0.1rem solid #4c6466;
+    box-sizing: border-box;
+}
+
+.pale-tier-t1-icon
+{
+    position: absolute;
+    left: 1.1rem;
+    top: 1.1rem;
+    width: 5.4rem;
+    height: 5.4rem;
+    border: 0.1rem solid #5a4c36;
+    background-color: #080d0e;
+}
+
+.pale-tier-t1-body
+{
+    margin-left: 6.8rem;
+}
+
+.pale-tier-head
+{
+    position: relative;
+    min-height: 5.2rem;
+    margin-bottom: 0.55rem;
+}
+
+.pale-tier-icon
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4.8rem;
+    height: 4.8rem;
+    border: 0.1rem solid #5a4c36;
+    background-color: #080d0e;
+}
+
+.pale-tier-head-meta
+{
+    margin-left: 5.8rem;
+}
+
+.pale-tier-name
+{
+    color: #f6e4be;
+    font-size: 1.56rem;
+    font-weight: bold;
+    margin-bottom: 0.25rem;
+}
+
+.pale-tier-mini-stats
+{
+    margin: 0.45rem 0 0.55rem 0;
+    font-size: 0;
+}
+
+.pale-tier-ms
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 10.6rem;
+    margin: 0 0.5rem 0.35rem 0;
+    padding: 0.18rem 0.5rem;
+    box-sizing: border-box;
+    background-color: #0a1214;
+    border: 0.1rem solid #263436;
+    font-size: 1.22rem;
+    color: #c2d0ce;
+}
+
+.pale-tier-ms b
+{
+    color: #f2e2be;
+    margin-left: 0.35rem;
+}
+
+.pale-tier-skill-box
+{
+    margin-top: 0.45rem;
+    padding: 0.55rem 0.7rem;
+    background-color: #0b1417;
+    border-left: 0.25rem solid #589a94;
+    font-size: 1.26rem;
+    line-height: 1.84rem;
+    color: #c2cecc;
+}
+
+.pale-tier-skill-box.is-t3
+{
+    border-left-color: #c99c4a;
+}
+
+.pale-tier-skill-name
+{
+    color: #f4dca6;
+    font-weight: bold;
+    margin-bottom: 0.2rem;
+}
+
+.pale-tier-next
+{
+    margin-top: 0.45rem;
+    padding: 0.32rem 0.6rem;
+    background-color: #112124;
+    border: 0.1rem solid #3e6466;
+    color: #8ee2d8;
+    font-size: 1.24rem;
+}
+
+.pale-pg-row
+{
+    font-size: 0;
+}
+
+.pale-pg-item
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 35.4rem;
+    min-height: 7.4rem;
+    margin: 0 1.2rem 0.75rem 0;
+    padding: 0.7rem 0.85rem;
+    box-sizing: border-box;
+    background-color: #0d1618;
+    border: 0.1rem solid #344446;
+    position: relative;
+    font-size: 1.26rem;
+}
+
+.pale-pg-item.is-last3
+{
+    margin-right: 0;
+}
+
+.pale-pg-icon
+{
+    position: absolute;
+    left: 0.8rem;
+    top: 0.8rem;
+    width: 4.0rem;
+    height: 4.0rem;
+}
+
+.pale-pg-body
+{
+    margin-left: 4.9rem;
+}
+
+/* --- Dashboard KPI Tiles & Progress Bars --- */
+.pale-kpi-strip
+{
+    margin-bottom: 0.9rem;
+    font-size: 0;
+}
+
+.pale-kpi-tile
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 17.3rem;
+    margin: 0 0.95rem 0.65rem 0;
+    padding: 0.55rem 0.85rem;
+    box-sizing: border-box;
+    background-color: #0f191c;
+    border: 0.1rem solid #364547;
+}
+
+.pale-kpi-tile.is-last6
+{
+    margin-right: 0;
+}
+
+.pale-kpi-k
+{
+    color: #95aba9;
+    font-size: 1.22rem;
+    margin-bottom: 0.15rem;
+}
+
+.pale-kpi-v
+{
+    color: #f6e7c4;
+    font-size: 1.56rem;
+    font-weight: bold;
+}
+
+.pale-kpi-v.is-cyan { color: #84e0d6; }
+.pale-kpi-v.is-gold { color: #f4d38c; }
+.pale-kpi-v.is-green { color: #96e09e; }
+.pale-kpi-v.is-red { color: #f29696; }
+
+.pale-prog-track
+{
+    position: relative;
+    height: 1.0rem;
+    margin: 0.4rem 0 0.25rem 0;
+    background-color: #080d0e;
+    border: 0.1rem solid #344446;
+    overflow: hidden;
+}
+
+.pale-prog-fill
+{
+    height: 100%;
+    background-color: #4ea8a0;
+}
+
+.pale-prog-fill.is-done
+{
+    background-color: #5bb867;
+}
+
+.pale-row-item
+{
+    padding: 0.52rem 0.78rem;
+    margin-bottom: 0.45rem;
+    background-color: #0c1416;
+    border-left: 0.25rem solid #4c6c6e;
+    font-size: 1.3rem;
+    line-height: 1.88rem;
+    color: #c2cecc;
+}
+
+.pale-row-item.is-green { border-left-color: #59a864; }
+.pale-row-item.is-gold { border-left-color: #c79a44; }
+.pale-row-item.is-red { border-left-color: #b84a4a; }
+.pale-row-item.is-violet { border-left-color: #8860b8; }
+
+/* --- Soulbound Perk Tree & Stars --- */
+.pale-sb-star
+{
+    color: #f4cc6a;
+    font-size: 1.18rem;
+    margin-left: 0.28rem;
+}
+
+.pale-sb-tree-row
+{
+    position: relative;
+    margin-bottom: 0.45rem;
+    padding: 0.42rem 0.65rem 0.42rem 5.4rem;
+    background-color: #0c1517;
+    border: 0.1rem solid #263436;
+    font-size: 0;
+}
+
+.pale-sb-tier-lbl
+{
+    position: absolute;
+    left: 0.65rem;
+    top: 0.55rem;
+    width: 4.2rem;
+    color: #88a6a4;
+    font-size: 1.24rem;
+    font-weight: bold;
+}
+
+.pale-sb-perk-chip
+{
+    display: inline-block;
+    vertical-align: top;
+    margin: 0 0.6rem 0.25rem 0;
+    padding: 0.25rem 0.75rem;
+    background-color: #10181a;
+    border: 0.1rem solid #323e40;
+    color: #8f9e9c;
+    font-size: 1.28rem;
+    line-height: 2.0rem;
+}
+
+.pale-sb-perk-chip.is-learned
+{
+    background-color: #142b2e;
+    border-color: #62b8b0;
+    color: #f6e7c4;
+    font-weight: bold;
+}
+
+.pale-sb-perk-chip.is-sig
+{
+    border-color: #9e7a3c;
+}
+
+.pale-sb-perk-chip.is-learned.is-sig
+{
+    background-color: #241b0f;
+    border-color: #e4b85e;
+    color: #ffe8ad;
+}
+
+.pale-sb-perk-mini-icon
+{
+    width: 1.8rem;
+    height: 1.8rem;
+    vertical-align: middle;
+    margin-right: 0.45rem;
+}
+
+.pale-sb-comp-perk
+{
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    width: 50.0rem;
+    margin: 0 1.0rem 0.5rem 0;
+    padding: 0.55rem 0.75rem;
+    box-sizing: border-box;
+    background-color: #0e181b;
+    border: 0.1rem solid #334244;
+    font-size: 1.26rem;
+}
+
+.pale-sb-comp-perk.is-sig
+{
+    border-color: #b38a42;
+    background-color: #1a150e;
+}
+
+/* --- Boss Legendary Cards --- */
+.pale-leg-card
+{
+    position: relative;
+    min-height: 12.6rem;
+}
+
+.pale-leg-icon-box
+{
+    position: absolute;
+    left: 0.9rem;
+    top: 0.9rem;
+    width: 5.8rem;
+    height: 5.8rem;
+    background-color: #080c0d;
+    border: 0.1rem solid #554630;
+    text-align: center;
+    line-height: 5.6rem;
+}
+
+.pale-leg-icon
+{
+    max-width: 5.2rem;
+    max-height: 5.2rem;
+    vertical-align: middle;
+}
+
+.pale-leg-body
+{
+    margin-left: 6.9rem;
+}
+
+.pale-leg-name
+{
+    color: #f8e4b6;
+    font-size: 1.5rem;
+    font-weight: bold;
+    margin-bottom: 0.25rem;
+}
+
+.pale-leg-stats
+{
+    color: #9ad8d0;
+    font-size: 1.22rem;
+    line-height: 1.75rem;
+    margin-bottom: 0.3rem;
+}
+
+.pale-leg-effect
+{
+    color: #c2cecc;
+    font-size: 1.24rem;
+    line-height: 1.8rem;
+    margin-bottom: 0.45rem;
+}
+
+.pale-leg-loc
+{
+    font-size: 1.24rem;
+    color: #e6d5ad;
+}

@@ -437,6 +437,239 @@ S.buildPetGearList <- function( _pet )
     };
 };
 
+// Readable Chinese labels for bindable enemy scripts shared by Soul Codex & Soulbound Archive.
+S.EnemyScriptLabels <- {
+    // #1 Honor Guard & Soulbound Legion
+    skeleton_heavy = "古帝铁卫",
+    skeleton_heavy_polearm = "古帝重戟兵",
+    skeleton_heavy_bodyguard = "古帝铁卫亲兵",
+    rf_skeleton_heavy_elite = "古帝重甲禁卫",
+    rf_skeleton_heavy_elite_bodyguard = "古帝重甲亲卫",
+    rf_skeleton_medium_elite = "古帝精锐步兵",
+    rf_skeleton_medium_elite_polearm = "古帝精锐戟兵",
+    rf_skeleton_centurion = "古帝百夫长",
+    rf_skeleton_decanus = "古帝十夫长",
+    // #2 Fallen Hero & Soulbound Knight / Barrow
+    zombie_knight = "堕落骑士",
+    zombie_knight_bodyguard = "堕落骑士亲卫",
+    rf_zombie_hero = "堕落英雄",
+    rf_zombie_hero_bodyguard = "堕落英雄亲卫",
+    zombie_betrayer = "背叛者行尸",
+    zombie_boss = "行尸首领",
+    rf_draugr_hero = "霜冢古王",
+    rf_draugr_huskarl = "霜冢亲卫",
+    rf_draugr_huskarl_bodyguard = "霜冢护卫",
+    rr_skeleton_berserker = "狂骨屠夫",
+    uc_grave_revenant = "复仇死灵",
+    // #3 Vampire & Soulbound Blood
+    vampire = "古吸血鬼",
+    vampire_low = "低阶吸血鬼",
+    rf_vampire_lord = "血族领主",
+    black_pyramid_mummy = "黑金字塔木乃伊",
+    // #5 Legate
+    rf_skeleton_legatus = "古帝军团长",
+    skeleton_boss = "古墓统帅",
+    // #6 Priest & Soulbound Hex
+    skeleton_priest = "古帝祭司",
+    skeleton_lich = "古帝巫妖",
+    rf_draugr_shaman = "霜冢骨巫",
+    // #7 Warlord
+    orc_warlord = "兽人督军",
+    orc_berserker = "兽人狂战士",
+    rf_zombie_orc_warlord = "腐化兽人督军",
+    rf_zombie_orc_berserker = "腐化兽人狂战",
+    // #8 Chosen
+    barbarian_chosen = "野蛮人天选者",
+    barbarian_champion = "野蛮人勇士",
+    // #9 Lindwurm
+    lindwurm = "林德蠕龙",
+    // #10 Unhold
+    unhold = "山地巨魔",
+    unhold_frost = "冰霜巨魔",
+    unhold_bog = "沼泽巨魔",
+    unhold_armored = "重甲巨魔",
+    unhold_frost_armored = "重甲冰霜巨魔",
+    // #11 Schrat
+    schrat = "古树人",
+    // #12 Alp & Hexe
+    alp = "梦魇",
+    hexe = "女巫",
+    // #13 Ghoul
+    ghoul_high = "高阶噬尸鬼",
+    // #14 Swordmaster
+    swordmaster = "剑圣",
+    rf_fencer = "决斗剑客",
+    gladiator = "角斗士",
+    executioner = "行刑官",
+    desert_devil = "荒漠恶魔",
+    assassin = "南方刺客",
+    desert_stalker = "荒漠潜行者",
+    rr_bandit_blademaster = "强盗剑术大师",
+    rr_bandit_blade_dancer = "强盗剑舞者",
+    rr_bandit_duelist = "强盗决斗者",
+    rr_nomad_dervish = "游牧苦行剑客",
+    rr_nomad_desert_hawk = "游牧沙鹰",
+    rr_nomad_sand_stalker = "游牧沙影",
+    // #15 Knight
+    knight = "贵族骑士",
+    hedge_knight = "雇佣重骑",
+    rf_knight_anointed = "受膏圣骑士",
+    rf_marshal = "贵族元帅",
+    rf_bandit_baron = "强盗男爵",
+    // #16 Wolf
+    direwolf_high = "狂暴恐狼",
+    black_pyramid_direwolf_champion = "黑金字塔狼王",
+    rf_hollenhund = "地狱猎犬",
+    hyena_high = "狂暴鬣狗",
+    // #17 Ancient Beast
+    trickster_god = "伊吉罗克（诡诈古神）",
+    kraken = "海妖克拉肯",
+    // #18-#20 Crusaders
+    pale_crusader_paladin = "圣教圣殿骑士",
+    pale_crusader_paladin_exemplar = "圣光裁决骑士",
+    pale_crusader_oathbringer = "圣教执誓者",
+    pale_crusader_boss_grandmaster = "圣廷大团长·瓦勒里安",
+    pale_crusader_priest = "圣教牧师",
+    pale_crusader_high_priest = "大审判官",
+    pale_crusader_boss_cardinal = "红衣主教·塞巴斯蒂安",
+    pale_crusader_witch_hunter_champion = "猎巫人冠军",
+    pale_crusader_boss_chief_witch_hunter = "首席猎巫人·马尔科姆",
+    // #21 Davkul
+    mod_cultist_high_priest = "达库尔大祭司",
+    mod_cultist_prophet = "达库尔先知",
+    // #22-#25 Newly added soul traits
+    rf_banshee = "报丧女妖",
+    rr_dark_prior = "虚手暗僧",
+    rr_hand_of_mercy = "慈悲之手",
+    rr_barbarian_ironbreaker = "北境破铁者",
+    barbarian_firstborn = "北境长子",
+    rr_skeleton_chief = "焦骨督军",
+    rr_skeleton_executioner = "古墓行刑官",
+    rr_skeleton_ancient = "焦骨古卫"
+};
+
+S.enemyLabelsForScripts <- function( _scripts )
+{
+    local out = [];
+    if (_scripts == null)
+        return out;
+    foreach (sc in _scripts)
+    {
+        local label = (sc in this.EnemyScriptLabels) ? this.EnemyScriptLabels[sc] : sc;
+        if (out.find(label) == null)
+            out.push(label);
+    }
+    return out;
+};
+
+S.collectMausoleumCoffinsReadOnly <- function()
+{
+    local out = [];
+    if (!("Stronghold" in ::getroottable()) || !("castles" in this) || !("castleTombs" in this))
+        return out;
+    try
+    {
+        foreach (town in this.castles())
+        {
+            if (town == null || ::MSU.isNull(town) || !this.castleHas(town, "pale_mausoleum"))
+                continue;
+            foreach (c in this.castleTombs(town))
+                if (c != null)
+                    out.push({ Item = c, Role = town.getName() + " 陵寝", RoleKey = "tomb" });
+        }
+    }
+    catch (e) {}
+    return out;
+};
+
+S.buildSoulCodexData <- function( _companyPets, _mainPet, _reservePet )
+{
+    local allRecords = [];
+    foreach (r in _companyPets)
+        allRecords.push(r);
+    foreach (t in this.collectMausoleumCoffinsReadOnly())
+    {
+        local dup = false;
+        foreach (prev in allRecords)
+            if (::MSU.isEqual(prev.Item, t.Item))
+                dup = true;
+        if (!dup)
+            allRecords.push(t);
+    }
+
+    local codex = [];
+    local mainCount = 0;
+    local reserveOnlyCount = 0;
+    local otherOnlyCount = 0;
+    local totalOwnedCount = 0;
+
+    for (local sp = 1; sp < this.Souls.len(); ++sp)
+    {
+        local def = this.Souls[sp];
+        if (def == null)
+            continue;
+        local hasMain = false;
+        local hasReserve = false;
+        local hasOther = false;
+        local holders = [];
+
+        foreach (rec in allRecords)
+        {
+            local pet = rec.Item;
+            if (pet == null || pet.m.PaleID == 0)
+                continue;
+            if (this.petGet(pet, "Species." + sp) == 0)
+                continue;
+            local isMain = (_mainPet != null && ::MSU.isEqual(_mainPet, pet));
+            local isReserve = (_reservePet != null && ::MSU.isEqual(_reservePet, pet));
+            if (isMain) hasMain = true;
+            else if (isReserve) hasReserve = true;
+            else hasOther = true;
+            holders.push({
+                name = pet.m.Name,
+                role = rec.Role,
+                roleKey = isMain ? "main" : (isReserve ? "reserve" : rec.RoleKey)
+            });
+        }
+
+        local status = hasMain ? "main" : (hasReserve ? "reserve" : (hasOther ? "other" : "missing"));
+        if (status == "main") ++mainCount;
+        else if (status == "reserve") ++reserveOnlyCount;
+        else if (status == "other") ++otherOnlyCount;
+        if (status != "missing") ++totalOwnedCount;
+
+        local wildcardNote = "";
+        if (sp == 1) wildcardNote = "（含其他模组重/中甲古帝禁卫）";
+        else if (sp == 2) wildcardNote = "（含其他模组堕落英雄/骑士）";
+        else if (sp == 3) wildcardNote = "（含其他模组血族单位）";
+        else if (sp == 4) wildcardNote = "事件「第三面残旗」专属授予荒坟守卫，不可锁链标记";
+
+        codex.push({
+            id = sp,
+            name = def.Name,
+            icon = def.Icon + ".png",
+            desc = def.Desc,
+            isBanner = (sp == 4),
+            enemies = this.enemyLabelsForScripts(def.Scripts),
+            wildcardNote = wildcardNote,
+            status = status,
+            holders = holders
+        });
+    }
+
+    return {
+        total = codex.len(),
+        bindableTotal = ::Math.max(0, codex.len() - 1),
+        mainCount = mainCount,
+        reserveOnlyCount = reserveOnlyCount,
+        otherOnlyCount = otherOnlyCount,
+        ownedCount = totalOwnedCount,
+        markThreshold = this.markThreshold(),
+        chainCount = this.countItems("misc.pale_chain"),
+        souls = codex
+    };
+};
+
 S.buildPetInspectorData <- function()
 {
     local list = this.collectAllUndeadPets();
@@ -631,13 +864,14 @@ S.buildPetInspectorData <- function()
         ascended = this.isAscended(),
         twinMode = twinMode,
         reserveName = reserve != null ? reserve.m.Name : "",
-        pets = petsOut
+        pets = petsOut,
+        soulCodex = this.buildSoulCodexData(list, main, reserve)
     };
 };
 
 S.petInspectorPanel <- function( _event, _screen )
 {
-    this.LastPageHint = "INSPECT";
+    this.LastPageHint = "INSPECT:pet";
     local main = this.mainPet();
     _screen.Text = main == null
         ? "当前导师身旁未装备出战亡灵棺椁。"
@@ -655,6 +889,6 @@ S.campPanel = function( _event, _screen )
     if (this.oath() == this.Oath.Champion)
     {
         this.option(_screen, "检阅亡灵勇士 · 吞魂与装备", @() "@x_pet_inspect",
-            "只读查看战团所有亡灵宠物的已吞噬魂质效果、魂玉铭刻、灵阶突破与穿戴装备详情（不可替换装备）。");
+            "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 25 项可缚之魂图鉴（不可替换装备）。");
     }
 };

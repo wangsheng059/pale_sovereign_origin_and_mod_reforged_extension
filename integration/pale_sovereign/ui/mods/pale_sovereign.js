@@ -930,6 +930,7 @@
         this.mPalePromoCache = null;
         this.mPaleCampUI = null;
         this.mPaleInspectUI = null;
+        this.mPaleHubUI = null;
         return origEventDestroy.apply(this, arguments);
     };
 
@@ -950,7 +951,9 @@
         "处置营中异事": { shortLabel: "处置营中异事", cost: "营地事件", desc: "处理当前营地中待决的誓约、法杖蜕变、旧棺或古墓异动。" },
         "让候补换到导师身边": { shortLabel: "切换候补勇士出战", cost: "无消耗", desc: "将仓库中的候补棺椁换至导师饰品栏随军出战，原出战棺椁转入候补。" },
         "常驻亡灵升阶 · 重铸形骸": { shortLabel: "常驻亡灵升阶", cost: "魂玉 / 防腐尸骸", desc: "将达到 7 级的常驻骷髅、缝合行尸与无根幽魂送入重铸法阵，晋升中阶与高阶精锐分支。" },
-        "检阅亡灵勇士 · 吞魂与装备": { shortLabel: "检阅亡灵勇士 · 吞魂与装备", cost: "只读查看", desc: "打开专属检阅界面，只读查看战团全部亡灵宠物的基础属性、已吞噬魂质效果、魂玉铭刻、灵阶突破与穿戴装备详情（不可替换装备）。" },
+        "检阅亡灵勇士 · 吞魂与装备": { shortLabel: "检阅亡灵勇士 · 吞魂与装备", cost: "只读查看", desc: "打开专属检阅界面，只读查看战团全部亡灵宠物的基础属性、已吞噬魂质、装备详情以及 25 项可缚之魂图鉴（不可替换装备）。" },
+        "检阅锁魂者 · 职业与破限": { shortLabel: "检阅锁魂者 · 职业与破限", cost: "只读查看", desc: "打开锁魂者专属档案，只读查看战团锁魂者属性、天赋星、生前特技、破限与镣铐联动、穿戴装备，以及 5 职业完整特技树与可锁敌种表。" },
+        "冥府总览 · 看板、图谱与军情": { shortLabel: "冥府总览 · 看板、图谱与军情", cost: "只读查看", desc: "打开统一只读典籍，集中查看战团全局看板（秘仪/魂炉/倒计时/术法/精炼/统领/随从）、24 升阶分支图谱、古堡亡城驻防与圣教军 9 传奇清单。" },
         "魂玉铭刻与灵阶突破": { shortLabel: "魂玉铭刻与灵阶突破", cost: "古代魂玉", desc: "为出战亡灵勇士铭刻魂玉词条，或进行一阶玉髓重铸与二阶不朽玉壳突破。" },
         "册封魂玉统领": { shortLabel: "册封魂玉统领", cost: "古代魂玉", desc: "在亡灵天灾路线下册封高阶常驻亡灵为魂玉统领，赋予或切换军团统御光环。" },
         "锁魂者破限": { shortLabel: "锁魂者破限", cost: "1–2 枚古代魂玉", desc: "消耗古代魂玉为锁魂者补充魂火，或开启【玉魂不灭】破限强化。" },
@@ -1253,6 +1256,7 @@
         if (this.mContainer) {
             this.mContainer.removeClass("pale-camp-mode");
             this.mContainer.removeClass("pale-inspect-mode");
+            this.mContainer.removeClass("pale-hub-mode");
         }
         if (this.mPaleCampEscHandler) {
             window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
@@ -1594,12 +1598,18 @@
     };
 
     WorldEventScreen.prototype.renderPaleCampEvent = function (_data, _metaMatch) {
-        if (_metaMatch[3] === "INSPECT") {
-            this.renderPalePetInspector(_data, _metaMatch);
+        var hint = _metaMatch[3] || "";
+        if (hint === "INSPECT" || hint.indexOf("INSPECT:") === 0) {
+            if (typeof this.renderPaleReadonlyHub === "function") {
+                this.renderPaleReadonlyHub(_data, _metaMatch);
+            } else {
+                this.renderPalePetInspector(_data, _metaMatch);
+            }
             return;
         }
         if (this.mContainer) {
             this.mContainer.removeClass("pale-inspect-mode");
+            this.mContainer.removeClass("pale-hub-mode");
         }
         var self = this;
         var groupName = _metaMatch[1];

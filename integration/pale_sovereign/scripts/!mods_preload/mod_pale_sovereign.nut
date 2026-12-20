@@ -26,6 +26,8 @@
 ::PaleSovereign.Mod.require("mod_local_rules >= 1.6.9");
 ::Hooks.registerJS("ui/mods/pale_sovereign.js");
 ::Hooks.registerCSS("ui/mods/pale_sovereign.css");
+::Hooks.registerJS("ui/mods/pale_inspectors.js");
+::Hooks.registerCSS("ui/mods/pale_inspectors.css");
 
 ::PaleSovereign.Mod.queue(">mod_msu", function()
 {
@@ -72,6 +74,7 @@
         ::include("pale_sovereign/captives");
     foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
+    ::include("pale_sovereign/ui_inspectors");
 });
 
 // Register Soulbound, Permanent Undead, and Crusader DynamicSpawns/PerkGroups in AfterHooks.
