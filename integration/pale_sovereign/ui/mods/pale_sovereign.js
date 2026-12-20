@@ -97,7 +97,7 @@
     // circle PNGs & portraits animated via GPU DOM transforms + pure source-over
     // canvas primitives (zero canvas gradients, zero offscreen canvas draws).
     // -------------------------------------------------------------------------
-    var PROMO_DURATION_MS = 6000;
+    var PROMO_DURATION_MS = 7000;
     var PROMO_STAGE_W = 760;
     var PROMO_STAGE_H = 620;
     var PROMO_THEMES = ["gold", "green", "cyan", "violet"];
@@ -298,10 +298,10 @@
             if (_immediate) {
                 ov.remove();
             } else {
-                ov.addClass("is-closing");
+                ov.addClass(_skipped ? "is-closing" : "is-finishing");
                 setTimeout(function () {
                     ov.remove();
-                }, 200);
+                }, _skipped ? 200 : 500);
             }
         }
     };
@@ -576,6 +576,7 @@
             newH: newMeta ? newMeta.h : 0,
             newReadyAtMs: newMeta ? 0 : -1,
             flickerSwaps: 0,
+            flickerSfxCount: 0,
             sigilLoaded: !!(outerImg && innerImg),
             outerLoaded: !!outerImg,
             innerLoaded: !!innerImg,
@@ -605,6 +606,7 @@
             newReady: !!newPortEl,
             lastShowNew: false,
             flickerPulse: 0,
+            lastFlickerSfxAt: -999,
             chargeCueSent: false,
             burstCueSent: false,
             revealShown: false,
@@ -649,8 +651,8 @@
                 }
             }
 
-            // Synchronized Squirrel SFX cues (6000ms ritual cadence)
-            if (!state.chargeCueSent && t >= 1300) {
+            // Synchronized Squirrel SFX cues (7000ms ritual cadence)
+            if (!state.chargeCueSent && t >= 1150) {
                 state.chargeCueSent = true;
                 if (self.mSQHandle !== null) {
                     SQ.call(self.mSQHandle, "onPalePromoSound", cfg.family === "ghost" ? "charge_ghost" : "charge");
@@ -668,18 +670,24 @@
                 reveal.addClass("is-shown");
             }
 
-            // Rotation speed curve (deg/s): calm intro -> rapid ritual charge -> climax -> calm settle
+            // Rotation speed curve (deg/s): calm intro -> rapid ritual charge -> climax -> calm settle -> gentle outro wind-down
             var spinDegPerSec = 40;
             if (t >= 1150 && t < 3800) {
                 var uSpin = (t - 1150) / 2650;
                 spinDegPerSec = 40 + uSpin * uSpin * (isT3 ? 270 : 220);
-            } else if (t >= 3800 && t < 4650) {
-                var uCool = (t - 3800) / 850;
-                spinDegPerSec = 175 * (1 - uCool) + 38;
-            } else if (t >= 4650) {
-                spinDegPerSec = 38;
+            } else if (t >= 3800 && t < 5000) {
+                var uCool = (t - 3800) / 1200;
+                spinDegPerSec = 175 * (1 - uCool) + 34;
+            } else if (t >= 5000 && t < 6250) {
+                spinDegPerSec = 34;
+            } else if (t >= 6250) {
+                var uOut = Math.min(1, (t - 6250) / 750);
+                spinDegPerSec = 34 - 16 * uOut;
             }
             state.rotDeg += spinDegPerSec * dt;
+
+            // Final 750ms soft ritual wind-down (portrait & reveal title stay crisp until .is-finishing fade)
+            var outroFade = t >= 6250 ? (1.0 - 0.36 * Math.min(1, (t - 6250) / 750)) : 1.0;
 
             // 1. Background radial glow aura
             var auraA = 0.34;
@@ -700,7 +708,7 @@
                 auraA = 0.56 + 0.08 * Math.sin((t - 4350) * 0.006);
                 auraScale = 1.04 + 0.03 * Math.sin((t - 4350) * 0.005);
             }
-            glowEl.style.opacity = auraA.toFixed(3);
+            glowEl.style.opacity = (auraA * outroFade).toFixed(3);
             promoSetTransform(glowEl, "scale(" + auraScale.toFixed(3) + ")");
 
             // 2. Dual counter-rotating magic circle rings (+ T3 third inner core ring)
@@ -719,15 +727,16 @@
                 sigScale = isT3 ? 1.06 : 1.02;
                 sigAlpha = 0.88;
             }
-            outerEl.style.opacity = sigAlpha.toFixed(3);
+            var ringAlpha = sigAlpha * outroFade;
+            outerEl.style.opacity = ringAlpha.toFixed(3);
             promoSetTransform(outerEl, "rotate(" + state.rotDeg.toFixed(2) + "deg) scale(" + sigScale.toFixed(3) + ")");
 
             var innerScale = sigScale * (t < 3800 ? (0.98 + 0.03 * Math.sin(t * 0.011)) : 1.0);
-            innerEl.style.opacity = Math.min(1.0, sigAlpha * 0.98).toFixed(3);
+            innerEl.style.opacity = Math.min(1.0, ringAlpha * 0.98).toFixed(3);
             promoSetTransform(innerEl, "rotate(" + (-state.rotDeg * 1.38).toFixed(2) + "deg) scale(" + innerScale.toFixed(3) + ")");
 
             if (coreEl) {
-                coreEl.style.opacity = (sigAlpha * 0.72).toFixed(3);
+                coreEl.style.opacity = (ringAlpha * 0.72).toFixed(3);
                 promoSetTransform(coreEl, "rotate(" + (state.rotDeg * 1.85).toFixed(2) + "deg) scale(" + (sigScale * 1.02).toFixed(3) + ")");
             }
 
@@ -753,6 +762,13 @@
                     state.lastShowNew = showNew;
                     stats.flickerSwaps++;
                     state.flickerPulse = 1.0;
+                    if (t < 3720 && (t - state.lastFlickerSfxAt) >= 120) {
+                        state.lastFlickerSfxAt = t;
+                        stats.flickerSfxCount++;
+                        if (self.mSQHandle !== null) {
+                            SQ.call(self.mSQHandle, "onPalePromoSound", (stats.flickerSfxCount % 2 === 1) ? "flicker_a" : "flicker_b");
+                        }
+                    }
                 }
                 var shake = (0.8 + 3.4 * uMorph) * (0.35 + 0.65 * state.flickerPulse);
                 var jx = (Math.random() - 0.5) * shake;
@@ -811,8 +827,8 @@
             ctx.clearRect(0, 0, PROMO_STAGE_W, PROMO_STAGE_H);
 
             // Thin rotating arcane dashed arcs echoing the dual circle motion
-            if (t < 5100) {
-                var arcFade = t < 550 ? (t / 550) : (t > 4150 ? Math.max(0, 1 - (t - 4150) / 950) : 1.0);
+            if (t < 6100) {
+                var arcFade = t < 550 ? (t / 550) : (t > 4750 ? Math.max(0, 1 - (t - 4750) / 1350) : 1.0);
                 var radR = (isT3 ? 256 : 232) * sigScale;
                 var rotRad = state.rotDeg * Math.PI / 180;
                 ctx.strokeStyle = "rgba(" + pal.rgb + "," + (0.62 * arcFade).toFixed(3) + ")";
@@ -839,11 +855,11 @@
                     pAlpha = Math.sin(prog * Math.PI) * (0.50 + 0.46 * (t / 3800));
                     pSize = p.size * (0.58 + 0.68 * (1 - prog));
                 } else {
-                    var tb = (t - 3800) / 1650;
+                    var tb = (t - 3800) / 2350;
                     var drag = 1 - Math.exp(-tb * 2.4);
                     px = cx + Math.cos(p.burstAngle) * p.burstSpeed * drag + p.driftX * tb;
                     py = cy + Math.sin(p.burstAngle) * p.burstSpeed * drag * 0.88 + p.driftY * tb;
-                    pAlpha = Math.max(0, 1.0 - tb * 0.85);
+                    pAlpha = Math.max(0, 1.0 - tb * 0.88);
                     pSize = p.size * Math.max(0.35, 1.15 - tb * 0.55);
                 }
                 if (pAlpha > 0.02) {

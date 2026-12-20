@@ -158,28 +158,26 @@ S.playPromotionSound <- function( _phaseKey )
         switch (_phaseKey)
         {
             case "start_ghost":
-                ::Sound.play("sounds/enemies/horror_spell_01.wav", 0.95);
-                break;
             case "start_skeleton":
             case "start_ranged":
-                ::Sound.play("sounds/enemies/skeleton_rise_01.wav", 0.9);
-                ::Sound.play("sounds/enemies/necromancer_01.wav", 0.75);
-                break;
             case "start_zombie":
-                ::Sound.play("sounds/enemies/necromancer_02.wav", 0.95);
+                ::Sound.play("sounds/promo/pale_promo_unfold.wav", 0.90);
                 break;
             case "charge_ghost":
-                ::Sound.play("sounds/enemies/miasma_spell_01.wav", 0.9);
-                break;
             case "charge":
-                ::Sound.play("sounds/enemies/possess_undead_01.wav", 0.95);
+                ::Sound.play("sounds/promo/pale_promo_charge.wav", 0.88);
+                break;
+            case "flicker_a":
+                ::Sound.play("sounds/promo/pale_promo_flicker_01.wav", 0.78);
+                break;
+            case "flicker_b":
+                ::Sound.play("sounds/promo/pale_promo_flicker_02.wav", 0.78);
                 break;
             case "burst_t2":
-                ::Sound.play("sounds/enemies/dlc6/lightning_impact_01.wav", 0.95);
+                ::Sound.play("sounds/promo/pale_promo_burst_t2.wav", 0.95);
                 break;
             case "burst_t3":
-                ::Sound.play("sounds/combat/dlc2/legendary_lightning_01.wav", 1.0);
-                ::Sound.play("sounds/ambience/buildings/temple_bell_00.wav", 0.85);
+                ::Sound.play("sounds/promo/pale_promo_burst_t3.wav", 0.98);
                 break;
         }
     }

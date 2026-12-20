@@ -83,6 +83,13 @@
     pointer-events: none;
 }
 
+.pale-promo-overlay.is-finishing
+{
+    opacity: 0;
+    -webkit-transition: opacity 0.48s ease-out;
+    pointer-events: none;
+}
+
 .pale-promo-stage
 {
     position: relative;
