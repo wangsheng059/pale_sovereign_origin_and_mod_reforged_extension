@@ -172,6 +172,109 @@ S.formationLead <- function(tile, threats)
     return lead;
 };
 
+S.isChampionWeaponAI <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || _actor.isPlayerControlled()
+        || _actor.getFaction() != ::Const.Faction.PlayerAnimals)
+        return false;
+    if (this.isChampionAI(_actor))
+        return true;
+    local cName = "";
+    try { cName = _actor.ClassName; } catch (e) { cName = ""; }
+    return typeof cName == "string" && (cName == "bgp_pet_skeleton_light"
+        || cName == "bgp_pet_skeleton_medium"
+        || cName == "bgp_pet_skeleton_heavy"
+        || cName == "bgp_pet_skeleton_heavy_polearm"
+        || cName == "bgp_pet_skeleton_medium_polearm"
+        || cName.find("bgp_pet_rf_skeleton_") == 0);
+};
+
+// Complete melee weapon skill behaviors missing from vanilla skeleton_melee_agent (which only ships 12 behaviors).
+// Attached strictly to player-side Barrow Guard / Lich King / skeleton coffin pets so enemy skeletons remain untouched.
+S.ChampionExtraWeaponBehaviors <- [
+    { Class = "ai_attack_thresh",      Script = "scripts/ai/tactical/behaviors/ai_attack_thresh" },
+    { Class = "ai_attack_splitshield", Script = "scripts/ai/tactical/behaviors/ai_attack_splitshield" },
+    { Class = "ai_attack_crush_armor", Script = "scripts/ai/tactical/behaviors/ai_attack_crush_armor" },
+    { Class = "ai_attack_knock_out",   Script = "scripts/ai/tactical/behaviors/ai_attack_knock_out" },
+    { Class = "ai_attack_lash",        Script = "scripts/ai/tactical/behaviors/ai_attack_lash" },
+    { Class = "ai_attack_gash",        Script = "scripts/ai/tactical/behaviors/ai_attack_gash" },
+    { Class = "ai_attack_puncture",    Script = "scripts/ai/tactical/behaviors/ai_attack_puncture" },
+    { Class = "ai_attack_deathblow",   Script = "scripts/ai/tactical/behaviors/ai_attack_deathblow" },
+    { Class = "ai_drag",               Script = "scripts/ai/tactical/behaviors/ai_drag" },
+    { Class = "ai_line_breaker",       Script = "scripts/ai/tactical/behaviors/ai_line_breaker" },
+    { Class = "ai_distract",           Script = "scripts/ai/tactical/behaviors/ai_distract" },
+    { Class = "ai_defend_spearwall",   Script = "scripts/ai/tactical/behaviors/ai_defend_spearwall" },
+    { Class = "ai_defend_riposte",     Script = "scripts/ai/tactical/behaviors/ai_defend_riposte" },
+    { Class = "ai_rf_attack_lunge",    Script = "scripts/ai/tactical/behaviors/ai_rf_attack_lunge" }
+];
+
+S.ensureChampionWeaponBehaviors <- function( _agent, _actor )
+{
+    if (_agent == null || !this.isChampionWeaponAI(_actor))
+        return false;
+
+    local hasClass = {};
+    foreach (b in _agent.m.Behaviors)
+        if (b != null) hasClass[b.ClassName] <- b;
+
+    local added = false;
+    foreach (entry in this.ChampionExtraWeaponBehaviors)
+    {
+        if (entry.Class in hasClass)
+            continue;
+        if (entry.Class == "ai_rf_attack_lunge" && (!::Hooks.hasMod("mod_reforged") || !("RF_AttackLunge" in ::Const.AI.Behavior.ID)))
+            continue;
+        try
+        {
+            local beh = ::new(entry.Script);
+            if (beh != null && _agent.getBehavior(beh.getID()) == null)
+            {
+                _agent.addBehavior(beh);
+                hasClass[entry.Class] <- beh;
+                added = true;
+            }
+        }
+        catch (e) {}
+    }
+
+    // Ensure none of the weapon behaviors are muted (BehaviorMult == 0.0) and guard against
+    // ai_rf_attack_lunge's per-evaluation BehaviorMult[EngageMelee] *= 0.1 decay on skeleton_melee_agent.
+    try
+    {
+        local bm = _agent.m.Properties.BehaviorMult;
+        if (bm != null)
+        {
+            foreach (cls, beh in hasClass)
+            {
+                if (cls == "ai_attack_split" || cls == "ai_attack_swing" || cls == "ai_attack_reap" || cls == "ai_attack_decapitate"
+                    || cls == "ai_attack_thresh" || cls == "ai_attack_splitshield" || cls == "ai_attack_crush_armor"
+                    || cls == "ai_attack_knock_out" || cls == "ai_attack_lash" || cls == "ai_attack_gash"
+                    || cls == "ai_attack_puncture" || cls == "ai_attack_deathblow" || cls == "ai_drag"
+                    || cls == "ai_line_breaker" || cls == "ai_distract" || cls == "ai_defend_spearwall"
+                    || cls == "ai_defend_riposte" || cls == "ai_rf_attack_lunge")
+                {
+                    local bid = beh.getID();
+                    if (bid >= 0 && bid < bm.len() && bm[bid] <= 0.0)
+                        bm[bid] = 1.0;
+                }
+            }
+            if ("RF_AttackLunge" in ::Const.AI.Behavior.ID)
+            {
+                local lid = ::Const.AI.Behavior.ID.RF_AttackLunge;
+                local eid = ::Const.AI.Behavior.ID.EngageMelee;
+                if (lid < bm.len() && eid < bm.len() && bm[lid] > 1.5 && bm[eid] < 0.5)
+                {
+                    bm[lid] = 1.0;
+                    bm[eid] = 1.0;
+                }
+            }
+        }
+    }
+    catch (eBM) {}
+
+    return added;
+};
+
 S.Mod.hook("scripts/ai/tactical/agent", function(q) {
     q.onTurnStarted = @(__original) function() {
         local actor = this.getActor();
@@ -189,6 +292,8 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             this.addBehavior(::new("scripts/ai/pale_champion_rotation"));
             added = true;
         }
+        if (S.ensureChampionWeaponBehaviors(this, actor))
+            added = true;
         if (added) this.finalizeBehaviors();
         return __original();
     };
@@ -280,6 +385,7 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                 }
             }
             if (!S.Battle.CompanyContact && !allowChampStrikeNow && this.getBehavior(::Const.AI.Behavior.ID.PaleFormation) != null) {
+                local hasAdjFoe = (S.enemyBesideBrother(actor, actor.getTile()) != null);
                 foreach (b in this.m.Behaviors) {
                     if (b.getScore() <= 0) continue;
                     switch (b.ClassName) {
@@ -291,8 +397,61 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
                             try { bSk = b.m.Skill; } catch (eBSk) { bSk = null; }
                             if (bSk != null && b.m.TargetTile != null && (bSk.isRanged()
                                 || actor.getTile().getDistanceTo(b.m.TargetTile) == 1)) continue;
+                            break;
+                        case "ai_attack_split": case "ai_attack_swing": case "ai_attack_thresh":
+                        case "ai_attack_reap": case "ai_attack_decapitate": case "ai_attack_splitshield":
+                        case "ai_attack_crush_armor": case "ai_attack_knock_out": case "ai_attack_lash":
+                        case "ai_attack_gash": case "ai_attack_puncture": case "ai_attack_deathblow":
+                        case "ai_drag": case "ai_distract":
+                            if (hasAdjFoe) continue;
+                            break;
                     }
                     b.m.Score = 0;
+                }
+            }
+        }
+        // Calibrate evaluated melee AoE / shield-shatter scores against championAttackScore-inflated ai_attack_default
+        // for Barrow Guard / Lich King / skeleton coffin pets, without ever overriding higher-priority rescue/defense behaviors.
+        if (::Autopilot.conf("bgpSmartFrontline") && S.isChampionWeaponAI(actor)) {
+            local atkDef = this.getBehavior(::Const.AI.Behavior.ID.AttackDefault);
+            local atkDefScore = atkDef != null ? atkDef.getScore() : 0.0;
+            if (atkDefScore > 0.0) {
+                local nonAtkCeiling = null;
+                foreach (b in this.m.Behaviors) {
+                    if (b == null || b.getScore() <= atkDefScore) continue;
+                    switch (b.ClassName) {
+                        case "pale_champion_rotation":
+                        case "pale_undead_wait":
+                        case "pale_formation_move":
+                        case "ai_defend_shieldwall":
+                        case "ai_break_free":
+                            if (nonAtkCeiling == null || b.m.Score < nonAtkCeiling)
+                                nonAtkCeiling = b.m.Score;
+                            break;
+                    }
+                }
+                foreach (b in this.m.Behaviors) {
+                    if (b == null || b.getScore() <= 0.0) continue;
+                    local targetSc = null;
+                    switch (b.ClassName) {
+                        case "ai_attack_split":
+                        case "ai_attack_swing":
+                        case "ai_attack_thresh":
+                        case "ai_attack_reap":
+                            if (b.m.Score <= atkDefScore)
+                                targetSc = atkDefScore * 1.04 + ::Math.maxf(0.0, b.m.Score - 400.0) * 0.08;
+                            break;
+                        case "ai_attack_splitshield":
+                            if (b.m.Score >= 1180.0 && b.m.Score <= atkDefScore)
+                                targetSc = atkDefScore * 1.02;
+                            break;
+                    }
+                    if (targetSc != null) {
+                        if (nonAtkCeiling != null)
+                            targetSc = ::Math.minf(targetSc, nonAtkCeiling - 1.0);
+                        if (targetSc > b.m.Score)
+                            b.m.Score = targetSc;
+                    }
                 }
             }
         }

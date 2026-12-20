@@ -915,8 +915,9 @@ foreach (_k, _v in {
     {
         local aoeFat = _aoeSkill.getFatigueCost();
         local primFat = (_single != null && _single.PrimFat > 0) ? _single.PrimFat : 15;
-        local fatDelta = ::Math.max(0, aoeFat - primFat);
-        local fatPct = _actor.getFatigueMax() > 0 ? (_actor.getFatigue().tofloat() / _actor.getFatigueMax().tofloat()) : 0.0;
+        local noFatigue = !_actor.getCurrentProperties().IsAffectedByFatigue;
+        local fatDelta = noFatigue ? 0 : ::Math.max(0, aoeFat - primFat);
+        local fatPct = (!noFatigue && _actor.getFatigueMax() > 0) ? (_actor.getFatigue().tofloat() / _actor.getFatigueMax().tofloat()) : 0.0;
 
         // Require AoE expected damage to significantly beat focused Skill-1 expected damage:
         // base 1.35x + extra fatigue surcharge (+1.2% per extra Fat up to +0.25) + tiredness surcharge + step AP surcharge.
@@ -1003,7 +1004,8 @@ foreach (_k, _v in {
             try { if (_behavior.m.Length > 0) lineLen = _behavior.m.Length; } catch (e) { lineLen = 2; }
         }
 
-        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
+        local noFatigue = !_actor.getCurrentProperties().IsAffectedByFatigue;
+        local availFat = noFatigue ? 999 : (_actor.getFatigueMax() - _actor.getFatigue());
         local fatAfter = availFat - skill.getFatigueCost();
         local single = this.bestSingleTargetMetric(_actor, myTile, info, skill);
 
@@ -1271,8 +1273,9 @@ foreach (_k, _v in {
         local ap = _actor.getActionPoints();
         local decapAP = decap.getActionPointCost();
         local decapFat = decap.getFatigueCost();
-        local availFat = _actor.getFatigueMax() - _actor.getFatigue();
-        local fatPct = _actor.getFatigue().tofloat() / ::Math.maxf(1.0, _actor.getFatigueMax().tofloat());
+        local noFatigue = !_actor.getCurrentProperties().IsAffectedByFatigue;
+        local availFat = noFatigue ? 999 : (_actor.getFatigueMax() - _actor.getFatigue());
+        local fatPct = noFatigue ? 0.0 : (_actor.getFatigue().tofloat() / ::Math.maxf(1.0, _actor.getFatigueMax().tofloat()));
         local canSwingTwice = (ap >= decapAP * 2);
         local isPlayerBro = (_actor.getFaction() == ::Const.Faction.Player);
 
