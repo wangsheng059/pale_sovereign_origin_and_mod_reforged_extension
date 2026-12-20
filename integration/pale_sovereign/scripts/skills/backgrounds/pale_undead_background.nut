@@ -47,8 +47,17 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
                 type = "description",
                 text = "【" + tierTag + " · " + this.getNameOnly() + "】" + this.m.BackgroundDescription
             };
-            if (ret.len() >= 1)
-                ret.insert(1, entry);
+            local descIdx = -1;
+            for (local i = 0; i < ret.len(); ++i)
+            {
+                if (ret[i] != null && ("id" in ret[i]) && ret[i].id == 2)
+                {
+                    descIdx = i;
+                    break;
+                }
+            }
+            if (descIdx >= 0)
+                ret.insert(descIdx + 1, entry);
             else
                 ret.push(entry);
         }

@@ -64,7 +64,7 @@
     -webkit-flex-direction: column;
     -webkit-align-items: center;
     -webkit-justify-content: center;
-    background: -webkit-radial-gradient(center, ellipse cover, rgba(16, 18, 22, 0.86) 0%, rgba(5, 6, 8, 0.95) 75%);
+    background: rgba(7, 8, 11, 0.92);
     opacity: 0;
     -webkit-transition: opacity 0.22s ease;
     cursor: pointer;
@@ -91,11 +91,81 @@
     pointer-events: none;
 }
 
+.pale-promo-glow
+{
+    position: absolute;
+    left: 380px;
+    top: 286px;
+    width: 540px;
+    height: 540px;
+    margin-left: -270px;
+    margin-top: -270px;
+    z-index: 1;
+    pointer-events: none;
+    -webkit-transform-origin: 50% 50%;
+    transform-origin: 50% 50%;
+}
+
+.pale-promo-ring
+{
+    position: absolute;
+    left: 380px;
+    top: 286px;
+    pointer-events: none;
+    -webkit-transform-origin: 50% 50%;
+    transform-origin: 50% 50%;
+}
+
+.pale-promo-ring-outer
+{
+    z-index: 2;
+}
+
+.pale-promo-ring-inner
+{
+    z-index: 3;
+}
+
+.pale-promo-ring-core
+{
+    z-index: 3;
+}
+
+.pale-promo-portrait
+{
+    position: absolute;
+    z-index: 4;
+    pointer-events: none;
+    -webkit-transform-origin: 50% 100%;
+    transform-origin: 50% 100%;
+}
+
 .pale-promo-canvas
 {
+    position: absolute;
+    left: 0;
+    top: 0;
     display: block;
     width: 760px;
     height: 620px;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.pale-promo-flash
+{
+    position: absolute;
+    left: 380px;
+    top: 286px;
+    width: 680px;
+    height: 680px;
+    margin-left: -340px;
+    margin-top: -340px;
+    z-index: 6;
+    opacity: 0;
+    pointer-events: none;
+    -webkit-transform-origin: 50% 50%;
+    transform-origin: 50% 50%;
 }
 
 .pale-promo-header
@@ -104,6 +174,7 @@
     left: 0;
     right: 0;
     top: 24px;
+    z-index: 8;
     text-align: center;
     color: #cfc3ab;
     letter-spacing: 0.08em;
@@ -123,6 +194,7 @@
     left: 0;
     right: 0;
     bottom: 44px;
+    z-index: 8;
     text-align: center;
     opacity: 0;
     -webkit-transform: translateY(18px);

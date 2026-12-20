@@ -92,85 +92,59 @@
     };
 
     // -------------------------------------------------------------------------
-    // Plan-A Permanent Undead Promotion Animation (+ hand-painted rotating sigil)
-    // 3-second skippable prototype, ES5 / Coherent GT Chrome 45 compatible.
+    // Plan-A Permanent Undead Promotion Animation
+    // Coherent GT Chrome 45 / Renoir native: pre-baked glowing dual-ring magic
+    // circle PNGs & portraits animated via GPU DOM transforms + pure source-over
+    // canvas primitives (zero canvas gradients, zero offscreen canvas draws).
     // -------------------------------------------------------------------------
-    var PROMO_DURATION_MS = 3000;
+    var PROMO_DURATION_MS = 5000;
     var PROMO_STAGE_W = 760;
     var PROMO_STAGE_H = 620;
-    var PROMO_SIGIL_URL = Path.GFX + "ui/events/pale_promo_sigil.png";
+    var PROMO_THEMES = ["gold", "green", "cyan", "violet"];
+
+    function promoThemeUrls(theme) {
+        var base = Path.GFX + "ui/events/pale_promo_";
+        return {
+            outer: base + "outer_" + theme + ".png",
+            inner: base + "inner_" + theme + ".png",
+            glow: base + "glow_" + theme + ".png"
+        };
+    }
 
     function promoPalette(family, branchKey, tier) {
         if (family === "ghost") {
             if (branchKey === "soul_reaver" || branchKey === "nether_reaper") {
-                return { primary: "#b86eff", rgb: "184,110,255", core: "#f5e3ff", ring: "#c98eff", badge: "#d3a6ff" };
+                return { theme: "violet", primary: "#b86eff", rgb: "196,122,255", core: "#f8eaff", ring: "#c47aff", badge: "#d3a6ff" };
             }
             if (branchKey === "mourning_banshee") {
-                return { primary: "#bce2ff", rgb: "188,226,255", core: "#ffffff", ring: "#d8efff", badge: "#e2f3ff" };
+                return { theme: "cyan", primary: "#bce2ff", rgb: "188,226,255", core: "#ffffff", ring: "#d8efff", badge: "#e2f3ff" };
             }
             if (branchKey === "void_walker") {
-                return { primary: "#70e6dc", rgb: "112,230,220", core: "#fff7d6", ring: "#e8c86e", badge: "#f0d486" };
+                return { theme: "cyan", primary: "#70e6dc", rgb: "112,230,220", core: "#fff7d6", ring: "#9cf2fa", badge: "#a8f4fa" };
             }
-            return { primary: "#5ce2ee", rgb: "92,226,238", core: "#e6feff", ring: "#86f0fa", badge: "#9cf2fa" };
+            return { theme: "cyan", primary: "#5ce2ee", rgb: "98,232,242", core: "#ecffff", ring: "#86f0fa", badge: "#9cf2fa" };
         }
         if (family === "zombie") {
-            return { primary: "#6cd478", rgb: "108,212,120", core: "#ddffd6", ring: "#8be684", badge: "#9ee898" };
+            return { theme: "green", primary: "#6cd478", rgb: "112,224,124", core: "#e6ffe2", ring: "#8be684", badge: "#9ee898" };
         }
         if (family === "ranged") {
-            return { primary: "#58d4ca", rgb: "88,212,202", core: "#e2fffb", ring: "#84e8dc", badge: "#9eece2" };
+            return { theme: "cyan", primary: "#58d4ca", rgb: "98,232,242", core: "#ecffff", ring: "#84e8dc", badge: "#9eece2" };
         }
         // skeleton melee default
         return {
+            theme: "gold",
             primary: tier >= 3 ? "#f0c96e" : "#dfc07c",
             rgb: tier >= 3 ? "240,201,110" : "223,192,124",
-            core: "#fff7db",
-            ring: "#edd18b",
+            core: "#fff8de",
+            ring: "#f0c66c",
             badge: "#f2d896"
         };
     }
 
-    function promoMakeCanvas(w, h) {
-        var c = document.createElement("canvas");
-        c.width = Math.max(1, w | 0);
-        c.height = Math.max(1, h | 0);
-        return c;
-    }
-
-    function promoSnapshotDrawable(src, w, h) {
-        var c = promoMakeCanvas(w, h);
-        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
-        return c;
-    }
-
-    // Pure GPU white silhouette via source-atop (verified supported in Coherent GT Chrome 45; avoids getImageData).
-    function promoMakeWhiteSilhouette(srcCanvas) {
-        var c = promoMakeCanvas(srcCanvas.width, srcCanvas.height);
-        var ctx = c.getContext("2d");
-        ctx.drawImage(srcCanvas, 0, 0);
-        ctx.globalCompositeOperation = "source-atop";
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.globalCompositeOperation = "source-over";
-        return c;
-    }
-
-    function promoMakeTintedSigil(sigilImg, tintColor, coreColor) {
-        var sz = 512;
-        var c = promoMakeCanvas(sz, sz);
-        var ctx = c.getContext("2d");
-        ctx.drawImage(sigilImg, 0, 0, sz, sz);
-        ctx.globalCompositeOperation = "source-atop";
-        ctx.fillStyle = tintColor;
-        ctx.globalAlpha = 0.78;
-        ctx.fillRect(0, 0, sz, sz);
-        if (coreColor) {
-            ctx.globalCompositeOperation = "lighter";
-            ctx.globalAlpha = 0.22;
-            ctx.drawImage(sigilImg, 0, 0, sz, sz);
-        }
-        ctx.globalAlpha = 1.0;
-        ctx.globalCompositeOperation = "source-over";
-        return c;
+    function promoSetTransform(el, val) {
+        if (!el) return;
+        el.style.webkitTransform = val;
+        el.style.transform = val;
     }
 
     function promoLoadImage(url, timeoutMs, cb) {
@@ -204,18 +178,18 @@
         var list = [];
         for (var i = 0; i < count; ++i) {
             var angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-            var dist = 125 + Math.random() * (isTier3 ? 175 : 135);
+            var dist = 132 + Math.random() * (isTier3 ? 180 : 142);
             list.push({
                 angle: angle,
                 startDist: dist,
-                spin: (Math.random() < 0.5 ? 1 : -1) * (0.9 + Math.random() * 1.4),
-                size: 2.0 + Math.random() * (isTier3 ? 4.2 : 3.2),
+                spin: (Math.random() < 0.5 ? 1 : -1) * (0.95 + Math.random() * 1.45),
+                size: 2.2 + Math.random() * (isTier3 ? 4.4 : 3.4),
                 phase: Math.random(),
                 burstAngle: angle + (Math.random() - 0.5) * 0.55,
-                burstSpeed: 120 + Math.random() * (isTier3 ? 250 : 190),
-                driftX: (Math.random() - 0.5) * 26,
-                driftY: -(26 + Math.random() * 58),
-                bright: Math.random() > 0.42
+                burstSpeed: 128 + Math.random() * (isTier3 ? 255 : 198),
+                driftX: (Math.random() - 0.5) * 28,
+                driftY: -(26 + Math.random() * 60),
+                bright: Math.random() > 0.40
             });
         }
         return list;
@@ -223,17 +197,42 @@
 
     WorldEventScreen.prototype.palePromoPreload = function (_oldPath) {
         var self = this;
-        if (!_oldPath) return;
-        if (!this.mPalePromoSigilImg) {
-            promoLoadImage(PROMO_SIGIL_URL, 2000, function (im) {
-                if (im) self.mPalePromoSigilImg = im;
-            });
+        if (!this.mPalePromoAssets) {
+            this.mPalePromoAssets = {};
         }
-        promoLoadImage(Path.PROCEDURAL + _oldPath, 1800, function (im) {
+        // Preload all 4 pre-baked necromantic circle themes once per session.
+        for (var i = 0; i < PROMO_THEMES.length; ++i) {
+            (function (themeName) {
+                if (self.mPalePromoAssets[themeName]) return;
+                var urls = promoThemeUrls(themeName);
+                var bucket = { outer: null, inner: null, glow: null };
+                self.mPalePromoAssets[themeName] = bucket;
+                promoLoadImage(urls.outer, 2000, function (im) { if (im) bucket.outer = im; });
+                promoLoadImage(urls.inner, 2000, function (im) { if (im) bucket.inner = im; });
+                promoLoadImage(urls.glow, 2000, function (im) { if (im) bucket.glow = im; });
+            }(PROMO_THEMES[i]));
+        }
+        if (!_oldPath) return;
+        var oldUrl = Path.PROCEDURAL + _oldPath;
+        promoLoadImage(oldUrl, 1800, function (im) {
             if (!im || !im.naturalWidth || !im.naturalHeight) return;
+            var cachedUrl = oldUrl;
+            try {
+                var snap = document.createElement("canvas");
+                snap.width = im.naturalWidth;
+                snap.height = im.naturalHeight;
+                var sctx = snap.getContext("2d");
+                sctx.drawImage(im, 0, 0);
+                var dataUrl = snap.toDataURL("image/png");
+                if (typeof dataUrl === "string" && dataUrl.indexOf("data:image/") === 0 && dataUrl.length > 100) {
+                    cachedUrl = dataUrl;
+                }
+            } catch (e) {
+                cachedUrl = oldUrl;
+            }
             self.mPalePromoCache = {
                 path: _oldPath,
-                canvas: promoSnapshotDrawable(im, im.naturalWidth, im.naturalHeight),
+                url: cachedUrl,
                 w: im.naturalWidth,
                 h: im.naturalHeight
             };
@@ -295,77 +294,170 @@
         var runToken = (this.mPalePromoToken || 0) + 1;
         this.mPalePromoToken = runToken;
 
-        var cachedOld = (this.mPalePromoCache && this.mPalePromoCache.path === cfg.oldPath) ? this.mPalePromoCache.canvas : null;
-        var pending = 3;
-        var oldCanvas = cachedOld;
-        var newCanvas = null;
-        var sigilImg = this.mPalePromoSigilImg || null;
+        var pal = promoPalette(cfg.family, cfg.branchKey, cfg.tier);
+        var urls = promoThemeUrls(pal.theme);
+        if (!this.mPalePromoAssets) this.mPalePromoAssets = {};
+        if (!this.mPalePromoAssets[pal.theme]) {
+            this.mPalePromoAssets[pal.theme] = { outer: null, inner: null, glow: null };
+        }
+        var bucket = this.mPalePromoAssets[pal.theme];
+
+        var cachedOld = (this.mPalePromoCache && this.mPalePromoCache.path === cfg.oldPath) ? this.mPalePromoCache : null;
+        var oldMeta = cachedOld ? { url: cachedOld.url, w: cachedOld.w, h: cachedOld.h } : null;
+        var newMeta = null;
+        var outerImg = bucket.outer;
+        var innerImg = bucket.inner;
+        var glowImg = bucket.glow;
+        var pending = 5;
 
         function onPartLoaded() {
             if (--pending > 0) return;
             if (self.mPalePromoToken !== runToken) return;
-            self._startPalePromotionStage(cfg, oldCanvas, newCanvas, sigilImg);
+            self._startPalePromotionStage(cfg, pal, urls, oldMeta, newMeta, outerImg, innerImg, glowImg);
         }
 
-        if (cachedOld) {
+        if (oldMeta) {
             onPartLoaded();
         } else {
-            promoLoadImage(cfg.oldPath ? (Path.PROCEDURAL + cfg.oldPath) : "", 1400, function (im) {
+            var oldUrl = cfg.oldPath ? (Path.PROCEDURAL + cfg.oldPath) : "";
+            promoLoadImage(oldUrl, 1400, function (im) {
                 if (im && im.naturalWidth && im.naturalHeight) {
-                    oldCanvas = promoSnapshotDrawable(im, im.naturalWidth, im.naturalHeight);
+                    oldMeta = { url: oldUrl, w: im.naturalWidth, h: im.naturalHeight };
                 }
                 onPartLoaded();
             });
         }
 
-        promoLoadImage(cfg.newPath ? (Path.PROCEDURAL + cfg.newPath) : "", 1600, function (im) {
+        var newUrl = cfg.newPath ? (Path.PROCEDURAL + cfg.newPath) : "";
+        promoLoadImage(newUrl, 1600, function (im) {
             if (im && im.naturalWidth && im.naturalHeight) {
-                newCanvas = promoSnapshotDrawable(im, im.naturalWidth, im.naturalHeight);
+                newMeta = { url: newUrl, w: im.naturalWidth, h: im.naturalHeight };
             }
             onPartLoaded();
         });
 
-        if (sigilImg) {
+        if (outerImg) {
             onPartLoaded();
         } else {
-            promoLoadImage(PROMO_SIGIL_URL, 1600, function (im) {
-                if (im) {
-                    sigilImg = im;
-                    self.mPalePromoSigilImg = im;
-                }
+            promoLoadImage(urls.outer, 1600, function (im) {
+                if (im) { outerImg = im; bucket.outer = im; }
+                onPartLoaded();
+            });
+        }
+
+        if (innerImg) {
+            onPartLoaded();
+        } else {
+            promoLoadImage(urls.inner, 1600, function (im) {
+                if (im) { innerImg = im; bucket.inner = im; }
+                onPartLoaded();
+            });
+        }
+
+        if (glowImg) {
+            onPartLoaded();
+        } else {
+            promoLoadImage(urls.glow, 1600, function (im) {
+                if (im) { glowImg = im; bucket.glow = im; }
                 onPartLoaded();
             });
         }
     };
 
-    WorldEventScreen.prototype._startPalePromotionStage = function (cfg, oldCanvas, newCanvas, sigilImg) {
+    WorldEventScreen.prototype._startPalePromotionStage = function (cfg, pal, urls, oldMeta, newMeta, outerImg, innerImg, glowImg) {
         var self = this;
-        if (!newCanvas && !oldCanvas) return;
-        if (!oldCanvas) oldCanvas = newCanvas;
-        if (!newCanvas) newCanvas = oldCanvas;
+        if (!newMeta && !oldMeta) return;
+        if (!oldMeta) oldMeta = newMeta;
+        if (!newMeta) newMeta = oldMeta;
 
-        var pal = promoPalette(cfg.family, cfg.branchKey, cfg.tier);
         var isT3 = cfg.tier >= 3;
-
-        var oldWhite = promoMakeWhiteSilhouette(oldCanvas);
-        var newWhite = promoMakeWhiteSilhouette(newCanvas);
-        var sigilOuter = sigilImg ? promoMakeTintedSigil(sigilImg, pal.ring, pal.core) : null;
-        var sigilInner = (sigilImg && isT3) ? promoMakeTintedSigil(sigilImg, pal.core, "#ffffff") : null;
-
-        // Uniform pixel magnification so larger T3 portraits naturally look grander than T1 without stretching.
-        var maxH = Math.max(oldCanvas.height, newCanvas.height, 120);
-        var mag = Math.min(2.35, 290 / maxH);
         var cx = PROMO_STAGE_W * 0.5;
         var cy = 286;
-        var anchorY = 408;
+        var anchorY = 392;
+
+        // Uniform pixel magnification kept compact so the portrait sits cleanly inside the rotating magic circle.
+        var maxH = Math.max(oldMeta.h, newMeta.h, 120);
+        var mag = Math.min(1.75, 222 / maxH);
+        var ringBaseSize = isT3 ? 504 : 456;
+        var coreBaseSize = 286;
 
         var overlay = $('<div class="pale-promo-overlay"/>');
         var stage = $('<div class="pale-promo-stage"/>');
+
+        // 1. Background radial soul-fire aura (DOM <img>, zero canvas gradients)
+        var glowEl = document.createElement("img");
+        glowEl.className = "pale-promo-glow";
+        glowEl.src = urls.glow;
+        glowEl.style.opacity = "0";
+        stage.append(glowEl);
+
+        // 2. Outer rune ring (rotates clockwise)
+        var outerEl = document.createElement("img");
+        outerEl.className = "pale-promo-ring pale-promo-ring-outer";
+        outerEl.src = urls.outer;
+        outerEl.style.width = ringBaseSize + "px";
+        outerEl.style.height = ringBaseSize + "px";
+        outerEl.style.marginLeft = (-ringBaseSize * 0.5) + "px";
+        outerEl.style.marginTop = (-ringBaseSize * 0.5) + "px";
+        outerEl.style.opacity = "0";
+        stage.append(outerEl);
+
+        // 3. Inner octagram & skull ring (rotates counter-clockwise)
+        var innerEl = document.createElement("img");
+        innerEl.className = "pale-promo-ring pale-promo-ring-inner";
+        innerEl.src = urls.inner;
+        innerEl.style.width = ringBaseSize + "px";
+        innerEl.style.height = ringBaseSize + "px";
+        innerEl.style.marginLeft = (-ringBaseSize * 0.5) + "px";
+        innerEl.style.marginTop = (-ringBaseSize * 0.5) + "px";
+        innerEl.style.opacity = "0";
+        stage.append(innerEl);
+
+        // 4. Optional T3 sacred third inner ring (rotates clockwise fast)
+        var coreEl = null;
+        if (isT3) {
+            coreEl = document.createElement("img");
+            coreEl.className = "pale-promo-ring pale-promo-ring-core";
+            coreEl.src = urls.outer;
+            coreEl.style.width = coreBaseSize + "px";
+            coreEl.style.height = coreBaseSize + "px";
+            coreEl.style.marginLeft = (-coreBaseSize * 0.5) + "px";
+            coreEl.style.marginTop = (-coreBaseSize * 0.5) + "px";
+            coreEl.style.opacity = "0";
+            stage.append(coreEl);
+        }
+
+        // 5. Portraits as real DOM <img> elements (bottom-anchored at anchorY)
+        function makePortraitImg(meta, initOpacity) {
+            var el = document.createElement("img");
+            el.className = "pale-promo-portrait";
+            el.src = meta.url;
+            var dw = Math.round(meta.w * mag);
+            var dh = Math.round(meta.h * mag);
+            el.style.width = dw + "px";
+            el.style.height = dh + "px";
+            el.style.left = Math.round(cx - dw * 0.5) + "px";
+            el.style.top = Math.round(anchorY - dh) + "px";
+            el.style.opacity = String(initOpacity);
+            return el;
+        }
+        var oldPortEl = makePortraitImg(oldMeta, 1);
+        var newPortEl = makePortraitImg(newMeta, 0);
+        stage.append(oldPortEl).append(newPortEl);
+
+        // 6. Pure source-over canvas for spiraling soul-fire particles, arcane arcs & shockwaves
         var canvas = document.createElement("canvas");
         canvas.className = "pale-promo-canvas";
         canvas.width = PROMO_STAGE_W;
         canvas.height = PROMO_STAGE_H;
         stage.append(canvas);
+
+        // 7. Climax radial flash bloom (DOM <img>, zero canvas gradients)
+        var flashEl = document.createElement("img");
+        flashEl.className = "pale-promo-flash";
+        flashEl.src = urls.glow;
+        flashEl.style.opacity = "0";
+        stage.append(flashEl);
 
         var header = $('<div class="pale-promo-header title-font-big"/>').text(cfg.unitName + "  ·  " + cfg.oldBg);
         stage.append(header);
@@ -386,12 +478,11 @@
         overlay.append(stage).append(skipHint);
         $("body").append(overlay);
 
-        // Trigger smooth fade-in on next frame
         setTimeout(function () {
             overlay.addClass("is-visible");
         }, 16);
 
-        var particles = promoCreateParticles(isT3 ? 66 : 38, cx, cy, isT3);
+        var particles = promoCreateParticles(isT3 ? 68 : 42, cx, cy, isT3);
         var ctx = canvas.getContext("2d");
         var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
 
@@ -401,13 +492,17 @@
             skipped: false,
             frames: 0,
             elapsedMs: 0,
-            oldW: oldCanvas.width,
-            oldH: oldCanvas.height,
-            newW: newCanvas.width,
-            newH: newCanvas.height,
-            sigilLoaded: !!sigilOuter,
-            sigilW: sigilImg ? sigilImg.naturalWidth : 0,
-            sigilH: sigilImg ? sigilImg.naturalHeight : 0,
+            oldW: oldMeta.w,
+            oldH: oldMeta.h,
+            newW: newMeta.w,
+            newH: newMeta.h,
+            sigilLoaded: !!(outerImg && innerImg),
+            outerLoaded: !!outerImg,
+            innerLoaded: !!innerImg,
+            glowLoaded: !!glowImg,
+            sigilW: outerImg ? outerImg.naturalWidth : 0,
+            sigilH: outerImg ? outerImg.naturalHeight : 0,
+            theme: pal.theme,
             tier: cfg.tier,
             family: cfg.family,
             branchKey: cfg.branchKey
@@ -423,7 +518,7 @@
             chargeCueSent: false,
             burstCueSent: false,
             revealShown: false,
-            rotAngle: 0,
+            rotDeg: 0,
             lastNow: Date.now()
         };
         this.mPalePromoState = state;
@@ -448,22 +543,6 @@
         };
         window.addEventListener("keydown", state.keyHandler, true);
 
-        function drawPortrait(baseC, whiteC, scale, whiteAlpha, jitterX, jitterY) {
-            var dw = baseC.width * mag * scale;
-            var dh = baseC.height * mag * scale;
-            var dx = cx - dw * 0.5 + (jitterX || 0);
-            var dy = anchorY - dh + (jitterY || 0);
-            if (whiteAlpha < 0.995) {
-                ctx.globalAlpha = 1.0;
-                ctx.drawImage(baseC, dx, dy, dw, dh);
-            }
-            if (whiteAlpha > 0.005) {
-                ctx.globalAlpha = Math.min(1.0, whiteAlpha);
-                ctx.drawImage(whiteC, dx, dy, dw, dh);
-                ctx.globalAlpha = 1.0;
-            }
-        }
-
         function tick() {
             if (self.mPalePromoState !== state) return;
             var now = Date.now();
@@ -472,172 +551,178 @@
             var t = now - state.wallStart;
             stats.frames++;
 
-            // Synchronized Squirrel SFX cues
-            if (!state.chargeCueSent && t >= 900) {
+            // Synchronized Squirrel SFX cues (5000ms ritual cadence)
+            if (!state.chargeCueSent && t >= 1350) {
                 state.chargeCueSent = true;
                 if (self.mSQHandle !== null) {
                     SQ.call(self.mSQHandle, "onPalePromoSound", cfg.family === "ghost" ? "charge_ghost" : "charge");
                 }
             }
-            if (!state.burstCueSent && t >= 1750) {
+            if (!state.burstCueSent && t >= 2950) {
                 state.burstCueSent = true;
                 if (self.mSQHandle !== null) {
                     SQ.call(self.mSQHandle, "onPalePromoSound", isT3 ? "burst_t3" : "burst_t2");
                 }
                 header.addClass("is-hidden");
             }
-            if (!state.revealShown && t >= 1980) {
+            if (!state.revealShown && t >= 3220) {
                 state.revealShown = true;
                 reveal.addClass("is-shown");
             }
 
-            // Compute rotation speed curve (accelerates during morph, calms after burst)
-            var spinSpeed = 0.65;
-            if (t >= 550 && t < 1750) {
-                var uSpin = (t - 550) / 1200;
-                spinSpeed = 0.65 + uSpin * uSpin * (isT3 ? 3.8 : 2.9);
-            } else if (t >= 1750 && t < 2300) {
-                var uCool = (t - 1750) / 550;
-                spinSpeed = 2.6 * (1 - uCool) + 0.38;
-            } else if (t >= 2300) {
-                spinSpeed = 0.38;
+            // Rotation speed curve (deg/s): smooth intro -> rapid ritual charge -> climax -> calm settle
+            var spinDegPerSec = 42;
+            if (t >= 900 && t < 2950) {
+                var uSpin = (t - 900) / 2050;
+                spinDegPerSec = 42 + uSpin * uSpin * (isT3 ? 265 : 215);
+            } else if (t >= 2950 && t < 3750) {
+                var uCool = (t - 2950) / 800;
+                spinDegPerSec = 175 * (1 - uCool) + 38;
+            } else if (t >= 3750) {
+                spinDegPerSec = 38;
             }
-            state.rotAngle += spinSpeed * dt;
+            state.rotDeg += spinDegPerSec * dt;
 
-            ctx.clearRect(0, 0, PROMO_STAGE_W, PROMO_STAGE_H);
-
-            // 1. Back radial energy aura
-            var auraIntensity = 0.28;
-            if (t < 550) {
-                auraIntensity = 0.28 * (t / 550);
-            } else if (t < 1750) {
-                auraIntensity = 0.28 + 0.42 * ((t - 550) / 1200);
-            } else if (t < 2150) {
-                auraIntensity = 0.85 - 0.35 * ((t - 1750) / 400);
+            // 1. Background radial glow aura
+            var auraA = 0.34;
+            var auraScale = 0.92;
+            if (t < 900) {
+                var uA0 = t / 900;
+                auraA = 0.38 * uA0;
+                auraScale = 0.72 + 0.24 * uA0;
+            } else if (t < 2950) {
+                var uA1 = (t - 900) / 2050;
+                auraA = 0.38 + 0.46 * uA1;
+                auraScale = 0.96 + 0.18 * uA1;
+            } else if (t < 3450) {
+                var uA2 = (t - 2950) / 500;
+                auraA = 0.96 - 0.38 * uA2;
+                auraScale = 1.24 - 0.20 * uA2;
             } else {
-                auraIntensity = 0.48 + 0.06 * Math.sin((t - 2150) * 0.006);
+                auraA = 0.56 + 0.08 * Math.sin((t - 3450) * 0.006);
+                auraScale = 1.04 + 0.03 * Math.sin((t - 3450) * 0.005);
             }
-            var auraR = isT3 ? 255 : 215;
-            var grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, auraR);
-            grad.addColorStop(0, "rgba(" + pal.rgb + "," + (auraIntensity * 0.85).toFixed(3) + ")");
-            grad.addColorStop(0.55, "rgba(" + pal.rgb + "," + (auraIntensity * 0.26).toFixed(3) + ")");
-            grad.addColorStop(1, "rgba(" + pal.rgb + ",0)");
-            ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            glowEl.style.opacity = auraA.toFixed(3);
+            promoSetTransform(glowEl, "scale(" + auraScale.toFixed(3) + ")");
 
-            // 2. Hand-painted rotating necromantic magic circle PNG
-            if (sigilOuter) {
-                var sigScale = 1.0;
-                var sigAlpha = 0.88;
-                if (t < 480) {
-                    var uIn = t / 480;
-                    var easeOut = 1 - Math.pow(1 - uIn, 3);
-                    sigScale = 0.62 + 0.38 * easeOut;
-                    sigAlpha = 0.88 * easeOut;
-                } else if (t >= 1750 && t < 2050) {
-                    var uKick = (t - 1750) / 300;
-                    sigScale = 1.0 + 0.14 * Math.sin(uKick * Math.PI);
-                    sigAlpha = 1.0;
-                } else if (t >= 2050) {
-                    sigScale = isT3 ? 1.06 : 1.0;
-                    sigAlpha = 0.78;
-                }
-                var outerDraw = (isT3 ? 458 : 408) * sigScale;
-                ctx.save();
-                ctx.translate(cx, cy);
-                ctx.rotate(state.rotAngle);
-                ctx.globalAlpha = sigAlpha;
-                ctx.drawImage(sigilOuter, -outerDraw * 0.5, -outerDraw * 0.5, outerDraw, outerDraw);
-                ctx.restore();
+            // 2. Dual counter-rotating magic circle rings (+ T3 third inner core ring)
+            var sigScale = 1.0;
+            var sigAlpha = 0.96;
+            if (t < 780) {
+                var uIn = t / 780;
+                var easeOut = 1 - Math.pow(1 - uIn, 3);
+                sigScale = 0.58 + 0.42 * easeOut;
+                sigAlpha = 0.96 * easeOut;
+            } else if (t >= 2950 && t < 3360) {
+                var uKick = (t - 2950) / 410;
+                sigScale = 1.0 + 0.16 * Math.sin(uKick * Math.PI);
+                sigAlpha = 1.0;
+            } else if (t >= 3360) {
+                sigScale = isT3 ? 1.06 : 1.02;
+                sigAlpha = 0.88;
+            }
+            outerEl.style.opacity = sigAlpha.toFixed(3);
+            promoSetTransform(outerEl, "rotate(" + state.rotDeg.toFixed(2) + "deg) scale(" + sigScale.toFixed(3) + ")");
 
-                // T3 grand dual counter-rotating inner rune ring
-                if (sigilInner) {
-                    var innerDraw = 312 * sigScale;
-                    ctx.save();
-                    ctx.translate(cx, cy);
-                    ctx.rotate(-state.rotAngle * 1.45);
-                    ctx.globalCompositeOperation = "lighter";
-                    ctx.globalAlpha = sigAlpha * 0.52;
-                    ctx.drawImage(sigilInner, -innerDraw * 0.5, -innerDraw * 0.5, innerDraw, innerDraw);
-                    ctx.restore();
-                }
+            var innerScale = sigScale * (t < 2950 ? (0.98 + 0.03 * Math.sin(t * 0.011)) : 1.0);
+            innerEl.style.opacity = Math.min(1.0, sigAlpha * 0.98).toFixed(3);
+            promoSetTransform(innerEl, "rotate(" + (-state.rotDeg * 1.38).toFixed(2) + "deg) scale(" + innerScale.toFixed(3) + ")");
+
+            if (coreEl) {
+                coreEl.style.opacity = (sigAlpha * 0.72).toFixed(3);
+                promoSetTransform(coreEl, "rotate(" + (state.rotDeg * 1.85).toFixed(2) + "deg) scale(" + (sigScale * 1.02).toFixed(3) + ")");
             }
 
-            // 3. T3 Climax vertical soul-fire pillar behind portrait
-            if (isT3 && t >= 1700 && t <= 2280) {
-                var uBeam = (t - 1700) / 580;
-                var beamAlpha = Math.sin(uBeam * Math.PI) * 0.72;
-                var beamW = 90 + 130 * Math.sin(uBeam * Math.PI);
-                var bGrad = ctx.createLinearGradient(cx - beamW, 0, cx + beamW, 0);
-                bGrad.addColorStop(0, "rgba(" + pal.rgb + ",0)");
-                bGrad.addColorStop(0.35, "rgba(" + pal.rgb + "," + (beamAlpha * 0.55).toFixed(3) + ")");
-                bGrad.addColorStop(0.5, "rgba(255,255,255," + beamAlpha.toFixed(3) + ")");
-                bGrad.addColorStop(0.65, "rgba(" + pal.rgb + "," + (beamAlpha * 0.55).toFixed(3) + ")");
-                bGrad.addColorStop(1, "rgba(" + pal.rgb + ",0)");
-                ctx.save();
-                ctx.globalCompositeOperation = "lighter";
-                ctx.fillStyle = bGrad;
-                ctx.fillRect(cx - beamW, 0, beamW * 2, PROMO_STAGE_H);
-                ctx.restore();
-            }
-
-            // 4. Portrait morph choreography (Old -> White Silhouette Oscillation -> Burst -> New)
-            if (t < 550) {
-                var pIn = Math.min(1, t / 300);
-                drawPortrait(oldCanvas, oldWhite, 0.94 + 0.06 * pIn, 0, 0, 0);
-            } else if (t < 850) {
-                var uRamp = (t - 550) / 300;
-                drawPortrait(oldCanvas, oldWhite, 1.0 + 0.03 * uRamp, uRamp, 0, 0);
-            } else if (t < 1750) {
-                // Accelerating Pokemon-style silhouette alternation!
-                var uMorph = (t - 850) / 900;
-                var phase = Math.PI * (3.5 * uMorph + 9.0 * uMorph * uMorph);
+            // 3. Portrait morph choreography (DOM <img> transforms, zero offscreen canvases)
+            if (t < 900) {
+                var pIn = Math.min(1, t / 500);
+                oldPortEl.style.opacity = "1";
+                newPortEl.style.opacity = "0";
+                promoSetTransform(oldPortEl, "scale(" + (0.92 + 0.06 * pIn).toFixed(3) + ")");
+            } else if (t < 1450) {
+                var uRamp = (t - 900) / 550;
+                oldPortEl.style.opacity = "1";
+                newPortEl.style.opacity = "0";
+                promoSetTransform(oldPortEl, "scale(" + (0.98 + 0.04 * uRamp).toFixed(3) + ")");
+            } else if (t < 2950) {
+                var uMorph = (t - 1450) / 1500;
+                var phase = Math.PI * (4.5 * uMorph + 13.0 * uMorph * uMorph);
                 var showNew = Math.sin(phase) < 0;
-                var pulse = 1.02 + 0.09 * uMorph + 0.03 * Math.abs(Math.cos(phase));
-                var shake = uMorph > 0.55 ? (uMorph - 0.55) * 4.5 : 0;
+                var pulse = 1.02 + 0.07 * uMorph + 0.025 * Math.abs(Math.cos(phase));
+                var shake = uMorph > 0.50 ? (uMorph - 0.50) * 5.0 : 0;
                 var jx = shake ? (Math.random() - 0.5) * shake : 0;
                 var jy = shake ? (Math.random() - 0.5) * shake : 0;
+                var tf = "translate(" + jx.toFixed(1) + "px," + jy.toFixed(1) + "px) scale(" + pulse.toFixed(3) + ")";
                 if (showNew) {
-                    drawPortrait(newCanvas, newWhite, pulse, 1.0, jx, jy);
+                    oldPortEl.style.opacity = "0.18";
+                    newPortEl.style.opacity = "1";
+                    promoSetTransform(newPortEl, tf);
                 } else {
-                    drawPortrait(oldCanvas, oldWhite, pulse, 1.0, jx, jy);
+                    oldPortEl.style.opacity = "1";
+                    newPortEl.style.opacity = "0.18";
+                    promoSetTransform(oldPortEl, tf);
                 }
-            } else if (t < 2120) {
-                var uReveal = (t - 1750) / 370;
-                var settle = 1.18 - 0.13 * (1 - Math.pow(1 - uReveal, 3));
-                var remWhite = Math.max(0, 1.0 - uReveal * 1.35);
-                drawPortrait(newCanvas, newWhite, settle, remWhite, 0, 0);
+            } else if (t < 3420) {
+                var uReveal = (t - 2950) / 470;
+                var settle = 1.12 - 0.10 * (1 - Math.pow(1 - uReveal, 3));
+                oldPortEl.style.opacity = "0";
+                newPortEl.style.opacity = "1";
+                promoSetTransform(newPortEl, "scale(" + settle.toFixed(3) + ")");
             } else {
-                var bob = Math.sin((t - 2120) * 0.005) * 2.5;
-                drawPortrait(newCanvas, newWhite, 1.05, 0, 0, bob);
+                var bob = Math.sin((t - 3420) * 0.005) * 2.5;
+                oldPortEl.style.opacity = "0";
+                newPortEl.style.opacity = "1";
+                promoSetTransform(newPortEl, "translate(0px," + bob.toFixed(2) + "px) scale(1.02)");
             }
 
-            // 5. Soul-fire particles (converging inward before 1750ms, exploding outward after 1750ms)
-            ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            // 4. Climax flash bloom (DOM <img>, peaks at 2950ms and fades over 540ms)
+            if (t >= 2920 && t <= 3460) {
+                var uF = (t - 2920) / 540;
+                var flashA = Math.pow(1 - uF, 1.75) * (isT3 ? 0.98 : 0.85);
+                var flashS = 0.72 + uF * (isT3 ? 0.58 : 0.45);
+                flashEl.style.opacity = flashA.toFixed(3);
+                promoSetTransform(flashEl, "scale(" + flashS.toFixed(3) + ")");
+            } else {
+                flashEl.style.opacity = "0";
+            }
+
+            // 5. Pure source-over canvas: arcane spinning arc segments, soul-fire particles & shockwaves
+            ctx.clearRect(0, 0, PROMO_STAGE_W, PROMO_STAGE_H);
+
+            // Thin rotating arcane dashed arcs echoing the dual circle motion
+            if (t < 4200) {
+                var arcFade = t < 500 ? (t / 500) : (t > 3350 ? Math.max(0, 1 - (t - 3350) / 850) : 1.0);
+                var radR = (isT3 ? 256 : 232) * sigScale;
+                var rotRad = state.rotDeg * Math.PI / 180;
+                ctx.strokeStyle = "rgba(" + pal.rgb + "," + (0.62 * arcFade).toFixed(3) + ")";
+                ctx.lineWidth = isT3 ? 2.6 : 2.0;
+                for (var aIdx = 0; aIdx < 4; ++aIdx) {
+                    var startA = rotRad * 1.15 + aIdx * (Math.PI * 0.5);
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, radR, startA, startA + 0.52);
+                    ctx.stroke();
+                }
+            }
+
+            // Soul-fire particles (solid source-over circles, zero gradients)
             for (var i = 0; i < particles.length; ++i) {
                 var p = particles[i];
                 var px, py, pAlpha, pSize;
-                if (t < 1750) {
-                    var prog = ((t / 1150) + p.phase) % 1.0;
-                    var speedBoost = t > 550 ? (1.0 + ((t - 550) / 1200) * 0.8) : 1.0;
+                if (t < 2950) {
+                    var prog = ((t / 1350) + p.phase) % 1.0;
+                    var speedBoost = t > 900 ? (1.0 + ((t - 900) / 2050) * 0.95) : 1.0;
                     var rDist = p.startDist * (1.0 - prog);
                     var ang = p.angle + p.spin * prog * 2.2 * speedBoost;
                     px = cx + Math.cos(ang) * rDist;
-                    py = cy + Math.sin(ang) * rDist * 0.88;
-                    pAlpha = Math.sin(prog * Math.PI) * (0.45 + 0.45 * (t / 1750));
-                    pSize = p.size * (0.55 + 0.65 * (1 - prog));
+                    py = cy + Math.sin(ang) * rDist * 0.90;
+                    pAlpha = Math.sin(prog * Math.PI) * (0.50 + 0.46 * (t / 2950));
+                    pSize = p.size * (0.58 + 0.68 * (1 - prog));
                 } else {
-                    var tb = (t - 1750) / 1000;
+                    var tb = (t - 2950) / 1450;
                     var drag = 1 - Math.exp(-tb * 2.4);
                     px = cx + Math.cos(p.burstAngle) * p.burstSpeed * drag + p.driftX * tb;
-                    py = cy + Math.sin(p.burstAngle) * p.burstSpeed * drag * 0.85 + p.driftY * tb;
-                    pAlpha = Math.max(0, 1.0 - tb * 0.82);
+                    py = cy + Math.sin(p.burstAngle) * p.burstSpeed * drag * 0.88 + p.driftY * tb;
+                    pAlpha = Math.max(0, 1.0 - tb * 0.85);
                     pSize = p.size * Math.max(0.35, 1.15 - tb * 0.55);
                 }
                 if (pAlpha > 0.02) {
@@ -649,49 +734,29 @@
                     ctx.fill();
                 }
             }
-            ctx.restore();
 
-            // 6. Climax shockwave ring(s) & full flash bloom (1750 - 2160ms)
-            if (t >= 1750 && t <= 2200) {
-                var uS = (t - 1750) / 450;
+            // Climax shockwave rings (2950 - 3560ms)
+            if (t >= 2950 && t <= 3560) {
+                var uS = (t - 2950) / 610;
                 var easeS = 1 - Math.pow(1 - uS, 3);
-                ctx.save();
-                ctx.globalCompositeOperation = "lighter";
-
-                // Primary expanding ring
-                var ringR = 24 + easeS * (isT3 ? 330 : 265);
-                var ringA = Math.max(0, (1 - uS) * 0.92);
+                var ringR = 28 + easeS * (isT3 ? 335 : 275);
+                var ringA = Math.max(0, (1 - uS) * 0.94);
                 ctx.strokeStyle = "rgba(" + pal.rgb + "," + ringA.toFixed(3) + ")";
-                ctx.lineWidth = Math.max(1.5, (1 - uS) * (isT3 ? 11 : 7));
+                ctx.lineWidth = Math.max(1.5, (1 - uS) * (isT3 ? 10 : 7));
                 ctx.beginPath();
                 ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
                 ctx.stroke();
 
-                // Secondary crisp white ring for T3
-                if (isT3 && uS > 0.08) {
-                    var uS2 = (uS - 0.08) / 0.92;
-                    var ringR2 = 16 + (1 - Math.pow(1 - uS2, 3)) * 255;
+                if (uS > 0.07) {
+                    var uS2 = (uS - 0.07) / 0.93;
+                    var ringR2 = 18 + (1 - Math.pow(1 - uS2, 3)) * (isT3 ? 260 : 210);
                     var ringA2 = Math.max(0, (1 - uS2) * 0.85);
                     ctx.strokeStyle = "rgba(255,255,255," + ringA2.toFixed(3) + ")";
-                    ctx.lineWidth = Math.max(1, (1 - uS2) * 5);
+                    ctx.lineWidth = Math.max(1.0, (1 - uS2) * (isT3 ? 5 : 3.5));
                     ctx.beginPath();
                     ctx.arc(cx, cy, ringR2, 0, Math.PI * 2);
                     ctx.stroke();
                 }
-
-                // Bright radial flash bloom right at climax peak
-                if (uS < 0.72) {
-                    var flashA = Math.pow(1 - uS / 0.72, 1.8) * (isT3 ? 0.95 : 0.78);
-                    var fGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, isT3 ? 340 : 270);
-                    fGrad.addColorStop(0, "rgba(255,255,255," + flashA.toFixed(3) + ")");
-                    fGrad.addColorStop(0.45, "rgba(" + pal.rgb + "," + (flashA * 0.55).toFixed(3) + ")");
-                    fGrad.addColorStop(1, "rgba(" + pal.rgb + ",0)");
-                    ctx.fillStyle = fGrad;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, isT3 ? 340 : 270, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-                ctx.restore();
             }
 
             if (t >= PROMO_DURATION_MS) {
