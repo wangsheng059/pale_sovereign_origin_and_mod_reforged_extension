@@ -332,8 +332,13 @@ S.tierPromote <- function( _bro, _branch )
     local oldHealth = _bro.getHitpointsPct();
     local oldImgPath = "";
     try { oldImgPath = _bro.getImagePath(); } catch (e) { oldImgPath = ""; }
-    local oldBgName = oldBackground.getName();
-    local oldFamily = oldBackground.m.PaleGhost ? "ghost" : (oldBackground.m.PaleRanged ? "ranged" : (oldBackground.m.PaleSkeleton ? "skeleton" : "zombie"));
+    local oldBgName = "";
+    try { oldBgName = oldBackground.getNameOnly(); } catch (e) { oldBgName = oldBackground.getName(); }
+    if (oldBgName == null || oldBgName == "")
+        oldBgName = oldBackground.getName();
+    local oldIsGhost = false;
+    try { oldIsGhost = oldBackground.m.PaleGhost == true; } catch (e) { oldIsGhost = false; }
+    local oldFamily = oldIsGhost ? "ghost" : (oldBackground.m.PaleRanged ? "ranged" : (oldBackground.m.PaleSkeleton ? "skeleton" : "zombie"));
     local next = this.TierBranches[_branch];
     local stash = ::World.Assets.getStash();
     local kit = null;
@@ -485,7 +490,7 @@ S.tierPromote <- function( _bro, _branch )
     if (!this.FreeTier)
     {
         this.removeMaterial("jade");
-        if (oldBackground.m.PaleGhost)
+        if (oldIsGhost)
             this.removeStashItem("misc.rf_geist_tear");
         else
             this.changeReserve(-this.tierReserveCost());

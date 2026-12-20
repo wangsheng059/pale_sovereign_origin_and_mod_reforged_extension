@@ -196,5 +196,5 @@ S.soulboundLore <- function( _bg )
     local camp = camps[this.getOrRollUndeadIndex(flags, "PaleSBLoreCamp", camps.len())];
     if (flags != null)
         flags.set("PaleLoreVer", this.UndeadLoreVersion);
-    return origin + form + "\n\n" + camp;
+    return origin + "\n\n" + form + "\n\n" + camp;
 };

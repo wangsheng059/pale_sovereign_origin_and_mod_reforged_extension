@@ -167,7 +167,7 @@ S.UndeadLore <- {
 ::include("pale_sovereign/undead_lore_soulbound");
 
 // Lore schema version: saves below this version (or with empty Description/RawDescription) are rebuilt on load.
-S.UndeadLoreVersion <- 5;
+S.UndeadLoreVersion <- 6;
 
 S.Tier3PhysicalBridges <- [
     "此后它褪去%mid%旧貌，",
@@ -335,8 +335,8 @@ S.undeadLore <- function( _bg )
     if (flags != null)
         flags.set("PaleLoreVer", this.UndeadLoreVersion);
     if (midForm != "")
-        return origin + midForm + "\n\n" + form + "\n\n" + camp;
-    return origin + form + "\n\n" + camp;
+        return origin + "\n\n" + midForm + "\n\n" + form + "\n\n" + camp;
+    return origin + "\n\n" + form + "\n\n" + camp;
 };
 
 // Vanilla character_background.buildDescription(_isFinal = true) skips onBuildDescription() and only expands

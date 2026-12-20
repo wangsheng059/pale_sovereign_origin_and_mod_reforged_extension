@@ -39,6 +39,19 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
     function getTooltip()
     {
         local ret = this.character_background.getTooltip();
+        if (this.m.PaleTier >= 2 && this.m.BackgroundDescription != null && this.m.BackgroundDescription != "")
+        {
+            local tierTag = this.m.PaleTier >= 3 ? "高阶形态" : "中阶形态";
+            local entry = {
+                id = 9,
+                type = "description",
+                text = "【" + tierTag + " · " + this.getNameOnly() + "】" + this.m.BackgroundDescription
+            };
+            if (ret.len() >= 1)
+                ret.insert(1, entry);
+            else
+                ret.push(entry);
+        }
         if (this.m.PaleGhost)
         {
             ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "常驻灵体亡灵。零薪水、零粮耗；无法装备身甲、头盔、盾牌与副手道具（可握单双手武器）；生命不会自愈，需用防腐尸骸修补。" });
