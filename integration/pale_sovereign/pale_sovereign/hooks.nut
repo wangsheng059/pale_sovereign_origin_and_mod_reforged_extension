@@ -116,6 +116,21 @@ local oldScale = ::BGP.NecroPet.applyScaling;
     oldScale(_entity);
     if (!S.isActive() || !S.isCoffin(item))
         return;
+    // Barrow Guard & Lich King consume fatigue normally instead of inheriting vanilla skeleton FatigueEffectMult = 0.0.
+    local petClass = "";
+    try { petClass = _entity.ClassName; } catch (e) {}
+    if (petClass == "bgp_pet_skeleton_light" || petClass == "bgp_pet_skeleton_medium" || S.isLich(item))
+    {
+        local bp = _entity.m.BaseProperties;
+        bp.FatigueEffectMult = 1.0;
+        if (bp.FatigueRecoveryRate < 15)
+            bp.FatigueRecoveryRate = 15;
+        if (bp.MovementFatigueCostMult <= 0.0)
+            bp.MovementFatigueCostMult = 1.0;
+        if (bp.FatigueReceivedPerHitMult <= 0.0)
+            bp.FatigueReceivedPerHitMult = 1.0;
+        _entity.getSkills().update();
+    }
     local chief = S.chief();
     if (chief == null || !::MSU.isEqual(S.mainPet(), item))
         return;
