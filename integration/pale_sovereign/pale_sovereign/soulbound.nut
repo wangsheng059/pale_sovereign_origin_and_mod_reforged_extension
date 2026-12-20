@@ -460,6 +460,8 @@ S.recruitSoulbound <- function( _index )
 
     bro.getSkills().update();
     bro.setHitpointsPct(1.0);
+    if ("markFollowerHPApplied" in this)
+        this.markFollowerHPApplied(bro);
     this.applyUndeadLook(bro);
     ::World.Assets.updateFormation(true);
     list.remove(_index);

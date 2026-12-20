@@ -88,6 +88,8 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
             ::PaleSovereign.ensureUndeadInjurySupport(this.getContainer().getActor());
         if ("syncScourgeUndeadEffects" in ::PaleSovereign)
             ::PaleSovereign.syncScourgeUndeadEffects(this.getContainer().getActor());
+        if (!this.getContainer().hasSkill("effects.pale_follower_buffs"))
+            this.getContainer().add(::new("scripts/skills/effects/pale_follower_buffs_effect"));
     }
 
     function onCombatStarted()
@@ -98,6 +100,8 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
             ::PaleSovereign.ensureUndeadInjurySupport(this.getContainer().getActor());
         if ("syncScourgeUndeadEffects" in ::PaleSovereign)
             ::PaleSovereign.syncScourgeUndeadEffects(this.getContainer().getActor());
+        if (!this.getContainer().hasSkill("effects.pale_follower_buffs"))
+            this.getContainer().add(::new("scripts/skills/effects/pale_follower_buffs_effect"));
     }
 
     function onUpdate( _properties )

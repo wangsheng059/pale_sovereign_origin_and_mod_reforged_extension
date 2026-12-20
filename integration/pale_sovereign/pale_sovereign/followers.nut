@@ -169,11 +169,85 @@ S.followerRank = function( _key )
 
 S.followerAwardXP = function( _key, _amount )
 {
+    _amount = ::Math.floor(_amount).tointeger();
     if (_amount <= 0)
         return;
     local follower = this.getFollowerObj(_key);
     if (follower != null)
         follower.addPaleXP(_amount);
+};
+
+S.followerHPBonusMask <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || !this.isActive())
+        return 0;
+    local mask = 0;
+    if (this.followerRank("embalmer") >= 1 && this.isZombieFamily(_bro))
+        mask = mask | 1;
+    if (this.followerRank("banshee") >= 1 && this.isGhostFamily(_bro))
+        mask = mask | 2;
+    return mask;
+};
+
+S.markFollowerHPApplied <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro))
+        return;
+    _bro.getFlags().set("PaleFollowerHPApplied", this.followerHPBonusMask(_bro));
+};
+
+S.syncFollowerBuffsOnBro <- function( _bro, _isPostLoad = false )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || !this.isActive())
+        return;
+    if (!this.isUndead(_bro) && !this.isSoulbound(_bro))
+        return;
+    local skills = _bro.getSkills();
+    if (skills == null || ("IsUpdating" in skills.m && skills.m.IsUpdating))
+        return;
+    local eff = skills.getSkillByID("effects.pale_follower_buffs");
+    if (eff == null)
+    {
+        eff = ::new(this.SkillDir + "effects/pale_follower_buffs_effect");
+        skills.add(eff);
+    }
+    if (this.Battle == null && !this.BlockWorldHealing)
+    {
+        eff.m.SuppressHPBonus = true;
+        skills.update();
+        local rawMax = _bro.getHitpointsMax();
+        eff.m.SuppressHPBonus = false;
+        skills.update();
+        local buffedMax = _bro.getHitpointsMax();
+        local newGain = ::Math.max(0, buffedMax - rawMax);
+
+        local flags = _bro.getFlags();
+        local prevMask = flags.has("PaleFollowerHPApplied") ? flags.getAsInt("PaleFollowerHPApplied") : 0;
+        local newMask = this.followerHPBonusMask(_bro);
+        local curHP = _bro.getHitpoints();
+        if (_isPostLoad && flags.has("PaleSavedHP"))
+            curHP = ::Math.min(buffedMax, ::Math.max(curHP, flags.getAsInt("PaleSavedHP")));
+        if ((newMask & ~prevMask) != 0 && newGain > 0)
+            curHP = ::Math.min(buffedMax, curHP + newGain);
+        else if (curHP > buffedMax)
+            curHP = buffedMax;
+        flags.set("PaleFollowerHPApplied", newMask);
+        if (curHP != _bro.getHitpoints())
+            _bro.setHitpoints(curHP);
+    }
+    else
+    {
+        skills.update();
+    }
+};
+
+S.syncAllFollowerBuffs <- function( _isPostLoad = false )
+{
+    if (!this.isActive() || !("getPlayerRoster" in ::World) || ::World.getPlayerRoster() == null)
+        return;
+    foreach (bro in ::World.getPlayerRoster().getAll())
+        if (bro != null && !::MSU.isNull(bro) && (this.isUndead(bro) || this.isSoulbound(bro)))
+            this.syncFollowerBuffsOnBro(bro, _isPostLoad);
 };
 
 S.followerEvaluate <- function( _follower )
@@ -335,7 +409,7 @@ S.followerVictory = function()
     if (this.Battle.Night)
         this.followerAwardXP("banshee", 1);
     if (this.Battle.FledEnemies >= 3)
-        this.followerAwardXP("banshee", ::Math.min(3, ::Math.floor(this.Battle.FledEnemies / 3)));
+        this.followerAwardXP("banshee", ::Math.min(3, (this.Battle.FledEnemies / 3).tointeger()));
 };
 
 S.followerWorldTick = function()
@@ -505,6 +579,14 @@ S.Mod.hook("scripts/retinue/retinue_manager", function(q)
         local follower = this.PH_getFollowerAtIndex(_slot);
         return follower != null && follower.getID().find("follower.pale_") == 0 ? [] : __original(_slot);
     };
+
+    q.setFollower = @(__original) function( _slot, _follower )
+    {
+        local ret = __original(_slot, _follower);
+        if (S.isActive() && "syncAllFollowerBuffs" in S)
+            S.syncAllFollowerBuffs(false);
+        return ret;
+    };
 });
 
 // 掘墓人首领：通过原版随从标准回调 onLocationDiscovered 即时加 +1 XP，并同步已发现计数避免每日重复计算
@@ -586,10 +668,12 @@ S.Mod.hook("scripts/skills/skill", function(q)
         local cost = __original();
         if (cost <= 0 || !this.m.IsWeaponSkill || this.m.Container == null)
             return cost;
-        if (S.Battle == null || S.followerRank("wight_captain") < 3)
+        if (!S.isActive() || S.followerRank("wight_captain") < 3)
             return cost;
         local actor = this.m.Container.getActor();
-        if (actor != null && !::MSU.isNull(actor) && actor.isPlayerControlled() && S.isSkeletonFamily(actor))
+        if (actor != null && !::MSU.isNull(actor)
+            && (actor.isPlayerControlled() || (!::Tactical.isActive() && (S.isUndead(actor) || S.isSoulbound(actor))))
+            && S.isSkeletonFamily(actor))
             return ::Math.max(0, cost - 2);
         return cost;
     };

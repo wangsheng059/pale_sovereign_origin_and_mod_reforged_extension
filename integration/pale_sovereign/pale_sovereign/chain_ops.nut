@@ -600,6 +600,8 @@ S.rebuildUndead <- function( _rec )
     this.restoreTierSkills(bro);
     this.applyUndeadLook(bro);
     skills.update();
+    if ("markFollowerHPApplied" in this)
+        this.markFollowerHPApplied(bro);
     ::World.Assets.updateFormation(true);
     return bro;
 };

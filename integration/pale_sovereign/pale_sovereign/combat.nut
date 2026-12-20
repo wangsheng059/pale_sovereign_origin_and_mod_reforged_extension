@@ -255,7 +255,7 @@ S.onVictory <- function( _loot )
         {
             this.set("TotalReserveHarvested", this.get("TotalReserveHarvested") + gathered);
             local embRem = this.get("EmbalmerHarvestRem") + gathered;
-            local embXP = ::Math.floor(embRem / 3);
+            local embXP = (embRem / 3).tointeger();
             this.set("EmbalmerHarvestRem", embRem % 3);
             if (embXP > 0)
                 this.followerAwardXP("embalmer", embXP);

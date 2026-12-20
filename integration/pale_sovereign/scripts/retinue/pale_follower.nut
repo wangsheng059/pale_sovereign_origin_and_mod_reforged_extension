@@ -85,11 +85,22 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
         this.setFlag("LVLSpent", this.m.LevelsSpent);
         this.setFlag("Age", this.m.Age);
         this.setFlag("Skills", this.m.Skills);
+        this.m.XP = ::Math.floor(this.m.XP).tointeger();
         this.setFlag("XP", this.m.XP);
     }
 
     function updateBasicInfo( _flags )
     {
+        foreach (suffix in ["XP", "LVL", "LVLSpent", "Age", "Skills"])
+        {
+            local k = this.getKeyName(suffix);
+            if (_flags.has(k))
+            {
+                local raw = _flags.get(k);
+                if (typeof raw == "float")
+                    _flags.set(k, ::Math.floor(raw + 0.0001).tointeger());
+            }
+        }
         this.ph_follower.updateBasicInfo(_flags);
         // Smooth one-time migration from legacy 3-level pale_follower (Rank 1/2/3 -> Level 1/3/6).
         local migKey = this.getKeyName("MigratedV18");
@@ -128,10 +139,11 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function addPaleXP( _amount )
     {
+        _amount = ::Math.floor(_amount).tointeger();
         if (_amount <= 0 || this.isMaxLevel())
             return;
         local oldRank = this.getPaleRank();
-        this.m.XP += _amount;
+        this.m.XP = ::Math.floor(this.m.XP).tointeger() + _amount;
         while (!this.isMaxLevel())
         {
             local needed = this.getXPForNextLevel();
@@ -144,7 +156,11 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
             this.m.XP = 0;
         this.syncRankFlags();
         if (this.getPaleRank() != oldRank)
+        {
             ::World.Assets.resetToDefaults();
+            if ("syncAllFollowerBuffs" in ::PaleSovereign)
+                ::PaleSovereign.syncAllFollowerBuffs(false);
+        }
         this.updateEffects();
     }
 

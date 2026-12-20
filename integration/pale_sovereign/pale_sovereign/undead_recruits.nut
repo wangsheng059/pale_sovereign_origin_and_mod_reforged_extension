@@ -1033,6 +1033,8 @@ S.createUndead <- function( _kind, _roster = null, _purify = true )
     this.applyUndeadLook(bro);
     bro.getSkills().update();
     bro.setHitpointsPct(1.0);
+    if ("markFollowerHPApplied" in this)
+        this.markFollowerHPApplied(bro);
     return bro;
 };
 
@@ -1088,6 +1090,8 @@ S.createGhost <- function( _purify = true )
     this.applyUndeadLook(bro);
     bro.getSkills().update();
     bro.setHitpointsPct(1.0);
+    if ("markFollowerHPApplied" in this)
+        this.markFollowerHPApplied(bro);
     return bro;
 };
 

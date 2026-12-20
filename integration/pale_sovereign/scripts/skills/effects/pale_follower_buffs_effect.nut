@@ -1,7 +1,8 @@
 // Dynamic combat status effect applying reworked Pale Sovereign retinue follower buffs to permanent undead & Soulbound.
 this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
     m = {
-        EmbalmerTempArmor = 0
+        EmbalmerTempArmor = 0,
+        SuppressHPBonus = false
     },
 
     function create()
@@ -16,7 +17,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         this.m.IsActive = false;
         this.m.IsStacking = false;
         this.m.IsSerialized = false;
-        this.m.IsRemovedAfterBattle = true;
+        this.m.IsRemovedAfterBattle = false;
     }
 
     function getActiveLines( _actor )
@@ -181,7 +182,8 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         local emb = S.followerRank("embalmer");
         if (emb > 0 && S.isZombieFamily(actor))
         {
-            _properties.HitpointsMult *= 1.10;
+            if (!this.m.SuppressHPBonus)
+                _properties.HitpointsMult *= 1.10;
             _properties.ThresholdToReceiveInjuryMult *= 1.10;
             if (emb >= 2)
             {
@@ -217,7 +219,8 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         local ban = S.followerRank("banshee");
         if (ban > 0 && S.isGhostFamily(actor))
         {
-            _properties.Hitpoints += 5;
+            if (!this.m.SuppressHPBonus)
+                _properties.Hitpoints += 5;
             _properties.MeleeDefense += 5;
             _properties.Bravery += 5;
             if (ban >= 2)

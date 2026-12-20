@@ -232,6 +232,8 @@ mod.hook("scripts/entity/tactical/player", function(q)
             S.set("OathNotice", 1);
             if ("syncAllScourgeUndeadEffects" in S)
                 S.syncAllScourgeUndeadEffects();
+            if ("syncAllFollowerBuffs" in S)
+                S.syncAllFollowerBuffs(false);
         }
         return ok;
     };
@@ -281,6 +283,15 @@ mod.hook("scripts/entity/tactical/player", function(q)
         if (!S.isUndead(this))
             return __original(_state);
         this.m.MoraleState = ::Const.MoraleState.Ignore;
+    };
+
+    q.onSerialize = @(__original) function( ... )
+    {
+        if (S.isActive() && (S.isUndead(this) || S.isSoulbound(this)))
+            this.getFlags().set("PaleSavedHP", this.getHitpoints());
+        local args = [this];
+        args.extend(vargv);
+        return __original.acall(args);
     };
 
     q.onDeserialize = @(__original) function( ... )
@@ -583,6 +594,8 @@ mod.hook("scripts/states/world_state", function(q)
                 S.ensureUndeadBaseAP();
             if ("syncAllScourgeUndeadEffects" in S)
                 S.syncAllScourgeUndeadEffects();
+            if ("syncAllFollowerBuffs" in S)
+                S.syncAllFollowerBuffs(true);
         }
         return ret;
     };

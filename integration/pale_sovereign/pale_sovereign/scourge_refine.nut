@@ -133,7 +133,10 @@ S.syncAllScourgeUndeadEffects <- function()
     foreach (bro in this.undead())
     {
         this.syncScourgeUndeadEffects(bro);
-        bro.getSkills().update();
+        if ("syncFollowerBuffsOnBro" in this)
+            this.syncFollowerBuffsOnBro(bro, false);
+        else
+            bro.getSkills().update();
     }
 };
 
