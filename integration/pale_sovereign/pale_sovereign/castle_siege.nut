@@ -39,30 +39,518 @@ S.castleAssailant <- function( _town )
 
 S.holyTroop <- function( _script, _fallback )
 {
-    local troop = clone ::Const.World.Spawn.Troops[_fallback];
-    troop.Script = _script;
+    local troops = ::Const.World.Spawn.Troops;
+    local key = (_fallback in troops) ? _fallback : "Footman";
+    if (_script.find("oathbringer") != null && ("Oathbringer" in troops))
+        key = "Oathbringer";
+    local troop = clone troops[key];
+    troop.Script <- _script;
+    troop.Variant <- 0;
     return troop;
+};
+
+S.forceEnemyTroopChampion <- function( _tr, _def, _isSouthern = false, _factionName = "" )
+{
+    if (_tr == null)
+        return;
+    local cost = ("Cost" in _tr) ? _tr.Cost : (("Cost" in _def) ? _def.Cost : 30);
+    _tr.Variant <- 1;
+    _tr.Strength <- ::Math.round(cost * 1.35);
+
+    local hasName = ("Name" in _tr) && typeof _tr.Name == "string" && _tr.Name != "";
+    if (!hasName)
+    {
+        local baseName = "";
+        if (_def != null && ("NameList" in _def) && _def.NameList != null && _def.NameList.len() > 0)
+        {
+            if (("Strings" in ::Const) && ("generateName" in ::Const.Strings))
+                baseName = ::Const.Strings.generateName(_def.NameList);
+            else
+                baseName = _def.NameList[::Math.rand(0, _def.NameList.len() - 1)];
+        }
+        if (baseName == "")
+        {
+            local fbNames = _isSouthern
+                ? ["哈立德", "塔里克", "卡西姆", "法鲁克", "萨利姆", "拉希德"]
+                : ["罗兰", "康拉德", "齐格弗里德", "乌尔里希", "戈弗雷", "海因里希"];
+            baseName = fbNames[::Math.rand(0, fbNames.len() - 1)];
+        }
+        local title = "";
+        if (_def != null && ("TitleList" in _def) && _def.TitleList != null && _def.TitleList.len() > 0)
+            title = _def.TitleList[::Math.rand(0, _def.TitleList.len() - 1)];
+        if (title == "")
+            title = _isSouthern ? "烈日先锋" : "讨伐统领";
+        _tr.Name <- baseName + " " + title;
+    }
+
+    if (_tr.Name.find("%") != null)
+    {
+        local fn = (_factionName != null && _factionName != "") ? _factionName : (_isSouthern ? "南方城邦" : "贵族领");
+        if ("buildTextFromTemplate" in ::getroottable())
+            _tr.Name <- ::buildTextFromTemplate(_tr.Name, [["factionname", fn]]);
+        local idx = _tr.Name.find("%factionname%");
+        if (idx != null)
+            _tr.Name <- _tr.Name.slice(0, idx) + fn + _tr.Name.slice(idx + 13);
+    }
+};
+
+// Approved A-Table wave counts & per-wave siege parameters:
+// Lv 1: 1 wave  (15-18 men, ~295-345 res, >=1 champ, 1 Witch Hunter, no top T4/T5 knight/marshal)
+// Lv 2: 2 waves (18-22 men, ~450->540 res, 1->2 champs, 1 WH + 1 Monk)
+// Lv 3: 2 waves (25-30 men, ~900->1130 res, 3->4 champs, 1 WH + 1 Monk + 1 Oathbringer)
+// Lv 4: 2 waves (31-36 men, ~1420->1950 res, 5->7 champs, 2 WH + 1 Monk + 2 Oathbringers)
+S.CastleSiegeWaveTable <- {
+    [1] = {
+        Waves = 1,
+        ExcludeTopElites = true,
+        WaveSpecs = [
+            { ResMin = 295, ResMax = 345, MinUnits = 15, MaxUnits = 18, MinChamps = 1 }
+        ],
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"]
+        ]
+    },
+    [2] = {
+        Waves = 2,
+        ExcludeTopElites = false,
+        WaveSpecs = [
+            { ResMin = 440, ResMax = 465, MinUnits = 18, MaxUnits = 20, MinChamps = 1 },
+            { ResMin = 525, ResMax = 555, MinUnits = 20, MaxUnits = 22, MinChamps = 2 }
+        ],
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer"]
+        ]
+    },
+    [3] = {
+        Waves = 2,
+        ExcludeTopElites = false,
+        WaveSpecs = [
+            { ResMin = 885,  ResMax = 925,  MinUnits = 25, MaxUnits = 28, MinChamps = 3 },
+            { ResMin = 1105, ResMax = 1155, MinUnits = 27, MaxUnits = 30, MinChamps = 4 }
+        ],
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    },
+    [4] = {
+        Waves = 2,
+        ExcludeTopElites = false,
+        WaveSpecs = [
+            { ResMin = 1390, ResMax = 1450, MinUnits = 31, MaxUnits = 34, MinChamps = 5 },
+            { ResMin = 1910, ResMax = 1990, MinUnits = 34, MaxUnits = 36, MinChamps = 7 }
+        ],
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    }
+};
+
+// Daily non-upgrade camp raids on completed Pale Castles scale by completed tier 1..4.
+S.CastleRaidTierTable <- {
+    [1] = { ResMin = 295,  ResMax = 345,  MinUnits = 15, MaxUnits = 18, ChampsMin = 1, ChampsMax = 1, ExcludeTopElites = true },
+    [2] = { ResMin = 460,  ResMax = 530,  MinUnits = 18, MaxUnits = 22, ChampsMin = 1, ChampsMax = 2, ExcludeTopElites = false },
+    [3] = { ResMin = 900,  ResMax = 1050, MinUnits = 24, MaxUnits = 28, ChampsMin = 3, ChampsMax = 3, ExcludeTopElites = false },
+    [4] = { ResMin = 1400, ResMax = 1650, MinUnits = 28, MaxUnits = 34, ChampsMin = 4, ChampsMax = 5, ExcludeTopElites = false }
+};
+
+S.TopEliteExcludedKeys <- {
+    RF_KnightAnointed = true,
+    RF_Marshal = true,
+    Knight = true,
+    RF_BanditBaron = true,
+    OrcWarlord = true,
+    BarbarianChosen = true,
+    RF_VampireLord = true,
+    RF_ZombieOrcWarlord = true,
+    Mortar = true
+};
+
+S.castleDesiredWaves <- function( _targetLevel, _rawBattleCount )
+{
+    if (_rawBattleCount <= 0)
+        return 0;
+    local lv = ::Math.max(1, ::Math.min(4, _targetLevel != null ? _targetLevel : 1));
+    local cfgWaves = this.CastleSiegeWaveTable[lv].Waves;
+    return ::Math.min(_rawBattleCount, cfgWaves);
 };
 
 S.castleTotalWaves <- function( _contract )
 {
     if (_contract == null)
-        return 3;
+        return 2;
     if (_contract.m.Flags.has("PaleTotalWaves"))
         return ::Math.max(0, _contract.m.Flags.getAsInt("PaleTotalWaves"));
-    local tierWaves = 3;
+    local rawWaves = 2;
     try
     {
         if (_contract.m.TargetLevel != null && (_contract.m.TargetLevel in ::Stronghold.BaseTiers))
-            tierWaves = ::Math.max(0, ::Stronghold.BaseTiers[_contract.m.TargetLevel].BattleCount);
+            rawWaves = ::Math.max(0, ::Stronghold.BaseTiers[_contract.m.TargetLevel].BattleCount);
     }
     catch (e) {}
+    local desired = this.castleDesiredWaves(_contract.m.TargetLevel, rawWaves);
     local held = ::Math.max(0, _contract.m.Flags.getAsInt("PaleWavesHeld"));
     local rem = ::Math.max(0, _contract.m.AttacksRemaining);
     local inferred = held + rem + (_contract.m.HasSpawnedUnit ? 1 : 0);
-    local total = inferred > 0 ? inferred : tierWaves;
+    local total = inferred > 0 ? inferred : desired;
     _contract.m.Flags.set("PaleTotalWaves", total);
     return total;
+};
+
+S.getTieredSiegeSpecs <- function( _factionType, _excludeTopElites = false )
+{
+    local FT = ::Const.FactionType;
+    local raw = [];
+    if (_factionType == FT.NobleHouse)
+    {
+        raw = _excludeTopElites ? [
+            { Key = "Greatsword", Max = 2 }, { Key = "RF_ManAtArms", Max = 2 },
+            { Key = "Sergeant", Max = 1 }, { Key = "StandardBearer", Max = 1 },
+            { Key = "RF_FootmanHeavy", Max = 5 }, { Key = "RF_BillmanHeavy", Max = 4 },
+            { Key = "RF_ArbalesterHeavy", Max = 3 }, { Key = "Footman", Max = 6 },
+            { Key = "Billman", Max = 5 }, { Key = "Arbalester", Max = 4 }
+        ] : [
+            { Key = "RF_KnightAnointed", Max = 4 }, { Key = "Knight", Max = 5 },
+            { Key = "RF_Marshal", Max = 2 }, { Key = "Greatsword", Max = 8 },
+            { Key = "RF_ManAtArms", Max = 8 }, { Key = "RF_FootmanHeavy", Max = 8 },
+            { Key = "RF_BillmanHeavy", Max = 7 }, { Key = "RF_ArbalesterHeavy", Max = 6 },
+            { Key = "Sergeant", Max = 2 }, { Key = "StandardBearer", Max = 1 }
+        ];
+    }
+    else if (_factionType == FT.OrientalCityState)
+    {
+        raw = _excludeTopElites ? [
+            { Key = "Officer", Max = 1 }, { Key = "Gladiator", Max = 1 },
+            { Key = "Assassin", Max = 1 }, { Key = "Gunner", Max = 2 },
+            { Key = "Conscript", Max = 10 }, { Key = "ConscriptPolearm", Max = 5 }
+        ] : [
+            { Key = "Gladiator", Max = 6 }, { Key = "Officer", Max = 5 },
+            { Key = "Assassin", Max = 6 }, { Key = "Gunner", Max = 5 },
+            { Key = "Mortar", Max = 2 }, { Key = "Conscript", Max = 10 }
+        ];
+    }
+    else
+    {
+        local faction = ::Stronghold.getHostileFaction();
+        if (faction != null && ("getEliteSiegeSpecs" in faction))
+            raw = faction.getEliteSiegeSpecs(_factionType);
+        else
+            raw = [
+                { Key = "RF_BanditBaron", Max = 2 }, { Key = "BanditLeader", Max = 3 },
+                { Key = "HedgeKnight", Max = 2 }, { Key = "RF_BanditHighwayman", Max = 6 },
+                { Key = "RF_BanditMarauder", Max = 8 }, { Key = "BanditRaider", Max = 10 }
+            ];
+        if (_excludeTopElites)
+            raw = raw.filter(@(_, sp) !(sp.Key in S.TopEliteExcludedKeys));
+    }
+    return raw;
+};
+
+S.getChampionFallbackKeys <- function( _factionType, _excludeTopElites = false )
+{
+    local FT = ::Const.FactionType;
+    local keys = ["BanditLeader", "HedgeKnight"];
+    if (_factionType == FT.NobleHouse)
+        keys = _excludeTopElites ? ["Greatsword", "RF_ManAtArms", "Footman"] : ["RF_KnightAnointed", "Knight", "Greatsword", "RF_ManAtArms"];
+    else if (_factionType == FT.OrientalCityState)
+        keys = _excludeTopElites ? ["Officer", "Gladiator"] : ["Gladiator", "Officer", "Assassin"];
+    else if (_factionType == FT.Barbarians)
+        keys = _excludeTopElites ? ["BarbarianChampion", "BarbarianMarauder"] : ["BarbarianChosen", "BarbarianChampion"];
+    else if (_factionType == FT.Orcs)
+        keys = _excludeTopElites ? ["OrcWarrior", "OrcBerserker"] : ["OrcWarlord", "OrcWarrior"];
+    else if (_factionType == FT.Goblins)
+        keys = ["GoblinOverseer", "GoblinShaman", "GoblinAmbusher"];
+    else if (_factionType == FT.OrientalBandits)
+        keys = _excludeTopElites ? ["NomadLeader", "DesertStalker"] : ["Executioner", "DesertDevil", "NomadLeader", "DesertStalker"];
+    else if (_factionType == FT.Zombies || _factionType == FT.Undead)
+        keys = _excludeTopElites ? ["ZombieKnight", "RF_ZombieHero"] : ["RF_VampireLord", "RF_ZombieHero", "ZombieKnight", "Vampire", "RF_Banshee"];
+    else if (_factionType == FT.Bandits)
+        keys = _excludeTopElites ? ["BanditLeader", "RF_BanditMarauder"] : ["RF_BanditBaron", "BanditLeader", "HedgeKnight"];
+    return keys;
+};
+
+S.spawnTieredSiegeParty <- function( _faction, _tile, _name, _template, _targetRes, _minUnits, _maxUnits, _minChamps, _factionType, _excludeTopElites = false, _holyList = null )
+{
+    local party = ::World.spawnEntity("scripts/entity/world/party", _tile.Coords);
+    party.setFaction(_faction.getID());
+    party.setName(_name);
+
+    local holyCount = (_holyList != null) ? _holyList.len() : 0;
+    local coreMin = ::Math.max(6, _minUnits - holyCount);
+    local coreMax = ::Math.max(coreMin, _maxUnits - holyCount);
+    local holyCostEst = holyCount * 32.0;
+    local coreTargetRes = ::Math.max(120.0, _targetRes.tofloat() - holyCostEst);
+
+    local figure = "";
+    local usedDynamic = false;
+    if (_template != null && ("DynamicSpawns" in ::getroottable()) && ::DynamicSpawns != null)
+    {
+        try
+        {
+            local eliteDyn = ::DynamicSpawns.Static.retrieveDynamicParty(_template, coreTargetRes, party);
+            if (eliteDyn != null)
+            {
+                eliteDyn.HardMax = coreMax;
+                eliteDyn.UpgradeChance = _excludeTopElites ? 60 : 100;
+                eliteDyn.spawn(coreTargetRes);
+                foreach (tr in eliteDyn.getTroops())
+                {
+                    for (local i = 0; i < tr.Num; ++i)
+                        ::Const.World.Common.addTroop(party, tr, false, 0);
+                }
+                figure = eliteDyn.getFigure();
+                try { party.m.MovementSpeedMult = eliteDyn.MovementSpeedMult; } catch (_e) {}
+                try { party.m.VisibilityMult = eliteDyn.VisibilityMult; } catch (_e) {}
+                try { party.m.VisionMult = eliteDyn.VisionMult; } catch (_e) {}
+                usedDynamic = true;
+            }
+        }
+        catch (e) { usedDynamic = false; }
+    }
+
+    if (!usedDynamic && _template != null)
+    {
+        local t = _faction.assignTroops(party, _template, coreTargetRes);
+        if (t != null && ("Body" in t))
+            figure = t.Body;
+    }
+
+    local T = ::Const.World.Spawn.Troops;
+    local specs = this.getTieredSiegeSpecs(_factionType, _excludeTopElites);
+    local pool = [];
+    foreach (sp in specs)
+    {
+        if ((sp.Key in T) && typeof T[sp.Key] == "table" && ("Script" in T[sp.Key]) && ("Cost" in T[sp.Key]))
+            pool.push({ Key = sp.Key, Def = T[sp.Key], Max = sp.Max });
+    }
+
+    // If _excludeTopElites is active, downgrade any top elites that DynamicSpawns rolled.
+    if (_excludeTopElites && pool.len() > 0 && party.m.Troops != null)
+    {
+        local excludedScripts = {};
+        foreach (ek, _ in this.TopEliteExcludedKeys)
+            if ((ek in T) && ("Script" in T[ek]))
+                excludedScripts[T[ek].Script] <- true;
+        for (local i = party.m.Troops.len() - 1; i >= 0; --i)
+        {
+            local tr = party.m.Troops[i];
+            if (("Script" in tr) && (tr.Script in excludedScripts))
+            {
+                party.m.Troops.remove(i);
+                ::Const.World.Common.addTroop(party, { Type = pool[0].Def }, false, 0);
+            }
+        }
+    }
+
+    // Pad up to coreMin.
+    if (pool.len() > 0 && party.m.Troops != null)
+    {
+        local guardPad = 0;
+        while (party.m.Troops.len() < coreMin && guardPad < 45)
+        {
+            ++guardPad;
+            local counts = {};
+            foreach (tr in party.m.Troops)
+                if ("Script" in tr)
+                    counts[tr.Script] <- ((tr.Script in counts) ? counts[tr.Script] : 0) + 1;
+            local cands = [];
+            foreach (it in pool)
+            {
+                local cur = (it.Def.Script in counts) ? counts[it.Def.Script] : 0;
+                if (cur < it.Max)
+                    cands.push(it.Def);
+            }
+            if (cands.len() == 0)
+                cands.push(pool[pool.len() - 1].Def);
+            ::Const.World.Common.addTroop(party, { Type = cands[::Math.rand(0, cands.len() - 1)] }, false, 0);
+        }
+    }
+
+    // Clamp down to coreMax.
+    if (party.m.Troops != null)
+    {
+        while (party.m.Troops.len() > coreMax)
+        {
+            local lowIdx = -1;
+            local lowCost = 99999;
+            for (local i = 0; i < party.m.Troops.len(); ++i)
+            {
+                local tr = party.m.Troops[i];
+                if (("Variant" in tr) && tr.Variant > 0)
+                    continue;
+                local c = ("Cost" in tr) ? tr.Cost : 0;
+                if (c < lowCost) { lowCost = c; lowIdx = i; }
+            }
+            if (lowIdx < 0)
+                break;
+            party.m.Troops.remove(lowIdx);
+        }
+    }
+
+    party.updateStrength();
+
+    // 1-for-1 upgrade lowest-cost units toward coreTargetRes without exceeding coreMax.
+    if (pool.len() > 0 && party.m.Troops != null)
+    {
+        local guardUp = 0;
+        while (party.m.Strength < coreTargetRes * 0.96 && guardUp < 45)
+        {
+            ++guardUp;
+            local lowIdx = -1;
+            local lowCost = 99999;
+            for (local i = 0; i < party.m.Troops.len(); ++i)
+            {
+                local tr = party.m.Troops[i];
+                if (("Variant" in tr) && tr.Variant > 0)
+                    continue;
+                local c = ("Cost" in tr) ? tr.Cost : 0;
+                if (c < lowCost) { lowCost = c; lowIdx = i; }
+            }
+            if (lowIdx < 0)
+                break;
+            local counts = {};
+            foreach (tr in party.m.Troops)
+                if ("Script" in tr)
+                    counts[tr.Script] <- ((tr.Script in counts) ? counts[tr.Script] : 0) + 1;
+            local cands = [];
+            foreach (it in pool)
+            {
+                if (it.Def.Cost <= lowCost)
+                    continue;
+                local cur = (it.Def.Script in counts) ? counts[it.Def.Script] : 0;
+                if (cur < it.Max)
+                    cands.push(it.Def);
+            }
+            if (cands.len() == 0)
+                break;
+            local pick = cands[::Math.rand(0, cands.len() - 1)];
+            party.m.Troops.remove(lowIdx);
+            ::Const.World.Common.addTroop(party, { Type = pick }, false, 0);
+            party.updateStrength();
+        }
+    }
+
+    // Guarantee at least _minChamps true Champions strictly in-place.
+    if (_minChamps > 0 && party.m.Troops != null)
+    {
+        local champCount = 0;
+        foreach (tr in party.m.Troops)
+            if (("Variant" in tr) && tr.Variant > 0)
+                ++champCount;
+
+        local eligibleByScript = {};
+        foreach (k, def in T)
+        {
+            if (_excludeTopElites && (k in this.TopEliteExcludedKeys))
+                continue;
+            if (typeof def == "table" && ("Script" in def) && ("Variant" in def) && def.Variant > 0)
+            {
+                if (!(def.Script in eligibleByScript) || def.Variant > eligibleByScript[def.Script].Variant)
+                    eligibleByScript[def.Script] <- def;
+            }
+        }
+
+        local isSouthern = _factionType == ::Const.FactionType.OrientalCityState || _factionType == ::Const.FactionType.OrientalBandits;
+        local factionName = ("getName" in _faction) ? _faction.getName() : "";
+
+        local guardC1 = 0;
+        while (champCount < _minChamps && guardC1 < 16)
+        {
+            ++guardC1;
+            local bestIdx = -1;
+            local bestCost = -1;
+            local bestDef = null;
+            for (local i = 0; i < party.m.Troops.len(); ++i)
+            {
+                local tr = party.m.Troops[i];
+                if (("Variant" in tr) && tr.Variant > 0)
+                    continue;
+                if (("Script" in tr) && (tr.Script in eligibleByScript))
+                {
+                    local c = ("Cost" in tr) ? tr.Cost : 0;
+                    if (c > bestCost) { bestCost = c; bestIdx = i; bestDef = eligibleByScript[tr.Script]; }
+                }
+            }
+            if (bestIdx < 0 || bestDef == null)
+                break;
+            party.m.Troops.remove(bestIdx);
+            local added = ::Const.World.Common.addTroop(party, { Type = bestDef }, false, 200);
+            local pushed = (added != null && typeof added == "table" && ("Script" in added))
+                ? added
+                : (party.m.Troops.len() > 0 ? party.m.Troops[party.m.Troops.len() - 1] : null);
+            if (pushed != null)
+            {
+                if (!("Variant" in pushed) || pushed.Variant <= 0 || !("Name" in pushed) || pushed.Name == "" || pushed.Name.find("%") != null)
+                    this.forceEnemyTroopChampion(pushed, bestDef, isSouthern, factionName);
+                if (("Variant" in pushed) && pushed.Variant > 0)
+                    ++champCount;
+            }
+        }
+
+        if (champCount < _minChamps)
+        {
+            local fbKeys = this.getChampionFallbackKeys(_factionType, _excludeTopElites);
+            local validFb = [];
+            foreach (nm in fbKeys)
+                if ((nm in T) && ("Variant" in T[nm]) && T[nm].Variant > 0)
+                    validFb.push(T[nm]);
+            if (validFb.len() > 0)
+            {
+                local guardC2 = 0;
+                while (champCount < _minChamps && guardC2 < 16)
+                {
+                    ++guardC2;
+                    local lowIdx = -1;
+                    local lowCost = 99999;
+                    for (local i = 0; i < party.m.Troops.len(); ++i)
+                    {
+                        local tr = party.m.Troops[i];
+                        if (("Variant" in tr) && tr.Variant > 0)
+                            continue;
+                        local c = ("Cost" in tr) ? tr.Cost : 0;
+                        if (c < lowCost) { lowCost = c; lowIdx = i; }
+                    }
+                    if (lowIdx >= 0)
+                        party.m.Troops.remove(lowIdx);
+                    local pickDef = validFb[(guardC2 - 1) % validFb.len()];
+                    local added = ::Const.World.Common.addTroop(party, { Type = pickDef }, false, 200);
+                    local pushed = (added != null && typeof added == "table" && ("Script" in added))
+                        ? added
+                        : (party.m.Troops.len() > 0 ? party.m.Troops[party.m.Troops.len() - 1] : null);
+                    if (pushed != null)
+                    {
+                        if (!("Variant" in pushed) || pushed.Variant <= 0 || !("Name" in pushed) || pushed.Name == "" || pushed.Name.find("%") != null)
+                            this.forceEnemyTroopChampion(pushed, pickDef, isSouthern, factionName);
+                        if (("Variant" in pushed) && pushed.Variant > 0)
+                            ++champCount;
+                    }
+                }
+            }
+        }
+    }
+
+    // Append Holy Inquisition specialists so final headcount lands inside [_minUnits, _maxUnits].
+    if (_holyList != null)
+    {
+        foreach (hs in _holyList)
+            ::Const.World.Common.addTroop(party, { Type = this.holyTroop(hs[0], hs[1]) }, false, 0);
+    }
+
+    party.getSprite("base").setBrush(_faction.m.Base);
+    if (figure != null && figure != "")
+        party.getSprite("body").setBrush(figure);
+    if (_faction.m.BannerPrefix != "")
+        party.getSprite("banner").setBrush(_faction.m.BannerPrefix + (_faction.m.Banner < 10 ? "0" + _faction.m.Banner : _faction.m.Banner));
+
+    party.updateStrength();
+    _faction.addUnit(party);
+    return party;
 };
 
 S.spawnCastleAttackers <- function( _contract )
@@ -77,46 +565,29 @@ S.spawnCastleAttackers <- function( _contract )
     local template = southern ? ::Const.World.Spawn.Southern : human ? ::Const.World.Spawn.Noble : ::Const.World.Spawn.BanditRaiders;
     if (source != null)
         faction.copyLooks(source.Faction);
+
+    local targetLv = ::Math.max(1, ::Math.min(4, _contract.m.TargetLevel != null ? _contract.m.TargetLevel : 1));
+    local tierCfg = this.CastleSiegeWaveTable[targetLv];
     local totalWaves = this.castleTotalWaves(_contract);
     local wave = ::Math.max(1, totalWaves - _contract.m.AttacksRemaining + 1);
-    local resources = (130 + (_contract.m.TargetLevel - 1) * 75 + (wave - 1) * 35) * _contract.getScaledDifficultyMult();
+    local wIdx = ::Math.min(tierCfg.WaveSpecs.len() - 1, wave - 1);
+    local wSpec = tierCfg.WaveSpecs[wIdx];
+
+    local diffMult = _contract.getScaledDifficultyMult();
+    local targetRes = ::Math.rand(wSpec.ResMin, wSpec.ResMax) * diffMult;
     local fType = source != null ? source.Faction.getType() : (human ? ::Const.FactionType.NobleHouse : ::Const.FactionType.Bandits);
-    local party = ("spawnCompactEliteSiegeParty" in faction)
-        ? faction.spawnCompactEliteSiegeParty(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources, fType, 2)
-        : faction.spawnEntity(origin, human ? "古堡讨伐军" : "强盗攻城队", false, template, resources);
-    if (human)
-    {
-        // Keep final headcount strictly within 20-30 by replacing up to 2 lowest-cost non-champion troops when near cap.
-        try
-        {
-            local troops = party.m.Troops;
-            while (troops != null && troops.len() > 28)
-            {
-                local lowIdx = -1;
-                local lowCost = 99999;
-                for (local i = 0; i < troops.len(); ++i)
-                {
-                    local tr = troops[i];
-                    if (("Variant" in tr) && tr.Variant > 0)
-                        continue;
-                    local c = ("Cost" in tr) ? tr.Cost : 0;
-                    if (c < lowCost)
-                    {
-                        lowCost = c;
-                        lowIdx = i;
-                    }
-                }
-                if (lowIdx < 0)
-                    break;
-                troops.remove(lowIdx);
-            }
-        }
-        catch (e) {}
-        ::Const.World.Common.addTroop(party, { Type = this.holyTroop("scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran") }, false);
-        ::Const.World.Common.addTroop(party, { Type = this.holyTroop("scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer") }, false);
-        party.updateStrength();
-    }
-    party.setDescription(human ? "猎巫人与随军僧侣带领的讨伐军。" : "企图夺取古堡的强盗。");
+    local holyList = human ? tierCfg.Holy : null;
+
+    local party = this.spawnTieredSiegeParty(
+        faction, origin, human ? "古堡讨伐军" : "强盗攻城队", template,
+        targetRes, wSpec.MinUnits, wSpec.MaxUnits, wSpec.MinChamps,
+        fType, tierCfg.ExcludeTopElites, holyList
+    );
+
+    local humanDesc = targetLv == 1
+        ? "猎巫人率领的先遣讨伐队。"
+        : (targetLv == 4 ? "猎巫人、执誓者与随军僧侣统率的圣火审判军团。" : "猎巫人与随军僧侣带领的讨伐军。");
+    party.setDescription(human ? humanDesc : "企图夺取古堡的强盗。");
     party.setMovementSpeed(70.0);
     party.setAttackableByAI(false);
     party.setVisibleInFogOfWar(true);
@@ -140,6 +611,46 @@ S.spawnCastleAttackers <- function( _contract )
     controller.addOrder(destroy);
     controller.addOrder(::new("scripts/ai/world/orders/despawn_order"));
 };
+
+// Scale daily non-upgrade Stronghold camp raids by Pale Castle completed tier 1..4.
+S.Mod.hook("scripts/factions/actions/stronghold_send_attacker_action", function(q)
+{
+    q.onExecute = @(__original) function( _faction )
+    {
+        local targetRef = this.m.TargetBase;
+        local castle = (targetRef != null && ("get" in targetRef)) ? targetRef.get() : targetRef;
+        if (!S.isActive() || !S.isCastle(castle))
+            return __original(_faction);
+
+        local tier = ("effectiveCastleTier" in S) ? S.effectiveCastleTier(castle) : ::Math.max(1, ::Math.min(4, castle.getSize()));
+        local rSpec = S.CastleRaidTierTable[tier];
+        local diffMult = this.getScaledDifficultyMult() * ::Stronghold.Misc.BaseRaidStrengthMultiplier;
+        local hostile = ::Stronghold.getHostileFaction();
+        local hasOrig = ("spawnCompactEliteSiegeParty" in hostile);
+        local origSpawn = hasOrig ? hostile.spawnCompactEliteSiegeParty : null;
+
+        hostile.spawnCompactEliteSiegeParty <- function( _tile, _name, _uniqueName, _template, _baseResources, _factionType = null, _minChampions = 2 )
+        {
+            local targetRes = ::Math.rand(rSpec.ResMin, rSpec.ResMax) * diffMult;
+            local minChamps = ::Math.rand(rSpec.ChampsMin, rSpec.ChampsMax);
+            return S.spawnTieredSiegeParty(this, _tile, _name, _template, targetRes, rSpec.MinUnits, rSpec.MaxUnits, minChamps, _factionType, rSpec.ExcludeTopElites, null);
+        };
+
+        try
+        {
+            local res = __original(_faction);
+            if (hasOrig)
+                hostile.spawnCompactEliteSiegeParty = origSpawn;
+            return res;
+        }
+        catch (e)
+        {
+            if (hasOrig)
+                hostile.spawnCompactEliteSiegeParty = origSpawn;
+            throw e;
+        }
+    };
+});
 
 S.castleDefenseLoot = function( _strategic, _count )
 {
@@ -225,7 +736,8 @@ S.Mod.hook("scripts/contracts/contracts/stronghold_defeat_assailant_contract", f
         local result = __original();
         if (S.isActive() && S.isCastle(this.m.Home))
         {
-            local totalWaves = ::Math.max(0, this.m.AttacksRemaining);
+            local rawWaves = ::Math.max(0, this.m.AttacksRemaining);
+            local totalWaves = S.castleDesiredWaves(this.m.TargetLevel, rawWaves);
             this.m.Flags.set("PaleCastle", true);
             this.m.Flags.set("PaleTotalWaves", totalWaves);
             this.m.Flags.set("PaleWavesHeld", 0);

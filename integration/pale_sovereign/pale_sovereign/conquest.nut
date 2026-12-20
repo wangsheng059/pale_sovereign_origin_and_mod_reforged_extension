@@ -357,6 +357,410 @@ S.conquestRecruitPanel <- function( _screen )
     this.recruitPoolPanel(_screen, town, this.recruitCost(), 0);
 };
 
+// Approved B-Table: Undead City / Ruled Town counter-siege scaling by garrison level 0..4.
+// Lv 0-1: 1.25x (Holy 1.5625x), MinRes 240, 14-18 men, >=1 Champ, no top T4/T5 Knights/Marshals/Mortars, Holy: 1 WH + 1 Oathbringer
+// Lv 2:   1.45x (Holy 1.8125x), MinRes 350, 18-22 men, >=2 Champs, Holy: 1 WH + 1 Monk + 1 Oathbringer
+// Lv 3:   1.70x (Holy 2.125x),  MinRes 480, 22-27 men, >=3 Champs, Holy: 1 WH + 1 Monk + 2 Oathbringers
+// Lv 4:   2.00x (Holy 2.50x),   MinRes 680, 26-32 men, >=4 Champs (Holy >=5 Champs), Holy: 2 WH + 1 Monk + 2 Oathbringers
+S.ConquestSiegeTable <- {
+    [0] = {
+        Mult = 1.25, MinRes = 240.0, MinUnits = 14, MaxUnits = 18, MinChamps = 1, HolyChamps = 1, ExcludeTopElites = true,
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    },
+    [1] = {
+        Mult = 1.25, MinRes = 240.0, MinUnits = 14, MaxUnits = 18, MinChamps = 1, HolyChamps = 1, ExcludeTopElites = true,
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    },
+    [2] = {
+        Mult = 1.45, MinRes = 350.0, MinUnits = 18, MaxUnits = 22, MinChamps = 2, HolyChamps = 2, ExcludeTopElites = false,
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    },
+    [3] = {
+        Mult = 1.70, MinRes = 480.0, MinUnits = 22, MaxUnits = 27, MinChamps = 3, HolyChamps = 3, ExcludeTopElites = false,
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    },
+    [4] = {
+        Mult = 2.00, MinRes = 680.0, MinUnits = 26, MaxUnits = 32, MinChamps = 4, HolyChamps = 5, ExcludeTopElites = false,
+        Holy = [
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_witch_hunter", "MilitiaVeteran"],
+            ["scripts/entity/tactical/humans/pale_siege_monk", "StandardBearer"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"],
+            ["scripts/entity/tactical/humans/oathbringer", "Knight"]
+        ]
+    }
+};
+
+S.ConquestExcludedEliteKeys <- {
+    RF_KnightAnointed = true,
+    RF_Marshal = true,
+    Knight = true,
+    Mortar = true
+};
+
+S.getConquestSiegeSpecs <- function( _isSouthern, _excludeTopElites )
+{
+    if ("getTieredSiegeSpecs" in this)
+    {
+        local ft = _isSouthern ? ::Const.FactionType.OrientalCityState : ::Const.FactionType.NobleHouse;
+        return this.getTieredSiegeSpecs(ft, _excludeTopElites);
+    }
+    if (_isSouthern)
+    {
+        return _excludeTopElites ? [
+            { Key = "Officer", Max = 1 }, { Key = "Gladiator", Max = 1 },
+            { Key = "Assassin", Max = 1 }, { Key = "Gunner", Max = 2 },
+            { Key = "Conscript", Max = 10 }, { Key = "ConscriptPolearm", Max = 5 }
+        ] : [
+            { Key = "Gladiator", Max = 6 }, { Key = "Officer", Max = 5 },
+            { Key = "Assassin", Max = 6 }, { Key = "Gunner", Max = 5 },
+            { Key = "Mortar", Max = 2 }, { Key = "Conscript", Max = 10 }
+        ];
+    }
+    return _excludeTopElites ? [
+        { Key = "Greatsword", Max = 2 }, { Key = "RF_ManAtArms", Max = 2 },
+        { Key = "Sergeant", Max = 1 }, { Key = "StandardBearer", Max = 1 },
+        { Key = "RF_FootmanHeavy", Max = 5 }, { Key = "RF_BillmanHeavy", Max = 4 },
+        { Key = "RF_ArbalesterHeavy", Max = 3 }, { Key = "Footman", Max = 6 },
+        { Key = "Billman", Max = 5 }, { Key = "Arbalester", Max = 4 }
+    ] : [
+        { Key = "RF_KnightAnointed", Max = 4 }, { Key = "Knight", Max = 5 },
+        { Key = "RF_Marshal", Max = 2 }, { Key = "Greatsword", Max = 8 },
+        { Key = "RF_ManAtArms", Max = 8 }, { Key = "RF_FootmanHeavy", Max = 8 },
+        { Key = "RF_BillmanHeavy", Max = 7 }, { Key = "RF_ArbalesterHeavy", Max = 6 },
+        { Key = "Sergeant", Max = 2 }, { Key = "StandardBearer", Max = 1 }
+    ];
+};
+
+S.makeConquestEnemyTroop <- function( _def )
+{
+    local tr = clone _def;
+    tr.Faction <- ::Const.Faction.Enemy;
+    tr.Variant <- 0;
+    tr.Name <- "";
+    if (!("Cost" in tr))
+        tr.Cost <- ("Strength" in tr) ? tr.Strength : 20;
+    if (!("Strength" in tr))
+        tr.Strength <- tr.Cost;
+    return tr;
+};
+
+S.makeConquestHolyTroop <- function( _script, _fallback )
+{
+    local tr = null;
+    if ("holyTroop" in this)
+        tr = this.holyTroop(_script, _fallback);
+    else
+    {
+        local troops = ::Const.World.Spawn.Troops;
+        local key = (_fallback in troops) ? _fallback : "Footman";
+        if (_script.find("oathbringer") != null && ("Oathbringer" in troops))
+            key = "Oathbringer";
+        tr = clone troops[key];
+        tr.Script <- _script;
+    }
+    tr.Faction <- ::Const.Faction.Enemy;
+    tr.Variant <- 0;
+    tr.Name <- "";
+    if (!("Cost" in tr))
+        tr.Cost <- 32;
+    if (!("Strength" in tr))
+        tr.Strength <- tr.Cost;
+    return tr;
+};
+
+S.promoteConquestTroopChampion <- function( _tr, _def, _isSouthern, _factionName )
+{
+    if ("forceEnemyTroopChampion" in this)
+    {
+        this.forceEnemyTroopChampion(_tr, _def, _isSouthern, _factionName);
+        _tr.Faction <- ::Const.Faction.Enemy;
+        return;
+    }
+    local cost = ("Cost" in _tr) ? _tr.Cost : (("Cost" in _def) ? _def.Cost : 30);
+    _tr.Faction <- ::Const.Faction.Enemy;
+    _tr.Variant <- 1;
+    _tr.Strength <- ::Math.round(cost * 1.35);
+    local fbNames = _isSouthern
+        ? ["哈立德", "塔里克", "卡西姆", "法鲁克", "萨利姆", "拉希德"]
+        : ["罗兰", "康拉德", "齐格弗里德", "乌尔里希", "戈弗雷", "海因里希"];
+    local baseName = fbNames[::Math.rand(0, fbNames.len() - 1)];
+    local title = (_def != null && ("TitleList" in _def) && _def.TitleList != null && _def.TitleList.len() > 0)
+        ? _def.TitleList[::Math.rand(0, _def.TitleList.len() - 1)]
+        : (_isSouthern ? "烈日先锋" : "讨伐统领");
+    _tr.Name <- baseName + " " + title;
+    local idx = _tr.Name.find("%factionname%");
+    if (idx != null)
+    {
+        local fn = (_factionName != null && _factionName != "") ? _factionName : (_isSouthern ? "南方城邦" : "贵族领");
+        _tr.Name <- _tr.Name.slice(0, idx) + fn + _tr.Name.slice(idx + 13);
+    }
+};
+
+S.shapeConquestSiegeEnemies <- function( _enemies, _town, _targetRes )
+{
+    local gLv = ::Math.max(0, ::Math.min(4, C.getGarrisonLevel(_town)));
+    local spec = this.ConquestSiegeTable[gLv];
+    local isHoly = _town.getFlags().get("PaleHolySiege") == true;
+    local siegeFaction = C.getSiegeFaction(_town);
+    local factionName = siegeFaction != null ? siegeFaction.getName() : "";
+    local isSouthern = ::isKindOf(_town, "city_state")
+        || (("isSouthern" in _town) && _town.isSouthern())
+        || (siegeFaction != null && siegeFaction.getType() == ::Const.FactionType.OrientalCityState);
+
+    local holyList = isHoly ? spec.Holy : null;
+    local holyCount = holyList != null ? holyList.len() : 0;
+    local coreMin = ::Math.max(4, spec.MinUnits - holyCount);
+    local coreMax = ::Math.max(coreMin, spec.MaxUnits - holyCount);
+    local coreTargetRes = ::Math.max(100.0, _targetRes.tofloat() - holyCount * 32.0);
+
+    local T = ::Const.World.Spawn.Troops;
+    local specs = this.getConquestSiegeSpecs(isSouthern, spec.ExcludeTopElites);
+    local pool = [];
+    foreach (sp in specs)
+    {
+        if ((sp.Key in T) && typeof T[sp.Key] == "table" && ("Script" in T[sp.Key]) && ("Cost" in T[sp.Key]))
+            pool.push({ Key = sp.Key, Def = T[sp.Key], Max = sp.Max });
+    }
+
+    local excludedScripts = {};
+    if (spec.ExcludeTopElites)
+    {
+        foreach (ek, _ in this.ConquestExcludedEliteKeys)
+            if ((ek in T) && ("Script" in T[ek]))
+                excludedScripts[T[ek].Script] <- true;
+    }
+
+    local list = [];
+    if (_enemies != null)
+    {
+        foreach (raw in _enemies)
+        {
+            if (raw == null || typeof raw != "table" || !("Script" in raw))
+                continue;
+            if (spec.ExcludeTopElites && (raw.Script in excludedScripts) && pool.len() > 0)
+            {
+                list.push(this.makeConquestEnemyTroop(pool[0].Def));
+                continue;
+            }
+            local tr = clone raw;
+            tr.Faction <- ::Const.Faction.Enemy;
+            if (!("Variant" in tr))
+                tr.Variant <- 0;
+            if (!("Cost" in tr))
+                tr.Cost <- ("Strength" in tr) ? tr.Strength : 20;
+            if (!("Strength" in tr))
+                tr.Strength <- tr.Cost;
+            if (!("Name" in tr) || typeof tr.Name != "string")
+                tr.Name <- "";
+            if (tr.Variant > 0 && tr.Name == "")
+                tr.Variant <- 0;
+            if (tr.Name.find("%factionname%") != null)
+            {
+                local fn = factionName != "" ? factionName : (isSouthern ? "南方城邦" : "贵族领");
+                local idx = tr.Name.find("%factionname%");
+                tr.Name <- tr.Name.slice(0, idx) + fn + tr.Name.slice(idx + 13);
+            }
+            list.push(tr);
+        }
+    }
+
+    // Pad up to coreMin.
+    if (pool.len() > 0)
+    {
+        local guardPad = 0;
+        while (list.len() < coreMin && guardPad < 45)
+        {
+            ++guardPad;
+            local counts = {};
+            foreach (tr in list)
+                counts[tr.Script] <- ((tr.Script in counts) ? counts[tr.Script] : 0) + 1;
+            local cands = [];
+            foreach (it in pool)
+            {
+                local cur = (it.Def.Script in counts) ? counts[it.Def.Script] : 0;
+                if (cur < it.Max)
+                    cands.push(it.Def);
+            }
+            if (cands.len() == 0)
+                cands.push(pool[pool.len() - 1].Def);
+            list.push(this.makeConquestEnemyTroop(cands[::Math.rand(0, cands.len() - 1)]));
+        }
+    }
+
+    // Clamp down to coreMax (prefer removing non-champions first).
+    while (list.len() > coreMax)
+    {
+        local lowIdx = -1;
+        local lowCost = 99999;
+        for (local i = 0; i < list.len(); ++i)
+        {
+            if (list[i].Variant > 0)
+                continue;
+            if (list[i].Cost < lowCost) { lowCost = list[i].Cost; lowIdx = i; }
+        }
+        if (lowIdx < 0)
+        {
+            for (local i = 0; i < list.len(); ++i)
+                if (list[i].Cost < lowCost) { lowCost = list[i].Cost; lowIdx = i; }
+        }
+        if (lowIdx < 0)
+            break;
+        list.remove(lowIdx);
+    }
+
+    // 1-for-1 elite upgrade toward coreTargetRes without inflating headcount.
+    if (pool.len() > 0 && list.len() > 0)
+    {
+        local calcStr = function( _arr )
+        {
+            local s = 0.0;
+            foreach (u in _arr)
+                s += u.Strength;
+            return s;
+        };
+        local guardUp = 0;
+        while (calcStr(list) < coreTargetRes * 0.96 && guardUp < 45)
+        {
+            ++guardUp;
+            local lowIdx = -1;
+            local lowCost = 99999;
+            for (local i = 0; i < list.len(); ++i)
+            {
+                if (list[i].Variant > 0)
+                    continue;
+                if (list[i].Cost < lowCost) { lowCost = list[i].Cost; lowIdx = i; }
+            }
+            if (lowIdx < 0)
+                break;
+            local counts = {};
+            foreach (tr in list)
+                counts[tr.Script] <- ((tr.Script in counts) ? counts[tr.Script] : 0) + 1;
+            local cands = [];
+            foreach (it in pool)
+            {
+                if (it.Def.Cost <= lowCost)
+                    continue;
+                local cur = (it.Def.Script in counts) ? counts[it.Def.Script] : 0;
+                if (cur < it.Max)
+                    cands.push(it.Def);
+            }
+            if (cands.len() == 0)
+                break;
+            local pick = cands[::Math.rand(0, cands.len() - 1)];
+            list[lowIdx] = this.makeConquestEnemyTroop(pick);
+        }
+    }
+
+    // Guarantee targetChamps true Champions strictly in-place.
+    local targetChamps = isHoly ? spec.HolyChamps : spec.MinChamps;
+    if (targetChamps > 0 && list.len() > 0)
+    {
+        local champCount = 0;
+        foreach (tr in list)
+            if (tr.Variant > 0)
+                ++champCount;
+
+        local eligibleByScript = {};
+        foreach (k, def in T)
+        {
+            if (spec.ExcludeTopElites && (k in this.ConquestExcludedEliteKeys))
+                continue;
+            if (typeof def == "table" && ("Script" in def) && ("Variant" in def) && def.Variant > 0)
+            {
+                if (!(def.Script in eligibleByScript) || def.Variant > eligibleByScript[def.Script].Variant)
+                    eligibleByScript[def.Script] <- def;
+            }
+        }
+
+        local guardC1 = 0;
+        while (champCount < targetChamps && guardC1 < 16)
+        {
+            ++guardC1;
+            local bestIdx = -1;
+            local bestCost = -1;
+            local bestDef = null;
+            for (local i = 0; i < list.len(); ++i)
+            {
+                if (list[i].Variant > 0)
+                    continue;
+                if (list[i].Script in eligibleByScript)
+                {
+                    if (list[i].Cost > bestCost)
+                    {
+                        bestCost = list[i].Cost;
+                        bestIdx = i;
+                        bestDef = eligibleByScript[list[i].Script];
+                    }
+                }
+            }
+            if (bestIdx < 0 || bestDef == null)
+                break;
+            this.promoteConquestTroopChampion(list[bestIdx], bestDef, isSouthern, factionName);
+            ++champCount;
+        }
+
+        if (champCount < targetChamps)
+        {
+            local fbKeys = isSouthern
+                ? (spec.ExcludeTopElites ? ["Officer", "Gladiator"] : ["Gladiator", "Officer", "Assassin"])
+                : (spec.ExcludeTopElites ? ["Greatsword", "RF_ManAtArms", "Footman"] : ["RF_KnightAnointed", "Knight", "Greatsword", "RF_ManAtArms"]);
+            local validFb = [];
+            foreach (nm in fbKeys)
+                if ((nm in T) && ("Variant" in T[nm]) && T[nm].Variant > 0)
+                    validFb.push(T[nm]);
+            if (validFb.len() > 0)
+            {
+                local guardC2 = 0;
+                while (champCount < targetChamps && guardC2 < 16 && list.len() > 0)
+                {
+                    ++guardC2;
+                    local lowIdx = -1;
+                    local lowCost = 99999;
+                    for (local i = 0; i < list.len(); ++i)
+                    {
+                        if (list[i].Variant > 0)
+                            continue;
+                        if (list[i].Cost < lowCost) { lowCost = list[i].Cost; lowIdx = i; }
+                    }
+                    local pickDef = validFb[(guardC2 - 1) % validFb.len()];
+                    local newTr = this.makeConquestEnemyTroop(pickDef);
+                    this.promoteConquestTroopChampion(newTr, pickDef, isSouthern, factionName);
+                    if (lowIdx >= 0)
+                        list[lowIdx] = newTr;
+                    else
+                        break;
+                    ++champCount;
+                }
+            }
+        }
+    }
+
+    // Append tiered Holy Inquisition specialists inside [spec.MinUnits, spec.MaxUnits].
+    if (holyList != null)
+    {
+        foreach (hs in holyList)
+            list.push(this.makeConquestHolyTroop(hs[0], hs[1]));
+    }
+
+    return list;
+};
+
 local startSiege = C.startSiege;
 C.startSiege = function( _town, _faction )
 {
@@ -365,13 +769,24 @@ C.startSiege = function( _town, _faction )
     flags.set("PaleHolySiege", holy);
     startSiege(_town, _faction);
     if (holy)
-        flags.set("ConquestLastResult", "城外燃起了圣火。猎巫人与执誓者率圣火讨伐军前来收复失地，兵力 +25%。");
+    {
+        local gLv = ::Math.max(0, ::Math.min(4, C.getGarrisonLevel(_town)));
+        local leaders = gLv >= 2 ? "猎巫人、随军僧侣与执誓者" : "猎巫人与执誓者";
+        flags.set("ConquestLastResult", "城外燃起了圣火。" + leaders + "率圣火讨伐军前来收复失地，兵力 +25%。");
+    }
 };
 
 local strength = C.getSiegeStrength;
 C.getSiegeStrength = function( _town )
 {
-    return strength(_town) * (_town.getFlags().get("PaleHolySiege") == true ? 1.25 : 1.0);
+    local raw = strength(_town);
+    if (S.conquestMode(_town) <= 0)
+        return raw;
+    local gLv = ::Math.max(0, ::Math.min(4, C.getGarrisonLevel(_town)));
+    local spec = S.ConquestSiegeTable[gLv];
+    local baseNoMult = raw / 1.3;
+    local scaled = ::Math.max(baseNoMult * spec.Mult, spec.MinRes);
+    return scaled * (_town.getFlags().get("PaleHolySiege") == true ? 1.25 : 1.0);
 };
 
 local repelled = C.onSiegeRepelled;
@@ -432,11 +847,7 @@ S.Mod.hook("scripts/states/world_state", function(q)
         {
             local town = S.ConquestDefense;
             local enemies = _properties.Entities.filter(@(_, entity) entity.Faction == ::Const.Faction.Enemy);
-            if (town.getFlags().get("PaleHolySiege") == true && enemies.len() > 1)
-            {
-                enemies[0].Script = "scripts/entity/tactical/humans/pale_witch_hunter";
-                enemies[1].Script = "scripts/entity/tactical/humans/oathbringer";
-            }
+            enemies = S.shapeConquestSiegeEnemies(enemies, town, C.getSiegeStrength(town));
             if ("appendConquestGarrisonToCombat" in S)
             {
                 local gProps = { Entities = [] };
