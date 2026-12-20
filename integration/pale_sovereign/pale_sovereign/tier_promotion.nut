@@ -95,6 +95,31 @@ S.grantVisage <- function( _actor, _tree )
 // 1.7.0 活人转化为中阶亡灵时免费升阶（不检查等级与材料、不扣材料）
 S.FreeTier <- false;
 S.SuppressPromoAnim <- false;
+S.PromoAnimSeq <- 0;
+S.PendingPromoLook <- null;
+
+S.commitPendingPromoLook <- function( _expectedToken = null )
+{
+    local p = this.PendingPromoLook;
+    if (p == null)
+        return "";
+    if (_expectedToken != null && _expectedToken > 0 && p.Token != _expectedToken)
+        return "";
+    this.PendingPromoLook = null;
+    local actor = (p.Bro != null && "isNull" in p.Bro) ? (p.Bro.isNull() ? null : p.Bro.get()) : p.Bro;
+    if (actor == null || !actor.isAlive())
+        return "";
+    this.applyUndeadLook(actor);
+    try { actor.setDirty(true); } catch (e) {}
+    try { actor.getSkills().update(); } catch (e) {}
+    if (p.OldHealth != null)
+    {
+        try { actor.setHitpointsPct(::Math.maxf(p.OldHealth, 1.0 / actor.getHitpointsMax())); } catch (e) {}
+    }
+    local newPath = "";
+    try { newPath = actor.getImagePath(); } catch (e) { newPath = ""; }
+    return newPath;
+};
 
 S.promoEscape <- function( _text )
 {
@@ -161,7 +186,7 @@ S.playPromotionSound <- function( _phaseKey )
     catch (e) {}
 };
 
-S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgName, _newBgName, _family, _branchKey, _tier, _oldLevel, _newLevel )
+S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgName, _newBgName, _family, _branchKey, _tier, _oldLevel, _newLevel, _token = 0 )
 {
     if (this.SuppressPromoAnim)
         return false;
@@ -181,7 +206,8 @@ S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgNa
             + "|" + this.promoEscape(_branchKey)
             + "|" + _tier
             + "|" + _oldLevel
-            + "|" + _newLevel;
+            + "|" + _newLevel
+            + "|" + _token;
         st.m.EventScreen.m.JSHandle.asyncCall("palePlayPromotionAnim", payload);
         this.playPromotionSound("start_" + _family);
         return true;
@@ -326,6 +352,8 @@ S.tierPromote <- function( _bro, _branch )
 {
     if (!this.tierCanPromote(_bro, _branch))
         return "升阶条件已改变。请回到账簿检查人选与材料。";
+    if (this.PendingPromoLook != null)
+        this.commitPendingPromoLook();
 
     local oldBackground = _bro.getBackground();
     local oldLevel = _bro.getLevel();
@@ -483,7 +511,9 @@ S.tierPromote <- function( _bro, _branch )
     this.restoreTierSkills(_bro);
     if ("ensureCaptiveChampion" in this)
         this.ensureCaptiveChampion(_bro);
-    this.applyUndeadLook(_bro);
+    local deferLook = !this.SuppressPromoAnim && !this.FreeTier;
+    if (!deferLook)
+        this.applyUndeadLook(_bro);
     skills.update();
     _bro.setHitpointsPct(::Math.maxf(oldHealth, 1.0 / _bro.getHitpointsMax()));
 
@@ -498,9 +528,34 @@ S.tierPromote <- function( _bro, _branch )
     }
     this.followerAwardXP("wight_captain", 2);
     ::World.State.updateTopbarAssets();
-    local newImgPath = "";
-    try { newImgPath = _bro.getImagePath(); } catch (e) { newImgPath = ""; }
-    this.triggerPromotionAnimation(oldImgPath, newImgPath, _bro.getName(), oldBgName, next.Name, oldFamily, _branch, next.Tier, oldLevel, level);
+    if (deferLook)
+    {
+        this.PromoAnimSeq += 1;
+        local animToken = this.PromoAnimSeq;
+        this.PendingPromoLook = {
+            Token = animToken,
+            Bro = ::WeakTableRef(_bro),
+            OldHealth = oldHealth
+        };
+        local started = this.triggerPromotionAnimation(oldImgPath, "", _bro.getName(), oldBgName, next.Name, oldFamily, _branch, next.Tier, oldLevel, level, animToken);
+        if (!started)
+        {
+            this.commitPendingPromoLook(animToken);
+        }
+        else
+        {
+            ::Time.scheduleEvent(::TimeUnit.Real, 650, function( _t )
+            {
+                ::PaleSovereign.commitPendingPromoLook(animToken);
+            }, null);
+        }
+    }
+    else
+    {
+        local newImgPath = "";
+        try { newImgPath = _bro.getImagePath(); } catch (e) { newImgPath = ""; }
+        this.triggerPromotionAnimation(oldImgPath, newImgPath, _bro.getName(), oldBgName, next.Name, oldFamily, _branch, next.Tier, oldLevel, level, 0);
+    }
     return "法阵里的碧火熄灭时，旧骨已重锻为新的形骸。" + _bro.getName() + " 拄着兵刃缓缓起身，眼窝里的魂火比从前更冷、也更沉。\n\n（"
         + _bro.getName() + " 已升阶为【" + next.Name + "】。等级 " + oldLevel + " → " + level
         + "，可重新分配 " + _bro.getLevelUps() + " 次属性增长与 " + _bro.getPerkPoints() + " 点特技" + retainedNote + "）";

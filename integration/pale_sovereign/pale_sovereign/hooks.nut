@@ -1186,6 +1186,17 @@ S.Mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
         }
         catch (e) {}
     };
+    q.onPalePromoCommitLook <- function( _token )
+    {
+        try
+        {
+            local tok = typeof _token == "integer" ? _token : _token.tointeger();
+            local newPath = ("commitPendingPromoLook" in S) ? S.commitPendingPromoLook(tok) : "";
+            if (typeof newPath == "string" && newPath.len() > 0 && this.m.JSHandle != null)
+                this.m.JSHandle.asyncCall("palePromoSupplyNewPath", tok + "|" + S.promoEscape(newPath));
+        }
+        catch (e) {}
+    };
 });
 
 // Fix Reforged 0.9.3 typo in rf_draugr_fane_location.onDropLootForPlayer ("jeweled_crown_item" missing "loot/" prefix)
