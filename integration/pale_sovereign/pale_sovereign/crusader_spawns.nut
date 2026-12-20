@@ -207,8 +207,7 @@ if ("DynamicSpawns" in ::getroottable())
         [1.8, "Unit.Pale.AuxSouthernPolearm"],
         [1.5, "Unit.Pale.AuxSouthernGunner"],
         [0.95, "Unit.Pale.AuxSouthernAssassin"],
-        [1.25, "Unit.Pale.AuxSouthernOfficer"],
-        [0.35, "Unit.RF.Mortar"]
+        [1.25, "Unit.Pale.AuxSouthernOfficer"]
     ])
     {
         if (hasDSUnit(entry[1]))

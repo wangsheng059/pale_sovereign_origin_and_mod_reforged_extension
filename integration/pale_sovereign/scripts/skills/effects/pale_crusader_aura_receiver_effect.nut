@@ -57,7 +57,7 @@ this.pale_crusader_aura_receiver_effect <- ::inherit("scripts/skills/skill", {
             return [
                 { id = 1, type = "title", text = "净世圣域庇护" },
                 { id = 2, type = "description", text = "受大审判官或红衣主教的净世圣域笼罩。" },
-                { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +28，近战防御 +9，远程防御 +9，受总伤害 −12%，失败士气 50% 重掷，对亡灵伤害 +15%" }
+                { id = 10, type = "text", icon = "ui/icons/bravery.png", text = "决心 +28，近战防御 +9，远程防御 +9，受总伤害 −5%，失败士气 50% 重掷，对亡灵伤害 +15%" }
             ];
         }
         return [
@@ -76,7 +76,7 @@ this.pale_crusader_aura_receiver_effect <- ::inherit("scripts/skills/skill", {
             _properties.Bravery += 28;
             _properties.MeleeDefense += 9;
             _properties.RangedDefense += 9;
-            _properties.DamageReceivedTotalMult *= 0.88;
+            _properties.DamageReceivedTotalMult *= 0.95;
             if (_properties.RerollMoraleChance < 50)
                 _properties.RerollMoraleChance = 50;
         }

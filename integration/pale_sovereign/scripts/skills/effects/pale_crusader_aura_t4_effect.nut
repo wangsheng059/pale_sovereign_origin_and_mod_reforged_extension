@@ -7,7 +7,7 @@ this.pale_crusader_aura_t4_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_crusader_aura_t4";
         this.m.Name = "净世圣域光环";
-        this.m.Description = "展开威严圣域，庇护范围内的圣教同盟：决心 +28、近战防御与远程防御各 +9、受到的总伤害 −12%、士气检定失败时 50% 重掷、对亡灵伤害 +15%。范围内敌方亡灵的不死再生、吸血与钢铁回甲效率 −35%。";
+        this.m.Description = "展开威严圣域，庇护范围内的圣教同盟：决心 +28、近战防御与远程防御各 +9、受到的总伤害 −5%、士气检定失败时 50% 重掷、对亡灵伤害 +15%。范围内敌方亡灵的不死再生、吸血与钢铁回甲效率 −35%。";
         this.m.Icon = "skills/pale_crusader_aura_t4.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;

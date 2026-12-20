@@ -27,7 +27,7 @@ S.battleBoon <- function( _actor, _properties )
         }
     }
 
-    if (!this.ambitionDone("pale_banner") || !this.isPaleUndeadActor(_actor))
+    if (!this.isPaleUndeadActor(_actor) || ::World.getPlayerRoster() == null)
         return;
     foreach (bearer in ::World.getPlayerRoster().getAll())
     {
@@ -36,6 +36,8 @@ S.battleBoon <- function( _actor, _properties )
         {
             _properties.MeleeSkill += 5;
             _properties.MeleeDefense += 5;
+            _properties.RangedSkill += 5;
+            _properties.RangedDefense += 5;
             break;
         }
     }
@@ -170,3 +172,71 @@ S.Mod.hook("scripts/states/world/asset_manager", function(q)
         return __original(_state);
     };
 });
+
+// Ensure weapon.pale_battle_standard provides the full Battle Standard Resolve aura to living allies
+// both with and without Pandora's Hobby installed.
+S.Mod.hook("scripts/skills/effects/battle_standard_effect", function(q)
+{
+    if (q.contains("PH_hasBanner"))
+    {
+        q.PH_hasBanner = @(__original) function( _ally )
+        {
+            return __original(_ally) || (_ally != null && !::MSU.isNull(_ally) && S.isPaleBannerBearer(_ally));
+        };
+    }
+
+    q.getBonus = @(__original) function( _properties )
+    {
+        local baseBonus = __original(_properties);
+        local actor = this.getContainer().getActor();
+        if (actor == null || ::MSU.isNull(actor) || !actor.isPlacedOnMap()
+            || (("State" in ::Tactical) && ::Tactical.State != null && ::Tactical.State.isBattleEnded()))
+            return baseBonus;
+
+        local myTile = actor.getTile();
+        local allies = ::Tactical.Entities.getInstancesOfFaction(actor.getFaction());
+        local bestBravery = 0;
+        local curBravery = _properties.Bravery * _properties.BraveryMult;
+
+        foreach (ally in allies)
+        {
+            if (ally == null || ::MSU.isNull(ally) || ally.getID() == actor.getID() || !ally.isPlacedOnMap())
+                continue;
+            if (ally.getTile().getDistanceTo(myTile) > 4)
+                continue;
+            local allyBravery = ally.getBravery();
+            if (curBravery >= allyBravery)
+                continue;
+            if (S.isPaleBannerBearer(ally) && allyBravery > bestBravery)
+                bestBravery = allyBravery;
+        }
+
+        if (bestBravery != 0)
+        {
+            local paleBonus = ::Math.min(bestBravery * 0.1, bestBravery - curBravery);
+            if (paleBonus > baseBonus)
+                return paleBonus;
+        }
+        return baseBonus;
+    };
+});
+
+// Recognize weapon.pale_battle_standard for Reforged's Inspiring Presence (+3 AP aura).
+if (::Hooks.hasMod("mod_reforged"))
+{
+    S.Mod.hook("scripts/skills/perks/perk_inspiring_presence", function(q)
+    {
+        if (!q.contains("isEnabled"))
+            return;
+        q.isEnabled = @(__original) function()
+        {
+            if (__original())
+                return true;
+            local container = this.getContainer();
+            if (container == null)
+                return false;
+            local actor = container.getActor();
+            return actor != null && !::MSU.isNull(actor) && S.isPaleBannerBearer(actor);
+        };
+    });
+}

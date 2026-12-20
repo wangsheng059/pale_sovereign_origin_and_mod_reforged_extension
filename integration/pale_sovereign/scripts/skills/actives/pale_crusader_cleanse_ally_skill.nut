@@ -1,5 +1,5 @@
 // T3 Battle Monk active: Blood-Cleansing Chant (净血圣咏).
-// 4 AP / 14 Fat / Range 1 / Cooldown 2 rounds: purifies self + 1 adjacent ally of bleed/poison/fly_swarm/daze/root (never Curse of Ages) + 2-turn Cleansed Zeal.
+// 4 AP / 14 Fat / Range 1 / Cooldown 2 rounds: purifies self + 1 adjacent ally of bleed/poison/fly_swarm/daze/root/fear (never Curse of Ages) + 2-turn Cleansed Zeal.
 this.pale_crusader_cleanse_ally_skill <- ::inherit("scripts/skills/skill", {
     m = {
         CooldownLeft = 0
@@ -8,7 +8,7 @@ this.pale_crusader_cleanse_ally_skill <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_crusader_cleanse_ally";
         this.m.Name = "净血圣咏";
-        this.m.Description = "与相邻同袍共诵苦修圣歌，同时净化自身与目标友军的中毒、流血、腐毒蝇群、茫然与定身，并使双方在 2 回合内决心 +17、受伤 −11%。";
+        this.m.Description = "与相邻同袍共诵苦修圣歌，同时净化自身与目标友军的中毒、流血、腐毒蝇群、茫然、定身与恐惧状态，并使双方在 2 回合内决心 +17、受到总伤害 −10% 且免疫恐惧效果。";
         this.m.Icon = "skills/pale_crusader_cleanse.png";
         this.m.IconDisabled = "skills/pale_crusader_cleanse_sw.png";
         this.m.Overlay = "pale_crusader_cleanse";
@@ -74,7 +74,11 @@ this.pale_crusader_cleanse_ally_skill <- ::inherit("scripts/skills/skill", {
             "effects.rf_dazed",
             "effects.rooted",
             "effects.net",
-            "effects.web"
+            "effects.web",
+            "effects.horrified",
+            "effects.rf_grieving_malaise",
+            "effects.pale_wail_shaken",
+            "effects.pale_daunted"
         ])
         {
             while (sk.hasSkill(id))

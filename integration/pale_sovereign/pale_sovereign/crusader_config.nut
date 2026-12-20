@@ -853,6 +853,13 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         }
     };
 
+    q.checkMorale = @(__original) function( _change, _difficulty, _type = ::Const.MoraleCheckType.Default, _showIconBeforeMoraleIcon = "", _noNewLine = false )
+    {
+        if (_change < 0 && _type == ::Const.MoraleCheckType.MentalAttack && this.getSkills().hasSkill("effects.pale_crusader_cleansed_zeal"))
+            return false;
+        return __original(_change, _difficulty, _type, _showIconBeforeMoraleIcon, _noNewLine);
+    };
+
     q.MV_checkMoraleOnDamageReceived = @(__original) function( _skill, _attacker, _hitInfo )
     {
         try
@@ -864,7 +871,70 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
             }
         }
         catch (e) {}
-        return __original(_skill, _attacker, _hitInfo);
+
+        // Cleansed Zeal fear immunity: neutralize attacker's Fearsome / ThreatOnHit morale penalty while keeping normal HP-loss morale checks.
+        local suppressThreat = false;
+        local savedThreat = 0;
+        local atkProps = null;
+        try
+        {
+            if (this.getSkills().hasSkill("effects.pale_crusader_cleansed_zeal")
+                && _attacker != null && !::MSU.isNull(_attacker) && _attacker.getID() != this.getID())
+            {
+                atkProps = _attacker.getCurrentProperties();
+                if (atkProps != null && atkProps.ThreatOnHit > 0)
+                {
+                    savedThreat = atkProps.ThreatOnHit;
+                    atkProps.ThreatOnHit = 0;
+                    suppressThreat = true;
+                }
+            }
+        }
+        catch (e2) {}
+
+        local ret = null;
+        try
+        {
+            ret = __original(_skill, _attacker, _hitInfo);
+        }
+        catch (e3)
+        {
+            if (suppressThreat && atkProps != null)
+                atkProps.ThreatOnHit = savedThreat;
+            throw e3;
+        }
+        if (suppressThreat && atkProps != null)
+            atkProps.ThreatOnHit = savedThreat;
+        return ret;
+    };
+});
+
+// Cleansed Zeal fear immunity: reject Horrified and wail-fear status effects while active.
+S.Mod.hook("scripts/skills/skill_container", function(q)
+{
+    q.add = @(__original) function( _skill, _order = 0 )
+    {
+        if (_skill != null && this.hasSkill("effects.pale_crusader_cleansed_zeal"))
+        {
+            local id = _skill.getID();
+            if (id == "effects.horrified" || id == "effects.rf_grieving_malaise"
+                || id == "effects.pale_wail_shaken" || id == "effects.pale_daunted")
+                return;
+        }
+        return __original(_skill, _order);
+    };
+});
+
+// Cleansed Zeal fear immunity: prevent Fearsome's 1-14 HP morale trigger.
+S.Mod.hook("scripts/skills/perks/perk_fearsome", function(q)
+{
+    if (!q.contains("onTargetHit"))
+        return;
+    q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+    {
+        if (_targetEntity != null && !::MSU.isNull(_targetEntity) && _targetEntity.getSkills().hasSkill("effects.pale_crusader_cleansed_zeal"))
+            return;
+        return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
     };
 });
 

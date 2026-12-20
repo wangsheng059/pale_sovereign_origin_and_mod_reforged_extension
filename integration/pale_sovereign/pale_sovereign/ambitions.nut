@@ -189,12 +189,45 @@ S.randomNamed <- function( _list )
     return _list.len() == 0 ? null : _list[::Math.rand(0, _list.len() - 1)];
 };
 
+// Check whether the company currently owns weapon.pale_battle_standard (equipped, in bag, in stash, or pending stash delivery).
+S.hasPaleBannerInCompany <- function()
+{
+    if (this.get("Reward.tools/pale_battle_standard") > 0)
+        return true;
+    local stash = ("Assets" in ::World) && ::World.Assets != null ? ::World.Assets.getStash() : null;
+    if (stash != null)
+    {
+        foreach (item in stash.getItems())
+            if (item != null && item.getID() == "weapon.pale_battle_standard")
+                return true;
+    }
+    local roster = ::World.getPlayerRoster();
+    if (roster != null)
+    {
+        foreach (bro in roster.getAll())
+        {
+            if (bro == null)
+                continue;
+            local items = bro.getItems();
+            if (items == null)
+                continue;
+            local mh = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+            if (mh != null && mh.getID() == "weapon.pale_battle_standard")
+                return true;
+            foreach (bagItem in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                if (bagItem != null && bagItem.getID() == "weapon.pale_battle_standard")
+                    return true;
+        }
+    }
+    return false;
+};
+
 // Pale Sovereign disables vanilla ambition.battle_standard in favor of ambition.ps_pale_banner,
-// so sync battle_standard's done state once pale_banner is complete to unlock vanilla downstream
-// ambitions (most notably ambition.make_nobles_aware for Noble House contracts).
+// so sync battle_standard's done state while the company possesses the Pale Battle Standard
+// to unlock vanilla downstream ambitions (most notably ambition.make_nobles_aware for Noble House contracts).
 S.syncVanillaBannerPrerequisite <- function()
 {
-    if (!this.isActive() || !this.ambitionDone("pale_banner"))
+    if (!this.isActive() || !this.ambitionDone("pale_banner") || !this.hasPaleBannerInCompany())
         return;
     if (!("Ambitions" in ::World) || ::World.Ambitions == null)
         return;
@@ -394,6 +427,45 @@ S.Mod.hook("scripts/ambitions/ambitions/battle_standard_ambition", function(q)
     };
 });
 
+// Vanilla asset_manager.checkAmbitionItems() only recognizes "weapon.player_banner" when
+// ambition.battle_standard is marked Done. Recognize "weapon.pale_battle_standard" as well so
+// living brothers do not repeatedly lose mood ("失去了战旗") after combat or stash/equipment changes.
+S.Mod.hook("scripts/states/world/asset_manager", function(q)
+{
+    q.checkAmbitionItems = @(__original) function()
+    {
+        if (!S.isActive())
+            return __original();
+        local std = null;
+        local temporarilyCleared = false;
+        try
+        {
+            if (("Ambitions" in ::World) && ::World.Ambitions != null)
+                std = ::World.Ambitions.getAmbition("ambition.battle_standard");
+            if (std != null && std.isDone() && S.hasPaleBannerInCompany())
+            {
+                std.setDone(false);
+                temporarilyCleared = true;
+            }
+        }
+        catch (e) {}
+        local ret = null;
+        try
+        {
+            ret = __original();
+        }
+        catch (e2)
+        {
+            if (temporarilyCleared && std != null)
+                try { std.setDone(true); } catch (e3) {}
+            throw e2;
+        }
+        if (temporarilyCleared && std != null)
+            try { std.setDone(true); } catch (e4) {}
+        return ret;
+    };
+});
+
 // Allow ambition.make_nobles_aware (unlocking Noble House contracts) in Pale Sovereign even though
 // vanilla battle_standard_ambition is disabled in favor of ambition.ps_pale_banner.
 S.Mod.hook("scripts/ambitions/ambitions/make_nobles_aware_ambition", function(q)
@@ -411,7 +483,7 @@ S.Mod.hook("scripts/ambitions/ambitions/make_nobles_aware_ambition", function(q)
             if (std != null && !std.isDone() && (S.ambitionDone("pale_banner") || ::World.Ambitions.getDone() >= 1))
             {
                 std.setDone(true);
-                tempSet = !S.ambitionDone("pale_banner");
+                tempSet = !S.ambitionDone("pale_banner") || !S.hasPaleBannerInCompany();
             }
         }
         catch (e) {}

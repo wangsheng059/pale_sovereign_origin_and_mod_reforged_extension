@@ -1193,6 +1193,22 @@ S.Mod.hook("scripts/entity/world/locations/rf_draugr_fane_location", function(q)
     };
 });
 
+// Guard actor.setDirty() against teardown windows (e.g. TacticalState::onDestroyUI) where
+// Tactical.TurnSequenceBar has already been cleared to null while actors are still placed on the map,
+// preventing an uncaught exception from skipping Tactical.clearScene() / Tactical.setVisible(false).
+S.Mod.hook("scripts/entity/tactical/actor", function(q)
+{
+    q.setDirty = @(__original) function( _value )
+    {
+        if (_value && this.isPlacedOnMap() && (!("TurnSequenceBar" in ::Tactical) || ::Tactical.TurnSequenceBar == null))
+        {
+            this.m.IsDirty = true;
+            return;
+        }
+        return __original(_value);
+    };
+});
+
 // Self-healing guard for asset_manager.getFormation(): automatically assigns valid 0..26 slots to any roster brother
 // left at PlaceInFormation == 255 (or colliding/out-of-bounds), preventing CharacterScreen click lockups and repairing old saves.
 S.Mod.hook("scripts/states/world/asset_manager", function(q)

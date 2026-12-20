@@ -1,4 +1,4 @@
-// T3 Battle Monk Cleanse Ally AI: cleanses self and adjacent ally when afflicted by bleed/poison/fly_swarm/daze/root.
+// T3 Battle Monk Cleanse Ally AI: cleanses self and adjacent ally when afflicted by bleed/poison/fly_swarm/daze/root/fear.
 this.ai_pale_crusader_cleanse <- ::inherit("scripts/ai/tactical/behavior", {
     m = {
         TargetTile = null,
@@ -17,7 +17,7 @@ this.ai_pale_crusader_cleanse <- ::inherit("scripts/ai/tactical/behavior", {
     {
         local sk = _a.getSkills();
         local n = 0;
-        foreach (id in ["effects.bleeding", "effects.spider_poison", "effects.goblin_poison", "effects.poison", "effects.bgp_fly_swarm", "effects.dazed", "effects.rf_dazed", "effects.rooted", "effects.net", "effects.web"])
+        foreach (id in ["effects.bleeding", "effects.spider_poison", "effects.goblin_poison", "effects.poison", "effects.bgp_fly_swarm", "effects.dazed", "effects.rf_dazed", "effects.rooted", "effects.net", "effects.web", "effects.horrified", "effects.rf_grieving_malaise", "effects.pale_wail_shaken", "effects.pale_daunted"])
         {
             if (sk.hasSkill(id))
                 ++n;
