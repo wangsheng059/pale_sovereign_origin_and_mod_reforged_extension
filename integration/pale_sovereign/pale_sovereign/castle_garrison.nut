@@ -202,13 +202,27 @@ S.settlementBiome <- function( _town )
 
 S.castleStashHasItem <- function( _castle, _itemID )
 {
-    if (_castle == null || ::MSU.isNull(_castle) || !("Stash" in _castle.m) || _castle.m.Stash == null)
+    if (_castle == null || ::MSU.isNull(_castle))
         return false;
     try
     {
-        foreach (item in _castle.m.Stash.getItems())
-            if (item != null && item.getID() == _itemID)
-                return true;
+        local stashes = [];
+        try { if (_castle.getStash() != null) stashes.push(_castle.getStash()); } catch (e1) {}
+        try
+        {
+            local wh = _castle.getWarehouse();
+            if (wh != null && ("getStash" in wh) && wh.getStash() != null && stashes.find(wh.getStash()) == null)
+                stashes.push(wh.getStash());
+        }
+        catch (e2) {}
+        try { if (_castle.m.Stash != null && stashes.find(_castle.m.Stash) == null) stashes.push(_castle.m.Stash); } catch (e3) {}
+
+        foreach (st in stashes)
+        {
+            foreach (item in st.getItems())
+                if (item != null && item.getID() == _itemID)
+                    return true;
+        }
     }
     catch (e) {}
     return false;
@@ -814,8 +828,7 @@ S.lockAllyLoot <- function( _entity )
         {
             if (item == null)
                 continue;
-            if ("IsDroppedAsLoot" in item.m)
-                item.m.IsDroppedAsLoot = false;
+            try { item.m.IsDroppedAsLoot = false; } catch (e1) {}
             item.isDroppedAsLoot <- @() false;
         }
     }
@@ -830,8 +843,7 @@ S.equipSafely <- function( _entity, _scriptPath )
         if (item != null)
         {
             _entity.getItems().equip(item);
-            if ("IsDroppedAsLoot" in item.m)
-                item.m.IsDroppedAsLoot = false;
+            try { item.m.IsDroppedAsLoot = false; } catch (e1) {}
             item.isDroppedAsLoot <- @() false;
         }
     }
@@ -866,13 +878,11 @@ S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false, _i
 
     local headVariant = ::Math.rand(8, 13);
     local headStr = format("%02d", headVariant);
-    if ("MummyHead" in _entity.m)
-        _entity.m.MummyHead = headStr;
+    try { _entity.m.MummyHead = headStr; } catch (e1) {}
 
     _entity.m.BodySprites = ["bust_skeleton_body_08", "bust_skeleton_body_08", "bust_skeleton_body_08"];
     _entity.m.HeadSprites = ["bust_skeleton_head_" + headStr, "bust_skeleton_head_" + headStr, "bust_skeleton_head_" + headStr];
-    if ("VampireBloodHeadSprites" in _entity.m)
-        _entity.m.VampireBloodHeadSprites = [["bust_base_undead"], ["bust_base_undead"], ["bust_base_undead"]];
+    try { _entity.m.VampireBloodHeadSprites = [["bust_base_undead"], ["bust_base_undead"], ["bust_base_undead"]]; } catch (e2) {}
 
     try
     {
@@ -988,8 +998,10 @@ S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false, _i
         miasma = ::new("scripts/skills/effects/mummy_miasma_aura_skill");
         skills.add(miasma);
     }
-    if (miasma != null && "DamageThreshold" in miasma.m)
-        miasma.m.DamageThreshold = _isPharaoh ? 180 : 150;
+    if (miasma != null)
+    {
+        try { miasma.m.DamageThreshold = _isPharaoh ? 180 : 150; } catch (e) {}
+    }
 
     local perkPaths = _isPharaoh
         ? ["battle_forged", "steel_brow", "colossus", "underdog", "fearsome", "uc_grave_cold"]
@@ -1086,8 +1098,10 @@ S.postSpawnPaleAllies <- function()
                 profile = "ash_ally";
         }
 
+        local isMini = false;
+        try { isMini = entity.isMiniboss(); } catch (e0) { try { isMini = entity.m.IsMiniboss == true; } catch (e1) {} }
         local isChamp = (wt != null && ((("PaleChampion" in wt) && wt.PaleChampion == true) || (("Variant" in wt) && wt.Variant > 0)))
-            || (("IsMiniboss" in entity.m) && entity.m.IsMiniboss == true);
+            || isMini;
         local wasFullHp = true;
         try { wasFullHp = entity.getHitpointsPct() >= 0.99; } catch (e) { wasFullHp = true; }
 
@@ -1784,15 +1798,36 @@ S.isCommandableCastleParty <- function( _party )
     return this.findPartyHomeCastle(_party) != null;
 };
 
+S.getPlayerStrongholdUnits <- function()
+{
+    if (!("Stronghold" in ::getroottable()))
+        return null;
+    local faction = ::Stronghold.getPlayerFaction();
+    if (faction == null)
+        return null;
+    try
+    {
+        if ("getUnits" in faction)
+            return faction.getUnits();
+    }
+    catch (e1) {}
+    try
+    {
+        return faction.m.Units;
+    }
+    catch (e2) {}
+    return null;
+};
+
 S.getActiveRetinueParties <- function()
 {
     local ret = [];
-    if (!this.isActive() || !("Stronghold" in ::getroottable()))
+    if (!this.isActive())
         return ret;
-    local faction = ::Stronghold.getPlayerFaction();
-    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+    local units = this.getPlayerStrongholdUnits();
+    if (units == null)
         return ret;
-    foreach (u in faction.m.Units)
+    foreach (u in units)
     {
         if (this.isPaleRetinueParty(u))
             ret.push(u);
@@ -1803,16 +1838,16 @@ S.getActiveRetinueParties <- function()
 S.getNearbyCommandableParties <- function( _maxDist = 2 )
 {
     local ret = [];
-    if (!this.isActive() || !("Stronghold" in ::getroottable()) || ::World.State == null)
+    if (!this.isActive() || ::World.State == null)
         return ret;
     local player = ::World.State.getPlayer();
     if (player == null || ::MSU.isNull(player))
         return ret;
-    local faction = ::Stronghold.getPlayerFaction();
-    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+    local units = this.getPlayerStrongholdUnits();
+    if (units == null)
         return ret;
     local pTile = player.getTile();
-    foreach (u in faction.m.Units)
+    foreach (u in units)
     {
         if (!this.isCommandableCastleParty(u))
             continue;
@@ -1928,12 +1963,12 @@ S.releasePatrolToCastle <- function( _party, _autoUnpaid = false )
 
 S.restoreFollowingPatrols <- function()
 {
-    if (!this.isActive() || !("Stronghold" in ::getroottable()))
+    if (!this.isActive())
         return;
-    local faction = ::Stronghold.getPlayerFaction();
-    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+    local units = this.getPlayerStrongholdUnits();
+    if (units == null)
         return;
-    foreach (u in faction.m.Units)
+    foreach (u in units)
     {
         if (u == null || ::MSU.isNull(u) || !u.isAlive())
             continue;
@@ -1952,14 +1987,14 @@ S.restoreFollowingPatrols <- function()
 
 S.upkeepFollowingPatrols <- function()
 {
-    if (!this.isActive() || !("Stronghold" in ::getroottable()))
+    if (!this.isActive())
         return;
     this.restoreFollowingPatrols();
-    local faction = ::Stronghold.getPlayerFaction();
-    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+    local units = this.getPlayerStrongholdUnits();
+    if (units == null)
         return;
     local today = ::World.getTime().Days;
-    local list = clone faction.m.Units;
+    local list = clone units;
     foreach (u in list)
     {
         if (u == null || ::MSU.isNull(u) || !u.isAlive())
