@@ -47,10 +47,10 @@ S.registerPaleAllyTroops <- function()
     if (!("PaleMummyGuard" in troops))
     {
         local mg = clone troops.Vampire;
-        mg.Script = "scripts/entity/tactical/enemies/black_pyramid_mummy";
-        mg.Variant = 0;
-        mg.Strength = 42;
-        mg.Cost = 42;
+        mg.Script <- "scripts/entity/tactical/enemies/black_pyramid_mummy";
+        mg.Variant <- 0;
+        mg.Strength <- 42;
+        mg.Cost <- 42;
         mg.NameList <- ("AncientDeadNames" in ::Const.Strings) ? ::Const.Strings.AncientDeadNames : ["古墓卫士"];
         mg.TitleList <- this.MummyGuardTitles;
         troops.PaleMummyGuard <- mg;
@@ -59,10 +59,10 @@ S.registerPaleAllyTroops <- function()
     if (!("PalePharaohMummy" in troops))
     {
         local pm = clone troops.Vampire;
-        pm.Script = "scripts/entity/tactical/enemies/black_pyramid_mummy";
-        pm.Variant = 0;
-        pm.Strength = 65;
-        pm.Cost = 65;
+        pm.Script <- "scripts/entity/tactical/enemies/black_pyramid_mummy";
+        pm.Variant <- 0;
+        pm.Strength <- 65;
+        pm.Cost <- 65;
         pm.NameList <- ("AncientDeadNames" in ::Const.Strings) ? ::Const.Strings.AncientDeadNames : ["法老统领"];
         pm.TitleList <- this.PharaohMummyTitles;
         troops.PalePharaohMummy <- pm;
@@ -531,9 +531,9 @@ S.makeUndeadTroop <- function( _unitKey, _tierCost, _relicBuff = false )
         src = clone troops[fbKey];
     }
 
-    src.Variant = 0;
-    src.Cost = _tierCost;
-    src.Strength = _tierCost;
+    src.Variant <- 0;
+    src.Cost <- _tierCost;
+    src.Strength <- _tierCost;
     src.PaleAlly <- true;
     if (customProfile != "")
         src.PaleProfile <- customProfile;
@@ -900,10 +900,12 @@ S.postSpawnPaleAllies <- function()
     try { strategic = ::Tactical.State.getStrategicProperties(); } catch (e) {}
     local isDefenseCombat = strategic != null && (strategic.CombatID == "Stronghold" || strategic.CombatID == "ConquestSiege");
 
-    local actors = ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals);
+    local actors = ::Tactical.Entities.getAllInstancesAsArray();
     foreach (entity in actors)
     {
         if (entity == null || ::MSU.isNull(entity) || !entity.isAlive())
+            continue;
+        if (!entity.isAlliedWithPlayer())
             continue;
         if (this.isPlayerRosterMember(entity) || this.isTrackedBattlePet(entity))
             continue;
@@ -1285,6 +1287,17 @@ S.Mod.hook("scripts/factions/actions/stronghold_send_caravan_action", function(q
 // Touchpoint 3b & 4b: Gift mission caravan & following mercenaries (stronghold_screen_misc_module).
 S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module", function(q)
 {
+    q.getMercenariesUIData = @(__original) function()
+    {
+        local ret = __original();
+        if (S.isActive() && S.isCastle(this.getTown()) && ret != null && ("Requirements" in ret))
+        {
+            if (S.getActiveRetinueParties().len() >= 1)
+                ret.Requirements.NoMercenaries = false;
+        }
+        return ret;
+    };
+
     q.onSendGift = @(__original) function( _target )
     {
         local castle = this.getTown();
@@ -1317,6 +1330,11 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_misc_module"
     q.onHireMercenaries = @(__original) function()
     {
         local castle = this.getTown();
+        if (S.isActive() && S.isCastle(castle) && S.getActiveRetinueParties().len() >= 1)
+        {
+            this.updateData(["Assets", "MiscModule"]);
+            return;
+        }
         local playerFaction = ::Stronghold.getPlayerFaction();
         local preUnits = [];
         if (S.isActive() && S.isCastle(castle) && playerFaction != null)
@@ -1470,6 +1488,619 @@ S.Mod.hook("scripts/states/world_state", function(q)
     {
         S.settleMausoleumPets();
         return __original();
+    };
+
+    q.onUpdate = @(__original) function()
+    {
+        __original();
+        if (S.isActive())
+            S.flushPendingConquestEvent();
+    };
+
+    q.onDeserialize = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        if (S.isActive())
+            S.restoreFollowingPatrols();
+        return ret;
+    };
+});
+
+// ---------------------------------------------------------------------------
+// World-map Patrol Requisition & Dismissal (Ctrl+K), 1-Retinue Cap, Daily
+// Upkeep (1 Preserved Corpse + 300 Crowns/day), and Hover Tooltip Hints
+// ---------------------------------------------------------------------------
+
+S.PatrolDailyCorpseCost <- 1;
+S.PatrolDailyMoneyCost <- 300;
+S.PatrolCommandRadius <- 2;
+S.PendingConquestTown <- null;
+S.PendingConquestUntil <- 0;
+
+S.findPartyHomeCastle <- function( _party )
+{
+    if (_party == null || ::MSU.isNull(_party))
+        return null;
+    local baseID = _party.getFlags().get(::Stronghold.Flags.BaseID);
+    if (typeof baseID == "integer" && baseID > 0)
+    {
+        local c = ::World.getEntityByID(baseID);
+        if (this.isCastle(c) && c.isAlive())
+            return c;
+    }
+    local list = this.castles();
+    if (list.len() == 0)
+        return null;
+    local best = list[0];
+    try
+    {
+        local pt = _party.getTile();
+        local bestDist = best.getTile().getDistanceTo(pt);
+        foreach (c in list)
+        {
+            local d = c.getTile().getDistanceTo(pt);
+            if (d < bestDist)
+            {
+                best = c;
+                bestDist = d;
+            }
+        }
+    }
+    catch (e) {}
+    return best;
+};
+
+S.isPaleRetinueParty <- function( _party )
+{
+    if (_party == null || ::MSU.isNull(_party) || !_party.isAlive())
+        return false;
+    local flags = _party.getFlags();
+    if (flags.get("PalePatrolFollowing") == true)
+        return true;
+    if (flags.get("Stronghold_Mercenaries") == true)
+    {
+        if (flags.get("PaleUndeadParty") == true)
+            return true;
+        return this.findPartyHomeCastle(_party) != null;
+    }
+    return false;
+};
+
+S.isCommandableCastleParty <- function( _party )
+{
+    if (_party == null || ::MSU.isNull(_party) || !_party.isAlive())
+        return false;
+    local flags = _party.getFlags();
+    if (flags.get("IsCaravan") == true || flags.get("Stronghold_Caravan") == true || flags.get(::Stronghold.Flags.StrongholdGuards) == true)
+        return false;
+    if (flags.get("Stronghold_Patrol") != true && flags.get("PalePatrolFollowing") != true && flags.get("Stronghold_Mercenaries") != true)
+        return false;
+    if (flags.get("PaleUndeadParty") == true)
+        return true;
+    return this.findPartyHomeCastle(_party) != null;
+};
+
+S.getActiveRetinueParties <- function()
+{
+    local ret = [];
+    if (!this.isActive() || !("Stronghold" in ::getroottable()))
+        return ret;
+    local faction = ::Stronghold.getPlayerFaction();
+    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+        return ret;
+    foreach (u in faction.m.Units)
+    {
+        if (this.isPaleRetinueParty(u))
+            ret.push(u);
+    }
+    return ret;
+};
+
+S.getNearbyCommandableParties <- function( _maxDist = 2 )
+{
+    local ret = [];
+    if (!this.isActive() || !("Stronghold" in ::getroottable()) || ::World.State == null)
+        return ret;
+    local player = ::World.State.getPlayer();
+    if (player == null || ::MSU.isNull(player))
+        return ret;
+    local faction = ::Stronghold.getPlayerFaction();
+    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+        return ret;
+    local pTile = player.getTile();
+    foreach (u in faction.m.Units)
+    {
+        if (!this.isCommandableCastleParty(u))
+            continue;
+        local d = 999;
+        try { d = u.getTile().getDistanceTo(pTile); } catch (e) { d = 999; }
+        if (d <= _maxDist)
+            ret.push({ Party = u, Distance = d, IsFollowing = this.isPaleRetinueParty(u) });
+    }
+    // Sort non-following road patrols first when adjacent, then by distance.
+    ret.sort(function( _a, _b )
+    {
+        if (_a.IsFollowing != _b.IsFollowing)
+            return _a.IsFollowing ? 1 : -1;
+        return _a.Distance <=> _b.Distance;
+    });
+    return ret.map(@(entry) entry.Party);
+};
+
+S.requisitionPatrol <- function( _party )
+{
+    if (!this.isCommandableCastleParty(_party))
+        return "这支部队已不在附近，无法传令。";
+    if (this.isPaleRetinueParty(_party))
+        return "「" + _party.getName() + "」已在随军序列之中。";
+    local active = this.getActiveRetinueParties();
+    if (active.len() >= 1)
+        return "麾下已有「" + active[0].getName() + "」随军出征（最多同时征调 1 队随军，与冥卫团合并计算），需先命其归建后方可征调新巡逻队。";
+    if (this.get("Reserve") < this.PatrolDailyCorpseCost || ::World.Assets.getMoney() < this.PatrolDailyMoneyCost)
+        return "军资不足：征调巡逻队随军需预付首日维持（1 点防腐尸骸与 300 克朗）。";
+
+    local castle = this.findPartyHomeCastle(_party);
+    local flags = _party.getFlags();
+    if (flags.get("PaleUndeadParty") != true && castle != null)
+        this.populateCastleUndeadParty(_party, castle, ::Math.max(100, _party.getStrength()), "patrol");
+
+    this.changeReserve(-this.PatrolDailyCorpseCost);
+    ::World.Assets.addMoney(-this.PatrolDailyMoneyCost);
+    try { ::World.State.updateTopbarAssets(); } catch (e) {}
+
+    local castleName = castle != null ? castle.getName() : "亡灵古堡";
+    flags.set("PalePatrolFollowing", true);
+    flags.set("PaleReturning", false);
+    flags.set("PaleFollowPaidDay", ::World.getTime().Days);
+
+    _party.setName(castleName + "的随军巡逻队");
+    _party.setDescription("一队奉导师军令脱离巡道、随军出征的古堡亡灵军团。");
+    _party.setFootprintType(::Const.World.FootprintsType.Undead);
+    _party.setMovementSpeed(165);
+    try
+    {
+        local player = ::World.State != null ? ::World.State.getPlayer() : null;
+        if (player != null && !::MSU.isNull(player) && _party.getTile().getDistanceTo(player.getTile()) <= this.PatrolCommandRadius)
+            _party.setPos(player.getPos());
+    }
+    catch (e) {}
+
+    local c = _party.getController();
+    if (c != null)
+    {
+        try { c.getBehavior(::Const.World.AI.Behavior.ID.Attack).setEnabled(false); } catch (e) {}
+        try { c.getBehavior(::Const.World.AI.Behavior.ID.Flee).setEnabled(false); } catch (e) {}
+        c.clearOrders();
+        local follow = ::new("scripts/ai/world/orders/stronghold_follow_order");
+        follow.setDuration(9999);
+        c.addOrder(follow);
+    }
+
+    local count = _party.getTroops().len();
+    return "导师举起法杖，幽绿魂火在路旁列阵的枯骨眼眶中骤然齐亮。「" + _party.getName() + "」（共 " + count + " 具亡灵）已脱离原定巡道，并入战团随军出征！\n\n（已预付今日维持：防腐尸骸 −1、克朗 −300；此后每日消耗 1 点防腐尸骸与 300 克朗，剩余防腐尸骸 " + this.get("Reserve") + " / " + this.reserveLimit() + "，克朗 " + ::World.Assets.getMoney() + "）";
+};
+
+S.releasePatrolToCastle <- function( _party, _autoUnpaid = false )
+{
+    if (_party == null || ::MSU.isNull(_party) || !_party.isAlive())
+        return "这支部队已不在大地图上。";
+    local castle = this.findPartyHomeCastle(_party);
+    local castleName = castle != null ? castle.getName() : "亡灵古堡";
+    local flags = _party.getFlags();
+    local wasMerc = flags.get("Stronghold_Mercenaries") == true;
+
+    flags.set("PalePatrolFollowing", false);
+    if (wasMerc)
+    {
+        flags.set("Stronghold_Mercenaries", false);
+        flags.set("Stronghold_Patrol", true);
+    }
+    flags.set("PaleReturning", true);
+
+    _party.setName(castleName + (wasMerc ? "冥卫团（归建中）" : "的冥途巡逻队"));
+    _party.setDescription("一队脱离随军序列、奉命返回古堡归建的亡灵军团。");
+    _party.setMovementSpeed(100);
+
+    local c = _party.getController();
+    if (c != null)
+    {
+        try { c.getBehavior(::Const.World.AI.Behavior.ID.Attack).setEnabled(false); } catch (e) {}
+        try { c.getBehavior(::Const.World.AI.Behavior.ID.Flee).setEnabled(false); } catch (e) {}
+        c.clearOrders();
+        if (castle != null && !::MSU.isNull(castle) && castle.isAlive() && _party.getTile().ID != castle.getTile().ID)
+        {
+            local move = ::new("scripts/ai/world/orders/move_order");
+            move.setDestination(castle.getTile());
+            move.setRoadsOnly(false);
+            c.addOrder(move);
+        }
+        c.addOrder(::new("scripts/ai/world/orders/despawn_order"));
+    }
+
+    if (_autoUnpaid)
+        return "防腐尸骸或克朗不足以维持随军魂火，「" + _party.getName() + "」已自行调头返回" + castleName + "归建。";
+    return "导师轻叩法杖，随行的枯骨队列无声收拢兵刃，调头朝" + castleName + "的方向迈步而去。\n\n（已解除随军状态，空出 1 队随军编制位）";
+};
+
+S.restoreFollowingPatrols <- function()
+{
+    if (!this.isActive() || !("Stronghold" in ::getroottable()))
+        return;
+    local faction = ::Stronghold.getPlayerFaction();
+    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+        return;
+    foreach (u in faction.m.Units)
+    {
+        if (u == null || ::MSU.isNull(u) || !u.isAlive())
+            continue;
+        if (u.getFlags().get("PalePatrolFollowing") == true)
+        {
+            u.setMovementSpeed(165);
+            local c = u.getController();
+            if (c != null)
+            {
+                try { c.getBehavior(::Const.World.AI.Behavior.ID.Attack).setEnabled(false); } catch (e) {}
+                try { c.getBehavior(::Const.World.AI.Behavior.ID.Flee).setEnabled(false); } catch (e) {}
+            }
+        }
+    }
+};
+
+S.upkeepFollowingPatrols <- function()
+{
+    if (!this.isActive() || !("Stronghold" in ::getroottable()))
+        return;
+    this.restoreFollowingPatrols();
+    local faction = ::Stronghold.getPlayerFaction();
+    if (faction == null || !("Units" in faction.m) || faction.m.Units == null)
+        return;
+    local today = ::World.getTime().Days;
+    local list = clone faction.m.Units;
+    foreach (u in list)
+    {
+        if (u == null || ::MSU.isNull(u) || !u.isAlive())
+            continue;
+        local flags = u.getFlags();
+        if (flags.get("PalePatrolFollowing") != true)
+            continue;
+        if (today <= flags.getAsInt("PaleFollowPaidDay"))
+            continue;
+        if (this.get("Reserve") >= this.PatrolDailyCorpseCost && ::World.Assets.getMoney() >= this.PatrolDailyMoneyCost)
+        {
+            this.changeReserve(-this.PatrolDailyCorpseCost);
+            ::World.Assets.addMoney(-this.PatrolDailyMoneyCost);
+            flags.set("PaleFollowPaidDay", today);
+            try { ::World.State.updateTopbarAssets(); } catch (e) {}
+        }
+        else
+        {
+            this.releasePatrolToCastle(u, true);
+        }
+    }
+};
+
+if (S.DailyHooks.find(S.upkeepFollowingPatrols) == null)
+    S.DailyHooks.push(S.upkeepFollowingPatrols);
+
+S.getPatrolCommandKeyLabel <- function()
+{
+    try
+    {
+        if ("MSU" in this && this.MSU != null)
+        {
+            local kb = this.MSU.Keybinds.getKeybind("command_patrol");
+            if (kb != null)
+            {
+                local label = kb.getKeyCombinationsCapitalized();
+                if (label != "")
+                    return label;
+            }
+        }
+    }
+    catch (e) {}
+    try
+    {
+        if ("Conquest" in ::getroottable() && "Mod" in ::Conquest)
+        {
+            local ckb = ::Conquest.Mod.Keybinds.getKeybind("assault");
+            if (ckb != null)
+            {
+                local clabel = ckb.getKeyCombinationsCapitalized();
+                if (clabel != "")
+                    return clabel;
+            }
+        }
+    }
+    catch (e) {}
+    return "Ctrl+K";
+};
+
+S.patrolSharesConquestKey <- function()
+{
+    if (!("Conquest" in ::getroottable()) || !("Mod" in ::Conquest) || !("MSU" in this) || this.MSU == null)
+        return false;
+    try
+    {
+        local pkb = this.MSU.Keybinds.getKeybind("command_patrol");
+        local ckb = ::Conquest.Mod.Keybinds.getKeybind("assault");
+        if (pkb == null || ckb == null)
+            return false;
+        local cRaw = ckb.getRawKeyCombinations();
+        foreach (k in pkb.getRawKeyCombinations())
+            if (cRaw.find(k) != null)
+                return true;
+    }
+    catch (e) {}
+    return false;
+};
+
+S.flushPendingConquestEvent <- function()
+{
+    if (this.PendingConquestTown == null)
+        return;
+    if (::Time.getRealTimeF() > this.PendingConquestUntil)
+    {
+        this.PendingConquestTown = null;
+        this.PendingConquestUntil = 0;
+        return;
+    }
+    local ref = this.PendingConquestTown;
+    if (ref.isNull() || !("Conquest" in ::getroottable()))
+    {
+        this.PendingConquestTown = null;
+        this.PendingConquestUntil = 0;
+        return;
+    }
+    if (!this.canOpenManualEvent())
+        return;
+    local town = ref.get();
+    this.PendingConquestTown = null;
+    this.PendingConquestUntil = 0;
+    if (town != null && town.isAlive())
+    {
+        ::Conquest.Target = ::WeakTableRef(town);
+        ::World.Events.fire(::Conquest.getEventFor(town), false);
+    }
+};
+
+S.openPatrolCommandDialog <- function( _nearTown = null )
+{
+    if (!this.isActive() || !this.canOpenManualEvent())
+        return false;
+    local parties = this.getNearbyCommandableParties(this.PatrolCommandRadius);
+    if (parties.len() == 0)
+        return false;
+    local ev = ::World.Events.getEvent("event.pale_patrol_command");
+    if (ev == null)
+        return false;
+    ev.m.NearTown = (_nearTown != null && !::MSU.isNull(_nearTown)) ? ::WeakTableRef(_nearTown) : null;
+    ev.m.ResultText = "";
+    return ::World.Events.fire("event.pale_patrol_command", false);
+};
+
+S.buildPatrolCommandScreen <- function( _screen, _event )
+{
+    local parties = this.getNearbyCommandableParties(this.PatrolCommandRadius);
+    local activeRetinues = this.getActiveRetinueParties();
+    local reserve = this.get("Reserve");
+    local reserveMax = this.reserveLimit();
+    local money = ::World.Assets.getMoney();
+
+    local lines = [];
+    lines.push("[img]gfx/ui/events/pale/fort_court.jpg[/img]幽绿的魂火在路侧静静摇曳，古堡派出的亡灵队列停步听候导师的号令。");
+    lines.push("当前随军编制：" + activeRetinues.len() + " / 1 队（与古堡「冥卫团」合并计算）\n随军每日维持：1 点防腐尸骸 + 300 克朗（现有防腐尸骸 " + reserve + " / " + reserveMax + "，克朗 " + money + "）");
+
+    if (parties.len() == 0)
+    {
+        lines.push("附近 2 格内已无听调的古堡巡逻队或随军部队。");
+    }
+    else
+    {
+        foreach (p in parties)
+        {
+            local castle = this.findPartyHomeCastle(p);
+            local cName = castle != null ? castle.getName() : "亡灵古堡";
+            local tCount = p.getTroops().len();
+            local stateStr = p.getFlags().get("PalePatrolFollowing") == true
+                ? "随军出征中（每日 1 尸骸 + 300 克朗）"
+                : (p.getFlags().get("Stronghold_Mercenaries") == true
+                    ? "冥卫团奉诏随军中"
+                    : (p.getFlags().get("PaleReturning") == true ? "返回" + cName + "归建中" : "沿道巡视领地中"));
+            lines.push("· 【" + p.getName() + "】（所属：" + cName + "｜兵力：" + tCount + " 具亡灵｜状态：" + stateStr + "）");
+        }
+    }
+
+    local nearTown = (_event.m.NearTown != null && !_event.m.NearTown.isNull()) ? _event.m.NearTown.get() : null;
+    if (nearTown != null && nearTown.isAlive() && ("Conquest" in ::getroottable()))
+    {
+        local targetTown = nearTown;
+        local isOwned = ::Conquest.isOwnedByPlayer(targetTown);
+        _screen.Options.push({
+            Text = (isOwned ? "【领地】管理附近的 " : "【攻城】攻打附近的 ") + targetTown.getName(),
+            function getResult( _ev )
+            {
+                S.PendingConquestTown = ::WeakTableRef(targetTown);
+                S.PendingConquestUntil = ::Time.getRealTimeF() + 3.0;
+                return 0;
+            }
+        });
+    }
+
+    local canAfford = reserve >= this.PatrolDailyCorpseCost && money >= this.PatrolDailyMoneyCost;
+    local capFull = activeRetinues.len() >= 1;
+    local blockedByCap = false;
+    local blockedByCost = false;
+
+    foreach (p in parties)
+    {
+        local party = p;
+        if (this.isPaleRetinueParty(party))
+        {
+            _screen.Options.push({
+                Text = "命「" + party.getName() + "」解除随军、返回古堡归建",
+                function getResult( _ev )
+                {
+                    _ev.m.ResultText = S.releasePatrolToCastle(party, false);
+                    return "Result";
+                }
+            });
+        }
+        else
+        {
+            if (capFull)
+            {
+                blockedByCap = true;
+            }
+            else if (!canAfford)
+            {
+                blockedByCost = true;
+            }
+            else
+            {
+                _screen.Options.push({
+                    Text = "传令「" + party.getName() + "」随军出征（预付今日 1 点防腐尸骸、300 克朗）",
+                    function getResult( _ev )
+                    {
+                        _ev.m.ResultText = S.requisitionPatrol(party);
+                        return "Result";
+                    }
+                });
+            }
+        }
+    }
+
+    if (blockedByCap && activeRetinues.len() > 0)
+        lines.push("（提示：当前已有「" + activeRetinues[0].getName() + "」占用唯一随军编制，需先命其归建后才能征调其他巡逻队。）");
+    else if (blockedByCost)
+        lines.push("（提示：征调巡逻队需至少 1 点防腐尸骸与 300 克朗以支付首日维持。）");
+
+    _screen.Text = lines.reduce(@(a, b) a + "\n\n" + b);
+
+    _screen.Options.push({
+        Text = "收起军令。",
+        function getResult( _ev )
+        {
+            return 0;
+        }
+    });
+};
+
+S.installPatrolCommandKeybind <- function()
+{
+    if ("PatrolKeybindInstalled" in this && this.PatrolKeybindInstalled)
+        return;
+    this.PatrolKeybindInstalled <- true;
+
+    if ("MSU" in this && this.MSU != null)
+    {
+        this.MSU.Keybinds.addSQKeybind("command_patrol", "ctrl+k", ::MSU.Key.State.World, function()
+        {
+            if (!S.isActive())
+                return false;
+            return S.openPatrolCommandDialog(null);
+        }, "古堡巡逻队随军军令（征调 / 归建）", null, "靠近亡灵古堡的冥途巡逻队或随军冥卫团（2 格内）时打开军令弹窗，可征调随军出征（上限 1 队，每日 1 点防腐尸骸 + 300 克朗）或命其归建。默认与征战模组共用 Ctrl+K。");
+    }
+
+    if ("Conquest" in ::getroottable() && "Mod" in ::Conquest)
+    {
+        try
+        {
+            local assaultKb = ::Conquest.Mod.Keybinds.getKeybind("assault");
+            if (assaultKb != null)
+            {
+                local origFn = assaultKb.Function;
+                assaultKb.setFunction(function()
+                {
+                    if (S.isActive() && S.patrolSharesConquestKey() && S.canOpenManualEvent())
+                    {
+                        local parties = S.getNearbyCommandableParties(S.PatrolCommandRadius);
+                        if (parties.len() > 0)
+                        {
+                            local nearTown = ::Conquest.getNearbySettlement();
+                            if (S.openPatrolCommandDialog(nearTown))
+                                return true;
+                        }
+                    }
+                    return origFn.call(this);
+                });
+            }
+        }
+        catch (e)
+        {
+            ::logWarning("[PaleSovereign] installPatrolCommandKeybind Conquest wrap: " + e);
+        }
+    }
+};
+S.installPatrolCommandKeybind();
+
+// World-map hover tooltip hints for Pale Castle patrols & retinues.
+S.Mod.hook("scripts/entity/world/party", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (!S.isActive() || ret == null || !S.isCommandableCastleParty(this))
+            return ret;
+
+        local keyLabel = S.getPatrolCommandKeyLabel();
+        local flags = this.getFlags();
+        if (flags.get("PalePatrolFollowing") == true)
+        {
+            ret.push({
+                id = 60,
+                type = "hint",
+                icon = "ui/icons/special.png",
+                text = "随军出征中：按 [" + keyLabel + "] 可下令解除随军、返回古堡归建"
+            });
+            ret.push({
+                id = 61,
+                type = "hint",
+                icon = "ui/icons/asset_daily_money.png",
+                text = "每日维持：1 点防腐尸骸 + 300 克朗（不足时自动归建）"
+            });
+        }
+        else if (flags.get("Stronghold_Mercenaries") == true)
+        {
+            ret.push({
+                id = 60,
+                type = "hint",
+                icon = "ui/icons/special.png",
+                text = "奉诏随军中（占 1 队随军上限）：按 [" + keyLabel + "] 可提前命其归建"
+            });
+        }
+        else if (flags.get("PaleReturning") == true)
+        {
+            ret.push({
+                id = 60,
+                type = "hint",
+                icon = "ui/icons/special.png",
+                text = "归建返城中：靠近（2 格内）按 [" + keyLabel + "] 可重新征调随军"
+            });
+            ret.push({
+                id = 61,
+                type = "hint",
+                icon = "ui/icons/asset_daily_money.png",
+                text = "随军维持：每日 1 点防腐尸骸 + 300 克朗（上限 1 队，与冥卫团共用）"
+            });
+        }
+        else
+        {
+            ret.push({
+                id = 60,
+                type = "hint",
+                icon = "ui/icons/special.png",
+                text = "靠近（2 格内）按 [" + keyLabel + "] 可征调随军出征（上限 1 队，与冥卫团共用）"
+            });
+            ret.push({
+                id = 61,
+                type = "hint",
+                icon = "ui/icons/asset_daily_money.png",
+                text = "随军维持：每日 1 点防腐尸骸 + 300 克朗"
+            });
+        }
+        return ret;
     };
 });
 
