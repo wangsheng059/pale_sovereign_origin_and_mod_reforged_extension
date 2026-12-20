@@ -177,7 +177,13 @@ S.Mod.hookTree("scripts/entity/world/settlement", function(q)
 
     q.getContracts = @(__original) function()
     {
-        return S.conquestMode(this) == 2 ? [] : __original();
+        local mode = S.conquestMode(this);
+        if (mode == 2)
+            return ("getPaleTownContracts" in S) ? S.getPaleTownContracts(this, false, []) : [];
+        local raw = __original();
+        if (mode == 1 && ("getPaleTownContracts" in S))
+            return S.getPaleTownContracts(this, true, raw);
+        return raw;
     };
 
     q.getName = @(__original) function()
@@ -278,12 +284,21 @@ C.updateTaxes = function()
         local hasLeader = localFlags.get("PaleGovernor") == true || localFlags.get("PaleOverlord") == true;
         if (level > 0 || hasLeader)
         {
-            local paid = S.changeReserve(-3);
-            localFlags.set("PaleGarrisonHungry", !paid && level == 0);
-            if (!paid)
+            if (localFlags.get("PaleFreeUpkeepWeek") == true)
             {
-                localFlags.set("ConquestGarrison", ::Math.max(0, level - 1));
-                localFlags.set("ConquestLastResult", "本周防腐尸骸不足，一部分驻军烂得再也站不起来。亡灵驻军降级。");
+                localFlags.set("PaleFreeUpkeepWeek", false);
+                localFlags.set("PaleGarrisonHungry", false);
+                localFlags.set("ConquestLastResult", "边疆巡狩带回充沛尸源，本周免除亡灵驻军的 3 点防腐尸骸维护。");
+            }
+            else
+            {
+                local paid = S.changeReserve(-3);
+                localFlags.set("PaleGarrisonHungry", !paid && level == 0);
+                if (!paid)
+                {
+                    localFlags.set("ConquestGarrison", ::Math.max(0, level - 1));
+                    localFlags.set("ConquestLastResult", "本周防腐尸骸不足，一部分驻军烂得再也站不起来。亡灵驻军降级。");
+                }
             }
         }
     }
@@ -307,6 +322,8 @@ C.getBuildable = function( _town )
 
 S.conquestDay = function()
 {
+    if ("refreshAllConquestContracts" in S)
+        S.refreshAllConquestContracts(false);
     foreach (town in C.getOwnedSettlements())
         if (S.conquestMode(town) > 0)
             foreach (attached in town.getActiveAttachedLocations())
@@ -525,9 +542,10 @@ S.shapeConquestSiegeEnemies <- function( _enemies, _town, _targetRes )
 
     local holyList = isHoly ? spec.Holy : null;
     local holyCount = holyList != null ? holyList.len() : 0;
-    local coreMin = ::Math.max(4, spec.MinUnits - holyCount);
-    local coreMax = ::Math.max(coreMin, spec.MaxUnits - holyCount);
-    local coreTargetRes = ::Math.max(100.0, _targetRes.tofloat() - holyCount * 32.0);
+    local weakenMult = _town.getFlags().get("PaleSiegeWeakened") == true ? 0.80 : 1.0;
+    local coreMin = ::Math.max(4, ::Math.round((spec.MinUnits - holyCount) * weakenMult));
+    local coreMax = ::Math.max(coreMin, ::Math.round((spec.MaxUnits - holyCount) * weakenMult));
+    local coreTargetRes = ::Math.max(85.0, _targetRes.tofloat() - holyCount * 32.0);
 
     local T = ::Const.World.Spawn.Troops;
     local specs = this.getConquestSiegeSpecs(isSouthern, spec.ExcludeTopElites);
@@ -761,12 +779,38 @@ S.shapeConquestSiegeEnemies <- function( _enemies, _town, _targetRes )
     return list;
 };
 
+local updateSiegesBase = C.updateSieges;
+C.updateSieges = function()
+{
+    if (S.isActive())
+    {
+        local today = ::World.getTime().Days;
+        foreach (s in C.getOwnedSettlements())
+        {
+            if (s == null || ::MSU.isNull(s))
+                continue;
+            local delayUntil = s.getFlags().getAsInt("PaleSiegeDelayUntil");
+            if (delayUntil > today && !C.isBesieged(s))
+            {
+                local minCapture = delayUntil - C.SiegeGraceDays;
+                local curCapture = s.getFlags().getAsInt("ConquestCaptureDay");
+                if (curCapture < minCapture)
+                    s.getFlags().set("ConquestCaptureDay", minCapture);
+            }
+        }
+    }
+    return updateSiegesBase();
+};
+
 local startSiege = C.startSiege;
 C.startSiege = function( _town, _faction )
 {
     local flags = _town.getFlags();
+    if (S.isActive() && !C.isBesieged(_town) && ::World.getTime().Days < flags.getAsInt("PaleSiegeDelayUntil"))
+        return;
     local holy = S.conquestMode(_town) > 0 && flags.getAsInt("ConquestFormerOwner") == _faction.getID() && ::Math.rand(1, 100) <= 50;
     flags.set("PaleHolySiege", holy);
+    flags.set("PaleSiegeWeakened", false);
     startSiege(_town, _faction);
     if (holy)
     {
@@ -786,7 +830,9 @@ C.getSiegeStrength = function( _town )
     local spec = S.ConquestSiegeTable[gLv];
     local baseNoMult = raw / 1.3;
     local scaled = ::Math.max(baseNoMult * spec.Mult, spec.MinRes);
-    return scaled * (_town.getFlags().get("PaleHolySiege") == true ? 1.25 : 1.0);
+    local mult = (_town.getFlags().get("PaleHolySiege") == true ? 1.25 : 1.0)
+        * (_town.getFlags().get("PaleSiegeWeakened") == true ? 0.80 : 1.0);
+    return scaled * mult;
 };
 
 local repelled = C.onSiegeRepelled;
@@ -795,6 +841,7 @@ C.onSiegeRepelled = function( _town, _player )
     if (S.isActive() && _town.getFlags().get("PaleHolySiege") == true)
         S.pendingItem("misc/pale_chain_item");
     _town.getFlags().set("PaleHolySiege", false);
+    _town.getFlags().set("PaleSiegeWeakened", false);
     return repelled(_town, _player);
 };
 
@@ -808,6 +855,9 @@ C.onSiegeLost = function( _town )
         flags.set("PaleConquestMode", 0);
         flags.set("PaleConquestPending", false);
         flags.set("PaleHolySiege", false);
+        flags.set("PaleSiegeWeakened", false);
+        flags.set("PaleSiegeDelayUntil", 0);
+        flags.set("PaleFreeUpkeepWeek", false);
         flags.remove("PaleOverlord");
         flags.remove("PaleOverlordName");
         S.returnGovernor(_town);

@@ -2,9 +2,9 @@ local S = ::PaleSovereign;
 
 S.CastleBuildings <- {
     pale_soul_furnace = { Name = "魂炉", Cost = 1500, Icon = "pale_soul_furnace", Page = "castle_forge",
-        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "提供 7 种古堡独占配方，每次在古堡停留 4 小时完工。" },
+        Flavor = "炉膛里烧的不是木炭，而是碾碎的骨粉和魂玉残渣，火苗是冷的。", Effect = "提供 7–8 种古堡独占配方，耗时 1 天（24 小时），可同时淬炼 1–4 项（随古堡等级提升）。" },
     pale_salt_cellar = { Name = "盐窖", Cost = 850, Icon = "pale_salt_cellar", Page = "castle",
-        Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "防腐尸骸上限 +20。在古堡停留时，每天免费修补全体常驻亡灵。" },
+        Flavor = "盐桶一直堆到拱顶，腌好的尸骸在这里能放上许多年。", Effect = "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐。在古堡停留时，每天免费修补全体常驻亡灵；可消耗防腐尸骸与矿盐施加防腐秘仪。" },
     pale_soul_anvil = { Name = "缚魂锻台", Cost = 1200, Icon = "pale_soul_anvil", Page = "castle",
         Flavor = "这座黄铜锻台取自古帝国的刑场，铸在上面的每一环铜链都缠着死者的哀嚎。", Effect = "每 10 天可用 200 克朗、10 工具和 1 块铜锭铸一条缚魂锁链（队里有学徒或铁匠时冷却缩短 2 天）。" },
     pale_mausoleum = { Name = "勇士陵寝", Cost = 1300, Icon = "pale_mausoleum", Page = "castle_tombs",
@@ -447,3 +447,53 @@ S.castleHasTower <- function( _town )
     local tower = _town.getLocation("attached_location.stone_watchtower");
     return tower != null && tower.isActive();
 };
+
+// Gate first Pale Castle construction prompt / intro event to Day >= 80 in Pale Sovereign campaigns.
+S.CastleIntroMinDay <- 80;
+
+S.Mod.hook("scripts/events/mod_stronghold/stronghold_intro_event", function(q)
+{
+    q.onUpdateScore = @(__original) function()
+    {
+        if (S.isActive() && ::World.getTime().Days < S.CastleIntroMinDay && S.castles().len() == 0)
+        {
+            this.m.Score = 0;
+            return;
+        }
+        return __original();
+    };
+
+    q.create = @(__original) function()
+    {
+        __original();
+        if (!S.isActive())
+            return;
+        this.m.Title = "筑造亡灵古堡";
+        local day = ::World.getTime().Days;
+        local hasExistingCastle = S.castles().len() > 0;
+        local hasDay = hasExistingCastle || day >= S.CastleIntroMinDay;
+        local color = hasDay ? ::Const.UI.Color.PositiveEventValue : ::Const.UI.Color.NegativeEventValue;
+        local dayLine = "\n[color=" + color + "]-战役达到至少第 " + S.CastleIntroMinDay + " 天(当前：第 " + day + " 天)。[/color]";
+        foreach (screen in this.m.Screens)
+        {
+            if (screen.ID != "A")
+                continue;
+            local anchor = screen.Text.find("\n-拥有至少");
+            if (anchor != null)
+                screen.Text = screen.Text.slice(0, anchor) + dayLine + screen.Text.slice(anchor);
+            else
+                screen.Text += dayLine;
+            if (!hasDay)
+            {
+                screen.Options = [{
+                    Text = "时机未到（需战役第 " + S.CastleIntroMinDay + " 天后方可筑堡）。",
+                    function getResult( _event )
+                    {
+                        _event.removeEvent();
+                        return 0;
+                    }
+                }];
+            }
+        }
+    };
+});

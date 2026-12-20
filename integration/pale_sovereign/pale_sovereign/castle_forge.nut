@@ -1,8 +1,15 @@
 local S = ::PaleSovereign;
 
-// 1.7.0 古堡魂炉重做：魂玉配方全部为古堡独占，所有配方停留 4 小时完工
-// 配方编号存进古堡旗标 PaleForge（编号 + 1），只能往后追加
-S.ForgeHours <- 4;
+// 古堡魂炉：魂玉配方与圣器亵渎全部为古堡独占，耗时 1 天（24 小时），支持 1–4 槽并行（随古堡完工等级 1–4 提升）
+// 兼容旧单槽旗标 PaleForge（自动迁移至 0 号槽），多槽存储于 PaleForgeSlot.<0..3>.*
+S.ForgeHours <- 24;
+S.MaxForgeSlots <- 4;
+S.ForgeRefundPaths <- {
+    ["misc.pale_jade"] = "misc/pale_jade_item",
+    ["loot.pale_gold_ingot"] = "loot/pale_gold_ingot_item",
+    ["misc.ancient_gold_coins"] = "loot/ancient_gold_coins_item",
+    ["misc.gemstones"] = "loot/gemstones_item"
+};
 S.CastleJobs <- [
     { Key = "wash", Name = "魂玉洗骨", Cost = "1 枚魂玉、2 点防腐尸骸", Items = [["misc.pale_jade", 1]], Reserve = 2, Pet = false, Unit = true, Route = 0,
       Desc = "从常驻亡灵所属种类的正面专属特质中随机注入 1 个。每名限 2 次。" },
@@ -85,27 +92,310 @@ S.castleCanForge <- function( _job, _target, _isPet )
     return false;
 };
 
-S.queueCastleForge <- function( _town, _job, _target, _isPet, _extra = "" )
+S.forgeSlotFlag <- function( _slot, _field )
+{
+    return "PaleForgeSlot." + _slot + "." + _field;
+};
+
+S.castleForgeCap <- function( _town )
+{
+    if (!this.isCastle(_town))
+        return 1;
+    local tier = ("effectiveCastleTier" in this) ? this.effectiveCastleTier(_town)
+        : ::Math.max(1, ::Math.min(4, _town.getSize() - (_town.isUpgrading() ? 1 : 0)));
+    return ::Math.max(1, ::Math.min(this.MaxForgeSlots, tier));
+};
+
+S.migrateLegacyCastleForge <- function( _town )
+{
+    if (_town == null || ::MSU.isNull(_town))
+        return;
+    local flags = _town.getFlags();
+    local legacy = flags.getAsInt("PaleForge");
+    if (legacy <= 0)
+        return;
+    if (flags.getAsInt(this.forgeSlotFlag(0, "Job")) <= 0)
+    {
+        local extra = flags.get("PaleForgeExtra");
+        if (typeof extra != "string")
+            extra = "";
+        flags.set(this.forgeSlotFlag(0, "Job"), legacy);
+        flags.set(this.forgeSlotFlag(0, "End"), flags.getAsInt("PaleForgeEnd"));
+        flags.set(this.forgeSlotFlag(0, "IsCoffin"), flags.get("PaleForgeIsCoffin") == true);
+        flags.set(this.forgeSlotFlag(0, "Target"), flags.getAsInt("PaleForgeTarget"));
+        flags.set(this.forgeSlotFlag(0, "TargetName"), "");
+        flags.set(this.forgeSlotFlag(0, "Tier"), flags.getAsInt("PaleForgeTier"));
+        flags.set(this.forgeSlotFlag(0, "Extra"), extra);
+        flags.set(this.forgeSlotFlag(0, "Paid"), 0);
+    }
+    flags.set("PaleForge", 0);
+};
+
+S.activeCastleForgeSlots <- function( _town )
+{
+    local list = [];
+    if (!this.isCastle(_town))
+        return list;
+    this.migrateLegacyCastleForge(_town);
+    local flags = _town.getFlags();
+    for (local s = 0; s < this.MaxForgeSlots; ++s)
+    {
+        local job = flags.getAsInt(this.forgeSlotFlag(s, "Job")) - 1;
+        if (job < 0 || job >= this.CastleJobs.len())
+            continue;
+        local extra = flags.get(this.forgeSlotFlag(s, "Extra"));
+        if (typeof extra != "string")
+            extra = "";
+        local tName = flags.get(this.forgeSlotFlag(s, "TargetName"));
+        if (typeof tName != "string")
+            tName = "";
+        list.push({
+            Slot = s,
+            Job = job,
+            Recipe = this.CastleJobs[job],
+            End = flags.getAsInt(this.forgeSlotFlag(s, "End")),
+            IsCoffin = flags.get(this.forgeSlotFlag(s, "IsCoffin")) == true,
+            Target = flags.getAsInt(this.forgeSlotFlag(s, "Target")),
+            TargetName = tName,
+            Tier = flags.getAsInt(this.forgeSlotFlag(s, "Tier")),
+            Extra = extra,
+            Paid = flags.getAsInt(this.forgeSlotFlag(s, "Paid"))
+        });
+    }
+    return list;
+};
+
+S.firstFreeCastleForgeSlot <- function( _town )
+{
+    if (!this.isCastle(_town))
+        return -1;
+    local active = this.activeCastleForgeSlots(_town);
+    if (active.len() >= this.castleForgeCap(_town))
+        return -1;
+    local flags = _town.getFlags();
+    for (local s = 0; s < this.MaxForgeSlots; ++s)
+        if (flags.getAsInt(this.forgeSlotFlag(s, "Job")) <= 0)
+            return s;
+    return -1;
+};
+
+S.isForgeTargetBusy <- function( _town, _job, _target, _isPet, _extra = "" )
+{
+    if (_job < 0 || _job >= this.CastleJobs.len())
+        return true;
+    local key = this.CastleJobs[_job].Key;
+    local active = this.activeCastleForgeSlots(_town);
+    local targetID = 0;
+    if (_target != null)
+    {
+        if (_isPet)
+            targetID = this.petID(_target);
+        else
+            targetID = _target.getFlags().has("PaleUnitID") ? _target.getFlags().getAsInt("PaleUnitID") : -1;
+    }
+
+    local queuedWash = 0;
+    local queuedInheritSouls = 0;
+    foreach (slot in active)
+    {
+        local sk = slot.Recipe.Key;
+        if ((key == "named" || key == "desecrate") && _extra != "" && _extra != "gold")
+        {
+            if ((sk == "named" || sk == "desecrate") && slot.Extra == _extra)
+                return true;
+        }
+        if (key == "inherit")
+        {
+            if (sk == "inherit" && slot.Extra == _extra)
+                return true;
+            if (sk == "inherit" && _target != null)
+            {
+                foreach (t in this.castles())
+                    foreach (c in this.castleTombs(t))
+                        if (c.m.PaleID + "" == slot.Extra)
+                            queuedInheritSouls += this.inheritableSouls(c, _target).len();
+            }
+        }
+        if ((key == "gild" || key == "gem") && targetID > 0)
+        {
+            if (sk == key && slot.IsCoffin == _isPet && slot.Target == targetID)
+                return true;
+        }
+        if (key == "wash" && !_isPet && targetID > 0)
+        {
+            if (sk == "wash" && !slot.IsCoffin && slot.Target == targetID)
+                ++queuedWash;
+        }
+        if (key == "enchant" && sk == "enchant" && slot.Extra == _extra)
+            return true;
+    }
+    if (key == "wash" && !_isPet && _target != null)
+    {
+        local curWash = _target.getFlags().has("PaleWash") ? _target.getFlags().getAsInt("PaleWash") : 0;
+        if (curWash + queuedWash >= this.WashLimit || queuedWash >= this.graftCandidates(_target).len())
+            return true;
+    }
+    if (key == "inherit" && _target != null)
+    {
+        local room = ::Math.max(0, this.devourCap(_target) - this.petGet(_target, "Devours") - queuedInheritSouls);
+        if (room <= 0)
+            return true;
+    }
+    return false;
+};
+
+S.clearCastleForgeSlot <- function( _town, _slot )
 {
     local flags = _town.getFlags();
-    local recipe = this.CastleJobs[_job];
-    if (flags.getAsInt("PaleForge") != 0 || !this.castleCanForge(_job, _target, _isPet) || !this.jobAffordable(_job, _extra == "gold"))
-        return "魂炉无法接下这项工作。";
+    flags.set(this.forgeSlotFlag(_slot, "Job"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "End"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "IsCoffin"), false);
+    flags.set(this.forgeSlotFlag(_slot, "Target"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "TargetName"), "");
+    flags.set(this.forgeSlotFlag(_slot, "Tier"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "Extra"), "");
+    flags.set(this.forgeSlotFlag(_slot, "Paid"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "PaidReserve"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "PaidMoney"), 0);
+    foreach (itemID, _ in this.ForgeRefundPaths)
+        flags.set(this.forgeSlotFlag(_slot, "Paid." + itemID), 0);
+};
+
+S.forgeRefundSlot <- function( _town, _slot )
+{
+    local flags = _town.getFlags();
+    if (flags.getAsInt(this.forgeSlotFlag(_slot, "Paid")) != 1)
+        return;
+    foreach (itemID, rPath in this.ForgeRefundPaths)
+    {
+        local cnt = flags.getAsInt(this.forgeSlotFlag(_slot, "Paid." + itemID));
+        if (cnt > 0)
+            this.pendingItem(rPath, cnt);
+        flags.set(this.forgeSlotFlag(_slot, "Paid." + itemID), 0);
+    }
+    local res = flags.getAsInt(this.forgeSlotFlag(_slot, "PaidReserve"));
+    if (res > 0)
+        this.changeReserve(res);
+    flags.set(this.forgeSlotFlag(_slot, "PaidReserve"), 0);
+    local money = flags.getAsInt(this.forgeSlotFlag(_slot, "PaidMoney"));
+    if (money > 0)
+        ::World.Assets.addMoney(money);
+    flags.set(this.forgeSlotFlag(_slot, "PaidMoney"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "Paid"), 0);
+};
+
+S.forgePayUpfront <- function( _town, _slot, _job, _extra = "" )
+{
+    if ("forgeCustomPayUpfront" in this)
+    {
+        local custom = this.forgeCustomPayUpfront(_town, _slot, _job, _extra);
+        if (custom != null)
+            return custom;
+    }
+    if (!this.jobAffordable(_job, _extra == "gold"))
+        return false;
+    local flags = _town.getFlags();
+    local job = this.CastleJobs[_job];
+    local paidItems = {};
+    foreach (pair in job.Items)
+        paidItems[pair[0]] <- ((pair[0] in paidItems) ? paidItems[pair[0]] : 0) + pair[1];
+    if (_extra == "gold")
+        paidItems["loot.pale_gold_ingot"] <- (("loot.pale_gold_ingot" in paidItems) ? paidItems["loot.pale_gold_ingot"] : 0) + 1;
+    foreach (itemID, cnt in paidItems)
+        if (this.countItems(itemID) < cnt)
+            return false;
+    if (this.get("Reserve") < job.Reserve)
+        return false;
+    foreach (itemID, cnt in paidItems)
+    {
+        this.takeItems(itemID, cnt);
+        flags.set(this.forgeSlotFlag(_slot, "Paid." + itemID), cnt);
+    }
+    if (job.Reserve > 0)
+    {
+        this.changeReserve(-job.Reserve);
+        flags.set(this.forgeSlotFlag(_slot, "PaidReserve"), job.Reserve);
+    }
+    flags.set(this.forgeSlotFlag(_slot, "PaidMoney"), 0);
+    flags.set(this.forgeSlotFlag(_slot, "Paid"), 1);
+    return true;
+};
+
+S.cancelCastleForgeSlot <- function( _town, _slot )
+{
+    if (!this.isCastle(_town))
+        return "这里没有魂炉。";
+    local flags = _town.getFlags();
+    local job = flags.getAsInt(this.forgeSlotFlag(_slot, "Job")) - 1;
+    if (job < 0 || job >= this.CastleJobs.len())
+        return "该炉槽已经熄火。";
+    local rName = this.CastleJobs[job].Name;
+    local tName = flags.get(this.forgeSlotFlag(_slot, "TargetName"));
+    local label = rName + (typeof tName == "string" && tName != "" ? " · " + tName : "");
+    this.forgeRefundSlot(_town, _slot);
+    this.clearCastleForgeSlot(_town, _slot);
+    ::World.State.updateTopbarAssets();
+    return "你挥杖压熄了 " + (_slot + 1) + " 号炉膛的寒焰，已撤回【" + label + "】，预扣的材料已全额退还。";
+};
+
+S.resolveForgeTargetLabel <- function( _job, _target, _isPet, _extra = "" )
+{
+    local key = this.CastleJobs[_job].Key;
+    if (key == "desecrate")
+    {
+        local it = this.findStashItemByInstance(_extra);
+        return it != null ? it.getName() : "圣器";
+    }
+    if (key == "named")
+    {
+        if (_extra == "gold")
+            return (_target != null ? this.forgeTargetName(_target, _isPet) : "勇士") + "（承誓重铸）";
+        local it = this.findStashItemByInstance(_extra);
+        return it != null ? it.getName() : (_target != null ? this.forgeTargetName(_target, _isPet) : "勇士");
+    }
+    if (key == "enchant")
+    {
+        foreach (e in this.Enchants)
+            if (e.Key == _extra)
+                return e.Name;
+        return "战团术法";
+    }
+    return _target != null ? this.forgeTargetName(_target, _isPet) : "";
+};
+
+S.queueCastleForge <- function( _town, _job, _target, _isPet, _extra = "" )
+{
+    local slot = this.firstFreeCastleForgeSlot(_town);
+    if (slot < 0)
+        return "魂炉当前炉膛已满（已占满 " + this.castleForgeCap(_town) + " 槽，升级古堡可扩展并行槽位至最多 4 槽）。";
     if (_target != null && !_isPet && !_target.getFlags().has("PaleUnitID"))
     {
         local id = this.get("NextCastleUnit") + 1;
         _target.getFlags().set("PaleUnitID", id);
         this.set("NextCastleUnit", id);
     }
-    flags.set("PaleForge", _job + 1);
-    flags.set("PaleForgeEnd", this.worldHours() + this.ForgeHours);
-    flags.set("PaleForgeIsCoffin", _isPet);
-    flags.set("PaleForgeTarget", _target == null ? 0 : _isPet ? this.petID(_target) : _target.getFlags().getAsInt("PaleUnitID"));
-    flags.set("PaleForgeTier", _target == null || _isPet ? 0 : this.getUndeadTier(_target));
-    flags.set("PaleForgeExtra", _extra);
+    if (!this.castleCanForge(_job, _target, _isPet) || this.isForgeTargetBusy(_town, _job, _target, _isPet, _extra))
+        return "魂炉无法接下这项工作（目标条件不符，或同一物品/目标已在另一炉槽淬炼中）。";
+    if (!this.forgePayUpfront(_town, slot, _job, _extra))
+        return "魂炉无法接下这项工作——所需材料、防腐尸骸或克朗不足。";
+
+    local flags = _town.getFlags();
+    local recipe = this.CastleJobs[_job];
+    local hours = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : this.ForgeHours;
+    local tName = this.resolveForgeTargetLabel(_job, _target, _isPet, _extra);
+    flags.set(this.forgeSlotFlag(slot, "Job"), _job + 1);
+    flags.set(this.forgeSlotFlag(slot, "End"), this.worldHours() + hours);
+    flags.set(this.forgeSlotFlag(slot, "IsCoffin"), _isPet);
+    flags.set(this.forgeSlotFlag(slot, "Target"), _target == null ? 0 : _isPet ? this.petID(_target) : _target.getFlags().getAsInt("PaleUnitID"));
+    flags.set(this.forgeSlotFlag(slot, "TargetName"), tName);
+    flags.set(this.forgeSlotFlag(slot, "Tier"), _target == null || _isPet ? 0 : this.getUndeadTier(_target));
+    flags.set(this.forgeSlotFlag(slot, "Extra"), _extra);
     flags.set("PaleForgeNotice", "");
-    return "冷火在魂炉深处悄然升起，已开始" + (_target == null ? "" : "为 " + this.forgeTargetName(_target, _isPet) + " ") + "筹备【" + recipe.Name
-        + "】。请在古堡停留 " + this.ForgeHours + " 小时，完工时扣除材料；中途离开需重新计时。";
+    ::World.State.updateTopbarAssets();
+    local used = this.activeCastleForgeSlots(_town).len();
+    local cap = this.castleForgeCap(_town);
+    return "冷火在 " + (slot + 1) + " 号炉膛升起（当前并行 " + used + " / " + cap + " 槽），已预扣材料开始"
+        + (tName == "" ? "" : "为【" + tName + "】") + "淬炼【" + recipe.Name + "】。耗时 1 天（" + hours + " 小时），离城出征期间炉火照常运转。";
 };
 
 S.forgeConsume <- function( _job, _extra )
@@ -321,42 +611,93 @@ S.forgeApply <- function( _job, _target, _isPet, _extra = "" )
 
 S.castleForgeTick <- function( _town, _present, _now )
 {
+    if (!this.isCastle(_town))
+        return;
+    this.migrateLegacyCastleForge(_town);
     local flags = _town.getFlags();
-    local job = flags.getAsInt("PaleForge") - 1;
-    if (job < 0)
-        return;
-    if (!_present)
+    local notices = [];
+    local prevNotice = flags.get("PaleForgeNotice");
+    if (typeof prevNotice == "string" && prevNotice != "")
+        notices.push(prevNotice);
+
+    local changed = false;
+    for (local s = 0; s < this.MaxForgeSlots; ++s)
     {
-        flags.set("PaleForgeEnd", _now + this.ForgeHours);
-        return;
+        local job = flags.getAsInt(this.forgeSlotFlag(s, "Job")) - 1;
+        if (job < 0 || job >= this.CastleJobs.len())
+            continue;
+        local endHour = flags.getAsInt(this.forgeSlotFlag(s, "End"));
+        if (_now < endHour)
+            continue;
+
+        changed = true;
+        local recipe = this.CastleJobs[job];
+        if (recipe.Key == "desecrate" && ("completeDesecrateForgeSlot" in this))
+        {
+            local msg = this.completeDesecrateForgeSlot(_town, s);
+            this.clearCastleForgeSlot(_town, s);
+            if (msg != null && msg != "")
+                notices.push(msg);
+            continue;
+        }
+
+        local extra = flags.get(this.forgeSlotFlag(s, "Extra"));
+        if (typeof extra != "string")
+            extra = "";
+        local id = flags.getAsInt(this.forgeSlotFlag(s, "Target"));
+        local pet = flags.get(this.forgeSlotFlag(s, "IsCoffin")) == true;
+        local paid = flags.getAsInt(this.forgeSlotFlag(s, "Paid")) == 1;
+        local target = null;
+        if (recipe.Key != "enchant")
+        {
+            foreach (candidate in pet ? this.companyCoffins() : this.undead())
+                if ((pet ? candidate.m.PaleID : candidate.getFlags().getAsInt("PaleUnitID")) == id)
+                    target = candidate;
+        }
+        local ok = this.castleHas(_town, "pale_soul_furnace")
+            && (recipe.Key == "enchant" || target != null)
+            && (recipe.Key == "enchant" || this.castleCanForge(job, target, pet));
+        if (ok && recipe.Key == "named" && extra != "gold" && this.findStashItemByInstance(extra) == null)
+            ok = false;
+        if (!paid && ok && !this.jobAffordable(job, extra == "gold"))
+            ok = false;
+
+        if (!ok || (!paid && !this.forgeConsume(job, extra)) || !this.forgeApply(job, target, pet, extra))
+        {
+            if (paid)
+                this.forgeRefundSlot(_town, s);
+            this.clearCastleForgeSlot(_town, s);
+            notices.push("炉火熄灭，【" + recipe.Name + "】被迫取消——目标或魂炉已不再满足条件（预扣材料已退回）。");
+            continue;
+        }
+        if (paid)
+            this.followerAwardXP("embalmer", 2);
+        this.clearCastleForgeSlot(_town, s);
+        notices.push("炉膛冷火散尽，" + (target == null ? "战团" : this.forgeTargetName(target, pet)) + " 已完成【" + recipe.Name + "】。");
     }
-    if (_now < flags.getAsInt("PaleForgeEnd"))
-        return;
-    flags.set("PaleForge", 0);
-    local recipe = this.CastleJobs[job];
-    local extra = flags.get("PaleForgeExtra");
-    if (typeof extra != "string")
-        extra = "";
-    local id = flags.getAsInt("PaleForgeTarget");
-    local pet = flags.get("PaleForgeIsCoffin") == true;
-    local target = null;
-    if (recipe.Key != "enchant")
-        foreach (candidate in pet ? this.companyCoffins() : this.undead())
-            if ((pet ? candidate.m.PaleID : candidate.getFlags().getAsInt("PaleUnitID")) == id)
-                target = candidate;
-    local ok = this.castleHas(_town, "pale_soul_furnace") && (recipe.Key == "enchant" || target != null)
-        && (recipe.Key == "enchant" || this.castleCanForge(job, target, pet))
-        && (pet || target == null || this.getUndeadTier(target) == ::Math.max(1, flags.getAsInt("PaleForgeTier")))
-        && this.jobAffordable(job, extra == "gold");
-    if (ok && recipe.Key == "named" && extra != "gold" && this.findStashItemByInstance(extra) == null)
-        ok = false;
-    if (!ok || !this.forgeConsume(job, extra) || !this.forgeApply(job, target, pet, extra))
+
+    if (changed)
     {
-        flags.set("PaleForgeNotice", "炉火熄灭，强化被迫取消——材料、目标或魂炉已不再满足条件。");
-        return;
+        while (notices.len() > 4)
+            notices.remove(0);
+        flags.set("PaleForgeNotice", notices.len() == 0 ? "" : notices.reduce(@(a, b) a + "\n" + b));
+        ::World.State.updateTopbarAssets();
     }
-    flags.set("PaleForgeNotice", "炉膛冷火散尽，" + (target == null ? "战团" : this.forgeTargetName(target, pet)) + " 已完成【" + recipe.Name + "】。");
-    ::World.State.updateTopbarAssets();
+};
+
+S.completeAllCastleForgeJobs <- function( _town )
+{
+    if (!this.isCastle(_town))
+        return 0;
+    local active = this.activeCastleForgeSlots(_town);
+    if (active.len() == 0)
+        return 0;
+    local now = this.worldHours();
+    local flags = _town.getFlags();
+    foreach (slot in active)
+        flags.set(this.forgeSlotFlag(slot.Slot, "End"), now);
+    this.castleForgeTick(_town, true, now);
+    return active.len();
 };
 
 // ---------------- 魂炉页面 ----------------
@@ -364,15 +705,27 @@ S.ForgeJob <- 0;
 
 S.forgeMenuPanel <- function( _screen, _town )
 {
-    local flags = _town.getFlags();
-    if (flags.getAsInt("PaleForge") != 0)
+    local active = this.activeCastleForgeSlots(_town);
+    local cap = this.castleForgeCap(_town);
+    local tier = ("effectiveCastleTier" in this) ? this.effectiveCastleTier(_town) : cap;
+    _screen.Text += "\n\n魂炉接引古堡地脉寒气，所有配方耗时 1 天（" + this.ForgeHours + " 小时），离城出征期间炉火照常运转。"
+        + "\n当前并行炉槽：" + active.len() + " / " + cap + "（古堡 Lv." + tier + "，随古堡等级最高可解锁 4 槽）\n"
+        + this.resourceLine();
+
+    if (active.len() > 0)
     {
-        _screen.Text += "\n\n幽冷的碧火正在炉膛里翻涌，【" + this.CastleJobs[flags.getAsInt("PaleForge") - 1].Name + "】尚在淬炼中。请在古堡停留到战役第 "
-            + (flags.getAsInt("PaleForgeEnd") / 24 + 1) + " 天 " + (flags.getAsInt("PaleForgeEnd") % 24) + " 时。";
-        this.option(_screen, "熄火撤回委托", function() { flags.set("PaleForge", 0); return "你挥杖压熄炉火，未耗的材料仍留在仓库中。"; });
-        return;
+        _screen.Text += "\n\n【淬炼中的委托】";
+        foreach (entry in active)
+        {
+            local slotIdx = entry.Slot;
+            local label = entry.Recipe.Name + (entry.TargetName != "" ? " · " + entry.TargetName : "");
+            local finishDay = entry.End / 24 + 1;
+            local finishHour = entry.End % 24;
+            _screen.Text += "\n· " + (slotIdx + 1) + " 号槽：【" + label + "】预计战役第 " + finishDay + " 天 " + finishHour + " 时成器";
+            this.option(_screen, "熄火撤回 " + (slotIdx + 1) + " 号槽【" + label + "】", @() S.cancelCastleForgeSlot(_town, slotIdx));
+        }
     }
-    _screen.Text += "\n\n魂炉只认古堡地脉的寒气，所有配方需在古堡停留 " + this.ForgeHours + " 小时方能成器。" + this.resourceLine();
+
     if (this.oath() == this.Oath.Scourge && this.activeEnchants().len() > 0)
     {
         local names = "";
@@ -380,6 +733,13 @@ S.forgeMenuPanel <- function( _screen, _town )
             names += (i == 0 ? "" : "、") + e.Name;
         _screen.Text += "\n当前术法：" + names;
     }
+
+    if (active.len() >= cap)
+    {
+        _screen.Text += "\n\n（当前 " + cap + " 座炉膛均在淬炼中；待任一委托成器、撤回委托或升级古堡后可继续投入新配方。）";
+        return;
+    }
+
     foreach (i, recipe in this.CastleJobs)
     {
         if (!this.jobRouteOK(i))
@@ -416,6 +776,8 @@ S.forgeJobPanel <- function( _event, _screen )
             }
             foreach (item in this.namedStashItems())
             {
+                if (this.isForgeTargetBusy(town, job, pet, true, item.getInstanceID() + ""))
+                    continue;
                 local named = item;
                 this.option(_screen, "熔入 " + named.getName() + " · 1 枚魂玉", @() S.queueCastleForge(town, job, pet, true, named.getInstanceID() + ""));
             }
@@ -437,6 +799,8 @@ S.forgeJobPanel <- function( _event, _screen )
             local shown = 0;
             foreach (source in this.castleTombs(town))
             {
+                if (this.isForgeTargetBusy(town, job, pet, true, source.m.PaleID + ""))
+                    continue;
                 local picks = this.inheritableSouls(source, pet);
                 if (picks.len() == 0)
                     continue;
@@ -489,7 +853,7 @@ S.forgeJobPanel <- function( _event, _screen )
                         }
                     }
                 }
-                else if (!switching && this.countItems("misc.pale_jade") >= 2)
+                else if (!switching && this.countItems("misc.pale_jade") >= 2 && !this.isForgeTargetBusy(town, job, null, false, e.Key))
                     this.option(_screen, "淬炼【" + e.Name + "】· 2 枚魂玉", @() S.queueCastleForge(town, job, null, false, enchant.Key));
             }
             break;
@@ -497,13 +861,13 @@ S.forgeJobPanel <- function( _event, _screen )
             if (recipe.Pet)
                 foreach (coffin in this.companyCoffins())
                 {
-                    if (!this.castleCanForge(job, coffin, true))
+                    if (!this.castleCanForge(job, coffin, true) || this.isForgeTargetBusy(town, job, coffin, true))
                         continue;
                     local target = coffin;
                     this.option(_screen, target.m.Name, @() S.queueCastleForge(town, job, target, true));
                 }
             if (recipe.Unit)
-                this.pagedUnits(_screen, this.undead().filter(@(_, bro) S.castleCanForge(job, bro, false)), this.EmbalmPage,
+                this.pagedUnits(_screen, this.undead().filter(@(_, bro) S.castleCanForge(job, bro, false) && !S.isForgeTargetBusy(town, job, bro, false)), this.EmbalmPage,
                     @(bro) bro.getName() + "（" + bro.getLevel() + " 级）", @(bro) S.queueCastleForge(town, job, bro, false));
             break;
     }

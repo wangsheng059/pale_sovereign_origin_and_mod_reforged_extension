@@ -37,7 +37,7 @@ S.ambitionScore <- function( _key )
                 return 0;
             return day >= 100 || chief.getLevel() >= 10 ? 25 : 12;
         case "castle_taken":
-            if (!("Conquest" in ::getroottable()) || day < 30 || this.targetCastle() == null)
+            if (!("Conquest" in ::getroottable()) || day < 80 || this.targetCastle() == null)
                 return 0;
             return ::World.Assets.getBusinessReputation() >= 1000 || ::Conquest.getOwnedSettlements().len() > 0 ? 20 : 10;
         case "avenge_sanctum":
@@ -138,7 +138,8 @@ S.RewardItems <- [
     "loot/pale_gold_ingot_item", "loot/rf_geist_tear_item",
     "loot/ancient_gold_coins_item", "weapons/ancient/ancient_sword", "loot/signet_ring_item",
     "loot/golden_chalice_item", "loot/gemstones_item", "loot/ornate_tome_item",
-    "loot/silver_bowl_item", "loot/jeweled_crown_item", "supplies/ground_grains_item"
+    "loot/silver_bowl_item", "loot/jeweled_crown_item", "supplies/ground_grains_item",
+    "trade/salt_item", "trade/copper_ingots_item"
 ];
 
 // 1.6.29：城堡易主随机发放的名器（红装），按路径存待领取数

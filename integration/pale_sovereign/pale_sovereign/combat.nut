@@ -247,6 +247,8 @@ S.onVictory <- function( _loot )
         local harvestYield = (total * rate[0] / rate[1]).tointeger();
         if (harvestYield > 0 || total > 0)
             harvestYield += this.graverobberHarvestBonus();
+        if ("isContractDoubleHarvestActive" in this && this.isContractDoubleHarvestActive())
+            harvestYield *= 2;
         this.changeReserve(harvestYield);
         local gathered = this.get("Reserve") - before;
         if (gathered > 0)

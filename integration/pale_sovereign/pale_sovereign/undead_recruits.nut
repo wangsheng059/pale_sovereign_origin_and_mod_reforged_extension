@@ -1205,7 +1205,122 @@ S.clearRecruitPool <- function( _town )
     _town.getFlags().set("PaleRecruitSize", 0);
 };
 
-// 到期刷新；侍卫长升到 2 级后，本期名单当场补足到 16 名
+// 生成 1 名古冢出土九星（3×★★★，星位严格落于疲劳/近战攻击/近战防御/远程攻击/主动值）且带 2 个稀有正面专属特质（0 负面特质）的亡灵坯子
+S.applyNineStarTombTalents <- function( _bro, _kind )
+{
+    local A = ::Const.Attributes;
+    local count = ("COUNT" in A) ? A.COUNT : 8;
+    local talents = [];
+    talents.resize(count, 0);
+
+    local pool = [];
+    if (_kind == "archer")
+    {
+        talents[A.RangedSkill] = 3;
+        pool = [A.Fatigue, A.Initiative, A.MeleeDefense];
+        while (pool.len() > 2)
+            pool.remove(::Math.rand(0, pool.len() - 1));
+        foreach (attr in pool)
+            talents[attr] = 3;
+    }
+    else
+    {
+        // Melee skeleton / zombie: prioritize MeleeSkill, MeleeDefense, Fatigue, Initiative (exact 3 x 3 = 9 stars)
+        if (::Math.rand(1, 100) <= 75)
+        {
+            talents[A.MeleeSkill] = 3;
+            talents[A.MeleeDefense] = 3;
+            local third = ::Math.rand(0, 1) == 0 ? A.Fatigue : A.Initiative;
+            talents[third] = 3;
+        }
+        else
+        {
+            local meleePool = [A.MeleeSkill, A.MeleeDefense, A.Fatigue, A.Initiative];
+            meleePool.remove(::Math.rand(0, meleePool.len() - 1));
+            foreach (attr in meleePool)
+                talents[attr] = 3;
+        }
+    }
+    _bro.m.Talents = talents;
+    _bro.m.Attributes = [];
+    _bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
+};
+
+S.createNineStarTombUndead <- function( _roster )
+{
+    local kind = this.UndeadKindOrder[::Math.rand(0, this.UndeadKindOrder.len() - 1)];
+    local bro = this.createUndead(kind, _roster, true);
+    this.purgeNegativeUndeadTraits(bro);
+    // Ensure at least 2 positive origin-specific rare undead traits
+    local posCount = 0;
+    foreach (tr in this.pureTraits(bro, false))
+        if (!this.isNegativeUndeadTrait(tr.getID()) && tr.getID().find("trait.pale_") == 0)
+            ++posCount;
+    local guard = 0;
+    while (posCount < 2 && guard < 6)
+    {
+        ++guard;
+        local picks = this.graftCandidates(bro);
+        if (picks.len() == 0)
+            break;
+        bro.getSkills().add(picks[::Math.rand(0, picks.len() - 1)]);
+        ++posCount;
+    }
+    this.applyNineStarTombTalents(bro, kind);
+    bro.getFlags().set("PaleTombElite", true);
+    this.assignUndeadTitle(bro);
+    try
+    {
+        local tree = bro.getBackground().createPerkTreeBlueprint();
+        tree.setActor(bro);
+        bro.m.PerkTree = tree;
+        tree.build();
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign] 古冢九星亡灵技能树: " + e);
+    }
+    bro.getSkills().update();
+    bro.setHitpointsPct(1.0);
+    return bro;
+};
+
+S.spawnTombEliteRecruits <- function( _town, _count )
+{
+    if (_town == null || ::MSU.isNull(_town) || _count <= 0)
+        return 0;
+    local roster = this.recruitRoster(_town, true);
+    local spawned = 0;
+    for (local i = 0; i < _count; ++i)
+    {
+        try
+        {
+            if (this.createNineStarTombUndead(roster) != null)
+                ++spawned;
+        }
+        catch (e)
+        {
+            ::logError("[PaleSovereign] 生成古冢九星亡灵失败: " + e);
+        }
+    }
+    return spawned;
+};
+
+S.countTombEliteCandidates <- function( _town )
+{
+    if (_town == null || ::MSU.isNull(_town))
+        return 0;
+    local roster = this.recruitRoster(_town, false);
+    if (roster == null)
+        return 0;
+    local n = 0;
+    foreach (bro in roster.getAll())
+        if (bro != null && bro.getFlags().get("PaleTombElite") == true)
+            ++n;
+    return n;
+};
+
+// 到期刷新；侍卫长升到 2 级后，本期名单当场补足到 16 名；未领取的【古冢奇才】跨周期保留
 S.recruitPool <- function( _town )
 {
     local roster = this.recruitRoster(_town, true);
@@ -1213,9 +1328,15 @@ S.recruitPool <- function( _town )
     local day = ::World.getTime().Days;
     if (day >= flags.getAsInt("PaleRecruitDay") + this.RecruitPoolDays)
     {
-        roster.clear();
+        foreach (bro in clone roster.getAll())
+        {
+            if (bro != null && bro.getFlags().get("PaleTombElite") == true)
+                continue;
+            roster.remove(bro);
+        }
         flags.set("PaleRecruitDay", day);
         flags.set("PaleRecruitSize", 0);
+        flags.set("PaleRecruitBonusLv", 0);
     }
     local made = flags.getAsInt("PaleRecruitSize");
     local size = this.recruitPoolSize();
@@ -1234,6 +1355,10 @@ S.recruitPool <- function( _town )
     local order = this.UndeadKindOrder;
     list.sort(function( _a, _b )
     {
+        local ea = _a.getFlags().get("PaleTombElite") == true ? 0 : 1;
+        local eb = _b.getFlags().get("PaleTombElite") == true ? 0 : 1;
+        if (ea != eb)
+            return ea <=> eb;
         local ka = order.find(S.undeadKindOf(_a.getFlags().get("PaleUndeadKind")));
         local kb = order.find(S.undeadKindOf(_b.getFlags().get("PaleUndeadKind")));
         return ka != kb ? ka <=> kb : _a.getID() <=> _b.getID();
@@ -1254,7 +1379,8 @@ S.joinRecruitText <- function( _parts )
 S.recruitCandidateText <- function( _bro, _index )
 {
     local kind = this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))];
-    local text = _index + ". " + _bro.getName() + "（" + kind.Name + "）";
+    local eliteTag = _bro.getFlags().get("PaleTombElite") == true ? "【古冢奇才·九星】" : "";
+    local text = _index + ". " + eliteTag + _bro.getName() + "（" + kind.Name + "）";
     try
     {
         local p = _bro.getCurrentProperties();
@@ -1311,6 +1437,8 @@ S.recruitCandidate <- function( _town, _bro, _price, _levels )
 // 亡者之城（_levels = 0）与古堡兵营（升级后 _levels = 2）共用的名单页
 S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
 {
+    local bonusLv = _town.getFlags().getAsInt("PaleRecruitBonusLv");
+    local totalLevels = _levels + ::Math.max(0, bonusLv);
     local list = this.recruitPool(_town);
     local per = this.RecruitPerPage;
     local totalPages = ::Math.max(1, (list.len() + per - 1) / per);
@@ -1318,7 +1446,7 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
     this.LastPageHint = totalPages > 1 ? ((page + 1) + " / " + totalPages) : "";
     local nextDay = _town.getFlags().getAsInt("PaleRecruitDay") + this.RecruitPoolDays;
     _screen.Text += "\n\n待选亡灵 " + list.len() + " 名，每名 " + _price + " 点防腐尸骸（现有 " + this.get("Reserve") + " 点）"
-        + (_levels > 0 ? "，征召后起始等级 +" + _levels : "") + "。名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + ::Math.max(1, nextDay - ::World.getTime().Days) + " 天。"
+        + (totalLevels > 0 ? "，征召后起始等级 +" + totalLevels : "") + "。名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + ::Math.max(1, nextDay - ::World.getTime().Days) + " 天。"
         + (this.followerRank("wight_captain") >= 2 ? "尸妖王侍卫长在场，名单扩充到 16 名。" : "");
     if (list.len() == 0)
     {
@@ -1344,10 +1472,11 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
         if (!canRecruit)
             continue;
         local kindName = this.UndeadKinds[this.undeadKindOf(bro.getFlags().get("PaleUndeadKind"))].Name;
-        this.option(_screen, "征召 " + (i + 1) + " 号 · " + kindName + "（" + _price + " 点尸骸）", function()
+        local tag = bro.getFlags().get("PaleTombElite") == true ? "【古冢奇才】" : "";
+        this.option(_screen, "征召 " + (i + 1) + " 号 · " + tag + kindName + "（" + _price + " 点尸骸）", function()
         {
             local name = bro.getName();
-            return S.recruitCandidate(_town, bro, _price, _levels) ? name + " 从盐封棺中站起，加入了战团。" : "无法征召。";
+            return S.recruitCandidate(_town, bro, _price, totalLevels) ? name + " 从盐封棺中站起，加入了战团。" : "无法征召。";
         });
     }
     if (page > 0)

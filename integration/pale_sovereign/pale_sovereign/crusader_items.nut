@@ -342,7 +342,7 @@ if ("CastleJobs" in S)
         S.CastleJobs.push({
             Key = "desecrate",
             Name = "亵渎重铸",
-            Cost = "具名：2 魂玉 + 2 金锭 + 25 尸骸 + 8000 克朗；传奇：2 魂玉 + 3 金锭 + 30 尸骸 + 12000 克朗（停留 24 小时）",
+            Cost = "具名：2 魂玉 + 2 金锭 + 25 尸骸 + 8000 克朗；传奇：2 魂玉 + 3 金锭 + 30 尸骸 + 12000 克朗（耗时 1 天）",
             Items = [["misc.pale_jade", 2], ["loot.pale_gold_ingot", 2]],
             Reserve = 25,
             Hours = 24,
@@ -374,87 +374,72 @@ if ("CastleJobs" in S)
         return baseJobAffordable.call(this, _job, _altGold);
     };
 
-    local baseQueueCastleForge = S.queueCastleForge;
-    S.queueCastleForge = function( _town, _job, _target, _isPet, _extra = "" )
+    S.forgeCustomPayUpfront <- function( _town, _slot, _job, _extra = "" )
     {
-        if (_job >= 0 && _job < this.CastleJobs.len() && this.CastleJobs[_job].Key == "desecrate")
+        if (_job < 0 || _job >= this.CastleJobs.len() || this.CastleJobs[_job].Key != "desecrate")
+            return null;
+        local item = this.findStashItemByInstance(_extra);
+        if (item == null || !this.canAffordDesecrateItem(item))
+            return false;
+        local spec = this.desecrateCostSpec(item);
+        if (!this.takeItems("misc.pale_jade", spec.Jade))
+            return false;
+        if (!this.takeItems("loot.pale_gold_ingot", spec.Gold))
         {
-            local flags = _town.getFlags();
-            local item = this.findStashItemByInstance(_extra);
-            if (flags.getAsInt("PaleForge") != 0 || item == null || !this.canAffordDesecrateItem(item))
-                return "魂炉无法接下这项亵渎委托——材料、克朗或目标圣器不足。";
-            local spec = this.desecrateCostSpec(item);
-            flags.set("PaleForge", _job + 1);
-            flags.set("PaleForgeEnd", this.worldHours() + spec.Hours);
-            flags.set("PaleForgeHoursReq", spec.Hours);
-            flags.set("PaleForgeIsCoffin", false);
-            flags.set("PaleForgeTarget", 0);
-            flags.set("PaleForgeTier", 0);
-            flags.set("PaleForgeExtra", _extra);
-            flags.set("PaleForgeNotice", "");
-            return "幽暗苍白的炉火缠上了【" + item.getName() + "】，祝圣铭文在高温寒焰下发出刺耳的哀鸣。请在古堡停留 " + spec.Hours + " 小时，完工时扣除材料；中途离开需重新计时。";
+            this.pendingItem("misc/pale_jade_item", spec.Jade);
+            return false;
         }
-        local msg = baseQueueCastleForge.call(this, _town, _job, _target, _isPet, _extra);
-        if (_town != null && _town.getFlags().getAsInt("PaleForge") == _job + 1)
-            _town.getFlags().set("PaleForgeHoursReq", this.ForgeHours);
-        return msg;
+        if (!this.changeReserve(-spec.Reserve))
+        {
+            this.pendingItem("misc/pale_jade_item", spec.Jade);
+            this.pendingItem("loot/pale_gold_ingot_item", spec.Gold);
+            return false;
+        }
+        ::World.Assets.addMoney(-spec.Money);
+        local flags = _town.getFlags();
+        flags.set(this.forgeSlotFlag(_slot, "Paid.misc.pale_jade"), spec.Jade);
+        flags.set(this.forgeSlotFlag(_slot, "Paid.loot.pale_gold_ingot"), spec.Gold);
+        flags.set(this.forgeSlotFlag(_slot, "PaidReserve"), spec.Reserve);
+        flags.set(this.forgeSlotFlag(_slot, "PaidMoney"), spec.Money);
+        flags.set(this.forgeSlotFlag(_slot, "Paid"), 1);
+        return true;
     };
 
-    local baseCastleForgeTick = S.castleForgeTick;
-    S.castleForgeTick = function( _town, _present, _now )
+    S.completeDesecrateForgeSlot <- function( _town, _slot )
     {
         local flags = _town.getFlags();
-        local job = flags.getAsInt("PaleForge") - 1;
-        if (job >= 0 && job < this.CastleJobs.len() && this.CastleJobs[job].Key == "desecrate")
+        local extra = flags.get(this.forgeSlotFlag(_slot, "Extra"));
+        if (typeof extra != "string")
+            extra = "";
+        local paid = flags.getAsInt(this.forgeSlotFlag(_slot, "Paid")) == 1;
+        local item = this.findStashItemByInstance(extra);
+        if (!this.castleHas(_town, "pale_soul_furnace") || item == null || (!paid && !this.canAffordDesecrateItem(item)))
         {
-            local reqHours = flags.getAsInt("PaleForgeHoursReq");
-            if (reqHours <= 0)
-                reqHours = this.DesecrateHours;
-            if (!_present)
-            {
-                flags.set("PaleForgeEnd", _now + reqHours);
-                return;
-            }
-            if (_now < flags.getAsInt("PaleForgeEnd"))
-                return;
-
-            flags.set("PaleForge", 0);
-            local extra = flags.get("PaleForgeExtra");
-            if (typeof extra != "string")
-                extra = "";
-            local item = this.findStashItemByInstance(extra);
-            if (!this.castleHas(_town, "pale_soul_furnace") || item == null || !this.canAffordDesecrateItem(item))
-            {
-                flags.set("PaleForgeNotice", "炉火熄灭，亵渎重铸被迫中止——材料、克朗或目标圣器已不再满足条件。");
-                return;
-            }
-            local spec = this.desecrateCostSpec(item);
-            local oldName = item.getName();
+            if (paid)
+                this.forgeRefundSlot(_town, _slot);
+            return "炉火熄灭，亵渎重铸被迫中止——目标圣器或魂炉已不再满足条件" + (paid ? "（预扣材料与克朗已退回）。" : "。");
+        }
+        local spec = this.desecrateCostSpec(item);
+        local oldName = item.getName();
+        if (!paid)
+        {
             if (!this.takeItems("misc.pale_jade", spec.Jade)
                 || !this.takeItems("loot.pale_gold_ingot", spec.Gold)
                 || !this.changeReserve(-spec.Reserve))
-            {
-                flags.set("PaleForgeNotice", "炉火熄灭，材料不足，亵渎重铸失败。");
-                return;
-            }
+                return "炉火熄灭，材料不足，亵渎重铸失败。";
             ::World.Assets.addMoney(-spec.Money);
-            this.desecrateCrusaderItem(item);
-            this.followerAwardXP("embalmer", 2);
-
-            if (spec.IsLegendary)
-            {
-                foreach (bro in this.humans())
-                {
-                    if (bro != null && !::MSU.isNull(bro) && !this.isChief(bro))
-                        try { bro.worsenMood(1.0, "目睹传奇圣器在魂炉中被亵渎堕化"); } catch (e) {}
-                }
-            }
-
-            flags.set("PaleForgeNotice", "炉膛中爆出一声低沉碎响，【" + oldName + "】上的净世圣光彻底熄灭，已转化为【" + item.getName() + "】！");
-            ::World.State.updateTopbarAssets();
-            return;
         }
-        return baseCastleForgeTick.call(this, _town, _present, _now);
+        this.desecrateCrusaderItem(item);
+        this.followerAwardXP("embalmer", 2);
+        if (spec.IsLegendary)
+        {
+            foreach (bro in this.humans())
+            {
+                if (bro != null && !::MSU.isNull(bro) && !this.isChief(bro))
+                    try { bro.worsenMood(1.0, "目睹传奇圣器在魂炉中被亵渎堕化"); } catch (e) {}
+            }
+        }
+        return "炉膛中爆出一声低沉碎响，【" + oldName + "】上的净世圣光彻底熄灭，已转化为【" + item.getName() + "】！";
     };
 
     local baseForgeJobPanel = S.forgeJobPanel;
@@ -470,24 +455,22 @@ if ("CastleJobs" in S)
             local discountNote = this.ambitionDone("avenge_sanctum") ? "\n（野心【报仇雪恨】生效：全部亵渎重铸材料与克朗消耗已减半）" : "";
             _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + discountNote + "\n\n" + this.resourceLine()
                 + "　金锭 " + this.countItems("loot.pale_gold_ingot") + "　克朗 " + ::World.Assets.getMoney();
-            local candidates = this.desecratableStashItems();
+            local candidates = this.desecratableStashItems().filter(@(_, it) !S.isForgeTargetBusy(town, job, null, false, it.getInstanceID() + ""));
             if (candidates.len() == 0)
             {
-                _screen.Text += "\n\n仓库里没有可亵渎重铸的具名或传奇圣教祝圣装备（已穿戴的装备请先卸回仓库）。";
+                _screen.Text += "\n\n仓库里没有可亵渎重铸的具名或传奇圣教祝圣装备（已穿戴的装备请先卸回仓库，正在炉槽淬炼的圣器不重复列出）。";
                 return "fort_forge";
             }
-            local shown = 0;
             foreach (it in candidates)
             {
                 local targetItem = it;
                 local spec = this.desecrateCostSpec(targetItem);
                 local tag = spec.IsLegendary ? "传奇" : "具名";
-                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（24 小时）";
+                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（1 天）";
                 if (this.canAffordDesecrateItem(targetItem))
                 {
                     this.option(_screen, "亵渎【" + targetItem.getName() + "】（" + tag + " · " + costStr + "）",
                         @() S.queueCastleForge(town, job, null, false, targetItem.getInstanceID() + ""));
-                    ++shown;
                 }
                 else
                 {
@@ -499,12 +482,12 @@ if ("CastleJobs" in S)
         return baseForgeJobPanel.call(this, _event, _screen);
     };
 
-    // Allow opening the desecrate sub-page even if player has consecrated items in stash to inspect exact missing costs.
+    // Allow opening the desecrate sub-page when free forge slots exist and player has consecrated items in stash.
     local baseForgeMenuPanel = S.forgeMenuPanel;
     S.forgeMenuPanel = function( _screen, _town )
     {
         baseForgeMenuPanel.call(this, _screen, _town);
-        if (_town.getFlags().getAsInt("PaleForge") != 0)
+        if (this.firstFreeCastleForgeSlot(_town) < 0)
             return;
         local dIdx = -1;
         foreach (i, r in this.CastleJobs)

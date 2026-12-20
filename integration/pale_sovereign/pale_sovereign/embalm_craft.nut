@@ -12,19 +12,19 @@ S.EmbalmPageSize <- 9;
 S.EmbalmPage <- 0;
 S.EmbalmUnit <- 0;
 
-// 临时秘仪：Single / All 为指定 1 名 / 全体常驻亡灵的花费，Battles 为参战场数
+// 临时秘仪：Single / All 为指定 1 名 / 全体常驻亡灵的防腐尸骸花费，SingleSalt / AllSalt 为矿盐（misc.salt）花费，Battles 为参战场数
 S.Rites <- [
-    { Key = "armor", Icon = "skills/pale_rite_armor.png", Name = "厚骨覆甲", Single = 3, All = 6, Battles = 3,
+    { Key = "armor", Icon = "skills/pale_rite_armor.png", Name = "厚骨覆甲", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 3,
         Effect = "开局头部与身体各 +40 临时护甲；受到攻击的穿甲比例 −15%；免疫爆头额外伤害" },
-    { Key = "infuse", Icon = "skills/pale_rite_infuse.png", Name = "死气灌注", Single = 4, All = 8, Battles = 3,
+    { Key = "infuse", Icon = "skills/pale_rite_infuse.png", Name = "死气灌注", Single = 4, All = 8, SingleSalt = 1, AllSalt = 2, Battles = 3,
         Effect = "开局获得 3 层【充盈死气】。近战或远程攻击命中敌人时消耗 1 层，额外造成 8 + 导师决心 × 10% 点无视护甲伤害，目标疲劳 +10 并进行一次低难度士气检定" },
-    { Key = "poison", Icon = "skills/pale_rite_poison.png", Name = "恶臭涂抹", Single = 3, All = 6, Battles = 3,
+    { Key = "poison", Icon = "skills/pale_rite_poison.png", Name = "恶臭涂抹", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 3,
         Effect = "近战或远程命中非亡灵敌人时附加 2 回合【尸毒】：行动点 −2，每回合疲劳恢复 −5" },
-    { Key = "imprint", Icon = "skills/pale_rite_imprint.png", Name = "残忆拓印", Single = 2, All = 4, Battles = 3,
+    { Key = "imprint", Icon = "skills/pale_rite_imprint.png", Name = "残忆拓印", Single = 2, All = 4, SingleSalt = 1, AllSalt = 2, Battles = 3,
         Effect = "战斗经验 +40%（1–6 级 +60%）" },
-    { Key = "fumigate", Icon = "skills/pale_rite_fumigate.png", Name = "尸脂熏蒸", Single = 3, All = 6, Battles = 3,
+    { Key = "fumigate", Icon = "skills/pale_rite_fumigate.png", Name = "尸脂熏蒸", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 3,
         Effect = "远程防御 +15；免疫火焰与酸液；回合开始和结束时，在相邻敌人脚下点燃【苍白冷焰】（2 回合，只灼伤非亡灵；在其中结束回合受到 15–30 点火焰伤害）" },
-    { Key = "tendon", Icon = "skills/pale_rite_tendon.png", Name = "韧筋接驳", Single = 2, All = 4, Battles = 3,
+    { Key = "tendon", Icon = "skills/pale_rite_tendon.png", Name = "韧筋接驳", Single = 2, All = 4, SingleSalt = 1, AllSalt = 2, Battles = 3,
         Effect = "获得探路者的移动消耗；已有探路者时每格行动点再 −1（最低 1）、疲劳再减半；免疫击退与抓取；挣脱投网、藤蔓等的行动点消耗减半" }
 ];
 
@@ -57,22 +57,45 @@ S.riteSummary <- function( _bro )
     return parts.len() == 0 ? "" : "（" + parts.reduce(@(a, b) a + "、" + b) + "）";
 };
 
-S.applyRite <- function( _index, _target )
+S.riteSaltCost <- function( _rite, _isAll )
+{
+    if (_isAll)
+        return ("AllSalt" in _rite) ? _rite.AllSalt : 2;
+    return ("SingleSalt" in _rite) ? _rite.SingleSalt : 1;
+};
+
+S.applyRite <- function( _index, _target, _free = false )
 {
     local rite = this.Rites[_index];
     local units = _target == null ? this.undead() : [_target];
-    local cost = _target == null ? rite.All : rite.Single;
+    local isAll = _target == null;
+    local cost = _free ? 0 : (isAll ? rite.All : rite.Single);
+    local saltCost = _free ? 0 : this.riteSaltCost(rite, isAll);
     if (units.len() == 0)
         return "没有可以接受秘仪的常驻亡灵。";
-    if (!this.changeReserve(-cost))
-        return "防腐尸骸不足（需要 " + cost + " 点，库存 " + this.get("Reserve") + " 点）。";
+    if (!_free)
+    {
+        if (this.get("Reserve") < cost)
+            return "防腐尸骸不足（需要 " + cost + " 点，库存 " + this.get("Reserve") + " 点）。";
+        if (this.countItems("misc.salt") < saltCost)
+            return "矿盐不足（需要 " + saltCost + " 袋矿盐，库存 " + this.countItems("misc.salt") + " 袋）。";
+        if (saltCost > 0 && !this.takeItems("misc.salt", saltCost))
+            return "矿盐不足。";
+        if (cost > 0 && !this.changeReserve(-cost))
+        {
+            if (saltCost > 0)
+                this.pendingItem("trade/salt_item", saltCost);
+            return "防腐尸骸不足。";
+        }
+    }
     foreach (bro in units)
         bro.getFlags().set(this.riteFlag(rite.Key), rite.Battles);
     this.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
     return this.RiteFlavor[_index] + "\n\n（"
-        + (_target == null ? "全体 " + units.len() + " 名常驻亡灵" : _target.getName())
-        + "获得【" + rite.Name + "】（" + rite.Battles + " 场）。防腐尸骸剩余 " + this.get("Reserve") + " 点）";
+        + (isAll ? "全体 " + units.len() + " 名常驻亡灵" : _target.getName())
+        + "获得【" + rite.Name + "】（" + rite.Battles + " 场）。"
+        + (_free ? "本次秘仪免耗材。" : ("消耗 " + cost + " 点尸骸与 " + saltCost + " 袋矿盐，尸骸剩余 " + this.get("Reserve") + " 点、矿盐剩余 " + this.countItems("misc.salt") + " 袋。")) + "）";
 };
 
 // ---------------- 营地：肢体替换 / 优质拼装 ----------------

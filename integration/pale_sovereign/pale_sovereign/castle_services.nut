@@ -57,6 +57,8 @@ S.forgeTargetName <- function( _target, _pet )
     return _pet ? _target.m.Name : _target.getName();
 };
 
+S.SaltCellarPeriodDays <- 5;
+
 S.castleDaily = function()
 {
     if ("migrateCastleParties" in this)
@@ -79,6 +81,19 @@ S.castleDaily = function()
             castleFlags.set("PaleJadeDay", today + 10);
             this.pendingItem("misc/pale_jade_item");
         }
+        // 盐窖每 5 天产出 1 袋矿盐（trade/salt_item），仓库满时同样暂存自动补发
+        if (this.castleHas(town, "pale_salt_cellar"))
+        {
+            if (castleFlags.getAsInt("PaleSaltDay") == 0)
+                castleFlags.set("PaleSaltDay", today + this.SaltCellarPeriodDays);
+            else if (today >= castleFlags.getAsInt("PaleSaltDay"))
+            {
+                castleFlags.set("PaleSaltDay", today + this.SaltCellarPeriodDays);
+                this.pendingItem("trade/salt_item");
+            }
+        }
+        if ("refreshCastleContracts" in this)
+            this.refreshCastleContracts(town, false);
         if (!this.castleHas(town, "pale_mausoleum"))
             continue;
         foreach (pet in this.castleTombs(town))
@@ -161,11 +176,24 @@ S.castlePanel <- function( _screen )
             }
             if (this.castleHas(town, "pale_soul_anvil"))
                 this.option(_screen, "缚魂锻台 · 200 克朗、10 工具、1 块铜锭", @() S.castleAnvil(town));
+            if (!this.castleHas(town, "pale_dead_barracks") && ("countTombEliteCandidates" in this) && this.countTombEliteCandidates(town) > 0)
+                this.option(_screen, "古冢出土亡灵候补（" + this.countTombEliteCandidates(town) + " 名）", function() { S.RecruitPage = 0; return "@x_castle_tomb_recruits"; });
             _screen.Text += "\n\n每座古堡使防腐尸骸上限 +30（当前上限 " + this.reserveLimit() + "）。";
+            if (town.getFlags().getAsInt("PaleJadeDay") == 0)
+                town.getFlags().set("PaleJadeDay", ::World.getTime().Days + 10);
             local jadeDay = town.getFlags().getAsInt("PaleJadeDay");
             _screen.Text += "\n\n古堡地窖每 10 天凝出 1 枚古代魂玉" + (jadeDay > 0 ? "，下一枚在战役第 " + jadeDay + " 天。" : "。");
             if (this.castleHas(town, "pale_salt_cellar"))
-                _screen.Text += "\n\n防腐尸骸上限 +20。留在古堡时，每日免费修补。";
+            {
+                if (town.getFlags().getAsInt("PaleSaltDay") == 0)
+                    town.getFlags().set("PaleSaltDay", ::World.getTime().Days + this.SaltCellarPeriodDays);
+                local saltDay = town.getFlags().getAsInt("PaleSaltDay");
+                _screen.Text += "\n\n盐窖使防腐尸骸上限 +20，每 " + this.SaltCellarPeriodDays + " 天凝集产出 1 袋矿盐"
+                    + (saltDay > 0 ? "（下一袋在战役第 " + saltDay + " 天）" : "") + "；留在古堡时，每日免费修补常驻亡灵。";
+            }
+            local immuneUntil = town.getFlags().getAsInt("PaleRaidImmuneUntil");
+            if (immuneUntil > ::World.getTime().Days)
+                _screen.Text += "\n\n前哨已拔除：古堡在战役第 " + immuneUntil + " 天前免受周边敌营日常袭扰。";
             break;
         case "castle_tombs":
             if (!this.castleHas(town, "pale_mausoleum"))
