@@ -11,7 +11,7 @@ S.Souls <- [
     { Name = "荣誉卫队之魂", Icon = "skills/pale_honor", Desc = "昔日古帝国仪仗队至死未散的列阵本能。获得盾牌专精效果：装备盾牌时近战防御与远程防御 +25%，盾牌承受破盾伤害减半，盾牌技能消耗降低。",
       Scripts = ["rf_skeleton_heavy_elite", "rf_skeleton_heavy_elite_bodyguard", "rf_skeleton_medium_elite", "rf_skeleton_medium_elite_polearm", "skeleton_heavy_bodyguard", "rf_skeleton_centurion", "rf_skeleton_decanus"] },
     { Name = "堕落英雄之魂", Icon = "skills/pale_fallen", Desc = "旧日悍将死后留下的蛮劲，挥起兵器又沉又狠。近战技能 +5，近战伤害 +10%。",
-      Scripts = ["zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "zombie_betrayer", "zombie_boss", "rf_draugr_hero", "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard"] },
+      Scripts = ["zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "zombie_betrayer", "zombie_boss", "rf_draugr_hero", "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard", "rr_skeleton_berserker", "uc_grave_revenant"] },
     { Name = "血族之魂", Icon = "skills/pale_vampire", Desc = "暗夜猎手对鲜血的渴求渗进枯骨，见血就能续命。攻击造成生命伤害时，恢复所造成生命伤害 25% 的生命。",
       Scripts = ["vampire", "vampire_low", "rf_vampire_lord", "black_pyramid_mummy"] },
     { Name = "护驾遗志", Icon = "skills/pale_banner", Desc = "哪怕身躯化作枯骨，它依然记得自己曾立在君王身前。每场战斗首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半。",
@@ -35,9 +35,9 @@ S.Souls <- [
     { Name = "噬尸鬼之魂", Icon = "skills/pale_soul_ghoul", Desc = "噬尸鬼啖肉吞髓的贪婪本性寄生在魂火深处，每吞一具倒下的躯体便愈发饱满。击杀敌人后，恢复 20% 最大生命。",
       Scripts = ["ghoul_high"] },
     { Name = "剑圣之魂", Icon = "skills/pale_soul_swordmaster", Desc = "一代剑术宗师千锤百炼的步法与出剑节奏刻进了骨节，举刃便抢占先机。近战技能 +7，主动值 +10。",
-      Scripts = ["swordmaster", "rf_fencer", "gladiator", "executioner", "desert_devil", "assassin", "desert_stalker"] },
+      Scripts = ["swordmaster", "rf_fencer", "gladiator", "executioner", "desert_devil", "assassin", "desert_stalker", "rr_bandit_blademaster", "rr_bandit_blade_dancer", "rr_bandit_duelist", "rr_nomad_dervish", "rr_nomad_desert_hawk", "rr_nomad_sand_stalker"] },
     { Name = "骑士之魂", Icon = "skills/pale_soul_knight", Desc = "重甲骑士顶着刀林箭雨冲阵的沉稳定力犹存，面对近身搏杀从容不迫。近战防御 +5，受到的近战伤害 −10%。",
-      Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal"] },
+      Scripts = ["knight", "hedge_knight", "rf_knight_anointed", "rf_marshal", "rf_bandit_baron"] },
     { Name = "狼王之魂", Icon = "skills/pale_soul_wolf", Desc = "狂暴兽王扑杀猎物时的凌厉迅捷融入了肢节，动若奔雷。主动值 +20，近战技能 +3。",
       Scripts = ["direwolf_high", "black_pyramid_direwolf_champion", "rf_hollenhund", "hyena_high"] },
     { Name = "上古神兽之魂", Icon = "skills/pale_soul_ancient", Desc = "上古巨兽的筋骨残意护住这具身躯，刀剑术法都难伤其根本。受到的所有伤害 −15%。",
@@ -49,7 +49,15 @@ S.Souls <- [
     { Name = "猎巫冠军之魂", Icon = "skills/pale_soul_crusader_hunter", Desc = "专司猎杀异端的鹰眼与冷血准星被永远钉进了空洞眼眶。远程技能 +10，穿甲 +10%，攻击处于负面状态的敌人时伤害 +15%。",
       Scripts = ["pale_crusader_witch_hunter_champion", "pale_crusader_boss_chief_witch_hunter"] },
     { Name = "达库尔大祭司之魂", Icon = "skills/pale_soul_davkul_priest", Desc = "献祭万灵侍奉黑暗古神的狂热残魂，如今反沦为不朽勇士的食粮。决心 +20；本场每击杀 1 名敌人伤害 +8%（最多 4 层）；攻击造成生命伤害时，目标进行一次 −10 的士气检定。",
-      Scripts = ["mod_cultist_high_priest", "mod_cultist_prophet"] }
+      Scripts = ["mod_cultist_high_priest", "mod_cultist_prophet"] },
+    { Name = "报丧女妖之魂", Icon = "skills/pale_soul_banshee", Desc = "凄厉不散的怨灵尖啸锁进了这具枯骨，凡近其身者皆心神动摇。主动值 +15，决心 +15；周围 3 格内敌人决心 −10；攻击造成生命伤害或遭受近战命中时，使目标进行一次 −10 的士气检定。",
+      Scripts = ["rf_banshee"] },
+    { Name = "虚手暗僧之魂", Icon = "skills/pale_soul_dark_prior", Desc = "虚手教团苦修的沉静气劲与冷酷裁决融入骨髓。决心 +15，近战防御 +5；每回合开始恢复 5% 最大生命；攻击士气低于稳定或生命低于 50% 的敌人时，造成的伤害 +15%。",
+      Scripts = ["rr_dark_prior", "rr_hand_of_mercy"] },
+    { Name = "北境破铁者之魂", Icon = "skills/pale_soul_ironbreaker", Desc = "极北破铁者迎着刀锋硬扛重甲、专劈铁皮的蛮横气魄刻入骸骨。生命 +20，疲劳 +10；战斗前 2 回合受到的总伤害 −15%；近战命中时额外摧毁目标命中部位 10% 当前护甲耐久（上限 30 点）。",
+      Scripts = ["rr_barbarian_ironbreaker", "barbarian_firstborn"] },
+    { Name = "古墓处决者之魂", Icon = "skills/pale_soul_tomb_executioner", Desc = "焦黑古墓中执掌斩首与焦骨重刃的死灵杀意寄宿其间。爆头概率 +15%，爆头伤害 +20%；攻击生命低于 50% 的敌人时，穿甲 +10%、造成的伤害 +15%。",
+      Scripts = ["rr_skeleton_chief", "rr_skeleton_executioner", "rr_skeleton_ancient"] }
 ];
 
 S.scriptBase <- function( _script )
