@@ -1,0 +1,8 @@
+{
+  "source": "zzz_mod_(暗黑破坏神风格)装备融合随机属性2.78汉化版.zip",
+  "member": "scripts/!mods_preload/bbfusion_framework.nut",
+  "before": "e40d30a93ee7361ed024660bafa890c45bfd6c9b96319a887f4c6b328027c089",
+  "after": "b8977286be764d03682f4c73cde159a8d8dd56780cf5353db85c9cd05fccccdb",
+  "old": "        local mod = ::Hooks.register(::BBFusionFW.ID, ::BBFusionFW.SemVer, _bbfFriendlyName);\r\n        mod.require(\"mod_msu >= 1.0.0\");\r\n        mod.queue([\">mod_msu\", \">mod_legends\"], @() ::BBFusionFW.__InitMod());",
+  "new": "        local mod = ::Hooks.register(::BBFusionFW.ID, ::BBFusionFW.SemVer, _bbfFriendlyName);\r\n        ::BBFusionFW.HooksMod <- mod;\r\n        mod.require(\"mod_msu >= 1.0.0\");\r\n        mod.queue([\">mod_msu\", \">mod_legends\"], @() ::BBFusionFW.__InitMod());\r\n        mod.queue([\">mod_msu\", \">mod_legends\", \">mod_reforged\"], function() {\r\n            if (\"BBFusion\" in ::getroottable() && \"Armor\" in ::BBFusion && \"_HookShieldReforgedCompat\" in ::BBFusion.Armor)\r\n                ::BBFusion.Armor._HookShieldReforgedCompat();\r\n        }, ::Hooks.QueueBucket.Late);"
+}

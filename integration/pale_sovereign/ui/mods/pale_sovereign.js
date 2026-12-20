@@ -988,8 +988,8 @@
         var previewTitle = $('<div class="pale-camp-preview-title"/>');
         var previewCost = $('<div class="pale-camp-preview-cost"/>');
         var previewDesc = $('<div class="pale-camp-preview-desc"/>');
-        previewHead.append(previewTitle).append(previewCost);
-        previewBox.append(previewHead).append(previewDesc);
+        previewHead.append(previewTitle);
+        previewBox.append(previewHead).append(previewDesc).append(previewCost);
         card.append(scrollBox).append(previewBox);
         leftCol.append(bannerBox).append(card);
 
@@ -1150,13 +1150,17 @@
         function setPreview(metaObj) {
             if (!metaObj) {
                 ui.previewTitle.text("· 当前无可执行项目");
-                ui.previewCost.text("");
                 ui.previewDesc.text("请查阅上方账簿条件说明，或点击右下角返回。");
+                ui.previewCost.text("").hide();
                 return;
             }
             ui.previewTitle.text("· " + metaObj.title);
-            ui.previewCost.text(metaObj.cost || "");
             ui.previewDesc.text(metaObj.desc || "");
+            if (metaObj.cost) {
+                ui.previewCost.text(metaObj.cost).show();
+            } else {
+                ui.previewCost.text("").hide();
+            }
         }
 
         // Bind pinned bottom-right back/close button

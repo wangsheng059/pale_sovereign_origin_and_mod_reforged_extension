@@ -1629,6 +1629,8 @@
     "patches/bbfusion/shield_serialize_shd.json",
     "patches/bbfusion/shield_deserialize_shd.json",
     "patches/bbfusion/shield_apply_independent_affixes.json",
+    "patches/bbfusion/shield_reforged_defense_compat.json",
+    "patches/bbfusion/framework_queue_shield_reforged_compat.json",
     "patches/stronghold/ensure_min_champions.json",
     "patches/stronghold/assailant_compact_2x_2champions.json",
     "patches/stronghold/raid_compact_2x_2champions.json",

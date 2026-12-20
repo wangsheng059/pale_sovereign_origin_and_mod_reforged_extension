@@ -344,7 +344,7 @@
     top: 1.3rem;
     left: 1.8rem;
     right: 1.2rem;
-    bottom: 9.8rem;
+    bottom: 12.2rem;
     padding-right: 0.8rem;
     overflow-y: auto;
     overflow-x: hidden;
@@ -374,15 +374,16 @@
     background: rgba(196, 176, 138, 0.75);
 }
 
-/* Pinned Bottom Hover Preview Box inside Left Column */
+/* Pinned Bottom Hover Preview Box inside Left Column (3 stacked full-width block rows; avoids Coherent GT flexbox CJK clipping) */
 .pale-camp-preview
 {
     position: absolute;
     left: 1.2rem;
     right: 1.2rem;
     bottom: 1.0rem;
-    height: 8.0rem;
-    padding: 0.8rem 1.3rem;
+    height: 10.4rem;
+    padding: 0.75rem 1.3rem;
+    box-sizing: border-box;
     background-color: #0e1b1e;
     border: 0.1rem solid #5c9490;
     border-top-color: #82d6ce;
@@ -392,38 +393,48 @@
 
 .pale-camp-preview-head
 {
-    display: -webkit-flex;
-    -webkit-justify-content: space-between;
-    -webkit-align-items: baseline;
-    margin-bottom: 0.4rem;
-    white-space: nowrap;
-    overflow: hidden;
+    display: block;
+    width: 100%;
+    margin-bottom: 0.3rem;
+    white-space: normal;
+    overflow: visible;
 }
 
 .pale-camp-preview-title
 {
+    display: block;
+    width: 100%;
     color: #ecdebe;
     font-size: 1.56rem;
     font-weight: bold;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding-right: 1.0rem;
-}
-
-.pale-camp-preview-cost
-{
-    color: #86d8ce;
-    font-size: 1.38rem;
-    -webkit-flex-shrink: 0;
+    line-height: 2.15rem;
+    white-space: normal;
+    word-break: break-word;
+    overflow: visible;
 }
 
 .pale-camp-preview-desc
 {
+    display: block;
+    width: 100%;
     color: #c0ccca;
     font-size: 1.38rem;
     line-height: 1.92rem;
     max-height: 3.9rem;
     overflow: hidden;
+}
+
+.pale-camp-preview-cost
+{
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    color: #86d8ce;
+    font-size: 1.38rem;
+    line-height: 1.9rem;
+    white-space: normal;
+    word-break: break-word;
+    overflow: visible;
 }
 
 /* Right Column: 44.4rem wide, 9 slots per page + pinned nav/return bar */
