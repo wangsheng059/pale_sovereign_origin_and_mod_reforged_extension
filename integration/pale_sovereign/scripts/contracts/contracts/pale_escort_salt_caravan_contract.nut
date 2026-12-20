@@ -1,6 +1,6 @@
 // Contract A3 (Pale Castle, 1-2 Skulls): Escort Netherworld Salt Caravan ("武装护送冥途盐车")
 // Rewards: High Crowns + ALL active Soul Furnace jobs in the origin castle complete immediately!
-//          (Fallback if Soul Furnace is idle: 1 Copper Ingot + 1 Salt + free 3-battle Thick-Bone Plating rite on all permanent undead.)
+//          (Fallback if Soul Furnace is idle: 1 Copper Ingot + 1 Salt + free 5-battle Thick-Bone Plating rite on all permanent undead.)
 this.pale_escort_salt_caravan_contract <- this.inherit("scripts/contracts/pale_nether_contract", {
     m = {
         Title = "武装护送冥途盐车"
@@ -33,7 +33,7 @@ this.pale_escort_salt_caravan_contract <- this.inherit("scripts/contracts/pale_n
                 this.Contract.m.BulletpointsPayment = [
                     "盐车安全抵达后立得 %payment% 克朗",
                     "%home%魂炉内所有正在淬炼的委托当场全部成器完工",
-                    "（若魂炉空置：改获 1 块铜锭、1 袋矿盐，并为全体常驻亡灵免费施加 3 场【厚骨覆甲】秘仪）"
+                    "（若魂炉空置：改获 1 块铜锭、1 袋矿盐，并为全体常驻亡灵免费施加 5 场【厚骨覆甲】秘仪）"
                 ];
                 this.Contract.setScreen("Task");
             }
@@ -195,7 +195,7 @@ this.pale_escort_salt_caravan_contract <- this.inherit("scripts/contracts/pale_n
                     if (S.undead().len() > 0 && ("applyRite" in S))
                     {
                         S.applyRite(0, null, true);
-                        this.List.push({ id = 12, icon = "ui/icons/special.png", text = "全体常驻亡灵免费获得 3 场【厚骨覆甲】防腐秘仪" });
+                        this.List.push({ id = 12, icon = "ui/icons/special.png", text = "全体常驻亡灵免费获得 5 场【厚骨覆甲】防腐秘仪" });
                     }
                 }
             }

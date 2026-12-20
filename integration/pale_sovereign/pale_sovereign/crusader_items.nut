@@ -293,8 +293,8 @@ S.sanitizeConsecratedRosterOnLoad <- function()
     }
 };
 
-// ---------------- Castle Soul Furnace Recipe #7: Desecrate (亵渎重铸, 24 hours) ----------------
-S.DesecrateHours <- 24;
+// ---------------- Castle Soul Furnace Recipe #7: Desecrate (亵渎重铸, 120 hours) ----------------
+S.DesecrateHours <- 120;
 
 S.desecratableStashItems <- function()
 {
@@ -310,8 +310,8 @@ S.desecrateCostSpec <- function( _item )
     local raw = this.unwrapItem(_item);
     local isLeg = raw != null && raw.isItemType(::Const.Items.ItemType.Legendary);
     local spec = isLeg
-        ? { Jade = 2, Gold = 3, Reserve = 30, Money = 12000, Hours = 24, IsLegendary = true }
-        : { Jade = 2, Gold = 2, Reserve = 25, Money = 8000, Hours = 24, IsLegendary = false };
+        ? { Jade = 2, Gold = 3, Reserve = 30, Money = 12000, Hours = 120, IsLegendary = true }
+        : { Jade = 2, Gold = 2, Reserve = 25, Money = 8000, Hours = 120, IsLegendary = false };
     // Completing "Avenge Sanctum" (报仇雪恨) halves all Desecrate material and crown costs.
     if (this.ambitionDone("avenge_sanctum"))
     {
@@ -342,10 +342,10 @@ if ("CastleJobs" in S)
         S.CastleJobs.push({
             Key = "desecrate",
             Name = "亵渎重铸",
-            Cost = "具名：2 魂玉 + 2 金锭 + 25 尸骸 + 8000 克朗；传奇：2 魂玉 + 3 金锭 + 30 尸骸 + 12000 克朗（耗时 1 天）",
+            Cost = "具名：2 魂玉 + 2 金锭 + 25 尸骸 + 8000 克朗；传奇：2 魂玉 + 3 金锭 + 30 尸骸 + 12000 克朗（耗时 5 天）",
             Items = [["misc.pale_jade", 2], ["loot.pale_gold_ingot", 2]],
             Reserve = 25,
-            Hours = 24,
+            Hours = 120,
             Pet = false,
             Unit = false,
             Route = 0,
@@ -466,7 +466,7 @@ if ("CastleJobs" in S)
                 local targetItem = it;
                 local spec = this.desecrateCostSpec(targetItem);
                 local tag = spec.IsLegendary ? "传奇" : "具名";
-                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（1 天）";
+                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（5 天）";
                 if (this.canAffordDesecrateItem(targetItem))
                 {
                     this.option(_screen, "亵渎【" + targetItem.getName() + "】（" + tag + " · " + costStr + "）",

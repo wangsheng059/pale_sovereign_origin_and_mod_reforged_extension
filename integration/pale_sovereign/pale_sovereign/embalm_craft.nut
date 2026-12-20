@@ -14,17 +14,17 @@ S.EmbalmUnit <- 0;
 
 // 临时秘仪：Single / All 为指定 1 名 / 全体常驻亡灵的防腐尸骸花费，SingleSalt / AllSalt 为矿盐（misc.salt）花费，Battles 为参战场数
 S.Rites <- [
-    { Key = "armor", Icon = "skills/pale_rite_armor.png", Name = "厚骨覆甲", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 3,
+    { Key = "armor", Icon = "skills/pale_rite_armor.png", Name = "厚骨覆甲", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "开局头部与身体各 +40 临时护甲；受到攻击的穿甲比例 −15%；免疫爆头额外伤害" },
-    { Key = "infuse", Icon = "skills/pale_rite_infuse.png", Name = "死气灌注", Single = 4, All = 8, SingleSalt = 1, AllSalt = 2, Battles = 3,
+    { Key = "infuse", Icon = "skills/pale_rite_infuse.png", Name = "死气灌注", Single = 4, All = 8, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "开局获得 3 层【充盈死气】。近战或远程攻击命中敌人时消耗 1 层，额外造成 8 + 导师决心 × 10% 点无视护甲伤害，目标疲劳 +10 并进行一次低难度士气检定" },
-    { Key = "poison", Icon = "skills/pale_rite_poison.png", Name = "恶臭涂抹", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 3,
+    { Key = "poison", Icon = "skills/pale_rite_poison.png", Name = "恶臭涂抹", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "近战或远程命中非亡灵敌人时附加 2 回合【尸毒】：行动点 −2，每回合疲劳恢复 −5" },
-    { Key = "imprint", Icon = "skills/pale_rite_imprint.png", Name = "残忆拓印", Single = 2, All = 4, SingleSalt = 1, AllSalt = 2, Battles = 3,
+    { Key = "imprint", Icon = "skills/pale_rite_imprint.png", Name = "残忆拓印", Single = 2, All = 4, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "战斗经验 +40%（1–6 级 +60%）" },
-    { Key = "fumigate", Icon = "skills/pale_rite_fumigate.png", Name = "尸脂熏蒸", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 3,
+    { Key = "fumigate", Icon = "skills/pale_rite_fumigate.png", Name = "尸脂熏蒸", Single = 3, All = 6, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "远程防御 +15；免疫火焰与酸液；回合开始和结束时，在相邻敌人脚下点燃【苍白冷焰】（2 回合，只灼伤非亡灵；在其中结束回合受到 15–30 点火焰伤害）" },
-    { Key = "tendon", Icon = "skills/pale_rite_tendon.png", Name = "韧筋接驳", Single = 2, All = 4, SingleSalt = 1, AllSalt = 2, Battles = 3,
+    { Key = "tendon", Icon = "skills/pale_rite_tendon.png", Name = "韧筋接驳", Single = 2, All = 4, SingleSalt = 1, AllSalt = 2, Battles = 5,
         Effect = "获得探路者的移动消耗；已有探路者时每格行动点再 −1（最低 1）、疲劳再减半；免疫击退与抓取；挣脱投网、藤蔓等的行动点消耗减半" }
 ];
 

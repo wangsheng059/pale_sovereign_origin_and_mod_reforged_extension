@@ -1,8 +1,8 @@
 local S = ::PaleSovereign;
 
-// 古堡魂炉：魂玉配方与圣器亵渎全部为古堡独占，耗时 1 天（24 小时），支持 1–4 槽并行（随古堡完工等级 1–4 提升）
+// 古堡魂炉：魂玉配方与圣器亵渎全部为古堡独占，耗时 5 天（120 小时），支持 1–4 槽并行（随古堡完工等级 1–4 提升）
 // 兼容旧单槽旗标 PaleForge（自动迁移至 0 号槽），多槽存储于 PaleForgeSlot.<0..3>.*
-S.ForgeHours <- 24;
+S.ForgeHours <- 120;
 S.MaxForgeSlots <- 4;
 S.ForgeRefundPaths <- {
     ["misc.pale_jade"] = "misc/pale_jade_item",
@@ -395,7 +395,7 @@ S.queueCastleForge <- function( _town, _job, _target, _isPet, _extra = "" )
     local used = this.activeCastleForgeSlots(_town).len();
     local cap = this.castleForgeCap(_town);
     return "冷火在 " + (slot + 1) + " 号炉膛升起（当前并行 " + used + " / " + cap + " 槽），已预扣材料开始"
-        + (tName == "" ? "" : "为【" + tName + "】") + "淬炼【" + recipe.Name + "】。耗时 1 天（" + hours + " 小时），离城出征期间炉火照常运转。";
+        + (tName == "" ? "" : "为【" + tName + "】") + "淬炼【" + recipe.Name + "】。耗时 " + (hours / 24) + " 天（" + hours + " 小时），离城出征期间炉火照常运转。";
 };
 
 S.forgeConsume <- function( _job, _extra )
@@ -708,7 +708,7 @@ S.forgeMenuPanel <- function( _screen, _town )
     local active = this.activeCastleForgeSlots(_town);
     local cap = this.castleForgeCap(_town);
     local tier = ("effectiveCastleTier" in this) ? this.effectiveCastleTier(_town) : cap;
-    _screen.Text += "\n\n魂炉接引古堡地脉寒气，所有配方耗时 1 天（" + this.ForgeHours + " 小时），离城出征期间炉火照常运转。"
+    _screen.Text += "\n\n魂炉接引古堡地脉寒气，所有配方耗时 5 天（" + this.ForgeHours + " 小时），离城出征期间炉火照常运转。"
         + "\n当前并行炉槽：" + active.len() + " / " + cap + "（古堡 Lv." + tier + "，随古堡等级最高可解锁 4 槽）\n"
         + this.resourceLine();
 

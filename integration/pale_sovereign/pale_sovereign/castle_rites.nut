@@ -2,7 +2,7 @@ local S = ::PaleSovereign;
 
 // 盐窖：每 5 天产出 1 袋矿盐（trade/salt_item），并可用防腐尸骸 + 矿盐为常驻亡灵施加临时防腐秘仪（数据与效果在 embalm_craft.nut）
 S.CastleBuildings.pale_salt_cellar.Page = "castle_salt";
-S.CastleBuildings.pale_salt_cellar.Effect = "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐。在古堡停留时，每天免费修补全体常驻亡灵；可消耗防腐尸骸与矿盐为常驻亡灵施加防腐秘仪（3 场）。";
+S.CastleBuildings.pale_salt_cellar.Effect = "防腐尸骸上限 +20，每 5 天产出 1 袋矿盐。在古堡停留时，每天免费修补全体常驻亡灵；可消耗防腐尸骸与矿盐为常驻亡灵施加防腐秘仪（5 场）。";
 S.CastleBuildings.pale_salt_cellar.Description = S.CastleBuildings.pale_salt_cellar.Flavor + S.CastleBuildings.pale_salt_cellar.Effect;
 
 local castlePanelRites = S.castlePanel;
@@ -34,7 +34,7 @@ S.castlePanel = function( _screen )
     {
         _screen.Text = this.CastleBuildings.pale_salt_cellar.Flavor
             + "\n\n防腐师在盐桶之间支起了工作台。盐窖地脉每 " + period + " 天可凝集产出 1 袋矿盐（下一袋在战役第 " + saltDay + " 天）。"
-            + "只要尸骸与矿盐齐备，他们可以在出征前为常驻亡灵做些额外的防腐处理。每种秘仪持续参战 3 场，重复施加刷新场数。"
+            + "只要尸骸与矿盐齐备，他们可以在出征前为常驻亡灵做些额外的防腐处理。每种秘仪持续参战 5 场，重复施加刷新场数。"
             + "\n\n防腐尸骸　" + this.get("Reserve") + " / " + this.reserveLimit()
             + "　矿盐　" + salts + " 袋"
             + "　常驻亡灵　" + this.undead().len();
