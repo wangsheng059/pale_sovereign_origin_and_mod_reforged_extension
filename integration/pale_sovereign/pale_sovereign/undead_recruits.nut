@@ -1246,11 +1246,30 @@ S.applyNineStarTombTalents <- function( _bro, _kind )
     _bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
 };
 
+S.stripAllNegativeUndeadTraits <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro))
+        return;
+    local skills = _bro.getSkills();
+    local removed = false;
+    foreach (trait in clone skills.query(::Const.SkillType.Trait))
+    {
+        if (trait != null && this.isNegativeUndeadTrait(trait.getID()))
+        {
+            skills.removeByID(trait.getID());
+            removed = true;
+        }
+    }
+    if (removed)
+        skills.collectGarbage();
+    _bro.getFlags().set("PaleTraitsPurified", true);
+};
+
 S.createNineStarTombUndead <- function( _roster )
 {
     local kind = this.UndeadKindOrder[::Math.rand(0, this.UndeadKindOrder.len() - 1)];
     local bro = this.createUndead(kind, _roster, true);
-    this.purgeNegativeUndeadTraits(bro);
+    this.stripAllNegativeUndeadTraits(bro);
     // Ensure at least 2 positive origin-specific rare undead traits
     local posCount = 0;
     foreach (tr in this.pureTraits(bro, false))

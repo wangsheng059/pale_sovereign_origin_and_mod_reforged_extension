@@ -348,7 +348,32 @@ S.castleTombRecruitsPanel <- function( _event, _screen )
 if ("addPage" in S)
     S.addPage("x_castle_tomb_recruits", "古冢石棺偏殿", "fort_barracks", @(_event, _screen) S.castleTombRecruitsPanel(_event, _screen), "@castle");
 
-// ---------------- All-Coffin Full Wound Clear + 1000 XP Helper (Contract A2 Bonus Bounty) ----------------
+// ---------------- All-Coffin Full Wound Clear + Exact Flat 1000 XP Helper (Contract A2 Bonus Bounty) ----------------
+S.grantFlatCoffinXP <- function( _pet, _xp )
+{
+    if (_pet == null)
+        return;
+    _pet.m.Wounds = 0;
+    local maxXP = ("LevelXP" in ::Const && ::Const.LevelXP.len() > 0) ? ::Const.LevelXP[::Const.LevelXP.len() - 1] : 999999;
+    local appliedFlat = false;
+    try
+    {
+        if (_pet.m.Level < ::Const.LevelXP.len())
+        {
+            _pet.m.XP = ::Math.min(maxXP, _pet.m.XP + _xp);
+            _pet.updateLevel();
+        }
+        appliedFlat = true;
+    }
+    catch (e)
+    {
+        appliedFlat = false;
+    }
+    if (!appliedFlat)
+        _pet.addXP(_xp);
+    _pet.updateCompanion();
+};
+
 S.healAndEmpowerAllCoffins <- function( _xp = 1000 )
 {
     local visited = {};
@@ -361,9 +386,7 @@ S.healAndEmpowerAllCoffins <- function( _xp = 1000 )
         if (pid in visited)
             continue;
         visited[pid] <- true;
-        pet.m.Wounds = 0;
-        pet.addXP(_xp);
-        pet.updateCompanion();
+        this.grantFlatCoffinXP(pet, _xp);
         ++count;
     }
     if ("Stronghold" in ::getroottable())
@@ -378,9 +401,7 @@ S.healAndEmpowerAllCoffins <- function( _xp = 1000 )
                 if (pid in visited)
                     continue;
                 visited[pid] <- true;
-                pet.m.Wounds = 0;
-                pet.addXP(_xp);
-                pet.updateCompanion();
+                this.grantFlatCoffinXP(pet, _xp);
                 ++count;
             }
         }
@@ -394,9 +415,7 @@ S.healAndEmpowerAllCoffins <- function( _xp = 1000 )
                 local gov = this.loadGovernor(town);
                 if (gov != null)
                 {
-                    gov.m.Wounds = 0;
-                    gov.addXP(_xp);
-                    gov.updateCompanion();
+                    this.grantFlatCoffinXP(gov, _xp);
                     this.storeGovernor(town, gov);
                     ++count;
                 }
