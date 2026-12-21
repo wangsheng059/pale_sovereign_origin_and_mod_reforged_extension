@@ -906,12 +906,77 @@
         state.rafId = raf(tick);
     };
 
+    var origEventShow = WorldEventScreen.prototype.show;
+    WorldEventScreen.prototype.show = function (_data) {
+        if (this.mPaleHideTimer) {
+            clearTimeout(this.mPaleHideTimer);
+            this.mPaleHideTimer = null;
+        }
+        if (this.mPaleShowTimer) {
+            clearTimeout(this.mPaleShowTimer);
+            this.mPaleShowTimer = null;
+        }
+        this.mPaleCampClosing = false;
+        if (this.mContainer) {
+            this.mContainer.removeClass("is-pale-closing");
+        }
+        var rawTitle = (_data && typeof _data.title === "string") ? _data.title : "";
+        if (PALE_UI_PREFIX_RE.test(rawTitle)) {
+            this.loadEvent(_data);
+            if (!this.mIsVisible && this.mContainer) {
+                var self = this;
+                this.mContainer.velocity("stop", true);
+                this.mContainer.css({ opacity: 1, left: "0px", right: "0px" });
+                this.mContainer.removeClass("display-none").addClass("display-block");
+                this.notifyBackendOnAnimating();
+                this.mPaleShowTimer = setTimeout(function () {
+                    self.mPaleShowTimer = null;
+                    self.mIsVisible = true;
+                    self.notifyBackendOnShown();
+                }, 16);
+            }
+            return;
+        }
+        return origEventShow.apply(this, arguments);
+    };
+
     var origEventHide = WorldEventScreen.prototype.hide;
     WorldEventScreen.prototype.hide = function () {
         this.stopPalePromotionAnim(true, false);
+        if (typeof this.hidePaleHubTooltip === "function") {
+            this.hidePaleHubTooltip();
+        }
+        if (this.mPaleShowTimer) {
+            clearTimeout(this.mPaleShowTimer);
+            this.mPaleShowTimer = null;
+        }
         if (this.mPaleCampEscHandler) {
             window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
             this.mPaleCampEscHandler = null;
+        }
+        if (this.mContainer && this.mContainer.hasClass("pale-camp-mode")) {
+            var self = this;
+            if (this.mPaleHideTimer) {
+                clearTimeout(this.mPaleHideTimer);
+                this.mPaleHideTimer = null;
+            }
+            this.mPaleCampClosing = true;
+            this.mContainer.addClass("is-pale-closing");
+            this.mContainer.velocity("stop", true);
+            this.mContainer.removeClass("is-center display-block").addClass("display-none");
+            this.mContainer.css({ opacity: 0, left: "0px", right: "0px" });
+            this.mIsVisible = false;
+            this.exitPaleCampMode();
+            this.notifyBackendOnAnimating();
+            this.mPaleHideTimer = setTimeout(function () {
+                self.mPaleHideTimer = null;
+                self.mPaleCampClosing = false;
+                if (self.mContainer) {
+                    self.mContainer.removeClass("is-pale-closing");
+                }
+                self.notifyBackendOnHidden();
+            }, 16);
+            return;
         }
         return origEventHide.apply(this, arguments);
     };
@@ -919,6 +984,15 @@
     var origEventDestroy = WorldEventScreen.prototype.destroyDIV;
     WorldEventScreen.prototype.destroyDIV = function () {
         this.stopPalePromotionAnim(true, false);
+        if (this.mPaleShowTimer) {
+            clearTimeout(this.mPaleShowTimer);
+            this.mPaleShowTimer = null;
+        }
+        if (this.mPaleHideTimer) {
+            clearTimeout(this.mPaleHideTimer);
+            this.mPaleHideTimer = null;
+        }
+        this.mPaleCampClosing = false;
         if (this.mPaleCampEscHandler) {
             window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
             this.mPaleCampEscHandler = null;
@@ -1729,17 +1803,24 @@
         ui.backBtn.off("click mouseenter");
         if (backEntry !== null) {
             var backPlain = paleStripBBCode(String(backEntry.text || "").replace(PALE_DESC_TAG_RE, ""));
+            var isCloseBook = (backPlain === "合上账簿");
             ui.backActionId = backEntry.id;
             ui.backBtn.removeClass("is-disabled").text(backPlain);
             ui.backBtn.on("click", function () {
+                if (self.mPaleCampClosing) return;
+                if (isCloseBook) {
+                    self.mPaleCampClosing = true;
+                    if (self.mContainer) self.mContainer.addClass("is-pale-closing");
+                }
                 self.notifyBackendButtonPressed(backEntry.id);
             });
             ui.backBtn.on("mouseenter", function () {
+                if (self.mPaleCampClosing) return;
                 ui.slotsBox.find(".pale-camp-btn").removeClass("is-active-preview");
                 setPreview({
                     title: backPlain,
                     cost: "快捷键：Esc",
-                    desc: backPlain === "合上账簿" ? "合上亡者账簿并返回世界地图。" : "返回上一级营地或古堡管理界面。"
+                    desc: isCloseBook ? "合上亡者账簿并返回世界地图。" : "返回上一级营地或古堡管理界面。"
                 });
             });
         } else {
@@ -1747,18 +1828,23 @@
             ui.backBtn.addClass("is-disabled").text("—");
         }
 
-        // Bind Esc shortcut safely (yields to 3s promotion animation if playing)
+        // Bind Esc shortcut safely (yields to promotion animation if playing)
         if (this.mPaleCampEscHandler) {
             window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
         }
         this.mPaleCampEscHandler = function (ev) {
             var code = ev.keyCode || ev.which;
             if (code !== 27) return;
+            if (self.mPaleCampClosing) return;
             if (!self.mIsVisible || !self.mContainer || !self.mContainer.hasClass("pale-camp-mode")) return;
             if (self.mPalePromoState) return;
             if (ui.backActionId !== null) {
                 ev.preventDefault();
                 ev.stopPropagation();
+                if (ui.backBtn && ui.backBtn.text() === "合上账簿") {
+                    self.mPaleCampClosing = true;
+                    self.mContainer.addClass("is-pale-closing");
+                }
                 self.notifyBackendButtonPressed(ui.backActionId);
             }
         };
@@ -1782,11 +1868,13 @@
                         var btn = $('<div class="ui-control button pale-camp-btn"/>').text(act.shortLabel);
                         if (slotIdx === 0) btn.addClass("is-active-preview");
                         btn.on("mouseenter", function () {
+                            if (self.mPaleCampClosing) return;
                             ui.slotsBox.find(".pale-camp-btn").removeClass("is-active-preview");
                             btn.addClass("is-active-preview");
                             setPreview(act);
                         });
                         btn.on("click", function () {
+                            if (self.mPaleCampClosing) return;
                             self.notifyBackendButtonPressed(act.id);
                         });
                         ui.slotsBox.append(btn);
@@ -1841,6 +1929,10 @@
 
     var origLoadEvent = WorldEventScreen.prototype.loadEvent;
     WorldEventScreen.prototype.loadEvent = function (_data) {
+        this.mPaleCampClosing = false;
+        if (this.mContainer) {
+            this.mContainer.removeClass("is-pale-closing");
+        }
         var rawTitle = (_data && typeof _data.title === "string") ? _data.title : "";
         var metaMatch = rawTitle.match(PALE_UI_PREFIX_RE);
         if (metaMatch) {
