@@ -14,7 +14,7 @@ S.Souls <- [
       Scripts = ["zombie_knight", "zombie_knight_bodyguard", "rf_zombie_hero", "rf_zombie_hero_bodyguard", "zombie_betrayer", "zombie_boss", "rf_draugr_hero", "rf_draugr_huskarl", "rf_draugr_huskarl_bodyguard", "rr_skeleton_berserker", "uc_grave_revenant"] },
     { Name = "血族之魂", Icon = "skills/pale_vampire", Desc = "暗夜猎手对鲜血的渴求渗进枯骨，见血就能续命。攻击造成生命伤害时，恢复所造成生命伤害 25% 的生命。",
       Scripts = ["vampire", "vampire_low", "rf_vampire_lord", "black_pyramid_mummy"] },
-    { Name = "护驾遗志", Icon = "skills/pale_banner", Desc = "哪怕身躯化作枯骨，它依然记得自己曾立在君王身前。每场战斗首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半。",
+    { Name = "护驾遗志", Icon = "skills/pale_soul_guard", Desc = "哪怕身躯化作枯骨，它依然记得自己曾立在君王身前。每场战斗首次在导师身旁遭受敌方攻击时，生命与护甲伤害减半。",
       Scripts = [] },
     { Name = "军团统帅之魂", Icon = "skills/pale_soul_legate", Desc = "旧帝国军团长临阵的章法还在骨头里，进退都稳。近战技能 +5，近战防御 +5，决心 +10。",
       Scripts = ["rf_skeleton_legatus", "skeleton_boss"] },

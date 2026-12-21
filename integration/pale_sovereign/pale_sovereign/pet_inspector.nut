@@ -70,6 +70,38 @@ S.collectAllUndeadPets <- function()
     return out;
 };
 
+// Vanilla enemy-only armor/helmet icon IDs absent from data_001.dat gfx/ui/items/ (e.g. ancient_ripped_cloth #77).
+// Remap directly to verified existing vanilla 70x70 icons so enemy pets never display blank icon boxes.
+S.MissingVanillaIconRemap <- {
+    ["armor/icon_body_armor_47.png"] = "ui/items/armor/icon_body_armor_01.png",
+    ["armor/inventory_body_armor_47.png"] = "ui/items/armor/icon_body_armor_01.png",
+    ["armor/icon_body_armor_70.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_70.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_71.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_71.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_72.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_72.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_73.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_73.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_74.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_74.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_75.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_75.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_76.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_76.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/icon_body_armor_77.png"] = "ui/items/armor/icon_body_armor_01.png",
+    ["armor/inventory_body_armor_77.png"] = "ui/items/armor/icon_body_armor_01.png",
+    ["armor/icon_body_armor_78.png"] = "ui/items/armor/icon_body_armor_03.png",
+    ["armor/inventory_body_armor_78.png"] = "ui/items/armor/icon_body_armor_03.png",
+    ["armor/icon_body_armor_79.png"] = "ui/items/armor/icon_body_armor_03.png",
+    ["armor/inventory_body_armor_79.png"] = "ui/items/armor/icon_body_armor_03.png",
+    ["armor/icon_body_armor_105.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["armor/inventory_body_armor_105.png"] = "ui/items/armor/icon_body_armor_02.png",
+    ["helmets/inventory_helmet_79.png"] = "ui/items/helmets/inventory_helmet_78.png",
+    ["helmets/inventory_helmet_80.png"] = "ui/items/helmets/inventory_helmet_78.png",
+    ["helmets/inventory_helmet_81.png"] = "ui/items/helmets/inventory_helmet_78.png"
+};
+
 S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = false, _gildedBonus = 0 )
 {
     if (_item == null)
@@ -89,30 +121,20 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
     try { isArmor = _item.isItemType(::Const.Items.ItemType.Armor); } catch (e) {}
     try { isTwoHanded = _item.isItemType(::Const.Items.ItemType.TwoHanded); } catch (e) {}
 
-    // Body armors in vanilla/Reforged often only ship gfx/ui/items/<IconLarge> (inventory_body_armor_*.png);
-    // collect both primary icon and secondary fallback so JS can cascade cleanly on load error.
+    // Prefer 70x70 getIcon() for square gear slots, remap known missing vanilla enemy-only armor/helmet icons,
+    // and guarantee a valid slot fallback icon if an external mod icon fails to load.
     local icon = "";
     local iconFallback = "";
     local rawCandidates = [];
-    if (isArmor)
-    {
-        try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
-        try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
-        try { rawCandidates.push(_item.getIcon()); } catch (e) {}
-        try { rawCandidates.push(_item.m.Icon); } catch (e) {}
-    }
-    else
-    {
-        try { rawCandidates.push(_item.getIcon()); } catch (e) {}
-        try { rawCandidates.push(_item.m.Icon); } catch (e) {}
-        try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
-        try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
-    }
+    try { rawCandidates.push(_item.getIcon()); } catch (e) {}
+    try { rawCandidates.push(_item.m.Icon); } catch (e) {}
+    try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
+    try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
     foreach (cand in rawCandidates)
     {
         if (typeof cand == "string" && cand.len() > 0)
         {
-            local full = "ui/items/" + cand;
+            local full = (cand in this.MissingVanillaIconRemap) ? this.MissingVanillaIconRemap[cand] : ("ui/items/" + cand);
             if (icon == "")
                 icon = full;
             else if (iconFallback == "" && full != icon)
@@ -121,6 +143,18 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
                 break;
             }
         }
+    }
+    if (iconFallback == "")
+    {
+        if (isArmor && icon != "ui/items/armor/icon_body_armor_01.png")
+            iconFallback = "ui/items/armor/icon_body_armor_01.png";
+        else if (isHelmet && icon != "ui/items/helmets/inventory_helmet_01.png")
+            iconFallback = "ui/items/helmets/inventory_helmet_01.png";
+    }
+    if (icon == "" && iconFallback != "")
+    {
+        icon = iconFallback;
+        iconFallback = "";
     }
 
     local isNamed = _isNamed;
