@@ -1003,16 +1003,18 @@
             var fCards = [];
             for (var fi = 0; fi < flist.length; ++fi) {
                 var fl = flist[fi];
+                var curLv = (typeof fl.level === "number") ? fl.level : (fl.rank || 0);
+                var maxLv = fl.maxLevel || 6;
                 var effHtml = "";
                 if (fl.hired && jQuery.isArray(fl.activeEffects)) {
                     for (var ef = 0; ef < fl.activeEffects.length; ++ef) {
-                        effHtml += '<div class="pale-follower-eff">· ' + (ef + 1) + "级：" + escClean(fl.activeEffects[ef]) + "</div>";
+                        effHtml += '<div class="pale-follower-eff">· ' + (ef + 1) + " 级：" + escClean(fl.activeEffects[ef]) + "</div>";
                     }
                 }
                 if (fl.nextEffect) {
-                    effHtml += '<div class="pale-follower-next">下一阶（' + (fl.rank + 1) + "级）：" + escClean(fl.nextEffect) + "</div>";
+                    effHtml += '<div class="pale-follower-next">下一级（' + (curLv + 1) + " 级）：" + escClean(fl.nextEffect) + "</div>";
                 }
-                var xpTxt = fl.hired ? (fl.rank >= 3 ? "满级 3 阶" : ("Rank " + fl.rank + " · 经验 " + (fl.xp || 0) + (fl.nextXp > 0 ? ("/" + fl.nextXp) : ""))) : "尚未雇佣";
+                var xpTxt = fl.hired ? (curLv >= maxLv ? ("满级 " + maxLv + " / " + maxLv + " 级") : ("Lv " + curLv + " / " + maxLv + " · 经验 " + (fl.xp || 0) + (fl.nextXp > 0 ? ("/" + fl.nextXp) : ""))) : "尚未雇佣";
                 fCards.push(
                     '<div class="pale-row-item ' + (fl.hired ? "is-green" : "") + '">' +
                         '<div class="pale-card-title is-sm">' + esc(fl.name) + "</div>" +

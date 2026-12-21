@@ -27,46 +27,60 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (_actor == null || ::MSU.isNull(_actor) || !S.isActive())
             return lines;
 
-        local emb = S.followerRank("embalmer");
-        local wight = S.followerRank("wight_captain");
-        local ban = S.followerRank("banshee");
-        local blood = S.followerRank("blood_steward");
+        local emb = S.followerLevel("embalmer");
+        local wight = S.followerLevel("wight_captain");
+        local ban = S.followerLevel("banshee");
+        local blood = S.followerLevel("blood_steward");
 
-        if (emb > 0 && S.isZombieFamily(_actor))
+        if (emb >= 1 && S.isZombieFamily(_actor))
         {
-            lines.push(["ui/icons/health.png", "防腐师（1 阶）：生命上限 +10%，受击重伤阈值 +10%"]);
+            lines.push(["ui/icons/health.png", "防腐师（1 级）：生命上限 +10%"]);
             if (emb >= 2)
-                lines.push(["ui/icons/fatigue.png", "防腐师（2 阶）：每回合开始回复 4% 最大生命，疲劳值上限 +10，受到伤害 −5%"]);
+                lines.push(["ui/icons/special.png", "防腐师（2 级）：受击重伤阈值 +10%"]);
             if (emb >= 3)
-                lines.push(["ui/icons/armor_body.png", "防腐师（3 阶）：开局头身各 +30 临时护甲，近战伤害 +5%"]);
+                lines.push(["ui/icons/fatigue.png", "防腐师（3 级）：疲劳值上限 +10"]);
+            if (emb >= 4)
+                lines.push(["ui/icons/health.png", "防腐师（4 级）：每回合开始回复 4% 最大生命"]);
+            if (emb >= 6)
+                lines.push(["ui/icons/armor_body.png", "防腐师（5–6 级）：受到总伤害 −5%，开局头身各 +30 临时护甲，近战伤害 +5%"]);
+            else if (emb >= 5)
+                lines.push(["ui/icons/armor_body.png", "防腐师（5 级）：受到总伤害 −5%，开局头身各 +15 临时护甲"]);
         }
 
-        if (wight > 0 && S.isSkeletonFamily(_actor))
+        if (wight >= 1 && S.isSkeletonFamily(_actor))
         {
-            lines.push(["ui/icons/melee_skill.png", "尸妖王侍卫长（1 阶）：近战技能 +5，远程技能 +5，近战防御 +5"]);
-            if (wight >= 2)
+            lines.push(["ui/icons/melee_skill.png", "尸妖王侍卫长（1 级）：近战技能 +5，远程技能 +5，近战防御 +5"]);
+            if (wight >= 3)
             {
                 local adj = this.countAdjacentUndead(_actor);
-                lines.push(["ui/icons/melee_defense.png", "尸妖王侍卫长（2 阶）：相邻友方亡灵每名使近战与远程防御 +2（当前 +" + (adj * 2) + "/+6 上限），攻击与防御时的触及忽略各 +1"]);
+                lines.push(["ui/icons/melee_defense.png", "尸妖王侍卫长（3 级）：相邻友方亡灵每名使近战与远程防御 +2（当前 +" + (adj * 2) + "/+6 上限）"]);
             }
-            if (wight >= 3)
-                lines.push(["ui/icons/regular_damage.png", "尸妖王侍卫长（3 阶）：武器技能疲劳消耗 −2，造成的伤害 +10%" + (S.isRangedSkeleton(_actor) ? "，夜战惩罚全免" : "")]);
+            if (wight >= 4)
+                lines.push(["ui/icons/special.png", "尸妖王侍卫长（4 级）：攻击与防御时的触及忽略各 +1" + (S.isRangedSkeleton(_actor) ? "，夜战惩罚全免" : "")]);
+            if (wight >= 5)
+                lines.push(["ui/icons/fatigue.png", "尸妖王侍卫长（5 级）：武器技能疲劳消耗 −2"]);
+            if (wight >= 6)
+                lines.push(["ui/icons/regular_damage.png", "尸妖王侍卫长（6 级）：造成的伤害 +10%"]);
         }
 
-        if (ban > 0 && S.isGhostFamily(_actor))
+        if (ban >= 1 && S.isGhostFamily(_actor))
         {
-            lines.push(["ui/icons/melee_defense.png", "女妖（1 阶）：生命上限 +5，近战防御 +5，决心 +5"]);
+            lines.push(["ui/icons/melee_defense.png", "女妖（1 级）：生命上限 +5，近战防御 +5，决心 +5"]);
             if (ban >= 2)
-                lines.push(["ui/icons/direct_damage.png", "女妖（2 阶）：近战穿甲比例 +5%，移动无视控制区，攻击动摇以下敌人伤害 +10%"]);
+                lines.push(["ui/icons/direct_damage.png", "女妖（2 级）：近战穿甲伤害比例 +5%"]);
             if (ban >= 3)
-                lines.push(["ui/icons/special.png", "女妖（3 阶）：开局「物理抗性」受击免疫层数 +1"]);
+                lines.push(["ui/icons/special.png", "女妖（3 级）：移动无视控制区（ZoC）"]);
+            if (ban >= 4)
+                lines.push(["ui/icons/regular_damage.png", "女妖（4 级）：攻击士气低于「稳定」的敌人时伤害 +10%"]);
+            if (ban >= 6)
+                lines.push(["ui/icons/special.png", "女妖（6 级）：开局「物理抗性」受击免疫层数 +2"]);
         }
 
-        if (blood >= 2 && (S.isUndead(_actor) || S.isSoulbound(_actor)))
+        if (blood >= 3 && (S.isUndead(_actor) || S.isSoulbound(_actor)))
         {
-            lines.push(["ui/icons/health.png", "血宴管家（2 阶）：击杀敌人恢复 10 生命"]);
-            if (S.isBloodSoulbound(_actor))
-                lines.push(["ui/icons/regular_damage.png", "血宴管家（血族共鸣）：造成的伤害 +10%"]);
+            lines.push(["ui/icons/health.png", "血宴管家（3 级）：击杀敌人恢复 10 生命"]);
+            if (blood >= 4 && S.isBloodSoulbound(_actor))
+                lines.push(["ui/icons/regular_damage.png", "血宴管家（4 级·血族共鸣）：造成的伤害 +10%"]);
         }
         return lines;
     }
@@ -113,16 +127,18 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (this.m.EmbalmerTempArmor > 0 || _actor == null || ::MSU.isNull(_actor))
             return;
         local S = ::PaleSovereign;
-        if (!S.isActive() || S.followerRank("embalmer") < 3 || !S.isZombieFamily(_actor))
+        local emb = S.isActive() ? S.followerLevel("embalmer") : 0;
+        local bonus = emb >= 6 ? 30 : (emb >= 5 ? 15 : 0);
+        if (bonus <= 0 || !S.isZombieFamily(_actor))
             return;
         try
         {
             local b = _actor.getBaseProperties();
-            b.Armor[0] += 30;
-            b.Armor[1] += 30;
-            b.ArmorMax[0] += 30;
-            b.ArmorMax[1] += 30;
-            this.m.EmbalmerTempArmor = 30;
+            b.Armor[0] += bonus;
+            b.Armor[1] += bonus;
+            b.ArmorMax[0] += bonus;
+            b.ArmorMax[1] += bonus;
+            this.m.EmbalmerTempArmor = bonus;
         }
         catch (e)
         {
@@ -179,32 +195,35 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (actor == null || ::MSU.isNull(actor))
             return;
 
-        local emb = S.followerRank("embalmer");
-        if (emb > 0 && S.isZombieFamily(actor))
+        local emb = S.followerLevel("embalmer");
+        if (emb >= 1 && S.isZombieFamily(actor))
         {
             if (!this.m.SuppressHPBonus)
                 _properties.HitpointsMult *= 1.10;
-            _properties.ThresholdToReceiveInjuryMult *= 1.10;
             if (emb >= 2)
-            {
-                _properties.Stamina += 10;
-                _properties.DamageReceivedTotalMult *= 0.95;
-            }
+                _properties.ThresholdToReceiveInjuryMult *= 1.10;
             if (emb >= 3)
+                _properties.Stamina += 10;
+            if (emb >= 5)
+                _properties.DamageReceivedTotalMult *= 0.95;
+            if (emb >= 6)
                 _properties.MeleeDamageMult *= 1.05;
         }
 
-        local wight = S.followerRank("wight_captain");
-        if (wight > 0 && S.isSkeletonFamily(actor))
+        local wight = S.followerLevel("wight_captain");
+        if (wight >= 1 && S.isSkeletonFamily(actor))
         {
             _properties.MeleeSkill += 5;
             _properties.RangedSkill += 5;
             _properties.MeleeDefense += 5;
-            if (wight >= 2)
+            if (wight >= 3)
             {
                 local adj = this.countAdjacentUndead(actor);
                 _properties.MeleeDefense += adj * 2;
                 _properties.RangedDefense += adj * 2;
+            }
+            if (wight >= 4)
+            {
                 try
                 {
                     _properties.OffensiveReachIgnore += 1;
@@ -212,22 +231,22 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
                 }
                 catch (e) {}
             }
-            if (wight >= 3)
+            if (wight >= 6)
                 _properties.DamageTotalMult *= 1.10;
         }
 
-        local ban = S.followerRank("banshee");
-        if (ban > 0 && S.isGhostFamily(actor))
+        local ban = S.followerLevel("banshee");
+        if (ban >= 1 && S.isGhostFamily(actor))
         {
             if (!this.m.SuppressHPBonus)
                 _properties.Hitpoints += 5;
             _properties.MeleeDefense += 5;
             _properties.Bravery += 5;
-            if (ban >= 2)
+            if (ban >= 3)
                 _properties.IsImmuneToZoneOfControl = true;
         }
 
-        if (S.followerRank("blood_steward") >= 2 && S.isBloodSoulbound(actor))
+        if (S.followerLevel("blood_steward") >= 4 && S.isBloodSoulbound(actor))
         {
             _properties.DamageTotalMult *= 1.10;
         }
@@ -242,11 +261,12 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (actor == null || ::MSU.isNull(actor) || !S.isActive())
             return;
 
-        if (S.followerRank("banshee") >= 2 && S.isGhostFamily(actor))
+        local ban = S.followerLevel("banshee");
+        if (ban >= 2 && S.isGhostFamily(actor))
         {
             if (!_skill.isRanged())
                 _properties.DamageDirectAdd += 0.05;
-            if (_targetEntity != null && !::MSU.isNull(_targetEntity))
+            if (ban >= 4 && _targetEntity != null && !::MSU.isNull(_targetEntity))
             {
                 local m = _targetEntity.getMoraleState();
                 if (m != ::Const.MoraleState.Ignore && m < ::Const.MoraleState.Steady)
@@ -264,7 +284,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying() || !actor.isPlacedOnMap())
             return;
 
-        if (S.followerRank("embalmer") >= 2 && S.isZombieFamily(actor))
+        if (S.followerLevel("embalmer") >= 4 && S.isZombieFamily(actor))
         {
             local missing = actor.getHitpointsMax() - actor.getHitpoints();
             if (missing > 0)
@@ -283,7 +303,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
         local S = ::PaleSovereign;
         if (!S.isActive() || this.getContainer() == null)
             return;
-        if (S.followerRank("blood_steward") < 2)
+        if (S.followerLevel("blood_steward") < 3)
             return;
         local actor = this.getContainer().getActor();
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || actor.isDying())

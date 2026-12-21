@@ -86,7 +86,7 @@ S.devourCap <- function( _pet )
 
 S.markThreshold <- function()
 {
-    return (this.isAscended() && this.oath() == this.Oath.Champion ? 50 : 25) + (this.followerRank("wight_captain") >= 2 ? 5 : 0);
+    return (this.isAscended() && this.oath() == this.Oath.Champion ? 50 : 25) + (this.followerLevel("wight_captain") >= 3 ? 5 : 0);
 };
 
 S.isCoffin <- function( _item )
@@ -378,6 +378,10 @@ S.applyPetProgress <- function( _pet, _entity )
     {
         local weapon = ::new(weaponPath);
         weapon.m.PaleReplica <- true;
+        // Re-apply desecrated state for fused Crusader weapons so undead Champions can equip them and gain the +20% vs Crusader bonus.
+        if (("desecrateCrusaderItem" in this)
+            && (flags.getAsInt(prefix + "WeaponDesecrated") != 0 || ("isConsecratedItem" in this && this.isConsecratedItem(weapon))))
+            this.desecrateCrusaderItem(weapon);
         // Restore visual variant and refresh icons/sprites before applying saved stats.
         if (flags.getAsInt(prefix + "WeaponSet.Variant") != 0)
         {

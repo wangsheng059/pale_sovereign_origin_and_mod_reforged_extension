@@ -303,7 +303,7 @@ S.VictoryHooks <- [];
 
 S.harvestRate <- function()
 {
-    local embalmer = this.followerRank("embalmer") > 0;
+    local embalmer = this.followerLevel("embalmer") >= 1;
     if (this.oath() == this.Oath.Scourge)
         return embalmer ? [2, 3] : [1, 2];
     return embalmer ? [1, 2] : [1, 3];

@@ -36,8 +36,8 @@ this.pale_ghost_ward_effect <- ::inherit("scripts/skills/skill", {
         {
             if (actor.getSkills().hasSkill("effects.pale_void_duality"))
                 charges += 1;
-            if (::PaleSovereign.isActive() && ::PaleSovereign.followerRank("banshee") >= 3)
-                charges += 1;
+            if (::PaleSovereign.isActive() && ::PaleSovereign.followerLevel("banshee") >= 6)
+                charges += 2;
         }
         return charges;
     }

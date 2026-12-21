@@ -90,9 +90,12 @@ S.FollowerData <- {
         Description = "他身上的盐味和松脂味怎么也洗不掉。再破烂的尸体到了他手里，也能腌得整整齐齐，在车厢里码得严丝合缝。",
         XPHint = "每封存 3 点防腐尸骸 +1 经验；尸骸工坊、防腐秘仪与古堡魂炉操作每次 +2 经验；每日有概率 +1 经验（尸车加固次数越多，概率越高）。",
         Effects = [
-            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系生命上限 +10%、受击重伤阈值 +10%",
-            "工具 +50、弹药 +100、医疗 +100、修理速度 +50%、常驻亡灵每日修补量 +10%；僵尸系每回合开始回复 4% 最大生命、疲劳值上限 +10、受到伤害 −5%",
-            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级）；僵尸系开局头身各 +30 临时护甲、近战伤害 +5%"
+            "遗骸封存率提高（天灾 3:2、勇士 2:1）；僵尸系生命上限 +10%",
+            "工具 +50、弹药 +100、医疗 +100；僵尸系受击重伤阈值 +10%",
+            "装备修理速度 +50%、常驻亡灵每日修补量 +10%；僵尸系疲劳值上限 +10",
+            "僵尸系每回合开始回复 4% 最大生命",
+            "僵尸系受到总伤害 −5%；开局头身各 +15 临时护甲",
+            "勇士路线常驻亡灵升阶从 3 级起步（7 级升阶为 3 级）；僵尸系开局头身临时护甲升至 +30、近战伤害 +5%"
         ]
     },
     gravekeeper = {
@@ -101,9 +104,12 @@ S.FollowerData <- {
         Description = "他能从野草的颜色和地面的塌陷看出帝国旧墓的位置，也知道哪道墓门还没被人撬开过。",
         XPHint = "发现新地点 +1 经验；攻破普通野外营地 +2 经验；攻破随从标记营地或传奇地点 +4 经验；标出亡灵营地线索 +1 经验；按已发现传奇地点数每日概率 +1 经验。",
         Effects = [
-            "昼大地图移速 +15%、夜 +50%；每 5 天标出 1 处未发现亡灵营地",
-            "标记冷却缩至 4 天；攻破随从标记的亡灵营地触发「遗址古藏」时，古币翻倍且额外必出 1 件高价值古董",
-            "清剿任意普通野外营地时，缚魂锁链与古代魂玉掉率各 +10%；清剿古代遗址额外得古代武器或古代金币"
+            "白天大地图移速 +15%、夜间 +35%；每 5 天标出 1 处未发现亡灵营地",
+            "夜间大地图移速升至 +50%；攻破随从标记的亡灵营地触发「遗址古藏」时古币翻倍",
+            "亡灵营地标记冷却缩至 4 天；触发「遗址古藏」时额外必出 1 件高价值古董",
+            "清剿任意普通野外营地时，缚魂锁链与古代魂玉掉率各 +10%",
+            "清剿古代遗址额外获得 1 件古代武器或古代金币",
+            "清剿任意普通野外营地时，缚魂锁链与古代魂玉掉率再各 +10%（合计各 +20%）"
         ]
     },
     blood_steward = {
@@ -113,8 +119,11 @@ S.FollowerData <- {
         XPHint = "击败人类部队 +2 经验；熬制急救骨髓膏 +2 经验；战后触发活人/亡灵伤势修补 +1 经验（每日上限 2）。",
         Effects = [
             "活人回血 +50%，击倒必幸存且无永久伤；战后全系常驻亡灵（僵尸/骷髅/幽魂）恢复 20% 最大生命",
-            "大地图移速 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 生命；血族锁魂者额外伤害 +10%",
-            "击败活人额外掠夺 30% 克朗与 30% 几率多 1 件珠宝古董；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天）"
+            "所有临时伤势恢复时间减少 1 天（最低 1 天）；大地图移速 +10%",
+            "大地图移速升至 +20%；全系常驻亡灵与锁魂者击杀敌人恢复 10 生命",
+            "血族锁魂者造成的伤害 +10%；酒馆花钱打听可标出 1 处未发现亡灵营地（冷却 7 天）",
+            "击败人类部队额外掠夺 30% 克朗，且 30% 几率额外搜刮 1 件珠宝/古董",
+            "合同谈判容忍度大幅提升（预付上限 75%）、友好关系衰减 −15%、敌对关系衰减加速 +50%、正面势力关系增幅 +15%、合同克朗报酬 +15%"
         ]
     },
     wight_captain = {
@@ -124,8 +133,11 @@ S.FollowerData <- {
         XPHint = "携骷髅系或勇士取胜 +1 经验；击杀敌方冠军每名 +1 经验；常驻亡灵升阶 +2 经验。",
         Effects = [
             "勇士经验 +50%；骷髅系（近战骷髅/弓手 1–3 阶、古帝军团/禁咒师锁魂者）近战技能 +5、远程技能 +5、近战防御 +5",
-            "缚魂锁链生命门槛 +5%；亡者之城/古堡兵营待选名单扩至 16 名；全战团与宠物经验 +20%；骷髅系每相邻 1 名友方亡灵，近战与远程防御再 +2（上限 +6），攻击与防御时的触及忽略各 +1",
-            "击杀敌方冠军得 250 克朗；骷髅系武器技能疲劳消耗 −2、造成的伤害 +10%，骷髅弓手夜战惩罚全免"
+            "亡者之城/古堡兵营待选名单扩至 16 名；全战团与宠物常规经验 +25%",
+            "缚魂锁链标记生命门槛 +5%；骷髅系每相邻 1 名友方亡灵，近战与远程防御 +2（上限 +6）",
+            "骷髅系攻击与防御时的触及忽略各 +1；骷髅弓手夜战惩罚全免",
+            "击杀敌方冠军得 250 克朗；骷髅系武器技能疲劳消耗 −2",
+            "骷髅系造成的伤害 +10%"
         ]
     },
     banshee = {
@@ -135,8 +147,11 @@ S.FollowerData <- {
         XPHint = "携无根幽魂出战取胜 +1 经验；夜战取胜 +1 经验；战中每令敌人崩溃/溃逃 3 人 +1 经验（单场上限 3）。",
         Effects = [
             "战斗中所有非亡灵敌人决心 −5（夜战 −10）；幽灵系（无根幽魂 1–3 阶）生命上限 +5、近战防御 +5、决心 +5",
-            "夜间大地图视野 +50%；幽灵系近战穿甲伤害比例 +5%、移动无视控制区（ZoC）、攻击士气低于「稳定」的敌人时伤害 +10%",
-            "首回合随机 1 敌做 −50 士气检定、人类势力大地图警戒距离 −30%；幽灵系「物理抗性」每场首次受击免疫层数 +1"
+            "夜间大地图视野 +50%；幽灵系近战穿甲伤害比例 +5%",
+            "幽灵系移动无视控制区（ZoC）；人类势力大地图警戒距离 −15%",
+            "幽灵系攻击士气低于「稳定」的敌人时伤害 +10%",
+            "首回合随机 1 敌做 −50 士气检定；人类势力大地图警戒距离增至 −30%",
+            "幽灵系「物理抗性」每场首次受击免疫层数 +2"
         ]
     }
 };
@@ -161,6 +176,12 @@ S.getFollowerObj <- function( _key )
     return null;
 };
 
+S.followerLevel = function( _key )
+{
+    local follower = this.getFollowerObj(_key);
+    return follower != null ? follower.getPaleLevel() : 0;
+};
+
 S.followerRank = function( _key )
 {
     local follower = this.getFollowerObj(_key);
@@ -182,9 +203,9 @@ S.followerHPBonusMask <- function( _bro )
     if (_bro == null || ::MSU.isNull(_bro) || !this.isActive())
         return 0;
     local mask = 0;
-    if (this.followerRank("embalmer") >= 1 && this.isZombieFamily(_bro))
+    if (this.followerLevel("embalmer") >= 1 && this.isZombieFamily(_bro))
         mask = mask | 1;
-    if (this.followerRank("banshee") >= 1 && this.isGhostFamily(_bro))
+    if (this.followerLevel("banshee") >= 1 && this.isGhostFamily(_bro))
         mask = mask | 2;
     return mask;
 };
@@ -346,7 +367,7 @@ S.followerDailyXP <- function( _key )
 
 S.followerBloodHealXP <- function()
 {
-    if (this.followerRank("blood_steward") <= 0)
+    if (this.followerLevel("blood_steward") <= 0)
         return;
     local day = ::World.getTime().Days;
     if (this.get("BloodXPDay") != day)
@@ -364,9 +385,9 @@ S.followerBloodHealXP <- function()
 
 S.followerVictory = function()
 {
-    // Blood Steward R1: post-battle +20% max HP heal for all permanent undead (zombie/skeleton/ghost).
+    // Blood Steward Lv 1: post-battle +20% max HP heal for all permanent undead (zombie/skeleton/ghost).
     local healedAny = false;
-    if (this.followerRank("blood_steward") >= 1)
+    if (this.followerLevel("blood_steward") >= 1)
     {
         foreach (bro in this.undead())
         {
@@ -415,8 +436,8 @@ S.followerVictory = function()
 S.followerWorldTick = function()
 {
     local age = this.worldHours();
-    local rank = this.followerRank("gravekeeper");
-    if (rank > 0 && age >= this.get("NextRangerLead"))
+    local lv = this.followerLevel("gravekeeper");
+    if (lv >= 1 && age >= this.get("NextRangerLead"))
     {
         if (this.revealAncient(false, true, false, true) != null && this.LastRevealedTile != null)
         {
@@ -426,51 +447,76 @@ S.followerWorldTick = function()
             this.set("RangerNotice", 1);
             this.followerAwardXP("gravekeeper", 1);
         }
-        local cdDays = rank >= 2 ? 4 : 5;
+        local cdDays = lv >= 3 ? 4 : 5;
         this.set("NextRangerLead", age + cdDays * 24);
     }
 };
 
-// 尸妖王侍卫长 3 级：战团击杀敌方冠军得 250 克朗
+// 尸妖王侍卫长 5 级：战团击杀敌方冠军得 250 克朗
 S.followerChampionKill = function( _killer )
 {
     local chief = this.chief();
-    if (this.followerRank("wight_captain") < 3 || _killer == null || ::MSU.isNull(_killer) || chief == null || !_killer.isAlliedWith(chief))
+    if (this.followerLevel("wight_captain") < 5 || _killer == null || ::MSU.isNull(_killer) || chief == null || !_killer.isAlliedWith(chief))
         return;
     ::World.Assets.addMoney(250);
     ::Tactical.EventLog.log("尸妖王侍卫长清点了冠军的遗物，战团获得 250 克朗。");
 };
 
 // 随从对大地图资产的加成（随从系统重算资产时调用）
-S.followerAssets = function( _key, _rank )
+S.followerAssets = function( _key, _level )
 {
-    if (_key == "embalmer" && _rank >= 2)
+    if (_key == "embalmer")
     {
-        ::World.Assets.m.ArmorPartsMaxAdditional += 50;
-        ::World.Assets.m.AmmoMaxAdditional += 100;
-        ::World.Assets.m.MedicineMaxAdditional += 100;
-        ::World.Assets.m.RepairSpeedMult *= 1.5;
+        if (_level >= 2)
+        {
+            ::World.Assets.m.ArmorPartsMaxAdditional += 50;
+            ::World.Assets.m.AmmoMaxAdditional += 100;
+            ::World.Assets.m.MedicineMaxAdditional += 100;
+        }
+        if (_level >= 3)
+        {
+            ::World.Assets.m.RepairSpeedMult *= 1.5;
+        }
+    }
+    else if (_key == "blood_steward" && _level >= 6)
+    {
+        // Reference vanilla Negotiator: higher negotiation patience & advance cap, slower good relation decay, faster bad relation decay.
+        ::World.Assets.m.NegotiationAnnoyanceMult = ::Math.minf(::World.Assets.m.NegotiationAnnoyanceMult, 0.5);
+        ::World.Assets.m.AdvancePaymentCap = ::Math.maxf(::World.Assets.m.AdvancePaymentCap, 0.75);
+        ::World.Assets.m.RelationDecayGoodMult = ::Math.minf(::World.Assets.m.RelationDecayGoodMult, 0.85);
+        ::World.Assets.m.RelationDecayBadMult = ::Math.maxf(::World.Assets.m.RelationDecayBadMult, 1.50);
     }
 };
 
-// 掘墓人首领 1 级：白天大地图移动速度 +15%，夜间 +50%；血宴管家 2 级：+20%
+// 掘墓人首领：1 级白天 +15% / 夜间 +35%，2 级夜间 +50%；血宴管家：2 级 +10%，3 级 +20%
 S.followerMovementMult = function( _key )
 {
     if (!this.isActive())
         return 1.0;
     if (_key == "gravekeeper")
-        return ::World.getTime().IsDaytime ? 1.15 : 1.5;
-    if (_key == "blood_steward" && this.followerRank("blood_steward") >= 2)
-        return 1.2;
+    {
+        local lv = this.followerLevel("gravekeeper");
+        if (lv <= 0)
+            return 1.0;
+        return ::World.getTime().IsDaytime ? 1.15 : (lv >= 2 ? 1.50 : 1.35);
+    }
+    if (_key == "blood_steward")
+    {
+        local lv = this.followerLevel("blood_steward");
+        if (lv >= 3)
+            return 1.20;
+        if (lv >= 2)
+            return 1.10;
+    }
     return 1.0;
 };
 
-// 血宴管家 3 级：击败活人部队后额外掠夺 30% 金币，30% 几率多一件珠宝或古董
+// 血宴管家 5 级：击败人类部队后额外掠夺 30% 克朗，且 30% 几率额外搜刮 1 件珠宝或古董
 S.ValuableLoot <- ["loot/gemstones_item", "loot/golden_chalice_item", "loot/jeweled_crown_item", "loot/ancient_gold_coins_item",
     "loot/signet_ring_item", "loot/silver_bowl_item", "loot/silverware_item", "loot/ornate_tome_item"];
 S.followerLoot = function( _loot )
 {
-    if (this.followerRank("blood_steward") < 3 || this.Battle == null || this.Battle.HumanKills == 0)
+    if (this.followerLevel("blood_steward") < 5 || this.Battle == null || this.Battle.HumanKills == 0)
         return;
     local coins = 0;
     try
@@ -508,13 +554,13 @@ S.followerLoot = function( _loot )
     }
 };
 
-// 血宴管家 3 级：在酒馆付钱打听消息时，可标出 1 处未发现的亡灵营地线索（7 天冷却，不附带随从必掉标记）
+// 血宴管家 4 级：在酒馆付钱打听消息时，可标出 1 处未发现的亡灵营地线索（7 天冷却，不附带随从必掉标记）
 S.Mod.hook("scripts/entity/world/settlements/buildings/tavern_building", function(q)
 {
     q.getRumor = @(__original) function( _isPaidFor = false )
     {
         local ret = __original(_isPaidFor);
-        if (!_isPaidFor || !S.isActive() || S.followerRank("blood_steward") < 3 || ::World.State.getPlayer() == null)
+        if (!_isPaidFor || !S.isActive() || S.followerLevel("blood_steward") < 4 || ::World.State.getPlayer() == null)
             return ret;
         if (S.worldHours() < S.get("BloodRumorAfter"))
             return ret;
@@ -534,11 +580,11 @@ S.isAmbushSafe = function()
     return false;
 };
 
-// 女妖 3 级：这些人类势力的队伍发现战团的距离缩短 30%
+// 女妖 3 级/5 级：这些人类势力的队伍发现战团的距离缩短 15% / 30%
 S.WaryFactionTypes <- [::Const.FactionType.NobleHouse, ::Const.FactionType.OrientalCityState, ::Const.FactionType.Settlement];
 S.isWaryHumanParty = function( _party )
 {
-    if (!this.isActive() || this.followerRank("banshee") < 3 || _party.getFaction() == 0)
+    if (!this.isActive() || this.followerLevel("banshee") < 3 || _party.getFaction() == 0)
         return false;
     local faction = ::World.FactionManager.getFaction(_party.getFaction());
     if (faction == null || this.WaryFactionTypes.find(faction.getType()) == null)
@@ -559,13 +605,21 @@ S.followerBattleOpening <- function( _actor )
             foreach (enemy in faction)
                 if (enemy.isAlive() && !enemy.isDying() && enemy.isPlacedOnMap() && !enemy.isAlliedWith(_actor))
                     enemies.push(enemy);
-        if (this.followerRank("banshee") >= 3 && enemies.len() > 0)
+        if (this.followerLevel("banshee") >= 5 && enemies.len() > 0)
             enemies[::Math.rand(0, enemies.len() - 1)].checkMorale(-1, -50);
     }
 };
 
 S.Mod.hook("scripts/retinue/retinue_manager", function(q)
 {
+    q.hasFollower = @(__original) function( _id )
+    {
+        // Blood Steward Lv 2+: mirror vanilla Surgeon so all temporary injuries heal 1 day faster (min 1 day).
+        if (_id == "follower.surgeon" && S.isActive() && S.followerLevel("blood_steward") >= 2)
+            return true;
+        return __original(_id);
+    };
+
     q.getFollowersForUI = @(__original) function( _slot = 99 )
     {
         local result = __original(_slot);
@@ -609,23 +663,73 @@ S.followerOnLocationDiscovered <- function( _follower, _location )
     _follower.addPaleXP(1);
 };
 
-// 女妖 3 级：贵族、南方城邦和民兵的队伍视野 −30%，更晚发现战团
+// 女妖 3 级/5 级：贵族、南方城邦和民兵的队伍视野 −15% / −30%，更晚发现战团
 S.Mod.hook("scripts/entity/world/party", function(q)
 {
     q.getVisionRadius = @(__original) function()
     {
         local radius = __original();
-        return S.isWaryHumanParty(this) ? radius * 0.7 : radius;
+        if (!S.isWaryHumanParty(this))
+            return radius;
+        return radius * (S.followerLevel("banshee") >= 5 ? 0.70 : 0.85);
+    };
+});
+
+// Blood Steward Lv 6 (Negotiator): +15% contract crown rewards & +15% positive faction relation gains.
+S.Mod.hook("scripts/contracts/contract", function(q)
+{
+    q.getPaymentMult = @(__original) function()
+    {
+        local mult = __original();
+        if (S.isActive() && S.followerLevel("blood_steward") >= 6)
+            mult *= 1.15;
+        return mult;
+    };
+});
+
+S.InRelationBonus <- false;
+S.Mod.hook("scripts/factions/faction", function(q)
+{
+    q.addPlayerRelation = @(__original) function( _r, _reason = "" )
+    {
+        if (S.InRelationBonus || _r <= 0 || !S.isActive() || S.followerLevel("blood_steward") < 6)
+            return __original(_r, _reason);
+        S.InRelationBonus = true;
+        local ret = null;
+        try { ret = __original(_r * 1.15, _reason); }
+        catch (e)
+        {
+            S.InRelationBonus = false;
+            throw e;
+        }
+        S.InRelationBonus = false;
+        return ret;
+    };
+
+    q.addPlayerRelationEx = @(__original) function( _r, _reason = "" )
+    {
+        if (S.InRelationBonus || _r <= 0 || !S.isActive() || S.followerLevel("blood_steward") < 6)
+            return __original(_r, _reason);
+        S.InRelationBonus = true;
+        local ret = null;
+        try { ret = __original(_r * 1.15, _reason); }
+        catch (e)
+        {
+            S.InRelationBonus = false;
+            throw e;
+        }
+        S.InRelationBonus = false;
+        return ret;
     };
 });
 
 // 血宴管家 1 级：活人被击倒时必定幸存（不论致命方式），且不留下永久伤势
-// 尸妖王侍卫长 2 级：全战团常规经验 +20%
+// 尸妖王侍卫长 2 级：全战团常规经验 +25%
 S.Mod.hook("scripts/entity/tactical/player", function(q)
 {
     q.isReallyKilled = @(__original) function( _fatalityType )
     {
-        if (S.Battle == null || S.followerRank("blood_steward") < 1 || S.isUndead(this) || this.getFlags().has("undead")
+        if (S.Battle == null || S.followerLevel("blood_steward") < 1 || S.isUndead(this) || this.getFlags().has("undead")
             || ::Tactical.State.isScenarioMode())
             return __original(_fatalityType);
         local properties = this.m.CurrentProperties;
@@ -654,13 +758,13 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
 
     q.addXP = @(__original) function( _xp, _scale = true )
     {
-        if (_scale && _xp > 0 && S.isActive() && S.followerRank("wight_captain") >= 2)
-            _xp = _xp * 1.20;
+        if (_scale && _xp > 0 && S.isActive() && S.followerLevel("wight_captain") >= 2)
+            _xp = _xp * 1.25;
         return __original(_xp, _scale);
     };
 });
 
-// 尸妖王侍卫长 3 级：骷髅系武器技能疲劳消耗 −2
+// 尸妖王侍卫长 5 级：骷髅系武器技能疲劳消耗 −2
 S.Mod.hook("scripts/skills/skill", function(q)
 {
     q.getFatigueCost = @(__original) function()
@@ -668,7 +772,7 @@ S.Mod.hook("scripts/skills/skill", function(q)
         local cost = __original();
         if (cost <= 0 || !this.m.IsWeaponSkill || this.m.Container == null)
             return cost;
-        if (!S.isActive() || S.followerRank("wight_captain") < 3)
+        if (!S.isActive() || S.followerLevel("wight_captain") < 5)
             return cost;
         local actor = this.m.Container.getActor();
         if (actor != null && !::MSU.isNull(actor)
@@ -685,7 +789,7 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
     q.onMovementFinished = @(__original) function()
     {
         __original();
-        if (S.Battle == null || S.followerRank("wight_captain") < 2)
+        if (S.Battle == null || S.followerLevel("wight_captain") < 3)
             return;
         local actor = this.getActor();
         if (actor == null || ::MSU.isNull(actor) || !actor.isPlacedOnMap())
@@ -714,7 +818,7 @@ S.Mod.hook("scripts/entity/tactical/actor", function(q)
         if (S.Battle == null)
             return;
         local chief = S.chief();
-        if (S.followerRank("banshee") >= 1 && chief != null && this.isAlive() && !this.isAlliedWith(chief)
+        if (S.followerLevel("banshee") >= 1 && chief != null && this.isAlive() && !this.isAlliedWith(chief)
             && !this.getFlags().has("undead") && !this.getSkills().hasSkill("effects.pale_banshee"))
         {
             local wail = ::new(S.SkillDir + "effects/pale_banshee_effect");
@@ -754,10 +858,10 @@ S.Mod.rawHookTree("scripts/items/accessory/accessory", function(p)
     local original = p.addXP;
     p.addXP = function( _xp )
     {
-        local rank = S.isActive() ? S.followerRank("wight_captain") : 0;
-        if (rank >= 1 && _xp > 0)
+        local lv = S.isActive() ? S.followerLevel("wight_captain") : 0;
+        if (lv >= 1 && _xp > 0)
         {
-            local mult = rank >= 2 ? 1.20 : 1.0;
+            local mult = lv >= 2 ? 1.25 : 1.0;
             if (S.isCoffin(this) && (::MSU.isEqual(S.mainPet(), this) || this.m.PaleID > 0))
                 mult += 0.50;
             if (mult != 1.0)

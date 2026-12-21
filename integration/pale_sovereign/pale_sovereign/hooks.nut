@@ -355,7 +355,7 @@ mod.hook("scripts/states/world/asset_manager", function(q)
         local dayBefore = this.m.LastDayPaid;
         S.BlockWorldHealing = true;
         local recovery = this.m.HitpointsPerHourMult;
-        if (S.followerRank("blood_steward") > 0)
+        if (S.followerLevel("blood_steward") >= 1)
             this.m.HitpointsPerHourMult *= 1.50;
         try { __original(_state); }
         catch (e)
@@ -413,7 +413,7 @@ mod.hook("scripts/entity/world/player_party", function(q)
         local radius = __original();
         if (!S.isActive() || ::World.getTime().IsDaytime)
             return radius;
-        radius *= S.followerRank("banshee") >= 2 ? 1.5 : 1.0;
+        radius *= S.followerLevel("banshee") >= 2 ? 1.5 : 1.0;
         local mult = ::World.getGlobalVisibilityMult();
         return mult > 0 && mult < 1.0 ? radius * ((1.0 + mult) * 0.5) / mult : radius;
     };
@@ -899,8 +899,11 @@ mod.hook("scripts/skills/skill_container", function(q)
     q.buildPropertiesForUse = @(__original) function( _skill, _target )
     {
         local properties = __original(_skill, _target);
-        if (S.Battle == null || _target == null || !_skill.isAttack()
-            || !_target.getSkills().hasSkill("effects.pale_prey"))
+        if (_target == null || ::MSU.isNull(_target) || _skill == null || !_skill.isAttack())
+            return properties;
+        if ("applyDesecratedWeaponBonus" in S)
+            S.applyDesecratedWeaponBonus(_skill, _target, properties);
+        if (S.Battle == null || !_target.getSkills().hasSkill("effects.pale_prey"))
             return properties;
         local actor = this.getActor();
         // 1.6.33 所有友方亡灵（冠军、常驻亡灵、复活与召唤的亡灵）和导师都吃猎物加成

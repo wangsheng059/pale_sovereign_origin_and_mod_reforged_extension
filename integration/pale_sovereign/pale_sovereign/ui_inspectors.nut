@@ -284,6 +284,7 @@ S.buildTierAtlasData <- function()
     local costReserve = ("tierReserveCost" in this) ? this.tierReserveCost() : 12;
     local costMoney = ("TierCost" in this) ? this.TierCost.Money : 500;
     local embalmerRank = this.followerRank("embalmer");
+    local embalmerLevel = this.followerLevel("embalmer");
 
     // Live roster count by T1 family and T2/T3 branch (non-Soulbound permanent undead)
     local t1Counts = { skeleton = 0, archer = 0, zombie = 0, ghost = 0 };
@@ -518,6 +519,7 @@ S.buildTierAtlasData <- function()
         levelsSpent = levelsSpent,
         startLevelAfter = ::Math.max(1, costLevel - levelsSpent),
         embalmerRank = embalmerRank,
+        embalmerLevel = embalmerLevel,
         stock = {
             jade = this.countItems("misc.pale_jade"),
             reserve = this.get("Reserve"),
@@ -986,7 +988,7 @@ S.buildDashboardData <- function()
         markThreshold = this.markThreshold()
     };
 
-    // 10. Pale Retinue Followers (5 exclusive followers)
+    // 10. Pale Retinue Followers (5 exclusive followers, 1-6 levels)
     local followersOut = [];
     if ("FollowerData" in this)
     {
@@ -996,30 +998,31 @@ S.buildDashboardData <- function()
                 continue;
             local fd = this.FollowerData[fk];
             local fObj = this.getFollowerObj(fk);
+            local level = fObj != null ? fObj.getPaleLevel() : 0;
             local rank = fObj != null ? fObj.getPaleRank() : 0;
             local xp = 0;
             local nextXp = 0;
             if (fObj != null)
             {
-                try { xp = fObj.m.PaleXP; } catch (e) { xp = 0; }
+                try { xp = ::Math.floor(fObj.m.XP).tointeger(); } catch (e) { xp = 0; }
                 try
                 {
-                    if ("getPaleNextThreshold" in fObj)
-                        nextXp = fObj.getPaleNextThreshold();
-                    else if (rank == 1) nextXp = 15;
-                    else if (rank == 2) nextXp = 45;
+                    if (!fObj.isMaxLevel())
+                        nextXp = fObj.getXPForNextLevel();
                 }
                 catch (e) {}
             }
             local activeEffs = [];
-            for (local r = 0; r < rank && r < fd.Effects.len(); ++r)
-                activeEffs.push(fd.Effects[r]);
-            local nextEff = (rank < fd.Effects.len()) ? fd.Effects[rank] : "";
+            for (local lvIdx = 0; lvIdx < level && lvIdx < fd.Effects.len(); ++lvIdx)
+                activeEffs.push(fd.Effects[lvIdx]);
+            local nextEff = (level < fd.Effects.len()) ? fd.Effects[level] : "";
             followersOut.push({
                 key = fk,
                 name = fd.Name,
                 image = fd.Image + ".png",
-                hired = (rank > 0),
+                hired = (level > 0),
+                level = level,
+                maxLevel = fd.Effects.len(),
                 rank = rank,
                 xp = xp,
                 nextXp = nextXp,

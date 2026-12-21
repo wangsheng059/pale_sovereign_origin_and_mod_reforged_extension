@@ -1253,7 +1253,7 @@ S.RecruitTalentNames <- [
 
 S.recruitPoolSize <- function()
 {
-    return this.followerRank("wight_captain") >= 2 ? 16 : 8;
+    return this.followerLevel("wight_captain") >= 2 ? 16 : 8;
 };
 
 S.recruitRoster <- function( _town, _create )
@@ -1623,7 +1623,7 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
     _screen.Text += "\n\n待选亡灵 " + list.len() + " 名，每名 " + _price + " 点防腐尸骸（现有 " + this.get("Reserve") + " 点）"
         + (totalLevels > 0 ? "，征召后起始等级 +" + totalLevels : "") + "。名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + ::Math.max(1, nextDay - ::World.getTime().Days) + " 天。"
         + (tierUnlocked ? "（当前已达 3 级及以上，名册直接刷新中阶常驻亡灵）" : "（古堡或亡者之城驻军升至 3 级后，名册将直接刷新中阶常驻亡灵）")
-        + (this.followerRank("wight_captain") >= 2 ? "尸妖王侍卫长在场，名单扩充到 16 名。" : "");
+        + (this.followerLevel("wight_captain") >= 2 ? "尸妖王侍卫长在场，名单扩充到 16 名。" : "");
     if (list.len() == 0)
     {
         _screen.Text += "\n\n本期名单已经征召完了。";

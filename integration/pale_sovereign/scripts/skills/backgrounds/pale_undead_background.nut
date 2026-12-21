@@ -71,7 +71,7 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         }
         if (this.m.PaleRanged)
             ret.push({ id = 12, type = "text", icon = "skills/pale_night_archer.png",
-                text = "夜间视野 −1、远程技能 −15%，为通常惩罚的一半。装备守夜人的骨灯或拥有 3 阶尸妖王侍卫长时免除此惩罚。" });
+                text = "夜间视野 −1、远程技能 −15%，为通常惩罚的一半。装备守夜人的骨灯或拥有 4 级尸妖王侍卫长时免除此惩罚。" });
         return ret;
     }
 
@@ -135,7 +135,7 @@ this.pale_undead_background <- ::inherit("scripts/skills/backgrounds/character_b
         _properties.IsAffectedByNight = false;
         local battle = ::PaleSovereign.Battle;
         if (this.m.PaleRanged && battle != null && battle.Night && !this.getContainer().hasSkill("effects.pale_lantern")
-            && ::PaleSovereign.followerRank("wight_captain") < 3)
+            && ::PaleSovereign.followerLevel("wight_captain") < 4)
         {
             _properties.Vision -= 1;
             _properties.RangedSkillMult *= 0.85;

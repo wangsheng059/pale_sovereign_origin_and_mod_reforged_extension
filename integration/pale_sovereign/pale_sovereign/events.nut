@@ -652,7 +652,7 @@ S.renderEvent <- function( _event, _screen )
             local leadName = lead == null ? "一处古墓" : lead.getName();
             if (lead != null)
                 this.focusLocation(lead);
-            local gkDays = this.followerRank("gravekeeper") >= 2 ? 4 : 5;
+            local gkDays = this.followerLevel("gravekeeper") >= 3 ? 4 : 5;
             _screen.Text = "掘墓人首领一大早就蹲在路边，用铲尖拨弄着一片颜色发暗的野草。他抓起一把土凑到鼻子底下闻了闻，又用指甲刮开草根下面的碎石，露出半块刻着古帝国纹样的墓砖。\n\n“错不了，”他把墓砖往你手里一塞，咧嘴露出一口黄牙，“下面是空的，而且还没被人撬开过。”他在地图边缘画了个歪歪扭扭的圈，又在圈里点了三下，那是他们这一行表示“值得一挖”的暗号。"
                 + "\n\n（掘墓人首领标出了 " + leadName + "，已在大地图上标出并移动镜头；每 " + gkDays + " 天标出一处未发现的亡灵营地）";
             this.option(_screen, "“记下来，我们会去的。”", @() null);

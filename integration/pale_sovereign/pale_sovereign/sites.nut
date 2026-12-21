@@ -375,7 +375,8 @@ S.queuePostCampLoot <- function( _location )
         this.followerAwardXP("gravekeeper", followerMarked ? 4 : 2);
 
         local baseChance = this.calcCampNamedChance(_location);
-        local gkBonus = this.followerRank("gravekeeper") >= 3 ? 10 : 0;
+        local gkLv = this.followerLevel("gravekeeper");
+        local gkBonus = gkLv >= 6 ? 20 : (gkLv >= 4 ? 10 : 0);
         local chainChance = ::Math.min(100, baseChance + gkBonus);
         local jadeChance = ::Math.min(100, baseChance + gkBonus);
         local ghostChance = baseChance; // Strictly no follower bonus on Unrooted Ghost drop chance.
@@ -412,27 +413,29 @@ S.queuePostCampLoot <- function( _location )
 
         local lines = [];
         local coins = ::Math.rand(200, 350);
-        local gkDouble = followerMarked && this.followerRank("gravekeeper") >= 2;
-        if (gkDouble)
+        local gkLv = this.followerLevel("gravekeeper");
+        local gkDoubleCoins = followerMarked && gkLv >= 2;
+        local gkBonusAntique = followerMarked && gkLv >= 3;
+        if (gkDoubleCoins)
             coins *= 2;
         ::World.Assets.addMoney(coins);
-        lines.push("· 古币 " + coins + " 克朗" + (gkDouble ? "（掘墓人首领随从标记翻倍）" : ""));
+        lines.push("· 古币 " + coins + " 克朗" + (gkDoubleCoins ? "（掘墓人首领随从标记翻倍）" : ""));
 
         local t1 = this.AncientTreasurePool[::Math.rand(0, this.AncientTreasurePool.len() - 1)];
         this.pendingItem(t1[0]);
         lines.push("· 古代宝物：" + t1[1]);
 
-        if (gkDouble)
+        if (gkBonusAntique)
         {
             local t2 = this.AncientHighTreasurePool[::Math.rand(0, this.AncientHighTreasurePool.len() - 1)];
             this.pendingItem(t2[0]);
             lines.push("· 随从标记额外古董：" + t2[1]);
         }
-        if (this.followerRank("gravekeeper") >= 3)
+        if (gkLv >= 5)
         {
             local gkItem = ::Math.rand(0, 1) == 0 ? ["weapons/ancient/ancient_sword", "古代长剑"] : ["loot/ancient_gold_coins_item", "古代金币"];
             this.pendingItem(gkItem[0]);
-            lines.push("· 掘墓人首领 3 级额外搜得：" + gkItem[1]);
+            lines.push("· 掘墓人首领 5 级额外搜得：" + gkItem[1]);
         }
         if (this.oath() == this.Oath.Scourge)
         {

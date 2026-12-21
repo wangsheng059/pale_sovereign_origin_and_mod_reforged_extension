@@ -107,6 +107,15 @@ S.appendConsecratedTooltip <- function( _item, _ret, _braveryBonus = 0, _extraLi
     }
     if (this.isDesecratedItem(_item))
     {
+        if (_item != null && _item.isItemType(::Const.Items.ItemType.Weapon))
+        {
+            _ret.push({
+                id = 77,
+                type = "text",
+                icon = "ui/icons/regular_damage.png",
+                text = "对圣教军单位造成的伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+20%[/color]"
+            });
+        }
         _ret.push({
             id = 78,
             type = "text",
@@ -143,6 +152,18 @@ S.applyDesecratedHolyPenalty <- function( _item, _skill, _properties )
 {
     if (this.isDesecratedItem(_item) && this.isHolyDamageSkill(_skill))
         _properties.DamageReceivedTotalMult *= 1.10;
+};
+
+S.applyDesecratedWeaponBonus <- function( _skill, _target, _properties )
+{
+    if (_skill == null || !_skill.isAttack() || _target == null || ::MSU.isNull(_target))
+        return;
+    if (!this.isCrusaderActor(_target))
+        return;
+    local w = null;
+    try { w = this.unwrapItem(_skill.getItem()); } catch (e) { w = null; }
+    if (w != null && this.isDesecratedItem(w) && w.isItemType(::Const.Items.ItemType.Weapon))
+        _properties.DamageTotalMult *= 1.20;
 };
 
 // Desecrate an eligible Named or Legendary consecrated item in place.
@@ -349,7 +370,7 @@ if ("CastleJobs" in S)
             Pet = false,
             Unit = false,
             Route = 0,
-            Desc = "将仓库中的具名或传奇圣教祝圣装备转为「堕圣」形态：亡灵与亡灵法师可穿戴，也可熔入勇士棺椁；决心加成折损，承受的圣火伤害 +10%。亵渎传奇圣器会令全队活人兄弟心情下降。"
+            Desc = "将仓库中的具名或传奇圣教祝圣装备转为「堕圣」形态：亡灵与亡灵法师可穿戴，也可熔入勇士棺椁；堕圣武器对圣教军单位伤害 +20%；决心加成折损，承受的圣火伤害 +10%。亵渎传奇圣器会令全队活人兄弟心情下降。"
         });
     }
 

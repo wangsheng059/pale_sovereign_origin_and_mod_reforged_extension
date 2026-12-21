@@ -433,6 +433,7 @@ S.forgeNamed <- function( _pet, _item )
         local script = ::IO.scriptFilenameByHash(_item.ClassNameHash);
         this.petSet(_pet, "Weapon", script);
         this.petSet(_pet, "WeaponName", _item.getName());
+        this.petSet(_pet, "WeaponDesecrated", ("isDesecratedItem" in this && this.isDesecratedItem(_item)) ? 1 : 0);
         foreach (key in this.WeaponFields)
         {
             local value = null;

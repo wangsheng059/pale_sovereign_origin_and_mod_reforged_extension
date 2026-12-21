@@ -134,6 +134,7 @@ S.isZombieFamily <- @(_bro) false;
 S.isRangedSkeleton <- @(_bro) false;
 S.isBloodSoulbound <- @(_bro) false;
 S.followerRank <- @(_key) 0;
+S.followerLevel <- @(_key) 0;
 S.followerAwardXP <- @(_key, _amount) null;
 S.followerBloodHealXP <- @() null;
 S.castleReserveBonus <- @() 0;
@@ -167,8 +168,8 @@ S.repairUndead <- function( _free = false )
         return;
     // Prioritize most severely injured permanent undead when preserved corpse reserve is partially insufficient.
     injured.sort(@(a, b) a.getHitpointsPct() <=> b.getHitpointsPct());
-    // Base 30% (35% after Ranks of the Dead); Embalmer rank 2 adds +10% on top.
-    local ratio = (this.ambitionDone("ranks_of_dead") ? 0.35 : 0.30) + (this.followerRank("embalmer") >= 2 ? 0.10 : 0.0);
+    // Base 30% (35% after Ranks of the Dead); Embalmer Lv 3 adds +10% on top.
+    local ratio = (this.ambitionDone("ranks_of_dead") ? 0.35 : 0.30) + (this.followerLevel("embalmer") >= 3 ? 0.10 : 0.0);
     foreach (bro in injured)
     {
         if (!_free && !this.changeReserve(-1))

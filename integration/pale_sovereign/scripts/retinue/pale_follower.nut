@@ -32,7 +32,7 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function getName()
     {
-        return this.m.Name + "（" + this.m.Level + " 级 · R" + this.getPaleRank() + "）";
+        return this.m.Name + "（" + this.m.Level + " / 6 级）";
     }
 
     function getImage()
@@ -59,6 +59,11 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
     {
         // 5x Pandora base follower XP curve: 50, 75 (125 total -> R2), 100, 125, 150 (500 total -> R3).
         return (10 + (this.m.Level - 1) * 5) * 5;
+    }
+
+    function getPaleLevel()
+    {
+        return ::Math.max(1, ::Math.min(6, this.m.Level));
     }
 
     function getPaleRank()
@@ -129,7 +134,7 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function onUpdate()
     {
-        ::PaleSovereign.followerAssets(this.m.PaleKey, this.getPaleRank());
+        ::PaleSovereign.followerAssets(this.m.PaleKey, this.getPaleLevel());
     }
 
     function getMovementSpeedMult()
@@ -142,7 +147,7 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
         _amount = ::Math.floor(_amount).tointeger();
         if (_amount <= 0 || this.isMaxLevel())
             return;
-        local oldRank = this.getPaleRank();
+        local oldLevel = this.m.Level;
         this.m.XP = ::Math.floor(this.m.XP).tointeger() + _amount;
         while (!this.isMaxLevel())
         {
@@ -155,7 +160,7 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
         if (this.isMaxLevel())
             this.m.XP = 0;
         this.syncRankFlags();
-        if (this.getPaleRank() != oldRank)
+        if (this.m.Level != oldLevel)
         {
             ::World.Assets.resetToDefaults();
             if ("syncAllFollowerBuffs" in ::PaleSovereign)
@@ -199,11 +204,13 @@ this.pale_follower <- ::inherit("scripts/retinue/ph_follower", {
 
     function updateEffects()
     {
-        local unlocked = this.getPaleRank();
-        local reqLevel = [1, 3, 6];
+        local curLv = this.getPaleLevel();
         this.m.Effects = [];
         foreach (index, effect in ::PaleSovereign.FollowerData[this.m.PaleKey].Effects)
-            this.m.Effects.push((index + 1 <= unlocked ? "" : "（" + reqLevel[index] + " 级解锁）") + effect);
+        {
+            local req = index + 1;
+            this.m.Effects.push((req <= curLv ? ("[" + req + " 级] ") : ("（" + req + " 级解锁）")) + effect);
+        }
         this.m.TooltipEffects = clone this.m.Effects;
     }
 });
