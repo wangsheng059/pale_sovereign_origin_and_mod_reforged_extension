@@ -195,7 +195,7 @@ S.worldEvent <- function()
         local site = this.localSite(2, true);
         if (site != null && site.Key == flags.get("Pale.MortuarySite"))
         {
-            this.changeReserve(4);
+            this.changeReserve(8);
             this.set("MortuaryFinish", 0);
         }
     }
@@ -736,9 +736,9 @@ S.renderEvent <- function( _event, _screen )
             this.option(_screen, "“把盐拿来，先封好这批遗骸。”", function()
             {
                 S.set("Shovels", 1);
-                S.changeReserve(4);
+                S.changeReserve(8);
                 local boundName = S.giveBoundSkeletonOrArcher();
-                return "两人立刻麻利地干起了老本行。半夜过后，车厢角落里多了几捆裹得严严实实的盐封裹尸布，还顺手从尸堆底下挑出一副筋骨齐整的骨架捆进封魂瓮里留作现成兵源。\n\n（获得 4 点防腐尸骸与 1 件【" + boundName + "】，在仓库右键即可直接收编）";
+                return "两人立刻麻利地干起了老本行。半夜过后，车厢角落里多了几捆裹得严严实实的盐封裹尸布，还顺手从尸堆底下挑出一副筋骨齐整的骨架捆进封魂瓮里留作现成兵源。\n\n（获得 8 点防腐尸骸与 1 件【" + boundName + "】，在仓库右键即可直接收编）";
             });
             break;
 
@@ -926,7 +926,7 @@ S.renderEvent <- function( _event, _screen )
                     S.set(site.Key + "Mortuary", 1);
                     S.set("MortuaryFinish", S.worldHours() + 12);
                     S.set("MortuarySite", site.Key);
-                    return "乡民们在盗墓贼的呵斥下哭着退进了夜色。你们花了半天工夫和不少工具拆开封板，将里面保存完好的遗骸尽数装车。\n\n（在这里继续扎营半天后，获得 4 点防腐尸骸）";
+                    return "乡民们在盗墓贼的呵斥下哭着退进了夜色。你们花了半天工夫和不少工具拆开封板，将里面保存完好的遗骸尽数装车。\n\n（在这里继续扎营半天后，获得 8 点防腐尸骸）";
                 });
             this.option(_screen, "“把名册和门钥匙留给他们，我们走。”", function()
             {
@@ -1122,7 +1122,7 @@ S.renderEvent <- function( _event, _screen )
                 if ("syncAllScourgeUndeadEffects" in S)
                     S.syncAllScourgeUndeadEffects();
                 local route = S.oath() == S.Oath.Champion
-                    ? "勇士吞魂上限 +1、魂玉铭刻上限 +1，缚魂锁链可标记生命不高于 50% 的目标，“强化躯体”改为固定 3 项属性各 +4"
+                    ? "勇士吞魂上限 +1、魂玉铭刻上限 +1，缚魂锁链可标记生命不高于 50% 的目标，“强化躯体”改为固定 3 项属性各 +4，防腐尸骸上限提至 " + S.reserveLimit()
                     : S.oath() == S.Oath.Scourge
                         ? "所有常驻亡灵 +25 生命、+5 近/远攻、+4 近战防御、+10% 伤害（复活单位 +20 生命、+10% 伤害），防腐尸骸上限提至 " + S.reserveLimit() + "，每场最多部署 16 人；魂玉统领上限 5 名，死灵精炼可直接开放 3 阶，术法淬玉可同时 2 种，炼化不再虚弱"
                         : "尚未立誓，路线加成在立誓后生效";

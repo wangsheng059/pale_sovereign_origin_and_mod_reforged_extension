@@ -8,7 +8,7 @@
     ScourgeRosterLimit = 24,
     ScourgeCombatLimit = 13,
     ChampionUndeadLimit = null,
-    ReserveLimit = 40,
+    ReserveLimit = 60,
     Oath = { None = 0, Champion = 1, Scourge = 2 },
     OathNames = ["尚未立誓", "亡灵勇士", "亡灵天灾"],
     Battle = null,

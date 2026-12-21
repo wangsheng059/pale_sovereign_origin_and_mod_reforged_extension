@@ -60,7 +60,7 @@ S.applyCrusaderEdictChoice <- function( _revealHQ )
     else
     {
         if (this.isActive())
-            this.changeReserve(6);
+            this.changeReserve(10);
         try
         {
             foreach (bro in ::World.getPlayerRoster().getAll())

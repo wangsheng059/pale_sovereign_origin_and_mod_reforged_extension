@@ -38,7 +38,7 @@ S.conquestMode = function( _town )
 
 S.conquestTownReserveBonus <- function( _town )
 {
-    return this.ambitionDone("castle_taken") && _town != null && _town.isMilitary() ? 50 : 30;
+    return this.ambitionDone("castle_taken") && _town != null && _town.isMilitary() ? 60 : 30;
 };
 
 S.conquestChoose <- function( _town, _mode )
@@ -329,14 +329,14 @@ S.conquestDay = function()
             foreach (attached in town.getActiveAttachedLocations())
                 if (attached.getTypeID() == "attached_location.pale_cemetery")
                 {
-                    S.changeReserve(1);
+                    S.changeReserve(2);
                     // 天灾路线：墓园每天 10% 产出 1 枚古代魂玉
                     if (S.oath() == S.Oath.Scourge && ::Math.rand(1, 100) <= 10)
                         S.pendingItem("misc/pale_jade_item");
                 }
 };
 
-// 1.6.12：每座统治或屠城的城镇防腐尸骸上限 +30（完成「城堡易主」后城堡 +50）
+// 1.6.12：每座统治或屠城的城镇防腐尸骸上限 +30（完成「城堡易主」后城堡 +60）
 S.conquestReserveBonus = function()
 {
     local bonus = 0;

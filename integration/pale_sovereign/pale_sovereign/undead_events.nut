@@ -826,7 +826,7 @@ S.UndeadEvents.skeleton_picky_scavenger <- {
             Text = "喝令它归队，合格骨殖一律入库。",
             Apply = function( _event )
             {
-                S.uevtAsset(_event, "reserve", 2);
+                S.uevtAsset(_event, "reserve", 4);
                 return "规矩就是规矩，谁也不能私吞战利品。你拿骨杖敲了敲它的头盖骨，把几块上好的骸骨统统收进尸车，%skeleton%只好空着手闷头走回队列。";
             }
         }
@@ -1092,7 +1092,7 @@ S.UndeadEvents.ghost_silent_scout <- {
             Apply = function( _event )
             {
                 local bro = _event.m.Target;
-                S.uevtAsset(_event, "reserve", 2);
+                S.uevtAsset(_event, "reserve", 4);
                 S.uevtXP(_event, bro, 200);
                 S.uevtMoodAll(_event, true, "靠幽灵带路绕开了泥潭与伏击");
                 return "你不愿为一只来路不明的旧箱冒险。%ghost%在前头无声引路，带战团顺着高地干路安稳绕出浓雾，沿途还顺手收拢了几具尚可封存的路边残骸。";
