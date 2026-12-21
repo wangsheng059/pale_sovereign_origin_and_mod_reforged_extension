@@ -24,7 +24,8 @@ this.pale_summon_zombie <- ::inherit("pale_sovereign/classes/pale_summon_undead"
         };
         this.m.ForNecromancers = true;
         this.m.FearInsteadOfOverwhelm = true;
-        this.m.IsFormationSummon = false;
+        // Hold formation before CompanyContact, then release immediately to aggressive zombie_agent charge.
+        this.m.IsFormationSummon = true;
         this.m.AggressiveSummonAI = true;
         this.m.Gear = {
             Mainhand = ["weapons/hatchet", "weapons/militia_spear", "weapons/butchers_cleaver", "weapons/wooden_flail", "weapons/knife"],
