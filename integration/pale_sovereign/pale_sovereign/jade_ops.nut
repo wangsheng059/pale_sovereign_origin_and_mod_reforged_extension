@@ -234,7 +234,9 @@ S.leaderPanel <- function( _event, _screen )
             local units = this.undead().filter(@(_, bro) S.leaderAura(bro) == 0 && bro.getLevel() >= S.LeaderLevel && !S.isSoulbound(bro));
             this.pagedUnits(_screen, units, this.EmbalmPage, function( _bro )
             {
-                local kindLabel = ("scourgeRefineKindLabel" in S && "scourgeRefineKind" in S) ? "，" + S.scourgeRefineKindLabel(S.scourgeRefineKind(_bro)) : "";
+                local kindLabel = ("undeadDisplayKindLabel" in S)
+                    ? "，" + S.undeadDisplayKindLabel(_bro)
+                    : (("scourgeRefineKindLabel" in S && "scourgeRefineKind" in S) ? "，" + S.scourgeRefineKindLabel(S.scourgeRefineKind(_bro)) : "");
                 return "册封 " + _bro.getName() + "（" + _bro.getLevel() + " 级" + kindLabel + "）";
             }, function( bro ) { S.PickUnitID = bro.getID(); S.PickValue = "crown"; return "@x_leader_aura"; });
         }

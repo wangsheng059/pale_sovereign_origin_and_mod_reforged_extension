@@ -92,6 +92,24 @@ S.scourgeRefineKindLabel <- function( _kind )
     return "常驻行尸";
 };
 
+S.undeadDisplayKindLabel <- function( _bro )
+{
+    if (_bro != null && !::MSU.isNull(_bro) && ("getUndeadTier" in this))
+    {
+        local tier = this.getUndeadTier(_bro);
+        if (tier >= 2 && _bro.getBackground() != null)
+        {
+            local bgName = "";
+            try { bgName = _bro.getBackground().getNameOnly(); } catch (e) { bgName = ""; }
+            if (bgName == null || bgName == "")
+                try { bgName = _bro.getBackground().getName(); } catch (e) { bgName = ""; }
+            if (bgName != null && bgName != "")
+                return (tier >= 3 ? "高阶·" : "中阶·") + bgName;
+        }
+    }
+    return this.scourgeRefineKindLabel(this.scourgeRefineKind(_bro));
+};
+
 S.canScourgeRefineUnit <- function( _bro )
 {
     if (_bro == null || ::MSU.isNull(_bro) || !this.isUndead(_bro))
@@ -297,7 +315,7 @@ S.scourgeRefinePanel <- function( _event, _screen )
     {
         this.pagedUnits(_screen, ready, this.EmbalmPage, function( _bro )
         {
-            local kindLabel = S.scourgeRefineKindLabel(S.scourgeRefineKind(_bro));
+            local kindLabel = S.undeadDisplayKindLabel(_bro);
             local stage = S.scourgeRefineStage(_bro);
             return "精炼 " + _bro.getName() + "（" + kindLabel + "，" + stage + "→" + (stage + 1) + " 阶，" + _bro.getLevel() + " 级）";
         }, function( _bro )

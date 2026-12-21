@@ -746,7 +746,7 @@ S.buildDashboardData <- function()
                     local recDay = flags.getAsInt("PaleRecruitDay");
                     local remRec = recDay > 0 ? ::Math.max(0, recDay - today) : 0;
                     timers.push({
-                        label = "亡者兵营待选名单" + (flags.get("PaleBarracksUpgraded") == true ? "（已升 +2 级）" : ""),
+                        label = "亡者兵营待选名单" + (flags.get("PaleBarracksUpgraded") == true ? "（已升 +2 级）" : "") + (tier >= 3 ? " · 中阶直募" : ""),
                         value = (recDay <= 0 || remRec <= 0) ? "随时刷新" : ("剩 " + remRec + " 天刷新（第 " + recDay + " 天）"),
                         tone = "cyan"
                     });
@@ -915,7 +915,7 @@ S.buildDashboardData <- function()
 
             refineUnits.push({
                 name = bro.getName(),
-                kindLabel = bucket.label,
+                kindLabel = ("undeadDisplayKindLabel" in this) ? this.undeadDisplayKindLabel(bro) : bucket.label,
                 level = bro.getLevel(),
                 stage = st,
                 canRefineNow = chk.Ok,

@@ -309,7 +309,7 @@ S.castleTombRecruitsPanel <- function( _event, _screen )
             if (bro != null && bro.getFlags().get("PaleTombElite") == true)
                 elites.push(bro);
     }
-    _screen.Text = "从封存古冢深处抬回的铅封石棺就停在古堡偏殿。棺中沉睡着骨相完好、战意凝练的九星古亡灵，只需注入 3 点防腐尸骸即可当场唤起入列。\n\n"
+    _screen.Text = "从封存古冢深处抬回的铅封石棺就停在古堡偏殿。棺中沉睡着骨相完好、战意凝练的九星中阶古亡灵，只需注入 3 点防腐尸骸即可当场唤起入列。\n\n"
         + "防腐尸骸　" + this.get("Reserve") + " / " + this.reserveLimit();
     if (elites.len() == 0)
     {
@@ -335,8 +335,8 @@ S.castleTombRecruitsPanel <- function( _event, _screen )
         _screen.Text += "\n\n" + this.recruitCandidateText(candidate, idx + 1);
         if (!canRecruit)
             continue;
-        local kindName = this.UndeadKinds[this.undeadKindOf(candidate.getFlags().get("PaleUndeadKind"))].Name;
-        this.option(_screen, "启封唤起 " + (idx + 1) + " 号 · 【古冢奇才】" + kindName + "（" + price + " 点尸骸）", function()
+        local unitLabel = ("recruitCandidateUnitLabel" in this) ? this.recruitCandidateUnitLabel(candidate) : this.UndeadKinds[this.undeadKindOf(candidate.getFlags().get("PaleUndeadKind"))].Name;
+        this.option(_screen, "启封唤起 " + (idx + 1) + " 号 · 【古冢奇才】" + unitLabel + "（" + price + " 点尸骸）", function()
         {
             local nm = candidate.getName();
             return S.recruitCandidate(town, candidate, price, bonusLv) ? (nm + " 震碎铅封站起身来，向导师俯首入列。") : "无法唤起。";

@@ -1,6 +1,6 @@
 // Contract A1 (Pale Castle, 1-3 Skulls): Excavate Sealed Ancient Tomb ("掘开封存古冢")
 // Rewards: Crowns + 8-16 Embalmed Corpses + chance/3-skull guaranteed 1 Ancient Soul Jade
-//          + 1-2 extra 9-star (3x3 prioritized on Fat/MAtk/MDef/RAtk/Init) rare-positive-trait undead candidates in castle recruit pool.
+//          + 1-2 extra 9-star (3x3 prioritized on Fat/MAtk/MDef/RAtk/Init) rare-positive-trait Tier-2 undead candidates in castle recruit pool.
 this.pale_excavate_tomb_contract <- this.inherit("scripts/contracts/pale_nether_contract", {
     m = {
         Title = "掘开封存古冢"
@@ -36,7 +36,7 @@ this.pale_excavate_tomb_contract <- this.inherit("scripts/contracts/pale_nether_
                 this.Contract.m.BulletpointsPayment = [
                     "完事后获得 %payment% 克朗与 " + (6 + sk * 3) + "–" + (8 + sk * 3) + " 点防腐尸骸",
                     jadeNote,
-                    "古堡待选名册额外刷出 " + recNote + " 九星稀有正特质亡灵奇才"
+                    "古堡待选名册额外刷出 " + recNote + " 九星稀有正特质中阶常驻亡灵"
                 ];
                 this.Contract.setScreen("Task");
             }
@@ -244,7 +244,7 @@ this.pale_excavate_tomb_contract <- this.inherit("scripts/contracts/pale_nether_
                 if (spawned > 0)
                 {
                     local whereText = S.castleHas(home, "pale_dead_barracks") ? "亡者兵营待选名册" : "古堡【古冢出土亡灵候补】偏殿";
-                    this.List.push({ id = 13, icon = "ui/icons/special.png", text = whereText + "额外刷出 [color=" + ::Const.UI.Color.PositiveEventValue + "]" + spawned + " 名九星（3×★★★）稀有正特质亡灵坯子[/color]" });
+                    this.List.push({ id = 13, icon = "ui/icons/special.png", text = whereText + "额外刷出 [color=" + ::Const.UI.Color.PositiveEventValue + "]" + spawned + " 名九星（3×★★★）稀有正特质中阶常驻亡灵[/color]" });
                 }
             }
         });

@@ -996,26 +996,102 @@ S.ensureUndeadBaseAP <- function()
         this.syncUndeadBaseAP(bro);
 };
 
+// Starter kits for directly-recruited Tier-2 permanent undead (verified against vanilla data_001.dat).
+S.Tier2RecruitGear <- {
+    grave_guard = ["weapons/ancient/ancient_sword", "shields/ancient/auxiliary_shield", "armor/ancient/ancient_ripped_cloth"],
+    tomb_halberdier = ["weapons/ancient/bladed_pike", "armor/ancient/ancient_ripped_cloth"],
+    bone_blade = ["weapons/ancient/falx", "armor/ancient/ancient_ripped_cloth"],
+    crypt_longbow = ["weapons/hunting_bow", "ammo/quiver_of_arrows", "armor/ancient/ancient_ripped_cloth"],
+    tomb_arbalest = ["weapons/heavy_crossbow", "ammo/quiver_of_bolts", "armor/ancient/ancient_ripped_cloth"],
+    barrow_skirmisher = ["weapons/javelin", "armor/ancient/ancient_ripped_cloth"],
+    bloated_corpse = ["weapons/butchers_cleaver", "shields/wooden_shield", "armor/leather_tunic"],
+    fallen_hero = ["weapons/falchion", "shields/wooden_shield", "armor/padded_surcoat"],
+    frenzied_corpse = ["weapons/hatchet", "armor/leather_tunic"]
+};
+
+S.tier2BranchesForKind <- function( _kindKey )
+{
+    if (_kindKey == "archer")
+        return ("RangedTierChoices" in this && "archer" in this.RangedTierChoices)
+            ? this.RangedTierChoices.archer
+            : ["crypt_longbow", "tomb_arbalest", "barrow_skirmisher"];
+    if (_kindKey == "zombie")
+        return ("TierChoices" in this)
+            ? this.TierChoices[0][0]
+            : ["bloated_corpse", "fallen_hero", "frenzied_corpse"];
+    return ("TierChoices" in this)
+        ? this.TierChoices[1][0]
+        : ["grave_guard", "tomb_halberdier", "bone_blade"];
+};
+
 // 生成一名常驻亡灵：属性按背景范围随机，抽天赋星和特质
 // _purify = false：不受“死灵精通后无负面特质”影响（受缚亡灵）
-S.createUndead <- function( _kind, _roster = null, _purify = true )
+// _tier2 = true：直接以中阶分支生成（双路线通用，不经由 tierPromote）
+S.createUndead <- function( _kind, _roster = null, _purify = true, _tier2 = false, _branchKey = null )
 {
-    local kind = this.UndeadKinds[this.undeadKindOf(_kind)];
-    local bro = this.spawnBrother(kind.Background, kind.Gear, -1, false, _roster);
-    local baseAP = kind.Skeleton ? 9 : 7;
-    bro.getBaseProperties().ActionPoints = baseAP;
-    bro.m.ActionPoints = baseAP;
+    local kindKey = this.undeadKindOf(_kind);
+    local kind = this.UndeadKinds[kindKey];
+    local branchKey = null;
+    local branch = null;
+    local background = kind.Background;
+    local gear = kind.Gear;
+    if (_tier2 && kindKey != "ghost" && ("TierBranches" in this))
+    {
+        local choices = this.tier2BranchesForKind(kindKey);
+        if (typeof _branchKey == "string" && choices.find(_branchKey) != null && _branchKey in this.TierBranches)
+            branchKey = _branchKey;
+        else if (choices.len() > 0)
+            branchKey = choices[::Math.rand(0, choices.len() - 1)];
+        if (branchKey != null && branchKey in this.TierBranches)
+        {
+            branch = this.TierBranches[branchKey];
+            background = "pale_" + branchKey + "_background";
+            if (branchKey in this.Tier2RecruitGear)
+                gear = this.Tier2RecruitGear[branchKey];
+        }
+    }
+    local bro = this.spawnBrother(background, gear, -1, false, _roster);
+    local props = bro.getBaseProperties();
+    if (branch != null)
+    {
+        local sp = this.TierStatSpread;
+        props.Hitpoints = this.rollBranchStat(branch, "Hitpoints", 0, sp.Hitpoints, 10);
+        props.MeleeSkill = this.rollBranchStat(branch, "MeleeSkill", 1, sp.MeleeSkill, 1);
+        props.MeleeDefense = this.rollBranchStat(branch, "MeleeDefense", 2, sp.MeleeDefense, -10);
+        props.RangedDefense = this.rollBranchStat(branch, "RangedDefense", 3, sp.RangedDefense, 0);
+        props.Initiative = this.rollBranchStat(branch, "Initiative", 4, sp.Initiative, 1);
+        props.ActionPoints = branch.Stats[5];
+        bro.m.ActionPoints = props.ActionPoints;
+        props.Bravery = this.rollStat("Bravery" in branch ? branch.Bravery : 90, sp.Bravery, 1);
+        props.Stamina = this.rollTierStamina(branch);
+        local rangedBase = "RangedSkill" in branch ? branch.RangedSkill : (branch.Skeleton ? 31 : 29);
+        props.RangedSkill = this.rollStat(rangedBase, sp.RangedSkill, 1);
+        bro.getFlags().set("PaleMiddleBranch", branchKey);
+    }
+    else
+    {
+        local baseAP = kind.Skeleton ? 9 : 7;
+        props.ActionPoints = baseAP;
+        bro.m.ActionPoints = baseAP;
+    }
     bro.getFlags().set("PaleAPv3", 1);
-    bro.getFlags().set("PaleUndeadKind", this.undeadKindOf(_kind));
+    bro.getFlags().set("PaleUndeadKind", kindKey);
     bro.getFlags().set("PalePermanentUndead", true);
     bro.getFlags().set("undead", true);
     if ("ensureUndeadInjurySupport" in this)
         this.ensureUndeadInjurySupport(bro);
     try { bro.fillTalentValues(); } catch (e) { ::logError("[PaleSovereign] 常驻亡灵天赋: " + e); }
-    this.addUndeadTraits(bro, this.undeadKindOf(_kind), null, _purify);
+    this.addUndeadTraits(bro, kindKey, null, _purify);
     bro.m.Attributes = [];
     bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
     this.assignUndeadTitle(bro);
+    if (branch != null)
+    {
+        if ("restoreTierSkills" in this)
+            this.restoreTierSkills(bro);
+        if ("rebuildUndeadDescription" in this)
+            this.rebuildUndeadDescription(bro.getBackground());
+    }
     bro.m.MoraleState = ::Const.MoraleState.Ignore;
     bro.getSkills().update();
     // Rebuild perk tree after rolling talents and traits so Reforged projection/special groups see final state.
@@ -1207,6 +1283,7 @@ S.clearRecruitPool <- function( _town )
         roster.clear();
     _town.getFlags().set("PaleRecruitDay", -100);
     _town.getFlags().set("PaleRecruitSize", 0);
+    _town.getFlags().set("PaleRecruitPoolT2", false);
 };
 
 // 生成 1 名古冢出土九星（3×★★★，星位严格落于疲劳/近战攻击/近战防御/远程攻击/主动值）且带 2 个稀有正面专属特质（0 负面特质）的亡灵坯子
@@ -1272,7 +1349,7 @@ S.stripAllNegativeUndeadTraits <- function( _bro )
 S.createNineStarTombUndead <- function( _roster )
 {
     local kind = this.UndeadKindOrder[::Math.rand(0, this.UndeadKindOrder.len() - 1)];
-    local bro = this.createUndead(kind, _roster, true);
+    local bro = this.createUndead(kind, _roster, true, true);
     this.stripAllNegativeUndeadTraits(bro);
     // Ensure at least 2 positive origin-specific rare undead traits
     local posCount = 0;
@@ -1292,6 +1369,8 @@ S.createNineStarTombUndead <- function( _roster )
     this.applyNineStarTombTalents(bro, kind);
     bro.getFlags().set("PaleTombElite", true);
     this.assignUndeadTitle(bro);
+    if ("rebuildUndeadDescription" in this)
+        this.rebuildUndeadDescription(bro.getBackground());
     try
     {
         local tree = bro.getBackground().createPerkTreeBlueprint();
@@ -1343,13 +1422,34 @@ S.countTombEliteCandidates <- function( _town )
     return n;
 };
 
-// 到期刷新；侍卫长升到 2 级后，本期名单当场补足到 16 名；未领取的【古冢奇才】跨周期保留
+S.townRecruitTierLevel <- function( _town )
+{
+    if (_town == null || ::MSU.isNull(_town))
+        return 1;
+    if ("isCastle" in this && this.isCastle(_town))
+        return ("effectiveCastleTier" in this) ? this.effectiveCastleTier(_town) : ("getLevel" in _town ? _town.getLevel() : 1);
+    if ("conquestMode" in this && this.conquestMode(_town) == 2 && ("Conquest" in ::getroottable()))
+        return ::Conquest.getGarrisonLevel(_town);
+    return 1;
+};
+
+S.isTownTier2RecruitUnlocked <- function( _town )
+{
+    return this.townRecruitTierLevel(_town) >= 3;
+};
+
+// 到期刷新或古堡/亡者之城驻军升至 3 级跨档时刷新；侍卫长升到 2 级后，本期名单当场补足到 16 名；未领取的【古冢奇才】跨周期保留
 S.recruitPool <- function( _town )
 {
     local roster = this.recruitRoster(_town, true);
     local flags = _town.getFlags();
     local day = ::World.getTime().Days;
-    if (day >= flags.getAsInt("PaleRecruitDay") + this.RecruitPoolDays)
+    local wantTier2 = this.isTownTier2RecruitUnlocked(_town);
+    local wasTier2 = flags.get("PaleRecruitPoolT2") == true;
+    local lastDay = flags.getAsInt("PaleRecruitDay");
+    local expired = day >= lastDay + this.RecruitPoolDays;
+    local tierChanged = (lastDay > -100) && (wantTier2 != wasTier2);
+    if (expired || tierChanged)
     {
         foreach (bro in clone roster.getAll())
         {
@@ -1359,7 +1459,9 @@ S.recruitPool <- function( _town )
         }
         flags.set("PaleRecruitDay", day);
         flags.set("PaleRecruitSize", 0);
-        flags.set("PaleRecruitBonusLv", 0);
+        flags.set("PaleRecruitPoolT2", wantTier2);
+        if (expired)
+            flags.set("PaleRecruitBonusLv", 0);
     }
     local made = flags.getAsInt("PaleRecruitSize");
     local size = this.recruitPoolSize();
@@ -1367,10 +1469,13 @@ S.recruitPool <- function( _town )
     {
         // 新一期的前 3 名各是一种亡灵，其余随机
         local kind = i < this.UndeadKindOrder.len() ? this.UndeadKindOrder[i] : this.UndeadKindOrder[::Math.rand(0, this.UndeadKindOrder.len() - 1)];
-        try { this.createUndead(kind, roster); } catch (e) { ::logError("[PaleSovereign] 待选亡灵: " + e); }
+        try { this.createUndead(kind, roster, true, wantTier2); } catch (e) { ::logError("[PaleSovereign] 待选亡灵: " + e); }
     }
     if (made < size)
+    {
         flags.set("PaleRecruitSize", size);
+        flags.set("PaleRecruitPoolT2", wantTier2);
+    }
     local list = roster.getAll();
     if (this.undeadTraitsPurified())
         foreach (bro in list)
@@ -1389,6 +1494,45 @@ S.recruitPool <- function( _town )
     return list;
 };
 
+S.recruitCandidateUnitLabel <- function( _bro )
+{
+    if (_bro != null && !::MSU.isNull(_bro) && ("getUndeadTier" in this) && this.getUndeadTier(_bro) >= 2)
+    {
+        local bg = _bro.getBackground();
+        if (bg != null)
+        {
+            local name = "";
+            try { name = bg.getNameOnly(); } catch (e) { name = ""; }
+            if (name == null || name == "")
+                try { name = bg.getName(); } catch (e) { name = ""; }
+            if (name != null && name != "")
+                return "中阶·" + name;
+        }
+    }
+    return this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))].Name;
+};
+
+S.recruitCandidateTierSkillText <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || !("getUndeadTier" in this) || this.getUndeadTier(_bro) < 2)
+        return "";
+    if (!("TierBranches" in this) || !("TierTalents" in this))
+        return "";
+    local bg = _bro.getBackground();
+    if (bg == null || !("PaleBranch" in bg.m) || !(bg.m.PaleBranch in this.TierBranches))
+        return "";
+    local parts = [];
+    foreach (skKey in this.TierBranches[bg.m.PaleBranch].Skills)
+    {
+        if (skKey in this.TierTalents)
+        {
+            local t = this.TierTalents[skKey];
+            parts.push("【" + t.Name + "】" + t.Description);
+        }
+    }
+    return this.joinRecruitText(parts);
+};
+
 S.joinRecruitText <- function( _parts )
 {
     if (_parts.len() == 0)
@@ -1401,9 +1545,9 @@ S.joinRecruitText <- function( _parts )
 
 S.recruitCandidateText <- function( _bro, _index )
 {
-    local kind = this.UndeadKinds[this.undeadKindOf(_bro.getFlags().get("PaleUndeadKind"))];
+    local unitLabel = this.recruitCandidateUnitLabel(_bro);
     local eliteTag = _bro.getFlags().get("PaleTombElite") == true ? "【古冢奇才·九星】" : "";
-    local text = _index + ". " + eliteTag + _bro.getName() + "（" + kind.Name + "）";
+    local text = _index + ". " + eliteTag + _bro.getName() + "（" + unitLabel + "）";
     try
     {
         local p = _bro.getCurrentProperties();
@@ -1413,6 +1557,9 @@ S.recruitCandidateText <- function( _bro, _index )
     catch (e)
     {
     }
+    local skillText = this.recruitCandidateTierSkillText(_bro);
+    if (skillText != "")
+        text += "\n专长：" + skillText;
     local stars = [];
     try
     {
@@ -1452,6 +1599,10 @@ S.recruitCandidate <- function( _town, _bro, _price, _levels )
     this.changeReserve(-_price);
     if (_levels > 0)
         this.castleTrain(_bro, _levels);
+    if ("syncScourgeUndeadEffects" in this)
+        this.syncScourgeUndeadEffects(_bro);
+    if ("syncFollowerBuffsOnBro" in this)
+        this.syncFollowerBuffsOnBro(_bro, false);
     _bro.setHitpointsPct(1.0);
     ::World.Assets.updateFormation(true);
     return true;
@@ -1467,9 +1618,11 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
     local totalPages = ::Math.max(1, (list.len() + per - 1) / per);
     local page = ::Math.max(0, ::Math.min(this.RecruitPage, totalPages - 1));
     this.LastPageHint = totalPages > 1 ? ((page + 1) + " / " + totalPages) : "";
+    local tierUnlocked = this.isTownTier2RecruitUnlocked(_town);
     local nextDay = _town.getFlags().getAsInt("PaleRecruitDay") + this.RecruitPoolDays;
     _screen.Text += "\n\n待选亡灵 " + list.len() + " 名，每名 " + _price + " 点防腐尸骸（现有 " + this.get("Reserve") + " 点）"
         + (totalLevels > 0 ? "，征召后起始等级 +" + totalLevels : "") + "。名单每 " + this.RecruitPoolDays + " 天刷新，还有 " + ::Math.max(1, nextDay - ::World.getTime().Days) + " 天。"
+        + (tierUnlocked ? "（当前已达 3 级及以上，名册直接刷新中阶常驻亡灵）" : "（古堡或亡者之城驻军升至 3 级后，名册将直接刷新中阶常驻亡灵）")
         + (this.followerRank("wight_captain") >= 2 ? "尸妖王侍卫长在场，名单扩充到 16 名。" : "");
     if (list.len() == 0)
     {
@@ -1494,9 +1647,9 @@ S.recruitPoolPanel <- function( _screen, _town, _price, _levels )
         _screen.Text += "\n\n" + this.recruitCandidateText(bro, i + 1);
         if (!canRecruit)
             continue;
-        local kindName = this.UndeadKinds[this.undeadKindOf(bro.getFlags().get("PaleUndeadKind"))].Name;
+        local unitLabel = this.recruitCandidateUnitLabel(bro);
         local tag = bro.getFlags().get("PaleTombElite") == true ? "【古冢奇才】" : "";
-        this.option(_screen, "征召 " + (i + 1) + " 号 · " + tag + kindName + "（" + _price + " 点尸骸）", function()
+        this.option(_screen, "征召 " + (i + 1) + " 号 · " + tag + unitLabel + "（" + _price + " 点尸骸）", function()
         {
             local name = bro.getName();
             return S.recruitCandidate(_town, bro, _price, totalLevels) ? name + " 从盐封棺中站起，加入了战团。" : "无法征召。";

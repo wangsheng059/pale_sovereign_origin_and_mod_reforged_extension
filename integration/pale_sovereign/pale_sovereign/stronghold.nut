@@ -10,7 +10,7 @@ S.CastleBuildings <- {
     pale_mausoleum = { Name = "勇士陵寝", Cost = 1300, Icon = "pale_mausoleum", Page = "castle_tombs",
         Flavor = "三座墓室的棺盖上刻着勇士的名字，它们在长眠中也不会停止变强。", Effect = "可寄存 3 口候补棺椁。每口棺椁每日恢复 10% 最大生命并获得 10 经验。" },
     pale_dead_barracks = { Name = "亡者兵营", Cost = 1200, Icon = "pale_dead_barracks", Page = "castle_barracks",
-        Flavor = "这里没有床铺，也没有伙房，只有一排排等着被唤起的尸体。", Effect = "从待选名单征召常驻亡灵，每名 3 点防腐尸骸；名单 8 名，每 7 天刷新。升级需要 1000 克朗，之后新兵起始等级 +2。" },
+        Flavor = "这里没有床铺，也没有伙房，只有一排排等着被唤起的尸体。", Effect = "从待选名单征召常驻亡灵，每名 3 点防腐尸骸；名单 8 名，每 7 天刷新。古堡升至 3 级及以上后直接刷新中阶常驻亡灵（勇士与天灾路线均生效）。升级兵营需 1000 克朗，之后新兵起始等级 +2。" },
     pale_sacrifice_pit = { Name = "献祭坑", Cost = 700, Icon = "pale_sacrifice_pit", Page = "castle_sacrifice",
         Flavor = "坑底的泥土从来没有干过。", Effect = "每名俘虏可换取 2 点防腐尸骸，或为导师提供 200 经验。" }
 };
@@ -36,8 +36,6 @@ S.castleBuildingAllowed <- function( _key )
         return false;
     if (_key == "pale_mausoleum")
         return this.oath() == this.Oath.Champion;
-    if (_key == "pale_dead_barracks")
-        return this.oath() == this.Oath.Scourge;
     if (_key == "pale_sacrifice_pit")
         return "HumanSlaveCapture" in ::getroottable();
     return true;
