@@ -447,7 +447,7 @@ S.buildTierAtlasData <- function()
             t1Icon = "ui/backgrounds/pale_skeleton_archer.png",
             costText = costJade + " 枚古代魂玉 + " + costReserve + " 点防腐尸骸 + " + costMoney + " 克朗",
             ruleText = "T2 → T3 遵循定向升阶路径（见各中阶卡片标注），T3 保留原 T2 远程天赋并免费获【恐惧之容】；【枯骨本能】已学特技升阶永久保留。",
-            t1Stats = { hp = "31–45", sta = "75–90", matk = "40–54", ratk = "36–50", mdef = "-2–7", rdef = "0–8", init = "98–113", brv = "75–85", ap = 9 },
+            t1Stats = { hp = "31–45", sta = "75–90", matk = "40–54", ratk = "45–60", mdef = "-2–7", rdef = "0–8", init = "98–113", brv = "75–85", ap = 9 },
             t2Keys = this.RangedTierChoices.archer,
             t3Keys = ["death_omen", "nether_bombardier", "arrow_rain_weaver"],
             isRanged = true,
