@@ -1116,6 +1116,9 @@ S.spawnCrusaderRoamingPatrol <- function( _faction, _diffMult = 1.0 )
 {
     if (_faction == null)
         return null;
+    local player = ("State" in ::World) && ::World.State != null ? ::World.State.getPlayer() : null;
+    if (player == null || ::MSU.isNull(player))
+        return null;
     local caps = this.crusaderPartyCaps();
     if (_faction.getUnits().len() >= caps.MaxUnits)
         return null;
@@ -1266,6 +1269,11 @@ S.ensureCrusadersInitialized <- function( _isNewCampaign = false )
         return null;
     if (::World.EntityManager.getSettlements().len() == 0)
         return null;
+    // DynamicSpawns evaluates ::World.State.getPlayer().getStrength() when spawning patrols;
+    // defer initialization until both World.State and the player party exist.
+    local player = ("State" in ::World) && ::World.State != null ? ::World.State.getPlayer() : null;
+    if (player == null || ::MSU.isNull(player))
+        return null;
 
     local fac = this.getCrusaderFaction();
     if (fac == null)
@@ -1384,13 +1392,10 @@ S.crusaderWorldTick <- function()
 // ---------------- Hooks: Faction Manager, World State, Tactical Victory, and Stronghold Siege ----------------
 mod.hook("scripts/factions/faction_manager", function(q)
 {
-    q.createAlliances = @(__original) function()
-    {
-        __original();
-        if (S.isCrusadersEnabled())
-            S.ensureCrusadersInitialized(true);
-    };
-
+    // Do not call S.ensureCrusadersInitialized() in createAlliances: during startNewCampaign()
+    // neither World.Assets.m.Origin nor World.State.m.Player exists yet, so DynamicSpawns patrol
+    // generation throws "the index 'getStrength' does not exist" when PaleCrusaders_AllOrigins
+    // is enabled. Initialization runs cleanly in the world_state.startNewCampaign post-hook instead.
     q.breakNobleHouseAlliances = @(__original) function()
     {
         __original();
