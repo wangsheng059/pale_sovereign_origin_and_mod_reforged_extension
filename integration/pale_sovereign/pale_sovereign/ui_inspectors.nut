@@ -40,7 +40,7 @@ S.uiResolvePerkMeta <- function( _perkID )
             local sp = this.SoulPerks[key];
             out.name = sp.Name;
             out.icon = sp.Icon + ".png";
-            out.desc = sp.Description;
+            out.desc = ("stripBBCodeSimple" in this) ? this.stripBBCodeSimple(sp.Description) : sp.Description;
             out.isSignature = true;
             return out;
         }
@@ -55,7 +55,7 @@ S.uiResolvePerkMeta <- function( _perkID )
             local up = this.UndeadPerks[ukey];
             out.name = up.Name;
             out.icon = up.Icon + ".png";
-            out.desc = up.Description;
+            out.desc = ("stripBBCodeSimple" in this) ? this.stripBBCodeSimple(up.Description) : up.Description;
             out.isSignature = true;
             return out;
         }
@@ -92,7 +92,12 @@ S.uiResolvePerkMeta <- function( _perkID )
     {
         try { if ("Name" in def && typeof def.Name == "string" && def.Name != "") out.name = def.Name; } catch (e) {}
         try { if ("Icon" in def && typeof def.Icon == "string") out.icon = def.Icon; } catch (e) {}
-        try { if ("Tooltip" in def && typeof def.Tooltip == "string") out.desc = def.Tooltip; } catch (e) {}
+        try
+        {
+            if ("Tooltip" in def && typeof def.Tooltip == "string")
+                out.desc = ("stripBBCodeSimple" in this) ? this.stripBBCodeSimple(def.Tooltip) : def.Tooltip;
+        }
+        catch (e) {}
     }
 
     return out;
@@ -347,7 +352,7 @@ S.buildTierAtlasData <- function()
                 skillsOut.push({
                     key = sk,
                     name = td.Name,
-                    desc = td.Description,
+                    desc = ("stripBBCodeSimple" in S) ? S.stripBBCodeSimple(td.Description) : td.Description,
                     flavor = ("Flavor" in td) ? td.Flavor : "",
                     isActive = (td.Script.find("actives/") == 0)
                 });
@@ -946,7 +951,12 @@ S.buildDashboardData <- function()
                 if (tr != null)
                 {
                     try { sharedName = tr.getName(); } catch (e) {}
-                    try { sharedDesc = tr.getDescription(); } catch (e) {}
+                    try
+                    {
+                        local rawSd = tr.getDescription();
+                        sharedDesc = ("stripBBCodeSimple" in this) ? this.stripBBCodeSimple(rawSd) : rawSd;
+                    }
+                    catch (e) {}
                 }
             }
             leadersList.push({
@@ -1183,8 +1193,12 @@ S.buildSoulboundArchiveData <- function()
             {
                 local lp = ::new(legacyScript);
                 if (legacyName == "" && ("getName" in lp)) legacyName = lp.getName();
-                if ("getDescription" in lp) legacyDesc = lp.getDescription();
-                else if ("Tooltip" in lp.m) legacyDesc = lp.m.Tooltip;
+                if ("extractSkillHoverDesc" in this)
+                    legacyDesc = this.extractSkillHoverDesc(lp, "");
+                else if ("getDescription" in lp)
+                    legacyDesc = this.stripBBCodeSimple(lp.getDescription());
+                else if ("Tooltip" in lp.m)
+                    legacyDesc = this.stripBBCodeSimple(lp.m.Tooltip);
             }
             catch (e) {}
         }
@@ -1731,13 +1745,16 @@ S.uiScanCrusaderLegendaries <- function( _nowHours )
             }
             if (rec.status == "desecrated" || rec.status == "fused")
                 ++fallenTotal;
+            local effTxt = itDef.effect;
+            if (itDef.id == "weapon.pale_crusader_dawnstar_sword" && this.oath() == this.Oath.Scourge)
+                effTxt = "击杀敌人恢复 10 点疲劳并提振士气；堕圣重铸后亡灵亦可佩戴。";
             itemsOut.push({
                 id = itDef.id,
                 slot = itDef.slot,
                 name = itDef.name,
                 icon = itDef.icon,
                 stats = itDef.stats,
-                effect = itDef.effect,
+                effect = effTxt,
                 status = rec.status,
                 location = rec.location
             });
@@ -2070,7 +2087,9 @@ S.buildMilitaryIntelData <- function()
     local intensityPct = ("crusaderIntensityMult" in this) ? ::Math.round(this.crusaderIntensityMult() * 100.0) : 100;
     local lateGamePct = ("crusaderLateGameResourceMult" in this) ? ::Math.round(this.crusaderLateGameResourceMult() * 100.0) : 100;
 
+    local oathVal = this.oath();
     return {
+        oath = oathVal,
         retinue = {
             cap = 1,
             hotkey = "Ctrl + K",
@@ -2104,15 +2123,15 @@ S.buildMilitaryIntelData <- function()
 
 S.soulboundInspectorPanel <- function( _event, _screen )
 {
-    this.LastPageHint = "INSPECT:soulbound";
+    this.LastPageHint = "INSPECT:soulbound:" + this.oath();
     _screen.Text = "正在只读检阅战团锁魂者档案、破限状态与五职业专属特技树。";
     return "camp";
 };
 
 S.paleHubPanel <- function( _event, _screen )
 {
-    this.LastPageHint = "INSPECT:dashboard";
-    _screen.Text = "正在打开冥府总览看板、升阶分支图谱、军情与传奇图鉴。";
+    this.LastPageHint = "INSPECT:dashboard:" + this.oath();
+    _screen.Text = "正在打开冥府总览看板、专精图谱与圣教军情传奇清单。";
     return "camp";
 };
 
@@ -2123,17 +2142,22 @@ local campPanelHub = S.campPanel;
 S.campPanel = function( _event, _screen )
 {
     // Place all read-only UI archive entries at the very top of the right-hand camp menu.
-    if (this.oath() == this.Oath.Champion)
+    local o = this.oath();
+    if (o == this.Oath.Champion)
     {
         this.option(_screen, "检阅亡灵勇士 · 吞魂与装备", @() "@x_pet_inspect",
             "只读查看战团所有亡灵宠物的基础属性、已吞噬魂质、装备详情以及 25 项可缚之魂图鉴（不可替换装备）。");
     }
-    if (this.oath() == this.Oath.Scourge)
+    if (o == this.Oath.Scourge)
     {
         this.option(_screen, "检阅锁魂者 · 职业与破限", @() "@x_sb_inspect",
             "只读查看战团全部锁魂者属性、天赋星、生前特技、破限状态、装备详情，以及 5 职业完整特技树与可锁敌种表。");
     }
-    this.option(_screen, "冥府总览 · 看板、图谱与军情", @() "@x_pale_hub",
-        "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/术法/精炼/统领/随从）、24 升阶分支图谱、古堡亡城驻防与净世圣教军军情传奇图鉴。");
+    local hubDesc = o == this.Oath.Champion
+        ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、24 升阶分支图谱、古堡亡城驻防与净世圣教军情传奇图鉴。"
+        : (o == this.Oath.Scourge
+            ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/术法/精炼/统领/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。"
+            : "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。");
+    this.option(_screen, "冥府总览 · 看板、图谱与军情", @() "@x_pale_hub", hubDesc);
     campPanelHub.call(this, _event, _screen);
 };

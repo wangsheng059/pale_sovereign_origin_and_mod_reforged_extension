@@ -78,18 +78,48 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
     local name = "";
     try { name = _item.getName(); } catch (e) { try { name = _item.m.Name; } catch (e2) { name = "未知装备"; } }
 
+    local isWeapon = false;
+    local isShield = false;
+    local isArmor = false;
+    local isHelmet = false;
+    local isTwoHanded = false;
+    try { isWeapon = _item.isItemType(::Const.Items.ItemType.Weapon); } catch (e) {}
+    try { isShield = _item.isItemType(::Const.Items.ItemType.Shield); } catch (e) {}
+    try { isHelmet = _item.isItemType(::Const.Items.ItemType.Helmet); } catch (e) {}
+    try { isArmor = _item.isItemType(::Const.Items.ItemType.Armor); } catch (e) {}
+    try { isTwoHanded = _item.isItemType(::Const.Items.ItemType.TwoHanded); } catch (e) {}
+
+    // Body armors in vanilla/Reforged often only ship gfx/ui/items/<IconLarge> (inventory_body_armor_*.png);
+    // collect both primary icon and secondary fallback so JS can cascade cleanly on load error.
     local icon = "";
+    local iconFallback = "";
     local rawCandidates = [];
-    try { rawCandidates.push(_item.getIcon()); } catch (e) {}
-    try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
-    try { rawCandidates.push(_item.m.Icon); } catch (e) {}
-    try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
+    if (isArmor)
+    {
+        try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
+        try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
+        try { rawCandidates.push(_item.getIcon()); } catch (e) {}
+        try { rawCandidates.push(_item.m.Icon); } catch (e) {}
+    }
+    else
+    {
+        try { rawCandidates.push(_item.getIcon()); } catch (e) {}
+        try { rawCandidates.push(_item.m.Icon); } catch (e) {}
+        try { rawCandidates.push(_item.getIconLarge()); } catch (e) {}
+        try { rawCandidates.push(_item.m.IconLarge); } catch (e) {}
+    }
     foreach (cand in rawCandidates)
     {
         if (typeof cand == "string" && cand.len() > 0)
         {
-            icon = "ui/items/" + cand;
-            break;
+            local full = "ui/items/" + cand;
+            if (icon == "")
+                icon = full;
+            else if (iconFallback == "" && full != icon)
+            {
+                iconFallback = full;
+                break;
+            }
         }
     }
 
@@ -105,16 +135,6 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
     }
 
     local tags = [];
-    local isWeapon = false;
-    local isShield = false;
-    local isArmor = false;
-    local isHelmet = false;
-    local isTwoHanded = false;
-    try { isWeapon = _item.isItemType(::Const.Items.ItemType.Weapon); } catch (e) {}
-    try { isShield = _item.isItemType(::Const.Items.ItemType.Shield); } catch (e) {}
-    try { isHelmet = _item.isItemType(::Const.Items.ItemType.Helmet); } catch (e) {}
-    try { isArmor = _item.isItemType(::Const.Items.ItemType.Armor); } catch (e) {}
-    try { isTwoHanded = _item.isItemType(::Const.Items.ItemType.TwoHanded); } catch (e) {}
 
     if (isWeapon)
     {
@@ -203,6 +223,7 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
         slotKey = _slotKey,
         name = name,
         icon = icon,
+        iconFallback = iconFallback,
         source = _source,
         isNamed = isNamed,
         isTwoHanded = isTwoHanded,
@@ -455,25 +476,76 @@ S.stripBBCodeSimple <- function( _text )
 {
     if (typeof _text != "string" || _text.len() == 0)
         return "";
-    local out = "";
-    local inTag = false;
-    for (local i = 0; i < _text.len(); ++i)
+    local s = _text;
+    // Normalize HTML / BBCode line breaks first
+    local brTags = ["<br/>", "<br />", "<br>", "<BR/>", "<BR />", "<BR>", "[br]", "[BR]"];
+    foreach (bt in brTags)
     {
-        local ch = _text.slice(i, i + 1);
+        local pos = s.find(bt);
+        while (pos != null)
+        {
+            s = s.slice(0, pos) + "\n" + s.slice(pos + bt.len());
+            pos = s.find(bt);
+        }
+    }
+    // Strip [img]...[/img] and MSU encoded imgtooltip [105109103116111111108116105112=...]...[/105109103116111111108116105112] including inner path
+    local stripBlocks = [
+        ["[img]", "[/img]"],
+        ["[IMG]", "[/IMG]"],
+        ["[105109103116111111108116105112", "[/105109103116111111108116105112]"]
+    ];
+    foreach (pair in stripBlocks)
+    {
+        local openPos = s.find(pair[0]);
+        while (openPos != null)
+        {
+            local closePos = s.find(pair[1], openPos);
+            if (closePos != null)
+                s = s.slice(0, openPos) + s.slice(closePos + pair[1].len());
+            else
+                break;
+            openPos = s.find(pair[0]);
+        }
+    }
+    // Single pass: resolve unparsed [displayText|tooltipID] and strip all other [...] tags
+    local out = "";
+    local n = s.len();
+    local i = 0;
+    while (i < n)
+    {
+        local ch = s.slice(i, i + 1);
         if (ch == "[")
         {
-            inTag = true;
-            continue;
-        }
-        if (inTag)
-        {
-            if (ch == "]")
-                inTag = false;
-            continue;
+            local closeIdx = s.find("]", i + 1);
+            if (closeIdx != null)
+            {
+                local inner = s.slice(i + 1, closeIdx);
+                local pipeIdx = inner.find("|");
+                if (pipeIdx != null && pipeIdx > 0 && inner.find("=") == null && inner.slice(0, 1) != "/")
+                {
+                    local disp = inner.slice(0, pipeIdx);
+                    if (disp.find("Img/") != 0)
+                        out += disp;
+                }
+                i = closeIdx + 1;
+                continue;
+            }
         }
         out += ch;
+        ++i;
     }
-    return out;
+    // Collapse excessive blank lines and trim outer whitespace
+    while (out.find("\r") != null)
+    {
+        local rPos = out.find("\r");
+        out = out.slice(0, rPos) + out.slice(rPos + 1);
+    }
+    while (out.find("\n\n\n") != null)
+    {
+        local nPos = out.find("\n\n\n");
+        out = out.slice(0, nPos) + "\n\n" + out.slice(nPos + 3);
+    }
+    return strip(out);
 };
 
 S.extractSkillHoverDesc <- function( _inst, _fallbackID = "" )
@@ -1009,7 +1081,7 @@ S.buildPetInspectorData <- function()
 
 S.petInspectorPanel <- function( _event, _screen )
 {
-    this.LastPageHint = "INSPECT:pet";
+    this.LastPageHint = "INSPECT:pet:" + this.oath();
     local main = this.mainPet();
     _screen.Text = main == null
         ? "当前导师身旁未装备出战亡灵棺椁。"

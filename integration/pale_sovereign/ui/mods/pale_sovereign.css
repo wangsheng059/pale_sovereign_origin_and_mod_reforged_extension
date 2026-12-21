@@ -314,6 +314,7 @@
     right: 0;
     bottom: 0;
     overflow: hidden;
+    font-family: 'FreeUniversal', sans-serif;
     -webkit-user-select: none;
 }
 
@@ -815,6 +816,7 @@
     right: 0;
     bottom: 0;
     overflow: hidden;
+    font-family: 'FreeUniversal', sans-serif;
     -webkit-user-select: none;
 }
 

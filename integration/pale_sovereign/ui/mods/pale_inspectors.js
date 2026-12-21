@@ -1,9 +1,23 @@
 (function () {
     "use strict";
 
-    // Unified Read-Only Hub for Pale Sovereign camp UI (5 panels, Coherent GT Chrome 45 ES5).
+    // Unified Read-Only Hub for Pale Sovereign camp UI (route-aware, Coherent GT Chrome 45 ES5).
     // Strictly ES5 strict-mode compliant: ZERO nested block function declarations.
     // Strictly read-only: exposes zero equipment-swap, recruit, or save-mutation controls.
+
+    function cleanBBCode(s) {
+        if (s === undefined || s === null) return "";
+        var t = String(s);
+        t = t.replace(/<br\s*\/?>|\[br\]/gi, "\n");
+        t = t.replace(/\[img\][\s\S]*?\[\/img\]/gi, "");
+        t = t.replace(/\[105109103116111111108116105112[^\]]*\][\s\S]*?\[\/105109103116111111108116105112\]/g, "");
+        t = t.replace(/\[([^|\[\]=/][^|\[\]=]*)\|[^\[\]]+\]/g, function (_, disp) {
+            return disp.indexOf("Img/") === 0 ? "" : disp;
+        });
+        t = t.replace(/\[\/?[a-zA-Z0-9_]+(?:=[^\]]*)?\]/g, "");
+        t = t.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
+        return t;
+    }
 
     function esc(s) {
         return String(s === undefined || s === null ? "" : s)
@@ -11,6 +25,10 @@
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
+    }
+
+    function escClean(s) {
+        return esc(cleanBBCode(s));
     }
 
     function resolveGfx(rawPath) {
@@ -29,23 +47,42 @@
         var extra = (cls ? (cls + " ") : "") + "is-hoverable";
         return (
             '<span class="pale-inspect-pill ' + extra + '"' +
-                ' data-tt-title="' + esc(title || text) + '"' +
-                ' data-tt-desc="' + esc(desc || "暂无额外说明") + '"' +
+                ' data-tt-title="' + escClean(title || text) + '"' +
+                ' data-tt-desc="' + escClean(desc || "暂无额外说明") + '"' +
                 ' data-tt-tone="' + esc(tone || "cyan") + '">' +
                 esc(text) +
             "</span>"
         );
     }
 
+    function isTabAllowedForOath(tabKey, oath) {
+        if (tabKey === "dashboard" || tabKey === "intel") return true;
+        if (oath === 1) return (tabKey === "pet" || tabKey === "tier");
+        if (oath === 2) return (tabKey === "soulbound");
+        return false;
+    }
+
+    function getDashboardFooterHint(oath) {
+        if (oath === 1) {
+            return "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。";
+        }
+        if (oath === 2) {
+            return "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时、术法淬玉、死灵精炼、魂玉统领与专属随从。";
+        }
+        return "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。";
+    }
+
     function renderGearCard(g) {
         var gIcon = g.icon ? resolveGfx(g.icon) : "";
+        var gFallback = g.iconFallback ? resolveGfx(g.iconFallback) : "";
         var cardCls = "pale-inspect-gear-card" + (g.empty ? " is-empty" : "") + (g.isNamed ? " is-named" : "");
         var srcHtml = g.source ? pill(g.source, g.isNamed ? "is-named-pill" : "is-cyan") : "";
         var iconBoxHtml = "";
         if (gIcon) {
             iconBoxHtml =
-                '<img class="pale-inspect-gear-icon" src="' + esc(gIcon) + '" ' +
-                    'onerror="this.style.display=\'none\';if(this.nextSibling){this.nextSibling.style.display=\'block\';}"/>' +
+                '<img class="pale-inspect-gear-icon" src="' + esc(gIcon) + '"' +
+                    (gFallback ? (' data-fb="' + esc(gFallback) + '"') : "") +
+                    ' onerror="var fb=this.getAttribute(\'data-fb\');if(fb){this.removeAttribute(\'data-fb\');this.src=fb;return;}this.style.display=\'none\';if(this.nextSibling){this.nextSibling.style.display=\'block\';}"/>' +
                 '<div class="pale-inspect-gear-empty-slot" style="display:none;">' + esc(g.slot) + "</div>";
         } else {
             iconBoxHtml = '<div class="pale-inspect-gear-empty-slot">' + esc(g.slot) + "</div>";
@@ -92,7 +129,7 @@
             ];
             var msHtml = [];
             for (var m = 0; m < msList.length; ++m) {
-                msHtml.push('<span class="pale-tier-ms">' + msList[m][0] + "<b>" + esc(msList[m][1]) + "</b></span>");
+                msHtml.push('<span class="pale-tier-ms' + (m % 3 === 2 ? " is-last3" : "") + '">' + msList[m][0] + "<b>" + esc(msList[m][1]) + "</b></span>");
             }
             var skHtml = [];
             var sks = jQuery.isArray(b.skills) ? b.skills : [];
@@ -102,7 +139,7 @@
                     '<div class="pale-tier-skill-box' + (isT3 ? " is-t3" : "") + '">' +
                         '<div class="pale-tier-skill-name">' + esc(sk.name) + "</div>" +
                         '<div class="pale-card-pills">' + pill(sk.isActive ? "主动技" : "专属被动", sk.isActive ? "is-gold" : "is-cyan") + "</div>" +
-                        "<div>" + esc(sk.desc) + "</div>" +
+                        "<div>" + escClean(sk.desc) + "</div>" +
                     "</div>"
                 );
             }
@@ -112,7 +149,7 @@
             }
             var allowHtml = b.allowedWeapons ? pill("限定：" + b.allowedWeapons, "is-violet") : "";
             cards.push(
-                '<div class="pale-hub-card-3' + (isT3 ? " is-t3" : "") + (idx % 3 === 2 ? " is-last3" : "") + '">' +
+                '<div class="pale-hub-card-2' + (isT3 ? " is-t3" : "") + (idx % 2 === 1 ? " is-even" : "") + '">' +
                     '<div class="pale-tier-head">' +
                         (bIcon ? ('<img class="pale-tier-icon" src="' + esc(bIcon) + '"/>') : "") +
                         '<div class="pale-tier-head-meta">' +
@@ -130,7 +167,7 @@
                 "</div>"
             );
         }
-        return '<div class="pale-hub-grid-3">' + cards.join("") + "</div>";
+        return '<div class="pale-hub-grid-2">' + cards.join("") + "</div>";
     }
 
     function starStr(n) {
@@ -142,11 +179,11 @@
     }
 
     var PRIMARY_TABS = [
-        { key: "dashboard", label: "冥府总览", sq: "onPaleGetDashboard", hint: "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时、术法淬玉、死灵精炼、魂玉统领与专属随从。" },
+        { key: "dashboard", label: "冥府总览", sq: "onPaleGetDashboard", hint: "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。" },
         { key: "pet", label: "勇士与魂典", sq: "onPaleGetPetInspector", hint: "只读检阅战团全部亡灵宠物基础属性、已吞噬魂质与装备（特质/伤势可悬停查看效果），以及 25 项可缚之魂图鉴。" },
         { key: "tier", label: "升阶图谱", sq: "onPaleGetTierAtlas", hint: "常驻亡灵 4 系 24 升阶分支总览、属性浮动区间、专属技能、定向路径与升阶保留专属特技组。" },
         { key: "soulbound", label: "锁魂档案", sq: "onPaleGetSoulboundArchive", hint: "天灾路线锁魂者档案、导师疲劳占用、破限与缚魂镣铐联动、只读装备（特质/特技可悬停查看效果）及 5 职业完整树与敌种表。" },
-        { key: "intel", label: "军情传奇", sq: "onPaleGetMilitaryIntel", hint: "古堡与亡城驻防实况、随军部队状态、净世圣教军全局态势及 3 大 Boss × 9 件传奇圣器堕圣清单。" }
+        { key: "intel", label: "军情传奇", sq: "onPaleGetMilitaryIntel", hint: "古堡与亡城驻防实况、随军部队状态、净世圣教军全局态势及 3 大 Boss × 9 件传奇圣器收集清单。" }
     ];
 
     WorldEventScreen.prototype.hidePaleHubTooltip = function () {
@@ -155,35 +192,56 @@
         }
     };
 
-    WorldEventScreen.prototype.positionPaleHubTooltip = function (_ev) {
+    // Anchor tooltip cleanly to the hovered element once on mouseenter (no mousemove dragging).
+    // Prevents Coherent GT dirty-rect repaint artifacts on rapid cursor movement.
+    WorldEventScreen.prototype.positionPaleHubTooltipForElement = function ($el) {
         var ui = this.mPaleHubUI;
-        if (!ui || !ui.tooltip || !ui.tooltip.hasClass("is-visible")) return;
+        if (!ui || !ui.tooltip || !ui.tooltip.hasClass("is-visible") || !$el || $el.length === 0) return;
         var shellOff = ui.shell.offset();
-        if (!shellOff) return;
+        var elOff = $el.offset();
+        if (!shellOff || !elOff) return;
+
         var shellW = ui.shell.outerWidth() || 1160;
         var shellH = ui.shell.outerHeight() || 720;
-        var ttW = ui.tooltip.outerWidth() || 360;
-        var ttH = ui.tooltip.outerHeight() || 120;
+        var elW = $el.outerWidth() || 80;
+        var elH = $el.outerHeight() || 28;
+        var ttW = ui.tooltip.outerWidth() || 420;
+        var ttH = ui.tooltip.outerHeight() || 140;
 
-        var rx = (_ev.pageX || 0) - shellOff.left;
-        var ry = (_ev.pageY || 0) - shellOff.top;
+        var elLeft = elOff.left - shellOff.left;
+        var elTop = elOff.top - shellOff.top;
 
-        var left = rx + 18;
-        if (left + ttW > shellW - 14) {
-            left = rx - ttW - 18;
+        var left = elLeft;
+        if (left + ttW > shellW - 18) {
+            left = elLeft + elW - ttW;
         }
-        if (left < 12) left = 12;
+        if (left + ttW > shellW - 18) {
+            left = shellW - ttW - 18;
+        }
+        if (left < 14) left = 14;
 
-        var top = ry - ttH - 14;
-        if (top < 12) {
-            top = ry + 20;
+        var top = elTop - ttH - 10;
+        if (top < 14) {
+            top = elTop + elH + 10;
         }
         if (top + ttH > shellH - 14) {
             top = shellH - ttH - 14;
         }
-        if (top < 12) top = 12;
+        if (top < 14) top = 14;
 
         ui.tooltip.css({ left: Math.round(left) + "px", top: Math.round(top) + "px" });
+    };
+
+    WorldEventScreen.prototype.syncPaleHubOathTabs = function (_ui, _oath) {
+        if (!_ui) return;
+        var o = (typeof _oath === "number") ? _oath : _ui.oath;
+        if (o === undefined || o === null) o = 0;
+        _ui.oath = o;
+        for (var i = 0; i < PRIMARY_TABS.length; ++i) {
+            var tk = PRIMARY_TABS[i].key;
+            var allowed = isTabAllowedForOath(tk, o);
+            _ui.mainTabs.find('.pale-hub-nav-tab[data-hub-tab="' + tk + '"]').toggleClass("is-hidden", !allowed);
+        }
     };
 
     WorldEventScreen.prototype.ensurePaleHubUI = function () {
@@ -223,8 +281,8 @@
         shell.append(topbar).append(subbar).append(body).append(footer).append(tooltip);
         this.mDialogContainer.append(shell);
 
-        // Delegated hover handlers for quirks, permanent injuries, traits, and perks
-        body.on("mouseenter", ".is-hoverable, .pale-sb-perk-chip[data-tt-desc]", function (ev) {
+        // Element-anchored delegated hover handlers (no mousemove storm)
+        body.on("mouseenter", ".is-hoverable, .pale-sb-perk-chip[data-tt-desc]", function () {
             var $el = $(this);
             var title = $el.attr("data-tt-title") || "";
             var desc = $el.attr("data-tt-desc") || "";
@@ -237,15 +295,12 @@
             tooltip.find(".pale-hub-tt-title").text(title);
             tooltip.find(".pale-hub-tt-body").text(desc || "暂无额外说明");
             tooltip.addClass("is-visible");
-            self.positionPaleHubTooltip(ev);
-        });
-        body.on("mousemove", ".is-hoverable, .pale-sb-perk-chip[data-tt-desc]", function (ev) {
-            self.positionPaleHubTooltip(ev);
+            self.positionPaleHubTooltipForElement($el);
         });
         body.on("mouseleave", ".is-hoverable, .pale-sb-perk-chip[data-tt-desc]", function () {
             self.hidePaleHubTooltip();
         });
-        body.on("wheel mousewheel", function () {
+        body.on("wheel mousewheel scroll", function () {
             self.hidePaleHubTooltip();
         });
 
@@ -259,6 +314,7 @@
             backBtn: backBtn,
             tooltip: tooltip,
             backActionId: null,
+            oath: 0,
             activeTab: "dashboard",
             subState: {
                 dashboard: "overview",
@@ -321,14 +377,29 @@
         };
         window.addEventListener("keydown", this.mPaleCampEscHandler, false);
 
-        var hint = _metaMatch[3] || "INSPECT:pet";
-        var initialTab = "pet";
+        var hint = _metaMatch[3] || "INSPECT:dashboard:0";
+        var initialTab = "dashboard";
+        var parsedOath = 0;
         if (hint.indexOf("INSPECT:") === 0) {
-            var tKey = hint.slice(8);
+            var hParts = hint.split(":");
+            var tKey = hParts[1] || "dashboard";
             if (tKey === "dashboard" || tKey === "pet" || tKey === "tier" || tKey === "soulbound" || tKey === "intel") {
                 initialTab = tKey;
             }
+            if (hParts.length >= 3) {
+                var oNum = parseInt(hParts[2], 10);
+                if (!isNaN(oNum)) parsedOath = oNum;
+            } else if (tKey === "pet" || tKey === "tier") {
+                parsedOath = 1;
+            } else if (tKey === "soulbound") {
+                parsedOath = 2;
+            }
         }
+        this.syncPaleHubOathTabs(ui, parsedOath);
+        if (!isTabAllowedForOath(initialTab, ui.oath)) {
+            initialTab = "dashboard";
+        }
+
         ui.subState.dashboard = "overview";
         ui.subState.pet = "profile";
         ui.subState.tier = "skeleton";
@@ -344,9 +415,10 @@
         if (!ui) return;
         this.hidePaleHubTooltip();
 
+        var targetKey = isTabAllowedForOath(_tabKey, ui.oath) ? _tabKey : "dashboard";
         var def = null;
         for (var i = 0; i < PRIMARY_TABS.length; ++i) {
-            if (PRIMARY_TABS[i].key === _tabKey) {
+            if (PRIMARY_TABS[i].key === targetKey) {
                 def = PRIMARY_TABS[i];
                 break;
             }
@@ -359,7 +431,7 @@
         }
         ui.mainTabs.find(".pale-hub-nav-tab").removeClass("is-active");
         ui.mainTabs.find('.pale-hub-nav-tab[data-hub-tab="' + def.key + '"]').addClass("is-active");
-        ui.footHint.text(def.hint);
+        ui.footHint.text(def.key === "dashboard" ? getDashboardFooterHint(ui.oath) : def.hint);
 
         if (ui.cache.hasOwnProperty(def.key)) {
             this.drawPaleHubTab(ui, def.key, ui.cache[def.key]);
@@ -374,8 +446,19 @@
         if (this.mSQHandle !== null) {
             SQ.call(this.mSQHandle, def.sq, null, function (resp) {
                 if (!self.mContainer || !self.mContainer.hasClass("pale-hub-mode")) return;
-                ui.cache[def.key] = resp || {};
+                var dataObj = resp || {};
+                if (typeof dataObj.oath === "number") {
+                    self.syncPaleHubOathTabs(ui, dataObj.oath);
+                }
+                ui.cache[def.key] = dataObj;
                 if (ui.requestSeq !== seq || ui.activeTab !== def.key) return;
+                if (!isTabAllowedForOath(def.key, ui.oath)) {
+                    self.switchPaleHubTab("dashboard", null);
+                    return;
+                }
+                if (def.key === "dashboard") {
+                    ui.footHint.text(getDashboardFooterHint(ui.oath));
+                }
                 self.drawPaleHubTab(ui, def.key, ui.cache[def.key]);
             });
         }
@@ -415,7 +498,7 @@
     };
 
     // =========================================================================
-    // TAB 1: PET INSPECTOR + 25-SOUL CODEX
+    // TAB 1: PET INSPECTOR + 25-SOUL CODEX (CHAMPION ROUTE)
     // =========================================================================
     WorldEventScreen.prototype.drawHubPetTab = function (_ui, _data) {
         var pets = jQuery.isArray(_data.pets) ? _data.pets : [];
@@ -425,7 +508,7 @@
         this.setHubSubtabs(_ui, "pet", [
             { key: "profile", label: "宠物档案 (" + pets.length + ")" },
             { key: "codex", label: "可缚之魂图鉴 (" + (codex.ownedCount || 0) + "/" + (codex.total || 25) + ")" }
-        ], sub, "锁链阈值 ≤" + (codex.markThreshold || 25) + "% ｜ 锁链 " + (codex.chainCount || 0) + " 条");
+        ], sub, "标记阈值 ≤" + (codex.markThreshold || 25) + "% · 锁链 " + (codex.chainCount || 0) + " 条");
 
         if (sub === "codex") {
             this.drawHubSoulCodex(_ui, codex);
@@ -519,9 +602,9 @@
                             (sIconUrl ? ('<img class="pale-inspect-soul-icon" src="' + esc(sIconUrl) + '" onerror="this.style.display=\'none\'"/>') : "") +
                         "</div>" +
                         '<div class="pale-inspect-soul-body">' +
-                            '<div class="pale-card-title" style="margin-bottom:0.25rem;">' + esc(sl.name) + "</div>" +
+                            '<div class="pale-card-title is-sm">' + esc(sl.name) + "</div>" +
                             '<div class="pale-card-pills">' + badge + "</div>" +
-                            '<div class="pale-inspect-soul-desc">' + esc(sl.desc) + "</div>" +
+                            '<div class="pale-inspect-soul-desc">' + escClean(sl.desc) + "</div>" +
                         "</div>" +
                     "</div>"
                 );
@@ -530,7 +613,7 @@
 
         var progRows = [];
         if (pet.championRacial) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">承誓冠军</span><br/><span class="pale-inspect-prog-txt">' + esc(pet.championRacialDesc) + "</span></div>");
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">承誓冠军</span><br/><span class="pale-inspect-prog-txt">' + escClean(pet.championRacialDesc) + "</span></div>");
         }
         if (pet.breakthrough > 0) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">玉髓重铸 ' + pet.breakthrough + "/" + pet.breakthroughCap + '</span><br/><span class="pale-inspect-prog-txt">永久行动点 +' + pet.breakthrough + "、疲劳上限 +" + (pet.breakthrough * 5) + "。</span></div>");
@@ -540,7 +623,7 @@
         }
         var inscs = jQuery.isArray(pet.inscriptions) ? pet.inscriptions : [];
         for (var k = 0; k < inscs.length; ++k) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">铭刻 · ' + esc(inscs[k].name) + '</span><br/><span class="pale-inspect-prog-txt">' + esc(inscs[k].desc) + "</span></div>");
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">铭刻 · ' + esc(inscs[k].name) + '</span><br/><span class="pale-inspect-prog-txt">' + escClean(inscs[k].desc) + "</span></div>");
         }
         if (pet.mastery) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag">武器专精</span><br/><span class="pale-inspect-prog-txt">出战时自动获得当前主手武器的对应精通特技。</span></div>');
@@ -691,7 +774,7 @@
                         '<div class="pale-codex-body">' +
                             '<div class="pale-card-title"><span class="pale-codex-id">#' + s.id + "</span>" + esc(s.name) + "</div>" +
                             '<div class="pale-card-pills">' + stBadge + (s.isBanner ? pill("事件专属", "is-gold") : "") + "</div>" +
-                            '<div class="pale-codex-desc">' + esc(s.desc) + "</div>" +
+                            '<div class="pale-codex-desc">' + escClean(s.desc) + "</div>" +
                             '<div class="pale-codex-enemies">' + enemyLine + "</div>" +
                             holderHtml +
                         "</div>" +
@@ -706,7 +789,7 @@
     };
 
     // =========================================================================
-    // TAB 2: PERMANENT UNDEAD PROMOTION ATLAS (24 BRANCHES)
+    // TAB 2: PERMANENT UNDEAD PROMOTION ATLAS (24 BRANCHES, CHAMPION ROUTE)
     // =========================================================================
     WorldEventScreen.prototype.drawHubTierTab = function (_ui, _data) {
         var families = jQuery.isArray(_data.families) ? _data.families : [];
@@ -731,16 +814,12 @@
         }
 
         var stock = _data.stock || {};
-        var kpiTxt = (_data.costLevel || 7) + "级→" + (_data.startLevelAfter || 1) + "级 ｜ 玉" + (stock.jade || 0) + " · 骸" + (stock.reserve || 0) + " · 泪" + (stock.geistTear || 0);
+        var kpiTxt = (_data.costLevel || 7) + "级→" + (_data.startLevelAfter || 1) + "级 · 玉" + (stock.jade || 0) + " · 骸" + (stock.reserve || 0) + " · 泪" + (stock.geistTear || 0);
 
         this.setHubSubtabs(_ui, "tier", subItems, sub, kpiTxt);
 
         var scroll = $('<div class="pale-hub-scroll"/>');
         var htmlParts = [];
-
-        if (!_data.isChampion) {
-            htmlParts.push('<div class="pale-hub-banner is-warn">提示：常驻亡灵升阶为【亡灵勇士路线】专属机制（当前路线可查阅全部 24 分支图谱；天灾路线常驻亡灵走【死灵精炼】强化）。</div>');
-        }
 
         if (activeFam) {
             var t1Icon = activeFam.t1Icon ? resolveGfx(activeFam.t1Icon) : "";
@@ -755,13 +834,13 @@
                             pill("本系合计 " + (activeFam.totalCount || 0) + " 名", "") +
                             (activeFam.readyCount > 0 ? pill("可立即升阶 " + activeFam.readyCount + " 名", "is-green") : "") +
                         "</div>" +
-                        '<div class="pale-card-text" style="color:#c8dada;margin-bottom:0.3rem;">' +
+                        '<div class="pale-card-text is-cyan" style="margin-bottom:0.35rem;">' +
                             "T1 基础区间：生命 <b>" + esc(t1s.hp) + "</b> ｜ 疲劳 <b>" + esc(t1s.sta) + "</b> ｜ 近攻 <b>" + esc(t1s.matk) +
                             "</b> ｜ 远攻 <b>" + esc(t1s.ratk) + "</b> ｜ 近防 <b>" + esc(t1s.mdef) + "</b> ｜ 远防 <b>" + esc(t1s.rdef) +
                             "</b> ｜ 主动 <b>" + esc(t1s.init) + "</b> ｜ 决心 <b>" + esc(t1s.brv) + "</b> ｜ AP <b>" + esc(t1s.ap) + "</b>" +
                         "</div>" +
-                        '<div class="pale-card-text" style="color:#e6cf9b;margin-bottom:0.2rem;">升阶消耗（每次）：' + esc(activeFam.costText) + "</div>" +
-                        '<div class="pale-card-text" style="color:#9eb3b1;">' + esc(activeFam.ruleText) + "</div>" +
+                        '<div class="pale-card-text is-gold" style="margin-bottom:0.25rem;">升阶消耗（每次）：' + esc(activeFam.costText) + "</div>" +
+                        '<div class="pale-card-text is-muted">' + escClean(activeFam.ruleText) + "</div>" +
                     "</div>" +
                 "</div>"
             );
@@ -774,18 +853,18 @@
 
             var pg = activeFam.perkGroup;
             if (pg && jQuery.isArray(pg.tiers) && pg.tiers.length > 0) {
-                htmlParts.push('<div class="pale-hub-sec">升阶永久保留特技组 · 【' + esc(pg.name) + '】<span class="pale-hub-sec-note">' + esc(pg.desc) + "</span></div>");
+                htmlParts.push('<div class="pale-hub-sec">升阶永久保留特技组 · 【' + esc(pg.name) + '】<span class="pale-hub-sec-note">' + escClean(pg.desc) + "</span></div>");
                 var pgCards = [];
                 for (var p = 0; p < pg.tiers.length; ++p) {
                     var pk = pg.tiers[p];
                     var pIcon = pk.icon ? resolveGfx(pk.icon) : "";
                     pgCards.push(
-                        '<div class="pale-pg-item' + (p % 3 === 2 ? " is-last3" : "") + '">' +
+                        '<div class="pale-pg-item' + (p % 2 === 1 ? " is-even" : "") + '">' +
                             (pIcon ? ('<img class="pale-pg-icon" src="' + esc(pIcon) + '" onerror="this.style.display=\'none\'"/>') : "") +
                             '<div class="pale-pg-body">' +
-                                '<div class="pale-card-title" style="font-size:1.38rem;margin-bottom:0.25rem;">' + esc(pk.name) + "</div>" +
+                                '<div class="pale-card-title is-sm">' + esc(pk.name) + "</div>" +
                                 '<div class="pale-card-pills">' + pill("第 " + pk.tier + " 阶", "is-cyan") + "</div>" +
-                                '<div class="pale-card-text" style="padding-right:0.8rem;">' + esc(pk.desc) + "</div>" +
+                                '<div class="pale-card-text">' + escClean(pk.desc) + "</div>" +
                             "</div>" +
                         "</div>"
                     );
@@ -799,25 +878,44 @@
     };
 
     // =========================================================================
-    // TAB 3: COMPANY GLOBAL STATUS DASHBOARD
+    // TAB 3: COMPANY GLOBAL STATUS DASHBOARD (ROUTE-ISOLATED SUBTABS)
     // =========================================================================
     WorldEventScreen.prototype.drawHubDashboardTab = function (_ui, _data) {
+        var oath = (typeof _data.oath === "number") ? _data.oath : _ui.oath;
+        var isScourge = (oath === 2);
+        var isChampion = (oath === 1);
         var sub = _ui.subState.dashboard || "overview";
+        if (sub === "scourge" && !isScourge) {
+            sub = "overview";
+            _ui.subState.dashboard = "overview";
+        }
+
         var res = _data.resources || {};
         var rites = _data.rites || { totalUndead: 0, coveredCount: 0, summary: [], units: [] };
         var ft = _data.forgeTotals || { active: 0, cap: 0 };
 
-        this.setHubSubtabs(_ui, "dashboard", [
+        var subItems = [
             { key: "overview", label: "全局概览" },
             { key: "rites", label: "防腐秘仪 (" + (rites.coveredCount || 0) + "/" + (rites.totalUndead || 0) + ")" },
-            { key: "forge", label: "魂炉 (" + (ft.active || 0) + "/" + (ft.cap || 0) + ") 与倒计时" },
-            { key: "scourge", label: "术法·精炼·统领" }
-        ], sub, "第" + (_data.day || 1) + "天 ｜ " + (_data.oathLabel || "未立誓") + " ｜ 骸" + (res.reserve || 0) + "/" + (res.reserveCap || 0) + " · 玉" + (res.jade || 0));
+            { key: "forge", label: "魂炉 (" + (ft.active || 0) + "/" + (ft.cap || 0) + ") 与倒计时" }
+        ];
+        if (isScourge) {
+            subItems.push({ key: "scourge", label: "术法·精炼·统领" });
+        }
+
+        var routeShort = isChampion ? "勇士路线" : (isScourge ? "天灾路线" : "未立誓");
+        var kpiStr = "第" + (_data.day || 1) + "天 · " + routeShort + " · 骸" + (res.reserve || 0) + "/" + (res.reserveCap || 0) + " · 玉" + (res.jade || 0);
+        this.setHubSubtabs(_ui, "dashboard", subItems, sub, kpiStr);
 
         var scroll = $('<div class="pale-hub-scroll"/>');
         var html = [];
 
         if (sub === "overview") {
+            var undeadTileLabel = isScourge ? "常驻亡灵 / 锁魂" : "常驻亡灵";
+            var undeadTileVal = isScourge
+                ? ((_data.undeadCount || 0) + " / " + (_data.soulboundCount || 0))
+                : String(_data.undeadCount || 0);
+
             var tiles = [
                 ["防腐尸骸", (res.reserve || 0) + " / " + (res.reserveCap || 0), "is-cyan"],
                 ["古代魂玉", res.jade || 0, "is-cyan"],
@@ -826,7 +924,7 @@
                 ["金锭 / 铜锭", (res.goldIngots || 0) + " / " + (res.copperIngots || 0), "is-gold"],
                 ["克朗 / 工具", (res.money || 0) + " / " + (res.tools || 0), ""],
                 ["名册 / 出战上限", (_data.rosterSize || 0) + "/" + (_data.rosterMax || 24) + " · 战" + (_data.combatMax || 12), ""],
-                ["常驻亡灵 / 锁魂", (_data.undeadCount || 0) + " / " + (_data.soulboundCount || 0), "is-cyan"],
+                [undeadTileLabel, undeadTileVal, "is-cyan"],
                 ["活人弟兄", _data.humanCount || 0, ""],
                 ["秘仪生效人数", (rites.coveredCount || 0) + " / " + (rites.totalUndead || 0), "is-green"],
                 ["古堡魂炉槽位", (ft.active || 0) + " / " + (ft.cap || 0), ft.active > 0 ? "is-gold" : ""],
@@ -835,7 +933,7 @@
             var tHtml = [];
             for (var ti = 0; ti < tiles.length; ++ti) {
                 tHtml.push(
-                    '<div class="pale-kpi-tile' + (ti % 6 === 5 ? " is-last6" : "") + '">' +
+                    '<div class="pale-kpi-tile' + (ti % 4 === 3 ? " is-last4" : "") + '">' +
                         '<div class="pale-kpi-k">' + tiles[ti][0] + "</div>" +
                         '<div class="pale-kpi-v ' + tiles[ti][2] + '">' + esc(tiles[ti][1]) + "</div>" +
                     "</div>"
@@ -849,14 +947,14 @@
             for (var l = 0; l < lgs.length; ++l) {
                 legRows.push(
                     '<div class="pale-row-item ' + (lgs[l].done ? "is-green" : "") + '">' +
-                        '<div class="pale-card-title" style="font-size:1.38rem;margin-bottom:0.2rem;">' + esc(lgs[l].name) + "</div>" +
-                        '<div class="pale-card-pills" style="margin-bottom:0;">' + pill(lgs[l].done ? "已通关" : "未通关", lgs[l].done ? "is-green" : "") + "</div>" +
+                        '<div class="pale-card-title is-sm">' + esc(lgs[l].name) + "</div>" +
+                        '<div class="pale-card-pills is-flush">' + pill(lgs[l].done ? "已通关" : "未通关", lgs[l].done ? "is-green" : "") + "</div>" +
                     "</div>"
                 );
             }
             legRows.push(
                 '<div class="pale-row-item is-gold">法杖蜕变：' + (asc.staffEvolved ? "已完成" : "未完成") +
-                " ｜ 次级传奇地点已通关：" + (asc.minorDone || 0) + " 处</div>"
+                "<br/>次级传奇地点已通关：" + (asc.minorDone || 0) + " 处</div>"
             );
 
             var mTimers = jQuery.isArray(_data.mentorTimers) ? _data.mentorTimers : [];
@@ -868,31 +966,37 @@
                     var tObj = mTimers[mt];
                     mtHtml.push(
                         '<div class="pale-row-item is-' + esc(tObj.tone || "gold") + '">' +
-                            '<div class="pale-card-title" style="font-size:1.36rem;margin-bottom:0.2rem;">' + esc(tObj.label) + "</div>" +
+                            '<div class="pale-card-title is-sm">' + esc(tObj.label) + "</div>" +
                             '<div class="pale-card-pills">' + pill(tObj.value, tObj.tone === "red" ? "is-red" : "is-gold") + "</div>" +
-                            '<div style="color:#a9b8b6;font-size:1.22rem;">' + esc(tObj.desc) + "</div>" +
+                            '<div class="pale-card-text is-muted">' + escClean(tObj.desc) + "</div>" +
                         "</div>"
                     );
                 }
             }
 
             var routeHtml = "";
-            if (_data.oath === 1) {
+            if (isChampion) {
                 var cs = _data.championSummary || {};
                 var twinTxt = cs.twinMode === 1 ? "借魂联动" : (cs.twinMode === 2 ? "替战保险" : "未启用");
                 routeHtml =
                     '<div class="pale-hub-sec">勇士路线速览</div>' +
-                    '<div class="pale-row-item">主勇士：<b>' + esc(cs.mainName || "未装备") + "</b>" +
-                        (cs.mainName ? ("（" + cs.mainLevel + " 级 · 已吞 " + cs.mainDevours + "/" + cs.mainDevourCap + " 魂）") : "") +
+                    '<div class="pale-row-item">' +
+                        '<div class="pale-card-title is-sm">主勇士：' + esc(cs.mainName || "未装备") + "</div>" +
+                        (cs.mainName
+                            ? ('<div class="pale-card-pills is-flush">' + pill((cs.mainLevel || 1) + " 级", "is-cyan") + pill("已吞 " + (cs.mainDevours || 0) + "/" + (cs.mainDevourCap || 3) + " 魂", "is-gold") + "</div>")
+                            : "") +
                     "</div>" +
-                    '<div class="pale-row-item">候补棺椁：<b>' + esc(cs.reserveName || "未登记") + "</b> ｜ 双生魂链：" + esc(twinTxt) + " ｜ 标记阈值 ≤ " + (cs.markThreshold || 25) + "%</div>";
-            } else if (_data.oath === 2) {
+                    '<div class="pale-row-item">' +
+                        "候补棺椁：<span class=\"pale-row-val\">" + esc(cs.reserveName || "未登记") + "</span>" +
+                        "<br/>双生魂链：" + esc(twinTxt) + " ｜ 标记阈值 ≤ " + (cs.markThreshold || 25) + "%" +
+                    "</div>";
+            } else if (isScourge) {
                 var enc = _data.enchants || { activeCount: 0, cap: 1 };
                 var ldr = _data.leaders || { count: 0, cap: 3 };
                 routeHtml =
                     '<div class="pale-hub-sec">天灾路线速览</div>' +
-                    '<div class="pale-row-item">术法淬玉生效：<b>' + enc.activeCount + " / " + enc.cap + "</b> ｜ 魂玉统领：<b>" + ldr.count + " / " + ldr.cap + "</b></div>" +
-                    '<div class="pale-row-item">锁魂者在编：<b>' + (_data.soulboundCount || 0) + "</b> 名 ｜ 常驻亡灵总数：<b>" + (_data.undeadCount || 0) + "</b> 名</div>";
+                    '<div class="pale-row-item">术法淬玉生效：<span class="pale-row-val">' + enc.activeCount + " / " + enc.cap + '</span><br/>魂玉统领：<span class="pale-row-val">' + ldr.count + " / " + ldr.cap + "</span> 名</div>" +
+                    '<div class="pale-row-item">锁魂者在编：<span class="pale-row-val">' + (_data.soulboundCount || 0) + '</span> 名 ｜ 常驻亡灵：<span class="pale-row-val">' + (_data.undeadCount || 0) + "</span> 名</div>";
             }
 
             var flist = jQuery.isArray(_data.followers) ? _data.followers : [];
@@ -902,16 +1006,16 @@
                 var effHtml = "";
                 if (fl.hired && jQuery.isArray(fl.activeEffects)) {
                     for (var ef = 0; ef < fl.activeEffects.length; ++ef) {
-                        effHtml += '<div style="color:#c4d4d2;font-size:1.22rem;margin-top:0.2rem;">· ' + (ef + 1) + "级：" + esc(fl.activeEffects[ef]) + "</div>";
+                        effHtml += '<div class="pale-follower-eff">· ' + (ef + 1) + "级：" + escClean(fl.activeEffects[ef]) + "</div>";
                     }
                 }
                 if (fl.nextEffect) {
-                    effHtml += '<div style="color:#859796;font-size:1.18rem;margin-top:0.2rem;">下一阶（' + (fl.rank + 1) + "级）：" + esc(fl.nextEffect) + "</div>";
+                    effHtml += '<div class="pale-follower-next">下一阶（' + (fl.rank + 1) + "级）：" + escClean(fl.nextEffect) + "</div>";
                 }
                 var xpTxt = fl.hired ? (fl.rank >= 3 ? "满级 3 阶" : ("Rank " + fl.rank + " · 经验 " + (fl.xp || 0) + (fl.nextXp > 0 ? ("/" + fl.nextXp) : ""))) : "尚未雇佣";
                 fCards.push(
                     '<div class="pale-row-item ' + (fl.hired ? "is-green" : "") + '">' +
-                        '<div class="pale-card-title" style="font-size:1.38rem;margin-bottom:0.2rem;">' + esc(fl.name) + "</div>" +
+                        '<div class="pale-card-title is-sm">' + esc(fl.name) + "</div>" +
                         '<div class="pale-card-pills">' + pill(xpTxt, fl.hired ? "is-cyan" : "") + "</div>" +
                         effHtml +
                     "</div>"
@@ -943,21 +1047,21 @@
                     ? ("生效 " + rt.activeUnits + " 名 · 剩 " + (rt.minLeft === rt.maxLeft ? rt.maxLeft : (rt.minLeft + "–" + rt.maxLeft)) + "/" + rt.maxBattles + " 场")
                     : "当前未生效";
                 rCards.push(
-                    '<div class="pale-hub-card-3 pale-codex-card ' + (rt.activeUnits > 0 ? "is-owned-main" : "is-missing") + (r % 3 === 2 ? " is-last3" : "") + '">' +
+                    '<div class="pale-hub-card-2 pale-codex-card ' + (rt.activeUnits > 0 ? "is-owned-main" : "is-missing") + (r % 2 === 1 ? " is-even" : "") + '">' +
                         '<div class="pale-codex-icon-wrap">' +
                             (rIcon ? ('<img class="pale-codex-icon" src="' + esc(rIcon) + '"/>') : "") +
                         "</div>" +
                         '<div class="pale-codex-body">' +
                             '<div class="pale-card-title">' + esc(rt.name) + "</div>" +
                             '<div class="pale-card-pills">' + pill(stTxt, rt.activeUnits > 0 ? "is-cyan" : "") + "</div>" +
-                            '<div class="pale-codex-desc">' + esc(rt.effect) + "</div>" +
-                            '<div class="pale-codex-enemies">单体：' + esc(rt.costSingle) + "<br/>全体：" + esc(rt.costAll) + "</div>" +
+                            '<div class="pale-codex-desc">' + escClean(rt.effect) + "</div>" +
+                            '<div class="pale-codex-enemies">单体：' + esc(rt.costSingle) + " ｜ 全体：" + esc(rt.costAll) + "</div>" +
                         "</div>" +
                     "</div>"
                 );
             }
             html.push('<div class="pale-hub-sec is-first">古堡盐窖 · 六大防腐秘仪总览</div>');
-            html.push('<div class="pale-hub-grid-3">' + rCards.join("") + "</div>");
+            html.push('<div class="pale-hub-grid-2">' + rCards.join("") + "</div>");
 
             html.push('<div class="pale-hub-sec">当前携带秘仪的常驻亡灵明细（' + (rites.coveredCount || 0) + " / " + (rites.totalUndead || 0) + " 名）</div>");
             var rUnits = jQuery.isArray(rites.units) ? rites.units : [];
@@ -976,7 +1080,7 @@
                         '<div class="pale-hub-card-2' + (u % 2 === 1 ? " is-even" : "") + '">' +
                             '<div class="pale-card-title">' + esc(ru.name) + "</div>" +
                             '<div class="pale-card-pills">' + pill(ru.bgName + " · " + ru.level + " 级", ru.isSoulbound ? "is-violet" : "") + "</div>" +
-                            '<div class="pale-card-pills" style="margin-bottom:0;">' + rp.join("") + "</div>" +
+                            '<div class="pale-card-pills is-flush">' + rp.join("") + "</div>" +
                         "</div>"
                     );
                 }
@@ -1000,7 +1104,7 @@
                             var sl = fSlots[si];
                             sParts.push(
                                 '<div class="pale-row-item ' + (sl.ready ? "is-green" : "is-gold") + '">' +
-                                    '<div class="pale-card-title" style="font-size:1.36rem;margin-bottom:0.2rem;">' + esc(sl.recipeName) + " → " + esc(sl.targetLabel) + "</div>" +
+                                    '<div class="pale-card-title is-sm">' + esc(sl.recipeName) + " → " + esc(sl.targetLabel) + "</div>" +
                                     '<div class="pale-card-pills">' +
                                         pill("槽位 #" + sl.slot, "is-cyan") +
                                         pill(sl.ready ? "已完成 · 可领取" : ("剩 " + sl.hoursText + "（" + sl.pct + "%）"), sl.ready ? "is-green" : "is-gold") +
@@ -1012,7 +1116,7 @@
                         if (fSlots.length === 0) {
                             sParts.push('<div class="pale-row-item">魂炉空闲（可用槽位 0 / ' + ca.forgeCap + "）。</div>");
                         } else if (fSlots.length < ca.forgeCap) {
-                            sParts.push('<div style="color:#8da6a4;font-size:1.22rem;margin-top:0.2rem;">另有 ' + (ca.forgeCap - fSlots.length) + " 个并行魂炉槽位空闲。</div>");
+                            sParts.push('<div class="pale-card-text is-muted">另有 ' + (ca.forgeCap - fSlots.length) + " 个并行魂炉槽位空闲。</div>");
                         }
                         if (ca.forgeNotice) {
                             sParts.push('<div class="pale-row-item is-green">魂炉待读完工通知：' + esc(ca.forgeNotice) + "</div>");
@@ -1026,23 +1130,23 @@
                         var tItem = tmList[tmi];
                         tParts.push(
                             '<div class="pale-row-item is-' + esc(tItem.tone || "cyan") + '">' +
-                                '<span style="color:#d4c7ac;">' + esc(tItem.label) + "：</span>" +
-                                '<b style="color:#f4e6c6;">' + esc(tItem.value) + "</b>" +
+                                '<span class="pale-row-label">' + esc(tItem.label) + "：</span>" +
+                                '<span class="pale-row-val">' + esc(tItem.value) + "</span>" +
                             "</div>"
                         );
                     }
 
                     html.push(
                         '<div class="pale-hub-card-full">' +
-                            '<div class="pale-card-title" style="font-size:1.6rem;">' + esc(ca.name) + "</div>" +
-                            '<div class="pale-card-pills" style="margin-bottom:0.6rem;">' +
+                            '<div class="pale-card-title is-lg">' + esc(ca.name) + "</div>" +
+                            '<div class="pale-card-pills">' +
                                 pill("古堡 Lv " + ca.tier + (ca.upgrading ? "（扩建中）" : ""), "is-gold") +
                                 (ca.hasFurnace ? pill("魂炉槽 " + (ca.forgeSlots ? ca.forgeSlots.length : 0) + "/" + ca.forgeCap, "is-cyan") : "") +
-                                (ca.hasMausoleum ? pill("陵寝棺椁 " + ca.mausoleumCount + "/3", "is-violet") : "") +
+                                (isChampion && ca.hasMausoleum ? pill("陵寝棺椁 " + ca.mausoleumCount + "/3", "is-violet") : "") +
                             "</div>" +
                             '<div class="pale-hub-grid-2">' +
-                                '<div style="display:inline-block;vertical-align:top;width:52.0rem;margin-right:1.4rem;font-size:1.28rem;">' + slotsHtml + "</div>" +
-                                '<div style="display:inline-block;vertical-align:top;width:50.0rem;font-size:1.28rem;">' + tParts.join("") + "</div>" +
+                                '<div class="pale-forge-col-l">' + slotsHtml + "</div>" +
+                                '<div class="pale-forge-col-r">' + tParts.join("") + "</div>" +
                             "</div>" +
                         "</div>"
                     );
@@ -1064,18 +1168,15 @@
                                 (ct.siegeDelayDays > 0 ? pill("缓围免扰剩 " + ct.siegeDelayDays + " 天", "is-cyan") : "") +
                             "</div>" +
                             '<div class="pale-card-text">' +
-                                "附属墓园：<b>" + ct.cemeteries + "</b> 处（每处每日 +1 尸骸" + (_data.oath === 2 ? "、10% 产 1 魂玉" : "") + "）" +
-                                (ct.mode === 2 ? ("<br/>待选死卒名单：" + (ct.recruitRefreshDays > 0 ? ("剩 " + ct.recruitRefreshDays + " 天刷新（第 " + ct.recruitRefreshDay + " 天）") : "可随时刷新")) : "") +
+                                "附属墓园：<b>" + ct.cemeteries + "</b> 处（每处每日 +1 尸骸" + (isScourge ? "、10% 产 1 魂玉" : "") + "）" +
+                                (ct.mode === 2 ? ("\n待选死卒名单：" + (ct.recruitRefreshDays > 0 ? ("剩 " + ct.recruitRefreshDays + " 天刷新（第 " + ct.recruitRefreshDay + " 天）") : "可随时刷新")) : "") +
                             "</div>" +
                         "</div>"
                     );
                 }
                 html.push('<div class="pale-hub-grid-2">' + ctCards.join("") + "</div>");
             }
-        } else if (sub === "scourge") {
-            if (_data.oath !== 2) {
-                html.push('<div class="pale-hub-banner is-warn">提示：术法淬玉、死灵精炼与魂玉统领为【亡灵天灾路线】专属强化机制。下方展示当前存档状态以供查阅。</div>');
-            }
+        } else if (sub === "scourge" && isScourge) {
             var encData = _data.enchants || { cap: 1, activeCount: 0, list: [] };
             html.push('<div class="pale-hub-sec is-first">天灾 · 术法淬玉（已激活 ' + encData.activeCount + " / " + encData.cap + "）</div>");
             var enCards = [];
@@ -1085,7 +1186,7 @@
                     '<div class="pale-hub-card-3 ' + (en.active ? "is-owned-main" : "is-missing") + (ei % 3 === 2 ? " is-last3" : "") + '">' +
                         '<div class="pale-card-title">' + esc(en.name) + "</div>" +
                         '<div class="pale-card-pills">' + pill(en.active ? "生效中" : "未激活", en.active ? "is-cyan" : "") + "</div>" +
-                        '<div class="pale-card-text">' + esc(en.desc) + "</div>" +
+                        '<div class="pale-card-text">' + escClean(en.desc) + "</div>" +
                     "</div>"
                 );
             }
@@ -1107,8 +1208,8 @@
                                 pill(ld.deployed ? "在出战编队" : "后备席", ld.deployed ? "is-green" : "") +
                                 pill("光环 · " + ld.auraName, "is-cyan") +
                             "</div>" +
-                            '<div class="pale-card-text">' + esc(ld.auraDesc) + "</div>" +
-                            (ld.auraId === 1 ? ('<div class="pale-card-text" style="margin-top:0.35rem;color:#f4d38c;">执念共鸣共享特质：' + (ld.sharedTraitName ? ("【" + esc(ld.sharedTraitName) + "】" + esc(ld.sharedTraitDesc)) : "无正面亡灵专属特质（将转为伤害 +8%）") + "</div>") : "") +
+                            '<div class="pale-card-text">' + escClean(ld.auraDesc) + "</div>" +
+                            (ld.auraId === 1 ? ('<div class="pale-card-text is-gold" style="margin-top:0.35rem;">执念共鸣共享特质：' + (ld.sharedTraitName ? ("【" + esc(ld.sharedTraitName) + "】" + escClean(ld.sharedTraitDesc)) : "无正面亡灵专属特质（将转为伤害 +8%）") + "</div>") : "") +
                         "</div>"
                     );
                 }
@@ -1127,8 +1228,8 @@
                             pill("共 " + bk.total + " 名", "is-cyan") +
                             (bk.ready > 0 ? pill("可立即精炼 " + bk.ready + " 名", "is-green") : "") +
                         "</div>" +
-                        '<div class="pale-card-text" style="color:#9eb5b3;margin-bottom:0.35rem;">' + esc(bk.gainText) + "</div>" +
-                        '<div class="pale-card-pills" style="margin-bottom:0;">' +
+                        '<div class="pale-card-text is-muted" style="margin-bottom:0.45rem;">' + esc(bk.gainText) + "</div>" +
+                        '<div class="pale-card-pills is-flush">' +
                             pill("0 阶：" + bk.s0, "") + pill("1 阶：" + bk.s1, "is-cyan") + pill("2 阶：" + bk.s2, "is-violet") + pill("3 阶满：" + bk.s3, "is-gold") +
                         "</div>" +
                     "</div>"
@@ -1137,13 +1238,23 @@
             html.push('<div class="pale-hub-grid-2">' + bkCards.join("") + "</div>");
 
             if (sr.units.length > 0) {
-                var ruChips = [];
+                var ruCards = [];
                 for (var ui = 0; ui < sr.units.length; ++ui) {
                     var uo = sr.units[ui];
-                    var uCls = uo.stage >= 3 ? "is-gold" : (uo.canRefineNow ? "is-green" : "");
-                    ruChips.push(pill(uo.name + "（" + uo.kindLabel + " " + uo.level + "级 · " + uo.stage + "/3阶" + (uo.canRefineNow ? " 可精炼" : "") + "）", uCls));
+                    var uCardCls = "pale-refine-unit-card" + (uo.stage >= 3 ? " is-max" : (uo.canRefineNow ? " is-ready" : "")) + (ui % 2 === 1 ? " is-even" : "");
+                    var stageCls = uo.stage >= 3 ? "is-gold" : (uo.stage > 0 ? "is-cyan" : "");
+                    ruCards.push(
+                        '<div class="' + uCardCls + '">' +
+                            '<div class="pale-card-title is-sm">' + esc(uo.name) + "</div>" +
+                            '<div class="pale-card-pills is-flush">' +
+                                pill(uo.kindLabel + " · " + uo.level + " 级", "") +
+                                pill(uo.stage + " / 3 阶", stageCls) +
+                                (uo.canRefineNow ? pill("可立即精炼", "is-green") : "") +
+                            "</div>" +
+                        "</div>"
+                    );
                 }
-                html.push('<div class="pale-hub-card-full"><div class="pale-card-pills" style="margin-bottom:0;">' + ruChips.join("") + "</div></div>");
+                html.push('<div class="pale-hub-card-full"><div class="pale-hub-grid-2">' + ruCards.join("") + "</div></div>");
             }
         }
 
@@ -1152,14 +1263,14 @@
     };
 
     // =========================================================================
-    // TAB 4: SOULBOUND 5-CLASS ARCHIVE & LIMIT-BREAK INSPECTOR
+    // TAB 4: SOULBOUND 5-CLASS ARCHIVE & LIMIT-BREAK INSPECTOR (SCOURGE ROUTE)
     // =========================================================================
     WorldEventScreen.prototype.drawHubSoulboundTab = function (_ui, _data) {
         var units = jQuery.isArray(_data.units) ? _data.units : [];
         var classes = jQuery.isArray(_data.classes) ? _data.classes : [];
         var sub = _ui.subState.soulbound || "roster";
 
-        var kpiTxt = "上阵" + (_data.deployedCount || 0) + "名(疲−" + (_data.totalFatigueDrain || 0) + ") ｜ 待编" + (_data.pendingCount || 0) + " · 玉" + (_data.jadeCount || 0) + " · 镣铐" + (_data.shackleInStash || 0);
+        var kpiTxt = "上阵" + (_data.deployedCount || 0) + "名(疲−" + (_data.totalFatigueDrain || 0) + ") · 待编" + (_data.pendingCount || 0) + " · 玉" + (_data.jadeCount || 0) + " · 镣铐" + (_data.shackleInStash || 0);
 
         this.setHubSubtabs(_ui, "soulbound", [
             { key: "roster", label: "战团锁魂者 (" + units.length + ")" },
@@ -1184,7 +1295,6 @@
                 : "";
             _ui.body.html(
                 '<div class="pale-hub-scroll">' +
-                    (!_data.isScourge ? '<div class="pale-hub-banner is-warn">提示：锁魂者为【亡灵天灾路线】专属强敌收编单位。您可切换至上方【5 职业树与敌种表】查看 5 职业完整机制与可锁敌种。</div>' : "") +
                     '<div class="pale-inspect-empty">当前战团名册中没有已收编的锁魂者。' + pendMsg + "<br/>天灾导师在战斗中对强敌尸体施放【锁魂复生】（消耗 1 条缚魂锁链）并携其取胜，即可在战后收编入列。</div>" +
                 "</div>"
             );
@@ -1257,7 +1367,7 @@
         }
         var extraProg = "";
         if (u.legacyName) {
-            extraProg += '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">生前特技 · ' + esc(u.legacyName) + '</span><br/><span class="pale-inspect-prog-txt">' + esc(u.legacyDesc || "保留自生前强敌本体，不可洗点退还。") + "</span></div>";
+            extraProg += '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">生前特技 · ' + esc(u.legacyName) + '</span><br/><span class="pale-inspect-prog-txt">' + escClean(u.legacyDesc || "保留自生前强敌本体，不可洗点退还。") + "</span></div>";
         }
         if (u.hasDarkflight) {
             extraProg += '<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">血族天生 · 暗夜飞行</span><br/><span class="pale-inspect-prog-txt">血族锁魂者天生掌握瞬移突袭技【暗夜飞行（Darkflight）】。</span></div>';
@@ -1281,8 +1391,8 @@
                 var pIcon = pk.icon ? resolveGfx(pk.icon) : "";
                 chips.push(
                     '<span class="pale-sb-perk-chip' + (pk.learned ? " is-learned" : "") + (pk.isSignature ? " is-sig" : "") + '"' +
-                        ' data-tt-title="' + esc(pk.name + (pk.learned ? "（已学会）" : "（未学会）")) + '"' +
-                        ' data-tt-desc="' + esc(pk.desc || "该特技暂无额外说明。") + '"' +
+                        ' data-tt-title="' + escClean(pk.name + (pk.learned ? "（已学会）" : "（未学会）")) + '"' +
+                        ' data-tt-desc="' + escClean(pk.desc || "该特技暂无额外说明。") + '"' +
                         ' data-tt-tone="' + (pk.isSignature ? "gold" : "cyan") + '">' +
                         (pIcon ? ('<img class="pale-sb-perk-mini-icon" src="' + esc(pIcon) + '" onerror="this.style.display=\'none\'"/>') : "") +
                         esc(pk.name) + (pk.learned ? " ✓" : "") +
@@ -1392,14 +1502,14 @@
                             pill("在编 " + (activeCls.rosterCount || 0) + " 名", activeCls.rosterCount > 0 ? "is-green" : "") +
                             (activeCls.innateSkill ? pill("天生：" + activeCls.innateSkill, "is-gold") : "") +
                         "</div>" +
-                        '<div class="pale-card-text" style="margin-bottom:0.3rem;">' + esc(activeCls.desc) + "</div>" +
-                        '<div class="pale-card-text" style="color:#e6cf9b;">属性重随规则：' + esc(activeCls.statRule) + "</div>" +
+                        '<div class="pale-card-text" style="margin-bottom:0.35rem;">' + escClean(activeCls.desc) + "</div>" +
+                        '<div class="pale-card-text is-gold">属性重随规则：' + esc(activeCls.statRule) + "</div>" +
                     "</div>" +
                 "</div>"
             );
 
             html.push('<div class="pale-hub-sec">可锁魂复生敌种一览（' + enList.length + " 种）</div>");
-            html.push('<div class="pale-hub-card-full"><div class="pale-card-pills" style="margin-bottom:0;">' + enemyPills.join("") + "</div></div>");
+            html.push('<div class="pale-hub-card-full"><div class="pale-card-pills is-flush">' + enemyPills.join("") + "</div></div>");
 
             html.push('<div class="pale-hub-sec">完整 7 阶职业特技树（金框为锁魂者专属特技）</div>');
             var tree = jQuery.isArray(activeCls.tree) ? activeCls.tree : [];
@@ -1410,13 +1520,13 @@
                     var pk = row.perks[p];
                     var pIcon = pk.icon ? resolveGfx(pk.icon) : "";
                     pCards.push(
-                        '<div class="pale-sb-comp-perk' + (pk.isSignature ? " is-sig" : "") + '">' +
-                            '<div class="pale-card-title" style="font-size:1.38rem;margin-bottom:0.2rem;color:' + (pk.isSignature ? "#ffe29a" : "#e8dcc2") + ';">' +
+                        '<div class="pale-sb-comp-perk' + (pk.isSignature ? " is-sig" : "") + (p % 2 === 1 ? " is-even" : "") + '">' +
+                            '<div class="pale-card-title is-sm" style="color:' + (pk.isSignature ? "#ffe29a" : "#eee2c8") + ';">' +
                                 (pIcon ? ('<img class="pale-sb-perk-mini-icon" src="' + esc(pIcon) + '" onerror="this.style.display=\'none\'"/>') : "") +
                                 esc(pk.name) +
                             "</div>" +
                             (pk.isSignature ? ('<div class="pale-card-pills">' + pill("锁魂专属", "is-gold") + "</div>") : "") +
-                            (pk.desc ? ('<div class="pale-card-text" style="padding-right:0.8rem;">' + esc(pk.desc) + "</div>") : "") +
+                            (pk.desc ? ('<div class="pale-card-text">' + escClean(pk.desc) + "</div>") : "") +
                         "</div>"
                     );
                 }
@@ -1432,6 +1542,8 @@
     // TAB 5: STRONGHOLD GARRISON, CONQUEST CITIES & CRUSADER MILITARY INTEL
     // =========================================================================
     WorldEventScreen.prototype.drawHubIntelTab = function (_ui, _data) {
+        var oath = (typeof _data.oath === "number") ? _data.oath : _ui.oath;
+        var isChampion = (oath === 1);
         var castles = jQuery.isArray(_data.castles) ? _data.castles : [];
         var cities = jQuery.isArray(_data.cities) ? _data.cities : [];
         var cr = _data.crusaders || {};
@@ -1439,7 +1551,7 @@
         var ret = _data.retinue || { cap: 1, hotkey: "Ctrl + K", active: [] };
         var sub = _ui.subState.intel || "garrison";
 
-        var kpiTxt = "随军" + (ret.active ? ret.active.length : 0) + "/" + ret.cap + "(Ctrl+K) ｜ 圣教阶段" + (cr.stage || 0) + " ｜ 传奇" + (leg.ownedTotal || 0) + "/9";
+        var kpiTxt = "随军" + (ret.active ? ret.active.length : 0) + "/" + ret.cap + " · 圣教阶段" + (cr.stage || 0) + " · 传奇" + (leg.ownedTotal || 0) + "/9";
 
         this.setHubSubtabs(_ui, "intel", [
             { key: "garrison", label: "古堡与亡城 (" + castles.length + "堡·" + cities.length + "城)" },
@@ -1484,7 +1596,7 @@
                             var pt = pList[pi];
                             pRows.push(
                                 '<div class="pale-row-item ' + (pt.following ? "is-gold" : "") + '">' +
-                                    '<div class="pale-card-title" style="font-size:1.36rem;margin-bottom:0.2rem;">' + esc(pt.name) + "</div>" +
+                                    '<div class="pale-card-title is-sm">' + esc(pt.name) + "</div>" +
                                     '<div class="pale-card-pills">' + pill(pt.kindLabel, "is-cyan") + pill(pt.statusLabel, pt.following ? "is-gold" : "") + "</div>" +
                                     "<div>" + pt.troops + " 具亡灵 ｜ 真冠军 " + pt.champions + " 名 ｜ 战力 " + pt.strength + "</div>" +
                                 "</div>"
@@ -1492,7 +1604,7 @@
                         }
                     }
 
-                    var mausTxt = ca.mausoleum && ca.mausoleum.built
+                    var mausTxt = (isChampion && ca.mausoleum && ca.mausoleum.built)
                         ? ("勇士陵寝：" + ca.mausoleum.count + "/" + ca.mausoleum.cap + (ca.mausoleum.names.length > 0 ? ("（" + esc(ca.mausoleum.names.join("、")) + "）") : "（空）"))
                         : "";
                     var siegeBanner = "";
@@ -1502,19 +1614,19 @@
 
                     html.push(
                         '<div class="pale-hub-card-full">' +
-                            '<div class="pale-card-title" style="font-size:1.58rem;">' + esc(ca.name) + "</div>" +
+                            '<div class="pale-card-title is-lg">' + esc(ca.name) + "</div>" +
                             '<div class="pale-card-pills">' +
                                 pill("Lv " + ca.tier + (ca.upgrading ? " 扩建中" : ""), "is-gold") +
                                 pill(ca.biomeLabel, "is-violet") +
                                 (ca.raidImmuneDays > 0 ? pill("前哨免袭剩 " + ca.raidImmuneDays + " 天", "is-green") : "") +
                             "</div>" +
-                            '<div class="pale-card-pills" style="margin-bottom:0.55rem;">' + bPills.join("") + "</div>" +
+                            '<div class="pale-card-pills">' + bPills.join("") + "</div>" +
                             siegeBanner +
                             '<div class="pale-row-item is-green">' +
                                 "<b>守备卫队：</b>" + (g.count > 0 ? (g.count + " 队 · " + g.troops + " 具亡灵 · 真冠军 " + g.champions + " 名 · 战力 " + g.strength) : "暂无常驻守军实体") +
                                 (mausTxt ? (" ｜ " + mausTxt) : "") +
                             "</div>" +
-                            '<div class="pale-card-text" style="color:#95adaa;margin:0.25rem 0 0.45rem 0;">' + esc(ca.tierNote) + "</div>" +
+                            '<div class="pale-card-text is-muted" style="margin:0.3rem 0 0.5rem 0;">' + esc(ca.tierNote) + "</div>" +
                             pRows.join("") +
                         "</div>"
                     );
@@ -1546,10 +1658,10 @@
                                 siegeTags +
                             "</div>" +
                             '<div class="pale-row-item">' +
-                                "有效驻军：<b>Lv " + ct.garrisonLevel + "</b>（基础 Lv " + ct.baseGarrison + "） ｜ 坐镇统领：<b>" + esc(ldrTxt) + "</b>" +
+                                "有效驻军：<b>Lv " + ct.garrisonLevel + "</b>（基础 Lv " + ct.baseGarrison + "）<br/>坐镇统领：<b>" + esc(ldrTxt) + "</b>" +
                             "</div>" +
                             '<div class="pale-row-item is-' + esc(ct.upkeepTone || "cyan") + '">' +
-                                "每周维护：<b>" + esc(ct.upkeepStatus) + "</b> ｜ 附属墓园：<b>" + ct.cemeteries + "</b> 处" +
+                                "每周维护：<b>" + esc(ct.upkeepStatus) + "</b><br/>附属墓园：<b>" + ct.cemeteries + "</b> 处" +
                             "</div>" +
                         "</div>"
                     );
@@ -1571,14 +1683,14 @@
                     ["活跃圣教营地", (camps.total || 0) + " / " + (cCaps.maxTotal || 8), "is-gold"],
                     ["哨站 / 圣堡", (camps.small || 0) + "/" + (cCaps.maxSmall || 5) + " · " + (camps.large || 0) + "/" + (cCaps.maxLarge || 4), ""],
                     ["大地图巡逻队", (cr.patrols || 0) + " / " + (pCaps.maxUnits || 6), "is-cyan"],
-                    ["审讯追猎团", (cr.inquisitionActive || 0) + "/" + (pCaps.maxHunters || 0) + " (歼" + (cr.inquisitionDefeated || 0) + ")", cr.inquisitionActive > 0 ? "is-red" : ""],
+                    ["审讯追猎团", (cr.inquisitionActive || 0) + "/" + (pCaps.maxHunters || 0) + "（已歼 " + (cr.inquisitionDefeated || 0) + "）", cr.inquisitionActive > 0 ? "is-red" : ""],
                     ["强度 / 后期倍率", (cr.intensityPct || 100) + "% / " + (cr.lateGamePct || 100) + "%", ""],
                     ["报仇雪恨半价", cr.avengeSanctumDone ? "已生效" : "未完成", cr.avengeSanctumDone ? "is-green" : ""]
                 ];
                 var ctHtml = [];
                 for (var t = 0; t < crTiles.length; ++t) {
                     ctHtml.push(
-                        '<div class="pale-kpi-tile' + (t % 6 === 5 ? " is-last6" : "") + '">' +
+                        '<div class="pale-kpi-tile is-col3' + (t % 3 === 2 ? " is-last3" : "") + '">' +
                             '<div class="pale-kpi-k">' + crTiles[t][0] + "</div>" +
                             '<div class="pale-kpi-v ' + crTiles[t][2] + '">' + esc(crTiles[t][1]) + "</div>" +
                         "</div>"
@@ -1592,9 +1704,10 @@
                 );
             }
 
+            var fallenNoteLabel = isChampion ? "已堕圣或熔铸勇士 " : "已堕圣 ";
             html.push(
                 '<div class="pale-hub-sec">三大圣教 Boss × 9 件传奇圣器收集与堕圣清单' +
-                    '<span class="pale-hub-sec-note">已获取 ' + (leg.ownedTotal || 0) + " / 9 ｜ 已堕圣或熔铸勇士 " + (leg.fallenTotal || 0) + " / 9</span>" +
+                    '<span class="pale-hub-sec-note">已获取 ' + (leg.ownedTotal || 0) + " / 9 ｜ " + fallenNoteLabel + (leg.fallenTotal || 0) + " / 9</span>" +
                 "</div>"
             );
 
@@ -1602,8 +1715,8 @@
             for (var b = 0; b < bosses.length; ++b) {
                 var bs = bosses[b];
                 html.push(
-                    '<div style="margin:0.85rem 0 0.4rem 0;">' +
-                        '<div class="pale-card-title" style="color:#f4dca6;margin-bottom:0.25rem;">' + esc(bs.bossName) + "</div>" +
+                    '<div style="margin:0.95rem 0 0.45rem 0;">' +
+                        '<div class="pale-card-title" style="color:#f4dca6;">' + esc(bs.bossName) + "</div>" +
                         '<div class="pale-card-pills">' +
                             pill(bs.bossTitle, "") +
                             pill("收集 " + bs.ownedCount + " / " + bs.totalCount, bs.ownedCount === bs.totalCount ? "is-green" : "is-cyan") +
@@ -1632,16 +1745,18 @@
                     }
                     iCards.push(
                         '<div class="pale-hub-card-3 pale-leg-card ' + stCls + (ii % 3 === 2 ? " is-last3" : "") + '">' +
-                            '<div class="pale-leg-icon-box">' +
-                                (iIcon ? ('<img class="pale-leg-icon" src="' + esc(iIcon) + '" onerror="this.style.display=\'none\'"/>') : "") +
+                            '<div class="pale-leg-head">' +
+                                '<div class="pale-leg-icon-box">' +
+                                    (iIcon ? ('<img class="pale-leg-icon" src="' + esc(iIcon) + '" onerror="this.style.display=\'none\'"/>') : "") +
+                                "</div>" +
+                                '<div class="pale-leg-head-meta">' +
+                                    '<div class="pale-card-title is-sm" style="color:#f8e4b6;">' + esc(it.name) + "</div>" +
+                                    '<div class="pale-card-pills is-flush">' + stPill + pill(it.slot, "") + "</div>" +
+                                "</div>" +
                             "</div>" +
-                            '<div class="pale-leg-body">' +
-                                '<div class="pale-card-title" style="color:#f8e4b6;margin-bottom:0.25rem;">' + esc(it.name) + "</div>" +
-                                '<div class="pale-card-pills">' + stPill + pill(it.slot, "") + "</div>" +
-                                '<div class="pale-leg-stats">' + esc(it.stats) + "</div>" +
-                                '<div class="pale-leg-effect">' + esc(it.effect) + "</div>" +
-                                '<div class="pale-leg-loc">状态：' + esc(it.location) + "</div>" +
-                            "</div>" +
+                            '<div class="pale-leg-stats">' + esc(it.stats) + "</div>" +
+                            '<div class="pale-leg-effect">' + escClean(it.effect) + "</div>" +
+                            '<div class="pale-leg-loc">状态：' + esc(it.location) + "</div>" +
                         "</div>"
                     );
                 }
