@@ -1671,7 +1671,10 @@
     "patches/black_pyramid/ghoul_devour_usable_on.json",
     "patches/davkul/rattle_enemy_usable_on.json",
     "patches/davkul/sacrifice_ally_move_in_range.json",
-    "patches/davkul/sacrifice_ally_cast_usable_on.json"
+    "patches/davkul/sacrifice_ally_cast_usable_on.json",
+    "patches/maxi_tooltips/skip_hover_on_before_target_hit.json",
+    "patches/black_pyramid/bp_aug_disable_size_scale.json",
+    "patches/black_pyramid/bp_aug_size_scale_tooltip.json"
   ],
   "omissions": [
     {

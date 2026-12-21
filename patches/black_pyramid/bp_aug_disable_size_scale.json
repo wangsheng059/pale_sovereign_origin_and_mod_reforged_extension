@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/!mods_preload/mod_bp_augmenteds_rf.nut",
+  "before": "b3f53b1ba1f867ef92b29135561f9749c4cd39aacc660b8affdea6a581c6f6dc",
+  "after": "05b8fb151c23193c8f91a5f6f0a94c464f3ea3fedbdf805fa307c3f28465761e",
+  "old": "\tlocal function applyActorScale( _actor, _scale )\n\t{\n\t\tif (_actor == null || ::MSU.isNull(_actor)) return;\n\n\t\ttry { _actor.setSize(_scale); } catch (e) {}\n\t\ttry { _actor.m.Size = _scale; } catch (e) {}\n\n\t\tforeach (layer in SizedSpriteLayers)\n\t\t{\n\t\t\ttry {\n\t\t\t\tlocal s = _actor.getSprite(layer);\n\t\t\t\tif (s != null) s.Scale = _scale;\n\t\t\t} catch (e) {}\n\t\t}\n\t}",
+  "new": "\tlocal function applyActorScale( _actor, _scale )\n\t{\n\t\t// Disabled: writing sprite.Scale on every onUpdate clashes with native TacticalShaker attack lunge animations\n\t\t// (causing Huge/Tiny actors to pulse in/out on every attack) and Pale Sovereign undead tier scales.\n\t\treturn;\n\t}"
+}

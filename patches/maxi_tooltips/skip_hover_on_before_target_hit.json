@@ -1,0 +1,8 @@
+{
+  "source": "mod_tooltips-敌人属性显示-1.2.zip",
+  "member": "mod_maxi_tooltips/damage_estimation.nut",
+  "before": "c0f2a3fc6d2f5b968cd028348ed54f4e43951e6e71569bb47341c4084e091f3b",
+  "after": "e5e16febdc88c19589cddadf545aeffb5199f295b449156e13fa9acbd3882758",
+  "old": "    // adapted from _info.Container.onBeforeTargetHit(_info.Skill, _info.TargetEntity, hit_info);\n    attacker.m.Skills.onBeforeTargetHit(skill, target, hit_info);",
+  "new": "    // Intentionally skip attacker.m.Skills.onBeforeTargetHit during read-only hover previews:\n    // Reforged/mod perks (e.g. perk_rf_from_all_sides, perk_rf_tempo, sb_electric_skill) mutate live actors or spawn FX/sounds."
+}
