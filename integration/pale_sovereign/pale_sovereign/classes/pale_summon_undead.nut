@@ -5,7 +5,8 @@
 this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
     m = {
         Script = "", MasteryScript = "", EliteScript = "", MinionName = "", MasteryName = "", EliteName = "", ForNecromancers = false,
-        Gear = null, MasteryGear = null, EliteGear = null, Used = false, FreeUsed = 0, ArtStem = "", FearInsteadOfOverwhelm = false, EliteExtraSkills = null, EliteExtraText = ""
+        Gear = null, MasteryGear = null, EliteGear = null, Used = false, FreeUsed = 0, ArtStem = "", FearInsteadOfOverwhelm = false, EliteExtraSkills = null, EliteExtraText = "",
+        IsFormationSummon = true, AggressiveSummonAI = false
     },
     function create()
     {
@@ -218,10 +219,17 @@ this.pale_summon_undead <- ::inherit("scripts/skills/skill", {
         if (s.isActive() && s.Battle != null)
         {
             e.getFlags().set("PaleRaised", true);
-            e.getFlags().set("PaleFormationSummon", true);
+            if (this.m.IsFormationSummon)
+                e.getFlags().set("PaleFormationSummon", true);
             s.addBattleBoons(e);
             if (s.isChief(_user) && s.isAscended() && s.oath() == s.Oath.Scourge && !e.getSkills().hasSkill("effects.pale_dominion"))
                 e.getSkills().add(::new(s.SkillDir + "effects/pale_dominion_effect"));
+        }
+        if (this.m.AggressiveSummonAI)
+        {
+            e.getFlags().set("PaleAggressiveSummon", true);
+            if ("applyAggressiveSummonAI" in s)
+                s.applyAggressiveSummonAI(e);
         }
         // 1.6.12：“压制”换“恐惧”；1.6.15 起改由 BGP.Necro.markMinion 对所有我方僵尸统一处理（决心同时降到 60）
         // Extra skills for Tier 7 elite summons (Terrifying Visage)

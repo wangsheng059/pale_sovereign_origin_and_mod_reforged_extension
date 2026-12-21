@@ -115,9 +115,9 @@
 	::HSC_ChampionRules.attachSettings(H);
 
 	H.TarnishedChampionID <- "trait.hsc_tarnished_champion";
-	::HSC_ChampionRules.MaxRecruitLevel <- 4;
+	::HSC_ChampionRules.MaxRecruitLevel <- 5;
 
-	// Cap rolled captive level to <= 4 so newly captured prisoners match the recruited cap.
+	// Cap rolled captive level to <= 5 so newly captured prisoners match the recruited cap.
 	if ("rollCaptiveLevel" in H)
 	{
 		local origRollCaptiveLevel = H.rollCaptiveLevel;
@@ -205,7 +205,7 @@
 		return ret;
 	};
 
-	// Wrap createBrother so all recruited captives are capped at level 4 and captured champions
+	// Wrap createBrother so all recruited captives are capped at level 5 and captured champions
 	// receive trait.hsc_tarnished_champion instead of racial.champion.
 	local origCreateBrother = H.createBrother;
 	H.createBrother = function( _entry, _level, _extraPerkPoints )

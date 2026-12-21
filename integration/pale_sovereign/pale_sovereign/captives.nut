@@ -18,7 +18,7 @@ S.convertCaptive <- function( _item )
     if (!this.isActive() || _item.m.HSC_Used || (::Tactical != null && ::Tactical.isActive()) || !this.hasUndeadSlot())
         return false;
     local bro = this.createUndead(this.CaptiveConvertKind);
-    local maxLvl = ("HSC_ChampionRules" in ::getroottable() && "MaxRecruitLevel" in ::HSC_ChampionRules) ? ::HSC_ChampionRules.MaxRecruitLevel : 4;
+    local maxLvl = ("HSC_ChampionRules" in ::getroottable() && "MaxRecruitLevel" in ::HSC_ChampionRules) ? ::HSC_ChampionRules.MaxRecruitLevel : 5;
     local level = _item.m.HSC_Level == null ? 1 : ::Math.min(maxLvl, ::Math.max(1, _item.m.HSC_Level));
     if (level > 1)
         this.castleTrain(bro, level - 1);

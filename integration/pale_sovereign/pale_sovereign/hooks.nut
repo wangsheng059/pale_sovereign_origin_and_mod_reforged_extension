@@ -708,6 +708,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             Eligible = eligible,
             ID = this.getID(),
             FormationSummon = this.getFlags().has("PaleFormationSummon"),
+            AggressiveSummon = this.getFlags().has("PaleAggressiveSummon"),
             Info = info,
             Fatality = _fatality,
             FileName = eligible ? S.scriptBase(info.Script) : "",
@@ -800,6 +801,7 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
         if (S.Battle != null && S.Battle.Death != null) {
             local corpse = _tile.Properties.get("Corpse");
             if (corpse != null && S.Battle.Death.FormationSummon) corpse.PaleFormationSummon <- true;
+            if (corpse != null && S.Battle.Death.AggressiveSummon) corpse.PaleAggressiveSummon <- true;
             S.recordCorpse(corpse);
         }
         return result;
@@ -825,6 +827,12 @@ mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
             actor.getFlags().set("PaleRaised", true);
             if (_corpse != null && "PaleFormationSummon" in _corpse && actor.getFaction() == ::Const.Faction.PlayerAnimals)
                 actor.getFlags().set("PaleFormationSummon", true);
+            if (_corpse != null && "PaleAggressiveSummon" in _corpse && actor.getFaction() == ::Const.Faction.PlayerAnimals)
+            {
+                actor.getFlags().set("PaleAggressiveSummon", true);
+                if ("applyAggressiveSummonAI" in S)
+                    S.applyAggressiveSummonAI(actor);
+            }
             // If a soul-chained enemy auto-resurrects, keep the chain anchored to the risen actor.
             local mark = S.Battle.Mark;
             local chief = S.chief();
@@ -850,13 +858,14 @@ if ("Necro" in ::BGP && "raise" in ::BGP.Necro)
     local raise = ::BGP.Necro.raise;
     ::BGP.Necro.raise = function( _user, _tile )
     {
-        local counted = false, formationSummon = false;
+        local counted = false, formationSummon = false, aggressiveSummon = false;
         if (S.Battle != null && S.isActive())
         {
             try
             {
                 local corpse = ::BGP.Necro.getCorpse(_tile);
                 formationSummon = corpse != null && "PaleFormationSummon" in corpse;
+                aggressiveSummon = corpse != null && "PaleAggressiveSummon" in corpse;
                 counted = corpse != null && typeof corpse == "table" && !::BGP.Necro.isGuardCorpse(corpse)
                     && S.harvestReject(corpse) == null;
             }
@@ -864,6 +873,12 @@ if ("Necro" in ::BGP && "raise" in ::BGP.Necro)
         }
         local unit = raise(_user, _tile);
         if (unit != null && formationSummon) unit.getFlags().set("PaleFormationSummon", true);
+        if (unit != null && aggressiveSummon)
+        {
+            unit.getFlags().set("PaleAggressiveSummon", true);
+            if ("applyAggressiveSummonAI" in S)
+                S.applyAggressiveSummonAI(unit);
+        }
         if (unit != null && counted && S.Battle != null)
             ++S.Battle.RaisedHarvest;
         return unit;

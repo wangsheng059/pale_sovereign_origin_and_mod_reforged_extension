@@ -4,6 +4,40 @@ local S = ::PaleSovereign;
 ::MSU.AI.addBehavior("PaleUndeadWait", "Pale.UndeadWait", 18, ::Const.AI.Behavior.Score.Attack);
 ::MSU.AI.addBehavior("PaleChampionRotation", "Pale.ChampionRotation", 20, ::Const.AI.Behavior.Score.Attack);
 
+S.applyAggressiveSummonAI <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return;
+    local agent = null;
+    try { agent = _actor.getAIAgent(); } catch (e) { agent = null; }
+    if (agent == null)
+        return;
+    local p = null;
+    try { p = agent.getProperties(); } catch (e1) { p = null; }
+    if (p == null)
+    {
+        try { p = agent.m.Properties; } catch (e2) { p = null; }
+    }
+    if (p == null)
+        return;
+    p.OverallDefensivenessMult = 0.0;
+    p.OverallFormationMult = 0.0;
+    p.OverallMagnetismMult = 0.0;
+    p.EngageTargetMultipleOpponentsMult = 0.0;
+    p.EngageTargetAlreadyBeingEngagedMult = 0.35;
+    p.EngageTargetArmedWithRangedWeaponMult = 1.25;
+    p.EngageLockDownTargetMult = 1.5;
+    p.EngageOnBadTerrainPenaltyMult = 0.0;
+    p.EngageAgainstSpearwallMult = 0.0;
+    p.EngageAgainstSpearwallWithShieldwallMult = 0.0;
+    p.PreferCarefulEngage = false;
+    p.PreferWait = false;
+    try {
+        if (!agent.hasKnownOpponent() && agent.getStrategy() != null)
+            agent.getStrategy().compileKnownOpponents();
+    } catch (e2) {}
+};
+
 S.isFormationUndead <- function(actor)
 {
     return this.Battle != null && !::MSU.isNull(actor) && actor.getFaction() == ::Const.Faction.PlayerAnimals
@@ -37,11 +71,12 @@ S.noteFormationContact <- function(actor, tile)
 {
     if (this.Battle == null || this.Battle.CompanyContact || tile == null || !actor.isAlive() || actor.isDying()) return;
     local player = ::Const.Faction.Player;
-    // Gen 63 (#7): Require `undead` flag so unleashed non-undead warhounds never flip `CompanyContact = true` prematurely!
-    local isAlliedSummon = (actor.getFaction() == ::Const.Faction.PlayerAnimals && !this.isChampionAI(actor) && actor.getFlags().has("undead"));
-    if (actor.getFaction() != player && actor.isAlliedWith(player) && !isAlliedSummon) return;
+    // Gen 63 (#7): Require `undead` flag so unleashed non-undead warhounds never flip `CompanyContact = true` prematurely,
+    // while allied undead (including Champion pets and summoned undead) engaging enemies do unlock formation summons.
+    local isAlliedUndead = (actor.getFaction() == ::Const.Faction.PlayerAnimals && actor.getFlags().has("undead"));
+    if (actor.getFaction() != player && actor.isAlliedWith(player) && !isAlliedUndead) return;
     local brothers = this.fieldBrothers();
-    if (actor.getFaction() == player || isAlliedSummon) {
+    if (actor.getFaction() == player || isAlliedUndead) {
         if (actor.getFaction() == player) {
             foreach (bro in brothers) if (bro.getID() == actor.getID()) {
                 local contact = this.enemyBesideBrother(bro, tile);
@@ -50,7 +85,7 @@ S.noteFormationContact <- function(actor, tile)
             }
         } else if (brothers.len() > 0) {
             local group = this.formationGroup(brothers);
-            if (group.Anchor != null && tile.getDistanceTo(group.Anchor) <= 5) {
+            if (group.Anchor != null && tile.getDistanceTo(group.Anchor) <= 6) {
                 local contact = this.enemyBesideBrother(actor, tile);
                 if (contact != null) this.markFormationContact(contact);
             }
@@ -67,9 +102,9 @@ S.noteFormationContact <- function(actor, tile)
         if (brothers.len() > 0) {
             local group = this.formationGroup(brothers);
             foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
-                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || this.isChampionAI(u) || !u.getFlags().has("undead")) continue;
+                if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || !u.getFlags().has("undead")) continue;
                 local ut = u.getTile();
-                if (group.Anchor != null && ut.getDistanceTo(group.Anchor) <= 5
+                if (group.Anchor != null && ut.getDistanceTo(group.Anchor) <= 6
                     && tile.getDistanceTo(ut) == 1 && ::Math.abs(ut.Level - tile.Level) <= 1) {
                     this.markFormationContact(tile);
                     return;
@@ -101,6 +136,14 @@ S.Mod.hook("scripts/skills/skill", function(q) {
             local player = info.User.getFaction() == ::Const.Faction.Player ? info.User : info.Target;
             if (player.getFaction() == ::Const.Faction.Player) {
                 foreach (bro in S.fieldBrothers()) if (bro.getID() == player.getID()) { S.markFormationContact(info.Target.getTile()); break; }
+            } else {
+                local alliedUndead = (info.User.getFaction() == ::Const.Faction.PlayerAnimals && info.User.getFlags().has("undead"))
+                    ? info.User
+                    : ((info.Target.getFaction() == ::Const.Faction.PlayerAnimals && info.Target.getFlags().has("undead")) ? info.Target : null);
+                if (alliedUndead != null) {
+                    local foeTile = (alliedUndead.getID() == info.User.getID()) ? info.Target.getTile() : info.User.getTile();
+                    S.markFormationContact(foeTile);
+                }
             }
         }
         return __original(info);
@@ -275,9 +318,21 @@ S.ensureChampionWeaponBehaviors <- function( _agent, _actor )
     return added;
 };
 
+S.Mod.hook("scripts/ai/tactical/agents/zombie_agent", function(q) {
+    q.onUpdate = @(__original) function() {
+        local ret = __original();
+        local actor = this.getActor();
+        if (actor != null && !::MSU.isNull(actor) && actor.getFlags().has("PaleAggressiveSummon"))
+            S.applyAggressiveSummonAI(actor);
+        return ret;
+    };
+});
+
 S.Mod.hook("scripts/ai/tactical/agent", function(q) {
     q.onTurnStarted = @(__original) function() {
         local actor = this.getActor();
+        if (actor != null && !::MSU.isNull(actor) && actor.getFlags().has("PaleAggressiveSummon"))
+            S.applyAggressiveSummonAI(actor);
         local added = false;
         if (S.isFormationUndead(actor) && this.getBehavior(::Const.AI.Behavior.ID.PaleFormation) == null) {
             this.addBehavior(::new("scripts/ai/pale_formation_move"));
@@ -340,8 +395,8 @@ S.Mod.hook("scripts/ai/tactical/agent", function(q) {
             if (!S.Battle.CompanyContact && brothers.len() > 0) {
                 local group = S.formationGroup(brothers);
                 foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.PlayerAnimals)) {
-                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || S.isChampionAI(u) || !u.getFlags().has("undead")) continue;
-                    if (group.Anchor != null && u.getTile().getDistanceTo(group.Anchor) <= 5) {
+                    if (u == null || ::MSU.isNull(u) || !u.isAlive() || u.isDying() || !u.isPlacedOnMap() || !u.getFlags().has("undead")) continue;
+                    if (group.Anchor != null && u.getTile().getDistanceTo(group.Anchor) <= 6) {
                         local contact = S.enemyBesideBrother(u, u.getTile());
                         if (contact != null) { S.markFormationContact(contact); break; }
                     }

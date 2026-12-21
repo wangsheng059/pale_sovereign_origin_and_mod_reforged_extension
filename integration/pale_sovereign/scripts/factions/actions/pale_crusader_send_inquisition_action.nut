@@ -5,7 +5,7 @@ this.pale_crusader_send_inquisition_action <- ::inherit("scripts/factions/factio
     function create()
     {
         this.m.ID = "pale_crusader_send_inquisition_action";
-        this.m.Cooldown = 3.5 * ::World.getTime().SecondsPerDay;
+        this.m.Cooldown = 5.0 * ::World.getTime().SecondsPerDay;
         this.m.IsSettlementsRequired = true;
         this.faction_action.create();
     }
@@ -37,8 +37,8 @@ this.pale_crusader_send_inquisition_action <- ::inherit("scripts/factions/factio
         local party = ::PaleSovereign.spawnInquisitionHunterSquad(_faction, mult, false);
         if (party != null)
         {
-            ::PaleSovereign.setCrusaderHuntCooldown(3.5);
-            this.m.Cooldown = 3.5 * ::World.getTime().SecondsPerDay;
+            ::PaleSovereign.setCrusaderHuntCooldown(5.0);
+            this.m.Cooldown = 5.0 * ::World.getTime().SecondsPerDay;
         }
     }
 });

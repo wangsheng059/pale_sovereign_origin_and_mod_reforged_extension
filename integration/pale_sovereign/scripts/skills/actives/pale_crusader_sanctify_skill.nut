@@ -153,7 +153,7 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
                 local hi = this.m.IsHighPriest ? 48 : this.m.DamageMax;
                 local mult = this.m.ExtraDamageMult * p.DamageTotalMult;
                 if (::PaleSovereign.isUndeadTarget(target) && _user.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
-                    mult *= 1.30;
+                    mult *= 1.25;
                 local aura = _user.getSkills().getSkillByID("effects.pale_crusader_aura_receiver");
                 if (aura != null && ::PaleSovereign.isUndeadTarget(target) && aura.m.ActiveTier > 0)
                     mult *= (aura.m.ActiveTier == 4 ? 1.15 : 1.10);

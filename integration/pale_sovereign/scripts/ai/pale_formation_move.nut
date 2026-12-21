@@ -177,6 +177,12 @@ this.pale_formation_move <- ::inherit("scripts/ai/tactical/behavior", {
             || actor.getActionPoints() < ::Const.Movement.AutoEndTurnBelowAP) return 0;
         local brothers = S.fieldBrothers();
         if (brothers.len() == 0) { S.Battle.CompanyContact = true; return 0; }
+        // Once battle contact is made, immediately release disposable formation summons (e.g. summoned skeletons)
+        // to native ai_engage_melee so they never stall behind isSafeChampionStep (bad terrain / maxZones=1).
+        if (S.Battle.CompanyContact && !S.isChampionAI(actor)) {
+            this.m.Joined = true;
+            return 0;
+        }
         if (actor.getTile().hasZoneOfControlOtherThan(actor.getAlliedFactions())) {
             if (S.Battle.CompanyContact) this.m.Joined = true;
             return 0;

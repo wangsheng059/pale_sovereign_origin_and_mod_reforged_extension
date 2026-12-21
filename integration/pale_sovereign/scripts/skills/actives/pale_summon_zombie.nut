@@ -24,6 +24,8 @@ this.pale_summon_zombie <- ::inherit("pale_sovereign/classes/pale_summon_undead"
         };
         this.m.ForNecromancers = true;
         this.m.FearInsteadOfOverwhelm = true;
+        this.m.IsFormationSummon = false;
+        this.m.AggressiveSummonAI = true;
         this.m.Gear = {
             Mainhand = ["weapons/hatchet", "weapons/militia_spear", "weapons/butchers_cleaver", "weapons/wooden_flail", "weapons/knife"],
             Body = ["armor/leather_tunic", "armor/linen_tunic", "armor/padded_surcoat"],

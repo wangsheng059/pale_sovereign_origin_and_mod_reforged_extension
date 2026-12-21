@@ -1,4 +1,4 @@
-// Crusader faction passive: +30% total damage (regular & armor, melee & holy spells) against undead entities.
+// Crusader faction passive: +25% total damage (regular & armor, melee & holy spells) against undead entities.
 this.pale_crusader_bane_undead_racial <- ::inherit("scripts/skills/skill", {
     m = {},
     function create()
@@ -21,7 +21,7 @@ this.pale_crusader_bane_undead_racial <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/regular_damage.png",
-            text = "攻击亡灵与死灵造物时造成的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+30%[/color]"
+            text = "攻击亡灵与死灵造物时造成的总伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+25%[/color]"
         });
         ret.push({
             id = 11,
@@ -36,7 +36,7 @@ this.pale_crusader_bane_undead_racial <- ::inherit("scripts/skills/skill", {
     {
         if (_skill != null && _skill.isAttack() && _targetEntity != null && ::PaleSovereign.isUndeadTarget(_targetEntity))
         {
-            _properties.DamageTotalMult *= 1.30;
+            _properties.DamageTotalMult *= 1.25;
         }
     }
 });

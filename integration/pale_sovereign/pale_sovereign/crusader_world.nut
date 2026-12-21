@@ -217,14 +217,14 @@ S.crusaderPartyCaps <- function()
     if (stage == 1)
     {
         if (days >= 180)
-            return { MaxUnits = 15, MaxHunters = 3 };
+            return { MaxUnits = 15, MaxHunters = 2 };
         if (days >= 120)
-            return { MaxUnits = 13, MaxHunters = 3 };
-        return { MaxUnits = 10, MaxHunters = 2 };
+            return { MaxUnits = 13, MaxHunters = 2 };
+        return { MaxUnits = 10, MaxHunters = 1 };
     }
     // Stage 2 (after conquering 净世圣廷): patrol cap drops below Stage 1 (existing roaming patrols are preserved, never deleted).
     if (days >= 180)
-        return { MaxUnits = 10, MaxHunters = 2 };
+        return { MaxUnits = 10, MaxHunters = 1 };
     if (days >= 120)
         return { MaxUnits = 9, MaxHunters = 1 };
     return { MaxUnits = 8, MaxHunters = 1 };
@@ -797,27 +797,27 @@ S.ensureInquisitionSquadElites <- function( _party )
     local troops = _party.getTroops();
     local T = ::Const.World.Spawn.Troops;
     local hasWHC = false;
-    local hasHP = false;
+    local hasPriest = false;
     foreach (tr in troops)
     {
         if (!("Script" in tr))
             continue;
         if (tr.Script.find("pale_crusader_witch_hunter_champion") != null)
             hasWHC = true;
-        else if (tr.Script.find("pale_crusader_high_priest") != null)
-            hasHP = true;
+        else if (tr.Script.find("pale_crusader_priest") != null || tr.Script.find("pale_crusader_high_priest") != null)
+            hasPriest = true;
     }
     if (!hasWHC)
     {
-        if (troops.len() >= 23)
+        if (troops.len() >= 17)
             troops.remove(0);
         ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderWitchHunterChamp }, false, 100);
     }
-    if (!hasHP)
+    if (!hasPriest && ("PaleCrusaderPriest" in T))
     {
-        if (troops.len() >= 24)
+        if (troops.len() >= 17)
             troops.remove(0);
-        ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderHighPriest }, false, 20);
+        ::Const.World.Common.addTroop(_party, { Type = T.PaleCrusaderPriest }, false, 0);
     }
     this.promoteWitchHunterChampsInTroops(_party);
     _party.updateStrength();
@@ -835,7 +835,7 @@ S.enforceCrusaderPatrolAuxRatio <- function( _party, _resources = 250 )
 
     local T = ::Const.World.Spawn.Troops;
     local stage = this.crusaderStage();
-    local bonusChamp = stage == 1 ? 15 : (stage >= 2 ? 8 : 0);
+    local bonusChamp = stage == 1 ? 10 : (stage >= 2 ? 5 : 0);
 
     local noblePool = [];
     foreach (k in (_resources >= 340
@@ -1072,17 +1072,17 @@ S.spawnInquisitionHunterSquad <- function( _faction, _mult = 1.0, _nearPlayerRin
     local stage = this.crusaderStage();
     local lateMult = this.crusaderLateGameResourceMult();
     local res = stage == 1
-        ? ::Math.minf(680.0 * lateMult, ::Math.maxf(450.0 * lateMult, 490.0 * _mult * lateMult))
-        : ::Math.minf(520.0 * lateMult, ::Math.maxf(340.0 * lateMult, 380.0 * _mult * lateMult));
+        ? ::Math.minf(460.0 * lateMult, ::Math.maxf(300.0 * lateMult, 340.0 * _mult * lateMult))
+        : ::Math.minf(360.0 * lateMult, ::Math.maxf(230.0 * lateMult, 265.0 * _mult * lateMult));
 
     local pName = stage == 1 ? "审判猎杀团" : "圣廷复仇猎杀团";
-    local party = _faction.spawnEntity(spawnTile, pName, false, ::Const.World.Spawn.PaleCrusaderInquisition, ::Math.round(res), 25);
+    local party = _faction.spawnEntity(spawnTile, pName, false, ::Const.World.Spawn.PaleCrusaderInquisition, ::Math.round(res), 10);
     if (party == null)
         return null;
 
     party.getFlags().set("PaleInquisitionSquad", true);
-    party.setDescription("奉《净世讨伐敕令》追索苍白战团的审判猎杀精锐，随队携猎巫人冠军与大审判官。");
-    party.setMovementSpeed(102.0);
+    party.setDescription("奉《净世讨伐敕令》追索苍白战团的审判猎杀队，由猎巫人冠军率领随军牧师与圣教精锐组成。");
+    party.setMovementSpeed(98.0);
     this.ensureInquisitionSquadElites(party);
 
     // Search around the player's initial region anchor (16-tile radius, ~5 days) without per-frame lock-on, then return to camp.
@@ -1148,18 +1148,18 @@ S.spawnCrusaderRoamingPatrol <- function( _faction, _diffMult = 1.0 )
     }
     else if (stage == 1)
     {
-        res = ::Math.minf(550.0 * lateMult, ::Math.maxf(320.0 * lateMult, 340.0 * 1.30 * mult * lateMult));
+        res = ::Math.minf(440.0 * lateMult, ::Math.maxf(260.0 * lateMult, 300.0 * 1.20 * mult * lateMult));
         tmpl = ::Math.rand(1, 100) <= 65 ? ::Const.World.Spawn.PaleCrusaderCrusade : ::Const.World.Spawn.PaleCrusaderPatrol;
         pName = tmpl == ::Const.World.Spawn.PaleCrusaderCrusade ? "圣教围剿大军" : "圣教精锐巡逻队";
     }
     else
     {
-        res = ::Math.minf(480.0 * lateMult, ::Math.maxf(300.0 * lateMult, 320.0 * 1.15 * mult * lateMult));
+        res = ::Math.minf(380.0 * lateMult, ::Math.maxf(240.0 * lateMult, 280.0 * 1.10 * mult * lateMult));
         tmpl = ::Math.rand(1, 100) <= 55 ? ::Const.World.Spawn.PaleCrusaderCrusade : ::Const.World.Spawn.PaleCrusaderPatrol;
         pName = "圣廷复仇残部";
     }
 
-    local bonusMiniboss = stage == 1 ? 15 : (stage >= 2 ? 8 : 0);
+    local bonusMiniboss = stage == 1 ? 10 : (stage >= 2 ? 5 : 0);
     local roundedRes = ::Math.round(res);
     local party = _faction.spawnEntity(origin.getTile(), pName, false, tmpl, roundedRes, bonusMiniboss);
     if (party == null)
@@ -1192,7 +1192,7 @@ S.spawnCrusaderRoamingPatrol <- function( _faction, _diffMult = 1.0 )
     return party;
 };
 
-// Spawn immediate Stage 1 edict reinforcements (2 Crusade Armies + 1-2 Inquisition Hunter Squads, strictly >= 12 tiles from player).
+// Spawn immediate Stage 1 edict reinforcements (1 Crusade Army + 1 Inquisition Hunter Squad, strictly >= 12 tiles from player).
 S.spawnEdictCrusadeForces <- function()
 {
     local fac = this.getCrusaderFaction();
@@ -1205,8 +1205,8 @@ S.spawnEdictCrusadeForces <- function()
     local lateMult = this.crusaderLateGameResourceMult();
     local spawned = 0;
 
-    // 2 Crusade Armies from HQ / Bastion or 14-26 tiles away.
-    for (local i = 0; i < 2; ++i)
+    // 1 Crusade Army from HQ / Bastion or 14-26 tiles away.
+    for (local i = 0; i < 1; ++i)
     {
         local st = null;
         local hq = this.findCrusaderHQ();
@@ -1219,14 +1219,14 @@ S.spawnEdictCrusadeForces <- function()
         if (st == null)
             continue;
 
-        local res = ::Math.round(::Math.minf(560.0 * lateMult, ::Math.maxf(360.0 * lateMult, 410.0 * mult * lateMult)));
-        local army = fac.spawnEntity(st, "圣教围剿大军", false, ::Const.World.Spawn.PaleCrusaderCrusade, res, 20);
+        local res = ::Math.round(::Math.minf(430.0 * lateMult, ::Math.maxf(280.0 * lateMult, 320.0 * mult * lateMult)));
+        local army = fac.spawnEntity(st, "圣教围剿大军", false, ::Const.World.Spawn.PaleCrusaderCrusade, res, 10);
         if (army != null)
         {
             ++spawned;
             this.enforceCrusaderPatrolAuxRatio(army, res);
             army.getFlags().set("PaleInquisitionSquad", true);
-            army.setMovementSpeed(98.0);
+            army.setMovementSpeed(96.0);
             local c = army.getController();
             if (playerTile != null)
             {
@@ -1245,13 +1245,9 @@ S.spawnEdictCrusadeForces <- function()
         }
     }
 
-    // 1-2 Inquisition Hunter Squads in the 14-22 tile ring.
-    local hunterTarget = ::Math.rand(1, 2);
-    for (local j = 0; j < hunterTarget; ++j)
-    {
-        if (this.spawnInquisitionHunterSquad(fac, mult, true) != null)
-            ++spawned;
-    }
+    // 1 Inquisition Hunter Squad in the 14-22 tile ring.
+    if (this.spawnInquisitionHunterSquad(fac, mult, true) != null)
+        ++spawned;
 
     // Also expand initial Stage 1 camps by 5 new camps immediately.
     for (local k = 0; k < 5; ++k)

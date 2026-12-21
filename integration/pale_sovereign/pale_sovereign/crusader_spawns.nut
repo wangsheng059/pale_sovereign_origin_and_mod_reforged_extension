@@ -344,16 +344,15 @@ if ("DynamicSpawns" in ::getroottable())
             }
         },
         {
-            // Roaming Crusade Army: 40%-70% Pale Crusaders + 30%-60% Northern Noble & Southern City-State auxiliaries (HardMax expanded 22 -> 28).
+            // Roaming Crusade Army: 40%-70% Pale Crusaders + 30%-60% Northern Noble & Southern City-State auxiliaries.
             ID = "PaleCrusaderCrusade",
-            HardMin = 15,
-            HardMax = 28,
+            HardMin = 12,
+            HardMax = 22,
             DefaultFigure = "figure_pale_crusader_02",
             StaticDefs = {
                 Units = [
-                    { BaseID = "Unit.Pale.PaleCrusaderHighPriest" },
-                    { BaseID = "Unit.Pale.PaleCrusaderPaladinExemplar" },
-                    { BaseID = "Unit.Pale.PaleCrusaderOathbringer" }
+                    { BaseID = "Unit.Pale.PaleCrusaderPriest" },
+                    { BaseID = "Unit.Pale.PaleCrusaderPaladin" }
                 ]
             },
             DynamicDefs = {
@@ -368,24 +367,22 @@ if ("DynamicSpawns" in ::getroottable())
             }
         },
         {
-            // Pure Crusader elite Inquisition hunter squad (HardMax expanded 18 -> 24 for Day 120+ scaling).
+            // Pure Crusader Inquisition hunter squad (trimmed to a Witch Hunter Champion led pack without guaranteed T4 Exemplar/HighPriest stack).
             ID = "PaleCrusaderInquisition",
-            HardMin = 13,
-            HardMax = 24,
+            HardMin = 10,
+            HardMax = 17,
             DefaultFigure = "figure_pale_crusader_03",
             StaticDefs = {
                 Units = [
                     { BaseID = "Unit.Pale.PaleCrusaderWitchHunterChamp" },
-                    { BaseID = "Unit.Pale.PaleCrusaderHighPriest" },
-                    { BaseID = "Unit.Pale.PaleCrusaderPaladinExemplar" },
-                    { BaseID = "Unit.Pale.PaleCrusaderOathbringer" }
+                    { BaseID = "Unit.Pale.PaleCrusaderPriest" }
                 ]
             },
             DynamicDefs = {
                 UnitBlocks = [
-                    { BaseID = "UnitBlock.Pale.CrusaderWitchHunters", RatioMin = 0.18, RatioMax = 0.32 },
-                    { BaseID = "UnitBlock.Pale.CrusaderPaladinLine", RatioMin = 0.20, RatioMax = 0.38 },
-                    { BaseID = "UnitBlock.Pale.CrusaderMonkLine", RatioMin = 0.22, RatioMax = 0.45 }
+                    { BaseID = "UnitBlock.Pale.CrusaderWitchHunters", RatioMin = 0.16, RatioMax = 0.28 },
+                    { BaseID = "UnitBlock.Pale.CrusaderPaladinEarly", RatioMin = 0.16, RatioMax = 0.32 },
+                    { BaseID = "UnitBlock.Pale.CrusaderMonkLine", RatioMin = 0.30, RatioMax = 0.50 }
                 ]
             }
         }

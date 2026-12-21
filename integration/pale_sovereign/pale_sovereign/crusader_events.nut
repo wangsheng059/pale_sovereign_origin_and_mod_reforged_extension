@@ -44,7 +44,7 @@ S.applyCrusaderEdictChoice <- function( _revealHQ )
     this.syncCrusaderAlliances(fac);
     this.spawnEdictCrusadeForces();
     this.setCrusaderPatrolCooldown(2.0);
-    this.setCrusaderHuntCooldown(3.5);
+    this.setCrusaderHuntCooldown(5.0);
     this.setCrusaderCampCooldown(8.0);
 
     if (_revealHQ)
