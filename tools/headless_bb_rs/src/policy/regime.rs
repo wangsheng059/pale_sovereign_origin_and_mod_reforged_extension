@@ -934,14 +934,49 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
         return result;
     }
 
-    // 12. Berserk post-kill Adrenaline follow-up (legal 1 AP!)
+    // 12. Berserk post-kill Adrenaline follow-up (or d==2 snow/swamp-safe initiative tempo jump with leftover AP).
     let adr_fat = a.active_skill_fat_cost(20);
-    if a.berserk_spent != 0 && (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && a.can_afford_skill_fat(adr_fat) {
-        b.actors[uid].ap -= 1;
-        b.actors[uid].spend_skill_fat(adr_fat);
-        b.actors[uid].used_skill = 1;
-        b.actors[uid].effects |= EFF_ADRENALINE;
-        return 1;
+    if (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && a.ap >= 1 && a.can_afford_skill_fat(adr_fat) {
+        let mut fire_adr = a.berserk_spent != 0;
+        if !fire_adr && a.ap <= 3 && a.tile >= 0 && (a.fat_max - a.fat).max(0) >= adr_fat + 18 {
+            let a_lvl = b.map.levels[a.tile as usize];
+            let my_next_init = a.stat_initiative() + (a.fat.min(a.fat_rec.max(0)) as f32) * if (a.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+            for &fi in &foes {
+                let fe = &b.actors[fi];
+                if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_ranged() || b.map.tile_dist(a.tile, fe.tile) != 2 {
+                    continue;
+                }
+                let foe_next_init = fe.stat_initiative() + (fe.fat.min(fe.fat_rec.max(0)) as f32) * if (fe.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+                if foe_next_init < my_next_init - 5.0 {
+                    continue;
+                }
+                let mut ok_step = false;
+                for dir in 0..6 {
+                    let mid = b.map.neighbors[a.tile as usize][dir];
+                    if mid < 0 || b.map.static_blocked[mid as usize] != 0 || b.occ_actor[mid as usize] >= 0 {
+                        continue;
+                    }
+                    if b.map.tile_dist(mid, fe.tile) == 1 && (b.map.levels[mid as usize] - a_lvl).abs() <= 1 && (b.map.levels[fe.tile as usize] - b.map.levels[mid as usize]).abs() <= 1 {
+                        let (sap, sfat) = a.step_ap_fat(b.map.bad_terrain[mid as usize], b.map.levels[mid as usize] - a_lvl);
+                        if sap + pri.ap_cost <= a.ap_max && (a.fat_max - a.fat).max(0) - adr_fat + a.fat_rec.max(0) >= sfat + pri.fat_cost {
+                            ok_step = true;
+                            break;
+                        }
+                    }
+                }
+                if ok_step {
+                    fire_adr = true;
+                    break;
+                }
+            }
+        }
+        if fire_adr {
+            b.actors[uid].ap -= 1;
+            b.actors[uid].spend_skill_fat(adr_fat);
+            b.actors[uid].used_skill = 1;
+            b.actors[uid].effects |= EFF_ADRENALINE;
+            return 1;
+        }
     }
 
     // 13. Reforged `perk.rf_second_wind`: Wait to recover AP up to `min(4, max_ap)` even when last in turn order.

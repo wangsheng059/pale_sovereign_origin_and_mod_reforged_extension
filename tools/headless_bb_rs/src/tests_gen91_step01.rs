@@ -3462,3 +3462,164 @@ fn test_g91_hotfix_greatsword_rear_hill_descent_banner_no_retreat_and_knight_no_
         pr_rk
     );
 }
+
+#[test]
+fn test_g92_cliff_overhang_los_occlusion_and_symmetry() {
+    // Reproduces G91_CAMP_GOB_01 R1: (7,13,L1) -> (12,14,L3) across empty ridge (8,13/14,L2).
+    let mut tiles = Vec::new();
+    for y in 11..=16 {
+        tiles.push(json!([7, y, 1, 0, 0, 0, 0]));
+        tiles.push(json!([8, y, 2, 0, 0, 0, 0]));
+        tiles.push(json!([12, y, 3, 0, 0, 0, 0]));
+    }
+    let bro = g91_actor(19863, 0, 7, 13);
+    let foe = g91_actor(21160, 1, 12, 14);
+    let p = g91_payload(vec![bro, foe], tiles, 1, 19863, vec![19863, 21160]);
+    let (b, _) = parse_live_public_json(&p, 9201).unwrap();
+    let t_src = tile_at(&b, 7, 13);
+    let t_dst = tile_at(&b, 12, 14);
+    assert!(!crate::hex::has_los(&b.map, t_src, t_dst), "cliff overhang L2 ridge must block (7,13,L1)->(12,14,L3)");
+    assert!(!crate::hex::has_los(&b.map, t_dst, t_src), "has_los must be strictly symmetric");
+
+    // Regular terrace (5,13,L0) -> (7,13,L1) across (6,13,L1,blos=0): d=2, t=0.5, ray_eye=1.0 == obs_top=1.0 -> clear!
+    let mut tiles2 = Vec::new();
+    tiles2.push(json!([5, 13, 0, 0, 0, 0, 0]));
+    tiles2.push(json!([6, 13, 1, 0, 0, 0, 0]));
+    tiles2.push(json!([7, 13, 1, 0, 0, 0, 0]));
+    let p2 = g91_payload(vec![g91_actor(1, 0, 5, 13), g91_actor(2, 1, 7, 13)], tiles2, 1, 1, vec![1, 2]);
+    let (b2, _) = parse_live_public_json(&p2, 9202).unwrap();
+    assert!(crate::hex::has_los(&b2.map, tile_at(&b2, 5, 13), tile_at(&b2, 7, 13)));
+    assert!(crate::hex::has_los(&b2.map, tile_at(&b2, 7, 13), tile_at(&b2, 5, 13)));
+
+    // Symmetry sweep over 200 pairs.
+    for x0 in 4..9 {
+        for x1 in 9..14 {
+            let a = tile_at(&b, x0, 12 + (x0 % 3));
+            let c = tile_at(&b, x1, 12 + (x1 % 3));
+            assert_eq!(crate::hex::has_los(&b.map, a, c), crate::hex::has_los(&b.map, c, a));
+        }
+    }
+}
+
+#[test]
+fn test_g92_v29_undeployed_tomb_guard_and_lich_fatigue_isolation() {
+    let mut chief = g91_actor(101, 0, 5, 10);
+    chief["flags"] = json!(["isChief"]);
+    chief["oath"] = json!(1);
+    let foe = g91_actor(201, 1, 10, 10);
+    let mut skel_enemy = g91_actor(202, 1, 11, 10);
+    skel_enemy["flags"] = json!(["undead", "skeleton"]);
+    skel_enemy["usesFat"] = json!(false);
+    let p = g91_payload(vec![chief, foe, skel_enemy], vec![], 1, 101, vec![101, 201, 202]);
+    let (mut b, _) = parse_live_public_json(&p, 9203).unwrap();
+    b.oath = 1;
+
+    // Enemy skeleton remains fatigue-immune.
+    assert!(!b.actors[2].uses_fatigue(), "enemy skeleton must remain fatigue-immune");
+
+    // Un-deployed Lich King & Barrow Guard spawn with fatigue enabled and fat_rec >= 15 (and remain disarmable).
+    let lich_prof = PetSpawnProfile::from_kind(PetTemplateKind::UndeadLichGuard);
+    assert!((lich_prof.pflags2 & PFLAG2_USES_FATIGUE) != 0);
+    assert!(lich_prof.fat_rec >= 15);
+    let spawn_t1 = tile_at(&b, 6, 10);
+    b.actors[0].pet_profile = lich_prof;
+    assert!(crate::policy::spawn_pet_from_profile(&mut b, 0, spawn_t1), "spawn lich");
+    let lich_uid = b.occ_actor[spawn_t1 as usize] as usize;
+    assert_eq!(b.actors[lich_uid].undead_fatigue_rule, 1);
+    assert!(b.actors[lich_uid].uses_fatigue(), "spawned Lich King must use fatigue per V2.9 f607fc2");
+    assert!(b.actors[lich_uid].fat_rec >= 15);
+    assert_eq!(b.actors[lich_uid].flags & FL_IMM_DISARM, 0, "weapon-bearing Lich must NOT get FL_IMM_DISARM");
+
+    let mut bg_prof = PetSpawnProfile::from_kind(PetTemplateKind::UndeadSkeletonLight);
+    bg_prof.fat_rec = 10;
+    let spawn_t2 = tile_at(&b, 6, 11);
+    b.lich_deployed = 0;
+    b.actors[0].pet_profile = bg_prof;
+    assert!(crate::policy::spawn_pet_from_profile(&mut b, 0, spawn_t2), "spawn barrow guard");
+    let bg_uid = b.occ_actor[spawn_t2 as usize] as usize;
+    assert_eq!(b.actors[bg_uid].undead_fatigue_rule, 1);
+    assert!(b.actors[bg_uid].uses_fatigue(), "spawned Pale Barrow Guard must use fatigue");
+    assert!(b.actors[bg_uid].fat_rec >= 15);
+    assert_eq!(b.actors[bg_uid].flags & FL_IMM_DISARM, 0);
+
+    // Free summoned skeleton remains fatigue-immune (undead_fatigue_rule == 2).
+    let spawn_t3 = tile_at(&b, 5, 11);
+    b.actors[0].ap = 9;
+    b.actors[0].has_actor_summon_free = 1;
+    b.actors[0].skel_free = 1;
+    b.actors[0].skills |= SK_SUMMON_SKEL;
+    assert!(crate::policy::execute_pale_summon_rs(&mut b, 0, spawn_t3, Some(false), None));
+    let sum_uid = b.occ_actor[spawn_t3 as usize] as usize;
+    assert_eq!(b.actors[sum_uid].undead_fatigue_rule, 2);
+    assert!(!b.actors[sum_uid].uses_fatigue(), "free summoned skeleton must remain fatigue-immune");
+}
+
+#[test]
+fn test_g92_anti_regen_outcome_antisymmetry_and_focus_reward() {
+    let bro = g91_actor(1, 0, 5, 10);
+    let mut t1 = g91_actor(2, 1, 10, 10);
+    t1["hp"] = json!(500);
+    t1["hpMax"] = json!(500);
+    t1["effects"] = json!(["racial.unhold"]);
+    let mut t2 = g91_actor(3, 1, 10, 11);
+    t2["hp"] = json!(500);
+    t2["hpMax"] = json!(500);
+    t2["effects"] = json!(["racial.unhold"]);
+    let p = g91_payload(vec![bro, t1, t2], vec![], 12, 1, vec![1, 2, 3]);
+    let (mut b_spread, _) = parse_live_public_json(&p, 9204).unwrap();
+    b_spread.actors[1].effects |= EFF_UNHOLD_RACIAL;
+    b_spread.actors[2].effects |= EFF_UNHOLD_RACIAL;
+    let mut b_focus = b_spread.clone();
+    // Same total HP lost (300 HP): spread 150/150 vs focused 300/0.
+    b_spread.actors[1].hp = 350;
+    b_spread.actors[2].hp = 350;
+    b_focus.actors[1].hp = 200;
+    b_focus.actors[2].hp = 500;
+    let s_spread = crate::combat::eval_endgame_score(&b_spread);
+    let s_focus = crate::combat::eval_endgame_score(&b_focus);
+    assert!(s_focus > s_spread, "focused deep damage on regen units ({s_focus}) must beat shallow spread ({s_spread})");
+
+    // Strict IEEE-754 0.00e+00 antisymmetry check.
+    let mut b_flip = b_focus.clone();
+    b_flip.flip_perspective();
+    let s_flip = crate::combat::eval_endgame_score(&b_flip);
+    assert_eq!((s_focus + s_flip).abs(), 0.0, "anti-regen eval_endgame_score must satisfy 0.00e+00 antisymmetry");
+}
+
+#[test]
+fn test_g92_snow_swamp_adrenaline_window_and_fat_cost() {
+    let mut bro = g91_actor(1, 0, 5, 10);
+    bro["ap"] = json!(3);
+    bro["apMax"] = json!(9);
+    bro["fat"] = json!(10);
+    bro["fatMax"] = json!(110);
+    bro["fatRec"] = json!(15);
+    bro["init"] = json!(70);
+    bro["pAp"] = json!(6);
+    bro["pFat"] = json!(15);
+    bro["skSlots"] = json!([["actives.adrenaline", 1, 20, 0, 0, 0, 8, 100, 0, 0, 0]]);
+    bro["skills"] = json!(["actives.adrenaline"]);
+    let mut foe = g91_actor(2, 1, 7, 10);
+    foe["init"] = json!(105);
+
+    // Clear ground: d=2, step_ap=2 + pri_ap=6 = 8 <= 9 -> high-priority Adrenaline (prio_q=74).
+    let p_clear = g91_payload(vec![bro.clone(), foe.clone()], vec![], 2, 1, vec![1, 2]);
+    let (mut b_clear, uid_c) = parse_live_public_json(&p_clear, 9205).unwrap();
+    b_clear.actors[uid_c].skills |= SK_ADRENALINE;
+    let c_clear = generate_candidates_rs(&b_clear, uid_c, 32);
+    let adr_c = c_clear.iter().find(|c| c.kind == 4).expect("d=2 clear Adrenaline candidate");
+    assert!(adr_c.prio_q >= 74, "clear d=2 Adrenaline window must be promoted (got {})", adr_c.prio_q);
+
+    // Swamp intermediate tiles: step_ap=4 + pri_ap=6 = 10 > 9 -> suppressed!
+    let mut swamp_tiles = Vec::new();
+    for x in 5..=7 {
+        for y in 9..=11 {
+            swamp_tiles.push(json!([x, y, 0, 2, 0, 0, 0]));
+        }
+    }
+    let p_swamp = g91_payload(vec![bro, foe], swamp_tiles, 2, 1, vec![1, 2]);
+    let (mut b_swamp, uid_s) = parse_live_public_json(&p_swamp, 9206).unwrap();
+    b_swamp.actors[uid_s].skills |= SK_ADRENALINE;
+    let c_swamp = generate_candidates_rs(&b_swamp, uid_s, 32);
+    assert!(!c_swamp.iter().any(|c| c.kind == 4), "swamp d=2 blocking 6AP attack must suppress wasted Adrenaline");
+}

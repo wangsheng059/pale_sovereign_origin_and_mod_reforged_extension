@@ -8,6 +8,14 @@ use super::compact::{
     write_pair_from_compact_strided, CompactBoardState,
 };
 use super::config::{compute_g_open_from_compact, effective_expected_afterstate_prior};
+use super::doctrine_router::{
+    compute_map_sym_flags_from_board_counts, pack_tac24_from_ent, route_doctrine_state,
+    route_regime_state, route_sym_from_counts, route_sym_state,
+};
+use super::g92_head::{
+    active_g92_head_has_value, clean_glob_16, clear_g92_head, load_g92_head_from_bytes,
+    swap_glob_16, swap_tac24, with_active_g92_head, G92Head, G92H_TAC_DIM,
+};
 use super::tree::{
     descend_puct_to_frontier, finish_popped_actor_turn, is_enemy_min_hvt_in_state,
     resolve_enemy_regime, sync_actor_rng, u_pve_from_nn_aux, value_to_bb_score, DescendResult,
@@ -1044,7 +1052,10 @@ pub fn generate_afterstate_records_ext(
                                     };
                                     local_recs.push(AfterstateNodeRecord {
                                         k: cands.len() as u8,
-                                        is_macro: 0,
+                                        is_macro: 2u8
+                                            + route_doctrine_state(&pub_b, 0) * 24
+                                            + route_regime_state(&pub_b, 0) * 6
+                                            + route_sym_state(&pub_b),
                                         eco_id,
                                         pre_state,
                                         post_states,
@@ -1823,7 +1834,10 @@ pub fn generate_afterstate_records_fast_g85(
 
                                     local_recs.push(AfterstateNodeRecord {
                                         k: k as u8,
-                                        is_macro: 0,
+                                        is_macro: 2u8
+                                            + route_doctrine_state(&pub_b, 0) * 24
+                                            + route_regime_state(&pub_b, 0) * 6
+                                            + route_sym_state(&pub_b),
                                         eco_id,
                                         pre_state,
                                         post_states,
@@ -1975,24 +1989,22 @@ pub fn generate_afterstate_records_fast_g85(
                                             &[]
                                         };
                                         let prior_logits: Vec<f32> = if d_m > 0 {
-                                            let mut scored = None;
-                                            if let Some(cell) = active_head_cell().get() {
-                                                if let Ok(guard) = cell.lock() {
-                                                    if let Some(head) = guard.as_ref() {
-                                                        let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb[(1 + ci) * d_m..(2 + ci) * d_m]).collect();
-                                                        scored = Some(head.score_candidates_set_phase(
-                                                            &emb[..d_m],
-                                                            &h_post_slices,
-                                                            &cand_feats_full[..k * F_CAND],
-                                                            vr[0].tanh(),
-                                                            &v_posts,
-                                                            aux_posts,
-                                                            g_open,
-                                                        ));
-                                                    }
-                                                }
-                                            }
-                                            scored.unwrap_or_else(|| v_posts.clone())
+                                            let doc_id = route_doctrine_state(pub_m, 0);
+                                            let reg_id = route_regime_state(pub_m, 0);
+                                            let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb[(1 + ci) * d_m..(2 + ci) * d_m]).collect();
+                                            score_with_active_afterstate_head(
+                                                doc_id,
+                                                reg_id,
+                                                &all_cbs[..=k],
+                                                &emb[..d_m],
+                                                &h_post_slices,
+                                                &cand_feats_full[..k * F_CAND],
+                                                vr[0].tanh(),
+                                                &v_posts,
+                                                aux_posts,
+                                                g_open,
+                                            )
+                                            .unwrap_or_else(|_| v_posts.clone())
                                         } else {
                                             v_posts.clone()
                                         };
@@ -2224,10 +2236,138 @@ fn active_head_cell() -> &'static OnceLock<Mutex<Option<AfterstateHead>>> {
 #[inline]
 pub fn has_afterstate_scorer() -> bool {
     ort_eval::has_afterstate_model()
-        && active_head_cell()
-            .get()
-            .and_then(|m| m.lock().ok().map(|g| g.is_some()))
-            .unwrap_or(false)
+        && (active_g92_head_has_value()
+            || active_head_cell()
+                .get()
+                .and_then(|m| m.lock().ok().map(|g| g.is_some()))
+                .unwrap_or(false))
+}
+
+fn clear_legacy_afterstate_head(alt_slot: bool) {
+    let cell = if alt_slot {
+        &AFTERSTATE_HEAD_ALT
+    } else {
+        &AFTERSTATE_HEAD
+    };
+    if let Some(m) = cell.get() {
+        if let Ok(mut g) = m.lock() {
+            *g = None;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn score_with_active_afterstate_head(
+    doc_id: u8,
+    reg_id: u8,
+    boards_0_to_k: &[CompactBoardState],
+    h_pre: &[f32],
+    h_post_slices: &[&[f32]],
+    cand_feats: &[f32],
+    v_pre_1b: f32,
+    v_posts: &[f32],
+    aux_posts: &[f32],
+    g_open: f32,
+) -> Result<Vec<f32>, String> {
+    let k = h_post_slices.len();
+    if let Some(logits) = with_active_g92_head(|g92| {
+        if g92.policy_alpha(doc_id, reg_id) == 0.0 {
+            return g92.anchor.score_candidates_set_phase(
+                h_pre,
+                h_post_slices,
+                cand_feats,
+                v_pre_1b,
+                v_posts,
+                aux_posts,
+                g_open,
+            );
+        }
+        let tac_pre = pack_tac24_from_ent(
+            &boards_0_to_k[0].ent,
+            boards_0_to_k[0].n_ent as usize,
+            F_ENT,
+            &boards_0_to_k[0].glob,
+        );
+        let tac_posts: Vec<[f32; G92H_TAC_DIM]> = (0..k)
+            .map(|ci| {
+                let cb = &boards_0_to_k[1 + ci];
+                pack_tac24_from_ent(&cb.ent, cb.n_ent as usize, F_ENT, &cb.glob)
+            })
+            .collect();
+        let mut anc_scores = vec![0.0f32; k];
+        let mut out_scores = vec![0.0f32; k];
+        g92.score_policy_expert(
+            doc_id,
+            reg_id,
+            g_open,
+            h_pre,
+            h_post_slices,
+            &tac_pre,
+            &tac_posts,
+            cand_feats,
+            v_pre_1b,
+            v_posts,
+            aux_posts,
+            &mut anc_scores,
+            &mut out_scores,
+        );
+        out_scores
+    }) {
+        return Ok(logits);
+    }
+    let cell = active_head_cell().get().ok_or_else(|| "afterstate head not loaded".to_string())?;
+    let guard = cell.lock().map_err(|_| "head lock poisoned")?;
+    let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
+    Ok(head.score_candidates_set_phase(h_pre, h_post_slices, cand_feats, v_pre_1b, v_posts, aux_posts, g_open))
+}
+
+fn route_compact_board_sym(cb: &CompactBoardState) -> u8 {
+    let ne = cb.n_ent as usize;
+    let mut n0 = 0u32;
+    let mut n1 = 0u32;
+    let mut n_ter = 0u32;
+    let mut n_fort = 0u32;
+    let mut n_bad = 0u32;
+    let mut has_undead = false;
+    let mut has_nonhuman = false;
+    for i in 0..ne {
+        let off = i * F_ENT;
+        if off + 37 >= cb.ent.len() {
+            break;
+        }
+        let s0 = cb.ent[off + 1] > 0.5;
+        let s1 = cb.ent[off + 2] > 0.5;
+        let ter = cb.ent[off + 37] > 0.5;
+        if s0 {
+            n0 += 1;
+        }
+        if s1 {
+            n1 += 1;
+        }
+        if (s0 || s1) && cb.ent[off + 17] > 0.5 {
+            has_undead = true;
+            has_nonhuman = true;
+        }
+        if ter {
+            n_ter += 1;
+            if cb.ent[off + 29] >= 0.70 {
+                n_fort += 1;
+            }
+            if cb.ent[off + 32] > 0.5 {
+                n_bad += 1;
+            }
+        }
+    }
+    let flags = compute_map_sym_flags_from_board_counts(
+        n_fort >= 16,
+        n_fort,
+        n_bad,
+        n_ter,
+        false,
+        has_undead,
+        has_nonhuman,
+    );
+    route_sym_from_counts(flags, n0, n1)
 }
 
 fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), String> {
@@ -2312,16 +2452,28 @@ fn parse_afterstate_head_file(path: &str) -> Result<(AfterstateHead, String), St
     Ok((head, msg))
 }
 
-/// Load `gen79_afterstate_head.bin` (magic `0x47373949` = "G79I").
+/// Load `gen79_afterstate_head.bin` (magic `0x47373949`), `G87H/G88H/G90H`, or `G92H` (`0x47393248`).
 pub fn load_afterstate_head_file(path: &str) -> Result<String, String> {
+    let raw = std::fs::read(path).map_err(|e| format!("read head {path}: {e}"))?;
+    if G92Head::is_g92h_bytes(&raw) {
+        clear_legacy_afterstate_head(false);
+        return load_g92_head_from_bytes(&raw, false);
+    }
+    clear_g92_head(false);
     let (head, msg) = parse_afterstate_head_file(path)?;
     let cell = AFTERSTATE_HEAD.get_or_init(|| Mutex::new(None));
     *cell.lock().map_err(|_| "head lock poisoned")? = Some(head);
     Ok(msg)
 }
 
-/// Load secondary `afterstate_head.bin` into slot 1 for single-GPU-process Head-to-Head Fair Mirror.
+/// Load secondary `afterstate_head.bin` or `G92H` into slot 1 for single-GPU-process Head-to-Head Fair Mirror.
 pub fn load_afterstate_head_alt_file(path: &str) -> Result<String, String> {
+    let raw = std::fs::read(path).map_err(|e| format!("read head {path}: {e}"))?;
+    if G92Head::is_g92h_bytes(&raw) {
+        clear_legacy_afterstate_head(true);
+        return load_g92_head_from_bytes(&raw, true);
+    }
+    clear_g92_head(true);
     let (head, msg) = parse_afterstate_head_file(path)?;
     let cell = AFTERSTATE_HEAD_ALT.get_or_init(|| Mutex::new(None));
     *cell.lock().map_err(|_| "head_alt lock poisoned")? = Some(head);
@@ -2642,10 +2794,20 @@ pub fn eval_afterstate_values_and_aux_1b(
 /// Evaluate exact perspective-antisymmetric board values `V(s) = tanh(0.5 * (v_raw(s) - v_raw(swap(s))))`
 /// via the single-track `1B` ONNX model in `2B <= 128` chunks -> guarantees `|V(s) + V(swap(s))| == 0.00e+00`!
 pub fn eval_afterstate_antisym_values(states: &[CompactBoardState], n_max: usize) -> Result<Vec<f32>, String> {
+    eval_afterstate_antisym_values_with_sym(states, None, n_max)
+}
+
+/// Same as `eval_afterstate_antisym_values`, applying `G92H-SymVal` symmetric residual experts when active.
+pub fn eval_afterstate_antisym_values_with_sym(
+    states: &[CompactBoardState],
+    sym_ids: Option<&[u8]>,
+    n_max: usize,
+) -> Result<Vec<f32>, String> {
     let tot = states.len();
     if tot == 0 {
         return Ok(Vec::new());
     }
+    let use_g92_sym = with_active_g92_head(|g92| g92.any_sym_alpha_nonzero()).unwrap_or(false);
     let n_max = n_max.clamp(1, MAX_NN_ENTITIES);
     let mut out = Vec::with_capacity(tot);
     let mut pos = 0usize;
@@ -2666,9 +2828,38 @@ pub fn eval_afterstate_antisym_values(states: &[CompactBoardState], n_max: usize
         glob_both.extend_from_slice(&glob_pos);
         glob_both.extend_from_slice(&glob_neg);
 
-        let (_, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_both, &pair_both, &glob_both, 2 * c, n_max)?;
-        for i in 0..c {
-            out.push((0.5f32 * (v_raw[i] - v_raw[c + i])).tanh());
+        let (emb_both, v_raw, _) = ort_eval::eval_afterstate_batch(&ent_both, &pair_both, &glob_both, 2 * c, n_max)?;
+        if use_g92_sym {
+            let d_model = emb_both.len() / (2 * c).max(1);
+            let sym_vals = with_active_g92_head(|g92| {
+                let mut vs = Vec::with_capacity(c);
+                for i in 0..c {
+                    let s_id = sym_ids
+                        .and_then(|s| s.get(pos + i).copied())
+                        .unwrap_or_else(|| route_compact_board_sym(&chunk[i]));
+                    let h_pos = &emb_both[i * d_model..(i + 1) * d_model];
+                    let h_neg = &emb_both[(c + i) * d_model..(c + i + 1) * d_model];
+                    let tac_pos = pack_tac24_from_ent(&chunk[i].ent, chunk[i].n_ent as usize, F_ENT, &chunk[i].glob);
+                    let tac_neg = swap_tac24(&tac_pos);
+                    let glob_p = clean_glob_16(&chunk[i].glob);
+                    let glob_n = swap_glob_16(&glob_p);
+                    vs.push(g92.eval_antisym_value(
+                        s_id, v_raw[i], h_pos, &tac_pos, &glob_p, v_raw[c + i], h_neg, &tac_neg, &glob_n,
+                    ));
+                }
+                vs
+            });
+            if let Some(vs) = sym_vals {
+                out.extend(vs);
+            } else {
+                for i in 0..c {
+                    out.push((0.5f32 * (v_raw[i] - v_raw[c + i])).tanh());
+                }
+            }
+        } else {
+            for i in 0..c {
+                out.push((0.5f32 * (v_raw[i] - v_raw[c + i])).tanh());
+            }
         }
         pos = end;
     }
@@ -2747,8 +2938,18 @@ pub fn eval_afterstate_single_node_with_view(
     };
     let d_model = emb_flat.len() / bsz_eval.max(1);
     let v_pre_1b = v_raw.first().copied().unwrap_or(0.0).tanh();
+    let sym_id_root = route_sym_state(base_ref);
     let v_pre_anti = if has_pre_swap && v_raw.len() > bsz {
-        (0.5f32 * (v_raw[0] - v_raw[bsz])).tanh()
+        with_active_g92_head(|g92| {
+            let h_pos = &emb_flat[0..d_model];
+            let h_neg = &emb_flat[bsz * d_model..(bsz + 1) * d_model];
+            let tac_pos = pack_tac24_from_ent(&boards[0].ent, boards[0].n_ent as usize, F_ENT, &boards[0].glob);
+            let tac_neg = swap_tac24(&tac_pos);
+            let glob_p = clean_glob_16(&boards[0].glob);
+            let glob_n = swap_glob_16(&glob_p);
+            g92.eval_antisym_value(sym_id_root, v_raw[0], h_pos, &tac_pos, &glob_p, v_raw[bsz], h_neg, &tac_neg, &glob_n)
+        })
+        .unwrap_or_else(|| (0.5f32 * (v_raw[0] - v_raw[bsz])).tanh())
     } else {
         v_pre_1b
     };
@@ -2764,13 +2965,14 @@ pub fn eval_afterstate_single_node_with_view(
         vec![0.0; k * aux_dim]
     };
 
-    let cell = active_head_cell().get().ok_or_else(|| "afterstate head not loaded".to_string())?;
-    let guard = cell.lock().map_err(|_| "head lock poisoned")?;
-    let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
     let h_pre = &emb_flat[0..d_model];
     let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb_flat[(1 + ci) * d_model..(2 + ci) * d_model]).collect();
     let g_open = compute_g_open_from_compact(&boards[0].ent, boards[0].n_ent as usize, &boards[0].glob);
-    let logits = head.score_candidates_set_phase(h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts, g_open);
+    let doc_id = route_doctrine_state(base_ref, 0);
+    let reg_id = route_regime_state(base_ref, 0);
+    let logits = score_with_active_afterstate_head(
+        doc_id, reg_id, &boards[..=k], h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts, g_open,
+    )?;
 
     let temp = temperature.max(0.25);
     let mut mx = f32::NEG_INFINITY;
@@ -2842,8 +3044,18 @@ pub fn eval_afterstate_single_node_with_public(
     };
     let d_model = emb_flat.len() / bsz_eval.max(1);
     let v_pre_1b = v_raw.first().copied().unwrap_or(0.0).tanh();
+    let sym_id_root = route_sym_state(pub_s);
     let v_pre_anti = if has_pre_swap && v_raw.len() > bsz {
-        (0.5f32 * (v_raw[0] - v_raw[bsz])).tanh()
+        with_active_g92_head(|g92| {
+            let h_pos = &emb_flat[0..d_model];
+            let h_neg = &emb_flat[bsz * d_model..(bsz + 1) * d_model];
+            let tac_pos = pack_tac24_from_ent(&boards[0].ent, boards[0].n_ent as usize, F_ENT, &boards[0].glob);
+            let tac_neg = swap_tac24(&tac_pos);
+            let glob_p = clean_glob_16(&boards[0].glob);
+            let glob_n = swap_glob_16(&glob_p);
+            g92.eval_antisym_value(sym_id_root, v_raw[0], h_pos, &tac_pos, &glob_p, v_raw[bsz], h_neg, &tac_neg, &glob_n)
+        })
+        .unwrap_or_else(|| (0.5f32 * (v_raw[0] - v_raw[bsz])).tanh())
     } else {
         v_pre_1b
     };
@@ -2859,13 +3071,14 @@ pub fn eval_afterstate_single_node_with_public(
         vec![0.0; k * aux_dim]
     };
 
-    let cell = active_head_cell().get().ok_or_else(|| "afterstate head not loaded".to_string())?;
-    let guard = cell.lock().map_err(|_| "head lock poisoned")?;
-    let head = guard.as_ref().ok_or_else(|| "afterstate head is None".to_string())?;
     let h_pre = &emb_flat[0..d_model];
     let h_post_slices: Vec<&[f32]> = (0..k).map(|ci| &emb_flat[(1 + ci) * d_model..(2 + ci) * d_model]).collect();
     let g_open = compute_g_open_from_compact(&boards[0].ent, boards[0].n_ent as usize, &boards[0].glob);
-    let logits = head.score_candidates_set_phase(h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts, g_open);
+    let doc_id = route_doctrine_state(pub_s, 0);
+    let reg_id = route_regime_state(pub_s, 0);
+    let logits = score_with_active_afterstate_head(
+        doc_id, reg_id, &boards[..=k], h_pre, &h_post_slices, &cand_feats[..k * F_CAND], v_pre_1b, &v_posts, &aux_posts, g_open,
+    )?;
 
     let temp = temperature.max(0.25);
     let mut mx = f32::NEG_INFINITY;
@@ -2891,7 +3104,7 @@ pub(super) fn batch_eval_afterstate_priors_ort(
         return Some(Vec::new());
     }
     let use_exp_afterstate = effective_expected_afterstate_prior();
-    let per_req: Vec<(Vec<CompactBoardState>, Vec<f32>, usize)> = reqs
+    let per_req: Vec<(Vec<CompactBoardState>, Vec<f32>, usize, u8, u8)> = reqs
         .par_iter()
         .map(|&(st, uid, cands, is_min)| {
             let k = cands.len().min(MAX_NN_CANDS);
@@ -2903,6 +3116,8 @@ pub(super) fn batch_eval_afterstate_priors_ort(
                 None
             };
             let sref = st_use.as_ref().unwrap_or(st);
+            let doc_id = route_doctrine_state(sref, 0);
+            let reg_id = route_regime_state(sref, 0);
             let view = PublicBoardView::from_state(sref);
             let (_, cand_feats, _) = extract_public_cands_meta_view(&view, uid, Some(&cands[..k]), false);
             let det_seed = ((sref.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
@@ -2915,18 +3130,18 @@ pub(super) fn batch_eval_afterstate_priors_ort(
                 let sp = compute_afterstate_rs(base_ref, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
                 boards.push(extract_compact_board_cached(&sp, Some(&pre_los_cache)).0);
             }
-            (boards, cand_feats[..k * F_CAND].to_vec(), k)
+            (boards, cand_feats[..k * F_CAND].to_vec(), k, doc_id, reg_id)
         })
         .collect();
 
     // Zero-copy ownership move into `all_boards` (no `extend_from_slice` heap Vec deep-cloning!)
     let mut all_boards: Vec<CompactBoardState> = Vec::with_capacity(n_req * 8);
     let mut cand_feats_vec: Vec<Vec<f32>> = Vec::with_capacity(n_req);
-    let mut offsets: Vec<(usize, usize)> = Vec::with_capacity(n_req);
-    for (boards, cf, k) in per_req {
+    let mut offsets: Vec<(usize, usize, u8, u8)> = Vec::with_capacity(n_req);
+    for (boards, cf, k, doc_id, reg_id) in per_req {
         let start = all_boards.len();
         all_boards.extend(boards);
-        offsets.push((start, k));
+        offsets.push((start, k, doc_id, reg_id));
         cand_feats_vec.push(cf);
     }
     let tot_b = all_boards.len();
@@ -2961,12 +3176,9 @@ pub(super) fn batch_eval_afterstate_priors_ort(
         pos = end;
     }
 
-    let cell = active_head_cell().get()?;
-    let guard = cell.lock().ok()?;
-    let head = guard.as_ref()?;
     let temp = 1.25f32;
     let mut out = Vec::with_capacity(n_req);
-    for (ri, &(start, k)) in offsets.iter().enumerate() {
+    for (ri, &(start, k, doc_id, reg_id)) in offsets.iter().enumerate() {
         let h_pre = &emb_all[start * d_model..(start + 1) * d_model];
         let v_pre = val_all[start];
         let cf_all = &cand_feats_vec[ri];
@@ -2976,7 +3188,9 @@ pub(super) fn batch_eval_afterstate_priors_ort(
         let v_posts = &val_all[start + 1..start + 1 + k];
         let ax_posts = &aux_all[(start + 1) * aux_dim..(start + 1 + k) * aux_dim];
         let g_open = compute_g_open_from_compact(&all_boards[start].ent, all_boards[start].n_ent as usize, &all_boards[start].glob);
-        let logits = head.score_candidates_set_phase(h_pre, &h_post_slices, cf_all, v_pre, v_posts, ax_posts, g_open);
+        let logits = score_with_active_afterstate_head(
+            doc_id, reg_id, &all_boards[start..start + 1 + k], h_pre, &h_post_slices, cf_all, v_pre, v_posts, ax_posts, g_open,
+        ).ok()?;
         let mut mx = f32::NEG_INFINITY;
         for &l in &logits { if l / temp > mx { mx = l / temp; } }
         let mut probs = Vec::with_capacity(k);

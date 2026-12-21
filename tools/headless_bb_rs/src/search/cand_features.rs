@@ -462,6 +462,8 @@ fn cand_skill_fat_cost_est(root_a: &FlatActor, c: CandidateAction) -> i16 {
         };
     }
     match c.kind {
+        3 => root_a.slot_ap_fat(SSID_INDOMITABLE, 5, 25).1,
+        4 => root_a.slot_ap_fat(SSID_ADRENALINE, 1, 20).1,
         5 | 47 => root_a.slot_ap_fat(SSID_SHIELDWALL, 4, 20).1,
         14 => root_a.slot_ap_fat(SSID_ROTATION, 3, 25).1,
         19 => root_a.slot_ap_fat(SSID_FOOTWORK, 3, 20).1,

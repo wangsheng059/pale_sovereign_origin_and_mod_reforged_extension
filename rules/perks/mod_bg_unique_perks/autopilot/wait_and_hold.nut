@@ -60,7 +60,23 @@ foreach (_k, _v in {
                 // Avoid stepping into ZoC for 2-tile weapons.
                 if (maxRange >= 2 && dest.getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0)
                     continue;
-                if (!skill.isUsableOn(ft, dest))
+                // Pre-move check must NOT rely on target.IsVisibleForEntity (baked at old myTile inside vanilla isUsableOn).
+                local whLegal = true;
+                try {
+                    local whMaxLvl = 4;
+                    try { whMaxLvl = skill.m.MaxLevelDifference; } catch (eWML) {}
+                    local whVisNeed = true;
+                    try { whVisNeed = skill.m.IsVisibleTileNeeded; } catch (eWVN) {}
+                    if (::Math.abs(dest.Level - ft.Level) > whMaxLvl
+                        || !skill.onVerifyTarget(dest, ft)
+                        || (whVisNeed && !dest.hasLineOfSightTo(ft, _actor.getCurrentProperties().getVision())))
+                    {
+                        whLegal = false;
+                    }
+                } catch (eWHL) {
+                    whLegal = skill.isUsableOn(ft, dest);
+                }
+                if (!whLegal)
                     continue;
                 if (!navigator.findPath(myTile, dest, settings, 0))
                     continue;

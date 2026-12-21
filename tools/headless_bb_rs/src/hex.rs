@@ -7,7 +7,7 @@ use crate::state::{
     PERK2_PHALANX, PERK_SHIELD_SERGEANT,
 };
 
-/// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (matches `hex_numba.py:has_line_of_sight`).
+/// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (symmetric, with 3D cliff overhang slope occlusion).
 #[inline]
 pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
     if t1 < 0 || t2 < 0 {
@@ -20,18 +20,20 @@ pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
     if d <= 1 {
         return true;
     }
-    let x0 = map.pos_x[t1 as usize] as i32;
-    let y0 = map.pos_y[t1 as usize] as i32;
-    let x1 = map.pos_x[t2 as usize] as i32;
-    let y1 = map.pos_y[t2 as usize] as i32;
+    // Canonicalize endpoint order so tie-break rounding is strictly symmetric: has_los(a, b) == has_los(b, a).
+    let (ta, tb) = if t1 <= t2 { (t1, t2) } else { (t2, t1) };
+    let x0 = map.pos_x[ta as usize] as i32;
+    let y0 = map.pos_y[ta as usize] as i32;
+    let x1 = map.pos_x[tb as usize] as i32;
+    let y1 = map.pos_y[tb as usize] as i32;
     let q0 = x0 as f32;
     let r0 = (y0 - ((x0 - (x0 & 1)) / 2)) as f32;
     let s0 = -q0 - r0;
     let q1 = x1 as f32;
     let r1 = (y1 - ((x1 - (x1 & 1)) / 2)) as f32;
     let s1 = -q1 - r1;
-    let l0 = map.levels[t1 as usize];
-    let l1 = map.levels[t2 as usize];
+    let l0 = map.levels[ta as usize];
+    let l1 = map.levels[tb as usize];
     let max_end_lvl = l0.max(l1);
     let w = map.width as i32;
     let h = map.height as i32;
@@ -55,11 +57,17 @@ pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {
         let ix = rq as i32;
         let iy = (rr as i32) + ((ix - (ix & 1)) / 2);
         if ix >= 0 && iy >= 0 && ix < w && iy < h {
-            let idx = find_tile_approx(map, ix as i16, iy as i16, t1, t2);
-            if idx >= 0 && idx != t1 && idx != t2 {
+            let idx = find_tile_approx(map, ix as i16, iy as i16, ta, tb);
+            if idx >= 0 && idx != ta && idx != tb {
                 let iu = idx as usize;
                 let ml = map.levels[iu];
                 if ml > max_end_lvl || (map.blocks_los[iu] != 0 && ml >= max_end_lvl) {
+                    return false;
+                }
+                // 3D cliff overhang slope occlusion (e.g. (7,13,L1)->(12,14,L3) past (8,14,L2)).
+                let ray_eye = (l0 as f32) + 0.5 + ((l1 as f32) - (l0 as f32)) * t;
+                let obs_top = (ml as f32) + if map.blocks_los[iu] != 0 { 1.0 } else { 0.0 };
+                if obs_top > ray_eye + 1e-4 {
                     return false;
                 }
             }

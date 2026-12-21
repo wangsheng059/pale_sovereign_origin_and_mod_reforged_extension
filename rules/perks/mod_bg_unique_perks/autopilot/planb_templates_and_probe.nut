@@ -424,6 +424,12 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                                 pFlags2 = pFlags2 | 4; // PFLAG2_JADE_SHELL (Tier-2 Immortal Jade Shell cheat-death)
                         }
                         local shortName = ptL.find("bgp_pet_") == 0 ? ptL.slice(8) : ptL;
+                        // V2.9 (f607fc2): Barrow Guard (`skeleton_light`), Medium Skeleton (`skeleton_medium`) and Lich King coffins use fatigue with rec >= 15.
+                        if (PS.isLich(acc) || shortName == "skeleton_light" || shortName == "skeleton_medium")
+                        {
+                            pFlags2 = pFlags2 | 8; // PFLAG2_USES_FATIGUE
+                            if (fatRec < 15) fatRec = 15;
+                        }
                         if (shortName in PS.EliteRaisedKinds)
                             pFlags = pFlags | 2048; // FEARSOME (Terrifying Visage)
                     }
@@ -561,6 +567,8 @@ F.serializeEquippedPetStats <- function( _u, _uSk, _cp )
                 if ("FatigueRecoveryRate" in attrs && attrs.FatigueRecoveryRate.tointeger() > 0)
                     fatRec = attrs.FatigueRecoveryRate.tointeger();
             } catch (eFR) {}
+            if ((pFlags2 & 8) != 0 && fatRec < 15)
+                fatRec = 15;
             hp = ::Math.max(1, ::Math.floor((100.0 - wounds) / 100.0 * hpMax).tointeger());
         }
         else

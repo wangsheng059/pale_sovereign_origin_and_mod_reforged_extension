@@ -1097,6 +1097,8 @@ pub const PFLAG_NECRO_REGEN: u32 = 1 << 30;
 pub const PFLAG2_TROLL_REGEN10: u32 = 1 << 0;
 pub const PFLAG2_SCHRAT_RANGED75: u32 = 1 << 1;
 pub const PFLAG2_JADE_SHELL: u32 = 1 << 2;
+// Gen 92 Step 0.2 (V2.9 f607fc2): Un-deployed Pale coffin Barrow Guard / Medium Skeleton / Lich King use fatigue (rec >= 15).
+pub const PFLAG2_USES_FATIGUE: u32 = 1 << 3;
 
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -1585,9 +1587,11 @@ impl PetSpawnProfile {
             }
             PetTemplateKind::UndeadLichGuard => {
                 p.hp = 175; p.hp_max = 175; p.body_arm = 260; p.head_arm = 240; p.ap_max = 9; p.fat_max = 140;
+                p.fat_rec = 15;
                 p.msk = 80; p.mdef = 20; p.rdef = 18; p.init = 90; p.brav = 99; p.dmg_min = 45; p.dmg_max = 65;
                 p.pri_ap = 4; p.pri_fat = 10; p.sh_mdef = 20;
                 p.pflags = PFLAG_UNDEAD | PFLAG_SKELETON | PFLAG_LICH | PFLAG_BATTLE_FORGED | PFLAG_UNDERDOG | PFLAG_SHIELD_EXP | PFLAG_NECRO_MINION;
+                p.pflags2 |= PFLAG2_USES_FATIGUE;
             }
             PetTemplateKind::UndeadWardog => {
                 p.hp = 50; p.hp_max = 50; p.ap_max = 12; p.fat_max = 130; p.fat_rec = 15;
@@ -1621,6 +1625,18 @@ impl PetSpawnProfile {
             }
             if (owner.perks2 & PERK2_NECRO_REGEN) != 0 {
                 p.pflags |= PFLAG_NECRO_REGEN;
+            }
+            if matches!(
+                kind,
+                PetTemplateKind::UndeadLichGuard
+                    | PetTemplateKind::UndeadSkeletonLight
+                    | PetTemplateKind::UndeadSkeletonMedium
+            ) && (owner.is_pale_chief()
+                || owner.is_pale_necro_handler()
+                || (owner.effects2 & EFF2_PALE_UD) != 0)
+            {
+                p.pflags2 |= PFLAG2_USES_FATIGUE;
+                p.fat_rec = p.fat_rec.max(15);
             }
         }
         p

@@ -2168,7 +2168,12 @@ pub(super) fn add_movement_actions(
                     let df = b.map.tile_dist(t, fe.tile);
                     let dl = (t_lvl - b.map.levels[fe.tile as usize]) as i32;
                     let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-                    if df >= pri.min_r && df <= max_r_eff && (pri.is_ranged || dl.abs() <= 1) && has_los(&b.map, t, fe.tile) {
+                    if df >= pri.min_r
+                        && df <= max_r_eff
+                        && (if pri.is_ranged { dl.abs() <= 4 } else { dl.abs() <= 1 })
+                        && has_los(&b.map, t, fe.tile)
+                        && (!pri.is_ranged || b.is_root_step_ranged_los_ok(uid, t, fi))
+                    {
                         // Safe Row-2 anchor lock: once a ranged shooter is already in safe Row-2 (`cur_adj_eng_ally`, 0 pin threat)
                         // with an unobstructed shot on `fi`, never step backward off Row-2 or to longer range on flat/lower ground
                         // to shoot that same target (which wastes 2 AP, drops Steady Brace +10% armor ignore, and risks Row-3 oscillation).

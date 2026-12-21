@@ -6,6 +6,8 @@ mod board_features;
 mod cand_features;
 mod compact;
 mod config;
+mod doctrine_router;
+mod g92_head;
 mod tree;
 
 pub use afterstate::*;
@@ -13,6 +15,8 @@ pub use board_features::*;
 pub use cand_features::*;
 pub use compact::*;
 pub use config::*;
+pub use doctrine_router::*;
+pub use g92_head::*;
 pub use tree::*;
 
 #[cfg(test)]

@@ -518,6 +518,17 @@ def slice_ds(ds: dict[str, np.ndarray], idx: np.ndarray) -> dict[str, torch.Tens
     return out
 
 
+def filter_ds(ds: dict[str, np.ndarray], keep_mask: np.ndarray) -> dict[str, np.ndarray]:
+    """Return a copy of an EBCD dict filtered along the sample axis by a boolean mask."""
+    out: dict[str, np.ndarray] = {}
+    for k, v in ds.items():
+        if isinstance(v, np.ndarray):
+            out[k] = v[keep_mask].copy()
+        else:
+            out[k] = v
+    return out
+
+
 def make_v5_eval_batch_from_v6(batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
     """Slice exact 64-dim EBC5 feature tensor `[0:21] + [24:67]` from 76-dim EBCD v5 batch (bit-exact!)."""
     f76 = batch["feats"]
@@ -1909,6 +1920,9 @@ def main() -> None:
     ap.add_argument("--v3-anchor", type=float, default=0.0, help="L2 anchor lambda toward warm-started v3 weights during fine-tuning")
     ap.add_argument("--compare-v3-bin", default="", help="Optional frozen enemy_bc_v4.5.bin to evaluate on the exact same holdout")
     ap.add_argument("--compare-v5-bin", default="", help="Optional frozen enemy_bc_v5.bin to evaluate on the exact same holdout")
+    ap.add_argument("--exclude-fam10", action="store_true", help="Exclude fam==10 (PaleCrusaders) rows from training live_ds and report non-fam10 holdout metrics")
+    ap.add_argument("--freeze-fam10-from", default="", help="Optional EBC6 .bin path to copy experts[40:44] (all 12 tensors/buffers) verbatim before export")
+    ap.add_argument("--skip-1layer", action="store_true", help="Skip 1-layer baseline training in ebc6_lora_moe mode")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -1919,14 +1933,30 @@ def main() -> None:
     if args.arch == "ebc6_lora_moe":
         assert args.holdout_ebcd, "--holdout-ebcd is required for --arch ebc6_lora_moe"
         assert live_ds["version"] == 5 and live_ds["feat_dim"] == FEAT_DIM_V6, f"Expected EBCD v5 (76d), got v{live_ds['version']}"
+        orig_train_samples = int(len(live_ds["label"]))
+        excluded_fam10_samples = 0
+        if args.exclude_fam10:
+            keep_tr = live_ds["fam"] != 10
+            excluded_fam10_samples = int((~keep_tr).sum())
+            live_ds = filter_ds(live_ds, keep_tr)
+            assert len(live_ds["label"]) > 0, "--exclude-fam10 left zero training samples"
+        tr_bids_cnt = len(set(int(x) for x in live_ds["bid_hash"].tolist()))
+
+        freeze_path = pathlib.Path(args.freeze_fam10_from) if args.freeze_fam10_from else None
+        if freeze_path is not None:
+            assert freeze_path.exists(), f"--freeze-fam10-from file not found: {freeze_path}"
+
         ho_ds = load_ebcd(pathlib.Path(args.holdout_ebcd))
         assert ho_ds["version"] == 5 and ho_ds["feat_dim"] == FEAT_DIM_V6
         live_ho = slice_ds(ho_ds, np.arange(len(ho_ds["label"])))
+        ho_non_c_idx = np.nonzero(ho_ds["fam"] != 10)[0]
+        live_ho_non_c = slice_ds(ho_ds, ho_non_c_idx) if ho_non_c_idx.size > 0 else None
         ho_bids = set(int(x) for x in ho_ds["bid_hash"].tolist())
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         print(
-            f"[EBC6 5-Fold LoRA Soup] device={device} | full_train={len(live_ds['label'])} (95 bids, 100% used) | "
-            f"blind_holdout={len(ho_ds['label'])} ({len(ho_bids)} bids, ZERO contact)",
+            f"[EBC6 5-Fold LoRA Soup] device={device} | full_train={len(live_ds['label'])} "
+            f"(orig={orig_train_samples}, excl_fam10={excluded_fam10_samples}, {tr_bids_cnt} bids) | "
+            f"blind_holdout={len(ho_ds['label'])} (non_fam10={int(ho_non_c_idx.size)}, {len(ho_bids)} bids, ZERO contact)",
             flush=True,
         )
 
@@ -1935,20 +1965,69 @@ def main() -> None:
         dense_2l, meta_2l = _train_ebc6_kfold_soup(
             True, live_ds, lr=args.lr, seed=args.seed, label_str="EBC6-2L", device=device,
         )
+        freeze_fam10_verified = False
+        if freeze_path is not None:
+            src_v6 = DenseEbc6Model.from_bin(freeze_path)
+            src_v6_bytes = freeze_path.read_bytes()
+            sl_f10 = slice(10 * NUM_ROLES_V6, 11 * NUM_ROLES_V6)  # experts[40:44]
+            with torch.no_grad():
+                dense_2l.w1[sl_f10].copy_(src_v6.w1[sl_f10])
+                dense_2l.b1[sl_f10].copy_(src_v6.b1[sl_f10])
+                dense_2l.w2[sl_f10].copy_(src_v6.w2[sl_f10])
+                dense_2l.b2[sl_f10].copy_(src_v6.b2[sl_f10])
+                dense_2l.w3[sl_f10].copy_(src_v6.w3[sl_f10])
+                dense_2l.b3[sl_f10].copy_(src_v6.b3[sl_f10])
+                dense_2l.act_bias[sl_f10].copy_(src_v6.act_bias[sl_f10])
+                dense_2l.sub_bias[sl_f10].copy_(src_v6.sub_bias[sl_f10])
+                dense_2l.temp_pve[sl_f10].copy_(src_v6.temp_pve[sl_f10])
+                dense_2l.aggro_pve[sl_f10].copy_(src_v6.aggro_pve[sl_f10])
+                dense_2l.temp_mirror[sl_f10].copy_(src_v6.temp_mirror[sl_f10])
+                dense_2l.aggro_mirror[sl_f10].copy_(src_v6.aggro_mirror[sl_f10])
+            print(f"[EBC6 Freeze fam10] Copied experts[40:44] (all 12 tensors/buffers) from {freeze_path}", flush=True)
+
         out_bin = pathlib.Path(args.out_bin)
         dense_2l.export_bin(out_bin)
         bin_sz = out_bin.stat().st_size
         assert bin_sz == 8 + NUM_EXPERTS_V6 * EBC6_EXPERT_FLOATS * 4, f"Unexpected EBC6 bin size {bin_sz}"
+        if freeze_path is not None:
+            exp_bytes = EBC6_EXPERT_FLOATS * 4
+            f10_st = 8 + 40 * exp_bytes
+            f10_ed = 8 + 44 * exp_bytes
+            assert (f10_st, f10_ed) == (1145128, 1259640), f"Unexpected fam10 byte offsets {(f10_st, f10_ed)}"
+            out_bytes = out_bin.read_bytes()
+            assert out_bytes[f10_st:f10_ed] == src_v6_bytes[f10_st:f10_ed], (
+                f"Frozen fam10 byte slice [{f10_st}:{f10_ed}] mismatch against {freeze_path}"
+            )
+            freeze_fam10_verified = True
+            print(f"[EBC6 Freeze fam10] Verified exact byte equality on [{f10_st}:{f10_ed}] ({f10_ed - f10_st} bytes)", flush=True)
+
         # Reload literal binary bytes from disk before blind holdout evaluation!
         reloaded_2l = DenseEbc6Model.from_bin(out_bin)
         ev_2l = evaluate_model(reloaded_2l, live_ho, holdout_match_rate=args.holdout_match_rate)
+        ev_2l_non_c = (
+            evaluate_model(reloaded_2l, live_ho_non_c, holdout_match_rate=args.holdout_match_rate)
+            if live_ho_non_c is not None
+            else None
+        )
 
         # 2. Side-by-side Single-hidden-layer 76->36->1 (131k params) baseline with exact same 5-Fold LoRA Soup
-        print(f"=== [EBC6 1-Layer Baseline 76->36->1 5-Fold LoRA Soup] (lr={args.lr}) ===", flush=True)
-        dense_1l, meta_1l = _train_ebc6_kfold_soup(
-            False, live_ds, lr=args.lr, seed=args.seed, label_str="EBC6-1L", device=device,
-        )
-        ev_1l = evaluate_model(dense_1l, live_ho, holdout_match_rate=args.holdout_match_rate)
+        if args.skip_1layer:
+            print("=== [EBC6 1-Layer Baseline] SKIPPED (--skip-1layer) ===", flush=True)
+            dense_1l = None
+            meta_1l = {"skipped": True}
+            ev_1l = None
+            ev_1l_non_c = None
+        else:
+            print(f"=== [EBC6 1-Layer Baseline 76->36->1 5-Fold LoRA Soup] (lr={args.lr}) ===", flush=True)
+            dense_1l, meta_1l = _train_ebc6_kfold_soup(
+                False, live_ds, lr=args.lr, seed=args.seed, label_str="EBC6-1L", device=device,
+            )
+            ev_1l = evaluate_model(dense_1l, live_ho, holdout_match_rate=args.holdout_match_rate)
+            ev_1l_non_c = (
+                evaluate_model(dense_1l, live_ho_non_c, holdout_match_rate=args.holdout_match_rate)
+                if live_ho_non_c is not None
+                else None
+            )
 
         # 3. Same-holdout comparison vs EBC5 & EBC4.5
         v5_ev = None
@@ -1988,8 +2067,15 @@ def main() -> None:
         report = {
             "arch": "ebc6_lora_moe",
             "seed": args.seed,
+            "exclude_fam10": bool(args.exclude_fam10),
+            "excluded_fam10_samples": excluded_fam10_samples,
+            "freeze_fam10_from": str(freeze_path) if freeze_path is not None else "",
+            "freeze_fam10_verified": freeze_fam10_verified,
+            "skip_1layer": bool(args.skip_1layer),
             "train_samples": int(len(live_ds["label"])),
+            "train_samples_orig": orig_train_samples,
             "holdout_samples": int(len(ho_ds["label"])),
+            "holdout_non_fam10_samples": int(ho_non_c_idx.size),
             "holdout_unique_battles": int(len(ho_bids)),
             "bin_path": str(out_bin),
             "bin_bytes": bin_sz,
@@ -1998,12 +2084,14 @@ def main() -> None:
             "training_2layer": meta_2l,
             "training_1layer": meta_1l,
             "final_holdout_2layer": ev_2l,
+            "final_holdout_2layer_non_fam10": ev_2l_non_c,
             "final_holdout_1layer": ev_1l,
+            "final_holdout_1layer_non_fam10": ev_1l_non_c,
             "v5_same_holdout": v5_ev,
             "v45_same_holdout": v45_ev,
             "comparison": {
-                "2layer_beats_1layer_nll": ev_2l["bc_nll"] < ev_1l["bc_nll"],
-                "delta_nll_vs_1layer": round(ev_2l["bc_nll"] - ev_1l["bc_nll"], 4),
+                "2layer_beats_1layer_nll": (ev_2l["bc_nll"] < ev_1l["bc_nll"]) if ev_1l is not None else None,
+                "delta_nll_vs_1layer": round(ev_2l["bc_nll"] - ev_1l["bc_nll"], 4) if ev_1l is not None else None,
                 "delta_nll_vs_v5": round(ev_2l["bc_nll"] - v5_ev["bc_nll"], 4) if v5_ev else None,
                 "delta_lit_top1_vs_v5_pp": d_lit_vs_v5,
                 "delta_tac_eq_top1_vs_v5_pp": d_tac_eq_vs_v5,
@@ -2023,11 +2111,23 @@ def main() -> None:
         }
         pathlib.Path(args.out_report).write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
         print("\n=== ENEMY BC V6 HIERARCHICAL LoRA MoE HOLDOUT SUMMARY ===", flush=True)
+        line_1l = (
+            f"  1L(131k): NLL={ev_1l['bc_nll']:.4f} Top1={ev_1l['bc_top1_pct']:.2f}% TacEq={ev_1l['tac_eq_top1_pct']:.2f}% Top3={ev_1l['bc_top3_pct']:.2f}%\n"
+            if ev_1l is not None
+            else "  1L(131k): SKIPPED (--skip-1layer)\n"
+        )
+        line_nc = (
+            f"  2L(no10): NLL={ev_2l_non_c['bc_nll']:.4f} Top1={ev_2l_non_c['bc_top1_pct']:.2f}% TacEq={ev_2l_non_c['tac_eq_top1_pct']:.2f}% Top3={ev_2l_non_c['bc_top3_pct']:.2f}% (n={ev_2l_non_c['n_holdout']})\n"
+            if ev_2l_non_c is not None
+            else ""
+        )
         print(
             f"  2L(322k): NLL={ev_2l['bc_nll']:.4f} Top1={ev_2l['bc_top1_pct']:.2f}% TacEq={ev_2l['tac_eq_top1_pct']:.2f}% Top3={ev_2l['bc_top3_pct']:.2f}%\n"
-            f"  1L(131k): NLL={ev_1l['bc_nll']:.4f} Top1={ev_1l['bc_top1_pct']:.2f}% TacEq={ev_1l['tac_eq_top1_pct']:.2f}% Top3={ev_1l['bc_top3_pct']:.2f}%\n"
-            f"  v5(24k) : NLL={v5_ev['bc_nll'] if v5_ev else -1:.4f} Top1={v5_ev['bc_top1_pct'] if v5_ev else -1:.2f}% TacEq={v5_ev['tac_eq_top1_pct'] if v5_ev else -1:.2f}%\n"
+            + line_nc
+            + line_1l
+            + f"  v5(24k) : NLL={v5_ev['bc_nll'] if v5_ev else -1:.4f} Top1={v5_ev['bc_top1_pct'] if v5_ev else -1:.2f}% TacEq={v5_ev['tac_eq_top1_pct'] if v5_ev else -1:.2f}%\n"
             f"  v4.5    : NLL={v45_ev['bc_nll'] if v45_ev else -1:.4f} Top1={v45_ev['bc_top1_pct'] if v45_ev else -1:.2f}%\n"
+            f"  Freeze10: verified={freeze_fam10_verified}\n"
             f"  Gates   : {json.dumps(report['gates'])}",
             flush=True,
         )

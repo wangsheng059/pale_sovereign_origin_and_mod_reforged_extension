@@ -116,6 +116,8 @@ pub struct FlatBattleState {
     pub n_turn_prev_tiles: u8,
     // Round 7: Optional root-only per-skill legal tile lists from client `"skTileOk"` (Arc-shared, zero clone alloc).
     pub live_root_tile_ok: Option<Arc<Vec<(u8, Vec<i16>)>>>,
+    // Gen 92 Step 0.2: Optional root-only exact C++ post-move ranged LOS masks (`"stepRngLos"`, Arc-shared, zero clone alloc).
+    pub live_root_step_rng_los: Option<Arc<Vec<(i16, u64)>>>,
     // Gen 89 Block 0 (#124): Optional corpse spawn species kind (`CORPSE_SPAWN_*`).
     pub corpse_spawn_kind: [u8; MAX_TILES],
     // Gen 91 Block 0: Tactical camp-assault / ambush flags (backward-compatible default false).
@@ -973,6 +975,31 @@ impl FlatBattleState {
         for (entry_ssid, tiles) in map.iter() {
             if *entry_ssid == ssid {
                 return tiles.contains(&tile);
+            }
+        }
+        true
+    }
+
+    /// Gen 92 Step 0.2: Enforce exact C++ post-move ranged LOS from `"stepRngLos"` ONLY at the unmutated root state.
+    #[inline]
+    pub fn is_root_step_ranged_los_ok(&self, uid: usize, dest_tile: i16, target_uid: usize) -> bool {
+        let Some(ref list) = self.live_root_step_rng_los else {
+            return true;
+        };
+        if uid != self.live_root_uid as usize || uid >= self.n_actors || target_uid >= 64 || dest_tile < 0 {
+            return true;
+        }
+        let a = &self.actors[uid];
+        if a.tile != self.live_root_orig_tile
+            || a.ap != self.live_root_orig_ap
+            || a.fat != self.live_root_orig_fat
+            || a.used_skill != self.live_root_orig_us
+        {
+            return true;
+        }
+        for &(dt, mask) in list.iter() {
+            if dt == dest_tile {
+                return (mask & (1u64 << target_uid)) != 0;
             }
         }
         true

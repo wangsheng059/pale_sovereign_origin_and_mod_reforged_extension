@@ -1788,9 +1788,9 @@ assert(holdT == null);
     mentor11.sks.addMock("perk.bgp_necro_undying_champion", { getID = @() "perk.bgp_necro_undying_champion" });
     local petJson = F.serializeEquippedPetStats(mentor11, mentor11.getSkills(), mentor11.getCurrentProperties());
     // rawMDef=19 (<20) -> lowDef branch (hpM = 1.15*1.15 = 1.3225, NOT 1.15!); HP=(100+30+15)*1.1=160 -> floor(160*1.3225)=211!
-    // pFlags2 = 1|2|4 = 7 at 21st slot!
+    // pFlags2 = 1|2|4|8 = 15 at 21st slot (includes V2.9 f607fc2 PFLAG2_USES_FATIGUE = 8 for Lich King)!
     assert(petJson.find("\"petStats\":[211,211,") != null);
-    assert(petJson.find(",7]") != null);
+    assert(petJson.find(",15,15]") != null);
     delete ::PaleSovereign;
 })();
 

@@ -1,8 +1,10 @@
 use super::afterstate::{
     batch_eval_afterstate_priors_ort, eval_afterstate_antisym_values,
-    eval_afterstate_single_node_with_view, eval_afterstate_values_1b,
-    eval_afterstate_values_and_aux_1b, has_afterstate_scorer,
+    eval_afterstate_antisym_values_with_sym, eval_afterstate_single_node_with_view,
+    eval_afterstate_values_1b, eval_afterstate_values_and_aux_1b, has_afterstate_scorer,
 };
+use super::doctrine_router::route_sym_state;
+use super::g92_head::active_g92_head_has_value;
 use super::board_features::{
     effective_max_cands, extract_public_graph, extract_public_graph_with_cands, F_CAND, F_ENT,
     F_GLOBAL, F_PAIR, INTERNAL_K_CHILD, MAX_NN_CANDS, MAX_NN_ENTITIES, VALUE_SCALE_G82,
@@ -688,6 +690,10 @@ fn batch_eval_leaf_values_ort(leaf_states: &[&FlatBattleState]) -> Option<Vec<f3
             .map(|st| extract_compact_board(st))
             .collect();
         let n_max = extracted.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
+        if active_g92_head_has_value() {
+            let sym_ids: Vec<u8> = leaf_states.iter().map(|st| route_sym_state(st)).collect();
+            return eval_afterstate_antisym_values_with_sym(&extracted, Some(&sym_ids), n_max).ok();
+        }
         return eval_afterstate_antisym_values(&extracted, n_max).ok();
     }
     // Extract compact public graphs in parallel across 24 Rayon cores

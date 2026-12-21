@@ -49,6 +49,7 @@ SPLIT_FILES = {
     "blind_5fam_60": "snapshots_blind5fam60_gen90.json",
     "camp_blind36_gen91": "snapshots_camp_blind36_gen91.json",
     "spearwall_synergy24_gen91": "snapshots_spearwall_synergy24_gen91.json",
+    "reforged_blind_154_gen92": "reforged_blind_154_gen92.json",
     "blind300_gen83": "snapshots_blind_cross_origin_gen83.json",
     "blind300_gen84": "snapshots_blind_cross_origin_gen84.json",
     "blind300_gen85": "snapshots_blind_cross_origin_gen85.json",
@@ -62,7 +63,13 @@ ENEMY_FAMILY_ORDER = (
     "Goblins",
     "Barbarians",
     "Undead",
+    "AncientDead",
+    "Ancient",
+    "Necromancers",
+    "Necro",
+    "Draugr",
     "DraugrCrusaders",
+    "PaleCrusaders",
     "Orcs",
     "SouthernNomads",
     "Southern",
@@ -70,6 +77,23 @@ ENEMY_FAMILY_ORDER = (
     "Beasts",
     "Mirror",
 )
+
+
+def is_crusader_snapshot(snap: dict) -> bool:
+    """Detect genuine Pale Crusader battles from enemy actor metadata (never key substring)."""
+    for a in snap.get("actors", []):
+        if a.get("side") in ("E", 1):
+            if bool(a.get("isCrus")) or "pale_crusader" in str(a.get("cls", "")).lower():
+                return True
+    return False
+
+
+def effective_enemy_family(snap: dict) -> str:
+    """Split legacy `DraugrCrusaders` merged bucket into `PaleCrusaders` vs `Draugr` in-memory."""
+    fam = str(snap.get("enemy_family", ""))
+    if fam == "DraugrCrusaders":
+        return "PaleCrusaders" if is_crusader_snapshot(snap) else "Draugr"
+    return fam
 
 
 def wilson_ci_95(wins: int, n: int) -> Tuple[float, float]:
@@ -86,12 +110,15 @@ def wilson_ci_95(wins: int, n: int) -> Tuple[float, float]:
 def stratified_cluster_bootstrap_ci_95(
     records: List[dict], n_boot: int = 10000, seed: int = 84095
 ) -> Tuple[float, float]:
-    """Stratified cluster bootstrap across origins, clustering by campaign cluster (`cluster_id` or `formation`)."""
+    """Stratified cluster bootstrap across origins/doctrines, clustering by campaign cluster."""
     if not records:
         return 0.0, 0.0
     rng = np.random.default_rng(seed)
+    all_origs = list(ALL_SIX_ORIGINS) + sorted(
+        {r["origin"] for r in records if r["origin"] not in ALL_SIX_ORIGINS}
+    )
     by_origin_clusters: Dict[str, List[List[float]]] = {}
-    for orig in ALL_SIX_ORIGINS:
+    for orig in all_origs:
         cmap: Dict[str, List[float]] = defaultdict(list)
         for r in records:
             if r["origin"] != orig:
@@ -187,9 +214,21 @@ def run_eval_rs(args) -> dict:
     import headless_bb_rs as rs
 
     snaps, jobs = load_cross_origin_split_rs(args.split)
+    # Deterministic per-(split, key) seeds are already assigned in load_cross_origin_split_rs BEFORE filtering.
+    excluded_crusaders = 0
+    if args.exclude_crusaders:
+        kept_jobs = []
+        for j in jobs:
+            if is_crusader_snapshot(snaps[j[1]]):
+                excluded_crusaders += 1
+            else:
+                kept_jobs.append(j)
+        jobs = kept_jobs
+        if excluded_crusaders > 0:
+            print(f"[Filter] --exclude-crusaders dropped {excluded_crusaders} PaleCrusader battles (kept {len(jobs)})", flush=True)
     if args.family_filter:
         fset = {x.strip().lower() for x in args.family_filter.split(",") if x.strip()}
-        jobs = [j for j in jobs if str(snaps[j[1]].get("enemy_family", "")).lower() in fset]
+        jobs = [j for j in jobs if effective_enemy_family(snaps[j[1]]).lower() in fset]
     if args.key_filter_json:
         kf_raw = json.loads(pathlib.Path(args.key_filter_json).read_text("utf-8"))
         kset = set(kf_raw["snapshots"].keys()) if isinstance(kf_raw, dict) and "snapshots" in kf_raw else set(kf_raw)
@@ -279,6 +318,8 @@ def run_eval_rs(args) -> dict:
 
     rs_cfg = {
         "arm": "planb" if is_planb else "plana",
+        "exclude_crusaders": bool(args.exclude_crusaders),
+        "excluded_crusader_count": int(excluded_crusaders),
         "expected_afterstate": eff_exp_after,
         "rust_budget_ms": int(args.rust_budget_ms),
         "max_sims": int(args.max_sims),
@@ -319,6 +360,8 @@ def run_eval_rs(args) -> dict:
         "core_tiebreak": bool(args.core_tiebreak),
         "phase_eb": bool(args.phase_eb),
         "wide_budget": bool(args.wide_budget),
+        "exclude_crusaders": bool(args.exclude_crusaders),
+        "excluded_crusader_count": int(excluded_crusaders),
         "expected_afterstate": eff_exp_after,
         "soft_guardrails": not bool(args.no_soft_guardrails),
     }
@@ -412,7 +455,8 @@ def run_eval_rs(args) -> dict:
                     "difficulty": str(snap.get("difficulty", "")),
                     "formation": str(snap.get("formation", "")),
                     "cluster_id": str(snap.get("cluster_id") or f"{origin}:{snap.get('formation', '')}"),
-                    "enemy_family": str(snap.get("enemy_family", "")),
+                    "enemy_family": effective_enemy_family(snap),
+                    "raw_enemy_family": str(snap.get("enemy_family", "")),
                     "seed": sd,
                     "res": raw,
                     "wall_sec": round(ws, 3),
@@ -440,7 +484,10 @@ def run_eval_rs(args) -> dict:
             )
 
     per_origin_summary: Dict[str, dict] = {}
-    for orig in ALL_SIX_ORIGINS:
+    all_origins = list(ALL_SIX_ORIGINS) + sorted(
+        {r["origin"] for r in records if r["origin"] not in ALL_SIX_ORIGINS}
+    )
+    for orig in all_origins:
         sub = [r for r in records if r["origin"] == orig]
         if not sub:
             continue
@@ -481,7 +528,7 @@ def run_eval_rs(args) -> dict:
     print("\n" + "=" * 92)
     print(f"PURE-RUST CROSS-ORIGIN SUMMARY [{args.label or args.arm}] split={args.split} enemy={args.enemy_regime}")
     print("=" * 92)
-    for orig in ALL_SIX_ORIGINS:
+    for orig in all_origins:
         if orig not in per_origin_summary:
             continue
         v = per_origin_summary[orig]
@@ -627,6 +674,8 @@ def run_eval_rs(args) -> dict:
             g: _summarize_group([r for r in records if r.get("hard_group") == g])
             for g in sorted({r.get("hard_group", "") for r in records if r.get("hard_group")})
         },
+        "exclude_crusaders": bool(args.exclude_crusaders),
+        "excluded_crusader_count": int(excluded_crusaders),
         "expected_afterstate": eff_exp_after,
         "batch_workers": eff_workers,
         "critical_ext_rate": round(crit_rate, 4),
@@ -700,6 +749,7 @@ def main():
     ap.add_argument("--head-path", default="")
     ap.add_argument("--no-trt", action="store_true")
     ap.add_argument("--family-filter", default="")
+    ap.add_argument("--exclude-crusaders", action="store_true", help="Exclude PaleCrusader battles in-memory after paired seed assignment")
     ap.add_argument("--key-filter-json", default="", help="Optional JSON file (snapshot bundle or key list) filtering keys while preserving exact split paired seeds")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--compare-json", default="")

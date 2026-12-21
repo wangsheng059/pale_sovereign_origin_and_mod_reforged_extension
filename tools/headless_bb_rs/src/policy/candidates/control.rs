@@ -45,9 +45,63 @@ pub(super) fn add_defensive_actions(
     if (a.skills & SK_ADRENALINE) != 0 && (a.effects & EFF_ADRENALINE) == 0 && !a.is_live_slot_root_unusable(SSID_ADRENALINE)
         && a.ap >= adr_ap_c && a.can_afford_skill_fat(adr_fat_c)
     {
-        if a.berserk_spent != 0 || my_zoc >= 1 {
-            push_cand_dedup(alts, CandidateAction::with_slot(4, adr_slot, a.tile, -1, if a.berserk_spent != 0 { 86 } else { 70 }));
-        } else if is_wide_enum {
+        let pri_adr = AttackProfile::primary_of(&a);
+        let can_atk_now = a.ap >= pri_adr.ap_cost && a.can_afford_skill_fat(pri_adr.fat_cost);
+        let adr_starves_atk = can_atk_now
+            && (my_zoc >= 1 || foes.iter().any(|&fi| {
+                let fe = &b.actors[fi];
+                fe.alive() && fe.tile >= 0 && b.map.tile_dist(a.tile, fe.tile) <= pri_adr.max_r
+            }))
+            && (a.ap - adr_ap_c < pri_adr.ap_cost || !a.can_afford_skill_fat(adr_fat_c + pri_adr.fat_cost));
+        // Snow / swamp aware next-turn initiative & step-plus-attack window check for d == 2 pre-contact Adrenaline.
+        let my_next_init = a.stat_initiative() + (a.fat.min(a.fat_rec.max(0)) as f32) * if (a.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+        let mut d2_window_ok = false;
+        let mut d2_blocked_by_terrain = false;
+        if my_zoc == 0 && a.ap <= 3 && a.tile >= 0 {
+            let a_lvl = b.map.levels[a.tile as usize];
+            for &fi in foes {
+                let fe = &b.actors[fi];
+                if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_ranged() {
+                    continue;
+                }
+                if b.map.tile_dist(a.tile, fe.tile) != 2 {
+                    continue;
+                }
+                let foe_next_init = fe.stat_initiative() + (fe.fat.min(fe.fat_rec.max(0)) as f32) * if (fe.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+                let mut best_step_ap = 99i16;
+                let mut best_step_fat = 99i16;
+                for dir in 0..6 {
+                    let mid = b.map.neighbors[a.tile as usize][dir];
+                    if mid < 0 || b.map.static_blocked[mid as usize] != 0 || b.occ_actor[mid as usize] >= 0 {
+                        continue;
+                    }
+                    if b.map.tile_dist(mid, fe.tile) == 1 && (b.map.levels[mid as usize] - a_lvl).abs() <= 1 && (b.map.levels[fe.tile as usize] - b.map.levels[mid as usize]).abs() <= 1 {
+                        let (sap, sfat) = a.step_ap_fat(b.map.bad_terrain[mid as usize], b.map.levels[mid as usize] - a_lvl);
+                        if sap < best_step_ap || (sap == best_step_ap && sfat < best_step_fat) {
+                            best_step_ap = sap;
+                            best_step_fat = sfat;
+                        }
+                    }
+                }
+                if best_step_ap < 99 {
+                    let fat_next = (a.fat_max - a.fat).max(0) - adr_fat_c + a.fat_rec.max(0);
+                    if best_step_ap + pri_adr.ap_cost <= a.ap_max && fat_next >= best_step_fat + pri_adr.fat_cost {
+                        if foe_next_init >= my_next_init - 5.0 {
+                            d2_window_ok = true;
+                        }
+                    } else {
+                        d2_blocked_by_terrain = true;
+                    }
+                }
+            }
+        }
+        if a.berserk_spent != 0 && !adr_starves_atk {
+            push_cand_dedup(alts, CandidateAction::with_slot(4, adr_slot, a.tile, -1, 86));
+        } else if my_zoc >= 1 && !adr_starves_atk {
+            push_cand_dedup(alts, CandidateAction::with_slot(4, adr_slot, a.tile, -1, 70));
+        } else if d2_window_ok && !adr_starves_atk {
+            push_cand_dedup(alts, CandidateAction::with_slot(4, adr_slot, a.tile, -1, 74));
+        } else if is_wide_enum && !d2_blocked_by_terrain && !adr_starves_atk {
             push_cand_dedup(alts, CandidateAction::with_slot(4, adr_slot, a.tile, -1, 34));
         }
     }

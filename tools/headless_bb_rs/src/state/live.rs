@@ -223,6 +223,7 @@ fn parse_live_public_value_inner(
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
+        live_root_step_rng_los: None,
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
         is_ambush: v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
@@ -1869,6 +1870,20 @@ fn parse_live_public_value_inner(
                             d_max = 40;
                         }
                     }
+                    let mut pflags2 = if ps.len() >= 21 { (g(20, 0) as i32) as u32 } else { 0 };
+                    let mut fat_rec_v = fat_rec;
+                    // V2.9 (f607fc2): Synchronize un-deployed Pale Barrow Guard / Medium Skeleton / Lich King fatigue rule.
+                    let is_pale_skel_pet = (pflags & crate::state::PFLAG_LICH) != 0
+                        || kind == PetTemplateKind::UndeadLichGuard
+                        || (pflags2 & crate::state::PFLAG2_USES_FATIGUE) != 0
+                        || (matches!(
+                            kind,
+                            PetTemplateKind::UndeadSkeletonLight | PetTemplateKind::UndeadSkeletonMedium
+                        ) && (a.is_pale_chief() || a.is_pale_necro_handler()));
+                    if is_pale_skel_pet {
+                        pflags2 |= crate::state::PFLAG2_USES_FATIGUE;
+                        fat_rec_v = fat_rec_v.max(15);
+                    }
                     a.pet_profile = PetSpawnProfile {
                         kind,
                         hp,
@@ -1890,8 +1905,8 @@ fn parse_live_public_value_inner(
                         pri_max_r: max_r,
                         sh_mdef,
                         pflags,
-                        pflags2: if ps.len() >= 21 { (g(20, 0) as i32) as u32 } else { 0 },
-                        fat_rec,
+                        pflags2,
+                        fat_rec: fat_rec_v,
                     };
                 }
             }
@@ -2462,6 +2477,42 @@ fn parse_live_public_value_inner(
                     }
                     if !entries.is_empty() {
                         state.live_root_tile_ok = Some(Arc::new(entries));
+                    }
+                }
+                // Gen 92 Step 0.2: Parse compact post-move ranged LOS map `"stepRngLos"`.
+                if let Some(srl_arr) = av.get("stepRngLos").and_then(|x| x.as_array()) {
+                    let mut los_entries: Vec<(i16, u64)> = Vec::with_capacity(srl_arr.len());
+                    for row in srl_arr {
+                        if let Some(ra) = row.as_array() {
+                            if ra.len() >= 3 {
+                                let rx = ra[0].as_i64().unwrap_or(-1);
+                                let ry = ra[1].as_i64().unwrap_or(-1);
+                                if rx >= 0 && ry >= 0 && rx < state.map.width as i64 && ry < state.map.height as i64 {
+                                    let tidx = (rx as usize) * state.map.height + (ry as usize);
+                                    if tidx < n_tiles {
+                                        let mut mask = 0u64;
+                                        if let Some(fids) = ra[2].as_array() {
+                                            for fid in fids {
+                                                if let Some(j) = fid.as_i64().and_then(resolve_ext) {
+                                                    if j < 64 {
+                                                        mask |= 1u64 << j;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        los_entries.push((tidx as i16, mask));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !los_entries.is_empty() {
+                        state.live_root_uid = root_uid as u16;
+                        state.live_root_orig_tile = state.actors[uid].tile;
+                        state.live_root_orig_ap = state.actors[uid].ap;
+                        state.live_root_orig_fat = state.actors[uid].fat;
+                        state.live_root_orig_us = state.actors[uid].used_skill;
+                        state.live_root_step_rng_los = Some(Arc::new(los_entries));
                     }
                 }
             }

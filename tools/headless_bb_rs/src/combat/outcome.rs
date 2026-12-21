@@ -144,7 +144,54 @@ pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
     } else {
         0.0
     };
-    win_pts + 130.0 * (s_p - s_e) + 30.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e)
+    let mut base_score =
+        win_pts + 130.0 * (s_p - s_e) + 30.0 * (vit_p - vit_e) + 25.0 * (chief_alive_p - chief_alive_e);
+    if !ended {
+        // Strictly antisymmetric anti-regeneration focus & stall utility: `Phi(0,1) - Phi(1,0)`.
+        // Rewards deep focus damage against high-regen targets and penalizes late-round stalling.
+        let term01 = regen_focus_and_stall_phi(b, 0, 1);
+        let term10 = regen_focus_and_stall_phi(b, 1, 0);
+        base_score += term01 - term10;
+    }
+    base_score
+}
+
+#[inline]
+fn is_high_regen_unit(a: &FlatActor) -> bool {
+    (a.effects & EFF_UNHOLD_RACIAL) != 0
+        || (a.perks & PERK_PALE_REGEN) != 0
+        || (a.effects2 & EFF2_PALE_ROT_REGEN) != 0
+        || a.minion_hp_regen > 0
+}
+
+#[inline]
+fn regen_focus_and_stall_phi(b: &FlatBattleState, atk_side: u8, def_side: u8) -> f32 {
+    let mut phi = 0.0f32;
+    let stall_rounds = (b.round.saturating_sub(8)).min(16) as f32;
+    let mut n_def_regen = 0.0f32;
+    let _ = atk_side;
+    for i in 0..b.init_actor_count.min(b.n_actors) {
+        let d = &b.actors[i];
+        if d.side != def_side || !d.alive() || d.non_combatant() || d.is_summon() || d.is_lich() {
+            continue;
+        }
+        if is_high_regen_unit(d) {
+            n_def_regen += 1.0;
+            let hp_max = d.hp_max.max(1) as f32;
+            let dmg_frac = (1.0 - (d.hp.max(0) as f32 / hp_max)).clamp(0.0, 1.0);
+            // Nonlinear focus bonus for pushing a regenerator into execute range (over shallow spread damage).
+            phi += 14.0 * dmg_frac * dmg_frac;
+            if stall_rounds > 0.0 && dmg_frac < 0.35 {
+                // Surviving unpressured regenerator favors the defending side as rounds drag past 8.
+                phi -= 0.45 * stall_rounds;
+            }
+        }
+    }
+    if n_def_regen > 0.0 {
+        phi
+    } else {
+        0.0
+    }
 }
 
 /// Gen 84 decoupled Ally Survival weight (`w_ally_survive`, PvE Side-0 only):

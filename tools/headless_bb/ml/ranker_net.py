@@ -882,7 +882,12 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             pos += F_GLOBAL * 2
             states.append((n_ent, ent, geom, los_u64, glob))
 
-        out.append({
+        extra_route: Dict[str, int] = {}
+        if 2 <= is_macro <= 169:
+            rt = is_macro - 2
+            extra_route = {"doc_id": rt // 24, "reg_id": (rt % 24) // 6, "sym_id": rt % 6}
+            is_macro = 0
+        rec = {
             "k": k,
             "is_macro": is_macro,
             "eco_id": eco_id,
@@ -902,7 +907,10 @@ def unpack_afterstate_binary(raw_bytes: bytes) -> List[Dict[str, object]]:
             "has_v5_pve": has_v5_pve,
             "cand": cand_feats,
             "states": states,
-        })
+        }
+        if extra_route:
+            rec.update(extra_route)
+        out.append(rec)
     return out
 
 

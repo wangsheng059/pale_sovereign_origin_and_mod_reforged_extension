@@ -3778,6 +3778,15 @@ fn planb_profile_summary_rs() -> String {
     crate::search::planb_profile_summary_json()
 }
 
+#[pyfunction]
+fn g92_route_snapshot_json(snap_json: &str) -> PyResult<String> {
+    let (state, _) = parse_snapshot_json(snap_json, 42)
+        .map(|s| (s, 0))
+        .or_else(|_| parse_live_public_json(snap_json, 42))
+        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+    Ok(crate::search::route_snapshot_summary_json(&state))
+}
+
 #[pyclass(name = "MirrorArenaSession")]
 struct PyMirrorArenaSession {
     inner: crate::plan_b_eval::MirrorArenaSession,
@@ -3834,6 +3843,123 @@ fn ort_can_overlap_leaf_rs() -> bool {
     ort_eval::can_overlap_leaf_inference()
 }
 
+#[pyfunction]
+fn g92_verify_head_parity_json(bin_path: &str, ref_json_path: &str) -> PyResult<String> {
+    let raw = std::fs::read(bin_path)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("read G92H {bin_path}: {e}")))?;
+    let head = G92Head::load_from_bytes(&raw).map_err(pyo3::exceptions::PyValueError::new_err)?;
+    let txt = std::fs::read_to_string(ref_json_path)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("read ref json {ref_json_path}: {e}")))?;
+    let val: serde_json::Value = serde_json::from_str(&txt)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("parse ref json: {e}")))?;
+
+    let to_f32_vec = |v: &serde_json::Value| -> Vec<f32> {
+        v.as_array()
+            .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect())
+            .unwrap_or_default()
+    };
+    let to_f32_mat = |v: &serde_json::Value| -> Vec<Vec<f32>> {
+        v.as_array()
+            .map(|a| a.iter().map(to_f32_vec).collect())
+            .unwrap_or_default()
+    };
+
+    let pin = &val["policy_inputs"];
+    let h_pre = to_f32_vec(&pin["h_pre"]);
+    let h_posts_v = to_f32_mat(&pin["h_posts"]);
+    let h_post_slices: Vec<&[f32]> = h_posts_v.iter().map(|r| r.as_slice()).collect();
+    let tac_pre_v = to_f32_vec(&pin["tac_pre"]);
+    let mut tac_pre = [0.0f32; G92H_TAC_DIM];
+    tac_pre.copy_from_slice(&tac_pre_v[..G92H_TAC_DIM]);
+    let tac_posts_v = to_f32_mat(&pin["tac_posts"]);
+    let tac_posts: Vec<[f32; G92H_TAC_DIM]> = tac_posts_v
+        .iter()
+        .map(|r| {
+            let mut a = [0.0f32; G92H_TAC_DIM];
+            a.copy_from_slice(&r[..G92H_TAC_DIM]);
+            a
+        })
+        .collect();
+    let cands_m = to_f32_mat(&pin["cands"]);
+    let cands_flat: Vec<f32> = cands_m.into_iter().flatten().collect();
+    let v_pre = pin["v_pre"].as_f64().unwrap_or(0.0) as f32;
+    let v_posts = to_f32_vec(&pin["v_posts"]);
+    let auxs_m = to_f32_mat(&pin["auxs"]);
+    let auxs_flat: Vec<f32> = auxs_m.into_iter().flatten().collect();
+    let k = h_post_slices.len();
+
+    let mut max_pol_diff = 0.0f32;
+    let mut alpha0_exact = true;
+    for pc in val["policy_cases"].as_array().cloned().unwrap_or_default() {
+        let d = pc["doctrine_id"].as_u64().unwrap_or(0) as u8;
+        let r = pc["regime_id"].as_u64().unwrap_or(0) as u8;
+        let go = pc["g_open"].as_f64().unwrap_or(0.0) as f32;
+        let exp_anc = to_f32_vec(&pc["anchor_scores"]);
+        let exp_out = to_f32_vec(&pc["out_scores"]);
+        let mut got_anc = vec![0.0f32; k];
+        let mut got_out = vec![0.0f32; k];
+        head.score_policy_expert(
+            d, r, go, &h_pre, &h_post_slices, &tac_pre, &tac_posts, &cands_flat, v_pre, &v_posts,
+            &auxs_flat, &mut got_anc, &mut got_out,
+        );
+        if head.policy_alpha(d, r) == 0.0 && got_anc != got_out {
+            alpha0_exact = false;
+        }
+        for i in 0..k {
+            max_pol_diff = max_pol_diff.max((got_anc[i] - exp_anc[i]).abs());
+            max_pol_diff = max_pol_diff.max((got_out[i] - exp_out[i]).abs());
+        }
+    }
+
+    let mut max_sym_diff = 0.0f32;
+    let mut max_anti_err = 0.0f32;
+    for sc in val["sym_cases"].as_array().cloned().unwrap_or_default() {
+        let sid = sc["sym_id"].as_u64().unwrap_or(0) as u8;
+        let vrp = sc["v_raw_pos"].as_f64().unwrap_or(0.0) as f32;
+        let vrn = sc["v_raw_neg"].as_f64().unwrap_or(0.0) as f32;
+        let hp = to_f32_vec(&sc["h_pos"]);
+        let hn = to_f32_vec(&sc["h_neg"]);
+        let tp_v = to_f32_vec(&sc["tac_pos"]);
+        let tn_v = to_f32_vec(&sc["tac_neg"]);
+        let gp_v = to_f32_vec(&sc["glob_pos"]);
+        let gn_v = to_f32_vec(&sc["glob_neg"]);
+        let mut tp = [0.0f32; G92H_TAC_DIM];
+        let mut tn = [0.0f32; G92H_TAC_DIM];
+        let mut gp = [0.0f32; F_GLOBAL];
+        let mut gn = [0.0f32; F_GLOBAL];
+        tp.copy_from_slice(&tp_v[..G92H_TAC_DIM]);
+        tn.copy_from_slice(&tn_v[..G92H_TAC_DIM]);
+        gp.copy_from_slice(&gp_v[..F_GLOBAL]);
+        gn.copy_from_slice(&gn_v[..F_GLOBAL]);
+        let exp_res = to_f32_vec(&sc["residual_pos"]);
+        let exp_v = sc["v_antisym"].as_f64().unwrap_or(0.0) as f32;
+        let got_res = head.eval_sym_val_residual(sid, &hp, &tp, &gp);
+        for i in 0..4 {
+            max_sym_diff = max_sym_diff.max((got_res[i] - exp_res[i]).abs());
+        }
+        let v_s = head.eval_antisym_value(sid, vrp, &hp, &tp, &gp, vrn, &hn, &tn, &gn);
+        let v_sw = head.eval_antisym_value(sid, vrn, &hn, &tn, &gn, vrp, &hp, &tp, &gp);
+        max_sym_diff = max_sym_diff.max((v_s - exp_v).abs());
+        max_anti_err = max_anti_err.max((v_s + v_sw).abs());
+    }
+
+    let ok = max_pol_diff < 1e-5 && max_sym_diff < 1e-5 && max_anti_err == 0.0 && alpha0_exact;
+    let out = serde_json::json!({
+        "ok": ok,
+        "summary": head.summary_string(),
+        "max_pol_diff": max_pol_diff,
+        "max_sym_diff": max_sym_diff,
+        "max_anti_err": max_anti_err,
+        "alpha0_exact": alpha0_exact,
+    });
+    if !ok {
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "G92H Rust/Python parity FAILED: {out}"
+        )));
+    }
+    Ok(out.to_string())
+}
+
 #[pymodule]
 fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Ensure Rayon global worker threads get 16 MiB stacks on Windows (default python.exe stack is 1-2 MiB).
@@ -3862,6 +3988,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(eval_mirror_h2h_rs, m)?)?;
     m.add_function(wrap_pyfunction!(ort_load_afterstate_alt, m)?)?;
     m.add_function(wrap_pyfunction!(load_afterstate_head_alt, m)?)?;
+    m.add_function(wrap_pyfunction!(g92_verify_head_parity_json, m)?)?;
     m.add_function(wrap_pyfunction!(verify_cands_meta_only_parity, m)?)?;
     m.add_function(wrap_pyfunction!(audit_snapshot_physics, m)?)?;
     m.add_function(wrap_pyfunction!(audit_wait_physics_rs, m)?)?;
@@ -3897,6 +4024,7 @@ fn headless_bb_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(generate_ranking_dataset, m)?)?;
     m.add_function(wrap_pyfunction!(generate_ranking_dataset_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(generate_afterstate_dataset_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(g92_route_snapshot_json, m)?)?;
     m.add("MAX_NN_ENTITIES", MAX_NN_ENTITIES)?;
     m.add("F_ENT", F_ENT)?;
     m.add("F_ENT_LEGACY", F_ENT_LEGACY)?;

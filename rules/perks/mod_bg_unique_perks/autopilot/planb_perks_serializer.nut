@@ -1627,6 +1627,81 @@ F.serializeActorSkillsJson <- function( _ctx )
                 }
             } catch (eTileOk) {}
             if (tileOkBuf.len() > 0) s += ",\"skTileOk\":{" + tileOkBuf + "}";
+            // Gen 92 Step 0.2: Root-only exact C++ post-move ranged LOS map (`stepRngLos`: [[destX,destY,[foeId,...]], ...])
+            // for reachable non-ZoC tiles (1..2 steps) so Rust `STEP_AND_ATTACK` matches cliff-overhang occlusion 1:1.
+            try {
+                local rPri = null;
+                local rAp = _actor.getActionPoints();
+                foreach (askR in rawActList)
+                {
+                    if (askR == null || askR.isHidden() || !askR.isRanged()) continue;
+                    if (!askR.isUsable() || !askR.isAffordable()) continue;
+                    local rap = askR.getActionPointCost();
+                    if (rAp >= rap + 2)
+                    {
+                        if (rPri == null || askR.getMaxRange() > rPri.getMaxRange()) rPri = askR;
+                    }
+                }
+                if (rPri != null && !cp.IsRooted)
+                {
+                    local rVis = cp.getVision();
+                    local rMinR = rPri.getMinRange();
+                    local rMaxR = rPri.getMaxRange();
+                    local rMaxLvl = 4;
+                    try { rMaxLvl = rPri.m.MaxLevelDifference; } catch (eRML) {}
+                    local rFoes = [];
+                    foreach (vf in visActors)
+                    {
+                        if (vf == null || vf.isAlliedWith(_actor)) continue;
+                        local vft = vf.getTile();
+                        if (vft != null) rFoes.push([vf.getID(), vft]);
+                    }
+                    if (rFoes.len() > 0)
+                    {
+                        local rSeen = {};
+                        rSeen[ut.ID] <- 0;
+                        local rQ = [ut];
+                        local rStepBuf = "";
+                        local rStepCnt = 0;
+                        local rFactions = _actor.getAlliedFactions();
+                        for (local rqI = 0; rqI < rQ.len(); ++rqI)
+                        {
+                            local curR = rQ[rqI];
+                            local curD = rSeen[curR.ID];
+                            if (curD >= 2) continue;
+                            for (local rd = 0; rd < 6; ++rd)
+                            {
+                                if (!curR.hasNextTile(rd)) continue;
+                                local nxtR = curR.getNextTile(rd);
+                                if (nxtR == null || (nxtR.ID in rSeen)) continue;
+                                if (!nxtR.IsEmpty || ::Math.abs(nxtR.Level - curR.Level) > 1) continue;
+                                rSeen[nxtR.ID] <- curD + 1;
+                                rQ.push(nxtR);
+                                if (nxtR.getZoneOfControlCountOtherThan(rFactions) > 0) continue;
+                                local okBuf = "";
+                                local okCnt = 0;
+                                foreach (rfPair in rFoes)
+                                {
+                                    local rft = rfPair[1];
+                                    local dRF = nxtR.getDistanceTo(rft);
+                                    local dlRF = nxtR.Level - rft.Level;
+                                    if (dRF >= rMinR && dRF <= rMaxR + ::Math.max(0, dlRF) && ::Math.abs(dlRF) <= rMaxLvl)
+                                    {
+                                        if (nxtR.hasLineOfSightTo(rft, rVis))
+                                        {
+                                            okBuf += (okCnt > 0 ? "," : "") + rfPair[0];
+                                            ++okCnt;
+                                        }
+                                    }
+                                }
+                                rStepBuf += (rStepCnt > 0 ? "," : "") + "[" + nxtR.SquareCoords.X + "," + nxtR.SquareCoords.Y + ",[" + okBuf + "]]";
+                                ++rStepCnt;
+                            }
+                        }
+                        if (rStepCnt > 0) s += ",\"stepRngLos\":[" + rStepBuf + "]";
+                    }
+                }
+            } catch (eStepLos) {}
         }
         if (cmbIsActive && cmbMask != 0) s += ",\"cmbMask\":" + cmbMask;
         if (offTrUnspent && offTrMask != 0) s += ",\"offTrMask\":" + offTrMask;

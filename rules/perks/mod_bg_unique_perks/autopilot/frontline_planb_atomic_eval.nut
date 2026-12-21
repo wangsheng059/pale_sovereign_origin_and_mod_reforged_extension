@@ -548,13 +548,38 @@ F.frontlineEvalPlanBSelfSwapStep <- function( _entity, F, info, myTile, inZoC, i
                         allowSA = false;
                         cmdSt.RejectReason = "step_ranged_dest_zoc";
                     }
-                    else if (!priSA.isUsableOn(tTileSA, destTileSA)
-                        || (priSA.isRanged() && !destTileSA.hasLineOfSightTo(tTileSA, _entity.getCurrentProperties().getVision() + ::Math.max(0, destTileSA.Level - tTileSA.Level))))
-                    {
-                        allowSA = false;
-                        cmdSt.RejectReason = "step_dest_target_illegal";
-                    }
                     else
+                    {
+                        // Pre-move check must NOT call `priSA.isUsableOn(tTileSA, destTileSA)` because vanilla
+                        // `skill.nut::isUsableOn` checks `_targetTile.IsVisibleForEntity` baked at the OLD tile `myTile`!
+                        local saLegalPre = true;
+                        try {
+                            local dPreSA = destTileSA.getDistanceTo(tTileSA);
+                            local maxRPreSA = priSA.getMaxRange() + (priSA.isRanged() ? ::Math.max(0, destTileSA.Level - tTileSA.Level) : 0);
+                            local maxLvlPreSA = 4;
+                            try { maxLvlPreSA = priSA.m.MaxLevelDifference; } catch (eMLD) {}
+                            local visNeedPreSA = true;
+                            try { visNeedPreSA = priSA.m.IsVisibleTileNeeded; } catch (eVN) {}
+                            local visRangeSA = _entity.getCurrentProperties().getVision();
+                            if (!priSA.isUsable()
+                                || dPreSA < priSA.getMinRange()
+                                || dPreSA > maxRPreSA
+                                || ::Math.abs(destTileSA.Level - tTileSA.Level) > maxLvlPreSA
+                                || !priSA.onVerifyTarget(destTileSA, tTileSA)
+                                || (visNeedPreSA && !destTileSA.hasLineOfSightTo(tTileSA, visRangeSA)))
+                            {
+                                saLegalPre = false;
+                            }
+                        } catch (ePreSA) {
+                            saLegalPre = priSA.isUsableOn(tTileSA, destTileSA);
+                        }
+                        if (!saLegalPre)
+                        {
+                            allowSA = false;
+                            cmdSt.RejectReason = "step_dest_target_illegal";
+                        }
+                    }
+                    if (allowSA)
                     {
                         try {
                             local navSA = ::Tactical.getNavigator();

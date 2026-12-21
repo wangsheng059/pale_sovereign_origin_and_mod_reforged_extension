@@ -286,6 +286,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
+        live_root_step_rng_los: None,
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: false,
         is_ambush: false,

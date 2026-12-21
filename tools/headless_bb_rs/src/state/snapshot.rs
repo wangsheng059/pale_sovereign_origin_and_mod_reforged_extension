@@ -174,6 +174,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         turn_prev_tiles: [-1; 4],
         n_turn_prev_tiles: 0,
         live_root_tile_ok: None,
+        live_root_step_rng_los: None,
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
         is_ambush: v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
@@ -970,6 +971,15 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             // and Crusader consecrated corpse marker (`isCrus`).
             if let Some(uf) = a_val.get("usesFat").and_then(|x| x.as_bool()) {
                 a.undead_fatigue_rule = if uf { 1 } else { 2 };
+            } else if a.side == 0
+                && (cls_l == "bgp_pet_skeleton_light"
+                    || cls_l == "bgp_pet_skeleton_medium"
+                    || cls_l.contains("lich"))
+                && (state.oath > 0 || state.lich_deployed != 0)
+            {
+                // V2.9 (f607fc2): Legacy snapshots lacking explicit `usesFat` on deployed Pale coffin guards/lich.
+                a.undead_fatigue_rule = 1;
+                a.fat_rec = a.fat_rec.max(15);
             }
             if let Some(cr) = a_val.get("crusAuraR").and_then(|x| x.as_u64()) {
                 a.crusader_t4_aura_radius = cr.min(99) as u8;

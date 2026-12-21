@@ -773,6 +773,27 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
             pet.undead_fatigue_rule = 1;
             pet.flags |= FL_IMM_DISARM;
         }
+        // V2.9 (f607fc2): Pale coffin Barrow Guard / Medium Skeleton / Lich King use fatigue (rec >= 15); they carry weapons so NO FL_IMM_DISARM.
+        let is_pale_side = owner.is_pale_chief()
+            || owner.is_pale_necro_handler()
+            || b.oath > 0
+            || (0..b.n_actors).any(|k| {
+                b.actors[k].side == owner.side
+                    && (b.actors[k].is_pale_chief()
+                        || b.actors[k].is_pale_perm_undead()
+                        || b.actors[k].is_pale_ghost())
+            });
+        if is_lich
+            || (prof.pflags2 & PFLAG2_USES_FATIGUE) != 0
+            || (matches!(
+                prof.kind,
+                PetTemplateKind::UndeadLichGuard
+                    | PetTemplateKind::UndeadSkeletonLight
+                    | PetTemplateKind::UndeadSkeletonMedium
+            ) && is_pale_side)
+        {
+            pet.undead_fatigue_rule = 1;
+        }
     } else {
         pet.morale = if (pf & PFLAG_CONFIDENT) != 0 {
             MORALE_CONFIDENT
@@ -807,6 +828,18 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     pet.base_stamina = pet.fat_max;
     let rec_def = prof.kind.default_fat_rec();
     pet.fat_rec = i16::from(if prof.fat_rec > 0 { prof.fat_rec } else { rec_def }.clamp(5, 60));
+    if pet.undead_fatigue_rule == 1
+        && (is_lich
+            || (prof.pflags2 & PFLAG2_USES_FATIGUE) != 0
+            || matches!(
+                prof.kind,
+                PetTemplateKind::UndeadLichGuard
+                    | PetTemplateKind::UndeadSkeletonLight
+                    | PetTemplateKind::UndeadSkeletonMedium
+            ))
+    {
+        pet.fat_rec = pet.fat_rec.max(15);
+    }
     pet.msk = prof.msk.clamp(20, 150);
     pet.rsk = prof.rsk.clamp(0, 150);
     pet.mdef = prof.mdef.clamp(-20, 120);
