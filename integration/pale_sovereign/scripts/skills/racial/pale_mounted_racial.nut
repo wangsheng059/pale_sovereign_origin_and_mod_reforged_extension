@@ -82,9 +82,11 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         if (initDelta != 0)
             line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));
-        local jolt = M.hasPerk(actor, "Archery") ? state.Family.JoltArchery : state.Family.Jolt;
-        if (jolt != 0)
-            line("ui/icons/ranged_skill.png", "移动后远程命中 " + ::MSU.Text.colorNegative("" + jolt) + "%");
+        if (M.hasPerk(actor, "Archery"))
+            line("ui/icons/ranged_skill.png", "远程命中 " + ::MSU.Text.colorPositive("+" + M.ArcheryHit) + "%（骑射）");
+        if (state.Family.Jolt != 0)
+            line("ui/icons/ranged_skill.png", "移动后远程命中 " + ::MSU.Text.colorNegative("" + state.Family.Jolt) + "%");
+        line("ui/icons/fatigue.png", "主手远程攻击疲劳消耗 " + ::MSU.Text.colorNegative("+" + M.ShotFatigue + "%"));
         line("ui/icons/health.png", "身体物理伤害 " + ::MSU.Text.colorPositive("" + M.shareOf(state.Family.ID, state.Rider) + "%") + " 由坐骑分担");
         local pull = M.pullRule(state);
         line("ui/icons/special.png", "遭钩拉/击退：耐久 ≥ " + pull.Threshold + "% 稳住并损 " + pull.Loss + " 耐久，否则坠马");
@@ -166,6 +168,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         foreach (skill in ::PaleSovereign.Mounts.getTaxedSkills(this.getRider(), state))
             if (skill.m.ActionPointCost > 0)
                 skill.m.ActionPointCost += 1;
+        ::PaleSovereign.Mounts.applyShotFatigue(this.getRider());
     }
 
     // 攻击前按当下站位重算触及：陷阵、惊马、拒马、持矛对骑、非主手近战

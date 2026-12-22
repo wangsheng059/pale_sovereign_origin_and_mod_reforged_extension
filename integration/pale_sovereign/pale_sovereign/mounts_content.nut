@@ -386,13 +386,13 @@ M.registerMount("rotten_warhorse", {
     TraitText = []
 });
 M.registerMount("hellfire_destrier", {
-    Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 65, Value = 1500,
+    Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 81, Value = 1500,
     FactoryArmor = "bone_barding", Icon = "mounts/pale_mount_hellfire_destrier_70x70.png",
     Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，出厂即披挂骸骨马甲。",
     TraitText = ["出厂配甲：首次生成时附带「骸骨马甲」", "冥火：近战命中骑手身体的敌人受到 10–18 点火焰伤害"]
 });
 M.registerMount("nightmare", {
-    Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 85, Value = 3200,
+    Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 127, Value = 3200,
     FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
     Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰（与异兽梦魇 Alp 及梦魇之魂无关）。",
     TraitText = [
@@ -415,7 +415,7 @@ M.registerMount("undead_direwolf", {
     TraitText = ["寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"]
 });
 M.registerMount("frenzied_hellwolf", {
-    Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 55, Value = 1400,
+    Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 68, Value = 1400,
     FactoryArmor = "bone_plate_beast_armor", Icon = "mounts/pale_mount_frenzied_hellwolf_70x70.png",
     Description = "在魂炉烈焰中重塑的凶暴冥狼，一旦见血便会顺势扑咬下一个猎物。",
     TraitText = [
@@ -424,7 +424,7 @@ M.registerMount("frenzied_hellwolf", {
     ]
 });
 M.registerMount("hellwolf_king", {
-    Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 70, Value = 2800,
+    Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 105, Value = 2800,
     FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "mounts/pale_mount_hellwolf_king_70x70.png",
     Description = "堪比战马体格的冥府巨狼，在刀枪林立的敌阵间隙中肆意纵跃。",
     TraitText = [
@@ -451,7 +451,7 @@ M.registerMount("rotten_boar", {
     TraitText = []
 });
 M.registerMount("ironmane_rotten_boar", {
-    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 80, Value = 1550,
+    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 100, Value = 1550,
     Icon = "mounts/pale_mount_ironmane_rotten_boar_70x70.png",
     Description = "脊背长满铁刺般钢鬃的巨型尸猪，躯壳愈是残破，冲杀愈是凶狂。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
@@ -481,7 +481,7 @@ M.registerMount("undead_spider", {
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("hellhound", {
-    Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 40, Value = 1500,
+    Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 50, Value = 1500,
     Icon = "mounts/pale_mount_hellhound_70x70.png",
     Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
     TraitText = ["幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"]
@@ -501,19 +501,19 @@ M.registerMount("warhorse", {
     TraitText = ["训练有素：坠马时不陷入「茫然」"]
 });
 M.registerMount("knight_warhorse", {
-    Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 65, Value = 1600,
+    Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 81, Value = 1600,
     NoDaze = true, KeepAP = true, Icon = "mounts/pale_mount_knight_warhorse_70x70.png",
     Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
     TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
 });
 M.registerMount("sanctum_warhorse", {
-    Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 65, Value = 1800,
+    Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 81, Value = 1800,
     Icon = "mounts/pale_mount_sanctum_warhorse_70x70.png",
     Description = "沐浴过圣廷净世祝圣仪式的白色骏马，周身散溢着令亡灵畏缩的微光。",
     TraitText = ["圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化", "圣辉：相邻亡灵的近战技能 −5"]
 });
 M.registerMount("unicorn", {
-    Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 85, Value = 3600,
+    Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 127, Value = 3600,
     FactoryArmor = "blessed_barding", Icon = "mounts/pale_mount_unicorn_70x70.png",
     Description = "圣廷大团长所骑乘的传奇净世圣兽，额间螺旋圣角足以涤荡一切污秽死气。",
     TraitText = [
@@ -530,7 +530,7 @@ M.registerMount("war_boar", {
     TraitText = []
 });
 M.registerMount("ironmane_boar", {
-    Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 80, Value = 1700,
+    Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 100, Value = 1700,
     Icon = "mounts/pale_mount_ironmane_boar_70x70.png",
     Description = "兽人军阀坐下的庞然巨猪，受伤越重越是狂怒难当。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
@@ -560,7 +560,7 @@ M.registerMount("tamed_direwolf", {
     TraitText = ["嗜血：「撕咬」对正在流血的目标伤害 +25%"]
 });
 M.registerMount("frenzied_direwolf", {
-    Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 55, Value = 1450,
+    Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 68, Value = 1450,
     Icon = "mounts/pale_mount_frenzied_direwolf_70x70.png",
     Description = "百战余生的凶暴恐狼坐骑，凶性难驯却能在瞬息间连续撕咬猎物。",
     TraitText = ["狂猎：「撕咬」每回合可使用 2 次（每次仍耗 3 行动点）"]
@@ -605,13 +605,13 @@ M.registerArmor("mail_barding", {
     Description = "覆盖马颈与胸腹的链甲，需要受过训练的战马才能披着奔跑。"
 });
 M.registerArmor("knight_barding", {
-    Name = "骑士板铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, Value = 2600,
+    Name = "骑士板铠", Families = ["horse"], Class = "heavy", Armor = 160, MinTier = 3, Value = 2600,
     BlocksSpears = true, Icon = "mounts/armor/pale_marmor_knight_barding.png",
     Description = "整片锻打的胸铠与面甲，专为迎着枪林冲锋的骑士打造。",
     TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%"]
 });
 M.registerArmor("blessed_barding", {
-    Name = "祝圣马铠", Families = ["horse"], Class = "heavy", Armor = 110, MinTier = 3, Consecrated = true, Value = 2420,
+    Name = "祝圣马铠", Families = ["horse"], Class = "heavy", Armor = 150, MinTier = 3, Consecrated = true, Value = 2420,
     Icon = "mounts/armor/pale_marmor_blessed_barding.png",
     Description = "刻满净世圣徽的精钢重马铠，圣光令亡灵坐骑无法近身，只能在古堡魂炉中堕圣重铸。",
     TraitText = ["圣徽护佑：鞍甲有效时骑手决心 +10", "圣教祝圣：亡灵坐骑不可披挂"]
@@ -623,7 +623,7 @@ M.registerArmor("bone_barding", {
     TraitText = ["骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
 });
 M.registerArmor("nether_iron_barding", {
-    Name = "冥铁重铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, UndeadOnly = true, BoneRepair = true,
+    Name = "冥铁重铠", Families = ["horse"], Class = "heavy", Armor = 160, MinTier = 3, UndeadOnly = true, BoneRepair = true,
     BlocksSpears = true, Value = 1450, Icon = "mounts/armor/pale_marmor_nether_iron_barding.png",
     Description = "以魂炉冥铁与兽骨叠铸的森寒重铠，兼具挡矛之坚与骨修之便。",
     TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
@@ -651,7 +651,7 @@ M.registerArmor("crude_boar_armor", {
     Description = "兽人铁匠砸出的厚重粗铁护片，粗糙却极其耐砸。"
 });
 M.registerArmor("ironmane_boar_armor", {
-    Name = "铁鬃重铠", Families = ["boar"], Class = "heavy", Armor = 130, MinTier = 3,
+    Name = "铁鬃重铠", Families = ["boar"], Class = "heavy", Armor = 170, MinTier = 3,
     ChargeRange = 0, Value = 2860, Icon = "mounts/armor/pale_marmor_ironmane_boar.png",
     Description = "覆满獠牙铁板与撞角的巨型战猪重铠，令战猪全速碾撞时更具毁灭性。",
     TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "猛撞：战猪冲锋撞停目标时额外造成 20–35 点冲击伤害"]

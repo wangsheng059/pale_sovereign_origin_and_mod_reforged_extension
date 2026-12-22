@@ -818,6 +818,17 @@ foreach (_k, _v in {
         return false;
     },
 
+    // True once the same foe has been spared for its Riposte in an earlier round of an unbroken streak.
+    RiposteStall = {},
+    function isRiposteStalling( _target )
+    {
+        local id = _target.getID(), round = ::Time.getRound();
+        if (!(id in this.RiposteStall) || round < this.RiposteStall[id].Last || round > this.RiposteStall[id].Last + 1)
+            this.RiposteStall[id] <- { First = round, Last = round };
+        this.RiposteStall[id].Last = round;
+        return round > this.RiposteStall[id].First;
+    },
+
     // Evaluate enemy Riposte counterattack risk for a melee skill strike from `_fromTile` against `_target`.
     // Mirrors Rust `riposte_counter_risk_rs` (pure expected-value trade; no rigid hit-chance hard floor).
     function evaluateRiposteAttackSafety( _actor, _target, _skill, _fromTile = null )
@@ -890,7 +901,12 @@ foreach (_k, _v in {
         local evLoss = pMiss * ripF * (ripEHP * 1.55 * hpUrg + ripEArm * armUrg) * dangerMult;
 
         if (!isSafeKill && ((counterOneShot && pMiss * ripF >= 0.18 && evLoss > evGain) || (evLoss > evGain * 1.05)))
+        {
+            // Yield to a Riposte for one round only: a foe who keeps it up every round would otherwise hold several brothers idle while he strikes freely.
+            if (!counterOneShot && this.isRiposteStalling(_target))
+                return { Allow = true, Triggered = true, Mult = 0.35 };
             return { Allow = false, Triggered = true, Mult = 0.0 };
+        }
 
         local mult = ::Math.maxf(0.28, 1.0 - (evLoss / ::Math.maxf(12.0, evGain + evLoss)) * (counterDangerous ? 0.90 : 0.65));
         return { Allow = true, Triggered = true, Mult = mult };

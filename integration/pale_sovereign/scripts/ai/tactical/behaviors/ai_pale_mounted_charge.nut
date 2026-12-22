@@ -338,6 +338,18 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
+        // 圣教军骑手的主动技能：crusader_strike 打敌人，crusader_aid 帮队友；archer_shot 是骑射手选定的射法
+        if (mode == "crusader_strike" || mode == "crusader_aid" || mode == "archer_shot" || mode == "strike")
+        {
+            if (mode != "strike" && !M.isMounted(_entity) || !tile.IsOccupiedByActor)
+                return false;
+            local tgt = AI.unwrap(tile.getEntity());
+            if (!AI.isEntityValid(tgt) || tgt.getID() != this.m.TargetID || tgt.isAlliedWith(_entity) != (mode == "crusader_aid") || !skill.isUsableOn(tile))
+                return false;
+            this.m.Skill = skill;
+            return true;
+        }
+
         if (mode == "spearwall")
         {
             if (!M.isWalker(_entity) || _entity.isDisarmed() || _entity.getTile().ID != tile.ID || _entity.getSkills().hasSkill("effects.spearwall"))

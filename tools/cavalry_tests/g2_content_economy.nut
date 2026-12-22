@@ -235,33 +235,33 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bone_nag = { Family = "horse", Tier = 1, Undead = true, Dur = 35, Factory = null },
             bone_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null },
             rotten_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null },
-            hellfire_destrier = { Family = "horse", Tier = 3, Undead = true, Dur = 65, Factory = "bone_barding" },
-            nightmare = { Family = "horse", Tier = 4, Undead = true, Dur = 85, Factory = "nether_iron_barding" },
+            hellfire_destrier = { Family = "horse", Tier = 3, Undead = true, Dur = 81, Factory = "bone_barding" },
+            nightmare = { Family = "horse", Tier = 4, Undead = true, Dur = 127, Factory = "nether_iron_barding" },
             rotten_wolf = { Family = "wolf", Tier = 1, Undead = true, Dur = 30, Factory = null },
             undead_direwolf = { Family = "wolf", Tier = 2, Undead = true, Dur = 40, Factory = null },
-            frenzied_hellwolf = { Family = "wolf", Tier = 3, Undead = true, Dur = 55, Factory = "bone_plate_beast_armor" },
-            hellwolf_king = { Family = "wolf", Tier = 4, Undead = true, Dur = 70, Factory = "bone_plate_beast_armor" },
+            frenzied_hellwolf = { Family = "wolf", Tier = 3, Undead = true, Dur = 68, Factory = "bone_plate_beast_armor" },
+            hellwolf_king = { Family = "wolf", Tier = 4, Undead = true, Dur = 105, Factory = "bone_plate_beast_armor" },
             rotten_hyena = { Family = "hyena", Tier = 1, Undead = true, Dur = 30, Factory = null },
             frenzied_rotten_hyena = { Family = "hyena", Tier = 2, Undead = true, Dur = 45, Factory = null },
             rotten_boar = { Family = "boar", Tier = 2, Undead = true, Dur = 60, Factory = null },
-            ironmane_rotten_boar = { Family = "boar", Tier = 3, Undead = true, Dur = 80, Factory = null },
+            ironmane_rotten_boar = { Family = "boar", Tier = 3, Undead = true, Dur = 100, Factory = null },
             bone_camel = { Family = "camel", Tier = 1, Undead = true, Dur = 40, Factory = null },
             bone_war_camel = { Family = "camel", Tier = 2, Undead = true, Dur = 55, Factory = null },
             rotten_spider = { Family = "spider", Tier = 1, Undead = true, Dur = 30, Factory = null },
             undead_spider = { Family = "spider", Tier = 2, Undead = true, Dur = 40, Factory = null },
-            hellhound = { Family = "hellhound", Tier = 3, Undead = true, Dur = 40, Factory = null },
+            hellhound = { Family = "hellhound", Tier = 3, Undead = true, Dur = 50, Factory = null },
             nag = { Family = "horse", Tier = 1, Undead = false, Dur = 35, Factory = null },
             warhorse = { Family = "horse", Tier = 2, Undead = false, Dur = 50, Factory = null },
-            knight_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 65, Factory = null },
-            sanctum_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 65, Factory = null },
-            unicorn = { Family = "horse", Tier = 4, Undead = false, Dur = 85, Factory = "blessed_barding" },
+            knight_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 81, Factory = null },
+            sanctum_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 81, Factory = null },
+            unicorn = { Family = "horse", Tier = 4, Undead = false, Dur = 127, Factory = "blessed_barding" },
             war_boar = { Family = "boar", Tier = 2, Undead = false, Dur = 60, Factory = null },
-            ironmane_boar = { Family = "boar", Tier = 3, Undead = false, Dur = 80, Factory = null },
+            ironmane_boar = { Family = "boar", Tier = 3, Undead = false, Dur = 100, Factory = null },
             camel = { Family = "camel", Tier = 1, Undead = false, Dur = 40, Factory = null },
             war_camel = { Family = "camel", Tier = 2, Undead = false, Dur = 55, Factory = null },
             dire_mount_wolf = { Family = "wolf", Tier = 1, Undead = false, Dur = 30, Factory = null },
             tamed_direwolf = { Family = "wolf", Tier = 2, Undead = false, Dur = 40, Factory = null },
-            frenzied_direwolf = { Family = "wolf", Tier = 3, Undead = false, Dur = 55, Factory = null },
+            frenzied_direwolf = { Family = "wolf", Tier = 3, Undead = false, Dur = 68, Factory = null },
             tamed_hyena = { Family = "hyena", Tier = 1, Undead = false, Dur = 30, Factory = null },
             frenzied_hyena = { Family = "hyena", Tier = 2, Undead = false, Dur = 45, Factory = null },
             spider = { Family = "spider", Tier = 1, Undead = false, Dur = 30, Factory = null },
@@ -302,15 +302,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local expectedArmors = {
             linen_caparison = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
             mail_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
-            knight_barding = { Armor = 120, Class = "heavy", MinTier = 3, BoneRepair = false },
-            blessed_barding = { Armor = 110, Class = "heavy", MinTier = 3, BoneRepair = false },
+            knight_barding = { Armor = 160, Class = "heavy", MinTier = 3, BoneRepair = false },
+            blessed_barding = { Armor = 150, Class = "heavy", MinTier = 3, BoneRepair = false },
             bone_barding = { Armor = 65, Class = "medium", MinTier = 2, BoneRepair = true },
-            nether_iron_barding = { Armor = 120, Class = "heavy", MinTier = 3, BoneRepair = true },
+            nether_iron_barding = { Armor = 160, Class = "heavy", MinTier = 3, BoneRepair = true },
             leather_beast_armor = { Armor = 35, Class = "light", MinTier = 1, BoneRepair = false },
             spiked_beast_armor = { Armor = 30, Class = "light", MinTier = 1, BoneRepair = false },
             bone_plate_beast_armor = { Armor = 60, Class = "medium", MinTier = 2, BoneRepair = false },
             crude_boar_armor = { Armor = 80, Class = "medium", MinTier = 2, BoneRepair = false },
-            ironmane_boar_armor = { Armor = 130, Class = "heavy", MinTier = 3, BoneRepair = false },
+            ironmane_boar_armor = { Armor = 170, Class = "heavy", MinTier = 3, BoneRepair = false },
             carpet_saddle = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
             scale_camel_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
             spider_carapace = { Armor = 50, Class = "medium", MinTier = 2, BoneRepair = false }
@@ -468,7 +468,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local champCap = 0;
         for (local k = 0; k < 200; ++k)
         {
-            local rec = M.newRecord("knight_warhorse", { Dur = 65, DurMax = 65 });
+            local rec = M.newRecord("knight_warhorse");
             local entry = {
                 UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 5000 + k,
                 Champion = true, RiderDead = true, MountedAtDeath = true, InBattle = true
@@ -502,14 +502,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local armorDropAbove = 0, armorDropBelow = 0;
         for (local a = 0; a < N; ++a)
         {
-            local recHi = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 36 });
+            local recHi = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 48 });
             local eHi = { UID = recHi.UID, Side = "enemy", Record = recHi, State = null, OwnerID = 7000 + a, Champion = false, RiderDead = true, MountedAtDeath = false, InBattle = true };
             if (M.decideOutcome(eHi, true, false).DropArmor)
                 ++armorDropAbove;
         }
         for (local b = 0; b < 300; ++b)
         {
-            local recLo = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 35 });
+            local recLo = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 47 });
             local eLo = { UID = recLo.UID, Side = "enemy", Record = recLo, State = null, OwnerID = 9500 + b, Champion = false, RiderDead = true, MountedAtDeath = false, InBattle = true };
             if (M.decideOutcome(eLo, true, false).DropArmor)
                 ++armorDropBelow;
@@ -1299,7 +1299,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local centerTile = ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
             local uRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, centerTile.SquareCoords.X, centerTile.SquareCoords.Y);
             spawned.push(uRider);
-            M.attach(uRider, M.newRecord("unicorn", { Dur = 85, DurMax = 85 }));
+            M.attach(uRider, M.newRecord("unicorn"));
             uRider.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
             uRider.getSkills().add(::new("scripts/skills/effects/bleeding_effect"));
 

@@ -465,7 +465,8 @@ F.serializeActorCoreJson <- function( _ctx )
     if (uSk.hasSkill("actives.disarm")) s += ",\"canDis\":true";
     if (uSk.hasSkill("actives.rotation")) s += ",\"canRot\":true";
     if (uSk.hasSkill("actives.footwork")) s += ",\"canFw\":true";
-    if (uSk.hasSkill("actives.spearwall")) s += ",\"canSpw\":true";
+    // 骑乘时不能架矛墙
+    if (uSk.hasSkill("actives.spearwall") && !("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isMounted(u))) s += ",\"canSpw\":true";
     if (uSk.hasSkill("actives.shatter") || uSk.hasSkill("actives.swing") || uSk.hasSkill("actives.rf_cleaving_swing") || uSk.hasSkill("actives.split") || uSk.hasSkill("actives.sweep") || uSk.hasSkill("actives.thresh")) s += ",\"canAoe\":true";
     if (uSk.hasSkill("actives.split") || uSk.hasSkill("actives.rf_cleaving_split") || uSk.hasSkill("actives.split_axe") || uSk.hasSkill("actives.ignite_firelance")) s += ",\"canSplit\":true";
     if (uSk.hasSkill("actives.thresh") || uSk.hasSkill("actives.round_swing")) s += ",\"canThresh\":true";

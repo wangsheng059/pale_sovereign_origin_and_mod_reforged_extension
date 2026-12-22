@@ -627,7 +627,7 @@ AI.querySafeTargetValue <- function( _behavior, _actor, _target, _skill = null )
                 local tState = M.getState(_target);
                 if (tState != null && tState.Riding)
                 {
-                    if (tState.Family.Charge != null && M.chargeCooldownLeft(tState) == 0)
+                    if (this.isChargeCapable(_target) && M.chargeCooldownLeft(tState) == 0)
                         val *= 1.50;
                     else if (M.countAdjacentEnemies(_target) >= 2)
                         val *= 0.60;
@@ -1029,6 +1029,8 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         value += 0.80;
     else if (pTier == 1)
         value += 0.45;
+    else
+        value += this.memo(_actor, "setup:" + target.getID() + ":" + landing.ID, @() AI.getPincerSetup(_actor, target, landing));
     if (M.hasPerk(_actor, "Trample"))
         value += 0.35 * outcome.LethalChance; // Trample refunds 2 AP on kill
     if (M.hasPerk(_actor, "Hooves"))
@@ -1083,7 +1085,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         risk += 0.45 + (allyDist - 4) * 0.15;
 
     // Lone dives: free enemies around the landing minus allies there or riders able to follow up this round.
-    risk += 0.22 * this.memo(_actor, "alone:" + landing.ID, @() AI.countUnsupported(_behavior, _actor, _role, landing));
+    risk += this.Tactics.LoneRisk * this.memo(_actor, "alone:" + landing.ID, @() AI.countUnsupported(_behavior, _actor, _role, landing));
     // Combined arms: while our infantry line has not made contact, do not outrun it.
     risk += this.Tactics.LineGap * this.memo(_actor, "line:" + landing.ID, @() AI.getLineGap(_actor, landing));
 
@@ -1100,10 +1102,19 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         local apLeft = _actor.getActionPoints() - _stepAP - chCost2.AP, fatLeft = _actor.getFatigueMax() - _actor.getFatigue() - _stepFat - chCost2.Fatigue;
         if (apLeft >= attackSkill.getActionPointCost() && fatLeft >= attackSkill.getFatigueCost())
             value += 0.20 + outcome.WeaponExpectedDmg * 0.012;
+        // 圣教军：武器命中又添一层圣怒，落地可以接圣击
+        if (_role.IsCrusader)
+        {
+            local holy = this.getSmiteFollowUp(_actor, apLeft, fatLeft);
+            if (holy > 0)
+                value += apLeft >= attackSkill.getActionPointCost() ? holy * outcome.WeaponHitProb * 0.012 : 0.15 + (outcome.WeaponExpectedDmg + holy * outcome.WeaponHitProb) * outcome.WeaponHitProb * 0.012;
+        }
     }
     local hpPct = _actor.getHitpointsPct();
     if (hpPct < 0.45)
         risk += (0.45 - hpPct) * 1.8;
+    if (this.isAllIn(_actor))
+        risk *= 0.2;
 
     // ---------------- 7-Family Differentiated Preferences (Section 6.4) ----------------
     local famBonus = 0.0;
@@ -1876,10 +1887,29 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
         };
     }
 
+    // 回马之后还要射一箭、再走开：按剩下的行动点能退到多安全来挑落点
+    local foes = this.profileFoes(_behavior, _actor, _role), shotAP = 0, reach = 0, room = _actor.getFatigueMax() - _actor.getFatigue() - skill.getFatigueCost(), shotFatigue = 0;
+    foreach (shot in _actor.getSkills().m.Skills)
+        if (shot != null && !shot.isGarbage() && shot.isActive() && shot.isAttack() && shot.isRanged() && !shot.isHidden() && shot.getActionPointCost() <= apAfter && (shotAP == 0 || shot.getActionPointCost() < shotAP))
+        {
+            shotAP = shot.getActionPointCost();
+            shotFatigue = shot.getFatigueCost();
+            reach = shot.getMaxRange();
+        }
     foreach (dest in destinations)
     {
         local key = "wheel_about:" + M.WheelID + ":" + dest.ID;
-        local val = 1.65 + adjEnemies * 0.45;
+        local val = 1.65 + adjEnemies * 0.45, canShoot = false;
+        if (shotAP > 0)
+            foreach (foe in foes)
+                if (dest.getDistanceTo(foe.Tile) >= 2 && dest.getDistanceTo(foe.Tile) <= reach)
+                {
+                    canShoot = true;
+                    break;
+                }
+        val -= 1.2 * this.Tactics.DamageValue * this.getExitHarm(_behavior, _actor, foes, dest, canShoot ? apAfter - shotAP : apAfter, canShoot ? room - shotFatigue : room);
+        if (canShoot)
+            val += 0.25;
         // Bonus if wheeling reaches >= 2 net displacement from StartTile for Running Shot!
         if (M.hasPerk(_actor, "Archery") && state.Turn.StartTile != null
             && state.Turn.StartTile.getDistanceTo(dest) >= 2 && apAfter >= 4)
@@ -1938,7 +1968,7 @@ AI.findBestMountBiteOption <- function( _behavior, _actor, _role, _masterCtx, _b
     local origin = _actor.getTile();
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
     local curAP = _actor.getActionPoints();
-    local mainMelee = M.getMainhandMelee(_actor);
+    local mainMelee = M.getMainhandMelee(_actor), room = _actor.getFatigueMax() - _actor.getFatigue();
     local best = null;
 
     foreach (foe in _enemies)
@@ -1977,9 +2007,18 @@ AI.findBestMountBiteOption <- function( _behavior, _actor, _role, _masterCtx, _b
             val += 0.35;
         else if (_role.MountID == "undead_direwolf" && !foe.isTurnDone())
             val += 0.20;
-        // High filler value when rider cannot afford main weapon swing (e.g., 3 AP left after move/charge!).
-        if (curAP <= 4 || mainMelee == null)
+        // 剩下的行动点和体力挥不动武器时，撕咬是白赚的；咬了就少砍一刀时，要咬得比砍更疼才咬
+        local swing = mainMelee == null ? null : M.getChargeAttack(_actor);
+        local swings = swing == null || !swing.isUsableOn(ft) ? 0 : ::Math.min(curAP / ::Math.max(1, swing.getActionPointCost()), room / ::Math.max(1, swing.getFatigueCost()));
+        if (swings == 0)
             val += 0.65;
+        else if (!isFreeBite && !isLethal && ::Math.min((curAP - biteAP) / ::Math.max(1, swing.getActionPointCost()), (room - skill.getFatigueCost()) / ::Math.max(1, swing.getFatigueCost())) < swings)
+        {
+            local bite = this.getSkillHurt(skill, foe), chop = this.getSkillHurt(swing, foe);
+            if (bite.Damage * bite.Hit <= chop.Damage * chop.Hit)
+                continue;
+            val += 0.65;
+        }
         if (foe.getSkills().hasSkill("effects.pale_prey"))
             val += 0.30;
 
@@ -2487,6 +2526,12 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
                     shotMinR = sk.getMinRange();
                 }
             }
+            // 站着就射得到人：一回合能射两箭时先射，再用剩下的行动点撤（findArcherRetreat）。
+            // 只射得出一箭时，驰射的伤害加成要抵得过移动后扣掉的命中，才值得先跑位
+            local standing = !state.Turn.Moved && _baseline != null && _baseline.BestSkill != null && _baseline.BestSkill.isRanged() && _baseline.HitChance >= 25;
+            if (standing && (curAP >= shotAP * 2 || (_baseline.HitChance + state.Family.Jolt) * (1.0 + M.RunningShotDamage * 0.01) <= _baseline.HitChance || !M.isRunningShotWeapon(_actor.getMainhandItem())))
+                return null;
+            local foesNow = this.profileFoes(_behavior, _actor, _role), harmHere = this.getArcherHarm(_actor, foesNow, origin);
             if (shotAP <= 6)
             {
                 local maxAP = _actor.getActionPointsMax();
@@ -2579,7 +2624,8 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
                         if (df >= shotMinR && df <= shotMaxR + nt.Level)
                             hasShotTarget = true;
                     }
-                    if (!hasShotTarget || minEnemyD <= 1)
+                    // 跑位换来的加成很薄，别为它跑到更容易被贴住的地方
+                    if (!hasShotTarget || minEnemyD <= 1 || standing && this.getArcherHarm(_actor, foesNow, nt) > harmHere)
                         continue;
                     local key = "move_only:archer_kite:" + nt.ID;
                     if (_failedKeys != null && (key in _failedKeys))
@@ -2596,7 +2642,7 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
                     if (postAP < shotAP)
                         continue;
 
-                    local kVal = 1.25 + (nt.Level - origin.Level) * 0.20 + (minEnemyD >= 3 ? 0.25 : 0.0);
+                    local kVal = 1.25 + (nt.Level - origin.Level) * 0.20 + (minEnemyD >= 3 ? 0.25 : 0.0) - this.getArcherHarm(_actor, foesNow, nt) * this.Tactics.DamageValue;
                     local sc = scoreBase * kVal;
                     if (_baseline != null && sc <= _baseline.Score * 0.95)
                         continue;
@@ -2679,7 +2725,8 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         CandidatesCount = 0,
         RejectedReasons = [],
         PaidAP = 0,
-        Hold = false
+        Hold = false,
+        StandShot = false
     };
 
     local masterCtx = this.getMasterContext(actor, role, enemies);
@@ -2703,15 +2750,30 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         consider(this.findBestMountDevourOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountWebOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        consider(this.findArcherShot(_behavior, actor, role, baseline, enemies, _failedKeys, diag));
+        consider(this.findArcherRetreat(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        local rite = this.findBestCrusaderOption(_behavior, actor, role, baseline, enemies, _failedKeys, diag);
+        consider(rite);
         local policy = this.planRiderTurn(_behavior, actor, role, masterCtx, best, _failedKeys, diag);
         consider(policy.Option);
         diag.Hold = policy.Hold;
+        consider(this.findBestStrikeOption(_behavior, actor, role, baseline, enemies, _failedKeys, diag));
+        // 用完不耽误自己冲锋或出刀的激励先放：冲出去以后就够不着队友了
+        if (rite != null && best != rite && "First" in rite && rite.First)
+        {
+            rite.Score = ::Math.maxf(best.Score, baseline.Score) + 1.0;
+            best = rite;
+        }
+        // 射手站着就有靶子可射：先射，不为了换位白扣命中
+        diag.StandShot = role.IsRanged && !role.State.Turn.Moved && baseline.BestSkill != null && baseline.BestSkill.isRanged() && baseline.HitChance >= 25;
     }
     else if (role.IsWalker && !role.IsCavalry)
     {
         consider(this.findBestSlayMountOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestUnhorseOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestSpearwallOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        if (!this.isUnderAutopilot(actor))
+            consider(this.findBestStrikeOption(_behavior, actor, role, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
     }
 
@@ -2865,7 +2927,7 @@ mod.hook("scripts/ai/tactical/behavior", function(q)
             local tState = M.getState(target);
             if (tState != null && tState.Riding)
             {
-                if (tState.Family.Charge != null && M.chargeCooldownLeft(tState) == 0)
+                if (AI.isChargeCapable(target) && M.chargeCooldownLeft(tState) == 0)
                     score *= 1.50;
                 else if (M.countAdjacentEnemies(target) >= 2)
                     score *= 0.60;
@@ -2948,6 +3010,8 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
 {
     q.onEvaluate = @(__original) function( _entity )
     {
+        if (M.isMounted(_entity))
+            return ::Const.AI.Behavior.Score.Zero;   // 骑乘时不能架矛墙
         local score = __original(_entity);
         if (score <= 0 || M.Battle == null || !M.Battle.HasRiders || !M.isWalker(_entity) || !_entity.isPlacedOnMap())
             return score;
@@ -2955,22 +3019,27 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
         if (ag == null)
             return score;
         local myTile = _entity.getTile();
-        local enemyChargers = 0;
+        local enemyChargers = 0, comers = 0, isKited = false;
         foreach (op in ag.getKnownOpponents())
         {
             local foe = AI.unwrap(op.Actor);
             if (!AI.isEntityValid(foe) || foe.isAlliedWith(_entity) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
                 continue;
             local st = M.getState(foe);
-            if (st != null && st.Riding && st.Family.Charge != null && !st.Family.Charge.IgnoreSpearwall
-                && M.chargeCooldownLeft(st) == 0)
+            local d = myTile.getDistanceTo(foe.getTile());
+            if (foe.isArmedWithRangedWeapon())
             {
-                local cRange = M.chargeRange(st);
-                local d = myTile.getDistanceTo(foe.getTile());
-                if (d >= 2 && d <= cRange + 3)
-                    ++enemyChargers;
+                isKited = isKited || st != null && st.Riding;
+                continue;
             }
+            if (d <= 5)
+                ++comers;
+            if (AI.isChargeCapable(foe) && !st.Family.Charge.IgnoreSpearwall && M.chargeCooldownLeft(st) == 0 && d >= 2 && d <= M.chargeRange(st) + 3)
+                ++enemyChargers;
         }
+        // 骑射手不冲锋也不贴身：附近没有会走上来的近战敌人时，架矛只是站着挨射
+        if (isKited && comers == 0 && enemyChargers == 0)
+            return ::Const.AI.Behavior.Score.Zero;
         if (enemyChargers > 0)
             score *= (1.0 + 0.25 * ::Math.min(3, enemyChargers));
         return score;

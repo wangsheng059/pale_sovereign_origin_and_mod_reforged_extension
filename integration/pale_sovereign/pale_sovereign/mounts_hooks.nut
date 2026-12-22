@@ -156,6 +156,40 @@ mod.hook("scripts/skills/actives/rf_swordmaster_charge_skill", function(q)
     };
 });
 
+// 骑乘时不能架矛墙：技能由 SkillRules 禁用；「作战指挥官」「太极武器形态」这类直接加效果的，加上即作废
+mod.hook("scripts/skills/actives/spearwall", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (M.isMounted(this.getContainer().getActor()))
+            ret.push({ id = 90, type = "text", icon = "ui/icons/warning.png", text = ::MSU.Text.colorNegative("骑乘时不能架矛墙") });
+        return ret;
+    };
+    // 记下连续架了几回合都没挡到人，AI 据此决定还等不等
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        local ret = __original(_user, _targetTile);
+        if (ret && M.Battle.HasRiders)
+        {
+            local id = _user.getID(), round = ::Time.getRound(), last = id in M.Battle.IdleWalls ? M.Battle.IdleWalls[id] : null;
+            if (last == null || last.Round != round)
+                M.Battle.IdleWalls[id] <- { Round = round, Count = last != null && last.Round == round - 1 ? last.Count + 1 : 1 };
+        }
+        return ret;
+    };
+});
+foreach (name in ["spearwall_effect", "ai_spearwall_effect"])
+    mod.hook("scripts/skills/effects/" + name, function(q)
+    {
+        q.onAdded = @(__original) function()
+        {
+            __original();
+            if (M.isMounted(this.getContainer().getActor()))
+                this.removeSelf();
+        };
+    });
+
 foreach (name in M.SwapSkillScripts)
     mod.hook("scripts/skills/actives/" + name, function(q)
     {
@@ -300,14 +334,11 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
     if (attack.Ranged)
     {
         if (turn.Moved)
-            this.addHitChance(_properties, archery ? riderState.Family.JoltArchery : riderState.Family.Jolt, true);
-        if (archery && !turn.ShotUsed && attack.Weapon != null && this.isRunningShot(_attacker, riderState))
-        {
-            if (attack.Weapon.isWeaponType(::Const.Items.WeaponType.Bow))
-                _properties.DamageTotalMult *= 1.1;
-            else if (attack.Weapon.isWeaponType(::Const.Items.WeaponType.Throwing) && _attacker.getTile().getDistanceTo(_target.getTile()) <= 2)
-                this.addHitChance(_properties, 5, true);
-        }
+            this.addHitChance(_properties, riderState.Family.Jolt, true);
+        if (archery)
+            this.addHitChance(_properties, this.ArcheryHit, true);
+        if (archery && !turn.ShotUsed && attack.Weapon != null && this.isRunningShotWeapon(attack.Weapon) && this.isRunningShot(_attacker, riderState))
+            _properties.DamageTotalMult *= 1.0 + this.RunningShotDamage * 0.01;
     }
     // 追猎首击
     if (!turn.HuntUsed && _target.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -324,6 +355,13 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
         }
         _properties.DamageArmorMult *= charge.State.Family.Charge.ArmorDamageMult;
     }
+};
+
+// 驰射认弓、弩和投掷武器，火枪不算
+M.isRunningShotWeapon <- function( _weapon )
+{
+    local types = ::Const.Items.WeaponType;
+    return _weapon.isWeaponType(types.Bow) || _weapon.isWeaponType(types.Crossbow) || _weapon.isWeaponType(types.Throwing);
 };
 
 // 驰射：本回合靠自己移动或回马离开起点至少 2 格
@@ -394,12 +432,10 @@ M.extendHitFactors <- function( _skill, _targetTile, _factors )
     }
     if (!riding)
         return;
-    if (attack.Ranged && state.Turn.Moved)
-    {
-        local jolt = this.hasPerk(actor, "Archery") ? state.Family.JoltArchery : state.Family.Jolt;
-        if (jolt != 0)
-            add(negative, ::MSU.Text.colorNegative(jolt + "%") + " 颠簸");
-    }
+    if (attack.Ranged && state.Turn.Moved && state.Family.Jolt != 0)
+        add(negative, ::MSU.Text.colorNegative(state.Family.Jolt + "%") + " 颠簸");
+    if (attack.Ranged && this.hasPerk(actor, "Archery"))
+        add(positive, ::MSU.Text.colorPositive("+" + this.ArcheryHit + "%") + " 骑射");
     if (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing)
         add(positive, ::MSU.Text.colorPositive("+5%") + " 追猎");
     if (attack.Slot == "main" && attack.Melee && this.isBracing(target))
@@ -793,6 +829,8 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             return __original(_entity, _isOnEnter);
         local previous = M.Battle.Reaction;
         M.Battle.Reaction = { Type = "spearwall", Defender = this, Target = _entity };
+        if (this.getID() in M.Battle.IdleWalls)
+            delete M.Battle.IdleWalls[this.getID()];
         local ret = __original(_entity, _isOnEnter);
         M.Battle.Reaction = previous;
         return ret;

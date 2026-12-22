@@ -132,6 +132,278 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.despawnUnit(hooker);
     };
 
+    // Crusader rider skills (mounts_ai_crusader.nut), wheel-loop guard, shoot-then-retreat archers, Plan A hooks (mounts_ai_autopilot.nut).
+    local function checkCrusaderAndAutopilot( _arena, c )
+    {
+        local AI = M.AI, X = _arena.X, Y = _arena.Y, footman = "scripts/entity/tactical/humans/noble_footman", units = [];
+        local spawn = function( _script, _faction, _x, _y, _main, _armor = "mail_hauberk" )
+        {
+            local unit = T.spawnUnit(_script, _faction, X + _x, Y + _y);
+            T.equipLoadout(unit, "scripts/items/weapons/" + _main, null, "scripts/items/armor/" + _armor, null);
+            units.push(unit);
+            return unit;
+        };
+        local prepare = function( _unit )
+        {
+            _unit.setActionPoints(_unit.getActionPointsMax());
+            _unit.setFatigue(0);
+            _unit.getSkills().update();
+            local agent = _unit.getAIAgent();
+            AI.ensureAgentBehavior(agent, true);
+            try { agent.onTurnStarted(); } catch (e) {}
+            return agent.getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+        };
+        local rite = function( _beh, _unit, _foes )
+        {
+            local role = AI.getRoleProfile(_unit), diag = { CandidatesCount = 0, RejectedReasons = [] };
+            AI.openCache(_beh, _unit, _foes);
+            local ret = AI.findBestCrusaderOption(_beh, _unit, role, AI.estimateNormalBaseline(_beh, _unit, role, _foes), _foes, {}, diag);
+            AI.closeCache();
+            return ret;
+        };
+
+        // Holy Smite: two swings affordable -> strike first to build Wrath; only 4 AP left -> smite.
+        local knight = spawn("scripts/entity/tactical/humans/pale_crusader_paladin_exemplar", ::Const.Faction.Enemy, 3, 3, "arming_sword");
+        local foe = spawn(footman, ::Const.Faction.Player, 4, 3, "arming_sword");
+        foreach (spot in [[4, 3], [2, 3], [3, 4], [3, 2]])
+        {
+            T.placeAt(foe, X + spot[0], Y + spot[1]);
+            if (foe.getTile().getDistanceTo(knight.getTile()) == 1)
+                break;
+        }
+        foe.getBaseProperties().Hitpoints = 300;
+        foe.getSkills().update();
+        foe.setHitpoints(300);
+        M.attach(knight, M.newRecord("sanctum_warhorse"));
+        c.eq(AI.getRoleProfile(knight).IsCrusader, true, "exemplar rider is recognised as a crusader");
+        local beh = prepare(knight);
+        T.ensureVisible(knight, foe.getTile());
+        knight.getSkills().getSkillByID("effects.pale_crusader_wrath").m.Stacks = 2;
+        local both = rite(beh, knight, [foe]);
+        c.ok(both == null || both.SkillID != AI.Crusader.SmiteID, "two swings affordable -> normal strike before Holy Smite");
+        knight.setActionPoints(4);
+        local single = rite(beh, knight, [foe]);
+        c.ok(single != null && single.SkillID == AI.Crusader.SmiteID, "4 AP left with 2 Wrath -> Holy Smite, got " + (single == null ? "null" : single.SkillID));
+        knight.getSkills().getSkillByID("effects.pale_crusader_wrath").m.Stacks = 1;
+        c.eq(AI.getSmiteFollowUp(knight, 4, 60), 28, "charge can chain into Holy Smite with 1 Wrath");
+        c.eq(AI.getSmiteFollowUp(knight, 3, 60), 0, "3 AP left -> no Holy Smite follow-up");
+
+        // Inspiration goes to an ally who can use it, never to one with no enemy in reach.
+        local ally = spawn(footman, ::Const.Faction.Enemy, 2, 4, "greatsword");
+        prepare(ally);
+        AI.openCache(beh, knight, [foe]);
+        local useful = AI.getInspirationValue(ally);
+        AI.closeCache();
+        AI.openCache(beh, knight, []);
+        AI.Cache.Enemies = [];   // openCache adds every enemy the squad already knows about
+        local useless = AI.getInspirationValue(ally);
+        AI.closeCache();
+        c.ok(useful > 0.3, "Inspiration is worth casting on a two-hander about to fight (" + useful + ")");
+        c.eq(useless, 0.0, "Inspiration is worthless without enemies in reach");
+
+        // Undying frenzy: all in, no waiting, no fatigue price, no Wheel About.
+        c.ok(!AI.isAllIn(knight), "normal rider is not all-in");
+        knight.getSkills().add(::new("scripts/skills/effects/pale_crusader_undying_frenzy_effect"));
+        c.ok(AI.isAllIn(knight) && AI.getFatiguePrice(knight, 40) == 0.0, "undying frenzy -> all-in, fatigue is free");
+        knight.getSkills().removeByID("effects.pale_crusader_undying_frenzy");
+
+        // Wheel loop guard: the Wheel About bonus must be spent before wheeling again.
+        local state = M.getState(knight), wheel = ::new("scripts/skills/actives/pale_wheel_about");
+        state.WheelUntil = ::Time.getRound() + 1;
+        AI.openCache(beh, knight, [foe]);
+        c.ok(AI.scoreMeleeWheel(beh, knight, AI.getRoleProfile(knight), null, wheel, [knight.getTile()]) == null, "unspent Wheel About bonus -> no second Wheel About");
+        AI.closeCache();
+        state.WheelUntil = null;
+
+        // Wolf bite: never swaps out a harder weapon swing, but fills leftover AP.
+        local biter = spawn(footman, ::Const.Faction.Enemy, 1, 4, "arming_sword", "linen_tunic");
+        T.givePerk(biter, "scripts/skills/perks/perk_pale_mounted_combat");
+        for (local i = 0; i < 6; ++i)
+        {
+            if (!foe.getTile().hasNextTile(i) || !foe.getTile().getNextTile(i).IsEmpty)
+                continue;
+            ::Tactical.getNavigator().teleport(biter, foe.getTile().getNextTile(i), null, null, false, 0.0);
+            break;
+        }
+        M.attach(biter, M.newRecord("dire_mount_wolf"));
+        biter.getMainhandItem().m.RegularDamage = 150;
+        biter.getMainhandItem().m.RegularDamageMax = 150;
+        local jaws = prepare(biter), chance = { CandidatesCount = 0, RejectedReasons = [] };
+        T.ensureVisible(biter, foe.getTile());
+        local bite = function( _ap )
+        {
+            biter.setActionPoints(_ap);
+            local profile = AI.getRoleProfile(biter);
+            AI.openCache(jaws, biter, [foe]);
+            local ret = AI.findBestMountBiteOption(jaws, biter, profile, AI.getMasterContext(biter, profile, [foe]), AI.estimateNormalBaseline(jaws, biter, profile, [foe]), [foe], {}, chance);
+            AI.closeCache();
+            return ret;
+        };
+        c.eq(biter.getTile().getDistanceTo(foe.getTile()), 1, "wolf rider stands next to his target");
+        c.ok(bite(4) == null, "4 AP: the stronger weapon swing beats the bite");
+        c.ok(bite(3) != null, "3 AP: the bite fills AP the weapon cannot use");
+
+        // Mounted archer: has a shot from where he stands -> no moving first; after the shot he backs off from pursuers.
+        local archer = spawn(footman, ::Const.Faction.Player, 1, 1, "war_bow", "linen_tunic"), hunter = spawn(footman, ::Const.Faction.Enemy, 4, 1, "arming_sword");
+        T.givePerk(archer, "scripts/skills/perks/perk_pale_mounted_archery");
+        archer.getBaseProperties().RangedSkill = 90;
+        archer.getItems().equip(::new("scripts/items/ammo/quiver_of_arrows"));
+        M.attach(archer, M.newRecord("warhorse"));
+        local bow = prepare(archer), role = AI.getRoleProfile(archer), diag = { CandidatesCount = 0, RejectedReasons = [] };
+        T.ensureVisible(archer, hunter.getTile());
+        M.getState(archer).Turn.StartTile = archer.getTile();
+        local context = AI.getMasterContext(archer, role, [hunter]), baseline = AI.estimateNormalBaseline(bow, archer, role, [hunter]);
+        c.ok(baseline.BestSkill != null && baseline.BestSkill.isRanged(), "mounted archer has a standing shot");
+        AI.openCache(bow, archer, [hunter]);
+        local kite = AI.findBestPositioningOption(bow, archer, role, context, baseline, [hunter], {}, diag);
+        AI.closeCache();
+        c.ok(kite == null, "standing shot available -> shoot before moving");
+        AI.openCache(bow, archer, [hunter]);
+        local shot = AI.findArcherShot(bow, archer, role, baseline, [hunter], {}, diag);
+        AI.closeCache();
+        c.ok(shot != null && shot.SkillID == "actives.quick_shot", "pursuer closing in -> quick shot that leaves AP to back off, got " + (shot == null ? "null" : shot.SkillID));
+        M.getState(archer).Turn.ShotUsed = true;
+        archer.setActionPoints(3);   // not enough for another shot
+        AI.openCache(bow, archer, [hunter]);
+        local foes = AI.profileFoes(bow, archer, role), danger = AI.getArcherHarm(archer, foes, archer.getTile()), retreat = AI.findArcherRetreat(bow, archer, role, context, baseline, [hunter], {}, diag);
+        c.ok(retreat != null && AI.getArcherHarm(archer, foes, retreat.StepTile) < danger - 4.0, "after the shot he steps out of the pursuer's reach (" + danger + ")");
+        AI.closeCache();
+        M.getState(archer).Turn.ShotUsed = false;
+
+        // Spearmen brace against lancers, never against horse archers.
+        c.ok(!AI.isChargeCapable(archer) && AI.isChargeCapable(knight), "a bow rider is no charge threat, a sword rider is");
+        local spearman = spawn(footman, ::Const.Faction.Enemy, 5, 6, "fighting_spear"), shield = prepare(spearman);
+        archer.getBaseProperties().Initiative = 300;   // acts before the spearman's next turn
+        archer.getSkills().update();
+        local brace = function( _foe, _x, _alone = true )
+        {
+            T.placeAt(_foe, X + _x, Y + 6);
+            T.ensureVisible(spearman, _foe.getTile());
+            local profile = AI.getRoleProfile(spearman);
+            AI.openCache(shield, spearman, [_foe]);
+            if (_alone)
+                AI.Cache.Enemies = [_foe];
+            local ret = AI.findBestSpearwallOption(shield, spearman, profile, AI.getMasterContext(spearman, profile, [_foe]), null, [_foe], {}, { CandidatesCount = 0, RejectedReasons = [] });
+            AI.closeCache();
+            return ret;
+        };
+        c.ok(brace(archer, 9) == null, "no spearwall against a mounted archer");
+        archer.getItems().unequip(archer.getMainhandItem());
+        archer.getItems().equip(::new("scripts/items/weapons/arming_sword"));
+        archer.getSkills().update();
+        local fresh = brace(archer, 9);
+        c.ok(fresh != null, "the same rider with a sword is worth bracing for");
+        c.ok(brace(archer, 9, false) == null, "allies already fighting within reach -> join them instead of bracing");
+        M.Battle.IdleWalls[spearman.getID()] <- { Round = ::Time.getRound() - 1, Count = 2 };
+        local stale = brace(archer, 9);
+        c.ok(fresh != null && stale != null && stale.Score < fresh.Score, "two idle spearwalls in a row make the next one less attractive");
+        delete M.Battle.IdleWalls[spearman.getID()];
+
+        // Plan A: infantry-only formation moves never apply to riders; foot brothers see the charge range of enemy riders.
+        c.ok(AI.isFrontlineBlocked({ m = { Mode = "opening_terrain" } }, false, 0.0), "riders ignore infantry formation moves");
+        c.ok(!AI.isFrontlineBlocked({ m = { Mode = "hazard_step" } }, true, 0.0), "holding riders may still leave hazards");
+        c.ok(AI.HasPlanA, "Plan A front line module found");
+        if (AI.HasPlanA)
+        {
+            local front = ::BGP.Autopilot.Frontline, target = null;
+            T.placeAt(foe, X + 9, Y + 6);
+            T.placeAt(archer, X + 9, Y + 5);
+            prepare(knight);
+            foreach (x in [7, 6, 0])
+            {
+                local tile = ::Tactical.getTileSquare(X + x, Y + 3), distance = tile.getDistanceTo(knight.getTile());
+                if (distance == 3 || distance == 4)
+                    target = tile;
+            }
+            if (target != null && M.getChargeBlock(knight) == null)
+            {
+                c.ok(AI.canRiderChargeTile(knight, target), "ready rider reaches a tile 3-4 away");
+                c.ok(front.canEnemyMeleeThreatenTile(knight, target), "Plan A counts the charge range as melee threat");
+                state.ChargeRound = ::Time.getRound();
+                c.ok(!AI.canRiderChargeTile(knight, target), "rider on cooldown does not");
+                state.ChargeRound = -99;
+            }
+        }
+        foreach (unit in units)
+            T.despawnUnit(unit);
+    };
+
+    local function checkStrikePlanner( _arena, c )
+    {
+        local AI = M.AI, X = _arena.X, Y = _arena.Y, footman = "scripts/entity/tactical/humans/noble_footman", units = [];
+        local spawn = function( _faction, _x, _main )
+        {
+            local unit = T.spawnUnit(footman, _faction, X + _x, Y + 3);
+            T.equipLoadout(unit, "scripts/items/weapons/" + _main, null, "scripts/items/armor/mail_hauberk", null);
+            unit.getBaseProperties().Hitpoints = 120;
+            unit.getBaseProperties().Stamina = 200;
+            unit.getSkills().update();
+            unit.setHitpoints(120);
+            units.push(unit);
+            return unit;
+        };
+        local rider = spawn(::Const.Faction.Enemy, 5, "winged_mace");
+        M.attach(rider, M.newRecord("knight_warhorse"));
+        local fresh = spawn(::Const.Faction.Player, 8, "arming_sword"), hurt = spawn(::Const.Faction.Player, 9, "arming_sword"), ring = [];
+        for (local i = 0; i < 6; ++i)
+            if (rider.getTile().hasNextTile(i) && rider.getTile().getNextTile(i).IsEmpty && ::Math.abs(rider.getTile().getNextTile(i).Level - rider.getTile().Level) <= 1)
+                ring.push(rider.getTile().getNextTile(i));
+        c.ok(ring.len() >= 2, "strike planner arena has two adjacent tiles");
+        if (ring.len() >= 2)
+        {
+            ::Tactical.getNavigator().teleport(fresh, ring[0], null, null, false, 0.0);
+            ::Tactical.getNavigator().teleport(hurt, ring[1], null, null, false, 0.0);
+            rider.setActionPoints(9);
+            rider.setFatigue(0);
+            local agent = rider.getAIAgent();
+            AI.ensureAgentBehavior(agent, true);
+            try { agent.onTurnStarted(); } catch (e) {}
+            local beh = agent.getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+            T.ensureVisible(rider, fresh.getTile());
+            T.ensureVisible(rider, hurt.getTile());
+            local bash = rider.getSkills().getSkillByID("actives.bash"), knock = rider.getSkills().getSkillByID("actives.knock_out");
+            c.ok(bash != null && knock != null, "mace offers both a normal swing and a stun");
+            local worth = function( _skill, _foe )
+            {
+                AI.openCache(beh, rider, [fresh, hurt]);
+                local ret = AI.getStrikeWorth(rider, _skill, _foe);
+                AI.closeCache();
+                return ret;
+            };
+            local healthy = worth(bash, hurt);
+            hurt.setHitpoints(12);
+            c.ok(worth(bash, hurt) > healthy * 1.5, "a foe about to die is worth clearly more than the same foe at full health");
+            local pick = function()
+            {
+                local role = AI.getRoleProfile(rider), diag = { CandidatesCount = 0, RejectedReasons = [] };
+                AI.openCache(beh, rider, [fresh, hurt]);
+                local ret = AI.findBestStrikeOption(beh, rider, role, AI.estimateNormalBaseline(beh, rider, role, [fresh, hurt]), [fresh, hurt], {}, diag);
+                AI.closeCache();
+                return ret;
+            };
+            local kill = pick();
+            c.ok(kill != null && kill.Mode == "strike" && kill.TargetID == hurt.getID(), "planner finishes the wounded foe first");
+            local open = worth(knock, fresh);
+            fresh.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
+            c.ok(open > worth(knock, fresh), "stunning a foe who is already out is worth less");
+            c.ok(worth(bash, fresh) > worth(knock, fresh), "against a stunned foe the normal swing wins");
+        }
+
+        // A foe who keeps up Riposte is spared for one round only.
+        if (AI.HasPlanA)
+        {
+            local front = ::BGP.Autopilot.Frontline, id = fresh.getID();
+            c.ok(!front.isRiposteStalling(fresh), "first round against a Riposte: yield");
+            front.RiposteStall[id] <- { First = ::Time.getRound() - 1, Last = ::Time.getRound() - 1 };
+            c.ok(front.isRiposteStalling(fresh), "second round in a row: attack anyway");
+            front.RiposteStall[id] <- { First = ::Time.getRound() - 5, Last = ::Time.getRound() - 3 };
+            c.ok(!front.isRiposteStalling(fresh), "a broken streak starts over");
+            delete front.RiposteStall[id];
+        }
+        foreach (unit in units)
+            T.despawnUnit(unit);
+    };
+
     // #10: AI target selection, charge vs abort (spearwall/brace/bogged), move-then-charge, light AP refund,
     //      walker Slay Mount vs mounted NEVER Slay Mount, failed-key anti-loop, charge lock compliance.
     local function test_10_ai_charge_scoring_and_safety( _arena, _next )
@@ -257,6 +529,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(enemyCav);
             T.despawnUnit(specTgt);
             checkRiderTactics(_arena, c);
+            checkCrusaderAndAutopilot(_arena, c);
+            checkStrikePlanner(_arena, c);
         });
         _next();
     };

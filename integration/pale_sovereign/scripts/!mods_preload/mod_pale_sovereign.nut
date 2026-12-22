@@ -72,6 +72,9 @@
         "mounts_enemies",
         "mounts_ai",
         "mounts_ai_tactics",
+        "mounts_ai_crusader",
+        "mounts_ai_strike",
+        "mounts_ai_autopilot",
         "mounts_ui",
         "mounts_visuals"
     ])

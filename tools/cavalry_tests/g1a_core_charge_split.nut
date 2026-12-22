@@ -68,12 +68,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.Families.horse.Initiative, 15, "horse base Init +15");
             c.eq(M.Families.camel.Initiative, 10, "camel base Init +10");
             c.eq(M.Families.boar.Initiative, 10, "boar base Init +10");
-            c.eq(M.Families.wolf.Charge.Fatigue, 15, "wolf base charge fatigue=15");
-            c.eq(M.Families.hyena.Charge.Fatigue, 15, "hyena base charge fatigue=15");
-            c.eq(M.Families.hellhound.Charge.Fatigue, 15, "hellhound base charge fatigue=15");
-            c.eq(M.Families.horse.Charge.Fatigue, 20, "horse base charge fatigue=20");
-            c.eq(M.Families.camel.Charge.Fatigue, 20, "camel base charge fatigue=20");
-            c.eq(M.Families.boar.Charge.Fatigue, 25, "boar base charge fatigue=25");
+            c.eq(M.Families.wolf.Charge.Fatigue, 20, "wolf base charge fatigue=20");
+            c.eq(M.Families.hyena.Charge.Fatigue, 20, "hyena base charge fatigue=20");
+            c.eq(M.Families.hellhound.Charge.Fatigue, 20, "hellhound base charge fatigue=20");
+            c.eq(M.Families.horse.Charge.Fatigue, 25, "horse base charge fatigue=25");
+            c.eq(M.Families.camel.Charge.Fatigue, 25, "camel base charge fatigue=25");
+            c.eq(M.Families.boar.Charge.Fatigue, 30, "boar base charge fatigue=30");
             c.eq(M.WolfBleed[1], 8, "wolf bleed T1=8");
             c.eq(M.WolfBleed[2], 10, "wolf bleed T2=10");
             c.eq(M.WolfBleed[3], 13, "wolf bleed T3=13");
@@ -279,6 +279,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 _next();
                 return;
             }
+            // Riders cannot raise a spearwall: the skill is blocked, effects handed out by other skills are dropped, and dismounting restores it.
+            local lancer = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
+            T.equipLoadout(lancer, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_hauberk", null);
+            lancer.setActionPoints(9);
+            lancer.setFatigue(0);
+            local lancerSkills = lancer.getSkills();
+            lancerSkills.update();
+            local canWall = @() lancerSkills.getSkillByID("actives.spearwall").isUsable();
+            c.eq(canWall(), true, "spearwall usable on foot");
+            lancerSkills.add(::new("scripts/skills/effects/spearwall_effect"));
+            c.eq(lancerSkills.hasSkill("effects.spearwall"), true, "spearwall raised on foot");
+            M.attach(lancer, M.newRecord("warhorse"));
+            c.eq(lancerSkills.hasSkill("effects.spearwall"), false, "mounting cancels a raised spearwall");
+            c.eq(canWall(), false, "spearwall blocked while mounted");
+            lancerSkills.add(::new("scripts/skills/effects/spearwall_effect"));
+            lancerSkills.update();
+            c.eq(lancerSkills.hasSkill("effects.spearwall"), false, "spearwall effect from other skills is dropped while mounted");
+            c.eq(lancer.getCurrentProperties().IsAttackingOnZoneOfControlEnter, false, "mounted spearman gets no free attack on entry");
+            M.detach(lancer);
+            lancer.setActionPoints(9);
+            lancerSkills.update();
+            c.eq(canWall(), true, "spearwall usable again after dismounting");
+            T.despawnUnit(lancer);
+
             local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
             local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
@@ -489,7 +513,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(unpacked.UID, rec.UID, "UID roundtrip exact");
             c.eq(unpacked.Mount, "knight_warhorse", "Mount ID roundtrip exact");
             c.eq(unpacked.Dur, 41, "damaged Dur=41 NOT healed on unpack");
-            c.eq(unpacked.DurMax, 65, "DurMax stays 65");
+            c.eq(unpacked.DurMax, 81, "DurMax stays 81");
             c.eq(unpacked.Rides, false, "Rides=false roundtrip exact");
             c.eq(unpacked.Armor, "knight_barding", "Armor ID roundtrip exact");
             c.eq(unpacked.ArmorVal, 73, "ArmorVal=73 NOT healed on unpack");
@@ -609,7 +633,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             pal.getSkills().update();
             c.eq(pal.getCurrentProperties().IsImmuneToKnockBackAndGrab, true, "paladin is innately grab-immune");
 
-            local rec = M.newRecord("knight_warhorse", { Dur = 30 }); // 30/65 = 46.1% < 50%
+            local rec = M.newRecord("knight_warhorse", { Dur = 30 }); // 30/81 = 37% < 50%
             M.attach(pal, rec);
             T.ensureVisible(hooker, pal.getTile());
 
@@ -821,20 +845,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local baseAP = qs.getBaseValue("ActionPointCost");
                 c.eq(qs.getActionPointCost(), baseAP + 1, "bow pays +1 AP without Mounted Archery");
+                local baseFat = qs.getBaseValue("FatigueCost"), shotFat = baseFat + M.floor(baseFat * 0.25).tointeger();
+                c.eq(qs.m.FatigueCost, shotFat, "mounted shot costs +25% fatigue (" + baseFat + " -> " + shotFat + ")");
+                archer.getSkills().update();
+                c.eq(qs.m.FatigueCost, shotFat, "shot fatigue surcharge does not stack over updates");
 
-                // Moved without Archery: jolt -10.
+                // Moved without Archery: jolt -20.
                 st.Turn.Moved = true;
                 local pNoArch = archer.getSkills().buildPropertiesForUse(qs, target);
                 st.Turn.Moved = false;
                 local pStill = archer.getSkills().buildPropertiesForUse(qs, target);
-                c.approx(pStill.RangedSkill - pNoArch.RangedSkill, 10.0, 0.1, "unperked moved jolt = -10 RSk");
+                c.approx(pStill.RangedSkill - pNoArch.RangedSkill, 20.0, 0.1, "unperked moved jolt = -20 RSk");
 
-                // Add Mounted Archery: 0 AP tax, jolt -5, running shot +10% dmg when net >= 2.
+                // Add Mounted Archery: 0 AP tax, +5 hit, running shot +20% dmg when net >= 2.
                 T.givePerk(archer, "scripts/skills/perks/perk_pale_mounted_archery");
                 c.eq(qs.getActionPointCost(), baseAP, "Mounted Archery exempts bow AP tax");
                 st.Turn.Moved = true;
                 local pArchMoved = archer.getSkills().buildPropertiesForUse(qs, target);
-                c.approx(pStill.RangedSkill - pArchMoved.RangedSkill, 5.0, 0.1, "Mounted Archery halves jolt to -5 RSk");
+                c.approx(pStill.RangedSkill - pArchMoved.RangedSkill, 15.0, 0.1, "Mounted Archery nets -15 RSk after moving (-20 jolt, +5 perk)");
+                st.Turn.Moved = false;
+                c.approx(archer.getSkills().buildPropertiesForUse(qs, target).RangedSkill - pStill.RangedSkill, 5.0, 0.1, "Mounted Archery gives +5 RSk while standing");
+                st.Turn.Moved = true;
 
                 // Verify involuntary teleport while OwnTile==null resets StartTile (anti-swap-cheese),
                 // then restore voluntary StartTile=startT + OwnTile=dest2 to test true >=2-tile running shot.
@@ -847,7 +878,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 st.Turn.OwnTile = dest2;
                 c.eq(M.isRunningShot(archer, st), true, "net dist >= 2 activates running shot");
                 local pRun = archer.getSkills().buildPropertiesForUse(qs, target);
-                c.approx(pRun.DamageTotalMult / pArchMoved.DamageTotalMult, 1.1, 0.01, "bow running shot gives +10% DamageTotalMult");
+                c.approx(pRun.DamageTotalMult / pArchMoved.DamageTotalMult, 1.2, 0.01, "bow running shot gives +20% DamageTotalMult");
 
                 // Backtrack to dist 1 => running shot inactive.
                 local dest1 = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 3);
@@ -863,10 +894,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.onAttackRolled(qs, { User = archer, Target = target });
                 c.eq(st.Turn.ShotUsed, true, "first shot consumes running shot");
                 local pAfter = archer.getSkills().buildPropertiesForUse(qs, target);
-                c.approx(pAfter.DamageTotalMult, pArchMoved.DamageTotalMult, 0.01, "second shot gets no +10% dmg");
+                c.approx(pAfter.DamageTotalMult, pArchMoved.DamageTotalMult, 0.01, "second shot gets no +20% dmg");
             }
 
-            // Throwing: running shot at dist <=2 gives +5 hit, no +10% dmg.
+            // Throwing: running shot gives +20% dmg like bows and crossbows, no hit bonus.
             T.equipLoadout(archer, "scripts/items/weapons/javelin", null, "scripts/items/armor/linen_tunic", null);
             st.Turn = M.newTurnState();
             st.Turn.StartTile = startT;
@@ -878,9 +909,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local pThrRun = archer.getSkills().buildPropertiesForUse(thr, target);
                 st.Turn.ShotUsed = true;
                 local pThrBase = archer.getSkills().buildPropertiesForUse(thr, target);
-                c.approx(pThrRun.RangedSkill - pThrBase.RangedSkill, 5.0, 0.1, "throwing running shot <=2 tiles gives +5 RSk");
-                c.approx(pThrRun.DamageTotalMult, pThrBase.DamageTotalMult, 0.01, "throwing running shot gives no +10% dmg");
+                c.approx(pThrRun.RangedSkill - pThrBase.RangedSkill, 0.0, 0.1, "throwing running shot gives no hit bonus");
+                c.approx(pThrRun.DamageTotalMult / pThrBase.DamageTotalMult, 1.2, 0.01, "throwing running shot gives +20% DamageTotalMult");
             }
+
+            // Running shot covers bows, crossbows and throwing weapons, not firearms.
+            foreach (entry in [["hunting_bow", true], ["light_crossbow", true], ["crossbow", true], ["javelin", true], ["throwing_axe", true], ["oriental/handgonne", false]])
+                c.eq(M.isRunningShotWeapon(::new("scripts/items/weapons/" + entry[0])), entry[1], entry[0] + " running shot damage = " + entry[1]);
 
             // Crossbow & Handgonne reload after move.
             st.Turn.Moved = true;
@@ -901,8 +936,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Spider ranged jolt/tax contract.
             c.eq(M.Families.spider.RangedTaxFree, true, "spider ranged tax free");
-            c.eq(M.Families.spider.Jolt, -5, "spider jolt=-5");
-            c.eq(M.Families.spider.JoltArchery, 0, "spider jolt with Archery=0");
+            c.eq(M.Families.spider.Jolt, -15, "spider jolt=-15");
 
             T.despawnUnit(archer);
             T.despawnUnit(target);
@@ -958,10 +992,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(55, "test_55_saddle_armor_thresholds", function(c)
         {
-            c.eq(M.armorCondition("knight_barding", 61), "完好", "61/120 (>50%) is intact");
-            c.eq(M.armorCondition("knight_barding", 60), "破损", "60/120 (==50%) is damaged");
-            c.eq(M.armorCondition("knight_barding", 1), "破损", "1/120 is damaged");
-            c.eq(M.armorCondition("knight_barding", 0), "已失效", "0/120 is broken/disabled");
+            c.eq(M.armorCondition("knight_barding", 81), "完好", "81/160 (>50%) is intact");
+            c.eq(M.armorCondition("knight_barding", 80), "破损", "80/160 (==50%) is damaged");
+            c.eq(M.armorCondition("knight_barding", 1), "破损", "1/160 is damaged");
+            c.eq(M.armorCondition("knight_barding", 0), "已失效", "0/160 is broken/disabled");
 
             local r = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 4);
             T.equipLoadout(r, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
@@ -975,14 +1009,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 24, "Val=1 heavy armor adds +4 charge fatigue (20+4=24)");
+            c.eq(M.chargeCost(st, false).Fatigue, 29, "Val=1 heavy armor adds +4 charge fatigue (25+4=29)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 24, "Val=0 heavy armor STILL adds +4 charge fatigue");
+            c.eq(M.chargeCost(st, false).Fatigue, 29, "Val=0 heavy armor STILL adds +4 charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;

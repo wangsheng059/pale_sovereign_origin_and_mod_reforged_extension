@@ -1,4 +1,4 @@
-// 骑射：主手远程免骑乘税、颠簸减半、驰射。效果在 mounts_hooks.nut 里读取。
+// 骑射：主手远程免骑乘税、远程命中 +5、驰射。效果在 mounts_hooks.nut 里读取。
 this.perk_pale_mounted_archery <- ::inherit("scripts/skills/skill", {
     m = {},
 
