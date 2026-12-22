@@ -357,9 +357,120 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(E.Units.rr_nomad_dervish.UpgradeChance, 50, "dervish champ 50% upgrade to frenzied_hyena");
             c.ok("desert_devil" in E.Units && E.Units.desert_devil.BaseMounts.find("tamed_hyena") != null, "desert_devil includes tamed_hyena (1/3)");
 
-            // 2. Excluded units MUST NOT be registered in E.Units (Draft 35 Section 6.3).
-            foreach (excluded in ["goblin_overseer", "necromancer", "orc_young", "orc_berserker", "goblin_wolfrider", "vampire", "rf_zombie_orc_warrior"])
+            // 2. Excluded units MUST NOT be registered in E.Units (Draft 35 §6.3 + §13.7 high-tier rare expansion).
+            foreach (excluded in ["goblin_overseer", "necromancer", "orc_young", "orc_berserker", "goblin_wolfrider", "vampire",
+                "rf_zombie_orc_young", "rf_zombie_orc_berserker", "barbarian_king", "pale_crusader_witch_hunter_champion"])
                 c.ok(!(excluded in E.Units), "excluded enemy NOT in E.Units: " + excluded);
+
+            // 2b. Verify all 11 newly added high-tier rare enemy cavalry units, probabilities, upgrades, armor, and live activation!
+            local rareSpecs = [
+                { Key = "rf_draugr_hero", Normal = 15, Champ = 25, Faction = "draugr" },
+                { Key = "rf_draugr_huskarl", Normal = 0, Champ = 20, Faction = "draugr" },
+                { Key = "rf_zombie_orc_warlord", Normal = 20, Champ = 30, Faction = "undead" },
+                { Key = "rf_zombie_orc_warrior", Normal = 0, Champ = 15, Faction = "undead" },
+                { Key = "master_archer", Normal = 15, Champ = 25, Faction = "mercenary" },
+                { Key = "executioner", Normal = 15, Champ = 25, Faction = "southern" },
+                { Key = "bounty_hunter", Normal = 15, Champ = 25, Faction = "mercenary" },
+                { Key = "bounty_hunter_ranged", Normal = 15, Champ = 25, Faction = "mercenary" },
+                { Key = "rr_skeleton_chief", Normal = 15, Champ = 25, Faction = "undead" },
+                { Key = "rr_skeleton_executioner", Normal = 15, Champ = 25, Faction = "undead" },
+                { Key = "rr_bandit_blademaster", Normal = 10, Champ = 20, Faction = "bandit" }
+            ];
+            foreach (rs in rareSpecs)
+            {
+                c.ok(rs.Key in E.Units, "rare enemy registered: " + rs.Key);
+                if (rs.Key in E.Units)
+                {
+                    c.eq(E.Units[rs.Key].Normal, rs.Normal, rs.Key + " Normal==" + rs.Normal);
+                    c.eq(E.Units[rs.Key].Champ, rs.Champ, rs.Key + " Champ==" + rs.Champ);
+                    c.eq(E.Units[rs.Key].Faction, rs.Faction, rs.Key + " Faction==" + rs.Faction);
+                }
+            }
+
+            // Verify champion upgrades & non-upgrade guards for the new rare units.
+            local rRng = E.makeRng(77123);
+            local draugrHeroHellhound = 0, draugrHeroKing = 0, huskarlWolf = 0, huskarlHound = 0;
+            local skelChiefHellwolf = 0, skelChiefDestrier = 0, masterArcherChampKW = 0, zOrcWarriorBoar = 0;
+            for (local k = 0; k < 600; ++k)
+            {
+                local dh = E.rollUnitMount("rf_draugr_hero", true, rRng, 120, 1.0, false);
+                if (dh != null)
+                {
+                    if (dh.Mount == "hellhound") ++draugrHeroHellhound;
+                    else if (dh.Mount == "hellwolf_king") ++draugrHeroKing;
+                }
+                local hk = E.rollUnitMount("rf_draugr_huskarl", true, rRng, 120, 1.0, false);
+                if (hk != null)
+                {
+                    if (hk.Mount == "undead_direwolf") ++huskarlWolf;
+                    else if (hk.Mount == "hellhound") ++huskarlHound;
+                }
+                local sc = E.rollUnitMount("rr_skeleton_chief", true, rRng, 120, 1.0, false);
+                if (sc != null)
+                {
+                    if (sc.Mount == "frenzied_hellwolf") ++skelChiefHellwolf;
+                    else if (sc.Mount == "hellfire_destrier") ++skelChiefDestrier;
+                }
+                local ma = E.rollUnitMount("master_archer", true, rRng, 120, 1.0, false);
+                if (ma != null && ma.Mount == "knight_warhorse") ++masterArcherChampKW;
+                local zw = E.rollUnitMount("rf_zombie_orc_warrior", true, rRng, 120, 1.0, false);
+                if (zw != null && zw.Mount == "rotten_boar") ++zOrcWarriorBoar;
+            }
+            c.ok(draugrHeroHellhound > 15 && draugrHeroKing > 15, "rf_draugr_hero champ rolls both hellhound & hellwolf_king (" + draugrHeroHellhound + "/" + draugrHeroKing + ")");
+            c.ok(huskarlWolf > 10 && huskarlHound > 10, "rf_draugr_huskarl champ rolls exact undead_direwolf & hellhound (" + huskarlWolf + "/" + huskarlHound + ")");
+            c.ok(skelChiefHellwolf > 15 && skelChiefDestrier > 15, "rr_skeleton_chief champ upgrades to frenzied_hellwolf & hellfire_destrier (" + skelChiefHellwolf + "/" + skelChiefDestrier + ")");
+            c.ok(masterArcherChampKW > 60, "master_archer champ upgrades to knight_warhorse (" + masterArcherChampKW + ")");
+            c.ok(zOrcWarriorBoar > 30, "rf_zombie_orc_warrior champ stays rotten_boar (" + zOrcWarriorBoar + ")");
+            c.eq(E.detectPartyFactionTag(null, "RF_DraugrBarrows"), "draugr", "RF_Draugr spawnlist stays draugr faction (no skeleton swap)");
+
+            // Verify every single registered MountedToBase script exists & instantiates cleanly; spot-test live Stage-2 activation!
+            local liveChecks = [
+                { Script = E.mountedScriptOf("rf_draugr_hero", "hellhound"), ExpectMount = "hellhound", ExpectArmor = "bone_plate_beast_armor", ForceWeight = 24 },
+                { Script = E.mountedScriptOf("rf_draugr_hero", "hellwolf_king"), ExpectMount = "hellwolf_king", ExpectArmor = "bone_plate_beast_armor", ForceWeight = 24 },
+                { Script = E.mountedScriptOf("rf_draugr_huskarl", "undead_direwolf"), ExpectMount = "undead_direwolf", ExpectArmor = "spiked_beast_armor", ForceWeight = 22 },
+                { Script = E.mountedScriptOf("rf_zombie_orc_warlord", "ironmane_rotten_boar"), ExpectMount = "ironmane_rotten_boar", ExpectArmor = "ironmane_boar_armor", ForceWeight = null },
+                { Script = E.mountedScriptOf("rf_zombie_orc_warrior", "rotten_boar"), ExpectMount = "rotten_boar", ExpectArmor = "crude_boar_armor", ForceWeight = null },
+                { Script = E.mountedScriptOf("master_archer", "knight_warhorse"), ExpectMount = "knight_warhorse", ExpectArmor = "linen_caparison", ForceWeight = null },
+                { Script = E.mountedScriptOf("executioner", "war_camel"), ExpectMount = "war_camel", ExpectArmor = "scale_camel_barding", ForceWeight = null },
+                { Script = E.mountedScriptOf("bounty_hunter", "warhorse"), ExpectMount = "warhorse", ExpectArmor = "linen_caparison", ForceWeight = null },
+                { Script = E.mountedScriptOf("bounty_hunter_ranged", "knight_warhorse"), ExpectMount = "knight_warhorse", ExpectArmor = "linen_caparison", ForceWeight = null },
+                { Script = E.mountedScriptOf("rr_skeleton_chief", "frenzied_hellwolf"), ExpectMount = "frenzied_hellwolf", ExpectArmor = "bone_plate_beast_armor", ForceWeight = 16 },
+                { Script = E.mountedScriptOf("rr_skeleton_executioner", "bone_warhorse"), ExpectMount = "bone_warhorse", ExpectArmor = "", ForceWeight = 16 },
+                { Script = E.mountedScriptOf("rr_bandit_blademaster", "warhorse"), ExpectMount = "warhorse", ExpectArmor = "linen_caparison", ForceWeight = null }
+            ];
+            foreach (lc in liveChecks)
+            {
+                local prevDef = E.DeferringSpawn;
+                E.DeferringSpawn = true;
+                local u = T.spawnUnit(lc.Script, ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
+                E.DeferringSpawn = prevDef;
+                c.ok(u != null, "spawned rare mounted subclass: " + lc.Script);
+                if (u != null)
+                {
+                    if (lc.ForceWeight != null)
+                        T.setExactArmorWeight(u, lc.ForceWeight);
+                    local res = E.activateActor(u);
+                    c.eq(res.OK, true, "Stage-2 activated: " + lc.Script + " (" + res.Reason + ")");
+                    local st = M.getState(u);
+                    c.ok(st != null && st.Mount.ID == lc.ExpectMount, "mounted on " + lc.ExpectMount + ": " + lc.Script);
+                    c.eq(st != null ? st.Record.Armor : "NONE", lc.ExpectArmor, "saddle armor==" + lc.ExpectArmor + ": " + lc.Script);
+                    T.despawnUnit(u);
+                }
+            }
+
+            // Draugr Hero overweight (>30, e.g. decorated_metal_armor 24 + antler_helmet 16 = 40) falls back to foot cleanly!
+            local prevD2 = E.DeferringSpawn;
+            E.DeferringSpawn = true;
+            local heavyDraugr = T.spawnUnit(E.mountedScriptOf("rf_draugr_hero", "hellhound"), ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 4);
+            E.DeferringSpawn = prevD2;
+            if (heavyDraugr != null)
+            {
+                T.setExactArmorWeight(heavyDraugr, 40);
+                local hdRes = E.activateActor(heavyDraugr);
+                c.eq(hdRes.OK, false, "overweight Draugr Hero (W=40 > 30) on Hellhound falls back to foot");
+                c.eq(hdRes.FellBackToFoot, true, "overweight Draugr Hero marked FellBackToFoot");
+                T.despawnUnit(heavyDraugr);
+            }
 
             // 3. Overweight (>30) light-mount candidate falls back to foot with NO attach, NO perks, NO XP mult, NO ledger drop!
             local overweight = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 4);
