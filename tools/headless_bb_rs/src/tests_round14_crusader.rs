@@ -699,7 +699,7 @@ fn r14_161_holy_smite_stacks_miss_armor_only_lethal_and_undead_bonus() {
     assert_eq!(b_arm.actors[living].crus_baptism_burn_turns, 1, "does NOT overwrite existing burn");
     assert_ne!(b_arm.actors[living].effects & EFF_STAGGERED, 0);
 
-    // Special undead hit triggers +36 direct dmg + Baptism Burn + Stagger.
+    // Special undead hit triggers +35 direct dmg + Baptism Burn + Stagger.
     let mut b_ud = b.fast_clone(3);
     b_ud.actors[living].effects2 |= EFF2_CRUS_UD_TARGET;
     b_ud.actors[living].body_arm = 100;
@@ -707,7 +707,7 @@ fn r14_161_holy_smite_stacks_miss_armor_only_lethal_and_undead_bonus() {
     b_ud.actors[living].head_arm = 100;
     b_ud.actors[living].head_arm_max = 100;
     assert!(execute_crusader_skill_rs(&mut b_ud, pal, living as i16, CRUS_SUB_HOLY_SMITE));
-    assert_eq!(b_ud.actors[living].hp, 64, "armor-only hit + 36 direct dmg vs undead");
+    assert_eq!(b_ud.actors[living].hp, 65, "armor-only hit + 35 direct dmg vs undead");
     assert_eq!(b_ud.actors[living].crus_baptism_burn_turns, 2);
     assert_ne!(b_ud.actors[living].effects & EFF_STAGGERED, 0);
 

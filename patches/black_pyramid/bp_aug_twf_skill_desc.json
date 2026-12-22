@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/skills/perks/perk_bp_aug_two_weapon_fighter.nut",
+  "before": "2202705f5d5d3c1d7351ac25aeae569c42374169be8e28828e540cac4c527a90",
+  "after": "19e33a5af0e6d6b6d6d8dabeb6064e4d48f72deba07250019bbc91d533521369",
+  "old": "\t\t\t+ \"\\n - [color=\" + ::Const.UI.Color.PositiveValue + \"]巨大[/color]佣兵可双手各持一把双手近战武器（例如巨剑和战锤），在战术地图上体型也会略大。只要任一只手装备双手武器，双持架势的[color=\" + ::Const.UI.Color.NegativeValue + \"]+20%[/color]伤害便不再生效。\"\n\t\t\t+ \"\\n - [color=\" + ::Const.UI.Color.NegativeValue + \"]矮小[/color]佣兵无论主手还是副手都不能使用双手武器，且在战术地图上体型略小。\";",
+  "new": "\t\t\t+ \"\\n - [color=\" + ::Const.UI.Color.PositiveValue + \"]巨大[/color]佣兵可双手各持一把双手近战武器（例如巨剑和战锤）。只要任一只手装备双手武器，双持架势的[color=\" + ::Const.UI.Color.NegativeValue + \"]+20%[/color]伤害便不再生效。\"\n\t\t\t+ \"\\n - [color=\" + ::Const.UI.Color.NegativeValue + \"]矮小[/color]佣兵无论主手还是副手都不能使用双手武器。\";"
+}

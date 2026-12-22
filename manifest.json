@@ -1674,7 +1674,8 @@
     "patches/davkul/sacrifice_ally_cast_usable_on.json",
     "patches/maxi_tooltips/skip_hover_on_before_target_hit.json",
     "patches/black_pyramid/bp_aug_disable_size_scale.json",
-    "patches/black_pyramid/bp_aug_size_scale_tooltip.json"
+    "patches/black_pyramid/bp_aug_size_scale_tooltip.json",
+    "patches/black_pyramid/bp_aug_twf_skill_desc.json"
   ],
   "omissions": [
     {

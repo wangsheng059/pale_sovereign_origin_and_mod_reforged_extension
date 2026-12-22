@@ -148,7 +148,7 @@ fn execute_sanctify_on_tile(
         if b.actors[tu].is_crusader_undead_target()
             && (b.actors[uid].effects2 & EFF2_CRUS_BANE_UNDEAD) != 0
         {
-            mult *= 1.30;
+            mult *= 1.25;
         }
         let raw = ((b.rng.randint(lo, hi) as f32) * mult).round().max(1.0);
         let mut prof = AttackProfile::primary_of(&b.actors[uid]);
@@ -365,7 +365,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                 return false;
             }
             if landed_hit && b.actors[tu].alive() {
-                let holy_dmg = if b.actors[tu].is_crusader_undead_target() { 36 } else { 28 };
+                let holy_dmg = if b.actors[tu].is_crusader_undead_target() { 35 } else { 28 };
                 apply_direct_hp_damage(b, uid, tu, holy_dmg);
                 if b.actors[tu].alive() {
                     if b.actors[tu].crus_baptism_burn_turns <= 0 {

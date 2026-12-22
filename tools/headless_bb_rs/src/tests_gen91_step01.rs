@@ -2484,14 +2484,14 @@ fn test_pale_crusader_bane_30_eternal_plate_15_and_dawnstar_kill() {
     b.actors[u_uid].flags |= FL_UNDEAD;
     b.actors[l_uid].flags &= !FL_UNDEAD;
 
-    // 1. Crusader bane_undead: +30% vs undead, +0% vs living
+    // 1. Crusader bane_undead: +25% vs undead, +0% vs living
     let p_atk = crate::combat::AttackProfile::primary_of(&b.actors[c_uid]);
     let (exp_u, _) = crate::combat::expected_damage_against(&b, c_uid, u_uid, &p_atk);
     let (exp_l, _) = crate::combat::expected_damage_against(&b, c_uid, l_uid, &p_atk);
     assert!(exp_l > 0.0, "expected living damage must be positive");
     assert!(
-        ((exp_u / exp_l) - 1.30).abs() < 0.03,
-        "bane_undead ratio must be ~1.30, got {exp_u}/{exp_l}"
+        ((exp_u / exp_l) - 1.25).abs() < 0.03,
+        "bane_undead ratio must be ~1.25, got {exp_u}/{exp_l}"
     );
 
     // 2. Eternal Plate: first hit per round *0.85, second hit *1.00, reset on new round
