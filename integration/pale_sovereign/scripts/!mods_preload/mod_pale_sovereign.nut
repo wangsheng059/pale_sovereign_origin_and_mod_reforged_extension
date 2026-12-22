@@ -50,6 +50,31 @@
         "开启后，「达库尔崛起」的先驱、先知与大祭司获得契合风格的背景专属被动特技。");
 });
 
+// 骑兵系统（活人骑乘对全部战役开放，不受起源和 AC 门控）。
+// 底层契约先载入；战斗钩子放在 Late，等各模组的技能与角色钩子都就位；
+// mount_modules 下的文件自动逐个载入，后续模块各写各的文件，不改这里。
+::PaleSovereign.Mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged"], function()
+{
+    ::include("pale_sovereign/mounts");
+    ::PaleSovereign.Mounts.registerPerks();
+});
+
+::PaleSovereign.Mod.queue([">mod_local_rules", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged", ">mod_local_necromancy_companions"], function()
+{
+    foreach (file in ["mounts_charge", "mounts_hooks", "mounts_settlement"])
+        ::include("pale_sovereign/" + file);
+    local modules = ::IO.enumerateFiles("pale_sovereign/mount_modules");
+    if (modules != null)
+        foreach (file in modules)
+            ::include(file);
+}, ::Hooks.QueueBucket.Late);
+
+::PaleSovereign.Mod.queue([">mod_dynamic_perks", ">mod_reforged"], function()
+{
+    ::PaleSovereign.Mounts.registerPerkGroup();
+    ::PaleSovereign.Mounts.installNavigatorHooks();
+}, ::Hooks.QueueBucket.AfterHooks);
+
 ::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_dynamic_perks", ">mod_AC", ">mod_reforged", ">mod_stronghold", ">mod_pandoras_hobby", ">mod_conquest", ">mod_davkul_rising"], function()
 {
     if (!::BGP.HasAC)
@@ -111,6 +136,9 @@
             if (id == "weapon.pale_staff")
                 return false;
             if ("PaleReplica" in _item.m && _item.m.PaleReplica)
+                return false;
+            // 坐骑与坐骑护甲是固定属性
+            if ("Mounts" in ::PaleSovereign && ::PaleSovereign.Mounts.isMountGear(_item))
                 return false;
         }
         return eligible(_item);

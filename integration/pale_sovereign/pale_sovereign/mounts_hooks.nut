@@ -1,0 +1,847 @@
+// 亡灵主宰骑兵系统 P1：战斗钩子。
+// 伤害分流、坠马、钩拉与投网、反骑加成、位移锁、轻骑返还与追猎、名册同步。
+// 后续模块不要改这里：用 M.on(事件)、M.SkillRules、M.NonPhysicalSkills、M.PullSkillScripts 等表扩展。
+local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
+
+// ───────────────────────── 可扩展的规则表 ─────────────────────────
+// 技能 ID → 限制。Mounted 骑乘时禁用；Locked 冲锋锁期间禁用；
+// Disengage 属于主动脱离（与回马互斥，用过后本回合不能冲锋）；MountedText 为灰显原因
+M.SkillRules <- {};
+foreach (id in ["actives.spearwall", "actives.rf_swordmaster_charge", "actives.rf_sprint", "actives.darkflight", "actives.pale_rending_pounce", "actives.pale_nether_step"])
+    M.SkillRules[id] <- { Mounted = true, Locked = true, Disengage = false };
+foreach (id in ["actives.rotation", "actives.footwork", "actives.rf_passing_step", "actives.sb_backstab_skill", "actives.sb_shadowwalk_skill", "actives.sb_swap_skill", "actives.rf_dynamic_duo_shuffle"])
+    M.SkillRules[id] <- { Mounted = false, Locked = true, Disengage = true };
+foreach (id in ["actives.rf_line_breaker", "actives.rf_line_breaker_onslaught", "actives.line_breaker", "actives.rf_move_under_cover", "actives.lunge",
+    "actives.rf_swordmaster_push_through", "actives.rf_swordmaster_tackle", "actives.rf_gain_ground", "actives.rf_pummel", "actives.charge", "actives.unstoppable_charge",
+    "actives.gore", "actives.barbarian_fury", "actives.sb_bkcharge_skill", "actives.sb_march_skill", "actives.sb_zeroshot_skill", "actives.sb_linebreaker_skill",
+    "actives.xxitem_heavylancebb_skill", "actives.xxitem_horseaa_skill"])
+    M.SkillRules[id] <- { Mounted = false, Locked = true, Disengage = false };
+
+// 魂伤类攻击走命中流程，但不是物理打击：不分流、不磨鞍甲
+M.NonPhysicalSkills <- {};
+foreach (id in ["actives.ghastly_touch", "actives.pale_ghost_touch", "actives.pale_soul_strike"])
+    M.NonPhysicalSkills[id] <- true;
+
+// 有效命中时会拖动或推开目标、且会先查位移免疫的技能。骑兵的固有抗位移不免专门反骑损耗。
+M.PullSkillScripts <- ["hook", "repel", "knock_back", "serpent_hook_skill", "rf_swordmaster_kick_skill", "bp_aug_monk_kick_skill"];
+
+// 贴身 −15 命中的两格武器技能 → 免除该惩罚的专精标记
+M.CloseRangeSkillScripts <- {
+    batter_skill = ["IsSpecializedInHammers"], demolish_armor_skill = ["IsSpecializedInHammers"],
+    crumble_skill = ["IsSpecializedInMaces"], knock_over_skill = ["IsSpecializedInMaces"],
+    impale = ["IsSpecializedInPolearms"], reap_skill = ["IsSpecializedInPolearms"], repel = ["IsSpecializedInPolearms"], rupture = ["IsSpecializedInPolearms"],
+    prong_skill = ["IsSpecializedInSpears"], split_shield = ["IsSpecializedInAxes"], strike_skill = ["IsSpecializedInAxes", "IsSpecializedInPolearms"],
+    rf_flail_pole_skill = ["IsSpecializedInFlails"], rf_lash_pole_skill = ["IsSpecializedInFlails"],
+    rf_gouge_skill = ["IsSpecializedInCleavers"], rf_voulge_cleave_skill = ["IsSpecializedInCleavers"], rf_hook_shield_skill = ["IsSpecializedInAxes"],
+    pale_soul_strike = ["IsSpecializedInPolearms"]
+};
+
+// 能把友军换走的技能：冲锋锁期间不能选该骑兵
+M.SwapSkillScripts <- ["rotation", "barbarian_fury_skill", "rf_dynamic_duo_shuffle_skill", "sb_swap_skill"];
+
+// 轻弩移动后可以装填；其余弩和火枪一律按重弩处理
+M.LightCrossbows <- { ["weapon.light_crossbow"] = true, ["weapon.crossbow"] = true };
+
+// ───────────────────────── 工具 ─────────────────────────
+// 加 n 个百分点命中（上下限裁剪之前），抵消攻击方的乘区
+M.addHitChance <- function( _properties, _amount, _ranged = false )
+{
+    local mult = (_ranged ? _properties.RangedSkillMult : _properties.MeleeSkillMult) * _properties.TotalAttackToHitMult;
+    if (mult <= 0)
+        return;
+    if (_ranged)
+        _properties.RangedSkill += _amount / mult;
+    else
+        _properties.MeleeSkill += _amount / mult;
+};
+
+M.log <- function( _actor, _text )
+{
+    if (::Tactical.isActive() && !_actor.isHiddenToPlayer())
+        ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + _text);
+};
+
+// 骑手登记与陷阵刷新：相邻敌人数变化时才重算属性
+M.registerRider <- function( _actor )
+{
+    local state = this.getState(_actor), id = _actor.getID();
+    this.Battle.HasRiders = true;
+    if (state.Family.StartlesHorses)
+        this.Battle.HasStartler = true;
+    this.trackMount(_actor, state);
+    foreach (rider in this.Battle.Riders)
+        if (!::MSU.isNull(rider) && rider.getID() == id)
+            return;
+    this.Battle.Riders.push(::MSU.asWeakTableRef(_actor));
+};
+
+M.refreshRiders <- function()
+{
+    foreach (rider in this.Battle.Riders)
+    {
+        if (::MSU.isNull(rider) || !rider.isAlive() || rider.isDying() || !rider.isPlacedOnMap())
+            continue;
+        local state = this.getState(rider);
+        if (state != null && state.Riding && state.Enemies != this.countAdjacentEnemies(rider))
+            rider.getSkills().update();
+    }
+};
+
+// ───────────────────────── 技能限制 ─────────────────────────
+// 返回不可用原因；null 表示骑兵系统不拦
+M.getSkillBlock <- function( _skill )
+{
+    local container = _skill.getContainer();
+    if (container == null || ::MSU.isNull(container))
+        return null;
+    local state = this.getState(container.getActor());
+    if (state == null)
+        return null;
+    local id = _skill.getID();
+    if (id in this.SkillRules)
+    {
+        local rule = this.SkillRules[id];
+        if (rule.Mounted && state.Riding)
+            return "骑乘时不能使用";
+        if (rule.Locked && state.Locked)
+            return "冲锋后本回合不能再移动";
+        if (rule.Disengage && state.Turn.Wheeled)
+            return "本回合已用过回马";
+    }
+    else if (state.Riding && state.Turn.Moved && (id == "actives.reload_bolt" || id == "actives.reload_handgonne"))
+    {
+        local item = _skill.getItem();
+        if (item != null && !::MSU.isNull(item) && !(item.getID() in this.LightCrossbows))
+            return "骑乘移动后不能装填重弩和火枪";
+    }
+    return null;
+};
+
+// 长武器贴身免罚：所有骑兵的长柄，以及最大射程恰为 2 的近战武器技能
+M.ignoresCloseRange <- function( _skill, _actor )
+{
+    if (!this.isCavalry(_actor))
+        return false;
+    local attack = this.describeAttack(_skill, _actor);
+    return attack.Melee && (attack.Polearm || _skill.getMaxRange() == 2);
+};
+
+mod.hook("scripts/skills/skill", function(q)
+{
+    q.isUsable = @(__original) function()
+    {
+        return __original() && M.getSkillBlock(this) == null;
+    };
+
+    q.getHitFactors = @(__original) function( _targetTile )
+    {
+        local ret = __original(_targetTile);
+        if (_targetTile.IsOccupiedByActor)
+            M.extendHitFactors(this, _targetTile, ret);
+        return ret;
+    };
+
+    q.MV_onAttackRolled = @(__original) function( _attackInfo )
+    {
+        __original(_attackInfo);
+        M.onAttackRolled(this, _attackInfo);
+    };
+});
+
+mod.hook("scripts/skills/actives/rf_swordmaster_charge_skill", function(q)
+{
+    q.isHidden = @(__original) function()
+    {
+        return M.isMounted(this.getContainer().getActor()) || __original();
+    };
+});
+
+foreach (name in M.SwapSkillScripts)
+    mod.hook("scripts/skills/actives/" + name, function(q)
+    {
+        q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+        {
+            if (_targetTile.IsOccupiedByActor)
+            {
+                local state = M.getState(_targetTile.getEntity());
+                if (state != null && state.Locked)
+                    return false;
+            }
+            return __original(_originTile, _targetTile);
+        };
+    });
+
+foreach (name, flags in M.CloseRangeSkillScripts)
+{
+    local specializations = flags;
+    mod.hook("scripts/skills/actives/" + name, function(q)
+    {
+        q.onAnySkillUsed = @(__original) function( _skill, _targetEntity, _properties )
+        {
+            if (_skill != this || _targetEntity == null || !M.ignoresCloseRange(this, this.getContainer().getActor()))
+                return __original(_skill, _targetEntity, _properties);
+            // 只在本技能自己的命中修正里视作已专精，立即还原
+            local current = this.getContainer().getActor().getCurrentProperties(), saved = [];
+            foreach (flag in specializations)
+            {
+                saved.push([current[flag], _properties[flag]]);
+                current[flag] = true;
+                _properties[flag] = true;
+            }
+            __original(_skill, _targetEntity, _properties);
+            foreach (i, flag in specializations)
+            {
+                current[flag] = saved[i][0];
+                _properties[flag] = saved[i][1];
+            }
+        };
+    });
+}
+
+mod.hook("scripts/skills/special/rf_polearm_adjacency", function(q)
+{
+    q.getModifierForSkill = @(__original) function( _skill )
+    {
+        local ret = __original(_skill);
+        return ret < 0 && M.ignoresCloseRange(_skill, this.getContainer().getActor()) ? 0 : ret;
+    };
+});
+
+// 原版地精狼骑的种族触及同样受拒马与持矛对骑限制
+mod.hook("scripts/skills/racial/rf_goblin_wolfrider_racial", function(q)
+{
+    q.onAnySkillUsed = @(__original) function( _skill, _targetEntity, _properties )
+    {
+        __original(_skill, _targetEntity, _properties);
+        if (_targetEntity != null && M.ignoresMountReach(_skill, this.getContainer().getActor(), _targetEntity))
+            _properties.Reach -= 1;
+    };
+
+    q.onBeingAttacked = @(__original) function( _attacker, _skill, _properties )
+    {
+        __original(_attacker, _skill, _properties);
+        if (M.isBracing(_attacker))
+            _properties.Reach -= 1;
+    };
+});
+
+// 本次进攻不计攻击方骑乘触及：对方拒马，或持矛骑兵攻击骑兵
+M.ignoresMountReach <- function( _skill, _attacker, _target )
+{
+    if (this.isBracing(_target))
+        return true;
+    return this.describeAttack(_skill, _attacker).Spear && this.isCavalry(_target);
+};
+
+// 装备合规武器时挂上「斩马」。骑乘中技能会自己隐藏，坠马后立即可用
+mod.hookTree("scripts/items/weapons/weapon", function(q)
+{
+    q.onEquip = @(__original) function()
+    {
+        __original();
+        local actor = this.getContainer() == null || ::MSU.isNull(this.getContainer()) ? null : this.getContainer().getActor();
+        if (actor == null || this.getCurrentSlotType() != ::Const.ItemSlot.Mainhand || actor.getSkills().hasSkill(M.SlayID))
+            return;
+        local template = M.getSlayTemplate(this);
+        if (template == null)
+            return;
+        local skill = ::new("scripts/skills/actives/pale_slay_mount");
+        skill.copyTemplate(template, this);
+        this.addSkill(skill);
+    };
+});
+
+// ───────────────────────── 攻击属性 ─────────────────────────
+// 在全部技能算完之后追加，避免被其他乘区改写。每名目标单独核算。
+M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
+{
+    if (_skill == null || _target == null || !_skill.isAttack())
+        return;
+    local riderState = this.getState(_attacker), riding = riderState != null && riderState.Riding;
+    local targetCavalry = this.isCavalry(_target);
+    if (!riding && !targetCavalry)
+        return;
+    local attack = this.describeAttack(_skill, _attacker);
+
+    if (targetCavalry && attack.Melee)
+    {
+        _properties.DamageTotalMult *= this.antiCavalryMult(attack.Spear || attack.Polearm, true, attack.Piercing, attack.Long);
+        if (attack.Spear && attack.Piercing)
+            this.addHitChance(_properties, 5);
+        local targetState = this.getState(_target);
+        if (targetState != null)
+        {
+            // 截杀
+            if (targetState.Exposed && attack.Polearm && !riding && !this.isVanillaWolfrider(_attacker))
+                this.addHitChance(_properties, 10);
+            // 挡矛只作用于矛墙与迎刺的直接武器伤害
+            local reaction = this.Battle.Reaction;
+            if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
+            {
+                local armor = this.getActiveArmor(targetState);
+                if (armor != null && armor.BlocksSpears)
+                    _properties.DamageTotalMult *= 0.75;
+                // 迎刺不套用矛墙的回合外减半
+                if (reaction.Type == "brace" && _attacker.getSkills().hasSkill("effects.spearwall"))
+                    _properties.DamageTotalMult *= 2.0;
+            }
+        }
+    }
+
+    if (_skill.getID() == this.SlayID)
+    {
+        _properties.HitChance[::Const.BodyPart.Head] = 0.0;
+        _properties.HitChance[::Const.BodyPart.Body] = 100.0;
+    }
+
+    if (!riding)
+        return;
+    local turn = riderState.Turn, archery = this.hasPerk(_attacker, "Archery");
+    if (attack.Ranged)
+    {
+        if (turn.Moved)
+            this.addHitChance(_properties, archery ? riderState.Family.JoltArchery : riderState.Family.Jolt, true);
+        if (archery && !turn.ShotUsed && attack.Weapon != null && this.isRunningShot(_attacker, riderState))
+        {
+            if (attack.Weapon.isWeaponType(::Const.Items.WeaponType.Bow))
+                _properties.DamageTotalMult *= 1.1;
+            else if (attack.Weapon.isWeaponType(::Const.Items.WeaponType.Throwing) && _attacker.getTile().getDistanceTo(_target.getTile()) <= 2)
+                this.addHitChance(_properties, 5, true);
+        }
+    }
+    // 追猎首击
+    if (!turn.HuntUsed && _target.getMoraleState() == ::Const.MoraleState.Fleeing)
+        this.addHitChance(_properties, 5, attack.Ranged);
+    // 夹击
+    local charge = this.Battle.Charge;
+    if (charge != null && charge.Phase == "weapon" && ::MSU.isEqual(charge.Rider, _attacker) && ::MSU.isEqual(charge.Target, _target))
+    {
+        if (charge.Pincer)
+            this.addHitChance(_properties, 5);
+        _properties.DamageArmorMult *= charge.State.Family.Charge.ArmorDamageMult;
+    }
+};
+
+// 驰射：本回合靠自己移动或回马离开起点至少 2 格
+M.isRunningShot <- function( _actor, _state )
+{
+    local turn = _state.Turn;
+    return turn.StartTile != null && turn.OwnTile != null
+        && turn.StartTile.getDistanceTo(turn.OwnTile) >= 2 && turn.StartTile.getDistanceTo(_actor.getTile()) >= 2;
+};
+
+// 实际掷骰时才占用次数，未命中也算
+M.onAttackRolled <- function( _skill, _attackInfo )
+{
+    local state = this.getState(_attackInfo.User);
+    if (state != null && state.Riding)
+    {
+        if (_skill.isRanged())
+            state.Turn.ShotUsed = true;
+        if (_attackInfo.Target.getMoraleState() == ::Const.MoraleState.Fleeing)
+            state.Turn.HuntUsed = true;
+        local charge = this.Battle.Charge;
+        if (charge != null && charge.Phase == "weapon" && ::MSU.isEqual(charge.Rider, _attackInfo.User) && ::MSU.isEqual(charge.Target, _attackInfo.Target))
+        {
+            charge.WeaponRolled = true;
+            if ("PaleDeathCharge" in _attackInfo)
+                charge.DeathCharge = true;
+            if (charge.Pincer)
+                this.Battle.PincerRounds[_attackInfo.Target.getID()] <- ::Time.getRound();
+        }
+    }
+    local reaction = this.Battle.Reaction;
+    if (reaction != null && reaction.Type == "brace" && ::MSU.isEqual(reaction.Defender, _attackInfo.User))
+        this.Battle.BraceRounds[_attackInfo.User.getID()] <- ::Time.getRound();
+    if (this.Battle.HasRiders)
+        this.emit("attack.rolled", { Skill = _skill, Info = _attackInfo });
+};
+
+M.extendHitFactors <- function( _skill, _targetTile, _factors )
+{
+    local actor = _skill.getContainer().getActor(), target = _targetTile.getEntity();
+    if (!_skill.isAttack() || target.isAlliedWith(actor))
+        return;
+    local state = this.getState(actor), riding = state != null && state.Riding, cavalry = this.isCavalry(target);
+    if (!riding && !cavalry)
+        return;
+    local positive = "ui/tooltips/positive.png", negative = "ui/tooltips/negative.png";
+    local add = function( _icon, _text ) { _factors.push({ icon = _icon, text = _text }); };
+    local attack = this.describeAttack(_skill, actor);
+    if (cavalry && attack.Melee)
+    {
+        local mult = this.antiCavalryMult(attack.Spear || attack.Polearm, true, attack.Piercing, attack.Long);
+        if (mult > 1.0)
+            add(positive, ::MSU.Text.colorPositive(mult == 1.5 ? "+50%" : "+25%") + " 对骑兵伤害");
+        if (attack.Spear && attack.Piercing)
+            add(positive, ::MSU.Text.colorPositive("+5%") + " 矛刺骑兵");
+        local other = this.getState(target);
+        if (other != null && other.Exposed && attack.Polearm && !riding)
+            add(positive, ::MSU.Text.colorPositive("+10%") + " 截杀");
+    }
+    if (this.isMounted(target))
+    {
+        local other = this.getState(target);
+        add("ui/icons/health.png", "坐骑耐久 " + other.Record.Dur + " / " + other.Record.DurMax + (other.Record.ArmorVal > 0 ? "，鞍甲 " + other.Record.ArmorVal : ""));
+    }
+    if (!riding)
+        return;
+    if (attack.Ranged && state.Turn.Moved)
+    {
+        local jolt = this.hasPerk(actor, "Archery") ? state.Family.JoltArchery : state.Family.Jolt;
+        if (jolt != 0)
+            add(negative, ::MSU.Text.colorNegative(jolt + "%") + " 颠簸");
+    }
+    if (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing)
+        add(positive, ::MSU.Text.colorPositive("+5%") + " 追猎");
+    if (attack.Slot == "main" && attack.Melee && this.isBracing(target))
+        add(negative, "对方拒马，骑乘触及无效");
+};
+
+mod.hook("scripts/skills/skill_container", function(q)
+{
+    q.buildPropertiesForUse = @(__original) function( _caller, _targetEntity )
+    {
+        local properties = __original(_caller, _targetEntity);
+        if (_targetEntity != null)
+            M.applyAttackModifiers(this.getActor(), _caller, _targetEntity, properties);
+        return properties;
+    };
+});
+
+// ───────────────────────── 伤害分流 ─────────────────────────
+// 只有直接命中躯干的物理打击才分流。命中流程的攻击带 MV_PropertiesForUse；
+// 流血、毒、火、坠落、独立附伤都是直接调用 onDamageReceived，没有该字段。
+// 冲撞、践踏等自建伤害用 PaleMountPhysical 显式声明。
+M.isPhysicalHit <- function( _skill, _hitInfo )
+{
+    if ("PaleMountPhysical" in _hitInfo)
+        return _hitInfo.PaleMountPhysical;
+    if (_skill == null || !("MV_PropertiesForUse" in _hitInfo) || _hitInfo.MV_PropertiesForUse == null || _skill.getID() in this.NonPhysicalSkills)
+        return false;
+    local types = _skill.getDamageType(), all = types.toArray();
+    if (all.len() == 0)
+        return true;
+    foreach (type in all)
+        if (type != ::Const.Damage.DamageType.Burning)
+            return true;
+    return false;
+};
+
+M.getHitKind <- function( _skill )
+{
+    if (_skill == null)
+        return "normal";
+    if (_skill.getID() == this.SlayID)
+        return "slay";
+    local container = _skill.getContainer();
+    if (container == null || ::MSU.isNull(container))
+        return "normal";
+    local attacker = container.getActor();
+    if (!this.isBracing(attacker))
+        return "normal";
+    local attack = this.describeAttack(_skill, attacker);
+    return attack.Slot == "main" && attack.Melee && (attack.Spear || attack.Polearm) ? "brace" : "normal";
+};
+
+// 原版用整数版 max 计算穿透护甲后的溢出，无甲目标会少算 1 点。
+// 冲撞与践踏是固定值，按同一公式的浮点版重算；其余攻击保持原版取整。
+M.restoreFraction <- function( _hitInfo )
+{
+    local p = _hitInfo.MV_PropertiesForBeingHit, direct = _hitInfo.DamageDirect * p.DamageReceivedDirectMult;
+    if (_hitInfo.MV_ArmorRemaining > 0 || direct >= 1.0)
+        return;
+    local damage = _hitInfo.DamageRegular * direct + ::Math.maxf(0.0, _hitInfo.DamageRegular * (1.0 - direct) - _hitInfo.DamageInflictedArmor);
+    _hitInfo.DamageInflictedHitpoints = ::Math.max(_hitInfo.DamageInflictedHitpoints, this.round(damage * _hitInfo.BodyDamageMult));
+};
+
+// 在模块化原版的生命伤害函数返回后改写。骑手份额写回 DamageInflictedHitpoints，
+// 身甲分担同时写 DamageArmor 与 DamageInflictedArmor，避免溢出把省下的甲再扣掉。
+M.applySplit <- function( _actor, _skill, _hitInfo )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding || state.Record.Dur <= 0 || _hitInfo.BodyPart != ::Const.BodyPart.Body)
+        return;
+    local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
+    if (hitpoints <= 0 && wear <= 0 || !this.isPhysicalHit(_skill, _hitInfo))
+        return;
+    local record = state.Record;
+    local result = this.split({
+        HP = hitpoints, Wear = wear, Share = this.shareOf(state.Family.ID, state.Rider),
+        Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
+        Kind = this.getHitKind(_skill),
+        LossMult = _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0
+    });
+    _hitInfo.DamageInflictedHitpoints = result.RiderHP;
+    if (result.SaddleShare > 0)
+    {
+        _hitInfo.DamageArmor = result.RiderWear;
+        _hitInfo.DamageInflictedArmor = result.RiderWear;
+    }
+    record.ArmorVal -= result.SaddleShare + result.SaddleBlock;
+    record.Dur -= result.DurabilityLoss;
+    _hitInfo.PaleMount <- result;
+    state.LastHit = result;
+    if (record.Dur <= 0)
+    {
+        record.Dur = 0;
+        state.Destroyed = true;
+        state.PendingDismount = "destroyed";
+    }
+};
+
+M.reportDamage <- function( _actor, _state, _durability, _armor )
+{
+    if (_durability <= 0 && _armor <= 0)
+        return;
+    local record = _state.Record, text = "的" + _state.Mount.Name;
+    if (_durability > 0)
+        text += "受到 [b]" + _durability + "[/b] 点伤害（" + record.Dur + " / " + record.DurMax + "）";
+    if (_armor > 0)
+        text += (_durability > 0 ? "，" : "的") + "鞍甲磨损 [b]" + _armor + "[/b] 点（" + record.ArmorVal + " / " + this.Armors[record.Armor].Armor + "）";
+    this.log(_actor, text);
+    this.emit("mount.damaged", { Actor = _actor, State = _state, Durability = _durability, Armor = _armor });
+};
+
+M.afterDamage <- function( _actor, _state )
+{
+    local hit = _state.LastHit;
+    _state.LastHit = null;
+    if (hit != null)
+        this.reportDamage(_actor, _state, hit.DurabilityLoss, hit.SaddleShare + hit.SaddleBlock);
+    if (_state.PendingDismount != null && _actor.isAlive() && !_actor.isDying())
+        this.dismount(_actor, _state.PendingDismount);
+};
+
+// ───────────────────────── 坠马 ─────────────────────────
+// _reason："destroyed" 耐久归零；"pulled" 被钩落；"scripted" 其他模块主动下马
+M.dismount <- function( _actor, _reason )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding)
+        return false;
+    state.PendingDismount = null;
+    local context = { Actor = _actor, State = state, Reason = _reason, Cancel = false };
+    this.emit("rider.dismounting", context);   // 缚灵骑士等可在此接管
+    if (context.Cancel)
+        return false;
+    state.Riding = false;
+    state.Dismounted = true;
+    state.DismountReason = _reason;
+    this.restoreMovement(_actor, state);
+    this.log(_actor, _reason == "destroyed" ? "的" + state.Mount.Name + "倒下了，骑手跌落马下" : "被拽下了" + state.Mount.Name);
+    if (!state.Mount.KeepAP)
+        _actor.setActionPoints(0);
+    local skills = _actor.getSkills();
+    skills.add(::new("scripts/skills/effects/pale_mounted_dismounted_effect"));
+    if (!state.Mount.NoDaze && !this.hasPerk(_actor, "Hooves") && !skills.hasSkill("effects.dazed"))
+    {
+        local daze = ::new("scripts/skills/effects/dazed_effect");
+        skills.add(daze);
+        if (!daze.isGarbage())
+            daze.m.TurnsLeft = 1;
+    }
+    skills.update();
+    _actor.setDirty(true);
+    this.refreshRiders();
+    this.emit("rider.dismounted", context);
+    return true;
+};
+
+// ───────────────────────── 钩拉与击退 ─────────────────────────
+// 有效位移命中骑兵：人马都留在原格，扣 10 耐久或直接坠马
+M.resolvePull <- function( _actor )
+{
+    local state = this.getState(_actor), record = state.Record, rule = this.pullRule(state);
+    if (record.Dur * 100 < rule.Threshold * record.DurMax)
+    {
+        this.dismount(_actor, "pulled");
+        return "dismount";
+    }
+    local loss = ::Math.min(record.Dur, rule.Loss);
+    record.Dur -= loss;
+    this.log(_actor, "稳住了坐骑，没有被拖动");
+    this.reportDamage(_actor, state, loss, 0);
+    if (record.Dur > 0)
+        return "resist";
+    state.Destroyed = true;
+    this.dismount(_actor, "destroyed");
+    return "dismount";
+};
+
+// 强制位移在导航层统一拦截。自己回合内的移动、以及我方主动执行的退回（Battle.FreeMove）不算。
+M.interceptTeleport <- function( _entity )
+{
+    if (!this.Battle.HasRiders || _entity == null || !("m" in _entity))
+        return false;
+    if (_entity.m.CurrentMovementType != ::Const.Tactical.MovementType.Involuntary || this.Battle.FreeMove == _entity.getID())
+        return false;
+    if (!this.hasPhysicalMount(_entity) || ::Tactical.TurnSequenceBar.isActiveEntity(_entity))
+        return false;
+    _entity.setCurrentMovementType(::Const.Tactical.MovementType.Default);
+    this.resolvePull(_entity);
+    return true;
+};
+
+// 在 AfterHooks 调用：必须包在重铸的位移计数包装之外，拦下时它才不会等一个永远不来的回调
+M.installNavigatorHooks <- function()
+{
+    local teleport5 = ::TacticalNavigator["__sqrat_ol_ teleport_5"];
+    ::TacticalNavigator["__sqrat_ol_ teleport_5"] <- function( _user, _targetTile, _func, _data, _bool )
+    {
+        if (!M.interceptTeleport(_user))
+            teleport5(_user, _targetTile, _func, _data, _bool);
+    };
+    local teleport6 = ::TacticalNavigator["__sqrat_ol_ teleport_6"];
+    ::TacticalNavigator["__sqrat_ol_ teleport_6"] <- function( _user, _targetTile, _func, _data, _bool, _float )
+    {
+        if (!M.interceptTeleport(_user))
+            teleport6(_user, _targetTile, _func, _data, _bool, _float);
+    };
+};
+
+M.suspendGrabImmunity <- function( _tile )
+{
+    if (_tile == null || !_tile.IsOccupiedByActor || !this.hasPhysicalMount(_tile.getEntity()))
+        return null;
+    local properties = _tile.getEntity().getCurrentProperties();
+    if (!properties.IsImmuneToKnockBackAndGrab)
+        return null;
+    properties.IsImmuneToKnockBackAndGrab = false;
+    return properties;
+};
+
+foreach (name in M.PullSkillScripts)
+    mod.hook("scripts/skills/actives/" + name, function(q)
+    {
+        q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+        {
+            local suspended = M.suspendGrabImmunity(_targetTile);
+            local ret = __original(_originTile, _targetTile);
+            if (suspended != null)
+                suspended.IsImmuneToKnockBackAndGrab = true;
+            return ret;
+        };
+
+        q.onUse = @(__original) function( _user, _targetTile )
+        {
+            local suspended = M.suspendGrabImmunity(_targetTile);
+            local ret = __original(_user, _targetTile);
+            if (suspended != null)
+                suspended.IsImmuneToKnockBackAndGrab = true;
+            return ret;
+        };
+    });
+
+// ───────────────────────── 投网与拖网（§3.9）─────────────────────────
+// 灵体骑手的 IsImmuneToRoot 由无根灵体自己维护，这里只读不改。
+M.getNetBlock <- function( _target )
+{
+    if (!_target.getCurrentProperties().IsImmuneToRoot)
+        return null;
+    return this.isMounted(_target) && this.getState(_target).Rider != "normal" || this.isGhostRider(_target) ? "灵体，不会被网住" : "免疫定身";
+};
+
+mod.hook("scripts/skills/actives/rf_net_pull_skill", function(q)
+{
+    q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+    {
+        if (!_targetTile.IsOccupiedByActor || !M.hasPhysicalMount(_targetTile.getEntity()))
+            return __original(_originTile, _targetTile);
+        // 打骑兵不拖动，所以不要求有可拖入的空格，也不看位移免疫
+        if (!this.skill.onVerifyTarget(_originTile, _targetTile))
+            return false;
+        local properties = _targetTile.getEntity().getCurrentProperties();
+        return !properties.IsRooted && !properties.IsImmuneToRoot;
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        local target = _targetTile.getEntity();
+        if (!M.hasPhysicalMount(target))
+            return __original(_user, _targetTile);
+        local net = this.getContainer().getSkillByID("actives.throw_net");
+        if (net == null)
+            return false;
+        local skills = target.getSkills();
+        foreach (id in ["effects.shieldwall", "effects.spearwall", "effects.riposte"])
+            skills.removeByID(id);
+        if (this.m.SoundOnHit.len() != 0)
+            ::Sound.play(this.m.SoundOnHit[::Math.rand(0, this.m.SoundOnHit.len() - 1)], ::Const.Sound.Volume.Skill, _user.getPos());
+        M.resolvePull(target);
+        net.useForFree(_targetTile);
+        if (target.isAlive() && !target.isDying())
+            skills.add(::new("scripts/skills/effects/staggered_effect"));
+        return true;
+    };
+});
+
+// ───────────────────────── 角色 ─────────────────────────
+mod.hook("scripts/entity/tactical/actor", function(q)
+{
+    q.m.PaleMountState <- null;
+
+    q.MV_calcHitpointsDamageReceived = @(__original) function( _skill, _hitInfo )
+    {
+        __original(_skill, _hitInfo);
+        if ("PaleMountFixed" in _hitInfo)
+            M.restoreFraction(_hitInfo);
+        if (this.m.PaleMountState != null)
+            M.applySplit(this, _skill, _hitInfo);
+        return _hitInfo.DamageInflictedHitpoints;
+    };
+
+    q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
+    {
+        local state = this.m.PaleMountState;
+        if (state == null || !state.Riding)
+            return __original(_attacker, _skill, _hitInfo);
+        local ret = __original(_attacker, _skill, _hitInfo);
+        M.afterDamage(this, state);
+        return ret;
+    };
+
+    q.onMovementStep = @(__original) function( _tile, _levelDifference )
+    {
+        local state = this.m.PaleMountState;
+        if (state == null || !state.Riding)
+            return __original(_tile, _levelDifference);
+        local actionPoints = this.m.ActionPoints, fatigue = this.m.Fatigue;
+        local ret = __original(_tile, _levelDifference);
+        if (ret)
+            M.onStep(this, state, _tile, actionPoints - this.m.ActionPoints, this.m.Fatigue - fatigue);
+        return ret;
+    };
+
+    q.onMovementUndo = @(__original) function( _tile, _levelDifference )
+    {
+        __original(_tile, _levelDifference);
+        local state = this.m.PaleMountState;
+        if (state != null && state.Riding)
+            M.onStepUndone(this, state);
+    };
+
+    q.onMovementStart = @(__original) function( _tile, _numTiles )
+    {
+        local state = this.m.PaleMountState;
+        if (state != null)
+            state.StepTile = _tile;
+        __original(_tile, _numTiles);
+    };
+
+    q.onMovementFinish = @(__original) function( _tile )
+    {
+        __original(_tile);
+        if (!M.Battle.HasRiders)
+            return;
+        if (this.m.PaleMountState != null)
+            M.onMoved(this, this.m.PaleMountState, _tile);
+        M.refreshRiders();
+    };
+
+    q.setFaction = @(__original) function( _faction )
+    {
+        __original(_faction);
+        if (M.Battle.HasRiders)
+            M.refreshRiders();
+    };
+
+    q.onAttackOfOpportunity = @(__original) function( _entity, _isOnEnter )
+    {
+        if (!_isOnEnter || !M.isMounted(_entity) || !this.m.Skills.hasSkill("effects.spearwall"))
+            return __original(_entity, _isOnEnter);
+        local previous = M.Battle.Reaction;
+        M.Battle.Reaction = { Type = "spearwall", Defender = this, Target = _entity };
+        local ret = __original(_entity, _isOnEnter);
+        M.Battle.Reaction = previous;
+        return ret;
+    };
+
+    q.kill = @(__original) function( _killer = null, _skill = null, _fatalityType = ::Const.FatalityType.None, _silent = false )
+    {
+        local state = this.m.PaleMountState;
+        if (state != null)
+            M.emit("rider.killed", { Actor = this, State = state, Mounted = state.Riding, Killer = _killer, Fatality = _fatalityType });
+        __original(_killer, _skill, _fatalityType, _silent);
+        if (M.Battle.HasRiders)
+            M.refreshRiders();
+    };
+});
+
+// ───────────────────────── 移动收益：轻骑返还与追猎（§3.6、§3.8）─────────────────────────
+// 每走成一格登记实扣行动点；停下时一次返还，被打回的格子已从列表删去，不会多返
+M.onStep <- function( _actor, _state, _tile, _paidAP, _paidFatigue )
+{
+    local step = { AP = _paidAP, Hunt = 0 };
+    if (_paidFatigue > 1 && _state.StepTile != null && this.isApproachingFleeing(_actor, _state.StepTile, _tile))
+    {
+        step.Hunt = ::Math.min(_state.Family.HuntFatigue, _paidFatigue - 1);
+        _actor.m.Fatigue -= step.Hunt;
+    }
+    _state.StepTile = _tile;
+    _state.Turn.Steps.push(step);
+};
+
+M.onStepUndone <- function( _actor, _state )
+{
+    local steps = _state.Turn.Steps;
+    if (steps.len() == 0)
+        return;
+    local step = steps.pop();
+    if (step.Hunt > 0)
+        _actor.m.Fatigue = ::Math.min(_actor.getFatigueMax(), _actor.m.Fatigue + step.Hunt);
+    if (_state.Turn.Refunded > steps.len())
+        _state.Turn.Refunded = steps.len();
+};
+
+M.isApproachingFleeing <- function( _actor, _from, _to )
+{
+    foreach (faction in ::Tactical.Entities.getAllInstances())
+        foreach (other in faction)
+        {
+            if (!other.isAlive() || other.isDying() || !other.isPlacedOnMap() || other.getMoraleState() != ::Const.MoraleState.Fleeing || other.isAlliedWith(_actor))
+                continue;
+            local tile = other.getTile();
+            if (_actor.isPlayerControlled() && !tile.IsVisibleForPlayer)
+                continue;
+            if (tile.getDistanceTo(_to) < tile.getDistanceTo(_from))
+                return true;
+        }
+    return false;
+};
+
+M.onMoved <- function( _actor, _state, _tile )
+{
+    local turn = _state.Turn, own = turn.Steps.len() > turn.Counted;
+    turn.Counted = turn.Steps.len();
+    if (own)
+    {
+        turn.Moved = true;
+        turn.OwnTile = _tile;
+        if (_state.Riding && this.isLight(_actor))
+        {
+            local refund = 0, limit = ::Math.min(2, turn.Steps.len());
+            for (local i = turn.Refunded; i < limit; ++i)
+                refund += this.lightRefund(turn.Steps[i].AP);
+            turn.Refunded = limit;
+            if (refund > 0)
+                _actor.setActionPoints(::Math.min(_actor.getActionPointsMax(), _actor.getActionPoints() + refund));
+        }
+    }
+    else if (_state.OwnTeleport)
+        turn.Moved = true;
+    else if (turn.OwnTile == null)
+        turn.StartTile = _tile;   // 被换位或强制位移：起点跟着重置，不给驰射白送距离
+    _actor.setDirty(true);
+};
+
+// ───────────────────────── 名册 ─────────────────────────
+// 战斗开始、结算与返回世界的挂接在 mounts_settlement.nut
+mod.hook("scripts/entity/tactical/player", function(q)
+{
+    q.onDeserialize = @(__original) function( _in )
+    {
+        __original(_in);
+        M.syncRider(this);
+    };
+});

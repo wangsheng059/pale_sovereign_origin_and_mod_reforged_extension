@@ -1,0 +1,1393 @@
+// 亡灵主宰骑兵系统 P1：底层契约。
+// 数据表、坐骑/鞍甲记录与序列化、纯数值计算、骑乘身份查询、事件总线。
+// 骑乘对全部战役开放：本文件及其后续模块都不得包在 ::PaleSovereign.isActive() 里。
+// 口径：设计方案第 35 稿正文与 §13.1。
+local S = ::PaleSovereign;
+
+local M = {
+    ApiVersion = 1,
+    SchemaVersion = 1,
+
+    RacialID = "racial.pale_mounted",
+    ChargeID = "actives.pale_mounted_charge",
+    SlayID = "actives.pale_slay_mount",
+    WheelID = "actives.pale_wheel_about",
+    BoggedID = "effects.pale_mounted_bogged",
+    LockID = "effects.pale_mounted_charge_lock",
+    DismountedID = "effects.pale_mounted_dismounted",
+    MountItemID = "misc.pale_mount",
+    ArmorItemID = "misc.pale_mount_armor",
+    PerkGroupID = "pg.special.pale_horsemanship",
+    Perk = {
+        Combat = "perk.pale_mounted_combat",
+        Archery = "perk.pale_mounted_archery",
+        Trample = "perk.pale_trample",
+        Wheel = "perk.pale_wheel_about",
+        Hooves = "perk.pale_iron_hooves"
+    },
+
+    RecordFlag = "PaleMount.Rec",       // 兄弟 flags：已绑定坐骑的记录串
+    PendingFlag = "PaleMount.Pending",  // World.Flags：满仓时的待领取记录
+    UIDFlag = "PaleMount.NextUID",      // World.Flags：唯一标识计数器
+
+    WeightLimit = 30,        // 轻骑线，也是小体型坐骑的载重上限
+    ArmorShareCap = 35,      // 鞍甲分担身甲磨损的比例上限（%）
+    BraceMult = 1.35,        // 拒马
+    SlayMult = 2.0,          // 斩马
+    SlayDirectMin = 0.5,     // 斩马对鞍甲的穿甲下限
+    HoovesDurability = 15,   // 铁蹄冲阵耐久 +15%
+    ChargeCooldown = 3,      // 当前回合 − 使用回合 ≥ 3
+    PullThreshold = 50,      // 抵抗位移所需的耐久比例（%）
+    PullLoss = 10,
+
+    // 坐骑没有来源前，骑术特技组不进入自然刷出（P2 开坐骑来源时置 true）。
+    NaturalPerkRolls = false,
+
+    Families = {},
+    Mounts = {},
+    Armors = {},
+    Tiers = [0, 0, 2, 3, 5],                                          // 冲撞阶值，下标为阶
+    TrampleDamage = [null, [10, 15], [12, 18], [15, 22], [18, 26]],   // 践踏
+    WolfBleed = [0, 5, 7, 9, 12],                                     // 狼冲锋流血
+    Listeners = {},
+    Pathfinding = null,
+    Battle = null
+};
+S.Mounts <- M;
+
+// ───────────────────────── 事件总线 ─────────────────────────
+// 供 P2/P4/UI 模块挂接，监听者出错只记日志，不打断战斗流程。
+M.on <- function( _event, _function )
+{
+    if (!(_event in this.Listeners))
+        this.Listeners[_event] <- [];
+    this.Listeners[_event].push(_function);
+};
+
+M.emit <- function( _event, _context )
+{
+    if (!(_event in this.Listeners))
+        return _context;
+    foreach (listener in this.Listeners[_event])
+    {
+        try { listener(_context); }
+        catch (e) { ::logError("[亡灵主宰·骑兵] 事件 " + _event + " 的监听者出错：" + e); }
+    }
+    return _context;
+};
+
+// ───────────────────────── 注册表 ─────────────────────────
+// 触及/承伤见 §4.1，冲锋表见 §3.4，载重见 §3.6。
+M.registerFamily <- function( _id, _definition )
+{
+    local def = {
+        ID = _id, Name = _id, Reach = 0, Share = 0, Initiative = 0,
+        Light = "armor",          // "armor" 看甲重与鞍甲；"always" 恒轻骑；"never" 恒重骑
+        LimitWeight = false,      // true：甲重超过 30 就不能骑
+        Jolt = -10, JoltArchery = -5, RangedTaxFree = false,
+        HuntFatigue = 1, WheelRange = 2, ImpactCap = null,
+        MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
+        StartlesHorses = false, IsHorse = false,
+        Remains = 1,              // 毁损且无其他回收途径时折算的防腐尸骸
+        Charge = null
+    };
+    foreach (key, value in _definition)
+        def[key] <- value;
+    if (def.Charge != null)
+    {
+        local charge = {
+            AP = 5, Fatigue = 25, Ram = [0, 0, 0], Max = 2,
+            Turn = "any",             // "any" 任一步可转一次 60°；"last" 仅末步；"none" 严格直线
+            TurnDowngrades = false,   // 马系末步转向：距离值降一档
+            Forest = false, Swamp = false,
+            IgnoreZoneOfControl = false, IgnoreSpearwall = false, IgnorePushback = false,
+            PassZones = 0,            // 路径中可穿过的敌方控制区格数，铁蹄冲阵另 +1
+            TrampleMin = 3,           // 践踏要求的实际格数
+            // 武器命中附加
+            Stagger = false, Bleed = false, Chill = false, Push = 0, StunOnBlock = false, ArmorDamageMult = 1.0
+        };
+        foreach (key, value in def.Charge)
+            charge[key] <- value;
+        def.Charge = charge;
+    }
+    this.Families[_id] <- def;
+    return def;
+};
+
+M.registerMount <- function( _id, _definition )
+{
+    local def = {
+        ID = _id, Name = _id, Family = "horse", Tier = 1, Undead = false, Durability = 0,
+        Value = 0, Icon = "tools/hound_01_70x70.png", Description = "", TraitText = [],
+        Consecrated = false, FactoryArmor = null,
+        // 专属功能，P2 新坐骑只加键，不改已有键的含义
+        NoDaze = false, KeepAP = false, RangedLossMult = 1.0, BogTolerance = 0,
+        ExtraChargeRange = 0, ExtraRam = null, PassZones = 0
+    };
+    foreach (key, value in _definition)
+        def[key] <- value;
+    if (!(def.Family in this.Families))
+        throw "unknown mount family " + def.Family;
+    this.Mounts[_id] <- def;
+    return def;
+};
+
+M.registerArmor <- function( _id, _definition )
+{
+    local def = {
+        ID = _id, Name = _id, Families = [], Class = "light", Armor = 0, MinTier = 1,
+        UndeadOnly = false, Consecrated = false, BoneRepair = false,
+        Value = 0, Icon = "armor_upgrades/upgrade_21.png", Description = "", TraitText = [],
+        BlocksSpears = false,                      // 挡矛
+        PullThreshold = null, PullLoss = null,     // 防抓
+        ChargeFatigue = null, ChargeRange = null, Initiative = null
+    };
+    foreach (key, value in _definition)
+        def[key] <- value;
+    local costs = this.ArmorClasses[def.Class];
+    foreach (key in ["ChargeFatigue", "ChargeRange", "Initiative"])
+        if (def[key] == null)
+            def[key] = costs[key];
+    this.Armors[_id] <- def;
+    return def;
+};
+
+M.ArmorClasses <- {
+    light = { Name = "轻", ChargeFatigue = 0, ChargeRange = 0, Initiative = 0 },
+    medium = { Name = "中", ChargeFatigue = 3, ChargeRange = 0, Initiative = -5 },
+    heavy = { Name = "重", ChargeFatigue = 6, ChargeRange = -1, Initiative = -10 }
+};
+
+M.registerFamily("horse", {
+    Name = "马", Reach = 2, Share = 35, IsHorse = true, Remains = 2,
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
+});
+M.registerFamily("wolf", {
+    Name = "狼", Reach = 1, Share = 25, Initiative = 10, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
+    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 3, 8, 10], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
+});
+M.registerFamily("hyena", {
+    Name = "鬣狗", Reach = 1, Share = 25, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
+    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 3, 5, 8], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
+});
+M.registerFamily("boar", {
+    Name = "战猪", Reach = 1, Share = 45, Initiative = -5, Light = "never", Remains = 2,
+    Charge = { AP = 5, Fatigue = 30, Ram = [0, 0, 7, 14], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
+});
+M.registerFamily("camel", {
+    Name = "骆驼", Reach = 2, Share = 35, ImpactCap = 35, StartlesHorses = true, Remains = 2,
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 5, 10], Max = 3, Turn = "any", Stagger = true }
+});
+M.registerFamily("spider", {
+    Name = "蛛魔", Reach = 0, Share = 20, Light = "always", LimitWeight = true,
+    Jolt = -5, JoltArchery = 0, RangedTaxFree = true, WheelRange = 1
+});
+M.registerFamily("hellhound", {
+    Name = "地狱犬", Reach = 1, Share = 20, Light = "always", LimitWeight = true, ImpactCap = 20,
+    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 3, 5, 8], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
+});
+
+// P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
+M.registerMount("warhorse", {
+    Name = "军马", Family = "horse", Tier = 2, Durability = 50, Value = 800, NoDaze = true,
+    Description = "受过战阵训练的坐骑，听得懂号角，也不怕刀剑相击的声响。",
+    TraitText = ["训练有素：坠马时不陷入「茫然」"]
+});
+M.registerMount("bone_warhorse", {
+    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 600, RangedLossMult = 0.5,
+    Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
+    TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
+});
+M.registerMount("knight_warhorse", {
+    Name = "骑士战马", Family = "horse", Tier = 3, Durability = 65, Value = 1600, NoDaze = true, KeepAP = true,
+    Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
+    TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
+});
+M.registerMount("dire_mount_wolf", {
+    Name = "座狼", Family = "wolf", Tier = 1, Durability = 30, Value = 300, Icon = "tools/wolf_01_70x70.png",
+    Description = "地精驯养的骑乘用狼，体型不大，但在林间穿行时比任何马都快。"
+});
+
+M.registerArmor("linen_caparison", {
+    Name = "棉麻马衣", Families = ["horse"], Class = "light", Armor = 40, Value = 480,
+    Description = "多层粗麻与棉絮缝成的马衣，能挡下一些划砍。"
+});
+M.registerArmor("mail_barding", {
+    Name = "链甲马铠", Families = ["horse"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
+    Description = "覆盖马颈与胸腹的链甲，需要受过训练的战马才能披着奔跑。"
+});
+M.registerArmor("knight_barding", {
+    Name = "骑士板铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, Value = 2600, BlocksSpears = true,
+    Description = "整片锻打的胸铠与面甲，专为迎着枪林冲锋的骑士打造。",
+    TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%"]
+});
+M.registerArmor("bone_barding", {
+    Name = "骸骨马甲", Families = ["horse"], Class = "medium", Armor = 65, MinTier = 2, UndeadOnly = true, BoneRepair = true, Value = 570,
+    Description = "由肋骨与肩胛叠缀成的马甲，只有不会疼痛的坐骑才肯披上。",
+    TraitText = ["骨修：由每日防腐顺带修复，不耗工具"]
+});
+
+// ───────────────────────── 纯数值计算（可离线对账）─────────────────────────
+// 正数四舍五入，恰好半点向上；0.0001 抵消 32 位浮点误差（如 0.35 × 10）。
+M.round <- function( _value )
+{
+    return ::Math.floor(_value + 0.5001);
+};
+
+// 坐骑承伤比例（%）。普通幽魂减半，缚灵骑士封顶 30。
+M.shareOf <- function( _family, _rider = "normal" )
+{
+    local share = this.Families[_family].Share * 1.0;
+    if (_rider == "ghost")
+        return share * 0.5;
+    if (_rider == "spectral" && share > 30)
+        return 30.0;
+    return share;
+};
+
+// §3.2 身体命中分流。
+// _in: HP 命中后原生命损失、Wear 实际身甲磨损、Share 承伤比例(%)、Durability、Saddle 鞍甲值、
+//      Direct 本击穿甲(0–1)、Kind "normal" / "brace" / "slay"、LossMult 坐骑承伤修正（枯骨等）
+M.split <- function( _in )
+{
+    local lossMult = "LossMult" in _in ? _in.LossMult : 1.0;
+    local out = { RiderHP = _in.HP, RiderWear = _in.Wear, Share = 0, SaddleShare = 0, SaddleBlock = 0, MountDamage = 0, Pierce = 0, DurabilityLoss = 0 };
+    if (_in.HP <= 0 && _in.Wear <= 0)
+        return out;
+
+    out.Share = ::Math.min(_in.Durability, this.round(_in.HP * _in.Share * 0.01));
+    out.RiderHP = _in.HP - out.Share;
+    if (_in.Kind == "slay")
+        out.RiderHP = this.round(out.RiderHP * 0.5);
+
+    if (_in.Saddle > 0 && _in.Wear > 0)
+    {
+        local armorShare = _in.Share < this.ArmorShareCap ? _in.Share : this.ArmorShareCap;
+        out.SaddleShare = ::Math.min(_in.Saddle, this.round(_in.Wear * armorShare * 0.01));
+        out.RiderWear = _in.Wear - out.SaddleShare;
+    }
+
+    local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "brace" ? this.BraceMult : 1.0);
+    out.MountDamage = this.round(out.Share * mult * lossMult);
+
+    local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
+    if (_in.Kind == "slay")
+        direct = ::Math.maxf(this.SlayDirectMin, direct);
+    if (out.MountDamage > 0 && direct > 0.0)
+        out.Pierce = ::Math.min(out.MountDamage, ::Math.max(1, this.round(out.MountDamage * direct)));
+    out.SaddleBlock = ::Math.min(_in.Saddle - out.SaddleShare, out.MountDamage - out.Pierce);
+    out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - out.SaddleBlock);
+    return out;
+};
+
+// §3.4 冲撞 = 距离值 + 阶值 + 重量值。
+// _in: Family、Tier、Distance 实际格数、Turned 是否转向、WheelBonus、Startled、Weight 甲重、Hooves、Braced 迎刺命中、MaxDistance
+M.ram <- function( _in )
+{
+    local family = this.Families[_in.Family];
+    local charge = family.Charge;
+    local out = { Distance = 0, Tier = 0, Weight = 0, Total = 0 };
+    if (charge == null)
+        return out;
+    local last = charge.Ram.len() - 1;
+    if ("ExtraRam" in _in && _in.ExtraRam != null)
+        last += 1;
+    // 先由实际路径和回马定档，再算转向、惊马、迎刺
+    local step = _in.Distance + (_in.WheelBonus ? 1 : 0);
+    if (step > last)
+        step = last;
+    if (_in.Turned && charge.TurnDowngrades)
+        step -= 1;
+    if (step >= 2)
+        out.Distance = step < charge.Ram.len() ? charge.Ram[step] : _in.ExtraRam;
+    if (_in.Startled && family.IsHorse)
+        out.Distance = out.Distance / 2;
+    out.Tier = this.Tiers[_in.Tier];
+    if (_in.Hooves)
+    {
+        out.Weight = _in.Weight.tointeger() / 2;
+        if (family.ImpactCap != null)
+            out.Weight = ::Math.min(out.Weight, family.ImpactCap);
+    }
+    if (_in.Braced)
+    {
+        out.Distance = 0;
+        out.Tier = 0;
+        out.Weight = out.Weight / 2;
+    }
+    out.Total = out.Distance + out.Tier + out.Weight;
+    return out;
+};
+
+// §3.1 陷阵。返回剩余骑乘触及与近防修正。
+M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
+{
+    local count = _enemies;
+    if (_tolerance > 0 && count == 2)
+        count = 1;
+    if (count <= 1)
+        return { Enemies = _enemies, Level = 0, Reach = _reach, Defense = _mountedCombat ? 3 : 0 };
+    if (count == 2)
+        return { Enemies = _enemies, Level = 1, Reach = _reach / 2, Defense = _mountedCombat ? -2 : -5 };
+    return { Enemies = _enemies, Level = count >= 4 ? 3 : 2, Reach = 0, Defense = _mountedCombat ? -7 : -10 };
+};
+
+// §3.7 武器反骑倍率。矛与长柄：穿刺 1.5，其他 1.25；不带这两种标签的射程 2 双手武器：非穿刺 1.25，穿刺无加成。
+M.antiCavalryMult <- function( _isSpearOrPolearm, _isMelee, _isPiercing, _isLong = false )
+{
+    if (!_isMelee)
+        return 1.0;
+    if (_isSpearOrPolearm)
+        return _isPiercing ? 1.5 : 1.25;
+    return _isLong && !_isPiercing ? 1.25 : 1.0;
+};
+
+// 轻骑返还：本格实扣 AP 高于 1 的部分，最多 1。
+M.lightRefund <- function( _paid )
+{
+    return ::Math.min(1, ::Math.max(0, _paid - 1));
+};
+
+M.maxDurabilityOf <- function( _mountID, _hooves )
+{
+    local durability = this.Mounts[_mountID].Durability;
+    return _hooves ? durability * (100 + this.HoovesDurability) / 100 : durability;
+};
+
+// 上限变化按原比例换算，活着的坐骑至少留 1 点，不因换骑手回血。
+M.rescale <- function( _current, _oldMax, _newMax )
+{
+    if (_current <= 0 || _oldMax <= 0)
+        return 0;
+    if (_oldMax == _newMax)
+        return ::Math.min(_current, _newMax);
+    return ::Math.max(1, ::Math.min(_newMax, this.round(_current * 1.0 * _newMax / _oldMax)));
+};
+
+// ───────────────────────── 记录与序列化 ─────────────────────────
+// 记录是只含标量的平表。串格式：键=类型字母+值，以 | 分隔；i 整数、f 小数、b 布尔、s 字符串。
+// 未知键原样保留，所以新版本加字段不需要迁移旧档；改变已有键含义时才升 SchemaVersion 并写 migrate。
+M.newRecord <- function( _mountID, _options = null )
+{
+    local def = this.Mounts[_mountID];
+    local record = {
+        V = this.SchemaVersion,
+        UID = "",
+        Mount = _mountID,
+        Dur = def.Durability,
+        DurMax = def.Durability,
+        Variant = 0,
+        Rides = true,          // false：保留绑定、改为步战
+        Armor = "",
+        ArmorUID = "",
+        ArmorVal = 0,
+        ArmorVariant = 0,
+        Wreck = false,         // 残骸：修复前不能绑定、骑乘或防腐
+        FactoryGiven = false,  // 出厂甲已发放，之后任何途径都不补发
+        Source = "",           // 来源：craft / loot / pet / gift …
+        CareDay = -1,          // 坐骑当日防腐标记
+        ArmorCareDay = -1      // 鞍甲当日骨修标记
+    };
+    if (_options != null)
+        foreach (key, value in _options)
+            record[key] <- value;
+    if (record.UID == "")
+        record.UID = this.newUID("m");
+    return record;
+};
+
+M.newUID <- function( _prefix )
+{
+    local number = 0;
+    if ("World" in ::getroottable() && ::World != null && "Flags" in ::World && ::World.Flags != null)
+    {
+        local stored = ::World.Flags.get(this.UIDFlag);
+        number = (typeof stored == "bool" || stored == null ? 0 : stored) + 1;
+        ::World.Flags.set(this.UIDFlag, number);
+    }
+    return format("%s%d-%04x%04x", _prefix, number, ::Math.rand(0, 65535), ::Math.rand(0, 65535));
+};
+
+local escape = function( _text )
+{
+    local out = "";
+    for (local i = 0; i < _text.len(); ++i)
+    {
+        local c = _text.slice(i, i + 1);
+        if (c == "%") out += "%25";
+        else if (c == "|") out += "%7C";
+        else if (c == "=") out += "%3D";
+        else if (c == "\n") out += "%0A";
+        else out += c;
+    }
+    return out;
+};
+
+local unescape = function( _text )
+{
+    local out = "";
+    for (local i = 0; i < _text.len(); ++i)
+    {
+        local c = _text.slice(i, i + 1);
+        if (c == "%" && i + 3 <= _text.len())
+        {
+            local code = _text.slice(i + 1, i + 3);
+            out += code == "25" ? "%" : (code == "7C" ? "|" : (code == "3D" ? "=" : (code == "0A" ? "\n" : "%" + code)));
+            i += 2;
+        }
+        else out += c;
+    }
+    return out;
+};
+
+M.pack <- function( _record )
+{
+    local keys = [];
+    foreach (key, value in _record)
+        keys.push(key);
+    keys.sort();
+    local out = "";
+    foreach (key in keys)
+    {
+        local value = _record[key], text = null;
+        switch (typeof value)
+        {
+            case "integer": text = "i" + value; break;
+            case "float": text = "f" + value; break;
+            case "bool": text = value ? "b1" : "b0"; break;
+            case "string": text = "s" + escape(value); break;
+        }
+        if (text != null)
+            out += (out == "" ? "" : "|") + escape(key) + "=" + text;
+    }
+    return out;
+};
+
+M.unpack <- function( _text )
+{
+    if (typeof _text != "string" || _text == "")
+        return null;
+    local record = {}, start = 0;
+    while (start <= _text.len())
+    {
+        local stop = _text.find("|", start);
+        if (stop == null)
+            stop = _text.len();
+        local part = _text.slice(start, stop), eq = part.find("=");
+        if (eq != null && eq + 1 < part.len())
+        {
+            local key = unescape(part.slice(0, eq)), kind = part.slice(eq + 1, eq + 2), raw = part.slice(eq + 2);
+            local value = null;
+            try
+            {
+                if (kind == "i") value = raw.tointeger();
+                else if (kind == "f") value = raw.tofloat();
+                else if (kind == "b") value = raw == "1";
+                else if (kind == "s") value = unescape(raw);
+            }
+            catch (e) { value = null; }
+            if (value != null)
+                record[key] <- value;
+        }
+        start = stop + 1;
+    }
+    return "Mount" in record && "UID" in record ? this.normalize(record) : null;
+};
+
+// 固定属性守卫：读档时一律按定义重算上限，只裁剪当前值，绝不借机修满。
+M.normalize <- function( _record )
+{
+    local defaults = {
+        V = 1, UID = "", Mount = "", Dur = 0, DurMax = 0, Variant = 0, Rides = true, Armor = "", ArmorUID = "",
+        ArmorVal = 0, ArmorVariant = 0, Wreck = false, FactoryGiven = false, Source = "", CareDay = -1, ArmorCareDay = -1
+    };
+    foreach (key, value in defaults)
+        if (!(key in _record) || typeof _record[key] != typeof value)
+            _record[key] <- value;
+    // 定义缺失（模块未装）时整条记录原样保留，只是不能骑
+    if (_record.Mount in this.Mounts)
+    {
+        local full = this.Mounts[_record.Mount].Durability;
+        local boosted = this.maxDurabilityOf(_record.Mount, true);
+        if (_record.DurMax != full && _record.DurMax != boosted)
+        {
+            _record.Dur = this.rescale(_record.Dur, _record.DurMax, full);
+            _record.DurMax = full;
+        }
+        _record.Dur = ::Math.max(0, ::Math.min(_record.Dur, _record.DurMax));
+    }
+    if (_record.Armor in this.Armors)
+        _record.ArmorVal = ::Math.max(0, ::Math.min(_record.ArmorVal, this.Armors[_record.Armor].Armor));
+    else if (_record.Armor == "")
+        _record.ArmorVal = 0;
+    _record.V = this.SchemaVersion;
+    return _record;
+};
+
+M.cloneRecord <- function( _record )
+{
+    local out = {};
+    foreach (key, value in _record)
+        out[key] <- value;
+    return out;
+};
+
+M.isKnown <- function( _record )
+{
+    return _record != null && _record.Mount in this.Mounts;
+};
+
+M.nameOf <- function( _record )
+{
+    return this.isKnown(_record) ? this.Mounts[_record.Mount].Name + (_record.Wreck ? "残骸" : "") : "未知坐骑";
+};
+
+// 鞍甲独立入库时的记录
+M.newArmorRecord <- function( _armorID, _options = null )
+{
+    local def = this.Armors[_armorID];
+    local record = { V = this.SchemaVersion, UID = "", Armor = _armorID, Val = def.Armor, Variant = 0, CareDay = -1, Source = "" };
+    if (_options != null)
+        foreach (key, value in _options)
+            record[key] <- value;
+    if (record.UID == "")
+        record.UID = this.newUID("a");
+    return record;
+};
+
+M.normalizeArmor <- function( _record )
+{
+    local defaults = { V = 1, UID = "", Armor = "", Val = 0, Variant = 0, CareDay = -1, Source = "" };
+    foreach (key, value in defaults)
+        if (!(key in _record) || typeof _record[key] != typeof value)
+            _record[key] <- value;
+    if (_record.Armor in this.Armors)
+        _record.Val = ::Math.max(0, ::Math.min(_record.Val, this.Armors[_record.Armor].Armor));
+    _record.V = this.SchemaVersion;
+    return _record;
+};
+
+M.unpackArmor <- function( _text )
+{
+    if (typeof _text != "string" || _text == "")
+        return null;
+    // 与坐骑记录同一套串格式，借用解析器后换成鞍甲校验
+    local probe = this.unpack(_text + "|Mount=s");
+    if (probe == null)
+        return null;
+    local record = {};
+    foreach (key in ["V", "UID", "Armor", "Val", "Variant", "CareDay", "Source"])
+        if (key in probe)
+            record[key] <- probe[key];
+    return this.normalizeArmor(record);
+};
+
+// 剩余甲值决定三态：>50% 完好、≤50% 破损、0 已失效
+M.armorCondition <- function( _armorID, _value )
+{
+    if (_value <= 0)
+        return "已失效";
+    return _value * 2 > this.Armors[_armorID].Armor ? "完好" : "破损";
+};
+
+// ───────────────────────── 资格 ─────────────────────────
+M.getWeight <- function( _actor )
+{
+    local weight = 0;
+    foreach (slot in [::Const.ItemSlot.Body, ::Const.ItemSlot.Head])
+    {
+        local item = _actor.getItems().getItemAtSlot(slot);
+        if (item == null || item == -1)
+            continue;
+        local modifier = item.getStaminaModifier();
+        if (modifier < 0)
+            weight -= modifier;
+    }
+    return weight.tointeger();
+};
+
+M.isMentor <- function( _actor )
+{
+    return _actor.getSkills().hasSkill(S.Chief);
+};
+
+// 骑手类别："mentor" 亡灵与活物都能骑，"undead" 只骑亡灵坐骑，"living" 只骑活物。
+M.getRiderKind <- function( _actor )
+{
+    if (this.isMentor(_actor))
+        return "mentor";
+    if (_actor.getFlags().has("PalePermanentUndead") || _actor.getFlags().has("undead"))
+        return "undead";
+    if ("isSoulbound" in S && S.isSoulbound(_actor))
+        return "undead";
+    return "living";
+};
+
+M.isGhostRider <- function( _actor )
+{
+    if (_actor.getSkills().hasSkill("racial.pale_ghost") || _actor.getSkills().hasSkill("racial.ghost"))
+        return true;
+    return "isGhostFamily" in S && S.isGhostFamily(_actor);
+};
+
+// 统一资格检查。返回 { OK, Reason, Weight }；所有绑定入口、出战检查都走这里。
+M.checkRide <- function( _actor, _mountID )
+{
+    local result = { OK = false, Reason = "", Weight = this.getWeight(_actor) };
+    if (!(_mountID in this.Mounts))
+    {
+        result.Reason = "这种坐骑的数据未载入";
+        return result;
+    }
+    local def = this.Mounts[_mountID], kind = this.getRiderKind(_actor);
+    if (kind == "living" && def.Undead)
+        result.Reason = "活人无法驾驭亡灵坐骑";
+    else if (kind == "undead" && !def.Undead)
+        result.Reason = def.Consecrated ? "祝圣的坐骑不会让亡灵近身" : "活物坐骑不会让亡灵近身";
+    else if (this.Families[def.Family].LimitWeight && result.Weight > this.WeightLimit)
+        result.Reason = "甲重 " + result.Weight + " / " + this.WeightLimit + "，" + this.Families[def.Family].Name + "驮不动";
+    else
+        result.OK = true;
+    local context = { Actor = _actor, Mount = def, Result = result };
+    this.emit("ride.check", context);
+    return result;
+};
+
+// 鞍甲适配：家族、阶、亡灵、祝圣
+M.checkArmor <- function( _mountID, _armorID )
+{
+    if (!(_mountID in this.Mounts) || !(_armorID in this.Armors))
+        return "数据未载入";
+    local mount = this.Mounts[_mountID], armor = this.Armors[_armorID];
+    if (armor.Families.find(mount.Family) == null)
+        return "不适配" + this.Families[mount.Family].Name;
+    if (mount.Tier < armor.MinTier)
+        return "需要 " + armor.MinTier + " 阶以上的坐骑";
+    if (armor.UndeadOnly && !mount.Undead)
+        return "只有亡灵坐骑能披挂";
+    if (armor.Consecrated && mount.Undead)
+        return "祝圣鞍甲不能披在亡灵坐骑上";
+    return null;
+};
+
+// ───────────────────────── 战斗状态与身份查询 ─────────────────────────
+// 每个骑手的 actor.m.PaleMountState（钩子在 mounts_hooks.nut 声明为 null）：
+//   Record 记录（活表）、Mount/Family/Armor 定义、Riding、Dismounted、Foot 步战原因、Temporary 临时坐骑、
+//   ChargeRound 上次冲锋回合、Turn 本回合计数、Rider "normal"/"ghost"/"spectral"
+M.newTurnState <- function()
+{
+    return {
+        StartTile = null,       // 本回合起点，驰射按净位移判断
+        OwnTile = null,         // 最近一次由普通移动或回马到达的格子
+        Counted = 0,            // 已处理的普通移动格数
+        Moved = false,          // 颠簸、重弩装填
+        Steps = [],             // 普通移动逐格实扣 AP
+        Refunded = 0,           // 前两格已返还的格数
+        Disengaged = false,     // 主动脱离过，本回合不能冲锋
+        Wheeled = false,        // 用过回马
+        Charged = false,
+        HuntUsed = false,       // 追猎首击
+        ShotUsed = false        // 驰射首击
+    };
+};
+
+M.newState <- function( _record, _options = null )
+{
+    local mount = this.Mounts[_record.Mount];
+    local state = {
+        Record = _record,
+        Mount = mount,
+        Family = this.Families[mount.Family],
+        Riding = true,
+        Dismounted = false,
+        DismountReason = "",
+        Destroyed = false,
+        Foot = "",
+        Temporary = false,
+        Rider = "normal",
+        ChargeRound = null,
+        WheelUntil = null,      // 回马档位的有效截止回合数
+        WheelReady = false,
+        Hunt = null,
+        PendingDismount = null,
+        SavedMovement = null,
+        Enemies = 0,            // 上次结算属性时的相邻敌人数
+        Locked = false,         // 冲锋移动锁
+        Exposed = false,        // 冲锋过，截杀 +10 有效，下次行动回合开始时清除
+        LastHit = null,
+        StepTile = null,
+        OwnTeleport = false,    // 正在执行冲锋或回马的位移
+        Turn = this.newTurnState()
+    };
+    if (_options != null)
+        foreach (key, value in _options)
+            state[key] <- value;
+    return state;
+};
+
+// 技能容器给出的是弱引用，对它用 in 判断恒为 false，这里统一取回本体
+local unwrap = function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return null;
+    return _actor instanceof ::WeakTableRef ? _actor.get() : _actor;
+};
+
+M.getState <- function( _actor )
+{
+    _actor = unwrap(_actor);
+    if (_actor == null || !("m" in _actor))
+        return null;
+    try { return _actor.m.PaleMountState; }
+    catch (e) { return null; }
+};
+
+// 本系统的骑乘状态（有独立坐骑耐久）
+M.isMounted <- function( _actor )
+{
+    local state = this.getState(_actor);
+    return state != null && state.Riding;
+};
+
+// 原版地精狼骑：算骑兵，但没有独立耐久、冲锋、战利品和骑术
+M.isVanillaWolfrider <- function( _actor )
+{
+    _actor = unwrap(_actor);
+    if (_actor == null)
+        return false;
+    return _actor.getType() == ::Const.EntityType.GoblinWolfrider || _actor.getSkills().hasSkill("racial.rf_goblin_wolfrider");
+};
+
+M.isCavalry <- function( _actor )
+{
+    return this.isMounted(_actor) || this.isVanillaWolfrider(_actor);
+};
+
+M.isWalker <- function( _actor )
+{
+    return unwrap(_actor) != null && !this.isCavalry(_actor);
+};
+
+// 斩马目标：必须有剩余的独立坐骑耐久
+M.hasPhysicalMount <- function( _actor )
+{
+    local state = this.getState(_actor);
+    return state != null && state.Riding && state.Record.Dur > 0 && state.Rider != "spectral";
+};
+
+M.getMountDurability <- @(_actor) this.isMounted(_actor) ? this.getState(_actor).Record.Dur : 0;
+M.getMountDurabilityMax <- @(_actor) this.isMounted(_actor) ? this.getState(_actor).Record.DurMax : 0;
+
+M.getArmorDef <- function( _state )
+{
+    return _state != null && _state.Record.Armor in this.Armors ? this.Armors[_state.Record.Armor] : null;
+};
+
+// 仍有甲值时才有专属效果；重量代价与轻重判定用 getArmorDef
+M.getActiveArmor <- function( _state )
+{
+    return _state != null && _state.Record.ArmorVal > 0 ? this.getArmorDef(_state) : null;
+};
+
+M.hasPerk <- function( _actor, _perk )
+{
+    return _actor.getSkills().hasSkill(this.Perk[_perk]);
+};
+
+M.isLight <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null)
+        return false;
+    if (state.Family.Light != "armor")
+        return state.Family.Light == "always";
+    local armor = this.getArmorDef(state);
+    return (armor == null || armor.Class == "light") && this.getWeight(_actor) <= this.WeightLimit;
+};
+
+M.getMainhandMelee <- function( _actor )
+{
+    if (_actor.isDisarmed())
+        return null;
+    local item = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+    return item != null && item != -1 && item.isItemType(::Const.Items.ItemType.MeleeWeapon) ? item : null;
+};
+
+M.isSpear <- @(_weapon) _weapon != null && _weapon.isWeaponType(::Const.Items.WeaponType.Spear);
+M.isPolearm <- @(_weapon) _weapon != null && _weapon.isWeaponType(::Const.Items.WeaponType.Polearm);
+// 射程 2 的双手近战武器：长斧、长棒、长链枷等，不看武器类别标签
+M.isLong <- @(_weapon) _weapon != null && _weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) && _weapon.isItemType(::Const.Items.ItemType.TwoHanded) && _weapon.getRangeMax() == 2;
+
+// 拒马：步行且主手持矛或长柄
+M.isBracing <- function( _actor )
+{
+    _actor = unwrap(_actor);
+    if (_actor == null || this.isCavalry(_actor))
+        return false;
+    local weapon = this.getMainhandMelee(_actor);
+    return this.isSpear(weapon) || this.isPolearm(weapon);
+};
+
+// 实际出手武器与招式。副手武器、借用技能按 skill.getItem() 认；没有挂物品的武器技能算主手。
+// Slot: "main" / "off" / null（非武器攻击）
+M.describeAttack <- function( _skill, _actor )
+{
+    local out = { Weapon = null, Slot = null, Ranged = false, Melee = false, Spear = false, Polearm = false, Long = false, Piercing = false };
+    if (_skill == null || !_skill.isAttack())
+        return out;
+    out.Ranged = _skill.isRanged();
+    local item = _skill.getItem();
+    if (item != null && !::MSU.isNull(item))
+    {
+        if (item.isItemType(::Const.Items.ItemType.Weapon))
+        {
+            out.Weapon = item;
+            out.Slot = item.getCurrentSlotType() == ::Const.ItemSlot.Offhand ? "off" : "main";
+        }
+    }
+    else if (_skill.m.IsWeaponSkill)
+    {
+        local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+        if (weapon != null && weapon != -1 && weapon.isItemType(::Const.Items.ItemType.Weapon))
+        {
+            out.Weapon = weapon;
+            out.Slot = "main";
+        }
+    }
+    if (out.Weapon == null || !_skill.m.IsWeaponSkill)
+    {
+        out.Weapon = null;
+        out.Slot = null;
+        return out;
+    }
+    out.Melee = !out.Ranged;
+    out.Spear = this.isSpear(out.Weapon);
+    out.Polearm = this.isPolearm(out.Weapon);
+    out.Long = this.isLong(out.Weapon);
+    out.Piercing = _skill.getDamageType().contains(::Const.Damage.DamageType.Piercing);
+    return out;
+};
+
+// 要收骑乘税的技能：主手与副手武器技能、投网、拖网。导师法杖的全部技能豁免。
+M.getTaxedSkills <- function( _actor, _state )
+{
+    local out = [], items = _actor.getItems();
+    local combat = this.hasPerk(_actor, "Combat"), archery = this.hasPerk(_actor, "Archery") || _state.Family.RangedTaxFree;
+    local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+    if (main != null && main != -1 && main.isItemType(::Const.Items.ItemType.Weapon) && main.getID().find("weapon.pale_staff") != 0)
+    {
+        local isMelee = main.isItemType(::Const.Items.ItemType.MeleeWeapon);
+        foreach (skill in main.getSkills())
+        {
+            // 火矛喷射这类远程招式挂在近战武器上，两种免税都不适用
+            local rangedAttack = skill.isAttack() && skill.isRanged();
+            if (isMelee ? (rangedAttack ? _state.Family.RangedTaxFree : combat) : archery)
+                continue;
+            out.push(skill);
+        }
+    }
+    local off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+    if (off != null && off != -1 && off != main)
+    {
+        local isWeapon = off.isItemType(::Const.Items.ItemType.Weapon);
+        foreach (skill in off.getSkills())
+            if (isWeapon && !(_state.Family.RangedTaxFree && skill.isRanged()) || skill.getID() == "actives.throw_net")
+                out.push(skill);
+    }
+    local pull = _actor.getSkills().getSkillByID("actives.rf_net_pull");
+    if (pull != null)
+        out.push(pull);
+    return out;
+};
+
+M.countAdjacentEnemies <- function( _actor )
+{
+    if (!_actor.isPlacedOnMap())
+        return 0;
+    local tile = _actor.getTile(), count = 0;
+    for (local i = 0; i < 6; ++i)
+    {
+        if (!tile.hasNextTile(i))
+            continue;
+        local next = tile.getNextTile(i);
+        if (!next.IsOccupiedByActor)
+            continue;
+        local other = next.getEntity();
+        if (other.isAlive() && !other.isDying() && !other.isAlliedWith(_actor))
+            ++count;
+    }
+    return count;
+};
+
+// 惊马：2 格内有敌方骆驼骑兵时，马系不能发起冲锋，骑乘触及 −1
+M.isStartled <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Family.IsHorse || !this.Battle.HasStartler || !_actor.isPlacedOnMap())
+        return false;
+    return this.isStartledAt(_actor, _actor.getTile());
+};
+
+M.isStartledAt <- function( _actor, _tile )
+{
+    if (!this.Battle.HasStartler)
+        return false;
+    foreach (faction in ::Tactical.Entities.getAllInstances())
+        foreach (other in faction)
+        {
+            if (!this.isMounted(other) || !other.isPlacedOnMap() || other.isAlliedWith(_actor))
+                continue;
+            if (this.getState(other).Family.StartlesHorses && other.getTile().getDistanceTo(_tile) <= 2)
+                return true;
+        }
+    return false;
+};
+
+// 当前骑乘状态对触及和近防的贡献。_brace：对手是步行拒马；_spearDuel：持矛骑兵攻击骑兵
+M.getMountedBonus <- function( _actor, _ignoreReach = false )
+{
+    local state = this.getState(_actor);
+    local combat = this.hasPerk(_actor, "Combat");
+    local bog = this.bog(state.Family.Reach, this.countAdjacentEnemies(_actor), state.Mount.BogTolerance, combat);
+    if (_ignoreReach)
+        bog.Reach = 0;
+    else if (bog.Reach > 0 && this.isStartled(_actor))
+        bog.Reach -= 1;
+    return bog;
+};
+
+// 位移免疫/耐久门槛（§3.1）：命中前比例低于门槛即坠马
+M.pullRule <- function( _state )
+{
+    local armor = this.getActiveArmor(_state);
+    return {
+        Threshold = armor != null && armor.PullThreshold != null ? armor.PullThreshold : this.PullThreshold,
+        Loss = armor != null && armor.PullLoss != null ? armor.PullLoss : this.PullLoss
+    };
+};
+
+// 冲锋固定成本，不吃任何减费；双手武器最低 6 AP
+M.chargeCost <- function( _state, _twoHanded )
+{
+    local charge = _state.Family.Charge;
+    if (charge == null)
+        return null;
+    local armor = this.getArmorDef(_state), active = this.getActiveArmor(_state), fatigue = charge.Fatigue;
+    if (armor != null && (armor.ChargeFatigue > 0 || active != null))
+        fatigue += armor.ChargeFatigue;
+    return { AP = _twoHanded ? ::Math.max(6, charge.AP) : charge.AP, Fatigue = ::Math.max(0, fatigue) };
+};
+
+M.chargeRange <- function( _state )
+{
+    local charge = _state.Family.Charge;
+    if (charge == null)
+        return 0;
+    local armor = this.getArmorDef(_state);
+    local range = charge.Max + _state.Mount.ExtraChargeRange;
+    // 免距离惩罚写成 ChargeRange = 0，且只在仍有甲值时有效
+    if (armor != null)
+        range += armor.ChargeRange != 0 || _state.Record.ArmorVal > 0 ? armor.ChargeRange : this.ArmorClasses[armor.Class].ChargeRange;
+    return ::Math.max(0, range);
+};
+
+M.chargeCooldownLeft <- function( _state )
+{
+    if (_state.ChargeRound == null)
+        return 0;
+    return ::Math.max(0, this.ChargeCooldown - (::Time.getRound() - _state.ChargeRound));
+};
+
+M.newBattle <- function()
+{
+    return {
+        HasRiders = false,       // 场上出现过本系统骑手，热路径据此提前返回
+        HasStartler = false,
+        Riders = [],             // 场上骑手的弱引用
+        FreeMove = null,         // 正由本系统移动的角色 ID，导航拦截放行
+        Reaction = null,         // { Type = "spearwall" / "brace", Defender, Target }
+        Charge = null,           // 进行中的冲锋上下文
+        BraceRounds = {},        // 防守者 ID → 已迎刺的回合
+        PincerRounds = {},       // 目标 ID → 已触发夹击的回合
+        MoraleRounds = {},       // 目标 ID → 已做铁蹄检定的回合
+        Ledger = {},             // UID → 参战坐骑的账目
+        Settled = {},            // UID → 结算结果，保证唯一
+        IsSettled = false
+    };
+};
+M.Battle = M.newBattle();
+
+// ───────────────────────── 绑定、挂接 ─────────────────────────
+M.getBoundRecord <- function( _bro )
+{
+    local text = _bro.getFlags().get(this.RecordFlag);
+    return typeof text == "string" ? this.unpack(text) : null;
+};
+
+M.saveRecord <- function( _bro, _record )
+{
+    if (_record == null)
+        _bro.getFlags().remove(this.RecordFlag);
+    else
+        _bro.getFlags().set(this.RecordFlag, this.pack(_record));
+};
+
+// 给任意角色挂上骑乘状态（敌方骑兵、临时坐骑、宠物都走这里）。最终装备发完后再调用。
+M.attach <- function( _actor, _record, _options = null )
+{
+    if (!this.isKnown(_record))
+        return null;
+    this.detach(_actor);
+    local state = this.newState(_record, _options);
+    if (state.Rider == "normal" && this.isGhostRider(_actor))
+        state.Rider = "ghost";
+    _actor.m.PaleMountState = state;
+    _actor.getSkills().add(::new("scripts/skills/racial/pale_mounted_racial"));
+    _actor.getSkills().add(::new("scripts/skills/effects/pale_mounted_bogged_effect"));
+    this.refreshDurabilityMax(_actor);
+    // 世界地图上挂接的骑手在 onCombatStarted 登记，战斗中途挂接的立即登记
+    if (_actor.isPlacedOnMap())
+        this.registerRider(_actor);
+    this.emit("rider.attached", { Actor = _actor, State = state });
+    return state;
+};
+
+M.detach <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null)
+        return null;
+    state.Riding = false;
+    this.restoreMovement(_actor, state);
+    _actor.getSkills().removeByID(this.BoggedID);
+    _actor.getSkills().removeByID(this.RacialID);
+    _actor.m.PaleMountState = null;
+    this.emit("rider.detached", { Actor = _actor, State = state });
+    return state.Record;
+};
+
+// _hooves 只在特技移除途中传入，那时技能表里还查得到它
+M.refreshDurabilityMax <- function( _actor, _hooves = null )
+{
+    local state = this.getState(_actor);
+    if (state == null)
+        return;
+    local maximum = this.maxDurabilityOf(state.Record.Mount, _hooves == null ? this.hasPerk(_actor, "Hooves") : _hooves);
+    if (state.Record.DurMax == maximum)
+        return;
+    state.Record.Dur = this.rescale(state.Record.Dur, state.Record.DurMax, maximum);
+    state.Record.DurMax = maximum;
+};
+
+// 骑手按坐骑家族重算移动表；灵体骑手骑实体坐骑时失去穿行
+M.applyMovement <- function( _actor, _state )
+{
+    if (_state.Family.MovementAP == null && _state.Rider != "ghost")
+        return;
+    if (_state.SavedMovement == null)
+        _state.SavedMovement = { AP = _actor.m.ActionPointCosts, Fatigue = _actor.m.FatigueCosts, Levels = _actor.m.MaxTraversibleLevels };
+    local pathfinder = _actor.getSkills().hasSkill("perk.pathfinder");
+    _actor.m.ActionPointCosts = _state.Family.MovementAP != null ? _state.Family.MovementAP : (pathfinder ? ::Const.PathfinderMovementAPCost : ::Const.DefaultMovementAPCost);
+    _actor.m.FatigueCosts = _state.Family.MovementFatigue != null ? _state.Family.MovementFatigue : (pathfinder ? ::Const.PathfinderMovementFatigueCost : ::Const.DefaultMovementFatigueCost);
+    _actor.m.MaxTraversibleLevels = _state.Family.MaxLevels;
+};
+
+M.restoreMovement <- function( _actor, _state )
+{
+    if (_state.SavedMovement == null)
+        return;
+    _actor.m.ActionPointCosts = _state.SavedMovement.AP;
+    _actor.m.FatigueCosts = _state.SavedMovement.Fatigue;
+    _actor.m.MaxTraversibleLevels = _state.SavedMovement.Levels;
+    _state.SavedMovement = null;
+};
+
+// 名册兄弟：由 flags 里的记录重建骑乘状态。读档、绑定、解绑、换装后调用，幂等。
+M.syncRider <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro) || (::Tactical != null && ::Tactical.isActive()))
+        return;
+    local record = this.getBoundRecord(_bro);
+    if (record == null || !record.Rides || record.Wreck || record.Dur <= 0 || !this.checkRide(_bro, record.Mount).OK)
+    {
+        this.detach(_bro);
+        return;
+    }
+    this.attach(_bro, record);
+    this.saveRecord(_bro, record);
+};
+
+M.bind <- function( _bro, _record )
+{
+    if (this.getBoundRecord(_bro) != null || _record.Wreck || _record.Dur <= 0 || !this.checkRide(_bro, _record.Mount).OK)
+        return false;
+    this.saveRecord(_bro, _record);
+    this.syncRider(_bro);
+    this.emit("mount.bound", { Actor = _bro, Record = _record });
+    return true;
+};
+
+M.syncRoster <- function()
+{
+    foreach (bro in ::World.getPlayerRoster().getAll())
+        this.syncRider(bro);
+};
+
+M.unbind <- function( _bro )
+{
+    local record = this.getBoundRecord(_bro);
+    if (record == null)
+        return null;
+    this.detach(_bro);
+    this.saveRecord(_bro, null);
+    this.emit("mount.unbound", { Actor = _bro, Record = record });
+    return record;
+};
+
+// 仅切换骑乘 / 步战，不移动物品
+M.setRiding <- function( _bro, _rides )
+{
+    local record = this.getBoundRecord(_bro);
+    if (record == null)
+        return false;
+    record.Rides = _rides;
+    this.saveRecord(_bro, record);
+    this.syncRider(_bro);
+    return true;
+};
+
+M.makeMountItem <- function( _record )
+{
+    local item = ::new("scripts/items/misc/pale_mount_item");
+    item.setRecord(_record);
+    return item;
+};
+
+M.makeArmorItem <- function( _record )
+{
+    local item = ::new("scripts/items/misc/pale_mount_armor_item");
+    item.setRecord(_record);
+    return item;
+};
+
+// 入库；满仓时写入待领取列表，不丢失也不重复发放
+M.storeRecord <- function( _record, _isArmor = false )
+{
+    local stash = ::World.Assets.getStash();
+    if (stash.hasEmptySlot())
+    {
+        stash.add(_isArmor ? this.makeArmorItem(_record) : this.makeMountItem(_record));
+        return true;
+    }
+    local pending = this.getPending(), text = (_isArmor ? "A" : "M") + this.pack(_record);
+    foreach (entry in pending)
+        if (entry.Record.UID == _record.UID)
+            return false;
+    local stored = ::World.Flags.get(this.PendingFlag);
+    ::World.Flags.set(this.PendingFlag, typeof stored == "string" && stored != "" ? stored + "\n" + text : text);
+    return false;
+};
+
+M.getPending <- function()
+{
+    local stored = ::World.Flags.get(this.PendingFlag), out = [];
+    if (typeof stored != "string" || stored == "")
+        return out;
+    foreach (line in ::split(stored, "\n"))
+    {
+        local isArmor = line.slice(0, 1) == "A", body = line.slice(1);
+        local record = isArmor ? this.unpackArmor(body) : this.unpack(body);
+        if (record != null)
+            out.push({ IsArmor = isArmor, Record = record });
+    }
+    return out;
+};
+
+// 有空位时逐件领取，返回本次领到的件数
+M.claimPending <- function()
+{
+    local pending = this.getPending(), stash = ::World.Assets.getStash(), left = "", claimed = 0;
+    if (pending.len() == 0)
+        return 0;
+    foreach (entry in pending)
+    {
+        if (stash.hasEmptySlot())
+        {
+            stash.add(entry.IsArmor ? this.makeArmorItem(entry.Record) : this.makeMountItem(entry.Record));
+            ++claimed;
+        }
+        else
+            left += (left == "" ? "" : "\n") + (entry.IsArmor ? "A" : "M") + this.pack(entry.Record);
+    }
+    ::World.Flags.set(this.PendingFlag, left);
+    return claimed;
+};
+
+// 从坐骑记录上取下鞍甲，返回鞍甲记录
+M.takeArmor <- function( _record )
+{
+    if (_record.Armor == "")
+        return null;
+    local armor = { V = this.SchemaVersion, UID = _record.ArmorUID, Armor = _record.Armor, Val = _record.ArmorVal, Variant = _record.ArmorVariant, CareDay = _record.ArmorCareDay, Source = "" };
+    _record.Armor = "";
+    _record.ArmorUID = "";
+    _record.ArmorVal = 0;
+    _record.ArmorVariant = 0;
+    _record.ArmorCareDay = -1;
+    return armor;
+};
+
+M.putArmor <- function( _record, _armor )
+{
+    local reason = this.checkArmor(_record.Mount, _armor.Armor);
+    if (reason != null || _record.Armor != "")
+        return false;
+    _record.Armor = _armor.Armor;
+    _record.ArmorUID = _armor.UID;
+    _record.ArmorVal = _armor.Val;
+    _record.ArmorVariant = _armor.Variant;
+    _record.ArmorCareDay = _armor.CareDay;
+    return true;
+};
+
+// ───────────────────────── 说明文字 ─────────────────────────
+M.armorTooltip <- function( _armorID, _value )
+{
+    local def = this.Armors[_armorID], names = [];
+    foreach (family in def.Families)
+        names.push(this.Families[family].Name);
+    local fits = "";
+    foreach (name in names)
+        fits += (fits == "" ? "" : "、") + name;
+    local ret = [
+        { id = 4, type = "progressbar", icon = "ui/icons/armor_body.png", value = _value, valueMax = def.Armor, text = "" + _value + " / " + def.Armor, style = "armor-body-slim" },
+        { id = 5, type = "text", icon = "ui/icons/special.png", text = "适配：" + (def.UndeadOnly ? "亡灵" : "") + fits + (def.MinTier > 1 ? "，" + def.MinTier + " 阶以上" : "") + "　档位：" + this.ArmorClasses[def.Class].Name + "　状态：" + this.armorCondition(_armorID, _value) }
+    ];
+    local cost = "";
+    if (def.ChargeFatigue != 0)
+        cost += "冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
+    if (def.Initiative != 0)
+        cost += (cost == "" ? "" : "，") + "主动值 " + def.Initiative;
+    if (def.ChargeRange != 0)
+        cost += (cost == "" ? "" : "，") + "最远冲锋距离 " + def.ChargeRange;
+    if (cost != "")
+        ret.push({ id = 6, type = "text", icon = "ui/icons/fatigue.png", text = cost });
+    foreach (text in def.TraitText)
+        ret.push({ id = 7, type = "text", icon = "ui/icons/special.png", text = text + (_value <= 0 && !def.BoneRepair ? "（已失效）" : "") });
+    ret.push({ id = 8, type = "text", icon = "ui/icons/special.png", text = "替骑手身甲分担磨损，并先行抵挡坐骑所受的伤害。固定属性，不参与装备融合" });
+    return ret;
+};
+
+M.recordTooltip <- function( _record )
+{
+    local def = this.Mounts[_record.Mount], family = this.Families[def.Family];
+    local ret = [
+        { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
+        { id = 5, type = "text", icon = "ui/icons/special.png", text = (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" },
+        { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + family.Share + "%" }
+    ];
+    if (family.Charge != null)
+        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：" + family.Charge.AP + " 行动点，" + family.Charge.Fatigue + " 疲劳，最远 " + family.Charge.Max + " 格" });
+    if (family.LimitWeight)
+        ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
+    foreach (text in def.TraitText)
+        ret.push({ id = 6, type = "text", icon = "ui/icons/special.png", text = text });
+    if (_record.Armor in this.Armors)
+        ret.push({ id = 7, type = "text", icon = "ui/icons/armor_body.png", text = "鞍甲：" + this.Armors[_record.Armor].Name + " " + _record.ArmorVal + " / " + this.Armors[_record.Armor].Armor + "（" + this.armorCondition(_record.Armor, _record.ArmorVal) + "）" });
+    else if (_record.Armor != "")
+        ret.push({ id = 7, type = "text", icon = "ui/icons/armor_body.png", text = "鞍甲：数据未载入" });
+    if (_record.Wreck || _record.Dur <= 0)
+        ret.push({ id = 8, type = "text", icon = "ui/tooltips/warning.png", text = "残骸，修复前不能骑乘" });
+    return ret;
+};
+
+// BBFusion 与其他随机属性系统的排除标识，按物品标识而非名字判断
+M.isMountGear <- function( _item )
+{
+    if (_item == null)
+        return false;
+    local id = _item.getID();
+    return id == this.MountItemID || id == this.ArmorItemID;
+};
+
+// ───────────────────────── 骑术刷出概率（§7.2）─────────────────────────
+M.PerkChances <- {
+    Default = 3,
+    Backgrounds = {}
+};
+foreach (entry in [
+    [50, ["hedge_knight", "squire", "adventurous_noble", "paladin", "old_paladin", "bgp_old_oathtaker", "crusader"]],
+    [35, ["disowned_noble", "bastard", "regent_in_absentia", "kings_guard", "nomad", "nomad_ranged"]],
+    [25, ["messenger", "retired_soldier", "sellsword", "barbarian"]],
+    [15, ["raider", "deserter", "manhunter", "swordmaster", "rf_old_swordmaster", "rf_renowned_swordmaster", "gladiator", "caravan_hand", "beast_slayer"]],
+    [8, ["farmhand", "shepherd", "houndmaster", "peddler", "hunter", "militia", "butcher"]],
+    [0, ["cripple"]]
+])
+    foreach (id in entry[1])
+        M.PerkChances.Backgrounds["background." + id] <- entry[0];
+M.PerkChances.Backgrounds[S.Chief] <- 50;
+
+M.getPerkChance <- function( _actor )
+{
+    local background = _actor.getBackground();
+    local context = { Actor = _actor, Chance = this.PerkChances.Default };
+    if (_actor.getFlags().has("PalePermanentUndead"))
+        context.Chance = 15;   // 分支细表与半率补掷由 P2 监听 perk.chance 改写
+    else if (background != null && background.getID() in this.PerkChances.Backgrounds)
+        context.Chance = this.PerkChances.Backgrounds[background.getID()];
+    this.emit("perk.chance", context);
+    return context.Chance;
+};
+
+// ───────────────────────── 斩马资格（§3.7）─────────────────────────
+// 范围：长柄、带矛标签的武器、射程 2 的双手武器，以及下面这张射程 1 的双手斧清单。新武器往表里加 ID 即可。
+// 在范围之内，武器自身还必须带有近战挥砍（Cutting）招式：长棒、长枪没有，所以不能斩马
+M.SlayAxes <- {};
+foreach (id in ["weapon.greataxe", "weapon.named_greataxe", "weapon.bardiche", "weapon.named_bardiche", "weapon.rf_battle_axe", "weapon.rf_poleaxe",
+    "weapon.heavy_rusty_axe", "weapon.named_heavy_rusty_axe", "weapon.orc_axe_2h", "weapon.longaxe", "weapon.named_longaxe",
+    "weapon.rf_draugr_battle_axe", "weapon.rf_draugr_greataxe", "weapon.named_rf_draugr_bardiche"])
+    M.SlayAxes[id] <- true;
+
+// 返回斩马沿用的主攻击；null 表示这把武器不能斩马。
+// 沿用武器自带的近战挥砍招式：取行动点最少的，相同时取射程更远的
+M.getSlayTemplate <- function( _weapon )
+{
+    if (_weapon == null || !_weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) || _weapon.getID().find("weapon.pale_staff") == 0)
+        return null;
+    if (!this.isSpear(_weapon) && !this.isPolearm(_weapon) && !this.isLong(_weapon) && !(_weapon.getID() in this.SlayAxes))
+        return null;
+    local cutting = null;
+    foreach (skill in _weapon.getSkills())
+    {
+        if (skill == null || ::MSU.isNull(skill) || skill.getID() == this.SlayID || !skill.isAttack() || skill.isRanged() || !skill.m.IsWeaponSkill || !skill.isTargeted())
+            continue;
+        if (!skill.getDamageType().contains(::Const.Damage.DamageType.Cutting))
+            continue;
+        local saved = cutting == null ? 1 : cutting.getBaseValue("ActionPointCost") - skill.getBaseValue("ActionPointCost");
+        if (saved > 0 || saved == 0 && skill.getBaseValue("MaxRange") > cutting.getBaseValue("MaxRange"))
+            cutting = skill;
+    }
+    return cutting;
+};
+
+// ───────────────────────── 骑术特技 ─────────────────────────
+// 特技定义要赶在动态特技（VeryLate）整理之前登记，分组要等它整理完（AfterHooks）
+M.registerPerks <- function()
+{
+    local defs = [
+        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/perk_38", "骑乘时，主手近战武器技能不再多花 1 行动点；副手照收。近战防御 +3，被围住时相当于少受 3 点陷阵惩罚，但不恢复触及。"],
+        ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/perk_17", "骑乘时，主手远程武器技能不再多花 1 行动点，移动后的命中惩罚减半（蛛魔免除）。离开回合起点至少 2 格后的首次射击：弓伤害 +10%，投掷 2 格内的目标命中 +5%。"],
+        ["Trample", "perk_pale_trample", "践踏", "ui/perks/perk_36", "冲锋实际跨过至少 3 格（战猪 2 格）且武器命中时，再造成 10–26 点冲击伤害（随坐骑阶级提高，30% 无视护甲）；目标身后受阻时茫然 1 回合。冲锋击杀目标后可以继续移动，并回复 2 行动点。"],
+        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/perk_25", "解锁技能「回马」：不受借机攻击，脱离 1–2 格到敌方控制区外。到下一回合结束前，下一次冲锋按多跨 1 格计算距离伤害。"],
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/perk_37", "冲撞伤害增加头身护甲重量的一半（狼、鬣狗最多 15，地狱犬 20，骆驼 35）。冲锋可以穿过 1 格敌方控制区，照常受借机攻击。武器命中后，落点周围的敌人做一次 −10 士气检定。坐骑最大耐久 +15%，坠马不再茫然。"]
+    ];
+    local perks = [];
+    foreach (def in defs)
+        perks.push({ ID = this.Perk[def[0]], Script = "scripts/skills/perks/" + def[1], Name = def[2], Tooltip = def[4], Icon = def[3] + ".png", IconDisabled = def[3] + "_sw.png" });
+    ::DynamicPerks.Perks.addPerks(perks);
+};
+
+M.registerPerkGroup <- function()
+{
+    ::DynamicPerks.PerkGroups.add(::new("scripts/mods/mod_pale_sovereign/perk_groups/pg_special_pale_horsemanship"));
+};
