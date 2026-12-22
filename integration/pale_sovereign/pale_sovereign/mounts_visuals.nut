@@ -105,6 +105,14 @@ local V = {
         "blur_2",
         "blur_3"
     ],
+    // The head, helm and handheld equipment keep their native proportions.
+    SeatedTorsoLayers = [
+        "body", "old_body", "body_detail", "tattoo_body", "scar_body",
+        "injury_body", "body_injury", "armor", "surcoat", "armor_upgrade",
+        "armor_upgrade_back", "armor_upgrade_front", "bandage_2", "bandage_3",
+        "body_blood", "body_blood_always", "rf_cape", "rf_surcoat_adornment",
+        "rf_draugr_body", "body_rage", "pale_reliquary"
+    ],
     ShieldLayers = [
         "shield_icon"
     ],
@@ -514,6 +522,7 @@ V.ensureVis <- function( _actor )
         AppliedSpectral = false,
         AppliedSpectralHorse = false,
         AppliedArchetype = "human",
+        TorsoFactor = 1.0,
         AppliedBodyScale = 1.0
     };
     try { _actor.m.PaleMountVis = vis; }
@@ -653,6 +662,12 @@ V.getBodyScale <- function( _actor )
         if (_actor.hasSprite("body"))
         {
             local s = _actor.getSprite("body").Scale;
+            // Layout is based on the unmounted size. Do not feed our own
+            // torso adjustment back into the mount and socket calculations.
+            local vis = this.getVis(_actor);
+            if (vis != null && vis.Active && vis.TorsoFactor != 1.0 && "body" in vis.SavedScales
+                && ::Math.abs(s - vis.SavedScales.body * vis.TorsoFactor) < 0.001)
+                return vis.SavedScales.body;
             if (typeof s == "float" || typeof s == "integer")
                 return s.tofloat();
         }
@@ -705,8 +720,11 @@ V.computeLayout <- function( _actor, _familyID, _flip )
     local p = arch in famTable ? famTable[arch] : famTable.human;
 
     local extraScale = scale > 1.0 ? (scale - 1.0) : 0.0;
-    local liftY = ::Math.round(extraScale * p.ScaleLiftY).tointeger();
-    local statusLiftY = ::Math.round(extraScale * p.StatusLiftY).tointeger();
+    // Keep hands, equipment and status aligned with the taller seat.
+    // The socket, ground effects and mount stay at their original anchors.
+    local seatLift = (_familyID == "horse" || _familyID == "camel") ? 5 : 0;
+    local liftY = seatLift + ::Math.round(extraScale * p.ScaleLiftY).tointeger();
+    local statusLiftY = seatLift + ::Math.round(extraScale * p.StatusLiftY).tointeger();
     local mountScale = p.MountScale + extraScale * p.MountScaleGain;
     if (mountScale > p.MountScaleMax)
         mountScale = p.MountScaleMax;
@@ -1127,6 +1145,21 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     local shieldExtra = this.getSteadyRaisedShieldOffset(_actor);
 
     this.applyOffsetGroup(_actor, vis, this.RiderBodyLayers, layout.Rider);
+    local torsoFactor = layout.Archetype == "human" && (_state.Family.ID == "horse" || _state.Family.ID == "camel") ? 0.94 : 1.0;
+    if (torsoFactor != 1.0 || vis.TorsoFactor != 1.0)
+    {
+        foreach (id in this.SeatedTorsoLayers)
+        {
+            if (!_actor.hasSprite(id)) continue;
+            local layer = _actor.getSprite(id);
+            if (!(id in vis.SavedScales))
+                vis.SavedScales[id] <- layer.Scale;
+            else if (::Math.abs(layer.Scale - vis.SavedScales[id] * vis.TorsoFactor) > 0.001)
+                vis.SavedScales[id] = layer.Scale;
+            layer.Scale = vis.SavedScales[id] * torsoFactor;
+        }
+    }
+    vis.TorsoFactor = torsoFactor;
     this.applyOffsetGroup(_actor, vis, this.ShieldLayers, { X = layout.Shield.X + shieldExtra.X, Y = layout.Shield.Y + shieldExtra.Y });
     this.applyOffsetGroup(_actor, vis, this.ArmsLayers, layout.Arms);
     this.applyOffsetGroup(_actor, vis, this.StatusLayers, layout.Status);
@@ -1220,6 +1253,7 @@ V.restoreUnmounted <- function( _actor, _setDirty = true )
     catch (e) {}
 
     vis.Active = false;
+    vis.TorsoFactor = 1.0;
     vis.ShieldDelta = null;
     vis.ArmsDelta = null;
     vis.AppliedMount = "";

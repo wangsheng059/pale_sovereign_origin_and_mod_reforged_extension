@@ -77,9 +77,24 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
             {"kind": "splatter", "x": 584, "y": 636, "rx": 21, "ry": 13},
         ]
 
+    if family in ("horse", "camel"):
+        # The near saddle flap passes in front of the rider's rounded bust.
+        # Leave the far cantle behind the rider; follow the leather seat edge.
+        seam_pts = [(215, 448), (235, 424), (252, 401), (268, 390),
+                    (285, 392), (311, 409), (341, 425), (376, 437),
+                    (413, 442), (444, 439), (470, 424), (488, 397)]
+        front_poly = front_poly[1:10] + [(364, 595), (263, 538), (238, 473)] + seam_pts
     front_m = C.soft_mask(C.poly_mask((H, W), front_poly), blur_r=1.8)
     front = C.apply_mask(rgba_1024, front_m)
     front = C.add_ink_seam(front, seam_pts, width=5)
+    if family in ("horse", "camel"):
+        # A narrow leather roll and two brass tacks separate the near saddle
+        # from both mail and cloth without baking a rider into the mount.
+        edge = seam_pts[1:]
+        for dy, width, rgb in [(10, 26, (32, 21, 16)), (9, 15, (88, 54, 33)), (5, 5, (164, 111, 69))]:
+            front = C.add_ink_seam(front, [(x, y + dy) for x, y in edge], width, (*rgb, 245))
+        for x, y in [(270, 402), (454, 444)]:
+            front = C.add_ink_seam(front, [(x - 4, y), (x + 4, y)], 9, (209, 165, 91, 245))
 
     saddle_m = C.soft_mask(C.poly_mask((H, W), saddle_poly), blur_r=1.6)
     saddle_only_m = np.clip(saddle_m * (1.0 - front_m), 0.0, 1.0)
@@ -497,6 +512,24 @@ def main():
         c.save(out_path, "PNG", optimize=True)
 
     preview_files = []
+    # Three upright cells per mount: rear with saddle, forequarters, wounds.
+    # The actor portrait fits between the first two. Keep the sorted ID order
+    # in sync with the camp's mountCatalog, with the spectral horse last.
+    roster = sorted(mounts_34) + ["spectral_warhorse"]
+    layers = Image.new("RGBA", (9 * PREV_W, 12 * PREV_H))
+    for i, mid in enumerate(roster):
+        for j, parts in enumerate([("back", "saddle"), ("front",), ("inj",)]):
+            if mid == "spectral_warhorse" and j == 2:
+                continue
+            cell = Image.new("RGBA", (PREV_W, PREV_H))
+            for part in parts:
+                key = f"pale_mount_{part}_{mid}"
+                C.paste_bb_sprite(cell, PREV_CX, PREV_CY, atlas_map[key], parsed_all[key])
+            l, t, r, b = cell.getbbox()
+            assert l > 0 and t > 0 and r < PREV_W and b < PREV_H, (mid, parts, cell.getbbox())
+            layers.paste(cell, ((3 * (i % 3) + j) * PREV_W, (i // 3) * PREV_H))
+    layers.save(os.path.join(C.PREVIEW_DIR, "riding_layers.png"), optimize=True)
+    preview_files.append("riding_layers.png")
     # Export all 34 mount composites + layer previews for key mounts & all armors
     for mid in sorted(mounts_34.keys()):
         bns = [f"pale_mount_back_{mid}", f"pale_mount_saddle_{mid}", f"pale_mount_front_{mid}"]
@@ -561,7 +594,8 @@ def main():
     preview_files = sorted(set(preview_files))
     with open(os.path.join(C.PREVIEW_DIR, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump({
-            "version": 2,
+            "version": 3,
+            "ridingLayers": {"columns": 9, "rows": 12, "ids": roster, "parts": ["rear", "front", "injury"]},
             "canvas": [PREV_W, PREV_H],
             "origin": [PREV_CX, PREV_CY],
             "stackOrder": ["back", "saddle", "armor_back", "rider", "front", "armor_front", "injury"],
@@ -783,8 +817,8 @@ def render_phase2_sheet_spectral_knights(atlas_map, parsed_all, sock, cups):
         C.paste_bb_sprite(sheet, cx, cy, sock["atlas"], sock["sp"], ox=0, oy=cup["socket_oy"] * sc, scale=cup["socket_scale"] * sc)
         for bn in ["pale_mount_back_spectral_warhorse", "pale_mount_saddle_spectral_warhorse"]:
             C.paste_bb_sprite(sheet, cx, cy, atlas_map[bn], parsed_all[bn], scale=sc, alpha_mult=246.0 / 255.0)
-        C.paste_bb_sprite(sheet, cx, cy, atlas_map[f"pale_ghost_spectral_knight_body_{bi:02d}"], parsed_all[f"pale_ghost_spectral_knight_body_{bi:02d}"], ox=-3 * sc, oy=21 * sc, scale=sc, alpha_mult=250.0 / 255.0)
-        C.paste_bb_sprite(sheet, cx, cy, atlas_map[f"pale_ghost_spectral_knight_head_{hi:02d}"], parsed_all[f"pale_ghost_spectral_knight_head_{hi:02d}"], ox=-3 * sc, oy=21 * sc, scale=sc, alpha_mult=250.0 / 255.0)
+        C.paste_bb_sprite(sheet, cx, cy, atlas_map[f"pale_ghost_spectral_knight_body_{bi:02d}"], parsed_all[f"pale_ghost_spectral_knight_body_{bi:02d}"], ox=-3 * sc, oy=26 * sc, scale=sc, alpha_mult=250.0 / 255.0)
+        C.paste_bb_sprite(sheet, cx, cy, atlas_map[f"pale_ghost_spectral_knight_head_{hi:02d}"], parsed_all[f"pale_ghost_spectral_knight_head_{hi:02d}"], ox=-3 * sc, oy=26 * sc, scale=sc, alpha_mult=250.0 / 255.0)
         C.paste_bb_sprite(sheet, cx, cy, atlas_map["pale_mount_front_spectral_warhorse"], parsed_all["pale_mount_front_spectral_warhorse"], scale=sc, alpha_mult=246.0 / 255.0)
 
     out_p = os.path.join(C.ART_DIR, "phase2_sheet_spectral_knights_5x10.png")
@@ -915,35 +949,35 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
         ("1. Human (Kite+Spear) + Knight Warhorse + Knight Plate", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.16),
             m_layer("pale_mount_back_knight_warhorse"), m_layer("pale_mount_saddle_knight_warhorse"), m_layer("pale_marmor_back_knight_barding"),
-            (img0, b0["bust_naked_body_01"], -2, 22, False, 1.0), (img0, b0["bust_body_22"], -2, 22, False, 1.0),
-            (img0, b0["bust_head_01"], -2, 22, False, 1.0), (img0, b0["bust_helmet_40"], -2, 22, False, 1.0),
+            (img0, b0["bust_naked_body_01"], -2, 27, False, 0.94), (img0, b0["bust_body_22"], -2, 27, False, 0.94),
+            (img0, b0["bust_head_01"], -2, 27, False, 1.0), (img0, b0["bust_helmet_40"], -2, 27, False, 1.0),
             m_layer("pale_mount_front_knight_warhorse"), m_layer("pale_marmor_front_knight_barding"),
-            (imgi, bi["shield_kite_01"], -1, 18, False, 1.0), (imgi, bi["icon_spear_03"], -1, 20, False, 1.0),
-        ], 38, "Horse SocketScale=1.16 | Knight Plate + Full Chanfron"),
+            (imgi, bi["shield_kite_01"], -1, 23, False, 1.0), (imgi, bi["icon_spear_03"], -1, 25, False, 1.0),
+        ], 43, "Horse SocketScale=1.16 | Knight Plate + Full Chanfron"),
         ("2. Human (2H Polearm) + War Camel + Bronze Scale", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.16),
             m_layer("pale_mount_back_war_camel"), m_layer("pale_mount_saddle_war_camel"), m_layer("pale_marmor_back_scale_camel_barding"),
-            (img0, b0["bust_naked_body_01"], -2, 23, False, 1.0), (img0, b0["bust_body_22"], -2, 23, False, 1.0),
-            (img0, b0["bust_head_01"], -2, 23, False, 1.0), (img0, b0["bust_helmet_01"], -2, 23, False, 1.0),
+            (img0, b0["bust_naked_body_01"], -2, 28, False, 0.94), (img0, b0["bust_body_22"], -2, 28, False, 0.94),
+            (img0, b0["bust_head_01"], -2, 28, False, 1.0), (img0, b0["bust_helmet_01"], -2, 28, False, 1.0),
             m_layer("pale_mount_front_war_camel"), m_layer("pale_marmor_front_scale_camel_barding"),
-            (imgi, bi["icon_longaxe_01"], -1, 21, False, 1.0),
-        ], 39, "Camel SocketScale=1.16 | rider=(-2,+23) | 0.0 deg base"),
+            (imgi, bi["icon_longaxe_01"], -1, 26, False, 1.0),
+        ], 44, "Camel SocketScale=1.16 | rider=(-2,+28) | 0.0 deg base"),
         ("3. Barrow King (pale_lich) + Nightmare + Nether Iron", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.18),
             m_layer("pale_mount_back_nightmare", sc=1.03), m_layer("pale_mount_saddle_nightmare", sc=1.03), m_layer("pale_marmor_back_nether_iron_barding", sc=1.03),
-            (img_lich, b_lich["pale_lich_body"], -2, 27, False, 1.0), (img_lich, b_lich["pale_lich_armor"], -2, 27, False, 1.0),
-            (img_lich, b_lich["pale_lich_head"], -2, 27, False, 1.0), (img_lich, b_lich["pale_lich_helmet"], -2, 27, False, 1.0),
+            (img_lich, b_lich["pale_lich_body"], -2, 32, False, 1.0), (img_lich, b_lich["pale_lich_armor"], -2, 32, False, 1.0),
+            (img_lich, b_lich["pale_lich_head"], -2, 32, False, 1.0), (img_lich, b_lich["pale_lich_helmet"], -2, 32, False, 1.0),
             m_layer("pale_mount_front_nightmare", sc=1.03), m_layer("pale_marmor_front_nether_iron_barding", sc=1.03),
-            (imgi, bi["icon_named_longaxe_01"], -1, 24, False, 1.0),
-        ], 42, "Nightmare + Nether Iron | SocketScale=1.18 | 0 skirt leak"),
+            (imgi, bi["icon_named_longaxe_01"], -1, 29, False, 1.0),
+        ], 47, "Nightmare + Nether Iron | SocketScale=1.18 | 0 skirt leak"),
         ("4. Hexwraith Spectral Knight (B02+H02) + Spectral Horse", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.16),
             m_layer("pale_mount_back_spectral_warhorse", am=246.0 / 255.0), m_layer("pale_mount_saddle_spectral_warhorse", am=246.0 / 255.0),
-            (atlas_map["pale_ghost_spectral_knight_body_02"], parsed_all["pale_ghost_spectral_knight_body_02"], -3, 21, False, 1.0, 250.0 / 255.0),
-            (atlas_map["pale_ghost_spectral_knight_head_02"], parsed_all["pale_ghost_spectral_knight_head_02"], -3, 21, False, 1.0, 250.0 / 255.0),
+            (atlas_map["pale_ghost_spectral_knight_body_02"], parsed_all["pale_ghost_spectral_knight_body_02"], -3, 26, False, 1.0, 250.0 / 255.0),
+            (atlas_map["pale_ghost_spectral_knight_head_02"], parsed_all["pale_ghost_spectral_knight_head_02"], -3, 26, False, 1.0, 250.0 / 255.0),
             m_layer("pale_mount_front_spectral_warhorse", am=246.0 / 255.0),
-            (imgi, bi["icon_named_longaxe_01"], -2, 20, False, 1.0),
-        ], 45, "5x10 Hexwraith Random Variant | A=250/246 | 0.0 deg base"),
+            (imgi, bi["icon_named_longaxe_01"], -2, 25, False, 1.0),
+        ], 50, "5x10 Hexwraith Random Variant | A=250/246 | 0.0 deg base"),
         ("5. Goblin + Venomfang Spider + Spider Carapace", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.13),
             m_layer("pale_mount_back_venomfang_spider", sc=0.98), m_layer("pale_mount_saddle_venomfang_spider", sc=0.98), m_layer("pale_marmor_back_spider_carapace", sc=0.98),
@@ -1005,8 +1039,8 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
         render_scene(s2, bx1 + ox_c, by + 132, 1.12, [
             (img0, b0["bust_base_player"], 0, 4, False, 1.16),
             m_layer(f"pale_mount_back_{mid}"), m_layer(f"pale_mount_saddle_{mid}"), m_layer(f"pale_marmor_back_{akey}"),
-            (img0, b0["bust_naked_body_01"], -2, 22, False, 1.0), (img0, b0["bust_body_22"], -2, 22, False, 1.0),
-            (img0, b0["bust_head_01"], -2, 22, False, 1.0), (img0, b0["bust_helmet_40"], -2, 22, False, 1.0),
+            (img0, b0["bust_naked_body_01"], -2, 27, False, 0.94), (img0, b0["bust_body_22"], -2, 27, False, 0.94),
+            (img0, b0["bust_head_01"], -2, 27, False, 1.0), (img0, b0["bust_helmet_40"], -2, 27, False, 1.0),
             m_layer(f"pale_mount_front_{mid}"), m_layer(f"pale_marmor_front_{akey}"),
         ])
     # Strip C: Dismount Restored (1.00x, 0 Drift) | Undead Horse Wreck | Hellhound Wreck

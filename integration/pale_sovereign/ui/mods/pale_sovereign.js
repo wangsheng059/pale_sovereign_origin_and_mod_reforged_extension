@@ -2081,11 +2081,11 @@
             "  border: 0.1rem solid #524532; color: #cfc2a6; font-size: 1.52rem; font-weight: bold;",
             "  cursor: pointer;",
             "}",
-            ".pale-mounts-tab:hover { border-color: #84d6ce; color: #f4ebd2; }",
+            ".pale-mounts-tab:hover { border-color: #c8a05e; color: #f4ebd2; }",
             ".pale-mounts-tab.is-active {",
-            "  background-image: -webkit-linear-gradient(top, #24383b 0%, #132225 100%);",
-            "  border-color: #84d6ce; color: #f6eed8;",
-            "  box-shadow: inset 0 0 1.0rem rgba(132,214,206,0.22);",
+            "  background-image: -webkit-linear-gradient(top, #52391c 0%, #291d13 100%);",
+            "  border-color: #c8a05e; color: #f6eed8;",
+            "  box-shadow: inset 0 0 1.0rem rgba(208,163,82,0.22);",
             "}",
             ".pale-mounts-badge {",
             "  display: inline-block; margin-left: 0.5rem; padding: 0.05rem 0.5rem;",
@@ -2097,7 +2097,7 @@
             ".pale-mounts-resbar {",
             "  position: absolute; top: 5.1rem; left: 2.2rem; right: 2.2rem; height: 3.3rem;",
             "  line-height: 3.3rem; padding: 0 1.0rem; box-sizing: border-box;",
-            "  background-color: #0d1619; border: 0.1rem solid #2f3a3a; font-size: 1.38rem; color: #c3d2d0;",
+            "  background-color: #18120d; border: 0.1rem solid #2f3a3a; font-size: 1.38rem; color: #d3c4aa;",
             "  overflow: hidden; white-space: nowrap;",
             "}",
             ".pale-mounts-res-item { display: inline-block; margin-right: 1.5rem; }",
@@ -2128,17 +2128,17 @@
             "  background-color: #161412; border: 0.1rem solid #493e2e; color: #c7bba3;",
             "  font-size: 1.36rem; font-weight: bold; cursor: pointer;",
             "}",
-            ".pale-mounts-rmode:hover { border-color: #84d6ce; color: #f2e8ce; }",
-            ".pale-mounts-rmode.is-active { background-color: #172b2e; border-color: #84d6ce; color: #f6eed8; }",
+            ".pale-mounts-rmode:hover { border-color: #c8a05e; color: #f2e8ce; }",
+            ".pale-mounts-rmode.is-active { background-color: #52391c; border-color: #c8a05e; color: #f6eed8; }",
             ".pale-mounts-filters { height: 2.7rem; margin-bottom: 0.45rem; font-size: 0; white-space: nowrap; overflow: hidden; }",
             ".pale-mounts-fchip {",
             "  display: inline-block; vertical-align: top; height: 2.55rem; line-height: 2.35rem;",
             "  padding: 0 0.52rem; margin-right: 0.28rem; box-sizing: border-box;",
-            "  background-color: #13181a; border: 0.1rem solid #344141; color: #b4c6c4;",
+            "  background-color: #291d13; border: 0.1rem solid #61492e; color: #d3c4aa;",
             "  font-size: 1.26rem; cursor: pointer;",
             "}",
-            ".pale-mounts-fchip:hover { border-color: #7ccbc4; color: #e8f5f3; }",
-            ".pale-mounts-fchip.is-active { background-color: #1a3336; border-color: #84d6ce; color: #f0f8f7; font-weight: bold; }",
+            ".pale-mounts-fchip:hover { border-color: #c8a05e; color: #f2d8a6; }",
+            ".pale-mounts-fchip.is-active { background-color: #52391c; border-color: #c8a05e; color: #f2d8a6; font-weight: bold; }",
             ".pale-mounts-slots { position: absolute; top: 7.3rem; left: 1.0rem; right: 1.0rem; bottom: 4.9rem; overflow: hidden; }",
             ".pale-mounts-slots.is-no-filter { top: 4.3rem; }",
             ".pale-mounts-row {",
@@ -2147,28 +2147,28 @@
             "  background-image: -webkit-linear-gradient(top, #221c16 0%, #14110e 100%);",
             "  border: 0.1rem solid #524532; cursor: pointer; overflow: hidden;",
             "}",
-            ".pale-mounts-row:hover { border-color: #84d6ce; background-image: -webkit-linear-gradient(top, #262925 0%, #152225 100%); }",
+            ".pale-mounts-row:hover { border-color: #c8a05e; background-image: -webkit-linear-gradient(top, #52391c 0%, #291d13 100%); }",
             ".pale-mounts-row.is-selected {",
-            "  border-color: #84d6ce; background-image: -webkit-linear-gradient(top, #213437 0%, #132124 100%);",
-            "  box-shadow: inset 0 0 1.0rem rgba(132,214,206,0.22);",
+            "  border-color: #c8a05e; background-image: -webkit-linear-gradient(top, #52391c 0%, #291d13 100%);",
+            "  box-shadow: inset 0 0 1.0rem rgba(208,163,82,0.22);",
             "}",
             ".pale-mounts-row.is-dirty { border-left: 0.35rem solid #e5b862; }",
-            ".pale-mounts-row.is-blocked { opacity: 0.62; border-color: #5b3131; }",
+            ".pale-mounts-row.is-blocked { border-color: #5b3131; }",
             ".pale-mounts-row-empty {",
             "  width: 100%; height: 4.55rem; margin-bottom: 0.48rem; box-sizing: border-box;",
             "  background-color: rgba(14,15,16,0.58); border: 0.1rem solid #1f1c18;",
             "}",
             ".pale-mounts-row-icon {",
             "  position: absolute; left: 0.6rem; top: 0.45rem; width: 3.4rem; height: 3.4rem;",
-            "  background-color: #0b1012; border: 0.1rem solid #3a3428; overflow: hidden;",
+            "  background-color: #18120d; border: 0.1rem solid #3a3428; overflow: hidden;",
             "}",
             ".pale-mounts-row-icon img { display: block; width: 100%; height: 100%; }",
             ".pale-mounts-row-main { margin-left: 4.1rem; margin-right: 0.2rem; }",
             ".pale-mounts-row-top { font-size: 1.44rem; font-weight: bold; color: #eee0c6; line-height: 1.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
-            ".pale-mounts-row-sub { font-size: 1.28rem; color: #aec0bd; line-height: 1.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+            ".pale-mounts-row-sub { font-size: 1.28rem; color: #d3c4aa; line-height: 1.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
             ".pale-mounts-row-tag {",
             "  display: inline-block; padding: 0 0.42rem; margin-left: 0.4rem; font-size: 1.25rem;",
-            "  line-height: 1.66rem; border: 0.1rem solid #4b5c5b; background-color: #132225; color: #90dfd7;",
+            "  line-height: 1.66rem; border: 0.1rem solid #61492e; background-color: #291d13; color: #f2d8a6;",
             "  font-weight: normal; vertical-align: 0.04rem;",
             "}",
             ".pale-mounts-row-tag.is-gold { border-color: #826a3d; background-color: #241d11; color: #edd08c; }",
@@ -2183,7 +2183,7 @@
             "  background-image: -webkit-linear-gradient(top, #261f18 0%, #15110e 100%);",
             "  border: 0.1rem solid #5c4e39; color: #e4d5b7; font-size: 1.46rem; font-weight: bold; cursor: pointer;",
             "}",
-            ".pale-mounts-nav-btn:hover { border-color: #84d6ce; color: #f8efd8; }",
+            ".pale-mounts-nav-btn:hover { border-color: #c8a05e; color: #f8efd8; }",
             ".pale-mounts-nav-btn.is-disabled { opacity: 0.42; pointer-events: none; cursor: default; }",
             ".pale-mounts-nav-prev { left: 0; }",
             ".pale-mounts-nav-next { right: 0; }",
@@ -2193,7 +2193,7 @@
             "}",
             /* Left Showcase & Preview */
             ".pale-m-card {",
-            "  background-color: #0f1a1d; border: 0.1rem solid #314242; padding: 0.9rem 1.1rem;",
+            "  background-color: #291d13; border: 0.1rem solid #61492e; padding: 0.9rem 1.1rem;",
             "  margin-bottom: 0.85rem; box-sizing: border-box;",
             "}",
             ".pale-m-card.is-warn { border-color: #8c4040; background-color: #1b1011; }",
@@ -2201,11 +2201,11 @@
             ".pale-m-head { position: relative; min-height: 6.4rem; padding-left: 6.8rem; }",
             ".pale-m-portrait {",
             "  position: absolute; left: 0; top: 0; width: 5.8rem; height: 5.8rem;",
-            "  background-color: #080d0f; border: 0.1rem solid #5c4e39; overflow: hidden;",
+            "  background-color: #18120d; border: 0.1rem solid #5c4e39; overflow: hidden;",
             "}",
             ".pale-m-portrait img { display: block; width: 100%; height: 100%; }",
             ".pale-m-name { font-size: 1.92rem; font-weight: bold; color: #f2e5c6; line-height: 2.45rem; }",
-            ".pale-m-sub { font-size: 1.38rem; color: #b4c6c4; line-height: 2.02rem; margin-top: 0.15rem; }",
+            ".pale-m-sub { font-size: 1.38rem; color: #d3c4aa; line-height: 2.02rem; margin-top: 0.15rem; }",
             ".pale-m-actions { margin-top: 0.65rem; font-size: 0; }",
             ".pale-m-btn {",
             "  display: inline-block; vertical-align: top; height: 3.1rem; line-height: 2.9rem;",
@@ -2213,21 +2213,21 @@
             "  background-image: -webkit-linear-gradient(top, #272019 0%, #16120f 100%);",
             "  border: 0.1rem solid #63533b; color: #e8dac0; font-size: 1.36rem; font-weight: bold; cursor: pointer;",
             "}",
-            ".pale-m-btn:hover { border-color: #84d6ce; color: #ffffff; background-image: -webkit-linear-gradient(top, #253639 0%, #142225 100%); }",
-            ".pale-m-btn.is-primary { border-color: #72c4bc; background-image: -webkit-linear-gradient(top, #1e3b3f 0%, #102326 100%); color: #ecfffd; }",
+            ".pale-m-btn:hover { border-color: #c8a05e; color: #ffffff; background-image: -webkit-linear-gradient(top, #48351d 0%, #271b0f 100%); }",
+            ".pale-m-btn.is-primary { border-color: #c29954; background-image: -webkit-linear-gradient(top, #664522 0%, #321f0c 100%); color: #fff0c4; }",
             ".pale-m-btn.is-danger { border-color: #8f4242; background-image: -webkit-linear-gradient(top, #341919 0%, #1f1010 100%); color: #f6b2b2; }",
             ".pale-m-btn.is-disabled { opacity: 0.42; pointer-events: none; cursor: default; }",
             ".pale-m-sec-title {",
             "  font-size: 1.50rem; font-weight: bold; color: #e6d4ae; letter-spacing: 0.05em;",
-            "  border-bottom: 0.1rem solid #2c3a3a; padding-bottom: 0.32rem; margin: 0.25rem 0 0.6rem 0;",
+            "  border-bottom: 0.1rem solid #61492e; padding-bottom: 0.32rem; margin: 0.25rem 0 0.6rem 0;",
             "}",
             ".pale-m-split { font-size: 0; }",
             ".pale-m-half {",
             "  display: inline-block; vertical-align: top; width: 49%; box-sizing: border-box;",
-            "  background-color: #0b1315; border: 0.1rem solid #2c3939; padding: 0.68rem 0.85rem;",
+            "  background-color: #18120d; border: 0.1rem solid #61492e; padding: 0.68rem 0.85rem;",
             "}",
             ".pale-m-half.is-right { margin-left: 2%; }",
-            ".pale-m-bar-bg { width: 100%; height: 0.85rem; background-color: #161d1f; border: 0.1rem solid #324040; margin: 0.35rem 0; }",
+            ".pale-m-bar-bg { width: 100%; height: 0.85rem; background-color: #18120d; border: 0.1rem solid #61492e; margin: 0.35rem 0; }",
             ".pale-m-bar-fill { height: 100%; background-color: #5fb8ae; }",
             ".pale-m-bar-fill.is-low { background-color: #d46565; }",
             ".pale-m-bar-fill.is-gold { background-color: #d6b267; }",
@@ -2235,28 +2235,28 @@
             ".pale-m-stat {",
             "  display: inline-block; vertical-align: top; width: 32%; margin: 0 2% 0.5rem 0;",
             "  padding: 0.48rem 0.7rem; box-sizing: border-box;",
-            "  background-color: #0b1315; border: 0.1rem solid #273434;",
+            "  background-color: #18120d; border: 0.1rem solid #61492e;",
             "}",
             ".pale-m-stat.is-col3 { margin-right: 0; }",
-            ".pale-m-stat-k { font-size: 1.30rem; color: #aac0bd; line-height: 1.72rem; }",
+            ".pale-m-stat-k { font-size: 1.30rem; color: #d3c4aa; line-height: 1.72rem; }",
             ".pale-m-stat-v { font-size: 1.58rem; font-weight: bold; color: #f0e3c6; line-height: 2.08rem; }",
             ".pale-m-stat-v.is-pos { color: #83dfa0; }",
             ".pale-m-stat-v.is-neg { color: #f08e8e; }",
-            ".pale-m-stat-v.is-cyan { color: #86dcd3; }",
-            ".pale-m-line { font-size: 1.38rem; line-height: 2.06rem; color: #cad8d6; margin-bottom: 0.28rem; }",
+            ".pale-m-stat-v.is-cyan { color: #dac69e; }",
+            ".pale-m-line { font-size: 1.38rem; line-height: 2.06rem; color: #d3c4aa; margin-bottom: 0.28rem; }",
             ".pale-m-line.is-warn { color: #f2a1a1; }",
             ".pale-m-line.is-pos { color: #94e2a8; }",
             ".pale-m-line.is-gold { color: #ebd08c; }",
-            ".pale-m-line.is-muted { color: #9eb0ae; }",
+            ".pale-m-line.is-muted { color: #c5b596; }",
             /* Footer Transaction Bar */
             ".pale-mounts-footer {",
             "  position: absolute; left: 2.2rem; right: 2.2rem; bottom: 0.9rem; height: 4.3rem;",
-            "  background-color: #0e1619; border: 0.1rem solid #443a2b; box-sizing: border-box;",
+            "  background-color: #20170f; border: 0.1rem solid #634b32; box-sizing: border-box;",
             "  padding: 0 1.1rem;",
             "}",
             ".pale-mounts-foot-info {",
             "  position: absolute; left: 1.1rem; right: 35.0rem; top: 0.35rem; bottom: 0.3rem;",
-            "  overflow: hidden; font-size: 1.36rem; line-height: 1.82rem; color: #d0dcda;",
+            "  overflow: hidden; font-size: 1.36rem; line-height: 1.82rem; color: #d3c4aa;",
             "}",
             ".pale-mounts-foot-btns { position: absolute; right: 0.9rem; top: 0.55rem; font-size: 0; }",
             ".pale-mounts-foot-btn {",
@@ -2265,10 +2265,10 @@
             "  background-image: -webkit-linear-gradient(top, #272019 0%, #16120f 100%);",
             "  border: 0.1rem solid #695840; color: #ecddbe; font-size: 1.46rem; font-weight: bold; cursor: pointer;",
             "}",
-            ".pale-mounts-foot-btn:hover { border-color: #84d6ce; color: #ffffff; }",
+            ".pale-mounts-foot-btn:hover { border-color: #c8a05e; color: #ffffff; }",
             ".pale-mounts-foot-btn.is-apply {",
-            "  background-image: -webkit-linear-gradient(top, #22464a 0%, #12292c 100%);",
-            "  border-color: #84d6ce; color: #f2fffd;",
+            "  background-image: -webkit-linear-gradient(top, #52391c 0%, #291d13 100%);",
+            "  border-color: #c8a05e; color: #f2d8a6;",
             "}",
             ".pale-mounts-foot-btn.is-disabled { opacity: 0.4; pointer-events: none; cursor: default; }",
             /* --- 4-Choice Ghost T3 Promotion Compact Layout --- */
@@ -2369,6 +2369,60 @@
             ".pale-charge-alert { margin-top: 0.16rem; }",
             ".pale-charge-alert.is-danger { color: #ff9f9f; font-weight: bold; }",
             ".pale-charge-alert.is-caution { color: #f3d692; }",
+            ".world-event-screen.pale-mounts-mode .pale-mounts-shell { background: #231911 url(coui://gfx/ui/skin/dialog_background_02.png) center/100% 100% no-repeat; box-shadow: inset 0 0 2.4rem #100b06; }",
+            ".pale-mounts-resbar, .pale-mounts-left, .pale-mounts-right { background: #20170f url(coui://gfx/ui/skin/dialog_panel_01.png) center/100% 100% no-repeat; border-color: #66523a; box-shadow: inset 0 0 1.25rem #110c07; }",
+            ".pale-mounts-shell .pale-m-card { position: relative; box-shadow: inset 0 0 1.2rem #110b07, 0 .15rem .3rem #130c06; outline: .1rem dashed rgba(193,151,91,.23); outline-offset: -.45rem; padding: 1.12rem 1.3rem; }",
+            ".pale-m-card:before,.pale-m-card:after { content: ''; position: absolute; top: .28rem; width: .5rem; height: .5rem; border-radius: 50%; background: radial-gradient(circle at 32% 24%, #dfb974, #806239 54%, #24180e 83%); box-shadow: 0 .12rem .16rem #100b08; }",
+            ".pale-m-card:before { left: .25rem; } .pale-m-card:after { right: .25rem; }",
+            ".pale-m-head.has-fit { min-height: 18.2rem; padding-left: 18.8rem; }",
+            ".has-fit .pale-m-actions { border-top: .1rem solid #61492e; padding-top: .75rem; margin-top: 1rem; }",
+            ".has-fit .pale-m-btn { padding: 0 .8rem; }",
+            ".has-fit .pale-m-portrait { z-index: 2; top: 4rem; left: 5.4rem; }",
+            ".pale-fit { position: absolute; top: 0; left: 0; width: 17.6rem; height: 16.2rem; background: radial-gradient(ellipse at 52% 45%, #766044, #342518 74%,#191109); box-shadow: inset 0 0 0 .14rem #493827, inset 0 0 0 .25rem #977746, inset 0 0 1.8rem #130c06; border: .15rem solid #140f0b; }",
+            ".pale-fit:before { content: ''; position: absolute; left: 3.1rem; width: 10.1rem; bottom: 2.25rem; height: 2.35rem; border-radius: 50%; background: linear-gradient(#594c3c,#211e1b); border: .16rem solid #140e09; box-shadow: inset 0 -.35rem .18rem #776853,0 .35rem .6rem #17110d; }",
+            ".pale-fit.is-undead { background: radial-gradient(ellipse at 52% 45%,#50625b,#282720 74%,#14120f); }",
+            ".pale-fit.is-soul { box-shadow: inset 0 0 0 .14rem #746445, inset 0 0 2.6rem #387c78; }",
+            ".pale-fit.is-soul .fit-label, .pale-mounts-row-tag.is-undead { color: #a7ded3; }",
+            ".pale-fit-art { position: absolute; width: 17.2rem; height: 14.8rem; left: .2rem; top: -.2rem; pointer-events: none; }",
+            ".pale-fit-art img,.fit-piece { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }",
+            ".fit-piece { background: url(coui://gfx/ui/mounts/preview/riding_layers.png) no-repeat; background-size: 900% 1200%; }",
+            ".pale-fit-art .fit-rider { width: 10.4rem; height: 14.2rem; left: 2.6rem; top: -1.65rem; }",
+            ".pale-fit { top:1.3rem; }",
+            ".pale-fit-art.is-foot .fit-rider { top: .45rem; left: 2.8rem; }",
+            ".pale-fit-art .fit-icon { width: 8rem; height: 8rem; top: 3.5rem; left: 4.5rem; }",
+            ".fit-label { position: absolute; bottom: .28rem; left: .3rem; right: .3rem; text-align: center; color: #efd6a6; background: rgba(22,14,8,.88); line-height: 1.82rem; font-size: 1.3rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
+            ".pale-gauge { position: relative; margin-top: .32rem; padding: .17rem 6.6rem .17rem 0; height: 1.55rem; font-size: 1.25rem; line-height: 1.65rem; color: #e8d8b6; }",
+            ".pale-gauge span { position:absolute; right:0; }",
+            ".pale-gauge.grade-1,.pale-gauge.grade-0 { color:#ffaca2; }",
+            ".pale-gauge .pale-m-bar-bg { position:relative; border-color:#735e41; background:#100d09; }",
+            ".pale-gauge .pale-m-bar-bg:after { content:''; position:absolute; left:50%; top:0; bottom:0; border-left:.12rem solid rgba(20,12,8,.76); }",
+            ".pale-gauge .pale-m-bar-fill { background:#607d3e; box-shadow: inset 0 .18rem .2rem rgba(255,248,203,.32),inset 0 -.22rem .22rem rgba(34,16,7,.38); }",
+            ".pale-gauge.is-armor .pale-m-bar-fill { background:#9aa1a3; }",
+            ".pale-gauge.grade-3 .pale-m-bar-fill { background:#a7ad4c; }",
+            ".pale-gauge.grade-3.is-armor .pale-m-bar-fill { background:#bd9146; }",
+            ".pale-gauge.grade-2 .pale-m-bar-fill { background:#e69728; }",
+            ".pale-gauge.grade-2.is-armor .pale-m-bar-fill { background:#be5e28; }",
+            ".pale-gauge.grade-1 .pale-m-bar-fill { background:#a6382b; }",
+            ".pale-mounts-filters { height:5.65rem; }",
+            ".pale-mounts-filters .fit-cycle { min-width:9.6rem; text-align:center; margin-top:.28rem; }",
+            ".pale-mounts-slots { top:10rem; bottom:4.45rem; overflow-y:auto; }",
+            ".pale-mounts-slots:not(.is-no-filter) .pale-mounts-row,.pale-mounts-slots:not(.is-no-filter) .pale-mounts-row-empty { margin-bottom:.18rem; }",
+            ".pale-mounts-row-icon { background:#1e160e url(coui://gfx/ui/skin/inventory_slot.png) center/100% 100%; }",
+            ".fit-owner { float:right; max-width:12rem; overflow:hidden; text-overflow:ellipsis; font-size:1.26rem; color:#e4bd76; }",
+            ".fit-owner.is-blocked,.pale-mounts-row.is-blocked .pale-mounts-row-sub { color:#f4aaa0; }",
+            ".pale-mounts-row.is-blocked { border-left:.33rem solid #963e30; }",
+            ".pale-charge-hud { background-color:rgba(30,22,15,.97); }",
+            ".pale-charge-hud.is-clear,.pale-charge-lbtn.is-clear { border-color:#799347; }",
+            ".pale-charge-risk.is-clear,.pale-charge-lbtn.is-clear { background-color:#24301b; color:#c1e79c; }",
+            ".pale-charge-lbtn.is-danger { background-color:#3d1812; color:#ffaaa1; }",
+            ".pale-charge-lbtn.is-caution { background-color:#42280d; color:#ffc37a; }",
+            ".pale-charge-lbtn.is-active { box-shadow:inset 0 0 0 .14rem #f1d39b; }",
+            ".pale-charge-landings .pale-charge-lbtn { font-size:1.34rem; padding:0 .5rem; margin-right:.28rem; }",
+            ".pale-charge-lbtn img { width:1.1rem; height:1.44rem; margin-right:.4rem; vertical-align:-.16rem; }",
+            ".pale-charge-hud .pale-charge-metric, .pale-charge-hud .pale-charge-tmount { background:#1c150e; border-color:#5f492d; }",
+            ".pale-charge-hud .pale-charge-mk,.pale-charge-hud .pale-charge-ms,.pale-charge-hud .pale-charge-tmount-lbl { color:#d4c4a6; }",
+            ".pale-charge-alert img { width:2rem; height:2rem; margin:0 .38rem 0 .15rem; vertical-align:-.47rem; }",
+            ".pale-charge-alert .impact-horse { display:inline-block; width:2rem; height:2rem; vertical-align:-.5rem; margin-right:.45rem; background:url(coui://gfx/ui/items/mounts/pale_mount_wreck_overlay_70x70.png) center/contain no-repeat, url(coui://gfx/ui/items/mounts/pale_mount_warhorse_70x70.png) center/contain no-repeat; }",
             ".pale-charge-alert.is-pos { color: #92e6aa; }"
         ].join("\n");
         var styleEl = document.createElement("style");
@@ -2474,6 +2528,149 @@
     // Two-column widescreen layout, strictly 9 items/page, 3 tabs (名册/棺椁/仓库),
     // full draft transaction preview + atomic Apply / zero-side-effect Cancel.
     // -------------------------------------------------------------------------
+    // The sheet uses three 172 x 148 cells per mount, aligned at (80, 74).
+    function mpGauge(value, max, armor) {
+        var ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+        var grade = ratio === 0 ? 0 : Math.ceil(ratio * 4);
+        var names = armor ? ["破甲", "危急", "破损", "磨损", "完好"] : ["残骸 · 禁骑", "危急", "受伤", "轻伤", "良好"];
+        return '<div class="pale-gauge' + (armor ? ' is-armor' : '') + ' grade-' + grade + '">' +
+            '<span>' + names[grade] + '</span><div class="pale-m-bar-bg"><div class="pale-m-bar-fill" style="width:' +
+            (100 * ratio) + '%"></div></div></div>';
+    }
+
+    function mpBoundArmor(rec) {
+        if (!rec || !rec.armorID) return null;
+        return { uid: rec.armorUID, armorID: rec.armorID, classKey: rec.armorClass, className: rec.armorClassName,
+            name: rec.armorName, val: rec.armorVal, maxVal: rec.armorMax, condition: rec.armorCondition,
+            shortUid: rec.armorShortUid, locked: rec.armorLocked };
+    }
+
+    function mpCoffinFit(cof, edit, maps) {
+        var rec = cof.boundMount;
+        if (edit && edit.MountUID) rec = maps.mounts[edit.MountUID] ? maps.mounts[edit.MountUID].rec : null;
+        if (edit && edit.Action) rec = null;
+        return { rec: rec, armor: edit && edit.ArmorUID ? maps.armors[edit.ArmorUID] : mpBoundArmor(rec),
+            rides: edit && typeof edit.Rides === "boolean" ? edit.Rides : cof.rides };
+    }
+
+    function mpShowcase(card, snap, rec, armor, rides, portrait, spectral) {
+        var mounted = rec && rides && !rec.wreck && rec.dur > 0;
+        var spirit = mounted && spectral && rec.family === "horse";
+        var ids = Object.keys(snap.mountCatalog || {}).sort();
+        var idx = spirit ? 34 : (mounted ? ids.indexOf(rec.mountID) : -1);
+        var root = "coui://gfx/ui/mounts/preview/";
+        var frame = $('<div class="pale-fit"/>');
+        var head = card.find(".pale-m-head").addClass("has-fit");
+        var fallback = head.find(".pale-m-portrait").hide();
+        var art = $('<div class="pale-fit-art"/>').appendTo(frame);
+        if (mounted) {
+            // 74 px preview origin minus 71 px portrait origin minus seat Y.
+            var seatY = spirit ? 26 : ({horse:27, camel:28, wolf:17, boar:21})[rec.family] || 20;
+            art.addClass("is-mounted");
+        }
+        if (mounted && rec.undead) frame.addClass("is-undead");
+        if (mounted && rec.undead && snap.resources && snap.resources.IsPaleOrigin) frame.addClass("is-soul");
+        function image(path, cls) {
+            if (!path) return;
+            var img = $('<img/>').addClass(cls);
+            if (cls === "fit-rider" && mounted) img.css("top", ((3 - seatY) / 10) + "rem");
+            img.on("error", function () {
+                $(this).remove();
+                if (cls === "fit-rider") fallback.show();
+            }).attr("src", path).appendTo(art);
+        }
+        function piece(i) {
+            var col = 3 * (idx % 3) + i;
+            var row = Math.floor(idx / 3);
+            $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 11) + "%").appendTo(art);
+        }
+        function barding(side) {
+            if (!armor || spirit || !armor.armorID || !/^[a-z0-9_]+$/.test(armor.armorID)) return;
+            var id = armor.armorID;
+            if (/beast_armor$/.test(id) && /^(wolf|hyena|hellhound)$/.test(rec.family)) id += "_" + rec.family;
+            var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;
+            image(root + id + "_" + side + (broken ? "_damaged" : "") + ".png", "fit-armor");
+        }
+        if (mounted && idx >= 0 && ids.length === 34) {
+            piece(0);
+            barding("back");
+            image(portrait, "fit-rider");
+            piece(1);
+            barding("front");
+            if (!spirit && rec.dur * 2 <= rec.durMax) piece(2);
+        } else if (mounted) {
+            image(paleResolveIconUrl(rec.icon), "fit-icon");
+        } else if (portrait) {
+            art.addClass("is-foot");
+            image(portrait, "fit-rider");
+        } else {
+            image(rec ? paleResolveIconUrl(rec.icon) : fallback.find("img").attr("src"), "fit-icon");
+            if (rec && (rec.wreck || rec.dur <= 0)) image("coui://gfx/ui/items/mounts/pale_mount_wreck_overlay_70x70.png", "fit-icon");
+        }
+        var label = mounted ? (spirit ? "幽灵战马" : rec.name) : (rec && (rec.wreck || rec.dur <= 0) ? "残骸 · 禁骑" : "步战");
+        frame.append($('<div class="fit-label"/>').text(label));
+        head.prepend(frame);
+        if (!portrait && rec) {
+            head.append(mpGauge(rec.dur, rec.durMax, false));
+            if (armor) head.append(mpGauge(armor.val, armor.maxVal, true));
+        }
+    }
+
+    function mpListRow(row, rec, armor, holder, reason, rider, families) {
+        var mode = "";
+        for (var i = 0; i < families.length; ++i) {
+            var family = families[i];
+            if (family.id !== rec.family) continue;
+            if (family.light === "always") mode = "轻骑";
+            else if (family.light === "never" || (armor && armor.classKey !== "light")) mode = "重骑";
+            else mode = rider ? (rider.weight > 30 ? "重骑" : "轻骑") : "依骑手甲重";
+        }
+        var rank = ["", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ"][rec.tier] || rec.tier;
+        var status = reason ? (rec.wreck ? "残骸" : "不可骑") : (holder || "未分配");
+        row.mount = rec;
+        row.assigned = !!holder;
+        row.repair = rec.wreck || rec.dur < rec.durMax || !!(armor && armor.val < armor.maxVal);
+        row.top = '<span class="fit-owner' + (reason ? ' is-blocked' : '') + '">' + paleEscapeHtml(status) + '</span>' +
+            paleEscapeHtml(rec.name) + '<span class="pale-mounts-row-tag' + (rec.undead ? ' is-undead' : '') + '">' +
+            paleEscapeHtml(rec.familyName + " " + rank) + '</span>';
+        row.sub = reason || ("耐久 " + rec.dur + "/" + rec.durMax + " · " + (armor ? armor.name : "无甲") + " · " + mode +
+            (rec.isPetOrigin ? " · 宠物" : ""));
+        row.tip = rec.name + " · " + status + " · " + row.sub + " · " + rec.shortUid;
+        return row;
+    }
+
+    function mpFilterRows(rows, ui) {
+        var result = rows.filter(function (r) {
+            var m = r.mount;
+            if (!m) return true;
+            if (ui.life === "undead" && !m.undead || ui.life === "living" && m.undead) return false;
+            if (ui.assignment === "busy") return r.assigned;
+            if (ui.assignment === "free") return !r.assigned;
+            return ui.assignment !== "repair" || r.repair;
+        });
+        if (ui.order !== "default") result.sort(function (a, b) {
+            var x = a.mount, y = b.mount, diff;
+            if (ui.order === "tier") diff = y.tier - x.tier;
+            if (ui.order === "dur") diff = x.dur / Math.max(1, x.durMax) - y.dur / Math.max(1, y.durMax);
+            if (ui.order === "family") diff = x.familyName.localeCompare(y.familyName) || y.tier - x.tier;
+            return diff || String(x.uid).localeCompare(String(y.uid));
+        });
+        return result;
+    }
+
+    function mpCycleFilter(ui, key, options, refresh) {
+        var pos = 0;
+        for (var i = 0; i < options.length; ++i) if (options[i][0] === ui[key]) pos = i;
+        var el = $('<div class="pale-mounts-fchip fit-cycle"/>').toggleClass("is-active", pos !== 0);
+        el.text(options[pos][1] + "  ▸").on("click", function () {
+            ui[key] = options[(pos + 1) % options.length][0];
+            ui.page = 0;
+            refresh();
+        });
+        ui.rFilters.append(el);
+    }
+
+
     function mpCheckArmorCompat(mountDef, armorDef) {
         if (!mountDef || !armorDef) return "数据不完整";
         if (armorDef.families && armorDef.families.indexOf(mountDef.family) === -1) {
@@ -2557,6 +2754,7 @@
             rightMode: "list",         // "list" | "pick_mount" | "pick_armor" | "armors" | "queue"
             familyFilter: "all",
             onlyEligible: false,
+            life: "all", assignment: "all", order: "default",
             selectedBroId: null,
             selectedCoffinKey: null,
             selectedStashMountUid: null,
@@ -2605,6 +2803,7 @@
 
     WorldEventScreen.prototype._mpResetDraft = function (_ui) {
         _ui.draft = { bros: {}, coffins: {}, stashMounts: {} };
+        ++_ui.previewSeq;
         _ui.txPreview = null;
         _ui.broPreviewCache = {};
     };
@@ -2753,6 +2952,7 @@
         var self = this;
         if (!this.mSQHandle || !_ui.snapshot) return;
         var seq = ++_ui.previewSeq;
+        _ui.txPreview = null;
         var payload = this._mpBuildPayload(_ui);
         SQ.call(this.mSQHandle, "onPaleMountsPreview", payload, function (resp) {
             if (_ui.previewSeq !== seq) return;
@@ -2767,10 +2967,12 @@
                 var eff = this._mpGetBroEffective(_ui, bro);
                 var cacheKey = bro.id + "|" + eff.mountUid + "|" + eff.armorUid + "|" + (eff.rides ? "1" : "0");
                 if (!_ui.broPreviewCache[cacheKey]) {
+                    var cache = _ui.broPreviewCache;
                     SQ.call(this.mSQHandle, "onPaleMountsBroPreview", {
                         broId: bro.id, mountUid: eff.mountUid, armorUid: eff.armorUid, rides: eff.rides
                     }, function (pResp) {
                         if (!pResp) return;
+                        if (_ui.broPreviewCache !== cache) return;
                         _ui.broPreviewCache[cacheKey] = pResp;
                         if (_ui.activeTab === "roster" && _ui.selectedBroId === bro.id) {
                             self._mpRenderLeft(_ui);
@@ -2997,7 +3199,9 @@
             var mRec = mEntry ? mEntry.rec : null;
             var aEntry = (eff.mountUid && eff.armorUid) ? maps.armors[eff.armorUid] : null;
             var cacheKey = bro.id + "|" + eff.mountUid + "|" + eff.armorUid + "|" + (eff.rides ? "1" : "0");
-            var prev = _ui.broPreviewCache[cacheKey] || (eff.dirty ? null : bro.preview) || bro.preview;
+            if (!aEntry && mRec && mRec.armorLocked) aEntry = mpBoundArmor(mRec);
+            var prev = _ui.broPreviewCache[cacheKey] || (eff.dirty ? null : bro.preview);
+            if (prev && prev.durMax && mRec) mRec = $.extend({}, mRec, { dur: prev.dur, durMax: prev.durMax });
 
             var portUrl = bro.portrait ? (Path.PROCEDURAL + bro.portrait) : "";
             var weightOver = bro.weight > 30;
@@ -3015,12 +3219,13 @@
                     '<div class="pale-m-name">' + paleEscapeHtml(bro.name) + (bro.title ? (' · ' + paleEscapeHtml(bro.title)) : '') + (eff.dirty ? '<span class="pale-mounts-row-tag is-gold">草稿待应用</span>' : '') + '</div>' +
                     '<div class="pale-m-sub">' +
                         paleEscapeHtml(bro.bgName || "兄弟") + ' · ' + bro.level + ' 级 ｜ 主手：' + paleEscapeHtml(bro.weaponName || "空手") +
-                        ' ｜ <span style="color:' + (weightOver ? '#f49a9a' : '#8ee2d8') + ';font-weight:bold;">甲重 ' + bro.weight + ' / 30' + (weightOver ? '（轻型兽超重）' : '') + '</span>' +
+                        ' ｜ <span style="color:' + (weightOver ? '#f49a9a' : '#e9cd95') + ';font-weight:bold;">甲重 ' + bro.weight + ' / 30' + (weightOver ? '（轻型兽超重）' : '') + '</span>' +
                     '</div>' +
                     '<div class="pale-m-sub">骑术特技：' + (perks.length > 0 ? paleEscapeHtml(perks.join("、")) : "无") + (bro.isSpectral ? ' ｜ <span style="color:#96f0ff;">缚灵骑士（灵体穿行保留）</span>' : (bro.isGhost ? ' ｜ 灵体骑手（实体马暂停穿行）' : '')) + '</div>' +
                 '</div>'
             );
 
+            mpShowcase(headCard, snap, mRec, aEntry, eff.rides && (!prev || prev.riding), portUrl, bro.isSpectral || bro.isGhost);
             var acts = $('<div class="pale-m-actions"/>');
             var pickMBtn = $('<div class="pale-m-btn is-primary">' + (mRec ? '更换坐骑' : '选配坐骑') + '</div>');
             pickMBtn.on("click", function () { _ui.rightMode = "pick_mount"; _ui.page = 0; self._mpRenderRight(_ui); });
@@ -3078,7 +3283,7 @@
                     acts.append(unsadBtn);
                 }
             }
-            headCard.append(acts);
+            headCard.find(".pale-m-head").append(acts);
             _ui.leftCol.append(headCard);
 
             // Layered Mount & Armor Detail Box
@@ -3090,19 +3295,18 @@
                     '<div class="pale-m-half">' +
                         '<div class="pale-m-line" style="font-weight:bold;color:#f0e2c2;">' + paleEscapeHtml(mRec.name) + ' <span class="pale-mounts-row-tag">' + paleEscapeHtml(mRec.familyName) + ' ' + mRec.tier + '阶</span></div>' +
                         '<div class="pale-m-line">耐久：<b>' + mRec.dur + ' / ' + mRec.durMax + '</b>（' + durPct + '%）' + (mRec.wreck ? ' <span style="color:#f58a8a;font-weight:bold;">【残骸 · 禁骑】</span>' : '') + '</div>' +
-                        '<div class="pale-m-bar-bg"><div class="pale-m-bar-fill' + (durPct <= 35 ? ' is-low' : '') + '" style="width:' + durPct + '%;"></div></div>' +
+                        mpGauge(mRec.dur, mRec.durMax, false) +
                         '<div class="pale-m-line is-muted">唯一号 ' + paleEscapeHtml(mRec.shortUid) + ' ｜ ' + paleEscapeHtml((mRec.traits || []).join("；") || "常规特性") + '</div>' +
                     '</div>';
             } else {
                 mHtml += '<div class="pale-m-half"><div class="pale-m-line is-muted">未绑定坐骑：点击上方「选配坐骑」从右侧仓库挑选。</div></div>';
             }
             if (aEntry) {
-                var aPct = aEntry.maxVal > 0 ? Math.max(0, Math.min(100, Math.round(aEntry.val * 100 / aEntry.maxVal))) : 0;
                 mHtml +=
                     '<div class="pale-m-half is-right">' +
                         '<div class="pale-m-line" style="font-weight:bold;color:#ecd69e;">' + paleEscapeHtml(aEntry.name) + ' <span class="pale-mounts-row-tag is-gold">' + paleEscapeHtml(aEntry.className) + '甲</span></div>' +
-                        '<div class="pale-m-line">甲值：<b>' + aEntry.val + ' / ' + aEntry.maxVal + '</b>（' + paleEscapeHtml(aEntry.condition) + '）' + (aEntry.locked ? ' <span style="color:#e5bd73;">[原生锁定]</span>' : '') + '</div>' +
-                        '<div class="pale-m-bar-bg"><div class="pale-m-bar-fill is-gold" style="width:' + aPct + '%;"></div></div>' +
+                        '<div class="pale-m-line">甲值：<b>' + aEntry.val + ' / ' + aEntry.maxVal + '</b>（' + Math.round(100 * aEntry.val / Math.max(1, aEntry.maxVal)) + '%）' + (aEntry.locked ? ' <span style="color:#e5bd73;">[原生锁定]</span>' : '') + '</div>' +
+                        mpGauge(aEntry.val, aEntry.maxVal, true) +
                         '<div class="pale-m-line is-muted">唯一号 ' + paleEscapeHtml(aEntry.shortUid) + '</div>' +
                     '</div>';
             } else {
@@ -3124,6 +3328,7 @@
             var cof = maps.coffins[_ui.selectedCoffinKey] || coffins[0];
             _ui.selectedCoffinKey = cof.coffinKey;
             var cEdit = (_ui.draft && _ui.draft.coffins) ? _ui.draft.coffins[cof.coffinKey] : null;
+            var cFit = mpCoffinFit(cof, cEdit, maps);
             var cIcon = paleResolveIconUrl(cof.icon);
 
             var cCard = $('<div class="pale-m-card"/>');
@@ -3137,14 +3342,18 @@
             );
 
             var cActs = $('<div class="pale-m-actions"/>');
+            if (cFit.rec) {
+                mpShowcase(cCard, snap, cFit.rec, cFit.armor, cFit.rides, "", false);
+                cCard.find(".pale-m-head").append($('<div class="pale-m-sub"/>').text(cFit.rec.name + " · " + (cFit.armor ? cFit.armor.name : "无甲")));
+            }
             if (cof.coffinAPIReady && cof.canRide) {
                 var cPickM = $('<div class="pale-m-btn is-primary">为棺椁选坐骑</div>');
                 cPickM.on("click", function () { _ui.rightMode = "pick_mount"; _ui.page = 0; self._mpRenderRight(_ui); });
                 cActs.append(cPickM);
-                if (cof.boundMount) {
-                    var cToggle = $('<div class="pale-m-btn">' + (cof.rides ? '棺椁改为步战' : '棺椁恢复骑乘') + '</div>');
+                if (cFit.rec) {
+                    var cToggle = $('<div class="pale-m-btn">' + (cFit.rides ? '棺椁改为步战' : '棺椁恢复骑乘') + '</div>');
                     cToggle.on("click", function () {
-                        _ui.draft.coffins[cof.coffinKey] = { CoffinKey: cof.coffinKey, Rides: !cof.rides };
+                        _ui.draft.coffins[cof.coffinKey] = $.extend({}, cEdit, { CoffinKey: cof.coffinKey, Rides: !cFit.rides });
                         self._mpRefreshServerPreview(_ui);
                         self._mpRenderAll(_ui);
                     });
@@ -3187,7 +3396,7 @@
                 });
                 cActs.append(sadBtn);
             }
-            cCard.append(cActs);
+            cCard.find(".pale-m-head").append(cActs);
             if (cof.saddleTargetName) {
                 cCard.append('<div class="pale-m-line is-gold">上鞍转化目标：' + paleEscapeHtml(cof.saddleTargetName) + ' ｜ 费用：' + paleEscapeHtml(cof.saddleCostText || "见规则") + (cof.saddleBlockReason ? (' ｜ 受阻：' + paleEscapeHtml(cof.saddleBlockReason)) : '') + '</div>');
             }
@@ -3233,7 +3442,7 @@
                 );
                 _ui.leftCol.append(pCard);
             }
-            _ui.leftCol.append(this._mpRenderPreviewCardHtml(cof.preview));
+            if (!cEdit) _ui.leftCol.append(this._mpRenderPreviewCardHtml(cof.preview));
             return;
         }
 
@@ -3291,6 +3500,7 @@
                     '<div class="pale-m-sub">当前鞍甲：' + (smArmor ? (paleEscapeHtml(smArmor.name) + '（' + smArmor.val + '/' + smArmor.maxVal + ' · ' + paleEscapeHtml(smArmor.condition) + '）') : '无鞍甲') + '</div>' +
                 '</div>'
             );
+            mpShowcase(smCard, snap, selSM, smArmor, true, "", false);
             var smActs = $('<div class="pale-m-actions"/>');
             var smPickA = $('<div class="pale-m-btn is-primary">' + (smArmor ? '更换此马鞍甲' : '为此马装鞍甲') + '</div>');
             smPickA.on("click", function () { _ui.rightMode = "pick_armor"; _ui.page = 0; self._mpRenderRight(_ui); });
@@ -3305,7 +3515,7 @@
                 smUnsad.on("click", function () { self._mpRunImmediateAction(_ui, "onPaleMountsUnsaddlePet", { mountUid: selSM.uid, broId: null }); });
                 smActs.append(smUnsad);
             }
-            smCard.append(smActs);
+            smCard.find(".pale-m-head").append(smActs);
             if (selSM.wreck) {
                 smCard.append('<div class="pale-m-line is-warn">⚠ 残骸状态：无法绑定或骑乘，请通过补给/修复流程修复后再分配。</div>');
             }
@@ -3371,6 +3581,11 @@
                     _ui.rFilters.append(ch);
                 }(fList[fi]));
             }
+            _ui.rFilters.append("<br/>");
+            var redraw = function () { self._mpRenderRight(_ui); };
+            mpCycleFilter(_ui, "life", [["all", "全部类型"], ["living", "活物"], ["undead", "亡灵"]], redraw);
+            mpCycleFilter(_ui, "assignment", [["all", "全部状态"], ["free", "未分配"], ["busy", "已分配"], ["repair", "需要修复"]], redraw);
+            mpCycleFilter(_ui, "order", [["default", "原排序"], ["tier", "高阶优先"], ["dur", "低耐久优先"], ["family", "按家族"]], redraw);
             if (_ui.rightMode === "pick_mount") {
                 var elCh = $('<div class="pale-mounts-fchip' + (_ui.onlyEligible ? ' is-active' : '') + '"/>').text("仅看可骑");
                 elCh.on("click", function () { _ui.onlyEligible = !_ui.onlyEligible; _ui.page = 0; self._mpRenderRight(_ui); });
@@ -3389,8 +3604,10 @@
         var draftMountOwner = {};
         var draftArmorHost = {};
         var allBros = snap.brothers || [];
+        var armorByMount = {};
         for (i = 0; i < allBros.length; ++i) {
             var be = this._mpGetBroEffective(_ui, allBros[i]);
+            if (be.mountUid) armorByMount[be.mountUid] = be.armorUid;
             if (be.mountUid) draftMountOwner[be.mountUid] = allBros[i].name;
             if (be.mountUid && be.armorUid) draftArmorHost[be.armorUid] = allBros[i].name + "的坐骑";
         }
@@ -3398,6 +3615,15 @@
         for (i = 0; i < allSM.length; ++i) {
             var se = this._mpGetStashMountArmorEffective(_ui, allSM[i]);
             if (se.armorUid && !draftArmorHost[se.armorUid]) draftArmorHost[se.armorUid] = allSM[i].name;
+        }
+        var allCoffins = snap.coffins || [];
+        for (i = 0; i < allCoffins.length; ++i) {
+            var co = allCoffins[i], edit = _ui.draft.coffins[co.coffinKey];
+            var fitted = mpCoffinFit(co, edit, maps);
+            if (!fitted.rec) continue;
+            draftMountOwner[fitted.rec.uid] = co.name;
+            armorByMount[fitted.rec.uid] = fitted.armor ? fitted.armor.uid : "";
+            if (fitted.armor) draftArmorHost[fitted.armor.uid] = co.name + "的坐骑";
         }
 
         if (_ui.activeTab === "roster" && _ui.rightMode === "list") {
@@ -3445,15 +3671,13 @@
                     if (_ui.familyFilter !== "all" && sm.family !== _ui.familyFilter) return;
                     var smEff = self._mpGetStashMountArmorEffective(_ui, sm);
                     var aE = smEff.armorUid ? maps.armors[smEff.armorUid] : null;
-                    rows.push({
+                    rows.push(mpListRow({
                         icon: paleResolveIconUrl(sm.icon),
-                        top: sm.name + ' <span class="pale-mounts-row-tag ' + (sm.wreck ? 'is-red' : '') + '">' + paleEscapeHtml(sm.familyName) + ' ' + sm.tier + '阶</span>',
-                        sub: "耐久 " + sm.dur + "/" + sm.durMax + " ｜ 鞍甲：" + (aE ? aE.name : "无") + (sm.isPetOrigin ? " ｜ 宠物上鞍" : ""),
                         selected: _ui.selectedStashMountUid === sm.uid,
                         dirty: smEff.dirty,
                         blocked: !!sm.wreck,
                         onClick: function () { _ui.selectedStashMountUid = sm.uid; self._mpRenderAll(_ui); }
-                    });
+                    }, sm, aE, draftMountOwner[sm.uid], sm.wreck ? "残骸 · 修复后可骑" : "", null, snap.families));
                 }(allSM[i]));
             }
         } else if (_ui.activeTab === "stash" && _ui.rightMode === "armors") {
@@ -3485,15 +3709,20 @@
                     } else if (selBro && selBro.rideChecks && selBro.rideChecks[rec.mountID] && !selBro.rideChecks[rec.mountID].ok) {
                         reason = selBro.rideChecks[rec.mountID].reason || "不满足骑乘条件";
                     }
+                    if (!reason && selCof) {
+                        var chk = selCof.rideChecks && selCof.rideChecks[rec.uid];
+                        if (!chk || !chk.ok) reason = chk && chk.reason || selCof.rideBlockReason || "当前棺椁不可配骑";
+                    }
+                    var armorUID = armorByMount.hasOwnProperty(rec.uid) ? armorByMount[rec.uid] : self._mpGetStashMountArmorEffective(_ui, rec).armorUid;
+                    var displayedArmor = maps.armors[armorUID] || (rec.armorLocked ? mpBoundArmor(rec) : null);
                     if (_ui.onlyEligible && reason !== "") return;
                     var holder = draftMountOwner[rec.uid] || "";
-                    if (selBro && holder === selBro.name) holder = "当前已选";
-                    rows.push({
+                    var selected = selBro ? self._mpGetBroEffective(_ui, selBro).mountUid === rec.uid :
+                        !!(selCof && _ui.draft.coffins[selCof.coffinKey] && _ui.draft.coffins[selCof.coffinKey].MountUID === rec.uid);
+                    if (selected) holder = "当前已选";
+                    rows.push(mpListRow({
                         icon: paleResolveIconUrl(rec.icon),
-                        top: rec.name + ' <span class="pale-mounts-row-tag ' + (reason ? 'is-red' : 'is-green') + '">' + paleEscapeHtml(rec.familyName + " " + rec.tier + "阶") + '</span>' +
-                            (holder ? (' <span class="pale-mounts-row-tag is-gold">' + paleEscapeHtml(holder) + '</span>') : ''),
-                        sub: reason ? ("不可骑：" + reason) : ("耐久 " + rec.dur + "/" + rec.durMax + " ｜ 鞍甲：" + (rec.armorName || "无") + " ｜ " + rec.shortUid),
-                        selected: !!(selBro && self._mpGetBroEffective(_ui, selBro).mountUid === rec.uid),
+                        selected: selected,
                         dirty: false,
                         blocked: reason !== "",
                         onClick: function () {
@@ -3511,10 +3740,9 @@
                                 self._mpMutateBroDraft(_ui, selBro, function (d) {
                                     d.mountUid = rec.uid;
                                     d.rides = true;
-                                    d.armorUid = rec.armorUID || "";
+                                    d.armorUid = armorUID || "";
                                     d.keepOldArmorOnOldMount = true;
                                 });
-                                _ui.rightMode = "list";
                             } else if (selCof) {
                                 // Detach mount from any brother currently holding it in draft so Bro->Coffin handoff stays UID-unique.
                                 for (var bc = 0; bc < allBros.length; ++bc) {
@@ -3525,12 +3753,11 @@
                                     }
                                 }
                                 _ui.draft.coffins[selCof.coffinKey] = { CoffinKey: selCof.coffinKey, MountUID: rec.uid, Rides: true };
-                                _ui.rightMode = "list";
                                 self._mpRefreshServerPreview(_ui);
                                 self._mpRenderAll(_ui);
                             }
                         }
-                    });
+                    }, rec, displayedArmor, holder, reason, selBro || selCof, snap.families));
                 }(maps.mounts[uidKey]));
             }
         } else if (_ui.rightMode === "pick_armor") {
@@ -3546,7 +3773,7 @@
                 }
             } else if (_ui.activeTab === "coffin") {
                 targetCof = maps.coffins[_ui.selectedCoffinKey];
-                if (targetCof) targetMountRec = targetCof.boundMount;
+                if (targetCof) targetMountRec = mpCoffinFit(targetCof, _ui.draft.coffins[targetCof.coffinKey], maps).rec;
             } else {
                 var smE = maps.mounts[_ui.selectedStashMountUid];
                 if (smE) { targetMountRec = smE.rec; targetSM = smE.rec; }
@@ -3559,17 +3786,20 @@
                     if (aObj.locked) return;
                     var aDef = (snap.armorCatalog && aObj.armorID) ? snap.armorCatalog[aObj.armorID] : null;
                     var compatErr = mDef && aDef ? mpCheckArmorCompat(mDef, aDef) : (targetMountRec ? null : "请先选定坐骑");
+                    if (targetMountRec && targetMountRec.armorLocked) compatErr = "原生鞍甲已锁定";
                     var hostLabel = draftArmorHost[aObj.uid] || "";
+                    var currentArmor = targetMountRec && (armorByMount.hasOwnProperty(targetMountRec.uid)
+                        ? armorByMount[targetMountRec.uid] : self._mpGetStashMountArmorEffective(_ui, targetMountRec).armorUid);
                     rows.push({
                         icon: paleResolveIconUrl(aObj.icon),
                         top: aObj.name + ' <span class="pale-mounts-row-tag ' + (compatErr ? 'is-red' : 'is-gold') + '">' + paleEscapeHtml(aObj.className + "甲") + '</span>' +
                             (hostLabel ? (' <span class="pale-mounts-row-tag">' + paleEscapeHtml(hostLabel) + '</span>') : ''),
                         sub: compatErr ? ("不适配：" + compatErr) : ("甲值 " + aObj.val + "/" + aObj.maxVal + "（" + aObj.condition + "）｜ " + aObj.shortUid),
-                        selected: false,
+                        selected: currentArmor === aObj.uid,
                         dirty: false,
                         blocked: !!compatErr,
                         onClick: function () {
-                            if (compatErr) return;
+                            if (compatErr || currentArmor === aObj.uid) return;
                             if (targetBro) {
                                 // Detach this armor from any other brother/stash mount in draft to preserve strict UID uniqueness
                                 for (var b2 = 0; b2 < allBros.length; ++b2) {
@@ -3586,7 +3816,6 @@
                                     }
                                 }
                                 self._mpMutateBroDraft(_ui, targetBro, function (d) { d.armorUid = aObj.uid; });
-                                _ui.rightMode = "list";
                             } else if (targetCof) {
                                 // Detach armor from any brother/stash mount in draft so Bro/Stash->Coffin armor move stays UID-unique.
                                 for (var b2c = 0; b2c < allBros.length; ++b2c) {
@@ -3601,8 +3830,7 @@
                                         self._mpMutateStashArmor(_ui, allSM[s2c], "");
                                     }
                                 }
-                                _ui.draft.coffins[targetCof.coffinKey] = { CoffinKey: targetCof.coffinKey, ArmorUID: aObj.uid };
-                                _ui.rightMode = "list";
+                                _ui.draft.coffins[targetCof.coffinKey] = $.extend({}, _ui.draft.coffins[targetCof.coffinKey], { CoffinKey: targetCof.coffinKey, ArmorUID: aObj.uid });
                                 self._mpRefreshServerPreview(_ui);
                                 self._mpRenderAll(_ui);
                             } else if (targetSM) {
@@ -3618,7 +3846,6 @@
                                     }
                                 }
                                 self._mpMutateStashArmor(_ui, targetSM, aObj.uid);
-                                _ui.rightMode = "list";
                             }
                         }
                     });
@@ -3626,6 +3853,7 @@
             }
         }
 
+        if (showFilters) rows = mpFilterRows(rows, _ui);
         // Strict 9 items per page pagination
         _ui.totalPages = Math.max(1, Math.ceil(rows.length / PALE_PAGE_SIZE));
         if (_ui.page >= _ui.totalPages) _ui.page = _ui.totalPages - 1;
@@ -3640,6 +3868,7 @@
                 (function (rItem) {
                     var cls = "pale-mounts-row" + (rItem.selected ? " is-selected" : "") + (rItem.dirty ? " is-dirty" : "") + (rItem.blocked ? " is-blocked" : "");
                     var el = $('<div class="' + cls + '"/>');
+                    if (rItem.tip) el.attr("title", rItem.tip);
                     el.html(
                         '<div class="pale-mounts-row-icon">' + (rItem.icon ? ('<img src="' + paleEscapeHtml(rItem.icon) + '" onerror="this.style.display=\'none\'"/>') : '') + '</div>' +
                         '<div class="pale-mounts-row-main">' +
@@ -3656,6 +3885,7 @@
         }
 
         _ui.pageInd.text((_ui.page + 1) + " / " + _ui.totalPages);
+        if (!rows.length && showFilters) _ui.rSlots.html('<div class="pale-m-card pale-m-line">没有符合条件的坐骑。可切换家族、状态或骑乘限制。</div>');
         _ui.prevBtn.off("click").toggleClass("is-disabled", _ui.page <= 0);
         if (_ui.page > 0) {
             _ui.prevBtn.on("click", function () { _ui.page -= 1; self._mpRenderRight(_ui); });
@@ -3673,12 +3903,12 @@
         var hasErr = !!(tx && tx.ok === false && tx.errors && tx.errors.length > 0);
         var line1 = "";
         if (dirtyCnt === 0) {
-            line1 = '当前无待应用草稿变更（所有调整在点击「应用」前仅预览，按 Esc 或「取消」零副作用回滚）。';
+            line1 = '更换坐骑与鞍甲后点击「应用」保存，按 Esc 或「取消」放弃草稿。';
         } else if (hasErr) {
             line1 = '<span style="color:#f49a9a;font-weight:bold;">校验阻断：' + paleEscapeHtml(tx.errors[0]) + '</span>';
         } else {
             var deltaTxt = tx ? (" ｜ 仓库净变化 " + (tx.netStashDelta > 0 ? ("+" + tx.netStashDelta) : tx.netStashDelta) + " 格") : "";
-            line1 = '<span style="color:#92e6a8;font-weight:bold;">待应用草稿 ' + dirtyCnt + ' 项 · 校验通过' + deltaTxt + '</span>';
+            line1 = '<span style="color:#92e6a8;font-weight:bold;">待应用草稿 ' + dirtyCnt + (tx ? ' 项 · 校验通过' : ' 项 · 校验中') + deltaTxt + '</span>';
         }
         var line2 = _ui.toast ? ('<div style="color:' + (_ui.toastError ? '#f49a9a' : '#8ae0d6') + ';">' + paleEscapeHtml(_ui.toast) + '</div>') : '';
         _ui.footInfo.html('<div>' + line1 + '</div>' + line2);
@@ -3711,6 +3941,7 @@
         this._mpResetDraft(ui);
         ui.activeTab = "roster";
         ui.rightMode = "list";
+        ui.life = ui.assignment = "all"; ui.order = "default";
         ui.familyFilter = "all";
         ui.onlyEligible = false;
         ui.page = 0;
@@ -3888,9 +4119,13 @@
             }
             for (var pIdx = 0; pIdx < plans.length; ++pIdx) {
                 (function (pl, idx) {
-                    var cls = "pale-charge-lbtn" + (idx === _data.activeIndex ? " is-active" : "") + (pl.riskTier !== "clear" ? (" is-" + pl.riskTier) : "");
-                    var warnMark = pl.riskTier !== "clear" ? " ⚠" : "";
-                    var chip = $('<div class="' + cls + '"/>').text("#" + (idx + 1) + " " + pl.landingLabel + "·" + pl.distance + "格" + warnMark);
+                    var cls = "pale-charge-lbtn is-" + pl.riskTier + (idx === _data.activeIndex ? " is-active" : "");
+                    var warnMark = pl.riskTier === "danger" ? " !" : (pl.riskTier === "caution" ? " ·险" : "");
+                    var chip = $('<div class="' + cls + '"/>').text(pl.landingLabel.replace(/侧$/, "") + "·" + pl.distance + "格" + warnMark);
+                    if (typeof pl.attackDirection === "number") {
+                        var degrees = pl.attackDirection * 60 - 90;
+                        chip.prepend($('<img src="coui://gfx/ui/skin/arrow_right.png"/>').css("-webkit-transform", "rotate(" + degrees + "deg)"));
+                    }
                     chip.on("click", function () {
                         if (self.mSQHandle !== null) SQ.call(self.mSQHandle, "onPaleChargeSelectLanding", pl.landingId);
                     });
@@ -4002,7 +4237,13 @@
             // 4. Compact Triggered Risk & Effect Alerts (deduplicated; zero filler lines)
             var alerts = [];
             if (act.mayDismountOnRam) {
-                alerts.push('<div class="pale-charge-alert is-caution">★ 冲撞可能直接打垮目标坐骑（耐久 ' + _data.targetMountDur + '/' + _data.targetMountDurMax + '），武器段按步兵重判！</div>');
+                alerts.push('<div class="pale-charge-alert is-caution"><span class="impact-horse"></span>冲撞可能导致坠马，武器段按步兵重判。</div>');
+            }
+            if (act.pushDismount && !act.mayDismountOnRam) {
+                alerts.push('<div class="pale-charge-alert is-caution"><span class="impact-horse"></span>命中击退可能触发坠马。</div>');
+            }
+            if (act.pushStop) {
+                alerts.push('<div class="pale-charge-alert is-caution"><img src="coui://gfx/skills/pale_mounted_bogged.png"/>击退路线受阻，预计撞停。</div>');
             }
             if (act.brace) {
                 var braceTxt = _data.isSpectralPhase
@@ -4030,10 +4271,12 @@
                 var nonDupEffects = [];
                 for (var he = 0; he < act.hitEffects.length; ++he) {
                     if (_data.armorDmgBonusPct > 0 && act.hitEffects[he].indexOf("破甲") === 0) continue;
+                    if (act.hitEffects[he].indexOf("流血") === 0 && act.inflictsBleed === false) continue;
                     nonDupEffects.push(act.hitEffects[he]);
                 }
                 if (nonDupEffects.length > 0) {
-                    alerts.push('<div class="pale-charge-alert is-pos">✓ 命中附加：' + paleEscapeHtml(nonDupEffects.join("、")) + '</div>');
+                    var mark = act.inflictsBleed ? '<img src="coui://gfx/skills/pale_mounted_bleed.png"/>' : "✓ ";
+                    alerts.push('<div class="pale-charge-alert is-pos">' + mark + '命中附加：' + paleEscapeHtml(nonDupEffects.join("、")) + '</div>');
                 }
             }
             if (alerts.length > 0) {

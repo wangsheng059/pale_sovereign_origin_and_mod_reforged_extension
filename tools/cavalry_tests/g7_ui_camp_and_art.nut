@@ -296,15 +296,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
                 local recVis = M.newRecord("knight_warhorse", { Dur = 65 });
                 M.putArmor(recVis, M.newArmorRecord("knight_barding", { Val = 100 }));
+                local unmounted = V.probeActorOffsets(visActor);
+                local foot = unmounted.Offsets;
+                local seat = V.computeLayout(visActor, "horse", false);
+                c.eq(seat.Rider.Y, 27, "raised horse seat");
+                c.eq(V.computeLayout(visActor, "camel", true).Rider.Y, 28, "mirrored camel seat");
+                c.eq(V.computeLayout(visActor, "wolf", false).Rider.Y, 17, "wolf seat unchanged");
                 M.attach(visActor, recVis);
                 local snapIntact = V.probeActorOffsets(visActor);
+                foreach (id in ["body", "head", "armor", "helmet"])
+                    c.eq(snapIntact.Offsets[id][1] - foot[id][1], seat.Rider.Y, "seat lift " + id);
+                c.ok(::Math.abs(snapIntact.Scales.body - unmounted.Scales.body * 0.94) < 0.001, "torso fitted to saddle");
+                c.eq(snapIntact.Scales.head, unmounted.Scales.head, "head scale unchanged");
                 c.eq(snapIntact.Active, true, "visuals active while mounted");
                 c.eq(snapIntact.ArmorDamaged, false, "100/120 knight_barding renders intact brush");
                 recVis.ArmorVal = 60; // 60/120 == 50% -> _damaged
                 V.refreshActor(visActor);
                 local snapDmg = V.probeActorOffsets(visActor);
+                c.eq(snapDmg.Scales.body, snapIntact.Scales.body, "refresh keeps torso scale");
                 c.eq(snapDmg.ArmorDamaged, true, "60/120 (<=50%) knight_barding switches to _damaged brush");
                 M.detach(visActor);
+                c.eq(V.probeActorOffsets(visActor).Scales.body, unmounted.Scales.body, "dismount restores torso");
                 T.despawnUnit(visActor);
 
                 local enemyVis = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 4);
@@ -347,6 +359,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     {
                         local sk = rider.getSkills().getSkillByID(M.ChargeID);
                         local firstLanding = preview.plans[0].landingId;
+                        c.ok(preview.plans[0].attackDirection >= 0 && preview.plans[0].attackDirection < 6, "hex attack direction");
+                        local fatigueBefore = foe.getFatigue();
+                        U.visiblePushStop(rider, foe, rider.getTile(), 1);
+                        U.visiblePushStop(rider, foe, rider.getTile(), 2);
+                        c.eq(foe.getFatigue(), fatigueBefore, "push previews leave fatigue unchanged");
                         local chosen = U.applyLandingChoice(rider, foe.getTile(), firstLanding, 0);
                         c.ok(chosen != null && sk.m.PreferredLanding == firstLanding, "applyLandingChoice writes PreferredLanding on charge skill");
                     }

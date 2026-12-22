@@ -568,9 +568,9 @@ def paint_mount_injury_layer(front_u8, wounds, blood_style="crimson"):
 # Master-space pivot, crown scale, and neck transition. Keep the bit close
 # to its original reach so mirrored riders stay inside the same tile.
 HEAD_FITS = {
-    "horse": (917, 508, 1.30, 530, 716, 506, 655),
-    "camel": (925, 460, 1.42, 550, 704, 424, 590),
-    "spectral_warhorse": (902, 538, 1.22, 505, 690, 535, 702),
+    "horse": (955, 420, 1.30 * 1.20, 514, 666, 488, 592),
+    "camel": (956, 390, 1.42 * 1.20, 536, 645, 450, 588),
+    "spectral_warhorse": (948, 444, 1.22 * 1.20, 492, 642, 526, 650),
 }
 
 
@@ -584,9 +584,14 @@ def head_projection(fit, width, height, left, top, dx, dy, horn=False):
 
     xs, ys = knots(left, dx, width), knots(top, dy, height)
     x, y = np.meshgrid(left + np.asarray(xs) * dx, top + np.asarray(ys) * dy)
-    weight = quintic_smoothstep(neck, cheek, x) * quintic_smoothstep(chest, jaw, y)
-    k = weight * (1.0 - 1.0 / ratio)
-    uv = np.stack([x + (px - x) * k, y + (py - y) * k], axis=-1)
+    # Blend the neck into the shoulder over a broad arc. Keep the projecting
+    # muzzle independent of the shorter chest transition to preserve nostrils.
+    muzzle = quintic_smoothstep(729, 856, x)
+    bridge = quintic_smoothstep(chest, jaw - 142, y)
+    k = quintic_smoothstep(neck, cheek, x) * (1.0 - 1.0 / ratio)
+    kx = k * (bridge + (1 - bridge) * muzzle)
+    ky = k * (bridge + (1 - bridge) * muzzle * 0.42)
+    uv = np.stack([x + (px - x) * kx, y + (py - y) * ky], axis=-1)
     if horn:
         # Steepen only the horn tip, leaving the common brow and bridle untouched.
         uv[:, :, 0] += 24 * quintic_smoothstep(875, 978, x) * quintic_smoothstep(225, 98, y)
