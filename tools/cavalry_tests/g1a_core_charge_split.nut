@@ -731,6 +731,52 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(last1.SaddleBlock, 0, "0 saddle left to block mount dmg");
             c.eq(last1.DurabilityLoss, 14, "mount takes full 14");
 
+            // Rider perks protect the rider only: the saddle wears as if he had none of them.
+            local raw = M.split({ HP = 20, Wear = 40, RawHP = 40, RawWear = 80, Share = 35.0, Durability = 50, Saddle = 120, Direct = 0.3, Kind = "normal" });
+            c.eq(raw.RiderWear, 26, "rider keeps his own perk-reduced wear (40 - 14)");
+            c.eq(raw.SaddleShare + raw.SaddleBlock, 38, "saddle loses 28 + 10 from the unreduced hit");
+            c.eq(raw.DurabilityLoss, 2, "mount durability follows the rider's actual hitpoint loss");
+
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+            local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
+            T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+            T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            T.setExactArmorWeight(rider, 10);
+            local record = M.newRecord("knight_warhorse");
+            M.putArmor(record, M.newArmorRecord("knight_barding"));
+            M.attach(rider, record);
+            local skills = rider.getSkills(), slash = foe.getSkills().getSkillByID("actives.slash"), body = rider.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+            foreach (id in ["perk.battle_forged", "perk.nimble", "perk.rf_poise", "perk.rf_man_of_steel"])
+                skills.removeByID(id);
+            local strike = function( _fixed )
+            {
+                rider.setHitpoints(rider.getHitpointsMax());
+                body.m.Condition = body.m.ConditionMax;
+                record.Dur = record.DurMax;
+                record.ArmorVal = 150;
+                skills.update();
+                local hit = T.makePhysicalHit(70, 80, 0.3, ::Const.BodyPart.Body);
+                if (!_fixed)
+                    delete hit.PaleMountFixed;
+                rider.onDamageReceived(foe, slash, hit);
+                return { Saddle = 150 - record.ArmorVal, Body = body.m.ConditionMax - body.m.Condition, HP = rider.getHitpointsMax() - rider.getHitpoints() };
+            };
+            foreach (fixed in [false, true])
+            {
+                local plain = strike(fixed);
+                c.ok(plain.Saddle >= 28 && plain.Body > 0, "unperked hit wears saddle " + plain.Saddle + " and body armor " + plain.Body);
+                foreach (entry in [["perk_battle_forged", "Body"], ["perk_nimble", "Body"], ["perk_rf_poise", "Body"], ["perk_rf_man_of_steel", "HP"]])
+                {
+                    local perk = T.givePerk(rider, "scripts/skills/perks/" + entry[0]), id = perk.getID(), res = strike(fixed);
+                    c.eq(res.Saddle, plain.Saddle, entry[0] + " gives the saddle no reduction (fixed=" + fixed + ")");
+                    c.ok(res[entry[1]] < plain[entry[1]], entry[0] + " still protects the rider: " + entry[1] + " " + plain[entry[1]] + " -> " + res[entry[1]]);
+                    skills.removeByID(id);
+                    skills.update();
+                }
+            }
+            T.despawnUnit(rider);
+            T.despawnUnit(foe);
+
             // Non-physical soul skills excluded from split.
             c.ok("actives.pale_soul_strike" in M.NonPhysicalSkills, "pale_soul_strike in NonPhysicalSkills");
             c.ok("actives.pale_ghost_touch" in M.NonPhysicalSkills, "pale_ghost_touch in NonPhysicalSkills");
@@ -850,19 +896,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 archer.getSkills().update();
                 c.eq(qs.m.FatigueCost, shotFat, "shot fatigue surcharge does not stack over updates");
 
-                // Moved without Archery: jolt -20.
+                // Riding costs -10 while standing and -20 (jolt) after moving.
                 st.Turn.Moved = true;
                 local pNoArch = archer.getSkills().buildPropertiesForUse(qs, target);
                 st.Turn.Moved = false;
                 local pStill = archer.getSkills().buildPropertiesForUse(qs, target);
-                c.approx(pStill.RangedSkill - pNoArch.RangedSkill, 20.0, 0.1, "unperked moved jolt = -20 RSk");
+                st.Riding = false;
+                local pFoot = archer.getSkills().buildPropertiesForUse(qs, target);
+                st.Riding = true;
+                c.approx(pFoot.RangedSkill - pStill.RangedSkill, 10.0, 0.1, "unperked standing shot = -10 RSk");
+                c.approx(pFoot.RangedSkill - pNoArch.RangedSkill, 20.0, 0.1, "unperked moved jolt = -20 RSk");
 
                 // Add Mounted Archery: 0 AP tax, +5 hit, running shot +20% dmg when net >= 2.
                 T.givePerk(archer, "scripts/skills/perks/perk_pale_mounted_archery");
                 c.eq(qs.getActionPointCost(), baseAP, "Mounted Archery exempts bow AP tax");
                 st.Turn.Moved = true;
                 local pArchMoved = archer.getSkills().buildPropertiesForUse(qs, target);
-                c.approx(pStill.RangedSkill - pArchMoved.RangedSkill, 15.0, 0.1, "Mounted Archery nets -15 RSk after moving (-20 jolt, +5 perk)");
+                c.approx(pFoot.RangedSkill - pArchMoved.RangedSkill, 15.0, 0.1, "Mounted Archery nets -15 RSk after moving (-20 jolt, +5 perk)");
                 st.Turn.Moved = false;
                 c.approx(archer.getSkills().buildPropertiesForUse(qs, target).RangedSkill - pStill.RangedSkill, 5.0, 0.1, "Mounted Archery gives +5 RSk while standing");
                 st.Turn.Moved = true;
@@ -937,6 +987,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Spider ranged jolt/tax contract.
             c.eq(M.Families.spider.RangedTaxFree, true, "spider ranged tax free");
             c.eq(M.Families.spider.Jolt, -15, "spider jolt=-15");
+            c.eq(M.getShotJolt({ Turn = { Moved = false }, Family = M.Families.spider }), -10, "spider standing shot = -10 like other mounts");
+            c.eq(M.getShotJolt({ Turn = { Moved = true }, Family = M.Families.spider }), -15, "spider moved shot = -15");
 
             T.despawnUnit(archer);
             T.despawnUnit(target);

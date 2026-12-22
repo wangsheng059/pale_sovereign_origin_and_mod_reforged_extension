@@ -38,6 +38,7 @@ local M = {
     HoovesDurability = 15,   // 铁蹄冲阵耐久 +15%
     ChargeCooldown = 3,      // 当前回合 − 使用回合 ≥ 3
     ShotFatigue = 25,        // 骑乘时主手远程攻击的疲劳消耗 +25%
+    StillJolt = -10,         // 骑乘时本回合未移动的远程命中修正（移动后改用家族的 Jolt）
     ArcheryHit = 5,          // 「骑射」：骑乘时远程命中 +5
     RunningShotDamage = 20,  // 驰射：离开起点 ≥2 格后首次弓、弩、投掷攻击伤害 +20%
     PullThreshold = 50,      // 抵抗位移所需的耐久比例（%）
@@ -89,7 +90,7 @@ M.registerFamily <- function( _id, _definition )
         ID = _id, Name = _id, Reach = 0, Share = 0, Initiative = 0,
         Light = "armor",          // "armor" 看甲重与鞍甲；"always" 恒轻骑；"never" 恒重骑
         LimitWeight = false,      // true：甲重超过 30 就不能骑
-        Jolt = -20, RangedTaxFree = false,   // 移动后远程命中修正
+        Jolt = -20, RangedTaxFree = false,   // 移动后远程命中修正（未移动时统一按 StillJolt）
         HuntFatigue = 0, WheelRange = 2, ImpactCap = null,
         MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
         StartlesHorses = false, IsHorse = false,
@@ -250,12 +251,20 @@ M.shareOf <- function( _family, _rider = "normal" )
     return share;
 };
 
+// 坐骑所受伤害中直接穿过鞍甲的部分，非零穿甲至少 1 点
+M.pierceOf <- function( _damage, _direct )
+{
+    return _damage > 0 && _direct > 0.0 ? ::Math.min(_damage, ::Math.max(1, this.floor(_damage * _direct))) : 0;
+};
+
 // §3.2 身体命中分流。
 // _in: HP 命中后原生命损失、Wear 实际身甲磨损、Share 承伤比例(%)、Durability、Saddle 鞍甲值、
-//      Direct 本击穿甲(0–1)、Kind "normal" / "brace" / "slay"、LossMult 坐骑承伤修正（枯骨等）
+//      Direct 本击穿甲(0–1)、Kind "normal" / "brace" / "slay"、LossMult 坐骑承伤修正（枯骨等）、
+//      RawHP / RawWear 剔除骑手特技减伤后的生命损失与磨损（省略则同 HP / Wear），只用来算鞍甲损耗
 M.split <- function( _in )
 {
     local lossMult = "LossMult" in _in ? _in.LossMult : 1.0;
+    local rawHP = "RawHP" in _in ? _in.RawHP : _in.HP, rawWear = "RawWear" in _in ? _in.RawWear : _in.Wear;
     local out = { RiderHP = _in.HP, RiderWear = _in.Wear, Share = 0, SaddleShare = 0, SaddleBlock = 0, MountDamage = 0, Pierce = 0, DurabilityLoss = 0 };
     if (_in.HP <= 0 && _in.Wear <= 0)
         return out;
@@ -268,8 +277,8 @@ M.split <- function( _in )
     if (_in.Saddle > 0 && _in.Wear > 0)
     {
         local armorShare = _in.Share < this.ArmorShareCap ? _in.Share : this.ArmorShareCap;
-        out.SaddleShare = ::Math.min(_in.Saddle, this.floor(_in.Wear * armorShare * 0.01));
-        out.RiderWear = _in.Wear - out.SaddleShare;
+        out.RiderWear = _in.Wear - ::Math.min(_in.Saddle, this.floor(_in.Wear * armorShare * 0.01));
+        out.SaddleShare = ::Math.min(_in.Saddle, this.floor(rawWear * armorShare * 0.01));
     }
 
     local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "brace" ? this.BraceMult : 1.0);
@@ -278,10 +287,12 @@ M.split <- function( _in )
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
     if (_in.Kind == "slay")
         direct = ::Math.maxf(this.SlayDirectMin, direct);
-    if (out.MountDamage > 0 && direct > 0.0)
-        out.Pierce = ::Math.min(out.MountDamage, ::Math.max(1, this.floor(out.MountDamage * direct)));
-    out.SaddleBlock = ::Math.min(_in.Saddle - out.SaddleShare, out.MountDamage - out.Pierce);
-    out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - out.SaddleBlock);
+    out.Pierce = this.pierceOf(out.MountDamage, direct);
+    local saddleLeft = _in.Saddle - out.SaddleShare;
+    out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - ::Math.min(saddleLeft, out.MountDamage - out.Pierce));
+    // 鞍甲替坐骑挡下的部分，磨损同样不吃骑手特技的减伤
+    local rawDamage = this.floor(::Math.min(_in.Durability, this.floor(rawHP * _in.Share * 0.01)) * mult * lossMult);
+    out.SaddleBlock = ::Math.min(saddleLeft, rawDamage - this.pierceOf(rawDamage, direct));
     return out;
 };
 
@@ -344,11 +355,19 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
     local count = _enemies;
     if (_tolerance > 0 && count == 2)
         count = 1;
+    // 2 人 −5，此后每多 1 人再 −5，5 人起封顶 −20；「骑战」各档减轻 3 点
+    local defense = (count <= 1 ? 0 : -5 * (::Math.min(count, 5) - 1)) + (_mountedCombat ? 3 : 0);
     if (count <= 1)
-        return { Enemies = _enemies, Level = 0, Reach = _reach, Defense = _mountedCombat ? 3 : 0 };
+        return { Enemies = _enemies, Level = 0, Reach = _reach, Defense = defense };
     if (count == 2)
-        return { Enemies = _enemies, Level = 1, Reach = _reach / 2, Defense = _mountedCombat ? -2 : -5 };
-    return { Enemies = _enemies, Level = count >= 4 ? 3 : 2, Reach = 0, Defense = _mountedCombat ? -7 : -10 };
+        return { Enemies = _enemies, Level = 1, Reach = _reach / 2, Defense = defense };
+    return { Enemies = _enemies, Level = count >= 4 ? 3 : 2, Reach = 0, Defense = defense };
+};
+
+// 骑乘时的远程命中修正：本回合移动过按家族颠簸，站着射也比步行差
+M.getShotJolt <- function( _state )
+{
+    return _state.Turn.Moved ? _state.Family.Jolt : this.StillJolt;
 };
 
 // §3.7 武器反骑倍率。矛与长柄：穿刺 1.5，其他 1.25；不带这两种标签的射程 2 双手武器：一律 1.25。

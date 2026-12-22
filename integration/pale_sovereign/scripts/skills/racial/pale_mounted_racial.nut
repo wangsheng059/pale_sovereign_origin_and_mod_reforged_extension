@@ -84,8 +84,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));
         if (M.hasPerk(actor, "Archery"))
             line("ui/icons/ranged_skill.png", "远程命中 " + ::MSU.Text.colorPositive("+" + M.ArcheryHit) + "%（骑射）");
-        if (state.Family.Jolt != 0)
-            line("ui/icons/ranged_skill.png", "移动后远程命中 " + ::MSU.Text.colorNegative("" + state.Family.Jolt) + "%");
+        line("ui/icons/ranged_skill.png", "骑乘远程命中 " + ::MSU.Text.colorNegative("" + M.StillJolt) + "%，本回合移动后改为 " + ::MSU.Text.colorNegative("" + state.Family.Jolt) + "%");
         line("ui/icons/fatigue.png", "主手远程攻击疲劳消耗 " + ::MSU.Text.colorNegative("+" + M.ShotFatigue + "%"));
         line("ui/icons/health.png", "身体物理伤害 " + ::MSU.Text.colorPositive("" + M.shareOf(state.Family.ID, state.Rider) + "%") + " 由坐骑分担");
         local pull = M.pullRule(state);

@@ -333,8 +333,7 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
     local turn = riderState.Turn, archery = this.hasPerk(_attacker, "Archery");
     if (attack.Ranged)
     {
-        if (turn.Moved)
-            this.addHitChance(_properties, riderState.Family.Jolt, true);
+        this.addHitChance(_properties, this.getShotJolt(riderState), true);
         if (archery)
             this.addHitChance(_properties, this.ArcheryHit, true);
         if (archery && !turn.ShotUsed && attack.Weapon != null && this.isRunningShotWeapon(attack.Weapon) && this.isRunningShot(_attacker, riderState))
@@ -432,8 +431,8 @@ M.extendHitFactors <- function( _skill, _targetTile, _factors )
     }
     if (!riding)
         return;
-    if (attack.Ranged && state.Turn.Moved && state.Family.Jolt != 0)
-        add(negative, ::MSU.Text.colorNegative(state.Family.Jolt + "%") + " 颠簸");
+    if (attack.Ranged)
+        add(negative, ::MSU.Text.colorNegative(this.getShotJolt(state) + "%") + (state.Turn.Moved ? " 颠簸" : " 骑乘射击"));
     if (attack.Ranged && this.hasPerk(actor, "Archery"))
         add(positive, ::MSU.Text.colorPositive("+" + this.ArcheryHit + "%") + " 骑射");
     if (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -499,6 +498,70 @@ M.restoreFraction <- function( _hitInfo )
     _hitInfo.DamageInflictedHitpoints = ::Math.max(_hitInfo.DamageInflictedHitpoints, this.floor(damage * _hitInfo.BodyDamageMult));
 };
 
+// 骑手的护甲类特技（战斗锻造、轻灵、稳健等）只护骑手自己，不给鞍甲减伤。
+// 属性里另记这些特技一共减了多少，getUnperkedHit 据此还原鞍甲该受的磨损。新增同类特技时补进下面两张表。
+::Const.CharacterProperties.PaleMountPerkArmor <- 1.0;
+::Const.CharacterProperties.PaleMountPerkHP <- 1.0;
+::Const.CharacterProperties.PaleMountPerkDirect <- 1.0;
+
+M.notePerkRelief <- function( _properties, _armor, _hitpoints, _direct )
+{
+    if (!("PaleMountPerkArmor" in _properties))
+        return;
+    local p = _properties;
+    if (_armor > 0)
+        p.PaleMountPerkArmor *= p.DamageReceivedArmorMult * p.DamageReceivedTotalMult / _armor;
+    if (_hitpoints > 0)
+        p.PaleMountPerkHP *= p.DamageReceivedRegularMult * p.DamageReceivedTotalMult / _hitpoints;
+    if (_direct > 0)
+        p.PaleMountPerkDirect *= p.DamageReceivedDirectMult / _direct;
+};
+
+foreach (name in ["perk_battle_forged", "perk_nimble", "perk_rf_poise", "perk_rf_man_of_steel", "perk_pale_crusader_undying_saint", "perk_bgp_undying_saint", "perk_bgp_shared_hatred"])
+    mod.hook("scripts/skills/perks/" + name, function(q)
+    {
+        q.onBeforeDamageReceived = @(__original) function( _attacker, _skill, _hitInfo, _properties )
+        {
+            local p = _properties, armor = p.DamageReceivedArmorMult * p.DamageReceivedTotalMult, hitpoints = p.DamageReceivedRegularMult * p.DamageReceivedTotalMult, direct = p.DamageReceivedDirectMult;
+            __original(_attacker, _skill, _hitInfo, _properties);
+            M.notePerkRelief(p, armor, hitpoints, direct);
+        };
+    });
+
+foreach (name in ["perk_bp_aug_doctrine_endurance", "perk_rf_feral_rage", "perk_rf_soul_link"])
+    mod.hook("scripts/skills/perks/" + name, function(q)
+    {
+        q.onUpdate = @(__original) function( _properties )
+        {
+            local p = _properties, armor = p.DamageReceivedArmorMult * p.DamageReceivedTotalMult, hitpoints = p.DamageReceivedRegularMult * p.DamageReceivedTotalMult, direct = p.DamageReceivedDirectMult;
+            __original(_properties);
+            M.notePerkRelief(p, armor, hitpoints, direct);
+        };
+    });
+
+// 同一击在骑手没有上述特技时的生命损失与身甲磨损，公式与模块化原版一致
+M.getUnperkedHit <- function( _hitInfo, _hitpoints, _wear )
+{
+    local out = { HP = _hitpoints, Wear = _wear }, p = _hitInfo.MV_PropertiesForBeingHit;
+    if (p == null || !("PaleMountPerkArmor" in p) || p.PaleMountPerkArmor >= 1.0 && p.PaleMountPerkHP >= 1.0 && p.PaleMountPerkDirect >= 1.0)
+        return out;
+    local remaining = _hitInfo.MV_ArmorRemaining, direct = _hitInfo.DamageDirect;
+    if (direct < 1.0)
+    {
+        local armor = remaining + _wear;
+        out.Wear = ::Math.max(_wear, ::Math.min(armor, this.floor(_hitInfo.DamageArmor / ::Math.maxf(0.01, p.PaleMountPerkArmor))));
+        remaining = armor - out.Wear;
+    }
+    local regular = _hitInfo.DamageRegular / ::Math.maxf(0.01, p.PaleMountPerkHP);
+    local pierce = direct * p.DamageReceivedDirectMult / ::Math.maxf(0.01, p.PaleMountPerkDirect);
+    local damage = ::Math.maxf(0.0, regular * pierce - remaining * ::Const.Combat.ArmorDirectDamageMitigationMult);
+    if (remaining <= 0 || direct >= 1.0)
+        damage += ::Math.maxf(0.0, regular * ::Math.maxf(0.0, 1.0 - pierce) - out.Wear);
+    damage *= _hitInfo.BodyDamageMult;
+    out.HP = ::Math.max(_hitpoints, "PaleMountFixed" in _hitInfo ? this.floor(damage) : ::Math.round(damage));
+    return out;
+};
+
 // 在模块化原版的生命伤害函数返回后改写。骑手份额写回 DamageInflictedHitpoints，
 // 身甲分担同时写 DamageArmor 与 DamageInflictedArmor，避免溢出把省下的甲再扣掉。
 M.applySplit <- function( _actor, _skill, _hitInfo )
@@ -509,9 +572,9 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
     if (hitpoints <= 0 && wear <= 0 || !this.isPhysicalHit(_skill, _hitInfo))
         return;
-    local record = state.Record;
+    local record = state.Record, raw = this.getUnperkedHit(_hitInfo, hitpoints, wear);
     local result = this.split({
-        HP = hitpoints, Wear = wear, Share = this.shareOf(state.Family.ID, state.Rider),
+        HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider),
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
         Kind = this.getHitKind(_skill),
         LossMult = _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0

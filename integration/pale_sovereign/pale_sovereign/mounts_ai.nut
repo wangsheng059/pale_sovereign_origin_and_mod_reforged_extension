@@ -1067,7 +1067,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     else if (bogInfo.Level == 2)
         risk += 0.95;
     else if (bogInfo.Level >= 3)
-        risk += 1.85; // >= 4 adjacent blocks Wheel About too!
+        risk += adjEnemies >= 5 ? 2.25 : 1.85; // >= 4 adjacent blocks Wheel About too! 5+ costs another 5 defense.
 
     if (lowMountDur)
     {
@@ -2529,7 +2529,7 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
             // 站着就射得到人：一回合能射两箭时先射，再用剩下的行动点撤（findArcherRetreat）。
             // 只射得出一箭时，驰射的伤害加成要抵得过移动后扣掉的命中，才值得先跑位
             local standing = !state.Turn.Moved && _baseline != null && _baseline.BestSkill != null && _baseline.BestSkill.isRanged() && _baseline.HitChance >= 25;
-            if (standing && (curAP >= shotAP * 2 || (_baseline.HitChance + state.Family.Jolt) * (1.0 + M.RunningShotDamage * 0.01) <= _baseline.HitChance || !M.isRunningShotWeapon(_actor.getMainhandItem())))
+            if (standing && (curAP >= shotAP * 2 || (_baseline.HitChance + state.Family.Jolt - M.StillJolt) * (1.0 + M.RunningShotDamage * 0.01) <= _baseline.HitChance || !M.isRunningShotWeapon(_actor.getMainhandItem())))
                 return null;
             local foesNow = this.profileFoes(_behavior, _actor, _role), harmHere = this.getArcherHarm(_actor, foesNow, origin);
             if (shotAP <= 6)

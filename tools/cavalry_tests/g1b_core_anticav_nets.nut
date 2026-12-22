@@ -199,6 +199,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(b2Tol.Defense, 0, "war_camel BogTolerance=1 has 0 MDef penalty at 2 adj");
             c.eq(b3.Reach, 0, "3 adj => 0 mount reach even with BogTolerance");
             c.eq(b2MC.Defense, -2, "Mounted Combat offsets bogged MDef (-5 -> -2)");
+            foreach (entry in [[1, 0, 3, 0], [2, -5, -2, 1], [3, -10, -7, 2], [4, -15, -12, 3], [5, -20, -17, 3], [6, -20, -17, 3]])
+            {
+                local plain = M.bog(2, entry[0], 0, false), trained = M.bog(2, entry[0], 0, true);
+                c.eq(plain.Defense, entry[1], entry[0] + " adj => MDef " + entry[1]);
+                c.eq(trained.Defense, entry[2], entry[0] + " adj with Mounted Combat => MDef " + entry[2]);
+                c.eq(plain.Level, entry[3], entry[0] + " adj => bog level " + entry[3]);
+            }
 
             T.despawnUnit(rider);
             T.despawnUnit(adjInf);
