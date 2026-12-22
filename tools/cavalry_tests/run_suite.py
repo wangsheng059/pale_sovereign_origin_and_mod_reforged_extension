@@ -1,0 +1,702 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Automated test runner & verifier for the Pale Sovereign Cavalry System (Section 12 & 12.2).
+
+Safety Redlines:
+  1. Never launches bb-launcher-gog.exe or writes into data\\ during --list / --compile-check / --dry-run.
+  2. Every test .nut script MUST explicitly nullify world_state.autosave & saveCampaign.
+  3. During real-game runs (--group / --all), snapshots SHA-256 of Documents\\Battle Brothers\\savegames\\*.sav
+     (ignoring MSU#mod_msu#StoredModUpdates.sav) and config.cfg before each group and verifies zero drift after.
+  4. Moves temporary data\\z_tmp_cavalry_test_*.zip archives to the Windows Recycle Bin in try...finally
+     (never hard-deletes) and verifies data\\ strictly returns to the 19 official ZIP packages.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import ctypes.wintypes as wt
+import hashlib
+import io
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from collections import deque
+from datetime import datetime
+
+ROOT = pathlib.Path(r"D:\Battle Brothers V1.5.2.3")
+DATA_DIR = ROOT / "data"
+LAUNCHER_EXE = ROOT / "bb-launcher-gog.exe"
+TESTS_DIR = pathlib.Path(__file__).resolve().parent
+DOCS_BB_DIR = pathlib.Path.home() / "Documents" / "Battle Brothers"
+LOG_PATH = DOCS_BB_DIR / "log.html"
+SAVE_DIR = DOCS_BB_DIR / "savegames"
+CONFIG_PATH = DOCS_BB_DIR / "config.cfg"
+SQ_EXE = pathlib.Path(
+    r"C:\Users\61014\Documents\Codex\2026-12-11\rust-state-rs-policy-rs-bgp"
+    r"\work\gen88_dec14_state4\squirrel-3.2\sq.exe"
+)
+
+IGNORED_SAVE_NAMES = {"MSU#mod_msu#StoredModUpdates.sav"}
+EXPECTED_OFFICIAL_ZIP_COUNT = 19
+
+GROUPS = {
+    "g1a": {
+        "file": "g1a_core_charge_split.nut",
+        "title": "P1 Core: Charge, Ram, Split, Dismount, Lock, Light/Heavy, Archery, Weight & Saddle Thresholds",
+    },
+    "g1b": {
+        "file": "g1b_core_anticav_nets.nut",
+        "title": "P1 Core: Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram Recheck & Nets",
+    },
+    "g2": {
+        "file": "g2_content_economy.nut",
+        "title": "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Shops, Bone-Binding, Perks & Spectral Knight",
+    },
+    "g3": {
+        "file": "g3_raise_bind_tame.nut",
+        "title": "P2 Raise/Bind/Tame: Single-Entry Raise, Dual-Death Rollback, Temp Mount Guard, Soul Bind & Command",
+    },
+    "g4": {
+        "file": "g4_coffins_pets_care.nut",
+        "title": "P2 Coffins & Pets: Lich 5-Group Goods, 64 Prototypes, No Nesting, Twin Chain, Rescale & Daily Care",
+    },
+    "g5": {
+        "file": "g5_enemy_spawns_boss.nut",
+        "title": "P4 Enemies: Day Gates (<50/50-99/100+), 25%/40% Caps, Overweight Walk, Save No-Reroll, 6 Formations & HQ Unicorn",
+    },
+    "g6": {
+        "file": "g6_heuristic_ai.nut",
+        "title": "P4 Heuristic AI: Family Scoring, Lich Bodyguard Priority, Walker Slay vs Mounted No-Slay & Anti-Loop",
+    },
+    "g7": {
+        "file": "g7_ui_camp_and_art.nut",
+        "title": "P3 UI & Art: Camp Mount Prep Transactions/Rollback, Skillbar Capacity, Charge Preview & Placeholders",
+    },
+    "g8": {
+        "file": "g8_paired_benchmarks.nut",
+        "title": "P5 Paired Benchmarks: Section 12.2 Side-Swapped Matchups & Stress/Economy Telemetry",
+    },
+}
+
+GROUP_ALIASES = {
+    "g1": ["g1a", "g1b"],
+}
+
+# Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
+TEST_MATRIX: list[tuple[int, str, str, str]] = [
+    (1, "g1a", "test_01_charge_ram_cooldown", "冲撞2/3/4格固定值与阶值、狼流血、3回合冷却(开战就绪/未中与打回计/击杀不重置)"),
+    (2, "g2", "test_02_all_34_mounts_durability_and_derived", "34种坐骑基础耐久(狼鬣蛛+5后值)及铁蹄/棺椁/起尸/凝聚派生值、14鞍甲与分流回流"),
+    (3, "g1a", "test_03_dismount_triggers", "坠马(耐久归零、<50%被钩/击退、NoDaze/KeepAP、仅钩落留耐久)"),
+    (4, "g1a", "test_04_spearwall_zoc_wheel", "矛墙打回(战猪/地狱犬例外)、控制区路径、铁蹄穿1格、回马无借机与冲锋互斥"),
+    (5, "g1a", "test_05_charge_lock_no_root", "冲锋锁拦截换位/回避步法/暗夜飞行及友军换位，不置IsRooted且不减半触及"),
+    (6, "g1a", "test_06_staff_tax_and_nonweapon_reach", "导师法杖豁免AP税、非武器攻击不带坐骑触及"),
+    (7, "g5", "test_07_enemy_spawn_rates_and_day_gates", "敌方骑兵刷新比例(普通<=25%/冠军<=40%单兵上限)、冠军升阶、第50/100天门槛与读档不重掷"),
+    (8, "g2", "test_08_loot_drop_rates_and_ranges", "掉落概率与耐久区间批量统计(活60%/30-70%、亡100%残骸20%、冠军100%、毁损鞍甲50%)"),
+    (9, "g1a", "test_09_save_roundtrip_records", "存档/序列化往返(绑定、残骸、未知模块保留、旧档无坐骑、物品内存流零漂移)"),
+    (10, "g6", "test_10_ai_charge_scoring_and_safety", "启发式AI选敌、冲锋、追击、避险放弃、步兵斩马与骑兵禁斩马、防重复失败死循环"),
+    (11, "g1a", "test_11_weight_impact_and_juggernaut", "铁蹄重量冲击W(仅头+身甲)、50%、家族上限与钢铁重压取高、过顶击/反骑分离"),
+    (12, "g1a", "test_12_paladin_pull_dismount", "圣骑士系(钢铁重压位移免疫)耐久<50%仍能被钩下马"),
+    (13, "g5", "test_13_grandmaster_hq_unicorn", "大团长固定骑独角兽(85->97耐久)与普通坠马、结界不误崩、总部首通保底唯一1匹独角兽"),
+    (14, "g5", "test_14_charge_lethality_distribution", "普通精英/冠军/大团长满距冲锋+践踏对满甲3阶亡灵实投伤害分布与直杀率统计"),
+    (15, "g2", "test_15_horsemanship_perk_rolls", "骑术特技组初次全概率、升阶半概率、两骑士必出、教学保留、旧档补一次、其他起源正常"),
+    (16, "g1a", "test_16_zombie_ghost_riding", "行尸/普通幽魂骑乘(幽魂失穿行坠马恢复、承伤减半、<50%可钩落)"),
+    (17, "g2", "test_17_spectral_knight_full", "缚灵骑士五项+-5/远防999/9AP/四选一/赠马/双模式共用冷却/贯阵60度穿两敌/第3回合30%凝聚一次"),
+    (18, "g1a", "test_18_armor_split_boundary", "身甲磨损分担上限35%、鞍甲按穿甲挡伤、完全穿甲物理vs魂伤、无身甲/溢出/归零/档位代价"),
+    (19, "g1a", "test_19_light_heavy_refund", "轻重判定(马驼鞍甲+甲重30/31、战中换武器不变、狼鬣犬蛛恒轻)与前2格各返1AP/分段上限2"),
+    (20, "g1b", "test_20_brace_intercept_ambush", "步兵拒马(x1.35)、迎刺(地狱犬仍吃、战猪吃墙不退)、长柄截杀+10、骑兵持矛对骑例外"),
+    (21, "g1a", "test_21_mounted_archery", "骑射分弓/投掷/轻重弩/火枪/蛛魔、净移2格驰射、折返不触发、重弩火枪移动禁装填"),
+    (22, "g3", "test_22_capture_undead_cavalry", "收服亡灵骑兵三条路径、骑乘/坠马正确形态且无战利品、收放不回血、50%恢复骑乘、x60%耐久往返"),
+    (23, "g2", "test_23_bone_binding_four_paths", "16种活坐骑x四条缚骨途径、材料/虚弱时长与互斥/耐久/鞍甲退回/活人解绑/魂炉撤回/收殓3天过期"),
+    (24, "g5", "test_24_enemy_horsemanship_perks", "敌方骑术特技逐单位普通/冠军数量与项目、甲重30/31、近远程、蛛魔跳过践踏、步行不带"),
+    (25, "g4", "test_25_pet_saddle_roundtrip", "宠物上鞍/解鞍14行映射、等级/特质/永久伤/外观/精确伤势与差价保留、满上限禁解鞍、旧档兼容"),
+    (26, "g1b", "test_26_anti_cavalry_matrix", "矛/长柄/双标签/两格双手x步骑x步兵/新骑/宠物/原版狼骑及分离体反骑倍率与+5命中矩阵"),
+    (27, "g1b", "test_27_long_weapon_close_exempt_and_reach", "长柄与两格近战贴身免罚、持矛骑兵5/7触及切换、陷阵/惊马/战驼高鞍"),
+    (28, "g1b", "test_28_slay_mount_full", "斩马资格随步战/骑乘/坠马/散去刷新、骑乘禁斩马、挥砍费用/+5疲劳/贴身-15/必身体/骑手半伤/坐骑x2.0/鞍甲>=50%穿"),
+    (29, "g1b", "test_29_pincer_and_hunt", "夹击60/120/180度、牵制者死亡、同轮去重；追猎接近减疲劳/远离不减/首击溃逃+5命中"),
+    (30, "g1b", "test_30_charge_path_turn_startle_block", "路径转向规则、骆驼2格惊马圈、撞停与巨兽/免疫处理、非破坏预览"),
+    (31, "g4", "test_31_daily_embalm_and_bone_repair", "每日防腐30/35/40/45%叠加、盐窖免耗写标记、仅甲伤/同伤每日1尸骸、单入库暂停、活物35%不叠活宠"),
+    (32, "g2", "test_32_settlement_unique_ledger", "战后唯一结算(胜败/撤退/昏迷/化雾/同击双亡/魅惑/起尸/解雇/满仓待领/收殓过期)UID单归属"),
+    (33, "g5", "test_33_formations_garrison_and_intel", "7种编队、古堡事后晋升与调动不重掷、强度x1.3/经验x1.25各乘一次、大地图情报与单队分布"),
+    (34, "g2", "test_34_castle_teaching_unicorn_nightmare", "古堡骑术传授(教官/等级/费用/离队与提前升阶退款)、独角兽圣角净化1友军、多梦魇噩梦仅续期"),
+    (35, "g3", "test_35_single_entry_raise_and_rollback", "单入口复活死者(0新增按钮)、同击同格双亡连带45%临时骑、非原配/原版狼骑/祝圣/无头排除与失败回滚"),
+    (36, "g4", "test_36_lich_king_mount_event", "冢王归鞍(两路线/新旧档/暂缓/自备马先装免费/10胜+2玉不变、仅扣所选一组战利品发30耐久旧骑)"),
+    (37, "g4", "test_37_coffin_mount_binding_and_rescale", "普通棺椁缚魂配骑(主宠/候补/仓库、1锁链+3阶1魂玉各扣一次、禁嵌套、35/50<->21/30 rescale零漂移)"),
+    (38, "g4", "test_38_twin_chain_and_coffin_loss", "双生魂链借魂不借马、候补替战带自身坐骑、收放不重置冷却、失棺自备甲返还一次"),
+    (39, "g7", "test_39_skillbar_buttons_and_zero_extra", "满技能导师与普通亡灵法师步行/骑乘/放宠/替战按钮统计：复活与棺椁净增0按钮、无getItem崩溃"),
+    (40, "g6", "test_40_lich_bodyguard_and_family_ai", "尸妖王护卫优先级(导师受威胁解围vs安全侧击)、7家族AI偏好、战猪撞停、蛛魔吐网、临时骑首轮禁冲"),
+    (41, "g7", "test_41_camp_panel_transactions", "坐骑整备面板(名册/棺椁/仓库三页签、每页9项、步战/卸马/移甲/同名区分/取消回滚/原子应用防双击/待领)"),
+    (42, "g4", "test_42_coffin_family_expansion", "人形宠物两阶骆驼与地狱犬、四类地精骑地狱犬、普通宠物禁3阶马狼、按档只收一次费"),
+    (43, "g3", "test_43_soul_bind_command_tame_dedup", "原骑收服/亲手起尸后驱役(仅步棺)/他人起尸/锁魂复生满血待收编/标记自起/召唤排除与防临时骑入库"),
+    (44, "g2", "test_44_oath_route_boundaries", "勇士/天灾/未立誓路线边界：仅勇士升墓冢与缚灵骑士，天灾锁魂者与两路尸妖王独立"),
+    (45, "g1a", "test_45_light_mount_weight_limit", "轻型载重甲重29/30/31边界、四入口一致、健壮不降甲重、异常正值按0、超限步行"),
+    (46, "g5", "test_46_hyena_riders_and_excluded_enemies", "敌方鬣狗骑手(苦行僧/刀锋舞者/冠军50%狂暴/副手+1AP)、地精督军与亡灵法师始终步行、超重敌不掉马"),
+    (47, "g4", "test_47_lich_five_treasure_groups", "冢王归鞍5组随葬品逐组核账(足量/少1/多组/收藏/满仓/取消/重开防复领)、银碗与银器绝不混扣"),
+    (48, "g4", "test_48_all_64_pet_prototypes", "64个宠物短名白名单全覆盖(35骑手+8上鞍+21禁配)、绿皮兼容不扩主宠、普通vs冠军木乃伊、甲重30/31"),
+    (49, "g1b", "test_49_spear_mastery_and_dual_wield", "矛精通与斩马隔离(剑杖先叉刺/先斩马均不享不耗免费矛击)、双持副手+1AP税且骑战不免"),
+    (50, "g2", "test_50_ten_thousandth_perk_rolls", "骑术特技组万分制(750/10000、1250/10000)防退化为7%/12%、禁止同角色重复抽"),
+    (51, "g2", "test_51_item_ownership_and_eimo_safety", "已绑定/收藏/待售/上鞍/待领/魂炉预付/镜像/带甲物品EIMO默认不待售与所有权唯一守恒"),
+    (52, "g7", "test_52_placeholders_and_ui_data", "34坐骑14鞍甲图标/提示、缚灵骑士四选一数据、冲锋路径预览与PreferredLanding切换、敌骑威胁提示"),
+    (53, "g2", "test_53_bbfusion_exclusion", "BBFusion排除全部14件鞍甲与坐骑(固定属性无随机词条、损伤读档不重置)，对照普通装备正常"),
+    (54, "g2", "test_54_forge_desecrate_and_factory_armor", "冥铁重铠直造与祝圣马铠堕圣重铸(5+700 vs 报仇2+350、0玉0金、撤回退原伤原甲)、出厂甲FactoryGiven仅发一次"),
+    (55, "g1a", "test_55_saddle_armor_thresholds", "鞍甲>50%完好/==50%破损/1点有效/0点失效(停特效但留重量代价与骨修资格)、修回1点恢复"),
+    (56, "g1a", "test_56_split_exact_ledger", "Wear=80/H=40/S=14精确对账：0/30/50/70/100%穿甲、厚骨覆甲、M=1、拒马5/18与斩马14/28、三击14/14/20->17/0"),
+    (57, "g1b", "test_57_ram_guaranteed_and_split_phases", "冲撞50次必中(高近防+盾墙)、冲撞致死跳过武器段、矛墙打回无冲撞、首击与反骑只乘武器段"),
+    (58, "g1b", "test_58_post_ram_recheck", "冲撞后目标坠马(武器段按步兵重算取消反骑与分流、持矛恢复+2触及)或死亡(跳过不追打分离体)"),
+    (59, "g1b", "test_59_brace_reduction_and_caps", "迎刺减伤(46->15、15->0、狼封顶15->7)、矛墙80/100->60/75与挡矛45/56.25、单次反应互斥"),
+    (60, "g1b", "test_60_weapon_anti_cavalry_catalog", "战矛/战叉/长枪/剑杖/日安棒/火矛/钩镰/长斧/长棒/大斧全表反骑倍率与斩马资格校验"),
+    (61, "g1b", "test_61_brace_adjacency_and_zero_cost", "迎刺贴身判定(另敌贴身禁迎刺不记次、2格威胁可迎刺、0AP/0疲劳、每轮一次、地狱犬仍吃)"),
+    (62, "g1b", "test_62_spetum_three_strike_sequence", "剑杖叉刺/过顶/斩马换用(x1.25一次+坐骑x2.0不叠x1.35)、三连击余量按12.3精确对账"),
+    (63, "g1b", "test_63_nets_and_spectral_immunity", "投网/拖网/吐网：实体骑兵禁冲回/触及x0.5/战猪不撞停、灵体与普通幽魂始终免疫、拖网不拖动、骑手投网6AP/拖网7AP/挣脱4AP"),
+]
+
+PAIR_SCENARIOS: list[tuple[str, str]] = [
+    ("pair_01_6hcav_vs_6plate", "6重骑 vs 6板甲步兵 (AB/BA镜像交换)"),
+    ("pair_02_6hcav_vs_6spearshield", "6重骑 vs 6矛盾步兵 (矛墙与拒马反制)"),
+    ("pair_03_12inf_vs_8inf4cav", "12步兵 vs 8步4骑 (夹击与编队价值)"),
+    ("pair_04_12cav_vs_8inf4cav", "12骑 vs 8步4骑 (纯骑 vs 混编对照)"),
+    ("pair_05_horse_archers_vs_melee", "6骑射手 vs 6近战 (拉扯、驰射与装填)"),
+    ("pair_06_oathbringer_exemplar_stress", "执誓者+充沛激情+猛攻 / 冠军裁决骑士+4骑术压力遥测"),
+    ("pair_07_spectral_and_light_stress", "缚灵骑士+透甲寒锋+死气灌注 / 轻骑+探路者+韧筋接驳遥测"),
+    ("pair_08_grandmaster_vs_barrow_knights", "大团长+独角兽 vs 满甲墓冢骑士 (分部位、单次最大伤与阵亡率)"),
+    ("pair_09_sustained_10_battles_budget", "连续10场维护/防腐/克朗收支与第45/75/150/250天门槛快照"),
+]
+
+
+def build_fast_ui_js() -> str:
+    """Zero-animation UI helper packaged into temporary test ZIPs for clean tactical automation."""
+    return r'''"use strict";
+(function () {
+    if (typeof Constants !== "undefined") Constants.SCREEN_FADE_IN_OUT_DELAY = 0;
+    if (typeof LoadingScreen !== "undefined") {
+        LoadingScreen.prototype.show = function (_data) {
+            this.mFadeInOutDelay = 0;
+            this.mIsVisible = true;
+            if (this.mContainer !== null) this.mContainer.removeClass("display-none").addClass("display-block").css({ opacity: 1 });
+            var self = this;
+            setTimeout(function () { self.notifyBackendScreenAnimating(); self.notifyBackendScreenShown(); }, 0);
+        };
+        LoadingScreen.prototype.hide = function () {
+            this.mFadeInOutDelay = 0;
+            this.mIsVisible = false;
+            if (this.mContainer !== null) this.mContainer.removeClass("display-block").addClass("display-none").css({ opacity: 0 });
+            var self = this;
+            setTimeout(function () { self.notifyBackendScreenAnimating(); self.notifyBackendScreenHidden(); }, 0);
+        };
+    }
+})();
+'''
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def snapshot_protected_files() -> dict[str, str]:
+    """Snapshot SHA-256 of all player savegames (excluding MSU StoredModUpdates) and config.cfg."""
+    snap: dict[str, str] = {}
+    if SAVE_DIR.exists():
+        for p in sorted(SAVE_DIR.glob("*.sav")):
+            if p.name in IGNORED_SAVE_NAMES:
+                continue
+            snap[f"savegames/{p.name}"] = sha256_file(p)
+    if CONFIG_PATH.exists():
+        snap["config.cfg"] = sha256_file(CONFIG_PATH)
+    return snap
+
+
+def verify_protected_files(before: dict[str, str]) -> list[str]:
+    """Compare current savegames + config.cfg hashes against pre-run snapshot."""
+    after = snapshot_protected_files()
+    drifts: list[str] = []
+    all_keys = sorted(set(before.keys()) | set(after.keys()))
+    for k in all_keys:
+        if before.get(k) != after.get(k):
+            drifts.append(f"{k}: before={before.get(k, '<missing>')} after={after.get(k, '<missing>')}")
+    return drifts
+
+
+def move_to_recycle_bin(path: pathlib.Path) -> None:
+    """Move a file to the Windows Recycle Bin (never hard-delete) via SHFileOperationW."""
+    if not path.exists():
+        return
+    if os.name != "nt":
+        raise RuntimeError(f"Recycle Bin move requires Windows; refusing hard delete of {path}")
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wt.HWND),
+            ("wFunc", wt.UINT),
+            ("pFrom", wt.LPCWSTR),
+            ("pTo", wt.LPCWSTR),
+            ("fFlags", ctypes.c_ushort),
+            ("fAnyOperationsAborted", wt.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wt.LPCWSTR),
+        ]
+
+    FO_DELETE = 0x0003
+    FOF_SILENT = 0x0004
+    FOF_NOCONFIRMATION = 0x0010
+    FOF_ALLOWUNDO = 0x0040
+    FOF_NOERRORUI = 0x0400
+
+    op = SHFILEOPSTRUCTW()
+    op.hwnd = None
+    op.wFunc = FO_DELETE
+    op.pFrom = str(path.resolve()) + "\0\0"
+    op.pTo = None
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+    rc = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if rc != 0 or path.exists():
+        # Fallback to Microsoft.VisualBasic RecycleBin via PowerShell if shell API returned non-zero.
+        ps_cmd = (
+            "Add-Type -AssemblyName Microsoft.VisualBasic; "
+            f"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{str(path.resolve())}', "
+            "'OnlyErrorDialogs', 'SendToRecycleBin')"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True)
+    if path.exists():
+        raise RuntimeError(f"Failed to move temporary test package to Recycle Bin: {path}")
+
+
+def get_game_pids() -> set[int]:
+    table = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"])
+    return {
+        int(m)
+        for m in re.findall(rb'^"(?:BattleBrothers|bb-launcher-gog)\.exe","(\d+)"', table, re.IGNORECASE | re.MULTILINE)
+    }
+
+
+def has_sfml_window(pids: set[int]) -> bool:
+    """Detect visible or minimized Battle Brothers SFML_Window via Win32 EnumWindows."""
+    if not pids or os.name != "nt":
+        return False
+    user32 = ctypes.windll.user32
+    found = [False]
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def cb(hwnd, _lparam):
+        pid = wt.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value not in pids:
+            return True
+        if not (user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd)):
+            return True
+        cls_buf = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(hwnd, cls_buf, 128)
+        if cls_buf.value == "SFML_Window":
+            found[0] = True
+            return False
+        title_buf = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, title_buf, 256)
+        if title_buf.value.lower().startswith("battle brothers"):
+            found[0] = True
+            return False
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return found[0]
+
+
+def kill_launcher_tree(known_pids: set[int]) -> None:
+    """Terminate bb-launcher-gog.exe / BattleBrothers.exe process tree and any orphaned pause consoles."""
+    for _ in range(2):
+        live = get_game_pids()
+        targets = sorted(known_pids | live)
+        for pid in targets:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["taskkill", "/F", "/T", "/IM", "bb-launcher-gog.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["taskkill", "/F", "/T", "/IM", "BattleBrothers.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+    time.sleep(0.5)
+
+
+def check_save_guard_in_source(path: pathlib.Path) -> tuple[bool, str]:
+    """Static verification that a group test .nut explicitly nullifies world_state autosave & saveCampaign."""
+    text = path.read_text(encoding="utf-8")
+    has_hook = 'scripts/states/world_state' in text
+    has_auto = re.search(r'q\.autosave\s*=\s*@?\s*\(\s*__original\s*\)\s*function\s*\(\s*\)\s*\{\s*\}', text) is not None
+    has_save = re.search(r'q\.saveCampaign\s*=\s*@?\s*\(\s*__original\s*\)\s*function\s*\([^\)]*\)\s*\{\s*\}', text) is not None
+    if has_hook and has_auto and has_save:
+        return True, "ok"
+    missing = []
+    if not has_hook:
+        missing.append("world_state hook")
+    if not has_auto:
+        missing.append("q.autosave no-op")
+    if not has_save:
+        missing.append("q.saveCampaign no-op")
+    return False, "missing: " + ", ".join(missing)
+
+
+def compile_nut(path: pathlib.Path) -> tuple[bool, str]:
+    """Compile a single .nut file with sq.exe into a temporary file in TEMP and clean up immediately."""
+    if not SQ_EXE.exists():
+        return False, f"sq.exe not found at {SQ_EXE}"
+    tmp_cnut = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(prefix="cav_sq_", suffix=".cnut")
+        os.close(fd)
+        tmp_cnut = pathlib.Path(tmp_name)
+        proc = subprocess.run(
+            [str(SQ_EXE), "-c", "-o", str(tmp_cnut), str(path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            msg = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+            return False, msg
+        return True, "ok"
+    finally:
+        if tmp_cnut is not None and tmp_cnut.exists():
+            tmp_cnut.unlink(missing_ok=True)
+
+
+def build_group_zip_bytes(group_id: str) -> bytes:
+    """Build the temporary diagnostic mod ZIP for a group strictly in memory."""
+    spec = GROUPS[group_id]
+    common_path = TESTS_DIR / "common.nut"
+    group_path = TESTS_DIR / spec["file"]
+    if not common_path.exists():
+        raise FileNotFoundError(f"Missing shared harness: {common_path}")
+    if not group_path.exists():
+        raise FileNotFoundError(f"Missing test group script: {group_path}")
+
+    ok_guard, reason_guard = check_save_guard_in_source(group_path)
+    if not ok_guard:
+        raise RuntimeError(f"Save-protection check failed for {group_path.name}: {reason_guard}")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("cavalry_tests/common.nut", common_path.read_text(encoding="utf-8").encode("utf-8"))
+        zf.writestr(
+            f"scripts/!mods_preload/z_tmp_cavalry_test_{group_id}.nut",
+            group_path.read_text(encoding="utf-8").encode("utf-8"),
+        )
+        zf.writestr("ui/mods/z_tmp_cavalry_fast_ui.js", build_fast_ui_js().encode("utf-8"))
+    data = buf.getvalue()
+    # Verify archive integrity immediately.
+    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+        bad = zf.testzip()
+        if bad is not None:
+            raise RuntimeError(f"Corrupt in-memory ZIP entry {bad} for group {group_id}")
+    return data
+
+
+def validate_matrix() -> list[str]:
+    """Validate 1..63 completeness, uniqueness, and real function presence in group .nut files."""
+    errors: list[str] = []
+    nums = [num for num, _, _, _ in TEST_MATRIX]
+    expected = list(range(1, 64))
+    missing = sorted(set(expected) - set(nums))
+    dups = sorted({n for n in nums if nums.count(n) > 1})
+    if missing:
+        errors.append(f"Missing Section 12 test numbers: {missing}")
+    if dups:
+        errors.append(f"Duplicate Section 12 test numbers: {dups}")
+
+    file_cache: dict[str, str] = {}
+    for num, gid, fn_name, _desc in TEST_MATRIX:
+        if gid not in GROUPS:
+            errors.append(f"#{num:02d}: unknown group {gid}")
+            continue
+        fname = GROUPS[gid]["file"]
+        fpath = TESTS_DIR / fname
+        if not fpath.exists():
+            errors.append(f"#{num:02d}: missing group file {fname}")
+            continue
+        if fname not in file_cache:
+            file_cache[fname] = fpath.read_text(encoding="utf-8")
+        if f"function {fn_name}(" not in file_cache[fname]:
+            errors.append(f"#{num:02d}: function '{fn_name}' not found in {fname}")
+    return errors
+
+
+def cmd_list() -> int:
+    print("=== Pale Sovereign Cavalry Verification Matrix (Section 12: #01..#63) ===")
+    print(f"{'#':>3s}  {'Grp':4s}  {'File':28s}  {'Function':42s}  Description")
+    print("-" * 136)
+    for num, gid, fn_name, desc in sorted(TEST_MATRIX, key=lambda x: x[0]):
+        fname = GROUPS[gid]["file"]
+        print(f"#{num:02d}  {gid:4s}  {fname:28s}  {fn_name:42s}  {desc}")
+    print("\n=== Section 12.2 Paired Benchmarks (Group G8: g8_paired_benchmarks.nut) ===")
+    for sc_id, desc in PAIR_SCENARIOS:
+        print(f"  {sc_id:38s}  {desc}")
+
+    errs = validate_matrix()
+    print(f"\nMatrix audit: {len(TEST_MATRIX)}/63 items mapped, {len(PAIR_SCENARIOS)} paired scenarios, issues={len(errs)}")
+    for e in errs:
+        print(f"  [ISSUE] {e}", file=sys.stderr)
+    return 0 if not errs else 1
+
+
+def cmd_compile_check(dry_run: bool = False) -> int:
+    mode_name = "DRY-RUN" if dry_run else "COMPILE-CHECK"
+    print(f"=== Cavalry Test Suite {mode_name} ===")
+    nut_files = sorted(TESTS_DIR.glob("*.nut"))
+    if not nut_files:
+        print("ERROR: no .nut files found in cavalry_tests/", file=sys.stderr)
+        return 2
+
+    failures = 0
+    for nf in nut_files:
+        ok_sq, msg_sq = compile_nut(nf)
+        guard_note = "harness"
+        ok_guard = True
+        if nf.name != "common.nut":
+            ok_guard, guard_note = check_save_guard_in_source(nf)
+        status = "PASS" if (ok_sq and ok_guard) else "FAIL"
+        print(f"  [{status}] {nf.name:30s} sq={msg_sq} save_guard={guard_note}")
+        if not (ok_sq and ok_guard):
+            failures += 1
+
+    matrix_errs = validate_matrix()
+    if matrix_errs:
+        print(f"\nMatrix validation FAILED ({len(matrix_errs)} issues):")
+        for e in matrix_errs:
+            print(f"  [FAIL] {e}")
+        failures += len(matrix_errs)
+    else:
+        print(f"\n  [PASS] Section 12 coverage matrix: 63/63 unique items verified in source.")
+
+    if dry_run:
+        print("\nValidating in-memory ZIP packaging (ZERO writes to data\\, ZERO game launches):")
+        for gid in sorted(GROUPS.keys()):
+            try:
+                blob = build_group_zip_bytes(gid)
+                with zipfile.ZipFile(io.BytesIO(blob), "r") as zf:
+                    names = zf.namelist()
+                print(f"  [PASS] z_tmp_cavalry_test_{gid}.zip (in-memory {len(blob)} bytes, entries={len(names)}: {', '.join(names)})")
+            except Exception as exc:
+                print(f"  [FAIL] group {gid}: {exc}")
+                failures += 1
+
+        # Verify data\ is untouched and clean.
+        if DATA_DIR.exists():
+            zips = sorted(p.name for p in DATA_DIR.glob("*.zip"))
+            tmp_zips = [n for n in zips if n.lower().startswith(("z_tmp_", "zz_tmp_"))]
+            print(f"\n  data\\ check: total_zips={len(zips)} (expected {EXPECTED_OFFICIAL_ZIP_COUNT}), tmp_zips={len(tmp_zips)}")
+            if tmp_zips:
+                print(f"  [FAIL] Unexpected temp ZIPs in data\\: {tmp_zips}")
+                failures += 1
+
+    print(f"\n{mode_name} result: {'ALL PASS' if failures == 0 else f'FAILED ({failures} issues)'}")
+    return 0 if failures == 0 else 1
+
+
+def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str], bool]:
+    """Parse [CAV_TEST][PASS]/[FAIL], [CAV_PAIR], Script Errors, and GROUP_DONE from log.html."""
+    rows = raw_html.split('<div class="row')
+    cases: list[dict] = []
+    pairs: list[dict] = []
+    errors: list[str] = []
+    group_done = False
+
+    for row in rows[1:]:
+        plain = " ".join(re.sub(r"<[^>]+>", " ", '<div class="row' + row).split())
+        if "Script Error" in plain or "critical exception" in plain.lower() or "Failed to load script file" in plain:
+            errors.append(plain[:320])
+        if "[CAV_TEST][GROUP_DONE]" in plain:
+            group_done = True
+        m_case = re.search(r"\[CAV_TEST\]\[(PASS|FAIL)\] #(\d+)\s+([^\s|]+)(?:\s*\|\s*(.*))?$", plain)
+        if m_case:
+            cases.append({
+                "status": m_case.group(1),
+                "num": int(m_case.group(2)),
+                "name": m_case.group(3),
+                "detail": (m_case.group(4) or "").strip(),
+            })
+        if "[CAV_PAIR] " in plain:
+            tail = plain.split("[CAV_PAIR] ", 1)[1]
+            pairs.append(dict(re.findall(r"(\w+)=([^\s]+)", tail)))
+    return cases, pairs, errors, group_done
+
+
+def run_live_group(group_id: str, timeout_sec: int = 420, stall_sec: int = 120) -> int:
+    """Execute one test group in the real game via bb-launcher-gog.exe with full save/ZIP protection."""
+    if not LAUNCHER_EXE.exists():
+        print(f"ERROR: bb-launcher-gog.exe not found at {LAUNCHER_EXE}", file=sys.stderr)
+        return 2
+    if get_game_pids():
+        print("ERROR: BattleBrothers.exe or bb-launcher-gog.exe is already running; close it first.", file=sys.stderr)
+        return 2
+
+    # Pre-check compilation & save guard before touching data\.
+    ok_sq, msg_sq = compile_nut(TESTS_DIR / GROUPS[group_id]["file"])
+    if not ok_sq:
+        print(f"ERROR: compile failed for {group_id}: {msg_sq}", file=sys.stderr)
+        return 1
+
+    zip_bytes = build_group_zip_bytes(group_id)
+    tmp_zip = DATA_DIR / f"z_tmp_cavalry_test_{group_id}.zip"
+    if tmp_zip.exists():
+        print(f"ERROR: stale temp package exists: {tmp_zip}", file=sys.stderr)
+        return 2
+
+    zips_before = sorted(p.name for p in DATA_DIR.glob("*.zip"))
+    saves_before = snapshot_protected_files()
+    old_log_bytes = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    known_pids: set[int] = set()
+    raw_log = ""
+    watch_fail = ""
+    group_done = False
+
+    print(f"\n=== Running Live Group '{group_id}' ({GROUPS[group_id]['title']}) ===")
+    print(f"  Protected snapshot: {len(saves_before)} files hashed; data\\ zips before={len(zips_before)}")
+
+    try:
+        tmp_zip.write_bytes(zip_bytes)
+        if LOG_PATH.exists():
+            LOG_PATH.unlink()
+
+        proc = subprocess.Popen(
+            [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
+            cwd=str(ROOT),
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        known_pids.add(proc.pid)
+
+        start = time.monotonic()
+        last_progress = start
+        last_size = 0
+        seen_window = False
+        miss_window = 0
+        err_burst: deque[float] = deque(maxlen=8)
+
+        while time.monotonic() - start < timeout_sec:
+            time.sleep(0.5)
+            now = time.monotonic()
+            live = get_game_pids()
+            known_pids |= live
+
+            if LOG_PATH.exists():
+                sz = LOG_PATH.stat().st_size
+                if sz > last_size:
+                    last_size = sz
+                    last_progress = now
+                    txt = LOG_PATH.read_text(encoding="utf-8", errors="replace")
+                    if "[CAV_TEST][GROUP_DONE]" in txt:
+                        group_done = True
+                        break
+                    if txt.count("Script Error") >= 8:
+                        err_burst.append(now)
+                        if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
+                            watch_fail = "Repeated Script Error burst in log.html"
+                            break
+
+            if has_sfml_window(live):
+                seen_window = True
+                miss_window = 0
+            elif seen_window:
+                miss_window += 1
+                if miss_window >= 6:  # 3s grace for minimize/fullscreen transitions
+                    watch_fail = "SFML_Window closed before [CAV_TEST][GROUP_DONE]"
+                    break
+
+            if now - last_progress > stall_sec:
+                watch_fail = f"Log stalled with no growth for {stall_sec}s"
+                break
+
+        if not group_done and not watch_fail:
+            watch_fail = f"Timed out after {timeout_sec}s"
+    finally:
+        kill_launcher_tree(known_pids)
+        if LOG_PATH.exists():
+            raw_log = LOG_PATH.read_text(encoding="utf-8", errors="replace")
+        if tmp_zip.exists():
+            move_to_recycle_bin(tmp_zip)
+
+    # Post-run invariants: data\ strictly restored & zero SHA-256 drift on saves/config.
+    zips_after = sorted(p.name for p in DATA_DIR.glob("*.zip"))
+    drifts = verify_protected_files(saves_before)
+    cases, pairs, script_errors, parsed_done = parse_log_results(raw_log)
+
+    pass_n = sum(1 for c in cases if c["status"] == "PASS")
+    fail_n = sum(1 for c in cases if c["status"] == "FAIL")
+    print(f"  Result: done={group_done or parsed_done} pass={pass_n} fail={fail_n} pairs={len(pairs)} script_errors={len(script_errors)}")
+    for c in cases:
+        print(f"    [{c['status']}] #{c['num']:02d} {c['name']} | {c['detail']}")
+    for p in pairs:
+        print(f"    [PAIR] {p}")
+    for se in script_errors[:8]:
+        print(f"    [SCRIPT_ERR] {se}")
+
+    if watch_fail:
+        print(f"  [WATCHDOG] {watch_fail}", file=sys.stderr)
+    if zips_after != zips_before or len(zips_after) != EXPECTED_OFFICIAL_ZIP_COUNT:
+        print(f"  [DATA_DRIFT] zips_after={len(zips_after)} expected={EXPECTED_OFFICIAL_ZIP_COUNT}", file=sys.stderr)
+        return 3
+    if drifts:
+        print("  [SAVE_DRIFT] CRITICAL: Protected save/config hash changed!", file=sys.stderr)
+        for d in drifts:
+            print(f"    {d}", file=sys.stderr)
+        return 4
+
+    # Restore previous user log if run succeeded cleanly; keep failure dump in TEMP on failure.
+    ok_all = (group_done or parsed_done) and not watch_fail and fail_n == 0 and len(script_errors) == 0
+    if not ok_all and raw_log:
+        fd, dump = tempfile.mkstemp(prefix=f"cav_fail_{group_id}_", suffix=".html")
+        os.close(fd)
+        pathlib.Path(dump).write_text(raw_log, encoding="utf-8")
+        print(f"  Saved failure log copy to: {dump}")
+    if old_log_bytes is not None:
+        LOG_PATH.write_bytes(old_log_bytes)
+
+    return 0 if ok_all else 1
+
+
+def resolve_groups(raw_group: str) -> list[str]:
+    key = raw_group.strip().lower()
+    if key in GROUP_ALIASES:
+        return GROUP_ALIASES[key]
+    if key in GROUPS:
+        return [key]
+    raise ValueError(f"Unknown group '{raw_group}'. Valid: {', '.join(sorted(list(GROUPS.keys()) + list(GROUP_ALIASES.keys())))}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Pale Sovereign Cavalry System Automated Verification Runner (Section 12 & 12.2)")
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--list", action="store_true", help="Print Section 12 (1..63) and Section 12.2 coverage matrix")
+    mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
+    mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
+    mode.add_argument("--group", metavar="ID", help="Run a live test group (g1, g1a, g1b, g2..g8) via bb-launcher-gog.exe")
+    mode.add_argument("--all", action="store_true", help="Run all live test groups sequentially via bb-launcher-gog.exe")
+    ap.add_argument("--timeout", type=int, default=420, help="Per-group wall timeout in seconds (default: 420)")
+    ap.add_argument("--stall", type=int, default=120, help="Log stall timeout in seconds (default: 120)")
+    args = ap.parse_args(argv)
+
+    if args.list:
+        return cmd_list()
+    if args.compile_check:
+        return cmd_compile_check(dry_run=False)
+    if args.dry_run:
+        return cmd_compile_check(dry_run=True)
+
+    group_list = sorted(GROUPS.keys()) if args.all else resolve_groups(args.group)
+    overall_rc = 0
+    for gid in group_list:
+        rc = run_live_group(gid, timeout_sec=args.timeout, stall_sec=args.stall)
+        if rc != 0:
+            overall_rc = rc
+            if rc in (3, 4):
+                # Abort immediately on any data\ or savegame integrity breach.
+                break
+    return overall_rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

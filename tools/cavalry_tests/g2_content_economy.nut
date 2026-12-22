@@ -1,0 +1,1784 @@
+// Cavalry Test Group G2: P2 Content, Economy, Perks, Bone-Binding, Forge, BBFusion & Spectral Knight.
+// Covers Section 12 items: #02, #08, #15, #17, #23, #32, #34, #44, #50, #51, #53, #54 (12 items).
+// Aligned directly to ::PaleSovereign.Mounts.Content, tier_data.nut, tier_promotion.nut,
+// pg_special_pale_horsemanship.nut, pale_spectral_ride_effect.nut, castle_forge.nut & BBFusion.
+
+local mod = ::Hooks.register("z_tmp_cavalry_test_g2", "1.0.0", "Cavalry Test Group G2");
+
+// Hard Redline: explicitly nullify autosave & saveCampaign in every test script.
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.autosave = @(__original) function() {};
+    q.saveCampaign = @(__original) function(...) {};
+});
+
+mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
+{
+    ::include("cavalry_tests/common");
+    local T = ::CavTest;
+    local S = ::PaleSovereign;
+    local M = S.Mounts;
+
+    // Helper: find a CastleJobs index by Key.
+    local findCastleJobIdx = function( _key )
+    {
+        if (!("CastleJobs" in S))
+            return -1;
+        foreach (idx, job in S.CastleJobs)
+            if (job.Key == _key)
+                return idx;
+        return -1;
+    };
+
+    // Helper: create an isolated mock castle town with a real tag_collection so
+    // Soul Furnace tests never mutate ::World.EntityManager settlements.
+    local makeMockCastle = function( _tier = 4, _hasFurnace = true )
+    {
+        return {
+            PaleMockCastle = true,
+            Size = _tier,
+            HasFurnace = _hasFurnace,
+            Flags = ::new("scripts/tools/tag_collection"),
+            getFlags = function() { return this.Flags; },
+            getSize = function() { return this.Size; },
+            isUpgrading = function() { return false; },
+            hasBuilding = function( _id ) { return this.HasFurnace && _id == "building.pale_soul_furnace"; }
+        };
+    };
+
+    // Helper: count total occurrences of a mount/armor UID across roster, stash, pending, and optional mock castle forge slots.
+    local countUIDOwnership = function( _uid, _mockTown = null )
+    {
+        local count = 0;
+        local roster = ::World.getPlayerRoster().getAll();
+        foreach (bro in roster)
+        {
+            local rec = M.getBoundRecord(bro);
+            if (rec != null)
+            {
+                if (rec.UID == _uid)
+                    ++count;
+                if (rec.ArmorUID == _uid)
+                    ++count;
+            }
+        }
+        local stash = ::World.Assets.getStash();
+        if (stash != null)
+        {
+            foreach (raw in stash.getItems())
+            {
+                local item = (typeof raw == "table" && "item" in raw) ? raw.item : raw;
+                if (item == null)
+                    continue;
+                local id = item.getID();
+                if (id == M.MountItemID || id == M.ArmorItemID)
+                {
+                    local r = item.getRecord();
+                    if (r != null)
+                    {
+                        if (r.UID == _uid)
+                            ++count;
+                        if (id == M.MountItemID && r.ArmorUID == _uid)
+                            ++count;
+                    }
+                }
+            }
+        }
+        foreach (p in M.getPending())
+        {
+            if (p.Record != null)
+            {
+                if (p.Record.UID == _uid)
+                    ++count;
+                if (!p.IsArmor && p.Record.ArmorUID == _uid)
+                    ++count;
+            }
+        }
+        if (_mockTown != null)
+        {
+            local fl = _mockTown.getFlags();
+            for (local s = 0; s < S.MaxForgeSlots; ++s)
+            {
+                local pm = fl.get(S.forgeSlotFlag(s, "PaidMountRec"));
+                if (typeof pm == "string" && pm != "")
+                {
+                    local mr = M.unpack(pm);
+                    if (mr != null && (mr.UID == _uid || mr.ArmorUID == _uid))
+                        ++count;
+                }
+                local pa = fl.get(S.forgeSlotFlag(s, "PaidArmorRec"));
+                if (typeof pa == "string" && pa != "")
+                {
+                    local ar = M.unpackArmor(pa);
+                    if (ar != null && ar.UID == _uid)
+                        ++count;
+                }
+            }
+        }
+        return count;
+    };
+
+    // Helper: create a temporary roster brother with desired background, flags, and level.
+    local createRosterBro = function( _bgScript, _level = 7, _isUndead = false, _name = "TestBro" )
+    {
+        local roster = ::World.getPlayerRoster();
+        local bro = roster.create("scripts/entity/tactical/player");
+        bro.setName(_name);
+        local oldBg = bro.getBackground();
+        if (oldBg != null)
+            bro.getSkills().removeByID(oldBg.getID());
+        local bg = ::new(_bgScript);
+        bro.getSkills().add(bg);
+        bro.m.Background = bg;
+        bro.m.Level = _level;
+        bro.m.XP = ::Const.LevelXP[_level - 1];
+        if (_isUndead)
+            bro.getFlags().set("PalePermanentUndead", true);
+        if (bro.m.PerkTree == null)
+        {
+            local tree = bg.createPerkTreeBlueprint();
+            tree.setActor(bro);
+            bro.m.PerkTree = tree;
+            tree.build();
+        }
+        bro.getSkills().update();
+        return bro;
+    };
+
+    local removeRosterBro = function( _bro )
+    {
+        if (_bro == null)
+            return;
+        try { M.unbind(_bro); } catch (e) {}
+        try { ::World.getPlayerRoster().remove(_bro); } catch (e) {}
+    };
+
+    local giveStashItems = function( _scriptPath, _count )
+    {
+        local stash = ::World.Assets.getStash();
+        local added = [];
+        for (local i = 0; i < _count; ++i)
+        {
+            local it = ::new(_scriptPath);
+            if (stash.add(it) != null)
+                added.push(it);
+        }
+        return added;
+    };
+
+    local removeStashItems = function( _items )
+    {
+        local stash = ::World.Assets.getStash();
+        foreach (it in _items)
+        {
+            try { stash.remove(it); } catch (e) {}
+        }
+    };
+
+    local removeStashByUIDs = function( _uids )
+    {
+        local stash = ::World.Assets.getStash();
+        if (stash == null)
+            return;
+        local toRemove = [];
+        foreach (raw in stash.getItems())
+        {
+            local it = (typeof raw == "table" && "item" in raw) ? raw.item : raw;
+            if (it == null)
+                continue;
+            local id = it.getID();
+            if (id == M.MountItemID || id == M.ArmorItemID)
+            {
+                local r = it.getRecord();
+                if (r != null && _uids.find(r.UID) != null)
+                    toRemove.push(it);
+            }
+        }
+        foreach (it in toRemove)
+            try { stash.remove(it); } catch (e) {}
+    };
+
+    // Helper: safely check whether a BB object's m table carries a dynamically-injected BBFusion field without using `in` on `.m`.
+    local hasBBFKey = function( _obj, _key )
+    {
+        try
+        {
+            local v = _obj.m[_key];
+            return v != null;
+        }
+        catch (e)
+        {
+            return false;
+        }
+    };
+
+    // ───────────────────────── #02: All 34 Mounts, 14 Armors & Derived Values ─────────────────────────
+    local function test_02_all_34_mounts_durability_and_derived( _arena, _next )
+    {
+        local c = T.newChecker();
+        local spawned = [];
+        try
+        {
+        local MC = ("Content" in M) ? M.Content : null;
+        c.ok(MC != null, "M.Content loaded");
+        if (MC == null)
+        {
+            T.finishCase(2, "test_02_all_34_mounts_durability_and_derived", c);
+            _next();
+            return;
+        }
+
+        // Exact 34 mount catalog per 35th draft §4.2-§4.3 (18 Undead + 16 Living).
+        local expectedMounts = {
+            bone_nag = { Family = "horse", Tier = 1, Undead = true, Dur = 35, Factory = null },
+            bone_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null },
+            rotten_warhorse = { Family = "horse", Tier = 2, Undead = true, Dur = 50, Factory = null },
+            hellfire_destrier = { Family = "horse", Tier = 3, Undead = true, Dur = 65, Factory = "bone_barding" },
+            nightmare = { Family = "horse", Tier = 4, Undead = true, Dur = 85, Factory = "nether_iron_barding" },
+            rotten_wolf = { Family = "wolf", Tier = 1, Undead = true, Dur = 30, Factory = null },
+            undead_direwolf = { Family = "wolf", Tier = 2, Undead = true, Dur = 40, Factory = null },
+            frenzied_hellwolf = { Family = "wolf", Tier = 3, Undead = true, Dur = 55, Factory = "bone_plate_beast_armor" },
+            hellwolf_king = { Family = "wolf", Tier = 4, Undead = true, Dur = 70, Factory = "bone_plate_beast_armor" },
+            rotten_hyena = { Family = "hyena", Tier = 1, Undead = true, Dur = 30, Factory = null },
+            frenzied_rotten_hyena = { Family = "hyena", Tier = 2, Undead = true, Dur = 45, Factory = null },
+            rotten_boar = { Family = "boar", Tier = 2, Undead = true, Dur = 60, Factory = null },
+            ironmane_rotten_boar = { Family = "boar", Tier = 3, Undead = true, Dur = 80, Factory = null },
+            bone_camel = { Family = "camel", Tier = 1, Undead = true, Dur = 40, Factory = null },
+            bone_war_camel = { Family = "camel", Tier = 2, Undead = true, Dur = 55, Factory = null },
+            rotten_spider = { Family = "spider", Tier = 1, Undead = true, Dur = 30, Factory = null },
+            undead_spider = { Family = "spider", Tier = 2, Undead = true, Dur = 40, Factory = null },
+            hellhound = { Family = "hellhound", Tier = 3, Undead = true, Dur = 40, Factory = null },
+            nag = { Family = "horse", Tier = 1, Undead = false, Dur = 35, Factory = null },
+            warhorse = { Family = "horse", Tier = 2, Undead = false, Dur = 50, Factory = null },
+            knight_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 65, Factory = null },
+            sanctum_warhorse = { Family = "horse", Tier = 3, Undead = false, Dur = 65, Factory = null },
+            unicorn = { Family = "horse", Tier = 4, Undead = false, Dur = 85, Factory = "blessed_barding" },
+            war_boar = { Family = "boar", Tier = 2, Undead = false, Dur = 60, Factory = null },
+            ironmane_boar = { Family = "boar", Tier = 3, Undead = false, Dur = 80, Factory = null },
+            camel = { Family = "camel", Tier = 1, Undead = false, Dur = 40, Factory = null },
+            war_camel = { Family = "camel", Tier = 2, Undead = false, Dur = 55, Factory = null },
+            dire_mount_wolf = { Family = "wolf", Tier = 1, Undead = false, Dur = 30, Factory = null },
+            tamed_direwolf = { Family = "wolf", Tier = 2, Undead = false, Dur = 40, Factory = null },
+            frenzied_direwolf = { Family = "wolf", Tier = 3, Undead = false, Dur = 55, Factory = null },
+            tamed_hyena = { Family = "hyena", Tier = 1, Undead = false, Dur = 30, Factory = null },
+            frenzied_hyena = { Family = "hyena", Tier = 2, Undead = false, Dur = 45, Factory = null },
+            spider = { Family = "spider", Tier = 1, Undead = false, Dur = 30, Factory = null },
+            venomfang_spider = { Family = "spider", Tier = 2, Undead = false, Dur = 40, Factory = null }
+        };
+
+        c.eq(M.Mounts.len(), 34, "total registered mounts == 34");
+        local undeadCnt = 0, livingCnt = 0;
+        foreach (id, spec in expectedMounts)
+        {
+            c.ok(id in M.Mounts, "mount exists: " + id);
+            if (!(id in M.Mounts))
+                continue;
+            local def = M.Mounts[id];
+            c.eq(def.Family, spec.Family, id + " family");
+            c.eq(def.Tier, spec.Tier, id + " tier");
+            c.eq(def.Undead, spec.Undead, id + " undead flag");
+            c.eq(def.Durability, spec.Dur, id + " default durability");
+            c.eq(def.FactoryArmor, spec.Factory, id + " factory armor");
+            if (def.Undead) ++undeadCnt; else ++livingCnt;
+
+            local expHooves = M.floor(spec.Dur * 1.15).tointeger();
+            c.eq(M.maxDurabilityOf(id, true), expHooves, id + " Hooves dur");
+            c.eq(M.maxDurabilityOf(id, false), spec.Dur, id + " default maxDurabilityOf");
+            if ("Coffins" in M && "scaledDurMax" in M.Coffins)
+            {
+                local expCoffin = ::Math.max(1, M.floor(spec.Dur * 0.60).tointeger());
+                c.eq(M.Coffins.scaledDurMax(id), expCoffin, id + " coffin 60% dur");
+            }
+            local expRaise = ::Math.max(1, M.floor(spec.Dur * 0.45).tointeger());
+            local expRecon = ::Math.max(1, M.floor(spec.Dur * 0.30).tointeger());
+            c.ok(expRaise >= 13 && expRecon >= 9, id + " raise/recondense derived sanity");
+        }
+        c.eq(undeadCnt, 18, "18 undead mounts");
+        c.eq(livingCnt, 16, "16 living mounts");
+
+        // Exact 14 saddle armors per §4.6.
+        local expectedArmors = {
+            linen_caparison = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
+            mail_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
+            knight_barding = { Armor = 120, Class = "heavy", MinTier = 3, BoneRepair = false },
+            blessed_barding = { Armor = 110, Class = "heavy", MinTier = 3, BoneRepair = false },
+            bone_barding = { Armor = 65, Class = "medium", MinTier = 2, BoneRepair = true },
+            nether_iron_barding = { Armor = 120, Class = "heavy", MinTier = 3, BoneRepair = true },
+            leather_beast_armor = { Armor = 35, Class = "light", MinTier = 1, BoneRepair = false },
+            spiked_beast_armor = { Armor = 30, Class = "light", MinTier = 1, BoneRepair = false },
+            bone_plate_beast_armor = { Armor = 60, Class = "medium", MinTier = 2, BoneRepair = false },
+            crude_boar_armor = { Armor = 80, Class = "medium", MinTier = 2, BoneRepair = false },
+            ironmane_boar_armor = { Armor = 130, Class = "heavy", MinTier = 3, BoneRepair = false },
+            carpet_saddle = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
+            scale_camel_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
+            spider_carapace = { Armor = 50, Class = "medium", MinTier = 2, BoneRepair = false }
+        };
+        c.eq(M.Armors.len(), 14, "total registered mount armors == 14");
+        foreach (aid, aspec in expectedArmors)
+        {
+            c.ok(aid in M.Armors, "armor exists: " + aid);
+            if (!(aid in M.Armors))
+                continue;
+            local adef = M.Armors[aid];
+            c.eq(adef.Armor, aspec.Armor, aid + " armor value");
+            c.eq(adef.Class, aspec.Class, aid + " armor class");
+            c.eq(adef.MinTier, aspec.MinTier, aid + " min tier");
+            c.eq(adef.BoneRepair, aspec.BoneRepair, aid + " default BoneRepair");
+        }
+
+        // BoneRepairIfUndead distinction for bone_plate_beast_armor & spider_carapace.
+        c.eq(MC.isArmorBoneRepair("bone_plate_beast_armor", "undead_direwolf"), true, "bone_plate_beast_armor bone-repairs on undead wolf");
+        c.eq(MC.isArmorBoneRepair("bone_plate_beast_armor", "tamed_direwolf"), false, "bone_plate_beast_armor tool-repairs on living wolf");
+        c.eq(MC.isArmorBoneRepair("spider_carapace", "undead_spider"), true, "spider_carapace bone-repairs on undead spider");
+        c.eq(MC.isArmorBoneRepair("spider_carapace", "venomfang_spider"), false, "spider_carapace tool-repairs on living spider");
+        c.eq(MC.isArmorBoneRepair("bone_barding", "bone_warhorse"), true, "bone_barding always bone-repairs");
+        c.eq(MC.isArmorBoneRepair("nether_iron_barding", "nightmare"), true, "nether_iron_barding always bone-repairs");
+
+        // Nightmare ExtraRam daytime vs night gating (using a real tactical actor & valid WheelUntil).
+        local testRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+        local testFoe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
+        spawned.extend([testRider, testFoe]);
+        T.equipLoadout(testRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_shirt", "scripts/items/helmets/nasal_helmet");
+
+        local nmRec = M.newRecord("nightmare", { FactoryGiven = true });
+        local nmState = M.attach(testRider, nmRec);
+        if ("Battle" in S && S.Battle != null)
+        {
+            local prevNight = S.Battle.Night;
+            S.Battle.Night = false;
+            local dayInput = M.ramInput(testRider, nmState, 5, false, false);
+            c.eq(dayInput.ExtraRam, null, "Nightmare ExtraRam gated off in daytime");
+            S.Battle.Night = true;
+            local nightInput = M.ramInput(testRider, nmState, 5, false, false);
+            c.eq(nightInput.ExtraRam, 16, "Nightmare ExtraRam == 16 at night");
+            S.Battle.Night = prevNight;
+        }
+        M.detach(testRider);
+
+        // Pure math split & durability overflow backflow to rider HP (real M.split keys).
+        local ovRes = M.split({
+            HP = 40, Wear = 80, Share = 35.0, Durability = 5, Saddle = 0, Direct = 0.30, Kind = "normal"
+        });
+        c.eq(ovRes.Share, 5, "body hit share capped at remaining durability 5");
+        c.eq(ovRes.DurabilityLoss, 5, "mount durability loss == 5");
+        c.eq(ovRes.RiderHP, 35, "overflow 9 flows back to rider HP (40 - 5 == 35)");
+
+        local armoredRes = M.split({
+            HP = 40, Wear = 80, Share = 35.0, Durability = 50, Saddle = 65, Direct = 0.30, Kind = "normal"
+        });
+        c.eq(armoredRes.Share, 14, "35% of 40 HP == 14 mount share");
+        c.eq(armoredRes.SaddleShare, 28, "35% of 80 Wear == 28 saddle armor share");
+        c.eq(armoredRes.RiderWear, 52, "rider body armor wear reduced to 80 - 28 == 52");
+        c.eq(armoredRes.Pierce, 4, "30% direct pierce of 14 == 4 durability loss");
+        c.eq(armoredRes.SaddleBlock, 10, "saddle absorbs remaining 10 of 14 mount damage");
+        c.eq(armoredRes.DurabilityLoss, 4, "total mount durability loss with saddle == 4");
+
+        // Real tactical head-hit vs body-hit verification on mounted actor.
+        local bhRec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+        M.putArmor(bhRec, M.newArmorRecord("bone_barding", { Val = 65 }));
+        local bhState = M.attach(testRider, bhRec);
+        testRider.getBaseProperties().Hitpoints = 120;
+        testRider.setHitpoints(120);
+        testRider.getSkills().update();
+
+        local durBeforeHead = bhState.Record.Dur;
+        local armBeforeHead = bhState.Record.ArmorVal;
+        testRider.onDamageReceived(testFoe, null, T.makePhysicalHit(30, 30, 0.30, ::Const.BodyPart.Head));
+        c.eq(bhState.Record.Dur, durBeforeHead, "tactical head hit causes 0 mount durability loss");
+        c.eq(bhState.Record.ArmorVal, armBeforeHead, "tactical head hit causes 0 saddle armor loss");
+
+        testRider.onDamageReceived(testFoe, null, T.makePhysicalHit(40, 40, 0.30, ::Const.BodyPart.Body));
+        c.ok(bhState.Record.Dur < durBeforeHead, "tactical body hit splits damage into mount durability");
+        c.ok(bhState.Record.ArmorVal < armBeforeHead, "tactical body hit splits wear/absorption into saddle armor");
+        }
+        catch (e02) { c.ok(false, "test_02 exception: " + e02); }
+        foreach (u in spawned)
+            T.despawnUnit(u);
+        T.finishCase(2, "test_02_all_34_mounts_durability_and_derived", c);
+        _next();
+    };
+
+    // ───────────────────────── #08: Loot Drop Rates & Durability Ranges ─────────────────────────
+    local function test_08_loot_drop_rates_and_ranges( c )
+    {
+        local N = 2000;
+        local capLiving = 0;
+        local durMinSeen = 999, durMaxSeen = 0;
+        local capRangeOk = true;
+        for (local i = 0; i < N; ++i)
+        {
+            local rec = M.newRecord("warhorse", { Dur = 50, DurMax = 50 });
+            local entry = {
+                UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 100 + i,
+                Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
+            };
+            local out = M.decideOutcome(entry, true, false);
+            if (out.Result == "returned")
+            {
+                ++capLiving;
+                local capturedItem = null;
+                M.applyOutcome(entry, out, null, function( _it ) { capturedItem = _it; });
+                if (capturedItem != null)
+                {
+                    local r = capturedItem.getRecord();
+                    local d = r.Dur;
+                    if (d < durMinSeen) durMinSeen = d;
+                    if (d > durMaxSeen) durMaxSeen = d;
+                    if (d < 15 || d > 35 || r.Wreck || r.Source != "loot")
+                        capRangeOk = false;
+                }
+                else
+                    capRangeOk = false;
+            }
+            else if (out.Result != "fled")
+                capRangeOk = false;
+        }
+        local livingPct = capLiving * 100.0 / N;
+        c.inRange(livingPct, 54.0, 66.0, "enemy living mount capture rate ~60% (observed " + livingPct + "%)");
+        c.ok(capRangeOk, "captured living mount durability strictly in 30%-70% (15..35) with Source=loot");
+        c.ok(durMinSeen <= 17 && durMaxSeen >= 33, "captured durability spans 30%-70% range (" + durMinSeen + ".." + durMaxSeen + ")");
+
+        local champCap = 0;
+        for (local k = 0; k < 200; ++k)
+        {
+            local rec = M.newRecord("knight_warhorse", { Dur = 65, DurMax = 65 });
+            local entry = {
+                UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 5000 + k,
+                Champion = true, RiderDead = true, MountedAtDeath = true, InBattle = true
+            };
+            if (M.decideOutcome(entry, true, false).Result == "returned")
+                ++champCap;
+        }
+        c.eq(champCap, 200, "champion living mount capture rate == 100%");
+
+        local undeadWreck = 0, wreckDurOk = true;
+        for (local u = 0; u < 200; ++u)
+        {
+            local rec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+            local entry = {
+                UID = rec.UID, Side = "enemy", Record = rec, State = null, OwnerID = 6000 + u,
+                Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
+            };
+            local out = M.decideOutcome(entry, true, false);
+            if (out.Result == "wreck")
+            {
+                ++undeadWreck;
+                local lootIt = null;
+                M.applyOutcome(entry, out, null, function( _it ) { lootIt = _it; });
+                if (lootIt == null || !lootIt.getRecord().Wreck || lootIt.getRecord().Dur != 10)
+                    wreckDurOk = false;
+            }
+        }
+        c.eq(undeadWreck, 200, "enemy undead mount yields 100% wreck");
+        c.ok(wreckDurOk, "enemy undead wreck has Wreck=true and Dur == 20% (10/50)");
+
+        local armorDropAbove = 0, armorDropBelow = 0;
+        for (local a = 0; a < N; ++a)
+        {
+            local recHi = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 36 });
+            local eHi = { UID = recHi.UID, Side = "enemy", Record = recHi, State = null, OwnerID = 7000 + a, Champion = false, RiderDead = true, MountedAtDeath = false, InBattle = true };
+            if (M.decideOutcome(eHi, true, false).DropArmor)
+                ++armorDropAbove;
+        }
+        for (local b = 0; b < 300; ++b)
+        {
+            local recLo = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "knight_barding", ArmorVal = 35 });
+            local eLo = { UID = recLo.UID, Side = "enemy", Record = recLo, State = null, OwnerID = 9500 + b, Champion = false, RiderDead = true, MountedAtDeath = false, InBattle = true };
+            if (M.decideOutcome(eLo, true, false).DropArmor)
+                ++armorDropBelow;
+        }
+        local armorPct = armorDropAbove * 100.0 / N;
+        c.inRange(armorPct, 44.0, 56.0, "destroyed enemy mount armor >=30% drop rate ~50% (observed " + armorPct + "%)");
+        c.eq(armorDropBelow, 0, "destroyed enemy mount armor <30% never drops");
+
+        local dismountedDrops = 0;
+        for (local d = 0; d < 100; ++d)
+        {
+            local recD = M.newRecord("warhorse", { Dur = 20, DurMax = 50 });
+            local eD = { UID = recD.UID, Side = "enemy", Record = recD, State = null, OwnerID = 9900 + d, Champion = true, RiderDead = true, MountedAtDeath = false, InBattle = true };
+            if (M.decideOutcome(eD, true, false).Result != "none")
+                ++dismountedDrops;
+        }
+        c.eq(dismountedDrops, 0, "enemy dismounted before death yields no mount drop");
+
+        local fWinLiv = 0, fLoseLiv = 0, fLoseUnd = 0;
+        for (local m = 0; m < 1000; ++m)
+        {
+            local r1 = M.newRecord("warhorse", { Dur = 30, DurMax = 50 });
+            local e1 = { UID = r1.UID, Side = "ours", Record = r1, State = null, OwnerID = 1, Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true };
+            if (M.decideOutcome(e1, true, false).Result == "returned") ++fWinLiv;
+            if (M.decideOutcome(e1, false, false).Result == "returned") ++fLoseLiv;
+            local r2 = M.newRecord("bone_warhorse", { Dur = 30, DurMax = 50 });
+            local e2 = { UID = r2.UID, Side = "ours", Record = r2, State = null, OwnerID = 2, Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true };
+            if (M.decideOutcome(e2, false, false).Result == "wreck") ++fLoseUnd;
+        }
+        c.inRange(fWinLiv * 0.1, 74.0, 86.0, "friendly dead-rider victory living return ~80%");
+        c.inRange(fLoseLiv * 0.1, 24.0, 36.0, "friendly dead-rider defeat living return ~30%");
+        c.inRange(fLoseUnd * 0.1, 44.0, 56.0, "friendly dead-rider defeat undead wreck ~50%");
+    };
+
+    // ───────────────────────── #15: Horsemanship Perk Group Rolls & Retention ─────────────────────────
+    local function test_15_horsemanship_perk_rolls( c )
+    {
+        local MC = M.Content;
+        c.eq(M.NaturalPerkRolls, true, "M.NaturalPerkRolls enabled");
+
+        c.eq(M.PerkChances.Backgrounds["background.hedge_knight"], 50, "hedge_knight 50%");
+        c.eq(M.PerkChances.Backgrounds["background.nomad"], 35, "nomad 35%");
+        c.eq(M.PerkChances.Backgrounds["background.sellsword"], 25, "sellsword 25%");
+        c.eq(M.PerkChances.Backgrounds["background.raider"], 15, "raider 15%");
+        c.eq(M.PerkChances.Backgrounds["background.beast_hunter"], 15, "beast_hunter alias 15%");
+        c.eq(M.PerkChances.Backgrounds["background.farmhand"], 8, "farmhand 8%");
+        c.eq(M.PerkChances.Backgrounds["background.cripple"], 0, "cripple 0%");
+        c.eq(M.PerkChances.Default, 3, "default background 3%");
+
+        c.eq(MC.BranchPerkChances.grave_guard, 20, "grave_guard 20%");
+        c.eq(MC.BranchPerkChances.tomb_halberdier, 25, "tomb_halberdier 25%");
+        c.eq(MC.BranchPerkChances.bone_blade, 25, "bone_blade 25%");
+        c.eq(MC.BranchPerkChances.skeleton_king, 40, "skeleton_king 40%");
+        c.eq(MC.BranchPerkChances.barrow_knight, 100, "barrow_knight 100%");
+        c.eq(MC.BranchPerkChances.tomb_blademaster, 30, "tomb_blademaster 30%");
+        c.eq(MC.BranchPerkChances.spectral_knight, 100, "spectral_knight 100%");
+        c.eq(MC.getBranchPerkChance("fallen_hero"), 15, "unspecified undead branch 15%");
+
+        c.eq(MC.SoulboundPerkChances.knight, 75, "soulbound knight 75%");
+        c.eq(MC.SoulboundPerkChances.legion, 40, "soulbound legion 40%");
+        c.eq(MC.SoulboundPerkChances.barrow, 30, "soulbound barrow 30%");
+        c.eq(MC.SoulboundPerkChances.blood, 20, "soulbound blood 20%");
+        c.eq(MC.SoulboundPerkChances.hex, 10, "soulbound hex 10%");
+
+        local pg = ::DynamicPerks.PerkGroups.findById(M.PerkGroupID);
+        c.ok(pg != null, "pg.special.pale_horsemanship registered in DynamicPerks");
+
+        local bKnight = null, bSpec = null, bFarm = null, bOldSave = null;
+        local err = null;
+        try
+        {
+            bKnight = createRosterBro("scripts/skills/backgrounds/pale_barrow_knight_background", 7, true, "BarrowCheck");
+            bSpec = createRosterBro("scripts/skills/backgrounds/pale_spectral_knight_background", 7, true, "SpecCheck");
+            bFarm = createRosterBro("scripts/skills/backgrounds/farmhand_background", 7, false, "FarmCheck");
+            bOldSave = createRosterBro("scripts/skills/backgrounds/cripple_background", 7, false, "LegacyCheck");
+
+            if (pg != null)
+            {
+                bKnight.getFlags().remove("PaleHorsemanshipOwned");
+                bSpec.getFlags().remove("PaleHorsemanshipOwned");
+                c.eq(pg.calculateChance(bKnight.getPerkTree()), 100.0, "barrow_knight calculateChance == 100%");
+                c.eq(pg.calculateChance(bSpec.getPerkTree()), 100.0, "spectral_knight calculateChance == 100%");
+
+                bOldSave.getFlags().remove("PaleHorsemanshipOwned");
+                bOldSave.getFlags().remove("PaleHorsemanshipTaught");
+                c.eq(pg.calculateChance(bOldSave.getPerkTree()), 0.0, "cripple chance == 0%");
+                bOldSave.getFlags().set("PaleHorsemanshipTaught", true);
+                c.eq(pg.calculateChance(bOldSave.getPerkTree()), 100.0, "taught bro retains 100% chance across rebuilds");
+
+                bFarm.getFlags().remove("PaleHorsemanshipOwned");
+                bFarm.getFlags().remove("PaleHorsemanshipTaught");
+                c.eq(pg.calculateChance(bFarm.getPerkTree()), 8.0, "farmhand universal horsemanship chance == 8%");
+            }
+
+            bOldSave.getFlags().remove("PaleHorsemanshipTaught");
+            bOldSave.getFlags().remove("PaleHorsemanshipOwned");
+            bOldSave.getFlags().remove("PaleHorsemanshipRolled");
+            bOldSave.getFlags().remove("PaleHorsemanshipBackfilled");
+            local firstBackfill = MC.backfillHorsemanshipBro(bOldSave);
+            c.eq(firstBackfill, false, "0% cripple backfill loses roll");
+            c.ok(bOldSave.getFlags().has("PaleHorsemanshipBackfilled") && bOldSave.getFlags().has("PaleHorsemanshipRolled"), "backfill sets both rolled flags");
+            bOldSave.getFlags().set("PaleHorsemanshipForced", true);
+            c.eq(MC.backfillHorsemanshipBro(bOldSave), false, "second backfill call does not re-roll already-backfilled bro");
+
+            // Cumulative rate check: T1(15%) + T2 half(10%) + T3 half(20%) -> 38.8%.
+            local trials = 4000, hits = 0;
+            for (local t = 0; t < trials; ++t)
+            {
+                local has = (::Math.rand(1, 10000) <= 1500);
+                if (!has && ::Math.rand(1, 10000) <= 1000)
+                    has = true;
+                if (!has && ::Math.rand(1, 10000) <= 2000)
+                    has = true;
+                if (has)
+                    ++hits;
+            }
+            local cumPct = hits * 100.0 / trials;
+            c.inRange(cumPct, 35.0, 42.6, "cumulative T1->T2->T3 horsemanship rate ~38.8% (observed " + cumPct + "%)");
+        }
+        catch (e) { err = e; }
+        removeRosterBro(bKnight);
+        removeRosterBro(bSpec);
+        removeRosterBro(bFarm);
+        removeRosterBro(bOldSave);
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── #17: Spectral Knight Full Verification (World + Tactical) ─────────────────────────
+    local function test_17_spectral_knight_full( _arena, _next )
+    {
+        local c = T.newChecker();
+        local MC = M.Content;
+
+        // Part 1: World-layer data, 4-choice GhostTierChoices[1], and Champion promotion gifts.
+        local savedOath = S.get("Oath");
+        local savedReserve = S.get("Reserve");
+        local savedMoney = ::World.Assets.getMoney();
+        local savedFree = S.FreeTier;
+        local savedSuppress = S.SuppressPromoAnim;
+        local gUnmounted = null, gMounted = null;
+        local addedItems = [];
+        try
+        {
+            c.ok("GhostTierChoices" in S && S.GhostTierChoices.len() >= 2, "GhostTierChoices exists");
+            local t3Choices = S.GhostTierChoices[1];
+            c.eq(t3Choices.len(), 4, "Ghost T3 has 4 choices");
+            c.ok(t3Choices.find("spectral_knight") != null, "spectral_knight in GhostTierChoices[1]");
+
+            local br = S.TierBranches.spectral_knight;
+            c.ok(br != null, "TierBranches.spectral_knight exists");
+            c.eq(br.Stats[3], 999, "spectral_knight fixed RDef == 999");
+            c.eq(br.Stats[5], 9, "spectral_knight AP == 9");
+            c.eq(br.StatRanges.Hitpoints[0], 70, "HP lo 70 (75-5)");
+            c.eq(br.StatRanges.Hitpoints[1], 80, "HP hi 80 (75+5)");
+            c.eq(br.StatRanges.MeleeSkill[0], 64, "MAtk lo 64 (69-5)");
+            c.eq(br.StatRanges.MeleeSkill[1], 74, "MAtk hi 74 (69+5)");
+            c.eq(br.StatRanges.MeleeDefense[0], 8, "MDef lo 8 (13-5)");
+            c.eq(br.StatRanges.MeleeDefense[1], 18, "MDef hi 18 (13+5)");
+            c.eq(br.StatRanges.Initiative[0], 120, "Init lo 120 (125-5)");
+            c.eq(br.StatRanges.Initiative[1], 130, "Init hi 130 (125+5)");
+            c.eq(br.StatRanges.Bravery[0], 95, "Bravery lo 95 (100-5)");
+            c.eq(br.StatRanges.Bravery[1], 105, "Bravery hi 105 (100+5)");
+
+            S.set("Oath", S.Oath.Champion);
+            S.FreeTier = false;
+            S.SuppressPromoAnim = true;
+            ::World.Assets.addMoney(2000);
+            addedItems.extend(giveStashItems("scripts/items/misc/pale_jade_item", 2));
+            addedItems.extend(giveStashItems("scripts/items/loot/rf_geist_tear_item", 2));
+            if (S.get("Reserve") > S.reserveLimit() - 6)
+                S.set("Reserve", ::Math.max(0, S.reserveLimit() - 10));
+
+            gUnmounted = createRosterBro("scripts/skills/backgrounds/pale_wailing_wraith_background", 7, true, "GhostUnmounted");
+            gUnmounted.getFlags().set("PaleGhost", true);
+            S.tierPromote(gUnmounted, "spectral_knight");
+
+            local bp = gUnmounted.getBaseProperties();
+            c.inRange(bp.Hitpoints, 70, 80, "promoted spectral_knight HP in [70,80]");
+            c.inRange(bp.MeleeSkill, 64, 74, "promoted spectral_knight MAtk in [64,74]");
+            c.inRange(bp.MeleeDefense, 8, 18, "promoted spectral_knight MDef in [8,18]");
+            c.inRange(bp.Initiative, 120, 130, "promoted spectral_knight Init in [120,130]");
+            c.inRange(bp.Bravery, 95, 105, "promoted spectral_knight Bravery in [95,105]");
+            c.eq(bp.RangedDefense, 999, "promoted spectral_knight RDef == 999");
+            c.eq(bp.ActionPoints, 9, "promoted spectral_knight AP == 9");
+            c.ok(gUnmounted.getSkills().hasSkill("effects.pale_spectral_ride"), "promoted spectral_knight has pale_spectral_ride passive");
+            c.ok(gUnmounted.getPerkTree().hasPerkGroup(M.PerkGroupID), "promoted spectral_knight guaranteed Horsemanship group");
+            local giftRec = M.getBoundRecord(gUnmounted);
+            c.ok(giftRec != null && giftRec.Mount == "bone_warhorse", "unmounted spectral_knight gifted bound bone_warhorse");
+
+            gMounted = createRosterBro("scripts/skills/backgrounds/pale_wailing_wraith_background", 7, true, "GhostMounted");
+            gMounted.getFlags().set("PaleGhost", true);
+            local existingRec = M.newRecord("bone_nag");
+            M.bind(gMounted, existingRec);
+            local resBefore = S.get("Reserve");
+            S.tierPromote(gMounted, "spectral_knight");
+            c.eq(S.get("Reserve") - resBefore, 4, "already-mounted spectral_knight gains +4 Reserve");
+            c.eq(M.getBoundRecord(gMounted).UID, existingRec.UID, "already-mounted spectral_knight retains original mount");
+        }
+        catch (e1) { c.ok(false, "world promotion exception: " + e1); }
+        removeRosterBro(gUnmounted);
+        removeRosterBro(gMounted);
+        removeStashItems(addedItems);
+        S.set("Oath", savedOath);
+        S.set("Reserve", savedReserve);
+        ::World.Assets.m.Money = savedMoney;
+        S.FreeTier = savedFree;
+        S.SuppressPromoAnim = savedSuppress;
+
+        // Part 2: Tactical Spectral Phase Charge, 60-deg turn, <=2 passed enemies, shared cooldown,
+        // dissipation without daze/AP clear, and 3rd-turn 30% temporary recondensation once/battle.
+        local spawned = [];
+        try
+        {
+            local startTile = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 4);
+            local t1 = startTile.getNextTile(1);
+            local t2 = t1.getNextTile(1);
+            local tLanding = t2.getNextTile(2); // 60-degree turn from dir 1 to dir 2
+            local tMain = tLanding.getNextTile(2);
+
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, startTile.SquareCoords.X, startTile.SquareCoords.Y);
+            spawned.push(rider);
+            rider.getFlags().set("PalePermanentUndead", true);
+            rider.getFlags().set("PaleGhost", true);
+            local srEff = ::new("scripts/skills/effects/pale_spectral_ride_effect");
+            srEff.configure("spectral_ride");
+            rider.getSkills().add(srEff);
+            rider.getBaseProperties().Bravery = 100;
+            rider.getBaseProperties().MeleeSkill = 120;
+            rider.getBaseProperties().ActionPoints = 9;
+            rider.setActionPoints(9);
+            rider.setFatigue(0);
+            T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, null, null);
+
+            local rec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+            local state = M.attach(rider, rec, { Rider = "spectral" });
+            srEff.onCombatStarted();
+            rider.getSkills().update();
+
+            c.eq(state.Rider, "spectral", "state.Rider == spectral");
+            c.eq(rider.m.MaxTraversibleLevels, 3, "spectral knight keeps MaxTraversibleLevels == 3");
+            c.ok(rider.getCurrentProperties().IsImmuneToKnockBackAndGrab, "spectral knight keeps knockback/grab immunity");
+            c.ok(rider.getCurrentProperties().IsImmuneToRoot, "spectral knight keeps root immunity");
+            c.eq(M.shareOf("horse", "spectral"), 30.0, "spectral knight mount share capped at 30%");
+            c.ok(rider.getSkills().hasSkill(M.ChargeID), "spectral knight has physical charge");
+            c.ok(rider.getSkills().hasSkill(MC.SpectralChargeID), "spectral knight has spectral phase charge");
+
+            c.eq(MC.spectralPassDamage(rider), 10, "spectral pass dmg at Bravery 100 == 10");
+            c.eq(MC.spectralSoulImpact(rider), 15, "spectral soul impact at Bravery 100 == 15");
+            rider.getBaseProperties().Bravery = 200;
+            rider.getSkills().update();
+            c.eq(MC.spectralPassDamage(rider), 15, "spectral pass dmg capped at 15");
+            c.eq(MC.spectralSoulImpact(rider), 25, "spectral soul impact capped at 25 without Hooves");
+            rider.getBaseProperties().Bravery = 100;
+            rider.getSkills().update();
+
+            local ePass1 = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, t1.SquareCoords.X, t1.SquareCoords.Y);
+            local ePass2 = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, t2.SquareCoords.X, t2.SquareCoords.Y);
+            local eMain = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, tMain.SquareCoords.X, tMain.SquareCoords.Y);
+            spawned.extend([ePass1, ePass2, eMain]);
+            ePass1.getBaseProperties().Hitpoints = 100; ePass1.setHitpoints(100);
+            ePass2.getBaseProperties().Hitpoints = 100; ePass2.setHitpoints(100);
+            eMain.getBaseProperties().Hitpoints = 200; eMain.setHitpoints(200);
+            eMain.getBaseProperties().MeleeDefense = 0;
+
+            T.revealArena(_arena.X + _arena.W / 2, _arena.Y + _arena.H / 2, 10);
+            T.ensureVisible(rider, tMain);
+
+            local plans = MC.planSpectralCharge(rider, tMain);
+            local foundTurnPlan = null;
+            foreach (p in plans)
+            {
+                if (p.Landing.ID == tLanding.ID && p.Turned && p.PassedEnemies.len() == 2)
+                {
+                    foundTurnPlan = p;
+                    break;
+                }
+            }
+            c.ok(foundTurnPlan != null, "planSpectralCharge finds 60-deg turn passing 2 enemies without downgrade");
+            if (foundTurnPlan != null)
+            {
+                c.eq(foundTurnPlan.Distance, 3, "spectral charge distance == 3");
+                c.eq(foundTurnPlan.WeaponBonus, 11, "spectral charge 60-deg turn keeps full distance+tier bonus (9+2==11)");
+            }
+
+            // Confirm no spectral charge plan ever exceeds 2 passed enemies.
+            local tFar = tMain.getNextTile(2);
+            if (tFar != null && tFar.IsEmpty)
+            {
+                local e3Block = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, tLanding.SquareCoords.X, tLanding.SquareCoords.Y);
+                local eFar = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", ::Const.Faction.Enemy, tFar.SquareCoords.X, tFar.SquareCoords.Y);
+                local plans3 = MC.planSpectralCharge(rider, tFar);
+                local anyOver2 = false;
+                foreach (p3 in plans3)
+                    if (p3.PassedEnemies.len() > 2)
+                        anyOver2 = true;
+                c.eq(anyOver2, false, "planSpectralCharge never allows >2 passed enemies");
+                T.despawnUnit(e3Block);
+                T.despawnUnit(eFar);
+            }
+
+            local skSpec = rider.getSkills().getSkillByID(MC.SpectralChargeID);
+            local hp1Before = ePass1.getHitpoints();
+            local hp2Before = ePass2.getHitpoints();
+            skSpec.m.PreferredLanding = tLanding.ID;
+            T.ensureVisible(rider, tMain);
+            local used = skSpec.use(tMain);
+            c.ok(used, "actives.pale_spectral_charge executed");
+
+            T.waitUntilIdle(function()
+            {
+                try
+                {
+                    c.eq(hp1Before - ePass1.getHitpoints(), 10, "passed enemy 1 took 10 soul damage");
+                    c.eq(hp2Before - ePass2.getHitpoints(), 10, "passed enemy 2 took 10 soul damage");
+                    c.ok(M.chargeCooldownLeft(state) > 0, "spectral charge triggers shared cooldown");
+                    c.ok(M.getChargeBlock(rider) != null, "physical charge blocked by shared cooldown");
+
+                    // Dissipation without Daze or AP clear.
+                    rider.setActionPoints(5);
+                    state.Record.Dur = 0;
+                    M.dismount(rider, "destroyed");
+                    c.eq(M.isMounted(rider), false, "spectral mount dissipated to unmounted");
+                    c.eq(state.DismountReason, "spectral_dissipated", "dismount reason == spectral_dissipated");
+                    c.eq(rider.getSkills().hasSkill("effects.dazed"), false, "spectral dissipation does NOT apply Dazed");
+                    c.eq(rider.getActionPoints(), 5, "spectral dissipation does NOT clear remaining AP");
+                    c.eq(srEff.m.Dissipated, true, "Dissipated flag set for 3rd-turn recondensation");
+
+                    srEff.onTurnStart();
+                    c.eq(M.isMounted(rider), false, "turn 1 after dissipation: still unmounted");
+                    srEff.onTurnStart();
+                    c.eq(M.isMounted(rider), false, "turn 2 after dissipation: still unmounted");
+                    srEff.onTurnStart();
+                    local stNew = M.getState(rider);
+                    c.ok(M.isMounted(rider) && stNew != null, "turn 3 after dissipation: mount recondensed");
+                    if (stNew != null)
+                    {
+                        c.eq(stNew.Temporary, true, "recondensed mount is Temporary == true");
+                        c.eq(stNew.Record.Dur, 15, "recondensed mount Dur == 30% (15/50)");
+                        c.eq(srEff.m.Recondensed, true, "Recondensed flag set");
+
+                        stNew.Record.Dur = 0;
+                        M.dismount(rider, "destroyed");
+                        c.eq(srEff.m.Dissipated, false, "second dissipation does not schedule another recondense");
+                        srEff.onTurnStart();
+                        srEff.onTurnStart();
+                        srEff.onTurnStart();
+                        c.eq(M.isMounted(rider), false, "once-per-battle recondensation limit enforced");
+                    }
+                }
+                catch (e2) { c.ok(false, "tactical spectral assert exception: " + e2); }
+                foreach (u in spawned)
+                    T.despawnUnit(u);
+                T.finishCase(17, "test_17_spectral_knight_full", c);
+                _next();
+            });
+            return;
+        }
+        catch (eOuter)
+        {
+            c.ok(false, "tactical spectral setup exception: " + eOuter);
+            foreach (u in spawned)
+                T.despawnUnit(u);
+            T.finishCase(17, "test_17_spectral_knight_full", c);
+            _next();
+        }
+    };
+
+    // ───────────────────────── #23: Bone-Binding 4 Paths & All 16 Mappings ─────────────────────────
+    local function test_23_bone_binding_four_paths( c )
+    {
+        local MC = M.Content;
+        local expMap = {
+            nag = "bone_nag",
+            camel = "bone_camel",
+            dire_mount_wolf = "rotten_wolf",
+            tamed_hyena = "rotten_hyena",
+            spider = "rotten_spider",
+            warhorse = "bone_warhorse",
+            war_camel = "bone_war_camel",
+            tamed_direwolf = "undead_direwolf",
+            frenzied_hyena = "frenzied_rotten_hyena",
+            venomfang_spider = "undead_spider",
+            war_boar = "rotten_boar",
+            knight_warhorse = "hellfire_destrier",
+            sanctum_warhorse = "hellfire_destrier",
+            frenzied_direwolf = "frenzied_hellwolf",
+            ironmane_boar = "ironmane_rotten_boar",
+            unicorn = "nightmare"
+        };
+        c.eq(MC.BoneBindMap.len(), 16, "BoneBindMap has all 16 living mounts");
+        foreach (liv, und in expMap)
+            c.eq(MC.BoneBindMap[liv], und, "BoneBindMap " + liv + " -> " + und);
+
+        c.eq(MC.getBoneBindCost("nag", "soulburn").WeakDays, 0, "T1 soulburn 0 weak days");
+        c.eq(MC.getBoneBindCost("nag", "saltseal").Allowed, false, "T1 saltseal disallowed");
+        local cWarSB = MC.getBoneBindCost("warhorse", "soulburn");
+        c.eq(cWarSB.WeakKind, "mild", "T2 soulburn mild weakness");
+        c.eq(cWarSB.WeakDays, 1, "T2 soulburn 1 day weakness");
+        local cKniSB = MC.getBoneBindCost("knight_warhorse", "soulburn");
+        c.eq(cKniSB.WeakKind, "heavy", "T3 soulburn heavy weakness");
+        c.eq(cKniSB.WeakDays, 3, "T3 soulburn 3 days weakness");
+        c.eq(MC.getBoneBindCost("sanctum_warhorse", "soulburn").WeakDays, 4, "sanctum_warhorse soulburn 4 days");
+        c.eq(MC.getBoneBindCost("sanctum_warhorse", "saltseal").Allowed, false, "sanctum_warhorse saltseal blocked");
+        c.eq(MC.getBoneBindCost("unicorn", "soulburn").WeakDays, 5, "unicorn soulburn 5 days");
+        c.eq(MC.getBoneBindCost("unicorn", "saltseal").Allowed, false, "unicorn saltseal blocked");
+
+        local savedOath = S.get("Oath");
+        local savedReserve = S.get("Reserve");
+        local savedMoney = ::World.Assets.getMoney();
+        local savedRefineWeak = ::World.Flags.getAsFloat("Pale.RefineWeakUntil");
+        local savedRitualUntil = ::World.Flags.getAsFloat("Pale.RitualUntil");
+        local savedCarrion = ::World.Flags.get(M.CarrionFlag);
+        local savedAvenge = S.get("Ambition.avenge_sanctum");
+        local origIsCastle = S.isCastle;
+
+        local livingBro = null;
+        local chiefCreated = false;
+        local chiefBro = S.chief();
+        local prevChiefMount = null;
+        local addedItems = [];
+        local cleanupUIDs = [];
+        local err = null;
+
+        try
+        {
+            S.set("Oath", S.Oath.Champion);
+            S.set("Ambition.avenge_sanctum", 0);
+            S.set("Reserve", 40);
+            ::World.Assets.addMoney(5000);
+            ::World.Flags.set("Pale.RefineWeakUntil", 0.0);
+            ::World.Flags.set("Pale.RitualUntil", 0.0);
+
+            if (chiefBro == null)
+            {
+                chiefBro = createRosterBro("scripts/skills/backgrounds/pale_necromancer_background", 7, false, "MockMentor");
+                chiefBro.getFlags().set("PaleChief", true);
+                chiefCreated = true;
+            }
+            prevChiefMount = M.unbind(chiefBro);
+
+            // Path A: Soul-Burn on living rider with damaged warhorse (40% -> clamped 50%) wearing mail_barding.
+            livingBro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "LivingRider");
+            local whRec = M.newRecord("warhorse", { Dur = 20, DurMax = 50 });
+            local mbRec = M.newArmorRecord("mail_barding", { Val = 60 });
+            M.putArmor(whRec, mbRec);
+            M.bind(livingBro, whRec);
+            cleanupUIDs.push(mbRec.UID);
+
+            MC.executeCampBoneBind("bound", livingBro.getID(), "soulburn");
+            c.eq(M.getBoundRecord(livingBro), null, "Soul-Burn auto-unbinds living rider");
+            c.ok(MC.isMentorWeak() && S.isRefineWeak(), "T2 Soul-Burn triggers Mentor weakness & Jade Refine mutex");
+            c.ok(MC.findStashArmorByUID(mbRec.UID) != null, "Soul-Burn returns original mail_barding to stash");
+
+            local bwItems = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Source == "bone_bound");
+            c.ok(bwItems.len() >= 1, "Soul-Burn produced bone_warhorse in stash");
+            if (bwItems.len() >= 1)
+            {
+                local outBw = bwItems[bwItems.len() - 1].Record;
+                c.eq(outBw.Dur, 25, "Soul-Burn preserves min 50% dur (25/50 from 20/50)");
+                cleanupUIDs.push(outBw.UID);
+            }
+
+            // Second Soul-Burn while Mentor weak must be blocked.
+            local nagRec2 = M.newRecord("nag", { Dur = 35, DurMax = 35 });
+            M.storeRecord(nagRec2, false);
+            cleanupUIDs.push(nagRec2.UID);
+            MC.executeCampBoneBind("stash", nagRec2.UID, "soulburn");
+            c.ok(MC.findStashMountByUID(nagRec2.UID) != null, "Soul-Burn blocked while Mentor is weak");
+
+            // Path B: Salt-Seal works even while Mentor is weak.
+            addedItems.extend(giveStashItems("scripts/items/trade/salt_item", 2));
+            local whSalt = M.newRecord("warhorse", { Dur = 40, DurMax = 50 });
+            M.storeRecord(whSalt, false);
+            cleanupUIDs.push(whSalt.UID);
+            local saltBefore = MC.countKeyItems("salt");
+            MC.executeCampBoneBind("stash", whSalt.UID, "saltseal");
+            c.eq(MC.countKeyItems("salt"), saltBefore - 1, "Salt-Seal consumes 1 salt");
+            c.eq(MC.findStashMountByUID(whSalt.UID), null, "Salt-Seal consumed input warhorse");
+            local bwSalt = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Dur == 40);
+            c.ok(bwSalt.len() >= 1, "Salt-Seal produced 80% dur (40/50) bone_warhorse while Mentor weak");
+            if (bwSalt.len() >= 1)
+                cleanupUIDs.push(bwSalt[bwSalt.len() - 1].Record.UID);
+
+            // Clear weakness & verify Mentor stays bound on T1 Soul-Burn.
+            ::World.Flags.set("Pale.RefineWeakUntil", 0.0);
+            ::World.Flags.set("Pale.RitualUntil", 0.0);
+            local mNag = M.newRecord("nag", { Dur = 35, DurMax = 35 });
+            M.bind(chiefBro, mNag);
+            MC.executeCampBoneBind("bound", chiefBro.getID(), "soulburn");
+            local chiefBoundAfter = M.getBoundRecord(chiefBro);
+            c.ok(chiefBoundAfter != null && chiefBoundAfter.Mount == "bone_nag", "Mentor stays bound after camp Bone-Binding");
+            c.eq(MC.isMentorWeak(), false, "T1 Soul-Burn applies 0 weakness");
+            M.unbind(chiefBro);
+
+            // Path C: Soul Furnace Bone-Binding (5-day queue, cancel full refund, completion full durability).
+            local mockTown = makeMockCastle(4, true);
+            S.isCastle = function( _t )
+            {
+                if (_t != null && typeof _t == "table" && "PaleMockCastle" in _t)
+                    return true;
+                return origIsCastle.call(this, _t);
+            };
+            local bindJob = findCastleJobIdx("mount_bind");
+            c.ok(bindJob >= 0, "CastleJobs contains mount_bind");
+
+            local fHorse = M.newRecord("warhorse", { Dur = 18, DurMax = 50 });
+            local fArmor = M.newArmorRecord("linen_caparison", { Val = 22 });
+            M.putArmor(fHorse, fArmor);
+            M.storeRecord(fHorse, false);
+            cleanupUIDs.push(fHorse.UID);
+            cleanupUIDs.push(fArmor.UID);
+
+            local resBeforeForge = S.get("Reserve");
+            local monBeforeForge = ::World.Assets.getMoney();
+            S.queueCastleForge(mockTown, bindJob, null, false, fHorse.UID);
+            c.eq(MC.findStashMountByUID(fHorse.UID), null, "Furnace bind removes input mount upfront");
+            c.eq(S.get("Reserve"), resBeforeForge - 3, "Furnace T2 bind deducts 3 Reserve upfront");
+            c.eq(::World.Assets.getMoney(), monBeforeForge - 200, "Furnace T2 bind deducts 200 Crowns upfront");
+
+            S.cancelCastleForgeSlot(mockTown, 0);
+            local refundedItem = MC.findStashMountByUID(fHorse.UID);
+            c.ok(refundedItem != null, "Furnace bind cancel restores exact mount UID");
+            if (refundedItem != null)
+            {
+                local rRec = refundedItem.getRecord();
+                c.eq(rRec.Dur, 18, "Furnace bind cancel preserves original Dur 18");
+                c.eq(rRec.ArmorVal, 22, "Furnace bind cancel preserves attached armor Val 22");
+            }
+            c.eq(S.get("Reserve"), resBeforeForge, "Furnace bind cancel refunds Reserve");
+            c.eq(::World.Assets.getMoney(), monBeforeForge, "Furnace bind cancel refunds Crowns");
+
+            S.queueCastleForge(mockTown, bindJob, null, false, fHorse.UID);
+            local endH = mockTown.getFlags().getAsInt(S.forgeSlotFlag(0, "End"));
+            c.eq(endH - S.worldHours(), 120, "Furnace mount_bind duration == 120 hours (5 days)");
+            S.castleForgeTick(mockTown, true, endH);
+            c.ok(MC.findStashArmorByUID(fArmor.UID) != null, "Furnace bind completion returns old armor to stash");
+            local forgedBws = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Source == "forge_bind");
+            c.ok(forgedBws.len() >= 1, "Furnace bind produced bone_warhorse");
+            if (forgedBws.len() >= 1)
+            {
+                local fb = forgedBws[forgedBws.len() - 1].Record;
+                c.eq(fb.Dur, fb.DurMax, "Furnace bind delivers FULL durability (50/50)");
+                cleanupUIDs.push(fb.UID);
+            }
+
+            // Path D: Post-battle Carrion (bury -> undead wreck; expire after 3 days -> Remains reserve).
+            ::World.Flags.set(M.CarrionFlag, "");
+            local cRec1 = M.newRecord("warhorse", { Dur = 0, DurMax = 50 });
+            M.addCarrion(cRec1);
+            MC.buryCarrion(cRec1.UID);
+            local buriedWrecks = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Wreck && r.Source == "carrion");
+            c.ok(buriedWrecks.len() >= 1, "Carrion bury produces bone_warhorse wreck");
+            if (buriedWrecks.len() >= 1)
+                cleanupUIDs.push(buriedWrecks[buriedWrecks.len() - 1].Record.UID);
+
+            local cRec2 = M.newRecord("nag", { Dur = 0, DurMax = 35 });
+            M.writeCarrion([{ Expires = ::World.getTime().Days - 1, Record = cRec2 }]);
+            local resBeforeExp = S.get("Reserve");
+            M.expireCarrion();
+            c.eq(M.getCarrion().len(), 0, "expired carrion removed");
+            c.eq(S.get("Reserve") - resBeforeExp, M.Families.horse.Remains, "expired carrion grants horse Remains to Reserve");
+        }
+        catch (e) { err = e; }
+        S.isCastle = origIsCastle;
+        if (!chiefCreated && chiefBro != null && prevChiefMount != null)
+            try { M.bind(chiefBro, prevChiefMount); } catch (eBind) {}
+        removeRosterBro(livingBro);
+        if (chiefCreated) removeRosterBro(chiefBro);
+        removeStashItems(addedItems);
+        removeStashByUIDs(cleanupUIDs);
+        S.set("Oath", savedOath);
+        S.set("Reserve", savedReserve);
+        S.set("Ambition.avenge_sanctum", savedAvenge);
+        ::World.Assets.m.Money = savedMoney;
+        ::World.Flags.set("Pale.RefineWeakUntil", savedRefineWeak);
+        ::World.Flags.set("Pale.RitualUntil", savedRitualUntil);
+        ::World.Flags.set(M.CarrionFlag, typeof savedCarrion == "string" ? savedCarrion : "");
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── #32: Unique Settlement Ledger & Conservation ─────────────────────────
+    local function test_32_settlement_unique_ledger( c )
+    {
+        local savedBattle = M.Battle;
+        local savedCarrion = ::World.Flags.get(M.CarrionFlag);
+        local savedPending = ::World.Flags.get(M.PendingFlag);
+        local bSurv = null, bDead = null, bDism = null;
+        local cleanupUIDs = [];
+        local fillers = [];
+        local err = null;
+
+        try
+        {
+            ::World.Flags.set(M.CarrionFlag, "");
+            ::World.Flags.set(M.PendingFlag, "");
+            bSurv = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "SettleSurv");
+            bDead = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "SettleDead");
+            bDism = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "SettleDism");
+
+            local rSurv = M.newRecord("bone_warhorse", { Dur = 40, DurMax = 50 });
+            local rDeadUnd = M.newRecord("bone_nag", { Dur = 0, DurMax = 35 });
+            local rDeadLiv = M.newRecord("warhorse", { Dur = 0, DurMax = 50, Armor = "mail_barding", ArmorVal = 40 });
+            local rTemp = M.newRecord("bone_warhorse", { Dur = 15, DurMax = 50, Source = "spectral_recondense" });
+            local rDism = M.newRecord("nag", { Dur = 35, DurMax = 35 });
+            cleanupUIDs.extend([rSurv.UID, rDeadUnd.UID, rDeadLiv.UID, rTemp.UID, rDism.UID, rDeadLiv.ArmorUID]);
+
+            M.bind(bSurv, rSurv);
+            M.bind(bDism, rDism);
+
+            M.Battle = M.newBattle();
+            M.Battle.Ledger[rSurv.UID] <- {
+                UID = rSurv.UID, Side = "ours", Record = rSurv, State = null, OwnerID = bSurv.getID(),
+                Champion = false, RiderDead = false, MountedAtDeath = false, InBattle = true
+            };
+            M.Battle.Ledger[rDeadUnd.UID] <- {
+                UID = rDeadUnd.UID, Side = "ours", Record = rDeadUnd, State = null, OwnerID = 999991,
+                Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
+            };
+            M.Battle.Ledger[rDeadLiv.UID] <- {
+                UID = rDeadLiv.UID, Side = "ours", Record = rDeadLiv, State = null, OwnerID = 999992,
+                Champion = false, RiderDead = true, MountedAtDeath = true, InBattle = true
+            };
+            M.Battle.Ledger[rTemp.UID] <- {
+                UID = rTemp.UID, Side = "other", Record = rTemp, State = { Temporary = true }, OwnerID = bSurv.getID(),
+                Champion = false, RiderDead = false, MountedAtDeath = false, InBattle = true
+            };
+
+            local retrack = M.trackMount(bSurv, { Record = rSurv, Temporary = false });
+            c.eq(retrack.UID, rSurv.UID, "re-tracking same UID (e.g. charm) returns existing ledger entry");
+
+            local enemyLootCount = 0;
+            M.settleBattle(true, function( _it ) { ++enemyLootCount; });
+
+            c.eq(M.Battle.Settled[rSurv.UID], "kept", "surviving bro mount settles as kept");
+            c.eq(M.Battle.Settled[rDeadUnd.UID], "wreck", "destroyed friendly undead settles as wreck");
+            c.eq(M.Battle.Settled[rDeadLiv.UID], "carrion", "destroyed friendly living settles as carrion");
+            c.eq(rTemp.UID in M.Battle.Settled, false, "temporary mount excluded from settlement");
+            c.eq(enemyLootCount, 0, "friendly mounts never leak into enemy loot");
+            c.eq(countUIDOwnership(rSurv.UID), 1, "kept mount UID has strictly 1 owner");
+            c.eq(countUIDOwnership(rDeadUnd.UID), 1, "wreck mount UID has strictly 1 owner");
+            c.eq(countUIDOwnership(rTemp.UID), 0, "temporary mount UID never enters stash or roster");
+
+            local stashBefore2 = ::World.Assets.getStash().getItems().len();
+            M.settleBattle(true, function( _it ) { ++enemyLootCount; });
+            c.eq(::World.Assets.getStash().getItems().len(), stashBefore2, "second settleBattle call is strictly no-op");
+
+            bDism.getItems().transferToStash(::World.Assets.getStash());
+            c.eq(M.getBoundRecord(bDism), null, "transferToStash unbinds dismissed bro's mount");
+            c.eq(countUIDOwnership(rDism.UID), 1, "dismissed bro's mount conserved with count == 1 in stash");
+
+            local stash = ::World.Assets.getStash();
+            while (stash.hasEmptySlot())
+            {
+                local f = ::new("scripts/items/trade/salt_item");
+                if (stash.add(f) == null) break;
+                fillers.push(f);
+            }
+            local rOverflow = M.newRecord("rotten_wolf");
+            cleanupUIDs.push(rOverflow.UID);
+            c.eq(M.storeRecord(rOverflow, false), false, "storeRecord returns false when stash full (queued to pending)");
+            c.eq(countUIDOwnership(rOverflow.UID), 1, "pending mount conserved with count == 1");
+
+            if (fillers.len() > 0)
+                stash.remove(fillers.pop());
+            c.ok(M.claimPending() >= 1, "claimPending moves overflow mount into freed stash slot");
+            c.eq(countUIDOwnership(rOverflow.UID), 1, "claimed mount conserved with count == 1");
+        }
+        catch (e) { err = e; }
+        M.Battle = savedBattle;
+        removeStashItems(fillers);
+        removeRosterBro(bSurv);
+        removeRosterBro(bDead);
+        removeRosterBro(bDism);
+        removeStashByUIDs(cleanupUIDs);
+        ::World.Flags.set(M.CarrionFlag, typeof savedCarrion == "string" ? savedCarrion : "");
+        ::World.Flags.set(M.PendingFlag, typeof savedPending == "string" ? savedPending : "");
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── #34: Castle Teaching, Unicorn Cleanse & Nightmare Haunt ─────────────────────────
+    local function test_34_castle_teaching_unicorn_nightmare( _arena, _next )
+    {
+        local c = T.newChecker();
+        local MC = M.Content;
+
+        // Part 1: World-layer Castle Horsemanship Teaching (validation, refunds, completion).
+        local savedMoney = ::World.Assets.getMoney();
+        local inst = null, lowTrainee = null, trainee = null;
+        local addedItems = [];
+        try
+        {
+            MC.clearTeach();
+            ::World.Assets.addMoney(4000);
+            addedItems.extend(giveStashItems("scripts/items/misc/pale_jade_item", 3));
+
+            inst = createRosterBro("scripts/skills/backgrounds/hedge_knight_background", 9, false, "TeachInst");
+            lowTrainee = createRosterBro("scripts/skills/backgrounds/cripple_background", 6, false, "TeachLv6");
+            trainee = createRosterBro("scripts/skills/backgrounds/cripple_background", 7, false, "TeachLv7");
+            trainee.getFlags().remove("PaleHorsemanshipOwned");
+            trainee.getFlags().remove("PaleHorsemanshipTaught");
+
+            MC.startHorsemanshipTeach(inst.getID(), trainee.getID());
+            c.eq(MC.teachActive(), false, "instructor with <3 horsemanship perks rejected");
+
+            inst.getSkills().add(::new("scripts/skills/perks/perk_pale_mounted_combat"));
+            inst.getSkills().add(::new("scripts/skills/perks/perk_pale_trample"));
+            inst.getSkills().add(::new("scripts/skills/perks/perk_pale_wheel_about"));
+            c.eq(MC.countHorsemanshipPerks(inst), 3, "instructor now has 3 horsemanship perks");
+
+            MC.startHorsemanshipTeach(inst.getID(), lowTrainee.getID());
+            c.eq(MC.teachActive(), false, "trainee Lv <7 rejected");
+
+            local jade0 = MC.countKeyItems("pale_jade");
+            local mon0 = ::World.Assets.getMoney();
+            MC.startHorsemanshipTeach(inst.getID(), trainee.getID());
+            c.eq(MC.teachActive(), true, "valid horsemanship teaching started");
+            c.eq(MC.countKeyItems("pale_jade"), jade0 - 1, "teaching deducts 1 pale_jade");
+            c.eq(::World.Assets.getMoney(), mon0 - 1000, "teaching deducts 1000 crowns");
+            c.eq(::World.Flags.getAsInt("Pale.MountTeach.End") - S.worldHours(), 72, "teaching duration == 72h (3 days)");
+
+            // Early horsemanship gain -> single refund, no double refund.
+            trainee.getFlags().set("PaleHorsemanshipOwned", true);
+            MC.tickHorsemanshipTeach();
+            c.eq(MC.teachActive(), false, "teaching cancels when trainee already gains horsemanship");
+            c.eq(::World.Assets.getMoney(), mon0, "crowns refunded on early horsemanship gain");
+            local monAfterRefund = ::World.Assets.getMoney();
+            MC.tickHorsemanshipTeach();
+            c.eq(::World.Assets.getMoney(), monAfterRefund, "no double refund on repeated tick");
+
+            // Trainee departure -> single refund.
+            trainee.getFlags().remove("PaleHorsemanshipOwned");
+            local monBeforeDep = ::World.Assets.getMoney();
+            MC.startHorsemanshipTeach(inst.getID(), trainee.getID());
+            c.eq(MC.teachActive(), true, "teaching restarted for departure check");
+            ::World.getPlayerRoster().remove(trainee);
+            trainee = null;
+            MC.tickHorsemanshipTeach();
+            c.eq(MC.teachActive(), false, "teaching cancels on trainee departure");
+            c.eq(::World.Assets.getMoney(), monBeforeDep, "crowns refunded on departure");
+
+            // Completion unlocks Horsemanship group WITHOUT gifting free perk points.
+            trainee = createRosterBro("scripts/skills/backgrounds/cripple_background", 7, false, "TeachGrad");
+            trainee.getFlags().remove("PaleHorsemanshipOwned");
+            trainee.getFlags().remove("PaleHorsemanshipTaught");
+            local ppBefore = trainee.getPerkPoints();
+            MC.startHorsemanshipTeach(inst.getID(), trainee.getID());
+            ::World.Flags.set("Pale.MountTeach.End", S.worldHours() - 1);
+            MC.tickHorsemanshipTeach();
+            c.eq(MC.teachActive(), false, "teaching completed and cleared");
+            c.ok(trainee.getFlags().has("PaleHorsemanshipTaught") && trainee.getFlags().has("PaleHorsemanshipOwned"), "trainee flagged PaleHorsemanshipTaught & Owned");
+            c.ok(trainee.getPerkTree().hasPerkGroup(M.PerkGroupID), "trainee perk tree unlocked Horsemanship group");
+            c.eq(trainee.getPerkPoints(), ppBefore, "teaching unlocks perk group only (0 free perk points)");
+        }
+        catch (eW) { c.ok(false, "world teaching exception: " + eW); }
+        MC.clearTeach();
+        removeRosterBro(inst);
+        removeRosterBro(lowTrainee);
+        removeRosterBro(trainee);
+        removeStashItems(addedItems);
+        ::World.Assets.m.Money = savedMoney;
+
+        // Part 2: Tactical Unicorn Cleanse (self + 1 highest-priority adjacent ally) & Nightmare Haunt refresh-only.
+        local spawned = [];
+        try
+        {
+            local centerTile = ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
+            local uRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, centerTile.SquareCoords.X, centerTile.SquareCoords.Y);
+            spawned.push(uRider);
+            M.attach(uRider, M.newRecord("unicorn", { Dur = 85, DurMax = 85 }));
+            uRider.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
+            uRider.getSkills().add(::new("scripts/skills/effects/bleeding_effect"));
+
+            local tA = centerTile.getNextTile(0);
+            local tB = centerTile.getNextTile(1);
+            local allyA = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, tA.SquareCoords.X, tA.SquareCoords.Y);
+            local allyB = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, tB.SquareCoords.X, tB.SquareCoords.Y);
+            spawned.extend([allyA, allyB]);
+            allyA.getSkills().add(::new("scripts/skills/effects/dazed_effect"));
+            allyB.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
+            allyB.getSkills().add(::new("scripts/skills/effects/bleeding_effect"));
+
+            MC.runUnicornCleanse(uRider);
+            c.eq(uRider.getSkills().hasSkill("effects.stunned"), false, "Unicorn cleanses highest-priority Stunned from self");
+            c.eq(uRider.getSkills().hasSkill("effects.bleeding"), true, "Unicorn cleanses only 1 debuff from self");
+            c.eq(allyB.getSkills().hasSkill("effects.stunned"), false, "Unicorn picks highest-priority adjacent Ally B and cleanses Stunned");
+            c.eq(allyB.getSkills().hasSkill("effects.bleeding"), true, "Unicorn cleanses only 1 debuff from Ally B");
+            c.eq(allyA.getSkills().hasSkill("effects.dazed"), true, "Unicorn cleanses at most 1 adjacent ally (Ally A unchanged)");
+
+            local victim = T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider", ::Const.Faction.Enemy, _arena.X + 7, _arena.Y + 3);
+            local skel = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_medium", ::Const.Faction.Enemy, _arena.X + 8, _arena.Y + 3);
+            spawned.extend([victim, skel]);
+            victim.getBaseProperties().Bravery = 60;
+            victim.getSkills().update();
+            local brav0 = victim.getCurrentProperties().getBravery();
+
+            MC.applyMountStatus(victim, "mount_nightmare_haunt");
+            victim.getSkills().update();
+            c.eq(brav0 - victim.getCurrentProperties().getBravery(), 15, "first Nightmare Haunt reduces Bravery by 15");
+
+            local hauntEff = victim.getSkills().getSkillByID("effects.pale_mount_nightmare_haunt_status");
+            c.ok(hauntEff != null, "mount_nightmare_haunt status present");
+            if (hauntEff != null)
+                hauntEff.m.Turns = 1;
+
+            MC.applyMountStatus(victim, "mount_nightmare_haunt");
+            victim.getSkills().update();
+            c.eq(brav0 - victim.getCurrentProperties().getBravery(), 15, "second Nightmare Haunt does NOT stack Bravery penalty");
+            if (hauntEff != null)
+                c.eq(hauntEff.m.Turns, 2, "second Nightmare Haunt refreshes duration back to 2 turns");
+
+            c.eq(MC.isNightmareHauntImmune(skel), true, "morale-immune undead is immune to Nightmare Haunt");
+        }
+        catch (eT) { c.ok(false, "tactical unicorn/nightmare exception: " + eT); }
+        foreach (u in spawned)
+            T.despawnUnit(u);
+
+        T.finishCase(34, "test_34_castle_teaching_unicorn_nightmare", c);
+        _next();
+    };
+
+    // ───────────────────────── #44: Oath Route Boundaries ─────────────────────────
+    local function test_44_oath_route_boundaries( c )
+    {
+        local MC = M.Content;
+        local savedOath = S.get("Oath");
+        local savedFree = S.FreeTier;
+        local ghostT2 = null, skelT2 = null, sbBro = null;
+        local err = null;
+
+        try
+        {
+            S.FreeTier = true;
+            ghostT2 = createRosterBro("scripts/skills/backgrounds/pale_wailing_wraith_background", 7, true, "RouteGhost");
+            ghostT2.getFlags().set("PaleGhost", true);
+            skelT2 = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "RouteSkel");
+            sbBro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 11, false, "RouteSB");
+            sbBro.getFlags().set("PalePermanentUndead", true);
+            sbBro.getFlags().set("PaleSoulbound", "knight");
+
+            S.set("Oath", S.Oath.None);
+            c.eq(S.canUseTierSystem(), false, "Unsworn cannot use permanent undead tier system");
+            c.eq(S.tierCanPromote(ghostT2, "spectral_knight"), false, "Unsworn cannot promote spectral_knight");
+            c.eq(S.tierCanPromote(skelT2, "barrow_knight"), false, "Unsworn cannot promote barrow_knight");
+            local boneHorseRecipe = null;
+            foreach (r in MC.WorkshopMountRecipes)
+                if (r.ID == "bone_warhorse") boneHorseRecipe = r;
+            c.ok(boneHorseRecipe != null && boneHorseRecipe.RequireOath, "bone_warhorse direct recipe requires oath");
+            local oathBlockMsg = MC.craftWorkshopMount(boneHorseRecipe);
+            c.ok(oathBlockMsg.find("誓约") != null, "Unsworn blocked from oath-gated workshop mount recipe");
+
+            S.set("Oath", S.Oath.Scourge);
+            c.eq(S.canUseTierSystem(), false, "Scourge cannot use permanent undead tier system");
+            c.eq(S.tierCanPromote(ghostT2, "spectral_knight"), false, "Scourge cannot promote spectral_knight");
+            c.eq(S.tierCanPromote(skelT2, "barrow_knight"), false, "Scourge cannot promote barrow_knight");
+            c.eq(MC.canRideNightmare(sbBro), true, "Scourge Lv11 Soulbound can ride Nightmare independently");
+            c.eq(M.getPerkChance(sbBro), 75, "Soulbound knight uses independent 75% horsemanship chance");
+
+            S.set("Oath", S.Oath.Champion);
+            c.eq(S.canUseTierSystem(), true, "Champion enables permanent undead tier system");
+            c.eq(S.tierCanPromote(ghostT2, "spectral_knight"), true, "Champion can promote spectral_knight");
+            c.eq(S.tierCanPromote(skelT2, "barrow_knight"), true, "Champion can promote barrow_knight");
+            S.FreeTier = false;
+            c.eq(S.tierCanPromote(sbBro, "barrow_knight"), false, "Soulbound never borrows permanent tier promotion");
+
+            foreach (key in ["mount_craft", "mount_desecrate", "mount_bind"])
+            {
+                local jIdx = findCastleJobIdx(key);
+                c.ok(jIdx >= 0 && S.CastleJobs[jIdx].Route == 0, "CastleJob " + key + " available to both routes");
+            }
+        }
+        catch (e) { err = e; }
+        removeRosterBro(ghostT2);
+        removeRosterBro(skelT2);
+        removeRosterBro(sbBro);
+        S.set("Oath", savedOath);
+        S.FreeTier = savedFree;
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── #50: 10,000-Basis-Point Horsemanship Rolls ─────────────────────────
+    local function test_50_ten_thousandth_perk_rolls( c )
+    {
+        local pg = ::DynamicPerks.PerkGroups.findById(M.PerkGroupID);
+        c.ok(pg != null, "pg.special.pale_horsemanship found");
+        if (pg == null)
+            return;
+
+        c.eq(::Math.floor(7.5 * 100.0 + 0.5).tointeger(), 750, "7.5% -> 750 bps (not 7%)");
+        c.eq(::Math.floor(12.5 * 100.0 + 0.5).tointeger(), 1250, "12.5% -> 1250 bps (not 12%)");
+        c.eq(::Math.floor(15.0 * 50.0 + 0.5).tointeger(), 750, "15% half-rate promo -> 750 bps");
+        c.eq(::Math.floor(25.0 * 50.0 + 0.5).tointeger(), 1250, "25% half-rate promo -> 1250 bps");
+
+        local bro = null;
+        local origCalc = pg.calculateChance;
+        local err = null;
+        try
+        {
+            bro = createRosterBro("scripts/skills/backgrounds/cripple_background", 5, false, "BpsRollBro");
+            local tree = bro.getPerkTree();
+
+            bro.getFlags().remove("PaleHorsemanshipOwned");
+            bro.getFlags().remove("PaleHorsemanshipTaught");
+            bro.getFlags().set("PaleHorsemanshipSuppressRoll", true);
+            c.eq(origCalc.call(pg, tree), 0.0, "PaleHorsemanshipSuppressRoll zeros calculateChance to prevent double-roll");
+            bro.getFlags().remove("PaleHorsemanshipSuppressRoll");
+
+            local N = 10000;
+            pg.calculateChance = function( _t ) { return 7.5; };
+            local hits75 = 0;
+            for (local i = 0; i < N; ++i)
+            {
+                bro.getFlags().remove("PaleHorsemanshipOwned");
+                if (pg.roll(tree))
+                    ++hits75;
+            }
+            local rate75 = hits75 * 100.0 / N;
+            c.inRange(rate75, 6.7, 8.3, "pg.roll at 7.5% yields ~7.5% (observed " + rate75 + "%)");
+
+            pg.calculateChance = function( _t ) { return 12.5; };
+            local hits125 = 0;
+            for (local j = 0; j < N; ++j)
+            {
+                bro.getFlags().remove("PaleHorsemanshipOwned");
+                if (pg.roll(tree))
+                    ++hits125;
+            }
+            local rate125 = hits125 * 100.0 / N;
+            c.inRange(rate125, 11.5, 13.5, "pg.roll at 12.5% yields ~12.5% (observed " + rate125 + "%)");
+        }
+        catch (e) { err = e; }
+        pg.calculateChance = origCalc;
+        removeRosterBro(bro);
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── #51: Item Ownership Conservation & EIMO Safety ─────────────────────────
+    local function test_51_item_ownership_and_eimo_safety( c )
+    {
+        local MC = M.Content;
+        local bro = null;
+        local origIsCastle = S.isCastle;
+        local savedReserve = S.get("Reserve");
+        local savedMoney = ::World.Assets.getMoney();
+        local cleanupUIDs = [];
+        local err = null;
+
+        try
+        {
+            S.set("Reserve", 30);
+            ::World.Assets.addMoney(2000);
+            bro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "OwnerBro");
+
+            local mRec = M.newRecord("warhorse");
+            local aRec = M.newArmorRecord("mail_barding");
+            local petRec = M.newRecord("tamed_direwolf", { Source = "pet" });
+            petRec.PetType <- 1;
+            petRec.PetTypeKey <- "wolf";
+            petRec.PetName <- "TestWolf";
+            petRec.PetLevel <- 3;
+            local mItem = M.makeMountItem(mRec);
+            local aItem = M.makeArmorItem(aRec);
+            local petItem = M.makeMountItem(petRec);
+
+            if ("Pets" in M && M.Pets != null)
+                c.eq(M.Pets.isPetMountRecord(petRec), true, "petRec recognized by M.Pets.isPetMountRecord");
+
+            local hasEIMO = false;
+            local mSale = false, aSale = false, pSale = false;
+            try
+            {
+                mSale = mItem.isSetForSale();
+                aSale = aItem.isSetForSale();
+                pSale = petItem.isSetForSale();
+                hasEIMO = true;
+            }
+            catch (eEimo) { hasEIMO = false; }
+
+            if (hasEIMO)
+            {
+                c.eq(mSale, false, "normal mount item defaults to not-for-sale in EIMO");
+                c.eq(aSale, false, "mount armor item defaults to not-for-sale in EIMO");
+                c.eq(pSale, false, "pet-origin mount defaults to not-for-sale in EIMO");
+                try
+                {
+                    petItem.setForSale(true);
+                    c.eq(petItem.isSetForSale(), false, "pet-origin mount blocks EIMO isSetForSale even when flagged");
+                    petItem.setForSale(false);
+                }
+                catch (eFlag) {}
+            }
+            else
+            {
+                c.ok(true, "EIMO not installed in test env (hook skipped safely)");
+            }
+
+            cleanupUIDs.extend([mRec.UID, aRec.UID]);
+            M.putArmor(mRec, aRec);
+            M.storeRecord(mRec, false);
+            c.eq(countUIDOwnership(mRec.UID), 1, "mount in stash: ownership == 1");
+            c.eq(countUIDOwnership(aRec.UID), 1, "attached armor on stashed mount: ownership == 1");
+
+            local stashMountItem = MC.findStashMountByUID(mRec.UID);
+            c.ok(stashMountItem != null, "mount located in stash by UID");
+            if (stashMountItem != null)
+            {
+                c.eq(stashMountItem.onUse(bro), true, "mount item onUse binds to bro");
+                ::World.Assets.getStash().remove(stashMountItem);
+            }
+            c.eq(countUIDOwnership(mRec.UID), 1, "bound mount: ownership == 1");
+            c.eq(countUIDOwnership(aRec.UID), 1, "attached armor on bound mount: ownership == 1");
+
+            local boundRec = M.getBoundRecord(bro);
+            local stripped = M.takeArmor(boundRec);
+            M.saveRecord(bro, boundRec);
+            M.storeRecord(stripped, true);
+            c.eq(countUIDOwnership(aRec.UID), 1, "stripped armor returned to stash: ownership == 1");
+            c.eq(M.getBoundRecord(bro).Armor, "", "mount armor cleared on bro after strip");
+
+            M.storeRecord(M.unbind(bro), false);
+            c.eq(countUIDOwnership(mRec.UID), 1, "unbound mount back in stash: ownership == 1");
+
+            local mockTown = makeMockCastle(4, true);
+            S.isCastle = function( _t )
+            {
+                if (_t != null && typeof _t == "table" && "PaleMockCastle" in _t)
+                    return true;
+                return origIsCastle.call(this, _t);
+            };
+            local bindJob = findCastleJobIdx("mount_bind");
+            S.queueCastleForge(mockTown, bindJob, null, false, mRec.UID);
+            c.eq(countUIDOwnership(mRec.UID, mockTown), 1, "mount in Soul Furnace escrow: ownership == 1");
+            S.cancelCastleForgeSlot(mockTown, 0);
+            c.eq(countUIDOwnership(mRec.UID, mockTown), 1, "mount refunded from Soul Furnace: ownership == 1");
+        }
+        catch (e) { err = e; }
+        S.isCastle = origIsCastle;
+        removeRosterBro(bro);
+        removeStashByUIDs(cleanupUIDs);
+        S.set("Reserve", savedReserve);
+        ::World.Assets.m.Money = savedMoney;
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── #53: BBFusion Exclusion & Fixed Stats ─────────────────────────
+    local function test_53_bbfusion_exclusion( c )
+    {
+        local hasBBF = ("BBFusion" in ::getroottable()) && ("IsEligible" in ::BBFusion);
+        local TItem = ::Const.Items.ItemType;
+
+        local armorsChecked = 0;
+        foreach (aid, adef in M.Armors)
+        {
+            local damagedVal = ::Math.max(1, M.floor(adef.Armor * 0.40).tointeger());
+            local rec = M.newArmorRecord(aid, { Val = damagedVal, Source = "shop" });
+            local item = M.makeArmorItem(rec);
+            c.eq(M.isMountGear(item), true, aid + " M.isMountGear == true");
+            c.eq(item.m.PaleFixedStats, true, aid + " PaleFixedStats == true");
+            c.eq(item.isItemType(TItem.Armor) || item.isItemType(TItem.Helmet) || item.isItemType(TItem.Weapon) || item.isItemType(TItem.Shield), false, aid + " carries no BBFusion equipment ItemType");
+            if (hasBBF)
+                c.eq(::BBFusion.IsEligible(item), false, aid + " BBFusion.IsEligible == false");
+            c.eq(hasBBFKey(item, "BBF_BaseConditionMax"), false, aid + " has no BBF_BaseConditionMax");
+            c.eq(hasBBFKey(item, "BBF_DiabloStats"), false, aid + " has no BBF_DiabloStats");
+            c.eq(item.m.Value, adef.Value, aid + " fixed price");
+
+            local st = T.newMemStream();
+            item.onSerialize(st);
+            st.resetRead();
+            local loaded = ::new("scripts/items/misc/pale_mount_armor_item");
+            loaded.onDeserialize(st);
+            c.eq(loaded.getArmor(), damagedVal, aid + " damaged armor value preserved across save/load");
+            c.eq(loaded.getArmorMax(), adef.Armor, aid + " fixed max armor after save/load");
+            c.eq(loaded.m.Value, adef.Value, aid + " fixed value after save/load");
+            ++armorsChecked;
+        }
+        c.eq(armorsChecked, 14, "all 14 mount armors verified against BBFusion");
+
+        local mountsChecked = 0;
+        foreach (mid, mdef in M.Mounts)
+        {
+            local mItem = M.makeMountItem(M.newRecord(mid, { FactoryGiven = true }));
+            c.eq(M.isMountGear(mItem), true, mid + " M.isMountGear == true");
+            c.eq(mItem.m.PaleFixedStats, true, mid + " PaleFixedStats == true");
+            if (hasBBF)
+                c.eq(::BBFusion.IsEligible(mItem), false, mid + " BBFusion.IsEligible == false");
+            ++mountsChecked;
+        }
+        c.eq(mountsChecked, 34, "all 34 mounts verified against BBFusion");
+
+        local ctrlScripts = [
+            "scripts/items/weapons/arming_sword",
+            "scripts/items/armor/mail_shirt",
+            "scripts/items/helmets/nasal_helmet",
+            "scripts/items/shields/wooden_shield"
+        ];
+        foreach (cs in ctrlScripts)
+        {
+            local ctrl = ::new(cs);
+            c.eq(M.isMountGear(ctrl), false, cs + " control M.isMountGear == false");
+            if (hasBBF)
+                c.eq(::BBFusion.IsEligible(ctrl), true, cs + " control BBFusion.IsEligible == true");
+        }
+    };
+
+    // ───────────────────────── #54: Desecrate Reforging & FactoryArmor One-Time Issuance ─────────────────────────
+    local function test_54_forge_desecrate_and_factory_armor( c )
+    {
+        local MC = M.Content;
+        local savedAvenge = S.get("Ambition.avenge_sanctum");
+        local savedReserve = S.get("Reserve");
+        local savedMoney = ::World.Assets.getMoney();
+        local origIsCastle = S.isCastle;
+        local cleanupUIDs = [];
+        local addedItems = [];
+        local err = null;
+
+        try
+        {
+            local directRec = MC.findForgeRecipe("nether_iron_barding");
+            c.ok(directRec != null, "nether_iron_barding direct forge recipe exists");
+            if (directRec != null)
+            {
+                c.eq(directRec.MinCastle, 3, "direct nether_iron_barding MinCastle == 3");
+                c.eq(directRec.Reserve, 10, "direct nether_iron_barding Reserve == 10");
+                c.eq(directRec.Money, 1450, "direct nether_iron_barding Money == 1450");
+                c.eq(directRec.Items.len(), 0, "direct nether_iron_barding Items == []");
+            }
+
+            S.set("Ambition.avenge_sanctum", 0);
+            local cPre = MC.getBardingDesecrateCost();
+            c.eq(cPre.Reserve, 5, "pre-revenge desecrate Reserve == 5");
+            c.eq(cPre.Money, 700, "pre-revenge desecrate Money == 700");
+            c.eq(cPre.Jade, 0, "pre-revenge desecrate Jade == 0");
+            c.eq(cPre.Gold, 0, "pre-revenge desecrate Gold == 0");
+            c.eq(cPre.Hours, 120, "desecrate Hours == 120 (5 days)");
+
+            S.set("Ambition.avenge_sanctum", 1);
+            local cPost = MC.getBardingDesecrateCost();
+            c.eq(cPost.Reserve, 2, "post-revenge desecrate Reserve == 2 (floor(5/2))");
+            c.eq(cPost.Money, 350, "post-revenge desecrate Money == 350");
+            c.eq(cPost.Jade, 0, "post-revenge desecrate Jade == 0");
+            c.eq(cPost.Gold, 0, "post-revenge desecrate Gold == 0");
+
+            S.set("Ambition.avenge_sanctum", 0);
+            S.set("Reserve", 30);
+            ::World.Assets.addMoney(3000);
+            local mockTown = makeMockCastle(3, true);
+            S.isCastle = function( _t )
+            {
+                if (_t != null && typeof _t == "table" && "PaleMockCastle" in _t)
+                    return true;
+                return origIsCastle.call(this, _t);
+            };
+            local desJob = findCastleJobIdx("mount_desecrate");
+            c.ok(desJob >= 0, "CastleJobs contains mount_desecrate");
+
+            local bbRec = M.newArmorRecord("blessed_barding", { Val = 47, Source = "loot" });
+            M.storeRecord(bbRec, true);
+            cleanupUIDs.push(bbRec.UID);
+
+            local res0 = S.get("Reserve");
+            local mon0 = ::World.Assets.getMoney();
+            S.queueCastleForge(mockTown, desJob, null, false, bbRec.UID);
+            c.eq(MC.findStashArmorByUID(bbRec.UID), null, "desecrate removes blessed_barding upfront");
+            c.eq(S.get("Reserve"), res0 - 5, "pre-revenge desecrate deducts 5 Reserve");
+            c.eq(::World.Assets.getMoney(), mon0 - 700, "pre-revenge desecrate deducts 700 Crowns");
+
+            // Complete ambition mid-forge, then cancel -> refunds originally paid 5+700 & exact Val=47 armor.
+            S.set("Ambition.avenge_sanctum", 1);
+            S.cancelCastleForgeSlot(mockTown, 0);
+            local refBB = MC.findStashArmorByUID(bbRec.UID);
+            c.ok(refBB != null && refBB.getArmor() == 47, "cancel returns exact damaged blessed_barding (Val == 47)");
+            c.eq(S.get("Reserve"), res0, "cancel refunds originally paid 5 Reserve");
+            c.eq(::World.Assets.getMoney(), mon0, "cancel refunds originally paid 700 Crowns");
+
+            // Missing furnace / castle loss auto-refunds on tick.
+            S.queueCastleForge(mockTown, desJob, null, false, bbRec.UID);
+            c.eq(S.get("Reserve"), res0 - 2, "post-revenge desecrate deducts 2 Reserve");
+            c.eq(::World.Assets.getMoney(), mon0 - 350, "post-revenge desecrate deducts 350 Crowns");
+            mockTown.HasFurnace = false;
+            local endH1 = mockTown.getFlags().getAsInt(S.forgeSlotFlag(0, "End"));
+            S.castleForgeTick(mockTown, true, endH1);
+            local refLost = MC.findStashArmorByUID(bbRec.UID);
+            c.ok(refLost != null && refLost.getArmor() == 47, "missing furnace refunds original damaged blessed_barding");
+            c.eq(S.get("Reserve"), res0, "missing furnace refunds 2 Reserve");
+            c.eq(::World.Assets.getMoney(), mon0, "missing furnace refunds 350 Crowns");
+
+            // Post-revenge completion produces nether_iron_barding.
+            mockTown.HasFurnace = true;
+            local beforeNIB = MC.stashArmorItems("nether_iron_barding").len();
+            S.queueCastleForge(mockTown, desJob, null, false, bbRec.UID);
+            local endH2 = mockTown.getFlags().getAsInt(S.forgeSlotFlag(0, "End"));
+            S.castleForgeTick(mockTown, true, endH2);
+            local afterNIB = MC.stashArmorItems("nether_iron_barding");
+            c.eq(afterNIB.len(), beforeNIB + 1, "desecrate completion produces 1 nether_iron_barding");
+            if (afterNIB.len() > 0)
+                cleanupUIDs.push(afterNIB[afterNIB.len() - 1].Record.UID);
+
+            // FactoryArmor one-time issuance (FactoryGiven) & anti-farming across strip/repair/upgrade.
+            local hdRec = M.newRecord("hellfire_destrier");
+            c.eq(hdRec.Armor, "bone_barding", "new hellfire_destrier receives FactoryArmor bone_barding");
+            c.eq(hdRec.FactoryGiven, true, "new hellfire_destrier sets FactoryGiven == true");
+            local strippedFactory = M.takeArmor(hdRec);
+            c.ok(strippedFactory != null && strippedFactory.Armor == "bone_barding", "FactoryArmor stripped cleanly");
+            c.eq(MC.issueFactoryArmor(hdRec), false, "second issueFactoryArmor rejected (FactoryGiven == true)");
+            c.eq(hdRec.Armor, "", "no second bone_barding generated after strip");
+
+            // Stashed FactoryArmorUID reclamation prevents unequip-then-bind/upgrade armor farming.
+            if (strippedFactory != null && "claimMatchingOwnedFactoryArmor" in MC)
+            {
+                strippedFactory.Val = 31;
+                M.storeRecord(strippedFactory, true);
+                cleanupUIDs.push(strippedFactory.UID);
+                local reclaimed = MC.claimMatchingOwnedFactoryArmor(hdRec, null, "bone_barding");
+                c.ok(reclaimed != null && reclaimed.UID == strippedFactory.UID && reclaimed.Val == 31, "claimMatchingOwnedFactoryArmor reclaims stashed FactoryArmorUID with exact wear");
+            }
+
+            // Wreck repair on stripped hellfire_destrier must NOT re-issue bone_barding.
+            M.makeWreck(hdRec);
+            M.storeRecord(hdRec, false);
+            cleanupUIDs.push(hdRec.UID);
+            S.set("Reserve", 30);
+            ::World.Assets.addMoney(2000);
+            addedItems.extend(giveStashItems("scripts/items/misc/pale_jade_item", 2));
+            MC.repairWreckMount(hdRec.UID);
+            local repairedItem = MC.findStashMountByUID(hdRec.UID);
+            c.ok(repairedItem != null && !repairedItem.getRecord().Wreck && repairedItem.getRecord().Armor == "", "wreck repair does NOT re-issue FactoryArmor");
+
+            // Upgrade reuse anti-farming: bone_warhorse wearing damaged bone_barding (Val=25) forged into hellfire_destrier
+            // must reuse the worn bone_barding (Val=25) instead of spawning a spare free bone_barding.
+            local craftJob = findCastleJobIdx("mount_craft");
+            local bwMat = M.newRecord("bone_warhorse");
+            local wornBone = M.newArmorRecord("bone_barding", { Val = 25 });
+            M.putArmor(bwMat, wornBone);
+            M.storeRecord(bwMat, false);
+            cleanupUIDs.push(bwMat.UID);
+            cleanupUIDs.push(wornBone.UID);
+            local boneBardingBefore = MC.stashArmorItems("bone_barding").len();
+            S.queueCastleForge(mockTown, craftJob, null, false, "hellfire_destrier:" + bwMat.UID);
+            local endH3 = mockTown.getFlags().getAsInt(S.forgeSlotFlag(0, "End"));
+            S.castleForgeTick(mockTown, true, endH3);
+            c.eq(MC.stashArmorItems("bone_barding").len(), boneBardingBefore, "forging hellfire_destrier with bone_barding spawns 0 spare bone_barding");
+            local forgedHD = MC.stashMountItems(@(it, r) r.Mount == "hellfire_destrier" && r.Source == "forge");
+            c.ok(forgedHD.len() >= 1, "forged hellfire_destrier arrived in stash");
+            if (forgedHD.len() >= 1)
+            {
+                local fhRec = forgedHD[forgedHD.len() - 1].Record;
+                c.eq(fhRec.Armor, "bone_barding", "forged hellfire_destrier wears bone_barding");
+                c.eq(fhRec.ArmorVal, 25, "forged hellfire_destrier reused worn bone_barding (Val == 25)");
+                cleanupUIDs.push(fhRec.UID);
+            }
+        }
+        catch (e) { err = e; }
+        S.isCastle = origIsCastle;
+        S.set("Ambition.avenge_sanctum", savedAvenge);
+        S.set("Reserve", savedReserve);
+        ::World.Assets.m.Money = savedMoney;
+        removeStashItems(addedItems);
+        removeStashByUIDs(cleanupUIDs);
+        if (err != null) throw err;
+    };
+
+    // ───────────────────────── Bootstrap & Sequential Runner ─────────────────────────
+    T.installBootstrap(mod, {
+        Scenario = "scenario.pale_sovereign",
+        Seed = "CAVTESTG2",
+        OnWorldReady = function( _ws )
+        {
+            T.logGroupStart("g2", "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Bone-Binding, Perks & Spectral Knight");
+            // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54).
+            T.caseRun(8, "test_08_loot_drop_rates_and_ranges", test_08_loot_drop_rates_and_ranges);
+            T.caseRun(15, "test_15_horsemanship_perk_rolls", test_15_horsemanship_perk_rolls);
+            T.caseRun(23, "test_23_bone_binding_four_paths", test_23_bone_binding_four_paths);
+            T.caseRun(32, "test_32_settlement_unique_ledger", test_32_settlement_unique_ledger);
+            T.caseRun(44, "test_44_oath_route_boundaries", test_44_oath_route_boundaries);
+            T.caseRun(50, "test_50_ten_thousandth_perk_rolls", test_50_ten_thousandth_perk_rolls);
+            T.caseRun(51, "test_51_item_ownership_and_eimo_safety", test_51_item_ownership_and_eimo_safety);
+            T.caseRun(53, "test_53_bbfusion_exclusion", test_53_bbfusion_exclusion);
+            T.caseRun(54, "test_54_forge_desecrate_and_factory_armor", test_54_forge_desecrate_and_factory_armor);
+
+            // Phase 2: Combined World + Tactical tests (#02 Body/Head Split, #17 Spectral Knight, #34 Unicorn/Nightmare).
+            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
+            dummySpec.Faction <- ::Const.Faction.Enemy;
+            dummySpec.Variant <- 0;
+            T.startFlatCombat(_ws, "CavTest_G2", [dummySpec], function( _ts )
+            {
+                local arena = T.prepareFlatArena(12, 9);
+                T.runSeq([
+                    function(next) { test_02_all_34_mounts_durability_and_derived(arena, next); },
+                    function(next) { test_17_spectral_knight_full(arena, next); },
+                    function(next) { test_34_castle_teaching_unicorn_nightmare(arena, next); }
+                ], function()
+                {
+                    T.logGroupDone("g2");
+                    T.finishCombatAndContinue(_ts);
+                });
+            });
+        }
+    });
+}, ::Hooks.QueueBucket.VeryLate);

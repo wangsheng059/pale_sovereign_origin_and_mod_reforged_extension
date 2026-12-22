@@ -1,4 +1,7 @@
-// 回马：无借机脱离 1–2 格，下一次冲锋按多跨 1 格算距离伤害。
+// Wheel About (回马): disengage 1-2 tiles outside enemy ZoC without triggering AoO;
+// next charge before the end of the next round counts +1 virtual distance tier (capped at family max).
+// Light cavalry (including Spider): 3 AP / 15 Fat; Heavy cavalry: 4 AP / 20 Fat.
+// Staggered or Spider mount: max range 1.
 this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     m = {},
 
@@ -19,17 +22,30 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
         this.m.IsTargetingActor = false;
         this.m.IsStacking = false;
         this.m.IsAttack = false;
+        this.m.IsWeaponSkill = false;
         this.m.IsIgnoredAsAOO = true;
         this.m.ActionPointCost = 3;
         this.m.FatigueCost = 15;
         this.m.MinRange = 1;
         this.m.MaxRange = 2;
-        this.m.MaxLevelDifference = 2;
+        this.m.MaxLevelDifference = 3;
+    }
+
+    function getRider()
+    {
+        local container = this.getContainer();
+        if (container == null || ::MSU.isNull(container))
+            return null;
+        local actor = container.getActor();
+        if (actor == null || ::MSU.isNull(actor))
+            return null;
+        return actor instanceof ::WeakTableRef ? actor.get() : actor;
     }
 
     function getState()
     {
-        return ::PaleSovereign.Mounts.getState(this.getContainer().getActor());
+        local actor = this.getRider();
+        return actor == null ? null : ::PaleSovereign.Mounts.getState(actor);
     }
 
     function isHidden()
@@ -40,7 +56,8 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
 
     function isLight()
     {
-        return this.isHidden() || ::PaleSovereign.Mounts.isLight(this.getContainer().getActor());
+        local actor = this.getRider();
+        return this.isHidden() || actor == null || ::PaleSovereign.Mounts.isLight(actor);
     }
 
     function getActionPointCost()
@@ -55,13 +72,18 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
 
     function getMaxRange()
     {
-        local actor = this.getContainer().getActor();
-        return this.isHidden() ? 2 : (actor.getSkills().hasSkill("effects.staggered") ? 1 : this.getState().Family.WheelRange);
+        local actor = this.getRider();
+        if (this.isHidden() || actor == null)
+            return 2;
+        return actor.getSkills().hasSkill("effects.staggered") ? 1 : this.getState().Family.WheelRange;
     }
 
     function getBlock()
     {
-        local actor = this.getContainer().getActor(), state = this.getState(), properties = actor.getCurrentProperties();
+        local actor = this.getRider(), state = this.getState();
+        if (actor == null || state == null)
+            return "无法使用";
+        local properties = actor.getCurrentProperties();
         if (properties.IsRooted)
             return "被网住";
         if (properties.IsStunned)
@@ -86,8 +108,8 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     {
         local ret = this.getDefaultUtilityTooltip();
         ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "移动到 " + this.getMaxRange() + " 格内、敌方控制区外的空格，不受借机攻击，不能穿过单位和障碍" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "到下一回合结束前，下一次冲锋按多跨 1 格计算距离伤害" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "与冲锋、回避步法不能在同一回合使用" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "到下一回合结束前，下一次冲锋按多跨 1 格计算距离伤害（不超过家族当前上限）" });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "与冲锋、回避步法不能在同一回合使用；落地刷新陷阵，不触发轻骑行动点返还" });
         local block = this.isHidden() ? null : this.getBlock();
         if (block != null)
             ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能使用：" + block) });
@@ -96,31 +118,49 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
 
     function canEnter( _from, _to )
     {
-        return _to.IsEmpty && ::Math.abs(_to.Level - _from.Level) <= 1;
+        if (_to == null || !_to.IsEmpty)
+            return false;
+        local terrain = ::Const.Tactical.TerrainType;
+        if (_to.Type == terrain.Impassable || _to.Type == terrain.DeepWater)
+            return false;
+        local actor = this.getRider();
+        local maxLevels = actor != null ? ::Math.max(1, actor.m.MaxTraversibleLevels) : 1;
+        return ::Math.abs(_to.Level - _from.Level) <= maxLevels;
     }
 
     function onVerifyTarget( _originTile, _targetTile )
     {
-        if (!_targetTile.IsEmpty || _targetTile.hasZoneOfControlOtherThan(this.getContainer().getActor().getAlliedFactions()))
+        local actor = this.getRider();
+        if (actor == null || _originTile == null || _targetTile == null)
+            return false;
+        if (actor.isPlayerControlled() && !_targetTile.IsVisibleForPlayer)
+            return false;
+        if (!_targetTile.IsEmpty || _targetTile.hasZoneOfControlOtherThan(actor.getAlliedFactions()))
             return false;
         local distance = _originTile.getDistanceTo(_targetTile);
+        local maxRange = this.getMaxRange();
+        if (distance < 1 || distance > maxRange)
+            return false;
         if (distance == 1)
             return this.canEnter(_originTile, _targetTile);
         if (distance != 2)
             return false;
         for (local i = 0; i < 6; ++i)
-            if (_originTile.hasNextTile(i))
-            {
-                local middle = _originTile.getNextTile(i);
-                if (middle.getDistanceTo(_targetTile) == 1 && this.canEnter(_originTile, middle) && this.canEnter(middle, _targetTile))
-                    return true;
-            }
+        {
+            if (!_originTile.hasNextTile(i))
+                continue;
+            local middle = _originTile.getNextTile(i);
+            if (middle.getDistanceTo(_targetTile) == 1 && this.canEnter(_originTile, middle) && this.canEnter(middle, _targetTile))
+                return true;
+        }
         return false;
     }
 
     function onUse( _user, _targetTile )
     {
         local M = ::PaleSovereign.Mounts, state = this.getState();
+        if (state == null || !state.Riding)
+            return false;
         state.Turn.Wheeled = true;
         state.Turn.OwnTile = _targetTile;
         state.WheelUntil = ::Time.getRound() + 1;

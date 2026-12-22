@@ -488,6 +488,56 @@ S.campPanel <- function( _event, _screen )
         });
     if (oath == this.Oath.Champion && this.undead().len() > 0)
         this.option(_screen, "常驻亡灵升阶 · 重铸形骸", function() { _event.m.TierPage = 0; return "@tier_roster"; });
+    try
+    {
+        if ("ExtraPages" in this && "x_mounts_prep" in this.ExtraPages && "Mounts" in this && this.Mounts != null && "UI" in this.Mounts && this.Mounts.UI != null)
+        {
+            // Ensure screen exists on the active event instance even if extra pages registered late (direct try-read, no `in .m`).
+            if (_event != null)
+            {
+                try
+                {
+                    local screens = _event.m.Screens;
+                    if (typeof screens == "array")
+                    {
+                        local hasScreen = false;
+                        foreach (sc in screens)
+                            if (sc != null && "ID" in sc && sc.ID == "x_mounts_prep") { hasScreen = true; break; }
+                        if (!hasScreen)
+                        {
+                            screens.push({
+                                ID = "x_mounts_prep", Text = "", Image = "", List = [], Characters = [], Options = [],
+                                function start( _ev )
+                                {
+                                    this.Options = [];
+                                    ::PaleSovereign.renderEvent(_ev, this);
+                                }
+                            });
+                        }
+                    }
+                }
+                catch (eSc) {}
+            }
+            local pendingCnt = 0;
+            local carrionCnt = 0;
+            try { pendingCnt = this.Mounts.getPending().len(); } catch (eP) { pendingCnt = 0; }
+            try { carrionCnt = this.Mounts.getCarrion().len(); } catch (eC) { carrionCnt = 0; }
+            local mLabel = "坐骑整备";
+            if (pendingCnt > 0 || carrionCnt > 0)
+            {
+                local notes = [];
+                if (pendingCnt > 0) notes.push("待领 " + pendingCnt);
+                if (carrionCnt > 0) notes.push("待收殓 " + carrionCnt);
+                mLabel += "（" + (notes.len() == 2 ? (notes[0] + " / " + notes[1]) : notes[0]) + "）";
+            }
+            local mDesc = "打开「坐骑整备」独立面板：统一管理名册兄弟、亡灵棺椁、仓库坐骑与鞍甲、步战/骑战切换，支持预览校验与「应用 / 取消」事务回滚。";
+            this.option(_screen, mLabel, @() "@x_mounts_prep", mDesc);
+        }
+    }
+    catch (eM)
+    {
+        ::logWarning("[PaleSovereign] campPanel mounts entry failed: " + eM);
+    }
     if (site != null && oath != this.Oath.None)
     {
         if (this.canRecruitUndead(site))

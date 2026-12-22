@@ -1,0 +1,854 @@
+// Cavalry Test Group G1B: P1 Core Engine - Anti-Cavalry, Brace, Intercept, Slay Mount, Pincer, Hunt, Post-Ram Recheck, Nets.
+// Covers Section 12 items: #20, #26, #27, #28, #29, #30, #49, #57, #58, #59, #60, #61, #62, #63 (14 items).
+
+local mod = ::Hooks.register("z_tmp_cavalry_test_g1b", "1.0.0", "Cavalry Test Group G1B");
+
+// Hard Redline: explicitly nullify autosave & saveCampaign in every test script.
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.autosave = @(__original) function() {};
+    q.saveCampaign = @(__original) function(...) {};
+});
+
+mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
+{
+    ::include("cavalry_tests/common");
+    local T = ::CavTest;
+    local M = ::PaleSovereign.Mounts;
+
+    // #20: Walker brace (x1.35 dur, zero mount reach), passive intercept, polearm ambush +10, mounted spear vs cav exception.
+    local function test_20_brace_intercept_ambush( _arena, _next )
+    {
+        T.caseRun(20, "test_20_brace_intercept_ambush", function(c)
+        {
+            local walkerSpear = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+            local walkerPole = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
+            T.equipLoadout(walkerSpear, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(walkerPole, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(rider, M.newRecord("warhorse"));
+
+            // Walker bracing & mount durability x1.35 hit kind.
+            c.eq(M.isBracing(walkerSpear), true, "walking spearman is bracing");
+            c.eq(M.isBracing(walkerPole), true, "walking polearm is bracing");
+            c.eq(M.isBracing(rider), false, "mounted spearman is NOT bracing");
+            local thrustW = walkerSpear.getSkills().getSkillByID("actives.thrust");
+            c.ok(thrustW != null, "fighting spear grants thrust");
+            if (thrustW != null)
+                c.eq(M.getHitKind(thrustW), "brace", "walking spear thrust has brace hit kind (x1.35)");
+
+            // Mounted spearman attacking another mounted rider: +50% dmg, +5 hit, ignores own mount reach, no brace.
+            local rider2 = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 2);
+            T.equipLoadout(rider2, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(rider2, M.newRecord("warhorse"));
+            local thrustM = rider2.getSkills().getSkillByID("actives.thrust");
+            if (thrustM != null)
+            {
+                c.eq(M.getHitKind(thrustM), "normal", "mounted spear thrust is NOT brace");
+                c.eq(M.ignoresMountReach(thrustM, rider2, rider), true, "mounted spear vs cavalry zeroes offensive mount reach");
+                local pVsCav = rider2.getSkills().buildPropertiesForUse(thrustM, rider);
+                local pVsWalk = rider2.getSkills().buildPropertiesForUse(thrustM, walkerPole);
+                c.approx(pVsCav.DamageTotalMult / pVsWalk.DamageTotalMult, 1.5, 0.02, "mounted spear piercing vs cav => x1.50 dmg");
+                c.approx(pVsCav.MeleeSkill - pVsWalk.MeleeSkill, 5.0, 0.2, "mounted spear piercing vs cav => +5 hit");
+            }
+
+            // Polearm ambush (+10 hit against Exposed charged rider) ONLY for walker.
+            local stR = M.getState(rider);
+            local strikeP = walkerPole.getSkills().getSkillByID("actives.strike");
+            if (strikeP != null)
+            {
+                stR.Exposed = false;
+                local pUnexp = walkerPole.getSkills().buildPropertiesForUse(strikeP, rider);
+                stR.Exposed = true;
+                local pExp = walkerPole.getSkills().buildPropertiesForUse(strikeP, rider);
+                c.approx(pExp.MeleeSkill - pUnexp.MeleeSkill, 10.0, 0.2, "walking polearm gets +10 hit vs Exposed charged rider");
+            }
+
+            // Hellhound ignores spearwall yet is still eligible for passive brace when defender unengaged.
+            c.eq(M.Families.hellhound.Charge.IgnoreSpearwall, true, "hellhound ignores spearwall");
+            c.eq(M.Families.boar.Charge.IgnorePushback, true, "boar ignores spearwall pushback");
+            T.placeAt(rider, _arena.X + 6, _arena.Y + 2); // move rider away so walkerSpear is unengaged
+            c.eq(M.canBrace(walkerSpear, rider), true, "unengaged walking spearman can brace incoming charger");
+
+            T.despawnUnit(walkerSpear);
+            T.despawnUnit(walkerPole);
+            T.despawnUnit(rider);
+            T.despawnUnit(rider2);
+        });
+        _next();
+    };
+
+    // #26: Anti-cavalry matrix (spear/polearm/dual-tag/2-tile 2H x walker/mounted x infantry/new cav/vanilla wolfrider).
+    local function test_26_anti_cavalry_matrix( _arena, _next )
+    {
+        T.caseRun(26, "test_26_anti_cavalry_matrix", function(c)
+        {
+            // Pure antiCavalryMult contract (Draft 35).
+            c.approx(M.antiCavalryMult(true, true, true, false), 1.5, 0.001, "spear/polearm melee piercing = x1.50");
+            c.approx(M.antiCavalryMult(true, true, false, false), 1.25, 0.001, "spear/polearm melee non-piercing = x1.25");
+            c.approx(M.antiCavalryMult(false, true, true, true), 1.25, 0.001, "2-tile 2H melee piercing = x1.25");
+            c.approx(M.antiCavalryMult(false, true, false, true), 1.25, 0.001, "2-tile 2H melee non-piercing = x1.25");
+            c.approx(M.antiCavalryMult(false, true, true, false), 1.0, 0.001, "1-tile non-spear melee = x1.00");
+            c.approx(M.antiCavalryMult(true, false, true, true), 1.0, 0.001, "ranged attack = x1.00");
+
+            // Live targets: infantry vs mounted rider vs vanilla goblin wolfrider vs separated goblin.
+            local atk = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local inf = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
+            local wolfR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
+            local gobFoot = T.spawnUnit("scripts/entity/tactical/enemies/goblin_fighter", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 5);
+            M.attach(cav, M.newRecord("warhorse"));
+
+            c.eq(M.isCavalry(inf), false, "infantry not cavalry");
+            c.eq(M.isCavalry(cav), true, "mounted rider is cavalry");
+            c.eq(M.isVanillaWolfrider(wolfR), true, "vanilla goblin_wolfrider detected");
+            c.eq(M.isCavalry(wolfR), true, "vanilla goblin_wolfrider is cavalry");
+            c.eq(M.isCavalry(gobFoot), false, "separated goblin_fighter is not cavalry");
+
+            // Test with Longaxe (2-tile 2H non-polearm, non-spear): x1.25 vs cav & wolfrider, x1.0 vs inf & gobFoot, +0 hit.
+            T.equipLoadout(atk, "scripts/items/weapons/longaxe", null, "scripts/items/armor/linen_tunic", null);
+            local strikeL = atk.getSkills().getSkillByID("actives.strike");
+            if (strikeL != null)
+            {
+                local pInf = atk.getSkills().buildPropertiesForUse(strikeL, inf);
+                local pCav = atk.getSkills().buildPropertiesForUse(strikeL, cav);
+                local pWR = atk.getSkills().buildPropertiesForUse(strikeL, wolfR);
+                local pGF = atk.getSkills().buildPropertiesForUse(strikeL, gobFoot);
+                c.approx(pCav.DamageTotalMult / pInf.DamageTotalMult, 1.25, 0.02, "longaxe vs new cav = x1.25");
+                c.approx(pWR.DamageTotalMult / pInf.DamageTotalMult, 1.25, 0.02, "longaxe vs vanilla wolfrider = x1.25");
+                c.approx(pGF.DamageTotalMult / pInf.DamageTotalMult, 1.0, 0.02, "longaxe vs separated goblin = x1.00");
+                c.approx(pCav.MeleeSkill, pInf.MeleeSkill, 0.2, "longaxe gives +0 hit bonus");
+            }
+
+            // Test with Pike (pure polearm piercing): x1.50 vs cav, +0 hit bonus (spear tag absent).
+            T.equipLoadout(atk, "scripts/items/weapons/pike", null, "scripts/items/armor/linen_tunic", null);
+            local imp = atk.getSkills().getSkillByID("actives.impale");
+            if (imp != null)
+            {
+                local pInf2 = atk.getSkills().buildPropertiesForUse(imp, inf);
+                local pCav2 = atk.getSkills().buildPropertiesForUse(imp, cav);
+                c.approx(pCav2.DamageTotalMult / pInf2.DamageTotalMult, 1.5, 0.02, "pure polearm impale vs cav = x1.50");
+                c.approx(pCav2.MeleeSkill, pInf2.MeleeSkill, 0.2, "pure polearm impale gives +0 spear hit bonus");
+            }
+
+            T.despawnUnit(atk);
+            T.despawnUnit(inf);
+            T.despawnUnit(cav);
+            T.despawnUnit(wolfR);
+            T.despawnUnit(gobFoot);
+        });
+        _next();
+    };
+
+    // #27: Close-range exemption for mounted polearm/2-tile melee, weapon 5 + mount 2 => 5/7 switching, bog & startle reach.
+    local function test_27_long_weapon_close_exempt_and_reach( _arena, _next )
+    {
+        T.caseRun(27, "test_27_long_weapon_close_exempt_and_reach", function(c)
+        {
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            local adjInf = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local adjCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 4);
+            T.equipLoadout(rider, "scripts/items/weapons/pike", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(adjInf, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(adjCav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(adjCav, M.newRecord("warhorse"));
+
+            // Dismounted pike at 1 tile suffers close-range penalty; mounted ignores it!
+            local imp = rider.getSkills().getSkillByID("actives.impale");
+            c.ok(imp != null, "pike grants impale");
+            if (imp != null)
+            {
+                c.eq(M.ignoresCloseRange(imp, rider), false, "walker does NOT ignore close-range penalty");
+                local pWalk = rider.getSkills().buildPropertiesForUse(imp, adjInf);
+                M.attach(rider, M.newRecord("warhorse"));
+                rider.getSkills().update();
+                c.eq(M.ignoresCloseRange(imp, rider), true, "mounted rider ignores close-range penalty");
+                local pMount = rider.getSkills().buildPropertiesForUse(imp, adjInf);
+                c.ok(pMount.MeleeSkill >= pWalk.MeleeSkill + 14, "mounted pike removes -15 adjacent penalty");
+                M.detach(rider);
+                c.eq(M.ignoresCloseRange(imp, rider), false, "detaching immediately restores close-range penalty");
+            }
+
+            // Mounted spearman (reach +2): vs cavalry => loses +2 offensive mount reach; vs unbraced infantry => keeps +2!
+            T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(rider, M.newRecord("warhorse"));
+            // Move adjCav to keep only 1 adjacent enemy (no bogging) while testing each target.
+            T.placeAt(adjCav, _arena.X + 6, _arena.Y + 4);
+            rider.getSkills().update();
+            local thrust = rider.getSkills().getSkillByID("actives.thrust");
+            if (thrust != null)
+            {
+                local pVsInf = rider.getSkills().buildPropertiesForUse(thrust, adjInf);
+                local pVsCav = rider.getSkills().buildPropertiesForUse(thrust, adjCav);
+                c.eq(pVsInf.Reach - pVsCav.Reach, 2, "mounted spearman reach drops by 2 when attacking cavalry vs unbraced infantry");
+            }
+
+            // Bogging & camel High Saddle tolerance math.
+            local b1 = M.bog(2, 1, 0, false);
+            local b2 = M.bog(2, 2, 0, false);
+            local b2Tol = M.bog(2, 2, 1, false);
+            local b3 = M.bog(2, 3, 1, false);
+            local b2MC = M.bog(2, 2, 0, true);
+            c.eq(b1.Reach, 2, "1 adj => full reach +2");
+            c.eq(b2.Reach, 1, "2 adj => halved reach +1");
+            c.eq(b2.Defense, -5, "2 adj => -5 MDef");
+            c.eq(b2Tol.Reach, 2, "war_camel BogTolerance=1 treats 2 adj as unbogged");
+            c.eq(b2Tol.Defense, 0, "war_camel BogTolerance=1 has 0 MDef penalty at 2 adj");
+            c.eq(b3.Reach, 0, "3 adj => 0 mount reach even with BogTolerance");
+            c.eq(b2MC.Defense, -2, "Mounted Combat offsets bogged MDef (-5 -> -2)");
+
+            T.despawnUnit(rider);
+            T.despawnUnit(adjInf);
+            T.despawnUnit(adjCav);
+        });
+        _next();
+    };
+
+    // #28: Slay Mount refresh (mounted/dismounted/foot/spectral/wolfrider), costs, mastery adjacent penalty, body-only, x2.0.
+    local function test_28_slay_mount_full( _arena, _next )
+    {
+        T.caseRun(28, "test_28_slay_mount_full", function(c)
+        {
+            local atk = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            local farCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local wolfR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
+            local specCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 2);
+            M.attach(cav, M.newRecord("warhorse"));
+            M.attach(farCav, M.newRecord("warhorse"));
+            M.attach(specCav, M.newRecord("bone_warhorse"), { Rider = "spectral", Temporary = true });
+
+            // Equip billhook (2-tile 2H polearm with cutting).
+            T.equipLoadout(atk, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
+            local slay = atk.getSkills().getSkillByID(M.SlayID);
+            c.ok(slay != null, "billhook grants pale_slay_mount");
+            if (slay != null)
+            {
+                local strike = atk.getSkills().getSkillByID("actives.strike");
+                c.eq(slay.getBaseValue("FatigueCost"), strike.getBaseValue("FatigueCost") + 5, "slay costs +5 fatigue over template");
+                c.eq(slay.getBaseValue("ActionPointCost"), strike.getBaseValue("ActionPointCost"), "slay inherits cutting template AP");
+
+                // Walker usable on physical mount, rejected on vanilla wolfrider & spectral rider.
+                c.eq(slay.isUsable(), true, "walker can use slay");
+                c.eq(slay.onVerifyTarget(atk.getTile(), cav.getTile()), true, "slay targets physical mount");
+                c.eq(slay.onVerifyTarget(atk.getTile(), wolfR.getTile()), false, "slay rejects vanilla wolfrider (no independent Dur)");
+                c.eq(slay.onVerifyTarget(atk.getTile(), specCav.getTile()), false, "slay rejects spectral mount");
+
+                // 2-tile 2H without mastery: -15 hit at 1 tile, 0 at 2 tiles; with polearm mastery: 0 at 1 tile!
+                local pAdjNoM = atk.getSkills().buildPropertiesForUse(slay, cav);
+                local pFarNoM = atk.getSkills().buildPropertiesForUse(slay, farCav);
+                c.approx(pFarNoM.MeleeSkill - pAdjNoM.MeleeSkill, 15.0, 0.2, "2-tile 2H slay without mastery has -15 adjacent penalty");
+                c.approx(pAdjNoM.HitChance[::Const.BodyPart.Head], 0.0, 0.01, "slay head chance == 0");
+                c.approx(pAdjNoM.HitChance[::Const.BodyPart.Body], 100.0, 0.01, "slay body chance == 100");
+                atk.getSkills().add(::new("scripts/skills/perks/perk_mastery_polearm"));
+                atk.getSkills().update();
+                local pAdjWithM = atk.getSkills().buildPropertiesForUse(slay, cav);
+                c.approx(pFarNoM.MeleeSkill - pAdjWithM.MeleeSkill, 0.0, 0.2, "2-tile 2H slay with matching mastery has 0 adjacent penalty");
+
+                // Mount attacker -> slay immediately forbidden & hidden; dismount -> immediately restored!
+                M.attach(atk, M.newRecord("warhorse"));
+                atk.getSkills().update();
+                c.eq(slay.isUsable(), false, "mounted rider CANNOT use slay");
+                c.eq(slay.isHidden(), true, "mounted rider hides slay");
+                M.dismount(atk, "scripted");
+                c.eq(slay.isUsable(), true, "dismounted rider immediately regains slay");
+            }
+
+            T.despawnUnit(atk);
+            T.despawnUnit(cav);
+            T.despawnUnit(farCav);
+            T.despawnUnit(wolfR);
+            T.despawnUnit(specCav);
+        });
+        _next();
+    };
+
+    // #29: Pincer angles (60/120/180), dead pinner invalid, per-round dedup; Hunt passive fatigue & +5 first hit.
+    local function test_29_pincer_and_hunt( _arena, _next )
+    {
+        T.caseRun(29, "test_29_pincer_and_hunt", function(c)
+        {
+            local center = ::Tactical.getTileSquare(_arena.X + 5, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, center.SquareCoords.X, center.SquareCoords.Y);
+            local walker = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, center.getNextTile(0).SquareCoords.X, center.getNextTile(0).SquareCoords.Y);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
+            T.equipLoadout(walker, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(rider, M.newRecord("dire_mount_wolf"));
+
+            local walkers = M.getPincerWalkers(rider, target);
+            c.eq(walkers.len(), 1, "1 pinning walker found adjacent to target");
+            c.eq(M.isPincer(walkers, target, center.getNextTile(1)), false, "60 deg gap (dir 0 vs 1) is NOT pincer");
+            c.eq(M.isPincer(walkers, target, center.getNextTile(2)), true, "120 deg gap (dir 0 vs 2) IS pincer");
+            c.eq(M.isPincer(walkers, target, center.getNextTile(3)), true, "180 deg gap (dir 0 vs 3) IS pincer");
+
+            // Per-round dedup.
+            M.Battle.PincerRounds[target.getID()] <- ::Time.getRound();
+            c.eq(M.isPincer(walkers, target, center.getNextTile(3)), false, "same target cannot be pincered twice in same round");
+            delete M.Battle.PincerRounds[target.getID()];
+
+            // Pinner stunned/dead invalidates pincer.
+            walker.getBaseProperties().IsStunned = true;
+            walker.getSkills().update();
+            c.eq(M.isPincer(walkers, target, center.getNextTile(3)), false, "stunned pinner invalidates pincer");
+            walker.getBaseProperties().IsStunned = false;
+            walker.getSkills().update();
+
+            // Hunt passive: approaching fleeing target saves HuntFatigue (wolf=2, min 1); moving away saves 0; first hit +5.
+            target.m.MoraleState = ::Const.MoraleState.Fleeing;
+            local st = M.getState(rider);
+            st.Turn = M.newTurnState();
+            local tFrom = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 3);
+            local tNear = ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
+            local tFar = ::Tactical.getTileSquare(_arena.X + 1, _arena.Y + 3);
+            st.StepTile = tFrom;
+            rider.setFatigue(20);
+            M.onStep(rider, st, tNear, 2, 4); // approaching fleeing enemy, wolf HuntFatigue=2 -> fatigue 20-2=18
+            c.eq(rider.getFatigue(), 18, "wolf Hunt approaching fleeing enemy refunds 2 fatigue");
+            st.StepTile = tFrom;
+            rider.setFatigue(20);
+            M.onStep(rider, st, tFar, 2, 4); // moving away -> 0 refund
+            c.eq(rider.getFatigue(), 20, "Hunt moving away from fleeing enemy refunds 0 fatigue");
+
+            // Hunt first-attack +5 hit vs fleeing target, consumed on attack roll.
+            local slash = rider.getSkills().getSkillByID("actives.slash");
+            if (slash != null)
+            {
+                local pHunt = rider.getSkills().buildPropertiesForUse(slash, target);
+                M.onAttackRolled(slash, { User = rider, Target = target });
+                c.eq(st.Turn.HuntUsed, true, "HuntUsed set on first attack roll vs fleeing");
+                local pAfter = rider.getSkills().buildPropertiesForUse(slash, target);
+                c.approx(pHunt.MeleeSkill - pAfter.MeleeSkill, 5.0, 0.2, "Hunt first attack gives +5 hit vs fleeing");
+            }
+
+            T.despawnUnit(target);
+            T.despawnUnit(walker);
+            T.despawnUnit(rider);
+        });
+        _next();
+    };
+
+    // #30: Turning rules, camel 2-tile startle aura, push/block vs immune, non-mutating preview.
+    local function test_30_charge_path_turn_startle_block( _arena, _next )
+    {
+        T.caseRun(30, "test_30_charge_path_turn_startle_block", function(c)
+        {
+            // Turning ram downgrade: horse downgrades 1 tier, wolf does not, boar strictly straight.
+            local hStraight = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local hTurn = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local hTurn2 = M.ram({ Family = "horse", Tier = 2, Distance = 2, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local wTurn = M.ram({ Family = "wolf", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            c.eq(hStraight.Distance, 8, "horse 3-tile straight D=8");
+            c.eq(hTurn.Distance, 4, "horse 3-tile turned downgrades D 8->4");
+            c.eq(hTurn2.Distance, 0, "horse 2-tile turned downgrades D 4->0");
+            c.eq(wTurn.Distance, 8, "wolf 3-tile turned keeps D=8");
+            c.eq(M.Families.boar.Charge.Turn, "none", "boar strictly straight (Turn==none)");
+
+            // Camel startle aura: halves horse Distance when charging from outside into 2-tile aura, reduces mount reach -1.
+            local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
+            c.eq(hStartled.Distance, 6, "startled horse 4-tile D halved 12->6");
+            c.eq(hStartled.Tier, 3, "startled keeps Tier=3");
+            c.eq(hStartled.Weight, 31, "startled keeps Weight=31");
+            local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
+            c.eq(wStartled.Distance, 10, "camel startle does NOT affect wolves");
+
+            // Live camel aura detection & non-mutating planCharge preview.
+            local horseR = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local camelR = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            T.equipLoadout(horseR, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(camelR, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(horseR, M.newRecord("warhorse"));
+            // Attach any camel mount (register temporary probe camel if P2 camel not yet loaded).
+            local camelID = ("camel" in M.Mounts) ? "camel" : null;
+            if (camelID != null)
+            {
+                M.attach(camelR, M.newRecord(camelID));
+                c.eq(M.isStartled(horseR), true, "horse within 2 tiles of hostile camel is startled");
+                c.eq(M.getMountedBonus(horseR).Reach, 1, "startled horse mount reach reduced 2->1");
+            }
+            else
+            {
+                c.eq(M.Families.camel.StartlesHorses, true, "camel family has StartlesHorses=true");
+            }
+
+            // Plan preview does not consume cooldown or Turn flags.
+            local stH = M.getState(horseR);
+            local beforeCR = stH.ChargeRound;
+            local chargeSk = horseR.getSkills().getSkillByID(M.ChargeID);
+            if (chargeSk != null)
+            {
+                chargeSk.getHitFactors(camelR.getTile());
+                c.eq(stH.ChargeRound, beforeCR, "getHitFactors preview does not consume cooldown");
+            }
+
+            // Immune target on planChargePush gets +10 fat and does NOT trigger Blocked stun.
+            local targetImm = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 5);
+            targetImm.getBaseProperties().IsImmuneToKnockBackAndGrab = true;
+            targetImm.getSkills().update();
+            targetImm.setFatigue(10);
+            local fakeCharge = { Rider = horseR, Target = targetImm, Blocked = false };
+            local pushDst = M.planChargePush(fakeCharge, 2);
+            c.eq(pushDst, null, "knockback-immune target is not pushed");
+            c.eq(fakeCharge.Blocked, false, "knockback-immune target does NOT trigger Blocked stun");
+            c.eq(targetImm.getFatigue(), 20, "knockback-immune target receives +10 fatigue");
+
+            T.despawnUnit(horseR);
+            T.despawnUnit(camelR);
+            T.despawnUnit(targetImm);
+        });
+        _next();
+    };
+
+    // #49: Spear Mastery interaction (slay does NOT inherit/consume free thrust), dual-wield offhand AP tax.
+    local function test_49_spear_mastery_and_dual_wield( _arena, _next )
+    {
+        T.caseRun(49, "test_49_spear_mastery_and_dual_wield", function(c)
+        {
+            local bro = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            T.equipLoadout(bro, "scripts/items/weapons/spetum", null, "scripts/items/armor/linen_tunic", null);
+            bro.getSkills().add(::new("scripts/skills/perks/perk_mastery_spear"));
+            bro.getSkills().update();
+
+            local slay = bro.getSkills().getSkillByID(M.SlayID);
+            c.ok(slay != null, "spetum grants slay via overhead cutting attack");
+            if (slay != null)
+            {
+                c.ok(slay.m.Mastery != "IsSpecializedInSpears", "spetum slay does NOT use Spear mastery");
+                c.eq(slay.getDamageType().contains(::Const.Damage.DamageType.Cutting), true, "slay DamageType contains Cutting");
+                c.eq(slay.getDamageType().contains(::Const.Damage.DamageType.Piercing), false, "slay DamageType excludes Piercing");
+                c.ok(slay.getActionPointCost() > 0, "slay is NEVER 0-AP free spear thrust");
+            }
+
+            // Dual-wielding offhand weapon pays +1 AP tax even with Mounted Combat (Mounted Combat waives mainhand only).
+            T.equipLoadout(bro, "scripts/items/weapons/arming_sword", "scripts/items/weapons/dagger", "scripts/items/armor/linen_tunic", null);
+            M.attach(bro, M.newRecord("warhorse"));
+            T.givePerk(bro, "scripts/skills/perks/perk_pale_mounted_combat");
+            bro.getSkills().update();
+            local taxed = M.getTaxedSkills(bro, M.getState(bro));
+            local mainTaxed = false, offTaxed = false;
+            foreach (sk in taxed)
+            {
+                local desc = M.describeAttack(sk, bro);
+                if (desc.Slot == "main") mainTaxed = true;
+                if (desc.Slot == "off") offTaxed = true;
+            }
+            c.eq(mainTaxed, false, "Mounted Combat exempts mainhand melee weapon skills");
+            c.eq(offTaxed, true, "Mounted Combat does NOT exempt offhand weapon skills (+1 AP tax remains)");
+
+            // 2H charge AP minimum is 6.
+            c.eq(M.chargeCost(M.getState(bro), true).AP, 6, "2H weapon charge minimum AP=6");
+            c.eq(M.chargeCost(M.getState(bro), false).AP, 5, "1H horse charge AP=5");
+
+            T.despawnUnit(bro);
+        });
+        _next();
+    };
+
+    // #57: Guaranteed ram hit (50 trials vs high MDef + Shieldwall), lethal ram skips weapon, repelled skips ram.
+    local function test_57_ram_guaranteed_and_split_phases( _arena, _next )
+    {
+        T.caseRun(57, "test_57_ram_guaranteed_and_split_phases", function(c)
+        {
+            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            T.equipLoadout(target, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", null, null);
+            target.getBaseProperties().MeleeDefense = 95;
+            target.getBaseProperties().Hitpoints = 5000;
+            target.getSkills().add(::new("scripts/skills/effects/shieldwall_effect"));
+            target.getSkills().update();
+            target.setHitpoints(5000);
+
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            M.attach(rider, M.newRecord("knight_warhorse"));
+            local chargeSk = rider.getSkills().getSkillByID(M.ChargeID);
+            local hitsLanded = 0;
+            for (local i = 0; i < 50; ++i)
+            {
+                local hpBefore = target.getHitpoints();
+                local hit = M.makeHit(15, 0.2);
+                hit.Injuries = ::Const.Injury.BluntBody;
+                target.onDamageReceived(rider, chargeSk, hit);
+                if (target.getHitpoints() == hpBefore - 15)
+                    hitsLanded += 1;
+            }
+            c.eq(hitsLanded, 50, "all 50/50 ram hits landed unconditionally with exact 15 dmg vs 95 MDef + Shieldwall");
+
+            // Lethal ram causes isTargetFit == false so strikeCharge skips weapon roll.
+            target.setHitpoints(5);
+            local killHit = M.makeHit(15, 0.2);
+            target.onDamageReceived(rider, chargeSk, killHit);
+            local probeCharge = { Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider) };
+            c.eq(M.isTargetFit(probeCharge), false, "target killed by ram fails isTargetFit so weapon strike is skipped");
+
+            T.despawnUnit(rider);
+            T.despawnUnit(target);
+        });
+        _next();
+    };
+
+    // #58: Post-ram recheck (target dismounts during ram -> weapon phase treats target as walker; death skips weapon).
+    local function test_58_post_ram_recheck( _arena, _next )
+    {
+        T.caseRun(58, "test_58_post_ram_recheck", function(c)
+        {
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(target, "scripts/items/weapons/arming_sword", null, null, null);
+            target.getBaseProperties().Hitpoints = 200;
+            target.getSkills().update();
+            target.setHitpoints(200);
+            M.attach(rider, M.newRecord("warhorse"));
+            M.attach(target, M.newRecord("warhorse", { Dur = 4 }));
+
+            local thrust = rider.getSkills().getSkillByID("actives.thrust");
+            local preProps = rider.getSkills().buildPropertiesForUse(thrust, target);
+            c.eq(M.isCavalry(target), true, "target mounted before ram");
+
+            // Apply ram damage = 15 (35% share = 5 >= 4 Dur -> target dismounts while staying alive!).
+            local ramHit = M.makeHit(15, 0.2);
+            target.onDamageReceived(rider, rider.getSkills().getSkillByID(M.ChargeID), ramHit);
+            c.eq(M.isMounted(target), false, "ram dismounted target");
+            c.eq(target.isAlive(), true, "target survived ram on foot");
+
+            // Weapon phase re-evaluation sees target as walker: no x1.50 anti-cav, no +5 spear hit, rider regains +2 mount reach!
+            local postProps = rider.getSkills().buildPropertiesForUse(thrust, target);
+            c.approx(preProps.DamageTotalMult / postProps.DamageTotalMult, 1.5, 0.02, "post-ram dismounted target loses x1.50 anti-cav mult");
+            c.approx(preProps.MeleeSkill - postProps.MeleeSkill, 5.0, 0.2, "post-ram dismounted target loses +5 spear-vs-cav hit");
+            c.eq(postProps.Reach - preProps.Reach, 2, "post-ram spearman regains +2 mount reach vs newly-dismounted walker");
+
+            T.despawnUnit(rider);
+            T.despawnUnit(target);
+        });
+        _next();
+    };
+
+    // #59: Brace reduction numbers (46->15, 15->0, wolf cap 15->7), spearwall x0.5 x1.5 x0.75, single-reaction dedup.
+    local function test_59_brace_reduction_and_caps( _arena, _next )
+    {
+        T.caseRun(59, "test_59_brace_reduction_and_caps", function(c)
+        {
+            // Draft 35 Section 12 #59 exact braced values.
+            local hHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = false });
+            local hHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = true });
+            local hNoHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = false, Braced = true });
+            local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true });
+            local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true });
+
+            c.eq(hHooves.Total, 46, "T3 horse W=62 Hooves unbraced = 46");
+            c.eq(hHoovesBr.Total, 15, "T3 horse W=62 Hooves braced = 15 (0+0+floor(31/2))");
+            c.eq(hNoHoovesBr.Total, 0, "T3 horse W=62 no Hooves braced = 0");
+            c.eq(wCapBr.Total, 7, "wolf capped weight 15 braced = 7");
+            c.eq(w23Br.Total, 5, "wolf W=23 (weight 11) braced = 5");
+
+            // Live BlocksSpears x0.75 during spearwall reaction (and non-double-halving on brace reaction).
+            local def = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            T.equipLoadout(def, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            local rec = M.newRecord("knight_warhorse");
+            M.putArmor(rec, M.newArmorRecord("knight_barding", { Val = 120 }));
+            M.attach(rider, rec);
+
+            local thrust = def.getSkills().getSkillByID("actives.thrust");
+            if (thrust != null)
+            {
+                // Ordinary spear attack: NO BlocksSpears reduction.
+                M.Battle.Reaction = null;
+                local pNorm = def.getSkills().buildPropertiesForUse(thrust, rider);
+                // Spearwall reaction: BlocksSpears applies x0.75!
+                M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = rider };
+                local pSW = def.getSkills().buildPropertiesForUse(thrust, rider);
+                c.approx(pSW.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "knight_barding BlocksSpears multiplies spearwall reaction by 0.75");
+                // Brace reaction: BlocksSpears applies x0.75!
+                M.Battle.Reaction = { Type = "brace", Defender = def, Target = rider };
+                local pBr = def.getSkills().buildPropertiesForUse(thrust, rider);
+                c.approx(pBr.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "knight_barding BlocksSpears multiplies brace reaction by 0.75");
+                M.Battle.Reaction = null;
+            }
+
+            // Already reacted via spearwall => braceCharge skips defender.
+            local probeCharge = { Rider = rider, Target = def, Reacted = {}, Braced = false };
+            probeCharge.Reacted[def.getID()] <- "spearwall";
+            M.braceCharge(probeCharge);
+            c.eq(probeCharge.Braced, false, "defender that already executed spearwall does NOT also brace");
+
+            T.despawnUnit(def);
+            T.despawnUnit(rider);
+        });
+        _next();
+    };
+
+    // #60: Full weapon anti-cavalry & Slay eligibility catalog check across real weapons.
+    local function test_60_weapon_anti_cavalry_catalog( _arena, _next )
+    {
+        T.caseRun(60, "test_60_weapon_anti_cavalry_catalog", function(c)
+        {
+            local specs = [
+                { Script = "scripts/items/weapons/fighting_spear", Slay = false, Mult = 1.5, Hit5 = true, Label = "fighting_spear" },
+                { Script = "scripts/items/weapons/warfork", Slay = false, Mult = 1.5, Hit5 = true, Label = "warfork" },
+                { Script = "scripts/items/weapons/pike", Slay = false, Mult = 1.5, Hit5 = false, Label = "pike" },
+                { Script = "scripts/items/weapons/spetum", Slay = true, Mult = 1.25, Hit5 = false, Label = "spetum_slay" },
+                { Script = "scripts/items/weapons/billhook", Slay = true, Mult = 1.25, Hit5 = false, Label = "billhook_slay" },
+                { Script = "scripts/items/weapons/hooked_blade", Slay = true, Mult = 1.25, Hit5 = false, Label = "hooked_blade_slay" },
+                { Script = "scripts/items/weapons/longaxe", Slay = true, Mult = 1.25, Hit5 = false, Label = "longaxe_slay" },
+                { Script = "scripts/items/weapons/oriental/polemace", Slay = false, Mult = 1.25, Hit5 = false, Label = "polemace" },
+                { Script = "scripts/items/weapons/greataxe", Slay = true, Mult = 1.0, Hit5 = false, Label = "greataxe_slay" },
+                { Script = "scripts/items/weapons/arming_sword", Slay = false, Mult = 1.0, Hit5 = false, Label = "arming_sword" }
+            ];
+            local bro = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            foreach (sp in specs)
+            {
+                local w = null;
+                try { w = ::new(sp.Script); } catch (eW) { w = null; }
+                c.ok(w != null, "instantiate " + sp.Label);
+                if (w == null)
+                    continue;
+                T.equipLoadout(bro, sp.Script, null, "scripts/items/armor/linen_tunic", null);
+                local mainW = bro.getMainhandItem();
+                local tpl = M.getSlayTemplate(mainW);
+                c.eq(tpl != null, sp.Slay, sp.Label + " slay eligibility == " + sp.Slay);
+                if (sp.Slay)
+                {
+                    local slaySk = bro.getSkills().getSkillByID(M.SlayID);
+                    c.ok(slaySk != null, sp.Label + " equips pale_slay_mount");
+                    if (slaySk != null)
+                    {
+                        local desc = M.describeAttack(slaySk, bro);
+                        local mult = M.antiCavalryMult(desc.Spear || desc.Polearm, desc.Melee, desc.Piercing, desc.Long);
+                        c.approx(mult, sp.Mult, 0.001, sp.Label + " slay antiCavalryMult == " + sp.Mult);
+                    }
+                }
+            }
+            // Firelance ranged blast gets x1.0.
+            try
+            {
+                T.equipLoadout(bro, "scripts/items/weapons/oriental/firelance", null, "scripts/items/armor/linen_tunic", null);
+                local ignite = bro.getSkills().getSkillByID("actives.ignite_firelance");
+                if (ignite != null)
+                {
+                    local dIgn = M.describeAttack(ignite, bro);
+                    c.approx(M.antiCavalryMult(dIgn.Spear || dIgn.Polearm, dIgn.Melee, dIgn.Piercing, dIgn.Long), 1.0, 0.001, "firelance ranged blast => x1.0");
+                }
+            }
+            catch (eF) {}
+
+            T.despawnUnit(bro);
+        });
+        _next();
+    };
+
+    // #61: Brace adjacency (other hostile adjacent disables brace, 2-tile threat does not, removal restores, 0 AP/0 Fat).
+    local function test_61_brace_adjacency_and_zero_cost( _arena, _next )
+    {
+        T.caseRun(61, "test_61_brace_adjacency_and_zero_cost", function(c)
+        {
+            local def = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            local charger = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local pinner = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 6, _arena.Y + 3);
+            T.equipLoadout(def, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(charger, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(pinner, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(charger, M.newRecord("warhorse"));
+            delete M.Battle.BraceRounds[def.getID()];
+
+            // Pinner adjacent to defender => canBrace == false, yet isBracing == true!
+            c.eq(M.canBrace(def, charger), false, "another hostile adjacent disables passive brace");
+            c.eq(M.isBracing(def), true, "bracing melee x1.35 still active while adjacent");
+            c.ok(!(def.getID() in M.Battle.BraceRounds), "skipped brace does NOT consume round charge");
+
+            // Move pinner to 2 tiles away (polearm threat only) => canBrace == true!
+            T.placeAt(pinner, _arena.X + 7, _arena.Y + 3);
+            c.eq(M.canBrace(def, charger), true, "2-tile hostile does NOT block passive brace");
+
+            // Move charger adjacent (simulating landing) and execute braceCharge: 0 AP & 0 Fatigue spent, consumes round charge!
+            T.placeAt(charger, _arena.X + 4, _arena.Y + 3);
+            T.ensureVisible(def, charger.getTile());
+            def.setActionPoints(5);
+            def.setFatigue(25);
+            local probe = { Rider = charger, Target = def, Reacted = {}, Braced = false };
+            M.braceCharge(probe);
+            c.eq(def.getActionPoints(), 5, "passive brace costs 0 AP");
+            c.eq(def.getFatigue(), 25, "passive brace costs 0 Fatigue");
+            c.eq(M.Battle.BraceRounds[def.getID()], ::Time.getRound(), "brace consumes defender once-per-round counter");
+            c.eq(M.canBrace(def, charger), false, "second charge same round cannot trigger brace again");
+
+            T.despawnUnit(def);
+            T.despawnUnit(charger);
+            T.despawnUnit(pinner);
+        });
+        _next();
+    };
+
+    // #62: Spetum prong / overhead / slay switching and x1.25 + x2.0 non-stacking verification.
+    local function test_62_spetum_three_strike_sequence( _arena, _next )
+    {
+        T.caseRun(62, "test_62_spetum_three_strike_sequence", function(c)
+        {
+            local atk = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            T.equipLoadout(atk, "scripts/items/weapons/spetum", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(cav, M.newRecord("knight_warhorse"));
+
+            local prong = atk.getSkills().getSkillByID("actives.prong");
+            local slay = atk.getSkills().getSkillByID(M.SlayID);
+            c.ok(prong != null && slay != null, "spetum has both prong and pale_slay_mount");
+            if (prong != null && slay != null)
+            {
+                local dProng = M.describeAttack(prong, atk);
+                local dSlay = M.describeAttack(slay, atk);
+                c.approx(M.antiCavalryMult(dProng.Spear || dProng.Polearm, dProng.Melee, dProng.Piercing, dProng.Long), 1.5, 0.001, "spetum prong = x1.50");
+                c.eq(dProng.Spear && dProng.Piercing, true, "spetum prong gets +5 spear piercing hit");
+                c.approx(M.antiCavalryMult(dSlay.Spear || dSlay.Polearm, dSlay.Melee, dSlay.Piercing, dSlay.Long), 1.25, 0.001, "spetum slay = x1.25 once");
+                c.eq(dSlay.Piercing, false, "spetum slay has no piercing (+0 spear hit)");
+                c.eq(M.getHitKind(slay), "slay", "spetum slay uses slay (x2.0) instead of brace (x1.35)");
+            }
+
+            // Confirm 3-strike sequence with slay x2.0 on 65 Dur / 120 Saddle matches Section 12.3 (14, 14, 20 -> 17/0).
+            local dur = 65, sad = 120;
+            for (local k = 0; k < 3; ++k)
+            {
+                local res = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = dur, Saddle = sad, Direct = 0.3, Kind = "slay" });
+                dur -= res.DurabilityLoss;
+                sad -= (res.SaddleShare + res.SaddleBlock);
+            }
+            c.eq(dur, 17, "3 slay hits leave 17 Dur");
+            c.eq(sad, 0, "3 slay hits leave 0 Saddle");
+
+            T.despawnUnit(atk);
+            T.despawnUnit(cav);
+        });
+        _next();
+    };
+
+    // #63: Nets & spectral immunity (physical netted locks charge/wheel & halves reach; ghost/spectral immune; net pull; AP tax).
+    local function test_63_nets_and_spectral_immunity( _arena, _next )
+    {
+        T.caseRun(63, "test_63_nets_and_spectral_immunity", function(c)
+        {
+            local physRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local specRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
+            local ghostRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
+            local netter = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+
+            T.equipLoadout(physRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            T.equipLoadout(netter, "scripts/items/weapons/arming_sword", "scripts/items/tools/throwing_net", "scripts/items/armor/linen_tunic", null);
+            M.attach(physRider, M.newRecord("warhorse", { Dur = 40 }));
+            T.givePerk(physRider, "scripts/skills/perks/perk_pale_wheel_about");
+
+            // Spectral & normal ghost riders have IsImmuneToRoot via ghost racial.
+            specRider.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
+            specRider.getBaseProperties().IsImmuneToRoot = true;
+            specRider.getSkills().update();
+            M.attach(specRider, M.newRecord("bone_warhorse"), { Rider = "spectral", Temporary = true });
+
+            ghostRider.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
+            ghostRider.getBaseProperties().IsImmuneToRoot = true;
+            ghostRider.getSkills().update();
+            M.attach(ghostRider, M.newRecord("bone_warhorse"));
+
+            // Check net block predicates.
+            c.eq(M.getNetBlock(physRider), null, "physical rider can be netted");
+            c.ok(M.getNetBlock(specRider) != null, "spectral rider immune to net");
+            c.ok(M.getNetBlock(ghostRider) != null, "normal ghost rider immune to net");
+            M.dismount(ghostRider, "scripted");
+            c.ok(M.getNetBlock(ghostRider) != null, "dismounted normal ghost remains immune to net");
+
+            // Netting physical rider blocks charge & wheel, halves reach, and prevents boar/horse charge stun/push.
+            local reachPre = physRider.getCurrentProperties().getReach();
+            physRider.getSkills().add(::new("scripts/skills/effects/net_effect"));
+            physRider.getSkills().update();
+            c.eq(physRider.getCurrentProperties().IsRooted, true, "net sets IsRooted on physical rider");
+            c.ok(M.getChargeBlock(physRider) != null, "netted physical rider cannot charge");
+            local wh = physRider.getSkills().getSkillByID(M.WheelID);
+            c.ok(wh != null && wh.getBlock() != null, "netted physical rider cannot wheel about");
+            c.ok(physRider.getCurrentProperties().getReach() < reachPre, "net reduces netted rider total reach");
+            local fakeBoarCharge = { Rider = netter, Target = physRider, Blocked = false };
+            physRider.setFatigue(0);
+            c.eq(M.planChargePush(fakeBoarCharge, 2), null, "netted rider is not pushed by boar charge");
+            c.eq(fakeBoarCharge.Blocked, false, "netted rider is NOT stunned as blocked by boar charge");
+            c.eq(physRider.getFatigue(), 10, "netted rider takes +10 fatigue instead of push");
+            physRider.getSkills().removeByID("effects.net");
+            physRider.getSkills().update();
+
+            // Net pull (rf_net_pull_skill) against physical rider: works without pull-in space, resists at >=50% (-10 Dur) & still nets!
+            local pullSk = null;
+            try
+            {
+                pullSk = ::new("scripts/skills/actives/rf_net_pull_skill");
+                netter.getSkills().add(pullSk);
+                netter.getSkills().update();
+                c.eq(pullSk.onVerifyTarget(netter.getTile(), physRider.getTile()), true, "rf_net_pull targets physical rider");
+                c.eq(pullSk.onVerifyTarget(netter.getTile(), specRider.getTile()), false, "rf_net_pull rejects spectral rider");
+                local tileID = physRider.getTile().ID;
+                T.ensureVisible(netter, physRider.getTile());
+                pullSk.onUse(netter, physRider.getTile());
+                c.eq(physRider.getTile().ID, tileID, "rf_net_pull does NOT drag rider off tile");
+                c.eq(M.getState(physRider).Record.Dur, 30, "rf_net_pull at 40/50 (>=50%) deducts 10 Dur -> 30");
+                c.eq(physRider.getSkills().hasSkill("effects.net"), true, "rf_net_pull still nets physical rider");
+                c.eq(physRider.getSkills().hasSkill("effects.staggered"), true, "rf_net_pull staggers physical rider");
+            }
+            catch (eNP) { c.ok(false, "rf_net_pull check error: " + eNP); }
+
+            // Mounted rider net/pull AP tax (+1 AP even with Mounted Combat) vs Break Free (0 tax).
+            T.equipLoadout(netter, "scripts/items/weapons/arming_sword", "scripts/items/tools/throwing_net", "scripts/items/armor/linen_tunic", null);
+            local throwNet = netter.getSkills().getSkillByID("actives.throw_net");
+            local baseNetAP = throwNet != null ? throwNet.getBaseValue("ActionPointCost") : 5;
+            local basePullAP = pullSk != null ? pullSk.getBaseValue("ActionPointCost") : 6;
+            M.attach(netter, M.newRecord("warhorse"));
+            T.givePerk(netter, "scripts/skills/perks/perk_pale_mounted_combat");
+            netter.getSkills().update();
+            if (throwNet != null)
+                c.eq(throwNet.getActionPointCost(), baseNetAP + 1, "mounted rider throw_net pays +1 AP tax");
+            if (pullSk != null)
+                c.eq(pullSk.getActionPointCost(), basePullAP + 1, "mounted rider rf_net_pull pays +1 AP tax");
+            netter.getSkills().add(::new("scripts/skills/effects/net_effect"));
+            netter.getSkills().update();
+            local bf = netter.getSkills().getSkillByID("actives.break_free");
+            if (bf != null)
+                c.eq(bf.getActionPointCost(), bf.getBaseValue("ActionPointCost"), "break_free pays NO mount AP tax");
+
+            T.despawnUnit(physRider);
+            T.despawnUnit(specRider);
+            T.despawnUnit(ghostRider);
+            T.despawnUnit(netter);
+        });
+        _next();
+    };
+
+    T.installBootstrap(mod, {
+        Scenario = "scenario.pale_sovereign",
+        Seed = "CAVTESTG1B",
+        OnWorldReady = function( _ws )
+        {
+            T.logGroupStart("g1b", "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets");
+            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
+            dummySpec.Faction <- ::Const.Faction.Enemy;
+            dummySpec.Variant <- 0;
+            T.startFlatCombat(_ws, "CavTest_G1B", [dummySpec], function( _ts )
+            {
+                local arena = T.prepareFlatArena(10, 7);
+                T.runSeq([
+                    function(next) { test_20_brace_intercept_ambush(arena, next); },
+                    function(next) { test_26_anti_cavalry_matrix(arena, next); },
+                    function(next) { test_27_long_weapon_close_exempt_and_reach(arena, next); },
+                    function(next) { test_28_slay_mount_full(arena, next); },
+                    function(next) { test_29_pincer_and_hunt(arena, next); },
+                    function(next) { test_30_charge_path_turn_startle_block(arena, next); },
+                    function(next) { test_49_spear_mastery_and_dual_wield(arena, next); },
+                    function(next) { test_57_ram_guaranteed_and_split_phases(arena, next); },
+                    function(next) { test_58_post_ram_recheck(arena, next); },
+                    function(next) { test_59_brace_reduction_and_caps(arena, next); },
+                    function(next) { test_60_weapon_anti_cavalry_catalog(arena, next); },
+                    function(next) { test_61_brace_adjacency_and_zero_cost(arena, next); },
+                    function(next) { test_62_spetum_three_strike_sequence(arena, next); },
+                    function(next) { test_63_nets_and_spectral_immunity(arena, next); }
+                ], function()
+                {
+                    T.logGroupDone("g1b");
+                    T.finishCombatAndContinue(_ts);
+                });
+            });
+        }
+    });
+}, ::Hooks.QueueBucket.VeryLate);

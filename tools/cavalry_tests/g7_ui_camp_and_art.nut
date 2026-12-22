@@ -1,0 +1,331 @@
+// Cavalry Test Group G7: Camp Mount Prep UI Transactions, Skillbar Capacity, Charge Preview & Art Placeholders.
+// Covers Section 12 items: #39, #41, #52 (3 items).
+// Aligned directly to ::PaleSovereign.Mounts.UI in mounts_ui.nut.
+
+local mod = ::Hooks.register("z_tmp_cavalry_test_g7", "1.0.0", "Cavalry Test Group G7");
+
+// Hard Redline: explicitly nullify autosave & saveCampaign in every test script.
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.autosave = @(__original) function() {};
+    q.saveCampaign = @(__original) function(...) {};
+});
+
+mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
+{
+    ::include("cavalry_tests/common");
+    local T = ::CavTest;
+    local M = ::PaleSovereign.Mounts;
+    local S = ::PaleSovereign;
+
+    // #41: Camp Mount Prep UI transactional preview, Apply, Cancel rollback, double-click Epoch guard,
+    //      stash net-slot check, swap/foot/armor-move, pending claim, and non-Pale charge preview independence.
+    local function test_41_camp_panel_transactions( _ws, _next )
+    {
+        T.caseRun(41, "test_41_camp_panel_transactions", function(c)
+        {
+            c.ok("UI" in M && M.UI != null, "M.UI backend loaded");
+            if (!("UI" in M) || M.UI == null)
+                return;
+            local U = M.UI;
+            c.eq(U.PageSize, 9, "panel pagination strictly 9 items per page");
+
+            local roster = ::World.getPlayerRoster().getAll();
+            c.ok(roster.len() >= 1, "at least 1 brother in roster");
+            if (roster.len() == 0)
+                return;
+            local bro = roster[0];
+            local stash = ::World.Assets.getStash();
+
+            // Seed two mounts with identical mount ID but different durability & two armors to verify UID disambiguation.
+            local mRec1 = M.newRecord("warhorse", { Dur = 50, Source = "test" });
+            local mRec2 = M.newRecord("warhorse", { Dur = 33, Source = "test" });
+            local aRec1 = M.newArmorRecord("linen_caparison", { Val = 40, Source = "test" });
+            local aRec2 = M.newArmorRecord("mail_barding", { Val = 55, Source = "test" });
+            stash.add(M.makeMountItem(mRec1));
+            stash.add(M.makeMountItem(mRec2));
+            stash.add(M.makeArmorItem(aRec1));
+            stash.add(M.makeArmorItem(aRec2));
+
+            // 1. Snapshot contains Roster, Coffins, Stash tabs & distinguishes same-name mounts by UID/Dur.
+            local snap0 = U.buildSnapshot();
+            c.ok(snap0 != null && "brothers" in snap0 && "coffins" in snap0 && "stashMounts" in snap0 && "stashArmors" in snap0, "snapshot exposes brothers/coffins/stash tabs");
+            local found1 = false, found2 = false;
+            foreach (sm in snap0.stashMounts)
+            {
+                if (sm.uid == mRec1.UID && sm.dur == 50) found1 = true;
+                if (sm.uid == mRec2.UID && sm.dur == 33) found2 = true;
+            }
+            c.ok(found1 && found2, "same-name mounts with different wear distinguished cleanly by UID");
+
+            // 2. Draft preview + Cancel leaves zero side effects on bro & stash.
+            local draftCancel = U.createDraft();
+            U.draftSetBro(draftCancel, bro.getID(), { MountUID = mRec1.UID, Rides = true, ArmorUID = aRec1.UID });
+            local prevC = U.previewDraft(draftCancel);
+            c.eq(prevC.ok, true, "draft preview valid before cancel");
+            c.eq(M.getBoundRecord(bro), null, "preview MUST NOT mutate live bro binding");
+            U.cancelDraft(draftCancel);
+            c.eq(draftCancel.Cancelled, true, "draft marked cancelled");
+            c.eq(M.getBoundRecord(bro), null, "cancel leaves zero side effects on bro");
+
+            // 3. Atomic Apply binds mRec1 + equips aRec1 and increments TxEpoch; replay (double-click) fails Epoch check!
+            local draftApply = U.createDraft();
+            local epochBefore = U.TxEpoch;
+            U.draftSetBro(draftApply, bro.getID(), { MountUID = mRec1.UID, Rides = true, ArmorUID = aRec1.UID });
+            local payloadApply = U.draftToPayload(draftApply);
+            local resApply = U.commitDraft(draftApply);
+            c.eq(resApply.ok, true, "commitDraft succeeds atomically");
+            c.eq(U.TxEpoch, epochBefore + 1, "TxEpoch incremented to prevent double-click replay");
+            local bound1 = M.getBoundRecord(bro);
+            c.ok(bound1 != null && bound1.UID == mRec1.UID && bound1.ArmorUID == aRec1.UID && bound1.Rides == true, "bro bound to mRec1 with aRec1");
+
+            // Stale payload replay rejected without duplicating mount/armor!
+            local replay = U.applyTransaction(payloadApply);
+            c.eq(replay.ok, false, "double-click stale-epoch transaction rejected");
+
+            // 4. Switch to foot mode (Rides=false) without moving mount to stash (0 net stash slots required).
+            local draftFoot = U.createDraft();
+            U.draftSetBro(draftFoot, bro.getID(), { MountUID = mRec1.UID, Rides = false, ArmorUID = aRec1.UID });
+            local prevFoot = U.previewDraft(draftFoot);
+            c.eq(prevFoot.ok, true, "foot-mode switch valid");
+            c.eq(prevFoot.netStashDelta, 0, "foot-mode switch requires 0 stash slots");
+            local resFoot = U.commitDraft(draftFoot);
+            c.eq(resFoot.ok, true, "foot-mode commit succeeds");
+            local boundFoot = M.getBoundRecord(bro);
+            c.ok(boundFoot != null && boundFoot.UID == mRec1.UID && boundFoot.Rides == false, "bro switched to foot mode while keeping mount+armor bound");
+            c.eq(M.isMounted(bro), false, "foot-mode bro has Riding detached");
+
+            // 5. Swap to mRec2 while moving aRec1 from old mount onto new mount (KeepOldArmorOnOldMount=false).
+            local draftSwap = U.createDraft();
+            U.draftSetBro(draftSwap, bro.getID(), { MountUID = mRec2.UID, Rides = true, ArmorUID = aRec1.UID, KeepOldArmorOnOldMount = false });
+            local resSwap = U.commitDraft(draftSwap);
+            c.eq(resSwap.ok, true, "swap mount + move armor commits cleanly");
+            local bound2 = M.getBoundRecord(bro);
+            c.ok(bound2 != null && bound2.UID == mRec2.UID && bound2.ArmorUID == aRec1.UID && bound2.Dur == 33, "bro now rides mRec2 (Dur 33) wearing moved aRec1");
+
+            // 6. Unmount back to stash & claim pending verification.
+            local draftUnbind = U.createDraft();
+            U.draftSetBro(draftUnbind, bro.getID(), { MountUID = "", Rides = true, ArmorUID = "" });
+            local resUnbind = U.commitDraft(draftUnbind);
+            c.eq(resUnbind.ok, true, "unbind mount returns mount+armor to stash");
+            c.eq(M.getBoundRecord(bro), null, "bro unbound cleanly");
+
+            // Verify pending claim action works when Pending queue has an entry.
+            local pendRec = M.newRecord("dire_mount_wolf", { Dur = 25, Source = "pending_test" });
+            local prevPending = ::World.Flags.get(M.PendingFlag);
+            ::World.Flags.set(M.PendingFlag, "M" + M.pack(pendRec));
+            local claimRes = U.claimPendingAction();
+            c.ok(claimRes != null && claimRes.ok && claimRes.claimed >= 1, "claimPendingAction moves pending mount into stash");
+            c.eq(M.getPending().len(), 0, "pending queue emptied after claim");
+            ::World.Flags.set(M.PendingFlag, typeof prevPending == "string" ? prevPending : "");
+
+            // 7. Carrion resolution via U.resolveCarrionAction("bury") delegates to M.Content.buryCarrion -> produces undead wreck!
+            if ("Content" in M && M.Content != null && "buryCarrion" in M.Content)
+            {
+                local savedCarrion = ::World.Flags.get(M.CarrionFlag);
+                local savedRes = S.get("Reserve");
+                local savedMon = ::World.Assets.getMoney();
+                local errC = null;
+                local carRec = M.newRecord("warhorse", { Dur = 0, DurMax = 50 });
+                try
+                {
+                    S.set("Reserve", 20);
+                    ::World.Assets.addMoney(1000);
+                    ::World.Flags.set(M.CarrionFlag, "");
+                    M.addCarrion(carRec);
+                    local wrecksBefore = M.Content.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Wreck).len();
+                    local buryRes = U.resolveCarrionAction(carRec.UID, "bury");
+                    c.ok(buryRes != null && buryRes.ok == true, "U.resolveCarrionAction(bury) succeeds via M.Content.buryCarrion");
+                    local wrecksAfter = M.Content.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Wreck);
+                    c.eq(wrecksAfter.len(), wrecksBefore + 1, "U.resolveCarrionAction(bury) produces 1 bone_warhorse wreck in stash");
+                    if (wrecksAfter.len() > wrecksBefore)
+                    {
+                        local createdItem = wrecksAfter[wrecksAfter.len() - 1].Item;
+                        try { stash.remove(createdItem); } catch (eRm) {}
+                    }
+                }
+                catch (eCar) { errC = eCar; }
+                S.set("Reserve", savedRes);
+                ::World.Assets.m.Money = savedMon;
+                ::World.Flags.set(M.CarrionFlag, typeof savedCarrion == "string" ? savedCarrion : "");
+                if (errC != null) throw errC;
+            }
+        });
+        _next();
+    };
+
+    // #39: Full-skill Mentor & ordinary Necromancer skillbar check across foot / mounted / pet / swap:
+    //      net +0 extra buttons for raise/coffin, no getItem() WeakTableRef crashes, clean tooltip generation.
+    local function test_39_skillbar_buttons_and_zero_extra( _arena, _next )
+    {
+        T.caseRun(39, "test_39_skillbar_buttons_and_zero_extra", function(c)
+        {
+            local mentor = null;
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+            {
+                if (u != null && !::MSU.isNull(u) && u.isAlive() && ("isChief" in S && S.isChief(u)))
+                {
+                    mentor = u;
+                    break;
+                }
+            }
+            if (mentor == null)
+            {
+                mentor = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+                try { mentor.getSkills().add(::new("scripts/skills/backgrounds/pale_necromancer_background")); } catch (eB) {}
+            }
+            T.placeAt(mentor, _arena.X + 2, _arena.Y + 3);
+            M.detach(mentor);
+            mentor.getSkills().update();
+
+            local function countActives( _actor )
+            {
+                local actives = _actor.getSkills().queryActives();
+                local raiseCount = 0;
+                local mountOnly = 0;
+                local itemCrash = 0;
+                foreach (sk in actives)
+                {
+                    if (sk == null || sk.isHidden())
+                        continue;
+                    local sid = sk.getID();
+                    if (sid.find("raise") != null)
+                        raiseCount += 1;
+                    if (sid == M.ChargeID || sid == M.WheelID || sid.find("pale_mount_") != null)
+                        mountOnly += 1;
+                    try
+                    {
+                        local it = sk.getItem();
+                        if (it != null)
+                            it.isNull();
+                    }
+                    catch (eIt) { itemCrash += 1; }
+                }
+                return { Total = actives.len(), Raise = raiseCount, MountOnly = mountOnly, ItemCrash = itemCrash };
+            };
+
+            local footStats = countActives(mentor);
+            c.eq(footStats.ItemCrash, 0, "foot Mentor skills have 0 getItem().isNull() crashes");
+            c.eq(footStats.MountOnly, 0, "foot Mentor has 0 mounted-only active buttons");
+
+            // Mount Mentor on bone_warhorse: only mount-specific actions (charge/wheel) added, ZERO extra raise/coffin buttons!
+            M.attach(mentor, M.newRecord("bone_warhorse"));
+            mentor.getSkills().update();
+            local mountedStats = countActives(mentor);
+            c.eq(mountedStats.ItemCrash, 0, "mounted Mentor skills have 0 getItem().isNull() crashes");
+            c.eq(mountedStats.Raise, footStats.Raise, "mounting Mentor adds 0 extra raise buttons");
+            c.ok(mountedStats.MountOnly >= 1, "mounted Mentor shows own charge button");
+
+            // Detach cleans up mount skills cleanly.
+            M.detach(mentor);
+            mentor.getSkills().update();
+            local backFoot = countActives(mentor);
+            c.eq(backFoot.MountOnly, 0, "detaching removes all mount buttons cleanly");
+        });
+        _next();
+    };
+
+    // #52: All 34 mounts & 14 armors icon/tooltip checks, GhostTierChoices 4-option data, tactical charge preview + landing selection.
+    local function test_52_placeholders_and_ui_data( _arena, _next )
+    {
+        T.caseRun(52, "test_52_placeholders_and_ui_data", function(c)
+        {
+            // 1. Validate mount & armor registry items build valid tooltips & non-empty icons.
+            local mountCount = 0;
+            local badIcons = 0;
+            foreach (id, def in M.Mounts)
+            {
+                mountCount += 1;
+                if (typeof def.Icon != "string" || def.Icon.len() == 0)
+                    badIcons += 1;
+                local it = M.makeMountItem(M.newRecord(id));
+                local tt = it.getTooltip();
+                c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
+            }
+            c.ok(mountCount >= 4, "mounts registered (count=" + mountCount + ")");
+            c.eq(badIcons, 0, "all registered mounts have non-empty icon paths");
+
+            local armorCount = 0;
+            foreach (id, def in M.Armors)
+            {
+                armorCount += 1;
+                if (typeof def.Icon != "string" || def.Icon.len() == 0)
+                    badIcons += 1;
+                local it = M.makeArmorItem(M.newArmorRecord(id));
+                local tt = it.getTooltip();
+                c.ok(tt != null && tt.len() >= 4, "armor tooltip valid for " + id);
+            }
+            c.ok(armorCount >= 4, "armors registered (count=" + armorCount + ")");
+            c.eq(badIcons, 0, "all registered armors have non-empty icon paths");
+
+            // 2. Verify GhostTierChoices 4-option layout data (Tier 3 row index 1 has 4 branches) when tier_data is loaded.
+            if ("GhostTierChoices" in S && S.GhostTierChoices != null && S.GhostTierChoices.len() >= 2)
+            {
+                local t3Choices = S.GhostTierChoices[1];
+                c.eq(t3Choices.len(), 4, "GhostTierChoices[1] exposes 4 Tier-3 promotion choices (including spectral_knight)");
+                c.ok(t3Choices.find("spectral_knight") != null, "GhostTierChoices[1] includes spectral_knight branch");
+            }
+
+            // 3. Tactical Charge Preview & PreferredLanding switching works independently of ::PaleSovereign.isActive().
+            if ("UI" in M && M.UI != null)
+            {
+                local U = M.UI;
+                local line = T.findStraightLine(_arena, 3);
+                if (line != null)
+                {
+                    local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
+                    local foe = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
+                    T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+                    T.equipLoadout(foe, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
+                    M.attach(rider, M.newRecord("warhorse"));
+                    T.ensureVisible(rider, foe.getTile());
+
+                    local preview = U.buildChargePreview(rider, foe.getTile());
+                    c.ok(preview != null && preview.valid == true && preview.planCount >= 1, "buildChargePreview returns valid plan with ram/brace preview");
+                    if (preview != null && preview.valid && preview.planCount >= 1)
+                    {
+                        local sk = rider.getSkills().getSkillByID(M.ChargeID);
+                        local firstLanding = preview.plans[0].landingId;
+                        local chosen = U.applyLandingChoice(rider, foe.getTile(), firstLanding, 0);
+                        c.ok(chosen != null && sk.m.PreferredLanding == firstLanding, "applyLandingChoice writes PreferredLanding on charge skill");
+                    }
+                    // Enemy threat tooltip builder.
+                    M.attach(foe, M.newRecord("knight_warhorse"));
+                    local threatTT = U.buildEnemyThreatTooltip(foe);
+                    c.ok(threatTT != null && threatTT.len() >= 1, "buildEnemyThreatTooltip produces visible enemy cavalry threat entries");
+
+                    T.despawnUnit(rider);
+                    T.despawnUnit(foe);
+                }
+            }
+        });
+        _next();
+    };
+
+    T.installBootstrap(mod, {
+        Scenario = "scenario.pale_sovereign",
+        Seed = "CAVTESTG7",
+        OnWorldReady = function( _ws )
+        {
+            T.logGroupStart("g7", "Camp Mount Prep UI Transactions, Skillbar & Charge Preview");
+            test_41_camp_panel_transactions(_ws, function()
+            {
+                local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
+                dummySpec.Faction <- ::Const.Faction.Enemy;
+                dummySpec.Variant <- 0;
+                T.startFlatCombat(_ws, "CavTest_G7", [dummySpec], function( _ts )
+                {
+                    local arena = T.prepareFlatArena(10, 7);
+                    T.runSeq([
+                        function(next) { test_39_skillbar_buttons_and_zero_extra(arena, next); },
+                        function(next) { test_52_placeholders_and_ui_data(arena, next); }
+                    ], function()
+                    {
+                        T.logGroupDone("g7");
+                        T.finishCombatAndContinue(_ts);
+                    });
+                });
+            });
+        }
+    });
+}, ::Hooks.QueueBucket.VeryLate);

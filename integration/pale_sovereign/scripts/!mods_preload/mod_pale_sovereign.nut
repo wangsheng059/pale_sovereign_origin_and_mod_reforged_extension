@@ -59,9 +59,20 @@
     ::PaleSovereign.Mounts.registerPerks();
 });
 
-::PaleSovereign.Mod.queue([">mod_local_rules", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged", ">mod_local_necromancy_companions"], function()
+::PaleSovereign.Mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged", ">mod_local_necromancy_companions", ">mod_AC", ">mod_stronghold", ">mod_EIMO"], function()
 {
-    foreach (file in ["mounts_charge", "mounts_hooks", "mounts_settlement"])
+    foreach (file in [
+        "mounts_charge",
+        "mounts_hooks",
+        "mounts_settlement",
+        "mounts_content",
+        "mounts_pets",
+        "mounts_coffins",
+        "mounts_raise",
+        "mounts_enemies",
+        "mounts_ai",
+        "mounts_ui"
+    ])
         ::include("pale_sovereign/" + file);
     local modules = ::IO.enumerateFiles("pale_sovereign/mount_modules");
     if (modules != null)
@@ -114,6 +125,8 @@
     ::include("pale_sovereign/crusader_spawns");
     if ("installCrusaderDetachmentHooks" in ::PaleSovereign)
         ::PaleSovereign.installCrusaderDetachmentHooks();
+    if ("Mounts" in ::PaleSovereign && "Enemies" in ::PaleSovereign.Mounts && "installAfterHooks" in ::PaleSovereign.Mounts.Enemies)
+        ::PaleSovereign.Mounts.Enemies.installAfterHooks();
 }, ::Hooks.QueueBucket.AfterHooks);
 
 ::PaleSovereign.Mod.queue([">mod_local_rules", ">mod_autopilot_new"], function()

@@ -1,0 +1,3959 @@
+// Pale Sovereign Cavalry System P2 Content Module.
+// Registers all 34 mounts & 14 armors, family movement tables, FactoryArmor issuance,
+// mount/armor combat specials, Spectral Phase Charge, town armorsmith shop refresh,
+// Horsemanship perk chances & old-save backfill (universal, not gated by isActive),
+// and Pale Sovereign exclusive economy (workshop, 5-day Soul Furnace, consecrated barding
+// desecration, 4 Bone-Binding paths, and Castle Horsemanship Teaching).
+local S = ::PaleSovereign;
+local M = S.Mounts;
+local mod = S.Mod;
+
+local MC = {
+    SpectralChargeID = "actives.pale_spectral_charge",
+    BiteID = "actives.pale_mount_bite",
+    DevourID = "actives.pale_mount_devour",
+    WebID = "actives.pale_mount_web",
+    TeachHours = 72,
+    TeachJade = 1,
+    TeachMoney = 1000,
+    ItemScripts = {
+        werewolf_pelt = "scripts/items/misc/werewolf_pelt_item",
+        hyena_fur = "scripts/items/misc/hyena_fur_item",
+        spider_silk = "scripts/items/misc/spider_silk_item",
+        hollenhund_bones = "scripts/items/loot/rf_hollenhund_bones_item",
+        pale_jade = "scripts/items/misc/pale_jade_item",
+        salt = "scripts/items/trade/salt_item"
+    },
+    ItemRelPaths = {
+        werewolf_pelt = "misc/werewolf_pelt_item",
+        hyena_fur = "misc/hyena_fur_item",
+        spider_silk = "misc/spider_silk_item",
+        hollenhund_bones = "loot/rf_hollenhund_bones_item",
+        pale_jade = "misc/pale_jade_item",
+        salt = "trade/salt_item"
+    },
+    ItemNames = {
+        werewolf_pelt = "恐狼毛皮",
+        hyena_fur = "鬣狗毛皮",
+        spider_silk = "蛛丝",
+        hollenhund_bones = "地狱犬骸骨",
+        pale_jade = "古代魂玉",
+        salt = "矿盐"
+    },
+    // Bone-Binding mapping for all 16 living mounts -> undead counterparts (35th draft §5.2).
+    BoneBindMap = {
+        nag = "bone_nag",
+        camel = "bone_camel",
+        dire_mount_wolf = "rotten_wolf",
+        tamed_hyena = "rotten_hyena",
+        spider = "rotten_spider",
+        warhorse = "bone_warhorse",
+        war_camel = "bone_war_camel",
+        tamed_direwolf = "undead_direwolf",
+        frenzied_hyena = "frenzied_rotten_hyena",
+        venomfang_spider = "undead_spider",
+        war_boar = "rotten_boar",
+        knight_warhorse = "hellfire_destrier",
+        sanctum_warhorse = "hellfire_destrier",
+        frenzied_direwolf = "frenzied_hellwolf",
+        ironmane_boar = "ironmane_rotten_boar",
+        unicorn = "nightmare"
+    }
+};
+M.Content <- MC;
+
+// Enable natural Horsemanship perk-group rolling once mount sources are active.
+M.NaturalPerkRolls = true;
+
+// Register spectral_knight tint in GhostBranchTints so ghost look fallback applies cleanly.
+if ("GhostBranchTints" in S)
+    S.GhostBranchTints["spectral_knight"] <- "#a8d8ff";
+
+// ───────────────────────── Utilities ─────────────────────────
+MC.unwrap <- function( _obj )
+{
+    if (_obj == null || ::MSU.isNull(_obj))
+        return null;
+    return _obj instanceof ::WeakTableRef ? _obj.get() : _obj;
+};
+
+MC.unwrapStashEntry <- function( _entry )
+{
+    if (_entry == null)
+        return null;
+    if (typeof _entry == "table" && "item" in _entry)
+        return _entry.item;
+    return _entry;
+};
+
+MC.registerSettings <- function()
+{
+    try
+    {
+        if (!("MSU" in S) || S.MSU == null || S.MSU.ModSettings == null)
+            return;
+        local page = null;
+        try { page = S.MSU.ModSettings.getPage("Mounts"); }
+        catch (e) { page = null; }
+        if (page == null)
+            page = S.MSU.ModSettings.addPage("Mounts", "骑兵系统");
+        if (!S.MSU.ModSettings.hasSetting("PaleMounts_Enabled"))
+            page.addBooleanSetting("PaleMounts_Enabled", true,
+                "启用骑兵系统与骑术刷出",
+                "关闭后停止新招募的骑术特技组掷骰与古堡骑术传授，但保留已有骑术与坐骑记录。");
+    }
+    catch (e) {}
+};
+MC.registerSettings();
+
+MC.arePerkRollsEnabled <- function()
+{
+    try
+    {
+        if ("MSU" in S && S.MSU != null && S.MSU.ModSettings != null && S.MSU.ModSettings.hasSetting("PaleMounts_Enabled"))
+            return S.MSU.ModSettings.getSetting("PaleMounts_Enabled").getValue() == true;
+    }
+    catch (e) {}
+    return true;
+};
+
+MC.isNightBattle <- function()
+{
+    if ("Battle" in S && S.Battle != null && "Night" in S.Battle && S.Battle.Night)
+        return true;
+    try
+    {
+        if ("State" in ::Tactical && ::Tactical.State != null && ::Tactical.State.m.StrategicProperties != null)
+            return ::Tactical.State.m.StrategicProperties.IsNighttime;
+    }
+    catch (e) {}
+    try
+    {
+        local wt = ::World.getTime();
+        if (wt != null)
+            return !wt.IsDaytime;
+    }
+    catch (e) {}
+    return false;
+};
+
+MC.itemMatchesKey <- function( _item, _key )
+{
+    if (_item == null || !(_key in this.ItemScripts))
+        return false;
+    local expectedScript = this.ItemScripts[_key];
+    try
+    {
+        if (::IO.scriptFilenameByHash(_item.ClassNameHash) == expectedScript)
+            return true;
+    }
+    catch (e) {}
+    // Secondary fallback on well-known IDs.
+    local id = "";
+    try { id = _item.getID(); } catch (e) { id = ""; }
+    if (_key == "pale_jade") return id == "misc.pale_jade";
+    if (_key == "salt") return id == "misc.salt";
+    if (_key == "spider_silk") return id == "misc.spider_silk";
+    if (_key == "hollenhund_bones") return id == "misc.rf_hollenhund_bones";
+    if (_key == "werewolf_pelt") return id == "misc.werewolf_pelt" || id == "misc.direwolf_pelt";
+    if (_key == "hyena_fur") return id == "misc.hyena_fur";
+    return false;
+};
+
+MC.countKeyItems <- function( _key )
+{
+    local stash = ::World.Assets.getStash();
+    if (stash == null)
+        return 0;
+    local count = 0;
+    foreach (raw in stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item != null && this.itemMatchesKey(item, _key))
+            ++count;
+    }
+    return count;
+};
+
+MC.takeKeyItems <- function( _key, _count )
+{
+    if (_count <= 0)
+        return true;
+    local stash = ::World.Assets.getStash();
+    if (stash == null)
+        return false;
+    local matches = [];
+    foreach (raw in stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item != null && this.itemMatchesKey(item, _key))
+            matches.push(item);
+    }
+    if (matches.len() < _count)
+        return false;
+    for (local i = 0; i < _count; ++i)
+        stash.remove(matches[i]);
+    return true;
+};
+
+MC.refundKeyItems <- function( _key, _count )
+{
+    if (_count <= 0 || !(_key in this.ItemRelPaths))
+        return;
+    local relPath = this.ItemRelPaths[_key];
+    if ("pendingItem" in S)
+        S.pendingItem(relPath, _count);
+    else
+    {
+        local stash = ::World.Assets.getStash();
+        for (local i = 0; i < _count; ++i)
+            if (stash != null && stash.hasEmptySlot())
+                stash.add(::new(S.ItemDir + relPath));
+    }
+};
+
+// ───────────────────────── 1. Family Movement Tables ─────────────────────────
+MC.buildSpiderAP <- function( _pathfinder = false )
+{
+    local ap = clone (_pathfinder ? ::Const.PathfinderMovementAPCost : ::Const.DefaultMovementAPCost);
+    local terrain = ::Const.Tactical.TerrainType;
+    for (local i = 0; i < ap.len(); ++i)
+    {
+        if (i == terrain.Impassable || i == terrain.DeepWater || ap[i] >= 9)
+            continue;
+        if (i == terrain.Swamp)
+            ap[i] = _pathfinder ? 2 : 3;
+        else
+            ap[i] = 2;
+    }
+    return ap;
+};
+
+MC.buildSpiderFatigue <- function( _pathfinder = false )
+{
+    local fat = clone (_pathfinder ? ::Const.PathfinderMovementFatigueCost : ::Const.DefaultMovementFatigueCost);
+    local terrain = ::Const.Tactical.TerrainType;
+    local flat = fat[terrain.FlatGround];
+    for (local i = 0; i < fat.len(); ++i)
+    {
+        if (i == terrain.Impassable || i == terrain.DeepWater)
+            continue;
+        if (i == terrain.Swamp)
+            fat[i] = _pathfinder ? flat : ::Math.max(flat, fat[terrain.Swamp] / 2);
+        else
+            fat[i] = flat;
+    }
+    return fat;
+};
+
+MC.buildCamelAP <- function( _pathfinder = false )
+{
+    local ap = clone (_pathfinder ? ::Const.PathfinderMovementAPCost : ::Const.DefaultMovementAPCost);
+    local terrain = ::Const.Tactical.TerrainType;
+    ap[terrain.Sand] = ap[terrain.FlatGround];
+    return ap;
+};
+
+MC.buildCamelFatigue <- function( _pathfinder = false )
+{
+    local fat = clone (_pathfinder ? ::Const.PathfinderMovementFatigueCost : ::Const.DefaultMovementFatigueCost);
+    local terrain = ::Const.Tactical.TerrainType;
+    fat[terrain.Sand] = fat[terrain.FlatGround];
+    return fat;
+};
+
+// Populate default Spider & Camel movement tables on M.Families.
+if ("DefaultMovementAPCost" in ::Const && "DefaultMovementFatigueCost" in ::Const)
+{
+    M.Families["spider"].MaxLevels = 2;
+    M.Families["spider"].MovementAP = MC.buildSpiderAP(false);
+    M.Families["spider"].MovementFatigue = MC.buildSpiderFatigue(false);
+    M.Families["camel"].MovementAP = MC.buildCamelAP(false);
+    M.Families["camel"].MovementFatigue = MC.buildCamelFatigue(false);
+}
+
+// Unified movement table resolver coordinating mount families, Spectral Knight, Pathfinder, and Tendon rite (§8.1 #12, #30).
+MC.applyTendonOffset <- function( _ap, _fat, _hasPathfinder )
+{
+    if (!_hasPathfinder)
+        return { AP = _ap, Fatigue = _fat };
+    local apOut = [];
+    foreach (c in _ap)
+        apOut.push(c <= 0 ? c : ::Math.max(1, c - 1));
+    local fatOut = [];
+    foreach (c in _fat)
+        fatOut.push(c <= 0 ? c : ::Math.max(1, ::Math.floor(c / 2)));
+    return { AP = apOut, Fatigue = fatOut };
+};
+
+local origApplyMovement = M.applyMovement;
+M.applyMovement = function( _actor, _state )
+{
+    _actor = MC.unwrap(_actor);
+    if (_actor == null || _state == null)
+        return;
+
+    local skills = _actor.getSkills();
+    local rite = skills.getSkillByID("effects.pale_embalm_rite");
+    local hasTendon = rite != null && rite.hasRite("tendon");
+    local hasPathfinder = skills.hasSkill("perk.pathfinder");
+    local effectivePF = hasPathfinder || hasTendon;
+
+    if (_state.Rider == "spectral")
+    {
+        if (_state.SavedMovement == null)
+            _state.SavedMovement = { AP = _actor.m.ActionPointCosts, Fatigue = _actor.m.FatigueCosts, Levels = _actor.m.MaxTraversibleLevels };
+        local ap = ::Const.SameMovementAPCost;
+        local fat = ::Const.DefaultMovementFatigueCost;
+        if (hasTendon)
+        {
+            local adj = MC.applyTendonOffset(ap, fat, hasPathfinder);
+            ap = adj.AP;
+            fat = adj.Fatigue;
+        }
+        _actor.m.ActionPointCosts = ap;
+        _actor.m.FatigueCosts = fat;
+        _actor.m.MaxTraversibleLevels = 3;
+        if (hasTendon && rite != null)
+            rite.m.MoveApplied = { AP = ap, Fatigue = fat };
+        return;
+    }
+
+    local famID = _state.Family.ID;
+    if (famID == "spider" || famID == "camel")
+    {
+        if (_state.SavedMovement == null)
+            _state.SavedMovement = { AP = _actor.m.ActionPointCosts, Fatigue = _actor.m.FatigueCosts, Levels = _actor.m.MaxTraversibleLevels };
+        local ap = famID == "spider" ? MC.buildSpiderAP(effectivePF) : MC.buildCamelAP(effectivePF);
+        local fat = famID == "spider" ? MC.buildSpiderFatigue(effectivePF) : MC.buildCamelFatigue(effectivePF);
+        if (hasTendon)
+        {
+            local adj = MC.applyTendonOffset(ap, fat, hasPathfinder);
+            ap = adj.AP;
+            fat = adj.Fatigue;
+        }
+        _actor.m.ActionPointCosts = ap;
+        _actor.m.FatigueCosts = fat;
+        _actor.m.MaxTraversibleLevels = _state.Family.MaxLevels;
+        if (hasTendon && rite != null)
+            rite.m.MoveApplied = { AP = ap, Fatigue = fat };
+        return;
+    }
+
+    origApplyMovement.call(this, _actor, _state);
+    if (hasTendon && rite != null)
+    {
+        local ap = effectivePF ? ::Const.PathfinderMovementAPCost : _actor.m.ActionPointCosts;
+        local fat = effectivePF ? ::Const.PathfinderMovementFatigueCost : _actor.m.FatigueCosts;
+        local adj = MC.applyTendonOffset(ap, fat, hasPathfinder);
+        _actor.m.ActionPointCosts = adj.AP;
+        _actor.m.FatigueCosts = adj.Fatigue;
+        rite.m.MoveApplied = { AP = adj.AP, Fatigue = adj.Fatigue };
+    }
+};
+
+mod.hook("scripts/skills/effects/pale_embalm_rite_effect", function(q)
+{
+    q.applyMovement = @(__original) function()
+    {
+        __original();
+        local actor = MC.unwrap(this.getContainer() != null ? this.getContainer().getActor() : null);
+        if (actor != null && M.isMounted(actor))
+            M.applyMovement(actor, M.getState(actor));
+    };
+});
+
+// ───────────────────────── 2. All 34 Mounts (35th Draft §4.2–§4.3) ─────────────────────────
+// Undead Mounts (18)
+M.registerMount("bone_nag", {
+    Name = "骸骨驽马", Family = "horse", Tier = 1, Undead = true, Durability = 35, Value = 280,
+    RangedLossMult = 0.75, Icon = "tools/dog_01_01_70x70.png",
+    Description = "勉强拼合起来的枯骨瘦马，动作僵硬却不知疲倦。",
+    TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
+});
+M.registerMount("bone_warhorse", {
+    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 600,
+    RangedLossMult = 0.50, Icon = "tools/dog_01_01_armor_01_70x70.png",
+    Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
+    TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
+});
+M.registerMount("rotten_warhorse", {
+    Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 550,
+    Icon = "tools/dog_01_02_70x70.png",
+    Description = "半腐的战马尸骸在死灵黑线牵引下再次迈步，沉重而麻木。",
+    TraitText = []
+});
+M.registerMount("hellfire_destrier", {
+    Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 65, Value = 1500,
+    FactoryArmor = "bone_barding", Icon = "tools/dog_01_01_armor_02_70x70.png",
+    Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，出厂即披挂骸骨马甲。",
+    TraitText = ["出厂配甲：首次生成时附带「骸骨马甲」", "冥火：近战命中骑手身体的敌人受到 5–10 点火焰伤害"]
+});
+M.registerMount("nightmare", {
+    Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 85, Value = 3200,
+    FactoryArmor = "nether_iron_barding", ExtraRam = 16, Icon = "tools/dog_01_03_armor_02_70x70.png",
+    Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰（与异兽梦魇 Alp 及梦魇之魂无关）。",
+    TraitText = [
+        "出厂配甲：首次生成时附带「冥铁重铠」",
+        "噩梦缠身：冲锋命中使目标决心 −15（2 回合），每回合开始强制士气检定（仅刷新时长，无士气与祝圣者免疫）",
+        "夜行：夜战最远冲锋距离 +1，5 格档冲撞伤害 16",
+        "驭主限制：仅 3 阶常驻亡灵、11 级以上锁魂者、导师或尸妖王可骑"
+    ]
+});
+M.registerMount("rotten_wolf", {
+    Name = "腐尸狼", Family = "wolf", Tier = 1, Undead = true, Durability = 30, Value = 260,
+    Icon = "tools/wolf_01_70x70.png",
+    Description = "被黑线与死气缝合的恶狼尸骸，仍在夜色中嗅着血味疾奔。",
+    TraitText = []
+});
+M.registerMount("undead_direwolf", {
+    Name = "亡灵恐狼", Family = "wolf", Tier = 2, Undead = true, Durability = 40, Value = 700,
+    Icon = "tools/wolf_02_70x70.png",
+    Description = "高大凶戾的死灵恐狼，利齿间渗出令人血脉凝滞的墓地寒霜。",
+    TraitText = ["寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"]
+});
+M.registerMount("frenzied_hellwolf", {
+    Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 55, Value = 1400,
+    FactoryArmor = "bone_plate_beast_armor", Icon = "tools/dog_01_03_70x70.png",
+    Description = "在魂炉烈焰中重塑的凶暴冥狼，一旦见血便会顺势扑咬下一个猎物。",
+    TraitText = [
+        "出厂配甲：首次生成时附带「骨片兽甲」",
+        "狂猎冥牙：冲锋或撕咬击杀敌人后，本回合额外获得 1 次 0 行动点免费撕咬（仍耗疲劳，不可连锁）"
+    ]
+});
+M.registerMount("hellwolf_king", {
+    Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 70, Value = 2800,
+    FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "tools/dog_01_04_armor_02_70x70.png",
+    Description = "堪比战马体格的冥府巨狼，在刀枪林立的敌阵间隙中肆意纵跃。",
+    TraitText = [
+        "出厂配甲：首次生成时附带「骨片兽甲」",
+        "狼王突进：冲锋可额外穿过 1 格敌方控制区（与「铁蹄冲阵」叠加为 2 格）"
+    ]
+});
+M.registerMount("rotten_hyena", {
+    Name = "腐尸鬣狗", Family = "hyena", Tier = 1, Undead = true, Durability = 30, Value = 260,
+    Icon = "tools/hound_02_70x70.png",
+    Description = "在死灵秘术下复生的荒漠鬣狗，颚骨咬合力不减生前。",
+    TraitText = []
+});
+M.registerMount("frenzied_rotten_hyena", {
+    Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 45, Value = 750,
+    Icon = "tools/dog_01_04_70x70.png",
+    Description = "被魂炉死气催至狂躁的巨型腐尸鬣狗，吞食尸骸时连骑手也会受其死气反哺。",
+    TraitText = ["反哺：「食腐」同时为骑手恢复 10 点生命"]
+});
+M.registerMount("rotten_boar", {
+    Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 60, Value = 750,
+    Icon = "misc/inventory_unhold_hide.png",
+    Description = "披满伤疤的死灵巨猪，冲撞时只知闷头向前碾碎一切阻挡。",
+    TraitText = []
+});
+M.registerMount("ironmane_rotten_boar", {
+    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 80, Value = 1550,
+    Icon = "misc/inventory_unhold_01.png",
+    Description = "脊背长满铁刺般钢鬃的巨型尸猪，躯壳愈是残破，冲杀愈是凶狂。",
+    TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
+});
+M.registerMount("bone_camel", {
+    Name = "骸骨骆驼", Family = "camel", Tier = 1, Undead = true, Durability = 40, Value = 320,
+    RangedLossMult = 0.75, Icon = "tools/dog_01_02_armor_01_70x70.png",
+    Description = "沙海死气拼凑出的枯骨骆驼，行过流沙如履平地，令生马惊惧。",
+    TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
+});
+M.registerMount("bone_war_camel", {
+    Name = "骸骨战驼", Family = "camel", Tier = 2, Undead = true, Durability = 55, Value = 720,
+    RangedLossMult = 0.50, Icon = "tools/dog_01_02_armor_02_70x70.png",
+    Description = "高大沉稳的枯骨战驼，肋骨间隙任凭羽箭穿过而难伤筋骨。",
+    TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
+});
+M.registerMount("rotten_spider", {
+    Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 30, Value = 260,
+    Icon = "misc/inventory_webknecht_silk.png",
+    Description = "八足在死气驱动下重新爬行的亡灵蛛魔，能翻越高坡与密林。",
+    TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
+});
+M.registerMount("undead_spider", {
+    Name = "亡灵蛛魔", Family = "spider", Tier = 2, Undead = true, Durability = 40, Value = 750,
+    Icon = "misc/inventory_webknecht_poison.png",
+    Description = "魂炉强化的高阶亡灵蛛魔，每场战斗可喷吐两次黏网封锁敌阵。",
+    TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
+});
+M.registerMount("hellhound", {
+    Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 40, Value = 1500,
+    Icon = "misc/inventory_unhold_bones.png",
+    Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
+    TraitText = ["幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"]
+});
+
+// Living Mounts (16)
+M.registerMount("nag", {
+    Name = "驽马", Family = "horse", Tier = 1, Undead = false, Durability = 35, Value = 350,
+    Icon = "tools/hound_01_70x70.png",
+    Description = "强盗与游牧骑手常见的普通挽马，耐力一般但胜在便宜易得。",
+    TraitText = []
+});
+M.registerMount("warhorse", {
+    Name = "军马", Family = "horse", Tier = 2, Undead = false, Durability = 50, Value = 800,
+    NoDaze = true, Icon = "tools/hound_01_armor_01_70x70.png",
+    Description = "受过战阵训练的坐骑，听得懂号角，也不怕刀剑相击的声响。",
+    TraitText = ["训练有素：坠马时不陷入「茫然」"]
+});
+M.registerMount("knight_warhorse", {
+    Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 65, Value = 1600,
+    NoDaze = true, KeepAP = true, Icon = "tools/hound_01_armor_02_70x70.png",
+    Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
+    TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
+});
+M.registerMount("sanctum_warhorse", {
+    Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 65, Value = 1800,
+    Icon = "tools/hound_02_armor_01_70x70.png",
+    Description = "沐浴过圣廷净世祝圣仪式的白色骏马，周身散溢着令亡灵畏缩的微光。",
+    TraitText = ["圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化", "圣辉：相邻亡灵的近战技能 −5"]
+});
+M.registerMount("unicorn", {
+    Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 85, Value = 3600,
+    FactoryArmor = "blessed_barding", Icon = "tools/hound_02_armor_02_70x70.png",
+    Description = "圣廷大团长所骑乘的传奇净世圣兽，额间螺旋圣角足以涤荡一切污秽死气。",
+    TraitText = [
+        "圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化为「梦魇兽」",
+        "出厂配甲：首次生成时附带「祝圣马铠」",
+        "圣角净化：回合开始时清除自身及 1 名相邻友军各 1 项负面状态",
+        "圣辉冲锋：冲锋落点 1 格内亡灵近战技能 −10（1 回合）"
+    ]
+});
+M.registerMount("war_boar", {
+    Name = "战猪", Family = "boar", Tier = 2, Undead = false, Durability = 60, Value = 850,
+    Icon = "misc/inventory_unhold_hide.png",
+    Description = "兽人驯养的凶猛巨型野猪，皮糙肉厚，冲撞力惊人。",
+    TraitText = []
+});
+M.registerMount("ironmane_boar", {
+    Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 80, Value = 1700,
+    Icon = "misc/inventory_unhold_01.png",
+    Description = "兽人军阀坐下的庞然巨猪，受伤越重越是狂怒难当。",
+    TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
+});
+M.registerMount("camel", {
+    Name = "骆驼", Family = "camel", Tier = 1, Undead = false, Durability = 40, Value = 380,
+    Icon = "tools/dog_01_02_armor_01_70x70.png",
+    Description = "南方城邦与游牧民的沙漠坐骑，耐走沙地且天生令战马惊慌。",
+    TraitText = []
+});
+M.registerMount("war_camel", {
+    Name = "战驼", Family = "camel", Tier = 2, Undead = false, Durability = 55, Value = 850,
+    BogTolerance = 1, Icon = "tools/dog_01_02_armor_02_70x70.png",
+    Description = "城邦军官所乘的高大战驼，高耸的战鞍令骑手不易陷入轻度围困。",
+    TraitText = ["高鞍：恰好 2 名相邻敌人时仍按未陷阵处理"]
+});
+M.registerMount("dire_mount_wolf", {
+    Name = "座狼", Family = "wolf", Tier = 1, Undead = false, Durability = 30, Value = 300,
+    Icon = "tools/wolf_01_70x70.png",
+    Description = "地精驯养的骑乘用狼，体型不大，但在林间穿行时比任何马都快。",
+    TraitText = []
+});
+M.registerMount("tamed_direwolf", {
+    Name = "驯化恐狼", Family = "wolf", Tier = 2, Undead = false, Durability = 40, Value = 750,
+    Icon = "tools/wolf_02_70x70.png",
+    Description = "经残酷驯服的北方恐狼，嗅见鲜血后撕咬格外狠辣。",
+    TraitText = ["嗜血：「撕咬」对正在流血的目标伤害 +25%"]
+});
+M.registerMount("frenzied_direwolf", {
+    Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 55, Value = 1450,
+    Icon = "tools/dog_01_03_70x70.png",
+    Description = "百战余生的凶暴恐狼坐骑，凶性难驯却能在瞬息间连续撕咬猎物。",
+    TraitText = ["狂猎：「撕咬」每回合可使用 2 次（每次仍耗 3 行动点）"]
+});
+M.registerMount("tamed_hyena", {
+    Name = "驯化鬣狗", Family = "hyena", Tier = 1, Undead = false, Durability = 30, Value = 300,
+    Icon = "tools/hound_02_70x70.png",
+    Description = "南方游牧民驯养的骑乘鬣狗，冲锋时极擅啃裂敌军甲胄。",
+    TraitText = []
+});
+M.registerMount("frenzied_hyena", {
+    Name = "狂暴鬣狗", Family = "hyena", Tier = 2, Undead = false, Durability = 45, Value = 800,
+    Icon = "tools/dog_01_04_70x70.png",
+    Description = "嗜血成性的巨型狂暴鬣狗，借冲势扑咬时会狠狠撕开目标喉颈。",
+    TraitText = ["裂喉：冲锋武器命中附带流血（每回合 7 点，持续 2 回合）"]
+});
+M.registerMount("spider", {
+    Name = "蛛魔", Family = "spider", Tier = 1, Undead = false, Durability = 30, Value = 320,
+    Icon = "misc/inventory_webknecht_silk.png",
+    Description = "被地精套上缰绳的巨型织网蛛魔，善于在密林与高坡间吐网猎敌。",
+    TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
+});
+M.registerMount("venomfang_spider", {
+    Name = "毒牙蛛魔", Family = "spider", Tier = 2, Undead = false, Durability = 40, Value = 820,
+    Icon = "misc/inventory_webknecht_poison.png",
+    Description = "毒腺充盈的高阶织网蛛魔，喷出的黏网间混杂着致命毒液。",
+    TraitText = [
+        "毒牙：「吐网」定住的目标同时感染蛛毒",
+        "畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"
+    ]
+});
+
+// ───────────────────────── 3. All 14 Mount Armors (35th Draft §4.6 & §5.1) ─────────────────────────
+M.registerArmor("linen_caparison", {
+    Name = "棉麻马衣", Families = ["horse"], Class = "light", Armor = 40, MinTier = 1, Value = 480,
+    Icon = "armor_upgrades/upgrade_01.png",
+    Description = "多层粗麻与棉絮缝成的马衣，能挡下一些划砍。"
+});
+M.registerArmor("mail_barding", {
+    Name = "链甲马铠", Families = ["horse"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
+    Icon = "armor_upgrades/upgrade_02.png",
+    Description = "覆盖马颈与胸腹的链甲，需要受过训练的战马才能披着奔跑。"
+});
+M.registerArmor("knight_barding", {
+    Name = "骑士板铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, Value = 2600,
+    BlocksSpears = true, Icon = "armor_upgrades/upgrade_03.png",
+    Description = "整片锻打的胸铠与面甲，专为迎着枪林冲锋的骑士打造。",
+    TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%"]
+});
+M.registerArmor("blessed_barding", {
+    Name = "祝圣马铠", Families = ["horse"], Class = "heavy", Armor = 110, MinTier = 3, Consecrated = true, Value = 2420,
+    Icon = "armor_upgrades/upgrade_04.png",
+    Description = "刻满净世圣徽的精钢重马铠，圣光令亡灵坐骑无法近身，只能在古堡魂炉中堕圣重铸。",
+    TraitText = ["圣徽护佑：鞍甲有效时骑手决心 +10", "圣教祝圣：亡灵坐骑不可披挂"]
+});
+M.registerArmor("bone_barding", {
+    Name = "骸骨马甲", Families = ["horse"], Class = "medium", Armor = 65, MinTier = 2, UndeadOnly = true, BoneRepair = true, Value = 570,
+    Icon = "armor_upgrades/upgrade_05.png",
+    Description = "由肋骨与肩胛叠缀成的马甲，只有不会疼痛的亡灵战马才肯披上。",
+    TraitText = ["骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
+});
+M.registerArmor("nether_iron_barding", {
+    Name = "冥铁重铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, UndeadOnly = true, BoneRepair = true,
+    BlocksSpears = true, Value = 1450, Icon = "armor_upgrades/upgrade_06.png",
+    Description = "以魂炉冥铁与兽骨叠铸的森寒重铠，兼具挡矛之坚与骨修之便。",
+    TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
+});
+M.registerArmor("leather_beast_armor", {
+    Name = "皮革兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "light", Armor = 35, MinTier = 1, Value = 230,
+    Icon = "armor_upgrades/upgrade_07.png",
+    Description = "贴合猛兽肩背的厚实鞣皮护甲，不妨碍林间奔袭。"
+});
+M.registerArmor("spiked_beast_armor", {
+    Name = "刺钉兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "light", Armor = 30, MinTier = 1,
+    PullThreshold = 25, PullLoss = 5, Value = 200, Icon = "armor_upgrades/upgrade_08.png",
+    Description = "钉满倒刺与铁环的轻兽甲，令敌方长钩难以拉动坐骑。",
+    TraitText = ["防抓：被钩拉或击退时坐骑只损 5 耐久，坠马门槛降至 25%"]
+});
+M.registerArmor("bone_plate_beast_armor", {
+    Name = "骨片兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "medium", Armor = 60, MinTier = 2,
+    BoneRepair = false, BoneRepairIfUndead = true, Value = 530, Icon = "armor_upgrades/upgrade_09.png",
+    Description = "紧密拼合的硬骨片护甲，护住狼犬与鬣狗的颈腹要害。",
+    TraitText = ["骨修（亡灵）：装在亡灵坐骑上时走每日防腐，装在活物坐骑上时按工具修理"]
+});
+M.registerArmor("crude_boar_armor", {
+    Name = "粗铁猪铠", Families = ["boar"], Class = "medium", Armor = 80, MinTier = 2, Value = 1280,
+    Icon = "armor_upgrades/upgrade_10.png",
+    Description = "兽人铁匠砸出的厚重粗铁护片，粗糙却极其耐砸。"
+});
+M.registerArmor("ironmane_boar_armor", {
+    Name = "铁鬃重铠", Families = ["boar"], Class = "heavy", Armor = 130, MinTier = 3,
+    ChargeRange = 0, Value = 2860, Icon = "armor_upgrades/upgrade_11.png",
+    Description = "覆满獠牙铁板与撞角的巨型战猪重铠，令战猪全速碾撞时更具毁灭性。",
+    TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "猛撞：战猪冲锋撞停目标时额外造成 10–20 点冲击伤害"]
+});
+M.registerArmor("carpet_saddle", {
+    Name = "织毯鞍衣", Families = ["camel"], Class = "light", Armor = 40, MinTier = 1,
+    ChargeFatigue = -5, Value = 480, Icon = "armor_upgrades/upgrade_12.png",
+    Description = "南方巧匠以厚实绒毯与软革缝制的华丽鞍衣，大幅减轻冲锋时的颠簸耗力。",
+    TraitText = ["稳鞍：鞍甲有效时冲锋疲劳消耗 −5"]
+});
+M.registerArmor("scale_camel_barding", {
+    Name = "鳞甲驼铠", Families = ["camel"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
+    Icon = "armor_upgrades/upgrade_13.png",
+    Description = "南方城邦制式青铜鳞甲驼铠，为高大战驼提供稳固防护，不削弱惊马威慑。"
+});
+M.registerArmor("spider_carapace", {
+    Name = "蛛甲壳片", Families = ["spider"], Class = "medium", Armor = 50, MinTier = 2,
+    BoneRepair = false, BoneRepairIfUndead = true, Value = 440, Icon = "armor_upgrades/upgrade_14.png",
+    Description = "贴合蛛魔节肢与甲壳的轻巧骨甲片，丝毫不阻碍攀爬与全地形穿行。",
+    TraitText = ["轻巧贴合：不影响蛛魔全地形移动", "骨修（亡灵）：装在亡灵蛛魔上时走每日防腐，活物蛛魔按工具修理"]
+});
+
+// Helper for daily maintenance modules: returns true iff this armor uses Bone Repair on the given mount.
+MC.isArmorBoneRepair <- function( _armorID, _mountID = null )
+{
+    if (!(_armorID in M.Armors))
+        return false;
+    local def = M.Armors[_armorID];
+    if (def.BoneRepair)
+        return true;
+    if (("BoneRepairIfUndead" in def) && def.BoneRepairIfUndead && _mountID != null && (_mountID in M.Mounts))
+        return M.Mounts[_mountID].Undead;
+    return false;
+};
+
+// ───────────────────────── 4. FactoryArmor One-Time Issuance ─────────────────────────
+// Ensures FactoryArmor is granted at most once on initial mount creation (sets FactoryGiven = true).
+// If _reusedArmorRecord is provided and matches def.FactoryArmor, reuses it with existing wear instead of duplicating.
+MC.issueFactoryArmor <- function( _record, _reusedArmorRecord = null )
+{
+    if (_record == null || !(_record.Mount in M.Mounts))
+        return false;
+    if (_record.FactoryGiven)
+        return false;
+    local def = M.Mounts[_record.Mount];
+    if (def.FactoryArmor == null || !(def.FactoryArmor in M.Armors))
+    {
+        _record.FactoryGiven = true;
+        return false;
+    }
+    if (_record.Wreck)
+    {
+        _record.FactoryGiven = true;
+        return false;
+    }
+    if (_record.Armor == def.FactoryArmor)
+    {
+        _record.FactoryGiven = true;
+        return false;
+    }
+    if (_reusedArmorRecord != null && _reusedArmorRecord.Armor == def.FactoryArmor && _record.Armor == "")
+    {
+        M.putArmor(_record, _reusedArmorRecord);
+        _record.FactoryGiven = true;
+        return false;
+    }
+    if (_record.Armor == "")
+    {
+        local factory = M.newArmorRecord(def.FactoryArmor, { Source = "factory" });
+        M.putArmor(_record, factory);
+        _record.FactoryArmorUID <- factory.UID;
+        _record.FactoryGiven = true;
+        return true;
+    }
+    _record.FactoryGiven = true;
+    return false;
+};
+
+// Locate an existing same-type factory armor either attached to _oldRecord or still unequipped in stash
+// (prevents unequip-then-upgrade/bind factory armor duplication per 35th draft §5.5).
+MC.claimMatchingOwnedFactoryArmor <- function( _oldRecord, _oldAttachedArmor, _targetArmorID )
+{
+    if (_targetArmorID == null || _targetArmorID == "")
+        return null;
+    if (_oldAttachedArmor != null && _oldAttachedArmor.Armor == _targetArmorID)
+        return _oldAttachedArmor;
+    if (_oldRecord != null && ("FactoryArmorUID" in _oldRecord) && typeof _oldRecord.FactoryArmorUID == "string" && _oldRecord.FactoryArmorUID != "")
+    {
+        local stashed = this.findStashArmorByUID(_oldRecord.FactoryArmorUID);
+        if (stashed != null)
+        {
+            local aRec = stashed.getRecord();
+            if (aRec != null && aRec.Armor == _targetArmorID)
+            {
+                ::World.Assets.getStash().remove(stashed);
+                return aRec;
+            }
+        }
+    }
+    return null;
+};
+
+// Wrap M.newRecord so newly created non-pet/non-wreck/non-temp mounts automatically receive
+// their FactoryArmor once and set record.FactoryGiven = true.
+local origNewRecord = M.newRecord;
+M.newRecord = function( _mountID, _options = null )
+{
+    local explicitNoFactory = _options != null && (
+        ("FactoryGiven" in _options && _options.FactoryGiven)
+        || ("Wreck" in _options && _options.Wreck)
+        || ("Temporary" in _options && _options.Temporary)
+        || ("PetOrigin" in _options && _options.PetOrigin != null && _options.PetOrigin != "")
+        || ("PetUID" in _options && _options.PetUID != null && _options.PetUID != "")
+        || ("PetTypeKey" in _options && _options.PetTypeKey != null && _options.PetTypeKey != "")
+        || ("Source" in _options && (
+            _options.Source == "pet"
+            || _options.Source == "pet_saddle"
+            || _options.Source == "raised_temp"
+            || _options.Source == "spectral_recondense"
+            || _options.Source == "temp"
+            || _options.Source == "native"
+        ))
+    );
+    local rec = origNewRecord.call(this, _mountID, _options);
+    if (explicitNoFactory)
+        rec.FactoryGiven = true;
+    else if (!rec.FactoryGiven && !rec.Wreck && rec.Armor == "")
+        MC.issueFactoryArmor(rec);
+    return rec;
+};
+
+// ───────────────────────── 5. Night Charge Range, Startle Block & Rider Checks ─────────────────────────
+// Camel Startle (§4.1 & §12 #30): enemy camel within 2 tiles blocks horse-family riders from charging
+// (covers both physical pale_mounted_charge and Spectral Phase Charge).
+local origGetChargeBlock = M.getChargeBlock;
+M.getChargeBlock = function( _actor )
+{
+    local block = origGetChargeBlock.call(this, _actor);
+    if (block != null)
+        return block;
+    local state = this.getState(_actor);
+    if (state != null && state.Riding && (state.Family.ID == "horse" || state.Family.IsHorse) && this.isStartled(_actor))
+        return "附近有敌方骆驼惊马";
+    return null;
+};
+local origChargeRange = M.chargeRange;
+M.chargeRange = function( _state )
+{
+    local range = origChargeRange.call(this, _state);
+    if (_state != null && _state.Mount != null && _state.Mount.ID == "nightmare" && MC.isNightBattle())
+        range += 1;
+    return range;
+};
+
+// Gate Nightmare's 5th-tile ExtraRam (16) to night battles so daytime Wheel About caps at normal Horse max (12).
+local origRamInput = M.ramInput;
+M.ramInput = function( _actor, _state, _distance, _turned, _startled )
+{
+    local input = origRamInput.call(this, _actor, _state, _distance, _turned, _startled);
+    if (_state != null && _state.Mount != null && _state.Mount.ID == "nightmare" && !MC.isNightBattle())
+        input.ExtraRam = null;
+    return input;
+};
+
+MC.canRideNightmare <- function( _actor )
+{
+    _actor = this.unwrap(_actor);
+    if (_actor == null)
+        return false;
+    if (M.isMentor(_actor))
+        return true;
+    // Enemy champion Ancient Legatus or captured Nightmare pet rider.
+    if (!_actor.isPlayerControlled() && _actor.m.IsMiniboss)
+        return true;
+    local flags = _actor.getFlags();
+    if (flags.has("PaleCapturedNightmare") || flags.has("PaleIsLich"))
+        return true;
+    // Promoted Lich King pet entity.
+    try
+    {
+        if (_actor.getSkills().hasSkill("effects.pale_dead_command") && !_actor.isPlayerControlled())
+            return true;
+        if ("isLich" in S && "mainPet" in S && S.mainPet() != null && S.isLich(S.mainPet())
+            && "isDeployed" in S && S.isDeployed(S.mainPet(), _actor))
+            return true;
+    }
+    catch (e) {}
+    // Scourge Lv >= 11 Soulbound.
+    if ("isSoulbound" in S && S.isSoulbound(_actor))
+        return _actor.getLevel() >= 11;
+    // Champion T3 permanent undead.
+    if ("getUndeadTier" in S && S.getUndeadTier(_actor) >= 3)
+        return true;
+    return false;
+};
+
+M.on("ride.check", function( _context )
+{
+    if (!_context.Result.OK)
+        return;
+    local actor = MC.unwrap(_context.Actor);
+    local mount = _context.Mount;
+    if (actor == null || mount == null)
+        return;
+
+    // Consecrated mounts reject undead and necromancers (including the Mentor) until bone-bound.
+    if (mount.Consecrated && ("isForbiddenFromConsecrated" in S) && S.isForbiddenFromConsecrated(actor))
+    {
+        _context.Result.OK = false;
+        _context.Result.Reason = "祝圣坐骑排斥亡灵与亡灵法师，须先缚骨转化";
+        return;
+    }
+
+    // Nightmare requires T3 permanent undead, Lv>=11 Soulbound, Mentor, or promoted Lich King.
+    if (mount.ID == "nightmare" && !MC.canRideNightmare(actor))
+    {
+        _context.Result.OK = false;
+        _context.Result.Reason = "梦魇兽只听命于 3 阶常驻亡灵、11 级以上锁魂者、导师或已晋升的尸妖王";
+        return;
+    }
+});
+
+// ───────────────────────── 6. Family Active Skills & Rules ─────────────────────────
+M.SkillRules[MC.BiteID] <- { Mounted = false, Locked = false, Disengage = false };
+M.SkillRules[MC.DevourID] <- { Mounted = false, Locked = false, Disengage = false };
+M.SkillRules[MC.WebID] <- { Mounted = false, Locked = false, Disengage = false };
+M.SkillRules[MC.SpectralChargeID] <- { Mounted = false, Locked = true, Disengage = false };
+M.NonPhysicalSkills[MC.SpectralChargeID] <- true;
+
+MC.isSpectralKnight <- function( _actor )
+{
+    _actor = this.unwrap(_actor);
+    if (_actor == null)
+        return false;
+    if (_actor.getSkills().hasSkill("effects.pale_spectral_ride"))
+        return true;
+    try
+    {
+        local bg = _actor.getBackground();
+        if (bg != null && bg.getID() == "background.pale_spectral_knight")
+            return true;
+    }
+    catch (e) {}
+    return false;
+};
+
+MC.syncFamilySkills <- function( _actor, _state )
+{
+    _actor = this.unwrap(_actor);
+    if (_actor == null)
+        return;
+    local skills = _actor.getSkills();
+    local riding = _state != null && _state.Riding;
+    local famID = riding ? _state.Family.ID : "";
+
+    if (famID == "wolf")
+    {
+        if (!skills.hasSkill(this.BiteID))
+            skills.add(::new("scripts/skills/actives/pale_mount_bite"));
+    }
+    else
+        skills.removeByID(this.BiteID);
+
+    if (famID == "hyena")
+    {
+        if (!skills.hasSkill(this.DevourID))
+            skills.add(::new("scripts/skills/actives/pale_mount_devour"));
+    }
+    else
+        skills.removeByID(this.DevourID);
+
+    if (famID == "spider")
+    {
+        if (!skills.hasSkill(this.WebID))
+            skills.add(::new("scripts/skills/actives/pale_mount_web"));
+    }
+    else
+        skills.removeByID(this.WebID);
+
+    if (riding && _state.Rider == "spectral" && _state.Family.Charge != null)
+    {
+        if (!skills.hasSkill(this.SpectralChargeID))
+        {
+            local sk = ::new("scripts/skills/actives/pale_mounted_charge");
+            try
+            {
+                sk.configureSpectralPhase();
+            }
+            catch (e)
+            {
+                ::logError("[PaleSovereign] configureSpectralPhase failed: " + e);
+            }
+            skills.add(sk);
+        }
+    }
+    else if (!riding)
+    {
+        skills.removeByID(this.SpectralChargeID);
+    }
+};
+
+M.on("rider.attached", function( _context )
+{
+    local actor = MC.unwrap(_context.Actor);
+    local state = _context.State;
+    if (actor == null || state == null)
+        return;
+    if (MC.isSpectralKnight(actor))
+    {
+        state.Rider = "spectral";
+        M.applyMovement(actor, state);
+    }
+    MC.syncFamilySkills(actor, state);
+});
+
+M.on("rider.detached", function( _context )
+{
+    local actor = MC.unwrap(_context.Actor);
+    if (actor == null)
+        return;
+    MC.syncFamilySkills(actor, null);
+});
+
+M.on("rider.dismounting", function( _context )
+{
+    local actor = MC.unwrap(_context.Actor);
+    if (actor == null)
+        return;
+    local spectral = actor.getSkills().getSkillByID("effects.pale_spectral_ride");
+    if (spectral != null)
+        spectral.handleDismounting(_context);
+});
+
+M.on("rider.dismounted", function( _context )
+{
+    local actor = MC.unwrap(_context.Actor);
+    if (actor == null)
+        return;
+    MC.syncFamilySkills(actor, null);
+    MC.refreshHolyAuras();
+});
+
+// ───────────────────────── 7. Mount & Armor Combat Specials ─────────────────────────
+// Extend pale_tier_status to support the 4 mount status effects with real icons & tooltips.
+mod.hook("scripts/skills/effects/pale_tier_status", function(q)
+{
+    q.configure = @(__original) function( _kind )
+    {
+        __original(_kind);
+        switch (_kind)
+        {
+            case "mount_nightmare_haunt":
+                this.m.Name = "噩梦缠身";
+                this.m.Description = "梦魇兽的幽焰侵蚀了心智。决心 −15，每回合开始强制进行一次士气检定。";
+                this.m.Icon = "skills/status_effect_86.png";
+                this.m.IconDisabled = "skills/status_effect_86.png";
+                this.m.Turns = 2;
+                break;
+            case "mount_frost_fang":
+                this.m.Name = "寒牙";
+                this.m.Description = "亡灵恐狼的冰寒利齿麻痹了筋骨。主动值 −20。";
+                this.m.Icon = "skills/status_effect_80.png";
+                this.m.IconDisabled = "skills/status_effect_80.png";
+                this.m.Turns = 1;
+                break;
+            case "mount_holy_aura":
+                this.m.Name = "圣辉压制";
+                this.m.Description = "相邻圣廷战马散溢的净世圣辉灼烧着亡灵躯壳。近战技能 −5。";
+                this.m.Icon = "skills/status_effect_85.png";
+                this.m.IconDisabled = "skills/status_effect_85.png";
+                this.m.Turns = 1;
+                break;
+            case "mount_holy_charge":
+                this.m.Name = "圣辉冲锋";
+                this.m.Description = "被独角兽的冲锋圣光晃乱了魂火。近战技能 −10。";
+                this.m.Icon = "skills/status_effect_85.png";
+                this.m.IconDisabled = "skills/status_effect_85.png";
+                this.m.Turns = 1;
+                break;
+        }
+    };
+
+    q.onUpdate = @(__original) function( _properties )
+    {
+        __original(_properties);
+        switch (this.m.Kind)
+        {
+            case "mount_nightmare_haunt":
+                _properties.Bravery -= 15;
+                break;
+            case "mount_frost_fang":
+                _properties.Initiative -= 20;
+                break;
+            case "mount_holy_aura":
+                _properties.MeleeSkill -= 5;
+                break;
+            case "mount_holy_charge":
+                _properties.MeleeSkill -= 10;
+                break;
+        }
+    };
+
+    q.onRefresh = @(__original) function()
+    {
+        if (this.m.Kind == "mount_nightmare_haunt")
+        {
+            // Refresh duration only; do not stack bravery penalty or immediately force a morale check.
+            this.m.Turns = 2;
+            return;
+        }
+        if (this.m.Kind == "mount_frost_fang" || this.m.Kind == "mount_holy_charge" || this.m.Kind == "mount_holy_aura")
+        {
+            this.m.Turns = 1;
+            return;
+        }
+        __original();
+    };
+
+    q.onTurnStart = @(__original) function()
+    {
+        if (__original != null)
+            __original();
+        if (this.m.Kind == "mount_nightmare_haunt")
+        {
+            local actor = MC.unwrap(this.getContainer() != null ? this.getContainer().getActor() : null);
+            if (actor != null && actor.isAlive() && !actor.isDying() && !MC.isNightmareHauntImmune(actor))
+                actor.checkMorale(-1, 0);
+        }
+    };
+
+    q.onTurnEnd = @(__original) function()
+    {
+        if (this.m.Kind == "mount_holy_aura")
+            return;
+        __original();
+    };
+
+    q.getTooltip = @(__original) function()
+    {
+        if (this.m.Kind == "mount_holy_aura")
+            return this.skill.getTooltip();
+        return __original();
+    };
+});
+
+MC.applyMountStatus <- function( _target, _kind )
+{
+    _target = this.unwrap(_target);
+    if (_target == null || !_target.isAlive() || _target.isDying())
+        return false;
+    local skills = _target.getSkills();
+    local id = "effects.pale_" + _kind + "_status";
+    local existing = skills.getSkillByID(id);
+    if (existing != null)
+    {
+        existing.onRefresh();
+        return true;
+    }
+    local eff = ::new("scripts/skills/effects/pale_tier_status");
+    eff.configure(_kind);
+    skills.add(eff);
+    return true;
+};
+
+MC.isNightmareHauntImmune <- function( _target )
+{
+    _target = this.unwrap(_target);
+    if (_target == null || _target.getMoraleState() == ::Const.MoraleState.Ignore)
+        return true;
+    local skills = _target.getSkills();
+    foreach (effID in M.MoraleImmuneEffects)
+        if (skills.hasSkill(effID))
+            return true;
+    return false;
+};
+
+MC.isUndeadEntity <- function( _actor )
+{
+    _actor = this.unwrap(_actor);
+    if (_actor == null)
+        return false;
+    return _actor.getFlags().has("undead") || _actor.getFlags().has("PalePermanentUndead")
+        || ("isUndeadTarget" in S && S.isUndeadTarget(_actor));
+};
+
+// Sanctum Warhorse Holy Aura: adjacent enemy undead get MeleeSkill -5.
+MC.refreshHolyAuras <- function()
+{
+    if (!::Tactical.isActive() || M.Battle == null || !M.Battle.HasRiders)
+        return;
+    local sources = [];
+    foreach (riderRef in M.Battle.Riders)
+    {
+        local r = this.unwrap(riderRef);
+        if (r == null || !r.isAlive() || r.isDying() || !r.isPlacedOnMap())
+            continue;
+        local st = M.getState(r);
+        if (st != null && st.Riding && st.Mount.ID == "sanctum_warhorse")
+            sources.push(r);
+    }
+    local hadAura = ("HadHolyAura" in M.Battle) && M.Battle.HadHolyAura;
+    if (sources.len() == 0 && !hadAura)
+        return;
+    M.Battle.HadHolyAura <- sources.len() > 0;
+
+    foreach (faction in ::Tactical.Entities.getAllInstances())
+    {
+        foreach (actor in faction)
+        {
+            if (actor == null || !actor.isAlive() || actor.isDying() || !actor.isPlacedOnMap())
+                continue;
+            local skills = actor.getSkills();
+            local hasAura = skills.hasSkill("effects.pale_mount_holy_aura_status");
+            if (!this.isUndeadEntity(actor))
+            {
+                if (hasAura)
+                    skills.removeByID("effects.pale_mount_holy_aura_status");
+                continue;
+            }
+            local nearSource = false;
+            foreach (src in sources)
+            {
+                if (!actor.isAlliedWith(src) && actor.getTile().getDistanceTo(src.getTile()) == 1)
+                {
+                    nearSource = true;
+                    break;
+                }
+            }
+            if (nearSource && !hasAura)
+                this.applyMountStatus(actor, "mount_holy_aura");
+            else if (!nearSource && hasAura)
+                skills.removeByID("effects.pale_mount_holy_aura_status");
+        }
+    }
+};
+
+// Unicorn Horn Cleanse priority: stun > net/web/root > daze > stagger > bleed > poison.
+MC.CleanseGroups <- [
+    ["effects.stunned"],
+    ["effects.net", "effects.web", "effects.rooted"],
+    ["effects.dazed"],
+    ["effects.staggered"],
+    ["effects.bleeding", "effects.pale_mounted_bleed"],
+    ["effects.spider_poison", "effects.goblin_poison", "effects.pale_corpse_poison"]
+];
+
+MC.findHighestCleanseDebuff <- function( _actor )
+{
+    if (_actor == null || !_actor.isAlive() || _actor.isDying())
+        return null;
+    local skills = _actor.getSkills();
+    foreach (prio, group in this.CleanseGroups)
+    {
+        foreach (id in group)
+        {
+            local sk = skills.getSkillByID(id);
+            if (sk != null && !sk.isGarbage())
+                return { Priority = prio, Skill = sk, ID = id };
+        }
+    }
+    return null;
+};
+
+MC.cleanseOneDebuff <- function( _actor, _pick )
+{
+    if (_actor == null || _pick == null)
+        return null;
+    local name = _pick.Skill.getName();
+    local skills = _actor.getSkills();
+    skills.removeByID(_pick.ID);
+    if (_pick.ID == "effects.net" || _pick.ID == "effects.web" || _pick.ID == "effects.rooted")
+    {
+        skills.removeByID("actives.break_free");
+        try
+        {
+            _actor.getSprite("status_rooted").Visible = false;
+            _actor.getSprite("status_rooted_back").Visible = false;
+        }
+        catch (e) {}
+    }
+    skills.collectGarbage();
+    skills.update();
+    _actor.setDirty(true);
+    return name;
+};
+
+MC.runUnicornCleanse <- function( _rider )
+{
+    if (_rider == null || !_rider.isAlive() || _rider.isDying() || !_rider.isPlacedOnMap())
+        return;
+
+    local selfPick = this.findHighestCleanseDebuff(_rider);
+    if (selfPick != null)
+    {
+        local removed = this.cleanseOneDebuff(_rider, selfPick);
+        if (removed != null && !_rider.isHiddenToPlayer())
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_rider) + " 的独角兽圣角净化了自身的【" + removed + "】");
+    }
+
+    // Choose at most 1 adjacent ally: highest priority debuff -> lowest HP% -> lowest entity ID.
+    local bestAlly = null;
+    local bestPick = null;
+    local tile = _rider.getTile();
+    for (local i = 0; i < 6; ++i)
+    {
+        if (!tile.hasNextTile(i))
+            continue;
+        local next = tile.getNextTile(i);
+        if (!next.IsOccupiedByActor)
+            continue;
+        local ally = next.getEntity();
+        if (ally == null || !ally.isAlive() || ally.isDying() || !ally.isAlliedWith(_rider) || ally.getID() == _rider.getID())
+            continue;
+        local pick = this.findHighestCleanseDebuff(ally);
+        if (pick == null)
+            continue;
+        if (bestAlly == null
+            || pick.Priority < bestPick.Priority
+            || (pick.Priority == bestPick.Priority && ally.getHitpointsPct() < bestAlly.getHitpointsPct())
+            || (pick.Priority == bestPick.Priority && ally.getHitpointsPct() == bestAlly.getHitpointsPct() && ally.getID() < bestAlly.getID()))
+        {
+            bestAlly = ally;
+            bestPick = pick;
+        }
+    }
+    if (bestAlly != null && bestPick != null)
+    {
+        local removed = this.cleanseOneDebuff(bestAlly, bestPick);
+        if (removed != null && (!_rider.isHiddenToPlayer() || !bestAlly.isHiddenToPlayer()))
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_rider) + " 的独角兽圣角净化了 " + ::Const.UI.getColorizedEntityName(bestAlly) + " 身上的【" + removed + "】");
+    }
+};
+
+// Charge hit & end listeners for Nightmare Haunt, Frenzied Hyena Throat Tear, Ironmane Boar Armor collision,
+// Frenzied Hellwolf kill free bite, and Unicorn Holy Charge.
+M.on("charge.hit", function( _context )
+{
+    local charge = _context.Charge;
+    if (charge == null || charge.State == null)
+        return;
+    local rider = MC.unwrap(charge.Rider);
+    local target = MC.unwrap(charge.Target);
+    if (rider == null || target == null || !target.isAlive() || target.isDying())
+        return;
+
+    local mountID = charge.State.Mount.ID;
+
+    // Nightmare Haunt (-15 Bravery 2t + turn-start morale check; refresh only; immune if Ignore or blessed).
+    if (mountID == "nightmare" && !MC.isNightmareHauntImmune(target))
+        MC.applyMountStatus(target, "mount_nightmare_haunt");
+
+    // Frenzied Hyena Throat Tear (7/turn bleed for 2 turns).
+    if (mountID == "frenzied_hyena" && !target.getCurrentProperties().IsImmuneToBleeding)
+    {
+        local bleed = ::new("scripts/skills/effects/pale_mounted_bleed_effect");
+        bleed.m.Damage = 7;
+        target.getSkills().add(bleed);
+    }
+
+    // Ironmane Boar Armor collision bonus: +10-20 blunt impact damage when target is blocked (requires ArmorVal > 0).
+    local activeArmor = M.getActiveArmor(charge.State);
+    if (activeArmor != null && activeArmor.ID == "ironmane_boar_armor" && charge.Blocked)
+    {
+        local bonus = ::Math.rand(10, 20);
+        local hit = M.makeHit(bonus, 0.2);
+        hit.Injuries = ::Const.Injury.BluntBody;
+        target.onDamageReceived(rider, charge.Skill, hit);
+        M.log(rider, "的铁鬃重铠将受阻的" + ::Const.UI.getColorizedEntityName(target) + "撞出额外 [b]" + bonus + "[/b] 点冲击伤害");
+    }
+});
+
+M.on("charge.end", function( _context )
+{
+    local charge = _context.Charge;
+    if (charge == null || charge.State == null)
+        return;
+    local rider = MC.unwrap(charge.Rider);
+    if (rider == null || !rider.isAlive() || rider.isDying())
+        return;
+    local mountID = charge.State.Mount.ID;
+
+    // Frenzied Hellwolf: charge kill grants up to 1 free bite this turn (still costs Fatigue).
+    if (mountID == "frenzied_hellwolf" && charge.Killed && charge.Ram != null && charge.State.Riding)
+    {
+        local bite = rider.getSkills().getSkillByID(MC.BiteID);
+        if (bite != null)
+        {
+            try
+            {
+                bite.grantFreeBite();
+            }
+            catch (e)
+            {
+                ::logError("[PaleSovereign] grantFreeBite failed: " + e);
+            }
+        }
+    }
+
+    // Unicorn Holy Charge: all enemy undead within 1 tile of landing get MeleeSkill -10 for 1 turn.
+    if (mountID == "unicorn" && !charge.Repelled && charge.Ram != null && rider.isPlacedOnMap())
+    {
+        local landing = rider.getTile();
+        for (local i = 0; i < 6; ++i)
+        {
+            if (!landing.hasNextTile(i))
+                continue;
+            local next = landing.getNextTile(i);
+            if (!next.IsOccupiedByActor)
+                continue;
+            local enemy = next.getEntity();
+            if (enemy != null && enemy.isAlive() && !enemy.isDying() && !enemy.isAlliedWith(rider) && MC.isUndeadEntity(enemy))
+                MC.applyMountStatus(enemy, "mount_holy_charge");
+        }
+    }
+});
+
+// Hook pale_mounted_racial for Blessed Barding (+10 Bravery), Ironmane Boar Dying Fury (+10% melee dmg <50% dur),
+// Unicorn Horn Cleanse (onTurnStart), and Sanctum Warhorse Holy Aura refresh.
+mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
+{
+    q.onCombatStarted = @(__original) function()
+    {
+        __original();
+        MC.refreshHolyAuras();
+    };
+
+    q.onTurnStart = @(__original) function()
+    {
+        __original();
+        local state = this.getRide();
+        if (state != null && state.Mount.ID == "unicorn")
+            MC.runUnicornCleanse(this.getRider());
+        MC.refreshHolyAuras();
+    };
+
+    q.onUpdate = @(__original) function( _properties )
+    {
+        __original(_properties);
+        local state = this.getRide();
+        if (state == null)
+            return;
+        local activeArmor = M.getActiveArmor(state);
+        if (activeArmor != null && activeArmor.ID == "blessed_barding")
+            _properties.Bravery += 10;
+    };
+
+    q.onAnySkillUsed = @(__original) function( _skill, _targetEntity, _properties )
+    {
+        __original(_skill, _targetEntity, _properties);
+        local state = this.getRide();
+        if (state == null || _skill == null || !_skill.isAttack() || _skill.isRanged())
+            return;
+        local id = state.Mount.ID;
+        if ((id == "ironmane_boar" || id == "ironmane_rotten_boar") && state.Record.Dur * 2 < state.Record.DurMax)
+            _properties.DamageTotalMult *= 1.10;
+    };
+});
+
+// Hook actor for Hellfire Destrier fire reflect (melee body hit -> 5-10 fire dmg to attacker),
+// Spider fire vulnerability (+5 durability loss on actual >0 fire damage), and Holy Aura movement/death refresh.
+MC.isFireDamageHit <- function( _skill, _hitInfo )
+{
+    try
+    {
+        if ("DamageType" in _hitInfo && _hitInfo.DamageType == ::Const.Damage.DamageType.Burning)
+            return true;
+    }
+    catch (e) {}
+    if (_skill != null)
+    {
+        try
+        {
+            if (_skill.getDamageType().contains(::Const.Damage.DamageType.Burning))
+                return true;
+        }
+        catch (e) {}
+        local sid = "";
+        try { sid = _skill.getID(); } catch (e) {}
+        if (sid == "actives.throw_fire_bomb" || sid == "actives.fire_handgonne" || sid == "effects.pale_coldfire")
+            return true;
+    }
+    try
+    {
+        if (_hitInfo.Injuries == ::Const.Injury.Burning)
+            return true;
+    }
+    catch (e) {}
+    return false;
+};
+
+MC.ReflectingHellfire <- false;
+
+mod.hook("scripts/entity/tactical/actor", function(q)
+{
+    q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
+    {
+        local state = this.m.PaleMountState;
+        local ridingBefore = state != null && state.Riding;
+        local ret = __original(_attacker, _skill, _hitInfo);
+        if (!ridingBefore || state == null)
+            return ret;
+
+        local actualDmg = (_hitInfo.DamageInflictedHitpoints + _hitInfo.DamageInflictedArmor).tointeger();
+
+        // Spider fire vulnerability: actual fire damage > 0 causes extra 5 mount durability loss (immune/0 skips).
+        if (state.Riding && state.Family.ID == "spider" && actualDmg > 0
+            && !this.getCurrentProperties().IsImmuneToFire && MC.isFireDamageHit(_skill, _hitInfo))
+        {
+            local loss = ::Math.min(state.Record.Dur, 5);
+            if (loss > 0)
+            {
+                state.Record.Dur -= loss;
+                M.log(this, "的" + state.Mount.Name + "畏火灼伤，额外损失 [b]" + loss + "[/b] 点耐久（" + state.Record.Dur + " / " + state.Record.DurMax + "）");
+                M.emit("mount.damaged", { Actor = this, State = state, Durability = loss, Armor = 0 });
+                if (state.Record.Dur <= 0)
+                {
+                    state.Record.Dur = 0;
+                    state.Destroyed = true;
+                    state.PendingDismount = "destroyed";
+                    if (this.isAlive() && !this.isDying())
+                        M.dismount(this, "destroyed");
+                }
+            }
+        }
+
+        // Hellfire Destrier: melee body hit reflects 5-10 fire damage to melee attacker.
+        if (!MC.ReflectingHellfire && state.Mount.ID == "hellfire_destrier"
+            && _hitInfo.BodyPart == ::Const.BodyPart.Body && _skill != null && _skill.isAttack() && !_skill.isRanged()
+            && _attacker != null && !::MSU.isNull(_attacker) && _attacker.isAlive() && !_attacker.isDying()
+            && _attacker.getID() != this.getID() && !_attacker.getCurrentProperties().IsImmuneToFire)
+        {
+            local dmg = ::Math.rand(5, 10);
+            local fireHit = clone ::Const.Tactical.HitInfo;
+            fireHit.DamageRegular = dmg * _attacker.getCurrentProperties().DamageReceivedFireMult;
+            fireHit.DamageArmor = dmg;
+            fireHit.DamageDirect = 0.25;
+            try { fireHit.DamageType = ::Const.Damage.DamageType.Burning; } catch (e) {}
+            fireHit.BodyPart = ::Const.BodyPart.Body;
+            fireHit.BodyDamageMult = 1.0;
+            fireHit.FatalityChanceMult = 0.0;
+            fireHit.Injuries = ::Const.Injury.Burning;
+            fireHit.PaleMountPhysical <- false;
+            MC.ReflectingHellfire = true;
+            try
+            {
+                if (!this.isHiddenToPlayer() || !_attacker.isHiddenToPlayer())
+                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(this) + " 的冥火重骑马冥火反噬，灼伤 " + ::Const.UI.getColorizedEntityName(_attacker));
+                _attacker.onDamageReceived(this, null, fireHit);
+            }
+            catch (e) {}
+            MC.ReflectingHellfire = false;
+        }
+
+        return ret;
+    };
+
+    q.onMovementFinish = @(__original) function( _tile )
+    {
+        __original(_tile);
+        MC.refreshHolyAuras();
+    };
+
+    q.kill = @(__original) function( _killer = null, _skill = null, _fatalityType = ::Const.FatalityType.None, _silent = false )
+    {
+        __original(_killer, _skill, _fatalityType, _silent);
+        MC.refreshHolyAuras();
+    };
+});
+
+// ───────────────────────── 8. Spectral Phase Charge (灵体贯阵, §7.3) ─────────────────────────
+MC.canSpectralTraverse <- function( _actor, _from, _to, _targetTile )
+{
+    if (_to == null || ::Math.abs(_to.Level - _from.Level) > 3)
+        return false;
+    if (_actor.isPlayerControlled() && !_to.IsVisibleForPlayer)
+        return false;
+    local terrain = ::Const.Tactical.TerrainType;
+    if (_to.Type == terrain.Impassable || _to.Type == terrain.DeepWater)
+        return false;
+    // Cannot pass through the main target itself.
+    if (_to.ID == _targetTile.ID)
+        return false;
+    // Empty tiles or actor-occupied tiles are traversable; non-actor obstacles are blocked.
+    return _to.IsEmpty || _to.IsOccupiedByActor;
+};
+
+MC.spectralPassDamage <- function( _actor )
+{
+    local bravery = 0;
+    try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
+    return ::Math.min(15, ::Math.max(0, M.floor(bravery * 0.10).tointeger()));
+};
+
+MC.spectralSoulImpact <- function( _actor )
+{
+    local bravery = 0;
+    try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
+    local hooves = M.hasPerk(_actor, "Hooves");
+    local raw = M.floor(bravery * (hooves ? 0.20 : 0.15)).tointeger();
+    return ::Math.min(hooves ? 30 : 25, ::Math.max(0, raw));
+};
+
+MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
+{
+    local plans = [], state = M.getState(_actor);
+    if (state == null || !state.Riding || state.Rider != "spectral" || state.Family.Charge == null || !_targetTile.IsOccupiedByActor)
+        return plans;
+    local target = _targetTile.getEntity(), attack = M.getChargeAttack(_actor);
+    if (!target.isAlive() || !target.isAttackable() || target.isAlliedWith(_actor) || attack == null)
+        return plans;
+    local origin = _origin == null ? _actor.getTile() : _origin;
+    local range = M.chargeRange(state);
+    if (range < 2 || origin.getDistanceTo(_targetTile) > range + 1)
+        return plans;
+    local brace = M.canBrace(target, _actor);
+    local walkers = M.getPincerWalkers(_actor, target);
+
+    for (local dir = 0; dir < 6; ++dir)
+    {
+        for (local length = 2; length <= range; ++length)
+        {
+            local turns = [[-1, dir]];
+            for (local at = 1; at < length; ++at)
+            {
+                turns.push([at, (dir + 1) % 6]);
+                turns.push([at, (dir + 5) % 6]);
+            }
+            foreach (turn in turns)
+            {
+                local path = [], tile = origin, curDir = dir, ok = true;
+                local passedEnemies = [], seenEnemyIDs = {};
+                for (local i = 0; i < length; ++i)
+                {
+                    if (i == turn[0])
+                        curDir = turn[1];
+                    if (!tile.hasNextTile(curDir))
+                    {
+                        ok = false;
+                        break;
+                    }
+                    local next = tile.getNextTile(curDir);
+                    local isLast = (i == length - 1);
+                    if (isLast)
+                    {
+                        // Landing tile must be strictly empty and passable.
+                        if (!next.IsEmpty || ::Math.abs(next.Level - tile.Level) > 3
+                            || (_actor.isPlayerControlled() && !next.IsVisibleForPlayer)
+                            || next.Type == ::Const.Tactical.TerrainType.Impassable
+                            || next.Type == ::Const.Tactical.TerrainType.DeepWater)
+                        {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        if (!this.canSpectralTraverse(_actor, tile, next, _targetTile))
+                        {
+                            ok = false;
+                            break;
+                        }
+                        if (next.IsOccupiedByActor)
+                        {
+                            local occ = next.getEntity();
+                            if (occ != null && occ.isAlive() && !occ.isDying() && !occ.isAlliedWith(_actor))
+                            {
+                                local oid = occ.getID();
+                                if (oid in seenEnemyIDs)
+                                {
+                                    ok = false;
+                                    break;
+                                }
+                                seenEnemyIDs[oid] <- true;
+                                passedEnemies.push(occ);
+                                if (passedEnemies.len() > 2)
+                                {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    path.push(next);
+                    tile = next;
+                }
+                if (!ok)
+                    continue;
+                local landing = path.top();
+                if (landing.getDistanceTo(_targetTile) != 1 || ::Math.abs(landing.Level - _targetTile.Level) > 1)
+                    continue;
+                local facing = (landing.getDirectionTo(_targetTile) - curDir + 6) % 6;
+                if ((facing != 0 && facing != 1 && facing != 5) || !attack.onVerifyTarget(landing, _targetTile))
+                    continue;
+
+                local startled = M.isStartledAt(_actor, landing) && !M.isStartledAt(_actor, origin);
+                // Spectral Phase Charge does NOT downgrade distance on 60-degree turn.
+                local ramInput = M.ramInput(_actor, state, length, false, startled);
+                ramInput.Hooves = false;
+                local ram = M.ram(ramInput);
+                local bonusDmg = ram.Distance + ram.Tier;
+                local hazard = state.Family.Charge.IgnoreSpearwall ? 0 : M.countSpearwalls(_actor, landing);
+                local pincer = M.isPincer(walkers, target, landing);
+                local passDmg = this.spectralPassDamage(_actor);
+                local soulImpact = this.spectralSoulImpact(_actor);
+                local plan = {
+                    Target = target, TargetTile = _targetTile, Landing = landing, Path = path,
+                    Distance = length, Turned = turn[0] >= 0, TurnAt = turn[0],
+                    PassedEnemies = passedEnemies, PassDamage = passDmg, SoulImpact = soulImpact,
+                    WeaponBonus = bonusDmg, Startled = startled, Zones = 0, Hazard = hazard,
+                    Brace = brace, Pincer = pincer, Ram = ram, Braced = { Distance = 0, Tier = 0, Weight = 0, Total = 0 },
+                    Spectral = true, Score = 0
+                };
+                plan.Score = (bonusDmg + soulImpact + passedEnemies.len() * passDmg) * 10
+                    + (pincer ? 30 : 0) - hazard * 150 - M.countHostilesAround(_actor, landing) * 15 - length;
+                plans.push(plan);
+            }
+        }
+    }
+    plans.sort(@(_a, _b) _b.Score <=> _a.Score);
+    return plans;
+};
+
+MC.startSpectralCharge <- function( _skill, _rider, _plan )
+{
+    local state = M.getState(_rider), round = ::Time.getRound();
+    local charge = {
+        Skill = _skill, Container = _rider.getSkills(), Rider = _rider, State = state,
+        Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
+        Tiles = [_rider.getTile()], Stops = [], Next = 0, Phase = "spectral_move",
+        Walkers = M.getPincerWalkers(_rider, _plan.Target), WheelBonus = M.hasWheelBonus(state),
+        Pincer = false, Reacted = {}, Braced = false, Repelled = false,
+        WeaponRolled = false, WeaponHit = false, WasStaggered = false, DeathCharge = false, DeathRide = false,
+        Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
+        PaidAP = _rider.getActionPoints(), Spectral = true, PassDamaged = {},
+        WeaponBonus = _plan.WeaponBonus
+    };
+    foreach (t in _plan.Path)
+        charge.Tiles.push(t);
+
+    state.ChargeRound = round;
+    state.WheelUntil = null;
+    state.Turn.Charged = true;
+    state.Locked = true;
+    state.Exposed = true;
+    M.spendFirstSkill(_rider);
+    _rider.getSkills().add(::new("scripts/skills/effects/pale_mounted_charge_lock_effect"));
+    M.Battle.Charge = charge;
+    charge.Container.setBusy(true);
+    M.emit("charge.start", { Charge = charge });
+    M.log(_rider, "化雾贯阵冲向" + ::Const.UI.getColorizedEntityName(_plan.Target));
+    M.spawnChargeDust(charge);
+
+    // Apply pass-through soul damage once per distinct passed-through enemy before landing.
+    local passDmg = this.spectralPassDamage(_rider);
+    foreach (enemy in _plan.PassedEnemies)
+    {
+        if (enemy == null || ::MSU.isNull(enemy) || !enemy.isAlive() || enemy.isDying())
+            continue;
+        local eid = enemy.getID();
+        if (eid in charge.PassDamaged)
+            continue;
+        charge.PassDamaged[eid] <- true;
+        if (passDmg > 0)
+            this.dealSoulDamage(_rider, _skill, enemy, passDmg);
+        if (enemy.isAlive() && !enemy.isDying() && enemy.getMoraleState() != ::Const.MoraleState.Ignore)
+            enemy.checkMorale(-1, 0);
+        M.log(_rider, "化雾穿过" + ::Const.UI.getColorizedEntityName(enemy) + "，造成 [b]" + passDmg + "[/b] 点魂伤");
+    }
+
+    // Teleport directly to the empty landing tile, then resolve Spearwall / Brace / Weapon + Soul Impact.
+    _rider.setCurrentMovementType(::Const.Tactical.MovementType.Default);
+    M.Battle.FreeMove = _rider.getID();
+    state.OwnTeleport = true;
+    ::Tactical.getNavigator().teleport(_rider, _plan.Landing, function( _entity, _tag )
+    {
+        M.Battle.FreeMove = null;
+        state.OwnTeleport = false;
+        ::Time.scheduleEvent(::TimeUnit.Virtual, M.ChargeDelay.Step, function( _t )
+        {
+            if (M.Battle.Charge == charge)
+                MC.arriveSpectralCharge(charge);
+        }, null);
+    }, null, false, 2.5);
+    return true;
+};
+
+MC.dealSoulDamage <- function( _user, _skill, _target, _amount )
+{
+    local dmg = M.floor(_amount).tointeger();
+    if (dmg <= 0 || _target == null || ::MSU.isNull(_target) || !_target.isAlive() || _target.isDying())
+        return;
+    local hit = clone ::Const.Tactical.HitInfo;
+    hit.DamageRegular = dmg;
+    hit.DamageArmor = 0;
+    hit.DamageDirect = 1.0;
+    hit.DamageFatigue = 0;
+    hit.BodyPart = ::Const.BodyPart.Body;
+    hit.BodyDamageMult = 1.0;
+    hit.Injuries = null;
+    hit.InjuryThresholdMult = 0.0;
+    hit.FatalityChanceMult = 0.0;
+    hit.Tile = _target.getTile();
+    hit.PaleMountPhysical <- false;
+    _target.onDamageReceived(_user, _skill, hit);
+};
+
+MC.repelSpectralCharge <- function( _charge )
+{
+    _charge.Repelled = true;
+    M.log(_charge.Rider, "的灵体贯阵被矛墙逼退，攻击作废");
+    // Find nearest empty tile along the path (never stop on a passed-through unit).
+    for (local i = _charge.Tiles.len() - 2; i >= 0; --i)
+    {
+        if (_charge.Tiles[i].IsEmpty)
+        {
+            local dest = _charge.Tiles[i];
+            local rider = _charge.Rider, state = _charge.State;
+            rider.setCurrentMovementType(::Const.Tactical.MovementType.Default);
+            M.Battle.FreeMove = rider.getID();
+            state.OwnTeleport = true;
+            ::Tactical.getNavigator().teleport(rider, dest, function( _entity, _tag )
+            {
+                M.Battle.FreeMove = null;
+                state.OwnTeleport = false;
+                if (M.Battle.Charge == _charge)
+                    M.endCharge(_charge);
+            }, null, false, 2.0);
+            return;
+        }
+    }
+    M.endCharge(_charge);
+};
+
+MC.arriveSpectralCharge <- function( _charge )
+{
+    local rider = _charge.Rider, rules = _charge.State.Family.Charge;
+    if (!M.isChargerFit(_charge))
+        return M.endCharge(_charge);
+
+    // Check landing Spearwall reactions (unless family ignores Spearwall).
+    if (!rules.IgnoreSpearwall)
+    {
+        foreach (enemy in M.hostilesAt(rider))
+        {
+            if (enemy.getID() in _charge.Reacted || !enemy.onMovementInZoneOfControl(rider, true))
+                continue;
+            _charge.Reacted[enemy.getID()] <- "spearwall";
+            local isHit = enemy.onAttackOfOpportunity(rider, true);
+            if (rider.isAlive())
+                rider.setCurrentMovementType(::Const.Tactical.MovementType.Default);
+            if (!M.isChargerFit(_charge))
+                return M.endCharge(_charge);
+            if (isHit && !rules.IgnorePushback)
+                return this.repelSpectralCharge(_charge);
+        }
+    }
+
+    if (!M.isTargetFit(_charge))
+        return M.endCharge(_charge);
+
+    // Check Brace on main target.
+    M.braceCharge(_charge);
+    if (!M.isChargerFit(_charge) || !M.isTargetFit(_charge))
+        return M.endCharge(_charge);
+
+    if (_charge.Braced)
+        _charge.WeaponBonus = 0;
+
+    // Execute main weapon strike (no physical ram, no physical trample, no family charge physical effects).
+    local skill = M.getChargeAttack(rider), target = _charge.Target;
+    if (skill == null)
+        return M.endCharge(_charge);
+
+    _charge.Phase = "spectral_weapon";
+    _charge.Pincer = M.isPincer(_charge.Walkers, target, rider.getTile());
+    skill.useForFree(target.getTile());
+
+    ::Time.scheduleEvent(::TimeUnit.Virtual, M.ChargeDelay.Resolve, function( _t )
+    {
+        if (M.Battle.Charge == _charge)
+            MC.resolveSpectralCharge(_charge);
+    }, null);
+};
+
+MC.resolveSpectralCharge <- function( _charge )
+{
+    _charge.Phase = "spectral_resolve";
+    local rider = _charge.Rider, target = _charge.Target;
+    if (_charge.WeaponHit && M.isChargerFit(_charge)
+        && target != null && !::MSU.isNull(target) && target.isAlive() && !target.isDying())
+    {
+        local impact = this.spectralSoulImpact(rider);
+        if (impact > 0)
+        {
+            this.dealSoulDamage(rider, _charge.Skill, target, impact);
+            M.log(rider, "的灵体贯阵触发冲魂，对" + ::Const.UI.getColorizedEntityName(target) + "额外造成 [b]" + impact + "[/b] 点魂伤");
+        }
+    }
+    ::Time.scheduleEvent(::TimeUnit.Virtual, M.ChargeDelay.Finish, function( _t )
+    {
+        if (M.Battle.Charge == _charge)
+            M.endCharge(_charge);
+    }, null);
+};
+
+// Hook pale_mounted_charge to support Spectral Phase Charge mode when m.SpectralPhase == true.
+mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
+{
+    q.m.SpectralPhase <- false;
+
+    q.configureSpectralPhase <- function()
+    {
+        this.m.SpectralPhase = true;
+        this.m.ID = MC.SpectralChargeID;
+        this.m.Name = "灵体贯阵";
+        this.m.Description = "人马化雾穿过敌阵，对至多 2 名途经敌人造成魂伤与士气检定，落点后将冲锋距离与阶值并入主武器攻击并追加冲魂。与「亡骑冲锋」共用冷却与移动锁。";
+        this.m.Icon = "skills/pale_nether_step.png";
+        this.m.IconDisabled = "skills/pale_nether_step_sw.png";
+        this.m.Overlay = "";
+        this.m.Order = ::Const.SkillOrder.UtilityTargeted + 1;
+    };
+
+    q.isHidden = @(__original) function()
+    {
+        if (!this.m.SpectralPhase)
+            return __original();
+        local state = this.getState();
+        return state == null || !state.Riding || state.Rider != "spectral" || state.Family.Charge == null;
+    };
+
+    q.getPlans = @(__original) function( _targetTile, _origin = null )
+    {
+        if (!this.m.SpectralPhase)
+            return __original(_targetTile, _origin);
+        return MC.planSpectralCharge(this.getContainer().getActor(), _targetTile, _origin);
+    };
+
+    q.getTooltip = @(__original) function()
+    {
+        if (!this.m.SpectralPhase)
+            return __original();
+        local ret = this.getDefaultUtilityTooltip(), actor = this.getContainer().getActor(), state = this.getState();
+        if (this.isHidden() || state == null)
+            return ret;
+        local range = M.chargeRange(state);
+        local passDmg = MC.spectralPassDamage(actor);
+        local impact = MC.spectralSoulImpact(actor);
+        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "途中可任意转向 60° 一次（不降档），可穿过友军与至多 2 名不同敌人（每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤并做士气检定）" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "无物理冲撞、重量冲击或实体践踏；冲锋距离值与坐骑阶值并入主手武器攻击（被迎刺命中时清零）" });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻击命中后追加冲魂：额外造成 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲魂伤（铁蹄冲阵提升上限至 30）" });
+        ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "最远距离 " + range + " 格，与「亡骑冲锋」共用冷却与移动锁" });
+        local block = M.getChargeBlock(actor);
+        if (block == null)
+            ret.push({ id = 14, type = "text", icon = "ui/icons/action_points.png", text = "就绪（使用后隔 2 回合）" });
+        else
+            ret.push({ id = 14, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能贯阵：" + block) });
+        return ret;
+    };
+
+    q.getHitFactors = @(__original) function( _targetTile )
+    {
+        if (!this.m.SpectralPhase)
+            return __original(_targetTile);
+        local ret = [], plan = _targetTile.IsOccupiedByActor ? this.getPlan(_targetTile) : null;
+        if (plan == null)
+            return ret;
+        ret.push({ icon = "ui/tooltips/positive.png", text = "主攻击附加 +" + plan.WeaponBonus + " 伤害，命中追加 " + plan.SoulImpact + " 冲魂" });
+        if (plan.PassedEnemies.len() > 0)
+            ret.push({ icon = "ui/tooltips/positive.png", text = "途经 " + plan.PassedEnemies.len() + " 名敌人，各受 " + plan.PassDamage + " 点魂伤" });
+        if (plan.Brace)
+            ret.push({ icon = "ui/tooltips/negative.png", text = "可能被迎刺，命中后主攻击距离与阶值清零" });
+        if (plan.Hazard > 0)
+            ret.push({ icon = "ui/tooltips/negative.png", text = "落点有 " + plan.Hazard + " 道矛墙" });
+        if (plan.Pincer)
+            ret.push({ icon = "ui/tooltips/positive.png", text = "夹击：武器命中 +5%" });
+        return ret;
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        if (!this.m.SpectralPhase)
+            return __original(_user, _targetTile);
+        local plan = this.getPlan(_targetTile);
+        this.m.PreferredLanding = null;
+        return plan != null && MC.startSpectralCharge(this, _user, plan);
+    };
+});
+
+// Track weapon hit & add distance+tier weapon bonus during spectral_weapon phase.
+mod.hook("scripts/skills/skill_container", function(q)
+{
+    q.buildPropertiesForUse = @(__original) function( _caller, _targetEntity )
+    {
+        local properties = __original(_caller, _targetEntity);
+        local charge = M.Battle != null ? M.Battle.Charge : null;
+        if (charge != null && ("Spectral" in charge) && charge.Spectral && charge.Phase == "spectral_weapon"
+            && _targetEntity != null && ::MSU.isEqual(charge.Rider, this.getActor()) && ::MSU.isEqual(charge.Target, _targetEntity))
+        {
+            if (charge.WeaponBonus > 0)
+            {
+                properties.DamageRegularMin += charge.WeaponBonus;
+                properties.DamageRegularMax += charge.WeaponBonus;
+            }
+            if (charge.Pincer)
+                M.addHitChance(properties, 5);
+        }
+        return properties;
+    };
+});
+
+mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
+{
+    q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+    {
+        __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
+        local charge = M.Battle != null ? M.Battle.Charge : null;
+        if (charge != null && ("Spectral" in charge) && charge.Spectral && charge.Phase == "spectral_weapon"
+            && ::MSU.isEqual(charge.Rider, this.getRider()) && ::MSU.isEqual(charge.Target, _targetEntity))
+            charge.WeaponHit = true;
+    };
+});
+
+// Record spectral_weapon roll & per-round Pincer deduplication (§3.8).
+M.on("attack.rolled", function( _context )
+{
+    local info = _context != null && ("Info" in _context) ? _context.Info : null;
+    local charge = M.Battle != null ? M.Battle.Charge : null;
+    if (info == null || charge == null || !("Spectral" in charge) || !charge.Spectral || charge.Phase != "spectral_weapon")
+        return;
+    if (::MSU.isEqual(charge.Rider, info.User) && ::MSU.isEqual(charge.Target, info.Target))
+    {
+        charge.WeaponRolled = true;
+        if ("PaleDeathCharge" in info)
+            charge.DeathCharge = true;
+        if (charge.Pincer)
+            M.Battle.PincerRounds[info.Target.getID()] <- ::Time.getRound();
+    }
+});
+
+// ───────────────────────── 9. Horsemanship Perk Chances & Backfill (§7.2) ─────────────────────────
+// Ensure beast_hunter alias matches §7.2 table alongside beast_slayer.
+M.PerkChances.Backgrounds["background.beast_hunter"] <- 15;
+
+MC.BranchPerkChances <- {
+    grave_guard = 20,
+    tomb_halberdier = 25,
+    bone_blade = 25,
+    skeleton_king = 40,
+    barrow_knight = 100,
+    tomb_blademaster = 30,
+    spectral_knight = 100
+};
+
+MC.SoulboundPerkChances <- {
+    knight = 75,
+    legion = 40,
+    barrow = 30,
+    blood = 20,
+    hex = 10
+};
+
+MC.getBranchPerkChance <- function( _branchKey, _branchDef = null )
+{
+    if (_branchKey in this.BranchPerkChances)
+        return this.BranchPerkChances[_branchKey];
+    return 15;
+};
+
+M.on("perk.chance", function( _context )
+{
+    local actor = MC.unwrap(_context.Actor);
+    if (actor == null)
+        return;
+    local flags = actor.getFlags();
+    if (flags.has("PaleHorsemanshipOwned") || flags.has("PaleHorsemanshipTaught") || flags.has("PaleHorsemanshipForced"))
+    {
+        _context.Chance = 100;
+        return;
+    }
+    if (M.isMentor(actor))
+    {
+        _context.Chance = 50;
+        return;
+    }
+    if ("isSoulbound" in S && S.isSoulbound(actor))
+    {
+        local cls = flags.get("PaleSoulbound");
+        _context.Chance = (typeof cls == "string" && cls in MC.SoulboundPerkChances) ? MC.SoulboundPerkChances[cls] : 15;
+        return;
+    }
+    if (flags.has("PalePermanentUndead"))
+    {
+        local bg = null;
+        try { bg = actor.getBackground(); } catch (e) { bg = null; }
+        local branch = "";
+        try { if (bg != null) branch = bg.m.PaleBranch; } catch (e) { branch = ""; }
+        if (typeof branch != "string")
+            branch = "";
+        if (branch in MC.BranchPerkChances)
+            _context.Chance = MC.BranchPerkChances[branch];
+        else
+            _context.Chance = 15;
+    }
+});
+
+// One-time old-save backfill (universal across all origins; never re-rolls once flagged).
+MC.backfillHorsemanshipBro <- function( _bro )
+{
+    _bro = this.unwrap(_bro);
+    if (_bro == null || !_bro.isAlive())
+        return false;
+    local flags = _bro.getFlags();
+    if (flags.has("PaleHorsemanshipRolled") || flags.has("PaleHorsemanshipBackfilled"))
+        return false;
+    local tree = null;
+    try { tree = _bro.getPerkTree(); } catch (e) { tree = null; }
+    if (tree == null)
+        return false;
+    if (tree.hasPerkGroup(M.PerkGroupID) || flags.has("PaleHorsemanshipOwned") || flags.has("PaleHorsemanshipTaught"))
+    {
+        flags.set("PaleHorsemanshipOwned", true);
+        flags.set("PaleHorsemanshipRolled", true);
+        flags.set("PaleHorsemanshipBackfilled", true);
+        return false;
+    }
+    flags.set("PaleHorsemanshipRolled", true);
+    flags.set("PaleHorsemanshipBackfilled", true);
+    if (!M.NaturalPerkRolls || !this.arePerkRollsEnabled())
+        return false;
+    local chance = M.getPerkChance(_bro) * 1.0;
+    local bps = ::Math.floor(chance * 100.0 + 0.5).tointeger();
+    local won = bps >= 10000 ? true : (bps > 0 && ::Math.rand(1, 10000) <= bps);
+    if (!won)
+        return false;
+    flags.set("PaleHorsemanshipOwned", true);
+    try
+    {
+        tree.addPerkGroup(M.PerkGroupID);
+        return true;
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign] Horsemanship backfill failed: " + e);
+    }
+    return false;
+};
+
+MC.backfillHorsemanshipRoster <- function()
+{
+    local roster = null;
+    try { roster = ::World.getPlayerRoster(); } catch (e) { roster = null; }
+    if (roster == null)
+        return 0;
+    local added = 0;
+    foreach (bro in roster.getAll())
+        if (this.backfillHorsemanshipBro(bro))
+            ++added;
+    return added;
+};
+
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.onDeserialize = @(__original) function( _in )
+    {
+        __original(_in);
+        try { MC.backfillHorsemanshipRoster(); } catch (e) { ::logError("[PaleSovereign] Horsemanship onDeserialize backfill: " + e); }
+    };
+});
+
+// Preserve Horsemanship when a living brother is snapshotted & converted to permanent undead (§7.2).
+if ("RecallFlagKeys" in S)
+{
+    foreach (fk in ["PaleHorsemanshipOwned", "PaleHorsemanshipTaught"])
+        if (S.RecallFlagKeys.find(fk) == null)
+            S.RecallFlagKeys.push(fk);
+}
+if ("snapshotBro" in S)
+{
+    local origSnapshotBro = S.snapshotBro;
+    S.snapshotBro = function( _bro )
+    {
+        if (_bro != null && !::MSU.isNull(_bro) && MC.hasHorsemanshipGroup(_bro))
+            _bro.getFlags().set("PaleHorsemanshipOwned", true);
+        return origSnapshotBro.call(this, _bro);
+    };
+}
+if ("convertToUndead" in S)
+{
+    local origConvertToUndead = S.convertToUndead;
+    S.convertToUndead = function( _rec, _tier2 )
+    {
+        local bro = origConvertToUndead.call(this, _rec, _tier2);
+        if (bro != null && _rec != null && ("Flags" in _rec) && typeof _rec.Flags == "string"
+            && (_rec.Flags.find("PaleHorsemanshipOwned") != null || _rec.Flags.find("PaleHorsemanshipTaught") != null))
+        {
+            bro.getFlags().set("PaleHorsemanshipOwned", true);
+            bro.getFlags().set("PaleHorsemanshipRolled", true);
+            try
+            {
+                local tree = bro.getPerkTree();
+                if (tree != null && !tree.hasPerkGroup(M.PerkGroupID))
+                    tree.addPerkGroup(M.PerkGroupID);
+            }
+            catch (e) {}
+        }
+        return bro;
+    };
+}
+
+// ───────────────────────── 10. Town Armorsmith Shop Refresh (Universal, §5.1) ─────────────────────────
+MC.shopHasArmor <- function( _stash, _armorID )
+{
+    if (_stash == null)
+        return false;
+    local cap = _stash.getCapacity();
+    for (local i = 0; i < cap; ++i)
+    {
+        local raw = _stash.getItemAtIndex(i);
+        local item = this.unwrapStashEntry(raw);
+        if (item == null || item.getID() != M.ArmorItemID)
+            continue;
+        local rec = item.getRecord();
+        if (rec != null && rec.Armor == _armorID)
+            return true;
+    }
+    return false;
+};
+
+MC.tryAddShopArmor <- function( _stash, _armorID, _chancePct )
+{
+    if (_stash == null || !(_armorID in M.Armors) || !_stash.hasEmptySlot())
+        return false;
+    if (this.shopHasArmor(_stash, _armorID))
+        return false;
+    if (_chancePct < 100 && ::Math.rand(1, 100) > _chancePct)
+        return false;
+    local rec = M.newArmorRecord(_armorID, { Source = "shop" });
+    _stash.add(M.makeArmorItem(rec));
+    return true;
+};
+
+mod.hook("scripts/entity/world/settlements/buildings/armorsmith_building", function(q)
+{
+    q.onUpdateShopList = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        if (this.m.Stash == null)
+            return ret;
+        local settlement = null;
+        try { settlement = this.getSettlement(); } catch (e) { settlement = null; }
+        local size = 1;
+        local isMilitary = false;
+        local isSouthern = false;
+        if (settlement != null)
+        {
+            try { size = settlement.getSize(); } catch (e) {}
+            try { isMilitary = settlement.isMilitary(); } catch (e) {}
+            try { isSouthern = settlement.isSouthern(); } catch (e) {}
+        }
+        if (isSouthern)
+        {
+            MC.tryAddShopArmor(this.m.Stash, "carpet_saddle", 70);
+            MC.tryAddShopArmor(this.m.Stash, "scale_camel_barding", 55);
+            return ret;
+        }
+        MC.tryAddShopArmor(this.m.Stash, "linen_caparison", 70);
+        if (size >= 3)
+            MC.tryAddShopArmor(this.m.Stash, "mail_barding", 55);
+        if (size >= 3 || isMilitary)
+            MC.tryAddShopArmor(this.m.Stash, "knight_barding", 20);
+        return ret;
+    };
+});
+
+mod.hook("scripts/entity/world/settlements/buildings/armorsmith_oriental_building", function(q)
+{
+    q.onUpdateShopList = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        if (this.m.Stash == null)
+            return ret;
+        MC.tryAddShopArmor(this.m.Stash, "carpet_saddle", 70);
+        MC.tryAddShopArmor(this.m.Stash, "scale_camel_barding", 55);
+        return ret;
+    };
+});
+
+// ───────────────────────── 11. Economy Tables (§5.1–§5.3, Pale Sovereign Only) ─────────────────────────
+// Workshop mount crafting recipes (immediate).
+MC.WorkshopMountRecipes <- [
+    { ID = "bone_nag", Reserve = 6, Money = 150, Items = [], RequireOath = false },
+    { ID = "rotten_wolf", Reserve = 4, Money = 100, Items = [["werewolf_pelt", 1]], RequireOath = false },
+    { ID = "rotten_hyena", Reserve = 4, Money = 100, Items = [["hyena_fur", 1]], RequireOath = false },
+    { ID = "rotten_spider", Reserve = 4, Money = 100, Items = [["spider_silk", 1]], RequireOath = false },
+    { ID = "bone_warhorse", Reserve = 10, Money = 600, Items = [], RequireOath = true }
+];
+
+// Workshop mount upgrade recipes (immediate).
+MC.WorkshopUpgradeRecipes <- [
+    { From = "bone_nag", To = "bone_warhorse", Reserve = 6, Money = 400, Items = [], RequireOath = false },
+    { From = "bone_camel", To = "bone_war_camel", Reserve = 6, Money = 400, Items = [], RequireOath = false }
+];
+
+// Workshop armor crafting recipes (immediate).
+MC.WorkshopArmorRecipes <- [
+    { ID = "leather_beast_armor", Reserve = 2, Money = 230, Items = [], RequireOath = false },
+    { ID = "spiked_beast_armor", Reserve = 2, Money = 200, Items = [], RequireOath = false },
+    { ID = "bone_plate_beast_armor", Reserve = 4, Money = 530, Items = [], RequireOath = true },
+    { ID = "bone_barding", Reserve = 5, Money = 570, Items = [], RequireOath = true }
+];
+
+// Castle Soul Furnace recipes (all 5 days = 120 hours, Castle Level 1-4).
+MC.ForgeRecipes <- [
+    { Key = "undead_direwolf", Kind = "mount", Output = "undead_direwolf", MinCastle = 1, ReqMount = null, Reserve = 8, Money = 400, Items = [["werewolf_pelt", 2]] },
+    { Key = "frenzied_rotten_hyena", Kind = "mount", Output = "frenzied_rotten_hyena", MinCastle = 2, ReqMount = null, Reserve = 8, Money = 500, Items = [["hyena_fur", 2]] },
+    { Key = "undead_spider", Kind = "mount", Output = "undead_spider", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 600, Items = [["spider_silk", 3]] },
+    { Key = "hellfire_destrier", Kind = "mount", Output = "hellfire_destrier", MinCastle = 2, ReqMount = "bone_warhorse", Reserve = 8, Money = 700, Items = [["pale_jade", 1]] },
+    { Key = "spider_carapace", Kind = "armor", Output = "spider_carapace", MinCastle = 2, ReqMount = null, Reserve = 4, Money = 440, Items = [["spider_silk", 1]] },
+    { Key = "frenzied_hellwolf", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = null, ReqWreck = false, Reserve = 12, Money = 800, Items = [["werewolf_pelt", 3], ["pale_jade", 1]] },
+    { Key = "frenzied_hellwolf_wreck", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = "direwolf_champion_wreck", ReqWreck = true, ReqLabel = "恐狼冠军/亡灵恐狼残骸", Reserve = 12, Money = 800, Items = [["pale_jade", 1]] },
+    { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 8, Money = 800, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
+    { Key = "nether_iron_barding", Kind = "armor", Output = "nether_iron_barding", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
+    { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 2000, Items = [["pale_jade", 2]] },
+    { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 2000, Items = [["pale_jade", 2]] }
+];
+
+// Base Bone-Binding cost table (§5.2).
+// _mode: "furnace", "soulburn", "saltseal", "carrion"
+MC.getBoneBindCost <- function( _mountID, _mode )
+{
+    if (!(_mountID in M.Mounts) || !(_mountID in this.BoneBindMap))
+        return null;
+    local def = M.Mounts[_mountID];
+    local spec = { Reserve = 0, Money = 0, Jade = 0, Salt = 0, WeakKind = "", WeakDays = 0, Allowed = true, Reason = "" };
+
+    if (_mountID == "unicorn")
+    {
+        if (_mode == "saltseal")
+            return { Allowed = false, Reason = "矿盐压不住祝圣坐骑" };
+        if (_mode == "soulburn")
+        {
+            spec.Reserve = 24; spec.Money = 2400; spec.Jade = 3; spec.WeakKind = "heavy"; spec.WeakDays = 5;
+        }
+        else
+        {
+            spec.Reserve = 12; spec.Money = 1200; spec.Jade = 2;
+        }
+    }
+    else if (_mountID == "sanctum_warhorse")
+    {
+        if (_mode == "saltseal")
+            return { Allowed = false, Reason = "矿盐压不住祝圣坐骑" };
+        if (_mode == "soulburn")
+        {
+            spec.Reserve = 16; spec.Money = 1200; spec.Jade = 1; spec.WeakKind = "heavy"; spec.WeakDays = 4;
+        }
+        else
+        {
+            spec.Reserve = 8; spec.Money = 600; spec.Jade = 1;
+        }
+    }
+    else if (def.Tier == 1)
+    {
+        if (_mode == "saltseal")
+            return { Allowed = false, Reason = "1 阶坐骑燃魂已无虚弱，无需矿盐" };
+        if (_mode == "soulburn")
+        {
+            spec.Reserve = 4; spec.Money = 100;
+        }
+        else
+        {
+            spec.Reserve = 2; spec.Money = 50;
+        }
+    }
+    else if (def.Tier == 2)
+    {
+        if (_mode == "soulburn")
+        {
+            spec.Reserve = 6; spec.Money = 400; spec.WeakKind = "mild"; spec.WeakDays = 1;
+        }
+        else if (_mode == "saltseal")
+        {
+            spec.Reserve = 6; spec.Money = 400; spec.Salt = 1;
+        }
+        else
+        {
+            spec.Reserve = 3; spec.Money = 200;
+        }
+    }
+    else
+    {
+        if (_mode == "soulburn")
+        {
+            spec.Reserve = 16; spec.Money = 1200; spec.WeakKind = "heavy"; spec.WeakDays = 3;
+        }
+        else if (_mode == "saltseal")
+        {
+            spec.Reserve = 16; spec.Money = 1200; spec.Salt = 3;
+        }
+        else
+        {
+            spec.Reserve = 8; spec.Money = 600;
+        }
+    }
+
+    // "Avenge Sanctum" halves positive Soul Furnace desecration costs (floor; 0 stays 0) for consecrated mounts only.
+    if (_mode == "furnace" && def.Consecrated && ("ambitionDone" in S) && S.ambitionDone("avenge_sanctum"))
+    {
+        spec.Reserve = ::Math.floor(spec.Reserve * 0.5).tointeger();
+        spec.Money = ::Math.floor(spec.Money * 0.5).tointeger();
+        spec.Jade = ::Math.floor(spec.Jade * 0.5).tointeger();
+    }
+    return spec;
+};
+
+// Consecrated Barding Desecration cost (§5.1: 5 Res + 700 Cr, halved floor -> 2 Res + 350 Cr after avenge_sanctum; 0 Jade, 0 Gold).
+MC.getBardingDesecrateCost <- function()
+{
+    local res = 5, money = 700;
+    if (("ambitionDone" in S) && S.ambitionDone("avenge_sanctum"))
+    {
+        res = ::Math.floor(res * 0.5).tointeger();
+        money = ::Math.floor(money * 0.5).tointeger();
+    }
+    return { Reserve = res, Money = money, Jade = 0, Gold = 0, Hours = ("ForgeHours" in S) ? S.ForgeHours : 120 };
+};
+
+// Wreck repair cost (§5.3): 50% of direct recipe (ceil per indivisible item, no prerequisite mount),
+// or 50% of same-tier soulburn bone-binding for undead mounts without a direct recipe (no weakness).
+MC.getWreckRepairCost <- function( _mountID )
+{
+    if (!(_mountID in M.Mounts))
+        return null;
+    local halfUp = function( _n ) { return (_n + 1) / 2; };
+
+    foreach (r in this.WorkshopMountRecipes)
+    {
+        if (r.ID == _mountID)
+        {
+            local items = [];
+            foreach (pair in r.Items)
+                items.push([pair[0], halfUp(pair[1])]);
+            return { Reserve = halfUp(r.Reserve), Money = halfUp(r.Money), Items = items };
+        }
+    }
+    foreach (r in this.ForgeRecipes)
+    {
+        if (r.Kind == "mount" && r.Output == _mountID)
+        {
+            local items = [];
+            foreach (pair in r.Items)
+                items.push([pair[0], halfUp(pair[1])]);
+            return { Reserve = halfUp(r.Reserve), Money = halfUp(r.Money), Items = items };
+        }
+    }
+    // Mounts without a direct crafting recipe (rotten_warhorse, rotten_boar, ironmane_rotten_boar, bone_camel, bone_war_camel):
+    // half of same-tier soulburn bone-binding cost, no weakness.
+    local tier = M.Mounts[_mountID].Tier;
+    if (tier == 1)
+        return { Reserve = 2, Money = 50, Items = [] };
+    if (tier == 2)
+        return { Reserve = 3, Money = 200, Items = [] };
+    return { Reserve = 8, Money = 600, Items = [] };
+};
+
+MC.formatCost <- function( _res, _money, _items )
+{
+    local parts = [];
+    if (_res > 0) parts.push(_res + " 尸骸");
+    if (_money > 0) parts.push(_money + " 克朗");
+    if (_items != null)
+        foreach (pair in _items)
+            if (pair[1] > 0)
+                parts.push(pair[1] + " " + (pair[0] in this.ItemNames ? this.ItemNames[pair[0]] : pair[0]));
+    local out = "";
+    foreach (i, p in parts)
+        out += (i == 0 ? "" : " + ") + p;
+    return out;
+};
+
+MC.canAffordCost <- function( _res, _money, _items )
+{
+    if (_res > 0 && S.get("Reserve") < _res)
+        return false;
+    if (_money > 0 && ::World.Assets.getMoney() < _money)
+        return false;
+    if (_items != null)
+        foreach (pair in _items)
+            if (pair[1] > 0 && this.countKeyItems(pair[0]) < pair[1])
+                return false;
+    return true;
+};
+
+MC.payCost <- function( _res, _money, _items )
+{
+    if (!this.canAffordCost(_res, _money, _items))
+        return false;
+    local paidItems = [];
+    if (_items != null)
+    {
+        foreach (pair in _items)
+        {
+            if (pair[1] <= 0)
+                continue;
+            if (!this.takeKeyItems(pair[0], pair[1]))
+            {
+                foreach (done in paidItems)
+                    this.refundKeyItems(done[0], done[1]);
+                return false;
+            }
+            paidItems.push(pair);
+        }
+    }
+    if (_res > 0 && !S.changeReserve(-_res))
+    {
+        foreach (done in paidItems)
+            this.refundKeyItems(done[0], done[1]);
+        return false;
+    }
+    if (_money > 0)
+        ::World.Assets.addMoney(-_money);
+    return true;
+};
+
+MC.refundCost <- function( _res, _money, _items )
+{
+    if (_res > 0)
+        S.changeReserve(_res);
+    if (_money > 0)
+        ::World.Assets.addMoney(_money);
+    if (_items != null)
+        foreach (pair in _items)
+            if (pair[1] > 0)
+                this.refundKeyItems(pair[0], pair[1]);
+};
+
+// Mentor weakness helpers (shares RefineWeakUntil & RitualUntil, mutual exclusion with Jade Refining, §5.2).
+MC.nowDays <- function()
+{
+    return ::World.getTime().Days + ::World.getTime().Hours / 24.0;
+};
+
+MC.isMentorWeak <- function()
+{
+    if (S.isAscended())
+        return false;
+    local now = this.nowDays();
+    return ::World.Flags.getAsFloat("Pale.RefineWeakUntil") > now || ::World.Flags.getAsFloat("Pale.RitualUntil") > now;
+};
+
+MC.applyMentorWeakness <- function( _kind, _days )
+{
+    if (_days <= 0 || _kind == "" || S.isAscended())
+        return;
+    local key = _kind == "heavy" ? "Pale.RitualUntil" : "Pale.RefineWeakUntil";
+    local target = this.nowDays() + _days * 1.0;
+    local current = ::World.Flags.getAsFloat(key);
+    if (target > current)
+        ::World.Flags.set(key, target);
+    local chief = S.chief();
+    if (chief != null)
+        chief.getSkills().update();
+};
+
+// Wrap S.isRefineWeak so heavy weakness from Soul-Burn also blocks Jade Refining (§5.2).
+if ("isRefineWeak" in S)
+{
+    local origIsRefineWeak = S.isRefineWeak;
+    S.isRefineWeak = function()
+    {
+        return origIsRefineWeak.call(this) || MC.isMentorWeak();
+    };
+}
+
+// ───────────────────────── 12. Stash Item Finders & Operations ─────────────────────────
+MC.stashMountItems <- function( _filterFn = null )
+{
+    local out = [];
+    local stash = ::World.Assets.getStash();
+    if (stash == null)
+        return out;
+    foreach (raw in stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item == null || item.getID() != M.MountItemID)
+            continue;
+        local rec = item.getRecord();
+        if (rec == null || !M.isKnown(rec))
+            continue;
+        if (_filterFn == null || _filterFn(item, rec))
+            out.push({ Item = item, Record = rec });
+    }
+    return out;
+};
+
+MC.stashArmorItems <- function( _armorID = null )
+{
+    local out = [];
+    local stash = ::World.Assets.getStash();
+    if (stash == null)
+        return out;
+    foreach (raw in stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item == null || item.getID() != M.ArmorItemID)
+            continue;
+        local rec = item.getRecord();
+        if (rec == null || !(rec.Armor in M.Armors))
+            continue;
+        if (_armorID == null || rec.Armor == _armorID)
+            out.push({ Item = item, Record = rec });
+    }
+    return out;
+};
+
+MC.findStashMountByUID <- function( _uid )
+{
+    local stash = ::World.Assets.getStash();
+    if (stash == null || _uid == null || _uid == "")
+        return null;
+    foreach (raw in stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item == null || item.getID() != M.MountItemID)
+            continue;
+        local rec = item.getRecord();
+        if (rec != null && rec.UID == _uid)
+            return item;
+    }
+    return null;
+};
+
+MC.findStashArmorByUID <- function( _uid )
+{
+    local stash = ::World.Assets.getStash();
+    if (stash == null || _uid == null || _uid == "")
+        return null;
+    foreach (raw in stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item == null || item.getID() != M.ArmorItemID)
+            continue;
+        local rec = item.getRecord();
+        if (rec != null && rec.UID == _uid)
+            return item;
+    }
+    return null;
+};
+
+// Execute immediate workshop crafting, upgrade, slaughter, wreck repair, or camp bone-binding.
+MC.craftWorkshopMount <- function( _recipe )
+{
+    if (_recipe.RequireOath && S.oath() == S.Oath.None)
+        return "需立下誓约后才能制作这匹坐骑。";
+    if (!this.payCost(_recipe.Reserve, _recipe.Money, _recipe.Items))
+        return "材料或克朗不足。";
+    local rec = M.newRecord(_recipe.ID, { Source = "craft" });
+    M.storeRecord(rec, false);
+    S.followerAwardXP("embalmer", 2);
+    ::World.State.updateTopbarAssets();
+    return "防腐师用盐浆与黑线缀好最后一节骨梁，【" + M.Mounts[_recipe.ID].Name + "】缓缓站起身来。\n\n（已放入仓库，满仓则转入待领取）";
+};
+
+MC.craftWorkshopArmor <- function( _recipe )
+{
+    if (_recipe.RequireOath && S.oath() == S.Oath.None)
+        return "需立下誓约后才能制作这件鞍甲。";
+    if (!this.payCost(_recipe.Reserve, _recipe.Money, _recipe.Items))
+        return "材料或克朗不足。";
+    local rec = M.newArmorRecord(_recipe.ID, { Source = "craft" });
+    M.storeRecord(rec, true);
+    S.followerAwardXP("embalmer", 2);
+    ::World.State.updateTopbarAssets();
+    return "铁钉与骨片严丝合缝地扣在一起，【" + M.Armors[_recipe.ID].Name + "】已打制完成。\n\n（已放入仓库，满仓则转入待领取）";
+};
+
+MC.upgradeWorkshopMount <- function( _recipe, _mountUID )
+{
+    local item = this.findStashMountByUID(_mountUID);
+    if (item == null)
+        return "作为素材的坐骑已经不在仓库里。";
+    local oldRec = item.getRecord();
+    if (oldRec == null || oldRec.Mount != _recipe.From || oldRec.Wreck)
+        return "这匹坐骑不符合升级条件。";
+    if (!this.payCost(_recipe.Reserve, _recipe.Money, _recipe.Items))
+        return "材料或克朗不足。";
+
+    local oldArmor = M.takeArmor(oldRec);
+    local stash = ::World.Assets.getStash();
+    stash.remove(item);
+
+    local outDef = M.Mounts[_recipe.To];
+    local reused = this.claimMatchingOwnedFactoryArmor(oldRec, oldArmor, outDef.FactoryArmor);
+    local newRec = M.newRecord(_recipe.To, { FactoryGiven = true, Source = "upgrade" });
+    if (reused != null)
+    {
+        M.putArmor(newRec, reused);
+        newRec.FactoryArmorUID <- reused.UID;
+        if (oldArmor != null && oldArmor != reused)
+            M.storeRecord(oldArmor, true);
+    }
+    else
+    {
+        if (oldArmor != null)
+            M.storeRecord(oldArmor, true);
+        if (outDef.FactoryArmor != null)
+        {
+            newRec.FactoryGiven = false;
+            this.issueFactoryArmor(newRec);
+        }
+    }
+    M.storeRecord(newRec, false);
+    S.followerAwardXP("embalmer", 2);
+    ::World.State.updateTopbarAssets();
+    return "旧骨架被拆开重锻，【" + M.Mounts[_recipe.From].Name + "】已升级为【" + outDef.Name + "】！";
+};
+
+MC.slaughterLivingMount <- function( _mountUID )
+{
+    local item = this.findStashMountByUID(_mountUID);
+    if (item == null)
+        return "这匹坐骑已经不在仓库里。";
+    local rec = item.getRecord();
+    if (rec == null || !(rec.Mount in M.Mounts))
+        return "无效的坐骑记录。";
+    local def = M.Mounts[rec.Mount];
+    if (def.Undead)
+        return "亡灵坐骑不可宰杀。";
+    if (def.ID == "unicorn")
+        return "独角兽不可宰杀，请改用缚骨转化为梦魇兽。";
+    if (S.get("Reserve") >= S.reserveLimit())
+        return "防腐尸骸已满，暂时无法宰杀。";
+
+    local armor = M.takeArmor(rec);
+    ::World.Assets.getStash().remove(item);
+    if (armor != null)
+        M.storeRecord(armor, true);
+
+    local gain = def.Tier == 1 ? 2 : (def.Tier == 2 ? 3 : 4);
+    local before = S.get("Reserve");
+    S.changeReserve(gain);
+    ::World.State.updateTopbarAssets();
+    return "盐桶合拢，【" + def.Name + "】已化作战团的储备。\n\n（防腐尸骸 +" + (S.get("Reserve") - before) + "，现有 " + S.get("Reserve") + " / " + S.reserveLimit() + " 点"
+        + (armor != null ? "；原有鞍甲已退回仓库" : "") + "）";
+};
+
+MC.repairWreckMount <- function( _mountUID )
+{
+    local item = this.findStashMountByUID(_mountUID);
+    if (item == null)
+        return "这具坐骑残骸已经不在仓库里。";
+    local rec = item.getRecord();
+    if (rec == null || !rec.Wreck || !(rec.Mount in M.Mounts) || !M.Mounts[rec.Mount].Undead)
+        return "这匹坐骑不需要残骸修复。";
+    local cost = this.getWreckRepairCost(rec.Mount);
+    if (!this.payCost(cost.Reserve, cost.Money, cost.Items))
+        return "修复所需材料或克朗不足。";
+
+    rec.Wreck = false;
+    rec.Dur = ::Math.max(1, M.floor(rec.DurMax * 0.50).tointeger());
+    rec.FactoryGiven = true;
+    item.setRecord(rec);
+    S.followerAwardXP("embalmer", 2);
+    ::World.State.updateTopbarAssets();
+    return "断骨接续、魂火重燃，【" + M.Mounts[rec.Mount].Name + "】已修复至 50% 耐久（" + rec.Dur + " / " + rec.DurMax + "），可重新绑定出战。";
+};
+
+// Perform Camp Bone-Binding (Soul-Burn or Salt-Seal) on a stash or bound living mount (§5.2).
+MC.executeCampBoneBind <- function( _sourceKind, _ref, _mode )
+{
+    if (S.oath() == S.Oath.None)
+        return "立下誓约后才能进行营地缚骨。";
+    local chief = S.chief();
+    if (_mode == "soulburn")
+    {
+        if (chief == null || !chief.isAlive())
+            return "导师不在队中，无法进行燃魂缚骨。";
+        if (this.isMentorWeak())
+            return "导师正处于虚弱期，期间不能再次燃魂缚骨（可用盐封、魂炉或战后收殓）。";
+    }
+
+    local rec = null, stashItem = null, ownerBro = null;
+    if (_sourceKind == "stash")
+    {
+        stashItem = this.findStashMountByUID(_ref);
+        if (stashItem == null)
+            return "这匹活坐骑已经不在仓库里。";
+        rec = stashItem.getRecord();
+    }
+    else if (_sourceKind == "bound")
+    {
+        ownerBro = S.findBroByID(_ref);
+        if (ownerBro == null)
+            return "原骑手已经不在队列中。";
+        rec = M.getBoundRecord(ownerBro);
+        if (rec == null)
+            return "该骑手已没有绑定坐骑。";
+    }
+    if (rec == null || !(rec.Mount in this.BoneBindMap))
+        return "这匹坐骑无法缚骨转化。";
+
+    local cost = this.getBoneBindCost(rec.Mount, _mode);
+    if (cost == null || !cost.Allowed)
+        return cost != null ? cost.Reason : "无法用此途径转化。";
+
+    local itemsNeeded = [];
+    if (cost.Jade > 0) itemsNeeded.push(["pale_jade", cost.Jade]);
+    if (cost.Salt > 0) itemsNeeded.push(["salt", cost.Salt]);
+    if (!this.payCost(cost.Reserve, cost.Money, itemsNeeded))
+        return "材料或克朗不足。";
+
+    local oldDef = M.Mounts[rec.Mount];
+    local outID = this.BoneBindMap[rec.Mount];
+    local outDef = M.Mounts[outID];
+    local durPct = rec.DurMax > 0 ? ::Math.maxf(0.50, rec.Dur.tofloat() / rec.DurMax.tofloat()) : 0.50;
+
+    local oldArmor = M.takeArmor(rec);
+    if (stashItem != null)
+        ::World.Assets.getStash().remove(stashItem);
+    else if (ownerBro != null)
+        M.unbind(ownerBro);
+
+    local newRec = M.newRecord(outID, { FactoryGiven = true, Source = "bone_bound" });
+    if ("Pets" in M && "stripPetOrigin" in M.Pets)
+        M.Pets.stripPetOrigin(newRec);
+    newRec.Dur = ::Math.max(1, ::Math.min(newRec.DurMax, M.floor(newRec.DurMax * durPct).tointeger()));
+
+    // Return old armor to stash (or reuse if identical to output FactoryArmor to prevent armor farming).
+    local reused = this.claimMatchingOwnedFactoryArmor(rec, oldArmor, outDef.FactoryArmor);
+    if (reused != null)
+    {
+        M.putArmor(newRec, reused);
+        newRec.FactoryArmorUID <- reused.UID;
+        if (oldArmor != null && oldArmor != reused)
+            M.storeRecord(oldArmor, true);
+    }
+    else
+    {
+        if (oldArmor != null)
+            M.storeRecord(oldArmor, true);
+        if (outDef.FactoryArmor != null)
+        {
+            newRec.FactoryGiven = false;
+            this.issueFactoryArmor(newRec);
+        }
+    }
+
+    local bindMsg = "";
+    if (ownerBro != null && M.isMentor(ownerBro) && M.bind(ownerBro, newRec))
+        bindMsg = "导师继续保持绑定";
+    else
+    {
+        M.storeRecord(newRec, false);
+        bindMsg = ownerBro != null ? "已为活人骑手自动解绑并存入仓库" : "已存入仓库";
+    }
+
+    if (_mode == "soulburn" && cost.WeakDays > 0)
+        this.applyMentorWeakness(cost.WeakKind, cost.WeakDays);
+
+    S.followerAwardXP("embalmer", 2);
+    ::World.State.updateTopbarAssets();
+    local weakMsg = (_mode == "soulburn" && cost.WeakDays > 0 && !S.isAscended())
+        ? ("；导师陷入" + (cost.WeakKind == "heavy" ? "重度" : "轻度") + "虚弱 " + cost.WeakDays + " 天")
+        : "";
+    return "阴火与粗盐封住最后一缕生息，【" + oldDef.Name + "】已转化为【" + outDef.Name + "】（耐久 " + newRec.Dur + " / " + newRec.DurMax + "，" + bindMsg + weakMsg + "）。";
+};
+
+// Post-battle Carrion resolution (§5.2): bury into undead wreck or abandon/expire for Remains reserve.
+MC.buryCarrion <- function( _uid )
+{
+    local entry = null;
+    foreach (c in M.getCarrion())
+        if (c.Record.UID == _uid)
+        {
+            entry = c;
+            break;
+        }
+    if (entry == null)
+        return "这具坐骑遗骸已过期或已处理。";
+    local rec = entry.Record;
+    if (!(rec.Mount in this.BoneBindMap))
+        return "这具坐骑遗骸无法收殓。";
+    local cost = this.getBoneBindCost(rec.Mount, "carrion");
+    local itemsNeeded = cost.Jade > 0 ? [["pale_jade", cost.Jade]] : [];
+    if (!this.payCost(cost.Reserve, cost.Money, itemsNeeded))
+        return "材料或克朗不足。";
+
+    local resolved = M.resolveCarrion(_uid, "bury");
+    if (resolved == null)
+    {
+        this.refundCost(cost.Reserve, cost.Money, itemsNeeded);
+        ::World.State.updateTopbarAssets();
+        return "遗骸状态已改变。";
+    }
+
+    local outID = this.BoneBindMap[resolved.Mount];
+    local outRec = M.newRecord(outID, { Wreck = true, FactoryGiven = true, Source = "carrion" });
+    M.makeWreck(outRec);
+    M.storeRecord(outRec, false);
+    S.followerAwardXP("embalmer", 2);
+    ::World.State.updateTopbarAssets();
+    return "你收殓了阵亡的【" + M.Mounts[resolved.Mount].Name + "】，转化为【" + M.Mounts[outID].Name + "残骸】（修复后即可骑乘）。";
+};
+
+MC.abandonCarrion <- function( _uid )
+{
+    local resolved = M.resolveCarrion(_uid, "abandon");
+    if (resolved == null)
+        return "这具坐骑遗骸已经处理过了。";
+    ::World.State.updateTopbarAssets();
+    return "你放弃了收殓【" + M.Mounts[resolved.Mount].Name + "】，已按家族折算为防腐尸骸。";
+};
+
+M.on("carrion.resolved", function( _context )
+{
+    if (_context.Choice != "abandon" && _context.Choice != "expired")
+        return;
+    if (!S.isActive() || _context.Record == null || !(_context.Record.Mount in M.Mounts))
+        return;
+    local fam = M.Families[M.Mounts[_context.Record.Mount].Family];
+    if (fam != null && fam.Remains > 0)
+        S.changeReserve(fam.Remains);
+});
+
+// ───────────────────────── 13. Workshop Camp UI Pages ─────────────────────────
+MC.workshopHubPanel <- function( _event, _screen )
+{
+    local carrion = M.getCarrion();
+    local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
+    _screen.Text = "营地外缘搭起了简陋的骨架棚，防腐师与盗墓贼正在整理鞍具、残骨与粗盐。\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　矿盐 " + this.countKeyItems("salt");
+    S.option(_screen, "制作坐骑、升级与鞍甲", function() { S.EmbalmPage = 0; return "@x_mount_craft"; });
+    if (S.oath() != S.Oath.None)
+        S.option(_screen, "营地缚骨（燃魂 / 盐封）", function() { S.EmbalmPage = 0; return "@x_mount_bind"; });
+    if (wrecks.len() > 0)
+        S.option(_screen, "修复亡灵坐骑残骸（" + wrecks.len() + "）", function() { S.EmbalmPage = 0; return "@x_mount_repair"; });
+    if (carrion.len() > 0)
+        S.option(_screen, "战后收殓阵亡活坐骑（" + carrion.len() + "）", function() { S.EmbalmPage = 0; return "@x_mount_carrion"; });
+    S.option(_screen, "宰杀活坐骑换取防腐尸骸", function() { S.EmbalmPage = 0; return "@x_mount_slaughter"; });
+};
+
+MC.workshopCraftPanel <- function( _event, _screen )
+{
+    _screen.Text = "在尸骸工坊打造基础亡灵坐骑、升级低阶骨骑或拼制兽甲与骸骨马甲。\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+
+    _screen.Text += "\n\n【制作亡灵坐骑】";
+    foreach (r in this.WorkshopMountRecipes)
+    {
+        local recipe = r;
+        local name = M.Mounts[recipe.ID].Name;
+        local costText = this.formatCost(recipe.Reserve, recipe.Money, recipe.Items);
+        if (recipe.RequireOath && S.oath() == S.Oath.None)
+            _screen.Text += "\n· " + name + "（" + costText + "，需立誓）";
+        else if (this.canAffordCost(recipe.Reserve, recipe.Money, recipe.Items))
+            S.option(_screen, "制作【" + name + "】· " + costText, @() MC.craftWorkshopMount(recipe));
+        else
+            _screen.Text += "\n· " + name + "（材料不足，需 " + costText + "）";
+    }
+
+    _screen.Text += "\n\n【低阶坐骑升级】";
+    foreach (u in this.WorkshopUpgradeRecipes)
+    {
+        local up = u;
+        local fromName = M.Mounts[up.From].Name, toName = M.Mounts[up.To].Name;
+        local costText = this.formatCost(up.Reserve, up.Money, up.Items);
+        local mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck);
+        if (mats.len() > 0 && this.canAffordCost(up.Reserve, up.Money, up.Items))
+        {
+            local uid = mats[0].Record.UID;
+            S.option(_screen, "升级【" + fromName + " → " + toName + "】· " + costText, @() MC.upgradeWorkshopMount(up, uid));
+        }
+        else
+            _screen.Text += "\n· " + fromName + " → " + toName + "（需仓库有完好" + fromName + " 及 " + costText + "）";
+    }
+
+    _screen.Text += "\n\n【制作坐骑护甲】";
+    foreach (a in this.WorkshopArmorRecipes)
+    {
+        local recipe = a;
+        local name = M.Armors[recipe.ID].Name;
+        local costText = this.formatCost(recipe.Reserve, recipe.Money, recipe.Items);
+        if (recipe.RequireOath && S.oath() == S.Oath.None)
+            _screen.Text += "\n· " + name + "（" + costText + "，需立誓）";
+        else if (this.canAffordCost(recipe.Reserve, recipe.Money, recipe.Items))
+            S.option(_screen, "制作【" + name + "】· " + costText, @() MC.craftWorkshopArmor(recipe));
+        else
+            _screen.Text += "\n· " + name + "（材料不足，需 " + costText + "）";
+    }
+};
+
+MC.workshopSlaughterPanel <- function( _event, _screen )
+{
+    _screen.Text = "宰杀仓库中的活物坐骑可封存防腐尸骸（1 / 2 / 3 阶分别得 2 / 3 / 4 点，独角兽不可宰杀）。随附鞍甲将先退回仓库。\n\n" + S.resourceLine();
+    local living = this.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && r.Mount != "unicorn");
+    if (living.len() == 0)
+    {
+        _screen.Text += "\n\n仓库里没有可宰杀的活物坐骑。";
+        return;
+    }
+    foreach (entry in living)
+    {
+        local uid = entry.Record.UID;
+        local def = M.Mounts[entry.Record.Mount];
+        local gain = def.Tier == 1 ? 2 : (def.Tier == 2 ? 3 : 4);
+        local petWarn = entry.Record.Source == "pet" ? "（宠物来源，宰杀不可逆）" : "";
+        S.option(_screen, "宰杀【" + def.Name + "】· 尸骸 +" + gain + petWarn, @() MC.slaughterLivingMount(uid));
+    }
+};
+
+MC.workshopRepairPanel <- function( _event, _screen )
+{
+    _screen.Text = "修复亡灵坐骑残骸按原配方材料的 50% 收费（不可分材料向上取整），不重复收前置坐骑，修后恢复至 50% 耐久。\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+    local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
+    if (wrecks.len() == 0)
+    {
+        _screen.Text += "\n\n仓库里没有待修复的亡灵坐骑残骸。";
+        return;
+    }
+    foreach (entry in wrecks)
+    {
+        local uid = entry.Record.UID;
+        local def = M.Mounts[entry.Record.Mount];
+        local cost = this.getWreckRepairCost(def.ID);
+        local costText = this.formatCost(cost.Reserve, cost.Money, cost.Items);
+        if (this.canAffordCost(cost.Reserve, cost.Money, cost.Items))
+            S.option(_screen, "修复【" + def.Name + "残骸】· " + costText, @() MC.repairWreckMount(uid));
+        else
+            _screen.Text += "\n· 【" + def.Name + "残骸】材料不足，需：" + costText;
+    }
+};
+
+MC.workshopBindPanel <- function( _event, _screen )
+{
+    local chief = S.chief();
+    local weak = this.isMentorWeak();
+    _screen.Text = "营地缚骨可立即将活坐骑转化为同阶亡灵坐骑（保留原耐久比例，最低 50%，原鞍甲退回仓库；活人骑手自动解绑，导师保持绑定）。\n"
+        + "· 燃魂缚骨：2 阶以上令导师虚弱（与炼化魂玉互斥）\n"
+        + "· 盐封缚骨：以矿盐代替虚弱，但压不住祝圣坐骑\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　矿盐 " + this.countKeyItems("salt");
+    if (chief == null)
+        _screen.Text += "\n（导师不在队中：燃魂缚骨不可用）";
+    else if (weak)
+        _screen.Text += "\n（导师正处于虚弱期：燃魂缚骨不可用）";
+
+    local candidates = [];
+    foreach (entry in this.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap)))
+        candidates.push({ Kind = "stash", Ref = entry.Record.UID, Record = entry.Record, Label = M.Mounts[entry.Record.Mount].Name + "（仓库）" });
+    foreach (bro in ::World.getPlayerRoster().getAll())
+    {
+        local rec = M.getBoundRecord(bro);
+        if (rec != null && !M.Mounts[rec.Mount].Undead && (rec.Mount in this.BoneBindMap))
+            candidates.push({ Kind = "bound", Ref = bro.getID(), Record = rec, Label = M.Mounts[rec.Mount].Name + "（" + bro.getName() + " 绑定）" });
+    }
+    if (candidates.len() == 0)
+    {
+        _screen.Text += "\n\n当前没有可缚骨的活物坐骑。";
+        return;
+    }
+    foreach (c in candidates)
+    {
+        local cand = c;
+        local outName = M.Mounts[this.BoneBindMap[cand.Record.Mount]].Name;
+        local petWarn = cand.Record.Source == "pet" ? " [宠物不可逆]" : "";
+        local sb = this.getBoneBindCost(cand.Record.Mount, "soulburn");
+        local sbItems = sb.Jade > 0 ? [["pale_jade", sb.Jade]] : [];
+        local sbCost = this.formatCost(sb.Reserve, sb.Money, sbItems);
+        if (chief != null && !weak && this.canAffordCost(sb.Reserve, sb.Money, sbItems))
+            S.option(_screen, "燃魂：" + cand.Label + " → " + outName + " · " + sbCost + petWarn, @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "soulburn"));
+        else
+            _screen.Text += "\n· 燃魂 " + cand.Label + " → " + outName + "（不可用：" + (chief == null ? "缺导师" : (weak ? "导师虚弱" : "缺 " + sbCost)) + "）";
+
+        local ss = this.getBoneBindCost(cand.Record.Mount, "saltseal");
+        if (ss != null && ss.Allowed)
+        {
+            local ssItems = ss.Salt > 0 ? [["salt", ss.Salt]] : [];
+            local ssCost = this.formatCost(ss.Reserve, ss.Money, ssItems);
+            if (this.canAffordCost(ss.Reserve, ss.Money, ssItems))
+                S.option(_screen, "盐封：" + cand.Label + " → " + outName + " · " + ssCost + petWarn, @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "saltseal"));
+            else
+                _screen.Text += "\n· 盐封 " + cand.Label + " → " + outName + "（材料不足，需 " + ssCost + "）";
+        }
+    }
+};
+
+MC.workshopCarrionPanel <- function( _event, _screen )
+{
+    local list = M.getCarrion();
+    _screen.Text = "战斗胜利后阵亡的己方活坐骑可保留 3 天等待收殓：收殓可转化为同阶亡灵残骸（无虚弱），放弃或过期将自动折算为防腐尸骸。\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+    if (list.len() == 0)
+    {
+        _screen.Text += "\n\n当前没有待收殓的活坐骑遗骸。";
+        return;
+    }
+    foreach (e in list)
+    {
+        local uid = e.Record.UID;
+        local def = M.Mounts[e.Record.Mount];
+        local outName = (e.Record.Mount in this.BoneBindMap) ? M.Mounts[this.BoneBindMap[e.Record.Mount]].Name : "亡灵坐骑";
+        local cost = this.getBoneBindCost(e.Record.Mount, "carrion");
+        local itemsNeeded = (cost != null && cost.Jade > 0) ? [["pale_jade", cost.Jade]] : [];
+        local costText = cost != null ? this.formatCost(cost.Reserve, cost.Money, itemsNeeded) : "";
+        if (cost != null && this.canAffordCost(cost.Reserve, cost.Money, itemsNeeded))
+            S.option(_screen, "收殓【" + def.Name + "】→ " + outName + "残骸（截至第 " + e.Expires + " 天）· " + costText, @() MC.buryCarrion(uid));
+        else
+            _screen.Text += "\n· 【" + def.Name + "】（截至第 " + e.Expires + " 天）收殓材料不足，需：" + costText;
+        S.option(_screen, "放弃【" + def.Name + "】· 折算 " + M.Families[def.Family].Remains + " 尸骸", @() MC.abandonCarrion(uid));
+    }
+};
+
+if ("addPage" in S)
+{
+    S.addPage("x_mount_workshop", "坐骑工坊", "reserve_workshop", @(_event, _screen) MC.workshopHubPanel(_event, _screen), "@x_reserve");
+    S.addPage("x_mount_craft", "坐骑与鞍甲制作", "reserve_workshop", @(_event, _screen) MC.workshopCraftPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_slaughter", "宰杀活坐骑", "reserve_workshop", @(_event, _screen) MC.workshopSlaughterPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_repair", "残骸修复", "reserve_workshop", @(_event, _screen) MC.workshopRepairPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_bind", "营地缚骨", "reserve_workshop", @(_event, _screen) MC.workshopBindPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_carrion", "战后收殓", "reserve_workshop", @(_event, _screen) MC.workshopCarrionPanel(_event, _screen), "@x_mount_workshop");
+}
+
+if ("reserveWorkshopPanel" in S)
+{
+    local origWorkshopPanel = S.reserveWorkshopPanel;
+    S.reserveWorkshopPanel = function( _event, _screen )
+    {
+        origWorkshopPanel.call(this, _event, _screen);
+        local carrionCnt = M.getCarrion().len();
+        local label = "坐骑工坊（造骑、制甲、残骸修复与缚骨）" + (carrionCnt > 0 ? " [待收殓 " + carrionCnt + "]" : "");
+        this.option(_screen, label, function() { S.EmbalmPage = 0; return "@x_mount_workshop"; });
+    };
+}
+
+// ───────────────────────── 14. Castle Soul Furnace Integration (5 Days / 120h, 1-4 Slots) ─────────────────────────
+// Appends 3 jobs at indices >= 8 without altering castle_forge.nut or indices 0..7.
+// Upfront payment removes input mount/barding from stash and stores packed record in slot flags for exact refund.
+MC.ForgeJobKeys <- { mount_craft = true, mount_desecrate = true, mount_bind = true };
+MC.ForgeTargetLabels <- {};
+
+MC.isDirewolfChampionWreck <- function( _rec )
+{
+    if (_rec == null || !_rec.Wreck)
+        return false;
+    if (_rec.Mount == "undead_direwolf" || _rec.Mount == "frenzied_hellwolf" || _rec.Mount == "hellwolf_king")
+        return true;
+    foreach (k in ["PetTypeKey", "PetOrigin", "PetOrig", "PetShort"])
+    {
+        if (k in _rec && typeof _rec[k] == "string")
+        {
+            local v = _rec[k];
+            if (v.find("direwolf_champion") != null || v.find("direwolf_high") != null)
+                return true;
+        }
+    }
+    return false;
+};
+
+MC.matchesForgeReqMount <- function( _recipe, _rec )
+{
+    if (_recipe == null || _recipe.ReqMount == null)
+        return true;
+    if (_rec == null)
+        return false;
+    if (_recipe.ReqMount == "direwolf_champion_wreck")
+        return this.isDirewolfChampionWreck(_rec);
+    local wantWreck = ("ReqWreck" in _recipe) && _recipe.ReqWreck;
+    return _rec.Mount == _recipe.ReqMount && _rec.Wreck == wantWreck;
+};
+
+MC.isMountForgeJob <- function( _job )
+{
+    return _job >= 0 && _job < S.CastleJobs.len() && (S.CastleJobs[_job].Key in this.ForgeJobKeys);
+};
+
+MC.findForgeRecipe <- function( _key )
+{
+    foreach (r in this.ForgeRecipes)
+        if (r.Key == _key)
+            return r;
+    return null;
+};
+
+MC.castleTierOf <- function( _town )
+{
+    if (_town == null || !S.isCastle(_town))
+        return 0;
+    return ("effectiveCastleTier" in S) ? S.effectiveCastleTier(_town)
+        : ::Math.max(1, ::Math.min(4, _town.getSize() - (_town.isUpgrading() ? 1 : 0)));
+};
+
+MC.parseForgeExtra <- function( _extra )
+{
+    if (typeof _extra != "string" || _extra == "")
+        return { First = "", Second = "" };
+    local sep = _extra.find(":");
+    if (sep == null)
+        return { First = _extra, Second = "" };
+    return { First = _extra.slice(0, sep), Second = _extra.slice(sep + 1) };
+};
+
+MC.refundMountForgeSlot <- function( _town, _slot )
+{
+    local flags = _town.getFlags();
+    if (flags.getAsInt(S.forgeSlotFlag(_slot, "Paid")) != 1)
+        return;
+
+    // Refund exact upfront-removed mount or armor record first.
+    local packedMount = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec"));
+    if (typeof packedMount == "string" && packedMount != "")
+    {
+        local mRec = M.unpack(packedMount);
+        if (mRec != null)
+            M.storeRecord(mRec, false);
+        flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), "");
+    }
+    local packedArmor = flags.get(S.forgeSlotFlag(_slot, "PaidArmorRec"));
+    if (typeof packedArmor == "string" && packedArmor != "")
+    {
+        local aRec = M.unpackArmor(packedArmor);
+        if (aRec != null)
+            M.storeRecord(aRec, true);
+        flags.set(S.forgeSlotFlag(_slot, "PaidArmorRec"), "");
+    }
+
+    // Refund custom mount-forge key items (werewolf_pelt, hyena_fur, spider_silk, hollenhund_bones, pale_jade, salt).
+    foreach (k, _ in this.ItemRelPaths)
+    {
+        local flagKey = S.forgeSlotFlag(_slot, "PaidMKey." + k);
+        local cnt = flags.getAsInt(flagKey);
+        if (cnt > 0)
+            this.refundKeyItems(k, cnt);
+        flags.set(flagKey, 0);
+    }
+
+    // Refund reserve & crowns.
+    local res = flags.getAsInt(S.forgeSlotFlag(_slot, "PaidReserve"));
+    if (res > 0)
+        S.changeReserve(res);
+    flags.set(S.forgeSlotFlag(_slot, "PaidReserve"), 0);
+
+    local money = flags.getAsInt(S.forgeSlotFlag(_slot, "PaidMoney"));
+    if (money > 0)
+        ::World.Assets.addMoney(money);
+    flags.set(S.forgeSlotFlag(_slot, "PaidMoney"), 0);
+    flags.set(S.forgeSlotFlag(_slot, "Paid"), 0);
+};
+
+MC.clearMountForgeFlags <- function( _town, _slot )
+{
+    local flags = _town.getFlags();
+    flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), "");
+    flags.set(S.forgeSlotFlag(_slot, "PaidArmorRec"), "");
+    foreach (k, _ in this.ItemRelPaths)
+        flags.set(S.forgeSlotFlag(_slot, "PaidMKey." + k), 0);
+};
+
+MC.payMountForgeUpfront <- function( _town, _slot, _job, _extra )
+{
+    local key = S.CastleJobs[_job].Key;
+    local flags = _town.getFlags();
+    local tier = this.castleTierOf(_town);
+
+    if (key == "mount_craft")
+    {
+        local parsed = this.parseForgeExtra(_extra);
+        local recipe = this.findForgeRecipe(parsed.First);
+        if (recipe == null || tier < recipe.MinCastle)
+            return false;
+        local reqItem = null, reqRec = null;
+        if (recipe.ReqMount != null)
+        {
+            reqItem = this.findStashMountByUID(parsed.Second);
+            if (reqItem == null)
+                return false;
+            reqRec = reqItem.getRecord();
+            if (!this.matchesForgeReqMount(recipe, reqRec))
+                return false;
+        }
+        if (!this.payCost(recipe.Reserve, recipe.Money, recipe.Items))
+            return false;
+
+        if (reqItem != null)
+        {
+            flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), M.pack(reqRec));
+            ::World.Assets.getStash().remove(reqItem);
+        }
+        foreach (pair in recipe.Items)
+            if (pair[1] > 0)
+                flags.set(S.forgeSlotFlag(_slot, "PaidMKey." + pair[0]), pair[1]);
+        flags.set(S.forgeSlotFlag(_slot, "PaidReserve"), recipe.Reserve);
+        flags.set(S.forgeSlotFlag(_slot, "PaidMoney"), recipe.Money);
+        flags.set(S.forgeSlotFlag(_slot, "Paid"), 1);
+        return true;
+    }
+
+    if (key == "mount_desecrate")
+    {
+        if (tier < 3)
+            return false;
+        local item = this.findStashArmorByUID(_extra);
+        if (item == null)
+            return false;
+        local rec = item.getRecord();
+        if (rec == null || rec.Armor != "blessed_barding")
+            return false;
+        local cost = this.getBardingDesecrateCost();
+        if (!this.payCost(cost.Reserve, cost.Money, []))
+            return false;
+
+        flags.set(S.forgeSlotFlag(_slot, "PaidArmorRec"), M.pack(rec));
+        ::World.Assets.getStash().remove(item);
+        flags.set(S.forgeSlotFlag(_slot, "PaidReserve"), cost.Reserve);
+        flags.set(S.forgeSlotFlag(_slot, "PaidMoney"), cost.Money);
+        flags.set(S.forgeSlotFlag(_slot, "Paid"), 1);
+        return true;
+    }
+
+    if (key == "mount_bind")
+    {
+        local item = this.findStashMountByUID(_extra);
+        if (item == null)
+            return false;
+        local rec = item.getRecord();
+        if (rec == null || !(rec.Mount in this.BoneBindMap))
+            return false;
+        local cost = this.getBoneBindCost(rec.Mount, "furnace");
+        if (cost == null || !cost.Allowed)
+            return false;
+        local itemsNeeded = cost.Jade > 0 ? [["pale_jade", cost.Jade]] : [];
+        if (!this.payCost(cost.Reserve, cost.Money, itemsNeeded))
+            return false;
+
+        // Cache target label BEFORE removing mount from stash so resolveForgeTargetLabel reads exact pair.
+        this.ForgeTargetLabels[_extra] <- M.Mounts[rec.Mount].Name + " → " + M.Mounts[this.BoneBindMap[rec.Mount]].Name;
+        flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), M.pack(rec));
+        ::World.Assets.getStash().remove(item);
+        if (cost.Jade > 0)
+            flags.set(S.forgeSlotFlag(_slot, "PaidMKey.pale_jade"), cost.Jade);
+        flags.set(S.forgeSlotFlag(_slot, "PaidReserve"), cost.Reserve);
+        flags.set(S.forgeSlotFlag(_slot, "PaidMoney"), cost.Money);
+        flags.set(S.forgeSlotFlag(_slot, "Paid"), 1);
+        return true;
+    }
+
+    return null;
+};
+
+MC.completeMountForgeSlot <- function( _town, _slot, _job )
+{
+    local flags = _town.getFlags();
+    local key = S.CastleJobs[_job].Key;
+    local extra = flags.get(S.forgeSlotFlag(_slot, "Extra"));
+    if (typeof extra != "string")
+        extra = "";
+    local paid = flags.getAsInt(S.forgeSlotFlag(_slot, "Paid")) == 1;
+
+    if (!S.castleHas(_town, "pale_soul_furnace") || !paid)
+    {
+        if (paid)
+            this.refundMountForgeSlot(_town, _slot);
+        return "炉火熄灭，坐骑淬炼被迫取消（预扣材料与原物已退回）。";
+    }
+
+    if (key == "mount_craft")
+    {
+        local parsed = this.parseForgeExtra(extra);
+        local recipe = this.findForgeRecipe(parsed.First);
+        if (recipe == null)
+        {
+            this.refundMountForgeSlot(_town, _slot);
+            return "炉火熄灭，配方异常，预扣材料已退回。";
+        }
+        if (recipe.Kind == "armor")
+        {
+            local aRec = M.newArmorRecord(recipe.Output, { Source = "forge" });
+            M.storeRecord(aRec, true);
+            S.followerAwardXP("embalmer", 2);
+            return "魂炉寒焰散尽，【" + M.Armors[recipe.Output].Name + "】已淬炼成器！";
+        }
+        local oldMountRec = null;
+        local packedMount = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec"));
+        if (typeof packedMount == "string" && packedMount != "")
+            oldMountRec = M.unpack(packedMount);
+        local oldArmor = oldMountRec != null ? M.takeArmor(oldMountRec) : null;
+        local outDef = M.Mounts[recipe.Output];
+        local reused = this.claimMatchingOwnedFactoryArmor(oldMountRec, oldArmor, outDef.FactoryArmor);
+        local newRec = M.newRecord(recipe.Output, { FactoryGiven = true, Source = "forge" });
+        if (reused != null)
+        {
+            M.putArmor(newRec, reused);
+            newRec.FactoryArmorUID <- reused.UID;
+            if (oldArmor != null && oldArmor != reused)
+                M.storeRecord(oldArmor, true);
+        }
+        else
+        {
+            if (oldArmor != null)
+                M.storeRecord(oldArmor, true);
+            if (outDef.FactoryArmor != null)
+            {
+                newRec.FactoryGiven = false;
+                this.issueFactoryArmor(newRec);
+            }
+        }
+        M.storeRecord(newRec, false);
+        S.followerAwardXP("embalmer", 2);
+        return "魂炉幽火熄灭，【" + outDef.Name + "】踏出炉膛，已归入仓库！";
+    }
+
+    if (key == "mount_desecrate")
+    {
+        local packedArmor = flags.get(S.forgeSlotFlag(_slot, "PaidArmorRec"));
+        local origArmor = (typeof packedArmor == "string" && packedArmor != "") ? M.unpackArmor(packedArmor) : null;
+        if (origArmor == null || origArmor.Armor != "blessed_barding")
+        {
+            this.refundMountForgeSlot(_town, _slot);
+            return "炉火熄灭，祝圣马铠记录异常，预扣资源已退回。";
+        }
+        local outArmor = M.newArmorRecord("nether_iron_barding", { Source = "desecrate" });
+        M.storeRecord(outArmor, true);
+        S.followerAwardXP("embalmer", 2);
+        return "圣徽在寒焰中彻底焦黑龟裂，【祝圣马铠】已堕圣重铸为【冥铁重铠】！";
+    }
+
+    if (key == "mount_bind")
+    {
+        local packedMount = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec"));
+        local origMount = (typeof packedMount == "string" && packedMount != "") ? M.unpack(packedMount) : null;
+        if (origMount == null || !(origMount.Mount in this.BoneBindMap))
+        {
+            this.refundMountForgeSlot(_town, _slot);
+            return "炉火熄灭，待缚骨坐骑记录异常，预扣资源已退回。";
+        }
+        local outID = this.BoneBindMap[origMount.Mount];
+        local outDef = M.Mounts[outID];
+        local oldArmor = M.takeArmor(origMount);
+        local reused = this.claimMatchingOwnedFactoryArmor(origMount, oldArmor, outDef.FactoryArmor);
+        local newRec = M.newRecord(outID, { FactoryGiven = true, Source = "forge_bind" });
+        if ("Pets" in M && "stripPetOrigin" in M.Pets)
+            M.Pets.stripPetOrigin(newRec);
+        // Soul Furnace Bone-Binding delivers full durability (§5.2).
+        newRec.Dur = newRec.DurMax;
+        if (reused != null)
+        {
+            M.putArmor(newRec, reused);
+            newRec.FactoryArmorUID <- reused.UID;
+            if (oldArmor != null && oldArmor != reused)
+                M.storeRecord(oldArmor, true);
+        }
+        else
+        {
+            if (oldArmor != null)
+                M.storeRecord(oldArmor, true);
+            if (outDef.FactoryArmor != null)
+            {
+                newRec.FactoryGiven = false;
+                this.issueFactoryArmor(newRec);
+            }
+        }
+        M.storeRecord(newRec, false);
+        S.followerAwardXP("embalmer", 2);
+        return "魂炉缚骨成器，【" + M.Mounts[origMount.Mount].Name + "】已化为满耐久的【" + outDef.Name + "】！";
+    }
+
+    return null;
+};
+
+MC.isMountForgeJobAffordable <- function( _key, _town = null )
+{
+    local town = _town != null ? _town : S.castleHere();
+    local tier = town != null ? this.castleTierOf(town) : 4;
+    if (_key == "mount_craft")
+    {
+        foreach (r in this.ForgeRecipes)
+        {
+            if (tier < r.MinCastle)
+                continue;
+            if (!this.canAffordCost(r.Reserve, r.Money, r.Items))
+                continue;
+            if (r.ReqMount != null)
+            {
+                local mats = this.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
+                if (mats.len() == 0)
+                    continue;
+            }
+            return true;
+        }
+        return false;
+    }
+    if (_key == "mount_desecrate")
+    {
+        if (tier < 3 || this.stashArmorItems("blessed_barding").len() == 0)
+            return false;
+        local cost = this.getBardingDesecrateCost();
+        return this.canAffordCost(cost.Reserve, cost.Money, []);
+    }
+    if (_key == "mount_bind")
+    {
+        foreach (entry in this.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap)))
+        {
+            local cost = this.getBoneBindCost(entry.Record.Mount, "furnace");
+            if (cost == null || !cost.Allowed)
+                continue;
+            local itemsNeeded = cost.Jade > 0 ? [["pale_jade", cost.Jade]] : [];
+            if (this.canAffordCost(cost.Reserve, cost.Money, itemsNeeded))
+                return true;
+        }
+        return false;
+    }
+    return false;
+};
+
+if ("CastleJobs" in S)
+{
+    S.CastleJobs.push({
+        Key = "mount_craft", Name = "魂炉造骑与铸铠",
+        Cost = "按古堡 1–4 级配方扣料（耗时 5 天）", Items = [], Reserve = 0, Hours = S.ForgeHours,
+        Pet = false, Unit = false, Route = 0,
+        Desc = "在古堡魂炉中锻造高阶亡灵坐骑（亡灵恐狼、冥火重骑马、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）与高阶鞍甲（蛛甲壳片、冥铁重铠），全部耗时 5 天。"
+    });
+    S.CastleJobs.push({
+        Key = "mount_desecrate", Name = "祝圣马铠堕圣重铸",
+        Cost = "1 件祝圣马铠 + 5 尸骸 + 700 克朗（报仇雪恨后 2 尸骸 + 350 克朗，0 魂玉 0 金锭，耗时 5 天）",
+        Items = [], Reserve = 0, Hours = S.ForgeHours,
+        Pet = false, Unit = false, Route = 0,
+        Desc = "需古堡 3 级。将仓库中已卸下的祝圣马铠堕圣重铸为「冥铁重铠」。下单时预扣原甲，撤回或失败按原损伤全额退还。"
+    });
+    S.CastleJobs.push({
+        Key = "mount_bind", Name = "魂炉缚骨",
+        Cost = "1 匹活物坐骑 + 同阶魂炉材料（耗时 5 天，无虚弱，满耐久成器）",
+        Items = [], Reserve = 0, Hours = S.ForgeHours,
+        Pet = false, Unit = false, Route = 0,
+        Desc = "任意古堡等级可用。将仓库中的活物坐骑（含圣廷战马、独角兽）无副作用转化为满耐久同阶亡灵坐骑，原有鞍甲退回仓库。"
+    });
+
+    local origCastleCanForge = S.castleCanForge;
+    S.castleCanForge = function( _job, _target, _isPet )
+    {
+        if (MC.isMountForgeJob(_job))
+            return !_isPet && this.jobRouteOK(_job);
+        return origCastleCanForge.call(this, _job, _target, _isPet);
+    };
+
+    local origIsForgeTargetBusy = S.isForgeTargetBusy;
+    S.isForgeTargetBusy = function( _town, _job, _target, _isPet, _extra = "" )
+    {
+        if (MC.isMountForgeJob(_job))
+        {
+            local key = this.CastleJobs[_job].Key;
+            if ((key == "mount_desecrate" || key == "mount_bind") && _extra != "")
+            {
+                foreach (slot in this.activeCastleForgeSlots(_town))
+                    if (slot.Recipe.Key == key && slot.Extra == _extra)
+                        return true;
+            }
+            return false;
+        }
+        return origIsForgeTargetBusy.call(this, _town, _job, _target, _isPet, _extra);
+    };
+
+    local origJobAffordable = S.jobAffordable;
+    S.jobAffordable = function( _job, _altGold = false )
+    {
+        if (MC.isMountForgeJob(_job))
+            return MC.isMountForgeJobAffordable(this.CastleJobs[_job].Key);
+        return origJobAffordable.call(this, _job, _altGold);
+    };
+
+    local origForgeMenuPanel = S.forgeMenuPanel;
+    S.forgeMenuPanel = function( _screen, _town )
+    {
+        origForgeMenuPanel.call(this, _screen, _town);
+        if (this.firstFreeCastleForgeSlot(_town) < 0)
+            return;
+        foreach (i, r in this.CastleJobs)
+        {
+            if (!(r.Key in MC.ForgeJobKeys))
+                continue;
+            if (!this.jobAffordable(i))
+            {
+                local job = i;
+                this.option(_screen, "查看【" + r.Name + "】配方与材料要求", function() { S.ForgeJob = job; S.EmbalmPage = 0; return "@x_forge_job"; });
+            }
+        }
+    };
+
+    local origForgeCustomPay = ("forgeCustomPayUpfront" in S) ? S.forgeCustomPayUpfront : null;
+    S.forgeCustomPayUpfront <- function( _town, _slot, _job, _extra = "" )
+    {
+        if (MC.isMountForgeJob(_job))
+            return MC.payMountForgeUpfront(_town, _slot, _job, _extra);
+        return origForgeCustomPay != null ? origForgeCustomPay.call(this, _town, _slot, _job, _extra) : null;
+    };
+
+    local origForgeRefundSlot = S.forgeRefundSlot;
+    S.forgeRefundSlot = function( _town, _slot )
+    {
+        local job = _town.getFlags().getAsInt(this.forgeSlotFlag(_slot, "Job")) - 1;
+        if (MC.isMountForgeJob(job))
+        {
+            MC.refundMountForgeSlot(_town, _slot);
+            return;
+        }
+        origForgeRefundSlot.call(this, _town, _slot);
+    };
+
+    local origClearCastleForgeSlot = S.clearCastleForgeSlot;
+    S.clearCastleForgeSlot = function( _town, _slot )
+    {
+        MC.clearMountForgeFlags(_town, _slot);
+        origClearCastleForgeSlot.call(this, _town, _slot);
+    };
+
+    local origResolveForgeTargetLabel = S.resolveForgeTargetLabel;
+    S.resolveForgeTargetLabel = function( _job, _target, _isPet, _extra = "" )
+    {
+        if (MC.isMountForgeJob(_job))
+        {
+            local key = this.CastleJobs[_job].Key;
+            if (key == "mount_craft")
+            {
+                local parsed = MC.parseForgeExtra(_extra);
+                local recipe = MC.findForgeRecipe(parsed.First);
+                if (recipe != null)
+                    return recipe.Kind == "armor" ? M.Armors[recipe.Output].Name : M.Mounts[recipe.Output].Name;
+                return "坐骑/鞍甲";
+            }
+            if (key == "mount_desecrate")
+                return "祝圣马铠 → 冥铁重铠";
+            if (key == "mount_bind")
+            {
+                if (_extra in MC.ForgeTargetLabels)
+                {
+                    local cached = MC.ForgeTargetLabels[_extra];
+                    delete MC.ForgeTargetLabels[_extra];
+                    return cached;
+                }
+                local it = MC.findStashMountByUID(_extra);
+                local r = it != null ? it.getRecord() : null;
+                if (r != null && r.Mount in MC.BoneBindMap)
+                    return M.Mounts[r.Mount].Name + " → " + M.Mounts[MC.BoneBindMap[r.Mount]].Name;
+                local town = this.castleHere();
+                if (town != null)
+                {
+                    local flags = town.getFlags();
+                    for (local s = 0; s < this.MaxForgeSlots; ++s)
+                    {
+                        local packed = flags.get(this.forgeSlotFlag(s, "PaidMountRec"));
+                        if (typeof packed != "string" || packed == "")
+                            continue;
+                        local pr = M.unpack(packed);
+                        if (pr != null && pr.UID == _extra && pr.Mount in MC.BoneBindMap)
+                            return M.Mounts[pr.Mount].Name + " → " + M.Mounts[MC.BoneBindMap[pr.Mount]].Name;
+                    }
+                }
+                return "活坐骑缚骨";
+            }
+        }
+        return origResolveForgeTargetLabel.call(this, _job, _target, _isPet, _extra);
+    };
+
+    local origCastleForgeTick = S.castleForgeTick;
+    S.castleForgeTick = function( _town, _present, _now )
+    {
+        if (this.isCastle(_town))
+        {
+            this.migrateLegacyCastleForge(_town);
+            local flags = _town.getFlags();
+            local notices = [];
+            local prevNotice = flags.get("PaleForgeNotice");
+            if (typeof prevNotice == "string" && prevNotice != "")
+                notices.push(prevNotice);
+            local changed = false;
+
+            for (local s = 0; s < this.MaxForgeSlots; ++s)
+            {
+                local job = flags.getAsInt(this.forgeSlotFlag(s, "Job")) - 1;
+                if (!MC.isMountForgeJob(job))
+                    continue;
+                local endHour = flags.getAsInt(this.forgeSlotFlag(s, "End"));
+                if (_now < endHour)
+                    continue;
+                changed = true;
+                local msg = MC.completeMountForgeSlot(_town, s, job);
+                this.clearCastleForgeSlot(_town, s);
+                if (msg != null && msg != "")
+                    notices.push(msg);
+            }
+            if (changed)
+            {
+                while (notices.len() > 4)
+                    notices.remove(0);
+                flags.set("PaleForgeNotice", notices.len() == 0 ? "" : notices.reduce(@(a, b) a + "\n" + b));
+                ::World.State.updateTopbarAssets();
+            }
+        }
+        origCastleForgeTick.call(this, _town, _present, _now);
+    };
+
+    local origForgeJobPanel = S.forgeJobPanel;
+    S.forgeJobPanel = function( _event, _screen )
+    {
+        local town = this.castleHere();
+        if (town != null && this.castleHas(town, "pale_soul_furnace") && MC.isMountForgeJob(this.ForgeJob))
+        {
+            local job = this.ForgeJob;
+            local recipe = this.CastleJobs[job];
+            local tier = MC.castleTierOf(town);
+            _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n当前古堡等级：Lv." + tier + "\n"
+                + this.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+
+            if (recipe.Key == "mount_craft")
+            {
+                foreach (fr in MC.ForgeRecipes)
+                {
+                    local r = fr;
+                    local outName = r.Kind == "armor" ? M.Armors[r.Output].Name : M.Mounts[r.Output].Name;
+                    local costText = MC.formatCost(r.Reserve, r.Money, r.Items);
+                    local wantWreck = ("ReqWreck" in r) && r.ReqWreck;
+                    if (r.ReqMount != null)
+                    {
+                        local reqName = ("ReqLabel" in r && r.ReqLabel != null) ? r.ReqLabel
+                            : (M.Mounts[r.ReqMount].Name + (wantWreck ? "残骸" : ""));
+                        costText = "1 具" + reqName + " + " + costText;
+                    }
+                    if (tier < r.MinCastle)
+                    {
+                        _screen.Text += "\n· 【" + outName + "】（需古堡 " + r.MinCastle + " 级）· " + costText;
+                        continue;
+                    }
+                    local extra = r.Key;
+                    local hasReq = true;
+                    if (r.ReqMount != null)
+                    {
+                        local mats = MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
+                        if (mats.len() == 0)
+                            hasReq = false;
+                        else
+                            extra = r.Key + ":" + mats[0].Record.UID;
+                    }
+                    if (hasReq && MC.canAffordCost(r.Reserve, r.Money, r.Items))
+                    {
+                        local ex = extra;
+                        this.option(_screen, "淬炼【" + outName + "】· " + costText + "（5 天）", @() S.queueCastleForge(town, job, null, false, ex));
+                    }
+                    else
+                        _screen.Text += "\n· 【" + outName + "】（材料不足）· " + costText;
+                }
+            }
+            else if (recipe.Key == "mount_desecrate")
+            {
+                local cost = MC.getBardingDesecrateCost();
+                local costText = cost.Reserve + " 尸骸 + " + cost.Money + " 克朗（0 魂玉 0 金锭，5 天）";
+                if (tier < 3)
+                    _screen.Text += "\n\n需要古堡 3 级才能堕圣重铸祝圣马铠。";
+                else
+                {
+                    local bardings = MC.stashArmorItems("blessed_barding");
+                    if (bardings.len() == 0)
+                        _screen.Text += "\n\n仓库里没有已卸下的祝圣马铠。";
+                    else
+                    {
+                        foreach (b in bardings)
+                        {
+                            local uid = b.Record.UID;
+                            local val = b.Record.Val;
+                            if (MC.canAffordCost(cost.Reserve, cost.Money, []))
+                                this.option(_screen, "堕圣重铸【祝圣马铠】（" + val + " / 110）→ 冥铁重铠 · " + costText, @() S.queueCastleForge(town, job, null, false, uid));
+                            else
+                                _screen.Text += "\n· 【祝圣马铠】（" + val + " / 110）资源不足，需：" + costText;
+                        }
+                    }
+                }
+            }
+            else if (recipe.Key == "mount_bind")
+            {
+                local living = MC.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap));
+                if (living.len() == 0)
+                    _screen.Text += "\n\n仓库里没有可缚骨的活物坐骑（请先从骑手身上卸下）。";
+                else
+                {
+                    foreach (entry in living)
+                    {
+                        local uid = entry.Record.UID;
+                        local def = M.Mounts[entry.Record.Mount];
+                        local outName = M.Mounts[MC.BoneBindMap[def.ID]].Name;
+                        local cost = MC.getBoneBindCost(def.ID, "furnace");
+                        local itemsNeeded = cost.Jade > 0 ? [["pale_jade", cost.Jade]] : [];
+                        local costText = MC.formatCost(cost.Reserve, cost.Money, itemsNeeded);
+                        if (MC.canAffordCost(cost.Reserve, cost.Money, itemsNeeded))
+                            this.option(_screen, "魂炉缚骨【" + def.Name + " → " + outName + "】· " + costText + "（5 天）", @() S.queueCastleForge(town, job, null, false, uid));
+                        else
+                            _screen.Text += "\n· 【" + def.Name + " → " + outName + "】资源不足，需：" + costText;
+                    }
+                }
+            }
+            return "fort_forge";
+        }
+        return origForgeJobPanel.call(this, _event, _screen);
+    };
+}
+
+// ───────────────────────── 15. Castle Event: Horsemanship Teaching (§7.2) ─────────────────────────
+MC.TeachInstructorID <- 0;
+
+MC.countHorsemanshipPerks <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro))
+        return 0;
+    local skills = _bro.getSkills(), cnt = 0;
+    foreach (k, perkID in M.Perk)
+        if (skills.hasSkill(perkID))
+            ++cnt;
+    return cnt;
+};
+
+MC.hasHorsemanshipGroup <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro))
+        return false;
+    local flags = _bro.getFlags();
+    if (flags.has("PaleHorsemanshipOwned") || flags.has("PaleHorsemanshipTaught"))
+        return true;
+    try
+    {
+        local tree = _bro.getPerkTree();
+        if (tree != null && tree.hasPerkGroup(M.PerkGroupID))
+            return true;
+    }
+    catch (e) {}
+    return false;
+};
+
+MC.teachActive <- function()
+{
+    return ::World.Flags.getAsInt("Pale.MountTeach.Active") == 1;
+};
+
+MC.clearTeach <- function()
+{
+    foreach (k in ["Active", "Instructor", "Trainee", "End", "PaidJade", "PaidMoney"])
+        ::World.Flags.set("Pale.MountTeach." + k, 0);
+};
+
+MC.refundTeach <- function( _reason )
+{
+    local jade = ::World.Flags.getAsInt("Pale.MountTeach.PaidJade");
+    local money = ::World.Flags.getAsInt("Pale.MountTeach.PaidMoney");
+    if (jade > 0)
+        this.refundKeyItems("pale_jade", jade);
+    if (money > 0)
+        ::World.Assets.addMoney(money);
+    this.clearTeach();
+    ::World.Flags.set("Pale.MountTeach.Notice", _reason + "（预付的 1 枚魂玉与 1000 克朗已退还）。");
+    ::World.State.updateTopbarAssets();
+};
+
+MC.startHorsemanshipTeach <- function( _instructorID, _traineeID )
+{
+    if (this.teachActive())
+        return "当前已有正在进行的骑术传授。";
+    if (!this.arePerkRollsEnabled())
+        return "骑乘系统已关闭，无法开启骑术传授。";
+    local inst = S.findBroByID(_instructorID), trainee = S.findBroByID(_traineeID);
+    if (inst == null || trainee == null || inst.getID() == trainee.getID())
+        return "教官或受训者状态已改变。";
+    if (this.countHorsemanshipPerks(inst) < 3)
+        return "教官须已学会至少 3 项骑术特技。";
+    if (trainee.getLevel() < 7 || this.hasHorsemanshipGroup(trainee))
+        return "受训者须达到 7 级且尚未拥有骑术特技组。";
+    if (!this.payCost(0, this.TeachMoney, [["pale_jade", this.TeachJade]]))
+        return "材料或克朗不足（需 1 枚古代魂玉 + 1000 克朗）。";
+
+    local endHour = S.worldHours() + this.TeachHours;
+    ::World.Flags.set("Pale.MountTeach.Active", 1);
+    ::World.Flags.set("Pale.MountTeach.Instructor", inst.getID());
+    ::World.Flags.set("Pale.MountTeach.Trainee", trainee.getID());
+    ::World.Flags.set("Pale.MountTeach.End", endHour);
+    ::World.Flags.set("Pale.MountTeach.PaidJade", this.TeachJade);
+    ::World.Flags.set("Pale.MountTeach.PaidMoney", this.TeachMoney);
+    ::World.Flags.set("Pale.MountTeach.Notice", "");
+    ::World.State.updateTopbarAssets();
+    local day = endHour / 24 + 1;
+    local hour = endHour % 24;
+    return inst.getName() + " 开始向 " + trainee.getName() + " 传授骑术。\n\n（预扣 1 枚古代魂玉与 1000 克朗，耗时 3 天，预计战役第 " + day + " 天 " + hour + " 时结业）";
+};
+
+MC.tickHorsemanshipTeach <- function()
+{
+    if (!S.isActive() || !this.teachActive())
+        return;
+    local inst = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Instructor"));
+    local trainee = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Trainee"));
+    if (inst == null || !inst.isAlive() || trainee == null || !trainee.isAlive())
+    {
+        this.refundTeach("骑术传授中止：教官或受训者已不在战团队列中");
+        return;
+    }
+    if (this.hasHorsemanshipGroup(trainee))
+    {
+        this.refundTeach("骑术传授中止：" + trainee.getName() + " 已通过其他途径获得骑术特技组");
+        return;
+    }
+    local endHour = ::World.Flags.getAsInt("Pale.MountTeach.End");
+    if (S.worldHours() < endHour)
+        return;
+
+    trainee.getFlags().set("PaleHorsemanshipOwned", true);
+    trainee.getFlags().set("PaleHorsemanshipTaught", true);
+    trainee.getFlags().set("PaleHorsemanshipRolled", true);
+    try
+    {
+        local tree = trainee.getPerkTree();
+        if (tree != null && !tree.hasPerkGroup(M.PerkGroupID))
+            tree.addPerkGroup(M.PerkGroupID);
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign] Horsemanship teaching grant failed: " + e);
+    }
+    this.clearTeach();
+    ::World.Flags.set("Pale.MountTeach.Notice", "骑术传授结业：" + trainee.getName() + " 已解锁【骑术】特技组（仍需花费特技点学习）。");
+};
+
+MC.teachPanel <- function( _event, _screen )
+{
+    local notice = ::World.Flags.get("Pale.MountTeach.Notice");
+    _screen.Text = "古堡校场足够宽阔，精熟骑战的老手可以把控马、破阵与回马的法门传给其他可骑乘的成员。\n\n"
+        + "条件：教官已学至少 3 项骑术特技；受训者 7 级以上且尚未拥有骑术特技组。\n"
+        + "费用：1 枚古代魂玉 + 1000 克朗，耗时 3 天（72 小时）。结业仅解锁特技组，仍需正常花费特技点。\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+    if (typeof notice == "string" && notice != "")
+        _screen.Text += "\n\n" + notice;
+
+    if (this.teachActive())
+    {
+        local inst = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Instructor"));
+        local tr = S.findBroByID(::World.Flags.getAsInt("Pale.MountTeach.Trainee"));
+        local endHour = ::World.Flags.getAsInt("Pale.MountTeach.End");
+        _screen.Text += "\n\n【进行中】教官 " + (inst != null ? inst.getName() : "?") + " → 受训者 " + (tr != null ? tr.getName() : "?")
+            + "，预计战役第 " + (endHour / 24 + 1) + " 天 " + (endHour % 24) + " 时结业。";
+        S.option(_screen, "中止传授并全额退款", function() { MC.refundTeach("你中止了本次骑术传授"); return "已中止骑术传授并退还全部费用。"; });
+        return "fort_barracks";
+    }
+
+    local roster = ::World.getPlayerRoster().getAll();
+    local instructors = roster.filter(@(_, b) b.isAlive() && MC.countHorsemanshipPerks(b) >= 3);
+    local trainees = roster.filter(@(_, b) b.isAlive() && b.getLevel() >= 7 && !MC.hasHorsemanshipGroup(b));
+
+    if (instructors.len() == 0)
+    {
+        _screen.Text += "\n\n队中还没有已学至少 3 项骑术特技的教官。";
+        return "fort_barracks";
+    }
+    if (trainees.len() == 0)
+    {
+        _screen.Text += "\n\n队中没有符合条件的 7 级以上无骑术受训者。";
+        return "fort_barracks";
+    }
+    if (!this.canAffordCost(0, this.TeachMoney, [["pale_jade", this.TeachJade]]))
+    {
+        _screen.Text += "\n\n材料或克朗不足（需 1 枚古代魂玉 + 1000 克朗）。";
+        return "fort_barracks";
+    }
+
+    foreach (inst in instructors)
+    {
+        foreach (t in trainees)
+        {
+            if (t.getID() == inst.getID())
+                continue;
+            local instID = inst.getID(), trID = t.getID();
+            S.option(_screen, "教官 " + inst.getName() + " → " + t.getName() + "（Lv." + t.getLevel() + "）· 1 魂玉 + 1000 克朗",
+                @() MC.startHorsemanshipTeach(instID, trID));
+        }
+    }
+    return "fort_barracks";
+};
+
+if ("addPage" in S)
+    S.addPage("x_mount_teach", "骑术传授", "fort_barracks", @(_event, _screen) MC.teachPanel(_event, _screen), "@castle");
+
+if ("castleWorldTick" in S)
+{
+    local origCastleWorldTick = S.castleWorldTick;
+    S.castleWorldTick = function()
+    {
+        origCastleWorldTick.call(this);
+        MC.tickHorsemanshipTeach();
+    };
+}
+
+if ("castlePanel" in S)
+{
+    local origCastlePanel = S.castlePanel;
+    S.castlePanel = function( _screen )
+    {
+        origCastlePanel.call(this, _screen);
+        if (_screen.ID == "castle" && this.castleHere() != null)
+            this.option(_screen, "校场 · 骑术传授（1 魂玉 + 1000 克朗，3 天）", @() "@x_mount_teach");
+    };
+}

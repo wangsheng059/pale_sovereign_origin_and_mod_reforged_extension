@@ -381,8 +381,28 @@ S.tierPromote <- function( _bro, _branch )
     local props = _bro.getBaseProperties();
     local oldStats = props.getClone();
     local prevMidBranch = _bro.getFlags().has("PaleMiddleBranch") ? _bro.getFlags().get("PaleMiddleBranch") : null;
+    local broFlags = _bro.getFlags();
+    local prevHorsemanshipOwned = broFlags.has("PaleHorsemanshipOwned");
+    local prevHorsemanshipRolled = broFlags.has("PaleHorsemanshipRolled");
+    local hadHorsemanshipBefore = prevHorsemanshipOwned || broFlags.has("PaleHorsemanshipTaught") || broFlags.has("PaleHorsemanshipForced");
+    if (!hadHorsemanshipBefore && "Mounts" in this)
+    {
+        try
+        {
+            if (_bro.m.PerkTree != null && _bro.m.PerkTree.hasPerkGroup(this.Mounts.PerkGroupID))
+                hadHorsemanshipBefore = true;
+        }
+        catch (e) {}
+        if (!hadHorsemanshipBefore)
+        {
+            foreach (k, pID in this.Mounts.Perk)
+                if (skills.hasSkill(pID))
+                    hadHorsemanshipBefore = true;
+        }
+    }
     local saved = { Level = _bro.m.Level, XP = _bro.m.XP, LevelUps = _bro.m.LevelUps,
-        Attributes = _bro.m.Attributes, Tree = _bro.m.PerkTree, MidBranch = prevMidBranch };
+        Attributes = _bro.m.Attributes, Tree = _bro.m.PerkTree, MidBranch = prevMidBranch,
+        HorsemanshipOwned = prevHorsemanshipOwned, HorsemanshipRolled = prevHorsemanshipRolled };
     local level = this.tierNewLevel(_bro, oldBackground);
     // Retain the fraction of progress within the level, using the new level's XP curve.
     local oldMinimum = ::Const.LevelXP[oldLevel - 1];
@@ -407,7 +427,9 @@ S.tierPromote <- function( _bro, _branch )
         props.ActionPoints = next.Stats[5];
         _bro.m.ActionPoints = props.ActionPoints;
         _bro.getFlags().set("PaleAPv3", 1);
-        props.Bravery = this.rollStat("Bravery" in next ? next.Bravery : (next.Tier == 2 ? 90 : 100), sp.Bravery, 1);
+        props.Bravery = ("StatRanges" in next && "Bravery" in next.StatRanges)
+            ? ::Math.rand(next.StatRanges.Bravery[0], next.StatRanges.Bravery[1])
+            : this.rollStat("Bravery" in next ? next.Bravery : (next.Tier == 2 ? 90 : 100), sp.Bravery, 1);
         props.Stamina = this.rollTierStamina(next);
         if (isGhostBranch)
         {
@@ -430,10 +452,44 @@ S.tierPromote <- function( _bro, _branch )
         if (next.Tier == 2)
             _bro.getFlags().set("PaleMiddleBranch", _branch);
         this.rebuildUndeadDescription(background);
+        local promoGotHorsemanship = hadHorsemanshipBefore;
+        local isGuaranteedKnight = _branch == "barrow_knight" || _branch == "spectral_knight";
+        if ("Mounts" in this)
+        {
+            if (isGuaranteedKnight)
+                promoGotHorsemanship = true;
+            else if (!promoGotHorsemanship && this.Mounts.NaturalPerkRolls)
+            {
+                local rollsEnabled = !("Content" in this.Mounts) || !("arePerkRollsEnabled" in this.Mounts.Content) || this.Mounts.Content.arePerkRollsEnabled();
+                if (rollsEnabled)
+                {
+                    local fullChance = ("Content" in this.Mounts && "getBranchPerkChance" in this.Mounts.Content)
+                        ? this.Mounts.Content.getBranchPerkChance(_branch, next)
+                        : 15.0;
+                    // Single 10,000-basis-point half-rate reroll on promotion (e.g. 15% -> 750/10000, 25% -> 1250/10000).
+                    local halfBps = ::Math.floor(fullChance * 50.0 + 0.5).tointeger();
+                    if (halfBps >= 10000 || (halfBps > 0 && ::Math.rand(1, 10000) <= halfBps))
+                        promoGotHorsemanship = true;
+                }
+            }
+            if (promoGotHorsemanship)
+                broFlags.set("PaleHorsemanshipOwned", true);
+            broFlags.set("PaleHorsemanshipRolled", true);
+            // Suppress native SpecialPerkGroup.roll during tree.build() so promotion never double-rolls.
+            broFlags.set("PaleHorsemanshipSuppressRoll", true);
+        }
         local tree = background.createPerkTreeBlueprint();
         tree.setActor(_bro);
         _bro.m.PerkTree = tree;
         tree.build();
+        if ("Mounts" in this)
+        {
+            broFlags.remove("PaleHorsemanshipSuppressRoll");
+            if (promoGotHorsemanship && !tree.hasPerkGroup(this.Mounts.PerkGroupID))
+            {
+                try { tree.addPerkGroup(this.Mounts.PerkGroupID); } catch (e) {}
+            }
+        }
         if (kit != null)
             this.equipTierKit(_bro.getItems(), stash, kit);
     }
@@ -456,6 +512,15 @@ S.tierPromote <- function( _bro, _branch )
             _bro.getFlags().remove("PaleMiddleBranch");
         else
             _bro.getFlags().set("PaleMiddleBranch", saved.MidBranch);
+        broFlags.remove("PaleHorsemanshipSuppressRoll");
+        if (saved.HorsemanshipOwned)
+            broFlags.set("PaleHorsemanshipOwned", true);
+        else
+            broFlags.remove("PaleHorsemanshipOwned");
+        if (saved.HorsemanshipRolled)
+            broFlags.set("PaleHorsemanshipRolled", true);
+        else
+            broFlags.remove("PaleHorsemanshipRolled");
         skills.update();
         ::logError("Pale Sovereign: could not prepare promotion to " + _branch + ": " + e);
         return "升阶失败，材料已退回账簿。";
@@ -509,6 +574,30 @@ S.tierPromote <- function( _bro, _branch )
     this.restoreTierSkills(_bro);
     if ("ensureCaptiveChampion" in this)
         this.ensureCaptiveChampion(_bro);
+    local mountGiftNote = "";
+    if ("Mounts" in this && !this.FreeTier && this.oath() == this.Oath.Champion
+        && (_branch == "barrow_knight" || _branch == "spectral_knight"))
+    {
+        local M = this.Mounts;
+        if (M.getBoundRecord(_bro) != null)
+        {
+            this.changeReserve(4);
+            mountGiftNote = "；已有绑定坐骑，改赠 4 点防腐尸骸";
+        }
+        else if ("bone_warhorse" in M.Mounts)
+        {
+            local giftRec = M.newRecord("bone_warhorse", { Source = "promotion_gift" });
+            if (M.bind(_bro, giftRec))
+                mountGiftNote = "；自动获赠并绑定 2 阶【骸骨战马】";
+            else
+            {
+                M.storeRecord(giftRec);
+                mountGiftNote = "；自动获赠 2 阶【骸骨战马】（已存入仓库）";
+            }
+        }
+    }
+    if ("Mounts" in this)
+        this.Mounts.syncRider(_bro);
     local deferLook = !this.SuppressPromoAnim && !this.FreeTier;
     if (!deferLook)
         this.applyUndeadLook(_bro);
@@ -556,5 +645,5 @@ S.tierPromote <- function( _bro, _branch )
     }
     return "法阵里的碧火熄灭时，旧骨已重锻为新的形骸。" + _bro.getName() + " 拄着兵刃缓缓起身，眼窝里的魂火比从前更冷、也更沉。\n\n（"
         + _bro.getName() + " 已升阶为【" + next.Name + "】。等级 " + oldLevel + " → " + level
-        + "，可重新分配 " + _bro.getLevelUps() + " 次属性增长与 " + _bro.getPerkPoints() + " 点特技" + retainedNote + "）";
+        + "，可重新分配 " + _bro.getLevelUps() + " 次属性增长与 " + _bro.getPerkPoints() + " 点特技" + retainedNote + mountGiftNote + "）";
 };
