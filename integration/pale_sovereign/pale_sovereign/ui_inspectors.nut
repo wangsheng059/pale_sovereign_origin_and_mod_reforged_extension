@@ -474,7 +474,7 @@ S.buildTierAtlasData <- function()
             name = "无根幽魂",
             t1Name = "无根幽魂（T1 起点）",
             t1Icon = "ui/backgrounds/pale_ghost.png",
-            costText = costJade + " 枚古代魂玉 + 1 滴怨灵之泪 + " + costMoney + " 克朗",
+            costText = costJade + " 枚古代魂玉 + 1 颗幽灵之泪 + " + costMoney + " 克朗",
             ruleText = "远程防御恒定 999，无法穿戴头盔、身甲与副手，自带灵体物理抗性。T3 保留原 T2 专属技能并免费获【恐惧之容】；【幽冥本能】已学特技升阶永久保留。",
             t1Stats = { hp = "35–45", sta = "90–100", matk = "45–57", ratk = "—", mdef = "2–12", rdef = "999", init = "85–95", brv = "75–85", ap = 9 },
             t2Keys = this.GhostTierChoices[0],

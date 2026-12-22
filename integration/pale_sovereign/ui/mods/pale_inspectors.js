@@ -920,7 +920,7 @@
                 ["防腐尸骸", (res.reserve || 0) + " / " + (res.reserveCap || 0), "is-cyan"],
                 ["古代魂玉", res.jade || 0, "is-cyan"],
                 ["缚魂锁链", res.chains || 0, "is-gold"],
-                ["矿盐 / 怨灵之泪", (res.salt || 0) + " / " + (res.geistTear || 0), ""],
+                ["矿盐 / 幽灵之泪", (res.salt || 0) + " / " + (res.geistTear || 0), ""],
                 ["金锭 / 铜锭", (res.goldIngots || 0) + " / " + (res.copperIngots || 0), "is-gold"],
                 ["克朗 / 工具", (res.money || 0) + " / " + (res.tools || 0), ""],
                 ["名册 / 出战上限", (_data.rosterSize || 0) + "/" + (_data.rosterMax || 24) + " · 战" + (_data.combatMax || 12), ""],
