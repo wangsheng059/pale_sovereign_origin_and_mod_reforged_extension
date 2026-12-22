@@ -173,7 +173,7 @@ S.applyPetProgress = function( _pet, _entity )
 };
 
 // ---------------- 天灾：魂玉统领 ----------------
-S.LeaderCost <- 3;
+S.LeaderCost <- 2;
 S.LeaderCrownCost <- 300;
 S.LeaderLevel <- 7;
 S.LeaderAuras <- [
@@ -212,7 +212,7 @@ S.leaderPanel <- function( _event, _screen )
 {
     local jade = this.countItems("misc.pale_jade");
     local crowns = ::World.Assets.getMoney();
-    _screen.Text = "把三枚魂玉嵌进一名老练亡灵的胸腔，它就成了亡者队列里的一枚灵核，身边的同类会跟着它的魂火一起燃烧。\n\n"
+    _screen.Text = "把两枚魂玉嵌进一名老练亡灵的胸腔，它就成了亡者队列里的一枚灵核，身边的同类会跟着它的魂火一起燃烧。\n\n"
         + "册封条件：" + this.LeaderCost + " 枚魂玉 + " + this.LeaderCrownCost + " 克朗，" + this.LeaderLevel + " 级以上常驻亡灵（含无根幽魂，不含锁魂者）。\n"
         + "统领效果：8 项属性各 +3，生命再 +20。\n"
         + "数量：全团最多 " + this.leaderCap() + " 名，当前 " + this.leaders().len() + " 名；切换光环需 1 枚魂玉。\n"
@@ -283,7 +283,7 @@ S.leaderAuraPanel <- function( _event, _screen )
                 bro.setHitpoints(::Math.min(bro.getHitpointsMax(), bro.getHitpoints() + 23));
             }
             bro.getFlags().set("PaleLeader", aura);
-            return (crown ? "三枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领，光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
+            return (crown ? "两枚魂玉被嵌进 " + bro.getName() + " 的胸腔，它的魂火变成了碧色。\n\n（" + bro.getName() + " 成为魂玉统领，光环【" : "统领胸腔里的魂玉换了颜色。\n\n（光环改为【")
                 + S.LeaderAuras[aura].Name + "】）";
         });
     }

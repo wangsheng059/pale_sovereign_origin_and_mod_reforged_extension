@@ -4,23 +4,7 @@ local S = ::PaleSovereign, M = S.Mounts;
 
 M.LivingDailyFood <- 2;
 
-M.countLivingMounts <- function()
-{
-    local seen = {};
-    local note = function( _record )
-    {
-        if (_record != null && M.isKnown(_record) && !_record.Wreck && !M.Mounts[_record.Mount].Undead)
-            seen[_record.UID] <- true;
-    };
-    foreach (bro in ::World.getPlayerRoster().getAll())
-        note(this.getBoundRecord(bro));
-    foreach (entry in this.Content.stashMountItems())
-        note(entry.Record);
-    foreach (entry in this.getPending())
-        if (!entry.IsArmor)
-            note(entry.Record);
-    return seen.len();
-};
+M.countLivingMounts <- @() this.countMountsBy(false);
 
 foreach (id, def in M.Mounts)
     if (!def.Undead)

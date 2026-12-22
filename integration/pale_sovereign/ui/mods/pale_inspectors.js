@@ -1197,7 +1197,7 @@
             var ldrData = _data.leaders || { cap: 3, count: 0, commonAura: "", list: [] };
             html.push('<div class="pale-hub-sec">天灾 · 魂玉统领（' + ldrData.count + " / " + ldrData.cap + ' 名）<span class="pale-hub-sec-note">' + esc(ldrData.commonAura) + "</span></div>");
             if (ldrData.list.length === 0) {
-                html.push('<div class="pale-inspect-empty">当前尚未册封任何魂玉统领（需 7 级以上非锁魂常驻亡灵，3 枚魂玉 + 300 克朗）。</div>');
+                html.push('<div class="pale-inspect-empty">当前尚未册封任何魂玉统领（需 7 级以上非锁魂常驻亡灵，2 枚魂玉 + 300 克朗）。</div>');
             } else {
                 var ldCards = [];
                 for (var li = 0; li < ldrData.list.length; ++li) {

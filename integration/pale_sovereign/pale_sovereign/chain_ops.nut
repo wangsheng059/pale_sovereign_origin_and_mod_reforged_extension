@@ -95,12 +95,19 @@ S.petSouls <- function( _pet )
     return ret;
 };
 
+S.StripSoulCost <- 500;
+
 S.stripSoulPanel <- function( _event, _screen )
 {
     local pet = this.mainPet();
-    _screen.Text = "锁链缠住勇士体内的一缕残魂，硬生生把它扯出来，腾出位置给更好的灵魂。\n\n（消耗 1 条缚魂锁链，移除 1 个吞魂特质并返还 1 次吞魂次数。" + this.resourceLine() + "）";
+    _screen.Text = "锁链缠住勇士体内的一缕残魂，硬生生把它扯出来，腾出位置给更好的灵魂。\n\n（消耗 " + this.StripSoulCost + " 克朗，移除 1 个吞魂特质并返还 1 次吞魂次数。现有 " + ::World.Assets.getMoney() + " 克朗）";
     if (pet == null)
         return;
+    if (::World.Assets.getMoney() < this.StripSoulCost)
+    {
+        _screen.Text += "\n\n克朗不足。";
+        return;
+    }
     foreach (species in this.petSouls(pet))
     {
         if (species == 4)
@@ -109,8 +116,9 @@ S.stripSoulPanel <- function( _event, _screen )
         local soul = this.Souls[species];
         this.option(_screen, "剥离【" + soul.Name + "】", function()
         {
-            if (S.petGet(pet, "Species." + index) == 0 || !S.removeMaterial("chain"))
+            if (S.petGet(pet, "Species." + index) == 0 || ::World.Assets.getMoney() < S.StripSoulCost)
                 return null;
+            ::World.Assets.addMoney(-S.StripSoulCost);
             S.petSet(pet, "Species." + index, 0);
             S.petSet(pet, "Devours", ::Math.max(0, S.petGet(pet, "Devours") - 1));
             pet.updateCompanion();
@@ -696,8 +704,8 @@ S.campPanel = function( _event, _screen )
     if (this.oath() == this.Oath.Champion)
     {
         local pet = this.mainPet();
-        if (pet != null && this.petGet(pet, "Devours") > 0 && this.countItems("misc.pale_chain") > 0)
-            this.option(_screen, "剥离吞魂 · 1 条锁链", @() "@x_strip_soul");
+        if (pet != null && this.petGet(pet, "Devours") > 0)
+            this.option(_screen, "剥离吞魂 · " + this.StripSoulCost + " 克朗", @() "@x_strip_soul");
         if (pet != null && this.reservePet() != null)
             this.option(_screen, "双生魂链", @() "@x_twin");
     }

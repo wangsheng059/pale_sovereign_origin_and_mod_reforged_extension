@@ -5,7 +5,7 @@ this.pale_chain_item <- ::inherit("scripts/items/item", {
         this.item.create();
         this.m.ID = "misc.pale_chain";
         this.m.Name = "缚魂锁链";
-        this.m.Description = "以黄铜与墓土铸造而成的沉重锁链，链环间隐约回荡着不甘安息的低鸣。\n\n· 亡灵勇士：战中标记濒死强敌、胜后注魂，营地剥离吞魂特质或锚定双生魂链。\n· 亡灵天灾：战中施展「锁魂复生」唤起亡灵强敌，胜后收编为锁魂者。\n· 通用用途：锻造缚魂镣铐、胜后召返阵亡常驻亡灵或回收转化阵亡老兵。\n· 主要来源：清剿野外营地与随从标记墓地、古堡缚魂锻台铸造、野心与营地事件。";
+        this.m.Description = "以黄铜与墓土铸造而成的沉重锁链，链环间隐约回荡着不甘安息的低鸣。\n\n· 亡灵勇士：战中标记濒死强敌、胜后注魂，营地锚定双生魂链。\n· 亡灵天灾：战中施展「锁魂复生」唤起亡灵强敌，胜后收编为锁魂者。\n· 通用用途：锻造缚魂镣铐、胜后召返阵亡常驻亡灵或回收转化阵亡老兵。\n· 主要来源：清剿野外营地与随从标记墓地、古堡缚魂锻台铸造、野心与营地事件。";
         this.m.Icon = "pale/chain_item.png";
         this.m.ItemType = ::Const.Items.ItemType.Misc;
         this.m.Value = 400;
