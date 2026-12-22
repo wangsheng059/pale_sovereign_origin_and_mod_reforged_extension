@@ -836,7 +836,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 
     local footRestored = [
         "步行持矛/长柄拒马：无视敌骑乘触及，坐骑耐久损耗 ×1.35",
-        "步行持矛被动迎刺：0 AP / 0 疲劳拦截冲锋，距离与阶归零、重量减半",
+        "步行持矛被动迎刺：0 AP / 0 疲劳拦截冲锋，距离、阶值与冲速归零，重量减半",
         "步行持长柄截杀：对已冲锋骑兵命中 +10%",
         "恢复可用技能：「斩马」「矛墙」「疾跑」「暗夜飞行」「撕裂扑击」「幽冥穿行」",
         "取消骑乘远程防御 −10 与主/副手武器 +1 AP 骑乘税"
@@ -860,6 +860,8 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
             rdefDelta = 0,
             mdefDelta = 0,
             initDelta = 0,
+            staminaDelta = 0,
+            fatRecDelta = 0,
             light = false,
             moveNote = "常规步行移动",
             taxNote = "无骑乘行动点税",
@@ -953,6 +955,8 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
             rdefDelta = 0,
             mdefDelta = 0,
             initDelta = 0,
+            staminaDelta = 0,
+            fatRecDelta = 0,
             light = isLight,
             moveNote = "常规步行移动（已绑定 " + def.Name + "，保留于营地）",
             taxNote = "无骑乘行动点税",
@@ -977,6 +981,9 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 
     local chargeRange = M.chargeRange(fakeState);
     local cost = M.chargeCost(fakeState, twoHanded);
+    local initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
+    local footInit = ("initiative" in _riderInfo && _riderInfo.initiative != null) ? _riderInfo.initiative : 0;
+    local projInit = footInit > 0 ? ::Math.max(0, footInit + initDelta) : 0;
     local ramSteps = [];
     if (fam.Charge != null && chargeRange >= 2)
     {
@@ -985,9 +992,9 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
             local rOut = M.ram({
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
                 Turned = false, Startled = false, Hooves = hasHooves, Weight = weight,
-                Braced = false, ExtraRam = def.ExtraRam
+                Braced = false, ExtraRam = def.ExtraRam, Initiative = projInit, PincerTier = 0
             });
-            ramSteps.push({ dist = d, total = rOut.Total, dVal = rOut.Distance, tVal = rOut.Tier, wVal = rOut.Weight });
+            ramSteps.push({ dist = d, total = rOut.Total, dVal = rOut.Distance, tVal = rOut.Tier, wVal = rOut.Weight, sVal = rOut.Speed });
         }
     }
 
@@ -1015,7 +1022,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     else if (hasArchery)
         taxNote = "骑射免主手远程税；主/副手近战仍 +1 AP";
 
-    local gained = ["被动「追猎」（追击溃敌减耗，首击 +5% 命中）"];
+    local gained = ["被动「追猎」（每回合首击溃逃目标 +5% 命中）"];
     if (fam.Charge != null)
         gained.push("主动「亡骑冲锋」（每 3 回合一次，最远 " + chargeRange + " 格）");
     if (isSpectral && fam.Charge != null)
@@ -1049,7 +1056,9 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
         reachBonus = fam.Reach,
         rdefDelta = -10,
         mdefDelta = hasCombat ? 3 : 0,
-        initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0),
+        initDelta = initDelta,
+        staminaDelta = def.Tier * 10,
+        fatRecDelta = def.Tier,
         light = isLight,
         moveNote = moveNote,
         taxNote = taxNote,
@@ -1099,6 +1108,8 @@ U.buildRiderInfoFromBro <- function( _bro )
     catch (e) {}
     local portrait = "";
     try { portrait = _bro.getImagePath(); } catch (e) { portrait = ""; }
+    local footInit = 0;
+    try { footInit = _bro.getInitiative(); } catch (e) { footInit = 0; }
 
     return {
         id = _bro.getID(),
@@ -1111,6 +1122,7 @@ U.buildRiderInfoFromBro <- function( _bro )
         isSpectral = isSpectral,
         isCoffin = false,
         weight = weight,
+        initiative = footInit,
         portrait = portrait,
         weaponName = weaponName,
         twoHanded = twoHanded,
@@ -1188,6 +1200,8 @@ U.buildSnapshot <- function()
 
     // 1. Roster brothers
     local brothers = [];
+    local candidates = [];
+    local coffinRiders = [];
     try
     {
         foreach (bro in ::World.getPlayerRoster().getAll())
@@ -1197,6 +1211,7 @@ U.buildSnapshot <- function()
             local rInfo = this.buildRiderInfoFromBro(bro);
             local boundRec = M.getBoundRecord(bro);
             local boundFmt = this.formatRecordSummary(boundRec);
+            if (boundFmt != null) candidates.push(boundRec);
             local armorRec = (boundRec != null && boundRec.Armor != "")
                 ? { Armor = boundRec.Armor, UID = boundRec.ArmorUID, Val = boundRec.ArmorVal, Variant = boundRec.ArmorVariant, CareDay = boundRec.ArmorCareDay, Source = "" }
                 : null;
@@ -1254,6 +1269,8 @@ U.buildSnapshot <- function()
             delete cInfo.parkedRecord;
             delete cInfo.parkedArmor;
             coffins.push(cInfo);
+            if (cInfo.canRide && cInfo.coffinAPIReady)
+                coffinRiders.push({ Item = item, Info = cInfo });
         }
     }
     catch (e) { ::logError("[PaleSovereign][MountsUI] buildSnapshot coffins failed: " + e); }
@@ -1284,6 +1301,7 @@ U.buildSnapshot <- function()
                         fmt.stashIdx <- i;
                         fmt.canUnsaddle <- fmt.isPetOrigin && this.hasPetModule();
                         stashMounts.push(fmt);
+                        candidates.push(rec);
                     }
                 }
                 else if (id == M.ArmorItemID)
@@ -1301,6 +1319,19 @@ U.buildSnapshot <- function()
         }
     }
     catch (e) { ::logError("[PaleSovereign][MountsUI] buildSnapshot stash failed: " + e); }
+
+    // Ask the same read-only validator used at Apply. Pet origin, recovery,
+    // tier, weight and unlock costs can differ even within one family.
+    foreach (pair in coffinRiders)
+    {
+        local checks = {};
+        foreach (rec in candidates)
+        {
+            local chk = M.Coffins.checkCoffinMount(pair.Item, rec);
+            checks[rec.UID] <- { ok = chk.OK, reason = chk.Reason };
+        }
+        pair.Info.rideChecks <- checks;
+    }
 
     // 4. Pending (full stash overflow) & Carrion (3-day burial queue)
     local pendingOut = [];
@@ -2966,6 +2997,36 @@ U.inspectPathHazards <- function( _actor, _plan )
 };
 
 // Pure read-only charge preview builder (zero RNG, zero state mutation, zero fog-of-war leaks).
+// Never call planChargePush from the HUD: it can add fatigue or dismount.
+// Only report a stop when all alternative exits are visibly blocked.
+U.visiblePushStop <- function( _actor, _target, _landing, _count )
+{
+    if (_count <= 0 || M.hasPhysicalMount(_target)) return false;
+    local props = _target.getCurrentProperties();
+    if (props.IsRooted || props.IsImmuneToKnockBackAndGrab) return false;
+    local tile = _target.getTile(), dir = _landing.getDirectionTo(tile);
+    for (local i = 0; i < _count; ++i)
+    {
+        local exitTile = null;
+        foreach (offset in (_count == 1 ? [0, 5, 1] : [0]))
+        {
+            local way = (dir + offset) % 6;
+            if (!tile.hasNextTile(way)) continue;
+            local next = tile.getNextTile(way);
+            if (_actor.isPlayerControlled() && (!next.IsVisibleForPlayer || (next.IsOccupiedByActor && next.getEntity().isHiddenToPlayer())))
+                return false;
+            if ((next.IsEmpty || next.ID == _actor.getTile().ID) && next.Level - tile.Level <= 1)
+            {
+                exitTile = next;
+                break;
+            }
+        }
+        if (exitTile == null) return true;
+        tile = exitTile;
+    }
+    return false;
+};
+
 U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
 {
     local actor = this.unwrap(_actor);
@@ -3050,6 +3111,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
     local huntBonus = (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing) ? 5 : 0;
     local hasTrample = M.hasPerk(actor, "Trample");
     local hasCombat = M.hasPerk(actor, "Combat");
+    local hasHooves = M.hasPerk(actor, "Hooves");
     local rules = state.Family.Charge;
     local tier = state.Mount.Tier;
     local armorDmgBonusPct = (rules != null && rules.ArmorDamageMult > 1.0) ? ::Math.round((rules.ArmorDamageMult - 1.0) * 100.0).tointeger() : 0;
@@ -3082,8 +3144,12 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         local landingDirLabel = this.dirLabel(dirFromTarget);
         local turnDowngrade = !isSpectralPhase && p.Turned && rules.TurnDowngrades;
         local trampleRange = (!isSpectralPhase && hasTrample && p.Distance >= rules.TrampleMin) ? M.TrampleDamage[tier] : null;
-        local ramObj = ("Ram" in p && p.Ram != null) ? p.Ram : { Distance = 0, Tier = 0, Weight = 0, Total = 0 };
-        local bracedObj = ("Braced" in p && p.Braced != null) ? p.Braced : { Distance = 0, Tier = 0, Weight = 0, Total = 0 };
+        local ramObj = ("Ram" in p && p.Ram != null) ? p.Ram : { Distance = 0, Tier = 0, Weight = 0, Speed = 0, BaseTotal = 0, PincerTier = 0, PincerBonus = 0, Total = 0 };
+        local bracedObj = ("Braced" in p && p.Braced != null) ? p.Braced : { Distance = 0, Tier = 0, Weight = 0, Speed = 0, BaseTotal = 0, PincerTier = 0, PincerBonus = 0, Total = 0 };
+        local pTier = ("PincerTier" in p) ? p.PincerTier : (p.Pincer ? 1 : 0);
+        local pInfo = M.getPincerBonus(pTier, target, attack);
+        local pRamPct = (!isSpectralPhase && pTier == 2) ? 50 : ((!isSpectralPhase && pTier == 1) ? 25 : 0);
+        local pMorale = pTier > 0 ? (hasHooves ? pInfo.MoraleHooves : pInfo.Morale) : 0;
         local pStartled = ("Startled" in p) ? p.Startled : false;
         local pZones = ("Zones" in p) ? p.Zones : 0;
         local pPassed = ("PassedEnemies" in p && typeof p.PassedEnemies == "array") ? p.PassedEnemies.len() : 0;
@@ -3133,6 +3199,10 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
             index = idx,
             landingId = p.Landing.ID,
             landingLabel = landingDirLabel + "侧",
+            attackDirection = p.Landing.getDirectionTo(_targetTile),
+            pushStop = !isSpectralPhase && this.visiblePushStop(actor, target, p.Landing, rules.Push),
+            pushDismount = !isSpectralPhase && rules.Push > 0 && targetMounted && M.hasPhysicalMount(target) && !target.getCurrentProperties().IsRooted,
+            inflictsBleed = !isSpectralPhase && rules.Bleed && !target.getCurrentProperties().IsImmuneToBleeding,
             distance = p.Distance,
             wheelBonus = wheelBonus,
             turned = p.Turned,
@@ -3147,9 +3217,26 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
             braceStatus = braceInfo.status,
             braceLabel = braceInfo.label,
             pincer = p.Pincer,
+            pincerTier = pTier,
+            pincerLabel = pInfo.Label,
+            pincerHitBonus = pInfo.Hit,
+            pincerRamPct = pRamPct,
+            pincerShieldPct = pInfo.ShieldIgnorePct,
+            pincerShieldBypass = pInfo.ShieldBypass,
+            pincerMorale = pMorale,
             huntBonus = huntBonus,
-            ram = { distance = ramObj.Distance, tier = ramObj.Tier, weight = ramObj.Weight, total = ramObj.Total },
-            bracedRam = { distance = bracedObj.Distance, tier = bracedObj.Tier, weight = bracedObj.Weight, total = bracedObj.Total },
+            ram = {
+                distance = ramObj.Distance, tier = ramObj.Tier, weight = ramObj.Weight,
+                speed = ("Speed" in ramObj) ? ramObj.Speed : 0,
+                baseTotal = ("BaseTotal" in ramObj) ? ramObj.BaseTotal : ramObj.Total,
+                pincerBonus = ("PincerBonus" in ramObj) ? ramObj.PincerBonus : 0,
+                total = ramObj.Total
+            },
+            bracedRam = {
+                distance = bracedObj.Distance, tier = bracedObj.Tier, weight = bracedObj.Weight,
+                speed = ("Speed" in bracedObj) ? bracedObj.Speed : 0,
+                total = bracedObj.Total
+            },
             estHitChance = pEstHitChance,
             estWeaponDmgMin = estWeaponDmgMin,
             estWeaponDmgMax = estWeaponDmgMax,

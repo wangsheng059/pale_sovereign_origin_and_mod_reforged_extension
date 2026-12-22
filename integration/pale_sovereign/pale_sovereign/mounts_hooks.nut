@@ -806,18 +806,12 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     };
 });
 
-// ───────────────────────── 移动收益：轻骑返还与追猎（§3.6、§3.8）─────────────────────────
+// ───────────────────────── 移动收益：轻骑返还（§3.6；已取消追猎接近溃敌移动减耗）─────────────────────────
 // 每走成一格登记实扣行动点；停下时一次返还，被打回的格子已从列表删去，不会多返
 M.onStep <- function( _actor, _state, _tile, _paidAP, _paidFatigue )
 {
-    local step = { AP = _paidAP, Hunt = 0 };
-    if (_paidFatigue > 1 && _state.StepTile != null && this.isApproachingFleeing(_actor, _state.StepTile, _tile))
-    {
-        step.Hunt = ::Math.min(_state.Family.HuntFatigue, _paidFatigue - 1);
-        _actor.m.Fatigue -= step.Hunt;
-    }
     _state.StepTile = _tile;
-    _state.Turn.Steps.push(step);
+    _state.Turn.Steps.push({ AP = _paidAP });
 };
 
 M.onStepUndone <- function( _actor, _state )
@@ -825,27 +819,9 @@ M.onStepUndone <- function( _actor, _state )
     local steps = _state.Turn.Steps;
     if (steps.len() == 0)
         return;
-    local step = steps.pop();
-    if (step.Hunt > 0)
-        _actor.m.Fatigue = ::Math.min(_actor.getFatigueMax(), _actor.m.Fatigue + step.Hunt);
+    steps.pop();
     if (_state.Turn.Refunded > steps.len())
         _state.Turn.Refunded = steps.len();
-};
-
-M.isApproachingFleeing <- function( _actor, _from, _to )
-{
-    foreach (faction in ::Tactical.Entities.getAllInstances())
-        foreach (other in faction)
-        {
-            if (!other.isAlive() || other.isDying() || !other.isPlacedOnMap() || other.getMoraleState() != ::Const.MoraleState.Fleeing || other.isAlliedWith(_actor))
-                continue;
-            local tile = other.getTile();
-            if (_actor.isPlayerControlled() && !tile.IsVisibleForPlayer)
-                continue;
-            if (tile.getDistanceTo(_to) < tile.getDistanceTo(_from))
-                return true;
-        }
-    return false;
 };
 
 M.onMoved <- function( _actor, _state, _tile )

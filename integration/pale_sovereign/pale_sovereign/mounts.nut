@@ -87,7 +87,7 @@ M.registerFamily <- function( _id, _definition )
         Light = "armor",          // "armor" 看甲重与鞍甲；"always" 恒轻骑；"never" 恒重骑
         LimitWeight = false,      // true：甲重超过 30 就不能骑
         Jolt = -10, JoltArchery = -5, RangedTaxFree = false,
-        HuntFatigue = 1, WheelRange = 2, ImpactCap = null,
+        HuntFatigue = 0, WheelRange = 2, ImpactCap = null,
         MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
         StartlesHorses = false, IsHorse = false,
         Remains = 1,              // 毁损且无其他回收途径时折算的防腐尸骸
@@ -165,11 +165,11 @@ M.registerFamily("horse", {
     Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
-    Name = "狼", Reach = 1, Share = 25, Initiative = 20, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
+    Name = "狼", Reach = 1, Share = 25, Initiative = 20, Light = "always", LimitWeight = true, ImpactCap = 15,
     Charge = { AP = 4, Fatigue = 15, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
-    Name = "鬣狗", Reach = 1, Share = 25, Initiative = 15, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
+    Name = "鬣狗", Reach = 1, Share = 25, Initiative = 15, Light = "always", LimitWeight = true, ImpactCap = 15,
     Charge = { AP = 4, Fatigue = 15, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {

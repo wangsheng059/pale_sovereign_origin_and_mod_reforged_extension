@@ -397,7 +397,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             walker.getBaseProperties().IsStunned = false;
             walker.getSkills().update();
 
-            // Hunt passive: approaching fleeing target saves HuntFatigue (wolf=2, min 1); moving away saves 0; first hit +5.
+            // Hunt passive: approaching fleeing movement fatigue refund removed (HuntFatigue == 0); first hit +5 preserved.
+            c.eq(M.Families.horse.HuntFatigue, 0, "horse HuntFatigue disabled (0)");
+            c.eq(M.Families.wolf.HuntFatigue, 0, "wolf HuntFatigue disabled (0)");
+            c.eq(M.Families.hyena.HuntFatigue, 0, "hyena HuntFatigue disabled (0)");
             target.m.MoraleState = ::Const.MoraleState.Fleeing;
             local st = M.getState(rider);
             st.Turn = M.newTurnState();
@@ -406,12 +409,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local tFar = ::Tactical.getTileSquare(_arena.X + 1, _arena.Y + 3);
             st.StepTile = tFrom;
             rider.setFatigue(20);
-            M.onStep(rider, st, tNear, 2, 4); // approaching fleeing enemy, wolf HuntFatigue=2 -> fatigue 20-2=18
-            c.eq(rider.getFatigue(), 18, "wolf Hunt approaching fleeing enemy refunds 2 fatigue");
+            M.onStep(rider, st, tNear, 2, 4); // approaching fleeing enemy no longer refunds fatigue
+            c.eq(rider.getFatigue(), 20, "approaching fleeing enemy refunds 0 fatigue after removal");
             st.StepTile = tFrom;
             rider.setFatigue(20);
             M.onStep(rider, st, tFar, 2, 4); // moving away -> 0 refund
-            c.eq(rider.getFatigue(), 20, "Hunt moving away from fleeing enemy refunds 0 fatigue");
+            c.eq(rider.getFatigue(), 20, "moving away from fleeing enemy refunds 0 fatigue");
 
             // Hunt first-attack +5 hit vs fleeing target, consumed on attack roll.
             local slash = rider.getSkills().getSkillByID("actives.slash");
