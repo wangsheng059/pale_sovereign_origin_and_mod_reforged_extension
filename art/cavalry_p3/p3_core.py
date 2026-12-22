@@ -565,7 +565,40 @@ def paint_mount_injury_layer(front_u8, wounds, blood_style="crimson"):
 
 # ───────────────────────── Coordinate Mapping: Master -> BB World Quad ─────────────────────────
 
-def master_to_bb_sprite(rgba_src, anchor_m, anchor_bb, scale_x, scale_y=None, canvas_wh=(144, 142), is_decal=False, spill_mode="green", core_alpha_boost=False, max_edge_luma=158.0):
+# Master-space pivot, crown scale, and neck transition. Keep the bit close
+# to its original reach so mirrored riders stay inside the same tile.
+HEAD_FITS = {
+    "horse": (917, 508, 1.30, 530, 716, 506, 655),
+    "camel": (925, 460, 1.42, 550, 704, 424, 590),
+    "spectral_warhorse": (902, 538, 1.22, 505, 690, 535, 702),
+}
+
+
+def head_projection(fit, width, height, left, top, dx, dy, horn=False):
+    """Map supersampled brush coordinates back to the shared master rig."""
+    px, py, ratio, neck, cheek, jaw, chest = fit
+    # Align mesh knots to master space, independent of per-layer cropping.
+    def knots(start, step, size):
+        grid = np.arange(-128, 1201, 16)
+        return np.unique(np.clip(np.rint((grid - start) / step), 0, size).astype(int)).tolist()
+
+    xs, ys = knots(left, dx, width), knots(top, dy, height)
+    x, y = np.meshgrid(left + np.asarray(xs) * dx, top + np.asarray(ys) * dy)
+    weight = quintic_smoothstep(neck, cheek, x) * quintic_smoothstep(chest, jaw, y)
+    k = weight * (1.0 - 1.0 / ratio)
+    uv = np.stack([x + (px - x) * k, y + (py - y) * k], axis=-1)
+    if horn:
+        # Steepen only the horn tip, leaving the common brow and bridle untouched.
+        uv[:, :, 0] += 24 * quintic_smoothstep(875, 978, x) * quintic_smoothstep(225, 98, y)
+    mesh = []
+    for j, (y0, y1) in enumerate(zip(ys, ys[1:])):
+        for i, (x0, x1) in enumerate(zip(xs, xs[1:])):
+            quad = uv[j:j+2, i:i+2][[0, 1, 1, 0], [0, 0, 1, 1]]
+            mesh.append(((x0, y0, x1, y1), tuple(quad.ravel())))
+    return mesh
+
+
+def master_to_bb_sprite(rgba_src, anchor_m, anchor_bb, scale_x, scale_y=None, canvas_wh=(144, 142), is_decal=False, spill_mode="green", core_alpha_boost=False, max_edge_luma=158.0, head_family=None):
     if scale_y is None:
         scale_y = scale_x
     a = rgba_src[:, :, 3]
@@ -577,6 +610,13 @@ def master_to_bb_sprite(rgba_src, anchor_m, anchor_bb, scale_x, scale_y=None, ca
     mx1 = min(rgba_src.shape[1], int(xs.max()) + 9)
     my0 = max(0, int(ys.min()) - 8)
     my1 = min(rgba_src.shape[0], int(ys.max()) + 9)
+    fit = HEAD_FITS.get("horse" if head_family == "unicorn" else head_family)
+    if fit:
+        # Include crown, horn and muzzle overscan before the final alpha crop.
+        mx0 = min(mx0, 480)
+        mx1 = max(mx1, 1080)
+        my0 = min(my0, -32)
+        my1 = max(my1, 720)
 
     x0 = int(math.floor(anchor_bb[0] + (mx0 - anchor_m[0]) * scale_x))
     x1 = int(math.ceil(anchor_bb[0] + (mx1 - anchor_m[0]) * scale_x))
@@ -594,12 +634,13 @@ def master_to_bb_sprite(rgba_src, anchor_m, anchor_bb, scale_x, scale_y=None, ca
     pm_im = Image.fromarray(np.clip(pm, 0, 255).astype(np.uint8), "RGBA")
 
     sup_w, sup_h = tw * 4, th * 4
-    sup_pm = pm_im.transform(
-        (sup_w, sup_h),
-        Image.Transform.AFFINE,
-        (1.0 / (scale_x * 4.0), 0.0, src_mx0, 0.0, 1.0 / (scale_y * 4.0), src_my0),
-        resample=Image.Resampling.BILINEAR,
-    )
+    dx, dy = 1.0 / (scale_x * 4.0), 1.0 / (scale_y * 4.0)
+    if fit:
+        mesh = head_projection(fit, sup_w, sup_h, src_mx0, src_my0, dx, dy, horn=head_family == "unicorn")
+        sup_pm = pm_im.transform((sup_w, sup_h), Image.Transform.MESH, mesh, Image.Resampling.BILINEAR)
+    else:
+        sup_pm = pm_im.transform((sup_w, sup_h), Image.Transform.AFFINE,
+                                 (dx, 0.0, src_mx0, 0.0, dy, src_my0), Image.Resampling.BILINEAR)
     final_pm = np.array(sup_pm.resize((tw, th), Image.Resampling.LANCZOS), dtype=np.float32)
 
     ra = final_pm[:, :, 3]

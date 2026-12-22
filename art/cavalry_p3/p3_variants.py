@@ -742,7 +742,7 @@ def _render_material_texture(shape_hw, style):
     Xc = X + 0.00045 * ((Y - 560.0) ** 2) * np.where(X > 380, 1.0, -1.0)
 
     # Multi-scale organic painterly gouache grain (coarse brushwork + fine pigment tooth)
-    rng = np.random.default_rng(abs(hash(style)) % (2 ** 32))
+    rng = np.random.default_rng(C.sdbm64(style))
     g_coarse = rng.normal(0.0, 1.0, (h // 10, w // 10)).astype(np.float32)
     g_fine = rng.normal(0.0, 1.0, (h // 3, w // 3)).astype(np.float32)
     gc = (np.array(Image.fromarray(np.clip(g_coarse * 32 + 128, 0, 255).astype(np.uint8), "L").resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32) - 128.0) / 32.0
@@ -981,7 +981,7 @@ def apply_armor_battle_damage(intact_u8, seed_id, wf, outline_rgb=(26, 20, 16)):
     if len(xs) < 400:
         return intact_u8.copy()
 
-    rng = np.random.default_rng(abs(hash(seed_id)) % (2 ** 32))
+    rng = np.random.default_rng(C.sdbm64(seed_id))
     hole_mask = Image.new("L", (W, H), 0)
     dh = ImageDraw.Draw(hole_mask)
     x0, x1, y0, y1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
@@ -1097,8 +1097,11 @@ def build_all_14_armors(bases, wfs, mail_barding_v3):
     # Curved organic saddle-hugging horse barding silhouettes (curved crupper & swept peytral + strap to chanfron!)
     h_back = [[(92, 428), (155, 396), (222, 392), (288, 412), (255, 485), (235, 578), (268, 665), (252, 742), (165, 735), (92, 688)]]
     h_front_chest = [(518, 476), (592, 416), (675, 342), (722, 272), (768, 278), (776, 468), (748, 592), (728, 755), (655, 772), (552, 765), (496, 712), (484, 622), (496, 540)]
-    h_front_chanfron = [(776, 274), (848, 258), (918, 315), (964, 456), (952, 495), (882, 476), (842, 378), (795, 342)]
-    h_front_strap = [(746, 336), (802, 318), (824, 355), (758, 378)]
+    # Scallop the brow around both living and skeletal eye positions.
+    h_front_chanfron = [(766, 278), (848, 258), (918, 315), (964, 456), (952, 495),
+                        (890, 478), (856, 405), (878, 380), (871, 345), (842, 325),
+                        (804, 328), (783, 350), (760, 337)]
+    h_front_strap = [(746, 312), (802, 292), (807, 322), (758, 354)]
     h_front_full = [h_front_chest, h_front_chanfron, h_front_strap]
     h_front_caparison = [[(512, 492), (586, 442), (668, 394), (744, 442), (748, 595), (726, 755), (648, 772), (546, 765), (496, 715), (486, 622), (496, 548)]]
 

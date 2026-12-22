@@ -19,6 +19,7 @@ Pale Sovereign Cavalry System P3 - Phase 2 Full Production Pipeline (259 Brushes
        - sample_sheet_riders_alignment.png
 """
 
+import argparse
 import json
 import os
 import zipfile
@@ -93,6 +94,10 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refit-heads", action="store_true",
+                        help="Preserve approved rear and unrelated armor plates, including their existing damage patterns.")
+    args = parser.parse_args()
     sock = C.measure_socket_pedestal()
     print(f"0) Measured real vanilla bust_base_player: cx={sock['cx']:.2f} A={sock['A']:.2f} Y_ends={sock['Y_ends']:.2f} dY={sock['dY']:.2f}")
 
@@ -301,7 +306,7 @@ def main():
     ])
     wh_marmor_front_chanfron = C.poly_mask((H, W), [
         (778, 275), (848, 260), (918, 315), (962, 455), (956, 495),
-        (882, 478), (842, 378), (795, 342),
+        (890, 478), (856, 405), (878, 380), (871, 345), (842, 325), (804, 328), (783, 350),
     ])
     wh_marmor_front_region = C.soft_mask(np.maximum(wh_marmor_front_neck_chest, wh_marmor_front_chanfron), blur_r=1.4)
     mail_barding_v3 = {
@@ -324,8 +329,9 @@ def main():
         sp_mode = rec["spill"]
         mount_sprites[f"pale_mount_back_{mid}"] = C.master_to_bb_sprite(back_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
         mount_sprites[f"pale_mount_saddle_{mid}"] = C.master_to_bb_sprite(saddle_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
-        mount_sprites[f"pale_mount_front_{mid}"] = C.master_to_bb_sprite(front_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
-        mount_sprites[f"pale_mount_inj_{mid}"] = C.master_to_bb_sprite(inj_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="none" if rec["blood"] == "ichor" else "green")
+        front_fit = "unicorn" if mid == "unicorn" else fam
+        mount_sprites[f"pale_mount_front_{mid}"] = C.master_to_bb_sprite(front_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode, head_family=front_fit)
+        mount_sprites[f"pale_mount_inj_{mid}"] = C.master_to_bb_sprite(inj_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="none" if rec["blood"] == "ichor" else "green", head_family=fam)
 
     # Spectral Warhorse 3 layers
     skh_front_m = C.soft_mask(C.poly_mask((H, W), [
@@ -347,7 +353,7 @@ def main():
     skh_anc_bb = (cups["horse"]["cx_s"], cups["horse"]["y_bot0"])
     mount_sprites["pale_mount_back_spectral_warhorse"] = C.master_to_bb_sprite(skh_back, (SKH_CX, SKH_Y0), skh_anc_bb, SKH_SC, canvas_wh=(144, 142), spill_mode="magenta", core_alpha_boost=True)
     mount_sprites["pale_mount_saddle_spectral_warhorse"] = C.master_to_bb_sprite(skh_saddle, (SKH_CX, SKH_Y0), skh_anc_bb, SKH_SC, canvas_wh=(144, 142), spill_mode="magenta", core_alpha_boost=True)
-    mount_sprites["pale_mount_front_spectral_warhorse"] = C.master_to_bb_sprite(skh_front, (SKH_CX, SKH_Y0), skh_anc_bb, SKH_SC, canvas_wh=(144, 142), spill_mode="magenta", core_alpha_boost=True)
+    mount_sprites["pale_mount_front_spectral_warhorse"] = C.master_to_bb_sprite(skh_front, (SKH_CX, SKH_Y0), skh_anc_bb, SKH_SC, canvas_wh=(144, 142), spill_mode="magenta", core_alpha_boost=True, head_family="spectral_warhorse")
 
     # All 13 Legless Ground Wrecks (6 living + 7 undead; unicorn has no wreck!)
     wreck_sources = {
@@ -375,14 +381,29 @@ def main():
 
     print("5) Building all 14 mount armors (including cross-family wolf/hyena/hellhound fits, intact + Alpha-breached damaged)...")
     armors_raw = V.build_all_14_armors(bases, wfs, mail_barding_v3)
+    if args.refit_heads:
+        with open(C.BRUSH_ARMORS, "rb") as f:
+            approved = C.parse_brush_verify(f.read())[2]
+        atlas = Image.open(C.ATLAS_ARMORS).convert("RGBA")
+
+        def retained(name, sprite):
+            entry = approved[name]
+            return dict(sprite, xy=entry["xy"], rgba=np.array(C.crop_from_gl_atlas(atlas, entry)))
+
     armor_sprites = {}
     for akey, arec in armors_raw.items():
         fam = arec["family"]
         g = fam_geom[fam]
         sp_bi = C.master_to_bb_sprite(arec["back"], g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="green")
-        sp_fi = C.master_to_bb_sprite(arec["front"], g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="green")
+        sp_fi = C.master_to_bb_sprite(arec["front"], g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="green", head_family=fam)
         sp_bd = C.master_to_bb_sprite(arec["back_dmg"], g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="green")
-        sp_fd = C.master_to_bb_sprite(arec["front_dmg"], g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="green")
+        sp_fd = C.master_to_bb_sprite(arec["front_dmg"], g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="green", head_family=fam)
+        if args.refit_heads:
+            sp_bi = retained(f"pale_marmor_back_{akey}", sp_bi)
+            sp_bd = retained(f"pale_marmor_back_{akey}_damaged", sp_bd)
+            if fam not in C.HEAD_FITS:
+                sp_fi = retained(f"pale_marmor_front_{akey}", sp_fi)
+                sp_fd = retained(f"pale_marmor_front_{akey}_damaged", sp_fd)
         # Verify genuine Alpha-punched damage holes on every armor!
         bi_px = int((sp_bi["rgba"][:, :, 3] > 80).sum())
         bd_px = int((sp_bd["rgba"][:, :, 3] > 80).sum())
@@ -464,6 +485,12 @@ def main():
     PREV_W, PREV_H, PREV_CX, PREV_CY = 172, 148, 80, 74
 
     def render_stack(bns, out_path, w=PREV_W, h=PREV_H, cx=PREV_CX, cy=PREV_CY, scale=1.0):
+        right = max(parsed_all[bn]["xy"][1] for bn in bns)
+        if w == PREV_W:
+            assert cx + right * scale < w, f"Camp preview overflow: {bns}"
+        else:
+            # Standalone icon handoffs have no common stacking origin.
+            cx = min(cx, w - 1 - right * scale)
         c = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         for bn in bns:
             C.paste_bb_sprite(c, cx, cy, atlas_map[bn], parsed_all[bn], scale=scale)
@@ -941,7 +968,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
         d2.rectangle([px, py, px + pw_r, py + ph_r], fill=(58, 79, 40, 255), outline=(96, 120, 74, 255), width=1)
         d2.text((px + 10, py + 8), title, fill=(246, 240, 218, 255))
         d2.text((px + 10, py + 24), note, fill=(198, 212, 182, 255))
-        zoom, cx, cy = 2.05, px + 206, py + 278
+        zoom, cx, cy = 2.05, px + 175, py + 278
         for gy, gcol, glbl in [(-74, (215, 138, 60, 200), "Rim y=-74"), (-62, (235, 208, 92, 170), "Cup y=-62"), (eye_y, (90, 228, 245, 190), f"Eye y=+{eye_y}")]:
             sy = int(round(cy - gy * zoom))
             d2.line([(px + 14, sy), (px + pw_r - 14, sy)], fill=gcol, width=1)
@@ -951,7 +978,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
         ix, iy, iw, ih = px + pw_r - 160, py + ph_r - 182, 150, 172
         d2.rectangle([ix, iy, ix + iw, iy + ih], fill=(48, 66, 33, 255), outline=(88, 110, 68, 255), width=1)
         d2.text((ix + 6, iy + 4), "1x Native Grass", fill=(204, 216, 188, 255))
-        render_scene(s2, ix + iw // 2, iy + 96, 1.0, layers)
+        render_scene(s2, ix + (85 if "Flipped" in title else 62), iy + 96, 1.0, layers)
 
     # Bottom verification strip: Hyena+Spiked | Hellhound+BonePlate | Dismount Restored + Wreck
     by = 56 + 2 * (ph_r + 12) + 4
