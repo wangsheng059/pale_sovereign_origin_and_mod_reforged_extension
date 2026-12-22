@@ -579,7 +579,8 @@ M.getUnperkedHit <- function( _hitInfo, _hitpoints, _wear )
     if (remaining <= 0 || direct >= 1.0)
         damage += ::Math.maxf(0.0, regular * ::Math.maxf(0.0, 1.0 - pierce) - out.Wear);
     damage *= _hitInfo.BodyDamageMult;
-    out.HP = ::Math.max(_hitpoints, "PaleMountFixed" in _hitInfo ? this.floor(damage) : ::Math.round(damage));
+    // 与 restoreFraction 同一条件：只有护甲打穿后的固定伤害才向下取整，护甲还在时原版是四舍五入
+    out.HP = ::Math.max(_hitpoints, "PaleMountFixed" in _hitInfo && remaining <= 0 && pierce < 1.0 ? this.floor(damage) : ::Math.round(damage));
     return out;
 };
 
