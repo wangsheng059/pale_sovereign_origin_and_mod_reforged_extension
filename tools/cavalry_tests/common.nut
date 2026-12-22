@@ -133,8 +133,8 @@ T.finishCase <- function( _num, _name, _c )
     if (_c.Fails.len() > 0)
     {
         local summary = "checks=" + _c.Checks + " fails=" + _c.Fails.len() + " first=" + _c.Fails[0];
-        if (_c.Fails.len() > 1)
-            summary += " second=" + _c.Fails[1];
+        for (local i = 1; i < _c.Fails.len(); ++i)
+            summary += " #" + (i + 1) + "=" + _c.Fails[i];
         this.fail(_num, _name, summary);
         return false;
     }

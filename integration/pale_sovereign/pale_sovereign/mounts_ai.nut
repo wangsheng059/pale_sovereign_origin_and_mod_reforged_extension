@@ -444,86 +444,46 @@ AI.collectVisibleEnemies <- function( _behavior, _actor )
 
 AI.collectAllies <- function( _actor )
 {
-    local out = [];
-    local myID = _actor.getID();
-    try
-    {
-        foreach (fac, list in ::Tactical.Entities.getAllInstances())
+    local cache = this.cacheFor(_actor);
+    if (cache != null)
+        return cache.Allies.map(@(_entry) _entry.Actor);
+    local out = [], myID = _actor.getID();
+    foreach (list in ::Tactical.Entities.getAllInstances())
+        foreach (u in list)
         {
-            foreach (u in list)
-            {
-                local ally = this.unwrap(u);
-                if (this.isEntityValid(ally) && ally.getID() != myID && ally.isAlliedWith(_actor))
-                    out.push(ally);
-            }
+            local ally = this.unwrap(u);
+            if (this.isEntityValid(ally) && ally.getID() != myID && ally.isAlliedWith(_actor))
+                out.push(ally);
         }
-    }
-    catch (e) {}
     return out;
 };
 
 AI.countAlliesNear <- function( _actor, _tile, _range )
 {
-    local count = 0, myID = _actor.getID();
-    try
-    {
-        foreach (fac, list in ::Tactical.Entities.getAllInstances())
-        {
-            foreach (u in list)
-            {
-                local ally = this.unwrap(u);
-                if (this.isEntityValid(ally) && ally.getID() != myID && ally.isAlliedWith(_actor)
-                    && ally.getTile().getDistanceTo(_tile) <= _range)
-                    ++count;
-            }
-        }
-    }
-    catch (e) {}
+    local count = 0;
+    foreach (ally in this.collectAllies(_actor))
+        if (ally.getTile().getDistanceTo(_tile) <= _range)
+            ++count;
     return count;
 };
 
 AI.minAllyDist <- function( _actor, _tile, _walkersOnly = false )
 {
-    local best = 99, myID = _actor.getID();
-    try
-    {
-        foreach (fac, list in ::Tactical.Entities.getAllInstances())
-        {
-            foreach (u in list)
-            {
-                local ally = this.unwrap(u);
-                if (!this.isEntityValid(ally) || ally.getID() == myID || !ally.isAlliedWith(_actor))
-                    continue;
-                if (_walkersOnly && !M.isWalker(ally))
-                    continue;
-                local d = ally.getTile().getDistanceTo(_tile);
-                if (d < best)
-                    best = d;
-            }
-        }
-    }
-    catch (e) {}
+    local best = 99;
+    foreach (ally in this.collectAllies(_actor))
+        if (!_walkersOnly || M.isWalker(ally))
+            best = ::Math.min(best, ally.getTile().getDistanceTo(_tile));
     return best;
 };
 
 AI.hasAlliedInfantryContact <- function( _actor )
 {
-    local myID = _actor.getID();
-    try
-    {
-        foreach (fac, list in ::Tactical.Entities.getAllInstances())
-        {
-            foreach (u in list)
-            {
-                local ally = this.unwrap(u);
-                if (!this.isEntityValid(ally) || ally.getID() == myID || !ally.isAlliedWith(_actor))
-                    continue;
-                if (M.isWalker(ally) && ally.getTile().hasZoneOfControlOtherThan(ally.getAlliedFactions()))
-                    return true;
-            }
-        }
-    }
-    catch (e) {}
+    local cache = this.cacheFor(_actor);
+    if (cache != null)
+        return cache.WalkerContact;
+    foreach (ally in this.collectAllies(_actor))
+        if (M.isWalker(ally) && ally.getTile().hasZoneOfControlOtherThan(ally.getAlliedFactions()))
+            return true;
     return false;
 };
 
@@ -786,12 +746,44 @@ AI.estimateBraceInfo <- function( _actor, _state, _plan )
     return out;
 };
 
+// Weapon-stage hit chance at the landing tile (shared with the HUD) and expected damage, cached per target and landing situation.
+AI.estimateChargeWeapon <- function( _actor, _state, _plan, _attack )
+{
+    local target = _plan.Target, id = target.getID(), cache = this.cacheFor(_actor);
+    local key = id + ":" + _plan.Landing.Level + ":" + M.countHostilesAround(_actor, _plan.Landing) + ":" + _plan.Pincer + ":" + _plan.Startled + ":" + (_actor.getTile().getDistanceTo(_plan.TargetTile) == 1);
+    if (cache != null && key in cache.Hit)
+        return cache.Hit[key];
+    local out = { Hit = 55, HP = 35.0, Armor = 35.0 };
+    try { out.Hit = M.getChargeWeaponHitchance(_actor, target, _plan); }
+    catch (e) { try { out.Hit = _attack.getHitchance(target); } catch (e2) { out.Hit = 55; } }
+    if (cache != null && id in cache.Weapon)
+    {
+        out.HP = cache.Weapon[id].HP;
+        out.Armor = cache.Weapon[id].Armor;
+    }
+    else
+    {
+        try
+        {
+            local exp = _attack.getExpectedDamage(target);
+            out.HP = exp.HitpointDamage + exp.DirectDamage;
+            out.Armor = exp.ArmorDamage;
+        }
+        catch (e3) {}
+        if (cache != null)
+            cache.Weapon[id] <- { HP = out.HP, Armor = out.Armor };
+    }
+    if (cache != null)
+        cache.Hit[key] <- out;
+    return out;
+};
+
 // Simulate two-stage charge outcome aligned 1:1 with mounts_charge.nut (Section 3.4, 3.7, 12 #58).
 AI.estimateChargeOutcome <- function( _actor, _state, _plan )
 {
     local target = _plan.Target;
     local rules = _state.Family.Charge;
-    local braceInfo = this.estimateBraceInfo(_actor, _state, _plan);
+    local braceInfo = this.memo(_actor, "brace:" + target.getID(), @() AI.estimateBraceInfo(_actor, _state, _plan));
     local expRam = braceInfo.CanBrace
         ? (braceInfo.HitProb * _plan.Braced.Total + (1.0 - braceInfo.HitProb) * _plan.Ram.Total)
         : _plan.Ram.Total * 1.0;
@@ -805,6 +797,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
     local ramWear = ::Math.minf(tBodyArmor * 1.0, expRam);
     local targetStaysMounted = M.isCavalry(target);
     local ramDismounts = false;
+    local mountDurLeft = 0;
 
     if (M.hasPhysicalMount(target))
     {
@@ -820,6 +813,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
             LossMult = 1.0
         });
         ramRiderHP = splitRes.RiderHP * 1.0;
+        mountDurLeft = tState.Record.Dur - splitRes.DurabilityLoss;
         if (splitRes.DurabilityLoss >= tState.Record.Dur)
         {
             targetStaysMounted = false;
@@ -832,30 +826,18 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
     // Stage 2: weapon attack using post-ram target identity (Section 3.4 & 12 #58).
     local weaponExpDmg = 0.0;
     local weaponHitProb = 0.0;
+    local weaponOnHit = 0.0;
     local trampleExp = 0.0;
     local attackSkill = M.getChargeAttack(_actor);
     if (!ramKills && attackSkill != null)
     {
-        local hit = 55;
-        try { hit = attackSkill.getHitchance(target); } catch (e) { hit = 55; }
-        if (_plan.Pincer)
-            hit += 5;
-        if (!_state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing)
-            hit += 5;
-        // Adjust if target dismounts before weapon stage (spear loses +5 anti-cav hit, gains normal reach).
+        local estimate = this.estimateChargeWeapon(_actor, _state, _plan, attackSkill);
+        local hit = estimate.Hit, rawHP = estimate.HP, rawArm = estimate.Armor;
+        // Adjust if target dismounts before weapon stage (spear loses its +5 anti-cavalry hit).
         local desc = M.describeAttack(attackSkill, _actor);
         if (ramDismounts && desc.Spear && desc.Piercing)
             hit -= 5;
         weaponHitProb = ::Math.maxf(0.05, ::Math.minf(0.95, hit * 0.01));
-
-        local rawHP = 35.0, rawArm = 35.0;
-        try
-        {
-            local exp = attackSkill.getExpectedDamage(target);
-            rawHP = exp.HitpointDamage + exp.DirectDamage;
-            rawArm = exp.ArmorDamage;
-        }
-        catch (e2) {}
 
         // If target dismounts during ram, weapon stage drops anti-cavalry multiplier.
         if (ramDismounts && desc.Melee)
@@ -868,6 +850,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
             }
         }
         rawArm *= rules.ArmorDamageMult;
+        weaponOnHit = rawHP + ::Math.minf(ramWear, rawArm) * 0.25; // the ram already stripped part of the armor in front of the weapon
         weaponExpDmg = (rawHP + rawArm * 0.35) * weaponHitProb;
 
         if (M.hasPerk(_actor, "Trample") && _plan.Distance >= rules.TrampleMin)
@@ -879,7 +862,20 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
     }
 
     local pushInfo = this.predictWallSlam(target, _plan.Landing, _plan.TargetTile, rules.Push);
-    local totalExpHP = ramRiderHP + (ramKills ? 0.0 : weaponExpDmg * 0.78 + trampleExp * 0.65);
+    // Kill chance = P(weapon connects) x P(ram + on-hit damage covers the remaining hitpoints, +-25% roll spread).
+    local lethal = 1.0;
+    if (!ramKills)
+    {
+        local need = ::Math.maxf(1.0, tHP - ramRiderHP), onHit = weaponOnHit + (weaponHitProb > 0.0 ? trampleExp / weaponHitProb * 0.45 : 0.0);
+        lethal = weaponHitProb * ::Math.maxf(0.0, ::Math.minf(1.0, (onHit / need - 0.75) / 0.5));
+    }
+    // Horse/boar pushes cannot move a rider, but resolvePull() costs him 10 durability or throws him off outright.
+    local pullDismount = 0.0;
+    if (rules.Push > 0 && targetStaysMounted && !ramKills && M.hasPhysicalMount(target) && !target.getCurrentProperties().IsRooted)
+    {
+        local tState = M.getState(target), pull = M.pullRule(tState);
+        pullDismount = (mountDurLeft * 100 < pull.Threshold * tState.Record.DurMax || mountDurLeft <= pull.Loss) ? weaponHitProb : 0.0;
+    }
     return {
         BraceInfo = braceInfo,
         ExpectedRam = expRam,
@@ -890,7 +886,8 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
         WeaponExpectedDmg = weaponExpDmg,
         TrampleExpected = trampleExp,
         TotalExpectedDmg = ramRiderHP + weaponExpDmg + trampleExp,
-        LethalChance = totalExpHP >= tHP ? (ramKills ? 1.0 : weaponHitProb) : (totalExpHP / ::Math.maxf(1.0, tHP * 1.0)) * 0.5,
+        LethalChance = lethal,
+        PullDismount = pullDismount,
         PushInfo = pushInfo
     };
 };
@@ -1003,7 +1000,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         Outcome = null
     };
 
-    if (this.hasNegativeTile(_behavior, landing, _actor))
+    if (this.memo(_actor, "negative:" + landing.ID, @() AI.hasNegativeTile(_behavior, landing, _actor)))
     {
         res.RejectReason = "negative_landing_tile";
         return res;
@@ -1012,24 +1009,26 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     local outcome = this.estimateChargeOutcome(_actor, state, _plan);
     res.Outcome = outcome;
 
-    local tv = this.querySafeTargetValue(_behavior, _actor, target, attackSkill);
+    local tv = this.memo(_actor, "target:" + target.getID(), @() AI.querySafeTargetValue(_behavior, _actor, target, attackSkill));
     if (tv <= 0.0)
-        tv = 0.5;
+    {
+        res.RejectReason = "zero_target_value";
+        return res;
+    }
 
+    local adjEnemies = this.memo(_actor, "adjacent:" + landing.ID, @() M.countHostilesAround(_actor, landing));
     // Core offensive value: target value + expected 2-stage damage + pincer + lethal + utility effects.
     local value = tv * 1.15 + outcome.TotalExpectedDmg * 0.014;
-    if (outcome.RamKills)
-        value += 1.05;
-    else if (outcome.LethalChance >= 0.55)
-        value += 0.65 * outcome.LethalChance;
+    value += (outcome.RamKills ? 1.05 : 0.95) * outcome.LethalChance;
     if (outcome.RamDismounts)
         value += 0.55;
+    value += 0.75 * outcome.PullDismount;
     if (_plan.Pincer)
         value += 0.45;
-    if (M.hasPerk(_actor, "Trample") && outcome.LethalChance >= 0.45)
-        value += 0.35; // Trample unlocks charge lock + refunds 2 AP on kill!
+    if (M.hasPerk(_actor, "Trample"))
+        value += 0.35 * outcome.LethalChance; // Trample refunds 2 AP on kill
     if (M.hasPerk(_actor, "Hooves"))
-        value += 0.15 * ::Math.min(3, M.countHostilesAround(_actor, landing));
+        value += 0.15 * ::Math.min(3, adjEnemies);
 
     // Risk deductions (Section 6.4 & 10.3).
     local risk = 0.0;
@@ -1051,7 +1050,6 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
         risk += 0.45;
 
     // Landing bogging & encirclement evaluation via P1 M.bog().
-    local adjEnemies = M.countHostilesAround(_actor, landing);
     local hasCombat = M.hasPerk(_actor, "Combat");
     local bogInfo = M.bog(family.Reach, adjEnemies, state.Mount.BogTolerance, hasCombat);
     local durPct = state.Record.DurMax > 0 ? (state.Record.Dur * 1.0 / state.Record.DurMax) : 1.0;
@@ -1073,21 +1071,31 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     }
 
     // Escape route & isolation check.
-    local escapes = this.countEscapeTiles(_actor, landing, family.WheelRange);
+    local escapes = this.memo(_actor, "escape:" + landing.ID, @() AI.countEscapeTiles(_actor, landing, family.WheelRange));
     if (escapes == 0 && adjEnemies >= 2)
         risk += 0.55;
-    local allyDist = this.minAllyDist(_actor, landing, false);
+    local allyDist = this.memo(_actor, "ally:" + landing.ID, @() AI.minAllyDist(_actor, landing, false));
     if (allyDist >= 5 && adjEnemies >= 2)
         risk += 0.45 + (allyDist - 4) * 0.15;
 
+    // Lone dives: free enemies around the landing minus allies there or riders able to follow up this round.
+    risk += 0.22 * this.memo(_actor, "alone:" + landing.ID, @() AI.countUnsupported(_behavior, _actor, _role, landing));
+    // Combined arms: while our infantry line has not made contact, do not outrun it.
+    risk += this.Tactics.LineGap * this.memo(_actor, "line:" + landing.ID, @() AI.getLineGap(_actor, landing));
+
     // Step cost & fatigue drain penalty (plus preserve follow-up attack AP when charging directly).
     risk += _stepAP * 0.08 + _stepFat * 0.008;
-    if (_stepAP == 0)
+    // AP and fatigue left at the landing tile buy a full follow-up swing: worth a second weapon hit.
+    local weapon2 = M.getMainhandMelee(_actor);
+    local chCost2 = M.chargeCost(state, weapon2 != null && weapon2.isItemType(::Const.Items.ItemType.TwoHanded));
+    // Fatigue spent here is swings not swung later once the rider runs tired.
+    if (chCost2 != null)
+        risk += this.getFatiguePrice(_actor, chCost2.Fatigue + _stepFat);
+    if (chCost2 != null && attackSkill != null && !outcome.RamKills)
     {
-        local weapon2 = M.getMainhandMelee(_actor);
-        local chCost2 = M.chargeCost(state, weapon2 != null && weapon2.isItemType(::Const.Items.ItemType.TwoHanded));
-        if (chCost2 != null && attackSkill != null && (_actor.getActionPoints() - chCost2.AP) >= attackSkill.getActionPointCost())
-            value += 0.25; // Direct charge leaves AP for a post-charge follow-up swing!
+        local apLeft = _actor.getActionPoints() - _stepAP - chCost2.AP, fatLeft = _actor.getFatigueMax() - _actor.getFatigue() - _stepFat - chCost2.Fatigue;
+        if (apLeft >= attackSkill.getActionPointCost() && fatLeft >= attackSkill.getFatigueCost())
+            value += 0.20 + outcome.WeaponExpectedDmg * 0.012;
     }
     local hpPct = _actor.getHitpointsPct();
     if (hpPct < 0.45)
@@ -1244,7 +1252,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
             // Priority 1 (Highest): Mentor faces direct threat -> peel/eliminate threats beside Mentor!
             if (tThreat >= 3)
             {
-                escortBonus += outcome.LethalChance >= 0.55 ? 2.60 : 1.90;
+                escortBonus += outcome.LethalChance >= 0.45 ? 2.60 : 1.90;
                 res.Priority = "mentor_emergency";
                 risk *= 0.45; // Accept combat risk to save Mentor
             }
@@ -1307,7 +1315,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     // Compare against ordinary standing attack baseline (Section 10.3 #2): never force charge when standing strike is clearly superior.
     if (_baseline != null && _baseline.Score > 0.0 && res.Priority == "normal")
     {
-        if (_baseline.LethalTarget != null && !outcome.RamKills && outcome.LethalChance < 0.70)
+        if (_baseline.LethalTarget != null && outcome.LethalChance < _baseline.HitChance * 0.01)
             finalScore *= 0.78;
         if (finalScore <= _baseline.Score * 0.98)
         {
@@ -1381,7 +1389,7 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
             local d = origin.getDistanceTo(ft);
             if (d < 2 || d > range + 1)
                 continue;
-            local plans = M.planCharge(_actor, ft, origin);
+            local plans = this.planBestPerLanding(_actor, ft, origin);
             foreach (plan in plans)
             {
                 ++_diag.CandidatesCount;
@@ -1512,11 +1520,30 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
             }
         }
 
+        // Only 16 start tiles get a full plan search: take the longest runs at the best targets first, not BFS order.
+        if (startTiles.len() > 16)
+        {
+            local ranked = [];
+            foreach (tile in startTiles)
+            {
+                local rank = 0.0;
+                foreach (foe in _enemies)
+                {
+                    local df = tile.getDistanceTo(foe.getTile());
+                    if (df >= 3 && df <= range + 1)
+                        rank = ::Math.maxf(rank, (df - 1.0) / range + this.getTargetWeight(_behavior, _actor, foe) - M.countHostilesAround(_actor, tile) * 0.1);
+                }
+                ranked.push({ Tile = tile, Rank = rank - origin.getDistanceTo(tile) * 0.08 });
+            }
+            ranked.sort(@(_a, _b) _b.Rank <=> _a.Rank);
+            startTiles = ranked.map(@(_entry) _entry.Tile);
+        }
+
         if (startTiles.len() > 0)
         {
             local nav = ::Tactical.getNavigator();
             local settings = this.buildNavSettings(_actor);
-            local evaluatedStarts = 0;
+            local evaluatedStarts = 0, vision = _actor.getCurrentProperties().getVision();
             foreach (stTile in startTiles)
             {
                 if (evaluatedStarts >= 16)
@@ -1544,7 +1571,10 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
                     local df = stTile.getDistanceTo(ft);
                     if (df < 2 || df > range + 1)
                         continue;
-                    local plans = M.planCharge(_actor, ft, stTile);
+                    // The use phase needs sight of the target from the start tile, or the step is wasted.
+                    if (!stTile.hasLineOfSightTo(ft, vision))
+                        continue;
+                    local plans = this.planBestPerLanding(_actor, ft, stTile);
                     foreach (plan in plans)
                     {
                         ++_diag.CandidatesCount;
@@ -1607,11 +1637,7 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
     }
 
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
-    local resolve = _actor.getCurrentProperties().getBravery();
-    local passSoul = ::Math.min(15, M.floor(resolve * 0.10));
-    local burstSoul = M.hasPerk(_actor, "Hooves") ? ::Math.min(30, M.floor(resolve * 0.20)) : ::Math.min(25, M.floor(resolve * 0.15));
     local chargeAtk = M.getChargeAttack(_actor);
-    local wheelBonus = M.hasWheelBonus(_role.State) ? 10 : 0;
     local best = null;
 
     foreach (foe in _enemies)
@@ -1656,15 +1682,15 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
                 continue;
 
             local passed = ("PassedEnemies" in plan && plan.PassedEnemies != null) ? plan.PassedEnemies.len() : 0;
-            local passDmg = ("PassDamage" in plan) ? plan.PassDamage : passSoul;
-            local soulImpact = ("SoulImpact" in plan) ? plan.SoulImpact : burstSoul;
+            local passDmg = ("PassDamage" in plan) ? plan.PassDamage : 0;
+            local soulImpact = ("SoulImpact" in plan) ? plan.SoulImpact : 0;
             local weaponBonus = ("WeaponBonus" in plan) ? plan.WeaponBonus : 0;
             local pincer = ("Pincer" in plan) ? plan.Pincer : false;
             local startled = ("Startled" in plan) ? plan.Startled : false;
             local hazard = ("Hazard" in plan) ? plan.Hazard : 0;
             local brace = ("Brace" in plan) ? plan.Brace : false;
 
-            local hitChance = ::Math.max(5, ::Math.min(95, baseHit + (pincer ? 5 : 0) + wheelBonus));
+            local hitChance = ::Math.max(5, ::Math.min(95, baseHit + (pincer ? 5 : 0)));
             local hitProb = hitChance * 0.01;
             // Brace can negate WeaponBonus on arrival (MC.arriveSpectralCharge); discount expected weapon bonus under brace.
             local effWeaponBonus = brace ? (weaponBonus * 0.40) : weaponBonus;
@@ -1772,16 +1798,8 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
     if (props.IsRooted || props.IsStunned)
         return null;
 
-    // Determine motivation for wheeling out (both ranged and melee, Section 6.4).
-    local cdLeft = state.Family.Charge != null ? M.chargeCooldownLeft(state) : 99;
-    local pullRule = M.pullRule(state);
-    local lowMountDur = state.Record.Dur * 100 < (pullRule.Threshold + 10) * state.Record.DurMax;
-    local bog = M.bog(state.Family.Reach, adjEnemies, state.Mount.BogTolerance, M.hasPerk(_actor, "Combat"));
-    local isMeleeBogged = !_role.IsRanged && bog.Level >= 1;
-    local wantsChargeCycle = !_role.IsRanged && state.Family.Charge != null && cdLeft <= 1 && adjEnemies >= 1;
     local isRangedEngaged = _role.IsRanged && adjEnemies >= 1;
-
-    if (!isRangedEngaged && !isMeleeBogged && !wantsChargeCycle && !(lowMountDur && adjEnemies >= 1))
+    if (adjEnemies == 0)
         return null;
 
     // Lich King must not wheel away if Mentor is adjacent to the same threat and wheeling exposes Mentor!
@@ -1818,51 +1836,43 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
         }
     }
 
+    local destinations = [];
     foreach (tid, dest in candTiles)
     {
         if (dest.hasZoneOfControlOtherThan(allies) || this.hasNegativeTile(_behavior, dest, _actor))
             continue;
         if (!this.isTileVisibleForAI(_actor, dest) || !skill.isUsableOn(dest))
             continue;
+        if (_role.IsLichKing && _masterCtx.HasMentor && dest.getDistanceTo(_masterCtx.MentorTile) >= 6)
+            continue;
         ++_diag.CandidatesCount;
         local key = "wheel_about:" + M.WheelID + ":" + dest.ID;
         if (_failedKeys != null && (key in _failedKeys))
             continue;
 
-        local val = 0.0;
-        if (isRangedEngaged)
-        {
-            val = 1.65 + adjEnemies * 0.45;
-            // Bonus if wheeling reaches >= 2 net displacement from StartTile for Running Shot!
-            if (M.hasPerk(_actor, "Archery") && state.Turn.StartTile != null
-                && state.Turn.StartTile.getDistanceTo(dest) >= 2 && apAfter >= 4)
-                val += 0.55;
-        }
-        else
-        {
-            if (bog.Level >= 2)
-                val += 1.55; // Escape severe bogging (-10 MDef, 0 reach)
-            else if (bog.Level == 1)
-                val += 0.95;
-            if (lowMountDur)
-                val += 0.75;
-            if (wantsChargeCycle)
-            {
-                // Check if dest sets up a clean 2..chargeRange lane to an enemy for next round's boosted charge!
-                local hasNextLane = false;
-                local cRange = M.chargeRange(state);
-                foreach (foe in _enemies)
-                {
-                    local df = dest.getDistanceTo(foe.getTile());
-                    if (df >= 2 && df <= cRange + 1)
-                    {
-                        hasNextLane = true;
-                        break;
-                    }
-                }
-                val += hasNextLane ? (cdLeft == 0 ? 0.55 : 0.75) : 0.15;
-            }
-        }
+        destinations.push(dest);
+    }
+
+    // Melee riders: attack first when AP allows both, then disengage only if it sets up a charge or relieves a bad fight.
+    if (!isRangedEngaged)
+    {
+        local pick = destinations.len() == 0 ? null : this.scoreMeleeWheel(_behavior, _actor, _role, _baseline, skill, destinations);
+        if (pick == null)
+            return null;
+        return {
+            Mode = "wheel_about", Key = "wheel_about:" + M.WheelID + ":" + pick.Tile.ID, Skill = skill, SkillID = M.WheelID, Target = null, TargetID = -1,
+            TargetTile = pick.Tile, StepTile = null, LandingTile = pick.Tile, Plan = null, Score = scoreBase * pick.Value, Priority = "normal", PaidAP = skill.getActionPointCost()
+        };
+    }
+
+    foreach (dest in destinations)
+    {
+        local key = "wheel_about:" + M.WheelID + ":" + dest.ID;
+        local val = 1.65 + adjEnemies * 0.45;
+        // Bonus if wheeling reaches >= 2 net displacement from StartTile for Running Shot!
+        if (M.hasPerk(_actor, "Archery") && state.Turn.StartTile != null
+            && state.Turn.StartTile.getDistanceTo(dest) >= 2 && apAfter >= 4)
+            val += 0.55;
 
         // Prefer safer elevation and allied proximity; avoid stepping near spearwalls or fire (spiders!).
         val += (dest.Level - origin.Level) * 0.15;
@@ -1878,9 +1888,6 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
         }
 
         local sc = scoreBase * val;
-        // Don't wheel away when standing melee attack can cleanly kill a dangerous adjacent enemy (unless critically hurt).
-        if (!isRangedEngaged && _baseline != null && _baseline.LethalTarget != null && !lowMountDur && bog.Level <= 1)
-            sc *= 0.65;
         if (sc > 0.0 && (_baseline == null || sc > _baseline.Score * 0.92))
         {
             if (best == null || sc > best.Score)
@@ -2011,7 +2018,7 @@ AI.findBestMountDevourOption <- function( _behavior, _actor, _role, _masterCtx, 
         if (origin.hasNextTile(d))
             tiles.push(origin.getNextTile(d));
 
-    local healAmount = 15 + state.Mount.Tier * 5;
+    local healAmount = skill.getHealAmount();
     local effectiveHeal = ::Math.min(durMissing, healAmount);
     local pullRule = M.pullRule(state);
     local belowPull = state.Record.Dur * 100 < pullRule.Threshold * state.Record.DurMax;
@@ -2246,30 +2253,21 @@ AI.findBestSlayMountOption <- function( _behavior, _actor, _role, _masterCtx, _b
             continue;
         }
 
-        local tv = this.querySafeTargetValue(_behavior, _actor, foe, skill);
-        local val = ::Math.maxf(0.60, tv) * (0.75 + slayHit * 0.005);
-
-        if (wouldDismount)
-            val += 1.25; // Dismounting clears remaining AP, applies Daze, and strips mounted bonuses!
-        else if (pushesBelowPull)
-            val += 0.65;
-        else
-            val += slaySplit.DurabilityLoss * 0.025;
-
-        // Extra value against thick saddle armor (Slay Mount guarantees >= 50% saddle penetration!).
-        if (fState.Record.ArmorVal >= 30)
-            val += 0.35;
-        // High-tier / charge-ready / dangerous riders are prime dismount targets.
-        if (fState.Mount.Tier >= 3 || (fState.Family.Charge != null && M.chargeCooldownLeft(fState) == 0))
-            val += 0.40;
-        if (foe.getHitpoints() >= 110)
-            val += 0.25; // Harder to kill rider directly -> dismounting pays off more
+        // Slay Mount halves the rider's hitpoint damage, so weigh it against a plain swing in expected damage:
+        // rider damage it still deals, plus what throwing him off is worth (partial progress is worth far less than finishing).
+        local worth = this.getDismountWorth(foe), dealt = slaySplit.RiderHP + slaySplit.RiderWear * 0.35;
+        dealt += wouldDismount ? worth : worth * 0.55 * slaySplit.DurabilityLoss / ::Math.max(1, curDur);
+        if (pushesBelowPull && this.hasPullerNear(_actor, foe))
+            dealt += worth * 0.35; // an ally with hook / repel / kick can finish the dismount
+        local swing = _baseline != null ? _baseline.BestSkill : null;
+        local val = ::Math.maxf(0.4, this.querySafeTargetValue(_behavior, _actor, foe, swing != null ? swing : skill));
+        val *= dealt * slayHit * 0.01 / ::Math.maxf(5.0, this.getExpectedHurt(_actor, foe));
 
         // Lich King / escort priority when walking against enemy cavalry threatening Mentor!
         local prio = "normal";
         if (_masterCtx.HasMentor && (foe.getID() in _masterCtx.DirectThreatIDs))
         {
-            val += _role.IsLichKing ? 1.55 : 0.80;
+            val += (_role.IsLichKing ? 1.55 : 0.80) * (wouldDismount ? 1.0 : 0.3);
             prio = _role.IsLichKing ? "mentor_intercept" : "normal";
         }
 
@@ -2643,6 +2641,18 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
     if (enemies.len() == 0 && !role.IsMounted)
         return null;
 
+    this.openCache(_behavior, actor, enemies);
+    local ret = null, error = null;
+    try { ret = this.chooseOption(_behavior, actor, role, enemies, _failedKeys); }
+    catch (e) { error = e; }
+    this.closeCache();
+    if (error != null)
+        throw error;
+    return ret;
+};
+
+AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
+{
     local diag = {
         Round = ::Time.getRound(),
         ActorID = actor.getID(),
@@ -2657,7 +2667,8 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
         BaselineScore = 0.0,
         CandidatesCount = 0,
         RejectedReasons = [],
-        PaidAP = 0
+        PaidAP = 0,
+        Hold = false
     };
 
     local masterCtx = this.getMasterContext(actor, role, enemies);
@@ -2673,17 +2684,23 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
 
     if (role.IsMounted)
     {
-        consider(this.findBestChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        local charge = this.findBestChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag);
+        consider(charge);
         consider(this.findBestSpectralChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestWheelAboutOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountDevourOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountWebOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        local policy = this.planRiderTurn(_behavior, actor, role, masterCtx, best, _failedKeys, diag);
+        consider(policy.Option);
+        diag.Hold = policy.Hold;
     }
     else if (role.IsWalker && !role.IsCavalry)
     {
         consider(this.findBestSlayMountOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        consider(this.findBestUnhorseOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        consider(this.findBestSpearwallOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
     }
 
@@ -2780,30 +2797,31 @@ mod.hook("scripts/ai/tactical/agent", function(q)
         return __original();
     };
 
-    // Preserve emergency Mentor-peel/intercept priority against pre-contact formation locks.
+    // Final arbitration: emergency Mentor-peel survives formation locks, riders follow the turn plan instead of a weighted lottery.
     q.sortBehaviors = @(__original) function()
     {
-        local bid = ::Const.AI.Behavior.ID[AI.BehaviorIDKey];
-        local beh = this.getBehavior(bid);
-        local savedEmergency = 0.0;
-        if (beh != null && beh.getScore() > 0.0)
-        {
-            try
-            {
-                if (beh.m.Priority == "mentor_emergency" || beh.m.Priority == "mentor_intercept")
-                    savedEmergency = beh.m.Score;
-            }
-            catch (e) {}
-        }
+        local behavior = this.getBehavior(::Const.AI.Behavior.ID[AI.BehaviorIDKey]);
+        if (behavior == null)
+            return __original();
+        local saved = {
+            Score = behavior.m.Score * 1.0, Mode = behavior.m.Mode, Priority = behavior.m.Priority, Landing = behavior.m.LandingTile,
+            Hold = behavior.m.Hold, Round = behavior.m.HoldRound
+        };
         local ret = __original();
-        if (savedEmergency > 0.0 && beh != null && beh.m.Score <= 0.0)
-        {
-            beh.m.Score = savedEmergency;
-            this.m.Behaviors.sort(@(_a, _b) _b.getScore() <=> _a.getScore());
-        }
+        local changed = false;
+        try { changed = AI.resolvePick(this, behavior, saved); }
+        catch (e) { ::logError("[亡灵主宰·骑兵AI] 行为仲裁失败：" + e); }
+        // pickBehavior() reads SortedBehaviors; Behaviors keeps the evaluation order and must never be re-sorted by score.
+        if (changed)
+            this.m.SortedBehaviors.sort(@(_a, _b) _b.getScore() <=> _a.getScore());
         return ret;
     };
 });
+
+AI.getWalkerAttack <- function( _actor, _skill )
+{
+    return _skill != null ? _skill : _actor.getSkills().getAttackOfOpportunity();
+};
 
 // Unified target value adjustments & hard blocks (Slay Mount for riders, Net immunity for spectral/ghost riders).
 mod.hook("scripts/ai/tactical/behavior", function(q)
@@ -2845,9 +2863,11 @@ mod.hook("scripts/ai/tactical/behavior", function(q)
         }
 
         // Anti-cavalry weighting for walkers with spears / polearms / 2-tile 2H weapons (Section 3.7 & 6.4).
-        if (_skill != null && _skill.isAttack() && M.isWalker(actor) && M.isCavalry(target))
+        // Movement behaviors (ai_engage_melee) ask without a skill: judge them by the basic weapon attack so spearmen walk at the riders.
+        local attack = AI.getWalkerAttack(actor, _skill);
+        if (attack != null && attack.isAttack() && M.isWalker(actor) && M.isCavalry(target))
         {
-            local atk = M.describeAttack(_skill, actor);
+            local atk = M.describeAttack(attack, actor);
             if (atk.Melee)
             {
                 local mult = M.antiCavalryMult(atk.Spear || atk.Polearm, true, atk.Piercing, atk.Long);
@@ -3007,7 +3027,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_attack_throw_net", function(q)
     };
 });
 
-// Respect Charge Lock in ai_engage_melee, ai_engage_ranged, and ai_disengage (all generator-safe evaluate hooks).
+// Movement guards for mounted actors (generator-safe evaluate hooks).
 mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
 {
     q.evaluate = @(__original) function( _entity )
@@ -3074,13 +3094,5 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_ranged", function(q)
             }
         }
         return done;
-    };
-});
-
-mod.hook("scripts/ai/tactical/behaviors/ai_disengage", function(q)
-{
-    q.evaluate = @(__original) function( _entity )
-    {
-        return __original(_entity);
     };
 });

@@ -19,7 +19,9 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         WaitTicks = 0,
         TurnActions = 0,
         FailedRound = -1,
-        FailedKeys = null
+        FailedKeys = null,
+        Hold = false,           // 本回合不让原版接敌行为把骑手走进控制区
+        HoldRound = -1
     },
 
     function create()
@@ -52,6 +54,7 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
     function onTurnStarted()
     {
         this.resetPlan();
+        this.m.Hold = false;
         this.m.TurnActions = 0;
         this.m.FailedRound = ::Time.getRound();
         this.m.FailedKeys = {};
@@ -83,6 +86,7 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
     function onEvaluate( _entity )
     {
         this.resetPlan();
+        this.m.Hold = false;
         local M = ::PaleSovereign.Mounts;
         local AI = M.AI;
         if (!AI.isEntityValid(_entity))
@@ -98,6 +102,12 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         local plan = AI.evaluateActor(this, _entity, this.m.FailedKeys);
+        local id = _entity.getID();
+        if (id in AI.LastDecisions && AI.LastDecisions[id].Round == ::Time.getRound())
+        {
+            this.m.Hold = AI.LastDecisions[id].Hold;
+            this.m.HoldRound = ::Time.getRound();
+        }
         if (plan == null || plan.Score <= 0.0)
             return ::Const.AI.Behavior.Score.Zero;
 
@@ -193,6 +203,9 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
             }
+            // 选定的落点没了就重新评估，不拿一个没算过风险的落点凑数
+            if (chosen == null && this.m.LandingTile != null)
+                return false;
             if (chosen == null)
                 chosen = plans[0];
             if (chosen == null || chosen.Landing == null)
@@ -253,6 +266,8 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
                     }
                 }
             }
+            if (chosen == null && this.m.LandingTile != null)
+                return false;
             if (chosen == null)
                 chosen = plans[0];
             if (chosen == null || !("Landing" in chosen) || chosen.Landing == null)
@@ -323,6 +338,25 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
+        if (mode == "spearwall")
+        {
+            if (!M.isWalker(_entity) || _entity.isDisarmed() || _entity.getTile().ID != tile.ID || _entity.getSkills().hasSkill("effects.spearwall"))
+                return false;
+            this.m.Skill = skill;
+            return true;
+        }
+
+        if (mode == "unhorse")
+        {
+            if (!M.isWalker(_entity) || !tile.IsOccupiedByActor)
+                return false;
+            local tgt = AI.unwrap(tile.getEntity());
+            if (!AI.isEntityValid(tgt) || tgt.getID() != this.m.TargetID || tgt.isAlliedWith(_entity) || !M.hasPhysicalMount(tgt) || !skill.isUsableOn(tile))
+                return false;
+            this.m.Skill = skill;
+            return true;
+        }
+
         if (mode == "slay_mount")
         {
             // Hard double-check: never allow mounted/cavalry units to execute Slay Mount!
@@ -368,6 +402,16 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
 
         if (!AI.isEntityValid(_entity) || this.m.Mode == null)
             return this.abortAndFinish();
+
+        // 等待：让出先手，本轮末尾再回来判断
+        if (this.m.Mode == "wait")
+        {
+            this.markFailed(this.m.Key);
+            this.resetPlan();
+            if (!_entity.isWaitActionSpent() && ::Tactical.TurnSequenceBar.canEntityWait(_entity))
+                ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
+            return true;
+        }
 
         local nav = ::Tactical.getNavigator();
 

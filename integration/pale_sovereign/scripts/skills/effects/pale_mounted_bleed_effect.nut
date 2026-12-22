@@ -23,6 +23,12 @@ this.pale_mounted_bleed_effect <- ::inherit("scripts/skills/skill", {
         this.m.IsSerialized = false;
     }
 
+    // 原版反击 AI 会对身上每个持续伤害效果调用它，缺了会卡死战斗
+    function getDamage()
+    {
+        return this.m.Damage;
+    }
+
     function getTooltip()
     {
         local ret = this.skill.getTooltip();

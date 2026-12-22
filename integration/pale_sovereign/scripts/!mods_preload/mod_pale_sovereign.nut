@@ -71,6 +71,7 @@
         "mounts_raise",
         "mounts_enemies",
         "mounts_ai",
+        "mounts_ai_tactics",
         "mounts_ui",
         "mounts_visuals"
     ])

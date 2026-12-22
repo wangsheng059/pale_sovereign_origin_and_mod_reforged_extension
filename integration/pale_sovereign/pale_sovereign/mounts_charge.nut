@@ -113,12 +113,16 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
     local family = state.Family, charge = family.Charge, range = this.chargeRange(state), allies = _actor.getAlliedFactions();
     local zonesAllowed = charge.IgnoreZoneOfControl ? 99 : charge.PassZones + state.Mount.PassZones + (this.hasPerk(_actor, "Hooves") ? 1 : 0);
     local walkers = this.getPincerWalkers(_actor, target), brace = this.canBrace(target, _actor);
-    if (origin.getDistanceTo(_targetTile) > range + 1)
+    // 冲锋路线从不回头，起点到目标的距离只可能是 length 或 length + 1，其余长度与方向不必试走
+    local distance = origin.getDistanceTo(_targetTile);
+    if (distance > range + 1)
         return plans;
 
     for (local dir = 0; dir < 6; ++dir)
-        for (local length = 2; length <= range; ++length)
+        for (local length = ::Math.max(2, distance - 1); length <= ::Math.min(range, distance); ++length)
         {
+            if (!origin.hasNextTile(dir) || origin.getNextTile(dir).getDistanceTo(_targetTile) > length)
+                continue;
             local turns = [[-1, dir]];
             if (charge.Turn != "none")
                 for (local at = charge.Turn == "last" ? length - 1 : 1; at < length; ++at)

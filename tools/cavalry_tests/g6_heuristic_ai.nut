@@ -17,6 +17,121 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local T = ::CavTest;
     local M = ::PaleSovereign.Mounts;
 
+    // Turn-level tactics (mounts_ai_tactics.nut): staging, no walk-back after Wheel About, unhorse, spearwall vs chargers,
+    // decisive arbitration, and the bleed effect's getDamage() that vanilla ai_defend_riposte calls.
+    local function checkRiderTactics( _arena, c )
+    {
+        local AI = M.AI, X = _arena.X, Y = _arena.Y, footman = "scripts/entity/tactical/humans/noble_footman";
+        local prepare = function( _unit )
+        {
+            _unit.setActionPoints(9);
+            _unit.setFatigue(0);
+            _unit.getSkills().update();
+            local agent = _unit.getAIAgent();
+            AI.ensureAgentBehavior(agent, true);
+            try { agent.onTurnStarted(); } catch (e) {}
+            return agent.getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+        };
+        local rider = T.spawnUnit(footman, ::Const.Faction.Enemy, X, Y + 3);
+        local foe = T.spawnUnit(footman, ::Const.Faction.Player, X + 8, Y + 3);
+        T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+        T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+        rider.getBaseProperties().Stamina = 160;
+        M.attach(rider, M.newRecord("knight_warhorse"));
+        local beh = prepare(rider);
+        T.ensureVisible(rider, foe.getTile());
+
+        // Out of charge reach: hold for the charge instead of walking into contact.
+        local far = AI.evaluateActor(beh, rider, {});
+        c.ok(AI.LastDecisions[rider.getID()].Hold, "charge-ready rider holds instead of walking into contact");
+        c.ok(far == null || far.Mode == "wait" || far.Mode == "move_only", "out of reach -> wait or stage, got " + (far == null ? "null" : far.Mode));
+
+        // In reach: charge now, or wait first while enemies still have to move.
+        // (The arena terrain is random: take the first spot with a real charge lane.)
+        foreach (spot in [[4, 3], [3, 3], [4, 4], [4, 2], [3, 4], [3, 2], [4, 5], [4, 1]])
+        {
+            T.placeAt(foe, X + spot[0], Y + spot[1]);
+            if (M.planCharge(rider, foe.getTile()).len() > 0)
+                break;
+        }
+        T.ensureVisible(rider, foe.getTile());
+        local near = AI.evaluateActor(beh, rider, {});
+        c.ok(near != null && (near.Mode == "charge" || near.Mode == "move_charge" || near.Mode == "wait"), "in reach -> charge (or wait for it), got " + (near == null ? "null" : near.Mode));
+
+        // Wheeled this turn: Hold forbids walking back.
+        M.getState(rider).Turn.Wheeled = true;
+        AI.evaluateActor(beh, rider, {});
+        c.ok(AI.LastDecisions[rider.getID()].Hold, "rider that wheeled out never walks back in the same turn");
+        M.getState(rider).Turn.Wheeled = false;
+
+        // Lethality is a probability: on-hit damage vs hitpoints, then multiplied by hit chance once.
+        local plans = M.planCharge(rider, foe.getTile());
+        c.ok(plans.len() > 0, "charge plan available at 4 tiles");
+        if (plans.len() > 0)
+        {
+            local out = AI.estimateChargeOutcome(rider, M.getState(rider), plans[0]);
+            c.ok(out.LethalChance >= 0.0 && out.LethalChance <= out.WeaponHitProb + 0.001, "LethalChance never exceeds hit chance");
+            foe.setHitpoints(1);
+            c.approx(AI.estimateChargeOutcome(rider, M.getState(rider), plans[0]).LethalChance, 1.0, 0.001, "guaranteed ram kill -> LethalChance 1.0");
+        }
+
+        // Unhorse: a walker with a grab skill throws off a rider below the pull threshold, and ignores a healthy mount.
+        local hooker = T.spawnUnit(footman, ::Const.Faction.Player, X + 2, Y + 3);
+        T.equipLoadout(hooker, "scripts/items/weapons/hooked_blade", null, "scripts/items/armor/mail_hauberk", null);
+        T.placeAt(foe, X + 8, Y + 5);
+        T.ensureVisible(hooker, rider.getTile());
+        local agent = ::new("scripts/ai/tactical/agents/military_melee_agent");
+        AI.ensureAgentBehavior(agent, false);
+        agent.finalizeBehaviors();
+        agent.setActor(hooker);
+        hooker.setAIAgent(agent);
+        local walkerBeh = prepare(hooker), role = AI.getRoleProfile(hooker), diag = { CandidatesCount = 0, RejectedReasons = [] };
+        local record = M.getState(rider).Record, context = AI.getMasterContext(hooker, role, [rider]);
+        c.ok(AI.findBestUnhorseOption(walkerBeh, hooker, role, context, null, [rider], {}, diag) == null, "healthy mount -> no unhorse attempt");
+        record.Dur = 5;
+        local unhorse = AI.findBestUnhorseOption(walkerBeh, hooker, role, context, null, [rider], {}, diag);
+        c.ok(unhorse != null && unhorse.Mode == "unhorse" && unhorse.TargetID == rider.getID(), "mount below pull threshold -> unhorse");
+        record.Dur = record.DurMax;
+
+        // Spearwall: a spearman braces when a ready charger can reach him, and not when it is on cooldown.
+        T.equipLoadout(hooker, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_hauberk", null);
+        T.placeAt(hooker, X + 4, Y + 3);
+        prepare(hooker);
+        AI.openCache(walkerBeh, hooker, [rider]);
+        local wall = AI.findBestSpearwallOption(walkerBeh, hooker, AI.getRoleProfile(hooker), context, null, [rider], {}, diag);
+        M.getState(rider).ChargeRound = ::Time.getRound();
+        local noWall = AI.findBestSpearwallOption(walkerBeh, hooker, AI.getRoleProfile(hooker), context, null, [rider], {}, diag);
+        AI.closeCache();
+        c.ok(wall != null && wall.Mode == "spearwall", "ready charger in reach -> spearwall");
+        c.ok(noWall == null, "charger on cooldown -> no spearwall");
+
+        // Autopilot: Plan B has no mount model, so mounted brothers are never sent to it.
+        if ("BGP" in ::getroottable() && "Autopilot" in ::BGP && "Frontline" in ::BGP.Autopilot && "shouldQueryPlanB" in ::BGP.Autopilot.Frontline)
+        {
+            local front = ::BGP.Autopilot.Frontline, online = front.Rollout.ServerOnline;
+            M.attach(foe, M.newRecord("warhorse"));
+            front.Rollout.ServerOnline = true;
+            local query = "error";
+            try { query = front.shouldQueryPlanB(foe, foe.getAIAgent()); } catch (e) {}
+            front.Rollout.ServerOnline = online;
+            c.ok(query == null, "mounted brother never queries Plan B");
+        }
+
+        // Every damage-over-time effect must expose getDamage(): vanilla ai_defend_riposte calls it and hangs the battle otherwise.
+        hooker.getSkills().add(::new("scripts/skills/effects/pale_mounted_bleed_effect"));
+        local dots = 0;
+        foreach (skill in hooker.getSkills().m.Skills)
+            if (skill.isType(::Const.SkillType.DamageOverTime))
+            {
+                ++dots;
+                c.ok(skill.getDamage() > 0, skill.getID() + " exposes getDamage()");
+            }
+        c.ok(dots > 0, "bleed effect attached");
+        T.despawnUnit(rider);
+        T.despawnUnit(foe);
+        T.despawnUnit(hooker);
+    };
+
     // #10: AI target selection, charge vs abort (spearwall/brace/bogged), move-then-charge, light AP refund,
     //      walker Slay Mount vs mounted NEVER Slay Mount, failed-key anti-loop, charge lock compliance.
     local function test_10_ai_charge_scoring_and_safety( _arena, _next )
@@ -94,8 +209,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             try { agent.onTurnStarted(); } catch (eTS2) {}
             local roleW = AI.getRoleProfile(cav);
             c.eq(roleW.IsWalker, true, "detached actor role is walker");
-            local slayOpt = AI.findBestSlayMountOption(beh, cav, roleW, AI.getMasterContext(cav, roleW, [enemyCav]), AI.estimateNormalBaseline(beh, cav, roleW, [enemyCav]), [enemyCav], {}, { CandidatesCount = 0, RejectedReasons = [] });
-            c.ok(slayOpt != null && slayOpt.Mode == "slay_mount" && slayOpt.TargetID == enemyCav.getID(), "walking billhook evaluates slay_mount vs mounted enemy");
+            // Slay Mount competes with a plain swing in expected damage: it must win when one hit breaks the mount.
+            // (Full plate at 25% to hit leaves almost nothing to pass on to the mount, so use a mail rider and a steady hand.)
+            T.equipLoadout(enemyCav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_shirt", null);
+            cav.getBaseProperties().MeleeSkill = 110;
+            cav.getSkills().update();
+            local slayAt = function( _dur )
+            {
+                M.getState(enemyCav).Record.Dur = _dur;
+                local plain = AI.estimateNormalBaseline(beh, cav, roleW, [enemyCav]), why = { CandidatesCount = 0, RejectedReasons = [] };
+                local opt = AI.findBestSlayMountOption(beh, cav, roleW, AI.getMasterContext(cav, roleW, [enemyCav]), plain, [enemyCav], {}, why);
+                ::logInfo("[CAV_TEST][INFO] slay dur=" + _dur + " score=" + (opt == null ? "null" : opt.Score) + " base=" + plain.Score + " candidates=" + why.CandidatesCount + " rejected=" + why.RejectedReasons.len());
+                return opt;
+            };
+            local slayOpt = slayAt(4);
+            c.ok(slayOpt != null && slayOpt.Mode == "slay_mount" && slayOpt.TargetID == enemyCav.getID(), "walking billhook picks slay_mount when one hit breaks the mount");
 
             // 4. Spectral / root-immune target returns 0.0 target value for net & web!
             local specTgt = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 7, _arena.Y + 3);
@@ -128,6 +256,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(softTgt);
             T.despawnUnit(enemyCav);
             T.despawnUnit(specTgt);
+            checkRiderTactics(_arena, c);
         });
         _next();
     };
