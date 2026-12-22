@@ -452,7 +452,7 @@ M.restoreFraction <- function( _hitInfo )
     if (_hitInfo.MV_ArmorRemaining > 0 || direct >= 1.0)
         return;
     local damage = _hitInfo.DamageRegular * direct + ::Math.maxf(0.0, _hitInfo.DamageRegular * (1.0 - direct) - _hitInfo.DamageInflictedArmor);
-    _hitInfo.DamageInflictedHitpoints = ::Math.max(_hitInfo.DamageInflictedHitpoints, this.round(damage * _hitInfo.BodyDamageMult));
+    _hitInfo.DamageInflictedHitpoints = ::Math.max(_hitInfo.DamageInflictedHitpoints, this.floor(damage * _hitInfo.BodyDamageMult));
 };
 
 // 在模块化原版的生命伤害函数返回后改写。骑手份额写回 DamageInflictedHitpoints，

@@ -228,10 +228,10 @@ M.registerArmor("bone_barding", {
 });
 
 // ───────────────────────── 纯数值计算（可离线对账）─────────────────────────
-// 正数四舍五入，恰好半点向上；0.0001 抵消 32 位浮点误差（如 0.35 × 10）。
-M.round <- function( _value )
+// 骑兵系统默认向下取整；0.001 抵消 32 位浮点误差（如 0.35 × 40 算成 13.99999）。
+M.floor <- function( _value )
 {
-    return ::Math.floor(_value + 0.5001);
+    return ::Math.floor(_value + 0.001);
 };
 
 // 坐骑承伤比例（%）。普通幽魂减半，缚灵骑士封顶 30。
@@ -255,26 +255,26 @@ M.split <- function( _in )
     if (_in.HP <= 0 && _in.Wear <= 0)
         return out;
 
-    out.Share = ::Math.min(_in.Durability, this.round(_in.HP * _in.Share * 0.01));
+    out.Share = ::Math.min(_in.Durability, this.floor(_in.HP * _in.Share * 0.01));
     out.RiderHP = _in.HP - out.Share;
     if (_in.Kind == "slay")
-        out.RiderHP = this.round(out.RiderHP * 0.5);
+        out.RiderHP = this.floor(out.RiderHP * 0.5);
 
     if (_in.Saddle > 0 && _in.Wear > 0)
     {
         local armorShare = _in.Share < this.ArmorShareCap ? _in.Share : this.ArmorShareCap;
-        out.SaddleShare = ::Math.min(_in.Saddle, this.round(_in.Wear * armorShare * 0.01));
+        out.SaddleShare = ::Math.min(_in.Saddle, this.floor(_in.Wear * armorShare * 0.01));
         out.RiderWear = _in.Wear - out.SaddleShare;
     }
 
     local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "brace" ? this.BraceMult : 1.0);
-    out.MountDamage = this.round(out.Share * mult * lossMult);
+    out.MountDamage = this.floor(out.Share * mult * lossMult);
 
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
     if (_in.Kind == "slay")
         direct = ::Math.maxf(this.SlayDirectMin, direct);
     if (out.MountDamage > 0 && direct > 0.0)
-        out.Pierce = ::Math.min(out.MountDamage, ::Math.max(1, this.round(out.MountDamage * direct)));
+        out.Pierce = ::Math.min(out.MountDamage, ::Math.max(1, this.floor(out.MountDamage * direct)));
     out.SaddleBlock = ::Math.min(_in.Saddle - out.SaddleShare, out.MountDamage - out.Pierce);
     out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - out.SaddleBlock);
     return out;
@@ -355,13 +355,14 @@ M.maxDurabilityOf <- function( _mountID, _hooves )
 };
 
 // 上限变化按原比例换算，活着的坐骑至少留 1 点，不因换骑手回血。
+// 唯一就近取整的地方：来回换骑手会反复换算，向下取整每轮都要白掉 1 点。
 M.rescale <- function( _current, _oldMax, _newMax )
 {
     if (_current <= 0 || _oldMax <= 0)
         return 0;
     if (_oldMax == _newMax)
         return ::Math.min(_current, _newMax);
-    return ::Math.max(1, ::Math.min(_newMax, this.round(_current * 1.0 * _newMax / _oldMax)));
+    return ::Math.max(1, ::Math.min(_newMax, ::Math.floor(_current * 1.0 * _newMax / _oldMax + 0.5001)));
 };
 
 // ───────────────────────── 记录与序列化 ─────────────────────────
