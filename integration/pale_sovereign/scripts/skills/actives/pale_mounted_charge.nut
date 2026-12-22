@@ -138,7 +138,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             speedVal = ram.Speed;
             parts += (parts == "" ? "" : "，") + i + " 格 " + ::MSU.Text.colorPositive("" + ram.Total);
         }
-        line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含当前主动冲速 +" + speedVal + "）") : "（当前主动超过 20 每 10 点 +1 冲速）"));
+        line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含主动值冲速 +" + speedVal + "）") : "（扣除冲锋疲劳后，主动值超过 20 每 10 点 +1 冲速）"));
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");
@@ -184,8 +184,12 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
 
     function onUse( _user, _targetTile )
     {
+        // 疲劳此时已扣；标记一下，方案评分才与点击前的预览一致，不会换到别的落点
+        local M = ::PaleSovereign.Mounts;
+        M.IsChargePaid = true;
         local plan = this.getPlan(_targetTile);
+        M.IsChargePaid = false;
         this.m.PreferredLanding = null;
-        return plan != null && ::PaleSovereign.Mounts.startCharge(this, _user, plan);
+        return plan != null && M.startCharge(this, _user, plan);
     }
 });

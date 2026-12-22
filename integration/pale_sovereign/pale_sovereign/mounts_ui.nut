@@ -983,7 +983,9 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     local cost = M.chargeCost(fakeState, twoHanded);
     local initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
     local footInit = ("initiative" in _riderInfo && _riderInfo.initiative != null) ? _riderInfo.initiative : 0;
-    local projInit = footInit > 0 ? ::Math.max(0, footInit + initDelta) : 0;
+    // 冲速在付清冲锋疲劳后才算，预览同样扣掉
+    local initRate = ("initiativeRate" in _riderInfo && _riderInfo.initiativeRate != null) ? _riderInfo.initiativeRate : 1.0;
+    local projInit = footInit > 0 ? ::Math.max(0, footInit + initDelta - (cost != null ? cost.Fatigue * initRate : 0)) : 0;
     local ramSteps = [];
     if (fam.Charge != null && chargeRange >= 2)
     {
@@ -1109,7 +1111,20 @@ U.buildRiderInfoFromBro <- function( _bro )
     local portrait = "";
     try { portrait = _bro.getImagePath(); } catch (e) { portrait = ""; }
     local footInit = 0;
-    try { footInit = _bro.getInitiative(); } catch (e) { footInit = 0; }
+    local initRate = 1.0;
+    try
+    {
+        footInit = _bro.getInitiative();
+        initRate = _bro.getCurrentProperties().FatigueToInitiativeRate;
+        // 已上马的弟兄，主动值里含现骑坐骑的加成；先剥掉，免得预览时再加一次
+        local ride = M.getState(_bro);
+        if (ride != null && ride.Riding)
+        {
+            local rideArmor = M.getArmorDef(ride);
+            footInit -= ride.Family.Initiative + (rideArmor == null ? 0 : rideArmor.Initiative);
+        }
+    }
+    catch (e) { footInit = 0; }
 
     return {
         id = _bro.getID(),
@@ -1123,6 +1138,7 @@ U.buildRiderInfoFromBro <- function( _bro )
         isCoffin = false,
         weight = weight,
         initiative = footInit,
+        initiativeRate = initRate,
         portrait = portrait,
         weaponName = weaponName,
         twoHanded = twoHanded,

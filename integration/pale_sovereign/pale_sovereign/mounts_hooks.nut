@@ -559,6 +559,9 @@ M.dismount <- function( _actor, _reason )
         }
     }
     skills.update();
+    // 坐骑给的疲劳上限没了，已积的疲劳不能超出新上限
+    if (_actor.getFatigue() > _actor.getFatigueMax())
+        _actor.setFatigue(_actor.getFatigueMax());
     _actor.setDirty(true);
     this.refreshRiders();
     this.emit("rider.dismounted", context);

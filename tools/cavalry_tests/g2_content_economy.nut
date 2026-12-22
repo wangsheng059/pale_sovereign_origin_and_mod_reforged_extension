@@ -1571,6 +1571,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(countUIDOwnership(mRec.UID), 1, "bound mount: ownership == 1");
             c.eq(countUIDOwnership(aRec.UID), 1, "attached armor on bound mount: ownership == 1");
 
+            // 营地坐骑页的主动值以步行为准：已骑乘时要剥掉现骑坐骑的加成，否则预览会重复计入。
+            M.detach(bro);
+            local campFoot = M.UI.buildRiderInfoFromBro(bro);
+            M.attach(bro, M.newRecord("tamed_direwolf"));
+            local campRiding = M.UI.buildRiderInfoFromBro(bro);
+            c.eq(M.getState(bro).Riding, true, "camp preview check: bro is riding");
+            c.eq(campRiding.initiative, campFoot.initiative, "camp preview strips the current mount's initiative");
+            M.detach(bro);
+
             local boundRec = M.getBoundRecord(bro);
             local stripped = M.takeArmor(boundRec);
             M.saveRecord(bro, boundRec);

@@ -166,13 +166,27 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
     return plans;
 };
 
+// 冲速按付清冲锋疲劳后的主动值算。预览和 AI 在付费前就要用，先把这笔疲劳垫上，才与实际冲撞一致。
+M.IsChargePaid <- false;   // 本次冲锋的疲劳已扣、冲锋尚未登记的一小段（技能 onUse 内）
+M.getChargeInitiative <- function( _actor, _state )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return 0;
+    local actor = _actor instanceof ::WeakTableRef ? _actor.get() : _actor, charge = this.Battle.Charge, fatigue = actor.m.Fatigue, ret = 0;
+    if (!this.IsChargePaid && (charge == null || !::MSU.isEqual(charge.Rider, actor)))
+    {
+        local weapon = this.getMainhandMelee(actor), cost = this.chargeCost(_state, weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded));
+        if (cost != null)
+            actor.m.Fatigue = fatigue + cost.Fatigue;
+    }
+    try { ret = actor.getInitiative(); } catch (e) { ret = 0; }
+    actor.m.Fatigue = fatigue;
+    return ret;
+};
+
 M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
 {
-    local init = 0;
-    if (_actor != null && !::MSU.isNull(_actor))
-    {
-        try { init = _actor.getInitiative(); } catch (eI) { init = 0; }
-    }
+    local init = this.getChargeInitiative(_actor, _state);
     return {
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getWeight(_actor), Braced = false,

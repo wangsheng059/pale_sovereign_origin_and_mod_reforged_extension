@@ -111,6 +111,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local chargeSk = rider.getSkills().getSkillByID(M.ChargeID);
             c.ok(chargeSk != null && chargeSk.isUsable(), "charge skill usable at battle start");
 
+            // 预览（技能方案、界面和 AI 共用）给出的冲撞必须等于实际冲撞：冲速按扣除冲锋疲劳后的主动值算。
+            local shown = chargeSk.getPlan(dummy.getTile()).Ram;
+            local rawSpeed = M.floor((rider.getInitiative() - M.InitRamThreshold) / M.InitRamStep.tofloat());
+            c.ok(shown.Speed < rawSpeed, "preview Speed already deducts the charge fatigue (" + shown.Speed + " < " + rawSpeed + ")");
+            c.eq(rider.getFatigue(), 0, "preview leaves rider fatigue untouched");
+            local actual = { Ram = null };
+            M.on("charge.ram", function( _ctx )
+            {
+                if (actual.Ram == null)
+                    actual.Ram = _ctx.Charge.Ram;
+            });
+
             local used = chargeSk.use(dummy.getTile());
             c.ok(used, "charge skill executed on visible target");
             T.waitUntilIdle(function()
@@ -119,6 +131,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     local curR = ::Time.getRound();
                     c.eq(st.ChargeRound, curR, "ChargeRound recorded on use");
+                    c.eq(actual.Ram == null ? -1 : actual.Ram.Total, shown.Total, "actual ram equals previewed ram");
                     c.eq(M.chargeCooldownLeft(st), 3, "cooldown=3 on charge round even after kill");
                     c.ok(M.getChargeBlock(rider) != null, "charge blocked while on cooldown");
                     // Simulate rounds passing: curR - ChargeRound = 1, 2, 3.
@@ -167,7 +180,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec + 1, "T1 mount adds +1 FatigueRecoveryRate");
             c.eq(a1.getInitiative(), footInit + 20, "wolf mount adds +20 Initiative");
             a1.setActionPoints(7);
+            a1.setFatigue(a1.getFatigueMax());
             a1.onDamageReceived(null, null, T.makePhysicalHit(40, 0, 1.0, ::Const.BodyPart.Body));
+            c.ok(a1.getFatigue() <= a1.getFatigueMax(), "fatigue clamped to the lower maximum after dismount");
             local st1 = M.getState(a1);
             c.eq(st1.Riding, false, "wolf Dur==0 dismounts rider");
             c.eq(st1.Destroyed, true, "wolf marked Destroyed");
