@@ -1,5 +1,5 @@
 亡灵主宰起源和重铸扩展（早期开发版本 V3.1 · 内置模块开关版）
-2026-12-21　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 91+（零拷贝 PublicBoardView + 冻结 9.13M Model Soup Blend + G88H + 45 双隐层微专家 L1d 常驻 MoE enemy_bc_v6.1 / v6 + 第 14 轮 #148–#163 双端对齐 + 纯 EV 高地/反击/换位/旗手热修 + 23 子模块 Squirrel 客户端），基于 Reforged（重铸）0.9.3
+2026-12-21　｜　亡灵主宰 2.0.0，背景专属特技 1.6.20，死灵 × 配件兄弟 1.6.5，配件兄弟 × 潘多拉 1.2.6，自动战斗 AI Gen 91+（零拷贝 PublicBoardView + 冻结 9.13M Model Soup Blend + G88H + 45 双隐层微专家 L1d 常驻 MoE enemy_bc_v6.1 + 第 14 轮 #148–#163 双端对齐 + 纯 EV 高地/反击/换位/旗手热修 + 23 子模块 Squirrel 客户端），基于 Reforged（重铸）0.9.3
 
 这个包里有亡灵主宰起源、它依赖的全部模组、24 项内置模块 MSU 开关、中文汉化（zdata_cn.zip）、补丁启动器（bb-launcher-gog.exe）以及开箱即用的 Gen 91+ 类 AlphaZero 神经网络 + MCTS 自动战斗独立后端。
 
@@ -58,7 +58,7 @@
   bb-launcher-gog.exe                           启动器，放到游戏根目录
   awesome-battle-brothers\bb-launcher-gog.exe   启动器实际运行的程序（内置 1.5.2.2 主程序），整个文件夹放到游戏根目录
   启动战场兄弟_含AI后端.bat                     【推荐一键联启】自动拉起 Gen 91 Plan B 后端 + 启动游戏，退出自动清理；放到游戏根目录
-  plan_b_ai\                                    【随包 Gen 91+ Plan B 独立后端】含 plan_b_server.exe、onnxruntime.dll 与冻结 Gen 88 权重（gen88_afterstate.onnx / gen88_afterstate_head.bin）+ 45 双隐层微专家 MoE 对手脑 enemy_bc_v6.1.bin（保留 enemy_bc_v6.bin / v5 / v4.5 / v4 回退，零 Python/Rust 依赖），放到游戏根目录（不用 Plan B 可不复制）
+  plan_b_ai\                                    【随包 Gen 91+ Plan B 独立后端】含 plan_b_server.exe、onnxruntime.dll 与冻结 Gen 88 权重（gen88_afterstate.onnx / gen88_afterstate_head.bin）+ 45 双隐层微专家 MoE 对手脑 enemy_bc_v6.1.bin（零 Python/Rust 依赖），放到游戏根目录（不用 Plan B 可不复制）
   data\                                         18 个模组 ZIP（含 zdata_cn.zip），原样放进游戏 data 文件夹
 
   data 里的核心模组 ZIP：
@@ -107,7 +107,7 @@
   - 包内文件（位于 `plan_b_ai\`）：
     - `plan_b_server.exe`（约 3.32 MiB，16 MiB 栈容，原生 64 位 Windows Rust 服务端，内嵌零拷贝 24 核 Belief-State IS-MCTS、24 槽动态物理、68/36 向下兼容推理引擎、工事缺口掩体与矛墙/高地/旗手/安全放狗/Riposte/纯 EV 抢高与换位/精确 reach-2 LOS 及第 14 轮 #148–#163 双端对齐、方案 A 实机协同与默认分级宽预算引擎）；
     - `onnxruntime.dll` 与 `onnxruntime_providers_shared.dll`；
-    - `gen88_afterstate.onnx`（31.72 MiB，`9.13M` Model Soup Blend 后继网络）、`gen88_afterstate_head.bin`（3.16 MiB，G88H 双专家先验头）与 `enemy_bc_v6.1.bin`（1.23 MiB，45 双隐层微专家 L1d 常驻 MoE 敌方行为克隆 v6.1，自动优先加载；并保留 `enemy_bc_v6.bin` / `v5` / `v4.5` / `v4` 回退）。
+    - `gen88_afterstate.onnx`（31.72 MiB，`9.13M` Model Soup Blend 后继网络）、`gen88_afterstate_head.bin`（3.16 MiB，G88H 双专家先验头）与 `enemy_bc_v6.1.bin`（1.23 MiB，45 双隐层微专家 L1d 常驻 MoE 敌方行为克隆 v6.1）。
   - 使用方法：把 `启动战场兄弟_含AI后端.bat` 和 `plan_b_ai\` 放到游戏根目录，以后直接双击该 `.bat` 即可自动拉起后端、等待预热（CPU < 1 秒，首次 TensorRT 构建约 30–60 秒）并启动游戏，退出游戏自动释放进程树与显存。
   - 硬件加速与预算模式：
     - NVIDIA 显卡且本机装有 CUDA 13 + TensorRT 10 / `onnxruntime-gpu` 时自动优先启用 **TensorRT FP16** → 回退 **CUDA EP**；无独显/未装 CUDA 的电脑自动无缝走随包 **CPUExecutionProvider**，偶发超时自动由 Plan A 接管不卡死。

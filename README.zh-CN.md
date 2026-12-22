@@ -18,7 +18,7 @@
 | 模式 | 依赖与文件 | 启动方式 | 特点 |
 | --- | --- | --- | --- |
 | **内置 Plan A** | 内置于 `data\zz_local_rules.zip`（23 个模块化 Squirrel 子脚本，无外部进程） | 直接运行 `bb-launcher-gog.exe` | 严格公开观测阵线协同、高地/枪墙/远程与施法纪律，以及低开销离线微推演（单步峰值约 `1.8 ms`）。 |
-| **Plan B 独立后端（Gen 91+）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 88 权重（`Model Soup Blend` + `G88H`）+ 45 双隐层微专家 MoE 敌方行为克隆 v6.1（`enemy_bc_v6.1.bin`，保留 `v6`/`v5`/`v4.5`/`v4` 回退；**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 零拷贝 `PublicBoardView` 24 核 Rust 信念状态 IS-MCTS + `9.13M` 反对称真实后继网络 + L1d 常驻 45 微专家 MoE 对手脑 + Gen 91 攻营/矛墙/高地/安全放狗/Riposte/reach-2 LOS 与第 14 轮 `#148–#163` 双端对齐及方案 A 实机协同 + 默认分级宽预算（`700/1450/2800–3400 ms`，`--standard-budget` 可切回标准预算）+ 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理。 |
+| **Plan B 独立后端（Gen 91+）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 88 权重（`Model Soup Blend` + `G88H`）+ 45 双隐层微专家 MoE 敌方行为克隆 v6.1（`enemy_bc_v6.1.bin`；**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 零拷贝 `PublicBoardView` 24 核 Rust 信念状态 IS-MCTS + `9.13M` 反对称真实后继网络 + L1d 常驻 45 微专家 MoE 对手脑 + Gen 91 攻营/矛墙/高地/安全放狗/Riposte/reach-2 LOS 与第 14 轮 `#148–#163` 双端对齐及方案 A 实机协同 + 默认分级宽预算（`700/1450/2800–3400 ms`，`--standard-budget` 可切回标准预算）+ 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理。 |
 
 - **验证 Plan B 在线**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"enemy_bc_loaded": true` 与 `"ranker_ready": true` 即表示后端已就绪。
 
@@ -26,7 +26,7 @@
 
 预构建完整整合包与配套美术档案统一发布于 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，欢迎点一个 GitHub star）：
 
-- **V3.1 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 91+ `plan_b_ai\` 独立后端（含 45 微专家 MoE `enemy_bc_v6.1.bin` 及 `v6`/`v5`/`v4.5`/`v4` 回退）。
+- **V3.1 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 91+ `plan_b_ai\` 独立后端（含 45 微专家 MoE `enemy_bc_v6.1.bin`）。
 - **模组美术总档案（PDF）**：《亡灵主宰起源和重铸扩展美术总档案》（91 页 / 900 项实装美术资产）。
 - **自动战斗 AI 技术报告（PDF，历史 Release 存档）**：见先前 Release 附带的中英文技术报告 PDF。
 
