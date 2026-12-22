@@ -332,14 +332,14 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
     return { Enemies = _enemies, Level = count >= 4 ? 3 : 2, Reach = 0, Defense = _mountedCombat ? -7 : -10 };
 };
 
-// §3.7 武器反骑倍率。矛与长柄：穿刺 1.5，其他 1.25；不带这两种标签的射程 2 双手武器：非穿刺 1.25，穿刺无加成。
+// §3.7 武器反骑倍率。矛与长柄：穿刺 1.5，其他 1.25；不带这两种标签的射程 2 双手武器：一律 1.25。
 M.antiCavalryMult <- function( _isSpearOrPolearm, _isMelee, _isPiercing, _isLong = false )
 {
     if (!_isMelee)
         return 1.0;
     if (_isSpearOrPolearm)
         return _isPiercing ? 1.5 : 1.25;
-    return _isLong && !_isPiercing ? 1.25 : 1.0;
+    return _isLong ? 1.25 : 1.0;
 };
 
 // 轻骑返还：本格实扣 AP 高于 1 的部分，最多 1。
