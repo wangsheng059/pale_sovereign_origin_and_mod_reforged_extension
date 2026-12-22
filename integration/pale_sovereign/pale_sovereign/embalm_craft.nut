@@ -294,7 +294,7 @@ S.renderEvent = function( _event, _screen )
     _event.m.Title = this.campUiTitle(group, hall);
     _event.m.PaleArt = art;
     _screen.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]" + _screen.Text;
-    this.option(_screen, "返回营地", @() null);
+    this.ledgerBack(_screen);
 };
 
 // ---------------- 战斗：秘仪效果 ----------------

@@ -361,7 +361,7 @@ S.convertPending <- function( _index, _pay )
     this.savePendingList("Convert", list);
     local bro = this.convertToUndead(rec, this.canUseTierSystem());
     return "黑气灌进冷透的躯体，断掉的筋骨一节节接回原处。" + bro.getName() + " 睁开眼，眼窝里亮起了魂火，第一件事是去摸自己用惯的兵器。\n\n（"
-        + bro.getName() + " 转为【" + bro.getBackground().getName() + "】，" + bro.getLevel() + " 级，获得【旧日同袍】。其余活人兄弟的心情随之起伏）";
+        + bro.getName() + " 转为【" + bro.getBackground().getNameOnly() + "】，" + bro.getLevel() + " 级，获得【旧日同袍】。其余活人兄弟的心情随之起伏）";
 };
 
 // 新一场战斗开始时，上一场没转化的遗体下葬

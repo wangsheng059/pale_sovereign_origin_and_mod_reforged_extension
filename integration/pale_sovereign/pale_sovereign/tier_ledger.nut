@@ -26,7 +26,7 @@ S.tierLedgerPanel <- function( _event, _screen )
     for (local i = 0; i < units.len(); ++i)
     {
         local target = units[i];
-        this.option(_screen, target.getName() + " · " + target.getBackground().getName() + "（" + target.getLevel() + " 级）", function()
+        this.option(_screen, target.getName() + " · " + target.getBackground().getNameOnly() + "（" + target.getLevel() + " 级）", function()
         {
             _event.m.TierUnit = target.getID();
             return "@tier_branch";
@@ -48,7 +48,7 @@ S.tierBranchPanel <- function( _event, _screen )
     local background = target.getBackground();
     local choices = this.tierChoicesFor(background);
     local nextLevel = this.tierNewLevel(target, background);
-    _screen.Text = target.getName() + " · " + background.getName() + "　" + target.getLevel() + " → " + nextLevel + " 级";
+    _screen.Text = target.getName() + " · " + background.getNameOnly() + "　" + target.getLevel() + " → " + nextLevel + " 级";
     if (_screen.ID == "tier_confirm" && choices.find(_event.m.TierBranch) != null)
     {
         this.prepPromotionPortrait(target);

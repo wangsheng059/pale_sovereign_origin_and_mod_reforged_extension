@@ -569,6 +569,16 @@ local function eventIllustrationVariant( _stem, _step )
     return _step == 0 ? _stem : format("%s_%02d", _stem, _step + 1);
 }
 
+// 页面自己已带上一级按钮时不重复添加
+S.LedgerBackTexts <- ["回到亡灵古堡", "回到盐窖", "合上油布", "返回选择亡灵", "翻阅亡者账簿"];
+
+S.ledgerBack <- function( _screen )
+{
+    local opts = _screen.Options;
+    if (opts.len() == 0 || this.LedgerBackTexts.find(opts[opts.len() - 1].Text) == null)
+        this.option(_screen, "返回营地", @() "@camp");
+};
+
 S.renderEvent <- function( _event, _screen )
 {
     this.LastPageHint = "";
@@ -1205,6 +1215,15 @@ S.renderEvent <- function( _event, _screen )
     _event.m.PaleArt = art;
     local illustration = art == "ascension_rite" ? "gfx/ui/events/pale_ascension_rite.png" : "gfx/ui/events/pale/" + art + ".jpg";
     _screen.Text = "[img]" + illustration + "[/img]" + _screen.Text;
+    // 账簿里的页面要真的回到上一级；剧情页没有账簿可回，仍然直接结束事件
+    local inLedger = false;
+    try { inLedger = _event.m.PaleCampMode; } catch (e) { inLedger = false; }
+    if (inLedger && _screen.ID != "camp")
+    {
+        if (closing)
+            this.ledgerBack(_screen);
+        return;
+    }
     if (closing)
         this.option(_screen, _screen.ID == "camp" ? "合上账簿" : "返回营地",
             _screen.ID == "whispers" ? function() { S.set("WhispersAfter", S.worldHours() + 24); return null; } : @() null);

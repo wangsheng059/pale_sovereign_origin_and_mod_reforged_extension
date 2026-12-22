@@ -235,6 +235,12 @@
         "韧筋接驳": { shortLabel: "韧筋接驳", cost: "", desc: "获得探路者地形减耗（已有则再减 AP 与疲劳）、免疫击退抓取，挣脱网蔓 AP 减半（持续 5 场）。" }
     };
 
+    // 「只读查看」一类说明不是消耗，不加「消耗：」前缀
+    function paleCostLine(cost) {
+        if (!cost) return "";
+        return /^(只读查看|无消耗|驻地设施|营地事件|免费寄存)$/.test(cost) ? cost : "消耗：" + cost;
+    }
+
     function paleStripBBCode(s) {
         if (!s) return "";
         return String(s).replace(/\[\/?[a-zA-Z0-9_=,#\s]+\]/g, "").replace(/^\s+|\s+$/g, "");
@@ -312,7 +318,7 @@
             return {
                 shortLabel: kb.shortLabel,
                 title: kb.shortLabel,
-                cost: kb.cost ? ("消耗：" + kb.cost) : "",
+                cost: paleCostLine(kb.cost),
                 desc: explicitDesc || kb.desc
             };
         }
@@ -350,6 +356,16 @@
                 title: "宠物祛伤",
                 cost: "消耗：" + petCureM[1],
                 desc: "消耗防腐尸骸移除宠物 1 处永久伤。"
+            };
+        }
+        // 三种拆骨充备只差换来的东西，名称里要写明
+        var salvM = plain.match(/^拆骨充备\s*·\s*(.+?)换\s*(.+)$/);
+        if (salvM) {
+            return {
+                shortLabel: "拆骨充备 · 换 " + salvM[2],
+                title: "拆骨充备 · 换 " + salvM[2],
+                cost: "消耗：" + salvM[1].replace(/\s+$/, "") + "防腐尸骸",
+                desc: explicitDesc || ("把防腐尸骸拆成 " + salvM[2] + "。")
             };
         }
         var mendM = plain.match(/^战地急修\s*·\s*(单名|全队)\s*(\d+\s*点)[，,]\s*(.+)$/);

@@ -102,7 +102,7 @@ S.undeadDisplayKindLabel <- function( _bro )
             local bgName = "";
             try { bgName = _bro.getBackground().getNameOnly(); } catch (e) { bgName = ""; }
             if (bgName == null || bgName == "")
-                try { bgName = _bro.getBackground().getName(); } catch (e) { bgName = ""; }
+                try { bgName = _bro.getBackground().getNameOnly(); } catch (e) { bgName = ""; }
             if (bgName != null && bgName != "")
                 return (tier >= 3 ? "高阶·" : "中阶·") + bgName;
         }

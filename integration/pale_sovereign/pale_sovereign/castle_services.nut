@@ -244,7 +244,8 @@ S.castlePanel <- function( _screen )
                 });
             break;
     }
-    this.option(_screen, _screen.ID == "castle" ? "回到亡者营地" : "回到亡灵古堡", @() _screen.ID == "castle" ? "@camp" : "@castle");
+    if (_screen.ID != "castle")
+        this.option(_screen, "回到亡灵古堡", @() "@castle");
 };
 
 S.SacrificeItemID <- 0;

@@ -234,7 +234,7 @@ S.UndeadEvents.living_early_indenture <- {
                 _event.m.Target = undead;
                 if (_event.m.Roles != null)
                     _event.m.Roles["veteran"] <- undead;
-                _event.m.Effects.push({ id = 10, icon = "ui/icons/special.png", text = undead.getName() + " 转为" + (tier2 ? "中阶" : "") + "常驻亡灵【" + undead.getBackground().getName() + "】，" + undead.getLevel() + " 级，获得【旧日同袍】" });
+                _event.m.Effects.push({ id = 10, icon = "ui/icons/special.png", text = undead.getName() + " 转为" + (tier2 ? "中阶" : "") + "常驻亡灵【" + undead.getBackground().getNameOnly() + "】，" + undead.getLevel() + " 级，获得【旧日同袍】" });
                 S.uevtXP(_event, S.chief(), 500);
                 return "你没有拖泥带水。冰冷的魂玉与死灵黑气很快吞没了最后一声闷哼，黎明破晓时，一具不再知晓疲惫与痛楚的熟悉身影重新站进了队列里，稳稳接回了自己用惯的旧兵刃。";
             }
