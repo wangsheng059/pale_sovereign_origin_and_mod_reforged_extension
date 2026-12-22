@@ -658,9 +658,9 @@ M.registerArmor("ironmane_boar_armor", {
 });
 M.registerArmor("carpet_saddle", {
     Name = "织毯鞍衣", Families = ["camel"], Class = "light", Armor = 40, MinTier = 1,
-    ChargeFatigue = -5, Value = 480, Icon = "mounts/armor/pale_marmor_carpet_saddle.png",
+    ChargeFatigue = -2, Value = 480, Icon = "mounts/armor/pale_marmor_carpet_saddle.png",
     Description = "南方巧匠以厚实绒毯与软革缝制的华丽鞍衣，大幅减轻冲锋时的颠簸耗力。",
-    TraitText = ["稳鞍：鞍甲有效时冲锋疲劳消耗 −5"]
+    TraitText = ["稳鞍：鞍甲有效时冲锋疲劳消耗 −2"]
 });
 M.registerArmor("scale_camel_barding", {
     Name = "鳞甲驼铠", Families = ["camel"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
@@ -806,11 +806,11 @@ M.chargeRange = function( _state )
     return range;
 };
 
-// Gate Nightmare's 5th-tile ExtraRam (26) to night battles so daytime Wheel About caps at normal Horse max (20).
+// Gate Nightmare's 5th-tile ExtraRam (26) to night battles so daytime Wheel About caps at normal Horse max (18).
 local origRamInput = M.ramInput;
-M.ramInput = function( _actor, _state, _distance, _turned, _startled )
+M.ramInput = function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
 {
-    local input = origRamInput.call(this, _actor, _state, _distance, _turned, _startled);
+    local input = origRamInput.call(this, _actor, _state, _distance, _turned, _startled, _pincerTier);
     if (_state != null && _state.Mount != null && _state.Mount.ID == "nightmare" && !MC.isNightBattle())
         input.ExtraRam = null;
     return input;
@@ -1653,7 +1653,8 @@ MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
                 local ram = M.ram(ramInput);
                 local bonusDmg = ram.Distance + ram.Tier;
                 local hazard = state.Family.Charge.IgnoreSpearwall ? 0 : M.countSpearwalls(_actor, landing);
-                local pincer = M.isPincer(walkers, target, landing);
+                local pincerTier = M.getPincerTier(walkers, target, landing);
+                local pincer = pincerTier > 0;
                 local passDmg = this.spectralPassDamage(_actor);
                 local soulImpact = this.spectralSoulImpact(_actor);
                 local plan = {
@@ -1661,11 +1662,12 @@ MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
                     Distance = length, Turned = turn[0] >= 0, TurnAt = turn[0],
                     PassedEnemies = passedEnemies, PassDamage = passDmg, SoulImpact = soulImpact,
                     WeaponBonus = bonusDmg, Startled = startled, Zones = 0, Hazard = hazard,
-                    Brace = brace, Pincer = pincer, Ram = ram, Braced = { Distance = 0, Tier = 0, Weight = 0, Total = 0 },
+                    Brace = brace, Pincer = pincer, PincerTier = pincerTier, Ram = ram,
+                    Braced = { Distance = 0, Tier = 0, Weight = 0, Speed = 0, BaseTotal = 0, PincerTier = 0, PincerBonus = 0, Total = 0 },
                     Spectral = true, Score = 0
                 };
                 plan.Score = (bonusDmg + soulImpact + passedEnemies.len() * passDmg) * 10
-                    + (pincer ? 30 : 0) - hazard * 150 - M.countHostilesAround(_actor, landing) * 15 - length;
+                    + (pincerTier == 2 ? 60 : (pincerTier == 1 ? 30 : 0)) - hazard * 150 - M.countHostilesAround(_actor, landing) * 15 - length;
                 plans.push(plan);
             }
         }
@@ -1682,7 +1684,7 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
         Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
         Tiles = [_rider.getTile()], Stops = [], Next = 0, Phase = "spectral_move",
         Walkers = M.getPincerWalkers(_rider, _plan.Target), WheelBonus = M.hasWheelBonus(state),
-        Pincer = false, Reacted = {}, Braced = false, Repelled = false,
+        Pincer = false, PincerTier = 0, Reacted = {}, Braced = false, Repelled = false,
         WeaponRolled = false, WeaponHit = false, WasStaggered = false, DeathCharge = false, DeathRide = false,
         Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
         PaidAP = _rider.getActionPoints(), Spectral = true, PassDamaged = {},
@@ -1825,7 +1827,8 @@ MC.arriveSpectralCharge <- function( _charge )
         return M.endCharge(_charge);
 
     _charge.Phase = "spectral_weapon";
-    _charge.Pincer = M.isPincer(_charge.Walkers, target, rider.getTile());
+    _charge.PincerTier = M.getPincerTier(_charge.Walkers, target, rider.getTile());
+    _charge.Pincer = _charge.PincerTier > 0;
     skill.useForFree(target.getTile());
 
     ::Time.scheduleEvent(::TimeUnit.Virtual, M.ChargeDelay.Resolve, function( _t )
@@ -1847,6 +1850,28 @@ MC.resolveSpectralCharge <- function( _charge )
         {
             this.dealSoulDamage(rider, _charge.Skill, target, impact);
             M.log(rider, "的灵体贯阵触发冲魂，对" + ::Const.UI.getColorizedEntityName(target) + "额外造成 [b]" + impact + "[/b] 点魂伤");
+        }
+        // Spectral Phase Charge receives Rear-Charge morale (120° -10 / -18, 180° -15 / -22) without ram multiplier.
+        local pTier = ("PincerTier" in _charge) ? _charge.PincerTier : (_charge.Pincer ? 1 : 0);
+        if (pTier > 0 && target.isAlive() && !target.isDying() && target.getMoraleState() != ::Const.MoraleState.Ignore)
+        {
+            local round = ::Time.getRound();
+            local hooves = M.hasPerk(rider, "Hooves");
+            local isHooves = hooves && !(target.getID() in M.Battle.MoraleRounds && M.Battle.MoraleRounds[target.getID()] == round);
+            if (isHooves)
+            {
+                foreach (eff in M.MoraleImmuneEffects)
+                    if (target.getSkills().hasSkill(eff))
+                    {
+                        isHooves = false;
+                        break;
+                    }
+            }
+            local rule = M.PincerRules[pTier];
+            local pen = isHooves ? rule.MoraleHooves : rule.Morale;
+            if (isHooves)
+                M.Battle.MoraleRounds[target.getID()] <- round;
+            target.checkMorale(-1, pen);
         }
     }
     ::Time.scheduleEvent(::TimeUnit.Virtual, M.ChargeDelay.Finish, function( _t )
@@ -1979,8 +2004,12 @@ mod.hook("scripts/skills/skill_container", function(q)
                 properties.DamageRegularMin += charge.WeaponBonus;
                 properties.DamageRegularMax += charge.WeaponBonus;
             }
-            if (charge.Pincer)
-                M.addHitChance(properties, 5);
+            local pTier = ("PincerTier" in charge) ? charge.PincerTier : (charge.Pincer ? 1 : 0);
+            if (pTier > 0)
+            {
+                local pInfo = M.getPincerBonus(pTier, _targetEntity, _caller);
+                M.addHitChance(properties, pInfo.Hit + pInfo.ShieldBypass);
+            }
         }
         return properties;
     };

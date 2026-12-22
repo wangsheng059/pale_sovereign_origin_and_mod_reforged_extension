@@ -22,15 +22,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local c = T.newChecker();
         try
         {
-            // Verify family ram tables & tiers per Draft 35 Section 3.4.
+            // Verify updated family ram tables, tiers, base fatigue, positive initiative, and uncapped Initiative speed bonus.
             local horse2 = M.ram({ Family = "horse", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse4 = M.ram({ Family = "horse", Tier = 4, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            c.eq(horse2.Distance, 8, "horse 2-tile ram=8");
+            c.eq(horse2.Distance, 6, "horse 2-tile ram=6");
             c.eq(horse2.Tier, 2, "tier1=2");
-            c.eq(horse3.Distance, 14, "horse 3-tile ram=14");
+            c.eq(horse3.Distance, 12, "horse 3-tile ram=12");
             c.eq(horse3.Tier, 4, "tier2=4");
-            c.eq(horse4.Distance, 20, "horse 4-tile ram=20");
+            c.eq(horse4.Distance, 18, "horse 4-tile ram=18");
             c.eq(horse4.Tier, 10, "tier4=10");
             c.eq(M.Tiers[3], 6, "tier3=6");
 
@@ -40,12 +40,40 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hyena4 = M.ram({ Family = "hyena", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local hound4 = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local spider2 = M.ram({ Family = "spider", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            c.eq(wolf4.Distance, 16, "wolf 4-tile=16");
+            c.eq(wolf4.Distance, 12, "wolf 4-tile=12");
             c.eq(boar3.Distance, 22, "boar 3-tile=22");
             c.eq(camel3.Distance, 16, "camel 3-tile=16");
-            c.eq(hyena4.Distance, 15, "hyena 4-tile=15");
-            c.eq(hound4.Distance, 15, "hellhound 4-tile=15");
+            c.eq(hyena4.Distance, 12, "hyena 4-tile=12");
+            c.eq(hound4.Distance, 12, "hellhound 4-tile=12");
             c.eq(spider2.Total, 0, "spider no charge");
+
+            // Uncapped Initiative Speed scaling: floor(max(0, Init - 20) / 10), zeroed when Braced.
+            local spd20 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 20 });
+            local spd29 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 29 });
+            local spd30 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30 });
+            local spd185 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 185 });
+            local spd250 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 250 });
+            c.eq(spd20.Speed, 0, "Init 20 -> Speed 0");
+            c.eq(spd29.Speed, 0, "Init 29 -> Speed 0");
+            c.eq(spd30.Speed, 1, "Init 30 -> Speed 1");
+            c.eq(spd185.Speed, 16, "Init 185 -> Speed 16 (uncapped /10)");
+            c.eq(spd185.Total, 32, "wolf T2 4-tile Init 185 -> 12+4+16=32");
+            c.eq(spd250.Speed, 23, "Init 250 -> Speed 23 (no hard cap)");
+
+            // Positive Mount Family Base Initiative & Base Charge Fatigue (-5).
+            c.eq(M.Families.wolf.Initiative, 20, "wolf base Init +20");
+            c.eq(M.Families.hellhound.Initiative, 20, "hellhound base Init +20");
+            c.eq(M.Families.hyena.Initiative, 15, "hyena base Init +15");
+            c.eq(M.Families.spider.Initiative, 15, "spider base Init +15");
+            c.eq(M.Families.horse.Initiative, 15, "horse base Init +15");
+            c.eq(M.Families.camel.Initiative, 10, "camel base Init +10");
+            c.eq(M.Families.boar.Initiative, 10, "boar base Init +10");
+            c.eq(M.Families.wolf.Charge.Fatigue, 15, "wolf base charge fatigue=15");
+            c.eq(M.Families.hyena.Charge.Fatigue, 15, "hyena base charge fatigue=15");
+            c.eq(M.Families.hellhound.Charge.Fatigue, 15, "hellhound base charge fatigue=15");
+            c.eq(M.Families.horse.Charge.Fatigue, 20, "horse base charge fatigue=20");
+            c.eq(M.Families.camel.Charge.Fatigue, 20, "camel base charge fatigue=20");
+            c.eq(M.Families.boar.Charge.Fatigue, 25, "boar base charge fatigue=25");
             c.eq(M.WolfBleed[1], 8, "wolf bleed T1=8");
             c.eq(M.WolfBleed[2], 10, "wolf bleed T2=10");
             c.eq(M.WolfBleed[3], 13, "wolf bleed T3=13");
@@ -125,12 +153,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(3, "test_03_dismount_triggers", function(c)
         {
-            // A: Durability -> 0 on non-NoDaze mount (dire_mount_wolf) causes daze + 0 AP + dismounted effect.
+            // A: Durability -> 0 on non-NoDaze mount (dire_mount_wolf) causes 2-turn daze + 0 AP + dismounted effect,
+            //    and clears mount Stamina (+10*Tier), FatigueRecoveryRate (+Tier), and Initiative bonuses cleanly.
             local a1 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 1);
             T.equipLoadout(a1, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(a1, 10);
+            local footStam = a1.getFatigueMax();
+            local footRec = a1.getCurrentProperties().FatigueRecoveryRate;
+            local footInit = a1.getInitiative();
             local rec1 = M.newRecord("dire_mount_wolf", { Dur = 5 });
             M.attach(a1, rec1);
+            c.eq(a1.getFatigueMax(), footStam + 10, "T1 mount adds +10 Stamina");
+            c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec + 1, "T1 mount adds +1 FatigueRecoveryRate");
+            c.eq(a1.getInitiative(), footInit + 20, "wolf mount adds +20 Initiative");
             a1.setActionPoints(7);
             a1.onDamageReceived(null, null, T.makePhysicalHit(40, 0, 1.0, ::Const.BodyPart.Body));
             local st1 = M.getState(a1);
@@ -139,8 +174,38 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(st1.DismountReason, "destroyed", "reason is destroyed");
             c.eq(a1.getActionPoints(), 0, "AP zeroed on normal dismount");
             c.ok(a1.getSkills().hasSkill(M.DismountedID), "dismounted status added");
-            c.ok(a1.getSkills().hasSkill("effects.dazed"), "dazed added on non-NoDaze mount");
+            local dz1 = a1.getSkills().getSkillByID("effects.dazed");
+            c.ok(dz1 != null, "dazed added on non-NoDaze mount");
+            if (dz1 != null)
+                c.eq(dz1.m.TurnsLeft, 2, "dismount dazed lasts 2 turns");
+            // Remove dazed (-25% Stam/Init) and hit fatigue so we verify zero residual mount stat bonuses.
+            a1.getSkills().removeByID("effects.dazed");
+            a1.setFatigue(0);
+            a1.getSkills().update();
+            c.eq(a1.getFatigueMax(), footStam, "dismount removes T1 +10 Stamina cleanly");
+            c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec, "dismount removes T1 +1 FatigueRecoveryRate cleanly");
+            c.eq(a1.getInitiative(), footInit, "dismount removes wolf +20 Initiative cleanly");
             T.despawnUnit(a1);
+
+            // A2: Pre-existing 1-turn dazed is refreshed to 2 turns on dismount; T3 mount grants +30 Stamina / +3 FatRec and exact +15 Init (no Stamina-to-Init leak).
+            local a1b = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 2);
+            T.equipLoadout(a1b, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+            a1b.setFatigue(0);
+            a1b.getSkills().update();
+            local footStam3 = a1b.getFatigueMax();
+            local footRec3 = a1b.getCurrentProperties().FatigueRecoveryRate;
+            local footInit3 = a1b.getInitiative();
+            M.attach(a1b, M.newRecord("hellfire_destrier"));
+            c.eq(a1b.getFatigueMax(), footStam3 + 30, "T3 mount adds +30 Stamina");
+            c.eq(a1b.getCurrentProperties().FatigueRecoveryRate, footRec3 + 3, "T3 mount adds +3 FatigueRecoveryRate");
+            c.eq(a1b.getInitiative(), footInit3 + 10, "T3 hellfire_destrier (+15 horse -5 factory bone_barding) adds exact +10 Initiative (no hidden +30 Stamina leak)");
+            local preDz = ::new("scripts/skills/effects/dazed_effect");
+            a1b.getSkills().add(preDz);
+            preDz.m.TurnsLeft = 1;
+            M.dismount(a1b, "pulled");
+            local postDz = a1b.getSkills().getSkillByID("effects.dazed");
+            c.ok(postDz != null && postDz.m.TurnsLeft == 2, "pre-existing 1-turn dazed refreshed to 2 turns on dismount");
+            T.despawnUnit(a1b);
 
             // B: Warhorse (NoDaze=true) -> no daze, AP zeroed; Knight Warhorse (NoDaze=true, KeepAP=true) -> keeps AP.
             local a2 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 1);
@@ -265,7 +330,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(M.hasWheelBonus(st), true, "wheel bonus active");
                     c.ok(M.getChargeBlock(rider) != null, "charge blocked on same turn after wheel_about");
                     local ramBonus = M.ram(M.ramInput(rider, st, 2, false, false));
-                    c.eq(ramBonus.Distance, 14, "wheel bonus upgrades 2-tile horse ram from 8 to 14");
+                    c.eq(ramBonus.Distance, 12, "wheel bonus upgrades 2-tile horse ram from 6 to 12");
                 }
                 catch (eW)
                 {
@@ -487,9 +552,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local houndCap = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 50, Hooves = true, Braced = false });
             local boarNoCap = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 65, Hooves = true, Braced = false });
 
-            c.eq(t3HorseHooves.Total, 57, "T3 horse 4-tile W=62 Hooves => 20+6+31=57");
-            c.eq(t3HorsePlain.Total, 26, "T3 horse 4-tile no Hooves => 20+6=26");
-            c.eq(t2WolfHooves.Total, 31, "T2 wolf 4-tile W=23 Hooves => 16+4+11=31");
+            c.eq(t3HorseHooves.Total, 55, "T3 horse 4-tile W=62 Hooves => 18+6+31=55");
+            c.eq(t3HorsePlain.Total, 24, "T3 horse 4-tile no Hooves => 18+6=24");
+            c.eq(t2WolfHooves.Total, 27, "T2 wolf 4-tile W=23 Hooves => 12+4+11=27");
             c.eq(wolfCap.Weight, 15, "wolf weight cap=15");
             c.eq(camelCap.Weight, 35, "camel weight cap=35 (72/2=36->35)");
             c.eq(houndCap.Weight, 20, "hellhound weight cap=20");
@@ -634,11 +699,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Saddle armor class costs & charge range penalty.
             c.eq(M.ArmorClasses.light.ChargeFatigue, 0, "light armor +0 charge fat");
-            c.eq(M.ArmorClasses.medium.ChargeFatigue, 3, "medium armor +3 charge fat");
+            c.eq(M.ArmorClasses.medium.ChargeFatigue, 2, "medium armor +2 charge fat");
             c.eq(M.ArmorClasses.medium.Initiative, -5, "medium armor -5 init");
-            c.eq(M.ArmorClasses.heavy.ChargeFatigue, 6, "heavy armor +6 charge fat");
+            c.eq(M.ArmorClasses.heavy.ChargeFatigue, 4, "heavy armor +4 charge fat");
             c.eq(M.ArmorClasses.heavy.Initiative, -10, "heavy armor -10 init");
             c.eq(M.ArmorClasses.heavy.ChargeRange, -1, "heavy armor -1 max charge range");
+            if ("carpet_saddle" in M.Armors)
+                c.eq(M.Armors.carpet_saddle.ChargeFatigue, -2, "carpet_saddle -2 charge fat");
         });
         _next();
     };
@@ -893,14 +960,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 31, "Val=1 heavy armor adds +6 charge fatigue (25+6=31)");
+            c.eq(M.chargeCost(st, false).Fatigue, 24, "Val=1 heavy armor adds +4 charge fatigue (20+4=24)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 31, "Val=0 heavy armor STILL adds +6 charge fatigue");
+            c.eq(M.chargeCost(st, false).Fatigue, 24, "Val=0 heavy armor STILL adds +4 charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;

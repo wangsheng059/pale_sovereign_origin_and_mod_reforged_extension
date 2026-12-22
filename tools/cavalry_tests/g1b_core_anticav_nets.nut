@@ -285,10 +285,105 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             M.attach(rider, M.newRecord("dire_mount_wolf"));
 
             local walkers = M.getPincerWalkers(rider, target);
-            c.eq(walkers.len(), 1, "1 pinning walker found adjacent to target");
+            c.eq(walkers.len(), 1, "1 pinning ally found adjacent to target");
+            c.eq(M.getPincerTier(walkers, target, center.getNextTile(1)), 0, "60 deg gap (dir 0 vs 1) -> Tier 0");
+            c.eq(M.getPincerTier(walkers, target, center.getNextTile(2)), 1, "120 deg gap (dir 0 vs 2) -> Tier 1");
+            c.eq(M.getPincerTier(walkers, target, center.getNextTile(3)), 2, "180 deg gap (dir 0 vs 3) -> Tier 2");
             c.eq(M.isPincer(walkers, target, center.getNextTile(1)), false, "60 deg gap (dir 0 vs 1) is NOT pincer");
             c.eq(M.isPincer(walkers, target, center.getNextTile(2)), true, "120 deg gap (dir 0 vs 2) IS pincer");
             c.eq(M.isPincer(walkers, target, center.getNextTile(3)), true, "180 deg gap (dir 0 vs 3) IS pincer");
+
+            // Allied cavalry ALSO qualifies as pinner, and multiple pinners take max(gap) without stacking.
+            local allyCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, center.getNextTile(1).SquareCoords.X, center.getNextTile(1).SquareCoords.Y);
+            T.equipLoadout(allyCav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+            M.attach(allyCav, M.newRecord("warhorse"));
+            local allPinners = M.getPincerWalkers(rider, target);
+            c.eq(allPinners.len(), 2, "both allied walker and allied cavalry qualify as pinners");
+            // Landing at dir 4: vs walker(dir 0)=gap 2 (120°), vs allyCav(dir 1)=gap 3 (180°) -> takes max Tier 2!
+            c.eq(M.getPincerTier(allPinners, target, center.getNextTile(4)), 2, "multi-ally takes max(gap) -> Tier 2 (180° via allied cavalry)");
+            T.despawnUnit(allyCav);
+
+            // Pincer ram multiplier: 120° (+25%) and 180° (+50%), floored; Braced disables Pincer multiplier & Speed.
+            local r0 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 0 });
+            local r120 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 1 });
+            local r180 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 2 });
+            c.eq(r0.Total, 20, "base ram 12+4+4=20");
+            c.eq(r120.Total, 25, "120° pincer ram 20*1.25=25");
+            c.eq(r180.Total, 30, "180° pincer ram 20*1.50=30");
+
+            // Shield + Shieldwall MDef bypass (25% / 50%) and hitchance consistency.
+            T.equipLoadout(target, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/linen_tunic", null);
+            target.getSkills().add(::new("scripts/skills/effects/shieldwall_effect"));
+            target.getSkills().update();
+            local atkSk = rider.getSkills().getSkillByID("actives.slash");
+            local shDef = M.getTargetShieldDefense(target, atkSk);
+            c.ok(shDef >= 30, "heater shield + shieldwall total MDef >= 30 (got " + shDef + ")");
+            local pB1 = M.getPincerBonus(1, target, atkSk);
+            local pB2 = M.getPincerBonus(2, target, atkSk);
+            c.eq(pB1.Hit, 5, "120° hit +5");
+            c.eq(pB1.ShieldBypass, M.floor(shDef * 0.25).tointeger(), "120° ignores 25% shield+shieldwall MDef");
+            c.eq(pB1.Morale, -10, "120° morale -10");
+            c.eq(pB1.MoraleHooves, -18, "120° + Hooves morale -18");
+            c.eq(pB2.Hit, 10, "180° hit +10");
+            c.eq(pB2.ShieldBypass, M.floor(shDef * 0.50).tointeger(), "180° ignores 50% shield+shieldwall MDef");
+            c.eq(pB2.Morale, -15, "180° morale -15");
+            c.eq(pB2.MoraleHooves, -22, "180° + Hooves morale -22");
+
+            // Verify live preview hitchance == live weapon-phase hitchance for 120° and 180° vs Shield + Shieldwall.
+            if (atkSk != null)
+            {
+                rider.getBaseProperties().MeleeSkill = 80;
+                target.getBaseProperties().MeleeDefense = 10;
+                rider.getSkills().update();
+                target.getSkills().update();
+                local hit0 = M.getChargeWeaponHitchance(rider, target, { Landing = center.getNextTile(1), Pincer = false, PincerTier = 0, Startled = false });
+                local hit1 = M.getChargeWeaponHitchance(rider, target, { Landing = center.getNextTile(2), Pincer = true, PincerTier = 1, Startled = false });
+                local hit2 = M.getChargeWeaponHitchance(rider, target, { Landing = center.getNextTile(3), Pincer = true, PincerTier = 2, Startled = false });
+                c.ok(hit1 > hit0, "120° rear-charge preview hit (" + hit1 + ") > 60° non-pincer (" + hit0 + ")");
+                c.ok(hit2 > hit1, "180° rear-charge preview hit (" + hit2 + ") > 120° (" + hit1 + ")");
+                // Compare live weapon-phase applyAttackModifiers delta for 180° vs non-pincer.
+                local prevCharge = M.Battle.Charge;
+                M.Battle.Charge = { Phase = "weapon", Rider = rider, Target = target, State = M.getState(rider), Pincer = false, PincerTier = 0 };
+                local pNo = rider.getSkills().buildPropertiesForUse(atkSk, target);
+                M.Battle.Charge = { Phase = "weapon", Rider = rider, Target = target, State = M.getState(rider), Pincer = true, PincerTier = 2 };
+                local p180 = rider.getSkills().buildPropertiesForUse(atkSk, target);
+                M.Battle.Charge = prevCharge;
+                c.approx(p180.MeleeSkill - pNo.MeleeSkill, 10.0 + pB2.ShieldBypass, 0.2, "live weapon phase applies +10 hit + 50% shield+shieldwall bypass");
+            }
+
+            // Verify checkChargeMorale passes exact penalties (-10 / -15 without Hooves; -18 / -22 with Hooves).
+            local dummyTile = center.getNextTile(3);
+            local origRiderTile = rider.getTile();
+            T.placeAt(rider, dummyTile.SquareCoords.X, dummyTile.SquareCoords.Y);
+            local capturedMorale = [];
+            local origCheckMorale = target.checkMorale;
+            target.checkMorale = function( _change, _difficulty, _type = 0, _showIconBeforeMoraleIcon = "", _noNewLine = false )
+            {
+                capturedMorale.push(_difficulty);
+                return false;
+            };
+            if (target.getID() in M.Battle.MoraleRounds) delete M.Battle.MoraleRounds[target.getID()];
+            M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 1, DeathRide = false }, dummyTile);
+            M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 2, DeathRide = false }, dummyTile);
+            T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
+            if (target.getID() in M.Battle.MoraleRounds) delete M.Battle.MoraleRounds[target.getID()];
+            M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 1, DeathRide = false }, dummyTile);
+            if (target.getID() in M.Battle.MoraleRounds) delete M.Battle.MoraleRounds[target.getID()];
+            M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 2, DeathRide = false }, dummyTile);
+            target.checkMorale = origCheckMorale;
+            T.placeAt(rider, origRiderTile.SquareCoords.X, origRiderTile.SquareCoords.Y);
+            rider.getSkills().removeByID(M.Perk.Hooves);
+            rider.getSkills().update();
+            c.eq(capturedMorale.len(), 4, "captured 4 morale checks");
+            if (capturedMorale.len() == 4)
+            {
+                c.eq(capturedMorale[0], -10, "120° morale penalty == -10");
+                c.eq(capturedMorale[1], -15, "180° morale penalty == -15");
+                c.eq(capturedMorale[2], -18, "120° + Hooves morale penalty == -18");
+                c.eq(capturedMorale[3], -22, "180° + Hooves morale penalty == -22");
+            }
+            target.getSkills().removeByID("effects.shieldwall");
+            target.getSkills().update();
 
             // Per-round dedup.
             M.Battle.PincerRounds[target.getID()] <- ::Time.getRound();
@@ -346,19 +441,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hTurn = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local hTurn2 = M.ram({ Family = "horse", Tier = 2, Distance = 2, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local wTurn = M.ram({ Family = "wolf", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            c.eq(hStraight.Distance, 14, "horse 3-tile straight D=14");
-            c.eq(hTurn.Distance, 8, "horse 3-tile turned downgrades D 14->8");
-            c.eq(hTurn2.Distance, 0, "horse 2-tile turned downgrades D 8->0");
-            c.eq(wTurn.Distance, 12, "wolf 3-tile turned keeps D=12");
+            c.eq(hStraight.Distance, 12, "horse 3-tile straight D=12");
+            c.eq(hTurn.Distance, 6, "horse 3-tile turned downgrades D 12->6");
+            c.eq(hTurn2.Distance, 0, "horse 2-tile turned downgrades D 6->0");
+            c.eq(wTurn.Distance, 8, "wolf 3-tile turned keeps D=8");
             c.eq(M.Families.boar.Charge.Turn, "none", "boar strictly straight (Turn==none)");
 
             // Camel startle aura: halves horse Distance when charging from outside into 2-tile aura, reduces mount reach -1.
             local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
-            c.eq(hStartled.Distance, 10, "startled horse 4-tile D halved 20->10");
+            c.eq(hStartled.Distance, 9, "startled horse 4-tile D halved 18->9");
             c.eq(hStartled.Tier, 6, "startled keeps Tier=6");
             c.eq(hStartled.Weight, 31, "startled keeps Weight=31");
             local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
-            c.eq(wStartled.Distance, 16, "camel startle does NOT affect wolves");
+            c.eq(wStartled.Distance, 12, "camel startle does NOT affect wolves");
 
             // Live camel aura detection & non-mutating planCharge preview.
             local horseR = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
@@ -539,13 +634,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             // Draft 35 Section 12 #59 exact braced values.
             local hHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = false });
-            local hHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = true });
-            local hNoHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = false, Braced = true });
-            local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true });
-            local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true });
+            local hHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = true, Initiative = 170, PincerTier = 2 });
+            local hNoHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = false, Braced = true, Initiative = 170 });
+            local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true, Initiative = 150 });
+            local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true, Initiative = 150 });
 
-            c.eq(hHooves.Total, 57, "T3 horse W=62 Hooves unbraced = 57");
-            c.eq(hHoovesBr.Total, 15, "T3 horse W=62 Hooves braced = 15 (0+0+floor(31/2))");
+            c.eq(hHooves.Total, 55, "T3 horse W=62 Hooves unbraced = 55");
+            c.eq(hHoovesBr.Speed, 0, "braced zeroes Speed even at Init 170");
+            c.eq(hHoovesBr.Total, 15, "T3 horse W=62 Hooves braced = 15 (0+0+0+floor(31/2))");
             c.eq(hNoHoovesBr.Total, 0, "T3 horse W=62 no Hooves braced = 0");
             c.eq(wCapBr.Total, 7, "wolf capped weight 15 braced = 7");
             c.eq(w23Br.Total, 5, "wolf W=23 (weight 11) braced = 5");

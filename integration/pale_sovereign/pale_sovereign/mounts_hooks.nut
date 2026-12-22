@@ -312,12 +312,16 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
     // 追猎首击
     if (!turn.HuntUsed && _target.getMoraleState() == ::Const.MoraleState.Fleeing)
         this.addHitChance(_properties, 5, attack.Ranged);
-    // 夹击
+    // 夹击 / 背冲（120° 侧背 +5 命中 / 破盾 25%；180° 正背 +10 命中 / 破盾 50%）
     local charge = this.Battle.Charge;
     if (charge != null && charge.Phase == "weapon" && ::MSU.isEqual(charge.Rider, _attacker) && ::MSU.isEqual(charge.Target, _target))
     {
-        if (charge.Pincer)
-            this.addHitChance(_properties, 5);
+        local pTier = ("PincerTier" in charge) ? charge.PincerTier : (charge.Pincer ? 1 : 0);
+        if (pTier > 0)
+        {
+            local pInfo = this.getPincerBonus(pTier, _target, _skill);
+            this.addHitChance(_properties, pInfo.Hit + pInfo.ShieldBypass);
+        }
         _properties.DamageArmorMult *= charge.State.Family.Charge.ArmorDamageMult;
     }
 };
@@ -538,12 +542,21 @@ M.dismount <- function( _actor, _reason )
         _actor.setActionPoints(0);
     local skills = _actor.getSkills();
     skills.add(::new("scripts/skills/effects/pale_mounted_dismounted_effect"));
-    if (!state.Mount.NoDaze && !this.hasPerk(_actor, "Hooves") && !skills.hasSkill("effects.dazed"))
+    if (!state.Mount.NoDaze && !this.hasPerk(_actor, "Hooves"))
     {
-        local daze = ::new("scripts/skills/effects/dazed_effect");
-        skills.add(daze);
-        if (!daze.isGarbage())
-            daze.m.TurnsLeft = 1;
+        local existing = skills.getSkillByID("effects.dazed");
+        if (existing != null)
+        {
+            if (existing.m.TurnsLeft < 2)
+                existing.m.TurnsLeft = 2;
+        }
+        else
+        {
+            local daze = ::new("scripts/skills/effects/dazed_effect");
+            skills.add(daze);
+            if (!daze.isGarbage())
+                daze.m.TurnsLeft = 2;
+        }
     }
     skills.update();
     _actor.setDirty(true);
@@ -684,6 +697,27 @@ mod.hook("scripts/skills/actives/rf_net_pull_skill", function(q)
 mod.hook("scripts/entity/tactical/actor", function(q)
 {
     q.m.PaleMountState <- null;
+
+    q.getInitiative = @(__original) function()
+    {
+        local state = this.m.PaleMountState;
+        if (state == null || !state.Riding || this.m.CurrentProperties == null)
+            return __original();
+        // Exclude mount tier Stamina bonus (+10/+20/+30/+40) from vanilla's (BaseStamina - FatigueMax)
+        // equipment-weight initiative deduction so mount Stamina does not secretly inflate Initiative.
+        local bonus = state.Mount.Tier * 10;
+        local prev = this.m.CurrentProperties.Stamina;
+        this.m.CurrentProperties.Stamina = prev - bonus;
+        local ret = 0;
+        try { ret = __original(); }
+        catch (e)
+        {
+            this.m.CurrentProperties.Stamina = prev;
+            throw e;
+        }
+        this.m.CurrentProperties.Stamina = prev;
+        return ret;
+    };
 
     q.MV_calcHitpointsDamageReceived = @(__original) function( _skill, _hitInfo )
     {

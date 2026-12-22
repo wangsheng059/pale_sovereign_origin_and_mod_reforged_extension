@@ -750,7 +750,8 @@ AI.estimateBraceInfo <- function( _actor, _state, _plan )
 AI.estimateChargeWeapon <- function( _actor, _state, _plan, _attack )
 {
     local target = _plan.Target, id = target.getID(), cache = this.cacheFor(_actor);
-    local key = id + ":" + _plan.Landing.Level + ":" + M.countHostilesAround(_actor, _plan.Landing) + ":" + _plan.Pincer + ":" + _plan.Startled + ":" + (_actor.getTile().getDistanceTo(_plan.TargetTile) == 1);
+    local pTier = ("PincerTier" in _plan) ? _plan.PincerTier : (_plan.Pincer ? 1 : 0);
+    local key = id + ":" + _plan.Landing.Level + ":" + M.countHostilesAround(_actor, _plan.Landing) + ":" + pTier + ":" + _plan.Startled + ":" + (_actor.getTile().getDistanceTo(_plan.TargetTile) == 1);
     if (cache != null && key in cache.Hit)
         return cache.Hit[key];
     local out = { Hit = 55, HP = 35.0, Armor = 35.0 };
@@ -1023,7 +1024,10 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     if (outcome.RamDismounts)
         value += 0.55;
     value += 0.75 * outcome.PullDismount;
-    if (_plan.Pincer)
+    local pTier = ("PincerTier" in _plan) ? _plan.PincerTier : (_plan.Pincer ? 1 : 0);
+    if (pTier == 2)
+        value += 0.80;
+    else if (pTier == 1)
         value += 0.45;
     if (M.hasPerk(_actor, "Trample"))
         value += 0.35 * outcome.LethalChance; // Trample refunds 2 AP on kill
@@ -1686,11 +1690,18 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
             local soulImpact = ("SoulImpact" in plan) ? plan.SoulImpact : 0;
             local weaponBonus = ("WeaponBonus" in plan) ? plan.WeaponBonus : 0;
             local pincer = ("Pincer" in plan) ? plan.Pincer : false;
+            local pTier = ("PincerTier" in plan) ? plan.PincerTier : (pincer ? 1 : 0);
             local startled = ("Startled" in plan) ? plan.Startled : false;
             local hazard = ("Hazard" in plan) ? plan.Hazard : 0;
             local brace = ("Brace" in plan) ? plan.Brace : false;
 
-            local hitChance = ::Math.max(5, ::Math.min(95, baseHit + (pincer ? 5 : 0)));
+            local hitChance = baseHit;
+            try { hitChance = M.getChargeWeaponHitchance(_actor, foe, plan); }
+            catch (eSH)
+            {
+                local pInfo = pTier > 0 ? M.getPincerBonus(pTier, foe, chargeAtk) : null;
+                hitChance = ::Math.max(5, ::Math.min(95, baseHit + (pInfo != null ? (pInfo.Hit + pInfo.ShieldBypass) : 0)));
+            }
             local hitProb = hitChance * 0.01;
             // Brace can negate WeaponBonus on arrival (MC.arriveSpectralCharge); discount expected weapon bonus under brace.
             local effWeaponBonus = brace ? (weaponBonus * 0.40) : weaponBonus;
@@ -1700,7 +1711,7 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
                 + passed * (0.40 + passDmg * 0.025)
                 + (hitProb * soulImpact) * 0.032
                 + (hitProb * effWeaponBonus) * 0.024
-                + (pincer ? 0.40 : 0.0)
+                + (pTier == 2 ? 0.70 : (pTier == 1 ? 0.40 : 0.0))
                 + armFactor + backlinerBonus;
             local risk = hazard * 2.0 + (brace ? 0.55 : 0.0) + (startled ? 0.60 : 0.0) + M.countHostilesAround(_actor, landing) * 0.28;
 

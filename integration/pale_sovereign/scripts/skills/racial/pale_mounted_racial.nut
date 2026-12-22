@@ -76,6 +76,11 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         if (state.Enemies >= 2 && this.m.AppliedDefense != 0 || this.m.AppliedDefense > 0)
             line("ui/icons/melee_defense.png", (state.Enemies >= 2 ? "陷阵（" + state.Enemies + " 邻敌）：近战防御 " : "近战防御 ") + (this.m.AppliedDefense > 0 ? ::MSU.Text.colorPositive("+" + this.m.AppliedDefense) : ::MSU.Text.colorNegative("" + this.m.AppliedDefense)));
         line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-10") + "，移动疲劳 " + ::MSU.Text.colorPositive("-50%"));
+        local tier = state.Mount.Tier;
+        local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
+        line("ui/icons/fatigue.png", "疲劳上限 " + ::MSU.Text.colorPositive("+" + (tier * 10)) + "，每回合疲劳恢复 " + ::MSU.Text.colorPositive("+" + tier));
+        if (initDelta != 0)
+            line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));
         local jolt = M.hasPerk(actor, "Archery") ? state.Family.JoltArchery : state.Family.Jolt;
         if (jolt != 0)
@@ -143,6 +148,9 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         _properties.MeleeDefense += this.m.AppliedDefense;
         _properties.RangedDefense -= 10;
         _properties.MovementFatigueCostMult *= 0.5;
+        local tier = state.Mount.Tier;
+        _properties.Stamina += tier * 10;
+        _properties.FatigueRecoveryRate += tier;
         local armor = M.getArmorDef(state);
         _properties.Initiative += state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
         if (state.Rider == "spectral")

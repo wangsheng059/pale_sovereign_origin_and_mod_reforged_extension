@@ -149,15 +149,16 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
                 if (zones > zonesAllowed)
                     continue;
                 local startled = this.isStartledAt(_actor, landing) && !this.isStartledAt(_actor, origin);
-                local pincer = this.isPincer(walkers, target, landing), hazard = charge.IgnoreSpearwall ? 0 : this.countSpearwalls(_actor, landing);
-                local input = this.ramInput(_actor, state, length, turn[0] >= 0, startled);
+                local pincerTier = this.getPincerTier(walkers, target, landing), pincer = pincerTier > 0, hazard = charge.IgnoreSpearwall ? 0 : this.countSpearwalls(_actor, landing);
+                local input = this.ramInput(_actor, state, length, turn[0] >= 0, startled, pincerTier);
                 local ram = this.ram(input);
                 input.Braced = true;
                 local plan = {
                     Target = target, TargetTile = _targetTile, Landing = landing, Path = line.Path, Distance = length, Turned = turn[0] >= 0,
-                    TurnAt = turn[0], Startled = startled, Zones = zones, Hazard = hazard, Brace = brace, Pincer = pincer, Ram = ram, Braced = this.ram(input), Score = 0
+                    TurnAt = turn[0], Startled = startled, Zones = zones, Hazard = hazard, Brace = brace, Pincer = pincer, PincerTier = pincerTier,
+                    Ram = ram, Braced = this.ram(input), Score = 0
                 };
-                plan.Score = ram.Total * 10 + (pincer ? 30 : 0) - hazard * 150 - (charge.IgnoreZoneOfControl ? 0 : zones * 80) - this.countHostilesAround(_actor, landing) * 15 - length;
+                plan.Score = ram.Total * 10 + (pincerTier == 2 ? 60 : (pincerTier == 1 ? 30 : 0)) - hazard * 150 - (charge.IgnoreZoneOfControl ? 0 : zones * 80) - this.countHostilesAround(_actor, landing) * 15 - length;
                 plans.push(plan);
             }
         }
@@ -165,12 +166,17 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
     return plans;
 };
 
-M.ramInput <- function( _actor, _state, _distance, _turned, _startled )
+M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
 {
+    local init = 0;
+    if (_actor != null && !::MSU.isNull(_actor))
+    {
+        try { init = _actor.getInitiative(); } catch (eI) { init = 0; }
+    }
     return {
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getWeight(_actor), Braced = false,
-        ExtraRam = _state.Mount.ExtraRam
+        ExtraRam = _state.Mount.ExtraRam, Initiative = init, PincerTier = _pincerTier
     };
 };
 
@@ -189,15 +195,115 @@ M.countSpearwalls <- function( _actor, _tile )
     return count;
 };
 
-// ───────────────────────── 夹击 ─────────────────────────
-M.canPin <- function( _walker, _target )
+// ───────────────────────── 背冲 / 夹击 ─────────────────────────
+// Tier 0: 无；Tier 1: 120° 侧背；Tier 2: 180° 正背（宽松几何 max(gap) == 3）。
+M.PincerRules <- [
+    { Tier = 0, Label = "", Hit = 0, RamMult = 1.0, ShieldIgnorePct = 0, Morale = 0, MoraleHooves = 0 },
+    { Tier = 1, Label = "120° 侧背", Hit = 5, RamMult = 1.25, ShieldIgnorePct = 25, Morale = -10, MoraleHooves = -18 },
+    { Tier = 2, Label = "180° 正背", Hit = 10, RamMult = 1.50, ShieldIgnorePct = 50, Morale = -15, MoraleHooves = -22 }
+];
+
+// Target's active shield MeleeDefense (incl. Shieldwall bonus, excluding defense already ignored by _skill).
+M.getTargetShieldDefense <- function( _target, _skill = null )
 {
-    return _walker.isAlive() && !_walker.isDying() && _walker.isPlacedOnMap() && _walker.isExertingZoneOfControl() && this.isWalker(_walker)
-        && _walker.getMoraleState() != ::Const.MoraleState.Fleeing && !_walker.getCurrentProperties().IsStunned
-        && _walker.getTile().getDistanceTo(_target.getTile()) == 1 && ::Math.abs(_walker.getTile().Level - _target.getTile().Level) <= 1;
+    if (_target == null || ::MSU.isNull(_target))
+        return 0;
+    local shield = null;
+    try { shield = _target.getItems().getItemAtSlot(::Const.ItemSlot.Offhand); } catch (eS) { shield = null; }
+    if (shield == null || shield == -1 || !shield.isItemType(::Const.Items.ItemType.Shield))
+        return 0;
+    try
+    {
+        if (shield.getCondition() <= 0)
+            return 0;
+    }
+    catch (eC) {}
+    local props = _target.getCurrentProperties();
+    local isSpec = props != null && props.IsSpecializedInShields;
+    local baseDef = 0;
+    try { baseDef = shield.getMeleeDefenseBonus(); }
+    catch (eB)
+    {
+        try { baseDef = ::Math.floor(shield.getMeleeDefense() * (isSpec ? 1.25 : 1.0)); }
+        catch (eB2) { baseDef = 0; }
+    }
+    if (baseDef < 0)
+        baseDef = 0;
+    if (baseDef > 0 && _target.getSkills().hasSkill("effects.rf_hooked_shield"))
+        baseDef = ::Math.max(0, baseDef - ::Math.floor(baseDef * 0.75));
+    local skillIgnoresShield = false;
+    if (_skill != null)
+    {
+        try { skillIgnoresShield = !_skill.m.IsShieldRelevant; } catch (eIR) { skillIgnoresShield = false; }
+    }
+    local total = skillIgnoresShield ? 0 : baseDef;
+    local sw = _target.getSkills().getSkillByID("effects.shieldwall");
+    if (sw != null)
+    {
+        local skillIgnoresSW = false;
+        if (_skill != null)
+        {
+            try
+            {
+                local it = _skill.getItem();
+                if (it != null && !::MSU.isNull(it) && it.getItemProperty() == ::Const.Items.Property.IgnoresShieldwall)
+                    skillIgnoresSW = true;
+            }
+            catch (eISW) {}
+        }
+        if (!skillIgnoresSW)
+        {
+            local swDef = 0;
+            try
+            {
+                local probe = ::Const.CharacterProperties.getClone();
+                probe.IsSpecializedInShields = isSpec;
+                probe.MeleeDefense = 0;
+                sw.onUpdate(probe);
+                swDef = ::Math.max(0, probe.MeleeDefense);
+            }
+            catch (eSW)
+            {
+                local adj = 0;
+                try { adj = sw.getBonus(); } catch (eSW2) { adj = 0; }
+                swDef = ::Math.floor(baseDef + adj);
+            }
+            total += swDef;
+        }
+    }
+    return total.tointeger();
 };
 
-// 冲锋发起前已经牵制住目标的友方步兵
+M.getPincerBonus <- function( _tier, _target = null, _skill = null )
+{
+    local t = typeof _tier == "integer" ? _tier : (_tier ? 1 : 0);
+    if (t < 0) t = 0;
+    else if (t > 2) t = 2;
+    local rule = this.PincerRules[t];
+    local shieldDef = (t > 0 && _target != null) ? this.getTargetShieldDefense(_target, _skill) : 0;
+    local shieldBypass = (t > 0 && shieldDef > 0) ? this.floor(shieldDef * rule.ShieldIgnorePct * 0.01).tointeger() : 0;
+    return {
+        Tier = rule.Tier,
+        Label = rule.Label,
+        Hit = rule.Hit,
+        RamMult = rule.RamMult,
+        ShieldIgnorePct = rule.ShieldIgnorePct,
+        ShieldDef = shieldDef,
+        ShieldBypass = shieldBypass,
+        Morale = rule.Morale,
+        MoraleHooves = rule.MoraleHooves
+    };
+};
+
+// 友方步兵与友方骑兵均计入牵制者（须存活、施加控制区、未眩晕/溃逃且高度差 <= 1）
+M.canPin <- function( _ally, _target )
+{
+    return _ally.isAlive() && !_ally.isDying() && _ally.isPlacedOnMap() && _ally.isExertingZoneOfControl()
+        && _ally.getMoraleState() != ::Const.MoraleState.Fleeing && !_ally.getCurrentProperties().IsStunned
+        && _ally.getTile().getDistanceTo(_target.getTile()) == 1 && ::Math.abs(_ally.getTile().Level - _target.getTile().Level) <= 1;
+};
+
+// 冲锋发起前已经牵制住目标的友方单位（步兵与骑兵均计入）
 M.getPincerWalkers <- function( _actor, _target )
 {
     local out = [], tile = _target.getTile();
@@ -215,21 +321,28 @@ M.getPincerWalkers <- function( _actor, _target )
     return out;
 };
 
-M.isPincer <- function( _walkers, _target, _landing )
+// 取所有合法牵制友军的最大夹角：gap == 2 -> 1 (120° 侧背)，gap == 3 -> 2 (180° 正背)，不叠加
+M.getPincerTier <- function( _walkers, _target, _landing )
 {
     local id = _target.getID();
     if (id in this.Battle.PincerRounds && this.Battle.PincerRounds[id] == ::Time.getRound())
-        return false;
-    local tile = _target.getTile(), mine = tile.getDirectionTo(_landing);
+        return 0;
+    local tile = _target.getTile(), mine = tile.getDirectionTo(_landing), best = 0;
     foreach (walker in _walkers)
     {
         if (::MSU.isNull(walker) || !this.canPin(walker, _target))
             continue;
-        local gap = ::Math.abs(tile.getDirectionTo(walker.getTile()) - mine);
-        if (::Math.min(gap, 6 - gap) >= 2)
-            return true;
+        local rawGap = ::Math.abs(tile.getDirectionTo(walker.getTile()) - mine);
+        local gap = ::Math.min(rawGap, 6 - rawGap);
+        if (gap > best)
+            best = gap;
     }
-    return false;
+    return best >= 3 ? 2 : (best == 2 ? 1 : 0);
+};
+
+M.isPincer <- function( _walkers, _target, _landing )
+{
+    return this.getPincerTier(_walkers, _target, _landing) > 0;
 };
 
 // ───────────────────────── 迎刺 ─────────────────────────
@@ -309,7 +422,7 @@ M.startCharge <- function( _skill, _rider, _plan )
         Skill = _skill, Container = _rider.getSkills(), Rider = _rider, State = state, Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
         Tiles = [_rider.getTile()], Stops = [], Next = 0, Phase = "move",
         Walkers = this.getPincerWalkers(_rider, _plan.Target), WheelBonus = this.hasWheelBonus(state),
-        Pincer = false, Reacted = {}, Braced = false, Repelled = false,
+        Pincer = false, PincerTier = 0, Reacted = {}, Braced = false, Repelled = false,
         WeaponRolled = false, WeaponHit = false, WasStaggered = false, DeathCharge = false, DeathRide = false,
         Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
         PaidAP = _rider.getActionPoints()
@@ -478,7 +591,11 @@ M.ramCharge <- function( _charge )
     if (!this.isChargerFit(_charge) || !this.isTargetFit(_charge))
         return this.endCharge(_charge);
     local rider = _charge.Rider, target = _charge.Target, plan = _charge.Plan;
-    local input = this.ramInput(rider, _charge.State, plan.Distance, plan.Turned, plan.Startled);
+    _charge.PincerTier = _charge.Braced ? 0 : this.getPincerTier(_charge.Walkers, target, rider.getTile());
+    _charge.Pincer = _charge.PincerTier > 0;
+    if (_charge.PincerTier > 0)
+        this.Battle.PincerRounds[target.getID()] <- ::Time.getRound();
+    local input = this.ramInput(rider, _charge.State, plan.Distance, plan.Turned, plan.Startled, _charge.PincerTier);
     input.WheelBonus = _charge.WheelBonus;
     input.Braced = _charge.Braced;
     _charge.Ram = this.ram(input);
@@ -488,7 +605,8 @@ M.ramCharge <- function( _charge )
     if (_charge.Ram.Total > 0)
     {
         ::Tactical.getShaker().shake(target, rider.getTile(), 3);
-        this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、重量 " + _charge.Ram.Weight + "）");
+        local pDesc = _charge.Ram.PincerTier > 0 ? ("，" + this.PincerRules[_charge.Ram.PincerTier].Label + " +" + (_charge.Ram.PincerTier == 2 ? "50%" : "25%")) : "";
+        this.log(rider, "冲撞" + ::Const.UI.getColorizedEntityName(target) + "，造成 [b]" + _charge.Ram.Total + "[/b] 点冲击（距离 " + _charge.Ram.Distance + "、坐骑 " + _charge.Ram.Tier + "、重量 " + _charge.Ram.Weight + "、冲速 " + _charge.Ram.Speed + pDesc + "）");
         local hit = this.makeHit(_charge.Ram.Total, 0.2);
         hit.Injuries = ::Const.Injury.BluntBody;
         hit.InjuryThresholdMult = 1.0;
@@ -515,7 +633,12 @@ M.strikeCharge <- function( _charge )
     }
     local ride = rider.getSkills().getSkillByID("perk.pale_sb_death_ride"), rideReady = ride != null && !ride.m.Used;
     _charge.Phase = "weapon";
-    _charge.Pincer = this.isPincer(_charge.Walkers, target, rider.getTile());
+    // Preserve PincerTier already locked when entering ramCharge (do not re-check against PincerRounds).
+    if (_charge.Ram == null && !_charge.Pincer)
+    {
+        _charge.PincerTier = this.getPincerTier(_charge.Walkers, target, rider.getTile());
+        _charge.Pincer = _charge.PincerTier > 0;
+    }
     skill.useForFree(target.getTile());
     _charge.DeathRide = rideReady && ride.m.Used;
     // 连枷三连击等招式分几次落下，等它们全部结算
@@ -656,7 +779,7 @@ M.pushChargeTarget <- function( _charge, _tile )
     }, null, true);
 };
 
-// 铁蹄冲阵、亡骑冲阵 −10，夹击轻度检定；同一主目标只做最严的一次
+// 背冲士气：120° −10（含铁蹄 −18），180° −15（含铁蹄 −22）；无背冲时铁蹄/亡骑冲阵 −10；邻敌仅铁蹄 −10
 M.checkChargeMorale <- function( _charge, _landing )
 {
     local rider = _charge.Rider, round = ::Time.getRound(), hooves = this.hasPerk(rider, "Hooves"), checked = {}, queue = [];
@@ -673,10 +796,15 @@ M.checkChargeMorale <- function( _charge, _landing )
     if (this.isTargetFit(_charge))
     {
         local target = _charge.Target, isHooves = ready(target);
-        if (isHooves || _charge.DeathRide)
+        local pTier = ("PincerTier" in _charge) ? _charge.PincerTier : (_charge.Pincer ? 1 : 0);
+        if (pTier > 0)
+        {
+            local rule = this.PincerRules[pTier];
+            local pen = isHooves ? rule.MoraleHooves : rule.Morale;
+            queue.push([target, pen, isHooves]);
+        }
+        else if (isHooves || _charge.DeathRide)
             queue.push([target, -10, isHooves]);
-        else if (_charge.Pincer)
-            queue.push([target, 0, false]);
         checked[target.getID()] <- true;
     }
     if (hooves)
@@ -819,9 +947,13 @@ M.getChargeWeaponHitchance <- function( _actor, _targetEntity, _plan = null )
             }
         }
 
-        // 2. Pincer +5% (applied during weapon phase when Battle.Charge is active; compensate during preview).
-        if (("Pincer" in _plan) && _plan.Pincer && (this.Battle == null || this.Battle.Charge == null))
-            this.addHitChance(propsUse, 5);
+        // 2. Rear-charge / Pincer hit bonus (+5/+10) + shield/shieldwall MDef bypass (25%/50%) during preview.
+        local pTier = ("PincerTier" in _plan) ? _plan.PincerTier : ((("Pincer" in _plan) && _plan.Pincer) ? 1 : 0);
+        if (pTier > 0 && (this.Battle == null || this.Battle.Charge == null))
+        {
+            local pInfo = this.getPincerBonus(pTier, _targetEntity, attack);
+            this.addHitChance(propsUse, pInfo.Hit + pInfo.ShieldBypass);
+        }
 
         // 3. Elevation difference compensation: Landing.Level vs Origin.Level relative to Target.Level.
         local rawHitDelta = 0.0;

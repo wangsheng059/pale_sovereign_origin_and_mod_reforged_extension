@@ -47,6 +47,8 @@ local M = {
     Mounts = {},
     Armors = {},
     Tiers = [0, 2, 4, 6, 10],                                         // 冲撞阶值，下标为阶
+    InitRamThreshold = 20,                                            // 主动值冲速加伤门槛
+    InitRamStep = 10,                                                 // 超过门槛每 10 点当前主动 +1 冲撞（无上限）
     TrampleDamage = [null, [15, 22], [18, 28], [22, 34], [28, 40]],   // 践踏
     WolfBleed = [0, 8, 10, 13, 16],                                   // 狼冲锋流血
     Listeners = {},
@@ -154,37 +156,37 @@ M.registerArmor <- function( _id, _definition )
 
 M.ArmorClasses <- {
     light = { Name = "轻", ChargeFatigue = 0, ChargeRange = 0, Initiative = 0 },
-    medium = { Name = "中", ChargeFatigue = 3, ChargeRange = 0, Initiative = -5 },
-    heavy = { Name = "重", ChargeFatigue = 6, ChargeRange = -1, Initiative = -10 }
+    medium = { Name = "中", ChargeFatigue = 2, ChargeRange = 0, Initiative = -5 },
+    heavy = { Name = "重", ChargeFatigue = 4, ChargeRange = -1, Initiative = -10 }
 };
 
 M.registerFamily("horse", {
-    Name = "马", Reach = 2, Share = 35, IsHorse = true, Remains = 2,
-    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 8, 14, 20], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
+    Name = "马", Reach = 2, Share = 35, Initiative = 15, IsHorse = true, Remains = 2,
+    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
-    Name = "狼", Reach = 1, Share = 25, Initiative = 10, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 6, 12, 16], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
+    Name = "狼", Reach = 1, Share = 25, Initiative = 20, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
+    Charge = { AP = 4, Fatigue = 15, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
-    Name = "鬣狗", Reach = 1, Share = 25, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 6, 10, 15], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
+    Name = "鬣狗", Reach = 1, Share = 25, Initiative = 15, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
+    Charge = { AP = 4, Fatigue = 15, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
-    Name = "战猪", Reach = 1, Share = 45, Initiative = -5, Light = "never", Remains = 2,
-    Charge = { AP = 5, Fatigue = 30, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
+    Name = "战猪", Reach = 1, Share = 45, Initiative = 10, Light = "never", Remains = 2,
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
-    Name = "骆驼", Reach = 2, Share = 35, ImpactCap = 35, StartlesHorses = true, Remains = 2,
-    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
+    Name = "骆驼", Reach = 2, Share = 35, Initiative = 10, ImpactCap = 35, StartlesHorses = true, Remains = 2,
+    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
-    Name = "蛛魔", Reach = 0, Share = 20, Light = "always", LimitWeight = true,
+    Name = "蛛魔", Reach = 0, Share = 20, Initiative = 15, Light = "always", LimitWeight = true,
     Jolt = -5, JoltArchery = 0, RangedTaxFree = true, WheelRange = 1
 });
 M.registerFamily("hellhound", {
-    Name = "地狱犬", Reach = 1, Share = 20, Light = "always", LimitWeight = true, ImpactCap = 20,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 6, 10, 15], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
+    Name = "地狱犬", Reach = 1, Share = 20, Initiative = 20, Light = "always", LimitWeight = true, ImpactCap = 20,
+    Charge = { AP = 4, Fatigue = 15, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 
 // P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
@@ -280,13 +282,14 @@ M.split <- function( _in )
     return out;
 };
 
-// §3.4 冲撞 = 距离值 + 阶值 + 重量值。
-// _in: Family、Tier、Distance 实际格数、Turned 是否转向、WheelBonus、Startled、Weight 甲重、Hooves、Braced 迎刺命中、MaxDistance
+// §3.4 冲撞 = (距离值 + 阶值 + 重量值 + 主动值冲速) × 背冲倍率（120° ×1.25，180° ×1.50）。
+// _in: Family、Tier、Distance 实际格数、Turned 是否转向、WheelBonus、Startled、Weight 甲重、Hooves、Braced 迎刺命中、
+//      ExtraRam、Initiative 当前有效主动值、PincerTier (0/1/2)
 M.ram <- function( _in )
 {
     local family = this.Families[_in.Family];
     local charge = family.Charge;
-    local out = { Distance = 0, Tier = 0, Weight = 0, Total = 0 };
+    local out = { Distance = 0, Tier = 0, Weight = 0, Speed = 0, BaseTotal = 0, PincerTier = 0, PincerBonus = 0, Total = 0 };
     if (charge == null)
         return out;
     local last = charge.Ram.len() - 1;
@@ -309,13 +312,26 @@ M.ram <- function( _in )
         if (family.ImpactCap != null)
             out.Weight = ::Math.min(out.Weight, family.ImpactCap);
     }
+    local init = ("Initiative" in _in && _in.Initiative != null) ? _in.Initiative.tointeger() : 0;
+    if (init > this.InitRamThreshold)
+        out.Speed = (init - this.InitRamThreshold) / this.InitRamStep;
     if (_in.Braced)
     {
         out.Distance = 0;
         out.Tier = 0;
+        out.Speed = 0;
         out.Weight = out.Weight / 2;
     }
-    out.Total = out.Distance + out.Tier + out.Weight;
+    out.BaseTotal = out.Distance + out.Tier + out.Weight + out.Speed;
+    local pTier = (!_in.Braced && "PincerTier" in _in && _in.PincerTier != null) ? _in.PincerTier : 0;
+    if (pTier < 0)
+        pTier = 0;
+    else if (pTier > 2)
+        pTier = 2;
+    out.PincerTier = pTier;
+    local mult = pTier == 2 ? 1.50 : (pTier == 1 ? 1.25 : 1.0);
+    out.Total = mult > 1.0 ? this.floor(out.BaseTotal * mult).tointeger() : out.BaseTotal;
+    out.PincerBonus = out.Total - out.BaseTotal;
     return out;
 };
 
@@ -1380,7 +1396,7 @@ M.registerPerks <- function()
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，移动命中惩罚减半；离起点 ≥ 2 格后首射弓伤 +10%，投掷 2 格内命中 +5%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加头身甲重一半（狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定；坐骑耐久上限 +15%，坠马免茫然。"]
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加头身甲重一半（狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)

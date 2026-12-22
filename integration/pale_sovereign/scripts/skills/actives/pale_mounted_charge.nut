@@ -131,12 +131,14 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         local rules = state.Family.Charge, range = M.chargeRange(state), nextID = 10;
         local line = function( _icon, _text ) { ret.push({ id = nextID++, type = "text", icon = _icon, text = _text }); };
         local parts = "";
+        local speedVal = 0;
         for (local i = 2; i <= range; ++i)
         {
             local ram = M.ram(M.ramInput(actor, state, i, false, false));
+            speedVal = ram.Speed;
             parts += (parts == "" ? "" : "，") + i + " 格 " + ::MSU.Text.colorPositive("" + ram.Total);
         }
-        line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害");
+        line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含当前主动冲速 +" + speedVal + "）") : "（当前主动超过 20 每 10 点 +1 冲速）"));
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");
