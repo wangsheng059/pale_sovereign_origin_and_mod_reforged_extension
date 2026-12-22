@@ -2320,3 +2320,45 @@
     85% { opacity: 1; }
     100% { opacity: 0; }
 }
+
+/* 一组有 7 条时：说明挪到名称右边，一条只占一行 */
+.pl-group.is-tight .pl-item
+{
+    height: 3.4rem;
+    margin-bottom: 0.15rem;
+}
+
+.pl-group.is-tight .pl-item img
+{
+    top: 0.3rem;
+    width: 2.8rem;
+    height: 2.8rem;
+}
+
+.pl-group.is-tight .pl-item > b
+{
+    top: 0.65rem;
+    font-size: 1.5rem;
+}
+
+.pl-group.is-tight .pl-item > span
+{
+    left: 12.4rem;
+    top: 0.85rem;
+}
+
+.pl-group.is-tight .pl-cost
+{
+    top: 0.5rem;
+}
+
+.pl-group.is-tight .pl-item .pl-cost img
+{
+    width: 2.2rem;
+    height: 2.2rem;
+}
+
+.pl-group.is-tight .pl-n
+{
+    top: 0.3rem;
+}

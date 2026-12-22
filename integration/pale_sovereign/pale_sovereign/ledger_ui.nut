@@ -159,6 +159,8 @@ S.ledgerTasks <- function()
             task[k] = v;
         out.push(task);
     };
+    if (oath == this.Oath.None)
+        add("skills/pale_soul_bind.png", "还没有立誓", "导师学会第一个路线特技时立誓", false, {});
     if (this.campStory() != "camp")
         add("skills/pale_lantern.png", "营中有异事", "守夜的人等着你拿主意", true, { opt = "处置营中异事" });
     local recall = ::World.Flags.getAsInt("Pale.Recall.Count"), convert = ::World.Flags.getAsInt("Pale.Convert.Count");

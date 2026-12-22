@@ -195,7 +195,7 @@
         html += '</div></div></div><div class="pl-right">';
         for (i = 0; i < home.groups.length; ++i) {
             var g = home.groups[i];
-            html += '<div class="pl-group is-' + i + (g.items.length > 5 ? " is-dense" : "") + '"><div class="pl-h">' + esc(spaced(g.name)) + "<small>" + esc(g.note) + "</small></div>";
+            html += '<div class="pl-group is-' + i + (g.items.length > 6 ? " is-tight" : g.items.length > 5 ? " is-dense" : "") + '"><div class="pl-h">' + esc(spaced(g.name)) + "<small>" + esc(g.note) + "</small></div>";
             for (k = 0; k < g.items.length; ++k) {
                 var it = g.items[k], off = it.off !== "";
                 html += '<div class="pl-item' + (off ? " is-off" : "") + '" data-g="' + i + '"' + act(it) + ">" + pic(it.icon) + "<b>" + esc(it.name) + "</b><span>" + esc(off ? it.off : it.sub) + "</span>" +
