@@ -406,7 +406,8 @@
         ui.subState.soulbound = "roster";
         ui.subState.intel = "garrison";
 
-        this.switchPaleHubTab(initialTab, null);
+        // INSPECT:<页>:<路线>:<子页>：从账簿首页进来时直接落到对应子页
+        this.switchPaleHubTab(initialTab, initialTab === hint.split(":")[1] ? hint.split(":")[3] || null : null);
     };
 
     WorldEventScreen.prototype.switchPaleHubTab = function (_tabKey, _subKey) {
@@ -1419,7 +1420,7 @@
                     (cIcon ? ('<img class="pale-inspect-portrait-img" src="' + esc(cIcon) + '"/>') : "") +
                 "</div>" +
                 '<div class="pale-inspect-profile-meta">' +
-                    '<div class="pale-inspect-pet-name">' + esc(u.name) + (u.title ? (" · " + esc(u.title)) : "") + "</div>" +
+                    '<div class="pale-inspect-pet-name">' + esc(u.name) + (u.title && String(u.name).indexOf(u.title) < 0 ? (" · " + esc(u.title)) : "") + "</div>" +
                     '<div class="pale-inspect-pet-sub">' +
                         pill(u.className + " · " + u.level + " 级", "is-violet") +
                         pill(u.deployed ? ("出战编队（导师疲劳 −" + (_data.fatigueCostPerUnit || 10) + "）") : "后备席（0 消耗）", u.deployed ? "is-gold" : "is-green") +

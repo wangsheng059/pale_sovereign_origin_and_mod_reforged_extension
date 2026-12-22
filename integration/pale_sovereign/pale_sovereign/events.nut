@@ -329,9 +329,9 @@ S.ManagementPages <- {
     shackle = ["亡者营地", "缚魂镣铐"],
     soulbound = ["亡者营地", "锁魂收编"],
     castle = ["亡灵古堡", "古堡中庭"],
-    castle_forge = ["亡灵古堡", "缚魂锻台"],
-    castle_tombs = ["亡灵古堡", "古墓石椁"],
-    castle_barracks = ["亡灵古堡", "不死军营"],
+    castle_forge = ["亡灵古堡", "魂炉"],
+    castle_tombs = ["亡灵古堡", "勇士陵寝"],
+    castle_barracks = ["亡灵古堡", "亡者兵营"],
     castle_sacrifice = ["亡灵古堡", "献祭深坑"],
     conquest_recruit = ["亡者之城", "骸骨征召"],
     conquest_governor = ["亡者之城", "亡城政务"]

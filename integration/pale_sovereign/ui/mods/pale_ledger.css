@@ -1,0 +1,2322 @@
+/* 亡者账簿统一外观。木板、铁边、皮革面板、按钮、进度条、石像都引用游戏原版贴图，不另外打包。
+   内嵌浏览器是 Chrome 45：不用 grid、gap、CSS 变量和 sticky。 */
+
+.world-event-screen.pale-camp-mode > .l-dialog-container
+{
+    width: 126.0rem;
+    height: 82.8rem;
+}
+
+.world-event-screen.pale-camp-mode .ui-control.dialog.dialog-800-720
+{
+    background: none;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.pf-root
+{
+    display: none;
+}
+
+.world-event-screen.pale-camp-mode .pf-root
+{
+    display: block;
+}
+
+.pf-root,
+.pl-shell,
+.pl-shell *,
+.pl-tip
+{
+    box-sizing: border-box;
+    font-family: 'FreeUniversal', sans-serif;
+    -webkit-user-select: none;
+}
+
+.pf-root,
+.pf-body,
+.pl-shell
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pf-body
+{
+    background: #1b140e url("coui://gfx/ui/skin/dialog_background_01.png") center / 100% 100% no-repeat;
+    box-shadow: 0 0 5.0rem rgba(0, 0, 0, 0.85), inset 0 0 9.0rem rgba(4, 22, 24, 0.55);
+}
+
+.pf-statue
+{
+    position: absolute;
+    top: -5.6rem;
+    width: 21.6rem;
+    height: 86.6rem;
+}
+
+.pf-statue:before
+{
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: url("coui://gfx/ui/skin/background_inventory.png") -120.5rem -4.0rem / 142.1rem 90.6rem no-repeat;
+    -webkit-filter: saturate(0.45) brightness(0.92) hue-rotate(120deg);
+}
+
+.pf-statue.is-right
+{
+    right: -16.9rem;
+}
+
+.pf-statue.is-left
+{
+    left: -16.9rem;
+    -webkit-transform: scaleX(-1);
+}
+
+.pf-statue > i
+{
+    position: absolute;
+    left: 6.7rem;
+    top: 5.0rem;
+    width: 4.4rem;
+    height: 4.4rem;
+    background: radial-gradient(circle, rgba(150, 255, 236, 0.95) 0%, rgba(70, 220, 200, 0.5) 14%, rgba(40, 180, 170, 0) 62%);
+    -webkit-animation: pfEye 4.6s ease-in-out infinite;
+}
+
+.pf-statue > i.is-b
+{
+    left: 10.3rem;
+}
+
+.pf-root.is-narrow .pf-statue
+{
+    display: none;
+}
+
+@-webkit-keyframes pfEye
+{
+    0%, 100% { opacity: 0.95; }
+    50% { opacity: 0.55; }
+}
+
+.pf-title
+{
+    position: absolute;
+    left: 24.0rem;
+    right: 24.0rem;
+    top: 0;
+    height: 8.6rem;
+    line-height: 8.4rem;
+    text-align: center;
+    font-size: 3.3rem;
+    font-weight: bold;
+    letter-spacing: 0.16em;
+    color: #ead9ae;
+    text-shadow: 0 0.2rem 0.4rem #000, 0 0 1.8rem rgba(110, 230, 210, 0.35);
+}
+
+.pf-crest
+{
+    position: absolute;
+    left: 3.4rem;
+    top: -1.6rem;
+    width: 8.8rem;
+    pointer-events: none;
+    -webkit-filter: drop-shadow(0 0.5rem 0.6rem rgba(0, 0, 0, 0.9));
+}
+
+.pf-close
+{
+    position: absolute;
+    right: 1.9rem;
+    top: 2.2rem;
+    width: 5.2rem;
+    height: 4.1rem;
+    cursor: pointer;
+    background: url("coui://gfx/ui/skin/icon_cross.png") center 0.7rem / 2.2rem 2.4rem no-repeat, url("coui://gfx/ui/skin/button_03_default.png") center / 100% 100% no-repeat;
+}
+
+.pf-close:hover
+{
+    background-image: url("coui://gfx/ui/skin/icon_cross.png"), url("coui://gfx/ui/skin/button_03_hovered.png");
+}
+
+.pf-res
+{
+    position: absolute;
+    left: 13.6rem;
+    right: 1.6rem;
+    top: 8.7rem;
+    height: 4.1rem;
+    white-space: nowrap;
+    font-size: 0;
+}
+
+.pf-ri
+{
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    width: 15.7rem;
+    height: 4.1rem;
+    padding-left: 4.4rem;
+}
+
+.pf-ri img
+{
+    position: absolute;
+    left: 0.2rem;
+    top: 0.25rem;
+    width: 3.6rem;
+    height: 3.6rem;
+    object-fit: contain;
+}
+
+.pf-ri b
+{
+    display: block;
+    height: 2.3rem;
+    line-height: 2.5rem;
+    font-size: 1.85rem;
+    color: #f6e8c4;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pf-ri b i
+{
+    font-style: normal;
+    font-weight: normal;
+    font-size: 1.35rem;
+    color: #b3a78f;
+}
+
+.pf-ri span
+{
+    display: block;
+    line-height: 1.6rem;
+    font-size: 1.25rem;
+    color: #bdb19a;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pf-ri.is-low b
+{
+    color: #f0887a;
+}
+
+.pl-tip
+{
+    display: none;
+    position: absolute;
+    z-index: 60;
+    max-width: 34.0rem;
+    padding: 0.6rem 1.1rem;
+    pointer-events: none;
+    font-size: 1.4rem;
+    line-height: 2.0rem;
+    color: #f3e6c6;
+    border: 0.1rem solid #7d6a48;
+    background: #17110c;
+    box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.8);
+}
+
+.world-event-screen.pale-camp-mode .pl-tip.is-on
+{
+    display: block;
+}
+
+.pl-shell
+{
+    display: none;
+    font-size: 1.4rem;
+    color: #cfc4ab;
+}
+
+.world-event-screen.pale-camp-mode.pale-ledger-mode .pl-shell
+{
+    display: block;
+}
+
+.world-event-screen.pale-camp-mode.pale-ledger-mode .pale-camp-shell,
+.world-event-screen.pale-camp-mode.pale-ledger-mode .pale-hub-shell,
+.world-event-screen.pale-camp-mode.pale-ledger-mode .pale-mounts-shell
+{
+    display: none !important;
+}
+
+.pl-main
+{
+    position: absolute;
+    left: 2.4rem;
+    right: 2.4rem;
+    top: 13.7rem;
+    height: 61.4rem;
+}
+
+.pl-hint
+{
+    position: absolute;
+    left: 2.8rem;
+    right: 28.0rem;
+    bottom: 0.9rem;
+    height: 5.0rem;
+    padding-top: 0.35rem;
+    line-height: 2.15rem;
+    font-size: 1.42rem;
+    color: #bdb19a;
+    overflow: hidden;
+}
+
+.pl-hint > b
+{
+    margin-right: 1.2rem;
+    color: #8fe0d0;
+}
+
+.pl-hint > em
+{
+    font-style: normal;
+    color: #e0a07c;
+}
+
+.pl-back
+{
+    position: absolute;
+    right: 2.4rem;
+    bottom: 1.25rem;
+    width: 23.0rem;
+    height: 4.3rem;
+    line-height: 4.0rem;
+    font-size: 1.75rem;
+    letter-spacing: 0.12em;
+    text-align: center;
+    font-weight: bold;
+    color: #ecdcb4;
+    text-shadow: 0 0.15rem 0.3rem #000;
+    cursor: pointer;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/button_04_default.png") center / 100% 100% no-repeat;
+}
+
+.pl-back:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_04_hovered.png");
+    color: #fff3d0;
+}
+
+.pl-left
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 42.0rem;
+}
+
+.pl-right
+{
+    position: absolute;
+    left: 43.6rem;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pl-box,
+.pl-group
+{
+    background: #19120c url("coui://gfx/ui/skin/dialog_panel_01.png") center / 100% 100% no-repeat;
+    box-shadow: 0 0.2rem 0.8rem rgba(0, 0, 0, 0.6);
+    padding: 1.1rem 1.5rem 1.0rem;
+}
+
+.pl-h
+{
+    position: relative;
+    height: 3.0rem;
+    line-height: 2.4rem;
+    margin-bottom: 0.6rem;
+    font-size: 1.8rem;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: #e3cb92;
+    text-shadow: 0 0.1rem 0.3rem #000;
+    background: url("coui://gfx/ui/skin/line_gold.png") left bottom / 100% 0.3rem no-repeat;
+}
+
+.pl-h small
+{
+    position: absolute;
+    right: 0;
+    top: 0;
+    font-size: 1.32rem;
+    font-weight: normal;
+    letter-spacing: 0;
+    color: #a3977f;
+}
+
+.pl-pic
+{
+    position: relative;
+    height: 16.8rem;
+    border: 0.2rem solid #0b0806;
+    outline: 0.1rem solid #6b5c43;
+    overflow: hidden;
+    background: #0a0d0d;
+}
+
+.pl-pic img
+{
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.pl-pic p
+{
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 2.8rem 1.4rem 0.8rem;
+    font-size: 1.36rem;
+    line-height: 2.0rem;
+    color: #ddd3bc;
+    background: -webkit-linear-gradient(top, rgba(0, 0, 0, 0), rgba(4, 8, 9, 0.95) 70%);
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pl-hero
+{
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 18.0rem;
+    height: 13.8rem;
+}
+
+.pl-face
+{
+    position: absolute;
+    left: 1.5rem;
+    top: 4.9rem;
+    width: 7.4rem;
+    height: 7.4rem;
+    object-fit: contain;
+    padding: 0.3rem;
+    background: #0c0e0e url("coui://gfx/ui/skin/inventory_slot.png") center / 100% 100% no-repeat;
+}
+
+.pl-hero > b
+{
+    position: absolute;
+    left: 10.2rem;
+    top: 4.9rem;
+    font-size: 1.7rem;
+    color: #f4e6c0;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pl-hero > s
+{
+    position: absolute;
+    left: 10.2rem;
+    top: 7.6rem;
+    font-size: 1.36rem;
+    text-decoration: none;
+    color: #b0a58d;
+}
+
+.pl-souls
+{
+    position: absolute;
+    right: 1.5rem;
+    top: 5.0rem;
+    font-size: 0;
+}
+
+.pl-souls img,
+.pl-souls i
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 4.2rem;
+    height: 4.2rem;
+    margin-left: 0.4rem;
+}
+
+.pl-souls i
+{
+    border: 0.1rem dashed #6d928b;
+    border-radius: 50%;
+    opacity: 0.7;
+}
+
+.pl-bar
+{
+    position: absolute;
+    overflow: hidden;
+    background: url("coui://gfx/ui/skin/bar_empty.png") center / 100% 100% no-repeat;
+}
+
+.pl-bar u
+{
+    display: block;
+    height: 100%;
+    text-decoration: none;
+    background: -webkit-linear-gradient(top, #7fdccb, #2a7a71);
+}
+
+.pl-hero .pl-bar
+{
+    left: 10.2rem;
+    right: 1.5rem;
+    top: 10.6rem;
+    height: 1.5rem;
+}
+
+.pl-tasks
+{
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 33.0rem;
+    bottom: 0;
+}
+
+.pl-scroll
+{
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.pl-skills::-webkit-scrollbar,
+.pl-scroll::-webkit-scrollbar
+{
+    width: 0.7rem;
+}
+
+.pl-skills::-webkit-scrollbar-track,
+.pl-scroll::-webkit-scrollbar-track
+{
+    background: rgba(8, 10, 10, 0.6);
+}
+
+.pl-skills::-webkit-scrollbar-thumb,
+.pl-scroll::-webkit-scrollbar-thumb
+{
+    background: #6b5a3e;
+}
+
+.pl-tasks .pl-scroll
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.1rem;
+    top: 4.7rem;
+    bottom: 1.2rem;
+}
+
+.pl-todo
+{
+    position: relative;
+    height: 4.6rem;
+    padding-right: 8.4rem;
+    border-bottom: 0.1rem solid rgba(120, 102, 74, 0.32);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.pl-todo:last-child
+{
+    border-bottom: none;
+}
+
+.pl-todo img
+{
+    position: absolute;
+    left: 0;
+    top: 0.5rem;
+    width: 3.6rem;
+    height: 3.6rem;
+}
+
+.pl-todo b
+{
+    display: block;
+    margin: 0.45rem 0 0 4.6rem;
+    line-height: 2.0rem;
+    font-size: 1.46rem;
+    color: #cfc2a4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pl-todo.is-hot b
+{
+    color: #a4efdf;
+}
+
+.pl-todo span
+{
+    display: block;
+    margin-left: 4.6rem;
+    line-height: 1.8rem;
+    font-size: 1.28rem;
+    color: #a0947c;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pl-go
+{
+    position: absolute;
+    right: 0.4rem;
+    top: 0.75rem;
+    width: 7.4rem;
+    height: 3.1rem;
+    line-height: 2.9rem;
+    font-size: 1.34rem;
+    text-align: center;
+    font-weight: bold;
+    color: #ecdcb4;
+    text-shadow: 0 0.15rem 0.3rem #000;
+    cursor: pointer;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/button_02_default.png") center / 100% 100% no-repeat;
+}
+
+.pl-go:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_02_hovered.png");
+    color: #fff3d0;
+}
+
+.pl-none
+{
+    padding: 1.4rem 0.4rem;
+    font-size: 1.4rem;
+    line-height: 2.1rem;
+    color: #a0947c;
+}
+
+.pl-group
+{
+    position: absolute;
+    width: 38.2rem;
+    height: 30.1rem;
+    padding: 1.0rem 1.1rem;
+}
+
+.pl-group .pl-h
+{
+    margin-bottom: 0.45rem;
+}
+
+.pl-group.is-0
+{
+    left: 0;
+    top: 0;
+}
+
+.pl-group.is-1
+{
+    right: 0;
+    top: 0;
+}
+
+.pl-group.is-2
+{
+    left: 0;
+    bottom: 0;
+}
+
+.pl-group.is-3
+{
+    right: 0;
+    bottom: 0;
+}
+
+.pl-item
+{
+    position: relative;
+    height: 4.7rem;
+    margin-bottom: 0.25rem;
+    cursor: pointer;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/list_item_02.png") center / 100% 100% no-repeat;
+}
+
+.pl-item img
+{
+    position: absolute;
+    left: 0.6rem;
+    top: 0.5rem;
+    width: 3.7rem;
+    height: 3.7rem;
+}
+
+.pl-item > b
+{
+    position: absolute;
+    left: 5.2rem;
+    top: 0.42rem;
+    line-height: 2.1rem;
+    font-size: 1.56rem;
+    color: #efe2c3;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pl-item > span
+{
+    position: absolute;
+    left: 5.2rem;
+    right: 5.6rem;
+    top: 2.45rem;
+    line-height: 1.8rem;
+    font-size: 1.26rem;
+    color: #a3977f;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pl-item.is-on
+{
+    background-image: url("coui://gfx/ui/skin/list_item_02_hovered.png");
+    box-shadow: 0 0 0 0.1rem #6fc9ba, 0 0 1.1rem rgba(80, 210, 190, 0.35);
+}
+
+.pl-item.is-on > b
+{
+    color: #fff4d2;
+}
+
+.pl-item.is-on > span
+{
+    color: #cbbf9f;
+}
+
+.pl-item.is-off
+{
+    cursor: default;
+    background-image: url("coui://gfx/ui/skin/list_item_02_inactive.png");
+    opacity: 0.72;
+}
+
+.pl-item.is-off img
+{
+    -webkit-filter: grayscale(1);
+    opacity: 0.6;
+}
+
+.pl-item.is-off > b
+{
+    color: #a59d8d;
+}
+
+.pl-item.is-off > span
+{
+    color: #d09a78;
+}
+
+.pl-n
+{
+    position: absolute;
+    right: 0.9rem;
+    top: 0.95rem;
+    min-width: 2.8rem;
+    height: 2.8rem;
+    line-height: 2.8rem;
+    padding: 0 0.5rem;
+    border-radius: 1.4rem;
+    text-align: center;
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #08201d;
+    background: radial-gradient(circle at 40% 30%, #c6fff3, #4dc0ae);
+    box-shadow: 0 0 1.0rem rgba(90, 230, 205, 0.5);
+}
+
+.pl-cost
+{
+    position: absolute;
+    right: 0.8rem;
+    top: 1.2rem;
+    line-height: 2.4rem;
+    font-size: 1.4rem;
+    font-weight: bold;
+    color: #e2c680;
+}
+
+.pl-item .pl-cost img
+{
+    position: static;
+    width: 2.2rem;
+    height: 2.2rem;
+    margin-left: 0.4rem;
+    vertical-align: -0.6rem;
+    object-fit: contain;
+}
+
+.pl-cost.is-short
+{
+    color: #f0887a;
+}
+
+.pl-group.is-dense .pl-item
+{
+    height: 3.95rem;
+    margin-bottom: 0.2rem;
+}
+
+.pl-group.is-dense .pl-item img
+{
+    top: 0.35rem;
+    width: 3.2rem;
+    height: 3.2rem;
+}
+
+.pl-group.is-dense .pl-item > b
+{
+    top: 0.12rem;
+    font-size: 1.5rem;
+}
+
+.pl-group.is-dense .pl-item > span
+{
+    top: 1.98rem;
+}
+
+.pl-group.is-dense .pl-cost
+{
+    top: 0.8rem;
+}
+
+.pl-group.is-dense .pl-item .pl-cost img
+{
+    width: 2.2rem;
+    height: 2.2rem;
+}
+
+.pl-group.is-dense .pl-n
+{
+    top: 0.6rem;
+}
+
+.pl-tabs
+{
+    height: 4.3rem;
+    font-size: 0;
+    white-space: nowrap;
+}
+
+.pl-tab
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 10.4rem;
+    height: 3.7rem;
+    line-height: 3.5rem;
+    margin-right: 0.4rem;
+    font-size: 1.42rem;
+    text-align: center;
+    font-weight: bold;
+    color: #ecdcb4;
+    text-shadow: 0 0.15rem 0.3rem #000;
+    cursor: pointer;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/button_tab_inactive.png") center / 100% 100% no-repeat;
+}
+
+.pl-tab:hover,
+.pl-tab.is-on
+{
+    color: #fff3d0;
+    background-image: url("coui://gfx/ui/skin/button_tab_default.png");
+}
+
+.pl-tab.is-on
+{
+    color: #ffe7a8;
+    box-shadow: inset 0 -0.3rem 0 -0.1rem #6fc9ba;
+}
+
+.pl-tabs em
+{
+    float: right;
+    line-height: 3.7rem;
+    padding-right: 0.8rem;
+    font-style: normal;
+    font-size: 1.36rem;
+    color: #e0a07c;
+}
+
+.pl-rl
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 77.0rem;
+}
+
+.pl-units
+{
+    position: relative;
+    height: 57.1rem;
+}
+
+.pl-unit
+{
+    position: relative;
+    height: 9.2rem;
+    margin: 0 0.5rem 0.3rem 0;
+    cursor: pointer;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+
+.pl-unit:hover,
+.pl-unit.is-on
+{
+    background-image: url("coui://gfx/ui/skin/list_item_03_hovered.png");
+}
+
+.pl-unit.is-on
+{
+    box-shadow: inset 0 0 0 0.1rem #6fc9ba, inset 0 0 1.8rem rgba(80, 210, 190, 0.22);
+}
+
+.pl-uface,
+.pl-bface
+{
+    position: absolute;
+    overflow: hidden;
+    background: #0c0e0e url("coui://gfx/ui/skin/inventory_slot.png") center / 100% 100% no-repeat;
+}
+
+.pl-uface
+{
+    left: 1.0rem;
+    top: 0.95rem;
+    width: 7.3rem;
+    height: 7.3rem;
+}
+
+.pl-uface img,
+.pl-bface img
+{
+    position: absolute;
+    left: -6%;
+    top: -4%;
+    width: 112%;
+    height: 112%;
+    object-fit: contain;
+}
+
+.pl-uface img.is-art,
+.pl-bface img.is-art
+{
+    left: 5%;
+    top: 5%;
+    width: 90%;
+    height: 90%;
+}
+
+.pl-unit > b
+{
+    position: absolute;
+    left: 9.4rem;
+    top: 0.85rem;
+    line-height: 2.4rem;
+    font-size: 1.68rem;
+    color: #f4e6c0;
+    text-shadow: 0 0.1rem 0.3rem #000;
+    white-space: nowrap;
+}
+
+.pl-unit > b i
+{
+    margin-left: 0.8rem;
+    padding: 0.1rem 0.6rem;
+    font-style: normal;
+    font-weight: normal;
+    font-size: 1.2rem;
+    color: #a6eadc;
+    border: 0.1rem solid #3f827a;
+    background: rgba(18, 52, 50, 0.6);
+}
+
+.pl-unit > s
+{
+    position: absolute;
+    left: 9.4rem;
+    top: 3.4rem;
+    line-height: 2.0rem;
+    text-decoration: none;
+    font-size: 1.36rem;
+    color: #b0a58d;
+    white-space: nowrap;
+}
+
+.pl-unit .pl-bar
+{
+    left: 9.4rem;
+    top: 6.15rem;
+    width: 20.0rem;
+    height: 1.4rem;
+}
+
+.pl-bar.is-xp u
+{
+    background: -webkit-linear-gradient(top, #eebf5a, #8e5f1b);
+}
+
+.pl-bar.is-full u
+{
+    background: -webkit-linear-gradient(top, #8df0dc, #2d8f84);
+}
+
+.pl-lv
+{
+    position: absolute;
+    left: 30.2rem;
+    top: 5.8rem;
+    line-height: 2.0rem;
+    font-size: 1.3rem;
+    color: #b0a58d;
+}
+
+.pl-uhp,
+.pl-ur,
+.pl-um
+{
+    position: absolute;
+    top: 1.0rem;
+    line-height: 2.1rem;
+    font-size: 1.28rem;
+    color: #94896f;
+    white-space: nowrap;
+}
+
+.pl-uhp b,
+.pl-ur b,
+.pl-um b
+{
+    font-weight: normal;
+    font-size: 1.42rem;
+    color: #d5c9ad;
+}
+
+.pl-uhp
+{
+    left: 38.6rem;
+}
+
+.pl-uhp.is-hurt b
+{
+    color: #f0887a;
+}
+
+.pl-ur
+{
+    left: 47.0rem;
+}
+
+.pl-ur img
+{
+    width: 3.4rem;
+    height: 3.4rem;
+    margin: 0.3rem 0.3rem 0 0;
+}
+
+.pl-um
+{
+    left: 60.2rem;
+}
+
+.pl-um img
+{
+    width: 4.8rem;
+    height: 4.8rem;
+    margin-top: -0.1rem;
+}
+
+.pl-st
+{
+    position: absolute;
+    right: 1.6rem;
+    top: 3.2rem;
+    max-width: 11.0rem;
+    line-height: 1.9rem;
+    text-align: right;
+    font-size: 1.32rem;
+    color: #a3977f;
+}
+
+.pl-st.is-ready
+{
+    top: 2.9rem;
+    height: 3.2rem;
+    line-height: 3.1rem;
+    padding: 0 1.1rem;
+    font-size: 1.46rem;
+    font-weight: bold;
+    color: #062320;
+    background: -webkit-linear-gradient(top, #b9f7ea, #53bfae);
+    box-shadow: 0 0 1.1rem rgba(90, 230, 205, 0.45);
+}
+
+.pl-st.is-short
+{
+    color: #e0a07c;
+}
+
+.pl-rd
+{
+    position: absolute;
+    left: 78.2rem;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    padding: 1.4rem 1.7rem;
+}
+
+.pl-big
+{
+    position: relative;
+    min-height: 13.6rem;
+    padding-left: 14.2rem;
+}
+
+.pl-bface
+{
+    left: 0;
+    top: 0;
+    width: 12.8rem;
+    height: 12.8rem;
+}
+
+.pl-big > b
+{
+    display: block;
+    line-height: 2.8rem;
+    font-size: 2.0rem;
+    color: #f7e9c4;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pl-big > p
+{
+    margin: 0.3rem 0 0;
+    line-height: 2.1rem;
+    font-size: 1.36rem;
+    color: #b0a58d;
+}
+
+.pl-big > p i
+{
+    font-style: normal;
+}
+
+.is-bad
+{
+    color: #f0887a;
+}
+
+.is-good
+{
+    color: #8fe0d0;
+}
+
+.pl-stats
+{
+    margin-bottom: 0.9rem;
+    font-size: 0;
+}
+
+.pl-stats > div
+{
+    display: inline-block;
+    width: 33.3%;
+    height: 2.7rem;
+    line-height: 2.7rem;
+    font-size: 1.3rem;
+    color: #a3977f;
+    border-bottom: 0.1rem solid rgba(120, 102, 74, 0.3);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.pl-stats b
+{
+    margin: 0 0.35rem 0 0.5rem;
+    font-size: 1.42rem;
+    color: #f4e6c0;
+}
+
+.pl-stats em,
+.pl-cstats em
+{
+    font-style: normal;
+    color: #a3977f;
+}
+
+.pl-shell em.is-up
+{
+    color: #8be0a4;
+}
+
+.pl-shell em.is-down
+{
+    color: #f0887a;
+}
+
+.pl-way
+{
+    position: relative;
+    height: 6.3rem;
+    margin-bottom: 0.5rem;
+    cursor: pointer;
+    background: url("coui://gfx/ui/skin/list_item_01.png") center / 100% 100% no-repeat;
+}
+
+.pl-way.is-on
+{
+    background-image: url("coui://gfx/ui/skin/list_item_01_hovered.png");
+    box-shadow: 0 0 0 0.1rem #6fc9ba, 0 0 1.0rem rgba(80, 210, 190, 0.3);
+}
+
+.pl-way img
+{
+    position: absolute;
+    left: 0.8rem;
+    top: 0.65rem;
+    width: 5.0rem;
+    height: 5.0rem;
+}
+
+.pl-way b
+{
+    position: absolute;
+    left: 6.8rem;
+    top: 0.55rem;
+    line-height: 2.0rem;
+    font-size: 1.52rem;
+    color: #efe2c3;
+}
+
+.pl-way span
+{
+    position: absolute;
+    left: 6.8rem;
+    right: 1.0rem;
+    top: 2.5rem;
+    height: 3.4rem;
+    line-height: 1.68rem;
+    font-size: 1.22rem;
+    color: #b0a58d;
+    overflow: hidden;
+}
+
+.pl-way.is-dense
+{
+    height: 5.2rem;
+    margin-bottom: 0.3rem;
+}
+
+.pl-way.is-dense img
+{
+    top: 0.4rem;
+    width: 4.4rem;
+    height: 4.4rem;
+}
+
+.pl-way.is-dense b
+{
+    top: 0.2rem;
+}
+
+.pl-way.is-dense span
+{
+    top: 2.1rem;
+    height: 1.75rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pl-acts
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.5rem;
+    bottom: 1.4rem;
+    font-size: 0;
+}
+
+.pl-act
+{
+    display: inline-block;
+    vertical-align: top;
+    width: 33.3%;
+    height: 4.0rem;
+    line-height: 3.8rem;
+    font-size: 1.44rem;
+    text-align: center;
+    font-weight: bold;
+    color: #ecdcb4;
+    text-shadow: 0 0.15rem 0.3rem #000;
+    cursor: pointer;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/button_01_default.png") center / 100% 100% no-repeat;
+}
+
+.pl-act.is-4
+{
+    width: 25%;
+    font-size: 1.36rem;
+}
+
+.pl-act:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_01_hovered.png");
+    color: #fff3d0;
+}
+
+.pl-act.is-main
+{
+    color: #a9f2e3;
+}
+
+.pl-act.is-off,
+.pl-act.is-off:hover
+{
+    color: #8b8478;
+    cursor: default;
+    background-image: url("coui://gfx/ui/skin/button_01_inactive.png");
+}
+
+.pl-rule
+{
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 18.0rem;
+    bottom: 0;
+}
+
+.pl-rule p
+{
+    margin: 0;
+    line-height: 2.35rem;
+    font-size: 1.46rem;
+    color: #c8bda4;
+}
+
+.pl-sites
+{
+    height: 57.1rem;
+}
+
+.pl-site
+{
+    position: relative;
+    height: 5.6rem;
+    margin: 0 0.5rem 0.3rem 0;
+    white-space: nowrap;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+
+.pl-site img
+{
+    position: absolute;
+    left: 1.0rem;
+    top: 0.8rem;
+    width: 4.0rem;
+    height: 4.0rem;
+}
+
+.pl-site b
+{
+    position: absolute;
+    left: 6.2rem;
+    top: 0.7rem;
+    line-height: 2.2rem;
+    font-size: 1.58rem;
+    color: #f4e6c0;
+}
+
+.pl-site span
+{
+    position: absolute;
+    left: 6.2rem;
+    top: 2.9rem;
+    line-height: 1.9rem;
+    font-size: 1.3rem;
+    color: #a3977f;
+}
+
+.pl-site i,
+.pl-site em
+{
+    position: absolute;
+    top: 0;
+    line-height: 5.5rem;
+    font-style: normal;
+    font-size: 1.42rem;
+    color: #cfc4ab;
+}
+
+.pl-site i
+{
+    left: 34.0rem;
+}
+
+.pl-site em
+{
+    left: 49.0rem;
+    color: #a3977f;
+}
+
+.pl-site em.is-open
+{
+    color: #8fe0d0;
+}
+
+.pl-site .pl-go
+{
+    right: 1.4rem;
+    top: 1.1rem;
+    width: 9.4rem;
+    height: 3.4rem;
+    line-height: 3.2rem;
+    font-size: 1.4rem;
+}
+
+.pl-site.is-off
+{
+    opacity: 0.6;
+}
+
+.pl-bl
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 34.0rem;
+    padding: 1.4rem 1.7rem;
+}
+
+.pl-pay
+{
+    position: relative;
+    height: 4.6rem;
+    margin-bottom: 0.4rem;
+    background: url("coui://gfx/ui/skin/list_item_02.png") center / 100% 100% no-repeat;
+}
+
+.pl-pay img
+{
+    position: absolute;
+    left: 0.8rem;
+    top: 0.5rem;
+    width: 3.6rem;
+    height: 3.6rem;
+    object-fit: contain;
+}
+
+.pl-pay b
+{
+    position: absolute;
+    left: 5.4rem;
+    top: 0;
+    line-height: 4.5rem;
+    font-size: 1.46rem;
+    color: #e6d9ba;
+}
+
+.pl-pay span
+{
+    position: absolute;
+    right: 1.2rem;
+    top: 0;
+    line-height: 4.5rem;
+    font-size: 1.6rem;
+    font-weight: bold;
+    color: #8fe0d0;
+}
+
+.pl-pay span i
+{
+    font-style: normal;
+    font-weight: normal;
+    font-size: 1.28rem;
+    color: #a3977f;
+}
+
+.pl-pay.is-short span
+{
+    color: #f0887a;
+}
+
+.pl-note
+{
+    margin: 0;
+    line-height: 2.1rem;
+    font-size: 1.38rem;
+    color: #b0a58d;
+}
+
+.pl-br
+{
+    position: absolute;
+    left: 35.0rem;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    font-size: 0;
+}
+
+.pl-col
+{
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding: 1.4rem 1.5rem;
+}
+
+.pl-br.is-1 .pl-col
+{
+    width: 52.00rem;
+}
+
+.pl-br.is-1 .pl-col:nth-child(1) { left: 17.10rem; }
+
+.pl-br.is-2 .pl-col
+{
+    width: 42.70rem;
+}
+
+.pl-br.is-2 .pl-col:nth-child(1) { left: 0.00rem; }
+
+.pl-br.is-2 .pl-col:nth-child(2) { left: 43.50rem; }
+
+.pl-br.is-3 .pl-col
+{
+    width: 28.20rem;
+}
+
+.pl-br.is-3 .pl-col:nth-child(1) { left: 0.00rem; }
+
+.pl-br.is-3 .pl-col:nth-child(2) { left: 29.00rem; }
+
+.pl-br.is-3 .pl-col:nth-child(3) { left: 58.00rem; }
+
+.pl-br.is-4 .pl-col
+{
+    width: 20.95rem;
+}
+
+.pl-br.is-4 .pl-col:nth-child(1) { left: 0.00rem; }
+
+.pl-br.is-4 .pl-col:nth-child(2) { left: 21.75rem; }
+
+.pl-br.is-4 .pl-col:nth-child(3) { left: 43.50rem; }
+
+.pl-br.is-4 .pl-col:nth-child(4) { left: 65.25rem; }
+
+.pl-chead
+{
+    position: relative;
+    height: 16.4rem;
+    text-align: center;
+}
+
+.pl-chead img
+{
+    display: block;
+    width: 7.6rem;
+    height: 7.6rem;
+    margin: 0 auto;
+}
+
+.pl-chead b
+{
+    display: block;
+    line-height: 2.7rem;
+    font-size: 1.9rem;
+    color: #f7e9c4;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pl-chead s
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    text-decoration: none;
+    font-size: 1.3rem;
+    color: #8fe0d0;
+}
+
+.pl-chead p
+{
+    margin: 0.1rem 0 0;
+    height: 5.4rem;
+    line-height: 1.8rem;
+    font-size: 1.26rem;
+    color: #a3977f;
+    overflow: hidden;
+}
+
+.pl-cstats
+{
+    margin-top: 0.8rem;
+}
+
+.pl-cstats > div
+{
+    position: relative;
+    height: 2.75rem;
+    line-height: 2.75rem;
+    font-size: 1.4rem;
+    border-bottom: 0.1rem solid rgba(120, 102, 74, 0.3);
+}
+
+.pl-cstats span
+{
+    color: #a3977f;
+}
+
+.pl-cstats b
+{
+    position: absolute;
+    left: 40%;
+    width: 12%;
+    text-align: right;
+    color: #f4e6c0;
+}
+
+.pl-cstats em
+{
+    position: absolute;
+    left: 57%;
+    font-weight: bold;
+}
+
+.pl-skill
+{
+    margin-top: 0.9rem;
+    line-height: 1.9rem;
+    font-size: 1.3rem;
+    color: #c3b89f;
+}
+
+.pl-skill b
+{
+    display: block;
+    font-size: 1.46rem;
+    color: #e3cb92;
+}
+
+.pl-col > .pl-act
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.5rem;
+    bottom: 1.4rem;
+    width: auto;
+}
+
+.pl-skills
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 0.9rem;
+    top: 44.0rem;
+    bottom: 5.4rem;
+    padding-right: 0.5rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* 四条分支时栏宽变窄，压缩图标和行距给技能说明腾地方 */
+.pl-br.is-4 .pl-chead
+{
+    height: 16.2rem;
+}
+
+.pl-br.is-4 .pl-chead img
+{
+    width: 6.0rem;
+    height: 6.0rem;
+}
+
+.pl-br.is-4 .pl-chead p
+{
+    height: 7.2rem;
+}
+
+.pl-br.is-4 .pl-cstats > div
+{
+    height: 2.3rem;
+    line-height: 2.3rem;
+    font-size: 1.36rem;
+}
+
+.pl-br.is-4 .pl-skills
+{
+    top: 39.4rem;
+}
+
+.pl-br.is-4 .pl-skill
+{
+    margin-top: 0.4rem;
+    line-height: 1.68rem;
+    font-size: 1.24rem;
+}
+
+.world-event-screen.pale-camp-mode .pale-camp-shell
+{
+    top: 13.7rem;
+    overflow: visible;
+}
+
+.pale-camp-topbar
+{
+    display: none;
+}
+
+.pale-camp-left
+{
+    top: 0;
+    left: 2.4rem;
+    bottom: 7.7rem;
+}
+
+.pale-camp-banner
+{
+    border: 0.2rem solid #0b0806;
+    outline: 0.1rem solid #6b5c43;
+}
+
+.pale-camp-crest
+{
+    display: none;
+}
+
+.pale-camp-hall-title
+{
+    display: none;
+}
+
+.pale-camp-card
+{
+    top: 26.6rem;
+    border: none;
+    background: #19120c url("coui://gfx/ui/skin/dialog_panel_01.png") center / 100% 100% no-repeat;
+}
+
+.pale-camp-scroll
+{
+    top: 1.6rem;
+    left: 2.0rem;
+    right: 1.4rem;
+    bottom: 11.8rem;
+    color: #d2c7ae;
+    font-size: 1.54rem;
+}
+
+.pale-camp-preview
+{
+    left: 1.4rem;
+    right: 1.4rem;
+    bottom: 1.2rem;
+    height: 10.0rem;
+    border: none;
+    box-shadow: none;
+    padding: 1.0rem 1.6rem;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+
+.pale-camp-preview-cost
+{
+    color: #e2c680;
+}
+
+.pale-camp-preview-desc
+{
+    color: #bdb19a;
+}
+
+.pale-camp-right
+{
+    top: 0;
+    left: 68.0rem;
+    right: 2.4rem;
+    width: auto;
+    bottom: 0;
+}
+
+.pale-camp-slots
+{
+    height: 61.0rem;
+}
+
+.pale-camp-slot-empty
+{
+    display: none;
+}
+
+.pale-camp-shell .pale-camp-btn
+{
+    height: 6.3rem;
+    line-height: 6.1rem;
+    margin-bottom: 0.45rem;
+    padding: 0 1.6rem;
+    text-align: left;
+    border: none;
+    box-shadow: none;
+    background: url("coui://gfx/ui/skin/list_item_01.png") center / 100% 100% no-repeat !important;
+}
+
+.pale-camp-shell .pale-camp-btn:hover,
+.pale-camp-shell .pale-camp-btn.is-active-preview
+{
+    background-image: url("coui://gfx/ui/skin/list_item_01_hovered.png") !important;
+    box-shadow: 0 0 0 0.1rem #6fc9ba, 0 0 1.0rem rgba(80, 210, 190, 0.3);
+}
+
+.pale-camp-shell .pale-camp-btn:active
+{
+    background-image: url("coui://gfx/ui/skin/list_item_01_hovered.png") !important;
+}
+
+.pale-camp-shell .pale-camp-btn > .pl-bicon
+{
+    position: absolute;
+    left: 1.2rem;
+    top: 0.75rem;
+    right: auto;
+    bottom: auto;
+    width: 4.7rem;
+    height: 4.7rem;
+    margin: 0;
+    object-fit: contain;
+}
+
+.pale-camp-shell .pale-camp-btn > span
+{
+    display: block;
+    margin-left: 5.7rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pale-camp-navbar
+{
+    bottom: 1.25rem;
+    height: 4.3rem;
+}
+
+.pale-camp-shell .pale-camp-nav-btn
+{
+    height: 4.3rem;
+    line-height: 4.0rem;
+    text-align: center;
+    margin: 0;
+    background: url("coui://gfx/ui/skin/button_02_default.png") center / 100% 100% no-repeat !important;
+}
+
+.pale-camp-shell .pale-camp-nav-btn:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_02_hovered.png") !important;
+    box-shadow: none;
+}
+
+.pale-camp-shell .pale-camp-nav-btn.is-disabled
+{
+    display: none;
+}
+
+.pale-camp-shell .pale-camp-nav-prev
+{
+    width: 9.8rem;
+}
+
+.pale-camp-page-indicator
+{
+    left: 10.0rem;
+    width: 8.0rem;
+    line-height: 4.2rem;
+}
+
+.pale-camp-shell .pale-camp-nav-next
+{
+    left: 18.2rem;
+    width: 9.8rem;
+}
+
+.pale-camp-shell .pale-camp-nav-back
+{
+    left: auto;
+    right: 0;
+    width: 23.0rem;
+    background: url("coui://gfx/ui/skin/button_04_default.png") center / 100% 100% no-repeat !important;
+}
+
+.pale-camp-shell .pale-camp-nav-back:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_04_hovered.png") !important;
+}
+
+.pale-camp-shell.is-empty .pale-camp-slots,
+.pale-camp-shell.is-empty .pale-camp-preview,
+.pale-camp-shell.is-empty .pale-camp-page-indicator
+{
+    display: none;
+}
+
+.pale-camp-shell.is-empty .pale-camp-left
+{
+    left: 21.0rem;
+    width: 84.0rem;
+}
+
+.pale-camp-shell.is-empty .pale-camp-banner,
+.pale-camp-shell.is-empty .pale-camp-banner-img
+{
+    width: 84.0rem;
+    height: 33.6rem;
+}
+
+.pale-camp-shell.is-empty .pale-camp-card
+{
+    top: 34.6rem;
+}
+
+.pale-camp-shell.is-empty .pale-camp-scroll
+{
+    bottom: 1.4rem;
+    font-size: 1.64rem;
+    line-height: 2.55rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-hub-mode .pale-hub-shell
+{
+    top: 13.4rem;
+    overflow: visible;
+}
+
+.pale-hub-topbar,
+.pale-hub-subbar
+{
+    border-bottom: none;
+}
+
+.pale-hub-topbar
+{
+    height: 4.6rem;
+    left: 2.4rem;
+    right: 2.4rem;
+}
+
+.pale-hub-brand
+{
+    display: none;
+}
+
+.pale-hub-main-tabs
+{
+    left: 0;
+    right: 14.0rem;
+    top: 0.2rem;
+    text-align: left;
+}
+
+.pale-hub-nav-tab
+{
+    width: 17.4rem;
+    height: 4.3rem;
+    line-height: 4.1rem;
+    padding: 0;
+    margin: 0 0.4rem 0 0;
+    text-align: center;
+    font-size: 1.62rem;
+    border: none;
+    box-shadow: none;
+    color: #d8caa8;
+    text-shadow: 0 0.15rem 0.3rem #000;
+    background: url("coui://gfx/ui/skin/button_01_default.png") center / 100% 100% no-repeat;
+}
+
+.pale-hub-nav-tab:hover,
+.pale-hub-nav-tab.is-active
+{
+    background-image: url("coui://gfx/ui/skin/button_01_hovered.png");
+    color: #fff3d0;
+    box-shadow: none;
+}
+
+.pale-hub-nav-tab.is-active
+{
+    color: #a9f2e3;
+}
+
+.pale-hub-ro-badge
+{
+    top: 0.8rem;
+    border: none;
+    background: none;
+    color: #a3977f;
+}
+
+.pale-hub-subbar
+{
+    top: 4.9rem;
+    height: 4.3rem;
+    left: 2.4rem;
+    right: 2.4rem;
+}
+
+.pale-hub-subtabs
+{
+    top: 0.2rem;
+}
+
+.pale-hub-subtab
+{
+    height: 3.7rem;
+    line-height: 3.5rem;
+    margin-right: 0.4rem;
+    border: none;
+    color: #c9bd9f;
+    background: url("coui://gfx/ui/skin/button_tab_inactive.png") center / 100% 100% no-repeat;
+}
+
+.pale-hub-subtab:hover,
+.pale-hub-subtab.is-active
+{
+    color: #ffe7a8;
+    background: url("coui://gfx/ui/skin/button_tab_default.png") center / 100% 100% no-repeat;
+}
+
+.pale-hub-kpi
+{
+    top: 0.2rem;
+    color: #c9bd9f;
+}
+
+.pale-hub-body
+{
+    top: 9.6rem;
+    bottom: 7.4rem;
+    left: 2.4rem;
+    right: 2.4rem;
+    padding: 1.2rem 1.0rem 1.0rem 1.4rem;
+    background: #19120c url("coui://gfx/ui/skin/dialog_panel_01.png") center / 100% 100% no-repeat;
+}
+
+.pale-hub-scroll
+{
+    top: 1.3rem;
+    left: 1.5rem;
+    right: 0.9rem;
+    bottom: 1.3rem;
+    padding: 0 0.8rem 0 0;
+}
+
+.pale-hub-footer
+{
+    bottom: 1.1rem;
+    left: 2.4rem;
+    right: 2.4rem;
+}
+
+.pale-hub-foot-hint
+{
+    right: 25.0rem;
+    color: #bdb19a;
+}
+
+.pale-hub-shell .pale-hub-back-btn
+{
+    width: 23.0rem;
+    height: 4.3rem;
+    line-height: 4.0rem;
+    border: none;
+    box-shadow: none;
+    background: url("coui://gfx/ui/skin/button_04_default.png") center / 100% 100% no-repeat !important;
+}
+
+.pale-hub-shell .pale-hub-back-btn:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_04_hovered.png") !important;
+    box-shadow: none;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell
+{
+    top: 13.4rem;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-topbar
+{
+    border-bottom: none;
+    left: 2.4rem;
+    right: 2.4rem;
+    height: 4.4rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-title
+{
+    display: none;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tabs
+{
+    left: 0;
+    right: 0;
+    top: 0.2rem;
+    height: 4.2rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-footer
+{
+    border: none;
+    background: none;
+    left: 2.4rem;
+    right: 2.4rem;
+    bottom: 1.0rem;
+    height: 4.8rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btns
+{
+    right: 0;
+    top: 0.2rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn
+{
+    width: 15.0rem;
+    height: 4.3rem;
+    line-height: 4.0rem;
+    margin-left: 0.6rem;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    text-align: center;
+    font-size: 1.56rem;
+    background: url("coui://gfx/ui/skin/button_01_default.png") center / 100% 100% no-repeat;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn:hover,
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn.is-apply:hover
+{
+    background-image: url("coui://gfx/ui/skin/button_01_hovered.png");
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn.is-apply
+{
+    color: #a9f2e3;
+    background-image: url("coui://gfx/ui/skin/button_01_default.png");
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-body
+{
+    top: 4.9rem;
+    left: 2.4rem;
+    right: 2.4rem;
+    bottom: 7.3rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-left
+{
+    width: 68.0rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-right
+{
+    width: 52.2rem;
+}
+
+/* 资源已在顶上的铁条里，这里只留仓库空位和待领、待收殓 */
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-resbar
+{
+    left: auto;
+    right: 2.4rem;
+    top: 0.5rem;
+    background: none;
+    border: none;
+    font-size: 1.44rem;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(2),
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(3),
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(4),
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(5)
+{
+    display: none;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-m-card
+{
+    background-color: rgba(18, 12, 8, 0.55);
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tab
+{
+    height: 4.0rem;
+    line-height: 3.8rem;
+    margin: 0 0.4rem 0 0;
+    border: none;
+    box-shadow: none;
+    background: url("coui://gfx/ui/skin/button_tab_inactive.png") center / 100% 100% no-repeat;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tab:hover,
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tab.is-active
+{
+    color: #ffe7a8;
+    background: url("coui://gfx/ui/skin/button_tab_default.png") center / 100% 100% no-repeat;
+}
+
+.world-screen .pale-camp-button > .pale-camp-todo
+{
+    position: absolute;
+    right: -0.7rem;
+    top: -0.7rem;
+    min-width: 2.0rem;
+    height: 2.0rem;
+    line-height: 2.0rem;
+    padding: 0 0.4rem;
+    border-radius: 1.0rem;
+    text-align: center;
+    font-size: 1.25rem;
+    font-weight: bold;
+    color: #08201d;
+    background: radial-gradient(circle at 40% 30%, #c6fff3, #4dc0ae);
+    box-shadow: 0 0 0.8rem rgba(90, 230, 205, 0.6);
+    pointer-events: none;
+}
+
+/* 打开账簿时把大地图压暗 */
+.world-event-screen.pale-camp-mode
+{
+    background-color: rgba(3, 6, 8, 0.58);
+}
+
+/* 典籍页卡片按新框宽铺满 */
+.pale-hub-shell .pale-hub-card-2,
+.pale-hub-shell .pale-pg-item
+{
+    width: 57.4rem;
+}
+
+.pale-hub-shell .pale-kpi-tile
+{
+    width: 28.1rem;
+}
+
+.pale-hub-shell .pale-hub-col-left
+{
+    width: 61.6rem;
+}
+
+.pale-hub-shell .pale-hub-col-right
+{
+    width: 58.6rem;
+}
+
+.pale-hub-shell .pale-forge-col-l,
+.pale-hub-shell .pale-forge-col-r,
+.pale-hub-shell .pale-refine-unit-card
+{
+    width: 56.4rem;
+}
+
+/* 选项文字一行放不下时改成两行小字 */
+.pale-camp-shell .pale-camp-btn.is-long > span
+{
+    height: 6.1rem;
+    padding-top: 0.95rem;
+    line-height: 2.1rem;
+    font-size: 1.4rem;
+    white-space: normal;
+}
+
+/* 登记地点定位圈：大地图镜头已对准那一格，圈在屏幕正中 */
+.pf-mark
+{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    z-index: 5;
+    pointer-events: none;
+    -webkit-animation: pfMarkOut 5.0s linear forwards;
+}
+
+.pf-mark i
+{
+    position: absolute;
+    left: -7.0rem;
+    top: -4.4rem;
+    width: 14.0rem;
+    height: 8.8rem;
+    box-sizing: border-box;
+    border: 0.25rem solid #8ff5e2;
+    border-radius: 50%;
+    box-shadow: 0 0 1.6rem #3fd8c0, inset 0 0 1.6rem rgba(63, 216, 192, 0.55);
+    -webkit-animation: pfMarkRing 1.6s ease-out infinite;
+}
+
+.pf-mark i + i
+{
+    -webkit-animation-delay: 0.8s;
+}
+
+.pf-mark b
+{
+    position: absolute;
+    left: -20.0rem;
+    top: 5.4rem;
+    width: 40.0rem;
+    text-align: center;
+    font-family: 'FreeUniversal', sans-serif;
+    font-size: 2.2rem;
+    color: #c9fff4;
+    text-shadow: 0 0 0.4rem #000, 0 0 0.8rem #000, 0 0.2rem 0.4rem #000;
+}
+
+@-webkit-keyframes pfMarkRing
+{
+    0% { -webkit-transform: scale(0.35); opacity: 0; }
+    30% { opacity: 1; }
+    100% { -webkit-transform: scale(1.25); opacity: 0; }
+}
+
+@-webkit-keyframes pfMarkOut
+{
+    0% { opacity: 0; }
+    8% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { opacity: 0; }
+}

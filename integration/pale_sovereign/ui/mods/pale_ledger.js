@@ -1,0 +1,428 @@
+/* 亡者账簿新版界面：统一外框与资源条、营地首页、亡灵名册、登记地点、升阶对比。
+   数据来自 pale_sovereign/ledger_ui.nut，操作走原事件选项（press）或直接翻页（go）。 */
+(function () {
+    "use strict";
+    if (typeof WorldEventScreen === "undefined") return;
+    var P = WorldEventScreen.prototype, VIEWS = {}, W = 126, H = 82.8;
+
+    function esc(s) {
+        return String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function pic(path, cls) { return path ? '<img class="' + (cls || "") + '" src="' + Path.GFX + path + '"/>' : ""; }
+    function plain(t) { return String(t || "").replace(/\[\[DESC:[\s\S]*$/, "").replace(/\[\/?[^\]]*\]/g, ""); }
+    function spaced(s) { s = String(s || ""); return s.length <= 6 ? s.split("").join(" ") : s; }
+    function range(r) { return r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1]; }
+
+    // ---------------- 外框 ----------------
+
+    P.ensurePaleFrame = function () {
+        if (this.mPaleFrame) return this.mPaleFrame;
+        var self = this;
+        var root = $('<div class="pf-root"><div class="pf-statue is-left"><i></i><i class="is-b"></i></div><div class="pf-statue is-right"><i></i><i class="is-b"></i></div>' +
+            '<div class="pf-body"></div><div class="pf-title title-font-very-big"></div><div class="pf-res"></div><div class="pf-close"></div></div>');
+        var crest = $('<img class="pf-crest"/>').attr("src", Path.GFX + "ui/banners/banner_90.png");
+        root.append(crest);
+        this.mDialogContainer.prepend(root);
+        var shell = $('<div class="pl-shell"><div class="pl-main"></div><div class="pl-hint"></div><div class="pl-back"></div></div>');
+        var tip = $('<div class="pl-tip"></div>');
+        this.mDialogContainer.append(shell).append(tip);
+        root.find(".pf-close").on("click", function () {
+            if (!self.mPaleCampClosing && self.mSQHandle !== null) SQ.call(self.mSQHandle, "onPaleLedgerClose", null);
+        });
+        this.mDialogContainer.on("mouseenter", "[data-tip]", function () {
+            var el = $(this), box = self.mDialogContainer.offset(), at = el.offset(), k = self.mPaleScale || 1;
+            tip.text(el.attr("data-tip")).addClass("is-on");
+            var left = (at.left - box.left) / k + el.outerWidth() / 2 - tip.outerWidth() / 2, top = (at.top - box.top) / k - tip.outerHeight() - 8;
+            var max = self.mDialogContainer.width() - tip.outerWidth() - 8;
+            tip.css({ left: Math.max(8, Math.min(left, max)) + "px", top: (top < 4 ? (at.top - box.top) / k + el.outerHeight() + 8 : top) + "px" });
+        }).on("mouseleave", "[data-tip]", function () { tip.removeClass("is-on"); });
+        this.mPaleFrame = { root: root, title: root.find(".pf-title"), res: root.find(".pf-res"), shell: shell, main: shell.find(".pl-main"), hint: shell.find(".pl-hint"), back: shell.find(".pl-back"), tip: tip, seq: 0 };
+        return this.mPaleFrame;
+    };
+
+    // 小分辨率整体缩小；两侧放不下石像就收起来
+    P.fitPaleFrame = function () {
+        var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 10, w = window.innerWidth, h = window.innerHeight;
+        var k = Math.min(1, w / ((W + 1) * rem), h / ((H + 1) * rem)), side = (w / k - W * rem) / 2 / rem;
+        this.mPaleScale = k;
+        this.mContainer.children(".l-dialog-container").css("-webkit-transform", k < 1 ? "scale(" + k + ")" : "");
+        this.mPaleFrame.root.toggleClass("is-narrow", side < 15);
+    };
+
+    function drawResources(ui, list) {
+        var html = "";
+        for (var i = 0; i < (list || []).length; ++i) {
+            var r = list[i];
+            html += '<div class="pf-ri' + (r.low ? " is-low" : "") + '">' + pic(r.icon) + "<b>" + esc(r.value) + "<i>" + esc(r.cap) + "</i></b><span>" + esc(r.note) + "</span></div>";
+        }
+        ui.res.html(html);
+    }
+
+    // ---------------- 接入事件界面 ----------------
+
+    var render = P.renderPaleCampEvent;
+    P.renderPaleCampEvent = function (_data, _meta) {
+        var self = this, ui = this.ensurePaleFrame(), hint = _meta[3] || "", view = VIEWS[hint];
+        this.fitPaleFrame();
+        ui.tip.removeClass("is-on");
+        ui.title.text(spaced(_meta[2] === "总账大厅" ? _meta[1] : hint.indexOf("INSPECT") === 0 ? "冥府典籍" : _meta[2]));
+        ui.group = _meta[1];
+        this.mContainer.toggleClass("pale-ledger-mode", !!view);
+        var seq = ++ui.seq;
+        if (!view) {
+            render.call(this, _data, _meta);
+            this.dressPaleCampPage();
+        } else {
+            this.mContainer.addClass("pale-camp-mode").removeClass("pale-inspect-mode").removeClass("pale-hub-mode").removeClass("pale-mounts-mode");
+            this.mButtons = ((_data && _data.buttons) || []).slice(0);
+            ui.buttons = this.mButtons;
+            ui.text = "";
+            var parts = (_data && _data.content) || [];
+            for (var i = 0; i < parts.length; ++i) if (parts[i] && typeof parts[i].text === "string") ui.text += parts[i].text.replace(/\[img\][^\[]*\[\/img\]/, "");
+            this.bindPaleLedgerBack(ui);
+            if (ui.view !== hint) ui.main.empty();
+            ui.view = hint;
+        }
+        if (this.mSQHandle === null) return;
+        SQ.call(this.mSQHandle, "onPaleLedgerData", null, function (d) {
+            if (ui.seq !== seq || !d) return;
+            drawResources(ui, d.resources);
+            if (view) view.call(self, ui, d);
+        });
+    };
+
+    P.bindPaleLedgerBack = function (ui) {
+        var self = this, last = ui.buttons[ui.buttons.length - 1];
+        ui.back.off("click").text(last ? plain(last.text) : "").on("click", function () { if (last) self.pressPaleLedger(last.id); });
+        if (this.mPaleCampEscHandler) window.removeEventListener("keydown", this.mPaleCampEscHandler, false);
+        this.mPaleCampEscHandler = function (ev) {
+            var code = ev.keyCode || ev.which;
+            if (self.mPaleCampClosing || self.mPalePromoState || !self.mIsVisible || !self.mContainer || !self.mContainer.hasClass("pale-ledger-mode")) return;
+            if (code === 27 && last) self.pressPaleLedger(last.id);
+            else if (code >= 37 && code <= 40 && ui.onArrow) ui.onArrow(code);
+            else if (code === 13 && ui.onEnter) ui.onEnter();
+            else return;
+            ev.preventDefault();
+            ev.stopPropagation();
+        };
+        window.addEventListener("keydown", this.mPaleCampEscHandler, false);
+        ui.onArrow = ui.onEnter = null;
+    };
+
+    P.pressPaleLedger = function (_id) {
+        if (this.mPaleCampClosing) return;
+        this.notifyBackendButtonPressed(_id);
+    };
+
+    P.goPaleLedger = function (_page, _unit, _arg) {
+        if (!this.mPaleCampClosing && this.mSQHandle !== null) SQ.call(this.mSQHandle, "onPaleLedgerGo", [_page, _unit || 0, _arg || ""]);
+    };
+
+    function findButton(ui, re) {
+        for (var i = 0; i < ui.buttons.length; ++i) if (re.test(plain(ui.buttons[i].text))) return ui.buttons[i];
+        return null;
+    }
+
+    var destroy = P.destroyDIV;
+    P.destroyDIV = function () {
+        this.mPaleFrame = null;
+        return destroy.apply(this, arguments);
+    };
+    var exit = P.exitPaleCampMode;
+    P.exitPaleCampMode = function () {
+        if (this.mContainer) {
+            this.mContainer.removeClass("pale-ledger-mode");
+            this.mContainer.children(".l-dialog-container").css("-webkit-transform", "");
+        }
+        if (this.mPaleFrame) {
+            ++this.mPaleFrame.seq;
+            this.mPaleFrame.tip.removeClass("is-on");
+        }
+        return exit.apply(this, arguments);
+    };
+
+    // ---------------- 普通办理页：给每个选项配图标 ----------------
+
+    var ICONS = [
+        [/工具|尸车/, "ui/icons/asset_supplies.png"], [/弹药/, "ui/icons/asset_ammo.png"], [/医药/, "ui/icons/asset_medicine.png"], [/骨髓膏/, "skills/pale_marrow_paste.png"], [/急修|祛伤|修复/, "skills/pale_rot_regen.png"], [/拆解|拆骨/, "skills/pale_bone_break.png"], [/宰杀/, "skills/pale_flesh_frenzy.png"],
+        [/鞍甲|马衣|马铠|马甲/, "ui/items/mounts/armor/pale_marmor_mail_barding.png"], [/坐骑|战马|驽马|骆驼|战驼|缚骨|造骑/, "skills/pale_mounted_status.png"], [/收殓/, "skills/pale_mount_devour.png"],
+        [/镣铐/, "skills/pale_shackle.png"], [/锁链|锁魂/, "ui/items/pale/chain_item.png"], [/统领|光环/, "skills/pale_jade_leader_status.png"], [/破限|突破/, "skills/pale_breakthrough_status.png"], [/铭|魂玉/, "ui/items/pale/jade.png"],
+        [/锻台|铭文/, "skills/pale_inscription_status.png"], [/兵营|军营/, "skills/pale_sb_eternal_legion.png"], [/校场|操练/, "skills/pale_unyielding.png"], [/淬玉|术法/, "skills/pale_jade_miasma_status.png"], [/宝石/, "skills/pale_mark_soul_elite.png"], [/永久伤/, "skills/pale_living_bond_status.png"],
+        [/魂炉|锻|铸/, "skills/pale_soulfire_lock.png"], [/盐/, "skills/pale_rite_fumigate.png"], [/厚骨|拼装/, "skills/pale_rite_armor.png"], [/死气/, "skills/pale_rite_infuse.png"], [/恶臭/, "skills/pale_rite_poison.png"], [/残忆/, "skills/pale_rite_imprint.png"], [/韧筋|替换/, "skills/pale_rite_tendon.png"],
+        [/古堡|中庭|军营|巡逻|驻军/, "skills/pale_amb_castle.png"], [/石椁|石棺|棺/, "skills/pale_barrow_dread_status.png"], [/献祭/, "skills/pale_sb_blood_feast.png"], [/弓|弩|箭/, "ui/backgrounds/pale_skeleton_archer.png"], [/幽魂|女妖|幽影|哀灵|幽灵/, "ui/perk_groups/pale_undead_ghost.png"],
+        [/骷髅|骨|墓/, "ui/perk_groups/pale_undead_skeleton.png"], [/行尸|尸/, "ui/perk_groups/pale_undead_zombie.png"], [/魂/, "skills/pale_mark_bound.png"]
+    ];
+
+    P.dressPaleCampPage = function () {
+        var ui = this.mPaleCampUI;
+        if (!ui || this.mContainer.hasClass("pale-hub-mode") || this.mContainer.hasClass("pale-mounts-mode")) return;
+        var inner = ui.renderPage;
+        function dress() {
+            var any = false;
+            ui.slotsBox.children(".pale-camp-btn").each(function () {
+                var el = $(this), label = el.text(), icon = "skills/pale_dead_command.png";
+                any = true;
+                for (var i = 0; i < ICONS.length; ++i) if (ICONS[i][0].test(label)) { icon = ICONS[i][1]; break; }
+                el.html(pic(icon, "pl-bicon") + "<span>" + esc(label) + "</span>");
+                var text = el.children("span")[0];
+                el.toggleClass("is-long", text.scrollWidth > text.clientWidth + 1);
+            });
+            ui.shell.toggleClass("is-empty", !any && !ui.backendPaged);
+        }
+        ui.renderPage = function (i) { inner(i); dress(); };
+        dress();
+    };
+
+    // ---------------- 营地首页 ----------------
+
+    VIEWS.HOME = function (ui, d) {
+        var self = this, home = d.home, i, k, html = "", acts = [];
+        if (!home) return;
+        function act(x) { acts.push(x); return ' data-act="' + (acts.length - 1) + '"'; }
+        var h = home.hero, souls = "";
+        for (i = 0; i < Math.min(4, h.souls.length); ++i) souls += '<img src="' + Path.GFX + h.souls[i].icon + '" data-tip="' + esc(h.souls[i].name) + '"/>';
+        for (i = 0; i < Math.min(4 - Math.min(4, h.souls.length), h.slots); ++i) souls += '<i data-tip="还能再吞一条魂"></i>';
+        html += '<div class="pl-left"><div class="pl-pic">' + pic("ui/events/pale/camp.jpg") + "<p>" + esc(home.story) + "</p></div>" +
+            '<div class="pl-box pl-hero"><div class="pl-h">' + esc(h.title) + "<small>" + esc(h.note) + "</small></div>" + pic(h.icon, "pl-face") +
+            "<b>" + esc(h.name) + "</b><s>" + esc(h.sub) + '</s><div class="pl-souls">' + souls + '</div><div class="pl-bar"><u style="width:' + h.pct + '%"></u></div></div>' +
+            '<div class="pl-box pl-tasks"><div class="pl-h">今夜要务<small>' + (home.todo > 0 ? home.todo + " 件待办" : "没有急事") + '</small></div><div class="pl-scroll">';
+        for (i = 0; i < home.tasks.length; ++i) {
+            var t = home.tasks[i], can = t.go !== "" || t.opt >= 0;
+            html += '<div class="pl-todo' + (t.count ? " is-hot" : "") + '">' + pic(t.icon) + "<b>" + esc(t.title) + "</b><span>" + esc(t.sub) + "</span>" +
+                (can ? '<div class="pl-go"' + act(t) + ">" + esc(t.button) + "</div>" : "") + "</div>";
+        }
+        if (home.tasks.length === 0) html += '<div class="pl-none">营地里一切安静，亡灵们站在各自的位置上。</div>';
+        html += '</div></div></div><div class="pl-right">';
+        for (i = 0; i < home.groups.length; ++i) {
+            var g = home.groups[i];
+            html += '<div class="pl-group is-' + i + (g.items.length > 5 ? " is-dense" : "") + '"><div class="pl-h">' + esc(spaced(g.name)) + "<small>" + esc(g.note) + "</small></div>";
+            for (k = 0; k < g.items.length; ++k) {
+                var it = g.items[k], off = it.off !== "";
+                html += '<div class="pl-item' + (off ? " is-off" : "") + '" data-g="' + i + '"' + act(it) + ">" + pic(it.icon) + "<b>" + esc(it.name) + "</b><span>" + esc(off ? it.off : it.sub) + "</span>" +
+                    (off ? "" : it.badge > 0 ? '<div class="pl-n">' + it.badge + "</div>" : it.cost ? '<div class="pl-cost' + (it.short ? " is-short" : "") + '">' + esc(it.cost) + pic(it.costIcon) + "</div>" : "") + "</div>";
+            }
+            html += "</div>";
+        }
+        ui.main.html(html + "</div>");
+
+        function run(a) {
+            if (!a || a.off) return;
+            if (a.go) self.goPaleLedger(a.go, a.unit, a.arg);
+            else if (a.opt >= 0) self.pressPaleLedger(a.opt);
+        }
+        function say(a) { ui.hint.html("<b>" + esc(a.name) + "</b>" + esc(a.desc) + (a.off ? '<em>现在不能办：' + esc(a.off) + "。</em>" : "")); }
+        var items = ui.main.find(".pl-item"), at = -1;
+        function focus(n) {
+            at = n;
+            items.removeClass("is-on").eq(n).addClass("is-on");
+            say(acts[+items.eq(n).attr("data-act")]);
+        }
+        items.on("mouseenter", function () { focus(items.index(this)); });
+        ui.main.find("[data-act]").on("click", function () { run(acts[+$(this).attr("data-act")]); });
+        ui.hint.html("把鼠标移到条目上看说明，灰色条目会写明原因。<br/>按 B 开合账簿，方向键选择，回车进入，Esc 合上。");
+        ui.onArrow = function (code) {
+            if (at < 0) return focus(0);
+            if (code === 38 || code === 40) return focus((at + (code === 40 ? 1 : items.length - 1)) % items.length);
+            var g = +items.eq(at).attr("data-g"), to = g ^ 1, row = at - items.index(items.filter('[data-g="' + g + '"]').first()), there = items.filter('[data-g="' + to + '"]');
+            focus(items.index(there.eq(Math.min(row, there.length - 1))));
+        };
+        ui.onEnter = function () { if (at >= 0) run(acts[+items.eq(at).attr("data-act")]); };
+    };
+
+    // ---------------- 亡灵名册 ----------------
+
+    var FAMILY = [["", "全部"], ["ready", "可升阶"], ["skeleton", "骷髅"], ["archer", "弓手"], ["zombie", "行尸"], ["ghost", "幽魂"], ["soulbound", "锁魂者"]];
+    var RANK = ["", "初阶", "中阶", "高阶"];
+
+    function face(u, cls) {
+        return '<div class="' + cls + '">' + (u.portrait ? '<img src="' + Path.PROCEDURAL + u.portrait + '"/>' : '<img class="is-art" src="' + Path.GFX + u.icon + '"/>') + "</div>";
+    }
+    function kind(u) { return esc(u.kind) + (u.tier > 0 ? " · " + RANK[u.tier] : ""); }
+    function change(now, r) {
+        var mid = (r[0] + r[1]) / 2;
+        return '<em class="' + (mid > now + 0.5 ? "is-up" : mid < now - 0.5 ? "is-down" : "") + '">→ ' + range(r) + "</em>";
+    }
+
+    VIEWS.ROSTER = function (ui, d) {
+        var self = this, r = d.roster, filter = ui.rosterFilter || "", shown = [], pick = 0, choice = "", i;
+        if (!r) return;
+        if (r.view) filter = r.view;
+        function match(u, f) { return f === "" || (f === "ready" ? u.status === "ready" || u.status === "short" : u.family === f); }
+        function count(f) { var n = 0; for (var k = 0; k < r.units.length; ++k) if (match(r.units[k], f)) ++n; return n; }
+        if (!count(filter)) filter = "";
+        ui.main.html('<div class="pl-rl"><div class="pl-tabs"></div><div class="pl-scroll pl-units"></div></div><div class="pl-box pl-rd"></div>');
+        var tabs = ui.main.find(".pl-tabs"), list = ui.main.find(".pl-units"), card = ui.main.find(".pl-rd");
+
+        function unit() { for (var k = 0; k < r.units.length; ++k) if (r.units[k].id === pick) return r.units[k]; return null; }
+
+        function drawTabs() {
+            var html = "", hurt = 0;
+            for (i = 0; i < FAMILY.length; ++i) {
+                var n = count(FAMILY[i][0]);
+                if (n > 0 || i === 0) html += '<div class="pl-tab' + (FAMILY[i][0] === filter ? " is-on" : "") + '" data-f="' + FAMILY[i][0] + '">' + FAMILY[i][1] + " " + n + "</div>";
+            }
+            for (i = 0; i < r.units.length; ++i) if (r.units[i].hp < r.units[i].hpMax) ++hurt;
+            tabs.html(html + (hurt ? "<em>受伤 " + hurt + " 名</em>" : ""));
+            tabs.find(".pl-tab").on("click", function () { filter = ui.rosterFilter = $(this).attr("data-f"); drawAll(); });
+        }
+
+        function drawList() {
+            var html = "";
+            shown = [];
+            for (i = 0; i < r.units.length; ++i) {
+                var u = r.units[i], rites = "", k;
+                if (!match(u, filter)) continue;
+                shown.push(u);
+                for (k = 0; k < u.rites.length; ++k) rites += '<img src="' + Path.GFX + u.rites[k].icon + '" data-tip="' + esc(u.rites[k].name) + " 剩 " + u.rites[k].left + ' 场"/>';
+                var goal = u.status === "level", pct = goal ? Math.round(((u.level - 1) + u.xp / 100) / (r.need - 1) * 100) : u.status === "ready" || u.status === "short" ? 100 : u.xp;
+                html += '<div class="pl-unit" data-id="' + u.id + '">' + face(u, "pl-uface") + "<b>" + esc(u.name) + (u.fielded ? '<i>出战</i>' : "") + "</b><s>" + kind(u) + "</s>" +
+                    '<div class="pl-bar is-xp' + (goal || u.status === "none" || u.status === "max" ? "" : " is-full") + '"><u style="width:' + pct + '%"></u></div><div class="pl-lv">' + u.level + " 级" + (goal ? " → " + r.need + " 级" : "") + "</div>" +
+                    '<div class="pl-uhp' + (u.hp < u.hpMax ? " is-hurt" : "") + '">生命<br/><b>' + u.hp + " / " + u.hpMax + "</b></div>" +
+                    '<div class="pl-ur">秘仪<br/>' + (rites || "<b>无</b>") + "</div>" +
+                    '<div class="pl-um">坐骑<br/>' + (u.mount ? '<img src="' + Path.GFX + u.mount.icon + '" data-tip="' + esc(u.mount.name) + '"/>' : "<b>步战</b>") + "</div>" +
+                    '<div class="pl-st is-' + u.status + '">' + esc(u.note) + "</div></div>";
+            }
+            list.html(html || '<div class="pl-none">这一类里还没有亡灵。</div>');
+            list.find(".pl-unit").on("click", function () { select(+$(this).attr("data-id")); });
+        }
+
+        function select(id) {
+            pick = id;
+            list.find(".pl-unit").removeClass("is-on").filter('[data-id="' + id + '"]').addClass("is-on");
+            var u = unit();
+            choice = u && u.choices.length ? u.choices[0].key : "";
+            drawCard();
+        }
+
+        function drawCard() {
+            var u = unit(), html, k, to = null;
+            if (!u) { card.html('<div class="pl-none">左边选一名亡灵。</div>'); return; }
+            for (k = 0; k < u.choices.length; ++k) if (u.choices[k].key === choice) to = u.choices[k];
+            html = '<div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + " · " + u.level + " 级<br/>坐骑：" + esc(u.mount ? u.mount.name : "步战") +
+                '<br/>负面特质：<i class="' + (u.bad.length ? "is-bad" : "") + '">' + esc(u.bad.join("、") || "无") + "</i><br/>正面特质：" + esc(u.good.join("、") || "无") + "</p></div>" +
+                '<div class="pl-h">基础属性<small>' + (to ? "箭头后：升阶为「" + esc(to.name) + "」后的区间" : "不含装备加成") + '</small></div><div class="pl-stats">';
+            for (k = 0; k < u.stats.length; ++k) html += "<div>" + r.labels[k] + "<b>" + u.stats[k] + "</b>" + (to ? change(u.stats[k], to.stats[k]) : "") + "</div>";
+            html += "</div>";
+            if (u.choices.length) {
+                html += '<div class="pl-h">' + RANK[u.tier + 1] + "去向<small>" + (u.status === "ready" ? "材料齐全，选一条路" : u.lacks.length ? "还缺" + esc(u.lacks.join("、")) : "") + "</small></div>";
+                for (k = 0; k < u.choices.length; ++k) {
+                    var c = u.choices[k];
+                    html += '<div class="pl-way' + (c.key === choice ? " is-on" : "") + (u.choices.length > 3 ? " is-dense" : "") + '" data-c="' + c.key + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" +
+                        esc(c.skills.length ? "【" + c.skills[0].name + "】" + c.skills[0].desc : c.desc) + "</span></div>";
+                }
+            } else html += '<div class="pl-none">' + esc(u.note || "没有可走的升阶路线。") + "</div>";
+            var acts = [];
+            if (u.choices.length) acts.push(["升阶对比", u.status !== "level", "差 " + (r.need - u.level) + " 级", function () { self.goPaleLedger("tier_branch", u.id); }, true]);
+            else if (r.refine && u.level >= r.need) acts.push(["炼化换玉", true, "", function () { self.goPaleLedger("refine", u.id); }, true]);
+            acts.push(["整备坐骑", true, "", function () { self.goPaleLedger("x_mounts_prep", u.id); }]);
+            acts.push(["肢体替换", u.bad.length > 0 && r.reserve >= r.limbCost, u.bad.length ? "防腐尸骸不足 " + r.limbCost + " 点" : "没有负面特质", function () { self.goPaleLedger("limb_pick", u.id); }]);
+            acts.push(["优质拼装", u.canGraft && r.reserve >= r.graftCost, u.canGraft ? "防腐尸骸不足 " + r.graftCost + " 点" : "拼装次数已用完", function () { self.goPaleLedger("x_graft", u.id); }]);
+            html += '<div class="pl-acts">';
+            for (k = 0; k < acts.length; ++k) html += '<div class="pl-act is-' + acts.length + (acts[k][4] ? " is-main" : "") + (acts[k][1] ? "" : " is-off") + '" data-a="' + k + '"' + (acts[k][1] ? "" : ' data-tip="' + esc(acts[k][2]) + '"') + ">" + acts[k][0] + "</div>";
+            card.html(html + "</div>");
+            card.find(".pl-way").on("mouseenter", function () { var key = $(this).attr("data-c"); if (key !== choice) { choice = key; drawCard(); } })
+                .on("click", function () { if (u.status !== "level") self.goPaleLedger("tier_confirm", u.id, $(this).attr("data-c")); });
+            card.find(".pl-act").on("click", function () { var a = acts[+$(this).attr("data-a")]; if (a[1]) a[3](); });
+        }
+
+        function drawAll() {
+            drawTabs();
+            drawList();
+            var keep = 0;
+            for (i = 0; i < shown.length; ++i) if (shown[i].id === (pick || r.pick)) keep = i;
+            if (shown.length) select(shown[keep].id); else { pick = 0; drawCard(); }
+            var el = list.find(".pl-unit.is-on");
+            if (el.length && keep > 4) list.scrollTop(el[0].offsetTop - list.height() / 2);
+        }
+        ui.rosterFilter = filter;
+        drawAll();
+        ui.hint.html(r.champion ? "<b>亡灵名册</b>点左边选亡灵，把鼠标移到升阶去向上看属性变化，点一下进入确认页。<br/>方向键切换亡灵，Esc 返回。" : "<b>亡灵名册</b>点左边选亡灵，右边直接办理。<br/>方向键切换亡灵，Esc 返回。");
+        ui.onArrow = function (code) {
+            var n = 0;
+            for (var k = 0; k < shown.length; ++k) if (shown[k].id === pick) n = k;
+            n = Math.max(0, Math.min(shown.length - 1, n + (code === 39 || code === 40 ? 1 : -1)));
+            if (!shown.length) return;
+            select(shown[n].id);
+            var el = list.find(".pl-unit.is-on")[0], top = el.offsetTop, view = list.scrollTop();
+            if (top < view) list.scrollTop(top); else if (top + el.offsetHeight > view + list.height()) list.scrollTop(top + el.offsetHeight - list.height());
+        };
+    };
+
+    // ---------------- 登记地点 ----------------
+
+    VIEWS.SITES = function (ui, d) {
+        var self = this, all = d.sites || [], tabs = [["open", "还能征召"], ["wait", "还没清剿"], ["done", "已经征召"], ["", "全部"]], filter = "open";
+        function match(s, f) { return f === "" || f === (s.taken ? "done" : s.cleared ? "open" : "wait"); }
+        ui.main.html('<div class="pl-left"><div class="pl-pic">' + pic("ui/events/pale/ranger_lead.jpg") + '</div><div class="pl-box pl-rule"><div class="pl-h">怎么用</div><p>' + esc(ui.text) + '</p></div></div><div class="pl-right"><div class="pl-tabs"></div><div class="pl-scroll pl-sites"></div></div>');
+        function draw() {
+            var html = "", i, n;
+            for (i = 0; i < tabs.length; ++i) {
+                n = 0;
+                for (var k = 0; k < all.length; ++k) if (match(all[k], tabs[i][0])) ++n;
+                html += '<div class="pl-tab' + (tabs[i][0] === filter ? " is-on" : "") + '" data-f="' + tabs[i][0] + '">' + tabs[i][1] + " " + n + "</div>";
+            }
+            ui.main.find(".pl-tabs").html(html).find(".pl-tab").on("click", function () { filter = $(this).attr("data-f"); draw(); });
+            html = "";
+            for (i = 0; i < all.length; ++i) {
+                var s = all[i];
+                if (!match(s, filter)) continue;
+                html += '<div class="pl-site' + (s.taken ? " is-off" : "") + '">' + pic(s.kind === 1 ? "skills/pale_barrow_dread_status.png" : "skills/pale_grave_pact_status.png") + "<b>" + esc(s.name) + "</b><span>" +
+                    (s.kind === 1 ? "古代遗址" : "战场") + "</span><i>" + (s.near ? "就在脚下" : esc(s.dir) + " " + s.dist + " 格") + '</i><em class="' + (s.open ? "is-open" : "") + '">' +
+                    (s.taken ? "已征召过" : s.cleared ? (s.near ? "现在就能征召" : "可征召 1 次") : "还没有清剿") + '</em><div class="pl-go" data-i="' + i + '">看地图</div></div>';
+            }
+            ui.main.find(".pl-sites").html(html || '<div class="pl-none">这里还没有登记过的地点。</div>').scrollTop(0)
+                .find(".pl-go").on("click", function () { var s = all[+$(this).attr("data-i")]; self.goPaleLedger("map", s.x, String(s.y)); });
+        }
+        draw();
+        ui.hint.html("<b>登记地点</b>点「看地图」会合上账簿，把大地图镜头移到那里，并用魂火圈出位置。<br/>Esc 返回营地。");
+    };
+
+    // ---------------- 升阶对比 ----------------
+
+    VIEWS.BRANCH = function (ui, d) {
+        var self = this, b = d.branch, i, k, html, ok = true, ways = [];
+        if (!b) return;
+        var u = b.unit;
+        for (i = 0; i < u.choices.length; ++i) if (!b.chosen || u.choices[i].key === b.chosen) ways.push(u.choices[i]);
+        html = '<div class="pl-box pl-bl"><div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + "<br/>" + u.level + ' 级 → <i class="is-good">' + u.newLevel + ' 级</i></p></div><div class="pl-h">消耗</div>';
+        for (i = 0; i < b.cost.length; ++i) {
+            var c = b.cost[i], enough = c.have >= c.need;
+            if (!enough) ok = false;
+            html += '<div class="pl-pay' + (enough ? "" : " is-short") + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" + c.need + "<i> / 现有 " + c.have + "</i></span></div>";
+        }
+        html += '<div class="pl-h">说明</div><p class="pl-note">重置基础属性与特技，按新等级返还属性点和特技点。<br/><br/>保留：天赋星、特质、已学的常驻亡灵专属特技、装备、中阶专长。<br/><br/>镀金骨甲会清空，升阶后可再次镀金。' +
+            (b.ranged ? "<br/><br/>武器不合用时配发新武器与弹药，换下的装备送入仓库。" : "") + '</p></div><div class="pl-br is-' + ways.length + '">';
+        for (i = 0; i < ways.length; ++i) {
+            var w = ways[i];
+            html += '<div class="pl-box pl-col"><div class="pl-chead">' + pic(w.icon) + "<b>" + esc(w.name) + "</b><s>" + RANK[w.tier] + "</s><p>" + esc(w.desc) + '</p></div><div class="pl-cstats">';
+            for (k = 0; k < u.stats.length; ++k) html += "<div><span>" + b.labels[k] + "</span><b>" + u.stats[k] + "</b>" + change(u.stats[k], w.stats[k]) + "</div>";
+            html += "</div>";
+            html += '<div class="pl-skills">';
+            for (k = 0; k < w.skills.length; ++k) html += '<div class="pl-skill"><b>' + esc(w.skills[k].name) + "</b>" + esc(w.skills[k].desc) + "</div>";
+            html += "</div>";
+            var button = findButton(ui, b.chosen ? /^确认升阶为/ : new RegExp("^选择" + w.name + "$"));
+            html += '<div class="pl-act is-main' + (button ? "" : " is-off") + '" data-b="' + (button ? button.id : "") + '">' + (b.chosen ? (button ? "确认升阶为" + esc(w.name) : "材料不足") : button ? "选这条路" : esc(u.note || "现在不能升阶")) + "</div></div>";
+        }
+        ui.main.html(html + "</div>");
+        ui.main.find(".pl-col .pl-act").on("click", function () { var id = $(this).attr("data-b"); if (id !== "") self.pressPaleLedger(+id); });
+        ui.hint.html(b.chosen ? "<b>确认升阶</b>点下确认就开始仪式，消耗左边的材料，不能反悔。<br/>Esc 回到分支选择。" : "<b>升阶对比</b>白字是现在的基础属性，箭头后是升阶后的区间：绿色变高，红色变低。" + (ok ? "" : "材料还不够，可以先看看。") + "<br/>Esc 返回。");
+    };
+
+    // 镜头移到登记地点后，在屏幕中央圈出那一格
+    P.markPaleSite = function (name) {
+        $(".pf-mark").remove();
+        var mark = $('<div class="pf-mark"><i></i><i></i><b>' + esc(name) + "</b></div>").appendTo(this.mContainer.parent());
+        setTimeout(function () { mark.remove(); }, 5000);
+    };
+
+    // ---------------- 顶栏待办数字 ----------------
+
+    var assets = WorldScreenTopbarOptionsModule.prototype.onAssetsInformation;
+    WorldScreenTopbarOptionsModule.prototype.onAssetsInformation = function (source, data) {
+        assets.call(this, source, data);
+        if (!this.mPaleCampButton || !data || !data.current) return;
+        var n = data.current.PaleCampTodo || 0, dot = this.mPaleCampButton.children(".pale-camp-todo");
+        if (!dot.length) dot = $('<div class="pale-camp-todo"/>').appendTo(this.mPaleCampButton);
+        dot.text(n).toggleClass("display-none", n <= 0);
+    };
+}());

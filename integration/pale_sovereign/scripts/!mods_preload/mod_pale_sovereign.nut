@@ -30,6 +30,8 @@
 ::Hooks.registerCSS("ui/mods/pale_promotion.css");
 ::Hooks.registerJS("ui/mods/pale_inspectors.js");
 ::Hooks.registerCSS("ui/mods/pale_inspectors.css");
+::Hooks.registerJS("ui/mods/pale_ledger.js");
+::Hooks.registerCSS("ui/mods/pale_ledger.css");
 
 ::PaleSovereign.Mod.queue(">mod_msu", function()
 {
@@ -119,6 +121,7 @@
     foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
     ::include("pale_sovereign/ui_inspectors");
+    ::include("pale_sovereign/ledger_ui");
 });
 
 // Register Soulbound, Permanent Undead, and Crusader DynamicSpawns/PerkGroups in AfterHooks.

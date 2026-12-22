@@ -214,6 +214,20 @@ S.limbPickPanel <- function( _screen )
     this.option(_screen, "返回选择亡灵", @() "@limb_roster");
 };
 
+S.graftUnit <- function( _bro )
+{
+    local picks = this.graftCandidates(_bro);
+    if (picks.len() == 0 || this.graftCount(_bro) >= this.GraftLimit || !this.changeReserve(-this.graftCost()))
+        return "防腐尸骸不足，或它已经无法再拼装。";
+    local trait = picks[::Math.rand(0, picks.len() - 1)];
+    _bro.getSkills().add(trait);
+    _bro.getFlags().set("PaleGraftCount", this.graftCount(_bro) + 1);
+    _bro.getSkills().update();
+    ::World.State.updateTopbarAssets();
+    return "拆下的骨节与筋肉被一件件嵌进它的躯壳，防腐师用铜丝和松脂把接缝封死。魂火沿着新拼上的部位烧了一圈，像是在辨认，又像是在吞咽。\n\n（"
+        + _bro.getName() + " 获得【" + trait.getName() + "】。已拼装 " + this.graftCount(_bro) + " / " + this.GraftLimit + " 次。防腐尸骸剩余 " + this.get("Reserve") + " 点）";
+};
+
 S.graftRosterPanel <- function( _screen )
 {
     local units = this.graftTargets();
@@ -226,19 +240,7 @@ S.graftRosterPanel <- function( _screen )
     else
         this.pagedUnits(_screen, units, this.EmbalmPage,
             @(bro) bro.getName() + "（" + bro.getLevel() + " 级，已拼装 " + S.graftCount(bro) + " / " + S.GraftLimit + "）",
-            function( bro )
-            {
-                local picks = S.graftCandidates(bro);
-                if (picks.len() == 0 || S.graftCount(bro) >= S.GraftLimit || !S.changeReserve(-S.graftCost()))
-                    return "防腐尸骸不足，或它已经无法再拼装。";
-                local trait = picks[::Math.rand(0, picks.len() - 1)];
-                bro.getSkills().add(trait);
-                bro.getFlags().set("PaleGraftCount", S.graftCount(bro) + 1);
-                bro.getSkills().update();
-                ::World.State.updateTopbarAssets();
-                return "拆下的骨节与筋肉被一件件嵌进它的躯壳，防腐师用铜丝和松脂把接缝封死。魂火沿着新拼上的部位烧了一圈，像是在辨认，又像是在吞咽。\n\n（"
-                    + bro.getName() + " 获得【" + trait.getName() + "】。已拼装 " + S.graftCount(bro) + " / " + S.GraftLimit + " 次。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
-            });
+            @(bro) S.graftUnit(bro));
     this.option(_screen, "合上油布", @() "@camp");
 };
 

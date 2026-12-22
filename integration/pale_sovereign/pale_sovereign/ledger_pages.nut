@@ -25,7 +25,7 @@ S.findBroByID <- function( _id )
 S.ExtraHallTitles <- {
     x_jade_champion = "魂玉铭刻",
     x_ritual = "生前契约",
-    x_forge_job = "缚魂锻台",
+    x_forge_job = "魂炉",
     x_castle_sacrifice_pick = "献祭深坑"
 };
 

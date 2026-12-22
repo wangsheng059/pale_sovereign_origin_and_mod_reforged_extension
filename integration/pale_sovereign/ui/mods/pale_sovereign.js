@@ -201,7 +201,7 @@
     var PALE_UI_PREFIX_RE = /^\[\[PALE_UI\|([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]/;
     var PALE_DESC_TAG_RE = /\[\[DESC:([\s\S]*?)\]\]$/;
     var PALE_IMG_TAG_RE = /\[img\]([^\[]+)\[\/img\]/i;
-    var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|再想想)$/;
+    var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|返回亡灵名册|再想想)$/;
     var PALE_COST_HINT_RE = /(点|枚|条|金|克朗|工具|铜锭|金锭|恢复|移除|注入|换取|换\s*\d|伤势|封存|经验|生命|伤害|单名|全队|全体|物品栏|急修|拆解)/;
     var PALE_PAGE_SIZE = 9;
 
@@ -2414,7 +2414,7 @@
             headCard.html(
                 '<div class="pale-m-head">' +
                     '<div class="pale-m-portrait">' + (portUrl ? ('<img src="' + paleEscapeHtml(portUrl) + '" onerror="this.style.display=\'none\'"/>') : '') + '</div>' +
-                    '<div class="pale-m-name">' + paleEscapeHtml(bro.name) + (bro.title ? (' · ' + paleEscapeHtml(bro.title)) : '') + (eff.dirty ? '<span class="pale-mounts-row-tag is-gold">草稿待应用</span>' : '') + '</div>' +
+                    '<div class="pale-m-name">' + paleEscapeHtml(bro.name) + (bro.title && String(bro.name).indexOf(bro.title) < 0 ? (' · ' + paleEscapeHtml(bro.title)) : '') + (eff.dirty ? '<span class="pale-mounts-row-tag is-gold">草稿待应用</span>' : '') + '</div>' +
                     '<div class="pale-m-sub">' +
                         paleEscapeHtml(bro.bgName || "兄弟") + ' · ' + bro.level + ' 级 ｜ 主手：' + paleEscapeHtml(bro.weaponName || "空手") +
                         ' ｜ <span style="color:' + (weightOver ? '#f49a9a' : '#e9cd95') + ';font-weight:bold;">甲重 ' + bro.weight + ' / 30' + (weightOver ? '（轻型兽超重）' : '') + '</span>' +
@@ -3176,6 +3176,14 @@
                 }
                 if (ui.snapshot.coffins && ui.snapshot.coffins.length > 0) {
                     ui.selectedCoffinKey = ui.snapshot.coffins[0].coffinKey;
+                    // 从亡灵名册点进来时直接选中那一名
+                    var focusId = parseInt(String(_metaMatch[3] || "").split(":")[3], 10);
+                    for (var fi = 0; fi < ui.snapshot.brothers.length; ++fi) {
+                        if (ui.snapshot.brothers[fi].id === focusId) {
+                            ui.selectedBroId = focusId;
+                            ui.page = Math.floor(fi / 9);
+                        }
+                    }
                 }
                 if (ui.snapshot.stashMounts && ui.snapshot.stashMounts.length > 0) {
                     ui.selectedStashMountUid = ui.snapshot.stashMounts[0].uid;

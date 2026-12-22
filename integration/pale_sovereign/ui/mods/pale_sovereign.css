@@ -83,7 +83,7 @@
 .world-event-screen.pale-camp-mode .ui-control.dialog.dialog-800-720
 {
     background-image: none;
-    background-color: #0a0c0d;
+    background-color: #100b08;
     border: 0.2rem solid #3e3425;
     box-shadow: inset 0 0 0 0.1rem rgba(196, 176, 138, 0.24);
 }
@@ -141,7 +141,7 @@
     width: 64.0rem;
     height: 25.6rem;
     overflow: hidden;
-    background-color: #090d0f;
+    background-color: #100c08;
     border: 0.1rem solid rgba(196, 176, 138, 0.34);
     border-bottom: none;
 }
@@ -162,8 +162,8 @@
     bottom: 0;
     pointer-events: none;
     background:
-        -webkit-linear-gradient(left, rgba(8, 13, 15, 0.72) 0%, rgba(8, 13, 15, 0.44) 24%, rgba(8, 13, 15, 0.0) 43%),
-        -webkit-linear-gradient(top, rgba(8, 13, 15, 0.0) 76%, rgba(11, 20, 22, 0.88) 100%);
+        -webkit-linear-gradient(left, rgba(16, 11, 8, 0.72) 0%, rgba(16, 11, 8, 0.44) 24%, rgba(16, 11, 8, 0) 43%),
+        -webkit-linear-gradient(top, rgba(16, 11, 8, 0) 76%, rgba(23, 16, 11, 0.88) 100%);
 }
 
 .pale-camp-crest
@@ -202,9 +202,9 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: #0b1416;
+    background-color: #17100b;
     border: 0.1rem solid #444032;
-    border-top: 0.1rem solid #2a3636;
+    border-top: 0.1rem solid #3e3426;
 }
 
 .pale-camp-scroll
@@ -217,7 +217,7 @@
     padding-right: 0.8rem;
     overflow-y: auto;
     overflow-x: hidden;
-    color: #c8d2d0;
+    color: #d5ccb8;
     font-size: 1.58rem;
     line-height: 2.38rem;
     text-shadow: 0 0.1rem 0.3rem rgba(0, 0, 0, 0.9);
@@ -230,7 +230,7 @@
 
 .pale-camp-scroll::-webkit-scrollbar-track
 {
-    background: rgba(8, 12, 14, 0.65);
+    background: rgba(15, 11, 7, 0.65);
 }
 
 .pale-camp-scroll::-webkit-scrollbar-thumb
@@ -253,7 +253,7 @@
     height: 10.4rem;
     padding: 0.75rem 1.3rem;
     box-sizing: border-box;
-    background-color: #0e1b1e;
+    background-color: #1e160f;
     border: 0.1rem solid #5c9490;
     border-top-color: #82d6ce;
     box-shadow: inset 0 0 1.4rem rgba(18, 42, 46, 0.65);
@@ -286,7 +286,7 @@
 {
     display: block;
     width: 100%;
-    color: #c0ccca;
+    color: #d0c6b0;
     font-size: 1.38rem;
     line-height: 1.92rem;
     max-height: 3.9rem;
@@ -330,7 +330,7 @@
     width: 100%;
     height: 5.5rem;
     margin-bottom: 0.95rem;
-    background-color: rgba(14, 15, 16, 0.72);
+    background-color: rgba(21, 15, 10, 0.72);
     border: 0.1rem solid #221f1a;
 }
 
@@ -372,7 +372,7 @@
 .pale-camp-shell .pale-camp-btn:hover,
 .pale-camp-shell .pale-camp-btn.is-active-preview
 {
-    background-image: -webkit-linear-gradient(top, #2c2923 0%, #162225 100%) !important;
+    background-image: -webkit-linear-gradient(top, #2c2923 0%, #281d14 100%) !important;
     border-color: #84d6ce;
     box-shadow: inset 0 0 0 0.1rem #487d7a, inset 0 0 1.4rem rgba(132, 214, 206, 0.16), 0 0.2rem 0.7rem rgba(0, 0, 0, 0.75);
     color: #f6ecd2;
@@ -380,7 +380,7 @@
 
 .pale-camp-shell .pale-camp-btn:active
 {
-    background-image: -webkit-linear-gradient(top, #181c1d 0%, #23221d 100%) !important;
+    background-image: -webkit-linear-gradient(top, #241a12 0%, #23221d 100%) !important;
     -webkit-transform: translateY(0.1rem);
 }
 
@@ -488,7 +488,7 @@
 
 .world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll::-webkit-scrollbar-track
 {
-    background: rgba(8, 12, 14, 0.55);
+    background: rgba(15, 11, 7, 0.55);
 }
 
 .world-campfire-screen > .l-hire-dialog-container .content .details-container > .pale-follower-mid-scroll::-webkit-scrollbar-thumb
@@ -636,7 +636,7 @@
     top: 1.25rem;
     padding: 0.3rem 1.0rem;
     border: 0.1rem solid #5c9490;
-    background-color: #0e1c1f;
+    background-color: #1f160f;
     color: #86d8ce;
     font-size: 1.32rem;
     letter-spacing: 0.06em;
@@ -652,7 +652,7 @@
     white-space: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
-    border-bottom: 0.1rem solid #2a3335;
+    border-bottom: 0.1rem solid #3e3426;
 }
 
 .pale-inspect-tabs::-webkit-scrollbar
@@ -688,7 +688,7 @@
 
 .pale-inspect-tab.is-active
 {
-    background-image: -webkit-linear-gradient(top, #1c2c30 0%, #101b1e 100%);
+    background-image: -webkit-linear-gradient(top, #34251a 0%, #1f170f 100%);
     border-color: #84d6ce;
     box-shadow: inset 0 0 1.0rem rgba(132, 214, 206, 0.18);
     color: #fceec8;
@@ -722,7 +722,7 @@
     left: 0;
     width: 56.8rem;
     bottom: 0;
-    background-color: #0b1416;
+    background-color: #17100b;
     border: 0.1rem solid #444032;
     padding: 1.2rem 1.4rem;
     box-sizing: border-box;
@@ -736,7 +736,7 @@
     right: 0;
     width: 51.6rem;
     bottom: 0;
-    background-color: #0b1315;
+    background-color: #16100b;
     border: 0.1rem solid #444032;
     padding: 1.2rem 1.4rem;
     box-sizing: border-box;
@@ -750,7 +750,7 @@
     margin-bottom: 0.6rem;
     padding-bottom: 0.8rem;
     box-sizing: border-box;
-    border-bottom: 0.1rem solid #293638;
+    border-bottom: 0.1rem solid #3f3527;
 }
 
 .pale-inspect-portrait-box
@@ -760,7 +760,7 @@
     top: 0;
     width: 6.0rem;
     height: 6.0rem;
-    background-color: #080d0e;
+    background-color: #0f0b07;
     border: 0.1rem solid #5a4c36;
     text-align: center;
     line-height: 5.8rem;
@@ -812,7 +812,7 @@
 .pale-inspect-pill.is-cyan
 {
     border-color: #55948f;
-    background-color: #0f2124;
+    background-color: #231911;
     color: #8ce2d8;
 }
 
@@ -859,7 +859,7 @@
     letter-spacing: 0.06em;
     margin: 0.55rem 0 0.55rem 0;
     padding-bottom: 0.3rem;
-    border-bottom: 0.1rem solid #2a3436;
+    border-bottom: 0.1rem solid #3e3426;
 }
 
 .pale-inspect-sec-sub
@@ -885,8 +885,8 @@
     margin: 0 0.7rem 0.5rem 0;
     padding: 0 0.9rem;
     box-sizing: border-box;
-    background-color: #101b1e;
-    border: 0.1rem solid #2c3c3e;
+    background-color: #1f170f;
+    border: 0.1rem solid #453a2a;
 }
 
 .pale-inspect-stat-cell:nth-child(3n)
@@ -898,7 +898,7 @@
 {
     display: inline-block;
     width: 64%;
-    color: #aab8b6;
+    color: #c1b496;
     font-size: 1.34rem;
 }
 
@@ -933,7 +933,7 @@
 .pale-inspect-scroll-pane::-webkit-scrollbar-track,
 .pale-inspect-gear-scroll::-webkit-scrollbar-track
 {
-    background: rgba(8, 12, 14, 0.65);
+    background: rgba(15, 11, 7, 0.65);
 }
 
 .pale-inspect-scroll-pane::-webkit-scrollbar-thumb,
@@ -948,7 +948,7 @@
     min-height: 5.4rem;
     margin-bottom: 0.75rem;
     padding: 0.7rem 0.9rem;
-    background-color: #101d20;
+    background-color: #211810;
     border: 0.1rem solid #4c6d6c;
     box-sizing: border-box;
 }
@@ -995,7 +995,7 @@
 
 .pale-inspect-soul-desc
 {
-    color: #c2cecc;
+    color: #d2c8b2;
     font-size: 1.34rem;
     line-height: 1.92rem;
 }
@@ -1004,7 +1004,7 @@
 {
     margin-bottom: 0.5rem;
     padding: 0.45rem 0.75rem;
-    background-color: #0e1719;
+    background-color: #1b130d;
     border-left: 0.25rem solid #55948f;
     font-size: 1.34rem;
     line-height: 1.9rem;
@@ -1035,7 +1035,7 @@
 
 .pale-inspect-prog-txt
 {
-    color: #bcc8c6;
+    color: #cec3ab;
 }
 
 .pale-inspect-quirk-wrap
@@ -1047,9 +1047,9 @@
 .pale-inspect-empty
 {
     padding: 1.2rem;
-    background-color: #0f181a;
-    border: 0.1rem dashed #3a4648;
-    color: #9fb0ae;
+    background-color: #1c140e;
+    border: 0.1rem dashed #554734;
+    color: #bbac8a;
     font-size: 1.42rem;
     line-height: 2.15rem;
 }
@@ -1060,7 +1060,7 @@
     height: 2.8rem;
     margin-bottom: 0.8rem;
     padding-bottom: 0.4rem;
-    border-bottom: 0.1rem solid #2a3436;
+    border-bottom: 0.1rem solid #3e3426;
 }
 
 .pale-inspect-lock-hint
@@ -1068,7 +1068,7 @@
     position: absolute;
     right: 0;
     top: 0.1rem;
-    color: #889b99;
+    color: #ab9870;
     font-size: 1.3rem;
 }
 
@@ -1090,7 +1090,7 @@
     min-height: 8.6rem;
     margin-bottom: 0.95rem;
     padding: 0.9rem 1.0rem;
-    background-color: #11191b;
+    background-color: #1e160f;
     border: 0.1rem solid #4c4232;
     box-sizing: border-box;
     cursor: default;
@@ -1105,8 +1105,8 @@
 
 .pale-inspect-gear-card.is-empty
 {
-    background-color: #0d1214;
-    border-color: #283032;
+    background-color: #17100b;
+    border-color: #3b3124;
     opacity: 0.85;
 }
 
@@ -1117,7 +1117,7 @@
     top: 1.0rem;
     width: 6.4rem;
     height: 6.4rem;
-    background-color: #080c0d;
+    background-color: #0e0a07;
     border: 0.1rem solid #433a2c;
     text-align: center;
     line-height: 6.2rem;
@@ -1137,7 +1137,7 @@
 
 .pale-inspect-gear-empty-slot
 {
-    color: #5b6668;
+    color: #776846;
     font-size: 1.34rem;
 }
 
@@ -1157,8 +1157,8 @@
     display: inline-block;
     padding: 0.08rem 0.55rem;
     margin-right: 0.6rem;
-    background-color: #1b2528;
-    border: 0.1rem solid #3c5254;
+    background-color: #2e2117;
+    border: 0.1rem solid #5e4e39;
     color: #86d8ce;
     font-size: 1.24rem;
 }
@@ -1186,16 +1186,16 @@
     display: inline-block;
     margin: 0 0.5rem 0.45rem 0;
     padding: 0.18rem 0.7rem;
-    background-color: #0c1315;
-    border: 0.1rem solid #324042;
-    color: #c6d4d2;
+    background-color: #17100b;
+    border: 0.1rem solid #4c3f2e;
+    color: #d5ccb8;
     font-size: 1.3rem;
     line-height: 1.8rem;
 }
 
 .pale-inspect-gear-empty-note
 {
-    color: #7b8a89;
+    color: #9f8b5e;
     font-size: 1.34rem;
     line-height: 1.95rem;
 }
@@ -1216,7 +1216,7 @@
     right: 20.0rem;
     top: 0;
     line-height: 4.6rem;
-    color: #8d9d9b;
+    color: #ad9b74;
     font-size: 1.38rem;
 }
 
