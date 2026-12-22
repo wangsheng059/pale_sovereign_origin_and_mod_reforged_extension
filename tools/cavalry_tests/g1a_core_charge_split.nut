@@ -731,11 +731,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(last1.SaddleBlock, 0, "0 saddle left to block mount dmg");
             c.eq(last1.DurabilityLoss, 14, "mount takes full 14");
 
-            // Rider perks protect the rider only: the saddle wears as if he had none of them.
+            // Rider perks protect the rider only: saddle and mount lose as much as if he had none of them.
             local raw = M.split({ HP = 20, Wear = 40, RawHP = 40, RawWear = 80, Share = 35.0, Durability = 50, Saddle = 120, Direct = 0.3, Kind = "normal" });
             c.eq(raw.RiderWear, 26, "rider keeps his own perk-reduced wear (40 - 14)");
             c.eq(raw.SaddleShare + raw.SaddleBlock, 38, "saddle loses 28 + 10 from the unreduced hit");
-            c.eq(raw.DurabilityLoss, 2, "mount durability follows the rider's actual hitpoint loss");
+            c.eq(raw.RiderHP, 13, "rider keeps his own perk-reduced hitpoint loss (20 - 7)");
+            c.eq(raw.DurabilityLoss, 4, "mount durability also follows the unreduced hit");
+            local zero = M.split({ HP = 0, Wear = 0, RawHP = 20, RawWear = 0, Share = 35.0, Durability = 50, Saddle = 0, Direct = 0.3, Kind = "normal" });
+            c.eq(zero.DurabilityLoss, 7, "mount is still hurt when perks bring the rider's own loss down to 0");
 
             local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
             local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
@@ -748,27 +751,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local skills = rider.getSkills(), slash = foe.getSkills().getSkillByID("actives.slash"), body = rider.getItems().getItemAtSlot(::Const.ItemSlot.Body);
             foreach (id in ["perk.battle_forged", "perk.nimble", "perk.rf_poise", "perk.rf_man_of_steel"])
                 skills.removeByID(id);
-            local strike = function( _fixed )
+            local strike = function( _fixed, _saddle )
             {
                 rider.setHitpoints(rider.getHitpointsMax());
                 body.m.Condition = body.m.ConditionMax;
                 record.Dur = record.DurMax;
-                record.ArmorVal = 150;
+                record.ArmorVal = _saddle;
                 skills.update();
-                local hit = T.makePhysicalHit(70, 80, 0.3, ::Const.BodyPart.Body);
+                local e = slash.getExpectedDamage(rider), hit = T.makePhysicalHit(100, 80, 0.4, ::Const.BodyPart.Body);
                 if (!_fixed)
                     delete hit.PaleMountFixed;
                 rider.onDamageReceived(foe, slash, hit);
-                return { Saddle = 150 - record.ArmorVal, Body = body.m.ConditionMax - body.m.Condition, HP = rider.getHitpointsMax() - rider.getHitpoints() };
+                return { Saddle = _saddle - record.ArmorVal, Dur = record.DurMax - record.Dur, Body = body.m.ConditionMax - body.m.Condition, HP = rider.getHitpointsMax() - rider.getHitpoints(), Forecast = e.HitpointDamage + e.DirectDamage + e.ArmorDamage };
             };
-            foreach (fixed in [false, true])
+            foreach (setup in [[false, 150], [true, 150], [false, 0]])
             {
-                local plain = strike(fixed);
-                c.ok(plain.Saddle >= 28 && plain.Body > 0, "unperked hit wears saddle " + plain.Saddle + " and body armor " + plain.Body);
+                local fixed = setup[0], plain = strike(fixed, setup[1]);
+                c.ok(plain.Saddle >= (setup[1] > 0 ? 28 : 0) && plain.Body > 0 && plain.Dur >= (setup[1] > 0 ? 1 : 8), "unperked hit: saddle " + plain.Saddle + ", durability " + plain.Dur + ", body armor " + plain.Body);
                 foreach (entry in [["perk_battle_forged", "Body"], ["perk_nimble", "Body"], ["perk_rf_poise", "Body"], ["perk_rf_man_of_steel", "HP"]])
                 {
-                    local perk = T.givePerk(rider, "scripts/skills/perks/" + entry[0]), id = perk.getID(), res = strike(fixed);
+                    local perk = T.givePerk(rider, "scripts/skills/perks/" + entry[0]), id = perk.getID(), res = strike(fixed, setup[1]);
                     c.eq(res.Saddle, plain.Saddle, entry[0] + " gives the saddle no reduction (fixed=" + fixed + ")");
+                    c.eq(res.Dur, plain.Dur, entry[0] + " gives the mount no reduction (saddle=" + setup[1] + ")");
+                    c.approx(res.Forecast, plain.Forecast, 0.01, entry[0] + " is not in the AI damage estimate, which feeds the mount split");
                     c.ok(res[entry[1]] < plain[entry[1]], entry[0] + " still protects the rider: " + entry[1] + " " + plain[entry[1]] + " -> " + res[entry[1]]);
                     skills.removeByID(id);
                     skills.update();

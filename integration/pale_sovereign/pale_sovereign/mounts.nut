@@ -251,22 +251,16 @@ M.shareOf <- function( _family, _rider = "normal" )
     return share;
 };
 
-// 坐骑所受伤害中直接穿过鞍甲的部分，非零穿甲至少 1 点
-M.pierceOf <- function( _damage, _direct )
-{
-    return _damage > 0 && _direct > 0.0 ? ::Math.min(_damage, ::Math.max(1, this.floor(_damage * _direct))) : 0;
-};
-
 // §3.2 身体命中分流。
 // _in: HP 命中后原生命损失、Wear 实际身甲磨损、Share 承伤比例(%)、Durability、Saddle 鞍甲值、
 //      Direct 本击穿甲(0–1)、Kind "normal" / "brace" / "slay"、LossMult 坐骑承伤修正（枯骨等）、
-//      RawHP / RawWear 剔除骑手特技减伤后的生命损失与磨损（省略则同 HP / Wear），只用来算鞍甲损耗
+//      RawHP / RawWear 剔除骑手特技减伤后的生命损失与磨损（省略则同 HP / Wear），用来算鞍甲和耐久的损失
 M.split <- function( _in )
 {
     local lossMult = "LossMult" in _in ? _in.LossMult : 1.0;
     local rawHP = "RawHP" in _in ? _in.RawHP : _in.HP, rawWear = "RawWear" in _in ? _in.RawWear : _in.Wear;
     local out = { RiderHP = _in.HP, RiderWear = _in.Wear, Share = 0, SaddleShare = 0, SaddleBlock = 0, MountDamage = 0, Pierce = 0, DurabilityLoss = 0 };
-    if (_in.HP <= 0 && _in.Wear <= 0)
+    if (rawHP <= 0 && rawWear <= 0)
         return out;
 
     out.Share = ::Math.min(_in.Durability, this.floor(_in.HP * _in.Share * 0.01));
@@ -274,7 +268,7 @@ M.split <- function( _in )
     if (_in.Kind == "slay")
         out.RiderHP = this.floor(out.RiderHP * 0.5);
 
-    if (_in.Saddle > 0 && _in.Wear > 0)
+    if (_in.Saddle > 0 && rawWear > 0)
     {
         local armorShare = _in.Share < this.ArmorShareCap ? _in.Share : this.ArmorShareCap;
         out.RiderWear = _in.Wear - ::Math.min(_in.Saddle, this.floor(_in.Wear * armorShare * 0.01));
@@ -282,17 +276,15 @@ M.split <- function( _in )
     }
 
     local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "brace" ? this.BraceMult : 1.0);
-    out.MountDamage = this.floor(out.Share * mult * lossMult);
+    out.MountDamage = this.floor(::Math.min(_in.Durability, this.floor(rawHP * _in.Share * 0.01)) * mult * lossMult);
 
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
     if (_in.Kind == "slay")
         direct = ::Math.maxf(this.SlayDirectMin, direct);
-    out.Pierce = this.pierceOf(out.MountDamage, direct);
-    local saddleLeft = _in.Saddle - out.SaddleShare;
-    out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - ::Math.min(saddleLeft, out.MountDamage - out.Pierce));
-    // 鞍甲替坐骑挡下的部分，磨损同样不吃骑手特技的减伤
-    local rawDamage = this.floor(::Math.min(_in.Durability, this.floor(rawHP * _in.Share * 0.01)) * mult * lossMult);
-    out.SaddleBlock = ::Math.min(saddleLeft, rawDamage - this.pierceOf(rawDamage, direct));
+    if (out.MountDamage > 0 && direct > 0.0)
+        out.Pierce = ::Math.min(out.MountDamage, ::Math.max(1, this.floor(out.MountDamage * direct)));
+    out.SaddleBlock = ::Math.min(_in.Saddle - out.SaddleShare, out.MountDamage - out.Pierce);
+    out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - out.SaddleBlock);
     return out;
 };
 

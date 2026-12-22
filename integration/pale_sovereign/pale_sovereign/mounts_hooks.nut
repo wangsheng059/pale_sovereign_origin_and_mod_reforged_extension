@@ -498,8 +498,8 @@ M.restoreFraction <- function( _hitInfo )
     _hitInfo.DamageInflictedHitpoints = ::Math.max(_hitInfo.DamageInflictedHitpoints, this.floor(damage * _hitInfo.BodyDamageMult));
 };
 
-// 骑手的护甲类特技（战斗锻造、轻灵、稳健等）只护骑手自己，不给鞍甲减伤。
-// 属性里另记这些特技一共减了多少，getUnperkedHit 据此还原鞍甲该受的磨损。新增同类特技时补进下面两张表。
+// 骑手的护甲类特技（战斗锻造、轻灵、稳健等）只护骑手自己，不给坐骑和鞍甲减伤。
+// 属性里另记这些特技一共减了多少，getUnperkedHit 据此还原坐骑和鞍甲该受的损失。新增同类特技时补进下面两张表。
 ::Const.CharacterProperties.PaleMountPerkArmor <- 1.0;
 ::Const.CharacterProperties.PaleMountPerkHP <- 1.0;
 ::Const.CharacterProperties.PaleMountPerkDirect <- 1.0;
@@ -570,9 +570,9 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     if (state == null || !state.Riding || state.Record.Dur <= 0 || _hitInfo.BodyPart != ::Const.BodyPart.Body)
         return;
     local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
-    if (hitpoints <= 0 && wear <= 0 || !this.isPhysicalHit(_skill, _hitInfo))
-        return;
     local record = state.Record, raw = this.getUnperkedHit(_hitInfo, hitpoints, wear);
+    if (raw.HP <= 0 && raw.Wear <= 0 || !this.isPhysicalHit(_skill, _hitInfo))
+        return;
     local result = this.split({
         HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider),
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
