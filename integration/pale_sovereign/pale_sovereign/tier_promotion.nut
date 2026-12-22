@@ -149,39 +149,19 @@ S.prepPromotionPortrait <- function( _bro )
     catch (e) {}
 };
 
-S.playPromotionSound <- function( _phaseKey )
+// 升阶动画各阶段的音乐，与 ui/mods/pale_promotion.js 的时间轴对拍
+S.PromotionCues <- {
+    start = "sounds/promo/pale_evo_1_awaken.wav",
+    morph = "sounds/promo/pale_evo_2_morph.wav",
+    rise = "sounds/promo/pale_evo_3_rise.wav",
+    reveal_t2 = "sounds/promo/pale_evo_4_reveal_t2.wav",
+    reveal_t3 = "sounds/promo/pale_evo_4_reveal_t3.wav"
+};
+
+S.playPromotionSound <- function( _cue )
 {
-    if (typeof _phaseKey != "string")
-        return;
-    try
-    {
-        switch (_phaseKey)
-        {
-            case "start_ghost":
-            case "start_skeleton":
-            case "start_ranged":
-            case "start_zombie":
-                ::Sound.play("sounds/promo/pale_promo_unfold.wav", 0.90);
-                break;
-            case "charge_ghost":
-            case "charge":
-                ::Sound.play("sounds/promo/pale_promo_charge.wav", 0.88);
-                break;
-            case "flicker_a":
-                ::Sound.play("sounds/promo/pale_promo_flicker_01.wav", 0.78);
-                break;
-            case "flicker_b":
-                ::Sound.play("sounds/promo/pale_promo_flicker_02.wav", 0.78);
-                break;
-            case "burst_t2":
-                ::Sound.play("sounds/promo/pale_promo_burst_t2.wav", 0.95);
-                break;
-            case "burst_t3":
-                ::Sound.play("sounds/promo/pale_promo_burst_t3.wav", 0.98);
-                break;
-        }
-    }
-    catch (e) {}
+    if (typeof _cue == "string" && _cue in this.PromotionCues)
+        ::Sound.play(this.PromotionCues[_cue], 0.95);
 };
 
 S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgName, _newBgName, _family, _branchKey, _tier, _oldLevel, _newLevel, _token = 0 )
@@ -207,7 +187,7 @@ S.triggerPromotionAnimation <- function( _oldPath, _newPath, _unitName, _oldBgNa
             + "|" + _newLevel
             + "|" + _token;
         st.m.EventScreen.m.JSHandle.asyncCall("palePlayPromotionAnim", payload);
-        this.playPromotionSound("start_" + _family);
+        this.playPromotionSound("start");
         return true;
     }
     catch (e)

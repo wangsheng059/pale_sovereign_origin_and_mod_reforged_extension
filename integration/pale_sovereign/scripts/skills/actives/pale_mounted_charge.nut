@@ -1,4 +1,4 @@
-// 亡骑冲锋。规则在 pale_sovereign/mounts_charge.nut，本技能负责资格、费用、选目标和说明。
+// 骑兵冲锋。规则在 pale_sovereign/mounts_charge.nut，本技能负责资格、费用、选目标和说明。
 this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
     m = {
         PreferredLanding = null     // 界面模块可指定落点（格子 ID），null 时取评分最高的方案
@@ -7,7 +7,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
     function create()
     {
         this.m.ID = ::PaleSovereign.Mounts.ChargeID;
-        this.m.Name = "亡骑冲锋";
+        this.m.Name = "骑兵冲锋";
         this.m.Description = "催动坐骑撞击敌人，并借冲势挥出主手近战武器。";
         this.m.Icon = "skills/pale_mounted_charge.png";
         this.m.IconDisabled = "skills/pale_mounted_charge_sw.png";

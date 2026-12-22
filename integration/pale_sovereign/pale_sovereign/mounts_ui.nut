@@ -1026,7 +1026,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 
     local gained = ["被动「追猎」（每回合首击溃逃目标 +5% 命中）"];
     if (fam.Charge != null)
-        gained.push("主动「亡骑冲锋」（每 3 回合一次，最远 " + chargeRange + " 格）");
+        gained.push("主动「骑兵冲锋」（每 3 回合一次，最远 " + chargeRange + " 格）");
     if (isSpectral && fam.Charge != null)
         gained.push("主动「灵体贯阵」（与实体冲锋共享冷却，可穿 2 敌）");
     if (def.Family == "wolf")
@@ -3075,7 +3075,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         return {
             valid = false,
             isSpectralPhase = isSpectralPhase,
-            skillName = isSpectralPhase ? "灵体贯阵" : "亡骑冲锋",
+            skillName = isSpectralPhase ? "灵体贯阵" : "骑兵冲锋",
             actorId = actor.getID(),
             actorName = actor.getName(),
             targetId = target.getID(),
@@ -3282,7 +3282,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
     return {
         valid = true,
         isSpectralPhase = isSpectralPhase,
-        skillName = isSpectralPhase ? "灵体贯阵" : "亡骑冲锋",
+        skillName = isSpectralPhase ? "灵体贯阵" : "骑兵冲锋",
         actorId = actor.getID(),
         actorName = actor.getName(),
         targetId = target.getID(),

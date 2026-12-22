@@ -26,6 +26,8 @@
 ::PaleSovereign.Mod.require("mod_local_rules >= 1.6.9");
 ::Hooks.registerJS("ui/mods/pale_sovereign.js");
 ::Hooks.registerCSS("ui/mods/pale_sovereign.css");
+::Hooks.registerJS("ui/mods/pale_promotion.js");
+::Hooks.registerCSS("ui/mods/pale_promotion.css");
 ::Hooks.registerJS("ui/mods/pale_inspectors.js");
 ::Hooks.registerCSS("ui/mods/pale_inspectors.css");
 
@@ -75,6 +77,7 @@
         "mounts_ai_crusader",
         "mounts_ai_strike",
         "mounts_ai_autopilot",
+        "fire_ai",
         "mounts_ui",
         "mounts_visuals"
     ])

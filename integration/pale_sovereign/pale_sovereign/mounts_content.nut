@@ -1918,7 +1918,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         this.m.SpectralPhase = true;
         this.m.ID = MC.SpectralChargeID;
         this.m.Name = "灵体贯阵";
-        this.m.Description = "人马化作寒雾穿透队列直取目标，与「亡骑冲锋」共用冷却。";
+        this.m.Description = "人马化作寒雾穿透队列直取目标，与「骑兵冲锋」共用冷却。";
         this.m.Icon = "skills/pale_spectral_charge.png";
         this.m.IconDisabled = "skills/pale_spectral_charge_sw.png";
         this.m.Overlay = "pale_spectral_charge";

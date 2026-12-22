@@ -471,6 +471,27 @@ M.isPhysicalHit <- function( _skill, _hitInfo )
     return false;
 };
 
+// 重铸每次命中都会掷出本击的伤害类型，火铳可能掷到穿刺也可能掷到燃烧；没有类型的附伤再看技能与伤势
+M.isFireHit <- function( _skill, _hitInfo )
+{
+    if ("DamageType" in _hitInfo && _hitInfo.DamageType != null)
+        return _hitInfo.DamageType == ::Const.Damage.DamageType.Burning;
+    return this.Content.isFireDamageHit(_skill, _hitInfo);
+};
+
+// 纯火焰（地面火、燃烧弹、火枪矛）烧到坐骑：不看骑手的护甲与抗火，按承伤比例取原始火伤
+M.getRawFire <- function( _skill, _hitInfo )
+{
+    local p = _hitInfo.MV_PropertiesForBeingHit, mult = 1.0;
+    if (p != null)
+    {
+        mult = p.DamageReceivedRegularMult * p.DamageReceivedTotalMult;
+        if (_skill != null)
+            mult *= _skill.isRanged() ? p.DamageReceivedRangedMult : p.DamageReceivedMeleeMult;
+    }
+    return mult <= 0.0 ? 0 : ::Math.round(_hitInfo.DamageRegular / mult);
+};
+
 M.getHitKind <- function( _skill )
 {
     if (_skill == null)
@@ -571,14 +592,23 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         return;
     local hitpoints = _hitInfo.DamageInflictedHitpoints.tointeger(), wear = _hitInfo.DamageInflictedArmor.tointeger();
     local record = state.Record, raw = this.getUnperkedHit(_hitInfo, hitpoints, wear);
-    if (raw.HP <= 0 && raw.Wear <= 0 || !this.isPhysicalHit(_skill, _hitInfo))
+    local fire = state.Mount.FireLossMult > 1.0 && this.isFireHit(_skill, _hitInfo), physical = this.isPhysicalHit(_skill, _hitInfo);
+    if (raw.HP <= 0 && raw.Wear <= 0 || !physical && !fire)
         return;
+    if (!physical)
+        raw = { HP = this.getRawFire(_skill, _hitInfo), Wear = 0 };
     local result = this.split({
         HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider),
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
-        Kind = this.getHitKind(_skill),
-        LossMult = _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0
+        Kind = physical ? this.getHitKind(_skill) : "normal",
+        LossMult = (physical && _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0) * (fire ? state.Mount.FireLossMult : 1.0)
     });
+    if (!physical)
+    {
+        result.RiderHP = hitpoints;
+        result.RiderWear = wear;
+        result.Share = 0;
+    }
     _hitInfo.DamageInflictedHitpoints = result.RiderHP;
     if (result.SaddleShare > 0)
     {

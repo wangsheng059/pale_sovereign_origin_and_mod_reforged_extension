@@ -150,7 +150,7 @@ S.FollowerData <- {
             "夜间大地图视野 +50%；幽灵系近战穿甲伤害比例 +5%",
             "幽灵系移动无视控制区（ZoC）；人类势力大地图警戒距离 −15%",
             "幽灵系攻击士气低于「稳定」的敌人时伤害 +10%",
-            "首回合随机 1 敌做 −50 士气检定；人类势力大地图警戒距离增至 −30%",
+            "开局随机魅惑 1 名敌人 2 回合，为我方作战（人类、野蛮人、兽人、哥布林与狼、鬣狗、小食尸鬼等普通野兽；冠军无效）；人类势力大地图警戒距离增至 −30%",
             "幽灵系「物理抗性」每场首次受击免疫层数 +2"
         ]
     }
@@ -605,10 +605,77 @@ S.followerBattleOpening <- function( _actor )
             foreach (enemy in faction)
                 if (enemy.isAlive() && !enemy.isDying() && enemy.isPlacedOnMap() && !enemy.isAlliedWith(_actor))
                     enemies.push(enemy);
-        if (this.followerLevel("banshee") >= 5 && enemies.len() > 0)
-            enemies[::Math.rand(0, enemies.len() - 1)].checkMorale(-1, -50);
+        if (this.followerLevel("banshee") >= 5)
+            this.bansheeCharmOpening(enemies);
     }
 };
+
+// 女妖 5 级：开局魅惑。只对人类（含野蛮人）、兽人、哥布林和下列普通野兽有效。
+// 食尸鬼在原版带 undead 标记，要先于亡灵排除判断；只收体型 1 的小食尸鬼。
+S.BansheeCharmBeasts <- {
+    wolf = true, warwolf = true, direwolf = true, direwolf_high = true, direwolf_bodyguard = true,
+    hyena = true, hyena_high = true, spider = true, spider_bodyguard = true, serpent = true,
+    wardog = true, armored_wardog = true, warhound = true, armored_warhound = true
+};
+
+S.canBansheeCharm <- function( _enemy )
+{
+    if (_enemy == null || ::MSU.isNull(_enemy) || !_enemy.isAlive() || _enemy.isDying() || !_enemy.isPlacedOnMap()
+        || _enemy.m.IsMiniboss || _enemy.isNonCombatant() || _enemy.getMoraleState() == ::Const.MoraleState.Fleeing)
+        return false;
+    local skills = _enemy.getSkills(), name = _enemy.ClassName;
+    if (skills.hasSkill("racial.champion") || skills.hasSkill("racial.grand_diviner") || skills.hasSkill("effects.charmed")
+        || _enemy.getCurrentProperties().MoraleCheckBraveryMult[::Const.MoraleCheckType.MentalAttack] >= 1000.0)
+        return false;
+    if (name in this.BansheeCharmBeasts)
+        return true;
+    if (name == "ghoul")
+        return _enemy.getSize() == 1;
+    if (_enemy.getFlags().has("undead"))
+        return false;
+    return _enemy.getFlags().has("human") || name.find("goblin_") == 0 || name.find("orc_") == 0;
+};
+
+S.bansheeCharmOpening <- function( _enemies )
+{
+    // 场上只剩这一个敌人时不魅惑，否则战斗会直接结束
+    if (_enemies.len() < 2)
+        return null;
+    local pool = _enemies.filter(@(_, _e) S.canBansheeCharm(_e));
+    if (pool.len() == 0)
+        return null;
+    local target = pool[::Math.rand(0, pool.len() - 1)];
+    local hidden = target.isHiddenToPlayer(), name = ::Const.UI.getColorizedEntityName(target);
+    local charmed = ::new(this.SkillDir + "effects/pale_banshee_charmed_effect");
+    charmed.setMasterFaction(::Const.Faction.PlayerAnimals);
+    charmed.setMaster(null);
+    target.getSkills().add(charmed);
+    if (!target.getSkills().hasSkill("effects.charmed"))
+        return null;
+    this.Battle.BansheeCharm <- ::MSU.asWeakTableRef(target);
+    ::Tactical.EventLog.log(hidden ? "女妖的歌声没入敌阵深处，有人悄然倒戈" : name + " 被女妖的歌声魅惑，掉转兵刃为我方作战");
+    return target;
+};
+
+// 其余敌人先死光时提前解除魅惑，让这名敌人回到原阵营，避免战斗直接算赢、白送对方脱身
+S.Mod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
+{
+    q.checkCombatFinished = @(__original) function( _forceFinish = false )
+    {
+        if (!_forceFinish && S.Battle != null && "BansheeCharm" in S.Battle && !this.m.IsCombatFinished)
+        {
+            local target = S.Battle.BansheeCharm;
+            if (::MSU.isNull(target) || !target.isAlive() || target.isDying() || !target.getSkills().hasSkill("effects.charmed"))
+                delete S.Battle.BansheeCharm;
+            else if (this.getHostilesNum() == 0)
+            {
+                delete S.Battle.BansheeCharm;
+                target.getSkills().removeByID("effects.charmed");
+            }
+        }
+        return __original(_forceFinish);
+    };
+});
 
 S.Mod.hook("scripts/retinue/retinue_manager", function(q)
 {

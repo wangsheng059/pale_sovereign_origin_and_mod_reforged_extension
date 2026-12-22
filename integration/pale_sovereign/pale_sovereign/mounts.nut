@@ -127,7 +127,7 @@ M.registerMount <- function( _id, _definition )
         Value = 0, Icon = "mounts/pale_mount_warhorse_70x70.png", Description = "", TraitText = [],
         Consecrated = false, FactoryArmor = null,
         // 专属功能，P2 新坐骑只加键，不改已有键的含义
-        NoDaze = false, KeepAP = false, RangedLossMult = 1.0, BogTolerance = 0,
+        NoDaze = false, KeepAP = false, RangedLossMult = 1.0, FireLossMult = 1.0, BogTolerance = 0,
         ExtraChargeRange = 0, ExtraRam = null, PassZones = 0
     };
     foreach (key, value in _definition)
