@@ -779,6 +779,33 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     skills.update();
                 }
             }
+
+            // The saddle never counts as the rider's own armor: armor, weight and every armor perk read the same as on foot.
+            local ride = M.getState(rider), readings = function( _riding )
+            {
+                ride.Riding = _riding;
+                body.m.Condition = body.m.ConditionMax;
+                record.ArmorVal = 150;
+                skills.update();
+                local ret = [rider.getArmor(::Const.BodyPart.Body), rider.getItems().getStaminaModifier([::Const.ItemSlot.Body, ::Const.ItemSlot.Head])];
+                foreach (name in ["perk_battle_forged", "perk_nimble", "perk_rf_poise", "perk_rf_man_of_steel"])
+                {
+                    local perk = T.givePerk(rider, "scripts/skills/perks/" + name), id = perk.getID();
+                    local p = skills.buildPropertiesForBeingHit(foe, slash, T.makePhysicalHit(100, 80, 0.4, ::Const.BodyPart.Body));
+                    ret.extend([p.DamageReceivedArmorMult, p.DamageReceivedRegularMult, p.DamageReceivedDirectMult]);
+                    skills.removeByID(id);
+                    skills.update();
+                }
+                ride.Riding = true;
+                return ret;
+            };
+            local onFoot = readings(false), inSaddle = readings(true), text = "";
+            foreach (i, value in onFoot)
+            {
+                c.approx(inSaddle[i], value, 0.0001, "armor reading " + i + " is the same on foot and with a full saddle");
+                text += " " + ::Math.round(value * 1000) * 0.001;
+            }
+            c.note("armor readings:" + text);
             T.despawnUnit(rider);
             T.despawnUnit(foe);
 

@@ -655,7 +655,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             dummySpec.Variant <- 0;
             T.startFlatCombat(_ws, "CavTest_G6", [dummySpec], function( _ts )
             {
-                local arena = T.prepareFlatArena(10, 7);
+                local arena = T.prepareFlatArena(10, 7), AI = ::PaleSovereign.Mounts.AI;
+                // Every AI evaluation starts with the whole arena in sight, whatever the random map does to the active entity's view.
+                foreach (name in ["openCache", "estimateNormalBaseline"])
+                {
+                    local original = AI[name];
+                    AI[name] = function( ... )
+                    {
+                        T.lightArena();
+                        vargv.insert(0, this);
+                        return original.acall(vargv);
+                    };
+                }
                 T.runSeq([
                     function(next) { test_10_ai_charge_scoring_and_safety(arena, next); },
                     function(next) { test_40_lich_bodyguard_and_family_ai(arena, next); }

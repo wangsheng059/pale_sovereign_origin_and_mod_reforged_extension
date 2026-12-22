@@ -87,7 +87,7 @@ T.newChecker <- function()
     {
         this.Checks += 1;
         if (!_cond)
-            this.Fails.push(_msg);
+            this.Fails.push(_msg + " [hidden arena tiles " + T.countHidden() + "]");
         return _cond;
     };
     c.eq <- function( _actual, _expected, _msg )
@@ -511,6 +511,36 @@ T.ensureVisible <- function( _actor, _tile )
         try { _actor.updateVisibilityForFaction(); } catch (e4) {}
     }
     try { _tile.addVisibilityForCurrentEntity(); } catch (e5) {}
+    this.lightArena();
+};
+
+// Skill checks ask what the active entity sees, and he stands far away: every visibility update shrinks the arena
+// back to his natural sight, which depends on the random map. Light all arena tiles again after each update.
+T.Arena <- null;
+T.countHidden <- function()
+{
+    local hidden = 0;
+    if (this.Arena != null)
+        for (local x = this.Arena.X; x < this.Arena.X + this.Arena.W; ++x)
+            for (local y = this.Arena.Y; y < this.Arena.Y + this.Arena.H; ++y)
+            {
+                local tile = ::Tactical.getTileSquare(x, y);
+                if (tile != null && !tile.IsVisibleForEntity)
+                    hidden += 1;
+            }
+    return hidden;
+};
+T.lightArena <- function()
+{
+    if (this.Arena == null)
+        return;
+    for (local x = this.Arena.X - this.Margin; x < this.Arena.X + this.Arena.W + this.Margin; ++x)
+        for (local y = this.Arena.Y - this.Margin; y < this.Arena.Y + this.Arena.H + this.Margin; ++y)
+        {
+            local tile = ::Tactical.getTileSquare(x, y);
+            if (tile != null)
+                try { tile.addVisibilityForCurrentEntity(); } catch (e) {}
+        }
 };
 
 // Reveal a whole tactical arena around (_cx, _cy) for both factions and current active entity.
@@ -571,34 +601,38 @@ T.placeAt <- function( _actor, _x, _y )
 };
 
 // Park all existing tactical units out of the test rectangle so arena tiles are unobstructed.
+// The Margin around it is cleared and lit as well: retreats, pulls and wheel-abouts step over the edge onto random terrain.
+T.Margin <- 4;
 T.prepareFlatArena <- function( _w = 10, _h = 7 )
 {
     local sz = ::Tactical.getMapSize();
     local ox = ::Math.max(4, (sz.X / 2) - (_w / 2));
     local oy = ::Math.max(4, (sz.Y / 2) - (_h / 2));
-    local parked = 0;
+    local slot = 0, slots = 2 * (sz.Y - 2);
     local all = ::Tactical.Entities.getAllInstancesAsArray();
     foreach (u in all)
     {
         if (u == null || ::MSU.isNull(u) || !u.isPlacedOnMap())
             continue;
         local sc = u.getTile().SquareCoords;
-        if (sc.X >= ox - 1 && sc.X <= ox + _w && sc.Y >= oy - 1 && sc.Y <= oy + _h)
+        if (sc.X >= ox - this.Margin && sc.X < ox + _w + this.Margin && sc.Y >= oy - this.Margin && sc.Y < oy + _h + this.Margin)
         {
-            local px = 1 + (parked % 2);
-            local py = 1 + (parked / 2);
-            if (py < sz.Y - 1)
+            // Skip parking tiles blocked by trees or rocks; a unit left behind would collide with test spawns.
+            local dst = null;
+            while (dst == null && slot < slots)
             {
-                local dst = ::Tactical.getTileSquare(px, py);
-                if (dst != null && dst.IsEmpty)
-                    ::Tactical.getNavigator().teleport(u, dst, null, null, false, 0.0);
+                local tile = ::Tactical.getTileSquare(1 + slot % 2, 1 + slot / 2);
+                slot += 1;
+                if (tile != null && tile.IsEmpty)
+                    dst = tile;
             }
-            parked += 1;
+            if (dst != null)
+                ::Tactical.getNavigator().teleport(u, dst, null, null, false, 0.0);
         }
     }
-    for (local x = ox; x < ox + _w; ++x)
+    for (local x = ox - this.Margin; x < ox + _w + this.Margin; ++x)
     {
-        for (local y = oy; y < oy + _h; ++y)
+        for (local y = oy - this.Margin; y < oy + _h + this.Margin; ++y)
         {
             local tile = ::Tactical.getTileSquare(x, y);
             if (tile == null)
@@ -610,7 +644,9 @@ T.prepareFlatArena <- function( _w = 10, _h = 7 )
         }
     }
     this.revealArena(ox + _w / 2, oy + _h / 2, ::Math.max(_w, _h));
-    return { X = ox, Y = oy, W = _w, H = _h };
+    this.Arena = { X = ox, Y = oy, W = _w, H = _h };
+    this.lightArena();
+    return this.Arena;
 };
 
 // Spawn an entity directly onto the tactical map and reveal it.
