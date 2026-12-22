@@ -40,7 +40,7 @@ M.getChargeBlock <- function( _actor )
     local cooldown = this.chargeCooldownLeft(state);
     if (cooldown > 0)
         return "还需 " + cooldown + " 回合";
-    if (state.Locked || state.Turn.Charged)
+    if (state.Turn.Charged)
         return "本回合已冲锋";
     if (state.Turn.Wheeled)
         return "本回合已用过回马";
@@ -321,10 +321,9 @@ M.startCharge <- function( _skill, _rider, _plan )
     state.ChargeRound = round;
     state.WheelUntil = null;
     state.Turn.Charged = true;
-    state.Locked = true;
+    state.Locked = false;
     state.Exposed = true;
     this.spendFirstSkill(_rider);
-    _rider.getSkills().add(::new("scripts/skills/effects/pale_mounted_charge_lock_effect"));
     this.Battle.Charge = charge;
     charge.Container.setBusy(true);
     this.emit("charge.start", { Charge = charge });
@@ -704,12 +703,10 @@ M.endCharge <- function( _charge )
     // 任何一段致死都算实体冲锋击杀，只发一次；与同次击杀的其他返还取高
     if (_charge.Killed && _charge.Ram != null && this.isChargerFit(_charge) && this.hasPerk(rider, "Trample"))
     {
-        _charge.State.Locked = false;
-        rider.getSkills().removeByID(this.LockID);
         local gained = ::Math.max(0, rider.getActionPoints() - _charge.PaidAP);
         if (gained < 2)
             rider.setActionPoints(::Math.min(rider.getActionPointsMax(), rider.getActionPoints() + 2 - gained));
-        this.log(rider, "踏过倒下的敌人，可以继续行动");
+        this.log(rider, "踏过倒下的敌人，重整冲势");
     }
     this.emit("charge.end", { Charge = _charge });
     this.Battle.Charge = null;
@@ -723,4 +720,222 @@ M.endCharge <- function( _charge )
         rider.setDirty(true);
     }
     this.refreshRiders();
+};
+
+// Pure read-only authoritative weapon-phase hitchance at _plan.Landing (zero map mutation, zero RNG).
+// Shared by pale_mounted_charge.getHitchance / MV_getHitchance (right native tooltip) and mounts_ui.nut (left HUD).
+M.getChargeWeaponHitchance <- function( _actor, _targetEntity, _plan = null )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || _targetEntity == null || ::MSU.isNull(_targetEntity) || !_targetEntity.isAttackable())
+        return 0;
+    if (_actor instanceof ::WeakTableRef) _actor = _actor.get();
+    if (_targetEntity instanceof ::WeakTableRef) _targetEntity = _targetEntity.get();
+
+    local attack = this.getChargeAttack(_actor);
+    if (attack == null)
+        return 0;
+
+    local propsUse = _actor.getSkills().buildPropertiesForUse(attack, _targetEntity);
+    local propsDef = _targetEntity.getSkills().buildPropertiesForDefense(_actor, attack);
+
+    // 1. Capture any Reforged Reach MeleeSkill bonus applied at origin so we can recompute exact Reach at Landing.
+    local rfReach = _actor.getSkills().getSkillByID("special.rf_reach");
+    local originReachBonus = 0;
+    if (rfReach != null)
+    {
+        try { originReachBonus = rfReach.m.CurrBonus; } catch (eR1) { originReachBonus = 0; }
+    }
+
+    local state = this.getState(_actor);
+    local landing = (_plan != null && "Landing" in _plan && _plan.Landing != null) ? _plan.Landing : null;
+    local originTile = _actor.isPlacedOnMap() ? _actor.getTile() : null;
+    local targetTile = _targetEntity.isPlacedOnMap() ? _targetEntity.getTile() : null;
+
+    if (landing != null && targetTile != null)
+    {
+        // 1a. Adjust attacker Reach from origin-tile mount reach to landing-tile mount reach (bog + startled + ignoresMountReach).
+        if (state != null && state.Riding && !attack.isRanged())
+        {
+            local ignores = this.ignoresMountReach(attack, _actor, _targetEntity);
+            local originMountReach = ignores ? 0 : this.getMountedBonus(_actor).Reach;
+            local hostilesAtLanding = this.countHostilesAround(_actor, landing);
+            local bogAtLanding = this.bog(state.Family.Reach, hostilesAtLanding, state.Mount.BogTolerance, this.hasPerk(_actor, "Combat"));
+            local startled = ("Startled" in _plan) && _plan.Startled;
+            local landingMountReach = ignores ? 0 : ::Math.max(0, bogAtLanding.Reach - (startled && bogAtLanding.Reach > 0 ? 1 : 0));
+            propsUse.Reach += (landingMountReach - originMountReach);
+        }
+
+        // 1b. Recompute Reforged Reach MeleeSkill modifier at Landing (distance 1 => guaranteed line-of-sight).
+        if (rfReach != null && !attack.isRanged())
+        {
+            propsUse.MeleeSkill -= originReachBonus;
+            local userAffected = false;
+            local targetAffected = false;
+            try { userAffected = propsUse.IsAffectedByReach; } catch (eR2) { userAffected = false; }
+            try { targetAffected = propsDef.IsAffectedByReach; } catch (eR3) { targetAffected = false; }
+            if (userAffected && targetAffected)
+            {
+                local diff = propsUse.getReach() - propsDef.getReach();
+                if (diff > 0)
+                {
+                    local defIgnore = 0;
+                    try { defIgnore = propsDef.DefensiveReachIgnore; } catch (eR4) { defIgnore = 0; }
+                    diff = ::Math.max(0, diff - defIgnore);
+                }
+                else if (diff < 0)
+                {
+                    local hitAlready = false;
+                    try { hitAlready = rfReach.m.HitEnemies.find(_targetEntity.getID()) != null; } catch (eR5) { hitAlready = false; }
+                    if (hitAlready)
+                        diff = 0;
+                    local offIgnore = 0;
+                    try { offIgnore = propsUse.OffensiveReachIgnore; } catch (eR6) { offIgnore = 0; }
+                    diff = ::Math.min(0, diff + offIgnore);
+                }
+                if (diff != 0)
+                {
+                    local perReach = 5;
+                    try { perReach = ::Reforged.Reach.BonusPerReach; } catch (eR7) { perReach = 5; }
+                    local bonus = 0;
+                    local absDiff = ::Math.abs(diff);
+                    for (local i = 0; i < absDiff; ++i)
+                        bonus += ::Math.max(1, perReach - i);
+                    local advBonus = 0;
+                    if (diff > 0)
+                    {
+                        try { advBonus = propsUse.BonusPerReachAdvantage; } catch (eR8) { advBonus = 0; }
+                        propsUse.MeleeSkill += bonus + diff * advBonus;
+                    }
+                    else
+                    {
+                        try { advBonus = propsDef.BonusPerReachAdvantage; } catch (eR9) { advBonus = 0; }
+                        propsUse.MeleeSkill += -bonus + diff * advBonus;
+                    }
+                }
+            }
+        }
+
+        // 2. Pincer +5% (applied during weapon phase when Battle.Charge is active; compensate during preview).
+        if (("Pincer" in _plan) && _plan.Pincer && (this.Battle == null || this.Battle.Charge == null))
+            this.addHitChance(propsUse, 5);
+
+        // 3. Elevation difference compensation: Landing.Level vs Origin.Level relative to Target.Level.
+        local rawHitDelta = 0.0;
+        if (originTile != null)
+        {
+            local origDiff = targetTile.Level - originTile.Level;
+            local landDiff = targetTile.Level - landing.Level;
+            local origLvlBonus = origDiff < 0 ? ::Const.Combat.LevelDifferenceToHitBonus : (::Const.Combat.LevelDifferenceToHitMalus * origDiff);
+            local landLvlBonus = landDiff < 0 ? ::Const.Combat.LevelDifferenceToHitBonus : (::Const.Combat.LevelDifferenceToHitMalus * landDiff);
+            rawHitDelta += (landLvlBonus - origLvlBonus);
+        }
+
+        // 4. Surround compensation: landing at distance 1 adds rider as an adjacent ZoC attacker if not already counted.
+        if (!attack.isRanged() && originTile != null && originTile.getDistanceTo(targetTile) > 1 && _actor.hasZoneOfControl() && !_actor.isNonCombatant())
+        {
+            local alreadyCounted = (originTile.getDistanceTo(targetTile) == 2 && _actor.getSkills().hasSkill("perk.rf_long_reach"));
+            local immuneSurr = false;
+            try { immuneSurr = propsDef.IsImmuneToSurrounding; } catch (eS0) { immuneSurr = false; }
+            if (!alreadyCounted && !immuneSurr)
+            {
+                local curSurr = 0;
+                try { curSurr = _targetEntity.getSurroundedCount(); } catch (eS1) { curSurr = 0; }
+                local deltaSurr = 0;
+                if (curSurr > 0)
+                {
+                    deltaSurr = 1;
+                }
+                else
+                {
+                    local startAt = 0;
+                    try { startAt = _targetEntity.getCurrentProperties().StartSurroundCountAt; } catch (eS2) { startAt = 0; }
+                    local adjOther = 0;
+                    local countedIDs = {};
+                    for (local d = 0; d < 6; ++d)
+                    {
+                        if (!targetTile.hasNextTile(d))
+                            continue;
+                        local nt = targetTile.getNextTile(d);
+                        if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - targetTile.Level) > 1)
+                            continue;
+                        local occ = nt.getEntity();
+                        if (occ.getID() != _actor.getID() && occ.isAlive() && !occ.isDying() && !occ.isAlliedWith(_targetEntity) && occ.hasZoneOfControl() && !occ.isNonCombatant())
+                        {
+                            countedIDs[occ.getID()] <- true;
+                            ++adjOther;
+                        }
+                    }
+                    // Include Reforged dist-2 rf_long_reach surrounders (read-only, matching Reforged actor.getSurroundedCount).
+                    try
+                    {
+                        foreach (lrEnemy in ::Tactical.Entities.getHostileActors(_targetEntity.getFaction(), targetTile, 2, true))
+                        {
+                            if (lrEnemy.getID() == _actor.getID() || (lrEnemy.getID() in countedIDs))
+                                continue;
+                            if (!lrEnemy.hasZoneOfControl() || lrEnemy.isNonCombatant() || !lrEnemy.getTile().hasLineOfSightTo(targetTile, lrEnemy.getCurrentProperties().getVision()))
+                                continue;
+                            local lrPerk = lrEnemy.getSkills().getSkillByID("perk.rf_long_reach");
+                            if (lrPerk == null || !lrPerk.isEnabled())
+                                continue;
+                            foreach (lrSkill in lrEnemy.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+                            {
+                                if (lrPerk.isSkillValid(lrSkill) && lrSkill.verifyTargetAndRange(targetTile, lrEnemy.getTile()))
+                                {
+                                    ++adjOther;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    catch (eLR) {}
+                    local newSurr = ::Math.max(0, (adjOther + 1) - 1 - startAt);
+                    deltaSurr = ::Math.max(0, newSurr - curSurr);
+                }
+                if (deltaSurr > 0)
+                {
+                    local sBonus = 5.0;
+                    local sMult = 1.0;
+                    local sDef = 0.0;
+                    try { sBonus = propsUse.SurroundedBonus * 1.0; } catch (eS3) {}
+                    try { sMult = propsUse.SurroundedBonusMult * 1.0; } catch (eS4) {}
+                    try { sDef = propsDef.SurroundedDefense * 1.0; } catch (eS5) {}
+                    local perStack = sBonus * sMult - sDef;
+                    if (perStack > 0.0)
+                        rawHitDelta += deltaSurr * perStack;
+                }
+            }
+        }
+
+        // Apply elevation + surround additive delta directly before MV_getHitchance multipliers & [5, 95] clamping.
+        if (rawHitDelta != 0.0)
+        {
+            local skillMult = attack.isRanged() ? propsUse.RangedSkillMult : propsUse.MeleeSkillMult;
+            if (skillMult > 0.0)
+            {
+                if (attack.isRanged())
+                    propsUse.RangedSkill += rawHitDelta / skillMult;
+                else
+                    propsUse.MeleeSkill += rawHitDelta / skillMult;
+            }
+        }
+    }
+
+    local usesHit = true;
+    try { usesHit = attack.isUsingHitchance(); } catch (eUH) { usesHit = true; }
+    if (!usesHit)
+        return 100;
+
+    local hit = 0;
+    try
+    {
+        hit = attack.MV_getHitchance(_targetEntity, true, propsUse, propsDef);
+    }
+    catch (eH)
+    {
+        try { hit = attack.getHitchance(_targetEntity); } catch (eH2) { hit = 0; }
+    }
+    local minHit = 5, maxHit = 95;
+    try { minHit = ::Const.Combat.MV_HitChanceMin; } catch (eMin) { minHit = 5; }
+    try { maxHit = ::Const.Combat.MV_HitChanceMax; } catch (eMax) { maxHit = 95; }
+    return ::Math.max(minHit, ::Math.min(maxHit, ::Math.floor(hit).tointeger()));
 };

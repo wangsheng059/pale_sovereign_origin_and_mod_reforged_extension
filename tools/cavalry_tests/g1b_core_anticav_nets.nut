@@ -21,9 +21,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(20, "test_20_brace_intercept_ambush", function(c)
         {
-            local walkerSpear = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
-            local walkerPole = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
+            local walkerSpear = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+            local walkerPole = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
             T.equipLoadout(walkerSpear, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(walkerPole, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
@@ -39,7 +39,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(M.getHitKind(thrustW), "brace", "walking spear thrust has brace hit kind (x1.35)");
 
             // Mounted spearman attacking another mounted rider: +50% dmg, +5 hit, ignores own mount reach, no brace.
-            local rider2 = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 2);
+            // Disable Reforged rf_reach on attacker so Reach delta between mounted cav and walker doesn't offset the +5 spear bonus.
+            local rider2 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 2);
+            rider2.getBaseProperties().IsAffectedByReach = false;
             T.equipLoadout(rider2, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             M.attach(rider2, M.newRecord("warhorse"));
             local thrustM = rider2.getSkills().getSkillByID("actives.thrust");
@@ -93,9 +95,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.approx(M.antiCavalryMult(true, false, true, true), 1.0, 0.001, "ranged attack = x1.00");
 
             // Live targets: infantry vs mounted rider vs vanilla goblin wolfrider vs separated goblin.
-            local atk = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local inf = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
-            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
+            local atk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local inf = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
             local wolfR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
             local gobFoot = T.spawnUnit("scripts/entity/tactical/enemies/goblin_fighter", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 5);
             M.attach(cav, M.newRecord("warhorse"));
@@ -146,9 +148,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(27, "test_27_long_weapon_close_exempt_and_reach", function(c)
         {
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
-            local adjInf = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
-            local adjCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 4);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            local adjInf = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local adjCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 4);
             T.equipLoadout(rider, "scripts/items/weapons/pike", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(adjInf, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(adjCav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
@@ -210,11 +212,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(28, "test_28_slay_mount_full", function(c)
         {
-            local atk = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
-            local farCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local atk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            local farCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             local wolfR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_wolfrider", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
-            local specCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 2);
+            local specCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 2);
             M.attach(cav, M.newRecord("warhorse"));
             M.attach(farCav, M.newRecord("warhorse"));
             M.attach(specCav, M.newRecord("bone_warhorse"), { Rider = "spectral", Temporary = true });
@@ -236,8 +238,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(slay.onVerifyTarget(atk.getTile(), specCav.getTile()), false, "slay rejects spectral mount");
 
                 // 2-tile 2H without mastery: -15 hit at 1 tile, 0 at 2 tiles; with polearm mastery: 0 at 1 tile!
+                // Isolate from Reforged rf_reach so we measure pure pale_slay_mount adjacent penalty against the same target `cav` at 1 vs 2 tiles.
+                atk.getBaseProperties().IsAffectedByReach = false;
+                atk.getSkills().update();
                 local pAdjNoM = atk.getSkills().buildPropertiesForUse(slay, cav);
-                local pFarNoM = atk.getSkills().buildPropertiesForUse(slay, farCav);
+                T.placeAt(atk, _arena.X + 1, _arena.Y + 3); // 2 tiles from cav at (_arena.X + 3, _arena.Y + 3)
+                local pFarNoM = atk.getSkills().buildPropertiesForUse(slay, cav);
+                T.placeAt(atk, _arena.X + 2, _arena.Y + 3); // back to 1 tile from cav
                 c.approx(pFarNoM.MeleeSkill - pAdjNoM.MeleeSkill, 15.0, 0.2, "2-tile 2H slay without mastery has -15 adjacent penalty");
                 c.approx(pAdjNoM.HitChance[::Const.BodyPart.Head], 0.0, 0.01, "slay head chance == 0");
                 c.approx(pAdjNoM.HitChance[::Const.BodyPart.Body], 100.0, 0.01, "slay body chance == 100");
@@ -270,9 +277,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(29, "test_29_pincer_and_hunt", function(c)
         {
             local center = ::Tactical.getTileSquare(_arena.X + 5, _arena.Y + 3);
-            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, center.SquareCoords.X, center.SquareCoords.Y);
-            local walker = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, center.getNextTile(0).SquareCoords.X, center.getNextTile(0).SquareCoords.Y);
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, center.SquareCoords.X, center.SquareCoords.Y);
+            local walker = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, center.getNextTile(0).SquareCoords.X, center.getNextTile(0).SquareCoords.Y);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
             T.equipLoadout(walker, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             M.attach(rider, M.newRecord("dire_mount_wolf"));
@@ -339,23 +346,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hTurn = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local hTurn2 = M.ram({ Family = "horse", Tier = 2, Distance = 2, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local wTurn = M.ram({ Family = "wolf", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            c.eq(hStraight.Distance, 8, "horse 3-tile straight D=8");
-            c.eq(hTurn.Distance, 4, "horse 3-tile turned downgrades D 8->4");
-            c.eq(hTurn2.Distance, 0, "horse 2-tile turned downgrades D 4->0");
-            c.eq(wTurn.Distance, 8, "wolf 3-tile turned keeps D=8");
+            c.eq(hStraight.Distance, 14, "horse 3-tile straight D=14");
+            c.eq(hTurn.Distance, 8, "horse 3-tile turned downgrades D 14->8");
+            c.eq(hTurn2.Distance, 0, "horse 2-tile turned downgrades D 8->0");
+            c.eq(wTurn.Distance, 12, "wolf 3-tile turned keeps D=12");
             c.eq(M.Families.boar.Charge.Turn, "none", "boar strictly straight (Turn==none)");
 
             // Camel startle aura: halves horse Distance when charging from outside into 2-tile aura, reduces mount reach -1.
             local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
-            c.eq(hStartled.Distance, 6, "startled horse 4-tile D halved 12->6");
-            c.eq(hStartled.Tier, 3, "startled keeps Tier=3");
+            c.eq(hStartled.Distance, 10, "startled horse 4-tile D halved 20->10");
+            c.eq(hStartled.Tier, 6, "startled keeps Tier=6");
             c.eq(hStartled.Weight, 31, "startled keeps Weight=31");
             local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
-            c.eq(wStartled.Distance, 10, "camel startle does NOT affect wolves");
+            c.eq(wStartled.Distance, 16, "camel startle does NOT affect wolves");
 
             // Live camel aura detection & non-mutating planCharge preview.
-            local horseR = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local camelR = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local horseR = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local camelR = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(horseR, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(camelR, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             M.attach(horseR, M.newRecord("warhorse"));
@@ -383,7 +390,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
 
             // Immune target on planChargePush gets +10 fat and does NOT trigger Blocked stun.
-            local targetImm = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 5);
+            local targetImm = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 5);
             targetImm.getBaseProperties().IsImmuneToKnockBackAndGrab = true;
             targetImm.getSkills().update();
             targetImm.setFatigue(10);
@@ -405,22 +412,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(49, "test_49_spear_mastery_and_dual_wield", function(c)
         {
-            local bro = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            T.equipLoadout(bro, "scripts/items/weapons/spetum", null, "scripts/items/armor/linen_tunic", null);
+            local bro = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            T.equipLoadout(bro, "scripts/items/weapons/rf_swordstaff", null, "scripts/items/armor/linen_tunic", null);
             bro.getSkills().add(::new("scripts/skills/perks/perk_mastery_spear"));
             bro.getSkills().update();
 
             local slay = bro.getSkills().getSkillByID(M.SlayID);
-            c.ok(slay != null, "spetum grants slay via overhead cutting attack");
+            c.ok(slay != null, "rf_swordstaff grants slay via overhead cutting attack");
             if (slay != null)
             {
-                c.ok(slay.m.Mastery != "IsSpecializedInSpears", "spetum slay does NOT use Spear mastery");
+                c.ok(slay.m.Mastery != "IsSpecializedInSpears", "rf_swordstaff slay does NOT use Spear mastery");
                 c.eq(slay.getDamageType().contains(::Const.Damage.DamageType.Cutting), true, "slay DamageType contains Cutting");
                 c.eq(slay.getDamageType().contains(::Const.Damage.DamageType.Piercing), false, "slay DamageType excludes Piercing");
                 c.ok(slay.getActionPointCost() > 0, "slay is NEVER 0-AP free spear thrust");
             }
 
             // Dual-wielding offhand weapon pays +1 AP tax even with Mounted Combat (Mounted Combat waives mainhand only).
+            try { T.givePerk(bro, "scripts/skills/perks/perk_bp_aug_two_weapon_fighter"); } catch (eDW) {}
             T.equipLoadout(bro, "scripts/items/weapons/arming_sword", "scripts/items/weapons/dagger", "scripts/items/armor/linen_tunic", null);
             M.attach(bro, M.newRecord("warhorse"));
             T.givePerk(bro, "scripts/skills/perks/perk_pale_mounted_combat");
@@ -450,7 +458,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(57, "test_57_ram_guaranteed_and_split_phases", function(c)
         {
-            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(target, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", null, null);
             target.getBaseProperties().MeleeDefense = 95;
             target.getBaseProperties().Hitpoints = 5000;
@@ -458,7 +466,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             target.getSkills().update();
             target.setHitpoints(5000);
 
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
             M.attach(rider, M.newRecord("knight_warhorse"));
             local chargeSk = rider.getSkills().getSkillByID(M.ChargeID);
             local hitsLanded = 0;
@@ -491,8 +499,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(58, "test_58_post_ram_recheck", function(c)
         {
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            rider.getBaseProperties().IsAffectedByReach = false;
             T.equipLoadout(rider, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(target, "scripts/items/weapons/arming_sword", null, null, null);
             target.getBaseProperties().Hitpoints = 200;
@@ -535,15 +544,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true });
             local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true });
 
-            c.eq(hHooves.Total, 46, "T3 horse W=62 Hooves unbraced = 46");
+            c.eq(hHooves.Total, 57, "T3 horse W=62 Hooves unbraced = 57");
             c.eq(hHoovesBr.Total, 15, "T3 horse W=62 Hooves braced = 15 (0+0+floor(31/2))");
             c.eq(hNoHoovesBr.Total, 0, "T3 horse W=62 no Hooves braced = 0");
             c.eq(wCapBr.Total, 7, "wolf capped weight 15 braced = 7");
             c.eq(w23Br.Total, 5, "wolf W=23 (weight 11) braced = 5");
 
             // Live BlocksSpears x0.75 during spearwall reaction (and non-double-halving on brace reaction).
-            local def = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            local def = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
             T.equipLoadout(def, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             local rec = M.newRecord("knight_warhorse");
@@ -588,7 +597,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 { Script = "scripts/items/weapons/fighting_spear", Slay = false, Mult = 1.5, Hit5 = true, Label = "fighting_spear" },
                 { Script = "scripts/items/weapons/warfork", Slay = false, Mult = 1.5, Hit5 = true, Label = "warfork" },
                 { Script = "scripts/items/weapons/pike", Slay = false, Mult = 1.5, Hit5 = false, Label = "pike" },
-                { Script = "scripts/items/weapons/spetum", Slay = true, Mult = 1.25, Hit5 = false, Label = "spetum_slay" },
+                { Script = "scripts/items/weapons/rf_swordstaff", Slay = true, Mult = 1.25, Hit5 = false, Label = "rf_swordstaff_slay" },
                 { Script = "scripts/items/weapons/billhook", Slay = true, Mult = 1.25, Hit5 = false, Label = "billhook_slay" },
                 { Script = "scripts/items/weapons/hooked_blade", Slay = true, Mult = 1.25, Hit5 = false, Label = "hooked_blade_slay" },
                 { Script = "scripts/items/weapons/longaxe", Slay = true, Mult = 1.25, Hit5 = false, Label = "longaxe_slay" },
@@ -596,7 +605,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 { Script = "scripts/items/weapons/greataxe", Slay = true, Mult = 1.0, Hit5 = false, Label = "greataxe_slay" },
                 { Script = "scripts/items/weapons/arming_sword", Slay = false, Mult = 1.0, Hit5 = false, Label = "arming_sword" }
             ];
-            local bro = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local bro = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
             foreach (sp in specs)
             {
                 local w = null;
@@ -643,14 +652,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(61, "test_61_brace_adjacency_and_zero_cost", function(c)
         {
-            local def = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
-            local charger = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local pinner = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 6, _arena.Y + 3);
+            local def = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            local charger = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local pinner = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 6, _arena.Y + 3);
             T.equipLoadout(def, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(charger, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(pinner, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             M.attach(charger, M.newRecord("warhorse"));
-            delete M.Battle.BraceRounds[def.getID()];
+            if (def.getID() in M.Battle.BraceRounds)
+                delete M.Battle.BraceRounds[def.getID()];
 
             // Pinner adjacent to defender => canBrace == false, yet isBracing == true!
             c.eq(M.canBrace(def, charger), false, "another hostile adjacent disables passive brace");
@@ -685,14 +695,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(62, "test_62_spetum_three_strike_sequence", function(c)
         {
-            local atk = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
-            T.equipLoadout(atk, "scripts/items/weapons/spetum", null, "scripts/items/armor/linen_tunic", null);
+            local atk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            T.equipLoadout(atk, "scripts/items/weapons/rf_swordstaff", null, "scripts/items/armor/linen_tunic", null);
             M.attach(cav, M.newRecord("knight_warhorse"));
 
             local prong = atk.getSkills().getSkillByID("actives.prong");
             local slay = atk.getSkills().getSkillByID(M.SlayID);
-            c.ok(prong != null && slay != null, "spetum has both prong and pale_slay_mount");
+            c.ok(prong != null && slay != null, "rf_swordstaff has both prong and pale_slay_mount");
             if (prong != null && slay != null)
             {
                 local dProng = M.describeAttack(prong, atk);
@@ -726,10 +736,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(63, "test_63_nets_and_spectral_immunity", function(c)
         {
-            local physRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
-            local specRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
-            local ghostRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
-            local netter = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local physRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local specRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 4);
+            local ghostRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
+            local netter = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
 
             T.equipLoadout(physRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(netter, "scripts/items/weapons/arming_sword", "scripts/items/tools/throwing_net", "scripts/items/armor/linen_tunic", null);

@@ -71,7 +71,8 @@
         "mounts_raise",
         "mounts_enemies",
         "mounts_ai",
-        "mounts_ui"
+        "mounts_ui",
+        "mounts_visuals"
     ])
         ::include("pale_sovereign/" + file);
     local modules = ::IO.enumerateFiles("pale_sovereign/mount_modules");

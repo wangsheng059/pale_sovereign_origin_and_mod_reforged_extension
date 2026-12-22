@@ -1591,7 +1591,10 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
     local skill = this.getSpectralChargeSkill(_actor);
     if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable() || M.getSkillBlock(skill) != null)
         return null;
-    if (M.getChargeBlock(_actor) != null)
+    local specBlock = ("Content" in M && M.Content != null && "getSpectralChargeBlock" in M.Content)
+        ? M.Content.getSpectralChargeBlock(_actor)
+        : M.getChargeBlock(_actor);
+    if (specBlock != null)
         return null;
     if ("RaisedNoChargeRound" in _role.State && _role.State.RaisedNoChargeRound == ::Time.getRound())
         return null;
@@ -1755,7 +1758,7 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
     if (!_role.IsMounted)
         return null;
     local state = _role.State;
-    if (state.Locked || state.Turn.Charged || state.Turn.Wheeled || state.Turn.Disengaged)
+    if (state.Turn.Charged || state.Turn.Wheeled || state.Turn.Disengaged)
         return null;
     local skill = _actor.getSkills().getSkillByID(M.WheelID);
     if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable() || M.getSkillBlock(skill) != null)
@@ -2306,8 +2309,6 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
     local origin = _actor.getTile();
     local allies = _actor.getAlliedFactions();
     if (origin.hasZoneOfControlOtherThan(allies))
-        return null;
-    if (_role.IsMounted && _role.State.Locked)
         return null;
     local curAP = _actor.getActionPoints();
     if (curAP < 2)
@@ -3012,13 +3013,6 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
     q.evaluate = @(__original) function( _entity )
     {
         local state = M.getState(_entity);
-        if (state != null && state.Riding && state.Locked)
-        {
-            try { this.m.Thread = null; } catch (e) {}
-            try { this.m.TargetTile = null; } catch (e1) {}
-            this.m.Score = 0;
-            return true;
-        }
         local done = __original(_entity);
         if (done && this.m.Score > 0 && state != null && state.Riding)
         {
@@ -3042,13 +3036,6 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_ranged", function(q)
         local state = M.getState(_entity);
         if (state != null && state.Riding)
         {
-            if (state.Locked)
-            {
-                try { this.m.Thread = null; } catch (e) {}
-                try { this.m.TargetTile = null; } catch (e1) {}
-                this.m.Score = 0;
-                return true;
-            }
             // Heavy crossbow & handgonne riders MUST reload BEFORE moving (moving locks reload for the turn, Section 3.1/6.4).
             local main = _entity.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
             if (!state.Turn.Moved && AI.isHeavyReloadWeapon(main))
@@ -3094,14 +3081,6 @@ mod.hook("scripts/ai/tactical/behaviors/ai_disengage", function(q)
 {
     q.evaluate = @(__original) function( _entity )
     {
-        local state = M.getState(_entity);
-        if (state != null && state.Riding && state.Locked)
-        {
-            try { this.m.Thread = null; } catch (e) {}
-            try { this.m.TargetTile = null; } catch (e1) {}
-            this.m.Score = 0;
-            return true;
-        }
         return __original(_entity);
     };
 });

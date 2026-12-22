@@ -35,7 +35,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (line == null)
                 return;
 
-            local cav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
             local softTgt = T.spawnUnit("scripts/entity/tactical/humans/peasant", ::Const.Faction.Player, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
             T.equipLoadout(cav, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
             T.equipLoadout(softTgt, "scripts/items/weapons/wooden_stick", null, null, null);
@@ -67,8 +67,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // 2. Hard Iron Law: Mounted unit holding billhook (slay-eligible weapon) MUST NEVER get a slay_mount candidate!
             T.equipLoadout(cav, "scripts/items/weapons/billhook", null, "scripts/items/armor/mail_hauberk", null);
-            local enemyCav = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, line.Tiles[1].SquareCoords.X, line.Tiles[1].SquareCoords.Y);
-            M.attach(enemyCav, M.newRecord("warhorse"));
+            local enemyCav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line.Tiles[1].SquareCoords.X, line.Tiles[1].SquareCoords.Y);
+            T.equipLoadout(enemyCav, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
+            enemyCav.getBaseProperties().Hitpoints = 150;
+            enemyCav.setHitpoints(150);
+            local ecRec = M.newRecord("knight_warhorse", { Dur = 18 });
+            M.putArmor(ecRec, M.newArmorRecord("knight_barding", { Val = 60 }));
+            M.attach(enemyCav, ecRec);
             T.ensureVisible(cav, enemyCav.getTile());
             local slaySkMounted = cav.getSkills().getSkillByID(M.SlayID);
             if (slaySkMounted != null)
@@ -84,13 +89,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             cav.setActionPoints(9);
             cav.setFatigue(0);
             cav.getSkills().update();
+            T.ensureVisible(cav, enemyCav.getTile());
+            try { cav.updateVisibilityForFaction(); cav.updateVisibilityForEntity(); } catch (eVis) {}
+            try { agent.onTurnStarted(); } catch (eTS2) {}
             local roleW = AI.getRoleProfile(cav);
             c.eq(roleW.IsWalker, true, "detached actor role is walker");
             local slayOpt = AI.findBestSlayMountOption(beh, cav, roleW, AI.getMasterContext(cav, roleW, [enemyCav]), AI.estimateNormalBaseline(beh, cav, roleW, [enemyCav]), [enemyCav], {}, { CandidatesCount = 0, RejectedReasons = [] });
             c.ok(slayOpt != null && slayOpt.Mode == "slay_mount" && slayOpt.TargetID == enemyCav.getID(), "walking billhook evaluates slay_mount vs mounted enemy");
 
             // 4. Spectral / root-immune target returns 0.0 target value for net & web!
-            local specTgt = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 7, _arena.Y + 3);
+            local specTgt = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 7, _arena.Y + 3);
             specTgt.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
             specTgt.getBaseProperties().IsImmuneToRoot = true;
             specTgt.getSkills().update();
@@ -105,14 +113,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             M.attach(cav, M.newRecord("dire_mount_wolf"));
             local stC = M.getState(cav);
             stC.Turn = M.newTurnState();
-            c.eq(AI.getExpectedLightRefund(cav, stC, 2, 4), 2, "expected light refund for 2 tiles (4 AP) == 2");
+            c.eq(AI.getExpectedLightRefund(cav, stC, 2, 4, 2), 2, "expected light refund for 2 tiles (4 AP, exact BFS=2) == 2");
+            c.eq(AI.getExpectedLightRefund(cav, stC, 2, 4), 0, "conservative lower-bound refund == 0 when 1-AP road exists without per-step BFS");
             c.eq(AI.getExpectedLightRefund(cav, stC, 1, 1), 0, "1-AP step yields 0 light refund (min 1 AP floor)");
             c.eq(AI.getExpectedLightRefund(cav, stC, 2, 4, 1), 1, "mixed 1-AP + 3-AP exact per-step refund == 1 (never overestimates)");
-            stC.Locked = true;
-            cav.getSkills().add(::new("scripts/skills/effects/pale_mounted_charge_lock_effect"));
+            // Post-charge same-turn mutex (movement lock cancelled; Turn.Charged blocks 2nd charge & same-turn wheel_about).
+            stC.Turn.Charged = true;
+            stC.ChargeRound = ::Time.getRound();
             cav.getSkills().update();
-            local lockedEval = AI.evaluateActor(beh, cav, {});
-            c.ok(lockedEval == null || (lockedEval.Mode != "charge" && lockedEval.Mode != "move_charge" && lockedEval.Mode != "wheel_about" && lockedEval.Mode != "move_only"), "charge lock blocks charge/move/wheel candidates in AI");
+            local postChargeEval = AI.evaluateActor(beh, cav, {});
+            c.ok(postChargeEval == null || (postChargeEval.Mode != "charge" && postChargeEval.Mode != "move_charge" && postChargeEval.Mode != "wheel_about"), "Turn.Charged blocks 2nd charge and same-turn wheel_about in AI");
 
             T.despawnUnit(cav);
             T.despawnUnit(softTgt);
@@ -134,17 +144,34 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local AI = M.AI;
 
             // 1. Lich King Mentor-threat context detection.
-            local mentor = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            mentor.getFlags().set("PaleChief", true);
-            try { mentor.getSkills().add(::new("scripts/skills/backgrounds/pale_necromancer_background")); } catch (eBg) {}
-            local lich = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            local S = ::PaleSovereign;
+            local mentor = null;
+            local spawnedMentor = false;
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+            {
+                if (u != null && !::MSU.isNull(u) && u.isAlive() && ("isChief" in S && S.isChief(u)))
+                {
+                    mentor = u;
+                    break;
+                }
+            }
+            if (mentor == null)
+            {
+                mentor = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+                spawnedMentor = true;
+                mentor.getFlags().set("PaleChief", true);
+                try { mentor.setStartValuesEx(["pale_necromancer_background"], false); } catch (eBg) {}
+            }
+            T.placeAt(mentor, _arena.X + 2, _arena.Y + 3);
+            local lich = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.PlayerAnimals, _arena.X + 3, _arena.Y + 3);
             lich.getFlags().set("PaleLich", true);
             lich.getFlags().set("PaleGuard", true);
+            try { lich.getSkills().add(::new("scripts/skills/effects/pale_barrow_dread_effect")); } catch (eDread) {}
             T.equipLoadout(lich, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_hauberk", null);
             M.attach(lich, M.newRecord("bone_warhorse"));
 
-            local threat = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
-            local farFoe = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 7, _arena.Y + 3);
+            local threat = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 2, _arena.Y + 4);
+            local farFoe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 7, _arena.Y + 3);
             T.equipLoadout(threat, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(farFoe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
 
@@ -165,8 +192,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local landingT = ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 3);
             local tBoarTgt = landingT.getNextTile(1);
             local tWall = tBoarTgt.getNextTile(1);
-            local boarTgt = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, tBoarTgt.SquareCoords.X, tBoarTgt.SquareCoords.Y);
-            local wallUnit = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, tWall.SquareCoords.X, tWall.SquareCoords.Y);
+            local boarTgt = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, tBoarTgt.SquareCoords.X, tBoarTgt.SquareCoords.Y);
+            local wallUnit = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, tWall.SquareCoords.X, tWall.SquareCoords.Y);
             local slamYes = AI.predictWallSlam(boarTgt, landingT, boarTgt.getTile(), 2);
             c.ok(slamYes != null && slamYes.Blocked == true, "boar predicts wall slam (Blocked=true) when enemy is backed by blocker");
             boarTgt.getBaseProperties().IsImmuneToKnockBackAndGrab = true;
@@ -175,9 +202,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(slamImm != null && slamImm.Blocked == false && slamImm.CanPush == false, "boar predicts NO wall slam against knockback-immune target");
 
             // 3. Family queryTargetValue preferences (camel vs horse, wolf vs low-HP/ranged, hellhound vs backliner).
-            local beh = ::new("scripts/ai/tactical/behaviors/ai_pale_mounted_charge");
-            local dummyA = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 5);
-            local dummyB = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 6, _arena.Y + 5);
+            local dummyA = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 5);
+            local dummyB = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 6, _arena.Y + 5);
+            AI.ensureAgentBehavior(dummyA.getAIAgent(), true);
+            local beh = dummyA.getAIAgent().getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
             T.equipLoadout(dummyA, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(dummyB, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/linen_tunic", null);
             M.attach(dummyA, M.newRecord("dire_mount_wolf"));
@@ -191,7 +219,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
 
             // 4. Raised temporary rider on summon round has Charge blocked via RaisedNoChargeRound (Section 9.1 / 10.3).
-            local tmpRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
+            local tmpRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
             T.equipLoadout(tmpRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             local tmpState = M.attach(tmpRider, M.newRecord("bone_warhorse"), { Temporary = true, RaisedNoChargeRound = ::Time.getRound() });
             c.eq(tmpState.RaisedNoChargeRound, ::Time.getRound(), "temporary raised rider records RaisedNoChargeRound");
@@ -199,7 +227,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local tmpEval = AI.evaluateActor(beh, tmpRider, {});
             c.ok(tmpEval == null || (tmpEval.Mode != "charge" && tmpEval.Mode != "move_charge"), "AI rejects charge candidates when RaisedNoChargeRound matches current round");
 
-            T.despawnUnit(mentor);
+            if (spawnedMentor)
+                T.despawnUnit(mentor);
             T.despawnUnit(lich);
             T.despawnUnit(threat);
             T.despawnUnit(farFoe);

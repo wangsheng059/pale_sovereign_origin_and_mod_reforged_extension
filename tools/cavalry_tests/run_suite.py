@@ -507,7 +507,13 @@ def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str],
 
     for row in rows[1:]:
         plain = " ".join(re.sub(r"<[^>]+>", " ", '<div class="row' + row).split())
-        if "Script Error" in plain or "critical exception" in plain.lower() or "Failed to load script file" in plain:
+        if (
+            "Script Error" in plain
+            or "critical exception" in plain.lower()
+            or "Failed to load script file" in plain
+            or "Unable to open file" in plain
+            or ("Brush " in plain and "does not exist" in plain)
+        ):
             errors.append(plain[:320])
         if "[CAV_TEST][GROUP_DONE]" in plain:
             group_done = True

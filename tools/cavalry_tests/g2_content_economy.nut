@@ -67,7 +67,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             foreach (raw in stash.getItems())
             {
-                local item = (typeof raw == "table" && "item" in raw) ? raw.item : raw;
+                local item = (typeof raw == "table" && !("m" in raw) && "item" in raw) ? raw.item : raw;
                 if (item == null)
                     continue;
                 local id = item.getID();
@@ -134,13 +134,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         bro.m.XP = ::Const.LevelXP[_level - 1];
         if (_isUndead)
             bro.getFlags().set("PalePermanentUndead", true);
-        if (bro.m.PerkTree == null)
-        {
-            local tree = bg.createPerkTreeBlueprint();
-            tree.setActor(bro);
-            bro.m.PerkTree = tree;
-            tree.build();
-        }
+        if (bro.m.Talents.len() == 0)
+            bro.fillTalentValues();
+        if (bro.m.Attributes.len() == 0)
+            bro.fillAttributeLevelUpValues(::Const.XP.MaxLevelWithPerkpoints - 1);
+        // Always rebuild PerkTree for the new background (DPF initializes m.PerkTree to a static default tree with Actor == null).
+        local tree = bg.createPerkTreeBlueprint();
+        tree.setActor(bro);
+        bro.m.PerkTree = tree;
+        tree.build();
         bro.getSkills().update();
         return bro;
     };
@@ -183,7 +185,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local toRemove = [];
         foreach (raw in stash.getItems())
         {
-            local it = (typeof raw == "table" && "item" in raw) ? raw.item : raw;
+            local it = (typeof raw == "table" && !("m" in raw) && "item" in raw) ? raw.item : raw;
             if (it == null)
                 continue;
             local id = it.getID();
@@ -335,7 +337,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(MC.isArmorBoneRepair("nether_iron_barding", "nightmare"), true, "nether_iron_barding always bone-repairs");
 
         // Nightmare ExtraRam daytime vs night gating (using a real tactical actor & valid WheelUntil).
-        local testRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+        local testRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
         local testFoe = T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
         spawned.extend([testRider, testFoe]);
         T.equipLoadout(testRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_shirt", "scripts/items/helmets/nasal_helmet");
@@ -350,9 +352,34 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(dayInput.ExtraRam, null, "Nightmare ExtraRam gated off in daytime");
             S.Battle.Night = true;
             local nightInput = M.ramInput(testRider, nmState, 5, false, false);
-            c.eq(nightInput.ExtraRam, 16, "Nightmare ExtraRam == 16 at night");
+            c.eq(nightInput.ExtraRam, 26, "Nightmare ExtraRam == 26 at night");
             S.Battle.Night = prevNight;
         }
+        M.detach(testRider);
+
+        // Verify buffed family active skill bounds: Wolf Bite (30-50 at T1 .. 60-80 at T4) & Hyena Devour (30 at T1, 40 at T2).
+        M.attach(testRider, M.newRecord("dire_mount_wolf"));
+        local biteSk = testRider.getSkills().getSkillByID("actives.pale_mount_bite");
+        c.ok(biteSk != null, "wolf rider receives pale_mount_bite");
+        if (biteSk != null)
+        {
+            local b1 = biteSk.getDamageBounds();
+            c.eq(b1.Min, 30, "T1 wolf bite min == 30 (doubled)");
+            c.eq(b1.Max, 50, "T1 wolf bite max == 50 (doubled)");
+        }
+        M.attach(testRider, M.newRecord("hellwolf_king"));
+        biteSk = testRider.getSkills().getSkillByID("actives.pale_mount_bite");
+        if (biteSk != null)
+        {
+            local b4 = biteSk.getDamageBounds();
+            c.eq(b4.Min, 60, "T4 wolf bite min == 60");
+            c.eq(b4.Max, 80, "T4 wolf bite max == 80");
+        }
+        M.attach(testRider, M.newRecord("frenzied_rotten_hyena"));
+        local devSk = testRider.getSkills().getSkillByID("actives.pale_mount_devour");
+        c.ok(devSk != null, "hyena rider receives pale_mount_devour");
+        if (devSk != null)
+            c.eq(devSk.getHealAmount(), 40, "T2 hyena devour mount heal == 40");
         M.detach(testRider);
 
         // Pure math split & durability overflow backflow to rider HP (real M.split keys).
@@ -387,7 +414,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(bhState.Record.Dur, durBeforeHead, "tactical head hit causes 0 mount durability loss");
         c.eq(bhState.Record.ArmorVal, armBeforeHead, "tactical head hit causes 0 saddle armor loss");
 
-        testRider.onDamageReceived(testFoe, null, T.makePhysicalHit(40, 40, 0.30, ::Const.BodyPart.Body));
+        testRider.onDamageReceived(testFoe, null, T.makePhysicalHit(70, 70, 0.35, ::Const.BodyPart.Body));
         c.ok(bhState.Record.Dur < durBeforeHead, "tactical body hit splits damage into mount durability");
         c.ok(bhState.Record.ArmorVal < armBeforeHead, "tactical body hit splits wear/absorption into saddle armor");
         }
@@ -702,7 +729,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local tLanding = t2.getNextTile(2); // 60-degree turn from dir 1 to dir 2
             local tMain = tLanding.getNextTile(2);
 
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, startTile.SquareCoords.X, startTile.SquareCoords.Y);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, startTile.SquareCoords.X, startTile.SquareCoords.Y);
             spawned.push(rider);
             rider.getFlags().set("PalePermanentUndead", true);
             rider.getFlags().set("PaleGhost", true);
@@ -729,12 +756,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(rider.getSkills().hasSkill(M.ChargeID), "spectral knight has physical charge");
             c.ok(rider.getSkills().hasSkill(MC.SpectralChargeID), "spectral knight has spectral phase charge");
 
-            c.eq(MC.spectralPassDamage(rider), 10, "spectral pass dmg at Bravery 100 == 10");
-            c.eq(MC.spectralSoulImpact(rider), 15, "spectral soul impact at Bravery 100 == 15");
+            c.eq(MC.spectralPassDamage(rider), 18, "spectral pass dmg at Bravery 100 == 18");
+            c.eq(MC.spectralSoulImpact(rider), 24, "spectral soul impact at Bravery 100 == 24");
             rider.getBaseProperties().Bravery = 200;
             rider.getSkills().update();
-            c.eq(MC.spectralPassDamage(rider), 15, "spectral pass dmg capped at 15");
-            c.eq(MC.spectralSoulImpact(rider), 25, "spectral soul impact capped at 25 without Hooves");
+            c.eq(MC.spectralPassDamage(rider), 25, "spectral pass dmg capped at 25");
+            c.eq(MC.spectralSoulImpact(rider), 36, "spectral soul impact capped at 36 without Hooves");
+            T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
+            c.eq(MC.spectralSoulImpact(rider), 45, "spectral soul impact capped at 45 with Hooves");
+            rider.getSkills().removeByID("perk.pale_iron_hooves");
             rider.getBaseProperties().Bravery = 100;
             rider.getSkills().update();
 
@@ -764,7 +794,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (foundTurnPlan != null)
             {
                 c.eq(foundTurnPlan.Distance, 3, "spectral charge distance == 3");
-                c.eq(foundTurnPlan.WeaponBonus, 11, "spectral charge 60-deg turn keeps full distance+tier bonus (9+2==11)");
+                c.eq(foundTurnPlan.WeaponBonus, 18, "spectral charge 60-deg turn keeps full distance+tier bonus (14+4==18)");
             }
 
             // Confirm no spectral charge plan ever exceeds 2 passed enemies.
@@ -795,8 +825,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 try
                 {
-                    c.eq(hp1Before - ePass1.getHitpoints(), 10, "passed enemy 1 took 10 soul damage");
-                    c.eq(hp2Before - ePass2.getHitpoints(), 10, "passed enemy 2 took 10 soul damage");
+                    c.eq(hp1Before - ePass1.getHitpoints(), 18, "passed enemy 1 took 18 soul damage");
+                    c.eq(hp2Before - ePass2.getHitpoints(), 18, "passed enemy 2 took 18 soul damage");
                     c.ok(M.chargeCooldownLeft(state) > 0, "spectral charge triggers shared cooldown");
                     c.ok(M.getChargeBlock(rider) != null, "physical charge blocked by shared cooldown");
 
@@ -1249,7 +1279,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         try
         {
             local centerTile = ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
-            local uRider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, centerTile.SquareCoords.X, centerTile.SquareCoords.Y);
+            local uRider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, centerTile.SquareCoords.X, centerTile.SquareCoords.Y);
             spawned.push(uRider);
             M.attach(uRider, M.newRecord("unicorn", { Dur = 85, DurMax = 85 }));
             uRider.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
@@ -1257,8 +1287,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             local tA = centerTile.getNextTile(0);
             local tB = centerTile.getNextTile(1);
-            local allyA = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, tA.SquareCoords.X, tA.SquareCoords.Y);
-            local allyB = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, tB.SquareCoords.X, tB.SquareCoords.Y);
+            local allyA = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, tA.SquareCoords.X, tA.SquareCoords.Y);
+            local allyB = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, tB.SquareCoords.X, tB.SquareCoords.Y);
             spawned.extend([allyA, allyB]);
             allyA.getSkills().add(::new("scripts/skills/effects/dazed_effect"));
             allyB.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
@@ -1319,6 +1349,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ghostT2.getFlags().set("PaleGhost", true);
             skelT2 = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "RouteSkel");
             sbBro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 11, false, "RouteSB");
+            sbBro.getFlags().remove("PaleHorsemanshipOwned");
             sbBro.getFlags().set("PalePermanentUndead", true);
             sbBro.getFlags().set("PaleSoulbound", "knight");
 

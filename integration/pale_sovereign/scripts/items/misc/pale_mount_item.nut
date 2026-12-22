@@ -16,7 +16,7 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
         this.m.IsUsable = true;
         this.m.IsAllowedInBag = false;
         this.m.IsDroppedAsLoot = true;
-        this.m.Icon = "tools/dog_01_70x70.png";
+        this.m.Icon = "mounts/pale_mount_warhorse_70x70.png";
         this.m.IconLarge = this.m.Icon;
         this.m.PaleMountRecord = null;
     }
@@ -89,6 +89,22 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
             M.storeRecord(previous);
         ::Sound.play("sounds/inventory/wardog_inventory_0" + ::Math.rand(1, 3) + ".wav", ::Const.Sound.Volume.Inventory);
         return true;
+    }
+
+    function isSetForSale()
+    {
+        local M = ::PaleSovereign.Mounts;
+        if ("Pets" in M && M.Pets != null && M.Pets.isPetMountRecord(this.m.PaleMountRecord))
+            return false;
+        try { return this.item.isSetForSale(); } catch (e) { return false; }
+    }
+
+    function setForSale( _f )
+    {
+        local M = ::PaleSovereign.Mounts;
+        if (_f && "Pets" in M && M.Pets != null && M.Pets.isPetMountRecord(this.m.PaleMountRecord))
+            _f = false;
+        try { this.item.setForSale(_f); } catch (e) {}
     }
 
     function onSerialize( _out )

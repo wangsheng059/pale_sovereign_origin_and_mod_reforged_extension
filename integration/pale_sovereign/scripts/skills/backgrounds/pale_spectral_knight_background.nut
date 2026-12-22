@@ -7,7 +7,7 @@ this.pale_spectral_knight_background <- ::inherit("pale_sovereign/classes/pale_t
     function create()
     {
         this.pale_tier_background.create();
-        this.m.Icon = "ui/backgrounds/pale_nether_reaper.png";
+        this.m.Icon = "ui/backgrounds/pale_spectral_knight.png";
     }
 
     function getPerkGroupMultiplier( _groupID, _tree )

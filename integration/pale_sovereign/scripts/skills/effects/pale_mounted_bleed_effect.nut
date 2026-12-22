@@ -10,11 +10,12 @@ this.pale_mounted_bleed_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_mounted_bleed";
         this.m.Name = "撕裂伤口";
-        this.m.Description = "坐骑的利齿撕开了一道深口，鲜血止不住地流。";
+        this.m.Description = "利齿撕开深创，鲜血直流。";
         this.m.KilledString = "失血而死";
-        this.m.Icon = "skills/status_effect_01.png";
-        this.m.IconMini = "status_effect_01_mini";
-        this.m.Overlay = "status_effect_01";
+        this.m.Icon = "skills/pale_mounted_bleed.png";
+        this.m.IconDisabled = "skills/pale_mounted_bleed.png";
+        this.m.IconMini = "pale_mounted_bleed_mini";
+        this.m.Overlay = "pale_mounted_bleed";
         this.m.Type = ::Const.SkillType.StatusEffect | ::Const.SkillType.DamageOverTime;
         this.m.IsActive = false;
         this.m.IsStacking = false;
@@ -25,7 +26,7 @@ this.pale_mounted_bleed_effect <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.skill.getTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合失去 " + ::MSU.Text.colorNegative("" + this.m.Damage) + " 点生命，还剩 " + this.m.TurnsLeft + " 回合" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = "每回合失去 " + ::MSU.Text.colorNegative("" + this.m.Damage) + " 点生命（余 " + this.m.TurnsLeft + " 回合）" });
         return ret;
     }
 

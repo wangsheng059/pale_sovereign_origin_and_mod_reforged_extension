@@ -10,7 +10,7 @@ this.pg_special_pale_horsemanship <- ::inherit(::DynamicPerks.Class.SpecialPerkG
         local perk = ::PaleSovereign.Mounts.Perk;
         this.m.ID = ::PaleSovereign.Mounts.PerkGroupID;
         this.m.Name = "骑术";
-        this.m.Icon = "ui/perks/perk_37.png";
+        this.m.Icon = "ui/perks/pale_pg_horsemanship.png";
         this.m.Chance = 1;
         this.m.Tree = [[], [perk.Combat], [perk.Archery], [perk.Trample], [perk.Wheel], [perk.Hooves], []];
     }

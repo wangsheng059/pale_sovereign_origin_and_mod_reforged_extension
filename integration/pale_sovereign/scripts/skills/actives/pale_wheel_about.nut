@@ -9,10 +9,10 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = ::PaleSovereign.Mounts.WheelID;
         this.m.Name = "回马";
-        this.m.Description = "拨转马头，从缠斗中抽身，为下一次冲锋拉开距离。";
-        this.m.Icon = "skills/active_100.png";
-        this.m.IconDisabled = "skills/active_100_sw.png";
-        this.m.Overlay = "active_100";
+        this.m.Description = "拨转马头从缠斗中抽身，为下次冲锋拉开距离。";
+        this.m.Icon = "skills/pale_wheel_about.png";
+        this.m.IconDisabled = "skills/pale_wheel_about_sw.png";
+        this.m.Overlay = "pale_wheel_about";
         this.m.SoundOnUse = ["sounds/combat/footwork_01.wav"];
         this.m.Type = ::Const.SkillType.Active;
         this.m.Order = ::Const.SkillOrder.Any;
@@ -88,7 +88,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
             return "被网住";
         if (properties.IsStunned)
             return "被击晕";
-        if (state.Turn.Charged || state.Locked)
+        if (state.Turn.Charged)
             return "本回合已冲锋";
         if (state.Turn.Wheeled)
             return "本回合已用过";
@@ -107,9 +107,9 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "移动到 " + this.getMaxRange() + " 格内、敌方控制区外的空格，不受借机攻击，不能穿过单位和障碍" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "到下一回合结束前，下一次冲锋按多跨 1 格计算距离伤害（不超过家族当前上限）" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "与冲锋、回避步法不能在同一回合使用；落地刷新陷阵，不触发轻骑行动点返还" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "移至 " + this.getMaxRange() + " 格内敌方控制区外空格，不触发借机攻击" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "下回合结束前，下次冲锋距离按 +1 格计（不超家族上限）" });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "不可与冲锋或脱离技能同回合使用；不触发轻骑行动点返还" });
         local block = this.isHidden() ? null : this.getBlock();
         if (block != null)
             ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能使用：" + block) });

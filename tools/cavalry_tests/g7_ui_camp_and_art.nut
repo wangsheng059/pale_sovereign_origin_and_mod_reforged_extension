@@ -171,8 +171,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             if (mentor == null)
             {
-                mentor = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-                try { mentor.getSkills().add(::new("scripts/skills/backgrounds/pale_necromancer_background")); } catch (eB) {}
+                mentor = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+                try { mentor.setStartValuesEx(["pale_necromancer_background"], false); } catch (eB) {}
             }
             T.placeAt(mentor, _arena.X + 2, _arena.Y + 3);
             M.detach(mentor);
@@ -216,11 +216,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(mountedStats.Raise, footStats.Raise, "mounting Mentor adds 0 extra raise buttons");
             c.ok(mountedStats.MountOnly >= 1, "mounted Mentor shows own charge button");
 
-            // Detach cleans up mount skills cleanly.
+            // Detach cleans up mount skills cleanly and park Mentor outside arena so #52 corridors stay unobstructed.
             M.detach(mentor);
             mentor.getSkills().update();
             local backFoot = countActives(mentor);
             c.eq(backFoot.MountOnly, 0, "detaching removes all mount buttons cleanly");
+            T.placeAt(mentor, 1, 1);
         });
         _next();
     };
@@ -230,33 +231,88 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(52, "test_52_placeholders_and_ui_data", function(c)
         {
-            // 1. Validate mount & armor registry items build valid tooltips & non-empty icons.
+            // 1. Validate all 34 mount & 14 armor registry items use formal art icons (zero placeholders) & valid tooltips.
             local mountCount = 0;
             local badIcons = 0;
+            local placeholderIcons = 0;
             foreach (id, def in M.Mounts)
             {
                 mountCount += 1;
                 if (typeof def.Icon != "string" || def.Icon.len() == 0)
                     badIcons += 1;
+                else if (def.Icon.find("mounts/pale_mount_") != 0)
+                    placeholderIcons += 1;
                 local it = M.makeMountItem(M.newRecord(id));
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
             }
-            c.ok(mountCount >= 4, "mounts registered (count=" + mountCount + ")");
+            c.eq(mountCount, 34, "all 34 mounts registered");
             c.eq(badIcons, 0, "all registered mounts have non-empty icon paths");
+            c.eq(placeholderIcons, 0, "all 34 mounts use formal mounts/pale_mount_*_70x70.png icons");
 
             local armorCount = 0;
+            local placeholderArmors = 0;
             foreach (id, def in M.Armors)
             {
                 armorCount += 1;
                 if (typeof def.Icon != "string" || def.Icon.len() == 0)
                     badIcons += 1;
+                else if (def.Icon.find("mounts/armor/pale_marmor_") != 0)
+                    placeholderArmors += 1;
                 local it = M.makeArmorItem(M.newArmorRecord(id));
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "armor tooltip valid for " + id);
             }
-            c.ok(armorCount >= 4, "armors registered (count=" + armorCount + ")");
+            c.eq(armorCount, 14, "all 14 armors registered");
             c.eq(badIcons, 0, "all registered armors have non-empty icon paths");
+            c.eq(placeholderArmors, 0, "all 14 armors use formal mounts/armor/pale_marmor_*.png icons");
+
+            // 1b. Formal Phase-2 Tactical Brushes, 4-Layer Sprites, Flip, Zero-Drift Roundtrip & Wreck Decals (#52).
+            c.ok("Visuals" in M && M.Visuals != null, "M.Visuals loaded");
+            if ("Visuals" in M && M.Visuals != null)
+            {
+                local V = M.Visuals;
+                local probe = V.probeAllBrushes();
+                c.eq(probe.Total, 259, "V.probeAllBrushes expects 259 tactical brushes");
+                c.eq(probe.MissingCount, 0, "0 missing brushes across pale_mounts / armors / spectral (" + probe.PresentCount + "/259)");
+
+                local iconBrushes = [
+                    "pale_mounted_bleed_mini", "pale_mounted_bleed",
+                    "pale_mounted_charge", "pale_spectral_charge", "pale_slay_mount",
+                    "pale_wheel_about", "pale_mount_bite", "pale_mount_devour", "pale_mount_web"
+                ];
+                local missingIconBrushes = 0;
+                foreach (ib in iconBrushes)
+                    if (!::doesBrushExist(ib)) missingIconBrushes += 1;
+                c.eq(missingIconBrushes, 0, "all 9/9 pale_cavalry_icons.brush sprites loaded in engine");
+
+                local visActor = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 4);
+                T.equipLoadout(visActor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
+                foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"]])
+                {
+                    local rt = V.verifyRoundTrip(visActor, pair[0], pair[1]);
+                    c.eq(rt.MaxDrift, 0, pair[0] + "+" + pair[1] + " mount->dismount offset drift == 0");
+                }
+                // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
+                local recVis = M.newRecord("knight_warhorse", { Dur = 65 });
+                M.putArmor(recVis, M.newArmorRecord("knight_barding", { Val = 100 }));
+                M.attach(visActor, recVis);
+                local snapIntact = V.probeActorOffsets(visActor);
+                c.eq(snapIntact.Active, true, "visuals active while mounted");
+                c.eq(snapIntact.ArmorDamaged, false, "100/120 knight_barding renders intact brush");
+                recVis.ArmorVal = 60; // 60/120 == 50% -> _damaged
+                V.refreshActor(visActor);
+                local snapDmg = V.probeActorOffsets(visActor);
+                c.eq(snapDmg.ArmorDamaged, true, "60/120 (<=50%) knight_barding switches to _damaged brush");
+                M.detach(visActor);
+                T.despawnUnit(visActor);
+
+                local enemyVis = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 4);
+                M.attach(enemyVis, M.newRecord("ironmane_boar"));
+                local snapEnemy = V.probeActorOffsets(enemyVis);
+                c.eq(snapEnemy.Active, true, "enemy mounted visuals active");
+                T.despawnUnit(enemyVis);
+            }
 
             // 2. Verify GhostTierChoices 4-option layout data (Tier 3 row index 1 has 4 branches) when tier_data is loaded.
             if ("GhostTierChoices" in S && S.GhostTierChoices != null && S.GhostTierChoices.len() >= 2)
@@ -273,15 +329,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local line = T.findStraightLine(_arena, 3);
                 if (line != null)
                 {
-                    local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
-                    local foe = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
+                    local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
+                    local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
                     T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
                     T.equipLoadout(foe, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/linen_tunic", null);
                     M.attach(rider, M.newRecord("warhorse"));
+                    rider.setActionPoints(9);
+                    rider.setFatigue(0);
+                    try { foe.setDiscovered(true); foe.m.IsHiddenToPlayer = false; } catch (eDisc) {}
+                    T.revealArena(_arena.X + _arena.W / 2, _arena.Y + _arena.H / 2, 10);
                     T.ensureVisible(rider, foe.getTile());
+                    try { rider.updateVisibilityForFaction(); rider.updateVisibilityForEntity(); } catch (eVisR) {}
 
                     local preview = U.buildChargePreview(rider, foe.getTile());
-                    c.ok(preview != null && preview.valid == true && preview.planCount >= 1, "buildChargePreview returns valid plan with ram/brace preview");
+                    c.ok(preview != null && preview.valid == true && preview.planCount >= 1, "buildChargePreview returns valid plan with ram/brace preview (got=" + (preview == null ? "null" : ("valid:" + preview.valid + ",plans:" + preview.planCount + ",reason:" + ("blockReason" in preview ? preview.blockReason : ""))) + ")");
                     if (preview != null && preview.valid && preview.planCount >= 1)
                     {
                         local sk = rider.getSkills().getSkillByID(M.ChargeID);

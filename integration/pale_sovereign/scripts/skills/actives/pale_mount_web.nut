@@ -9,10 +9,10 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_mount_web";
         this.m.Name = "吐网";
-        this.m.Description = "驱使蛛魔向 3 格内敌人喷吐黏网将其定身。对灵体和免疫定身的目标无效。";
-        this.m.Icon = "skills/active_73.png";
-        this.m.IconDisabled = "skills/active_73_sw.png";
-        this.m.Overlay = "active_73";
+        this.m.Description = "驱使蛛魔喷吐黏网困住远处的敌人。";
+        this.m.Icon = "skills/pale_mount_web.png";
+        this.m.IconDisabled = "skills/pale_mount_web_sw.png";
+        this.m.Overlay = "pale_mount_web";
         this.m.SoundOnUse = [
             "sounds/combat/throw_net_01.wav",
             "sounds/combat/throw_net_02.wav"
@@ -118,16 +118,16 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "射程 1–3 格，使目标陷入原版蛛网定身效果（不可移动、防御与主动值大幅降低）"
+            text = "射程 1–3 格，定身目标并削减其防御与主动值（对灵体及免疫定身者无效）"
         });
         ret.push({
             id = 11,
             type = "text",
             icon = "ui/icons/special.png",
-            text = "每场限用 " + maxUses + " 次（剩余 " + left + " 次），两次使用间隔至少 2 回合"
+            text = "每场限 " + maxUses + " 次（剩余 " + left + " 次），冷却 2 回合"
         });
         if (state != null && state.Mount.ID == "venomfang_spider")
-            ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "毒牙：被吐网定住的目标同时附带蛛魔毒素" });
+            ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "毒牙：同时使目标感染蛛毒" });
         local block = this.isHidden() ? null : this.getBlockReason();
         if (block != null)
             ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能使用：" + block) });

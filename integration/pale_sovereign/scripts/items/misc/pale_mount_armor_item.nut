@@ -16,7 +16,7 @@ this.pale_mount_armor_item <- ::inherit("scripts/items/item", {
         this.m.IsUsable = true;
         this.m.IsAllowedInBag = false;
         this.m.IsDroppedAsLoot = true;
-        this.m.Icon = "armor_upgrades/upgrade_21.png";
+        this.m.Icon = "mounts/armor/pale_marmor_mail_barding.png";
         this.m.IconLarge = this.m.Icon;
         this.m.PaleArmorRecord = null;
     }

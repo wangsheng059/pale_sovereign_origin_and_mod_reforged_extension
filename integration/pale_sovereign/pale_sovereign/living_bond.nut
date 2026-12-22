@@ -302,7 +302,8 @@ S.onLivingDeath = function( _bro, _fatality )
     if (!("FallenLiving" in this.Battle))
         this.Battle.FallenLiving <- [];
     local rec = this.snapshotBro(_bro);
-    rec.Flags = indenture ? "Indenture=1" : "";
+    if (indenture)
+        rec.Flags = (typeof rec.Flags == "string" && rec.Flags != "" ? rec.Flags + "," : "") + "Indenture=1";
     this.Battle.FallenLiving.push(rec);
 };
 

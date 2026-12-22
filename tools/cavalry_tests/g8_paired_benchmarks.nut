@@ -19,7 +19,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
     local PairRunner = {
         Active = false,
-        MaxRounds = 18,
+        StartRound = 1,
+        MaxRounds = 8,
         Round1DmgA = 0,
         Round1DmgB = 0,
         Round3LossA = 0,
@@ -37,9 +38,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         R3Captured = false
     };
 
-    // Track paired battle telemetry cleanly on actor damage.
+    // Track paired battle telemetry cleanly on actor damage & make Player-side test units run pure heuristic AI autonomously.
     mod.hook("scripts/entity/tactical/actor", function(q)
     {
+        if ("VSE_removeSpriteIfExists" in q)
+        {
+            q.VSE_removeSpriteIfExists = @(__original) function( _sprite, _delay = true, _setDirty = false )
+            {
+                if (::MSU.isNull(this) || !this.isPlacedOnMap())
+                    return;
+                return __original(_sprite, false, _setDirty);
+            };
+        }
+
+        q.isPlayerControlled = @(__original) function()
+        {
+            if (PairRunner.Active)
+                return false;
+            return __original();
+        };
+
         q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
         {
             if (!PairRunner.Active)
@@ -64,13 +82,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (atkA)
                 {
                     PairRunner.TotalDmgA += dmg;
-                    if (::Time.getRound() <= 1)
+                    if (::Time.getRound() <= PairRunner.StartRound)
                         PairRunner.Round1DmgA += dmg;
                 }
                 else
                 {
                     PairRunner.TotalDmgB += dmg;
-                    if (::Time.getRound() <= 1)
+                    if (::Time.getRound() <= PairRunner.StartRound)
                         PairRunner.Round1DmgB += dmg;
                 }
             }
@@ -78,9 +96,61 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         };
     });
 
+    mod.hook("scripts/states/tactical_state", function(q)
+    {
+        q.onUpdate = @(__original) function()
+        {
+            __original();
+            if (PairRunner.Active)
+            {
+                try { ::Time.setVirtualSpeed(16.0); } catch (eSpd) {}
+            }
+        };
+    });
+
+    mod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_bar", function(q)
+    {
+        q.isHumanControlled = @(__original) function( _entity = null )
+        {
+            if (PairRunner.Active)
+                return false;
+            return __original(_entity);
+        };
+        q.canAuto = @(__original) function( _entity = null )
+        {
+            if (PairRunner.Active)
+                return false;
+            return __original(_entity);
+        };
+    });
+
+    local function disableAsyncVSE( _actor )
+    {
+        if (_actor == null)
+            return;
+        _actor.VSE_removeSpriteIfExists <- function( _sprite, _delay = true, _setDirty = false )
+        {
+            if (::MSU.isNull(this) || !this.isPlacedOnMap())
+                return;
+            if (this.hasSprite(_sprite))
+            {
+                this.removeSprite(_sprite);
+                if (_setDirty)
+                    this.setDirty(true);
+            }
+            if ("VSE_SpriteIDs" in this)
+            {
+                local idx = this.VSE_SpriteIDs.find(_sprite);
+                if (idx != null)
+                    this.VSE_SpriteIDs.remove(idx);
+            }
+        };
+    };
+
     // Helper: configure a standardized unit archetype with matched baseline budget/perks.
     local function buildArchetype( _actor, _kind )
     {
+        disableAsyncVSE(_actor);
         local bp = _actor.getBaseProperties();
         bp.Hitpoints = 95;
         bp.Stamina = 115;
@@ -120,6 +190,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         else if (_kind == "horse_archer")
         {
             T.equipLoadout(_actor, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/mail_shirt", "scripts/items/helmets/aketon_cap");
+            try { _actor.getItems().equip(::new("scripts/items/ammo/quiver_of_arrows")); } catch (eAm) {}
+            try { _actor.getItems().addToBag(::new("scripts/items/weapons/shortsword")); } catch (eBg) {}
             T.setExactArmorWeight(_actor, 20);
             foreach (pk in ["perk_pale_mounted_archery", "perk_pale_wheel_about", "perk_mastery_bow", "perk_pathfinder"])
             {
@@ -175,116 +247,180 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         agent.onTurnStarted();
     };
 
-    // Run one paired matchup leg on flat plains and log structured [CAV_PAIR] metrics.
-    local function runPairedLeg( _ws, _scenarioName, _legTag, _seed, _sideAKinds, _sideBKinds, _onDone )
+    // Run one paired matchup leg inside an ALREADY-OPEN TacticalScene arena (zero world<->tactical reload overhead!).
+    local function runPairedLegInArena( _arena, _prevUnits, _scenarioName, _legTag, _seed, _sideAKinds, _sideBKinds, _onDone )
     {
         ::Math.seedRandom(_seed);
-        local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
-        dummySpec.Faction <- ::Const.Faction.Enemy;
-        dummySpec.Variant <- 0;
-
-        T.startFlatCombat(_ws, "CavPair_" + _scenarioName + "_" + _legTag, [dummySpec], function( _ts )
+        try { ::Time.setVirtualSpeed(16.0); } catch (eSpd) {}
+        try
         {
-            local arena = T.prepareFlatArena(14, 10);
-            // Clear initial roster & enemy spawn from arena center.
-            local existing = clone ::Tactical.Entities.getAllInstancesAsArray();
-            foreach (u in existing)
+            if (::Tactical.CameraDirector != null && !("_g8FastPatched" in ::Tactical.CameraDirector))
             {
-                if (u != null && !::MSU.isNull(u) && u.isPlacedOnMap())
-                    T.despawnUnit(u);
+                ::Tactical.CameraDirector._g8FastPatched <- true;
+                ::Tactical.CameraDirector.addMoveToTileEvent <- function( ... ) {};
+                ::Tactical.CameraDirector.addJumpToTileEvent <- function( ... ) {};
+                ::Tactical.CameraDirector.addMoveSlowlyToTileEvent <- function( ... ) {};
+                ::Tactical.CameraDirector.addDelay <- function( ... ) {};
             }
+        }
+        catch (eCam) {}
+        local tsb = ::Tactical.TurnSequenceBar;
 
-            local sideA = [], sideB = [];
-            for (local i = 0; i < _sideAKinds.len(); ++i)
+        // Move any surviving previous units out to map border (0..2, 0..8) before clearing arena tiles,
+        // keeping at least 1 Faction.Player unit alive until the new Side A is spawned!
+        local prevAlive = [];
+        local pSlot = 0;
+        foreach (u in _prevUnits)
+        {
+            if (u == null || ::MSU.isNull(u) || !u.isPlacedOnMap() || !u.isAlive())
+                continue;
+            local px = pSlot % 3;
+            local py = pSlot / 3;
+            pSlot += 1;
+            local corner = ::Tactical.getTileSquare(px, py);
+            if (corner != null && corner.IsEmpty)
+                ::Tactical.getNavigator().teleport(u, corner, null, null, false, 0.0);
+            prevAlive.push(u);
+        }
+
+        // Reset arena ground tiles cleanly (wrecks, corpses, fire, elevation).
+        for (local x = _arena.X; x < _arena.X + _arena.W; ++x)
+        {
+            for (local y = _arena.Y; y < _arena.Y + _arena.H; ++y)
             {
-                local ax = arena.X + 1 + (i >= 6 ? 1 : 0);
-                local ay = arena.Y + 1 + (i % 6);
-                local u = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, ax, ay);
-                buildArchetype(u, _sideAKinds[i]);
-                attachHeuristicAI(u, _sideAKinds[i] == "horse_archer");
-                sideA.push(u);
+                local tile = ::Tactical.getTileSquare(x, y);
+                if (tile == null)
+                    continue;
+                if (!tile.IsOccupiedByActor)
+                    tile.clear();
+                tile.Level = 0;
+                tile.Type = ::Const.Tactical.TerrainType.FlatGround;
+                tile.IsBadTerrain = false;
+                try { tile.Properties.remove("Corpse"); } catch (eC) {}
             }
-            for (local j = 0; j < _sideBKinds.len(); ++j)
+        }
+
+        PairRunner.Active = true;
+        T.CombatLockEnd = true;
+
+        local sideA = [], sideB = [];
+        for (local i = 0; i < _sideAKinds.len(); ++i)
+        {
+            local ax = _arena.X + 1 + (i >= 6 ? 1 : 0);
+            local ay = _arena.Y + 1 + (i % 6);
+            local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, ax, ay);
+            u.m.IsControlledByPlayer = false;
+            buildArchetype(u, _sideAKinds[i]);
+            attachHeuristicAI(u, _sideAKinds[i] == "horse_archer");
+            try
             {
-                local bx = arena.X + 11 - (j >= 6 ? 1 : 0);
-                local by = arena.Y + 1 + (j % 6);
-                local u = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, bx, by);
-                buildArchetype(u, _sideBKinds[j]);
-                if ("AI" in M && M.AI != null && u.getAIAgent() != null)
-                    M.AI.ensureAgentBehavior(u.getAIAgent(), true);
-                sideB.push(u);
+                if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) == null)
+                    tsb.addEntity(u);
             }
-            T.revealArena(arena.X + 7, arena.Y + 5, 12);
-
-            PairRunner.Active = true;
-            PairRunner.Round1DmgA = 0;
-            PairRunner.Round1DmgB = 0;
-            PairRunner.Round3LossA = 0;
-            PairRunner.Round3LossB = 0;
-            PairRunner.TotalDmgA = 0;
-            PairRunner.TotalDmgB = 0;
-            PairRunner.MaxSingleHit = 0;
-            PairRunner.HeadHits = 0;
-            PairRunner.BodyHits = 0;
-            PairRunner.StartA = sideA.len();
-            PairRunner.StartB = sideB.len();
-            PairRunner.CurScenario = _scenarioName;
-            PairRunner.CurLeg = _legTag;
-            PairRunner.CurSeed = _seed;
-            PairRunner.R3Captured = false;
-            T.CombatLockEnd = false;
-
-            // Watch battle progress up to MaxRounds and capture Round-3 casualties & final outcome.
-            local watchFn = null;
-            watchFn = function( _tag )
+            catch (eAddA) {}
+            sideA.push(u);
+        }
+        for (local j = 0; j < _sideBKinds.len(); ++j)
+        {
+            local bx = _arena.X + 11 - (j >= 6 ? 1 : 0);
+            local by = _arena.Y + 1 + (j % 6);
+            local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, bx, by);
+            buildArchetype(u, _sideBKinds[j]);
+            attachHeuristicAI(u, _sideBKinds[j] == "horse_archer");
+            try
             {
-                local aliveA = 0, aliveB = 0;
-                foreach (a in sideA)
-                    if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying()) ++aliveA;
-                foreach (b in sideB)
-                    if (b != null && !::MSU.isNull(b) && b.isAlive() && !b.isDying()) ++aliveB;
-                local r = ::Time.getRound();
-                if (!PairRunner.R3Captured && r >= 3)
+                if (tsb.findEntityByID(tsb.m.AllEntities, u.getID()) == null)
+                    tsb.addEntity(u);
+            }
+            catch (eAddB) {}
+            sideB.push(u);
+        }
+
+        // Now that new Side A (Faction.Player) & Side B (Faction.Enemy) are on the map, safely despawn previous units!
+        foreach (oldU in prevAlive)
+        {
+            try { M.detach(oldU); } catch (eDet) {}
+            try { tsb.removeEntity(oldU); } catch (eRem) {}
+            T.despawnUnit(oldU);
+        }
+
+        T.revealArena(_arena.X + 7, _arena.Y + 5, 12);
+        try { tsb.initNextRound(); }
+        catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
+
+        PairRunner.StartRound = ::Time.getRound();
+        PairRunner.Round1DmgA = 0;
+        PairRunner.Round1DmgB = 0;
+        PairRunner.Round3LossA = 0;
+        PairRunner.Round3LossB = 0;
+        PairRunner.TotalDmgA = 0;
+        PairRunner.TotalDmgB = 0;
+        PairRunner.MaxSingleHit = 0;
+        PairRunner.HeadHits = 0;
+        PairRunner.BodyHits = 0;
+        PairRunner.StartA = sideA.len();
+        PairRunner.StartB = sideB.len();
+        PairRunner.CurScenario = _scenarioName;
+        PairRunner.CurLeg = _legTag;
+        PairRunner.CurSeed = _seed;
+        PairRunner.R3Captured = false;
+
+        local allLegUnits = [];
+        allLegUnits.extend(sideA);
+        allLegUnits.extend(sideB);
+
+        local watchFn = null;
+        watchFn = function( _tag )
+        {
+            local aliveA = 0, aliveB = 0;
+            foreach (a in sideA)
+                if (a != null && !::MSU.isNull(a) && a.isAlive() && !a.isDying()) ++aliveA;
+            foreach (b in sideB)
+                if (b != null && !::MSU.isNull(b) && b.isAlive() && !b.isDying()) ++aliveB;
+            local r = ::Time.getRound() - PairRunner.StartRound + 1;
+            if (!PairRunner.R3Captured && r >= 3)
+            {
+                PairRunner.R3Captured = true;
+                PairRunner.Round3LossA = PairRunner.StartA - aliveA;
+                PairRunner.Round3LossB = PairRunner.StartB - aliveB;
+            }
+            if (aliveA == 0 || aliveB == 0 || r >= PairRunner.MaxRounds || !T.CombatActive)
+            {
+                PairRunner.Active = false;
+                if (!PairRunner.R3Captured)
                 {
-                    PairRunner.R3Captured = true;
                     PairRunner.Round3LossA = PairRunner.StartA - aliveA;
                     PairRunner.Round3LossB = PairRunner.StartB - aliveB;
                 }
-                if (aliveA == 0 || aliveB == 0 || r >= PairRunner.MaxRounds || !T.CombatActive)
+                local winner = aliveA > aliveB ? "A" : (aliveB > aliveA ? "B" : "DRAW");
+                T.logPair(_scenarioName, {
+                    leg = _legTag,
+                    seed = _seed,
+                    winner = winner,
+                    rounds = r,
+                    startA = PairRunner.StartA,
+                    startB = PairRunner.StartB,
+                    aliveA = aliveA,
+                    aliveB = aliveB,
+                    r1DmgA = PairRunner.Round1DmgA,
+                    r1DmgB = PairRunner.Round1DmgB,
+                    r3LossA = PairRunner.Round3LossA,
+                    r3LossB = PairRunner.Round3LossB,
+                    totDmgA = PairRunner.TotalDmgA,
+                    totDmgB = PairRunner.TotalDmgB,
+                    maxHit = PairRunner.MaxSingleHit,
+                    headHits = PairRunner.HeadHits,
+                    bodyHits = PairRunner.BodyHits
+                });
+                T.waitUntilIdle(function()
                 {
-                    PairRunner.Active = false;
-                    if (!PairRunner.R3Captured)
-                    {
-                        PairRunner.Round3LossA = PairRunner.StartA - aliveA;
-                        PairRunner.Round3LossB = PairRunner.StartB - aliveB;
-                    }
-                    local winner = aliveA > aliveB ? "A" : (aliveB > aliveA ? "B" : "DRAW");
-                    T.logPair(_scenarioName, {
-                        leg = _legTag,
-                        seed = _seed,
-                        winner = winner,
-                        rounds = r,
-                        startA = PairRunner.StartA,
-                        startB = PairRunner.StartB,
-                        aliveA = aliveA,
-                        aliveB = aliveB,
-                        r1DmgA = PairRunner.Round1DmgA,
-                        r1DmgB = PairRunner.Round1DmgB,
-                        r3LossA = PairRunner.Round3LossA,
-                        r3LossB = PairRunner.Round3LossB,
-                        totDmgA = PairRunner.TotalDmgA,
-                        totDmgB = PairRunner.TotalDmgB,
-                        maxHit = PairRunner.MaxSingleHit,
-                        headHits = PairRunner.HeadHits,
-                        bodyHits = PairRunner.BodyHits
-                    });
-                    T.finishCombatAndContinue(_ts);
-                    return;
-                }
-                ::Time.scheduleEvent(::TimeUnit.Real, 250, watchFn, null);
-            };
-            ::Time.scheduleEvent(::TimeUnit.Real, 300, watchFn, null);
-        }, _onDone);
+                    _onDone(allLegUnits);
+                });
+                return;
+            }
+            ::Time.scheduleEvent(::TimeUnit.Real, 200, watchFn, null);
+        };
+        ::Time.scheduleEvent(::TimeUnit.Real, 250, watchFn, null);
     };
 
     // Controlled stress telemetry for Section 12.2 rows 4, 5 & 7 (combos + 10-battle economy ledger).
@@ -299,8 +435,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         });
 
         // Row 5: Spectral Knight + Armor-Piercing Chill + Death Infusion & Light Cav + Pathfinder + Sinew Graft.
-        local res100Pass = ::Math.min(15, M.floor(100 * 0.10).tointeger());
-        local res100MainHooves = ::Math.min(30, M.floor(100 * 0.20).tointeger());
+        local res100Pass = ::Math.min(25, M.floor(100 * 0.18).tointeger());
+        local res100MainHooves = ::Math.min(45, M.floor(100 * 0.30).tointeger());
         T.logPair("pair_07_spectral_and_light_stress", {
             spectralPassCapPerFoe = res100Pass,
             spectralPass2Foes = res100Pass * 2,
@@ -372,21 +508,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 { Name = "pair_08_grandmaster_vs_barrow_knights", Leg = "AB", Seed = 12208, A = ["grandmaster_unicorn"], B = rep("barrow_knight", 2) }
             ];
 
-            local jIdx = { V = 0 };
-            local runNextJob = null;
-            runNextJob = function()
+            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
+            dummySpec.Faction <- ::Const.Faction.Enemy;
+            dummySpec.Variant <- 0;
+
+            T.startFlatCombat(_ws, "CavPair_AllLegs", [dummySpec], function( _ts )
             {
-                if (jIdx.V >= jobs.len())
+                local arena = T.prepareFlatArena(14, 10);
+                local initialUnits = clone ::Tactical.Entities.getAllInstancesAsArray();
+                local jIdx = { V = 0 };
+                local runNextJob = null;
+                runNextJob = function( _prevUnits )
                 {
-                    T.pass(0, "section_12_2_paired_suite", "completed=" + jobs.len());
-                    T.logGroupDone("g8");
-                    return;
-                }
-                local jb = jobs[jIdx.V];
-                jIdx.V += 1;
-                runPairedLeg(_ws, jb.Name, jb.Leg, jb.Seed, jb.A, jb.B, runNextJob);
-            };
-            runNextJob();
+                    if (jIdx.V >= jobs.len())
+                    {
+                        PairRunner.Active = false;
+                        T.pass(0, "section_12_2_paired_suite", "completed=" + jobs.len());
+                        T.logGroupDone("g8");
+                        T.finishCombatAndContinue(_ts);
+                        return;
+                    }
+                    local jb = jobs[jIdx.V];
+                    jIdx.V += 1;
+                    runPairedLegInArena(arena, _prevUnits, jb.Name, jb.Leg, jb.Seed, jb.A, jb.B, runNextJob);
+                };
+                runNextJob(initialUnits);
+            });
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

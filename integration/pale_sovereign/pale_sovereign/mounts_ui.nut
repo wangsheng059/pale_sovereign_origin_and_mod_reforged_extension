@@ -64,6 +64,13 @@ U.safeStr <- function( _val, _fallback = "" )
     return typeof _val == "string" ? _val : ("" + _val);
 };
 
+U.itemIconPath <- function( _rel )
+{
+    if (typeof _rel != "string" || _rel.len() == 0)
+        return "";
+    return "ui/items/" + _rel;
+};
+
 U.shortUID <- function( _uid )
 {
     if (typeof _uid != "string" || _uid.len() == 0)
@@ -757,7 +764,7 @@ U.formatRecordSummary <- function( _rec )
         wreck = _rec.Wreck,
         source = _rec.Source,
         factoryGiven = _rec.FactoryGiven,
-        icon = "ui/items/" + def.Icon,
+        icon = this.itemIconPath(def.Icon),
         value = def.Value + (armorDef != null ? armorDef.Value : 0),
         traits = clone def.TraitText,
         armorID = _rec.Armor,
@@ -769,7 +776,7 @@ U.formatRecordSummary <- function( _rec )
         armorVal = _rec.ArmorVal,
         armorMax = armorDef != null ? armorDef.Armor : 0,
         armorCondition = armorDef != null ? M.armorCondition(_rec.Armor, _rec.ArmorVal) : "",
-        armorIcon = armorDef != null ? ("ui/items/" + armorDef.Icon) : "",
+        armorIcon = armorDef != null ? this.itemIconPath(armorDef.Icon) : "",
         armorBoneRepair = armorDef != null ? armorDef.BoneRepair : false,
         armorLocked = (("ArmorLocked" in _rec) && _rec.ArmorLocked)
             || ((_rec.Source == "native" || _rec.Source == "captured_original" || _rec.Source == "lich_steed") && (_rec.ArmorUID == "" || _rec.ArmorUID.find("locked_") == 0)),
@@ -802,7 +809,7 @@ U.formatArmorSummary <- function( _armorRec )
         val = _armorRec.Val,
         maxVal = def.Armor,
         condition = M.armorCondition(_armorRec.Armor, _armorRec.Val),
-        icon = "ui/items/" + def.Icon,
+        icon = this.itemIconPath(def.Icon),
         value = def.Value,
         chargeFatigue = def.ChargeFatigue,
         chargeRange = def.ChargeRange,
@@ -1150,7 +1157,7 @@ U.buildSnapshot <- function()
             undead = def.Undead,
             consecrated = def.Consecrated,
             durability = def.Durability,
-            icon = "ui/items/" + def.Icon,
+            icon = this.itemIconPath(def.Icon),
             value = def.Value,
             traits = clone def.TraitText
         };
@@ -1170,7 +1177,7 @@ U.buildSnapshot <- function()
             consecrated = def.Consecrated,
             boneRepair = def.BoneRepair,
             armor = def.Armor,
-            icon = "ui/items/" + def.Icon,
+            icon = this.itemIconPath(def.Icon),
             value = def.Value,
             chargeFatigue = def.ChargeFatigue,
             chargeRange = def.ChargeRange,
@@ -2980,7 +2987,9 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         try { if (chargeSkill.m.SpectralPhase) isSpectralPhase = true; } catch (eSp) {}
         try { if (chargeSkill.getID() == "actives.pale_spectral_charge") isSpectralPhase = true; } catch (eSp2) {}
     }
-    local block = M.getChargeBlock(actor);
+    local block = (isSpectralPhase && "Content" in M && M.Content != null && "getSpectralChargeBlock" in M.Content)
+        ? M.Content.getSpectralChargeBlock(actor)
+        : M.getChargeBlock(actor);
     local rawPlans = chargeSkill != null ? chargeSkill.getPlans(_targetTile) : M.planCharge(actor, _targetTile);
     local uniquePlans = this.collectUniqueLandingPlans(rawPlans);
 
@@ -3036,23 +3045,32 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
     local antiCavMult = (targetCavalry && attackInfo != null && attackInfo.Melee)
         ? M.antiCavalryMult(attackInfo.Spear || attackInfo.Polearm, true, attackInfo.Piercing, attackInfo.Long)
         : 1.0;
+    local antiCavBonusPct = antiCavMult > 1.0 ? ::Math.round((antiCavMult - 1.0) * 100.0).tointeger() : 0;
     local spearHitBonus = (targetCavalry && attackInfo != null && attackInfo.Melee && attackInfo.Spear && attackInfo.Piercing) ? 5 : 0;
     local huntBonus = (!state.Turn.HuntUsed && target.getMoraleState() == ::Const.MoraleState.Fleeing) ? 5 : 0;
     local hasTrample = M.hasPerk(actor, "Trample");
     local hasCombat = M.hasPerk(actor, "Combat");
     local rules = state.Family.Charge;
     local tier = state.Mount.Tier;
+    local armorDmgBonusPct = (rules != null && rules.ArmorDamageMult > 1.0) ? ::Math.round((rules.ArmorDamageMult - 1.0) * 100.0).tointeger() : 0;
 
-    local estHitChance = -1;
-    if (attack != null)
+    // Pure read-only base weapon damage estimation from current properties (no RNG, no state mutation)
+    local curProps = actor.getCurrentProperties();
+    local baseWeaponMin = curProps != null ? curProps.DamageRegularMin : 0;
+    local baseWeaponMax = curProps != null ? curProps.DamageRegularMax : 0;
+    if (baseWeaponMin <= 0 && baseWeaponMax <= 0 && attackInfo != null && attackInfo.Weapon != null)
     {
-        try { estHitChance = attack.getHitchance(target); } catch (e) { estHitChance = -1; }
+        try { baseWeaponMin = attackInfo.Weapon.m.RegularDamage; } catch (eW1) {}
+        try { baseWeaponMax = attackInfo.Weapon.m.RegularDamageMax; } catch (eW2) {}
     }
+    local baseRegMult = curProps != null ? curProps.DamageRegularMult : 1.0;
+    local baseTotMult = curProps != null ? curProps.DamageTotalMult : 1.0;
 
     local plansOut = [];
     for (local idx = 0; idx < uniquePlans.len(); ++idx)
     {
         local p = uniquePlans[idx];
+        local pEstHitChance = M.getChargeWeaponHitchance(actor, target, p);
         local hInfo = this.inspectPathHazards(actor, p);
         local hostilesAtLanding = M.countHostilesAround(actor, p.Landing);
         local bogAtLanding = M.bog(state.Family.Reach, hostilesAtLanding, state.Mount.BogTolerance, hasCombat);
@@ -3072,6 +3090,13 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         local pPassDmg = ("PassDamage" in p) ? p.PassDamage : 0;
         local pWeaponBonus = ("WeaponBonus" in p) ? p.WeaponBonus : 0;
         local pSoulImpact = ("SoulImpact" in p) ? p.SoulImpact : 0;
+
+        local planAddDmg = isSpectralPhase ? pWeaponBonus : 0;
+        local planTotMult = baseTotMult * (antiCavMult > 1.0 ? antiCavMult : 1.0);
+        local estWeaponDmgMin = ::Math.floor((baseWeaponMin + planAddDmg) * baseRegMult * planTotMult).tointeger();
+        local estWeaponDmgMax = ::Math.floor((baseWeaponMax + planAddDmg) * baseRegMult * planTotMult).tointeger();
+        if (estWeaponDmgMin < 0) estWeaponDmgMin = 0;
+        if (estWeaponDmgMax < estWeaponDmgMin) estWeaponDmgMax = estWeaponDmgMin;
 
         local riskTier = "clear";
         local riskLabel = "畅通";
@@ -3125,6 +3150,9 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
             huntBonus = huntBonus,
             ram = { distance = ramObj.Distance, tier = ramObj.Tier, weight = ramObj.Weight, total = ramObj.Total },
             bracedRam = { distance = bracedObj.Distance, tier = bracedObj.Tier, weight = bracedObj.Weight, total = bracedObj.Total },
+            estHitChance = pEstHitChance,
+            estWeaponDmgMin = estWeaponDmgMin,
+            estWeaponDmgMax = estWeaponDmgMax,
             spectralPassed = pPassed,
             spectralPassDmg = pPassDmg,
             spectralWeaponBonus = pWeaponBonus,
@@ -3146,6 +3174,8 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         });
     }
 
+    local activePlanOut = plansOut[activeIdx];
+
     return {
         valid = true,
         isSpectralPhase = isSpectralPhase,
@@ -3160,18 +3190,24 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         mountTier = tier,
         weaponName = weaponName,
         attackName = attackName,
-        estHitChance = estHitChance,
+        estHitChance = activePlanOut.estHitChance,
+        estWeaponDmgMin = activePlanOut.estWeaponDmgMin,
+        estWeaponDmgMax = activePlanOut.estWeaponDmgMax,
         antiCavMult = antiCavMult,
+        antiCavBonusPct = antiCavBonusPct,
+        armorDmgBonusPct = armorDmgBonusPct,
         spearHitBonus = spearHitBonus,
         targetMounted = targetMounted,
+        targetMountName = targetState != null && targetState.Mount != null ? targetState.Mount.Name : "",
         targetMountDur = targetState != null ? targetState.Record.Dur : 0,
         targetMountDurMax = targetState != null ? targetState.Record.DurMax : 0,
         targetArmorVal = targetState != null ? targetState.Record.ArmorVal : 0,
+        targetArmorMax = (targetState != null && targetState.Record.Armor != null && targetState.Record.Armor in M.Armors) ? M.Armors[targetState.Record.Armor].Armor : 0,
         costAP = cost != null ? cost.AP : 5,
         costFatigue = cost != null ? cost.Fatigue : 25,
         planCount = plansOut.len(),
         activeIndex = activeIdx,
-        active = plansOut[activeIdx],
+        active = activePlanOut,
         plans = plansOut
     };
 };
@@ -3318,6 +3354,7 @@ U.applyLandingChoice <- function( _actor, _targetTile, _targetLandingID, _delta 
 
     local preview = this.buildChargePreview(actor, _targetTile, skill);
     this.pushChargePreviewToJS(preview);
+    try { ::Tooltip.reload(); } catch (eTt) {}
     return preview;
 };
 
@@ -3463,41 +3500,10 @@ U.buildEnemyThreatTooltip <- function( _actor )
 
 mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
 {
+    // Right-side enemy tooltip keeps only the clean hitchance line; full charge breakdown lives in left .pale-charge-hud.
     q.getHitFactors = @(__original) function( _targetTile )
     {
-        local ret = __original(_targetTile);
-        try
-        {
-            if (_targetTile == null || !_targetTile.IsOccupiedByActor)
-                return ret;
-            local actor = this.getContainer().getActor();
-            local preview = U.buildChargePreview(actor, _targetTile, this);
-            if (preview == null || !preview.valid)
-                return ret;
-            local act = preview.active;
-            local pos = "ui/tooltips/positive.png";
-            local neg = "ui/tooltips/negative.png";
-            if (preview.planCount > 1)
-                ret.insert(0, { icon = "ui/icons/special.png", text = "候选落点 " + (preview.activeIndex + 1) + " / " + preview.planCount + "（" + act.landingLabel + " · 按 Tab 或点击落点切换）" });
-            if (act.turnDowngrade)
-                ret.push({ icon = neg, text = "末步转向 60°，冲撞距离伤害降一档" });
-            if (act.braceStatus == "pinned")
-                ret.push({ icon = pos, text = "目标已被友军贴身，无法迎刺" });
-            else if (act.braceStatus == "spent")
-                ret.push({ icon = pos, text = "目标本轮已用过迎刺" });
-            if (act.huntBonus > 0)
-                ret.push({ icon = pos, text = ::MSU.Text.colorPositive("+5%") + " 追猎首击" });
-            if (act.trampleMax > 0)
-                ret.push({ icon = pos, text = "践踏附伤 " + act.trampleMin + "–" + act.trampleMax + "（30% 穿甲）" });
-            if (preview.antiCavMult > 1.0)
-                ret.push({ icon = pos, text = "武器段反骑伤害 " + ::MSU.Text.colorPositive(preview.antiCavMult == 1.5 ? "+50%" : "+25%") + (preview.spearHitBonus > 0 ? "、矛刺命中 +5%" : "") });
-            if (act.mayDismountOnRam)
-                ret.push({ icon = "ui/icons/special.png", text = "冲撞可能打垮目标坐骑，武器段将按步兵重判" });
-            foreach (hz in act.terrainHazards)
-                ret.push({ icon = neg, text = hz });
-        }
-        catch (e) { ::logWarning("[PaleSovereign][MountsUI] getHitFactors hook error: " + e); }
-        return ret;
+        return [];
     };
 
     q.onTargetSelected = @(__original) function( _targetTile )
@@ -3547,29 +3553,49 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
     };
 });
 
-mod.hook("scripts/entity/tactical/actor", function(q)
+// Strip ModMaxiTooltips attack_info_tooltip (maxi-damage-tooltip) and duplicate hit factors on charge skills,
+// keeping only the single clean "XX% 几率命中" header line on the right enemy tooltip.
+U.installMaxiTooltipPatch <- function()
 {
-    q.getTooltip = @(__original) function( _targetedWithSkill = null )
+    try
     {
-        local ret = __original(_targetedWithSkill);
-        try
+        if (!("ModMaxiTooltips" in ::getroottable()) || !("TacticalTooltip" in ::ModMaxiTooltips) || !("hitChanceTooltip" in ::ModMaxiTooltips.TacticalTooltip))
+            return;
+        local tt = ::ModMaxiTooltips.TacticalTooltip;
+        if ("_paleChargeHitWrapped" in tt && tt._paleChargeHitWrapped)
+            return;
+        local origHitChance = tt.hitChanceTooltip;
+        tt.hitChanceTooltip = function( _entity, _skill )
         {
-            if (ret != null && M.Battle != null && M.Battle.HasRiders)
+            local ret = origHitChance.call(this, _entity, _skill);
+            if (_skill != null && !::MSU.isNull(_skill))
             {
-                local extra = U.buildEnemyThreatTooltip(this);
-                if (extra.len() > 0)
-                    ret.extend(extra);
+                local sid = "";
+                try { sid = _skill.getID(); } catch (eId) { sid = ""; }
+                if ((sid == M.ChargeID || sid == "actives.pale_spectral_charge") && typeof ret == "array")
+                {
+                    foreach (entry in ret)
+                    {
+                        if (typeof entry == "table" && (("id" in entry && entry.id == 10) || ("type" in entry && entry.type == "headerText")))
+                            entry.children <- [];
+                    }
+                }
             }
-        }
-        catch (e) {}
-        return ret;
-    };
-});
+            return ret;
+        };
+        tt._paleChargeHitWrapped <- true;
+    }
+    catch (e)
+    {
+        ::logWarning("[PaleSovereign][MountsUI] installMaxiTooltipPatch error: " + e);
+    }
+};
 
 mod.hook("scripts/states/tactical_state", function(q)
 {
     q.onInit = @(__original) function()
     {
+        U.installMaxiTooltipPatch();
         U.clearChargeHover(false, false);
         return __original();
     };
@@ -3815,14 +3841,14 @@ U.renderCampPage <- function( _event, _screen )
     try { oath = ("oath" in S) ? S.oath() : 0; } catch (e) { oath = 0; }
     S.LastPageHint = "MOUNTS:prep:" + oath;
     _screen.Text = "正在开启亡者营地「坐骑整备」面板：统一调配名册坐骑、亡灵棺椁配骑、仓库坐骑鞍甲、步战切换与满仓待领取。";
-    return "camp";
+    return "mounts_prep";
 };
 
 U.registerCampPage <- function()
 {
     if ("addPage" in S && (!("ExtraPages" in S) || !("x_mounts_prep" in S.ExtraPages)))
     {
-        S.addPage("x_mounts_prep", "坐骑整备", "camp", function( _event, _screen )
+        S.addPage("x_mounts_prep", "坐骑整备", "mounts_prep", function( _event, _screen )
         {
             try
             {
@@ -3832,10 +3858,11 @@ U.registerCampPage <- function()
             {
                 ::logError("[PaleSovereign][MountsUI] x_mounts_prep render error: " + e);
                 _screen.Text = "坐骑整备面板初始化异常：" + e;
-                return "camp";
+                return "mounts_prep";
             }
         }, "@camp");
     }
 };
 
 U.registerCampPage();
+U.installMaxiTooltipPatch();

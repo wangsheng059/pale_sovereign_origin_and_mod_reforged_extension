@@ -9,11 +9,11 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = ::PaleSovereign.Mounts.SlayID;
         this.m.Name = "斩马";
-        this.m.Description = "压低身形，挥刃砍向敌人的坐骑。只能在步行时对骑兵使用。";
+        this.m.Description = "挥刃专斩敌方坐骑，仅限步战对实体骑兵使用。";
         this.m.KilledString = "斩落马下";
-        this.m.Icon = "skills/active_06.png";
-        this.m.IconDisabled = "skills/active_06_sw.png";
-        this.m.Overlay = "active_06";
+        this.m.Icon = "skills/pale_slay_mount.png";
+        this.m.IconDisabled = "skills/pale_slay_mount_sw.png";
+        this.m.Overlay = "pale_slay_mount";
         this.m.SoundOnUse = ["sounds/combat/swing_01.wav", "sounds/combat/swing_02.wav", "sounds/combat/swing_03.wav"];
         this.m.SoundOnHit = ["sounds/combat/swing_hit_01.wav", "sounds/combat/swing_hit_02.wav", "sounds/combat/swing_hit_03.wav"];
         this.m.Type = ::Const.SkillType.Active;
@@ -32,6 +32,7 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
         this.m.FatigueCost = 20;
         this.m.MinRange = 1;
         this.m.MaxRange = 1;
+        this.m.DamageType.clear();
         this.m.DamageType.add(::Const.Damage.DamageType.Cutting);
     }
 
@@ -83,11 +84,10 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "必定打身体。坐骑承受的那一份伤害 " + ::MSU.Text.colorPositive("×2") + "，骑手承受的减半" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/direct_damage.png", text = "对坐骑鞍甲至少有 " + ::MSU.Text.colorPositive("50%") + " 伤害无视护甲" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "打垮坐骑后，骑手坠马，战后不能再俘获这匹坐骑" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "必中身体；坐骑承伤 " + ::MSU.Text.colorPositive("×2") + "（至少 " + ::MSU.Text.colorPositive("50%") + " 无视鞍甲），骑手承伤减半" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "打垮坐骑令目标坠马，且战后不可俘获" });
         if (this.hasAdjacentPenalty(this.getContainer().getActor().getCurrentProperties()))
-            ret.push({ id = 13, type = "text", icon = "ui/icons/hitchance.png", text = "武器施展不便，对接邻的目标使用时，命中率" + ::MSU.Text.colorNegative("-" + this.m.AdjacentPenalty + "%") });
+            ret.push({ id = 12, type = "text", icon = "ui/icons/hitchance.png", text = "近身施展不便，接邻目标命中 " + ::MSU.Text.colorNegative("-" + this.m.AdjacentPenalty + "%") });
         return ret;
     }
 

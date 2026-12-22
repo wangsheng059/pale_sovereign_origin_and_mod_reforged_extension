@@ -226,7 +226,7 @@ S.TierTalents <- {
     banshee_wail = { Flavor = "她的悲泣里没有愤怒，只有让人放下兵刃的冰冷绝望。", Name = "哀伤尖嚎", Description = "主动（6 行动点，22 疲劳，每场 1 次）：4 格内敌人进行士气检定，士气下降者陷入「悲痛萎靡」。\n被动【呜咽微帷】：每回合 1 次，士气低于「稳定」的近战攻击者须先通过士气检定，失败则攻击无效。", Script = "actives/pale_banshee_wail" },
     nether_step = { Flavor = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。", Name = "幽冥穿行", Description = "主动（4 行动点，18 疲劳，每回合 1 次）：无视控制区滑到 2 格内目标身旁，以主手武器攻击，穿甲伤害比例 +35%。击杀时「物理抗性」恢复至 1 层。", Script = "actives/pale_nether_step" },
     void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "战斗开始时获得 2 层「物理抗性」（随从女妖 6 级时为 4 层）；被近战攻击时（含闪避），对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" },
-    spectral_ride = { Flavor = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。", Name = "魂骑贯阵", Description = "骑乘亡灵坐骑时保留幽魂穿行、位移免疫与定身免疫，坐骑承伤上限 30%；耐久归零时化雾散去（不茫然、不清行动点），第 3 个己方回合以 30% 临时耐久重凝一次。解锁与实体冲锋共用冷却的「灵体贯阵」：可转向 60° 一次、穿透友军与至多 2 名敌人造成魂伤，并以距离与阶值加持主攻击及追加冲魂。", Script = "effects/pale_spectral_ride_effect" }
+    spectral_ride = { Flavor = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。", Name = "魂骑贯阵", Description = "骑乘亡灵坐骑时保留幽魂穿行、位移与定身免疫，坐骑承伤上限 30%；耐久归零化雾散去（不茫然），3 回合后以 30% 临时耐久重凝一次，并解锁「灵体贯阵」。", Script = "effects/pale_spectral_ride_effect" }
 };
 
 S.tierTalentID <- function( _key )

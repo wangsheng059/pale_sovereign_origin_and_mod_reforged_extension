@@ -1,6 +1,6 @@
 // Hyena family active skill: Devour (食腐).
-// 3 AP, consumes a consumable corpse (IsConsumable) on own or adjacent tile to restore 15 + Tier*5 mount durability.
-// Consumed corpses cannot be resurrected. Frenzied Rotten Hyena also heals the rider for 10 HP.
+// 3 AP, consumes a consumable corpse (IsConsumable) on own or adjacent tile to restore 20 + Tier*10 mount durability.
+// Consumed corpses cannot be resurrected. Frenzied Rotten Hyena also heals the rider for 15 HP.
 this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
     m = {},
 
@@ -8,10 +8,10 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_mount_devour";
         this.m.Name = "食腐";
-        this.m.Description = "让鬣狗吞食脚下或相邻格的可消耗尸体，恢复坐骑耐久；被吞食的尸体无法再起尸。";
-        this.m.Icon = "skills/active_39.png";
-        this.m.IconDisabled = "skills/active_39_sw.png";
-        this.m.Overlay = "active_39";
+        this.m.Description = "驱使鬣狗吞食遗骸以修补坐骑伤势。";
+        this.m.Icon = "skills/pale_mount_devour.png";
+        this.m.IconDisabled = "skills/pale_mount_devour_sw.png";
+        this.m.Overlay = "pale_mount_devour";
         this.m.SoundOnUse = [
             "sounds/enemies/gruesome_feast_01.wav",
             "sounds/enemies/gruesome_feast_02.wav",
@@ -57,7 +57,7 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
     {
         local state = this.getState();
         local tier = state != null ? state.Mount.Tier : 1;
-        return 15 + tier * 5;
+        return 20 + tier * 10;
     }
 
     function isHidden()
@@ -113,19 +113,13 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
             id = 10,
             type = "text",
             icon = "ui/icons/health.png",
-            text = "消耗脚下或相邻 1 格内的一具可消耗尸体，为坐骑恢复 [color=" + ::Const.UI.Color.PositiveValue + "]" + heal + "[/color] 点耐久（不超过上限）"
-        });
-        ret.push({
-            id = 11,
-            type = "text",
-            icon = "ui/icons/special.png",
-            text = "被吞食的尸体将从战场移除，无法再被复活或引爆"
+            text = "吞食脚下或相邻格尸体，恢复 [color=" + ::Const.UI.Color.PositiveValue + "]" + heal + "[/color] 点坐骑耐久（移除尸体，不可再起尸或引爆）"
         });
         if (state != null && state.Mount.ID == "frenzied_rotten_hyena")
-            ret.push({ id = 12, type = "text", icon = "ui/icons/health.png", text = "狂暴腐尸鬣狗：同时为骑手恢复 10 点生命" });
+            ret.push({ id = 11, type = "text", icon = "ui/icons/health.png", text = "同时恢复骑手 15 点生命" });
         local actor = this.getRider();
         if (actor != null && !this.hasValidCorpseNearby(actor))
-            ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("脚下及相邻格没有可消耗的尸体") });
+            ret.push({ id = 12, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("周围没有可吞食的尸体") });
         return ret;
     }
 
@@ -174,7 +168,7 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
         if (state.Mount.ID == "frenzied_rotten_hyena")
         {
             local hpBefore = _user.getHitpoints();
-            _user.setHitpoints(::Math.min(_user.getHitpointsMax(), hpBefore + 10));
+            _user.setHitpoints(::Math.min(_user.getHitpointsMax(), hpBefore + 15));
             local hpGained = _user.getHitpoints() - hpBefore;
             if (hpGained > 0)
                 riderHealText = "，骑手恢复 [b]" + hpGained + "[/b] 点生命";

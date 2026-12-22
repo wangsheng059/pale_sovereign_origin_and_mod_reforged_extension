@@ -287,7 +287,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 C.setNativeMount(cofA, recA);
                 // Mark the armor as player self-provided (ArmorLocked=false) on top of native locked mount.
                 local dA = C.readData(cofA);
-                dA.Active.ArmorLocked = false;
+                local natA = M.unpack(dA.NativeRec);
+                natA.ArmorLocked <- false;
+                dA.NativeRec = M.pack(natA);
                 C.writeData(cofA, dA);
 
                 c.eq(C.hasAnyMount(cofA), true, "coffin A holds its own mount");
@@ -346,9 +348,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local eliCof = makeMockPetByShort("rf_skeleton_centurion", 3, false);
             if (regCof != null && eliCof != null && "hellfire_destrier" in M.Mounts)
             {
+                local stash = ::World.Assets.getStash();
+                local tmpChain = ::new("scripts/items/misc/pale_chain_item");
+                local tmpJade = ::new("scripts/items/misc/pale_jade_item");
+                stash.add(tmpChain);
+                stash.add(tmpJade);
                 local t3Horse = M.newRecord("hellfire_destrier");
                 c.eq(C.checkCoffinMount(regCof, t3Horse).OK, false, "regular skeleton_medium blocked from T3 horse");
                 c.eq(C.checkCoffinMount(eliCof, t3Horse).OK, true, "heavy elite centurion allowed T3 horse");
+                stash.remove(tmpChain);
+                stash.remove(tmpJade);
             }
         });
         _next();
@@ -389,8 +398,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local swBase = 0, sbBase = 0;
             foreach (ob in C.getLichSteedOptions())
             {
-                if (ob.Key == "silverware") swBase = ob.Have;
-                if (ob.Key == "silver_bowl") sbBase = ob.Have;
+                if (ob.Key == "silverware") swBase = ob.HaveTotal;
+                if (ob.Key == "silver_bowl") sbBase = ob.HaveTotal;
             }
             local sw1 = ::new("scripts/items/loot/silverware_item");
             local sb1 = ::new("scripts/items/loot/silver_bowl_item");
@@ -406,15 +415,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(swOpt != null && sbOpt != null, "both silverware and silver_bowl options present");
             if (swOpt != null && sbOpt != null)
             {
-                c.eq(swOpt.Have - swBase, 1, "1 silverware + 1 silver_bowl adds strictly +1 silverware (no cross-mixing)");
-                c.eq(sbOpt.Have - sbBase, 1, "1 silverware + 1 silver_bowl adds strictly +1 silver_bowl (no cross-mixing)");
+                c.eq(swOpt.HaveTotal - swBase, 1, "1 silverware + 1 silver_bowl adds strictly +1 silverware (no cross-mixing)");
+                c.eq(sbOpt.HaveTotal - sbBase, 1, "1 silverware + 1 silver_bowl adds strictly +1 silver_bowl (no cross-mixing)");
                 if (swBase == 0)
-                    c.eq(swOpt.Ready, false, "silverware Ready=false when only 1/2 held");
+                    c.eq(swOpt.CanPay, false, "silverware CanPay=false when only 1/2 held");
                 if (sbBase == 0)
-                    c.eq(sbOpt.Ready, false, "silver_bowl Ready=false when only 1/2 held");
+                    c.eq(sbOpt.CanPay, false, "silver_bowl CanPay=false when only 1/2 held");
             }
 
-            // Add 2nd silver_bowl -> ONLY silver_bowl increments to +2 and becomes Ready=true, silverware stays +1!
+            // Add 2nd silver_bowl -> ONLY silver_bowl increments to +2 and becomes CanPay=true, silverware stays +1!
             local sb2 = ::new("scripts/items/loot/silver_bowl_item");
             stash.add(sb2);
             local opts2 = C.getLichSteedOptions();
@@ -422,14 +431,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 if (o.Key == "silverware")
                 {
-                    c.eq(o.Have - swBase, 1, "adding 2nd silver_bowl does NOT affect silverware count");
+                    c.eq(o.HaveTotal - swBase, 1, "adding 2nd silver_bowl does NOT affect silverware count");
                     if (swBase == 0)
-                        c.eq(o.Ready, false, "silverware remains false with 1 silverware + 2 silver_bowls");
+                        c.eq(o.CanPay, false, "silverware remains false with 1 silverware + 2 silver_bowls");
                 }
                 if (o.Key == "silver_bowl")
                 {
-                    c.eq(o.Have - sbBase, 2, "silver_bowl increments to +2");
-                    c.eq(o.Ready, true, "silver_bowl becomes true with >=2 silver_bowls");
+                    c.eq(o.HaveTotal - sbBase, 2, "silver_bowl increments to +2");
+                    c.eq(o.CanPay, true, "silver_bowl becomes true with >=2 silver_bowls");
                 }
             }
 

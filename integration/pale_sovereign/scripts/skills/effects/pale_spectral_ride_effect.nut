@@ -21,9 +21,8 @@ this.pale_spectral_ride_effect <- ::inherit("scripts/skills/effects/pale_tier_pa
     function configure( _key )
     {
         this.pale_tier_passive.configure(_key);
-        // Verified existing placeholder icon until dedicated spectral ride art lands.
-        this.m.Icon = "skills/pale_ghost_ward_status.png";
-        this.m.IconDisabled = "skills/pale_ghost_ward_status.png";
+        this.m.Icon = "skills/pale_spectral_ride_status.png";
+        this.m.IconDisabled = "skills/pale_spectral_ride_status.png";
     }
 
     function getOwner()
@@ -260,15 +259,15 @@ this.pale_spectral_ride_effect <- ::inherit("scripts/skills/effects/pale_tier_pa
         if (this.m.Dissipated && !this.m.Recondensed)
         {
             local left = ::Math.max(1, 3 - this.m.DissipateTurnsWaited);
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "灵马已化雾消散，还需 " + left + " 个己方回合以 30% 临时耐久重新凝聚。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "灵马已化雾消散，" + left + " 回合后以 30% 临时耐久重凝" });
         }
         else if (this.m.Recondensed && actor != null && M.isMounted(actor))
         {
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "当前为临时凝聚灵马（每场限一次），战后仍按原坐骑真实耐久结算。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "当前为临时凝聚灵马，战后按原耐久结算" });
         }
         else if (this.m.Recondensed)
         {
-            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "本场灵马重凝次数已用尽，剩余战斗保持步战。" });
+            ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "本场重凝已用尽，余下战斗保持步战" });
         }
         return ret;
     }

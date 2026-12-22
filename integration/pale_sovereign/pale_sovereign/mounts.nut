@@ -46,9 +46,9 @@ local M = {
     Families = {},
     Mounts = {},
     Armors = {},
-    Tiers = [0, 0, 2, 3, 5],                                          // 冲撞阶值，下标为阶
-    TrampleDamage = [null, [10, 15], [12, 18], [15, 22], [18, 26]],   // 践踏
-    WolfBleed = [0, 5, 7, 9, 12],                                     // 狼冲锋流血
+    Tiers = [0, 2, 4, 6, 10],                                         // 冲撞阶值，下标为阶
+    TrampleDamage = [null, [15, 22], [18, 28], [22, 34], [28, 40]],   // 践踏
+    WolfBleed = [0, 8, 10, 13, 16],                                   // 狼冲锋流血
     Listeners = {},
     Pathfinding = null,
     Battle = null
@@ -118,7 +118,7 @@ M.registerMount <- function( _id, _definition )
 {
     local def = {
         ID = _id, Name = _id, Family = "horse", Tier = 1, Undead = false, Durability = 0,
-        Value = 0, Icon = "tools/hound_01_70x70.png", Description = "", TraitText = [],
+        Value = 0, Icon = "mounts/pale_mount_warhorse_70x70.png", Description = "", TraitText = [],
         Consecrated = false, FactoryArmor = null,
         // 专属功能，P2 新坐骑只加键，不改已有键的含义
         NoDaze = false, KeepAP = false, RangedLossMult = 1.0, BogTolerance = 0,
@@ -137,7 +137,7 @@ M.registerArmor <- function( _id, _definition )
     local def = {
         ID = _id, Name = _id, Families = [], Class = "light", Armor = 0, MinTier = 1,
         UndeadOnly = false, Consecrated = false, BoneRepair = false,
-        Value = 0, Icon = "armor_upgrades/upgrade_21.png", Description = "", TraitText = [],
+        Value = 0, Icon = "mounts/armor/pale_marmor_mail_barding.png", Description = "", TraitText = [],
         BlocksSpears = false,                      // 挡矛
         PullThreshold = null, PullLoss = null,     // 防抓
         ChargeFatigue = null, ChargeRange = null, Initiative = null
@@ -160,23 +160,23 @@ M.ArmorClasses <- {
 
 M.registerFamily("horse", {
     Name = "马", Reach = 2, Share = 35, IsHorse = true, Remains = 2,
-    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 8, 14, 20], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
     Name = "狼", Reach = 1, Share = 25, Initiative = 10, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 3, 8, 10], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
+    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 6, 12, 16], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
     Name = "鬣狗", Reach = 1, Share = 25, Light = "always", LimitWeight = true, HuntFatigue = 2, ImpactCap = 15,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 3, 5, 8], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
+    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 6, 10, 15], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
     Name = "战猪", Reach = 1, Share = 45, Initiative = -5, Light = "never", Remains = 2,
-    Charge = { AP = 5, Fatigue = 30, Ram = [0, 0, 7, 14], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
+    Charge = { AP = 5, Fatigue = 30, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
     Name = "骆驼", Reach = 2, Share = 35, ImpactCap = 35, StartlesHorses = true, Remains = 2,
-    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 5, 10], Max = 3, Turn = "any", Stagger = true }
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
     Name = "蛛魔", Reach = 0, Share = 20, Light = "always", LimitWeight = true,
@@ -184,7 +184,7 @@ M.registerFamily("spider", {
 });
 M.registerFamily("hellhound", {
     Name = "地狱犬", Reach = 1, Share = 20, Light = "always", LimitWeight = true, ImpactCap = 20,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 3, 5, 8], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
+    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 6, 10, 15], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 
 // P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
@@ -204,7 +204,7 @@ M.registerMount("knight_warhorse", {
     TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
 });
 M.registerMount("dire_mount_wolf", {
-    Name = "座狼", Family = "wolf", Tier = 1, Durability = 30, Value = 300, Icon = "tools/wolf_01_70x70.png",
+    Name = "座狼", Family = "wolf", Tier = 1, Durability = 30, Value = 300, Icon = "mounts/pale_mount_dire_mount_wolf_70x70.png",
     Description = "地精驯养的骑乘用狼，体型不大，但在林间穿行时比任何马都快。"
 });
 
@@ -713,7 +713,7 @@ M.newState <- function( _record, _options = null )
         PendingDismount = null,
         SavedMovement = null,
         Enemies = 0,            // 上次结算属性时的相邻敌人数
-        Locked = false,         // 冲锋移动锁
+        Locked = false,         // Deprecated legacy field (charge movement lock removed)
         Exposed = false,        // 冲锋过，截杀 +10 有效，下次行动回合开始时清除
         LastHit = null,
         StepTile = null,
@@ -1376,11 +1376,11 @@ M.getSlayTemplate <- function( _weapon )
 M.registerPerks <- function()
 {
     local defs = [
-        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/perk_38", "骑乘时，主手近战武器技能不再多花 1 行动点；副手照收。近战防御 +3，被围住时相当于少受 3 点陷阵惩罚，但不恢复触及。"],
-        ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/perk_17", "骑乘时，主手远程武器技能不再多花 1 行动点，移动后的命中惩罚减半（蛛魔免除）。离开回合起点至少 2 格后的首次射击：弓伤害 +10%，投掷 2 格内的目标命中 +5%。"],
-        ["Trample", "perk_pale_trample", "践踏", "ui/perks/perk_36", "冲锋实际跨过至少 3 格（战猪 2 格）且武器命中时，再造成 10–26 点冲击伤害（随坐骑阶级提高，30% 无视护甲）；目标身后受阻时茫然 1 回合。冲锋击杀目标后可以继续移动，并回复 2 行动点。"],
-        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/perk_25", "解锁技能「回马」：不受借机攻击，脱离 1–2 格到敌方控制区外。到下一回合结束前，下一次冲锋按多跨 1 格计算距离伤害。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/perk_37", "冲撞伤害增加头身护甲重量的一半（狼、鬣狗最多 15，地狱犬 20，骆驼 35）。冲锋可以穿过 1 格敌方控制区，照常受借机攻击。武器命中后，落点周围的敌人做一次 −10 士气检定。坐骑最大耐久 +15%，坠马不再茫然。"]
+        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价；近战防御 +3。"],
+        ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，移动命中惩罚减半；离起点 ≥ 2 格后首射弓伤 +10%，投掷 2 格内命中 +5%。"],
+        ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
+        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加头身甲重一半（狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)

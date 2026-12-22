@@ -212,7 +212,9 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         {
             if (!M.isMounted(_entity) || props.IsRooted || _entity.isDisarmed())
                 return false;
-            if (M.getChargeBlock(_entity) != null)
+            local specBlock = ("Content" in M && M.Content != null && "getSpectralChargeBlock" in M.Content)
+                ? M.Content.getSpectralChargeBlock(_entity) : M.getChargeBlock(_entity);
+            if (specBlock != null)
                 return false;
             local st = M.getState(_entity);
             if (st != null && "RaisedNoChargeRound" in st && st.RaisedNoChargeRound == ::Time.getRound())
@@ -273,7 +275,7 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
             if (!M.isMounted(_entity) || props.IsRooted)
                 return false;
             local st = M.getState(_entity);
-            if (st == null || st.Locked || st.Turn.Charged || st.Turn.Wheeled || st.Turn.Disengaged)
+            if (st == null || st.Turn.Charged || st.Turn.Wheeled || st.Turn.Disengaged)
                 return false;
             if (!tile.IsEmpty || tile.hasZoneOfControlOtherThan(_entity.getAlliedFactions()))
                 return false;
@@ -389,9 +391,6 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
                 local origin = _entity.getTile();
                 if (dest == null || !dest.IsEmpty || dest.ID == origin.ID || _entity.getCurrentProperties().IsRooted
                     || _entity.getCurrentProperties().IsStunned)
-                    return this.abortAndFinish();
-                local st = M.getState(_entity);
-                if (st != null && st.Riding && st.Locked)
                     return this.abortAndFinish();
                 // For move_charge, verify the charge target is still alive, visible, and hostile before stepping!
                 if (this.m.Mode == "move_charge")

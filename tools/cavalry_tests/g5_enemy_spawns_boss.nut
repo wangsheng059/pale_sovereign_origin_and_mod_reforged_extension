@@ -134,7 +134,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 return;
             local E = M.Enemies;
 
-            local gm = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local gm = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(gm, "scripts/items/weapons/two_handed_flanged_mace", null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             T.setExactArmorWeight(gm, 55);
             E.registerCandidate(gm, "pale_crusader_boss_grandmaster", "unicorn");
@@ -301,7 +301,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Verify all 6 themed formations are registered (plus default mixed = 7 total).
             c.eq(E.ThemeOrder.len(), 6, "6 themed cavalry formations registered (+ default mixed = 7)");
-            local expectedThemes = ["outrider_patrol", "noble_knight_retinue", "crusader_order", "orc_ram_pack", "ancient_cavalry_guard", "goblin_hunter_riders"];
+            local expectedThemes = ["raider_patrol", "noble_lance", "sanctum_order", "orc_stampede", "ancient_guard", "goblin_hunters"];
             foreach (tid in expectedThemes)
                 c.ok(tid in E.Themes, "theme registered: " + tid);
 
@@ -315,8 +315,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local mockEntity = {
                 m = {
                     Troops = [
-                        { Script = "scripts/entity/tactical/humans/footman", Strength = 20, Variant = 0 },
-                        { Script = "scripts/entity/tactical/humans/footman", Strength = 20, Variant = 0 }
+                        { Script = "scripts/entity/tactical/humans/noble_footman", Strength = 20, Variant = 0 },
+                        { Script = "scripts/entity/tactical/humans/noble_footman", Strength = 20, Variant = 0 }
                     ],
                     Flags = mockFlags
                 },
@@ -326,16 +326,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             };
             // Foot-only party MUST NOT report cavalry intel!
             local intelFoot = E.getWorldIntel(mockEntity);
-            c.eq(intelFoot.Count, 0, "foot-only party reports 0 cavalry");
-            c.eq(intelFoot.HasCavalry, false, "foot-only party is NOT labeled as cavalry party");
+            c.eq(intelFoot.TotalCavalry, 0, "foot-only party reports 0 cavalry");
+            c.eq(intelFoot.MountedCount, 0, "foot-only party reports 0 mounted troops");
 
             // Add 2 mounted knights -> intel reports real cavalry count & family!
             local msKnight = E.mountedScriptOf("knight", "knight_warhorse");
             mockEntity.m.Troops.push({ Script = msKnight, Strength = 78, Variant = 0 });
             mockEntity.m.Troops.push({ Script = msKnight, Strength = 78, Variant = 0 });
             local intelCav = E.getWorldIntel(mockEntity);
-            c.eq(intelCav.Count, 2, "mounted party reports exact cavalry count=2");
-            c.eq(intelCav.HasCavalry, true, "mounted party reports HasCavalry=true");
+            c.eq(intelCav.TotalCavalry, 2, "mounted party reports exact TotalCavalry=2");
+            c.eq(intelCav.MountedCount, 2, "mounted party reports MountedCount=2");
         });
         _next();
     };
@@ -362,7 +362,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(!(excluded in E.Units), "excluded enemy NOT in E.Units: " + excluded);
 
             // 3. Overweight (>30) light-mount candidate falls back to foot with NO attach, NO perks, NO XP mult, NO ledger drop!
-            local overweight = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 4);
+            local overweight = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 4);
             T.equipLoadout(overweight, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             T.setExactArmorWeight(overweight, 35);
             local xpBefore = overweight.m.XP;
@@ -376,7 +376,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.hasPerk(overweight, "Combat"), false, "overweight fallback receives NO horsemanship perks");
 
             // 4. Compliant weight (W=14 <= 30) activates cleanly with XP x1.25 once!
-            local lightFoe = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 4);
+            local lightFoe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 4);
             T.equipLoadout(lightFoe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(lightFoe, 14);
             local xpLight = lightFoe.m.XP;

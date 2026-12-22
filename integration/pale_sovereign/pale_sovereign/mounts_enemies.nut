@@ -21,9 +21,9 @@ local E = {
     // Persistent world flag for once-per-campaign Crusader HQ Unicorn reward
     HQUnicornFlag = "PaleMount.HQUnicornAwarded",
 
-    // Verified placeholder icon paths (shared with P1 / vanilla)
-    IntelIcon = "ui/orientation/goblin_05_orientation.png",
-    ThemeIcon = "ui/icons/special.png",
+    // Formal cavalry intel & themed formation icons
+    IntelIcon = "ui/orientation/pale_cavalry_intel_orientation.png",
+    ThemeIcon = "ui/icons/pale_cavalry_theme.png",
 
     MountedDir = "scripts/entity/tactical/mounted/",
     MountedPrefix = "pale_mounted_",

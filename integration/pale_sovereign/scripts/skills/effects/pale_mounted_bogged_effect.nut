@@ -6,8 +6,9 @@ this.pale_mounted_bogged_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = ::PaleSovereign.Mounts.BoggedID;
         this.m.Name = "陷阵";
-        this.m.Description = "骑兵被敌人围住，施展不开。";
-        this.m.Icon = "skills/active_102.png";
+        this.m.Description = "深陷敌阵，坐骑难以回旋。";
+        this.m.Icon = "skills/pale_mounted_bogged.png";
+        this.m.IconDisabled = "skills/pale_mounted_bogged.png";
         this.m.Type = ::Const.SkillType.StatusEffect;
         this.m.IsActive = false;
         this.m.IsStacking = false;

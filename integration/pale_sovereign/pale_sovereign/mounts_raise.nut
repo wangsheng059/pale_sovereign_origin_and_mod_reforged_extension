@@ -1924,20 +1924,55 @@ R.getCoffinMount <- function( _item )
             {
                 local sum = M.Coffins.getMountSummary(_item);
                 if (sum != null && "ActiveRecord" in sum && sum.ActiveRecord != null)
-                    return sum.ActiveRecord;
+                {
+                    local rec = M.cloneRecord(sum.ActiveRecord);
+                    if ("ScaledDurMax" in sum && sum.ScaledDurMax > 0)
+                    {
+                        rec.Dur = sum.ScaledDur;
+                        rec.DurMax = sum.ScaledDurMax;
+                        rec.PetScaled <- true;
+                    }
+                    return rec;
+                }
             }
             else if ("readData" in M.Coffins && "getActiveRecord" in M.Coffins)
             {
                 local data = M.Coffins.readData(_item);
                 local rec = data != null ? M.Coffins.getActiveRecord(data) : null;
                 if (rec != null)
-                    return rec;
+                {
+                    local out = M.cloneRecord(rec);
+                    if ("getScaledDurability" in M.Coffins)
+                    {
+                        local sc = M.Coffins.getScaledDurability(out);
+                        if (sc.DurMax > 0)
+                        {
+                            out.Dur = sc.Dur;
+                            out.DurMax = sc.DurMax;
+                            out.PetScaled <- true;
+                        }
+                    }
+                    return out;
+                }
             }
             else if ("getMountRecord" in M.Coffins)
             {
                 local rec = M.Coffins.getMountRecord(_item);
                 if (rec != null)
-                    return rec;
+                {
+                    local out = M.cloneRecord(rec);
+                    if ("getScaledDurability" in M.Coffins)
+                    {
+                        local sc = M.Coffins.getScaledDurability(out);
+                        if (sc.DurMax > 0)
+                        {
+                            out.Dur = sc.Dur;
+                            out.DurMax = sc.DurMax;
+                            out.PetScaled <- true;
+                        }
+                    }
+                    return out;
+                }
             }
         }
         catch (e) {}
@@ -1961,6 +1996,21 @@ R.saveCoffinMount <- function( _item, _record )
     {
         if (_record == null)
         {
+            if ("hasAnyMount" in M.Coffins && M.Coffins.hasAnyMount(_item) && "readData" in M.Coffins && "writeData" in M.Coffins)
+            {
+                try
+                {
+                    local d = M.Coffins.readData(_item);
+                    d.NativeRec = "";
+                    d.SelfRec = "";
+                    d.LichRec = "";
+                    d.Mode = "none";
+                    d.Rides = false;
+                    d.BrokenLock = false;
+                    M.Coffins.writeData(_item, d);
+                }
+                catch (eClr) {}
+            }
             try { _item.m.PaleCoffinMount = ""; } catch (e0) { try { _item.m.PaleCoffinMount <- ""; } catch (e1) {} }
             return true;
         }

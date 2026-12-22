@@ -26,13 +26,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local horse2 = M.ram({ Family = "horse", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse4 = M.ram({ Family = "horse", Tier = 4, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            c.eq(horse2.Distance, 4, "horse 2-tile ram=4");
-            c.eq(horse2.Tier, 0, "tier1=0");
-            c.eq(horse3.Distance, 8, "horse 3-tile ram=8");
-            c.eq(horse3.Tier, 2, "tier2=2");
-            c.eq(horse4.Distance, 12, "horse 4-tile ram=12");
-            c.eq(horse4.Tier, 5, "tier4=5");
-            c.eq(M.Tiers[3], 3, "tier3=3");
+            c.eq(horse2.Distance, 8, "horse 2-tile ram=8");
+            c.eq(horse2.Tier, 2, "tier1=2");
+            c.eq(horse3.Distance, 14, "horse 3-tile ram=14");
+            c.eq(horse3.Tier, 4, "tier2=4");
+            c.eq(horse4.Distance, 20, "horse 4-tile ram=20");
+            c.eq(horse4.Tier, 10, "tier4=10");
+            c.eq(M.Tiers[3], 6, "tier3=6");
 
             local wolf4 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local boar3 = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
@@ -40,21 +40,23 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hyena4 = M.ram({ Family = "hyena", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local hound4 = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local spider2 = M.ram({ Family = "spider", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            c.eq(wolf4.Distance, 10, "wolf 4-tile=10");
-            c.eq(boar3.Distance, 14, "boar 3-tile=14");
-            c.eq(camel3.Distance, 10, "camel 3-tile=10");
-            c.eq(hyena4.Distance, 8, "hyena 4-tile=8");
-            c.eq(hound4.Distance, 8, "hellhound 4-tile=8");
+            c.eq(wolf4.Distance, 16, "wolf 4-tile=16");
+            c.eq(boar3.Distance, 22, "boar 3-tile=22");
+            c.eq(camel3.Distance, 16, "camel 3-tile=16");
+            c.eq(hyena4.Distance, 15, "hyena 4-tile=15");
+            c.eq(hound4.Distance, 15, "hellhound 4-tile=15");
             c.eq(spider2.Total, 0, "spider no charge");
-            c.eq(M.WolfBleed[1], 5, "wolf bleed T1=5");
-            c.eq(M.WolfBleed[2], 7, "wolf bleed T2=7");
-            c.eq(M.WolfBleed[3], 9, "wolf bleed T3=9");
-            c.eq(M.WolfBleed[4], 12, "wolf bleed T4=12");
+            c.eq(M.WolfBleed[1], 8, "wolf bleed T1=8");
+            c.eq(M.WolfBleed[2], 10, "wolf bleed T2=10");
+            c.eq(M.WolfBleed[3], 13, "wolf bleed T3=13");
+            c.eq(M.WolfBleed[4], 16, "wolf bleed T4=16");
+            c.eq(M.TrampleDamage[1][0], 15, "trample T1 min=15");
+            c.eq(M.TrampleDamage[4][1], 40, "trample T4 max=40");
 
-            // Nightmare 5-tile ExtraRam = 16.
-            local nm5 = M.ram({ Family = "horse", Tier = 4, Distance = 5, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, ExtraRam = 16 });
-            c.eq(nm5.Distance, 16, "nightmare 5-tile ExtraRam=16");
-            c.eq(nm5.Total, 21, "nightmare 5-tile total=16+5=21");
+            // Nightmare 5-tile ExtraRam = 26.
+            local nm5 = M.ram({ Family = "horse", Tier = 4, Distance = 5, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, ExtraRam = 26 });
+            c.eq(nm5.Distance, 26, "nightmare 5-tile ExtraRam=26");
+            c.eq(nm5.Total, 36, "nightmare 5-tile total=26+10=36");
 
             // Live tactical charge & 3-round cooldown verification.
             local line = T.findStraightLine(_arena, 3);
@@ -65,7 +67,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 _next();
                 return;
             }
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
             local dummy = T.spawnUnit("scripts/entity/tactical/humans/peasant", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(dummy, "scripts/items/weapons/wooden_stick", null, null, null);
@@ -124,7 +126,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(3, "test_03_dismount_triggers", function(c)
         {
             // A: Durability -> 0 on non-NoDaze mount (dire_mount_wolf) causes daze + 0 AP + dismounted effect.
-            local a1 = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 1);
+            local a1 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 1);
             T.equipLoadout(a1, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(a1, 10);
             local rec1 = M.newRecord("dire_mount_wolf", { Dur = 5 });
@@ -141,7 +143,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(a1);
 
             // B: Warhorse (NoDaze=true) -> no daze, AP zeroed; Knight Warhorse (NoDaze=true, KeepAP=true) -> keeps AP.
-            local a2 = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 1);
+            local a2 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 1);
             M.attach(a2, M.newRecord("warhorse", { Dur = 20 }));
             a2.setActionPoints(6);
             M.dismount(a2, "destroyed");
@@ -149,7 +151,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(a2.getActionPoints(), 0, "warhorse clears AP");
             T.despawnUnit(a2);
 
-            local a3 = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 1);
+            local a3 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 1);
             M.attach(a3, M.newRecord("knight_warhorse", { Dur = 20 }));
             a3.setActionPoints(6);
             M.dismount(a3, "destroyed");
@@ -158,7 +160,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(a3);
 
             // C: Pull at >=50% resists (-10 Dur, stays mounted); pull at <50% dismounts & preserves Dur.
-            local a4 = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 1);
+            local a4 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 1);
             local rec4 = M.newRecord("warhorse", { Dur = 25 }); // 25/50 == 50%
             M.attach(a4, rec4);
             local tileBefore = a4.getTile().ID;
@@ -197,8 +199,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 _next();
                 return;
             }
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
-            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, line.Tiles[3].SquareCoords.X, line.Tiles[3].SquareCoords.Y);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(target, "scripts/items/weapons/fighting_spear", null, "scripts/items/armor/mail_hauberk", null);
             M.attach(rider, M.newRecord("warhorse"));
@@ -221,7 +223,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local flanker = null;
             if (flankTile != null)
             {
-                flanker = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, flankTile.SquareCoords.X, flankTile.SquareCoords.Y);
+                flanker = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, flankTile.SquareCoords.X, flankTile.SquareCoords.Y);
                 T.equipLoadout(flanker, "scripts/items/weapons/arming_sword", null, null, null);
                 local plansNoHooves = M.planCharge(rider, target.getTile());
                 local straightNoHooves = false;
@@ -263,7 +265,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(M.hasWheelBonus(st), true, "wheel bonus active");
                     c.ok(M.getChargeBlock(rider) != null, "charge blocked on same turn after wheel_about");
                     local ramBonus = M.ram(M.ramInput(rider, st, 2, false, false));
-                    c.eq(ramBonus.Distance, 8, "wheel bonus upgrades 2-tile horse ram from 4 to 8");
+                    c.eq(ramBonus.Distance, 14, "wheel bonus upgrades 2-tile horse ram from 8 to 14");
                 }
                 catch (eW)
                 {
@@ -289,8 +291,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(5, "test_05_charge_lock_no_root", function(c)
         {
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
-            local ally = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 2);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+            local ally = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 2);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.equipLoadout(ally, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             M.attach(rider, M.newRecord("warhorse"));
@@ -309,20 +311,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getSkillBlock(dfR) != null, "darkflight blocked while mounted");
             c.eq(M.getSkillBlock(rotR), null, "rotation allowed before charge lock");
 
-            // Apply charge lock.
+            // Verify cancelled charge movement lock (per user playtest revision):
+            // legacy lock effect auto-releases st.Locked=false, never sets IsRooted or MovementAPCostAdditional,
+            // preserves full Reach & rotation/footwork, while darkflight stays blocked while mounted and Turn.Charged blocks 2nd charge / wheel.
+            T.givePerk(rider, "scripts/skills/perks/perk_pale_wheel_about");
             local st = M.getState(rider);
             st.Locked = true;
+            st.Turn.Charged = true;
             rider.getSkills().add(::new("scripts/skills/effects/pale_mounted_charge_lock_effect"));
             rider.getSkills().update();
 
             local cp = rider.getCurrentProperties();
-            c.eq(cp.IsRooted, false, "charge lock MUST NOT set IsRooted");
-            c.eq(cp.getReach(), reachBefore, "charge lock preserves full mounted Reach (not halved)");
-            c.ok(cp.MovementAPCostAdditional >= 99, "charge lock raises MovementAPCostAdditional >= 99");
-            c.ok(M.getSkillBlock(rotR) != null && !rotR.isUsable(), "rotation blocked by charge lock");
-            c.ok(M.getSkillBlock(fwR) != null && !fwR.isUsable(), "footwork blocked by charge lock");
-            c.ok(M.getSkillBlock(dfR) != null, "darkflight blocked by charge lock");
-            c.eq(rotA.onVerifyTarget(ally.getTile(), rider.getTile()), false, "ally cannot target charge-locked rider with rotation");
+            c.eq(st.Locked, false, "cancelled charge lock auto-releases st.Locked to false");
+            c.eq(cp.IsRooted, false, "post-charge MUST NOT set IsRooted");
+            c.eq(cp.getReach(), reachBefore, "post-charge preserves full mounted Reach (not halved)");
+            c.eq(cp.MovementAPCostAdditional, 0, "cancelled charge lock adds 0 MovementAPCostAdditional (normal movement allowed)");
+            c.eq(M.getSkillBlock(rotR), null, "rotation allowed after charge (lock cancelled)");
+            c.eq(M.getSkillBlock(fwR), null, "footwork allowed after charge (lock cancelled)");
+            c.ok(M.getSkillBlock(dfR) != null, "darkflight remains blocked while mounted");
+            c.ok(M.getChargeBlock(rider) != null, "Turn.Charged still blocks second charge in same turn");
+            local wh = rider.getSkills().getSkillByID(M.WheelID);
+            c.ok(wh != null && wh.getBlock() != null, "Turn.Charged still blocks same-turn Wheel About");
 
             T.despawnUnit(rider);
             T.despawnUnit(ally);
@@ -335,8 +344,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(6, "test_06_staff_tax_and_nonweapon_reach", function(c)
         {
-            local rider = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 3);
             T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             M.attach(rider, M.newRecord("warhorse"));
             rider.getSkills().update();
@@ -459,7 +468,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(11, "test_11_weight_impact_and_juggernaut", function(c)
         {
-            local r = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
+            local r = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
             T.equipLoadout(r, "scripts/items/weapons/greatsword", null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             T.setExactArmorWeight(r, 62);
             c.eq(M.getWeight(r), 62, "armor weight reads 62");
@@ -478,9 +487,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local houndCap = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 50, Hooves = true, Braced = false });
             local boarNoCap = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 65, Hooves = true, Braced = false });
 
-            c.eq(t3HorseHooves.Total, 46, "T3 horse 4-tile W=62 Hooves => 12+3+31=46");
-            c.eq(t3HorsePlain.Total, 15, "T3 horse 4-tile no Hooves => 12+3=15");
-            c.eq(t2WolfHooves.Total, 23, "T2 wolf 4-tile W=23 Hooves => 10+2+11=23");
+            c.eq(t3HorseHooves.Total, 57, "T3 horse 4-tile W=62 Hooves => 20+6+31=57");
+            c.eq(t3HorsePlain.Total, 26, "T3 horse 4-tile no Hooves => 20+6=26");
+            c.eq(t2WolfHooves.Total, 31, "T2 wolf 4-tile W=23 Hooves => 16+4+11=31");
             c.eq(wolfCap.Weight, 15, "wolf weight cap=15");
             c.eq(camelCap.Weight, 35, "camel weight cap=35 (72/2=36->35)");
             c.eq(houndCap.Weight, 20, "hellhound weight cap=20");
@@ -511,8 +520,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(12, "test_12_paladin_pull_dismount", function(c)
         {
-            local pal = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
-            local hooker = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+            local pal = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 2);
+            local hooker = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
             T.equipLoadout(pal, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             T.equipLoadout(hooker, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
             try { pal.getSkills().add(::new("scripts/skills/perks/perk_bgp_iron_juggernaut")); } catch (eJ) {}
@@ -547,7 +556,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(16, "test_16_zombie_ghost_riding", function(c)
         {
             // A: Zombie permanent undead rides bone_warhorse; rending_pounce blocked.
-            local zom = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
+            local zom = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 5);
             zom.getFlags().set("PalePermanentUndead", true);
             zom.getFlags().set("undead", true);
             c.eq(M.getRiderKind(zom), "undead", "zombie classified as undead rider");
@@ -558,7 +567,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(zom);
 
             // B: Normal ghost riding physical undead mount: share halved, loses ghost movement, regains on dismount, <50% pull dismounts.
-            local gh = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 5);
+            local gh = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 5);
             gh.getFlags().set("PalePermanentUndead", true);
             gh.getFlags().set("undead", true);
             gh.getSkills().add(::new("scripts/skills/racial/ghost_racial"));
@@ -639,7 +648,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(19, "test_19_light_heavy_refund", function(c)
         {
-            local r = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+            local r = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
             T.equipLoadout(r, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
 
             // Horse: W=30 + no armor => light; W=30 + light armor => light; W=31 + no armor => heavy; W=30 + medium armor => heavy.
@@ -714,8 +723,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(21, "test_21_mounted_archery", function(c)
         {
-            local archer = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
-            local target = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            local archer = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
+            local target = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
             T.equipLoadout(archer, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(archer, 10);
             M.attach(archer, M.newRecord("warhorse"));
@@ -745,9 +754,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local pArchMoved = archer.getSkills().buildPropertiesForUse(qs, target);
                 c.approx(pStill.RangedSkill - pArchMoved.RangedSkill, 5.0, 0.1, "Mounted Archery halves jolt to -5 RSk");
 
-                // Move 2 tiles away (running shot active).
+                // Verify involuntary teleport while OwnTile==null resets StartTile (anti-swap-cheese),
+                // then restore voluntary StartTile=startT + OwnTile=dest2 to test true >=2-tile running shot.
                 local dest2 = ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
+                st.Turn.OwnTile = null;
                 T.placeAt(archer, dest2.SquareCoords.X, dest2.SquareCoords.Y);
+                c.eq(st.Turn.StartTile.ID, dest2.ID, "involuntary teleport before moving resets StartTile to prevent swap cheese");
+
+                st.Turn.StartTile = startT;
                 st.Turn.OwnTile = dest2;
                 c.eq(M.isRunningShot(archer, st), true, "net dist >= 2 activates running shot");
                 local pRun = archer.getSkills().buildPropertiesForUse(qs, target);
@@ -756,11 +770,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 // Backtrack to dist 1 => running shot inactive.
                 local dest1 = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 3);
                 T.placeAt(archer, dest1.SquareCoords.X, dest1.SquareCoords.Y);
+                st.Turn.StartTile = startT;
                 st.Turn.OwnTile = dest1;
                 c.eq(M.isRunningShot(archer, st), false, "backtracking to dist 1 disables running shot");
 
                 // Once shot is rolled, ShotUsed=true prevents second running shot.
                 T.placeAt(archer, dest2.SquareCoords.X, dest2.SquareCoords.Y);
+                st.Turn.StartTile = startT;
                 st.Turn.OwnTile = dest2;
                 M.onAttackRolled(qs, { User = archer, Target = target });
                 c.eq(st.Turn.ShotUsed, true, "first shot consumes running shot");
@@ -817,7 +833,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(45, "test_45_light_mount_weight_limit", function(c)
         {
-            local r = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
+            local r = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
             T.equipLoadout(r, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", "scripts/items/helmets/aketon_cap");
 
             T.setExactArmorWeight(r, 29);
@@ -840,6 +856,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (head != null)
             {
                 head.m.StaminaModifier = 5;
+                head.m.BBF_BaseStaminaModifier <- 5;
                 c.eq(M.getWeight(r), 31, "positive StaminaModifier treated as 0 (weight stays 31)");
             }
 
@@ -864,7 +881,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.armorCondition("knight_barding", 1), "破损", "1/120 is damaged");
             c.eq(M.armorCondition("knight_barding", 0), "已失效", "0/120 is broken/disabled");
 
-            local r = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 4);
+            local r = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 4);
             T.equipLoadout(r, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(r, 15);
             local rec = M.newRecord("knight_warhorse");

@@ -81,9 +81,9 @@ MC.unwrapStashEntry <- function( _entry )
 {
     if (_entry == null)
         return null;
-    if (typeof _entry == "table" && "item" in _entry)
-        return _entry.item;
-    return _entry;
+    if (typeof _entry == "table" && !("m" in _entry) && ("item" in _entry))
+        return this.unwrap(_entry.item);
+    return this.unwrap(_entry);
 };
 
 MC.registerSettings <- function()
@@ -367,54 +367,54 @@ mod.hook("scripts/skills/effects/pale_embalm_rite_effect", function(q)
 // Undead Mounts (18)
 M.registerMount("bone_nag", {
     Name = "骸骨驽马", Family = "horse", Tier = 1, Undead = true, Durability = 35, Value = 280,
-    RangedLossMult = 0.75, Icon = "tools/dog_01_01_70x70.png",
+    RangedLossMult = 0.75, Icon = "mounts/pale_mount_bone_nag_70x70.png",
     Description = "勉强拼合起来的枯骨瘦马，动作僵硬却不知疲倦。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
 });
 M.registerMount("bone_warhorse", {
     Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 600,
-    RangedLossMult = 0.50, Icon = "tools/dog_01_01_armor_01_70x70.png",
+    RangedLossMult = 0.50, Icon = "mounts/pale_mount_bone_warhorse_70x70.png",
     Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
 });
 M.registerMount("rotten_warhorse", {
     Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 550,
-    Icon = "tools/dog_01_02_70x70.png",
+    Icon = "mounts/pale_mount_rotten_warhorse_70x70.png",
     Description = "半腐的战马尸骸在死灵黑线牵引下再次迈步，沉重而麻木。",
     TraitText = []
 });
 M.registerMount("hellfire_destrier", {
     Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 65, Value = 1500,
-    FactoryArmor = "bone_barding", Icon = "tools/dog_01_01_armor_02_70x70.png",
+    FactoryArmor = "bone_barding", Icon = "mounts/pale_mount_hellfire_destrier_70x70.png",
     Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，出厂即披挂骸骨马甲。",
-    TraitText = ["出厂配甲：首次生成时附带「骸骨马甲」", "冥火：近战命中骑手身体的敌人受到 5–10 点火焰伤害"]
+    TraitText = ["出厂配甲：首次生成时附带「骸骨马甲」", "冥火：近战命中骑手身体的敌人受到 10–18 点火焰伤害"]
 });
 M.registerMount("nightmare", {
     Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 85, Value = 3200,
-    FactoryArmor = "nether_iron_barding", ExtraRam = 16, Icon = "tools/dog_01_03_armor_02_70x70.png",
+    FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
     Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰（与异兽梦魇 Alp 及梦魇之魂无关）。",
     TraitText = [
         "出厂配甲：首次生成时附带「冥铁重铠」",
         "噩梦缠身：冲锋命中使目标决心 −15（2 回合），每回合开始强制士气检定（仅刷新时长，无士气与祝圣者免疫）",
-        "夜行：夜战最远冲锋距离 +1，5 格档冲撞伤害 16",
+        "夜行：夜战最远冲锋距离 +1，5 格档冲撞伤害 26",
         "驭主限制：仅 3 阶常驻亡灵、11 级以上锁魂者、导师或尸妖王可骑"
     ]
 });
 M.registerMount("rotten_wolf", {
     Name = "腐尸狼", Family = "wolf", Tier = 1, Undead = true, Durability = 30, Value = 260,
-    Icon = "tools/wolf_01_70x70.png",
+    Icon = "mounts/pale_mount_rotten_wolf_70x70.png",
     Description = "被黑线与死气缝合的恶狼尸骸，仍在夜色中嗅着血味疾奔。",
     TraitText = []
 });
 M.registerMount("undead_direwolf", {
     Name = "亡灵恐狼", Family = "wolf", Tier = 2, Undead = true, Durability = 40, Value = 700,
-    Icon = "tools/wolf_02_70x70.png",
+    Icon = "mounts/pale_mount_undead_direwolf_70x70.png",
     Description = "高大凶戾的死灵恐狼，利齿间渗出令人血脉凝滞的墓地寒霜。",
     TraitText = ["寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"]
 });
 M.registerMount("frenzied_hellwolf", {
     Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 55, Value = 1400,
-    FactoryArmor = "bone_plate_beast_armor", Icon = "tools/dog_01_03_70x70.png",
+    FactoryArmor = "bone_plate_beast_armor", Icon = "mounts/pale_mount_frenzied_hellwolf_70x70.png",
     Description = "在魂炉烈焰中重塑的凶暴冥狼，一旦见血便会顺势扑咬下一个猎物。",
     TraitText = [
         "出厂配甲：首次生成时附带「骨片兽甲」",
@@ -423,7 +423,7 @@ M.registerMount("frenzied_hellwolf", {
 });
 M.registerMount("hellwolf_king", {
     Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 70, Value = 2800,
-    FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "tools/dog_01_04_armor_02_70x70.png",
+    FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "mounts/pale_mount_hellwolf_king_70x70.png",
     Description = "堪比战马体格的冥府巨狼，在刀枪林立的敌阵间隙中肆意纵跃。",
     TraitText = [
         "出厂配甲：首次生成时附带「骨片兽甲」",
@@ -432,55 +432,55 @@ M.registerMount("hellwolf_king", {
 });
 M.registerMount("rotten_hyena", {
     Name = "腐尸鬣狗", Family = "hyena", Tier = 1, Undead = true, Durability = 30, Value = 260,
-    Icon = "tools/hound_02_70x70.png",
+    Icon = "mounts/pale_mount_rotten_hyena_70x70.png",
     Description = "在死灵秘术下复生的荒漠鬣狗，颚骨咬合力不减生前。",
     TraitText = []
 });
 M.registerMount("frenzied_rotten_hyena", {
     Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 45, Value = 750,
-    Icon = "tools/dog_01_04_70x70.png",
+    Icon = "mounts/pale_mount_frenzied_rotten_hyena_70x70.png",
     Description = "被魂炉死气催至狂躁的巨型腐尸鬣狗，吞食尸骸时连骑手也会受其死气反哺。",
-    TraitText = ["反哺：「食腐」同时为骑手恢复 10 点生命"]
+    TraitText = ["反哺：「食腐」同时为骑手恢复 15 点生命"]
 });
 M.registerMount("rotten_boar", {
     Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 60, Value = 750,
-    Icon = "misc/inventory_unhold_hide.png",
+    Icon = "mounts/pale_mount_rotten_boar_70x70.png",
     Description = "披满伤疤的死灵巨猪，冲撞时只知闷头向前碾碎一切阻挡。",
     TraitText = []
 });
 M.registerMount("ironmane_rotten_boar", {
     Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 80, Value = 1550,
-    Icon = "misc/inventory_unhold_01.png",
+    Icon = "mounts/pale_mount_ironmane_rotten_boar_70x70.png",
     Description = "脊背长满铁刺般钢鬃的巨型尸猪，躯壳愈是残破，冲杀愈是凶狂。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
 });
 M.registerMount("bone_camel", {
     Name = "骸骨骆驼", Family = "camel", Tier = 1, Undead = true, Durability = 40, Value = 320,
-    RangedLossMult = 0.75, Icon = "tools/dog_01_02_armor_01_70x70.png",
+    RangedLossMult = 0.75, Icon = "mounts/pale_mount_bone_camel_70x70.png",
     Description = "沙海死气拼凑出的枯骨骆驼，行过流沙如履平地，令生马惊惧。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
 });
 M.registerMount("bone_war_camel", {
     Name = "骸骨战驼", Family = "camel", Tier = 2, Undead = true, Durability = 55, Value = 720,
-    RangedLossMult = 0.50, Icon = "tools/dog_01_02_armor_02_70x70.png",
+    RangedLossMult = 0.50, Icon = "mounts/pale_mount_bone_war_camel_70x70.png",
     Description = "高大沉稳的枯骨战驼，肋骨间隙任凭羽箭穿过而难伤筋骨。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
 });
 M.registerMount("rotten_spider", {
     Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 30, Value = 260,
-    Icon = "misc/inventory_webknecht_silk.png",
+    Icon = "mounts/pale_mount_rotten_spider_70x70.png",
     Description = "八足在死气驱动下重新爬行的亡灵蛛魔，能翻越高坡与密林。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("undead_spider", {
     Name = "亡灵蛛魔", Family = "spider", Tier = 2, Undead = true, Durability = 40, Value = 750,
-    Icon = "misc/inventory_webknecht_poison.png",
+    Icon = "mounts/pale_mount_undead_spider_70x70.png",
     Description = "魂炉强化的高阶亡灵蛛魔，每场战斗可喷吐两次黏网封锁敌阵。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("hellhound", {
     Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 40, Value = 1500,
-    Icon = "misc/inventory_unhold_bones.png",
+    Icon = "mounts/pale_mount_hellhound_70x70.png",
     Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
     TraitText = ["幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"]
 });
@@ -488,31 +488,31 @@ M.registerMount("hellhound", {
 // Living Mounts (16)
 M.registerMount("nag", {
     Name = "驽马", Family = "horse", Tier = 1, Undead = false, Durability = 35, Value = 350,
-    Icon = "tools/hound_01_70x70.png",
+    Icon = "mounts/pale_mount_nag_70x70.png",
     Description = "强盗与游牧骑手常见的普通挽马，耐力一般但胜在便宜易得。",
     TraitText = []
 });
 M.registerMount("warhorse", {
     Name = "军马", Family = "horse", Tier = 2, Undead = false, Durability = 50, Value = 800,
-    NoDaze = true, Icon = "tools/hound_01_armor_01_70x70.png",
+    NoDaze = true, Icon = "mounts/pale_mount_warhorse_70x70.png",
     Description = "受过战阵训练的坐骑，听得懂号角，也不怕刀剑相击的声响。",
     TraitText = ["训练有素：坠马时不陷入「茫然」"]
 });
 M.registerMount("knight_warhorse", {
     Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 65, Value = 1600,
-    NoDaze = true, KeepAP = true, Icon = "tools/hound_01_armor_02_70x70.png",
+    NoDaze = true, KeepAP = true, Icon = "mounts/pale_mount_knight_warhorse_70x70.png",
     Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
     TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
 });
 M.registerMount("sanctum_warhorse", {
     Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 65, Value = 1800,
-    Icon = "tools/hound_02_armor_01_70x70.png",
+    Icon = "mounts/pale_mount_sanctum_warhorse_70x70.png",
     Description = "沐浴过圣廷净世祝圣仪式的白色骏马，周身散溢着令亡灵畏缩的微光。",
     TraitText = ["圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化", "圣辉：相邻亡灵的近战技能 −5"]
 });
 M.registerMount("unicorn", {
     Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 85, Value = 3600,
-    FactoryArmor = "blessed_barding", Icon = "tools/hound_02_armor_02_70x70.png",
+    FactoryArmor = "blessed_barding", Icon = "mounts/pale_mount_unicorn_70x70.png",
     Description = "圣廷大团长所骑乘的传奇净世圣兽，额间螺旋圣角足以涤荡一切污秽死气。",
     TraitText = [
         "圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化为「梦魇兽」",
@@ -523,67 +523,67 @@ M.registerMount("unicorn", {
 });
 M.registerMount("war_boar", {
     Name = "战猪", Family = "boar", Tier = 2, Undead = false, Durability = 60, Value = 850,
-    Icon = "misc/inventory_unhold_hide.png",
+    Icon = "mounts/pale_mount_war_boar_70x70.png",
     Description = "兽人驯养的凶猛巨型野猪，皮糙肉厚，冲撞力惊人。",
     TraitText = []
 });
 M.registerMount("ironmane_boar", {
     Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 80, Value = 1700,
-    Icon = "misc/inventory_unhold_01.png",
+    Icon = "mounts/pale_mount_ironmane_boar_70x70.png",
     Description = "兽人军阀坐下的庞然巨猪，受伤越重越是狂怒难当。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
 });
 M.registerMount("camel", {
     Name = "骆驼", Family = "camel", Tier = 1, Undead = false, Durability = 40, Value = 380,
-    Icon = "tools/dog_01_02_armor_01_70x70.png",
+    Icon = "mounts/pale_mount_camel_70x70.png",
     Description = "南方城邦与游牧民的沙漠坐骑，耐走沙地且天生令战马惊慌。",
     TraitText = []
 });
 M.registerMount("war_camel", {
     Name = "战驼", Family = "camel", Tier = 2, Undead = false, Durability = 55, Value = 850,
-    BogTolerance = 1, Icon = "tools/dog_01_02_armor_02_70x70.png",
+    BogTolerance = 1, Icon = "mounts/pale_mount_war_camel_70x70.png",
     Description = "城邦军官所乘的高大战驼，高耸的战鞍令骑手不易陷入轻度围困。",
     TraitText = ["高鞍：恰好 2 名相邻敌人时仍按未陷阵处理"]
 });
 M.registerMount("dire_mount_wolf", {
     Name = "座狼", Family = "wolf", Tier = 1, Undead = false, Durability = 30, Value = 300,
-    Icon = "tools/wolf_01_70x70.png",
+    Icon = "mounts/pale_mount_dire_mount_wolf_70x70.png",
     Description = "地精驯养的骑乘用狼，体型不大，但在林间穿行时比任何马都快。",
     TraitText = []
 });
 M.registerMount("tamed_direwolf", {
     Name = "驯化恐狼", Family = "wolf", Tier = 2, Undead = false, Durability = 40, Value = 750,
-    Icon = "tools/wolf_02_70x70.png",
+    Icon = "mounts/pale_mount_tamed_direwolf_70x70.png",
     Description = "经残酷驯服的北方恐狼，嗅见鲜血后撕咬格外狠辣。",
     TraitText = ["嗜血：「撕咬」对正在流血的目标伤害 +25%"]
 });
 M.registerMount("frenzied_direwolf", {
     Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 55, Value = 1450,
-    Icon = "tools/dog_01_03_70x70.png",
+    Icon = "mounts/pale_mount_frenzied_direwolf_70x70.png",
     Description = "百战余生的凶暴恐狼坐骑，凶性难驯却能在瞬息间连续撕咬猎物。",
     TraitText = ["狂猎：「撕咬」每回合可使用 2 次（每次仍耗 3 行动点）"]
 });
 M.registerMount("tamed_hyena", {
     Name = "驯化鬣狗", Family = "hyena", Tier = 1, Undead = false, Durability = 30, Value = 300,
-    Icon = "tools/hound_02_70x70.png",
+    Icon = "mounts/pale_mount_tamed_hyena_70x70.png",
     Description = "南方游牧民驯养的骑乘鬣狗，冲锋时极擅啃裂敌军甲胄。",
     TraitText = []
 });
 M.registerMount("frenzied_hyena", {
     Name = "狂暴鬣狗", Family = "hyena", Tier = 2, Undead = false, Durability = 45, Value = 800,
-    Icon = "tools/dog_01_04_70x70.png",
+    Icon = "mounts/pale_mount_frenzied_hyena_70x70.png",
     Description = "嗜血成性的巨型狂暴鬣狗，借冲势扑咬时会狠狠撕开目标喉颈。",
-    TraitText = ["裂喉：冲锋武器命中附带流血（每回合 7 点，持续 2 回合）"]
+    TraitText = ["裂喉：冲锋武器命中附带流血（每回合 10 点，持续 2 回合）"]
 });
 M.registerMount("spider", {
     Name = "蛛魔", Family = "spider", Tier = 1, Undead = false, Durability = 30, Value = 320,
-    Icon = "misc/inventory_webknecht_silk.png",
+    Icon = "mounts/pale_mount_spider_70x70.png",
     Description = "被地精套上缰绳的巨型织网蛛魔，善于在密林与高坡间吐网猎敌。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("venomfang_spider", {
     Name = "毒牙蛛魔", Family = "spider", Tier = 2, Undead = false, Durability = 40, Value = 820,
-    Icon = "misc/inventory_webknecht_poison.png",
+    Icon = "mounts/pale_mount_venomfang_spider_70x70.png",
     Description = "毒腺充盈的高阶织网蛛魔，喷出的黏网间混杂着致命毒液。",
     TraitText = [
         "毒牙：「吐网」定住的目标同时感染蛛毒",
@@ -594,80 +594,80 @@ M.registerMount("venomfang_spider", {
 // ───────────────────────── 3. All 14 Mount Armors (35th Draft §4.6 & §5.1) ─────────────────────────
 M.registerArmor("linen_caparison", {
     Name = "棉麻马衣", Families = ["horse"], Class = "light", Armor = 40, MinTier = 1, Value = 480,
-    Icon = "armor_upgrades/upgrade_01.png",
+    Icon = "mounts/armor/pale_marmor_linen_caparison.png",
     Description = "多层粗麻与棉絮缝成的马衣，能挡下一些划砍。"
 });
 M.registerArmor("mail_barding", {
     Name = "链甲马铠", Families = ["horse"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
-    Icon = "armor_upgrades/upgrade_02.png",
+    Icon = "mounts/armor/pale_marmor_mail_barding.png",
     Description = "覆盖马颈与胸腹的链甲，需要受过训练的战马才能披着奔跑。"
 });
 M.registerArmor("knight_barding", {
     Name = "骑士板铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, Value = 2600,
-    BlocksSpears = true, Icon = "armor_upgrades/upgrade_03.png",
+    BlocksSpears = true, Icon = "mounts/armor/pale_marmor_knight_barding.png",
     Description = "整片锻打的胸铠与面甲，专为迎着枪林冲锋的骑士打造。",
     TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%"]
 });
 M.registerArmor("blessed_barding", {
     Name = "祝圣马铠", Families = ["horse"], Class = "heavy", Armor = 110, MinTier = 3, Consecrated = true, Value = 2420,
-    Icon = "armor_upgrades/upgrade_04.png",
+    Icon = "mounts/armor/pale_marmor_blessed_barding.png",
     Description = "刻满净世圣徽的精钢重马铠，圣光令亡灵坐骑无法近身，只能在古堡魂炉中堕圣重铸。",
     TraitText = ["圣徽护佑：鞍甲有效时骑手决心 +10", "圣教祝圣：亡灵坐骑不可披挂"]
 });
 M.registerArmor("bone_barding", {
     Name = "骸骨马甲", Families = ["horse"], Class = "medium", Armor = 65, MinTier = 2, UndeadOnly = true, BoneRepair = true, Value = 570,
-    Icon = "armor_upgrades/upgrade_05.png",
+    Icon = "mounts/armor/pale_marmor_bone_barding.png",
     Description = "由肋骨与肩胛叠缀成的马甲，只有不会疼痛的亡灵战马才肯披上。",
     TraitText = ["骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
 });
 M.registerArmor("nether_iron_barding", {
     Name = "冥铁重铠", Families = ["horse"], Class = "heavy", Armor = 120, MinTier = 3, UndeadOnly = true, BoneRepair = true,
-    BlocksSpears = true, Value = 1450, Icon = "armor_upgrades/upgrade_06.png",
+    BlocksSpears = true, Value = 1450, Icon = "mounts/armor/pale_marmor_nether_iron_barding.png",
     Description = "以魂炉冥铁与兽骨叠铸的森寒重铠，兼具挡矛之坚与骨修之便。",
     TraitText = ["挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
 });
 M.registerArmor("leather_beast_armor", {
     Name = "皮革兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "light", Armor = 35, MinTier = 1, Value = 230,
-    Icon = "armor_upgrades/upgrade_07.png",
+    Icon = "mounts/armor/pale_marmor_leather_beast.png",
     Description = "贴合猛兽肩背的厚实鞣皮护甲，不妨碍林间奔袭。"
 });
 M.registerArmor("spiked_beast_armor", {
     Name = "刺钉兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "light", Armor = 30, MinTier = 1,
-    PullThreshold = 25, PullLoss = 5, Value = 200, Icon = "armor_upgrades/upgrade_08.png",
+    PullThreshold = 25, PullLoss = 5, Value = 200, Icon = "mounts/armor/pale_marmor_spiked_beast.png",
     Description = "钉满倒刺与铁环的轻兽甲，令敌方长钩难以拉动坐骑。",
     TraitText = ["防抓：被钩拉或击退时坐骑只损 5 耐久，坠马门槛降至 25%"]
 });
 M.registerArmor("bone_plate_beast_armor", {
     Name = "骨片兽甲", Families = ["wolf", "hyena", "hellhound"], Class = "medium", Armor = 60, MinTier = 2,
-    BoneRepair = false, BoneRepairIfUndead = true, Value = 530, Icon = "armor_upgrades/upgrade_09.png",
+    BoneRepair = false, BoneRepairIfUndead = true, Value = 530, Icon = "mounts/armor/pale_marmor_bone_plate_beast.png",
     Description = "紧密拼合的硬骨片护甲，护住狼犬与鬣狗的颈腹要害。",
     TraitText = ["骨修（亡灵）：装在亡灵坐骑上时走每日防腐，装在活物坐骑上时按工具修理"]
 });
 M.registerArmor("crude_boar_armor", {
     Name = "粗铁猪铠", Families = ["boar"], Class = "medium", Armor = 80, MinTier = 2, Value = 1280,
-    Icon = "armor_upgrades/upgrade_10.png",
+    Icon = "mounts/armor/pale_marmor_crude_boar.png",
     Description = "兽人铁匠砸出的厚重粗铁护片，粗糙却极其耐砸。"
 });
 M.registerArmor("ironmane_boar_armor", {
     Name = "铁鬃重铠", Families = ["boar"], Class = "heavy", Armor = 130, MinTier = 3,
-    ChargeRange = 0, Value = 2860, Icon = "armor_upgrades/upgrade_11.png",
+    ChargeRange = 0, Value = 2860, Icon = "mounts/armor/pale_marmor_ironmane_boar.png",
     Description = "覆满獠牙铁板与撞角的巨型战猪重铠，令战猪全速碾撞时更具毁灭性。",
-    TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "猛撞：战猪冲锋撞停目标时额外造成 10–20 点冲击伤害"]
+    TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "猛撞：战猪冲锋撞停目标时额外造成 20–35 点冲击伤害"]
 });
 M.registerArmor("carpet_saddle", {
     Name = "织毯鞍衣", Families = ["camel"], Class = "light", Armor = 40, MinTier = 1,
-    ChargeFatigue = -5, Value = 480, Icon = "armor_upgrades/upgrade_12.png",
+    ChargeFatigue = -5, Value = 480, Icon = "mounts/armor/pale_marmor_carpet_saddle.png",
     Description = "南方巧匠以厚实绒毯与软革缝制的华丽鞍衣，大幅减轻冲锋时的颠簸耗力。",
     TraitText = ["稳鞍：鞍甲有效时冲锋疲劳消耗 −5"]
 });
 M.registerArmor("scale_camel_barding", {
     Name = "鳞甲驼铠", Families = ["camel"], Class = "medium", Armor = 75, MinTier = 2, Value = 1200,
-    Icon = "armor_upgrades/upgrade_13.png",
+    Icon = "mounts/armor/pale_marmor_scale_camel.png",
     Description = "南方城邦制式青铜鳞甲驼铠，为高大战驼提供稳固防护，不削弱惊马威慑。"
 });
 M.registerArmor("spider_carapace", {
     Name = "蛛甲壳片", Families = ["spider"], Class = "medium", Armor = 50, MinTier = 2,
-    BoneRepair = false, BoneRepairIfUndead = true, Value = 440, Icon = "armor_upgrades/upgrade_14.png",
+    BoneRepair = false, BoneRepairIfUndead = true, Value = 440, Icon = "mounts/armor/pale_marmor_spider_carapace.png",
     Description = "贴合蛛魔节肢与甲壳的轻巧骨甲片，丝毫不阻碍攀爬与全地形穿行。",
     TraitText = ["轻巧贴合：不影响蛛魔全地形移动", "骨修（亡灵）：装在亡灵蛛魔上时走每日防腐，活物蛛魔按工具修理"]
 });
@@ -804,7 +804,7 @@ M.chargeRange = function( _state )
     return range;
 };
 
-// Gate Nightmare's 5th-tile ExtraRam (16) to night battles so daytime Wheel About caps at normal Horse max (12).
+// Gate Nightmare's 5th-tile ExtraRam (26) to night battles so daytime Wheel About caps at normal Horse max (20).
 local origRamInput = M.ramInput;
 M.ramInput = function( _actor, _state, _distance, _turned, _startled )
 {
@@ -876,7 +876,7 @@ M.on("ride.check", function( _context )
 M.SkillRules[MC.BiteID] <- { Mounted = false, Locked = false, Disengage = false };
 M.SkillRules[MC.DevourID] <- { Mounted = false, Locked = false, Disengage = false };
 M.SkillRules[MC.WebID] <- { Mounted = false, Locked = false, Disengage = false };
-M.SkillRules[MC.SpectralChargeID] <- { Mounted = false, Locked = true, Disengage = false };
+M.SkillRules[MC.SpectralChargeID] <- { Mounted = false, Locked = false, Disengage = false };
 M.NonPhysicalSkills[MC.SpectralChargeID] <- true;
 
 MC.isSpectralKnight <- function( _actor )
@@ -1003,30 +1003,30 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
         {
             case "mount_nightmare_haunt":
                 this.m.Name = "噩梦缠身";
-                this.m.Description = "梦魇兽的幽焰侵蚀了心智。决心 −15，每回合开始强制进行一次士气检定。";
-                this.m.Icon = "skills/status_effect_86.png";
-                this.m.IconDisabled = "skills/status_effect_86.png";
+                this.m.Description = "梦魇幽焰侵蚀心智：决心 −15，每回合开始强制士气检定。";
+                this.m.Icon = "skills/pale_mount_nightmare_haunt.png";
+                this.m.IconDisabled = "skills/pale_mount_nightmare_haunt.png";
                 this.m.Turns = 2;
                 break;
             case "mount_frost_fang":
                 this.m.Name = "寒牙";
-                this.m.Description = "亡灵恐狼的冰寒利齿麻痹了筋骨。主动值 −20。";
-                this.m.Icon = "skills/status_effect_80.png";
-                this.m.IconDisabled = "skills/status_effect_80.png";
+                this.m.Description = "冰寒利齿麻痹筋骨：主动值 −20。";
+                this.m.Icon = "skills/pale_mount_frost_fang.png";
+                this.m.IconDisabled = "skills/pale_mount_frost_fang.png";
                 this.m.Turns = 1;
                 break;
             case "mount_holy_aura":
                 this.m.Name = "圣辉压制";
-                this.m.Description = "相邻圣廷战马散溢的净世圣辉灼烧着亡灵躯壳。近战技能 −5。";
-                this.m.Icon = "skills/status_effect_85.png";
-                this.m.IconDisabled = "skills/status_effect_85.png";
+                this.m.Description = "相邻圣廷战马的净世圣辉灼烧死躯：近战技能 −5。";
+                this.m.Icon = "skills/pale_mount_holy_aura.png";
+                this.m.IconDisabled = "skills/pale_mount_holy_aura.png";
                 this.m.Turns = 1;
                 break;
             case "mount_holy_charge":
                 this.m.Name = "圣辉冲锋";
-                this.m.Description = "被独角兽的冲锋圣光晃乱了魂火。近战技能 −10。";
-                this.m.Icon = "skills/status_effect_85.png";
-                this.m.IconDisabled = "skills/status_effect_85.png";
+                this.m.Description = "独角兽的冲锋圣光晃乱魂火：近战技能 −10。";
+                this.m.Icon = "skills/pale_mount_holy_charge.png";
+                this.m.IconDisabled = "skills/pale_mount_holy_charge.png";
                 this.m.Turns = 1;
                 break;
         }
@@ -1301,19 +1301,19 @@ M.on("charge.hit", function( _context )
     if (mountID == "nightmare" && !MC.isNightmareHauntImmune(target))
         MC.applyMountStatus(target, "mount_nightmare_haunt");
 
-    // Frenzied Hyena Throat Tear (7/turn bleed for 2 turns).
+    // Frenzied Hyena Throat Tear (10/turn bleed for 2 turns).
     if (mountID == "frenzied_hyena" && !target.getCurrentProperties().IsImmuneToBleeding)
     {
         local bleed = ::new("scripts/skills/effects/pale_mounted_bleed_effect");
-        bleed.m.Damage = 7;
+        bleed.m.Damage = 10;
         target.getSkills().add(bleed);
     }
 
-    // Ironmane Boar Armor collision bonus: +10-20 blunt impact damage when target is blocked (requires ArmorVal > 0).
+    // Ironmane Boar Armor collision bonus: +20-35 blunt impact damage when target is blocked (requires ArmorVal > 0).
     local activeArmor = M.getActiveArmor(charge.State);
     if (activeArmor != null && activeArmor.ID == "ironmane_boar_armor" && charge.Blocked)
     {
-        local bonus = ::Math.rand(10, 20);
+        local bonus = ::Math.rand(20, 35);
         local hit = M.makeHit(bonus, 0.2);
         hit.Injuries = ::Const.Injury.BluntBody;
         target.onDamageReceived(rider, charge.Skill, hit);
@@ -1408,7 +1408,7 @@ mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
     };
 });
 
-// Hook actor for Hellfire Destrier fire reflect (melee body hit -> 5-10 fire dmg to attacker),
+// Hook actor for Hellfire Destrier fire reflect (melee body hit -> 10-18 fire dmg to attacker),
 // Spider fire vulnerability (+5 durability loss on actual >0 fire damage), and Holy Aura movement/death refresh.
 MC.isFireDamageHit <- function( _skill, _hitInfo )
 {
@@ -1475,13 +1475,13 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             }
         }
 
-        // Hellfire Destrier: melee body hit reflects 5-10 fire damage to melee attacker.
+        // Hellfire Destrier: melee body hit reflects 10-18 fire damage to melee attacker.
         if (!MC.ReflectingHellfire && state.Mount.ID == "hellfire_destrier"
             && _hitInfo.BodyPart == ::Const.BodyPart.Body && _skill != null && _skill.isAttack() && !_skill.isRanged()
             && _attacker != null && !::MSU.isNull(_attacker) && _attacker.isAlive() && !_attacker.isDying()
             && _attacker.getID() != this.getID() && !_attacker.getCurrentProperties().IsImmuneToFire)
         {
-            local dmg = ::Math.rand(5, 10);
+            local dmg = ::Math.rand(10, 18);
             local fireHit = clone ::Const.Tactical.HitInfo;
             fireHit.DamageRegular = dmg * _attacker.getCurrentProperties().DamageReceivedFireMult;
             fireHit.DamageArmor = dmg;
@@ -1540,7 +1540,7 @@ MC.spectralPassDamage <- function( _actor )
 {
     local bravery = 0;
     try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
-    return ::Math.min(15, ::Math.max(0, M.floor(bravery * 0.10).tointeger()));
+    return ::Math.min(25, ::Math.max(0, M.floor(bravery * 0.18).tointeger()));
 };
 
 MC.spectralSoulImpact <- function( _actor )
@@ -1548,8 +1548,8 @@ MC.spectralSoulImpact <- function( _actor )
     local bravery = 0;
     try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
     local hooves = M.hasPerk(_actor, "Hooves");
-    local raw = M.floor(bravery * (hooves ? 0.20 : 0.15)).tointeger();
-    return ::Math.min(hooves ? 30 : 25, ::Math.max(0, raw));
+    local raw = M.floor(bravery * (hooves ? 0.30 : 0.24)).tointeger();
+    return ::Math.min(hooves ? 45 : 36, ::Math.max(0, raw));
 };
 
 MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
@@ -1692,10 +1692,9 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
     state.ChargeRound = round;
     state.WheelUntil = null;
     state.Turn.Charged = true;
-    state.Locked = true;
+    state.Locked = false;
     state.Exposed = true;
     M.spendFirstSkill(_rider);
-    _rider.getSkills().add(::new("scripts/skills/effects/pale_mounted_charge_lock_effect"));
     M.Battle.Charge = charge;
     charge.Container.setBusy(true);
     M.emit("charge.start", { Charge = charge });
@@ -1855,6 +1854,33 @@ MC.resolveSpectralCharge <- function( _charge )
     }, null);
 };
 
+// Spectral Phase Charge ignores starting engagement ZoC ("已接战") per §7.3 while sharing all other charge blocks.
+MC.getSpectralChargeBlock <- function( _actor )
+{
+    local state = M.getState(_actor);
+    if (state == null || !state.Riding || state.Rider != "spectral")
+        return "没有骑乘";
+    if (state.Family.Charge == null)
+        return state.Family.Name + "不能贯阵";
+    local cooldown = M.chargeCooldownLeft(state);
+    if (cooldown > 0)
+        return "还需 " + cooldown + " 回合";
+    if (state.Turn.Charged)
+        return "本回合已冲锋";
+    if (state.Turn.Wheeled)
+        return "本回合已用过回马";
+    if (state.Turn.Disengaged)
+        return "本回合已主动脱离接战";
+    local properties = _actor.getCurrentProperties();
+    if (properties.IsRooted)
+        return "被网住";
+    if (properties.IsStunned)
+        return "被击晕";
+    if (M.getChargeAttack(_actor) == null)
+        return "需要主手近战武器";
+    return null;
+};
+
 // Hook pale_mounted_charge to support Spectral Phase Charge mode when m.SpectralPhase == true.
 mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
 {
@@ -1865,11 +1891,17 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         this.m.SpectralPhase = true;
         this.m.ID = MC.SpectralChargeID;
         this.m.Name = "灵体贯阵";
-        this.m.Description = "人马化雾穿过敌阵，对至多 2 名途经敌人造成魂伤与士气检定，落点后将冲锋距离与阶值并入主武器攻击并追加冲魂。与「亡骑冲锋」共用冷却与移动锁。";
-        this.m.Icon = "skills/pale_nether_step.png";
-        this.m.IconDisabled = "skills/pale_nether_step_sw.png";
-        this.m.Overlay = "";
+        this.m.Description = "人马化作寒雾穿透队列直取目标，与「亡骑冲锋」共用冷却。";
+        this.m.Icon = "skills/pale_spectral_charge.png";
+        this.m.IconDisabled = "skills/pale_spectral_charge_sw.png";
+        this.m.Overlay = "pale_spectral_charge";
         this.m.Order = ::Const.SkillOrder.UtilityTargeted + 1;
+        this.m.InjuriesOnBody = null;
+        if (this.m.DamageType != null)
+        {
+            this.m.DamageType.clear();
+            this.m.DamageType.add(::Const.Damage.DamageType.None);
+        }
     };
 
     q.isHidden = @(__original) function()
@@ -1878,6 +1910,13 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
             return __original();
         local state = this.getState();
         return state == null || !state.Riding || state.Rider != "spectral" || state.Family.Charge == null;
+    };
+
+    q.isUsable = @(__original) function()
+    {
+        if (!this.m.SpectralPhase)
+            return __original();
+        return !this.isHidden() && this.skill.isUsable() && MC.getSpectralChargeBlock(this.getContainer().getActor()) == null;
     };
 
     q.getPlans = @(__original) function( _targetTile, _origin = null )
@@ -1897,35 +1936,20 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         local range = M.chargeRange(state);
         local passDmg = MC.spectralPassDamage(actor);
         local impact = MC.spectralSoulImpact(actor);
-        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "途中可任意转向 60° 一次（不降档），可穿过友军与至多 2 名不同敌人（每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤并做士气检定）" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "无物理冲撞、重量冲击或实体践踏；冲锋距离值与坐骑阶值并入主手武器攻击（被迎刺命中时清零）" });
-        ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻击命中后追加冲魂：额外造成 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲魂伤（铁蹄冲阵提升上限至 30）" });
-        ret.push({ id = 13, type = "text", icon = "ui/icons/special.png", text = "最远距离 " + range + " 格，与「亡骑冲锋」共用冷却与移动锁" });
-        local block = M.getChargeBlock(actor);
+        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "最远 " + range + " 格，途中可转向 60° 一次；可穿过友军及至多 2 名敌人，每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤并检定士气" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "无物理冲撞；距离与坐骑阶值并入主手攻击伤害（被迎刺命中则清零）" });
+        ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻命中追加 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲冲魂（铁蹄冲阵上限提至 45）" });
+        local block = MC.getSpectralChargeBlock(actor);
         if (block == null)
-            ret.push({ id = 14, type = "text", icon = "ui/icons/action_points.png", text = "就绪（使用后隔 2 回合）" });
+            ret.push({ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "冷却 2 回合" });
         else
-            ret.push({ id = 14, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能贯阵：" + block) });
+            ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能贯阵：" + block) });
         return ret;
     };
 
     q.getHitFactors = @(__original) function( _targetTile )
     {
-        if (!this.m.SpectralPhase)
-            return __original(_targetTile);
-        local ret = [], plan = _targetTile.IsOccupiedByActor ? this.getPlan(_targetTile) : null;
-        if (plan == null)
-            return ret;
-        ret.push({ icon = "ui/tooltips/positive.png", text = "主攻击附加 +" + plan.WeaponBonus + " 伤害，命中追加 " + plan.SoulImpact + " 冲魂" });
-        if (plan.PassedEnemies.len() > 0)
-            ret.push({ icon = "ui/tooltips/positive.png", text = "途经 " + plan.PassedEnemies.len() + " 名敌人，各受 " + plan.PassDamage + " 点魂伤" });
-        if (plan.Brace)
-            ret.push({ icon = "ui/tooltips/negative.png", text = "可能被迎刺，命中后主攻击距离与阶值清零" });
-        if (plan.Hazard > 0)
-            ret.push({ icon = "ui/tooltips/negative.png", text = "落点有 " + plan.Hazard + " 道矛墙" });
-        if (plan.Pincer)
-            ret.push({ icon = "ui/tooltips/positive.png", text = "夹击：武器命中 +5%" });
-        return ret;
+        return [];
     };
 
     q.onUse = @(__original) function( _user, _targetTile )
@@ -3068,12 +3092,12 @@ MC.workshopCarrionPanel <- function( _event, _screen )
 
 if ("addPage" in S)
 {
-    S.addPage("x_mount_workshop", "坐骑工坊", "reserve_workshop", @(_event, _screen) MC.workshopHubPanel(_event, _screen), "@x_reserve");
-    S.addPage("x_mount_craft", "坐骑与鞍甲制作", "reserve_workshop", @(_event, _screen) MC.workshopCraftPanel(_event, _screen), "@x_mount_workshop");
-    S.addPage("x_mount_slaughter", "宰杀活坐骑", "reserve_workshop", @(_event, _screen) MC.workshopSlaughterPanel(_event, _screen), "@x_mount_workshop");
-    S.addPage("x_mount_repair", "残骸修复", "reserve_workshop", @(_event, _screen) MC.workshopRepairPanel(_event, _screen), "@x_mount_workshop");
-    S.addPage("x_mount_bind", "营地缚骨", "reserve_workshop", @(_event, _screen) MC.workshopBindPanel(_event, _screen), "@x_mount_workshop");
-    S.addPage("x_mount_carrion", "战后收殓", "reserve_workshop", @(_event, _screen) MC.workshopCarrionPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_workshop", "坐骑工坊", "mounts_bonecraft", @(_event, _screen) MC.workshopHubPanel(_event, _screen), "@x_reserve");
+    S.addPage("x_mount_craft", "坐骑与鞍甲制作", "mounts_bonecraft", @(_event, _screen) MC.workshopCraftPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_slaughter", "宰杀活坐骑", "mounts_bonecraft", @(_event, _screen) MC.workshopSlaughterPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_repair", "残骸修复", "mounts_bonecraft", @(_event, _screen) MC.workshopRepairPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_bind", "营地缚骨", "mounts_bonecraft", @(_event, _screen) MC.workshopBindPanel(_event, _screen), "@x_mount_workshop");
+    S.addPage("x_mount_carrion", "战后收殓", "mounts_bonecraft", @(_event, _screen) MC.workshopCarrionPanel(_event, _screen), "@x_mount_workshop");
 }
 
 if ("reserveWorkshopPanel" in S)
@@ -3897,7 +3921,7 @@ MC.teachPanel <- function( _event, _screen )
         _screen.Text += "\n\n【进行中】教官 " + (inst != null ? inst.getName() : "?") + " → 受训者 " + (tr != null ? tr.getName() : "?")
             + "，预计战役第 " + (endHour / 24 + 1) + " 天 " + (endHour % 24) + " 时结业。";
         S.option(_screen, "中止传授并全额退款", function() { MC.refundTeach("你中止了本次骑术传授"); return "已中止骑术传授并退还全部费用。"; });
-        return "fort_barracks";
+        return "mounts_drill";
     }
 
     local roster = ::World.getPlayerRoster().getAll();
@@ -3907,17 +3931,17 @@ MC.teachPanel <- function( _event, _screen )
     if (instructors.len() == 0)
     {
         _screen.Text += "\n\n队中还没有已学至少 3 项骑术特技的教官。";
-        return "fort_barracks";
+        return "mounts_drill";
     }
     if (trainees.len() == 0)
     {
         _screen.Text += "\n\n队中没有符合条件的 7 级以上无骑术受训者。";
-        return "fort_barracks";
+        return "mounts_drill";
     }
     if (!this.canAffordCost(0, this.TeachMoney, [["pale_jade", this.TeachJade]]))
     {
         _screen.Text += "\n\n材料或克朗不足（需 1 枚古代魂玉 + 1000 克朗）。";
-        return "fort_barracks";
+        return "mounts_drill";
     }
 
     foreach (inst in instructors)
@@ -3931,11 +3955,11 @@ MC.teachPanel <- function( _event, _screen )
                 @() MC.startHorsemanshipTeach(instID, trID));
         }
     }
-    return "fort_barracks";
+    return "mounts_drill";
 };
 
 if ("addPage" in S)
-    S.addPage("x_mount_teach", "骑术传授", "fort_barracks", @(_event, _screen) MC.teachPanel(_event, _screen), "@castle");
+    S.addPage("x_mount_teach", "骑术传授", "mounts_drill", @(_event, _screen) MC.teachPanel(_event, _screen), "@castle");
 
 if ("castleWorldTick" in S)
 {

@@ -108,9 +108,28 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(R.mapRaisedMountID("dire_mount_wolf"), "rotten_wolf", "dire_mount_wolf maps to rotten_wolf");
 
             // 2. Single-entry: verify no separate mount-raise active skill exists on Mentor.
-            local necro = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            try { necro.getSkills().add(::new("scripts/skills/backgrounds/pale_necromancer_background")); } catch (eB) {}
-            try { necro.getSkills().add(::new("scripts/skills/actives/bgp_necro_raise_skill")); } catch (eR) {}
+            local necro = null;
+            local spawnedNecro = false;
+            foreach (u in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+            {
+                if (u != null && !::MSU.isNull(u) && u.isAlive() && ("isChief" in S && S.isChief(u)))
+                {
+                    necro = u;
+                    break;
+                }
+            }
+            if (necro == null)
+            {
+                necro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+                spawnedNecro = true;
+                try { necro.setStartValuesEx(["pale_necromancer_background"], false); } catch (eB) {}
+            }
+            T.placeAt(necro, _arena.X + 2, _arena.Y + 3);
+            M.detach(necro);
+            if (!necro.getSkills().hasSkill("actives.bgp_necro_raise"))
+            {
+                try { necro.getSkills().add(::new("scripts/skills/actives/bgp_necro_raise_skill")); } catch (eR) {}
+            }
             necro.getSkills().update();
             local raiseBtns = 0;
             foreach (sk in necro.getSkills().queryActives())
@@ -119,7 +138,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(raiseBtns, 1, "strictly 1 single-entry Raise Dead button (0 extra mount-raise buttons)");
 
             // 3. Same-hit same-tile double-death vs sequential death (dismount first, then rider dies).
-            local foeSeq = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
+            local foeSeq = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
             T.equipLoadout(foeSeq, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             local recSeq = M.newRecord("bone_warhorse", { Dur = 10 });
             M.attach(foeSeq, recSeq);
@@ -130,7 +149,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(foeSeq);
 
             // Same-hit double-death: rider mounted, both HP<=0 and Dur<=0 on same hit.
-            local foeDual = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            local foeDual = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
             T.equipLoadout(foeDual, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             local recDual = M.newRecord("warhorse", { Dur = 5 });
             M.putArmor(recDual, M.newArmorRecord("mail_barding", { Val = 50 }));
@@ -190,7 +209,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
 
             T.despawnUnit(risen);
-            T.despawnUnit(necro);
+            if (spawnedNecro)
+                T.despawnUnit(necro);
         });
         _next();
     };
@@ -205,8 +225,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 return;
             local R = M.Raise;
 
-            local caster = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
-            local otherCaster = T.spawnUnit("scripts/entity/tactical/humans/footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
+            local caster = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local otherCaster = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
             local unit = T.spawnUnit("scripts/entity/tactical/enemies/zombie_knight", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
 
             // 1. Player-raised minion wearing temp mount: isNativeCapturableMount MUST be false; fillFromEntity yields walking coffin ONLY!

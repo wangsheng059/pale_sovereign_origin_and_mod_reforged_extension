@@ -1,0 +1,1686 @@
+// Pale Sovereign Cavalry System P3: Tactical Mount Visuals, 4-Layer Occlusion,
+// Multi-Archetype Offset Anchor Table, Socket Pedestal Scaling, Warhammer 3 Hexwraith
+// Spectral Knight Visuals, and Ground Wreck Decals.
+// Strictly visual-only: zero edits to combat math, events, or AI logic.
+// Open to all campaign origins (never gated behind ::PaleSovereign.isActive()).
+local S = ::PaleSovereign;
+local M = S.Mounts;
+local mod = S.Mod;
+
+local V = {
+    Version = 4,
+
+    // 6 dedicated mount sprite slots arranged around the rider:
+    //   [arrow, status_rooted_back, background, socket]
+    //   -> [pale_mount_back, pale_mount_saddle, pale_mount_armor_back]
+    //   -> [quiver, body, ..., armor, ..., head, ..., helmet, ..., dirt]
+    //   -> [pale_mount_front, pale_mount_armor_front, pale_mount_injury]
+    //   -> [miniboss, status_hex, status_sweat, status_stunned, shield_icon, arms_icon, status_rooted, morale]
+    BackSpriteIDs = [
+        "pale_mount_back",
+        "pale_mount_saddle",
+        "pale_mount_armor_back"
+    ],
+    FrontSpriteIDs = [
+        "pale_mount_front",
+        "pale_mount_armor_front",
+        "pale_mount_injury"
+    ],
+    AllMountSpriteIDs = [
+        "pale_mount_back",
+        "pale_mount_saddle",
+        "pale_mount_armor_back",
+        "pale_mount_front",
+        "pale_mount_armor_front",
+        "pale_mount_injury"
+    ],
+    // Base sprites that must stay strictly below pale_mount_back (bottom-to-top order).
+    UnderMountSpriteIDs = [
+        "arrow",
+        "status_rooted_back",
+        "background",
+        "socket"
+    ],
+    // Pedestal layers symmetrically expanded to cradle legless mount bust bottom arcs.
+    SocketLayers = [
+        "socket",
+        "background"
+    ],
+
+    // Native rider layers shifted together into the saddle seat.
+    RiderBodyLayers = [
+        "quiver",
+        "body",
+        "old_body",
+        "body_detail",
+        "tattoo_body",
+        "scar_body",
+        "injury_body",
+        "body_injury",
+        "armor",
+        "surcoat",
+        "armor_upgrade",
+        "armor_upgrade_back",
+        "bandage_2",
+        "bandage_3",
+        "shaft",
+        "head",
+        "old_head",
+        "face",
+        "eye_rings",
+        "closed_eyes",
+        "tattoo_head",
+        "scar_head",
+        "injury",
+        "permanent_injury_1",
+        "permanent_injury_2",
+        "permanent_injury_3",
+        "permanent_injury_4",
+        "beard",
+        "hair",
+        "helmet",
+        "helmet_damage",
+        "rf_helmet_adornment",
+        "accessory",
+        "accessory_special",
+        "beard_top",
+        "armor_upgrade_front",
+        "bandage_1",
+        "body_blood",
+        "body_blood_always",
+        "head_blood",
+        "dirt",
+        "pale_reliquary",
+        "rf_cape",
+        "rf_surcoat_adornment",
+        "rf_draugr_body",
+        "rf_draugr_head",
+        "rf_vampire_blood_head",
+        "old_rf_vampire_blood_head",
+        "status_rage",
+        "body_rage",
+        "head_detail",
+        "fog",
+        "blur_1",
+        "blur_2",
+        "blur_3"
+    ],
+    ShieldLayers = [
+        "shield_icon"
+    ],
+    ArmsLayers = [
+        "arms_icon"
+    ],
+    StatusLayers = [
+        "miniboss",
+        "status_hex",
+        "status_sweat",
+        "status_stunned",
+        "morale"
+    ],
+    RootedLayers = [
+        "status_rooted",
+        "status_rooted_back"
+    ],
+
+    // Warhammer 3 Hexwraiths-inspired high-opacity spectral rendering parameters (0..255 alpha).
+    SpectralColorHex = "#aef8ff",
+    SpectralAlpha = 244,
+    SpectralFallbackAlpha = 240,
+    SpectralFallbackSaturation = 0.85,
+    SpectralHorseAlpha = 246,
+    SpectralRiderAlpha = 250,
+    NormalColorHex = "#ffffff",
+    NormalAlpha = 255,
+    NormalSaturation = 1.0,
+    SpectralHooksInstalled = false,
+
+    // Phase-1 v2 sample brushes checked by diagnostic probe (19 total: 14 mount/armor/wreck + 5 Hexwraith spectral).
+    SampleBrushes = [
+        "pale_mount_back_warhorse",
+        "pale_mount_saddle_warhorse",
+        "pale_mount_front_warhorse",
+        "pale_mount_inj_warhorse",
+        "pale_marmor_back_mail_barding",
+        "pale_marmor_front_mail_barding",
+        "pale_marmor_back_mail_barding_damaged",
+        "pale_marmor_front_mail_barding_damaged",
+        "pale_mount_wreck_horse_living",
+        "pale_mount_back_dire_mount_wolf",
+        "pale_mount_saddle_dire_mount_wolf",
+        "pale_mount_front_dire_mount_wolf",
+        "pale_mount_inj_dire_mount_wolf",
+        "pale_mount_wreck_wolf_living",
+        "pale_ghost_spectral_knight_body_01",
+        "pale_ghost_spectral_knight_head_01",
+        "pale_mount_back_spectral_warhorse",
+        "pale_mount_saddle_spectral_warhorse",
+        "pale_mount_front_spectral_warhorse"
+    ],
+
+    // Complete Phase-2 inventory for V.probeAllBrushes() (259 total brushes across 3 .brush atlases).
+    AllMountIDs = [
+        "nag", "warhorse", "knight_warhorse", "sanctum_warhorse", "unicorn",
+        "bone_nag", "bone_warhorse", "rotten_warhorse", "hellfire_destrier", "nightmare",
+        "dire_mount_wolf", "tamed_direwolf", "frenzied_direwolf", "rotten_wolf",
+        "undead_direwolf", "frenzied_hellwolf", "hellwolf_king",
+        "tamed_hyena", "frenzied_hyena", "rotten_hyena", "frenzied_rotten_hyena",
+        "war_boar", "ironmane_boar", "rotten_boar", "ironmane_rotten_boar",
+        "camel", "war_camel", "bone_camel", "bone_war_camel",
+        "spider", "venomfang_spider", "rotten_spider", "undead_spider",
+        "hellhound"
+    ],
+    AllWreckBrushes = [
+        "pale_mount_wreck_horse_living", "pale_mount_wreck_horse_undead",
+        "pale_mount_wreck_wolf_living", "pale_mount_wreck_wolf_undead",
+        "pale_mount_wreck_hyena_living", "pale_mount_wreck_hyena_undead",
+        "pale_mount_wreck_boar_living", "pale_mount_wreck_boar_undead",
+        "pale_mount_wreck_camel_living", "pale_mount_wreck_camel_undead",
+        "pale_mount_wreck_spider_living", "pale_mount_wreck_spider_undead",
+        "pale_mount_wreck_hellhound_undead"
+    ],
+    AllArmorIDs = [
+        "linen_caparison", "mail_barding", "knight_barding", "blessed_barding",
+        "bone_barding", "nether_iron_barding",
+        "leather_beast_armor", "spiked_beast_armor", "bone_plate_beast_armor",
+        "crude_boar_armor", "ironmane_boar_armor",
+        "carpet_saddle", "scale_camel_barding",
+        "spider_carapace"
+    ],
+    CrossFamilyBeastArmors = [
+        "leather_beast_armor",
+        "spiked_beast_armor",
+        "bone_plate_beast_armor"
+    ],
+    CrossFamilyBeastTargets = [
+        "wolf",
+        "hyena",
+        "hellhound"
+    ],
+
+    // Universal 7 families x 6 rider archetypes (42 profiles) anchor table (+X right, +Y up).
+    // When horizontally flipped (enemy facing left), all X deltas are automatically negated.
+    // SocketScale / SocketOffset symmetrically expand bust_base_* to cradle legless mount bottom ellipses.
+    Profiles = {
+        horse = {
+            human = {
+                Rider = [-2, 22], Shield = [-1, 18], Arms = [-1, 20], Status = [-1, 22],
+                Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 28.0, StatusLiftY = 38.0, MountScaleGain = 0.40, MountScaleMax = 1.12
+            },
+            undead_scaled = {
+                Rider = [-2, 22], Shield = [-1, 18], Arms = [-1, 20], Status = [-1, 22],
+                Rooted = [0, 5], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 28.0, StatusLiftY = 38.0, MountScaleGain = 0.40, MountScaleMax = 1.12
+            },
+            lich = {
+                Rider = [-2, 27], Shield = [-1, 22], Arms = [-1, 24], Status = [-1, 28],
+                Rooted = [0, 5], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.03,
+                SocketScale = 1.18, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.14
+            },
+            goblin = {
+                Rider = [-2, 24], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 22],
+                Rooted = [0, 4], RootedScale = 0.68, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.30, MountScaleMax = 1.08
+            },
+            orc = {
+                Rider = [-3, 28], Shield = [-1, 22], Arms = [-2, 24], Status = [-1, 28],
+                Rooted = [0, 7], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.08,
+                SocketScale = 1.24, SocketOffset = [0, 5],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.25, MountScaleMax = 1.18
+            },
+            ghost = {
+                Rider = [-3, 21], Shield = [-2, 18], Arms = [-2, 20], Status = [-1, 22],
+                Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.30, MountScaleMax = 1.08
+            }
+        },
+        wolf = {
+            human = {
+                Rider = [-2, 17], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 17],
+                Rooted = [0, 1], RootedScale = 0.66, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.08
+            },
+            undead_scaled = {
+                Rider = [-2, 17], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 17],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.08
+            },
+            lich = {
+                Rider = [-2, 22], Shield = [-1, 17], Arms = [-1, 19], Status = [-1, 22],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.02,
+                SocketScale = 1.15, SocketOffset = [0, 4],
+                ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.30, MountScaleMax = 1.08
+            },
+            goblin = {
+                Rider = [-2, 16], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 16],
+                Rooted = [0, 0], RootedScale = 0.62, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.12, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.04
+            },
+            orc = {
+                Rider = [-3, 22], Shield = [-1, 17], Arms = [-2, 19], Status = [-1, 22],
+                Rooted = [0, 4], RootedScale = 0.74, Mount = [0, -1], MountScale = 1.06,
+                SocketScale = 1.20, SocketOffset = [0, 5],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.14
+            },
+            ghost = {
+                Rider = [-2, 17], Shield = [-1, 13], Arms = [-1, 15], Status = [-1, 17],
+                Rooted = [0, 1], RootedScale = 0.66, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.06
+            }
+        },
+        hyena = {
+            human = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.08
+            },
+            undead_scaled = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.08
+            },
+            lich = {
+                Rider = [-2, 25], Shield = [-1, 20], Arms = [-1, 22], Status = [-1, 25],
+                Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.30, MountScaleMax = 1.10
+            },
+            goblin = {
+                Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 18],
+                Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.12, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.04
+            },
+            orc = {
+                Rider = [-3, 25], Shield = [-1, 20], Arms = [-2, 22], Status = [-1, 25],
+                Rooted = [0, 5], RootedScale = 0.76, Mount = [0, -1], MountScale = 1.06,
+                SocketScale = 1.22, SocketOffset = [0, 5],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.14
+            },
+            ghost = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.06
+            }
+        },
+        boar = {
+            human = {
+                Rider = [-2, 21], Shield = [-1, 17], Arms = [-1, 19], Status = [-1, 21],
+                Rooted = [0, 3], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 26.0, StatusLiftY = 36.0, MountScaleGain = 0.35, MountScaleMax = 1.10
+            },
+            undead_scaled = {
+                Rider = [-2, 21], Shield = [-1, 17], Arms = [-1, 19], Status = [-1, 21],
+                Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 26.0, StatusLiftY = 36.0, MountScaleGain = 0.35, MountScaleMax = 1.10
+            },
+            lich = {
+                Rider = [-2, 26], Shield = [-1, 21], Arms = [-1, 23], Status = [-1, 26],
+                Rooted = [0, 4], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.03,
+                SocketScale = 1.18, SocketOffset = [0, 4],
+                ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.30, MountScaleMax = 1.12
+            },
+            goblin = {
+                Rider = [-2, 21], Shield = [-1, 17], Arms = [-1, 19], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.66, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.06
+            },
+            orc = {
+                Rider = [-3, 27], Shield = [-1, 21], Arms = [-2, 23], Status = [-1, 27],
+                Rooted = [0, 6], RootedScale = 0.78, Mount = [0, -1], MountScale = 1.08,
+                SocketScale = 1.24, SocketOffset = [0, 5],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.25, MountScaleMax = 1.16
+            },
+            ghost = {
+                Rider = [-3, 20], Shield = [-2, 17], Arms = [-2, 19], Status = [-1, 21],
+                Rooted = [0, 3], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.08
+            }
+        },
+        camel = {
+            human = {
+                Rider = [-2, 23], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 23],
+                Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 28.0, StatusLiftY = 38.0, MountScaleGain = 0.38, MountScaleMax = 1.12
+            },
+            undead_scaled = {
+                Rider = [-2, 23], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 23],
+                Rooted = [0, 5], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 28.0, StatusLiftY = 38.0, MountScaleGain = 0.38, MountScaleMax = 1.12
+            },
+            lich = {
+                Rider = [-2, 28], Shield = [-1, 23], Arms = [-1, 25], Status = [-1, 29],
+                Rooted = [0, 5], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.03,
+                SocketScale = 1.18, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.32, MountScaleMax = 1.14
+            },
+            goblin = {
+                Rider = [-2, 24], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 23],
+                Rooted = [0, 3], RootedScale = 0.68, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.28, MountScaleMax = 1.08
+            },
+            orc = {
+                Rider = [-3, 29], Shield = [-1, 23], Arms = [-2, 25], Status = [-1, 29],
+                Rooted = [0, 7], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.08,
+                SocketScale = 1.24, SocketOffset = [0, 5],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.25, MountScaleMax = 1.18
+            },
+            ghost = {
+                Rider = [-3, 22], Shield = [-2, 18], Arms = [-2, 20], Status = [-1, 23],
+                Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.28, MountScaleMax = 1.08
+            }
+        },
+        spider = {
+            human = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.15, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.34, MountScaleMax = 1.08
+            },
+            undead_scaled = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.15, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.34, MountScaleMax = 1.08
+            },
+            lich = {
+                Rider = [-2, 25], Shield = [-1, 20], Arms = [-1, 22], Status = [-1, 25],
+                Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02,
+                SocketScale = 1.17, SocketOffset = [0, 4],
+                ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.30, MountScaleMax = 1.10
+            },
+            goblin = {
+                Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 18],
+                Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.13, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.04
+            },
+            orc = {
+                Rider = [-3, 25], Shield = [-1, 20], Arms = [-2, 22], Status = [-1, 25],
+                Rooted = [0, 5], RootedScale = 0.76, Mount = [0, -1], MountScale = 1.06,
+                SocketScale = 1.22, SocketOffset = [0, 5],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.14
+            },
+            ghost = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.15, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.06
+            }
+        },
+        hellhound = {
+            human = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.08
+            },
+            undead_scaled = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.35, MountScaleMax = 1.08
+            },
+            lich = {
+                Rider = [-2, 25], Shield = [-1, 20], Arms = [-1, 22], Status = [-1, 25],
+                Rooted = [0, 3], RootedScale = 0.70, Mount = [0, 0], MountScale = 1.02,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 22.0, StatusLiftY = 32.0, MountScaleGain = 0.30, MountScaleMax = 1.10
+            },
+            goblin = {
+                Rider = [-2, 19], Shield = [-1, 15], Arms = [-1, 17], Status = [-1, 18],
+                Rooted = [0, 1], RootedScale = 0.64, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.12, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.04
+            },
+            orc = {
+                Rider = [-3, 25], Shield = [-1, 20], Arms = [-2, 22], Status = [-1, 25],
+                Rooted = [0, 5], RootedScale = 0.76, Mount = [0, -1], MountScale = 1.06,
+                SocketScale = 1.22, SocketOffset = [0, 5],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.14
+            },
+            ghost = {
+                Rider = [-2, 20], Shield = [-1, 16], Arms = [-1, 18], Status = [-1, 20],
+                Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.06
+            }
+        }
+    }
+};
+M.Visuals <- V;
+
+// ───────────────────────── Safe Utilities ─────────────────────────
+local unwrapActor = function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return null;
+    return _actor instanceof ::WeakTableRef ? _actor.get() : _actor;
+};
+
+V.getVis <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return null;
+    try { return _actor.m.PaleMountVis; }
+    catch (e) { return null; }
+};
+
+V.ensureVis <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return null;
+    local vis = this.getVis(_actor);
+    if (vis != null)
+        return vis;
+    vis = {
+        Active = false,
+        BackReady = false,
+        SavedAlwaysOffset = false,
+        SavedOffsets = {},
+        SavedScales = {},
+        SavedShakeLayers = null,
+        ShieldDelta = null,
+        ArmsDelta = null,
+        AppliedFlip = false,
+        AppliedMount = "",
+        AppliedArmor = "",
+        AppliedArmorDamaged = false,
+        AppliedInjured = false,
+        AppliedSpectral = false,
+        AppliedSpectralHorse = false,
+        AppliedArchetype = "human",
+        AppliedBodyScale = 1.0
+    };
+    try { _actor.m.PaleMountVis = vis; }
+    catch (e) { return null; }
+    return vis;
+};
+
+// Always check brush equality before calling setBrush to avoid atlas reload hitches.
+V.setBrushIfChanged <- function( _sprite, _brush )
+{
+    if (_sprite == null || typeof _brush != "string" || _brush == "")
+        return false;
+    if (_sprite.HasBrush && _sprite.getBrush().Name == _brush)
+        return false;
+    _sprite.setBrush(_brush);
+    return true;
+};
+
+V.hasSpectralWarhorseArt <- function()
+{
+    return ::doesBrushExist("pale_mount_back_spectral_warhorse") && ::doesBrushExist("pale_mount_front_spectral_warhorse");
+};
+
+V.hasMountArt <- function( _mountID )
+{
+    if (typeof _mountID != "string" || _mountID == "")
+        return false;
+    return ::doesBrushExist("pale_mount_back_" + _mountID) && ::doesBrushExist("pale_mount_front_" + _mountID);
+};
+
+V.resolveArmorBrushes <- function( _armorID, _damaged, _familyID = "" )
+{
+    local out = { Back = null, Front = null };
+    if (typeof _armorID != "string" || _armorID == "")
+        return out;
+    local fam = (typeof _familyID == "string" && _familyID != "") ? ("_" + _familyID) : "";
+    local pick = function( _side )
+    {
+        local cands = [];
+        if (fam != "")
+        {
+            if (_damaged)
+                cands.push("pale_marmor_" + _side + "_" + _armorID + fam + "_damaged");
+            cands.push("pale_marmor_" + _side + "_" + _armorID + fam);
+        }
+        if (_damaged)
+            cands.push("pale_marmor_" + _side + "_" + _armorID + "_damaged");
+        cands.push("pale_marmor_" + _side + "_" + _armorID);
+        foreach (bn in cands)
+        {
+            if (::doesBrushExist(bn))
+                return bn;
+        }
+        return null;
+    };
+    out.Back = pick("back");
+    out.Front = pick("front");
+    return out;
+};
+
+// ───────────────────────── Dynamic Hexwraith Spectral Knight Registration ─────────────────────────
+// Hooks combat.nut ghost look tables at runtime without modifying combat.nut.
+V.installSpectralKnightHooks <- function()
+{
+    if (this.SpectralHooksInstalled)
+        return;
+    this.SpectralHooksInstalled = true;
+
+    if ("GhostVariantUnits" in S && S.GhostVariantUnits != null)
+        S.GhostVariantUnits.spectral_knight <- true;
+    if ("GhostBranchTints" in S && S.GhostBranchTints != null)
+        S.GhostBranchTints.spectral_knight <- "#7ef2ff";
+
+    if ("resolveGhostVariantBrushes" in S && typeof S.resolveGhostVariantBrushes == "function")
+    {
+        local origResolve = S.resolveGhostVariantBrushes;
+        S.resolveGhostVariantBrushes = function( _flags, _branchKey )
+        {
+            local res = origResolve.call(this, _flags, _branchKey);
+            if (_branchKey == "spectral_knight" && (res == null || !res.Bespoke))
+            {
+                if (::doesBrushExist("pale_ghost_spectral_knight_body_01") && ::doesBrushExist("pale_ghost_spectral_knight_head_01"))
+                    return {
+                        Body = "pale_ghost_spectral_knight_body_01",
+                        Head = "pale_ghost_spectral_knight_head_01",
+                        Bespoke = true
+                    };
+            }
+            return res;
+        };
+    }
+
+    if ("applyUndeadLook" in S && typeof S.applyUndeadLook == "function")
+    {
+        local origApply = S.applyUndeadLook;
+        S.applyUndeadLook = function( _bro )
+        {
+            origApply.call(this, _bro);
+            if (_bro == null || ::MSU.isNull(_bro))
+                return;
+            local bg = null;
+            try { bg = this.getUndeadBackground(_bro); } catch (e) { bg = null; }
+            if (bg == null)
+                return;
+            local isSpecKnight = false;
+            try { isSpecKnight = bg.m.PaleGhost && bg.m.PaleBranch == "spectral_knight"; } catch (e) { isSpecKnight = false; }
+            if (!isSpecKnight)
+                return;
+            local white = ::createColor("#ffffff");
+            local changed = false;
+            foreach (layer in ["body", "head"])
+            {
+                if (!_bro.hasSprite(layer))
+                    continue;
+                local sp = _bro.getSprite(layer);
+                if (sp.Alpha != V.SpectralRiderAlpha)
+                {
+                    sp.Alpha = V.SpectralRiderAlpha;
+                    changed = true;
+                }
+                sp.Color = white;
+            }
+            if (changed)
+            {
+                try { _bro.setDirty(true); } catch (e) {}
+            }
+        };
+    }
+};
+V.installSpectralKnightHooks();
+
+// ───────────────────────── Archetype & Anchor Math ─────────────────────────
+V.getBodyScale <- function( _actor )
+{
+    try
+    {
+        if (_actor.hasSprite("body"))
+        {
+            local s = _actor.getSprite("body").Scale;
+            if (typeof s == "float" || typeof s == "integer")
+                return s.tofloat();
+        }
+    }
+    catch (e) {}
+    return 1.0;
+};
+
+V.getRiderArchetype <- function( _actor )
+{
+    local flags = null;
+    try { flags = _actor.getFlags(); } catch (e) { flags = null; }
+    if (flags != null)
+    {
+        if (flags.has("PaleLichArt"))
+            return "lich";
+        if (flags.has("goblin"))
+            return "goblin";
+        if (flags.has("orc"))
+            return "orc";
+    }
+    if (M.isGhostRider(_actor))
+        return "ghost";
+    local bodyBrush = "";
+    try
+    {
+        if (_actor.hasSprite("body") && _actor.getSprite("body").HasBrush)
+            bodyBrush = _actor.getSprite("body").getBrush().Name;
+    }
+    catch (e) { bodyBrush = ""; }
+    if (bodyBrush == "pale_lich_body")
+        return "lich";
+    if (bodyBrush.find("bust_goblin") == 0)
+        return "goblin";
+    if (bodyBrush.find("bust_orc") == 0)
+        return "orc";
+    if (bodyBrush.find("pale_ghost") == 0 || bodyBrush.find("bust_ghost") == 0 || bodyBrush.find("bust_rf_banshee") == 0)
+        return "ghost";
+    local scale = this.getBodyScale(_actor);
+    if (scale > 1.03)
+        return "undead_scaled";
+    return "human";
+};
+
+V.computeLayout <- function( _actor, _familyID, _flip )
+{
+    local arch = this.getRiderArchetype(_actor);
+    local scale = this.getBodyScale(_actor);
+    local famTable = _familyID in this.Profiles ? this.Profiles[_familyID] : this.Profiles.horse;
+    local p = arch in famTable ? famTable[arch] : famTable.human;
+
+    local extraScale = scale > 1.0 ? (scale - 1.0) : 0.0;
+    local liftY = ::Math.round(extraScale * p.ScaleLiftY).tointeger();
+    local statusLiftY = ::Math.round(extraScale * p.StatusLiftY).tointeger();
+    local mountScale = p.MountScale + extraScale * p.MountScaleGain;
+    if (mountScale > p.MountScaleMax)
+        mountScale = p.MountScaleMax;
+
+    local socketScale = p.SocketScale * (mountScale / p.MountScale);
+    if (socketScale > 1.32)
+        socketScale = 1.32;
+
+    local sign = _flip ? -1 : 1;
+    return {
+        Archetype = arch,
+        BodyScale = scale,
+        MountScale = mountScale,
+        SocketScale = socketScale,
+        Socket = { X = p.SocketOffset[0] * sign, Y = p.SocketOffset[1] },
+        Rider = { X = p.Rider[0] * sign, Y = p.Rider[1] + liftY },
+        Shield = { X = p.Shield[0] * sign, Y = p.Shield[1] + liftY },
+        Arms = { X = p.Arms[0] * sign, Y = p.Arms[1] + liftY },
+        Status = { X = p.Status[0] * sign, Y = p.Status[1] + statusLiftY },
+        Rooted = { X = p.Rooted[0] * sign, Y = p.Rooted[1] },
+        RootedScale = p.RootedScale,
+        Mount = { X = p.Mount[0] * sign, Y = p.Mount[1] }
+    };
+};
+
+// ───────────────────────── 4-Layer Sprite Stack Management ─────────────────────────
+V.ensureFrontSprites <- function( _actor )
+{
+    if (_actor == null)
+        return;
+    foreach (id in this.FrontSpriteIDs)
+    {
+        if (!_actor.hasSprite(id))
+        {
+            try
+            {
+                local spr = _actor.addSprite(id);
+                if (spr != null)
+                    spr.Visible = false;
+            }
+            catch (e) {}
+        }
+    }
+};
+
+V.snapshotSprite <- function( _actor, _id )
+{
+    if (!_actor.hasSprite(_id))
+        return null;
+    local spr = _actor.getSprite(_id);
+    local snap = {
+        ID = _id,
+        Brush = "",
+        Visible = false,
+        Color = null,
+        Saturation = 1.0,
+        Scale = 1.0,
+        Alpha = 255,
+        Rotation = 0.0,
+        Flip = false,
+        Offset = null
+    };
+    try { if (spr.HasBrush) snap.Brush = spr.getBrush().Name; } catch (e) {}
+    try { snap.Visible = spr.Visible; } catch (e) {}
+    try { snap.Color = spr.Color; } catch (e) {}
+    try { snap.Saturation = spr.Saturation; } catch (e) {}
+    try { snap.Scale = spr.Scale; } catch (e) {}
+    try { snap.Alpha = spr.Alpha; } catch (e) {}
+    try { snap.Rotation = spr.Rotation; } catch (e) {}
+    try { snap.Flip = spr.isFlippedHorizontally(); } catch (e) {}
+    try
+    {
+        local off = _actor.getSpriteOffset(_id);
+        if (off != null)
+            snap.Offset = { X = off.X, Y = off.Y };
+    }
+    catch (e) {}
+    return snap;
+};
+
+V.restoreSpriteSnap <- function( _actor, _spr, _snap )
+{
+    if (_spr == null || _snap == null)
+        return;
+    try
+    {
+        if (_snap.Brush != "")
+            _spr.setBrush(_snap.Brush);
+    }
+    catch (e) {}
+    try { _spr.Visible = _snap.Visible; } catch (e) {}
+    try { if (_snap.Color != null) _spr.Color = _snap.Color; } catch (e) {}
+    try { _spr.Saturation = _snap.Saturation; } catch (e) {}
+    try { _spr.Scale = _snap.Scale; } catch (e) {}
+    try { _spr.Alpha = _snap.Alpha; } catch (e) {}
+    try { _spr.Rotation = _snap.Rotation; } catch (e) {}
+    try { _spr.setHorizontalFlipping(_snap.Flip); } catch (e) {}
+    try
+    {
+        if (_snap.Offset != null)
+            _actor.setSpriteOffset(_snap.ID, ::createVec(_snap.Offset.X, _snap.Offset.Y));
+    }
+    catch (e) {}
+    if (_snap.ID == "arrow")
+    {
+        try { _actor.setSpriteColorization("arrow", false); } catch (e) {}
+    }
+};
+
+// Inserts back mount sprites strictly above socket/background/status_rooted_back/arrow
+// and strictly below quiver/body/armor, using native insertSprite + bottom-layer hoist.
+V.ensureBackSprites <- function( _actor )
+{
+    if (_actor == null || _actor.hasSprite("pale_mount_back"))
+        return;
+
+    local savedUnder = [];
+    foreach (uid in this.UnderMountSpriteIDs)
+    {
+        local snap = this.snapshotSprite(_actor, uid);
+        if (snap != null)
+            savedUnder.push(snap);
+    }
+
+    // Insert back layers in reverse draw order so stack becomes: back, saddle, armor_back.
+    for (local i = this.BackSpriteIDs.len() - 1; i >= 0; --i)
+    {
+        local mid = this.BackSpriteIDs[i];
+        if (_actor.hasSprite(mid))
+            continue;
+        try
+        {
+            local spr = _actor.insertSprite(mid);
+            if (spr != null)
+                spr.Visible = false;
+        }
+        catch (e)
+        {
+            try
+            {
+                local fb = _actor.addSprite(mid);
+                if (fb != null)
+                    fb.Visible = false;
+            }
+            catch (e2) {}
+        }
+    }
+
+    // Re-hoist under-mount sprites (socket -> background -> status_rooted_back -> arrow) back to bottom indices.
+    for (local j = savedUnder.len() - 1; j >= 0; --j)
+    {
+        local snap = savedUnder[j];
+        try
+        {
+            _actor.removeSprite(snap.ID);
+            local re = _actor.insertSprite(snap.ID);
+            this.restoreSpriteSnap(_actor, re, snap);
+        }
+        catch (e) {}
+    }
+};
+
+V.ensureMountSprites <- function( _actor )
+{
+    this.ensureBackSprites(_actor);
+    this.ensureFrontSprites(_actor);
+};
+
+// Returns RaiseShieldOffset when actor is in steady raised-shield state (not mid-animation), else {X=0, Y=0}.
+V.getSteadyRaisedShieldOffset <- function( _actor )
+{
+    local out = { X = 0, Y = 0 };
+    try
+    {
+        local items = _actor.getItems();
+        if (items != null)
+        {
+            local app = items.getAppearance();
+            if (app != null && app.RaiseShield && !(_actor.m.IsRaisingShield || _actor.m.IsLoweringShield))
+            {
+                out.X = ::Const.Items.Default.RaiseShieldOffset.X;
+                out.Y = ::Const.Items.Default.RaiseShieldOffset.Y;
+            }
+        }
+    }
+    catch (e) {}
+    return out;
+};
+
+// ───────────────────────── Offset & Scale Snapshot / Exact Restoration ─────────────────────────
+V.snapshotBaselines <- function( _actor, _vis )
+{
+    _vis.SavedOffsets = {};
+    _vis.SavedScales = {};
+    // Note: vanilla actors default to AlwaysApplySpriteOffset = false; goblin_wolfrider is excluded from PaleMount.
+    _vis.SavedAlwaysOffset = false;
+
+    local steadyShield = this.getSteadyRaisedShieldOffset(_actor);
+    local groups = [this.RiderBodyLayers, this.ShieldLayers, this.ArmsLayers, this.StatusLayers, this.RootedLayers, this.SocketLayers];
+    foreach (group in groups)
+    {
+        foreach (id in group)
+        {
+            if (!_actor.hasSprite(id) || id in _vis.SavedOffsets)
+                continue;
+            try
+            {
+                local off = _actor.getSpriteOffset(id);
+                local bx = off != null ? off.X : 0;
+                local by = off != null ? off.Y : 0;
+                // Strip steady raised-shield offset when snapshotting so applyMounted never double-lifts shield_icon.
+                if (id == "shield_icon" && (steadyShield.X != 0 || steadyShield.Y != 0))
+                {
+                    bx -= steadyShield.X;
+                    by -= steadyShield.Y;
+                }
+                _vis.SavedOffsets[id] <- { X = bx, Y = by };
+            }
+            catch (e)
+            {
+                _vis.SavedOffsets[id] <- { X = 0, Y = 0 };
+            }
+        }
+    }
+
+    foreach (rid in this.RootedLayers)
+    {
+        if (!_actor.hasSprite(rid))
+            continue;
+        try { _vis.SavedScales[rid] <- _actor.getSprite(rid).Scale; }
+        catch (e) { _vis.SavedScales[rid] <- 0.55; }
+    }
+    foreach (sid in this.SocketLayers)
+    {
+        if (!_actor.hasSprite(sid))
+            continue;
+        try { _vis.SavedScales[sid] <- _actor.getSprite(sid).Scale; }
+        catch (e) { _vis.SavedScales[sid] <- 1.0; }
+    }
+
+    try
+    {
+        if (_vis.SavedShakeLayers == null)
+            _vis.SavedShakeLayers = _actor.m.ShakeLayers;
+    }
+    catch (e) {}
+};
+
+V.applyOffsetGroup <- function( _actor, _vis, _layerIDs, _delta )
+{
+    foreach (id in _layerIDs)
+    {
+        if (!_actor.hasSprite(id))
+            continue;
+        if (!(id in _vis.SavedOffsets))
+        {
+            try
+            {
+                local cur = _actor.getSpriteOffset(id);
+                _vis.SavedOffsets[id] <- cur != null ? { X = cur.X, Y = cur.Y } : { X = 0, Y = 0 };
+            }
+            catch (e)
+            {
+                _vis.SavedOffsets[id] <- { X = 0, Y = 0 };
+            }
+        }
+        local orig = _vis.SavedOffsets[id];
+        try { _actor.setSpriteOffset(id, ::createVec(orig.X + _delta.X, orig.Y + _delta.Y)); }
+        catch (e) {}
+    }
+};
+
+V.applyMountTint <- function( _sprite, _isSpectral, _useSpectralHorse )
+{
+    if (_sprite == null)
+        return;
+    if (_useSpectralHorse)
+    {
+        // Bespoke Hexwraith spectral warhorse carries its own high-opacity cyan-steel art.
+        _sprite.Color = ::createColor(this.NormalColorHex);
+        _sprite.Alpha = this.SpectralHorseAlpha;
+        _sprite.Saturation = this.NormalSaturation;
+    }
+    else if (_isSpectral)
+    {
+        // Non-horse spectral mounts use bright high-opacity ice-cyan tint (clearly legible on dark grass).
+        _sprite.Color = ::createColor(this.SpectralColorHex);
+        _sprite.Alpha = this.SpectralFallbackAlpha;
+        _sprite.Saturation = this.SpectralFallbackSaturation;
+    }
+    else
+    {
+        _sprite.Color = ::createColor(this.NormalColorHex);
+        _sprite.Alpha = this.NormalAlpha;
+        _sprite.Saturation = this.NormalSaturation;
+    }
+};
+
+// ───────────────────────── Core Apply / Sync / Restore ─────────────────────────
+V.applyMounted <- function( _actor, _state, _setDirty = true )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null || _state == null || !_state.Riding || _state.Record == null)
+    {
+        if (_actor != null)
+            this.restoreUnmounted(_actor, _setDirty);
+        return false;
+    }
+
+    local mountID = _state.Record.Mount;
+    local isSpectral = (_state.Rider == "spectral") || M.isGhostRider(_actor);
+    local useSpectralHorse = isSpectral && _state.Family.ID == "horse" && this.hasSpectralWarhorseArt();
+
+    // Graceful progressive degradation: only activate mount sprites & offsets when brushes exist.
+    if (!useSpectralHorse && !this.hasMountArt(mountID))
+    {
+        this.restoreUnmounted(_actor, _setDirty);
+        return false;
+    }
+
+    local vis = this.ensureVis(_actor);
+    if (vis == null)
+        return false;
+
+    this.ensureMountSprites(_actor);
+    if (!vis.Active)
+        this.snapshotBaselines(_actor, vis);
+
+    local flip = true;
+    try { flip = !_actor.isAlliedWithPlayer(); } catch (e) { flip = false; }
+
+    local layout = this.computeLayout(_actor, _state.Family.ID, flip);
+    local rec = _state.Record;
+    local injured = rec.DurMax > 0 && (rec.Dur * 2 <= rec.DurMax);
+    local armorID = typeof rec.Armor == "string" ? rec.Armor : "";
+    local armorDef = M.getArmorDef(_state);
+    // Armor uses intact sprite when > 50%, damaged sprite when <= 50% (including 0 per design spec §11.1).
+    local armorDamaged = armorDef != null && (rec.ArmorVal * 2 <= armorDef.Armor);
+    // Hide physical iron barding on bespoke Hexwraith spectral warhorse so its spiked spectral barding shines cleanly.
+    local armorBrushes = useSpectralHorse ? { Back = null, Front = null } : this.resolveArmorBrushes(armorID, armorDamaged, _state.Family.ID);
+
+    local backBrush = useSpectralHorse ? "pale_mount_back_spectral_warhorse" : ("pale_mount_back_" + mountID);
+    local saddleBrush = useSpectralHorse ? "pale_mount_saddle_spectral_warhorse" : ("pale_mount_saddle_" + mountID);
+    local frontBrush = useSpectralHorse ? "pale_mount_front_spectral_warhorse" : ("pale_mount_front_" + mountID);
+    local injBrush = useSpectralHorse ? "pale_mount_inj_spectral_warhorse" : ("pale_mount_inj_" + mountID);
+
+    local mountSlots = [
+        { ID = "pale_mount_back", Brush = backBrush, Show = true },
+        { ID = "pale_mount_saddle", Brush = saddleBrush, Show = ::doesBrushExist(saddleBrush) },
+        { ID = "pale_mount_armor_back", Brush = armorBrushes.Back, Show = armorBrushes.Back != null },
+        { ID = "pale_mount_front", Brush = frontBrush, Show = true },
+        { ID = "pale_mount_armor_front", Brush = armorBrushes.Front, Show = armorBrushes.Front != null },
+        { ID = "pale_mount_injury", Brush = injBrush, Show = injured && ::doesBrushExist(injBrush) }
+    ];
+
+    local mountVec = ::createVec(layout.Mount.X, layout.Mount.Y);
+    foreach (slot in mountSlots)
+    {
+        if (!_actor.hasSprite(slot.ID))
+            continue;
+        local spr = _actor.getSprite(slot.ID);
+        if (slot.Show && slot.Brush != null)
+        {
+            this.setBrushIfChanged(spr, slot.Brush);
+            spr.setHorizontalFlipping(flip);
+            spr.Scale = layout.MountScale;
+            this.applyMountTint(spr, isSpectral, useSpectralHorse);
+            spr.Visible = true;
+            try { _actor.setSpriteOffset(slot.ID, mountVec); } catch (e) {}
+        }
+        else
+        {
+            spr.Visible = false;
+        }
+    }
+
+    // Ensure Hexwraith Spectral Knight rider body/head retain crisp high opacity (250) even on loaded saves.
+    if (isSpectral)
+    {
+        local isSpecKnight = false;
+        try
+        {
+            local bg = S.getUndeadBackground(_actor);
+            isSpecKnight = bg != null && bg.m.PaleGhost && bg.m.PaleBranch == "spectral_knight";
+        }
+        catch (e) { isSpecKnight = false; }
+        if (isSpecKnight)
+        {
+            local white = ::createColor(this.NormalColorHex);
+            foreach (rl in ["body", "head"])
+            {
+                if (_actor.hasSprite(rl))
+                {
+                    local rsp = _actor.getSprite(rl);
+                    rsp.Alpha = this.SpectralRiderAlpha;
+                    rsp.Color = white;
+                }
+            }
+        }
+    }
+
+    // Symmetrically expand circular socket pedestal to cradle the legless mount convex bottom arc.
+    this.applyOffsetGroup(_actor, vis, this.SocketLayers, layout.Socket);
+    foreach (sid in this.SocketLayers)
+    {
+        if (!_actor.hasSprite(sid))
+            continue;
+        if (!(sid in vis.SavedScales))
+        {
+            try { vis.SavedScales[sid] <- _actor.getSprite(sid).Scale; }
+            catch (e) { vis.SavedScales[sid] <- 1.0; }
+        }
+        try { _actor.getSprite(sid).Scale = vis.SavedScales[sid] * layout.SocketScale; } catch (e) {}
+    }
+
+    try { _actor.setAlwaysApplySpriteOffset(true); } catch (e) {}
+
+    local shieldExtra = this.getSteadyRaisedShieldOffset(_actor);
+
+    this.applyOffsetGroup(_actor, vis, this.RiderBodyLayers, layout.Rider);
+    this.applyOffsetGroup(_actor, vis, this.ShieldLayers, { X = layout.Shield.X + shieldExtra.X, Y = layout.Shield.Y + shieldExtra.Y });
+    this.applyOffsetGroup(_actor, vis, this.ArmsLayers, layout.Arms);
+    this.applyOffsetGroup(_actor, vis, this.StatusLayers, layout.Status);
+    this.applyOffsetGroup(_actor, vis, this.RootedLayers, layout.Rooted);
+
+    foreach (rid in this.RootedLayers)
+    {
+        if (!_actor.hasSprite(rid))
+            continue;
+        try { _actor.getSprite(rid).Scale = layout.RootedScale; } catch (e) {}
+    }
+
+    // Add mount group to ShakeLayers so hit-shake moves rider & mount cohesively.
+    try
+    {
+        if (vis.SavedShakeLayers != null && typeof vis.SavedShakeLayers == "array")
+        {
+            local combined = clone vis.SavedShakeLayers;
+            combined.push(clone this.AllMountSpriteIDs);
+            _actor.m.ShakeLayers = combined;
+        }
+    }
+    catch (e) {}
+
+    vis.Active = true;
+    vis.ShieldDelta = layout.Shield;
+    vis.ArmsDelta = layout.Arms;
+    vis.AppliedFlip = flip;
+    vis.AppliedMount = mountID;
+    vis.AppliedArmor = armorID;
+    vis.AppliedArmorDamaged = armorDamaged;
+    vis.AppliedInjured = injured;
+    vis.AppliedSpectral = isSpectral;
+    vis.AppliedSpectralHorse = useSpectralHorse;
+    vis.AppliedArchetype = layout.Archetype;
+    vis.AppliedBodyScale = layout.BodyScale;
+
+    if (_setDirty)
+    {
+        try { _actor.setDirty(true); } catch (e) {}
+    }
+    return true;
+};
+
+V.restoreUnmounted <- function( _actor, _setDirty = true )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return false;
+
+    foreach (id in this.AllMountSpriteIDs)
+    {
+        if (_actor.hasSprite(id))
+        {
+            try { _actor.getSprite(id).Visible = false; } catch (e) {}
+        }
+    }
+
+    local vis = this.getVis(_actor);
+    if (vis == null || !vis.Active)
+        return false;
+
+    local steadyShield = this.getSteadyRaisedShieldOffset(_actor);
+    foreach (id, orig in vis.SavedOffsets)
+    {
+        if (_actor.hasSprite(id))
+        {
+            local rx = orig.X;
+            local ry = orig.Y;
+            if (id == "shield_icon" && (steadyShield.X != 0 || steadyShield.Y != 0))
+            {
+                rx += steadyShield.X;
+                ry += steadyShield.Y;
+            }
+            try { _actor.setSpriteOffset(id, ::createVec(rx, ry)); } catch (e) {}
+        }
+    }
+    foreach (sid, origScale in vis.SavedScales)
+    {
+        if (_actor.hasSprite(sid))
+        {
+            try { _actor.getSprite(sid).Scale = origScale; } catch (e) {}
+        }
+    }
+    try { _actor.setAlwaysApplySpriteOffset(vis.SavedAlwaysOffset); } catch (e) {}
+    try
+    {
+        if (vis.SavedShakeLayers != null)
+            _actor.m.ShakeLayers = vis.SavedShakeLayers;
+    }
+    catch (e) {}
+
+    vis.Active = false;
+    vis.ShieldDelta = null;
+    vis.ArmsDelta = null;
+    vis.AppliedMount = "";
+    vis.AppliedArmor = "";
+    vis.AppliedArmorDamaged = false;
+    vis.AppliedInjured = false;
+    vis.AppliedSpectral = false;
+    vis.AppliedSpectralHorse = false;
+
+    if (_setDirty)
+    {
+        try { _actor.setDirty(true); } catch (e) {}
+    }
+    return true;
+};
+
+V.refreshActor <- function( _actor, _setDirty = true )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return;
+    local state = M.getState(_actor);
+    if (state != null && state.Riding)
+        this.applyMounted(_actor, state, _setDirty);
+    else
+        this.restoreUnmounted(_actor, _setDirty);
+};
+
+V.refreshFlipAndOffsets <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return;
+    local state = M.getState(_actor);
+    if (state != null && state.Riding)
+        this.applyMounted(_actor, state);
+    else
+    {
+        local vis = this.getVis(_actor);
+        if (vis != null && vis.Active)
+            this.restoreUnmounted(_actor);
+    }
+};
+
+V.refreshInjuryAndArmor <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return;
+    local state = M.getState(_actor);
+    if (state != null && state.Riding)
+        this.applyMounted(_actor, state);
+    else
+    {
+        local vis = this.getVis(_actor);
+        if (vis != null && vis.Active)
+            this.restoreUnmounted(_actor);
+    }
+};
+
+// ───────────────────────── Ground Wreck Decal on Mount Destroyed ─────────────────────────
+V.spawnWreckDecal <- function( _actor, _state )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null || _state == null || _state.Mount == null || _state.Family == null)
+        return false;
+    // Unicorn and spectral/dissipated mounts never leave ground wreck decals (§11.1 / §3.3).
+    if (_state.Mount.ID == "unicorn" || _state.Rider == "spectral" || _state.DismountReason == "spectral_dissipated")
+        return false;
+    if ("WreckDecalSpawned" in _state && _state.WreckDecalSpawned)
+        return false;
+    local placed = false;
+    try { placed = _actor.isPlacedOnMap(); } catch (e) { placed = false; }
+    if (!placed)
+        return false;
+    local tile = null;
+    try { tile = _actor.getTile(); } catch (e) { tile = null; }
+    if (tile == null)
+        return false;
+
+    local kind = _state.Mount.Undead ? "undead" : "living";
+    local brush = "pale_mount_wreck_" + _state.Family.ID + "_" + kind;
+    if (!::doesBrushExist(brush))
+        return false;
+
+    local flip = false;
+    try { flip = !_actor.isAlliedWithPlayer(); } catch (e) { flip = false; }
+    try
+    {
+        local decal = tile.spawnDetail(brush, ::Const.Tactical.DetailFlag.Corpse, flip);
+        if (decal != null)
+        {
+            decal.setBrightness(0.9);
+            decal.Scale = 0.92;
+        }
+        _state.WreckDecalSpawned <- true;
+        return true;
+    }
+    catch (e)
+    {
+        ::logError("[PaleSovereign.Mounts.Visuals] spawnWreckDecal failed: " + e);
+    }
+    return false;
+};
+
+// ───────────────────────── Event Bus Listeners ─────────────────────────
+M.on("rider.attached", function( _context )
+{
+    if (_context != null && "Actor" in _context && "State" in _context)
+        V.applyMounted(_context.Actor, _context.State);
+});
+
+M.on("rider.detached", function( _context )
+{
+    if (_context != null && "Actor" in _context)
+        V.restoreUnmounted(_context.Actor);
+});
+
+M.on("rider.dismounted", function( _context )
+{
+    if (_context == null || !("Actor" in _context))
+        return;
+    local state = "State" in _context ? _context.State : null;
+    local reason = "Reason" in _context ? _context.Reason : "";
+    if (reason == "destroyed" && state != null)
+        V.spawnWreckDecal(_context.Actor, state);
+    V.restoreUnmounted(_context.Actor);
+});
+
+M.on("rider.killed", function( _context )
+{
+    if (_context == null || !("Actor" in _context))
+        return;
+    local state = "State" in _context ? _context.State : null;
+    if (state != null && state.Destroyed)
+        V.spawnWreckDecal(_context.Actor, state);
+});
+
+M.on("mount.damaged", function( _context )
+{
+    if (_context != null && "Actor" in _context)
+        V.refreshInjuryAndArmor(_context.Actor);
+});
+
+// ───────────────────────── Actor Visual Hooks ─────────────────────────
+mod.hook("scripts/entity/tactical/actor", function(q)
+{
+    q.m.PaleMountVis <- null;
+
+    q.addDefaultStatusSprites = @(__original) function()
+    {
+        V.ensureFrontSprites(this);
+        __original();
+    };
+
+    q.onInit = @(__original) function()
+    {
+        this.m.PaleMountVis = null;
+        __original();
+    };
+
+    q.onAppearanceChanged = @(__original) function( _appearance, _setDirty = true )
+    {
+        local vis = V.getVis(this);
+        local strippedShield = false;
+        if (vis != null && vis.Active && vis.ShieldDelta != null && this.hasSprite("shield_icon"))
+        {
+            try
+            {
+                local cur = this.getSpriteOffset("shield_icon");
+                this.setSpriteOffset("shield_icon", ::createVec(cur.X - vis.ShieldDelta.X, cur.Y - vis.ShieldDelta.Y));
+                strippedShield = true;
+            }
+            catch (e) {}
+        }
+        __original(_appearance, _setDirty);
+        local state = M.getState(this);
+        vis = V.getVis(this);
+        if ((state != null && state.Riding) || (vis != null && vis.Active))
+            V.refreshActor(this, _setDirty);
+        else if (strippedShield && this.hasSprite("shield_icon"))
+        {
+            try { this.setSpriteOffset("shield_icon", ::createVec(0, 0)); } catch (e) {}
+        }
+    };
+
+    q.onFactionChanged = @(__original) function()
+    {
+        __original();
+        local state = M.getState(this);
+        local vis = V.getVis(this);
+        if ((state != null && state.Riding) || (vis != null && vis.Active))
+            V.refreshFlipAndOffsets(this);
+    };
+
+    q.onUpdateInjuryLayer = @(__original) function()
+    {
+        __original();
+        local state = M.getState(this);
+        local vis = V.getVis(this);
+        if ((state != null && state.Riding) || (vis != null && vis.Active))
+            V.refreshInjuryAndArmor(this);
+    };
+
+    q.resetRenderEffects = @(__original) function()
+    {
+        __original();
+        local vis = V.getVis(this);
+        if (vis != null && vis.Active)
+        {
+            if (vis.ShieldDelta != null)
+                V.applyOffsetGroup(this, vis, V.ShieldLayers, vis.ShieldDelta);
+            if (vis.ArmsDelta != null)
+                V.applyOffsetGroup(this, vis, V.ArmsLayers, vis.ArmsDelta);
+        }
+    };
+
+    q.onRender = @(__original) function()
+    {
+        local vis = V.getVis(this);
+        if (vis == null || !vis.Active)
+            return __original();
+        local raising = false;
+        local lowering = false;
+        try
+        {
+            raising = this.m.IsRaisingShield;
+            lowering = this.m.IsLoweringShield;
+        }
+        catch (e) {}
+        __original();
+        if ((raising || lowering) && vis.ShieldDelta != null && this.hasSprite("shield_icon"))
+        {
+            try
+            {
+                local cur = this.getSpriteOffset("shield_icon");
+                this.setSpriteOffset("shield_icon", ::createVec(cur.X + vis.ShieldDelta.X, cur.Y + vis.ShieldDelta.Y));
+            }
+            catch (e) {}
+        }
+    };
+
+    q.setDirty = @(__original) function( _value )
+    {
+        local vis = V.getVis(this);
+        if (vis != null && vis.Active)
+        {
+            if (!M.isMounted(this))
+                V.restoreUnmounted(this, false);
+            else
+            {
+                local st = M.getState(this);
+                local curSpectral = st != null && ((st.Rider == "spectral") || M.isGhostRider(this));
+                if (::Math.abs(V.getBodyScale(this) - vis.AppliedBodyScale) > 0.005 || V.getRiderArchetype(this) != vis.AppliedArchetype || curSpectral != vis.AppliedSpectral)
+                    V.applyMounted(this, st, false);
+            }
+        }
+        __original(_value);
+    };
+});
+
+// ───────────────────────── Public Diagnostics API ─────────────────────────
+V.getRequiredSampleBrushes <- function()
+{
+    return clone this.SampleBrushes;
+};
+
+V.getAllRequiredBrushes <- function()
+{
+    local out = [];
+    foreach (mid in this.AllMountIDs)
+    {
+        out.push("pale_mount_back_" + mid);
+        out.push("pale_mount_saddle_" + mid);
+        out.push("pale_mount_front_" + mid);
+        out.push("pale_mount_inj_" + mid);
+    }
+    out.push("pale_mount_back_spectral_warhorse");
+    out.push("pale_mount_saddle_spectral_warhorse");
+    out.push("pale_mount_front_spectral_warhorse");
+    foreach (wb in this.AllWreckBrushes)
+        out.push(wb);
+    foreach (aid in this.AllArmorIDs)
+    {
+        out.push("pale_marmor_back_" + aid);
+        out.push("pale_marmor_front_" + aid);
+        out.push("pale_marmor_back_" + aid + "_damaged");
+        out.push("pale_marmor_front_" + aid + "_damaged");
+    }
+    foreach (baid in this.CrossFamilyBeastArmors)
+    {
+        foreach (fam in this.CrossFamilyBeastTargets)
+        {
+            out.push("pale_marmor_back_" + baid + "_" + fam);
+            out.push("pale_marmor_front_" + baid + "_" + fam);
+            out.push("pale_marmor_back_" + baid + "_" + fam + "_damaged");
+            out.push("pale_marmor_front_" + baid + "_" + fam + "_damaged");
+        }
+    }
+    for (local bi = 1; bi <= 5; ++bi)
+        out.push(format("pale_ghost_spectral_knight_body_%02d", bi));
+    for (local hi = 1; hi <= 10; ++hi)
+        out.push(format("pale_ghost_spectral_knight_head_%02d", hi));
+    return out;
+};
+
+V.probeAllBrushes <- function()
+{
+    local req = this.getAllRequiredBrushes();
+    local present = [];
+    local missing = [];
+    foreach (name in req)
+    {
+        if (::doesBrushExist(name))
+            present.push(name);
+        else
+            missing.push(name);
+    }
+    return {
+        Total = req.len(),
+        PresentCount = present.len(),
+        MissingCount = missing.len(),
+        OK = (missing.len() == 0),
+        Missing = missing
+    };
+};
+
+V.probeBrushes <- function()
+{
+    local present = [];
+    local missing = [];
+    local details = {};
+    foreach (name in this.SampleBrushes)
+    {
+        local ok = ::doesBrushExist(name);
+        details[name] <- ok;
+        if (ok)
+            present.push(name);
+        else
+            missing.push(name);
+    }
+    return {
+        Total = this.SampleBrushes.len(),
+        PresentCount = present.len(),
+        MissingCount = missing.len(),
+        Present = present,
+        Missing = missing,
+        Details = details
+    };
+};
+
+V.probeActorOffsets <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return null;
+    local vis = this.getVis(_actor);
+    local offsets = {};
+    local scales = {};
+    local visibleMounts = {};
+    foreach (id in ["socket", "background", "body", "armor", "head", "helmet", "shield_icon", "arms_icon", "status_rooted", "miniboss"])
+    {
+        if (!_actor.hasSprite(id))
+            continue;
+        try
+        {
+            local off = _actor.getSpriteOffset(id);
+            offsets[id] <- off != null ? [off.X, off.Y] : [0, 0];
+        }
+        catch (e) {}
+        try { scales[id] <- _actor.getSprite(id).Scale; }
+        catch (e) {}
+    }
+    foreach (mid in this.AllMountSpriteIDs)
+    {
+        if (_actor.hasSprite(mid))
+        {
+            local spr = _actor.getSprite(mid);
+            visibleMounts[mid] <- {
+                Visible = spr.Visible,
+                Brush = spr.HasBrush ? spr.getBrush().Name : "",
+                Alpha = spr.Alpha,
+                Scale = spr.Scale
+            };
+        }
+    }
+    return {
+        Active = vis != null ? vis.Active : false,
+        Archetype = vis != null ? vis.AppliedArchetype : this.getRiderArchetype(_actor),
+        BodyScale = this.getBodyScale(_actor),
+        Mount = vis != null ? vis.AppliedMount : "",
+        Armor = vis != null ? vis.AppliedArmor : "",
+        ArmorDamaged = vis != null ? vis.AppliedArmorDamaged : false,
+        Injured = vis != null ? vis.AppliedInjured : false,
+        Spectral = vis != null ? vis.AppliedSpectral : false,
+        SpectralHorse = vis != null ? vis.AppliedSpectralHorse : false,
+        Flip = vis != null ? vis.AppliedFlip : false,
+        Offsets = offsets,
+        Scales = scales,
+        MountSprites = visibleMounts
+    };
+};
+
+V.verifyRoundTrip <- function( _actor, _mountID = "warhorse", _armorID = "mail_barding" )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return { OK = false, Error = "null actor" };
+
+    local before = {};
+    local beforeScales = {};
+    foreach (id in ["socket", "background", "body", "armor", "head", "helmet", "shield_icon", "arms_icon", "status_rooted"])
+    {
+        if (_actor.hasSprite(id))
+        {
+            local off = _actor.getSpriteOffset(id);
+            before[id] <- off != null ? [off.X, off.Y] : [0, 0];
+            try { beforeScales[id] <- _actor.getSprite(id).Scale; } catch (e) {}
+        }
+    }
+
+    local rec = M.newRecord(_mountID, { Armor = _armorID, ArmorVal = (_armorID in M.Armors) ? M.Armors[_armorID].Armor : 0 });
+    M.attach(_actor, rec);
+    local mountedSnap = this.probeActorOffsets(_actor);
+    M.detach(_actor);
+    local afterSnap = this.probeActorOffsets(_actor);
+
+    local drift = {};
+    local scaleDrift = {};
+    local maxDrift = 0;
+    local maxScaleDrift = 0.0;
+    foreach (id, orig in before)
+    {
+        if (id in afterSnap.Offsets)
+        {
+            local dx = ::Math.abs(afterSnap.Offsets[id][0] - orig[0]);
+            local dy = ::Math.abs(afterSnap.Offsets[id][1] - orig[1]);
+            if (dx > maxDrift) maxDrift = dx;
+            if (dy > maxDrift) maxDrift = dy;
+            if (dx != 0 || dy != 0)
+                drift[id] <- [dx, dy];
+        }
+    }
+    foreach (id, origS in beforeScales)
+    {
+        if (id in afterSnap.Scales)
+        {
+            local ds = ::Math.abs(afterSnap.Scales[id] - origS);
+            if (ds > maxScaleDrift) maxScaleDrift = ds;
+            if (ds > 0.001)
+                scaleDrift[id] <- ds;
+        }
+    }
+
+    return {
+        OK = (maxDrift == 0 && maxScaleDrift <= 0.001 && !afterSnap.Active),
+        MaxDrift = maxDrift,
+        MaxScaleDrift = maxScaleDrift,
+        Drift = drift,
+        ScaleDrift = scaleDrift,
+        Mounted = mountedSnap,
+        Restored = afterSnap
+    };
+};

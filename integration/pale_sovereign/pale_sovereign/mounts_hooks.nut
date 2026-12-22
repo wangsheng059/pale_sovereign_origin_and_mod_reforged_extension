@@ -359,6 +359,10 @@ M.onAttackRolled <- function( _skill, _attackInfo )
 
 M.extendHitFactors <- function( _skill, _targetTile, _factors )
 {
+    // Charge skills render their complete breakdown in the left .pale-charge-hud; skip right-side duplicate lines.
+    local sid = _skill.getID();
+    if (sid == this.ChargeID || sid == "actives.pale_spectral_charge")
+        return;
     local actor = _skill.getContainer().getActor(), target = _targetTile.getEntity();
     if (!_skill.isAttack() || target.isAlliedWith(actor))
         return;

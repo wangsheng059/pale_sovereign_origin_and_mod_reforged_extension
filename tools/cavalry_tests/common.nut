@@ -234,6 +234,15 @@ T.installBootstrap <- function( _mod, _cfg )
     local scenarioID = ("Scenario" in _cfg) ? _cfg.Scenario : "scenario.pale_sovereign";
     local seedStr = ("Seed" in _cfg) ? _cfg.Seed : "CAVTEST01";
     local onWorldReady = ("OnWorldReady" in _cfg) ? _cfg.OnWorldReady : null;
+    local suppressAutoEvents = ("SuppressAutoEvents" in _cfg) ? _cfg.SuppressAutoEvents : true;
+
+    if (suppressAutoEvents)
+    {
+        _mod.hook("scripts/events/event_manager", function(q)
+        {
+            q.update = @(__original) function() {};
+        });
+    }
 
     _mod.hook("scripts/states/main_menu_state", function(q)
     {
@@ -543,7 +552,15 @@ T.placeAt <- function( _actor, _x, _y )
         tile.clear();
     if (_actor.isPlacedOnMap())
     {
+        local prevFree = null;
+        try
+        {
+            prevFree = ::PaleSovereign.Mounts.Battle.FreeMove;
+            ::PaleSovereign.Mounts.Battle.FreeMove = _actor.getID();
+        }
+        catch (e0) {}
         ::Tactical.getNavigator().teleport(_actor, tile, null, null, false, 0.0);
+        try { ::PaleSovereign.Mounts.Battle.FreeMove = prevFree; } catch (e1) {}
     }
     else
     {
@@ -608,6 +625,8 @@ T.spawnUnit <- function( _script, _faction, _x, _y, _equipRandom = false )
     if (ent == null)
         return null;
     ent.setFaction(_faction);
+    try { ent.setDiscovered(true); } catch (eD) {}
+    try { ent.m.IsHiddenToPlayer = false; } catch (eH) {}
     if (_equipRandom)
     {
         try { ent.assignRandomEquipment(); } catch (e) {}
@@ -665,9 +684,15 @@ T.setExactArmorWeight <- function( _actor, _weight )
         items.equip(body);
     }
     if (head != null && head != -1)
+    {
         head.m.StaminaModifier = 0;
-    body.m.StaminaModifier = -_weight.tointeger();
+        head.m.BBF_BaseStaminaModifier <- 0;
+    }
+    local wNeg = -_weight.tointeger();
+    body.m.StaminaModifier = wNeg;
+    body.m.BBF_BaseStaminaModifier <- wNeg;
     _actor.getSkills().update();
+    body.m.StaminaModifier = wNeg;
 };
 
 // Construct a fixed physical HitInfo for controlled body/head split tests.
@@ -710,27 +735,43 @@ T.traceLine <- function( _origin, _dir, _steps )
     return out;
 };
 
-// Find a straight direction from _start with _dist + 1 clear flat tiles.
+// Find a straight direction inside _arena with _dist + 1 empty flat tiles.
 T.findStraightLine <- function( _arena, _dist )
 {
-    local start = ::Tactical.getTileSquare(_arena.X + 1, _arena.Y + (_arena.H / 2));
-    foreach (d in [1, 2, 0, 3, 4, 5])
+    local candidateYs = [_arena.Y + (_arena.H / 2)];
+    for (local oy = 0; oy < _arena.H; ++oy)
     {
-        local line = this.traceLine(start, d, _dist + 1);
-        if (line == null)
-            continue;
-        local valid = true;
-        foreach (t in line)
+        local cy = _arena.Y + oy;
+        if (candidateYs.find(cy) == null)
+            candidateYs.push(cy);
+    }
+    foreach (sy in candidateYs)
+    {
+        for (local ox = 0; ox < _arena.W; ++ox)
         {
-            if (t.SquareCoords.X < _arena.X || t.SquareCoords.X >= _arena.X + _arena.W
-                || t.SquareCoords.Y < _arena.Y || t.SquareCoords.Y >= _arena.Y + _arena.H)
+            local start = ::Tactical.getTileSquare(_arena.X + ox, sy);
+            if (start == null || !start.IsEmpty)
+                continue;
+            foreach (d in [1, 2, 0, 3, 4, 5])
             {
-                valid = false;
-                break;
+                local line = this.traceLine(start, d, _dist + 1);
+                if (line == null)
+                    continue;
+                local valid = true;
+                foreach (t in line)
+                {
+                    if (!t.IsEmpty
+                        || t.SquareCoords.X < _arena.X || t.SquareCoords.X >= _arena.X + _arena.W
+                        || t.SquareCoords.Y < _arena.Y || t.SquareCoords.Y >= _arena.Y + _arena.H)
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid)
+                    return { Dir = d, Tiles = line };
             }
         }
-        if (valid)
-            return { Dir = d, Tiles = line };
     }
     return null;
 };
