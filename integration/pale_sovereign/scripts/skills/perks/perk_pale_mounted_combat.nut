@@ -1,4 +1,4 @@
-// 骑战：主手近战免骑乘税，近防 +3。效果在骑乘 racial 与 M.bog 里按 M.hasPerk 读取。
+// 骑战：主手近战免骑乘税；没被围时近防 +3，被围时陷阵的近防惩罚减半。效果在骑乘 racial 与 M.bog 里按 M.hasPerk 读取。
 this.perk_pale_mounted_combat <- ::inherit("scripts/skills/skill", {
     m = {},
 

@@ -1067,7 +1067,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     else if (bogInfo.Level == 2)
         risk += 0.95;
     else if (bogInfo.Level >= 3)
-        risk += adjEnemies >= 5 ? 2.25 : 1.85; // >= 4 adjacent blocks Wheel About too! 5+ costs another 5 defense.
+        risk += 1.85 + 0.40 * (adjEnemies - 4); // >= 4 adjacent blocks Wheel About too! Each further foe costs another 5 defense.
 
     if (lowMountDur)
     {

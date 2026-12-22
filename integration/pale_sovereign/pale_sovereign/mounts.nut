@@ -347,8 +347,9 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
     local count = _enemies;
     if (_tolerance > 0 && count == 2)
         count = 1;
-    // 2 人 −5，此后每多 1 人再 −5，5 人起封顶 −20；「骑战」各档减轻 3 点
-    local defense = (count <= 1 ? 0 : -5 * (::Math.min(count, 5) - 1)) + (_mountedCombat ? 3 : 0);
+    // 2 人 −5，此后每多 1 人再 −5，6 人 −25。「骑战」：没被围时 +3，被围时惩罚减半，零头算进惩罚（−2.5 → −3）
+    local penalty = count <= 1 ? 0 : 5 * (count - 1);
+    local defense = penalty == 0 ? (_mountedCombat ? 3 : 0) : -(_mountedCombat ? (penalty + 1) / 2 : penalty);
     if (count <= 1)
         return { Enemies = _enemies, Level = 0, Reach = _reach, Defense = defense };
     if (count == 2)
@@ -1419,7 +1420,7 @@ M.getSlayTemplate <- function( _weapon )
 M.registerPerks <- function()
 {
     local defs = [
-        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价；近战防御 +3。"],
+        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价；没被包围时近战防御 +3，被 2 名及以上敌人贴身时，骑乘带来的近战防御惩罚减半。"],
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],

@@ -198,8 +198,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(b2Tol.Reach, 2, "war_camel BogTolerance=1 treats 2 adj as unbogged");
             c.eq(b2Tol.Defense, 0, "war_camel BogTolerance=1 has 0 MDef penalty at 2 adj");
             c.eq(b3.Reach, 0, "3 adj => 0 mount reach even with BogTolerance");
-            c.eq(b2MC.Defense, -2, "Mounted Combat offsets bogged MDef (-5 -> -2)");
-            foreach (entry in [[1, 0, 3, 0], [2, -5, -2, 1], [3, -10, -7, 2], [4, -15, -12, 3], [5, -20, -17, 3], [6, -20, -17, 3]])
+            c.eq(b2MC.Defense, -3, "Mounted Combat halves bogged MDef (-5 -> -3)");
+            foreach (entry in [[0, 0, 3, 0], [1, 0, 3, 0], [2, -5, -3, 1], [3, -10, -5, 2], [4, -15, -8, 3], [5, -20, -10, 3], [6, -25, -13, 3]])
             {
                 local plain = M.bog(2, entry[0], 0, false), trained = M.bog(2, entry[0], 0, true);
                 c.eq(plain.Defense, entry[1], entry[0] + " adj => MDef " + entry[1]);
