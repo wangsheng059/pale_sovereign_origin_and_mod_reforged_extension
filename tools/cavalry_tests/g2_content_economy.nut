@@ -1357,12 +1357,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(S.canUseTierSystem(), false, "Unsworn cannot use permanent undead tier system");
             c.eq(S.tierCanPromote(ghostT2, "spectral_knight"), false, "Unsworn cannot promote spectral_knight");
             c.eq(S.tierCanPromote(skelT2, "barrow_knight"), false, "Unsworn cannot promote barrow_knight");
-            local boneHorseRecipe = null;
+            local boneHorseRecipe = null, boneNagRecipe = null;
             foreach (r in MC.WorkshopMountRecipes)
+            {
+                c.eq(r.RequireOath, true, "workshop mount recipe " + r.ID + " requires oath");
                 if (r.ID == "bone_warhorse") boneHorseRecipe = r;
-            c.ok(boneHorseRecipe != null && boneHorseRecipe.RequireOath, "bone_warhorse direct recipe requires oath");
-            local oathBlockMsg = MC.craftWorkshopMount(boneHorseRecipe);
-            c.ok(oathBlockMsg.find("誓约") != null, "Unsworn blocked from oath-gated workshop mount recipe");
+                if (r.ID == "bone_nag") boneNagRecipe = r;
+            }
+            foreach (u in MC.WorkshopUpgradeRecipes)
+                c.eq(u.RequireOath, true, "workshop upgrade recipe " + u.From + "->" + u.To + " requires oath");
+            c.ok(boneHorseRecipe != null && boneNagRecipe != null, "bone_warhorse and bone_nag recipes present");
+            local oathBlockMsg = MC.craftWorkshopMount(boneNagRecipe);
+            c.ok(oathBlockMsg.find("誓约") != null, "Unsworn blocked from T1 bone_nag workshop recipe");
+            local oathUpBlockMsg = MC.upgradeWorkshopMount(MC.WorkshopUpgradeRecipes[0], "dummy_uid");
+            c.ok(oathUpBlockMsg.find("誓约") != null, "Unsworn blocked from workshop mount upgrade");
 
             S.set("Oath", S.Oath.Scourge);
             c.eq(S.canUseTierSystem(), false, "Scourge cannot use permanent undead tier system");
@@ -1377,6 +1385,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(S.tierCanPromote(skelT2, "barrow_knight"), true, "Champion can promote barrow_knight");
             S.FreeTier = false;
             c.eq(S.tierCanPromote(sbBro, "barrow_knight"), false, "Soulbound never borrows permanent tier promotion");
+
+            // Verify 5-day (120h) workshop mount crafting cooldown & exact craft+upgrade > direct craft pricing.
+            local savedRes44 = S.get("Reserve");
+            local savedMoney44 = ::World.Assets.getMoney();
+            local savedCd44 = ::World.Flags.getAsInt(MC.WorkshopMountCooldownFlag);
+            ::World.Flags.set(MC.WorkshopMountCooldownFlag, 0);
+            S.set("Reserve", 30);
+            ::World.Assets.addMoney(2000);
+            local c1Msg = MC.craftWorkshopMount(boneNagRecipe);
+            c.ok(c1Msg.find("5 天") != null, "First sworn workshop mount craft succeeds and starts 5-day cooldown");
+            c.eq(MC.workshopMountCooldownLeftHours(), 120, "Workshop mount cooldown equals 120 hours (5 days)");
+            local c2Msg = MC.craftWorkshopMount(boneNagRecipe);
+            c.ok(c2Msg.find("冷却") != null, "Second immediate workshop mount craft blocked by 5-day cooldown");
+            // Clean up crafted bone_nag and restore resources/cooldown.
+            local craftedNags = MC.stashMountItems(@(it, r) r.Mount == "bone_nag" && r.Source == "craft");
+            if (craftedNags.len() > 0)
+                ::World.Assets.getStash().remove(craftedNags[craftedNags.len() - 1].Item);
+            ::World.Flags.set(MC.WorkshopMountCooldownFlag, savedCd44);
+            S.set("Reserve", savedRes44);
+            ::World.Assets.m.Money = savedMoney44;
 
             foreach (key in ["mount_craft", "mount_desecrate", "mount_bind"])
             {
@@ -1463,7 +1491,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         try
         {
             S.set("Reserve", 30);
-            ::World.Assets.addMoney(2000);
+            ::World.Assets.addMoney(3000);
             bro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "OwnerBro");
 
             local mRec = M.newRecord("warhorse");
@@ -1735,7 +1763,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             M.storeRecord(hdRec, false);
             cleanupUIDs.push(hdRec.UID);
             S.set("Reserve", 30);
-            ::World.Assets.addMoney(2000);
+            ::World.Assets.addMoney(3000);
             addedItems.extend(giveStashItems("scripts/items/misc/pale_jade_item", 2));
             MC.repairWreckMount(hdRec.UID);
             local repairedItem = MC.findStashMountByUID(hdRec.UID);

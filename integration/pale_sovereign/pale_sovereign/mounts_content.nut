@@ -16,6 +16,8 @@ local MC = {
     TeachHours = 72,
     TeachJade = 1,
     TeachMoney = 1000,
+    WorkshopMountCooldownHours = 120,
+    WorkshopMountCooldownFlag = "Pale.MountWorkshopNextHour",
     ItemScripts = {
         werewolf_pelt = "scripts/items/misc/werewolf_pelt_item",
         hyena_fur = "scripts/items/misc/hyena_fur_item",
@@ -2266,19 +2268,19 @@ mod.hook("scripts/entity/world/settlements/buildings/armorsmith_oriental_buildin
 });
 
 // ───────────────────────── 11. Economy Tables (§5.1–§5.3, Pale Sovereign Only) ─────────────────────────
-// Workshop mount crafting recipes (immediate).
+// Workshop mount crafting recipes (oath-gated, 1 mount per 5 days / 120h cooldown).
 MC.WorkshopMountRecipes <- [
-    { ID = "bone_nag", Reserve = 6, Money = 150, Items = [], RequireOath = false },
-    { ID = "rotten_wolf", Reserve = 4, Money = 100, Items = [["werewolf_pelt", 1]], RequireOath = false },
-    { ID = "rotten_hyena", Reserve = 4, Money = 100, Items = [["hyena_fur", 1]], RequireOath = false },
-    { ID = "rotten_spider", Reserve = 4, Money = 100, Items = [["spider_silk", 1]], RequireOath = false },
-    { ID = "bone_warhorse", Reserve = 10, Money = 600, Items = [], RequireOath = true }
+    { ID = "bone_nag", Reserve = 6, Money = 450, Items = [], RequireOath = true },
+    { ID = "rotten_wolf", Reserve = 6, Money = 400, Items = [["werewolf_pelt", 1]], RequireOath = true },
+    { ID = "rotten_hyena", Reserve = 6, Money = 400, Items = [["hyena_fur", 1]], RequireOath = true },
+    { ID = "rotten_spider", Reserve = 6, Money = 400, Items = [["spider_silk", 1]], RequireOath = true },
+    { ID = "bone_warhorse", Reserve = 10, Money = 900, Items = [], RequireOath = true }
 ];
 
-// Workshop mount upgrade recipes (immediate).
+// Workshop mount upgrade recipes (oath-gated; craft + upgrade totals slightly above direct craft).
 MC.WorkshopUpgradeRecipes <- [
-    { From = "bone_nag", To = "bone_warhorse", Reserve = 6, Money = 400, Items = [], RequireOath = false },
-    { From = "bone_camel", To = "bone_war_camel", Reserve = 6, Money = 400, Items = [], RequireOath = false }
+    { From = "bone_nag", To = "bone_warhorse", Reserve = 5, Money = 550, Items = [], RequireOath = true },
+    { From = "bone_camel", To = "bone_war_camel", Reserve = 5, Money = 550, Items = [], RequireOath = true }
 ];
 
 // Workshop armor crafting recipes (immediate).
@@ -2289,19 +2291,19 @@ MC.WorkshopArmorRecipes <- [
     { ID = "bone_barding", Reserve = 5, Money = 570, Items = [], RequireOath = true }
 ];
 
-// Castle Soul Furnace recipes (all 5 days = 120 hours, Castle Level 1-4).
+// Castle Soul Furnace recipes (all 5 days = 120 hours, Castle Level 1-4; scaled cleanly with T1-T2 workshop prices).
 MC.ForgeRecipes <- [
-    { Key = "undead_direwolf", Kind = "mount", Output = "undead_direwolf", MinCastle = 1, ReqMount = null, Reserve = 8, Money = 400, Items = [["werewolf_pelt", 2]] },
-    { Key = "frenzied_rotten_hyena", Kind = "mount", Output = "frenzied_rotten_hyena", MinCastle = 2, ReqMount = null, Reserve = 8, Money = 500, Items = [["hyena_fur", 2]] },
-    { Key = "undead_spider", Kind = "mount", Output = "undead_spider", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 600, Items = [["spider_silk", 3]] },
-    { Key = "hellfire_destrier", Kind = "mount", Output = "hellfire_destrier", MinCastle = 2, ReqMount = "bone_warhorse", Reserve = 8, Money = 700, Items = [["pale_jade", 1]] },
+    { Key = "undead_direwolf", Kind = "mount", Output = "undead_direwolf", MinCastle = 1, ReqMount = null, Reserve = 8, Money = 750, Items = [["werewolf_pelt", 2]] },
+    { Key = "frenzied_rotten_hyena", Kind = "mount", Output = "frenzied_rotten_hyena", MinCastle = 2, ReqMount = null, Reserve = 8, Money = 800, Items = [["hyena_fur", 2]] },
+    { Key = "undead_spider", Kind = "mount", Output = "undead_spider", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 900, Items = [["spider_silk", 3]] },
+    { Key = "hellfire_destrier", Kind = "mount", Output = "hellfire_destrier", MinCastle = 2, ReqMount = "bone_warhorse", Reserve = 8, Money = 1100, Items = [["pale_jade", 1]] },
     { Key = "spider_carapace", Kind = "armor", Output = "spider_carapace", MinCastle = 2, ReqMount = null, Reserve = 4, Money = 440, Items = [["spider_silk", 1]] },
-    { Key = "frenzied_hellwolf", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = null, ReqWreck = false, Reserve = 12, Money = 800, Items = [["werewolf_pelt", 3], ["pale_jade", 1]] },
-    { Key = "frenzied_hellwolf_wreck", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = "direwolf_champion_wreck", ReqWreck = true, ReqLabel = "恐狼冠军/亡灵恐狼残骸", Reserve = 12, Money = 800, Items = [["pale_jade", 1]] },
-    { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 8, Money = 800, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
+    { Key = "frenzied_hellwolf", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = null, ReqWreck = false, Reserve = 12, Money = 1300, Items = [["werewolf_pelt", 3], ["pale_jade", 1]] },
+    { Key = "frenzied_hellwolf_wreck", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = "direwolf_champion_wreck", ReqWreck = true, ReqLabel = "恐狼冠军/亡灵恐狼残骸", Reserve = 12, Money = 1300, Items = [["pale_jade", 1]] },
+    { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1400, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
     { Key = "nether_iron_barding", Kind = "armor", Output = "nether_iron_barding", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
-    { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 2000, Items = [["pale_jade", 2]] },
-    { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 2000, Items = [["pale_jade", 2]] }
+    { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] },
+    { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] }
 ];
 
 // Base Bone-Binding cost table (§5.2).
@@ -2627,18 +2629,51 @@ MC.findStashArmorByUID <- function( _uid )
     return null;
 };
 
+// Workshop mount crafting cooldown helpers (1 mount per 5 days / 120 hours).
+MC.workshopMountCooldownLeftHours <- function()
+{
+    local nextHour = 0;
+    try
+    {
+        local raw = ::World.Flags.get(this.WorkshopMountCooldownFlag);
+        if (typeof raw != "bool" && raw != null)
+            nextHour = raw.tointeger();
+    }
+    catch (e) { nextHour = 0; }
+    if (nextHour <= 0)
+        return 0;
+    local now = S.worldHours();
+    return nextHour > now ? (nextHour - now) : 0;
+};
+
+MC.formatWorkshopCooldown <- function( _hours )
+{
+    local h = ::Math.max(0, _hours.tointeger());
+    local days = h / 24;
+    local rem = h % 24;
+    if (days > 0 && rem > 0)
+        return "还需 " + days + " 天 " + rem + " 小时";
+    if (days > 0)
+        return "还需 " + days + " 天";
+    return "还需 " + ::Math.max(1, rem) + " 小时";
+};
+
 // Execute immediate workshop crafting, upgrade, slaughter, wreck repair, or camp bone-binding.
 MC.craftWorkshopMount <- function( _recipe )
 {
     if (_recipe.RequireOath && S.oath() == S.Oath.None)
         return "需立下誓约后才能制作这匹坐骑。";
+    local cdLeft = this.workshopMountCooldownLeftHours();
+    if (cdLeft > 0)
+        return "营地坐骑工坊每 5 天限造 1 匹坐骑，当前仍在整备冷却中（" + this.formatWorkshopCooldown(cdLeft) + "）。";
     if (!this.payCost(_recipe.Reserve, _recipe.Money, _recipe.Items))
         return "材料或克朗不足。";
     local rec = M.newRecord(_recipe.ID, { Source = "craft" });
     M.storeRecord(rec, false);
+    ::World.Flags.set(this.WorkshopMountCooldownFlag, S.worldHours() + this.WorkshopMountCooldownHours);
     S.followerAwardXP("embalmer", 2);
     ::World.State.updateTopbarAssets();
-    return "防腐师用盐浆与黑线缀好最后一节骨梁，【" + M.Mounts[_recipe.ID].Name + "】缓缓站起身来。\n\n（已放入仓库，满仓则转入待领取）";
+    return "防腐师用盐浆与黑线缀好最后一节骨梁，【" + M.Mounts[_recipe.ID].Name + "】缓缓站起身来。\n\n（已放入仓库，满仓则转入待领取；工坊需整备 5 天后方可再次造骑）";
 };
 
 MC.craftWorkshopArmor <- function( _recipe )
@@ -2656,6 +2691,8 @@ MC.craftWorkshopArmor <- function( _recipe )
 
 MC.upgradeWorkshopMount <- function( _recipe, _mountUID )
 {
+    if (_recipe.RequireOath && S.oath() == S.Oath.None)
+        return "需立下誓约后才能升级这匹坐骑。";
     local item = this.findStashMountByUID(_mountUID);
     if (item == null)
         return "作为素材的坐骑已经不在仓库里。";
@@ -2921,8 +2958,10 @@ MC.workshopHubPanel <- function( _event, _screen )
 
 MC.workshopCraftPanel <- function( _event, _screen )
 {
-    _screen.Text = "在尸骸工坊打造基础亡灵坐骑、升级低阶骨骑或拼制兽甲与骸骨马甲。\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+    local cdLeft = this.workshopMountCooldownLeftHours();
+    local cdNote = cdLeft > 0 ? ("冷却中（" + this.formatWorkshopCooldown(cdLeft) + "）") : "已就绪（每 5 天限造 1 匹）";
+    _screen.Text = "在尸骸工坊打造基础亡灵坐骑（需立誓，每 5 天限造 1 匹）、升级低阶骨骑或拼制兽甲与骸骨马甲。\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　造骑工坊：" + cdNote;
 
     _screen.Text += "\n\n【制作亡灵坐骑】";
     foreach (r in this.WorkshopMountRecipes)
@@ -2932,6 +2971,8 @@ MC.workshopCraftPanel <- function( _event, _screen )
         local costText = this.formatCost(recipe.Reserve, recipe.Money, recipe.Items);
         if (recipe.RequireOath && S.oath() == S.Oath.None)
             _screen.Text += "\n· " + name + "（" + costText + "，需立誓）";
+        else if (cdLeft > 0)
+            _screen.Text += "\n· " + name + "（" + costText + "，工坊冷却中：" + this.formatWorkshopCooldown(cdLeft) + "）";
         else if (this.canAffordCost(recipe.Reserve, recipe.Money, recipe.Items))
             S.option(_screen, "制作【" + name + "】· " + costText, @() MC.craftWorkshopMount(recipe));
         else
@@ -2944,6 +2985,11 @@ MC.workshopCraftPanel <- function( _event, _screen )
         local up = u;
         local fromName = M.Mounts[up.From].Name, toName = M.Mounts[up.To].Name;
         local costText = this.formatCost(up.Reserve, up.Money, up.Items);
+        if (up.RequireOath && S.oath() == S.Oath.None)
+        {
+            _screen.Text += "\n· " + fromName + " → " + toName + "（" + costText + "，需立誓）";
+            continue;
+        }
         local mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck);
         if (mats.len() > 0 && this.canAffordCost(up.Reserve, up.Money, up.Items))
         {
