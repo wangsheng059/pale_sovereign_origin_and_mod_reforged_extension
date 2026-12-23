@@ -1,4 +1,4 @@
-// 铁蹄冲阵：重量冲击、穿一格控制区、士气检定、耐久 +15%、坠马免茫然。冲锋部分在 mounts_charge.nut。
+// 铁蹄冲阵：穿一格控制区、士气检定、耐久 +15%、坠马免茫然。冲锋部分在 mounts_charge.nut。
 this.perk_pale_iron_hooves <- ::inherit("scripts/skills/skill", {
     m = {},
 

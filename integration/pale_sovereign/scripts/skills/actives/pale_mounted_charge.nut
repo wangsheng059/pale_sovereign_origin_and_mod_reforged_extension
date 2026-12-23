@@ -148,7 +148,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         local mountFatCost = this.getMountFatigueCost();
         line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗 10 + 主手 1 技能疲劳）");
         line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（跑满时含冲速 +" + speedVal + "）") : ""));
-        line("ui/icons/special.png", "重量与冲速按跑动格数 ÷ 最远格数计入，跑满才全额；冲速 = 净主动值（有效主动值 − 坐骑疲劳）的 " + M.RamInitPct + "%");
+        line("ui/icons/special.png", "重量 =（装备与背包总负重 + 鞍甲重量）的 " + (M.isLight(actor) ? M.RamLightPct + "%（轻骑）" : M.RamHeavyPct + "%（重骑）") + "；重量与冲速按跑动格数 ÷ 最远格数计入，跑满才全额；冲速 = 净主动值（有效主动值 − 坐骑疲劳）的 " + M.RamInitPct + "%");
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");

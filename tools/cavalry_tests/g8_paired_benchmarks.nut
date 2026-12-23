@@ -427,7 +427,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local function runStressAndEconomyTelemetry( _ws )
     {
         // Row 4: Oathbringer + Fresh & Furious + Vigorous Assault / Champion Exemplar + 4 Horsemanship.
-        local ramEx = M.ram({ Family = "horse", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 55, Hooves = true, Braced = false });
+        local ramEx = M.ram({ Family = "horse", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 55, Braced = false });
         T.logPair("pair_06_oathbringer_exemplar_stress", {
             exemplarRam3 = ramEx.Total,
             chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse") }, null, 6).AP,

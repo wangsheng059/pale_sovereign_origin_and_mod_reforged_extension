@@ -196,7 +196,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ];
             foreach (cs in cases)
             {
-                local ram = M.ram({ Family = "horse", Tier = cs.Tier, Distance = cs.Dist, Turned = false, WheelBonus = false, Startled = false, Weight = cs.Weight, Hooves = true, Braced = false });
+                local ram = M.ram({ Family = "horse", Tier = cs.Tier, Distance = cs.Dist, Turned = false, WheelBonus = false, Startled = false, Weight = cs.Weight, Braced = false });
                 local trRange = M.TrampleDamage[cs.Tier];
                 local bodyKills = 0, headKills = 0, maxTotal = 0;
                 for (local trial = 0; trial < 40; ++trial)

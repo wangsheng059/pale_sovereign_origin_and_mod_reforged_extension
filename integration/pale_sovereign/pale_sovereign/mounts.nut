@@ -320,9 +320,9 @@ M.split <- function( _in )
 
 // §3.4 冲撞 = (距离值 + 阶值 + 重量值 + 冲速) × 背冲倍率（120° ×1.25，180° ×1.50）。
 // 从静止起跑，动能随质量和距离增长，所以重量值与冲速都按「实际格数 ÷ 最远格数」折算，跑满才全额：
-//   重量值 = (鞍甲重量 + 有铁蹄冲阵时的总负重) × 重骑 75% / 轻骑 50%；冲速 = 净主动值 × 15%。
+//   重量值 = (鞍甲重量 + 总负重) × 重骑 75% / 轻骑 50%；冲速 = 净主动值 × 15%。
 // _in: Family、Tier、Distance 实际格数、Range 最远格数（省略按种类）、Turned 是否转向、WheelBonus、Startled、Weight 总负重、
-//      SaddleWeight 鞍甲重量、IsHeavy、Hooves、Braced 迎刺命中、ExtraRam、Initiative 当前有效主动值、MountFatigue、PincerTier (0/1/2)
+//      SaddleWeight 鞍甲重量、IsHeavy、Braced 迎刺命中、ExtraRam、Initiative 当前有效主动值、MountFatigue、PincerTier (0/1/2)
 M.ram <- function( _in )
 {
     local family = this.Families[_in.Family];
@@ -345,7 +345,7 @@ M.ram <- function( _in )
         out.Distance = out.Distance / 2;
     out.Tier = this.Tiers[_in.Tier];
     local range = ::Math.max(1, "Range" in _in ? _in.Range : charge.Max), run = ::Math.min(_in.Distance, range);
-    local mass = ("SaddleWeight" in _in ? _in.SaddleWeight : 0) + (_in.Hooves ? _in.Weight.tointeger() : 0);
+    local mass = ("SaddleWeight" in _in ? _in.SaddleWeight : 0) + _in.Weight.tointeger();
     if (mass > 0)
     {
         local isHeavy = ("IsHeavy" in _in && _in.IsHeavy != null)
@@ -778,7 +778,7 @@ M.getWeight <- function( _actor )
 };
 
 // 全身装备与背包物品总负重（与重铸角色面板「物品重量」同口径，含头/身/主/副/弹药/饰品及饰品位宠物 −10 与背包全部物品 100%；正值按 0 计）。
-// 用于坐骑最大疲劳上限折算与「铁蹄冲阵」负重冲击；轻/重骑判定与小体型载重上限仍走仅计头+身甲的 M.getWeight。
+// 用于坐骑最大疲劳上限折算与冲撞的负重冲击；轻/重骑判定与小体型载重上限仍走仅计头+身甲的 M.getWeight。
 M.getLoadWeight <- function( _actor )
 {
     local weight = 0;
@@ -1836,7 +1836,7 @@ M.registerPerks <- function()
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 18，重骑 4 行动点、坐骑疲劳 22；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加负重冲击（装备与背包总负重：轻骑 50%，重骑 75%；跑满最远距离才全额，各种类坐骑均无上限）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)

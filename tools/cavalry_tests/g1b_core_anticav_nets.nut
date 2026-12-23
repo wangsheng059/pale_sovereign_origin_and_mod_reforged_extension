@@ -311,9 +311,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(allyCav);
 
             // Pincer ram multiplier: 120° (+25%) and 180° (+50%), floored; Braced disables Pincer multiplier & Speed.
-            local r0 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 0 });
-            local r120 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 1 });
-            local r180 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 2 });
+            local r0 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 60, PincerTier = 0 });
+            local r120 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 60, PincerTier = 1 });
+            local r180 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 60, PincerTier = 2 });
             c.eq(r0.Total, 28, "base ram 12+10+6=28");
             c.eq(r120.Total, 35, "120° pincer ram floor(28*1.25)=35");
             c.eq(r180.Total, 42, "180° pincer ram floor(28*1.50)=42");
@@ -449,10 +449,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(30, "test_30_charge_path_turn_startle_block", function(c)
         {
             // Turning ram downgrade: horse downgrades 1 tier, wolf does not, boar strictly straight.
-            local hStraight = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            local hTurn = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            local hTurn2 = M.ram({ Family = "horse", Tier = 2, Distance = 2, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
-            local wTurn = M.ram({ Family = "wolf", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local hStraight = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
+            local hTurn = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
+            local hTurn2 = M.ram({ Family = "horse", Tier = 2, Distance = 2, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
+            local wTurn = M.ram({ Family = "wolf", Tier = 2, Distance = 3, Turned = true, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
             c.eq(hStraight.Distance, 12, "horse 3-tile straight D=12");
             c.eq(hTurn.Distance, 6, "horse 3-tile turned downgrades D 12->6");
             c.eq(hTurn2.Distance, 0, "horse 2-tile turned downgrades D 6->0");
@@ -460,11 +460,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.Families.boar.Charge.Turn, "none", "boar strictly straight (Turn==none)");
 
             // Camel startle aura: halves horse Distance when charging from outside into 2-tile aura, reduces mount reach -1.
-            local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
+            local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Braced = false });
             c.eq(hStartled.Distance, 9, "startled horse 4-tile D halved 18->9");
             c.eq(hStartled.Tier, 18, "startled keeps Tier=18");
             c.eq(hStartled.Weight, 46, "startled heavy horse keeps Weight=46 (floor(75% W))");
-            local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
+            local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Braced = false });
             c.eq(wStartled.Distance, 12, "camel startle does NOT affect wolves");
 
             // Live camel aura detection & non-mutating planCharge preview.
@@ -686,16 +686,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.caseRun(59, "test_59_brace_reduction_and_caps", function(c)
         {
             // Draft 35 Section 12 #59 exact braced values.
-            local hHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = false });
-            local hHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = true, Initiative = 170, PincerTier = 2 });
-            local hNoHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = false, Braced = true, Initiative = 170 });
-            local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true, Initiative = 150 });
-            local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true, Initiative = 150 });
+            local hHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Braced = false });
+            local hHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Braced = true, Initiative = 170, PincerTier = 2 });
+            local hNoHoovesBr = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = true, Initiative = 170 });
+            local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Braced = true, Initiative = 150 });
+            local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Braced = true, Initiative = 150 });
 
             c.eq(hHooves.Total, 82, "T3 heavy horse W=62 Hooves unbraced = 82 (18+18+46)");
             c.eq(hHoovesBr.Speed, 0, "braced zeroes Speed even at Init 170");
             c.eq(hHoovesBr.Total, 23, "T3 heavy horse W=62 Hooves braced = 23 (0+0+0+floor(46/2))");
-            c.eq(hNoHoovesBr.Total, 0, "T3 horse W=62 no Hooves braced = 0");
+            c.eq(hNoHoovesBr.Total, 0, "T3 horse no load braced = 0");
             c.eq(wCapBr.Total, 7, "wolf capped weight 15 braced = 7");
             c.eq(w23Br.Total, 5, "wolf W=23 (weight 11) braced = 5");
 

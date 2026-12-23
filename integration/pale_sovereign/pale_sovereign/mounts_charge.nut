@@ -203,7 +203,7 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
     return {
         Range = this.chargeRange(_state), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
-        Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getLoadWeight(_actor), IsHeavy = !this.isLight(_actor), Braced = false,
+        Turned = _turned, Startled = _startled, Weight = this.getLoadWeight(_actor), IsHeavy = !this.isLight(_actor), Braced = false,
         ExtraRam = _state.Mount.ExtraRam, Initiative = init, MountFatigue = mountFat, PincerTier = _pincerTier
     };
 };
@@ -662,8 +662,8 @@ M.strikeCharge <- function( _charge )
     local juggernaut = rider.getSkills().getSkillByID("perk.bgp_iron_juggernaut");
     if (juggernaut != null)
     {
-        // 铁蹄冲阵已把重量计入冲撞，两者只取其一
-        juggernaut.m.IsCharged = !this.hasPerk(rider, "Hooves") && !_charge.Plan.Turned;
+        // 冲撞已计入负重，钢铁重压的蓄势伤害不再叠加
+        juggernaut.m.IsCharged = false;
         juggernaut.m.IsChargeAttack = false;
     }
     local ride = rider.getSkills().getSkillByID("perk.pale_sb_death_ride"), rideReady = ride != null && !ride.m.Used;

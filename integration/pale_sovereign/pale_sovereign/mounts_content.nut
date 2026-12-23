@@ -1771,7 +1771,7 @@ MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
                 local startled = M.isStartledAt(_actor, landing) && !M.isStartledAt(_actor, origin);
                 // Spectral Phase Charge does NOT downgrade distance on 60-degree turn.
                 local ramInput = M.ramInput(_actor, state, length, false, startled);
-                ramInput.Hooves = false;
+                ramInput.Weight = 0;
                 ramInput.SaddleWeight = 0;   // 灵体贯阵没有实体冲撞，重量不算
                 local ram = M.ram(ramInput);
                 local bonusDmg = ram.Distance + ram.Tier;
