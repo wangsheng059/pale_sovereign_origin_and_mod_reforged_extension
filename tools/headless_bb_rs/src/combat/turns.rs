@@ -846,10 +846,10 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if !tick_rf_bleeding_once(b, uid) {
         return;
     }
-    // Round 14 (#153/#154/#161): Sanctify Burn (15 direct EOT) & Baptism Burn (20 direct EOT) tick at turn end.
+    // Round 14 (#153/#154/#161): Sanctify Burn (12 direct EOT) & Baptism Burn (20 direct EOT) tick at turn end.
     if b.actors[uid].alive() && b.actors[uid].crus_sanctified_turns > 0 {
         b.actors[uid].crus_sanctified_turns -= 1;
-        apply_unowned_damage(b, uid, 15);
+        apply_unowned_damage(b, uid, 12);
         if !b.actors[uid].alive() {
             return;
         }

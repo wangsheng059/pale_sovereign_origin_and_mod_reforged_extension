@@ -1,8 +1,8 @@
-// 2-turn Holy Fire burn from Sanctify: -7 MeleeDefense and 15 direct holy damage at turn end.
+// 2-turn Holy Fire burn from Sanctify: -7 MeleeDefense and 12 direct holy damage at turn end.
 this.pale_crusader_sanctified_effect <- ::inherit("scripts/skills/skill", {
     m = {
         TurnsLeft = 2,
-        BurnDamage = 15
+        BurnDamage = 12
     },
     function create()
     {

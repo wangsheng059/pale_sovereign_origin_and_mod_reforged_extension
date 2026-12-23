@@ -1,11 +1,11 @@
 // T3 Priest & T4 High Priest active: Holy Fire Chastisement (圣火惩戒).
-// High armor-ignoring holy strike (+30% vs Undead via racial) + corpse purification (exempts BGP_Guard & PaleSoul).
+// High armor-ignoring holy strike (+25% vs Undead via racial) + corpse purification (exempts BGP_Guard & PaleSoul).
 this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     m = {
         CooldownLeft = 0,
         IsHighPriest = false,
-        DamageMin = 29,
-        DamageMax = 42,
+        DamageMin = 23,
+        DamageMax = 34,
         ExtraDamageMult = 1.0
     },
     function create()
@@ -105,8 +105,8 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
     {
         if (_skill != this)
             return;
-        local lo = this.m.IsHighPriest ? 37 : this.m.DamageMin;
-        local hi = this.m.IsHighPriest ? 53 : this.m.DamageMax;
+        local lo = this.m.IsHighPriest ? 27 : this.m.DamageMin;
+        local hi = this.m.IsHighPriest ? 38 : this.m.DamageMax;
         _properties.DamageRegularMin = ::Math.round(lo * this.m.ExtraDamageMult);
         _properties.DamageRegularMax = ::Math.round(hi * this.m.ExtraDamageMult);
         _properties.DamageArmorMult = 1.0;
@@ -149,8 +149,8 @@ this.pale_crusader_sanctify_skill <- ::inherit("scripts/skills/skill", {
             if (target != null && !::MSU.isNull(target) && target.isAlive() && !target.isAlliedWith(_user))
             {
                 local p = _user.getCurrentProperties();
-                local lo = this.m.IsHighPriest ? 34 : this.m.DamageMin;
-                local hi = this.m.IsHighPriest ? 48 : this.m.DamageMax;
+                local lo = this.m.IsHighPriest ? 27 : this.m.DamageMin;
+                local hi = this.m.IsHighPriest ? 38 : this.m.DamageMax;
                 local mult = this.m.ExtraDamageMult * p.DamageTotalMult;
                 if (::PaleSovereign.isUndeadTarget(target) && _user.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
                     mult *= 1.25;

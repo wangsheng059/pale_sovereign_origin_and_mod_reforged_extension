@@ -714,11 +714,11 @@ fn test_r14_crusader_effects_ticks_morale_and_holy_wrath() {
     assert_eq!(b.actors[0].crus_sanctify_cd, 1);
     assert_eq!(b.actors[0].holy_wrath, 0);
 
-    // Sanctify Burn (15 EOT) + Baptism Burn (20 EOT) deal total 35 direct damage on target turn end.
+    // Sanctify Burn (12 EOT) + Baptism Burn (20 EOT) deal total 32 direct damage on target turn end.
     b.actors[1].is_turn_done = 1;
     b.actors[1].turn_started = 1;
     on_actor_turn_end(&mut b, 1);
-    assert_eq!(b.actors[1].hp, 65, "100 - 15 (Sanctify) - 20 (Baptism) = 65");
+    assert_eq!(b.actors[1].hp, 68, "100 - 12 (Sanctify) - 20 (Baptism) = 68");
     assert_eq!(b.actors[1].crus_sanctified_turns, 1);
     assert_eq!(b.actors[1].crus_baptism_burn_turns, 1);
 }

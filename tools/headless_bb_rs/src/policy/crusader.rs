@@ -139,8 +139,8 @@ fn execute_sanctify_on_tile(
 
     // Center-only torso damage (0.70 direct, zero splash to neighbors).
     if let Some(tu) = enemy_tu {
-        let lo = if is_hp { 34 } else { 29 };
-        let hi = if is_hp { 48 } else { 42 };
+        let lo = if is_hp { 27 } else { 23 };
+        let hi = if is_hp { 38 } else { 34 };
         let mut mult = b.actors[uid].dmg_tot_mult;
         if b.actors[uid].crus_fervor_turns > 0 {
             mult *= 1.13;
