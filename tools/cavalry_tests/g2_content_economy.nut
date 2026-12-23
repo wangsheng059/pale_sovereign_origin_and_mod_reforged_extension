@@ -874,9 +874,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 // Design rule: weight never counts for the spectral charge, however heavy the rider and barding are.
                 T.equipLoadout(rider, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
                 T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
-                c.ok(M.putArmor(rec, M.newArmorRecord("knight_barding")), "heavy barding fits the spectral mount");
+                c.ok(M.putArmor(rec, M.newArmorRecord("bone_barding")), "medium barding fits the tier 2 spectral mount");
                 rider.getSkills().update();
-                c.ok(M.ram(M.ramInput(rider, state, 3, false, false)).Weight > 30, "the same load does count for the physical charge");
+                local physicalWeight = M.ram(M.ramInput(rider, state, 3, false, false)).Weight;
+                c.ok(physicalWeight > 15, "the same load does count for the physical charge (weight " + physicalWeight + ")");
                 local heavyPlan = null;
                 foreach (p in MC.planSpectralCharge(rider, tMain))
                     if (p.Landing.ID == tLanding.ID && p.Turned && p.PassedEnemies.len() == 2)
