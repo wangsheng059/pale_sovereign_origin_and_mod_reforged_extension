@@ -61,25 +61,25 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
     """Split a 1024x1024 warped v4 3/4 mount into back, saddle, front, and injury layers."""
     if family == "serpent":
         seam_pts = [
-            (242, 608), (268, 576), (294, 548), (320, 540), (352, 550),
-            (392, 574), (435, 588), (472, 586), (502, 566), (528, 532),
+            (268, 520), (296, 480), (324, 444), (355, 452),
+            (392, 475), (432, 488), (470, 486), (502, 466), (532, 434),
         ]
         front_poly = [
-            (528, 532), (518, 460), (485, 340), (485, 165), (610, 65), (1022, 65),
-            (1022, 955), (465, 955), (415, 815), (345, 745), (270, 675),
+            (532, 434), (545, 360), (508, 280), (525, 165), (660, 85), (1008, 85),
+            (1008, 880), (465, 880), (405, 755), (335, 665), (268, 585),
         ] + seam_pts
         saddle_poly = [
-            (250, 605), (288, 495), (368, 485), (445, 515), (512, 475),
-            (542, 540), (525, 675), (430, 765), (265, 755),
+            (252, 515), (295, 378), (390, 368), (468, 388), (528, 362),
+            (552, 435), (522, 600), (425, 685), (242, 650),
         ]
-        back_poly = [(30, 460), (340, 460), (395, 585), (535, 585), (535, 955), (30, 955)]
+        back_poly = [(55, 380), (340, 380), (395, 485), (535, 485), (535, 880), (55, 880)]
         wounds = [
-            {"kind": "slash", "pts": [(640, 298), (704, 346), (760, 382)], "w": 13},
-            {"kind": "slash", "pts": [(572, 635), (636, 678), (694, 708)], "w": 13},
-            {"kind": "slash", "pts": [(645, 468), (708, 512)], "w": 10},
-            {"kind": "drip", "x": 704, "y": 352, "len": 58, "w": 7},
-            {"kind": "drip", "x": 640, "y": 682, "len": 48, "w": 6},
-            {"kind": "splatter", "x": 656, "y": 505, "rx": 22, "ry": 14},
+            {"kind": "slash", "pts": [(612, 290), (674, 336), (728, 372)], "w": 13},
+            {"kind": "slash", "pts": [(556, 610), (620, 655), (682, 688)], "w": 13},
+            {"kind": "slash", "pts": [(635, 475), (696, 518)], "w": 10},
+            {"kind": "drip", "x": 674, "y": 342, "len": 56, "w": 7},
+            {"kind": "drip", "x": 625, "y": 660, "len": 48, "w": 6},
+            {"kind": "splatter", "x": 635, "y": 510, "rx": 22, "ry": 14},
         ]
     elif family == "spider":
         seam_pts = [(392, 502), (432, 486), (476, 480), (512, 466), (542, 444)]
@@ -151,7 +151,7 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
         for dy, width, rgb in [(10, 24, (32, 21, 16)), (9, 14, (88, 54, 33)), (5, 5, (164, 111, 69))]:
             front = C.add_ink_seam(front, [(x, y + dy) for x, y in edge], width, (*rgb, 245))
         if family == "serpent":
-            tacks = [(296, 556), (482, 588)]
+            tacks = [(316, 456), (486, 488)]
         else:
             tacks = [(302, 464), (478, 488)]
         for x, y in tacks:
@@ -368,25 +368,24 @@ def main():
     })
     fam_geom["hellhound"] = {"anchor_m": (HH_CX, HH_Y0), "anchor_bb": (cups["hellhound"]["cx_s"], cups["hellhound"]["y_bot0"]), "scale": HH_SC, "canvas": (156, 148)}
 
-    # H) Serpent family warp (1.28 cup — centered around x=455 so thick stacked coils fill 100% of both left & right pedestal rims!)
-    SR_CX, SR_A, SR_Y0 = 455.0, 368.0, 916.0
+    # H) Serpent family warp (1.28 cup — single forward-gliding muscular trunk cleanly cropped onto circular bust base!)
+    SR_CX, SR_A, SR_Y0 = 455.0, 356.0, 846.0
     SR_SC = cups["serpent"]["A_cup"] / SR_A
     SR_DY = cups["serpent"]["dY_c"] / SR_SC
-    def _serp_wf(ref_u8, x_r=948.0, x_l=70.0):
+    def _serp_wf(ref_u8, x_r=824.0, x_l=86.0):
         return C.compute_mount_warp_field(ref_u8, {
             "cx_m": SR_CX, "A_m": SR_A, "Y_bot0_m": SR_Y0, "dY_m": SR_DY,
-            "neck_lean_x": 64.0, "neck_lean_y0": 540.0, "neck_lean_y1": 260.0, "neck_lean_x0": 420.0, "neck_lean_x1": 540.0,
-            "x_lock_left": 565.0, "x_orig_right": x_r, "x_new_right": SR_CX + SR_A - 4.0,
-            "chest_lock_x": [0, 565, 700, 830, 1024], "chest_lock_y": [640, 640, 668, 692, 705], "chest_ramp_y": 65.0,
-            "x_lock_right_leftside": 265.0, "x_orig_left": x_l, "x_new_left": SR_CX - SR_A + 4.0,
-            "y_left_lock": 655.0, "left_ramp_y": 72.0,
-            "vlock_x": [0, 260, 470, 680, 1024], "vlock_y": [595, 610, 648, 682, 695],
+            "x_lock_left": 555.0, "x_orig_right": x_r, "x_new_right": SR_CX + SR_A - 4.0,
+            "chest_lock_x": [0, 555, 680, 780, 1024], "chest_lock_y": [545, 545, 590, 625, 645], "chest_ramp_y": 68.0,
+            "x_lock_right_leftside": 260.0, "x_orig_left": x_l, "x_new_left": SR_CX - SR_A + 4.0,
+            "y_left_lock": 575.0, "left_ramp_y": 72.0,
+            "vlock_x": [0, 260, 460, 670, 1024], "vlock_y": [545, 560, 615, 650, 665],
             "bot_sigma": 20.0,
-            "side_clip_y": SR_Y0 - SR_DY - 3.0, "side_trim_max_x": SR_CX + SR_A + 185.0,
+            "side_clip_y": SR_Y0 - SR_DY - 3.0, "side_trim_max_x": SR_CX + SR_A + 70.0,
         })
-    wfs["serpent"] = _serp_wf(raw["necroserpent"], x_r=948.0, x_l=70.0)
-    wfs["serpent_living"] = _serp_wf(raw["serpent_mount"], x_r=946.0, x_l=70.0)
-    wfs["serpent_gilded"] = _serp_wf(raw["gilded_necroserpent"], x_r=948.0, x_l=70.0)
+    wfs["serpent"] = _serp_wf(raw["necroserpent"], x_r=824.0, x_l=85.0)
+    wfs["serpent_living"] = _serp_wf(raw["serpent_mount"], x_r=824.0, x_l=87.0)
+    wfs["serpent_gilded"] = _serp_wf(raw["gilded_necroserpent"], x_r=824.0, x_l=86.0)
     fam_geom["serpent"] = {"anchor_m": (SR_CX, SR_Y0), "anchor_bb": (cups["serpent"]["cx_s"], cups["serpent"]["y_bot0"]), "scale": SR_SC, "canvas": (168, 152)}
 
     # Apply warps to all 16 base mount masters!
@@ -472,8 +471,8 @@ def main():
         "pale_mount_wreck_spider_living":     (V.make_fallen_wreck_from_mount(mounts_34["spider"]["rgba"], False, flip_angle=-12.0), 124.0, (144, 114)),
         "pale_mount_wreck_spider_undead":     (V.make_fallen_wreck_from_mount(mounts_34["undead_spider"]["rgba"], True, flip_angle=-12.0), 124.0, (144, 114)),
         "pale_mount_wreck_hellhound_undead":  (V.make_fallen_wreck_from_mount(mounts_34["hellhound"]["rgba"], True), 126.0, (144, 114)),
-        "pale_mount_wreck_serpent_living":    (V.make_fallen_wreck_from_mount(mounts_34["serpent_mount"]["rgba"], False, flip_angle=-52.0, squash_y=0.58), 144.0, (160, 118)),
-        "pale_mount_wreck_serpent_undead":    (V.make_fallen_wreck_from_mount(mounts_34["necroserpent"]["rgba"], True, flip_angle=-52.0, squash_y=0.58), 144.0, (160, 118)),
+        "pale_mount_wreck_serpent_living":    (V.make_fallen_wreck_from_mount(mounts_34["serpent_mount"]["rgba"], False, flip_angle=-36.0, squash_y=0.64), 144.0, (160, 118)),
+        "pale_mount_wreck_serpent_undead":    (V.make_fallen_wreck_from_mount(mounts_34["necroserpent"]["rgba"], True, flip_angle=-36.0, squash_y=0.64), 144.0, (160, 118)),
     }
     for wname, (w_u8, target_w, canv) in wreck_sources.items():
         wy, wx = np.where(w_u8[:, :, 3] > 20)
@@ -1072,11 +1071,11 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock, cups):
         ("5. Necropolis Knight + Gilded Necroserpent + Nether Gold", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.31),
             m_layer("pale_mount_back_gilded_necroserpent", sc=1.024), m_layer("pale_mount_saddle_gilded_necroserpent", sc=1.024), m_layer("pale_marmor_back_nether_gold_serpent_armor", sc=1.024),
-            (img_kn, b_kn["pale_necropolis_knight_body"], -11, 30, False, 0.94), (img_kn, b_kn["pale_necropolis_knight_head"], -11, 30, False, 1.0),
+            (img_kn, b_kn["pale_necropolis_knight_body"], -8, 28, False, 0.94), (img_kn, b_kn["pale_necropolis_knight_head"], -8, 28, False, 1.0),
             m_layer("pale_mount_front_gilded_necroserpent", sc=1.024), m_layer("pale_marmor_front_nether_gold_serpent_armor", sc=1.024),
             m_layer("pale_tack_gilded_necroserpent", sc=1.024),
-            (imgi, bi["icon_named_longaxe_01"], -18, 16, False, 1.0),
-        ], 46, "Gilded Serpent Socket=1.31 | Forward Hood Lean + Clear Rider Face"),
+            (imgi, bi["icon_named_longaxe_01"], -15, 14, False, 1.0),
+        ], 44, "Gilded Serpent Socket=1.31 | Gliding Bust Base + Clear Rider Face"),
         ("6. Enemy Flipped Left + Ironmane Boar + Ironmane Armor", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.28),
             m_layer("pale_mount_back_ironmane_boar", flip=True, sc=1.032), m_layer("pale_mount_saddle_ironmane_boar", flip=True, sc=1.032), m_layer("pale_marmor_back_ironmane_boar_armor", flip=True, sc=1.032),

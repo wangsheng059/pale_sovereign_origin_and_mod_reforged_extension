@@ -49,8 +49,8 @@ def color_grade(rgba_u8, mask_f=None, r_m=1.0, g_m=1.0, b_m=1.0, sat_m=1.0, gamm
 def _saddle_mask_v4(family="horse"):
     if family == "serpent":
         pts = [
-            (228, 608), (275, 492), (355, 480), (450, 510), (528, 472),
-            (548, 575), (512, 745), (365, 790), (228, 745),
+            (238, 520), (295, 378), (390, 368), (468, 388), (528, 362),
+            (552, 465), (518, 665), (365, 700), (235, 645),
         ]
     elif family == "spider":
         pts = [
@@ -1202,29 +1202,29 @@ def build_all_14_armors(bases, wfs, armor_masters):
         "front_dmg": apply_armor_battle_damage(fi, "spider_v4_f", wfs["spider"]),
     }
 
-    # ── SERPENT ARMORS (15, 16) — forward-leaned (+64 px upper neck) necroserpent_v4 masters, preserving full pharaoh crown & coiled bands while leaving 3/4 skull/eyes/fangs clear! ──
-    serp_back_reg = [[(58, 555), (222, 515), (305, 548), (275, 735), (422, 815), (422, 945), (150, 930), (58, 830)]]
+    # ── SERPENT ARMORS (15, 16) — pixel-locked to forward-gliding single-trunk necroserpent_v4 master, leaving 3/4 skull/eyes/fangs clear! ──
+    serp_back_reg = [[(68, 410), (245, 405), (305, 445), (268, 630), (390, 680), (405, 855), (150, 845), (68, 725)]]
     serp_front_bone = [
-        [(448, 340), (495, 165), (630, 86), (810, 86), (795, 425), (850, 480), (960, 625), (960, 925), (448, 938), (448, 665)],
+        [(445, 495), (510, 355), (505, 175), (640, 96), (805, 96), (788, 365), (845, 445), (845, 765), (710, 855), (445, 855)],
     ]
     serp_front_gold = [
-        # Full obsidian/gold pharaoh crown crest + runed hood cap + throat gorget + full riveted right coil!
-        [(448, 340), (495, 165), (630, 86), (998, 86), (998, 258), (792, 258), (796, 465), (855, 500), (965, 620), (965, 925), (448, 938), (448, 665)],
+        # Full runed hood crest + stepped pharaoh brow crown + gold-rune throat gorget + sweeping front chest plates!
+        [(445, 495), (510, 355), (505, 175), (640, 96), (980, 96), (980, 240), (775, 240), (788, 385), (845, 445), (845, 765), (710, 855), (445, 855)],
     ]
-    serp_skull_excl = [[(772, 228), (976, 238), (982, 465), (776, 465)]]
+    serp_skull_excl = [[(755, 228), (972, 232), (972, 452), (762, 452)]]
 
     # 15. bone_scale_serpent_armor
-    bi = extract_painted_armor_piece(ns, armor_masters["bone_scale_serpent_armor"], serp_back_reg, wfs["serpent"], mode="diff", diff_thresh=18.0)
-    fi = extract_painted_armor_piece(ns, armor_masters["bone_scale_serpent_armor"], serp_front_bone, wfs["serpent"], mode="diff", diff_thresh=18.0, exclude_polys=serp_skull_excl)
+    bi = extract_painted_armor_piece(ns, armor_masters["bone_scale_serpent_armor"], serp_back_reg, wfs["serpent"], mode="diff", diff_thresh=16.0)
+    fi = extract_painted_armor_piece(ns, armor_masters["bone_scale_serpent_armor"], serp_front_bone, wfs["serpent"], mode="diff", diff_thresh=16.0, exclude_polys=serp_skull_excl)
     results["bone_scale_serpent_armor"] = {
         "family": "serpent", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "bone_scale_serp_v4_b", wfs["serpent"]),
         "front_dmg": apply_armor_battle_damage(fi, "bone_scale_serp_v4_f", wfs["serpent"]),
     }
 
-    # 16. nether_gold_serpent_armor (full pharaoh crown + runed hood rim + riveted gold-banded coils!)
-    bi = extract_painted_armor_piece(ns, armor_masters["nether_gold_serpent_armor"], serp_back_reg, wfs["serpent"], mode="diff", diff_thresh=13.0, outline_rgb=(16, 20, 24))
-    fi = extract_painted_armor_piece(ns, armor_masters["nether_gold_serpent_armor"], serp_front_gold, wfs["serpent"], mode="diff", diff_thresh=13.0, exclude_polys=serp_skull_excl, outline_rgb=(16, 20, 24))
+    # 16. nether_gold_serpent_armor (gold-rimmed forged steel hood/collar/rear bands + restrained cyan runes!)
+    bi = extract_painted_armor_piece(ns, armor_masters["nether_gold_serpent_armor"], serp_back_reg, wfs["serpent"], mode="diff", diff_thresh=14.0, outline_rgb=(16, 20, 24))
+    fi = extract_painted_armor_piece(ns, armor_masters["nether_gold_serpent_armor"], serp_front_gold, wfs["serpent"], mode="diff", diff_thresh=14.0, exclude_polys=serp_skull_excl, outline_rgb=(16, 20, 24))
     results["nether_gold_serpent_armor"] = {
         "family": "serpent", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "nether_gold_serp_v4_b", wfs["serpent"], outline_rgb=(16, 20, 24), soul_glow=(92, 216, 246)),

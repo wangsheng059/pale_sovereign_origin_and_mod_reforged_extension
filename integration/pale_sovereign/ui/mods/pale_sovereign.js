@@ -1556,8 +1556,8 @@
         var seatX = 0;
         if (mounted) {
             // 74 px preview origin minus 71 px portrait origin minus seat Y.
-            seatY = spirit ? 26 : ({horse:27, camel:28, serpent:30, wolf:17, boar:21})[rec.family] || 20;
-            seatX = rec.family === "serpent" ? -9 : 0;
+            seatY = spirit ? 26 : ({horse:27, camel:28, serpent:28, wolf:17, boar:21})[rec.family] || 20;
+            seatX = rec.family === "serpent" ? -6 : 0;
             art.addClass("is-mounted");
         }
         if (mounted && rec.undead) frame.addClass("is-undead");

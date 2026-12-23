@@ -28,14 +28,14 @@ RIG = {
     "boar":      (5,  (45, 28), 7,  1.00),
     "spider":    (6,  (43, 34), 6,  0.94),
     "hellhound": (6,  (52, 19), 7,  0.98),
-    "serpent":   (-1, (53, -12), 14, 1.02),
+    "serpent":   (0,  (51, -4), 12, 1.03),
 }
 BITS = {
     "bone_warhorse": (61, 11), "bone_nag": (61, 11), "hellfire_destrier": (61, 11),
     "nightmare": (62, 10), "spectral_warhorse": (62, 10),
     "unicorn": (62, 10), "sanctum_warhorse": (62, 10),
     "bone_camel": (60, -4), "bone_war_camel": (60, -4),
-    "serpent_mount": (52, -11), "necroserpent": (53, -12), "gilded_necroserpent": (53, -12),
+    "serpent_mount": (51, -3), "necroserpent": (51, -4), "gilded_necroserpent": (51, -4),
 }
 
 BASE_SOCKETS = {
@@ -219,10 +219,10 @@ def review(roster, family_ids):
     def scene(target, pos, mid, barding, weapon, shield, glove, zoom, damage=False, mirror=False, rider="human"):
         family = families[mid]
         drop = RIG[family][0]
-        y = dict(horse=27, camel=28, serpent=30, wolf=17, boar=21).get(family, 20)
-        rx = -11 if family == "serpent" else -2
-        sx = -9 if family == "serpent" else -1
-        ax = -9 if family == "serpent" else -1
+        y = dict(horse=27, camel=28, serpent=28, wolf=17, boar=21).get(family, 20)
+        rx = -8 if family == "serpent" else -2
+        sx = -6 if family == "serpent" else -1
+        ax = -6 if family == "serpent" else -1
         body = 0.94
         ts = TIER_SCALES.get(mid, 1.0)
         sock_sc = min(1.32, BASE_SOCKETS[family] * ts)
