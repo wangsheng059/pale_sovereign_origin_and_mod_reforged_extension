@@ -2688,7 +2688,7 @@ MC.armorSpec <- function( _armorID )
         names += (names == "" ? "" : "、") + M.Families[family].Name;
     local text = M.ArmorClasses[def.Class].Name + "甲，给" + (def.UndeadOnly ? "亡灵" : "") + names + "披" + (def.MinTier > 1 ? "（" + def.MinTier + " 阶以上）" : "") + "，甲值 " + def.Armor;
     if (penalty > 0)
-        text += "；坐骑疲劳值上限 −" + penalty + "，冲撞重量 +" + M.ArmorClasses[def.Class].RamWeight;
+        text += "；坐骑疲劳值上限 −" + penalty + "，冲撞重量 +" + penalty;
     if (def.ChargeFatigue != 0)
         text += "；坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
     if (def.Initiative != 0)

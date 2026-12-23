@@ -63,14 +63,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Weight and Speed grow with the run: actual tiles / longest charge of this mount and barding.
             local runRam = @(_family, _tier, _dist, _range, _load, _saddle, _hooves, _init, _fat = 0) M.ram({ Family = _family, Tier = _tier, Distance = _dist, Range = _range, Turned = false, WheelBonus = false,
                 Startled = false, Weight = _load, SaddleWeight = _saddle, IsHeavy = true, Hooves = _hooves, Braced = false, Initiative = _init, MountFatigue = _fat });
-            local kn2 = runRam("horse", 3, 2, 3, 87, 16, true, 25), kn3 = runRam("horse", 3, 3, 3, 87, 16, true, 25), lord = runRam("boar", 3, 3, 3, 103, 16, true, 0);
-            c.eq(kn3.Weight, 77, "knight full run: (87 load + 16 barding) * 75% = 77");
-            c.eq(kn3.Total, 110, "knight full run 12+18+77+3=110");
-            c.eq(kn2.Weight, 51, "knight 2 of 3 tiles: 103 * 75% * 2/3 = 51");
-            c.eq(kn2.Total, 77, "knight 2 of 3 tiles 6+18+51+2=77");
-            c.eq(lord.Total, 129, "orc warlord full run 22+18+89+0=129");
+            local kn2 = runRam("horse", 3, 2, 3, 87, 12, true, 25), kn3 = runRam("horse", 3, 3, 3, 87, 12, true, 25), lord = runRam("boar", 3, 3, 3, 103, 12, true, 0);
+            c.eq(kn3.Weight, 74, "knight full run: (87 load + 12 barding) * 75% = 74");
+            c.eq(kn3.Total, 107, "knight full run 12+18+74+3=107");
+            c.eq(kn2.Weight, 49, "knight 2 of 3 tiles: 99 * 75% * 2/3 = 49");
+            c.eq(kn2.Total, 75, "knight 2 of 3 tiles 6+18+49+2=75");
+            c.eq(lord.Total, 126, "orc warlord full run 22+18+86+0=126");
             c.ok(lord.Total > kn3.Total, "orc warlord rams harder than a knight");
-            c.eq(runRam("horse", 3, 4, 4, 50, 8, false, 0).Weight, 6, "without Iron Hooves only the barding counts: 8 * 75% = 6");
+            c.eq(runRam("horse", 3, 4, 4, 50, 6, false, 0).Weight, 4, "without Iron Hooves only the barding counts: 6 * 75% = 4");
             c.eq(runRam("horse", 3, 4, 4, 50, 0, false, 0).Weight, 0, "no Iron Hooves, no barding: no weight");
             c.eq(runRam("wolf", 2, 4, 4, 0, 0, false, 100, 40).Speed, 9, "a tired mount rams slower: (100 - 40) * 15% = 9");
 
@@ -1000,10 +1000,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.ArmorClasses.medium.Initiative, -5, "medium armor -5 init");
             c.eq(M.ArmorClasses.heavy.ChargeFatigue, 6, "heavy armor +6 charge fat");
             c.eq(M.ArmorClasses.heavy.Initiative, -10, "heavy armor -10 init");
-            c.eq(M.ArmorClasses.medium.MountFatPenalty, 6, "medium armor -6 mount fatigue cap");
-            c.eq(M.ArmorClasses.heavy.MountFatPenalty, 12, "heavy armor -12 mount fatigue cap");
-            c.eq(M.ArmorClasses.medium.RamWeight, 8, "medium armor +8 ram weight");
-            c.eq(M.ArmorClasses.heavy.RamWeight, 16, "heavy armor +16 ram weight");
+            c.eq(M.ArmorClasses.medium.MountFatPenalty, 6, "medium armor -6 mount fatigue cap, +6 ram weight");
+            c.eq(M.ArmorClasses.heavy.MountFatPenalty, 12, "heavy armor -12 mount fatigue cap, +12 ram weight");
             c.eq(M.ArmorClasses.heavy.ChargeRange, -1, "heavy armor -1 max charge range");
             if ("carpet_saddle" in M.Armors)
                 c.eq(M.Armors.carpet_saddle.ChargeFatigue, -2, "carpet_saddle -2 charge fat");

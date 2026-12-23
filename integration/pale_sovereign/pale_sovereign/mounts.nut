@@ -177,9 +177,9 @@ M.registerArmor <- function( _id, _definition )
 };
 
 M.ArmorClasses <- {
-    light = { Name = "轻", ChargeFatigue = 2, ChargeRange = 0, Initiative = 0, MountFatPenalty = 0, RamWeight = 0 },
-    medium = { Name = "中", ChargeFatigue = 3, ChargeRange = 0, Initiative = -5, MountFatPenalty = 6, RamWeight = 8 },
-    heavy = { Name = "重", ChargeFatigue = 6, ChargeRange = -1, Initiative = -10, MountFatPenalty = 12, RamWeight = 16 }
+    light = { Name = "轻", ChargeFatigue = 2, ChargeRange = 0, Initiative = 0, MountFatPenalty = 0 },
+    medium = { Name = "中", ChargeFatigue = 3, ChargeRange = 0, Initiative = -5, MountFatPenalty = 6 },
+    heavy = { Name = "重", ChargeFatigue = 6, ChargeRange = -1, Initiative = -10, MountFatPenalty = 12 }
 };
 
 M.registerFamily("horse", {
@@ -1716,9 +1716,9 @@ M.armorTooltip <- function( _armorID, _value )
         { id = 5, type = "text", icon = "ui/icons/special.png", text = "适配：" + (def.UndeadOnly ? "亡灵" : "") + fits + (def.MinTier > 1 ? "，" + def.MinTier + " 阶以上" : "") + "　档位：" + this.ArmorClasses[def.Class].Name + "　状态：" + this.armorCondition(_armorID, _value) }
     ];
     local cost = "";
-    local fatPen = this.ArmorClasses[def.Class].MountFatPenalty, ramWeight = this.ArmorClasses[def.Class].RamWeight;
+    local fatPen = this.ArmorClasses[def.Class].MountFatPenalty;
     if (fatPen > 0)
-        cost += "坐骑疲劳值上限 −" + fatPen + "，冲撞重量 +" + ramWeight;
+        cost += "坐骑疲劳值上限 −" + fatPen + "，冲撞重量 +" + fatPen;
     if (def.ChargeFatigue != 0)
         cost += (cost == "" ? "" : "，") + "坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
     if (def.Initiative != 0)
