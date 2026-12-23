@@ -1053,7 +1053,7 @@ C.checkCoffinMount <- function( _coffin, _mountRecord )
     }
     if (!(def.Family in proto.AllowedFamilies))
     {
-        out.Reason = "该棺椁原型不可骑乘" + M.Families[def.Family].Name + "家族坐骑";
+        out.Reason = "该棺椁原型不可骑乘「" + M.Families[def.Family].Name + "」种类的坐骑";
         return out;
     }
     local tierBounds = proto.AllowedFamilies[def.Family];

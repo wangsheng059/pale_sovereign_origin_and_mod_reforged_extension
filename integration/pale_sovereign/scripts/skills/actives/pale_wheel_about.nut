@@ -118,7 +118,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
         local ret = this.getDefaultUtilityTooltip();
         ret.push({ id = 9, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + this.getMountFatigueCost()) + " 点（骑手 0 疲劳）" });
         ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "移至 " + this.getMaxRange() + " 格内敌方控制区外空格，不触发借机攻击" });
-        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "下回合结束前，下次冲锋距离按 +1 格计（不超家族上限）" });
+        ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "下回合结束前，下次冲锋距离按 +1 格计（不超过该坐骑种类的上限）" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "不可与冲锋或脱离技能同回合使用；不触发轻骑行动点返还" });
         local block = this.isHidden() ? null : this.getBlock();
         if (block != null)

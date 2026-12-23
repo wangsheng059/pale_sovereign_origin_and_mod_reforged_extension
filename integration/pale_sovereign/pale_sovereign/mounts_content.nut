@@ -3162,7 +3162,7 @@ MC.abandonCarrion <- function( _uid )
     if (resolved == null)
         return "这具坐骑遗骸已经处理过了。";
     ::World.State.updateTopbarAssets();
-    return "你放弃了收殓【" + M.Mounts[resolved.Mount].Name + "】，已按家族折算为防腐尸骸。";
+    return "你放弃了收殓【" + M.Mounts[resolved.Mount].Name + "】，已按坐骑种类折算为防腐尸骸。";
 };
 
 M.on("carrion.resolved", function( _context )
