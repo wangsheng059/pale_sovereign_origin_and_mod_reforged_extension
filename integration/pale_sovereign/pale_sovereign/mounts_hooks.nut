@@ -979,6 +979,18 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         return ret;
     };
 
+    // 寻路、预览和 AI 读的每格疲劳，与 calcStepMountFatigue 同口径
+    q.getFatigueCosts = @(__original) function()
+    {
+        local state = this.m.PaleMountState;
+        if (state == null || !state.Riding)
+            return __original();
+        local costs = [];
+        foreach (cost in this.m.FatigueCosts)
+            costs.push(M.calcTerrainMountFatigue(this, cost));
+        return costs;
+    };
+
     q.onMovementStep = @(__original) function( _tile, _levelDifference )
     {
         local state = this.m.PaleMountState;

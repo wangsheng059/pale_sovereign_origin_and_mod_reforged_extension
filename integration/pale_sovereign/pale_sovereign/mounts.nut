@@ -58,15 +58,15 @@ local M = {
     MountFatRecTierGrowth = [0, 0, 1, 2, 3],                          // 坐骑疲劳每回合恢复阶位成长（1–4 阶）
     MountFatUndeadMaxBonus = 10,                                      // 亡灵坐骑（含缚灵）疲劳上限加成
     MountFatUndeadRecBonus = 2,                                       // 亡灵坐骑（含缚灵）每回合恢复加成
-    MountFatRecPct = 60,                                              // 每回合恢复的总系数（%）：（种类 + 阶位 + 亡灵）× 60%，四舍五入
+    MountFatStepRelief = 1,                                           // 骑乘走路每格比步行少花的疲劳（每格至少 1）
     MountFatWeightCoeffLiving = 0.35,                                 // 活坐骑受骑手甲重折算系数
     MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
-    MountFatSpectralCharge = 20,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
+    MountFatSpectralCharge = 25,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
     ChargeAPMax = 7,                                                  // 冲锋行动点上限；下限是各家族的 Charge.AP
     ChargeRiderFatigueBase = 10,                                      // 冲锋/灵体贯阵骑手疲劳 = 10 + 主手 1 技能实时疲劳
-    MountFatWheelLight = 15,                                          // 轻骑回马消耗的坐骑疲劳
-    MountFatWheelHeavy = 20,                                          // 重骑回马消耗的坐骑疲劳
+    MountFatWheelLight = 18,                                          // 轻骑回马消耗的坐骑疲劳
+    MountFatWheelHeavy = 22,                                          // 重骑回马消耗的坐骑疲劳
     MountFatBite = 10,                                                // 座狼撕咬消耗的坐骑疲劳
     MountFatSerpentBite = 12,                                         // 巨蛇毒牙突咬消耗的坐骑疲劳
     MountFatWeb = 15,                                                 // 蛛魔吐网消耗的坐骑疲劳
@@ -109,7 +109,7 @@ M.registerFamily <- function( _id, _definition )
         LimitWeight = false,      // true：甲重超过 30 就不能骑
         Jolt = -20, RangedTaxFree = false,   // 移动后远程命中修正（未移动时统一按 StillJolt）
         HuntFatigue = 0, WheelRange = 2, ImpactCap = null,
-        MountFatMax = 55, MountFatRec = 10,
+        MountFatMax = 63, MountFatRec = 10,
         MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
         StartlesHorses = false, IsHorse = false,
         Remains = 1,              // 毁损且无其他回收途径时折算的防腐尸骸
@@ -184,43 +184,43 @@ M.ArmorClasses <- {
 
 M.registerFamily("horse", {
     Name = "马", Reach = 2, Share = 35, Initiative = 30, IsHorse = true, Remains = 2,
-    MountFatMax = 55, MountFatRec = 10,
-    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
+    MountFatMax = 63, MountFatRec = 10,
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
     Name = "狼", Reach = 1, Share = 25, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 45, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
+    MountFatMax = 53, MountFatRec = 11,
+    Charge = { AP = 5, Fatigue = 21, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
     Name = "鬣狗", Reach = 1, Share = 25, Initiative = 30, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 45, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
+    MountFatMax = 53, MountFatRec = 11,
+    Charge = { AP = 5, Fatigue = 21, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
     Name = "战猪", Reach = 1, Share = 45, Initiative = 20, Light = "never", Remains = 2,
-    MountFatMax = 65, MountFatRec = 9,
-    Charge = { AP = 5, Fatigue = 24, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
+    MountFatMax = 73, MountFatRec = 9,
+    Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
     Name = "骆驼", Reach = 2, Share = 35, Initiative = 20, ImpactCap = null, StartlesHorses = true, Remains = 2,
-    MountFatMax = 65, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
+    MountFatMax = 73, MountFatRec = 11,
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
     Name = "蛛魔", Reach = 0, Share = 20, Initiative = 30, Light = "always", LimitWeight = true,
-    MountFatMax = 42, MountFatRec = 10,
+    MountFatMax = 50, MountFatRec = 10,
     Jolt = -15, RangedTaxFree = true, WheelRange = 1
 });
 M.registerFamily("hellhound", {
     Name = "地狱犬", Reach = 1, Share = 20, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 50, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
+    MountFatMax = 58, MountFatRec = 11,
+    Charge = { AP = 5, Fatigue = 21, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 M.registerFamily("serpent", {
     Name = "巨蛇", Reach = 2, Share = 40, Initiative = 25, Light = "armor", LimitWeight = false, ImpactCap = null, Remains = 2,
-    MountFatMax = 60, MountFatRec = 10,
-    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 10, 18], Max = 3, Turn = "any", TurnDowngrades = false, Swamp = true, ArmorDamageMult = 1.15 }
+    MountFatMax = 68, MountFatRec = 10,
+    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 10, 18], Max = 3, Turn = "any", TurnDowngrades = false, Swamp = true, ArmorDamageMult = 1.15 }
 });
 
 // P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
@@ -926,7 +926,7 @@ M.newState <- function( _record, _options = null )
         StepTile = null,
         OwnTeleport = false,    // 正在执行冲锋或回马的位移
         MountFat = 0,           // 坐骑当前已累积疲劳（纯战内独立池，不入档）
-        MountFatMax = 55,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/甲重动态计算）
+        MountFatMax = 63,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/甲重动态计算）
         MountFatRec = 10,       // 坐骑每回合自然恢复
         HasCombat = false,      // 缓存「骑战」特技标记（冲锋冷却 −1 回合）
         Turn = this.newTurnState()
@@ -1012,7 +1012,7 @@ M.calcMountFatigueRec <- function( _mountID, _isSpectral = false )
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
     local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
     local isUndead = def.Undead || _isSpectral;
-    return ((fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0)) * this.MountFatRecPct + 50) / 100;
+    return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0);
 };
 
 M.refreshMountFatigue <- function( _actor )
@@ -1138,14 +1138,21 @@ M.halveMountFatigue <- function( _actor )
     state.MountFat = (state.MountFat / 2).tointeger();
 };
 
+// 平走一格的坐骑疲劳。骑乘的 −1 由骑乘特性写进 MovementFatigueCostAdditional；和「运动健将」等叠加时每格至少 1，寻路表不能出现 0 或负数
+M.calcTerrainMountFatigue <- function( _actor, _terrainFat )
+{
+    if (_terrainFat <= 0)
+        return _terrainFat;
+    local props = _actor.m.CurrentProperties;
+    if (props == null)
+        return _terrainFat;
+    return ::Math.max(1, ::Math.round((_terrainFat + props.MovementFatigueCostAdditional) * props.MovementFatigueCostMult).tointeger());
+};
+
 // Matches TacticalNavigator's fatigue cost per step (uses mount terrain table & Pathfinder, independent of rider FatigueEffectMult).
 M.calcStepMountFatigue <- function( _actor, _tile, _levelDifference )
 {
-    local props = _actor.m.CurrentProperties;
-    local terrainFat = _actor.m.FatigueCosts[_tile.Type];
-    local add = props != null ? props.MovementFatigueCostAdditional : 0;
-    local mult = props != null ? props.MovementFatigueCostMult : 1.0;
-    local cost = ::Math.round((terrainFat + add) * mult);
+    local cost = this.calcTerrainMountFatigue(_actor, _actor.m.FatigueCosts[_tile.Type]);
     if (_levelDifference != 0)
     {
         cost += _actor.m.LevelFatigueCost;
@@ -1828,7 +1835,7 @@ M.registerPerks <- function()
         ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价，骑兵冲锋冷却 −1 回合（每 2 回合可用一次）；没被包围时近战防御 +3，被 2 名及以上敌人贴身时，骑乘带来的近战防御惩罚减半。"],
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
-        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 15，重骑 4 行动点、坐骑疲劳 20；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
+        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 18，重骑 4 行动点、坐骑疲劳 22；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
         ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加负重冲击（装备与背包总负重：轻骑 50%，重骑 75%；跑满最远距离才全额，各种类坐骑均无上限）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];

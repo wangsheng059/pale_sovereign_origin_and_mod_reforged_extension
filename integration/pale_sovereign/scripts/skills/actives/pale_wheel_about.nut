@@ -1,6 +1,6 @@
 // Wheel About (回马): disengage 1-2 tiles outside enemy ZoC without triggering AoO;
 // next charge before the end of the next round counts +1 virtual distance tier (capped at family max).
-// Light cavalry (including Spider): 3 AP / 15 Fat; Heavy cavalry: 4 AP / 20 Fat.
+// Light cavalry (including Spider): 3 AP / 18 Fat; Heavy cavalry: 4 AP / 22 Fat.
 // Staggered or Spider mount: max range 1.
 this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     m = {},
