@@ -904,7 +904,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
         {
             out.ramMax = M.ram({
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
-                Turned = false, Startled = false, Weight = loadWeight,
+                Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = loadWeight,
                 Range = out.chargeRange, SaddleWeight = armorDef != null ? M.ArmorClasses[armorDef.Class].MountFatPenalty : 0,
                 IsHeavy = !out.light,
                 Braced = false, ExtraRam = def.ExtraRam, Initiative = init, MountFatigue = 0, PincerTier = 0

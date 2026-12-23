@@ -23,9 +23,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         try
         {
             // Verify updated family ram tables, tiers, base fatigue, positive initiative, and uncapped Initiative speed bonus.
-            local horse2 = M.ram({ Family = "horse", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local horse4 = M.ram({ Family = "horse", Tier = 4, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
+            local horse2 = M.ram({ Family = "horse", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local horse4 = M.ram({ Family = "horse", Tier = 4, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             c.eq(horse2.Distance, 6, "horse 2-tile ram=6");
             c.eq(horse2.Tier, 5, "tier1=5");
             c.eq(horse3.Distance, 12, "horse 3-tile ram=12");
@@ -34,12 +34,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(horse4.Tier, 28, "tier4=28");
             c.eq(M.Tiers[3], 18, "tier3=18");
 
-            local wolf4 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local boar3 = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local camel3 = M.ram({ Family = "camel", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local hyena4 = M.ram({ Family = "hyena", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local hound4 = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local spider2 = M.ram({ Family = "spider", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
+            local wolf4 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local boar3 = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local camel3 = M.ram({ Family = "camel", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local hyena4 = M.ram({ Family = "hyena", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local hound4 = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
+            local spider2 = M.ram({ Family = "spider", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             c.eq(wolf4.Distance, 12, "wolf 4-tile=12");
             c.eq(boar3.Distance, 22, "boar 3-tile=22");
             c.eq(camel3.Distance, 16, "camel 3-tile=16");
@@ -48,11 +48,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(spider2.Total, 0, "spider no charge");
 
             // Speed = floor(max(0, Init - MountFat) * 15% * run / range), uncapped, zeroed when Braced.
-            local spd20 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 20 });
-            local spd29 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 29 });
-            local spd30 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 30 });
-            local spd185 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 185 });
-            local spd250 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 250 });
+            local spd20 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 20 });
+            local spd29 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 29 });
+            local spd30 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30 });
+            local spd185 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 185 });
+            local spd250 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 250 });
             c.eq(spd20.Speed, 3, "Init 20 full run -> Speed 3");
             c.eq(spd29.Speed, 4, "Init 29 full run -> Speed 4");
             c.eq(spd30.Speed, 4, "Init 30 full run -> Speed 4");
@@ -61,18 +61,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(spd250.Speed, 37, "Init 250 full run -> Speed 37 (no hard cap)");
 
             // Weight and Speed grow with the run: actual tiles / longest charge of this mount and barding.
-            local runRam = @(_family, _tier, _dist, _range, _load, _saddle, _init, _fat = 0) M.ram({ Family = _family, Tier = _tier, Distance = _dist, Range = _range, Turned = false, WheelBonus = false,
-                Startled = false, Weight = _load, SaddleWeight = _saddle, IsHeavy = true, Braced = false, Initiative = _init, MountFatigue = _fat });
-            local kn2 = runRam("horse", 3, 2, 3, 87, 12, 25), kn3 = runRam("horse", 3, 3, 3, 87, 12, 25), lord = runRam("boar", 3, 3, 3, 103, 12, 0);
+            local runRam = @(_family, _tier, _dist, _range, _load, _saddle, _hooves, _init, _fat = 0) M.ram({ Family = _family, Tier = _tier, Distance = _dist, Range = _range, Turned = false, WheelBonus = false,
+                Startled = false, Weight = _load, SaddleWeight = _saddle, IsHeavy = true, Hooves = _hooves, Braced = false, Initiative = _init, MountFatigue = _fat });
+            local kn2 = runRam("horse", 3, 2, 3, 87, 12, true, 25), kn3 = runRam("horse", 3, 3, 3, 87, 12, true, 25), lord = runRam("boar", 3, 3, 3, 103, 12, true, 0);
             c.eq(kn3.Weight, 74, "knight full run: (87 load + 12 barding) * 75% = 74");
             c.eq(kn3.Total, 107, "knight full run 12+18+74+3=107");
             c.eq(kn2.Weight, 49, "knight 2 of 3 tiles: 99 * 75% * 2/3 = 49");
             c.eq(kn2.Total, 75, "knight 2 of 3 tiles 6+18+49+2=75");
             c.eq(lord.Total, 126, "orc warlord full run 22+18+86+0=126");
             c.ok(lord.Total > kn3.Total, "orc warlord rams harder than a knight");
-            c.eq(runRam("horse", 3, 4, 4, 50, 6, 0).Weight, 42, "load and barding count without any perk: 56 * 75% = 42");
-            c.eq(runRam("horse", 3, 4, 4, 0, 6, 0).Weight, 4, "no load: only the barding counts, 6 * 75% = 4");
-            c.eq(runRam("wolf", 2, 4, 4, 0, 0, 100, 40).Speed, 9, "a tired mount rams slower: (100 - 40) * 15% = 9");
+            c.eq(runRam("horse", 3, 4, 4, 50, 6, false, 0).Weight, 28, "heavy without Iron Hooves: (50 load + 6 barding) * 50% = 28");
+            c.eq(runRam("horse", 3, 4, 4, 50, 0, false, 0).Weight, 25, "heavy without Iron Hooves or barding: 50 * 50% = 25");
+            c.eq(runRam("wolf", 2, 4, 4, 0, 0, false, 100, 40).Speed, 9, "a tired mount rams slower: (100 - 40) * 15% = 9");
 
             // Positive Mount Family Base Initiative & Base Mount Charge Fatigue.
             c.eq(M.Families.wolf.Initiative, 40, "wolf base Init +40");
@@ -96,7 +96,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.TrampleDamage[4][1], 40, "trample T4 max=40");
 
             // Nightmare 5-tile ExtraRam = 26.
-            local nm5 = M.ram({ Family = "horse", Tier = 4, Distance = 5, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, ExtraRam = 26 });
+            local nm5 = M.ram({ Family = "horse", Tier = 4, Distance = 5, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, ExtraRam = 26 });
             c.eq(nm5.Distance, 26, "nightmare 5-tile ExtraRam=26");
             c.eq(nm5.Total, 54, "nightmare 5-tile total=26+28=54");
 
@@ -132,9 +132,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(chargeSk.getFatigueCost(), expectedRiderFat, "charge rider fatigue equals 10 + weapon1");
             c.eq(chargeSk.getMountFatigueCost(), 25, "wolf charge mount fatigue equals 25");
             // Speed at 3 of 4 tiles.
-            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 11, "Speed with Init=100 MountFat=0, 3 of 4 tiles => 11");
-            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 100, MountFatigue = 35 }).Speed, 7, "Speed with Init=100 MountFat=35, 3 of 4 tiles => 7");
-            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false, Initiative = 30, MountFatigue = 40 }).Speed, 0, "Speed clamped at 0 when MountFat > Init");
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 11, "Speed with Init=100 MountFat=0, 3 of 4 tiles => 11");
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 35 }).Speed, 7, "Speed with Init=100 MountFat=35, 3 of 4 tiles => 7");
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30, MountFatigue = 40 }).Speed, 0, "Speed clamped at 0 when MountFat > Init");
 
             local shown = chargeSk.getPlan(dummy.getTile()).Ram;
             local rawSpeed = rider.getInitiative().tointeger() * M.RamInitPct * chargeSk.getPlan(dummy.getTile()).Distance / (100 * M.chargeRange(st));
@@ -713,19 +713,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.getWeight(r), wBefore, "mainhand weapon excluded from W");
 
             // Light vs Heavy armor weight impact: Light = 50% W, Heavy = 75% W (floor, capped by family ImpactCap).
-            local t3HorseHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Braced = false });
-            local t3HorsePlain = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Braced = false });
-            local t2HorseLightW24 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 24, IsHeavy = false, Braced = false });
-            local t2HorseHeavyW24 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 24, IsHeavy = true, Braced = false });
-            local t2WolfHooves = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Braced = false });
-            local wolfCap = M.ram({ Family = "wolf", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 40, Braced = false });
-            local camelCap = M.ram({ Family = "camel", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 72, Braced = false });
-            local houndCap = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 50, Braced = false });
-            local boarNoCap = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 65, Braced = false });
+            local t3HorseHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = false });
+            local t3HorsePlain = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = false, Braced = false });
+            local t2HorseLightW24 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 24, IsHeavy = false, Hooves = true, Braced = false });
+            local t2HorseHeavyW24 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 24, IsHeavy = true, Hooves = true, Braced = false });
+            local t2WolfHooves = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = false });
+            local wolfCap = M.ram({ Family = "wolf", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 40, Hooves = true, Braced = false });
+            local camelCap = M.ram({ Family = "camel", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 72, Hooves = true, Braced = false });
+            local houndCap = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 50, Hooves = true, Braced = false });
+            local boarNoCap = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 65, Hooves = true, Braced = false });
 
             c.eq(t3HorseHooves.Weight, 46, "heavy horse W=62 Hooves => floor(75% W) = 46");
             c.eq(t3HorseHooves.Total, 82, "T3 heavy horse 4-tile W=62 Hooves => 18+18+46=82");
-            c.eq(t3HorsePlain.Total, 36, "T3 horse 4-tile no load => 18+18=36");
+            c.eq(t3HorsePlain.Total, 67, "T3 heavy horse 4-tile W=62 no Hooves => 18+18+31=67");
             c.eq(t2HorseLightW24.Weight, 9, "light horse W=24 Hooves, 3 of 4 tiles => 24*50%*3/4 = 9");
             c.eq(t2HorseHeavyW24.Weight, 13, "heavy horse (barding) W=24 Hooves, 3 of 4 tiles => 24*75%*3/4 = 13");
             c.eq(t2WolfHooves.Total, 33, "T2 light wolf 4-tile W=23 Hooves => 12+10+11=33");
@@ -733,7 +733,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(camelCap.Weight, 54, "camel weight uncapped (heavy floor(72*0.75)=54)");
             c.eq(houndCap.Weight, 25, "hellhound weight uncapped (floor(50*0.50)=25)");
             c.eq(boarNoCap.Weight, 48, "heavy boar no cap (floor(65*0.75)=48)");
-            local serpentNoCap = M.ram({ Family = "serpent", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 60, IsHeavy = true, Braced = false });
+            local serpentNoCap = M.ram({ Family = "serpent", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 60, IsHeavy = true, Hooves = true, Braced = false });
             c.eq(serpentNoCap.Weight, 45, "heavy serpent uncapped (floor(60*0.75)=45)");
             foreach (fid, fdef in M.Families)
             {
@@ -763,20 +763,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Small mount weight limit STILL uses armor weight (24 <= 30), NOT total load weight!
             c.eq(M.checkRide(r, "dire_mount_wolf").OK, true, "small mount limit stays armor-only (24<=30 even with loadW=" + expectedLoadW + ")");
 
-            // Without Iron Hooves: live M.ramInput uses total loadWeight AND armor-only M.isLight for 50% vs 75%:
-            c.eq(M.hasPerk(r, "Hooves"), false, "this rider has no Iron Hooves");
+            // Verify live M.ramInput uses total loadWeight AND armor-only M.isLight: 35% / 50% by default, 50% / 75% with Iron Hooves.
+            c.eq(M.hasPerk(r, "Hooves"), false, "rider starts without Iron Hooves");
             local bareRec = M.newRecord("warhorse");
             M.attach(r, bareRec);
             c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
             c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.35)");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) full run uses 50% of total loadW");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW * 35 / 100, "live bare horse (light) without Hooves uses 35% of total loadW");
+            T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) Hooves full run uses 50% of total loadW");
             local medRec = M.newRecord("warhorse");
             M.putArmor(medRec, M.newArmorRecord("mail_barding"));
             M.attach(r, medRec);
             c.eq(M.isLight(r), false, "mail_barding horse with armor=24 becomes Heavy Cav");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, ((expectedLoadW + 6) * 3) / 4, "live mail_barding horse (heavy) full run uses 75% of total loadW + barding 6");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, ((expectedLoadW + 6) * 3) / 4, "live mail_barding horse (heavy) Hooves full run uses 75% of total loadW + barding 6");
+            r.getSkills().removeByID(M.Perk.Hooves);
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, (expectedLoadW + 6) / 2, "live mail_barding horse (heavy) without Hooves uses 50% of total loadW + barding 6");
             r.getItems().unequip(petAcc);
             r.getItems().removeFromBag(bagSword);
+            T.setExactArmorWeight(r, 62);
+
             T.despawnUnit(r);
         });
         _next();

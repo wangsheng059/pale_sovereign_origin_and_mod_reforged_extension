@@ -51,8 +51,8 @@ local M = {
     Mounts = {},
     Armors = {},
     Tiers = [0, 5, 10, 18, 28],                                      // 冲撞阶值，下标为阶
-    RamHeavyPct = 75,                                                 // 跑满最远距离时，重骑重量计入冲撞的比例（%）
-    RamLightPct = 50,                                                 // 同上，轻骑
+    RamHeavyPct = [50, 75],                                           // 跑满最远距离时，重骑重量计入冲撞的比例（%）：[默认, 有铁蹄冲阵]
+    RamLightPct = [35, 50],                                           // 同上，轻骑
     RamInitPct = 15,                                                  // 同上，净主动值（有效主动 − 坐骑疲劳，最低 0）计入冲撞的比例（%）
     MountFatTierGrowth = [0, 0, 14, 27, 41],                          // 坐骑疲劳上限阶位成长（1–4 阶，拉大高低阶重骑续航差）
     MountFatRecTierGrowth = [0, 0, 1, 2, 3],                          // 坐骑疲劳每回合恢复阶位成长（1–4 阶）
@@ -318,11 +318,13 @@ M.split <- function( _in )
     return out;
 };
 
+M.ramWeightPct <- @(_isHeavy, _hooves) (_isHeavy ? this.RamHeavyPct : this.RamLightPct)[_hooves ? 1 : 0];
+
 // §3.4 冲撞 = (距离值 + 阶值 + 重量值 + 冲速) × 背冲倍率（120° ×1.25，180° ×1.50）。
 // 从静止起跑，动能随质量和距离增长，所以重量值与冲速都按「实际格数 ÷ 最远格数」折算，跑满才全额：
-//   重量值 = (鞍甲重量 + 总负重) × 重骑 75% / 轻骑 50%；冲速 = 净主动值 × 15%。
+//   重量值 = (鞍甲重量 + 总负重) × 重骑 50% / 轻骑 35%（有铁蹄冲阵 75% / 50%）；冲速 = 净主动值 × 15%。
 // _in: Family、Tier、Distance 实际格数、Range 最远格数（省略按种类）、Turned 是否转向、WheelBonus、Startled、Weight 总负重、
-//      SaddleWeight 鞍甲重量、IsHeavy、Braced 迎刺命中、ExtraRam、Initiative 当前有效主动值、MountFatigue、PincerTier (0/1/2)
+//      SaddleWeight 鞍甲重量、IsHeavy、Hooves（省略按没有）、Braced 迎刺命中、ExtraRam、Initiative 当前有效主动值、MountFatigue、PincerTier (0/1/2)
 M.ram <- function( _in )
 {
     local family = this.Families[_in.Family];
@@ -351,7 +353,7 @@ M.ram <- function( _in )
         local isHeavy = ("IsHeavy" in _in && _in.IsHeavy != null)
             ? _in.IsHeavy
             : (family.Light == "never" || (family.Light == "armor" && _in.Weight.tointeger() > this.WeightLimit));
-        out.Weight = mass * (isHeavy ? this.RamHeavyPct : this.RamLightPct) * run / (100 * range);
+        out.Weight = mass * this.ramWeightPct(isHeavy, "Hooves" in _in && _in.Hooves) * run / (100 * range);
         if (family.ImpactCap != null)
             out.Weight = ::Math.min(out.Weight, family.ImpactCap);
     }
@@ -1836,7 +1838,7 @@ M.registerPerks <- function()
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 18，重骑 4 行动点、坐骑疲劳 22；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞计入的重量（总负重 + 鞍甲重量）提高：重骑 50% → 75%，轻骑 35% → 50%；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)
