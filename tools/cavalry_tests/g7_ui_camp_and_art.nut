@@ -273,8 +273,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local V = M.Visuals;
                 local probe = V.probeAllBrushes();
-                c.eq(probe.Total, 259, "V.probeAllBrushes expects 259 tactical brushes");
-                c.eq(probe.MissingCount, 0, "0 missing brushes across pale_mounts / armors / spectral (" + probe.PresentCount + "/259)");
+                c.eq(probe.Total, 302, "259 mount and armor brushes plus 43 tack and grip brushes");
+                c.eq(probe.MissingCount, 0, "all four cavalry atlases loaded (" + probe.PresentCount + "/302)");
 
                 local iconBrushes = [
                     "pale_mounted_bleed_mini", "pale_mounted_bleed",
@@ -295,7 +295,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
                 local recVis = M.newRecord("knight_warhorse", { Dur = 65 });
-                M.putArmor(recVis, M.newArmorRecord("knight_barding", { Val = 100 }));
+                local halfPlate = M.Armors.knight_barding.Armor / 2;
+                M.putArmor(recVis, M.newArmorRecord("knight_barding"));
                 local unmounted = V.probeActorOffsets(visActor);
                 local foot = unmounted.Offsets;
                 local seat = V.computeLayout(visActor, "horse", false);
@@ -309,20 +310,80 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(::Math.abs(snapIntact.Scales.body - unmounted.Scales.body * 0.94) < 0.001, "torso fitted to saddle");
                 c.eq(snapIntact.Scales.head, unmounted.Scales.head, "head scale unchanged");
                 c.eq(snapIntact.Active, true, "visuals active while mounted");
-                c.eq(snapIntact.ArmorDamaged, false, "100/120 knight_barding renders intact brush");
-                recVis.ArmorVal = 60; // 60/120 == 50% -> _damaged
+                c.eq(snapIntact.MountSprites.pale_mount_hand.Visible, false, "spear and kite keep both hands clear");
+                c.eq(snapIntact.MountSprites.pale_mount_tack.Brush, "pale_tack_knight_warhorse", "seat follows mount");
+                c.eq(snapIntact.ArmorDamaged, false, "full knight barding renders intact brush");
+                recVis.ArmorVal = halfPlate;
                 V.refreshActor(visActor);
                 local snapDmg = V.probeActorOffsets(visActor);
                 c.eq(snapDmg.Scales.body, snapIntact.Scales.body, "refresh keeps torso scale");
-                c.eq(snapDmg.ArmorDamaged, true, "60/120 (<=50%) knight_barding switches to _damaged brush");
+                c.eq(snapDmg.ArmorDamaged, true, "half knight barding switches to damaged brush");
+                foreach (kit in [
+                    [null, null, "mail_hauberk", "mail"],
+                    ["arming_sword", "shields/kite_shield", "mail_hauberk", "mail_short"],
+                    ["fighting_spear", "shields/heater_shield", "mail_hauberk", ""],
+                    ["longaxe", null, "mail_hauberk", ""],
+                    ["billhook", null, "mail_hauberk", ""],
+                    ["hunting_bow", null, "mail_hauberk", ""],
+                    ["light_crossbow", null, "mail_hauberk", ""],
+                    ["arming_sword", "tools/throwing_net", "mail_hauberk", ""],
+                    ["arming_sword", null, "linen_tunic", "leather"],
+                    ["arming_sword", null, "coat_of_plates", "iron"]
+                ])
+                {
+                    T.equipLoadout(visActor, kit[0] == null ? null : "scripts/items/weapons/" + kit[0],
+                        kit[1] == null ? null : "scripts/items/" + kit[1], "scripts/items/armor/" + kit[2], null);
+                    local fitted = V.probeActorOffsets(visActor).MountSprites;
+                    local hand = fitted.pale_mount_hand;
+                    c.eq(hand.Visible ? hand.Brush : "", kit[3] == "" ? "" : "pale_rein_" + kit[3], "live swap " + kit[0] + " / " + kit[1]);
+                    c.eq(fitted.pale_mount_armor_front.Brush, "pale_marmor_front_knight_barding_damaged", "swap keeps damage");
+                }
+                recVis.ArmorVal = halfPlate + 1;
+                V.refreshActor(visActor);
+                c.eq(V.probeActorOffsets(visActor).MountSprites.pale_mount_armor_front.Brush, "pale_marmor_front_knight_barding", "repair restores plate");
                 M.detach(visActor);
+                c.eq(visActor.getSprite("pale_mount_hand").Visible, false, "dismount hides grip");
+                c.eq(visActor.getSprite("pale_mount_tack").Visible, false, "dismount hides tack");
                 c.eq(V.probeActorOffsets(visActor).Scales.body, unmounted.Scales.body, "dismount restores torso");
+                // Exercise every legal fit and both directions of the damage transition.
+                T.equipLoadout(visActor, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+                foreach (mid in V.AllMountIDs)
+                {
+                    local testRec = M.newRecord(mid);
+                    M.attach(visActor, testRec);
+                    local mountLayers = V.probeActorOffsets(visActor).MountSprites;
+                    c.eq(mountLayers.pale_mount_tack.Brush, "pale_tack_" + mid, "seat " + mid);
+                    c.eq(mountLayers.pale_mount_hand.Brush, "pale_rein_leather", "grip " + mid);
+                    foreach (aid in V.AllArmorIDs)
+                    {
+                        if (M.checkArmor(mid, aid) != null) continue;
+                        local family = M.Mounts[mid].Family;
+                        local key = aid + (V.CrossFamilyBeastArmors.find(aid) != null ? "_" + family : "");
+                        testRec.Armor = aid;
+                        local limit = M.Armors[aid].Armor / 2;
+                        foreach (val in [limit, 0, limit + 1])
+                        {
+                            testRec.ArmorVal = val;
+                            V.refreshActor(visActor);
+                            local layers = V.probeActorOffsets(visActor).MountSprites;
+                            local tail = key + (val <= limit ? "_damaged" : "");
+                            foreach (side in ["back", "front"])
+                            {
+                                local layer = layers["pale_mount_armor_" + side];
+                                c.eq(layer.Visible ? layer.Brush : "", "pale_marmor_" + side + "_" + tail, mid + " " + tail + " " + side);
+                            }
+                        }
+                    }
+                    M.detach(visActor);
+                }
                 T.despawnUnit(visActor);
 
                 local enemyVis = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 4);
                 M.attach(enemyVis, M.newRecord("ironmane_boar"));
                 local snapEnemy = V.probeActorOffsets(enemyVis);
                 c.eq(snapEnemy.Active, true, "enemy mounted visuals active");
+                c.eq(snapEnemy.Flip, true, "enemy mirror follows faction");
+                c.eq(snapEnemy.MountSprites.pale_mount_tack.Brush, "pale_tack_ironmane_boar", "enemy boar tack");
                 T.despawnUnit(enemyVis);
             }
 

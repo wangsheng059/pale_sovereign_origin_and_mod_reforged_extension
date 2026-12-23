@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "ridingLayers": {
     "columns": 9,
     "rows": 12,
@@ -61,7 +61,9 @@
     "rider",
     "front",
     "armor_front",
-    "injury"
+    "injury",
+    "tack",
+    "rein_hand"
   ],
   "crossFamilyBeastArmors": [
     "leather_beast_armor",
@@ -165,6 +167,7 @@
     "nether_iron_barding_front_damaged.png",
     "nightmare_composite.png",
     "riding_layers.png",
+    "riding_tack.png",
     "rotten_boar_composite.png",
     "rotten_hyena_composite.png",
     "rotten_spider_composite.png",
@@ -216,5 +219,54 @@
     "warhorse_mail_barding_composite.png",
     "warhorse_mail_barding_damaged_composite.png",
     "warhorse_saddle.png"
-  ]
+  ],
+  "tack": {
+    "columns": 9,
+    "rows": 5,
+    "brushes": [
+      "pale_tack_bone_camel",
+      "pale_tack_bone_nag",
+      "pale_tack_bone_war_camel",
+      "pale_tack_bone_warhorse",
+      "pale_tack_camel",
+      "pale_tack_dire_mount_wolf",
+      "pale_tack_frenzied_direwolf",
+      "pale_tack_frenzied_hellwolf",
+      "pale_tack_frenzied_hyena",
+      "pale_tack_frenzied_rotten_hyena",
+      "pale_tack_hellfire_destrier",
+      "pale_tack_hellhound",
+      "pale_tack_hellwolf_king",
+      "pale_tack_ironmane_boar",
+      "pale_tack_ironmane_rotten_boar",
+      "pale_tack_knight_warhorse",
+      "pale_tack_nag",
+      "pale_tack_nightmare",
+      "pale_tack_rotten_boar",
+      "pale_tack_rotten_hyena",
+      "pale_tack_rotten_spider",
+      "pale_tack_rotten_warhorse",
+      "pale_tack_rotten_wolf",
+      "pale_tack_sanctum_warhorse",
+      "pale_tack_spider",
+      "pale_tack_tamed_direwolf",
+      "pale_tack_tamed_hyena",
+      "pale_tack_undead_direwolf",
+      "pale_tack_undead_spider",
+      "pale_tack_unicorn",
+      "pale_tack_venomfang_spider",
+      "pale_tack_war_boar",
+      "pale_tack_war_camel",
+      "pale_tack_warhorse",
+      "pale_tack_spectral_warhorse",
+      "pale_rein_leather",
+      "pale_rein_mail",
+      "pale_rein_bone",
+      "pale_rein_iron",
+      "pale_rein_leather_short",
+      "pale_rein_mail_short",
+      "pale_rein_bone_short",
+      "pale_rein_iron_short"
+    ]
+  }
 }

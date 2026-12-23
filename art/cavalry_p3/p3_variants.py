@@ -730,16 +730,29 @@ def make_fallen_wreck_from_mount(mount_u8, is_undead=False, spill_mode="green", 
 
 # ───────────────────────── All 14 Mount Armors (Cross-Family + Genuine Alpha Damage!) ─────────────────────────
 
+def _shell_coordinates(x, y):
+    """Local coordinates on the croup, shoulder and cheek, in master pixels."""
+    fore = x > 380
+    cheek = C.quintic_smoothstep(754, 865, x) * C.quintic_smoothstep(535, 430, y)
+    neck = C.quintic_smoothstep(550, 290, y)
+    cx = np.where(fore, 604 + neck * 122, 190)
+    rx = np.where(fore, 152 - 74 * neck, 111)
+    u = (x - cx) / rx
+    v = (y - 533) / 200
+    # Compress the far side of each row and bow the overlapping lames.
+    arc = np.clip(u, -1.15, 1.15)
+    s = x + rx * 0.20 * arc**3
+    t = y + np.where(fore, 31, 23) * arc**2 - np.where(fore, 9, -12) * arc
+    t += 19 * np.clip(v, -1, 1)**3
+    mask_u = (x - 862 - 0.39 * (y - 352)) / 69
+    return (s, t, u * (1 - cheek) + mask_u * cheek, v, cheek)
+
+
 def _render_material_texture(shape_hw, style):
     """Generate 3D barrel-curved 1024x1024 Battle Brothers matte-gouache material sheet (RGB float32)."""
     h, w = shape_hw
     Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
-    # Curved 3D torso-barrel coordinates so plates/straps/scales wrap organically around chest & haunches!
-    w_front = C.quintic_smoothstep(320.0, 480.0, X)
-    Y_front_arc = Y + 0.00085 * ((X - 575.0) ** 2) - 0.18 * (X - 575.0)
-    Y_back_arc = Y + 0.00095 * ((X - 195.0) ** 2) + 0.15 * (X - 195.0)
-    Yc = Y_back_arc * (1.0 - w_front) + Y_front_arc * w_front
-    Xc = X + 0.00045 * ((Y - 560.0) ** 2) * np.where(X > 380, 1.0, -1.0)
+    Xc, Yc, _, _, cheek = _shell_coordinates(X, Y)
 
     # Multi-scale organic painterly gouache grain (coarse brushwork + fine pigment tooth)
     rng = np.random.default_rng(C.sdbm64(style))
@@ -749,8 +762,8 @@ def _render_material_texture(shape_hw, style):
     gf = (np.array(Image.fromarray(np.clip(g_fine * 32 + 128, 0, 255).astype(np.uint8), "L").resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32) - 128.0) / 32.0
     g_val = 0.65 * gc + 0.35 * gf
     # Subtle organic warp wobble so no geometric seam looks mechanically straight!
-    Yc_w = Yc + gc * 4.5
-    Xc_w = Xc + gc * 4.5
+    Yc_w = Yc + gc * 1.85
+    Xc_w = Xc + gc * 2.25
 
     rgb = np.zeros((h, w, 3), dtype=np.float32)
 
@@ -764,21 +777,18 @@ def _render_material_texture(shape_hw, style):
         base = np.array([148.0, 130.0, 98.0])
         rgb[:] = base[None, None, :] * (0.82 + 0.28 * puff[:, :, None]) * fold[:, :, None] + g_val[:, :, None] * 10.0
         rgb[seam] *= 0.50
-    elif style == "knight_plate":
-        # Fluted forged dark-steel plate with crisp arched Gothic ridges & hammered metallic patina
-        flute = 0.5 + 0.5 * np.sin((Xc_w * 0.72 + Yc_w * 0.42) / 14.5)
-        lame = np.abs((Yc_w % 66.0) - 33.0) < 3.0
-        sheen = np.exp(-((X - 605.0) * 0.0042 + (Y - 510.0) * 0.0032) ** 2) * 0.36
-        base = np.array([104.0, 110.0, 118.0])
-        rgb[:] = base[None, None, :] * (0.72 + 0.36 * flute[:, :, None] + sheen[:, :, None]) + g_val[:, :, None] * 10.0
-        rgb[lame] *= 0.44
-    elif style == "blessed_plate":
-        # Radiant burnished silver-steel plate with subtle Gothic fluting & warm gold luster
-        flute = 0.5 + 0.5 * np.sin((Xc_w * 0.55 + Yc_w * 0.35) / 20.0)
-        lame = np.abs((Yc_w % 72.0) - 36.0) < 2.6
-        base = np.array([178.0, 180.0, 184.0])
-        rgb[:] = base[None, None, :] * (0.78 + 0.28 * flute[:, :, None]) + g_val[:, :, None] * 8.0
-        rgb[lame] *= 0.52
+    elif style in ("knight_plate", "blessed_plate", "nether_iron"):
+        # Thin lit bevel above the seam, a wider cast shadow below it.
+        metal, pitch, slope = {
+            "knight_plate": ((125, 134, 145), 82, 0.06),
+            "blessed_plate": ((175, 175, 173), 86, 0.09),
+            "nether_iron": ((60, 76, 91), 72, 0.31),
+        }[style]
+        seam = (Yc_w + (Xc_w - 590) * slope + pitch / 2) % pitch - pitch / 2
+        lip = 1 + .36 * np.exp(-((seam + 7) / 4)**2) - .64 * np.exp(-((seam - 2) / 5)**2)
+        lip -= .19 * np.exp(-((seam - 8) / 10)**2)
+        value = (1 - cheek) * lip + cheek
+        rgb[:] = np.array(metal) * value[:, :, None] + g_val[:, :, None] * 10
     elif style == "bone_plate":
         # Curved anatomically-overlapped weathered rib & scapula plates bound with dark leather thongs!
         u_bone = Yc_w * 0.92
@@ -791,14 +801,6 @@ def _render_material_texture(shape_hw, style):
         rgb[:] = base[None, None, :] * (0.70 + 0.38 * bevel[:, :, None]) + g_val[:, :, None] * 11.0
         rgb[gap] *= 0.34
         rgb[lash] = np.array([62.0, 40.0, 26.0])[None, :] + g_val[lash, None] * 6.0
-    elif style == "nether_iron":
-        # Blackened soul-forged dark iron with jagged angled armor lames & cold-teal forged sheen
-        lame_pos = ((Yc_w + Xc_w * 0.25) % 52.0) / 52.0
-        bevel = 0.65 + 0.48 * np.sin(lame_pos * math.pi)
-        gap = (lame_pos < 0.08) | (lame_pos > 0.95)
-        base = np.array([54.0, 64.0, 72.0])
-        rgb[:] = base[None, None, :] * bevel[:, :, None] + g_val[:, :, None] * 9.0
-        rgb[gap] *= 0.36
     elif style == "leather_beast":
         # Overlapping curved boiled-leather scales & heavy stitched saddle-leather shoulder guards!
         row = np.floor(Yc_w / 34.0)
@@ -858,15 +860,13 @@ def _render_material_texture(shape_hw, style):
         rgb += g_val[:, :, None] * 9.0
     elif style == "bronze_scale":
         # Overlapping southern antique-bronze fish-scale mail curving around barrel chest!
-        row = np.floor(Yc_w / 20.0)
-        sx = (Xc_w + (row % 2.0) * 12.0) % 24.0 - 12.0
-        sy = (Yc_w % 20.0) - 8.0
-        r2 = (sx / 12.0) ** 2 + (sy / 13.0) ** 2
-        rim = (r2 > 0.72) & (r2 < 1.15)
-        hi = np.clip(1.0 - r2, 0.0, 1.0)
-        base = np.array([154.0, 118.0, 58.0])
-        rgb[:] = base[None, None, :] * (0.72 + 0.42 * hi[:, :, None]) + g_val[:, :, None] * 8.0
-        rgb[rim] *= 0.42
+        row = np.floor(Yc_w / 29)
+        sx = (Xc_w + (row % 2) * 19) % 38 - 19
+        sy = (Yc_w % 29) - 8
+        r2 = (sx / 19)**2 + (sy / 21)**2
+        hi = np.exp(-((sx + 6) / 8)**2 - ((sy - 2) / 12)**2)
+        val = .92 - .36 * (sx / 19)**2 + .48 * hi - .45 * np.exp(-((r2 - .89) / .22)**2)
+        rgb[:] = np.array([177, 132, 66]) * val[:, :, None] + g_val[:, :, None] * 8
     elif style == "spider_carapace":
         # Dark olive-charcoal & weathered-bone interlocking curved chitin dome plates (ZERO wooden fence look!)
         u_plate = (Yc_w * 0.85 - Xc_w * 0.42) % 52.0
@@ -904,11 +904,15 @@ def _sculpt_armor_piece(mount_u8, region_poly_list, style, wf, trim_rgb=None, st
     host_shade = np.clip(0.56 + 0.52 * (m_luma_s / mean_l), 0.48, 1.32)
 
     Y, X = np.mgrid[0:H, 0:W].astype(np.float32)
-    # Cylindrical torso wrap: bright along upper shoulder/back (y~450-540), shaded toward deep belly (y~740+)
-    cyl_v = np.clip(1.16 - 0.52 * ((np.maximum(0.0, Y - 470.0) / 310.0) ** 1.35), 0.54, 1.18)
-    # Subtle contact AO where armor meets saddle skirt (x~260..515)
-    saddle_ao = 1.0 - 0.22 * np.exp(-((X - 385.0) / 145.0) ** 2)
-    shade = np.clip(host_shade * cyl_v * saddle_ao, 0.38, 1.35)
+    _, _, u, v, cheek = _shell_coordinates(X, Y)
+    metal = style in ("knight_plate", "blessed_plate", "nether_iron", "ironmane_boar")
+    diffuse = 1.08 - .39 * np.minimum(1, (u + .04)**2) - .43 * np.clip(v, 0, 1)**1.4
+    reflection = np.exp(-((u + .25 + .23 * v) / (.29 if metal else .51))**2)
+    bounce = .13 * np.exp(-((u - .89) / .10)**2)
+    contact = 1 - .27 * np.exp(-((X - 375) / 151)**2)
+    shade = (diffuse + reflection * (.38 if metal else .19) + bounce) * contact
+    shade *= .72 + .28 * host_shade
+    shade = np.clip(shade, .38, 1.42 if style != "blessed_plate" else 1.29)
     rgb = np.clip(tex * shade[:, :, None], 0.0, 255.0)
 
     # Thick hand-inked Battle Brothers dark outline + beveled dark inner crease + optional bright metal/gold trim!
@@ -919,7 +923,7 @@ def _sculpt_armor_piece(mount_u8, region_poly_list, style, wf, trim_rgb=None, st
     border_trim = inner_1 & (~inner_2)
     border_bevel = inner_2 & (~inner_3)
 
-    rgb[border_bevel] *= 0.80
+    rgb[border_bevel] *= 0.60
     if trim_rgb is not None:
         tc = np.array(trim_rgb, dtype=np.float32)
         rgb[border_trim] = rgb[border_trim] * 0.22 + tc[None, :] * 0.78 * shade[border_trim, None]
@@ -1060,6 +1064,9 @@ def apply_armor_battle_damage(intact_u8, seed_id, wf, outline_rgb=(26, 20, 16)):
     col = np.array(outline_rgb, dtype=np.float32)
     out[hole_lip, :3] = out[hole_lip, :3] * 0.24 + col[None, :] * 0.76
     out[hole_soot, :3] *= 0.78
+    # A torn lip catches light only on its upward-facing return edge.
+    catch = hole_lip & (np.roll(hm_f, 6, axis=0) > 0.55)
+    out[catch, :3] = intact_u8[catch, :3] * .82 + (44, 36, 24)
 
     # Add sharp diagonal sword gouges & bare-steel edge scratches across surviving plates
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -1105,7 +1112,15 @@ def build_all_14_armors(bases, wfs, mail_barding_v3):
     h_front_full = [h_front_chest, h_front_chanfron, h_front_strap]
     h_front_caparison = [[(512, 492), (586, 442), (668, 394), (744, 442), (748, 595), (726, 755), (648, 772), (546, 765), (496, 715), (486, 622), (496, 548)]]
 
-    # 1. mail_barding (existing v3 master-extracted chainmail + chanfron!)
+    # Keep the photographed ring pattern of the keyed mail masters and give
+    # both states the same rolling light as the articulated plate pieces.
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    _, _, u, v, _ = _shell_coordinates(x, y)
+    ring_light = np.clip(1.04 + .32 * np.exp(-((u + .29) / .33)**2)
+                         - .26 * np.minimum(u * u, 1) - .27 * np.clip(v, 0, 1), .53, 1.36)
+    mail_barding_v3 = {key: img.copy() for key, img in mail_barding_v3.items()}
+    for img in mail_barding_v3.values():
+        img[:, :, :3] = np.clip(img[:, :, :3] * ring_light[:, :, None], 0, 255)
     results["mail_barding"] = {
         "family": "horse",
         "back": mail_barding_v3["back_intact"], "front": mail_barding_v3["front_intact"],

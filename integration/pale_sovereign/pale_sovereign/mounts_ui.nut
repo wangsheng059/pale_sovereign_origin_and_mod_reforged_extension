@@ -1110,6 +1110,7 @@ U.buildRiderInfoFromBro <- function( _bro )
     catch (e) {}
     local portrait = "";
     try { portrait = _bro.getImagePath(); } catch (e) { portrait = ""; }
+    local grip = M.Visuals.ReinHands.find(M.Visuals.reinHand(_bro));
     local footInit = 0;
     local initRate = 1.0;
     try
@@ -1140,6 +1141,7 @@ U.buildRiderInfoFromBro <- function( _bro )
         initiative = footInit,
         initiativeRate = initRate,
         portrait = portrait,
+        reinHand = isSpectral || grip == null ? -1 : grip,
         weaponName = weaponName,
         twoHanded = twoHanded,
         isSpear = isSpear,
@@ -1167,6 +1169,7 @@ U.buildSnapshot <- function()
             share = f.Share,
             initiative = f.Initiative,
             light = f.Light,
+            seatDrop = M.Visuals.SeatDrop[f.ID],
             limitWeight = f.LimitWeight,
             hasCharge = f.Charge != null
         });

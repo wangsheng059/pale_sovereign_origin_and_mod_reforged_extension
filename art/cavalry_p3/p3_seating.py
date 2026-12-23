@@ -1,0 +1,256 @@
+"""Build the rider-facing saddle, reins and interchangeable near arm inserts."""
+from pathlib import Path
+import json
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+import p3_core as C
+
+ART = Path(C.ART_DIR)
+MOD = Path(C.MOD_ROOT)
+PREV = Path(C.PREVIEW_DIR)
+ATLAS = MOD / "gfx/pale_mounts_tack_atlas.png"
+BRUSH = MOD / "brushes/pale_mounts_tack.brush"
+CELL = (172, 148)
+ORIGIN = (80, 74)
+SS = 8
+HANDS = ["leather", "mail", "bone", "iron"]
+# Coordinates in upright BB pixels, y increases down from the sprite origin.
+# family: seat drop, rein ring, sag, saddle width
+RIG = {
+    "horse": (0, (65, 27), 8, 1.00),
+    "camel": (-1, (61, 9), 10, 1.00),
+    "wolf": (7, (53, 22), 5, .95),
+    "hyena": (6, (55, 25), 5, .92),
+    "boar": (5, (53, 28), 6, .98),
+    "spider": (6, (51, 21), 5, .88),
+    "hellhound": (6, (54, 23), 5, .94),
+}
+BITS = {
+    "bone_warhorse": (65, 29), "bone_nag": (65, 29), "hellfire_destrier": (65, 29),
+    "nightmare": (65, 28), "spectral_warhorse": (63, 22),
+    "unicorn": (67, 28), "sanctum_warhorse": (67, 28),
+    "bone_camel": (60, 10), "bone_war_camel": (60, 10),
+}
+
+
+def cubic(a, b, c, d, count=48):
+    t = np.linspace(0, 1, count)[:, None]
+    return (1-t)**3 * np.array(a) + 3*t*(1-t)**2 * np.array(b) + 3*t*t*(1-t)*np.array(c) + t**3*np.array(d)
+
+
+def tack(mid, family):
+    drop, bit, sag, size = RIG[family]
+    bx, by = BITS.get(mid, bit)
+    spirit = mid == "spectral_warhorse"
+    dark = (14, 22, 27) if spirit else (29, 19, 14)
+    leather = (34, 67, 73) if spirit else (96, 57, 34)
+    light = (98, 154, 159) if spirit else (168, 112, 69)
+    if mid in ("nightmare", "hellhound", "hellwolf_king"):
+        leather, light = (64, 53, 55), (118, 98, 92)
+    if family == "camel":
+        leather, light = (126, 53, 24), (199, 121, 66)
+    out = Image.new("RGBA", (CELL[0]*SS, CELL[1]*SS))
+    def point(x, y):
+        return (round((x+ORIGIN[0])*SS), round((y+ORIGIN[1])*SS))
+
+    def stroke(pts, width, col, dy=0, shadow=False):
+        path = [point(x, y+dy) for x, y in pts]
+        target = Image.new("RGBA", out.size) if shadow else out
+        pen = ImageDraw.Draw(target)
+        pen.line(path, fill=col, width=round(width*SS), joint="curve")
+        r = width * SS / 2
+        for x, y in (path[0], path[-1]):
+            pen.ellipse((x-r,y-r,x+r,y+r),fill=col)
+        if shadow:
+            out.alpha_composite(target.filter(ImageFilter.GaussianBlur(SS*1.15)))
+
+    # Cantle to seat and pommel. The slightly asymmetric lip folds in front
+    # of the lower mail but stays below the chin on short goblins.
+    edge = np.concatenate([
+        cubic((-38,-2),(-39,9),(-25,12),(-10,14)),
+        cubic((-10,14),(0,16),(2,3),(11,4)),
+        cubic((11,4),(15,4),(17,7),(17,9))
+    ]) * [size, 1] + [0, drop]
+    stroke(edge[5:], 11, (19,11,7,147), -1.1, True)
+    stroke(edge[4:], 10, (20,11,7,114), 2, True)
+    if family not in ("horse", "camel"):
+        # Shorter mounts need a deeper hanging skirt behind the leather roll.
+        flap = [point(x,y) for x,y in edge]
+        flap += [point(x,y+drop) for x,y in [(13,18),(-6,25),(-24,23),(-37,17)]]
+        pen = ImageDraw.Draw(out)
+        pen.polygon(flap, fill=tuple(int(v*.77) for v in leather), outline=dark, width=SS)
+        stroke(edge[5:-6], 1.3, dark, 8)
+        stroke(edge[8:-9], .8, leather, 7)
+    stroke(edge, 8.8, dark)
+    stroke(edge, 6.5, tuple(int(k*.7) for k in leather))
+    stroke(edge, 4.9, leather, -.75)
+    stroke(edge[9:-18], 1.5, light, -1.65)
+    stroke(edge[77:116], .9, tuple(min(220,k+21) for k in light), -2.1)
+    for n in (12, 49, 79, 121):
+        x,y = edge[n]
+        for r,c,dy in ((1.6,dark,0),(.93,(203,157,87),-.22)):
+            ImageDraw.Draw(out).ellipse((*point(x-r,y-r+dy),*point(x+r,y+r+dy)),fill=c)
+    # A leather rein over the near armor connects the grip to the cheek
+    # ring. The tail disappears into the high pommel in the hands-free pose.
+    rein = cubic((-8, 6+drop), (11, 2+drop), (bx-29, by+sag), (bx,by))
+    stroke(rein[:33], 4, (20,12,8,128), 1.45, True)
+    stroke(rein, 3.45, dark)
+    stroke(rein, 1.84, leather)
+    stroke(rein, .74, light, -.46)
+    pen = ImageDraw.Draw(out)
+    for r,col in ((2.4,dark),(1.53,(155,153,130)),(.75,dark)):
+        pen.ellipse((*point(bx-r,by-r),*point(bx+r,by+r)), fill=col)
+    return out.resize(CELL, Image.Resampling.LANCZOS)
+
+
+def hand_cells():
+    master = Image.open(ART/"masters/rein_hands.png").convert("RGBA")
+    w, h = master.width//2, master.height//2
+    for compact in (False, True):
+        for i, name in enumerate(HANDS):
+            x, y = (i%2)*w, (i//2)*h
+            cell = master.crop((x,y,x+w,y+h))
+            cell = cell.crop(cell.getchannel("A").point(lambda a: 255 if a>64 else 0).getbbox())
+            size = (30,15) if compact else (37,18)
+            hand = cell.resize(size, Image.Resampling.LANCZOS)
+            hand.putalpha(hand.getchannel("A").point(lambda a: 255 if a>241 else a))
+            out = Image.new("RGBA", CELL)
+            xy = (ORIGIN[0] - (36 if compact else 38), ORIGIN[1] - 7)
+            shade = Image.new("RGBA",size,(20,11,7,0))
+            shade.putalpha(hand.getchannel("A").point(lambda a: int(.62*a)))
+            out.alpha_composite(shade, (xy[0], xy[1]+2))
+            out = out.filter(ImageFilter.GaussianBlur(1.1))
+            out.alpha_composite(hand,xy)
+            yield "pale_rein_" + name + ("_short" if compact else ""), out
+
+
+def sprite(im):
+    a = im.getchannel("A")
+    box = a.point(lambda v: 255 if v>5 else 0).getbbox()
+    x,y,r,b = box
+    assert min(x,y,CELL[0]-r,CELL[1]-b)>0
+    data = np.asarray(im.crop(box)).copy()
+    data[data[:,:,3]<6,3]=0
+    diff = C.rgb_pre_diffuse(data.astype(np.float32),alpha_thresh=138,iterations=5)
+    edge = data[:,:,3] < 98
+    data[edge,:3] = diff[edge,:3]
+    assert C.check_edge_metrics("tack",data,"none")["whiteEdgePx"] == 0
+    return dict(rgba=data, xy=(x-80,r-80,74-b,74-y),canvas=(144,142),is_decal=False,spill_mode="none")
+
+
+def build():
+    manifest = json.loads((PREV/"manifest.json").read_text(encoding="utf8"))
+    roster = manifest["ridingLayers"]["ids"]
+    import re
+    catalog = (MOD/"pale_sovereign/mounts_content.nut").read_text(encoding="utf8")
+    families = dict(re.findall(r'M.registerMount\("(\w+)",\s*\{[^}]*?Family\s*=\s*"(\w+)"', catalog))
+    families["spectral_warhorse"]="horse"
+    assert set(families)==set(roster) and len(roster)==35
+    sprites={f"pale_tack_{mid}":sprite(tack(mid,families[mid])) for mid in roster}
+    sprites.update({name:sprite(cell) for name,cell in hand_cells()})
+    assert len(sprites)==43
+    C.pack_atlas_and_write_brush(sprites,str(ATLAS),str(BRUSH),"gfx/"+ATLAS.name)
+    _,_,parsed=C.parse_brush_verify(BRUSH.read_bytes())
+    atlas=Image.open(ATLAS).convert("RGBA")
+    sheet=Image.new("RGBA",(9*CELL[0],5*CELL[1]))
+    for i,(name,spr) in enumerate(sprites.items()):
+        assert C.crop_from_gl_atlas(atlas,parsed[name]).tobytes()==spr["rgba"].tobytes()
+        C.paste_bb_sprite(sheet,(i%9)*CELL[0]+80,(i//9)*CELL[1]+74,atlas,parsed[name])
+    sheet.save(PREV/"riding_tack.png",optimize=True)
+    manifest["version"]=4
+    manifest["tack"]={"columns":9,"rows":5,"brushes":list(sprites)}
+    manifest["files"]=sorted(set(manifest["files"]+["riding_tack.png"]))
+    manifest["stackOrder"]=["back","saddle","armor_back","rider","front","armor_front","injury","tack","rein_hand"]
+    (PREV/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf8")
+    review(roster, [families[mid] for mid in roster])
+    print("Verified 35 saddle and rein fits + 8 hand inserts:",atlas.size)
+
+
+
+def review(roster, family_ids):
+    """Render actual packed brushes in draw order at two sizes."""
+    import io
+    import zipfile
+    from PIL import ImageFont
+    imgs = {}
+    def add(data, image, native=False):
+        brushes = C.parse_brush_verify(data, check_uv_overlap=not native)[2]
+        for k, sp in brushes.items():
+            imgs[k] = (image, sp)
+    for key in ("pale_mounts", "pale_mounts_armors", "pale_mounts_tack", "pale_mounts_spectral", "pale_lich"):
+        add((MOD/"brushes"/(key+".brush")).read_bytes(), Image.open(MOD/"gfx"/(key+"_atlas.png")).convert("RGBA"))
+    with zipfile.ZipFile(C.DATA_001) as z:
+        for key in ("entity_0","entity_1","entity_icons"):
+            add(z.read("brushes/"+key+".brush"), Image.open(io.BytesIO(z.read("gfx/"+key+".png"))).convert("RGBA"), True)
+
+    def scene(target, pos, mid, barding, weapon, shield, glove, zoom, damage=False, mirror=False, rider="human"):
+        family = families[mid]
+        drop = RIG[family][0]
+        y = dict(horse=27,camel=28,wolf=17,boar=21).get(family,20)
+        body = .94
+        def place(key, ox=0, oy=0, scale=1.):
+            if key:
+                C.paste_bb_sprite(target,*pos,*imgs[key],ox=(-ox if mirror else ox)*zoom,oy=oy*zoom,scale=zoom*scale,flip=mirror)
+        def armor(part):
+            if barding:
+                place("pale_marmor_"+part+"_"+barding+("_damaged" if damage else ""))
+        place("bust_base_player",0,4,dict(horse=1.16,camel=1.16,boar=1.16,spider=1.15).get(family,1.14))
+        place("pale_mount_back_"+mid)
+        place("pale_mount_saddle_"+mid)
+        armor("back")
+        if rider=="lich":
+            for part in ("body","armor","head","helmet"):
+                place("pale_lich_"+part,-2,32)
+        elif rider=="ghost":
+            for part in ("body","head"):
+                place("pale_ghost_spectral_knight_"+part+"_02",-3,26)
+        elif rider=="bone":
+            place("bust_skeleton_body_01",-2,y,body)
+            place("bust_skeleton_head",-2,y)
+        else:
+            place("bust_naked_body_01",-2,y,body)
+            place("bust_body_03" if glove=="leather" else "bust_body_22",-2,y,body)
+            place("bust_head_01",-2,y)
+            place("bust_helmet_01",-2,y)
+        place("pale_mount_front_"+mid)
+        armor("front")
+        if damage and rider!="ghost": place("pale_mount_inj_"+mid)
+        place("pale_tack_"+mid)
+        if glove: place("pale_rein_"+glove,0,-drop)
+        place(shield,-1,y-4)
+        place(weapon,-1,y-2)
+
+    families = dict(zip(roster, family_ids))
+    rows=[
+        ("01   Open hand slot", "warhorse","","","","mail"),
+        ("02   Sword + round shield", "knight_warhorse","knight_barding","icon_sword_03","shield_round_03","mail_short"),
+        ("03   Spear + kite shield", "sanctum_warhorse","blessed_barding","icon_spear_03","shield_kite_01",""),
+        ("04   Two-handed axe", "war_camel","scale_camel_barding","icon_longaxe_01","",""),
+        ("05   Bone hand", "bone_warhorse","bone_barding","","","bone","bone"),
+        ("06   Iron gauntlet", "nightmare","nether_iron_barding","","","iron","lich"),
+        ("07   Bow", "dire_mount_wolf","leather_beast_armor_wolf","icon_hunting_bow","",""),
+        ("08   Crossbow", "tamed_hyena","spiked_beast_armor_hyena","icon_crossbow_01","",""),
+        ("09   Mace", "ironmane_boar","ironmane_boar_armor","icon_mace_01","","mail"),
+        ("10   Leather sleeve", "venomfang_spider","spider_carapace","","","leather"),
+        ("11   Shield", "hellhound","bone_plate_beast_armor_hellhound","","shield_round_03","mail_short"),
+        ("12   Spectral rider", "spectral_warhorse","","icon_named_longaxe_01","","","ghost")
+    ]
+    page=Image.new("RGBA",(1800,4*377+52),(31,26,21,255))
+    d=ImageDraw.Draw(page)
+    font=ImageFont.truetype("C:/Windows/Fonts/georgiab.ttf",17)
+    d.text((24,14),"CAVALRY    /    Saddle fit, weapon clearance and mirrored damage states",font=font,fill="#ecd4a3")
+    for i,(name,mid,armor,weapon,shield,hand,*r) in enumerate(rows):
+        x,y=i%3*596+10,i//3*377+52
+        d.text((x+7,y),name,font=font,fill="#d9c5a0")
+        for j in (0,1):
+            xx=x+j*293
+            d.rectangle((xx,y+27,xx+289,y+367), fill="#485336" if j==0 else "#caba9e")
+            scene(page,(xx+(118 if not j else 171),y+196),mid,armor,weapon,shield,hand,1.9,bool(j),bool(j),r[0] if r else "human")
+    page.save(ART/"riding_equipment.png")
+
+
+if __name__ == "__main__":
+    build()

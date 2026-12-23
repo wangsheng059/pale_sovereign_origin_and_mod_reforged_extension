@@ -10,7 +10,7 @@ local mod = S.Mod;
 local V = {
     Version = 4,
 
-    // 6 dedicated mount sprite slots arranged around the rider:
+    // Tack and the optional near hand are below weapons and shield icons.
     //   [arrow, status_rooted_back, background, socket]
     //   -> [pale_mount_back, pale_mount_saddle, pale_mount_armor_back]
     //   -> [quiver, body, ..., armor, ..., head, ..., helmet, ..., dirt]
@@ -24,7 +24,9 @@ local V = {
     FrontSpriteIDs = [
         "pale_mount_front",
         "pale_mount_armor_front",
-        "pale_mount_injury"
+        "pale_mount_injury",
+        "pale_mount_tack",
+        "pale_mount_hand"
     ],
     AllMountSpriteIDs = [
         "pale_mount_back",
@@ -32,8 +34,13 @@ local V = {
         "pale_mount_armor_back",
         "pale_mount_front",
         "pale_mount_armor_front",
-        "pale_mount_injury"
+        "pale_mount_injury",
+        "pale_mount_tack",
+        "pale_mount_hand"
     ],
+    // Cell order in riding_tack.png after the 35 saddle cells.
+    ReinHands = ["leather", "mail", "bone", "iron", "leather_short", "mail_short", "bone_short", "iron_short"],
+    SeatDrop = { horse = 0, camel = -1, wolf = 7, hyena = 6, boar = 5, spider = 6, hellhound = 6 },
     // Base sprites that must stay strictly below pale_mount_back (bottom-to-top order).
     UnderMountSpriteIDs = [
         "arrow",
@@ -166,7 +173,7 @@ local V = {
         "pale_mount_front_spectral_warhorse"
     ],
 
-    // Complete Phase-2 inventory for V.probeAllBrushes() (259 total brushes across 3 .brush atlases).
+    // Complete inventory for V.probeAllBrushes() (302 brushes across 4 atlases).
     AllMountIDs = [
         "nag", "warhorse", "knight_warhorse", "sanctum_warhorse", "unicorn",
         "bone_nag", "bone_warhorse", "rotten_warhorse", "hellfire_destrier", "nightmare",
@@ -712,6 +719,42 @@ V.getRiderArchetype <- function( _actor )
     return "human";
 };
 
+// Return an empty name for the hands-free pose. Never change the loadout
+// or the native icon offsets to accommodate the decorative insert.
+V.reinHand <- function( _actor )
+{
+    local arch = this.getRiderArchetype(_actor);
+    if (arch == "ghost") return "";
+    local items = _actor.getItems();
+    local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+    local off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+    local types = ::Const.Items.ItemType;
+    local shield = off != null && off != -1 && off.isItemType(types.Shield);
+    if (off != null && off != -1 && !shield) return "";
+    if (main != null && main != -1)
+    {
+        if (main.isItemType(types.RangedWeapon) || main.isItemType(types.TwoHanded)
+            || !main.isItemType(types.MeleeWeapon) || M.isPolearm(main) || M.isLong(main))
+            return "";
+        if (M.isSpear(main) && shield) return "";
+    }
+    local hand = "leather";
+    local armor = items.getItemAtSlot(::Const.ItemSlot.Body);
+    local body = "";
+    if (_actor.hasSprite("body") && _actor.getSprite("body").HasBrush)
+        body = _actor.getSprite("body").getBrush().Name;
+    if (arch == "lich" || arch == "orc") hand = "iron";
+    else if (_actor.getFlags().has("skeleton") || body.find("skeleton") != null || S.isSkeletonFamily(_actor))
+        hand = "bone";
+    else if (body.find("zombie") == null && !_actor.getFlags().has("zombie") && armor != null && armor != -1)
+    {
+        local durability = armor.getConditionMax();
+        if (durability >= 220) hand = "iron";
+        else if (durability >= 90) hand = "mail";
+    }
+    return hand + (shield || arch == "goblin" ? "_short" : "");
+};
+
 V.computeLayout <- function( _actor, _familyID, _flip )
 {
     local arch = this.getRiderArchetype(_actor);
@@ -1070,6 +1113,10 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     local saddleBrush = useSpectralHorse ? "pale_mount_saddle_spectral_warhorse" : ("pale_mount_saddle_" + mountID);
     local frontBrush = useSpectralHorse ? "pale_mount_front_spectral_warhorse" : ("pale_mount_front_" + mountID);
     local injBrush = useSpectralHorse ? "pale_mount_inj_spectral_warhorse" : ("pale_mount_inj_" + mountID);
+    local seatBrush = "pale_tack_" + (useSpectralHorse ? "spectral_warhorse" : mountID);
+    local grip = isSpectral ? "" : this.reinHand(_actor);
+    local handBrush = "pale_rein_" + grip;
+    local seatDrop = this.SeatDrop[_state.Family.ID];
 
     local mountSlots = [
         { ID = "pale_mount_back", Brush = backBrush, Show = true },
@@ -1077,7 +1124,9 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
         { ID = "pale_mount_armor_back", Brush = armorBrushes.Back, Show = armorBrushes.Back != null },
         { ID = "pale_mount_front", Brush = frontBrush, Show = true },
         { ID = "pale_mount_armor_front", Brush = armorBrushes.Front, Show = armorBrushes.Front != null },
-        { ID = "pale_mount_injury", Brush = injBrush, Show = injured && ::doesBrushExist(injBrush) }
+        { ID = "pale_mount_injury", Brush = injBrush, Show = injured && ::doesBrushExist(injBrush) },
+        { ID = "pale_mount_tack", Brush = seatBrush, Show = ::doesBrushExist(seatBrush) },
+        { ID = "pale_mount_hand", Brush = handBrush, Show = grip != "" && ::doesBrushExist(handBrush) }
     ];
 
     local mountVec = ::createVec(layout.Mount.X, layout.Mount.Y);
@@ -1093,7 +1142,8 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
             spr.Scale = layout.MountScale;
             this.applyMountTint(spr, isSpectral, useSpectralHorse);
             spr.Visible = true;
-            try { _actor.setSpriteOffset(slot.ID, mountVec); } catch (e) {}
+            local offset = slot.ID == "pale_mount_hand" ? ::createVec(layout.Mount.X, layout.Mount.Y - ::Math.round(seatDrop * layout.MountScale).tointeger()) : mountVec;
+            try { _actor.setSpriteOffset(slot.ID, offset); } catch (e) {}
         }
         else
         {
@@ -1145,7 +1195,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     local shieldExtra = this.getSteadyRaisedShieldOffset(_actor);
 
     this.applyOffsetGroup(_actor, vis, this.RiderBodyLayers, layout.Rider);
-    local torsoFactor = layout.Archetype == "human" && (_state.Family.ID == "horse" || _state.Family.ID == "camel") ? 0.94 : 1.0;
+    local torsoFactor = layout.Archetype == "human" ? 0.94 : 1.0;
     if (torsoFactor != 1.0 || vis.TorsoFactor != 1.0)
     {
         foreach (id in this.SeatedTorsoLayers)
@@ -1530,7 +1580,10 @@ V.getAllRequiredBrushes <- function()
         out.push("pale_mount_saddle_" + mid);
         out.push("pale_mount_front_" + mid);
         out.push("pale_mount_inj_" + mid);
+        out.push("pale_tack_" + mid);
     }
+    out.push("pale_tack_spectral_warhorse");
+    foreach (hand in this.ReinHands) out.push("pale_rein_" + hand);
     out.push("pale_mount_back_spectral_warhorse");
     out.push("pale_mount_saddle_spectral_warhorse");
     out.push("pale_mount_front_spectral_warhorse");

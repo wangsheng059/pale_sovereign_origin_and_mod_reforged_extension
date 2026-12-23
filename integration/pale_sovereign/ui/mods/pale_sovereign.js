@@ -1584,6 +1584,7 @@
             ".pale-fit-art { position: absolute; width: 17.2rem; height: 14.8rem; left: .2rem; top: -.2rem; pointer-events: none; }",
             ".pale-fit-art img,.fit-piece { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }",
             ".fit-piece { background: url(coui://gfx/ui/mounts/preview/riding_layers.png) no-repeat; background-size: 900% 1200%; }",
+            ".fit-piece.fit-tack { background-image: url(coui://gfx/ui/mounts/preview/riding_tack.png); background-size: 900% 500%; }",
             ".pale-fit-art .fit-rider { width: 10.4rem; height: 14.2rem; left: 2.6rem; top: -1.65rem; }",
             ".pale-fit { top:1.3rem; }",
             ".pale-fit-art.is-foot .fit-rider { top: .45rem; left: 2.8rem; }",
@@ -1751,7 +1752,7 @@
             rides: edit && typeof edit.Rides === "boolean" ? edit.Rides : cof.rides };
     }
 
-    function mpShowcase(card, snap, rec, armor, rides, portrait, spectral) {
+    function mpShowcase(card, snap, rec, armor, rides, portrait, spectral, hand) {
         var mounted = rec && rides && !rec.wreck && rec.dur > 0;
         var spirit = mounted && spectral && rec.family === "horse";
         var ids = Object.keys(snap.mountCatalog || {}).sort();
@@ -1782,6 +1783,10 @@
             var row = Math.floor(idx / 3);
             $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 11) + "%").appendTo(art);
         }
+        function tack(cell, drop) {
+            var pct = (cell % 9 * 12.5) + "% " + (Math.floor(cell / 9) * 25) + "%";
+            $('<div class="fit-piece fit-tack"/>').css({"background-position": pct, top: (drop / 10) + "rem"}).appendTo(art);
+        }
         function barding(side) {
             if (!armor || spirit || !armor.armorID || !/^[a-z0-9_]+$/.test(armor.armorID)) return;
             var id = armor.armorID;
@@ -1796,6 +1801,14 @@
             piece(1);
             barding("front");
             if (!spirit && rec.dur * 2 <= rec.durMax) piece(2);
+            tack(idx, 0);
+            if (portrait && !spectral && hand >= 0 && hand < 8) {
+                var drop = 0;
+                $.each(snap.families || [], function (_, fam) {
+                    if (fam.id === rec.family) drop = fam.seatDrop || 0;
+                });
+                tack(35 + hand, drop);
+            }
         } else if (mounted) {
             image(paleResolveIconUrl(rec.icon), "fit-icon");
         } else if (portrait) {
@@ -2423,7 +2436,7 @@
                 '</div>'
             );
 
-            mpShowcase(headCard, snap, mRec, aEntry, eff.rides && (!prev || prev.riding), portUrl, bro.isSpectral || bro.isGhost);
+            mpShowcase(headCard, snap, mRec, aEntry, eff.rides && (!prev || prev.riding), portUrl, bro.isSpectral || bro.isGhost, bro.reinHand);
             var acts = $('<div class="pale-m-actions"/>');
             var pickMBtn = $('<div class="pale-m-btn is-primary">' + (mRec ? '更换坐骑' : '选配坐骑') + '</div>');
             pickMBtn.on("click", function () { _ui.rightMode = "pick_mount"; _ui.page = 0; self._mpRenderRight(_ui); });

@@ -1,5 +1,5 @@
 """
-Pale Sovereign Cavalry System P3 - Phase 2 Full Production Pipeline (259 Brushes across 3 Atlases)
+Pale Sovereign Cavalry System P3 - 259 base brushes and 43 tack brushes across 4 atlases
   1) brushes/pale_mounts.brush + gfx/pale_mounts_atlas.png (152 brushes):
        - All 34 mounts x 4 layers (back, saddle, front, inj) = 136
        - Bespoke Hexwraith spectral_warhorse x 3 layers = 3
@@ -29,6 +29,7 @@ from PIL import Image, ImageDraw
 import p3_core as C
 import p3_variants as V
 import p3_spectral as SK
+import p3_seating as Seating
 
 H, W = 1024, 1024
 
@@ -605,12 +606,17 @@ def main():
         }, f, indent=2)
     print(f"  Exported {len(preview_files)} Camp UI preview PNGs + manifest.json, plus 34 mount + 14 armor composites in full_composites/!")
 
-    print("11) Rendering all 5 HD visual review contact sheets...")
+    Seating.build()
+    _, _, tack = C.parse_brush_verify(Seating.BRUSH.read_bytes())
+    tack_image = Image.open(Seating.ATLAS).convert("RGBA")
+    parsed_all.update(tack)
+    atlas_map.update({k: tack_image for k in tack})
+    print("11) Rendering HD visual review contact sheets...")
     render_phase2_sheet_all_mounts(atlas_map, parsed_all, sock, cups)
     render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups)
     render_phase2_sheet_spectral_knights(atlas_map, parsed_all, sock, cups)
     render_legacy_sample_sheets(atlas_map, parsed_all, sock)
-    print("ALL PHASE-2 PRODUCTION COMPLETE: 259/259 brushes verified, 3 atlases packed, 5 review sheets saved!")
+    print("COMPLETE: 302 brushes verified, 4 atlases packed, 6 review sheets saved!")
 
 
 # ───────────────────────── HD Review Contact Sheets ─────────────────────────
@@ -676,6 +682,8 @@ def render_phase2_sheet_all_mounts(atlas_map, parsed_all, sock, cups):
         for layer in ["back", "saddle", "front"]:
             bn = f"pale_mount_{layer}_{mid}"
             C.paste_bb_sprite(sheet, cx, cy, atlas_map[bn], parsed_all[bn], scale=sc)
+        bn = "pale_tack_" + mid
+        C.paste_bb_sprite(sheet, cx, cy, atlas_map[bn], parsed_all[bn], scale=sc)
 
     wy0 = 56 + rows_m * (ph + 8) + 12
     draw.text((20, wy0), "ALL 13 LEGLESS GROUND WRECK DECALS (6 LIVING + 7 UNDEAD; UNICORN EXCLUDED PER SPEC)", fill=(240, 224, 172, 255))
@@ -740,7 +748,7 @@ def render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups):
         _draw_box(draw, bx, by, pw, ph, f"{label} [Intact]", dark=True)
         cx, cy = bx + pw // 2 - 8, by + 90
         C.paste_bb_sprite(sheet, cx, cy, sock["atlas"], sock["sp"], ox=0, oy=cup["socket_oy"] * sc, scale=cup["socket_scale"] * sc)
-        for bn in [f"pale_mount_back_{mid}", f"pale_mount_saddle_{mid}", f"pale_marmor_back_{akey}", f"pale_mount_front_{mid}", f"pale_marmor_front_{akey}"]:
+        for bn in [f"pale_mount_back_{mid}", f"pale_mount_saddle_{mid}", f"pale_marmor_back_{akey}", f"pale_mount_front_{mid}", f"pale_marmor_front_{akey}", f"pale_tack_{mid}"]:
             C.paste_bb_sprite(sheet, cx, cy, atlas_map[bn], parsed_all[bn], scale=sc)
 
         # Cell 2: Damaged on host
@@ -748,7 +756,7 @@ def render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups):
         _draw_box(draw, x2, by, pw, ph, f"{label} [Damaged]", dark=True)
         cx2 = x2 + pw // 2 - 8
         C.paste_bb_sprite(sheet, cx2, cy, sock["atlas"], sock["sp"], ox=0, oy=cup["socket_oy"] * sc, scale=cup["socket_scale"] * sc)
-        for bn in [f"pale_mount_back_{mid}", f"pale_mount_saddle_{mid}", f"pale_marmor_back_{akey}_damaged", f"pale_mount_front_{mid}", f"pale_marmor_front_{akey}_damaged"]:
+        for bn in [f"pale_mount_back_{mid}", f"pale_mount_saddle_{mid}", f"pale_marmor_back_{akey}_damaged", f"pale_mount_front_{mid}", f"pale_marmor_front_{akey}_damaged", f"pale_tack_{mid}"]:
             C.paste_bb_sprite(sheet, cx2, cy, atlas_map[bn], parsed_all[bn], scale=sc)
 
         # Cell 3: Standalone Damaged on Light Parchment (proving real Alpha tear holes!)
@@ -820,6 +828,7 @@ def render_phase2_sheet_spectral_knights(atlas_map, parsed_all, sock, cups):
         C.paste_bb_sprite(sheet, cx, cy, atlas_map[f"pale_ghost_spectral_knight_body_{bi:02d}"], parsed_all[f"pale_ghost_spectral_knight_body_{bi:02d}"], ox=-3 * sc, oy=26 * sc, scale=sc, alpha_mult=250.0 / 255.0)
         C.paste_bb_sprite(sheet, cx, cy, atlas_map[f"pale_ghost_spectral_knight_head_{hi:02d}"], parsed_all[f"pale_ghost_spectral_knight_head_{hi:02d}"], ox=-3 * sc, oy=26 * sc, scale=sc, alpha_mult=250.0 / 255.0)
         C.paste_bb_sprite(sheet, cx, cy, atlas_map["pale_mount_front_spectral_warhorse"], parsed_all["pale_mount_front_spectral_warhorse"], scale=sc, alpha_mult=246.0 / 255.0)
+        C.paste_bb_sprite(sheet, cx, cy, atlas_map["pale_tack_spectral_warhorse"], parsed_all["pale_tack_spectral_warhorse"], scale=sc, alpha_mult=246.0 / 255.0)
 
     out_p = os.path.join(C.ART_DIR, "phase2_sheet_spectral_knights_5x10.png")
     sheet.save(out_p, "PNG", optimize=True)
@@ -952,6 +961,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
             (img0, b0["bust_naked_body_01"], -2, 27, False, 0.94), (img0, b0["bust_body_22"], -2, 27, False, 0.94),
             (img0, b0["bust_head_01"], -2, 27, False, 1.0), (img0, b0["bust_helmet_40"], -2, 27, False, 1.0),
             m_layer("pale_mount_front_knight_warhorse"), m_layer("pale_marmor_front_knight_barding"),
+            m_layer("pale_tack_knight_warhorse"),
             (imgi, bi["shield_kite_01"], -1, 23, False, 1.0), (imgi, bi["icon_spear_03"], -1, 25, False, 1.0),
         ], 43, "Horse SocketScale=1.16 | Knight Plate + Full Chanfron"),
         ("2. Human (2H Polearm) + War Camel + Bronze Scale", [
@@ -960,6 +970,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
             (img0, b0["bust_naked_body_01"], -2, 28, False, 0.94), (img0, b0["bust_body_22"], -2, 28, False, 0.94),
             (img0, b0["bust_head_01"], -2, 28, False, 1.0), (img0, b0["bust_helmet_01"], -2, 28, False, 1.0),
             m_layer("pale_mount_front_war_camel"), m_layer("pale_marmor_front_scale_camel_barding"),
+            m_layer("pale_tack_war_camel"),
             (imgi, bi["icon_longaxe_01"], -1, 26, False, 1.0),
         ], 44, "Camel SocketScale=1.16 | rider=(-2,+28) | 0.0 deg base"),
         ("3. Barrow King (pale_lich) + Nightmare + Nether Iron", [
@@ -968,6 +979,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
             (img_lich, b_lich["pale_lich_body"], -2, 32, False, 1.0), (img_lich, b_lich["pale_lich_armor"], -2, 32, False, 1.0),
             (img_lich, b_lich["pale_lich_head"], -2, 32, False, 1.0), (img_lich, b_lich["pale_lich_helmet"], -2, 32, False, 1.0),
             m_layer("pale_mount_front_nightmare", sc=1.03), m_layer("pale_marmor_front_nether_iron_barding", sc=1.03),
+            m_layer("pale_tack_nightmare", sc=1.03),
             (imgi, bi["icon_named_longaxe_01"], -1, 29, False, 1.0),
         ], 47, "Nightmare + Nether Iron | SocketScale=1.18 | 0 skirt leak"),
         ("4. Hexwraith Spectral Knight (B02+H02) + Spectral Horse", [
@@ -976,6 +988,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
             (atlas_map["pale_ghost_spectral_knight_body_02"], parsed_all["pale_ghost_spectral_knight_body_02"], -3, 26, False, 1.0, 250.0 / 255.0),
             (atlas_map["pale_ghost_spectral_knight_head_02"], parsed_all["pale_ghost_spectral_knight_head_02"], -3, 26, False, 1.0, 250.0 / 255.0),
             m_layer("pale_mount_front_spectral_warhorse", am=246.0 / 255.0),
+            m_layer("pale_tack_spectral_warhorse", am=246.0 / 255.0),
             (imgi, bi["icon_named_longaxe_01"], -2, 25, False, 1.0),
         ], 50, "5x10 Hexwraith Random Variant | A=250/246 | 0.0 deg base"),
         ("5. Goblin + Venomfang Spider + Spider Carapace", [
@@ -983,14 +996,16 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
             m_layer("pale_mount_back_venomfang_spider", sc=0.98), m_layer("pale_mount_saddle_venomfang_spider", sc=0.98), m_layer("pale_marmor_back_spider_carapace", sc=0.98),
             (img2, b2["bust_goblin_01_body"], -2, 19, True, 1.0), (img2, b2["bust_goblin_01_head_01"], -2, 19, True, 1.0),
             m_layer("pale_mount_front_venomfang_spider", sc=0.98), m_layer("pale_marmor_front_spider_carapace", sc=0.98),
+            m_layer("pale_tack_venomfang_spider", sc=0.98),
             (imgi, bi["icon_spear_01"], -1, 17, False, 1.0),
         ], 30, "100% Legless Spider SocketScale=1.13 | rider=(-2,+19)"),
         ("6. Enemy Flipped Left + Ironmane Boar + Ironmane Armor", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.16),
             m_layer("pale_mount_back_ironmane_boar", flip=True), m_layer("pale_mount_saddle_ironmane_boar", flip=True), m_layer("pale_marmor_back_ironmane_boar_armor", flip=True),
-            (img0, b0["bust_naked_body_01"], 2, 21, True, 1.0), (img0, b0["bust_body_22"], 2, 21, True, 1.0),
+            (img0, b0["bust_naked_body_01"], 2, 21, True, .94), (img0, b0["bust_body_22"], 2, 21, True, .94),
             (img0, b0["bust_head_01"], 2, 21, True, 1.0), (img0, b0["bust_helmet_40"], 2, 21, True, 1.0),
             m_layer("pale_mount_front_ironmane_boar", flip=True), m_layer("pale_marmor_front_ironmane_boar_armor", flip=True),
+            m_layer("pale_tack_ironmane_boar", flip=True),
             (imgi, bi["shield_kite_01"], 1, 17, True, 1.0), (imgi, bi["icon_spear_03"], 1, 19, True, 1.0),
         ], 37, "Boar SocketScale=1.16 | flip=true -> rider=(+2,+21)"),
     ]
@@ -1028,9 +1043,11 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
         render_scene(s2, bx0 + ox_c, by + 132, 1.0, [
             (img0, b0["bust_base_player"], 0, 4, False, 1.14),
             m_layer(f"pale_mount_back_{mid}"), m_layer(f"pale_mount_saddle_{mid}"), m_layer(f"pale_marmor_back_{akey}"),
-            (img0, b0["bust_naked_body_01"], -2, fam_oy, False, 1.0), (img0, b0["bust_body_22"], -2, fam_oy, False, 1.0),
+            (img0, b0["bust_naked_body_01"], -2, fam_oy, False, .94), (img0, b0["bust_body_22"], -2, fam_oy, False, .94),
             (img0, b0["bust_head_01"], -2, fam_oy, False, 1.0), (img0, b0["bust_helmet_01"], -2, fam_oy, False, 1.0),
             m_layer(f"pale_mount_front_{mid}"), m_layer(f"pale_marmor_front_{akey}"),
+            m_layer(f"pale_tack_{mid}"),
+            (atlas_map["pale_rein_mail"], parsed_all["pale_rein_mail"], 0, -7 if fam_oy == 17 else -6, False, 1.0),
         ])
     # Strip B: Unicorn + Blessed Barding | Hellfire Destrier + Bone Barding
     bx1 = 20 + (pw_r + 12)
@@ -1042,6 +1059,7 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock):
             (img0, b0["bust_naked_body_01"], -2, 27, False, 0.94), (img0, b0["bust_body_22"], -2, 27, False, 0.94),
             (img0, b0["bust_head_01"], -2, 27, False, 1.0), (img0, b0["bust_helmet_40"], -2, 27, False, 1.0),
             m_layer(f"pale_mount_front_{mid}"), m_layer(f"pale_marmor_front_{akey}"),
+            m_layer(f"pale_tack_{mid}"), m_layer("pale_rein_mail"),
         ])
     # Strip C: Dismount Restored (1.00x, 0 Drift) | Undead Horse Wreck | Hellhound Wreck
     bx2 = 20 + 2 * (pw_r + 12)
