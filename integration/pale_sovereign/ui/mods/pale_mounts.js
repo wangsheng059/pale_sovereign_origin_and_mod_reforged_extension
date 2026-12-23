@@ -151,7 +151,7 @@
             var r = b.riders[i], x = a.fit[r.key], y = b.fit[r.key], n = r.who.name;
             if (x.uid !== y.uid) {
                 if (!y.uid) out.push(b.riderOf[x.uid] ? { bad: true, text: n + "失去" + mount(x.uid) + "，改为步战" } : { text: n + "卸下" + mount(x.uid) + "，改为步战" });
-                else out.push({ text: n + (x.uid ? "：" + mount(x.uid) + " → " + mount(y.uid) + (b.riderOf[x.uid] ? "" : "，" + mount(x.uid) + "退回仓库") : "骑上" + mount(y.uid)) });
+                else out.push({ text: n + (x.uid ? (mount(x.uid) === mount(y.uid) ? "换骑另一匹" + mount(y.uid) : "：" + mount(x.uid) + " → " + mount(y.uid)) + (b.riderOf[x.uid] ? "" : "，原来的退回仓库") : "骑上" + mount(y.uid)) });
             } else if (x.uid && x.rides !== y.rides) out.push({ text: n + (y.rides ? "骑上" + mount(y.uid) : "改为步战，" + mount(y.uid) + "留营") });
         }
         for (k in b.mounts) {
@@ -481,17 +481,17 @@
         ["最远冲撞伤害", function (p) { return p.ramMax || null; }, 1, String],
         ["坐骑冲锋疲劳", function (p) { return p.chargeFatigue || null; }, -1, String],
         ["主动值", function (p) { return p.initDelta; }, 1, signed],
-        ["坐骑疲劳上限", function (p) { return p.riding ? p.mountFatMax : null; }, 1, function (v, p) { return v + " (+" + p.mountFatRec + "/回)"; }],
+        ["坐骑疲劳上限", function (p) { return p.riding ? p.mountFatMax : null; }, 1, String],
         ["触及", function (p) { return p.reachBonus; }, 1, signed]
     ];
 
-    function compare(now, next, left, right) {
+    function compare(now, next) {
         var html = '<div class="pm-cmp' + (next ? " is-two" : "") + '">';
         for (var i = 0; i < ROWS.length; ++i) {
             var r = ROWS[i], a = r[1](now), b = next ? r[1](next) : null, d = next && a !== null && b !== null ? b - a : null;
             html += "<div><span>" + r[0] + "</span><b>" + (a === null ? "—" : r[3](a, now)) + "</b>" + (next ? "<u>" + (b === null ? "—" : r[3](b, next)) + '</u><i class="' + (d * r[2] > 0 ? "is-good" : d * r[2] < 0 ? "is-bad" : "") + '">' + (d === null ? "" : d === 0 ? "不变" : signed(d)) + "</i>" : "") + "</div>";
         }
-        return html + "<p>" + (next ? "左：" + esc(left) + "　右：" + esc(right) : "") + "</p></div>";
+        return html + "<p>" + (next ? "左边是现在，右边是换后" : "") + "</p></div>";
     }
 
     function slot(key, on, icon, name, sub, off) {
@@ -519,7 +519,7 @@
     P.fillPaleMountsCard = function (ui, d) {
         var self = this, html = '<div class="pm-show"><div class="pale-m-card"><div class="pale-m-head"><div class="pale-m-portrait">' + d.face + '</div></div></div></div><div class="pm-who"><b>' + esc(d.name) + "</b><s>" + d.sub + "</s>" + (d.slots || "") + "</div>" + d.table + '<div class="pm-about">' + d.about + '</div><div class="pm-pickbar"></div><div class="pm-picks"></div><div class="pm-acts"></div>';
         ui.card.html(html);
-        if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand);
+        if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand, d.lift);
         ui.card.find(".pm-slot").on("click", function () {
             if ($(this).hasClass("is-off")) return;
             ui.strip[ui.tab] = $(this).attr("data-s");
@@ -598,11 +598,11 @@
         var mine = o.uid ? m.mounts[o.uid].rec : null, oldArmor = o.armor && mine && !mine.armorLocked ? m.armors[o.armor] : null;
         var move = oldArmor && f.uid && f.uid !== o.uid && f.armor !== o.armor && !armorBlock(ui, rec, oldArmor);
         this.fillPaleMountsCard(ui, {
-            face: face(w), portrait: w.portrait ? Path.PROCEDURAL + w.portrait : "", rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand,
+            face: face(w), portrait: w.portrait ? Path.PROCEDURAL + w.portrait : "", rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
             name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了狼、鬣狗、蛛魔、地狱犬，骑马也算重骑">（偏重）</i>' : "") + (perks.length ? " · " + perks.join("、") : ""),
             slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? RANK[rec.tier] + "阶 · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec),
-            table: compare(now, next, o.uid ? mine.name : "步战", !rec ? "步战" : f.uid === o.uid ? rec.name + (f.rides ? "" : "留营") : rec.name), about: about(p),
+            table: compare(now, next), about: about(p),
             acts: [
                 rec && [f.rides ? "改为步战" : "骑上去", edit(self, ui, function () { seat(ui, m, r, f.uid, f.armor, !f.rides); })],
                 a && !a.locked && !(rec && rec.armorLocked) && [ "卸下鞍甲", edit(self, ui, function () { giveArmor(ui, f.uid, ""); })],
@@ -659,7 +659,7 @@
 
     P.drawPaleArmor = function (ui, uid) {
         var self = this, m = ui.m, a = m.armors[uid], d = ui.snapshot.armorCatalog[a.armorID], host = m.hostOf[uid], notes = "", list = [], i, k;
-        var facts = [["甲值", a.val + "/" + a.maxVal], ["冲锋疲劳", signed(d.chargeFatigue)], ["冲锋距离", d.chargeRange ? signed(d.chargeRange) + " 格" : "不变"], ["主动值", d.initiative ? signed(d.initiative) : "不变"], ["坐骑阶位", RANK[d.minTier] + " 阶起"], ["价值", d.value + " 克朗"]];
+        var facts = [["甲值", a.val + "/" + a.maxVal], ["坐骑疲劳上限", d.fatiguePenalty ? "−" + d.fatiguePenalty : "不变"], ["坐骑冲锋疲劳", d.chargeFatigue ? signed(d.chargeFatigue) : "不变"], ["冲锋距离", d.chargeRange ? signed(d.chargeRange) + " 格" : "不变"], ["主动值", d.initiative ? signed(d.initiative) : "不变"], ["坐骑阶位", RANK[d.minTier] + " 阶起"], ["价值", d.value + " 克朗"]];
         for (i = 0; i < d.traits.length; ++i) notes += '<p class="is-good">' + esc(d.traits[i]) + "</p>";
         var table = '<div class="pm-cmp">';
         for (i = 0; i < facts.length; ++i) table += "<div><span>" + facts[i][0] + "</span><b>" + facts[i][1] + "</b></div>";

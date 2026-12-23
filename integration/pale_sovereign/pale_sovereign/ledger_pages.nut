@@ -48,7 +48,9 @@ S.renderEvent = function( _event, _screen )
     _event.m.Title = this.campUiTitle(group, hall, this.LastPageHint);
     _event.m.PaleArt = art;
     _screen.Text = "[img]gfx/ui/events/pale/" + art + ".jpg[/img]" + _screen.Text;
-    if (page.Back != null)
+    if (!this.isActive())
+        this.option(_screen, "返回", @() null);
+    else if (page.Back != null)
     {
         local back = page.Back;
         this.option(_screen, back == "@camp" ? "返回营地" : "返回上一页", @() back);

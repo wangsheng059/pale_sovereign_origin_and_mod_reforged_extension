@@ -1,0 +1,81 @@
+/* 战斗界面左下角的坐骑状态条（pale_mount_bar.js），接在原版状态面板上沿。 */
+
+.turnsequencebar-module .left-container .stats-panel
+{
+    position: relative;
+}
+
+.turnsequencebar-module .left-container.is-pale-mounted .status-effects-container
+{
+    margin-bottom: 4.3rem;
+}
+
+.pale-mount-bar
+{
+    display: none;
+    position: absolute;
+    left: 0;
+    top: -4.2rem;
+    width: 41.0rem;
+    height: 4.4rem;
+    background-image: url("coui://gfx/ui/skin/hud_panel_right.png");
+    background-size: 41.0rem 4.4rem;
+}
+
+.left-container.is-pale-mounted .pale-mount-bar
+{
+    display: block;
+}
+
+.pale-mount-bar .pmb-icon
+{
+    position: absolute;
+    left: 0.7rem;
+    top: 0.6rem;
+    width: 3.2rem;
+    height: 3.2rem;
+}
+
+.pale-mount-bar .pmb-icon img
+{
+    width: 100%;
+    height: 100%;
+}
+
+.turnsequencebar-module .pale-mount-bar .stats-progressbar-container
+{
+    position: absolute;
+    left: 4.3rem;
+    top: 0.9rem;
+    width: 14.2rem;
+    height: 2.6rem;
+    overflow: hidden;
+}
+
+.turnsequencebar-module .pale-mount-bar .ui-control-stats-progressbar-container,
+.turnsequencebar-module .pale-mount-bar .ui-control-stats-progressbar,
+.turnsequencebar-module .pale-mount-bar .ui-control-stats-progressbar-preview
+{
+    background-size: 14.2rem 2.6rem;
+}
+
+.turnsequencebar-module .pale-mount-bar .stats-progressbar-container + .stats-progressbar-container
+{
+    left: 18.8rem;
+}
+
+.pale-mount-bar .pmb-charge
+{
+    position: absolute;
+    left: 33.2rem;
+    top: 0.9rem;
+    width: 7.2rem;
+    height: 2.6rem;
+    line-height: 2.5rem;
+    text-align: center;
+    white-space: nowrap;
+    color: #a89c86;
+}
+
+.pale-mount-bar .pmb-charge.is-ready { color: #94e2a8; }
+.pale-mount-bar .pmb-charge.is-tired { color: #f0988a; }

@@ -901,6 +901,64 @@ M.getMountFatigueAvailable <- function( _actor )
     return state != null && state.Riding ? ::Math.max(0, state.MountFatMax - state.MountFat) : 0;
 };
 
+M.mountTiredText <- function( _actor, _need )
+{
+    return "坐骑太累（要 " + _need + " 点疲劳，只剩 " + this.getMountFatigueAvailable(_actor) + "）";
+};
+
+// 按这一步的花费预估坐骑疲劳：走路看路径，技能看它自己的坐骑报价，大喘气减半
+M.previewMountFatigue <- function( _actor, _costs )
+{
+    local state = this.getState(_actor), cost = 0;
+    if ("SkillID" in _costs)
+    {
+        if (_costs.SkillID == "actives.recover")
+            return state.MountFat / 2;
+        local skill = _actor.getSkills().getSkillByID(_costs.SkillID);
+        try { cost = skill.getMountFatigueCost(); } catch (e) { cost = 0; }     // 普通技能没有这一项
+    }
+    else if ("Fatigue" in _costs)
+        cost = _costs.Fatigue;
+    return ::Math.min(state.MountFatMax, state.MountFat + cost);
+};
+
+// 左下角状态条用
+M.mountBarData <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding)
+        return null;
+    local charge = _actor.getSkills().getSkillByID(this.ChargeID);
+    return {
+        icon = "ui/items/" + state.Mount.Icon, effect = this.RacialID, dur = state.Record.Dur, durMax = state.Record.DurMax,
+        fatigue = state.MountFat, fatigueMax = state.MountFatMax,
+        charge = charge == null ? -1 : this.chargeCooldownLeft(state, _actor), chargeCost = charge == null ? 0 : charge.getMountFatigueCost()
+    };
+};
+
+// 悬停骑兵时的一行：耐久、疲劳、能不能冲
+M.riderLine <- function( _actor )
+{
+    local bar = this.mountBarData(_actor);
+    if (bar == null)
+        return null;
+    local text = "坐骑耐久 " + bar.dur + " / " + bar.durMax + "，疲劳 " + bar.fatigue + " / " + bar.fatigueMax;
+    if (bar.charge > 0)
+        text += "，" + bar.charge + " 回合后可冲锋";
+    else if (bar.charge == 0)
+        text += bar.fatigueMax - bar.fatigue < bar.chargeCost ? "，太累，冲不动" : "，" + ::MSU.Text.colorNegative("冲锋就绪") + "（最远 " + this.chargeRange(this.getState(_actor)) + " 格）";
+    return text;
+};
+
+// 走位或技能预估之后，坐骑还剩多少疲劳可用
+M.getPreviewMountFatigueAvailable <- function( _actor )
+{
+    local preview = ::Tactical.TurnSequenceBar.m.ActiveEntityCostsPreview, state = this.getState(_actor);
+    if (preview == null || !("paleMountFatigue" in preview) || !("id" in preview) || preview.id != _actor.getID())
+        return this.getMountFatigueAvailable(_actor);
+    return state.MountFatMax - preview.paleMountFatigue;
+};
+
 M.addMountFatigue <- function( _actor, _amount )
 {
     local state = this.getState(_actor);
@@ -1505,7 +1563,8 @@ M.recordTooltip <- function( _record )
         { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + family.Share + "%" }
     ];
     if (family.Charge != null)
-        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：" + family.Charge.AP + " 行动点，" + family.Charge.Fatigue + " 疲劳，最远 " + family.Charge.Max + " 格" });
+        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：" + family.Charge.AP + " 行动点，坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
+    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手甲重和鞍甲会压低上限" });
     if (family.LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
     foreach (text in def.TraitText)
@@ -1596,7 +1655,7 @@ M.registerPerks <- function()
         ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价，骑兵冲锋冷却 −1 回合（每 2 回合可用一次）；没被包围时近战防御 +3，被 2 名及以上敌人贴身时，骑乘带来的近战防御惩罚减半。"],
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
-        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
+        ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 15，重骑 4 行动点、坐骑疲劳 20；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
         ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加头身甲重一半（狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];

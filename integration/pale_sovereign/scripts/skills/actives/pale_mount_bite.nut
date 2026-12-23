@@ -185,7 +185,7 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
         }
         local actor = this.getRider();
         if (actor != null && ::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)
-            ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能使用：坐骑体力不足（需 " + mFat + "）") });
+            ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能使用：" + ::PaleSovereign.Mounts.mountTiredText(actor, mFat)) });
         else if (this.hasFreeBiteAvailable())
             ret.push({ id = 13, type = "text", icon = "ui/icons/action_points.png", text = ::MSU.Text.colorPositive("免费撕咬就绪：0 行动点（耗坐骑 " + mFat + " 疲劳）") });
         else if (leftNormal <= 0)

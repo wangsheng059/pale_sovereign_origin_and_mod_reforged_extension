@@ -87,8 +87,15 @@
         SQ.call(this.mSQHandle, "onPaleLedgerData", null, function (d) {
             if (ui.seq !== seq || !d) return;
             drawResources(ui, d.resources);
+            ui.root.toggleClass("is-plain", !!d.banner).find(".pf-crest").attr("src", Path.GFX + (d.banner || "ui/banners/banner_90.png"));
             if (view) view.call(self, ui, d);
         });
+    };
+
+    // 花了钱或材料以后只刷新顶上的铁条
+    P.refreshPaleResources = function () {
+        var ui = this.mPaleFrame;
+        if (this.mSQHandle !== null) SQ.call(this.mSQHandle, "onPaleLedgerData", null, function (d) { if (d) drawResources(ui, d.resources); });
     };
 
     P.bindPaleLedgerBack = function (ui) {
@@ -145,7 +152,7 @@
 
     var ICONS = [
         [/工具|尸车/, "ui/icons/asset_supplies.png"], [/弹药/, "ui/icons/asset_ammo.png"], [/医药/, "ui/icons/asset_medicine.png"], [/骨髓膏/, "skills/pale_marrow_paste.png"], [/急修|祛伤|修复/, "skills/pale_rot_regen.png"], [/拆解|拆骨/, "skills/pale_bone_break.png"], [/宰杀/, "skills/pale_flesh_frenzy.png"],
-        [/鞍甲|马衣|马铠|马甲/, "ui/items/mounts/armor/pale_marmor_mail_barding.png"], [/坐骑|战马|驽马|骆驼|战驼|缚骨|造骑/, "skills/pale_mounted_status.png"], [/收殓/, "skills/pale_mount_devour.png"],
+        [/鞍甲|马衣|马铠|马甲|兽甲|猪铠|驼铠|鞍衣|重铠|甲壳/, "ui/items/mounts/armor/pale_marmor_mail_barding.png"], [/坐骑|战马|驽马|骆驼|战驼|缚骨|造骑/, "skills/pale_mounted_status.png"], [/收殓/, "skills/pale_mount_devour.png"],
         [/镣铐/, "skills/pale_shackle.png"], [/锁链|锁魂/, "ui/items/pale/chain_item.png"], [/统领|光环/, "skills/pale_jade_leader_status.png"], [/破限|突破/, "skills/pale_breakthrough_status.png"], [/铭|魂玉/, "ui/items/pale/jade.png"],
         [/锻台|铭文/, "skills/pale_inscription_status.png"], [/兵营|军营/, "skills/pale_sb_eternal_legion.png"], [/校场|操练/, "skills/pale_unyielding.png"], [/淬玉|术法/, "skills/pale_jade_miasma_status.png"], [/宝石/, "skills/pale_mark_soul_elite.png"], [/永久伤/, "skills/pale_living_bond_status.png"],
         [/魂炉|锻|铸/, "skills/pale_soulfire_lock.png"], [/盐/, "skills/pale_rite_fumigate.png"], [/厚骨|拼装/, "skills/pale_rite_armor.png"], [/死气/, "skills/pale_rite_infuse.png"], [/恶臭/, "skills/pale_rite_poison.png"], [/残忆/, "skills/pale_rite_imprint.png"], [/韧筋|替换/, "skills/pale_rite_tendon.png"],
@@ -160,9 +167,9 @@
         function dress() {
             var any = false;
             ui.slotsBox.children(".pale-camp-btn").each(function () {
-                var el = $(this), label = el.text(), icon = "skills/pale_dead_command.png";
+                var el = $(this), label = el.text(), icon = el.attr("data-icon") || "skills/pale_dead_command.png";
                 any = true;
-                for (var i = 0; i < ICONS.length; ++i) if (ICONS[i][0].test(label)) { icon = ICONS[i][1]; break; }
+                for (var i = el.attr("data-icon") ? ICONS.length : 0; i < ICONS.length; ++i) if (ICONS[i][0].test(label)) { icon = ICONS[i][1]; break; }
                 el.html(pic(icon, "pl-bicon") + "<span>" + esc(label) + "</span>");
                 var text = el.children("span")[0];
                 el.toggleClass("is-long", text.scrollWidth > text.clientWidth + 1);

@@ -751,16 +751,19 @@ M.installNavigatorHooks <- function()
 
     // Mount fatigue pool: redirect TacticalNavigator's available-fatigue budget for all mounted actors (player + AI).
     // Compensate Reforged's rider ZoC evasion fatigue deduction inside buildVisualisation/getCostForPath so mount budget stays exact.
+    // 单位的函数挂在父类上，用 in 判断恒为 false，只能直接调用
+    local zocFatigue = function( _entity )
+    {
+        try { return _entity.RF_getZOCEvasionFatigue(); }
+        catch (e) { return 0; }
+    };
     if ("buildVisualisation" in ::TacticalNavigator)
     {
         local origBuildVis = ::TacticalNavigator.buildVisualisation;
         ::TacticalNavigator.buildVisualisation <- function( _entity, _settings, _actionPoints, _fatigue )
         {
             if (M.isMounted(_entity))
-            {
-                local zoc = ("RF_getZOCEvasionFatigue" in _entity) ? _entity.RF_getZOCEvasionFatigue() : 0;
-                _fatigue = M.getMountFatigueAvailable(_entity) + zoc;
-            }
+                _fatigue = M.getMountFatigueAvailable(_entity) + zocFatigue(_entity);
             return origBuildVis(_entity, _settings, _actionPoints, _fatigue);
         };
     }
@@ -770,10 +773,7 @@ M.installNavigatorHooks <- function()
         ::TacticalNavigator.getCostForPath <- function( _entity, _settings, _actionPoints, _fatigue )
         {
             if (M.isMounted(_entity))
-            {
-                local zoc = ("RF_getZOCEvasionFatigue" in _entity) ? _entity.RF_getZOCEvasionFatigue() : 0;
-                _fatigue = M.getMountFatigueAvailable(_entity) + zoc;
-            }
+                _fatigue = M.getMountFatigueAvailable(_entity) + zocFatigue(_entity);
             return origGetCost(_entity, _settings, _actionPoints, _fatigue);
         };
     }
@@ -810,19 +810,54 @@ mod.hook("scripts/skills/actives/recover_skill", function(q)
     };
 });
 
-// TurnSequenceBar: normal mounted movement does not drain rider fatigue bar preview.
+// 预估走位后，坐骑剩的疲劳不够的技能图标也要变暗
+foreach (name in ["pale_mounted_charge", "pale_mount_bite", "pale_mount_web", "pale_wheel_about"])
+{
+    mod.hook("scripts/skills/actives/" + name, function(q)
+    {
+        q.isAffordablePreview = @(__original) function()
+        {
+            return __original() && M.getPreviewMountFatigueAvailable(this.getContainer().getActor()) >= this.getMountFatigueCost();
+        };
+    });
+}
+
+// 左下角：骑手走路不耗自己的疲劳，这笔花费改记到坐骑状态条（ui/mods/pale_mount_bar.js）
 mod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_bar", function(q)
 {
     q.setActiveEntityCostsPreview = @(__original) function( _costsPreview )
     {
         local active = this.getActiveEntity();
-        if (_costsPreview != null && !("SkillID" in _costsPreview) && "FatigueRequired" in _costsPreview && active != null && M.isMounted(active))
-        {
-            local patched = clone _costsPreview;
-            patched.FatigueRequired = 0;
-            return __original(patched);
-        }
-        return __original(_costsPreview);
+        if (_costsPreview == null || active == null || !M.isMounted(active))
+            return __original(_costsPreview);
+        if (this.m.ActiveEntityCostsPreview == null)
+            this.m.ActiveEntityCostsPreview = {};
+        this.m.ActiveEntityCostsPreview.paleMountFatigue <- M.previewMountFatigue(active, _costsPreview);
+        if ("SkillID" in _costsPreview || !("Fatigue" in _costsPreview))
+            return __original(_costsPreview);
+        local walk = clone _costsPreview;
+        walk.Fatigue = 0;
+        return __original(walk);
+    };
+
+    q.convertEntityToUIData = @(__original) function( _entity, isLastEntity = false )
+    {
+        local ret = __original(_entity, isLastEntity);
+        if (_entity != null && _entity.isPlayerControlled())
+            ret.paleMount <- M.mountBarData(_entity);
+        return ret;
+    };
+
+    // 走不动是因为坐骑累了：提示坐骑，不闪骑手的疲劳条
+    q.flashProgressbars = @(__original) function( _flashActionPoints, _flashFatigue )
+    {
+        local active = this.getActiveEntity();
+        if (!_flashFatigue || active == null || !M.isMounted(active))
+            return __original(_flashActionPoints, _flashFatigue);
+        ::Tactical.EventLog.log(::MSU.Text.colorNegative("坐骑太累，走不动了！"));
+        this.m.JSHandle.asyncCall("flashPaleMountBar", null);
+        if (_flashActionPoints)
+            __original(true, false);
     };
 });
 
@@ -924,6 +959,23 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             return __original(_attacker, _skill, _hitInfo);
         local ret = __original(_attacker, _skill, _hitInfo);
         M.afterDamage(this, state);
+        return ret;
+    };
+
+    // 敌我骑兵的悬停说明各加一行坐骑近况，排在最后一根状态条后面
+    q.getTooltip = @(__original) function( _targetedWithSkill = null )
+    {
+        local ret = __original(_targetedWithSkill);
+        if (!this.isPlacedOnMap() || !this.isDiscovered() || this.isHiddenToPlayer())
+            return ret;
+        local line = M.riderLine(this);
+        if (line == null)
+            return ret;
+        local at = ret.len();
+        foreach (i, entry in ret)
+            if ("type" in entry && entry.type == "progressbar")
+                at = i + 1;
+        ret.insert(at, { id = 90, type = "text", icon = "ui/icons/special.png", text = line });
         return ret;
     };
 

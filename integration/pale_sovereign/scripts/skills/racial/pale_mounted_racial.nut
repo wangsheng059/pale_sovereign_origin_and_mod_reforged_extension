@@ -124,6 +124,15 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         M.registerRider(actor);
     }
 
+    // 疲劳只在战斗里算，打完清零，免得大地图上还显示“太累”
+    function onCombatFinished()
+    {
+        this.skill.onCombatFinished();
+        local state = this.getRide();
+        if (state != null)
+            state.MountFat = 0;
+    }
+
     function onTurnStart()
     {
         local M = ::PaleSovereign.Mounts, actor = this.getRider(), state = M.getState(actor);
@@ -173,17 +182,6 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
             if (skill.m.ActionPointCost > 0)
                 skill.m.ActionPointCost += 1;
         ::PaleSovereign.Mounts.applyShotFatigue(this.getRider());
-    }
-
-    // Mounted movement costs mount fatigue (0 rider fatigue), so suppress rider fatigue bar preview during movement.
-    function onCostsPreview( _costsPreview )
-    {
-        local state = this.getRide();
-        if (state == null)
-            return;
-        local actor = this.getRider();
-        if (actor != null && actor.getPreviewSkill() == null)
-            _costsPreview.fatiguePreview = actor.getFatigue();
     }
 
     // 攻击前按当下站位重算触及：陷阵、惊马、拒马、持矛对骑、非主手近战

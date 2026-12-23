@@ -902,7 +902,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     }
 
     local heavyWhy = fam.Light == "never" ? fam.Name + "一律算重骑" : (weight > M.WeightLimit ? "甲重 " + weight + "，超过 " + M.WeightLimit : "披了" + (armorDef == null ? "" : M.ArmorClasses[armorDef.Class].Name) + "鞍甲");
-    note(out.light ? ("轻骑：每回合前 2 格各返还 1 行动点；移动仅耗坐骑疲劳（上限 " + out.mountFatMax + "，每回合恢复 " + out.mountFatRec + "）") : ("重骑（" + heavyWhy + "）：移动仅耗坐骑疲劳（上限 " + out.mountFatMax + "，每回合恢复 " + out.mountFatRec + "）"));
+    note((out.light ? "轻骑：每回合前 2 格各返还 1 行动点；" : "重骑（" + heavyWhy + "）；") + "走路只累坐骑，它每回合恢复 " + out.mountFatRec);
     if (_riderInfo.weapon == "melee")
         note(_riderInfo.hasCombat ? "「骑战」：" + _riderInfo.weaponName + "不多花行动点" : _riderInfo.weaponName + "每次出手多花 1 行动点", _riderInfo.hasCombat ? "good" : "bad");
     else if (_riderInfo.weapon == "ranged")
@@ -918,29 +918,30 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     note("远防 −10；被 2 人贴身近防 " + two.Defense + "，被 3 人贴身 " + three.Defense + (fam.Reach > 0 ? "、触及加成失效" : ""), "bad");
     if (_riderInfo.isGhost && !_riderInfo.isSpectral)
         note("骑着实体坐骑时不能穿人过墙，坠马后恢复", "bad");
-    if (def.FireLossMult > 1.0)
-        note("怕火：坐骑受到的火焰伤害 +" + ::Math.round((def.FireLossMult - 1.0) * 100) + "%", "bad");
-    foreach (text in def.TraitText)
-        note(text, "good");
+    // 养护、口粮、骨修、出厂配甲跟骑上去无关，留在物品说明里
+    local traits = clone def.TraitText;
     if (armorDef != null)
-        foreach (text in armorDef.TraitText)
-            note(text, "good");
+        traits.extend(armorDef.TraitText);
+    foreach (text in traits)
+        if (text.find("养护") != 0 && text.find("口粮") != 0 && text.find("骨修") != 0 && text.find("出厂配甲") != 0)
+            note(text, text.find("易燃") == 0 || text.find("畏火") == 0 ? "bad" : "good");
 
+    local riderCost = out.chargeRiderFatigue > 0 ? "、骑手疲劳 " + out.chargeRiderFatigue : "";
     local can = function( _icon, _name, _tip ) { out.skills.push({ icon = "skills/" + _icon + ".png", name = _name, tip = _tip, on = true }); };
     if (cost != null)
     {
-        can("pale_mounted_charge", "骑兵冲锋", "最远 " + out.chargeRange + " 格，" + cost.AP + " 行动点、坐骑 " + cost.MountFatigue + " 疲劳 + 武器 1 技能 ×1.25 疲劳，每 " + (_riderInfo.hasCombat ? 2 : 3) + " 回合一次");
+        can("pale_mounted_charge", "骑兵冲锋", "最远 " + out.chargeRange + " 格，" + cost.AP + " 行动点、坐骑疲劳 " + cost.MountFatigue + riderCost + "，每 " + (_riderInfo.hasCombat ? 2 : 3) + " 回合一次");
         if (_riderInfo.isSpectral)
-            can("pale_spectral_charge", "灵体贯阵", "能穿过 2 名敌人，耗坐骑 " + M.MountFatSpectralCharge + " 疲劳 + 武器 1 技能 ×1.25 疲劳，和骑兵冲锋共用冷却");
+            can("pale_spectral_charge", "灵体贯阵", "能穿过 2 名敌人，坐骑疲劳 " + M.MountFatSpectralCharge + riderCost + "，和骑兵冲锋共用冷却");
     }
     if (def.Family == "wolf")
-        can("pale_mount_bite", "撕咬", "3 行动点、坐骑 " + M.MountFatBite + " 疲劳，不看触及");
+        can("pale_mount_bite", "撕咬", "3 行动点、坐骑疲劳 " + M.MountFatBite + "，不看触及");
     else if (def.Family == "hyena")
         can("pale_mount_devour", "食腐", "3 行动点，吃掉尸体恢复坐骑耐久");
     else if (def.Family == "spider")
-        can("pale_mount_web", "吐网", "4 行动点、坐骑 " + M.MountFatWeb + " 疲劳，3 格内定住一名敌人");
+        can("pale_mount_web", "吐网", "4 行动点、坐骑疲劳 " + M.MountFatWeb + "，3 格内定住一名敌人");
     if (_riderInfo.hasWheel)
-        can("pale_wheel_about", "回马", (out.light ? ("3 行动点、坐骑 " + M.MountFatWheelLight + " 疲劳") : ("4 行动点、坐骑 " + M.MountFatWheelHeavy + " 疲劳")) + "，脱离时不挨借机攻击");
+        can("pale_wheel_about", "回马", (out.light ? "3 行动点、坐骑疲劳 " + M.MountFatWheelLight : "4 行动点、坐骑疲劳 " + M.MountFatWheelHeavy) + "，脱离时不挨借机攻击");
     foreach (skill in _riderInfo.blocked)
         out.skills.push({ icon = skill.icon, name = skill.name, tip = "骑在马上不能用，步战时恢复", on = false });
     return out;
@@ -987,8 +988,14 @@ U.buildRiderInfoFromBro <- function( _bro )
         }
     }
     catch (e) {}
-    local portrait = "";
-    try { portrait = _bro.getImagePath(); } catch (e) { portrait = ""; }
+    // 已经骑马的人，头像里自带坐骑，还被抬到了鞍上：去掉坐骑图层，并把抬高的量交给预览图扣回去
+    local vis = M.Visuals.getVis(_bro), lift = { X = 0, Y = 0 }, ridden = M.getState(_bro), layers = [];
+    if (vis != null && vis.Active && ridden != null)
+    {
+        lift = M.Visuals.computeLayout(_bro, ridden.Family.ID, false).Rider;
+        layers = M.Visuals.AllMountSpriteIDs.filter(@(_, id) _bro.hasSprite(id));
+    }
+    local portrait = _bro.getImagePath(layers);
     local grip = M.Visuals.ReinHands.find(M.Visuals.reinHand(_bro));
     local footInit = 0;
     local initRate = 1.0;
@@ -1030,6 +1037,8 @@ U.buildRiderInfoFromBro <- function( _bro )
         initiativeRate = initRate,
         chargeAttackFatigue = chargeAtkFat,
         portrait = portrait,
+        liftX = lift.X,
+        liftY = lift.Y,
         reinHand = isSpectral || grip == null ? -1 : grip,
         weaponName = weaponName,
         weapon = weapon,
@@ -1119,6 +1128,7 @@ U.buildSnapshot <- function()
             icon = this.itemIconPath(def.Icon),
             value = def.Value,
             chargeFatigue = def.ChargeFatigue,
+            fatiguePenalty = M.ArmorClasses[def.Class].MountFatPenalty,
             chargeRange = def.ChargeRange,
             initiative = def.Initiative,
             traits = clone def.TraitText
@@ -3095,18 +3105,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         if (estWeaponDmgMin < 0) estWeaponDmgMin = 0;
         if (estWeaponDmgMax < estWeaponDmgMin) estWeaponDmgMax = estWeaponDmgMin;
 
-        local riskTier = "clear";
-        local riskLabel = "畅通";
-        if (p.Hazard > 0 || p.Brace)
-        {
-            riskTier = "danger";
-            riskLabel = p.Hazard > 0 ? ("矛墙×" + p.Hazard) : "警戒迎刺";
-        }
-        else if (pZones > 0 || pStartled || turnDowngrade || hInfo.hazards.len() > 0 || bogAtLanding.Level >= 2)
-        {
-            riskTier = "caution";
-            riskLabel = pZones > 0 ? ("经控区×" + pZones) : (pStartled ? "惊马减半" : (turnDowngrade ? "转向降档" : "风险落点"));
-        }
+        local risk = this.planRisk(p, hInfo, turnDowngrade, bogAtLanding.Level);
 
         // Check if Ram alone could dismount a mounted target (for §3.4 two-phase post-ram re-evaluation notice)
         local mayDismountOnRam = false;
@@ -3185,8 +3184,8 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
             hitEffects = hitEffects,
             steps = hInfo.steps,
             terrainHazards = hInfo.hazards,
-            riskTier = riskTier,
-            riskLabel = riskLabel,
+            riskTier = risk.Tier,
+            riskLabel = risk.Label,
             mayDismountOnRam = mayDismountOnRam,
             score = p.Score
         });
@@ -3222,7 +3221,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         targetArmorVal = targetState != null ? targetState.Record.ArmorVal : 0,
         targetArmorMax = (targetState != null && targetState.Record.Armor != null && targetState.Record.Armor in M.Armors) ? M.Armors[targetState.Record.Armor].Armor : 0,
         costAP = cost != null ? cost.AP : 5,
-        costFatigue = cost != null ? cost.MountFatigue : 16,
+        costFatigue = isSpectralPhase ? M.MountFatSpectralCharge : (cost != null ? cost.MountFatigue : 16),
         costRiderFatigue = cost != null ? cost.RiderFatigue : 0,
         planCount = plansOut.len(),
         activeIndex = activeIdx,
@@ -3248,30 +3247,54 @@ U.pushChargePreviewToJS <- function( _preview )
     catch (e) {}
 };
 
+// 一条冲锋方案的风险档，左侧面板与地面标记共用
+U.planRisk <- function( _plan, _hazards, _turnDowngrade, _bogLevel )
+{
+    local zones = "Zones" in _plan ? _plan.Zones : 0;
+    if (_plan.Hazard > 0 || _plan.Brace)
+        return { Tier = "danger", Label = _plan.Hazard > 0 ? "矛墙×" + _plan.Hazard : "警戒迎刺" };
+    if (zones > 0 || _plan.Startled || _turnDowngrade || _hazards.hazards.len() > 0 || _bogLevel >= 2)
+        return { Tier = "caution", Label = zones > 0 ? "经控区×" + zones : (_plan.Startled ? "惊马减半" : (_turnDowngrade ? "转向降档" : "风险落点")) };
+    return { Tier = "clear", Label = "畅通" };
+};
+
+// 地面标记：途经格是靴子，落点是剑，可换的落点是小剑；绿安全、黄有风险、红危险
+U.StepMarks <- { clear = "clear", turn = "clear", zoc = "caution", danger = "danger" };
+U.markPlan <- function( _actor, _plan, _isActive )
+{
+    local state = M.getState(_actor), info = this.inspectPathHazards(_actor, _plan), skill = _actor.getSkills().getSkillByID(M.ChargeID);
+    local bog = M.bog(state.Family.Reach, M.countHostilesAround(_actor, _plan.Landing), state.Mount.BogTolerance, M.hasPerk(_actor, "Combat"));
+    local risk = this.planRisk(_plan, info, !skill.m.SpectralPhase && _plan.Turned && state.Family.Charge.TurnDowngrades, bog.Level);
+    local mark = function( _kind, _tier, _tile )
+    {
+        ::Tactical.getHighlighter().addOverlayIcon("pale_charge_" + _kind + "_" + _tier, _tile, _tile.Pos.X, _tile.Pos.Y);
+    };
+    mark(_isActive ? "land" : "alt", risk.Tier, _plan.Landing);
+    if (_isActive)
+        foreach (i, step in info.steps)
+            if (!step.isLanding)
+                mark("step", this.StepMarks[step.kind], _plan.Path[i]);
+};
+
 U.highlightChargePlan <- function( _actor, _activePlan, _allPlans )
 {
     if (_activePlan == null)
         return;
     try
     {
-        local hl = ::Tactical.getHighlighter();
-        if (hl == null)
-            return;
-        local icon = ::Const.Tactical.Settings.AreaOfEffectIcon;
-        // Highlight alternative candidate landings first so the active path stays prominent.
-        if (typeof _allPlans == "array" && _allPlans.len() > 1)
-        {
-            foreach (p in _allPlans)
-            {
-                if (p == null || p.Landing == null || p.Landing.ID == _activePlan.Landing.ID)
-                    continue;
-                hl.addOverlayIcon(icon, p.Landing, p.Landing.Pos.X, p.Landing.Pos.Y);
-            }
-        }
+        local onPath = {};
         foreach (tile in _activePlan.Path)
-            hl.addOverlayIcon(icon, tile, tile.Pos.X, tile.Pos.Y);
+            onPath[tile.ID] <- true;
+        // 已被当前路线占用的格子不再叠第二个标记
+        foreach (plan in _allPlans)
+            if (!(plan.Landing.ID in onPath))
+                this.markPlan(_actor, plan, false);
+        this.markPlan(_actor, _activePlan, true);
     }
-    catch (e) {}
+    catch (e)
+    {
+        ::logError("[pale_mounts] 冲锋标记失败：" + e);
+    }
 };
 
 U.clearChargeHover <- function( _notifyJS = true, _resetPreferred = false )
@@ -3424,93 +3447,6 @@ U.selectChargeLanding <- function( _landingTileID )
         return null;
     local lid = typeof _landingTileID == "integer" ? _landingTileID : _landingTileID.tointeger();
     return this.applyLandingChoice(ctx.Actor, ctx.Tile, lid, 0);
-};
-
-// Pure read-only threat breakdown when hovering a visible enemy cavalry unit (§3.8 & §3.9).
-U.buildEnemyThreatTooltip <- function( _actor )
-{
-    local out = [];
-    local actor = this.unwrap(_actor);
-    if (actor == null || !actor.isPlacedOnMap() || !actor.isAlive() || actor.isDying())
-        return out;
-    if (actor.isAlliedWithPlayer() || actor.isHiddenToPlayer() || !actor.isDiscovered())
-        return out;
-    if (!M.isMounted(actor))
-        return out;
-
-    local state = M.getState(actor);
-    if (state == null)
-        return out;
-    local rec = state.Record;
-    local fam = state.Family;
-    local armorDef = M.getArmorDef(state);
-    local isLight = M.isLight(actor);
-
-    local mountLine = "坐骑：" + state.Mount.Name + "（" + state.Mount.Tier + "阶" + fam.Name + " · " + (isLight ? "轻骑" : "重骑") + "）耐久 " + rec.Dur + " / " + rec.DurMax + "｜疲劳 " + state.MountFat + " / " + state.MountFatMax;
-    if (armorDef != null)
-        mountLine += "｜鞍甲 " + armorDef.Name + " " + rec.ArmorVal + "/" + armorDef.Armor + "（" + M.armorCondition(rec.Armor, rec.ArmorVal) + "）";
-    out.push({ id = 91, type = "text", icon = "ui/icons/health.png", text = mountLine });
-
-    // Charge status, range, pass-zones, and current vs move-then-charge threat range
-    if (fam.Charge != null)
-    {
-        local cd = M.chargeCooldownLeft(state, actor);
-        local maxRange = M.chargeRange(state);
-        local passZones = fam.Charge.IgnoreZoneOfControl ? 99 : (fam.Charge.PassZones + state.Mount.PassZones + (M.hasPerk(actor, "Hooves") ? 1 : 0));
-        local cdText = cd <= 0 ? ::MSU.Text.colorNegative("冲锋就绪") : ("冲锋冷却（还需 " + cd + " 回合）");
-        local passText = fam.Charge.IgnoreZoneOfControl ? "无视控制区与矛墙" : (passZones > 0 ? ("可穿 " + passZones + " 格控制区") : "不可穿控制区");
-        local threatNote = "";
-        local engaged = actor.getTile().hasZoneOfControlOtherThan(actor.getAlliedFactions());
-        if (cd <= 0 && !actor.getCurrentProperties().IsRooted && !actor.getCurrentProperties().IsStunned)
-        {
-            local main = M.getMainhandMelee(actor);
-            local twoH = main != null && main.isItemType(::Const.Items.ItemType.TwoHanded);
-            local cost = M.chargeCost(state, twoH, actor);
-            local apMax = actor.getActionPointsMax();
-            local moveAP = ::Math.max(0, apMax - (cost != null ? cost.AP : 5));
-            local extraSteps = isLight ? (moveAP >= 2 ? 2 + (moveAP - 2) / 2 : moveAP) : (moveAP / 2);
-            local directThreat = engaged ? 0 : (maxRange + 1);
-            local moveThreat = engaged ? 0 : (maxRange + 1 + extraSteps);
-            threatNote = engaged
-                ? "（已接战，当前不可直接冲锋）"
-                : ("｜直冲威胁 " + directThreat + " 格 / 先走再冲潜在 " + moveThreat + " 格");
-        }
-        out.push({ id = 92, type = "text", icon = "ui/icons/action_points.png", text = cdText + " · 最远 " + maxRange + " 格 · " + passText + threatNote });
-    }
-    else
-    {
-        out.push({ id = 92, type = "text", icon = "ui/icons/special.png", text = fam.Name + "无冲锋，擅复杂地形机动与吐网控场" });
-    }
-
-    // Horsemanship perks list
-    local perks = [];
-    if (M.hasPerk(actor, "Combat")) perks.push("骑战");
-    if (M.hasPerk(actor, "Archery")) perks.push("骑射");
-    if (M.hasPerk(actor, "Trample")) perks.push("践踏");
-    if (M.hasPerk(actor, "Wheel")) perks.push("回马");
-    if (M.hasPerk(actor, "Hooves")) perks.push("铁蹄冲阵");
-    if (perks.len() > 0)
-    {
-        local pStr = "";
-        foreach (i, pn in perks)
-            pStr += (i == 0 ? "" : "、") + pn;
-        out.push({ id = 93, type = "text", icon = "ui/icons/special.png", text = "敌方骑术特技：" + pStr });
-    }
-
-    // Rooted / Netted break-free preview (§3.9)
-    if (actor.getCurrentProperties().IsRooted)
-    {
-        local netSkill = actor.getSkills().getSkillByID("effects.net");
-        local pen = 0;
-        if (netSkill != null)
-        {
-            try { if (netSkill.m.IsReinforced) pen = 15; } catch (e2) {}
-        }
-        local bfChance = ::Math.max(5, ::Math.min(95, actor.getCurrentProperties().getMeleeSkill() - 10 - pen));
-        out.push({ id = 94, type = "text", icon = "ui/tooltips/warning.png", text = "已被定身（禁冲锋/回马，触及 ×0.5；预估挣脱率约 " + bfChance + "%）" });
-    }
-
-    return out;
 };
 
 // ---------------------------------------------------------------------------

@@ -249,8 +249,7 @@
 }
 
 .world-event-screen.pale-camp-mode.pale-ledger-mode .pale-camp-shell,
-.world-event-screen.pale-camp-mode.pale-ledger-mode .pale-hub-shell,
-.world-event-screen.pale-camp-mode.pale-ledger-mode .pale-mounts-shell
+.world-event-screen.pale-camp-mode.pale-ledger-mode .pale-hub-shell
 {
     display: none !important;
 }
@@ -1751,9 +1750,19 @@
     background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
 }
 
+/* 配方条目带属性说明，框子加高 */
+.pale-camp-left.has-spec .pale-camp-preview { height: 14.4rem; }
+.pale-camp-left.has-spec .pale-camp-preview-desc { max-height: 7.8rem; }
+.pale-camp-left.has-spec .pale-camp-scroll { bottom: 16.2rem; }
+
 .pale-camp-preview-cost
 {
     color: #e2c680;
+}
+
+.pale-camp-preview-cost.is-off
+{
+    color: #f0988a;
 }
 
 .pale-camp-preview-desc
@@ -1816,6 +1825,9 @@
     margin: 0;
     object-fit: contain;
 }
+
+.pale-camp-shell .pale-camp-btn.is-off > span { color: #8f8674; }
+.pale-camp-shell .pale-camp-btn.is-off > .pl-bicon { -webkit-filter: grayscale(1) brightness(0.65); }
 
 .pale-camp-shell .pale-camp-btn > span
 {
@@ -2065,136 +2077,6 @@
 {
     background-image: url("coui://gfx/ui/skin/button_04_hovered.png") !important;
     box-shadow: none;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell
-{
-    top: 13.4rem;
-    background: none;
-    box-shadow: none;
-    overflow: visible;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-topbar
-{
-    border-bottom: none;
-    left: 2.4rem;
-    right: 2.4rem;
-    height: 4.4rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-title
-{
-    display: none;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tabs
-{
-    left: 0;
-    right: 0;
-    top: 0.2rem;
-    height: 4.2rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-footer
-{
-    border: none;
-    background: none;
-    left: 2.4rem;
-    right: 2.4rem;
-    bottom: 1.0rem;
-    height: 4.8rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btns
-{
-    right: 0;
-    top: 0.2rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn
-{
-    width: 15.0rem;
-    height: 4.3rem;
-    line-height: 4.0rem;
-    margin-left: 0.6rem;
-    padding: 0;
-    border: none;
-    box-shadow: none;
-    text-align: center;
-    font-size: 1.56rem;
-    background: url("coui://gfx/ui/skin/button_01_default.png") center / 100% 100% no-repeat;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn:hover,
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn.is-apply:hover
-{
-    background-image: url("coui://gfx/ui/skin/button_01_hovered.png");
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-foot-btn.is-apply
-{
-    color: #a9f2e3;
-    background-image: url("coui://gfx/ui/skin/button_01_default.png");
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-body
-{
-    top: 4.9rem;
-    left: 2.4rem;
-    right: 2.4rem;
-    bottom: 7.3rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-left
-{
-    width: 68.0rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-right
-{
-    width: 52.2rem;
-}
-
-/* 资源已在顶上的铁条里，这里只留仓库空位和待领、待收殓 */
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-resbar
-{
-    left: auto;
-    right: 2.4rem;
-    top: 0.5rem;
-    background: none;
-    border: none;
-    font-size: 1.44rem;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(2),
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(3),
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(4),
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-res-item:nth-child(5)
-{
-    display: none;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-m-card
-{
-    background-color: rgba(18, 12, 8, 0.55);
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tab
-{
-    height: 4.0rem;
-    line-height: 3.8rem;
-    margin: 0 0.4rem 0 0;
-    border: none;
-    box-shadow: none;
-    background: url("coui://gfx/ui/skin/button_tab_inactive.png") center / 100% 100% no-repeat;
-}
-
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tab:hover,
-.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-mounts-shell .pale-mounts-tab.is-active
-{
-    color: #ffe7a8;
-    background: url("coui://gfx/ui/skin/button_tab_default.png") center / 100% 100% no-repeat;
 }
 
 .world-screen .pale-camp-button > .pale-camp-todo

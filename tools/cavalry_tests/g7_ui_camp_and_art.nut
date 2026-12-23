@@ -428,10 +428,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         local chosen = U.applyLandingChoice(rider, foe.getTile(), firstLanding, 0);
                         c.ok(chosen != null && sk.m.PreferredLanding == firstLanding, "applyLandingChoice writes PreferredLanding on charge skill");
                     }
-                    // Enemy threat tooltip builder.
+                    // 悬停骑兵时的一行坐骑近况
                     M.attach(foe, M.newRecord("knight_warhorse"));
-                    local threatTT = U.buildEnemyThreatTooltip(foe);
-                    c.ok(threatTT != null && threatTT.len() >= 1, "buildEnemyThreatTooltip produces visible enemy cavalry threat entries");
+                    local line = M.riderLine(foe);
+                    c.ok(line != null && line.find("坐骑耐久 ") == 0 && line.find("冲锋就绪") != null, "enemy rider hover line: " + line);
+                    c.ok(M.riderLine(rider) != null, "own rider hover line exists");
 
                     T.despawnUnit(rider);
                     T.despawnUnit(foe);

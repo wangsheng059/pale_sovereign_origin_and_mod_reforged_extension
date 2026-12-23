@@ -110,7 +110,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
             return "还需冷却 " + cd + " 回合";
         local mFat = this.getMountFatigueCost();
         if (::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)
-            return "坐骑体力不足（需 " + mFat + "）";
+            return ::PaleSovereign.Mounts.mountTiredText(actor, mFat);
         return null;
     }
 

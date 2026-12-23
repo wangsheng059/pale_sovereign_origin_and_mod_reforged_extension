@@ -55,7 +55,7 @@ M.getChargeBlock <- function( _actor )
         return "需要主手近战武器";
     local mountFat = this.getChargeMountFatigue(_actor, false);
     if (this.getMountFatigueAvailable(_actor) < mountFat)
-        return "坐骑体力不足（需 " + mountFat + "）";
+        return this.mountTiredText(_actor, mountFat);
     if (_actor.isPlacedOnMap() && _actor.getTile().hasZoneOfControlOtherThan(_actor.getAlliedFactions()))
         return "已接战";
     return null;
@@ -863,10 +863,8 @@ M.endCharge <- function( _charge )
     // If the charge was aborted/repelled before the weapon swing occurred, refund the rider's weapon-1 fatigue (mount gallop fatigue stays spent).
     if (!_charge.WeaponRolled && "PaidRiderFat" in _charge && _charge.PaidRiderFat > 0 && !::MSU.isNull(rider) && rider.isAlive() && !rider.isDying())
     {
-        local mult = rider.getCurrentProperties() != null ? rider.getCurrentProperties().FatigueEffectMult : 1.0;
-        local refund = ::Math.round(_charge.PaidRiderFat * mult).tointeger();
-        if (refund > 0)
-            rider.setFatigue(::Math.max(0, rider.getFatigue() - refund));
+        // 技能报价里已经乘过 FatigueEffectMult，扣多少退多少
+        rider.setFatigue(::Math.max(0, rider.getFatigue() - _charge.PaidRiderFat));
     }
     _charge.Killed = ::MSU.isNull(target) || !target.isAlive() || target.isDying();
     // 任何一段致死都算实体冲锋击杀，只发一次；与同次击杀的其他返还取高

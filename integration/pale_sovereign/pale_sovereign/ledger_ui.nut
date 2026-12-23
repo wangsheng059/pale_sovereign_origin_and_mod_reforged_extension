@@ -27,6 +27,8 @@ S.ledgerItemIcon <- function( _script )
 
 S.ledgerResources <- function()
 {
+    if (!this.isActive())
+        return this.plainResources();
     local M = this.mountKeeper(), corpse = "防腐尸骸";
     if (M != null)
     {
@@ -44,6 +46,19 @@ S.ledgerResources <- function()
         { icon = "ui/icons/asset_money.png", value = ::World.Assets.getMoney(), cap = "", note = "克朗", low = false }
     ];
     return list;
+};
+
+// 其他起源只开放坐骑整备，顶栏换成普通物资
+S.plainResources <- function()
+{
+    local a = ::World.Assets, stash = a.getStash();
+    return [
+        { icon = "ui/icons/asset_money.png", value = a.getMoney(), cap = "", note = "克朗", low = false },
+        { icon = "ui/icons/asset_supplies.png", value = a.getArmorParts(), cap = "", note = "工具", low = false },
+        { icon = "ui/icons/asset_medicine.png", value = a.getMedicine(), cap = "", note = "医药", low = false },
+        { icon = "ui/icons/asset_food.png", value = a.getFood(), cap = "", note = "食物", low = false },
+        { icon = "ui/icons/bag.png", value = stash.getNumberOfEmptySlots(), cap = " / " + stash.getCapacity(), note = "仓库空位", low = false }
+    ];
 };
 
 // ---------------- 登记地点 ----------------
@@ -123,7 +138,7 @@ S.closeLedger <- function()
 S.LedgerGo <- {
     camp = null, x_roster = null, x_sites = null, x_reserve_pick = null, refine = null,
     x_pale_hub = @(_ev, _unit, _arg) S.HubStart = _arg,
-    x_mounts_prep = null,
+    x_mounts_prep = null, x_mount_repair = null,
     tier_branch = @(_ev, _unit, _arg) _ev.m.TierUnit = _unit,
     tier_confirm = function( _ev, _unit, _arg ) { _ev.m.TierUnit = _unit; _ev.m.TierBranch = _arg; },
     limb_pick = @(_ev, _unit, _arg) S.EmbalmUnit = _unit,
@@ -585,6 +600,8 @@ S.buildLedgerData <- function()
     if (ev == null || ev.m.ActiveScreen == null)
         return null;
     local page = ev.m.ActiveScreen.ID, data = { page = page, resources = this.ledgerResources() };
+    if (!this.isActive())
+        data.banner <- "ui/banners/" + ::World.Assets.getBanner() + ".png";
     if (page == "camp")
         data.home <- this.buildLedgerHome();
     else if (page == "x_roster")
@@ -729,9 +746,9 @@ S.Mod.hook("scripts/ui/global/data_helper", function(q)
 if ("MSU" in S && S.MSU != null)
     S.MSU.Keybinds.addSQKeybind("open_ledger", "b", ::MSU.Key.State.World, function()
     {
-        if (!S.isActive())
-            return false;
         if (S.inLedger())
             return S.closeLedger();
+        if (!S.isActive())
+            return S.mountsButtonVisible() && S.openEvent("x_mounts_prep", true);
         return S.chief() != null && S.openEvent("camp", true);
-    }, "打开 / 合上亡者账簿", null, "在大地图上打开亡者营地的账簿；账簿开着时再按一次就合上。");
+    }, "打开 / 合上亡者账簿", null, "在大地图上打开亡者营地的账簿；账簿开着时再按一次就合上。其他起源有了坐骑或鞍甲以后，这个键打开坐骑整备。");

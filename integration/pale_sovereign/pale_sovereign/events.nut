@@ -343,14 +343,19 @@ S.campUiTitle <- function( _group, _hall, _pageHint = "" )
     return tag + _group + "  ·  " + _hall;
 };
 
-S.option <- function( _screen, _text, _apply, _desc = null )
+// _icon 指定条目图标；_off 写明现在为什么办不了，条目照样列出但点不动
+S.option <- function( _screen, _text, _apply, _desc = null, _icon = "", _off = "" )
 {
     local fullText = (_desc != null && _desc != "") ? (_text + "[[DESC:" + _desc + "]]") : _text;
+    if (_icon != "")
+        fullText += "[[ICON:" + _icon + "]]";
+    if (_off != "")
+        fullText += "[[OFF:" + _off + "]]";
     _screen.Options.push({
         Text = fullText,
         function getResult( _event )
         {
-            local result = _apply();
+            local result = _off != "" ? _off : _apply();
             if (result == null)
                 return 0;
             if (result.slice(0, 1) == "@")

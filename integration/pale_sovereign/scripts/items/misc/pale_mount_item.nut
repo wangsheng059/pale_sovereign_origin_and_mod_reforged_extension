@@ -66,6 +66,8 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
             return ret;
         ret.extend(M.recordTooltip(record));
         ret.push({ id = 65, type = "text", icon = "ui/icons/special.png", text = "右键使用：配给当前选中的兄弟；已有的坐骑退回仓库" });
+        if (!::PaleSovereign.isActive())
+            ret.push({ id = 67, type = "text", icon = "ui/icons/special.png", text = "大地图顶栏「坐骑整备」（B 键）里可以改步战、卸马卸甲、领出仓库满时没放下的坐骑" });
         return ret;
     }
 

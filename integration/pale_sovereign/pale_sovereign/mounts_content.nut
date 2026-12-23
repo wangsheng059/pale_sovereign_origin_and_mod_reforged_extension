@@ -1910,7 +1910,7 @@ MC.getSpectralChargeBlock <- function( _actor )
     if (M.getChargeAttack(_actor) == null)
         return "需要主手近战武器";
     if (M.getMountFatigueAvailable(_actor) < M.MountFatSpectralCharge)
-        return "坐骑体力不足（需 " + M.MountFatSpectralCharge + "）";
+        return M.mountTiredText(_actor, M.MountFatSpectralCharge);
     return null;
 };
 
@@ -2525,6 +2525,55 @@ MC.canAffordCost <- function( _res, _money, _items )
     return true;
 };
 
+MC.missingText <- function( _res, _money, _items )
+{
+    local items = [];
+    foreach (pair in _items)
+        items.push([pair[0], pair[1] - this.countKeyItems(pair[0])]);
+    local text = this.formatCost(_res - S.get("Reserve"), _money - ::World.Assets.getMoney(), items);
+    return text == "" ? "" : "还缺 " + text;
+};
+
+// 工坊、魂炉里悬停看的属性说明
+MC.mountSpec <- function( _mountID )
+{
+    local def = M.Mounts[_mountID], fam = M.Families[def.Family];
+    local text = def.Tier + " 阶" + fam.Name + "，耐久 " + def.Durability + "，替骑手挡 " + fam.Share + "% 伤；坐骑疲劳上限 " + M.calcMountFatigueMax(_mountID) + "，每回合恢复 " + M.calcMountFatigueRec(_mountID) + "；";
+    text += fam.Charge == null ? "不能冲锋" : "冲锋最远 " + (fam.Charge.Max + def.ExtraChargeRange) + " 格，每次坐骑疲劳 " + fam.Charge.Fatigue;
+    text += "；触及 +" + fam.Reach + "，主动值 " + (fam.Initiative > 0 ? "+" : "") + fam.Initiative + "。";
+    foreach (trait in def.TraitText)
+        text += trait + "。";
+    return text;
+};
+
+MC.armorSpec <- function( _armorID )
+{
+    local def = M.Armors[_armorID], names = "", penalty = M.ArmorClasses[def.Class].MountFatPenalty;
+    foreach (family in def.Families)
+        names += (names == "" ? "" : "、") + M.Families[family].Name;
+    local text = M.ArmorClasses[def.Class].Name + "甲，给" + (def.UndeadOnly ? "亡灵" : "") + names + "披" + (def.MinTier > 1 ? "（" + def.MinTier + " 阶以上）" : "") + "，甲值 " + def.Armor;
+    if (penalty > 0)
+        text += "；坐骑疲劳上限 −" + penalty;
+    if (def.ChargeFatigue != 0)
+        text += "；坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
+    if (def.Initiative != 0)
+        text += "；主动值 " + def.Initiative;
+    if (def.ChargeRange != 0)
+        text += "；冲锋最远 " + def.ChargeRange + " 格";
+    text += "。";
+    foreach (trait in def.TraitText)
+        text += trait + "。";
+    return text;
+};
+
+// 一条配方：做不了的也列出来，写明原因或缺什么。_block 是材料以外的原因
+MC.recipeOption <- function( _screen, _label, _cost, _out, _apply, _block = "", _note = "" )
+{
+    local isArmor = _out in M.Armors, off = _block != "" ? _block : this.missingText(_cost.Reserve, _cost.Money, _cost.Items);
+    S.option(_screen, _label + " · " + this.formatCost(_cost.Reserve, _cost.Money, _cost.Items) + _note, _apply, isArmor ? this.armorSpec(_out) : this.mountSpec(_out),
+        "ui/items/" + (isArmor ? M.Armors[_out] : M.Mounts[_out]).Icon, off);
+};
+
 MC.payCost <- function( _res, _money, _items )
 {
     if (!this.canAffordCost(_res, _money, _items))
@@ -3010,60 +3059,26 @@ MC.workshopHubPanel <- function( _event, _screen )
 
 MC.workshopCraftPanel <- function( _event, _screen )
 {
-    local cdLeft = this.workshopMountCooldownLeftHours();
-    local cdNote = cdLeft > 0 ? ("冷却中（" + this.formatWorkshopCooldown(cdLeft) + "）") : "已就绪（每 5 天限造 1 匹）";
-    _screen.Text = "在尸骸工坊打造基础亡灵坐骑（需立誓，每 5 天限造 1 匹）、升级低阶骨骑或拼制兽甲与骸骨马甲。\n\n"
-        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　造骑工坊：" + cdNote;
+    local cdLeft = this.workshopMountCooldownLeftHours(), resting = cdLeft > 0 ? "工坊歇工中，" + this.formatWorkshopCooldown(cdLeft) : "", sworn = S.oath() != S.Oath.None;
+    _screen.Text = "在尸骸工坊打造基础亡灵坐骑（每 5 天限造 1 匹）、升级低阶骨骑或拼制兽甲与骸骨马甲。鼠标移到条目上看属性；灰色条目现在做不了，会写明缺什么。\n\n"
+        + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　造骑工坊：" + (cdLeft > 0 ? resting : "可以开工");
 
-    _screen.Text += "\n\n【制作亡灵坐骑】";
     foreach (r in this.WorkshopMountRecipes)
     {
         local recipe = r;
-        local name = M.Mounts[recipe.ID].Name;
-        local costText = this.formatCost(recipe.Reserve, recipe.Money, recipe.Items);
-        if (recipe.RequireOath && S.oath() == S.Oath.None)
-            _screen.Text += "\n· " + name + "（" + costText + "，需立誓）";
-        else if (cdLeft > 0)
-            _screen.Text += "\n· " + name + "（" + costText + "，工坊冷却中：" + this.formatWorkshopCooldown(cdLeft) + "）";
-        else if (this.canAffordCost(recipe.Reserve, recipe.Money, recipe.Items))
-            S.option(_screen, "制作【" + name + "】· " + costText, @() MC.craftWorkshopMount(recipe));
-        else
-            _screen.Text += "\n· " + name + "（材料不足，需 " + costText + "）";
+        this.recipeOption(_screen, "制作【" + M.Mounts[recipe.ID].Name + "】", recipe, recipe.ID, @() MC.craftWorkshopMount(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : resting);
     }
-
-    _screen.Text += "\n\n【低阶坐骑升级】";
     foreach (u in this.WorkshopUpgradeRecipes)
     {
-        local up = u;
-        local fromName = M.Mounts[up.From].Name, toName = M.Mounts[up.To].Name;
-        local costText = this.formatCost(up.Reserve, up.Money, up.Items);
-        if (up.RequireOath && S.oath() == S.Oath.None)
-        {
-            _screen.Text += "\n· " + fromName + " → " + toName + "（" + costText + "，需立誓）";
-            continue;
-        }
-        local mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck);
-        if (mats.len() > 0 && this.canAffordCost(up.Reserve, up.Money, up.Items))
-        {
-            local uid = mats[0].Record.UID;
-            S.option(_screen, "升级【" + fromName + " → " + toName + "】· " + costText, @() MC.upgradeWorkshopMount(up, uid));
-        }
-        else
-            _screen.Text += "\n· " + fromName + " → " + toName + "（需仓库有完好" + fromName + " 及 " + costText + "）";
+        local up = u, from = M.Mounts[up.From].Name;
+        local mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck), uid = mats.len() > 0 ? mats[0].Record.UID : "";
+        this.recipeOption(_screen, "升级【" + from + " → " + M.Mounts[up.To].Name + "】", up, up.To, @() MC.upgradeWorkshopMount(up, uid),
+            up.RequireOath && !sworn ? "要先立下誓约" : (uid == "" ? "仓库里没有完好的" + from : ""));
     }
-
-    _screen.Text += "\n\n【制作坐骑护甲】";
     foreach (a in this.WorkshopArmorRecipes)
     {
         local recipe = a;
-        local name = M.Armors[recipe.ID].Name;
-        local costText = this.formatCost(recipe.Reserve, recipe.Money, recipe.Items);
-        if (recipe.RequireOath && S.oath() == S.Oath.None)
-            _screen.Text += "\n· " + name + "（" + costText + "，需立誓）";
-        else if (this.canAffordCost(recipe.Reserve, recipe.Money, recipe.Items))
-            S.option(_screen, "制作【" + name + "】· " + costText, @() MC.craftWorkshopArmor(recipe));
-        else
-            _screen.Text += "\n· " + name + "（材料不足，需 " + costText + "）";
+        this.recipeOption(_screen, "制作【" + M.Armors[recipe.ID].Name + "】", recipe, recipe.ID, @() MC.craftWorkshopArmor(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : "");
     }
 };
 
@@ -3100,12 +3115,7 @@ MC.workshopRepairPanel <- function( _event, _screen )
     {
         local uid = entry.Record.UID;
         local def = M.Mounts[entry.Record.Mount];
-        local cost = this.getWreckRepairCost(def.ID);
-        local costText = this.formatCost(cost.Reserve, cost.Money, cost.Items);
-        if (this.canAffordCost(cost.Reserve, cost.Money, cost.Items))
-            S.option(_screen, "修复【" + def.Name + "残骸】· " + costText, @() MC.repairWreckMount(uid));
-        else
-            _screen.Text += "\n· 【" + def.Name + "残骸】材料不足，需：" + costText;
+        this.recipeOption(_screen, "修复【" + def.Name + "残骸】", this.getWreckRepairCost(def.ID), def.ID, @() MC.repairWreckMount(uid));
     }
 };
 
@@ -3138,27 +3148,14 @@ MC.workshopBindPanel <- function( _event, _screen )
     }
     foreach (c in candidates)
     {
-        local cand = c;
-        local outName = M.Mounts[this.BoneBindMap[cand.Record.Mount]].Name;
-        local petWarn = cand.Record.Source == "pet" ? " [宠物不可逆]" : "";
-        local sb = this.getBoneBindCost(cand.Record.Mount, "soulburn");
-        local sbItems = sb.Jade > 0 ? [["pale_jade", sb.Jade]] : [];
-        local sbCost = this.formatCost(sb.Reserve, sb.Money, sbItems);
-        if (chief != null && !weak && this.canAffordCost(sb.Reserve, sb.Money, sbItems))
-            S.option(_screen, "燃魂：" + cand.Label + " → " + outName + " · " + sbCost + petWarn, @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "soulburn"));
-        else
-            _screen.Text += "\n· 燃魂 " + cand.Label + " → " + outName + "（不可用：" + (chief == null ? "缺导师" : (weak ? "导师虚弱" : "缺 " + sbCost)) + "）";
-
-        local ss = this.getBoneBindCost(cand.Record.Mount, "saltseal");
+        local cand = c, out = this.BoneBindMap[cand.Record.Mount], tail = cand.Label + " → " + M.Mounts[out].Name;
+        local petWarn = cand.Record.Source == "pet" ? "（宠物转化后变不回来）" : "";
+        local sb = this.getBoneBindCost(cand.Record.Mount, "soulburn"), ss = this.getBoneBindCost(cand.Record.Mount, "saltseal");
+        this.recipeOption(_screen, "燃魂：" + tail, { Reserve = sb.Reserve, Money = sb.Money, Items = [["pale_jade", sb.Jade]] }, out,
+            @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "soulburn"), chief == null ? "导师不在队中" : (weak ? "导师还在虚弱" : ""), petWarn);
         if (ss != null && ss.Allowed)
-        {
-            local ssItems = ss.Salt > 0 ? [["salt", ss.Salt]] : [];
-            local ssCost = this.formatCost(ss.Reserve, ss.Money, ssItems);
-            if (this.canAffordCost(ss.Reserve, ss.Money, ssItems))
-                S.option(_screen, "盐封：" + cand.Label + " → " + outName + " · " + ssCost + petWarn, @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "saltseal"));
-            else
-                _screen.Text += "\n· 盐封 " + cand.Label + " → " + outName + "（材料不足，需 " + ssCost + "）";
-        }
+            this.recipeOption(_screen, "盐封：" + tail, { Reserve = ss.Reserve, Money = ss.Money, Items = [["salt", ss.Salt]] }, out,
+                @() MC.executeCampBoneBind(cand.Kind, cand.Ref, "saltseal"), "", petWarn);
     }
 };
 
@@ -3176,14 +3173,12 @@ MC.workshopCarrionPanel <- function( _event, _screen )
     {
         local uid = e.Record.UID;
         local def = M.Mounts[e.Record.Mount];
-        local outName = (e.Record.Mount in this.BoneBindMap) ? M.Mounts[this.BoneBindMap[e.Record.Mount]].Name : "亡灵坐骑";
         local cost = this.getBoneBindCost(e.Record.Mount, "carrion");
-        local itemsNeeded = (cost != null && cost.Jade > 0) ? [["pale_jade", cost.Jade]] : [];
-        local costText = cost != null ? this.formatCost(cost.Reserve, cost.Money, itemsNeeded) : "";
-        if (cost != null && this.canAffordCost(cost.Reserve, cost.Money, itemsNeeded))
-            S.option(_screen, "收殓【" + def.Name + "】→ " + outName + "残骸（截至第 " + e.Expires + " 天）· " + costText, @() MC.buryCarrion(uid));
-        else
-            _screen.Text += "\n· 【" + def.Name + "】（截至第 " + e.Expires + " 天）收殓材料不足，需：" + costText;
+        if (cost != null && e.Record.Mount in this.BoneBindMap)
+        {
+            local out = this.BoneBindMap[e.Record.Mount];
+            this.recipeOption(_screen, "收殓【" + def.Name + "】→ " + M.Mounts[out].Name + "残骸（留到第 " + e.Expires + " 天）", { Reserve = cost.Reserve, Money = cost.Money, Items = [["pale_jade", cost.Jade]] }, out, @() MC.buryCarrion(uid));
+        }
         S.option(_screen, "放弃【" + def.Name + "】· 折算 " + M.Families[def.Family].Remains + " 尸骸", @() MC.abandonCarrion(uid));
     }
 };
@@ -3793,37 +3788,18 @@ if ("CastleJobs" in S)
                 foreach (fr in MC.ForgeRecipes)
                 {
                     local r = fr;
-                    local outName = r.Kind == "armor" ? M.Armors[r.Output].Name : M.Mounts[r.Output].Name;
-                    local costText = MC.formatCost(r.Reserve, r.Money, r.Items);
-                    local wantWreck = ("ReqWreck" in r) && r.ReqWreck;
+                    local extra = r.Key, block = tier < r.MinCastle ? "需要古堡 " + r.MinCastle + " 级" : "", need = "";
                     if (r.ReqMount != null)
                     {
-                        local reqName = ("ReqLabel" in r && r.ReqLabel != null) ? r.ReqLabel
-                            : (M.Mounts[r.ReqMount].Name + (wantWreck ? "残骸" : ""));
-                        costText = "1 具" + reqName + " + " + costText;
-                    }
-                    if (tier < r.MinCastle)
-                    {
-                        _screen.Text += "\n· 【" + outName + "】（需古堡 " + r.MinCastle + " 级）· " + costText;
-                        continue;
-                    }
-                    local extra = r.Key;
-                    local hasReq = true;
-                    if (r.ReqMount != null)
-                    {
+                        need = "ReqLabel" in r && r.ReqLabel != null ? r.ReqLabel : M.Mounts[r.ReqMount].Name + ("ReqWreck" in r && r.ReqWreck ? "残骸" : "");
                         local mats = MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
-                        if (mats.len() == 0)
-                            hasReq = false;
-                        else
+                        if (mats.len() > 0)
                             extra = r.Key + ":" + mats[0].Record.UID;
+                        else if (block == "")
+                            block = "仓库里没有" + need;
                     }
-                    if (hasReq && MC.canAffordCost(r.Reserve, r.Money, r.Items))
-                    {
-                        local ex = extra;
-                        this.option(_screen, "淬炼【" + outName + "】· " + costText + "（5 天）", @() S.queueCastleForge(town, job, null, false, ex));
-                    }
-                    else
-                        _screen.Text += "\n· 【" + outName + "】（材料不足）· " + costText;
+                    MC.recipeOption(_screen, "淬炼【" + (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name + "】", r, r.Output,
+                        @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + 1 具" + need) + "（5 天）");
                 }
             }
             else if (recipe.Key == "mount_desecrate")
@@ -4010,6 +3986,13 @@ MC.teachPanel <- function( _event, _screen )
         + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
     if (typeof notice == "string" && notice != "")
         _screen.Text += "\n\n" + notice;
+    _screen.Text += "\n\n【能学到的特技】";
+    foreach (key in ["Combat", "Archery", "Trample", "Wheel", "Hooves"])
+    {
+        local perk = ::Const.Perks.findById(M.Perk[key]);
+        _screen.Text += "\n· " + perk.Name + "：" + perk.Tooltip;
+    }
+    _screen.Text += "\n· 骑乘时走路和冲锋累的是坐骑：坐骑有自己的疲劳，每回合恢复，太累就走不动、冲不了。";
 
     if (this.teachActive())
     {
@@ -4036,12 +4019,7 @@ MC.teachPanel <- function( _event, _screen )
         _screen.Text += "\n\n队中没有符合条件的 7 级以上无骑术受训者。";
         return "mounts_drill";
     }
-    if (!this.canAffordCost(0, this.TeachMoney, [["pale_jade", this.TeachJade]]))
-    {
-        _screen.Text += "\n\n材料或克朗不足（需 1 枚古代魂玉 + 1000 克朗）。";
-        return "mounts_drill";
-    }
-
+    local missing = this.missingText(0, this.TeachMoney, [["pale_jade", this.TeachJade]]);
     foreach (inst in instructors)
     {
         foreach (t in trainees)
@@ -4050,7 +4028,7 @@ MC.teachPanel <- function( _event, _screen )
                 continue;
             local instID = inst.getID(), trID = t.getID();
             S.option(_screen, "教官 " + inst.getName() + " → " + t.getName() + "（Lv." + t.getLevel() + "）· 1 魂玉 + 1000 克朗",
-                @() MC.startHorsemanshipTeach(instID, trID));
+                @() MC.startHorsemanshipTeach(instID, trID), t.getName() + "跟着" + inst.getName() + "学 3 天，结业后开通骑术特技组，五项特技要自己花特技点学。", "ui/perks/pale_mounted_combat.png", missing);
         }
     }
     return "mounts_drill";

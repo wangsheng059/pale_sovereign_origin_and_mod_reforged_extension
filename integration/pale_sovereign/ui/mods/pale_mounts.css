@@ -1,0 +1,687 @@
+/* 坐骑整备（pale_mounts.js）。外框、按钮、页签沿用 pale_ledger.css。 */
+
+.pm-shell
+{
+    display: none;
+    position: absolute;
+    left: 2.4rem;
+    right: 2.4rem;
+    top: 13.7rem;
+    bottom: 0;
+    font-size: 1.4rem;
+    color: #cfc4ab;
+}
+
+.pm-shell,
+.pm-shell *
+{
+    box-sizing: border-box;
+    font-family: 'FreeUniversal', sans-serif;
+    -webkit-user-select: none;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pm-shell
+{
+    display: block;
+}
+
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-camp-shell,
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-inspect-shell,
+.world-event-screen.pale-camp-mode.pale-mounts-mode .pale-hub-shell
+{
+    display: none !important;
+}
+
+.pm-shell .is-good { color: #94e2a8; }
+.pm-shell .is-bad { color: #f0988a; }
+.pm-shell i { font-style: normal; }
+.pm-shell s { text-decoration: none; }
+.pm-shell .is-dead { -webkit-filter: grayscale(1) brightness(0.55); }
+
+/* ---------------- 左边名单 ---------------- */
+
+.pm-tabs
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 50.8rem;
+    height: 3.9rem;
+    font-size: 0;
+    white-space: nowrap;
+}
+
+.pm-tabs .pl-tab
+{
+    position: relative;
+    width: 8.8rem;
+}
+
+.pm-tabs .pl-tab > i
+{
+    position: absolute;
+    right: 0.1rem;
+    top: -0.5rem;
+    min-width: 1.9rem;
+    height: 1.9rem;
+    line-height: 1.9rem;
+    border-radius: 0.95rem;
+    font-size: 1.2rem;
+    text-shadow: none;
+    color: #08201d;
+    background: #6fd8c6;
+}
+
+.pm-tabs > em
+{
+    position: absolute;
+    right: 0;
+    top: 0;
+}
+
+.pm-chip
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 2.9rem;
+    line-height: 2.7rem;
+    margin: 0.4rem 0 0 0.5rem;
+    padding: 0 1.1rem;
+    font-size: 1.34rem;
+    font-style: normal;
+    color: #d6c8a4;
+    border: 0.1rem solid #6b5a3c;
+    background: rgba(20, 13, 8, 0.75);
+    cursor: pointer;
+}
+
+.pm-chip:hover,
+.pm-chip.is-on
+{
+    color: #ffe7a8;
+    border-color: #6fc9ba;
+}
+
+.pm-names
+{
+    position: absolute;
+    left: 0;
+    top: 4.3rem;
+    width: 50.8rem;
+    height: 57.1rem;
+}
+
+.pm-list
+{
+    position: absolute;
+    left: 1.2rem;
+    right: 0.7rem;
+    top: 1.2rem;
+    bottom: 1.2rem;
+}
+
+.pm-row
+{
+    position: relative;
+    height: 5.8rem;
+    margin: 0 0.5rem 0.2rem 0;
+    cursor: pointer;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+
+.pm-row:hover,
+.pm-row.is-on
+{
+    background-image: url("coui://gfx/ui/skin/list_item_03_hovered.png");
+}
+
+.pm-row.is-on
+{
+    box-shadow: inset 0 0 0 0.1rem #6fc9ba, inset 0 0 1.8rem rgba(80, 210, 190, 0.22);
+}
+
+.pm-row.is-new:before
+{
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.4rem;
+    bottom: 0.4rem;
+    width: 0.4rem;
+    background: #6fc9ba;
+}
+
+.pm-row.is-todo
+{
+    cursor: default;
+}
+
+.pm-face
+{
+    position: absolute;
+    left: 0.9rem;
+    top: 0.55rem;
+    width: 4.7rem;
+    height: 4.7rem;
+    overflow: hidden;
+    background: #0c0e0e url("coui://gfx/ui/skin/inventory_slot.png") center / 100% 100% no-repeat;
+}
+
+.pm-face img
+{
+    position: absolute;
+    left: 5%;
+    top: 5%;
+    width: 90%;
+    height: 90%;
+    object-fit: contain;
+}
+
+.pm-row > b,
+.pm-row > s
+{
+    position: absolute;
+    left: 6.6rem;
+    width: 23.0rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-row > b
+{
+    top: 0.65rem;
+    line-height: 2.3rem;
+    font-size: 1.6rem;
+    color: #f4e6c0;
+    text-shadow: 0 0.1rem 0.3rem #000;
+}
+
+.pm-row > s
+{
+    top: 3.0rem;
+    line-height: 2.0rem;
+    font-size: 1.3rem;
+    color: #b0a58d;
+}
+
+.pm-mount
+{
+    position: absolute;
+    left: 30.4rem;
+    top: 0.4rem;
+    width: 5.0rem;
+    height: 5.0rem;
+}
+
+.pm-none
+{
+    position: absolute;
+    left: 30.9rem;
+    top: 0.9rem;
+    width: 4.0rem;
+    height: 4.0rem;
+    line-height: 3.7rem;
+    text-align: center;
+    font-size: 1.8rem;
+    color: #8c7c5c;
+    border: 0.1rem dashed #6b5a3c;
+}
+
+.pm-row > em
+{
+    position: absolute;
+    right: 1.2rem;
+    top: 0.75rem;
+    width: 11.0rem;
+    line-height: 2.0rem;
+    text-align: right;
+    font-style: normal;
+    font-size: 1.36rem;
+    color: #d6c8a4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-bar
+{
+    position: absolute;
+    right: 1.2rem;
+    top: 3.5rem;
+    width: 11.0rem;
+    height: 1.0rem;
+    padding: 0.1rem;
+    border: 0.1rem solid #4c3d28;
+    background: #100b07;
+}
+
+.pm-bar u
+{
+    display: block;
+    height: 100%;
+    background: -webkit-linear-gradient(top, #9dbb66, #53702c);
+}
+
+.pm-bar.is-armor u { background: -webkit-linear-gradient(top, #c3c9ca, #6d7577); }
+.pm-bar.is-mid u { background: -webkit-linear-gradient(top, #f0b355, #9a6014); }
+.pm-bar.is-bad u { background: -webkit-linear-gradient(top, #db6a55, #842618); }
+
+.pm-row .pl-go
+{
+    position: relative;
+    float: right;
+    left: auto;
+    right: auto;
+    top: 1.2rem;
+    margin-right: 0.8rem;
+}
+
+.pm-row.is-todo > b,
+.pm-row.is-todo > s
+{
+    width: 24.0rem;
+}
+
+/* ---------------- 右边 ---------------- */
+
+.pm-card
+{
+    position: absolute;
+    left: 52.2rem;
+    right: 0;
+    top: 0;
+    height: 61.4rem;
+}
+
+.pm-show
+{
+    position: absolute;
+    left: 1.5rem;
+    top: 1.4rem;
+    width: 21.2rem;
+    height: 19.5rem;
+}
+
+.pm-show .pale-fit
+{
+    top: 0;
+    -webkit-transform: scale(1.2);
+    -webkit-transform-origin: 0 0;
+}
+
+.pm-show .pale-m-portrait
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background: #0c0e0e url("coui://gfx/ui/skin/inventory_slot.png") center / 100% 100% no-repeat;
+}
+
+.pm-show .pale-m-portrait img
+{
+    position: absolute;
+    left: 15%;
+    top: 15%;
+    width: 70%;
+    height: 70%;
+    object-fit: contain;
+}
+
+.pm-who
+{
+    position: absolute;
+    left: 24.0rem;
+    top: 1.2rem;
+    width: 20.6rem;
+}
+
+.pm-who > b
+{
+    display: block;
+    height: 2.8rem;
+    line-height: 2.8rem;
+    font-size: 1.95rem;
+    color: #f7e9c4;
+    text-shadow: 0 0.1rem 0.3rem #000;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-who > s
+{
+    display: block;
+    height: 4.4rem;
+    line-height: 2.1rem;
+    font-size: 1.34rem;
+    color: #b8ac92;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-slot
+{
+    position: relative;
+    height: 5.6rem;
+    margin-top: 0.5rem;
+    cursor: pointer;
+    background: #17100b url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+
+.pm-slot:hover,
+.pm-slot.is-on
+{
+    background-image: url("coui://gfx/ui/skin/list_item_03_hovered.png");
+}
+
+.pm-slot.is-on { box-shadow: inset 0 0 0 0.1rem #6fc9ba; }
+.pm-slot.is-off { opacity: 0.55; cursor: default; }
+
+.pm-slot > img
+{
+    position: absolute;
+    left: 0.7rem;
+    top: 0.4rem;
+    width: 4.8rem;
+    height: 4.8rem;
+    object-fit: contain;
+}
+
+.pm-slot .pm-none
+{
+    left: 1.1rem;
+    top: 0.8rem;
+}
+
+.pm-slot > b,
+.pm-slot > s
+{
+    position: absolute;
+    left: 6.2rem;
+    right: 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-slot > b { top: 0.6rem; line-height: 2.3rem; font-size: 1.5rem; color: #f0e0b8; }
+.pm-slot > s { top: 2.9rem; line-height: 2.0rem; font-size: 1.28rem; color: #b8ac92; }
+
+.pm-cmp
+{
+    position: absolute;
+    left: 45.8rem;
+    right: 1.6rem;
+    top: 1.3rem;
+}
+
+.pm-cmp > div
+{
+    position: relative;
+    height: 2.15rem;
+    line-height: 2.05rem;
+    border-bottom: 0.1rem solid rgba(140, 116, 76, 0.35);
+}
+
+.pm-cmp span,
+.pm-cmp b,
+.pm-cmp u,
+.pm-cmp i
+{
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+}
+
+.pm-cmp span { left: 0; font-size: 1.3rem; color: #b8ac92; }
+.pm-cmp b { right: 0; font-size: 1.42rem; color: #f0e0b8; }
+.pm-cmp.is-two b { right: 10.6rem; font-weight: normal; font-size: 1.36rem; color: #cfc4ab; }
+.pm-cmp u { right: 3.9rem; text-decoration: none; font-weight: bold; font-size: 1.42rem; color: #f7e9c4; }
+.pm-cmp.is-two u:before { content: "→"; margin-right: 0.4rem; font-weight: normal; color: #8c7c5c; }
+.pm-cmp i { right: 0; font-size: 1.28rem; color: #8c8068; }
+
+.pm-cmp > p
+{
+    margin: 0.3rem 0 0;
+    line-height: 1.8rem;
+    font-size: 1.22rem;
+    color: #9a8e76;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-about
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.5rem;
+    top: 22.0rem;
+    height: 17.2rem;
+}
+
+.pm-skills
+{
+    position: absolute;
+    left: 0;
+    top: 3.6rem;
+    width: 15.0rem;
+    font-size: 0;
+}
+
+.pm-skills > div
+{
+    position: relative;
+    display: inline-block;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin: 0 0.4rem 0.4rem 0;
+}
+
+.pm-skills img { width: 100%; height: 100%; }
+.pm-skills .is-off img { -webkit-filter: grayscale(1) brightness(0.6); }
+
+.pm-skills .is-off:after
+{
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: -webkit-linear-gradient(top left, rgba(0, 0, 0, 0) 47%, #c2543f 47%, #c2543f 53%, rgba(0, 0, 0, 0) 53%);
+}
+
+.pm-notes
+{
+    position: absolute;
+    left: 16.0rem;
+    right: 0;
+    top: 3.4rem;
+    bottom: 0;
+}
+
+.pm-notes.is-wide { left: 0; }
+
+.pm-notes p
+{
+    margin: 0;
+    padding-left: 1.2rem;
+    text-indent: -1.2rem;
+    line-height: 1.8rem;
+    font-size: 1.34rem;
+    color: #d3c8ae;
+}
+
+.pm-notes p:before { content: "·"; display: inline-block; width: 1.2rem; text-indent: 0; color: #8c7c5c; }
+
+.pm-pickbar
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.5rem;
+    top: 39.7rem;
+    height: 3.0rem;
+    line-height: 2.8rem;
+    white-space: nowrap;
+}
+
+.pm-pickbar > b { font-size: 1.6rem; color: #e3cb92; text-shadow: 0 0.1rem 0.3rem #000; }
+.pm-pickbar > span { margin-left: 1.4rem; font-size: 1.28rem; color: #9a8e76; }
+.pm-pickbar > .pm-chip { float: right; height: 2.6rem; line-height: 2.4rem; margin: 0.1rem 0 0 1.0rem; }
+.pm-pickbar > em { float: right; font-style: normal; font-size: 1.36rem; color: #d6c8a4; }
+
+.pm-turn
+{
+    display: inline-block;
+    vertical-align: middle;
+    width: 2.4rem;
+    height: 2.4rem;
+    margin: 0 0.5rem;
+    cursor: pointer;
+    background: url("coui://gfx/ui/skin/arrow_right.png") center / contain no-repeat;
+}
+
+.pm-turn.is-back { -webkit-transform: scaleX(-1); }
+
+.pm-picks
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.0rem;
+    top: 42.9rem;
+    height: 12.4rem;
+    font-size: 0;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.pm-picks .pl-none { font-size: 1.4rem; }
+
+.pm-pick
+{
+    position: relative;
+    display: inline-block;
+    vertical-align: top;
+    width: 10.6rem;
+    height: 12.4rem;
+    margin-right: 0.45rem;
+    text-align: center;
+    cursor: pointer;
+    border: 0.1rem solid #5a4a31;
+    background: rgba(16, 11, 7, 0.75);
+}
+
+.pm-pick:hover { border-color: #c9a563; background: rgba(58, 38, 18, 0.75); }
+
+.pm-pick.is-on
+{
+    border-color: #6fc9ba;
+    box-shadow: inset 0 0 1.6rem rgba(80, 210, 190, 0.28);
+    cursor: default;
+}
+
+.pm-pick.is-off { cursor: default; }
+.pm-pick.is-off img { opacity: 0.45; }
+
+.pm-pick > img
+{
+    width: 5.8rem;
+    height: 5.8rem;
+    margin-top: 0.3rem;
+    object-fit: contain;
+}
+
+.pm-pick > b,
+.pm-pick > s,
+.pm-pick > i
+{
+    display: block;
+    padding: 0 0.3rem;
+    line-height: 1.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-pick > b { font-size: 1.36rem; color: #f0e0b8; }
+.pm-pick > s { font-size: 1.26rem; color: #d6c8a4; }
+.pm-pick > i { font-size: 1.2rem; color: #9a8e76; }
+.pm-pick > i.is-taken { color: #f0b355; }
+.pm-pick.is-off > i { color: #f0988a; }
+
+.pm-acts
+{
+    position: absolute;
+    left: 1.4rem;
+    right: 1.4rem;
+    bottom: 1.2rem;
+    height: 4.0rem;
+    font-size: 0;
+}
+
+.pm-acts .pl-act { width: 12.4rem; margin-right: 0.4rem; }
+.pm-acts .pl-act.is-right { float: right; margin-right: 0; color: #a9f2e3; }
+
+/* ---------------- 底栏 ---------------- */
+
+.pm-say
+{
+    position: absolute;
+    left: 0.4rem;
+    right: 48.0rem;
+    bottom: 0.9rem;
+    height: 5.0rem;
+}
+
+.pm-say p
+{
+    margin: 0;
+    height: 2.4rem;
+    line-height: 2.4rem;
+    font-size: 1.42rem;
+    color: #d3c8ae;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pm-say p > b { margin-right: 1.2rem; color: #8fe0d0; }
+
+.pm-btns
+{
+    position: absolute;
+    right: 0;
+    bottom: 1.25rem;
+    width: 46.8rem;
+    height: 4.2rem;
+    font-size: 0;
+}
+
+.pm-btns .pl-act { height: 4.2rem; line-height: 4.0rem; font-size: 1.6rem; }
+
+/* ---------------- 其他起源：没有亡灵主宰的石像和战旗 ---------------- */
+
+.pf-root.is-plain .pf-statue:before { -webkit-filter: none; }
+.pf-root.is-plain .pf-statue > i { display: none; }
+.pf-root.is-plain .pf-body { box-shadow: 0 0 5.0rem rgba(0, 0, 0, 0.85); }
+
+.world-screen .topbar-options-module > .pale-mounts-button
+{
+    position: absolute;
+    top: 0.8rem;
+    right: 100%;
+    margin-right: 0.8rem;
+    width: 11.6rem;
+    height: 3.5rem;
+}
+
+.world-screen .pale-mounts-button > .label
+{
+    font-size: 1.55rem;
+    white-space: nowrap;
+}

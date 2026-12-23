@@ -185,7 +185,10 @@ mod.hook("scripts/ui/global/data_helper", function(q)
     {
         local data = __original();
         if (data != null)
+        {
             data.PaleCampVisible <- S.isActive();
+            data.PaleMountsVisible <- S.mountsButtonVisible();
+        }
         return data;
     };
 
@@ -510,6 +513,11 @@ mod.hook("scripts/ui/screens/world/modules/world_town_screen/town_shop_dialog_mo
 
 mod.hook("scripts/ui/screens/world/modules/topbar/world_screen_topbar_options_module", function(q)
 {
+    q.onPaleMountsButtonPressed <- function()
+    {
+        return S.mountsButtonVisible() && S.openEvent("x_mounts_prep", true);
+    };
+
     q.onPaleCampButtonPressed <- function()
     {
         if (!S.isActive() || S.chief() == null)

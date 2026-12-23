@@ -104,7 +104,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
             return "被 4 名以上敌人围住";
         local mFat = this.getMountFatigueCost();
         if (::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)
-            return "坐骑体力不足（需 " + mFat + "）";
+            return ::PaleSovereign.Mounts.mountTiredText(actor, mFat);
         return null;
     }
 

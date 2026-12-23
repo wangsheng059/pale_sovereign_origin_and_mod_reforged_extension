@@ -32,6 +32,10 @@
 ::Hooks.registerCSS("ui/mods/pale_inspectors.css");
 ::Hooks.registerJS("ui/mods/pale_ledger.js");
 ::Hooks.registerCSS("ui/mods/pale_ledger.css");
+::Hooks.registerJS("ui/mods/pale_mounts.js");
+::Hooks.registerCSS("ui/mods/pale_mounts.css");
+::Hooks.registerJS("ui/mods/pale_mount_bar.js");
+::Hooks.registerCSS("ui/mods/pale_mount_bar.css");
 
 ::PaleSovereign.Mod.queue(">mod_msu", function()
 {
