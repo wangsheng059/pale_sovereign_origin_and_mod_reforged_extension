@@ -832,11 +832,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(rider.getSkills().hasSkill(M.ChargeID), "spectral knight has physical charge");
             c.ok(rider.getSkills().hasSkill(MC.SpectralChargeID), "spectral knight has spectral phase charge");
 
-            c.eq(MC.spectralPassDamage(rider), 18, "spectral pass dmg at Bravery 100 == 18");
+            c.eq(MC.spectralPassDamage(rider), 15, "spectral pass dmg at Bravery 100 == 15");
             c.eq(MC.spectralSoulImpact(rider), 15, "spectral soul impact at Bravery 100 == 15");
             rider.getBaseProperties().Bravery = 200;
             rider.getSkills().update();
-            c.eq(MC.spectralPassDamage(rider), 36, "spectral pass dmg at Bravery 200 == 36 (no cap)");
+            c.eq(MC.spectralPassDamage(rider), 30, "spectral pass dmg at Bravery 200 == 30 (no cap)");
             c.eq(MC.spectralSoulImpact(rider), 30, "spectral soul impact at Bravery 200 == 30 (no cap)");
             T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
             c.eq(MC.spectralSoulImpact(rider), 40, "spectral soul impact at Bravery 200 with Hooves == 40 (no cap)");
@@ -942,8 +942,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 try
                 {
-                    c.eq(hp1Before - ePass1.getHitpoints(), 18, "passed enemy 1 took 18 soul damage");
-                    c.eq(hp2Before - ePass2.getHitpoints(), 18, "passed enemy 2 took 18 soul damage");
+                    c.eq(hp1Before - ePass1.getHitpoints(), 15, "passed enemy 1 took 15 soul damage");
+                    c.eq(hp2Before - ePass2.getHitpoints(), 15, "passed enemy 2 took 15 soul damage");
                     c.ok(M.chargeCooldownLeft(state) > 0, "spectral charge triggers shared cooldown");
                     c.ok(M.getChargeBlock(rider) != null, "physical charge blocked by shared cooldown");
 
