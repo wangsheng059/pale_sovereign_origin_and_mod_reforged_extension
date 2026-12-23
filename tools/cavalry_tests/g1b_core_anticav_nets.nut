@@ -314,9 +314,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local r0 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 0 });
             local r120 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 1 });
             local r180 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 2 });
-            c.eq(r0.Total, 22, "base ram 12+4+6=22");
-            c.eq(r120.Total, 27, "120° pincer ram floor(22*1.25)=27");
-            c.eq(r180.Total, 33, "180° pincer ram floor(22*1.50)=33");
+            c.eq(r0.Total, 28, "base ram 12+10+6=28");
+            c.eq(r120.Total, 35, "120° pincer ram floor(28*1.25)=35");
+            c.eq(r180.Total, 42, "180° pincer ram floor(28*1.50)=42");
 
             // Shield + Shieldwall MDef bypass (25% / 50%) and hitchance consistency.
             T.equipLoadout(target, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/linen_tunic", null);
@@ -462,7 +462,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Camel startle aura: halves horse Distance when charging from outside into 2-tile aura, reduces mount reach -1.
             local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
             c.eq(hStartled.Distance, 9, "startled horse 4-tile D halved 18->9");
-            c.eq(hStartled.Tier, 6, "startled keeps Tier=6");
+            c.eq(hStartled.Tier, 18, "startled keeps Tier=18");
             c.eq(hStartled.Weight, 46, "startled heavy horse keeps Weight=46 (floor(75% W))");
             local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
             c.eq(wStartled.Distance, 12, "camel startle does NOT affect wolves");
@@ -692,7 +692,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true, Initiative = 150 });
             local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true, Initiative = 150 });
 
-            c.eq(hHooves.Total, 70, "T3 heavy horse W=62 Hooves unbraced = 70 (18+6+46)");
+            c.eq(hHooves.Total, 82, "T3 heavy horse W=62 Hooves unbraced = 82 (18+18+46)");
             c.eq(hHoovesBr.Speed, 0, "braced zeroes Speed even at Init 170");
             c.eq(hHoovesBr.Total, 23, "T3 heavy horse W=62 Hooves braced = 23 (0+0+0+floor(46/2))");
             c.eq(hNoHoovesBr.Total, 0, "T3 horse W=62 no Hooves braced = 0");

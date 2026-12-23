@@ -870,7 +870,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (foundTurnPlan != null)
             {
                 c.eq(foundTurnPlan.Distance, 3, "spectral charge distance == 3");
-                c.eq(foundTurnPlan.WeaponBonus, 16, "spectral charge 60-deg turn keeps full distance+tier bonus (12+4==16, no ram mult)");
+                c.eq(foundTurnPlan.WeaponBonus, 22, "spectral charge 60-deg turn keeps full distance+tier bonus (12+10==22, no ram mult)");
                 // Verify Spectral Phase Charge rear-charge applies hit + shield bypass + morale without altering WeaponBonus.
                 T.equipLoadout(eMain, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", null, null);
                 eMain.getSkills().add(::new("scripts/skills/effects/shieldwall_effect"));
@@ -879,9 +879,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local shDefSp = M.getTargetShieldDefense(eMain, spAtk);
                 local pB2Sp = M.getPincerBonus(2, eMain, spAtk);
                 local prevCh = M.Battle.Charge;
-                M.Battle.Charge = { Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 16, Pincer = false, PincerTier = 0 };
+                M.Battle.Charge = { Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 22, Pincer = false, PincerTier = 0 };
                 local spP0 = rider.getSkills().buildPropertiesForUse(spAtk, eMain);
-                M.Battle.Charge = { Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 16, Pincer = true, PincerTier = 2 };
+                M.Battle.Charge = { Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 22, Pincer = true, PincerTier = 2 };
                 local spP2 = rider.getSkills().buildPropertiesForUse(spAtk, eMain);
                 M.Battle.Charge = prevCh;
                 c.approx(spP2.MeleeSkill - spP0.MeleeSkill, 10.0 + pB2Sp.ShieldBypass, 0.2, "spectral 180° rear-charge applies +10 hit + 50% shield bypass (" + shDefSp + " -> " + pB2Sp.ShieldBypass + ")");

@@ -27,12 +27,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local horse3 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local horse4 = M.ram({ Family = "horse", Tier = 4, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             c.eq(horse2.Distance, 6, "horse 2-tile ram=6");
-            c.eq(horse2.Tier, 2, "tier1=2");
+            c.eq(horse2.Tier, 5, "tier1=5");
             c.eq(horse3.Distance, 12, "horse 3-tile ram=12");
-            c.eq(horse3.Tier, 4, "tier2=4");
+            c.eq(horse3.Tier, 10, "tier2=10");
             c.eq(horse4.Distance, 18, "horse 4-tile ram=18");
-            c.eq(horse4.Tier, 10, "tier4=10");
-            c.eq(M.Tiers[3], 6, "tier3=6");
+            c.eq(horse4.Tier, 28, "tier4=28");
+            c.eq(M.Tiers[3], 18, "tier3=18");
 
             local wolf4 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
             local boar3 = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false });
@@ -57,7 +57,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(spd29.Speed, 4, "Init 29 full run -> Speed 4");
             c.eq(spd30.Speed, 4, "Init 30 full run -> Speed 4");
             c.eq(spd185.Speed, 27, "Init 185 full run -> Speed 27 (uncapped)");
-            c.eq(spd185.Total, 43, "wolf T2 4-tile Init 185 -> 12+4+27=43");
+            c.eq(spd185.Total, 49, "wolf T2 4-tile Init 185 -> 12+10+27=49");
             c.eq(spd250.Speed, 37, "Init 250 full run -> Speed 37 (no hard cap)");
 
             // Weight and Speed grow with the run: actual tiles / longest charge of this mount and barding.
@@ -65,10 +65,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Startled = false, Weight = _load, SaddleWeight = _saddle, IsHeavy = true, Hooves = _hooves, Braced = false, Initiative = _init, MountFatigue = _fat });
             local kn2 = runRam("horse", 3, 2, 3, 87, 16, true, 25), kn3 = runRam("horse", 3, 3, 3, 87, 16, true, 25), lord = runRam("boar", 3, 3, 3, 103, 16, true, 0);
             c.eq(kn3.Weight, 77, "knight full run: (87 load + 16 barding) * 75% = 77");
-            c.eq(kn3.Total, 98, "knight full run 12+6+77+3=98");
+            c.eq(kn3.Total, 110, "knight full run 12+18+77+3=110");
             c.eq(kn2.Weight, 51, "knight 2 of 3 tiles: 103 * 75% * 2/3 = 51");
-            c.eq(kn2.Total, 65, "knight 2 of 3 tiles 6+6+51+2=65");
-            c.eq(lord.Total, 117, "orc warlord full run 22+6+89+0=117");
+            c.eq(kn2.Total, 77, "knight 2 of 3 tiles 6+18+51+2=77");
+            c.eq(lord.Total, 129, "orc warlord full run 22+18+89+0=129");
             c.ok(lord.Total > kn3.Total, "orc warlord rams harder than a knight");
             c.eq(runRam("horse", 3, 4, 4, 50, 8, false, 0).Weight, 6, "without Iron Hooves only the barding counts: 8 * 75% = 6");
             c.eq(runRam("horse", 3, 4, 4, 50, 0, false, 0).Weight, 0, "no Iron Hooves, no barding: no weight");
@@ -98,7 +98,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Nightmare 5-tile ExtraRam = 26.
             local nm5 = M.ram({ Family = "horse", Tier = 4, Distance = 5, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, ExtraRam = 26 });
             c.eq(nm5.Distance, 26, "nightmare 5-tile ExtraRam=26");
-            c.eq(nm5.Total, 36, "nightmare 5-tile total=26+10=36");
+            c.eq(nm5.Total, 54, "nightmare 5-tile total=26+28=54");
 
             // Live tactical charge & 3-round cooldown verification.
             local line = T.findStraightLine(_arena, 3);
@@ -721,11 +721,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local boarNoCap = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 65, Hooves = true, Braced = false });
 
             c.eq(t3HorseHooves.Weight, 46, "heavy horse W=62 Hooves => floor(75% W) = 46");
-            c.eq(t3HorseHooves.Total, 70, "T3 heavy horse 4-tile W=62 Hooves => 18+6+46=70");
-            c.eq(t3HorsePlain.Total, 24, "T3 horse 4-tile no Hooves => 18+6=24");
+            c.eq(t3HorseHooves.Total, 82, "T3 heavy horse 4-tile W=62 Hooves => 18+18+46=82");
+            c.eq(t3HorsePlain.Total, 36, "T3 horse 4-tile no Hooves => 18+18=36");
             c.eq(t2HorseLightW24.Weight, 9, "light horse W=24 Hooves, 3 of 4 tiles => 24*50%*3/4 = 9");
             c.eq(t2HorseHeavyW24.Weight, 13, "heavy horse (barding) W=24 Hooves, 3 of 4 tiles => 24*75%*3/4 = 13");
-            c.eq(t2WolfHooves.Total, 27, "T2 light wolf 4-tile W=23 Hooves => 12+4+11=27");
+            c.eq(t2WolfHooves.Total, 33, "T2 light wolf 4-tile W=23 Hooves => 12+10+11=33");
             c.eq(wolfCap.Weight, 20, "wolf weight uncapped (floor(40*0.50)=20)");
             c.eq(camelCap.Weight, 54, "camel weight uncapped (heavy floor(72*0.75)=54)");
             c.eq(houndCap.Weight, 25, "hellhound weight uncapped (floor(50*0.50)=25)");
