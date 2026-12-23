@@ -82,12 +82,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.Families.horse.Initiative, 30, "horse base Init +30");
             c.eq(M.Families.camel.Initiative, 20, "camel base Init +20");
             c.eq(M.Families.boar.Initiative, 20, "boar base Init +20");
-            c.eq(M.Families.wolf.Charge.Fatigue, 21, "wolf base mount charge fatigue=21");
-            c.eq(M.Families.hyena.Charge.Fatigue, 21, "hyena base mount charge fatigue=21");
-            c.eq(M.Families.hellhound.Charge.Fatigue, 21, "hellhound base mount charge fatigue=21");
-            c.eq(M.Families.horse.Charge.Fatigue, 25, "horse base mount charge fatigue=25");
-            c.eq(M.Families.camel.Charge.Fatigue, 25, "camel base mount charge fatigue=25");
-            c.eq(M.Families.boar.Charge.Fatigue, 29, "boar base mount charge fatigue=29");
+            c.eq(M.Families.wolf.Charge.Fatigue, 25, "wolf base mount charge fatigue=25");
+            c.eq(M.Families.hyena.Charge.Fatigue, 25, "hyena base mount charge fatigue=25");
+            c.eq(M.Families.hellhound.Charge.Fatigue, 25, "hellhound base mount charge fatigue=25");
+            c.eq(M.Families.horse.Charge.Fatigue, 29, "horse base mount charge fatigue=29");
+            c.eq(M.Families.camel.Charge.Fatigue, 29, "camel base mount charge fatigue=29");
+            c.eq(M.Families.boar.Charge.Fatigue, 33, "boar base mount charge fatigue=33");
             c.eq(M.WolfBleed[1], 8, "wolf bleed T1=8");
             c.eq(M.WolfBleed[2], 10, "wolf bleed T2=10");
             c.eq(M.WolfBleed[3], 13, "wolf bleed T3=13");
@@ -130,7 +130,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local expectedRiderFat = M.calcChargeRiderFatigue(slashSk.getFatigueCost(), rider);
             c.eq(expectedRiderFat, 10 + slashSk.getFatigueCost(), "calcChargeRiderFatigue equals 10 + weapon1");
             c.eq(chargeSk.getFatigueCost(), expectedRiderFat, "charge rider fatigue equals 10 + weapon1");
-            c.eq(chargeSk.getMountFatigueCost(), 21, "wolf charge mount fatigue equals 21");
+            c.eq(chargeSk.getMountFatigueCost(), 25, "wolf charge mount fatigue equals 25");
             // Speed at 3 of 4 tiles.
             c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 11, "Speed with Init=100 MountFat=0, 3 of 4 tiles => 11");
             c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 35 }).Speed, 7, "Speed with Init=100 MountFat=35, 3 of 4 tiles => 7");
@@ -157,7 +157,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local curR = ::Time.getRound();
                     c.eq(st.ChargeRound, curR, "ChargeRound recorded on use");
                     c.eq(actual.Ram == null ? -1 : actual.Ram.Total, shown.Total, "actual ram equals previewed ram");
-                    c.eq(st.MountFat, 21, "wolf charge spent 21 mount fatigue");
+                    c.eq(st.MountFat, 25, "wolf charge spent 25 mount fatigue");
                     // Note: dummy HP=1 dies on ram so weapon never swings -> weapon-1 fatigue refunded while base 10 rider charge fatigue stays spent!
                     c.eq(rider.getFatigue(), 10, "ram-kill skips weapon swing, refunds weapon-1 fatigue and keeps base 10 rider charge fatigue");
                     c.eq(M.chargeCooldownLeft(st), 3, "cooldown=3 on charge round even after kill");
@@ -996,9 +996,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Saddle armor class costs & charge range penalty.
             c.eq(M.ArmorClasses.light.ChargeFatigue, 0, "light armor +0 charge fat");
-            c.eq(M.ArmorClasses.medium.ChargeFatigue, 4, "medium armor +4 charge fat");
+            c.eq(M.ArmorClasses.medium.ChargeFatigue, 0, "medium armor +0 charge fat");
             c.eq(M.ArmorClasses.medium.Initiative, -5, "medium armor -5 init");
-            c.eq(M.ArmorClasses.heavy.ChargeFatigue, 8, "heavy armor +8 charge fat");
+            c.eq(M.ArmorClasses.heavy.ChargeFatigue, 4, "heavy armor +4 charge fat");
             c.eq(M.ArmorClasses.heavy.Initiative, -10, "heavy armor -10 init");
             c.eq(M.ArmorClasses.heavy.ChargeRange, -1, "heavy armor -1 max charge range");
             if ("carpet_saddle" in M.Armors)
@@ -1273,14 +1273,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st).Fatigue, 33, "Val=1 heavy armor adds +8 mount charge fatigue (25+8=33)");
+            c.eq(M.chargeCost(st).Fatigue, 33, "Val=1 heavy armor adds +4 mount charge fatigue (29+4=33)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st).Fatigue, 33, "Val=0 heavy armor STILL adds +8 mount charge fatigue");
+            c.eq(M.chargeCost(st).Fatigue, 33, "Val=0 heavy armor STILL adds +4 mount charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;
