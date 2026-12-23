@@ -190,7 +190,7 @@ def main():
                          help="Use the files on disk instead, uncommitted changes of every session included")
     parser.add_argument("--tests", metavar="IDS", default="standard",
                         help="Live test groups the packages must pass, e.g. g4,g7; 'standard' (default) is all but "
-                             "the 13-minute g8, 'none' skips testing")
+                             "g8 (13 minutes) and g9 (5 minutes, every unit), 'none' skips testing")
     parser.add_argument("--retest", action="store_true", help="Also run groups these exact packages already passed")
     parser.add_argument("--test-only", action="store_true", help="Build and test, but leave data\\ as it is")
     args = parser.parse_args()
