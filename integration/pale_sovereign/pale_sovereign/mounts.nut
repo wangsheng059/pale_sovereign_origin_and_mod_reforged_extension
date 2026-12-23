@@ -62,7 +62,7 @@ local M = {
     MountFatWeightCoeffLiving = 0.35,                                 // 活坐骑受骑手甲重折算系数
     MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
-    MountFatSpectralCharge = 23,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
+    MountFatSpectralCharge = 20,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
     ChargeAPMax = 7,                                                  // 冲锋行动点上限；下限是各家族的 Charge.AP
     ChargeRiderFatigueBase = 10,                                      // 冲锋/灵体贯阵骑手疲劳 = 10 + 主手 1 技能实时疲劳
     MountFatWheelLight = 15,                                          // 轻骑回马消耗的坐骑疲劳
@@ -185,27 +185,27 @@ M.ArmorClasses <- {
 M.registerFamily("horse", {
     Name = "马", Reach = 2, Share = 35, Initiative = 30, IsHorse = true, Remains = 2,
     MountFatMax = 55, MountFatRec = 10,
-    Charge = { AP = 5, Fatigue = 23, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
+    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
     Name = "狼", Reach = 1, Share = 25, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
     MountFatMax = 45, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 19, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
+    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
     Name = "鬣狗", Reach = 1, Share = 25, Initiative = 30, Light = "always", LimitWeight = true, ImpactCap = null,
     MountFatMax = 45, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 19, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
+    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
     Name = "战猪", Reach = 1, Share = 45, Initiative = 20, Light = "never", Remains = 2,
     MountFatMax = 65, MountFatRec = 9,
-    Charge = { AP = 5, Fatigue = 27, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
+    Charge = { AP = 5, Fatigue = 24, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
     Name = "骆驼", Reach = 2, Share = 35, Initiative = 20, ImpactCap = null, StartlesHorses = true, Remains = 2,
     MountFatMax = 65, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 23, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
+    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
     Name = "蛛魔", Reach = 0, Share = 20, Initiative = 30, Light = "always", LimitWeight = true,
@@ -215,12 +215,12 @@ M.registerFamily("spider", {
 M.registerFamily("hellhound", {
     Name = "地狱犬", Reach = 1, Share = 20, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
     MountFatMax = 50, MountFatRec = 11,
-    Charge = { AP = 5, Fatigue = 19, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
+    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 M.registerFamily("serpent", {
     Name = "巨蛇", Reach = 2, Share = 40, Initiative = 25, Light = "armor", LimitWeight = false, ImpactCap = null, Remains = 2,
     MountFatMax = 60, MountFatRec = 10,
-    Charge = { AP = 5, Fatigue = 23, Ram = [0, 0, 10, 18], Max = 3, Turn = "any", TurnDowngrades = false, Swamp = true, ArmorDamageMult = 1.15 }
+    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 10, 18], Max = 3, Turn = "any", TurnDowngrades = false, Swamp = true, ArmorDamageMult = 1.15 }
 });
 
 // P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
