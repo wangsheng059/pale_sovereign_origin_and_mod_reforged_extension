@@ -1,0 +1,8 @@
+{
+  "source": "mod_vse-548-1-1-0-1653535746.zip",
+  "member": "vse/actor.nut",
+  "before": "7c126532028a501bbc6713705b8c349cc8d7348e7302b910d8dceee140fe02dc",
+  "after": "5af357ee656965495d4257aafa4ad08310f70b67380ac52e54e04f4638efd4ef",
+  "old": "\t\t\t\t{\r\n\t\t\t\t\tthis.removeSprite(_sprite);\r\n\t\t\t\t\tif (_setDirty) this.setDirty(true)\r\n\t\t\t\t}.bindenv(this), null);",
+  "new": "\t\t\t\t{\r\n\t\t\t\t\t// 这一秒里单位可能已经阵亡或离场，再动它的贴图引擎会直接崩溃\r\n\t\t\t\t\tif (this == null || !this.isAlive() || !this.isPlacedOnMap() || !this.hasSprite(_sprite)) return;\r\n\t\t\t\t\tthis.removeSprite(_sprite);\r\n\t\t\t\t\tif (_setDirty) this.setDirty(true)\r\n\t\t\t\t}.bindenv(this), null);"
+}

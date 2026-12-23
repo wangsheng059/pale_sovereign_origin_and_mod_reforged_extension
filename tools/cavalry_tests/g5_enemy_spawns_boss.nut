@@ -516,6 +516,39 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // Every enemy unit that can ride must have a head sprite and must really die, whichever way it is killed.
+    // (Three nomad and two barbarian types once had no head: kill() threw and left them alive at 0 HP.)
+    local function test_64_every_rider_unit_can_die( _arena, _next )
+    {
+        T.caseRun(64, "test_64_every_rider_unit_can_die", function(c)
+        {
+            local fatalities = [::Const.FatalityType.None, ::Const.FatalityType.Decapitated, ::Const.FatalityType.Smashed], at = 0;
+            local scripts = {};
+            foreach (key, def in E.Units) scripts[def.BaseScript] <- key;
+            foreach (name in ["rr_nomad_desert_hawk", "rr_nomad_sand_stalker", "rr_barbarian_axe_hurler", "rr_barbarian_ironbreaker"])
+                scripts["scripts/entity/tactical/enemies/" + name] <- name;
+            local noble = ::World.FactionManager.getFactionOfType(::Const.FactionType.NobleHouse).getID();
+            foreach (script, key in scripts)
+            {
+                local unit = null, note = "";
+                try
+                {
+                    // Nobles draw a banner from their house while equipping.
+                    unit = T.spawnUnit(script, noble, _arena.X + 1 + at % 8, _arena.Y + 1 + at % 5, true);
+                    unit.setFaction(::Const.Faction.Enemy);
+                    if (!unit.getSprite("head").HasBrush) note += " no head";
+                    unit.kill(null, null, fatalities[at % 3], true);
+                    if (unit.isAlive()) note += " still alive";
+                }
+                catch (e) { note += " " + e; }
+                if (note != "") c.ok(false, key + ":" + note);
+                ++at;
+            }
+            c.ok(at >= 40, "killed " + at + " unit types");
+        });
+        _next();
+    };
+
     T.installBootstrap(mod, {
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG5",
@@ -536,7 +569,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             function(next) { test_13_grandmaster_hq_unicorn(arena, next); },
                             function(next) { test_14_charge_lethality_distribution(arena, next); },
                             function(next) { test_24_enemy_horsemanship_perks(arena, next); },
-                            function(next) { test_46_hyena_riders_and_excluded_enemies(arena, next); }
+                            function(next) { test_46_hyena_riders_and_excluded_enemies(arena, next); },
+                            function(next) { test_64_every_rider_unit_can_die(arena, next); }
                         ], function()
                         {
                             T.logGroupDone("g5");

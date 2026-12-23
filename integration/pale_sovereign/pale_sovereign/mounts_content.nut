@@ -1077,6 +1077,8 @@ M.on("rider.dismounted", function( _context )
 // Extend pale_tier_status to support the 4 mount status effects with real icons & tooltips.
 mod.hook("scripts/skills/effects/pale_tier_status", function(q)
 {
+    q.m.VenomRound <- -1;
+
     q.configure = @(__original) function( _kind )
     {
         __original(_kind);
@@ -1112,7 +1114,7 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
                 break;
             case "mount_serpent_venom":
                 this.m.Name = "冥蛇蚀毒";
-                this.m.Description = "巨蛇剧毒渗入血脉：每回合开始受到 10 点无视护甲毒伤，主动值 −15。";
+                this.m.Description = "巨蛇剧毒渗入血脉：每回合结束或等待时受到 10 点无视护甲毒伤，主动值 −15。";
                 this.m.Icon = "skills/pale_mount_serpent_venom.png";
                 this.m.IconDisabled = "skills/pale_mount_serpent_venom.png";
                 this.m.Turns = 2;
@@ -1168,26 +1170,38 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
             if (actor != null && actor.isAlive() && !actor.isDying() && !MC.isNightmareHauntImmune(actor))
                 actor.checkMorale(-1, 0);
         }
-        else if (this.m.Kind == "mount_serpent_venom")
-        {
-            local actor = MC.unwrap(this.getContainer() != null ? this.getContainer().getActor() : null);
-            if (actor != null && actor.isAlive() && !actor.isDying() && !actor.getCurrentProperties().IsImmuneToPoison)
-            {
-                local hit = clone ::Const.Tactical.HitInfo;
-                hit.DamageRegular = 10;
-                hit.DamageArmor = 0;
-                hit.DamageDirect = 1.0;
-                hit.DamageFatigue = 0;
-                hit.BodyPart = ::Const.BodyPart.Body;
-                hit.BodyDamageMult = 1.0;
-                hit.Injuries = null;
-                hit.InjuryThresholdMult = 0.0;
-                hit.FatalityChanceMult = 0.0;
-                hit.Tile = actor.isPlacedOnMap() ? actor.getTile() : null;
-                hit.PaleMountPhysical <- false;
-                actor.onDamageReceived(actor, this, hit);
-            }
-        }
+    };
+
+    // 蛇毒和流血一样在行动结束或等待时发作，每轮一次。放在回合开始会把刚轮到的人当场毒死，行动条随之锁住，战斗卡死
+    q.applyVenom <- function()
+    {
+        if (this.m.VenomRound == ::Time.getRound())
+            return;
+        this.m.VenomRound = ::Time.getRound();
+        local actor = MC.unwrap(this.getContainer() != null ? this.getContainer().getActor() : null);
+        if (actor == null || !actor.isAlive() || actor.isDying() || actor.getCurrentProperties().IsImmuneToPoison)
+            return;
+        local hit = clone ::Const.Tactical.HitInfo;
+        hit.DamageRegular = 10;
+        hit.DamageArmor = 0;
+        hit.DamageDirect = 1.0;
+        hit.DamageFatigue = 0;
+        hit.BodyPart = ::Const.BodyPart.Body;
+        hit.BodyDamageMult = 1.0;
+        hit.Injuries = null;
+        hit.InjuryThresholdMult = 0.0;
+        hit.FatalityChanceMult = 0.0;
+        hit.Tile = actor.isPlacedOnMap() ? actor.getTile() : null;
+        hit.PaleMountPhysical <- false;
+        actor.onDamageReceived(actor, this, hit);
+    };
+
+    q.onWaitTurn = @(__original) function()
+    {
+        if (__original != null)
+            __original();
+        if (this.m.Kind == "mount_serpent_venom")
+            this.applyVenom();
     };
 
     q.onTurnEnd = @(__original) function()
@@ -1195,6 +1209,8 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
         if (this.m.Kind == "mount_holy_aura")
             return;
         __original();
+        if (this.m.Kind == "mount_serpent_venom")
+            this.applyVenom();
     };
 
     q.getTooltip = @(__original) function()

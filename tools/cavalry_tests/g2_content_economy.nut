@@ -1080,6 +1080,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         c.ok(vEff != null, "serpent bite applies effects.pale_mount_serpent_venom_status to living target");
                         hrAtk.getSkills().update();
                         c.eq(initBeforeV - hrAtk.getCurrentProperties().getInitiative(), 15, "mount_serpent_venom lowers Initiative by 15");
+                        // Venom ticks when the turn ends or is delayed, never when it starts: a death in the first turn-bar slot locks the battle.
+                        hrAtk.setHitpoints(hrAtk.getHitpointsMax());
+                        local hpV = hrAtk.getHitpoints();
+                        vEff.onTurnStart();
+                        c.eq(hrAtk.getHitpoints(), hpV, "serpent venom deals no damage at turn start");
+                        vEff.onWaitTurn();
+                        local hpW = hrAtk.getHitpoints();
+                        c.ok(hpW < hpV, "serpent venom ticks when the victim waits (" + (hpV - hpW) + ")");
+                        vEff.onTurnEnd();
+                        c.eq(hrAtk.getHitpoints(), hpW, "serpent venom ticks only once per round");
 
                         local tSk = ::Tactical.getTileSquare(_arena.X + 9, _arena.Y + 4);
                         local skFoe = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_light", ::Const.Faction.Enemy, tSk.SquareCoords.X, tSk.SquareCoords.Y);
