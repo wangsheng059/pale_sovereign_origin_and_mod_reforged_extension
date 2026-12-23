@@ -2091,6 +2091,7 @@ C.getUndeadRepairRatio <- function()
     return baseRatio + embBonus;
 };
 
+C.CareKind <- "";
 C.repairAllUndead <- function( _free = false, _today = null )
 {
     local summary = { BrothersHealed = 0, MountsHealed = 0, ArmorsHealed = 0, CorpsesSpent = 0, QueueLen = 0 };
@@ -2246,6 +2247,7 @@ C.repairAllUndead <- function( _free = false, _today = null )
 
     foreach (cand in queue)
     {
+        this.CareKind = cand.Kind;   // 活人专长按正在修补的是人还是坐骑减免，见 mount_modules/living_mount_care.nut
         if (!_free && !S.changeReserve(-1))
             break;
         if (!_free)

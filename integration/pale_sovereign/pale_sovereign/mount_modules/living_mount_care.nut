@@ -25,28 +25,15 @@ if ("Coffins" in M && M.Coffins != null && "repairAllUndead" in M.Coffins && !("
         if (tailorChance <= 0 && groomChance <= 0)
             return origRepairAll.call(this, _free, _today);
 
-        // Priority 0 items in C.repairAllUndead are always injured permanent undead brothers; mounts/armors follow at Priority >= 1.
-        local broCount = 0;
-        if ("undead" in S)
-        {
-            foreach (bro in S.undead())
-            {
-                if (bro != null && !::MSU.isNull(bro) && bro.isAlive() && bro.getHitpointsMax() > 0 && bro.getHitpoints() < bro.getHitpointsMax())
-                    ++broCount;
-            }
-        }
-
+        // Brothers and damaged mounts share one queue sorted by damage, so C.CareKind tells which one is being paid for.
         local origChangeReserve = S.changeReserve;
-        local callIdx = 0;
         local waived = 0;
 
         S.changeReserve = function( _delta )
         {
             if (_delta == -1)
             {
-                local isBro = callIdx < broCount;
-                ++callIdx;
-                local chance = isBro ? tailorChance : groomChance;
+                local chance = C.CareKind == "bro" ? tailorChance : groomChance;
                 if (chance > 0 && ::Math.rand(1, 100) <= chance)
                 {
                     ++waived;

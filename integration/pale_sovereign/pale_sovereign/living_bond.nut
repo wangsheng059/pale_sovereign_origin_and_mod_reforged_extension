@@ -443,6 +443,9 @@ S.Mod.hook("scripts/skills/skill_container", function(q)
         local actor = this.getActor();
         if (S.Battle != null && actor.getFaction() == ::Const.Faction.Player && !this.hasSkill("effects.pale_living_bond"))
             this.add(::new(S.SkillDir + "effects/pale_living_bond_effect"));
+        // 圣教军要在开战时记下：打赢以后他们已经不在场上，那时再找就晚了
+        if (S.Battle != null && !S.Battle.CrusaderEnemySeen && S.isCrusaderEnemy(actor))
+            S.Battle.CrusaderEnemySeen = true;
         __original();
     };
 });

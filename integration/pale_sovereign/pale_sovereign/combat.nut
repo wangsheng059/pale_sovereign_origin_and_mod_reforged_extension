@@ -5,38 +5,20 @@ S.beginBattle <- function( _night )
     this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, SoulboundDeployed = -1, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, Soulbound = [], SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, CampLooted = false, ClearedCamp = false, ClearedFollowerMarked = false, ClearedLegend = false, FledEnemies = 0, GhostDeployed = false, SkeletonDeployed = false, RaisedHarvest = 0, CrusaderEnemySeen = false };
 };
 
+// 净世圣教军的敌人：脚本名或种族技能认得出来，且与战团为敌
+S.isCrusaderEnemy <- function( _entity )
+{
+    if (_entity == null || ::MSU.isNull(_entity) || _entity.isAlliedWithPlayer())
+        return false;
+    local script = null;
+    try { script = ::IO.scriptFilenameByHash(_entity.ClassNameHash); } catch (e) { script = null; }
+    return typeof script == "string" && script.find("pale_crusader_") != null || _entity.getSkills().hasSkill("racial.pale_crusader_bane_undead");
+};
+
+// 本场有没有对上圣教军：开战时逐人登记（living_bond.nut），这里只读结果
 S.hasCrusaderEnemyOnMap <- function()
 {
-    if (this.Battle == null)
-        return false;
-    if ("CrusaderEnemySeen" in this.Battle && this.Battle.CrusaderEnemySeen)
-        return true;
-    if (!::Tactical.isActive())
-        return false;
-    try
-    {
-        local all = ::Tactical.Entities.getAllInstances();
-        foreach (fac, arr in all)
-        {
-            if (fac == ::Const.Faction.Player || arr == null)
-                continue;
-            foreach (e in arr)
-            {
-                if (e == null || ::MSU.isNull(e))
-                    continue;
-                local script = "";
-                try { script = ::IO.scriptFilenameByHash(e.ClassNameHash); } catch (er) { script = ""; }
-                if ((typeof script == "string" && script.find("pale_crusader_") != null)
-                    || e.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
-                {
-                    this.Battle.CrusaderEnemySeen = true;
-                    return true;
-                }
-            }
-        }
-    }
-    catch (e) {}
-    return false;
+    return this.Battle != null && this.Battle.CrusaderEnemySeen;
 };
 
 S.area <- function( _center )

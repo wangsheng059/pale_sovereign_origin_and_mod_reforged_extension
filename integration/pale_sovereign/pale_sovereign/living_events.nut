@@ -493,30 +493,26 @@ S.findBlackStitchMaterial <- function()
 {
     if (!("Assets" in ::World) || ::World.Assets == null || ::World.Assets.getStash() == null)
         return null;
-    local exactIds = [
-        "misc.salt",
-        "misc.unhold_hide",
-        "misc.direwolf_pelt",
-        "misc.hyena_fur",
-        "misc.lindwurm_scales",
-        "misc.webknecht_silk",
-        "misc.serpent_skin",
-        "misc.alp_skin",
-        "misc.nachzehrer_horn",
-        "misc.kraken_tentacle"
-    ];
+    // 先用矿盐，再用最不值钱的兽材：蛇皮、林德虫鳞这些还要留着造坐骑和装备
+    local best = null, bestValue = 0;
     foreach (item in ::World.Assets.getStash().getItems())
     {
         if (item == null)
             continue;
         local id = item.getID();
-        if (exactIds.find(id) != null)
+        if (id == "misc.salt")
             return id;
-        if (id.find("misc.") == 0 && (id.find("pelt") != null || id.find("hide") != null || id.find("fur") != null
+        if (id.find("misc.") != 0 || !(id == "misc.nachzehrer_horn" || id == "misc.kraken_tentacle" || id.find("pelt") != null || id.find("hide") != null || id.find("fur") != null
             || id.find("silk") != null || id.find("skin") != null || id.find("scales") != null))
-            return id;
+            continue;
+        local value = item.getValue();
+        if (best == null || value < bestValue)
+        {
+            best = id;
+            bestValue = value;
+        }
     }
-    return null;
+    return best;
 };
 
 // Helper: Fisher-Yates shuffle without external array-shuffle dependency.
