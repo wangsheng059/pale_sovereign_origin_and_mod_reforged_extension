@@ -103,7 +103,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             __original();
             if (PairRunner.Active)
             {
-                try { ::Time.setVirtualSpeed(16.0); } catch (eSpd) {}
+                try { ::Time.setVirtualSpeed(60.0); } catch (eSpd) {}
             }
         };
     });
@@ -251,7 +251,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local function runPairedLegInArena( _arena, _prevUnits, _scenarioName, _legTag, _seed, _sideAKinds, _sideBKinds, _onDone )
     {
         ::Math.seedRandom(_seed);
-        try { ::Time.setVirtualSpeed(16.0); } catch (eSpd) {}
+        try { ::Time.setVirtualSpeed(60.0); } catch (eSpd) {}
         try
         {
             if (::Tactical.CameraDirector != null && !("_g8FastPatched" in ::Tactical.CameraDirector))
