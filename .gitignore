@@ -7,3 +7,26 @@ tools/headless_bb/data/_tmp_*/
 tools/headless_bb_rs/target/
 tools/headless_bb/data/snapshots_train_gen88.json
 tools/headless_bb/data/snapshots_hard_train_gen885.json
+
+# Oversized training and blind-test datasets (>100 MiB GitHub limit)
+tools/headless_bb/data/snapshots_train_g92.json
+tools/headless_bb/data/reforged_blind_154_gen92.json
+
+# Superseded historical model weights (production uses enemy_bc_v6.1.bin + frozen gen88_afterstate.*)
+tools/headless_bb/data/enemy_bc_v6.bin
+tools/headless_bb/data/gen885_afterstate.onnx
+tools/headless_bb/data/gen885_afterstate.pt
+tools/headless_bb/data/gen885_afterstate_head.bin
+
+# Offline eval snapshots, telemetry dumps, and .zbin caches (Gen 88.5-92)
+tools/headless_bb/data/live_telemetry_clean_g885.json
+tools/headless_bb/data/snapshots_*_gen885.json
+tools/headless_bb/data/snapshots_*_gen89.json
+tools/headless_bb/data/snapshots_*_gen90.json
+tools/headless_bb/data/snapshots_*_gen91.json
+tools/headless_bb/data/snapshots_*_g92.json
+tools/headless_bb/data/val_*_gen885.zbin
+tools/headless_bb/data/val_*_gen89.zbin
+tools/headless_bb/data/val_*_gen90.zbin
+tools/headless_bb/data/val_*_gen91.zbin
+tools/headless_bb/data/val_*_g92.zbin
