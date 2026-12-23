@@ -836,7 +836,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(MC.spectralSoulImpact(rider), 15, "spectral soul impact at Bravery 100 == 15");
             rider.getBaseProperties().Bravery = 200;
             rider.getSkills().update();
-            c.eq(MC.spectralPassDamage(rider), 25, "spectral pass dmg capped at 25");
+            c.eq(MC.spectralPassDamage(rider), 36, "spectral pass dmg at Bravery 200 == 36 (no cap)");
             c.eq(MC.spectralSoulImpact(rider), 30, "spectral soul impact at Bravery 200 == 30 (no cap)");
             T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
             c.eq(MC.spectralSoulImpact(rider), 40, "spectral soul impact at Bravery 200 with Hooves == 40 (no cap)");

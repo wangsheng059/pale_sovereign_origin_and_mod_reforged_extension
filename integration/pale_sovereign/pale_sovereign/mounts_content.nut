@@ -1666,7 +1666,7 @@ MC.spectralPassDamage <- function( _actor )
 {
     local bravery = 0;
     try { bravery = _actor.getCurrentProperties().getBravery(); } catch (e) { bravery = _actor.getBaseProperties().Bravery; }
-    return ::Math.min(25, ::Math.max(0, M.floor(bravery * 0.18).tointeger()));
+    return ::Math.max(0, M.floor(bravery * 0.18).tointeger());   // 不设上限
 };
 
 MC.spectralSoulImpact <- function( _actor )
@@ -2104,7 +2104,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         local passDmg = MC.spectralPassDamage(actor);
         local impact = MC.spectralSoulImpact(actor);
         ret.push({ id = 9, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑（灵体）疲劳 " + ::MSU.Text.colorNegative("" + M.MountFatSpectralCharge) + " 点（骑手另耗 10 + 主手 1 技能疲劳）" });
-        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "最远 " + range + " 格，途中可转向 60° 一次；可穿过友军及至多 2 名敌人，每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤并检定士气" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "最远 " + range + " 格，途中可转向 60° 一次；可穿过友军及至多 2 名敌人，每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤（决心 × 18%）并检定士气" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "无物理冲撞；距离与坐骑阶值并入主手攻击伤害（被迎刺命中则清零）" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻命中追加 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲冲魂（决心 × 15%；有铁蹄冲阵时 × 20%）" });
         local block = MC.getSpectralChargeBlock(actor);
