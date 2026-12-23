@@ -436,7 +436,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
         // Row 5: Spectral Knight + Armor-Piercing Chill + Death Infusion & Light Cav + Pathfinder + Sinew Graft.
         local res100Pass = ::Math.min(25, M.floor(100 * 0.18).tointeger());
-        local res100MainHooves = ::Math.min(45, M.floor(100 * 0.30).tointeger());
+        local res100MainHooves = ::Math.min(30, M.floor(100 * 0.20).tointeger());
         T.logPair("pair_07_spectral_and_light_stress", {
             spectralPassCapPerFoe = res100Pass,
             spectralPass2Foes = res100Pass * 2,

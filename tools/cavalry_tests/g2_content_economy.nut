@@ -833,13 +833,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(rider.getSkills().hasSkill(MC.SpectralChargeID), "spectral knight has spectral phase charge");
 
             c.eq(MC.spectralPassDamage(rider), 18, "spectral pass dmg at Bravery 100 == 18");
-            c.eq(MC.spectralSoulImpact(rider), 24, "spectral soul impact at Bravery 100 == 24");
+            c.eq(MC.spectralSoulImpact(rider), 15, "spectral soul impact at Bravery 100 == 15");
             rider.getBaseProperties().Bravery = 200;
             rider.getSkills().update();
             c.eq(MC.spectralPassDamage(rider), 25, "spectral pass dmg capped at 25");
-            c.eq(MC.spectralSoulImpact(rider), 36, "spectral soul impact capped at 36 without Hooves");
+            c.eq(MC.spectralSoulImpact(rider), 22, "spectral soul impact capped at 22 without Hooves");
             T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
-            c.eq(MC.spectralSoulImpact(rider), 45, "spectral soul impact capped at 45 with Hooves");
+            c.eq(MC.spectralSoulImpact(rider), 30, "spectral soul impact capped at 30 with Hooves");
             rider.getSkills().removeByID("perk.pale_iron_hooves");
             rider.getBaseProperties().Bravery = 100;
             rider.getSkills().update();
@@ -871,6 +871,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 c.eq(foundTurnPlan.Distance, 3, "spectral charge distance == 3");
                 c.eq(foundTurnPlan.WeaponBonus, 22, "spectral charge 60-deg turn keeps full distance+tier bonus (12+10==22, no ram mult)");
+                // Design rule: weight never counts for the spectral charge, however heavy the rider and barding are.
+                T.equipLoadout(rider, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
+                T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
+                c.ok(M.putArmor(rec, M.newArmorRecord("knight_barding")), "heavy barding fits the spectral mount");
+                rider.getSkills().update();
+                c.ok(M.ram(M.ramInput(rider, state, 3, false, false)).Weight > 30, "the same load does count for the physical charge");
+                local heavyPlan = null;
+                foreach (p in MC.planSpectralCharge(rider, tMain))
+                    if (p.Landing.ID == tLanding.ID && p.Turned && p.PassedEnemies.len() == 2)
+                    {
+                        heavyPlan = p;
+                        break;
+                    }
+                c.ok(heavyPlan != null, "a heavily loaded spectral rider still finds the same path");
+                if (heavyPlan != null)
+                {
+                    c.eq(heavyPlan.WeaponBonus, 22, "spectral weapon bonus ignores rider load and barding");
+                    c.eq(heavyPlan.Ram.Weight, 0, "spectral plan carries no weight");
+                }
+                M.takeArmor(rec);
+                rider.getSkills().removeByID("perk.pale_iron_hooves");
+                T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, null, null);
+                rider.getSkills().update();
                 // Verify Spectral Phase Charge rear-charge applies hit + shield bypass + morale without altering WeaponBonus.
                 T.equipLoadout(eMain, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", null, null);
                 eMain.getSkills().add(::new("scripts/skills/effects/shieldwall_effect"));
