@@ -1000,6 +1000,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.ArmorClasses.medium.Initiative, -5, "medium armor -5 init");
             c.eq(M.ArmorClasses.heavy.ChargeFatigue, 6, "heavy armor +6 charge fat");
             c.eq(M.ArmorClasses.heavy.Initiative, -10, "heavy armor -10 init");
+            c.eq(M.ArmorClasses.medium.MountFatPenalty, 6, "medium armor -6 mount fatigue cap");
+            c.eq(M.ArmorClasses.heavy.MountFatPenalty, 12, "heavy armor -12 mount fatigue cap");
+            c.eq(M.ArmorClasses.medium.RamWeight, 8, "medium armor +8 ram weight");
+            c.eq(M.ArmorClasses.heavy.RamWeight, 16, "heavy armor +16 ram weight");
             c.eq(M.ArmorClasses.heavy.ChargeRange, -1, "heavy armor -1 max charge range");
             if ("carpet_saddle" in M.Armors)
                 c.eq(M.Armors.carpet_saddle.ChargeFatigue, -2, "carpet_saddle -2 charge fat");
