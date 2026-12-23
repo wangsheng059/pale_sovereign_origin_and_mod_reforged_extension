@@ -11,6 +11,8 @@ this.pale_spectral_ride_effect <- ::inherit("scripts/skills/effects/pale_tier_pa
         DissipateTurnsWaited = 0,
         Recondensed = false,
         OrigMount = null,
+        OrigVariant = 0,
+        OrigSpectralVariant = 0,
         OrigDurMax = 0,
         OrigArmor = "",
         OrigArmorVal = 0,
@@ -76,6 +78,8 @@ this.pale_spectral_ride_effect <- ::inherit("scripts/skills/effects/pale_tier_pa
         if (!_state.Temporary)
         {
             this.m.OrigMount = _state.Record.Mount;
+            this.m.OrigVariant = ("Variant" in _state.Record) ? _state.Record.Variant : 0;
+            this.m.OrigSpectralVariant = ("SpectralVariant" in _state.Record) ? _state.Record.SpectralVariant : 0;
             this.m.OrigDurMax = _state.Record.DurMax;
             this.m.OrigArmor = _state.Record.Armor;
             this.m.OrigArmorVal = _state.Record.ArmorVal;
@@ -90,6 +94,8 @@ this.pale_spectral_ride_effect <- ::inherit("scripts/skills/effects/pale_tier_pa
         this.m.DissipateTurnsWaited = 0;
         this.m.Recondensed = false;
         this.m.OrigMount = null;
+        this.m.OrigVariant = 0;
+        this.m.OrigSpectralVariant = 0;
         this.m.OrigDurMax = 0;
         this.m.OrigArmor = "";
         this.m.OrigArmorVal = 0;
@@ -194,6 +200,8 @@ this.pale_spectral_ride_effect <- ::inherit("scripts/skills/effects/pale_tier_pa
         local tempRec = M.newRecord(this.m.OrigMount, {
             Dur = tempDur,
             DurMax = durMax,
+            Variant = this.m.OrigVariant,
+            SpectralVariant = this.m.OrigSpectralVariant,
             Armor = this.m.OrigArmor,
             ArmorVal = this.m.OrigArmorVal,
             Temporary = true,

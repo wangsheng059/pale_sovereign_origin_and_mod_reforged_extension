@@ -1548,10 +1548,12 @@
                 if (cls === "fit-rider") fallback.show();
             }).attr("src", path).appendTo(art);
         }
+        var varIdx = mounted ? (spirit ? (rec.spectralVariant || 0) : (rec.variant || 0)) : 0;
         function piece(i) {
             var col = 3 * (idx % 3) + i;
             var row = Math.floor(idx / 3);
             var el = $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 12) + "%");
+            if (varIdx > 0) el.css("background-image", 'url("' + root + 'riding_layers_v' + varIdx + '.png")');
             applyMountTransform(el, 0).appendTo(art);
         }
         function tack(cell, drop) {
@@ -1590,7 +1592,8 @@
             image(rec ? paleResolveIconUrl(rec.icon) : fallback.find("img").attr("src"), "fit-icon");
             if (rec && (rec.wreck || rec.dur <= 0)) image("coui://gfx/ui/items/mounts/pale_mount_wreck_overlay_70x70.png", "fit-icon");
         }
-        var label = mounted ? (spirit ? "幽灵战马" : rec.name) : (rec && (rec.wreck || rec.dur <= 0) ? "残骸 · 禁骑" : "步战");
+        var vTag = mounted ? (spirit ? (rec.spectralVariantName || "") : (rec.variantName || "")) : "";
+        var label = mounted ? ((spirit ? "幽灵战马" : rec.name) + (vTag ? " · " + vTag : "")) : (rec && (rec.wreck || rec.dur <= 0) ? "残骸 · 禁骑" : "步战");
         frame.append($('<div class="fit-label"/>').text(label));
         head.prepend(frame);
     };

@@ -433,19 +433,117 @@ M.rescale <- function( _current, _oldMax, _newMax )
     return ::Math.max(1, ::Math.min(_newMax, ::Math.floor(_current * 1.0 * _newMax / _oldMax + 0.5001)));
 };
 
+// ───────────────────────── 外观变体名录与辅助函数 ─────────────────────────
+// 37 种常规坐骑 × 4 种外观 + 幽灵战马 × 3 种外观 = 151 种外观；变体 0 保持原版 v4 经典外观以兼容旧档。
+M.MountVariantNames <- {
+    nag                  = ["灰沙杂毛", "枯栗黑鬃", "苍灰斑驳", "烟褐黑毛"],
+    warhorse             = ["深骝色",   "黑鬃栗色", "灰白斑驳", "纯黑色"],
+    knight_warhorse      = ["黑铁重骝", "栗红战骝", "银灰铁斑", "深骝重骑"],
+    sanctum_warhorse     = ["圣洁珠白", "晨光象牙", "霜银斑白", "月白青灰"],
+    unicorn              = ["珠白金角", "霜银金角", "暖乳金角", "月辉金角"],
+    bone_nag             = ["旧羊皮骨", "墓泥焦骨", "风化灰白", "青苔朽骨"],
+    bone_warhorse        = ["苍骨幽蓝", "焦黑裂骨", "古铜朽骨", "寒霜白骨"],
+    rotten_warhorse      = ["尸绿缝合", "黑紫淤腐", "盐腌枯尸", "血痂烂尸"],
+    hellfire_destrier    = ["赤炎焦骨", "熔红裂骨", "灰烬白骨", "焦铁金焰"],
+    nightmare            = ["幽冥紫焰", "深渊青焰", "暗血紫火", "寒月苍焰"],
+    spectral_warhorse    = ["青蓝灵驹", "冰白灵驹", "幽紫灵驹"],
+    camel                = ["浅沙色",   "赤褐色",   "深褐色",   "灰白色"],
+    war_camel            = ["赤褐战驼", "金沙战驼", "墨褐战驼", "银白战驼"],
+    bone_camel           = ["沙黄枯骨", "风化白骨", "焦褐墓骨", "青灰古骨"],
+    bone_war_camel       = ["古铜幽蓝", "焦骨金焰", "白骨翠火", "青铜冰焰"],
+    dire_mount_wolf      = ["灰狼",     "黑狼",     "银灰狼",   "棕灰狼"],
+    tamed_direwolf       = ["深灰铁鞍", "玄黑铁鞍", "霜银铁鞍", "棕灰铁鞍"],
+    frenzied_direwolf    = ["棕红狂狼", "黑毛狂狼", "银灰狂狼", "荒灰狂狼"],
+    rotten_wolf          = ["尸绿腐狼", "黑紫烂狼", "盐枯干狼", "血腐残狼"],
+    undead_direwolf      = ["寒霜青骨", "墓白枯骨", "幽暗冻骨", "磷绿阴骨"],
+    frenzied_hellwolf    = ["焦炭橘焰", "熔岩赤焰", "灰烬金焰", "锻金灼焰"],
+    hellwolf_king        = ["苍蓝狼王", "冰白狼王", "幽紫狼王", "冥碧狼王"],
+    tamed_hyena          = ["浅黄斑点", "深褐斑点", "灰褐条纹", "浅灰斑驳"],
+    frenzied_hyena       = ["暗黄狂鬣", "深褐狂鬣", "条纹狂鬣", "苍灰狂鬣"],
+    rotten_hyena         = ["尸绿腐鬣", "暗紫溃鬣", "枯盐干鬣", "污血烂鬣"],
+    frenzied_rotten_hyena = ["毒碧腐鬣", "幽蓝腐鬣", "病黄腐鬣", "苍灰腐鬣"],
+    war_boar             = ["棕鬃战猪", "黑鬃长牙", "灰鬃钝牙", "红褐尖牙"],
+    ironmane_boar        = ["钢灰铁鬃", "玄黑铁鬃", "霜灰铁鬃", "赤铜铁鬃"],
+    rotten_boar          = ["尸绿腐猪", "淤黑烂猪", "盐干枯猪", "血渍残猪"],
+    ironmane_rotten_boar = ["幽蓝铁腐", "毒绿铁腐", "赤烬铁腐", "霜白铁腐"],
+    spider               = ["黑褐甲壳", "灰黑菱纹", "暗红血纹", "金黑斑纹"],
+    venomfang_spider     = ["暗褐毒牙", "灰黑毒牙", "暗红毒牙", "斑纹毒牙"],
+    rotten_spider        = ["枯褐裂甲", "霉灰烂甲", "黑紫朽甲", "黄斑枯甲"],
+    undead_spider        = ["白骨幽蓝", "灰骨冰白", "古黄毒绿", "青灰幽紫"],
+    hellhound            = ["幽蓝冥火", "暗炭余烬", "熔岩赤裂", "灰烬苍火"],
+    serpent_mount        = ["沙黄鳞纹", "赤褐菱斑", "黑金环纹", "灰绿眼斑"],
+    necroserpent         = ["古骨幽蓝", "焦铜裂骨", "风化白骨", "墓土青骨"],
+    gilded_necroserpent  = ["鎏金幽蓝", "赤金碧火", "古银冰焰", "暗金幽紫"]
+};
+
+M.variantCount <- function( _mountID )
+{
+    if (typeof _mountID == "string" && _mountID in this.MountVariantNames)
+        return this.MountVariantNames[_mountID].len();
+    return 1;
+};
+
+M.clampVariant <- function( _mountID, _variant )
+{
+    local cnt = this.variantCount(_mountID);
+    if (cnt <= 1 || (typeof _variant != "integer" && typeof _variant != "float"))
+        return 0;
+    local v = _variant.tointeger();
+    if (v < 0) return 0;
+    if (v >= cnt) return cnt - 1;
+    return v;
+};
+
+M.rollVariant <- function( _mountID )
+{
+    local cnt = this.variantCount(_mountID);
+    return cnt > 1 ? ::Math.rand(0, cnt - 1) : 0;
+};
+
+M.spectralVariantOf <- function( _record )
+{
+    if (_record == null || !("SpectralVariant" in _record))
+        return 0;
+    return this.clampVariant("spectral_warhorse", _record.SpectralVariant);
+};
+
+M.variantLabel <- function( _mountID, _variant, _isSpectralHorse = false )
+{
+    local key = _isSpectralHorse ? "spectral_warhorse" : _mountID;
+    if (!(key in this.MountVariantNames))
+        return "";
+    local names = this.MountVariantNames[key];
+    local idx = this.clampVariant(key, _variant);
+    return names[idx];
+};
+
+M.mountIconOf <- function( _record )
+{
+    if (!this.isKnown(_record))
+        return "mounts/pale_mount_warhorse_70x70.png";
+    local def = this.Mounts[_record.Mount];
+    local v = this.clampVariant(_record.Mount, _record.Variant);
+    if (v > 0)
+        return "mounts/pale_mount_" + _record.Mount + "_v" + v + "_70x70.png";
+    return def.Icon;
+};
+
 // ───────────────────────── 记录与序列化 ─────────────────────────
 // 记录是只含标量的平表。串格式：键=类型字母+值，以 | 分隔；i 整数、f 小数、b 布尔、s 字符串。
 // 未知键原样保留，所以新版本加字段不需要迁移旧档；改变已有键含义时才升 SchemaVersion 并写 migrate。
 M.newRecord <- function( _mountID, _options = null )
 {
     local def = this.Mounts[_mountID];
+    local hasExplicitVar = _options != null && ("Variant" in _options);
+    local hasExplicitSpecVar = _options != null && ("SpectralVariant" in _options);
     local record = {
         V = this.SchemaVersion,
         UID = "",
         Mount = _mountID,
         Dur = def.Durability,
         DurMax = def.Durability,
-        Variant = 0,
+        Variant = hasExplicitVar ? 0 : this.rollVariant(_mountID),
+        SpectralVariant = hasExplicitSpecVar ? 0 : (def.Undead && def.Family == "horse" ? this.rollVariant("spectral_warhorse") : 0),
         Rides = true,          // false：保留绑定、改为步战
         Armor = "",
         ArmorUID = "",
@@ -460,6 +558,8 @@ M.newRecord <- function( _mountID, _options = null )
     if (_options != null)
         foreach (key, value in _options)
             record[key] <- value;
+    record.Variant = this.clampVariant(_mountID, record.Variant);
+    record.SpectralVariant = this.clampVariant("spectral_warhorse", record.SpectralVariant);
     if (record.UID == "")
         record.UID = this.newUID("m");
     return record;
@@ -567,7 +667,7 @@ M.unpack <- function( _text )
 M.normalize <- function( _record )
 {
     local defaults = {
-        V = 1, UID = "", Mount = "", Dur = 0, DurMax = 0, Variant = 0, Rides = true, Armor = "", ArmorUID = "",
+        V = 1, UID = "", Mount = "", Dur = 0, DurMax = 0, Variant = 0, SpectralVariant = 0, Rides = true, Armor = "", ArmorUID = "",
         ArmorVal = 0, ArmorVariant = 0, Wreck = false, FactoryGiven = false, Source = "", CareDay = -1, ArmorCareDay = -1
     };
     foreach (key, value in defaults)
@@ -584,7 +684,9 @@ M.normalize <- function( _record )
             _record.DurMax = full;
         }
         _record.Dur = ::Math.max(0, ::Math.min(_record.Dur, _record.DurMax));
+        _record.Variant = this.clampVariant(_record.Mount, _record.Variant);
     }
+    _record.SpectralVariant = this.clampVariant("spectral_warhorse", _record.SpectralVariant);
     if (_record.Armor in this.Armors)
         _record.ArmorVal = ::Math.max(0, ::Math.min(_record.ArmorVal, this.Armors[_record.Armor].Armor));
     else if (_record.Armor == "")
@@ -981,7 +1083,7 @@ M.mountBarData <- function( _actor )
         return null;
     local charge = _actor.getSkills().getSkillByID(this.ChargeID);
     return {
-        icon = "ui/items/" + state.Mount.Icon, effect = this.RacialID, dur = state.Record.Dur, durMax = state.Record.DurMax,
+        icon = "ui/items/" + this.mountIconOf(state.Record), effect = this.RacialID, dur = state.Record.Dur, durMax = state.Record.DurMax,
         fatigue = state.MountFat, fatigueMax = state.MountFatMax,
         charge = charge == null ? -1 : this.chargeCooldownLeft(state, _actor), chargeCost = charge == null ? 0 : charge.getMountFatigueCost()
     };
@@ -1627,9 +1729,10 @@ M.armorTooltip <- function( _armorID, _value )
 M.recordTooltip <- function( _record )
 {
     local def = this.Mounts[_record.Mount], family = this.Families[def.Family];
+    local varLabel = this.variantLabel(_record.Mount, _record.Variant, false);
     local ret = [
         { id = 4, type = "progressbar", icon = "ui/icons/health.png", value = _record.Dur, valueMax = _record.DurMax, text = "" + _record.Dur + " / " + _record.DurMax, style = "hitpoints-slim" },
-        { id = 5, type = "text", icon = "ui/icons/special.png", text = (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" },
+        { id = 5, type = "text", icon = "ui/icons/special.png", text = (def.Undead ? "亡灵" : "活物") + "坐骑　" + family.Name + "　" + def.Tier + " 阶" + (varLabel != "" ? ("　外观：" + varLabel) : "") },
         { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + family.Share + "%" }
     ];
     if (family.Charge != null)

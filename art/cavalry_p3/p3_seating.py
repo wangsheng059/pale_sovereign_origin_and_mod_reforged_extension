@@ -72,9 +72,9 @@ def tack(mid, family):
     drop, bit, sag, size = RIG[family]
     bx, by = BITS.get(mid, bit)
     spirit = mid == "spectral_warhorse"
-    dark = (14, 22, 27) if spirit else (29, 19, 14)
-    leather = (34, 67, 73) if spirit else (96, 57, 34)
-    light = (98, 154, 159) if spirit else (168, 112, 69)
+    dark = (18, 20, 26) if spirit else (29, 19, 14)
+    leather = (66, 74, 86) if spirit else (96, 57, 34)
+    light = (154, 164, 178) if spirit else (168, 112, 69)
     if mid in ("nightmare", "hellhound", "hellwolf_king", "hellfire_destrier"):
         leather, light = (64, 53, 55), (118, 98, 92)
     if family == "camel":
@@ -165,18 +165,33 @@ def sprite(im):
     diff = C.rgb_pre_diffuse(data.astype(np.float32), alpha_thresh=138, iterations=5)
     edge = data[:, :, 3] < 98
     data[edge, :3] = diff[edge, :3]
+    semi = (data[:, :, 3] > 0) & (data[:, :, 3] < 220)
+    luma = 0.299 * data[:, :, 0].astype(np.float32) + 0.587 * data[:, :, 1].astype(np.float32) + 0.114 * data[:, :, 2].astype(np.float32)
+    hi = semi & (luma > 174.0)
+    if np.any(hi):
+        sc = (170.0 / np.maximum(luma[hi], 1.0))[:, None]
+        data[hi, :3] = np.clip(np.round(data[hi, :3].astype(np.float32) * sc), 0, 255).astype(np.uint8)
     assert C.check_edge_metrics("tack", data, "none")["whiteEdgePx"] == 0
     return dict(rgba=data, xy=(x - 80, r - 80, 74 - b, 74 - y), canvas=(160, 152), is_decal=False, spill_mode="none")
 
 
-def build():
+def build(unicorn_horn_sprite=None):
     manifest = json.loads((PREV / "manifest.json").read_text(encoding="utf8"))
     roster = manifest["ridingLayers"]["ids"]
     catalog = (MOD / "pale_sovereign/mounts_content.nut").read_text(encoding="utf8")
     families = dict(re.findall(r'M.registerMount\("(\w+)",\s*\{[^}]*?Family\s*=\s*"(\w+)"', catalog))
     families["spectral_warhorse"] = "horse"
     assert set(families) == set(roster) and len(roster) == 38
-    sprites = {f"pale_tack_{mid}": sprite(tack(mid, families[mid])) for mid in roster}
+    cells = {mid: tack(mid, families[mid]) for mid in roster}
+    if unicorn_horn_sprite is not None:
+        # Composite the protruding golden spiral horn onto pale_tack_unicorn so it cleanly pierces
+        # above forehead chanfron armors (blessed_barding / knight_barding) in battle and Camp UI.
+        hx0, _, _, hy1 = unicorn_horn_sprite["xy"]
+        horn_im = Image.fromarray(unicorn_horn_sprite["rgba"], "RGBA")
+        px = int(round(ORIGIN[0] + hx0))
+        py = int(round(ORIGIN[1] - hy1))
+        cells["unicorn"].alpha_composite(horn_im, (px, py))
+    sprites = {f"pale_tack_{mid}": sprite(cells[mid]) for mid in roster}
     sprites.update({name: sprite(cell) for name, cell in hand_cells()})
     assert len(sprites) == 46
     C.pack_atlas_and_write_brush(sprites, str(ATLAS), str(BRUSH), "gfx/" + ATLAS.name)
@@ -187,13 +202,13 @@ def build():
         assert C.crop_from_gl_atlas(atlas, parsed[name]).tobytes() == spr["rgba"].tobytes()
         C.paste_bb_sprite(sheet, (i % 9) * CELL[0] + 80, (i // 9) * CELL[1] + 74, atlas, parsed[name])
     sheet.save(PREV / "riding_tack.png", optimize=True)
-    manifest["version"] = max(7, manifest.get("version", 7))
+    manifest["version"] = max(8, manifest.get("version", 8))
     manifest["tack"] = {"columns": 9, "rows": 6, "brushes": list(sprites)}
     manifest["files"] = sorted(set(manifest["files"] + ["riding_tack.png"]))
     manifest["stackOrder"] = ["back", "saddle", "armor_back", "rider", "front", "armor_front", "injury", "tack", "rein_hand"]
     (PREV / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
     review(roster, [families[mid] for mid in roster])
-    print("Verified 38 v4 saddle/rein fits + 8 hand inserts:", atlas.size)
+    print("Verified 38 v4 saddle/rein fits (+ unicorn protruding horn) + 8 hand inserts:", atlas.size)
 
 
 def review(roster, family_ids):

@@ -607,6 +607,8 @@ V.ensureVis <- function( _actor )
         ArmsDelta = null,
         AppliedFlip = false,
         AppliedMount = "",
+        AppliedVariant = 0,
+        AppliedSpectralVariant = 0,
         AppliedArmor = "",
         AppliedArmorDamaged = false,
         AppliedInjured = false,
@@ -642,6 +644,19 @@ V.hasMountArt <- function( _mountID )
     if (typeof _mountID != "string" || _mountID == "")
         return false;
     return ::doesBrushExist("pale_mount_back_" + _mountID) && ::doesBrushExist("pale_mount_front_" + _mountID);
+};
+
+// Resolve per-variant mount brush with graceful fallback to canonical v0 brush.
+V.resolveMountLayerBrush <- function( _mountID, _part, _variant = 0 )
+{
+    local baseBrush = "pale_mount_" + _part + "_" + _mountID;
+    if (_variant > 0)
+    {
+        local varBrush = baseBrush + "_v" + _variant;
+        if (::doesBrushExist(varBrush))
+            return varBrush;
+    }
+    return baseBrush;
 };
 
 V.resolveArmorBrushes <- function( _armorID, _damaged, _familyID = "" )
@@ -1288,11 +1303,12 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     // Hide physical iron barding on bespoke Hexwraith spectral warhorse and when durability reaches 0.
     local armorBrushes = (useSpectralHorse || !armorVisible) ? { Back = null, Front = null } : this.resolveArmorBrushes(armorID, armorDamaged, _state.Family.ID);
 
-    local backBrush = useSpectralHorse ? "pale_mount_back_spectral_warhorse" : ("pale_mount_back_" + mountID);
-    local saddleBrush = useSpectralHorse ? "pale_mount_saddle_spectral_warhorse" : ("pale_mount_saddle_" + mountID);
-    local frontBrush = useSpectralHorse ? "pale_mount_front_spectral_warhorse" : ("pale_mount_front_" + mountID);
-    local injBrush = useSpectralHorse ? "pale_mount_inj_spectral_warhorse" : ("pale_mount_inj_" + mountID);
-    local seatBrush = "pale_tack_" + (useSpectralHorse ? "spectral_warhorse" : mountID);
+    local varIdx = useSpectralHorse ? M.spectralVariantOf(rec) : M.clampVariant(mountID, rec.Variant);
+    local backBrush = this.resolveMountLayerBrush(visualMountID, "back", varIdx);
+    local saddleBrush = this.resolveMountLayerBrush(visualMountID, "saddle", varIdx);
+    local frontBrush = this.resolveMountLayerBrush(visualMountID, "front", varIdx);
+    local injBrush = this.resolveMountLayerBrush(visualMountID, "inj", varIdx);
+    local seatBrush = "pale_tack_" + visualMountID;
     local grip = isSpectral ? "" : this.reinHand(_actor);
     local handBrush = "pale_rein_" + grip;
     local seatDrop = this.SeatDrop[_state.Family.ID];
@@ -1418,6 +1434,8 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     vis.ArmsDelta = layout.Arms;
     vis.AppliedFlip = flip;
     vis.AppliedMount = mountID;
+    vis.AppliedVariant = M.clampVariant(mountID, rec.Variant);
+    vis.AppliedSpectralVariant = M.spectralVariantOf(rec);
     vis.AppliedArmor = armorID;
     vis.AppliedArmorDamaged = armorDamaged;
     vis.AppliedInjured = injured;
@@ -1487,6 +1505,8 @@ V.restoreUnmounted <- function( _actor, _setDirty = true )
     vis.ShieldDelta = null;
     vis.ArmsDelta = null;
     vis.AppliedMount = "";
+    vis.AppliedVariant = 0;
+    vis.AppliedSpectralVariant = 0;
     vis.AppliedArmor = "";
     vis.AppliedArmorDamaged = false;
     vis.AppliedInjured = false;
@@ -1565,7 +1585,10 @@ V.spawnWreckDecal <- function( _actor, _state )
         return false;
 
     local kind = _state.Mount.Undead ? "undead" : "living";
-    local brush = "pale_mount_wreck_" + _state.Family.ID + "_" + kind;
+    local varIdx = (_state.Record != null) ? M.clampVariant(_state.Mount.ID, _state.Record.Variant) : 0;
+    local brush = "pale_mount_wreck_" + _state.Mount.ID + "_v" + varIdx;
+    if (!::doesBrushExist(brush))
+        brush = "pale_mount_wreck_" + _state.Family.ID + "_" + kind;
     if (!::doesBrushExist(brush))
         return false;
 
@@ -1742,7 +1765,10 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             {
                 local st = M.getState(this);
                 local curSpectral = st != null && ((st.Rider == "spectral") || M.isGhostRider(this));
-                if (::Math.abs(V.getBodyScale(this) - vis.AppliedBodyScale) > 0.005 || V.getRiderArchetype(this) != vis.AppliedArchetype || curSpectral != vis.AppliedSpectral)
+                local curVar = (st != null && st.Record != null) ? M.clampVariant(st.Record.Mount, st.Record.Variant) : 0;
+                local curSpecVar = (st != null && st.Record != null) ? M.spectralVariantOf(st.Record) : 0;
+                if (::Math.abs(V.getBodyScale(this) - vis.AppliedBodyScale) > 0.005 || V.getRiderArchetype(this) != vis.AppliedArchetype
+                    || curSpectral != vis.AppliedSpectral || curVar != vis.AppliedVariant || curSpecVar != vis.AppliedSpectralVariant)
                     V.applyMounted(this, st, false);
             }
         }
@@ -1761,17 +1787,27 @@ V.getAllRequiredBrushes <- function()
     local out = [];
     foreach (mid in this.AllMountIDs)
     {
-        out.push("pale_mount_back_" + mid);
-        out.push("pale_mount_saddle_" + mid);
-        out.push("pale_mount_front_" + mid);
-        out.push("pale_mount_inj_" + mid);
+        for (local vi = 0; vi < 4; ++vi)
+        {
+            local suf = vi == 0 ? "" : ("_v" + vi);
+            out.push("pale_mount_back_" + mid + suf);
+            out.push("pale_mount_saddle_" + mid + suf);
+            out.push("pale_mount_front_" + mid + suf);
+            out.push("pale_mount_inj_" + mid + suf);
+            if (mid != "unicorn")
+                out.push("pale_mount_wreck_" + mid + "_v" + vi);
+        }
         out.push("pale_tack_" + mid);
     }
     out.push("pale_tack_spectral_warhorse");
     foreach (hand in this.ReinHands) out.push("pale_rein_" + hand);
-    out.push("pale_mount_back_spectral_warhorse");
-    out.push("pale_mount_saddle_spectral_warhorse");
-    out.push("pale_mount_front_spectral_warhorse");
+    for (local svi = 0; svi < 3; ++svi)
+    {
+        local ssuf = svi == 0 ? "" : ("_v" + svi);
+        out.push("pale_mount_back_spectral_warhorse" + ssuf);
+        out.push("pale_mount_saddle_spectral_warhorse" + ssuf);
+        out.push("pale_mount_front_spectral_warhorse" + ssuf);
+    }
     foreach (wb in this.AllWreckBrushes)
         out.push(wb);
     foreach (aid in this.AllArmorIDs)
@@ -1883,6 +1919,8 @@ V.probeActorOffsets <- function( _actor )
         Archetype = vis != null ? vis.AppliedArchetype : this.getRiderArchetype(_actor),
         BodyScale = this.getBodyScale(_actor),
         Mount = vis != null ? vis.AppliedMount : "",
+        Variant = vis != null ? vis.AppliedVariant : 0,
+        SpectralVariant = vis != null ? vis.AppliedSpectralVariant : 0,
         Armor = vis != null ? vis.AppliedArmor : "",
         ArmorDamaged = vis != null ? vis.AppliedArmorDamaged : false,
         Injured = vis != null ? vis.AppliedInjured : false,

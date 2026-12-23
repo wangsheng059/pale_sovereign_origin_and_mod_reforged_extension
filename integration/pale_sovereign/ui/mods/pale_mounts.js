@@ -406,7 +406,7 @@
                 var x = m.mounts[k].rec, a = m.armors[m.armorOf[k]];
                 if (ui.filter === "free" && m.riderOf[k] || ui.filter === "todo" && !hurt(x)) continue;
                 out.push({ key: k, html: '<div class="pm-row' + (ui.now.riderOf[k] !== m.riderOf[k] || ui.now.armorOf[k] !== m.armorOf[k] ? " is-new" : "") + '"><div class="pm-face">' + pic(x.icon, x.wreck ? "is-dead" : "") + "</div><b>" + esc(x.name) + "</b><s>" + (x.undead ? "亡灵" : "活物") + " · " + esc(x.familyName) + " " + RANK[x.tier] +
-                    " · " + (a ? esc(a.name) : "没披甲") + "</s>" + bar(x.dur, x.durMax) + '<em class="' + (hurt(x) ? "is-bad" : "") + '">' + esc(state(x, owner(k))) + "</em></div>", rec: x, free: !m.riderOf[k] });
+                    (x.variantName ? " · " + esc(x.variantName) : "") + " · " + (a ? esc(a.name) : "没披甲") + "</s>" + bar(x.dur, x.durMax) + '<em class="' + (hurt(x) ? "is-bad" : "") + '">' + esc(state(x, owner(k))) + "</em></div>", rec: x, free: !m.riderOf[k] });
             }
             out.sort(function (p, q) { return !p.rec ? (q.rec ? -1 : 0) : !q.rec ? 1 : p.rec.familyName === q.rec.familyName ? q.rec.tier - p.rec.tier || (p.rec.uid < q.rec.uid ? -1 : 1) : p.rec.familyName < q.rec.familyName ? -1 : 1; });
         }
@@ -572,7 +572,7 @@
         var m = ui.m, out = [], fit = m.fit[r.key];
         function add(uid) {
             var rec = m.mounts[uid].rec, holder = m.riderOf[uid];
-            out.push({ id: uid, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: RANK[rec.tier] + " · " + rec.dur + "/" + rec.durMax, rank: rec.tier * 1000 + rec.durMax, on: uid === fit.uid,
+            out.push({ id: uid, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + " · " + rec.dur + "/" + rec.durMax, rank: rec.tier * 1000 + rec.durMax, on: uid === fit.uid,
                 foot: uid === fit.uid ? (uid === ui.now.fit[r.key].uid ? "现在骑着" : "换成它") : holder ? short(m.byKey[holder].who.name) + "骑着" : "仓库", tip: holder && uid !== fit.uid ? m.byKey[holder].who.name + "骑着，换过来以后对方改为步战" : "", taken: holder && uid !== fit.uid,
                 block: uid === fit.uid ? "" : rideBlock(r, rec), go: function () { giveMount(ui, r.key, uid); } });
         }
@@ -605,7 +605,7 @@
         this.fillPaleMountsCard(ui, {
             face: face(w), portrait: w.figure ? Path.PROCEDURAL + w.figure : "", pose: w.pose, rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
             name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了狼、鬣狗、蛛魔、地狱犬，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品栏的宠物），用于坐骑疲劳值上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
-            slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? RANK[rec.tier] + "阶 · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
+            slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + "阶 · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec),
             table: compare(now, next), about: about(p, perks),
             acts: [
@@ -643,7 +643,7 @@
         var strip = ui.strip.mount, loose = x.loc !== "bro" || owner;
         this.fillPaleMountsCard(ui, {
             face: pic(rec.icon), rec: rec, armor: a, rides: true, portrait: "", name: rec.name,
-            sub: (rec.undead ? "亡灵" : "活物") + " · " + esc(rec.familyName) + " · " + RANK[rec.tier] + "阶<br/>价值 " + rec.value + " 克朗" + (rec.isPetOrigin ? " · 宠物上鞍而来" : ""),
+            sub: (rec.undead ? "亡灵" : "活物") + " · " + esc(rec.familyName) + " · " + RANK[rec.tier] + "阶" + (rec.variantName ? " · 外观：" + esc(rec.variantName) : "") + "<br/>价值 " + rec.value + " 克朗" + (rec.isPetOrigin ? " · 宠物上鞍而来" : ""),
             slots: slot("rider", strip === "rider", owner && face(owner.who), owner ? owner.who.name : "没人骑", owner ? (f.rides ? "骑着它" : "步战，留营") : rec.wreck ? "先修好才能骑" : "点下面挑一个人") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : "点这里挑一件", !loose),
             table: now ? compare(now, null) : "", about: now ? about(now) : "",

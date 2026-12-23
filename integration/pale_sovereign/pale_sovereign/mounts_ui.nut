@@ -749,10 +749,16 @@ U.formatRecordSummary <- function( _rec )
     local def = M.Mounts[_rec.Mount];
     local fam = M.Families[def.Family];
     local armorDef = (_rec.Armor != "" && _rec.Armor in M.Armors) ? M.Armors[_rec.Armor] : null;
+    local varIdx = M.clampVariant(_rec.Mount, _rec.Variant);
+    local specVarIdx = M.spectralVariantOf(_rec);
     return {
         uid = _rec.UID,
         shortUid = this.shortUID(_rec.UID),
         mountID = _rec.Mount,
+        variant = varIdx,
+        spectralVariant = specVarIdx,
+        variantName = M.variantLabel(_rec.Mount, varIdx, false),
+        spectralVariantName = M.variantLabel("spectral_warhorse", specVarIdx, true),
         name = M.nameOf(_rec),
         baseName = def.Name,
         family = def.Family,
@@ -767,7 +773,7 @@ U.formatRecordSummary <- function( _rec )
         wreck = _rec.Wreck,
         source = _rec.Source,
         factoryGiven = _rec.FactoryGiven,
-        icon = this.itemIconPath(def.Icon),
+        icon = this.itemIconPath(M.mountIconOf(_rec)),
         value = def.Value + (armorDef != null ? armorDef.Value : 0),
         traits = clone def.TraitText,
         armorID = _rec.Armor,

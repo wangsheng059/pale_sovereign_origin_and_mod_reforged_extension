@@ -737,6 +737,8 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     catch (e) { prevCareDay = -1; }
 
     local orig = this.getPetMetaField(_petItem, "orig", "");
+    local prevMVarStr = this.getPetMetaField(_petItem, "mv", "");
+    local prevSVarStr = this.getPetMetaField(_petItem, "sv", "");
     local level = 1, xp = 0, variant = 1, petName = "宠物";
     try { level = _petItem.m.Level.tointeger(); } catch (e) {}
     try { xp = _petItem.m.XP.tointeger(); } catch (e) {}
@@ -744,7 +746,7 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
     try { petName = "" + _petItem.m.Name; } catch (e) {}
 
     // §4.8: Saddled pets NEVER generate factory armor (FactoryGiven = true).
-    local rec = M.newRecord(_mountID, {
+    local opts = {
         Dur = dur,
         DurMax = durMax,
         FactoryGiven = true,
@@ -769,7 +771,12 @@ P.packPetItem <- function( _petItem, _mountID, _paidTier )
         PetOrig = orig,
         PetUndead = def.Undead,
         PetHealHour = currentWorldHours()
-    });
+    };
+    if (prevMVarStr != "")
+        try { opts.Variant <- prevMVarStr.tointeger(); } catch (e) {}
+    if (prevSVarStr != "")
+        try { opts.SpectralVariant <- prevSVarStr.tointeger(); } catch (e) {}
+    local rec = M.newRecord(_mountID, opts);
     return rec;
 };
 
@@ -844,6 +851,8 @@ P.unpackPetItem <- function( _record )
         meta.orig <- _record.PetOrig;
     if ("CareDay" in _record && _record.CareDay >= 0)
         meta.cd <- "" + _record.CareDay.tointeger();
+    meta.mv <- "" + M.clampVariant(_record.Mount, _record.Variant);
+    meta.sv <- "" + M.spectralVariantOf(_record);
     this.setPetMeta(item, meta);
 
     try { item.updateCompanion(); } catch (e) {}

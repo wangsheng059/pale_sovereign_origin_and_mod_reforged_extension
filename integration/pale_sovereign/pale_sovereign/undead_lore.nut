@@ -2,7 +2,7 @@ local S = ::PaleSovereign;
 
 // Permanent undead biography generator:
 // - Tier-1 zombie / skeleton / skeleton_archer keep their classic Origin (15) + Form (5) + Camp (10).
-// - All 25 mid/high-tier skeleton, zombie, and permanent ghost units pair the brother's locked Tier-1 Origin
+// - All 28 mid/high-tier skeleton, zombie, and permanent ghost units pair the brother's locked Tier-1 Origin
 //   (or FormerComrade origin for converted living veterans) + optional Tier-2 predecessor bridge (%prev% on Tier-3)
 //   with 10 unit-specific Forms and 10 unit-specific Camp vignettes (~190-260 chars across every combination).
 S.UndeadLore <- {
@@ -159,7 +159,7 @@ S.UndeadLore <- {
     }
 };
 
-// Load unit-specific Forms & Camp pools for all 25 mid/high-tier skeleton, zombie, and permanent ghost units,
+// Load unit-specific Forms & Camp pools for all 28 mid/high-tier skeleton, zombie, and permanent ghost units,
 // plus randomized multi-paragraph biographies for all 5 Soulbound classes.
 ::include("pale_sovereign/undead_lore_skeletons");
 ::include("pale_sovereign/undead_lore_zombies");
@@ -167,7 +167,7 @@ S.UndeadLore <- {
 ::include("pale_sovereign/undead_lore_soulbound");
 
 // Lore schema version: saves below this version (or with empty Description/RawDescription) are rebuilt on load.
-S.UndeadLoreVersion <- 6;
+S.UndeadLoreVersion <- 7;
 
 S.Tier3PhysicalBridges <- [
     "此后它褪去%mid%旧貌，",

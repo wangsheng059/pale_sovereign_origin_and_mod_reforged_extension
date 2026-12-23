@@ -46,8 +46,8 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
         local def = M.Mounts[record.Mount];
         this.m.Name = M.nameOf(record);
         this.m.Description = def.Description;
-        this.m.Icon = def.Icon;
-        this.m.IconLarge = def.Icon;
+        this.m.Icon = M.mountIconOf(record);
+        this.m.IconLarge = this.m.Icon;
         this.m.Value = def.Value;
         if (record.Armor in M.Armors)
             this.m.Value += M.Armors[record.Armor].Value;

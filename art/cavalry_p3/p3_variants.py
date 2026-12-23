@@ -232,8 +232,13 @@ def paint_dorsal_spines(rgba_u8, spines, base_rgb=(188, 178, 152), tip_rgb=(228,
 def paint_flames(rgba_u8, tongues, palette="hellfire", clip_inside=False):
     pals = {
         "hellfire": ((48, 14, 10, 220), (195, 42, 16, 235), (242, 128, 24, 245), (255, 224, 118, 250)),
+        "crimson":  ((44, 10, 12, 225), (168, 20, 18, 240), (228, 52, 28, 248), (255, 196, 128, 250)),
+        "amber":    ((44, 26, 8, 220),  (178, 104, 18, 235), (238, 178, 42, 245), (255, 244, 176, 250)),
         "soulblue": ((12, 34, 48, 215), (36, 128, 178, 235), (92, 215, 245, 245), (205, 250, 255, 250)),
-        "toxic": ((18, 42, 16, 215), (56, 152, 42, 235), (124, 224, 68, 245), (218, 255, 160, 250)),
+        "icewhite": ((22, 34, 44, 215), (112, 152, 176, 235), (192, 224, 240, 245), (244, 252, 255, 250)),
+        "violet":   ((32, 14, 48, 220), (108, 42, 168, 238), (176, 98, 238, 246), (238, 208, 255, 250)),
+        "emerald":  ((12, 40, 32, 218), (26, 138, 106, 236), (72, 212, 164, 245), (204, 255, 232, 250)),
+        "toxic":    ((18, 42, 16, 215), (56, 152, 42, 235), (124, 224, 68, 245), (218, 255, 160, 250)),
     }
     c_out, c_mid, c_hi, c_core = pals[palette]
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -266,9 +271,126 @@ def paint_flames(rgba_u8, tongues, palette="hellfire", clip_inside=False):
         arr[:, :, 3] *= C.soft_mask(inside, blur_r=1.5)
         ov = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
     res = _composite_over(rgba_u8, ov)
-    if palette != "toxic":
+    if palette not in ("toxic", "emerald"):
         res = np.clip(C.enforce_zero_spill(res.astype(np.float32), "green"), 0, 255).astype(np.uint8)
     return res
+
+
+def paint_bone_cracks(rgba_u8, seed_key, crack_rgb=(20, 15, 12), hi_rgb=(224, 214, 192), glow_rgb=None, count=11, mask_f=None):
+    """Paint crisp hand-inked branching bone/chitin fracture lines clipped strictly inside opaque regions."""
+    a_in = C.erode_bool(rgba_u8[:, :, 3] > 180, radius=8)
+    if mask_f is not None:
+        a_in = a_in & (mask_f > 0.55)
+    ys, xs = np.where(a_in)
+    if len(xs) < 400:
+        return rgba_u8
+    rng = np.random.default_rng(C.sdbm64("crack_" + seed_key))
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for _ in range(count):
+        idx = int(rng.integers(0, len(xs)))
+        cx, cy = float(xs[idx]), float(ys[idx])
+        ang = float(rng.uniform(-math.pi, math.pi))
+        pts = [(cx, cy)]
+        segs = int(rng.integers(3, 6))
+        for _s in range(segs):
+            step = float(rng.uniform(14.0, 30.0))
+            ang += float(rng.uniform(-0.68, 0.68))
+            cx += math.cos(ang) * step
+            cy += math.sin(ang) * step
+            pts.append((cx, cy))
+        if glow_rgb is not None:
+            d.line(pts, fill=(*glow_rgb, 150), width=9, joint="curve")
+        d.line([(p[0] + 2, p[1] + 2) for p in pts], fill=(*hi_rgb, 140), width=4, joint="curve")
+        d.line(pts, fill=(*crack_rgb, 238), width=5, joint="curve")
+        if glow_rgb is not None:
+            d.line(pts, fill=(*glow_rgb, 225), width=2, joint="curve")
+        if len(pts) >= 3:
+            bx, by = pts[len(pts) // 2]
+            bang = ang + float(rng.choice([-0.85, 0.85]))
+            bpts = [(bx, by), (bx + math.cos(bang) * 20.0, by + math.sin(bang) * 20.0)]
+            d.line(bpts, fill=(*crack_rgb, 220), width=3)
+            if glow_rgb is not None:
+                d.line(bpts, fill=(*glow_rgb, 195), width=1)
+    arr = np.array(ov, dtype=np.float32)
+    clip_m = C.soft_mask(a_in.astype(np.float32), blur_r=2.0)
+    arr[:, :, 3] *= clip_m
+    return _composite_over(rgba_u8, Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA"))
+
+
+def paint_decay_mottling(rgba_u8, seed_key, blotch_rgb=(54, 34, 48), count=22, radius_range=(18, 46), alpha=105, mask_f=None):
+    """Paint organic necrotic bruising, crypt moss, blood-rot, or salt-crust mottling inside the coat."""
+    a_in = C.erode_bool(rgba_u8[:, :, 3] > 180, radius=10)
+    if mask_f is not None:
+        a_in = a_in & (mask_f > 0.55)
+    ys, xs = np.where(a_in)
+    if len(xs) < 400:
+        return rgba_u8
+    rng = np.random.default_rng(C.sdbm64("rot_" + seed_key))
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for _ in range(count):
+        idx = int(rng.integers(0, len(xs)))
+        cx, cy = float(xs[idx]), float(ys[idx])
+        rx = float(rng.uniform(radius_range[0], radius_range[1]))
+        ry = rx * float(rng.uniform(0.55, 1.15))
+        d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(*blotch_rgb, alpha))
+    ov = ov.filter(ImageFilter.GaussianBlur(radius=6.0))
+    arr = np.array(ov, dtype=np.float32)
+    arr[:, :, 3] *= C.soft_mask(a_in.astype(np.float32), blur_r=2.5)
+    return _composite_over(rgba_u8, Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA"))
+
+
+def paint_dapple_spots(rgba_u8, seed_key, spot_rgb=(236, 240, 244), ring_rgb=(138, 146, 156), count=34, mask_f=None):
+    """Paint soft Battle Brothers painterly dapple rosettes onto pale/silver horse coats."""
+    a_in = C.erode_bool(rgba_u8[:, :, 3] > 180, radius=12)
+    if mask_f is not None:
+        a_in = a_in & (mask_f > 0.60)
+    body_zone = C.poly_mask((H, W), [(90, 400), (745, 295), (760, 795), (90, 810)]) > 0.5
+    a_in = a_in & body_zone
+    ys, xs = np.where(a_in)
+    if len(xs) < 400:
+        return rgba_u8
+    rng = np.random.default_rng(C.sdbm64("dap_" + seed_key))
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for _ in range(count):
+        idx = int(rng.integers(0, len(xs)))
+        cx, cy = float(xs[idx]), float(ys[idx])
+        rx = float(rng.uniform(11.0, 22.0))
+        ry = rx * float(rng.uniform(0.70, 1.05))
+        d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(*ring_rgb, 82))
+        d.ellipse([cx - rx * 0.62, cy - ry * 0.62, cx + rx * 0.62, cy + ry * 0.62], fill=(*spot_rgb, 96))
+    ov = ov.filter(ImageFilter.GaussianBlur(radius=3.5))
+    arr = np.array(ov, dtype=np.float32)
+    arr[:, :, 3] *= C.soft_mask(a_in.astype(np.float32), blur_r=2.5)
+    return _composite_over(rgba_u8, Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA"))
+
+
+def recolor_glow_regions(rgba_u8, src_hue_range, target_rgb, sat_min=0.34, val_min=0.36, mask_f=None, spill_mode="green"):
+    """Recolor glowing eyes/flames/runes within a source HSV hue band while keeping neutral bone/leather untouched."""
+    out = rgba_u8.astype(np.float32).copy()
+    h, s, v = C.rgb_to_hsv_np(out[:, :, :3])
+    lo, hi = src_hue_range
+    if lo <= hi:
+        in_h = (h >= lo) & (h <= hi)
+    else:
+        in_h = (h >= lo) | (h <= hi)
+    w = np.clip((s - sat_min) / 0.22, 0.0, 1.0) * np.clip((v - val_min) / 0.22, 0.0, 1.0) * in_h.astype(np.float32)
+    if mask_f is not None:
+        w *= np.clip(mask_f, 0.0, 1.0)
+    w = w * (out[:, :, 3] > 20).astype(np.float32)
+    if np.max(w) < 0.02:
+        return rgba_u8
+    tgt = np.array(target_rgb, dtype=np.float32)
+    hot = np.clip((v - 0.72) / 0.28, 0.0, 1.0)[:, :, None]
+    mapped = tgt[None, None, :] * (0.28 + 0.92 * v[:, :, None]) * (1.0 - 0.55 * hot) + np.array([255.0, 255.0, 255.0]) * (0.55 * hot)
+    mapped = np.clip(mapped, 0.0, 255.0)
+    wm = w[:, :, None]
+    out[:, :, :3] = out[:, :, :3] * (1.0 - wm) + mapped * wm
+    if spill_mode != "none":
+        out = C.enforce_zero_spill(out, spill_mode)
+    return np.clip(np.round(out), 0, 255).astype(np.uint8)
 
 
 def paint_blood_muzzle_and_scars(rgba_u8, splatters, slashes):
@@ -316,40 +438,69 @@ def paint_saddle_accent(rgba_u8, style="knight_gold"):
             d.ellipse([rx - 6, ry - 6, rx + 6, ry + 6], fill=(24, 16, 10, 240))
             d.ellipse([rx - 3.5, ry - 3.5, rx + 3.5, ry + 3.5], fill=(236, 194, 82, 255))
     elif style == "heavy_iron":
-        for (rx, ry) in [(328, 412), (355, 444), (508, 398), (522, 362)]:
-            d.ellipse([rx - 8, ry - 8, rx + 8, ry + 8], fill=(18, 20, 24, 245))
-            d.ellipse([rx - 5, ry - 5, rx + 5, ry + 5], fill=(155, 164, 174, 255))
+        # Iron-trimmed saddlecloth border + forged steel studs so T2 direwolves/ironmane boars pop clearly vs T1!
+        trim = [(222, 622), (295, 638), (365, 646)]
+        d.line(trim, fill=(16, 18, 22, 245), width=13)
+        d.line(trim, fill=(138, 148, 160, 245), width=7)
+        d.line([(222, 620), (295, 636), (365, 644)], fill=(208, 218, 228, 210), width=2)
+        for (rx, ry) in [(328, 412), (355, 444), (508, 398), (522, 362), (255, 616), (322, 628), (566, 542), (618, 578)]:
+            d.ellipse([rx - 8, ry - 8, rx + 8, ry + 8], fill=(16, 18, 22, 248))
+            d.ellipse([rx - 5, ry - 5, rx + 5, ry + 5], fill=(172, 182, 194, 255))
     return _composite_over(rgba_u8, ov)
 
 
-def remove_unicorn_horn_v4(unicorn_u8):
-    """Cleanly erase front-turned unicorn_v4 spiral gold horn and graft its own painted ear/forelock for Sanctum Warhorse."""
-    out = unicorn_u8.copy()
-    # 1) Erase entire spiral horn + outer sky tip completely (0 residual pixels)
+def extract_unicorn_horn_v4(unicorn_u8):
+    """Extract ONLY the bold pivoted golden spiral horn from master_unicorn_v4 so it can composite cleanly
+    onto pale_tack_unicorn (above blessed_barding / knight_barding chanfrons) in battle and Camp UI."""
     horn_poly = [
-        (802, 232), (866, 152), (940, 72), (985, 112), (892, 224), (854, 272), (804, 270),
+        (806, 236), (812, 214), (848, 178), (890, 128), (932, 82), (968, 52),
+        (976, 74), (934, 134), (898, 190), (874, 240), (862, 276), (836, 286), (810, 270),
     ]
-    hm = C.soft_mask(C.poly_mask((H, W), horn_poly), blur_r=2.0)
-    out[:, :, 3] = np.clip(out[:, :, 3].astype(np.float32) * (1.0 - hm), 0, 255).astype(np.uint8)
+    hp = C.poly_mask((H, W), horn_poly)
+    rgb = unicorn_u8[:, :, :3].astype(np.float32)
+    ear_zone = C.poly_mask((H, W), [(836, 136), (892, 136), (878, 210), (836, 210)])
+    is_white_ear = (ear_zone > 0.3) & ((rgb[:, :, 0] - rgb[:, :, 2]) < 22) & (rgb[:, :, 2] > 110)
+    hm = np.clip(C.soft_mask(hp * (1.0 - is_white_ear.astype(np.float32)), blur_r=0.9), 0.0, 1.0)
+    horn = C.apply_mask(unicorn_u8, hm)
+    horn = C.remove_small_components(horn, min_area=180, alpha_thresh=14)
+    return horn
 
-    # 2) Mirror unicorn's own hand-painted pearl-white left ear (x=722..778, y=132..236) cleanly into right ear slot
+
+def remove_unicorn_horn_v4(unicorn_u8):
+    """Cleanly erase the bold unicorn_v4 spiral gold horn and graft its own painted ear, browband & forelock for Sanctum Warhorse."""
+    out = unicorn_u8.copy()
+    erase_poly = [
+        (806, 232), (835, 130), (976, 48), (990, 96),
+        (912, 218), (886, 250), (870, 278), (838, 284), (810, 270),
+    ]
+    em = C.soft_mask(C.poly_mask((H, W), erase_poly), blur_r=1.5)
+    out[:, :, 3] = np.clip(out[:, :, 3].astype(np.float32) * (1.0 - em), 0, 255).astype(np.uint8)
+
     src_im = Image.fromarray(unicorn_u8, "RGBA")
-    l_ear = src_im.crop((722, 132, 778, 236)).transpose(Image.Transpose.FLIP_LEFT_RIGHT).resize((50, 106), Image.Resampling.LANCZOS)
+    l_ear = src_im.crop((722, 136, 780, 242)).transpose(Image.Transpose.FLIP_LEFT_RIGHT).resize((52, 104), Image.Resampling.LANCZOS)
     e_arr = np.array(l_ear, dtype=np.float32)
     ey = np.linspace(0.0, 1.0, e_arr.shape[0], dtype=np.float32)[:, None]
-    e_arr[:, :, 3] *= (1.0 - C.quintic_smoothstep(0.86, 1.0, ey))
+    e_arr[:, :, 3] *= (1.0 - C.quintic_smoothstep(0.84, 1.0, ey))
     ear_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ear_layer.paste(Image.fromarray(np.clip(np.round(e_arr), 0, 255).astype(np.uint8), "RGBA"), (844, 136))
-    # Fill inner poll under ear/forelock with soft pearl-white undercoat so zero transparent gaps remain
+    ear_layer.paste(Image.fromarray(np.clip(np.round(e_arr), 0, 255).astype(np.uint8), "RGBA"), (844, 140))
     d_fill = ImageDraw.Draw(ear_layer)
-    d_fill.polygon([(804, 224), (848, 218), (876, 228), (874, 266), (850, 276), (806, 274)], fill=(208, 202, 192, 255))
-    # Place grafted right ear + poll undercoat BEHIND existing intact forehead hair so seam is completely hidden
+    d_fill.polygon([(804, 214), (866, 210), (884, 232), (884, 286), (836, 290), (804, 274)], fill=(192, 185, 174, 255))
+
     base_im = ear_layer.copy()
     base_im.alpha_composite(Image.fromarray(out, "RGBA"))
-    out = np.array(base_im, dtype=np.uint8)
+    pre_strap_a = (np.array(base_im, dtype=np.uint8)[:, :, 3] > 165).astype(np.float32)
 
-    # 3) Clone unicorn's own soft pearl-white forelock locks cleanly across the horn root & ear base
-    def paste_forelock(dst, crop_box, size_wh, pos_xy, flip_x=False):
+    strap_ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ds = ImageDraw.Draw(strap_ov)
+    pts_s = [(804, 246), (838, 248), (870, 253), (882, 258)]
+    ds.line(pts_s, fill=(32, 20, 14, 250), width=15, joint="curve")
+    ds.line(pts_s, fill=(104, 64, 40, 250), width=9, joint="curve")
+    ds.line([(p[0], p[1] - 2) for p in pts_s], fill=(148, 100, 68, 210), width=3, joint="curve")
+    s_arr = np.array(strap_ov, dtype=np.float32)
+    s_arr[:, :, 3] *= C.soft_mask(C.poly_mask((H, W), [(802, 234), (884, 242), (884, 270), (802, 266)]), blur_r=1.5) * pre_strap_a
+    base_im.alpha_composite(Image.fromarray(np.clip(np.round(s_arr), 0, 255).astype(np.uint8), "RGBA"))
+
+    def paste_forelock(dst_im, crop_box, size_wh, pos_xy, flip_x=False):
         patch = src_im.crop(crop_box)
         if flip_x:
             patch = patch.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
@@ -358,17 +509,18 @@ def remove_unicorn_horn_v4(unicorn_u8):
         fh, fw = f_arr.shape[:2]
         fy, fx = np.mgrid[0:fh, 0:fw].astype(np.float32)
         feath = (
-            C.quintic_smoothstep(0.0, 12.0, fx) * (1.0 - C.quintic_smoothstep(fw - 12.0, fw, fx))
-            * C.quintic_smoothstep(0.0, 12.0, fy) * (1.0 - C.quintic_smoothstep(fh - 12.0, fh, fy))
+            C.quintic_smoothstep(0.0, 9.0, fx) * (1.0 - C.quintic_smoothstep(fw - 9.0, fw, fx))
+            * C.quintic_smoothstep(0.0, 9.0, fy) * (1.0 - C.quintic_smoothstep(fh - 10.0, fh, fy))
         )
         f_arr[:, :, 3] *= feath
         ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ov.paste(Image.fromarray(np.clip(np.round(f_arr), 0, 255).astype(np.uint8), "RGBA"), pos_xy)
-        return _composite_over(dst, ov)
+        dst_im.alpha_composite(ov)
 
-    out = paste_forelock(out, (766, 208, 818, 272), (56, 62), (798, 206), flip_x=False)
-    out = paste_forelock(out, (766, 208, 818, 272), (52, 56), (834, 208), flip_x=True)
-    out = C.remove_small_components(out, min_area=400, alpha_thresh=14)
+    paste_forelock(base_im, (766, 198, 816, 258), (54, 62), (804, 196), flip_x=False)
+    paste_forelock(base_im, (768, 200, 814, 256), (48, 58), (840, 200), flip_x=True)
+    paste_forelock(base_im, (792, 282, 834, 322), (48, 34), (826, 258), flip_x=False)
+    out = C.remove_small_components(np.array(base_im, dtype=np.uint8), min_area=400, alpha_thresh=14)
     return out
 
 
@@ -703,6 +855,561 @@ def generate_all_34_mounts(bases, wfs):
         rec["rgba"] = C.paint_cup_rim(
             rec["rgba"], rec["wf"], outline_rgb=rec["rim"], ink_px=13.5, ao_px=30.0, spill_mode=rec["spill"],
         )
+
+    return out
+
+
+# ───────────────────────── All 151 Mount Variants (37 x 4 + Spectral Warhorse x 3) ─────────────────────────
+
+def generate_spectral_warhorse_variants(spec_wh_warped, wf_horse):
+    """
+    Generate the 3 distinct spectral_warhorse appearances (v0 cyan-blue, v1 ice-white, v2 spectral-violet)
+    while preserving crisp dark ink outlines, 0 magenta spill, and high core opacity (>=245).
+    """
+    v0 = spec_wh_warped.copy()
+
+    # v1: Ice-White (冰白) — frosty silver-white ethereal steed with cold steel-blue shadows
+    v1 = color_grade(v0, None, r_m=1.18, g_m=1.14, b_m=1.14, sat_m=0.14, gamma=0.80, contrast=1.18, add_rgb=(16, 22, 28), spill_mode="magenta")
+    v1 = C.paint_cup_rim(v1, wf_horse, outline_rgb=(18, 28, 38), ink_px=14.0, ao_px=34.0, spill_mode="magenta")
+
+    # v2: Spectral Violet (幽紫) — haunting amethyst-violet / indigo ghost horse (zero magenta spill!)
+    arr2 = v0.astype(np.float32).copy()
+    r, g, b = arr2[:, :, 0], arr2[:, :, 1], arr2[:, :, 2]
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    nr = np.clip(luma * 0.88 + (b - r) * 0.42 + 10.0, 0.0, 232.0)
+    ng = np.clip(luma * 0.58 + (g - r) * 0.12, 0.0, 198.0)
+    nb = np.clip(luma * 1.18 + (b - r) * 0.52 + 24.0, 0.0, 255.0)
+    dark_k = np.clip((luma - 22.0) / 36.0, 0.0, 1.0)
+    arr2[:, :, 0] = r * (1.0 - dark_k) + nr * dark_k
+    arr2[:, :, 1] = g * (1.0 - dark_k) + ng * dark_k
+    arr2[:, :, 2] = b * (1.0 - dark_k) + nb * dark_k
+    v2 = np.clip(np.round(arr2), 0, 255).astype(np.uint8)
+    v2 = C.paint_cup_rim(v2, wf_horse, outline_rgb=(20, 12, 34), ink_px=14.0, ao_px=34.0, spill_mode="none")
+    return {0: v0, 1: v1, 2: v2}
+
+
+def generate_all_mount_variants(bases, wfs, var_bases):
+    """
+    Generate ALL 4 appearances (v0..v3) for EVERY ONE of the 37 regular mounts = 148 appearances.
+      - v0 is ALWAYS the canonical existing v4 appearance from generate_all_34_mounts().
+      - Living mounts follow the 8-family variation matrix using the 24 genuine pixel-locked AI variant masters.
+      - High-tier living species preserve unmistakable tier tack, armor trim, crests, horns, venom, and blood cues.
+      - Undead mounts NEVER reuse living coat colors: they vary bone patina, decay, fracture cracks & soulfire!
+    Returns dict[v_idx][mount_id] -> {rgba, family, wf, blood, spill, rim}
+    """
+    v0_all = generate_all_34_mounts(bases, wfs)
+    out = {0: v0_all, 1: {}, 2: {}, 3: {}}
+
+    coat_wh = 1.0 - _saddle_mask_v4("horse")
+    coat_sp = 1.0 - _saddle_mask_v4("spider")
+    coat_sr = 1.0 - _saddle_mask_v4("serpent")
+    sad_wh = _saddle_mask_v4("horse")
+
+    wh0 = paint_subtle_far_eye_glint(bases["warhorse"].copy(), 885, 332)
+    wh1 = paint_subtle_far_eye_glint(var_bases["warhorse_1"].copy(), 885, 332)
+    wh2 = paint_subtle_far_eye_glint(var_bases["warhorse_2"].copy(), 885, 332)
+    wh3 = paint_subtle_far_eye_glint(var_bases["warhorse_3"].copy(), 885, 332)
+
+    cm0 = bases["camel"]
+    cm1, cm2, cm3 = var_bases["camel_1"], var_bases["camel_2"], var_bases["camel_3"]
+
+    wf0 = bases["wolf"]
+    wf1, wf2, wf3 = var_bases["wolf_1"], var_bases["wolf_2"], var_bases["wolf_3"]
+
+    hy0 = bases["hyena"]
+    hy1, hy2, hy3 = var_bases["hyena_1"], var_bases["hyena_2"], var_bases["hyena_3"]
+
+    br0 = bases["boar"]
+    br1, br2, br3 = var_bases["boar_1"], var_bases["boar_2"], var_bases["boar_3"]
+
+    sp0 = bases["spider"]
+    sp1, sp2, sp3 = var_bases["spider_1"], var_bases["spider_2"], var_bases["spider_3"]
+
+    hh1, hh2, hh3 = var_bases["hellhound_1"], var_bases["hellhound_2"], var_bases["hellhound_3"]
+    sr1, sr2, sr3 = var_bases["serpent_1"], var_bases["serpent_2"], var_bases["serpent_3"]
+
+    skel_horse_shroud = [(105, 585), (275, 625), (320, 815), (155, 795), (96, 710)]
+    bwh_f = paint_skeletal_rear_shroud_fill(bases["bone_warhorse"], wfs["horse_skel"], skel_horse_shroud, cloth_rgb=(44, 38, 34))
+    hfd_f = paint_skeletal_rear_shroud_fill(bases["hellfire_destrier"], wfs["horse_skel"], skel_horse_shroud, cloth_rgb=(36, 26, 22))
+    skel_camel_shroud = [(100, 585), (275, 625), (320, 820), (155, 800), (92, 715)]
+    bcm_f = paint_skeletal_rear_shroud_fill(bases["bone_camel"], wfs["camel_skel"], skel_camel_shroud, cloth_rgb=(46, 39, 32))
+    uni0 = bases["unicorn"]
+    swh0 = remove_unicorn_horn_v4(uni0)
+    nm0 = bases["nightmare"]
+    ns0 = bases["necroserpent"]
+    gns0 = bases["gilded_necroserpent"]
+
+    def put(v_idx, mid, rgba, spill=None, rim=None):
+        base_rec = v0_all[mid]
+        sp_m = base_rec["spill"] if spill is None else spill
+        rm = base_rec["rim"] if rim is None else rim
+        out[v_idx][mid] = {
+            "rgba": rgba, "family": base_rec["family"], "wf": base_rec["wf"],
+            "blood": base_rec["blood"], "spill": sp_m, "rim": rm,
+        }
+
+    # ══════════════════ 1. HORSE FAMILY (10) ══════════════════
+    for vi, src_w, g_kw in [
+        (1, wh1, dict(r_m=1.08, g_m=1.04, b_m=0.98, sat_m=0.62, gamma=0.92, contrast=0.90, add_rgb=(10, 8, 6))),
+        (2, wh2, dict(r_m=1.06, g_m=1.05, b_m=1.00, sat_m=0.35, gamma=0.92, contrast=0.88, add_rgb=(8, 8, 6))),
+        (3, wh3, dict(r_m=1.16, g_m=1.10, b_m=1.02, sat_m=0.40, gamma=0.86, contrast=0.88, add_rgb=(20, 16, 12))),
+    ]:
+        m = color_grade(src_w, coat_wh, **g_kw)
+        m = color_grade(m, sad_wh, r_m=0.92, g_m=0.88, b_m=0.82, sat_m=0.58, gamma=1.02)
+        put(vi, "nag", m)
+
+    put(1, "warhorse", wh1.copy())
+    put(2, "warhorse", wh2.copy())
+    put(3, "warhorse", wh3.copy())
+
+    for vi, src_w, g_kw, rm in [
+        (1, wh1, dict(r_m=0.96, g_m=0.88, b_m=0.86, sat_m=1.08, gamma=1.05, contrast=1.12), (24, 16, 14)),
+        (2, wh2, dict(r_m=0.90, g_m=0.93, b_m=0.98, sat_m=0.45, gamma=1.04, contrast=1.16), (22, 22, 24)),
+        (3, wh0, dict(r_m=0.96, g_m=0.90, b_m=0.88, sat_m=1.06, gamma=1.06, contrast=1.14), (24, 18, 16)),
+    ]:
+        m = color_grade(src_w, coat_wh, **g_kw)
+        m = paint_saddle_accent(m, "knight_gold")
+        m = paint_subtle_far_eye_glint(m, 885, 332)
+        put(vi, "knight_warhorse", m, rim=rm)
+
+    for vi, g_kw, dapple in [
+        (1, dict(r_m=1.08, g_m=1.02, b_m=0.88, sat_m=1.12, gamma=0.95, contrast=1.02, add_rgb=(8, 4, -4)), False),
+        (2, dict(r_m=0.95, g_m=0.97, b_m=1.02, sat_m=0.35, gamma=0.98, contrast=1.06, add_rgb=(0, 2, 6)), True),
+        (3, dict(r_m=0.90, g_m=0.96, b_m=1.06, sat_m=0.42, gamma=0.97, contrast=1.08, add_rgb=(-2, 3, 10)), False),
+    ]:
+        m = color_grade(swh0, coat_wh, **g_kw)
+        if dapple:
+            m = paint_dapple_spots(m, f"swh_v{vi}", spot_rgb=(242, 244, 248), ring_rgb=(134, 142, 152), count=36, mask_f=coat_wh)
+        m = paint_saddle_accent(m, "sanctum_gold")
+        put(vi, "sanctum_warhorse", m)
+
+    horn_lock = C.soft_mask(C.poly_mask((H, W), [(802, 286), (806, 210), (968, 48), (984, 88), (874, 286)]), blur_r=2.0)
+    uni_coat = np.clip(coat_wh * (1.0 - horn_lock), 0.0, 1.0)
+    for vi, g_kw, dapple in [
+        (1, dict(r_m=0.94, g_m=0.97, b_m=1.02, sat_m=0.32, gamma=0.98, contrast=1.08, add_rgb=(0, 2, 6)), True),
+        (2, dict(r_m=1.08, g_m=1.02, b_m=0.88, sat_m=1.14, gamma=0.94, contrast=1.02, add_rgb=(8, 4, -4)), False),
+        (3, dict(r_m=0.88, g_m=0.96, b_m=1.08, sat_m=0.48, gamma=0.95, contrast=1.08, add_rgb=(-2, 4, 12)), False),
+    ]:
+        m = color_grade(uni0, uni_coat, **g_kw)
+        if dapple:
+            m = paint_dapple_spots(m, f"uni_v{vi}", spot_rgb=(244, 246, 250), ring_rgb=(132, 140, 154), count=34, mask_f=uni_coat)
+        put(vi, "unicorn", m)
+
+    for vi, g_kw, rot_rgb, rm in [
+        (1, dict(r_m=0.78, g_m=0.68, b_m=0.56, sat_m=0.86, gamma=1.16, contrast=1.18), (44, 30, 20), (24, 18, 14)),
+        (2, dict(r_m=1.16, g_m=1.16, b_m=1.14, sat_m=0.20, gamma=0.84, contrast=1.16, add_rgb=(14, 14, 14)), (178, 174, 166), (26, 24, 22)),
+        (3, dict(r_m=0.84, g_m=0.92, b_m=0.82, sat_m=0.45, gamma=1.04, contrast=1.12), (56, 70, 52), (22, 24, 20)),
+    ]:
+        m = color_grade(bwh_f, coat_wh, **g_kw)
+        m = color_grade(m, sad_wh, r_m=0.88, g_m=0.84, b_m=0.78, sat_m=0.55)
+        m = paint_decay_mottling(m, f"bnag_v{vi}", blotch_rgb=rot_rgb, count=16, alpha=88, mask_f=coat_wh)
+        m = paint_bone_cracks(m, f"bnag_v{vi}", count=13, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (768, 336), (882, 332), 20, 18, (10, 8, 6), (18, 14, 12), dark_socket=True)
+        put(vi, "bone_nag", m, rim=rm)
+
+    for vi, g_kw, eye_core, eye_glow, crk_glow, rm in [
+        (1, dict(r_m=0.80, g_m=0.78, b_m=0.78, sat_m=0.32, gamma=1.10, contrast=1.24), (244, 252, 255), (168, 212, 232), None, (18, 18, 20)),
+        (2, dict(r_m=1.06, g_m=0.92, b_m=0.70, sat_m=0.95, gamma=1.08, contrast=1.16), (210, 255, 222), (62, 212, 148), None, (26, 20, 14)),
+        (3, dict(r_m=1.12, g_m=1.18, b_m=1.24, sat_m=0.28, gamma=0.82, contrast=1.22, add_rgb=(12, 18, 26)), (220, 244, 255), (56, 132, 248), (112, 188, 242), (18, 24, 32)),
+    ]:
+        m = color_grade(bwh_f, coat_wh, **g_kw)
+        m = paint_bone_cracks(m, f"bwh_v{vi}", glow_rgb=crk_glow, count=12, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (768, 336), (882, 332), 18, 16, eye_core, eye_glow)
+        put(vi, "bone_warhorse", m, spill="none" if vi == 2 else "green", rim=rm)
+
+    rib_win = C.soft_mask(C.poly_mask((H, W), [(300, 660), (540, 675), (565, 815), (310, 800)]), blur_r=4.0)
+    neck_win = C.soft_mask(C.poly_mask((H, W), [(610, 420), (690, 400), (695, 515), (618, 528)]), blur_r=4.0)
+    for vi, g_kw, rot_rgb, eye_c, eye_g, extra_st, rm in [
+        (1, dict(r_m=0.64, g_m=0.58, b_m=0.70, sat_m=0.52, gamma=1.16, contrast=1.22), (56, 32, 54), (206, 198, 216), (124, 110, 142), True, (22, 18, 24)),
+        (2, dict(r_m=1.06, g_m=1.02, b_m=0.88, sat_m=0.34, gamma=0.92, contrast=1.14, add_rgb=(10, 8, 4)), (148, 134, 108), (218, 214, 196), (146, 138, 118), False, (28, 24, 18)),
+        (3, dict(r_m=0.80, g_m=0.62, b_m=0.58, sat_m=0.72, gamma=1.10, contrast=1.20), (96, 24, 22), (216, 196, 186), (148, 92, 82), True, (26, 16, 16)),
+    ]:
+        m = color_grade(bases["warhorse"], coat_wh, **g_kw)
+        splice_m = np.clip(np.maximum(rib_win, neck_win), 0.0, 1.0)[:, :, None] * (bwh_f[:, :, 3:4].astype(np.float32) / 255.0)
+        mf = m.astype(np.float32)
+        mf[:, :, :3] = mf[:, :, :3] * (1.0 - splice_m) + bwh_f[:, :, :3].astype(np.float32) * splice_m
+        m = np.clip(np.round(mf), 0, 255).astype(np.uint8)
+        m = paint_decay_mottling(m, f"rwh_v{vi}", blotch_rgb=rot_rgb, count=24, alpha=110, mask_f=coat_wh)
+        stitches = [
+            [(148, 540), (205, 605), (248, 668)],
+            [(565, 595), (632, 650), (688, 695)],
+            [(775, 420), (835, 452), (882, 478)],
+        ]
+        if extra_st:
+            stitches.append([(170, 495), (245, 540), (295, 595)])
+        m = paint_necrotic_stitches(m, stitches)
+        if vi == 2:
+            m = paint_bone_cracks(m, "rwh_v2", count=10, mask_f=coat_wh)
+        if vi == 3:
+            m = paint_blood_muzzle_and_scars(m, [(585, 650, 38, 26), (820, 495, 28, 22)], [([(548, 610), (642, 675)], 12)])
+        m = paint_dual_eyes(m, (754, 336), (885, 332), 14, 12, eye_c, eye_g)
+        put(vi, "rotten_warhorse", m, rim=rm)
+
+    for vi, g_kw, target_glow, eye_c, eye_g, crk_g, rm in [
+        (1, dict(r_m=0.88, g_m=0.66, b_m=0.64, sat_m=0.88, gamma=1.12, contrast=1.24), (235, 36, 22), (255, 206, 148), (228, 26, 18), (224, 42, 22), (24, 12, 12)),
+        (2, dict(r_m=1.18, g_m=1.14, b_m=1.08, sat_m=0.38, gamma=0.86, contrast=1.18, add_rgb=(16, 14, 12)), (248, 184, 48), (255, 248, 178), (238, 162, 28), (232, 152, 34), (26, 20, 16)),
+        (3, dict(r_m=0.78, g_m=0.78, b_m=0.84, sat_m=0.28, gamma=1.10, contrast=1.30), (255, 224, 108), (255, 255, 220), (250, 198, 56), (248, 192, 68), (18, 16, 18)),
+    ]:
+        m = color_grade(hfd_f, coat_wh, **g_kw)
+        m = recolor_glow_regions(m, (345.0, 58.0), target_glow, sat_min=0.36, val_min=0.40, mask_f=coat_wh)
+        if vi == 3:
+            m = paint_flames(m, [(592, 290, 558, 215, 18), (648, 255, 622, 175, 19), (702, 226, 686, 152, 17)], palette="amber", clip_inside=False)
+        m = paint_bone_cracks(m, f"hfd_v{vi}", glow_rgb=crk_g, count=10, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (764, 336), (882, 332), 18, 15, eye_c, eye_g)
+        put(vi, "hellfire_destrier", m, rim=rm)
+
+    for vi, g_kw, target_glow, eye_c, eye_g, crk_g, rm in [
+        (1, dict(r_m=0.72, g_m=0.92, b_m=0.98, sat_m=0.75, gamma=1.08, contrast=1.20), (62, 228, 212), (222, 255, 252), (52, 222, 214), (66, 216, 208), (14, 24, 26)),
+        (2, dict(r_m=1.14, g_m=0.72, b_m=1.08, sat_m=1.05, gamma=1.10, contrast=1.24), (196, 68, 228), (252, 218, 255), (186, 48, 218), (182, 58, 214), (24, 14, 28)),
+        (3, dict(r_m=0.94, g_m=0.98, b_m=1.08, sat_m=0.22, gamma=0.96, contrast=1.22, add_rgb=(4, 8, 14)), (214, 238, 252), (248, 254, 255), (168, 214, 242), (188, 224, 244), (18, 22, 28)),
+    ]:
+        m = color_grade(nm0, coat_wh, **g_kw)
+        m = recolor_glow_regions(m, (165.0, 290.0), target_glow, sat_min=0.28, val_min=0.35, mask_f=coat_wh)
+        m = paint_bone_cracks(m, f"nm_v{vi}", glow_rgb=crk_g, count=8, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (754, 336), (885, 332), 16, 13, eye_c, eye_g)
+        put(vi, "nightmare", m, rim=rm)
+
+    # ══════════════════ 2. WOLF FAMILY (7) ══════════════════
+    put(1, "dire_mount_wolf", wf1.copy())
+    put(2, "dire_mount_wolf", wf2.copy())
+    put(3, "dire_mount_wolf", wf3.copy())
+
+    for vi, src_w, g_kw, rm in [
+        (1, wf1, dict(r_m=0.88, g_m=0.90, b_m=0.96, sat_m=0.72, gamma=1.04, contrast=1.14), (18, 18, 20)),
+        (2, wf2, dict(r_m=0.90, g_m=0.94, b_m=1.00, sat_m=0.52, gamma=1.04, contrast=1.16), (22, 22, 26)),
+        (3, wf3, dict(r_m=0.92, g_m=0.90, b_m=0.88, sat_m=0.88, gamma=1.06, contrast=1.16), (24, 20, 18)),
+    ]:
+        m = color_grade(src_w, coat_wh, **g_kw)
+        m = paint_saddle_accent(m, "heavy_iron")
+        m = paint_dual_eyes(m, (790, 422), (882, 420), 12, 9, (245, 208, 72), (195, 138, 28))
+        put(vi, "tamed_direwolf", m, rim=rm)
+
+    for vi, src_w, sp_base, sp_tip, rm in [
+        (1, wf1, (32, 30, 34), (72, 68, 76), (20, 14, 16)),
+        (2, wf2, (118, 122, 130), (192, 196, 204), (24, 20, 22)),
+        (3, wf0, (72, 68, 64), (124, 118, 112), (24, 18, 16)),
+    ]:
+        m = color_grade(src_w, coat_wh, r_m=1.02, g_m=0.94, b_m=0.92, sat_m=1.05, gamma=1.04, contrast=1.16)
+        m = paint_dorsal_spines(m, [
+            (560, 392, 535, 336, 14), (602, 368, 580, 308, 15), (645, 344, 632, 286, 14),
+            (172, 472, 142, 428, 13), (225, 452, 202, 405, 13),
+        ], base_rgb=sp_base, tip_rgb=sp_tip, outline_rgb=(22, 14, 12), behind=True)
+        m = paint_blood_muzzle_and_scars(
+            m, [(858, 558, 36, 24), (892, 538, 24, 18), (642, 622, 28, 18)],
+            [([(568, 585), (628, 635), (678, 662)], 12), ([(168, 560), (225, 612)], 11)],
+        )
+        m = paint_dual_eyes(m, (790, 422), (882, 420), 14, 10, (255, 195, 160), (225, 28, 20))
+        put(vi, "frenzied_direwolf", m, rim=rm)
+
+    for vi, g_kw, rot_rgb, bone_c, eye_c, eye_g, rm in [
+        (1, dict(r_m=0.62, g_m=0.58, b_m=0.72, sat_m=0.55, gamma=1.14, contrast=1.22), (54, 30, 56), (176, 166, 154), (204, 194, 214), (122, 108, 138), (22, 18, 24)),
+        (2, dict(r_m=1.08, g_m=1.04, b_m=0.88, sat_m=0.32, gamma=0.90, contrast=1.14, add_rgb=(10, 8, 4)), (152, 140, 114), (222, 216, 198), (218, 214, 196), (148, 142, 120), (26, 24, 18)),
+        (3, dict(r_m=0.80, g_m=0.62, b_m=0.58, sat_m=0.72, gamma=1.10, contrast=1.22), (98, 22, 20), (196, 174, 154), (214, 192, 182), (144, 88, 78), (26, 16, 16)),
+    ]:
+        m = color_grade(wf0, coat_wh, **g_kw)
+        m = paint_decay_mottling(m, f"rwf_v{vi}", blotch_rgb=rot_rgb, count=20, alpha=105, mask_f=coat_wh)
+        m = paint_exposed_ribs(m, 590, 695, 74, 50, n_ribs=5, tilt_deg=12.0, bone_rgb=bone_c)
+        m = paint_exposed_ribs(m, 192, 625, 50, 36, n_ribs=3, tilt_deg=-10.0, bone_rgb=bone_c)
+        m = paint_necrotic_stitches(m, [
+            [(138, 540), (195, 590), (255, 640)],
+            [(540, 545), (605, 592), (668, 625)],
+            [(748, 490), (805, 512)],
+        ])
+        if vi == 2:
+            m = paint_bone_cracks(m, "rwf_v2", count=10, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (790, 422), (882, 420), 12, 9, eye_c, eye_g)
+        put(vi, "rotten_wolf", m, rim=rm)
+
+    for vi, g_kw, sp_b, sp_t, eye_c, eye_g, crk_g, sp_m, rm in [
+        (1, dict(r_m=1.16, g_m=1.18, b_m=1.20, sat_m=0.14, gamma=0.82, contrast=1.22, add_rgb=(18, 20, 22)), (204, 210, 216), (246, 250, 255), (246, 252, 255), (168, 208, 232), None, "green", (24, 26, 30)),
+        (2, dict(r_m=0.58, g_m=0.68, b_m=0.84, sat_m=0.52, gamma=1.16, contrast=1.30), (96, 136, 178), (186, 224, 252), (212, 242, 255), (56, 148, 252), (96, 182, 248), "green", (14, 20, 30)),
+        (3, dict(r_m=0.82, g_m=0.96, b_m=0.90, sat_m=0.48, gamma=0.96, contrast=1.20, add_rgb=(-2, 8, 4)), (134, 194, 176), (212, 248, 234), (218, 255, 236), (62, 218, 162), (76, 208, 164), "none", (16, 28, 24)),
+    ]:
+        m = color_grade(wf0, coat_wh, **g_kw)
+        m = paint_bone_cracks(m, f"udw_v{vi}", glow_rgb=crk_g, count=9, mask_f=coat_wh)
+        m = paint_dorsal_spines(m, [
+            (568, 392, 548, 338, 12), (612, 365, 598, 308, 13), (656, 342, 650, 290, 12),
+        ], base_rgb=sp_b, tip_rgb=sp_t, outline_rgb=(20, 32, 40), behind=True)
+        m = paint_dual_eyes(m, (790, 422), (882, 420), 14, 10, eye_c, eye_g)
+        put(vi, "undead_direwolf", m, spill=sp_m, rim=rm)
+
+    for vi, g_kw, bone_c, cav_c, rib_g, fl_pal, eye_c, eye_g, crk_g, rm in [
+        (1, dict(r_m=0.62, g_m=0.40, b_m=0.42, sat_m=0.68, gamma=1.18, contrast=1.34), (138, 92, 84), (48, 10, 10), (228, 36, 22), "crimson", (255, 202, 152), (228, 28, 20), (224, 48, 24), (26, 12, 14)),
+        (2, dict(r_m=0.94, g_m=0.92, b_m=0.90, sat_m=0.22, gamma=0.96, contrast=1.24, add_rgb=(8, 8, 6)), (182, 168, 148), (38, 24, 10), (238, 174, 38), "amber", (255, 248, 176), (236, 164, 28), (234, 172, 44), (24, 22, 18)),
+        (3, dict(r_m=0.72, g_m=0.64, b_m=0.58, sat_m=0.32, gamma=1.08, contrast=1.32, add_rgb=(4, 2, 0)), (192, 178, 156), (44, 22, 10), (252, 206, 86), "amber", (255, 252, 198), (246, 176, 44), (246, 186, 62), (24, 18, 14)),
+    ]:
+        m = color_grade(wf0, coat_wh, **g_kw)
+        m = paint_bone_cracks(m, f"fhw_v{vi}", glow_rgb=crk_g, count=9, mask_f=coat_wh)
+        m = paint_exposed_ribs(m, 592, 692, 72, 48, n_ribs=4, tilt_deg=14.0, bone_rgb=bone_c, cavity_rgb=cav_c, glow_rgb=rib_g)
+        m = paint_flames(m, [
+            (565, 392, 522, 326, 18), (618, 362, 582, 288, 20), (668, 336, 642, 272, 18),
+        ], palette=fl_pal, clip_inside=False)
+        m = paint_dual_eyes(m, (790, 422), (882, 420), 15, 11, eye_c, eye_g)
+        put(vi, "frenzied_hellwolf", m, rim=rm)
+
+    for vi, g_kw, sp_b, sp_t, fl_pal, eye_c, eye_g, sp_m, rm in [
+        (1, dict(r_m=0.62, g_m=0.68, b_m=0.76, sat_m=0.22, gamma=1.10, contrast=1.32, add_rgb=(8, 12, 16)), (204, 212, 222), (248, 252, 255), "icewhite", (248, 254, 255), (178, 216, 240), "green", (18, 22, 28)),
+        (2, dict(r_m=0.56, g_m=0.46, b_m=0.74, sat_m=0.68, gamma=1.18, contrast=1.36), (174, 164, 194), (234, 224, 248), "violet", (248, 220, 255), (176, 78, 244), "green", (20, 14, 28)),
+        (3, dict(r_m=0.46, g_m=0.62, b_m=0.58, sat_m=0.55, gamma=1.18, contrast=1.34), (156, 192, 178), (222, 248, 236), "emerald", (218, 255, 238), (58, 216, 162), "none", (14, 24, 22)),
+    ]:
+        m = color_grade(wf0, coat_wh, **g_kw)
+        m = paint_saddle_accent(m, "heavy_iron")
+        m = paint_dorsal_spines(m, [
+            (145, 488, 102, 425, 15), (205, 456, 172, 382, 17), (268, 438, 245, 368, 16),
+            (555, 395, 522, 318, 18), (608, 365, 582, 280, 19), (660, 338, 646, 260, 18),
+        ], base_rgb=sp_b, tip_rgb=sp_t, outline_rgb=(16, 20, 26), behind=True)
+        m = paint_flames(m, [
+            (548, 398, 502, 326, 18), (600, 368, 560, 286, 20), (652, 342, 620, 268, 18),
+        ], palette=fl_pal, clip_inside=False)
+        m = paint_dual_eyes(m, (790, 422), (882, 420), 15, 12, eye_c, eye_g)
+        put(vi, "hellwolf_king", m, spill=sp_m, rim=rm)
+
+    # ══════════════════ 3. HYENA FAMILY (4) ══════════════════
+    put(1, "tamed_hyena", hy1.copy())
+    put(2, "tamed_hyena", hy2.copy())
+    put(3, "tamed_hyena", hy3.copy())
+
+    for vi, src_h, sp_b, sp_t, rm in [
+        (1, hy1, (54, 34, 24), (96, 58, 38), (24, 16, 14)),
+        (2, hy2, (58, 52, 48), (108, 98, 90), (24, 20, 18)),
+        (3, hy3, (96, 94, 90), (156, 152, 146), (26, 22, 20)),
+    ]:
+        m = color_grade(src_h, coat_wh, r_m=1.02, g_m=0.94, b_m=0.90, sat_m=1.06, gamma=1.05, contrast=1.18)
+        m = paint_dorsal_spines(m, [
+            (555, 405, 528, 338, 15), (602, 376, 582, 302, 16), (652, 348, 638, 278, 16),
+        ], base_rgb=sp_b, tip_rgb=sp_t, outline_rgb=(24, 14, 10), behind=True)
+        m = paint_blood_muzzle_and_scars(
+            m, [(842, 556, 36, 26), (885, 535, 24, 18), (620, 645, 26, 18)],
+            [([(568, 595), (628, 642), (678, 672)], 12), ([(168, 565), (222, 620)], 11)],
+        )
+        m = paint_dual_eyes(m, (788, 424), (885, 420), 14, 11, (255, 198, 155), (228, 28, 18))
+        put(vi, "frenzied_hyena", m, rim=rm)
+
+    for vi, g_kw, rot_rgb, bone_c, eye_c, eye_g, rm in [
+        (1, dict(r_m=0.62, g_m=0.56, b_m=0.70, sat_m=0.52, gamma=1.16, contrast=1.22), (56, 30, 56), (176, 166, 154), (204, 194, 214), (122, 108, 138), (22, 18, 24)),
+        (2, dict(r_m=1.06, g_m=1.02, b_m=0.88, sat_m=0.30, gamma=0.92, contrast=1.16, add_rgb=(8, 8, 4)), (150, 138, 112), (224, 218, 198), (218, 214, 196), (146, 140, 118), (26, 24, 18)),
+        (3, dict(r_m=0.78, g_m=0.60, b_m=0.56, sat_m=0.72, gamma=1.12, contrast=1.22), (96, 22, 20), (196, 174, 154), (214, 192, 182), (144, 88, 78), (26, 16, 16)),
+    ]:
+        m = color_grade(hy0, coat_wh, **g_kw)
+        m = paint_decay_mottling(m, f"rhy_v{vi}", blotch_rgb=rot_rgb, count=20, alpha=105, mask_f=coat_wh)
+        m = paint_exposed_ribs(m, 596, 692, 72, 48, n_ribs=5, tilt_deg=12.0, bone_rgb=bone_c)
+        m = paint_exposed_ribs(m, 188, 625, 48, 34, n_ribs=3, tilt_deg=-8.0, bone_rgb=bone_c)
+        m = paint_necrotic_stitches(m, [
+            [(136, 545), (195, 595), (252, 648)],
+            [(545, 550), (610, 595), (672, 628)],
+            [(748, 495), (805, 515)],
+        ])
+        if vi == 2:
+            m = paint_bone_cracks(m, "rhy_v2", count=10, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (788, 424), (885, 420), 12, 10, eye_c, eye_g)
+        put(vi, "rotten_hyena", m, rim=rm)
+
+    for vi, g_kw, sp_b, sp_t, cav_c, rib_g, fl_pal, eye_c, eye_g, sp_m, rm in [
+        (1, dict(r_m=0.56, g_m=0.66, b_m=0.78, sat_m=0.55, gamma=1.14, contrast=1.28), (156, 184, 202), (214, 240, 252), (14, 26, 36), (74, 208, 248), "soulblue", (222, 252, 255), (72, 208, 248), "green", (16, 22, 28)),
+        (2, dict(r_m=0.82, g_m=0.76, b_m=0.52, sat_m=0.72, gamma=1.10, contrast=1.26), (196, 184, 138), (242, 232, 178), (32, 26, 12), (228, 178, 42), "amber", (255, 246, 172), (228, 168, 32), "green", (24, 20, 14)),
+        (3, dict(r_m=0.92, g_m=0.94, b_m=0.96, sat_m=0.22, gamma=0.94, contrast=1.24, add_rgb=(8, 10, 12)), (198, 206, 212), (244, 248, 252), (22, 28, 32), (186, 224, 242), "icewhite", (246, 252, 255), (172, 214, 238), "green", (22, 24, 26)),
+    ]:
+        m = color_grade(hy0, coat_wh, **g_kw)
+        m = paint_bone_cracks(m, f"frh_v{vi}", glow_rgb=rib_g if vi == 2 else None, count=8, mask_f=coat_wh)
+        m = paint_dorsal_spines(m, [
+            (158, 478, 120, 415, 14), (218, 452, 188, 385, 15),
+            (572, 392, 544, 318, 16), (626, 362, 608, 286, 17),
+        ], base_rgb=sp_b, tip_rgb=sp_t, outline_rgb=(18, 22, 22), behind=True)
+        m = paint_exposed_ribs(m, 596, 692, 74, 50, n_ribs=5, tilt_deg=12.0, bone_rgb=sp_b, cavity_rgb=cav_c, glow_rgb=rib_g)
+        m = paint_flames(m, [(582, 388, 548, 318, 16), (636, 358, 610, 286, 17)], palette=fl_pal, clip_inside=False)
+        m = paint_dual_eyes(m, (788, 424), (885, 420), 14, 11, eye_c, eye_g)
+        put(vi, "frenzied_rotten_hyena", m, spill=sp_m, rim=rm)
+
+    # ══════════════════ 4. BOAR FAMILY (4) ══════════════════
+    put(1, "war_boar", br1.copy())
+    put(2, "war_boar", br2.copy())
+    put(3, "war_boar", br3.copy())
+
+    for vi, src_b, g_kw, sp_b, sp_t, rm in [
+        (1, br1, dict(r_m=0.86, g_m=0.88, b_m=0.94, sat_m=0.58, gamma=1.06, contrast=1.18), (94, 104, 116), (186, 198, 210), (18, 20, 24)),
+        (2, br2, dict(r_m=0.92, g_m=0.94, b_m=0.98, sat_m=0.42, gamma=1.02, contrast=1.18), (124, 134, 146), (212, 220, 228), (22, 24, 26)),
+        (3, br3, dict(r_m=0.96, g_m=0.90, b_m=0.86, sat_m=0.95, gamma=1.04, contrast=1.18), (126, 112, 98), (206, 188, 162), (24, 20, 18)),
+    ]:
+        m = color_grade(src_b, coat_wh, **g_kw)
+        m = paint_saddle_accent(m, "heavy_iron")
+        m = paint_dorsal_spines(m, [
+            (165, 462, 132, 405, 14), (225, 444, 200, 382, 15),
+            (572, 380, 548, 308, 16), (625, 355, 608, 276, 18), (682, 336, 674, 258, 19),
+            (738, 338, 742, 266, 18), (792, 354, 804, 290, 15),
+        ], base_rgb=sp_b, tip_rgb=sp_t, outline_rgb=(20, 22, 26), behind=True)
+        ov_tusk = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dt = ImageDraw.Draw(ov_tusk)
+        dt.polygon([(748, 575), (784, 558), (796, 594), (758, 610)], fill=(*sp_b, 245), outline=(22, 22, 26, 250))
+        dt.polygon([(906, 552), (944, 535), (948, 568), (912, 584)], fill=(*sp_b, 245), outline=(22, 22, 26, 250))
+        m = _composite_over(m, ov_tusk)
+        put(vi, "ironmane_boar", m, rim=rm)
+
+    for vi, g_kw, rot_rgb, bone_c, eye_c, eye_g, rm in [
+        (1, dict(r_m=0.62, g_m=0.58, b_m=0.70, sat_m=0.50, gamma=1.16, contrast=1.24), (54, 30, 56), (176, 166, 154), (204, 194, 214), (122, 108, 138), (22, 18, 24)),
+        (2, dict(r_m=1.08, g_m=1.04, b_m=0.88, sat_m=0.30, gamma=0.90, contrast=1.16, add_rgb=(10, 8, 4)), (152, 138, 114), (224, 218, 198), (218, 214, 196), (146, 140, 118), (26, 24, 18)),
+        (3, dict(r_m=0.80, g_m=0.62, b_m=0.58, sat_m=0.72, gamma=1.12, contrast=1.24), (98, 22, 20), (196, 174, 154), (214, 192, 182), (144, 88, 78), (26, 16, 16)),
+    ]:
+        m = color_grade(br0, coat_wh, **g_kw)
+        m = paint_decay_mottling(m, f"rbr_v{vi}", blotch_rgb=rot_rgb, count=22, alpha=105, mask_f=coat_wh)
+        m = paint_exposed_ribs(m, 595, 692, 74, 48, n_ribs=5, tilt_deg=12.0, bone_rgb=bone_c)
+        m = paint_exposed_ribs(m, 192, 615, 50, 35, n_ribs=3, tilt_deg=-10.0, bone_rgb=bone_c)
+        m = paint_necrotic_stitches(m, [
+            [(142, 540), (198, 592), (250, 648)],
+            [(545, 552), (608, 598), (668, 632)],
+            [(715, 510), (765, 530)],
+        ])
+        if vi == 2:
+            m = paint_bone_cracks(m, "rbr_v2", count=10, mask_f=coat_wh)
+        m = paint_dual_eyes(m, (755, 474), (862, 474), 12, 10, eye_c, eye_g)
+        put(vi, "rotten_boar", m, rim=rm)
+
+    for vi, g_kw, sp_b, sp_t, cav_c, rib_g, eye_c, eye_g, sp_m, rm in [
+        (1, dict(r_m=0.62, g_m=0.74, b_m=0.58, sat_m=0.60, gamma=1.14, contrast=1.28), (112, 92, 76), (178, 146, 114), (16, 30, 16), (86, 222, 66), (222, 255, 174), (86, 224, 62), "none", (18, 24, 16)),
+        (2, dict(r_m=0.62, g_m=0.52, b_m=0.50, sat_m=0.45, gamma=1.20, contrast=1.34), (82, 78, 82), (162, 148, 136), (38, 14, 10), (238, 92, 26), (255, 224, 134), (238, 84, 22), "green", (24, 16, 14)),
+        (3, dict(r_m=0.90, g_m=0.94, b_m=1.00, sat_m=0.22, gamma=0.94, contrast=1.26, add_rgb=(10, 12, 16)), (132, 144, 158), (226, 236, 246), (18, 26, 32), (188, 228, 248), (246, 252, 255), (174, 218, 242), "green", (20, 24, 28)),
+    ]:
+        m = color_grade(br0, coat_wh, **g_kw)
+        m = paint_bone_cracks(m, f"irb_v{vi}", glow_rgb=rib_g if vi == 2 else None, count=9, mask_f=coat_wh)
+        m = paint_dorsal_spines(m, [
+            (165, 462, 125, 396, 15), (225, 444, 195, 370, 17),
+            (572, 380, 542, 296, 18), (625, 355, 606, 266, 20), (682, 336, 672, 248, 20),
+            (738, 338, 742, 256, 18), (792, 354, 806, 282, 15),
+        ], base_rgb=sp_b, tip_rgb=sp_t, outline_rgb=(18, 20, 24), behind=True)
+        m = paint_exposed_ribs(m, 595, 692, 74, 48, n_ribs=5, tilt_deg=12.0, bone_rgb=(190, 186, 168), cavity_rgb=cav_c, glow_rgb=rib_g)
+        m = paint_necrotic_stitches(m, [[(142, 540), (198, 592), (250, 648)], [(545, 552), (608, 598)]])
+        m = paint_blood_muzzle_and_scars(m, [(768, 548, 26, 20), (932, 515, 22, 18)], [])
+        m = paint_dual_eyes(m, (755, 474), (862, 474), 14, 11, eye_c, eye_g)
+        put(vi, "ironmane_rotten_boar", m, spill=sp_m, rim=rm)
+
+    # ══════════════════ 5. CAMEL FAMILY (4) ══════════════════
+    put(1, "camel", cm1.copy())
+    put(2, "camel", cm2.copy())
+    put(3, "camel", cm3.copy())
+
+    for vi, src_c, g_kw, rm in [
+        (1, cm0, dict(r_m=0.98, g_m=0.92, b_m=0.80, sat_m=1.14, gamma=1.06, contrast=1.16), (28, 20, 14)),
+        (2, cm2, dict(r_m=0.90, g_m=0.84, b_m=0.80, sat_m=1.08, gamma=1.08, contrast=1.18), (22, 16, 14)),
+        (3, cm3, dict(r_m=0.94, g_m=0.94, b_m=0.96, sat_m=0.45, gamma=1.04, contrast=1.16), (26, 24, 22)),
+    ]:
+        m = color_grade(src_c, coat_wh, **g_kw)
+        m = paint_saddle_accent(m, "southern_crimson")
+        put(vi, "war_camel", m, rim=rm)
+
+    for vi, g_kw, rot_rgb, rm in [
+        (1, dict(r_m=1.16, g_m=1.16, b_m=1.14, sat_m=0.18, gamma=0.82, contrast=1.18, add_rgb=(16, 16, 16)), (182, 178, 170), (26, 24, 22)),
+        (2, dict(r_m=0.76, g_m=0.66, b_m=0.54, sat_m=0.84, gamma=1.18, contrast=1.22), (48, 32, 22), (24, 18, 14)),
+        (3, dict(r_m=0.86, g_m=0.94, b_m=0.98, sat_m=0.35, gamma=1.02, contrast=1.16), (76, 88, 92), (20, 24, 26)),
+    ]:
+        m = color_grade(bcm_f, coat_wh, **g_kw)
+        m = paint_decay_mottling(m, f"bcm_v{vi}", blotch_rgb=rot_rgb, count=14, alpha=82, mask_f=coat_wh)
+        m = paint_bone_cracks(m, f"bcm_v{vi}", count=13, mask_f=coat_wh)
+        put(vi, "bone_camel", m, rim=rm)
+
+    for vi, g_kw, band_c, eye_c, eye_g, sp_m, rm in [
+        (1, dict(r_m=0.74, g_m=0.68, b_m=0.62, sat_m=0.72, gamma=1.18, contrast=1.22), (176, 128, 58), (255, 240, 152), (236, 152, 28), "green", (24, 18, 14)),
+        (2, dict(r_m=1.12, g_m=1.12, b_m=1.08, sat_m=0.22, gamma=0.86, contrast=1.18, add_rgb=(12, 12, 10)), (168, 130, 68), (214, 255, 176), (74, 218, 62), "none", (24, 22, 18)),
+        (3, dict(r_m=0.82, g_m=0.92, b_m=0.96, sat_m=0.45, gamma=1.04, contrast=1.20), (118, 156, 138), (246, 252, 255), (174, 218, 242), "green", (18, 24, 26)),
+    ]:
+        m = color_grade(bcm_f, coat_wh, **g_kw)
+        m = paint_bone_cracks(m, f"bwc_v{vi}", count=11, mask_f=coat_wh)
+        m = paint_saddle_accent(m, "southern_crimson")
+        ov_brz = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        db = ImageDraw.Draw(ov_brz)
+        for (p0, p1) in [((685, 495), (748, 478)), ((692, 428), (754, 415)), ((535, 650), (655, 712))]:
+            db.line([p0, p1], fill=(28, 20, 14, 250), width=18)
+            db.line([p0, p1], fill=(*band_c, 250), width=10)
+            db.line([p0, p1], fill=(min(255, band_c[0] + 48), min(255, band_c[1] + 48), min(255, band_c[2] + 36), 220), width=3)
+        m = _composite_over(m, ov_brz)
+        m = paint_dual_eyes(m, (780, 296), (878, 286), 16, 14, eye_c, eye_g)
+        put(vi, "bone_war_camel", m, spill=sp_m, rim=rm)
+
+    # ══════════════════ 6. SPIDER FAMILY (4) ══════════════════
+    sp_eyes = [(771, 422, 10), (791, 444, 14), (829, 462, 18), (857, 482, 9), (880, 456, 14), (872, 426, 8)]
+
+    put(1, "spider", sp1.copy())
+    put(2, "spider", sp2.copy())
+    put(3, "spider", sp3.copy())
+
+    for vi, src_s, rm in [(1, sp1, (18, 22, 22)), (2, sp2, (24, 16, 16)), (3, sp3, (22, 20, 14))]:
+        m = color_grade(src_s, coat_sp, r_m=0.88, g_m=0.92, b_m=0.88, sat_m=0.92, gamma=1.06, contrast=1.14)
+        ov_ven = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dv = ImageDraw.Draw(ov_ven)
+        for (vx, vy, rx, ry) in [(170, 456, 26, 15), (226, 444, 22, 13), (142, 535, 20, 12), (644, 386, 26, 14), (694, 384, 20, 11)]:
+            dv.ellipse([vx - rx, vy - ry, vx + rx, vy + ry], fill=(22, 44, 18, 230))
+            dv.ellipse([vx - rx * 0.78, vy - ry * 0.78, vx + rx * 0.78, vy + ry * 0.78], fill=(78, 208, 62, 235))
+            dv.ellipse([vx - rx * 0.38, vy - ry * 0.38, vx + rx * 0.38, vy + ry * 0.38], fill=(168, 246, 118, 240))
+        for (fx, fy) in [(841, 608), (886, 594), (922, 582)]:
+            dv.polygon([(fx - 7, fy - 24), (fx + 7, fy - 24), (fx + 4, fy + 16), (fx, fy + 26), (fx - 4, fy + 16)], fill=(68, 214, 58, 235), outline=(20, 48, 16, 235))
+            dv.ellipse([fx - 4, fy + 12, fx + 4, fy + 22], fill=(182, 255, 132, 250))
+        m = _composite_over(m, ov_ven.filter(ImageFilter.GaussianBlur(radius=0.8)))
+        for (ex, ey, er) in sp_eyes:
+            m = paint_glowing_eye(m, ex, ey, er, er, (215, 255, 165), (72, 224, 56))
+        put(vi, "venomfang_spider", m, spill="none", rim=rm)
+
+    for vi, g_kw, rot_rgb, eye_c, eye_g, rm in [
+        (1, dict(r_m=0.86, g_m=0.92, b_m=0.96, sat_m=0.22, gamma=0.94, contrast=1.16, add_rgb=(8, 10, 12)), (116, 124, 122), (216, 222, 224), (144, 152, 154), (24, 26, 28)),
+        (2, dict(r_m=0.68, g_m=0.60, b_m=0.76, sat_m=0.48, gamma=1.12, contrast=1.22), (56, 34, 60), (204, 194, 214), (124, 110, 140), (22, 18, 24)),
+        (3, dict(r_m=1.08, g_m=1.00, b_m=0.76, sat_m=0.58, gamma=0.92, contrast=1.18, add_rgb=(10, 6, -2)), (148, 126, 78), (222, 216, 184), (154, 144, 106), (26, 22, 16)),
+    ]:
+        m = color_grade(sp0, coat_sp, **g_kw)
+        m = paint_decay_mottling(m, f"rsp_v{vi}", blotch_rgb=rot_rgb, count=20, alpha=100, mask_f=coat_sp)
+        m = paint_bone_cracks(m, f"rsp_v{vi}", count=13, mask_f=coat_sp)
+        m = paint_necrotic_stitches(m, [
+            [(128, 495), (195, 550), (252, 622)],
+            [(576, 422), (648, 452), (714, 482)],
+            [(565, 650), (642, 696), (705, 718)],
+        ])
+        for (ex, ey, er) in sp_eyes[:5]:
+            m = paint_glowing_eye(m, ex, ey, er, er, eye_c, eye_g)
+        put(vi, "rotten_spider", m, rim=rm)
+
+    for vi, g_kw, eye_c, eye_g, crk_g, sp_m, rm in [
+        (1, dict(r_m=1.28, g_m=1.32, b_m=1.38, sat_m=0.14, gamma=0.80, contrast=1.30, add_rgb=(18, 20, 24)), (246, 252, 255), (176, 218, 240), (142, 188, 216), "green", (22, 24, 28)),
+        (2, dict(r_m=1.38, g_m=1.28, b_m=1.04, sat_m=0.45, gamma=0.80, contrast=1.28, add_rgb=(18, 12, 4)), (218, 255, 168), (74, 224, 58), (82, 212, 66), "none", (24, 22, 16)),
+        (3, dict(r_m=1.18, g_m=1.22, b_m=1.34, sat_m=0.28, gamma=0.84, contrast=1.32, add_rgb=(10, 12, 22)), (248, 218, 255), (176, 78, 242), (168, 84, 232), "green", (20, 18, 28)),
+    ]:
+        m = color_grade(sp0, coat_sp, **g_kw)
+        m = paint_bone_cracks(m, f"usp_v{vi}", glow_rgb=crk_g, count=12, mask_f=coat_sp)
+        for (ex, ey, er) in sp_eyes:
+            m = paint_glowing_eye(m, ex, ey, er, er, eye_c, eye_g)
+        put(vi, "undead_spider", m, spill=sp_m, rim=rm)
+
+    # ══════════════════ 7. HELLHOUND FAMILY (1) ══════════════════
+    put(1, "hellhound", hh1.copy(), rim=(22, 16, 14))
+    put(2, "hellhound", hh2.copy(), rim=(26, 14, 14))
+    put(3, "hellhound", hh3.copy(), rim=(24, 24, 26))
+
+    # ══════════════════ 8. SERPENT FAMILY (3) ══════════════════
+    put(1, "serpent_mount", sr1.copy(), rim=(26, 18, 14))
+    put(2, "serpent_mount", sr2.copy(), rim=(20, 18, 14))
+    put(3, "serpent_mount", sr3.copy(), rim=(22, 24, 20))
+
+    for vi, g_kw, target_glow, crk_g, sp_m, rm in [
+        (1, dict(r_m=0.84, g_m=0.78, b_m=0.72, sat_m=0.42, gamma=1.08, contrast=1.22), (226, 244, 255), (176, 212, 232), "green", (20, 18, 16)),
+        (2, dict(r_m=1.18, g_m=1.18, b_m=1.14, sat_m=0.18, gamma=0.80, contrast=1.18, add_rgb=(16, 16, 14)), (78, 224, 152), None, "none", (26, 24, 20)),
+        (3, dict(r_m=0.82, g_m=0.94, b_m=0.96, sat_m=0.45, gamma=1.02, contrast=1.18), (156, 118, 248), (138, 108, 226), "green", (18, 22, 26)),
+    ]:
+        m = color_grade(ns0, coat_sr, **g_kw)
+        m = recolor_glow_regions(m, (160.0, 230.0), target_glow, sat_min=0.30, val_min=0.36, mask_f=coat_sr, spill_mode=sp_m)
+        m = paint_bone_cracks(m, f"ns_v{vi}", glow_rgb=crk_g, count=12, mask_f=coat_sr)
+        put(vi, "necroserpent", m, spill=sp_m, rim=rm)
+
+    for vi, g_kw, target_glow, crk_g, sp_m, rm in [
+        (1, dict(r_m=1.06, g_m=0.86, b_m=0.76, sat_m=1.08, gamma=1.08, contrast=1.18), (68, 226, 152), (68, 218, 148), "none", (24, 18, 14)),
+        (2, dict(r_m=0.94, g_m=0.98, b_m=1.06, sat_m=0.38, gamma=0.92, contrast=1.18, add_rgb=(8, 10, 14)), (226, 246, 255), None, "green", (22, 24, 28)),
+        (3, dict(r_m=0.84, g_m=0.76, b_m=0.88, sat_m=0.78, gamma=1.14, contrast=1.24), (186, 84, 244), (174, 82, 232), "green", (22, 16, 26)),
+    ]:
+        m = color_grade(gns0, coat_sr, **g_kw)
+        m = recolor_glow_regions(m, (165.0, 225.0), target_glow, sat_min=0.34, val_min=0.40, mask_f=coat_sr, spill_mode=sp_m)
+        m = paint_bone_cracks(m, f"gns_v{vi}", glow_rgb=crk_g, count=10, mask_f=coat_sr)
+        put(vi, "gilded_necroserpent", m, spill=sp_m, rim=rm)
+
+    for vi in (1, 2, 3):
+        assert len(out[vi]) == 37, f"Expected 37 mounts for v{vi}, got {len(out[vi])}"
+        for mid, rec in out[vi].items():
+            rec["rgba"] = C.paint_cup_rim(
+                rec["rgba"], rec["wf"], outline_rgb=rec["rim"], ink_px=13.5, ao_px=30.0, spill_mode=rec["spill"],
+            )
 
     return out
 

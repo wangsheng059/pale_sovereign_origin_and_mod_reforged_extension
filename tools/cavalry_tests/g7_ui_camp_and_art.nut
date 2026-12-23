@@ -285,8 +285,43 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local V = M.Visuals;
                 local probe = V.probeAllBrushes();
-                c.eq(probe.Total, 327, "281 mount and armor brushes plus 46 tack and grip brushes");
-                c.eq(probe.MissingCount, 0, "all four cavalry atlases loaded (" + probe.PresentCount + "/327)");
+                c.eq(probe.Total, 921, "875 mount/variant/wreck/armor/spectral brushes plus 46 tack and grip brushes");
+                c.eq(probe.MissingCount, 0, "all eight cavalry atlases loaded (" + probe.PresentCount + "/921)");
+
+                // Verify variant rolling, persistence, legacy compatibility, clamping, icons, UI summary & visual switching (151 variants + 144 wrecks).
+                local seenVars = {};
+                for (local ri = 0; ri < 32; ++ri)
+                {
+                    local rTmp = M.newRecord("warhorse");
+                    c.ok(rTmp.Variant >= 0 && rTmp.Variant <= 3, "warhorse rolled variant in [0..3]");
+                    seenVars[rTmp.Variant] <- true;
+                }
+                c.ok(seenVars.len() >= 2, "newRecord rolls diverse mount variants");
+                local vPackSrc = M.newRecord("bone_warhorse", { Variant = 2, SpectralVariant = 2, Dur = 40 });
+                local vUnpacked = M.unpack(M.pack(vPackSrc));
+                c.eq(vUnpacked.Variant, 2, "mount Variant survives pack/unpack");
+                c.eq(vUnpacked.SpectralVariant, 2, "SpectralVariant survives pack/unpack");
+                local legacyUnpacked = M.unpack("Mount=swarhorse|UID=sm1-0001|Dur=i40|DurMax=i50|V=i1");
+                c.eq(legacyUnpacked.Variant, 0, "legacy record without Variant defaults cleanly to 0");
+                c.eq(legacyUnpacked.SpectralVariant, 0, "legacy record without SpectralVariant defaults cleanly to 0");
+                local clampedRec = M.normalize(M.newRecord("warhorse", { Variant = 99, SpectralVariant = 99 }));
+                c.eq(clampedRec.Variant, 3, "out-of-range Variant clamped to 3");
+                c.eq(clampedRec.SpectralVariant, 2, "out-of-range SpectralVariant clamped to 2");
+                local itemV2 = M.makeMountItem(M.newRecord("warhorse", { Variant = 2 }));
+                c.eq(itemV2.getIcon(), "mounts/pale_mount_warhorse_v2_70x70.png", "mount item icon matches Variant 2");
+                local fmtV2 = M.UI.formatRecordSummary(itemV2.getRecord());
+                c.eq(fmtV2.variant, 2, "UI summary exposes variant index 2");
+                c.eq(fmtV2.icon, "ui/items/mounts/pale_mount_warhorse_v2_70x70.png", "UI summary exposes variant icon");
+                c.ok(fmtV2.variantName != "", "UI summary exposes variant appearance label");
+                local bkLoreBad = 0;
+                if ("UndeadLore" in S && "barrow_knight" in S.UndeadLore.Forms)
+                {
+                    foreach (ln in S.UndeadLore.Forms.barrow_knight)
+                        if (ln.find("没有战马") != null || ln.find("单凭双腿") != null) bkLoreBad += 1;
+                    foreach (ln in S.UndeadLore.Camp.barrow_knight)
+                        if (ln.find("永远不会再来的战马") != null) bkLoreBad += 1;
+                }
+                c.eq(bkLoreBad, 0, "barrow_knight lore updated cleanly for V4.0 cavalry identity");
 
                 local iconBrushes = [
                     "pale_mounted_bleed_mini", "pale_mounted_bleed",
@@ -340,7 +375,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 28, "raised serpent seat");
                 c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.X, -8, "serpent rider cleared from hood");
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
-                local recVis = M.newRecord("knight_warhorse", { Dur = 65 });
+                local recVis = M.newRecord("knight_warhorse", { Dur = 65, Variant = 2 });
                 local halfPlate = M.Armors.knight_barding.Armor / 2;
                 M.putArmor(recVis, M.newArmorRecord("knight_barding"));
                 local unmounted = V.probeActorOffsets(visActor);
@@ -351,6 +386,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(V.computeLayout(visActor, "wolf", false).Rider.Y, 17, "wolf seat unchanged");
                 M.attach(visActor, recVis);
                 local snapIntact = V.probeActorOffsets(visActor);
+                c.eq(snapIntact.Variant, 2, "visual probe records Variant 2");
+                c.eq(snapIntact.MountSprites.pale_mount_front.Brush, "pale_mount_front_knight_warhorse_v2", "mounted front brush resolves Variant 2");
+                c.eq(M.mountBarData(visActor).icon, "ui/items/mounts/pale_mount_knight_warhorse_v2_70x70.png", "mountBarData icon tracks Variant 2");
                 foreach (id in ["body", "head", "armor", "helmet"])
                     c.eq(snapIntact.Offsets[id][1] - foot[id][1], seat.Rider.Y, "seat lift " + id);
                 c.ok(::Math.abs(snapIntact.Scales.body - unmounted.Scales.body * 0.94) < 0.001, "torso fitted to saddle");

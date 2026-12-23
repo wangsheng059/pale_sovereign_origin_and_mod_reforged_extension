@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "ridingLayers": {
     "columns": 9,
     "rows": 13,
@@ -48,6 +48,16 @@
       "front",
       "injury"
     ]
+  },
+  "ridingLayerVariants": [
+    "riding_layers.png",
+    "riding_layers_v1.png",
+    "riding_layers_v2.png",
+    "riding_layers_v3.png"
+  ],
+  "variantCounts": {
+    "default": 4,
+    "spectral_warhorse": 3
   },
   "canvas": [
     172,
@@ -232,6 +242,9 @@
     "nether_iron_barding_front_damaged.png",
     "nightmare_composite.png",
     "riding_layers.png",
+    "riding_layers_v1.png",
+    "riding_layers_v2.png",
+    "riding_layers_v3.png",
     "riding_tack.png",
     "rotten_boar_composite.png",
     "rotten_hyena_composite.png",

@@ -106,7 +106,7 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
             (392, 475), (432, 488), (470, 486), (500, 466), (524, 434),
         ]
         front_poly = [
-            (524, 434), (546, 355), (605, 225), (735, 115), (1012, 115),
+            (524, 434), (546, 355), (605, 225), (735, 20), (1012, 20),
             (1012, 885), (450, 885), (390, 745), (325, 660), (268, 585),
         ] + seam_pts
         saddle_poly = [
@@ -173,6 +173,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refit-heads", action="store_true",
                         help="No-op compatibility flag retained for CLI stability (v4 uses native 3/4 masters).")
+    parser.add_argument("--finish-post", action="store_true",
+                        help="Reuse already-verified .brush atlases on disk and run icons (10b), Seating/horn tack, and review sheets (11).")
     args = parser.parse_args()
     sock = C.measure_socket_pedestal()
     print(f"0) Measured real vanilla bust_base_player: cx={sock['cx']:.2f} A={sock['A']:.2f} Y_ends={sock['Y_ends']:.2f} dY={sock['dY']:.2f}")
@@ -190,6 +192,61 @@ def main():
     }
 
     V4 = C.MASTERS_V4_DIR
+    if args.finish_post:
+        print("1-10) [--finish-post] Loading 7 verified .brush atlases from disk (skipping master re-key)...")
+        parsed_all = {}
+        atlas_map = {}
+        for apath, bpath in [
+            (C.ATLAS_MOUNTS,    C.BRUSH_MOUNTS),
+            (C.ATLAS_MOUNTS_V1, C.BRUSH_MOUNTS_V1),
+            (C.ATLAS_MOUNTS_V2, C.BRUSH_MOUNTS_V2),
+            (C.ATLAS_MOUNTS_V3, C.BRUSH_MOUNTS_V3),
+            (C.ATLAS_WRECKS,    C.BRUSH_WRECKS),
+            (C.ATLAS_ARMORS,    C.BRUSH_ARMORS),
+            (C.ATLAS_SPECTRAL,  C.BRUSH_SPECTRAL),
+        ]:
+            with open(bpath, "rb") as f:
+                _, _, parsed = C.parse_brush_verify(f.read())
+            atl_im = Image.open(apath).convert("RGBA")
+            for bn, ent in parsed.items():
+                parsed_all[bn] = ent
+                atlas_map[bn] = atl_im
+        assert len(parsed_all) == 875, f"Expected 875 brushes on disk, got {len(parsed_all)}"
+        print("10b) Exporting 112 crisp left-facing 70x70 variant icons (37 x v1..v3 + refreshed unicorn v0)...")
+        export_variant_icons_from_atlases(atlas_map, parsed_all)
+        # Compute protruding golden unicorn horn aligned identically to pale_mount_front_unicorn!
+        WH_CX, WH_A, WH_Y0 = 420.0, 316.0, 845.0
+        WH_SC = cups["horse"]["A_cup"] / WH_A
+        WH_DY = cups["horse"]["dY_c"] / WH_SC
+        wh_raw = C.remove_small_components(C.chroma_key_master(os.path.join(V4, "master_warhorse_bare_v4.png"), mode="green"), min_area=400, alpha_thresh=14)
+        uni_raw = C.remove_small_components(C.chroma_key_master(os.path.join(V4, "master_unicorn_v4.png"), mode="green"), min_area=400, alpha_thresh=14)
+        wf_horse = C.compute_mount_warp_field(wh_raw, {
+            "cx_m": WH_CX, "A_m": WH_A, "Y_bot0_m": WH_Y0, "dY_m": WH_DY,
+            "x_lock_left": 510.0, "x_orig_right": 792.0, "x_new_right": WH_CX + WH_A - 4.0,
+            "chest_lock_x": [0, 510, 640, 740, 1024], "chest_lock_y": [540, 540, 585, 615, 630], "chest_ramp_y": 72.0,
+            "x_lock_right_leftside": 250.0, "x_orig_left": 74.0, "x_new_left": WH_CX - WH_A + 3.0,
+            "y_left_lock": 610.0, "left_ramp_y": 75.0,
+            "vlock_x": [0, 260, 470, 650, 1024], "vlock_y": [555, 570, 630, 665, 675],
+            "bot_sigma": 22.0,
+            "side_clip_y": WH_Y0 - WH_DY - 2.0, "side_trim_max_x": WH_CX + WH_A + 75.0,
+        })
+        uni_warped = C.apply_mount_warp(uni_raw, wf_horse, "green")
+        uni_horn_1024 = V.extract_unicorn_horn_v4(uni_warped)
+        uni_horn_sprite = C.master_to_bb_sprite(uni_horn_1024, (WH_CX, WH_Y0), (cups["horse"]["cx_s"], cups["horse"]["y_bot0"]), WH_SC, canvas_wh=(160, 152), spill_mode="green")
+        Seating.build(unicorn_horn_sprite=uni_horn_sprite)
+        _, _, tack = C.parse_brush_verify(Seating.BRUSH.read_bytes())
+        tack_image = Image.open(Seating.ATLAS).convert("RGBA")
+        parsed_all.update(tack)
+        atlas_map.update({k: tack_image for k in tack})
+        print("11) Rendering HD visual review contact sheets (legacy + all 151 variants + unicorn/icons/wrecks)...")
+        render_phase2_sheet_all_mounts(atlas_map, parsed_all, sock, cups)
+        render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups)
+        render_phase2_sheet_spectral_knights(atlas_map, parsed_all, sock, cups)
+        render_legacy_sample_sheets(atlas_map, parsed_all, sock, cups)
+        render_all_151_variants_review_sheets(atlas_map, parsed_all, sock, cups)
+        print("COMPLETE [--finish-post]: 921 v4 3/4 brushes verified across 8 atlases, 151 variants + 144 wrecks + 112 icons + 10 review sheets saved!")
+        return
+
     print("1) Chroma-keying all 32 HD v4 3/4 masters (global pixelwise HSV + color-excess, green & magenta)...")
     raw = {
         # Mount masters (16)
@@ -230,6 +287,37 @@ def main():
     # Strip any 1-3 px isolated dust specks outside main silhouettes on all 32 keyed masters!
     for rk in list(raw.keys()):
         raw[rk] = C.remove_small_components(raw[rk], min_area=400, alpha_thresh=14)
+
+    print("1b) Chroma-keying all 24 pixel-locked family variant masters (8 families x 3 variants)...")
+    var_files = {
+        "warhorse_1": "master_warhorse_v4_var1.png",
+        "warhorse_2": "master_warhorse_v4_var2.png",
+        "warhorse_3": "master_warhorse_v4_var3.png",
+        "camel_1":    "master_camel_v4_var1.png",
+        "camel_2":    "master_camel_v4_var2.png",
+        "camel_3":    "master_camel_v4_var3.png",
+        "wolf_1":     "master_wolf_v4_var1.png",
+        "wolf_2":     "master_wolf_v4_var2.png",
+        "wolf_3":     "master_wolf_v4_var3.png",
+        "hyena_1":    "master_hyena_v4_var1.png",
+        "hyena_2":    "master_hyena_v4_var2.png",
+        "hyena_3":    "master_hyena_v4_var3.png",
+        "boar_1":     "master_boar_v4_var1.png",
+        "boar_2":     "master_boar_v4_var2.png",
+        "boar_3":     "master_boar_v4_var3.png",
+        "spider_1":   "master_spider_v4_var1.png",
+        "spider_2":   "master_spider_v4_var2.png",
+        "spider_3":   "master_spider_v4_var3.png",
+        "hellhound_1": "master_hellhound_v4_var1.png",
+        "hellhound_2": "master_hellhound_v4_var2.png",
+        "hellhound_3": "master_hellhound_v4_var3.png",
+        "serpent_1":  "master_serpent_mount_v4_var1.png",
+        "serpent_2":  "master_serpent_mount_v4_var2.png",
+        "serpent_3":  "master_serpent_mount_v4_var3.png",
+    }
+    var_raw = {}
+    for vk, vfn in var_files.items():
+        var_raw[vk] = C.remove_small_components(C.chroma_key_master(os.path.join(V4, vfn), mode="green"), min_area=400, alpha_thresh=14)
 
     print("2) Computing upper-body-locked monotonic 2D warps onto exact v4 pedestal cups for all 8 families...")
     fam_geom = {}
@@ -411,6 +499,15 @@ def main():
         wfs["horse"], outline_rgb=(6, 24, 30), ink_px=14.0, ao_px=34.0, spill_mode="magenta",
     )
 
+    var_wf_map = {
+        "warhorse": "horse", "camel": "camel", "wolf": "wolf", "hyena": "hyena",
+        "boar": "boar", "spider": "spider", "hellhound": "hellhound", "serpent": "serpent_living",
+    }
+    var_bases = {}
+    for vk, v_u8 in var_raw.items():
+        fam_k = vk.rsplit("_", 1)[0]
+        var_bases[vk] = C.apply_mount_warp(v_u8, wfs[var_wf_map[fam_k]], "green")
+
     # Apply corresponding warps to all 16 pixel-locked v4 armor masters!
     armor_masters = {
         "linen_caparison":          C.apply_mount_warp(raw["arm_linen"], wfs["horse"], "green"),
@@ -433,30 +530,37 @@ def main():
         "nether_gold_serpent_armor": C.apply_mount_warp(raw["arm_nether_serpent"], wfs["serpent"], "green"),
     }
 
-    print("3) Generating all 37 distinct v4 3/4 mount variants across 8 families...")
-    mounts_34 = V.generate_all_34_mounts(bases, wfs)
+    print("3) Generating all 151 distinct v4 3/4 mount appearances (37 mounts x 4 variants + spectral_warhorse x 3)...")
+    variants_all = V.generate_all_mount_variants(bases, wfs, var_bases)
+    mounts_34 = variants_all[0]
     assert len(mounts_34) == 37, f"Expected 37 mounts, got {len(mounts_34)}"
-
-    print("4) Splitting all 37 mounts + spectral_warhorse into 4-layer occlusion sprites + 15 legless wrecks...")
-    mount_sprites = {}
-    for mid, rec in mounts_34.items():
-        fam = rec["family"]
-        g = fam_geom[fam]
-        back_u8, saddle_u8, front_u8, inj_u8 = split_mount_4layers(rec["rgba"], fam, rec["blood"], rec["spill"])
-        sp_mode = rec["spill"]
-        mount_sprites[f"pale_mount_back_{mid}"] = C.master_to_bb_sprite(back_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
-        mount_sprites[f"pale_mount_saddle_{mid}"] = C.master_to_bb_sprite(saddle_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
-        mount_sprites[f"pale_mount_front_{mid}"] = C.master_to_bb_sprite(front_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
-        mount_sprites[f"pale_mount_inj_{mid}"] = C.master_to_bb_sprite(inj_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="none" if rec["blood"] == "ichor" else "green")
-
-    # Spectral Warhorse v4 (pixel-locked to horse v4!) 3 layers
-    skh_back, skh_saddle, skh_front, _ = split_mount_4layers(spec_wh_warped, "horse", "spectral", "magenta")
     g_h = fam_geom["horse"]
-    mount_sprites["pale_mount_back_spectral_warhorse"] = C.master_to_bb_sprite(skh_back, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode="magenta", core_alpha_boost=True)
-    mount_sprites["pale_mount_saddle_spectral_warhorse"] = C.master_to_bb_sprite(skh_saddle, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode="magenta", core_alpha_boost=True)
-    mount_sprites["pale_mount_front_spectral_warhorse"] = C.master_to_bb_sprite(skh_front, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode="magenta", core_alpha_boost=True)
 
-    # All 15 Legless Ground Wrecks derived cleanly from v4 3/4 bare mounts (no floating armor!)
+    spec_variants = V.generate_spectral_warhorse_variants(spec_wh_warped, wfs["horse"])
+    print("4) Splitting all 151 mount appearances into 4-layer occlusion sprites + 15 legacy & 144 per-variant wrecks...")
+    mount_sprites = {}
+    mount_var_sprites = {1: {}, 2: {}, 3: {}}
+
+    for vi in (0, 1, 2, 3):
+        suf = "" if vi == 0 else f"_v{vi}"
+        target_dict = mount_sprites if vi == 0 else mount_var_sprites[vi]
+        for mid, rec in variants_all[vi].items():
+            fam = rec["family"]
+            g = fam_geom[fam]
+            back_u8, saddle_u8, front_u8, inj_u8 = split_mount_4layers(rec["rgba"], fam, rec["blood"], rec["spill"])
+            sp_mode = rec["spill"]
+            target_dict[f"pale_mount_back_{mid}{suf}"] = C.master_to_bb_sprite(back_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
+            target_dict[f"pale_mount_saddle_{mid}{suf}"] = C.master_to_bb_sprite(saddle_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
+            target_dict[f"pale_mount_front_{mid}{suf}"] = C.master_to_bb_sprite(front_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode=sp_mode)
+            target_dict[f"pale_mount_inj_{mid}{suf}"] = C.master_to_bb_sprite(inj_u8, g["anchor_m"], g["anchor_bb"], g["scale"], canvas_wh=g["canvas"], spill_mode="none" if rec["blood"] == "ichor" else "green")
+        if vi in spec_variants:
+            sp_mode_s = "none" if vi == 2 else "magenta"
+            skh_back, skh_saddle, skh_front, _ = split_mount_4layers(spec_variants[vi], "horse", "spectral", sp_mode_s)
+            target_dict[f"pale_mount_back_spectral_warhorse{suf}"] = C.master_to_bb_sprite(skh_back, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode=sp_mode_s, core_alpha_boost=True)
+            target_dict[f"pale_mount_saddle_spectral_warhorse{suf}"] = C.master_to_bb_sprite(skh_saddle, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode=sp_mode_s, core_alpha_boost=True)
+            target_dict[f"pale_mount_front_spectral_warhorse{suf}"] = C.master_to_bb_sprite(skh_front, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode=sp_mode_s, core_alpha_boost=True)
+
+    # All 15 Legacy Ground Wrecks retained in pale_mounts.brush for full backward compatibility
     wreck_sources = {
         "pale_mount_wreck_horse_living":      (V.make_fallen_wreck_from_mount(mounts_34["warhorse"]["rgba"], False), 144.0, (160, 118)),
         "pale_mount_wreck_horse_undead":      (V.make_fallen_wreck_from_mount(mounts_34["bone_warhorse"]["rgba"], True), 140.0, (160, 118)),
@@ -481,6 +585,44 @@ def main():
         mount_sprites[wname] = C.master_to_bb_sprite(w_u8, wc, (0.0, 0.0), wsc, canvas_wh=canv, is_decal=True, spill_mode="green")
 
     assert len(mount_sprites) == 166, f"Expected 166 mount+wreck brushes, got {len(mount_sprites)}"
+    assert len(mount_var_sprites[1]) == 151 and len(mount_var_sprites[2]) == 151 and len(mount_var_sprites[3]) == 148
+
+    # All 144 Per-Mount Per-Variant Ground Wrecks (36 wreck-leaving mounts x 4 variants; unicorn excluded per spec)
+    undead_ids = {
+        "bone_nag", "bone_warhorse", "rotten_warhorse", "hellfire_destrier", "nightmare",
+        "rotten_wolf", "undead_direwolf", "frenzied_hellwolf", "hellwolf_king",
+        "rotten_hyena", "frenzied_rotten_hyena",
+        "rotten_boar", "ironmane_rotten_boar",
+        "bone_camel", "bone_war_camel",
+        "rotten_spider", "undead_spider",
+        "hellhound", "necroserpent", "gilded_necroserpent",
+    }
+    fam_wreck_cfg = {
+        "horse":     (142.0, (160, 118), -13.0, 0.78),
+        "camel":     (140.0, (160, 118), -13.0, 0.78),
+        "wolf":      (122.0, (140, 114), -13.0, 0.78),
+        "hyena":     (120.0, (140, 114), -13.0, 0.78),
+        "boar":      (128.0, (148, 114), -13.0, 0.78),
+        "spider":    (124.0, (144, 114), -12.0, 0.78),
+        "hellhound": (126.0, (144, 114), -13.0, 0.78),
+        "serpent":   (144.0, (160, 118), -36.0, 0.64),
+    }
+    wreck_var_sprites = {}
+    for mid in sorted(mounts_34.keys()):
+        if mid == "unicorn":
+            continue
+        fam = mounts_34[mid]["family"]
+        is_ud = mid in undead_ids
+        target_w, canv, fl_ang, sq_y = fam_wreck_cfg[fam]
+        for vi in (0, 1, 2, 3):
+            rec = variants_all[vi][mid]
+            sp_m = rec["spill"]
+            w_u8 = V.make_fallen_wreck_from_mount(rec["rgba"], is_undead=is_ud, spill_mode=sp_m, flip_angle=fl_ang, squash_y=sq_y)
+            wy, wx = np.where(w_u8[:, :, 3] > 20)
+            wc = ((wx.min() + wx.max()) * 0.5, (wy.min() + wy.max()) * 0.5)
+            wsc = target_w / max(1.0, float(wx.max() - wx.min() + 1))
+            wreck_var_sprites[f"pale_mount_wreck_{mid}_v{vi}"] = C.master_to_bb_sprite(w_u8, wc, (0.0, 0.0), wsc, canvas_wh=canv, is_decal=True, spill_mode=sp_m)
+    assert len(wreck_var_sprites) == 144, f"Expected 144 per-variant wrecks, got {len(wreck_var_sprites)}"
 
     print("5) Extracting all 16 hand-painted 3/4 mount armors (+ cross-family wolf/hyena/hellhound fits & asymmetric damaged states)...")
     armors_raw = V.build_all_14_armors(bases, wfs, armor_masters)
@@ -508,8 +650,16 @@ def main():
     spectral_sprites = SK.build_spectral_knight_5x10()
     assert len(spectral_sprites) == 15, f"Expected 15 spectral knight brushes, got {len(spectral_sprites)}"
 
-    print("7) Strict pixel/spill/edge audit across ALL 281 sprites & exporting sprites_upright/*.png...")
-    all_groups = [("mounts", mount_sprites), ("armors", armor_sprites), ("spectral", spectral_sprites)]
+    print("7) Strict pixel/spill/edge audit across ALL 875 mount/armor/wreck/spectral sprites...")
+    all_groups = [
+        ("mounts_v0", mount_sprites),
+        ("mounts_v1", mount_var_sprites[1]),
+        ("mounts_v2", mount_var_sprites[2]),
+        ("mounts_v3", mount_var_sprites[3]),
+        ("wrecks_v",  wreck_var_sprites),
+        ("armors",    armor_sprites),
+        ("spectral",  spectral_sprites),
+    ]
     total_sprites = 0
     for gname, gdict in all_groups:
         max_sp, max_we = 0.0, 0
@@ -520,20 +670,25 @@ def main():
             max_we = max(max_we, m["whiteEdgePx"])
             assert m["allSpill"] == 0.0 and m["edgeSpill"] == 0.0, f"Spill in {name}: {m}"
             assert m["whiteEdgePx"] == 0, f"White edge in {name}: {m}"
-            if gname == "spectral":
+            if gname == "spectral" or "spectral_warhorse" in name:
                 assert m["coreAlpha"] >= 245.0, f"Low coreAlpha in {name}: {m['coreAlpha']}"
-            Image.fromarray(sp["rgba"], "RGBA").save(os.path.join(C.EXPORT_UPRIGHT_DIR, f"{name}.png"))
+            if gname in ("mounts_v0", "armors", "spectral"):
+                Image.fromarray(sp["rgba"], "RGBA").save(os.path.join(C.EXPORT_UPRIGHT_DIR, f"{name}.png"))
             total_sprites += 1
-        print(f"  Group [{gname:8s}]: {len(gdict):3d} sprites audited -> maxSpill={max_sp:.1f}, maxWhiteEdge={max_we} [ALL PASS]")
-    assert total_sprites == 281, f"Expected 281 total sprites, got {total_sprites}"
+        print(f"  Group [{gname:9s}]: {len(gdict):3d} sprites audited -> maxSpill={max_sp:.1f}, maxWhiteEdge={max_we} [ALL PASS]")
+    assert total_sprites == 875, f"Expected 875 total sprites, got {total_sprites}"
 
-    print("8) Packing 3 OpenGL-flipped <=2048x2048 atlases & verifying binary .brush v17 (SDBM64 + strict EOF + 0 UV overlap)...")
+    print("8) Packing 7 OpenGL-flipped <=2048x2048 atlases & verifying binary .brush v17 (SDBM64 + strict EOF + 0 UV overlap)...")
     parsed_all = {}
     atlas_map = {}
     pack_jobs = [
-        ("pale_mounts.brush", mount_sprites, C.ATLAS_MOUNTS, C.BRUSH_MOUNTS, "gfx/pale_mounts_atlas.png"),
-        ("pale_mounts_armors.brush", armor_sprites, C.ATLAS_ARMORS, C.BRUSH_ARMORS, "gfx/pale_mounts_armors_atlas.png"),
-        ("pale_mounts_spectral.brush", spectral_sprites, C.ATLAS_SPECTRAL, C.BRUSH_SPECTRAL, "gfx/pale_mounts_spectral_atlas.png"),
+        ("pale_mounts.brush",          mount_sprites,        C.ATLAS_MOUNTS,    C.BRUSH_MOUNTS,    "gfx/pale_mounts_atlas.png"),
+        ("pale_mounts_var1.brush",     mount_var_sprites[1], C.ATLAS_MOUNTS_V1, C.BRUSH_MOUNTS_V1, "gfx/pale_mounts_var1_atlas.png"),
+        ("pale_mounts_var2.brush",     mount_var_sprites[2], C.ATLAS_MOUNTS_V2, C.BRUSH_MOUNTS_V2, "gfx/pale_mounts_var2_atlas.png"),
+        ("pale_mounts_var3.brush",     mount_var_sprites[3], C.ATLAS_MOUNTS_V3, C.BRUSH_MOUNTS_V3, "gfx/pale_mounts_var3_atlas.png"),
+        ("pale_mounts_wrecks.brush",   wreck_var_sprites,    C.ATLAS_WRECKS,    C.BRUSH_WRECKS,    "gfx/pale_mounts_wrecks_atlas.png"),
+        ("pale_mounts_armors.brush",   armor_sprites,        C.ATLAS_ARMORS,    C.BRUSH_ARMORS,    "gfx/pale_mounts_armors_atlas.png"),
+        ("pale_mounts_spectral.brush", spectral_sprites,     C.ATLAS_SPECTRAL,  C.BRUSH_SPECTRAL,  "gfx/pale_mounts_spectral_atlas.png"),
     ]
     for label, sdict, apath, bpath, img_ref in pack_jobs:
         asz, _, bsize = C.pack_atlas_and_write_brush(sdict, apath, bpath, img_ref)
@@ -541,12 +696,13 @@ def main():
             braw = f.read()
         img_v, sz_v, parsed = C.parse_brush_verify(braw)
         assert len(parsed) == len(sdict) and sz_v == asz
+        assert sz_v[0] <= 2048 and sz_v[1] <= 2048, f"Atlas {label} exceeds 2048x2048: {sz_v}"
         atl_im = Image.open(apath).convert("RGBA")
         for bn, ent in parsed.items():
             parsed_all[bn] = ent
             atlas_map[bn] = atl_im
         print(f"  VERIFIED {label:28s}: {bsize:6d} B, {len(parsed):3d} brushes, atlas={img_v} {sz_v}, SDBM64+EOF+UV OK!")
-    assert len(parsed_all) == 281
+    assert len(parsed_all) == 875
 
     print("9) Quantitative pedestal-parallelism & compact-chest audit across ALL 8 mount families (real bust_base_player):")
     audit_cases = [
@@ -570,6 +726,15 @@ def main():
         ("gilded_necroserpent (1.28)",  ["pale_mount_back_gilded_necroserpent", "pale_mount_saddle_gilded_necroserpent", "pale_mount_front_gilded_necroserpent"], cups["serpent"]),
         ("necroserpent+bone_scale",     ["pale_mount_back_necroserpent", "pale_mount_saddle_necroserpent", "pale_marmor_back_bone_scale_serpent_armor", "pale_mount_front_necroserpent", "pale_marmor_front_bone_scale_serpent_armor"], cups["serpent"]),
         ("gilded+nether_gold",          ["pale_mount_back_gilded_necroserpent", "pale_mount_saddle_gilded_necroserpent", "pale_marmor_back_nether_gold_serpent_armor", "pale_mount_front_gilded_necroserpent", "pale_marmor_front_nether_gold_serpent_armor"], cups["serpent"]),
+        ("warhorse_v1 (horse 1.26)",    ["pale_mount_back_warhorse_v1", "pale_mount_saddle_warhorse_v1", "pale_mount_front_warhorse_v1"], cups["horse"]),
+        ("camel_v2 (camel 1.25)",       ["pale_mount_back_camel_v2", "pale_mount_saddle_camel_v2", "pale_mount_front_camel_v2"], cups["camel"]),
+        ("wolf_v1 (wolf 1.20)",         ["pale_mount_back_dire_mount_wolf_v1", "pale_mount_saddle_dire_mount_wolf_v1", "pale_mount_front_dire_mount_wolf_v1"], cups["wolf"]),
+        ("hyena_v2 (hyena 1.18)",       ["pale_mount_back_tamed_hyena_v2", "pale_mount_saddle_tamed_hyena_v2", "pale_mount_front_tamed_hyena_v2"], cups["hyena"]),
+        ("boar_v3 (boar 1.24)",         ["pale_mount_back_war_boar_v3", "pale_mount_saddle_war_boar_v3", "pale_mount_front_war_boar_v3"], cups["boar"]),
+        ("spider_v3 (spider 1.20)",     ["pale_mount_back_spider_v3", "pale_mount_saddle_spider_v3", "pale_mount_front_spider_v3"], cups["spider"]),
+        ("hellhound_v3 (1.24)",         ["pale_mount_back_hellhound_v3", "pale_mount_saddle_hellhound_v3", "pale_mount_front_hellhound_v3"], cups["hellhound"]),
+        ("serpent_v2 (1.28)",           ["pale_mount_back_serpent_mount_v2", "pale_mount_saddle_serpent_mount_v2", "pale_mount_front_serpent_mount_v2"], cups["serpent"]),
+        ("spectral_v2 (horse 1.26)",    ["pale_mount_back_spectral_warhorse_v2", "pale_mount_saddle_spectral_warhorse_v2", "pale_mount_front_spectral_warhorse_v2"], cups["horse"]),
     ]
     for lbl, bns, cup in audit_cases:
         overhang = ("boar" in lbl) or ("spider" in lbl)
@@ -591,20 +756,25 @@ def main():
 
     preview_files = []
     roster = sorted(mounts_34) + ["spectral_warhorse"]
-    layers = Image.new("RGBA", (9 * PREV_W, 13 * PREV_H))
-    for i, mid in enumerate(roster):
-        for j, parts in enumerate([("back", "saddle"), ("front",), ("inj",)]):
-            if mid == "spectral_warhorse" and j == 2:
+    for vi in (0, 1, 2, 3):
+        suf = "" if vi == 0 else f"_v{vi}"
+        sheet_fn = "riding_layers.png" if vi == 0 else f"riding_layers_v{vi}.png"
+        layers = Image.new("RGBA", (9 * PREV_W, 13 * PREV_H))
+        for i, mid in enumerate(roster):
+            if mid == "spectral_warhorse" and vi >= 3:
                 continue
-            cell = Image.new("RGBA", (PREV_W, PREV_H))
-            for part in parts:
-                key = f"pale_mount_{part}_{mid}"
-                C.paste_bb_sprite(cell, PREV_CX, PREV_CY, atlas_map[key], parsed_all[key])
-            l, t, r, b = cell.getbbox()
-            assert l > 0 and t > 0 and r < PREV_W and b < PREV_H, (mid, parts, cell.getbbox())
-            layers.paste(cell, ((3 * (i % 3) + j) * PREV_W, (i // 3) * PREV_H))
-    layers.save(os.path.join(C.PREVIEW_DIR, "riding_layers.png"), optimize=True)
-    preview_files.append("riding_layers.png")
+            for j, parts in enumerate([("back", "saddle"), ("front",), ("inj",)]):
+                if mid == "spectral_warhorse" and j == 2:
+                    continue
+                cell = Image.new("RGBA", (PREV_W, PREV_H))
+                for part in parts:
+                    key = f"pale_mount_{part}_{mid}{suf}"
+                    C.paste_bb_sprite(cell, PREV_CX, PREV_CY, atlas_map[key], parsed_all[key])
+                l, t, r, b = cell.getbbox()
+                assert l > 0 and t > 0 and r < PREV_W and b < PREV_H, (mid, vi, parts, cell.getbbox())
+                layers.paste(cell, ((3 * (i % 3) + j) * PREV_W, (i // 3) * PREV_H))
+        layers.save(os.path.join(C.PREVIEW_DIR, sheet_fn), optimize=True)
+        preview_files.append(sheet_fn)
 
     def coupled_mount_scale(mid, fam):
         ts = TIER_SCALES.get(mid, 1.0)
@@ -673,8 +843,10 @@ def main():
     preview_files = sorted(set(preview_files))
     with open(os.path.join(C.PREVIEW_DIR, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump({
-            "version": 7,
+            "version": 8,
             "ridingLayers": {"columns": 9, "rows": 13, "ids": roster, "parts": ["rear", "front", "injury"]},
+            "ridingLayerVariants": ["riding_layers.png", "riding_layers_v1.png", "riding_layers_v2.png", "riding_layers_v3.png"],
+            "variantCounts": {"default": 4, "spectral_warhorse": 3},
             "canvas": [PREV_W, PREV_H],
             "origin": [PREV_CX, PREV_CY],
             "tierScaling": "runtime_coupled",
@@ -686,19 +858,26 @@ def main():
             "crossFamilyTargets": ["wolf", "hyena", "hellhound"],
             "files": preview_files,
         }, f, indent=2)
-    print(f"  Exported {len(preview_files)} Camp UI preview PNGs + manifest.json, plus 37 mount + 16 armor composites in full_composites/!")
+    print(f"  Exported {len(preview_files)} Camp UI preview PNGs + manifest.json v8, plus 37 mount + 16 armor composites!")
 
-    Seating.build()
+    print("10b) Exporting 112 crisp left-facing 70x70 variant icons (37 x v1..v3 + refreshed unicorn v0)...")
+    export_variant_icons_70x70(variants_all)
+
+    # Extract protruding golden unicorn horn aligned identically to pale_mount_front_unicorn and bake into pale_tack_unicorn!
+    uni_horn_1024 = V.extract_unicorn_horn_v4(bases["unicorn"])
+    uni_horn_sprite = C.master_to_bb_sprite(uni_horn_1024, g_h["anchor_m"], g_h["anchor_bb"], g_h["scale"], canvas_wh=g_h["canvas"], spill_mode="green")
+    Seating.build(unicorn_horn_sprite=uni_horn_sprite)
     _, _, tack = C.parse_brush_verify(Seating.BRUSH.read_bytes())
     tack_image = Image.open(Seating.ATLAS).convert("RGBA")
     parsed_all.update(tack)
     atlas_map.update({k: tack_image for k in tack})
-    print("11) Rendering HD visual review contact sheets...")
+    print("11) Rendering HD visual review contact sheets (legacy + all 151 variants + unicorn/icons/wrecks)...")
     render_phase2_sheet_all_mounts(atlas_map, parsed_all, sock, cups)
     render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups)
     render_phase2_sheet_spectral_knights(atlas_map, parsed_all, sock, cups)
     render_legacy_sample_sheets(atlas_map, parsed_all, sock, cups)
-    print("COMPLETE: 327 v4 3/4 brushes verified, 4 atlases packed, 6 review sheets saved!")
+    render_all_151_variants_review_sheets(atlas_map, parsed_all, sock, cups)
+    print("COMPLETE: 921 v4 3/4 brushes verified across 8 atlases, 151 variants + 144 wrecks + 112 icons + 10 review sheets saved!")
 
 
 # ───────────────────────── HD Review Contact Sheets ─────────────────────────
@@ -1150,8 +1329,304 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock, cups):
     render_scene(s2, bx2 + 275, by + 138, 1.0, [m_layer("pale_mount_wreck_horse_undead")])
     render_scene(s2, bx2 + 442, by + 138, 1.0, [m_layer("pale_mount_wreck_serpent_undead")])
 
-    d2.text((20, H2 - 22), "v4 Overhaul Complete: 37 Mounts + 16 3D Armors + 15 Wrecks + 5x10 Hexwraith + 46 Tack = 327 Brushes across 4 .brush Atlases.", fill=(185, 240, 170, 255))
+    d2.text((20, H2 - 22), "v4 Overhaul Complete: 151 Mount Variants + 16 3D Armors + 159 Wrecks + 5x10 Hexwraith + 46 Tack = 921 Brushes across 8 .brush Atlases.", fill=(185, 240, 170, 255))
     s2.save(os.path.join(C.ART_DIR, "sample_sheet_riders_alignment.png"), "PNG", optimize=True)
+
+
+def export_variant_icons_70x70(variants_all):
+    """Export crisp left-facing 70x70 head/shoulder icons matching existing stash icon framing & transparency."""
+    from PIL import ImageFilter
+    os.makedirs(C.ITEMS_MOUNTS_ICON_DIR, exist_ok=True)
+    # Tight head + neck + chest crop box in 1024x1024 right-facing master space (then flipped left to match vanilla!)
+    fam_crops = {
+        "horse":     (475, 118, 972, 615),
+        "camel":     (465, 100, 975, 610),
+        "wolf":      (485, 220, 970, 705),
+        "hyena":     (485, 215, 970, 700),
+        "boar":      (475, 245, 985, 755),
+        "spider":    (460, 265, 975, 780),
+        "hellhound": (485, 215, 970, 700),
+        "serpent":   (455, 85,  990, 620),
+    }
+    unicorn_crop = (480, 52, 995, 567)
+
+    count = 0
+    for vi in (0, 1, 2, 3):
+        for mid, rec in sorted(variants_all[vi].items()):
+            # Keep existing hand-curated v0 icons untouched except refreshing unicorn v0 to show the bold new long horn!
+            if vi == 0 and mid != "unicorn":
+                continue
+            fam = rec["family"]
+            x0, y0, x1, y1 = unicorn_crop if mid == "unicorn" else fam_crops[fam]
+            im = Image.fromarray(rec["rgba"], "RGBA").crop((x0, y0, x1, y1))
+            im = im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            # Soft diagonal torso vignette along the bottom-right shoulder edge (matches existing 70x70 icon look!)
+            arr = np.array(im, dtype=np.float32)
+            ch, cw = arr.shape[:2]
+            yy, xx = np.mgrid[0:ch, 0:cw].astype(np.float32)
+            u, v = xx / max(1.0, cw - 1.0), yy / max(1.0, ch - 1.0)
+            # Gently taper lower-right corner & bottom edge so bust floats cleanly inside 70x70 without square cut lines
+            fade_r = 1.0 - C.quintic_smoothstep(0.84, 1.0, u) * C.quintic_smoothstep(0.42, 0.92, v)
+            fade_b = 1.0 - C.quintic_smoothstep(0.86, 1.0, v)
+            arr[:, :, 3] *= np.clip(fade_r * fade_b, 0.0, 1.0)
+            arr[arr[:, :, 3] < 8.0, 3] = 0.0
+            # Fit cleanly inside 68x68 centered on 70x70 transparent canvas
+            trimmed = Image.fromarray(np.clip(np.round(arr), 0, 255).astype(np.uint8), "RGBA")
+            bb = trimmed.getbbox()
+            if bb is not None:
+                trimmed = trimmed.crop(bb)
+            tw, th = trimmed.size
+            sc = min(66.0 / max(1, tw), 66.0 / max(1, th))
+            nw, nh = max(1, int(round(tw * sc))), max(1, int(round(th * sc)))
+            small = trimmed.resize((nw, nh), Image.Resampling.LANCZOS)
+            # Subtle crispness boost for 70x70 inventory readability
+            r_ch, g_ch, b_ch, a_ch = small.split()
+            rgb_sharp = Image.merge("RGB", (r_ch, g_ch, b_ch)).filter(ImageFilter.UnsharpMask(radius=0.8, percent=55, threshold=2))
+            small = Image.merge("RGBA", (*rgb_sharp.split(), a_ch))
+            out_im = Image.new("RGBA", (70, 70), (0, 0, 0, 0))
+            out_im.paste(small, ((70 - nw) // 2, (70 - nh) // 2))
+            out_arr = np.array(out_im, dtype=np.float32)
+            out_arr[out_arr[:, :, 3] < 8.0, 3] = 0.0
+            out_arr = C.rgb_pre_diffuse(out_arr, alpha_thresh=140, iterations=6)
+            semi = (out_arr[:, :, 3] > 0.0) & (out_arr[:, :, 3] < 224.0)
+            luma_e = 0.299 * out_arr[:, :, 0] + 0.587 * out_arr[:, :, 1] + 0.114 * out_arr[:, :, 2]
+            hi_semi = semi & (luma_e > 168.0)
+            if np.any(hi_semi):
+                scale_d = (164.0 / np.maximum(luma_e[hi_semi], 1.0))[:, None]
+                out_arr[hi_semi, :3] *= scale_d
+            if rec["spill"] != "none":
+                out_arr = C.enforce_zero_spill(out_arr, rec["spill"])
+            out_u8 = np.clip(np.round(out_arr), 0, 255).astype(np.uint8)
+            if rec["spill"] == "green":
+                out_u8[:, :, 1] = np.minimum(out_u8[:, :, 1], np.maximum(out_u8[:, :, 0], out_u8[:, :, 2]))
+            m = C.check_edge_metrics(f"icon_{mid}_v{vi}", out_u8, rec["spill"])
+            assert m["allSpill"] == 0.0 and m["edgeSpill"] == 0.0 and m["whiteEdgePx"] == 0, f"Icon QA fail: {m}"
+            fn = f"pale_mount_{mid}_70x70.png" if vi == 0 else f"pale_mount_{mid}_v{vi}_70x70.png"
+            Image.fromarray(out_u8, "RGBA").save(os.path.join(C.ITEMS_MOUNTS_ICON_DIR, fn), "PNG", optimize=True)
+            count += 1
+    print(f"  Exported & audited {count} crisp 70x70 mount icons (0 spill, 0 white edge)!")
+
+
+def export_variant_icons_from_atlases(atlas_map, parsed_all):
+    """Fast path (--finish-post): export crisp left-facing 70x70 head/shoulder icons directly from the 7 verified atlases."""
+    from PIL import ImageFilter
+    os.makedirs(C.ITEMS_MOUNTS_ICON_DIR, exist_ok=True)
+    mids = [
+        ("nag", "horse"), ("warhorse", "horse"), ("knight_warhorse", "horse"), ("sanctum_warhorse", "horse"), ("unicorn", "horse"),
+        ("bone_nag", "horse"), ("bone_warhorse", "horse"), ("rotten_warhorse", "horse"), ("hellfire_destrier", "horse"), ("nightmare", "horse"),
+        ("dire_mount_wolf", "wolf"), ("tamed_direwolf", "wolf"), ("frenzied_direwolf", "wolf"), ("rotten_wolf", "wolf"),
+        ("undead_direwolf", "wolf"), ("frenzied_hellwolf", "wolf"), ("hellwolf_king", "wolf"),
+        ("tamed_hyena", "hyena"), ("frenzied_hyena", "hyena"), ("rotten_hyena", "hyena"), ("frenzied_rotten_hyena", "hyena"),
+        ("war_boar", "boar"), ("ironmane_boar", "boar"), ("rotten_boar", "boar"), ("ironmane_rotten_boar", "boar"),
+        ("camel", "camel"), ("war_camel", "camel"), ("bone_camel", "camel"), ("bone_war_camel", "camel"),
+        ("spider", "spider"), ("venomfang_spider", "spider"), ("rotten_spider", "spider"), ("undead_spider", "spider"),
+        ("hellhound", "hellhound"),
+        ("serpent_mount", "serpent"), ("necroserpent", "serpent"), ("gilded_necroserpent", "serpent"),
+    ]
+    # Tight head + neck + chest crop inside 180x160 upright canvas centered at (80, 74)
+    fam_crops = {
+        "horse":     (76, 26, 166, 116),
+        "camel":     (74, 22, 166, 114),
+        "wolf":      (78, 42, 164, 128),
+        "hyena":     (78, 40, 164, 126),
+        "boar":      (76, 46, 166, 136),
+        "spider":    (74, 48, 164, 138),
+        "hellhound": (78, 40, 166, 128),
+        "serpent":   (72, 20, 170, 118),
+    }
+    unicorn_crop = (76, 14, 172, 110)
+    green_exempt = {"venomfang_spider", "frenzied_rotten_hyena", "ironmane_rotten_boar", "bone_warhorse", "undead_direwolf", "hellwolf_king", "bone_war_camel", "undead_spider", "necroserpent", "gilded_necroserpent"}
+
+    count = 0
+    for vi in (0, 1, 2, 3):
+        suf = "" if vi == 0 else f"_v{vi}"
+        for mid, fam in mids:
+            if vi == 0 and mid != "unicorn":
+                continue
+            canv = Image.new("RGBA", (180, 160), (0, 0, 0, 0))
+            for part in ("back", "saddle", "front"):
+                bn = f"pale_mount_{part}_{mid}{suf}"
+                C.paste_bb_sprite(canv, 80, 74, atlas_map[bn], parsed_all[bn])
+            x0, y0, x1, y1 = unicorn_crop if mid == "unicorn" else fam_crops[fam]
+            im = canv.crop((x0, y0, x1, y1)).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            arr = np.array(im, dtype=np.float32)
+            ch, cw = arr.shape[:2]
+            yy, xx = np.mgrid[0:ch, 0:cw].astype(np.float32)
+            u, v = xx / max(1.0, cw - 1.0), yy / max(1.0, ch - 1.0)
+            fade_r = 1.0 - C.quintic_smoothstep(0.84, 1.0, u) * C.quintic_smoothstep(0.42, 0.92, v)
+            fade_b = 1.0 - C.quintic_smoothstep(0.86, 1.0, v)
+            arr[:, :, 3] *= np.clip(fade_r * fade_b, 0.0, 1.0)
+            arr[arr[:, :, 3] < 8.0, 3] = 0.0
+            trimmed = Image.fromarray(np.clip(np.round(arr), 0, 255).astype(np.uint8), "RGBA")
+            bb = trimmed.getbbox()
+            if bb is not None:
+                trimmed = trimmed.crop(bb)
+            tw, th = trimmed.size
+            sc = min(66.0 / max(1, tw), 66.0 / max(1, th))
+            nw, nh = max(1, int(round(tw * sc))), max(1, int(round(th * sc)))
+            small = trimmed.resize((nw, nh), Image.Resampling.LANCZOS)
+            r_ch, g_ch, b_ch, a_ch = small.split()
+            rgb_sharp = Image.merge("RGB", (r_ch, g_ch, b_ch)).filter(ImageFilter.UnsharpMask(radius=0.8, percent=45, threshold=2))
+            small = Image.merge("RGBA", (*rgb_sharp.split(), a_ch))
+            out_im = Image.new("RGBA", (70, 70), (0, 0, 0, 0))
+            out_im.paste(small, ((70 - nw) // 2, (70 - nh) // 2))
+            out_arr = np.array(out_im, dtype=np.float32)
+            out_arr[out_arr[:, :, 3] < 8.0, 3] = 0.0
+            sp_mode = "none" if mid in green_exempt else "green"
+            out_arr = C.rgb_pre_diffuse(out_arr, alpha_thresh=140, iterations=6)
+            semi = (out_arr[:, :, 3] > 0.0) & (out_arr[:, :, 3] < 224.0)
+            luma_e = 0.299 * out_arr[:, :, 0] + 0.587 * out_arr[:, :, 1] + 0.114 * out_arr[:, :, 2]
+            hi_semi = semi & (luma_e > 168.0)
+            if np.any(hi_semi):
+                scale_d = (164.0 / np.maximum(luma_e[hi_semi], 1.0))[:, None]
+                out_arr[hi_semi, :3] *= scale_d
+            if sp_mode != "none":
+                out_arr = C.enforce_zero_spill(out_arr, sp_mode)
+            out_u8 = np.clip(np.round(out_arr), 0, 255).astype(np.uint8)
+            if sp_mode == "green":
+                out_u8[:, :, 1] = np.minimum(out_u8[:, :, 1], np.maximum(out_u8[:, :, 0], out_u8[:, :, 2]))
+            m = C.check_edge_metrics(f"icon_{mid}_v{vi}", out_u8, sp_mode)
+            assert m["allSpill"] == 0.0 and m["edgeSpill"] == 0.0 and m["whiteEdgePx"] == 0, f"Icon QA fail: {m}"
+            fn = f"pale_mount_{mid}_70x70.png" if vi == 0 else f"pale_mount_{mid}_v{vi}_70x70.png"
+            Image.fromarray(out_u8, "RGBA").save(os.path.join(C.ITEMS_MOUNTS_ICON_DIR, fn), "PNG", optimize=True)
+            count += 1
+    print(f"  Exported & audited {count} crisp 70x70 mount icons from atlases (0 spill, 0 white edge)!")
+
+
+def render_all_151_variants_review_sheets(atlas_map, parsed_all, sock, cups):
+    """Render comprehensive review contact sheets inspecting ALL 151 mount variants + unicorn armor clearance + icons + wrecks."""
+    groups = [
+        ("review_variants_part1_horses_camels.png", "ALL 151 VARIANTS PART 1: HORSES (10x4 + SPECTRALx3) & CAMELS (4x4)", [
+            ("nag", "horse"), ("warhorse", "horse"), ("knight_warhorse", "horse"), ("sanctum_warhorse", "horse"), ("unicorn", "horse"),
+            ("bone_nag", "horse"), ("bone_warhorse", "horse"), ("rotten_warhorse", "horse"), ("hellfire_destrier", "horse"), ("nightmare", "horse"),
+            ("spectral_warhorse", "horse"),
+            ("camel", "camel"), ("war_camel", "camel"), ("bone_camel", "camel"), ("bone_war_camel", "camel"),
+        ]),
+        ("review_variants_part2_wolves_hyenas_boars.png", "ALL 151 VARIANTS PART 2: WOLVES (7x4), HYENAS (4x4) & BOARS (4x4)", [
+            ("dire_mount_wolf", "wolf"), ("tamed_direwolf", "wolf"), ("frenzied_direwolf", "wolf"), ("rotten_wolf", "wolf"),
+            ("undead_direwolf", "wolf"), ("frenzied_hellwolf", "wolf"), ("hellwolf_king", "wolf"),
+            ("tamed_hyena", "hyena"), ("frenzied_hyena", "hyena"), ("rotten_hyena", "hyena"), ("frenzied_rotten_hyena", "hyena"),
+            ("war_boar", "boar"), ("ironmane_boar", "boar"), ("rotten_boar", "boar"), ("ironmane_rotten_boar", "boar"),
+        ]),
+        ("review_variants_part3_spiders_hellhound_serpents.png", "ALL 151 VARIANTS PART 3: SPIDERS (4x4), HELLHOUND (1x4) & SERPENTS (3x4)", [
+            ("spider", "spider"), ("venomfang_spider", "spider"), ("rotten_spider", "spider"), ("undead_spider", "spider"),
+            ("hellhound", "hellhound"),
+            ("serpent_mount", "serpent"), ("necroserpent", "serpent"), ("gilded_necroserpent", "serpent"),
+        ]),
+    ]
+
+    pw, ph = 336, 178
+    for fn, title, rows in groups:
+        W_s = 20 * 2 + 4 * pw + 3 * 8
+        H_s = 56 + len(rows) * (ph + 6) + 20
+        sheet = Image.new("RGBA", (W_s, H_s), (22, 27, 19, 255))
+        draw = ImageDraw.Draw(sheet)
+        draw.text((20, 12), title, fill=(244, 236, 210, 255))
+        draw.text((20, 30), "Left = 1.24x Detail on Tiered Pedestal | Right Inset = 1x Native Tactical Grass | Species identity strictly dominates intra-species variants", fill=(185, 202, 174, 255))
+        for r_idx, (mid, fam) in enumerate(rows):
+            cup = cups[fam]
+            ts = TIER_SCALES.get(mid, 1.0)
+            eff_sock = min(1.32, cup["socket_scale"] * ts)
+            eff_m = ts * (eff_sock / (cup["socket_scale"] * ts))
+            n_vars = 3 if mid == "spectral_warhorse" else 4
+            for vi in range(n_vars):
+                suf = "" if vi == 0 else f"_v{vi}"
+                px = 20 + vi * (pw + 8)
+                py = 52 + r_idx * (ph + 6)
+                _draw_box(draw, px, py, pw, ph, f"{mid}  v{vi}", dark=True)
+                # Left 1.22x detail
+                cx1, cy1 = px + 92, py + 94
+                sc1 = 1.18
+                C.paste_bb_sprite(sheet, cx1, cy1, sock["atlas"], sock["sp"], ox=0, oy=cup["socket_oy"] * sc1, scale=eff_sock * sc1)
+                for layer in ["back", "saddle", "front"]:
+                    bn = f"pale_mount_{layer}_{mid}{suf}"
+                    C.paste_bb_sprite(sheet, cx1, cy1, atlas_map[bn], parsed_all[bn], scale=sc1 * eff_m)
+                C.paste_bb_sprite(sheet, cx1, cy1, atlas_map[f"pale_tack_{mid}"], parsed_all[f"pale_tack_{mid}"], scale=sc1 * eff_m)
+                # Right 1x native inset
+                draw.rectangle([px + 196, py + 22, px + pw - 6, py + ph - 6], fill=(46, 63, 32, 255), outline=(78, 98, 62, 255))
+                cx2, cy2 = px + 260, py + 98
+                C.paste_bb_sprite(sheet, cx2, cy2, sock["atlas"], sock["sp"], ox=0, oy=cup["socket_oy"], scale=eff_sock)
+                for layer in ["back", "saddle", "front"]:
+                    bn = f"pale_mount_{layer}_{mid}{suf}"
+                    C.paste_bb_sprite(sheet, cx2, cy2, atlas_map[bn], parsed_all[bn], scale=eff_m)
+                C.paste_bb_sprite(sheet, cx2, cy2, atlas_map[f"pale_tack_{mid}"], parsed_all[f"pale_tack_{mid}"], scale=eff_m)
+        out_p = os.path.join(C.ART_DIR, fn)
+        sheet.save(out_p, "PNG", optimize=True)
+        print(f"  Saved {out_p} ({W_s}x{H_s})")
+
+    # Sheet 4: Unicorn Horn + Blessed/Knight Barding + Sanctum + Variant Icons + Variant Wrecks
+    W4, H4 = 1660, 1180
+    s4 = Image.new("RGBA", (W4, H4), (22, 27, 19, 255))
+    d4 = ImageDraw.Draw(s4)
+    d4.text((20, 12), "REVIEW SHEET #4: UNICORN HORN CLEARANCE (BARE / BLESSED / KNIGHT) + SANCTUM + VARIANT 70x70 ICONS + PER-VARIANT WRECKS", fill=(244, 236, 210, 255))
+    cup_h = cups["horse"]
+    uni_cases = [
+        ("Unicorn v0 Bare", "unicorn", "", ""),
+        ("Unicorn v0 + Blessed Barding", "unicorn", "", "blessed_barding"),
+        ("Unicorn v1 + Blessed Barding", "unicorn", "_v1", "blessed_barding"),
+        ("Unicorn v2 + Knight Barding", "unicorn", "_v2", "knight_barding"),
+        ("Unicorn v0 + Blessed [Damaged]", "unicorn", "", "blessed_barding_damaged"),
+        ("Sanctum v0 + Blessed (No Horn!)", "sanctum_warhorse", "", "blessed_barding"),
+    ]
+    pw_u, ph_u = 264, 270
+    for i, (lbl, mid, suf, arm) in enumerate(uni_cases):
+        px = 20 + i * (pw_u + 8)
+        py = 44
+        _draw_box(d4, px, py, pw_u, ph_u, lbl, dark=True)
+        ts = TIER_SCALES.get(mid, 1.0)
+        eff_sock = min(1.32, cup_h["socket_scale"] * ts)
+        eff_m = ts * (eff_sock / (cup_h["socket_scale"] * ts))
+        # Top 1.45x closeup
+        cx, cy, sc = px + 118, py + 115, 1.42
+        C.paste_bb_sprite(s4, cx, cy, sock["atlas"], sock["sp"], ox=0, oy=cup_h["socket_oy"] * sc, scale=eff_sock * sc)
+        bns = [f"pale_mount_back_{mid}{suf}", f"pale_mount_saddle_{mid}{suf}"]
+        if arm:
+            bns.append("pale_marmor_back_" + arm)
+        bns.append(f"pale_mount_front_{mid}{suf}")
+        if arm:
+            bns.append("pale_marmor_front_" + arm)
+        bns.append(f"pale_tack_{mid}")
+        for bn in bns:
+            C.paste_bb_sprite(s4, cx, cy, atlas_map[bn], parsed_all[bn], scale=sc * eff_m)
+        # Bottom-right 1x native inset
+        d4.rectangle([px + 132, py + 162, px + pw_u - 6, py + ph_u - 6], fill=(46, 63, 32, 255), outline=(78, 98, 62, 255))
+        cx2, cy2 = px + 190, py + 220
+        C.paste_bb_sprite(s4, cx2, cy2, sock["atlas"], sock["sp"], ox=0, oy=cup_h["socket_oy"], scale=eff_sock)
+        for bn in bns:
+            C.paste_bb_sprite(s4, cx2, cy2, atlas_map[bn], parsed_all[bn], scale=eff_m)
+
+    # Row 2: Sample of 40 Variant 70x70 Icons across all 8 families (v0..v3)
+    d4.text((20, 328), "SAMPLE 70x70 VARIANT ICONS (v0..v3 LEFT-FACING BUSTS ACROSS ALL 8 FAMILIES + UNICORN LONG HORN)", fill=(240, 224, 172, 255))
+    icon_mids = ["unicorn", "warhorse", "bone_warhorse", "camel", "dire_mount_wolf", "tamed_hyena", "war_boar", "spider", "hellhound", "serpent_mount"]
+    for ci, mid in enumerate(icon_mids):
+        for vi in range(4):
+            fn = f"pale_mount_{mid}_70x70.png" if vi == 0 else f"pale_mount_{mid}_v{vi}_70x70.png"
+            ip = os.path.join(C.ITEMS_MOUNTS_ICON_DIR, fn)
+            if not os.path.exists(ip):
+                continue
+            ic = Image.open(ip).convert("RGBA")
+            ix = 20 + ci * 162 + (vi % 2) * 76
+            iy = 352 + (vi // 2) * 92
+            d4.rectangle([ix, iy, ix + 72, iy + 86], fill=(44, 52, 36, 255), outline=(88, 102, 74, 255))
+            s4.alpha_composite(ic, (ix + 1, iy + 1))
+            d4.text((ix + 4, iy + 72), f"{mid[:7]} v{vi}", fill=(224, 218, 196, 255))
+
+    # Row 3: Sample of Per-Mount Per-Variant Wrecks (matching coat/scales/cracks!)
+    d4.text((20, 554), "SAMPLE PER-MOUNT PER-VARIANT LEGLESS GROUND WRECKS (144 TOTAL IN pale_mounts_wrecks.brush)", fill=(240, 224, 172, 255))
+    wreck_sample_mids = ["warhorse", "bone_warhorse", "camel", "dire_mount_wolf", "tamed_hyena", "war_boar", "spider", "hellhound", "serpent_mount", "gilded_necroserpent"]
+    for ri, mid in enumerate(wreck_sample_mids):
+        row_g = ri // 2
+        col_g = ri % 2
+        for vi in range(4):
+            wb = f"pale_mount_wreck_{mid}_v{vi}"
+            wx = 20 + col_g * 816 + vi * 202
+            wy = 578 + row_g * 116
+            _draw_box(d4, wx, wy, 196, 110, f"{mid[:11]} v{vi}", dark=(vi % 2 == 0))
+            C.paste_bb_sprite(s4, wx + 98, wy + 64, atlas_map[wb], parsed_all[wb], scale=0.96)
+
+    out_p4 = os.path.join(C.ART_DIR, "review_unicorn_and_icons_wrecks.png")
+    s4.save(out_p4, "PNG", optimize=True)
+    print(f"  Saved {out_p4} ({W4}x{H4})")
 
 
 if __name__ == "__main__":
