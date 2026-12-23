@@ -549,9 +549,10 @@ foreach (entry in [
 });
 
 // 3b. Reforged runs RF_onSpawn (actor.onSpawned plus onActorSpawned for everybody) one frame after an actor enters
-//     the map, without checking that it is still there. When a raise is rolled back in the same frame, the call
-//     hands perks to a removed actor, and drawing the perk's icon (e.g. Rebuke on a shielded draugr) crashes the
-//     engine: a native exception, so the try/catch in wrapCb1 below cannot stop it.
+//     the map, without checking that it is still there. If it was removed in that frame (e.g. a rolled-back raise),
+//     its native half may already be freed: isPlacedOnMap() then returns garbage, often true, and drawing the icon
+//     of a perk added by onSpawned (Rebuke on a shielded draugr) crashes the engine. try/catch cannot stop that.
+//     Keep the script-side flags first; no native call is safe on a removed actor.
 //     Reforged's "already called" flag stays unset, so an actor that returns to the map still gets its perks.
 ::BGP.HooksMod.hook("scripts/entity/tactical/tactical_entity_manager", function(q)
 {
