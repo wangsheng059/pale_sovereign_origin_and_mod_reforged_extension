@@ -39,11 +39,11 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         return ::PaleSovereign.Mounts.getState(this.getContainer().getActor());
     }
 
-    // 固定计费：不吃减费，也不另收骑乘税
+    // 双端计费：行动点与坐骑疲劳走 M.chargeCost，技能自身 FatigueCost 返还骑手主手 1 技能的实时疲劳
     function getChargeCost()
     {
-        local M = ::PaleSovereign.Mounts, weapon = M.getMainhandMelee(this.getContainer().getActor());
-        return M.chargeCost(this.getState(), weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded));
+        local M = ::PaleSovereign.Mounts, actor = this.getContainer().getActor(), weapon = M.getMainhandMelee(actor);
+        return M.chargeCost(this.getState(), weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded), actor);
     }
 
     function getActionPointCost()
@@ -53,7 +53,14 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
 
     function getFatigueCost()
     {
-        return this.isHidden() ? this.m.FatigueCost : this.getChargeCost().Fatigue;
+        return this.isHidden() ? 0 : this.getChargeCost().RiderFatigue;
+    }
+
+    function getMountFatigueCost()
+    {
+        if (this.isHidden())
+            return 0;
+        return this.getChargeCost().MountFatigue;
     }
 
     function getMaxRange()
@@ -138,7 +145,9 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             speedVal = ram.Speed;
             parts += (parts == "" ? "" : "，") + i + " 格 " + ::MSU.Text.colorPositive("" + ram.Total);
         }
-        line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含主动值冲速 +" + speedVal + "）") : "（扣除冲锋疲劳后，主动值超过 20 每 10 点 +1 冲速）"));
+        local mountFatCost = this.getMountFatigueCost();
+        line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗主手 1 技能 1.25 倍疲劳）");
+        line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含主动值冲速 +" + speedVal + "）") : "（按 max(0, 有效主动 − 坐骑疲劳) / 10 计冲速）"));
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");

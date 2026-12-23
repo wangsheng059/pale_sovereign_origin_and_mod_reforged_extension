@@ -35,7 +35,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         this.m.IsIgnoredAsAOO = true;
         this.m.IsUsingHitchance = false;
         this.m.ActionPointCost = 4;
-        this.m.FatigueCost = 20;
+        this.m.FatigueCost = 0;
         this.m.MinRange = 1;
         this.m.MaxRange = 3;
         this.m.MaxLevelDifference = 4;
@@ -86,6 +86,16 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         return state == null || !state.Riding || state.Family.ID != "spider";
     }
 
+    function getFatigueCost()
+    {
+        return 0;
+    }
+
+    function getMountFatigueCost()
+    {
+        return ::PaleSovereign.Mounts.MountFatWeb;
+    }
+
     function getBlockReason()
     {
         local actor = this.getRider();
@@ -98,6 +108,9 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         local cd = this.getCooldownLeft();
         if (cd > 0)
             return "还需冷却 " + cd + " 回合";
+        local mFat = this.getMountFatigueCost();
+        if (::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)
+            return "坐骑体力不足（需 " + mFat + "）";
         return null;
     }
 
@@ -114,6 +127,12 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         local state = this.getState();
         local maxUses = this.getMaxUses();
         local left = ::Math.max(0, maxUses - this.getUsesUsed());
+        ret.push({
+            id = 9,
+            type = "text",
+            icon = "ui/icons/fatigue.png",
+            text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + this.getMountFatigueCost()) + " 点（骑手 0 疲劳）"
+        });
         ret.push({
             id = 10,
             type = "text",
@@ -209,6 +228,7 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
 
         state.WebUses <- this.getUsesUsed() + 1;
         state.LastWebRound <- ::Time.getRound();
+        ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
 
         if (this.m.SoundOnHit.len() > 0)
             ::Sound.play(this.m.SoundOnHit[::Math.rand(0, this.m.SoundOnHit.len() - 1)], ::Const.Sound.Volume.Skill, target.getPos());

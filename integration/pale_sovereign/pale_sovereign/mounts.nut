@@ -51,8 +51,21 @@ local M = {
     Mounts = {},
     Armors = {},
     Tiers = [0, 2, 4, 6, 10],                                         // 冲撞阶值，下标为阶
-    InitRamThreshold = 20,                                            // 主动值冲速加伤门槛
-    InitRamStep = 10,                                                 // 超过门槛每 10 点当前主动 +1 冲撞（无上限）
+    InitRamThreshold = 0,                                             // 主动值冲速门槛（现行按 max(0, 有效主动 - MountFat) / 10）
+    InitRamStep = 10,                                                 // 每 10 点净有效主动 +1 冲撞（无上限）
+    MountFatTierGrowth = [0, 0, 18, 36, 54],                          // 坐骑疲劳上限阶位成长（1–4 阶，拉大高低阶重骑续航差）
+    MountFatRecTierGrowth = [0, 0, 1, 2, 3],                          // 坐骑疲劳每回合恢复阶位成长（1–4 阶）
+    MountFatUndeadMaxBonus = 10,                                      // 亡灵坐骑（含缚灵）疲劳上限加成
+    MountFatUndeadRecBonus = 2,                                       // 亡灵坐骑（含缚灵）每回合恢复加成
+    MountFatWeightCoeffLiving = 0.35,                                 // 活坐骑受骑手甲重折算系数
+    MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
+    MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
+    MountFatSpectralCharge = 20,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
+    ChargeRiderFatigueMult = 1.25,                                    // 冲锋/灵体贯阵骑手疲劳 = ⌊主手 1 技能实时疲劳 × 1.25⌋
+    MountFatWheelLight = 15,                                          // 轻骑回马消耗的坐骑疲劳
+    MountFatWheelHeavy = 20,                                          // 重骑回马消耗的坐骑疲劳
+    MountFatBite = 10,                                                // 座狼撕咬消耗的坐骑疲劳
+    MountFatWeb = 15,                                                 // 蛛魔吐网消耗的坐骑疲劳
     TrampleDamage = [null, [15, 22], [18, 28], [22, 34], [28, 40]],   // 践踏
     WolfBleed = [0, 8, 10, 13, 16],                                   // 狼冲锋流血
     Listeners = {},
@@ -92,6 +105,7 @@ M.registerFamily <- function( _id, _definition )
         LimitWeight = false,      // true：甲重超过 30 就不能骑
         Jolt = -20, RangedTaxFree = false,   // 移动后远程命中修正（未移动时统一按 StillJolt）
         HuntFatigue = 0, WheelRange = 2, ImpactCap = null,
+        MountFatMax = 55, MountFatRec = 15,
         MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
         StartlesHorses = false, IsHorse = false,
         Remains = 1,              // 毁损且无其他回收途径时折算的防腐尸骸
@@ -159,38 +173,45 @@ M.registerArmor <- function( _id, _definition )
 };
 
 M.ArmorClasses <- {
-    light = { Name = "轻", ChargeFatigue = 0, ChargeRange = 0, Initiative = 0 },
-    medium = { Name = "中", ChargeFatigue = 2, ChargeRange = 0, Initiative = -5 },
-    heavy = { Name = "重", ChargeFatigue = 4, ChargeRange = -1, Initiative = -10 }
+    light = { Name = "轻", ChargeFatigue = 0, ChargeRange = 0, Initiative = 0, MountFatPenalty = 0 },
+    medium = { Name = "中", ChargeFatigue = 2, ChargeRange = 0, Initiative = -5, MountFatPenalty = 8 },
+    heavy = { Name = "重", ChargeFatigue = 4, ChargeRange = -1, Initiative = -10, MountFatPenalty = 16 }
 };
 
 M.registerFamily("horse", {
-    Name = "马", Reach = 2, Share = 35, Initiative = 15, IsHorse = true, Remains = 2,
-    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
+    Name = "马", Reach = 2, Share = 35, Initiative = 30, IsHorse = true, Remains = 2,
+    MountFatMax = 55, MountFatRec = 15,
+    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
-    Name = "狼", Reach = 1, Share = 25, Initiative = 20, Light = "always", LimitWeight = true, ImpactCap = 15,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
+    Name = "狼", Reach = 1, Share = 25, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = 15,
+    MountFatMax = 45, MountFatRec = 16,
+    Charge = { AP = 4, Fatigue = 12, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
-    Name = "鬣狗", Reach = 1, Share = 25, Initiative = 15, Light = "always", LimitWeight = true, ImpactCap = 15,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
+    Name = "鬣狗", Reach = 1, Share = 25, Initiative = 30, Light = "always", LimitWeight = true, ImpactCap = 15,
+    MountFatMax = 45, MountFatRec = 16,
+    Charge = { AP = 4, Fatigue = 12, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
-    Name = "战猪", Reach = 1, Share = 45, Initiative = 10, Light = "never", Remains = 2,
-    Charge = { AP = 5, Fatigue = 30, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
+    Name = "战猪", Reach = 1, Share = 45, Initiative = 20, Light = "never", Remains = 2,
+    MountFatMax = 55, MountFatRec = 14,
+    Charge = { AP = 5, Fatigue = 20, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
-    Name = "骆驼", Reach = 2, Share = 35, Initiative = 10, ImpactCap = 35, StartlesHorses = true, Remains = 2,
-    Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
+    Name = "骆驼", Reach = 2, Share = 35, Initiative = 20, ImpactCap = 35, StartlesHorses = true, Remains = 2,
+    MountFatMax = 65, MountFatRec = 16,
+    Charge = { AP = 5, Fatigue = 16, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
-    Name = "蛛魔", Reach = 0, Share = 20, Initiative = 15, Light = "always", LimitWeight = true,
+    Name = "蛛魔", Reach = 0, Share = 20, Initiative = 30, Light = "always", LimitWeight = true,
+    MountFatMax = 42, MountFatRec = 15,
     Jolt = -15, RangedTaxFree = true, WheelRange = 1
 });
 M.registerFamily("hellhound", {
-    Name = "地狱犬", Reach = 1, Share = 20, Initiative = 20, Light = "always", LimitWeight = true, ImpactCap = 20,
-    Charge = { AP = 4, Fatigue = 20, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
+    Name = "地狱犬", Reach = 1, Share = 20, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = 20,
+    MountFatMax = 50, MountFatRec = 16,
+    Charge = { AP = 4, Fatigue = 12, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 
 // P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
@@ -319,8 +340,10 @@ M.ram <- function( _in )
             out.Weight = ::Math.min(out.Weight, family.ImpactCap);
     }
     local init = ("Initiative" in _in && _in.Initiative != null) ? _in.Initiative.tointeger() : 0;
-    if (init > this.InitRamThreshold)
-        out.Speed = (init - this.InitRamThreshold) / this.InitRamStep;
+    local mountFat = ("MountFatigue" in _in && _in.MountFatigue != null) ? _in.MountFatigue.tointeger() : 0;
+    local effInit = ::Math.max(0, init - mountFat);
+    if (effInit > this.InitRamThreshold)
+        out.Speed = (effInit - this.InitRamThreshold) / this.InitRamStep;
     if (_in.Braced)
     {
         out.Distance = 0;
@@ -749,6 +772,9 @@ M.newState <- function( _record, _options = null )
         LastHit = null,
         StepTile = null,
         OwnTeleport = false,    // 正在执行冲锋或回马的位移
+        MountFat = 0,           // 坐骑当前已累积疲劳（纯战内独立池，不入档）
+        MountFatMax = 55,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/甲重动态计算）
+        MountFatRec = 15,       // 坐骑每回合自然恢复
         Turn = this.newTurnState()
     };
     if (_options != null)
@@ -809,6 +835,112 @@ M.hasPhysicalMount <- function( _actor )
 
 M.getMountDurability <- @(_actor) this.isMounted(_actor) ? this.getState(_actor).Record.Dur : 0;
 M.getMountDurabilityMax <- @(_actor) this.isMounted(_actor) ? this.getState(_actor).Record.DurMax : 0;
+
+// ───────────────────────── 坐骑独立疲劳池 ─────────────────────────
+M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false )
+{
+    if (!(_mountID in this.Mounts))
+        return this.MountFatMinMax;
+    local def = this.Mounts[_mountID], fam = this.Families[def.Family];
+    local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
+    local isUndead = def.Undead || _isSpectral;
+    local baseMax = fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0);
+    local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
+    local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
+    local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
+    return ::Math.max(this.MountFatMinMax, baseMax - armorPen - weightPen);
+};
+
+M.calcMountFatigueRec <- function( _mountID, _isSpectral = false )
+{
+    if (!(_mountID in this.Mounts))
+        return 15;
+    local def = this.Mounts[_mountID], fam = this.Families[def.Family];
+    local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
+    local isUndead = def.Undead || _isSpectral;
+    return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0);
+};
+
+M.refreshMountFatigue <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null || state.Record == null || !this.isKnown(state.Record))
+        return;
+    local isSpectral = state.Rider == "spectral";
+    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getWeight(_actor), isSpectral);
+    state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral);
+    if (state.MountFat < 0)
+        state.MountFat = 0;
+    else if (state.MountFat > state.MountFatMax)
+        state.MountFat = state.MountFatMax;
+};
+
+M.getMountFatigue <- function( _actor )
+{
+    local state = this.getState(_actor);
+    return state != null && state.Riding ? state.MountFat : 0;
+};
+
+M.getMountFatigueMax <- function( _actor )
+{
+    local state = this.getState(_actor);
+    return state != null && state.Riding ? state.MountFatMax : 0;
+};
+
+M.getMountFatigueRec <- function( _actor )
+{
+    local state = this.getState(_actor);
+    return state != null && state.Riding ? state.MountFatRec : 0;
+};
+
+M.getMountFatigueAvailable <- function( _actor )
+{
+    local state = this.getState(_actor);
+    return state != null && state.Riding ? ::Math.max(0, state.MountFatMax - state.MountFat) : 0;
+};
+
+M.addMountFatigue <- function( _actor, _amount )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding || _amount == 0)
+        return 0;
+    local before = state.MountFat;
+    state.MountFat = ::Math.max(0, ::Math.min(state.MountFatMax, before + _amount.tointeger()));
+    return state.MountFat - before;
+};
+
+M.recoverMountFatigue <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding)
+        return;
+    state.MountFat = ::Math.max(0, state.MountFat - state.MountFatRec);
+};
+
+M.halveMountFatigue <- function( _actor )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding)
+        return;
+    state.MountFat = (state.MountFat / 2).tointeger();
+};
+
+// Matches TacticalNavigator's fatigue cost per step (uses mount terrain table & Pathfinder, independent of rider FatigueEffectMult).
+M.calcStepMountFatigue <- function( _actor, _tile, _levelDifference )
+{
+    local props = _actor.m.CurrentProperties;
+    local terrainFat = _actor.m.FatigueCosts[_tile.Type];
+    local add = props != null ? props.MovementFatigueCostAdditional : 0;
+    local mult = props != null ? props.MovementFatigueCostMult : 1.0;
+    local cost = ::Math.round((terrainFat + add) * mult);
+    if (_levelDifference != 0)
+    {
+        cost += _actor.m.LevelFatigueCost;
+        if (_levelDifference > 0)
+            cost += ::Const.Movement.LevelClimbingFatigueCost;
+    }
+    return ::Math.max(0, cost.tointeger());
+};
 
 M.getArmorDef <- function( _state )
 {
@@ -1009,16 +1141,41 @@ M.pullRule <- function( _state )
     };
 };
 
-// 冲锋固定成本，不吃任何减费；双手武器最低 6 AP
-M.chargeCost <- function( _state, _twoHanded )
+// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定家族基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= ⌊主手武器 1 技能实时疲劳 × 1.25⌋；双手武器最低 6 AP
+M.calcChargeRiderFatigue <- function( _skillFatigue )
+{
+    return ::Math.max(0, this.floor(_skillFatigue * this.ChargeRiderFatigueMult).tointeger());
+};
+
+M.chargeCost <- function( _state, _twoHanded, _actor = null )
 {
     local charge = _state.Family.Charge;
     if (charge == null)
         return null;
-    local armor = this.getArmorDef(_state), active = this.getActiveArmor(_state), fatigue = charge.Fatigue;
+    local armor = this.getArmorDef(_state), active = this.getActiveArmor(_state), mountFat = charge.Fatigue;
     if (armor != null && (armor.ChargeFatigue > 0 || active != null))
-        fatigue += armor.ChargeFatigue;
-    return { AP = _twoHanded ? ::Math.max(6, charge.AP) : charge.AP, Fatigue = ::Math.max(0, fatigue) };
+        mountFat += armor.ChargeFatigue;
+    mountFat = ::Math.max(0, mountFat);
+    local riderFat = 0;
+    if (_actor != null && !::MSU.isNull(_actor) && "getChargeAttack" in this)
+    {
+        local atk = this.getChargeAttack(_actor);
+        if (atk != null)
+            riderFat = this.calcChargeRiderFatigue(atk.getFatigueCost());
+    }
+    return { AP = _twoHanded ? ::Math.max(6, charge.AP) : charge.AP, Fatigue = mountFat, MountFatigue = mountFat, RiderFatigue = riderFat };
+};
+
+M.getChargeMountFatigue <- function( _actor, _isSpectral = false )
+{
+    local state = this.getState(_actor);
+    if (state == null || !state.Riding)
+        return 0;
+    if (_isSpectral)
+        return this.MountFatSpectralCharge;
+    local weapon = this.getMainhandMelee(_actor);
+    local cost = this.chargeCost(state, weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    return cost != null ? cost.MountFatigue : 0;
 };
 
 M.chargeRange <- function( _state )
@@ -1090,6 +1247,7 @@ M.attach <- function( _actor, _record, _options = null )
     _actor.getSkills().add(::new("scripts/skills/racial/pale_mounted_racial"));
     _actor.getSkills().add(::new("scripts/skills/effects/pale_mounted_bogged_effect"));
     this.refreshDurabilityMax(_actor);
+    this.refreshMountFatigue(_actor);
     // 世界地图上挂接的骑手在 onCombatStarted 登记，战斗中途挂接的立即登记
     if (_actor.isPlacedOnMap())
         this.registerRider(_actor);
@@ -1309,8 +1467,11 @@ M.armorTooltip <- function( _armorID, _value )
         { id = 5, type = "text", icon = "ui/icons/special.png", text = "适配：" + (def.UndeadOnly ? "亡灵" : "") + fits + (def.MinTier > 1 ? "，" + def.MinTier + " 阶以上" : "") + "　档位：" + this.ArmorClasses[def.Class].Name + "　状态：" + this.armorCondition(_armorID, _value) }
     ];
     local cost = "";
+    local fatPen = this.ArmorClasses[def.Class].MountFatPenalty;
+    if (fatPen > 0)
+        cost += "坐骑疲劳上限 -" + fatPen;
     if (def.ChargeFatigue != 0)
-        cost += "冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
+        cost += (cost == "" ? "" : "，") + "坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
     if (def.Initiative != 0)
         cost += (cost == "" ? "" : "，") + "主动值 " + def.Initiative;
     if (def.ChargeRange != 0)

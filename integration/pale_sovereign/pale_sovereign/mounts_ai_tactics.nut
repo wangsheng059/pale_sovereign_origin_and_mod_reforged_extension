@@ -162,10 +162,12 @@ AI.getRecovery <- function( _actor )
     catch (e) { return 15; }
 };
 
-// 一回合最多能走几格平地
+// 一回合最多能走几格平地（骑乘时按坐骑下回合可用疲劳算）
 AI.getWalkTiles <- function( _actor )
 {
-    local fatigue = _actor.getFatigueMax() - ::Math.max(0, _actor.getFatigue() - this.getRecovery(_actor));
+    local fatigue = M.isMounted(_actor)
+        ? (M.getMountFatigueMax(_actor) - ::Math.max(0, M.getMountFatigue(_actor) - M.getMountFatigueRec(_actor)))
+        : (_actor.getFatigueMax() - ::Math.max(0, _actor.getFatigue() - this.getRecovery(_actor)));
     return ::Math.max(0, ::Math.min(_actor.getActionPointsMax() / 2, fatigue / 2));
 };
 
@@ -237,8 +239,8 @@ AI.getTargetWeight <- function( _behavior, _actor, _foe )
 };
 
 // ───────────────────────── 冲锋前景 ─────────────────────────
-// 下一次行动时能不能冲：冷却、疲劳、行动点。_extraFatigue 为本回合还要再花的疲劳
-AI.getChargeOutlook <- function( _actor, _role, _extraFatigue = 0 )
+// 下一次行动时能不能冲：冷却、骑手疲劳、坐骑疲劳、行动点。_extraFatigue 为本回合骑手再花的疲劳，_extraMountFat 为坐骑再花的疲劳
+AI.getChargeOutlook <- function( _actor, _role, _extraFatigue = 0, _extraMountFat = 0 )
 {
     local out = { Ready = false, Range = 0, Steps = 0, Cost = null };
     local state = _role.State;
@@ -246,9 +248,12 @@ AI.getChargeOutlook <- function( _actor, _role, _extraFatigue = 0 )
         return out;
     if (M.chargeCooldownLeft(state) > 1)
         return out;
-    local weapon = M.getMainhandMelee(_actor), cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded));
-    local fatigue = ::Math.max(0, _actor.getFatigue() + _extraFatigue - this.getRecovery(_actor)), spare = _actor.getFatigueMax() - fatigue - cost.Fatigue;
-    if (spare < 0 || _actor.getActionPointsMax() < cost.AP)
+    local weapon = M.getMainhandMelee(_actor), cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    local riderFat = ::Math.max(0, _actor.getFatigue() + _extraFatigue - this.getRecovery(_actor));
+    local riderSpare = _actor.getFatigueMax() - riderFat - cost.RiderFatigue;
+    local mountFat = ::Math.max(0, state.MountFat + _extraMountFat - state.MountFatRec);
+    local mountSpare = state.MountFatMax - mountFat - cost.MountFatigue;
+    if (riderSpare < 0 || mountSpare < 0 || _actor.getActionPointsMax() < cost.AP)
         return out;
     out.Ready = true;
     out.Cost = cost;
@@ -257,7 +262,7 @@ AI.getChargeOutlook <- function( _actor, _role, _extraFatigue = 0 )
     // 轻骑前两格各返 1 点
     if (M.isLight(_actor))
         budget += ::Math.min(2, budget / 2);
-    out.Steps = ::Math.max(0, ::Math.min(3, ::Math.min(budget / 2, spare / 2)));
+    out.Steps = ::Math.max(0, ::Math.min(3, ::Math.min(budget / 2, mountSpare / 2)));
     return out;
 };
 
@@ -335,7 +340,8 @@ AI.collectReachable <- function( _behavior, _actor, _maxDepth, _from = null, _ap
 {
     local origin = _from != null ? _from : _actor.getTile(), allies = _actor.getAlliedFactions(), out = [], best = {}, levels = _actor.getMaxTraversibleLevels();
     local costs = _actor.getActionPointCosts(), fatigues = _actor.getFatigueCosts(), levelAP = _actor.getLevelActionPointCost(), levelFatigue = _actor.getLevelFatigueCost();
-    local ap = _ap != null ? _ap : _actor.getActionPoints(), fatigue = _fatigue != null ? _fatigue : _actor.getFatigueMax() - _actor.getFatigue();
+    local ap = _ap != null ? _ap : _actor.getActionPoints();
+    local fatigue = _fatigue != null ? _fatigue : (M.isMounted(_actor) ? M.getMountFatigueAvailable(_actor) : (_actor.getFatigueMax() - _actor.getFatigue()));
     local queue = [{ Tile = origin, AP = 0, Fatigue = 0, Depth = 0 }], index = 0;
     best[origin.ID] <- 0;
     while (index < queue.len() && queue.len() < 160)
@@ -464,20 +470,21 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
         if (!_role.IsRanged || _role.IsLichKing || weapon == null || !weapon.isItemType(::Const.Items.ItemType.RangedWeapon) || origin.hasZoneOfControlOtherThan(_actor.getAlliedFactions()))
             return null;
         local foes = AI.profileFoes(_behavior, _actor, _role), ap = _actor.getActionPoints(), room = _actor.getFatigueMax() - _actor.getFatigue();
+        local mountRoom = M.isMounted(_actor) ? M.getMountFatigueAvailable(_actor) : room;
         out.Here = AI.getArcherHarm(_actor, foes, origin);
         out.Leave = out.Here;
         if (out.Here > 0.0 && ap >= 2 && !_actor.getCurrentProperties().IsRooted)
-            out.Tiles = AI.collectReachable(_behavior, _actor, 4, origin, AI.getStrideAP(_actor, ap), room);
-        // 射完 _ap、_room 还剩这么多时，能退到的最安全的格子
-        local exit = function( _ap, _room )
+            out.Tiles = AI.collectReachable(_behavior, _actor, 4, origin, AI.getStrideAP(_actor, ap), mountRoom);
+        // 射完 _ap、_moveRoom 还剩这么多时，能退到的最安全的格子（骑乘时移动耗坐骑疲劳，与射箭疲劳独立）
+        local exit = function( _ap, _moveRoom )
         {
             local lowest = out.Here, stride = AI.getStrideAP(_actor, _ap);
             foreach (entry in out.Tiles)
-                if (entry.AP <= stride && entry.Fatigue <= _room)
+                if (entry.AP <= stride && entry.Fatigue <= _moveRoom)
                     lowest = ::Math.minf(lowest, AI.getArcherHarm(_actor, foes, entry.Tile));
             return lowest;
         };
-        out.Leave = exit(ap, room);
+        out.Leave = exit(ap, mountRoom);
         foreach (skill in _actor.getSkills().m.Skills)
         {
             if (skill == null || skill.isGarbage() || !skill.isActive() || !skill.isAttack() || !skill.isRanged() || !skill.isTargeted() || skill.isHidden() || !skill.isUsable() || !skill.isAffordable()
@@ -499,7 +506,7 @@ AI.getArcherPlan <- function( _behavior, _actor, _role, _baseline, _enemies )
                 continue;
             for (local count = 1; count <= ::Math.max(1, most); ++count)
             {
-                local value = pick.Dealt * count - AI.getFatiguePrice(_actor, fatigue * count) / AI.Tactics.DamageValue - exit(ap - cost * count, room - fatigue * count);
+                local value = pick.Dealt * count - AI.getFatiguePrice(_actor, fatigue * count) / AI.Tactics.DamageValue - exit(ap - cost * count, M.isMounted(_actor) ? mountRoom : room - fatigue * count);
                 if (out.Shot == null || value > out.Shot.Value)
                     out.Shot = { Skill = skill, Foe = pick.Foe, Tile = pick.Tile, Count = count, Value = value };
             }
@@ -537,7 +544,7 @@ AI.findArcherRetreat <- function( _behavior, _actor, _role, _masterCtx, _baselin
     local reload = !_role.IsHeavyReloadRanged || _role.State.Turn.Moved ? null : this.getReadySkill(_actor, "actives.reload_bolt");
     if (reload == null && _role.IsHeavyReloadRanged && !_role.State.Turn.Moved)
         reload = this.getReadySkill(_actor, "actives.reload_handgonne");
-    if (reload != null && this.getExitHarm(_behavior, _actor, foes, _actor.getTile(), ap - reload.getActionPointCost(), _actor.getFatigueMax() - _actor.getFatigue() - reload.getFatigueCost()) - plan.Leave < this.Tactics.ReloadWorth)
+    if (reload != null && this.getExitHarm(_behavior, _actor, foes, _actor.getTile(), ap - reload.getActionPointCost(), M.isMounted(_actor) ? M.getMountFatigueAvailable(_actor) : (_actor.getFatigueMax() - _actor.getFatigue() - reload.getFatigueCost())) - plan.Leave < this.Tactics.ReloadWorth)
         return null;
     foreach (entry in plan.Tiles)
     {
@@ -551,7 +558,8 @@ AI.findArcherRetreat <- function( _behavior, _actor, _role, _masterCtx, _baselin
                 nearest = ::Math.min(nearest, entry.Tile.getDistanceTo(foe.Tile));
         foreach (ally in this.cacheFor(_actor).Allies)
             support = ::Math.min(support, ally.Tile.getDistanceTo(entry.Tile));
-        local value = gain + entry.Tile.Level * 3.0 - ::Math.max(0, nearest - range) * 6.0 - (support < 99 ? ::Math.max(0, support - 4) * 3.0 : 0.0) - entry.AP * 0.3 - this.getFatiguePrice(_actor, entry.Fatigue) / this.Tactics.DamageValue;
+        local moveFatPrice = M.isMounted(_actor) ? this.getMountFatiguePrice(_actor, entry.Fatigue) : this.getFatiguePrice(_actor, entry.Fatigue);
+        local value = gain + entry.Tile.Level * 3.0 - ::Math.max(0, nearest - range) * 6.0 - (support < 99 ? ::Math.max(0, support - 4) * 3.0 : 0.0) - entry.AP * 0.3 - moveFatPrice / this.Tactics.DamageValue;
         if (value > 3.0 && (best == null || value > best.Value))
             best = { Tile = entry.Tile, Value = value, Key = key, AP = entry.AP };
     }
@@ -756,10 +764,19 @@ AI.findMentorInDanger <- function( _masterCtx )
 // 疲劳的机会成本：花完以后越接近上限越贵，低于上限三成五时不计
 AI.getFatiguePrice <- function( _actor, _fatigue )
 {
-    if (this.isAllIn(_actor))
+    if (_fatigue <= 0 || this.isAllIn(_actor))
         return 0.0;
     local limit = ::Math.max(1, _actor.getFatigueMax()), after = (_actor.getFatigue() + _fatigue) * 1.0 / limit;
     return _fatigue * this.Tactics.FatigueDamage * this.Tactics.DamageValue * ::Math.minf(1.0, ::Math.maxf(0.0, (after - 0.35) / 0.40));
+};
+
+// 坐骑疲劳的机会成本（同阶曲线，基于坐骑独立疲劳池）
+AI.getMountFatiguePrice <- function( _actor, _mountFatigue )
+{
+    if (_mountFatigue <= 0 || !M.isMounted(_actor) || this.isAllIn(_actor))
+        return 0.0;
+    local limit = ::Math.max(1, M.getMountFatigueMax(_actor)), after = (M.getMountFatigue(_actor) + _mountFatigue) * 1.0 / limit;
+    return _mountFatigue * this.Tactics.FatigueDamage * this.Tactics.DamageValue * ::Math.minf(1.0, ::Math.maxf(0.0, (after - 0.35) / 0.40));
 };
 
 AI.getExpectedHurt <- function( _foe, _actor )
@@ -782,16 +799,17 @@ AI.getExpectedHurt <- function( _foe, _actor )
 // 近战骑手什么时候值得抽身：下回合能再冲、陷在人堆里、坐骑快撑不住。能先砍一刀的一律先砍
 AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _destinations )
 {
-    local state = _role.State, ap = _actor.getActionPoints(), wheelAP = _skill.getActionPointCost(), wheelFatigue = _skill.getFatigueCost();
-    // 上次回马换来的冲锋加成还没用掉就又想跑：亡灵不耗疲劳，会一直拉扯下去，谁也打不到谁
+    local state = _role.State, ap = _actor.getActionPoints(), wheelAP = _skill.getActionPointCost();
+    local wheelMountFat = ("getMountFatigueCost" in _skill) ? _skill.getMountFatigueCost() : (M.isLight(_actor) ? M.MountFatWheelLight : M.MountFatWheelHeavy);
+    // 上次回马换来的冲锋加成还没用掉就又想跑：避免无意义反复拉扯
     if (M.hasWheelBonus(state) || this.isAllIn(_actor))
         return null;
-    local room = _actor.getFatigueMax() - _actor.getFatigue(), swing = M.getChargeAttack(_actor);
+    local room = _actor.getFatigueMax() - _actor.getFatigue(), mountRoom = M.getMountFatigueAvailable(_actor), swing = M.getChargeAttack(_actor);
     local canSwing = swing != null && _baseline != null && _baseline.Score > 0.0;
-    if (canSwing && ap >= swing.getActionPointCost() + wheelAP && room >= swing.getFatigueCost() + wheelFatigue)
+    if (canSwing && ap >= swing.getActionPointCost() + wheelAP && room >= swing.getFatigueCost() && mountRoom >= wheelMountFat)
         return null;
-    local recovery = this.getRecovery(_actor), after = ::Math.max(0, _actor.getFatigue() + wheelFatigue - recovery);
-    local outlook = this.getChargeOutlook(_actor, _role, wheelFatigue);
+    local recovery = this.getRecovery(_actor), after = ::Math.max(0, _actor.getFatigue() - recovery);
+    local outlook = this.getChargeOutlook(_actor, _role, 0, wheelMountFat);
     // 抽身后连下回合的普通攻击都挥不动，就别抽
     if (!outlook.Ready && swing != null && after + swing.getFatigueCost() > _actor.getFatigueMax())
         return null;
@@ -826,7 +844,7 @@ AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _de
         if (outlook.Ready)
             total += 1.15 * this.evaluateStageTile(_actor, _role, dest, outlook, foes).Value;
         total += (dest.Level - origin.Level) * 0.08;
-        total -= this.getFatiguePrice(_actor, wheelFatigue);
+        total -= this.getMountFatiguePrice(_actor, wheelMountFat);
         if (canSwing)
             total -= _baseline.Score / ::Const.AI.Behavior.Score.Attack;
         if (total > 0.30 && (best == null || total > best.Value))

@@ -61,13 +61,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(spd250.Speed, 23, "Init 250 -> Speed 23 (no hard cap)");
 
             // Positive Mount Family Base Initiative & Base Charge Fatigue (-5).
-            c.eq(M.Families.wolf.Initiative, 20, "wolf base Init +20");
-            c.eq(M.Families.hellhound.Initiative, 20, "hellhound base Init +20");
-            c.eq(M.Families.hyena.Initiative, 15, "hyena base Init +15");
-            c.eq(M.Families.spider.Initiative, 15, "spider base Init +15");
-            c.eq(M.Families.horse.Initiative, 15, "horse base Init +15");
-            c.eq(M.Families.camel.Initiative, 10, "camel base Init +10");
-            c.eq(M.Families.boar.Initiative, 10, "boar base Init +10");
+            c.eq(M.Families.wolf.Initiative, 40, "wolf base Init +40");
+            c.eq(M.Families.hellhound.Initiative, 40, "hellhound base Init +40");
+            c.eq(M.Families.hyena.Initiative, 30, "hyena base Init +30");
+            c.eq(M.Families.spider.Initiative, 30, "spider base Init +30");
+            c.eq(M.Families.horse.Initiative, 30, "horse base Init +30");
+            c.eq(M.Families.camel.Initiative, 20, "camel base Init +20");
+            c.eq(M.Families.boar.Initiative, 20, "boar base Init +20");
             c.eq(M.Families.wolf.Charge.Fatigue, 20, "wolf base charge fatigue=20");
             c.eq(M.Families.hyena.Charge.Fatigue, 20, "hyena base charge fatigue=20");
             c.eq(M.Families.hellhound.Charge.Fatigue, 20, "hellhound base charge fatigue=20");
@@ -111,11 +111,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local chargeSk = rider.getSkills().getSkillByID(M.ChargeID);
             c.ok(chargeSk != null && chargeSk.isUsable(), "charge skill usable at battle start");
 
-            // 预览（技能方案、界面和 AI 共用）给出的冲撞必须等于实际冲撞：冲速按扣除冲锋疲劳后的主动值算。
+            // 预览（技能方案、界面和 AI 共用）给出的冲撞必须等于实际冲撞：冲速按 max(0, 有效主动 - MountFat) / 10 计算。
+            local slashSk = M.getChargeAttack(rider);
+            local expectedRiderFat = M.calcChargeRiderFatigue(slashSk.getFatigueCost());
+            c.eq(chargeSk.getFatigueCost(), expectedRiderFat, "charge rider fatigue equals floor(weapon1 * 1.25)");
+            c.eq(chargeSk.getMountFatigueCost(), 12, "wolf charge mount fatigue equals 12");
+            // Verify Speed = floor(max(0, init - mountFat) / 10) directly.
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 10, "Speed with Init=100 MountFat=0 => 10");
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 35 }).Speed, 6, "Speed with Init=100 MountFat=35 => 6");
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30, MountFatigue = 40 }).Speed, 0, "Speed clamped at 0 when MountFat > Init");
+
             local shown = chargeSk.getPlan(dummy.getTile()).Ram;
-            local rawSpeed = M.floor((rider.getInitiative() - M.InitRamThreshold) / M.InitRamStep.tofloat());
-            c.ok(shown.Speed < rawSpeed, "preview Speed already deducts the charge fatigue (" + shown.Speed + " < " + rawSpeed + ")");
+            local rawSpeed = M.floor(rider.getInitiative() / M.InitRamStep.tofloat());
+            c.ok(shown.Speed < rawSpeed, "preview Speed deducts rider charge fatigue (" + shown.Speed + " < " + rawSpeed + ")");
             c.eq(rider.getFatigue(), 0, "preview leaves rider fatigue untouched");
+            c.eq(st.MountFat, 0, "preview leaves mount fatigue untouched");
             local actual = { Ram = null };
             M.on("charge.ram", function( _ctx )
             {
@@ -132,6 +142,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local curR = ::Time.getRound();
                     c.eq(st.ChargeRound, curR, "ChargeRound recorded on use");
                     c.eq(actual.Ram == null ? -1 : actual.Ram.Total, shown.Total, "actual ram equals previewed ram");
+                    c.eq(st.MountFat, 12, "wolf charge spent 12 mount fatigue");
+                    // Note: dummy HP=1 dies on ram so weapon never swings -> rider weapon-1*1.25 fatigue refunded cleanly!
+                    c.eq(rider.getFatigue(), 0, "ram-kill skips weapon swing and refunds rider weapon fatigue");
                     c.eq(M.chargeCooldownLeft(st), 3, "cooldown=3 on charge round even after kill");
                     c.ok(M.getChargeBlock(rider) != null, "charge blocked while on cooldown");
                     // Simulate rounds passing: curR - ChargeRound = 1, 2, 3.
@@ -166,8 +179,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(3, "test_03_dismount_triggers", function(c)
         {
-            // A: Durability -> 0 on non-NoDaze mount (dire_mount_wolf) causes 2-turn daze + 0 AP + dismounted effect,
-            //    and clears mount Stamina (+10*Tier), FatigueRecoveryRate (+Tier), and Initiative bonuses cleanly.
+            // A: Durability -> 0 on non-NoDaze mount (dire_mount_wolf) causes 2-turn daze + 0 AP + dismounted effect.
+            //    Mount uses its own independent fatigue pool (no rider Stamina/FatigueRecoveryRate inflation).
             local a1 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 1);
             T.equipLoadout(a1, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(a1, 10);
@@ -176,14 +189,69 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local footInit = a1.getInitiative();
             local rec1 = M.newRecord("dire_mount_wolf", { Dur = 5 });
             M.attach(a1, rec1);
-            c.eq(a1.getFatigueMax(), footStam + 10, "T1 mount adds +10 Stamina");
-            c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec + 1, "T1 mount adds +1 FatigueRecoveryRate");
-            c.eq(a1.getInitiative(), footInit + 20, "wolf mount adds +20 Initiative");
-            a1.setActionPoints(7);
-            a1.setFatigue(a1.getFatigueMax());
-            a1.onDamageReceived(null, null, T.makePhysicalHit(40, 0, 1.0, ::Const.BodyPart.Body));
-            c.ok(a1.getFatigue() <= a1.getFatigueMax(), "fatigue clamped to the lower maximum after dismount");
             local st1 = M.getState(a1);
+            c.eq(a1.getFatigueMax(), footStam, "mount does NOT inflate rider Stamina (moved to independent MountFat pool)");
+            c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec, "mount does NOT inflate rider FatigueRecoveryRate");
+            c.eq(st1.MountFatMax, 42, "T1 wolf (45) - floor(10*0.35)=3 => MountFatMax=42");
+            c.eq(st1.MountFatRec, 16, "T1 wolf MountFatRec=16");
+            c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
+
+            // Mount fatigue movement isolation: exhausted rider (0 rider fat avail) can still step using mount fat!
+            local stepTile = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 1);
+            a1.setActionPoints(9);
+            a1.setFatigue(a1.getFatigueMax());
+            local stepFatExpected = M.calcStepMountFatigue(a1, stepTile, 0);
+            c.ok(stepFatExpected > 0, "mounted step costs positive mount fatigue (" + stepFatExpected + ")");
+            local movedExhaustedRider = a1.onMovementStep(stepTile, 0);
+            c.eq(movedExhaustedRider, true, "exhausted rider can still move using fresh mount fatigue");
+            c.eq(a1.getFatigue(), a1.getFatigueMax(), "mounted movement adds 0 rider fatigue");
+            c.eq(st1.MountFat, stepFatExpected, "mounted movement adds exact stepFat to MountFat");
+            // Undo restores MountFat without touching rider fatigue.
+            a1.onMovementUndo(stepTile, 0);
+            c.eq(st1.MountFat, 0, "onMovementUndo refunds MountFat back to 0");
+            c.eq(a1.getFatigue(), a1.getFatigueMax(), "onMovementUndo leaves rider fatigue untouched");
+            // Exhausted mount blocks movement & mount skills, while rider melee swing stays usable!
+            a1.setFatigue(0);
+            st1.MountFat = st1.MountFatMax;
+            c.eq(a1.onMovementStep(stepTile, 0), false, "exhausted mount blocks normal movement");
+            c.ok(M.getChargeBlock(a1) != null, "exhausted mount blocks charge");
+            local slashSk1 = a1.getSkills().getSkillByID("actives.slash");
+            c.ok(slashSk1 != null && slashSk1.isUsable(), "rider melee swing remains usable when mount is exhausted");
+            // Turn start recovers MountFat by MountFatRec (no breather bonus).
+            local beforeRecFat = st1.MountFat;
+            M.recoverMountFatigue(a1);
+            c.eq(st1.MountFat, beforeRecFat - st1.MountFatRec, "turn start recovers exact MountFatRec");
+            // Pathfinder halves mount step fatigue.
+            local pfBefore = M.calcStepMountFatigue(a1, stepTile, 0);
+            T.givePerk(a1, "scripts/skills/perks/perk_pathfinder");
+            a1.getSkills().update();
+            local pfAfter = M.calcStepMountFatigue(a1, stepTile, 0);
+            c.ok(pfAfter <= pfBefore && pfAfter >= 1, "Pathfinder applies to mount step fatigue (" + pfBefore + " -> " + pfAfter + ")");
+            // Recover halves BOTH rider fatigue and mount fatigue simultaneously.
+            local recSk = a1.getSkills().getSkillByID("actives.recover");
+            if (recSk == null)
+            {
+                recSk = ::new("scripts/skills/actives/recover_skill");
+                a1.getSkills().add(recSk);
+            }
+            a1.setActionPoints(9);
+            a1.setFatigue(40);
+            st1.MountFat = 30;
+            recSk.m.HasMovedOrUsedSkill = false;
+            c.ok(recSk.use(a1.getTile()), "Recover executed while mounted");
+            c.eq(a1.getFatigue(), 20, "Recover halves rider fatigue (40 -> 20)");
+            c.eq(st1.MountFat, 15, "Recover simultaneously halves mount fatigue (30 -> 15)");
+            // Bite & Wheel About cost 0 rider fatigue and deduct MountFat.
+            local bite1 = a1.getSkills().getSkillByID("actives.pale_mount_bite");
+            c.ok(bite1 != null && bite1.getFatigueCost() == 0 && bite1.getMountFatigueCost() == 10, "bite costs 0 rider fatigue & 10 mount fatigue");
+            T.givePerk(a1, "scripts/skills/perks/perk_pale_wheel_about");
+            local wheel1 = a1.getSkills().getSkillByID(M.WheelID);
+            c.ok(wheel1 != null && wheel1.getFatigueCost() == 0 && wheel1.getMountFatigueCost() == 15, "light wheel_about costs 0 rider fatigue & 15 mount fatigue");
+
+            // Now test dismount triggers cleanly.
+            a1.setActionPoints(7);
+            a1.setFatigue(0);
+            a1.onDamageReceived(null, null, T.makePhysicalHit(40, 0, 1.0, ::Const.BodyPart.Body));
             c.eq(st1.Riding, false, "wolf Dur==0 dismounts rider");
             c.eq(st1.Destroyed, true, "wolf marked Destroyed");
             c.eq(st1.DismountReason, "destroyed", "reason is destroyed");
@@ -197,23 +265,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             a1.getSkills().removeByID("effects.dazed");
             a1.setFatigue(0);
             a1.getSkills().update();
-            c.eq(a1.getFatigueMax(), footStam, "dismount removes T1 +10 Stamina cleanly");
-            c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec, "dismount removes T1 +1 FatigueRecoveryRate cleanly");
-            c.eq(a1.getInitiative(), footInit, "dismount removes wolf +20 Initiative cleanly");
+            c.eq(a1.getFatigueMax(), footStam, "dismount keeps exact base Stamina");
+            c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec, "dismount keeps exact base FatigueRecoveryRate");
+            c.eq(a1.getInitiative(), footInit, "dismount removes wolf +40 Initiative cleanly");
             T.despawnUnit(a1);
 
-            // A2: Pre-existing 1-turn dazed is refreshed to 2 turns on dismount; T3 mount grants +30 Stamina / +3 FatRec and exact +15 Init (no Stamina-to-Init leak).
+            // A2: Pre-existing 1-turn dazed is refreshed to 2 turns on dismount; T3 undead mount + steep tier growth vs T1 heavy clamp.
             local a1b = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 2);
             T.equipLoadout(a1b, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+            T.setExactArmorWeight(a1b, 20);
             a1b.setFatigue(0);
             a1b.getSkills().update();
             local footStam3 = a1b.getFatigueMax();
             local footRec3 = a1b.getCurrentProperties().FatigueRecoveryRate;
             local footInit3 = a1b.getInitiative();
             M.attach(a1b, M.newRecord("hellfire_destrier"));
-            c.eq(a1b.getFatigueMax(), footStam3 + 30, "T3 mount adds +30 Stamina");
-            c.eq(a1b.getCurrentProperties().FatigueRecoveryRate, footRec3 + 3, "T3 mount adds +3 FatigueRecoveryRate");
-            c.eq(a1b.getInitiative(), footInit3 + 10, "T3 hellfire_destrier (+15 horse -5 factory bone_barding) adds exact +10 Initiative (no hidden +30 Stamina leak)");
+            local st3 = M.getState(a1b);
+            c.eq(a1b.getFatigueMax(), footStam3, "T3 mount does NOT inflate rider Stamina");
+            c.eq(a1b.getCurrentProperties().FatigueRecoveryRate, footRec3, "T3 mount does NOT inflate rider FatigueRecoveryRate");
+            // T3 undead horse: 55 + 36 (T3) + 10 (undead) - 8 (medium bone_barding) - floor(20*0.25)=5 => 88; Rec: 15 + 2 + 2 = 19.
+            c.eq(st3.MountFatMax, 88, "T3 undead hellfire_destrier MountFatMax=88");
+            c.eq(st3.MountFatRec, 19, "T3 undead hellfire_destrier MountFatRec=19");
+            // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
+            c.eq(M.calcMountFatigueMax("nag", "knight_barding", 55, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
+            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 56, "T3 knight_warhorse + heavy armor => 56 (heavy cav powerhouse)");
+            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 90, "T4 undead nightmare + heavy armor => 90");
+            c.eq(a1b.getInitiative(), footInit3 + 25, "T3 hellfire_destrier (+30 horse -5 factory bone_barding) adds exact +25 Initiative");
             local preDz = ::new("scripts/skills/effects/dazed_effect");
             a1b.getSkills().add(preDz);
             preDz.m.TurnsLeft = 1;
@@ -1093,14 +1170,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 29, "Val=1 heavy armor adds +4 charge fatigue (25+4=29)");
+            c.eq(M.chargeCost(st, false).Fatigue, 20, "Val=1 heavy armor adds +4 mount charge fatigue (16+4=20)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 29, "Val=0 heavy armor STILL adds +4 charge fatigue");
+            c.eq(M.chargeCost(st, false).Fatigue, 20, "Val=0 heavy armor STILL adds +4 mount charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;

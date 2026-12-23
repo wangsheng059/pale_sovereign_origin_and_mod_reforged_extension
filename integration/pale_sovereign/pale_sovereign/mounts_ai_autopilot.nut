@@ -34,11 +34,13 @@ AI.canRiderChargeTile <- function( _foe, _tile, _soon = false )
     local weapon = M.getMainhandMelee(_foe), tile = _foe.getTile(), properties = _foe.getCurrentProperties();
     if (weapon == null || properties.IsRooted || properties.IsStunned || M.chargeCooldownLeft(state) > (_soon ? 1 : 0) || tile.hasZoneOfControlOtherThan(_foe.getAlliedFactions()))
         return false;
-    local cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded)), ap = _soon ? _foe.getActionPointsMax() : _foe.getActionPoints();
-    local spare = _foe.getFatigueMax() - _foe.getFatigue() + (_soon ? this.getRecovery(_foe) : 0) - cost.Fatigue, distance = tile.getDistanceTo(_tile);
-    if (ap < cost.AP || spare < 0)
+    local cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded), _foe), ap = _soon ? _foe.getActionPointsMax() : _foe.getActionPoints();
+    local riderSpare = _foe.getFatigueMax() - _foe.getFatigue() + (_soon ? this.getRecovery(_foe) : 0) - cost.RiderFatigue;
+    local mountSpare = M.getMountFatigueAvailable(_foe) + (_soon ? M.getMountFatigueRec(_foe) : 0) - cost.MountFatigue;
+    local distance = tile.getDistanceTo(_tile);
+    if (ap < cost.AP || riderSpare < 0 || mountSpare < 0)
         return false;
-    return distance >= 2 && distance <= M.chargeRange(state) + 1 + ::Math.min((ap - cost.AP) / 2, spare / 2);
+    return distance >= 2 && distance <= M.chargeRange(state) + 1 + ::Math.min((ap - cost.AP) / 2, mountSpare / 2);
 };
 
 // 自动战斗已决定全队守线等敌人上来：骑手跟着守，不单独冲出去

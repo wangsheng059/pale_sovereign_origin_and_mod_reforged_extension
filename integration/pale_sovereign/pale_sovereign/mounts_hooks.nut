@@ -382,7 +382,7 @@ M.onAttackRolled <- function( _skill, _attackInfo )
         if (_attackInfo.Target.getMoraleState() == ::Const.MoraleState.Fleeing)
             state.Turn.HuntUsed = true;
         local charge = this.Battle.Charge;
-        if (charge != null && charge.Phase == "weapon" && ::MSU.isEqual(charge.Rider, _attackInfo.User) && ::MSU.isEqual(charge.Target, _attackInfo.Target))
+        if (charge != null && (charge.Phase == "weapon" || charge.Phase == "spectral_weapon") && ::MSU.isEqual(charge.Rider, _attackInfo.User) && ::MSU.isEqual(charge.Target, _attackInfo.Target))
         {
             charge.WeaponRolled = true;
             if ("PaleDeathCharge" in _attackInfo)
@@ -748,7 +748,83 @@ M.installNavigatorHooks <- function()
         if (!M.interceptTeleport(_user))
             teleport6(_user, _targetTile, _func, _data, _bool, _float);
     };
+
+    // Mount fatigue pool: redirect TacticalNavigator's available-fatigue budget for all mounted actors (player + AI).
+    // Compensate Reforged's rider ZoC evasion fatigue deduction inside buildVisualisation/getCostForPath so mount budget stays exact.
+    if ("buildVisualisation" in ::TacticalNavigator)
+    {
+        local origBuildVis = ::TacticalNavigator.buildVisualisation;
+        ::TacticalNavigator.buildVisualisation <- function( _entity, _settings, _actionPoints, _fatigue )
+        {
+            if (M.isMounted(_entity))
+            {
+                local zoc = ("RF_getZOCEvasionFatigue" in _entity) ? _entity.RF_getZOCEvasionFatigue() : 0;
+                _fatigue = M.getMountFatigueAvailable(_entity) + zoc;
+            }
+            return origBuildVis(_entity, _settings, _actionPoints, _fatigue);
+        };
+    }
+    if ("getCostForPath" in ::TacticalNavigator)
+    {
+        local origGetCost = ::TacticalNavigator.getCostForPath;
+        ::TacticalNavigator.getCostForPath <- function( _entity, _settings, _actionPoints, _fatigue )
+        {
+            if (M.isMounted(_entity))
+            {
+                local zoc = ("RF_getZOCEvasionFatigue" in _entity) ? _entity.RF_getZOCEvasionFatigue() : 0;
+                _fatigue = M.getMountFatigueAvailable(_entity) + zoc;
+            }
+            return origGetCost(_entity, _settings, _actionPoints, _fatigue);
+        };
+    }
+    if ("travel" in ::TacticalNavigator)
+    {
+        local origTravel = ::TacticalNavigator.travel;
+        ::TacticalNavigator.travel <- function( _entity, _actionPoints, _fatigue )
+        {
+            if (M.isMounted(_entity))
+                _fatigue = M.getMountFatigueAvailable(_entity);
+            return origTravel(_entity, _actionPoints, _fatigue);
+        };
+    }
 };
+
+// Recover (大喘气): when mounted, halve both rider fatigue and mount fatigue.
+mod.hook("scripts/skills/actives/recover_skill", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        local c = this.getContainer();
+        if (c != null && !::MSU.isNull(c) && M.isMounted(c.getActor()))
+            ret.push({ id = 22, type = "text", icon = "ui/icons/fatigue.png", text = "骑乘时坐骑累积疲劳一并减半" });
+        return ret;
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        local ret = __original(_user, _targetTile);
+        if (ret && M.isMounted(_user))
+            M.halveMountFatigue(_user);
+        return ret;
+    };
+});
+
+// TurnSequenceBar: normal mounted movement does not drain rider fatigue bar preview.
+mod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_bar", function(q)
+{
+    q.setActiveEntityCostsPreview = @(__original) function( _costsPreview )
+    {
+        local active = this.getActiveEntity();
+        if (_costsPreview != null && !("SkillID" in _costsPreview) && "FatigueRequired" in _costsPreview && active != null && M.isMounted(active))
+        {
+            local patched = clone _costsPreview;
+            patched.FatigueRequired = 0;
+            return __original(patched);
+        }
+        return __original(_costsPreview);
+    };
+});
 
 M.suspendGrabImmunity <- function( _tile )
 {
@@ -831,27 +907,6 @@ mod.hook("scripts/entity/tactical/actor", function(q)
 {
     q.m.PaleMountState <- null;
 
-    q.getInitiative = @(__original) function()
-    {
-        local state = this.m.PaleMountState;
-        if (state == null || !state.Riding || this.m.CurrentProperties == null)
-            return __original();
-        // Exclude mount tier Stamina bonus (+10/+20/+30/+40) from vanilla's (BaseStamina - FatigueMax)
-        // equipment-weight initiative deduction so mount Stamina does not secretly inflate Initiative.
-        local bonus = state.Mount.Tier * 10;
-        local prev = this.m.CurrentProperties.Stamina;
-        this.m.CurrentProperties.Stamina = prev - bonus;
-        local ret = 0;
-        try { ret = __original(); }
-        catch (e)
-        {
-            this.m.CurrentProperties.Stamina = prev;
-            throw e;
-        }
-        this.m.CurrentProperties.Stamina = prev;
-        return ret;
-    };
-
     q.MV_calcHitpointsDamageReceived = @(__original) function( _skill, _hitInfo )
     {
         __original(_skill, _hitInfo);
@@ -877,19 +932,68 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         local state = this.m.PaleMountState;
         if (state == null || !state.Riding)
             return __original(_tile, _levelDifference);
-        local actionPoints = this.m.ActionPoints, fatigue = this.m.Fatigue;
-        local ret = __original(_tile, _levelDifference);
+        local stepFat = M.calcStepMountFatigue(this, _tile, _levelDifference);
+        if (state.MountFat + stepFat > state.MountFatMax)
+            return false;
+        local actionPoints = this.m.ActionPoints;
+        local props = this.m.CurrentProperties;
+        local savedMult = props != null ? props.FatigueEffectMult : 1.0;
+        local savedFat = this.m.Fatigue, clamped = false;
+        // Zero rider movement fatigue inside vanilla onMovementStep while preserving MSU/Reforged/formation_ai hooks.
+        if (props != null)
+            props.FatigueEffectMult = 0.0;
+        if (savedFat > this.getFatigueMax())
+        {
+            this.m.Fatigue = this.getFatigueMax();
+            clamped = true;
+        }
+        local ret = false;
+        try
+        {
+            ret = __original(_tile, _levelDifference);
+        }
+        catch (e)
+        {
+            if (props != null)
+                props.FatigueEffectMult = savedMult;
+            if (clamped)
+                this.m.Fatigue = savedFat;
+            throw e;
+        }
+        if (props != null)
+            props.FatigueEffectMult = savedMult;
+        if (clamped)
+            this.m.Fatigue = savedFat;
         if (ret)
-            M.onStep(this, state, _tile, actionPoints - this.m.ActionPoints, this.m.Fatigue - fatigue);
+        {
+            state.MountFat = ::Math.min(state.MountFatMax, state.MountFat + stepFat);
+            M.onStep(this, state, _tile, actionPoints - this.m.ActionPoints, stepFat);
+        }
         return ret;
     };
 
     q.onMovementUndo = @(__original) function( _tile, _levelDifference )
     {
-        __original(_tile, _levelDifference);
         local state = this.m.PaleMountState;
-        if (state != null && state.Riding)
-            M.onStepUndone(this, state);
+        if (state == null || !state.Riding)
+            return __original(_tile, _levelDifference);
+        local props = this.m.CurrentProperties;
+        local savedMult = props != null ? props.FatigueEffectMult : 1.0;
+        if (props != null)
+            props.FatigueEffectMult = 0.0;
+        try
+        {
+            __original(_tile, _levelDifference);
+        }
+        catch (e)
+        {
+            if (props != null)
+                props.FatigueEffectMult = savedMult;
+            throw e;
+        }
+        if (props != null)
+            props.FatigueEffectMult = savedMult;
+        M.onStepUndone(this, state);
     };
 
     q.onMovementStart = @(__original) function( _tile, _numTiles )
@@ -941,12 +1045,12 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     };
 });
 
-// ───────────────────────── 移动收益：轻骑返还（§3.6；已取消追猎接近溃敌移动减耗）─────────────────────────
-// 每走成一格登记实扣行动点；停下时一次返还，被打回的格子已从列表删去，不会多返
-M.onStep <- function( _actor, _state, _tile, _paidAP, _paidFatigue )
+// ───────────────────────── 移动收益：轻骑返还与坐骑步进疲劳记录（§3.6）─────────────────────────
+// 每走成一格登记实扣行动点与坐骑疲劳；停下时一次返还，被打回的格子已从列表删去并退回坐骑疲劳
+M.onStep <- function( _actor, _state, _tile, _paidAP, _paidMountFatigue )
 {
     _state.StepTile = _tile;
-    _state.Turn.Steps.push({ AP = _paidAP });
+    _state.Turn.Steps.push({ AP = _paidAP, MountFat = _paidMountFatigue });
 };
 
 M.onStepUndone <- function( _actor, _state )
@@ -954,7 +1058,9 @@ M.onStepUndone <- function( _actor, _state )
     local steps = _state.Turn.Steps;
     if (steps.len() == 0)
         return;
-    steps.pop();
+    local step = steps.pop();
+    if ("MountFat" in step && step.MountFat > 0)
+        _state.MountFat = ::Math.max(0, _state.MountFat - step.MountFat);
     if (_state.Turn.Refunded > steps.len())
         _state.Turn.Refunded = steps.len();
 };

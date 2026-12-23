@@ -53,12 +53,13 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip(), M = ::PaleSovereign.Mounts, state = this.getRide();
         if (state == null)
             return ret;
-        local actor = this.getRider(), record = state.Record, nextID = 10;
+        local actor = this.getRider(), record = state.Record, nextID = 11;
         local line = function( _icon, _text ) { ret.push({ id = nextID++, type = "text", icon = _icon, text = _text }); };
         ret.push({ id = 8, type = "progressbar", icon = "ui/icons/health.png", value = record.Dur, valueMax = record.DurMax, text = "" + record.Dur + " / " + record.DurMax, style = "hitpoints-slim" });
         local armor = M.getArmorDef(state);
         if (armor != null)
             ret.push({ id = 9, type = "progressbar", icon = "ui/icons/armor_body.png", value = record.ArmorVal, valueMax = armor.Armor, text = "" + record.ArmorVal + " / " + armor.Armor, style = "armor-body-slim" });
+        ret.push({ id = 10, type = "progressbar", icon = "ui/icons/fatigue.png", value = state.MountFat, valueMax = state.MountFatMax, text = "坐骑疲劳 " + state.MountFat + " / " + state.MountFatMax, style = "fatigue-slim" });
 
         local weight = M.getWeight(actor);
         if (state.Family.Light == "always")
@@ -75,10 +76,9 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         line("ui/icons/rf_reach.png", "主手近战触及 " + ::MSU.Text.colorPositive("+" + this.m.AppliedReach));
         if (state.Enemies >= 2 && this.m.AppliedDefense != 0 || this.m.AppliedDefense > 0)
             line("ui/icons/melee_defense.png", (state.Enemies >= 2 ? "陷阵（" + state.Enemies + " 邻敌）：近战防御 " : "近战防御 ") + (this.m.AppliedDefense > 0 ? ::MSU.Text.colorPositive("+" + this.m.AppliedDefense) : ::MSU.Text.colorNegative("" + this.m.AppliedDefense)));
-        line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-10") + "，移动疲劳 " + ::MSU.Text.colorPositive("-50%"));
-        local tier = state.Mount.Tier;
+        line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-10") + "，移动仅耗坐骑疲劳（骑手 0 耗）");
         local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
-        line("ui/icons/fatigue.png", "疲劳上限 " + ::MSU.Text.colorPositive("+" + (tier * 10)) + "，每回合疲劳恢复 " + ::MSU.Text.colorPositive("+" + tier));
+        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（使用「大喘气」时人马疲劳同减半）");
         if (initDelta != 0)
             line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));
@@ -117,6 +117,8 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         // 灵体种族技能会在开战时重写移动表，它的次序在前，这里再覆盖一次
         M.applyMovement(actor, state);
         M.refreshDurabilityMax(actor);
+        M.refreshMountFatigue(actor);
+        state.MountFat = 0;
         state.Turn = M.newTurnState();
         state.Turn.StartTile = actor.isPlacedOnMap() ? actor.getTile() : null;
         M.registerRider(actor);
@@ -127,6 +129,11 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         local M = ::PaleSovereign.Mounts, actor = this.getRider(), state = M.getState(actor);
         if (state == null)
             return;
+        if (state.Riding)
+        {
+            M.refreshMountFatigue(actor);
+            M.recoverMountFatigue(actor);
+        }
         state.Turn = M.newTurnState();
         state.Turn.StartTile = actor.getTile();
         state.Exposed = false;
@@ -149,9 +156,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         _properties.MeleeDefense += this.m.AppliedDefense;
         _properties.RangedDefense -= 10;
         _properties.MovementFatigueCostMult *= 0.5;
-        local tier = state.Mount.Tier;
-        _properties.Stamina += tier * 10;
-        _properties.FatigueRecoveryRate += tier;
+        M.refreshMountFatigue(actor);
         local armor = M.getArmorDef(state);
         _properties.Initiative += state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
         if (state.Rider == "spectral")
@@ -168,6 +173,17 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
             if (skill.m.ActionPointCost > 0)
                 skill.m.ActionPointCost += 1;
         ::PaleSovereign.Mounts.applyShotFatigue(this.getRider());
+    }
+
+    // Mounted movement costs mount fatigue (0 rider fatigue), so suppress rider fatigue bar preview during movement.
+    function onCostsPreview( _costsPreview )
+    {
+        local state = this.getRide();
+        if (state == null)
+            return;
+        local actor = this.getRider();
+        if (actor != null && actor.getPreviewSkill() == null)
+            _costsPreview.fatiguePreview = actor.getFatigue();
     }
 
     // 攻击前按当下站位重算触及：陷阵、惊马、拒马、持矛对骑、非主手近战

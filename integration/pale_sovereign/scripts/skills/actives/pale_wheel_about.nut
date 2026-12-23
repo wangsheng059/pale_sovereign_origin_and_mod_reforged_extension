@@ -25,7 +25,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
         this.m.IsWeaponSkill = false;
         this.m.IsIgnoredAsAOO = true;
         this.m.ActionPointCost = 3;
-        this.m.FatigueCost = 15;
+        this.m.FatigueCost = 0;
         this.m.MinRange = 1;
         this.m.MaxRange = 2;
         this.m.MaxLevelDifference = 3;
@@ -67,7 +67,13 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
 
     function getFatigueCost()
     {
-        return this.isLight() ? 15 : 20;
+        return 0;
+    }
+
+    function getMountFatigueCost()
+    {
+        local M = ::PaleSovereign.Mounts;
+        return this.isLight() ? M.MountFatWheelLight : M.MountFatWheelHeavy;
     }
 
     function getMaxRange()
@@ -96,6 +102,9 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
             return "本回合已主动脱离接战";
         if (actor.isPlacedOnMap() && ::PaleSovereign.Mounts.countAdjacentEnemies(actor) >= 4)
             return "被 4 名以上敌人围住";
+        local mFat = this.getMountFatigueCost();
+        if (::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)
+            return "坐骑体力不足（需 " + mFat + "）";
         return null;
     }
 
@@ -107,6 +116,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
+        ret.push({ id = 9, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + this.getMountFatigueCost()) + " 点（骑手 0 疲劳）" });
         ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "移至 " + this.getMaxRange() + " 格内敌方控制区外空格，不触发借机攻击" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "下回合结束前，下次冲锋距离按 +1 格计（不超家族上限）" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "不可与冲锋或脱离技能同回合使用；不触发轻骑行动点返还" });
@@ -164,6 +174,7 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
         state.Turn.Wheeled = true;
         state.Turn.OwnTile = _targetTile;
         state.WheelUntil = ::Time.getRound() + 1;
+        M.addMountFatigue(_user, this.getMountFatigueCost());
         state.OwnTeleport = true;
         M.Battle.FreeMove = _user.getID();
         _user.setCurrentMovementType(::Const.Tactical.MovementType.Default);

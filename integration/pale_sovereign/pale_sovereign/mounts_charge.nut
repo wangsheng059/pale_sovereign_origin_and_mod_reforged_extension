@@ -53,6 +53,9 @@ M.getChargeBlock <- function( _actor )
         return "被击晕";
     if (this.getChargeAttack(_actor) == null)
         return "需要主手近战武器";
+    local mountFat = this.getChargeMountFatigue(_actor, false);
+    if (this.getMountFatigueAvailable(_actor) < mountFat)
+        return "坐骑体力不足（需 " + mountFat + "）";
     if (_actor.isPlacedOnMap() && _actor.getTile().hasZoneOfControlOtherThan(_actor.getAlliedFactions()))
         return "已接战";
     return null;
@@ -166,8 +169,8 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
     return plans;
 };
 
-// 冲速按付清冲锋疲劳后的主动值算。预览和 AI 在付费前就要用，先把这笔疲劳垫上，才与实际冲撞一致。
-M.IsChargePaid <- false;   // 本次冲锋的疲劳已扣、冲锋尚未登记的一小段（技能 onUse 内）
+// 冲速按付清骑手武器 1 技能疲劳后的主动值，再扣除起冲前坐骑已累积疲劳（max(0, 有效主动 - MountFat) / 10）计算。
+M.IsChargePaid <- false;   // 本次冲锋的骑手疲劳已扣、冲锋尚未登记的一小段（技能 onUse 内）
 M.getChargeInitiative <- function( _actor, _state )
 {
     if (_actor == null || ::MSU.isNull(_actor))
@@ -175,22 +178,31 @@ M.getChargeInitiative <- function( _actor, _state )
     local actor = _actor instanceof ::WeakTableRef ? _actor.get() : _actor, charge = this.Battle.Charge, fatigue = actor.m.Fatigue, ret = 0;
     if (!this.IsChargePaid && (charge == null || !::MSU.isEqual(charge.Rider, actor)))
     {
-        local weapon = this.getMainhandMelee(actor), cost = this.chargeCost(_state, weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded));
-        if (cost != null)
-            actor.m.Fatigue = fatigue + cost.Fatigue;
+        local atk = this.getChargeAttack(actor);
+        if (atk != null)
+            actor.m.Fatigue = fatigue + this.calcChargeRiderFatigue(atk.getFatigueCost());
     }
     try { ret = actor.getInitiative(); } catch (e) { ret = 0; }
     actor.m.Fatigue = fatigue;
     return ret;
 };
 
+M.getChargeMountFatigueForRam <- function( _actor, _state )
+{
+    local charge = this.Battle.Charge;
+    if (charge != null && ::MSU.isEqual(charge.Rider, _actor) && "StartMountFat" in charge)
+        return charge.StartMountFat;
+    return _state != null && "MountFat" in _state ? _state.MountFat : 0;
+};
+
 M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
 {
     local init = this.getChargeInitiative(_actor, _state);
+    local mountFat = this.getChargeMountFatigueForRam(_actor, _state);
     return {
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getWeight(_actor), Braced = false,
-        ExtraRam = _state.Mount.ExtraRam, Initiative = init, PincerTier = _pincerTier
+        ExtraRam = _state.Mount.ExtraRam, Initiative = init, MountFatigue = mountFat, PincerTier = _pincerTier
     };
 };
 
@@ -439,8 +451,11 @@ M.startCharge <- function( _skill, _rider, _plan )
         Pincer = false, PincerTier = 0, Reacted = {}, Braced = false, Repelled = false,
         WeaponRolled = false, WeaponHit = false, WasStaggered = false, DeathCharge = false, DeathRide = false,
         Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
-        PaidAP = _rider.getActionPoints()
+        PaidAP = _rider.getActionPoints(),
+        StartMountFat = state.MountFat,
+        PaidRiderFat = _skill != null ? _skill.getFatigueCost() : 0
     };
+    this.addMountFatigue(_rider, this.getChargeMountFatigue(_rider, false));
     foreach (tile in _plan.Path)
         charge.Tiles.push(tile);
     // 停留点：转向处、敌方控制区内的格子、落点。Tiles 的下标比 Path 多 1
@@ -845,6 +860,14 @@ M.endCharge <- function( _charge )
         return;
     _charge.Phase = "end";
     local rider = _charge.Rider, target = _charge.Target;
+    // If the charge was aborted/repelled before the weapon swing occurred, refund the rider's weapon-1 fatigue (mount gallop fatigue stays spent).
+    if (!_charge.WeaponRolled && "PaidRiderFat" in _charge && _charge.PaidRiderFat > 0 && !::MSU.isNull(rider) && rider.isAlive() && !rider.isDying())
+    {
+        local mult = rider.getCurrentProperties() != null ? rider.getCurrentProperties().FatigueEffectMult : 1.0;
+        local refund = ::Math.round(_charge.PaidRiderFat * mult).tointeger();
+        if (refund > 0)
+            rider.setFatigue(::Math.max(0, rider.getFatigue() - refund));
+    }
     _charge.Killed = ::MSU.isNull(target) || !target.isAlive() || target.isDying();
     // 任何一段致死都算实体冲锋击杀，只发一次；与同次击杀的其他返还取高
     if (_charge.Killed && _charge.Ram != null && this.isChargerFit(_charge) && this.hasPerk(rider, "Trample"))

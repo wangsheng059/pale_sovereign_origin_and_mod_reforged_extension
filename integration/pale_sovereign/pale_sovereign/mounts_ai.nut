@@ -1099,13 +1099,13 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     risk += _stepAP * 0.08 + _stepFat * 0.008;
     // AP and fatigue left at the landing tile buy a full follow-up swing: worth a second weapon hit.
     local weapon2 = M.getMainhandMelee(_actor);
-    local chCost2 = M.chargeCost(state, weapon2 != null && weapon2.isItemType(::Const.Items.ItemType.TwoHanded));
-    // Fatigue spent here is swings not swung later once the rider runs tired.
+    local chCost2 = M.chargeCost(state, weapon2 != null && weapon2.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    // Price both rider fatigue (weapon-1 * 1.25 cost) and mount fatigue (step + charge gallop cost).
     if (chCost2 != null)
-        risk += this.getFatiguePrice(_actor, chCost2.Fatigue + _stepFat);
+        risk += this.getFatiguePrice(_actor, chCost2.RiderFatigue) + this.getMountFatiguePrice(_actor, chCost2.MountFatigue + _stepFat);
     if (chCost2 != null && attackSkill != null && !outcome.RamKills)
     {
-        local apLeft = _actor.getActionPoints() - _stepAP - chCost2.AP, fatLeft = _actor.getFatigueMax() - _actor.getFatigue() - _stepFat - chCost2.Fatigue;
+        local apLeft = _actor.getActionPoints() - _stepAP - chCost2.AP, fatLeft = _actor.getFatigueMax() - _actor.getFatigue() - chCost2.RiderFatigue;
         if (apLeft >= attackSkill.getActionPointCost() && fatLeft >= attackSkill.getFatigueCost())
             value += 0.20 + outcome.WeaponExpectedDmg * 0.012;
         // 圣教军：武器命中又添一层圣怒，落地可以接圣击
@@ -1376,14 +1376,15 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
     local weapon = M.getMainhandMelee(_actor);
     if (weapon == null)
         return null;
-    local cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded));
+    local cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
     if (cost == null)
         return null;
 
     local curAP = _actor.getActionPoints();
     local maxAP = _actor.getActionPointsMax();
-    local fatAvail = _actor.getFatigueMax() - _actor.getFatigue();
-    if (curAP < cost.AP || fatAvail < cost.Fatigue)
+    local riderFatAvail = _actor.getFatigueMax() - _actor.getFatigue();
+    local mountFatAvail = M.getMountFatigueAvailable(_actor);
+    if (curAP < cost.AP || riderFatAvail < cost.RiderFatigue || mountFatAvail < cost.MountFatigue)
     {
         // Even with light-cav refund, check whether moving can yield enough AP; wait: moving spends AP first,
         // so if curAP < cost.AP only light cav with stepCost <= curAP and curAP - stepCost + refund >= cost.AP can work!
@@ -1450,8 +1451,8 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
     // Max possible spare AP budget (counting up to 2 light-cav refunded AP).
     local maxRefundPossible = M.isLight(_actor) ? ::Math.max(0, 2 - state.Turn.Refunded) : 0;
     local spareAPMax = (curAP + maxRefundPossible) - cost.AP;
-    local spareFat = fatAvail - cost.Fatigue;
-    if (spareAPMax >= 2 && spareFat >= 0 && !origin.hasZoneOfControlOtherThan(allies))
+    local spareMountFat = mountFatAvail - cost.MountFatigue;
+    if (spareAPMax >= 2 && spareMountFat >= 0 && !origin.hasZoneOfControlOtherThan(allies))
     {
         local maxStepRadius = ::Math.min(3, ::Math.max(1, (spareAPMax / 2).tointeger()));
         local apCosts = null;
@@ -1571,12 +1572,12 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
                     break;
                 if (!nav.findPath(origin, stTile, settings, 0))
                     continue;
-                local pathCost = nav.getCostForPath(_actor, settings, curAP, fatAvail);
+                local pathCost = nav.getCostForPath(_actor, settings, curAP, mountFatAvail);
                 if (!pathCost.IsComplete || pathCost.End == null || pathCost.End.ID != stTile.ID || pathCost.Tiles < 1)
                     continue;
                 local reqAP = pathCost.ActionPointsRequired;
                 local reqFat = pathCost.FatigueRequired;
-                if (reqAP > curAP || reqFat > spareFat)
+                if (reqAP > curAP || reqFat > spareMountFat)
                     continue;
                 local rk = stTile.ID + ":" + pathCost.Tiles;
                 local exactRefund = (rk in pathStats && pathStats[rk].MinAP == reqAP) ? pathStats[rk].MinRefund : null;
@@ -1893,10 +1894,12 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
         };
     }
 
-    // 回马之后还要射一箭、再走开：按剩下的行动点能退到多安全来挑落点
-    local foes = this.profileFoes(_behavior, _actor, _role), shotAP = 0, reach = 0, room = _actor.getFatigueMax() - _actor.getFatigue() - skill.getFatigueCost(), shotFatigue = 0;
+    // 回马之后还要射一箭、再走开：射箭耗骑手疲劳，走位耗坐骑疲劳
+    local foes = this.profileFoes(_behavior, _actor, _role), shotAP = 0, reach = 0, riderRoom = _actor.getFatigueMax() - _actor.getFatigue(), shotFatigue = 0;
+    local wheelMountFat = ("getMountFatigueCost" in skill) ? skill.getMountFatigueCost() : (M.isLight(_actor) ? M.MountFatWheelLight : M.MountFatWheelHeavy);
+    local mountRoomAfterWheel = ::Math.max(0, M.getMountFatigueAvailable(_actor) - wheelMountFat);
     foreach (shot in _actor.getSkills().m.Skills)
-        if (shot != null && !shot.isGarbage() && shot.isActive() && shot.isAttack() && shot.isRanged() && !shot.isHidden() && shot.getActionPointCost() <= apAfter && (shotAP == 0 || shot.getActionPointCost() < shotAP))
+        if (shot != null && !shot.isGarbage() && shot.isActive() && shot.isAttack() && shot.isRanged() && !shot.isHidden() && shot.getActionPointCost() <= apAfter && shot.getFatigueCost() <= riderRoom && (shotAP == 0 || shot.getActionPointCost() < shotAP))
         {
             shotAP = shot.getActionPointCost();
             shotFatigue = shot.getFatigueCost();
@@ -1913,7 +1916,7 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
                     canShoot = true;
                     break;
                 }
-        val -= 1.2 * this.Tactics.DamageValue * this.getExitHarm(_behavior, _actor, foes, dest, canShoot ? apAfter - shotAP : apAfter, canShoot ? room - shotFatigue : room);
+        val -= 1.2 * this.Tactics.DamageValue * this.getExitHarm(_behavior, _actor, foes, dest, canShoot ? apAfter - shotAP : apAfter, mountRoomAfterWheel);
         if (canShoot)
             val += 0.25;
         // Bonus if wheeling reaches >= 2 net displacement from StartTile for Running Shot!
@@ -2371,7 +2374,7 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
     local nav = ::Tactical.getNavigator();
     local settings = this.buildNavSettings(_actor);
-    local fatAvail = _actor.getFatigueMax() - _actor.getFatigue();
+    local fatAvail = M.isMounted(_actor) ? M.getMountFatigueAvailable(_actor) : (_actor.getFatigueMax() - _actor.getFatigue());
 
     // Case A: Lich King blocking enemy cavalry charge landing tiles around Mentor (Section 10.3 Priority #2).
     if (_role.IsLichKing && _masterCtx.HasMentor && _masterCtx.BlockLandingIDs.len() > 0)

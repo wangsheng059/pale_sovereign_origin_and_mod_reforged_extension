@@ -537,7 +537,7 @@ U.queryCoffinMountInfo <- function( _item, _fallbackIdx, _holderBroID = 0, _role
         coffinAPIReady = this.hasCoffinModule(),
         petAPIReady = this.hasPetModule(),
         canRide = false,
-        rideBlockReason = "待棺椁配骑模块载入",
+        rideBlockReason = "缺少棺椁坐骑模块",
         allowedFamilies = [],
         maxTier = 0,
         needsChainUnlock = false,
@@ -819,260 +819,131 @@ U.formatArmorSummary <- function( _armorRec )
     };
 };
 
-// Pure preview of combat stats, mobility, tax, charge profile & skill changes for any rider + mount + armor + rides flag.
+// 整备面板用的骑乘预览：骑手 + 坐骑 + 鞍甲 → 数值、骑上去之后的说明、能用和不能用的技能。只读，不改任何状态。
 U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 {
-    local weight = _riderInfo.weight;
-    local twoHanded = _riderInfo.twoHanded;
-    local hasCombat = _riderInfo.hasCombat;
-    local hasArchery = _riderInfo.hasArchery;
-    local hasTrample = _riderInfo.hasTrample;
-    local hasWheel = _riderInfo.hasWheel;
-    local hasHooves = _riderInfo.hasHooves;
-    local isGhost = _riderInfo.isGhost;
-    local isSpectral = _riderInfo.isSpectral;
-    local isMentor = _riderInfo.kind == "mentor";
-    local isCoffin = ("isCoffin" in _riderInfo) && _riderInfo.isCoffin;
-
-    local footRestored = [
-        "步行持矛/长柄拒马：无视敌骑乘触及，坐骑耐久损耗 ×1.35",
-        "步行持矛被动迎刺：0 AP / 0 疲劳拦截冲锋，距离、阶值与冲速归零，重量减半",
-        "步行持长柄截杀：对已冲锋骑兵命中 +10%",
-        "恢复可用技能：「斩马」「矛墙」「疾跑」「暗夜飞行」「撕裂扑击」「幽冥穿行」",
-        "取消骑乘远程防御 −10 与主/副手武器 +1 AP 骑乘税"
-    ];
-
+    local out = {
+        hasMount = false, riding = false, light = false, mode = "步战", reason = "",
+        dur = 0, durMax = 0, armor = 0, armorMax = 0, share = 0, reachBonus = 0,
+        initDelta = 0, mountFatMax = 0, mountFatRec = 0, staminaDelta = 0, fatRecDelta = 0,
+        chargeRange = 0, chargeAP = 0, chargeFatigue = 0, chargeRiderFatigue = 0, ramSteps = [], ramMax = 0,
+        notes = [], skills = []
+    };
+    local note = function( _text, _kind = "" ) { out.notes.push({ text = _text, kind = _kind }); };
     if (_mountRec == null || !M.isKnown(_mountRec))
     {
-        return {
-            hasMount = false,
-            riding = false,
-            modeKey = "foot",
-            modeLabel = "步战（未配坐骑）",
-            modeReason = "未绑定坐骑，以步兵形态出战。",
-            weight = weight,
-            weightLimit = M.WeightLimit,
-            weightOver = false,
-            dur = 0,
-            durMax = 0,
-            share = 0,
-            reachBonus = 0,
-            rdefDelta = 0,
-            mdefDelta = 0,
-            initDelta = 0,
-            staminaDelta = 0,
-            fatRecDelta = 0,
-            light = false,
-            moveNote = "常规步行移动",
-            taxNote = "无骑乘行动点税",
-            chargeRange = 0,
-            chargeAP = 0,
-            chargeFatigue = 0,
-            ramSteps = [],
-            gainedSkills = [],
-            disabledSkills = [],
-            footRestored = footRestored,
-            warnings = []
-        };
+        out.reason = "没有配坐骑，步行出战。";
+        note(out.reason);
+        return out;
     }
 
-    local def = M.Mounts[_mountRec.Mount];
-    local fam = M.Families[def.Family];
+    local weight = _riderInfo.weight, isCoffin = _riderInfo.isCoffin;
+    local def = M.Mounts[_mountRec.Mount], fam = M.Families[def.Family];
     local armorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
     local armorVal = _armorRec != null ? _armorRec.Val : _mountRec.ArmorVal;
-    local armorDef = (armorID != "" && armorID in M.Armors) ? M.Armors[armorID] : null;
-    local activeArmor = (armorDef != null && armorVal > 0) ? armorDef : null;
+    local armorDef = armorID in M.Armors ? M.Armors[armorID] : null;
 
-    local warnings = [];
-    local canActuallyRide = _rides;
-    if (_mountRec.Wreck || _mountRec.Dur <= 0)
-    {
-        canActuallyRide = false;
-        warnings.push("坐骑处于残骸状态（耐久归零/未修复），修复前无法骑乘。");
-    }
-    local weightOver = fam.LimitWeight && weight > M.WeightLimit;
-    if (weightOver)
-    {
-        canActuallyRide = false;
-        warnings.push("甲重 " + weight + " / " + M.WeightLimit + " 超限，" + fam.Name + "无法驮负（出战将强制步行）。");
-    }
+    out.hasMount = true;
+    out.durMax = isCoffin ? ::Math.max(1, M.floor(def.Durability * 0.6).tointeger()) : M.maxDurabilityOf(_mountRec.Mount, _riderInfo.hasHooves);
+    out.dur = M.rescale(_mountRec.Dur, _mountRec.DurMax > 0 ? _mountRec.DurMax : def.Durability, out.durMax);
     if (armorDef != null)
     {
-        local armorErr = M.checkArmor(_mountRec.Mount, armorID);
-        if (armorErr != null)
-            warnings.push("鞍甲不合规：" + armorErr);
-        else if (armorVal <= 0)
-            warnings.push("鞍甲当前甲值 0（已失效）：不提供挡伤与专属特效，但中重甲代价与轻重骑判定仍保留。");
+        out.armor = armorVal;
+        out.armorMax = armorDef.Armor;
     }
 
-    // Calculate projected durability max with Iron Hooves (+15%) or Coffin (60% scale)
-    local projDurMax = isCoffin
-        ? ::Math.max(1, M.floor(def.Durability * 0.6).tointeger())
-        : M.maxDurabilityOf(_mountRec.Mount, hasHooves);
-    local projDur = M.rescale(_mountRec.Dur, _mountRec.DurMax > 0 ? _mountRec.DurMax : def.Durability, projDurMax);
-
-    local isLight = false;
-    local modeReason = "";
-    if (fam.Light == "always")
+    if (_mountRec.Wreck || _mountRec.Dur <= 0)
+        out.reason = "坐骑已经倒下，修好之前不能骑。";
+    else if (fam.LimitWeight && weight > M.WeightLimit)
+        out.reason = "甲重 " + weight + "，超过 " + M.WeightLimit + "，" + fam.Name + "驮不动，出战时只能步行。";
+    else if (!_rides)
+        out.reason = "坐骑留在营地，步行出战。";
+    if (out.reason != "")
     {
-        isLight = true;
-        modeReason = fam.Name + "一律为轻骑兵（甲重 " + weight + " / " + M.WeightLimit + "）";
-    }
-    else if (fam.Light == "never")
-    {
-        isLight = false;
-        modeReason = fam.Name + "一律为重骑兵";
-    }
-    else
-    {
-        isLight = (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
-        if (isLight)
-            modeReason = "轻骑兵：甲重 " + weight + " / " + M.WeightLimit + "，且坐骑无甲或轻甲";
-        else if (weight > M.WeightLimit)
-            modeReason = "重骑兵：骑手甲重 " + weight + " 超过 " + M.WeightLimit;
-        else
-            modeReason = "重骑兵：披挂" + M.ArmorClasses[armorDef.Class].Name + "型鞍甲";
+        if (_mountRec.Wreck || _mountRec.Dur <= 0)
+            out.mode = "倒下了";
+        note(out.reason, _rides ? "bad" : "");
+        return out;
     }
 
-    if (!canActuallyRide)
-    {
-        local reasonText = !_rides
-            ? "已主动切换为步战：保留绑定与鞍甲，不占仓库空格，不提供骑乘加成或惩罚。"
-            : (warnings.len() > 0 ? warnings[0] : "当前无法以骑乘形态出战。");
-        return {
-            hasMount = true,
-            riding = false,
-            modeKey = _mountRec.Wreck ? "wreck" : "foot_bound",
-            modeLabel = _mountRec.Wreck ? "残骸（禁骑）" : (!_rides ? "步战（已绑定坐骑）" : "步行出战（骑乘受阻）"),
-            modeReason = reasonText,
-            weight = weight,
-            weightLimit = M.WeightLimit,
-            weightOver = weightOver,
-            dur = projDur,
-            durMax = projDurMax,
-            share = 0,
-            reachBonus = 0,
-            rdefDelta = 0,
-            mdefDelta = 0,
-            initDelta = 0,
-            staminaDelta = 0,
-            fatRecDelta = 0,
-            light = isLight,
-            moveNote = "常规步行移动（已绑定 " + def.Name + "，保留于营地）",
-            taxNote = "无骑乘行动点税",
-            chargeRange = 0,
-            chargeAP = 0,
-            chargeFatigue = 0,
-            ramSteps = [],
-            gainedSkills = [],
-            disabledSkills = [],
-            footRestored = footRestored,
-            warnings = warnings
-        };
-    }
-
-    local riderType = isSpectral ? "spectral" : (isGhost ? "ghost" : "normal");
-    local share = M.shareOf(def.Family, riderType);
-    local fakeState = {
-        Record = { Mount = _mountRec.Mount, Dur = projDur, DurMax = projDurMax, Armor = armorID, ArmorVal = armorVal },
+    local state = {
+        Record = { Mount = _mountRec.Mount, Dur = out.dur, DurMax = out.durMax, Armor = armorID, ArmorVal = armorVal },
         Mount = def,
         Family = fam
     };
-
-    local chargeRange = M.chargeRange(fakeState);
-    local cost = M.chargeCost(fakeState, twoHanded);
-    local initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
-    local footInit = ("initiative" in _riderInfo && _riderInfo.initiative != null) ? _riderInfo.initiative : 0;
-    // 冲速在付清冲锋疲劳后才算，预览同样扣掉
-    local initRate = ("initiativeRate" in _riderInfo && _riderInfo.initiativeRate != null) ? _riderInfo.initiativeRate : 1.0;
-    local projInit = footInit > 0 ? ::Math.max(0, footInit + initDelta - (cost != null ? cost.Fatigue * initRate : 0)) : 0;
-    local ramSteps = [];
-    if (fam.Charge != null && chargeRange >= 2)
+    local cost = M.chargeCost(state, _riderInfo.twoHanded);
+    out.riding = true;
+    out.light = fam.Light == "always" || fam.Light != "never" && (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
+    out.mode = out.light ? "轻骑" : "重骑";
+    out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"));
+    out.reachBonus = fam.Reach;
+    out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
+    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, weight, _riderInfo.isSpectral);
+    out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral);
+    out.staminaDelta = 0;
+    out.fatRecDelta = 0;
+    if (cost != null)
     {
-        for (local d = 2; d <= chargeRange; ++d)
+        out.chargeRange = M.chargeRange(state);
+        out.chargeAP = cost.AP;
+        out.chargeFatigue = cost.MountFatigue;
+        out.chargeRiderFatigue = ("chargeAttackFatigue" in _riderInfo) ? _riderInfo.chargeAttackFatigue : 0;
+        // 冲速按付清骑手武器 1 技能疲劳后的主动值算，开战初坐骑疲劳为 0
+        local init = _riderInfo.initiative > 0 ? ::Math.max(0, _riderInfo.initiative + out.initDelta - out.chargeRiderFatigue * _riderInfo.initiativeRate) : 0;
+        for (local d = 2; d <= out.chargeRange; ++d)
         {
-            local rOut = M.ram({
+            out.ramMax = M.ram({
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
-                Turned = false, Startled = false, Hooves = hasHooves, Weight = weight,
-                Braced = false, ExtraRam = def.ExtraRam, Initiative = projInit, PincerTier = 0
-            });
-            ramSteps.push({ dist = d, total = rOut.Total, dVal = rOut.Distance, tVal = rOut.Tier, wVal = rOut.Weight, sVal = rOut.Speed });
+                Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = weight,
+                Braced = false, ExtraRam = def.ExtraRam, Initiative = init, MountFatigue = 0, PincerTier = 0
+            }).Total;
+            out.ramSteps.push({ dist = d, total = out.ramMax });
         }
     }
 
-    local moveNote = "普通移动疲劳 −50%";
-    if (isLight)
-        moveNote += "；轻骑前 2 格各返还 1 AP（每格最低 1 AP）";
-    if (def.Family == "spider")
-        moveNote += "；平/林 2 AP/格、沼泽 3 AP/格、可跨 2 级高差";
-    if (def.Family == "camel")
-        moveNote += "；沙漠按平地消耗，2 格内惊马";
-    if (isSpectral)
-        moveNote += "；保留幽魂全地形穿行与跨 3 级高差";
-    else if (isGhost)
-        moveNote += "；骑实体坐骑期间暂停幽魂穿行，坠马恢复";
+    local heavyWhy = fam.Light == "never" ? fam.Name + "一律算重骑" : (weight > M.WeightLimit ? "甲重 " + weight + "，超过 " + M.WeightLimit : "披了" + (armorDef == null ? "" : M.ArmorClasses[armorDef.Class].Name) + "鞍甲");
+    note(out.light ? ("轻骑：每回合前 2 格各返还 1 行动点；移动仅耗坐骑疲劳（上限 " + out.mountFatMax + "，每回合恢复 " + out.mountFatRec + "）") : ("重骑（" + heavyWhy + "）：移动仅耗坐骑疲劳（上限 " + out.mountFatMax + "，每回合恢复 " + out.mountFatRec + "）"));
+    if (_riderInfo.weapon == "melee")
+        note(_riderInfo.hasCombat ? "「骑战」：" + _riderInfo.weaponName + "不多花行动点" : _riderInfo.weaponName + "每次出手多花 1 行动点", _riderInfo.hasCombat ? "good" : "bad");
+    else if (_riderInfo.weapon == "ranged")
+    {
+        local free = _riderInfo.hasArchery || fam.RangedTaxFree;
+        note(_riderInfo.weaponName + (free ? "不多花行动点" : "每次出手多花 1 行动点"), free ? "good" : "bad");
+    }
+    if (_riderInfo.offhandTax)
+        note("副手武器和投网多花 1 行动点", "bad");
+    local aim = _riderInfo.hasArchery ? M.ArcheryHit : 0;
+    note("射击命中 " + (M.StillJolt + aim) + "，这回合走动过就是 " + (fam.Jolt + aim) + "；射击疲劳 +" + M.ShotFatigue + "%", _riderInfo.weapon == "ranged" ? "bad" : "");
+    local two = M.bog(fam.Reach, 2, def.BogTolerance, _riderInfo.hasCombat), three = M.bog(fam.Reach, 3, def.BogTolerance, _riderInfo.hasCombat);
+    note("远防 −10；被 2 人贴身近防 " + two.Defense + "，被 3 人贴身 " + three.Defense + (fam.Reach > 0 ? "、触及加成失效" : ""), "bad");
+    if (_riderInfo.isGhost && !_riderInfo.isSpectral)
+        note("骑着实体坐骑时不能穿人过墙，坠马后恢复", "bad");
+    if (def.FireLossMult > 1.0)
+        note("怕火：坐骑受到的火焰伤害 +" + ::Math.round((def.FireLossMult - 1.0) * 100) + "%", "bad");
+    foreach (text in def.TraitText)
+        note(text, "good");
+    if (armorDef != null)
+        foreach (text in armorDef.TraitText)
+            note(text, "good");
 
-    local taxNote = "主/副手武器 +1 AP";
-    if (isMentor)
-        taxNote = "导师法杖全免税；其他主/副手武器 +1 AP";
-    else if (hasCombat && (hasArchery || fam.RangedTaxFree))
-        taxNote = "主手近战与远程均免税；副手武器/投网仍 +1 AP";
-    else if (hasCombat)
-        taxNote = "骑战免主手近战税；主手远程与副手仍 +1 AP";
-    else if (fam.RangedTaxFree)
-        taxNote = "蛛魔远程免税；主/副手近战与投网仍 +1 AP";
-    else if (hasArchery)
-        taxNote = "骑射免主手远程税；主/副手近战仍 +1 AP";
-
-    local gained = ["被动「追猎」（每回合首击溃逃目标 +5% 命中）"];
-    if (fam.Charge != null)
-        gained.push("主动「骑兵冲锋」（每 3 回合一次，最远 " + chargeRange + " 格）");
-    if (isSpectral && fam.Charge != null)
-        gained.push("主动「灵体贯阵」（与实体冲锋共享冷却，可穿 2 敌）");
+    local can = function( _icon, _name, _tip ) { out.skills.push({ icon = "skills/" + _icon + ".png", name = _name, tip = _tip, on = true }); };
+    if (cost != null)
+    {
+        can("pale_mounted_charge", "骑兵冲锋", "最远 " + out.chargeRange + " 格，" + cost.AP + " 行动点、坐骑 " + cost.MountFatigue + " 疲劳 + 武器 1 技能 ×1.25 疲劳，每 3 回合一次");
+        if (_riderInfo.isSpectral)
+            can("pale_spectral_charge", "灵体贯阵", "能穿过 2 名敌人，耗坐骑 " + M.MountFatSpectralCharge + " 疲劳 + 武器 1 技能 ×1.25 疲劳，和骑兵冲锋共用冷却");
+    }
     if (def.Family == "wolf")
-        gained.push("家族技能「撕咬」（3 AP / 10 疲劳，不吃触及）");
+        can("pale_mount_bite", "撕咬", "3 行动点、坐骑 " + M.MountFatBite + " 疲劳，不看触及");
     else if (def.Family == "hyena")
-        gained.push("家族技能「食腐」（3 AP，吞尸回复耐久）");
+        can("pale_mount_devour", "食腐", "3 行动点，吃掉尸体恢复坐骑耐久");
     else if (def.Family == "spider")
-        gained.push("家族技能「吐网」（4 AP / 20 疲劳，3 格定身）");
-    if (hasWheel)
-        gained.push("特技技能「回马」（" + (isLight ? "3 AP / 15 疲劳" : "4 AP / 20 疲劳") + "，无借机脱离）");
-
-    local disabled = ["「斩马」（仅步行可用）", "「矛墙」「剑圣冲锋」「疾跑」"];
-    if (isGhost && !isSpectral)
-        disabled.push("「幽冥穿行」与幽魂穿行地形表");
-    disabled.push("「暗夜飞行」「撕裂扑击」");
-
-    return {
-        hasMount = true,
-        riding = true,
-        modeKey = isLight ? "light" : "heavy",
-        modeLabel = isLight ? "轻骑兵" : "重骑兵",
-        modeReason = modeReason,
-        weight = weight,
-        weightLimit = M.WeightLimit,
-        weightOver = false,
-        dur = projDur,
-        durMax = projDurMax,
-        share = share,
-        reachBonus = fam.Reach,
-        rdefDelta = -10,
-        mdefDelta = hasCombat ? 3 : 0,
-        initDelta = initDelta,
-        staminaDelta = def.Tier * 10,
-        fatRecDelta = def.Tier,
-        light = isLight,
-        moveNote = moveNote,
-        taxNote = taxNote,
-        chargeRange = chargeRange,
-        chargeAP = cost != null ? cost.AP : 0,
-        chargeFatigue = cost != null ? cost.Fatigue : 0,
-        ramSteps = ramSteps,
-        gainedSkills = gained,
-        disabledSkills = disabled,
-        footRestored = [],
-        warnings = warnings
-    };
+        can("pale_mount_web", "吐网", "4 行动点、坐骑 " + M.MountFatWeb + " 疲劳，3 格内定住一名敌人");
+    if (_riderInfo.hasWheel)
+        can("pale_wheel_about", "回马", (out.light ? ("3 行动点、坐骑 " + M.MountFatWheelLight + " 疲劳") : ("4 行动点、坐骑 " + M.MountFatWheelHeavy + " 疲劳")) + "，脱离时不挨借机攻击");
+    foreach (skill in _riderInfo.blocked)
+        out.skills.push({ icon = skill.icon, name = skill.name, tip = "骑在马上不能用，步战时恢复", on = false });
+    return out;
 };
 
 // ---------------------------------------------------------------------------
@@ -1081,19 +952,27 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 
 U.buildRiderInfoFromBro <- function( _bro )
 {
-    local weight = M.getWeight(_bro);
-    local main = null;
-    try { main = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand); } catch (e) { main = null; }
-    local twoHanded = false;
-    local weaponName = "空手";
-    local isSpear = false;
-    local isPolearm = false;
+    local weight = M.getWeight(_bro), types = ::Const.Items.ItemType;
+    local main = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand), off = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+    local twoHanded = false, weaponName = "", weapon = "";
     if (main != null && main != -1)
     {
-        try { weaponName = main.getName(); } catch (e) {}
-        try { twoHanded = main.isItemType(::Const.Items.ItemType.TwoHanded); } catch (e) {}
-        try { isSpear = M.isSpear(main); } catch (e) {}
-        try { isPolearm = M.isPolearm(main); } catch (e) {}
+        weaponName = main.getName();
+        twoHanded = main.isItemType(types.TwoHanded);
+        if (main.getID().find("weapon.pale_staff") != 0)
+            weapon = main.isItemType(types.RangedWeapon) ? "ranged" : (main.isItemType(types.MeleeWeapon) ? "melee" : "");
+    }
+    local offhandTax = off != null && off != -1 && off != main && (off.isItemType(types.Weapon) || off.getID() == "tool.throwing_net");
+    local blocked = [];
+    foreach (id, rule in M.SkillRules)
+        if (rule.Mounted && _bro.getSkills().hasSkill(id))
+            blocked.push(id);
+    if (_bro.getSkills().hasSkill(M.SlayID))
+        blocked.push(M.SlayID);
+    foreach (i, id in blocked)
+    {
+        local skill = _bro.getSkills().getSkillByID(id);
+        blocked[i] = { name = skill.m.Name, icon = skill.m.Icon };
     }
     local bgName = "";
     local isSpectral = false;
@@ -1127,6 +1006,15 @@ U.buildRiderInfoFromBro <- function( _bro )
     }
     catch (e) { footInit = 0; }
 
+    local chargeAtkFat = 0;
+    try
+    {
+        local atk = M.getChargeAttack(_bro);
+        if (atk != null)
+            chargeAtkFat = M.calcChargeRiderFatigue(atk.getFatigueCost());
+    }
+    catch (eFat) {}
+
     return {
         id = _bro.getID(),
         name = _bro.getName(),
@@ -1140,18 +1028,38 @@ U.buildRiderInfoFromBro <- function( _bro )
         weight = weight,
         initiative = footInit,
         initiativeRate = initRate,
+        chargeAttackFatigue = chargeAtkFat,
         portrait = portrait,
         reinHand = isSpectral || grip == null ? -1 : grip,
         weaponName = weaponName,
+        weapon = weapon,
         twoHanded = twoHanded,
-        isSpear = isSpear,
-        isPolearm = isPolearm,
+        offhandTax = offhandTax,
+        blocked = blocked,
         hasCombat = M.hasPerk(_bro, "Combat"),
         hasArchery = M.hasPerk(_bro, "Archery"),
         hasTrample = M.hasPerk(_bro, "Trample"),
         hasWheel = M.hasPerk(_bro, "Wheel"),
         hasHooves = M.hasPerk(_bro, "Hooves")
     };
+};
+
+// 棺椁里的亡灵，以及还没有骑手的坐骑：没有特技，也不算主动值
+U.plainRider <- function( _weight, _isCoffin )
+{
+    return {
+        kind = "undead", weight = _weight, twoHanded = false, weaponName = "", weapon = "", offhandTax = false, blocked = [],
+        initiative = 0, initiativeRate = 1.0, chargeAttackFatigue = 0,
+        hasCombat = false, hasArchery = false, hasTrample = false, hasWheel = false, hasHooves = false,
+        isGhost = false, isSpectral = false, isCoffin = _isCoffin
+    };
+};
+
+U.armorOfRecord <- function( _rec )
+{
+    if (_rec == null || _rec.Armor == "")
+        return null;
+    return { Armor = _rec.Armor, UID = _rec.ArmorUID, Val = _rec.ArmorVal, Variant = _rec.ArmorVariant, CareDay = _rec.ArmorCareDay, Source = "" };
 };
 
 U.buildSnapshot <- function()
@@ -1231,9 +1139,6 @@ U.buildSnapshot <- function()
             local boundRec = M.getBoundRecord(bro);
             local boundFmt = this.formatRecordSummary(boundRec);
             if (boundFmt != null) candidates.push(boundRec);
-            local armorRec = (boundRec != null && boundRec.Armor != "")
-                ? { Armor = boundRec.Armor, UID = boundRec.ArmorUID, Val = boundRec.ArmorVal, Variant = boundRec.ArmorVariant, CareDay = boundRec.ArmorCareDay, Source = "" }
-                : null;
             local rideChecks = {};
             foreach (mid, _def in M.Mounts)
             {
@@ -1243,7 +1148,7 @@ U.buildSnapshot <- function()
             rInfo.boundMount <- boundFmt;
             rInfo.rides <- boundRec != null ? boundRec.Rides : true;
             rInfo.rideChecks <- rideChecks;
-            rInfo.preview <- this.computeRidePreview(rInfo, boundRec, armorRec, rInfo.rides);
+            rInfo.preview <- this.computeRidePreview(rInfo, boundRec, this.armorOfRecord(boundRec), rInfo.rides);
             brothers.push(rInfo);
         }
     }
@@ -1266,23 +1171,7 @@ U.buildSnapshot <- function()
             cInfo.parkedMount <- this.formatRecordSummary(cInfo.parkedRecord);
             cInfo.parkedArmorFmt <- this.formatArmorSummary(cInfo.parkedArmor);
 
-            local riderProxy = {
-                kind = "undead",
-                weight = cInfo.weight,
-                twoHanded = false,
-                hasCombat = false,
-                hasArchery = false,
-                hasTrample = false,
-                hasWheel = false,
-                hasHooves = false,
-                isGhost = false,
-                isSpectral = false,
-                isCoffin = true
-            };
-            local cArmorRec = (cInfo.boundRecord != null && cInfo.boundRecord.Armor != "")
-                ? { Armor = cInfo.boundRecord.Armor, UID = cInfo.boundRecord.ArmorUID, Val = cInfo.boundRecord.ArmorVal, Variant = cInfo.boundRecord.ArmorVariant, CareDay = cInfo.boundRecord.ArmorCareDay, Source = "" }
-                : null;
-            cInfo.preview <- this.computeRidePreview(riderProxy, cInfo.boundRecord, cArmorRec, cInfo.rides);
+            cInfo.preview <- this.computeRidePreview(this.plainRider(cInfo.weight, true), cInfo.boundRecord, this.armorOfRecord(cInfo.boundRecord), cInfo.rides);
             // Strip raw record tables before JSON serialization if any nested non-scalar keys exist
             delete cInfo.boundRecord;
             delete cInfo.parkedRecord;
@@ -1319,6 +1208,7 @@ U.buildSnapshot <- function()
                     {
                         fmt.stashIdx <- i;
                         fmt.canUnsaddle <- fmt.isPetOrigin && this.hasPetModule();
+                        fmt.preview <- this.computeRidePreview(this.plainRider(0, false), rec, this.armorOfRecord(rec), true);
                         stashMounts.push(fmt);
                         candidates.push(rec);
                     }
@@ -1394,6 +1284,9 @@ U.buildSnapshot <- function()
                     tier = mf.tier,
                     expiresDay = c.Expires,
                     daysLeft = daysLeft,
+                    remains = M.Families[mf.family].Remains,
+                    cost = M.Content.carrionCostText(mf.mountID),
+                    becomes = mf.mountID in M.Content.BoneBindMap ? M.Mounts[M.Content.BoneBindMap[mf.mountID]].Name : "亡灵坐骑",
                     icon = mf.icon
                 });
             }
@@ -1685,13 +1578,13 @@ U.validateTransaction <- function( _payload )
 
     if (this.isInCombat())
     {
-        result.Errors.push("战斗中禁止更换坐骑、切换步战或装卸鞍甲。");
+        result.Errors.push("战斗中不能更换坐骑和鞍甲。");
         return result;
     }
 
     if (tx.HasEpoch && tx.Epoch != this.TxEpoch)
     {
-        result.Errors.push("整备数据已过时或已提交，请刷新后再试（防止重复提交）。");
+        result.Errors.push("营地里的情况已经变了，请关掉整备页再打开一次。");
         return result;
     }
 
@@ -1723,7 +1616,7 @@ U.validateTransaction <- function( _payload )
             return true;
         if (_armorUID in explicitArmorClaims && explicitArmorClaims[_armorUID] != _targetMountUID)
         {
-            result.Errors.push(_actorLabel + " 鞍甲唯一标识冲突（" + U.shortUID(_armorUID) + "）：同一件鞍甲不能分配给两匹坐骑！");
+            result.Errors.push(_actorLabel + "：同一件鞍甲不能披在两匹坐骑上。");
             return false;
         }
         explicitArmorClaims[_armorUID] <- _targetMountUID;
@@ -1748,14 +1641,14 @@ U.validateTransaction <- function( _payload )
         local bid = bEdit.BroID;
         if (bid in seenBroPayload)
         {
-            result.Errors.push("同一兄弟在本次提交中出现重复指令（ID " + bid + "）。");
+            result.Errors.push(live.Bros[bid].Bro.getName() + "被安排了两次，请撤销后重选。");
             continue;
         }
         seenBroPayload[bid] <- true;
 
         if (!(bid in live.Bros))
         {
-            result.Errors.push("目标兄弟已不在当前名册中（ID " + bid + "）。");
+            result.Errors.push("要安排的人已经不在名册上了。");
             continue;
         }
 
@@ -1767,7 +1660,7 @@ U.validateTransaction <- function( _payload )
 
         if (newMountUID != "" && !(newMountUID in live.MountsByUID))
         {
-            result.Errors.push(bro.getName() + "：所选坐骑已不存在于仓库或名册中（" + this.shortUID(newMountUID) + "）。");
+            result.Errors.push(bro.getName() + "：选的坐骑已经不在了。");
             continue;
         }
 
@@ -1776,18 +1669,18 @@ U.validateTransaction <- function( _payload )
             local mRec = live.MountsByUID[newMountUID].Record;
             if (!M.isKnown(mRec))
             {
-                result.Errors.push(bro.getName() + "：该坐骑数据未载入，无法绑定。");
+                result.Errors.push(bro.getName() + "：不认识这种坐骑，可能少装了坐骑模块。");
                 continue;
             }
             if (mRec.Wreck || mRec.Dur <= 0)
             {
-                result.Errors.push(bro.getName() + "：" + M.nameOf(mRec) + " 为残骸或耐久归零，修复前不能绑定或骑乘。");
+                result.Errors.push(bro.getName() + "：" + M.nameOf(mRec) + "已经倒下，修好之前不能骑。");
                 continue;
             }
             local chk = M.checkRide(bro, mRec.Mount);
             if (!chk.OK)
             {
-                result.Errors.push(bro.getName() + " 无法骑乘 " + M.nameOf(mRec) + "：" + chk.Reason);
+                result.Errors.push(bro.getName() + "骑不了" + M.nameOf(mRec) + "：" + chk.Reason);
                 continue;
             }
         }
@@ -1809,7 +1702,7 @@ U.validateTransaction <- function( _payload )
             {
                 if (!(newArmorUID in live.ArmorsByUID))
                 {
-                    result.Errors.push(bro.getName() + "：所选鞍甲已不存在（" + this.shortUID(newArmorUID) + "）。");
+                    result.Errors.push(bro.getName() + "：选的鞍甲已经不在了。");
                     continue;
                 }
                 local mRec2 = live.MountsByUID[newMountUID].Record;
@@ -1817,7 +1710,7 @@ U.validateTransaction <- function( _payload )
                 local armorErr = M.checkArmor(mRec2.Mount, aRec2.Armor);
                 if (armorErr != null)
                 {
-                    result.Errors.push(bro.getName() + " 鞍甲不适配：" + armorErr);
+                    result.Errors.push(bro.getName() + "的坐骑披不上这件鞍甲：" + armorErr);
                     continue;
                 }
                 if (!claimArmorForMount(newArmorUID, newMountUID, bro.getName()))
@@ -1855,20 +1748,20 @@ U.validateTransaction <- function( _payload )
         local muid = sEdit.MountUID;
         if (muid in seenStashPayload)
         {
-            result.Errors.push("仓库坐骑存在重复指令（" + this.shortUID(muid) + "）。");
+            result.Errors.push("同一匹坐骑被安排了两次，请撤销后重选。");
             continue;
         }
         seenStashPayload[muid] <- true;
 
         if (!(muid in live.MountsByUID))
         {
-            result.Errors.push("仓库坐骑已不存在（" + this.shortUID(muid) + "）。");
+            result.Errors.push("要改的坐骑已经不在仓库里了。");
             continue;
         }
         local mInfo = live.MountsByUID[muid];
         if (mInfo.Loc != "stash")
         {
-            result.Errors.push("坐骑 " + M.nameOf(mInfo.Record) + " 已绑定在名册兄弟身上，不能按仓库坐骑修改。");
+            result.Errors.push(M.nameOf(mInfo.Record) + "已经有骑手了，请从骑手那边改。");
             continue;
         }
         local newArmorUID = sEdit.ArmorUID;
@@ -1876,14 +1769,14 @@ U.validateTransaction <- function( _payload )
         {
             if (!(newArmorUID in live.ArmorsByUID))
             {
-                result.Errors.push("所选鞍甲已不存在（" + this.shortUID(newArmorUID) + "）。");
+                result.Errors.push("选的鞍甲已经不在了。");
                 continue;
             }
             local aRec = live.ArmorsByUID[newArmorUID].Record;
             local armorErr = M.checkArmor(mInfo.Record.Mount, aRec.Armor);
             if (armorErr != null)
             {
-                result.Errors.push(M.nameOf(mInfo.Record) + " 鞍甲不适配：" + armorErr);
+                result.Errors.push(M.nameOf(mInfo.Record) + "披不上这件鞍甲：" + armorErr);
                 continue;
             }
             if (!claimArmorForMount(newArmorUID, muid, M.nameOf(mInfo.Record)))
@@ -1907,12 +1800,12 @@ U.validateTransaction <- function( _payload )
         local cKey = this.safeStr(("CoffinKey" in cEdit) ? cEdit.CoffinKey : (("coffinKey" in cEdit) ? cEdit.coffinKey : ""), "");
         if (cKey == "" || !(cKey in live.CoffinsByKey))
         {
-            result.Errors.push("所选棺椁已不存在或位置已变化。");
+            result.Errors.push("要安排的棺椁已经不在原处了。");
             continue;
         }
         if (!this.hasCoffinModule())
         {
-            result.Errors.push("棺椁配骑后端模块尚未载入，暂无法提交棺椁变更。");
+            result.Errors.push("缺少棺椁坐骑模块，棺椁的改动没法生效。");
             continue;
         }
         local cObj = live.CoffinsByKey[cKey];
@@ -1921,13 +1814,13 @@ U.validateTransaction <- function( _payload )
         if (cMountUID != "")
         {
             if (cMountUID in coffinClaimedMountUIDs)
-                result.Errors.push("同一坐骑不能同时分配给两口棺椁（" + this.shortUID(cMountUID) + "）。");
+                result.Errors.push("同一匹坐骑不能给两口棺椁。");
             coffinClaimedMountUIDs[cMountUID] <- cKey;
         }
         if (cArmorUID != "")
         {
             if (cArmorUID in coffinClaimedArmorUIDs)
-                result.Errors.push("同一鞍甲不能同时分配给两口棺椁（" + this.shortUID(cArmorUID) + "）。");
+                result.Errors.push("同一件鞍甲不能给两口棺椁。");
             coffinClaimedArmorUIDs[cArmorUID] <- cKey;
         }
         if ("validateEdit" in M.Coffins)
@@ -1937,7 +1830,7 @@ U.validateTransaction <- function( _payload )
                 local vRes = M.Coffins.validateEdit(cObj.Item, cEdit);
                 if (typeof vRes == "table" && "OK" in vRes && !vRes.OK)
                 {
-                    result.Errors.push(cObj.Info.name + "：" + (("Reason" in vRes) ? vRes.Reason : "棺椁配骑校验失败"));
+                    result.Errors.push(cObj.Info.name + "：" + (("Reason" in vRes) ? vRes.Reason : "不能这样配坐骑"));
                     continue;
                 }
                 if (typeof vRes == "table")
@@ -1950,7 +1843,7 @@ U.validateTransaction <- function( _payload )
             }
             catch (e)
             {
-                result.Errors.push(cObj.Info.name + " 校验异常：" + e);
+                result.Errors.push(cObj.Info.name + "没能检查：" + e);
                 continue;
             }
         }
@@ -1996,7 +1889,7 @@ U.validateTransaction <- function( _payload )
             {
                 if (!(cMountUID in live.MountsByUID))
                 {
-                    result.Errors.push(cObj.Info.name + "：所选坐骑已不存在（" + this.shortUID(cMountUID) + "）。");
+                    result.Errors.push(cObj.Info.name + "：选的坐骑已经不在了。");
                     continue;
                 }
                 local cmRec = live.MountsByUID[cMountUID].Record;
@@ -2005,7 +1898,7 @@ U.validateTransaction <- function( _payload )
                     local chkC = M.Coffins.checkCoffinMount(cObj.Item, cmRec);
                     if (typeof chkC == "table" && "OK" in chkC && !chkC.OK)
                     {
-                        result.Errors.push(cObj.Info.name + "：" + (("Reason" in chkC) ? chkC.Reason : "该坐骑不符合棺椁配骑要求"));
+                        result.Errors.push(cObj.Info.name + "：" + (("Reason" in chkC) ? chkC.Reason : "骑不了这匹坐骑"));
                         continue;
                     }
                     if (typeof chkC == "table")
@@ -2103,11 +1996,11 @@ U.validateTransaction <- function( _payload )
     {
         if (muid == "") continue;
         if (muid in mountHolders)
-            result.Errors.push("坐骑唯一标识冲突（" + this.shortUID(muid) + "）：同一匹坐骑不能分配给两名骑手！");
+            result.Errors.push("同一匹坐骑不能给两个人骑。");
         else
             mountHolders[muid] <- "bro:" + bid;
         if (muid in coffinClaimedMountUIDs)
-            result.Errors.push("坐骑唯一标识冲突（" + this.shortUID(muid) + "）：不能同时分配给兄弟与棺椁！");
+            result.Errors.push("同一匹坐骑不能既给人骑又给棺椁。");
     }
 
     // 2) No ArmorUID may be assigned to two mounts (or a mount + a coffin).
@@ -2116,14 +2009,14 @@ U.validateTransaction <- function( _payload )
     {
         if (auid == "") continue;
         if (auid in armorHolders)
-            result.Errors.push("鞍甲唯一标识冲突（" + this.shortUID(auid) + "）：同一件鞍甲不能装在两匹坐骑上！");
+            result.Errors.push("同一件鞍甲不能披在两匹坐骑上。");
         else
             armorHolders[auid] <- "mount:" + muid;
         if (auid in coffinClaimedArmorUIDs)
         {
             local sameCoffinHost = (muid in coffinClaimedMountUIDs) && (coffinClaimedMountUIDs[muid] == coffinClaimedArmorUIDs[auid]);
             if (!sameCoffinHost)
-                result.Errors.push("鞍甲唯一标识冲突（" + this.shortUID(auid) + "）：不能同时分配给坐骑与棺椁！");
+                result.Errors.push("同一件鞍甲不能披在两匹坐骑上。");
         }
     }
 
@@ -2158,7 +2051,7 @@ U.validateTransaction <- function( _payload )
     result.EmptySlotsAfter = live.EmptySlots - netAddedToStash;
 
     if (result.EmptySlotsAfter < 0)
-        result.Errors.push("仓库空位不足：本次变更需净增 " + netAddedToStash + " 格，当前仅有 " + live.EmptySlots + " 个空位。");
+        result.Errors.push("仓库放不下：退回来的东西要 " + netAddedToStash + " 格，现在只有 " + live.EmptySlots + " 格空位。");
 
     result.OK = (result.Errors.len() == 0);
     result.PlanDetails = {
@@ -2176,22 +2069,41 @@ U.validateTransaction <- function( _payload )
     return result;
 };
 
-U.computeBroDraftPreview <- function( _broID, _mountUID, _armorUID, _rides )
+// _who："bro:编号"、"cof:棺椁标识"，或空串（没人骑）
+U.previewRide <- function( _who, _mountUID, _armorUID, _rides )
 {
-    local bro = this.findBroByID(_broID);
-    if (bro == null)
-        return null;
-    local rInfo = this.buildRiderInfoFromBro(bro);
-    local live = this.scanLiveInventory();
-    local mRec = (_mountUID != "" && _mountUID in live.MountsByUID) ? M.cloneRecord(live.MountsByUID[_mountUID].Record) : null;
-    local aRec = (_armorUID != "" && _armorUID in live.ArmorsByUID) ? M.cloneRecord(live.ArmorsByUID[_armorUID].Record) : null;
-    if (mRec != null && _armorUID == "")
+    local live = this.scanLiveInventory(), rider = null;
+    if (_who.find("bro:") == 0)
     {
-        mRec.Armor = "";
-        mRec.ArmorUID = "";
-        mRec.ArmorVal = 0;
+        local bro = this.findBroByID(_who.slice(4).tointeger());
+        if (bro == null)
+            return null;
+        rider = this.buildRiderInfoFromBro(bro);
     }
-    return this.computeRidePreview(rInfo, mRec, aRec, _rides == true);
+    else if (_who.find("cof:") == 0)
+    {
+        local key = _who.slice(4);
+        if (!(key in live.CoffinsByKey))
+            return null;
+        rider = this.plainRider(live.CoffinsByKey[key].Info.weight, true);
+        // 棺椁里已有的坐骑不在仓库清单里
+        local own = live.CoffinsByKey[key].Info.boundRecord;
+        if (own != null && own.UID == _mountUID)
+        {
+            local ownArmor = _armorUID in live.ArmorsByUID ? live.ArmorsByUID[_armorUID].Record : (_armorUID == "" ? null : this.armorOfRecord(own));
+            local copy = M.cloneRecord(own);
+            if (ownArmor == null)
+                copy.Armor = "";
+            return this.computeRidePreview(rider, copy, ownArmor, _rides);
+        }
+    }
+    else
+        rider = this.plainRider(0, false);
+    local mount = _mountUID in live.MountsByUID ? M.cloneRecord(live.MountsByUID[_mountUID].Record) : null;
+    local armor = _armorUID in live.ArmorsByUID ? live.ArmorsByUID[_armorUID].Record : null;
+    if (mount != null && armor == null)
+        mount.Armor = "";
+    return this.computeRidePreview(rider, mount, armor, _rides);
 };
 
 U.previewDraft <- function( _draftOrPayload )
@@ -2223,7 +2135,7 @@ U.applyTransaction <- function( _payload )
             ok = false,
             epoch = this.TxEpoch,
             errors = v.Errors,
-            error = v.Errors.len() > 0 ? v.Errors[0] : "校验未通过，未作任何改动。"
+            error = v.Errors.len() > 0 ? v.Errors[0] : "不能这样安排，什么都没有改动。"
         };
     }
 
@@ -2233,7 +2145,7 @@ U.applyTransaction <- function( _payload )
             ok = true,
             epoch = this.TxEpoch,
             applied = 0,
-            message = "未检测到变更。",
+            message = "没有要改的。",
             snapshot = this.buildSnapshot()
         };
     }
@@ -2589,7 +2501,7 @@ U.applyTransaction <- function( _payload )
             ok = true,
             epoch = this.TxEpoch,
             applied = v.ChangeCount,
-            message = "坐骑整备已应用（" + v.ChangeCount + " 项变更）。",
+            message = "已经安排好了。",
             snapshot = this.buildSnapshot()
         };
     }
@@ -2672,8 +2584,8 @@ U.applyTransaction <- function( _payload )
         return {
             ok = false,
             epoch = this.TxEpoch,
-            errors = ["应用失败，已完整回滚：" + e],
-            error = "应用失败，已完整回滚：" + e
+            errors = ["没有改成，一切照旧：" + e],
+            error = "没有改成，一切照旧：" + e
         };
     }
 };
@@ -2681,7 +2593,7 @@ U.applyTransaction <- function( _payload )
 U.commitDraft <- function( _draft )
 {
     if (_draft == null || _draft.Cancelled || _draft.Committed)
-        return { ok = false, error = "草稿已取消或已提交。" };
+        return { ok = false, error = "这次安排已经取消或生效了。" };
     local res = this.applyTransaction(this.draftToPayload(_draft));
     if (res.ok)
         _draft.Committed = true;
@@ -2717,7 +2629,7 @@ U.lichRecallAction <- function( _coffinKey, _groupKey, _includeFavorites = false
     if (this.isInCombat())
         return { ok = false, error = "战斗中不能举行冢王归鞍仪式。" };
     if (!this.hasCoffinModule())
-        return { ok = false, error = "棺椁模块尚未载入，暂无法执行冢王归鞍。" };
+        return { ok = false, error = "缺少棺椁坐骑模块，召不回旧骑。" };
     local live = this.scanLiveInventory();
     if (!(_coffinKey in live.CoffinsByKey))
         return { ok = false, error = "未找到目标尸妖王棺椁。" };
@@ -2726,7 +2638,7 @@ U.lichRecallAction <- function( _coffinKey, _groupKey, _includeFavorites = false
         : (("recallLichSteed" in M.Coffins) ? M.Coffins.recallLichSteed
         : (("doLichRecall" in M.Coffins) ? M.Coffins.doLichRecall : null));
     if (fn == null)
-        return { ok = false, error = "棺椁模块未暴露冢王归鞍接口。" };
+        return { ok = false, error = "缺少棺椁坐骑模块，召不回旧骑。" };
     local res = null;
     try
     {
@@ -2749,7 +2661,7 @@ U.saddlePetAction <- function( _coffinKey, _broID )
     if (this.isInCombat())
         return { ok = false, error = "战斗中不能执行宠物上鞍。" };
     if (!this.hasPetModule())
-        return { ok = false, error = "宠物上鞍模块尚未载入。" };
+        return { ok = false, error = "缺少宠物坐骑模块，不能上鞍。" };
     local live = this.scanLiveInventory();
     if (!(_coffinKey in live.CoffinsByKey))
         return { ok = false, error = "未找到目标宠物。" };
@@ -2760,7 +2672,7 @@ U.saddlePetAction <- function( _coffinKey, _broID )
     local fn = ("saddle" in M.Pets) ? M.Pets.saddle
         : (("saddlePet" in M.Pets) ? M.Pets.saddlePet : null);
     if (fn == null)
-        return { ok = false, error = "宠物上鞍接口不可用。" };
+        return { ok = false, error = "缺少宠物坐骑模块，不能上鞍。" };
     local res = null;
     try { res = fn.call(M.Pets, bro, item, fromStash ? { FromStash = true } : null); }
     catch (e) { return { ok = false, error = "宠物上鞍异常：" + e }; }
@@ -2778,7 +2690,7 @@ U.unsaddlePetAction <- function( _mountUID, _broID )
     if (this.isInCombat())
         return { ok = false, error = "战斗中不能执行解鞍。" };
     if (!this.hasPetModule())
-        return { ok = false, error = "宠物解鞍模块尚未载入。" };
+        return { ok = false, error = "缺少宠物坐骑模块，不能解鞍。" };
     local bro = this.findBroByID(_broID);
     local res = null;
     try
@@ -2829,19 +2741,19 @@ U.resolveCarrionAction <- function( _uid, _choice )
     if (_choice == "bury")
     {
         if (!hasContent || !("buryCarrion" in M.Content))
-            return { ok = false, error = "收殓模块（M.Content.buryCarrion）尚未载入，未作任何改动。" };
+            return { ok = false, error = "缺少收殓模块，什么都没有改动。" };
     }
     else
     {
         if (!hasContent || !("abandonCarrion" in M.Content))
-            return { ok = false, error = "收殓折算模块（M.Content.abandonCarrion）尚未载入，未作任何改动。" };
+            return { ok = false, error = "缺少收殓模块，什么都没有改动。" };
     }
 
     local existsBefore = false;
     foreach (c in M.getCarrion())
         if (c.Record.UID == _uid) { existsBefore = true; break; }
     if (!existsBefore)
-        return { ok = false, error = "该待收殓记录已过期或已被处理。", snapshot = this.buildSnapshot() };
+        return { ok = false, error = "这具遗骸已经腐烂，或者处理过了。", snapshot = this.buildSnapshot() };
 
     local msg = "";
     try
@@ -3116,7 +3028,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
     local weaponName = (attackInfo != null && attackInfo.Weapon != null) ? attackInfo.Weapon.getName() : "主手武器";
     local attackName = attack != null ? attack.getName() : "主攻击";
     local twoHanded = (attackInfo != null && attackInfo.Weapon != null && attackInfo.Weapon.isItemType(::Const.Items.ItemType.TwoHanded));
-    local cost = M.chargeCost(state, twoHanded);
+    local cost = M.chargeCost(state, twoHanded, actor);
     local wheelBonus = M.hasWheelBonus(state);
     local braceInfo = this.describeBraceStatus(target, actor);
     local targetMounted = M.isMounted(target);
@@ -3310,7 +3222,8 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         targetArmorVal = targetState != null ? targetState.Record.ArmorVal : 0,
         targetArmorMax = (targetState != null && targetState.Record.Armor != null && targetState.Record.Armor in M.Armors) ? M.Armors[targetState.Record.Armor].Armor : 0,
         costAP = cost != null ? cost.AP : 5,
-        costFatigue = cost != null ? cost.Fatigue : 25,
+        costFatigue = cost != null ? cost.MountFatigue : 16,
+        costRiderFatigue = cost != null ? cost.RiderFatigue : 0,
         planCount = plansOut.len(),
         activeIndex = activeIdx,
         active = activePlanOut,
@@ -3533,7 +3446,7 @@ U.buildEnemyThreatTooltip <- function( _actor )
     local armorDef = M.getArmorDef(state);
     local isLight = M.isLight(actor);
 
-    local mountLine = "坐骑：" + state.Mount.Name + "（" + state.Mount.Tier + "阶" + fam.Name + " · " + (isLight ? "轻骑" : "重骑") + "）耐久 " + rec.Dur + " / " + rec.DurMax;
+    local mountLine = "坐骑：" + state.Mount.Name + "（" + state.Mount.Tier + "阶" + fam.Name + " · " + (isLight ? "轻骑" : "重骑") + "）耐久 " + rec.Dur + " / " + rec.DurMax + "｜疲劳 " + state.MountFat + " / " + state.MountFatMax;
     if (armorDef != null)
         mountLine += "｜鞍甲 " + armorDef.Name + " " + rec.ArmorVal + "/" + armorDef.Armor + "（" + M.armorCondition(rec.Armor, rec.ArmorVal) + "）";
     out.push({ id = 91, type = "text", icon = "ui/icons/health.png", text = mountLine });
@@ -3552,7 +3465,7 @@ U.buildEnemyThreatTooltip <- function( _actor )
         {
             local main = M.getMainhandMelee(actor);
             local twoH = main != null && main.isItemType(::Const.Items.ItemType.TwoHanded);
-            local cost = M.chargeCost(state, twoH);
+            local cost = M.chargeCost(state, twoH, actor);
             local apMax = actor.getActionPointsMax();
             local moveAP = ::Math.max(0, apMax - (cost != null ? cost.AP : 5));
             local extraSteps = isLight ? (moveAP >= 2 ? 2 + (moveAP - 2) / 2 : moveAP) : (moveAP / 2);
@@ -3836,23 +3749,12 @@ mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
         }
     };
 
-    q.onPaleMountsBroPreview <- function( _data )
+    // [骑手, 坐骑, 鞍甲, 是否骑乘]
+    q.onPaleMountsRidePreview <- function( _data )
     {
-        try
-        {
-            if (_data == null || typeof _data != "table")
-                return null;
-            local bid = ("broId" in _data) ? _data.broId : null;
-            local muid = U.safeStr(("mountUid" in _data) ? _data.mountUid : "", "");
-            local auid = U.safeStr(("armorUid" in _data) ? _data.armorUid : "", "");
-            local rides = ("rides" in _data) ? (_data.rides == true) : true;
-            return U.computeBroDraftPreview(bid, muid, auid, rides);
-        }
-        catch (e)
-        {
-            ::logError("[PaleSovereign][MountsUI] onPaleMountsBroPreview: " + e);
-            return null;
-        }
+        try { return U.previewRide(_data[0], _data[1], _data[2], _data[3]); }
+        catch (e) { ::logError("[PaleSovereign][MountsUI] onPaleMountsRidePreview: " + e); }
+        return null;
     };
 
     q.onPaleMountsApply <- function( _payload )
@@ -3940,6 +3842,20 @@ mod.hook("scripts/ui/screens/world/world_event_screen", function(q)
 // ---------------------------------------------------------------------------
 // 9. Pale Sovereign Camp Page Registration (x_mounts_prep via S.addPage)
 // ---------------------------------------------------------------------------
+
+// 其他起源没有亡者营地：战团有了坐骑或鞍甲，大地图顶栏就多一个「坐骑整备」按钮
+S.mountsButtonVisible <- function()
+{
+    if (this.isActive() || !("Assets" in ::World) || ::World.Assets == null || ::World.Assets.getStash() == null)
+        return false;
+    foreach (item in ::World.Assets.getStash().getItems())
+        if (item != null && (item.getID() == M.MountItemID || item.getID() == M.ArmorItemID))
+            return true;
+    foreach (bro in ::World.getPlayerRoster().getAll())
+        if (M.getBoundRecord(bro) != null)
+            return true;
+    return M.getPending().len() > 0;
+};
 
 U.renderCampPage <- function( _event, _screen )
 {

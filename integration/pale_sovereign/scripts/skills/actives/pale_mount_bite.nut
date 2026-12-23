@@ -39,7 +39,7 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
         this.m.InjuriesOnHead = ::Const.Injury.CuttingAndPiercingHead;
         this.m.DirectDamageMult = 0.25;
         this.m.ActionPointCost = 3;
-        this.m.FatigueCost = 10;
+        this.m.FatigueCost = 0;
         this.m.MinRange = 1;
         this.m.MaxRange = 1;
         this.m.MaxLevelDifference = 1;
@@ -123,7 +123,12 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
 
     function getFatigueCost()
     {
-        return this.m.FatigueCost;
+        return 0;
+    }
+
+    function getMountFatigueCost()
+    {
+        return ::PaleSovereign.Mounts.MountFatBite;
     }
 
     function isUsable()
@@ -132,6 +137,8 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
             return false;
         local actor = this.getRider();
         if (actor == null || actor.getCurrentProperties().IsStunned)
+            return false;
+        if (::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < this.getMountFatigueCost())
             return false;
         local canNormal = this.m.UsesThisTurn < this.getMaxNormalUses();
         local canFree = this.hasFreeBiteAvailable();
@@ -148,6 +155,13 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
         local maxUses = this.getMaxNormalUses();
         local leftNormal = ::Math.max(0, maxUses - this.m.UsesThisTurn);
 
+        local mFat = this.getMountFatigueCost();
+        ret.push({
+            id = 9,
+            type = "text",
+            icon = "ui/icons/fatigue.png",
+            text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mFat) + " 点（骑手 0 疲劳）"
+        });
         ret.push({
             id = 10,
             type = "text",
@@ -167,10 +181,13 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
             else if (state.Mount.ID == "tamed_direwolf")
                 ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "嗜血：对流血目标伤害 +25%" });
             else if (state.Mount.ID == "frenzied_hellwolf")
-                ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "冥牙：冲锋或撕咬击杀后获 1 次 0 行动点免费撕咬（仍耗疲劳，不可连锁）" });
+                ret.push({ id = 12, type = "text", icon = "ui/icons/special.png", text = "冥牙：冲锋或撕咬击杀后获 1 次 0 行动点免费撕咬（仍耗坐骑疲劳，不可连锁）" });
         }
-        if (this.hasFreeBiteAvailable())
-            ret.push({ id = 13, type = "text", icon = "ui/icons/action_points.png", text = ::MSU.Text.colorPositive("免费撕咬就绪：0 行动点（仍耗 10 疲劳）") });
+        local actor = this.getRider();
+        if (actor != null && ::PaleSovereign.Mounts.getMountFatigueAvailable(actor) < mFat)
+            ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能使用：坐骑体力不足（需 " + mFat + "）") });
+        else if (this.hasFreeBiteAvailable())
+            ret.push({ id = 13, type = "text", icon = "ui/icons/action_points.png", text = ::MSU.Text.colorPositive("免费撕咬就绪：0 行动点（耗坐骑 " + mFat + " 疲劳）") });
         else if (leftNormal <= 0)
             ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("本回合次数已用尽") });
         return ret;
@@ -247,6 +264,7 @@ this.pale_mount_bite <- ::inherit("scripts/skills/skill", {
         local target = _targetTile.getEntity();
         local wasAlive = target != null && target.isAlive() && !target.isDying();
         local usingFree = this.hasFreeBiteAvailable();
+        ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
 
         if (usingFree)
         {

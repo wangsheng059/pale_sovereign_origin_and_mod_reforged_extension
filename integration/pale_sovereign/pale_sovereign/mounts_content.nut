@@ -1688,8 +1688,11 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
         WeaponRolled = false, WeaponHit = false, WasStaggered = false, DeathCharge = false, DeathRide = false,
         Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
         PaidAP = _rider.getActionPoints(), Spectral = true, PassDamaged = {},
-        WeaponBonus = _plan.WeaponBonus
+        WeaponBonus = _plan.WeaponBonus,
+        StartMountFat = state.MountFat,
+        PaidRiderFat = _skill != null ? _skill.getFatigueCost() : 0
     };
+    M.addMountFatigue(_rider, M.getChargeMountFatigue(_rider, true));
     foreach (t in _plan.Path)
         charge.Tiles.push(t);
 
@@ -1829,6 +1832,7 @@ MC.arriveSpectralCharge <- function( _charge )
     _charge.Phase = "spectral_weapon";
     _charge.PincerTier = M.getPincerTier(_charge.Walkers, target, rider.getTile());
     _charge.Pincer = _charge.PincerTier > 0;
+    _charge.WeaponRolled = true;
     skill.useForFree(target.getTile());
 
     ::Time.scheduleEvent(::TimeUnit.Virtual, M.ChargeDelay.Resolve, function( _t )
@@ -1905,6 +1909,8 @@ MC.getSpectralChargeBlock <- function( _actor )
         return "被击晕";
     if (M.getChargeAttack(_actor) == null)
         return "需要主手近战武器";
+    if (M.getMountFatigueAvailable(_actor) < M.MountFatSpectralCharge)
+        return "坐骑体力不足（需 " + M.MountFatSpectralCharge + "）";
     return null;
 };
 
@@ -1953,6 +1959,13 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         return MC.planSpectralCharge(this.getContainer().getActor(), _targetTile, _origin);
     };
 
+    q.getMountFatigueCost = @(__original) function()
+    {
+        if (this.m.SpectralPhase)
+            return this.isHidden() ? 0 : M.MountFatSpectralCharge;
+        return __original();
+    };
+
     q.getTooltip = @(__original) function()
     {
         if (!this.m.SpectralPhase)
@@ -1963,6 +1976,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         local range = M.chargeRange(state);
         local passDmg = MC.spectralPassDamage(actor);
         local impact = MC.spectralSoulImpact(actor);
+        ret.push({ id = 9, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑（灵体）疲劳 " + ::MSU.Text.colorNegative("" + M.MountFatSpectralCharge) + " 点（骑手另耗主手 1 技能 1.25 倍疲劳）" });
         ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "最远 " + range + " 格，途中可转向 60° 一次；可穿过友军及至多 2 名敌人，每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤并检定士气" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "无物理冲撞；距离与坐骑阶值并入主手攻击伤害（被迎刺命中则清零）" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻命中追加 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲冲魂（铁蹄冲阵上限提至 45）" });
@@ -2487,6 +2501,12 @@ MC.formatCost <- function( _res, _money, _items )
     foreach (i, p in parts)
         out += (i == 0 ? "" : " + ") + p;
     return out;
+};
+
+MC.carrionCostText <- function( _mountID )
+{
+    local cost = this.getBoneBindCost(_mountID, "carrion");
+    return cost == null ? "" : this.formatCost(cost.Reserve, cost.Money, [["pale_jade", cost.Jade]]);
 };
 
 MC.canAffordCost <- function( _res, _money, _items )
