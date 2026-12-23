@@ -1,5 +1,5 @@
 // Pale Sovereign Cavalry System (§4.9, §4.7, §4.5 unified undead daily embalming):
-// Lich King "Tomb King's Steed" (冢王归鞍), 64-prototype undead pet coffin mounting,
+// Lich King "Tomb King's Steed" (冢王归鞍), 72-prototype undead pet coffin mounting,
 // lossless ×0.60 durability scaling via M.rescale, twin-soul/transfer/loss single-UID conservation,
 // cross-origin §4.7 captured native mounts, and unified §4.5 daily undead embalming.
 local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
@@ -32,10 +32,10 @@ local C = {
         lich        = { horse = [2, 4], serpent = [2, 3] }
     },
 
-    // Exact 64 undead pet prototypes from necromancy_companions/necro_pets.nut (35 riders + 8 saddleable + 21 foot-only).
+    // Exact 72 undead pet prototypes from necromancy_companions/necro_pets.nut (43 riders + 9 saddleable + 20 foot-only).
     PrototypeRules = {
-        // --- 35 Rider Prototypes ---
-        // Regular humanoids (19)
+        // --- 43 Rider Prototypes ---
+        // Regular humanoids (24)
         zombie                           = { Role = "rider", Group = "regular",     Category = "undead" },
         zombie_yeoman                    = { Role = "rider", Group = "regular",     Category = "undead" },
         zombie_player                    = { Role = "rider", Group = "regular",     Category = "undead" },
@@ -55,11 +55,19 @@ local C = {
         rf_draugr_huskarl                = { Role = "rider", Group = "regular",     Category = "undead" },
         rf_draugr_hero                   = { Role = "rider", Group = "regular",     Category = "undead" },
         rf_draugr_shaman                 = { Role = "rider", Group = "regular",     Category = "undead" },
-        // Heavy elites (4)
+        rr_skeleton_ancient              = { Role = "rider", Group = "regular",     Category = "undead" },
+        rr_skeleton_warrior              = { Role = "rider", Group = "regular",     Category = "undead" },
+        rr_skeleton_archer               = { Role = "rider", Group = "regular",     Category = "undead" },
+        rr_skeleton_berserker            = { Role = "rider", Group = "regular",     Category = "undead" },
+        rr_skeleton_ash                  = { Role = "rider", Group = "regular",     Category = "undead" },
+        // Heavy elites (7)
         zombie_knight                    = { Role = "rider", Group = "heavy_elite", Category = "undead" },
         rf_zombie_hero                   = { Role = "rider", Group = "heavy_elite", Category = "undead" },
         rf_skeleton_centurion            = { Role = "rider", Group = "heavy_elite", Category = "undead" },
         rf_skeleton_legatus              = { Role = "rider", Group = "heavy_elite", Category = "undead" },
+        rr_skeleton_skullwarrior         = { Role = "rider", Group = "heavy_elite", Category = "undead" },
+        rr_skeleton_executioner          = { Role = "rider", Group = "heavy_elite", Category = "undead" },
+        rr_skeleton_chief                = { Role = "rider", Group = "heavy_elite", Category = "undead" },
         // Ancient priest (1)
         skeleton_priest                  = { Role = "rider", Group = "priest",      Category = "undead" },
         // Tomb mummy champion (1)
@@ -78,7 +86,7 @@ local C = {
         goblin_leader                    = { Role = "rider", Group = "goblin",      Category = "goblin" },
         goblin_shaman                    = { Role = "rider", Group = "goblin",      Category = "goblin" },
 
-        // --- 8 Saddleable Beast/Undead Prototypes (§4.8, cannot be mounted as riders) ---
+        // --- 9 Saddleable Beast/Undead Prototypes (§4.8, incl. serpent; cannot be mounted as riders) ---
         wolf                             = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵狼本身可上鞍作为坐骑（§4.8），不可再配骑" },
         direwolf                         = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵恐狼本身可上鞍作为坐骑（§4.8），不可再配骑" },
         direwolf_high                    = { Role = "mount", Group = "", Category = "beast",  Reason = "狂暴亡灵恐狼本身可上鞍作为坐骑（§4.8），不可再配骑" },
@@ -88,7 +96,7 @@ local C = {
         spider                           = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵蛛魔本身可上鞍作为坐骑（§4.8），不可再配骑" },
         rf_hollenhund                    = { Role = "mount", Group = "", Category = "undead", Reason = "受缚地狱犬本身可上鞍作为坐骑（§4.8），不可再配骑" },
 
-        // --- 21 Foot-Only / Disallowed Prototypes ---
+        // --- 20 Foot-Only / Disallowed Prototypes ---
         orc_young                        = { Role = "none",  Group = "", Category = "orc",    Reason = "兽人青年保留步战，不开放配骑" },
         orc_berserker                    = { Role = "none",  Group = "", Category = "orc",    Reason = "兽人狂战士保留步战，不开放配骑" },
         rf_zombie_orc_young              = { Role = "none",  Group = "", Category = "undead", Reason = "僵尸兽人青年保留步战，不开放配骑" },
@@ -286,7 +294,7 @@ local unpackData = function( _text )
 };
 
 // ───────────────────────── Coffin Identification & Storage ─────────────────────────
-// Recognizes ALL 64 necro_pets (undead, goblin, orc, beast) — never restricted to S.isCoffin (Category == "undead").
+// Recognizes ALL 72 necro_pets (undead, goblin, orc, beast) — never restricted to S.isCoffin (Category == "undead").
 C.isMountableCoffinItem <- function( _item )
 {
     return M.Pets.isUndeadPetItem(_item);

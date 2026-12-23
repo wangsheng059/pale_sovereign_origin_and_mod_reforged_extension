@@ -264,6 +264,7 @@
 	return true;
 }
 
+// Map all 72 undead pet short names to one of the 7 anatomical injury pools (covers vanilla, Reforged, Black Pyramid, and all 8 rr_skeleton_* skeletons via "skeleton").
 ::BGP.NecroPet.getAnatomyGroup <- function( _short )
 {
 	if (_short == null || typeof _short != "string")

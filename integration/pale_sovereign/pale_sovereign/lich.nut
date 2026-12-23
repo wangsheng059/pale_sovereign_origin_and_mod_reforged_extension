@@ -233,6 +233,7 @@ S.EliteRaisedKinds <- {
     skeleton_heavy = true, skeleton_heavy_polearm = true, rf_skeleton_heavy_elite = true,
     rf_skeleton_medium_elite = true, rf_skeleton_medium_elite_polearm = true,
     rf_skeleton_centurion = true, rf_skeleton_legatus = true,
+    rr_skeleton_chief = true, rr_skeleton_executioner = true, rr_skeleton_skullwarrior = true,
     rf_draugr_hero = true, rf_draugr_huskarl = true,
     vampire = true, rf_vampire_lord = true, greater_flesh_golem = true
 };

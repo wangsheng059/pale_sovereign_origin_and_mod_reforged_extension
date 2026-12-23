@@ -450,7 +450,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    // #48: All 64 undead pet prototypes (35 riders + 8 saddleable + 21 disallowed), non-undead goblin/orc compatibility
+    // #48: All 72 undead pet prototypes (43 riders + 9 saddleable + 20 disallowed), non-undead goblin/orc compatibility
     //      without expanding global isCoffin, normal mummy vs champion mummy origin preservation, W 30/31 boundary.
     local function test_48_all_64_pet_prototypes( _ws, _next )
     {
@@ -469,10 +469,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 else if (rule.Role == "mount") nMount += 1;
                 else if (rule.Role == "none") nNone += 1;
             }
-            c.eq(nTotal, 64, "exact 64 pet prototypes mapped");
-            c.eq(nRider, 35, "exact 35 rider prototypes");
+            c.eq(nTotal, 72, "exact 72 pet prototypes mapped");
+            c.eq(nRider, 43, "exact 43 rider prototypes");
             c.eq(nMount, 9, "exact 9 saddleable beast/undead prototypes (incl. serpent)");
             c.eq(nNone, 20, "exact 20 foot-only/disallowed prototypes");
+            c.eq(C.PrototypeRules.rr_skeleton_chief.Group, "heavy_elite", "rr_skeleton_chief uses heavy_elite table");
+            c.eq(C.PrototypeRules.rr_skeleton_executioner.Group, "heavy_elite", "rr_skeleton_executioner uses heavy_elite table");
+            c.eq(C.PrototypeRules.rr_skeleton_skullwarrior.Group, "heavy_elite", "rr_skeleton_skullwarrior uses heavy_elite table");
+            c.eq(C.PrototypeRules.rr_skeleton_ancient.Group, "regular", "rr_skeleton_ancient uses regular table");
+            c.eq(C.PrototypeRules.rr_skeleton_warrior.Group, "regular", "rr_skeleton_warrior uses regular table");
+            c.eq(C.PrototypeRules.rr_skeleton_archer.Group, "regular", "rr_skeleton_archer uses regular table");
+            c.eq(C.PrototypeRules.rr_skeleton_berserker.Group, "regular", "rr_skeleton_berserker uses regular table");
+            c.eq(C.PrototypeRules.rr_skeleton_ash.Group, "regular", "rr_skeleton_ash uses regular table");
             c.eq(C.PrototypeRules.serpent.Role, "mount", "serpent prototype is saddleable mount");
             c.ok("serpent" in C.FamilyRules.regular && "serpent" in C.FamilyRules.heavy_elite && "serpent" in C.FamilyRules.mummy && "serpent" in C.FamilyRules.lich, "serpent added to undead coffin family rules");
             if ("Pets" in M && M.Pets != null)
@@ -509,7 +517,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         Seed = "CAVTESTG4",
         OnWorldReady = function( _ws )
         {
-            T.logGroupStart("g4", "Coffins, Lich King Steed 5-Group Goods, 64 Prototypes, Pets Saddling & Daily Care");
+            T.logGroupStart("g4", "Coffins, Lich King Steed 5-Group Goods, 72 Prototypes, Pets Saddling & Daily Care");
             T.runSeq([
                 function(next) { test_25_pet_saddle_roundtrip(_ws, next); },
                 function(next) { test_31_daily_embalm_and_bone_repair(_ws, next); },

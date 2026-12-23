@@ -229,7 +229,8 @@ S.isChampionWeaponAI <- function( _actor )
         || cName == "bgp_pet_skeleton_heavy"
         || cName == "bgp_pet_skeleton_heavy_polearm"
         || cName == "bgp_pet_skeleton_medium_polearm"
-        || cName.find("bgp_pet_rf_skeleton_") == 0);
+        || cName.find("bgp_pet_rf_skeleton_") == 0
+        || cName.find("bgp_pet_rr_skeleton_") == 0);
 };
 
 // Complete melee weapon skill behaviors missing from vanilla skeleton_melee_agent (which only ships 12 behaviors).

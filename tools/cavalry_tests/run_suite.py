@@ -137,7 +137,7 @@ TEST_MATRIX: list[tuple[int, str, str, str]] = [
     (45, "g1a", "test_45_light_mount_weight_limit", "轻型载重甲重29/30/31边界、四入口一致、健壮不降甲重、异常正值按0、超限步行"),
     (46, "g5", "test_46_hyena_riders_and_excluded_enemies", "敌方鬣狗骑手(苦行僧/刀锋舞者/冠军50%狂暴/副手+1AP)、地精督军与亡灵法师始终步行、超重敌不掉马"),
     (47, "g4", "test_47_lich_five_treasure_groups", "冢王归鞍5组随葬品逐组核账(足量/少1/多组/收藏/满仓/取消/重开防复领)、银碗与银器绝不混扣"),
-    (48, "g4", "test_48_all_64_pet_prototypes", "64个宠物短名白名单全覆盖(35骑手+8上鞍+21禁配)、绿皮兼容不扩主宠、普通vs冠军木乃伊、甲重30/31"),
+    (48, "g4", "test_48_all_64_pet_prototypes", "72个宠物短名白名单全覆盖(43骑手+9上鞍+20禁配，含8种rr_skeleton_*)、绿皮兼容不扩主宠、普通vs冠军木乃伊、甲重30/31"),
     (49, "g1b", "test_49_spear_mastery_and_dual_wield", "矛精通与斩马隔离(剑杖先叉刺/先斩马均不享不耗免费矛击)、双持副手+1AP税且骑战不免"),
     (50, "g2", "test_50_ten_thousandth_perk_rolls", "骑术特技组万分制(750/10000、1250/10000)防退化为7%/12%、禁止同角色重复抽"),
     (51, "g2", "test_51_item_ownership_and_eimo_safety", "已绑定/收藏/待售/上鞍/待领/魂炉预付/镜像/带甲物品EIMO默认不待售与所有权唯一守恒"),

@@ -68,3 +68,12 @@
 // Wardogs & Northern Warhounds (dedicated undead sprites; appended at tail to preserve saved type indices)
 ::BGP.NecroPet.addDef("wardog", "亡灵战犬", "beast", ::Const.Attributes.MeleeSkill);
 ::BGP.NecroPet.addDef("warhound", "亡灵猎犬", "beast", ::Const.Attributes.MeleeSkill);
+// Reforged Rogues skeletons (appended strictly at tail after warhound [indices 87-94] to preserve saved type indices)
+::BGP.NecroPet.addDef("rr_skeleton_ancient", "受缚衰朽骷髅", "undead", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("rr_skeleton_warrior", "受缚骷髅战士", "undead", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("rr_skeleton_skullwarrior", "受缚骸骨骷髅战士", "undead", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("rr_skeleton_executioner", "受缚骷髅刽子手", "undead", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("rr_skeleton_chief", "受缚骷髅首领", "undead", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("rr_skeleton_archer", "受缚骷髅弓箭手", "undead", ::Const.Attributes.RangedSkill);
+::BGP.NecroPet.addDef("rr_skeleton_berserker", "受缚骷髅狂战士", "undead", ::Const.Attributes.MeleeSkill);
+::BGP.NecroPet.addDef("rr_skeleton_ash", "受缚灰烬骷髅", "undead", ::Const.Attributes.RangedSkill);

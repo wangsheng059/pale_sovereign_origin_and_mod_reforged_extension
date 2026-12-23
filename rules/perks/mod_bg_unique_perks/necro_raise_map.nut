@@ -111,3 +111,13 @@
 ::BGP.Necro.addRaise("scripts/companions/types/companions_spider", "bgp_undead_spider", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_unhold", "bgp_undead_unhold", "beast");
 ::BGP.Necro.addRaise("scripts/companions/types/companions_rf_hollenhund", "bgp_undead_rf_hollenhund", "undead");
+
+// Reforged Rogues (Black Pyramid) skeletons (also auto-enables their 10 mounted subclasses via mounts_enemies.nut syncPrototypeMaps)
+::BGP.Necro.addRaise("enemies/rr_skeleton_ancient", "bgp_undead_rr_skeleton_ancient", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_warrior", "bgp_undead_rr_skeleton_warrior", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_skullwarrior", "bgp_undead_rr_skeleton_skullwarrior", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_executioner", "bgp_undead_rr_skeleton_executioner", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_chief", "bgp_undead_rr_skeleton_chief", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_archer", "bgp_undead_rr_skeleton_archer", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_berserker", "bgp_undead_rr_skeleton_berserker", "undead");
+::BGP.Necro.addRaise("enemies/rr_skeleton_ash", "bgp_undead_rr_skeleton_ash", "undead");
