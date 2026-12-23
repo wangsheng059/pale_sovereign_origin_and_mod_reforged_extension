@@ -79,7 +79,107 @@ S.neighbours <- function( _actor )
     return ret;
 };
 
-// ---------------- 后勤门面 ----------------
+// ---------------- 后勤门面与生前旧艺继承 ----------------
+S.LivingCraftDefs <- [
+    {
+        Key = "graverobber", Name = "盗墓贼 / 掘墓人", Cap = 2,
+        Backgrounds = ["background.graverobber", "background.gravedigger"],
+        EffectFn = @(n) "战后防腐尸骸采集 +" + n + " 点（上限 +2）"
+    },
+    {
+        Key = "anatomist", Name = "解剖师 / 炼金术士", Cap = 1,
+        Backgrounds = ["background.anatomist", "background.alchemist"],
+        EffectFn = @(n) "工坊肢体替换/拼装 −1 尸骸；熬制骨髓膏每次 +1 份；天灾每场首次尸弹免费"
+    },
+    {
+        Key = "smith", Name = "铁匠 / 学徒", Cap = 1,
+        Backgrounds = ["background.apprentice", "background.blacksmith", "background.rf_blacksmith"],
+        EffectFn = @(n) "古堡缚魂锻台铸链冷却 −2 天（10 天 → 8 天）"
+    },
+    {
+        Key = "cultist", Name = "邪教徒", Cap = 3,
+        Backgrounds = ["background.cultist", "background.converted_cultist"],
+        EffectFn = @(n) "导师开局决心 +" + (2 * n) + "（每名 +2，上限 +6）"
+    },
+    {
+        Key = "butcher", Name = "屠夫", Cap = 1,
+        Backgrounds = ["background.butcher"],
+        EffectFn = @(n) "尸骸工坊宰杀俘虏（1→2）与古堡献祭坑（2→3）防腐尸骸额外 +1"
+    },
+    {
+        Key = "tailor", Name = "裁缝", Cap = 1,
+        Backgrounds = ["background.tailor"],
+        EffectFn = @(n) "常驻亡灵每日自动修补 30% 概率免扣尸骸；战地急修消费 −1（最低 1）"
+    },
+    {
+        Key = "historian", Name = "历史学家", Cap = 1,
+        Backgrounds = ["background.historian"],
+        EffectFn = @(n) "古代遗址「遗址古藏」额外 +1 枚古代金币且魂玉掉率 +5%；古堡魂炉耗时 5 天 → 4 天"
+    },
+    {
+        Key = "miner", Name = "矿工", Cap = 1,
+        Backgrounds = ["background.miner"],
+        EffectFn = @(n) "古堡盐窖产矿盐周期缩短为 4 天（原 5 天）"
+    },
+    {
+        Key = "mason", Name = "石匠", Cap = 1,
+        Backgrounds = ["background.mason"],
+        EffectFn = @(n) "修建/升级古堡设施费用 −15%；古堡地窖产魂玉周期缩短为 9 天（原 10 天）"
+    },
+    {
+        Key = "peddler", Name = "行商", Cap = 1,
+        Backgrounds = ["background.peddler"],
+        EffectFn = @(n) "城镇买价 −5%、卖价 +5%，且削弱圣教军恶名与低关系造成的买价溢价"
+    },
+    {
+        Key = "noble", Name = "贵族 / 侍从", Cap = 1,
+        Backgrounds = ["background.disowned_noble", "background.adventurous_noble", "background.squire", "background.bastard", "background.regent_in_absentia"],
+        EffectFn = @(n) "统治模式繁荣度改为隔周 −1；贵族合同报酬 +10% 且议价更宽容"
+    },
+    {
+        Key = "executioner", Name = "刽子手", Cap = 1,
+        Backgrounds = ["background.executioner", "background.executioner_southern"],
+        EffectFn = @(n) "俘虏双击转化为常驻行尸时起始等级 +1"
+    },
+    {
+        Key = "manhunter", Name = "捕奴人", Cap = 1,
+        Backgrounds = ["background.manhunter"],
+        EffectFn = @(n) "战中俘虏捕获几率 +5%；免除仓库俘虏暴动与破枷逃跑负面事件"
+    },
+    {
+        Key = "groom", Name = "马夫 / 商队护卫 / 游牧民", Cap = 1,
+        Backgrounds = ["background.caravan_hand", "background.nomad", "background.nomad_ranged", "background.messenger"],
+        EffectFn = @(n) "亡灵坐骑与骨修鞍甲每日修补 30% 概率免扣尸骸；常规坐骑鞍甲修理速度 +25%"
+    }
+];
+
+S.LivingCraftByKey <- {};
+foreach (cd in S.LivingCraftDefs)
+    S.LivingCraftByKey[cd.Key] <- cd;
+
+S.normalizeBgID <- function( _raw )
+{
+    if (typeof _raw != "string" || _raw == "")
+        return "";
+    if (_raw.find("background.") == 0)
+        return _raw;
+    local s = _raw;
+    if (s.len() > 11 && s.slice(s.len() - 11) == "_background")
+        s = s.slice(0, s.len() - 11);
+    return "background." + s;
+};
+
+S.craftKeyForBgID <- function( _bgId )
+{
+    local norm = this.normalizeBgID(_bgId);
+    if (norm == "")
+        return null;
+    foreach (cd in this.LivingCraftDefs)
+        if (cd.Backgrounds.find(norm) != null)
+            return cd.Key;
+    return null;
+};
+
 S.countBackgrounds <- function( _ids )
 {
     local n = 0;
@@ -89,33 +189,251 @@ S.countBackgrounds <- function( _ids )
     return n;
 };
 
-// 盗墓贼 / 掘墓人（含生前是盗墓贼的转化亡灵）：每名战后采集 +1 点，最多 +2
-S.graverobberHarvestBonus = function()
+// Count active holders for a LivingCraft key, including permanent undead who inherited their craft via PaleFormerCraft / PaleFormerLiving.
+S.countCraft <- function( _key )
 {
-    local n = this.countBackgrounds(["background.graverobber", "background.gravedigger"]);
+    if (!(_key in this.LivingCraftByKey))
+        return 0;
+    local def = this.LivingCraftByKey[_key];
+    local n = this.countBackgrounds(def.Backgrounds);
     foreach (bro in this.undead())
-        if (bro.getFlags().has("PaleFormerGraverobber"))
+    {
+        if (bro == null || ::MSU.isNull(bro) || !bro.isAlive())
+            continue;
+        local flags = bro.getFlags();
+        local matched = false;
+        if (flags.has("PaleFormerCraft") && flags.get("PaleFormerCraft") == _key)
+            matched = true;
+        else if (_key == "graverobber" && flags.has("PaleFormerGraverobber"))
+            matched = true;
+        else if (flags.has("PaleFormerLiving"))
+        {
+            local prevId = this.normalizeBgID(flags.get("PaleFormerLiving"));
+            if (def.Backgrounds.find(prevId) != null)
+                matched = true;
+        }
+        if (matched)
             ++n;
-    return ::Math.min(2, n);
+    }
+    return ::Math.min(def.Cap, n);
 };
 
-// 解剖师 / 炼金术士：肢体替换与优质拼装 −1 点（最低 2 点）
+S.hasCraft <- function( _key )
+{
+    return this.countCraft(_key) > 0;
+};
+
+// Structured breakdown of all living & inherited craft synergies for the Camp Codex UI.
+S.livingCraftSummary <- function()
+{
+    local out = [];
+    foreach (cd in this.LivingCraftDefs)
+    {
+        local livingHolders = [];
+        local inheritedHolders = [];
+        foreach (bro in this.humans())
+        {
+            if (this.isLivingBro(bro) && cd.Backgrounds.find(this.backgroundID(bro)) != null)
+                livingHolders.push(bro.getName());
+        }
+        foreach (bro in this.undead())
+        {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive())
+                continue;
+            local flags = bro.getFlags();
+            local matched = (flags.has("PaleFormerCraft") && flags.get("PaleFormerCraft") == cd.Key)
+                || (cd.Key == "graverobber" && flags.has("PaleFormerGraverobber"))
+                || (flags.has("PaleFormerLiving") && cd.Backgrounds.find(this.normalizeBgID(flags.get("PaleFormerLiving"))) != null);
+            if (matched)
+                inheritedHolders.push(bro.getName() + "（旧艺）");
+        }
+        local rawCount = livingHolders.len() + inheritedHolders.len();
+        local activeCount = ::Math.min(cd.Cap, rawCount);
+        local names = [];
+        foreach (nm in livingHolders) names.push(nm);
+        foreach (nm in inheritedHolders) names.push(nm);
+        out.push({
+            key = cd.Key,
+            name = cd.Name,
+            cap = cd.Cap,
+            count = activeCount,
+            rawCount = rawCount,
+            active = activeCount > 0,
+            inheritedCount = inheritedHolders.len(),
+            holders = names,
+            effect = cd.EffectFn(activeCount > 0 ? activeCount : 1)
+        });
+    }
+    return out;
+};
+
+// 盗墓贼 / 掘墓人（含生前旧艺转化亡灵）：每名战后采集 +1 点，最多 +2
+S.graverobberHarvestBonus = function()
+{
+    return this.countCraft("graverobber");
+};
+
+// 解剖师 / 炼金术士：肢体替换与优质拼装 −1 点（最低 2 点）；熬制骨髓膏 +1 份；天灾首次尸弹免耗
 S.anatomistDiscount = function()
 {
-    return this.countBackgrounds(["background.anatomist", "background.alchemist"]) > 0 ? 1 : 0;
+    return this.hasCraft("anatomist") ? 1 : 0;
+};
+S.anatomistPasteBonus <- function()
+{
+    return this.hasCraft("anatomist") ? 1 : 0;
+};
+S.hasFreeAnatomistCorpseShot <- function()
+{
+    return this.isActive() && this.oath() == this.Oath.Scourge && this.Battle != null
+        && this.hasCraft("anatomist") && !("AnatomistFreeShotUsed" in this.Battle && this.Battle.AnatomistFreeShotUsed);
 };
 
 // 铁匠 / 学徒：打造锁链的冷却 −2 天
 S.smithCooldownHours <- function()
 {
-    return 240 - (this.countBackgrounds(["background.apprentice", "background.blacksmith", "background.rf_blacksmith"]) > 0 ? 48 : 0);
+    return 240 - (this.hasCraft("smith") ? 48 : 0);
 };
 
 // 邪教徒：每名使导师开局决心 +2，最多 +6
 S.cultistResolve <- function()
 {
-    return 2 * ::Math.min(3, this.countBackgrounds(["background.cultist", "background.converted_cultist"]));
+    return 2 * this.countCraft("cultist");
 };
+
+// 屠夫：尸骸工坊宰杀俘虏与古堡献祭坑额外 +1 点防腐尸骸
+S.butcherSlaughterBonus <- function()
+{
+    return this.hasCraft("butcher") ? 1 : 0;
+};
+
+// 裁缝：每日自动修补常驻亡灵 30% 免扣尸骸；战地急修消耗 −1（最低 1）
+S.tailorFreeRepairChance <- function()
+{
+    return this.hasCraft("tailor") ? 30 : 0;
+};
+S.tailorMendDiscount <- function()
+{
+    return this.hasCraft("tailor") ? 1 : 0;
+};
+
+// 历史学家：古代遗址「遗址古藏」+1 古代金币且魂玉掉率 +5%；古堡魂炉 5 天 → 4 天
+S.historianRuinJadeBonus <- function()
+{
+    return this.hasCraft("historian") ? 5 : 0;
+};
+S.historianForgeHoursDiscount <- function()
+{
+    return this.hasCraft("historian") ? 24 : 0;
+};
+
+// 矿工：古堡盐窖矿盐周期 5 天 → 4 天
+S.saltCellarPeriodDays <- function()
+{
+    local baseDays = ("SaltCellarPeriodDays" in this) ? this.SaltCellarPeriodDays : 5;
+    return ::Math.max(1, baseDays - (this.hasCraft("miner") ? 1 : 0));
+};
+
+// 石匠：修建/升级古堡设施费用 −15%；古堡地窖产魂玉周期 10 天 → 9 天
+S.masonBuildCostMult <- function()
+{
+    return this.hasCraft("mason") ? 0.85 : 1.0;
+};
+S.castleJadePeriodDays <- function()
+{
+    return this.hasCraft("mason") ? 9 : 10;
+};
+
+// 行商：城镇交易买价 −5%、卖价 +5%，且削弱高溢价/低关系造成的买价惩罚
+S.hasPeddlerTradeBonus <- function()
+{
+    return this.isActive() && this.hasCraft("peddler");
+};
+
+// 贵族 / 侍从：统治模式繁荣度衰减减半；贵族合同报酬 +10% 且谈判更宽容
+S.hasNobleDiplomacy <- function()
+{
+    return this.isActive() && this.hasCraft("noble");
+};
+
+// 刽子手：俘虏双击转常驻行尸起始等级 +1
+S.executionerCaptiveLevelBonus <- function()
+{
+    return this.hasCraft("executioner") ? 1 : 0;
+};
+
+// 捕奴人：捕获几率 +5%，免除仓库俘虏暴动/逃跑负面事件
+S.manhunterCaptureBonus <- function()
+{
+    return this.hasCraft("manhunter") ? 5 : 0;
+};
+
+// 马夫 / 商队护卫 / 游牧民：亡灵坐骑每日修补 30% 免扣尸骸；常规鞍甲修理速度 +25%
+S.groomFreeMountRepairChance <- function()
+{
+    return this.hasCraft("groom") ? 30 : 0;
+};
+S.groomArmorRepairMult <- function()
+{
+    return this.hasCraft("groom") ? 1.25 : 1.0;
+};
+
+// Peddler settlement trade price bonus & Crusader-infamy/low-relation surcharge mitigation.
+S.Mod.hook("scripts/entity/world/settlement", function(q)
+{
+    q.getBuyPriceMult = @(__original) function()
+    {
+        local mult = __original();
+        if (S.hasPeddlerTradeBonus())
+        {
+            if (mult > 1.0)
+                mult = 1.0 + (mult - 1.0) * 0.75;
+            mult *= 0.95;
+        }
+        return mult;
+    };
+
+    q.getSellPriceMult = @(__original) function()
+    {
+        local mult = __original();
+        if (S.hasPeddlerTradeBonus())
+            mult *= 1.05;
+        return mult;
+    };
+});
+
+// Noble contract payment +10% & softer negotiation annoyance for Noble House contracts.
+S.Mod.hook("scripts/contracts/contract", function(q)
+{
+    q.getPaymentMult = @(__original) function()
+    {
+        local mult = __original();
+        if (S.hasNobleDiplomacy())
+        {
+            local isNoble = false;
+            try
+            {
+                local fac = ::World.FactionManager.getFaction(this.getFaction());
+                if (fac != null && fac.getType() == ::Const.FactionType.NobleHouse)
+                    isNoble = true;
+            }
+            catch (e) {}
+            if (isNoble)
+                mult *= 1.10;
+        }
+        return mult;
+    };
+});
+
+// Noble diplomacy reduces negotiation annoyance while active (compatible with Blood Steward Lv 6).
+S.Mod.hook("scripts/states/world/asset_manager", function(q)
+{
+    q.resetToDefaults = @(__original) function()
+    {
+        __original();
+        if (S.hasNobleDiplomacy())
+            this.m.NegotiationAnnoyanceMult *= 0.80;
+    };
+});
 
 // ---------------- 战斗：心理与战术协同 ----------------
 S.Mod.hook("scripts/skills/skill_container", function(q)
@@ -282,6 +600,9 @@ S.convertToUndead <- function( _rec, _tier2 )
     if (_rec.Background == "graverobber_background" || _rec.Background == "gravedigger_background")
         bro.getFlags().set("PaleFormerGraverobber", true);
     bro.getFlags().set("PaleFormerLiving", _rec.Background);
+    local craftKey = this.craftKeyForBgID(_rec.Background);
+    if (craftKey != null)
+        bro.getFlags().set("PaleFormerCraft", craftKey);
     this.rebuildUndeadDescription(bro.getBackground());
     this.applyUndeadLook(bro);
     skills.update();

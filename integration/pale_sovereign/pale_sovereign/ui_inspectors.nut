@@ -178,7 +178,8 @@ S.uiReadForgeSlotsReadOnly <- function( _town, _nowHours )
         local extra = flags.get(this.forgeSlotFlag(s, "Extra"));
         if (typeof tName != "string") tName = "";
         if (typeof extra != "string") extra = "";
-        local totalH = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : defaultHours;
+        local rawHours = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : defaultHours;
+        local totalH = ("forgeHours" in this) ? this.forgeHours(rawHours) : rawHours;
         local leftH = ::Math.max(0, endHour - _nowHours);
         local pct = totalH > 0 ? ::Math.max(0, ::Math.min(100, ::Math.round((totalH - leftH) * 100.0 / totalH))) : 100;
         list.push({
@@ -206,7 +207,8 @@ S.uiReadForgeSlotsReadOnly <- function( _town, _nowHours )
             local endHour = flags.getAsInt("PaleForgeEnd");
             local extra = flags.get("PaleForgeExtra");
             if (typeof extra != "string") extra = "";
-            local totalH = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : defaultHours;
+            local rawHours = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : defaultHours;
+        local totalH = ("forgeHours" in this) ? this.forgeHours(rawHours) : rawHours;
             local leftH = ::Math.max(0, endHour - _nowHours);
             local pct = totalH > 0 ? ::Math.max(0, ::Math.min(100, ::Math.round((totalH - leftH) * 100.0 / totalH))) : 100;
             list.push({
@@ -696,29 +698,31 @@ S.buildDashboardData <- function()
                 if (typeof notice != "string") notice = "";
 
                 local timers = [];
-                // 10d Soul Jade cellar
+                // Periodic Soul Jade cellar (10d default, 9d with Mason)
+                local jadePeriod = ("castleJadePeriodDays" in this) ? this.castleJadePeriodDays() : 10;
                 local jadeDay = flags.getAsInt("PaleJadeDay");
                 if (jadeDay > 0)
                 {
                     local remJ = ::Math.max(0, jadeDay - today);
                     timers.push({
-                        label = "地窖古代魂玉（每 10 天）",
+                        label = "地窖古代魂玉（每 " + jadePeriod + " 天）",
                         value = remJ <= 0 ? "今日产出" : ("剩余 " + remJ + " 天（第 " + jadeDay + " 天）"),
                         tone = remJ <= 1 ? "green" : "cyan"
                     });
                 }
                 else
                 {
-                    timers.push({ label = "地窖古代魂玉（每 10 天）", value = "待首日结算初始化", tone = "muted" });
+                    timers.push({ label = "地窖古代魂玉（每 " + jadePeriod + " 天）", value = "待首日结算初始化", tone = "muted" });
                 }
 
-                // 5d Salt cellar
+                // Periodic Salt cellar (5d default, 4d with Miner)
                 if (hasSalt)
                 {
+                    local saltPeriod = ("saltCellarPeriodDays" in this) ? this.saltCellarPeriodDays() : 5;
                     local saltDay = flags.getAsInt("PaleSaltDay");
-                    local remS = saltDay > 0 ? ::Math.max(0, saltDay - today) : 5;
+                    local remS = saltDay > 0 ? ::Math.max(0, saltDay - today) : saltPeriod;
                     timers.push({
-                        label = "盐窖矿盐产出（每 5 天）",
+                        label = "盐窖矿盐产出（每 " + saltPeriod + " 天）",
                         value = saltDay <= 0 ? "待首日结算初始化" : (remS <= 0 ? "今日产出" : ("剩余 " + remS + " 天（第 " + saltDay + " 天）")),
                         tone = remS <= 1 ? "green" : "cyan"
                     });
@@ -1114,7 +1118,8 @@ S.buildDashboardData <- function()
             list = leadersList
         },
         championSummary = champSummary,
-        followers = followersOut
+        followers = followersOut,
+        livingCrafts = ("livingCraftSummary" in this) ? this.livingCraftSummary() : []
     };
 };
 
@@ -1125,7 +1130,9 @@ S.buildDashboardData <- function()
 S.buildSoulboundArchiveData <- function()
 {
     local oathVal = this.oath();
-    local fatiguePer = ("SoulboundFatigueCost" in this) ? this.SoulboundFatigueCost : 10;
+    local fatiguePer = ("soulboundFatigueCostPerUnit" in this)
+        ? this.soulboundFatigueCostPerUnit()
+        : (("SoulboundFatigueCost" in this) ? this.SoulboundFatigueCost : 10);
     local deployedCount = ("countDeployedSoulbound" in this) ? this.countDeployedSoulbound() : 0;
 
     local classRosterCounts = {};
@@ -1452,6 +1459,7 @@ S.buildSoulboundArchiveData <- function()
     return {
         oath = oathVal,
         isScourge = (oathVal == this.Oath.Scourge),
+        ascended = this.isAscended(),
         totalCount = unitsOut.len(),
         deployedCount = deployedCount,
         reserveCount = ::Math.max(0, unitsOut.len() - deployedCount),

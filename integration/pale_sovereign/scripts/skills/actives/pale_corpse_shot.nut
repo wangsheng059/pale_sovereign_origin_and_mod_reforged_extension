@@ -31,14 +31,20 @@ this.pale_corpse_shot <- ::inherit("scripts/skills/skill", {
     function getTooltip()
     {
         local ret = this.getDefaultTooltip();
-        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "消耗 1 点防腐尸骸（剩余 " + ::PaleSovereign.get("Reserve") + " 点）。命中时尸体落在受击者脚下，未命中则落在目标格；用「复活死者」唤起该尸骸时保持满生命。" });
+        local s = ::PaleSovereign;
+        local freeNow = ("hasFreeAnatomistCorpseShot" in s) && s.hasFreeAnatomistCorpseShot();
+        local costNote = freeNow
+            ? "解剖师专长生效：本场首次投掷免消耗防腐尸骸（库存 " + s.get("Reserve") + " 点）。"
+            : "消耗 1 点防腐尸骸（剩余 " + s.get("Reserve") + " 点）。";
+        ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = costNote + "命中时尸体落在受击者脚下，未命中则落在目标格；用「复活死者」唤起该尸骸时保持满生命。" });
         return ret;
     }
 
     function isHidden()
     {
         local s = ::PaleSovereign;
-        return !s.isActive() || s.oath() != s.Oath.Scourge || s.get("Reserve") <= 0;
+        local freeNow = ("hasFreeAnatomistCorpseShot" in s) && s.hasFreeAnatomistCorpseShot();
+        return !s.isActive() || s.oath() != s.Oath.Scourge || (!freeNow && s.get("Reserve") <= 0);
     }
 
     function isUsable()
@@ -69,8 +75,18 @@ this.pale_corpse_shot <- ::inherit("scripts/skills/skill", {
     function onUse( _user, _tile )
     {
         local s = ::PaleSovereign;
-        if (this.isHidden() || !this.onVerifyTarget(_user.getTile(), _tile) || !s.changeReserve(-1))
+        if (this.isHidden() || !this.onVerifyTarget(_user.getTile(), _tile))
             return false;
+        local freeNow = ("hasFreeAnatomistCorpseShot" in s) && s.hasFreeAnatomistCorpseShot();
+        if (freeNow)
+        {
+            s.Battle.AnatomistFreeShotUsed <- true;
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 投出解剖师预先备好的尸弹（本场首次免消耗防腐尸骸）");
+        }
+        else if (!s.changeReserve(-1))
+        {
+            return false;
+        }
         s.set("CorpseTossCount", s.get("CorpseTossCount") + 1);
         this.m.DivertedHit = false;
         if (!this.attackEntity(_user, _tile.getEntity()) && !this.m.DivertedHit)

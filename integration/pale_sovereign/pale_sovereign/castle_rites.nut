@@ -24,7 +24,7 @@ S.castlePanel = function( _screen )
     }
     local flags = town.getFlags();
     local today = ::World.getTime().Days;
-    local period = ("SaltCellarPeriodDays" in this) ? this.SaltCellarPeriodDays : 5;
+    local period = ("saltCellarPeriodDays" in this) ? this.saltCellarPeriodDays() : (("SaltCellarPeriodDays" in this) ? this.SaltCellarPeriodDays : 5);
     if (flags.getAsInt("PaleSaltDay") == 0)
         flags.set("PaleSaltDay", today + period);
     local saltDay = flags.getAsInt("PaleSaltDay");

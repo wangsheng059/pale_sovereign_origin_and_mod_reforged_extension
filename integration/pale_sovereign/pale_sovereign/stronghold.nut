@@ -291,12 +291,35 @@ S.Mod.hook("scripts/entity/world/settlements/stronghold_player_base", function(q
     };
 });
 
+// Mason living craft: -15% Stronghold building & attached-location build/upgrade price.
+S.withMasonPriceMult <- function( _fn )
+{
+    local mult = (this.isActive() && ("masonBuildCostMult" in this)) ? this.masonBuildCostMult() : 1.0;
+    if (mult == 1.0 || !("Stronghold" in ::getroottable()) || !("GeneralSettings" in ::Stronghold))
+        return _fn();
+    local prev = ::Stronghold.GeneralSettings.PriceMult;
+    ::Stronghold.GeneralSettings.PriceMult = prev * mult;
+    local ret = null;
+    try
+    {
+        ret = _fn();
+    }
+    catch (e)
+    {
+        ::Stronghold.GeneralSettings.PriceMult = prev;
+        throw e;
+    }
+    ::Stronghold.GeneralSettings.PriceMult = prev;
+    return ret;
+};
+
 S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_buildings_module", function(q)
 {
     q.getUIData = @(__original) function( _result )
     {
         S.registerCastleBuildings();
-        local result = __original(_result);
+        local self = this;
+        local result = S.withMasonPriceMult(@() __original.call(self, _result));
         foreach (key, building in ::Stronghold.Buildings)
         {
             if ((key in S.CastleBuildings && !S.castleBuildingAllowed(key))
@@ -311,16 +334,18 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_buildings_mo
         if (_key == null)
             return;
         S.registerCastleBuildings();
+        local mult = (S.isActive() && ("masonBuildCostMult" in S)) ? S.masonBuildCostMult() : 1.0;
         if (_key in S.CastleBuildings)
         {
             if (!S.castleBuildingAllowed(_key) || this.getTown().getActiveBuildings().len() >= this.getTown().getMaxBuildings()
                 || S.castleHas(this.getTown(), _key)
-                || ::World.Assets.getMoney() < ::Stronghold.Buildings[_key].Price * ::Stronghold.GeneralSettings.PriceMult)
+                || ::World.Assets.getMoney() < ::Stronghold.Buildings[_key].Price * ::Stronghold.GeneralSettings.PriceMult * mult)
                 return;
         }
         else if (S.isActive() && (S.CastleForbiddenKeys.find(_key) != null || S.CastleForbidden.find(::Stronghold.Buildings[_key].ID) != null))
             return;
-        return __original(_key);
+        local self = this;
+        return S.withMasonPriceMult(@() __original.call(self, _key));
     };
 
     q.removeBuilding = @(__original) function( _key )
@@ -338,7 +363,8 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_locations_mo
 {
     q.getUIData = @(__original) function( _result )
     {
-        local data = __original(_result);
+        local self = this;
+        local data = S.withMasonPriceMult(@() __original.call(self, _result));
         if (S.isActive() && "Stone_Watchtower" in data)
         {
             data.Stone_Watchtower.Name = "骨塔";
@@ -352,6 +378,12 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_locations_mo
         return data;
     };
 
+    q.addLocation = @(__original) function( _data )
+    {
+        local self = this;
+        return S.withMasonPriceMult(@() __original.call(self, _data));
+    };
+
     q.upgradeLocation = @(__original) function( _data )
     {
         if (_data == null || !(_data in ::Stronghold.Locations))
@@ -360,8 +392,9 @@ S.Mod.hook("scripts/ui/screens/stronghold/modules/stronghold_screen_locations_mo
         local location = this.getTown().getLocation(locationDef.ID);
         if (location == null)
             return;
+        local mult = (S.isActive() && ("masonBuildCostMult" in S)) ? S.masonBuildCostMult() : 1.0;
         location.upgrade();
-        ::Stronghold.addRoundedMoney(-locationDef.UpgradePrice * ::Stronghold.GeneralSettings.PriceMult);
+        ::Stronghold.addRoundedMoney(-locationDef.UpgradePrice * ::Stronghold.GeneralSettings.PriceMult * mult);
         this.updateData(["TownAssets", "Assets", "LocationsModule"]);
     };
 });

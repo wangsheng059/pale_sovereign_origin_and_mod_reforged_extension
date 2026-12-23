@@ -487,7 +487,8 @@ if ("CastleJobs" in S)
                 local targetItem = it;
                 local spec = this.desecrateCostSpec(targetItem);
                 local tag = spec.IsLegendary ? "传奇" : "具名";
-                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（5 天）";
+                local daysTxt = ::Math.round((("forgeHours" in this) ? this.forgeHours(120) : 120) / 24.0) + " 天";
+                local costStr = spec.Jade + " 魂玉 + " + spec.Gold + " 金锭 + " + spec.Reserve + " 尸骸 + " + spec.Money + " 克朗（" + daysTxt + "）";
                 if (this.canAffordDesecrateItem(targetItem))
                 {
                     this.option(_screen, "亵渎【" + targetItem.getName() + "】（" + tag + " · " + costStr + "）",

@@ -1044,6 +1044,65 @@
                     "</div>" +
                 "</div>"
             );
+
+            var lcList = jQuery.isArray(_data.livingCrafts) ? _data.livingCrafts : [];
+            if (lcList.length > 0) {
+                var lcActive = [];
+                var lcInactive = [];
+                for (var lci = 0; lci < lcList.length; ++lci) {
+                    if (lcList[lci].active) {
+                        lcActive.push(lcList[lci]);
+                    } else {
+                        lcInactive.push(lcList[lci]);
+                    }
+                }
+                html.push(
+                    '<div class="pale-hub-sec">队内活人专长联动（已激活 ' + lcActive.length + " / " + lcList.length + '）' +
+                    '<span class="pale-hub-sec-note">招募特定活人背景即可激活，转为常驻亡灵后仍保留「生前旧艺」</span></div>'
+                );
+                if (lcActive.length === 0) {
+                    html.push(
+                        '<div class="pale-hub-card-full">' +
+                            '<div class="pale-card-text is-muted">当前战团暂无生效的活人后勤专长。招募盗墓贼、解剖师、铁匠、邪教徒、屠夫、裁缝、历史学家、矿工、石匠、行商、贵族、刽子手、捕奴人或马夫等背景即可激活对应联动效果。</div>' +
+                        "</div>"
+                    );
+                } else {
+                    var lcActiveCards = [];
+                    for (var lai = 0; lai < lcActive.length; ++lai) {
+                        var ac = lcActive[lai];
+                        var hList = jQuery.isArray(ac.holders) ? ac.holders : [];
+                        var hText = hList.length > 0 ? hList.join("、") : "队内生效";
+                        lcActiveCards.push(
+                            '<div class="pale-hub-card-2 is-owned-main' + (lai % 2 === 1 ? " is-even" : "") + '">' +
+                                '<div class="pale-card-title is-sm">' + esc(ac.name) + "</div>" +
+                                '<div class="pale-card-pills">' +
+                                    pill("生效 " + (ac.count || 1) + " / " + (ac.cap || 1), "is-green") +
+                                    (ac.inheritedCount > 0 ? pill("含生前旧艺", "is-violet") : "") +
+                                "</div>" +
+                                '<div class="pale-card-text is-cyan">成员：' + esc(hText) + "</div>" +
+                                '<div class="pale-card-text" style="margin-top:0.2rem;">' + escClean(ac.effect) + "</div>" +
+                            "</div>"
+                        );
+                    }
+                    html.push('<div class="pale-hub-grid-2">' + lcActiveCards.join("") + "</div>");
+                }
+
+                if (lcInactive.length > 0) {
+                    var lcMissCards = [];
+                    for (var lmi = 0; lmi < lcInactive.length; ++lmi) {
+                        var mc = lcInactive[lmi];
+                        lcMissCards.push(
+                            '<div class="pale-hub-card-2 is-missing' + (lmi % 2 === 1 ? " is-even" : "") + '">' +
+                                '<div class="pale-card-title is-sm">' + esc(mc.name) + "</div>" +
+                                '<div class="pale-card-pills">' + pill("未激活 · 上限 " + (mc.cap || 1), "") + "</div>" +
+                                '<div class="pale-card-text is-muted">' + escClean(mc.effect) + "</div>" +
+                            "</div>"
+                        );
+                    }
+                    html.push('<div class="pale-hub-sec">未激活专长图鉴（' + lcInactive.length + ' 项）</div>');
+                    html.push('<div class="pale-hub-grid-2">' + lcMissCards.join("") + "</div>");
+                }
+            }
         } else if (sub === "rites") {
             var rSum = jQuery.isArray(rites.summary) ? rites.summary : [];
             var rCards = [];
@@ -1277,7 +1336,9 @@
         var classes = jQuery.isArray(_data.classes) ? _data.classes : [];
         var sub = _ui.subState.soulbound || "roster";
 
-        var kpiTxt = "上阵" + (_data.deployedCount || 0) + "名(疲−" + (_data.totalFatigueDrain || 0) + ") · 待编" + (_data.pendingCount || 0) + " · 玉" + (_data.jadeCount || 0) + " · 镣铐" + (_data.shackleInStash || 0);
+        var perFatTop = (typeof _data.fatigueCostPerUnit === "number") ? _data.fatigueCostPerUnit : 10;
+        var drainTopTxt = perFatTop <= 0 ? "飞升免疲" : ("疲−" + (_data.totalFatigueDrain || 0));
+        var kpiTxt = "上阵" + (_data.deployedCount || 0) + "名(" + drainTopTxt + ") · 待编" + (_data.pendingCount || 0) + " · 玉" + (_data.jadeCount || 0) + " · 镣铐" + (_data.shackleInStash || 0);
 
         this.setHubSubtabs(_ui, "soulbound", [
             { key: "roster", label: "战团锁魂者 (" + units.length + ")" },
@@ -1418,6 +1479,12 @@
             extraPerksHtml = '<div class="pale-inspect-sec-title">其他已学特技 <span class="pale-inspect-sec-sub">（悬停查看效果）</span></div><div class="pale-inspect-quirk-wrap">' + ep.join("") + "</div>";
         }
 
+        var perFatUnit = (typeof _data.fatigueCostPerUnit === "number") ? _data.fatigueCostPerUnit : 10;
+        var deployPillTxt = u.deployed
+            ? (perFatUnit <= 0 ? "出战编队（飞升免疲劳）" : ("出战编队（导师疲劳 −" + perFatUnit + "）"))
+            : "后备席（0 消耗）";
+        var deployPillTone = u.deployed ? (perFatUnit <= 0 ? "is-cyan" : "is-gold") : "is-green";
+
         leftCol.html(
             '<div class="pale-inspect-profile">' +
                 '<div class="pale-inspect-portrait-box">' +
@@ -1427,7 +1494,7 @@
                     '<div class="pale-inspect-pet-name">' + esc(u.name) + (u.title && String(u.name).indexOf(u.title) < 0 ? (" · " + esc(u.title)) : "") + "</div>" +
                     '<div class="pale-inspect-pet-sub">' +
                         pill(u.className + " · " + u.level + " 级", "is-violet") +
-                        pill(u.deployed ? ("出战编队（导师疲劳 −" + (_data.fatigueCostPerUnit || 10) + "）") : "后备席（0 消耗）", u.deployed ? "is-gold" : "is-green") +
+                        pill(deployPillTxt, deployPillTone) +
                         pill("生命 " + u.hp + "/" + u.hpMax, u.hp < u.hpMax ? "is-red" : "is-green") +
                         (u.perkPoints > 0 ? pill("待分配特技点 " + u.perkPoints, "is-cyan") : "") +
                     "</div>" +

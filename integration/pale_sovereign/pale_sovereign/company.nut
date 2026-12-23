@@ -170,9 +170,11 @@ S.repairUndead <- function( _free = false )
     injured.sort(@(a, b) a.getHitpointsPct() <=> b.getHitpointsPct());
     // Base 30% (35% after Ranks of the Dead); Embalmer Lv 3 adds +10% on top.
     local ratio = (this.ambitionDone("ranks_of_dead") ? 0.35 : 0.30) + (this.followerLevel("embalmer") >= 3 ? 0.10 : 0.0);
+    local tailorChance = ("tailorFreeRepairChance" in this) ? this.tailorFreeRepairChance() : 0;
     foreach (bro in injured)
     {
-        if (!_free && !this.changeReserve(-1))
+        local waived = _free || (tailorChance > 0 && ::Math.rand(1, 100) <= tailorChance);
+        if (!waived && !this.changeReserve(-1))
             break;
         local bonus = bro.getSkills().hasSkill("trait.pale_embalmed") ? 0.10 : 0.0;
         bro.setHitpoints(::Math.minf(bro.getHitpointsMax(), bro.getHitpoints() + bro.getHitpointsMax() * (ratio + bonus)));

@@ -927,9 +927,13 @@ S.campPanel = function( _event, _screen )
 };
 
 // ---------------------------------------------------------------------------
-// Deployed Soulbound mentor max-fatigue upkeep (-10 Max Fatigue per deployed Soulbound; reserve costs 0)
+// Deployed Soulbound mentor max-fatigue upkeep (-10 Max Fatigue per deployed Soulbound; 0 once Scourge Ascended; reserve costs 0)
 // ---------------------------------------------------------------------------
 S.SoulboundFatigueCost <- 10;
+S.soulboundFatigueCostPerUnit <- function()
+{
+    return (this.oath() == this.Oath.Scourge && this.isAscended()) ? 0 : this.SoulboundFatigueCost;
+};
 S._RefreshingChiefSoulbound <- false;
 
 S.countDeployedSoulbound <- function()

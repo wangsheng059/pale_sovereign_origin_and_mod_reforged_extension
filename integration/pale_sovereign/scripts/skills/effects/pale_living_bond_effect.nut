@@ -50,6 +50,9 @@ this.pale_living_bond_effect <- ::inherit("scripts/skills/skill", {
         if (S.Battle == null)
             return;
         local actor = this.getContainer().getActor();
+        local crusaderBonus = S.get("NextCrusaderResolveBonus");
+        if (crusaderBonus > 0 && ("hasCrusaderEnemyOnMap" in S) && S.hasCrusaderEnemyOnMap())
+            _properties.Bravery += crusaderBonus;
         if (actor.getFlags().has("undead"))
             return;
         local chief = S.isChief(actor);

@@ -3,6 +3,12 @@ local S = ::PaleSovereign;
 // 古堡魂炉：魂玉配方与圣器亵渎全部为古堡独占，耗时 5 天（120 小时），支持 1–4 槽并行（随古堡完工等级 1–4 提升）
 // 兼容旧单槽旗标 PaleForge（自动迁移至 0 号槽），多槽存储于 PaleForgeSlot.<0..3>.*
 S.ForgeHours <- 120;
+S.forgeHours <- function( _baseHours = 0 )
+{
+    local rawHours = _baseHours > 0 ? _baseHours : this.ForgeHours;
+    local disc = ("historianForgeHoursDiscount" in this) ? this.historianForgeHoursDiscount() : 0;
+    return ::Math.max(24, rawHours - disc);
+};
 S.MaxForgeSlots <- 4;
 S.ForgeRefundPaths <- {
     ["misc.pale_jade"] = "misc/pale_jade_item",
@@ -381,7 +387,8 @@ S.queueCastleForge <- function( _town, _job, _target, _isPet, _extra = "" )
 
     local flags = _town.getFlags();
     local recipe = this.CastleJobs[_job];
-    local hours = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : this.ForgeHours;
+    local rawHours = ("Hours" in recipe && recipe.Hours > 0) ? recipe.Hours : this.ForgeHours;
+    local hours = this.forgeHours(rawHours);
     local tName = this.resolveForgeTargetLabel(_job, _target, _isPet, _extra);
     flags.set(this.forgeSlotFlag(slot, "Job"), _job + 1);
     flags.set(this.forgeSlotFlag(slot, "End"), this.worldHours() + hours);

@@ -2,7 +2,41 @@ local S = ::PaleSovereign;
 
 S.beginBattle <- function( _night )
 {
-    this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, SoulboundDeployed = -1, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, Soulbound = [], SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, CampLooted = false, ClearedCamp = false, ClearedFollowerMarked = false, ClearedLegend = false, FledEnemies = 0, GhostDeployed = false, SkeletonDeployed = false, RaisedHarvest = 0 };
+    this.Battle = { CompanyContact = false, Mark = null, Prey = null, QueuedShots = {}, CorpseShots = 0, Uncollected = 0, Decayed = {}, Night = _night, SiegeFight = false, Death = null, Champions = 0, UndeadDeployed = 0, SoulboundDeployed = -1, AncientCleared = false, Won = false, BloodFeast = false, FollowerOpening = false, BoneRound = -1, Governor = null, DefenseDead = 0, Soulbound = [], SoulUsed = false, HumanKills = 0, UndeadCampLooted = false, CampLooted = false, ClearedCamp = false, ClearedFollowerMarked = false, ClearedLegend = false, FledEnemies = 0, GhostDeployed = false, SkeletonDeployed = false, RaisedHarvest = 0, CrusaderEnemySeen = false };
+};
+
+S.hasCrusaderEnemyOnMap <- function()
+{
+    if (this.Battle == null)
+        return false;
+    if ("CrusaderEnemySeen" in this.Battle && this.Battle.CrusaderEnemySeen)
+        return true;
+    if (!::Tactical.isActive())
+        return false;
+    try
+    {
+        local all = ::Tactical.Entities.getAllInstances();
+        foreach (fac, arr in all)
+        {
+            if (fac == ::Const.Faction.Player || arr == null)
+                continue;
+            foreach (e in arr)
+            {
+                if (e == null || ::MSU.isNull(e))
+                    continue;
+                local script = "";
+                try { script = ::IO.scriptFilenameByHash(e.ClassNameHash); } catch (er) { script = ""; }
+                if ((typeof script == "string" && script.find("pale_crusader_") != null)
+                    || e.getSkills().hasSkill("racial.pale_crusader_bane_undead"))
+                {
+                    this.Battle.CrusaderEnemySeen = true;
+                    return true;
+                }
+            }
+        }
+    }
+    catch (e) {}
+    return false;
 };
 
 S.area <- function( _center )
@@ -290,6 +324,12 @@ S.onVictory <- function( _loot )
     }
     if (soulFound && mark != null && pet != null && pet.m.PaleID == mark.PetID)
         this.saveSoul(mark);
+    if (this.hasCrusaderEnemyOnMap())
+    {
+        this.set("CrusaderWins", this.get("CrusaderWins") + 1);
+        if (this.get("NextCrusaderResolveBonus") > 0)
+            this.set("NextCrusaderResolveBonus", 0);
+    }
     this.followerVictory();
     this.followerLoot(_loot);
     foreach (hook in this.VictoryHooks)

@@ -485,3 +485,492 @@ S.UndeadEvents.living_acclimation <- {
         }
     ]
 };
+
+// ---------------- 活人背景专属大地图事件（6 个） ----------------
+
+// Helper: find one salt or beast-hide/trophy material in stash for Black-Thread Stitching.
+S.findBlackStitchMaterial <- function()
+{
+    if (!("Assets" in ::World) || ::World.Assets == null || ::World.Assets.getStash() == null)
+        return null;
+    local exactIds = [
+        "misc.salt",
+        "misc.unhold_hide",
+        "misc.direwolf_pelt",
+        "misc.hyena_fur",
+        "misc.lindwurm_scales",
+        "misc.webknecht_silk",
+        "misc.serpent_skin",
+        "misc.alp_skin",
+        "misc.nachzehrer_horn",
+        "misc.kraken_tentacle"
+    ];
+    foreach (item in ::World.Assets.getStash().getItems())
+    {
+        if (item == null)
+            continue;
+        local id = item.getID();
+        if (exactIds.find(id) != null)
+            return id;
+        if (id.find("misc.") == 0 && (id.find("pelt") != null || id.find("hide") != null || id.find("fur") != null
+            || id.find("silk") != null || id.find("skin") != null || id.find("scales") != null))
+            return id;
+    }
+    return null;
+};
+
+// Helper: Fisher-Yates shuffle without external array-shuffle dependency.
+S.uevtShuffle <- function( _arr )
+{
+    for (local i = _arr.len() - 1; i > 0; --i)
+    {
+        local j = ::Math.rand(0, i);
+        local tmp = _arr[i];
+        _arr[i] = _arr[j];
+        _arr[j] = tmp;
+    }
+    return _arr;
+};
+
+// 1. 《换一副不疼的骨头》：残废 / 乞丐带永久伤且参战 ≥ 3 场，可跳过 8 级要求提前 2 尸骸转化
+S.UndeadEvents.living_cripple_bones <- {
+    Title = "换一副不疼的骨头", Image = "living_ritual", Cooldown = 25, RoleOrder = ["cripple"], MainRole = "cripple",
+    Text = "后半夜雨气湿冷，%cripple%一瘸一拐地摸进你的帐篷。他扯开沾满泥浆的破袄，露出那处每逢阴天便钻心抽痛的残缺旧伤，喉结艰难地滚动了一下。\n\n“导师，我这副破身子从进团前就烂透了，这些日子跟着大伙儿拼过几场，也算替自己挣过几回脸面。”他盯着帐外那排静默伫立的常驻亡灵，眼里竟没有恐惧，反倒透出一股近乎解脱的渴望，“您手底下那些骨头架子从不喊冷，也不会半夜疼得睡不着。听说常人得立够大功才配换身子——可我怕熬不到那一天。您只管拿我去吧，替我换一副不疼的骨头，我照样替您往前冲。”",
+    Score = function( _event )
+    {
+        if (S.residents().len() == 0)
+            return 0;
+        local list = S.livingBros().filter(function( _, bro )
+        {
+            local norm = S.normalizeBgID(S.backgroundID(bro));
+            if (norm != "background.cripple" && norm != "background.beggar")
+                return false;
+            if (S.uevtCount(bro, "cripple_bones") > 0)
+                return false;
+            if (bro.getSkills().query(::Const.SkillType.PermanentInjury).len() <= 0)
+                return false;
+            local wins = 0;
+            try { wins = bro.getLifetimeStats().Battles; } catch (e) { wins = 0; }
+            local uWins = bro.getFlags().has("PaleUndeadWins") ? bro.getFlags().getAsInt("PaleUndeadWins") : 0;
+            return wins >= 3 || uWins >= 3;
+        });
+        if (list.len() == 0)
+            return 0;
+        _event.m.Pools = { cripple = list };
+        local heavy = list.filter(@(_, b) b.getSkills().query(::Const.SkillType.PermanentInjury).len() >= 2 || S.isAcclimated(b));
+        return heavy.len() > 0 ? 18 : 13;
+    },
+    Options = [
+        {
+            Text = "成全他的请求，以 2 点防腐尸骸提前重塑亡灵躯壳。（免除 8 级门槛）",
+            Usable = function( _event )
+            {
+                local bro = _event.role("cripple");
+                return bro != null && !::MSU.isNull(bro) && S.isLivingBro(bro) && S.get("Reserve") >= 2
+                    && ::World.Assets.getStash().getNumberOfEmptySlots() >= bro.getItems().getAllItems().len();
+            },
+            Apply = function( _event )
+            {
+                local bro = _event.role("cripple");
+                if (bro == null || ::MSU.isNull(bro) || !S.isLivingBro(bro) || ::World.getPlayerRoster().getAll().find(bro) == null)
+                    return "此人已不在战团名册之中。（未消耗材料）";
+                if (S.get("Reserve") < 2)
+                    return "营中防腐尸骸不足 2 点，你只得令他先退下歇息。（未消耗材料）";
+                local stash = ::World.Assets.getStash();
+                local need = bro.getItems().getAllItems().len();
+                if (stash.getNumberOfEmptySlots() < need)
+                    return "仓库空位不足（需要 " + need + " 格安放卸下的装备），仪式暂时搁置。（未消耗材料）";
+                S.uevtAsset(_event, "reserve", -2);
+                local tier2 = bro.getLevel() >= S.ConvertLevel && S.canUseTierSystem();
+                local rec = S.snapshotBro(bro);
+                bro.getItems().transferToStash(stash);
+                ::World.getPlayerRoster().remove(bro);
+                local undead = S.convertToUndead(rec, tier2);
+                _event.m.Target = undead;
+                if (_event.m.Roles != null)
+                    _event.m.Roles["cripple"] <- undead;
+                _event.m.Effects.push({ id = 10, icon = "ui/icons/special.png",
+                    text = undead.getName() + " 提前转为" + (tier2 ? "中阶" : "") + "常驻亡灵【" + undead.getBackground().getNameOnly() + "】，" + undead.getLevel() + " 级，摆脱了凡胎痛楚" });
+                S.uevtXP(_event, S.chief(), 250);
+                return "你没有多言，只在冷火旁亲手替他合上了眼皮。苍白死气涌入残缺的筋骨，天明时重新站起的那具身影步履沉稳，再也不用拖着那条发疼的坏腿在泥地里挣扎。";
+            }
+        },
+        {
+            Text = "按住他的肩头，劝他留着活命和弟兄们并肩走下去。",
+            Apply = function( _event )
+            {
+                local bro = _event.role("cripple");
+                S.uevtMark(bro, "cripple_bones");
+                S.moodBig(_event, bro, "导师留住了他的活命");
+                S.uevtStat(_event, bro, "Bravery", 3);
+                S.uevtStat(_event, bro, "Hitpoints", 4);
+                S.giveLivingTrait(_event, bro, "acclimated");
+                return "你递给他半壶烈酒，冷声说战团养得起一具喘气的残躯，轮不到他急着躺进棺材。%cripple%红着眼眶把酒一口闷干，抹了把脸，抓起旧兵器大步走回了篝火旁。";
+            }
+        }
+    ]
+};
+
+// 2. 《火刑架下的旧账》：猎巫人或【堕落圣徒】在立誓且击败过圣教军后触发
+S.UndeadEvents.living_pyre_ledger <- {
+    Title = "火刑架下的旧账", Image = "crusader_edict", Cooldown = 20, RoleOrder = ["avenger"], MainRole = "avenger",
+    Text = "营火将熄时，%avenger%把一卷焦黑卷边的羊皮纸拍在了你的案桌上。纸页上满是净世圣廷内部的暗记、巡逻路线与几桩被压下的火刑记录——有些批注甚至是他当年亲手写下的。\n\n“圣廷那帮伪君子嘴上念着净世救赎，背地里烧死的无辜人比亡灵杀的还多。”%avenger%的指尖死死按在一枚红蜡封印上，嗓音冷得像冰，“我熟透了他们的补给暗号，也懂他们给圣器祝圣时留下的破绽。导师，这笔旧账该怎么算，您拿主意。”",
+    Score = function( _event )
+    {
+        if (S.oath() == S.Oath.None || S.get("CrusaderWins") <= 0)
+            return 0;
+        local list = S.livingBros().filter(function( _, bro )
+        {
+            local norm = S.normalizeBgID(S.backgroundID(bro));
+            return norm == "background.witchhunter" || norm == "background.rf_witchhunter"
+                || bro.getSkills().hasSkill("trait.pale_fallen_saint");
+        });
+        if (list.len() == 0)
+            return 0;
+        _event.m.Pools = { avenger = list };
+        local hasDesec = ("desecratableStashItems" in S) && S.desecratableStashItems().len() > 0;
+        return hasDesec ? 19 : 13;
+    },
+    Options = [
+        {
+            Text = "顺着密线标出一处圣教据点，传令全军备战清剿。",
+            Apply = function( _event )
+            {
+                local avenger = _event.role("avenger");
+                local campName = ("revealCrusaderCamp" in S) ? S.revealCrusaderCamp(true) : null;
+                S.set("NextCrusaderResolveBonus", 10);
+                if (campName != null)
+                    _event.m.Effects.push({ id = 10, icon = "ui/icons/vision.png", text = "在地图上标出圣教据点【" + campName + "】" });
+                _event.m.Effects.push({ id = 10, icon = "ui/icons/bravery.png", text = "下场对阵净世圣廷战斗：全队决心 [color=" + ::Const.UI.Color.PositiveEventValue + "]+10[/color]" });
+                S.uevtStat(_event, avenger, "Bravery", 2);
+                S.uevtMood(_event, avenger, true, "即将向净世圣廷讨回旧账");
+                return campName != null
+                    ? ("%avenger%用炭笔在行军图上狠狠圈出【" + campName + "】的位置，又把圣廷哨兵换岗的死角一一讲给全队听。营中战意陡升，人人都在等下一场正面撞上圣教军团。")
+                    : "圣廷在近处的营垒早已尽数暴露，%avenger%干脆把教廷阵型的破绽讲了个通透，令全队在下一场对阵圣教军团时底气大增。";
+            }
+        },
+        {
+            Text = "借他熟知的祝圣破绽，当场免费亵渎一件仓库里的圣教祝圣装备。",
+            Usable = @(_event) ("desecratableStashItems" in S) && S.desecratableStashItems().len() > 0,
+            Apply = function( _event )
+            {
+                local avenger = _event.role("avenger");
+                local items = S.desecratableStashItems();
+                if (items.len() == 0)
+                    return "仓库中已无可供亵渎的祝圣圣器。";
+                local chosen = items[0];
+                local oldName = chosen.getName();
+                S.desecrateCrusaderItem(chosen);
+                _event.m.Effects.push({ id = 10, icon = "ui/items/" + chosen.getIcon(),
+                    text = "免费亵渎【" + oldName + "】→【" + chosen.getName() + "】（亡灵可穿戴）" });
+                S.uevtXP(_event, S.chief(), 300);
+                S.uevtXP(_event, avenger, 250);
+                return "%avenger%冷笑着在圣徽核心划出三道逆向刻痕，你顺势灌入一缕幽蓝魂火。只听一声轻响，【" + oldName + "】上刺眼的圣光应声熄灭，化作了听候亡者驱使的【" + chosen.getName() + "】。";
+            }
+        },
+        {
+            Text = "先收好这份密档，免得全军被旧恨冲昏头脑。",
+            Apply = function( _event )
+            {
+                local avenger = _event.role("avenger");
+                S.uevtXP(_event, avenger, 150);
+                S.uevtStat(_event, avenger, "Bravery", 1);
+                return "你把那卷焦黑羊皮纸收入行囊。%avenger%虽有些不甘，也明白对付圣廷急不得，沉默着退回了自己的岗哨。";
+            }
+        }
+    ]
+};
+
+// 3. 《黑线走针》：5 级以上裁缝 + 常驻行尸/幽魂 + 仓库矿盐或兽皮
+S.UndeadEvents.living_black_stitch <- {
+    Title = "黑线走针", Image = "reserve_workshop", Cooldown = 18, RoleOrder = ["tailor", "undead"], MainRole = "undead",
+    Text = "营地工棚里亮着一盏孤灯，%tailor%正戴着皮指套，借着火光仔细端详着站在面前的%undead%。他手边摆着浸过松脂与黑醋的粗麻线、三枚弯头骨针，还有一叠从战利品里挑出的边角料。\n\n“寻常裁缝只缝绸缎棉衣，可跟着导师久了，我也摸出了点偏门手艺。”%tailor%推了推鼻梁，眼中闪着匠人特有的亢奋，“只要借我仓库里一袋粗盐或一张兽皮，我就能顺着筋络和魂衣的薄弱处走一趟密针——缝好了能叫它结实一大截；当然，活计精细，也有小概率失手绷断。”",
+    Score = function( _event )
+    {
+        if (S.findBlackStitchMaterial() == null)
+            return 0;
+        local tailors = S.livingBros().filter(@(_, bro) S.normalizeBgID(S.backgroundID(bro)) == "background.tailor" && bro.getLevel() >= 5);
+        local targets = S.residents(@(bro) !S.isSkeletonUnit(bro) && !S.isSoulbound(bro));
+        if (tailors.len() == 0 || targets.len() == 0)
+            return 0;
+        _event.m.Pools = { tailor = tailors, undead = targets };
+        return S.uevtNight() ? 15 : 11;
+    },
+    Options = [
+        {
+            Text = "准他取仓库里一份粗盐或兽皮，替%undead%精工加固。（消耗 1 份材料）",
+            Usable = @(_event) S.findBlackStitchMaterial() != null,
+            Apply = function( _event )
+            {
+                local tailor = _event.role("tailor");
+                local undead = _event.role("undead");
+                local matId = S.findBlackStitchMaterial();
+                if (matId == null || !S.uevtConsumeItem(_event, matId))
+                    return "仓库里的材料已先一步用尽，缝补只得作罢。";
+                if (::Math.rand(1, 100) <= 82)
+                {
+                    local gaveTrait = false;
+                    if (S.isGhost(undead))
+                    {
+                        local gPool = ["ghost_condensed", "ghost_ethereal", "ghost_ice_shroud", "ghost_nightmist"];
+                        S.uevtShuffle(gPool);
+                        foreach (tk in gPool)
+                        {
+                            if (S.uevtGiveTrait(_event, undead, tk))
+                            {
+                                gaveTrait = true;
+                                break;
+                            }
+                        }
+                        if (!gaveTrait)
+                        {
+                            S.uevtStat(_event, undead, "Hitpoints", 10);
+                            S.uevtStat(_event, undead, "MeleeDefense", 2);
+                        }
+                    }
+                    else
+                    {
+                        if (::Math.rand(1, 100) <= 50)
+                        {
+                            local zPool = ["thick_hide", "salted", "zombie_iron_sinew", "zombie_charred_crust"];
+                            S.uevtShuffle(zPool);
+                            foreach (tk in zPool)
+                            {
+                                if (S.uevtGiveTrait(_event, undead, tk))
+                                {
+                                    gaveTrait = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!gaveTrait)
+                        {
+                            S.uevtStat(_event, undead, "Hitpoints", 10);
+                            S.uevtStat(_event, undead, "Stamina", 2);
+                        }
+                    }
+                    S.uevtXP(_event, tailor, 250);
+                    S.uevtMood(_event, tailor, true, "完成了一件惊世骇俗的黑线缝活");
+                    return "弯针在昏黄灯光下上下翻飞，%tailor%屏住呼吸足足忙活了两个时辰。最后一针落结时，黑线仿佛长进了%undead%的躯壳之中，整具亡灵透出一股令人心安的沉厚气息。";
+                }
+                else
+                {
+                    tailor.worsenMood(1.0, "黑线缝补失手绷裂了材料");
+                    _event.m.Effects.push({ id = 10, icon = ::Const.MoodStateIcon[tailor.getMoodState()], text = tailor.getName() + ::Const.MoodStateEvent[tailor.getMoodState()] });
+                    S.uevtAsset(_event, "reserve", 2);
+                    S.uevtXP(_event, tailor, 100);
+                    return "眼看快要收口，一根浸药粗线却骤然崩断，带着刚贴上去的辅料滑落一地。%tailor%懊恼地直拍大腿，好在切下来的浸盐碎料还能回收进尸骸库里充作备料。";
+                }
+            }
+        },
+        {
+            Text = "别折腾主躯了，顺手替它收紧护具与绷带即可。",
+            Apply = function( _event )
+            {
+                local tailor = _event.role("tailor");
+                local undead = _event.role("undead");
+                undead.setHitpoints(::Math.min(undead.getHitpointsMax(), undead.getHitpoints() + ::Math.floor(undead.getHitpointsMax() * 0.25)));
+                _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = undead.getName() + " 恢复 25% 最大生命" });
+                S.uevtXP(_event, tailor, 120);
+                S.uevtXP(_event, undead, 150);
+                return "%tailor%应声收起弯针，只替%undead%把松脱的绑带与甲衬逐一扎紧。虽无奇效，却也稳妥省料。";
+            }
+        }
+    ]
+};
+
+// 4. 《断戟上的旧军号》：历史学家 + 常驻近战骷髅/军团锁魂者
+S.UndeadEvents.living_old_legion_horn <- {
+    Title = "断戟上的旧军号", Image = "ruin_treasure", Cooldown = 22, RoleOrder = ["historian", "skeleton"], MainRole = "skeleton",
+    Text = "午后休整时，%historian%忽然蹲在%skeleton%身旁一动不动，手里举着一块磨得发亮的铜片，眼睛瞪得滚圆。你走近一看，那原是嵌在骷髅旧甲内衬里的一枚古帝国军团编号铭牌，上面的拉丁刻纹竟还辨认得出。\n\n“错不了！这是当年驻守北境长墙的第七重步军团！”%historian%激动得嗓音发颤，翻出随身携带的残破史籍对照起来，“史书上连这支军团的操典口令和当年埋骨的营垒方位都记着一二——导师，您想先唤醒它骨头里的旧操法，还是顺藤摸瓜去找那处沉睡的古遗址？”",
+    Score = function( _event )
+    {
+        local historians = S.livingBros().filter(@(_, bro) S.normalizeBgID(S.backgroundID(bro)) == "background.historian");
+        local skels = S.residents(@(bro) (S.isSkeletonUnit(bro) && !S.isArcher(bro))
+            || (S.isSoulbound(bro) && bro.getFlags().get("PaleSoulbound") == "legion"));
+        if (historians.len() == 0 || skels.len() == 0)
+            return 0;
+        _event.m.Pools = { historian = historians, skeleton = skels };
+        return S.uevtNight() ? 11 : 15;
+    },
+    Options = [
+        {
+            Text = "照着史籍里的旧军团口令逐条校对，唤醒%skeleton%的战阵记忆。",
+            Apply = function( _event )
+            {
+                local historian = _event.role("historian");
+                local skeleton = _event.role("skeleton");
+                S.uevtStat(_event, skeleton, "MeleeSkill", 2);
+                S.uevtStat(_event, skeleton, "MeleeDefense", 2);
+                S.uevtXP(_event, historian, 250);
+                S.uevtMood(_event, historian, true, "亲眼印证了古帝国军团操典");
+                return "%historian%清了清嗓子，用晦涩的古语念出一串失传已久的列阵口令。%skeleton%空洞的眼眶骤然亮起幽火，骨臂本能地抬盾横戟，动作竟比先前利落稳健了许多。";
+            }
+        },
+        {
+            Text = "按编号追索该军团当年的驻防地，在地图上标出一处古代遗址。",
+            Apply = function( _event )
+            {
+                local historian = _event.role("historian");
+                local name = S.revealAncient(false, true, true, false);
+                if (name == null)
+                    name = S.revealAncient(false, false, true, false);
+                S.uevtXP(_event, historian, 200);
+                S.uevtStat(_event, historian, "Bravery", 1);
+                if (name != null)
+                {
+                    _event.m.Effects.push({ id = 10, icon = "ui/icons/vision.png", text = "在地图上标出古代遗址【" + name + "】" });
+                    return "%historian%铺开泛黄地图反复比对山川古名，终于用羽毛笔圈出了【" + name + "】的准确方位。那处沉睡多年的古冢，此刻已尽数落入你的掌中。";
+                }
+                S.uevtAsset(_event, "money", 250);
+                return "史官反复比对后发现附近的古军团遗迹早已被你们踏遍，只得把那枚铭牌仔细拓印下来，转手卖给了路过的藏书商，替战团换回一笔克朗。";
+            }
+        }
+    ]
+};
+
+// 5. 《死人也认军鼓》：老兵 / 剑圣 + 至少 3 名常驻骷髅
+S.UndeadEvents.living_dead_march_drum <- {
+    Title = "死人也认军鼓", Image = "undead_midnight_drill", Cooldown = 18, RoleOrder = ["veteran", "sk1", "sk2"], MainRole = "sk1",
+    Text = "入夜后的营地空地上忽地响起一阵沉稳低缓的木鼓声。你掀帘望去，只见%veteran%正坐在一只翻扣的木桶旁，拿两截断矛杆有板有眼地敲着行军拍子；而在他面前的月光下，%sk1%、%sk2%以及队列里其余几具骷髅，竟真的顺着鼓点整齐划一地迈步、举盾、变阵。\n\n“活人新兵教十遍还老顺拐，这帮死人倒听得懂老规矩。”%veteran%看见你走来，难得露出一丝带着烟火气的冷笑，“军鼓一响，它们骨子里那点军营本能全回来了。导师，今晚要练盾阵稳脚，还是拆招练杀着？”",
+    Score = function( _event )
+    {
+        local vets = S.livingBros().filter(function( _, bro )
+        {
+            local norm = S.normalizeBgID(S.backgroundID(bro));
+            return norm == "background.retired_soldier" || norm == "background.swordmaster"
+                || norm == "background.rf_old_swordmaster" || norm == "background.rf_renowned_swordmaster";
+        });
+        local skels = S.residents(@(bro) S.isSkeletonUnit(bro) && !S.isSoulbound(bro));
+        if (vets.len() == 0 || skels.len() < 3)
+            return 0;
+        _event.m.Pools = { veteran = vets, sk1 = skels, sk2 = skels };
+        return S.uevtNight() ? 16 : 11;
+    },
+    Options = [
+        {
+            Text = "准他擂鼓操演盾步合阵，磨出滴水不漏的防守架势。",
+            Apply = function( _event )
+            {
+                local veteran = _event.role("veteran");
+                local sk1 = _event.role("sk1");
+                local sk2 = _event.role("sk2");
+                if (sk1 != null) S.uevtStat(_event, sk1, "MeleeDefense", 2);
+                if (sk2 != null) S.uevtStat(_event, sk2, "MeleeDefense", 2);
+                S.uevtXP(_event, veteran, 200);
+                S.uevtMood(_event, veteran, true, "听见了整齐划一的军鼓步点");
+                return "木鼓声从慢转急，%sk1%与%sk2%在老兵的喝令下反复演练错步补防。等到天际泛白，两具骷髅持盾架刃的章法已沉稳得如同生前精锐。";
+            }
+        },
+        {
+            Text = "命他改练破阵杀着，让两具骷髅把实战经验吃透。",
+            Apply = function( _event )
+            {
+                local veteran = _event.role("veteran");
+                local sk1 = _event.role("sk1");
+                local sk2 = _event.role("sk2");
+                if (sk1 != null) S.uevtXP(_event, sk1, 600);
+                if (sk2 != null) S.uevtXP(_event, sk2, 600);
+                S.uevtXP(_event, veteran, 200);
+                S.uevtStat(_event, veteran, "Bravery", 1);
+                return "%veteran%换了急促的突击鼓点，亲自持木棍上场喂招。一场高强度夜练下来，两具骷髅对进退时机的拿捏大有长进。";
+            }
+        },
+        {
+            Text = "荒野夜深不宜生事，命他收鼓歇息。",
+            Apply = function( _event )
+            {
+                local veteran = _event.role("veteran");
+                local sk1 = _event.role("sk1");
+                local sk2 = _event.role("sk2");
+                veteran.worsenMood(0.5, "夜练被导师叫停");
+                _event.m.Effects.push({ id = 10, icon = ::Const.MoodStateIcon[veteran.getMoodState()], text = veteran.getName() + ::Const.MoodStateEvent[veteran.getMoodState()] });
+                if (sk1 != null) S.uevtXP(_event, sk1, 150);
+                if (sk2 != null) S.uevtXP(_event, sk2, 150);
+                return "你抬手止住了鼓声，提醒他莫要把附近游荡的敌军引来。%veteran%悻悻丢下矛杆，骷髅们也随之无声退回队列。";
+            }
+        }
+    ]
+};
+
+// 6. 《义庄暗格》：6 级以上盗墓贼 / 掘墓人在沼泽/荒地/苔原/森林触发
+S.UndeadEvents.living_morgue_vault <- {
+    Title = "义庄暗格", Image = "mortuary", Cooldown = 28, RoleOrder = ["robber"], MainRole = "robber",
+    Text = "战团穿过一片荒废多年的乱葬岗边缘时，走在探路前列的%robber%突然吹了声短促的口哨，招手把你引到一堵半塌的青砖义庄残墙前。\n\n他用铁铲柄敲了敲青苔底下的石板，里头传出沉闷的空响。“老行当的眼力错不了，这底下藏着当年停尸房私砌的暗格！”%robber%压低嗓门，脸上闪着见猎心喜的油光，“外室准有封好的干尸和镇尸铁链；再往里那层封着黑蜡的石匣透着股邪门寒气，兴许关着只难得一见的无根幽魂，但也说不准藏着要命的尸毒。”",
+    Score = function( _event )
+    {
+        local robbers = S.livingBros().filter(function( _, bro )
+        {
+            local norm = S.normalizeBgID(S.backgroundID(bro));
+            return (norm == "background.graverobber" || norm == "background.gravedigger") && bro.getLevel() >= 6;
+        });
+        if (robbers.len() == 0)
+            return 0;
+        local t = ::World.State.getPlayer().getTile().Type;
+        local T = ::Const.World.TerrainType;
+        local okTerrain = [T.Swamp, T.Tundra, T.Forest, T.LeaveForest, T.AutumnForest, T.SnowyForest];
+        if ("Badlands" in T)
+            okTerrain.push(T.Badlands);
+        if ("Steppe" in T)
+            okTerrain.push(T.Steppe);
+        if (okTerrain.find(t) == null)
+            return 0;
+        _event.m.Pools = { robber = robbers };
+        return S.uevtNight() ? 15 : 10;
+    },
+    Options = [
+        {
+            Text = "稳妥撬开外室暗格，收走缚魂锁链与防腐尸骸。",
+            Apply = function( _event )
+            {
+                local robber = _event.role("robber");
+                S.uevtItem(_event, "misc/pale_chain_item");
+                S.uevtAsset(_event, "reserve", 3);
+                S.uevtXP(_event, robber, 250);
+                if (::Math.rand(1, 100) <= 20)
+                {
+                    S.uevtItem(_event, "misc/pale_bound_ghost_item");
+                    return "%robber%手脚麻利地撬开砖缝，除了几具保存完好的干尸与一条旧锁链，竟还在夹层里摸出一只寒气森森的拘魂匣——里面封着一缕尚未散尽的无根幽魂！";
+                }
+                return "%robber%三下五除二撬开暗格，熟门熟路地拖出几具风干完好的尸骸，还顺手从石棺铆钉里拆下一条成色尚佳的缚魂锁链。";
+            }
+        },
+        {
+            Text = "令他撬开最里层的黑蜡石匣，赌一把里面的稀有阴物。",
+            Apply = function( _event )
+            {
+                local robber = _event.role("robber");
+                local roll = ::Math.rand(1, 100);
+                if (roll <= 35)
+                {
+                    S.uevtItem(_event, "misc/pale_bound_ghost_item");
+                    S.uevtAsset(_event, "reserve", 2);
+                    S.uevtXP(_event, robber, 300);
+                    return "黑蜡剥落的刹那，一阵刺骨阴风扑面而来，却被你袖中魂火稳稳兜住！石匣里果然镇着一只完好的无根幽魂魂匣，外加两具上佳干尸。";
+                }
+                if (roll <= 80)
+                {
+                    S.uevtItem(_event, "misc/pale_chain_item");
+                    S.uevtAsset(_event, "reserve", 3);
+                    S.uevtXP(_event, robber, 200);
+                    return "石匣里的幽魂早已消散殆尽，只剩一条沉重的旧锁链与外室收拢的几具干尸——虽未撞见大运，也算满载而归。";
+                }
+                S.uevtHurt(_event, robber, 0.25);
+                robber.worsenMood(1.0, "撬暗格时被腐气呛得半死");
+                _event.m.Effects.push({ id = 10, icon = ::Const.MoodStateIcon[robber.getMoodState()], text = robber.getName() + ::Const.MoodStateEvent[robber.getMoodState()] });
+                S.uevtAsset(_event, "reserve", 2);
+                return "封蜡刚一撬裂，积攒了数十年的恶臭腐气便迎面喷了%robber%一身，呛得他连退数步呕吐不止。众人只得匆忙收拢外室两具尸骸，狼狈撤离。";
+            }
+        },
+        {
+            Text = "只在外室草草收敛尸骸，不碰来路不明的机关。",
+            Apply = function( _event )
+            {
+                local robber = _event.role("robber");
+                S.uevtAsset(_event, "reserve", 3);
+                S.uevtXP(_event, robber, 120);
+                return "你抬手拦住了跃跃欲试的%robber%，只命人把外室完好的干尸装上尸车便迅速拔营。";
+            }
+        }
+    ]
+};

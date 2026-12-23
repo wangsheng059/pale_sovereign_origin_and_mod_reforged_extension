@@ -58,6 +58,7 @@ S.forgeTargetName <- function( _target, _pet )
 };
 
 S.SaltCellarPeriodDays <- 5;
+S.sacrificeCorpseGain <- @() 2 + (("butcherSlaughterBonus" in this) ? this.butcherSlaughterBonus() : 0);
 
 S.castleDaily = function()
 {
@@ -69,26 +70,28 @@ S.castleDaily = function()
     else
         this.repairUndead();
 
+    local jadePeriod = ("castleJadePeriodDays" in this) ? this.castleJadePeriodDays() : 10;
+    local saltPeriod = ("saltCellarPeriodDays" in this) ? this.saltCellarPeriodDays() : this.SaltCellarPeriodDays;
     foreach (town in this.castles())
     {
-        // 每座亡灵古堡每 10 天产出 1 枚古代魂玉（两条路线通用），仓库满时暂存，有空位再发
+        // 每座亡灵古堡每 10 天（石匠 9 天）产出 1 枚古代魂玉（两条路线通用），仓库满时暂存，有空位再发
         local castleFlags = town.getFlags();
         local today = ::World.getTime().Days;
         if (castleFlags.getAsInt("PaleJadeDay") == 0)
-            castleFlags.set("PaleJadeDay", today + 10);
+            castleFlags.set("PaleJadeDay", today + jadePeriod);
         else if (today >= castleFlags.getAsInt("PaleJadeDay"))
         {
-            castleFlags.set("PaleJadeDay", today + 10);
+            castleFlags.set("PaleJadeDay", today + jadePeriod);
             this.pendingItem("misc/pale_jade_item");
         }
-        // 盐窖每 5 天产出 1 袋矿盐（trade/salt_item），仓库满时同样暂存自动补发
+        // 盐窖每 5 天（矿工 4 天）产出 1 袋矿盐（trade/salt_item），仓库满时同样暂存自动补发
         if (this.castleHas(town, "pale_salt_cellar"))
         {
             if (castleFlags.getAsInt("PaleSaltDay") == 0)
-                castleFlags.set("PaleSaltDay", today + this.SaltCellarPeriodDays);
+                castleFlags.set("PaleSaltDay", today + saltPeriod);
             else if (today >= castleFlags.getAsInt("PaleSaltDay"))
             {
-                castleFlags.set("PaleSaltDay", today + this.SaltCellarPeriodDays);
+                castleFlags.set("PaleSaltDay", today + saltPeriod);
                 this.pendingItem("trade/salt_item");
             }
         }
@@ -179,16 +182,18 @@ S.castlePanel <- function( _screen )
             if (!this.castleHas(town, "pale_dead_barracks") && ("countTombEliteCandidates" in this) && this.countTombEliteCandidates(town) > 0)
                 this.option(_screen, "古冢出土亡灵候补（" + this.countTombEliteCandidates(town) + " 名）", function() { S.RecruitPage = 0; return "@x_castle_tomb_recruits"; });
             _screen.Text += "\n\n每座古堡使防腐尸骸上限 +30（当前上限 " + this.reserveLimit() + "）。";
+            local jadePeriod = ("castleJadePeriodDays" in this) ? this.castleJadePeriodDays() : 10;
+            local saltPeriod = ("saltCellarPeriodDays" in this) ? this.saltCellarPeriodDays() : this.SaltCellarPeriodDays;
             if (town.getFlags().getAsInt("PaleJadeDay") == 0)
-                town.getFlags().set("PaleJadeDay", ::World.getTime().Days + 10);
+                town.getFlags().set("PaleJadeDay", ::World.getTime().Days + jadePeriod);
             local jadeDay = town.getFlags().getAsInt("PaleJadeDay");
-            _screen.Text += "\n\n古堡地窖每 10 天凝出 1 枚古代魂玉" + (jadeDay > 0 ? "，下一枚在战役第 " + jadeDay + " 天。" : "。");
+            _screen.Text += "\n\n古堡地窖每 " + jadePeriod + " 天凝出 1 枚古代魂玉" + (jadeDay > 0 ? "，下一枚在战役第 " + jadeDay + " 天。" : "。");
             if (this.castleHas(town, "pale_salt_cellar"))
             {
                 if (town.getFlags().getAsInt("PaleSaltDay") == 0)
-                    town.getFlags().set("PaleSaltDay", ::World.getTime().Days + this.SaltCellarPeriodDays);
+                    town.getFlags().set("PaleSaltDay", ::World.getTime().Days + saltPeriod);
                 local saltDay = town.getFlags().getAsInt("PaleSaltDay");
-                _screen.Text += "\n\n盐窖使防腐尸骸上限 +20，每 " + this.SaltCellarPeriodDays + " 天凝集产出 1 袋矿盐"
+                _screen.Text += "\n\n盐窖使防腐尸骸上限 +20，每 " + saltPeriod + " 天凝集产出 1 袋矿盐"
                     + (saltDay > 0 ? "（下一袋在战役第 " + saltDay + " 天）" : "") + "；留在古堡时，每日免费修补常驻亡灵。";
             }
             local immuneUntil = town.getFlags().getAsInt("PaleRaidImmuneUntil");
@@ -221,10 +226,11 @@ S.castlePanel <- function( _screen )
                 break;
             local trained = flags.get("PaleBarracksUpgraded") == true;
             this.recruitPoolPanel(_screen, town, 3, trained ? 2 : 0);
-            if (!trained && ::World.Assets.getMoney() >= 1000)
-                this.option(_screen, "升级亡者兵营（1000 克朗）", function()
+            local upgCost = ::Math.round(1000 * (("masonBuildCostMult" in this) ? this.masonBuildCostMult() : 1.0)).tointeger();
+            if (!trained && ::World.Assets.getMoney() >= upgCost)
+                this.option(_screen, "升级亡者兵营（" + upgCost + " 克朗）", function()
                 {
-                    ::World.Assets.addMoney(-1000);
+                    ::World.Assets.addMoney(-upgCost);
                     flags.set("PaleBarracksUpgraded", true);
                     return "此后新征召的亡灵起始等级提高 2 级。";
                 });
@@ -233,7 +239,8 @@ S.castlePanel <- function( _screen )
             if (!this.castleHas(town, "pale_sacrifice_pit"))
                 break;
             local captives = this.slaughterableCaptives();
-            _screen.Text += "\n\n挑选一名仓库里的俘虏推入献祭坑：每名可封存 2 点防腐尸骸，或为导师换取 200 点经验。\n" + this.resourceLine();
+            local pitGain = this.sacrificeCorpseGain();
+            _screen.Text += "\n\n挑选一名仓库里的俘虏推入献祭坑：每名可封存 " + pitGain + " 点防腐尸骸" + (pitGain > 2 ? "（含屠夫专长 +1）" : "") + "，或为导师换取 200 点经验。\n" + this.resourceLine();
             if (captives.len() == 0)
                 _screen.Text += "\n\n仓库里没有可以献祭的俘虏。";
             else
@@ -274,14 +281,16 @@ S.castleSacrificePickPanel <- function( _event, _screen )
     _screen.Text = "献祭坑底的泥土泛着暗红。" + label + " 已被押到坑沿，你要怎么处置？\n\n" + this.resourceLine();
     if (this.get("Reserve") < this.reserveLimit())
     {
-        this.option(_screen, "献祭 " + label + " · 封存 2 点防腐尸骸", function()
+        local pitGain = this.sacrificeCorpseGain();
+        this.option(_screen, "献祭 " + label + " · 封存 " + pitGain + " 点防腐尸骸", function()
         {
             local stash = ::World.Assets.getStash();
             if (stash.getItems().find(target) == null || S.get("Reserve") >= S.reserveLimit())
                 return "防腐尸骸已满，或这名俘虏已不在仓库里。";
             local before = S.get("Reserve");
+            local gain = S.sacrificeCorpseGain();
             stash.remove(target);
-            S.changeReserve(2);
+            S.changeReserve(gain);
             ::World.State.updateTopbarAssets();
             return "一声闷响落进坑底。盐袋很快合拢，" + label + " 化作了战团的储备。\n\n（防腐尸骸 +" + (S.get("Reserve") - before) + "，现有 " + S.get("Reserve") + " / " + S.reserveLimit() + " 点）";
         });

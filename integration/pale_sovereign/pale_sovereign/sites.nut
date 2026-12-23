@@ -279,6 +279,43 @@ S.revealAncient <- function( _elite = false, _fresh = false, _focus = true, _fol
     return nearest.getName();
 };
 
+// Reveal nearest undiscovered (or nearest alive) Pale Crusader outpost/bastion on world map.
+S.revealCrusaderCamp <- function( _focus = true )
+{
+    local feet = ::World.State.getPlayer().getTile();
+    local nearestUndisc = null;
+    local distUndisc = 100000;
+    local nearestAny = null;
+    local distAny = 100000;
+    foreach (loc in ::World.EntityManager.getLocations())
+    {
+        if (loc == null || !loc.isAlive())
+            continue;
+        local tid = "";
+        try { tid = loc.getTypeID(); } catch (e) { tid = ""; }
+        if (tid != "location.pale_crusader_outpost" && tid != "location.pale_crusader_bastion" && tid != "location.pale_crusader_hq")
+            continue;
+        local d = feet.getDistanceTo(loc.getTile());
+        if (!loc.isDiscovered() && d < distUndisc)
+        {
+            nearestUndisc = loc;
+            distUndisc = d;
+        }
+        if (d < distAny)
+        {
+            nearestAny = loc;
+            distAny = d;
+        }
+    }
+    local chosen = nearestUndisc != null ? nearestUndisc : nearestAny;
+    if (chosen == null)
+        return null;
+    chosen.setDiscovered(true);
+    if (_focus)
+        this.focusLocation(chosen);
+    return chosen.getName();
+};
+
 S.LastRevealedTile <- null;
 
 // 按格子坐标找回地点（用于事件稍后再移镜头）
@@ -377,8 +414,9 @@ S.queuePostCampLoot <- function( _location )
         local baseChance = this.calcCampNamedChance(_location);
         local gkLv = this.followerLevel("gravekeeper");
         local gkBonus = gkLv >= 6 ? 20 : (gkLv >= 4 ? 10 : 0);
+        local histJade = (isAncient && ("historianRuinJadeBonus" in this)) ? this.historianRuinJadeBonus() : 0;
         local chainChance = ::Math.min(100, baseChance + gkBonus);
-        local jadeChance = ::Math.min(100, baseChance + gkBonus);
+        local jadeChance = ::Math.min(100, baseChance + gkBonus + histJade);
         local ghostChance = baseChance; // Strictly no follower bonus on Unrooted Ghost drop chance.
 
         if (chainChance > 0 && ::Math.rand(1, 100) <= chainChance)
@@ -436,6 +474,11 @@ S.queuePostCampLoot <- function( _location )
             local gkItem = ::Math.rand(0, 1) == 0 ? ["weapons/ancient/ancient_sword", "古代长剑"] : ["loot/ancient_gold_coins_item", "古代金币"];
             this.pendingItem(gkItem[0]);
             lines.push("· 掘墓人首领 5 级额外搜得：" + gkItem[1]);
+        }
+        if ("hasCraft" in this && this.hasCraft("historian"))
+        {
+            this.pendingItem("loot/ancient_gold_coins_item");
+            lines.push("· 历史学家辨识密藏：额外古代金币 ×1（古代遗址魂玉掉率 +5%）");
         }
         if (this.oath() == this.Oath.Scourge)
         {
@@ -546,7 +589,7 @@ S.revealLegendarySites <- function()
 
 S.recruitCost <- function()
 {
-    return this.ambitionDone("ranks_of_dead") ? 2 : 3;
+    return this.ambitionDone("ranks_of_dead") ? 3 : 4;
 };
 
 S.canRecruitUndead <- function( _site, _price = 0 )

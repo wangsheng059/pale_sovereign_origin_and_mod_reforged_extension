@@ -279,7 +279,19 @@ C.updateTaxes = function()
             continue;
         local localFlags = town.getFlags();
         if (mode == 1)
-            localFlags.set("ConquestProsperity", ::Math.max(0, C.getProsperity(town) - 1));
+        {
+            if (("hasNobleDiplomacy" in S) && S.hasNobleDiplomacy())
+            {
+                local skip = localFlags.get("PaleNobleProsperitySkip") == true;
+                localFlags.set("PaleNobleProsperitySkip", !skip);
+                if (!skip)
+                    localFlags.set("ConquestProsperity", ::Math.max(0, C.getProsperity(town) - 1));
+            }
+            else
+            {
+                localFlags.set("ConquestProsperity", ::Math.max(0, C.getProsperity(town) - 1));
+            }
+        }
         local level = getGarrison(town);
         local hasLeader = localFlags.get("PaleGovernor") == true || localFlags.get("PaleOverlord") == true;
         if (level > 0 || hasLeader)

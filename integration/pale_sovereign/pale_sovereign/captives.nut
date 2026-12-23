@@ -20,6 +20,9 @@ S.convertCaptive <- function( _item )
     local bro = this.createUndead(this.CaptiveConvertKind);
     local maxLvl = ("HSC_ChampionRules" in ::getroottable() && "MaxRecruitLevel" in ::HSC_ChampionRules) ? ::HSC_ChampionRules.MaxRecruitLevel : 5;
     local level = _item.m.HSC_Level == null ? 1 : ::Math.min(maxLvl, ::Math.max(1, _item.m.HSC_Level));
+    local execBonus = ("executionerCaptiveLevelBonus" in this) ? this.executionerCaptiveLevelBonus() : 0;
+    if (execBonus > 0)
+        level = ::Math.min(11, level + execBonus);
     if (level > 1)
         this.castleTrain(bro, level - 1);
     if (_item.m.HSC_ExtraPerkPoints != null && _item.m.HSC_ExtraPerkPoints > 0)
@@ -122,9 +125,13 @@ S.syncCaptiveChampionsOnRoster <- function()
 S.getCaptiveUsageText <- function( _isCrusader )
 {
     local champNote = this.useTarnishedCaptiveChampion() ? "冠军获得蒙尘冠军" : "冠军仍为冠军";
+    local maxLvl = ("HSC_ChampionRules" in ::getroottable() && "MaxRecruitLevel" in ::HSC_ChampionRules) ? ::HSC_ChampionRules.MaxRecruitLevel : 5;
+    local execBonus = ("executionerCaptiveLevelBonus" in this) ? this.executionerCaptiveLevelBonus() : 0;
+    local execNote = execBonus > 0 ? "（刽子手专长额外 +" + execBonus + " 级）" : "";
+    local slaughterGain = ("slaughterGain" in this) ? this.slaughterGain() : 1;
     if (_isCrusader)
-        return "双击：转化为常驻行尸（最高 4 级；" + champNote + "）。净世圣廷俘虏宁死不屈，不可招募。立誓后可在尸骸工坊宰杀，防腐尸骸 +1。";
-    return "双击：转化为常驻行尸（最高 4 级；" + champNote + "）。右键：招募为活人兄弟（最高 4 级）。立誓后可在尸骸工坊宰杀，防腐尸骸 +1。";
+        return "双击：转化为常驻行尸（最高 " + maxLvl + " 级" + execNote + "；" + champNote + "）。净世圣廷俘虏宁死不屈，不可招募。立誓后可在尸骸工坊宰杀，防腐尸骸 +" + slaughterGain + "。";
+    return "双击：转化为常驻行尸（最高 " + maxLvl + " 级" + execNote + "；" + champNote + "）。右键：招募为活人兄弟（最高 " + maxLvl + " 级）。立誓后可在尸骸工坊宰杀，防腐尸骸 +" + slaughterGain + "。";
 };
 
 S.isCrusaderCaptive <- function( _item )
@@ -184,3 +191,39 @@ mod.hook("scripts/items/misc/hsc_captive_item", function(q)
         return ret;
     };
 });
+
+// Manhunter living craft: +5% in-battle capture chance (normal & netted) and suppress captive riot/escape events.
+if ("HumanSlaveCapture" in ::getroottable() && ::HumanSlaveCapture != null && "getCfg" in ::HumanSlaveCapture && !("PaleManhunterWrapped" in ::HumanSlaveCapture))
+{
+    ::HumanSlaveCapture.PaleManhunterWrapped <- true;
+    local origHscGetCfg = ::HumanSlaveCapture.getCfg;
+    ::HumanSlaveCapture.getCfg = function( _id, _default )
+    {
+        local val = origHscGetCfg.call(this, _id, _default);
+        if ((_id == "CaptureChance" || _id == "NetCaptureChance")
+            && ::Tactical != null && ::Tactical.isActive()
+            && S.isActive() && ("manhunterCaptureBonus" in S))
+        {
+            local bonus = S.manhunterCaptureBonus();
+            if (bonus > 0 && (typeof val == "integer" || typeof val == "float"))
+                return ::Math.min(100, val + bonus);
+        }
+        return val;
+    };
+}
+
+foreach (evScript in ["scripts/events/events/hsc_event_03_night_of_riot", "scripts/events/events/hsc_event_08_torn_shackles"])
+{
+    mod.hook(evScript, function(q)
+    {
+        q.onUpdateScore = @(__original) function()
+        {
+            if (S.isActive() && ("hasCraft" in S) && S.hasCraft("manhunter"))
+            {
+                this.m.Score = 0;
+                return;
+            }
+            return __original();
+        };
+    });
+}

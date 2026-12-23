@@ -73,6 +73,10 @@ S.Salvage <- [
 ];
 S.CartCost <- { Reserve = 6, Money = 500, Tools = 15, Slots = 15, Limit = 3 };
 S.PasteCost <- 2;
+S.mendSingleCost <- @() ::Math.max(1, this.MendSingle.Cost - (("tailorMendDiscount" in this) ? this.tailorMendDiscount() : 0));
+S.mendAllCost <- @() ::Math.max(1, this.MendAll.Cost - (("tailorMendDiscount" in this) ? this.tailorMendDiscount() : 0));
+S.pasteYield <- @() 1 + (("anatomistPasteBonus" in this) ? this.anatomistPasteBonus() : 0);
+S.slaughterGain <- @() this.SlaughterGain + (("butcherSlaughterBonus" in this) ? this.butcherSlaughterBonus() : 0);
 
 S.stripCount <- function( _bro )
 {
@@ -105,12 +109,15 @@ S.reserveWorkshopPanel <- function( _event, _screen )
     local reserve = this.get("Reserve");
     _screen.Text = "盐袋、骨锯与熬骨髓的铁锅都摊在火堆旁。防腐尸骸不只是填补兵员的料子，也能拆成战团处处用得上的东西。\n\n" + this.resourceLine();
     local injured = this.injuredUndead();
-    if (injured.len() > 0 && reserve >= this.MendSingle.Cost)
-        this.option(_screen, "战地急修 · 单名 " + this.MendSingle.Cost + " 点，恢复 45% 生命", function() { S.EmbalmPage = 0; return "@x_mend"; });
-    if (injured.len() > 0 && reserve >= this.MendAll.Cost)
-        this.option(_screen, "战地急修 · 全队 " + this.MendAll.Cost + " 点，受伤的常驻亡灵各恢复 35% 生命", function()
+    local singleCost = this.mendSingleCost();
+    local allCost = this.mendAllCost();
+    if (injured.len() > 0 && reserve >= singleCost)
+        this.option(_screen, "战地急修 · 单名 " + singleCost + " 点，恢复 45% 生命", function() { S.EmbalmPage = 0; return "@x_mend"; });
+    if (injured.len() > 0 && reserve >= allCost)
+        this.option(_screen, "战地急修 · 全队 " + allCost + " 点，受伤的常驻亡灵各恢复 35% 生命", function()
         {
-            if (!S.changeReserve(-S.MendAll.Cost))
+            local c = S.mendAllCost();
+            if (!S.changeReserve(-c))
                 return null;
             local units = S.injuredUndead();
             S.mendUndead(units, S.MendAll.Pct);
@@ -129,15 +136,25 @@ S.reserveWorkshopPanel <- function( _event, _screen )
         });
     if (this.undead().filter(@(_, bro) S.stripCount(bro) < S.StripLimit && S.strippableTraits(bro).len() > 0).len() > 0 && reserve >= this.StripCost)
         this.option(_screen, "拆解重组 · " + this.StripCost + " 点，移除常驻亡灵的 1 个特质", function() { S.EmbalmPage = 0; return "@x_strip"; });
+    local pasteQty = this.pasteYield();
     if (reserve >= this.PasteCost && assets.getStash().hasEmptySlot())
-        this.option(_screen, "熬制急救骨髓膏 · " + this.PasteCost + " 点（现有 " + this.countItems("misc.pale_marrow_paste") + "）", function()
+        this.option(_screen, "熬制急救骨髓膏 · " + this.PasteCost + " 点得 " + pasteQty + " 罐（现有 " + this.countItems("misc.pale_marrow_paste") + "）", function()
         {
+            local qty = S.pasteYield();
             if (!::World.Assets.getStash().hasEmptySlot() || !S.changeReserve(-S.PasteCost))
                 return null;
-            ::World.Assets.getStash().add(::new(S.ItemDir + "misc/pale_marrow_paste_item"));
+            local stash = ::World.Assets.getStash();
+            for (local k = 0; k < qty; ++k)
+            {
+                if (stash.hasEmptySlot())
+                    stash.add(::new(S.ItemDir + "misc/pale_marrow_paste_item"));
+                else
+                    S.pendingItem("misc/pale_marrow_paste_item", 1);
+            }
             S.followerAwardXP("embalmer", 2);
             S.followerAwardXP("blood_steward", 2);
-            return "铁锅里的骨髓熬成了黑亮的膏子，盛进一只小陶罐，封上蜡。\n\n（获得 1 罐急救骨髓膏，放进背包即可在战斗中使用。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
+            local bonusNote = qty > 1 ? "（解剖师改良配方，额外多得 1 罐）" : "";
+            return "铁锅里的骨髓熬成了黑亮的膏子，盛进小陶罐，封上蜡。\n\n（获得 " + qty + " 罐急救骨髓膏" + bonusNote + "，放进背包即可在战斗中使用。防腐尸骸剩余 " + S.get("Reserve") + " 点）";
         });
     if (this.worldHours() >= this.get("SalvageAfter") && reserve >= this.SalvageCost)
     {
@@ -174,8 +191,9 @@ S.reserveWorkshopPanel <- function( _event, _screen )
     else if (cart < this.CartCost.Limit)
         _screen.Text += "\n\n加固尸车需要 6 点防腐尸骸、500 克朗和 15 工具（已加固 " + cart + " / 3）。";
     local captives = this.slaughterableCaptives();
+    local sGain = this.slaughterGain();
     if (captives.len() > 0 && reserve < this.reserveLimit())
-        this.option(_screen, "宰杀俘虏 · 每名防腐尸骸 +" + this.SlaughterGain + "（仓库里有 " + captives.len() + " 名）", function() { S.EmbalmPage = 0; return "@x_slaughter"; });
+        this.option(_screen, "宰杀俘虏 · 每名防腐尸骸 +" + sGain + "（仓库里有 " + captives.len() + " 名）", function() { S.EmbalmPage = 0; return "@x_slaughter"; });
     else if (captives.len() > 0)
         _screen.Text += "\n\n防腐尸骸已满，暂时不能宰杀俘虏。";
 };
@@ -204,8 +222,9 @@ S.captiveLabel <- function( _item )
 
 S.slaughterPanel <- function( _event, _screen )
 {
+    local gain = this.slaughterGain();
     _screen.Text = "俘虏被拖到盐袋旁，绳子还没解开。盗墓贼已经磨好了刀，只等你点头。宰下的血肉会和战场上收来的遗骸一起封进盐里。\n\n（选一名俘虏，防腐尸骸 +"
-        + this.SlaughterGain + "。" + this.resourceLine() + "）";
+        + gain + (gain > this.SlaughterGain ? "，含屠夫专长 +1" : "") + "。" + this.resourceLine() + "）";
     local captives = this.slaughterableCaptives();
     if (captives.len() == 0)
     {
@@ -223,21 +242,24 @@ S.slaughterPanel <- function( _event, _screen )
         if (stash.getItems().find(item) == null || S.get("Reserve") >= S.reserveLimit())
             return "这名俘虏已经不在仓库里，或者防腐尸骸已满。";
         local name = item.getName();
+        local before = S.get("Reserve");
+        local g = S.slaughterGain();
         stash.remove(item);
-        S.changeReserve(S.SlaughterGain);
+        S.changeReserve(g);
         ::World.State.updateTopbarAssets();
-        return "刀起刀落，没有多余的声响。盗墓贼把尸身抬进盐桶，压上石板。\n\n（" + name + " 被宰杀，防腐尸骸 +" + S.SlaughterGain + "，现有 " + S.get("Reserve") + " / " + S.reserveLimit() + " 点）";
+        return "刀起刀落，没有多余的声响。盗墓贼把尸身抬进盐桶，压上石板。\n\n（" + name + " 被宰杀，防腐尸骸 +" + (S.get("Reserve") - before) + "，现有 " + S.get("Reserve") + " / " + S.reserveLimit() + " 点）";
     });
 };
 
 S.mendPanel <- function( _event, _screen )
 {
-    _screen.Text = "选一名受损的常驻亡灵，立刻替它填补伤口。\n\n（消耗 " + this.MendSingle.Cost + " 点防腐尸骸，恢复 45% 最大生命。" + this.resourceLine() + "）";
+    local singleCost = this.mendSingleCost();
+    _screen.Text = "选一名受损的常驻亡灵，立刻替它填补伤口。\n\n（消耗 " + singleCost + " 点防腐尸骸，恢复 45% 最大生命。" + this.resourceLine() + "）";
     this.pagedUnits(_screen, this.injuredUndead(), this.EmbalmPage,
         @(bro) bro.getName() + "（生命 " + bro.getHitpoints() + " / " + bro.getHitpointsMax() + "）",
         function( bro )
         {
-            if (!S.changeReserve(-S.MendSingle.Cost))
+            if (!S.changeReserve(-S.mendSingleCost()))
                 return null;
             S.mendUndead([bro], S.MendSingle.Pct);
             return bro.getName() + " 的裂口被新的骨肉填满。\n\n（生命 " + bro.getHitpoints() + " / " + bro.getHitpointsMax() + "，防腐尸骸剩余 " + S.get("Reserve") + " 点）";
