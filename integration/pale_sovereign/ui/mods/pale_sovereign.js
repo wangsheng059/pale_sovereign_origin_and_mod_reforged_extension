@@ -1370,7 +1370,7 @@
             ".pale-charge-alert.is-danger { color: #ff9f9f; font-weight: bold; }",
             ".pale-charge-alert.is-caution { color: #f3d692; }",
             ".pale-fit { position: absolute; top: 0; left: 0; width: 17.6rem; height: 16.2rem; background: radial-gradient(ellipse at 52% 45%, #766044, #342518 74%,#191109); box-shadow: inset 0 0 0 .14rem #493827, inset 0 0 0 .25rem #977746, inset 0 0 1.8rem #130c06; border: .15rem solid #140f0b; }",
-            ".pale-fit:before { content: ''; position: absolute; left: 3.1rem; width: 10.1rem; bottom: 2.25rem; height: 2.35rem; border-radius: 50%; background: linear-gradient(#594c3c,#211e1b); border: .16rem solid #140e09; box-shadow: inset 0 -.35rem .18rem #776853,0 .35rem .6rem #17110d; }",
+            ".pale-fit:before { content: ''; position: absolute; left: 2.6rem; width: 11.1rem; bottom: 2.15rem; height: 2.55rem; border-radius: 50%; background: linear-gradient(#594c3c,#211e1b); border: .16rem solid #140e09; box-shadow: inset 0 -.35rem .18rem #776853,0 .35rem .6rem #17110d; }",
             ".pale-fit.is-undead { background: radial-gradient(ellipse at 52% 45%,#50625b,#282720 74%,#14120f); }",
             ".pale-fit.is-soul { box-shadow: inset 0 0 0 .14rem #746445, inset 0 0 2.6rem #387c78; }",
             ".pale-fit-art { position: absolute; width: 17.2rem; height: 14.8rem; left: .2rem; top: -.2rem; pointer-events: none; }",
@@ -1533,7 +1533,7 @@
             $('<div class="fit-piece fit-tack"/>').css({"background-position": pct, top: (drop / 10) + "rem"}).appendTo(art);
         }
         function barding(side) {
-            if (!armor || spirit || !armor.armorID || !/^[a-z0-9_]+$/.test(armor.armorID)) return;
+            if (!armor || spirit || !armor.armorID || armor.val <= 0 || !/^[a-z0-9_]+$/.test(armor.armorID)) return;
             var id = armor.armorID;
             if (/beast_armor$/.test(id) && /^(wolf|hyena|hellhound)$/.test(rec.family)) id += "_" + rec.family;
             var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;

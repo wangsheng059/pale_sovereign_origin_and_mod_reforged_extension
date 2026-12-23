@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps
 ROOT = r"d:\Battle Brothers V1.5.2.3"
 ART_DIR = os.path.join(ROOT, r"mod_src\art\cavalry_p3")
 MASTERS_DIR = os.path.join(ART_DIR, "masters")
+MASTERS_V4_DIR = os.path.join(ART_DIR, "masters_v4")
 EXPORT_UPRIGHT_DIR = os.path.join(ART_DIR, "sprites_upright")
 FULL_COMP_DIR = os.path.join(EXPORT_UPRIGHT_DIR, "full_composites")
 MOD_ROOT = os.path.join(ROOT, r"mod_src\integration\pale_sovereign")
@@ -235,15 +236,13 @@ def add_ink_seam(rgba_u8, seam_points, width=5, color=(32, 25, 20, 235)):
 
 
 def dilate_bool(mask_b, radius=2):
-    im = Image.fromarray((mask_b.astype(np.uint8) * 255), "L")
-    im = im.filter(ImageFilter.MaxFilter(size=2 * radius + 1))
-    return np.array(im) > 127
+    from scipy import ndimage
+    return ndimage.maximum_filter(mask_b.astype(np.uint8), size=2 * radius + 1) > 0
 
 
 def erode_bool(mask_b, radius=2):
-    im = Image.fromarray((mask_b.astype(np.uint8) * 255), "L")
-    im = im.filter(ImageFilter.MinFilter(size=2 * radius + 1))
-    return np.array(im) > 127
+    from scipy import ndimage
+    return ndimage.minimum_filter(mask_b.astype(np.uint8), size=2 * radius + 1) > 0
 
 
 # ───────────────────────── v3 Upper-Body-Locked Smooth 2D Warp & Socket Ellipse Fit ─────────────────────────
@@ -565,13 +564,9 @@ def paint_mount_injury_layer(front_u8, wounds, blood_style="crimson"):
 
 # ───────────────────────── Coordinate Mapping: Master -> BB World Quad ─────────────────────────
 
-# Master-space pivot, crown scale, and neck transition. Keep the bit close
-# to its original reach so mirrored riders stay inside the same tile.
-HEAD_FITS = {
-    "horse": (955, 420, 1.30 * 1.20, 514, 666, 488, 592),
-    "camel": (956, 390, 1.42 * 1.20, 536, 645, 450, 588),
-    "spectral_warhorse": (948, 444, 1.22 * 1.20, 492, 642, 526, 650),
-}
+# v4 retired legacy 2D mesh head stretching: all 8 families now use genuinely repainted
+# 1024x1024 three-quarter dual-eye masters downsampled cleanly in a single premultiplied pass.
+HEAD_FITS = {}
 
 
 def head_projection(fit, width, height, left, top, dx, dy, horn=False):
@@ -966,7 +961,7 @@ def measure_socket_pedestal():
     }
 
 
-def audit_pedestal_fit(label, atlas_map, parsed_map, brush_names, sock, cup, verbose=True):
+def audit_pedestal_fit(label, atlas_map, parsed_map, brush_names, sock, cup, verbose=True, allow_overhang=False):
     W_c, H_c = 260, 260
     cx_p, cy_p = 130, 130
     c_sock = Image.new("RGBA", (W_c, H_c), (0, 0, 0, 0))
@@ -1006,7 +1001,7 @@ def audit_pedestal_fit(label, atlas_map, parsed_map, brush_names, sock, cup, ver
     rim_std = float(np.std(rim_bands))
     rim_mean = float(np.mean(rim_bands))
 
-    y_cup_top_px = int(math.ceil(cy_p - cup["Y_ends_c"]))
+    y_cup_top_px = int(math.ceil(cy_p - cup["Y_ends_c"])) + (10 if allow_overhang else 0)
     _, xs_torso_low = np.where(a_mnt[y_cup_top_px:, :])
     x_torso_max = float(xs_torso_low.max() - cx_p) if len(xs_torso_low) > 0 else -999.0
     right_cup_lim = cup["cx_s"] + cup["A_cup"]

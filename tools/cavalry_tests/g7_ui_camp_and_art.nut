@@ -300,11 +300,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
                 local visActor = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 4);
                 T.equipLoadout(visActor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
-                foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"], ["necroserpent", "bone_scale_serpent_armor"], ["gilded_necroserpent", "nether_gold_serpent_armor"]])
+                foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["frenzied_hyena", "spiked_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"], ["hellhound", "bone_plate_beast_armor"], ["necroserpent", "bone_scale_serpent_armor"], ["gilded_necroserpent", "nether_gold_serpent_armor"]])
                 {
                     local rt = V.verifyRoundTrip(visActor, pair[0], pair[1]);
                     c.eq(rt.MaxDrift, 0, pair[0] + "+" + pair[1] + " mount->dismount offset drift == 0");
                 }
+                // Verify all 48 profiles x 38 tiered mounts obey SocketScale <= 1.32 and MountScaleMax >= MountScale.
+                local badProfileBounds = 0;
+                foreach (famID, famTbl in V.Profiles)
+                {
+                    foreach (archID, prof in famTbl)
+                    {
+                        if (prof.MountScaleMax < prof.MountScale || prof.SocketScale > 1.3201)
+                            badProfileBounds += 1;
+                    }
+                }
+                c.eq(badProfileBounds, 0, "all 48 visual profiles obey MountScaleMax >= MountScale and SocketScale <= 1.32");
+                local badSocketCap = 0;
+                foreach (mid in V.AllMountIDs)
+                {
+                    local fam = M.Mounts[mid].Family;
+                    local lay = V.computeLayout(visActor, fam, false, mid);
+                    if (lay.SocketScale > 1.3201 || lay.SocketScale < 1.10)
+                        badSocketCap += 1;
+                }
+                c.eq(badSocketCap, 0, "all 37 tiered mounts stay within [1.10, 1.32] SocketScale cap");
+                c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 28, "raised serpent seat");
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
                 local recVis = M.newRecord("knight_warhorse", { Dur = 65 });
                 local halfPlate = M.Armors.knight_barding.Armor / 2;
@@ -373,16 +394,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         local key = aid + (V.CrossFamilyBeastArmors.find(aid) != null ? "_" + family : "");
                         testRec.Armor = aid;
                         local limit = M.Armors[aid].Armor / 2;
-                        foreach (val in [limit, 0, limit + 1])
+                        local fullVal = M.Armors[aid].Armor;
+                        foreach (val in [fullVal, limit + 1, limit, 1, 0, limit + 1])
                         {
                             testRec.ArmorVal = val;
                             V.refreshActor(visActor);
                             local layers = V.probeActorOffsets(visActor).MountSprites;
-                            local tail = key + (val <= limit ? "_damaged" : "");
+                            local expectedTail = val <= 0 ? "" : (key + (val <= limit ? "_damaged" : ""));
                             foreach (side in ["back", "front"])
                             {
                                 local layer = layers["pale_mount_armor_" + side];
-                                c.eq(layer.Visible ? layer.Brush : "", "pale_marmor_" + side + "_" + tail, mid + " " + tail + " " + side);
+                                local expectedBrush = expectedTail == "" ? "" : ("pale_marmor_" + side + "_" + expectedTail);
+                                c.eq(layer.Visible ? layer.Brush : "", expectedBrush, mid + " " + aid + " val=" + val + " " + side);
                             }
                         }
                     }
