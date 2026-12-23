@@ -291,7 +291,7 @@ fn test_g88_audit19_necro_infusion_heal_fat_restore_and_refresh_no_extra_ap() {
 
 #[test]
 fn test_g88_audit20_live_unbaking_ap_mv_init_stats_and_no_daze_ap_bug() {
-    // Actor with Infusion (+2 AP, -1 mvAp, +75 init) + Tendon (+2 AP, -1 mvAp) + Possessed (+3 AP, +15 msk, +50 init)
+    // Actor with Infusion (+2 AP, -1 mvAp, +30 init) + Tendon (+2 AP, -1 mvAp) + Possessed (+3 AP, +15 msk, +50 init)
     // + Knee Arrow (+2 mvAp) + Daze (must NOT reduce AP!) + Deep Impact (80% 4-stat) + Covering Ally (-15 4-stat)
     let mut a0 = make_base_actor(1, 0, 5, 6);
     a0["isUd"] = json!(true);
@@ -301,8 +301,8 @@ fn test_g88_audit20_live_unbaking_ap_mv_init_stats_and_no_daze_ap_bug() {
     a0["ap"] = json!(16);
     // Base mvAp flat=2 -> -1(inf) -1(tendon) +2(knee) = 2 (rough=3 -> 3, swamp=4 -> 4)
     a0["mvC"] = json!([2, 4, 3, 6, 4, 8]);
-    // Base init=100 -> *0.75(daze) +50(poss) +75(inf) = 200 live
-    a0["init"] = json!(200);
+    // Base init=100 -> *0.75(daze) +50(poss) +30(inf) = 155 live
+    a0["init"] = json!(155);
     // Base msk=80 -> +15(poss) -15(covAlly) = 80 live
     a0["msk"] = json!(80);
     a0["infT"] = json!(2);
@@ -327,9 +327,9 @@ fn test_g88_audit20_live_unbaking_ap_mv_init_stats_and_no_daze_ap_bug() {
     let (ap_no_knee, _) = st.actors[0].step_ap_fat(0, 0);
     assert!(ap_no_knee <= ap_with_knee);
 
-    // Unbaked base init anchor must be 100 ((200 - 75 - 50) / 0.75), so effective_initiative matches live 200 without double-baking!
+    // Unbaked base init anchor must be 100 ((155 - 30 - 50) / 0.75), so effective_initiative matches live 155 without double-baking!
     assert_eq!(st.actors[0].r1_init_base, 100, "Unbaked r1_init_base must be 100");
-    assert!((st.actors[0].effective_initiative() - 200.0).abs() < 0.1, "Effective initiative must match live 200 without double-baking");
+    assert!((st.actors[0].effective_initiative() - 155.0).abs() < 0.1, "Effective initiative must match live 155 without double-baking");
     // Unbaked msk must be 80 (80 - 15 + 15)
     assert!((st.actors[0].r1_msk_unbaked - 80.0).abs() < 1e-3, "Unbaked r1_msk_unbaked must be 80");
     assert_eq!(st.actors[0].effective_msk(), 80, "Effective msk must remain 80");

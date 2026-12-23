@@ -521,7 +521,7 @@ impl FlatActor {
         }
         if self.poison_turns > 0 && !self.is_undead() { v -= 10.0 * (self.poison_turns as f32); }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { v += 50.0; }
-        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { v += 75.0; }
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { v += 30.0; }
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { v -= 50.0; }
         if (self.effects & EFF_ONSLAUGHT) != 0 { v += 20.0; }
         if (self.effects & EFF_BGP_VESSEL) != 0 { v += 10.0; }
@@ -1234,7 +1234,7 @@ impl FlatActor {
         if (self.effects & EFF_BGP_VESSEL) != 0 { init_u -= 10.0; }
         if (self.effects & EFF_ONSLAUGHT) != 0 { init_u -= 20.0; }
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { init_u += 50.0; }
-        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { init_u -= 75.0; }
+        if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { init_u -= 30.0; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { init_u -= 50.0; }
         if self.poison_turns > 0 && !self.is_undead() { init_u += 10.0 * (self.poison_turns as f32); }
         if self.is_rooted() { init_u = rf_unbake_init_mult(init_u, 0.55); }
