@@ -387,32 +387,52 @@
     // ---------------- 升阶对比 ----------------
 
     VIEWS.BRANCH = function (ui, d) {
-        var self = this, b = d.branch, i, k, html, ok = true, ways = [];
+        var self = this, b = d.branch, i, k, html, ok = false, ways = [];
         if (!b) return;
         var u = b.unit;
         for (i = 0; i < u.choices.length; ++i) if (!b.chosen || u.choices[i].key === b.chosen) ways.push(u.choices[i]);
-        html = '<div class="pl-box pl-bl"><div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + "<br/>" + u.level + ' 级 → <i class="is-good">' + u.newLevel + ' 级</i></p></div><div class="pl-h">消耗</div>';
-        for (i = 0; i < b.cost.length; ++i) {
-            var c = b.cost[i], enough = c.have >= c.need;
-            if (!enough) ok = false;
-            html += '<div class="pl-pay' + (enough ? "" : " is-short") + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" + c.need + "<i> / 现有 " + c.have + "</i></span></div>";
+        function payHtml(list) {
+            var h = "";
+            for (var p = 0; p < (list || []).length; ++p) {
+                var c = list[p], enough = c.have >= c.need;
+                h += '<div class="pl-pay' + (enough ? "" : " is-short") + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" + c.need + "<i> / 现有 " + c.have + "</i></span></div>";
+            }
+            return h;
         }
+        for (i = 0; i < ways.length; ++i) if (ways[i].affordable !== false) ok = true;
+        html = '<div class="pl-box pl-bl"><div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + "<br/>" + u.level + ' 级 → <i class="is-good">' + u.newLevel + ' 级</i></p></div><div class="pl-h">消耗<small class="pl-pay-tag">' + (b.chosen && ways.length ? esc(ways[0].name) : "悬停分支核对") + '</small></div><div class="pl-pays">' + payHtml(b.cost) + '</div>';
         html += '<div class="pl-h">说明</div><p class="pl-note">重置基础属性与特技，按新等级返还属性点和特技点。<br/><br/>保留：天赋星、特质、已学的常驻亡灵专属特技、装备、中阶专长。<br/><br/>镀金骨甲会清空，升阶后可再次镀金。' +
             (b.ranged ? "<br/><br/>武器不合用时配发新武器与弹药，换下的装备送入仓库。" : "") + '</p></div><div class="pl-br is-' + ways.length + '">';
         for (i = 0; i < ways.length; ++i) {
             var w = ways[i];
-            html += '<div class="pl-box pl-col"><div class="pl-chead">' + pic(w.icon) + "<b>" + esc(w.name) + "</b><s>" + RANK[w.tier] + "</s><p>" + esc(w.desc) + '</p></div><div class="pl-cstats">';
+            var cavMeta = "";
+            if (w.cavalry) {
+                var gName = w.giftMount ? (" · 赠【" + w.giftMount.name + "】") : "";
+                cavMeta = '<div class="pl-cav-badge">必得骑术' + esc(gName) + '</div>' +
+                    '<div class="pl-bcost' + (w.affordable ? "" : " is-short") + '">消耗：' + esc(w.costText) + "</div>";
+            }
+            html += '<div class="pl-box pl-col" data-wi="' + i + '"><div class="pl-chead">' + pic(w.icon) + "<b>" + esc(w.name) + "</b><s>" + RANK[w.tier] + "</s><p>" + esc(w.desc) + '</p></div><div class="pl-cstats">';
             for (k = 0; k < u.stats.length; ++k) html += "<div><span>" + b.labels[k] + "</span><b>" + u.stats[k] + "</b>" + change(u.stats[k], w.stats[k]) + "</div>";
             html += "</div>";
-            html += '<div class="pl-skills">';
+            html += '<div class="pl-skills">' + cavMeta;
             for (k = 0; k < w.skills.length; ++k) html += '<div class="pl-skill"><b>' + esc(w.skills[k].name) + "</b>" + esc(w.skills[k].desc) + "</div>";
             html += "</div>";
             var button = findButton(ui, b.chosen ? /^确认升阶为/ : new RegExp("^选择" + w.name + "$"));
-            html += '<div class="pl-act is-main' + (button ? "" : " is-off") + '" data-b="' + (button ? button.id : "") + '">' + (b.chosen ? (button ? "确认升阶为" + esc(w.name) : "材料不足") : button ? "选这条路" : esc(u.note || "现在不能升阶")) + "</div></div>";
+            var canClick = !!button && (!b.chosen || w.affordable !== false);
+            html += '<div class="pl-act is-main' + (canClick ? "" : " is-off") + '" data-b="' + (canClick ? button.id : "") + '">' + (b.chosen ? (canClick ? "确认升阶为" + esc(w.name) : "材料不足") : (button ? (w.affordable === false ? "查看（材料不足）" : "选这条路") : esc(u.note || "现在不能升阶"))) + "</div></div>";
         }
         ui.main.html(html + "</div>");
+        if (!b.chosen) {
+            ui.main.find(".pl-col").on("mouseenter", function () {
+                var w = ways[+$(this).attr("data-wi")];
+                if (w && w.cost) {
+                    ui.main.find(".pl-pays").html(payHtml(w.cost));
+                    ui.main.find(".pl-pay-tag").text(w.name);
+                }
+            });
+        }
         ui.main.find(".pl-col .pl-act").on("click", function () { var id = $(this).attr("data-b"); if (id !== "") self.pressPaleLedger(+id); });
-        ui.hint.html(b.chosen ? "<b>确认升阶</b>点下确认就开始仪式，消耗左边的材料，不能反悔。<br/>Esc 回到分支选择。" : "<b>升阶对比</b>白字是现在的基础属性，箭头后是升阶后的区间：绿色变高，红色变低。" + (ok ? "" : "材料还不够，可以先看看。") + "<br/>Esc 返回。");
+        ui.hint.html(b.chosen ? "<b>确认升阶</b>点下确认就开始仪式，消耗左边的材料，不能反悔。<br/>Esc 回到分支选择。" : "<b>升阶对比</b>白字是现在的基础属性，箭头后是升阶后的区间：绿色变高，红色变低；悬停分支卡片可在左侧核对对应消耗。" + (ok ? "" : "材料还不够，可以先看看。") + "<br/>Esc 返回。");
     };
 
     // 镜头移到登记地点后，在屏幕中央圈出那一格

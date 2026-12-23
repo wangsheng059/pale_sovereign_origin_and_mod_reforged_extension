@@ -265,10 +265,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             tamed_hyena = { Family = "hyena", Tier = 1, Undead = false, Dur = 30, Factory = null },
             frenzied_hyena = { Family = "hyena", Tier = 2, Undead = false, Dur = 45, Factory = null },
             spider = { Family = "spider", Tier = 1, Undead = false, Dur = 30, Factory = null },
-            venomfang_spider = { Family = "spider", Tier = 2, Undead = false, Dur = 40, Factory = null }
+            venomfang_spider = { Family = "spider", Tier = 2, Undead = false, Dur = 40, Factory = null },
+            serpent_mount = { Family = "serpent", Tier = 2, Undead = false, Dur = 65, Factory = null },
+            necroserpent = { Family = "serpent", Tier = 2, Undead = true, Dur = 65, Factory = null },
+            gilded_necroserpent = { Family = "serpent", Tier = 3, Undead = true, Dur = 100, Factory = "bone_scale_serpent_armor" }
         };
 
-        c.eq(M.Mounts.len(), 34, "total registered mounts == 34");
+        c.eq(M.Mounts.len(), 37, "total registered mounts == 37");
         local undeadCnt = 0, livingCnt = 0;
         foreach (id, spec in expectedMounts)
         {
@@ -295,10 +298,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local expRecon = ::Math.max(1, M.floor(spec.Dur * 0.30).tointeger());
             c.ok(expRaise >= 13 && expRecon >= 9, id + " raise/recondense derived sanity");
         }
-        c.eq(undeadCnt, 18, "18 undead mounts");
-        c.eq(livingCnt, 16, "16 living mounts");
+        c.eq(undeadCnt, 20, "20 undead mounts");
+        c.eq(livingCnt, 17, "17 living mounts");
 
-        // Exact 14 saddle armors per §4.6.
+        // Exact 16 saddle armors (14 base + 2 serpent armors).
         local expectedArmors = {
             linen_caparison = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
             mail_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
@@ -313,9 +316,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             ironmane_boar_armor = { Armor = 170, Class = "heavy", MinTier = 3, BoneRepair = false },
             carpet_saddle = { Armor = 40, Class = "light", MinTier = 1, BoneRepair = false },
             scale_camel_barding = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
-            spider_carapace = { Armor = 50, Class = "medium", MinTier = 2, BoneRepair = false }
+            spider_carapace = { Armor = 50, Class = "medium", MinTier = 2, BoneRepair = false },
+            bone_scale_serpent_armor = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
+            nether_gold_serpent_armor = { Armor = 155, Class = "heavy", MinTier = 3, BoneRepair = true }
         };
-        c.eq(M.Armors.len(), 14, "total registered mount armors == 14");
+        c.eq(M.Armors.len(), 16, "total registered mount armors == 16");
         foreach (aid, aspec in expectedArmors)
         {
             c.ok(aid in M.Armors, "armor exists: " + aid);
@@ -328,11 +333,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(adef.BoneRepair, aspec.BoneRepair, aid + " default BoneRepair");
         }
 
-        // BoneRepairIfUndead distinction for bone_plate_beast_armor & spider_carapace.
+        // BoneRepairIfUndead distinction for bone_plate_beast_armor, spider_carapace & bone_scale_serpent_armor.
         c.eq(MC.isArmorBoneRepair("bone_plate_beast_armor", "undead_direwolf"), true, "bone_plate_beast_armor bone-repairs on undead wolf");
         c.eq(MC.isArmorBoneRepair("bone_plate_beast_armor", "tamed_direwolf"), false, "bone_plate_beast_armor tool-repairs on living wolf");
         c.eq(MC.isArmorBoneRepair("spider_carapace", "undead_spider"), true, "spider_carapace bone-repairs on undead spider");
         c.eq(MC.isArmorBoneRepair("spider_carapace", "venomfang_spider"), false, "spider_carapace tool-repairs on living spider");
+        c.eq(MC.isArmorBoneRepair("bone_scale_serpent_armor", "necroserpent"), true, "bone_scale_serpent_armor bone-repairs on necroserpent");
+        c.eq(MC.isArmorBoneRepair("bone_scale_serpent_armor", "serpent_mount"), false, "bone_scale_serpent_armor tool-repairs on living serpent");
+        c.eq(MC.isArmorBoneRepair("nether_gold_serpent_armor", "gilded_necroserpent"), true, "nether_gold_serpent_armor always bone-repairs");
+        c.eq(M.Armors.nether_gold_serpent_armor.BlocksSpears, true, "nether_gold_serpent_armor BlocksSpears == true");
+        c.eq(M.Armors.nether_gold_serpent_armor.ChargeRange, 0, "nether_gold_serpent_armor ChargeRange == 0");
+        c.approx(M.Mounts.necroserpent.RangedLossMult, 0.75, 0.001, "necroserpent RangedLossMult == 0.75");
+        c.approx(M.Mounts.necroserpent.FireLossMult, 1.5, 0.001, "necroserpent FireLossMult == 1.5");
+        c.approx(M.Mounts.gilded_necroserpent.RangedLossMult, 0.75, 0.001, "gilded_necroserpent RangedLossMult == 0.75");
+        c.approx(M.Mounts.gilded_necroserpent.FireLossMult, 1.5, 0.001, "gilded_necroserpent FireLossMult == 1.5");
+        c.eq(M.Families.serpent.MountFatMax, 60, "serpent family MountFatMax == 60");
+        c.eq(M.Families.serpent.MountFatRec, 15, "serpent family MountFatRec == 15");
+        c.eq(M.Families.serpent.ImpactCap, null, "serpent family ImpactCap == null");
+        c.approx(M.Families.serpent.Charge.ArmorDamageMult, 1.15, 0.001, "serpent family Charge.ArmorDamageMult == 1.15");
         c.eq(MC.isArmorBoneRepair("bone_barding", "bone_warhorse"), true, "bone_barding always bone-repairs");
         c.eq(MC.isArmorBoneRepair("nether_iron_barding", "nightmare"), true, "nether_iron_barding always bone-repairs");
 
@@ -563,7 +581,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.eq(MC.BranchPerkChances.tomb_halberdier, 25, "tomb_halberdier 25%");
         c.eq(MC.BranchPerkChances.bone_blade, 25, "bone_blade 25%");
         c.eq(MC.BranchPerkChances.skeleton_king, 40, "skeleton_king 40%");
-        c.eq(MC.BranchPerkChances.barrow_knight, 100, "barrow_knight 100%");
+        c.eq(MC.BranchPerkChances.barrow_knight, 100, "barrow_knight (死亡骑士) 100%");
+        c.eq(MC.BranchPerkChances.headless_rider, 100, "headless_rider (无头骑士) 100%");
+        c.eq(MC.BranchPerkChances.necropolis_knight, 100, "necropolis_knight (墓地骑士) 100%");
         c.eq(MC.BranchPerkChances.tomb_blademaster, 30, "tomb_blademaster 30%");
         c.eq(MC.BranchPerkChances.spectral_knight, 100, "spectral_knight 100%");
         c.eq(MC.getBranchPerkChance("fallen_hero"), 15, "unspecified undead branch 15%");
@@ -676,11 +696,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             S.set("Oath", S.Oath.Champion);
             S.FreeTier = false;
             S.SuppressPromoAnim = true;
-            ::World.Assets.addMoney(2000);
-            addedItems.extend(giveStashItems("scripts/items/misc/pale_jade_item", 2));
+            ::World.Assets.addMoney(8000);
+            addedItems.extend(giveStashItems("scripts/items/misc/pale_jade_item", 10));
             addedItems.extend(giveStashItems("scripts/items/loot/rf_geist_tear_item", 2));
-            if (S.get("Reserve") > S.reserveLimit() - 6)
-                S.set("Reserve", ::Math.max(0, S.reserveLimit() - 10));
+            S.set("Reserve", ::Math.max(S.get("Reserve"), 90));
+
+            // Verify Death Knight rename & per-branch cavalry promotion costs.
+            c.eq(S.TierBranches.barrow_knight.Name, "死亡骑士", "barrow_knight renamed to 死亡骑士");
+            local cBK = S.tierCostFor("barrow_knight");
+            local cHR = S.tierCostFor("headless_rider");
+            local cSK = S.tierCostFor("spectral_knight");
+            local cNK = S.tierCostFor("necropolis_knight");
+            c.ok(cBK.Jade == 2 && cBK.Reserve == 20 && cBK.Money == 1200, "barrow_knight cost == 2J/20R/1200C");
+            c.ok(cHR.Jade == 2 && cHR.Reserve == 20 && cHR.Money == 1200, "headless_rider cost == 2J/20R/1200C");
+            c.ok(cSK.Jade == 2 && cSK.GeistTear == 1 && cSK.Reserve == 8 && cSK.Money == 1200, "spectral_knight cost == 2J/1T/8R/1200C");
+            c.ok(cNK.Jade == 2 && cNK.Reserve == 22 && cNK.Money == 1500, "necropolis_knight cost == 2J/22R/1500C (0 serpent_skin)");
 
             gUnmounted = createRosterBro("scripts/skills/backgrounds/pale_wailing_wraith_background", 7, true, "GhostUnmounted");
             gUnmounted.getFlags().set("PaleGhost", true);
@@ -697,16 +727,61 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(gUnmounted.getSkills().hasSkill("effects.pale_spectral_ride"), "promoted spectral_knight has pale_spectral_ride passive");
             c.ok(gUnmounted.getPerkTree().hasPerkGroup(M.PerkGroupID), "promoted spectral_knight guaranteed Horsemanship group");
             local giftRec = M.getBoundRecord(gUnmounted);
-            c.ok(giftRec != null && giftRec.Mount == "bone_warhorse", "unmounted spectral_knight gifted bound bone_warhorse");
+            c.ok(giftRec != null && giftRec.Mount == "bone_warhorse" && giftRec.Armor == "" && giftRec.FactoryGiven == true, "unmounted spectral_knight gifted bound bare bone_warhorse");
 
             gMounted = createRosterBro("scripts/skills/backgrounds/pale_wailing_wraith_background", 7, true, "GhostMounted");
             gMounted.getFlags().set("PaleGhost", true);
             local existingRec = M.newRecord("bone_nag");
             M.bind(gMounted, existingRec);
-            local resBefore = S.get("Reserve");
+            local bwBefore = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse").len();
             S.tierPromote(gMounted, "spectral_knight");
-            c.eq(S.get("Reserve") - resBefore, 4, "already-mounted spectral_knight gains +4 Reserve");
             c.eq(M.getBoundRecord(gMounted).UID, existingRec.UID, "already-mounted spectral_knight retains original mount");
+            local bwAfterList = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse");
+            c.eq(bwAfterList.len(), bwBefore + 1, "already-mounted spectral_knight receives zero-loss bare bone_warhorse in stash");
+            if (bwAfterList.len() > bwBefore)
+            {
+                local gSt = bwAfterList[bwAfterList.len() - 1];
+                c.ok(gSt.Record.Armor == "" && gSt.Record.FactoryGiven == true, "stashed gifted bone_warhorse is bare & FactoryGiven");
+                ::World.Assets.getStash().remove(gSt.Item);
+            }
+
+            // Headless Rider promotion: helmet auto-unequipped to stash, Head slot blocked, gifts bare rotten_warhorse!
+            S.set("Reserve", 30);
+            local zPre = createRosterBro("scripts/skills/backgrounds/pale_fallen_hero_background", 7, true, "HeadlessPre");
+            local testHelm = ::new("scripts/items/helmets/nasal_helmet");
+            zPre.getItems().equip(testHelm);
+            S.tierPromote(zPre, "headless_rider");
+            c.eq(zPre.getBackground().getID(), "background.pale_headless_rider", "promoted to pale_headless_rider");
+            c.inRange(zPre.getBaseProperties().Hitpoints, 118, 132, "headless_rider HP in [118,132]");
+            c.eq(zPre.getItems().getItemAtSlot(::Const.ItemSlot.Head), null, "headless_rider promotion auto-unequipped helmet");
+            c.ok(::World.Assets.getStash().getItems().find(testHelm) != null, "unequipped helmet placed into stash");
+            c.eq(zPre.getItems().equip(testHelm), false, "headless_rider blocks re-equipping helmet");
+            c.ok(zPre.getSkills().hasSkill("effects.pale_headless_ride"), "headless_rider has pale_headless_ride talent");
+            c.ok(zPre.getPerkTree().hasPerkGroup(M.PerkGroupID), "headless_rider guaranteed Horsemanship group");
+            local hrGift = M.getBoundRecord(zPre);
+            c.ok(hrGift != null && hrGift.Mount == "rotten_warhorse" && hrGift.Armor == "" && hrGift.FactoryGiven == true, "headless_rider auto-gifted bound bare rotten_warhorse");
+            ::World.Assets.getStash().remove(testHelm);
+            removeRosterBro(zPre);
+
+            // Necropolis Knight promotion: gifts bare necroserpent, guaranteed Horsemanship, exact stat ranges!
+            S.set("Reserve", 30);
+            local sPre = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "NecroPre");
+            S.tierPromote(sPre, "necropolis_knight");
+            c.eq(sPre.getBackground().getID(), "background.pale_necropolis_knight", "promoted to pale_necropolis_knight");
+            c.inRange(sPre.getBaseProperties().Hitpoints, 83, 97, "necropolis_knight HP in [83,97]");
+            c.ok(sPre.getSkills().hasSkill("effects.pale_necropolis_ride"), "necropolis_knight has pale_necropolis_ride talent");
+            c.ok(sPre.getPerkTree().hasPerkGroup(M.PerkGroupID), "necropolis_knight guaranteed Horsemanship group");
+            local nkGift = M.getBoundRecord(sPre);
+            c.ok(nkGift != null && nkGift.Mount == "necroserpent" && nkGift.Armor == "" && nkGift.FactoryGiven == true, "necropolis_knight auto-gifted bound bare necroserpent");
+            removeRosterBro(sPre);
+
+            // Death Knight (barrow_knight) promotion: gifts bare bone_warhorse!
+            S.set("Reserve", 30);
+            local dPre = createRosterBro("scripts/skills/backgrounds/pale_grave_guard_background", 7, true, "DeathPre");
+            S.tierPromote(dPre, "barrow_knight");
+            local dkGift = M.getBoundRecord(dPre);
+            c.ok(dkGift != null && dkGift.Mount == "bone_warhorse" && dkGift.Armor == "" && dkGift.FactoryGiven == true, "barrow_knight (死亡骑士) auto-gifted bound bare bone_warhorse");
+            removeRosterBro(dPre);
         }
         catch (e1) { c.ok(false, "world promotion exception: " + e1); }
         removeRosterBro(gUnmounted);
@@ -879,6 +954,146 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         srEff.onTurnStart();
                         c.eq(M.isMounted(rider), false, "once-per-battle recondensation limit enforced");
                     }
+
+                    // Part 3: Live Tactical Checks for Headless Rider, Necropolis Knight & Serpent Family.
+                    local tH1 = ::Tactical.getTileSquare(_arena.X + 7, _arena.Y + 4);
+                    local tH2 = tH1.getNextTile(1);
+                    local tH3 = tH2.getNextTile(1);
+                    local hrDef = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, tH1.SquareCoords.X, tH1.SquareCoords.Y);
+                    local hrAtk = T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider", ::Const.Faction.Enemy, tH2.SquareCoords.X, tH2.SquareCoords.Y);
+                    spawned.extend([hrDef, hrAtk]);
+                    hrDef.getFlags().set("PalePermanentUndead", true);
+                    hrDef.getFlags().set("PaleHeadless", true);
+                    local hrEff = ::new("scripts/skills/effects/pale_headless_ride_effect");
+                    hrEff.configure("headless_ride");
+                    hrDef.getSkills().add(hrEff);
+                    T.equipLoadout(hrDef, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+                    hrDef.getBaseProperties().Hitpoints = 125; hrDef.setHitpoints(125); hrDef.setFatigue(0);
+                    hrDef.getSkills().update();
+                    c.eq(S.isHeadlessRider(hrDef), true, "S.isHeadlessRider recognizes tactical headless rider");
+                    local blockedHelm = ::new("scripts/items/helmets/nasal_helmet");
+                    c.eq(hrDef.getItems().equip(blockedHelm), false, "tactical headless rider blocks helmet equip");
+
+                    // Headshot negation: 0 HP, 0 armor, 0 fatigue, 0 injury, 0 weapon durability loss, NO knock_out stun!
+                    T.equipLoadout(hrAtk, "scripts/items/weapons/winged_mace", null, null, null);
+                    local mace = hrAtk.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+                    local koSk = hrAtk.getSkills().getSkillByID("actives.knock_out");
+                    local hpPre = hrDef.getHitpoints();
+                    local armPre = hrDef.getArmor(::Const.BodyPart.Body);
+                    local fatPre = hrDef.getFatigue();
+                    local weapPre = mace.getCondition();
+                    local headHit = T.makePhysicalHit(55, 50, 0.5, ::Const.BodyPart.Head);
+                    headHit.DamageFatigue = 15;
+                    headHit.DamageMinimum = 10;
+                    headHit.BodyDamageMult = 1.5;
+                    headHit.FatalityChanceMult = 10.0;
+                    headHit.Injuries = ::Const.Injury.BluntHead;
+                    headHit.InjuryThresholdMult = 0.01;
+                    headHit.Tile = hrDef.getTile();
+                    hrDef.onDamageReceived(hrAtk, koSk, headHit);
+                    if (koSk != null)
+                        hrAtk.getSkills().onTargetHit(koSk, hrDef, ::Const.BodyPart.Head, 0, 0);
+                    mace.onDamageDealt(hrDef, koSk, headHit);
+                    c.eq(headHit.PaleHeadlessMiss, true, "headshot flagged PaleHeadlessMiss");
+                    c.eq(hrDef.getHitpoints(), hpPre, "headshot deals 0 HP damage to headless rider");
+                    c.eq(hrDef.getArmor(::Const.BodyPart.Body), armPre, "headshot deals 0 armor damage");
+                    c.eq(hrDef.getFatigue(), fatPre, "headshot adds 0 fatigue");
+                    c.eq(hrDef.getSkills().hasSkill("effects.stunned"), false, "headshot blocks knock_out Stun");
+                    c.eq(hrDef.getSkills().hasSkill("effects.dazed"), false, "headshot blocks Dazed");
+                    c.eq(mace.getCondition(), weapPre, "headshot causes 0 weapon durability loss");
+                    // Body hit STILL inflicts normal damage!
+                    local bodyHit = T.makePhysicalHit(30, 20, 0.5, ::Const.BodyPart.Body);
+                    bodyHit.Tile = hrDef.getTile();
+                    hrDef.onDamageReceived(hrAtk, koSk, bodyHit);
+                    c.ok(hrDef.getHitpoints() < hpPre || hrDef.getArmor(::Const.BodyPart.Body) < armPre, "body hit still damages headless rider normally");
+
+                    // Necropolis Knight talent: +15% Polearm/Spear vs Cavalry & Large Monsters (NOT Direwolf), +5% hit / +10% dmg vs Poisoned!
+                    local nk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, tH3.SquareCoords.X, tH3.SquareCoords.Y);
+                    spawned.push(nk);
+                    local nkEff = ::new("scripts/skills/effects/pale_necropolis_ride_effect");
+                    nkEff.configure("necropolis_ride");
+                    nk.getSkills().add(nkEff);
+                    T.equipLoadout(nk, "scripts/items/weapons/billhook", null, null, null);
+                    nk.getBaseProperties().MeleeSkill = 100;
+                    nk.getSkills().update();
+                    local strikeSk = nk.getSkills().getSkillByID("actives.strike");
+                    local pFoot = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
+                    // Mount enemy to test Cavalry +15% (stacks multiplicatively with foot Polearm anti-cavalry x1.25 -> 1.4375).
+                    M.attach(hrAtk, M.newRecord("warhorse"));
+                    local pCav = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
+                    c.approx(pCav.DamageTotalMult / pFoot.DamageTotalMult, 1.4375, 0.02, "necropolis_ride +15% polearm dmg x foot anti-cav 1.25 == 1.4375");
+                    M.dismount(hrAtk, "forced");
+                    // Large monsters vs excluded Direwolf.
+                    local tM1 = ::Tactical.getTileSquare(_arena.X + 8, _arena.Y + 6);
+                    local tM2 = ::Tactical.getTileSquare(_arena.X + 9, _arena.Y + 6);
+                    local tM3 = ::Tactical.getTileSquare(_arena.X + 10, _arena.Y + 6);
+                    local unhold = T.spawnUnit("scripts/entity/tactical/enemies/unhold", ::Const.Faction.Enemy, tM1.SquareCoords.X, tM1.SquareCoords.Y);
+                    local serpFoe = T.spawnUnit("scripts/entity/tactical/enemies/serpent", ::Const.Faction.Enemy, tM2.SquareCoords.X, tM2.SquareCoords.Y);
+                    local dwolf = T.spawnUnit("scripts/entity/tactical/enemies/direwolf", ::Const.Faction.Enemy, tM3.SquareCoords.X, tM3.SquareCoords.Y);
+                    spawned.extend([unhold, serpFoe, dwolf]);
+                    local pUnhold = nk.getSkills().buildPropertiesForUse(strikeSk, unhold);
+                    local pSerp = nk.getSkills().buildPropertiesForUse(strikeSk, serpFoe);
+                    local pWolf = nk.getSkills().buildPropertiesForUse(strikeSk, dwolf);
+                    c.approx(pUnhold.DamageTotalMult / pFoot.DamageTotalMult, 1.15, 0.02, "necropolis_ride +15% vs Unhold");
+                    c.approx(pSerp.DamageTotalMult / pFoot.DamageTotalMult, 1.15, 0.02, "necropolis_ride +15% vs Serpent");
+                    c.approx(pWolf.DamageTotalMult / pFoot.DamageTotalMult, 1.00, 0.02, "necropolis_ride EXCLUDES Direwolf (0% bonus)");
+                    // Poisoned target: +5% MeleeSkill & +10% damage!
+                    MC.applyMountStatus(hrAtk, "mount_serpent_venom");
+                    local pPois = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
+                    c.eq(pPois.MeleeSkill - pFoot.MeleeSkill, 5, "necropolis_ride +5% MeleeSkill vs poisoned target");
+                    c.approx(pPois.DamageTotalMult / pFoot.DamageTotalMult, 1.10, 0.02, "necropolis_ride +10% melee dmg vs poisoned target");
+
+                    // Serpent mount: MountFatMax=60, MountFatRec=15, Sand & RoughGround == FlatGround, Charge 5/6 AP (no venom), Serpent Bite 3 AP / 12 MF / applies venom!
+                    local srRec = M.newRecord("necroserpent");
+                    local srSt = M.attach(nk, srRec);
+                    nk.setActionPoints(9); nk.setFatigue(0);
+                    nk.getSkills().update();
+                    local apCosts = nk.getActionPointCosts();
+                    c.eq(apCosts[::Const.Tactical.TerrainType.Sand], apCosts[::Const.Tactical.TerrainType.FlatGround], "serpent Sand AP == FlatGround");
+                    c.eq(apCosts[::Const.Tactical.TerrainType.RoughGround], apCosts[::Const.Tactical.TerrainType.FlatGround], "serpent RoughGround AP == FlatGround");
+                    local fatCosts = nk.getFatigueCosts();
+                    c.eq(fatCosts[::Const.Tactical.TerrainType.Sand], fatCosts[::Const.Tactical.TerrainType.FlatGround], "serpent Sand Fat == FlatGround");
+                    c.eq(fatCosts[::Const.Tactical.TerrainType.RoughGround], fatCosts[::Const.Tactical.TerrainType.FlatGround], "serpent RoughGround Fat == FlatGround");
+                    local chSk = nk.getSkills().getSkillByID(M.ChargeID);
+                    c.eq(chSk.getActionPointCost(), 6, "serpent + 2H billhook Charge AP == 6");
+                    T.equipLoadout(nk, "scripts/items/weapons/arming_sword", null, null, null);
+                    nk.getSkills().update();
+                    c.eq(chSk.getActionPointCost(), 5, "serpent + 1H arming_sword Charge AP == 5");
+
+                    local sbSk = nk.getSkills().getSkillByID(MC.SerpentBiteID);
+                    c.ok(sbSk != null && !sbSk.isHidden(), "serpent rider receives active pale_mount_serpent_bite");
+                    if (sbSk != null)
+                    {
+                        c.eq(sbSk.getActionPointCost(), 3, "serpent bite AP == 3");
+                        c.eq(sbSk.getFatigueCost(), 0, "serpent bite rider fatigue == 0");
+                        c.eq(sbSk.getMountFatigueCost(), 12, "serpent bite mount fatigue == 12");
+                        c.eq(sbSk.m.MinRange, 1, "serpent bite MinRange == 1");
+                        c.eq(sbSk.m.MaxRange, 2, "serpent bite MaxRange == 2");
+                        local bT2 = sbSk.getDamageBounds();
+                        c.ok(bT2.Min == 35 && bT2.Max == 55, "T2 necroserpent bite bounds == 35..55");
+                        // Test live venom application on living target vs skip on poison-immune skeleton!
+                        hrAtk.getSkills().removeByID("effects.pale_mount_serpent_venom_status");
+                        hrAtk.getSkills().update();
+                        local initBeforeV = hrAtk.getCurrentProperties().getInitiative();
+                        sbSk.onTargetHit(sbSk, hrAtk, ::Const.BodyPart.Body, 20, 0);
+                        local vEff = hrAtk.getSkills().getSkillByID("effects.pale_mount_serpent_venom_status");
+                        c.ok(vEff != null, "serpent bite applies effects.pale_mount_serpent_venom_status to living target");
+                        hrAtk.getSkills().update();
+                        c.eq(initBeforeV - hrAtk.getCurrentProperties().getInitiative(), 15, "mount_serpent_venom lowers Initiative by 15");
+
+                        local tSk = ::Tactical.getTileSquare(_arena.X + 9, _arena.Y + 4);
+                        local skFoe = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_light", ::Const.Faction.Enemy, tSk.SquareCoords.X, tSk.SquareCoords.Y);
+                        spawned.push(skFoe);
+                        sbSk.onTargetHit(sbSk, skFoe, ::Const.BodyPart.Body, 20, 0);
+                        c.eq(skFoe.getSkills().hasSkill("effects.pale_mount_serpent_venom_status"), false, "serpent bite skips poison-immune skeleton");
+                    }
+                    // Verify T3 gilded_necroserpent bite damage bounds == 45..65!
+                    M.dismount(nk, "forced");
+                    M.attach(nk, M.newRecord("gilded_necroserpent"));
+                    nk.getSkills().update();
+                    local sbT3 = nk.getSkills().getSkillByID(MC.SerpentBiteID);
+                    local bT3 = sbT3 != null ? sbT3.getDamageBounds() : null;
+                    c.ok(bT3 != null && bT3.Min == 45 && bT3.Max == 65, "T3 gilded_necroserpent bite bounds == 45..65");
                 }
                 catch (e2) { c.ok(false, "tactical spectral assert exception: " + e2); }
                 foreach (u in spawned)
@@ -918,11 +1133,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             sanctum_warhorse = "hellfire_destrier",
             frenzied_direwolf = "frenzied_hellwolf",
             ironmane_boar = "ironmane_rotten_boar",
-            unicorn = "nightmare"
+            unicorn = "nightmare",
+            serpent_mount = "necroserpent"
         };
-        c.eq(MC.BoneBindMap.len(), 16, "BoneBindMap has all 16 living mounts");
+        c.eq(MC.BoneBindMap.len(), 17, "BoneBindMap has all 17 living mounts (incl. serpent_mount -> necroserpent)");
         foreach (liv, und in expMap)
             c.eq(MC.BoneBindMap[liv], und, "BoneBindMap " + liv + " -> " + und);
+
+        // Verify Soul Furnace gilded_necroserpent upgrade requires 0 jade (12 Res + 1400 Cr).
+        local gildedRec = null;
+        foreach (fr in MC.ForgeRecipes)
+            if (fr.Key == "gilded_necroserpent") gildedRec = fr;
+        c.ok(gildedRec != null && gildedRec.Reserve == 12 && gildedRec.Money == 1400 && (!("Jade" in gildedRec) || gildedRec.Jade == 0), "Soul Furnace gilded_necroserpent upgrade: 12 Res + 1400 Cr + 0 Jade");
 
         c.eq(MC.getBoneBindCost("nag", "soulburn").WeakDays, 0, "T1 soulburn 0 weak days");
         c.eq(MC.getBoneBindCost("nag", "saltseal").Allowed, false, "T1 saltseal disallowed");
@@ -1643,7 +1865,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(loaded.m.Value, adef.Value, aid + " fixed value after save/load");
             ++armorsChecked;
         }
-        c.eq(armorsChecked, 14, "all 14 mount armors verified against BBFusion");
+        c.eq(armorsChecked, 16, "all 16 mount armors verified against BBFusion");
 
         local mountsChecked = 0;
         foreach (mid, mdef in M.Mounts)
@@ -1655,7 +1877,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(::BBFusion.IsEligible(mItem), false, mid + " BBFusion.IsEligible == false");
             ++mountsChecked;
         }
-        c.eq(mountsChecked, 34, "all 34 mounts verified against BBFusion");
+        c.eq(mountsChecked, 37, "all 37 mounts verified against BBFusion");
 
         local ctrlScripts = [
             "scripts/items/weapons/arming_sword",

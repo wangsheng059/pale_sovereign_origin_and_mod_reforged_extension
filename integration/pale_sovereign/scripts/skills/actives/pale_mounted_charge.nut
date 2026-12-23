@@ -157,7 +157,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         if (rules.Push == 2) effects.push("击退 2 格（撞停击晕 1 回合）");
         if (rules.Bleed) effects.push("流血 2 回合（" + M.WolfBleed[state.Mount.Tier] + " 点/回合）");
         if (rules.Chill) effects.push("墓森骨寒");
-        if (rules.ArmorDamageMult != 1.0) effects.push("护甲伤害 +30%");
+        if (rules.ArmorDamageMult != 1.0) effects.push("护甲伤害 +" + ::Math.round((rules.ArmorDamageMult - 1.0) * 100) + "%");
         local text = "";
         foreach (effect in effects)
             text += (text == "" ? "" : "，") + effect;

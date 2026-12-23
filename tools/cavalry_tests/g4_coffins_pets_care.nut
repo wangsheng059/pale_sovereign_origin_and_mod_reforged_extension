@@ -471,8 +471,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             c.eq(nTotal, 64, "exact 64 pet prototypes mapped");
             c.eq(nRider, 35, "exact 35 rider prototypes");
-            c.eq(nMount, 8, "exact 8 saddleable beast/undead prototypes");
-            c.eq(nNone, 21, "exact 21 foot-only/disallowed prototypes");
+            c.eq(nMount, 9, "exact 9 saddleable beast/undead prototypes (incl. serpent)");
+            c.eq(nNone, 20, "exact 20 foot-only/disallowed prototypes");
+            c.eq(C.PrototypeRules.serpent.Role, "mount", "serpent prototype is saddleable mount");
+            c.ok("serpent" in C.FamilyRules.regular && "serpent" in C.FamilyRules.heavy_elite && "serpent" in C.FamilyRules.mummy && "serpent" in C.FamilyRules.lich, "serpent added to undead coffin family rules");
+            if ("Pets" in M && M.Pets != null)
+            {
+                local rSnake = ("Snake" in M.Pets.SaddleRules) ? M.Pets.SaddleRules.Snake : null;
+                local rBgpSerp = ("BGP_serpent" in M.Pets.SaddleRules) ? M.Pets.SaddleRules.BGP_serpent : null;
+                c.ok(rSnake != null && rSnake.Base == "serpent_mount" && rSnake.Upgraded == "serpent_mount", "Pets.SaddleRules maps AC Snake -> serpent_mount");
+                c.ok(rBgpSerp != null && rBgpSerp.Base == "necroserpent" && rBgpSerp.Upgraded == "gilded_necroserpent", "Pets.SaddleRules maps BGP_serpent -> necroserpent/gilded_necroserpent");
+            }
 
             // Non-undead Category ("goblin" / "orc") recognized cleanly by Coffins without modifying S.isCoffin.
             c.eq(C.PrototypeRules.goblin_fighter.Category, "goblin", "goblin_fighter non-undead category handled");

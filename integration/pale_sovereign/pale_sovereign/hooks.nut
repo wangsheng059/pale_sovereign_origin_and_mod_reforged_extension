@@ -307,6 +307,8 @@ mod.hook("scripts/entity/tactical/player", function(q)
         if (S.isUndead(this))
         {
             this.m.MoraleState = ::Const.MoraleState.Ignore;
+            if (S.isHeadlessRider(this))
+                this.getFlags().set("PaleHeadless", true);
             S.restoreTierSkills(this);
             S.applyUndeadLook(this);
             S.ensureUndeadInjurySupport(this);
@@ -444,6 +446,8 @@ mod.hook("scripts/items/item_container", function(q)
                 if (slot == ::Const.ItemSlot.Body || slot == ::Const.ItemSlot.Head || slot == ::Const.ItemSlot.Offhand)
                     return false;
             }
+            if (S.isHeadlessRider(actor) && _item.getSlotType() == ::Const.ItemSlot.Head)
+                return false;
             if (_item.getID().find("weapon.pale_staff") == 0)
             {
                 local background = actor.getSkills().getSkillByID(S.Chief);
@@ -1386,3 +1390,84 @@ S.Mod.hook("scripts/states/world/asset_manager", function(q)
         return __original();
     };
 });
+
+// Installed in VeryLate so Headless Rider head-hit negation wraps outermost around Reforged, Modular Vanilla,
+// Pandora's Hobby, and Late cavalry damage hooks — zeroing all damage, fatigue, injury, durability loss, and secondary
+// effects (stun, daze, bleed, poison, Split Man follow-up) whenever BodyPart == Head.
+S.HeadlessMissLast <- null;
+S.HeadlessHooksInstalled <- false;
+S.installHeadlessRiderHooks <- function()
+{
+    if (this.HeadlessHooksInstalled)
+        return;
+    this.HeadlessHooksInstalled = true;
+
+    mod.hook("scripts/entity/tactical/actor", function(q)
+    {
+        q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
+        {
+            if (_hitInfo != null && _hitInfo.BodyPart == ::Const.BodyPart.Head && S.isHeadlessRider(this))
+            {
+                _hitInfo.DamageRegular = 0;
+                _hitInfo.DamageArmor = 0;
+                _hitInfo.DamageInflictedHitpoints = 0;
+                _hitInfo.DamageInflictedArmor = 0;
+                _hitInfo.DamageFatigue = 0;
+                _hitInfo.Injuries = null;
+                _hitInfo.FatalityChanceMult = 0.0;
+                _hitInfo.PaleHeadlessMiss <- true;
+                S.HeadlessMissLast = {
+                    TargetID = this.getID(),
+                    Frame = ::Time.getFrame(),
+                    Skill = _skill
+                };
+                if (::Tactical.isActive() && !this.isHiddenToPlayer())
+                {
+                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(this) + " 断颈无首，命中头部的攻击完全落空！");
+                    try
+                    {
+                        local tile = this.getTile();
+                        if (tile != null)
+                        {
+                            local sfx = "sounds/combat/swing_01.wav";
+                            if (_skill != null && ("m" in _skill) && ("SoundOnMiss" in _skill.m) && _skill.m.SoundOnMiss.len() > 0)
+                                sfx = _skill.m.SoundOnMiss[::Math.rand(0, _skill.m.SoundOnMiss.len() - 1)];
+                            ::Sound.play(sfx, ::Const.Sound.Volume.Skill, tile.Pos);
+                        }
+                    }
+                    catch (e) {}
+                }
+                return 0;
+            }
+            return __original(_attacker, _skill, _hitInfo);
+        };
+    });
+
+    mod.hook("scripts/skills/skill_container", function(q)
+    {
+        q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+        {
+            if (_bodyPart == ::Const.BodyPart.Head && S.isHeadlessRider(_targetEntity))
+                return;
+            return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
+        };
+    });
+
+    mod.hook("scripts/skills/skill", function(q)
+    {
+        q.attackEntity = @(__original) function( _user, _targetEntity, _allowDiversion = true )
+        {
+            local ret = __original(_user, _targetEntity, _allowDiversion);
+            if (ret && _targetEntity != null && !::MSU.isNull(_targetEntity) && S.HeadlessMissLast != null)
+            {
+                local last = S.HeadlessMissLast;
+                if (last.Frame == ::Time.getFrame() && last.TargetID == _targetEntity.getID() && last.Skill == this)
+                {
+                    S.HeadlessMissLast = null;
+                    return false;
+                }
+            }
+            return ret;
+        };
+    });
+};

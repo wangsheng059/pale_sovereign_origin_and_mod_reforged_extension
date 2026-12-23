@@ -942,6 +942,8 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     }
     if (def.Family == "wolf")
         can("pale_mount_bite", "撕咬", "3 行动点、坐骑疲劳 " + M.MountFatBite + "，不看触及");
+    else if (def.Family == "serpent")
+        can("pale_mount_serpent_bite", "毒牙突咬", "3 行动点、坐骑疲劳 " + M.MountFatSerpentBite + "，1–2 格造成伤害并施加 2 回合「冥蛇蚀毒」");
     else if (def.Family == "hyena")
         can("pale_mount_devour", "食腐", "3 行动点，吃掉尸体恢复坐骑耐久");
     else if (def.Family == "spider")
@@ -1081,7 +1083,7 @@ U.armorOfRecord <- function( _rec )
 U.buildSnapshot <- function()
 {
     local families = [];
-    foreach (fid in ["horse", "wolf", "hyena", "boar", "camel", "spider", "hellhound"])
+    foreach (fid in ["horse", "wolf", "hyena", "boar", "camel", "spider", "hellhound", "serpent"])
     {
         if (!(fid in M.Families))
             continue;

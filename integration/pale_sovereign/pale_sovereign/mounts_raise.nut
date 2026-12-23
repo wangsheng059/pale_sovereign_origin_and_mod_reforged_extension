@@ -20,6 +20,7 @@ local R = {
         tamed_direwolf = "undead_direwolf",
         frenzied_hyena = "frenzied_rotten_hyena",
         venomfang_spider = "undead_spider",
+        serpent_mount = "necroserpent",
         war_boar = "rotten_boar",
         knight_warhorse = "hellfire_destrier",
         frenzied_direwolf = "frenzied_hellwolf",

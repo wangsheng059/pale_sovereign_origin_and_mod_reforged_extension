@@ -36,7 +36,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.approx(E.getDayMultiplier(99), 0.5, 0.001, "Day 99 mult == 0.5");
             c.approx(E.getDayMultiplier(100), 1.0, 0.001, "Day 100 mult == 1.0");
 
-            // 2. Per-unit probability hard caps (Normal <= 25%, Champion <= 40%, Grandmaster Fixed=true exempt).
+            // 2. Per-unit probability hard caps (Normal <= 30%, Champion <= 45%, Grandmaster Fixed=true exempt).
             foreach (k, def in E.Units)
             {
                 if (def.Fixed)
@@ -45,21 +45,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.approx(E.getEffectiveChance(k, false, 1), 100.0, 0.01, "Grandmaster ignores Day<50 gate (100%)");
                     continue;
                 }
-                c.ok(def.Normal <= 25, k + " Normal <= 25% (" + def.Normal + ")");
-                c.ok(def.Champ <= 40, k + " Champ <= 40% (" + def.Champ + ")");
+                c.ok(def.Normal <= 30, k + " Normal <= 30% (" + def.Normal + ")");
+                c.ok(def.Champ <= 45, k + " Champ <= 45% (" + def.Champ + ")");
                 c.approx(E.getEffectiveChance(k, false, 30), 0.0, 0.001, k + " Day 30 chance == 0");
                 c.approx(E.getEffectiveChance(k, true, 30), 0.0, 0.001, k + " Day 30 champ chance == 0");
                 c.approx(E.getEffectiveChance(k, false, 75), def.Normal * 0.5, 0.01, k + " Day 75 half rate");
                 c.approx(E.getEffectiveChance(k, true, 120), def.Champ * 1.0, 0.01, k + " Day 120 full champ rate");
             }
-            // Specific Draft 35 Section 6.2 probabilities.
-            c.eq(E.Units.knight.Normal, 20, "knight normal=20%");
-            c.eq(E.Units.knight.Champ, 30, "knight champ=30%");
-            c.eq(E.Units.pale_crusader_paladin_exemplar.Normal, 25, "exemplar normal=25%");
-            c.eq(E.Units.pale_crusader_paladin_exemplar.Champ, 40, "exemplar champ=40%");
-            c.eq(E.Units.rr_bandit_captain.Normal, 20, "bandit captain matches baron 20%");
-            c.eq(E.Units.rr_bandit_captain.Champ, 30, "bandit captain champ matches baron 30%");
-            c.eq(E.Units.rf_skeleton_centurion.Normal, 15, "centurion normal=15%");
+            // Updated +5% global enemy spawn probabilities (caps 30%/45%).
+            c.eq(E.Units.knight.Normal, 25, "knight normal=25%");
+            c.eq(E.Units.knight.Champ, 35, "knight champ=35%");
+            c.eq(E.Units.pale_crusader_paladin_exemplar.Normal, 30, "exemplar normal=30%");
+            c.eq(E.Units.pale_crusader_paladin_exemplar.Champ, 45, "exemplar champ=45%");
+            c.eq(E.Units.rr_bandit_captain.Normal, 25, "bandit captain matches baron 25%");
+            c.eq(E.Units.rr_bandit_captain.Champ, 35, "bandit captain champ matches baron 35%");
+            c.eq(E.Units.rf_skeleton_centurion.Normal, 20, "centurion normal=20%");
+            c.eq(E.Units.rf_skeleton_centurion.Champ, 30, "centurion champ=30%");
 
             // 3. Batch Monte Carlo (N=2000) verifying independent binomial rolls, Day 75 vs 120, and Champion upgrade rates.
             local rng = E.makeRng(20261221);
@@ -88,14 +89,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (lc != null)
                 {
                     ++legatusChampMounted;
-                    if (lc.Mount == "nightmare") ++legatusNightmare;
+                    if (lc.Mount == "nightmare" || lc.Mount == "gilded_necroserpent") ++legatusNightmare;
                 }
             }
             c.eq(m40, 0, "Day 40 batch produces 0/2000 enemy cavalry");
-            c.inRange(m120, 320, 480, "Day 120 knight 20% batch within [320,480]/2000");
-            c.inRange(m75, 140, 260, "Day 75 knight 10% batch within [140,260]/2000");
+            c.inRange(m120, 410, 590, "Day 120 knight 25% batch within [410,590]/2000");
+            c.inRange(m75, 185, 315, "Day 75 knight 12.5% batch within [185,315]/2000");
             c.eq(orcChampUp, orcChampMounted, "Orc warrior champion 100% upgrades war_boar -> ironmane_boar");
-            c.eq(legatusNightmare, legatusChampMounted, "Legatus champion 100% upgrades hellfire_destrier -> nightmare");
+            c.eq(legatusNightmare, legatusChampMounted, "Legatus champion 100% upgrades to nightmare or gilded_necroserpent");
             if (banditChampMounted >= 100)
             {
                 local upPct = banditChampUp * 100.0 / banditChampMounted;
@@ -362,19 +363,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 "rf_zombie_orc_young", "rf_zombie_orc_berserker", "barbarian_king", "pale_crusader_witch_hunter_champion"])
                 c.ok(!(excluded in E.Units), "excluded enemy NOT in E.Units: " + excluded);
 
-            // 2b. Verify all 11 newly added high-tier rare enemy cavalry units, probabilities, upgrades, armor, and live activation!
+            // 2b. Verify all 11 rare enemy cavalry units (+5% global bump) + 9 serpent enemy riders!
             local rareSpecs = [
-                { Key = "rf_draugr_hero", Normal = 15, Champ = 25, Faction = "draugr" },
-                { Key = "rf_draugr_huskarl", Normal = 0, Champ = 20, Faction = "draugr" },
-                { Key = "rf_zombie_orc_warlord", Normal = 20, Champ = 30, Faction = "undead" },
-                { Key = "rf_zombie_orc_warrior", Normal = 0, Champ = 15, Faction = "undead" },
-                { Key = "master_archer", Normal = 15, Champ = 25, Faction = "mercenary" },
-                { Key = "executioner", Normal = 15, Champ = 25, Faction = "southern" },
-                { Key = "bounty_hunter", Normal = 15, Champ = 25, Faction = "mercenary" },
-                { Key = "bounty_hunter_ranged", Normal = 15, Champ = 25, Faction = "mercenary" },
-                { Key = "rr_skeleton_chief", Normal = 15, Champ = 25, Faction = "undead" },
-                { Key = "rr_skeleton_executioner", Normal = 15, Champ = 25, Faction = "undead" },
-                { Key = "rr_bandit_blademaster", Normal = 10, Champ = 20, Faction = "bandit" }
+                { Key = "rf_draugr_hero", Normal = 20, Champ = 30, Faction = "draugr" },
+                { Key = "rf_draugr_huskarl", Normal = 0, Champ = 25, Faction = "draugr" },
+                { Key = "rf_zombie_orc_warlord", Normal = 25, Champ = 35, Faction = "undead" },
+                { Key = "rf_zombie_orc_warrior", Normal = 0, Champ = 20, Faction = "undead" },
+                { Key = "master_archer", Normal = 20, Champ = 30, Faction = "mercenary" },
+                { Key = "executioner", Normal = 20, Champ = 30, Faction = "southern" },
+                { Key = "bounty_hunter", Normal = 20, Champ = 30, Faction = "mercenary" },
+                { Key = "bounty_hunter_ranged", Normal = 20, Champ = 30, Faction = "mercenary" },
+                { Key = "rr_skeleton_chief", Normal = 20, Champ = 30, Faction = "undead" },
+                { Key = "rr_skeleton_executioner", Normal = 20, Champ = 30, Faction = "undead" },
+                { Key = "rr_bandit_blademaster", Normal = 15, Champ = 25, Faction = "bandit" },
+                { Key = "assassin", Normal = 15, Champ = 25, Faction = "southern" },
+                { Key = "rr_nomad_sand_stalker", Normal = 20, Champ = 30, Faction = "nomad" },
+                { Key = "rr_skeleton_skullwarrior", Normal = 20, Champ = 30, Faction = "undead" }
             ];
             foreach (rs in rareSpecs)
             {
@@ -436,7 +440,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 { Script = E.mountedScriptOf("bounty_hunter_ranged", "knight_warhorse"), ExpectMount = "knight_warhorse", ExpectArmor = "linen_caparison", ForceWeight = null },
                 { Script = E.mountedScriptOf("rr_skeleton_chief", "frenzied_hellwolf"), ExpectMount = "frenzied_hellwolf", ExpectArmor = "bone_plate_beast_armor", ForceWeight = 16 },
                 { Script = E.mountedScriptOf("rr_skeleton_executioner", "bone_warhorse"), ExpectMount = "bone_warhorse", ExpectArmor = "", ForceWeight = 16 },
-                { Script = E.mountedScriptOf("rr_bandit_blademaster", "warhorse"), ExpectMount = "warhorse", ExpectArmor = "linen_caparison", ForceWeight = null }
+                { Script = E.mountedScriptOf("rr_bandit_blademaster", "warhorse"), ExpectMount = "warhorse", ExpectArmor = "linen_caparison", ForceWeight = null },
+                { Script = E.mountedScriptOf("executioner", "serpent_mount"), ExpectMount = "serpent_mount", ExpectArmor = "bone_scale_serpent_armor", ForceWeight = null },
+                { Script = E.mountedScriptOf("assassin", "serpent_mount"), ExpectMount = "serpent_mount", ExpectArmor = "", ForceWeight = null },
+                { Script = E.mountedScriptOf("nomad_leader", "serpent_mount"), ExpectMount = "serpent_mount", ExpectArmor = "", ForceWeight = null },
+                { Script = E.mountedScriptOf("rf_skeleton_centurion", "necroserpent"), ExpectMount = "necroserpent", ExpectArmor = "bone_scale_serpent_armor", ForceWeight = null },
+                { Script = E.mountedScriptOf("rf_skeleton_legatus", "gilded_necroserpent"), ExpectMount = "gilded_necroserpent", ExpectArmor = "nether_gold_serpent_armor", ForceWeight = null }
             ];
             foreach (lc in liveChecks)
             {

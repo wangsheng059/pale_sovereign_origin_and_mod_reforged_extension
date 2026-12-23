@@ -232,11 +232,16 @@ S.tierCanPromote <- function( _bro, _branch )
     local old = this.getUndeadBackground(_bro);
     if (old == null || this.tierChoicesFor(old).find(_branch) == null)
         return false;
-    if (this.countItems("misc.pale_jade") < this.TierCost.Jade || ::World.Assets.getMoney() < this.TierCost.Money)
+    local cost = this.tierCostFor(_branch, old.m.PaleGhost);
+    if (cost.Jade > 0 && this.countItems("misc.pale_jade") < cost.Jade)
         return false;
-    if (old.m.PaleGhost)
-        return this.countItems("misc.rf_geist_tear") >= 1;
-    return this.get("Reserve") >= this.tierReserveCost();
+    if (cost.Money > 0 && ::World.Assets.getMoney() < cost.Money)
+        return false;
+    if (cost.GeistTear > 0 && this.countItems("misc.rf_geist_tear") < cost.GeistTear)
+        return false;
+    if (cost.Reserve > 0 && this.get("Reserve") < cost.Reserve)
+        return false;
+    return true;
 };
 
 S.planTierEquipment <- function( _bro, _branch )
@@ -354,6 +359,10 @@ S.tierPromote <- function( _bro, _branch )
         if (stash.getNumberOfEmptySlots() < kit.Store.len())
             return "仓库没有足够空位存放换下的装备，升阶尚未开始。";
     }
+    local isHeadlessBranch = ("Headless" in next) && next.Headless;
+    local displacedHelmet = isHeadlessBranch ? _bro.getItems().getItemAtSlot(::Const.ItemSlot.Head) : null;
+    if (displacedHelmet != null && stash.getNumberOfEmptySlots() < (kit != null ? kit.Store.len() + 1 : 1))
+        return "仓库没有足够空位存放换下的头盔，升阶尚未开始。";
     local background = ::new(this.SkillDir + "backgrounds/pale_" + _branch + "_background");
     if (!::MSU.isKindOf(background, "pale_tier_background"))
         return "升阶失败，材料已退回账簿。";
@@ -362,6 +371,8 @@ S.tierPromote <- function( _bro, _branch )
     local oldStats = props.getClone();
     local prevMidBranch = _bro.getFlags().has("PaleMiddleBranch") ? _bro.getFlags().get("PaleMiddleBranch") : null;
     local broFlags = _bro.getFlags();
+    local prevHeadless = broFlags.has("PaleHeadless");
+    local helmetMovedToStash = false;
     local prevHorsemanshipOwned = broFlags.has("PaleHorsemanshipOwned");
     local prevHorsemanshipRolled = broFlags.has("PaleHorsemanshipRolled");
     local hadHorsemanshipBefore = prevHorsemanshipOwned || broFlags.has("PaleHorsemanshipTaught") || broFlags.has("PaleHorsemanshipForced");
@@ -433,7 +444,7 @@ S.tierPromote <- function( _bro, _branch )
             _bro.getFlags().set("PaleMiddleBranch", _branch);
         this.rebuildUndeadDescription(background);
         local promoGotHorsemanship = hadHorsemanshipBefore;
-        local isGuaranteedKnight = _branch == "barrow_knight" || _branch == "spectral_knight";
+        local isGuaranteedKnight = this.isCavalryBranch(_branch);
         if ("Mounts" in this)
         {
             if (isGuaranteedKnight)
@@ -472,9 +483,32 @@ S.tierPromote <- function( _bro, _branch )
         }
         if (kit != null)
             this.equipTierKit(_bro.getItems(), stash, kit);
+        if (isHeadlessBranch)
+        {
+            if (displacedHelmet != null)
+            {
+                _bro.getItems().unequip(displacedHelmet);
+                if (stash.add(displacedHelmet) == null)
+                {
+                    _bro.getItems().equip(displacedHelmet);
+                    throw "no space for displaced helmet";
+                }
+                helmetMovedToStash = true;
+            }
+            broFlags.set("PaleHeadless", true);
+        }
     }
     catch (e)
     {
+        if (helmetMovedToStash && displacedHelmet != null)
+        {
+            stash.remove(displacedHelmet);
+            try { _bro.getItems().equip(displacedHelmet); } catch (e2) {}
+        }
+        if (prevHeadless)
+            broFlags.set("PaleHeadless", true);
+        else
+            broFlags.remove("PaleHeadless");
         skills.removeByID(background.getID());
         _bro.m.Background = oldBackground;
         if (!skills.hasSkill(oldBackground.getID()))
@@ -555,25 +589,29 @@ S.tierPromote <- function( _bro, _branch )
     if ("ensureCaptiveChampion" in this)
         this.ensureCaptiveChampion(_bro);
     local mountGiftNote = "";
+    if (helmetMovedToStash && displacedHelmet != null)
+        mountGiftNote += "；原佩戴头盔已自动卸下并存入仓库";
+    local giftMountID = ("MountGift" in next) ? next.MountGift : null;
     if ("Mounts" in this && !this.FreeTier && this.oath() == this.Oath.Champion
-        && (_branch == "barrow_knight" || _branch == "spectral_knight"))
+        && giftMountID != null && giftMountID in this.Mounts.Mounts)
     {
         local M = this.Mounts;
-        if (M.getBoundRecord(_bro) != null)
+        local mDef = M.Mounts[giftMountID];
+        local giftRec = M.newRecord(giftMountID, { FactoryGiven = true, Source = "promotion_gift" });
+        if (M.getBoundRecord(_bro) == null)
         {
-            this.changeReserve(4);
-            mountGiftNote = "；已有绑定坐骑，改赠 4 点防腐尸骸";
-        }
-        else if ("bone_warhorse" in M.Mounts)
-        {
-            local giftRec = M.newRecord("bone_warhorse", { Source = "promotion_gift" });
             if (M.bind(_bro, giftRec))
-                mountGiftNote = "；自动获赠并绑定 2 阶【骸骨战马】";
+                mountGiftNote += "；自动获赠并绑定 " + mDef.Tier + " 阶【" + mDef.Name + "】（不带马甲）";
             else
             {
                 M.storeRecord(giftRec);
-                mountGiftNote = "；自动获赠 2 阶【骸骨战马】（已存入仓库）";
+                mountGiftNote += "；自动获赠 " + mDef.Tier + " 阶【" + mDef.Name + "】（不带马甲，已存入坐骑仓库）";
             }
+        }
+        else
+        {
+            M.storeRecord(giftRec);
+            mountGiftNote += "；已有绑定坐骑，原坐骑保留，获赠的 " + mDef.Tier + " 阶【" + mDef.Name + "】（不带马甲）已存入坐骑仓库";
         }
     }
     if ("Mounts" in this)
@@ -586,12 +624,15 @@ S.tierPromote <- function( _bro, _branch )
 
     if (!this.FreeTier)
     {
-        this.removeMaterial("jade");
-        if (oldIsGhost)
+        local cost = this.tierCostFor(_branch, oldIsGhost);
+        for (local j = 0; j < cost.Jade; ++j)
+            this.removeMaterial("jade");
+        for (local gt = 0; gt < cost.GeistTear; ++gt)
             this.removeStashItem("misc.rf_geist_tear");
-        else
-            this.changeReserve(-this.tierReserveCost());
-        ::World.Assets.addMoney(-this.TierCost.Money);
+        if (cost.Reserve > 0)
+            this.changeReserve(-cost.Reserve);
+        if (cost.Money > 0)
+            ::World.Assets.addMoney(-cost.Money);
     }
     this.followerAwardXP("wight_captain", 2);
     ::World.State.updateTopbarAssets();

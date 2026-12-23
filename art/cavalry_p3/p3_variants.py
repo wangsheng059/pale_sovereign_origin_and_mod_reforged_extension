@@ -646,7 +646,24 @@ def generate_all_34_mounts(bases, wfs):
     m_hh = paint_glowing_eye(m_hh, 902, 440, 12, 10, (232, 255, 255), (78, 214, 255))
     out["hellhound"] = {"rgba": m_hh, "family": "hellhound", "wf": wfs["hellhound"], "blood": "spectral", "spill": "green", "rim": (16, 22, 26)}
 
-    # Repaint crisp uniform cup rim onto every single generated variant so all 34 share exact 0.0 deg base!
+    # ── SERPENT FAMILY (3) ──
+    # 35. serpent_mount: living giant desert hooded cobra (sandy ochre & umber bands, desert leather saddle)
+    out["serpent_mount"] = {
+        "rgba": bases["serpent_mount"].copy(), "family": "serpent",
+        "wf": wfs["serpent_living"], "blood": "crimson", "spill": "green", "rim": (28, 21, 16),
+    }
+    # 36. necroserpent: T2 Tomb Kings undead necroserpent (obsidian ribbed hood, crimson bone spine, golden skull emblem)
+    out["necroserpent"] = {
+        "rgba": bases["necroserpent"].copy(), "family": "serpent",
+        "wf": wfs["serpent"], "blood": "bone_crack", "spill": "green", "rim": (24, 18, 16),
+    }
+    # 37. gilded_necroserpent: T3 royal gilded Tomb Kings necroserpent (antique gold/lapis hood, twin-horned crest)
+    out["gilded_necroserpent"] = {
+        "rgba": bases["gilded_necroserpent"].copy(), "family": "serpent",
+        "wf": wfs["serpent_gilded"], "blood": "spectral", "spill": "green", "rim": (26, 20, 14),
+    }
+
+    # Repaint crisp uniform cup rim onto every single generated variant so all 37 share exact 0.0 deg base!
     for mid, rec in out.items():
         rec["rgba"] = C.paint_cup_rim(
             rec["rgba"], rec["wf"], outline_rgb=rec["rim"], ink_px=13.5, ao_px=30.0, spill_mode=rec["spill"],
@@ -878,6 +895,27 @@ def _render_material_texture(shape_hw, style):
         rgb[:] = base[None, None, :] * bevel[:, :, None] + g_val[:, :, None] * 10.0
         rgb[crevice] *= 0.34
         rgb[strap] = np.array([56.0, 42.0, 30.0])[None, :] + g_val[strap, None] * 6.0
+    elif style == "bone_scale_serpent":
+        # Overlapping carved warm-ivory desert bone scales cinched with dark leather & antique-bronze straps
+        row = np.floor(Yc_w / 30.0)
+        sx = (Xc_w + (row % 2.0) * 20.0) % 40.0 - 20.0
+        sy = (Yc_w % 30.0) - 10.0
+        r2 = (sx / 20.0) ** 2 + (sy / 22.0) ** 2
+        hi = np.exp(-((sx + 5.0) / 8.0) ** 2 - ((sy - 2.0) / 11.0) ** 2)
+        val = 0.90 - 0.34 * (sx / 20.0) ** 2 + 0.38 * hi - 0.52 * np.exp(-((r2 - 0.88) / 0.20) ** 2)
+        strap = np.abs(((Yc_w + Xc_w * 0.28) % 126.0) - 63.0) < 7.5
+        rgb[:] = np.array([172.0, 156.0, 124.0]) * val[:, :, None] + g_val[:, :, None] * 9.0
+        rgb[strap] = np.array([78.0, 52.0, 32.0])[None, :] + g_val[strap, None] * 6.0
+    elif style == "nether_gold_serpent":
+        # Blackened obsidian-iron sarcophagus ribs alternating with burnished antique-gold Tomb Kings inlays
+        u_rib = (Yc_w + (Xc_w - 590.0) * 0.22) % 58.0
+        gold_band = (u_rib >= 6.0) & (u_rib < 17.0)
+        seam = (u_rib < 4.5) | (np.abs(u_rib - 17.0) < 3.0)
+        bevel = 0.72 + 0.42 * np.sin((u_rib / 58.0) * math.pi)
+        base_obs = np.array([54.0, 58.0, 66.0])
+        base_gold = np.array([194.0, 154.0, 70.0])
+        rgb[:] = np.where(gold_band[:, :, None], base_gold[None, None, :], base_obs[None, None, :]) * bevel[:, :, None] + g_val[:, :, None] * 9.0
+        rgb[seam] *= 0.34
     else:
         rgb[:] = 110.0
 
@@ -1272,6 +1310,30 @@ def build_all_14_armors(bases, wfs, mail_barding_v3):
         "family": "spider", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "spider_c_b", wfs["spider"]),
         "front_dmg": apply_armor_battle_damage(fi, "spider_c_f", wfs["spider"]),
+    }
+
+    # ── SERPENT ARMORS (15, 16) — upright cobra shield-hood & coiled base guards leaving skull, eyes & fangs clear! ──
+    ns = bases["necroserpent"]
+    serp_b = [[(86, 488), (176, 438), (252, 424), (294, 432), (258, 504), (242, 602), (262, 742), (168, 738), (92, 696)]]
+    serp_f_bone = [[(512, 492), (566, 424), (554, 245), (602, 152), (694, 150), (712, 232), (702, 398), (728, 578), (704, 756), (546, 764), (492, 708), (484, 612), (496, 540)]]
+    serp_f_nether = [[(508, 488), (562, 418), (548, 236), (598, 138), (706, 136), (722, 224), (712, 405), (736, 588), (710, 758), (542, 766), (488, 710), (482, 612), (494, 536)]]
+
+    # 15. bone_scale_serpent_armor (carved desert bone scales & antique bronze clasps)
+    bi = _sculpt_armor_piece(ns, serp_b, "bone_scale_serpent", wfs["serpent"], trim_rgb=(168, 128, 64), studs=[(148, 575, 7), (214, 560, 7), (195, 668, 7)])
+    fi = _sculpt_armor_piece(ns, serp_f_bone, "bone_scale_serpent", wfs["serpent"], trim_rgb=(168, 128, 64), studs=[(568, 590, 7), (648, 622, 7), (632, 265, 7), (702, 235, 7), (664, 385, 7)])
+    results["bone_scale_serpent_armor"] = {
+        "family": "serpent", "back": bi, "front": fi,
+        "back_dmg": apply_armor_battle_damage(bi, "bone_scale_serp_b", wfs["serpent"]),
+        "front_dmg": apply_armor_battle_damage(fi, "bone_scale_serp_f", wfs["serpent"]),
+    }
+
+    # 16. nether_gold_serpent_armor (heavy blackened soul-iron & gilded Tomb Kings sarcophagus armor + turquoise runes + spear-deflecting hood prow!)
+    bi = _sculpt_armor_piece(ns, serp_b, "nether_gold_serpent", wfs["serpent"], trim_rgb=(218, 178, 76), emblem="nether_runes", outline_rgb=(16, 20, 24), studs=[(148, 565, 7), (218, 545, 7), (185, 678, 7)], spikes={"colors": ((186, 148, 68), (236, 204, 114)), "list": [(146, 474, 114, 428, 12), (214, 444, 198, 396, 13)]})
+    fi = _sculpt_armor_piece(ns, serp_f_nether, "nether_gold_serpent", wfs["serpent"], trim_rgb=(218, 178, 76), emblem="nether_runes", outline_rgb=(16, 20, 24), studs=[(562, 588, 7), (682, 610, 7), (625, 250, 7), (705, 222, 7)], spikes={"colors": ((186, 148, 68), (236, 204, 114)), "list": [(704, 445, 762, 418, 14), (702, 355, 756, 330, 13), (632, 142, 612, 92, 13), (704, 136, 712, 86, 13)]})
+    results["nether_gold_serpent_armor"] = {
+        "family": "serpent", "back": bi, "front": fi,
+        "back_dmg": apply_armor_battle_damage(bi, "nether_gold_serp_b", wfs["serpent"], outline_rgb=(16, 20, 24)),
+        "front_dmg": apply_armor_battle_damage(fi, "nether_gold_serp_f", wfs["serpent"], outline_rgb=(16, 20, 24)),
     }
 
     return results

@@ -148,6 +148,8 @@
                 nextHtml = '<div class="pale-tier-next">定向高阶路径 → ' + esc(b.nextBranches.join(" / ")) + "</div>";
             }
             var allowHtml = b.allowedWeapons ? pill("限定：" + b.allowedWeapons, "is-violet") : "";
+            var cavPill = b.cavalry ? pill("骑兵 · 必得骑术" + (b.giftMountName ? (" · 赠【" + b.giftMountName + "】") : ""), "is-gold") : "";
+            var cavCostLine = (b.cavalry && b.costText) ? ('<div class="pale-tier-next">骑兵升阶消耗：' + esc(b.costText) + "</div>") : "";
             cards.push(
                 '<div class="pale-hub-card-2' + (isT3 ? " is-t3" : "") + (idx % 2 === 1 ? " is-even" : "") + '">' +
                     '<div class="pale-tier-head">' +
@@ -157,12 +159,14 @@
                             '<div class="pale-card-pills">' +
                                 pill(isT3 ? "T3 高阶" : "T2 中阶", isT3 ? "is-gold" : "is-cyan") +
                                 pill("在编 " + (b.count || 0) + " 名", b.count > 0 ? "is-green" : "") +
+                                cavPill +
                                 allowHtml +
                             "</div>" +
                         "</div>" +
                     "</div>" +
                     '<div class="pale-tier-mini-stats">' + msHtml.join("") + "</div>" +
                     skHtml.join("") +
+                    cavCostLine +
                     nextHtml +
                 "</div>"
             );
@@ -181,7 +185,7 @@
     var PRIMARY_TABS = [
         { key: "dashboard", label: "冥府总览", sq: "onPaleGetDashboard", hint: "战团全局状态看板：防腐秘仪、魂炉并行队列、周期倒计时与专属随从。" },
         { key: "pet", label: "勇士与魂典", sq: "onPaleGetPetInspector", hint: "只读检阅战团全部亡灵宠物基础属性、已吞噬魂质与装备（特质/伤势可悬停查看效果），以及 25 项可缚之魂图鉴。" },
-        { key: "tier", label: "升阶图谱", sq: "onPaleGetTierAtlas", hint: "常驻亡灵 4 系 24 升阶分支总览、属性浮动区间、专属技能、定向路径与升阶保留专属特技组。" },
+        { key: "tier", label: "升阶图谱", sq: "onPaleGetTierAtlas", hint: "常驻亡灵 4 系 26 升阶分支总览、属性浮动区间、专属技能、定向路径与升阶保留专属特技组。" },
         { key: "soulbound", label: "锁魂档案", sq: "onPaleGetSoulboundArchive", hint: "天灾路线锁魂者档案、导师疲劳占用、破限与缚魂镣铐联动、只读装备（特质/特技可悬停查看效果）及 5 职业完整树与敌种表。" },
         { key: "intel", label: "军情传奇", sq: "onPaleGetMilitaryIntel", hint: "古堡与亡城驻防实况、随军部队状态、净世圣教军全局态势及 3 大 Boss × 9 件传奇圣器收集清单。" }
     ];

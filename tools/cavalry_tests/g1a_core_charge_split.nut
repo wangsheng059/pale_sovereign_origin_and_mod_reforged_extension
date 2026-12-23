@@ -712,10 +712,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(t2HorseLightW24.Weight, 12, "light horse W=24 Hooves => 50% W = 12");
             c.eq(t2HorseHeavyW24.Weight, 18, "heavy horse (barding) W=24 Hooves => 75% W = 18");
             c.eq(t2WolfHooves.Total, 27, "T2 light wolf 4-tile W=23 Hooves => 12+4+11=27");
-            c.eq(wolfCap.Weight, 15, "wolf weight cap=15");
-            c.eq(camelCap.Weight, 35, "camel weight cap=35 (heavy floor(72*0.75)=54->35)");
-            c.eq(houndCap.Weight, 20, "hellhound weight cap=20");
+            c.eq(wolfCap.Weight, 20, "wolf weight uncapped (floor(40*0.50)=20)");
+            c.eq(camelCap.Weight, 54, "camel weight uncapped (heavy floor(72*0.75)=54)");
+            c.eq(houndCap.Weight, 25, "hellhound weight uncapped (floor(50*0.50)=25)");
             c.eq(boarNoCap.Weight, 48, "heavy boar no cap (floor(65*0.75)=48)");
+            local serpentNoCap = M.ram({ Family = "serpent", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 60, IsHeavy = true, Hooves = true, Braced = false });
+            c.eq(serpentNoCap.Weight, 45, "heavy serpent uncapped (floor(60*0.75)=45)");
+            foreach (fid, fdef in M.Families)
+            {
+                c.eq(fdef.ImpactCap, null, "family " + fid + " ImpactCap == null");
+                if (fdef.Charge != null)
+                    c.eq(fdef.Charge.AP, 5, "family " + fid + " unified Charge.AP == 5 (1H=5 / 2H=6)");
+            }
 
             // Verify live M.getLoadWeight includes weapon + offhand + bag (100%) + accessory pet (-10),
             // while M.getWeight / M.isLight / small-mount LimitWeight remain strictly Head + Body armor only!

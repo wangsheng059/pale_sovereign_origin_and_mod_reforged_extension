@@ -11,6 +11,7 @@ local mod = S.Mod;
 local MC = {
     SpectralChargeID = "actives.pale_spectral_charge",
     BiteID = "actives.pale_mount_bite",
+    SerpentBiteID = "actives.pale_mount_serpent_bite",
     DevourID = "actives.pale_mount_devour",
     WebID = "actives.pale_mount_web",
     TeachHours = 72,
@@ -22,6 +23,7 @@ local MC = {
         werewolf_pelt = "scripts/items/misc/werewolf_pelt_item",
         hyena_fur = "scripts/items/misc/hyena_fur_item",
         spider_silk = "scripts/items/misc/spider_silk_item",
+        serpent_skin = "scripts/items/misc/serpent_skin_item",
         hollenhund_bones = "scripts/items/loot/rf_hollenhund_bones_item",
         pale_jade = "scripts/items/misc/pale_jade_item",
         salt = "scripts/items/trade/salt_item"
@@ -30,6 +32,7 @@ local MC = {
         werewolf_pelt = "misc/werewolf_pelt_item",
         hyena_fur = "misc/hyena_fur_item",
         spider_silk = "misc/spider_silk_item",
+        serpent_skin = "misc/serpent_skin_item",
         hollenhund_bones = "loot/rf_hollenhund_bones_item",
         pale_jade = "misc/pale_jade_item",
         salt = "trade/salt_item"
@@ -38,6 +41,7 @@ local MC = {
         werewolf_pelt = "恐狼毛皮",
         hyena_fur = "鬣狗毛皮",
         spider_silk = "蛛丝",
+        serpent_skin = "蛇皮",
         hollenhund_bones = "地狱犬骸骨",
         pale_jade = "古代魂玉",
         salt = "矿盐"
@@ -54,6 +58,7 @@ local MC = {
         tamed_direwolf = "undead_direwolf",
         frenzied_hyena = "frenzied_rotten_hyena",
         venomfang_spider = "undead_spider",
+        serpent_mount = "necroserpent",
         war_boar = "rotten_boar",
         knight_warhorse = "hellfire_destrier",
         sanctum_warhorse = "hellfire_destrier",
@@ -156,6 +161,7 @@ MC.itemMatchesKey <- function( _item, _key )
     if (_key == "pale_jade") return id == "misc.pale_jade";
     if (_key == "salt") return id == "misc.salt";
     if (_key == "spider_silk") return id == "misc.spider_silk";
+    if (_key == "serpent_skin") return id == "misc.serpent_skin";
     if (_key == "hollenhund_bones") return id == "misc.rf_hollenhund_bones";
     if (_key == "werewolf_pelt") return id == "misc.werewolf_pelt" || id == "misc.direwolf_pelt";
     if (_key == "hyena_fur") return id == "misc.hyena_fur";
@@ -264,7 +270,27 @@ MC.buildCamelFatigue <- function( _pathfinder = false )
     return fat;
 };
 
-// Populate default Spider & Camel movement tables on M.Families.
+MC.buildSerpentAP <- function( _pathfinder = false )
+{
+    local ap = clone (_pathfinder ? ::Const.PathfinderMovementAPCost : ::Const.DefaultMovementAPCost);
+    local terrain = ::Const.Tactical.TerrainType;
+    ap[terrain.Sand] = ap[terrain.FlatGround];
+    if ("RoughGround" in terrain)
+        ap[terrain.RoughGround] = ap[terrain.FlatGround];
+    return ap;
+};
+
+MC.buildSerpentFatigue <- function( _pathfinder = false )
+{
+    local fat = clone (_pathfinder ? ::Const.PathfinderMovementFatigueCost : ::Const.DefaultMovementFatigueCost);
+    local terrain = ::Const.Tactical.TerrainType;
+    fat[terrain.Sand] = fat[terrain.FlatGround];
+    if ("RoughGround" in terrain)
+        fat[terrain.RoughGround] = fat[terrain.FlatGround];
+    return fat;
+};
+
+// Populate default Spider, Camel & Serpent movement tables on M.Families.
 if ("DefaultMovementAPCost" in ::Const && "DefaultMovementFatigueCost" in ::Const)
 {
     M.Families["spider"].MaxLevels = 2;
@@ -272,6 +298,8 @@ if ("DefaultMovementAPCost" in ::Const && "DefaultMovementFatigueCost" in ::Cons
     M.Families["spider"].MovementFatigue = MC.buildSpiderFatigue(false);
     M.Families["camel"].MovementAP = MC.buildCamelAP(false);
     M.Families["camel"].MovementFatigue = MC.buildCamelFatigue(false);
+    M.Families["serpent"].MovementAP = MC.buildSerpentAP(false);
+    M.Families["serpent"].MovementFatigue = MC.buildSerpentFatigue(false);
 }
 
 // Unified movement table resolver coordinating mount families, Spectral Knight, Pathfinder, and Tendon rite (§8.1 #12, #30).
@@ -322,12 +350,12 @@ M.applyMovement = function( _actor, _state )
     }
 
     local famID = _state.Family.ID;
-    if (famID == "spider" || famID == "camel")
+    if (famID == "spider" || famID == "camel" || famID == "serpent")
     {
         if (_state.SavedMovement == null)
             _state.SavedMovement = { AP = _actor.m.ActionPointCosts, Fatigue = _actor.m.FatigueCosts, Levels = _actor.m.MaxTraversibleLevels };
-        local ap = famID == "spider" ? MC.buildSpiderAP(effectivePF) : MC.buildCamelAP(effectivePF);
-        local fat = famID == "spider" ? MC.buildSpiderFatigue(effectivePF) : MC.buildCamelFatigue(effectivePF);
+        local ap = famID == "spider" ? MC.buildSpiderAP(effectivePF) : (famID == "serpent" ? MC.buildSerpentAP(effectivePF) : MC.buildCamelAP(effectivePF));
+        local fat = famID == "spider" ? MC.buildSpiderFatigue(effectivePF) : (famID == "serpent" ? MC.buildSerpentFatigue(effectivePF) : MC.buildCamelFatigue(effectivePF));
         if (hasTendon)
         {
             local adj = MC.applyTendonOffset(ap, fat, hasPathfinder);
@@ -486,6 +514,27 @@ M.registerMount("hellhound", {
     Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
     TraitText = ["幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"]
 });
+M.registerMount("necroserpent", {
+    Name = "亡灵大蛇", Family = "serpent", Tier = 2, Undead = true, Durability = 65, Value = 1000,
+    RangedLossMult = 0.75, Icon = "mounts/pale_mount_necroserpent_70x70.png",
+    Description = "以黑曜骨片与古沙冢亡灵大蛇重塑的巨型蛇骑，兜帽展张时透出森寒冥光，游弋沙地与乱石如履平地。",
+    TraitText = [
+        "枯骨鳞甲：坐骑承担的远程伤害 −25%",
+        "沙岩游行：沙地与崎岖地形按平地计移动消耗",
+        "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 35–55 伤害并施加 2 回合「冥蛇蚀毒」"
+    ]
+});
+M.registerMount("gilded_necroserpent", {
+    Name = "鎏金墓蛇", Family = "serpent", Tier = 3, Undead = true, Durability = 100, Value = 2000,
+    RangedLossMult = 0.75, FactoryArmor = "bone_scale_serpent_armor", Icon = "mounts/pale_mount_gilded_necroserpent_70x70.png",
+    Description = "在魂炉烈焰中镀上古墓暗金与绿松石徽纹的高阶亡灵大蛇，出厂即覆挂骨鳞蛇甲，威压堪比古代沙冢卫队座驾。",
+    TraitText = [
+        "出厂配甲：首次生成时附带「骨鳞蛇甲」",
+        "枯骨鳞甲：坐骑承担的远程伤害 −25%",
+        "沙岩游行：沙地与崎岖地形按平地计移动消耗",
+        "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 45–65 伤害并施加 2 回合「冥蛇蚀毒」"
+    ]
+});
 
 // Living Mounts (16)
 M.registerMount("nag", {
@@ -592,6 +641,15 @@ M.registerMount("venomfang_spider", {
         "畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"
     ]
 });
+M.registerMount("serpent_mount", {
+    Name = "大蛇", Family = "serpent", Tier = 2, Undead = false, Durability = 65, Value = 950,
+    Icon = "mounts/pale_mount_serpent_mount_70x70.png",
+    Description = "被南方城邦精锐与荒漠游牧头目驯服的巨型荒漠毒蛇，体格粗壮矫健，穿梭沙丘与乱石毫不减速。",
+    TraitText = [
+        "沙岩游行：沙地与崎岖地形按平地计移动消耗",
+        "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 35–55 伤害并施加 2 回合「冥蛇蚀毒」"
+    ]
+});
 
 // ───────────────────────── 3. All 14 Mount Armors (35th Draft §4.6 & §5.1) ─────────────────────────
 M.registerArmor("linen_caparison", {
@@ -672,6 +730,18 @@ M.registerArmor("spider_carapace", {
     BoneRepair = false, BoneRepairIfUndead = true, Value = 440, Icon = "mounts/armor/pale_marmor_spider_carapace.png",
     Description = "贴合蛛魔节肢与甲壳的轻巧骨甲片，丝毫不阻碍攀爬与全地形穿行。",
     TraitText = ["轻巧贴合：不影响蛛魔全地形移动", "骨修（亡灵）：装在亡灵蛛魔上时走每日防腐，活物蛛魔按工具修理"]
+});
+M.registerArmor("bone_scale_serpent_armor", {
+    Name = "骨鳞蛇甲", Families = ["serpent"], Class = "medium", Armor = 75, MinTier = 2,
+    UndeadOnly = false, BoneRepair = false, BoneRepairIfUndead = true, Value = 650, Icon = "mounts/armor/pale_marmor_bone_scale_serpent.png",
+    Description = "以打磨过的兽骨鳞片与青铜扣环串联而成的蛇颈蛇腹护甲，南方行刑官与古墓蛇骑皆乐于披挂。",
+    TraitText = ["骨修（亡灵）：装在亡灵大蛇上时走每日防腐，装在活物大蛇上时按工具修理"]
+});
+M.registerArmor("nether_gold_serpent_armor", {
+    Name = "冥金圣棺蛇铠", Families = ["serpent"], Class = "heavy", Armor = 155, MinTier = 3,
+    UndeadOnly = true, BoneRepair = true, BlocksSpears = true, ChargeRange = 0, Value = 1550, Icon = "mounts/armor/pale_marmor_nether_gold_serpent.png",
+    Description = "以魂炉冥金与古沙冢圣棺护板重铸的巨蛇重铠，既能抵御枪林迎刺，又不阻碍巨蛇全距扑击。",
+    TraitText = ["负重：鞍甲有效时不减少最远冲锋距离", "挡矛：冲锋时被矛墙或迎刺命中的伤害 −25%", "骨修：装在亡灵坐骑上时由每日防腐顺带修复，不耗工具"]
 });
 
 // Helper for daily maintenance modules: returns true iff this armor uses Bone Repair on the given mount.
@@ -876,6 +946,7 @@ M.on("ride.check", function( _context )
 
 // ───────────────────────── 6. Family Active Skills & Rules ─────────────────────────
 M.SkillRules[MC.BiteID] <- { Mounted = false, Locked = false, Disengage = false };
+M.SkillRules[MC.SerpentBiteID] <- { Mounted = false, Locked = false, Disengage = false };
 M.SkillRules[MC.DevourID] <- { Mounted = false, Locked = false, Disengage = false };
 M.SkillRules[MC.WebID] <- { Mounted = false, Locked = false, Disengage = false };
 M.SkillRules[MC.SpectralChargeID] <- { Mounted = false, Locked = false, Disengage = false };
@@ -914,6 +985,14 @@ MC.syncFamilySkills <- function( _actor, _state )
     }
     else
         skills.removeByID(this.BiteID);
+
+    if (famID == "serpent")
+    {
+        if (!skills.hasSkill(this.SerpentBiteID))
+            skills.add(::new("scripts/skills/actives/pale_mount_serpent_bite"));
+    }
+    else
+        skills.removeByID(this.SerpentBiteID);
 
     if (famID == "hyena")
     {
@@ -1031,6 +1110,13 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
                 this.m.IconDisabled = "skills/pale_mount_holy_charge.png";
                 this.m.Turns = 1;
                 break;
+            case "mount_serpent_venom":
+                this.m.Name = "冥蛇蚀毒";
+                this.m.Description = "巨蛇剧毒渗入血脉：每回合开始受到 10 点无视护甲毒伤，主动值 −15。";
+                this.m.Icon = "skills/pale_mount_serpent_venom.png";
+                this.m.IconDisabled = "skills/pale_mount_serpent_venom.png";
+                this.m.Turns = 2;
+                break;
         }
     };
 
@@ -1051,14 +1137,16 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
             case "mount_holy_charge":
                 _properties.MeleeSkill -= 10;
                 break;
+            case "mount_serpent_venom":
+                _properties.Initiative -= 15;
+                break;
         }
     };
 
     q.onRefresh = @(__original) function()
     {
-        if (this.m.Kind == "mount_nightmare_haunt")
+        if (this.m.Kind == "mount_nightmare_haunt" || this.m.Kind == "mount_serpent_venom")
         {
-            // Refresh duration only; do not stack bravery penalty or immediately force a morale check.
             this.m.Turns = 2;
             return;
         }
@@ -1079,6 +1167,26 @@ mod.hook("scripts/skills/effects/pale_tier_status", function(q)
             local actor = MC.unwrap(this.getContainer() != null ? this.getContainer().getActor() : null);
             if (actor != null && actor.isAlive() && !actor.isDying() && !MC.isNightmareHauntImmune(actor))
                 actor.checkMorale(-1, 0);
+        }
+        else if (this.m.Kind == "mount_serpent_venom")
+        {
+            local actor = MC.unwrap(this.getContainer() != null ? this.getContainer().getActor() : null);
+            if (actor != null && actor.isAlive() && !actor.isDying() && !actor.getCurrentProperties().IsImmuneToPoison)
+            {
+                local hit = clone ::Const.Tactical.HitInfo;
+                hit.DamageRegular = 10;
+                hit.DamageArmor = 0;
+                hit.DamageDirect = 1.0;
+                hit.DamageFatigue = 0;
+                hit.BodyPart = ::Const.BodyPart.Body;
+                hit.BodyDamageMult = 1.0;
+                hit.Injuries = null;
+                hit.InjuryThresholdMult = 0.0;
+                hit.FatalityChanceMult = 0.0;
+                hit.Tile = actor.isPlacedOnMap() ? actor.getTile() : null;
+                hit.PaleMountPhysical <- false;
+                actor.onDamageReceived(actor, this, hit);
+            }
         }
     };
 
@@ -1195,7 +1303,7 @@ MC.CleanseGroups <- [
     ["effects.dazed"],
     ["effects.staggered"],
     ["effects.bleeding", "effects.pale_mounted_bleed"],
-    ["effects.spider_poison", "effects.goblin_poison", "effects.pale_corpse_poison"]
+    ["effects.spider_poison", "effects.goblin_poison", "effects.pale_corpse_poison", "effects.pale_mount_serpent_venom_status"]
 ];
 
 MC.findHighestCleanseDebuff <- function( _actor )
@@ -2076,6 +2184,8 @@ MC.BranchPerkChances <- {
     skeleton_king = 40,
     barrow_knight = 100,
     tomb_blademaster = 30,
+    necropolis_knight = 100,
+    headless_rider = 100,
     spectral_knight = 100
 };
 
@@ -2291,6 +2401,7 @@ mod.hook("scripts/entity/world/settlements/buildings/armorsmith_building", funct
         {
             MC.tryAddShopArmor(this.m.Stash, "carpet_saddle", 70);
             MC.tryAddShopArmor(this.m.Stash, "scale_camel_barding", 55);
+            MC.tryAddShopArmor(this.m.Stash, "bone_scale_serpent_armor", 45);
             return ret;
         }
         MC.tryAddShopArmor(this.m.Stash, "linen_caparison", 70);
@@ -2313,6 +2424,7 @@ mod.hook("scripts/entity/world/settlements/buildings/armorsmith_oriental_buildin
             return ret;
         MC.tryAddShopArmor(this.m.Stash, "carpet_saddle", 70);
         MC.tryAddShopArmor(this.m.Stash, "scale_camel_barding", 55);
+        MC.tryAddShopArmor(this.m.Stash, "bone_scale_serpent_armor", 45);
         return ret;
     };
 });
@@ -2338,7 +2450,8 @@ MC.WorkshopArmorRecipes <- [
     { ID = "leather_beast_armor", Reserve = 2, Money = 230, Items = [], RequireOath = false },
     { ID = "spiked_beast_armor", Reserve = 2, Money = 200, Items = [], RequireOath = false },
     { ID = "bone_plate_beast_armor", Reserve = 4, Money = 530, Items = [], RequireOath = true },
-    { ID = "bone_barding", Reserve = 5, Money = 570, Items = [], RequireOath = true }
+    { ID = "bone_barding", Reserve = 5, Money = 570, Items = [], RequireOath = true },
+    { ID = "bone_scale_serpent_armor", Reserve = 5, Money = 600, Items = [], RequireOath = true }
 ];
 
 // Castle Soul Furnace recipes (all 5 days = 120 hours, Castle Level 1-4; scaled cleanly with T1-T2 workshop prices).
@@ -2346,12 +2459,15 @@ MC.ForgeRecipes <- [
     { Key = "undead_direwolf", Kind = "mount", Output = "undead_direwolf", MinCastle = 1, ReqMount = null, Reserve = 8, Money = 750, Items = [["werewolf_pelt", 2]] },
     { Key = "frenzied_rotten_hyena", Kind = "mount", Output = "frenzied_rotten_hyena", MinCastle = 2, ReqMount = null, Reserve = 8, Money = 800, Items = [["hyena_fur", 2]] },
     { Key = "undead_spider", Kind = "mount", Output = "undead_spider", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 900, Items = [["spider_silk", 3]] },
+    { Key = "necroserpent", Kind = "mount", Output = "necroserpent", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 1100, Items = [["serpent_skin", 2], ["pale_jade", 1]] },
     { Key = "hellfire_destrier", Kind = "mount", Output = "hellfire_destrier", MinCastle = 2, ReqMount = "bone_warhorse", Reserve = 8, Money = 1100, Items = [["pale_jade", 1]] },
     { Key = "spider_carapace", Kind = "armor", Output = "spider_carapace", MinCastle = 2, ReqMount = null, Reserve = 4, Money = 440, Items = [["spider_silk", 1]] },
+    { Key = "gilded_necroserpent", Kind = "mount", Output = "gilded_necroserpent", MinCastle = 3, ReqMount = "necroserpent", Reserve = 12, Money = 1400, Items = [] },
     { Key = "frenzied_hellwolf", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = null, ReqWreck = false, Reserve = 12, Money = 1300, Items = [["werewolf_pelt", 3], ["pale_jade", 1]] },
     { Key = "frenzied_hellwolf_wreck", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = "direwolf_champion_wreck", ReqWreck = true, ReqLabel = "恐狼冠军/亡灵恐狼残骸", Reserve = 12, Money = 1300, Items = [["pale_jade", 1]] },
     { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1400, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
     { Key = "nether_iron_barding", Kind = "armor", Output = "nether_iron_barding", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
+    { Key = "nether_gold_serpent_armor", Kind = "armor", Output = "nether_gold_serpent_armor", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
     { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] },
     { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] }
 ];
@@ -3594,7 +3710,7 @@ if ("CastleJobs" in S)
         Key = "mount_craft", Name = "魂炉造骑与铸铠",
         Cost = "按古堡 1–4 级配方扣料（耗时 5 天）", Items = [], Reserve = 0, Hours = S.ForgeHours,
         Pet = false, Unit = false, Route = 0,
-        Desc = "在古堡魂炉中锻造高阶亡灵坐骑（亡灵恐狼、冥火重骑马、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）与高阶鞍甲（蛛甲壳片、冥铁重铠），全部耗时 5 天。"
+        Desc = "在古堡魂炉中锻造高阶亡灵坐骑（亡灵恐狼、亡灵大蛇、冥火重骑马、鎏金墓蛇、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）与高阶鞍甲（蛛甲壳片、冥铁重铠、冥金圣棺蛇铠），全部耗时 5 天。"
     });
     S.CastleJobs.push({
         Key = "mount_desecrate", Name = "祝圣马铠堕圣重铸",

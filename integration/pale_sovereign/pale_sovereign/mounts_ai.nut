@@ -22,6 +22,7 @@ local AI = {
         Slay = M.SlayID,
         Wheel = M.WheelID,
         Bite = "actives.pale_mount_bite",
+        SerpentBite = "actives.pale_mount_serpent_bite",
         Devour = "actives.pale_mount_devour",
         Web = "actives.pale_mount_web"
     },
@@ -2058,6 +2059,94 @@ AI.findBestMountBiteOption <- function( _behavior, _actor, _role, _masterCtx, _b
     return best;
 };
 
+AI.findBestSerpentBiteOption <- function( _behavior, _actor, _role, _masterCtx, _baseline, _enemies, _failedKeys, _diag )
+{
+    if (!_role.IsMounted)
+        return null;
+    local skill = _actor.getSkills().getSkillByID(this.SkillIDs.SerpentBite);
+    if (skill == null || skill.isHidden() || !skill.isUsable() || !skill.isAffordable() || M.getSkillBlock(skill) != null)
+        return null;
+
+    local origin = _actor.getTile();
+    local scoreBase = ::Const.AI.Behavior.Score.Attack;
+    local curAP = _actor.getActionPoints();
+    local mainMelee = M.getMainhandMelee(_actor), room = _actor.getFatigueMax() - _actor.getFatigue();
+    local best = null;
+
+    foreach (foe in _enemies)
+    {
+        local ft = foe.getTile();
+        local d = origin.getDistanceTo(ft);
+        if (d < 1 || d > 2 || !this.isTileVisibleForAI(_actor, ft) || !skill.isUsableOn(ft))
+            continue;
+        ++_diag.CandidatesCount;
+        local key = "mount_serpent_bite:" + this.SkillIDs.SerpentBite + ":" + ft.ID;
+        if (_failedKeys != null && (key in _failedKeys))
+            continue;
+
+        local tv = this.querySafeTargetValue(_behavior, _actor, foe, skill);
+        local hit = 60;
+        try { hit = skill.getHitchance(foe); } catch (e) { hit = 60; }
+        local expHP = _role.Tier >= 3 ? 28.0 : 22.0;
+        try
+        {
+            local exp = skill.getExpectedDamage(foe);
+            expHP = exp.HitpointDamage + exp.DirectDamage;
+        }
+        catch (e2) {}
+
+        local biteAP = skill.getActionPointCost();
+        local val = ::Math.maxf(0.5, tv) * (0.72 + (hit * 0.006));
+        local isLethal = expHP >= foe.getHitpoints() && hit >= 45;
+        if (isLethal)
+            val += 1.20;
+        else if (foe.getHitpointsPct() <= 0.45)
+            val += 0.35;
+        // Prioritize poisoning non-immune, unpoisoned targets (especially before Necropolis Knight strikes).
+        local canPoison = !foe.getCurrentProperties().IsImmuneToPoison && !foe.getSkills().hasSkill("effects.pale_mount_serpent_venom_status");
+        if (canPoison)
+            val += (_actor.getSkills().hasSkill("effects.pale_necropolis_ride") ? 0.55 : 0.35);
+        local swing = mainMelee == null ? null : M.getChargeAttack(_actor);
+        local swings = swing == null || !swing.isUsableOn(ft) ? 0 : ::Math.min(curAP / ::Math.max(1, swing.getActionPointCost()), room / ::Math.max(1, swing.getFatigueCost()));
+        if (swings == 0)
+            val += 0.70;
+        else if (!isLethal && ::Math.min((curAP - biteAP) / ::Math.max(1, swing.getActionPointCost()), (room - skill.getFatigueCost()) / ::Math.max(1, swing.getFatigueCost())) < swings)
+        {
+            local bite = this.getSkillHurt(skill, foe), chop = this.getSkillHurt(swing, foe);
+            local venomBonus = canPoison ? 12.0 : 0.0;
+            if (bite.Damage * bite.Hit + venomBonus <= chop.Damage * chop.Hit)
+                continue;
+            val += 0.55;
+        }
+        if (foe.getSkills().hasSkill("effects.pale_prey"))
+            val += 0.30;
+
+        local sc = scoreBase * val;
+        if (_baseline != null && _baseline.Score > 0.0 && !isLethal && curAP >= 5 && !canPoison && sc <= _baseline.Score)
+            continue;
+
+        if (best == null || sc > best.Score)
+        {
+            best = {
+                Mode = "mount_bite",
+                Key = key,
+                Skill = skill,
+                SkillID = this.SkillIDs.SerpentBite,
+                Target = foe,
+                TargetID = foe.getID(),
+                TargetTile = ft,
+                StepTile = null,
+                LandingTile = null,
+                Plan = null,
+                Score = sc,
+                Priority = "normal",
+                PaidAP = biteAP
+            };
+        }
+    }
+    return best;
+};
+
 AI.findBestMountDevourOption <- function( _behavior, _actor, _role, _masterCtx, _baseline, _enemies, _failedKeys, _diag )
 {
     if (!_role.IsMounted)
@@ -2756,6 +2845,7 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         consider(this.findBestSpectralChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestWheelAboutOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        consider(this.findBestSerpentBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountDevourOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountWebOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));

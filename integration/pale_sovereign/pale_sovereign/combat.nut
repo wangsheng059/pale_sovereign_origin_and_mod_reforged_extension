@@ -568,6 +568,28 @@ S.applyUndeadLook <- function( _bro )
             dirty = true;
         }
     }
+    if (this.isHeadlessRider(_bro))
+    {
+        appearance.HideHair = true;
+        appearance.HideBeard = true;
+        if (!head.Visible)
+        {
+            head.Visible = true;
+            dirty = true;
+        }
+        foreach (layer in ["helmet", "helmet_damage", "head_blood", "injury", "hair", "beard", "beard_top", "tattoo_head"])
+        {
+            if (_bro.hasSprite(layer))
+            {
+                local sp = _bro.getSprite(layer);
+                if (sp.Visible)
+                {
+                    sp.Visible = false;
+                    dirty = true;
+                }
+            }
+        }
+    }
     foreach (layer in ["hair", "beard", "beard_top", "tattoo_body", "tattoo_head", "injury", "injury_body"])
     {
         if (_bro.hasSprite(layer))

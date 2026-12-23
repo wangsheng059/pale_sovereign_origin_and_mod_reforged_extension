@@ -19,7 +19,8 @@ S.tierLedgerPanel <- function( _event, _screen )
     }
     local units = this.tierLedgerTargets();
     _screen.Text = "空地上以骨灰与粗盐画好重铸法阵。历经血战、达到 7 级的常驻骷髅、行尸与无根幽魂可以踏入其中，重塑更凶悍的亡者形骸。\n\n"
-        + "骷髅 / 行尸升阶需古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗；无根幽魂升阶需古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
+        + "常规升阶：骷髅 / 行尸需古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗；无根幽魂需古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。\n"
+        + "三阶骑兵分支（死亡骑士、无头骑士、缚灵骑士、墓地骑士）需更高阶材料，升阶必得骑术特技组并自动获赠对应坐骑（不带马甲）。"
         + "\n\n古代魂玉　" + this.countItems("misc.pale_jade") + "　防腐尸骸　" + this.get("Reserve") + "　幽灵之泪　" + this.countItems("misc.rf_geist_tear");
     if (units.len() == 0)
         _screen.Text += "\n\n没有可升阶的常驻亡灵（需 7 级且未达高阶）。";
@@ -54,12 +55,25 @@ S.tierBranchPanel <- function( _event, _screen )
         this.prepPromotionPortrait(target);
         local chosen = _event.m.TierBranch;
         local branch = this.TierBranches[chosen];
-        local costLine = background.m.PaleGhost
-            ? "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、幽灵之泪 1 颗、" + this.TierCost.Money + " 克朗。"
-            : "\n\n消耗古代魂玉 " + this.TierCost.Jade + " 枚、防腐尸骸 " + this.tierReserveCost() + " 点、" + this.TierCost.Money + " 克朗。";
+        local cost = this.tierCostFor(chosen, background.m.PaleGhost);
+        local costParts = [];
+        if (cost.Jade > 0) costParts.push("古代魂玉 " + cost.Jade + " 枚");
+        if (cost.GeistTear > 0) costParts.push("幽灵之泪 " + cost.GeistTear + " 颗");
+        if (cost.Reserve > 0) costParts.push("防腐尸骸 " + cost.Reserve + " 点");
+        if (cost.Money > 0) costParts.push(cost.Money + " 克朗");
+        local costLine = "\n\n消耗：" + costParts.reduce(@(a, b) a + "、" + b) + "。";
+        local extraNote = "";
+        if ("MountGift" in branch && "Mounts" in this && branch.MountGift in this.Mounts.Mounts)
+        {
+            local mDef = this.Mounts.Mounts[branch.MountGift];
+            extraNote += "\n\n骑兵专享：必得【骑术】特技组，并自动获赠 " + mDef.Tier + " 阶【" + mDef.Name + "】（不带马甲；若已有绑定坐骑则原坐骑保留、新坐骑存入仓库）。";
+        }
+        if ("Headless" in branch && branch.Headless)
+            extraNote += "\n\n无首特性：升阶后无法佩戴头盔，当前佩戴的头盔将自动卸下并存入仓库。";
         _screen.Text += "\n\n" + this.tierBranchSummary(chosen)
             + "\n\n升阶会重置基础属性与特技，按新等级返还属性点与特技点；保留天赋星、特质、已学的常驻亡灵专属特技、装备与中阶专长。镀金骨甲清空，升阶后可再次进行。"
             + (background.m.PaleRanged ? "\n\n武器不合用时配发分支武器与弹药，换下的装备送入仓库。" : "")
+            + extraNote
             + costLine;
         if (this.tierCanPromote(target, chosen))
             this.option(_screen, "确认升阶为" + branch.Name, @() S.tierPromote(target, chosen));
@@ -106,6 +120,18 @@ S.tierBranchSummary <- function( _key )
     {
         local talent = this.TierTalents[key];
         text += "\n" + talent.Name + "　" + talent.Description;
+    }
+    if (this.isCavalryBranch(_key))
+    {
+        local c = this.tierCostFor(_key, isGhost);
+        local cp = [];
+        if (c.Jade > 0) cp.push(c.Jade + " 魂玉");
+        if (c.GeistTear > 0) cp.push(c.GeistTear + " 幽灵之泪");
+        if (c.Reserve > 0) cp.push(c.Reserve + " 尸骸");
+        if (c.Money > 0) cp.push(c.Money + " 克朗");
+        local gift = ("MountGift" in branch && "Mounts" in this && branch.MountGift in this.Mounts.Mounts)
+            ? ("，赠【" + this.Mounts.Mounts[branch.MountGift].Name + "】（不带马甲）") : "";
+        text += "\n骑兵升阶　必得【骑术】" + gift + "；消耗 " + cp.reduce(@(a, b) a + " + " + b) + "。";
     }
     return text;
 };

@@ -246,9 +246,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
             }
-            c.eq(mountCount, 34, "all 34 mounts registered");
+            c.eq(mountCount, 37, "all 37 mounts registered");
             c.eq(badIcons, 0, "all registered mounts have non-empty icon paths");
-            c.eq(placeholderIcons, 0, "all 34 mounts use formal mounts/pale_mount_*_70x70.png icons");
+            c.eq(placeholderIcons, 0, "all 37 mounts use formal mounts/pale_mount_*_70x70.png icons");
 
             local armorCount = 0;
             local placeholderArmors = 0;
@@ -263,9 +263,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "armor tooltip valid for " + id);
             }
-            c.eq(armorCount, 14, "all 14 armors registered");
+            c.eq(armorCount, 16, "all 16 armors registered");
             c.eq(badIcons, 0, "all registered armors have non-empty icon paths");
-            c.eq(placeholderArmors, 0, "all 14 armors use formal mounts/armor/pale_marmor_*.png icons");
+            c.eq(placeholderArmors, 0, "all 16 armors use formal mounts/armor/pale_marmor_*.png icons");
 
             // 1b. Formal Phase-2 Tactical Brushes, 4-Layer Sprites, Flip, Zero-Drift Roundtrip & Wreck Decals (#52).
             c.ok("Visuals" in M && M.Visuals != null, "M.Visuals loaded");
@@ -273,22 +273,34 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local V = M.Visuals;
                 local probe = V.probeAllBrushes();
-                c.eq(probe.Total, 302, "259 mount and armor brushes plus 43 tack and grip brushes");
-                c.eq(probe.MissingCount, 0, "all four cavalry atlases loaded (" + probe.PresentCount + "/302)");
+                c.eq(probe.Total, 327, "281 mount and armor brushes plus 46 tack and grip brushes");
+                c.eq(probe.MissingCount, 0, "all four cavalry atlases loaded (" + probe.PresentCount + "/327)");
 
                 local iconBrushes = [
                     "pale_mounted_bleed_mini", "pale_mounted_bleed",
                     "pale_mounted_charge", "pale_spectral_charge", "pale_slay_mount",
-                    "pale_wheel_about", "pale_mount_bite", "pale_mount_devour", "pale_mount_web"
+                    "pale_wheel_about", "pale_mount_bite", "pale_mount_devour", "pale_mount_web",
+                    "pale_mount_serpent_bite"
                 ];
                 local missingIconBrushes = 0;
                 foreach (ib in iconBrushes)
                     if (!::doesBrushExist(ib)) missingIconBrushes += 1;
-                c.eq(missingIconBrushes, 0, "all 9/9 pale_cavalry_icons.brush sprites loaded in engine");
+                c.eq(missingIconBrushes, 0, "all 10/10 pale_cavalry_icons.brush sprites loaded in engine");
+
+                local knightBrushes = [
+                    "pale_headless_rider_body", "pale_headless_rider_head",
+                    "pale_headless_rider_body_dead", "pale_headless_rider_body_injured",
+                    "pale_necropolis_knight_body", "pale_necropolis_knight_head",
+                    "pale_necropolis_knight_body_injured"
+                ];
+                local missingKnightBrushes = 0;
+                foreach (kb in knightBrushes)
+                    if (!::doesBrushExist(kb)) missingKnightBrushes += 1;
+                c.eq(missingKnightBrushes, 0, "all 7/7 pale_knights_ext.brush sprites loaded in engine");
 
                 local visActor = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 4);
                 T.equipLoadout(visActor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
-                foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"]])
+                foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"], ["necroserpent", "bone_scale_serpent_armor"], ["gilded_necroserpent", "nether_gold_serpent_armor"]])
                 {
                     local rt = V.verifyRoundTrip(visActor, pair[0], pair[1]);
                     c.eq(rt.MaxDrift, 0, pair[0] + "+" + pair[1] + " mount->dismount offset drift == 0");

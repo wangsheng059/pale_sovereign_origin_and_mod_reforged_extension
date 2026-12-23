@@ -1375,8 +1375,8 @@
             ".pale-fit.is-soul { box-shadow: inset 0 0 0 .14rem #746445, inset 0 0 2.6rem #387c78; }",
             ".pale-fit-art { position: absolute; width: 17.2rem; height: 14.8rem; left: .2rem; top: -.2rem; pointer-events: none; }",
             ".pale-fit-art img,.fit-piece { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }",
-            ".fit-piece { background: url(coui://gfx/ui/mounts/preview/riding_layers.png) no-repeat; background-size: 900% 1200%; }",
-            ".fit-piece.fit-tack { background-image: url(coui://gfx/ui/mounts/preview/riding_tack.png); background-size: 900% 500%; }",
+            ".fit-piece { background: url(coui://gfx/ui/mounts/preview/riding_layers.png) no-repeat; background-size: 900% 1300%; }",
+            ".fit-piece.fit-tack { background-image: url(coui://gfx/ui/mounts/preview/riding_tack.png); background-size: 900% 600%; }",
             ".pale-fit-art .fit-rider { width: 10.4rem; height: 14.2rem; left: 2.6rem; top: -1.65rem; }",
             ".pale-fit { top:1.3rem; }",
             ".pale-fit-art.is-foot .fit-rider { top: .45rem; left: 2.8rem; }",
@@ -1500,7 +1500,7 @@
         var mounted = rec && rides && !rec.wreck && rec.dur > 0;
         var spirit = mounted && spectral && rec.family === "horse";
         var ids = Object.keys(snap.mountCatalog || {}).sort();
-        var idx = spirit ? 34 : (mounted ? ids.indexOf(rec.mountID) : -1);
+        var idx = spirit ? 37 : (mounted ? ids.indexOf(rec.mountID) : -1);
         var root = "coui://gfx/ui/mounts/preview/";
         var frame = $('<div class="pale-fit"/>');
         var head = card.find(".pale-m-head").addClass("has-fit");
@@ -1508,7 +1508,7 @@
         var art = $('<div class="pale-fit-art"/>').appendTo(frame);
         if (mounted) {
             // 74 px preview origin minus 71 px portrait origin minus seat Y.
-            var seatY = spirit ? 26 : ({horse:27, camel:28, wolf:17, boar:21})[rec.family] || 20;
+            var seatY = spirit ? 26 : ({horse:27, camel:28, serpent:28, wolf:17, boar:21})[rec.family] || 20;
             art.addClass("is-mounted");
         }
         if (mounted && rec.undead) frame.addClass("is-undead");
@@ -1526,10 +1526,10 @@
         function piece(i) {
             var col = 3 * (idx % 3) + i;
             var row = Math.floor(idx / 3);
-            $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 11) + "%").appendTo(art);
+            $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 12) + "%").appendTo(art);
         }
         function tack(cell, drop) {
-            var pct = (cell % 9 * 12.5) + "% " + (Math.floor(cell / 9) * 25) + "%";
+            var pct = (cell % 9 * 12.5) + "% " + (Math.floor(cell / 9) * 20) + "%";
             $('<div class="fit-piece fit-tack"/>').css({"background-position": pct, top: (drop / 10) + "rem"}).appendTo(art);
         }
         function barding(side) {
@@ -1539,7 +1539,7 @@
             var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;
             image(root + id + "_" + side + (broken ? "_damaged" : "") + ".png", "fit-armor");
         }
-        if (mounted && idx >= 0 && ids.length === 34) {
+        if (mounted && idx >= 0 && ids.length === 37) {
             piece(0);
             barding("back");
             image(portrait, "fit-rider");
@@ -1552,7 +1552,7 @@
                 $.each(snap.families || [], function (_, fam) {
                     if (fam.id === rec.family) drop = fam.seatDrop || 0;
                 });
-                tack(35 + hand, drop);
+                tack(38 + hand, drop);
             }
         } else if (mounted) {
             image(paleResolveIconUrl(rec.icon), "fit-icon");
@@ -1702,7 +1702,8 @@
                 (function (pl, idx) {
                     var cls = "pale-charge-lbtn is-" + pl.riskTier + (idx === _data.activeIndex ? " is-active" : "");
                     var warnMark = pl.riskTier === "danger" ? " !" : (pl.riskTier === "caution" ? " ·险" : "");
-                    var chip = $('<div class="' + cls + '"/>').text(pl.landingLabel.replace(/侧$/, "") + "·" + pl.distance + "格" + warnMark);
+                    var pMark = pl.pincerTier === 2 ? " ·180°" : (pl.pincerTier === 1 ? " ·120°" : "");
+                    var chip = $('<div class="' + cls + '"/>').text(pl.landingLabel.replace(/侧$/, "") + "·" + pl.distance + "格" + pMark + warnMark);
                     if (typeof pl.attackDirection === "number") {
                         var degrees = pl.attackDirection * 60 - 90;
                         chip.prepend($('<img src="coui://gfx/ui/skin/arrow_right.png"/>').css("-webkit-transform", "rotate(" + degrees + "deg)"));
@@ -1724,7 +1725,7 @@
             hud.append(lBar);
 
             // 3. Three Core Metrics Cards: Ram/Soul Damage | Weapon Damage & Bonuses | Landing Situation
-            var ram = act.ram || { total: 0, distance: 0, tier: 0, weight: 0 };
+            var ram = act.ram || { total: 0, distance: 0, tier: 0, weight: 0, speed: 0, baseTotal: 0, pincerBonus: 0 };
             var bRam = act.bracedRam || { total: 0 };
             var m1Title = _data.isSpectralPhase ? "贯阵冲魂伤害" : "必中冲撞伤害";
             var m1Val = _data.isSpectralPhase
@@ -1737,7 +1738,11 @@
                     ? ("穿敌×" + act.spectralPassed + " 各" + (act.spectralPassDmg || 0) + "魂伤")
                     : "命中追加无视护甲魂伤";
             } else {
-                m1Sub = "距" + ram.distance + "+阶" + ram.tier + "+重" + ram.weight + (act.wheelBonus ? " ·回马" : "") + (act.turnDowngrade ? " ·降档" : "");
+                var spdVal = (typeof ram.speed === "number") ? ram.speed : 0;
+                m1Sub = "距" + ram.distance + "+阶" + ram.tier + "+重" + ram.weight + "+速" + spdVal
+                    + (act.pincerRamPct > 0 ? (" ·背冲+" + act.pincerRamPct + "%") : "")
+                    + (act.wheelBonus ? " ·回马" : "")
+                    + (act.turnDowngrade ? " ·降档" : "");
             }
 
             var wMin = (typeof act.estWeaponDmgMin === "number") ? act.estWeaponDmgMin : ((typeof _data.estWeaponDmgMin === "number") ? _data.estWeaponDmgMin : 0);
@@ -1759,8 +1764,15 @@
             if (_data.armorDmgBonusPct > 0) {
                 wTags.push('<span class="pale-charge-tag is-gold">破甲 +' + _data.armorDmgBonusPct + '%</span>');
             }
-            if (act.pincer) {
-                wTags.push('<span class="pale-charge-tag">夹击 +5%</span>');
+            if (act.pincerTier > 0) {
+                var pTagCls = act.pincerTier === 2 ? "pale-charge-tag is-gold" : "pale-charge-tag";
+                var pTitle = act.pincerLabel || (act.pincerTier === 2 ? "180° 正背" : "120° 侧背");
+                wTags.push('<span class="' + pTagCls + '">' + paleEscapeHtml(pTitle) + ' +' + (act.pincerHitBonus || 0) + '%</span>');
+                if (act.pincerShieldBypass > 0) {
+                    wTags.push('<span class="' + pTagCls + '">破盾 -' + act.pincerShieldBypass + '防</span>');
+                }
+            } else if (act.pincer) {
+                wTags.push('<span class="pale-charge-tag">120° 侧背 +5%</span>');
             }
             if (act.huntBonus > 0) {
                 wTags.push('<span class="pale-charge-tag">追猎 +5%</span>');
@@ -1817,6 +1829,17 @@
 
             // 4. Compact Triggered Risk & Effect Alerts (deduplicated; zero filler lines)
             var alerts = [];
+            if (act.pincerTier > 0) {
+                var pLabel = act.pincerLabel || (act.pincerTier === 2 ? "180° 正背" : "120° 侧背");
+                var pParts = [];
+                if (act.pincerRamPct > 0) pParts.push("冲撞 +" + act.pincerRamPct + "%");
+                if (act.pincerHitBonus > 0) pParts.push("命中 +" + act.pincerHitBonus + "%");
+                if (act.pincerShieldPct > 0) {
+                    pParts.push("无视盾近防 " + act.pincerShieldPct + "%" + (act.pincerShieldBypass > 0 ? ("（-" + act.pincerShieldBypass + "防）") : ""));
+                }
+                if (act.pincerMorale < 0) pParts.push("士气 " + act.pincerMorale);
+                alerts.push('<div class="pale-charge-alert is-pos">✓ ' + paleEscapeHtml(pLabel) + '：' + paleEscapeHtml(pParts.join("，")) + '</div>');
+            }
             if (act.mayDismountOnRam) {
                 alerts.push('<div class="pale-charge-alert is-caution"><span class="impact-horse"></span>冲撞可能导致坠马，武器段按步兵重判。</div>');
             }

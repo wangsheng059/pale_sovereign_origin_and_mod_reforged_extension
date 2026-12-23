@@ -54,6 +54,59 @@ S.rollTierStamina <- function( _branch = null )
 // 防腐师 6 级：升阶少退 2 级（7 级升阶为 3 级）
 S.tierLevelsSpent <- @() this.TierCost.LevelsSpent - (this.followerLevel("embalmer") >= 6 ? 2 : 0);
 S.tierReserveCost <- @() this.TierCost.Reserve;
+S.tierCostFor <- function( _branchKey, _isGhost = null )
+{
+    local b = (_branchKey != null && _branchKey in this.TierBranches) ? this.TierBranches[_branchKey] : null;
+    local isGhost = _isGhost != null ? _isGhost : (b != null && ("Ghost" in b) && b.Ghost);
+    if (b != null && "Cost" in b && b.Cost != null)
+    {
+        local c = b.Cost;
+        return {
+            Jade = "Jade" in c ? c.Jade : 0,
+            GeistTear = "GeistTear" in c ? c.GeistTear : 0,
+            Reserve = "Reserve" in c ? c.Reserve : 0,
+            Money = "Money" in c ? c.Money : 0
+        };
+    }
+    return {
+        Jade = this.TierCost.Jade,
+        GeistTear = isGhost ? 1 : 0,
+        Reserve = isGhost ? 0 : this.tierReserveCost(),
+        Money = this.TierCost.Money
+    };
+};
+S.isCavalryBranch <- function( _branchKey )
+{
+    if (_branchKey == null || !(_branchKey in this.TierBranches))
+        return false;
+    local b = this.TierBranches[_branchKey];
+    return ("Cavalry" in b) && b.Cavalry == true;
+};
+S.isHeadlessRider <- function( _actor )
+{
+    if (_actor == null || ::MSU.isNull(_actor))
+        return false;
+    try
+    {
+        if (_actor.getFlags().has("PaleHeadless"))
+            return true;
+    }
+    catch (e) {}
+    try
+    {
+        local bg = _actor.getBackground();
+        if (bg != null && ::MSU.isKindOf(bg, "pale_undead_background") && bg.m.PaleBranch == "headless_rider")
+            return true;
+    }
+    catch (e) {}
+    try
+    {
+        if (_actor.getSkills().hasSkill("effects.pale_headless_ride"))
+            return true;
+    }
+    catch (e) {}
+    return false;
+};
 S.TierBrushStems <- {
     tomb_blademaster = "blademaster", bloated_corpse = "bloated", frenzied_corpse = "frenzied",
     dread_corpse_lord = "dread_lord", corpse_colossus = "colossus", carnage_fiend = "carnage"
@@ -88,7 +141,10 @@ S.TierBranches <- {
         Excluded = ["light_armor"], Weighted = []
     },
     barrow_knight = {
-        Name = "墓冢骑士", Tier = 3, Skeleton = true, Stats = [105, 69, 12, 15, 80, 9], Scale = 1.18,
+        Name = "死亡骑士", Tier = 3, Skeleton = true, Cavalry = true,
+        MountGift = "bone_warhorse",
+        Cost = { Jade = 2, Reserve = 20, Money = 1200 },
+        Stats = [105, 69, 12, 15, 80, 9], Scale = 1.18,
         Description = "黑铁板甲落地时震开了肩上的墓土。它在冲锋中死去，也在冲锋中醒来，盔缝里的魂火一亮，第一个要撞倒的敌人便已选好。",
         Skills = ["death_charge"],
         Groups = [["flail", "hammer"], ["power", "shield"], ["heavy_armor", "medium_armor"], ["unstoppable", "vigorous"], ["noble"]],
@@ -100,6 +156,18 @@ S.TierBranches <- {
         Skills = ["first_strike"],
         Groups = [["sword", "axe"], ["swift", "power"], ["light_armor", "medium_armor"], ["agile", "vicious"], ["swordmaster"]],
         Excluded = ["shield", "heavy_armor"], Weighted = ["cleaver", "fast"]
+    },
+    necropolis_knight = {
+        Name = "墓地骑士", Tier = 3, Skeleton = true, Cavalry = true,
+        MountGift = "necroserpent",
+        Cost = { Jade = 2, Reserve = 22, Money = 1500 },
+        Stats = [90, 68, 12, 12, 92, 9],
+        StatRanges = { Hitpoints = [83, 97], MeleeSkill = [62, 74], MeleeDefense = [7, 17], RangedDefense = [7, 17], Initiative = [85, 99], Bravery = [95, 105] },
+        Scale = 1.17,
+        Description = "鎏金古骨端坐于黑曜亡灵大蛇之上，手持沙冢长戟专破重骑与巨兽。凡沾染剧毒的猎物，在它冷酷精准的追锋下更无半分喘息余地。",
+        Skills = ["necropolis_ride"],
+        Groups = [["polearm", "spear"], ["power", "shield"], ["heavy_armor", "medium_armor"], ["trained", "unstoppable"], ["noble"]],
+        Excluded = ["light_armor", "swift"], Weighted = ["sword", "axe", "vigorous"]
     },
     bloated_corpse = {
         Name = "浮肿行尸", Tier = 2, Skeleton = false, Stats = [150, 54, 4, 0, 60, 8], Scale = 1.12,
@@ -142,6 +210,18 @@ S.TierBranches <- {
         Skills = ["rending_pounce"],
         Groups = [["cleaver", "axe"], ["swift", "power"], ["light_armor", "medium_armor"], ["fast", "agile"], ["wildling"]],
         Excluded = ["shield", "heavy_armor"], Weighted = ["sword", "vicious"]
+    },
+    headless_rider = {
+        Name = "无头骑士", Tier = 3, Skeleton = false, Cavalry = true, Headless = true,
+        MountGift = "rotten_warhorse",
+        Cost = { Jade = 2, Reserve = 20, Money = 1200 },
+        Stats = [125, 64, 5, 5, 95, 9],
+        StatRanges = { Hitpoints = [118, 132], MeleeSkill = [58, 70], MeleeDefense = [0, 10], RangedDefense = [0, 10], Initiative = [88, 102], Bravery = [95, 105] },
+        Scale = 1.16,
+        Description = "断颈处没有头颅，只有一簇在铁领间翻腾的幽绿魂火。它无法佩戴头盔，所有瞄向头部的攻击都只会徒劳掠过那团空洞火焰。",
+        Skills = ["headless_ride"],
+        Groups = [["axe", "cleaver"], ["power", "shield"], ["medium_armor", "heavy_armor"], ["unstoppable", "vicious"], ["raider"]],
+        Excluded = ["swift"], Weighted = ["flail", "sword", "tough", "light_armor"]
     },
     // Unrooted Ghost Tier-2 & Tier-3 promotion branches (Champion route exclusive; RDef stays 999, AP stays 9, no armor/offhand).
     wailing_wraith = {
@@ -187,7 +267,10 @@ S.TierBranches <- {
         Excluded = ["heavy_armor", "medium_armor", "shield", "bow", "crossbow", "throwing", "ranged"], Weighted = ["vicious", "vigorous"]
     },
     spectral_knight = {
-        Name = "缚灵骑士", Tier = 3, Skeleton = false, Ghost = true, Bravery = 100, Stats = [75, 69, 13, 999, 125, 9],
+        Name = "缚灵骑士", Tier = 3, Skeleton = false, Ghost = true, Cavalry = true,
+        MountGift = "bone_warhorse",
+        Cost = { Jade = 2, GeistTear = 1, Reserve = 8, Money = 1200 },
+        Bravery = 100, Stats = [75, 69, 13, 999, 125, 9],
         StatRanges = { Hitpoints = [70, 80], MeleeSkill = [64, 74], MeleeDefense = [8, 18], Initiative = [120, 130], Bravery = [95, 105] },
         Scale = 1.0,
         Description = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。",
@@ -198,8 +281,8 @@ S.TierBranches <- {
 };
 
 S.TierChoices <- [
-    [["bloated_corpse", "fallen_hero", "frenzied_corpse"], ["dread_corpse_lord", "corpse_colossus", "carnage_fiend"]],
-    [["grave_guard", "tomb_halberdier", "bone_blade"], ["skeleton_king", "barrow_knight", "tomb_blademaster"]]
+    [["bloated_corpse", "fallen_hero", "frenzied_corpse"], ["dread_corpse_lord", "corpse_colossus", "carnage_fiend", "headless_rider"]],
+    [["grave_guard", "tomb_halberdier", "bone_blade"], ["skeleton_king", "barrow_knight", "tomb_blademaster", "necropolis_knight"]]
 ];
 S.GhostTierChoices <- [
     ["wailing_wraith", "soul_reaver", "frost_shade"],
@@ -211,7 +294,7 @@ S.TierTalents <- {
     bone_break = { Flavor = "长戟的分量足以砸裂盾牌后面的骨头。", Name = "断骨", Description = "长柄武器攻击命中后，目标的近战防御降低 5 点，持续 2 回合。", Script = "effects/pale_tier_attack_effect" },
     chain_slash = { Flavor = "倒下一个，就立刻去找下一个。", Name = "连斩", Description = "每回合首次击杀敌人时回复 4 点行动点。", Script = "effects/pale_tier_attack_effect" },
     dead_command = { Flavor = "王冠所在之处，死者便列队听令。", Name = "号令亡魂", Description = "4 格内友方亡灵的近战技能 +5，对敌人造成的伤害 +10%。同名光环不叠加。", Script = "effects/pale_tier_aura" },
-    death_charge = { Flavor = "墓冢骑士的第一击，总是最重的那一击。", Name = "死亡冲锋", Description = "每场战斗第一次攻击的伤害 +30%，命中使敌人踉跄。", Script = "effects/pale_tier_attack_effect" },
+    death_charge = { Flavor = "死亡骑士的第一击，总是最重的那一击。", Name = "死亡冲锋", Description = "每场战斗第一次攻击的伤害 +30%，命中使敌人踉跄。", Script = "effects/pale_tier_attack_effect" },
     first_strike = { Flavor = "敌人还没拔刀，胜负就已经分出。", Name = "先手斩", Description = "攻击本回合尚未行动的敌人时伤害 +25%。命中生命低于 50% 的敌人时必定击中头部。", Script = "effects/pale_tier_attack_effect" },
     rot_regen = { Flavor = "砍开的腐肉会自己慢慢合拢。", Name = "腐肉再生", Description = "每回合开始时恢复最大生命的 10%。", Script = "effects/pale_tier_body_effect" },
     death_burst = { Flavor = "就算倒下，也要把围攻者一起拖进坟墓。", Name = "死亡自爆", Description = "死亡时自爆，对 2 格内敌人造成两倍尸爆伤害，不伤友军。", Script = "effects/pale_tier_body_effect" },
@@ -226,7 +309,9 @@ S.TierTalents <- {
     banshee_wail = { Flavor = "她的悲泣里没有愤怒，只有让人放下兵刃的冰冷绝望。", Name = "哀伤尖嚎", Description = "主动（6 行动点，22 疲劳，每场 1 次）：4 格内敌人进行士气检定，士气下降者陷入「悲痛萎靡」。\n被动【呜咽微帷】：每回合 1 次，士气低于「稳定」的近战攻击者须先通过士气检定，失败则攻击无效。", Script = "actives/pale_banshee_wail" },
     nether_step = { Flavor = "寒影掠过队列的缝隙，只留下一声迟来的惨呼。", Name = "幽冥穿行", Description = "主动（4 行动点，18 疲劳，每回合 1 次）：无视控制区滑到 2 格内目标身旁，以主手武器攻击，穿甲伤害比例 +35%。击杀时「物理抗性」恢复至 1 层。", Script = "actives/pale_nether_step" },
     void_duality = { Flavor = "半身归虚、半身临阵，凡近身挥刃者皆为墓寒所蚀。", Name = "虚实相生", Description = "战斗开始时获得 2 层「物理抗性」（随从女妖 6 级时为 4 层）；被近战攻击时（含闪避），对攻击者施加 2 回合「墓森骨寒」。", Script = "effects/pale_ghost_tier_effect" },
-    spectral_ride = { Flavor = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。", Name = "魂骑贯阵", Description = "骑乘亡灵坐骑时保留幽魂穿行、位移与定身免疫，坐骑承伤上限 30%；耐久归零化雾散去（不茫然），3 回合后以 30% 临时耐久重凝一次，并解锁「灵体贯阵」。", Script = "effects/pale_spectral_ride_effect" }
+    spectral_ride = { Flavor = "它生前战死在冲锋的半途，魂魄和坐骑至今没有分开。战马凝实时踏碎盾墙，化雾时穿过军阵。", Name = "魂骑贯阵", Description = "骑乘亡灵坐骑时保留幽魂穿行、位移与定身免疫，坐骑承伤上限 30%；耐久归零化雾散去（不茫然），3 回合后以 30% 临时耐久重凝一次，并解锁「灵体贯阵」。", Script = "effects/pale_spectral_ride_effect" },
+    headless_ride = { Flavor = "没有头颅的骑手，无从被斩首，也无惧任何瞄向面门的冷箭与重锤。", Name = "断颈无首", Description = "无法佩戴头盔；敌人所有命中头部的攻击完全失效（不造成生命、护甲、疲劳、伤势、武器耐久消耗，且不触发击晕、晕眩、流血、中毒等附带效果）。", Script = "effects/pale_headless_ride_effect" },
+    necropolis_ride = { Flavor = "沙冢古戟专为劈开骑阵与巨兽而生，毒发迟缓的猎物更难躲过它的追锋。", Name = "沙冢戟锋", Description = "装备长柄或长矛武器时，对骑兵与大型怪物（巨魔、林德虫、成年树人、巨蛇、三阶食尸鬼、大型血肉魔像、海怪；不含恐狼）伤害 +15%。对中毒目标近战命中 +5%、近战伤害 +10%。", Script = "effects/pale_necropolis_ride_effect" }
 };
 
 S.tierTalentID <- function( _key )

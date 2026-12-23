@@ -1687,6 +1687,29 @@
     font-size: 1.24rem;
 }
 
+.pl-cav-badge
+{
+    margin-top: 0.35rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: #9ff0df;
+    background: rgba(20, 72, 66, 0.55);
+    border: 0.1rem solid rgba(110, 210, 195, 0.45);
+}
+
+.pl-bcost
+{
+    margin-top: 0.25rem;
+    font-size: 1.18rem;
+    color: #e4ca88;
+}
+
+.pl-bcost.is-short
+{
+    color: #f0887a;
+}
+
 .world-event-screen.pale-camp-mode .pale-camp-shell
 {
     top: 13.7rem;

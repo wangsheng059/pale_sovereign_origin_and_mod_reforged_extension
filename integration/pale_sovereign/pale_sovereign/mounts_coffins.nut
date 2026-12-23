@@ -22,14 +22,14 @@ local C = {
 
     // Allowed undead mount families & tier bounds [minTier, maxTier] per rider group (§4.9).
     FamilyRules = {
-        regular     = { horse = [1, 2], wolf = [1, 2], camel = [1, 2], hellhound = [3, 3] },
-        heavy_elite = { horse = [1, 3], wolf = [1, 2], camel = [1, 2], hellhound = [3, 3] },
-        priest      = { horse = [1, 2], camel = [1, 2] },
-        mummy       = { horse = [1, 2], camel = [1, 2] },
+        regular     = { horse = [1, 2], wolf = [1, 2], camel = [1, 2], serpent = [2, 2], hellhound = [3, 3] },
+        heavy_elite = { horse = [1, 3], wolf = [1, 2], camel = [1, 2], serpent = [2, 3], hellhound = [3, 3] },
+        priest      = { horse = [1, 2], camel = [1, 2], serpent = [2, 2] },
+        mummy       = { horse = [1, 2], camel = [1, 2], serpent = [2, 3] },
         vampire     = { horse = [1, 2], hellhound = [3, 3] },
         orc_boar    = { boar = [2, 3] },
         goblin      = { wolf = [1, 2], spider = [1, 2], hellhound = [3, 3] },
-        lich        = { horse = [2, 4] }
+        lich        = { horse = [2, 4], serpent = [2, 3] }
     },
 
     // Exact 64 undead pet prototypes from necromancy_companions/necro_pets.nut (35 riders + 8 saddleable + 21 foot-only).
@@ -100,7 +100,7 @@ local C = {
         ghoul                            = { Role = "none",  Group = "", Category = "beast",  Reason = "食尸鬼保留原种族行为，不开放配骑或上鞍" },
         ghoul_medium                     = { Role = "none",  Group = "", Category = "beast",  Reason = "食尸鬼保留原种族行为，不开放配骑或上鞍" },
         ghoul_high                       = { Role = "none",  Group = "", Category = "beast",  Reason = "食尸鬼保留原种族行为，不开放配骑或上鞍" },
-        serpent                          = { Role = "none",  Group = "", Category = "beast",  Reason = "大蛇保留原种族行为，不开放配骑或上鞍" },
+        serpent                          = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵大蛇本身可上鞍作为坐骑（§4.8），不可再配骑" },
         schrat                           = { Role = "none",  Group = "", Category = "beast",  Reason = "古树人保留原种族行为，不开放配骑或上鞍" },
         unhold                           = { Role = "none",  Group = "", Category = "beast",  Reason = "巨魔不叠加新坐骑，也不可作为坐骑" },
         unhold_armored                   = { Role = "none",  Group = "", Category = "beast",  Reason = "巨魔不叠加新坐骑，也不可作为坐骑" },

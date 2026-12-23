@@ -55,6 +55,29 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
             {"kind": "drip", "x": 614, "y": 622, "len": 44, "w": 6},
             {"kind": "splatter", "x": 558, "y": 572, "rx": 20, "ry": 13},
         ]
+    elif family == "serpent":
+        # Upright coiled rearing king-cobra silhouette: tall vertical hood (y=40..540) + coiled chest in front of rider!
+        seam_pts = [(215, 448), (235, 424), (252, 401), (268, 390),
+                    (285, 392), (311, 409), (341, 425), (376, 437),
+                    (413, 442), (444, 439), (470, 424), (488, 397)]
+        front_poly = [
+            (488, 390), (522, 330), (535, 195), (568, 45), (1012, 45),
+            (1012, 815), (430, 815), (398, 675), (364, 595), (263, 538), (238, 473),
+        ] + seam_pts
+        saddle_poly = [
+            (244, 460), (294, 392), (326, 342), (398, 342), (442, 394),
+            (488, 404), (520, 400), (525, 500), (465, 580), (366, 632),
+            (244, 616), (236, 548),
+        ]
+        back_poly = [(25, 290), (322, 290), (355, 435), (505, 435), (510, 815), (25, 815)]
+        wounds = [
+            {"kind": "slash", "pts": [(592, 278), (656, 326), (712, 360)], "w": 13},
+            {"kind": "slash", "pts": [(572, 578), (636, 622), (694, 652)], "w": 13},
+            {"kind": "slash", "pts": [(620, 428), (682, 472)], "w": 10},
+            {"kind": "drip", "x": 656, "y": 332, "len": 58, "w": 7},
+            {"kind": "drip", "x": 642, "y": 626, "len": 48, "w": 6},
+            {"kind": "splatter", "x": 635, "y": 465, "rx": 22, "ry": 14},
+        ]
     else:
         # All other 6 families (horse, hyena, boar, camel, spider, hellhound) share the exact v3 saddle template!
         front_poly = [
@@ -88,7 +111,7 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
     front_m = C.soft_mask(C.poly_mask((H, W), front_poly), blur_r=1.8)
     front = C.apply_mask(rgba_1024, front_m)
     front = C.add_ink_seam(front, seam_pts, width=5)
-    if family in ("horse", "camel"):
+    if family in ("horse", "camel", "serpent"):
         # A narrow leather roll and two brass tacks separate the near saddle
         # from both mail and cloth without baking a rider into the mount.
         edge = seam_pts[1:]
@@ -117,7 +140,7 @@ def main():
     sock = C.measure_socket_pedestal()
     print(f"0) Measured real vanilla bust_base_player: cx={sock['cx']:.2f} A={sock['A']:.2f} Y_ends={sock['Y_ends']:.2f} dY={sock['dY']:.2f}")
 
-    # Exact target pedestal cups for all 7 families (matching mounts_visuals.nut v4 SocketScale!)
+    # Exact target pedestal cups for all 8 families (matching mounts_visuals.nut v4 SocketScale!)
     cups = {
         "horse":     C.compute_cup_params(sock, socket_scale=1.16, socket_oy=4.0, inset_x=4.54, h_rim=11.5),
         "wolf":      C.compute_cup_params(sock, socket_scale=1.14, socket_oy=4.0, inset_x=4.66, h_rim=11.2),
@@ -126,6 +149,7 @@ def main():
         "camel":     C.compute_cup_params(sock, socket_scale=1.16, socket_oy=4.0, inset_x=4.54, h_rim=11.5),
         "spider":    C.compute_cup_params(sock, socket_scale=1.15, socket_oy=4.0, inset_x=4.60, h_rim=11.3),
         "hellhound": C.compute_cup_params(sock, socket_scale=1.14, socket_oy=4.0, inset_x=4.66, h_rim=11.2),
+        "serpent":   C.compute_cup_params(sock, socket_scale=1.16, socket_oy=4.0, inset_x=4.54, h_rim=11.5),
     }
 
     print("1) Chroma-keying all HD masters (global pixelwise HSV + color-excess, green & magenta)...")
@@ -142,6 +166,9 @@ def main():
         "camel":     C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_camel_bare.png"), mode="green"),
         "spider":    C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_spider_bare.png"), mode="green"),
         "hellhound": C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_hellhound_bare.png"), mode="green"),
+        "serpent_mount":        C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_serpent_bare.png"), mode="green"),
+        "necroserpent":         C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_necroserpent_bare.png"), mode="green"),
+        "gilded_necroserpent":  C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_gilded_necroserpent_bare.png"), mode="green"),
         "spec_wh":   C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_spectral_warhorse_v3.png"), mode="magenta"),
         "wh_wreck_v2": C.remove_small_components(
             C.chroma_key_master(os.path.join(C.MASTERS_DIR, "master_warhorse_wreck_v2.png"), mode="green", mirror_x=True),
@@ -275,7 +302,42 @@ def main():
     })
     fam_geom["hellhound"] = {"anchor_m": (HH_CX, HH_Y0), "anchor_bb": (cups["hellhound"]["cx_s"], cups["hellhound"]["y_bot0"]), "scale": HH_SC, "canvas": (140, 142)}
 
-    # H) Spectral Warhorse v3 warp
+    # H) Serpent family warps (upright coiled rearing cobras: lower outer coils tucked cleanly into pedestal cup while keeping tall upright hood & saddle 100% locked!)
+    SR_CX, SR_A, SR_Y0 = 408.0, 310.0, 758.0
+    SR_SC = cups["serpent"]["A_cup"] / SR_A
+    SR_DY = cups["serpent"]["dY_c"] / SR_SC
+    wfs["serpent"] = C.compute_mount_warp_field(raw["necroserpent"], {
+        "cx_m": SR_CX, "A_m": SR_A, "Y_bot0_m": SR_Y0, "dY_m": SR_DY,
+        "x_lock_left": 485.0, "x_orig_right": 882.0, "x_new_right": SR_CX + SR_A - 6.0,
+        "chest_lock_x": [0, 485, 620, 750, 1024], "chest_lock_y": [565, 565, 588, 608, 616], "chest_ramp_y": 64.0,
+        "x_lock_right_leftside": 230.0, "x_orig_left": 60.0, "x_new_left": SR_CX - SR_A + 3.0,
+        "y_left_lock": 565.0, "left_ramp_y": 78.0,
+        "vlock_x": [0, 260, 460, 620, 1024], "vlock_y": [505, 515, 555, 588, 595],
+        "side_clip_y": SR_Y0 - SR_DY - 4.0, "side_trim_max_x": SR_CX + SR_A + 185.0,
+    })
+    wfs["serpent_living"] = C.compute_mount_warp_field(raw["serpent_mount"], {
+        "cx_m": SR_CX, "A_m": SR_A, "Y_bot0_m": SR_Y0, "dY_m": SR_DY,
+        "x_lock_left": 485.0, "x_orig_right": 918.0, "x_new_right": SR_CX + SR_A - 6.0,
+        "chest_lock_x": [0, 485, 620, 750, 1024], "chest_lock_y": [575, 575, 598, 618, 628], "chest_ramp_y": 64.0,
+        "x_lock_right_leftside": 230.0, "x_orig_left": 56.0, "x_new_left": SR_CX - SR_A + 3.0,
+        "y_left_lock": 575.0, "left_ramp_y": 78.0,
+        "vlock_x": [0, 260, 460, 620, 1024], "vlock_y": [495, 505, 545, 578, 588],
+        "bot_sigma": 22.0,
+        "side_clip_y": SR_Y0 - SR_DY - 4.0, "side_trim_max_x": SR_CX + SR_A + 215.0,
+    })
+    wfs["serpent_gilded"] = C.compute_mount_warp_field(raw["gilded_necroserpent"], {
+        "cx_m": SR_CX, "A_m": SR_A, "Y_bot0_m": SR_Y0, "dY_m": SR_DY,
+        "x_lock_left": 485.0, "x_orig_right": 845.0, "x_new_right": SR_CX + SR_A - 6.0,
+        "chest_lock_x": [0, 485, 620, 750, 1024], "chest_lock_y": [555, 555, 580, 600, 610], "chest_ramp_y": 64.0,
+        "x_lock_right_leftside": 240.0, "x_orig_left": 78.0, "x_new_left": SR_CX - SR_A + 3.0,
+        "y_left_lock": 545.0, "left_ramp_y": 78.0,
+        "vlock_x": [0, 220, 440, 620, 1024], "vlock_y": [470, 485, 540, 580, 590],
+        "bot_sigma": 18.0,
+        "side_clip_y": SR_Y0 - SR_DY - 4.0, "side_trim_max_x": SR_CX + SR_A + 185.0,
+    })
+    fam_geom["serpent"] = {"anchor_m": (SR_CX, SR_Y0), "anchor_bb": (cups["serpent"]["cx_s"], cups["serpent"]["y_bot0"]), "scale": SR_SC, "canvas": (144, 142)}
+
+    # I) Spectral Warhorse v3 warp
     SKH_CX, SKH_A, SKH_Y0 = 386.0, 318.0, 824.0
     SKH_SC = cups["horse"]["A_cup"] / SKH_A
     SKH_DY = cups["horse"]["dY_c"] / SKH_SC
@@ -305,6 +367,9 @@ def main():
         "camel":          C.apply_mount_warp(raw["camel"], wfs["camel"], "green"),
         "spider":         C.apply_mount_warp(raw["spider"], wfs["spider"], "green"),
         "hellhound":      C.apply_mount_warp(raw["hellhound"], wfs["hellhound"], "green"),
+        "serpent_mount":        C.apply_mount_warp(raw["serpent_mount"], wfs["serpent_living"], "green"),
+        "necroserpent":         C.apply_mount_warp(raw["necroserpent"], wfs["serpent"], "green"),
+        "gilded_necroserpent":  C.apply_mount_warp(raw["gilded_necroserpent"], wfs["serpent_gilded"], "green"),
     }
     spec_wh_warped = C.paint_cup_rim(
         C.apply_mount_warp(raw["spec_wh"], wfs["spectral_warhorse"], "magenta"),
@@ -332,11 +397,11 @@ def main():
         "front_dmg": C.paint_cup_rim(C.extract_mail_barding(wh_bare_unrimmed, wh_dmg_unrimmed, wh_marmor_front_region, True), wfs["horse"], (28, 21, 16), 13.5, 30.0, "green"),
     }
 
-    print("3) Generating all 34 distinct mount variants across 7 families (1024x1024 gouache sculpting)...")
+    print("3) Generating all 37 distinct mount variants across 8 families (1024x1024 gouache sculpting)...")
     mounts_34 = V.generate_all_34_mounts(bases, wfs)
-    assert len(mounts_34) == 34, f"Expected 34 mounts, got {len(mounts_34)}"
+    assert len(mounts_34) == 37, f"Expected 37 mounts, got {len(mounts_34)}"
 
-    print("4) Splitting all 34 mounts + spectral_warhorse into 4-layer occlusion sprites + 13 legless wrecks...")
+    print("4) Splitting all 37 mounts + spectral_warhorse into 4-layer occlusion sprites + 15 legless wrecks...")
     mount_sprites = {}
     for mid, rec in mounts_34.items():
         fam = rec["family"]
@@ -386,6 +451,8 @@ def main():
         "pale_mount_wreck_spider_living":     (V.make_fallen_wreck_from_mount(mounts_34["spider"]["rgba"], False, flip_angle=-12.0), 122.0, (144, 114)),
         "pale_mount_wreck_spider_undead":     (V.make_fallen_wreck_from_mount(mounts_34["undead_spider"]["rgba"], True, flip_angle=-12.0), 122.0, (144, 114)),
         "pale_mount_wreck_hellhound_undead":  (V.make_fallen_wreck_from_mount(mounts_34["hellhound"]["rgba"], True), 122.0, (140, 114)),
+        "pale_mount_wreck_serpent_living":    (V.make_fallen_wreck_from_mount(mounts_34["serpent_mount"]["rgba"], False, flip_angle=-14.0), 132.0, (156, 114)),
+        "pale_mount_wreck_serpent_undead":    (V.make_fallen_wreck_from_mount(mounts_34["necroserpent"]["rgba"], True, flip_angle=-14.0), 132.0, (156, 114)),
     }
     for wname, (w_u8, target_w, canv) in wreck_sources.items():
         wy, wx = np.where(w_u8[:, :, 3] > 20)
@@ -393,9 +460,9 @@ def main():
         wsc = target_w / max(1.0, float(wx.max() - wx.min() + 1))
         mount_sprites[wname] = C.master_to_bb_sprite(w_u8, wc, (0.0, 0.0), wsc, canvas_wh=canv, is_decal=True, spill_mode="green")
 
-    assert len(mount_sprites) == 152, f"Expected 152 mount+wreck brushes, got {len(mount_sprites)}"
+    assert len(mount_sprites) == 166, f"Expected 166 mount+wreck brushes, got {len(mount_sprites)}"
 
-    print("5) Building all 14 mount armors (including cross-family wolf/hyena/hellhound fits, intact + Alpha-breached damaged)...")
+    print("5) Building all 16 mount armors (including cross-family wolf/hyena/hellhound fits & 2 serpent armors, intact + Alpha-breached damaged)...")
     armors_raw = V.build_all_14_armors(bases, wfs, mail_barding_v3)
     if args.refit_heads:
         with open(C.BRUSH_ARMORS, "rb") as f:
@@ -432,13 +499,13 @@ def main():
         armor_sprites[f"pale_marmor_back_{akey}_damaged"] = sp_bd
         armor_sprites[f"pale_marmor_front_{akey}_damaged"] = sp_fd
 
-    assert len(armor_sprites) == 92, f"Expected 92 armor brushes, got {len(armor_sprites)}"
+    assert len(armor_sprites) == 100, f"Expected 100 armor brushes, got {len(armor_sprites)}"
 
     print("6) Extracting Warhammer 3 Hexwraith Spectral Knight 5 bodies x 10 heads (15 brushes)...")
     spectral_sprites = SK.build_spectral_knight_5x10()
     assert len(spectral_sprites) == 15, f"Expected 15 spectral knight brushes, got {len(spectral_sprites)}"
 
-    print("7) Strict pixel/spill/edge audit across ALL 259 sprites & exporting sprites_upright/*.png...")
+    print("7) Strict pixel/spill/edge audit across ALL 281 sprites & exporting sprites_upright/*.png...")
     all_groups = [("mounts", mount_sprites), ("armors", armor_sprites), ("spectral", spectral_sprites)]
     total_sprites = 0
     for gname, gdict in all_groups:
@@ -455,7 +522,7 @@ def main():
             Image.fromarray(sp["rgba"], "RGBA").save(os.path.join(C.EXPORT_UPRIGHT_DIR, f"{name}.png"))
             total_sprites += 1
         print(f"  Group [{gname:8s}]: {len(gdict):3d} sprites audited -> maxSpill={max_sp:.1f}, maxWhiteEdge={max_we} [ALL PASS]")
-    assert total_sprites == 259, f"Expected 259 total sprites, got {total_sprites}"
+    assert total_sprites == 281, f"Expected 281 total sprites, got {total_sprites}"
 
     print("8) Packing 3 OpenGL-flipped <=2048x2048 atlases & verifying binary .brush v17 (SDBM64 + strict EOF + 0 UV overlap)...")
     parsed_all = {}
@@ -476,9 +543,9 @@ def main():
             parsed_all[bn] = ent
             atlas_map[bn] = atl_im
         print(f"  VERIFIED {label:28s}: {bsize:6d} B, {len(parsed):3d} brushes, atlas={img_v} {sz_v}, SDBM64+EOF+UV OK!")
-    assert len(parsed_all) == 259
+    assert len(parsed_all) == 281
 
-    print("9) Quantitative pedestal-parallelism & compact-chest audit across ALL 7 mount families (real bust_base_player):")
+    print("9) Quantitative pedestal-parallelism & compact-chest audit across ALL 8 mount families (real bust_base_player):")
     audit_cases = [
         ("warhorse (horse)",         ["pale_mount_back_warhorse", "pale_mount_saddle_warhorse", "pale_mount_front_warhorse"], cups["horse"]),
         ("warhorse+mail_intact",     ["pale_mount_back_warhorse", "pale_mount_saddle_warhorse", "pale_marmor_back_mail_barding", "pale_mount_front_warhorse", "pale_marmor_front_mail_barding"], cups["horse"]),
@@ -493,6 +560,11 @@ def main():
         ("camel (camel)",            ["pale_mount_back_camel", "pale_mount_saddle_camel", "pale_mount_front_camel"], cups["camel"]),
         ("spider (spider)",          ["pale_mount_back_spider", "pale_mount_saddle_spider", "pale_mount_front_spider"], cups["spider"]),
         ("hellhound (hellhound)",    ["pale_mount_back_hellhound", "pale_mount_saddle_hellhound", "pale_mount_front_hellhound"], cups["hellhound"]),
+        ("serpent_mount (serpent)",  ["pale_mount_back_serpent_mount", "pale_mount_saddle_serpent_mount", "pale_mount_front_serpent_mount"], cups["serpent"]),
+        ("necroserpent (serpent)",   ["pale_mount_back_necroserpent", "pale_mount_saddle_necroserpent", "pale_mount_front_necroserpent"], cups["serpent"]),
+        ("gilded_necroserpent",      ["pale_mount_back_gilded_necroserpent", "pale_mount_saddle_gilded_necroserpent", "pale_mount_front_gilded_necroserpent"], cups["serpent"]),
+        ("necroserpent+bone_scale",  ["pale_mount_back_necroserpent", "pale_mount_saddle_necroserpent", "pale_marmor_back_bone_scale_serpent_armor", "pale_mount_front_necroserpent", "pale_marmor_front_bone_scale_serpent_armor"], cups["serpent"]),
+        ("gilded+nether_gold",       ["pale_mount_back_gilded_necroserpent", "pale_mount_saddle_gilded_necroserpent", "pale_marmor_back_nether_gold_serpent_armor", "pale_mount_front_gilded_necroserpent", "pale_marmor_front_nether_gold_serpent_armor"], cups["serpent"]),
     ]
     for lbl, bns, cup in audit_cases:
         C.audit_pedestal_fit(lbl, atlas_map, parsed_all, bns, sock, cup, verbose=True)
@@ -517,7 +589,7 @@ def main():
     # The actor portrait fits between the first two. Keep the sorted ID order
     # in sync with the camp's mountCatalog, with the spectral horse last.
     roster = sorted(mounts_34) + ["spectral_warhorse"]
-    layers = Image.new("RGBA", (9 * PREV_W, 12 * PREV_H))
+    layers = Image.new("RGBA", (9 * PREV_W, 13 * PREV_H))
     for i, mid in enumerate(roster):
         for j, parts in enumerate([("back", "saddle"), ("front",), ("inj",)]):
             if mid == "spectral_warhorse" and j == 2:
@@ -568,12 +640,13 @@ def main():
         render_stack(bns, os.path.join(C.PREVIEW_DIR, fn))
         preview_files.append(fn)
 
-    # All 14 armors (+ cross-family beast fits!) upright previews + @art-icons-worker armor_<id>.png!
+    # All 16 armors (+ cross-family beast fits!) upright previews + @art-icons-worker armor_<id>.png!
     canonical_14_armors = [
         "linen_caparison", "mail_barding", "knight_barding", "blessed_barding", "bone_barding", "nether_iron_barding",
         "leather_beast_armor", "spiked_beast_armor", "bone_plate_beast_armor",
         "crude_boar_armor", "ironmane_boar_armor",
         "carpet_saddle", "scale_camel_barding", "spider_carapace",
+        "bone_scale_serpent_armor", "nether_gold_serpent_armor",
     ]
     for akey in sorted(armors_raw.keys()):
         for suffix, bn_list in [
@@ -595,8 +668,8 @@ def main():
     preview_files = sorted(set(preview_files))
     with open(os.path.join(C.PREVIEW_DIR, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump({
-            "version": 3,
-            "ridingLayers": {"columns": 9, "rows": 12, "ids": roster, "parts": ["rear", "front", "injury"]},
+            "version": 4,
+            "ridingLayers": {"columns": 9, "rows": 13, "ids": roster, "parts": ["rear", "front", "injury"]},
             "canvas": [PREV_W, PREV_H],
             "origin": [PREV_CX, PREV_CY],
             "stackOrder": ["back", "saddle", "armor_back", "rider", "front", "armor_front", "injury"],
@@ -616,7 +689,7 @@ def main():
     render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups)
     render_phase2_sheet_spectral_knights(atlas_map, parsed_all, sock, cups)
     render_legacy_sample_sheets(atlas_map, parsed_all, sock)
-    print("COMPLETE: 302 brushes verified, 4 atlases packed, 6 review sheets saved!")
+    print("COMPLETE: 327 brushes verified, 4 atlases packed, 6 review sheets saved!")
 
 
 # ───────────────────────── HD Review Contact Sheets ─────────────────────────
@@ -649,6 +722,8 @@ def render_phase2_sheet_all_mounts(atlas_map, parsed_all, sock, cups):
         ("spider", "spider"), ("venomfang_spider", "spider"), ("rotten_spider", "spider"), ("undead_spider", "spider"),
         # Hellhound (1)
         ("hellhound", "hellhound"),
+        # Serpent (3)
+        ("serpent_mount", "serpent"), ("necroserpent", "serpent"), ("gilded_necroserpent", "serpent"),
     ]
     wrecks = [
         "pale_mount_wreck_horse_living", "pale_mount_wreck_horse_undead",
@@ -658,6 +733,7 @@ def render_phase2_sheet_all_mounts(atlas_map, parsed_all, sock, cups):
         "pale_mount_wreck_camel_living", "pale_mount_wreck_camel_undead",
         "pale_mount_wreck_spider_living", "pale_mount_wreck_spider_undead",
         "pale_mount_wreck_hellhound_undead",
+        "pale_mount_wreck_serpent_living", "pale_mount_wreck_serpent_undead",
     ]
     cols = 7
     pw, ph = 248, 184
@@ -725,6 +801,8 @@ def render_phase2_sheet_all_armors(atlas_map, parsed_all, sock, cups):
         ("carpet_saddle", "camel", "camel", "carpet_saddle"),
         ("scale_camel_barding", "war_camel", "camel", "scale_camel_barding"),
         ("spider_carapace", "spider", "spider", "spider_carapace"),
+        ("bone_scale_serpent", "necroserpent", "serpent", "bone_scale_serpent_armor"),
+        ("nether_gold_serpent", "gilded_necroserpent", "serpent", "nether_gold_serpent_armor"),
     ]
     # 2 columns of (Intact on Mount | Damaged on Mount | Standalone Damaged [Light BG]) -> 6 cells/row x 10 rows!
     pw, ph = 250, 178

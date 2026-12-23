@@ -7,8 +7,8 @@ local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 local E = {
     DayThresholdZero = 50,      // < 50 days: 0% random enemy cavalry
     DayThresholdFull = 100,     // 50-99 days: half rate; >= 100 days: full rate
-    MaxNormalChance = 25,       // Hard per-unit probability cap for regular units (%)
-    MaxChampChance = 40,        // Hard per-unit probability cap for champions (%)
+    MaxNormalChance = 30,       // Hard per-unit probability cap for regular units (%)
+    MaxChampChance = 45,        // Hard per-unit probability cap for champions (%)
     StrengthMult = 1.3,         // Applied once on final foot Strength
     XPMult = 1.25,              // Applied once on final foot XP upon successful activation
 
@@ -221,7 +221,8 @@ E.MountUpgrades <- {
     dire_mount_wolf = "tamed_direwolf",
     undead_direwolf = "frenzied_hellwolf",
     frenzied_hellwolf = "hellwolf_king",
-    spider = "venomfang_spider"
+    spider = "venomfang_spider",
+    necroserpent = "gilded_necroserpent"
 };
 
 E.PerkScripts <- {
@@ -241,7 +242,8 @@ E.MountFallbackTiers <- {
     war_boar = 2, ironmane_boar = 3, rotten_boar = 2, ironmane_rotten_boar = 3,
     camel = 1, war_camel = 2, bone_camel = 1, bone_war_camel = 2,
     spider = 1, venomfang_spider = 2, rotten_spider = 1, undead_spider = 2,
-    hellhound = 3
+    hellhound = 3,
+    serpent_mount = 2, necroserpent = 2, gilded_necroserpent = 3
 };
 
 E.MountFallbackFamilies <- {
@@ -253,7 +255,8 @@ E.MountFallbackFamilies <- {
     war_boar = "boar", ironmane_boar = "boar", rotten_boar = "boar", ironmane_rotten_boar = "boar",
     camel = "camel", war_camel = "camel", bone_camel = "camel", bone_war_camel = "camel",
     spider = "spider", venomfang_spider = "spider", rotten_spider = "spider", undead_spider = "spider",
-    hellhound = "hellhound"
+    hellhound = "hellhound",
+    serpent_mount = "serpent", necroserpent = "serpent", gilded_necroserpent = "serpent"
 };
 
 E.MountFallbackNames <- {
@@ -265,7 +268,8 @@ E.MountFallbackNames <- {
     war_boar = "战猪", ironmane_boar = "铁鬃战猪", rotten_boar = "腐尸战猪", ironmane_rotten_boar = "铁鬃尸猪",
     camel = "骆驼", war_camel = "战驼", bone_camel = "骸骨骆驼", bone_war_camel = "骸骨战驼",
     spider = "蛛魔", venomfang_spider = "毒牙蛛魔", rotten_spider = "腐尸蛛魔", undead_spider = "亡灵蛛魔",
-    hellhound = "地狱犬"
+    hellhound = "地狱犬",
+    serpent_mount = "大蛇", necroserpent = "亡灵大蛇", gilded_necroserpent = "鎏金墓蛇"
 };
 
 E.mountTierOf <- function( _mountID )
@@ -346,124 +350,143 @@ E.registerUnit <- function( _def )
 
 // 1. Noble (Reforged & Vanilla)
 E.registerUnit({ Key = "knight", BaseScript = "scripts/entity/tactical/humans/knight", Faction = "noble",
-    Normal = 20, Champ = 30, BaseMounts = ["knight_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["knight_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "knight_barding" });
 E.registerUnit({ Key = "rf_knight_anointed", BaseScript = "scripts/entity/tactical/humans/rf_knight_anointed", Faction = "noble",
-    Normal = 20, Champ = 30, BaseMounts = ["knight_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["knight_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "knight_barding" });
 E.registerUnit({ Key = "rf_squire", BaseScript = "scripts/entity/tactical/humans/rf_squire", Faction = "noble",
-    Normal = 20, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "linen_caparison", RequiresMountedKnight = true });
 E.registerUnit({ Key = "rf_marshal", BaseScript = "scripts/entity/tactical/humans/rf_marshal", Faction = "noble",
-    Normal = 25, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "mail_barding" });
 E.registerUnit({ Key = "hedge_knight", BaseScript = "scripts/entity/tactical/humans/hedge_knight", Faction = "noble",
-    Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "mail_barding" });
 
 // 2. Bandits (regulars always T1 nag; champions 50% +1 tier to T2 warhorse)
 E.registerUnit({ Key = "rf_bandit_baron", BaseScript = "scripts/entity/tactical/enemies/rf_bandit_baron", Faction = "bandit",
-    Normal = 20, Champ = 30, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 25, Champ = 35, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
 E.registerUnit({ Key = "bandit_leader", BaseScript = "scripts/entity/tactical/enemies/bandit_leader", Faction = "bandit",
-    Normal = 10, Champ = 20, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 15, Champ = 25, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 E.registerUnit({ Key = "rf_bandit_highwayman", BaseScript = "scripts/entity/tactical/enemies/rf_bandit_highwayman", Faction = "bandit",
-    Normal = 5, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
-    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
-E.registerUnit({ Key = "rr_bandit_captain", BaseScript = "scripts/entity/tactical/enemies/rr_bandit_captain", Faction = "bandit",
-    Normal = 20, Champ = 30, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
-    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
-E.registerUnit({ Key = "rf_bandit_sharpshooter", BaseScript = "scripts/entity/tactical/enemies/rf_bandit_sharpshooter", Faction = "bandit",
     Normal = 10, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+E.registerUnit({ Key = "rr_bandit_captain", BaseScript = "scripts/entity/tactical/enemies/rr_bandit_captain", Faction = "bandit",
+    Normal = 25, Champ = 35, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
+E.registerUnit({ Key = "rf_bandit_sharpshooter", BaseScript = "scripts/entity/tactical/enemies/rf_bandit_sharpshooter", Faction = "bandit",
+    Normal = 15, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 E.registerUnit({ Key = "rr_bandit_blademaster", BaseScript = "scripts/entity/tactical/enemies/rr_bandit_blademaster", Faction = "bandit",
-    Normal = 10, Champ = 20, BaseMounts = ["warhorse"], UpgradeChance = 0, MaxTier = 2,
+    Normal = 15, Champ = 25, BaseMounts = ["warhorse"], UpgradeChance = 0, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
 
 // 3. Southern City-States & Nomads
 E.registerUnit({ Key = "officer", BaseScript = "scripts/entity/tactical/humans/officer", Faction = "southern",
-    Normal = 20, Champ = 30, BaseMounts = ["war_camel"], UpgradeChance = 100, MaxTier = 2,
+    Normal = 25, Champ = 35, BaseMounts = ["war_camel"], UpgradeChance = 100, MaxTier = 2,
     PerkCountNormal = 2, PerkCountChamp = 3, Armor = "scale_camel_barding" });
 E.registerUnit({ Key = "executioner", BaseScript = "scripts/entity/tactical/humans/executioner", Faction = "southern",
-    Normal = 15, Champ = 25, BaseMounts = ["war_camel"], UpgradeChance = 100, MaxTier = 2,
-    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "scale_camel_barding" });
+    Normal = 20, Champ = 30, BaseMounts = ["war_camel", "serpent_mount"], UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "southern_elite" });
+E.registerUnit({ Key = "assassin", BaseScript = "scripts/entity/tactical/humans/assassin", Faction = "southern",
+    Normal = 15, Champ = 25, BaseMounts = ["serpent_mount"], UpgradeChance = 0, MaxTier = 2,
+    PerkCountNormal = 2, PerkCountChamp = 3, Armor = "" });
 E.registerUnit({ Key = "conscript", BaseScript = "scripts/entity/tactical/humans/conscript", Faction = "southern",
-    Normal = 5, BaseMounts = ["camel"], UpgradeChance = 100, MaxTier = 2,
+    Normal = 10, BaseMounts = ["camel"], UpgradeChance = 100, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 E.registerUnit({ Key = "conscript_polearm", BaseScript = "scripts/entity/tactical/humans/conscript_polearm", Faction = "southern",
-    Normal = 5, BaseMounts = ["camel"], UpgradeChance = 100, MaxTier = 2,
+    Normal = 10, BaseMounts = ["camel"], UpgradeChance = 100, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 E.registerUnit({ Key = "nomad_leader", BaseScript = "scripts/entity/tactical/humans/nomad_leader", Faction = "nomad",
-    Normal = 15, Champ = 30, BaseMounts = ["nag", "camel"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 35, BaseMounts = ["nag", "camel", "serpent_mount"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 2, PerkCountChamp = 3, Armor = "camel:carpet_saddle" });
 E.registerUnit({ Key = "desert_devil", BaseScript = "scripts/entity/tactical/humans/desert_devil", Faction = "nomad",
-    Normal = 15, Champ = 25, BaseMounts = ["nag", "camel", "tamed_hyena"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["camel", "tamed_hyena", "serpent_mount"], UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
+// Backward-compatibility alias for saves that rolled Desert Devil on nag/warhorse prior to serpent expansion.
+foreach (legacyMount in ["nag", "warhorse"])
+{
+    local legacyScript = E.mountedScriptOf("desert_devil", legacyMount);
+    E.MountedToBase[legacyScript] <- "scripts/entity/tactical/humans/desert_devil";
+    E.MountedToMeta[legacyScript] <- { Unit = "desert_devil", Mount = legacyMount, BaseScript = "scripts/entity/tactical/humans/desert_devil" };
+}
+E.registerUnit({ Key = "rr_nomad_sand_stalker", BaseScript = "scripts/entity/tactical/enemies/rr_nomad_sand_stalker", Faction = "nomad",
+    Normal = 20, Champ = 30, BaseMounts = ["serpent_mount"], UpgradeChance = 0, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 E.registerUnit({ Key = "desert_stalker", BaseScript = "scripts/entity/tactical/humans/desert_stalker", Faction = "nomad",
-    Normal = 15, Champ = 25, BaseMounts = ["nag", "camel"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["nag", "camel"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 E.registerUnit({ Key = "rr_nomad_desert_hawk", BaseScript = "scripts/entity/tactical/enemies/rr_nomad_desert_hawk", Faction = "nomad",
-    Normal = 15, Champ = 25, BaseMounts = ["nag", "camel"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["nag", "camel"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 E.registerUnit({ Key = "rr_nomad_dervish", BaseScript = "scripts/entity/tactical/enemies/rr_nomad_dervish", Faction = "nomad",
-    Normal = 15, Champ = 25, BaseMounts = ["tamed_hyena"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["tamed_hyena"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 
 // 4. Orcs (strictly Warrior & Warlord; Young, Berserker, Zombie Orcs remain on foot per §6.3)
 E.registerUnit({ Key = "orc_warrior", BaseScript = "scripts/entity/tactical/enemies/orc_warrior", Faction = "orc",
-    Normal = 15, Champ = 25, BaseMounts = ["war_boar"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["war_boar"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "crude_boar_armor" });
 E.registerUnit({ Key = "orc_warlord", BaseScript = "scripts/entity/tactical/enemies/orc_warlord", Faction = "orc",
-    Normal = 20, Champ = 30, BaseMounts = ["ironmane_boar"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["ironmane_boar"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "ironmane_boar_armor" });
 
 // 5. Goblins (Shaman + Champion Fighter/Ambusher; Overseer & vanilla Wolfrider excluded per §6.3)
 E.registerUnit({ Key = "goblin_shaman", BaseScript = "scripts/entity/tactical/enemies/goblin_shaman", Faction = "goblin",
-    Normal = 15, Champ = 25, BaseMounts = ["spider", "dire_mount_wolf"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["spider", "dire_mount_wolf"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 0, PerkCountChamp = 1, Armor = "goblin_t2" });
 E.registerUnit({ Key = "goblin_fighter", BaseScript = "scripts/entity/tactical/enemies/goblin_fighter", Faction = "goblin",
-    Normal = 0, Champ = 20, BaseMounts = ["spider", "dire_mount_wolf"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 0, Champ = 25, BaseMounts = ["spider", "dire_mount_wolf"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "goblin_t2" });
 E.registerUnit({ Key = "goblin_ambusher", BaseScript = "scripts/entity/tactical/enemies/goblin_ambusher", Faction = "goblin",
-    Normal = 0, Champ = 20, BaseMounts = ["spider", "dire_mount_wolf"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 0, Champ = 25, BaseMounts = ["spider", "dire_mount_wolf"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "goblin_t2" });
 
-// 6. Undead (Fallen Hero, Reforged Fallen Hero, Legatus, Centurion, Zombie Orc Warlord/Champ Warrior, RR Skeleton Elites)
+// 6. Undead (Fallen Hero, Reforged Fallen Hero, Legatus, Centurion, Ancient Honor Guard, Zombie Orc Warlord/Champ Warrior, RR Skeleton Elites)
 E.registerUnit({ Key = "zombie_knight", BaseScript = "scripts/entity/tactical/enemies/zombie_knight", Faction = "undead",
-    Normal = 10, Champ = 20, BaseMounts = ["rotten_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 15, Champ = 25, BaseMounts = ["rotten_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 2, PerkCountChamp = 3, Armor = "" });
 E.registerUnit({ Key = "rf_zombie_hero", BaseScript = "scripts/entity/tactical/enemies/rf_zombie_hero", Faction = "undead",
-    Normal = 20, Champ = 30, BaseMounts = ["rotten_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["rotten_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "bone_barding" });
 E.registerUnit({ Key = "rf_skeleton_legatus", BaseScript = "scripts/entity/tactical/enemies/rf_skeleton_legatus", Faction = "undead",
-    Normal = 20, Champ = 30, BaseMounts = ["hellfire_destrier"], UpgradeChance = 100, MaxTier = 4,
-    PerkCountNormal = 4, PerkCountChamp = 4, Armor = "nether_iron_barding" });
+    Normal = 25, Champ = 35, BaseMounts = ["hellfire_destrier", "gilded_necroserpent"], UpgradeChance = 100, MaxTier = 4,
+    PerkCountNormal = 4, PerkCountChamp = 4, Armor = "ancient_legatus" });
 E.registerUnit({ Key = "rf_skeleton_centurion", BaseScript = "scripts/entity/tactical/enemies/rf_skeleton_centurion", Faction = "undead",
-    Normal = 15, BaseMounts = ["bone_warhorse"], UpgradeChance = 100, MaxTier = 3,
-    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "bone_barding" });
+    Normal = 20, Champ = 30, BaseMounts = ["bone_warhorse", "necroserpent"], UpgradeChance = 100, MaxTier = 3,
+    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "ancient_serpent_elite" });
+E.registerUnit({ Key = "rf_skeleton_heavy_elite", BaseScript = "scripts/entity/tactical/enemies/rf_skeleton_heavy_elite", Faction = "undead",
+    Normal = 15, Champ = 25, BaseMounts = ["necroserpent"], UpgradeChance = 100, MaxTier = 3,
+    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "ancient_serpent_elite" });
 E.registerUnit({ Key = "rf_zombie_orc_warlord", BaseScript = "scripts/entity/tactical/enemies/rf_zombie_orc_warlord", Faction = "undead",
-    Normal = 20, Champ = 30, BaseMounts = ["ironmane_rotten_boar"], UpgradeChance = 0, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["ironmane_rotten_boar"], UpgradeChance = 0, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "ironmane_boar_armor" });
 E.registerUnit({ Key = "rf_zombie_orc_warrior", BaseScript = "scripts/entity/tactical/enemies/rf_zombie_orc_warrior", Faction = "undead",
-    Normal = 0, Champ = 15, BaseMounts = ["rotten_boar"], UpgradeChance = 0, MaxTier = 2,
+    Normal = 0, Champ = 20, BaseMounts = ["rotten_boar"], UpgradeChance = 0, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "crude_boar_armor" });
 E.registerUnit({ Key = "rr_skeleton_chief", BaseScript = "scripts/entity/tactical/enemies/rr_skeleton_chief", Faction = "undead",
-    Normal = 15, Champ = 25, BaseMounts = ["undead_direwolf", "bone_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["undead_direwolf", "bone_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "undead_assault" });
 E.registerUnit({ Key = "rr_skeleton_executioner", BaseScript = "scripts/entity/tactical/enemies/rr_skeleton_executioner", Faction = "undead",
-    Normal = 15, Champ = 25, BaseMounts = ["undead_direwolf", "bone_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["undead_direwolf", "bone_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "undead_assault" });
+E.registerUnit({ Key = "rr_skeleton_skullwarrior", BaseScript = "scripts/entity/tactical/enemies/rr_skeleton_skullwarrior", Faction = "undead",
+    Normal = 20, Champ = 30, BaseMounts = ["necroserpent"], UpgradeChance = 100, MaxTier = 3,
+    PerkCountNormal = 3, PerkCountChamp = 4, Armor = "skullwarrior_serpent" });
 
 // 7. Pale Crusaders (Grandmaster is fixed 100% Unicorn keeping original script & type per §6.5)
 E.registerUnit({ Key = "pale_crusader_paladin", BaseScript = "scripts/entity/tactical/humans/pale_crusader_paladin", Faction = "crusader",
-    Normal = 20, Champ = 30, BaseMounts = ["sanctum_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 25, Champ = 35, BaseMounts = ["sanctum_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "blessed_barding" });
 E.registerUnit({ Key = "pale_crusader_paladin_exemplar", BaseScript = "scripts/entity/tactical/humans/pale_crusader_paladin_exemplar", Faction = "crusader",
-    Normal = 25, Champ = 40, BaseMounts = ["sanctum_warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 30, Champ = 45, BaseMounts = ["sanctum_warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "blessed_barding" });
 E.registerUnit({ Key = "pale_crusader_oathbringer", BaseScript = "scripts/entity/tactical/humans/pale_crusader_oathbringer", Faction = "crusader",
-    Normal = 15, Champ = 25, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "mail_barding" });
 E.registerUnit({ Key = "pale_crusader_boss_grandmaster", BaseScript = E.GrandmasterScript, Faction = "crusader",
     Normal = 100, Champ = 100, BaseMounts = ["unicorn"], UpgradeChance = 0, MaxTier = 4,
@@ -471,21 +494,21 @@ E.registerUnit({ Key = "pale_crusader_boss_grandmaster", BaseScript = E.Grandmas
 
 // 8. Reforged Barrow Draugr (light/medium armor undead: Hellhound, Frenzied Hellwolf -> Hellwolf King)
 E.registerUnit({ Key = "rf_draugr_hero", BaseScript = "scripts/entity/tactical/enemies/rf_draugr_hero", Faction = "draugr",
-    Normal = 15, Champ = 25, BaseMounts = ["hellhound", "frenzied_hellwolf"], UpgradeChance = 100, MaxTier = 4,
+    Normal = 20, Champ = 30, BaseMounts = ["hellhound", "frenzied_hellwolf"], UpgradeChance = 100, MaxTier = 4,
     PerkCountNormal = 4, PerkCountChamp = 4, Armor = "bone_plate_beast_armor" });
 E.registerUnit({ Key = "rf_draugr_huskarl", BaseScript = "scripts/entity/tactical/enemies/rf_draugr_huskarl", Faction = "draugr",
-    Normal = 0, Champ = 20, BaseMounts = ["undead_direwolf", "hellhound"], UpgradeChance = 0, MaxTier = 3,
+    Normal = 0, Champ = 25, BaseMounts = ["undead_direwolf", "hellhound"], UpgradeChance = 0, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "spiked_beast_armor" });
 
 // 9. Rare Human Mercenary & Bounty Hunter Elites
 E.registerUnit({ Key = "master_archer", BaseScript = "scripts/entity/tactical/humans/master_archer", Faction = "mercenary",
-    Normal = 15, Champ = 25, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
 E.registerUnit({ Key = "bounty_hunter", BaseScript = "scripts/entity/tactical/humans/bounty_hunter", Faction = "mercenary",
-    Normal = 15, Champ = 25, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
 E.registerUnit({ Key = "bounty_hunter_ranged", BaseScript = "scripts/entity/tactical/humans/bounty_hunter_ranged", Faction = "mercenary",
-    Normal = 15, Champ = 25, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
+    Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
 
 // ───────────────────────── Script & Prototype Normalization ─────────────────────────
@@ -604,6 +627,20 @@ E.getArmorFor <- function( _unitKey, _mountID )
         return "";
     if (spec == "camel:carpet_saddle")
         return this.mountFamilyOf(_mountID) == "camel" ? "carpet_saddle" : "";
+    if (spec == "southern_elite")
+        return this.mountFamilyOf(_mountID) == "serpent" ? "bone_scale_serpent_armor" : "scale_camel_barding";
+    if (spec == "ancient_legatus")
+        return this.mountFamilyOf(_mountID) == "serpent" ? "nether_gold_serpent_armor" : "nether_iron_barding";
+    if (spec == "ancient_serpent_elite")
+    {
+        if (_mountID == "necroserpent")
+            return "bone_scale_serpent_armor";
+        if (_mountID == "gilded_necroserpent")
+            return "nether_gold_serpent_armor";
+        return "bone_barding";
+    }
+    if (spec == "skullwarrior_serpent")
+        return _mountID == "gilded_necroserpent" ? "bone_scale_serpent_armor" : "";
     if (spec == "goblin_t2")
     {
         if (_mountID == "tamed_direwolf")

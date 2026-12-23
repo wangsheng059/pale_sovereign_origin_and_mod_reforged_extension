@@ -27,12 +27,14 @@ RIG = {
     "boar": (5, (53, 28), 6, .98),
     "spider": (6, (51, 21), 5, .88),
     "hellhound": (6, (54, 23), 5, .94),
+    "serpent": (-1, (62, -3), 12, 1.00),
 }
 BITS = {
     "bone_warhorse": (65, 29), "bone_nag": (65, 29), "hellfire_destrier": (65, 29),
     "nightmare": (65, 28), "spectral_warhorse": (63, 22),
     "unicorn": (67, 28), "sanctum_warhorse": (67, 28),
     "bone_camel": (60, 10), "bone_war_camel": (60, 10),
+    "serpent_mount": (60, -5), "necroserpent": (63, -3), "gilded_necroserpent": (64, -2),
 }
 
 
@@ -52,6 +54,8 @@ def tack(mid, family):
         leather, light = (64, 53, 55), (118, 98, 92)
     if family == "camel":
         leather, light = (126, 53, 24), (199, 121, 66)
+    if family == "serpent":
+        leather, light = ((116, 46, 30), (198, 152, 76)) if mid == "gilded_necroserpent" else ((84, 52, 34), (156, 114, 72))
     out = Image.new("RGBA", (CELL[0]*SS, CELL[1]*SS))
     def point(x, y):
         return (round((x+ORIGIN[0])*SS), round((y+ORIGIN[1])*SS))
@@ -76,7 +80,7 @@ def tack(mid, family):
     ]) * [size, 1] + [0, drop]
     stroke(edge[5:], 11, (19,11,7,147), -1.1, True)
     stroke(edge[4:], 10, (20,11,7,114), 2, True)
-    if family not in ("horse", "camel"):
+    if family not in ("horse", "camel", "serpent"):
         # Shorter mounts need a deeper hanging skirt behind the leather roll.
         flap = [point(x,y) for x,y in edge]
         flap += [point(x,y+drop) for x,y in [(13,18),(-6,25),(-24,23),(-37,17)]]
@@ -148,25 +152,25 @@ def build():
     catalog = (MOD/"pale_sovereign/mounts_content.nut").read_text(encoding="utf8")
     families = dict(re.findall(r'M.registerMount\("(\w+)",\s*\{[^}]*?Family\s*=\s*"(\w+)"', catalog))
     families["spectral_warhorse"]="horse"
-    assert set(families)==set(roster) and len(roster)==35
+    assert set(families)==set(roster) and len(roster)==38
     sprites={f"pale_tack_{mid}":sprite(tack(mid,families[mid])) for mid in roster}
     sprites.update({name:sprite(cell) for name,cell in hand_cells()})
-    assert len(sprites)==43
+    assert len(sprites)==46
     C.pack_atlas_and_write_brush(sprites,str(ATLAS),str(BRUSH),"gfx/"+ATLAS.name)
     _,_,parsed=C.parse_brush_verify(BRUSH.read_bytes())
     atlas=Image.open(ATLAS).convert("RGBA")
-    sheet=Image.new("RGBA",(9*CELL[0],5*CELL[1]))
+    sheet=Image.new("RGBA",(9*CELL[0],6*CELL[1]))
     for i,(name,spr) in enumerate(sprites.items()):
         assert C.crop_from_gl_atlas(atlas,parsed[name]).tobytes()==spr["rgba"].tobytes()
         C.paste_bb_sprite(sheet,(i%9)*CELL[0]+80,(i//9)*CELL[1]+74,atlas,parsed[name])
     sheet.save(PREV/"riding_tack.png",optimize=True)
-    manifest["version"]=4
-    manifest["tack"]={"columns":9,"rows":5,"brushes":list(sprites)}
+    manifest["version"]=5
+    manifest["tack"]={"columns":9,"rows":6,"brushes":list(sprites)}
     manifest["files"]=sorted(set(manifest["files"]+["riding_tack.png"]))
     manifest["stackOrder"]=["back","saddle","armor_back","rider","front","armor_front","injury","tack","rein_hand"]
     (PREV/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf8")
     review(roster, [families[mid] for mid in roster])
-    print("Verified 35 saddle and rein fits + 8 hand inserts:",atlas.size)
+    print("Verified 38 saddle and rein fits + 8 hand inserts:",atlas.size)
 
 
 
@@ -189,7 +193,7 @@ def review(roster, family_ids):
     def scene(target, pos, mid, barding, weapon, shield, glove, zoom, damage=False, mirror=False, rider="human"):
         family = families[mid]
         drop = RIG[family][0]
-        y = dict(horse=27,camel=28,wolf=17,boar=21).get(family,20)
+        y = dict(horse=27,camel=28,serpent=28,wolf=17,boar=21).get(family,20)
         body = .94
         def place(key, ox=0, oy=0, scale=1.):
             if key:
@@ -197,7 +201,7 @@ def review(roster, family_ids):
         def armor(part):
             if barding:
                 place("pale_marmor_"+part+"_"+barding+("_damaged" if damage else ""))
-        place("bust_base_player",0,4,dict(horse=1.16,camel=1.16,boar=1.16,spider=1.15).get(family,1.14))
+        place("bust_base_player",0,4,dict(horse=1.16,camel=1.16,serpent=1.16,boar=1.16,spider=1.15).get(family,1.14))
         place("pale_mount_back_"+mid)
         place("pale_mount_saddle_"+mid)
         armor("back")
@@ -244,9 +248,12 @@ def review(roster, family_ids):
         ("09   Mace", "ironmane_boar","ironmane_boar_armor","icon_mace_01","","mail"),
         ("10   Leather sleeve", "venomfang_spider","spider_carapace","","","leather"),
         ("11   Shield", "hellhound","bone_plate_beast_armor_hellhound","","shield_round_03","mail_short"),
-        ("12   Spectral rider", "spectral_warhorse","","icon_named_longaxe_01","","","ghost")
+        ("12   Spectral rider", "spectral_warhorse","","icon_named_longaxe_01","","","ghost"),
+        ("13   Desert serpent", "serpent_mount","bone_scale_serpent_armor","icon_spear_03","shield_round_03","leather_short"),
+        ("14   Necroserpent", "necroserpent","nether_gold_serpent_armor","icon_longaxe_01","","bone","bone"),
+        ("15   Gilded serpent", "gilded_necroserpent","nether_gold_serpent_armor","icon_named_longaxe_01","","bone","bone")
     ]
-    page=Image.new("RGBA",(1800,4*377+52),(31,26,21,255))
+    page=Image.new("RGBA",(1800,5*377+52),(31,26,21,255))
     d=ImageDraw.Draw(page)
     font=ImageFont.truetype("C:/Windows/Fonts/georgiab.ttf",17)
     d.text((24,14),"CAVALRY    /    Saddle fit, weapon clearance and mirrored damage states",font=font,fill="#ecd4a3")

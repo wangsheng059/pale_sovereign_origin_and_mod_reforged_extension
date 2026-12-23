@@ -372,6 +372,22 @@ S.buildTierAtlasData <- function()
         if (_isRanged && ("AllowedWeapons" in b))
             allowW = S.uiAllowedWeaponsLabel(b.AllowedWeapons);
 
+        local isCav = S.isCavalryBranch(_key);
+        local costText = "";
+        local giftMountName = "";
+        if (isCav)
+        {
+            local c = S.tierCostFor(_key, _isGhost);
+            local cp = [];
+            if (c.Jade > 0) cp.push(c.Jade + " 魂玉");
+            if (c.GeistTear > 0) cp.push(c.GeistTear + " 幽灵之泪");
+            if (c.Reserve > 0) cp.push(c.Reserve + " 尸骸");
+            if (c.Money > 0) cp.push(c.Money + " 克朗");
+            costText = cp.reduce(@(a, bb) a + " + " + bb);
+            if ("MountGift" in b && "Mounts" in S && b.MountGift in S.Mounts.Mounts)
+                giftMountName = S.Mounts.Mounts[b.MountGift].Name;
+        }
+
         return {
             key = _key,
             name = b.Name,
@@ -380,6 +396,9 @@ S.buildTierAtlasData <- function()
             desc = b.Description,
             scale = b.Scale,
             count = (_key in branchCounts) ? branchCounts[_key] : 0,
+            cavalry = isCav,
+            costText = costText,
+            giftMountName = giftMountName,
             stats = {
                 hp = S.uiFmtRange(hpR),
                 sta = S.uiFmtRange(staR),
@@ -432,8 +451,8 @@ S.buildTierAtlasData <- function()
             name = "常驻骷髅 · 近战",
             t1Name = "常驻骷髅（T1 起点）",
             t1Icon = "ui/backgrounds/pale_skeleton.png",
-            costText = costJade + " 枚古代魂玉 + " + costReserve + " 点防腐尸骸 + " + costMoney + " 克朗",
-            ruleText = "T1 达 7 级可任选 3 个 T2 分支；T2 达 7 级可任选 3 个 T3 分支。T3 保留原 T2 专属技能并免费获【恐惧之容】；【枯骨本能】已学特技升阶永久保留。",
+            costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 死亡骑士：2 魂玉 + 20 尸骸 + 1200 克朗 ｜ 墓地骑士：2 魂玉 + 22 尸骸 + 1500 克朗",
+            ruleText = "T1 达 7 级可任选 3 个 T2 分支；T2 达 7 级可任选 4 个 T3 分支（含死亡骑士、墓地骑士两个骑兵分支，必得骑术并赠裸骑）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【枯骨本能】已学特技升阶永久保留。",
             t1Stats = { hp = "38–52", sta = "75–90", matk = "46–60", ratk = "30–40", mdef = "0–5", rdef = "0–8", init = "95–110", brv = "75–85", ap = 9 },
             t2Keys = this.TierChoices[1][0],
             t3Keys = this.TierChoices[1][1],
@@ -460,8 +479,8 @@ S.buildTierAtlasData <- function()
             name = "缝合行尸",
             t1Name = "缝合行尸（T1 起点）",
             t1Icon = "ui/backgrounds/pale_zombie.png",
-            costText = costJade + " 枚古代魂玉 + " + costReserve + " 点防腐尸骸 + " + costMoney + " 克朗",
-            ruleText = "行动点随阶位逐级跃升（T1 7 AP → T2 8 AP → T3 9 AP）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【腐尸本能】已学特技升阶永久保留。",
+            costText = "常规：" + costJade + " 魂玉 + " + costReserve + " 尸骸 + " + costMoney + " 克朗 ｜ 无头骑士：2 魂玉 + 20 尸骸 + 1200 克朗",
+            ruleText = "行动点随阶位逐级跃升（T1 7 AP → T2 8 AP → T3 9 AP）；T2 达 7 级可任选 4 个 T3 分支（含无头骑士骑兵分支，必得骑术并赠腐尸战马）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【腐尸本能】已学特技升阶永久保留。",
             t1Stats = { hp = "75–95", sta = "90–105", matk = "43–54", ratk = "30–40", mdef = "-3–5", rdef = "-3–5", init = "70–90", brv = "75–85", ap = 7 },
             t2Keys = this.TierChoices[0][0],
             t3Keys = this.TierChoices[0][1],
@@ -474,8 +493,8 @@ S.buildTierAtlasData <- function()
             name = "无根幽魂",
             t1Name = "无根幽魂（T1 起点）",
             t1Icon = "ui/backgrounds/pale_ghost.png",
-            costText = costJade + " 枚古代魂玉 + 1 颗幽灵之泪 + " + costMoney + " 克朗",
-            ruleText = "远程防御恒定 999，无法穿戴头盔、身甲与副手，自带灵体物理抗性。T3 保留原 T2 专属技能并免费获【恐惧之容】；【幽冥本能】已学特技升阶永久保留。",
+            costText = "常规：" + costJade + " 魂玉 + 1 幽灵之泪 + " + costMoney + " 克朗 ｜ 缚灵骑士：2 魂玉 + 1 幽灵之泪 + 8 尸骸 + 1200 克朗",
+            ruleText = "远程防御恒定 999，无法穿戴头盔、身甲与副手，自带灵体物理抗性；T3 含缚灵骑士骑兵分支（必得骑术并赠骸骨战马）。T3 保留原 T2 专属技能并免费获【恐惧之容】；【幽冥本能】已学特技升阶永久保留。",
             t1Stats = { hp = "35–45", sta = "90–100", matk = "45–57", ratk = "—", mdef = "2–12", rdef = "999", init = "85–95", brv = "75–85", ap = 9 },
             t2Keys = this.GhostTierChoices[0],
             t3Keys = this.GhostTierChoices[1],

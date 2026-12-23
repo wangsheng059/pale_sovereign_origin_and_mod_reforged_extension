@@ -182,6 +182,7 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
         appearance.HideBeard = true;
         local skeleton = background.m.PaleSkeleton;
         local isGhost = background.m.PaleGhost;
+        local isHeadless = S.isHeadlessRider(this);
         local ghostBody = null;
         local ghostBrush = null;
         local ghostHead = null;
@@ -218,6 +219,18 @@ S.Mod.hook("scripts/entity/tactical/player", function(q)
             // Suppress gore/decapitation flying heads on ethereal spirits (preserve Unconscious if rolled).
             if (effectiveFatality == ::Const.FatalityType.Decapitated || effectiveFatality == ::Const.FatalityType.Smashed)
                 effectiveFatality = ::Const.FatalityType.None;
+        }
+        else if (isHeadless)
+        {
+            // Headless Rider has no skull: suppress decapitation/smashed flying-head animations and hide corpse head.
+            appearance.HideCorpseHead = true;
+            if (effectiveFatality == ::Const.FatalityType.Decapitated || effectiveFatality == ::Const.FatalityType.Smashed)
+                effectiveFatality = ::Const.FatalityType.None;
+            local curBody = this.getSprite("body");
+            local curBodyName = curBody.HasBrush ? curBody.getBrush().Name : null;
+            if (curBodyName == null || !::doesBrushExist(curBodyName + "_dead"))
+                curBody.setBrush("bust_naked_body_01");
+            this.getSprite("head").setBrush("bgpu_bust_head_01");
         }
         else if ((skeleton && !bound) || _fatality == ::Const.FatalityType.Decapitated || _fatality == ::Const.FatalityType.Smashed)
         {
@@ -371,7 +384,10 @@ S.Mod.hook("scripts/skills/skill", function(q)
     q.onScheduledTargetHit = @(__original) function( _info )
     {
         __original(_info);
-        if ("MV_AttackInfo" in _info && _info.MV_AttackInfo != null && "PaleDeathCharge" in _info.MV_AttackInfo
+        local headlessWhiff = S.HeadlessMissLast != null && S.HeadlessMissLast.Frame == ::Time.getFrame()
+            && _info.TargetEntity != null && !::MSU.isNull(_info.TargetEntity)
+            && S.HeadlessMissLast.TargetID == _info.TargetEntity.getID();
+        if (!headlessWhiff && "MV_AttackInfo" in _info && _info.MV_AttackInfo != null && "PaleDeathCharge" in _info.MV_AttackInfo
             && S.tierActorOnMap(_info.TargetEntity))
             S.applyTierStagger(_info.TargetEntity);
     };
@@ -395,6 +411,8 @@ S.Mod.hook("scripts/items/weapons/weapon", function(q)
 {
     q.onDamageDealt = @(__original) function( _target, _skill, _hitInfo )
     {
+        if (_hitInfo != null && "PaleHeadlessMiss" in _hitInfo && _hitInfo.PaleHeadlessMiss)
+            return;
         if (_skill == null || !_skill.m.IsWeaponSkill)
             return;
         local c = this.getContainer();

@@ -381,7 +381,7 @@ S.buildLedgerHome <- function()
     entry("冥府总览", "冥府总览", "资源、倒计时、随从", "skills/pale_crusader_blessing.png", "", "查看战团全局状态：资源、倒计时、专属随从。");
     if (oath == this.Oath.Champion)
     {
-        entry({ go = "x_pale_hub", arg = "tier:skeleton" }, "升阶图谱", "4 系 24 分支", "skills/pale_breakthrough_status.png", "", "查看骷髅、弓手、行尸、幽魂四系全部升阶分支的属性与技能。");
+        entry({ go = "x_pale_hub", arg = "tier:skeleton" }, "升阶图谱", "4 系 26 分支", "skills/pale_breakthrough_status.png", "", "查看骷髅、弓手、行尸、幽魂四系全部升阶分支的属性与技能。");
         local owned = 0, total = 0;
         try { local codex = this.buildSoulCodexData(this.collectAllUndeadPets(), pet, spare); owned = codex.ownedCount; total = codex.total; } catch (e) {}
         entry({ go = "x_pale_hub", arg = "pet:codex" }, "可缚之魂", "已得 " + owned + " / " + total, "skills/pale_mark_soul_elite.png", "", "查看全部可缚之魂、对应的敌人与效果。");
@@ -448,27 +448,61 @@ S.ledgerStory <- function()
 
 // ---------------- 名册与升阶对比 ----------------
 
-// 升阶还缺什么；空数组表示现在就能升
-S.tierLacks <- function( _bro )
+// 指定分支还缺什么；空数组表示该分支现在就能升
+S.tierBranchLacks <- function( _bro, _branchKey )
 {
-    local bg = this.getUndeadBackground(_bro), out = [], cost = this.TierCost;
-    if (_bro.getLevel() < cost.Level)
-        out.push(" " + (cost.Level - _bro.getLevel()) + " 级");
-    if (this.countItems("misc.pale_jade") < cost.Jade)
+    local bg = this.getUndeadBackground(_bro), out = [];
+    if (_bro.getLevel() < this.TierCost.Level)
+        out.push(" " + (this.TierCost.Level - _bro.getLevel()) + " 级");
+    local cost = this.tierCostFor(_branchKey, bg != null && bg.m.PaleGhost);
+    if (cost.Jade > 0 && this.countItems("misc.pale_jade") < cost.Jade)
         out.push("古代魂玉");
-    if (bg.m.PaleGhost)
-    {
-        if (this.countItems("misc.rf_geist_tear") < 1)
-            out.push("幽灵之泪");
-    }
-    else if (this.get("Reserve") < this.tierReserveCost())
+    if (cost.GeistTear > 0 && this.countItems("misc.rf_geist_tear") < cost.GeistTear)
+        out.push("幽灵之泪");
+    if (cost.Reserve > 0 && this.get("Reserve") < cost.Reserve)
         out.push("防腐尸骸");
-    if (::World.Assets.getMoney() < cost.Money)
+    if (cost.Money > 0 && ::World.Assets.getMoney() < cost.Money)
         out.push("克朗");
     return out;
 };
 
+// 升阶还缺什么；只要任一可选分支材料齐全就返回空数组
+S.tierLacks <- function( _bro )
+{
+    local bg = this.getUndeadBackground(_bro);
+    if (bg == null)
+        return ["无法升阶"];
+    local choices = this.tierChoicesFor(bg);
+    if (choices.len() == 0)
+        return [];
+    local best = null;
+    foreach (key in choices)
+    {
+        local lacks = this.tierBranchLacks(_bro, key);
+        if (lacks.len() == 0)
+            return [];
+        if (best == null || lacks.len() < best.len())
+            best = lacks;
+    }
+    return best != null ? best : [];
+};
+
 S.LedgerStats <- [["Hitpoints", "生命"], ["Stamina", "疲劳"], ["Bravery", "决心"], ["Initiative", "主动"], ["MeleeSkill", "近攻"], ["RangedSkill", "远攻"], ["MeleeDefense", "近防"], ["RangedDefense", "远防"], ["ActionPoints", "行动点"]];
+
+S.ledgerPromotionCostFor <- function( _branchKey, _ghost = false )
+{
+    local cost = this.tierCostFor(_branchKey, _ghost);
+    local out = [];
+    if (cost.Jade > 0)
+        out.push({ icon = "ui/items/pale/jade.png", name = "古代魂玉", need = cost.Jade, have = this.countItems("misc.pale_jade") });
+    if (cost.GeistTear > 0)
+        out.push({ icon = this.ledgerItemIcon("loot/rf_geist_tear_item"), name = "幽灵之泪", need = cost.GeistTear, have = this.countItems("misc.rf_geist_tear") });
+    if (cost.Reserve > 0)
+        out.push({ icon = "skills/pale_corpse_shot.png", name = "防腐尸骸", need = cost.Reserve, have = this.get("Reserve") });
+    if (cost.Money > 0)
+        out.push({ icon = "ui/icons/asset_money.png", name = "克朗", need = cost.Money, have = ::World.Assets.getMoney() });
+    return out;
+};
 
 S.ledgerBranch <- function( _key )
 {
@@ -489,7 +523,29 @@ S.ledgerBranch <- function( _key )
         stats.push(ranges[row[0]]);
     foreach (key in b.Skills)
         skills.push({ name = this.TierTalents[key].Name, desc = this.stripBBCodeSimple(this.TierTalents[key].Description) });
-    return { key = _key, name = b.Name, tier = b.Tier, icon = "ui/backgrounds/pale_" + _key + ".png", desc = b.Description, stats = stats, skills = skills };
+    local costList = this.ledgerPromotionCostFor(_key, ghost);
+    local affordable = true;
+    local costText = "";
+    foreach (c in costList)
+    {
+        if (c.have < c.need)
+            affordable = false;
+        local shortName = c.name == "古代魂玉" ? "魂玉" : (c.name == "防腐尸骸" ? "尸骸" : c.name);
+        costText += (costText == "" ? "" : " + ") + c.need + shortName;
+    }
+    local giftMount = null;
+    local M = this.mountKeeper();
+    if ("MountGift" in b && M != null && b.MountGift in M.Mounts)
+    {
+        local md = M.Mounts[b.MountGift];
+        giftMount = { id = md.ID, name = md.Name, tier = md.Tier, icon = "ui/items/" + md.Icon };
+    }
+    return {
+        key = _key, name = b.Name, tier = b.Tier, icon = "ui/backgrounds/pale_" + _key + ".png",
+        desc = b.Description, stats = stats, skills = skills,
+        cavalry = this.isCavalryBranch(_key),
+        cost = costList, costText = costText, affordable = affordable, giftMount = giftMount
+    };
 };
 
 S.ledgerUnit <- function( _bro )
@@ -590,8 +646,10 @@ S.buildLedgerBranch <- function( _event )
     if (bro == null)
         return null;
     local unit = this.ledgerUnit(bro), bg = this.getUndeadBackground(bro);
-    return { unit = unit, labels = this.LedgerStats.map(@(r) r[1]), cost = this.ledgerPromotionCost(bg != null && bg.m.PaleGhost), ranged = bg != null && bg.m.PaleRanged,
-        chosen = _event.m.ActiveScreen.ID == "tier_confirm" ? _event.m.TierBranch : "" };
+    local chosen = _event.m.ActiveScreen.ID == "tier_confirm" ? _event.m.TierBranch : "";
+    local isGhost = bg != null && bg.m.PaleGhost;
+    local cost = chosen != "" ? this.ledgerPromotionCostFor(chosen, isGhost) : this.ledgerPromotionCost(isGhost);
+    return { unit = unit, labels = this.LedgerStats.map(@(r) r[1]), cost = cost, ranged = bg != null && bg.m.PaleRanged, chosen = chosen };
 };
 
 S.buildLedgerData <- function()

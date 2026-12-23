@@ -31,6 +31,7 @@ local P = {
         Hyena                    = { Base = "tamed_hyena",           Upgraded = "frenzied_hyena",        Undead = false, Label = "鬣狗" },
         HyenaFrenzied            = { Base = "frenzied_hyena",        Upgraded = "frenzied_hyena",        Undead = false, Label = "狂暴鬣狗" },
         Spider                   = { Base = "spider",                Upgraded = "venomfang_spider",      Undead = false, Label = "蛛魔" },
+        Snake                    = { Base = "serpent_mount",         Upgraded = "serpent_mount",         Undead = false, Label = "大蛇" },
         BGP_wolf                 = { Base = "rotten_wolf",           Upgraded = "undead_direwolf",       Undead = true,  Label = "亡灵狼" },
         BGP_direwolf             = { Base = "undead_direwolf",       Upgraded = "frenzied_hellwolf",     Undead = true,  Label = "亡灵恐狼" },
         BGP_direwolf_high        = { Base = "frenzied_hellwolf",     Upgraded = "hellwolf_king",         Undead = true,  Label = "亡灵恐狼（狂暴）" },
@@ -38,6 +39,7 @@ local P = {
         BGP_hyena                = { Base = "rotten_hyena",          Upgraded = "frenzied_rotten_hyena", Undead = true,  Label = "亡灵鬣狗" },
         BGP_hyena_high           = { Base = "frenzied_rotten_hyena", Upgraded = "frenzied_rotten_hyena", Undead = true,  Label = "亡灵鬣狗（狂暴）" },
         BGP_spider               = { Base = "undead_spider",         Upgraded = "undead_spider",         Undead = true,  Label = "亡灵蛛魔" },
+        BGP_serpent              = { Base = "necroserpent",          Upgraded = "gilded_necroserpent",   Undead = true,  Label = "亡灵大蛇" },
         Hollenhund               = { Base = "hellhound",             Upgraded = "hellhound",             Undead = true,  Label = "地狱犬" },
         BGP_rf_hollenhund        = { Base = "hellhound",             Upgraded = "hellhound",             Undead = true,  Label = "受缚地狱犬" }
     },

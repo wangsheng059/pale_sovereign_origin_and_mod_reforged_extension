@@ -38,9 +38,9 @@ local V = {
         "pale_mount_tack",
         "pale_mount_hand"
     ],
-    // Cell order in riding_tack.png after the 35 saddle cells.
+    // Cell order in riding_tack.png after the 38 saddle cells (37 mounts + spectral_warhorse).
     ReinHands = ["leather", "mail", "bone", "iron", "leather_short", "mail_short", "bone_short", "iron_short"],
-    SeatDrop = { horse = 0, camel = -1, wolf = 7, hyena = 6, boar = 5, spider = 6, hellhound = 6 },
+    SeatDrop = { horse = 0, camel = -1, wolf = 7, hyena = 6, boar = 5, spider = 6, hellhound = 6, serpent = -1 },
     // Base sprites that must stay strictly below pale_mount_back (bottom-to-top order).
     UnderMountSpriteIDs = [
         "arrow",
@@ -173,7 +173,7 @@ local V = {
         "pale_mount_front_spectral_warhorse"
     ],
 
-    // Complete inventory for V.probeAllBrushes() (302 brushes across 4 atlases).
+    // Complete inventory for V.probeAllBrushes() across mount/armor/tack/ghost atlases.
     AllMountIDs = [
         "nag", "warhorse", "knight_warhorse", "sanctum_warhorse", "unicorn",
         "bone_nag", "bone_warhorse", "rotten_warhorse", "hellfire_destrier", "nightmare",
@@ -183,7 +183,8 @@ local V = {
         "war_boar", "ironmane_boar", "rotten_boar", "ironmane_rotten_boar",
         "camel", "war_camel", "bone_camel", "bone_war_camel",
         "spider", "venomfang_spider", "rotten_spider", "undead_spider",
-        "hellhound"
+        "hellhound",
+        "serpent_mount", "necroserpent", "gilded_necroserpent"
     ],
     AllWreckBrushes = [
         "pale_mount_wreck_horse_living", "pale_mount_wreck_horse_undead",
@@ -192,7 +193,8 @@ local V = {
         "pale_mount_wreck_boar_living", "pale_mount_wreck_boar_undead",
         "pale_mount_wreck_camel_living", "pale_mount_wreck_camel_undead",
         "pale_mount_wreck_spider_living", "pale_mount_wreck_spider_undead",
-        "pale_mount_wreck_hellhound_undead"
+        "pale_mount_wreck_hellhound_undead",
+        "pale_mount_wreck_serpent_living", "pale_mount_wreck_serpent_undead"
     ],
     AllArmorIDs = [
         "linen_caparison", "mail_barding", "knight_barding", "blessed_barding",
@@ -200,7 +202,8 @@ local V = {
         "leather_beast_armor", "spiked_beast_armor", "bone_plate_beast_armor",
         "crude_boar_armor", "ironmane_boar_armor",
         "carpet_saddle", "scale_camel_barding",
-        "spider_carapace"
+        "spider_carapace",
+        "bone_scale_serpent_armor", "nether_gold_serpent_armor"
     ],
     CrossFamilyBeastArmors = [
         "leather_beast_armor",
@@ -481,6 +484,44 @@ local V = {
                 Rooted = [0, 2], RootedScale = 0.68, Mount = [0, 0], MountScale = 1.00,
                 SocketScale = 1.14, SocketOffset = [0, 4],
                 ScaleLiftY = 18.0, StatusLiftY = 28.0, MountScaleGain = 0.25, MountScaleMax = 1.06
+            }
+        },
+        serpent = {
+            human = {
+                Rider = [-2, 23], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 23],
+                Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 28.0, StatusLiftY = 38.0, MountScaleGain = 0.38, MountScaleMax = 1.12
+            },
+            undead_scaled = {
+                Rider = [-2, 23], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 23],
+                Rooted = [0, 5], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 28.0, StatusLiftY = 38.0, MountScaleGain = 0.38, MountScaleMax = 1.12
+            },
+            lich = {
+                Rider = [-2, 28], Shield = [-1, 23], Arms = [-1, 25], Status = [-1, 29],
+                Rooted = [0, 5], RootedScale = 0.74, Mount = [0, 0], MountScale = 1.03,
+                SocketScale = 1.18, SocketOffset = [0, 4],
+                ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.32, MountScaleMax = 1.14
+            },
+            goblin = {
+                Rider = [-2, 24], Shield = [-1, 19], Arms = [-1, 21], Status = [-1, 23],
+                Rooted = [0, 3], RootedScale = 0.68, Mount = [0, 0], MountScale = 0.98,
+                SocketScale = 1.14, SocketOffset = [0, 4],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.28, MountScaleMax = 1.08
+            },
+            orc = {
+                Rider = [-3, 29], Shield = [-1, 23], Arms = [-2, 25], Status = [-1, 29],
+                Rooted = [0, 7], RootedScale = 0.80, Mount = [0, -1], MountScale = 1.08,
+                SocketScale = 1.22, SocketOffset = [0, 5],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.25, MountScaleMax = 1.18
+            },
+            ghost = {
+                Rider = [-3, 22], Shield = [-2, 18], Arms = [-2, 20], Status = [-1, 23],
+                Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00,
+                SocketScale = 1.16, SocketOffset = [0, 4],
+                ScaleLiftY = 20.0, StatusLiftY = 30.0, MountScaleGain = 0.28, MountScaleMax = 1.08
             }
         }
     }

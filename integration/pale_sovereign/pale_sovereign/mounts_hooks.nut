@@ -811,7 +811,7 @@ mod.hook("scripts/skills/actives/recover_skill", function(q)
 });
 
 // 预估走位后，坐骑剩的疲劳不够的技能图标也要变暗
-foreach (name in ["pale_mounted_charge", "pale_mount_bite", "pale_mount_web", "pale_wheel_about"])
+foreach (name in ["pale_mounted_charge", "pale_mount_bite", "pale_mount_serpent_bite", "pale_mount_web", "pale_wheel_about"])
 {
     mod.hook("scripts/skills/actives/" + name, function(q)
     {

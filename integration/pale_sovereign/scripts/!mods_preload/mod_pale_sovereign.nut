@@ -128,6 +128,13 @@
     ::include("pale_sovereign/ledger_ui");
 });
 
+// Install Headless Rider outermost head-hit negation in VeryLate (after Late mounts_hooks & Reforged/MV hooks, before AfterHooks finalization).
+::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_modular_vanilla"], function()
+{
+    if ("installHeadlessRiderHooks" in ::PaleSovereign)
+        ::PaleSovereign.installHeadlessRiderHooks();
+}, ::Hooks.QueueBucket.VeryLate);
+
 // Register Soulbound, Permanent Undead, and Crusader DynamicSpawns/PerkGroups in AfterHooks.
 ::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_dynamic_perks", ">mod_dynamic_spawns"], function()
 {
