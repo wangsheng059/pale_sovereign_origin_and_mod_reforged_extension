@@ -341,8 +341,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
             // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 80, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
-            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 55, "T3 knight_warhorse + heavy armor => 55 (heavy cav powerhouse)");
-            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 85, "T4 undead nightmare + heavy armor => 85");
+            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 59, "T3 knight_warhorse + heavy armor => 59 (heavy cav powerhouse)");
+            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 89, "T4 undead nightmare + heavy armor => 89");
             c.eq(a1b.getInitiative(), footInit3 + 25, "T3 hellfire_destrier (+30 horse -5 factory bone_barding) adds exact +25 Initiative");
             local preDz = ::new("scripts/skills/effects/dazed_effect");
             a1b.getSkills().add(preDz);
@@ -995,10 +995,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.isPhysicalHit(null, { BodyPart = 0 }), false, "DoT without MV_PropertiesForUse is non-physical");
 
             // Saddle armor class costs & charge range penalty.
-            c.eq(M.ArmorClasses.light.ChargeFatigue, 0, "light armor +0 charge fat");
-            c.eq(M.ArmorClasses.medium.ChargeFatigue, 0, "medium armor +0 charge fat");
+            c.eq(M.ArmorClasses.light.ChargeFatigue, 2, "light armor +2 charge fat");
+            c.eq(M.ArmorClasses.medium.ChargeFatigue, 3, "medium armor +3 charge fat");
             c.eq(M.ArmorClasses.medium.Initiative, -5, "medium armor -5 init");
-            c.eq(M.ArmorClasses.heavy.ChargeFatigue, 4, "heavy armor +4 charge fat");
+            c.eq(M.ArmorClasses.heavy.ChargeFatigue, 6, "heavy armor +6 charge fat");
             c.eq(M.ArmorClasses.heavy.Initiative, -10, "heavy armor -10 init");
             c.eq(M.ArmorClasses.heavy.ChargeRange, -1, "heavy armor -1 max charge range");
             if ("carpet_saddle" in M.Armors)
@@ -1273,14 +1273,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st).Fatigue, 33, "Val=1 heavy armor adds +4 mount charge fatigue (29+4=33)");
+            c.eq(M.chargeCost(st).Fatigue, 35, "Val=1 heavy armor adds +6 mount charge fatigue (29+6=35)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st).Fatigue, 33, "Val=0 heavy armor STILL adds +4 mount charge fatigue");
+            c.eq(M.chargeCost(st).Fatigue, 35, "Val=0 heavy armor STILL adds +6 mount charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;
