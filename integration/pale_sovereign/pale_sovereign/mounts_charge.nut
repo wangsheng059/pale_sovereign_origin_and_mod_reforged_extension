@@ -180,7 +180,7 @@ M.getChargeInitiative <- function( _actor, _state )
     {
         local atk = this.getChargeAttack(actor);
         if (atk != null)
-            actor.m.Fatigue = fatigue + this.calcChargeRiderFatigue(atk.getFatigueCost());
+            actor.m.Fatigue = fatigue + this.calcChargeRiderFatigue(atk.getFatigueCost(), actor);
     }
     try { ret = actor.getInitiative(); } catch (e) { ret = 0; }
     actor.m.Fatigue = fatigue;
@@ -444,6 +444,9 @@ M.spendFirstSkill <- function( _rider )
 M.startCharge <- function( _skill, _rider, _plan )
 {
     local state = this.getState(_rider), round = ::Time.getRound();
+    local atkSk = this.getChargeAttack(_rider);
+    local paidRiderFat = _skill != null ? _skill.getFatigueCost() : 0;
+    local paidWeaponFat = atkSk != null ? ::Math.min(paidRiderFat, atkSk.getFatigueCost()) : 0;
     local charge = {
         Skill = _skill, Container = _rider.getSkills(), Rider = _rider, State = state, Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
         Tiles = [_rider.getTile()], Stops = [], Next = 0, Phase = "move",
@@ -453,7 +456,8 @@ M.startCharge <- function( _skill, _rider, _plan )
         Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
         PaidAP = _rider.getActionPoints(),
         StartMountFat = state.MountFat,
-        PaidRiderFat = _skill != null ? _skill.getFatigueCost() : 0
+        PaidRiderFat = paidRiderFat,
+        PaidWeaponFat = paidWeaponFat
     };
     this.addMountFatigue(_rider, this.getChargeMountFatigue(_rider, false));
     foreach (tile in _plan.Path)
@@ -860,11 +864,13 @@ M.endCharge <- function( _charge )
         return;
     _charge.Phase = "end";
     local rider = _charge.Rider, target = _charge.Target;
-    // If the charge was aborted/repelled before the weapon swing occurred, refund the rider's weapon-1 fatigue (mount gallop fatigue stays spent).
-    if (!_charge.WeaponRolled && "PaidRiderFat" in _charge && _charge.PaidRiderFat > 0 && !::MSU.isNull(rider) && rider.isAlive() && !rider.isDying())
+    // If the charge was aborted/repelled or ram-killed before the weapon swing occurred,
+    // refund only the unswung weapon-1 fatigue (base rider charge exertion and mount gallop fatigue stay spent).
+    local refundFat = "PaidWeaponFat" in _charge ? _charge.PaidWeaponFat : ("PaidRiderFat" in _charge ? _charge.PaidRiderFat : 0);
+    if (!_charge.WeaponRolled && refundFat > 0 && !::MSU.isNull(rider) && rider.isAlive() && !rider.isDying())
     {
         // 技能报价里已经乘过 FatigueEffectMult，扣多少退多少
-        rider.setFatigue(::Math.max(0, rider.getFatigue() - _charge.PaidRiderFat));
+        rider.setFatigue(::Math.max(0, rider.getFatigue() - refundFat));
     }
     _charge.Killed = ::MSU.isNull(target) || !target.isAlive() || target.isDying();
     // 任何一段致死都算实体冲锋击杀，只发一次；与同次击杀的其他返还取高

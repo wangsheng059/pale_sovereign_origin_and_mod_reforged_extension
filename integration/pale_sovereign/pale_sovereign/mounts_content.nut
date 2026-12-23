@@ -1679,6 +1679,9 @@ MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
 MC.startSpectralCharge <- function( _skill, _rider, _plan )
 {
     local state = M.getState(_rider), round = ::Time.getRound();
+    local atkSk = M.getChargeAttack(_rider);
+    local paidRiderFat = _skill != null ? _skill.getFatigueCost() : 0;
+    local paidWeaponFat = atkSk != null ? ::Math.min(paidRiderFat, atkSk.getFatigueCost()) : 0;
     local charge = {
         Skill = _skill, Container = _rider.getSkills(), Rider = _rider, State = state,
         Target = _plan.Target, TargetID = _plan.Target.getID(), Plan = _plan,
@@ -1690,7 +1693,8 @@ MC.startSpectralCharge <- function( _skill, _rider, _plan )
         PaidAP = _rider.getActionPoints(), Spectral = true, PassDamaged = {},
         WeaponBonus = _plan.WeaponBonus,
         StartMountFat = state.MountFat,
-        PaidRiderFat = _skill != null ? _skill.getFatigueCost() : 0
+        PaidRiderFat = paidRiderFat,
+        PaidWeaponFat = paidWeaponFat
     };
     M.addMountFatigue(_rider, M.getChargeMountFatigue(_rider, true));
     foreach (t in _plan.Path)
@@ -1976,7 +1980,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         local range = M.chargeRange(state);
         local passDmg = MC.spectralPassDamage(actor);
         local impact = MC.spectralSoulImpact(actor);
-        ret.push({ id = 9, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑（灵体）疲劳 " + ::MSU.Text.colorNegative("" + M.MountFatSpectralCharge) + " 点（骑手另耗主手 1 技能 1.25 倍疲劳）" });
+        ret.push({ id = 9, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑（灵体）疲劳 " + ::MSU.Text.colorNegative("" + M.MountFatSpectralCharge) + " 点（骑手另耗 10 + 主手 1 技能疲劳）" });
         ret.push({ id = 10, type = "text", icon = "ui/icons/direct_damage.png", text = "最远 " + range + " 格，途中可转向 60° 一次；可穿过友军及至多 2 名敌人，每名途经敌人受 " + ::MSU.Text.colorPositive("" + passDmg) + " 点无视护甲魂伤并检定士气" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = "无物理冲撞；距离与坐骑阶值并入主手攻击伤害（被迎刺命中则清零）" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻命中追加 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲冲魂（铁蹄冲阵上限提至 45）" });

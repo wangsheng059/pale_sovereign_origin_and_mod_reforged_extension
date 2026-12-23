@@ -61,7 +61,7 @@ local M = {
     MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
     MountFatSpectralCharge = 20,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
-    ChargeRiderFatigueMult = 1.25,                                    // 冲锋/灵体贯阵骑手疲劳 = ⌊主手 1 技能实时疲劳 × 1.25⌋
+    ChargeRiderFatigueBase = 10,                                      // 冲锋/灵体贯阵骑手疲劳 = 10 + 主手 1 技能实时疲劳
     MountFatWheelLight = 15,                                          // 轻骑回马消耗的坐骑疲劳
     MountFatWheelHeavy = 20,                                          // 重骑回马消耗的坐骑疲劳
     MountFatBite = 10,                                                // 座狼撕咬消耗的坐骑疲劳
@@ -338,7 +338,7 @@ M.ram <- function( _in )
         local isHeavy = ("IsHeavy" in _in && _in.IsHeavy != null)
             ? _in.IsHeavy
             : (family.Light == "never" || (family.Light == "armor" && _in.Weight.tointeger() > this.WeightLimit));
-        out.Weight = isHeavy ? _in.Weight.tointeger() : (_in.Weight.tointeger() / 2);
+        out.Weight = isHeavy ? ((_in.Weight.tointeger() * 3) / 4) : (_in.Weight.tointeger() / 2);
         if (family.ImpactCap != null)
             out.Weight = ::Math.min(out.Weight, family.ImpactCap);
     }
@@ -1204,10 +1204,14 @@ M.pullRule <- function( _state )
     };
 };
 
-// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定家族基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= ⌊主手武器 1 技能实时疲劳 × 1.25⌋；双手武器最低 6 AP
-M.calcChargeRiderFatigue <- function( _skillFatigue )
+// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定家族基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= 10 + 主手武器 1 技能实时疲劳；双手武器最低 6 AP
+M.calcChargeRiderFatigue <- function( _skillFatigue, _actor = null )
 {
-    return ::Math.max(0, this.floor(_skillFatigue * this.ChargeRiderFatigueMult).tointeger());
+    local mult = 1.0;
+    if (_actor != null && !::MSU.isNull(_actor))
+        try { mult = _actor.getCurrentProperties().FatigueEffectMult; } catch (e) { mult = 1.0; }
+    local baseFat = ::Math.max(0, ::Math.round(this.ChargeRiderFatigueBase * mult).tointeger());
+    return ::Math.max(0, baseFat + _skillFatigue.tointeger());
 };
 
 M.chargeCost <- function( _state, _twoHanded, _actor = null )
@@ -1224,7 +1228,7 @@ M.chargeCost <- function( _state, _twoHanded, _actor = null )
     {
         local atk = this.getChargeAttack(_actor);
         if (atk != null)
-            riderFat = this.calcChargeRiderFatigue(atk.getFatigueCost());
+            riderFat = this.calcChargeRiderFatigue(atk.getFatigueCost(), _actor);
     }
     return { AP = _twoHanded ? ::Math.max(6, charge.AP) : charge.AP, Fatigue = mountFat, MountFatigue = mountFat, RiderFatigue = riderFat };
 };
@@ -1659,7 +1663,7 @@ M.registerPerks <- function()
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 15，重骑 4 行动点、坐骑疲劳 20；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加甲重冲击（轻骑为头身甲重 50%，重骑为 100%；狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加甲重冲击（轻骑为头身甲重 50%，重骑为 75%；狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)

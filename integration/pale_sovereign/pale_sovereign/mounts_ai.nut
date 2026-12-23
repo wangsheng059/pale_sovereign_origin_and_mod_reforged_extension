@@ -1100,7 +1100,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     // AP and fatigue left at the landing tile buy a full follow-up swing: worth a second weapon hit.
     local weapon2 = M.getMainhandMelee(_actor);
     local chCost2 = M.chargeCost(state, weapon2 != null && weapon2.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
-    // Price both rider fatigue (weapon-1 * 1.25 cost) and mount fatigue (step + charge gallop cost).
+    // Price both rider fatigue (10 + weapon-1 cost) and mount fatigue (step + charge gallop cost).
     if (chCost2 != null)
         risk += this.getFatiguePrice(_actor, chCost2.RiderFatigue) + this.getMountFatiguePrice(_actor, chCost2.MountFatigue + _stepFat);
     if (chCost2 != null && attackSkill != null && !outcome.RamKills)

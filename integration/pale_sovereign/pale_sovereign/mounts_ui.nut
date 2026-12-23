@@ -1019,7 +1019,7 @@ U.buildRiderInfoFromBro <- function( _bro )
     {
         local atk = M.getChargeAttack(_bro);
         if (atk != null)
-            chargeAtkFat = M.calcChargeRiderFatigue(atk.getFatigueCost());
+            chargeAtkFat = M.calcChargeRiderFatigue(atk.getFatigueCost(), _bro);
     }
     catch (eFat) {}
 

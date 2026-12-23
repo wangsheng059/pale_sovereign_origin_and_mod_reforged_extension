@@ -113,8 +113,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // 预览（技能方案、界面和 AI 共用）给出的冲撞必须等于实际冲撞：冲速按 max(0, 有效主动 - MountFat) / 10 计算。
             local slashSk = M.getChargeAttack(rider);
-            local expectedRiderFat = M.calcChargeRiderFatigue(slashSk.getFatigueCost());
-            c.eq(chargeSk.getFatigueCost(), expectedRiderFat, "charge rider fatigue equals floor(weapon1 * 1.25)");
+            local expectedRiderFat = M.calcChargeRiderFatigue(slashSk.getFatigueCost(), rider);
+            c.eq(expectedRiderFat, 10 + slashSk.getFatigueCost(), "calcChargeRiderFatigue equals 10 + weapon1");
+            c.eq(chargeSk.getFatigueCost(), expectedRiderFat, "charge rider fatigue equals 10 + weapon1");
             c.eq(chargeSk.getMountFatigueCost(), 16, "wolf charge mount fatigue equals 16");
             // Verify Speed = floor(max(0, init - mountFat) / 10) directly.
             c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 10, "Speed with Init=100 MountFat=0 => 10");
@@ -143,8 +144,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(st.ChargeRound, curR, "ChargeRound recorded on use");
                     c.eq(actual.Ram == null ? -1 : actual.Ram.Total, shown.Total, "actual ram equals previewed ram");
                     c.eq(st.MountFat, 16, "wolf charge spent 16 mount fatigue");
-                    // Note: dummy HP=1 dies on ram so weapon never swings -> rider weapon-1*1.25 fatigue refunded cleanly!
-                    c.eq(rider.getFatigue(), 0, "ram-kill skips weapon swing and refunds rider weapon fatigue");
+                    // Note: dummy HP=1 dies on ram so weapon never swings -> weapon-1 fatigue refunded while base 10 rider charge fatigue stays spent!
+                    c.eq(rider.getFatigue(), 10, "ram-kill skips weapon swing, refunds weapon-1 fatigue and keeps base 10 rider charge fatigue");
                     c.eq(M.chargeCooldownLeft(st), 3, "cooldown=3 on charge round even after kill");
                     c.ok(M.getChargeBlock(rider) != null, "charge blocked while on cooldown");
                     // Simulate rounds passing: curR - ChargeRound = 1, 2, 3.
@@ -688,7 +689,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.setExactArmorWeight(r, 62);
             c.eq(M.getWeight(r), wBefore, "mainhand weapon excluded from W");
 
-            // Light vs Heavy armor weight impact: Light = 50% W, Heavy = 100% W (capped by family ImpactCap).
+            // Light vs Heavy armor weight impact: Light = 50% W, Heavy = 75% W (floor, capped by family ImpactCap).
             local t3HorseHooves = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = true, Braced = false });
             local t3HorsePlain = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 62, Hooves = false, Braced = false });
             local t2HorseLightW24 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 24, IsHeavy = false, Hooves = true, Braced = false });
@@ -699,18 +700,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local houndCap = M.ram({ Family = "hellhound", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 50, Hooves = true, Braced = false });
             local boarNoCap = M.ram({ Family = "boar", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 65, Hooves = true, Braced = false });
 
-            c.eq(t3HorseHooves.Weight, 62, "heavy horse W=62 Hooves => 100% W = 62");
-            c.eq(t3HorseHooves.Total, 86, "T3 heavy horse 4-tile W=62 Hooves => 18+6+62=86");
+            c.eq(t3HorseHooves.Weight, 46, "heavy horse W=62 Hooves => floor(75% W) = 46");
+            c.eq(t3HorseHooves.Total, 70, "T3 heavy horse 4-tile W=62 Hooves => 18+6+46=70");
             c.eq(t3HorsePlain.Total, 24, "T3 horse 4-tile no Hooves => 18+6=24");
             c.eq(t2HorseLightW24.Weight, 12, "light horse W=24 Hooves => 50% W = 12");
-            c.eq(t2HorseHeavyW24.Weight, 24, "heavy horse (barding) W=24 Hooves => 100% W = 24");
+            c.eq(t2HorseHeavyW24.Weight, 18, "heavy horse (barding) W=24 Hooves => 75% W = 18");
             c.eq(t2WolfHooves.Total, 27, "T2 light wolf 4-tile W=23 Hooves => 12+4+11=27");
             c.eq(wolfCap.Weight, 15, "wolf weight cap=15");
-            c.eq(camelCap.Weight, 35, "camel weight cap=35 (heavy 72->35)");
+            c.eq(camelCap.Weight, 35, "camel weight cap=35 (heavy floor(72*0.75)=54->35)");
             c.eq(houndCap.Weight, 20, "hellhound weight cap=20");
-            c.eq(boarNoCap.Weight, 65, "heavy boar no cap (100% W=65)");
+            c.eq(boarNoCap.Weight, 48, "heavy boar no cap (floor(65*0.75)=48)");
 
-            // Verify live M.ramInput switches W=24 horse from 50% (12) to 100% (24) when medium barding makes it heavy.
+            // Verify live M.ramInput switches W=24 horse from 50% (12) to 75% (18) when medium barding makes it heavy.
             T.setExactArmorWeight(r, 24);
             T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
             local bareRec = M.newRecord("warhorse");
@@ -719,7 +720,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local medRec = M.newRecord("warhorse");
             M.putArmor(medRec, M.newArmorRecord("mail_barding"));
             M.attach(r, medRec);
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, 24, "live mail_barding horse W=24 (heavy) => Weight 24");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, 18, "live mail_barding horse W=24 (heavy) => Weight 18");
             T.setExactArmorWeight(r, 62);
 
             // Check Iron Juggernaut suppression when Hooves is present.

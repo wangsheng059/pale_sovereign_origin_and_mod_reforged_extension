@@ -461,7 +461,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hStartled = M.ram({ Family = "horse", Tier = 3, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 62, Hooves = true, Braced = false });
             c.eq(hStartled.Distance, 9, "startled horse 4-tile D halved 18->9");
             c.eq(hStartled.Tier, 6, "startled keeps Tier=6");
-            c.eq(hStartled.Weight, 62, "startled heavy horse keeps Weight=62 (100% W)");
+            c.eq(hStartled.Weight, 46, "startled heavy horse keeps Weight=46 (floor(75% W))");
             local wStartled = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = true, Weight = 20, Hooves = true, Braced = false });
             c.eq(wStartled.Distance, 12, "camel startle does NOT affect wolves");
 
@@ -649,9 +649,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local wCapBr = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 30, Hooves = true, Braced = true, Initiative = 150 });
             local w23Br = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 23, Hooves = true, Braced = true, Initiative = 150 });
 
-            c.eq(hHooves.Total, 86, "T3 heavy horse W=62 Hooves unbraced = 86 (18+6+62)");
+            c.eq(hHooves.Total, 70, "T3 heavy horse W=62 Hooves unbraced = 70 (18+6+46)");
             c.eq(hHoovesBr.Speed, 0, "braced zeroes Speed even at Init 170");
-            c.eq(hHoovesBr.Total, 31, "T3 heavy horse W=62 Hooves braced = 31 (0+0+0+floor(62/2))");
+            c.eq(hHoovesBr.Total, 23, "T3 heavy horse W=62 Hooves braced = 23 (0+0+0+floor(46/2))");
             c.eq(hNoHoovesBr.Total, 0, "T3 horse W=62 no Hooves braced = 0");
             c.eq(wCapBr.Total, 7, "wolf capped weight 15 braced = 7");
             c.eq(w23Br.Total, 5, "wolf W=23 (weight 11) braced = 5");

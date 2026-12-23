@@ -146,7 +146,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             parts += (parts == "" ? "" : "，") + i + " 格 " + ::MSU.Text.colorPositive("" + ram.Total);
         }
         local mountFatCost = this.getMountFatigueCost();
-        line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗主手 1 技能 1.25 倍疲劳）");
+        line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗 10 + 主手 1 技能疲劳）");
         line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含主动值冲速 +" + speedVal + "）") : "（按 max(0, 有效主动 − 坐骑疲劳) / 10 计冲速）"));
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
