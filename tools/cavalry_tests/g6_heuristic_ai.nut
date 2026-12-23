@@ -33,7 +33,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             return agent.getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
         };
         local rider = T.spawnUnit(footman, ::Const.Faction.Enemy, X, Y + 3);
-        local foe = T.spawnUnit(footman, ::Const.Faction.Player, X + 8, Y + 3);
+        local foe = T.spawnUnit(footman, ::Const.Faction.Player, X + 11, Y + 3);   // a knight horse walks 2 tiles and still charges 6
         T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
         T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
         rider.getBaseProperties().Stamina = 160;

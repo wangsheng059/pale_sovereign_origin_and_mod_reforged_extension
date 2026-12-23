@@ -614,8 +614,8 @@ T.prepareFlatArena <- function( _w = 10, _h = 7 )
     {
         if (u == null || ::MSU.isNull(u) || !u.isPlacedOnMap())
             continue;
-        local sc = u.getTile().SquareCoords;
-        if (sc.X >= ox - this.Margin && sc.X < ox + _w + this.Margin && sc.Y >= oy - this.Margin && sc.Y < oy + _h + this.Margin)
+        // Everyone, not only those inside: the enemy spawns at a random spot and would walk in while the tests run.
+        if (u.getTile().SquareCoords.X > 2)
         {
             // Skip parking tiles blocked by trees or rocks; a unit left behind would collide with test spawns.
             local dst = null;

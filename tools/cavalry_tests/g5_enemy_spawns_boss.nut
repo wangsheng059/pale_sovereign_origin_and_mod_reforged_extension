@@ -522,7 +522,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(64, "test_64_every_rider_unit_can_die", function(c)
         {
-            local fatalities = [::Const.FatalityType.None, ::Const.FatalityType.Decapitated, ::Const.FatalityType.Smashed], at = 0;
+            local E = ::PaleSovereign.Mounts.Enemies, fatalities = [::Const.FatalityType.None, ::Const.FatalityType.Decapitated, ::Const.FatalityType.Smashed], at = 0;
             local scripts = {};
             foreach (key, def in E.Units) scripts[def.BaseScript] <- key;
             foreach (name in ["rr_nomad_desert_hawk", "rr_nomad_sand_stalker", "rr_barbarian_axe_hurler", "rr_barbarian_ironbreaker"])
