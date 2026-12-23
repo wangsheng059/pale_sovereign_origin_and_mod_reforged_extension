@@ -676,7 +676,7 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     local bestTile = null, bestValue = here.Value - stale, bestEntry = null;
     if (_actor.getActionPoints() >= 2)
     {
-        local fatigueRoom = _actor.getFatigueMax() + this.getRecovery(_actor) - outlook.Cost.Fatigue - _actor.getFatigue();
+        local fatigueRoom = M.getMountFatigueAvailable(_actor) + M.getMountFatigueRec(_actor) - outlook.Cost.MountFatigue;
         local mentorTile = _role.IsLichKing && _masterCtx.HasMentor ? _masterCtx.MentorTile : null, hopes = [], hasIdle = false;
         foreach (foe in foes)
             hasIdle = hasIdle || foe.Pursue <= T.PursueIdle;
@@ -721,9 +721,9 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
         }
     }
 
-    // 3. 和“走过去直接砍”比较
+    // 3. 和“走过去直接砍”比较（走路耗坐骑疲劳，挥武器耗骑手疲劳）
     local swing = M.getChargeAttack(_actor), engage = 0.0;
-    if (swing != null && fatigueLeft >= swing.getFatigueCost() + 2)
+    if (swing != null && riderFatLeft >= swing.getFatigueCost() && mountFatLeft >= 2)
     {
         local steps = ::Math.max(0, _actor.getActionPoints() - swing.getActionPointCost()) / 2;
         local walk = ::Math.max(0, _actor.getActionPoints()) / 2, contact = this.cacheFor(_actor).Contact;

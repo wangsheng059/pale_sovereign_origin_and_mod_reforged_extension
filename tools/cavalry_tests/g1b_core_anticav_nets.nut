@@ -314,9 +314,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local r0 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 0 });
             local r120 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 1 });
             local r180 = M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 60, PincerTier = 2 });
-            c.eq(r0.Total, 20, "base ram 12+4+4=20");
-            c.eq(r120.Total, 25, "120° pincer ram 20*1.25=25");
-            c.eq(r180.Total, 30, "180° pincer ram 20*1.50=30");
+            c.eq(r0.Total, 22, "base ram 12+4+6=22");
+            c.eq(r120.Total, 27, "120° pincer ram floor(22*1.25)=27");
+            c.eq(r180.Total, 33, "180° pincer ram floor(22*1.50)=33");
 
             // Shield + Shieldwall MDef bypass (25% / 50%) and hitchance consistency.
             T.equipLoadout(target, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/linen_tunic", null);

@@ -47,20 +47,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(hound4.Distance, 12, "hellhound 4-tile=12");
             c.eq(spider2.Total, 0, "spider no charge");
 
-            // Uncapped Initiative Speed scaling: floor(max(0, Init - 20) / 10), zeroed when Braced.
+            // Uncapped Initiative Speed scaling: floor(max(0, Init - MountFat) / 10), zeroed when Braced.
             local spd20 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 20 });
             local spd29 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 29 });
             local spd30 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30 });
             local spd185 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 185 });
             local spd250 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 250 });
-            c.eq(spd20.Speed, 0, "Init 20 -> Speed 0");
-            c.eq(spd29.Speed, 0, "Init 29 -> Speed 0");
-            c.eq(spd30.Speed, 1, "Init 30 -> Speed 1");
-            c.eq(spd185.Speed, 16, "Init 185 -> Speed 16 (uncapped /10)");
-            c.eq(spd185.Total, 32, "wolf T2 4-tile Init 185 -> 12+4+16=32");
-            c.eq(spd250.Speed, 23, "Init 250 -> Speed 23 (no hard cap)");
+            c.eq(spd20.Speed, 2, "Init 20 MountFat 0 -> Speed 2");
+            c.eq(spd29.Speed, 2, "Init 29 MountFat 0 -> Speed 2");
+            c.eq(spd30.Speed, 3, "Init 30 MountFat 0 -> Speed 3");
+            c.eq(spd185.Speed, 18, "Init 185 MountFat 0 -> Speed 18 (uncapped /10)");
+            c.eq(spd185.Total, 34, "wolf T2 4-tile Init 185 -> 12+4+18=34");
+            c.eq(spd250.Speed, 25, "Init 250 MountFat 0 -> Speed 25 (no hard cap)");
 
-            // Positive Mount Family Base Initiative & Base Charge Fatigue (-5).
+            // Positive Mount Family Base Initiative & Base Mount Charge Fatigue.
             c.eq(M.Families.wolf.Initiative, 40, "wolf base Init +40");
             c.eq(M.Families.hellhound.Initiative, 40, "hellhound base Init +40");
             c.eq(M.Families.hyena.Initiative, 30, "hyena base Init +30");
@@ -68,12 +68,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.Families.horse.Initiative, 30, "horse base Init +30");
             c.eq(M.Families.camel.Initiative, 20, "camel base Init +20");
             c.eq(M.Families.boar.Initiative, 20, "boar base Init +20");
-            c.eq(M.Families.wolf.Charge.Fatigue, 20, "wolf base charge fatigue=20");
-            c.eq(M.Families.hyena.Charge.Fatigue, 20, "hyena base charge fatigue=20");
-            c.eq(M.Families.hellhound.Charge.Fatigue, 20, "hellhound base charge fatigue=20");
-            c.eq(M.Families.horse.Charge.Fatigue, 25, "horse base charge fatigue=25");
-            c.eq(M.Families.camel.Charge.Fatigue, 25, "camel base charge fatigue=25");
-            c.eq(M.Families.boar.Charge.Fatigue, 30, "boar base charge fatigue=30");
+            c.eq(M.Families.wolf.Charge.Fatigue, 12, "wolf base mount charge fatigue=12");
+            c.eq(M.Families.hyena.Charge.Fatigue, 12, "hyena base mount charge fatigue=12");
+            c.eq(M.Families.hellhound.Charge.Fatigue, 12, "hellhound base mount charge fatigue=12");
+            c.eq(M.Families.horse.Charge.Fatigue, 16, "horse base mount charge fatigue=16");
+            c.eq(M.Families.camel.Charge.Fatigue, 16, "camel base mount charge fatigue=16");
+            c.eq(M.Families.boar.Charge.Fatigue, 20, "boar base mount charge fatigue=20");
             c.eq(M.WolfBleed[1], 8, "wolf bleed T1=8");
             c.eq(M.WolfBleed[2], 10, "wolf bleed T2=10");
             c.eq(M.WolfBleed[3], 13, "wolf bleed T3=13");
@@ -219,6 +219,26 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             a1.onMovementUndo(stepTile, 0);
             c.eq(st1.MountFat, 0, "onMovementUndo refunds MountFat back to 0");
             c.eq(a1.getFatigue(), a1.getFatigueMax(), "onMovementUndo leaves rider fatigue untouched");
+            // Live TacticalNavigator budget redirect: exhausted rider + fresh mount => reachable; fresh rider + exhausted mount => unreachable!
+            local nav1 = ::Tactical.getNavigator();
+            local navSet = nav1.createSettings();
+            navSet.ActionPointCosts = a1.getActionPointCosts();
+            navSet.FatigueCosts = a1.getFatigueCosts();
+            navSet.FatigueCostFactor = 0.0;
+            navSet.ActionPointCostPerLevel = a1.getLevelActionPointCost();
+            navSet.FatigueCostPerLevel = a1.getLevelFatigueCost();
+            navSet.AlliedFactions = a1.getAlliedFactions();
+            navSet.Faction = a1.getFaction();
+            navSet.AllowZoneOfControlPassing = true;
+            if (nav1.findPath(a1.getTile(), stepTile, navSet, 0))
+            {
+                local costExhRider = nav1.getCostForPath(a1, navSet, 9, 0);
+                c.eq(costExhRider.IsComplete, true, "TacticalNavigator allows path for exhausted rider when mount has fatigue");
+                st1.MountFat = st1.MountFatMax;
+                local costExhMount = nav1.getCostForPath(a1, navSet, 9, 999);
+                c.eq(costExhMount.IsComplete, false, "TacticalNavigator blocks path for fresh rider when mount fatigue is exhausted");
+                st1.MountFat = 0;
+            }
             // Exhausted mount blocks movement & mount skills, while rider melee swing stays usable!
             a1.setFatigue(0);
             st1.MountFat = st1.MountFatMax;
