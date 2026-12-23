@@ -5,7 +5,8 @@ this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 		BaseAP = 4,
 		BaseFatigue = 12,
 		Heal = 10,
-		FatigueRestore = 10
+		FatigueRestore = 10,
+		InstantAPBonus = 2
 	},
 	function create()
 	{
@@ -46,7 +47,7 @@ this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 			{ id = 10, type = "text", icon = "ui/icons/vision.png", text = "目标为 " + ::MSU.Text.colorPositive(this.getMaxRange()) + " 格内的一名友方亡灵（不需要视野）" },
 			{ id = 11, type = "text", icon = "ui/icons/health.png", text = "立刻回复 " + ::MSU.Text.colorPositive(::BGP.Necro.WillScale.InfusionHeal(w)) + " 点生命" },
 			{ id = 12, type = "text", icon = "ui/icons/fatigue.png", text = "立刻减少 " + ::MSU.Text.colorPositive(::BGP.Necro.WillScale.InfusionFatigue(w)) + " 点疲劳" + ::BGP.Necro.willText(w) },
-			{ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "在接下来的 " + ::MSU.Text.colorPositive(turns) + " 个回合里，行动点数 " + ::MSU.Text.colorPositive("+4") + "（未行动的目标当回合立刻获得 +4 行动点）、主动值 " + ::MSU.Text.colorPositive("+75") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1；再次施放会刷新持续时间，不叠加）" }
+			{ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "在接下来的 " + ::MSU.Text.colorPositive(turns) + " 个回合里，行动点数 " + ::MSU.Text.colorPositive("+4") + "（未行动的目标当回合立刻获得 +2 行动点）、主动值 " + ::MSU.Text.colorPositive("+75") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1；再次施放会刷新持续时间，不叠加）" }
 		]);
 		return ret;
 	}
@@ -89,10 +90,10 @@ this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 				target.getSkills().add(fx);
 			}
 			target.getSkills().update();
-			// Grant +4 current-turn AP on first application so cast order with Possess never drops AP
+			// Grant +2 current-turn AP on first application so cast order with Possess never drops AP
 			// (skip on refresh or after target already ended its turn to prevent AP refill exploits).
 			if (!hadInfusion && !target.isTurnDone())
-				target.setActionPoints(::Math.min(target.getActionPointsMax(), target.getActionPoints() + fx.m.Bonus));
+				target.setActionPoints(::Math.min(target.getActionPointsMax(), target.getActionPoints() + this.m.InstantAPBonus));
 			target.setDirty(true);
 			if (!_user.isHiddenToPlayer())
 				::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + "对" + ::Const.UI.getColorizedEntityName(target) + "施放了冥府活力");

@@ -268,14 +268,14 @@ fn test_g88_audit19_necro_infusion_heal_fat_restore_and_refresh_no_extra_ap() {
     let foe = make_base_actor(10, 1, 14, 6);
 
     let mut st = parse_actors(vec![caster, ally, foe], 8819);
-    // 1st cast (fresh): heals +25 HP (50->75), restores 20 Fat (40->20), grants +4 AP (9->13)
+    // 1st cast (fresh): heals +25 HP (50->75), restores 20 Fat (40->20), grants +2 immediate AP (9->11)
     assert!(execute_necro_infusion_rs(&mut st, 0, 1));
     assert_eq!(st.actors[1].hp, 75, "Infusion must heal 10 + W/4 = 25 HP");
     assert_eq!(st.actors[1].fat, 20, "Infusion must restore 10 + W/6 = 20 Fat");
-    assert_eq!(st.actors[1].ap, 13, "Initial Infusion on un-acted ally grants +4 AP");
+    assert_eq!(st.actors[1].ap, 11, "Initial Infusion on un-acted ally grants +2 immediate AP");
     assert_eq!(st.actors[1].infusion_turns, 2);
 
-    // 2nd cast (refresh while already infused): heals again, restores fat again, MUST NOT grant another +4 AP!
+    // 2nd cast (refresh while already infused): heals again, restores fat again, MUST NOT grant another +2 AP!
     st.actors[0].ap = 9;
     st.actors[0].fat = 0;
     st.actors[1].ap = 9; // spent 4 AP
@@ -285,7 +285,7 @@ fn test_g88_audit19_necro_infusion_heal_fat_restore_and_refresh_no_extra_ap() {
     assert!(execute_necro_infusion_rs(&mut st, 0, 1), "Infusion refresh must succeed");
     assert_eq!(st.actors[1].hp, 85, "Refresh must still heal 25 HP");
     assert_eq!(st.actors[1].fat, 10, "Refresh must still restore 20 Fat");
-    assert_eq!(st.actors[1].ap, 9, "Refresh must NOT grant extra +4 AP");
+    assert_eq!(st.actors[1].ap, 9, "Refresh must NOT grant extra +2 AP");
     assert_eq!(st.actors[1].infusion_turns, 2);
 }
 

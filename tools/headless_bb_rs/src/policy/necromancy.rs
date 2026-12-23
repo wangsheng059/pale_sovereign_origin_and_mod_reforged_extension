@@ -1022,7 +1022,7 @@ pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) 
 
 /// Gen 88 (#19): Pale/BGP Necro Infusion — 4 AP / 12 Fat (3/9 mastered), r=1..8, 2/3 turns,
 /// refreshable; heals `10 + W/4` HP & restores `10 + W/6` Fatigue every cast;
-/// grants up to `+4 AP` ONLY on initial application (`!had_infusion`) when target has not ended turn.
+/// grants up to `+2 AP` ONLY on initial application (`!had_infusion`) when target has not ended turn.
 pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
         return false;
@@ -1059,7 +1059,7 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     b.actors[ti].effects |= EFF_INFUSED;
     if !had_infusion && b.actors[ti].is_turn_done == 0 {
         let ap_cap = b.actors[ti].dynamic_ap_max();
-        b.actors[ti].ap = (b.actors[ti].ap + 4).min(ap_cap);
+        b.actors[ti].ap = (b.actors[ti].ap + 2).min(ap_cap);
     }
     trigger_grandmaster_pulse(b, uid);
     true

@@ -1,6 +1,6 @@
 // Dedicated Phase-1 Tactical Wait behavior for Pale Sovereign undead (`PlayerAnimals`):
 // 1. Eternal Champion Lich King (high Initiative ~150-170 > Mentor ~120) Waits in Phase 1 when Mentor has not acted yet
-//    and can apply Possession (+3 AP) and/or Necro Infusion (+4 AP) this round, waking up in Phase 2 with up to 16 AP!
+//    and can apply Possession (+3 AP) and/or Necro Infusion (+2 immediate AP) this round, waking up in Phase 2 with up to 14 AP!
 // 2. Pre-contact Formation Summons (`!CompanyContact`, `myZone == 0`) Wait at score 60 (below PaleFormation 300 / Attack / Shieldwall,
 //    strictly above ai_idle 1) once in screen position so they counter-engage in Phase 2 instead of wasting their turn on Idle!
 // Strictly respects `perk.rf_exploit_opening` (never Waiting when an active Exploit Opening counter-window is open).
@@ -58,7 +58,7 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
         local isEternalChamp = isChamp && chiefAlive && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion");
 
         // Case A: Eternal Champion Lich King yields Phase 1 at full AP ONLY when out of melee reach (`myZone == 0 && minEnemyDist >= 4`)
-        // so Lich loses ZERO Phase-1 attacks/peels against fast chargers while receiving Mentor's Possess + Infusion -> 16 AP same round!
+        // so Lich loses ZERO Phase-1 attacks/peels against fast chargers while receiving Mentor's Possess + Infusion -> 14 AP same round!
         if (isEternalChamp && myZone == 0 && _entity.getActionPoints() >= _entity.getActionPointsMax())
         {
             local minEnemyDist = 99;
