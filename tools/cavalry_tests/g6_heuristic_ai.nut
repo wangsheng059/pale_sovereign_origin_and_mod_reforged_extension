@@ -11,12 +11,6 @@ mod.hook("scripts/states/world_state", function(q)
     q.saveCampaign = @(__original) function(...) {};
 });
 
-// Reforged's draugr huskarl gains Rebuke while spawning; popping its icon on a lit tile now and then raises an engine exception.
-mod.hook("scripts/skills/perks/perk_rf_rebuke", function(q)
-{
-    q.create = @(__original) function() { __original(); this.m.Overlay = ""; };
-});
-
 mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
 {
     ::include("cavalry_tests/common");
@@ -538,6 +532,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.despawnUnit(archer);
 
         T.despawnUnit(foe);
+        // Reforged's delayed spawn event must skip an actor that left the map within the same frame (used to crash the game).
+        local huskarl = "scripts/entity/tactical/enemies/rf_draugr_huskarl", spawnShielded = function()
+        {
+            local unit = T.spawnUnit(huskarl, ::Const.Faction.Enemy, X + 1, Y + 3);
+            T.equipLoadout(unit, "scripts/items/weapons/rf_draugr/rf_draugr_sword", "scripts/items/shields/rf_draugr/rf_draugr_round_shield", null, null);
+            return unit;
+        };
+        local gone = spawnShielded();
+        T.despawnUnit(gone);
+        ::Tactical.Entities.RF_onSpawn(gone);
+        c.ok(!gone.getFlags().has("RF_HasOnSpawnBeenCalled") && !gone.getSkills().hasSkill("perk.rf_rebuke"), "removed actor gets no spawn event");
+        local present = spawnShielded();
+        ::Tactical.Entities.RF_onSpawn(present);
+        c.ok(present.getFlags().has("RF_HasOnSpawnBeenCalled") && present.getSkills().hasSkill("perk.rf_rebuke"), "actor on the map still gets its spawn perks");
+        T.despawnUnit(present);
         c.note("roster=" + count + " charges=" + charges + "/" + lanes);
     };
 
