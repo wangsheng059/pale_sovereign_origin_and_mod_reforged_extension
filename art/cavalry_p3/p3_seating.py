@@ -220,8 +220,16 @@ def review(roster, family_ids):
         if damage and rider!="ghost": place("pale_mount_inj_"+mid)
         place("pale_tack_"+mid)
         if glove: place("pale_rein_"+glove,0,-drop)
-        place(shield,-1,y-4)
-        place(weapon,-1,y-2)
+        # Match the live handheld anchors, retaining the native weapon orientation.
+        if shield:
+            place(shield,-4 if family=="camel" else 1,y-4-(9 if family in ("horse","camel") else 5))
+            place(weapon,-14,y-2-(9 if "spear" in weapon else 5))
+        elif "bow" in weapon:
+            place(weapon,-15,y-8)
+        elif "longaxe" in weapon:
+            place(weapon,-10,y-14)
+        else:
+            place(weapon,-7,y-7)
 
     families = dict(zip(roster, family_ids))
     rows=[

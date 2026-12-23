@@ -520,6 +520,7 @@ V.ensureVis <- function( _actor )
         SavedScales = {},
         SavedShakeLayers = null,
         ShieldDelta = null,
+        ShieldMotion = null,
         ArmsDelta = null,
         AppliedFlip = false,
         AppliedMount = "",
@@ -755,6 +756,41 @@ V.reinHand <- function( _actor )
     return hand + (shield || arch == "goblin" ? "_short" : "");
 };
 
+// Keep native weapon facing and rotation. Offset only the mounted anchors.
+V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
+{
+    local items = _actor.getItems();
+    local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+    local off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+    local types = ::Const.Items.ItemType;
+    local sign = _flip ? -1 : 1;
+    local shield = off != null && off != -1 && off.isItemType(types.Shield);
+    if (shield)
+    {
+        _layout.Shield.X += (_familyID == "camel" ? -3 : 2) * sign;
+        _layout.Shield.Y -= (_familyID == "horse" || _familyID == "camel") ? 9 : 5;
+    }
+    if (main == null || main == -1) return;
+    if (main.isItemType(types.RangedWeapon))
+    {
+        _layout.Arms.X -= 14 * sign;
+        _layout.Arms.Y -= 6;
+    }
+    else if (main.isItemType(types.MeleeWeapon))
+    {
+        if (main.isItemType(types.TwoHanded) || M.isPolearm(main))
+        {
+            _layout.Arms.X -= 9 * sign;
+            _layout.Arms.Y -= 12;
+        }
+        else
+        {
+            _layout.Arms.X -= (shield ? 13 : 6) * sign;
+            _layout.Arms.Y -= M.isSpear(main) ? 9 : 5;
+        }
+    }
+};
+
 V.computeLayout <- function( _actor, _familyID, _flip )
 {
     local arch = this.getRiderArchetype(_actor);
@@ -936,8 +972,9 @@ V.ensureMountSprites <- function( _actor )
     this.ensureFrontSprites(_actor);
 };
 
-// Returns RaiseShieldOffset when actor is in steady raised-shield state (not mid-animation), else {X=0, Y=0}.
-V.getSteadyRaisedShieldOffset <- function( _actor )
+// Keep the last native sample across appearance updates. Lowering starts at
+// full height before the first render callback, never at the resting pose.
+V.getShieldPose <- function( _actor )
 {
     local out = { X = 0, Y = 0 };
     try
@@ -946,7 +983,14 @@ V.getSteadyRaisedShieldOffset <- function( _actor )
         if (items != null)
         {
             local app = items.getAppearance();
-            if (app != null && app.RaiseShield && !(_actor.m.IsRaisingShield || _actor.m.IsLoweringShield))
+            if (_actor.m.IsRaisingShield || _actor.m.IsLoweringShield)
+            {
+                local vis = this.getVis(_actor);
+                if (vis != null && vis.Active && vis.ShieldMotion != null)
+                    return vis.ShieldMotion;
+                if (_actor.m.IsRaisingShield) return out;
+            }
+            if (_actor.m.IsLoweringShield || (app != null && app.RaiseShield))
             {
                 out.X = ::Const.Items.Default.RaiseShieldOffset.X;
                 out.Y = ::Const.Items.Default.RaiseShieldOffset.Y;
@@ -965,7 +1009,7 @@ V.snapshotBaselines <- function( _actor, _vis )
     // Note: vanilla actors default to AlwaysApplySpriteOffset = false; goblin_wolfrider is excluded from PaleMount.
     _vis.SavedAlwaysOffset = false;
 
-    local steadyShield = this.getSteadyRaisedShieldOffset(_actor);
+    local steadyShield = this.getShieldPose(_actor);
     local groups = [this.RiderBodyLayers, this.ShieldLayers, this.ArmsLayers, this.StatusLayers, this.RootedLayers, this.SocketLayers];
     foreach (group in groups)
     {
@@ -1100,6 +1144,9 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
     try { flip = !_actor.isAlliedWithPlayer(); } catch (e) { flip = false; }
 
     local layout = this.computeLayout(_actor, _state.Family.ID, flip);
+    this.fitHandhelds(_actor, layout, _state.Family.ID, flip);
+    if (!_actor.m.IsRaisingShield && !_actor.m.IsLoweringShield)
+        vis.ShieldMotion = null;
     local rec = _state.Record;
     local injured = rec.DurMax > 0 && (rec.Dur * 2 <= rec.DurMax);
     local armorID = typeof rec.Armor == "string" ? rec.Armor : "";
@@ -1192,7 +1239,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
 
     try { _actor.setAlwaysApplySpriteOffset(true); } catch (e) {}
 
-    local shieldExtra = this.getSteadyRaisedShieldOffset(_actor);
+    local shieldExtra = this.getShieldPose(_actor);
 
     this.applyOffsetGroup(_actor, vis, this.RiderBodyLayers, layout.Rider);
     local torsoFactor = layout.Archetype == "human" ? 0.94 : 1.0;
@@ -1272,7 +1319,7 @@ V.restoreUnmounted <- function( _actor, _setDirty = true )
     if (vis == null || !vis.Active)
         return false;
 
-    local steadyShield = this.getSteadyRaisedShieldOffset(_actor);
+    local steadyShield = this.getShieldPose(_actor);
     foreach (id, orig in vis.SavedOffsets)
     {
         if (_actor.hasSprite(id))
@@ -1304,6 +1351,7 @@ V.restoreUnmounted <- function( _actor, _setDirty = true )
 
     vis.Active = false;
     vis.TorsoFactor = 1.0;
+    vis.ShieldMotion = null;
     vis.ShieldDelta = null;
     vis.ArmsDelta = null;
     vis.AppliedMount = "";
@@ -1515,7 +1563,11 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         if (vis != null && vis.Active)
         {
             if (vis.ShieldDelta != null)
-                V.applyOffsetGroup(this, vis, V.ShieldLayers, vis.ShieldDelta);
+            {
+                vis.ShieldMotion = null;
+                local pose = V.getShieldPose(this);
+                V.applyOffsetGroup(this, vis, V.ShieldLayers, { X = vis.ShieldDelta.X + pose.X, Y = vis.ShieldDelta.Y + pose.Y });
+            }
             if (vis.ArmsDelta != null)
                 V.applyOffsetGroup(this, vis, V.ArmsLayers, vis.ArmsDelta);
         }
@@ -1540,6 +1592,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             try
             {
                 local cur = this.getSpriteOffset("shield_icon");
+                vis.ShieldMotion = (this.m.IsRaisingShield || this.m.IsLoweringShield) ? { X = cur.X, Y = cur.Y } : null;
                 this.setSpriteOffset("shield_icon", ::createVec(cur.X + vis.ShieldDelta.X, cur.Y + vis.ShieldDelta.Y));
             }
             catch (e) {}
