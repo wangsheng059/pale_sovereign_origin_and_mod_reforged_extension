@@ -56,6 +56,23 @@
     page.addBooleanSetting("PaleCrusaders_EnhanceDavkul", true,
         "达库尔崛起高阶祭司被动增强",
         "开启后，「达库尔崛起」的先驱、先知与大祭司获得契合风格的背景专属被动特技。");
+
+    local diffPage = ::PaleSovereign.MSU.ModSettings.addPage("Difficulty", "起源难度");
+    diffPage.addEnumSetting("PaleDiff_Preset", "标准强化", ["关闭", "温和", "标准强化", "高难灾厄", "自定义"],
+        "天数递增难度档位（仅亡灵主宰）",
+        "严格仅在「亡灵主宰」起源战役生效。前 30 天保持原版强度保护开荒，第 31 天起随天数持续提高野怪与营地资源值并在后期打破 267 天上限。\n\n标准强化：第 100 天 +30%、第 200 天 +65%、第 350 天起 +100%；温和为标准增幅的 65%，高难灾厄为 150%。修改后对新生成的部队与重刷的营地生效。");
+    diffPage.addRangeSetting("PaleDiff_CustomIntensity", 100, 0, 200, 5,
+        "自定义额外增幅强度 (%)",
+        "仅当难度档位选为「自定义」时生效。100% 等同「标准强化」，150% 等同「高难灾厄」，0% 等同关闭。");
+    diffPage.addBooleanSetting("PaleDiff_SoftCapOverflow", true,
+        "刷兵软上限与溢出转冠军",
+        "开启后，单场理论资源超过 900 时按 40% 折算进入刷兵规模（营地软顶 1500、游荡与合同 1100，绝不低于原版/重铸基线），避免后期刷出 60 人拖沓战斗；溢出资源按每 120 点 +4%（上限 +24%）转化为额外冠军几率（野兽仍受每场 2 冠上限约束）。");
+    diffPage.addBooleanSetting("PaleDiff_LateStatTemper", true,
+        "极后期溢出单体属性微增",
+        "开启后，当单场战斗的溢出资源达到 100 及以上时，为常规非 Boss 敌军附加 1–5 阶「苍白宿敌淬炼」：每阶 +3% 最大生命值与 +1 近攻/远攻/近防/远防（上限 +15% 生命、+5 四维）。");
+    diffPage.addBooleanSetting("PaleDiff_ContractScaling", true,
+        "合同与冥府军令同步增幅 (75%)",
+        "开启后，常规合同与冥府军令的敌军资源按当前天数额外增幅的 75% 同步递增（例如第 100 天 +22.5%、第 200 天 +48.8%）。竞技场、苍白古堡攻城与传奇地点不受影响；净世圣教军始终采用「取高不叠乘」。");
 });
 
 // 骑兵系统（活人骑乘对全部战役开放，不受起源和 AC 门控）。
@@ -125,15 +142,19 @@
         ::include("pale_sovereign/captives");
     foreach (file in ["crusader_config", "crusader_items", "crusader_fx", "crusader_world", "crusader_events", "crusader_davkul_buff"])
         ::include("pale_sovereign/" + file);
+    ::include("pale_sovereign/difficulty_scaling");
     ::include("pale_sovereign/ui_inspectors");
     ::include("pale_sovereign/ledger_ui");
 });
 
-// Install Headless Rider outermost head-hit negation in VeryLate (after Late mounts_hooks & Reforged/MV hooks, before AfterHooks finalization).
-::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_modular_vanilla"], function()
+// Install Headless Rider outermost head-hit negation and Pale Sovereign day-scaling hooks in VeryLate
+// (after Late mounts_hooks/mounts_enemies & Reforged/MV/DynamicSpawns hooks, before AfterHooks finalization).
+::PaleSovereign.Mod.queue([">mod_local_necromancy_companions", ">mod_AC", ">mod_reforged", ">mod_modular_vanilla", ">mod_dynamic_spawns"], function()
 {
     if ("installHeadlessRiderHooks" in ::PaleSovereign)
         ::PaleSovereign.installHeadlessRiderHooks();
+    if ("Difficulty" in ::PaleSovereign && ::PaleSovereign.Difficulty != null && "installVeryLateHooks" in ::PaleSovereign.Difficulty)
+        ::PaleSovereign.Difficulty.installVeryLateHooks();
 }, ::Hooks.QueueBucket.VeryLate);
 
 // Register Soulbound, Permanent Undead, and Crusader DynamicSpawns/PerkGroups in AfterHooks.
@@ -150,6 +171,8 @@
         ::PaleSovereign.installCrusaderDetachmentHooks();
     if ("Mounts" in ::PaleSovereign && "Enemies" in ::PaleSovereign.Mounts && "installAfterHooks" in ::PaleSovereign.Mounts.Enemies)
         ::PaleSovereign.Mounts.Enemies.installAfterHooks();
+    if ("Difficulty" in ::PaleSovereign && ::PaleSovereign.Difficulty != null && "installAfterHooks" in ::PaleSovereign.Difficulty)
+        ::PaleSovereign.Difficulty.installAfterHooks();
 }, ::Hooks.QueueBucket.AfterHooks);
 
 ::PaleSovereign.Mod.queue([">mod_local_rules", ">mod_autopilot_new"], function()
