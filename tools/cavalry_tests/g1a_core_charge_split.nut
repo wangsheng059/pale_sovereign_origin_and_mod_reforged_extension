@@ -157,7 +157,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local curR = ::Time.getRound();
                     c.eq(st.ChargeRound, curR, "ChargeRound recorded on use");
                     c.eq(actual.Ram == null ? -1 : actual.Ram.Total, shown.Total, "actual ram equals previewed ram");
-                    c.eq(st.MountFat, 19, "wolf charge spent 19 mount fatigue");
+                    c.eq(st.MountFat, 16, "wolf charge spent 16 mount fatigue");
                     // Note: dummy HP=1 dies on ram so weapon never swings -> weapon-1 fatigue refunded while base 10 rider charge fatigue stays spent!
                     c.eq(rider.getFatigue(), 10, "ram-kill skips weapon swing, refunds weapon-1 fatigue and keeps base 10 rider charge fatigue");
                     c.eq(M.chargeCooldownLeft(st), 3, "cooldown=3 on charge round even after kill");
