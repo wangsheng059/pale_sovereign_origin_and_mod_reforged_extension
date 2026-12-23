@@ -870,7 +870,8 @@ D.installVeryLateHooks <- function()
         };
 
         // Mark contract lifecycle frames so faction.spawnEntity inside contracts receives 75% contract scaling.
-        foreach (mName in ["start", "update", "setScreen"])
+        // processInput runs the chosen dialog option, which is where most contract fights are put together and started.
+        foreach (mName in ["start", "update", "setScreen", "processInput"])
         {
             if (q.contains(mName))
             {

@@ -1648,6 +1648,7 @@
     "patches/north_expansion/cn_direwolf_ghost_friend.json",
     "patches/north_expansion/cn_longclaw_weapon.json",
     "patches/north_expansion/cn_barbarian_names_titles.json",
+    "patches/north_expansion/champion_guest_class_name.json",
     "patches/bbfusion/weapon_reach_rules.json",
     "patches/bbfusion/weapon_reach_roll.json",
     "patches/bbfusion/weapon_reach_tooltip_label.json",
@@ -1676,6 +1677,7 @@
     "patches/black_pyramid/bp_aug_disable_size_scale.json",
     "patches/black_pyramid/bp_aug_size_scale_tooltip.json",
     "patches/black_pyramid/bp_aug_twf_skill_desc.json",
+    "patches/black_pyramid/rogues_gifted_only_for_brothers.json",
     "patches/vse/guard_delayed_sprite_removal.json"
   ],
   "omissions": [

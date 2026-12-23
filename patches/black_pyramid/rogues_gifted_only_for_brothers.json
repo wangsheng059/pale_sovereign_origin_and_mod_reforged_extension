@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/!mods_preload/mod_reforged_rogues.nut",
+  "before": "408acb3ecd93888054d28e3efa09d54b2884fc89cd4e2865d6de453a5e88ee3e",
+  "after": "905c8cc951869c2c8626abf3ca7ad153ae4b16b6ed439b3adce37621c670bf3c",
+  "old": "::ReforgedRogues.tryAddPerk <- function( _actor, _perkScript, _noExtra = false )\n{\n",
+  "new": "::ReforgedRogues.tryAddPerk <- function( _actor, _perkScript, _noExtra = false )\n{\n\t// Gifted only hands out a level-up, which enemies do not have: adding it just threw an error into the log.\n\tif (_perkScript == \"scripts/skills/perks/perk_gifted\" && !::isKindOf(_actor, \"player\")) return false;\n"
+}

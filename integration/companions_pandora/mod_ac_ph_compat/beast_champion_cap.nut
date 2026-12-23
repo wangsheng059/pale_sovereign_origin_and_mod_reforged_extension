@@ -98,6 +98,15 @@
 	return 0;
 };
 
+// The extra champion chance the spawn code adds right now, or null outside a campaign.
+// Read it directly: World.Assets is a reference object, and "m" in it is always false.
+::AC_PH_Compat.getWorldChampionAdditional <- function()
+{
+	try { return ::World.Assets.m.ChampionChanceAdditional; }
+	catch (e) {}
+	return null;
+};
+
 // Capture unmultiplied 1x base Variants for all beast troop definitions and clamp them back to 1x.
 ::AC_PH_Compat.snapshotAndResetBeastVariants <- function()
 {
@@ -234,8 +243,8 @@
 
 		local capReached = ::AC_PH_Compat.countPartyBeastChampions(party) >= ::AC_PH_Compat.MaxBeastChampionsPerBattle;
 		local savedVariant = ("Variant" in tdef) ? tdef.Variant : 0;
-		local hasAssets = ("Assets" in ::World) && ::World.Assets != null && ("m" in ::World.Assets) && ("ChampionChanceAdditional" in ::World.Assets.m);
-		local savedAdd = hasAssets ? ::World.Assets.m.ChampionChanceAdditional : 0;
+		local savedAdd = ::AC_PH_Compat.getWorldChampionAdditional();
+		local hasAssets = savedAdd != null;
 		local msuAdd = ::AC_PH_Compat.getMsuChampionAdditional();
 		local callArgs = [this];
 		callArgs.extend(vargv);
@@ -289,8 +298,8 @@
 		local isBeastCall = ::AC_PH_Compat.isBeastsFactionID(faction) || ::AC_PH_Compat.isBeastPartyList(partyList);
 		local startIdx = (into != null && typeof into == "array") ? into.len() : 0;
 
-		local hasAssets = ("Assets" in ::World) && ::World.Assets != null && ("m" in ::World.Assets) && ("ChampionChanceAdditional" in ::World.Assets.m);
-		local savedAdd = hasAssets ? ::World.Assets.m.ChampionChanceAdditional : 0;
+		local savedAdd = ::AC_PH_Compat.getWorldChampionAdditional();
+		local hasAssets = savedAdd != null;
 		local msuAdd = ::AC_PH_Compat.getMsuChampionAdditional();
 
 		if (isBeastCall && hasAssets && msuAdd > 0)

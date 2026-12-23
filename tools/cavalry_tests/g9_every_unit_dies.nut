@@ -1,0 +1,148 @@
+// Cavalry Test Group G9: every unit script in the game can be killed, whichever way it dies.
+// A human type without a head sprite once made kill() throw: the unit stayed on the map with 0 HP and could not die.
+// Item #65: normal units, #66: champions of every troop type that can become one.
+
+local mod = ::Hooks.register("z_tmp_cavalry_test_g9", "1.0.0", "Cavalry Test Group G9");
+
+// Hard Redline: explicitly nullify autosave & saveCampaign in every test script.
+mod.hook("scripts/states/world_state", function(q)
+{
+    q.autosave = @(__original) function() {};
+    q.saveCampaign = @(__original) function(...) {};
+});
+
+mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
+{
+    ::include("cavalry_tests/common");
+    local T = ::CavTest;
+    local Root = "scripts/entity/tactical/";
+    local F = ::Const.FatalityType;
+    local Deaths = [["plain", F.None], ["decapitated", F.Decapitated], ["disemboweled", F.Disemboweled], ["smashed", F.Smashed]];
+
+    // Not units of their own: base classes, the tail that comes with its lindwurm, and townsfolk who only appear in dialogs.
+    local Skipped = ["enemies/rf_draugr", "enemies/rf_zombie_orc", "enemies/rr_skeleton_base", "enemies/rr_charred_skeleton",
+        "enemies/lindwurm_tail", "enemies/legend_stollwurm_tail", "humans/councilman", "humans/vizier", "humans/noble"];
+    // Scenery with a tactical script: it breaks instead of dying.
+    local Folders = ["enemies/", "humans/", "cultist/", "mounted/", "bgp_undead/", "bgp_pet/"];
+    local Southern = ["conscript", "officer", "gunner", "engineer", "mortar", "assassin", "gladiator", "slave", "southern", "desert_", "executioner"];
+
+    local function hostFaction( _script )
+    {
+        // Nobles and city states draw a banner from their house while equipping.
+        foreach (part in Southern)
+            if (_script.find(part) != null)
+                return ::World.FactionManager.getFactionOfType(::Const.FactionType.OrientalCityState).getID();
+        return ::World.FactionManager.getFactionOfType(::Const.FactionType.NobleHouse).getID();
+    }
+
+    local function killOnce( _script, _arena, _at, _how, _champion )
+    {
+        local note = "", unit = null, stage = "spawn";
+        try
+        {
+            unit = T.spawnUnit(_script, hostFaction(_script), _arena.X + 1 + _at % 8, _arena.Y + 1 + _at % 5, false);
+            if (_champion)
+            {
+                stage = "champion";
+                unit.makeMiniboss();
+            }
+            stage = "equip";
+            unit.assignRandomEquipment();
+            unit.setFaction(::Const.Faction.Enemy);
+            if (::isKindOf(unit, "human") && !unit.getSprite("head").HasBrush)
+                note += " no head";
+            stage = _how[0];
+            unit.kill(null, null, _how[1], true);
+            if (unit.isAlive() && !unit.isDying())
+                note += " alive after " + stage;
+        }
+        catch (e) { note += " " + stage + ": " + e; }
+        try { if (unit != null && !::MSU.isNull(unit) && unit.isPlacedOnMap()) unit.removeFromMap(); } catch (e2) {}
+        return note;
+    }
+
+    // _jobs: [script, champion]. A few per frame: effects and textures of the dead need time to go.
+    local function runJobs( _num, _name, _jobs, _arena, _next )
+    {
+        local c = T.newChecker(), at = 0, step = null;
+        step = function()
+        {
+            for (local n = 0; n < 6 && at < _jobs.len(); ++n)
+            {
+                local job = _jobs[at];
+                foreach (i, how in Deaths)
+                {
+                    local note = killOnce(job[0], _arena, at + i, how, job[1]);
+                    c.ok(note == "", job[0].slice(Root.len()) + ":" + note);
+                    if (note != "") { ::logInfo("[CAV_TEST][UNIT] " + job[0].slice(Root.len()) + (job[1] ? " (champion)" : "") + ":" + note); break; }
+                }
+                ++at;
+            }
+            if (at < _jobs.len())
+            {
+                if (at % 60 == 0) ::logInfo("[CAV_TEST][INFO] " + at + "/" + _jobs.len());
+                T.waitUntilIdle(step, 20);
+                return;
+            }
+            c.note("units=" + _jobs.len());
+            T.finishCase(_num, _name, c);
+            _next();
+        };
+        step();
+    }
+
+    local function test_65_every_unit_can_die( _arena, _next )
+    {
+        local jobs = [];
+        foreach (folder in Folders)
+            foreach (file in ::IO.enumerateFiles(Root + folder))
+                if (Skipped.find(file.slice(Root.len())) == null)
+                    jobs.push([file, false]);
+        // Everything a camp, a roaming party, a contract or a castle siege can field has to be on the list.
+        foreach (key, def in ::Const.World.Spawn.Troops)
+            if (typeof def == "table" && ("Script" in def) && Skipped.find(def.Script.slice(Root.len())) == null && jobs.filter(@(_, j) j[0] == def.Script).len() == 0)
+                jobs.push([def.Script, false]);
+        foreach (level in ::PaleSovereign.CastleSiegeWaveTable)
+            foreach (holy in level.Holy)
+                if (jobs.filter(@(_, j) j[0] == holy[0]).len() == 0)
+                    jobs.push([holy[0], false]);
+        ::logInfo("[CAV_TEST][INFO] units listed " + jobs.len());
+        runJobs(65, "test_65_every_unit_can_die", jobs, _arena, _next);
+    }
+
+    local function test_66_every_champion_can_die( _arena, _next )
+    {
+        local jobs = [], seen = {};
+        foreach (def in ::Const.World.Spawn.Troops)
+        {
+            if (typeof def != "table" || !("Variant" in def) || def.Variant <= 0 || def.Script in seen) continue;
+            seen[def.Script] <- true;
+            jobs.push([def.Script, true]);
+        }
+        runJobs(66, "test_66_every_champion_can_die", jobs, _arena, _next);
+    }
+
+    T.installBootstrap(mod, {
+        Scenario = "scenario.pale_sovereign",
+        Seed = "CAVTESTG9",
+        OnWorldReady = function( _ws )
+        {
+            T.logGroupStart("g9", "Every Unit Type Can Be Killed");
+            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
+            dummySpec.Faction <- ::Const.Faction.Enemy;
+            dummySpec.Variant <- 0;
+            T.startFlatCombat(_ws, "CavTest_G9", [dummySpec], function( _ts )
+            {
+                local arena = T.prepareFlatArena(10, 7);
+                T.runSeq([
+                    function(next) { test_65_every_unit_can_die(arena, next); },
+                    function(next) { test_66_every_champion_can_die(arena, next); }
+                ], function()
+                {
+                    T.logGroupDone("g9");
+                    T.finishCombatAndContinue(_ts);
+                });
+            });
+        }
+    });
+}, ::Hooks.QueueBucket.VeryLate);

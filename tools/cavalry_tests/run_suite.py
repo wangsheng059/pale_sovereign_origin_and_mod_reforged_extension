@@ -91,11 +91,20 @@ GROUPS = {
         "title": "P5 Paired Benchmarks: Section 12.2 Side-Swapped Matchups & Stress/Economy Telemetry",
         "timeout": 1500,  # about 13 minutes
     },
+    "g9": {
+        "file": "g9_every_unit_dies.nut",
+        "title": "Units: every unit type and champion can be killed in every way",
+    },
+    "g10": {
+        "file": "g10_difficulty_scaling.nut",
+        "title": "Difficulty scaling, champion multiplier and beast champion cap",
+    },
 }
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
-    "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7"],  # all but the long benchmark, about 5 minutes
+    # All but the two long ones, about 7 minutes. g8 compares AI strength; g9 is for changes to unit scripts.
+    "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10"],
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -233,6 +242,19 @@ def verify_protected_files(before: dict[str, str]) -> list[str]:
         if before.get(k) != after.get(k):
             drifts.append(f"{k}: before={before.get(k, '<missing>')} after={after.get(k, '<missing>')}")
     return drifts
+
+
+def read_settings_files() -> dict[pathlib.Path, bytes]:
+    """The player's mod settings and config.cfg, kept in memory so a test that changes them can be undone."""
+    files = [p for p in SAVE_DIR.glob("MSU#*.sav") if p.name not in IGNORED_SAVE_NAMES] + [CONFIG_PATH]
+    return {p: p.read_bytes() for p in files if p.exists()}
+
+
+def restore_settings_files(before: dict[pathlib.Path, bytes]) -> list[str]:
+    restored = [p for p, content in before.items() if not p.exists() or p.read_bytes() != content]
+    for p in restored:
+        p.write_bytes(before[p])
+    return [p.name for p in restored]
 
 
 def move_to_recycle_bin(path: pathlib.Path) -> None:
@@ -567,6 +589,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
 
     zips_before = sorted(p.name for p in DATA_DIR.glob("*.zip"))
     saves_before = snapshot_protected_files()
+    settings_before = read_settings_files()
     old_log_bytes = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
     began = time.monotonic()
     known_pids: set[int] = set()
@@ -642,6 +665,7 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
     # Post-run invariants: data\ strictly restored & zero SHA-256 drift on saves/config.
     zips_after = sorted(p.name for p in DATA_DIR.glob("*.zip"))
     drifts = verify_protected_files(saves_before)
+    restored = restore_settings_files(settings_before)
     cases, pairs, script_errors, parsed_done = parse_log_results(raw_log)
 
     pass_n = sum(1 for c in cases if c["status"] == "PASS")
@@ -663,6 +687,8 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
         print("  [SAVE_DRIFT] CRITICAL: Protected save/config hash changed!", file=sys.stderr)
         for d in drifts:
             print(f"    {d}", file=sys.stderr)
+        if restored:
+            print(f"    put back: {', '.join(restored)} (the test must not store settings, see g10)", file=sys.stderr)
         return refused(4)
 
     # Restore previous user log if run succeeded cleanly; keep failure dump in TEMP on failure.
@@ -821,7 +847,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--list", action="store_true", help="Print Section 12 (1..63) and Section 12.2 coverage matrix")
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
-    mode.add_argument("--group", metavar="ID", help="Run live test groups (g1, g1a, g1b, g2..g8, standard = all but g8) via bb-launcher-gog.exe")
+    mode.add_argument("--group", metavar="ID", help="Run live test groups (g1, g1a, g1b, g2..g8, standard = all but g8 and g9) via bb-launcher-gog.exe")
     mode.add_argument("--all", action="store_true", help="Run all live test groups sequentially via bb-launcher-gog.exe")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
     ap.add_argument("--timeout", type=int, help=f"Per-group wall timeout in seconds (default: {DEFAULT_TIMEOUT}, g8 1500)")

@@ -1,0 +1,8 @@
+{
+  "source": "north-expansion-mod(野蛮人扩张-汉化版1.0)_改3.zip",
+  "member": "scripts/entity/tactical/humans/barbarian_champion_guest.nut",
+  "before": "090c055baf73f6aed28984ba4cd709b5711af1f3179f9da45b26f3026bb7fcad",
+  "after": "efb68c6d8ced2461b43122ff84aba356b3dc5cb45fae7d6e124888f2f4b83dd3",
+  "old": "this.barbarian_champion <- this.inherit(",
+  "new": "this.barbarian_champion_guest <- this.inherit("
+}
