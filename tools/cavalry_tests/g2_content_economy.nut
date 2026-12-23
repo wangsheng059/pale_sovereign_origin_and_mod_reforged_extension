@@ -872,12 +872,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(foundTurnPlan.Distance, 3, "spectral charge distance == 3");
                 c.eq(foundTurnPlan.WeaponBonus, 22, "spectral charge 60-deg turn keeps full distance+tier bonus (12+10==22, no ram mult)");
                 // Design rule: weight never counts for the spectral charge, however heavy the rider and barding are.
-                T.equipLoadout(rider, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
+                // Ghosts wear no armor and carry no off-hand, so the load is put on the weapon.
+                rider.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand).m.StaminaModifier = -60;
                 T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
                 c.ok(M.putArmor(rec, M.newArmorRecord("bone_barding")), "medium barding fits the tier 2 spectral mount");
                 rider.getSkills().update();
                 local physicalWeight = M.ram(M.ramInput(rider, state, 3, false, false)).Weight;
-                c.ok(physicalWeight > 15, "the same load does count for the physical charge (weight " + physicalWeight + ")");
+                c.ok(physicalWeight > 30, "the same load does count for the physical charge (weight " + physicalWeight + ")");
                 local heavyPlan = null;
                 foreach (p in MC.planSpectralCharge(rider, tMain))
                     if (p.Landing.ID == tLanding.ID && p.Turned && p.PassedEnemies.len() == 2)
