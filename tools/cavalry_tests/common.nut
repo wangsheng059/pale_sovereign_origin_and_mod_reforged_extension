@@ -564,7 +564,7 @@ T.revealArena <- function( _cx, _cy, _radius = 8 )
         }
     }
     local active = ::Tactical.TurnSequenceBar.getActiveEntity();
-    if (active != null && !::MSU.isNull(active))
+    if (active != null && !::MSU.isNull(active) && active.isAlive() && active.isPlacedOnMap())
     {
         try { active.updateVisibilityForFaction(); } catch (e4) {}
     }
