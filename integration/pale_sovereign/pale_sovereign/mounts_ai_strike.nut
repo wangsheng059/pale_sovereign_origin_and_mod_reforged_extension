@@ -15,7 +15,7 @@ AI.Strike <- {
     RiderThreat = 1.3,       // 还骑着马的敌人几乎每两回合多一次冲撞
     ArcherFloor = 20.0,      // 射手的威胁至少算这么多
     HookLater = 1.0,         // 第一次钩盾，按之后还能白钩几回合计价
-    Progress = 2.2,          // 打掉对方一条命的几成，就算提前省下几成的还手，按 2.2 回合折算
+    Progress = 3.5,          // 打掉对方一条命的几成，就算提前省下几成的还手，按 3.5 回合折算
     ImpactID = "actives.rf_deep_impact",
     StunThreat = 1.25,       // 对方会挑最好打的人打，按打自己来估偏低
     StunOpening = 0.15,      // 被晕的人失去触及优势，后面每一刀多出来的命中
