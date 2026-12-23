@@ -1377,9 +1377,8 @@
             ".pale-fit-art img,.fit-piece { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }",
             ".fit-piece { background: url(coui://gfx/ui/mounts/preview/riding_layers.png) no-repeat; background-size: 900% 1300%; }",
             ".fit-piece.fit-tack { background-image: url(coui://gfx/ui/mounts/preview/riding_tack.png); background-size: 900% 600%; }",
-            ".pale-fit-art .fit-rider { width: 10.4rem; height: 14.2rem; left: 2.6rem; top: -1.65rem; }",
+            ".pale-fit-art.is-mounted { -webkit-transform: translate(0, 1.3rem) scale(.86); -webkit-transform-origin: 8rem 0; }",
             ".pale-fit { top:1.3rem; }",
-            ".pale-fit-art.is-foot .fit-rider { top: .45rem; left: 2.8rem; }",
             ".pale-fit-art .fit-icon { width: 8rem; height: 8rem; top: 3.5rem; left: 4.5rem; }",
             ".fit-label { position: absolute; bottom: .28rem; left: .3rem; right: .3rem; text-align: center; color: #efd6a6; background: rgba(22,14,8,.88); line-height: 1.82rem; font-size: 1.3rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }",
             ".pale-charge-hud { background-color:rgba(30,22,15,.97); }",
@@ -1494,35 +1493,10 @@
         });
     };
 
-    // Mirror mounts_visuals.nut v5 family baseline sockets and per-mount tier scaling in Camp UI previews.
-    var PALE_BASE_SOCKETS = {
-        horse: 1.26, camel: 1.25, serpent: 1.28, boar: 1.24,
-        hellhound: 1.24, wolf: 1.20, spider: 1.20, hyena: 1.18
-    };
-    var PALE_TIER_SCALES = {
-        nag: 0.952, bone_nag: 0.952,
-        warhorse: 1.000, bone_warhorse: 1.000, spectral_warhorse: 1.000,
-        rotten_warhorse: 1.010, unicorn: 1.016,
-        knight_warhorse: 1.032, sanctum_warhorse: 1.032,
-        hellfire_destrier: 1.048, nightmare: 1.048,
-        camel: 1.000, bone_camel: 1.000, war_camel: 1.032, bone_war_camel: 1.032,
-        dire_mount_wolf: 0.983, rotten_wolf: 0.983,
-        tamed_direwolf: 1.000, undead_direwolf: 1.000,
-        frenzied_direwolf: 1.012, frenzied_hellwolf: 1.012, hellwolf_king: 1.017,
-        tamed_hyena: 0.983, rotten_hyena: 0.983,
-        frenzied_hyena: 1.000, frenzied_rotten_hyena: 1.008,
-        war_boar: 1.000, rotten_boar: 1.000,
-        ironmane_boar: 1.032, ironmane_rotten_boar: 1.032,
-        spider: 1.000, rotten_spider: 1.000,
-        venomfang_spider: 1.033, undead_spider: 1.033,
-        hellhound: 1.000,
-        serpent_mount: 0.976, necroserpent: 1.000, gilded_necroserpent: 1.024
-    };
-
     // 整备面板（pale_mounts.js）里的骑手与坐骑合成图。
     // The sheet uses three 172 x 148 cells per mount, aligned at (80, 74).
-    // All mount, armor, injury, tack, hand layers and pedestal scale together using the exact MountTierScale!
-    WorldEventScreen.prototype.mpShowcase = function (card, snap, rec, armor, rides, portrait, spectral, hand, lift) {
+    // snap.poses holds the battle seat of each rider build on each mount, so the preview keeps the battle proportions.
+    WorldEventScreen.prototype.mpShowcase = function (card, snap, rec, armor, rides, portrait, spectral, hand, lift, pose) {
         var mounted = rec && rides && !rec.wreck && rec.dur > 0;
         var spirit = mounted && spectral && rec.family === "horse";
         var ids = Object.keys(snap.mountCatalog || {}).sort();
@@ -1532,34 +1506,19 @@
         var head = card.find(".pale-m-head").addClass("has-fit");
         var fallback = head.find(".pale-m-portrait").hide();
 
-        var visualMountID = spirit ? "spectral_warhorse" : (mounted ? rec.mountID : "");
-        var baseSock = (mounted && PALE_BASE_SOCKETS[rec.family]) ? PALE_BASE_SOCKETS[rec.family] : 1.0;
-        var mScale = (visualMountID && PALE_TIER_SCALES[visualMountID]) ? PALE_TIER_SCALES[visualMountID] : 1.0;
-        var effSock = baseSock * mScale;
-        if (mounted && effSock > 1.32) {
-            mScale = mScale * (1.32 / effSock);
-            effSock = 1.32;
-        }
-        var pedW = (8.8 * effSock);
-        var pedH = (2.02 * effSock);
-        var pedLeft = (8.2 - pedW * 0.5);
-        var pedBot = mounted ? (2.28 - (effSock - 1.18) * 0.42) : 2.35;
+        // [rider X, rider Y, mount scale, socket scale]
+        var poses = snap.poses || {};
+        var seat = mounted && (poses[pose] || poses.mount || {})[spirit ? "spectral_warhorse" : rec.mountID] || [0, -1, 1, 1];
+        var mScale = seat[2];
+        var art = $('<div class="pale-fit-art"/>').appendTo(frame);
+        var pedW = 8.8 * seat[3];
         $('<div class="fit-pedestal"/>').css({
             width: pedW.toFixed(2) + "rem",
-            height: pedH.toFixed(2) + "rem",
-            left: pedLeft.toFixed(2) + "rem",
-            bottom: pedBot.toFixed(2) + "rem"
-        }).appendTo(frame);
-
-        var art = $('<div class="pale-fit-art"/>').appendTo(frame);
-        var seatY = 20;
-        var seatX = 0;
-        if (mounted) {
-            // 74 px preview origin minus 71 px portrait origin minus seat Y.
-            seatY = spirit ? 26 : ({horse:27, camel:28, serpent:28, wolf:17, boar:21})[rec.family] || 20;
-            seatX = rec.family === "serpent" ? -6 : 0;
-            art.addClass("is-mounted");
-        }
+            height: (2.02 * seat[3]).toFixed(2) + "rem",
+            left: (8.0 - pedW * 0.5).toFixed(2) + "rem",
+            bottom: (mounted ? 0.68 - (seat[3] - 1.18) * 0.42 : 0.75).toFixed(2) + "rem"
+        }).appendTo(art);
+        if (mounted) art.addClass("is-mounted");
         if (mounted && rec.undead) frame.addClass("is-undead");
         if (mounted && rec.undead && snap.resources && snap.resources.IsPaleOrigin) frame.addClass("is-soul");
         function applyMountTransform(el, dropPx) {
@@ -1573,8 +1532,16 @@
         function image(path, cls, scaled) {
             if (!path) return;
             var img = $('<img/>').addClass(cls);
+            // A portrait is as large as its outermost layer and centred on the figure's origin.
             // 正骑着马的人，头像已经抬到鞍上，先按抬高的量放回来
-            if (cls === "fit-rider") img.css({ top: (((mounted ? 3 - seatY : 4.5) + (lift ? lift[1] : 0)) / 10) + "rem", left: (((mounted ? 26 + seatX : 28) - (lift ? lift[0] : 0)) / 10) + "rem" });
+            if (cls === "fit-rider") img.css("opacity", 0).on("load", function () {
+                var w = this.naturalWidth / 10, h = this.naturalHeight / 10;
+                $(this).css({
+                    width: w + "rem", height: h + "rem", opacity: 1,
+                    left: (8.0 + (seat[0] - (lift ? lift[0] : 0)) / 10 - w / 2) + "rem",
+                    top: (7.4 - (seat[1] - (lift ? lift[1] : 0)) / 10 - h / 2) + "rem"
+                });
+            });
             if (scaled) applyMountTransform(img, 0);
             img.on("error", function () {
                 $(this).remove();

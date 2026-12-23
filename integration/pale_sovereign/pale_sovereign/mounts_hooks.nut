@@ -1151,4 +1151,14 @@ mod.hook("scripts/entity/tactical/player", function(q)
         __original(_in);
         M.syncRider(this);
     };
+
+    // The transparent layer that makes room for a seated rider belongs to the camp preview only.
+    q.getImagePath = @(__original) function( _ignoreLayers = [] )
+    {
+        if (M.Visuals.OpenCanvas || !this.hasSprite(M.Visuals.CanvasID))
+            return __original(_ignoreLayers);
+        local layers = clone _ignoreLayers;
+        layers.push(M.Visuals.CanvasID);
+        return __original(layers);
+    };
 });

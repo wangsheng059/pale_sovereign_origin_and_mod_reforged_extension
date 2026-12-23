@@ -315,8 +315,6 @@ T.installBootstrap <- function( _mod, _cfg )
             __original();
             if (T.Done || T.WorldStarted || T.CombatActive)
                 return;
-            if (this.m.WorldScreen == null || !this.m.WorldScreen.isVisible() || this.m.WorldScreen.isAnimating())
-                return;
             if (::LoadingScreen != null && (::LoadingScreen.isVisible() || ::LoadingScreen.isAnimating()))
                 return;
             if (("State" in ::Tactical) && ::Tactical.State != null)
@@ -325,7 +323,8 @@ T.installBootstrap <- function( _mod, _cfg )
                 return;
             try { if (::MSU.Serialization.IsLoading) return; } catch (e) {}
 
-            // Dismiss any opening origin event screen cleanly before running tests.
+            // Dismiss any opening origin event screen before running tests. It may open first and hide the world
+            // screen, so it goes before the check for that screen.
             if (this.m.EventScreen != null && this.m.EventScreen.isVisible())
             {
                 if (!this.m.EventScreen.isAnimating())
@@ -334,6 +333,9 @@ T.installBootstrap <- function( _mod, _cfg )
                 }
                 return;
             }
+
+            if (this.m.WorldScreen == null || !this.m.WorldScreen.isVisible() || this.m.WorldScreen.isAnimating())
+                return;
 
             T.WorldStarted = true;
             try

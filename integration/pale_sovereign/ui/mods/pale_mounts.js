@@ -524,7 +524,7 @@
     P.fillPaleMountsCard = function (ui, d) {
         var self = this, html = '<div class="pm-show"><div class="pale-m-card"><div class="pale-m-head"><div class="pale-m-portrait">' + d.face + '</div></div></div></div><div class="pm-who"><b>' + esc(d.name) + "</b><s>" + d.sub + "</s>" + (d.slots || "") + "</div>" + d.table + '<div class="pm-about">' + d.about + '</div><div class="pm-pickbar"></div><div class="pm-picks"></div><div class="pm-acts"></div>';
         ui.card.html(html);
-        if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand, d.lift);
+        if (d.rec || d.portrait) this.mpShowcase(ui.card.find(".pale-m-card"), ui.snapshot, d.rec, d.armor, d.rides, d.portrait, !!d.spectral, d.hand, d.lift, d.pose);
         ui.card.find(".pm-slot").on("click", function () {
             if ($(this).hasClass("is-off")) return;
             ui.strip[ui.tab] = $(this).attr("data-s");
@@ -603,7 +603,7 @@
         var mine = o.uid ? m.mounts[o.uid].rec : null, oldArmor = o.armor && mine && !mine.armorLocked ? m.armors[o.armor] : null;
         var move = oldArmor && f.uid && f.uid !== o.uid && f.armor !== o.armor && !armorBlock(ui, rec, oldArmor);
         this.fillPaleMountsCard(ui, {
-            face: face(w), portrait: w.portrait ? Path.PROCEDURAL + w.portrait : "", rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
+            face: face(w), portrait: w.figure ? Path.PROCEDURAL + w.figure : "", pose: w.pose, rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
             name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了狼、鬣狗、蛛魔、地狱犬，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品栏的宠物），用于坐骑疲劳值上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
             slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? RANK[rec.tier] + "阶 · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec),

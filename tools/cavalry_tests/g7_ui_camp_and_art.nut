@@ -79,6 +79,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bound1 = M.getBoundRecord(bro);
             c.ok(bound1 != null && bound1.UID == mRec1.UID && bound1.ArmorUID == aRec1.UID && bound1.Rides == true, "bro bound to mRec1 with aRec1");
 
+            // The preview seats the rider exactly as the battle does, and only its own portrait gets the blank canvas.
+            local info = U.buildRiderInfoFromBro(bro), poses = U.buildSnapshot().poses, look = M.Visuals.computeLayout(bro, "horse", false, "warhorse");
+            c.eq(M.isMounted(bro), true, "preview check: bro is riding");
+            c.ok(info.pose in poses && poses.mount.len() == M.Mounts.len() + 1, "snapshot carries a seat for every mount");
+            foreach (i, v in [look.Rider.X, look.Rider.Y, look.MountScale, look.SocketScale])
+                c.ok(::Math.abs(poses[info.pose].warhorse[i] - v) < 0.001, "preview seat equals the battle layout #" + i);
+            c.ok(::doesBrushExist("pale_mount_canvas"), "blank canvas brush loaded");
+            c.eq(info.figure.find("pale_mount_canvas"), null, "preview figure keeps room above the head");
+            c.ok(info.portrait.find("pale_mount_canvas") != null, "list portrait leaves the canvas out");
+            c.ok(bro.getImagePath().find("pale_mount_canvas") != null, "other portraits leave the canvas out");
+            c.eq(M.Visuals.OpenCanvas, false, "canvas closed again");
+
             // Stale payload replay rejected without duplicating mount/armor!
             local replay = U.applyTransaction(payloadApply);
             c.eq(replay.ok, false, "double-click stale-epoch transaction rejected");

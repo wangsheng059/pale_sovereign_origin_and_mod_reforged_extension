@@ -1002,7 +1002,7 @@ U.buildRiderInfoFromBro <- function( _bro )
         lift = M.Visuals.computeLayout(_bro, ridden.Family.ID, false).Rider;
         layers = M.Visuals.AllMountSpriteIDs.filter(@(_, id) _bro.hasSprite(id));
     }
-    local portrait = _bro.getImagePath(layers);
+    local portrait = _bro.getImagePath(layers), figure = layers.len() == 0 ? portrait : M.Visuals.getRiderFigure(_bro);
     local grip = M.Visuals.ReinHands.find(M.Visuals.reinHand(_bro));
     local footInit = 0;
     local initRate = 1.0;
@@ -1048,6 +1048,8 @@ U.buildRiderInfoFromBro <- function( _bro )
         initiativeRate = initRate,
         chargeAttackFatigue = chargeAtkFat,
         portrait = portrait,
+        figure = figure,
+        pose = M.Visuals.getPoseKey(_bro),
         liftX = lift.X,
         liftY = lift.Y,
         reinHand = isSpectral || grip == null ? -1 : grip,
@@ -1150,6 +1152,7 @@ U.buildSnapshot <- function()
     local brothers = [];
     local candidates = [];
     local coffinRiders = [];
+    local poses = { mount = M.Visuals.getPoseTable("human", 1.0) };
     try
     {
         foreach (bro in ::World.getPlayerRoster().getAll())
@@ -1157,6 +1160,8 @@ U.buildSnapshot <- function()
             if (bro == null || ::MSU.isNull(bro))
                 continue;
             local rInfo = this.buildRiderInfoFromBro(bro);
+            if (!(rInfo.pose in poses))
+                poses[rInfo.pose] <- M.Visuals.getPoseTable(M.Visuals.getRiderArchetype(bro), M.Visuals.getBodyScale(bro));
             local boundRec = M.getBoundRecord(bro);
             local boundFmt = this.formatRecordSummary(boundRec);
             if (boundFmt != null) candidates.push(boundRec);
@@ -1322,6 +1327,7 @@ U.buildSnapshot <- function()
         resources = this.getResources(),
         families = families,
         mountCatalog = mountCatalog,
+        poses = poses,
         armorCatalog = armorCatalog,
         brothers = brothers,
         coffins = coffins,

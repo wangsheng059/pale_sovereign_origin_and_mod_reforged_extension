@@ -876,8 +876,12 @@ V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
 
 V.computeLayout <- function( _actor, _familyID, _flip, _mountID = "" )
 {
-    local arch = this.getRiderArchetype(_actor);
-    local scale = this.getBodyScale(_actor);
+    return this.layoutFor(this.getRiderArchetype(_actor), this.getBodyScale(_actor), _familyID, _flip, _mountID);
+};
+
+V.layoutFor <- function( _archetype, _scale, _familyID, _flip, _mountID = "" )
+{
+    local arch = _archetype, scale = _scale;
     local famTable = _familyID in this.Profiles ? this.Profiles[_familyID] : this.Profiles.horse;
     local p = arch in famTable ? famTable[arch] : famTable.human;
 
@@ -917,6 +921,39 @@ V.computeLayout <- function( _actor, _familyID, _flip, _mountID = "" )
         RootedScale = p.RootedScale,
         Mount = { X = p.Mount[0] * sign, Y = p.Mount[1] }
     };
+};
+
+V.getPoseKey <- function( _actor )
+{
+    return this.getRiderArchetype(_actor) + "_" + ::Math.round(this.getBodyScale(_actor) * 1000).tointeger();
+};
+
+// Seat of one rider build on every mount for the camp preview: [rider X, rider Y, mount scale, socket scale].
+V.getPoseTable <- function( _archetype, _scale )
+{
+    local ret = {}, add = function( _id, _family )
+    {
+        local l = M.Visuals.layoutFor(_archetype, _scale, _family, false, _id);
+        ret[_id] <- [l.Rider.X - l.Mount.X, l.Rider.Y - l.Mount.Y, l.MountScale, l.SocketScale];
+    };
+    foreach (id, def in M.Mounts)
+        add(id, def.Family);
+    add("spectral_warhorse", "horse");
+    return ret;
+};
+
+// The engine sizes a portrait from the layers' own size and ignores their offset, so a rider lifted
+// into the saddle loses the top of the head. A tall blank layer (art/pale_mount_canvas) makes room.
+// It counts only while OpenCanvas is set: every other portrait of the same actor leaves it out.
+V.CanvasID <- "pale_mount_canvas";
+V.OpenCanvas <- false;
+V.getRiderFigure <- function( _actor )
+{
+    local layers = this.AllMountSpriteIDs.filter(@(_, id) _actor.hasSprite(id)), ret = "";
+    this.OpenCanvas = true;
+    try { ret = _actor.getImagePath(layers); } catch (e) { ret = ""; }
+    this.OpenCanvas = false;
+    return ret;
 };
 
 // ───────────────────────── 4-Layer Sprite Stack Management ─────────────────────────
@@ -1060,6 +1097,9 @@ V.ensureMountSprites <- function( _actor )
 {
     this.ensureBackSprites(_actor);
     this.ensureFrontSprites(_actor);
+    // Present before any portrait path is built, so that each path can leave it out (player hook in mounts_hooks.nut).
+    if (::isKindOf(_actor, "player") && !_actor.hasSprite(this.CanvasID))
+        _actor.addSprite(this.CanvasID).setBrush(this.CanvasID);
 };
 
 // Keep the last native sample across appearance updates. Lowering starts at
