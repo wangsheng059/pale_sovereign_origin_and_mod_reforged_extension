@@ -1244,12 +1244,12 @@
 
 .pl-way.is-dense b
 {
-    top: 0.2rem;
+    top: 0.7rem;
 }
 
 .pl-way.is-dense span
 {
-    top: 2.1rem;
+    top: 2.65rem;
     height: 1.75rem;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -1645,10 +1645,22 @@
     left: 1.5rem;
     right: 0.9rem;
     top: 44.0rem;
-    bottom: 5.4rem;
+    bottom: 7.6rem;
     padding-right: 0.5rem;
     overflow-x: hidden;
     overflow-y: auto;
+}
+
+.pl-skills.is-cav { bottom: 10.2rem; }
+
+.pl-cfoot
+{
+    position: absolute;
+    left: 1.5rem;
+    right: 1.5rem;
+    bottom: 5.5rem;
+    text-align: center;
+    white-space: nowrap;
 }
 
 /* 四条分支时栏宽变窄，压缩图标和行距给技能说明腾地方 */
@@ -1665,32 +1677,39 @@
 
 .pl-br.is-4 .pl-chead p
 {
-    height: 7.2rem;
+    height: 7.8rem;
+    line-height: 1.56rem;
+    font-size: 1.2rem;
+}
+
+.pl-br.is-4 .pl-cstats
+{
+    margin-top: 0.4rem;
 }
 
 .pl-br.is-4 .pl-cstats > div
 {
-    height: 2.3rem;
-    line-height: 2.3rem;
+    height: 2.15rem;
+    line-height: 2.15rem;
     font-size: 1.36rem;
 }
 
 .pl-br.is-4 .pl-skills
 {
-    top: 39.4rem;
+    top: 37.4rem;
 }
 
 .pl-br.is-4 .pl-skill
 {
     margin-top: 0.4rem;
-    line-height: 1.68rem;
+    line-height: 1.62rem;
     font-size: 1.24rem;
 }
 
 .pl-cav-badge
 {
-    margin-top: 0.35rem;
-    padding: 0.25rem 0.6rem;
+    padding: 0.15rem 0.4rem;
+    line-height: 1.7rem;
     font-size: 1.2rem;
     font-weight: bold;
     color: #9ff0df;
@@ -1700,7 +1719,8 @@
 
 .pl-bcost
 {
-    margin-top: 0.25rem;
+    margin-top: 0.3rem;
+    line-height: 1.7rem;
     font-size: 1.18rem;
     color: #e4ca88;
 }

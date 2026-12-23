@@ -373,6 +373,26 @@
     margin-bottom: 0;
 }
 
+/* 标签与标题同一行，靠右 */
+.pale-card-pills.is-side
+{
+    float: right;
+    margin: 0 0 0 1.0rem;
+}
+
+.pale-card-pills.is-corner
+{
+    position: absolute;
+    right: 1.0rem;
+    top: 1.0rem;
+    margin: 0;
+}
+
+.pale-card-title.is-flush
+{
+    margin-bottom: 0;
+}
+
 .pale-card-text
 {
     display: block;
@@ -854,6 +874,7 @@
 
 .pale-hub-card-2
 {
+    position: relative;
     display: inline-block;
     vertical-align: top;
     width: 54.0rem;

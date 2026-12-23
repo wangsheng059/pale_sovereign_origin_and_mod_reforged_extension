@@ -899,11 +899,16 @@
         var rites = _data.rites || { totalUndead: 0, coveredCount: 0, summary: [], units: [] };
         var ft = _data.forgeTotals || { active: 0, cap: 0 };
 
+        var lcList = jQuery.isArray(_data.livingCrafts) ? _data.livingCrafts : [], lcOn = 0;
+        for (var lcn = 0; lcn < lcList.length; ++lcn) if (lcList[lcn].active) ++lcOn;
+        if (sub === "crafts" && !lcList.length) sub = _ui.subState.dashboard = "overview";
+
         var subItems = [
             { key: "overview", label: "全局概览" },
             { key: "rites", label: "防腐秘仪 (" + (rites.coveredCount || 0) + "/" + (rites.totalUndead || 0) + ")" },
             { key: "forge", label: "魂炉 (" + (ft.active || 0) + "/" + (ft.cap || 0) + ") 与倒计时" }
         ];
+        if (lcList.length) subItems.push({ key: "crafts", label: "活人专长 (" + lcOn + "/" + lcList.length + ")" });
         if (isScourge) {
             subItems.push({ key: "scourge", label: "术法·精炼·统领" });
         }
@@ -921,18 +926,15 @@
                 ? ((_data.undeadCount || 0) + " / " + (_data.soulboundCount || 0))
                 : String(_data.undeadCount || 0);
 
+            // 尸骸、魂玉、锁链这些材料顶上的铁条已经写着，这里只列铁条上没有的
             var tiles = [
-                ["防腐尸骸", (res.reserve || 0) + " / " + (res.reserveCap || 0), "is-cyan"],
-                ["古代魂玉", res.jade || 0, "is-cyan"],
-                ["缚魂锁链", res.chains || 0, "is-gold"],
-                ["矿盐 / 幽灵之泪", (res.salt || 0) + " / " + (res.geistTear || 0), ""],
-                ["金锭 / 铜锭", (res.goldIngots || 0) + " / " + (res.copperIngots || 0), "is-gold"],
-                ["克朗 / 工具", (res.money || 0) + " / " + (res.tools || 0), ""],
                 ["名册 / 出战上限", (_data.rosterSize || 0) + "/" + (_data.rosterMax || 24) + " · 战" + (_data.combatMax || 12), ""],
                 [undeadTileLabel, undeadTileVal, "is-cyan"],
                 ["活人弟兄", _data.humanCount || 0, ""],
                 ["秘仪生效人数", (rites.coveredCount || 0) + " / " + (rites.totalUndead || 0), "is-green"],
                 ["古堡魂炉槽位", (ft.active || 0) + " / " + (ft.cap || 0), ft.active > 0 ? "is-gold" : ""],
+                ["活人专长", lcOn + " / " + lcList.length, lcOn > 0 ? "is-green" : ""],
+                ["工具", res.tools || 0, ""],
                 ["飞升状态", _data.ascended ? "已飞升" : "未飞升", _data.ascended ? "is-gold" : ""]
             ];
             var tHtml = [];
@@ -952,8 +954,8 @@
             for (var l = 0; l < lgs.length; ++l) {
                 legRows.push(
                     '<div class="pale-row-item ' + (lgs[l].done ? "is-green" : "") + '">' +
-                        '<div class="pale-card-title is-sm">' + esc(lgs[l].name) + "</div>" +
-                        '<div class="pale-card-pills is-flush">' + pill(lgs[l].done ? "已通关" : "未通关", lgs[l].done ? "is-green" : "") + "</div>" +
+                        '<div class="pale-card-pills is-side">' + pill(lgs[l].done ? "已通关" : "未通关", lgs[l].done ? "is-green" : "") + "</div>" +
+                        '<div class="pale-card-title is-sm is-flush">' + esc(lgs[l].name) + "</div>" +
                     "</div>"
                 );
             }
@@ -1022,8 +1024,8 @@
                 var xpTxt = fl.hired ? (curLv >= maxLv ? ("满级 " + maxLv + " / " + maxLv + " 级") : ("Lv " + curLv + " / " + maxLv + " · 经验 " + (fl.xp || 0) + (fl.nextXp > 0 ? ("/" + fl.nextXp) : ""))) : "尚未雇佣";
                 fCards.push(
                     '<div class="pale-row-item ' + (fl.hired ? "is-green" : "") + '">' +
+                        '<div class="pale-card-pills is-side">' + pill(xpTxt, fl.hired ? "is-cyan" : "") + "</div>" +
                         '<div class="pale-card-title is-sm">' + esc(fl.name) + "</div>" +
-                        '<div class="pale-card-pills">' + pill(xpTxt, fl.hired ? "is-cyan" : "") + "</div>" +
                         effHtml +
                     "</div>"
                 );
@@ -1044,64 +1046,61 @@
                     "</div>" +
                 "</div>"
             );
-
-            var lcList = jQuery.isArray(_data.livingCrafts) ? _data.livingCrafts : [];
-            if (lcList.length > 0) {
-                var lcActive = [];
-                var lcInactive = [];
-                for (var lci = 0; lci < lcList.length; ++lci) {
-                    if (lcList[lci].active) {
-                        lcActive.push(lcList[lci]);
-                    } else {
-                        lcInactive.push(lcList[lci]);
-                    }
+        } else if (sub === "crafts") {
+            var lcActive = [];
+            var lcInactive = [];
+            for (var lci = 0; lci < lcList.length; ++lci) {
+                if (lcList[lci].active) {
+                    lcActive.push(lcList[lci]);
+                } else {
+                    lcInactive.push(lcList[lci]);
                 }
+            }
+            html.push(
+                '<div class="pale-hub-sec is-first">已激活（' + lcActive.length + " / " + lcList.length + '）' +
+                '<span class="pale-hub-sec-note">招募特定活人背景即可激活，转为常驻亡灵后仍保留「生前旧艺」</span></div>'
+            );
+            if (lcActive.length === 0) {
                 html.push(
-                    '<div class="pale-hub-sec">队内活人专长联动（已激活 ' + lcActive.length + " / " + lcList.length + '）' +
-                    '<span class="pale-hub-sec-note">招募特定活人背景即可激活，转为常驻亡灵后仍保留「生前旧艺」</span></div>'
+                    '<div class="pale-hub-card-full">' +
+                        '<div class="pale-card-text is-muted">当前战团暂无生效的活人后勤专长。招募盗墓贼、解剖师、铁匠、邪教徒、屠夫、裁缝、历史学家、矿工、石匠、行商、贵族、刽子手、捕奴人或马夫等背景即可激活对应联动效果。</div>' +
+                    "</div>"
                 );
-                if (lcActive.length === 0) {
-                    html.push(
-                        '<div class="pale-hub-card-full">' +
-                            '<div class="pale-card-text is-muted">当前战团暂无生效的活人后勤专长。招募盗墓贼、解剖师、铁匠、邪教徒、屠夫、裁缝、历史学家、矿工、石匠、行商、贵族、刽子手、捕奴人或马夫等背景即可激活对应联动效果。</div>' +
+            } else {
+                var lcActiveCards = [];
+                for (var lai = 0; lai < lcActive.length; ++lai) {
+                    var ac = lcActive[lai];
+                    var hList = jQuery.isArray(ac.holders) ? ac.holders : [];
+                    var hText = hList.length > 0 ? hList.join("、") : "队内生效";
+                    lcActiveCards.push(
+                        '<div class="pale-hub-card-2 is-owned-main' + (lai % 2 === 1 ? " is-even" : "") + '">' +
+                            '<div class="pale-card-title is-sm">' + esc(ac.name) + "</div>" +
+                            '<div class="pale-card-pills is-corner">' +
+                                pill("生效 " + (ac.count || 1) + " / " + (ac.cap || 1), "is-green") +
+                                (ac.inheritedCount > 0 ? pill("含生前旧艺", "is-violet") : "") +
+                            "</div>" +
+                            '<div class="pale-card-text is-cyan">成员：' + esc(hText) + "</div>" +
+                            '<div class="pale-card-text">' + escClean(ac.effect) + "</div>" +
                         "</div>"
                     );
-                } else {
-                    var lcActiveCards = [];
-                    for (var lai = 0; lai < lcActive.length; ++lai) {
-                        var ac = lcActive[lai];
-                        var hList = jQuery.isArray(ac.holders) ? ac.holders : [];
-                        var hText = hList.length > 0 ? hList.join("、") : "队内生效";
-                        lcActiveCards.push(
-                            '<div class="pale-hub-card-2 is-owned-main' + (lai % 2 === 1 ? " is-even" : "") + '">' +
-                                '<div class="pale-card-title is-sm">' + esc(ac.name) + "</div>" +
-                                '<div class="pale-card-pills">' +
-                                    pill("生效 " + (ac.count || 1) + " / " + (ac.cap || 1), "is-green") +
-                                    (ac.inheritedCount > 0 ? pill("含生前旧艺", "is-violet") : "") +
-                                "</div>" +
-                                '<div class="pale-card-text is-cyan">成员：' + esc(hText) + "</div>" +
-                                '<div class="pale-card-text" style="margin-top:0.2rem;">' + escClean(ac.effect) + "</div>" +
-                            "</div>"
-                        );
-                    }
-                    html.push('<div class="pale-hub-grid-2">' + lcActiveCards.join("") + "</div>");
                 }
+                html.push('<div class="pale-hub-grid-2">' + lcActiveCards.join("") + "</div>");
+            }
 
-                if (lcInactive.length > 0) {
-                    var lcMissCards = [];
-                    for (var lmi = 0; lmi < lcInactive.length; ++lmi) {
-                        var mc = lcInactive[lmi];
-                        lcMissCards.push(
-                            '<div class="pale-hub-card-2 is-missing' + (lmi % 2 === 1 ? " is-even" : "") + '">' +
-                                '<div class="pale-card-title is-sm">' + esc(mc.name) + "</div>" +
-                                '<div class="pale-card-pills">' + pill("未激活 · 上限 " + (mc.cap || 1), "") + "</div>" +
-                                '<div class="pale-card-text is-muted">' + escClean(mc.effect) + "</div>" +
-                            "</div>"
-                        );
-                    }
-                    html.push('<div class="pale-hub-sec">未激活专长图鉴（' + lcInactive.length + ' 项）</div>');
-                    html.push('<div class="pale-hub-grid-2">' + lcMissCards.join("") + "</div>");
+            if (lcInactive.length > 0) {
+                var lcMissCards = [];
+                for (var lmi = 0; lmi < lcInactive.length; ++lmi) {
+                    var mc = lcInactive[lmi];
+                    lcMissCards.push(
+                        '<div class="pale-hub-card-2 is-missing' + (lmi % 2 === 1 ? " is-even" : "") + '">' +
+                            '<div class="pale-card-title is-sm">' + esc(mc.name) + "</div>" +
+                            '<div class="pale-card-pills is-corner">' + pill("未激活 · 上限 " + (mc.cap || 1), "") + "</div>" +
+                            '<div class="pale-card-text is-muted">' + escClean(mc.effect) + "</div>" +
+                        "</div>"
+                    );
                 }
+                html.push('<div class="pale-hub-sec">还没激活（' + lcInactive.length + '）</div>');
+                html.push('<div class="pale-hub-grid-2">' + lcMissCards.join("") + "</div>");
             }
         } else if (sub === "rites") {
             var rSum = jQuery.isArray(rites.summary) ? rites.summary : [];

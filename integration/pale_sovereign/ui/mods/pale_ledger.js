@@ -301,20 +301,34 @@
             drawCard();
         }
 
+        function statRows(u, to) {
+            for (var k = 0, html = ""; k < u.stats.length; ++k) html += "<div>" + r.labels[k] + "<b>" + u.stats[k] + "</b>" + (to ? change(u.stats[k], to.stats[k]) : "") + "</div>";
+            return html;
+        }
+        // 悬停升阶去向时只换数值，不重画整张卡，悬停提示才不会丢
+        function peek(key) {
+            var u = unit();
+            for (var k = 0; k < u.choices.length; ++k) if (u.choices[k].key === key) {
+                choice = key;
+                card.find(".pl-way").each(function () { $(this).toggleClass("is-on", $(this).attr("data-c") === key); });
+                card.find(".pl-stats").html(statRows(u, u.choices[k]));
+                card.find(".pl-to").text("箭头后：升阶为「" + u.choices[k].name + "」后的区间");
+            }
+        }
+
         function drawCard() {
             var u = unit(), html, k, to = null;
             if (!u) { card.html('<div class="pl-none">左边选一名亡灵。</div>'); return; }
             for (k = 0; k < u.choices.length; ++k) if (u.choices[k].key === choice) to = u.choices[k];
             html = '<div class="pl-big">' + face(u, "pl-bface") + "<b>" + esc(u.name) + "</b><p>" + kind(u) + " · " + u.level + " 级<br/>坐骑：" + esc(u.mount ? u.mount.name : "步战") +
                 '<br/>负面特质：<i class="' + (u.bad.length ? "is-bad" : "") + '">' + esc(u.bad.join("、") || "无") + "</i><br/>正面特质：" + esc(u.good.join("、") || "无") + "</p></div>" +
-                '<div class="pl-h">基础属性<small>' + (to ? "箭头后：升阶为「" + esc(to.name) + "」后的区间" : "不含装备加成") + '</small></div><div class="pl-stats">';
-            for (k = 0; k < u.stats.length; ++k) html += "<div>" + r.labels[k] + "<b>" + u.stats[k] + "</b>" + (to ? change(u.stats[k], to.stats[k]) : "") + "</div>";
-            html += "</div>";
+                '<div class="pl-h">基础属性<small class="pl-to">' + (to ? "箭头后：升阶为「" + esc(to.name) + "」后的区间" : "不含装备加成") + '</small></div><div class="pl-stats">';
+            html += statRows(u, to) + "</div>";
             if (u.choices.length) {
                 html += '<div class="pl-h">' + RANK[u.tier + 1] + "去向<small>" + (u.status === "ready" ? "材料齐全，选一条路" : u.lacks.length ? "还缺" + esc(u.lacks.join("、")) : "") + "</small></div>";
                 for (k = 0; k < u.choices.length; ++k) {
                     var c = u.choices[k];
-                    html += '<div class="pl-way' + (c.key === choice ? " is-on" : "") + (u.choices.length > 3 ? " is-dense" : "") + '" data-c="' + c.key + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" +
+                    html += '<div class="pl-way' + (c.key === choice ? " is-on" : "") + (u.choices.length > 3 ? " is-dense" : "") + '" data-c="' + c.key + '" data-tip="' + esc(c.skills.length ? c.skills[0].desc : c.desc) + '">' + pic(c.icon) + "<b>" + esc(c.name) + "</b><span>" +
                         esc(c.skills.length ? "【" + c.skills[0].name + "】" + c.skills[0].desc : c.desc) + "</span></div>";
                 }
             } else html += '<div class="pl-none">' + esc(u.note || "没有可走的升阶路线。") + "</div>";
@@ -327,7 +341,7 @@
             html += '<div class="pl-acts">';
             for (k = 0; k < acts.length; ++k) html += '<div class="pl-act is-' + acts.length + (acts[k][4] ? " is-main" : "") + (acts[k][1] ? "" : " is-off") + '" data-a="' + k + '"' + (acts[k][1] ? "" : ' data-tip="' + esc(acts[k][2]) + '"') + ">" + acts[k][0] + "</div>";
             card.html(html + "</div>");
-            card.find(".pl-way").on("mouseenter", function () { var key = $(this).attr("data-c"); if (key !== choice) { choice = key; drawCard(); } })
+            card.find(".pl-way").on("mouseenter", function () { var key = $(this).attr("data-c"); if (key !== choice) peek(key); })
                 .on("click", function () { if (u.status !== "level") self.goPaleLedger("tier_confirm", u.id, $(this).attr("data-c")); });
             card.find(".pl-act").on("click", function () { var a = acts[+$(this).attr("data-a")]; if (a[1]) a[3](); });
         }
@@ -405,18 +419,16 @@
             (b.ranged ? "<br/><br/>武器不合用时配发新武器与弹药，换下的装备送入仓库。" : "") + '</p></div><div class="pl-br is-' + ways.length + '">';
         for (i = 0; i < ways.length; ++i) {
             var w = ways[i];
-            var cavMeta = "";
-            if (w.cavalry) {
-                var gName = w.giftMount ? (" · 赠【" + w.giftMount.name + "】") : "";
-                cavMeta = '<div class="pl-cav-badge">必得骑术' + esc(gName) + '</div>' +
-                    '<div class="pl-bcost' + (w.affordable ? "" : " is-short") + '">消耗：' + esc(w.costText) + "</div>";
-            }
+            // 骑兵分支的赠礼与各分支的花费都钉在按钮上方，技能说明从同一行开始，几张卡能横着比
+            var gName = w.cavalry && w.giftMount ? " · 赠【" + w.giftMount.name + "】" : "";
+            var foot = '<div class="pl-cfoot">' + (w.cavalry ? '<div class="pl-cav-badge">必得骑术' + esc(gName) + "</div>" : "") +
+                (w.costText ? '<div class="pl-bcost' + (w.affordable === false ? " is-short" : "") + '">' + esc(w.costText) + "</div>" : "") + "</div>";
             html += '<div class="pl-box pl-col" data-wi="' + i + '"><div class="pl-chead">' + pic(w.icon) + "<b>" + esc(w.name) + "</b><s>" + RANK[w.tier] + "</s><p>" + esc(w.desc) + '</p></div><div class="pl-cstats">';
             for (k = 0; k < u.stats.length; ++k) html += "<div><span>" + b.labels[k] + "</span><b>" + u.stats[k] + "</b>" + change(u.stats[k], w.stats[k]) + "</div>";
             html += "</div>";
-            html += '<div class="pl-skills">' + cavMeta;
+            html += '<div class="pl-skills' + (w.cavalry ? " is-cav" : "") + '">';
             for (k = 0; k < w.skills.length; ++k) html += '<div class="pl-skill"><b>' + esc(w.skills[k].name) + "</b>" + esc(w.skills[k].desc) + "</div>";
-            html += "</div>";
+            html += "</div>" + foot;
             var button = findButton(ui, b.chosen ? /^确认升阶为/ : new RegExp("^选择" + w.name + "$"));
             var canClick = !!button && (!b.chosen || w.affordable !== false);
             html += '<div class="pl-act is-main' + (canClick ? "" : " is-off") + '" data-b="' + (canClick ? button.id : "") + '">' + (b.chosen ? (canClick ? "确认升阶为" + esc(w.name) : "材料不足") : (button ? (w.affordable === false ? "查看（材料不足）" : "选这条路") : esc(u.note || "现在不能升阶"))) + "</div></div>";
