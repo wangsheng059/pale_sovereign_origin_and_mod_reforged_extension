@@ -1884,6 +1884,24 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.m.PaleMountProto <- null;
 });
 
+// 重铸恶徒扩展的三种游牧单位和两种野蛮人漏设了头部外观：看上去没有头，打死时取不到头部贴图而报错，
+// 生命打空了也死不掉。补上外观；野蛮人的纹身贴图跟体型走，体型重抽后一并换成对应的。
+foreach (key in ["rr_nomad_dervish", "rr_nomad_desert_hawk", "rr_nomad_sand_stalker", "rr_barbarian_axe_hurler", "rr_barbarian_ironbreaker"])
+    mod.hook("scripts/entity/tactical/enemies/" + key, function(q)
+    {
+        q.onInit = @(__original) function()
+        {
+            __original();
+            if (this.getSprite("head").HasBrush)
+                return;
+            local body = this.getSprite("body"), before = body.HasBrush ? body.getBrush().Name : "", tattoo = this.getSprite("tattoo_body");
+            local at = before != "" && tattoo.HasBrush ? tattoo.getBrush().Name.find(before) : null, prefix = at != null ? tattoo.getBrush().Name.slice(0, at) : null;
+            this.setAppearance();
+            if (prefix != null && ::doesBrushExist(prefix + body.getBrush().Name))
+                tattoo.setBrush(prefix + body.getBrush().Name);
+        };
+    });
+
 mod.hook("scripts/entity/tactical/humans/boss/pale_crusader_boss_grandmaster", function(q)
 {
     q.create = @(__original) function()
