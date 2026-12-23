@@ -21,6 +21,7 @@ AI.Tactics <- {
     StageAgain = 0.35,       // 同一回合第二次换位的门槛
     JoinFactor = 0.70,       // 本方步兵已接敌，本回合只够走到位、下回合再砍的价值
     FatigueDamage = 2.0,     // 体力吃紧时，每点疲劳折合少打的伤害
+    ReloadWorth = 20.0,      // 重弩、火枪先装填再退，最多容忍多挨这么多伤害
     DamageValue = 0.014,     // 每点预期伤害折合的价值，与冲锋评分同一口径
     WaitContact = 0.35,      // 原地等待时被贴身的概率上限
     Pursue = 0.90,           // 自由步兵朝骑手逼近的概率
@@ -532,6 +533,12 @@ AI.findArcherRetreat <- function( _behavior, _actor, _role, _masterCtx, _baselin
     if (plan == null || plan.Here - plan.Leave < 4.0 || plan.Shot != null && plan.Shot.Value >= -plan.Leave)
         return null;
     local foes = this.profileFoes(_behavior, _actor, _role), ap = _actor.getActionPoints(), range = _actor.getMainhandItem().getRangeMax(), best = null;
+    // 重弩和火枪移动后就不能装填：装填完剩下的行动点也退得开时，先装填再退
+    local reload = !_role.IsHeavyReloadRanged || _role.State.Turn.Moved ? null : this.getReadySkill(_actor, "actives.reload_bolt");
+    if (reload == null && _role.IsHeavyReloadRanged && !_role.State.Turn.Moved)
+        reload = this.getReadySkill(_actor, "actives.reload_handgonne");
+    if (reload != null && this.getExitHarm(_behavior, _actor, foes, _actor.getTile(), ap - reload.getActionPointCost(), _actor.getFatigueMax() - _actor.getFatigue() - reload.getFatigueCost()) - plan.Leave < this.Tactics.ReloadWorth)
+        return null;
     foreach (entry in plan.Tiles)
     {
         local key = "move_only:archer_retreat:" + entry.Tile.ID, gain = plan.Here - this.getArcherHarm(_actor, foes, entry.Tile);

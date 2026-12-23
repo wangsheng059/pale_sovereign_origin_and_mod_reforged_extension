@@ -11,6 +11,12 @@ mod.hook("scripts/states/world_state", function(q)
     q.saveCampaign = @(__original) function(...) {};
 });
 
+// Reforged's draugr huskarl gains Rebuke while spawning; popping its icon on a lit tile now and then raises an engine exception.
+mod.hook("scripts/skills/perks/perk_rf_rebuke", function(q)
+{
+    q.create = @(__original) function() { __original(); this.m.Overlay = ""; };
+});
+
 mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()
 {
     ::include("cavalry_tests/common");
@@ -406,6 +412,135 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
     // #10: AI target selection, charge vs abort (spearwall/brace/bogged), move-then-charge, light AP refund,
     //      walker Slay Mount vs mounted NEVER Slay Mount, failed-key anti-loop, charge lock compliance.
+    // Every registered enemy rider (E.MountedToBase, so future units are covered too) must own the behavior and act:
+    // charge, stage or wait when a foe is in reach, shoot with a bow, strike, bite or wheel when he stands next to one.
+    local function checkEnemyRoster( _arena, c )
+    {
+        local AI = M.AI, E = M.Enemies, X = _arena.X, Y = _arena.Y, footman = "scripts/entity/tactical/humans/noble_footman", scripts = [], idle = [], count = 0, lanes = 0, charges = 0;
+        foreach (script, foot in E.MountedToBase)
+            scripts.push(script);
+        scripts.sort();
+        scripts.push(E.GrandmasterScript);   // fixed unicorn rider, has no mounted subclass
+        local spawnRider = function( _script )
+        {
+            local deferring = E.DeferringSpawn;
+            E.DeferringSpawn = true;
+            local unit = T.spawnUnit(_script, ::Const.Faction.Enemy, X + 1, Y + 3, true);
+            E.DeferringSpawn = deferring;
+            local meta = E.getMountedMeta(_script);
+            if (meta != null && M.Families[M.Mounts[meta.Mount].Family].LimitWeight && M.getWeight(unit) > M.WeightLimit)
+                T.setExactArmorWeight(unit, 28);
+            c.ok(E.activateActor(unit).OK, "rider activates: " + _script);
+            unit.setActionPoints(unit.getActionPointsMax());
+            unit.setFatigue(0);
+            unit.getSkills().update();
+            AI.ensureAgentBehavior(unit.getAIAgent(), true);
+            try { unit.getAIAgent().onTurnStarted(); } catch (e) {}
+            return unit;
+        };
+        local foe = T.spawnUnit(footman, ::Const.Faction.Player, X + 5, Y + 3);
+        T.equipLoadout(foe, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/mail_hauberk", null);
+        foreach (script in scripts)
+        {
+            local rider = spawnRider(script), agent = rider.getAIAgent(), id = ::Const.AI.Behavior.ID.PaleMountedCharge, beh = agent.getBehavior(id), isActing = false;
+            c.ok(beh != null && agent.m.Properties.BehaviorMult[id] > 0.0, "cavalry AI attached: " + script);
+            ++count;
+            foreach (index, spots in [[[5, 3], [4, 3], [5, 4], [5, 2], [4, 5], [4, 1]], [[2, 3]]])
+            {
+                foreach (spot in spots)
+                {
+                    T.placeAt(foe, X + spot[0], Y + spot[1]);
+                    if (M.planCharge(rider, foe.getTile()).len() > 0)
+                        break;
+                }
+                T.ensureVisible(rider, foe.getTile());
+                local option = AI.evaluateActor(beh, rider, {});
+                isActing = isActing || option != null || AI.LastDecisions[rider.getID()].BaselineScore > 0.0;   // a usable attack is carried out by the vanilla behaviors
+                if (index == 0 && M.planCharge(rider, foe.getTile()).len() > 0)
+                    ++lanes;
+                if (index == 0 && option != null && (option.Mode == "charge" || option.Mode == "move_charge"))
+                    ++charges;
+            }
+            if (!isActing)
+                idle.push(script.slice(script.find("pale_mounted_") + 13) + " with " + (rider.getMainhandItem() == null ? "nothing" : rider.getMainhandItem().getID()) + ", rejected " + AI.LastDecisions[rider.getID()].RejectedReasons.len());
+            T.placeAt(foe, X + 8, Y + 5);
+            T.despawnUnit(rider);
+        }
+        c.ok(count >= 94, "whole enemy roster checked (" + count + ")");
+        c.ok(charges >= lanes * 0.8 && lanes >= 60, "riders with a charge lane use it (" + charges + "/" + lanes + ")");
+        c.eq(idle.len(), 0, "every rider finds something to do" + (idle.len() > 0 ? ", idle: " + idle.reduce(@(_a, _b) _a + "; " + _b) : ""));
+
+        // Light skeleton riders skirmish; only heavy ones stay with the phalanx.
+        local chief = spawnRider(E.mountedScriptOf("rr_skeleton_chief", "bone_warhorse")), heavy = null;
+        c.ok(M.isLight(chief) && !AI.getRoleProfile(chief).IsAncientEmpire, "light skeleton chief is not tied to the phalanx");
+        T.despawnUnit(chief);
+        heavy = spawnRider(E.mountedScriptOf("rf_skeleton_legatus", "hellfire_destrier"));
+        c.ok(!M.isLight(heavy) && AI.getRoleProfile(heavy).IsAncientEmpire, "heavy legatus stays with the phalanx");
+        T.despawnUnit(heavy);
+
+        // The executioner's sword: Decapitate competes with the plain swing and wins against a badly wounded man.
+        local headsman = spawnRider(E.mountedScriptOf("rr_skeleton_executioner", "bone_warhorse"));
+        T.equipLoadout(headsman, "scripts/items/weapons/exesword", null, null, null);
+        local beh = headsman.getAIAgent().getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+        T.placeAt(foe, X + 2, Y + 3);
+        T.ensureVisible(headsman, foe.getTile());
+        foe.getBaseProperties().Hitpoints = 300;
+        foe.getSkills().update();
+        foe.setHitpoints(90);
+        headsman.setActionPoints(6);
+        local swing = headsman.getSkills().getSkillByID("actives.execute"), chop = headsman.getSkills().getSkillByID("actives.exesword_decapitate");
+        c.ok(swing != null && chop != null, "executioner's sword has both skills");
+        if (swing != null && chop != null)
+        {
+            local plain = AI.getSkillHurt(swing, foe), severe = AI.getSkillHurt(chop, foe), option = AI.evaluateActor(beh, headsman, {});
+            local better = plain.Damage * plain.Hit > severe.Damage * severe.Hit ? swing : chop;
+            c.ok(severe.Damage > plain.Damage, "Decapitate hurts a wounded man more (" + severe.Damage + " vs " + plain.Damage + ")");
+            c.ok(option != null && option.Mode == "strike" && option.SkillID == better.getID(), "wounded man -> " + better.getID() + ", got " + (option == null ? "null" : option.SkillID));
+        }
+        T.despawnUnit(headsman);
+
+        // Heavy crossbow: reload first (moving locks the reload), back off once that is done.
+        local archer = spawnRider(E.mountedScriptOf("master_archer", "warhorse"));
+        T.equipLoadout(archer, "scripts/items/weapons/heavy_crossbow", null, "scripts/items/armor/linen_tunic", null);
+        local quiver = archer.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+        if (quiver != null)
+            archer.getItems().unequip(quiver);
+        archer.getItems().equip(::new("scripts/items/ammo/quiver_of_bolts"));
+        beh = archer.getAIAgent().getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+        T.placeAt(foe, X + 4, Y + 3);
+        T.ensureVisible(archer, foe.getTile());
+        archer.getAIAgent().onTurnStarted();
+        AI.evaluateActor(beh, archer, {});
+        local state = M.getState(archer), role = AI.getRoleProfile(archer), reload = null;
+        c.ok(role.IsHeavyReloadRanged, "heavy crossbow rider recognised");
+        archer.getMainhandItem().setLoaded(false);
+        reload = ::new("scripts/skills/actives/reload_bolt");   // the shot itself adds this skill
+        reload.setItem(archer.getMainhandItem());
+        archer.getSkills().add(reload);
+        archer.getSkills().update();
+        state.Turn.ShotUsed = true;
+        local retreat = function( _ap )
+        {
+            archer.setActionPoints(_ap);
+            AI.openCache(beh, archer, [foe]);
+            AI.Cache.Allies = [];   // parked units at the map corner would pull him away
+            local ret = AI.findArcherRetreat(beh, archer, role, AI.getMasterContext(archer, role, [foe]), AI.estimateNormalBaseline(beh, archer, role, [foe]), [foe], {}, { CandidatesCount = 0, RejectedReasons = [] });
+            AI.closeCache();
+            return ret;
+        };
+        archer.setActionPoints(6);
+        c.ok(AI.getReadySkill(archer, "actives.reload_bolt") != null, "6 AP left: reload is ready");
+        c.ok(retreat(6) == null, "unloaded heavy crossbow -> reload before backing off");
+        c.ok(retreat(3) != null, "not enough AP to reload -> back off now");
+        // Undead mounts burn at 150%: vanilla movement may not end on a burning tile; fireproof mounts do not care.
+        foreach (id, isShy in { bone_warhorse = true, rotten_boar = true, undead_direwolf = true, spider = true, hellfire_destrier = false, hellhound = false, warhorse = false })
+            c.eq(AI.isFireShy({ Family = M.Families[M.Mounts[id].Family], Mount = M.Mounts[id] }), isShy, "fire avoidance of " + id);
+        T.despawnUnit(archer);
+
+        T.despawnUnit(foe);
+        c.note("roster=" + count + " charges=" + charges + "/" + lanes);
+    };
+
     local function test_10_ai_charge_scoring_and_safety( _arena, _next )
     {
         T.caseRun(10, "test_10_ai_charge_scoring_and_safety", function(c)
@@ -565,6 +700,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 mentor.getFlags().set("PaleChief", true);
                 try { mentor.setStartValuesEx(["pale_necromancer_background"], false); } catch (eBg) {}
             }
+            local mentorHome = spawnedMentor ? null : mentor.getTile();
             T.placeAt(mentor, _arena.X + 2, _arena.Y + 3);
             local lich = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.PlayerAnimals, _arena.X + 3, _arena.Y + 3);
             lich.getFlags().set("PaleLich", true);
@@ -632,6 +768,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             if (spawnedMentor)
                 T.despawnUnit(mentor);
+            else
+                ::Tactical.getNavigator().teleport(mentor, mentorHome, null, null, false, 0.0);   // not in the way of the roster check below
             T.despawnUnit(lich);
             T.despawnUnit(threat);
             T.despawnUnit(farFoe);
@@ -640,6 +778,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(dummyA);
             T.despawnUnit(dummyB);
             T.despawnUnit(tmpRider);
+
+            checkEnemyRoster(_arena, c);
         });
         _next();
     };

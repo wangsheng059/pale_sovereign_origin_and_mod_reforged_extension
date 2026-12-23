@@ -21,7 +21,7 @@ AI.Strike <- {
     MaxGain = 1.5            // 相对原先选定那一击，评分最多抬高到几倍，免得盖过冲锋和回马的比较
 };
 foreach (id in ["stab", "slash", "chop", "cleave", "bash", "hammer", "thrust", "impale", "strike", "overhead_strike", "smite", "prong", "flail", "pound", "crush_armor", "demolish_armor",
-    "knock_out", "strike_down", "cudgel", "decapitate", "split_man", "split_axe", "gash", "deathblow", "cascade", "hail", "rupture", "batter", "crumble", "rf_deep_impact", "rf_heavy_cleave"])
+    "knock_out", "strike_down", "cudgel", "decapitate", "execute", "exesword_decapitate", "split_man", "split_axe", "gash", "deathblow", "cascade", "hail", "rupture", "batter", "crumble", "rf_deep_impact", "rf_heavy_cleave"])
     AI.Strike.SkillIDs["actives." + id] <- true;
 
 // 对方一回合能还手多少伤害

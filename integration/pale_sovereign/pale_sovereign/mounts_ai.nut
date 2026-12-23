@@ -142,6 +142,12 @@ AI.getTileFireHazard <- function( _tile )
     return false;
 };
 
+// 蛛魔每吃一次火多掉耐久，亡灵坐骑吃 150% 火伤：原版走位也不许停在火里
+AI.isFireShy <- function( _state )
+{
+    return _state.Family.ID == "spider" || _state.Mount.FireLossMult > 1.0;
+};
+
 AI.hasNegativeTile <- function( _behavior, _tile, _actor )
 {
     if (_tile == null)
@@ -381,7 +387,7 @@ AI.getRoleProfile <- function( _actor )
         IsFormationUndead = isFormation,
         IsCrusader = isCrusader,
         IsNobleHeavy = isNobleHeavy,
-        IsAncientEmpire = isAncient && !this.isPlayerAlliedFaction(_actor),
+        IsAncientEmpire = isAncient && !isLight && !this.isPlayerAlliedFaction(_actor),   // 只有重骑跟着方阵走；轻装骷髅骑手照常游击
         IsOrcBoar = isMounted && famID == "boar",
         IsGoblinSpider = isMounted && famID == "spider",
         IsRiderArcher = isMounted && isRanged,
@@ -3118,8 +3124,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
         {
             local dest = null;
             try { dest = this.m.TargetTile; } catch (e2) { dest = null; }
-            // Spider mounts avoid stepping onto fire tiles (+5 extra fire durability loss).
-            if (dest != null && state.Family.ID == "spider" && AI.getTileFireHazard(dest))
+            if (dest != null && AI.isFireShy(state) && AI.getTileFireHazard(dest))
             {
                 try { this.m.TargetTile = null; } catch (e3) {}
                 this.m.Score = 0;
@@ -3158,7 +3163,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_ranged", function(q)
         {
             local dest = null;
             try { dest = this.m.TargetTile; } catch (e4) { dest = null; }
-            if (dest != null && state.Family.ID == "spider" && AI.getTileFireHazard(dest))
+            if (dest != null && AI.isFireShy(state) && AI.getTileFireHazard(dest))
             {
                 try { this.m.TargetTile = null; } catch (e5) {}
                 this.m.Score = 0;
