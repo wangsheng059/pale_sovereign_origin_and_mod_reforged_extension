@@ -98,7 +98,8 @@ def make_game(desired, recycle):
                 wanted[file.relative_to(game_root)] = file
     for name, (source, _) in desired.items():
         wanted[Path("data", name)] = source
-    for file in [f for f in GAME.rglob("*") if f.is_file()]:
+    # The launcher keeps a copy of itself next to these folders; that one may stay.
+    for file in [f for name in GAME_DIRS for f in (GAME / name).rglob("*") if f.is_file()]:
         source = wanted.get(file.relative_to(GAME))
         if source is None and file.stat().st_nlink == 1:
             recycle(file)                     # something left behind by a run, such as a test package
