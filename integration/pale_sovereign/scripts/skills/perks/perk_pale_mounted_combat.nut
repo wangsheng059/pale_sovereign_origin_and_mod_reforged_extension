@@ -16,4 +16,24 @@ this.perk_pale_mounted_combat <- ::inherit("scripts/skills/skill", {
         this.m.IsStacking = false;
         this.m.IsHidden = false;
     }
+
+    function syncCombatFlag( _has )
+    {
+        local c = this.getContainer();
+        if (c == null || ::MSU.isNull(c))
+            return;
+        local st = ::PaleSovereign.Mounts.getState(c.getActor());
+        if (st != null)
+            st.HasCombat = _has;
+    }
+
+    function onAdded()
+    {
+        this.syncCombatFlag(true);
+    }
+
+    function onRemoved()
+    {
+        this.syncCombatFlag(false);
+    }
 });

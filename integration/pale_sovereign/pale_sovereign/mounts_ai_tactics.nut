@@ -638,8 +638,9 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     local scoreBase = ::Const.AI.Behavior.Score.Attack, chargeScore = _bestCharge != null ? _bestCharge.Score : 0.0;
 
     // 1. 等待：还有自由敌人没动，让他们先把行动点花在走路上，步兵也先贴上去
-    local fatigueLeft = _actor.getFatigueMax() - _actor.getFatigue();
-    local readyNow = M.chargeCooldownLeft(state) == 0 && fatigueLeft >= outlook.Cost.Fatigue && _actor.getActionPoints() >= outlook.Cost.AP;
+    local riderFatLeft = _actor.getFatigueMax() - _actor.getFatigue();
+    local mountFatLeft = M.getMountFatigueAvailable(_actor);
+    local readyNow = M.chargeCooldownLeft(state, _actor) == 0 && riderFatLeft >= outlook.Cost.RiderFatigue && mountFatLeft >= outlook.Cost.MountFatigue && _actor.getActionPoints() >= outlook.Cost.AP;
     local canWait = readyNow && !state.Turn.Wheeled && !_actor.isWaitActionSpent() && ::Tactical.TurnSequenceBar.canEntityWait(_actor);
     if (canWait && !this.isEntityValid(this.findMentorInDanger(_masterCtx)))
     {

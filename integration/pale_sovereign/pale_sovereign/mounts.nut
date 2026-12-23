@@ -775,6 +775,7 @@ M.newState <- function( _record, _options = null )
         MountFat = 0,           // 坐骑当前已累积疲劳（纯战内独立池，不入档）
         MountFatMax = 55,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/甲重动态计算）
         MountFatRec = 15,       // 坐骑每回合自然恢复
+        HasCombat = false,      // 缓存「骑战」特技标记（冲锋冷却 −1 回合）
         Turn = this.newTurnState()
     };
     if (_options != null)
@@ -867,6 +868,7 @@ M.refreshMountFatigue <- function( _actor )
     if (state == null || state.Record == null || !this.isKnown(state.Record))
         return;
     local isSpectral = state.Rider == "spectral";
+    state.HasCombat = this.hasPerk(_actor, "Combat");
     state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getWeight(_actor), isSpectral);
     state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral);
     if (state.MountFat < 0)
@@ -1191,11 +1193,21 @@ M.chargeRange <- function( _state )
     return ::Math.max(0, range);
 };
 
-M.chargeCooldownLeft <- function( _state )
+M.chargeCooldownOf <- function( _state, _actor = null )
 {
-    if (_state.ChargeRound == null)
+    local hasCombat = false;
+    if (_actor != null && !::MSU.isNull(_actor))
+        hasCombat = this.hasPerk(_actor, "Combat");
+    else if (_state != null && "HasCombat" in _state)
+        hasCombat = _state.HasCombat;
+    return hasCombat ? ::Math.max(1, this.ChargeCooldown - 1) : this.ChargeCooldown;
+};
+
+M.chargeCooldownLeft <- function( _state, _actor = null )
+{
+    if (_state == null || _state.ChargeRound == null)
         return 0;
-    return ::Math.max(0, this.ChargeCooldown - (::Time.getRound() - _state.ChargeRound));
+    return ::Math.max(0, this.chargeCooldownOf(_state, _actor) - (::Time.getRound() - _state.ChargeRound));
 };
 
 M.newBattle <- function()
@@ -1581,7 +1593,7 @@ M.getSlayTemplate <- function( _weapon )
 M.registerPerks <- function()
 {
     local defs = [
-        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价；没被包围时近战防御 +3，被 2 名及以上敌人贴身时，骑乘带来的近战防御惩罚减半。"],
+        ["Combat", "perk_pale_mounted_combat", "骑战", "ui/perks/pale_mounted_combat", "骑乘时主手近战技能免除 +1 行动点加价，骑兵冲锋冷却 −1 回合（每 2 回合可用一次）；没被包围时近战防御 +3，被 2 名及以上敌人贴身时，骑乘带来的近战防御惩罚减半。"],
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],

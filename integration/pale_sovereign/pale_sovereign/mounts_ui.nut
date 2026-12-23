@@ -929,7 +929,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     local can = function( _icon, _name, _tip ) { out.skills.push({ icon = "skills/" + _icon + ".png", name = _name, tip = _tip, on = true }); };
     if (cost != null)
     {
-        can("pale_mounted_charge", "骑兵冲锋", "最远 " + out.chargeRange + " 格，" + cost.AP + " 行动点、坐骑 " + cost.MountFatigue + " 疲劳 + 武器 1 技能 ×1.25 疲劳，每 3 回合一次");
+        can("pale_mounted_charge", "骑兵冲锋", "最远 " + out.chargeRange + " 格，" + cost.AP + " 行动点、坐骑 " + cost.MountFatigue + " 疲劳 + 武器 1 技能 ×1.25 疲劳，每 " + (_riderInfo.hasCombat ? 2 : 3) + " 回合一次");
         if (_riderInfo.isSpectral)
             can("pale_spectral_charge", "灵体贯阵", "能穿过 2 名敌人，耗坐骑 " + M.MountFatSpectralCharge + " 疲劳 + 武器 1 技能 ×1.25 疲劳，和骑兵冲锋共用冷却");
     }
@@ -3454,7 +3454,7 @@ U.buildEnemyThreatTooltip <- function( _actor )
     // Charge status, range, pass-zones, and current vs move-then-charge threat range
     if (fam.Charge != null)
     {
-        local cd = M.chargeCooldownLeft(state);
+        local cd = M.chargeCooldownLeft(state, actor);
         local maxRange = M.chargeRange(state);
         local passZones = fam.Charge.IgnoreZoneOfControl ? 99 : (fam.Charge.PassZones + state.Mount.PassZones + (M.hasPerk(actor, "Hooves") ? 1 : 0));
         local cdText = cd <= 0 ? ::MSU.Text.colorNegative("冲锋就绪") : ("冲锋冷却（还需 " + cd + " 回合）");

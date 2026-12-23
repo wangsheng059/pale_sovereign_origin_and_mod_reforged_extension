@@ -1893,7 +1893,7 @@ MC.getSpectralChargeBlock <- function( _actor )
         return "没有骑乘";
     if (state.Family.Charge == null)
         return state.Family.Name + "不能贯阵";
-    local cooldown = M.chargeCooldownLeft(state);
+    local cooldown = M.chargeCooldownLeft(state, _actor);
     if (cooldown > 0)
         return "还需 " + cooldown + " 回合";
     if (state.Turn.Charged)
@@ -1982,7 +1982,10 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         ret.push({ id = 12, type = "text", icon = "ui/icons/direct_damage.png", text = "主攻命中追加 " + ::MSU.Text.colorPositive("" + impact) + " 点无视护甲冲魂（铁蹄冲阵上限提至 45）" });
         local block = MC.getSpectralChargeBlock(actor);
         if (block == null)
-            ret.push({ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "冷却 2 回合" });
+        {
+            local cdTurns = ::Math.max(1, M.chargeCooldownOf(state, actor) - 1);
+            ret.push({ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "冷却 " + cdTurns + " 回合" + (M.hasPerk(actor, "Combat") ? "（骑战 −1）" : "") });
+        }
         else
             ret.push({ id = 13, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能贯阵：" + block) });
         return ret;

@@ -154,6 +154,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(M.chargeCooldownLeft(st), 1, "cooldown=1 after 2 rounds");
                     st.ChargeRound = curR - 3;
                     c.eq(M.chargeCooldownLeft(st), 0, "cooldown=0 after 3 rounds");
+                    // Mounted Combat reduces charge cooldown by 1 round (every 2 rounds).
+                    T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
+                    c.eq(M.chargeCooldownOf(st, rider), 2, "Mounted Combat reduces ChargeCooldown from 3 to 2");
+                    st.ChargeRound = curR;
+                    c.eq(M.chargeCooldownLeft(st), 2, "with Mounted Combat: cooldown=2 on charge round");
+                    st.ChargeRound = curR - 1;
+                    c.eq(M.chargeCooldownLeft(st), 1, "with Mounted Combat: cooldown=1 after 1 round");
+                    st.ChargeRound = curR - 2;
+                    c.eq(M.chargeCooldownLeft(st), 0, "with Mounted Combat: cooldown=0 after 2 rounds (ready every 2 turns)");
                 }
                 catch (e2)
                 {

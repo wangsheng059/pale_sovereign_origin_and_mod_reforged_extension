@@ -170,7 +170,10 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             line("ui/icons/special.png", "无视控制区与矛墙");
         local block = M.getChargeBlock(actor);
         if (block == null)
-            line("ui/icons/action_points.png", "冷却 2 回合");
+        {
+            local cdTurns = ::Math.max(1, M.chargeCooldownOf(state, actor) - 1);
+            line("ui/icons/action_points.png", "冷却 " + cdTurns + " 回合" + (M.hasPerk(actor, "Combat") ? "（骑战 −1）" : ""));
+        }
         else
             line("ui/tooltips/warning.png", ::MSU.Text.colorNegative("不能冲锋：" + block));
         return ret;
