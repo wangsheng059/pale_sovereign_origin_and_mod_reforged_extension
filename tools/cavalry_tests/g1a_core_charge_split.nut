@@ -221,7 +221,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1SwordPen = a1Sword != null && a1Sword.getStaminaModifier() < 0 ? -a1Sword.getStaminaModifier() : 0;
             c.eq(a1LoadW, 10 + a1SwordPen, "getLoadWeight includes armor (10) + mainhand sword (" + a1SwordPen + ")");
             c.eq(st1.MountFatMax, M.calcMountFatigueMax("dire_mount_wolf", "", a1LoadW, false), "T1 wolf MountFatMax uses total load weight (" + a1LoadW + ")");
-            c.eq(st1.MountFatRec, 11, "T1 wolf MountFatRec=11");
+            c.eq(st1.MountFatRec, 7, "T1 wolf MountFatRec=7 (11 x 60%)");
             c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
 
             // Mount fatigue movement isolation: exhausted rider (0 rider fat avail) can still step using mount fat!
@@ -335,7 +335,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1bLoadW = M.getLoadWeight(a1b);
             local a1bExpectedMax = M.calcMountFatigueMax("hellfire_destrier", "bone_barding", a1bLoadW, false);
             c.eq(st3.MountFatMax, a1bExpectedMax, "T3 undead hellfire_destrier MountFatMax=" + a1bExpectedMax + " (loadW=" + a1bLoadW + ")");
-            c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
+            c.eq(st3.MountFatRec, 8, "T3 undead hellfire_destrier MountFatRec=8 (14 x 60%)");
             // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 55, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
             c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 56, "T3 knight_warhorse + heavy armor => 56 (heavy cav powerhouse)");

@@ -58,6 +58,7 @@ local M = {
     MountFatRecTierGrowth = [0, 0, 1, 2, 3],                          // 坐骑疲劳每回合恢复阶位成长（1–4 阶）
     MountFatUndeadMaxBonus = 10,                                      // 亡灵坐骑（含缚灵）疲劳上限加成
     MountFatUndeadRecBonus = 2,                                       // 亡灵坐骑（含缚灵）每回合恢复加成
+    MountFatRecPct = 60,                                              // 每回合恢复的总系数（%）：（种类 + 阶位 + 亡灵）× 60%，四舍五入
     MountFatWeightCoeffLiving = 0.35,                                 // 活坐骑受骑手甲重折算系数
     MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
@@ -909,7 +910,7 @@ M.calcMountFatigueRec <- function( _mountID, _isSpectral = false )
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
     local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
     local isUndead = def.Undead || _isSpectral;
-    return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0);
+    return ((fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0)) * this.MountFatRecPct + 50) / 100;
 };
 
 M.refreshMountFatigue <- function( _actor )
