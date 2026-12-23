@@ -12,8 +12,10 @@ AI.Strike <- {
     HookID = "actives.rf_hook_shield",
     SplitID = "actives.split_shield",
     ShieldRounds = 2.0,      // 砸碎的盾按之后几回合的围攻计价
+    RiderThreat = 1.3,       // 还骑着马的敌人几乎每两回合多一次冲撞
+    ArcherFloor = 20.0,      // 射手的威胁至少算这么多
     HookLater = 1.0,         // 第一次钩盾，按之后还能白钩几回合计价
-    Progress = 1.5,          // 打掉对方一条命的几成，就算提前省下几成的还手，按 1.5 回合折算
+    Progress = 2.2,          // 打掉对方一条命的几成，就算提前省下几成的还手，按 2.2 回合折算
     ImpactID = "actives.rf_deep_impact",
     StunThreat = 1.25,       // 对方会挑最好打的人打，按打自己来估偏低
     StunOpening = 0.15,      // 被晕的人失去触及优势，后面每一刀多出来的命中
@@ -24,6 +26,47 @@ foreach (id in ["stab", "slash", "chop", "cleave", "bash", "hammer", "thrust", "
     "knock_out", "strike_down", "cudgel", "decapitate", "execute", "exesword_decapitate", "split_man", "split_axe", "gash", "deathblow", "cascade", "hail", "rupture", "batter", "crumble", "rf_deep_impact", "rf_heavy_cleave"])
     AI.Strike.SkillIDs["actives." + id] <- true;
 
+// 这一击打死对方的机会
+AI.getKillChance <- function( _actor, _skill, _foe )
+{
+    local blow = this.getBlow(_actor, _skill, _foe);
+    return blow.Hit * ::Math.maxf(0.0, ::Math.minf(1.0, (blow.Raw * 1.0 / ::Math.max(1, _foe.getHitpoints()) - 0.75) / 0.5));
+};
+
+// 射手对我方全队平均每回合射得出多少伤害。每三回合重估一次
+AI.getSquadShotThreat <- function( _foe, _actor )
+{
+    local book = M.Battle.ShotThreat, id = _foe.getID(), round = ::Time.getRound();
+    if (id in book && round - book[id].Round < 3)
+        return book[id].Value;
+    local sum = this.getShotThreat(_foe, _actor), count = 1;
+    foreach (ally in this.cacheFor(_actor).Allies)
+    {
+        sum += this.getShotThreat(_foe, ally.Actor);
+        if (++count >= 8)
+            break;
+    }
+    book[id] <- { Round = round, Value = sum / count };
+    return sum / count;
+};
+// 对一个目标，每回合平均射得出多少伤害
+AI.getShotThreat <- function( _foe, _actor )
+{
+    local best = 0.0, ap = _foe.getActionPointsMax();
+    foreach (skill in _foe.getSkills().m.Skills)
+    {
+        if (skill == null || skill.isGarbage() || !skill.isActive() || !skill.isAttack() || !skill.isTargeted() || !skill.isRanged() || skill.isHidden())
+            continue;
+        try
+        {
+            local expected = skill.getExpectedDamage(_actor), isSlow = skill.getID() == "actives.shoot_bolt" || skill.getID() == "actives.shoot_stake" || skill.getID() == "actives.fire_handgonne";
+            local hurt = (expected.HitpointDamage + expected.DirectDamage + expected.ArmorDamage * 0.35) * skill.getHitchance(_actor) * 0.01;
+            best = ::Math.maxf(best, hurt * (isSlow ? 1 : ::Math.max(1, ::Math.min(3, ap / ::Math.max(1, skill.getActionPointCost())))));
+        }
+        catch (e) {}
+    }
+    return best;
+};
 // 对方一回合能还手多少伤害
 AI.getTurnThreat <- function( _foe, _actor )
 {
@@ -36,6 +79,12 @@ AI.getTurnThreat <- function( _foe, _actor )
         cost = ::Math.max(1, swing.getActionPointCost());
     }
     local threat = hurt * ::Math.max(1, ::Math.min(2, _foe.getActionPointsMax() / cost));
+    // 还骑着马的，几乎每两回合还有一次冲撞
+    if (this.isChargeCapable(_foe))
+        threat *= this.Strike.RiderThreat;
+    // 射手按真射得出的伤害算：亡灵不怕箭，弩手对他们远不如一个长柄兵要命
+    if (_foe.isArmedWithRangedWeapon())
+        return ::Math.maxf(this.Strike.ArcherFloor, ::Math.maxf(threat * 0.5, this.getSquadShotThreat(_foe, _actor)));
     return this.isHighValueBackliner(_foe) ? ::Math.maxf(threat, 55.0) : threat;
 };
 
@@ -45,6 +94,12 @@ AI.getBlow <- function( _actor, _skill, _foe )
     return this.memo(_actor, "blow:" + _skill.getID() + ":" + _foe.getID(), @() AI.getSkillHurt(_skill, _foe));
 };
 
+// 打掉对方几成的命，就等于提前省下几成的还手。先集火威胁大、又啃得动的
+AI.getFocusWorth <- function( _actor, _foe, _dealt )
+{
+    local tough = ::Math.max(1, _foe.getHitpoints()) + 0.35 * (_foe.getArmor(::Const.BodyPart.Body) + _foe.getArmor(::Const.BodyPart.Head));
+    return ::Math.minf(1.0, _dealt / tough) * this.memo(_actor, "threat:" + _foe.getID(), @() AI.getTurnThreat(_foe, _actor));
+};
 // 这一招打这个目标值多少，单位是伤害
 AI.getStrikeWorth <- function( _actor, _skill, _foe )
 {
@@ -132,7 +187,7 @@ AI.findBestStrikeOption <- function( _behavior, _actor, _role, _baseline, _enemi
 {
     if (_role.IsRanged || _baseline.BestSkill == null || _baseline.Score <= 0.0 || _baseline.BestSkill.isRanged())
         return null;
-    local origin = _actor.getTile(), ap = _actor.getActionPoints(), room = _actor.getFatigueMax() - _actor.getFatigue(), swing = M.getChargeAttack(_actor), entries = [], filler = 0.0, usual = null, plain = null;
+    local origin = _actor.getTile(), ap = _actor.getActionPoints(), room = _actor.getFatigueMax() - _actor.getFatigue(), swing = M.getChargeAttack(_actor), entries = [], filler = 0.0, dealt = 0.0, usual = null, plain = null;
     foreach (skill in _actor.getSkills().m.Skills)
     {
         if (skill == null || skill.isGarbage() || !skill.isActive() || !skill.isAttack() || !skill.isTargeted() || skill.isRanged() || skill.isHidden() || !skill.isUsable() || !skill.isAffordable()
@@ -148,8 +203,12 @@ AI.findBestStrikeOption <- function( _behavior, _actor, _role, _baseline, _enemi
                 continue;
             local worth = this.getStrikeWorth(_actor, skill, foe);
             entries.push({ Skill = skill, Foe = foe, Worth = worth });
-            if (isSwing)
-                filler = ::Math.maxf(filler, worth);
+            if (isSwing && worth > filler)
+            {
+                local blow = this.getBlow(_actor, skill, foe);
+                filler = worth;
+                dealt = blow.Hit * blow.Damage;
+            }
             if (id == _baseline.BestSkill.getID() && foe.getID() == _baseline.BestTarget.getID())
                 usual = { Skill = skill, Worth = worth };
             if (plain == null || worth > plain.Worth)
@@ -202,7 +261,8 @@ AI.findBestStrikeOption <- function( _behavior, _actor, _role, _baseline, _enemi
     local gain = best.Value <= 0.0 ? 1.0 : bar <= 0.0 ? this.Strike.MaxGain : ::Math.maxf(1.0, ::Math.minf(this.Strike.MaxGain, best.Value / bar));
     return {
         Mode = "strike", Key = best.Key, Skill = best.Entry.Skill, SkillID = best.Entry.Skill.getID(), Target = best.Entry.Foe, TargetID = best.Entry.Foe.getID(), TargetTile = best.Tile,
-        StepTile = null, LandingTile = null, Plan = null, Score = _baseline.Score * gain, Priority = "normal", PaidAP = best.Entry.Skill.getActionPointCost()
+        StepTile = null, LandingTile = null, Plan = null, Score = _baseline.Score * gain, Priority = "normal", PaidAP = "Paid" in best.Entry ? best.Entry.Paid : best.Entry.Skill.getActionPointCost(),
+        Worth = best.Entry.Worth, Filler = filler, Fatigue = best.Entry.Skill.getFatigueCost(), Dealt = dealt, Kill = this.getKillChance(_actor, best.Entry.Skill, best.Entry.Foe)
     };
 };
 

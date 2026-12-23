@@ -893,7 +893,7 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
         WeaponHitProb = weaponHitProb,
         WeaponExpectedDmg = weaponExpDmg,
         TrampleExpected = trampleExp,
-        TotalExpectedDmg = ramRiderHP + weaponExpDmg + trampleExp,
+        TotalExpectedDmg = ramRiderHP + ::Math.minf(ramWear, expRam) * 0.35 + weaponExpDmg + trampleExp, // 冲撞掉的护甲与武器伤害同一折算
         LethalChance = lethal,
         PullDismount = pullDismount,
         PushInfo = pushInfo
@@ -914,7 +914,7 @@ AI.estimateNormalBaseline <- function( _behavior, _actor, _role, _enemies )
         if (sk == null || sk.isGarbage() || !sk.isActive() || !sk.isAttack() || !sk.isTargeted() || sk.isHidden())
             continue;
         local sid = sk.getID();
-        if (sid == M.ChargeID || sid == M.SlayID || sid == this.SkillIDs.Bite
+        if (sid == M.ChargeID || sid == M.SlayID || sid == this.SkillIDs.Bite || sid == this.SkillIDs.SerpentBite
             || sid == this.SkillIDs.Web || sid == this.SkillIDs.SpectralCharge)
             continue;
         if (!sk.isUsable() || !sk.isAffordable())
@@ -1026,8 +1026,9 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
 
     local adjEnemies = this.memo(_actor, "adjacent:" + landing.ID, @() M.countHostilesAround(_actor, landing));
     // Core offensive value: target value + expected 2-stage damage + pincer + lethal + utility effects.
-    local value = tv * 1.15 + outcome.TotalExpectedDmg * 0.014;
-    value += (outcome.RamKills ? 1.05 : 0.95) * outcome.LethalChance;
+    local value = tv * this.Tactics.ChargeTarget + outcome.TotalExpectedDmg * this.Tactics.DamageValue;
+    value += this.Tactics.ChargeFocus * this.getFocusWorth(_actor, target, outcome.TotalExpectedDmg) * this.Tactics.DamageValue;
+    value += (outcome.RamKills ? this.Tactics.ChargeKill + 0.10 : this.Tactics.ChargeKill) * outcome.LethalChance;
     if (outcome.RamDismounts)
         value += 0.55;
     value += 0.75 * outcome.PullDismount;
@@ -1104,13 +1105,12 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     // Price both rider fatigue (10 + weapon-1 cost) and mount fatigue (step + charge gallop cost).
     if (chCost2 != null)
         risk += this.getFatiguePrice(_actor, chCost2.RiderFatigue) + this.getMountFatiguePrice(_actor, chCost2.MountFatigue + _stepFat);
-    if (chCost2 != null && attackSkill != null && !outcome.RamKills)
+    if (chCost2 != null && attackSkill != null)
     {
         local apLeft = _actor.getActionPoints() - _stepAP - chCost2.AP, fatLeft = _actor.getFatigueMax() - _actor.getFatigue() - chCost2.RiderFatigue;
-        if (apLeft >= attackSkill.getActionPointCost() && fatLeft >= attackSkill.getFatigueCost())
-            value += 0.20 + outcome.WeaponExpectedDmg * 0.012;
+        value += this.getChargeFollowUp(_behavior, _actor, _role, _plan, outcome, apLeft, fatLeft, M.getMountFatigueAvailable(_actor) - _stepFat - chCost2.MountFatigue) * 0.012;
         // 圣教军：武器命中又添一层圣怒，落地可以接圣击
-        if (_role.IsCrusader)
+        if (_role.IsCrusader && !outcome.RamKills)
         {
             local holy = this.getSmiteFollowUp(_actor, apLeft, fatLeft);
             if (holy > 0)
@@ -1257,6 +1257,19 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
             famBonus += 0.20; // Capitalizing on ZoC-bypass flank!
         if (adjEnemies >= 3)
             famBonus -= 0.50; // Fragile 40-durability mount
+    }
+
+    else if (fid == "serpent")
+    {
+        // 转向不减威力、破甲 +15%、沼泽里不受阻：挑重甲、绕后找射手，落在泥地里
+        if (landing.Type == ::Const.Tactical.TerrainType.Swamp)
+            famBonus += 0.20;
+        if (target.getArmor(::Const.BodyPart.Body) >= 100)
+            famBonus += 0.20;
+        if (this.isHighValueBackliner(target))
+            famBonus += 0.40;
+        if (adjEnemies >= 3)
+            famBonus -= 0.30;
     }
 
     // ---------------- Lich King & Mentor Escort Priority (Section 10.3) ----------------
@@ -1660,12 +1673,15 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
     }
 
     local scoreBase = ::Const.AI.Behavior.Score.Attack;
-    local chargeAtk = M.getChargeAttack(_actor);
+    local chargeAtk = M.getChargeAttack(_actor), T = this.Tactics;
+    local mountLeft = M.getMountFatigueAvailable(_actor) - M.MountFatSpectralCharge, apLeft = _actor.getActionPoints() - skill.getActionPointCost();
+    local fatigueLeft = _actor.getFatigueMax() - _actor.getFatigue() - skill.getFatigueCost();
+    local price = this.getFatiguePrice(_actor, skill.getFatigueCost()) + this.getMountFatiguePrice(_actor, M.MountFatSpectralCharge);
     local best = null;
 
     foreach (foe in _enemies)
     {
-        local ft = foe.getTile();
+        local ft = foe.getTile(), blow = chargeAtk != null ? this.getBlow(_actor, chargeAtk, foe) : null;
         if (!skill.isUsableOn(ft))
             continue;
         local plans = null;
@@ -1724,15 +1740,28 @@ AI.findBestSpectralChargeOption <- function( _behavior, _actor, _role, _masterCt
             local hitProb = hitChance * 0.01;
             // Brace can negate WeaponBonus on arrival (MC.arriveSpectralCharge); discount expected weapon bonus under brace.
             local effWeaponBonus = brace ? (weaponBonus * 0.40) : weaponBonus;
-            local lethalSpectral = (foe.getHitpoints() <= soulImpact + effWeaponBonus * 0.65 && hitChance >= 65);
+            // 主手这一击本身的伤害也要算进来：打得死人的那一下远比蹭一下值钱
+            local raw = (blow != null ? blow.Raw : 0.0) + soulImpact + effWeaponBonus * 0.65;
+            local lethal = hitProb * ::Math.maxf(0.0, ::Math.minf(1.0, (raw / ::Math.max(1, foe.getHitpoints()) - 0.75) / 0.5));
+            local lethalSpectral = lethal >= 0.45;
 
             local val = tv * 1.05
                 + passed * (0.40 + passDmg * 0.025)
                 + (hitProb * soulImpact) * 0.032
                 + (hitProb * effWeaponBonus) * 0.024
+                + (blow != null ? hitProb * blow.Damage * T.DamageValue : 0.0) + 0.95 * lethal
+                + this.getChargeFollowUp(_behavior, _actor, _role, { Landing = landing, Target = foe }, { LethalChance = lethal }, apLeft, fatigueLeft, mountLeft) * 0.012
                 + (pTier == 2 ? 0.70 : (pTier == 1 ? 0.40 : 0.0))
                 + armFactor + backlinerBonus;
             local risk = hazard * 2.0 + (brace ? 0.55 : 0.0) + (startled ? 0.60 : 0.0) + M.countHostilesAround(_actor, landing) * 0.28;
+            // 落点有没有人接应、脱没脱离本阵、体力与残血：与普通冲锋同一套风险
+            risk += T.LoneRisk * this.memo(_actor, "alone:" + landing.ID, @() AI.countUnsupported(_behavior, _actor, _role, landing));
+            risk += T.LineGap * this.memo(_actor, "line:" + landing.ID, @() AI.getLineGap(_actor, landing));
+            risk += price;
+            if (_actor.getHitpointsPct() < 0.45)
+                risk += (0.45 - _actor.getHitpointsPct()) * 1.8;
+            if (this.isAllIn(_actor))
+                risk *= 0.2;
 
             // Mentor escort priority alignment (Section 10.3).
             local prio = "normal";
@@ -1883,6 +1912,8 @@ AI.findBestWheelAboutOption <- function( _behavior, _actor, _role, _masterCtx, _
         destinations.push(dest);
     }
 
+    if (this.cacheFor(_actor) != null)
+        this.cacheFor(_actor).WheelTiles <- destinations;
     // Melee riders: attack first when AP allows both, then disengage only if it sets up a charge or relieves a bad fight.
     if (!isRangedEngaged)
     {
@@ -2843,9 +2874,15 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         local charge = this.findBestChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag);
         consider(charge);
         consider(this.findBestSpectralChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
-        consider(this.findBestWheelAboutOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
-        consider(this.findBestMountBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
-        consider(this.findBestSerpentBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        // 出刀、撕咬、回马留到最后按整回合一起比
+        local blows = [
+            this.findBestWheelAboutOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag),
+            this.findBestMountBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag),
+            this.findBestSerpentBiteOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag)
+        ];
+        if (role.IsRanged)
+            foreach (blow in blows)
+                consider(blow);
         consider(this.findBestMountDevourOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestMountWebOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
@@ -2856,7 +2893,23 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         local policy = this.planRiderTurn(_behavior, actor, role, masterCtx, best, _failedKeys, diag);
         consider(policy.Option);
         diag.Hold = policy.Hold;
-        consider(this.findBestStrikeOption(_behavior, actor, role, baseline, enemies, _failedKeys, diag));
+        local strike = this.findBestStrikeOption(_behavior, actor, role, baseline, enemies, _failedKeys, diag), top = baseline.Score;
+        if (!role.IsRanged)
+        {
+            foreach (blow in blows)
+                if (blow != null)
+                    top = ::Math.maxf(top, blow.Score);
+            local turn = this.planMeleeTurn(_behavior, actor, role, strike, top, enemies, _failedKeys, diag);
+            if (turn == null)
+                foreach (blow in blows)
+                    consider(blow);
+            else if (turn != strike)
+            {
+                strike = null;
+                consider(turn);
+            }
+        }
+        consider(strike);
         // 用完不耽误自己冲锋或出刀的激励先放：冲出去以后就够不着队友了
         if (rite != null && best != rite && "First" in rite && rite.First)
         {
@@ -2889,7 +2942,12 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
 
     this.LastDecisions[actor.getID()] <- diag;
     if (this.DebugLog && best != null)
-        ::logInfo("[亡灵主宰·骑兵AI] R" + diag.Round + " id=" + diag.ActorID + " fam=" + diag.Family + " mode=" + diag.Mode + " skill=" + diag.SkillID + " score=" + diag.Score + " baseScore=" + diag.BaselineScore);
+    {
+        local reasons = "";
+        foreach (reason in diag.RejectedReasons)
+            reasons += (reasons == "" ? " reject=" : ",") + reason;
+        ::logInfo("[亡灵主宰·骑兵AI] R" + diag.Round + " id=" + diag.ActorID + " fam=" + diag.Family + " mode=" + diag.Mode + " skill=" + diag.SkillID + " score=" + diag.Score + " baseScore=" + diag.BaselineScore + reasons);
+    }
 
     return best;
 };

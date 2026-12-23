@@ -82,6 +82,7 @@
         "mounts_ai_tactics",
         "mounts_ai_crusader",
         "mounts_ai_strike",
+        "mounts_ai_turn",
         "mounts_ai_autopilot",
         "fire_ai",
         "mounts_ui",

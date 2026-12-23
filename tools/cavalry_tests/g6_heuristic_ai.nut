@@ -132,6 +132,103 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         T.despawnUnit(hooker);
     };
 
+    // Whole-turn planner (mounts_ai_turn.nut) and the formation exemption for rider pets.
+    local function checkTurnPlanner( _arena, c )
+    {
+        local AI = M.AI, X = _arena.X, Y = _arena.Y, footman = "scripts/entity/tactical/humans/noble_footman", units = [], diag = { CandidatesCount = 0, RejectedReasons = [] };
+        local spawn = function( _faction, _x, _y, _main )
+        {
+            local unit = T.spawnUnit(footman, _faction, X + _x, Y + _y);
+            T.equipLoadout(unit, "scripts/items/weapons/" + _main, null, "scripts/items/armor/mail_hauberk", null);
+            units.push(unit);
+            return unit;
+        };
+        local prepare = function( _unit )
+        {
+            _unit.setActionPoints(_unit.getActionPointsMax());
+            _unit.setFatigue(0);
+            _unit.getSkills().update();
+            local agent = _unit.getAIAgent();
+            AI.ensureAgentBehavior(agent, true);
+            try { agent.onTurnStarted(); } catch (e) {}
+            return agent.getBehavior(::Const.AI.Behavior.ID.PaleMountedCharge);
+        };
+        local foe = spawn(::Const.Faction.Player, 4, 3, "greatsword"), rider = spawn(::Const.Faction.Enemy, 3, 3, "greataxe");
+        for (local i = 0; i < 6; ++i)
+            if (foe.getTile().hasNextTile(i) && foe.getTile().getNextTile(i).IsEmpty)
+            {
+                ::Tactical.getNavigator().teleport(rider, foe.getTile().getNextTile(i), null, null, false, 0.0);
+                break;
+            }
+        foe.getBaseProperties().Hitpoints = 300;
+        foe.getSkills().update();
+        foe.setHitpoints(300);
+        M.attach(rider, M.newRecord("necroserpent"));
+        T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
+        rider.getBaseProperties().MeleeSkill = 90;
+        local beh = prepare(rider), state = M.getState(rider);
+        T.ensureVisible(rider, foe.getTile());
+        local decide = function( _ap )
+        {
+            rider.setActionPoints(_ap);
+            local role = AI.getRoleProfile(rider);
+            AI.openCache(beh, rider, [foe]);
+            local ret = AI.chooseOption(beh, rider, role, [foe], {});
+            AI.closeCache();
+            return ret;
+        };
+        c.eq(rider.getTile().getDistanceTo(foe.getTile()), 1, "serpent rider stands next to his target");
+        local full = decide(9), rest = decide(3);
+        c.ok(full != null && full.Mode == "strike", "9 AP with a two-hander -> swing first, got " + (full == null ? "null" : full.Mode));
+        c.ok(rest != null && (rest.Mode == "mount_bite" || rest.Mode == "wheel_about"), "3 AP left -> bite or wheel instead of idling, got " + (rest == null ? "null" : rest.Mode));
+        AI.openCache(beh, rider, [foe]);
+        local role = AI.getRoleProfile(rider), foes = AI.profileFoes(beh, rider, role), here = AI.getRiderHarm(rider, foes, rider.getTile());
+        AI.closeCache();
+        c.ok(here > 0.0, "expected harm next to a foe is positive (" + here + ")");
+        state.WheelUntil = ::Time.getRound() + 1;
+        AI.openCache(beh, rider, [foe]);
+        AI.cacheFor(rider).WheelTiles <- [rider.getTile()];
+        c.ok(AI.findWheel(beh, rider, role, null, null) == null, "unspent Wheel About bonus -> planner never wheels again");
+        AI.closeCache();
+        state.WheelUntil = null;
+
+        // Rider pets that march with the formation may wait and stage beside it, never far from it.
+        local pet = spawn(::Const.Faction.PlayerAnimals, 1, 2, "arming_sword");
+        spawn(::Const.Faction.Player, 0, 3, "arming_sword");
+        spawn(::Const.Faction.Player, 0, 1, "arming_sword");
+        pet.getFlags().set("PaleFormationSummon", true);
+        M.attach(pet, M.newRecord("bone_warhorse"));
+        prepare(pet);
+        if ("isFormationUndead" in ::PaleSovereign && ::PaleSovereign.isFormationUndead(pet))
+        {
+            local near = pet.getTile(), far = ::Tactical.getTileSquare(X + 11, Y + 6);
+            c.ok(AI.mayOverrideFormation(pet, { Mode = "wait", Priority = "normal", Landing = null }), "formation rider pet may wait for its charge");
+            c.ok(AI.mayOverrideFormation(pet, { Mode = "charge", Priority = "normal", Landing = near }), "charge landing beside the squad is allowed");
+            c.ok(!AI.mayOverrideFormation(pet, { Mode = "charge", Priority = "normal", Landing = far }), "charge far from the squad is not");
+            c.ok(!AI.mayOverrideFormation(pet, { Mode = "strike", Priority = "normal", Landing = null }), "other actions stay with the formation");
+        }
+        foreach (unit in units)
+            T.despawnUnit(unit);
+        units.clear();
+
+        // Two equal targets at the same reach: charge the one that stands alone, not the one with fresh friends around the landing.
+        local charger = spawn(::Const.Faction.Enemy, 1, 4, "arming_sword"), alone = spawn(::Const.Faction.Player, 5, 1, "arming_sword"), backed = spawn(::Const.Faction.Player, 5, 7, "arming_sword"), foes2 = [alone, backed];
+        foreach (spot in [[4, 8], [6, 7], [5, 8]])
+            foes2.push(spawn(::Const.Faction.Player, spot[0], spot[1], "arming_sword"));
+        M.attach(charger, M.newRecord("warhorse"));
+        local mind = prepare(charger);
+        foreach (foe2 in foes2)
+            T.ensureVisible(charger, foe2.getTile());
+        AI.openCache(mind, charger, foes2);
+        local pick = AI.findBestChargeOption(mind, charger, AI.getRoleProfile(charger), AI.getMasterContext(charger, AI.getRoleProfile(charger), foes2), null, foes2, {}, diag);
+        local lone = AI.getRiderHarm(charger, AI.profileFoes(mind, charger, AI.getRoleProfile(charger)), alone.getTile()), crowd = AI.getRiderHarm(charger, AI.profileFoes(mind, charger, AI.getRoleProfile(charger)), backed.getTile());
+        AI.closeCache();
+        c.ok(crowd > lone, "a landing among fresh foes is expected to hurt more (" + crowd + " > " + lone + ")");
+        c.ok(pick != null && pick.TargetID == alone.getID(), "charge picks the isolated target, got " + (pick == null ? "null" : pick.TargetID == backed.getID() ? "the backed one" : pick.Mode));
+        foreach (unit in units)
+            T.despawnUnit(unit);
+    };
+
     // Crusader rider skills (mounts_ai_crusader.nut), wheel-loop guard, shoot-then-retreat archers, Plan A hooks (mounts_ai_autopilot.nut).
     local function checkCrusaderAndAutopilot( _arena, c )
     {
@@ -674,6 +771,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.despawnUnit(specTgt);
             checkRiderTactics(_arena, c);
             checkCrusaderAndAutopilot(_arena, c);
+            checkTurnPlanner(_arena, c);
             checkStrikePlanner(_arena, c);
         });
         _next();

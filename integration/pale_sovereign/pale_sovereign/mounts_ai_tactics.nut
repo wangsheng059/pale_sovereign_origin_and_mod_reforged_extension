@@ -13,6 +13,9 @@ AI.Tactics <- {
     StageFloorContact = 0.35,// 本方步兵已经打起来时，蓄势至少要值这么多，否则直接参战
     StageBarren = 0.25,      // 这回合冲不成的静止目标，下回合多半还是冲不成
     StageChecks = 6,         // 最有希望的几格实际试走冲锋路线，走得通就不打上面的折扣
+    ChargeTarget = 1.15,     // 冲锋评分里目标本身的价值占几成
+    ChargeKill = 0.95,       // 冲锋把目标打死的额外价值
+    ChargeFocus = 1.2,       // 冲锋削弱一个还能还手的敌人，按省下几回合还手计价
     LineGap = 0.55,          // 冲锋落点每脱离阵线一格的风险
     LoneRisk = 0.22,         // 落点附近每多一个没人接应得住的敌人的风险
     LineGapStage = 0.10,     // 蓄势格每脱离阵线一格的扣减
@@ -634,7 +637,8 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     if (!("AIStage" in state))
         state.AIStage <- { Round = -1, Count = 0 };
     // 阵线未接敌时等得住；骑兵独自作战时不空等
-    local stale = state.AIStage.Count * (this.isLineHolding(_actor) ? T.StageStaleLine : T.StageStale);
+    local idled = state.AIStage.Round >= round - 1 ? state.AIStage.Count : 0;
+    local stale = idled * (this.isLineHolding(_actor) ? T.StageStaleLine : T.StageStale);
     local scoreBase = ::Const.AI.Behavior.Score.Attack, chargeScore = _bestCharge != null ? _bestCharge.Score : 0.0;
 
     // 1. 等待：还有自由敌人没动，让他们先把行动点花在走路上，步兵也先贴上去
@@ -1017,6 +1021,10 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
     {
         _behavior.m.Score = _saved.Score;
         changed = true;
+        // 放行以后就照骑手自己的打算走，不再和方阵挪步抽签
+        foreach (b in _agent.m.Behaviors)
+            if (b.m.Score > 0.0 && (b.ClassName == "pale_formation_move" || b.ClassName == "pale_undead_wait"))
+                b.m.Score = 0;
     }
     local own = _behavior != null ? _behavior.m.Score : 0.0;
     // 再射几箭、还是先退，已逐一比较过，普通射击不再参与抽签
@@ -1058,7 +1066,7 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
     }
     if (isRiding && actor.isArmedWithRangedWeapon() && this.muteArcherMoves(_agent, actor, _behavior))
         changed = true;
-    if (own > 0.0 && _behavior.m.Mode == "strike")
+    if (own > 0.0 && (_behavior.m.Mode == "strike" || _behavior.m.Priority == "turn"))
     {
         this.settleStrike(_agent, _behavior);
         own = _behavior.m.Score;
@@ -1154,8 +1162,12 @@ AI.mayOverrideFormation <- function( _actor, _saved )
         return false;
     if (!("isFormationUndead" in S) || !S.isFormationUndead(_actor))
         return true;
-    // 接战前的阵型亡灵骑手：只放行落点贴着本阵的冲锋，尸妖王仍守阵
-    if (this.isLichKing(_actor) || _saved.Mode != "charge" && _saved.Mode != "move_charge" || _saved.Landing == null)
+    // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。尸妖王仍守阵
+    if (this.isLichKing(_actor))
+        return false;
+    if (_saved.Mode == "wait")
+        return true;
+    if (_saved.Landing == null || _saved.Mode != "charge" && _saved.Mode != "move_charge" && (_saved.Mode != "move_only" || this.isSquadHolding(_actor)))
         return false;
     return this.countAlliesNear(_actor, _saved.Landing, 4) >= 2;
 };

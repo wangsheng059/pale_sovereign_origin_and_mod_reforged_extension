@@ -46,7 +46,8 @@ AI.canRiderChargeTile <- function( _foe, _tile, _soon = false )
 // 自动战斗已决定全队守线等敌人上来：骑手跟着守，不单独冲出去
 AI.isSquadHolding <- function( _actor )
 {
-    if (!this.isUnderAutopilot(_actor) || !this.HasPlanA || !::Autopilot.conf("bgpSmartFrontline"))
+    // 宠物骑兵一直由电脑控制，跟着方阵行动，同样听全队的
+    if (!this.HasPlanA || !this.isUnderAutopilot(_actor) && !("isFormationUndead" in S && S.isFormationUndead(_actor)) || !::Autopilot.conf("bgpSmartFrontline"))
         return false;
     local cache = this.cacheFor(_actor);
     try { return ::BGP.Autopilot.Frontline.assessBattle(_actor, cache != null && cache.Behavior != null ? cache.Behavior.getAgent() : _actor.getAIAgent()).HoldLine == true; }
