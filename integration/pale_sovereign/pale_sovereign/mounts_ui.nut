@@ -534,6 +534,7 @@ U.queryCoffinMountInfo <- function( _item, _fallbackIdx, _holderBroID = 0, _role
         icon = icon,
         isLich = isLich,
         weight = weight,
+        loadWeight = weight,
         coffinAPIReady = this.hasCoffinModule(),
         petAPIReady = this.hasPetModule(),
         canRide = false,
@@ -574,6 +575,8 @@ U.queryCoffinMountInfo <- function( _item, _fallbackIdx, _holderBroID = 0, _role
                     else if ("Record" in sum) info.boundRecord = sum.Record;
 
                     if ("Weight" in sum && typeof sum.Weight == "integer") info.weight = sum.Weight;
+                    if ("LoadWeight" in sum && typeof sum.LoadWeight == "integer") info.loadWeight = sum.LoadWeight;
+                    else info.loadWeight = info.weight;
                     if ("Prototype" in sum && typeof sum.Prototype == "table")
                     {
                         local proto = sum.Prototype;
@@ -838,6 +841,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     }
 
     local weight = _riderInfo.weight, isCoffin = _riderInfo.isCoffin;
+    local loadWeight = ("loadWeight" in _riderInfo && _riderInfo.loadWeight != null) ? _riderInfo.loadWeight : weight;
     local def = M.Mounts[_mountRec.Mount], fam = M.Families[def.Family];
     local armorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
     local armorVal = _armorRec != null ? _armorRec.Val : _mountRec.ArmorVal;
@@ -878,7 +882,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     out.share = M.shareOf(def.Family, _riderInfo.isSpectral ? "spectral" : (_riderInfo.isGhost ? "ghost" : "normal"));
     out.reachBonus = fam.Reach;
     out.initDelta = fam.Initiative + (armorDef != null ? armorDef.Initiative : 0);
-    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, weight, _riderInfo.isSpectral);
+    out.mountFatMax = M.calcMountFatigueMax(_mountRec.Mount, armorID, loadWeight, _riderInfo.isSpectral);
     out.mountFatRec = M.calcMountFatigueRec(_mountRec.Mount, _riderInfo.isSpectral);
     out.staminaDelta = 0;
     out.fatRecDelta = 0;
@@ -894,7 +898,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
         {
             out.ramMax = M.ram({
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
-                Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = weight,
+                Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = loadWeight,
                 IsHeavy = !out.light,
                 Braced = false, ExtraRam = def.ExtraRam, Initiative = init, MountFatigue = 0, PincerTier = 0
             }).Total;
@@ -903,7 +907,8 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
     }
 
     local heavyWhy = fam.Light == "never" ? fam.Name + "一律算重骑" : (weight > M.WeightLimit ? "甲重 " + weight + "，超过 " + M.WeightLimit : "披了" + (armorDef == null ? "" : M.ArmorClasses[armorDef.Class].Name) + "鞍甲");
-    note((out.light ? "轻骑：每回合前 2 格各返还 1 行动点；" : "重骑（" + heavyWhy + "）；") + "走路只累坐骑，它每回合恢复 " + out.mountFatRec);
+    local loadHint = loadWeight > 0 ? "（已按总负重 " + loadWeight + " 折算上限）" : "";
+    note((out.light ? "轻骑：每回合前 2 格各返还 1 行动点；" : "重骑（" + heavyWhy + "）；") + "走路只累坐骑，它每回合恢复 " + out.mountFatRec + loadHint);
     if (_riderInfo.weapon == "melee")
         note(_riderInfo.hasCombat ? "「骑战」：" + _riderInfo.weaponName + "不多花行动点" : _riderInfo.weaponName + "每次出手多花 1 行动点", _riderInfo.hasCombat ? "good" : "bad");
     else if (_riderInfo.weapon == "ranged")
@@ -954,7 +959,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
 
 U.buildRiderInfoFromBro <- function( _bro )
 {
-    local weight = M.getWeight(_bro), types = ::Const.Items.ItemType;
+    local weight = M.getWeight(_bro), loadWeight = M.getLoadWeight(_bro), types = ::Const.Items.ItemType;
     local main = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand), off = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
     local twoHanded = false, weaponName = "", weapon = "";
     if (main != null && main != -1)
@@ -1034,6 +1039,7 @@ U.buildRiderInfoFromBro <- function( _bro )
         isSpectral = isSpectral,
         isCoffin = false,
         weight = weight,
+        loadWeight = loadWeight,
         initiative = footInit,
         initiativeRate = initRate,
         chargeAttackFatigue = chargeAtkFat,
@@ -1055,10 +1061,10 @@ U.buildRiderInfoFromBro <- function( _bro )
 };
 
 // 棺椁里的亡灵，以及还没有骑手的坐骑：没有特技，也不算主动值
-U.plainRider <- function( _weight, _isCoffin )
+U.plainRider <- function( _weight, _isCoffin, _loadWeight = null )
 {
     return {
-        kind = "undead", weight = _weight, twoHanded = false, weaponName = "", weapon = "", offhandTax = false, blocked = [],
+        kind = "undead", weight = _weight, loadWeight = _loadWeight != null ? _loadWeight : _weight, twoHanded = false, weaponName = "", weapon = "", offhandTax = false, blocked = [],
         initiative = 0, initiativeRate = 1.0, chargeAttackFatigue = 0,
         hasCombat = false, hasArchery = false, hasTrample = false, hasWheel = false, hasHooves = false,
         isGhost = false, isSpectral = false, isCoffin = _isCoffin
@@ -1182,7 +1188,7 @@ U.buildSnapshot <- function()
             cInfo.parkedMount <- this.formatRecordSummary(cInfo.parkedRecord);
             cInfo.parkedArmorFmt <- this.formatArmorSummary(cInfo.parkedArmor);
 
-            cInfo.preview <- this.computeRidePreview(this.plainRider(cInfo.weight, true), cInfo.boundRecord, this.armorOfRecord(cInfo.boundRecord), cInfo.rides);
+            cInfo.preview <- this.computeRidePreview(this.plainRider(cInfo.weight, true, cInfo.loadWeight), cInfo.boundRecord, this.armorOfRecord(cInfo.boundRecord), cInfo.rides);
             // Strip raw record tables before JSON serialization if any nested non-scalar keys exist
             delete cInfo.boundRecord;
             delete cInfo.parkedRecord;
@@ -2096,7 +2102,7 @@ U.previewRide <- function( _who, _mountUID, _armorUID, _rides )
         local key = _who.slice(4);
         if (!(key in live.CoffinsByKey))
             return null;
-        rider = this.plainRider(live.CoffinsByKey[key].Info.weight, true);
+        rider = this.plainRider(live.CoffinsByKey[key].Info.weight, true, live.CoffinsByKey[key].Info.loadWeight);
         // 棺椁里已有的坐骑不在仓库清单里
         local own = live.CoffinsByKey[key].Info.boundRecord;
         if (own != null && own.UID == _mountUID)

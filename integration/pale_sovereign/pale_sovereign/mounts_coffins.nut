@@ -664,6 +664,7 @@ C.getCoffinWeight <- function( _item )
 
     local headItem = null;
     local bodyItem = null;
+    local extraItems = [];
     local rawGear = null;
     try { rawGear = _item.m.BGP_Gear; } catch (e) { rawGear = null; }
 
@@ -683,6 +684,7 @@ C.getCoffinWeight <- function( _item )
             try { st = it.getSlotType(); } catch (e) { st = -1; }
             if (st == ::Const.ItemSlot.Head) headItem = it;
             else if (st == ::Const.ItemSlot.Body) bodyItem = it;
+            else extraItems.push(it);
         }
     }
 
@@ -734,7 +736,18 @@ C.getCoffinWeight <- function( _item )
         if (stam < 0)
             weight -= stam;
     }
-    return { Weight = weight.tointeger(), Unknown = unknown };
+    local loadWeight = weight;
+    foreach (piece in extraItems)
+    {
+        if (piece == null)
+            continue;
+        local stam = 0;
+        try { stam = piece.getStaminaModifier(); }
+        catch (e) { try { stam = piece.m.StaminaModifier; } catch (e2) { stam = 0; } }
+        if (stam < 0)
+            loadWeight -= stam;
+    }
+    return { Weight = weight.tointeger(), LoadWeight = loadWeight.tointeger(), Unknown = unknown };
 };
 
 // ───────────────────────── Tomb King's Steed: 冢王归鞍 (§4.9) ─────────────────────────
@@ -1119,6 +1132,7 @@ C.getMountSummary <- function( _coffin )
         Name = coffinName,
         Prototype = proto,
         Weight = wInfo.Weight,
+        LoadWeight = "LoadWeight" in wInfo ? wInfo.LoadWeight : wInfo.Weight,
         WeightUnknown = wInfo.Unknown,
         Mode = data.Mode,
         Rides = data.Rides,

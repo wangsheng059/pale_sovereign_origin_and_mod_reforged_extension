@@ -664,6 +664,43 @@ M.getWeight <- function( _actor )
     return weight.tointeger();
 };
 
+// 全身装备与背包物品总负重（与重铸角色面板「物品重量」同口径，含头/身/主/副/弹药/饰品及饰品位宠物 −10 与背包全部物品 100%；正值按 0 计）。
+// 用于坐骑最大疲劳上限折算与「铁蹄冲阵」负重冲击；轻/重骑判定与小体型载重上限仍走仅计头+身甲的 M.getWeight。
+M.getLoadWeight <- function( _actor )
+{
+    local weight = 0;
+    if (_actor == null || ::MSU.isNull(_actor))
+        return 0;
+    local items = _actor.getItems();
+    if (items == null)
+        return 0;
+    foreach (slot in [
+        ::Const.ItemSlot.Body,
+        ::Const.ItemSlot.Head,
+        ::Const.ItemSlot.Mainhand,
+        ::Const.ItemSlot.Offhand,
+        ::Const.ItemSlot.Ammo,
+        ::Const.ItemSlot.Accessory,
+        ::Const.ItemSlot.Bag
+    ])
+    {
+        local list = items.getAllItemsAtSlot(slot);
+        if (list == null)
+            continue;
+        foreach (item in list)
+        {
+            if (item == null || item == -1)
+                continue;
+            local modifier = 0;
+            try { modifier = item.getStaminaModifier(); }
+            catch (e) { try { modifier = item.m.StaminaModifier; } catch (e2) { modifier = 0; } }
+            if (modifier < 0)
+                weight -= modifier;
+        }
+    }
+    return weight.tointeger();
+};
+
 M.isMentor <- function( _actor )
 {
     return _actor.getSkills().hasSkill(S.Chief);
@@ -872,7 +909,7 @@ M.refreshMountFatigue <- function( _actor )
         return;
     local isSpectral = state.Rider == "spectral";
     state.HasCombat = this.hasPerk(_actor, "Combat");
-    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getWeight(_actor), isSpectral);
+    state.MountFatMax = this.calcMountFatigueMax(state.Record.Mount, state.Record.Armor, this.getLoadWeight(_actor), isSpectral);
     state.MountFatRec = this.calcMountFatigueRec(state.Record.Mount, isSpectral);
     if (state.MountFat < 0)
         state.MountFat = 0;
@@ -1571,7 +1608,7 @@ M.recordTooltip <- function( _record )
     ];
     if (family.Charge != null)
         ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：" + family.Charge.AP + " 行动点，坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
-    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手甲重和鞍甲会压低上限" });
+    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手总负重（装备、背包与饰品宠物）和鞍甲会压低上限" });
     if (family.LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
     foreach (text in def.TraitText)
@@ -1663,7 +1700,7 @@ M.registerPerks <- function()
         ["Archery", "perk_pale_mounted_archery", "骑射", "ui/perks/pale_mounted_archery", "骑乘时主手远程技能免除 +1 行动点加价，远程命中 +5；本回合离开起点 ≥ 2 格后，第一次弓、弩或投掷攻击伤害 +20%。"],
         ["Trample", "perk_pale_trample", "践踏", "ui/perks/pale_trample", "冲锋跨过至少 3 格（战猪 2 格）且武器命中时，追加 15–40 点冲击伤害（随坐骑阶位提升，30% 穿甲），身后受阻则茫然 1 回合。冲锋击杀回复 2 行动点。"],
         ["Wheel", "perk_pale_wheel_about", "回马", "ui/perks/pale_wheel_about", "解锁「回马」：轻骑 3 行动点、坐骑疲劳 15，重骑 4 行动点、坐骑疲劳 20；无视借机攻击脱离 1–2 格至控制区外，下回合结束前下次冲锋按 +1 格计。"],
-        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加甲重冲击（轻骑为头身甲重 50%，重骑为 75%；狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
+        ["Hooves", "perk_pale_iron_hooves", "铁蹄冲阵", "ui/perks/pale_iron_hooves", "冲撞伤害追加负重冲击（按装备与背包总负重计：轻骑 50%，重骑 75%；狼/鬣狗上限 15，地狱犬 20，骆驼 35）；冲锋可穿 1 格敌方控制区；武器命中令落点邻敌做 −10 士气检定（背冲主目标加深至 −18 / −22）；坐骑耐久上限 +15%，坠马免茫然。"]
     ];
     local perks = [];
     foreach (def in defs)

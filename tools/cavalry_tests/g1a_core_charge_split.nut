@@ -202,7 +202,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local st1 = M.getState(a1);
             c.eq(a1.getFatigueMax(), footStam, "mount does NOT inflate rider Stamina (moved to independent MountFat pool)");
             c.eq(a1.getCurrentProperties().FatigueRecoveryRate, footRec, "mount does NOT inflate rider FatigueRecoveryRate");
-            c.eq(st1.MountFatMax, 42, "T1 wolf (45) - floor(10*0.35)=3 => MountFatMax=42");
+            local a1LoadW = M.getLoadWeight(a1);
+            local a1Sword = a1.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+            local a1SwordPen = a1Sword != null && a1Sword.getStaminaModifier() < 0 ? -a1Sword.getStaminaModifier() : 0;
+            c.eq(a1LoadW, 10 + a1SwordPen, "getLoadWeight includes armor (10) + mainhand sword (" + a1SwordPen + ")");
+            c.eq(st1.MountFatMax, M.calcMountFatigueMax("dire_mount_wolf", "", a1LoadW, false), "T1 wolf MountFatMax uses total load weight (" + a1LoadW + ")");
             c.eq(st1.MountFatRec, 16, "T1 wolf MountFatRec=16");
             c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
 
@@ -313,8 +317,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local st3 = M.getState(a1b);
             c.eq(a1b.getFatigueMax(), footStam3, "T3 mount does NOT inflate rider Stamina");
             c.eq(a1b.getCurrentProperties().FatigueRecoveryRate, footRec3, "T3 mount does NOT inflate rider FatigueRecoveryRate");
-            // T3 undead horse: 55 + 36 (T3) + 10 (undead) - 8 (medium bone_barding) - floor(20*0.25)=5 => 88; Rec: 15 + 2 + 2 = 19.
-            c.eq(st3.MountFatMax, 88, "T3 undead hellfire_destrier MountFatMax=88");
+            // T3 undead horse uses total load weight (armor 20 + mainhand arming_sword) for MountFatMax.
+            local a1bLoadW = M.getLoadWeight(a1b);
+            local a1bExpectedMax = M.calcMountFatigueMax("hellfire_destrier", "bone_barding", a1bLoadW, false);
+            c.eq(st3.MountFatMax, a1bExpectedMax, "T3 undead hellfire_destrier MountFatMax=" + a1bExpectedMax + " (loadW=" + a1bLoadW + ")");
             c.eq(st3.MountFatRec, 19, "T3 undead hellfire_destrier MountFatRec=19");
             // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 55, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
@@ -711,16 +717,41 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(houndCap.Weight, 20, "hellhound weight cap=20");
             c.eq(boarNoCap.Weight, 48, "heavy boar no cap (floor(65*0.75)=48)");
 
-            // Verify live M.ramInput switches W=24 horse from 50% (12) to 75% (18) when medium barding makes it heavy.
+            // Verify live M.getLoadWeight includes weapon + offhand + bag (100%) + accessory pet (-10),
+            // while M.getWeight / M.isLight / small-mount LimitWeight remain strictly Head + Body armor only!
+            T.equipLoadout(r, "scripts/items/weapons/arming_sword", "scripts/items/shields/wooden_shield", "scripts/items/armor/linen_tunic", null);
             T.setExactArmorWeight(r, 24);
+            local bagSword = ::new("scripts/items/weapons/arming_sword");
+            r.getItems().addToBag(bagSword);
+            local petAcc = ::new("scripts/items/accessory/wardog_item");
+            r.getItems().equip(petAcc);
+            local wArm24 = M.getWeight(r);
+            local swPen = -r.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand).getStaminaModifier();
+            local shPen = -r.getItems().getItemAtSlot(::Const.ItemSlot.Offhand).getStaminaModifier();
+            local bagPen = -bagSword.getStaminaModifier();
+            local petPen = -petAcc.getStaminaModifier();
+            local expectedLoadW = 24 + swPen + shPen + bagPen + petPen;
+            c.eq(wArm24, 24, "M.getWeight stays strictly 24 (Head+Body only) despite sword+shield+bag+pet");
+            c.eq(petPen, 10, "accessory pet stamina penalty reads 10");
+            c.eq(M.getLoadWeight(r), expectedLoadW, "M.getLoadWeight sums armor+weapon+shield+100%bag+pet (" + expectedLoadW + ")");
+            c.ok(expectedLoadW > M.WeightLimit, "total loadWeight (" + expectedLoadW + ") exceeds 30 while armor weight is 24");
+            // Small mount weight limit STILL uses armor weight (24 <= 30), NOT total load weight!
+            c.eq(M.checkRide(r, "dire_mount_wolf").OK, true, "small mount limit stays armor-only (24<=30 even with loadW=" + expectedLoadW + ")");
+
+            // Verify live M.ramInput uses total loadWeight for Hooves ram AND armor-only M.isLight for 50% vs 75%:
             T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
             local bareRec = M.newRecord("warhorse");
             M.attach(r, bareRec);
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, 12, "live bare horse W=24 (light) => Weight 12");
+            c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
+            c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.35)");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) Hooves uses 50% of total loadW");
             local medRec = M.newRecord("warhorse");
             M.putArmor(medRec, M.newArmorRecord("mail_barding"));
             M.attach(r, medRec);
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, 18, "live mail_barding horse W=24 (heavy) => Weight 18");
+            c.eq(M.isLight(r), false, "mail_barding horse with armor=24 becomes Heavy Cav");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, (expectedLoadW * 3) / 4, "live mail_barding horse (heavy) Hooves uses 75% of total loadW");
+            r.getItems().unequip(petAcc);
+            r.getItems().removeFromBag(bagSword);
             T.setExactArmorWeight(r, 62);
 
             // Check Iron Juggernaut suppression when Hooves is present.

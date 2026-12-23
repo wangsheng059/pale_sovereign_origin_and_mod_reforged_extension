@@ -3996,7 +3996,7 @@ MC.teachPanel <- function( _event, _screen )
         local perk = ::Const.Perks.findById(M.Perk[key]);
         _screen.Text += "\n· " + perk.Name + "：" + perk.Tooltip;
     }
-    _screen.Text += "\n· 骑乘时走路和冲锋累的是坐骑：坐骑有自己的疲劳，每回合恢复，太累就走不动、冲不了。";
+    _screen.Text += "\n· 骑乘时走路只累坐骑，冲锋消耗坐骑疲劳与骑手「10 + 主手 1 技能」疲劳；骑手全身装备、背包与饰品位宠物的总负重会压低坐骑疲劳上限，太累就走不动、冲不了。";
 
     if (this.teachActive())
     {
