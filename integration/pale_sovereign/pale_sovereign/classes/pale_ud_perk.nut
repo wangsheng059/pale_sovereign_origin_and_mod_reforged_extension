@@ -8,7 +8,8 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         PhaseBuffTurns = 0,
         PhaseUsedRound = -1,
         VeilStacks = 0,
-        HitSinceLastTurn = false
+        HitSinceLastTurn = false,
+        SoulSiphonRound = -1
     },
 
     function create()
@@ -183,6 +184,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         this.m.PhaseUsedRound = -1;
         this.m.VeilStacks = 0;
         this.m.HitSinceLastTurn = false;
+        this.m.SoulSiphonRound = -1;
         this.ensureGrantedActive();
     }
 
@@ -204,6 +206,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         this.m.PhaseUsedRound = -1;
         this.m.VeilStacks = 0;
         this.m.HitSinceLastTurn = false;
+        this.m.SoulSiphonRound = -1;
         this.ensureGrantedActive();
     }
 
@@ -216,6 +219,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         this.m.PhaseUsedRound = -1;
         this.m.VeilStacks = 0;
         this.m.HitSinceLastTurn = false;
+        this.m.SoulSiphonRound = -1;
     }
 
     function onUpdate( _properties )
@@ -429,6 +433,10 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         local actor = this.getContainer().getActor();
         if (actor == null || ::MSU.isNull(actor) || !actor.isAlive() || _targetEntity == null || ::MSU.isNull(_targetEntity) || _targetEntity.isAlliedWith(actor))
             return;
+        local curRound = -1;
+        try { curRound = ::Time.getRound(); } catch (e) { curRound = -1; }
+        if (curRound >= 0 && this.m.SoulSiphonRound == curRound)
+            return;
         local parts = [];
         local heal = ::Math.min(20, actor.getHitpointsMax() - actor.getHitpoints());
         if (heal > 0)
@@ -449,6 +457,8 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
         catch (e) {}
         if (parts.len() == 0)
             return;
+        if (curRound >= 0)
+            this.m.SoulSiphonRound = curRound;
         local text = "回复了 ";
         foreach (i, p in parts)
             text += (i == 0 ? "" : "、") + p;

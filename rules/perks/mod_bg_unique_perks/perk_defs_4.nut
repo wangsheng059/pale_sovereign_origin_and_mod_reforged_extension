@@ -76,8 +76,8 @@
 	Effects = [{
 		Type = ::UPD.EffectType.Active,
 		Description = [
-			"解锁“冥府活力”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("12") + " 疲劳，目标为 8 格内的一名友方亡灵。",
-			"目标立刻回复 " + ::MSU.Text.colorPositive("10 + W/4") + " 点生命、减少 " + ::MSU.Text.colorPositive("10 + W/6") + " 点疲劳（W = 施放时当前决心 − 20）；接下来的 2 个回合里，行动点数 " + ::MSU.Text.colorPositive("+4") + "（未行动的目标当回合立刻获得 +2 行动点）、主动值 " + ::MSU.Text.colorPositive("+75") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1）。"
+			"解锁“冥府活力”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("16") + " 疲劳，目标为 8 格内的一名友方亡灵。",
+			"目标立刻回复 " + ::MSU.Text.colorPositive("10 + W/4") + " 点生命、减少 " + ::MSU.Text.colorPositive("10 + W/6") + " 点疲劳（W = 施放时当前决心 − 20）；接下来的 2 个回合里，行动点数 " + ::MSU.Text.colorPositive("+2") + "（未行动的目标当回合立刻获得 +2 行动点）、主动值 " + ::MSU.Text.colorPositive("+75") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1）。"
 		]
 	}]
 });

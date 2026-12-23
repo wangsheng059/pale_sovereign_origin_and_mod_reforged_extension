@@ -1,8 +1,8 @@
-// 冥府活力：行动点 +4、主动值 +75、移动 AP 消耗 -1，持续自身 2 个回合（亡灵法术大师 3 个回合）
+// 冥府活力：行动点 +2、主动值 +75、移动 AP 消耗 -1，持续自身 2 个回合（亡灵法术大师 3 个回合）
 this.bgp_necro_infusion_effect <- ::inherit("scripts/skills/skill", {
 	m = {
 		TurnsLeft = 2,
-		Bonus = 4,
+		Bonus = 2,
 		InitBonus = 75
 	},
 	function create()

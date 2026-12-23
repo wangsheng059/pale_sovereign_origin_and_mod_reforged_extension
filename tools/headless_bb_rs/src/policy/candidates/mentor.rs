@@ -159,8 +159,8 @@ pub(super) fn add_mentor_actions(
             push_cand_dedup(alts, CandidateAction::new(28, a.tile, target as i16, 98 - index as i16 * 9));
         }
     }
-    // 29. Necro Infusion (Gen 88 #19: 4/12 [3/9], r=1..8, heal+fat restore, refreshable)
-    let (inf_ap_c, inf_fat_c) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
+    // 29. Necro Infusion (Gen 88 #19: 4/16 [3/12], r=1..8, heal+fat restore, refreshable)
+    let (inf_ap_c, inf_fat_c) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 16);
     let (inf_rmin_c, inf_rmax_c) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
     if (a.skills & SK_INFUSE) != 0 && !a.is_live_slot_root_unusable(SSID_NECRO_INFUSION) && a.ap >= inf_ap_c && a.can_afford_skill_fat(inf_fat_c) {
         let mut iu_items: Vec<(f32, i16)> = Vec::new();

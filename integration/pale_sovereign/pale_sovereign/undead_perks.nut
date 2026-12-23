@@ -35,7 +35,7 @@ S.UndeadPerks <- {
     soul_siphon = {
         Name = "灵魂虹吸",
         Icon = "ui/perks/bgp_quirk_soul_siphon",
-        Description = "每夺走一条性命，魂火就更炽烈一分。击杀敌人时回复 20 点生命与 20 点疲劳。"
+        Description = "每夺走一条性命，魂火就更炽烈一分。击杀敌人时回复 20 点生命与 20 点疲劳（每回合最多触发 1 次）。"
     },
     necro_pact = {
         Name = "死灵契约",

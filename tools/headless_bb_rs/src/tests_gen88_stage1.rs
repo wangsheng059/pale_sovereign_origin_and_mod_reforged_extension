@@ -291,14 +291,14 @@ fn test_g88_audit19_necro_infusion_heal_fat_restore_and_refresh_no_extra_ap() {
 
 #[test]
 fn test_g88_audit20_live_unbaking_ap_mv_init_stats_and_no_daze_ap_bug() {
-    // Actor with Infusion (+4 AP, -1 mvAp, +75 init) + Tendon (+2 AP, -1 mvAp) + Possessed (+3 AP, +15 msk, +50 init)
+    // Actor with Infusion (+2 AP, -1 mvAp, +75 init) + Tendon (+2 AP, -1 mvAp) + Possessed (+3 AP, +15 msk, +50 init)
     // + Knee Arrow (+2 mvAp) + Daze (must NOT reduce AP!) + Deep Impact (80% 4-stat) + Covering Ally (-15 4-stat)
     let mut a0 = make_base_actor(1, 0, 5, 6);
     a0["isUd"] = json!(true);
     // Live engine sends already-baked values:
-    // Base AP=9 -> +4(inf) +2(tendon) +3(poss) = 18 live apMax
-    a0["apMax"] = json!(18);
-    a0["ap"] = json!(18);
+    // Base AP=9 -> +2(inf) +2(tendon) +3(poss) = 16 live apMax
+    a0["apMax"] = json!(16);
+    a0["ap"] = json!(16);
     // Base mvAp flat=2 -> -1(inf) -1(tendon) +2(knee) = 2 (rough=3 -> 3, swamp=4 -> 4)
     a0["mvC"] = json!([2, 4, 3, 6, 4, 8]);
     // Base init=100 -> *0.75(daze) +50(poss) +75(inf) = 200 live
@@ -316,9 +316,9 @@ fn test_g88_audit20_live_unbaking_ap_mv_init_stats_and_no_daze_ap_bug() {
     let foe = make_base_actor(2, 1, 10, 6);
     let mut st = parse_actors(vec![a0, foe], 8820);
 
-    // Unbaked ap_max must be 9, and dynamic_ap_max() must be 18 (NOT 27 and NOT 16 from bogus daze -2 AP!)
+    // Unbaked ap_max must be 9, and dynamic_ap_max() must be 16 (NOT 23 and NOT 14 from bogus daze -2 AP!)
     assert_eq!(st.actors[0].ap_max, 9, "Unbaked base ap_max must be 9");
-    assert_eq!(st.actors[0].dynamic_ap_max(), 18, "dynamic_ap_max must be 18 (no double-bake, no duplicate tendon +2, no bogus daze -2)");
+    assert_eq!(st.actors[0].dynamic_ap_max(), 16, "dynamic_ap_max must be 16 (no double-bake, no duplicate tendon +2, no bogus daze -2)");
     // After clearing knee arrow, flat step AP should drop by 2 (from unbaked 2 -> 0? No: unbaked flat=2 -1(inf) -1(tendon) = 1 min; with knee=2+2-1-1=2!)
     let (ap_with_knee, _) = st.actors[0].step_ap_fat(0, 0);
     assert_eq!(ap_with_knee, 2, "Live knee+inf+tendon flat step must not double-bake to 4");

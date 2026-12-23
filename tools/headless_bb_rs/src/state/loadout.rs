@@ -1918,7 +1918,7 @@ impl FlatActor {
         add_if((sk & SK_AIMED_SHOT) != 0, SSID_AIMED_SHOT, 7, 20, 2, 8, SSLOT_FL_ATK | SSLOT_FL_RANGED);
         add_if((sk & SK_CORPSE_EXP) != 0, SSID_CORPSE_EXPLOSION, 4, 12, 1, 6, SSLOT_FL_ATK | SSLOT_FL_AOE);
         add_if((sk & SK_CURSE_AGES) != 0, SSID_CURSE_AGES, 6, 24, 1, 7, 0);
-        add_if((sk & SK_INFUSE) != 0, SSID_NECRO_INFUSION, 4, 12, 1, 8, 0);
+        add_if((sk & SK_INFUSE) != 0, SSID_NECRO_INFUSION, 4, 16, 1, 8, 0);
         add_if((sk & SK_SUMMON_SKEL) != 0, SSID_PALE_SUMMON, 4, 20, 1, 1, 0);
         add_if((sk & SK_SUMMON_ZOMBIE) != 0, SSID_PALE_SUMMON_ZOMBIE, 4, 20, 1, 1, 0);
         add_if((sk & SK_PALE_SOUL_STRIKE) != 0, SSID_PALE_SOUL_STRIKE, 6, 16, 1, 2, SSLOT_FL_ATK);

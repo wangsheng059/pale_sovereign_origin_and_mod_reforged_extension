@@ -1,9 +1,9 @@
-// 死灵灌注：4 行动点、12 疲劳，8 格内一名友方亡灵立刻回复生命、减少疲劳，行动点数 +4 持续 2 回合
+// 死灵灌注：4 行动点、16 疲劳，8 格内一名友方亡灵立刻回复生命、减少疲劳，行动点数 +2 持续 2 回合
 // 1.6.2 起回复量按施放时的决心 W：生命 10 + W/4、疲劳 10 + W/6（1.4.0~1.6.1 固定 20 / 15）
 this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 	m = {
 		BaseAP = 4,
-		BaseFatigue = 12,
+		BaseFatigue = 16,
 		Heal = 10,
 		FatigueRestore = 10,
 		InstantAPBonus = 2
@@ -47,7 +47,7 @@ this.bgp_necro_infusion_skill <- ::inherit("scripts/skills/skill", {
 			{ id = 10, type = "text", icon = "ui/icons/vision.png", text = "目标为 " + ::MSU.Text.colorPositive(this.getMaxRange()) + " 格内的一名友方亡灵（不需要视野）" },
 			{ id = 11, type = "text", icon = "ui/icons/health.png", text = "立刻回复 " + ::MSU.Text.colorPositive(::BGP.Necro.WillScale.InfusionHeal(w)) + " 点生命" },
 			{ id = 12, type = "text", icon = "ui/icons/fatigue.png", text = "立刻减少 " + ::MSU.Text.colorPositive(::BGP.Necro.WillScale.InfusionFatigue(w)) + " 点疲劳" + ::BGP.Necro.willText(w) },
-			{ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "在接下来的 " + ::MSU.Text.colorPositive(turns) + " 个回合里，行动点数 " + ::MSU.Text.colorPositive("+4") + "（未行动的目标当回合立刻获得 +2 行动点）、主动值 " + ::MSU.Text.colorPositive("+75") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1；再次施放会刷新持续时间，不叠加）" }
+			{ id = 13, type = "text", icon = "ui/icons/action_points.png", text = "在接下来的 " + ::MSU.Text.colorPositive(turns) + " 个回合里，行动点数 " + ::MSU.Text.colorPositive("+2") + "（未行动的目标当回合立刻获得 +2 行动点）、主动值 " + ::MSU.Text.colorPositive("+75") + "、移动时行动点消耗 " + ::MSU.Text.colorPositive("-1") + "（最少 1；再次施放会刷新持续时间，不叠加）" }
 		]);
 		return ret;
 	}

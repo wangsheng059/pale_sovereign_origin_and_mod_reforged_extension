@@ -1059,7 +1059,7 @@ impl FlatActor {
             m += 3;
         }
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
-            m += 4;
+            m += 2;
         }
         if self.crus_prayer_turns > 0 {
             m += 3;
@@ -1100,7 +1100,7 @@ impl FlatActor {
         // 1. Unbake AP max (`getActionPointsMax()` already includes active buffs/debuffs in live payloads)
         if has_live_ap_max {
             let mut ap_u = self.ap_max;
-            if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { ap_u -= 4; }
+            if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { ap_u -= 2; }
             if self.crus_prayer_turns > 0 { ap_u -= 3; }
             if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
             if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { ap_u -= 3; }

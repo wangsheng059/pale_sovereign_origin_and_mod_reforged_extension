@@ -1020,7 +1020,7 @@ pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) 
     execute_curse_of_ages_tile_rs(b, uid, b.actors[ti].tile)
 }
 
-/// Gen 88 (#19): Pale/BGP Necro Infusion — 4 AP / 12 Fat (3/9 mastered), r=1..8, 2/3 turns,
+/// Gen 88 (#19): Pale/BGP Necro Infusion — 4 AP / 16 Fat (3/12 mastered), r=1..8, 2/3 turns,
 /// refreshable; heals `10 + W/4` HP & restores `10 + W/6` Fatigue every cast;
 /// grants up to `+2 AP` ONLY on initial application (`!had_infusion`) when target has not ended turn.
 pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
@@ -1036,7 +1036,7 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
     {
         return false;
     }
-    let (inf_ap, inf_fat) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 12);
+    let (inf_ap, inf_fat) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 16);
     let (inf_rmin, inf_rmax) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
     let d = b.map.tile_dist(a.tile, al.tile);
     if d < inf_rmin || d > inf_rmax || a.ap < inf_ap || !a.can_afford_skill_fat(inf_fat) {
