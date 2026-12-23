@@ -76,6 +76,27 @@ T.logPair <- function( _scenario, _kv )
 };
 
 // Create an assertion collector that forbids empty-shell passes (requires >= 1 check).
+// Who stands where at the moment a check fails: units are removed before the summary is written.
+T.logScene <- function( _msg )
+{
+    if (this.Arena == null)
+        return;
+    local out = "";
+    try
+    {
+        foreach (u in ::Tactical.Entities.getAllInstancesAsArray())
+        {
+            if (u == null || ::MSU.isNull(u) || !u.isPlacedOnMap() || u.getTile().SquareCoords.X <= 2)
+                continue;
+            local at = u.getTile().SquareCoords;
+            out += " | " + u.getName() + " f" + u.getFaction() + " @" + (at.X - this.Arena.X) + "," + (at.Y - this.Arena.Y) + " morale=" + u.getMoraleState()
+                + " zoc=" + u.isExertingZoneOfControl() + " stun=" + u.getCurrentProperties().IsStunned + " hp=" + u.getHitpoints();
+        }
+    }
+    catch (e) { out += " | scene error: " + e; }
+    ::logInfo("[CAV_TEST][SCENE] " + _msg + " travelling=" + ::Tactical.getNavigator().IsTravelling + out);
+};
+
 T.newChecker <- function()
 {
     local c = {
@@ -87,7 +108,11 @@ T.newChecker <- function()
     {
         this.Checks += 1;
         if (!_cond)
+        {
             this.Fails.push(_msg + " [hidden arena tiles " + T.countHidden() + "]");
+            if (this.Fails.len() == 1)
+                T.logScene(_msg);
+        }
         return _cond;
     };
     c.eq <- function( _actual, _expected, _msg )
@@ -95,7 +120,11 @@ T.newChecker <- function()
         this.Checks += 1;
         local matched = (_actual == _expected) && (typeof _actual == typeof _expected || ((typeof _actual == "integer" || typeof _actual == "float") && (typeof _expected == "integer" || typeof _expected == "float")));
         if (!matched)
+        {
             this.Fails.push(_msg + " (actual=" + _actual + ", expected=" + _expected + ")");
+            if (this.Fails.len() == 1)
+                T.logScene(_msg);
+        }
         return matched;
     };
     c.approx <- function( _actual, _expected, _eps, _msg )
@@ -105,7 +134,11 @@ T.newChecker <- function()
         if (diff < 0)
             diff = -diff;
         if (diff > _eps)
+        {
             this.Fails.push(_msg + " (actual=" + _actual + ", expected=" + _expected + ", eps=" + _eps + ")");
+            if (this.Fails.len() == 1)
+                T.logScene(_msg);
+        }
         return diff <= _eps;
     };
     c.inRange <- function( _actual, _lo, _hi, _msg )
@@ -113,7 +146,11 @@ T.newChecker <- function()
         this.Checks += 1;
         local inside = (_actual >= _lo && _actual <= _hi);
         if (!inside)
+        {
             this.Fails.push(_msg + " (actual=" + _actual + ", range=[" + _lo + "," + _hi + "])");
+            if (this.Fails.len() == 1)
+                T.logScene(_msg);
+        }
         return inside;
     };
     c.note <- function( _text )
@@ -155,6 +192,7 @@ T.caseRun <- function( _num, _name, _fn )
     catch (err)
     {
         c.Fails.push("exception: " + err);
+        T.logScene("exception: " + err);
         c.Checks += 1;
     }
     return this.finishCase(_num, _name, c);
@@ -656,6 +694,18 @@ T.spawnUnit <- function( _script, _faction, _x, _y, _equipRandom = false )
     local tile = ::Tactical.getTileSquare(_x, _y);
     if (tile == null)
         return null;
+    // Someone left over on this tile would share it with the new unit, and the test would read the wrong one.
+    if (tile.IsOccupiedByActor && tile.getEntity() != null)
+    {
+        local other = tile.getEntity(), sz = ::Tactical.getMapSize(), parked = null;
+        for (local i = 0; i < 2 * (sz.Y - 2) && parked == null; ++i)
+        {
+            local spot = ::Tactical.getTileSquare(1 + i % 2, 1 + i / 2);
+            if (spot != null && spot.IsEmpty)
+                parked = this.placeAt(other, 1 + i % 2, 1 + i / 2);
+        }
+        ::logInfo("[CAV_TEST][INFO] moved " + other.getName() + " off " + _x + "," + _y + (parked == null ? " FAILED" : ""));
+    }
     if (!tile.IsEmpty && !tile.IsOccupiedByActor)
         tile.clear();
     local ent = ::Tactical.spawnEntity(_script, tile.Coords.X, tile.Coords.Y);

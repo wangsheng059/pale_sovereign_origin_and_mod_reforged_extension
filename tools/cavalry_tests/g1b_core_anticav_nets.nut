@@ -361,7 +361,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Verify checkChargeMorale passes exact penalties (-10 / -15 without Hooves; -18 / -22 with Hooves).
             local dummyTile = center.getNextTile(3);
             local origRiderTile = rider.getTile();
-            T.placeAt(rider, dummyTile.SquareCoords.X, dummyTile.SquareCoords.Y);
+            c.ok(T.placeAt(rider, dummyTile.SquareCoords.X, dummyTile.SquareCoords.Y) != null, "landing tile is free for the rider");
+            c.eq(rider.getTile().getDistanceTo(target.getTile()), 1, "rider stands next to the target before the morale checks");
             local capturedMorale = [];
             local origCheckMorale = target.checkMorale;
             target.checkMorale = function( _change, _difficulty, _type = 0, _showIconBeforeMoraleIcon = "", _noNewLine = false )
@@ -373,6 +374,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 1, DeathRide = false }, dummyTile);
             M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 2, DeathRide = false }, dummyTile);
             T.givePerk(rider, "scripts/skills/perks/perk_pale_iron_hooves");
+            c.eq(capturedMorale.len(), 2, "both checks without iron hooves arrived, distance " + rider.getTile().getDistanceTo(target.getTile()));
             if (target.getID() in M.Battle.MoraleRounds) delete M.Battle.MoraleRounds[target.getID()];
             M.checkChargeMorale({ Rider = rider, Target = target, TargetID = target.getID(), State = M.getState(rider), Pincer = true, PincerTier = 1, DeathRide = false }, dummyTile);
             if (target.getID() in M.Battle.MoraleRounds) delete M.Battle.MoraleRounds[target.getID()];
@@ -774,7 +776,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(!(def.getID() in M.Battle.BraceRounds), "skipped brace does NOT consume round charge");
 
             // Move pinner to 2 tiles away (polearm threat only) => canBrace == true!
-            T.placeAt(pinner, _arena.X + 7, _arena.Y + 3);
+            c.ok(T.placeAt(pinner, _arena.X + 7, _arena.Y + 3) != null, "tile two steps away is free for the pinner");
             c.eq(M.canBrace(def, charger), true, "2-tile hostile does NOT block passive brace");
 
             // Move charger adjacent (simulating landing) and execute braceCharge: 0 AP & 0 Fatigue spent, consumes round charge!
