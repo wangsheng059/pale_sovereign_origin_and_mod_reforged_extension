@@ -8,16 +8,16 @@ local S = ::PaleSovereign, M = S.Mounts, AI = M.AI;
 AI.Tactics <- {
     EngageFactor = 0.95,     // 本回合就能走过去砍到人的价值，相对一次满距冲锋
     StageFloor = 0.22,       // 蓄势价值低于此值就不再等，照常接敌
-    StageStale = 0.22,       // 每多空等一回合，蓄势价值扣减
+    StageStale = 0.35,       // 每多空等一回合，蓄势价值扣减
     StageStaleLine = 0.06,   // 本方步兵阵线还没接敌时的扣减
-    StageFloorContact = 0.35,// 本方步兵已经打起来时，蓄势至少要值这么多，否则直接参战
+    StageFloorContact = 0.60,// 本方步兵已经打起来时，蓄势至少要值这么多，否则直接参战
     StageBarren = 0.25,      // 这回合冲不成的静止目标，下回合多半还是冲不成
     StageChecks = 6,         // 最有希望的几格实际试走冲锋路线，走得通就不打上面的折扣
     ChargeTarget = 1.15,     // 冲锋评分里目标本身的价值占几成
     ChargeKill = 0.95,       // 冲锋把目标打死的额外价值
     ChargeFocus = 2.5,       // 冲锋削弱一个还能还手的敌人，按省下几回合还手计价
-    LineGap = 0.55,          // 冲锋落点每脱离阵线一格的风险
-    LoneRisk = 0.22,         // 落点附近每多一个没人接应得住的敌人的风险
+    LineGap = 0.30,          // 冲锋落点每脱离阵线一格的风险
+    LoneRisk = 0.10,         // 落点附近每多一个没人接应得住的敌人的风险
     LineGapStage = 0.10,     // 蓄势格每脱离阵线一格的扣减
     EngageContact = 1.30,    // 队友已经在打：这回合就砍得到人时，退开重冲等于白丢一回合出手，按这个倍数比较
     StageGain = 0.06,        // 换位至少要多赚这么多才动

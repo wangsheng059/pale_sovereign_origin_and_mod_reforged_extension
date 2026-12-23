@@ -1620,7 +1620,11 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
                         local stepPenaltyAP = (reqAP - refund) + (stTile.getDistanceTo(ft) > origin.getDistanceTo(ft) ? 2 : 0);
                         local ev = this.scoreChargePlan(_behavior, _actor, plan, stepPenaltyAP, reqFat, _role, _masterCtx, _baseline);
                         if (ev.Score <= 0.0)
+                        {
+                            if (ev.RejectReason != "" && _diag.RejectedReasons.len() < 8)
+                                _diag.RejectedReasons.push("step_" + ev.RejectReason);
                             continue;
+                        }
                         if (best == null || ev.Score > best.Score)
                         {
                             best = {
