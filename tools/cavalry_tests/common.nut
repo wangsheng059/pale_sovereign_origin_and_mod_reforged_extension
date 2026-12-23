@@ -610,6 +610,15 @@ T.revealArena <- function( _cx, _cy, _radius = 8 )
 };
 
 // Safely place or move an actor onto (x, y) while Navigator is idle.
+// clear() only takes the ground details away. A tree or rock of the random map stays and blocks the tile without a
+// word: teleport does nothing, and spawnEntity puts the unit on top of it.
+T.clearTile <- function( _tile )
+{
+    if (!_tile.IsEmpty && !_tile.IsOccupiedByActor)
+        _tile.removeObject();
+    _tile.clear();
+};
+
 T.placeAt <- function( _actor, _x, _y )
 {
     local tile = ::Tactical.getTileSquare(_x, _y);
@@ -618,7 +627,7 @@ T.placeAt <- function( _actor, _x, _y )
     if (tile.IsOccupiedByActor && tile.getEntity() != null && !::MSU.isEqual(tile.getEntity(), _actor))
         return null;
     if (!tile.IsEmpty && !tile.IsOccupiedByActor)
-        tile.clear();
+        this.clearTile(tile);
     if (_actor.isPlacedOnMap())
     {
         local prevFree = null;
@@ -676,7 +685,7 @@ T.prepareFlatArena <- function( _w = 10, _h = 7 )
             local tile = ::Tactical.getTileSquare(x, y);
             if (tile == null)
                 continue;
-            tile.clear();
+            this.clearTile(tile);
             tile.Level = 0;
             tile.Type = ::Const.Tactical.TerrainType.FlatGround;
             tile.IsBadTerrain = false;
@@ -707,7 +716,7 @@ T.spawnUnit <- function( _script, _faction, _x, _y, _equipRandom = false )
         ::logInfo("[CAV_TEST][INFO] moved " + other.getName() + " off " + _x + "," + _y + (parked == null ? " FAILED" : ""));
     }
     if (!tile.IsEmpty && !tile.IsOccupiedByActor)
-        tile.clear();
+        this.clearTile(tile);
     local ent = ::Tactical.spawnEntity(_script, tile.Coords.X, tile.Coords.Y);
     if (ent == null)
         return null;

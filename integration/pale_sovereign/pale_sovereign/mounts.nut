@@ -61,6 +61,7 @@ local M = {
     MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
     MountFatSpectralCharge = 20,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
+    ChargeAPMax = 7,                                                  // 冲锋行动点上限；下限是各家族的 Charge.AP
     ChargeRiderFatigueBase = 10,                                      // 冲锋/灵体贯阵骑手疲劳 = 10 + 主手 1 技能实时疲劳
     MountFatWheelLight = 15,                                          // 轻骑回马消耗的坐骑疲劳
     MountFatWheelHeavy = 20,                                          // 重骑回马消耗的坐骑疲劳
@@ -1247,7 +1248,8 @@ M.pullRule <- function( _state )
     };
 };
 
-// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定家族基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= 10 + 主手武器 1 技能实时疲劳；双手武器最低 6 AP
+// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定家族基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= 10 + 主手武器 1 技能实时疲劳。
+// 行动点 = 主手武器 1 技能 + 1，限制在 5–7：等于没学「骑战」时骑马挥一次的费用。下限防止便宜武器换来便宜冲撞
 M.calcChargeRiderFatigue <- function( _skillFatigue, _actor = null )
 {
     local mult = 1.0;
@@ -1257,7 +1259,21 @@ M.calcChargeRiderFatigue <- function( _skillFatigue, _actor = null )
     return ::Math.max(0, baseFat + _skillFatigue.tointeger());
 };
 
-M.chargeCost <- function( _state, _twoHanded, _actor = null )
+// 武器技能不含骑乘 +1 的行动点。矛精通等让下一击免费时，冲锋仍按武器原价
+M.getSwingAP <- function( _skill, _actor )
+{
+    local ap = _skill.m.ActionPointCost, state = this.getState(_actor);
+    if (ap <= 0)
+        return _skill.getBaseValue("ActionPointCost");
+    if (state != null && state.Riding)
+        foreach (taxed in this.getTaxedSkills(_actor, state))
+            if (::MSU.isEqual(taxed, _skill))
+                return ap - 1;
+    return ap;
+};
+
+// 没有 _actor 时（营地预览）由 _swingAP 给出主手 1 技能的行动点
+M.chargeCost <- function( _state, _actor = null, _swingAP = 4 )
 {
     local charge = _state.Family.Charge;
     if (charge == null)
@@ -1271,9 +1287,9 @@ M.chargeCost <- function( _state, _twoHanded, _actor = null )
     {
         local atk = this.getChargeAttack(_actor);
         if (atk != null)
-            riderFat = this.calcChargeRiderFatigue(atk.getFatigueCost(), _actor);
+            riderFat = this.calcChargeRiderFatigue(atk.getFatigueCost(), _actor), _swingAP = this.getSwingAP(atk, _actor);
     }
-    return { AP = _twoHanded ? ::Math.max(6, charge.AP) : charge.AP, Fatigue = mountFat, MountFatigue = mountFat, RiderFatigue = riderFat };
+    return { AP = ::Math.max(charge.AP, ::Math.min(this.ChargeAPMax, _swingAP + 1)), Fatigue = mountFat, MountFatigue = mountFat, RiderFatigue = riderFat };
 };
 
 M.getChargeMountFatigue <- function( _actor, _isSpectral = false )
@@ -1283,8 +1299,7 @@ M.getChargeMountFatigue <- function( _actor, _isSpectral = false )
         return 0;
     if (_isSpectral)
         return this.MountFatSpectralCharge;
-    local weapon = this.getMainhandMelee(_actor);
-    local cost = this.chargeCost(state, weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    local cost = this.chargeCost(state, _actor);
     return cost != null ? cost.MountFatigue : 0;
 };
 
@@ -1614,7 +1629,7 @@ M.recordTooltip <- function( _record )
         { id = 5, type = "text", icon = "ui/icons/rf_reach.png", text = "骑乘触及 +" + family.Reach + "，坐骑分担身体伤害 " + family.Share + "%" }
     ];
     if (family.Charge != null)
-        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：" + family.Charge.AP + " 行动点，坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
+        ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：主手 1 技能行动点 +1（" + family.Charge.AP + "–" + this.ChargeAPMax + "），坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
     ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
     if (family.LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });

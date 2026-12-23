@@ -42,8 +42,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
     // 双端计费：行动点与坐骑疲劳走 M.chargeCost，技能自身 FatigueCost 返还骑手主手 1 技能的实时疲劳
     function getChargeCost()
     {
-        local M = ::PaleSovereign.Mounts, actor = this.getContainer().getActor(), weapon = M.getMainhandMelee(actor);
-        return M.chargeCost(this.getState(), weapon != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded), actor);
+        return ::PaleSovereign.Mounts.chargeCost(this.getState(), this.getContainer().getActor());
     }
 
     function getActionPointCost()
@@ -145,6 +144,7 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
             speedVal = ram.Speed;
             parts += (parts == "" ? "" : "，") + i + " 格 " + ::MSU.Text.colorPositive("" + ram.Total);
         }
+        line("ui/icons/action_points.png", "行动点 = 主手 1 技能 + 1（最少 " + rules.AP + "，最多 " + M.ChargeAPMax + "），不受骑乘附加影响");
         local mountFatCost = this.getMountFatigueCost();
         line("ui/icons/fatigue.png", "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mountFatCost) + " 点（骑手另耗 10 + 主手 1 技能疲劳）");
         line("ui/icons/regular_damage.png", "冲撞必中身体：" + parts + " 点伤害" + (speedVal > 0 ? ("（含主动值冲速 +" + speedVal + "）") : "（按 max(0, 有效主动 − 坐骑疲劳) / 10 计冲速）"));

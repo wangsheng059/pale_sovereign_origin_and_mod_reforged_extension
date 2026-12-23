@@ -875,7 +875,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
         Mount = def,
         Family = fam
     };
-    local cost = M.chargeCost(state, _riderInfo.twoHanded);
+    local cost = M.chargeCost(state, null, _riderInfo.swingAP);
     out.riding = true;
     out.light = fam.Light == "always" || fam.Light != "never" && (armorDef == null || armorDef.Class == "light") && weight <= M.WeightLimit;
     out.mode = out.light ? "轻骑" : "重骑";
@@ -963,11 +963,10 @@ U.buildRiderInfoFromBro <- function( _bro )
 {
     local weight = M.getWeight(_bro), loadWeight = M.getLoadWeight(_bro), types = ::Const.Items.ItemType;
     local main = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand), off = _bro.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
-    local twoHanded = false, weaponName = "", weapon = "";
+    local weaponName = "", weapon = "";
     if (main != null && main != -1)
     {
         weaponName = main.getName();
-        twoHanded = main.isItemType(types.TwoHanded);
         if (main.getID().find("weapon.pale_staff") != 0)
             weapon = main.isItemType(types.RangedWeapon) ? "ranged" : (main.isItemType(types.MeleeWeapon) ? "melee" : "");
     }
@@ -1021,12 +1020,15 @@ U.buildRiderInfoFromBro <- function( _bro )
     }
     catch (e) { footInit = 0; }
 
-    local chargeAtkFat = 0;
+    local chargeAtkFat = 0, swingAP = 4;
     try
     {
         local atk = M.getChargeAttack(_bro);
         if (atk != null)
+        {
             chargeAtkFat = M.calcChargeRiderFatigue(atk.getFatigueCost(), _bro);
+            swingAP = M.getSwingAP(atk, _bro);
+        }
     }
     catch (eFat) {}
 
@@ -1051,7 +1053,7 @@ U.buildRiderInfoFromBro <- function( _bro )
         reinHand = isSpectral || grip == null ? -1 : grip,
         weaponName = weaponName,
         weapon = weapon,
-        twoHanded = twoHanded,
+        swingAP = swingAP,
         offhandTax = offhandTax,
         blocked = blocked,
         hasCombat = M.hasPerk(_bro, "Combat"),
@@ -1066,7 +1068,7 @@ U.buildRiderInfoFromBro <- function( _bro )
 U.plainRider <- function( _weight, _isCoffin, _loadWeight = null )
 {
     return {
-        kind = "undead", weight = _weight, loadWeight = _loadWeight != null ? _loadWeight : _weight, twoHanded = false, weaponName = "", weapon = "", offhandTax = false, blocked = [],
+        kind = "undead", weight = _weight, loadWeight = _loadWeight != null ? _loadWeight : _weight, swingAP = 4, weaponName = "", weapon = "", offhandTax = false, blocked = [],
         initiative = 0, initiativeRate = 1.0, chargeAttackFatigue = 0,
         hasCombat = false, hasArchery = false, hasTrample = false, hasWheel = false, hasHooves = false,
         isGhost = false, isSpectral = false, isCoffin = _isCoffin
@@ -3046,8 +3048,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
     local attackInfo = attack != null ? M.describeAttack(attack, actor) : null;
     local weaponName = (attackInfo != null && attackInfo.Weapon != null) ? attackInfo.Weapon.getName() : "主手武器";
     local attackName = attack != null ? attack.getName() : "主攻击";
-    local twoHanded = (attackInfo != null && attackInfo.Weapon != null && attackInfo.Weapon.isItemType(::Const.Items.ItemType.TwoHanded));
-    local cost = M.chargeCost(state, twoHanded, actor);
+    local cost = M.chargeCost(state, actor);
     local wheelBonus = M.hasWheelBonus(state);
     local braceInfo = this.describeBraceStatus(target, actor);
     local targetMounted = M.isMounted(target);

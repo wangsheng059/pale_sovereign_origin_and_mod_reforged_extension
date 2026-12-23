@@ -722,7 +722,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 c.eq(fdef.ImpactCap, null, "family " + fid + " ImpactCap == null");
                 if (fdef.Charge != null)
-                    c.eq(fdef.Charge.AP, 5, "family " + fid + " unified Charge.AP == 5 (1H=5 / 2H=6)");
+                    c.eq(fdef.Charge.AP, 5, "family " + fid + " unified Charge.AP floor == 5 (cap 7)");
             }
 
             // Verify live M.getLoadWeight includes weapon + offhand + bag (100%) + accessory pet (-10),
@@ -1256,14 +1256,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 28, "Val=1 heavy armor adds +8 mount charge fatigue (20+8=28)");
+            c.eq(M.chargeCost(st).Fatigue, 28, "Val=1 heavy armor adds +8 mount charge fatigue (20+8=28)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st, false).Fatigue, 28, "Val=0 heavy armor STILL adds +8 mount charge fatigue");
+            c.eq(M.chargeCost(st).Fatigue, 28, "Val=0 heavy armor STILL adds +8 mount charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;

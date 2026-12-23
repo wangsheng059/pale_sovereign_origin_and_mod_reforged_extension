@@ -34,7 +34,7 @@ AI.canRiderChargeTile <- function( _foe, _tile, _soon = false )
     local weapon = M.getMainhandMelee(_foe), tile = _foe.getTile(), properties = _foe.getCurrentProperties();
     if (weapon == null || properties.IsRooted || properties.IsStunned || M.chargeCooldownLeft(state) > (_soon ? 1 : 0) || tile.hasZoneOfControlOtherThan(_foe.getAlliedFactions()))
         return false;
-    local cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded), _foe), ap = _soon ? _foe.getActionPointsMax() : _foe.getActionPoints();
+    local cost = M.chargeCost(state, _foe), ap = _soon ? _foe.getActionPointsMax() : _foe.getActionPoints();
     local riderSpare = _foe.getFatigueMax() - _foe.getFatigue() + (_soon ? this.getRecovery(_foe) : 0) - cost.RiderFatigue;
     local mountSpare = M.getMountFatigueAvailable(_foe) + (_soon ? M.getMountFatigueRec(_foe) : 0) - cost.MountFatigue;
     local distance = tile.getDistanceTo(_tile);

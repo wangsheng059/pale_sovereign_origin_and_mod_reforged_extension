@@ -1043,7 +1043,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(pPois.MeleeSkill - pFoot.MeleeSkill, 5, "necropolis_ride +5% MeleeSkill vs poisoned target");
                     c.approx(pPois.DamageTotalMult / pFoot.DamageTotalMult, 1.10, 0.02, "necropolis_ride +10% melee dmg vs poisoned target");
 
-                    // Serpent mount: MountFatMax=60, MountFatRec=15, Sand & RoughGround == FlatGround, Charge 5/6 AP (no venom), Serpent Bite 3 AP / 12 MF / applies venom!
+                    // Serpent mount: MountFatMax=60, MountFatRec=15, Sand & RoughGround == FlatGround, Charge AP = weapon-1 AP + 1 (no venom), Serpent Bite 3 AP / 12 MF / applies venom!
                     local srRec = M.newRecord("necroserpent");
                     local srSt = M.attach(nk, srRec);
                     nk.setActionPoints(9); nk.setFatigue(0);
@@ -1055,7 +1055,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(fatCosts[::Const.Tactical.TerrainType.Sand], fatCosts[::Const.Tactical.TerrainType.FlatGround], "serpent Sand Fat == FlatGround");
                     c.eq(fatCosts[::Const.Tactical.TerrainType.RoughGround], fatCosts[::Const.Tactical.TerrainType.FlatGround], "serpent RoughGround Fat == FlatGround");
                     local chSk = nk.getSkills().getSkillByID(M.ChargeID);
-                    c.eq(chSk.getActionPointCost(), 6, "serpent + 2H billhook Charge AP == 6");
+                    c.eq(chSk.getActionPointCost(), ::Math.min(7, M.getSwingAP(M.getChargeAttack(nk), nk) + 1), "serpent + 2H billhook Charge AP == strike AP + 1");
                     T.equipLoadout(nk, "scripts/items/weapons/arming_sword", null, null, null);
                     nk.getSkills().update();
                     c.eq(chSk.getActionPointCost(), 5, "serpent + 1H arming_sword Charge AP == 5");
@@ -1810,6 +1810,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local campRiding = M.UI.buildRiderInfoFromBro(bro);
             c.eq(M.getState(bro).Riding, true, "camp preview check: bro is riding");
             c.eq(campRiding.initiative, campFoot.initiative, "camp preview strips the current mount's initiative");
+            c.eq(campRiding.swingAP, campFoot.swingAP, "camp preview strips the mounted +1 AP");
+            local campAtk = M.getChargeAttack(bro);
+            if (campAtk != null)
+                c.eq(M.chargeCost(M.getState(bro), null, campRiding.swingAP).AP, M.chargeCost(M.getState(bro), bro).AP, "camp preview shows the same charge AP as the skill");
             M.detach(bro);
 
             local boundRec = M.getBoundRecord(bro);

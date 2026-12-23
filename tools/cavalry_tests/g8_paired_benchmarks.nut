@@ -292,7 +292,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (tile == null)
                     continue;
                 if (!tile.IsOccupiedByActor)
-                    tile.clear();
+                    T.clearTile(tile);
                 tile.Level = 0;
                 tile.Type = ::Const.Tactical.TerrainType.FlatGround;
                 tile.IsBadTerrain = false;
@@ -430,7 +430,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local ramEx = M.ram({ Family = "horse", Tier = 3, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 55, Hooves = true, Braced = false });
         T.logPair("pair_06_oathbringer_exemplar_stress", {
             exemplarRam3 = ramEx.Total,
-            chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse") }, true).AP,
+            chargeMin2HAP = M.chargeCost({ Family = M.Families.horse, Record = M.newRecord("knight_warhorse") }, null, 6).AP,
             freshSpendFixed = 1
         });
 

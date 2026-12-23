@@ -251,7 +251,7 @@ AI.getChargeOutlook <- function( _actor, _role, _extraFatigue = 0, _extraMountFa
         return out;
     if (M.chargeCooldownLeft(state) > 1)
         return out;
-    local weapon = M.getMainhandMelee(_actor), cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    local cost = M.chargeCost(state, _actor);
     local riderFat = ::Math.max(0, _actor.getFatigue() + _extraFatigue - this.getRecovery(_actor));
     local riderSpare = _actor.getFatigueMax() - riderFat - cost.RiderFatigue;
     local mountFat = ::Math.max(0, state.MountFat + _extraMountFat - state.MountFatRec);

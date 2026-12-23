@@ -1100,8 +1100,7 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
     // Step cost & fatigue drain penalty (plus preserve follow-up attack AP when charging directly).
     risk += _stepAP * 0.08 + _stepFat * 0.008;
     // AP and fatigue left at the landing tile buy a full follow-up swing: worth a second weapon hit.
-    local weapon2 = M.getMainhandMelee(_actor);
-    local chCost2 = M.chargeCost(state, weapon2 != null && weapon2.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    local chCost2 = M.chargeCost(state, _actor);
     // Price both rider fatigue (10 + weapon-1 cost) and mount fatigue (step + charge gallop cost).
     if (chCost2 != null)
         risk += this.getFatiguePrice(_actor, chCost2.RiderFatigue) + this.getMountFatiguePrice(_actor, chCost2.MountFatigue + _stepFat);
@@ -1387,10 +1386,9 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
         _diag.RejectedReasons.push("raised_no_charge_round");
         return null;
     }
-    local weapon = M.getMainhandMelee(_actor);
-    if (weapon == null)
+    if (M.getMainhandMelee(_actor) == null)
         return null;
-    local cost = M.chargeCost(state, weapon.isItemType(::Const.Items.ItemType.TwoHanded), _actor);
+    local cost = M.chargeCost(state, _actor);
     if (cost == null)
         return null;
 

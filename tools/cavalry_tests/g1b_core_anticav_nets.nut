@@ -551,9 +551,50 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(mainTaxed, false, "Mounted Combat exempts mainhand melee weapon skills");
             c.eq(offTaxed, true, "Mounted Combat does NOT exempt offhand weapon skills (+1 AP tax remains)");
 
-            // 2H charge AP minimum is 6.
-            c.eq(M.chargeCost(M.getState(bro), true).AP, 6, "2H weapon charge minimum AP=6");
-            c.eq(M.chargeCost(M.getState(bro), false).AP, 5, "1H horse charge AP=5");
+            // Charge AP = weapon-1 skill AP + 1 within 5-7; the mounted +1 AP tax never counts twice.
+            local chargeSk = bro.getSkills().getSkillByID(M.ChargeID), report = "";
+            foreach (entry in [
+                ["arming_sword", 4, 5], ["fighting_spear", 4, 5], ["dagger", 4, 5], ["ancient/rhomphaia", 4, 5], ["warbrand", 4, 5], ["longsword", 4, 5],
+                ["two_handed_wooden_flail", 5, 6], ["rf_greatsword", 5, 6], ["billhook", 6, 7], ["greatsword", 6, 7], ["greataxe", 6, 7], ["two_handed_hammer", 6, 7]
+            ])
+            {
+                T.equipLoadout(bro, "scripts/items/weapons/" + entry[0], null, null, null);
+                foreach (hasCombat in [true, false])
+                {
+                    if (hasCombat != M.hasPerk(bro, "Combat"))
+                    {
+                        if (hasCombat) T.givePerk(bro, "scripts/skills/perks/perk_pale_mounted_combat");
+                        else bro.getSkills().removeByID(M.Perk.Combat);
+                    }
+                    bro.getSkills().update();
+                    local atk = M.getChargeAttack(bro), who = entry[0] + (hasCombat ? " with" : " without") + " Mounted Combat";
+                    c.ok(atk != null, who + " has a charge attack");
+                    if (atk == null)
+                        continue;
+                    c.eq(atk.m.ActionPointCost, entry[1] + (hasCombat ? 0 : 1), who + ": swing AP on horseback");
+                    c.eq(M.getSwingAP(atk, bro), entry[1], who + ": swing AP without the mounted tax");
+                    c.eq(chargeSk.getActionPointCost(), entry[2], who + ": charge AP");
+                    bro.setActionPoints(entry[2]);
+                    c.eq(chargeSk.isAffordable(), true, who + ": affordable at exactly that AP");
+                    bro.setActionPoints(entry[2] - 1);
+                    c.eq(chargeSk.isAffordable(), false, who + ": not affordable one AP short");
+                    if (hasCombat)
+                        report += entry[0] + "=" + atk.getID() + ":" + atk.m.ActionPointCost + ">" + chargeSk.getActionPointCost() + " ";
+                }
+                T.givePerk(bro, "scripts/skills/perks/perk_pale_mounted_combat");
+            }
+            // Discounts never go below 5, and a spear thrust made free by its mastery still counts at full price.
+            T.equipLoadout(bro, "scripts/items/weapons/dagger", null, null, null);
+            T.givePerk(bro, "scripts/skills/perks/perk_mastery_dagger");
+            bro.getSkills().update();
+            c.eq(chargeSk.getActionPointCost(), 5, "mastered dagger keeps the floor of 5");
+            T.equipLoadout(bro, "scripts/items/weapons/spetum", null, null, null);
+            bro.getSkills().update();
+            local prong = M.getChargeAttack(bro), fullPrice = prong.getBaseValue("ActionPointCost");
+            prong.m.ActionPointCost = 0;
+            c.eq(chargeSk.getActionPointCost(), ::Math.max(5, ::Math.min(7, fullPrice + 1)), "free spear thrust (base " + fullPrice + ") does not discount the charge");
+            bro.getSkills().update();
+            c.note(report + "spetum base=" + fullPrice);
 
             T.despawnUnit(bro);
         });
