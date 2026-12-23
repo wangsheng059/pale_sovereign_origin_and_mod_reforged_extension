@@ -864,7 +864,7 @@ S.buildDashboardData <- function()
             });
         }
     }
-    pushFloatDayTimer("RefineWeakUntil", "炼化虚弱期", "导师决心与疲劳上限 −15%，结束前无法再次炼化常驻亡灵。", "red");
+    pushFloatDayTimer("RefineWeakUntil", "炼化虚弱期", "导师决心与疲劳值上限 −15%，结束前无法再次炼化常驻亡灵。", "red");
     pushFloatDayTimer("RitualUntil", "仪式反噬 / 调息", "近期高阶仪式余波尚未散去。", "gold");
     pushFloatDayTimer("WhispersUntil", "亡语低徊", "亡者低语环绕营地，影响导师状态。", "violet");
 
@@ -2184,7 +2184,7 @@ S.campPanel = function( _event, _screen )
             "只读查看战团全部锁魂者属性、天赋星、生前特技、破限状态、装备详情，以及 5 职业完整特技树与可锁敌种表。");
     }
     local hubDesc = o == this.Oath.Champion
-        ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、24 升阶分支图谱、古堡亡城驻防与净世圣教军情传奇图鉴。"
+        ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、27 升阶分支图谱、古堡亡城驻防与净世圣教军情传奇图鉴。"
         : (o == this.Oath.Scourge
             ? "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/术法/精炼/统领/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。"
             : "只读查看战团全局状态看板（防腐秘仪/魂炉队列/倒计时/专属随从）、古堡亡城驻防与净世圣教军情传奇图鉴。");

@@ -122,7 +122,7 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             local units = S.injuredUndead();
             S.mendUndead(units, S.MendAll.Pct);
             S.followerAwardXP("embalmer", 2);
-            return "防腐师连夜把盐浆与筋线分给每一具受损的躯壳。\n\n（" + units.len() + " 名常驻亡灵各恢复 35% 最大生命，防腐尸骸剩余 " + S.get("Reserve") + " 点）";
+            return "防腐师连夜把盐浆与筋线分给每一具受损的躯壳。\n\n（" + units.len() + " 名常驻亡灵各恢复 35% 最大生命值，防腐尸骸剩余 " + S.get("Reserve") + " 点）";
         });
     local pet = this.mainPet();
     if (this.oath() == this.Oath.Champion && pet != null && pet.m.Wounds > 0 && reserve >= this.CoffinMendCost)
@@ -254,7 +254,7 @@ S.slaughterPanel <- function( _event, _screen )
 S.mendPanel <- function( _event, _screen )
 {
     local singleCost = this.mendSingleCost();
-    _screen.Text = "选一名受损的常驻亡灵，立刻替它填补伤口。\n\n（消耗 " + singleCost + " 点防腐尸骸，恢复 45% 最大生命。" + this.resourceLine() + "）";
+    _screen.Text = "选一名受损的常驻亡灵，立刻替它填补伤口。\n\n（消耗 " + singleCost + " 点防腐尸骸，恢复 45% 最大生命值。" + this.resourceLine() + "）";
     this.pagedUnits(_screen, this.injuredUndead(), this.EmbalmPage,
         @(bro) bro.getName() + "（生命 " + bro.getHitpoints() + " / " + bro.getHitpointsMax() + "）",
         function( bro )

@@ -40,7 +40,7 @@ this.pale_diff_temper_effect <- ::inherit("scripts/skills/skill", {
         local ret = this.skill.getTooltip();
         local t = ::Math.max(1, ::Math.min(5, this.m.Tier));
         local hpPct = t * 3;
-        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("+" + hpPct + "%") + " 最大生命" });
+        ret.push({ id = 10, type = "text", icon = "ui/icons/health.png", text = ::MSU.Text.colorPositive("+" + hpPct + "%") + " 最大生命值" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/melee_skill.png", text = ::MSU.Text.colorPositive("+" + t) + " 近战技能" });
         ret.push({ id = 12, type = "text", icon = "ui/icons/ranged_skill.png", text = ::MSU.Text.colorPositive("+" + t) + " 远程技能" });
         ret.push({ id = 13, type = "text", icon = "ui/icons/melee_defense.png", text = ::MSU.Text.colorPositive("+" + t) + " 近战防御" });

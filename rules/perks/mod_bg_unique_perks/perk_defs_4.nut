@@ -99,7 +99,7 @@
 		Type = ::UPD.EffectType.Active,
 		Description = [
 			"解锁“尸爆”技能：消耗 " + ::MSU.Text.colorNegative("4") + " 行动点数、" + ::MSU.Text.colorNegative("12") + " 疲劳，施法距离 6 格，摧毁目标格的一具尸体（含即将自行爬起的尸体与永恒禁卫残骸，摧毁后不再复生）。",
-			"对目标格和相邻 1 格内的所有敌人（不伤友军）造成钝器伤害，等于该尸体生前最大生命的 " + ::MSU.Text.colorPositive("20% + W/4 %") + "；幸存敌人进行难度 " + ::MSU.Text.colorNegative("-W/5") + " 的士气检定（W = 施放时当前决心 − 20）。",
+			"对目标格和相邻 1 格内的所有敌人（不伤友军）造成钝器伤害，等于该尸体生前最大生命值的 " + ::MSU.Text.colorPositive("20% + W/4 %") + "；幸存敌人进行难度 " + ::MSU.Text.colorNegative("-W/5") + " 的士气检定（W = 施放时当前决心 − 20）。",
 			"尸体死亡时身上的头甲、身甲还有剩余耐久的，额外造成劈砍伤害，等于剩余耐久总和的 " + ::MSU.Text.colorPositive("25%") + "（对护甲伤害效率 " + ::MSU.Text.colorPositive("150%") + "）。",
 			"被波及的敌人陷入“踉跄”。"
 		]

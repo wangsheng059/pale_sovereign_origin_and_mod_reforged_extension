@@ -2674,7 +2674,7 @@ MC.missingText <- function( _res, _money, _items )
 MC.mountSpec <- function( _mountID )
 {
     local def = M.Mounts[_mountID], fam = M.Families[def.Family];
-    local text = def.Tier + " 阶" + fam.Name + "，耐久 " + def.Durability + "，替骑手挡 " + fam.Share + "% 伤；坐骑疲劳上限 " + M.calcMountFatigueMax(_mountID) + "，每回合恢复 " + M.calcMountFatigueRec(_mountID) + "；";
+    local text = def.Tier + " 阶" + fam.Name + "，耐久 " + def.Durability + "，替骑手挡 " + fam.Share + "% 伤；坐骑疲劳值上限 " + M.calcMountFatigueMax(_mountID) + "，每回合恢复 " + M.calcMountFatigueRec(_mountID) + "；";
     text += fam.Charge == null ? "不能冲锋" : "冲锋最远 " + (fam.Charge.Max + def.ExtraChargeRange) + " 格，每次坐骑疲劳 " + fam.Charge.Fatigue;
     text += "；触及 +" + fam.Reach + "，主动值 " + (fam.Initiative > 0 ? "+" : "") + fam.Initiative + "。";
     foreach (trait in def.TraitText)
@@ -2689,7 +2689,7 @@ MC.armorSpec <- function( _armorID )
         names += (names == "" ? "" : "、") + M.Families[family].Name;
     local text = M.ArmorClasses[def.Class].Name + "甲，给" + (def.UndeadOnly ? "亡灵" : "") + names + "披" + (def.MinTier > 1 ? "（" + def.MinTier + " 阶以上）" : "") + "，甲值 " + def.Armor;
     if (penalty > 0)
-        text += "；坐骑疲劳上限 −" + penalty;
+        text += "；坐骑疲劳值上限 −" + penalty;
     if (def.ChargeFatigue != 0)
         text += "；坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
     if (def.Initiative != 0)
@@ -4128,7 +4128,7 @@ MC.teachPanel <- function( _event, _screen )
         local perk = ::Const.Perks.findById(M.Perk[key]);
         _screen.Text += "\n· " + perk.Name + "：" + perk.Tooltip;
     }
-    _screen.Text += "\n· 骑乘时走路只累坐骑，冲锋消耗坐骑疲劳与骑手「10 + 主手 1 技能」疲劳；骑手全身装备、背包与饰品位宠物的总负重会压低坐骑疲劳上限，太累就走不动、冲不了。";
+    _screen.Text += "\n· 骑乘时走路只累坐骑，冲锋消耗坐骑疲劳与骑手「10 + 主手 1 技能」疲劳；骑手全身装备、背包与饰品栏宠物的总负重会压低坐骑疲劳值上限，太累就走不动、冲不了。";
 
     if (this.teachActive())
     {

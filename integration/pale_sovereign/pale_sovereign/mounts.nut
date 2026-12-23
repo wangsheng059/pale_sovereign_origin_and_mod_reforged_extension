@@ -1590,7 +1590,7 @@ M.armorTooltip <- function( _armorID, _value )
     local cost = "";
     local fatPen = this.ArmorClasses[def.Class].MountFatPenalty;
     if (fatPen > 0)
-        cost += "坐骑疲劳上限 -" + fatPen;
+        cost += "坐骑疲劳值上限 −" + fatPen;
     if (def.ChargeFatigue != 0)
         cost += (cost == "" ? "" : "，") + "坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
     if (def.Initiative != 0)
@@ -1615,7 +1615,7 @@ M.recordTooltip <- function( _record )
     ];
     if (family.Charge != null)
         ret.push({ id = 5, type = "text", icon = "ui/icons/action_points.png", text = "冲锋：" + family.Charge.AP + " 行动点，坐骑疲劳 " + family.Charge.Fatigue + "，最远 " + family.Charge.Max + " 格" });
-    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手总负重（装备、背包与饰品宠物）和鞍甲会压低上限" });
+    ret.push({ id = 5, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + this.calcMountFatigueMax(_record.Mount) + "，每回合恢复 " + this.calcMountFatigueRec(_record.Mount) + "；骑手总负重（装备、背包与饰品栏宠物）和鞍甲会压低上限" });
     if (family.LimitWeight)
         ret.push({ id = 5, type = "text", icon = "ui/icons/bag.png", text = "骑手头盔与身甲的疲劳消耗合计不得超过 " + this.WeightLimit });
     foreach (text in def.TraitText)

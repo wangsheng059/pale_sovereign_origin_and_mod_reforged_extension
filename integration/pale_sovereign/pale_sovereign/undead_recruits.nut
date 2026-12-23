@@ -190,7 +190,7 @@ S.UndeadTraits <- {
         Effects = [["ui/icons/regular_damage.png", "生命低于 50% 时造成的伤害 +15%"]] },
     embalmed = { Name = "精良防腐", Excluded = ["trait.pale_putrid"],
         Description = "缝合它的人用足了药草和松脂，这具身体几乎看不出腐坏的痕迹。",
-        Effects = [["ui/icons/health.png", "每日修补额外恢复 10% 最大生命"], ["ui/icons/health.png", "战斗中受到死灵技能的治疗 +25%"]] },
+        Effects = [["ui/icons/health.png", "每日修补额外恢复 10% 最大生命值"], ["ui/icons/health.png", "战斗中受到死灵技能的治疗 +25%"]] },
     thick_hide = { Name = "硬皮", Excluded = [],
         Description = "盐痂结成了厚厚一层硬壳，刀砍上去像劈在老树皮上。",
         Effects = [["ui/icons/special.png", "受到重伤的阈值提高 25%"], ["ui/icons/armor_head.png", "被击中头部时的额外伤害降低 25%"]] },

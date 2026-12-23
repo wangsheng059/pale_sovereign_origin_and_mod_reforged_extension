@@ -303,7 +303,7 @@ S.UndeadEvents.living_broken_prayer <- {
             {
                 local zombie = _event.role("zombie");
                 zombie.setHitpoints(::Math.min(zombie.getHitpointsMax(), zombie.getHitpoints() + ::Math.floor(zombie.getHitpointsMax() * 0.25)));
-                _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = zombie.getName() + " 恢复 25% 最大生命" });
+                _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = zombie.getName() + " 恢复 25% 最大生命值" });
                 if (!S.uevtRemoveOne(_event, zombie, ["trait.pale_zombie_seeping_ichor"]))
                 {
                     if (::Math.rand(1, 100) <= 40 && !S.uevtGiveTrait(_event, zombie, "salted"))
@@ -766,7 +766,7 @@ S.UndeadEvents.living_black_stitch <- {
                 local tailor = _event.role("tailor");
                 local undead = _event.role("undead");
                 undead.setHitpoints(::Math.min(undead.getHitpointsMax(), undead.getHitpoints() + ::Math.floor(undead.getHitpointsMax() * 0.25)));
-                _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = undead.getName() + " 恢复 25% 最大生命" });
+                _event.m.Effects.push({ id = 16, icon = "ui/icons/health.png", text = undead.getName() + " 恢复 25% 最大生命值" });
                 S.uevtXP(_event, tailor, 120);
                 S.uevtXP(_event, undead, 150);
                 return "%tailor%应声收起弯针，只替%undead%把松脱的绑带与甲衬逐一扎紧。虽无奇效，却也稳妥省料。";

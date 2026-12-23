@@ -95,7 +95,7 @@ this.pale_ud_perk <- ::inherit("scripts/skills/skill", {
                 {
                     local heal = ::Math.max(1, ::Math.floor(actor.getHitpointsMax() * 0.08));
                     ret.push({ id = 10, type = "text", icon = "ui/icons/health.png",
-                        text = "每回合开始回复 " + ::MSU.Text.colorPositive("" + heal) + " 点生命（8% 最大生命）" });
+                        text = "每回合开始回复 " + ::MSU.Text.colorPositive("" + heal) + " 点生命（8% 最大生命值）" });
                 }
                 break;
             case "soften_blows":

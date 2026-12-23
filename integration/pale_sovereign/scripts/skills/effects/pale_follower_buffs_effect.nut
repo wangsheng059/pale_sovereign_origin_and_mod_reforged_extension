@@ -40,7 +40,7 @@ this.pale_follower_buffs_effect <- ::inherit("scripts/skills/skill", {
             if (emb >= 3)
                 lines.push(["ui/icons/fatigue.png", "防腐师（3 级）：疲劳值上限 +10"]);
             if (emb >= 4)
-                lines.push(["ui/icons/health.png", "防腐师（4 级）：每回合开始回复 4% 最大生命"]);
+                lines.push(["ui/icons/health.png", "防腐师（4 级）：每回合开始回复 4% 最大生命值"]);
             if (emb >= 6)
                 lines.push(["ui/icons/armor_body.png", "防腐师（5–6 级）：受到总伤害 −5%，开局头身各 +30 临时护甲，近战伤害 +5%"]);
             else if (emb >= 5)

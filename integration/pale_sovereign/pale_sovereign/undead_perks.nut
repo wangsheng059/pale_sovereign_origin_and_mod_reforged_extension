@@ -30,7 +30,7 @@ S.UndeadPerks <- {
     regenerative = {
         Name = "骨髓再生",
         Icon = "ui/perks/pale_ud_regenerative",
-        Description = "游离的魂火不断修补骨缝裂口。每回合开始时恢复 8% 最大生命。"
+        Description = "游离的魂火不断修补骨缝裂口。每回合开始时恢复 8% 最大生命值。"
     },
     soul_siphon = {
         Name = "灵魂虹吸",

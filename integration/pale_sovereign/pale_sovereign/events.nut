@@ -922,7 +922,7 @@ S.renderEvent <- function( _event, _screen )
             _screen.Text = "镇上的铁匠蹲在马车旁敲了敲旧棺上的铜箍，浑浊的眼睛里闪过一丝精明。他没有多问车厢里运的究竟是死人还是货物，只是吐了口唾沫，低声说这种老式封魂箍配的锁链如今市面上不好找，但他炉子里正好还有几块掺了墓土的黄铜，愿意私下替你铸几条。\n\n话音未落，他又瞥了眼你腰间隐约泛着碧光的布袋，显然是个识货的老手。";
             local price = this.ambitionDone("first_soul_theft") ? 250 : 350;
             if (assets.getMoney() >= price && assets.getArmorParts() >= 10)
-                this.option(_screen, "“" + price + " 金再加 10 点工具，给我打一条结实的。”", function()
+                this.option(_screen, "“" + price + " 克朗再加 10 点工具，给我打一条结实的。”", function()
                 {
                     if (!S.addMaterials("chain", 1))
                         return "仓库没有空位。";
@@ -930,7 +930,7 @@ S.renderEvent <- function( _event, _screen )
                     assets.addArmorParts(-10);
                     local cooldownHours = S.smithCooldownHours();
                     S.set("SmithAfter", S.worldHours() + cooldownHours);
-                    return "铁匠拉上铺门，叮叮当当忙活了半宿。天亮时，一条沉重冰冷的黄铜锁链被油布包着塞进了你的马车。\n\n（消耗 " + price + " 金币与 10 点工具，获得 1 条缚魂锁链；墓土黄铜用完了，" + (cooldownHours / 24) + " 天内不会再有铁匠接这种活）";
+                    return "铁匠拉上铺门，叮叮当当忙活了半宿。天亮时，一条沉重冰冷的黄铜锁链被油布包着塞进了你的马车。\n\n（消耗 " + price + " 克朗与 10 点工具，获得 1 条缚魂锁链；墓土黄铜用完了，" + (cooldownHours / 24) + " 天内不会再有铁匠接这种活）";
                 });
             this.option(_screen, "“太贵了，我还不缺这东西。”", function()
             {
