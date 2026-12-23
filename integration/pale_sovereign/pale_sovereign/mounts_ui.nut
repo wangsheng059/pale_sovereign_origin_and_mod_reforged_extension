@@ -895,6 +895,7 @@ U.computeRidePreview <- function( _riderInfo, _mountRec, _armorRec, _rides )
             out.ramMax = M.ram({
                 Family = def.Family, Tier = def.Tier, Distance = d, WheelBonus = false,
                 Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = weight,
+                IsHeavy = !out.light,
                 Braced = false, ExtraRam = def.ExtraRam, Initiative = init, MountFatigue = 0, PincerTier = 0
             }).Total;
             out.ramSteps.push({ dist = d, total = out.ramMax });
@@ -3221,7 +3222,7 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         targetArmorVal = targetState != null ? targetState.Record.ArmorVal : 0,
         targetArmorMax = (targetState != null && targetState.Record.Armor != null && targetState.Record.Armor in M.Armors) ? M.Armors[targetState.Record.Armor].Armor : 0,
         costAP = cost != null ? cost.AP : 5,
-        costFatigue = isSpectralPhase ? M.MountFatSpectralCharge : (cost != null ? cost.MountFatigue : 16),
+        costFatigue = isSpectralPhase ? M.MountFatSpectralCharge : (cost != null ? cost.MountFatigue : 20),
         costRiderFatigue = cost != null ? cost.RiderFatigue : 0,
         planCount = plansOut.len(),
         activeIndex = activeIdx,

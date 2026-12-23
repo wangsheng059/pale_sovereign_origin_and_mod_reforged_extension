@@ -201,7 +201,7 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
     local mountFat = this.getChargeMountFatigueForRam(_actor, _state);
     return {
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
-        Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getWeight(_actor), Braced = false,
+        Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getWeight(_actor), IsHeavy = !this.isLight(_actor), Braced = false,
         ExtraRam = _state.Mount.ExtraRam, Initiative = init, MountFatigue = mountFat, PincerTier = _pincerTier
     };
 };
