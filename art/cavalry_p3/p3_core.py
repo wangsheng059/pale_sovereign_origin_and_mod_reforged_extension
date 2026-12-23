@@ -304,6 +304,15 @@ def compute_mount_warp_field(ref_u8, cfg):
         xg = x_grid.copy()
         yg = y_grid.copy()
 
+        neck_lean_x = float(cfg.get("neck_lean_x", 0.0))
+        if abs(neck_lean_x) > 1e-4:
+            y0_ln = float(cfg.get("neck_lean_y0", 540.0))
+            y1_ln = float(cfg.get("neck_lean_y1", 260.0))
+            x0_ln = float(cfg.get("neck_lean_x0", 420.0))
+            x1_ln = float(cfg.get("neck_lean_x1", 540.0))
+            w_ln = (1.0 - quintic_smoothstep(y1_ln, y0_ln, yg)) * quintic_smoothstep(x0_ln, x1_ln, xg)
+            xg = xg - neck_lean_x * w_ln
+
         head_deg = float(cfg.get("head_rot_deg", 0.0))
         head_lift = float(cfg.get("head_lift_y", 0.0))
         if abs(head_deg) > 1e-4 or abs(head_lift) > 1e-4:

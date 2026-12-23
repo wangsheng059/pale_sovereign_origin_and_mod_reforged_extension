@@ -55,7 +55,7 @@ def _saddle_mask_v4(family="horse"):
     elif family == "spider":
         pts = [
             (258, 465), (310, 345), (415, 340), (495, 385), (558, 338),
-            (582, 450), (540, 625), (370, 650), (255, 600),
+            (582, 460), (542, 695), (370, 718), (255, 665),
         ]
     else:
         # Shared golden v4 saddle envelope across horse, camel, wolf, hyena, boar, hellhound!
@@ -323,20 +323,53 @@ def paint_saddle_accent(rgba_u8, style="knight_gold"):
 
 
 def remove_unicorn_horn_v4(unicorn_u8):
-    """Cleanly erase unicorn_v4 spiral gold horn (x=840..980, y=135..290) to obtain pure pearl-white Sanctum Warhorse."""
+    """Cleanly erase front-turned unicorn_v4 spiral gold horn and graft its own painted ear/forelock for Sanctum Warhorse."""
     out = unicorn_u8.copy()
+    # 1) Erase entire spiral horn + outer sky tip completely (0 residual pixels)
     horn_poly = [
-        (842, 248), (968, 132), (984, 160), (888, 286), (846, 286),
+        (802, 232), (866, 152), (940, 72), (985, 112), (892, 224), (854, 272), (804, 270),
     ]
-    hm = C.soft_mask(C.poly_mask((H, W), horn_poly), blur_r=1.8)
+    hm = C.soft_mask(C.poly_mask((H, W), horn_poly), blur_r=2.0)
     out[:, :, 3] = np.clip(out[:, :, 3].astype(np.float32) * (1.0 - hm), 0, 255).astype(np.uint8)
-    # Paint smooth pearl-white forelock locks closing the exact horn base on forehead
-    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(ov)
-    d.polygon([(836, 258), (874, 242), (898, 274), (882, 298), (842, 292)], fill=(218, 212, 202, 248), outline=(42, 35, 30, 235))
-    d.line([(846, 256), (874, 254), (892, 278)], fill=(54, 46, 38, 230), width=4)
-    d.line([(856, 248), (880, 266), (888, 288)], fill=(238, 234, 224, 220), width=4)
-    return _composite_over(out, ov)
+
+    # 2) Mirror unicorn's own hand-painted pearl-white left ear (x=722..778, y=132..236) cleanly into right ear slot
+    src_im = Image.fromarray(unicorn_u8, "RGBA")
+    l_ear = src_im.crop((722, 132, 778, 236)).transpose(Image.Transpose.FLIP_LEFT_RIGHT).resize((50, 106), Image.Resampling.LANCZOS)
+    e_arr = np.array(l_ear, dtype=np.float32)
+    ey = np.linspace(0.0, 1.0, e_arr.shape[0], dtype=np.float32)[:, None]
+    e_arr[:, :, 3] *= (1.0 - C.quintic_smoothstep(0.86, 1.0, ey))
+    ear_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ear_layer.paste(Image.fromarray(np.clip(np.round(e_arr), 0, 255).astype(np.uint8), "RGBA"), (844, 136))
+    # Fill inner poll under ear/forelock with soft pearl-white undercoat so zero transparent gaps remain
+    d_fill = ImageDraw.Draw(ear_layer)
+    d_fill.polygon([(804, 224), (848, 218), (876, 228), (874, 266), (850, 276), (806, 274)], fill=(208, 202, 192, 255))
+    # Place grafted right ear + poll undercoat BEHIND existing intact forehead hair so seam is completely hidden
+    base_im = ear_layer.copy()
+    base_im.alpha_composite(Image.fromarray(out, "RGBA"))
+    out = np.array(base_im, dtype=np.uint8)
+
+    # 3) Clone unicorn's own soft pearl-white forelock locks cleanly across the horn root & ear base
+    def paste_forelock(dst, crop_box, size_wh, pos_xy, flip_x=False):
+        patch = src_im.crop(crop_box)
+        if flip_x:
+            patch = patch.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        patch = patch.resize(size_wh, Image.Resampling.LANCZOS)
+        f_arr = np.array(patch, dtype=np.float32)
+        fh, fw = f_arr.shape[:2]
+        fy, fx = np.mgrid[0:fh, 0:fw].astype(np.float32)
+        feath = (
+            C.quintic_smoothstep(0.0, 12.0, fx) * (1.0 - C.quintic_smoothstep(fw - 12.0, fw, fx))
+            * C.quintic_smoothstep(0.0, 12.0, fy) * (1.0 - C.quintic_smoothstep(fh - 12.0, fh, fy))
+        )
+        f_arr[:, :, 3] *= feath
+        ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ov.paste(Image.fromarray(np.clip(np.round(f_arr), 0, 255).astype(np.uint8), "RGBA"), pos_xy)
+        return _composite_over(dst, ov)
+
+    out = paste_forelock(out, (766, 208, 818, 272), (56, 62), (798, 206), flip_x=False)
+    out = paste_forelock(out, (766, 208, 818, 272), (52, 56), (834, 208), flip_x=True)
+    out = C.remove_small_components(out, min_area=400, alpha_thresh=14)
+    return out
 
 
 # ───────────────────────── All 37 Distinct v4 3/4 Mount Generators ─────────────────────────
@@ -373,8 +406,8 @@ def generate_all_34_mounts(bases, wfs):
     skel_camel_shroud = [(100, 585), (275, 625), (320, 820), (155, 800), (92, 715)]
     bcm_filled = paint_skeletal_rear_shroud_fill(bcm, wfs["camel_skel"], skel_camel_shroud, cloth_rgb=(46, 39, 32))
 
-    # Enhance far-eye subtle catchlight on living bay/dark horses so both eyes pop cleanly at 1x scale!
-    wh_eye = paint_subtle_far_eye_glint(wh.copy(), 898, 332)
+    # Enhance far-eye subtle catchlight on front-turned living bay/dark horses so both eyes pop cleanly at 1x scale!
+    wh_eye = paint_subtle_far_eye_glint(wh.copy(), 885, 332)
 
     # ── HORSE FAMILY (10) ──
     # 1. nag: dusty pale ash-dun lean peasant nag with worn muted saddle
@@ -388,7 +421,7 @@ def generate_all_34_mounts(bases, wfs):
     # 3. knight_warhorse: obsidian-charcoal destrier + royal crimson/gold gilded knight tack
     m_kwh = color_grade(wh_eye, coat_wh, r_m=0.58, g_m=0.62, b_m=0.70, sat_m=0.35, gamma=1.16, contrast=1.24, add_rgb=(2, 3, 6))
     m_kwh = paint_saddle_accent(m_kwh, "knight_gold")
-    m_kwh = paint_subtle_far_eye_glint(m_kwh, 898, 332)
+    m_kwh = paint_subtle_far_eye_glint(m_kwh, 885, 332)
     out["knight_warhorse"] = {"rgba": m_kwh, "family": "horse", "wf": wfs["horse"], "blood": "crimson", "spill": "green", "rim": (20, 18, 18)}
 
     # 4. sanctum_warhorse: pearl-white consecrated destrier (unicorn_v4 sans horn + golden Sanctum cross!)
@@ -403,7 +436,7 @@ def generate_all_34_mounts(bases, wfs):
     # 6. bone_nag: weathered ancient parchment skeleton nag, BOTH hollow dark eye sockets, worn tack
     m_bnag = color_grade(bwh_filled, coat_wh, r_m=1.02, g_m=0.97, b_m=0.84, sat_m=0.72, gamma=1.02, contrast=1.04, add_rgb=(2, 1, -2))
     m_bnag = color_grade(m_bnag, _saddle_mask_v4("horse"), r_m=0.90, g_m=0.85, b_m=0.78, sat_m=0.55)
-    m_bnag = paint_dual_eyes(m_bnag, (782, 336), (892, 332), 20, 18, (10, 8, 6), (18, 14, 12), dark_socket=True)
+    m_bnag = paint_dual_eyes(m_bnag, (768, 336), (882, 332), 20, 18, (10, 8, 6), (18, 14, 12), dark_socket=True)
     out["bone_nag"] = {"rgba": m_bnag, "family": "horse", "wf": wfs["horse_skel"], "blood": "bone_crack", "spill": "green", "rim": (28, 22, 16)}
 
     # 7. bone_warhorse: bespoke v4 3/4 skeletal warhorse with dual icy-cyan eye sockets
@@ -422,7 +455,7 @@ def generate_all_34_mounts(bases, wfs):
         [(565, 595), (632, 650), (688, 695)],
         [(775, 420), (835, 452), (882, 478)],
     ])
-    m_rwh = paint_dual_eyes(m_rwh, (786, 336), (898, 332), 14, 12, (205, 212, 194), (138, 146, 128))
+    m_rwh = paint_dual_eyes(m_rwh, (754, 336), (885, 332), 14, 12, (205, 212, 194), (138, 146, 128))
     out["rotten_warhorse"] = {"rgba": m_rwh, "family": "horse", "wf": wfs["horse"], "blood": "ichor", "spill": "green", "rim": (24, 22, 18)}
 
     # 9. hellfire_destrier: bespoke v4 3/4 charred skeleton destrier with dual blazing orange eyes & restrained flames!
@@ -608,10 +641,8 @@ def generate_all_34_mounts(bases, wfs):
     m_bwc = paint_dual_eyes(m_bwc, (780, 296), (878, 286), 16, 14, (220, 252, 255), (76, 204, 248))
     out["bone_war_camel"] = {"rgba": m_bwc, "family": "camel", "wf": wfs["camel_skel"], "blood": "bone_crack", "spill": "green", "rim": (24, 18, 14)}
 
-    # ── SPIDER FAMILY (4 — 100% LEGLESS, v4 multi-eye cluster coords!) ──
-    # Measured on master_spider_bare_v4.png:
-    # Eyes cluster: (782, 422 r11), (802, 444 r15), (842, 462 r19), (870, 480 r10), (894, 456 r15), (888, 425 r9)
-    sp_eyes = [(782, 422, 10), (802, 444, 14), (842, 462, 18), (870, 482, 9), (894, 456, 14), (886, 426, 8)]
+    # ── SPIDER FAMILY (4 — 100% LEGLESS, thickened v4 multi-eye cluster coords!) ──
+    sp_eyes = [(771, 422, 10), (791, 444, 14), (829, 462, 18), (857, 482, 9), (880, 456, 14), (872, 426, 8)]
 
     # 30. spider: canonical v4 3/4 wide-flattened dark webknecht
     out["spider"] = {"rgba": sp.copy(), "family": "spider", "wf": wfs["spider"], "blood": "ichor", "spill": "green", "rim": (26, 20, 16)}
@@ -620,11 +651,11 @@ def generate_all_34_mounts(bases, wfs):
     m_vsp = color_grade(sp, coat_sp, r_m=0.72, g_m=0.84, b_m=0.72, sat_m=0.75, gamma=1.12, contrast=1.22)
     ov_ven = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     dv = ImageDraw.Draw(ov_ven)
-    for (vx, vy, rx, ry) in [(162, 468, 26, 14), (218, 452, 22, 12), (132, 522, 20, 11), (650, 398, 26, 13), (702, 390, 20, 11)]:
+    for (vx, vy, rx, ry) in [(170, 456, 26, 15), (226, 444, 22, 13), (142, 535, 20, 12), (644, 386, 26, 14), (694, 384, 20, 11)]:
         dv.ellipse([vx - rx, vy - ry, vx + rx, vy + ry], fill=(22, 44, 18, 230))
         dv.ellipse([vx - rx * 0.78, vy - ry * 0.78, vx + rx * 0.78, vy + ry * 0.78], fill=(78, 208, 62, 235))
         dv.ellipse([vx - rx * 0.38, vy - ry * 0.38, vx + rx * 0.38, vy + ry * 0.38], fill=(168, 246, 118, 240))
-    for (fx, fy) in [(854, 598), (900, 588), (938, 578)]:
+    for (fx, fy) in [(841, 608), (886, 594), (922, 582)]:
         dv.polygon([(fx - 7, fy - 24), (fx + 7, fy - 24), (fx + 4, fy + 16), (fx, fy + 26), (fx - 4, fy + 16)], fill=(68, 214, 58, 235), outline=(20, 48, 16, 235))
         dv.ellipse([fx - 4, fy + 12, fx + 4, fy + 22], fill=(182, 255, 132, 250))
     ov_ven = ov_ven.filter(ImageFilter.GaussianBlur(radius=0.8))
@@ -636,9 +667,9 @@ def generate_all_34_mounts(bases, wfs):
     # 32. rotten_spider: parched mottled cracked chitin + necrotic stitches & milky dead eye cluster!
     m_rsp = color_grade(sp, coat_sp, r_m=0.88, g_m=0.92, b_m=0.76, sat_m=0.42, gamma=0.96, contrast=1.14)
     m_rsp = paint_necrotic_stitches(m_rsp, [
-        [(118, 492), (188, 535), (248, 588)],
-        [(580, 425), (655, 455), (722, 482)],
-        [(568, 608), (645, 646), (710, 662)],
+        [(128, 495), (195, 550), (252, 622)],
+        [(576, 422), (648, 452), (714, 482)],
+        [(565, 650), (642, 696), (705, 718)],
     ])
     for (ex, ey, er) in sp_eyes[:5]:
         m_rsp = paint_glowing_eye(m_rsp, ex, ey, er, er, (206, 212, 192), (138, 144, 126))
@@ -1002,77 +1033,78 @@ def build_all_14_armors(bases, wfs, armor_masters):
         "front_dmg": apply_armor_battle_damage(fi, "mail_v4_f", wfs["horse"]),
     }
 
-    # 3. knight_barding (sculpted 3/4 steel plate + dual eye openings!)
+    # 3. knight_barding (front-turned fluted 3/4 steel plate + dual riveted eye openings!)
     kn_u8 = armor_masters["knight_barding"]
-    kn_eyes = [(786, 336, 27, 24), (903, 330, 14, 21)]
+    kn_eyes = [(754, 335, 19, 17), (881, 334, 11, 17)]
     kn_back = [[(86, 434), (218, 422), (288, 444), (242, 540), (225, 650), (195, 712), (98, 700), (78, 610)]]
     kn_front = [
         # Neck crinet + throat plates
-        [(525, 435), (605, 315), (692, 222), (754, 212), (758, 355), (755, 495), (710, 565), (565, 535), (512, 490)],
+        [(525, 435), (605, 315), (692, 222), (748, 218), (748, 355), (748, 495), (710, 565), (565, 535), (512, 490)],
         # Broad sculpted chest peytral
         [(495, 615), (568, 532), (698, 565), (776, 635), (752, 745), (705, 805), (582, 745), (508, 675)],
-        # 3/4 Chanfron
-        [(712, 260), (802, 198), (868, 226), (908, 315), (924, 466), (888, 486), (834, 474), (776, 412), (708, 362)],
+        # Front-turned 3/4 fluted Chanfron (excludes forelock hair above steel brow)
+        [(696, 264), (776, 232), (820, 248), (866, 238), (894, 290), (898, 372), (888, 474), (856, 488), (802, 466), (736, 405), (696, 355)],
     ]
-    kn_excl = [[(665, 365), (735, 380), (722, 435), (652, 415)]]
+    kn_excl = [[(665, 365), (720, 380), (712, 435), (652, 415)]]
     bi = extract_painted_armor_piece(wh, kn_u8, kn_back, wfs["horse"], mode="poly", outline_rgb=(22, 20, 22))
     fi = extract_painted_armor_piece(wh, kn_u8, kn_front, wfs["horse"], mode="poly", eye_holes=kn_eyes, exclude_polys=kn_excl, outline_rgb=(22, 20, 22))
     results["knight_barding"] = {
         "family": "horse", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "knight_v4_b", wfs["horse"], outline_rgb=(22, 20, 22)),
-        "front_dmg": apply_armor_battle_damage(fi, "knight_v4_f", wfs["horse"], outline_rgb=(22, 20, 22), face_fracture=(796, 418, 86.0, 38.0, 0.35)),
+        "front_dmg": apply_armor_battle_damage(fi, "knight_v4_f", wfs["horse"], outline_rgb=(22, 20, 22), face_fracture=(784, 412, 78.0, 34.0, 0.35)),
     }
 
-    # 4. blessed_barding (silver-white tempered steel + antique gold trim + modest Sanctum cross + dual eye holes!)
+    # 4. blessed_barding (silver-white tempered steel + antique gold trim + Sanctum cross + front-turned dual eye holes!)
     bl_u8 = armor_masters["blessed_barding"]
-    bl_eyes = [(788, 338, 28, 24), (900, 334, 15, 21)]
+    bl_eyes = [(754, 336, 19, 17), (881, 335, 11, 16)]
     bl_back = [[(86, 434), (218, 422), (288, 444), (242, 540), (225, 650), (195, 708), (105, 695), (82, 608)]]
     bl_front = [
         # Neck crinet plates
         [(525, 445), (595, 345), (682, 345), (748, 445), (758, 545), (675, 595), (545, 545), (512, 495)],
         # Sculpted chest peytral with Sanctum cross
         [(512, 625), (568, 542), (710, 578), (788, 608), (776, 735), (712, 782), (585, 725), (512, 672)],
-        # 3/4 Gold-rimmed Chanfron with forehead cross
-        [(745, 255), (818, 208), (875, 238), (906, 322), (924, 466), (885, 486), (830, 472), (795, 405), (748, 355)],
+        # Front-turned 3/4 Gold-rimmed Chanfron with forehead cross
+        [(702, 248), (802, 196), (868, 220), (895, 295), (900, 370), (888, 464), (854, 476), (798, 456), (748, 396), (702, 342)],
     ]
     bi = extract_painted_armor_piece(wh, bl_u8, bl_back, wfs["horse"], mode="poly", outline_rgb=(30, 24, 18))
     fi = extract_painted_armor_piece(wh, bl_u8, bl_front, wfs["horse"], mode="poly", eye_holes=bl_eyes, outline_rgb=(30, 24, 18))
     results["blessed_barding"] = {
         "family": "horse", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "blessed_v4_b", wfs["horse"], outline_rgb=(30, 24, 18)),
-        "front_dmg": apply_armor_battle_damage(fi, "blessed_v4_f", wfs["horse"], outline_rgb=(30, 24, 18), face_fracture=(812, 424, 82.0, 36.0, 0.30)),
+        "front_dmg": apply_armor_battle_damage(fi, "blessed_v4_f", wfs["horse"], outline_rgb=(30, 24, 18), face_fracture=(792, 412, 76.0, 34.0, 0.30)),
     }
 
-    # 5. bone_barding (diff extraction — curved carved bone skull mask + rib/scapula lames + leather thongs!)
-    bn_eyes = [(788, 336, 26, 22), (902, 332, 14, 19)]
+    # 5. bone_barding (diff extraction — front-turned carved bone skull mask + rib/scapula lames + leather thongs!)
+    bn_eyes = [(755, 333, 19, 18), (882, 334, 11, 17)]
     bn_back = [[(76, 420), (242, 412), (322, 445), (305, 580), (390, 660), (382, 815), (165, 800), (76, 680)]]
     bn_front = [
         [(448, 580), (508, 435), (585, 285), (685, 195), (758, 195), (780, 480), (788, 665), (755, 835), (555, 835), (448, 765)],
-        [(710, 232), (805, 190), (885, 220), (924, 320), (935, 488), (875, 495), (810, 465), (722, 375)],
+        [(695, 225), (800, 195), (885, 225), (906, 310), (908, 485), (852, 495), (788, 465), (705, 378)],
     ]
     bi = extract_painted_armor_piece(wh, armor_masters["bone_barding"], bn_back, wfs["horse"], mode="diff", diff_thresh=24.0)
     fi = extract_painted_armor_piece(wh, armor_masters["bone_barding"], bn_front, wfs["horse"], mode="diff", diff_thresh=24.0, eye_holes=bn_eyes)
     results["bone_barding"] = {
         "family": "horse", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "bone_v4_b", wfs["horse"]),
-        "front_dmg": apply_armor_battle_damage(fi, "bone_v4_f", wfs["horse"], face_fracture=(805, 420, 84.0, 36.0, 0.32)),
+        "front_dmg": apply_armor_battle_damage(fi, "bone_v4_f", wfs["horse"], face_fracture=(792, 414, 78.0, 34.0, 0.32)),
     }
 
-    # 6. nether_iron_barding (dark blue-black forged steel + dual transparent eye holes + restrained cyan runes!)
+    # 6. nether_iron_barding (dark blue-black forged steel + front-turned dual transparent eye holes + restrained cyan runes!)
     ni_u8 = armor_masters["nether_iron_barding"]
-    ni_eyes = [(784, 338, 26, 20), (899, 336, 14, 18)]
+    ni_eyes = [(758, 334, 21, 20), (881, 332, 11, 19)]
     ni_back = [[(86, 434), (218, 422), (302, 435), (265, 535), (218, 645), (185, 725), (96, 702), (78, 610)]]
     ni_front = [
-        [(522, 438), (602, 315), (692, 222), (750, 212), (758, 355), (750, 498), (710, 565), (562, 535), (512, 490)],
+        [(522, 438), (602, 315), (692, 222), (748, 218), (748, 355), (748, 498), (710, 565), (562, 535), (512, 490)],
         [(508, 615), (578, 535), (705, 578), (776, 635), (748, 755), (706, 785), (585, 735), (515, 672)],
-        [(712, 250), (802, 195), (868, 224), (906, 318), (924, 468), (888, 488), (836, 472), (772, 412), (710, 362)],
+        # Front-turned 3/4 gothic runed Chanfron (cleanly excludes forelock hair above steel brow)
+        [(702, 266), (784, 228), (808, 286), (852, 276), (866, 248), (888, 260), (906, 308), (902, 390), (885, 422), (892, 476), (866, 492), (802, 462), (762, 405), (710, 385), (700, 315)],
     ]
     bi = extract_painted_armor_piece(wh, ni_u8, ni_back, wfs["horse"], mode="poly", outline_rgb=(14, 22, 26))
     fi = extract_painted_armor_piece(wh, ni_u8, ni_front, wfs["horse"], mode="poly", eye_holes=ni_eyes, outline_rgb=(14, 22, 26))
     results["nether_iron_barding"] = {
         "family": "horse", "back": bi, "front": fi,
         "back_dmg": apply_armor_battle_damage(bi, "nether_v4_b", wfs["horse"], outline_rgb=(14, 22, 26), soul_glow=(92, 216, 246)),
-        "front_dmg": apply_armor_battle_damage(fi, "nether_v4_f", wfs["horse"], outline_rgb=(14, 22, 26), face_fracture=(800, 418, 84.0, 36.0, 0.35), soul_glow=(92, 216, 246)),
+        "front_dmg": apply_armor_battle_damage(fi, "nether_v4_f", wfs["horse"], outline_rgb=(14, 22, 26), face_fracture=(790, 414, 78.0, 34.0, 0.35), soul_glow=(92, 216, 246)),
     }
 
     # ── CROSS-FAMILY BEAST ARMORS (7, 8, 9) — extracted from wolf_v4 masters & conformed to wolf, hyena, AND hellhound! ──
@@ -1158,10 +1190,10 @@ def build_all_14_armors(bases, wfs, armor_masters):
         "front_dmg": apply_armor_battle_damage(fi, "scale_cam_v4_f", wfs["camel"]),
     }
 
-    # ── SPIDER ARMOR (14) — segmented bone-chitin dome plates + broad chest plate leaving multi-eye cluster & chelicerae clear! ──
-    sp_back_reg = [[(42, 375), (235, 362), (322, 392), (288, 555), (255, 665), (135, 670), (42, 588)]]
-    sp_front_reg = [[(510, 410), (602, 318), (806, 326), (788, 545), (808, 625), (785, 770), (535, 770), (508, 635)]]
-    sp_eye_excl = [[(768, 388), (945, 388), (945, 555), (780, 555)]]
+    # ── SPIDER ARMOR (14) — thickened segmented bone-chitin dome plates + broad chest plate leaving multi-eye cluster & chelicerae clear! ──
+    sp_back_reg = [[(54, 336), (242, 330), (324, 385), (295, 585), (275, 760), (142, 764), (54, 645)]]
+    sp_front_reg = [[(505, 405), (595, 305), (802, 320), (782, 555), (795, 680), (775, 855), (530, 855), (505, 680)]]
+    sp_eye_excl = [[(756, 388), (935, 388), (935, 560), (768, 560)]]
     bi = extract_painted_armor_piece(sp, armor_masters["spider_carapace"], sp_back_reg, wfs["spider"], mode="diff", diff_thresh=14.0)
     fi = extract_painted_armor_piece(sp, armor_masters["spider_carapace"], sp_front_reg, wfs["spider"], mode="diff", diff_thresh=14.0, exclude_polys=sp_eye_excl)
     results["spider_carapace"] = {
@@ -1170,16 +1202,16 @@ def build_all_14_armors(bases, wfs, armor_masters):
         "front_dmg": apply_armor_battle_damage(fi, "spider_v4_f", wfs["spider"]),
     }
 
-    # ── SERPENT ARMORS (15, 16) — extracted from necroserpent_v4 masters, preserving full pharaoh crown & coiled bands while leaving 3/4 skull/eyes/fangs clear! ──
+    # ── SERPENT ARMORS (15, 16) — forward-leaned (+64 px upper neck) necroserpent_v4 masters, preserving full pharaoh crown & coiled bands while leaving 3/4 skull/eyes/fangs clear! ──
     serp_back_reg = [[(58, 555), (222, 515), (305, 548), (275, 735), (422, 815), (422, 945), (150, 930), (58, 830)]]
     serp_front_bone = [
-        [(448, 340), (455, 165), (585, 86), (735, 86), (725, 425), (825, 475), (960, 625), (960, 925), (448, 938), (448, 665)],
+        [(448, 340), (495, 165), (630, 86), (810, 86), (795, 425), (850, 480), (960, 625), (960, 925), (448, 938), (448, 665)],
     ]
     serp_front_gold = [
         # Full obsidian/gold pharaoh crown crest + runed hood cap + throat gorget + full riveted right coil!
-        [(448, 340), (455, 165), (585, 86), (925, 86), (925, 255), (728, 255), (732, 465), (828, 495), (965, 620), (965, 925), (448, 938), (448, 665)],
+        [(448, 340), (495, 165), (630, 86), (998, 86), (998, 258), (792, 258), (796, 465), (855, 500), (965, 620), (965, 925), (448, 938), (448, 665)],
     ]
-    serp_skull_excl = [[(708, 228), (912, 238), (918, 465), (712, 465)]]
+    serp_skull_excl = [[(772, 228), (976, 238), (982, 465), (776, 465)]]
 
     # 15. bone_scale_serpent_armor
     bi = extract_painted_armor_piece(ns, armor_masters["bone_scale_serpent_armor"], serp_back_reg, wfs["serpent"], mode="diff", diff_thresh=18.0)

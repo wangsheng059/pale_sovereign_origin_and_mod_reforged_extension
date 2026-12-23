@@ -26,16 +26,16 @@ RIG = {
     "wolf":      (7,  (50, 19), 7,  0.96),
     "hyena":     (6,  (48, 21), 7,  0.94),
     "boar":      (5,  (45, 28), 7,  1.00),
-    "spider":    (6,  (41, 33), 6,  0.92),
+    "spider":    (6,  (43, 34), 6,  0.94),
     "hellhound": (6,  (52, 19), 7,  0.98),
-    "serpent":   (-1, (44, -12), 14, 1.02),
+    "serpent":   (-1, (53, -12), 14, 1.02),
 }
 BITS = {
     "bone_warhorse": (61, 11), "bone_nag": (61, 11), "hellfire_destrier": (61, 11),
     "nightmare": (62, 10), "spectral_warhorse": (62, 10),
     "unicorn": (62, 10), "sanctum_warhorse": (62, 10),
     "bone_camel": (60, -4), "bone_war_camel": (60, -4),
-    "serpent_mount": (43, -11), "necroserpent": (44, -12), "gilded_necroserpent": (44, -12),
+    "serpent_mount": (52, -11), "necroserpent": (53, -12), "gilded_necroserpent": (53, -12),
 }
 
 BASE_SOCKETS = {
@@ -187,7 +187,7 @@ def build():
         assert C.crop_from_gl_atlas(atlas, parsed[name]).tobytes() == spr["rgba"].tobytes()
         C.paste_bb_sprite(sheet, (i % 9) * CELL[0] + 80, (i // 9) * CELL[1] + 74, atlas, parsed[name])
     sheet.save(PREV / "riding_tack.png", optimize=True)
-    manifest["version"] = 6
+    manifest["version"] = max(7, manifest.get("version", 7))
     manifest["tack"] = {"columns": 9, "rows": 6, "brushes": list(sprites)}
     manifest["files"] = sorted(set(manifest["files"] + ["riding_tack.png"]))
     manifest["stackOrder"] = ["back", "saddle", "armor_back", "rider", "front", "armor_front", "injury", "tack", "rein_hand"]
@@ -219,7 +219,10 @@ def review(roster, family_ids):
     def scene(target, pos, mid, barding, weapon, shield, glove, zoom, damage=False, mirror=False, rider="human"):
         family = families[mid]
         drop = RIG[family][0]
-        y = dict(horse=27, camel=28, serpent=28, wolf=17, boar=21).get(family, 20)
+        y = dict(horse=27, camel=28, serpent=30, wolf=17, boar=21).get(family, 20)
+        rx = -11 if family == "serpent" else -2
+        sx = -9 if family == "serpent" else -1
+        ax = -9 if family == "serpent" else -1
         body = 0.94
         ts = TIER_SCALES.get(mid, 1.0)
         sock_sc = min(1.32, BASE_SOCKETS[family] * ts)
@@ -239,21 +242,21 @@ def review(roster, family_ids):
         armor("back")
         if rider == "lich":
             for part in ("body", "armor", "head", "helmet"):
-                place("pale_lich_" + part, -2, 32)
+                place("pale_lich_" + part, rx, 32 if family != "serpent" else 35)
         elif rider == "ghost":
             for part in ("body", "head"):
-                place("pale_ghost_spectral_knight_" + part + "_02", -3, 26)
+                place("pale_ghost_spectral_knight_" + part + "_02", rx - 1, 26 if family != "serpent" else 29)
         elif rider == "necropolis":
-            place("pale_necropolis_knight_body", -2, y, body)
-            place("pale_necropolis_knight_head", -2, y)
+            place("pale_necropolis_knight_body", rx, y, body)
+            place("pale_necropolis_knight_head", rx, y)
         elif rider == "bone":
-            place("bust_skeleton_body_01", -2, y, body)
-            place("bust_skeleton_head", -2, y)
+            place("bust_skeleton_body_01", rx, y, body)
+            place("bust_skeleton_head", rx, y)
         else:
-            place("bust_naked_body_01", -2, y, body)
-            place("bust_body_03" if glove == "leather" else "bust_body_22", -2, y, body)
-            place("bust_head_01", -2, y)
-            place("bust_helmet_01", -2, y)
+            place("bust_naked_body_01", rx, y, body)
+            place("bust_body_03" if glove == "leather" else "bust_body_22", rx, y, body)
+            place("bust_head_01", rx, y)
+            place("bust_helmet_01", rx, y)
         place("pale_mount_front_" + mid, scale=m_sc)
         armor("front")
         if damage and rider != "ghost":
@@ -263,14 +266,14 @@ def review(roster, family_ids):
             place("pale_rein_" + glove, 0, -round(drop * m_sc), scale=m_sc)
         # Match live handheld anchors retaining native weapon orientation.
         if shield:
-            place(shield, -4 if family == "camel" else 1, y - 4 - (9 if family in ("horse", "camel") else 5))
-            place(weapon, -14, y - 2 - (9 if "spear" in weapon else 5))
+            place(shield, sx + (-3 if family == "camel" else 2), y - 4 - (9 if family in ("horse", "camel", "serpent") else 5))
+            place(weapon, ax - 13, y - 2 - (9 if "spear" in weapon else 5))
         elif "bow" in weapon:
-            place(weapon, -15, y - 8)
+            place(weapon, ax - 14, y - 8)
         elif "longaxe" in weapon:
-            place(weapon, -10, y - 14)
+            place(weapon, ax - 9, y - 14)
         else:
-            place(weapon, -7, y - 7)
+            place(weapon, ax - 6, y - 7)
 
     rows = [
         ("01   Open hand slot", "warhorse", "", "", "", "mail"),

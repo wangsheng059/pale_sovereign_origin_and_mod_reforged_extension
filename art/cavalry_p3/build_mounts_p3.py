@@ -65,8 +65,8 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
             (392, 574), (435, 588), (472, 586), (502, 566), (528, 532),
         ]
         front_poly = [
-            (528, 532), (518, 460), (455, 340), (455, 165), (585, 65), (1012, 65),
-            (1012, 955), (465, 955), (415, 815), (345, 745), (270, 675),
+            (528, 532), (518, 460), (485, 340), (485, 165), (610, 65), (1022, 65),
+            (1022, 955), (465, 955), (415, 815), (345, 745), (270, 675),
         ] + seam_pts
         saddle_poly = [
             (250, 605), (288, 495), (368, 485), (445, 515), (512, 475),
@@ -74,30 +74,30 @@ def split_mount_4layers(rgba_1024, family, blood_style, spill_mode):
         ]
         back_poly = [(30, 460), (340, 460), (395, 585), (535, 585), (535, 955), (30, 955)]
         wounds = [
-            {"kind": "slash", "pts": [(585, 298), (648, 346), (704, 382)], "w": 13},
+            {"kind": "slash", "pts": [(640, 298), (704, 346), (760, 382)], "w": 13},
             {"kind": "slash", "pts": [(572, 635), (636, 678), (694, 708)], "w": 13},
-            {"kind": "slash", "pts": [(618, 468), (680, 512)], "w": 10},
-            {"kind": "drip", "x": 648, "y": 352, "len": 58, "w": 7},
+            {"kind": "slash", "pts": [(645, 468), (708, 512)], "w": 10},
+            {"kind": "drip", "x": 704, "y": 352, "len": 58, "w": 7},
             {"kind": "drip", "x": 640, "y": 682, "len": 48, "w": 6},
-            {"kind": "splatter", "x": 630, "y": 505, "rx": 22, "ry": 14},
+            {"kind": "splatter", "x": 656, "y": 505, "rx": 22, "ry": 14},
         ]
     elif family == "spider":
         seam_pts = [(392, 502), (432, 486), (476, 480), (512, 466), (542, 444)]
         front_poly = [
-            (542, 444), (558, 365), (618, 310), (745, 310), (1012, 310),
-            (1012, 790), (455, 790), (412, 675), (382, 580), (390, 502),
+            (542, 444), (558, 365), (618, 300), (745, 300), (1012, 300),
+            (1012, 875), (455, 875), (412, 725), (382, 610), (390, 502),
         ] + seam_pts
         saddle_poly = [
             (265, 460), (312, 348), (412, 345), (485, 392), (552, 345),
-            (576, 445), (538, 595), (412, 635), (265, 595),
+            (576, 455), (538, 655), (412, 700), (265, 650),
         ]
-        back_poly = [(25, 340), (345, 340), (395, 470), (545, 470), (545, 790), (25, 790)]
+        back_poly = [(25, 310), (345, 310), (395, 470), (545, 470), (545, 875), (25, 875)]
         wounds = [
-            {"kind": "slash", "pts": [(568, 575), (628, 618), (684, 646)], "w": 13},
-            {"kind": "slash", "pts": [(595, 625), (648, 660), (690, 678)], "w": 10},
+            {"kind": "slash", "pts": [(568, 612), (628, 658), (684, 688)], "w": 13},
+            {"kind": "slash", "pts": [(595, 668), (648, 704), (690, 722)], "w": 10},
             {"kind": "slash", "pts": [(645, 425), (695, 462)], "w": 10},
-            {"kind": "drip", "x": 630, "y": 625, "len": 54, "w": 7},
-            {"kind": "splatter", "x": 612, "y": 600, "rx": 20, "ry": 13},
+            {"kind": "drip", "x": 630, "y": 665, "len": 56, "w": 7},
+            {"kind": "splatter", "x": 612, "y": 640, "rx": 20, "ry": 13},
         ]
     elif family in ("horse", "camel"):
         # Shared golden v4 saddle silhouette for horse (incl. spectral) & camel
@@ -336,21 +336,21 @@ def main():
     })
     fam_geom["camel"] = {"anchor_m": (CM_CX, CM_Y0), "anchor_bb": (cups["camel"]["cx_s"], cups["camel"]["y_bot0"]), "scale": CM_SC, "canvas": (160, 152)}
 
-    # F) Spider family warp (1.20 cup — wide flattened legless arachnid)
-    SP_CX, SP_A, SP_Y0 = 445.0, 368.0, 758.0
+    # F) Spider family warp (1.20 cup — thickened bulbous legless arachnid restoring ~71-73 px height & fuller chest/abdomen)
+    SP_CX, SP_A, SP_Y0 = 450.0, 354.0, 842.0
     SP_SC = cups["spider"]["A_cup"] / SP_A
     SP_DY = cups["spider"]["dY_c"] / SP_SC
     wfs["spider"] = C.compute_mount_warp_field(raw["spider"], {
         "cx_m": SP_CX, "A_m": SP_A, "Y_bot0_m": SP_Y0, "dY_m": SP_DY,
-        "x_lock_left": 560.0, "x_orig_right": 808.0, "x_new_right": SP_CX + SP_A - 4.0,
-        "chest_lock_x": [0, 560, 680, 780, 1024], "chest_lock_y": [520, 520, 560, 590, 610], "chest_ramp_y": 60.0,
-        "x_lock_right_leftside": 240.0, "x_orig_left": 54.0, "x_new_left": SP_CX - SP_A + 4.0,
-        "y_left_lock": 525.0, "left_ramp_y": 68.0,
-        "vlock_x": [0, 250, 460, 660, 1024], "vlock_y": [500, 515, 565, 600, 615],
-        "bot_sigma": 18.0,
-        "side_clip_y": SP_Y0 - SP_DY - 2.0, "side_trim_max_x": SP_CX + SP_A + 18.0,
+        "x_lock_left": 560.0, "x_orig_right": 790.0, "x_new_right": SP_CX + SP_A - 4.0,
+        "chest_lock_x": [0, 560, 680, 780, 1024], "chest_lock_y": [560, 560, 600, 635, 660], "chest_ramp_y": 65.0,
+        "x_lock_right_leftside": 240.0, "x_orig_left": 68.0, "x_new_left": SP_CX - SP_A + 4.0,
+        "y_left_lock": 565.0, "left_ramp_y": 72.0,
+        "vlock_x": [0, 250, 460, 660, 1024], "vlock_y": [535, 555, 620, 660, 680],
+        "bot_sigma": 20.0,
+        "side_clip_y": SP_Y0 - SP_DY - 2.0, "side_trim_max_x": SP_CX + SP_A + 22.0,
     })
-    fam_geom["spider"] = {"anchor_m": (SP_CX, SP_Y0), "anchor_bb": (cups["spider"]["cx_s"], cups["spider"]["y_bot0"]), "scale": SP_SC, "canvas": (152, 146)}
+    fam_geom["spider"] = {"anchor_m": (SP_CX, SP_Y0), "anchor_bb": (cups["spider"]["cx_s"], cups["spider"]["y_bot0"]), "scale": SP_SC, "canvas": (152, 148)}
 
     # G) Hellhound family warp (1.24 cup — muscular demonic hound)
     HH_CX, HH_A, HH_Y0 = 428.0, 342.0, 824.0
@@ -375,6 +375,7 @@ def main():
     def _serp_wf(ref_u8, x_r=948.0, x_l=70.0):
         return C.compute_mount_warp_field(ref_u8, {
             "cx_m": SR_CX, "A_m": SR_A, "Y_bot0_m": SR_Y0, "dY_m": SR_DY,
+            "neck_lean_x": 64.0, "neck_lean_y0": 540.0, "neck_lean_y1": 260.0, "neck_lean_x0": 420.0, "neck_lean_x1": 540.0,
             "x_lock_left": 565.0, "x_orig_right": x_r, "x_new_right": SR_CX + SR_A - 4.0,
             "chest_lock_x": [0, 565, 700, 830, 1024], "chest_lock_y": [640, 640, 668, 692, 705], "chest_ramp_y": 65.0,
             "x_lock_right_leftside": 265.0, "x_orig_left": x_l, "x_new_left": SR_CX - SR_A + 4.0,
@@ -386,7 +387,7 @@ def main():
     wfs["serpent"] = _serp_wf(raw["necroserpent"], x_r=948.0, x_l=70.0)
     wfs["serpent_living"] = _serp_wf(raw["serpent_mount"], x_r=946.0, x_l=70.0)
     wfs["serpent_gilded"] = _serp_wf(raw["gilded_necroserpent"], x_r=948.0, x_l=70.0)
-    fam_geom["serpent"] = {"anchor_m": (SR_CX, SR_Y0), "anchor_bb": (cups["serpent"]["cx_s"], cups["serpent"]["y_bot0"]), "scale": SR_SC, "canvas": (160, 152)}
+    fam_geom["serpent"] = {"anchor_m": (SR_CX, SR_Y0), "anchor_bb": (cups["serpent"]["cx_s"], cups["serpent"]["y_bot0"]), "scale": SR_SC, "canvas": (168, 152)}
 
     # Apply warps to all 16 base mount masters!
     bases = {
@@ -606,12 +607,19 @@ def main():
     layers.save(os.path.join(C.PREVIEW_DIR, "riding_layers.png"), optimize=True)
     preview_files.append("riding_layers.png")
 
+    def coupled_mount_scale(mid, fam):
+        ts = TIER_SCALES.get(mid, 1.0)
+        base_s = cups[fam]["socket_scale"]
+        eff_s = min(1.32, base_s * ts)
+        return ts * (eff_s / (base_s * ts))
+
     for mid in sorted(mounts_34.keys()):
         bns = [f"pale_mount_back_{mid}", f"pale_mount_saddle_{mid}", f"pale_mount_front_{mid}"]
+        m_sc = coupled_mount_scale(mid, mounts_34[mid]["family"])
         fn_comp = f"{mid}_composite.png"
-        render_stack(bns, os.path.join(C.PREVIEW_DIR, fn_comp))
+        render_stack(bns, os.path.join(C.PREVIEW_DIR, fn_comp), scale=m_sc)
         preview_files.append(fn_comp)
-        render_stack(bns, os.path.join(C.FULL_COMP_DIR, f"mount_{mid}.png"), w=172, h=148, cx=78, cy=74)
+        render_stack(bns, os.path.join(C.FULL_COMP_DIR, f"mount_{mid}.png"), w=172, h=148, cx=78, cy=74, scale=m_sc)
 
     phase1_layers = {
         "warhorse_back.png": ["pale_mount_back_warhorse"],
@@ -666,10 +674,14 @@ def main():
     preview_files = sorted(set(preview_files))
     with open(os.path.join(C.PREVIEW_DIR, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump({
-            "version": 6,
+            "version": 7,
             "ridingLayers": {"columns": 9, "rows": 13, "ids": roster, "parts": ["rear", "front", "injury"]},
             "canvas": [PREV_W, PREV_H],
             "origin": [PREV_CX, PREV_CY],
+            "tierScaling": "runtime_coupled",
+            "socketCap": 1.32,
+            "baseSockets": {k: cups[k]["socket_scale"] for k in sorted(cups)},
+            "tierScales": TIER_SCALES,
             "stackOrder": ["back", "saddle", "armor_back", "rider", "front", "armor_front", "injury"],
             "crossFamilyBeastArmors": ["leather_beast_armor", "spiked_beast_armor", "bone_plate_beast_armor"],
             "crossFamilyTargets": ["wolf", "hyena", "hellhound"],
@@ -1060,11 +1072,11 @@ def render_legacy_sample_sheets(atlas_map, parsed_all, sock, cups):
         ("5. Necropolis Knight + Gilded Necroserpent + Nether Gold", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.31),
             m_layer("pale_mount_back_gilded_necroserpent", sc=1.024), m_layer("pale_mount_saddle_gilded_necroserpent", sc=1.024), m_layer("pale_marmor_back_nether_gold_serpent_armor", sc=1.024),
-            (img_kn, b_kn["pale_necropolis_knight_body"], -2, 28, False, 0.94), (img_kn, b_kn["pale_necropolis_knight_head"], -2, 28, False, 1.0),
+            (img_kn, b_kn["pale_necropolis_knight_body"], -11, 30, False, 0.94), (img_kn, b_kn["pale_necropolis_knight_head"], -11, 30, False, 1.0),
             m_layer("pale_mount_front_gilded_necroserpent", sc=1.024), m_layer("pale_marmor_front_nether_gold_serpent_armor", sc=1.024),
             m_layer("pale_tack_gilded_necroserpent", sc=1.024),
-            (imgi, bi["icon_named_longaxe_01"], -10, 14, False, 1.0),
-        ], 44, "Gilded Serpent Socket=1.31 | 3/4 Dual-Eye Hood & Dual Fangs"),
+            (imgi, bi["icon_named_longaxe_01"], -18, 16, False, 1.0),
+        ], 46, "Gilded Serpent Socket=1.31 | Forward Hood Lean + Clear Rider Face"),
         ("6. Enemy Flipped Left + Ironmane Boar + Ironmane Armor", [
             (img0, b0["bust_base_player"], 0, 4, False, 1.28),
             m_layer("pale_mount_back_ironmane_boar", flip=True, sc=1.032), m_layer("pale_mount_saddle_ironmane_boar", flip=True, sc=1.032), m_layer("pale_marmor_back_ironmane_boar_armor", flip=True, sc=1.032),

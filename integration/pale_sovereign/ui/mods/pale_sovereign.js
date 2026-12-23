@@ -1370,7 +1370,7 @@
             ".pale-charge-alert.is-danger { color: #ff9f9f; font-weight: bold; }",
             ".pale-charge-alert.is-caution { color: #f3d692; }",
             ".pale-fit { position: absolute; top: 0; left: 0; width: 17.6rem; height: 16.2rem; background: radial-gradient(ellipse at 52% 45%, #766044, #342518 74%,#191109); box-shadow: inset 0 0 0 .14rem #493827, inset 0 0 0 .25rem #977746, inset 0 0 1.8rem #130c06; border: .15rem solid #140f0b; }",
-            ".pale-fit:before { content: ''; position: absolute; left: 2.6rem; width: 11.1rem; bottom: 2.15rem; height: 2.55rem; border-radius: 50%; background: linear-gradient(#594c3c,#211e1b); border: .16rem solid #140e09; box-shadow: inset 0 -.35rem .18rem #776853,0 .35rem .6rem #17110d; }",
+            ".pale-fit .fit-pedestal { position: absolute; left: 2.6rem; width: 11.1rem; bottom: 2.15rem; height: 2.55rem; border-radius: 50%; background: linear-gradient(#594c3c,#211e1b); border: .16rem solid #140e09; box-shadow: inset 0 -.35rem .18rem #776853,0 .35rem .6rem #17110d; pointer-events: none; }",
             ".pale-fit.is-undead { background: radial-gradient(ellipse at 52% 45%,#50625b,#282720 74%,#14120f); }",
             ".pale-fit.is-soul { box-shadow: inset 0 0 0 .14rem #746445, inset 0 0 2.6rem #387c78; }",
             ".pale-fit-art { position: absolute; width: 17.2rem; height: 14.8rem; left: .2rem; top: -.2rem; pointer-events: none; }",
@@ -1494,8 +1494,34 @@
         });
     };
 
+    // Mirror mounts_visuals.nut v5 family baseline sockets and per-mount tier scaling in Camp UI previews.
+    var PALE_BASE_SOCKETS = {
+        horse: 1.26, camel: 1.25, serpent: 1.28, boar: 1.24,
+        hellhound: 1.24, wolf: 1.20, spider: 1.20, hyena: 1.18
+    };
+    var PALE_TIER_SCALES = {
+        nag: 0.952, bone_nag: 0.952,
+        warhorse: 1.000, bone_warhorse: 1.000, spectral_warhorse: 1.000,
+        rotten_warhorse: 1.010, unicorn: 1.016,
+        knight_warhorse: 1.032, sanctum_warhorse: 1.032,
+        hellfire_destrier: 1.048, nightmare: 1.048,
+        camel: 1.000, bone_camel: 1.000, war_camel: 1.032, bone_war_camel: 1.032,
+        dire_mount_wolf: 0.983, rotten_wolf: 0.983,
+        tamed_direwolf: 1.000, undead_direwolf: 1.000,
+        frenzied_direwolf: 1.012, frenzied_hellwolf: 1.012, hellwolf_king: 1.017,
+        tamed_hyena: 0.983, rotten_hyena: 0.983,
+        frenzied_hyena: 1.000, frenzied_rotten_hyena: 1.008,
+        war_boar: 1.000, rotten_boar: 1.000,
+        ironmane_boar: 1.032, ironmane_rotten_boar: 1.032,
+        spider: 1.000, rotten_spider: 1.000,
+        venomfang_spider: 1.033, undead_spider: 1.033,
+        hellhound: 1.000,
+        serpent_mount: 0.976, necroserpent: 1.000, gilded_necroserpent: 1.024
+    };
+
     // 整备面板（pale_mounts.js）里的骑手与坐骑合成图。
     // The sheet uses three 172 x 148 cells per mount, aligned at (80, 74).
+    // All mount, armor, injury, tack, hand layers and pedestal scale together using the exact MountTierScale!
     WorldEventScreen.prototype.mpShowcase = function (card, snap, rec, armor, rides, portrait, spectral, hand, lift) {
         var mounted = rec && rides && !rec.wreck && rec.dur > 0;
         var spirit = mounted && spectral && rec.family === "horse";
@@ -1505,19 +1531,51 @@
         var frame = $('<div class="pale-fit"/>');
         var head = card.find(".pale-m-head").addClass("has-fit");
         var fallback = head.find(".pale-m-portrait").hide();
+
+        var visualMountID = spirit ? "spectral_warhorse" : (mounted ? rec.mountID : "");
+        var baseSock = (mounted && PALE_BASE_SOCKETS[rec.family]) ? PALE_BASE_SOCKETS[rec.family] : 1.0;
+        var mScale = (visualMountID && PALE_TIER_SCALES[visualMountID]) ? PALE_TIER_SCALES[visualMountID] : 1.0;
+        var effSock = baseSock * mScale;
+        if (mounted && effSock > 1.32) {
+            mScale = mScale * (1.32 / effSock);
+            effSock = 1.32;
+        }
+        var pedW = (8.8 * effSock);
+        var pedH = (2.02 * effSock);
+        var pedLeft = (8.2 - pedW * 0.5);
+        var pedBot = mounted ? (2.28 - (effSock - 1.18) * 0.42) : 2.35;
+        $('<div class="fit-pedestal"/>').css({
+            width: pedW.toFixed(2) + "rem",
+            height: pedH.toFixed(2) + "rem",
+            left: pedLeft.toFixed(2) + "rem",
+            bottom: pedBot.toFixed(2) + "rem"
+        }).appendTo(frame);
+
         var art = $('<div class="pale-fit-art"/>').appendTo(frame);
+        var seatY = 20;
+        var seatX = 0;
         if (mounted) {
             // 74 px preview origin minus 71 px portrait origin minus seat Y.
-            var seatY = spirit ? 26 : ({horse:27, camel:28, serpent:28, wolf:17, boar:21})[rec.family] || 20;
+            seatY = spirit ? 26 : ({horse:27, camel:28, serpent:30, wolf:17, boar:21})[rec.family] || 20;
+            seatX = rec.family === "serpent" ? -9 : 0;
             art.addClass("is-mounted");
         }
         if (mounted && rec.undead) frame.addClass("is-undead");
         if (mounted && rec.undead && snap.resources && snap.resources.IsPaleOrigin) frame.addClass("is-soul");
-        function image(path, cls) {
+        function applyMountTransform(el, dropPx) {
+            var xf = (dropPx ? ("translate(0, " + (dropPx / 10).toFixed(2) + "rem) ") : "") + "scale(" + mScale.toFixed(4) + ")";
+            el.css({
+                "-webkit-transform": xf,
+                "-webkit-transform-origin": "8.0rem 7.4rem"
+            });
+            return el;
+        }
+        function image(path, cls, scaled) {
             if (!path) return;
             var img = $('<img/>').addClass(cls);
             // 正骑着马的人，头像已经抬到鞍上，先按抬高的量放回来
-            if (cls === "fit-rider") img.css({ top: (((mounted ? 3 - seatY : 4.5) + (lift ? lift[1] : 0)) / 10) + "rem", left: (((mounted ? 26 : 28) - (lift ? lift[0] : 0)) / 10) + "rem" });
+            if (cls === "fit-rider") img.css({ top: (((mounted ? 3 - seatY : 4.5) + (lift ? lift[1] : 0)) / 10) + "rem", left: (((mounted ? 26 + seatX : 28) - (lift ? lift[0] : 0)) / 10) + "rem" });
+            if (scaled) applyMountTransform(img, 0);
             img.on("error", function () {
                 $(this).remove();
                 if (cls === "fit-rider") fallback.show();
@@ -1526,18 +1584,20 @@
         function piece(i) {
             var col = 3 * (idx % 3) + i;
             var row = Math.floor(idx / 3);
-            $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 12) + "%").appendTo(art);
+            var el = $('<div class="fit-piece"/>').css("background-position", (col * 100 / 8) + "% " + (row * 100 / 12) + "%");
+            applyMountTransform(el, 0).appendTo(art);
         }
         function tack(cell, drop) {
             var pct = (cell % 9 * 12.5) + "% " + (Math.floor(cell / 9) * 20) + "%";
-            $('<div class="fit-piece fit-tack"/>').css({"background-position": pct, top: (drop / 10) + "rem"}).appendTo(art);
+            var el = $('<div class="fit-piece fit-tack"/>').css("background-position", pct);
+            applyMountTransform(el, drop * mScale).appendTo(art);
         }
         function barding(side) {
             if (!armor || spirit || !armor.armorID || armor.val <= 0 || !/^[a-z0-9_]+$/.test(armor.armorID)) return;
             var id = armor.armorID;
             if (/beast_armor$/.test(id) && /^(wolf|hyena|hellhound)$/.test(rec.family)) id += "_" + rec.family;
             var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;
-            image(root + id + "_" + side + (broken ? "_damaged" : "") + ".png", "fit-armor");
+            image(root + id + "_" + side + (broken ? "_damaged" : "") + ".png", "fit-armor", true);
         }
         if (mounted && idx >= 0 && ids.length === 37) {
             piece(0);

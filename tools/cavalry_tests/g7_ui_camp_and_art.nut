@@ -325,7 +325,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         badSocketCap += 1;
                 }
                 c.eq(badSocketCap, 0, "all 37 tiered mounts stay within [1.10, 1.32] SocketScale cap");
-                c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 28, "raised serpent seat");
+                c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.Y, 30, "raised serpent seat");
+                c.eq(V.computeLayout(visActor, "serpent", false, "gilded_necroserpent").Rider.X, -11, "serpent rider cleared from hood");
                 // Check intact vs <=50% damaged saddle armor brush switch & enemy horizontal flip.
                 local recVis = M.newRecord("knight_warhorse", { Dur = 65 });
                 local halfPlate = M.Armors.knight_barding.Armor / 2;
