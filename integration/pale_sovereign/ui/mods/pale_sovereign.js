@@ -1835,7 +1835,7 @@
                 if (act.pincerRamPct > 0) pParts.push("冲撞 +" + act.pincerRamPct + "%");
                 if (act.pincerHitBonus > 0) pParts.push("命中 +" + act.pincerHitBonus + "%");
                 if (act.pincerShieldPct > 0) {
-                    pParts.push("无视盾近防 " + act.pincerShieldPct + "%" + (act.pincerShieldBypass > 0 ? ("（-" + act.pincerShieldBypass + "防）") : ""));
+                    pParts.push("无视盾牌近战防御 " + act.pincerShieldPct + "%" + (act.pincerShieldBypass > 0 ? ("（−" + act.pincerShieldBypass + "）") : ""));
                 }
                 if (act.pincerMorale < 0) pParts.push("士气 " + act.pincerMorale);
                 alerts.push('<div class="pale-charge-alert is-pos">✓ ' + paleEscapeHtml(pLabel) + '：' + paleEscapeHtml(pParts.join("，")) + '</div>');

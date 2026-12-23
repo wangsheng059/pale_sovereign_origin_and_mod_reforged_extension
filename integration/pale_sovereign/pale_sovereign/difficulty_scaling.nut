@@ -802,7 +802,7 @@ D.installVeryLateHooks <- function()
                     if (multPct > 100 || ov > 0)
                     {
                         local incPct = ::Math.max(0, multPct - 100);
-                        local line = "亡灵主宰天数增幅：" + ::MSU.Text.colorNegative("+" + incPct + "%");
+                        local line = "天数资源增幅：" + ::MSU.Text.colorNegative("+" + incPct + "%");
                         if (ov > 0)
                         {
                             local extras = [];
@@ -811,7 +811,7 @@ D.installVeryLateHooks <- function()
                             if (tt > 0 && D.getSetting("PaleDiff_LateStatTemper", true))
                             {
                                 local numerals = ["", "I", "II", "III", "IV", "V"];
-                                extras.push("宿敌淬炼 " + numerals[::Math.min(5, tt)] + " 阶");
+                                extras.push("「苍白宿敌淬炼 " + numerals[::Math.min(5, tt)] + "」");
                             }
                             if (extras.len() > 0)
                                 line += "（" + extras.reduce(@(a, b) a + "，" + b) + "）";

@@ -734,7 +734,7 @@ M.registerArmor("spider_carapace", {
 M.registerArmor("bone_scale_serpent_armor", {
     Name = "骨鳞蛇甲", Families = ["serpent"], Class = "medium", Armor = 75, MinTier = 2,
     UndeadOnly = false, BoneRepair = false, BoneRepairIfUndead = true, Value = 650, Icon = "mounts/armor/pale_marmor_bone_scale_serpent.png",
-    Description = "以打磨过的兽骨鳞片与青铜扣环串联而成的蛇颈蛇腹护甲，南方行刑官与古墓蛇骑皆乐于披挂。",
+    Description = "以打磨过的兽骨鳞片与青铜扣环串联而成的蛇颈蛇腹护甲，南方行刑官与墓地骑士皆乐于披挂。",
     TraitText = ["骨修（亡灵）：装在亡灵大蛇上时走每日防腐，装在活物大蛇上时按工具修理"]
 });
 M.registerArmor("nether_gold_serpent_armor", {

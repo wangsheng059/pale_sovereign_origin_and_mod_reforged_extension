@@ -484,7 +484,7 @@
         ["最远冲撞伤害", function (p) { return p.ramMax || null; }, 1, String],
         ["坐骑冲锋疲劳", function (p) { return p.chargeFatigue || null; }, -1, String],
         ["主动值", function (p) { return p.initDelta; }, 1, signed],
-        ["坐骑疲劳上限", function (p) { return p.riding ? p.mountFatMax : null; }, 1, String],
+        ["坐骑疲劳值上限", function (p) { return p.riding ? p.mountFatMax : null; }, 1, String],
         ["触及", function (p) { return p.reachBonus; }, 1, signed]
     ];
 
@@ -604,7 +604,7 @@
         var move = oldArmor && f.uid && f.uid !== o.uid && f.armor !== o.armor && !armorBlock(ui, rec, oldArmor);
         this.fillPaleMountsCard(ui, {
             face: face(w), portrait: w.portrait ? Path.PROCEDURAL + w.portrait : "", rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
-            name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了狼、鬣狗、蛛魔、地狱犬，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品位宠物），用于坐骑疲劳上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
+            name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了狼、鬣狗、蛛魔、地狱犬，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品栏的宠物），用于坐骑疲劳值上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
             slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? RANK[rec.tier] + "阶 · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
                 slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec),
             table: compare(now, next), about: about(p, perks),
@@ -664,7 +664,7 @@
 
     P.drawPaleArmor = function (ui, uid) {
         var self = this, m = ui.m, a = m.armors[uid], d = ui.snapshot.armorCatalog[a.armorID], host = m.hostOf[uid], notes = "", list = [], i, k;
-        var facts = [["甲值", a.val + "/" + a.maxVal], ["坐骑疲劳上限", d.fatiguePenalty ? "−" + d.fatiguePenalty : "不变"], ["坐骑冲锋疲劳", d.chargeFatigue ? signed(d.chargeFatigue) : "不变"], ["冲锋距离", d.chargeRange ? signed(d.chargeRange) + " 格" : "不变"], ["主动值", d.initiative ? signed(d.initiative) : "不变"], ["坐骑阶位", RANK[d.minTier] + " 阶起"], ["价值", d.value + " 克朗"]];
+        var facts = [["甲值", a.val + "/" + a.maxVal], ["坐骑疲劳值上限", d.fatiguePenalty ? "−" + d.fatiguePenalty : "不变"], ["坐骑冲锋疲劳", d.chargeFatigue ? signed(d.chargeFatigue) : "不变"], ["冲锋距离", d.chargeRange ? signed(d.chargeRange) + " 格" : "不变"], ["主动值", d.initiative ? signed(d.initiative) : "不变"], ["坐骑阶位", RANK[d.minTier] + " 阶起"], ["价值", d.value + " 克朗"]];
         for (i = 0; i < d.traits.length; ++i) notes += '<p class="is-good">' + esc(d.traits[i]) + "</p>";
         var table = '<div class="pm-cmp">';
         for (i = 0; i < facts.length; ++i) table += "<div><span>" + facts[i][0] + "</span><b>" + facts[i][1] + "</b></div>";
