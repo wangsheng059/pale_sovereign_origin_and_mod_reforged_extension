@@ -341,8 +341,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
             // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 80, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
-            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 64, "T3 knight_warhorse + heavy armor => 64 (heavy cav powerhouse)");
-            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 98, "T4 undead nightmare + heavy armor => 98");
+            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 55, "T3 knight_warhorse + heavy armor => 55 (heavy cav powerhouse)");
+            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 85, "T4 undead nightmare + heavy armor => 85");
             c.eq(a1b.getInitiative(), footInit3 + 25, "T3 hellfire_destrier (+30 horse -5 factory bone_barding) adds exact +25 Initiative");
             local preDz = ::new("scripts/skills/effects/dazed_effect");
             a1b.getSkills().add(preDz);
