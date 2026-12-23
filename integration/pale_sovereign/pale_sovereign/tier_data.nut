@@ -95,7 +95,7 @@ S.TierBranches <- {
         Excluded = ["light_armor", "swift"], Weighted = ["sword", "spear"]
     },
     tomb_blademaster = {
-        Name = "墓影剑圣", Tier = 3, Skeleton = true, Stats = [70, 74, 7, 15, 130, 9], Scale = 1.15,
+        Name = "墓影剑圣", Tier = 3, Skeleton = true, Stats = [70, 69, 7, 15, 130, 9], StatRanges = { MeleeSkill = [64, 74] }, Scale = 1.15,
         Description = "长刀出鞘时，暗红色的火沿着刃口掠过。它生前是一代剑术名家，如今从黑斗篷下踏出一步，敌人往往还来不及举刀。",
         Skills = ["first_strike"],
         Groups = [["sword", "axe"], ["swift", "power"], ["light_armor", "medium_armor"], ["agile", "vicious"], ["swordmaster"]],
@@ -123,7 +123,7 @@ S.TierBranches <- {
         Excluded = ["shield", "heavy_armor"], Weighted = ["flail", "unstoppable"]
     },
     dread_corpse_lord = {
-        Name = "冥尸霸主", Tier = 3, Skeleton = false, Stats = [215, 59, 2, 0, 70, 9], Scale = 1.19,
+        Name = "冥尸霸主", Tier = 3, Skeleton = false, Stats = [155, 59, 2, 0, 70, 9], Scale = 1.19,
         Description = "骨刺牢牢钉穿了肩甲，这具高大的缝合尸每踏一步，地面都跟着震动。挡路的人会被它连盾带骨一起踩进泥里。",
         Skills = ["heavy_stomp"],
         Groups = [["hammer", "mace"], ["power", "shield"], ["heavy_armor", "medium_armor"], ["unstoppable", "vicious"], ["raider"]],
