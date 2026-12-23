@@ -42,7 +42,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
 | `campaign/` → `zz_local_campaign.zip` | Campaign extensions, siege content, Legacy, and Black Pyramid patches |
 | `interface/` → `zz_local_interface.zip` | UI helpers, tooltips, and quality-of-life utilities |
 | `tools/headless_bb/` & `tools/headless_bb_rs/` | Headless tactical simulator, training pipeline, and standalone Rust Plan B server |
-| `patches/`, `art/`, `manifest.json`, `build.py`, `deploy.py` | Build patches, artwork sources, and modular build/deploy tooling |
+| `patches/`, `art/`, `manifest.json`, `build.py`, `candidate.py`, `deploy.py` | Build patches, artwork sources, and modular build/deploy tooling; `deploy.py modular --build` builds a commit and installs it only after the live tests pass in a mirrored game folder |
 
 ## Building from Source
 

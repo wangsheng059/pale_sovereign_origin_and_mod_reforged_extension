@@ -9,6 +9,9 @@ Safety Redlines:
      (ignoring MSU#mod_msu#StoredModUpdates.sav) and config.cfg before each group and verifies zero drift after.
   4. Moves temporary data\\z_tmp_cavalry_test_*.zip archives to the Windows Recycle Bin in try...finally
      (never hard-deletes) and verifies data\\ strictly returns to the 19 official ZIP packages.
+
+A failed group runs again once. The second run tells a flaky check from a real fault, and every result is
+kept in dist/cavalry_tests.json with the commit and packages it belongs to (--status prints it).
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import ctypes
 import ctypes.wintypes as wt
 import hashlib
 import io
+import json
 import os
 import pathlib
 import re
@@ -41,6 +45,10 @@ SQ_EXE = pathlib.Path(
     r"C:\Users\61014\Documents\Codex\2026-12-11\rust-state-rs-policy-rs-bgp"
     r"\work\gen88_dec14_state4\squirrel-3.2\sq.exe"
 )
+
+MOD_SRC = TESTS_DIR.parents[1]
+RESULTS_PATH = MOD_SRC / "dist" / "cavalry_tests.json"
+DEFAULT_TIMEOUT = 420
 
 IGNORED_SAVE_NAMES = {"MSU#mod_msu#StoredModUpdates.sav"}
 EXPECTED_OFFICIAL_ZIP_COUNT = 19
@@ -81,11 +89,13 @@ GROUPS = {
     "g8": {
         "file": "g8_paired_benchmarks.nut",
         "title": "P5 Paired Benchmarks: Section 12.2 Side-Swapped Matchups & Stress/Economy Telemetry",
+        "timeout": 1500,  # about 13 minutes
     },
 }
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
+    "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7"],  # all but the long benchmark, about 5 minutes
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -531,30 +541,34 @@ def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str],
     return cases, pairs, errors, group_done
 
 
-def run_live_group(group_id: str, timeout_sec: int = 420, stall_sec: int = 120) -> int:
+def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
     """Execute one test group in the real game via bb-launcher-gog.exe with full save/ZIP protection."""
+    def refused(rc: int) -> dict:
+        return {"rc": rc, "failures": [], "checks": 0, "seconds": 0, "log": None}
+
     if not LAUNCHER_EXE.exists():
         print(f"ERROR: bb-launcher-gog.exe not found at {LAUNCHER_EXE}", file=sys.stderr)
-        return 2
+        return refused(2)
     if get_game_pids():
         print("ERROR: BattleBrothers.exe or bb-launcher-gog.exe is already running; close it first.", file=sys.stderr)
-        return 2
+        return refused(2)
 
     # Pre-check compilation & save guard before touching data\.
     ok_sq, msg_sq = compile_nut(TESTS_DIR / GROUPS[group_id]["file"])
     if not ok_sq:
         print(f"ERROR: compile failed for {group_id}: {msg_sq}", file=sys.stderr)
-        return 1
+        return refused(2)
 
     zip_bytes = build_group_zip_bytes(group_id)
     tmp_zip = DATA_DIR / f"z_tmp_cavalry_test_{group_id}.zip"
     if tmp_zip.exists():
         print(f"ERROR: stale temp package exists: {tmp_zip}", file=sys.stderr)
-        return 2
+        return refused(2)
 
     zips_before = sorted(p.name for p in DATA_DIR.glob("*.zip"))
     saves_before = snapshot_protected_files()
     old_log_bytes = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    began = time.monotonic()
     known_pids: set[int] = set()
     raw_log = ""
     watch_fail = ""
@@ -570,7 +584,7 @@ def run_live_group(group_id: str, timeout_sec: int = 420, stall_sec: int = 120) 
 
         proc = subprocess.Popen(
             [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
-            cwd=str(ROOT),
+            cwd=str(DATA_DIR.parent),  # the game loads data\\ from its working directory
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         known_pids.add(proc.pid)
@@ -644,15 +658,16 @@ def run_live_group(group_id: str, timeout_sec: int = 420, stall_sec: int = 120) 
         print(f"  [WATCHDOG] {watch_fail}", file=sys.stderr)
     if zips_after != zips_before or len(zips_after) != EXPECTED_OFFICIAL_ZIP_COUNT:
         print(f"  [DATA_DRIFT] zips_after={len(zips_after)} expected={EXPECTED_OFFICIAL_ZIP_COUNT}", file=sys.stderr)
-        return 3
+        return refused(3)
     if drifts:
         print("  [SAVE_DRIFT] CRITICAL: Protected save/config hash changed!", file=sys.stderr)
         for d in drifts:
             print(f"    {d}", file=sys.stderr)
-        return 4
+        return refused(4)
 
     # Restore previous user log if run succeeded cleanly; keep failure dump in TEMP on failure.
     ok_all = (group_done or parsed_done) and not watch_fail and fail_n == 0 and len(script_errors) == 0
+    dump = None
     if not ok_all and raw_log:
         fd, dump = tempfile.mkstemp(prefix=f"cav_fail_{group_id}_", suffix=".html")
         os.close(fd)
@@ -661,7 +676,134 @@ def run_live_group(group_id: str, timeout_sec: int = 420, stall_sec: int = 120) 
     if old_log_bytes is not None:
         LOG_PATH.write_bytes(old_log_bytes)
 
-    return 0 if ok_all else 1
+    failures = [f"#{c['num']:02d} {c['name']}" for c in cases if c["status"] == "FAIL"]
+    if script_errors:
+        failures.append(f"{len(script_errors)} script error(s)")
+    if watch_fail:
+        failures.append(watch_fail)
+    return {
+        "rc": 0 if ok_all else 1,
+        "failures": failures,
+        "checks": sum(int(n) for c in cases if c["status"] == "PASS" for n in re.findall(r"checks=(\d+)", c["detail"])),
+        "seconds": round(time.monotonic() - began),
+        "log": dump,
+    }
+
+
+def package_hashes() -> dict[str, str]:
+    """SHA-256 of every ZIP the tested game loads, test packages aside."""
+    return {p.name: sha256_file(p) for p in sorted(DATA_DIR.glob("*.zip")) if not p.name.startswith(("z_tmp_", "zz_tmp_"))}
+
+
+def digest(parts: dict[str, str]) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def tests_digest(group_id: str) -> str:
+    """Everything a group injects; line endings do not count."""
+    files = (TESTS_DIR / "common.nut", TESTS_DIR / GROUPS[group_id]["file"])
+    return digest({"ui": build_fast_ui_js(), **{f.name: f.read_text(encoding="utf-8") for f in files}})
+
+
+def load_results() -> dict:
+    try:
+        return json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_results(results: dict) -> None:
+    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = RESULTS_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(RESULTS_PATH)
+
+
+def live_origin(packages: dict[str, str]) -> str:
+    """Commit the live packages were built from, as recorded by deploy.py."""
+    try:
+        snapshot = ROOT / json.loads((MOD_SRC / "manifest.json").read_text(encoding="utf-8"))["snapshot"]
+        source = json.loads((snapshot / "active_source.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "unknown"
+    return source["origin"] if source.get("packages") == packages else "unknown"
+
+
+def already_passed(group_id: str, packages: dict[str, str]) -> bool:
+    """The last result of this group is a pass with exactly these packages and these tests."""
+    entry = load_results().get(group_id, {})
+    good, bad = entry.get("last_pass"), entry.get("last_fail")
+    if not good or good["packages"] != digest(packages) or good["tests"] != tests_digest(group_id):
+        return False
+    return not (bad and bad["packages"] == good["packages"] and bad["time"] > good["time"])
+
+
+def run_live_group(group_id: str, timeout_sec: int | None = None, stall_sec: int = 120, retries: int = 1,
+                   packages: dict[str, str] | None = None, origin: str | None = None) -> int:
+    """Run a group, run it again if it fails, and record which version passed or failed."""
+    timeout_sec = timeout_sec or GROUPS[group_id].get("timeout", DEFAULT_TIMEOUT)
+    packages = packages or package_hashes()
+    origin = origin or live_origin(packages)
+    runs: list[dict] = []
+    while len(runs) <= retries:
+        if runs:
+            print(f"  [RETRY] {group_id} failed; running it again to tell a flaky check from a real fault")
+        runs.append(run_live_once(group_id, timeout_sec, stall_sec))
+        if runs[-1]["rc"] != 1:
+            break
+    last = runs[-1]
+    if last["rc"] not in (0, 1):
+        return last["rc"]                     # nothing was tested, or files are damaged: no verdict on the group
+
+    record = {
+        "time": datetime.now().isoformat(timespec="seconds"), "origin": origin, "packages": digest(packages),
+        "tests": tests_digest(group_id), "checks": last["checks"], "seconds": last["seconds"],
+    }
+    results = load_results()
+    entry = results.setdefault(group_id, {})
+    earlier = [f for run in runs[:-1] for f in run["failures"]]
+    if last["rc"] == 0:
+        entry["last_pass"] = record
+        if earlier:
+            entry["flaky"] = (entry.get("flaky", []) + [{**record, "failures": earlier, "log": runs[0]["log"]}])[-10:]
+            print(f"  [FLAKY] {group_id} passed on the second run. First run: {'; '.join(earlier)}")
+            print(f"          Seen {len(entry['flaky'])} time(s) so far; first log: {runs[0]['log']}")
+    else:
+        entry["last_fail"] = {**record, "failures": last["failures"], "log": last["log"]}
+        if len(runs) > 1:
+            same = [f for f in last["failures"] if f in earlier]
+            print(f"  [FAIL] {group_id} failed {len(runs)} times; " + (
+                f"the same both times: {'; '.join(same)}" if same else "with different failures each time"))
+    save_results(results)
+    return last["rc"]
+
+
+def cmd_status() -> int:
+    """Print the last pass of each group and whether it covers the packages in data\\."""
+    packages = package_hashes()
+    results = load_results()
+    print(f"=== Live test results; data\\ was built from: {live_origin(packages)} ===")
+    for gid in sorted(GROUPS):
+        entry = results.get(gid, {})
+        good, bad = entry.get("last_pass"), entry.get("last_fail")
+        note = "current" if already_passed(gid, packages) else "other version" if good else "never passed"
+        line = f"{gid:4s} {note:14s}"
+        if good:
+            line += f" passed {good['time']} ({good['checks']} checks, {good['seconds']} s) from {good['origin']}"
+        if bad and (not good or bad["time"] > good["time"]):
+            line += f" | FAILED {bad['time']} from {bad['origin']}: {'; '.join(bad['failures'])}"
+        if entry.get("flaky"):
+            line += f" | flaky {len(entry['flaky'])}x, last {entry['flaky'][-1]['time']}"
+        print(line)
+    return 0
+
+
+def use_game(game_dir: pathlib.Path, tests_dir: pathlib.Path | None = None) -> None:
+    """Test the packages of another game folder. The launcher stays the one in the real game folder."""
+    global DATA_DIR, TESTS_DIR
+    DATA_DIR = pathlib.Path(game_dir).resolve() / "data"
+    if tests_dir:
+        TESTS_DIR = pathlib.Path(tests_dir).resolve()
 
 
 def resolve_groups(raw_group: str) -> list[str]:
@@ -679,9 +821,11 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--list", action="store_true", help="Print Section 12 (1..63) and Section 12.2 coverage matrix")
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
-    mode.add_argument("--group", metavar="ID", help="Run a live test group (g1, g1a, g1b, g2..g8) via bb-launcher-gog.exe")
+    mode.add_argument("--group", metavar="ID", help="Run live test groups (g1, g1a, g1b, g2..g8, standard = all but g8) via bb-launcher-gog.exe")
     mode.add_argument("--all", action="store_true", help="Run all live test groups sequentially via bb-launcher-gog.exe")
-    ap.add_argument("--timeout", type=int, default=420, help="Per-group wall timeout in seconds (default: 420)")
+    mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
+    ap.add_argument("--timeout", type=int, help=f"Per-group wall timeout in seconds (default: {DEFAULT_TIMEOUT}, g8 1500)")
+    ap.add_argument("--retries", type=int, default=1, help="Extra runs of a failed group (default: 1)")
     ap.add_argument("--stall", type=int, default=120, help="Log stall timeout in seconds (default: 120)")
     args = ap.parse_args(argv)
 
@@ -691,11 +835,13 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_compile_check(dry_run=False)
     if args.dry_run:
         return cmd_compile_check(dry_run=True)
+    if args.status:
+        return cmd_status()
 
     group_list = sorted(GROUPS.keys()) if args.all else resolve_groups(args.group)
     overall_rc = 0
     for gid in group_list:
-        rc = run_live_group(gid, timeout_sec=args.timeout, stall_sec=args.stall)
+        rc = run_live_group(gid, timeout_sec=args.timeout, stall_sec=args.stall, retries=args.retries)
         if rc != 0:
             overall_rc = rc
             if rc in (3, 4):

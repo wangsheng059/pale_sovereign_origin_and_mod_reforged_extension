@@ -458,6 +458,7 @@ T.waitUntilIdle <- function( _cb, _maxPolls = 160 )
         try { hasEvent = ::Time.hasEventScheduled(::TimeUnit.Virtual); } catch (e2) {}
         if ((!travelling && !hasEvent && !charging) || state.Polls >= _maxPolls)
         {
+            T.despawnLeftovers();
             _cb();
             return;
         }
@@ -672,7 +673,17 @@ T.spawnUnit <- function( _script, _faction, _x, _y, _equipRandom = false )
     return ent;
 };
 
-// Safely remove a test actor from map (call only when Navigator.IsTravelling == false).
+// Actors whose removal had to wait because someone was still moving; without this they block tiles of the next test.
+T.Leftovers <- [];
+T.despawnLeftovers <- function()
+{
+    local list = this.Leftovers;
+    this.Leftovers = [];
+    foreach (a in list)
+        this.despawnUnit(a);
+};
+
+// Safely remove a test actor from map; while Navigator.IsTravelling the removal waits for the next idle moment.
 T.despawnUnit <- function( _actor )
 {
     if (_actor == null || ::MSU.isNull(_actor))
@@ -680,7 +691,10 @@ T.despawnUnit <- function( _actor )
     try
     {
         if (::Tactical.getNavigator().IsTravelling)
+        {
+            this.Leftovers.push(_actor);
             return;
+        }
         if (_actor.isPlacedOnMap())
             _actor.removeFromMap();
     }

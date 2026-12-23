@@ -1,4 +1,8 @@
-"""Apply or roll back a local bundle deployment using retained ZIP files."""
+"""Build, test and install the local bundles, or roll back to retained ZIP files.
+
+A modular deployment is built from a commit, never from half-finished files on disk, and has to pass the
+live test groups in a separate game folder before anything in data\\ is replaced.
+"""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -10,6 +14,10 @@ from tempfile import TemporaryDirectory
 from datetime import datetime
 
 from build import ROOT, MANIFEST, file_sha, run_build, save_json
+import candidate
+
+sys.path.insert(0, str(ROOT / candidate.TESTS))
+import run_suite
 
 
 def game_running():
@@ -58,26 +66,65 @@ def desired_files(manifest, snapshot, profile, enable_groups):
     return desired
 
 
-def deploy(data, snapshot, desired, profile):
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def live_packages(data, snapshot):
+    """Hashes of the ZIPs in data\\, which must be exactly what the last deployment left there."""
     ledger = snapshot / "active.json"
-    reference = ledger if ledger.exists() else snapshot / "original.json"
-    previous = json.loads(reference.read_text(encoding="utf-8"))
-    pre_paths = list(data.glob("*.zip"))
-    pre_stats = {p.name: (p.stat().st_size, p.stat().st_mtime_ns) for p in pre_paths}
-    current = hash_paths(pre_paths)
+    previous = read_json(ledger if ledger.exists() else snapshot / "original.json")
+    current = hash_paths(data.glob("*.zip"))
     if current != previous:
         raise ValueError(f"Active files differ from ledger: "
                          f"{sorted(n for n in current.keys() | previous.keys() if current.get(n) != previous.get(n))}")
+    return current
+
+
+def describe(origin):
+    if origin.get("commit"):
+        return f"{origin['commit'][:8]} {origin['subject']}"
+    return "working tree (uncommitted files included)"
+
+
+def test_candidate(desired, groups, origin, tests_dir, retest):
+    """Run the live test groups on the new packages in a mirror of the game; data\\ is not touched."""
+    if game_running():
+        raise ValueError("Exit Battle Brothers and its launcher first")
+    packages = {name: checksum for name, (_, checksum) in desired.items()}
+    game = candidate.make_game(desired, run_suite.move_to_recycle_bin)
+    run_suite.use_game(game, tests_dir)
+    if run_suite.package_hashes() != packages:
+        raise ValueError("The candidate folder does not hold the packages that were built")
+    failed = []
+    for group in groups:
+        if not retest and run_suite.already_passed(group, packages):
+            print(f"  [SKIP] {group}: these exact packages already passed")
+            continue
+        code = run_suite.run_live_group(group, packages=packages, origin=describe(origin))
+        if code not in (0, 1):
+            raise ValueError(f"Group {group} could not be tested (code {code}); nothing was deployed")
+        if code:
+            failed.append(group)
+    return failed
+
+
+def deploy(data, snapshot, desired, profile, origin):
+    ledger = snapshot / "active.json"
+    pre_stats = stat_zip_dir(data)
+    current = live_packages(data, snapshot)
     target = {name: checksum for name, (_, checksum) in desired.items()}
     changed = {name for name in current.keys() | target.keys() if current.get(name) != target.get(name)}
+    provenance = {"origin": describe(origin) if origin else profile, "packages": target}
     if not changed:
+        save_json(snapshot / "active_source.json", provenance)
         print(f"Already active: {profile} ({len(target)} ZIPs, 0 changed)")
         return
     if game_running():
         raise ValueError("Exit Battle Brothers and its launcher first")
     retained = snapshot / "deployments" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     retained.mkdir(parents=True)
-    save_json(retained / "previous.json", previous)
+    save_json(retained / "previous.json", current)
     save_json(retained / "next.json", target)
     removed, added = [], []
     with TemporaryDirectory(prefix="deploy-", dir=snapshot) as temp:
@@ -119,6 +166,7 @@ def deploy(data, snapshot, desired, profile):
             for name in reversed(removed):
                 (retained / name).rename(data / name)
             raise
+    save_json(snapshot / "active_source.json", provenance)
     replaced_summary = ", ".join(sorted(added)) if added else "none"
     print(f"Deployed {profile}: {len(current)} -> {len(target)} ZIPs "
           f"(replaced {len(added)}: {replaced_summary})")
@@ -133,23 +181,74 @@ def main():
     choice.add_argument("--profile", dest="named_profile", choices=profiles)
     parser.add_argument("--group", action="append", help="Deploy only these bundle groups")
     parser.add_argument("--build", action="store_true",
-                        help="Run incremental build for the profile in-process before deploying")
+                        help="Build first: modular from a commit (see --commit), repack from the files on disk")
     parser.add_argument("--full", action="store_true",
                         help="With --build, force uncached source hashing and full rebuild")
+    version = parser.add_mutually_exclusive_group()
+    version.add_argument("--commit", metavar="REF", help="With --build, the commit to build (default: HEAD)")
+    version.add_argument("--working-tree", action="store_true",
+                         help="Use the files on disk instead, uncommitted changes of every session included")
+    parser.add_argument("--tests", metavar="IDS", default="standard",
+                        help="Live test groups the packages must pass, e.g. g4,g7; 'standard' (default) is all but "
+                             "the 13-minute g8, 'none' skips testing")
+    parser.add_argument("--retest", action="store_true", help="Also run groups these exact packages already passed")
+    parser.add_argument("--test-only", action="store_true", help="Build and test, but leave data\\ as it is")
     args = parser.parse_args()
     profile = args.named_profile or args.profile
-    if args.full and not args.build:
-        parser.error("--full requires --build")
+    if (args.full or args.commit) and not args.build:
+        parser.error("--full and --commit require --build")
+    if args.build and profile == "original":
+        parser.error("--build cannot be used with profile 'original'")
+    modular = profile == "modular"
+    if not modular and (args.commit or args.working_tree or args.test_only):
+        parser.error("--commit, --working-tree and --test-only are for the modular profile")
+    groups = []
+    if modular and args.tests != "none":
+        try:
+            groups = [g for part in args.tests.split(",") for g in run_suite.resolve_groups(part)]
+        except ValueError as exc:
+            parser.error(str(exc))
+    if args.test_only and not groups:
+        parser.error("--test-only needs test groups")
+
+    tree, origin = ROOT, None
+    if modular and args.build and args.working_tree:
+        origin = {"working_tree": True}
+    elif modular and args.build:
+        tree, origin = candidate.export_commit(args.commit or "HEAD")
+        left_out = candidate.uncommitted(candidate.deployable_paths(read_json(tree / MANIFEST.name)))
+        print(f"Building {describe(origin)}")
+        if left_out:
+            print(f"Not included, {len(left_out)} uncommitted file(s): {', '.join(left_out[:6])}"
+                  + (" ..." if len(left_out) > 6 else ""))
+    elif modular:
+        origin = read_json(ROOT / "dist" / profile / "deployment.json").get("origin", {})
+        if origin.get("commit"):
+            tree, origin = candidate.export_commit(origin["commit"])
+        elif not args.working_tree:
+            raise ValueError("dist/modular was built from uncommitted files. Run 'deploy.py modular --build' to build "
+                             "the last commit, or add --working-tree to use it anyway")
     if args.build:
-        if profile == "original":
-            parser.error("--build cannot be used with profile 'original'")
-        run_build(command="build", profile=profile, full=args.full)
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        run_build(command="build", profile=profile, full=args.full, tree=tree, origin=origin)
+
+    manifest = read_json(tree / MANIFEST.name)
     snapshot = ROOT.parent / manifest["snapshot"]
-    deploy(ROOT.parent / "data", snapshot,
-           desired_files(manifest, snapshot, profile, args.group), profile)
+    data = ROOT.parent / "data"
+    desired = desired_files(manifest, snapshot, profile, args.group)
+    changed = live_packages(data, snapshot) != {name: checksum for name, (_, checksum) in desired.items()}
+    if groups and (changed or args.test_only):
+        print(f"Testing {describe(origin)}: {', '.join(groups)}")
+        failed = test_candidate(desired, groups, origin, tree / candidate.TESTS, args.retest)
+        if failed:
+            raise ValueError(f"Not deployed: {', '.join(failed)} failed. data\\ is unchanged.")
+        print("All test groups passed")
+    if not args.test_only:
+        deploy(data, snapshot, desired, profile, origin)
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="backslashreplace")
-    main()
+    try:
+        main()
+    except ValueError as exc:
+        sys.exit(f"ERROR: {exc}")

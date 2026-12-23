@@ -42,7 +42,7 @@
 | `campaign/` → `zz_local_campaign.zip` | 战役扩展、攻城内容、遗产重构与黑色金字塔补丁 |
 | `interface/` → `zz_local_interface.zip` | 界面辅助、工具提示与体验优化 |
 | `tools/headless_bb/` 与 `tools/headless_bb_rs/` | 无头战术模拟器、训练评测框架与独立 Rust Plan B 后端 |
-| `patches/`、`art/`、`manifest.json`、`build.py`、`deploy.py` | 构建补丁、美术资源与模块化构建/部署脚本 |
+| `patches/`、`art/`、`manifest.json`、`build.py`、`candidate.py`、`deploy.py` | 构建补丁、美术资源与模块化构建/部署脚本；`deploy.py modular --build` 从提交构建，在镜像游戏目录通过实机测试后才安装 |
 
 ## 从源码构建
 

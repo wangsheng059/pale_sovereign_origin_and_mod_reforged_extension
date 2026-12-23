@@ -183,7 +183,7 @@ def exclusion_plan(manifest, sources):
     return exclusions, conflict_report
 
 
-def module_collisions(manifest, sources):
+def module_collisions(manifest, sources, tree=ROOT):
     """Reject module files whose virtual path another ZIP or module also provides."""
     replaced = {(m["source"], member_key(name)) for m in manifest["modules"] for name in m["members"]}
     providers = defaultdict(list)
@@ -194,7 +194,7 @@ def module_collisions(manifest, sources):
                 providers[key].append(name)
     owners = {}
     for module in manifest["modules"]:
-        base = ROOT / module["directory"]
+        base = tree / module["directory"]
         for file in sorted(base.rglob("*")):
             if not file.is_file():
                 continue
@@ -216,11 +216,11 @@ def validate_virtual_layout(source, name):
         raise ValueError(f"Unexpected reserved Reforged prefix: {name}")
 
 
-def collect(manifest, sources, exclusions, profile, individual, disabled):
+def collect(manifest, sources, exclusions, profile, individual, disabled, tree=ROOT):
     groups = {name: {} for name in manifest["outputs"] if not individual}
     omissions = {}
     modular = manifest["modules"] if profile == "modular" else []
-    patches = [json.loads((ROOT / name).read_text(encoding="utf-8"))
+    patches = [json.loads((tree / name).read_text(encoding="utf-8"))
                for name in manifest["patches"]] if profile == "modular" else []
     replaced = {}
     for module in modular:
@@ -263,9 +263,9 @@ def collect(manifest, sources, exclusions, profile, individual, disabled):
         source = sources[module["source"]][0]
         output = module.get("output") or source["output"]
         entries = groups.setdefault(module["source"] if individual else output, {})
-        for file in sorted((ROOT / module["directory"]).rglob("*")):
+        for file in sorted((tree / module["directory"]).rglob("*")):
             if file.is_file():
-                name = file.relative_to(ROOT / module["directory"]).as_posix()
+                name = file.relative_to(tree / module["directory"]).as_posix()
                 add_member(entries, name, (name.encode("utf-8"), 0 if name.isascii() else 0x800),
                            file.read_bytes(), module["directory"])
     if unused and not individual:
@@ -375,8 +375,9 @@ def publish(target, groups, report, full=False):
 
 
 def run_build(command="build", profile="repack", group=None, individual=None,
-              omit_module=(), full=False):
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+              omit_module=(), full=False, tree=ROOT, origin=None):
+    """Build from `tree`; `origin` records what that tree is, so deploy.py knows what it installs."""
+    manifest = json.loads((tree / MANIFEST.name).read_text(encoding="utf-8"))
     disabled = set(omit_module)
     optional = {m["directory"] for m in manifest["modules"] if m["directory"].startswith("integration/")}
     if disabled and (profile != "modular" or disabled - optional):
@@ -389,7 +390,7 @@ def run_build(command="build", profile="repack", group=None, individual=None,
         for name, (source, _) in sources.items():
             validate_virtual_layout(source, source["output"] or name)
         exclusions, collisions = exclusion_plan(manifest, sources)
-        module_files = module_collisions(manifest, sources)
+        module_files = module_collisions(manifest, sources, tree)
         if command == "audit":
             for name, (_, z) in sources.items():
                 if bad := z.testzip():
@@ -399,7 +400,7 @@ def run_build(command="build", profile="repack", group=None, individual=None,
             return {"command": "audit", "sources": len(sources), "module_files": module_files}
         if individual and (individual not in sources or not sources[individual][0]["output"]):
             raise ValueError("--individual requires an original bundled ZIP filename")
-        groups, omissions = collect(manifest, sources, exclusions, profile, individual, disabled)
+        groups, omissions = collect(manifest, sources, exclusions, profile, individual, disabled, tree)
         if group:
             if group not in groups:
                 raise ValueError(f"Unknown group: {group}")
@@ -424,6 +425,7 @@ def run_build(command="build", profile="repack", group=None, individual=None,
             return {"command": "verify", "outputs": len(groups)}
         report = {
             "profile": profile,
+            "origin": origin or {"working_tree": True},
             "compress_policy": COMPRESS_POLICY,
             "omitted_modules": sorted(disabled),
             "standalone": {s["name"]: s["sha256"] for s in manifest["sources"] if not s["output"]},
