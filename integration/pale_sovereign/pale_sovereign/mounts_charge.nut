@@ -169,7 +169,7 @@ M.planCharge <- function( _actor, _targetTile, _origin = null )
     return plans;
 };
 
-// 冲速按付清骑手武器 1 技能疲劳后的主动值，再扣除起冲前坐骑已累积疲劳（max(0, 有效主动 - MountFat) / 10）计算。
+// 冲速按付清骑手武器 1 技能疲劳后的主动值，再扣除起冲前坐骑已累积疲劳计算（净主动值，最低 0）。
 M.IsChargePaid <- false;   // 本次冲锋的骑手疲劳已扣、冲锋尚未登记的一小段（技能 onUse 内）
 M.getChargeInitiative <- function( _actor, _state )
 {
@@ -199,7 +199,9 @@ M.ramInput <- function( _actor, _state, _distance, _turned, _startled, _pincerTi
 {
     local init = this.getChargeInitiative(_actor, _state);
     local mountFat = this.getChargeMountFatigueForRam(_actor, _state);
+    local saddle = this.getArmorDef(_state);
     return {
+        Range = this.chargeRange(_state), SaddleWeight = saddle != null ? this.ArmorClasses[saddle.Class].MountFatPenalty : 0,
         Family = _state.Mount.Family, Tier = _state.Mount.Tier, Distance = _distance, WheelBonus = this.hasWheelBonus(_state),
         Turned = _turned, Startled = _startled, Hooves = this.hasPerk(_actor, "Hooves"), Weight = this.getLoadWeight(_actor), IsHeavy = !this.isLight(_actor), Braced = false,
         ExtraRam = _state.Mount.ExtraRam, Initiative = init, MountFatigue = mountFat, PincerTier = _pincerTier

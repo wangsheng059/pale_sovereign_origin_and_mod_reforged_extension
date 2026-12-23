@@ -47,18 +47,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(hound4.Distance, 12, "hellhound 4-tile=12");
             c.eq(spider2.Total, 0, "spider no charge");
 
-            // Uncapped Initiative Speed scaling: floor(max(0, Init - MountFat) / 10), zeroed when Braced.
-            local spd20 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 20 });
-            local spd29 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 29 });
-            local spd30 = M.ram({ Family = "wolf", Tier = 1, Distance = 2, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30 });
+            // Speed = floor(max(0, Init - MountFat) * 15% * run / range), uncapped, zeroed when Braced.
+            local spd20 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 20 });
+            local spd29 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 29 });
+            local spd30 = M.ram({ Family = "wolf", Tier = 1, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30 });
             local spd185 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 185 });
             local spd250 = M.ram({ Family = "wolf", Tier = 2, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 250 });
-            c.eq(spd20.Speed, 2, "Init 20 MountFat 0 -> Speed 2");
-            c.eq(spd29.Speed, 2, "Init 29 MountFat 0 -> Speed 2");
-            c.eq(spd30.Speed, 3, "Init 30 MountFat 0 -> Speed 3");
-            c.eq(spd185.Speed, 18, "Init 185 MountFat 0 -> Speed 18 (uncapped /10)");
-            c.eq(spd185.Total, 34, "wolf T2 4-tile Init 185 -> 12+4+18=34");
-            c.eq(spd250.Speed, 25, "Init 250 MountFat 0 -> Speed 25 (no hard cap)");
+            c.eq(spd20.Speed, 3, "Init 20 full run -> Speed 3");
+            c.eq(spd29.Speed, 4, "Init 29 full run -> Speed 4");
+            c.eq(spd30.Speed, 4, "Init 30 full run -> Speed 4");
+            c.eq(spd185.Speed, 27, "Init 185 full run -> Speed 27 (uncapped)");
+            c.eq(spd185.Total, 43, "wolf T2 4-tile Init 185 -> 12+4+27=43");
+            c.eq(spd250.Speed, 37, "Init 250 full run -> Speed 37 (no hard cap)");
+
+            // Weight and Speed grow with the run: actual tiles / longest charge of this mount and barding.
+            local runRam = @(_family, _tier, _dist, _range, _load, _saddle, _hooves, _init, _fat = 0) M.ram({ Family = _family, Tier = _tier, Distance = _dist, Range = _range, Turned = false, WheelBonus = false,
+                Startled = false, Weight = _load, SaddleWeight = _saddle, IsHeavy = true, Hooves = _hooves, Braced = false, Initiative = _init, MountFatigue = _fat });
+            local kn2 = runRam("horse", 3, 2, 3, 87, 16, true, 25), kn3 = runRam("horse", 3, 3, 3, 87, 16, true, 25), lord = runRam("boar", 3, 3, 3, 103, 16, true, 0);
+            c.eq(kn3.Weight, 77, "knight full run: (87 load + 16 barding) * 75% = 77");
+            c.eq(kn3.Total, 98, "knight full run 12+6+77+3=98");
+            c.eq(kn2.Weight, 51, "knight 2 of 3 tiles: 103 * 75% * 2/3 = 51");
+            c.eq(kn2.Total, 65, "knight 2 of 3 tiles 6+6+51+2=65");
+            c.eq(lord.Total, 117, "orc warlord full run 22+6+89+0=117");
+            c.ok(lord.Total > kn3.Total, "orc warlord rams harder than a knight");
+            c.eq(runRam("horse", 3, 4, 4, 50, 8, false, 0).Weight, 6, "without Iron Hooves only the barding counts: 8 * 75% = 6");
+            c.eq(runRam("horse", 3, 4, 4, 50, 0, false, 0).Weight, 0, "no Iron Hooves, no barding: no weight");
+            c.eq(runRam("wolf", 2, 4, 4, 0, 0, false, 100, 40).Speed, 9, "a tired mount rams slower: (100 - 40) * 15% = 9");
 
             // Positive Mount Family Base Initiative & Base Mount Charge Fatigue.
             c.eq(M.Families.wolf.Initiative, 40, "wolf base Init +40");
@@ -68,12 +82,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(M.Families.horse.Initiative, 30, "horse base Init +30");
             c.eq(M.Families.camel.Initiative, 20, "camel base Init +20");
             c.eq(M.Families.boar.Initiative, 20, "boar base Init +20");
-            c.eq(M.Families.wolf.Charge.Fatigue, 16, "wolf base mount charge fatigue=16");
-            c.eq(M.Families.hyena.Charge.Fatigue, 16, "hyena base mount charge fatigue=16");
-            c.eq(M.Families.hellhound.Charge.Fatigue, 16, "hellhound base mount charge fatigue=16");
-            c.eq(M.Families.horse.Charge.Fatigue, 20, "horse base mount charge fatigue=20");
-            c.eq(M.Families.camel.Charge.Fatigue, 20, "camel base mount charge fatigue=20");
-            c.eq(M.Families.boar.Charge.Fatigue, 24, "boar base mount charge fatigue=24");
+            c.eq(M.Families.wolf.Charge.Fatigue, 19, "wolf base mount charge fatigue=19");
+            c.eq(M.Families.hyena.Charge.Fatigue, 19, "hyena base mount charge fatigue=19");
+            c.eq(M.Families.hellhound.Charge.Fatigue, 19, "hellhound base mount charge fatigue=19");
+            c.eq(M.Families.horse.Charge.Fatigue, 23, "horse base mount charge fatigue=23");
+            c.eq(M.Families.camel.Charge.Fatigue, 23, "camel base mount charge fatigue=23");
+            c.eq(M.Families.boar.Charge.Fatigue, 27, "boar base mount charge fatigue=27");
             c.eq(M.WolfBleed[1], 8, "wolf bleed T1=8");
             c.eq(M.WolfBleed[2], 10, "wolf bleed T2=10");
             c.eq(M.WolfBleed[3], 13, "wolf bleed T3=13");
@@ -111,19 +125,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local chargeSk = rider.getSkills().getSkillByID(M.ChargeID);
             c.ok(chargeSk != null && chargeSk.isUsable(), "charge skill usable at battle start");
 
-            // 预览（技能方案、界面和 AI 共用）给出的冲撞必须等于实际冲撞：冲速按 max(0, 有效主动 - MountFat) / 10 计算。
+            // 预览（技能方案、界面和 AI 共用）给出的冲撞必须等于实际冲撞：冲速按 max(0, 有效主动 - MountFat) × 15% × 实际格数 / 最远格数计算。
             local slashSk = M.getChargeAttack(rider);
             local expectedRiderFat = M.calcChargeRiderFatigue(slashSk.getFatigueCost(), rider);
             c.eq(expectedRiderFat, 10 + slashSk.getFatigueCost(), "calcChargeRiderFatigue equals 10 + weapon1");
             c.eq(chargeSk.getFatigueCost(), expectedRiderFat, "charge rider fatigue equals 10 + weapon1");
-            c.eq(chargeSk.getMountFatigueCost(), 16, "wolf charge mount fatigue equals 16");
-            // Verify Speed = floor(max(0, init - mountFat) / 10) directly.
-            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 10, "Speed with Init=100 MountFat=0 => 10");
-            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 35 }).Speed, 6, "Speed with Init=100 MountFat=35 => 6");
+            c.eq(chargeSk.getMountFatigueCost(), 19, "wolf charge mount fatigue equals 19");
+            // Speed at 3 of 4 tiles.
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 0 }).Speed, 11, "Speed with Init=100 MountFat=0, 3 of 4 tiles => 11");
+            c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 100, MountFatigue = 35 }).Speed, 7, "Speed with Init=100 MountFat=35, 3 of 4 tiles => 7");
             c.eq(M.ram({ Family = "horse", Tier = 2, Distance = 3, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 30, MountFatigue = 40 }).Speed, 0, "Speed clamped at 0 when MountFat > Init");
 
             local shown = chargeSk.getPlan(dummy.getTile()).Ram;
-            local rawSpeed = M.floor(rider.getInitiative() / M.InitRamStep.tofloat());
+            local rawSpeed = rider.getInitiative().tointeger() * M.RamInitPct * chargeSk.getPlan(dummy.getTile()).Distance / (100 * M.chargeRange(st));
             c.ok(shown.Speed < rawSpeed, "preview Speed deducts rider charge fatigue (" + shown.Speed + " < " + rawSpeed + ")");
             c.eq(rider.getFatigue(), 0, "preview leaves rider fatigue untouched");
             c.eq(st.MountFat, 0, "preview leaves mount fatigue untouched");
@@ -143,7 +157,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local curR = ::Time.getRound();
                     c.eq(st.ChargeRound, curR, "ChargeRound recorded on use");
                     c.eq(actual.Ram == null ? -1 : actual.Ram.Total, shown.Total, "actual ram equals previewed ram");
-                    c.eq(st.MountFat, 16, "wolf charge spent 16 mount fatigue");
+                    c.eq(st.MountFat, 19, "wolf charge spent 19 mount fatigue");
                     // Note: dummy HP=1 dies on ram so weapon never swings -> weapon-1 fatigue refunded while base 10 rider charge fatigue stays spent!
                     c.eq(rider.getFatigue(), 10, "ram-kill skips weapon swing, refunds weapon-1 fatigue and keeps base 10 rider charge fatigue");
                     c.eq(M.chargeCooldownLeft(st), 3, "cooldown=3 on charge round even after kill");
@@ -207,7 +221,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1SwordPen = a1Sword != null && a1Sword.getStaminaModifier() < 0 ? -a1Sword.getStaminaModifier() : 0;
             c.eq(a1LoadW, 10 + a1SwordPen, "getLoadWeight includes armor (10) + mainhand sword (" + a1SwordPen + ")");
             c.eq(st1.MountFatMax, M.calcMountFatigueMax("dire_mount_wolf", "", a1LoadW, false), "T1 wolf MountFatMax uses total load weight (" + a1LoadW + ")");
-            c.eq(st1.MountFatRec, 16, "T1 wolf MountFatRec=16");
+            c.eq(st1.MountFatRec, 11, "T1 wolf MountFatRec=11");
             c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
 
             // Mount fatigue movement isolation: exhausted rider (0 rider fat avail) can still step using mount fat!
@@ -321,7 +335,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1bLoadW = M.getLoadWeight(a1b);
             local a1bExpectedMax = M.calcMountFatigueMax("hellfire_destrier", "bone_barding", a1bLoadW, false);
             c.eq(st3.MountFatMax, a1bExpectedMax, "T3 undead hellfire_destrier MountFatMax=" + a1bExpectedMax + " (loadW=" + a1bLoadW + ")");
-            c.eq(st3.MountFatRec, 19, "T3 undead hellfire_destrier MountFatRec=19");
+            c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
             // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 55, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
             c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 56, "T3 knight_warhorse + heavy armor => 56 (heavy cav powerhouse)");
@@ -709,8 +723,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(t3HorseHooves.Weight, 46, "heavy horse W=62 Hooves => floor(75% W) = 46");
             c.eq(t3HorseHooves.Total, 70, "T3 heavy horse 4-tile W=62 Hooves => 18+6+46=70");
             c.eq(t3HorsePlain.Total, 24, "T3 horse 4-tile no Hooves => 18+6=24");
-            c.eq(t2HorseLightW24.Weight, 12, "light horse W=24 Hooves => 50% W = 12");
-            c.eq(t2HorseHeavyW24.Weight, 18, "heavy horse (barding) W=24 Hooves => 75% W = 18");
+            c.eq(t2HorseLightW24.Weight, 9, "light horse W=24 Hooves, 3 of 4 tiles => 24*50%*3/4 = 9");
+            c.eq(t2HorseHeavyW24.Weight, 13, "heavy horse (barding) W=24 Hooves, 3 of 4 tiles => 24*75%*3/4 = 13");
             c.eq(t2WolfHooves.Total, 27, "T2 light wolf 4-tile W=23 Hooves => 12+4+11=27");
             c.eq(wolfCap.Weight, 20, "wolf weight uncapped (floor(40*0.50)=20)");
             c.eq(camelCap.Weight, 54, "camel weight uncapped (heavy floor(72*0.75)=54)");
@@ -752,12 +766,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             M.attach(r, bareRec);
             c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
             c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.35)");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) Hooves uses 50% of total loadW");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) Hooves full run uses 50% of total loadW");
             local medRec = M.newRecord("warhorse");
             M.putArmor(medRec, M.newArmorRecord("mail_barding"));
             M.attach(r, medRec);
             c.eq(M.isLight(r), false, "mail_barding horse with armor=24 becomes Heavy Cav");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 3, false, false)).Weight, (expectedLoadW * 3) / 4, "live mail_barding horse (heavy) Hooves uses 75% of total loadW");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, ((expectedLoadW + 8) * 3) / 4, "live mail_barding horse (heavy) Hooves full run uses 75% of total loadW + barding 8");
             r.getItems().unequip(petAcc);
             r.getItems().removeFromBag(bagSword);
             T.setExactArmorWeight(r, 62);
@@ -1256,14 +1270,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(M.getActiveArmor(st) != null && M.getActiveArmor(st).BlocksSpears, "Val=1 keeps BlocksSpears active");
             c.eq(M.isLight(r), false, "Val=1 heavy armor makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=1 heavy armor reduces horse range 4->3");
-            c.eq(M.chargeCost(st).Fatigue, 28, "Val=1 heavy armor adds +8 mount charge fatigue (20+8=28)");
+            c.eq(M.chargeCost(st).Fatigue, 31, "Val=1 heavy armor adds +8 mount charge fatigue (23+8=31)");
 
             // At Val=0: active armor null (BlocksSpears off), heavy class penalties RETAINED!
             rec.ArmorVal = 0;
             c.eq(M.getActiveArmor(st), null, "Val=0 disables active armor specials");
             c.eq(M.isLight(r), false, "Val=0 heavy armor STILL makes horse heavy");
             c.eq(M.chargeRange(st), 3, "Val=0 heavy armor STILL reduces range 4->3");
-            c.eq(M.chargeCost(st).Fatigue, 28, "Val=0 heavy armor STILL adds +8 mount charge fatigue");
+            c.eq(M.chargeCost(st).Fatigue, 31, "Val=0 heavy armor STILL adds +8 mount charge fatigue");
 
             // Repaired back to Val=1: active armor restored.
             rec.ArmorVal = 1;

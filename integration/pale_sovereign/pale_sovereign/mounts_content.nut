@@ -1774,6 +1774,7 @@ MC.planSpectralCharge <- function( _actor, _targetTile, _origin = null )
                 // Spectral Phase Charge does NOT downgrade distance on 60-degree turn.
                 local ramInput = M.ramInput(_actor, state, length, false, startled);
                 ramInput.Hooves = false;
+                ramInput.SaddleWeight = 0;   // 灵体贯阵没有实体冲撞，重量不算
                 local ram = M.ram(ramInput);
                 local bonusDmg = ram.Distance + ram.Tier;
                 local hazard = state.Family.Charge.IgnoreSpearwall ? 0 : M.countSpearwalls(_actor, landing);
@@ -2689,7 +2690,7 @@ MC.armorSpec <- function( _armorID )
         names += (names == "" ? "" : "、") + M.Families[family].Name;
     local text = M.ArmorClasses[def.Class].Name + "甲，给" + (def.UndeadOnly ? "亡灵" : "") + names + "披" + (def.MinTier > 1 ? "（" + def.MinTier + " 阶以上）" : "") + "，甲值 " + def.Armor;
     if (penalty > 0)
-        text += "；坐骑疲劳值上限 −" + penalty;
+        text += "；坐骑疲劳值上限 −" + penalty + "，冲撞重量 +" + penalty;
     if (def.ChargeFatigue != 0)
         text += "；坐骑冲锋疲劳 " + (def.ChargeFatigue > 0 ? "+" : "") + def.ChargeFatigue;
     if (def.Initiative != 0)
