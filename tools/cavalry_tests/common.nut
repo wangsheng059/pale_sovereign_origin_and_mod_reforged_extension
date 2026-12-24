@@ -266,9 +266,26 @@ T.makeCampaignSettings <- function( _scenarioID = "scenario.pale_sovereign", _se
 };
 
 // Bootstrap hooks for a test group: starts a fresh campaign, enters world_state, invokes _onWorldReady.
+// 随机词条会让同一场测试的数值对不上，所以默认关掉。只改内存里的开关，不写玩家的模组设置。
+T.stopRandomAffixes <- function()
+{
+    if (!("BBFusion" in ::getroottable()))
+        return;
+    local D = ::BBFusion.Diablo, apply = D.__ApplyMSUSettings;
+    D.__ApplyMSUSettings = function( _phase = "early" )
+    {
+        apply(_phase);
+        ::BBFusion.Diablo.MSU.EnableRandomStats = false;
+    };
+    D.MSU.EnableRandomStats = false;
+    ::logInfo("[CAV_TEST] random affixes off");
+};
+
+// 要带着随机词条测，就在 _cfg 里写 Affixes = true
 T.installBootstrap <- function( _mod, _cfg )
 {
     this.installSaveGuard(_mod);
+    local affixes = "Affixes" in _cfg && _cfg.Affixes;
     local scenarioID = ("Scenario" in _cfg) ? _cfg.Scenario : "scenario.pale_sovereign";
     local seedStr = ("Seed" in _cfg) ? _cfg.Seed : "CAVTEST01";
     local onWorldReady = ("OnWorldReady" in _cfg) ? _cfg.OnWorldReady : null;
@@ -302,6 +319,8 @@ T.installBootstrap <- function( _mod, _cfg )
             if (now < T.BootReadyAt)
                 return;
             T.BootSent = true;
+            if (!affixes)
+                T.stopRandomAffixes();
             try { this.m.ModSettingsShown = true; } catch (e) {}
             local settings = T.makeCampaignSettings(scenarioID, seedStr);
             this.campaign_menu_module_onStartPressed(settings);
