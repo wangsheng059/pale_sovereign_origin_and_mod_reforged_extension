@@ -459,7 +459,10 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
             if (curMain != null && curMain != -1)
                 items.unequip(curMain);
             items.removeFromBag(swap);
+            local condition = swap.getCondition();
             items.equip(swap);
+            if (M.isLance(swap))
+                swap.setCondition(condition);   // 原版给非玩家装上满耐久武器时会随机磨旧，骑枪靠耐久吃饭，不能白掉
             if (curMain != null && curMain != -1 && items.hasEmptySlot(::Const.ItemSlot.Bag))
                 items.addToBag(curMain);
 

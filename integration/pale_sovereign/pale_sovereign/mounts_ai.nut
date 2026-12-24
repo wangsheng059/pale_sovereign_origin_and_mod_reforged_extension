@@ -3483,6 +3483,31 @@ mod.hook("scripts/ai/tactical/behaviors/ai_attack_throw_net", function(q)
     };
 });
 
+// 手里或背包里有骑枪时，何时换武器只由 evaluateLanceSwitch 决定。原版“换近战武器”不认识骑枪，
+// 会把好枪换成剑、下一次评估又换回来，一回合白花 8 点行动点。空手、被缴械时仍走原版。
+AI.isLanceKit <- function( _actor )
+{
+    local main = M.getMainhandMelee(_actor);
+    if (main == null)
+        return false;
+    if (M.isLance(main))
+        return true;
+    foreach (it in _actor.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+        if (it != null && it != -1 && M.isLance(it))
+            return true;
+    return false;
+};
+
+mod.hook("scripts/ai/tactical/behaviors/ai_switchto_melee", function(q)
+{
+    q.onEvaluate = @(__original) function( _entity )
+    {
+        if (AI.isLanceKit(_entity))
+            return ::Const.AI.Behavior.Score.Zero;
+        return __original(_entity);
+    };
+});
+
 // Movement guards for mounted actors (generator-safe evaluate hooks).
 mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
 {

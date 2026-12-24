@@ -131,17 +131,15 @@ S.Mod.hook("scripts/ai/tactical/behaviors/ai_attack_bow", function(q)
         local tile = this.m.TargetTile, shot = this.m.SelectedSkill, best = null, bestScore = 0.0;
         try
         {
-            // 逐个目标单独交给原版算，射程、视线、旁边有自己人等限制照旧
-            local top = score * shot.getHitchance(tile.getEntity()) * F.SwitchGain;
+            // 逐个目标单独交给原版算，命中率、射程、视线、旁边有自己人都已算在它的估值里
+            local top = score * F.SwitchGain;
             foreach (target in _targets)
             {
                 this.m.TargetTile = null;
                 local value = __original(_entity, [target], [fire]);
                 if (value <= 0.0 || this.m.TargetTile == null)
                     continue;
-                local gain = value * fire.getHitchance(this.m.TargetTile.getEntity());
-                if (this.m.TargetTile.ID == tile.ID)
-                    gain *= F.SwitchGain;   // 原来的目标自己不必过门槛
+                local gain = this.m.TargetTile.ID == tile.ID ? value * F.SwitchGain : value;   // 原来的目标自己不必过门槛
                 if (gain > top)
                 {
                     top = gain;

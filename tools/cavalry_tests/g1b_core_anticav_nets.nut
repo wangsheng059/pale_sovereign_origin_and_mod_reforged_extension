@@ -1039,7 +1039,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (flameSk != null)
             {
                 local foot = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 6);
-                local bone = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 2);
+                local bone = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 7);
                 // Same gear and far too many hitpoints to be shot dead: the only difference left is how well they burn.
                 foreach (e in [foot, bone])
                 {
@@ -1049,6 +1049,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     e.setHitpoints(400);
                 }
                 M.attach(bone, M.newRecord("bone_warhorse"));
+                archer.getBaseProperties().RangedSkill = 90;
+                archer.getSkills().update();
                 foreach (e in [foot, bone])
                     T.ensureVisible(archer, e.getTile());
                 local agent = ::new("scripts/ai/tactical/agents/bounty_hunter_ranged_agent");
@@ -1063,8 +1065,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     bow.selectBestTargetAndSkill(archer, list, _skills);
                     return bow.m.TargetTile == null ? null : bow.m.TargetTile.getEntity().getID();
                 };
-                local worth = @(_e) bow.queryTargetValue(archer, _e, flameSk) * flameSk.getHitchance(_e);
-                ::logInfo("[CAV_TEST][INFO] flame worth foot=" + worth(foot) + " bone=" + worth(bone) + " range=" + archer.getTile().getDistanceTo(foot.getTile()) + "/" + archer.getTile().getDistanceTo(bone.getTile()) + " alone=" + (pick([bone], [flameSk]) != null));
+                local worth = @(_e) bow.queryTargetValue(archer, _e, flameSk);
+                ::logInfo("[CAV_TEST][INFO] flame worth foot=" + worth(foot) + " bone=" + worth(bone) + " hit=" + flameSk.getHitchance(foot) + "/" + flameSk.getHitchance(bone));
                 c.ok(worth(bone) > worth(foot) * ::PaleSovereign.FireAI.SwitchGain, "undead mount is the better flaming arrow target");
                 c.eq(pick([foot, bone], [flameSk, aimed]), bone.getID(), "flaming archer switches from the first seen footman to the undead mount");
                 c.eq(pick([bone, foot], [flameSk, aimed]), bone.getID(), "flaming archer keeps the undead mount when it was seen first");
@@ -1256,6 +1258,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(M.isLance(rider.getMainhandItem()), "executed Lance swap puts the Lance in hand");
                 c.ok(rider.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag).find(bagSword) != null, "executed Lance swap puts the sword into the Bag");
                 c.eq(rider.getActionPoints(), 9 - swapCost, "executed Lance swap is paid for once");
+                c.eq(intactLance.getCondition(), intactLance.getConditionMax(), "swapping an unused Lance in does not wear it");
+
+                // Vanilla's own "switch to melee" must not undo the choice, whichever of the two is in hand.
+                local other = ::new("scripts/ai/tactical/agents/bounty_hunter_melee_agent");
+                other.setActor(rider);
+                local vanilla = other.getBehavior(::Const.AI.Behavior.ID.SwitchToMelee);
+                c.ok(vanilla != null, "agent has the vanilla switch-to-melee behavior");
+                c.eq(AI.isLanceKit(rider), true, "Lance in hand counts as a Lance kit");
+                rider.setActionPoints(9);
+                if (vanilla != null)
+                    c.eq(vanilla.onEvaluate(rider), 0, "vanilla never swaps a Lance away");
+                c.eq(AI.isLanceKit(foe), false, "a footman with a sword is left to vanilla");
             }
 
             // 6. Enemy Lance probability distribution rules: mounted knight gets lance + shield + bag backup; orc/serpent rejected; named protected!
