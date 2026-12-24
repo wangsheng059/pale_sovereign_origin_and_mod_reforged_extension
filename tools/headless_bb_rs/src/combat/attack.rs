@@ -1981,7 +1981,8 @@ const BASIC_SHIELD_DAMAGE: i16 = 1;
 pub(super) fn raw_shield_defense(t: &FlatActor, ranged: bool) -> f32 {
     let mastery = if t.perks & PERK_SHIELD_MASTERY != 0 { 1.25 } else { 1.0 };
     let wall = if t.effects & EFF_SHIELDWALL != 0 { 2.0 } else { 1.0 };
-    f32::from(if ranged { t.sh_rdef } else { t.sh_mdef }) * mastery * wall
+    let (melee, shots) = t.shield_item_defense();
+    (if ranged { shots } else { melee }) * mastery * wall
 }
 
 /// Tiles `skill.divertAttack` may choose from, and the chance that it does nothing for fear of its own side.
@@ -2316,6 +2317,8 @@ fn resolve_hit_roll(
         }
     }
     if !prof.no_hitchance && final_roll > hc {
+        // Evading tires, which would weaken the shield.
+        let shield_reach = 2.0 * raw_shield_defense(&b.actors[actual_tgt], prof.is_ranged);
         talents::after_miss(b, atk_uid, actual_tgt, prof);
         // Gen 88 (#74): Miss immediately clears `perk.rf_double_strike`
         b.actors[atk_uid].double_strike_active = 0;
@@ -2462,7 +2465,7 @@ fn resolve_hit_roll(
             *landing = tgt_tile_orig;
         }
         let blocked = prof.use_shield && b.actors[actual_tgt].has_shield()
-            && final_roll as f32 <= hc as f32 + 2.0 * raw_shield_defense(&b.actors[actual_tgt], prof.is_ranged);
+            && final_roll as f32 <= hc as f32 + shield_reach;
         if blocked {
             strike_shield(b, atk_uid, actual_tgt, prof);
         } else if prof.is_ranged && !prof.is_aoe && !prof.astray {

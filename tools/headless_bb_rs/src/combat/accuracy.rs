@@ -25,6 +25,11 @@ impl Place {
     }
 }
 
+/// `M.addHitChance`, one call after the other: a sum of the points would round differently and cost a whole percent.
+fn add_hit<const N: usize>(skill: f32, points: [f32; N], mult: f32) -> f32 {
+    points.iter().fold(skill, |skill, points| skill + points / mult)
+}
+
 /// Exact BB + Reforged `getHitchance` clamped to `[5, 95]` (matches `engine.py:calc_hitchance`).
 pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
     let atk = &b.actors[atk_uid];
@@ -77,8 +82,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.perks2 & PERK2_THROUGH_THE_RANKS) != 0 && atk.side == tgt.side {
             mult *= 0.50;
         }
-        // `M.addHitChance` divides its points by the multiplier first.
-        let atk_val = (atk.raw_rsk() + rsk_add * atk_place.share + shot_hit(b, atk_uid, tgt_uid) / mult) * mult;
+        let atk_val = add_hit(atk.raw_rsk() + rsk_add * atk_place.share, shot_hit(b, atk_uid, tgt_uid), mult) * mult;
         let mut guard = wight_delta + (b.sin_stat_delta(tgt_uid) * 2) as f32;
         if (tgt.perks & PERK_ANTICIPATION) != 0 && d > 0 {
             let ant = ((d as f32 * (1.0 + 0.10 * (tgt.base_rdef.max(0) as f32))).floor() as i32).max(10);
@@ -265,7 +269,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         }
         msk_add += (b.sin_stat_delta(atk_uid) * 2) as f32 + duel.skill;
         let mult = atk.skill_factor(true) * atk_place.change;
-        let atk_val = (atk.raw_msk() + msk_add * atk_place.share + duel.hit / mult) * mult;
+        let atk_val = add_hit(atk.raw_msk() + msk_add * atk_place.share, duel.hit, mult) * mult;
         let mut guard = wight_delta + (b.sin_stat_delta(tgt_uid) * 2) as f32 + f32::from(b.soul_fear_count(tgt_uid)) * 2.0
             + duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid, atk_uid);
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)

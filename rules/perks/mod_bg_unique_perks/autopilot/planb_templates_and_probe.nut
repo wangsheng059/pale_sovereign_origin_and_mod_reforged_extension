@@ -942,6 +942,14 @@ F.driveJson <- function( _skills )
     if (stabs != null && stabs.m.IsInEffect) add("stab", 1);
     local vanquisher = _skills.getSkillByID("perk.rf_vanquisher");
     if (vanquisher != null) add("vanq", "[" + (vanquisher.m.IsSpent ? 1 : 0) + "," + (vanquisher.m.IsInEffect ? 1 : 0) + "]");
+    // 盾牌专精只在自己排在优雅闪避之前时，才会先收回落空的疲劳
+    local graceful = null;
+    foreach (i, sk in _skills.m.Skills)
+    {
+        if (sk.isGarbage()) continue;
+        if (sk.getID() == "perk.bgp_graceful_evasion") graceful = i;
+        else if (sk.getID() == "perk.shield_expert" && graceful != null) add("evF", 1);
+    }
     local rite = _skills.getSkillByID("effects.pale_embalm_rite");
     if (rite != null && rite.m.Infusion > 0) add("riteI", "[" + rite.m.Infusion + "," + rite.getInfusionDamage() + "]");
     local ward = _skills.getSkillByID("effects.pale_lich_ward");

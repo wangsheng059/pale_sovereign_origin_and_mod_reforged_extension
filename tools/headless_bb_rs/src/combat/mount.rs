@@ -110,8 +110,8 @@ pub(super) struct DuelMods {
     pub defense: i32,
     /// Melee skill of the attacker.
     pub skill: f32,
-    /// Hit chance in percentage points, outside the attacker's multipliers.
-    pub hit: f32,
+    /// Hit chance in percentage points, outside the attacker's multipliers: spear, interception, hunt and pincer.
+    pub hit: [f32; 4],
 }
 
 pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> DuelMods {
@@ -141,10 +141,10 @@ pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &Atta
     if t.mount.is_cavalry() {
         if let Some(w) = weapon {
             if w.spear && w.piercing {
-                out.hit += 5.0;
+                out.hit[0] = 5.0;
             }
             if w.polearm && t.mount.exposed && !a.mount.is_cavalry() {
-                out.hit += 10.0;
+                out.hit[1] = 10.0;
             }
         }
     }
@@ -152,11 +152,11 @@ pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &Atta
         if pokes_too_close(b, atk, tgt, prof) {
             out.skill += b.lance_rules.close_hit;
         }
-        out.hit += hunt_bonus(a, t);
+        out.hit[2] = hunt_bonus(a, t);
         if prof.pincer > 0 {
             let (hit, ignore) = if prof.pincer >= 2 { (10, 50) } else { (5, 25) };
             let shield = if prof.use_shield && t.has_shield() { t.shield_live_def().0 } else { 0 };
-            out.hit += (hit + shield.max(0) * ignore / 100) as f32;
+            out.hit[3] = (hit + shield.max(0) * ignore / 100) as f32;
         }
     }
     if a.mount.grave_ride && is_poisoned(t) {
@@ -176,13 +176,13 @@ fn hunt_bonus(a: &FlatActor, t: &FlatActor) -> f32 {
 }
 
 /// Hit chance points of a shot from the saddle.
-pub(super) fn shot_hit(b: &FlatBattleState, atk: usize, tgt: usize) -> f32 {
+pub(super) fn shot_hit(b: &FlatBattleState, atk: usize, tgt: usize) -> [f32; 3] {
     let a = &b.actors[atk];
     if !a.mount.riding {
-        return 0.0;
+        return [0.0; 3];
     }
-    let t = &b.actors[tgt];
-    a.mount.shot_modifier() + hunt_bonus(a, t)
+    let [jolt, archery] = a.mount.shot_modifiers();
+    [jolt, archery, hunt_bonus(a, &b.actors[tgt])]
 }
 
 fn is_poisoned(t: &FlatActor) -> bool {

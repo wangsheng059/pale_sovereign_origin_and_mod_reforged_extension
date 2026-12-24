@@ -93,6 +93,8 @@ pub struct Drive {
     /// `perk.rf_vanquisher`: used up this turn, in effect for the next skill.
     pub vanquished: bool,
     pub vanquishing: bool,
+    /// `perk.bgp_graceful_evasion` acts before `perk.shield_expert`, which then finds no fatigue left to take back.
+    pub evades_first: bool,
     /// Charges of the rite of infusion and what each of them does.
     pub infusion: [u8; 2],
     /// Round in which `effects.pale_lich_ward` last took the edge off a blow.
@@ -126,6 +128,7 @@ impl Drive {
             dug_in: small(&v["dugin"], 5),
             crowd: small(&v["crowd"], 5),
             evasion: small(&v["evade"], 99),
+            evades_first: v["evF"].as_i64() == Some(1),
             sacrifice: small(&v["sacr"], 99),
             stabbing: small(&v["stab"], 1) != 0,
             vanquished: small(&v["vanq"][0], 1) != 0,

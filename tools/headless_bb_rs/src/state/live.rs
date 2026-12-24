@@ -550,7 +550,7 @@ fn parse_live_public_value_inner(
             if av.get("canAim").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_AIMED_SHOT; }
             if av.get("hasSh").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.flags |= FL_HAS_SHIELD;
-                a.sh_cond = av.get("shC").and_then(|x| x.as_i64()).unwrap_or(32).clamp(1, 120) as i16;
+                a.sh_cond = av.get("shC").and_then(|x| x.as_i64()).unwrap_or(32).clamp(1, 999) as i16;
                 a.sh_mdef = av.get("shM").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 45) as i16;
                 a.sh_rdef = av.get("shR").and_then(|x| x.as_i64()).unwrap_or(15).clamp(0, 45) as i16;
                 a.skills |= SK_SHIELDWALL;

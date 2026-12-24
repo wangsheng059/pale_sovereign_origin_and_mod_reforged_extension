@@ -468,3 +468,29 @@ fn the_lich_takes_the_edge_off_one_blow_a_round() {
     assert!(guarded[0] < guarded[1] && guarded[0] <= 30, "{guarded:?}");
     assert!(alone[0] >= 40, "{alone:?}");
 }
+
+#[test]
+fn a_tired_shield_catches_less() {
+    let caught = |fat: i32| {
+        let shield = json!({"hasSh": true, "shM": 20, "shC": 200, "mdef": 60, "fat": fat, "fatMax": 100, "hp": 900, "hpMax": 900});
+        let mut b = duel(json!({"msk": 40}), shield);
+        let fresh = b.actors;
+        (0..400).filter(|_| {
+            b.actors = fresh;
+            strike(&mut b, 0, 1);
+            b.actors[1].sh_cond < 200
+        }).count()
+    };
+    let (fresh, weary) = (caught(0), caught(100));
+    assert!(fresh > 120 && weary * 3 < fresh * 2, "{fresh} {weary}");
+}
+
+#[test]
+fn graceful_evasion_ahead_of_the_shield_expert_sheds_one_point() {
+    let left = |first: i32| {
+        let mut b = duel(json!({"msk": 1}), json!({"tal": ["graceful_evasion"], "drv": {"evF": first}, "specSh": 1, "mdef": 90, "fat": 50, "fatMax": 100}));
+        while b.actors[1].fat == 50 { strike(&mut b, 0, 1); }
+        b.actors[1].fat
+    };
+    assert_eq!((left(0), left(1)), (47, 49));
+}

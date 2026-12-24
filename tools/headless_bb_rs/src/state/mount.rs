@@ -442,9 +442,11 @@ impl MountState {
     }
 
     /// Hit modifier of a shot from the saddle, `onAnySkillUsed` included.
-    pub fn shot_modifier(&self) -> f32 {
-        (if self.moved { f32::from(self.jolt) } else { STILL_JOLT })
-            + if self.has_perk(HORSE_ARCHERY) { ARCHERY_HIT } else { 0.0 }
+    pub fn shot_modifiers(&self) -> [f32; 2] {
+        [
+            if self.moved { f32::from(self.jolt) } else { STILL_JOLT },
+            if self.has_perk(HORSE_ARCHERY) { ARCHERY_HIT } else { 0.0 },
+        ]
     }
 
     pub fn start_turn(&mut self, tile: i16) {

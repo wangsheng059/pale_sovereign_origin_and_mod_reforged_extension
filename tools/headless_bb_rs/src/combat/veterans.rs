@@ -214,7 +214,8 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
             enrage(t, 1);
         }
     } else if theirs.has(Talent::GracefulEvasion) && hostile {
-        t.shed_fatigue(3);
+        let taken_back = melee && t.talents.drive.evades_first && t.perks & PERK_SHIELD_MASTERY != 0;
+        t.shed_fatigue(if taken_back { 1 } else { 3 });
         t.talents.drive.evasion = t.talents.drive.evasion.saturating_add(1);
         t.add_init_base(5);
     }
