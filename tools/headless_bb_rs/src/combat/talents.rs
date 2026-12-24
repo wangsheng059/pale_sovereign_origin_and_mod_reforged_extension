@@ -94,7 +94,7 @@ pub(super) fn skill_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
     }
     if prof.is_ranged {
         if own.has(Talent::HollowWatch) && b.map.tile_dist(a.tile, t.tile) >= 5 { bonus += 5.0; }
-        if own.has(Talent::FixedShot) && a.tiles_moved == 0 { bonus += 10.0 / a.skill_mult(); }
+        if own.has(Talent::FixedShot) && a.tiles_moved == 0 { bonus += 10.0 / a.skill_factor(false); }
     } else {
         if own.has(Talent::SlaughterInstinct) && t.hp_pct() < 0.75 { bonus += 6.0; }
         if own.has(Talent::CrimsonAristocrat) && is_wounded(t) { bonus += 6.0; }

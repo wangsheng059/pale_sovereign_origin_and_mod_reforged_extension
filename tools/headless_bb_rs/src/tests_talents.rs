@@ -83,8 +83,20 @@ fn penalties_deepen_a_negative_defense() {
 }
 
 #[test]
-fn rounded_off_tenths_count_before_the_multiplier() {
-    let b = duel(json!({"msk": 60, "stF": [9, 0, 0, 0]}), json!({}));
-    assert!((b.actors[0].effective_msk_float() - 60.9).abs() < 0.05);
-    assert!((5..=95).contains(&chance(&b)));
+fn situational_skill_shares_every_multiplier() {
+    // 60 skill at 0.9 (wavering) and 0.5 (an injury the engine knows nothing of), 10 more from the attack.
+    let hurt = duel(json!({"msk": 27, "mor": 2, "pHitB": 10, "stV": [60, 60, 10, 10], "stM": [0.45, 0.45, 0.9, 0.9]}), json!({"mdef": 0}));
+    assert!((hurt.actors[0].effective_msk_float() - 27.0).abs() < 1e-3);
+    assert_eq!(chance(&hurt), 31);
+}
+
+#[test]
+fn immunity_to_surrounding_covers_hit_chance() {
+    let ring = |target: Value| {
+        let b = battle(vec![
+            actor(1, 0, 5, 5, json!({})), actor(2, 1, 5, 6, target), actor(3, 0, 5, 7, json!({})),
+        ]);
+        chance(&b)
+    };
+    assert_eq!(ring(json!({})) - ring(json!({"immSurr": true})), 5);
 }

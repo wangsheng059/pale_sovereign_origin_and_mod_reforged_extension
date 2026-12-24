@@ -345,7 +345,7 @@ impl FlatActor {
 
     #[inline]
     pub fn champion_def_mult(&self) -> f32 {
-        if (self.effects & EFF_CHAMPION) == 0 {
+        if (self.effects & EFF_CHAMPION) == 0 || self.exact_stats {
             return 1.0;
         }
         let high_def = self.base_mdef >= 20 || self.base_rdef >= 20 || (self.base_mdef >= 15 && self.base_rdef >= 15);
@@ -886,8 +886,38 @@ impl FlatActor {
         m
     }
 
+    /// A two-handed axe of a state without a skill list: its plain attack stands in for the split.
+    pub fn splits_unlisted(&self) -> bool {
+        self.pri_is_split_man != 0 && self.flags2 & FL2_LIVE_SKILLS == 0
+    }
+
+    /// `MeleeSkillMult` / `RangedSkillMult`. Grave chill scales the value itself.
+    #[inline]
+    pub fn skill_factor(&self, melee: bool) -> f32 {
+        self.tracked_skill_mult() * self.stat_mult[usize::from(!melee)]
+    }
+
+    fn tracked_skill_mult(&self) -> f32 {
+        let mut m = self.skill_mult() * self.deep_impact_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
+        if (self.effects & EFF_DENTED_ARMOR) != 0 {
+            m *= 0.90;
+        }
+        m
+    }
+
     #[inline]
     pub fn effective_msk_float(&self) -> f32 {
+        self.raw_msk() * self.skill_factor(true)
+    }
+
+    #[inline]
+    pub fn effective_rsk_float(&self) -> f32 {
+        self.raw_rsk() * self.skill_factor(false)
+    }
+
+    /// `MeleeSkill` before its multiplier.
+    #[inline]
+    pub fn raw_msk(&self) -> f32 {
         let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty() - self.talents.skill_penalty();
         if self.wight_order {
             v += 10.0;
@@ -920,13 +950,7 @@ impl FlatActor {
         if self.crus_fervor_turns > 0 {
             v += 9.0;
         }
-        v *= self.skill_mult();
-        v *= self.deep_impact_mult();
-        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        if (self.effects & EFF_DENTED_ARMOR) != 0 {
-            v *= 0.90;
-        }
-        v
+        v * self.grave_chill_mult()
     }
 
     #[inline]
@@ -934,8 +958,9 @@ impl FlatActor {
         (self.effective_msk_float() + 1e-6).floor().max(5.0) as i32
     }
 
+    /// `RangedSkill` before its multiplier.
     #[inline]
-    pub fn effective_rsk_float(&self) -> f32 {
+    pub fn raw_rsk(&self) -> f32 {
         let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty() - self.talents.skill_penalty();
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
             v -= 10.0;
@@ -946,13 +971,7 @@ impl FlatActor {
         if (self.effects2 & EFF2_NECRO_SURGE) != 0 {
             v += 5.0;
         }
-        v *= self.skill_mult();
-        v *= self.deep_impact_mult();
-        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        if (self.effects & EFF_DENTED_ARMOR) != 0 {
-            v *= 0.90;
-        }
-        v
+        v * self.grave_chill_mult()
     }
 
     #[inline]
@@ -979,6 +998,11 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_mdef(&self, adj_sw_allies: i32) -> i32 {
+        self.mdef_against(adj_sw_allies, 0.0, 1.0)
+    }
+
+    /// `getMeleeDefense` with `extra` points and the multiplier `scale` of the moment.
+    pub fn mdef_against(&self, adj_sw_allies: i32, extra: f32, scale: f32) -> i32 {
         let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0
             - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier();
         if self.has_shield() {
@@ -1037,11 +1061,17 @@ impl FlatActor {
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             v += 10.0;
         }
-        (rf_apply_init_mult(v * self.grave_chill_mult(), self.defense_mult(true)) + 1e-3).floor() as i32
+        let mult = self.defense_mult(true) * self.stat_mult[2] * scale;
+        ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
     }
 
     #[inline]
     pub fn effective_rdef(&self, adj_sw_allies: i32) -> i32 {
+        self.rdef_against(adj_sw_allies, 0.0, 1.0)
+    }
+
+    /// `getRangedDefense` with `extra` points and the multiplier `scale` of the moment.
+    pub fn rdef_against(&self, adj_sw_allies: i32, extra: f32, scale: f32) -> i32 {
         let mut v = self.r1_rdef_unbaked;
         if self.has_shield() {
             let (_, live_sr) = self.shield_live_def();
@@ -1090,7 +1120,8 @@ impl FlatActor {
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             v += 10.0;
         }
-        (rf_apply_init_mult(v * self.grave_chill_mult(), self.defense_mult(false)) + 1e-3).floor() as i32
+        let mult = self.defense_mult(false) * self.stat_mult[3] * scale;
+        ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
     }
 
     /// True when Reforged `perk.inspiring_presence` is active on this actor
@@ -1439,10 +1470,22 @@ impl FlatActor {
         }
 
         // 6. Unbake MSk / RSk / MDef / RDef (`effective_*()` exact inverse)
-        let dent_m = if (self.effects & EFF_DENTED_ARMOR) != 0 { 0.90 } else { 1.0 };
-        let di_m = self.deep_impact_mult();
-        let r5_m = self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        let sk_m = (self.skill_mult() * di_m * dent_m * r5_m).max(0.15);
+        let unchill = 1.0 / self.grave_chill_mult().max(0.10);
+        let tracked = [self.tracked_skill_mult(), self.tracked_skill_mult(), self.defense_mult(true), self.defense_mult(false)];
+        if self.exact_stats {
+            for (left, known) in self.stat_mult.iter_mut().zip(tracked) {
+                *left /= known.max(0.05);
+                if (*left - 1.0).abs() < 1e-4 {
+                    *left = 1.0;
+                }
+            }
+        } else {
+            let sk_m = tracked[0].max(0.15);
+            self.r1_msk_unbaked = f32::from(self.msk) / sk_m;
+            self.r1_rsk_unbaked = f32::from(self.rsk) / sk_m;
+            self.r1_mdef_unbaked = rf_unbake_init_mult(self.mdef.into(), tracked[2]);
+            self.r1_rdef_unbaked = rf_unbake_init_mult(self.rdef.into(), tracked[3]);
+        }
         let poss_msk = if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             if self.possess_will > 0 { (self.possess_will / 5) as f32 } else { 15.0 }
         } else {
@@ -1456,7 +1499,7 @@ impl FlatActor {
         let jade_msk_sub = if self.jade_aura_applied { 4 } else { 0 };
         let jade_rsk_sub = if self.jade_aura_applied { 4 } else { 0 };
         let aura_mdef_sub = (sf_msk_sub + if self.jade_aura_applied { 3 } else { 0 }) as f32 * def_m;
-        self.r1_msk_unbaked = (self.msk as f32 + self.stat_frac[0]) / sk_m
+        self.r1_msk_unbaked = self.r1_msk_unbaked * unchill
             + f32::from(self.weaken_penalty)
             + self.soul.blind_penalty()
             + self.talents.skill_penalty()
@@ -1470,7 +1513,7 @@ impl FlatActor {
             - if self.crus_fervor_turns > 0 { 9.0 } else { 0.0 }
             - (sf_msk_sub + jade_msk_sub) as f32
             - poss_msk;
-        self.r1_rsk_unbaked = (self.rsk as f32 + self.stat_frac[1]) / sk_m
+        self.r1_rsk_unbaked = self.r1_rsk_unbaked * unchill
             + f32::from(self.weaken_penalty)
             + self.soul.blind_penalty()
             + self.talents.skill_penalty()
@@ -1479,8 +1522,7 @@ impl FlatActor {
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
             - (sf_rsk_sub + jade_rsk_sub) as f32;
 
-        let unchill = 1.0 / self.grave_chill_mult().max(0.15);
-        let mut md_u = rf_unbake_init_mult(self.mdef as f32 + self.stat_frac[2], self.defense_mult(true)) * unchill;
+        let mut md_u = self.r1_mdef_unbaked * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
@@ -1511,7 +1553,7 @@ impl FlatActor {
             self.jade_aura_applied = false;
         }
 
-        let mut rd_u = rf_unbake_init_mult(self.rdef as f32 + self.stat_frac[3], self.defense_mult(false)) * unchill;
+        let mut rd_u = self.r1_rdef_unbaked * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };

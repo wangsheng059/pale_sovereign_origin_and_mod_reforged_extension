@@ -1193,7 +1193,7 @@ fn execute_attack_hit_expected(
         && !prof.is_zombie_orc_bite
         && !prof.is_body_attack()
         && !prof.is_split_man
-        && b.actors[atk_uid].pri_is_split_man != 0
+        && b.actors[atk_uid].splits_unlisted()
         && !prof.is_slay_mount()
         && !prof.is_ranged
         && !prof.is_aoe
@@ -2623,7 +2623,7 @@ fn execute_attack_hit(
     let (jc_mult_e, jc_dir_e) = b.judgement_coat_ranged_bonus(atk_uid, actual_tgt, prof.is_ranged);
     mult *= jc_mult_e;
     let doom_m_e = b.doom_guidance_mult(actual_tgt, Some(atk_uid), false) * soul_received_mult(b, actual_tgt, atk_uid);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && b.actors[atk_uid].splits_unlisted() && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
     if had_double_strike {
         mult *= 1.20;

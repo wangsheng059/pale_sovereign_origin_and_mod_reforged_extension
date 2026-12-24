@@ -5,8 +5,27 @@ use super::profile::AttackProfile;
 use crate::hex::{adj_phalanx_allies, adj_shieldwall_allies, surrounded_count};
 use crate::state::*;
 
+/// What the terrain and lone wolves do to an actor's skill and defense multipliers.
+struct Place {
+    /// Against the values at capture.
+    change: f32,
+    /// Scales situational points when the values at capture contain the multiplier already.
+    share: f32,
+}
+
+impl Place {
+    fn of(b: &FlatBattleState, uid: usize, swamped: bool) -> Self {
+        let mut change = b.actor_lone_wolf_stat_mult(uid);
+        let mut active = if b.actor_has_active_lone_wolf(uid) { 1.15 } else { 1.0 };
+        if swamped {
+            change *= b.actor_swamp_stat_mult(uid);
+            active *= if b.actor_has_active_swamp_penalty(uid) { 0.75 } else { 1.0 };
+        }
+        Self { change, share: if b.actors[uid].exact_stats { 1.0 } else { active / change } }
+    }
+}
+
 /// Exact BB + Reforged `getHitchance` clamped to `[5, 95]` (matches `engine.py:calc_hitchance`).
-#[inline]
 pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
@@ -16,12 +35,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
     let d = b.map.tile_dist(atk.tile, tgt.tile);
     let lvl_diff = (b.map.levels[tgt.tile as usize] - b.map.levels[atk.tile as usize]) as i32;
     let adj_sw = adj_shieldwall_allies(b, tgt_uid);
-    let wight_delta = 2.0 * (f32::from(b.wight_adjacent_allies(tgt_uid)) - f32::from(tgt.pale.wight_adjacency_at_capture))
-        * tgt.champion_def_mult();
+    let wight_delta = 2.0 * (f32::from(b.wight_adjacent_allies(tgt_uid)) - f32::from(tgt.pale.wight_adjacency_at_capture));
 
     let mut to_hit: f32;
-    // Situational skill is multiplied like the rest of it.
-    let atk_active_m = if b.actor_has_active_lone_wolf(atk_uid) { 1.15 } else { 1.0 };
+    // Situational points join skill and defense before the multipliers (`MV_getHitchance`).
+    let atk_place = Place::of(b, atk_uid, !prof.is_ranged);
+    let tgt_place = Place::of(b, tgt_uid, true);
+    let guard_share = tgt.champion_def_mult() * tgt_place.share;
     if prof.is_ranged {
         let mut dyn_hpt = prof.dist_pen;
         if (atk.effects & EFF_SPECIAL_NIGHT) != 0 {
@@ -45,32 +65,29 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             rsk_add += 25.0;
         }
         rsk_add += super::talents::skill_bonus(b, atk, tgt, prof);
-        let sin_atk_r = (b.sin_stat_delta(atk_uid) * 2) as f32 * atk.skill_mult();
-        let mut atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float() + sin_atk_r, b.actor_lone_wolf_stat_mult(atk_uid))
-            + rsk_add * atk.skill_mult() * atk_active_m;
+        rsk_add += (b.sin_stat_delta(atk_uid) * 2) as f32;
+        let mut mult = atk.skill_factor(false) * atk_place.change;
         if (atk.perks2 & PERK2_THROUGH_THE_RANKS) != 0 && atk.side == tgt.side {
-            atk_rsk = (atk_rsk * 0.50).floor();
+            mult *= 0.50;
         }
-        let atk_val = atk_rsk;
-        let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
-        let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
-            * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
-        let mut def_val = apply_pos_mult_f32((tgt.effective_rdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + wight_delta;
+        // `M.addHitChance` divides its points by the multiplier first.
+        let atk_val = (atk.raw_rsk() + rsk_add * atk_place.share + shot_hit(b, atk_uid, tgt_uid) / mult) * mult;
+        let mut guard = wight_delta + (b.sin_stat_delta(tgt_uid) * 2) as f32;
         if (tgt.perks & PERK_ANTICIPATION) != 0 && d > 0 {
             let ant = ((d as f32 * (1.0 + 0.10 * (tgt.base_rdef.max(0) as f32))).floor() as i32).max(10);
-            def_val += ((ant as f32) * tgt.champion_def_mult() * tgt_active_def_m).floor();
+            guard += ant as f32;
         }
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
-            def_val += ((d - 1) * 10) as f32;
+            guard += ((d - 1) * 10) as f32;
         }
         if !prof.use_shield && tgt.has_shield() {
-            let (_, live_sr) = tgt.shield_live_def();
-            def_val -= (live_sr as f32 * tgt_active_def_m + 1e-4).floor();
+            guard -= tgt.shield_live_def().1 as f32;
         }
+        let mut def_val = tgt.rdef_against(adj_sw, guard * guard_share, tgt_place.change) as f32;
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
-        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32 + shot_hit(b, atk_uid, tgt_uid);
+        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32;
     } else {
         let mut dyn_hb = prof.hit_bonus;
         // Gen 88 (#59): Non-player-controlled `rf_sword_thrust` & `lunge` incur -20 MSk (avoid double-penalty if live slot already baked it)
@@ -239,26 +256,21 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 }
             }
         }
-        let swamp = if b.actor_has_active_swamp_penalty(atk_uid) { 0.75 } else { 1.0 };
-        let atk_pos_m = b.actor_swamp_stat_mult(atk_uid) * b.actor_lone_wolf_stat_mult(atk_uid);
-        let sin_atk_m = (b.sin_stat_delta(atk_uid) * 2) as f32 * atk.skill_mult();
-        let atk_msk = apply_pos_mult_f32(atk.effective_msk_float() + sin_atk_m, atk_pos_m);
-        let atk_val = atk_msk + msk_add * atk.skill_mult() * atk_active_m * swamp;
-        let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
-        let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
-            * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
-        let mut def_val = apply_pos_mult_f32((tgt.effective_mdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + f32::from(b.soul_fear_count(tgt_uid)) * 2.0 * tgt.champion_def_mult() + wight_delta;
-        def_val += (duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid)) * tgt.champion_def_mult() * tgt_active_def_m;
+        msk_add += (b.sin_stat_delta(atk_uid) * 2) as f32 + duel.skill;
+        let mult = atk.skill_factor(true) * atk_place.change;
+        let atk_val = (atk.raw_msk() + msk_add * atk_place.share + duel.hit / mult) * mult;
+        let mut guard = wight_delta + (b.sin_stat_delta(tgt_uid) * 2) as f32 + f32::from(b.soul_fear_count(tgt_uid)) * 2.0
+            + duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid);
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
-            def_val += 10.0;
+            guard += 10.0;
         }
         // Local `perk.bgp_necro_fly_swarm` (#43): adjacent eligible enemy minions (NOT master!) reduce living defender MDef by 3 each
         if !tgt.is_undead() {
-            def_val -= (b.fly_swarm_adj_minions(tgt_uid) * 3) as f32;
+            guard -= (b.fly_swarm_adj_minions(tgt_uid) * 3) as f32;
         }
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
-            def_val += ((d - 1) * 10) as f32;
+            guard += ((d - 1) * 10) as f32;
         }
         let ignore_sh_lash = (prof.is_lash
             || ((prof.sec_flags & SEC_FL_DEEP_OR_POUND) != 0
@@ -270,36 +282,27 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             && tgt.body_arm >= tgt.body_arm_max
             && tgt.head_arm >= tgt.head_arm_max;
         if (!prof.use_shield || ignore_sh_lash || ignore_sh_shadow) && tgt.has_shield() {
-            let (live_sm, _) = tgt.shield_live_def();
-            def_val -= (live_sm as f32 * tgt_active_def_m + 1e-4).floor();
+            guard -= tgt.shield_live_def().0 as f32;
         } else if prof.is_heavy_stomp && tgt.has_shield() {
             // Exact `pale_heavy_stomp.nut:59-62`: ignores half of target's shield MDef bonus.
-            let (live_sm, _) = tgt.shield_live_def();
-            def_val -= (live_sm as f32 * 0.5 * tgt_active_def_m + 1e-4).floor();
+            guard -= tgt.shield_live_def().0 as f32 * 0.5;
         }
+        let mut def_val = tgt.mdef_against(adj_sw, guard * guard_share, tgt_place.change) as f32;
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
         // Surround bonus (+5 per extra adjacent hostile, +10 Backstabber; Underdog blocks positive surround)
-        let surr_cnt = (surrounded_count(b, tgt_uid) - 1).max(0);
-        if surr_cnt > 0 {
-            let eff_sb = atk.surr_bonus + if (atk.perks & PERK_BACKSTABBER) != 0 && atk.surr_bonus < 9.5 { 5.0 } else { 0.0 };
-            let mut sb = (surr_cnt as f32) * eff_sb - (surr_cnt as f32) * tgt.surr_def;
-            if (tgt.perks & PERK_UNDERDOG) != 0 {
-                sb = sb.min(0.0);
-            }
-            to_hit = (atk_val - def_val) + sb;
-        } else {
-            to_hit = atk_val - def_val;
-        }
-        to_hit += duel.hit;
+        let surrounded = if (tgt.perks2 & PERK2_IMM_SURROUND) != 0 { 0 } else { (surrounded_count(b, tgt_uid) - 1).max(0) };
+        let eff_sb = atk.surr_bonus + if (atk.perks & PERK_BACKSTABBER) != 0 && atk.surr_bonus < 9.5 { 5.0 } else { 0.0 };
+        to_hit = atk_val - def_val + surrounded as f32 * (eff_sb - tgt.surr_def).max(0.0);
     }
     if lvl_diff < 0 {
         to_hit += 10.0;
     } else if lvl_diff > 0 {
         to_hit -= 10.0 * (lvl_diff as f32);
     }
-    let to_hit = (to_hit + 1e-6).floor().clamp(5.0, 95.0) as i32;
+    // The game truncates its floats as they are.
+    let to_hit = (to_hit + if atk.exact_stats { 0.0 } else { 1e-4 }).floor().clamp(5.0, 95.0) as i32;
     if prof.astray { (to_hit - 15).max(5) } else { to_hit }
 }
 

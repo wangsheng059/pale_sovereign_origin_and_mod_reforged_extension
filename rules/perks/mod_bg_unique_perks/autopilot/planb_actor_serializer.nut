@@ -2,21 +2,19 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
-// Tenths that msk, rsk, mdef and rdef lose to rounding (character.nut __getValueWithMult): situational bonuses
-// are added before the multiplier, so they count.
-F.statTenthsJson <- function( _cp )
+// Skill and defense before their multipliers, and the multipliers: situational bonuses join the first and are
+// scaled by the second (character.nut __getValueWithMult). Left out when nothing scales or rounds.
+F.statPartsJson <- function( _cp )
 {
-    local tenths = "", any = false;
-    foreach (name in ["MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense"])
+    local values = "", mults = "", plain = true;
+    foreach (i, name in ["MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense"])
     {
         local value = _cp[name], mult = _cp[name + "Mult"];
-        if (value <= 0)
-            mult = mult > 1.0 ? 1.0 / mult : 2.0 - mult;
-        local exact = ::Math.round(value * mult * 10).tointeger(), lost = exact - 10 * ::Math.floor(exact / 10.0).tointeger();
-        tenths += (tenths == "" ? "" : ",") + lost;
-        any = any || lost != 0;
+        values += (i ? "," : "") + value;
+        mults += (i ? "," : "") + mult;
+        plain = plain && mult == 1.0 && value == ::Math.floor(value);
     }
-    return any ? ",\"stF\":[" + tenths + "]" : "";
+    return plain ? "" : ",\"stV\":[" + values + "],\"stM\":[" + mults + "]";
 };
 
 // Live damage properties. The engine divides out the effects it tracks itself (`load_damage_properties`).
@@ -468,7 +466,7 @@ F.serializeActorCoreJson <- function( _ctx )
     try { if (cp.IsImmuneToFire) s += ",\"immFire\":true"; } catch (eIFi) {}
     try { if (cp.IsImmuneToSurrounding) s += ",\"immSurr\":true"; } catch (eISr) {}
     try { if (!cp.IsAffectedByReach) s += ",\"noRch\":1"; } catch (eNRc) {}
-    try { s += this.statTenthsJson(cp); } catch (eStF) {}
+    try { s += this.statPartsJson(cp); } catch (eStF) {}
     try { if (!cp.IsAffectedByInjuries) s += ",\"immInj\":true"; } catch (eIIn) {}
     try { if (cp.IsResistantToPhysicalStatuses) s += ",\"physStRes\":true"; } catch (ePSR) {}
     if (uFlags.has("lindwurm") || u.ClassName.find("lindwurm") != null) s += ",\"isLind\":true";

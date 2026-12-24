@@ -230,8 +230,11 @@ pub struct FlatActor {
     // A zero AP component means no live quote for this terrain type.
     pub mv_by_type: [[u8; 2]; 32],
     pub level_fat_cost: u8,
-    /// What the floored live `msk`, `rsk`, `mdef`, `rdef` lack of their exact values.
-    pub stat_frac: [f32; 4],
+    /// Multipliers of melee skill, ranged skill, melee and ranged defense that the engine does not track by itself
+    /// (injuries, champions, the terrain at capture).
+    pub stat_mult: [f32; 4],
+    /// `r1_*_unbaked` are the live values before every multiplier; `stat_mult` holds the rest.
+    pub exact_stats: bool,
     /// Extra action points of a step up or down (`LevelActionPointCost`); -1 = not sent.
     pub level_ap_cost: i8,
     pub live_tiles_moved_at_root: u8,
@@ -717,7 +720,8 @@ impl Default for FlatActor {
             mv_by_type: [[0; 2]; 32],
             level_fat_cost: 4,
             level_ap_cost: -1,
-            stat_frac: [0.0; 4],
+            stat_mult: [1.0; 4],
+            exact_stats: false,
             live_tiles_moved_at_root: 0,
             live_qhs_at_root: 0,
             sim_swapped_in_turn: 0,

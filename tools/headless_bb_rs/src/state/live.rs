@@ -414,13 +414,15 @@ fn parse_live_public_value_inner(
             a.rdef = av.get("rdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
             a.base_mdef = a.mdef;
             a.base_rdef = a.rdef;
-            for (i, part) in a.stat_frac.iter_mut().enumerate() {
-                *part = av["stF"][i].as_u64().unwrap_or(0).min(9) as f32 * 0.1;
+            let part = |key: &str, i: usize| av[key][i].as_f64().map(|x| x as f32);
+            a.exact_stats = av["stV"].is_array() && av["stM"].is_array();
+            for (i, mult) in a.stat_mult.iter_mut().enumerate() {
+                *mult = part("stM", i).unwrap_or(1.0);
             }
-            a.r1_msk_unbaked = a.msk as f32;
-            a.r1_rsk_unbaked = a.rsk as f32;
-            a.r1_mdef_unbaked = a.mdef as f32;
-            a.r1_rdef_unbaked = a.rdef as f32;
+            a.r1_msk_unbaked = part("stV", 0).unwrap_or(a.msk.into());
+            a.r1_rsk_unbaked = part("stV", 1).unwrap_or(a.rsk.into());
+            a.r1_mdef_unbaked = part("stV", 2).unwrap_or(a.mdef.into());
+            a.r1_rdef_unbaked = part("stV", 3).unwrap_or(a.rdef.into());
             a.init = av.get("init").and_then(|x| x.as_i64()).unwrap_or(100) as i16;
             a.base_init = a.init;
             a.set_init_base(a.init as f32);

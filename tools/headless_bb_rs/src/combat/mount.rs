@@ -108,6 +108,8 @@ pub(super) struct DuelMods {
     pub tgt_reach: i32,
     /// Flat melee defense of the target.
     pub defense: i32,
+    /// Melee skill of the attacker.
+    pub skill: f32,
     /// Hit chance in percentage points, outside the attacker's multipliers.
     pub hit: f32,
 }
@@ -155,7 +157,7 @@ pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &Atta
         }
     }
     if a.mount.grave_ride && is_poisoned(t) {
-        out.hit += 5.0 * a.skill_mult();
+        out.skill += 5.0;
     }
     out
 }

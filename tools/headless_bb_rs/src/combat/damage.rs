@@ -445,7 +445,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     let (jc_mult, jc_dir) = b.judgement_coat_ranged_bonus(atk_uid, tgt_uid, prof.is_ranged);
     mult *= jc_mult;
     let doom_m = b.doom_guidance_mult(tgt_uid, Some(atk_uid), false) * soul_received_mult(b, tgt_uid, atk_uid);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && atk.splits_unlisted() && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
         mult *= 1.20;
