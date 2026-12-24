@@ -1244,9 +1244,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local E = M.Enemies;
             local F = ::PaleSovereign.FireAI;
             local spawned = [];
-            local spawnAt = function( _script, _dx, _dy )
+            local spawnAt = function( _script, _dx, _dy, _equip = false )
             {
-                local u = T.spawnUnit(_script, ::Const.Faction.Enemy, _arena.X + _dx, _arena.Y + _dy);
+                local u = T.spawnUnit(_script, ::Const.Faction.Enemy, _arena.X + _dx, _arena.Y + _dy, _equip);
                 spawned.push(u);
                 return u;
             };
@@ -1319,22 +1319,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(eNoLance.getSkills().hasSkill("perk.mastery.spear"), false, "non-lance knight gets no Spear Mastery");
 
                 // 4. Day 100+ Enemy Mid/High-Tier Archer Flaming Arrows.
-                // Day 99 gate: none of the 4 units receive flaming arrows even with Roll=1.
+                // Day 99 gate: none of the 4 units receive flaming arrows even with Roll=1 & assignRandomEquipment.
                 F.LateFireArrowDayOverride = 99;
                 F.LateFireArrowRollOverride = 1;
-                local n99 = spawnAt("scripts/entity/tactical/humans/nomad_archer", 1, 3);
-                local g99 = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher", 2, 3);
+                local n99 = spawnAt("scripts/entity/tactical/humans/nomad_archer", 1, 3, true);
+                local g99 = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher", 2, 3, true);
                 c.eq(n99.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 99 nomad_archer has no flaming arrows");
                 c.eq(g99.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 99 goblin_ambusher has no flaming arrows");
 
-                // Day 100 with Roll=1: all 4 eligible bow archers receive perk + active skill.
+                // Day 100 with Roll=1: nomad_archer & goblin_ambusher receive perk + active skill directly via assignRandomEquipment hook.
                 F.LateFireArrowDayOverride = 100;
                 F.LateFireArrowRollOverride = 1;
-                local n100 = spawnAt("scripts/entity/tactical/humans/nomad_archer", 3, 3);
+                local n100 = spawnAt("scripts/entity/tactical/humans/nomad_archer", 3, 3, true);
                 c.eq(n100.getSkills().hasSkill("perk.rf_flaming_arrows"), true, "Day 100 nomad_archer gains perk.rf_flaming_arrows");
                 c.eq(n100.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Day 100 nomad_archer gains actives.rf_flaming_arrows");
 
-                local g100 = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher", 4, 3);
+                local g100 = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher", 4, 3, true);
                 c.eq(g100.getSkills().hasSkill("perk.rf_flaming_arrows"), true, "Day 100 goblin_ambusher gains perk.rf_flaming_arrows");
                 c.eq(g100.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Day 100 goblin_ambusher gains actives.rf_flaming_arrows");
                 // Verify goblin_ambusher AI behavior list contains actives.rf_flaming_arrows.
@@ -1349,32 +1349,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(gBowHasFire, true, "goblin_ambusher AI includes actives.rf_flaming_arrows in PossibleSkills");
 
                 // High-tier rf_bandit_sharpshooter (100% when holding bow; 0% when holding crossbow).
-                local sh100 = spawnAt("scripts/entity/tactical/enemies/rf_bandit_sharpshooter", 5, 3);
+                local sh100 = spawnAt("scripts/entity/tactical/enemies/rf_bandit_sharpshooter", 5, 3, true);
                 sh100.getSkills().removeByID("perk.rf_flaming_arrows");
                 T.equipLoadout(sh100, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/leather_tunic", null);
                 F.LateFireArrowRollOverride = 95; // still <= 100%
-                c.eq(F.maybeGrantLateFlamingArrows(sh100, "scripts/entity/tactical/enemies/rf_bandit_sharpshooter", false), true, "Day 100 rf_bandit_sharpshooter with bow gets flaming arrows even at roll=95");
+                c.eq(F.maybeGrantLateFlamingArrows(sh100, false), true, "Day 100 rf_bandit_sharpshooter with bow gets flaming arrows even at roll=95");
                 c.eq(sh100.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Day 100 rf_bandit_sharpshooter has actives.rf_flaming_arrows");
 
                 // Crossbow exclusion on bandit_marksman.
-                local bmXbow = spawnAt("scripts/entity/tactical/enemies/bandit_marksman", 6, 3);
+                local bmXbow = spawnAt("scripts/entity/tactical/enemies/bandit_marksman", 6, 3, true);
                 bmXbow.getSkills().removeByID("perk.rf_flaming_arrows");
                 T.equipLoadout(bmXbow, "scripts/items/weapons/crossbow", null, "scripts/items/armor/leather_tunic", null);
                 F.LateFireArrowRollOverride = 1;
-                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, "scripts/entity/tactical/enemies/bandit_marksman", false), false, "bandit_marksman holding crossbow does NOT get flaming arrows");
+                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, false), false, "bandit_marksman holding crossbow does NOT get flaming arrows");
 
                 // Probability gate (roll=80): normal bandit_marksman (60%) skips, Champion (100%) gets it.
                 T.equipLoadout(bmXbow, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/leather_tunic", null);
                 F.LateFireArrowRollOverride = 80;
-                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, "scripts/entity/tactical/enemies/bandit_marksman", false), false, "normal bandit_marksman (60%) skips at roll=80");
-                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, "scripts/entity/tactical/enemies/bandit_marksman", true), true, "Champion bandit_marksman (100%) gets flaming arrows at roll=80");
+                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, false), false, "normal bandit_marksman (60%) skips at roll=80");
+                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, true), true, "Champion bandit_marksman (100%) gets flaming arrows at roll=80");
                 c.eq(bmXbow.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Champion bandit_marksman has actives.rf_flaming_arrows");
 
-                // Low-tier subclasses strictly excluded even at Day 150 with Roll=1.
+                // Low-tier subclasses strictly excluded even at Day 150 with Roll=1 & assignRandomEquipment.
                 F.LateFireArrowDayOverride = 150;
                 F.LateFireArrowRollOverride = 1;
-                local bmLow = spawnAt("scripts/entity/tactical/enemies/bandit_marksman_low", 7, 3);
-                local gbLow = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher_low", 8, 3);
+                local bmLow = spawnAt("scripts/entity/tactical/enemies/bandit_marksman_low", 7, 3, true);
+                local gbLow = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher_low", 8, 3, true);
                 c.eq(bmLow.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 150 bandit_marksman_low excluded from flaming arrows");
                 c.eq(gbLow.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 150 goblin_ambusher_low excluded from flaming arrows");
             }

@@ -155,18 +155,19 @@ F.getWorldDays <- function()
     return 0;
 };
 
-F.maybeGrantLateFlamingArrows <- function( _actor, _expectedScript, _forceChamp = false )
+F.maybeGrantLateFlamingArrows <- function( _actor, _forceChamp = false )
 {
-    if (_actor == null || ::MSU.isNull(_actor) || !(_expectedScript in this.LateFireArrowUnits))
-        return false;
-    local cfg = this.LateFireArrowUnits[_expectedScript];
-    if (this.getWorldDays() < cfg.MinDay)
+    if (_actor == null || ::MSU.isNull(_actor))
         return false;
 
     // Exact class check prevents low-tier subclasses (bandit_marksman_low, goblin_ambusher_low) from inheriting the grant.
     local clsPath = "";
     try { clsPath = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) { clsPath = ""; }
-    if (clsPath != _expectedScript)
+    if (!(clsPath in this.LateFireArrowUnits))
+        return false;
+
+    local cfg = this.LateFireArrowUnits[clsPath];
+    if (this.getWorldDays() < cfg.MinDay)
         return false;
 
     local skills = _actor.getSkills();
@@ -199,26 +200,25 @@ F.maybeGrantLateFlamingArrows <- function( _actor, _expectedScript, _forceChamp 
         skills.add(::new("scripts/skills/perks/perk_rf_flaming_arrows"));
         return true;
     }
-    catch (e4) { ::logWarning("[亡灵主宰·火焰AI] 赋予燃烧箭失败 (" + _expectedScript + "): " + e4); }
+    catch (e4) { ::logWarning("[亡灵主宰·火焰AI] 赋予燃烧箭失败 (" + clsPath + "): " + e4); }
     return false;
 };
 
 foreach (scriptPath, _ in F.LateFireArrowUnits)
 {
-    local targetPath = scriptPath;
-    S.Mod.hook(targetPath, function(q)
+    S.Mod.hook(scriptPath, function(q)
     {
         q.assignRandomEquipment = @(__original) function()
         {
             local ret = __original();
-            F.maybeGrantLateFlamingArrows(this, targetPath, false);
+            F.maybeGrantLateFlamingArrows(this, false);
             return ret;
         };
         q.makeMiniboss = @(__original) function()
         {
             local ret = __original();
             if (ret)
-                F.maybeGrantLateFlamingArrows(this, targetPath, true);
+                F.maybeGrantLateFlamingArrows(this, true);
             return ret;
         };
     });
