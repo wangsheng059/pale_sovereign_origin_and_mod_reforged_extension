@@ -264,6 +264,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             });
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;
+            act.talents.empty_hands();
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.break_rhythm();
@@ -379,6 +380,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             }
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;
+            act.talents.empty_hands();
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.break_rhythm();
@@ -486,6 +488,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             });
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;
+            act.talents.empty_hands();
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.break_rhythm();
@@ -599,6 +602,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             });
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;
+            act.talents.empty_hands();
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
             act.break_rhythm();

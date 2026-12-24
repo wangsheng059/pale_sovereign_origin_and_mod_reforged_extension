@@ -406,7 +406,7 @@ impl FlatActor {
         }
         self.set_double_grip(true);
         self.quick_hands_spent = 1;
-        self.talents.haunted = 0;
+        self.talents.empty_hands();
         self.sim_swapped_in_turn = 1;
         self.passing_step_ready = 0;
         self.double_strike_active = 0;

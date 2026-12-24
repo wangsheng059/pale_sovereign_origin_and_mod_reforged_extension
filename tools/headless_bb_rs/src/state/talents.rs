@@ -270,6 +270,12 @@ impl TalentState {
         self.known != 0
     }
 
+    /// A new main hand item: `perk.rf_ghostlike` ends, and without a weapon for a moment nobody is held at bay.
+    pub fn empty_hands(&mut self) {
+        self.haunted = 0;
+        self.drive.at_bay = 0;
+    }
+
     pub fn learn(&mut self, talent: Talent) {
         self.known |= 1 << talent as u8;
     }
