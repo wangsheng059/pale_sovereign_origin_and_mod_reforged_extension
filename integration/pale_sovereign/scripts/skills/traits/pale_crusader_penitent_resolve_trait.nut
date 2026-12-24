@@ -72,7 +72,11 @@ this.pale_crusader_penitent_resolve_trait <- ::inherit("scripts/skills/traits/ch
             _attacker.setFatigue(::Math.min(_attacker.getFatigueMax(), _attacker.getFatigue() + 6));
             local daze = _attacker.getSkills().getSkillByID("effects.pale_crusader_recoil_daze");
             if (daze == null)
-                _attacker.getSkills().add(::new("scripts/skills/effects/pale_crusader_recoil_daze_effect"));
+            {
+                daze = ::new("scripts/skills/effects/pale_crusader_recoil_daze_effect");
+                _attacker.getSkills().add(daze);
+            }
+            daze.m.CausedBy = _skill.getID();
             _attacker.setDirty(true);
         }
     }

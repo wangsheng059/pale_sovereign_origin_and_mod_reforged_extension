@@ -952,6 +952,7 @@ F.driveJson <- function( _skills )
     }
     local rite = _skills.getSkillByID("effects.pale_embalm_rite");
     if (rite != null && rite.m.Infusion > 0) add("riteI", "[" + rite.m.Infusion + "," + rite.getInfusionDamage() + "]");
+    if (_skills.hasSkill("effects.pale_crusader_recoil_daze")) add("numb", 1);
     local ward = _skills.getSkillByID("effects.pale_lich_ward");
     if (ward != null && ward.m.UsedRound > 0) add("wardR", ward.m.UsedRound);
     local bane = _skills.getSkillByID("trait.pale_crusader_heretic_bane");

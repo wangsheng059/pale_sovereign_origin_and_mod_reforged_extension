@@ -99,6 +99,8 @@ pub struct Drive {
     pub infusion: [u8; 2],
     /// Round in which `effects.pale_lich_ward` last took the edge off a blow.
     pub warded: u16,
+    /// `effects.pale_crusader_recoil_daze`: blows it still outlasts, the one that caused it included.
+    pub numb: u8,
     /// Round in which `trait.pale_crusader_heretic_bane` last wound the crossbow.
     pub rewound: u16,
     /// `perk.rf_trip_artist` has not tripped anyone this turn.
@@ -137,6 +139,7 @@ impl Drive {
             rewound: round(&v["rewR"]),
             infusion: [small(&v["riteI"][0], 9), small(&v["riteI"][1], 99)],
             warded: round(&v["wardR"]),
+            numb: small(&v["numb"], 1),
             hidden: [small(&v["van"][0], 1) != 0, small(&v["van"][1], 1) != 0],
             orders: round(&v["orders"]),
             hunt: round(&v["hunt"]),

@@ -706,6 +706,7 @@ fn finish_blow(b: &mut FlatBattleState, atk_uid: usize, blow: Option<talents::Bl
     if let Some(blow) = blow {
         talents::after_blow(b, atk_uid, blow, prof, landed);
     }
+    talents::shake_off(&mut b.actors[atk_uid], prof);
 }
 
 fn resolve_expected_hit(

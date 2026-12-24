@@ -509,12 +509,22 @@ pub(super) fn after_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: 
         b.actors[atk].add_fatigue(6);
     }
     if theirs.has(Talent::Penitent) {
-        // `effects.pale_crusader_recoil_daze` is gone again before the attacker's next blow.
         b.actors[tgt].talents.penance = (theirs.penance + 1).min(4);
         if distance == 1 {
-            b.actors[atk].add_fatigue(6);
+            let a = &mut b.actors[atk];
+            a.add_fatigue(6);
+            if a.talents.drive.numb == 0 { a.add_flat_skill(-5, 0); }
+            // `shake_off` does not hear of a shove.
+            a.talents.drive.numb = if prof.is_knockback { 1 } else { 2 };
         }
     }
+}
+
+/// `effects.pale_crusader_recoil_daze` after a blow of its bearer: the next one after its cause ends it.
+pub(super) fn shake_off(a: &mut FlatActor, prof: &AttackProfile) {
+    if a.talents.drive.numb == 0 || prof.is_knockback { return; }
+    a.talents.drive.numb -= 1;
+    if a.talents.drive.numb == 0 { a.add_flat_skill(5, 0); }
 }
 
 /// `onTargetKilled`.
@@ -593,6 +603,7 @@ pub(super) fn turn_end(a: &mut FlatActor, round: u16) {
         *turns = was.saturating_sub(1);
         was == 1
     };
+    if std::mem::take(&mut a.talents.drive.numb) > 0 { a.add_flat_skill(5, 0); }
     if ends(&mut a.talents.grave_blade) { a.effects &= !EFF_PALE_GRAVE_BLADE; }
     if ends(&mut a.talents.bone_break) { a.add_flat_defense(5, 0); }
     if ends(&mut a.talents.stench) { a.brav += 5; }

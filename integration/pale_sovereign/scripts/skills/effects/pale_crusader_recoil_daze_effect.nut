@@ -1,6 +1,9 @@
 // Recoil from Battle Monk adjacent melee dodge: -5 MeleeSkill until next attack or turn end.
 this.pale_crusader_recoil_daze_effect <- ::inherit("scripts/skills/skill", {
-    m = {},
+    m = {
+        // The missed skill that caused this. The attacker is told of that same miss right afterwards.
+        CausedBy = null
+    },
     function create()
     {
         this.m.ID = "effects.pale_crusader_recoil_daze";
@@ -19,7 +22,7 @@ this.pale_crusader_recoil_daze_effect <- ::inherit("scripts/skills/skill", {
         return [
             { id = 1, type = "title", text = this.getName() },
             { id = 2, type = "description", text = this.getDescription() },
-            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "下一次近战攻击前近战技能 [color=" + ::Const.UI.Color.NegativeValue + "]−5[/color]" }
+            { id = 10, type = "text", icon = "ui/icons/melee_skill.png", text = "下一次攻击前近战技能 [color=" + ::Const.UI.Color.NegativeValue + "]−5[/color]" }
         ];
     }
 
@@ -35,7 +38,10 @@ this.pale_crusader_recoil_daze_effect <- ::inherit("scripts/skills/skill", {
 
     function onTargetMissed( _skill, _targetEntity )
     {
-        this.removeSelf();
+        local cause = this.m.CausedBy;
+        this.m.CausedBy = null;
+        if (cause == null || _skill == null || _skill.getID() != cause)
+            this.removeSelf();
     }
 
     function onTurnEnd()

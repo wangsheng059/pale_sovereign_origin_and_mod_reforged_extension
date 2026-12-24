@@ -528,6 +528,7 @@ local scriptRegistry = {};
     }
     inst.skill <- sup;
     inst.bandage_ally_skill <- sup;
+    inst.character_trait <- sup;
     if ("create" in inst) inst.create();
     return inst;
 };
@@ -999,6 +1000,38 @@ check(!crus.Skills.hasSkill("effects.pale_crusader_holy_prayer"), "#157 inspirat
 check(jCrRoot.find("\"actives.pale_crusader_mercy\":[21,31]") != null, "#154 root skTgtOk includes ally+undead and excludes self+living");
 check(jCrRoot.find("\"actives.pale_crusader_blessing\":[21]") != null, "#156 root skTgtOk excludes self");
 check(jCrRoot.find("\"actives.pale_crusader_cleanse_ally\":[21]") != null, "#158 root skTgtOk excludes self");
+
+// A monk's recoil outlasts the miss that caused it and ends with the blow after that.
+{
+    local monk = MockActor(60, ::Const.Faction.PaleCrusaders, mockTiles[makeTileKey(3, 7)]);
+    local foe = MockActor(61, ::Const.Faction.Player, mockTiles[makeTileKey(3, 8)]);
+    local vow = ::new("scripts/skills/traits/pale_crusader_penitent_resolve_trait"), id = "effects.pale_crusader_recoil_daze";
+    monk.Skills.add(vow);
+    local slash = { m = { IsRanged = false }, function isRanged() { return false; }, function getID() { return "actives.slash"; } };
+    local shove = { m = { IsRanged = false }, function isRanged() { return false; }, function getID() { return "actives.knock_back"; } };
+    // As in `skill.attackEntity`: first the target hears of the miss, then the attacker.
+    local miss = function() {
+        vow.onMissed(foe, slash);
+        foe.Skills.getSkillByID(id).onTargetMissed(slash, monk);
+    };
+    miss();
+    local daze = foe.Skills.getSkillByID(id), props = { MeleeSkill = 60 };
+    check(daze != null && foe.getFatigue() == 46, "recoil outlasts the miss that caused it");
+    if (daze != null) daze.onUpdate(props);
+    check(props.MeleeSkill == 55, "recoil costs 5 melee skill");
+    miss();
+    check(foe.Skills.hasSkill(id), "another evaded blow renews the recoil");
+    foe.Skills.getSkillByID(id).onTargetMissed(slash, monk);
+    check(!foe.Skills.hasSkill(id), "the next miss ends the recoil");
+    miss();
+    foe.Skills.getSkillByID(id).onTargetHit(slash, monk, 0, 10, 0);
+    check(!foe.Skills.hasSkill(id), "the next hit ends the recoil");
+    // The attacker is not told of a failed shove.
+    vow.onMissed(foe, shove);
+    check(F.driveJson(foe.Skills).find("\"numb\":1") != null, "recoil is sent to the engine");
+    foe.Skills.getSkillByID(id).onTargetMissed(slash, monk);
+    check(!foe.Skills.hasSkill(id), "recoil from a shove ends with the next blow");
+}
 
 if (fails.len() > 0) {
     ::print("ROUND14_SQ_TEST FAILED (" + fails.len() + " failures, " + passes + " passed)\n");

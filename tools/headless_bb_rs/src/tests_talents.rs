@@ -517,3 +517,32 @@ fn ignored_shields_come_off_after_the_multiplier_and_before_the_cap() {
     let walled = json!({"hasSh": true, "shC": 100, "shR": 25, "specSh": 1, "isSW": true, "rdef": 62, "stV": [75, 50, 36, 62], "stM": [1, 1, 1, 1], "fat": 0, "fatMax": 178});
     assert_eq!(gain(walled, true), 25);
 }
+
+#[test]
+fn a_monks_recoil_lasts_until_the_blow_after_it() {
+    let monk = |extra: i32| json!({"tal": ["penitent"], "hp": 900, "hpMax": 900, "mdef": extra});
+    // Out of reach of any roll but the lowest, then easy to hit.
+    let miss = |b: &mut FlatBattleState| loop {
+        let tired = b.actors[0].fat;
+        strike(b, 0, 1);
+        if b.actors[0].talents.drive.numb == 1 { return b.actors[0].fat - tired; }
+    };
+    let mut b = duel(json!({"fatMax": 900}), monk(200));
+    let fresh = b.actors[0].effective_msk_float();
+    assert!(miss(&mut b) >= 16);
+    assert_eq!(fresh - b.actors[0].effective_msk_float(), 5.0);
+    // Evaded again: renewed, not deepened.
+    miss(&mut b);
+    assert_eq!(fresh - b.actors[0].effective_msk_float(), 5.0);
+    let mut turned = b.clone();
+    turned.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut turned, 0);
+    assert_eq!(turned.actors[0].effective_msk_float(), fresh);
+    b.actors[1].talents = Default::default();
+    strike(&mut b, 0, 1);
+    assert_eq!((b.actors[0].talents.drive.numb, b.actors[0].effective_msk_float()), (0, fresh));
+    // A packet that already counts the recoil gives the five points back.
+    let mut b = duel(json!({"msk": 55, "drv": {"numb": 1}}), json!({"hp": 900, "hpMax": 900}));
+    strike(&mut b, 0, 1);
+    assert_eq!(b.actors[0].effective_msk_float(), 60.0);
+}
