@@ -752,7 +752,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 { Script = "scripts/items/weapons/longaxe", Slay = true, Mult = 1.25, Hit5 = false, Label = "longaxe_slay" },
                 { Script = "scripts/items/weapons/oriental/polemace", Slay = false, Mult = 1.25, Hit5 = false, Label = "polemace" },
                 { Script = "scripts/items/weapons/greataxe", Slay = true, Mult = 1.0, Hit5 = false, Label = "greataxe_slay" },
-                { Script = "scripts/items/weapons/two_handed_scimitar", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "two_handed_scimitar_slay" },
+                { Script = "scripts/items/weapons/oriental/two_handed_scimitar", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "two_handed_scimitar_slay" },
                 { Script = "scripts/items/weapons/ancient/crypt_cleaver", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "crypt_cleaver_slay" },
                 { Script = "scripts/items/weapons/rf_kriegsmesser", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "rf_kriegsmesser_slay" },
                 { Script = "scripts/items/weapons/military_cleaver", Slay = false, Mult = 1.0, Hit5 = false, Label = "military_cleaver_1h" },
@@ -1005,17 +1005,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local hookSk = u.getSkills().getSkillByID("actives.hook");
             local netPullSk = ::new("scripts/skills/actives/rf_net_pull_skill");
             u.getSkills().add(netPullSk);
-            local flameSk = ::new("scripts/skills/actives/rf_flaming_arrows_skill");
-            u.getSkills().add(flameSk);
             local kbSk = ::new("scripts/skills/actives/knock_back");
             u.getSkills().add(kbSk);
+
+            local archer = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 4);
+            T.givePerk(archer, "scripts/skills/perks/perk_rf_flaming_arrows");
+            T.equipLoadout(archer, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/linen_tunic", null);
+            local flameSk = archer.getSkills().getSkillByID("actives.rf_flaming_arrows");
+            c.ok(flameSk != null, "hunting_bow + perk_rf_flaming_arrows grants actives.rf_flaming_arrows");
 
             // Ensure no live mounted rider on map right now.
             c.eq(M.hasMountedOnField(), false, "no live mounted rider on field initially");
             c.eq(hasText(hookSk.getTooltip(), "对骑兵："), false, "hook tooltip omits anti-cav note without riders");
             c.eq(hasText(kbSk.getTooltip(), "对骑兵："), false, "knock_back tooltip omits anti-cav note without riders");
             c.eq(hasText(netPullSk.getTooltip(), "对骑兵："), false, "rf_net_pull tooltip omits anti-cav note without riders");
-            c.eq(hasText(flameSk.getTooltip(), "对骑兵："), false, "rf_flaming_arrows tooltip omits anti-cav note without riders");
+            if (flameSk != null)
+                c.eq(hasText(flameSk.getTooltip(), "对骑兵："), false, "rf_flaming_arrows tooltip omits anti-cav note without riders");
 
             // Spawn a mounted rider -> tooltips now show anti-cavalry notes.
             local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
@@ -1024,16 +1029,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(hasText(hookSk.getTooltip(), "对骑兵："), true, "hook tooltip shows anti-cav note with rider on field");
             c.eq(hasText(kbSk.getTooltip(), "对骑兵："), true, "knock_back tooltip shows anti-cav note with rider on field");
             c.eq(hasText(netPullSk.getTooltip(), "无需后方空格"), true, "rf_net_pull tooltip shows anti-cav note with rider on field");
-            c.eq(hasText(flameSk.getTooltip(), "150%"), true, "rf_flaming_arrows tooltip shows 150% undead mount fire note");
-            c.eq(hasText(flameSk.getTooltip(), "蛛魔"), true, "rf_flaming_arrows tooltip shows spider +5 durability note");
+            if (flameSk != null)
+            {
+                c.eq(hasText(flameSk.getTooltip(), "150%"), true, "rf_flaming_arrows tooltip shows 150% undead mount fire note");
+                c.eq(hasText(flameSk.getTooltip(), "蛛魔"), true, "rf_flaming_arrows tooltip shows spider +5 durability note");
+            }
 
             // Dismount rider -> notes vanish immediately.
             M.dismount(cav, "scripted");
             c.eq(M.hasMountedOnField(), false, "hasMountedOnField false once rider dismounts");
             c.eq(hasText(hookSk.getTooltip(), "对骑兵："), false, "hook tooltip hides anti-cav note after dismount");
-            c.eq(hasText(flameSk.getTooltip(), "对骑兵："), false, "rf_flaming_arrows tooltip hides anti-cav note after dismount");
+            if (flameSk != null)
+                c.eq(hasText(flameSk.getTooltip(), "对骑兵："), false, "rf_flaming_arrows tooltip hides anti-cav note after dismount");
 
             T.despawnUnit(cav);
+            T.despawnUnit(archer);
             T.despawnUnit(u);
         });
         _next();
@@ -1049,6 +1059,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // #65 (World): Davkul cultist conversion guard on permanent undead & soulbound.
             T.caseRun(65, "test_65_davkul_cultist_undead_guard", function(c)
             {
+                local S = ::PaleSovereign;
                 local roster = ::World.getPlayerRoster();
                 local savedBros = [];
                 foreach (b in clone roster.getAll())
