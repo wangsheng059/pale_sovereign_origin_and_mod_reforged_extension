@@ -1,6 +1,7 @@
 //! Resolve, banner effects and morale checks.
 
 use super::effects::validate_cover_ally_links;
+use crate::hex::zoc_count_at;
 use crate::state::*;
 
 /// `Const.Morale.AllyFleeing*`.
@@ -65,6 +66,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
     if change > 0 {
         if passed {
             b.actors[uid].morale = (a.morale + change).min(MORALE_CONFIDENT);
+            b.actors[uid].flee_rounds = 0;
         }
         return;
     }
@@ -92,11 +94,30 @@ pub(super) fn drop_morale(b: &mut FlatBattleState, uid: usize, floor: i8) {
         a.battle_fervor_stacks = 0;
     }
     if a.morale == MORALE_FLEEING {
+        a.flee_rounds = 0;
         a.effects2 &= !(EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP);
         a.follow_up_procs = 0;
         validate_cover_ally_links(b, uid);
         b.push_back_tq(uid);
         shake_allies(b, uid);
+    }
+}
+
+/// `actor.onTurnStart`: out of every enemy's reach a runner may rally, sooner the longer it ran.
+pub(super) fn try_rally(b: &mut FlatBattleState, uid: usize) {
+    let a = &b.actors[uid];
+    if a.morale != MORALE_FLEEING || a.tile < 0 {
+        return;
+    }
+    let (tile, side, ran) = (a.tile as usize, a.side, i32::from(a.flee_rounds));
+    // The player's men do not stop at the edge of the field.
+    let edge = side == 0 && b.map.neighbors[tile].iter().any(|&next| next < 0);
+    if !edge && zoc_count_at(b, a.tile, side) == 0 {
+        check_morale_dir(b, uid, MORALE_WAVERING - MORALE_FLEEING, 2 * ran);
+    }
+    let a = &mut b.actors[uid];
+    if a.morale == MORALE_FLEEING {
+        a.flee_rounds = a.flee_rounds.saturating_add(1);
     }
 }
 

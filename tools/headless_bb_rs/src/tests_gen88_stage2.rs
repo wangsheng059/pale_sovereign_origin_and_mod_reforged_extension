@@ -2773,7 +2773,10 @@ fn test_round7_p2_p3_soul_dedup_flee_cost_zero_fatrec_and_contracts() {
     for (terr_bad, exp_ap, exp_fat) in [(0u8, 2i16, 4i16), (1u8, 3i16, 6i16), (2u8, 4i16, 14i16)] {
         let mut runner = align_live_actor(10, 0, 7, 6);
         runner["mor"] = json!(MORALE_FLEEING);
-        runner["ap"] = json!(9);
+        // Enough for one step, and too scared to rally.
+        runner["ap"] = json!(exp_ap);
+        runner["apMax"] = json!(exp_ap);
+        runner["brav"] = json!(0);
         runner["fat"] = json!(0);
         runner["fatRec"] = json!(0);
         runner["baseFatRec"] = json!(0);
@@ -2785,7 +2788,7 @@ fn test_round7_p2_p3_soul_dedup_flee_cost_zero_fatrec_and_contracts() {
         let cont = on_actor_turn_start(&mut st_fl, r_fl);
         assert!(!cont, "Fleeing actor finishes turn in on_actor_turn_start");
         assert_ne!(st_fl.actors[r_fl].tile, start_t, "Fleeing actor should step away on bad_terrain={terr_bad}");
-        assert_eq!(9 - st_fl.actors[r_fl].ap, exp_ap, "Flee AP on bad_terrain={terr_bad}");
+        assert_eq!(st_fl.actors[r_fl].ap, 0, "Flee AP on bad_terrain={terr_bad}");
         assert_eq!(st_fl.actors[r_fl].fat, exp_fat, "Flee Fat on bad_terrain={terr_bad}");
     }
 

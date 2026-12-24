@@ -503,6 +503,8 @@ F.serializeActorCoreJson <- function( _ctx )
     try { s += this.statPartsJson(cp); } catch (eStF) {}
     try { s += this.initiativeJson(u, cp); } catch (eInV) {}
     try { s += this.fatigueJson(uSk, cp); } catch (eFtH) {}
+    try { if (cp.IsSpecializedInShields) s += ",\"specSh\":1"; } catch (eSpS) {}
+    try { if (u.m.FleeingRounds) s += ",\"fleeR\":" + u.m.FleeingRounds; } catch (eFlR) {}
     try { if (cp.IsImmuneToZoneOfControl) s += ",\"immZoc\":1"; } catch (eIZc) {}
     // Allies' deaths (1) and routs (2) leave them cold.
     try { local cold = (cp.IsAffectedByDyingAllies ? 0 : 1) + (cp.IsAffectedByFleeingAllies ? 0 : 2); if (cold) s += ",\"cold\":" + cold; } catch (eCld) {}

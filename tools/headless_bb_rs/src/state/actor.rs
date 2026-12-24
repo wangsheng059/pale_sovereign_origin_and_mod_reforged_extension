@@ -77,6 +77,8 @@ pub struct FlatActor {
     /// `effects.bgp_vessel`: the kind held or on offer, and the cultist tier (-1: none).
     pub vessel_kind: i8,
     pub vessel_tier: i8,
+    /// Rounds spent running (`m.FleeingRounds`).
+    pub flee_rounds: u8,
     /// The next move ignores zones of control.
     pub zoc_pass: bool,
     pub uc_form: u8,
@@ -593,6 +595,7 @@ impl Default for FlatActor {
             fat_left_mult: 1.0,
             vessel_kind: 2,
             vessel_tier: -1,
+            flee_rounds: 0,
             zoc_pass: false,
             uc_form: 0,
             uc_perks: 0,

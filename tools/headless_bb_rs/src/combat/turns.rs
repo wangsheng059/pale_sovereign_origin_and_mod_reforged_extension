@@ -531,6 +531,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
 
     super::mount::on_turn_start(b, uid);
+    super::morale::try_rally(b, uid);
     // Turn-start-scoped debuffs only (Insects); Rattled (#48), Goblin/Spider/Corpse poisons (#44/#60),
     // and #21 statuses tick at `on_actor_turn_end`, while Hold Steady / Onslaught tick at `start_new_round` (#26)!
     if b.actors[uid].insects_turns > 0 {
@@ -551,48 +552,47 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
 
-    // Fleeing step away from nearest enemy
     if b.actors[uid].morale == MORALE_FLEEING {
-        if !b.actors[uid].is_rooted() {
-            let t = b.actors[uid].tile;
-            let side = b.actors[uid].side;
-            let mut cur_min = 99;
-            for i in 0..b.n_actors {
-                if b.actors[i].alive() && b.actors[i].side != side {
-                    cur_min = cur_min.min(b.map.tile_dist(t, b.actors[i].tile));
-                }
-            }
-            let mut best_t: i16 = -1;
-            let mut best_d = cur_min;
-            for d in 0..6 {
-                let nb = b.map.neighbors[t as usize][d];
-                if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
-                    if (b.map.levels[nb as usize] - b.map.levels[t as usize]).abs() <= 1 {
-                        let mut nm = 99;
-                        for i in 0..b.n_actors {
-                            if b.actors[i].alive() && b.actors[i].side != side {
-                                nm = nm.min(b.map.tile_dist(nb, b.actors[i].tile));
-                            }
-                        }
-                        if nm > best_d {
-                            best_d = nm;
-                            best_t = nb;
-                        }
-                    }
-                }
-            }
-            if best_t >= 0 {
-                let dl = b.map.levels[best_t as usize] - b.map.levels[t as usize];
-                let (flee_ap, flee_fat) = b.actors[uid].step_ap_fat(b.map.movement_key(best_t as usize), dl);
-                if b.actors[uid].ap >= flee_ap {
-                    move_actor(b, uid, best_t, flee_ap, flee_fat, 1);
-                }
-            }
-        }
+        run_away(b, uid);
         b.actors[uid].is_turn_done = 1;
         return false;
     }
     true
+}
+
+/// `ai_flee`: away from the nearest enemy as far as the action points last.
+fn run_away(b: &mut FlatBattleState, uid: usize) {
+    let nearest = |b: &FlatBattleState, tile: i16| {
+        b.actors[..b.n_actors].iter()
+            .filter(|o| o.alive_on_map() && o.side != b.actors[uid].side)
+            .map(|o| b.map.tile_dist(tile, o.tile)).min().unwrap_or(99)
+    };
+    while b.actors[uid].alive_on_map() && !b.actors[uid].is_rooted() && !b.actors[uid].is_stunned() {
+        let from = b.actors[uid].tile;
+        let mut best = None;
+        for next in b.map.neighbors[from as usize] {
+            if next < 0 || b.occ_actor[next as usize] >= 0 || b.map.static_blocked[next as usize] != 0 {
+                continue;
+            }
+            let climb = b.map.levels[next as usize] - b.map.levels[from as usize];
+            if climb.abs() > 1 {
+                continue;
+            }
+            let away = nearest(b, next);
+            if away > best.map_or(nearest(b, from), |(d, _, _)| d) {
+                best = Some((away, next, climb));
+            }
+        }
+        let Some((_, next, climb)) = best else { return };
+        let (ap, fat) = b.actors[uid].step_ap_fat(b.map.movement_key(next as usize), climb);
+        if b.actors[uid].ap < ap || b.actors[uid].move_fatigue_left() < fat {
+            return;
+        }
+        move_actor(b, uid, next, ap, fat, 1);
+        if b.actors[uid].tile != next {
+            return;
+        }
+    }
 }
 
 #[inline]

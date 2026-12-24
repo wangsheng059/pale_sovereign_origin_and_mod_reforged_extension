@@ -1317,6 +1317,8 @@ fn parse_live_public_value_inner(
             if av.get("hasVes").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_BGP_VESSEL; }
             a.vessel_kind = av["vesK"].as_i64().unwrap_or(2) as i8;
             a.vessel_tier = av["vesT"].as_i64().unwrap_or(-1) as i8;
+            if av["specSh"].as_i64() == Some(1) { a.perks |= PERK_SHIELD_MASTERY; }
+            a.flee_rounds = av["fleeR"].as_u64().unwrap_or(0).min(200) as u8;
             a.zoc_pass = av["immZoc"].as_i64() == Some(1);
             if av.get("hasUnl").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.perks |= PERK_PALE_UNLIFE;

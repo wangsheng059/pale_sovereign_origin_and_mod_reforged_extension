@@ -1,6 +1,6 @@
 //! Undead talents, traits and saints, and the stat rules they rest on.
 
-use crate::combat::{calc_hitchance, expected_damage_against, on_actor_turn_end, AttackProfile};
+use crate::combat::{calc_hitchance, expected_damage_against, on_actor_turn_end, on_actor_turn_start, AttackProfile};
 use crate::hex::surrounded_count;
 use crate::state::*;
 use serde_json::{json, Value};
@@ -119,4 +119,18 @@ fn a_stagger_sends_the_victim_to_the_end_of_the_round() {
     assert_eq!(before.len(), 3);
     b.stagger(before[0].into());
     assert_eq!(queue(&b), [before[1], before[2], before[0]]);
+}
+
+#[test]
+fn a_runner_out_of_reach_rallies() {
+    let run = |brav: i32, foe_x: i32| {
+        let mut b = battle(vec![actor(1, 0, 5, 5, json!({"mor": 0, "brav": brav})), actor(2, 1, foe_x, 5, json!({}))]);
+        b.actors[0].turn_started = 0;
+        let acts = on_actor_turn_start(&mut b, 0);
+        (acts, b.actors[0].morale, b.actors[0].flee_rounds, b.map.tile_dist(b.actors[0].tile, b.actors[1].tile))
+    };
+    assert_eq!(run(400, 9), (true, MORALE_WAVERING, 0, 4));
+    let (acts, morale, ran, distance) = run(0, 9);
+    assert!(!acts && morale == MORALE_FLEEING && ran == 1 && distance > 6, "ran {distance} tiles off");
+    assert_eq!(run(400, 6).1, MORALE_FLEEING, "an enemy at his heels keeps him running");
 }
