@@ -427,6 +427,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     b.sync_aura_receivers(uid);
     super::talents::after_walk(b, uid);
     super::veterans::take_ground(&mut b.actors[uid], conquered);
+    b.actors[uid].talents.drive.hidden[1] = false;
     settle_arrival(b, uid);
     true
 }

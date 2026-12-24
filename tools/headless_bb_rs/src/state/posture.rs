@@ -6,10 +6,10 @@
 use super::*;
 use crate::hex::zoc_count_at;
 
-const MOVED_BY_PLACE: [Talent; 13] = [
+const MOVED_BY_PLACE: [Talent; 14] = [
     Talent::LegionDiscipline, Talent::FormerComrade, Talent::StormRift, Talent::ChainResonator, Talent::ShieldLock,
     Talent::OathRighteous, Talent::Sanctuary, Talent::Beast, Talent::GravePact,
-    Talent::SharedHatred, Talent::Entrenched, Talent::SoulLink, Talent::FormidableApproach,
+    Talent::SharedHatred, Talent::Entrenched, Talent::SoulLink, Talent::FormidableApproach, Talent::Vanish,
 ];
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -102,6 +102,9 @@ impl FlatBattleState {
         }
         if own.has(Talent::FormerComrade) && self.neighbors_of(uid).any(|o| o.side == a.side && !o.is_undead() && o.faction == 1) {
             p.add(0, [3, 0], 5);
+        }
+        if own.drive.hidden[0] {
+            p.add(0, [15, 15], 0);
         }
         if own.has(Talent::StormRift) && a.hp_pct() < 0.75 {
             p.add(0, [-4, 0], 0);

@@ -452,7 +452,7 @@ impl FlatActor {
             self.melee_mult /= mult;
             self.dir_add -= direct;
             self.head_chance -= head as i16;
-            if gained {
+            if gained || mult != 1.0 || direct != 0.0 {
                 let (reach, ease) = self.double_grip_handling();
                 self.reach -= reach;
                 self.ease_weapon_skills(1.0 / ease);

@@ -346,3 +346,18 @@ fn a_trench_needs_a_friend_holding_the_line() {
     b.refresh_postures();
     assert_eq!(b.actors[0].talents.posture.ranged_skill, 0);
 }
+
+#[test]
+fn the_vanished_slip_away_once_and_are_seen_again_next_turn() {
+    let mut b = duel(json!({"tal": ["vanish"], "msk": 300}), json!({"hp": 1, "hpMax": 50}));
+    let foe = b.actors[1].tile;
+    let guard = b.actors[0].mdef;
+    while b.actors[1].alive() { strike(&mut b, 0, 1); }
+    assert_eq!((b.actors[0].talents.drive.hidden, b.actors[0].mdef - guard), ([true, true], 15));
+    let start = b.actors[0].tile;
+    assert!(crate::hex::slips_away(&b, 0, start));
+    crate::combat::move_actor(&mut b, 0, foe, 0, 0, 1);
+    assert!(!crate::hex::slips_away(&b, 0, foe));
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!((b.actors[0].talents.drive.hidden, b.actors[0].mdef), ([false, false], guard));
+}

@@ -269,6 +269,11 @@ pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) 
     if own.has(Talent::BloodSacrifice) {
         a.talents.drive.sacrifice = own.drive.sacrifice.saturating_add(1);
     }
+    if own.has(Talent::Vanish) {
+        a.talents.drive.hidden = [true, true];
+        b.refresh_postures();
+    }
+    let a = &b.actors[killer];
     let (side, tile, faction) = (a.side, a.tile, a.faction);
     if faction != 1 {
         return;
@@ -326,6 +331,10 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
     }
     if own.has(Talent::FormidableApproach) && (a.is_stunned() || a.is_rooted() || !a.has_zoc()) {
         a.talents.drive.at_bay = 0;
+    }
+    if own.drive.hidden[0] {
+        a.talents.drive.hidden[0] = false;
+        b.refresh_postures();
     }
     if own.has(Talent::Entrenched) {
         b.actors[uid].talents.drive.dug_in = if b.holds_trench(uid) { (own.drive.dug_in + 1).min(5) } else { 0 };

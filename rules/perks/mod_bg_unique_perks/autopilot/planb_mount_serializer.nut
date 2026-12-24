@@ -311,12 +311,13 @@ F.getBaseDirect <- function( _item )
 };
 
 // [行动点, 疲劳, 命中, 射程, 穿甲%, 伤害类型位（同 skSlots）, 无视盾牌]，行动点不含骑乘税，疲劳口径同 skFatRaw
-F.spareSkillRows <- function( _isLance, _item, _properties )
+F.spareSkillRows <- function( _isLance, _item, _properties, _skills )
 {
     local own = _item.m.FatigueOnSkillUse;
     if (own > 0 && _properties.IsProficientWithHeavyWeapons)
         own = 0;
-    local tired = @(_base, _mastered) ::Math.max(0, _base + own) * (_mastered ? ::Const.Combat.WeaponSpecFatigueMult : 1.0);
+    local lasting = _properties.FatigueEffectMult / this.trackedFatigueMult(_skills);
+    local tired = @(_base, _mastered) ::Math.max(0, _base + own) * (_mastered ? ::Const.Combat.WeaponSpecFatigueMult : 1.0) * lasting;
     local direct = ::Math.round((_isLance ? _item.m.DirectDamageMult : this.getBaseDirect(_item)) * 100).tointeger();
     if (_isLance)
     {
@@ -374,7 +375,7 @@ F.serializeLanceJson <- function( _actor, _properties )
         t = this.weaponTypeBits(spare),
         h2 = spare.isItemType(::Const.Items.ItemType.TwoHanded)
     };
-    out += ",\"spr\":{" + this.jsonFields(fields) + ",\"sk\":" + this.spareSkillRows(!held, spare, _properties)
+    out += ",\"spr\":{" + this.jsonFields(fields) + ",\"sk\":" + this.spareSkillRows(!held, spare, _properties, _actor.getSkills())
         + (held ? "" : ",\"l\":" + this.lanceFields(M, _actor, spare)) + "}";
     if (_actor.getID() in M.AI.LanceSwitchRound)
         out += ",\"lncSw\":" + M.AI.LanceSwitchRound[_actor.getID()];

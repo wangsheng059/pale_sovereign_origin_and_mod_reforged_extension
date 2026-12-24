@@ -120,11 +120,11 @@ pub fn zoc_count_at(b: &FlatBattleState, tile: i16, side: u8) -> i32 {
     cnt
 }
 
-/// Whether `uid` leaves `tile` without being struck: immune to zones of control, or `perk.rf_ghostlike` with at
+/// Whether `uid` leaves `tile` without being struck: immune to zones of control, out of sight, or `perk.rf_ghostlike` with at
 /// least as many allies as enemies around. `occ` tells who stands where.
 fn slips_from(b: &FlatBattleState, uid: usize, tile: usize, occ: impl Fn(usize) -> i16) -> bool {
     let a = &b.actors[uid];
-    if a.ignores_zoc() {
+    if a.ignores_zoc() || a.talents.drive.hidden[1] {
         return true;
     }
     if !a.talents.has(Talent::Ghostlike) {

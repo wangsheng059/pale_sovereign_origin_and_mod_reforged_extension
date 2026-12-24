@@ -816,7 +816,7 @@ foreach (key in ["hollow_skull", "thick_hide", "frail_bone", "loose_skull", "cra
 foreach (key in ["blood_feast", "barrow_lord", "eternal_legion", "hex_domain", "barrow_chant", "blinding_hex", "blood_thirst"])
     F.TalentKeys["perk.pale_sb_" + key] <- key;
 foreach (key in ["arena_veteran", "undying_saint", "one_strike", "sword_saint", "armor_breaker", "hunting_fever",
-    "pack_leader", "shared_hatred", "crowd_favorite", "graceful_evasion", "blood_sacrifice", "reward_punish"])
+    "pack_leader", "shared_hatred", "crowd_favorite", "graceful_evasion", "blood_sacrifice", "reward_punish", "vanish"])
     F.TalentKeys["perk.bgp_" + key] <- key;
 foreach (key in ["through_the_gaps", "king_of_all_weapons", "formidable_approach", "pattern_recognition", "vengeful_spite",
     "feral_rage", "nailed_it", "swift_stabs", "dismemberment", "entrenched", "terrifying_visage", "soul_link", "vanquisher"])
@@ -843,10 +843,12 @@ F.TalentWeapons <- {
     fixed_shot = ["Crossbow", "Firearm"], armor_shattering_bolt = ["Crossbow", "Firearm"]
 };
 
-// Immune to zones of control wherever it stands; perk.rf_ghostlike asks who stands around, which the engine does itself.
+// Immune to zones of control wherever it stands; perk.rf_ghostlike asks who stands around and effects.bgp_vanish
+// lasts for one walk, which the engine does itself.
 F.slipsAlways <- function( _actor )
 {
-    return _actor.getCurrentProperties().IsImmuneToZoneOfControl && !_actor.getSkills().hasSkill("perk.rf_ghostlike");
+    local skills = _actor.getSkills(), vanish = skills.getSkillByID("effects.bgp_vanish");
+    return _actor.getCurrentProperties().IsImmuneToZoneOfControl && !skills.hasSkill("perk.rf_ghostlike") && (vanish == null || !vanish.m.HasZOC);
 };
 
 // What the packet settles about a talent before the battle goes on: the armor and the weapon stay.
@@ -922,6 +924,8 @@ F.driveJson <- function( _skills )
     if (stabs != null && stabs.m.IsInEffect) add("stab", 1);
     local vanquisher = _skills.getSkillByID("perk.rf_vanquisher");
     if (vanquisher != null) add("vanq", "[" + (vanquisher.m.IsSpent ? 1 : 0) + "," + (vanquisher.m.IsInEffect ? 1 : 0) + "]");
+    local vanish = _skills.getSkillByID("effects.bgp_vanish");
+    if (vanish != null) add("van", "[" + (vanish.m.HasDefense ? 1 : 0) + "," + (vanish.m.HasZOC ? 1 : 0) + "]");
     // The round after the one they were given in is their last.
     foreach (field, id in { orders = "effects.bgp_iron_orders", hunt = "effects.bgp_hunting_hour" })
     {

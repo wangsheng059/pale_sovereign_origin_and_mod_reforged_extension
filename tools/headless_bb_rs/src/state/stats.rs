@@ -782,7 +782,7 @@ impl FlatActor {
         if self.is_tempo_enabled() && self.tempo_fat_stacks > 0 {
             mult *= (1.0 - 0.05 * (self.tempo_fat_stacks as f32)).max(0.0);
         }
-        mult * self.skill_fat_mult()
+        mult * self.fat_effect_mult()
     }
 
     /// The part of a skill's price that a live quote is corrected for: `fat_effect_mult` and the rush of battle.
@@ -827,7 +827,7 @@ impl FlatActor {
         if base_c <= 0.0 && flat_add <= 0 {
             return 0;
         }
-        let mult = self.fatigue_effect_mult();
+        let mult = self.fatigue_effect_mult() * self.talents.drive.rush_mult();
         let raw = base_c * mult + (flat_add as f32);
         let rounded = (raw * 10.0).round() / 10.0;
         rounded.ceil().max(0.0) as i16
@@ -841,7 +841,7 @@ impl FlatActor {
         if base_fat <= 0 && flat_add <= 0 {
             return 0;
         }
-        let mult = self.fatigue_effect_mult();
+        let mult = self.fatigue_effect_mult() * self.talents.drive.rush_mult();
         if (mult - 1.0).abs() > 1e-4 {
             let raw = (base_fat.max(0) as f32) * mult + (flat_add as f32);
             let rounded = (raw * 10.0).round() / 10.0;
@@ -1216,7 +1216,16 @@ impl FlatActor {
         }
         let v = self.avenged(self.raw_mdef(adj_sw_allies));
         let mult = self.defense_mult(true) * self.stat_mult[2] * scale;
+        let extra = extra + self.unchilled_defense(true);
         ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
+    }
+
+    /// `racial.pale_mounted` comes last and escapes the grave chill: what the chill must not take from it.
+    fn unchilled_defense(&self, melee: bool) -> f32 {
+        if !self.mount.riding {
+            return 0.0;
+        }
+        (if melee { f32::from(self.mount.baked_def) } else { -10.0 }) * (1.0 - self.grave_chill_mult())
     }
 
     /// `effects.pale_crusader_vengeance` adds 3% per stack to the finished defense.
@@ -1304,6 +1313,7 @@ impl FlatActor {
         }
         let v = self.avenged(self.raw_rdef(adj_sw_allies));
         let mult = self.defense_mult(false) * self.stat_mult[3] * scale;
+        let extra = extra + self.unchilled_defense(false);
         ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
     }
 
@@ -1716,7 +1726,7 @@ impl FlatActor {
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
             - (sf_rsk_sub + jade_rsk_sub) as f32;
 
-        let mut md_u = self.r1_mdef_unbaked * unchill;
+        let mut md_u = (self.r1_mdef_unbaked - self.unchilled_defense(true)) * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
@@ -1746,7 +1756,7 @@ impl FlatActor {
             self.jade_aura_applied = false;
         }
 
-        let mut rd_u = self.r1_rdef_unbaked * unchill;
+        let mut rd_u = (self.r1_rdef_unbaked - self.unchilled_defense(false)) * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
