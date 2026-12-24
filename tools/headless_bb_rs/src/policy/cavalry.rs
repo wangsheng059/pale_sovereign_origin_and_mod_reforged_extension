@@ -59,7 +59,7 @@ pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> bool {
 /// `AI.findBestSlayMountOption` for walkers: cut the mount down when that throws its rider off.
 fn step_slayer(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    let Some(slot) = a.slay_mount_slot_idx().filter(|_| !a.mount.riding && a.disarm_turns == 0) else { return false };
+    let Some(slot) = a.slay_mount_slot_idx().filter(|_| a.disarm_turns == 0) else { return false };
     let Some(p) = AttackProfile::secondary_slot_of(a, slot as i16) else { return false };
     if a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
         return false;

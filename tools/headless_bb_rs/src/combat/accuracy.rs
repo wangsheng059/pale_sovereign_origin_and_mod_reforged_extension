@@ -79,21 +79,27 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let duel = duel_mods(b, atk_uid, tgt_uid, prof);
         // Riders strike down with a long weapon at arm's length without a penalty.
         let cramped = d == 1 && !atk.mount.riding;
-        if cramped && prof.max_r >= 2 && ((atk.flags & FL_HAS_POLEARM_WEP) != 0 || (prof.slot_wep_meta & SWEP_SLAY_MOUNT) != 0) && (atk.perks & PERK_MAST_POLEARM) == 0 && !prof.is_soul_strike {
-            dyn_hb -= 15;
-        }
-        if prof.is_soul_strike && cramped && (atk.perks & PERK_MAST_POLEARM) == 0 {
-            dyn_hb -= 15;
-        }
-        if prof.is_gouge && cramped && (atk.perks & PERK_MAST_CLEAVER) == 0 {
-            dyn_hb -= 15;
-        }
-        // Gen 88 (#71): `actives.rupture` incurs -15 MSk at d == 1 without Polearm Mastery (on top of +5 base -> net -10)
-        if prof.is_rupture && cramped && (atk.perks & PERK_MAST_POLEARM) == 0 && (atk.flags & FL_HAS_POLEARM_WEP) == 0 && dyn_hb > -10 {
-            dyn_hb -= 15;
-        }
-        if prof.is_lash && prof.max_r >= 2 && cramped && (atk.perks2 & PERK2_MAST_FLAIL) == 0 && dyn_hb > -15 {
-            dyn_hb -= 15;
+        if let Some(near) = prof.near.filter(|_| !prof.is_soul_strike) {
+            if cramped && prof.max_r >= 2 {
+                dyn_hb += i32::from(near);
+            }
+        } else {
+            if cramped && prof.max_r >= 2 && (atk.flags & FL_HAS_POLEARM_WEP) != 0 && (atk.perks & PERK_MAST_POLEARM) == 0 && !prof.is_soul_strike {
+                dyn_hb -= 15;
+            }
+            if prof.is_soul_strike && cramped && (atk.perks & PERK_MAST_POLEARM) == 0 {
+                dyn_hb -= 15;
+            }
+            if prof.is_gouge && cramped && (atk.perks & PERK_MAST_CLEAVER) == 0 {
+                dyn_hb -= 15;
+            }
+            // Gen 88 (#71): `actives.rupture` incurs -15 MSk at d == 1 without Polearm Mastery (on top of +5 base -> net -10)
+            if prof.is_rupture && cramped && (atk.perks & PERK_MAST_POLEARM) == 0 && (atk.flags & FL_HAS_POLEARM_WEP) == 0 && dyn_hb > -10 {
+                dyn_hb -= 15;
+            }
+            if prof.is_lash && prof.max_r >= 2 && cramped && (atk.perks2 & PERK2_MAST_FLAIL) == 0 && dyn_hb > -15 {
+                dyn_hb -= 15;
+            }
         }
         let mut msk_add = (dyn_hb + atk.acc_add as i32) as f32;
         // Gen 88 (#84): `perk.rf_death_dealer` (+10 MSk on melee AoE attacks)

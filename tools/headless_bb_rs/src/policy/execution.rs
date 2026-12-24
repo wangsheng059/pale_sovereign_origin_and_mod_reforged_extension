@@ -183,6 +183,7 @@ pub(crate) fn try_execute_aoe_kind(
     p.fat_is_final = true;
     p.min_r = 1;
     p.max_r = 2;
+    p.near = a.near_of(aoe_slot_idx_opt);
     let fallback_aoe_hit_bonus = match kind {
         AOE_SPLIT_KIND => 0,
         AOE_SWING_KIND | AOE_REAP_THRESH_KIND => -5,

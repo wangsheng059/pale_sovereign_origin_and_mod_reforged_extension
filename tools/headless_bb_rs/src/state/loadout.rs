@@ -911,8 +911,16 @@ impl FlatActor {
         (out, cnt)
     }
 
-    /// Slot of `actives.pale_slay_mount`. It is no general attack: only solid mounts can be slain.
+    /// Quoted hit chance change of a slot against an adjacent target.
+    pub fn near_of(&self, idx: Option<usize>) -> Option<i8> {
+        idx.and_then(|i| self.slot_near.get(i).copied()).filter(|&v| v != NEAR_UNKNOWN)
+    }
+
+    /// Slot of `actives.pale_slay_mount`, for walkers only. It is no general attack: only solid mounts can be slain.
     pub fn slay_mount_slot_idx(&self) -> Option<usize> {
+        if self.mount.is_cavalry() {
+            return None;
+        }
         let n = usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS);
         (0..n).find(|&i| self.slot_wep_meta[i] & SWEP_SLAY_MOUNT != 0)
     }
@@ -1456,6 +1464,7 @@ impl FlatActor {
         self.skill_slots = [SkillSlot::default(); MAX_SKILL_SLOTS];
         self.slot_dmg_meta = [0; MAX_SKILL_SLOTS];
         self.slot_fat_add = [self.skill_fat_add; MAX_SKILL_SLOTS];
+        self.slot_near = [NEAR_UNKNOWN; MAX_SKILL_SLOTS];
         self.live_spear_zero_baked = 0;
         *map = LiveActorSkillMap::default();
         let mut set_pri = false;

@@ -118,6 +118,25 @@ pub(crate) fn rebuke_chance(a: &FlatActor, seq: u32) -> i32 {
 }
 
 
+/// Bleeding stacks of a wounding hit: what the skill itself brings, plus one for cleaver mastery.
+/// Slaying a mount, decapitating and disarming bring none of their own; a whip brings two.
+fn bleed_stacks_of(atk: &FlatActor, prof: &AttackProfile) -> i8 {
+    let cleaver = (atk.flags & FL_HAS_CLEAVER_WEP) != 0;
+    let mastery = i8::from(cleaver && (atk.perks & PERK_MAST_CLEAVER) != 0);
+    let own = if prof.is_gouge {
+        return 3 + i8::from((atk.perks & PERK_MAST_CLEAVER) != 0);
+    } else if prof.is_heavy_cleave || prof.is_great_cleave {
+        return 2 + i8::from((atk.perks & PERK_MAST_CLEAVER) != 0);
+    } else if (prof.slot_wep_meta & SWEP_SLAY_MOUNT) != 0 || prof.is_decap || prof.is_disarm {
+        0
+    } else if cleaver && !prof.is_ranged && prof.max_r >= 3 {
+        2
+    } else {
+        i8::from(cleaver || prof.is_hyena_bite)
+    };
+    own + mastery + if prof.is_gash { 3 } else { 0 } + i8::from(prof.is_rupture)
+}
+
 /// Shared Reforged `effects.bleeding` stacking helper with per-stack Status Resistance and exact turn threshold morale check.
 #[inline]
 fn apply_rf_bleed_stacks(b: &mut FlatBattleState, tgt_uid: usize, bleed_add: i8) {
@@ -1753,18 +1772,7 @@ fn execute_attack_hit_expected(
             // The body skill applies one stack on hit, independent of HP damage and mainhand.
             apply_rf_bleed_stacks(b, actual_tgt, 1);
         } else if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
-            let mut bleed_add = 0i8;
-            if prof.is_gouge {
-                bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 4 } else { 3 };
-            } else if prof.is_heavy_cleave || prof.is_great_cleave {
-                bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 3 } else { 2 };
-            } else {
-                if (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 || prof.is_hyena_bite {
-                    bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 { 2 } else { 1 };
-                }
-                if prof.is_gash { bleed_add += 3; }
-                if prof.is_rupture { bleed_add += 1; }
-            }
+            let bleed_add = bleed_stacks_of(&b.actors[atk_uid], prof);
             if bleed_add > 0 {
                 apply_rf_bleed_stacks(b, actual_tgt, bleed_add);
             }
@@ -3401,23 +3409,7 @@ fn execute_attack_hit(
         // The body skill applies one stack on hit, independent of HP damage and mainhand.
         apply_rf_bleed_stacks(b, actual_tgt, 1);
     } else if hp_dmg >= 6 && (b.actors[actual_tgt].flags & FL_IMM_BLEED) == 0 && !b.actors[actual_tgt].is_undead() {
-        let mut bleed_add = 0i8;
-        if prof.is_gouge {
-            bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 4 } else { 3 };
-        } else if prof.is_heavy_cleave || prof.is_great_cleave {
-            bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 { 3 } else { 2 };
-        } else {
-            if (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 || prof.is_hyena_bite {
-                bleed_add += if (b.actors[atk_uid].perks & PERK_MAST_CLEAVER) != 0 && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0 { 2 } else { 1 };
-            }
-            if prof.is_gash {
-                bleed_add += 3;
-            }
-            // Gen 88 (#71): `actives.rupture` adds 1 bleed stack on hp_dmg >= 6
-            if prof.is_rupture {
-                bleed_add += 1;
-            }
-        }
+        let bleed_add = bleed_stacks_of(&b.actors[atk_uid], prof);
         if bleed_add > 0 {
             apply_rf_bleed_stacks(b, actual_tgt, bleed_add);
         }

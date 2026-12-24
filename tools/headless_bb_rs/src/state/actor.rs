@@ -379,6 +379,8 @@ pub struct FlatActor {
     pub root_offhand_train_disc_mask: u32,
     pub slot_base_ap: [i8; MAX_SKILL_SLOTS],
     pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
+    /// Hit chance a long melee skill gains or loses against an adjacent target (`NEAR_UNKNOWN` = not quoted).
+    pub slot_near: [i8; MAX_SKILL_SLOTS],
     pub skill_fat_add: i8,
     pub slot_fat_add: [i8; MAX_SKILL_SLOTS],
     /// Unrounded pre-Worn-Down multiplicative fatigue cost per live skill slot (`< 0.0` = absent -> legacy fallback).
@@ -838,6 +840,7 @@ impl Default for FlatActor {
             root_offhand_train_disc_mask: 0,
             slot_base_ap: [-1; MAX_SKILL_SLOTS],
             slot_wep_meta: [0; MAX_SKILL_SLOTS],
+            slot_near: [super::NEAR_UNKNOWN; MAX_SKILL_SLOTS],
             skill_fat_add: 0,
             slot_fat_add: [0; MAX_SKILL_SLOTS],
             slot_fat_raw: [-1.0; MAX_SKILL_SLOTS],

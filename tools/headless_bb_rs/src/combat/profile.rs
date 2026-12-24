@@ -65,6 +65,8 @@ pub struct AttackProfile {
     pub min_r: i32,
     pub max_r: i32,
     pub hit_bonus: i32,
+    /// Live quote of the adjacent-target penalty; `None` falls back to the weapon rules.
+    pub near: Option<i8>,
     pub dist_pen: i32,
     pub dir_mult: f32,
     pub arm_mult: f32,
@@ -275,6 +277,7 @@ impl AttackProfile {
             min_r: min_r_v,
             max_r: max_r_v,
             hit_bonus: pri_sl.map(|s| s.hit_bonus as i32).unwrap_or(a.pri_hit_b as i32),
+            near: a.near_of(pri_idx),
             dist_pen: a.pri_dist_pen as i32,
             dir_mult: slot_dir_mult,
             arm_mult: slot_arm_mult,
@@ -419,6 +422,7 @@ impl AttackProfile {
         p.min_r = (sl.min_r as i32).max(0);
         p.max_r = (sl.max_r as i32).max(0);
         p.hit_bonus = sl.hit_bonus as i32;
+        p.near = a.near_of(slot_idx);
         if (p.is_gash && !p.is_gouge && p.hit_bonus == 0) || (p.is_rupture && p.hit_bonus == 0) {
             p.hit_bonus = 5;
         }

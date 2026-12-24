@@ -229,6 +229,9 @@ pub const SWEP_LIVE_AFFORDABLE: u8 = 1 << 4;
 pub const SWEP_SLAY_MOUNT: u8 = 1 << 6;
 pub const SWEP_LIVE_UA_SPLIT: u8 = 1 << 5;
 
+/// `FlatActor::slot_near` of a slot the client did not probe.
+pub const NEAR_UNKNOWN: i8 = i8::MIN;
+
 // ---- Per-actor `actives.rf_passing_step` trigger config (`FlatActor::passing_step_cfg`) ----
 pub const PSCFG_REQ_SWORD: u8 = 1 << 0;
 pub const PSCFG_REQ_CUTTING: u8 = 1 << 1;

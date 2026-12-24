@@ -1006,6 +1006,47 @@ F.clonePropsForAttackProbe <- function( _cp )
     return ret;
 };
 
+// Hit chance a long melee skill gains or loses when its target stands next to the user. The skill itself says so,
+// whichever mastery it looks at. -128: could not be asked, the engine falls back to the weapon class.
+F.probeCloseRange <- function( _ask, _actor, _cp )
+{
+    if (!_ask.isAttack() || _ask.isRanged() || _ask.getMaxRange() < 2)
+        return 0;
+    local tile = _actor.getTile(), next = null;
+    for (local i = 0; i < 6 && next == null; ++i)
+        if (tile.hasNextTile(i))
+            next = tile.getNextTile(i);
+    if (next == null)
+        return -128;
+    local dummy = {
+        function getTile() { return next; }
+        function getID() { return -1; }
+        function isAlive() { return true; }
+        function isDying() { return false; }
+        function isAlliedWith( _other ) { return false; }
+        function isArmedWithShield() { return false; }
+        function getCurrentProperties() { return _cp; }
+        function getSkills() { return _actor.getSkills(); }
+        function getItems() { return _actor.getItems(); }
+        function getHitpoints() { return 100; }
+        function getHitpointsMax() { return 100; }
+        function getArmor( _part ) { return 0; }
+    };
+    local shown = null, ret = -128;
+    try { shown = _ask.m.HitChanceBonus; } catch (eShown) {}
+    try
+    {
+        local far = this.clonePropsForAttackProbe(_cp), near = this.clonePropsForAttackProbe(_cp);
+        _ask.onAnySkillUsed(_ask, null, far);
+        _ask.onAnySkillUsed(_ask, dummy, near);
+        ret = ::Math.max(-100, ::Math.min(100, (near.MeleeSkill - far.MeleeSkill).tointeger()));
+    }
+    catch (eNear) {}
+    if (shown != null)
+        _ask.m.HitChanceBonus = shown;
+    return ret;
+};
+
 // Isolated leaf probe for attack skill damage/accuracy/direct-damage modifiers (#70/#88).
 // Keeps VM stack frame flat (~26 slots vs 133) and computes exact skill-level `dirPct` without
 // turning `pTmp.DamageDirectMult` (1.0) into 100% armor ignore or double-counting Duelist.
@@ -1053,6 +1094,9 @@ F.probeAttackSkillMods <- function( _ask, _asid, _cp, _ahb, _baseAvg, _baseTotM,
         local skDelta = isRng
             ? (pTmp.RangedSkill - _cp.RangedSkill).tointeger()
             : (pTmp.MeleeSkill - _cp.MeleeSkill).tointeger();
+        // Skills that rewrite HitChanceBonus here (strike) may still show the value of their last, adjacent target.
+        if (hasPrevHCB && _ask.m.HitChanceBonus != prevHCB && _ask.m.HitChanceBonus == skDelta)
+            ahb = skDelta;
         if (skDelta != 0 && skDelta != ahb)
             ahb = ::Math.max(-50, ::Math.min(50, ahb + skDelta));
         local curTotM = pTmp.DamageRegularMult * pTmp.DamageTotalMult;

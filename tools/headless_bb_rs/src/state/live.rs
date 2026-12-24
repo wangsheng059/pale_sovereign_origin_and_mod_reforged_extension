@@ -1678,6 +1678,7 @@ fn parse_live_public_value_inner(
                 let sw_arr = av.get("skWep").and_then(|x| x.as_array());
                 let sfa_arr = av.get("skFatAdd").and_then(|x| x.as_array());
                 let sfr_arr = av.get("skFatRaw").and_then(|x| x.as_array());
+                let near_arr = av.get("skNear").and_then(|x| x.as_array());
                 let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 for idx in 0..n_sl {
                     let ri_i8 = actor_skill_map.raw_row_idx[idx];
@@ -1695,6 +1696,9 @@ fn parse_live_public_value_inner(
                     }
                     if sk_slots.get(ri).is_some_and(|row| row[0].as_str() == Some(SLAY_MOUNT_SID)) {
                         a.slot_wep_meta[idx] |= SWEP_SLAY_MOUNT;
+                    }
+                    if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {
+                        a.slot_near[idx] = near.clamp(-128, 100) as i8;
                     }
                     if let Some(arr) = sfa_arr {
                         if let Some(v_fa) = arr.get(ri).and_then(|x| x.as_i64()) {

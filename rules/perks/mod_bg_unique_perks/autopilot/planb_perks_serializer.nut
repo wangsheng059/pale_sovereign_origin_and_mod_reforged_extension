@@ -1340,8 +1340,10 @@ F.serializeActorSkillsJson <- function( _ctx )
         local actPet = [];
         foreach (ask0 in rawActList)
         {
-            if (ask0 == null || ask0.isHidden()) continue;
+            if (ask0 == null) continue;
             local asid0 = ask0.getID();
+            // A rider thrown off mid-search can slay mounts on foot, so the skill the saddle hides is sent too.
+            if (ask0.isHidden() && !(asid0 == "actives.pale_slay_mount" && ::PaleSovereign.Mounts.isMounted(u))) continue;
             if (asid0 == "" || asid0 == "actives.hand_to_hand") continue;
             if (asid0 == "actives.companions_tame" || asid0 == "actives.leash_companion")
                 actPet.push(ask0);
@@ -1367,6 +1369,7 @@ F.serializeActorSkillsJson <- function( _ctx )
         local skBuf = "";
         local skBaseApBuf = "";
         local skWepBuf = "";
+        local skNearBuf = "";
         local skFatAddBuf = "";
         local skFatRawBuf = "";
         local hasWornDownAct = uSk.hasSkill("effects.rf_worn_down");
@@ -1491,6 +1494,7 @@ F.serializeActorSkillsJson <- function( _ctx )
             skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
             skBaseApBuf += (skCnt > 0 ? "," : "") + baseApVal;
             skWepBuf += (skCnt > 0 ? "," : "") + swMeta;
+            skNearBuf += (skCnt > 0 ? "," : "") + this.probeCloseRange(ask, u, cp);
             skFatAddBuf += (skCnt > 0 ? "," : "") + fatAdjVal;
             skFatRawBuf += (skCnt > 0 ? "," : "") + rawFatStr;
             if (++skCnt >= skMax) break;
@@ -1500,6 +1504,7 @@ F.serializeActorSkillsJson <- function( _ctx )
             s += ",\"skSlots\":[" + skBuf + "]";
             s += ",\"skBaseAp\":[" + skBaseApBuf + "]";
             s += ",\"skWep\":[" + skWepBuf + "]";
+            s += ",\"skNear\":[" + skNearBuf + "]";
             s += ",\"skFatAdd\":[" + skFatAddBuf + "]";
             s += ",\"skFatRaw\":[" + skFatRawBuf + "]";
         }
