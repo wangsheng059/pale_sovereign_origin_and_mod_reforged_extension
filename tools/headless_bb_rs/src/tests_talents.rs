@@ -494,3 +494,15 @@ fn graceful_evasion_ahead_of_the_shield_expert_sheds_one_point() {
     };
     assert_eq!((left(0), left(1)), (47, 49));
 }
+
+#[test]
+fn ignored_shields_are_worth_their_points_after_the_multiplier() {
+    let chance = |shield_counts: bool| {
+        let target = json!({"hasSh": true, "shC": 100, "specSh": 1, "mdef": 27, "stV": [75, 50, 30, 12], "stM": [0.9, 0.9, 0.9, 0.9], "fat": 5, "fatMax": 85});
+        let b = duel(json!({"msk": 70}), target);
+        let mut prof = AttackProfile::primary_of(&b.actors[0]);
+        prof.use_shield = shield_counts;
+        calc_hitchance(&b, 0, 1, &prof)
+    };
+    assert_eq!(chance(false) - chance(true), 17);
+}

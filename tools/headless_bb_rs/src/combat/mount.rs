@@ -155,7 +155,8 @@ pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &Atta
         out.hit[2] = hunt_bonus(a, t);
         if prof.pincer > 0 {
             let (hit, ignore) = if prof.pincer >= 2 { (10, 50) } else { (5, 25) };
-            let shield = if prof.use_shield && t.has_shield() { t.shield_live_def().0 } else { 0 };
+            let shield = if prof.use_shield { t.shield_live_def().0 } else { 0 }
+                + t.shield_wall_bonus(crate::hex::adj_shieldwall_allies(b, tgt));
             out.hit[3] = (hit + shield.max(0) * ignore / 100) as f32;
         }
     }

@@ -418,15 +418,30 @@ impl FlatActor {
         ((f32::from(self.sh_mdef) * kept).floor(), (f32::from(self.sh_rdef) * kept).floor())
     }
 
-    #[inline]
-    pub fn shield_live_def(&self) -> (i32, i32) {
+    /// `getMeleeDefenseBonus` and `getRangedDefenseBonus` of the shield.
+    pub fn shield_bonus(&self) -> (i32, i32) {
         if !self.has_shield() {
             return (0, 0);
         }
         let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
         let (melee, ranged) = self.shield_item_defense();
-        let mut md = (melee * sm).floor() as i32;
-        let mut rd = (ranged * sm).floor() as i32;
+        ((melee * sm).floor() as i32, (ranged * sm).floor() as i32)
+    }
+
+    /// What a shield wall adds to the melee defense.
+    pub fn shield_wall_bonus(&self, adj_sw_allies: i32) -> i32 {
+        if self.effects & EFF_SHIELDWALL == 0 {
+            return 0;
+        }
+        self.shield_bonus().0 + adj_sw_allies * 5
+    }
+
+    #[inline]
+    pub fn shield_live_def(&self) -> (i32, i32) {
+        if !self.has_shield() {
+            return (0, 0);
+        }
+        let (mut md, mut rd) = self.shield_bonus();
         // Exact Reforged `rf_hooked_shield_effect.nut`: reduces shield MDef/RDef by floor(def * 0.75) (leaving 25%).
         if (self.effects & EFF_HOOKED_SHIELD) != 0 {
             md -= ((md as f32) * 0.75).floor() as i32;
