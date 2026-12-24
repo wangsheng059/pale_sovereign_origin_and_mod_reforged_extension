@@ -159,10 +159,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.skills &= !SK_THROW_NET;
             act.flags |= FL_BAG_NET;
             act.flags2 &= !FL2_HAS_OFFHAND_NET;
-            if (act.flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
-                act.melee_mult *= 1.25;
-                act.flags2 |= FL2_GAINED_DOUBLE_GRIP;
-            }
+            act.set_double_grip(true);
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
@@ -178,6 +175,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 return false;
             }
             let act = &mut b.actors[uid];
+            act.stow_lance();
             let slot_idx = (0..(act.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS))
                 .find(|&k| act.bag_weapons[k].kind == BAG_WEP_REACH_2H);
             let old_bw = BagWeaponSlot {
@@ -279,6 +277,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 return false;
             }
             let act = &mut b.actors[uid];
+            act.stow_lance();
             let slot_idx = (0..(act.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS))
                 .find(|&k| act.bag_weapons[k].kind == BAG_WEP_DAGGER);
             let old_bw = BagWeaponSlot {
@@ -393,6 +392,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             }
             let is_taxe = (a.flags2 & FL2_BAG_THROW_AXE) != 0;
             let act = &mut b.actors[uid];
+            act.stow_lance();
             let slot_idx = (0..(act.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS))
                 .find(|&k| act.bag_weapons[k].kind == BAG_WEP_THROWING);
             let old_bw = BagWeaponSlot {
@@ -498,6 +498,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 return false;
             }
             let act = &mut b.actors[uid];
+            act.stow_lance();
             let slot_idx = (0..(act.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS))
                 .find(|&k| act.bag_weapons[k].kind == BAG_WEP_HANDGONNE);
             let old_bw = BagWeaponSlot {

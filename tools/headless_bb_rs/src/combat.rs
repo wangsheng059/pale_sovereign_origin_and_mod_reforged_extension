@@ -35,7 +35,7 @@ pub use death::{
 pub use effects::{
     apply_direct_hp_damage, apply_fire_tile_damage, apply_fly_swarm_action_fatigue,
     check_command_link_pain_trigger, clear_cover_ally_link, clear_sanguine_curse_link,
-    consume_offhand_training_if_active, is_grave_chill_valid, on_actor_used_active_skill,
+    consume_offhand_training_if_active, damage_shield, is_grave_chill_valid, on_actor_used_active_skill,
     on_non_free_skill_executed, tick_rf_bleeding_once, tick_spider_poison_once,
     trigger_nine_lives_if_eligible, try_apply_grave_chill, try_apply_shellshocked,
     try_pale_death_prevention, validate_cover_ally_links,

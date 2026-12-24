@@ -331,6 +331,7 @@ impl FlatActor {
             || self.is_sleeping()
             || self.is_swallowed()
             || self.disarm_turns > 0
+            || self.lance.is_broken()
             || (self.effects2 & EFF2_UC_BONE_PILE) != 0
             || self.no_zoc
         {
@@ -918,7 +919,7 @@ impl FlatActor {
     #[inline]
     pub fn double_grip_bonuses(&self) -> (f32, f32, i32) {
         if (self.flags2 & FL2_GAINED_DOUBLE_GRIP) != 0 {
-            return (1.25, 0.0, 0);
+            return self.double_grip_of_weapon();
         }
         if self.disarm_turns != 0
             || self.is_2h()
@@ -926,10 +927,21 @@ impl FlatActor {
             || self.has_shield()
             || (self.flags2 & FL2_HAS_OFFHAND_NET) != 0
             || self.pri_is_wep == 0
+            || self.lance.held
         {
             return (1.0, 0.0, 0);
         }
-        let (mm, da, ha) = if self.wep_is_axe != 0 {
+        let (mm, da, ha) = self.double_grip_of_weapon();
+        // Guard against over-unbaking synthetic unit-test actors whose `melee_mult`/`dir_add` never had double_grip baked in.
+        let eff_mm = if mm > 1.0 && self.melee_mult >= mm - 0.02 { mm } else { 1.0 };
+        let eff_da = if da > 0.0 && self.dir_add >= da - 0.02 { da } else { 0.0 };
+        let eff_ha = if ha > 0 && (eff_mm > 1.0 || eff_da > 0.0) { ha } else { 0 };
+        (eff_mm, eff_da, eff_ha)
+    }
+
+    /// What `special.double_grip` adds for the weapon in hand: `(damage multiplier, direct damage, head chance)`.
+    pub fn double_grip_of_weapon(&self) -> (f32, f32, i32) {
+        if self.wep_is_axe != 0 {
             (1.15, 0.15, 20)
         } else if (self.flags2 & FL2_HAS_DAGGER_WEP) != 0 {
             (1.25, 0.0, 0)
@@ -953,16 +965,11 @@ impl FlatActor {
             }
         } else if (self.flags & FL_HAS_CLEAVER_WEP) != 0 {
             (1.30, 0.0, 0)
-        } else if self.melee_mult >= 1.24 {
+        } else if self.melee_mult >= 1.24 || self.flags2 & FL2_GAINED_DOUBLE_GRIP != 0 {
             (1.25, 0.0, 0)
         } else {
             (1.0, 0.0, 0)
-        };
-        // Guard against over-unbaking synthetic unit-test actors whose `melee_mult`/`dir_add` never had double_grip baked in.
-        let eff_mm = if mm > 1.0 && self.melee_mult >= mm - 0.02 { mm } else { 1.0 };
-        let eff_da = if da > 0.0 && self.dir_add >= da - 0.02 { da } else { 0.0 };
-        let eff_ha = if ha > 0 && (eff_mm > 1.0 || eff_da > 0.0) { ha } else { 0 };
-        (eff_mm, eff_da, eff_ha)
+        }
     }
 
     #[inline]

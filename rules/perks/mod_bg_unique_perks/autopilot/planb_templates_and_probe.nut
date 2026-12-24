@@ -1099,6 +1099,7 @@ F.probeDistance <- function( _ask, _actor, _cp )
         function getID() { return -1; }
         function isAlive() { return true; }
         function isDying() { return false; }
+        function isPlacedOnMap() { return true; }
         function isAlliedWith( _other ) { return false; }
         function isArmedWithShield() { return false; }
         function getCurrentProperties() { return _cp; }

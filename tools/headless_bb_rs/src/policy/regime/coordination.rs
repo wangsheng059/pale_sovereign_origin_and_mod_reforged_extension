@@ -400,16 +400,10 @@ pub(super) fn try_coordination(
                     b.actors[uid].ap -= 4;
                     b.actors[uid].spend_skill_fat(18);
                     b.actors[uid].used_skill = 1;
-                    b.actors[fi].sh_cond = (b.actors[fi].sh_cond - sh_dmg).max(0);
+                    damage_shield(b, fi, sh_dmg);
                     // Exact Reforged `split_shield.nut`: deals `RF_getFatigueDamage() == sh_dmg` fatigue to living target!
                     if b.actors[fi].uses_fatigue() {
                         b.actors[fi].fat = (b.actors[fi].fat + sh_dmg).min(b.actors[fi].fat_max);
-                    }
-                    if b.actors[fi].sh_cond <= 0 {
-                        b.actors[fi].flags &= !FL_HAS_SHIELD;
-                        b.actors[fi].effects &= !EFF_SHIELDWALL;
-                        b.actors[fi].sh_mdef = 0;
-                        b.actors[fi].sh_rdef = 0;
                     }
                     return Some(1);
                 }

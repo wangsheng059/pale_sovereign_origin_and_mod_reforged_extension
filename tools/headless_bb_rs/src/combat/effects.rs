@@ -357,6 +357,24 @@ pub fn is_grave_chill_valid(a: &FlatActor) -> bool {
     a.alive() && !a.is_undead() && a.uses_fatigue() && (a.perks2 & PERK2_IMM_POISON) == 0
 }
 
+/// `shield.applyShieldDamage`: a shield that gives way leaves the hand empty.
+pub fn damage_shield(b: &mut FlatBattleState, uid: usize, damage: i16) {
+    let a = &mut b.actors[uid];
+    if !a.has_shield() || damage <= 0 {
+        return;
+    }
+    a.sh_cond = (a.sh_cond - damage).max(0);
+    if a.sh_cond > 0 {
+        return;
+    }
+    a.flags &= !FL_HAS_SHIELD;
+    a.effects &= !EFF_SHIELDWALL;
+    a.sh_mdef = 0;
+    a.sh_rdef = 0;
+    a.lose_offhand();
+    validate_cover_ally_links(b, uid);
+}
+
 /// Gen 88 (#69): Apply/refresh `effects.rf_grave_chill` with status resistance (`50%` status, `33%` physical).
 pub fn try_apply_grave_chill(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
     if tgt_uid >= b.n_actors || !is_grave_chill_valid(&b.actors[tgt_uid]) {

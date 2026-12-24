@@ -78,6 +78,8 @@ pub struct AttackProfile {
     pub spearwall_reaction: bool,
     /// Rear-charge tier (0..=2) of a charge's weapon stage.
     pub pincer: u8,
+    /// Tiles run up by the charge behind a lance, at least 2; 0 = no charge.
+    pub couched: u8,
     /// Flat damage of a spectral charge.
     pub charge_bonus: u8,
     /// A shot that already left its mark: blocked by cover or missed. It strays no further.
@@ -152,6 +154,28 @@ impl AttackProfile {
     /// `actives.pale_slay_mount` copies range and costs of the main skill, not its own damage bonus.
     pub fn is_slay_mount(&self) -> bool {
         self.slot_wep_meta & SWEP_SLAY_MOUNT != 0
+    }
+
+    pub fn is_lance_thrust(&self) -> bool {
+        self.slot_wep_meta & SWEP_LANCE_THRUST != 0
+    }
+
+    /// `getAttackOfOpportunity`: a man on foot answers with the clumsy thrust of his lance, never with the poke.
+    pub fn reaction_of(a: &FlatActor) -> Self {
+        match a.lance_thrust_slot() {
+            Some(thrust) => Self::primary_slot_of(a, thrust as i8),
+            None => Self::primary_of(a),
+        }
+    }
+
+    /// A charge of `tiles` puts its run behind the lance.
+    pub fn couch(&mut self, rules: &LanceRules, tiles: usize, smites: bool) {
+        let run = tiles.max(2);
+        let [damage, direct, armor] = rules.per_tile.map(|gain| gain * run as f32);
+        self.couched = run as u8;
+        self.dmg_mult *= (1.0 + damage) * if smites { 1.15 } else { 1.0 };
+        self.dir_mult += direct;
+        self.arm_mult *= 1.0 + armor;
     }
 
     /// A dedicated skill, independent of main-hand ammo, damage and on-hit flags.
@@ -314,6 +338,7 @@ impl AttackProfile {
             brace: false,
             spearwall_reaction: false,
             pincer: 0,
+            couched: 0,
             charge_bonus: 0,
             astray: false,
         }

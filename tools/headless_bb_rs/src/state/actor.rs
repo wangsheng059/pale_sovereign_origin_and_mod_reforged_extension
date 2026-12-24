@@ -1,5 +1,6 @@
 //! Actor storage, defaults and Pale Sovereign state.
 
+use super::lance::{Lance, SpareWeapon};
 use super::flags::*;
 use super::hide::Hide;
 use super::mount::MountState;
@@ -530,6 +531,12 @@ pub struct FlatActor {
     pub soul: SoulState,
     pub talents: TalentState,
     pub mount: MountState,
+    pub lance: Lance,
+    pub spare: SpareWeapon,
+    /// Round in which the scripted rider last changed weapons (`AI.LanceSwitchRound`).
+    pub swapped_round: u16,
+    /// `StaminaMult`.
+    pub stam_mult: f32,
     pub hide: Hide,
     /// `DamageReceivedFireMult`.
     pub recv_fire: f32,
@@ -990,6 +997,10 @@ impl Default for FlatActor {
             soul: SoulState::default(),
             talents: TalentState::default(),
             mount: MountState::default(),
+            lance: Lance::default(),
+            spare: SpareWeapon::default(),
+            swapped_round: 0,
+            stam_mult: 1.0,
             hide: Hide::None,
             recv_fire: 1.0,
             mental_brav: 0,

@@ -1,5 +1,6 @@
 //! Battle storage, turn order, positional effects and public belief sampling.
 
+use super::lance::LanceRules;
 use super::mount::MountBreed;
 use super::flags::*;
 use super::soul::{SOUL_BANSHEE, SOUL_CLERIC};
@@ -66,6 +67,7 @@ pub struct FlatBattleState {
     pub tq_tail: usize,
     pub round: u16,
     pub cavalry_round: CavalryRound,
+    pub lance_rules: LanceRules,
     pub oath: u8,
     pub gen82_living_tactics: bool,
     pub g83_tac_mask: u8,

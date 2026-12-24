@@ -1,5 +1,6 @@
 //! Read full offline snapshots and reconstruct pre-modifier values.
 
+use super::lance::LanceRules;
 use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
@@ -150,6 +151,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
         cavalry_round: CavalryRound::default(),
+        lance_rules: LanceRules::default(),
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],

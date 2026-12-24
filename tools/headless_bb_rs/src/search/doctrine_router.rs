@@ -649,6 +649,7 @@ mod tests {
             critical_budget_ms: 0,
             recent_kill_tile: -1,
             cavalry_round: CavalryRound::default(),
+            lance_rules: LanceRules::default(),
             fire_tile_turns: [0; MAX_TILES],
             blitzkrieg_used: [0; 2],
             onslaught_used: [0; 2],

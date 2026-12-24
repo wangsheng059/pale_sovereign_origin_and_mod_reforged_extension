@@ -194,7 +194,7 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
     {
         return;
     } else {
-        AttackProfile { is_free_counter: true, ap_cost: 0, fat_cost: 0, ..AttackProfile::primary_of(e) }
+        AttackProfile { is_free_counter: true, ap_cost: 0, fat_cost: 0, ..AttackProfile::reaction_of(e) }
     };
     let (_, hit) = execute_attack_report_hit(b, eu, uid, &p);
     if hit && sweep.is_some() && b.actors[uid].alive() {

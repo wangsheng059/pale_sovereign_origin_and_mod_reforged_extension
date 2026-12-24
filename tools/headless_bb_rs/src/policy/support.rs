@@ -510,8 +510,7 @@ fn execute_throw_bomb_action_rs(
     if bomb_sub == BOMB_SUB_GRAVE_CHILL {
         // Offhand consumption grants Double Grip (+25% melee) when holding 1H mainhand without shield
         if !in_bag && !sling && !a.is_2h() && !a.has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
-            b.actors[uid].melee_mult *= 1.25;
-            b.actors[uid].flags2 |= FL2_GAINED_DOUBLE_GRIP;
+            b.actors[uid].lose_offhand();
         }
         let center_u = b.occ_actor[dest_tile as usize] as usize;
         try_apply_grave_chill(b, center_u);

@@ -596,7 +596,10 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].skills &= !SK_THROW_NET;
-                    b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
+                    if b.actors[uid].flags2 & FL2_HAS_OFFHAND_NET != 0 {
+                        b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
+                        b.actors[uid].lose_offhand();
+                    }
                     if (b.actors[ti].flags & FL_IMM_ROOT) == 0 {
                         b.actors[ti].effects |= EFF_NET;
                     }
@@ -701,15 +704,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     b.actors[uid].ap -= ap_c;
                     b.actors[uid].spend_skill_fat(fat_c);
                     b.actors[uid].used_skill = 1;
-                    b.actors[ti].sh_cond = (b.actors[ti].sh_cond - sh_dmg).max(0);
+                    damage_shield(b, ti, sh_dmg);
                     if !b.actors[ti].is_uc_deathless() && b.actors[ti].uses_fatigue() {
                         b.actors[ti].fat = (b.actors[ti].fat + sh_dmg).min(b.actors[ti].fat_max);
-                    }
-                    if b.actors[ti].sh_cond <= 0 {
-                        b.actors[ti].flags &= !FL_HAS_SHIELD;
-                        b.actors[ti].effects &= !EFF_SHIELDWALL;
-                        b.actors[ti].sh_mdef = 0;
-                        b.actors[ti].sh_rdef = 0;
                     }
                     1
                 } else { 0 }

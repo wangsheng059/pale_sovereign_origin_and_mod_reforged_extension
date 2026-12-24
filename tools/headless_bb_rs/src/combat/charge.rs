@@ -1,7 +1,7 @@
 //! Charges (`mounts_charge.nut`, spectral ones from `mounts_content.nut`) and the skills of the mounts.
 
 use super::accuracy::calc_hitchance;
-use super::attack::execute_attack_report_hit;
+use super::attack::{execute_attack_report_hit, raw_shield_defense};
 use super::effects::{clear_cover_ally_link, try_apply_grave_chill};
 use super::morale::check_morale_dir;
 use super::effects::{on_actor_used_active_skill, on_non_free_skill_executed};
@@ -79,10 +79,10 @@ fn can_phase(b: &FlatBattleState, from: i16, to: i16) -> bool {
 /// The free weapon attack of a charge (`M.getChargeAttack`).
 fn charge_attack(b: &FlatBattleState, uid: usize) -> Option<AttackProfile> {
     let a = &b.actors[uid];
-    if !has_mainhand_melee(a) {
+    if !has_mainhand_melee(a) || a.lance.is_broken() {
         return None;
     }
-    let mut p = AttackProfile::primary_of(a);
+    let mut p = AttackProfile::reaction_of(a);
     p.is_free_counter = false;
     (!p.is_ranged && p.min_r <= 1).then_some(p)
 }
@@ -153,7 +153,7 @@ fn pincer_tier(b: &FlatBattleState, walkers: u64, target: usize, landing: i16) -
 /// The braced thrust of a defender on foot (`M.canBrace`, `M.getBraceSkill`).
 fn brace_attack(b: &FlatBattleState, defender: usize, charger: usize) -> Option<AttackProfile> {
     let d = &b.actors[defender];
-    if d.mount.is_cavalry() || !has_mainhand_melee(d) || d.flags2 & FL2_HAS_SPEAR_WEP == 0 || !d.has_zoc()
+    if d.mount.is_cavalry() || !has_mainhand_melee(d) || d.flags2 & FL2_HAS_SPEAR_WEP == 0 || d.lance.held || !d.has_zoc()
         || b.cavalry_round.braced >> defender.min(63) & 1 != 0
     {
         return None;
@@ -584,10 +584,13 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     fixed_hit(b, uid, plan.target, impact.total, 0.2, true);
     if charge.rider_fit(b) && charge.target_fit(b) {
         strike.arm_mult *= rules.armor_mult;
+        couch(b, uid, plan, &mut strike);
         let death_ride = b.actors[uid].mount.death_ride_ready;
         let death_charge = b.actors[uid].mount.death_charge_ready;
         charge.weapon_rolled = true;
+        let chance = calc_hitchance(b, uid, plan.target, &strike) as f32 * 0.01;
         let (_, hit) = execute_attack_report_hit(b, uid, plan.target, &strike);
+        wear_couched(b, uid, &strike, if b.expected_afterstate_mode { chance } else { f32::from(u8::from(hit)) });
         if hit && charge.rider_fit(b) {
             apply_effects(b, &charge, plan, &rules, pincer, was_staggered, death_ride, death_charge);
         }
@@ -598,6 +601,23 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     }
     charge.finish(b);
     true
+}
+
+/// The weapon stage of a charge with the lance.
+fn couch(b: &FlatBattleState, uid: usize, plan: &ChargePlan, strike: &mut AttackProfile) {
+    let lance = &b.actors[uid].lance;
+    if lance.held && !plan.spectral {
+        strike.couch(&b.lance_rules, plan.len, lance.holy && b.actors[plan.target].is_undead());
+    }
+}
+
+/// A charge that lands wears the lance; one the shield stops did so already.
+fn wear_couched(b: &mut FlatBattleState, uid: usize, strike: &AttackProfile, landed: f32) {
+    if strike.couched == 0 {
+        return;
+    }
+    let wear = f32::from(b.actors[uid].lance.wear);
+    b.actors[uid].wear_lance(wear * landed);
 }
 
 /// A spectral charge drains the enemies it crosses before it lands.
@@ -627,8 +647,10 @@ fn apply_effects(
         if rules.flags & CHARGE_STAGGER != 0 {
             b.stagger(target);
         }
-        if rules.flags & CHARGE_CHILL != 0 {
-            try_apply_grave_chill(b, target);
+        for chills in [b.actors[uid].lance.nether, rules.flags & CHARGE_CHILL != 0] {
+            if chills {
+                try_apply_grave_chill(b, target);
+            }
         }
         if rules.flags & CHARGE_BLEED != 0 {
             bleed(&mut b.actors[target], WOLF_BLEED[tier]);
@@ -928,10 +950,23 @@ pub fn execute_devour(b: &mut FlatBattleState, uid: usize) -> bool {
 pub fn charge_value(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> f32 {
     let Some(mut p) = charge_attack(b, uid) else { return 0.0 };
     p.pincer = plan.pincer;
+    couch(b, uid, plan, &mut p);
     let hit = calc_hitchance(b, uid, plan.target, &p) as f32 * 0.01;
     let weapon = super::damage::expected_damage_against(b, uid, plan.target, &p);
     let impact = if plan.brace { plan.ram.total as f32 * 0.6 } else { plan.ram.total as f32 };
     let crowd = (hostiles_around(b, uid, plan.landing()) - 1).max(0) as f32;
-    impact + hit * (weapon.0 + weapon.1 * 0.5) + f32::from(plan.pincer) * 6.0
+    impact + hit * (weapon.0 + weapon.1 * 0.5) + smashed_shield(b, uid, plan.target, &p, hit) + f32::from(plan.pincer) * 6.0
         - plan.hazard as f32 * 18.0 - plan.zones as f32 * 8.0 - crowd * 6.0
+}
+
+/// What the lance is worth when the shield stops it (`AI.estimateChargeOutcome`).
+fn smashed_shield(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile, hit: f32) -> f32 {
+    let t = &b.actors[target];
+    if p.couched == 0 || !t.has_shield() {
+        return 0.0;
+    }
+    let [low, high] = b.actors[uid].lance.shield_damage.map(f32::from);
+    let damage = (low + high) * 0.5;
+    let caught = (raw_shield_defense(t, false) * 0.02).min(1.0 - hit).max(0.0);
+    caught * damage * 0.45 * if f32::from(t.sh_cond) <= damage { 1.35 } else { 0.85 }
 }

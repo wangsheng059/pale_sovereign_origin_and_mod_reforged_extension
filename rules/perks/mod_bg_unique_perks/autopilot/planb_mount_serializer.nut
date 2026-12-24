@@ -128,6 +128,10 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.load <- _m.getLoadWeight(_actor);
     _out.fat <- _state.MountFat;
     _out.fatM <- _state.MountFatMax;
+    // 盾碎、扔网会减轻负重：发无负重时的上限与每点负重的扣减，引擎据此重算
+    local isUndead = mount.Undead || _state.Rider == "spectral";
+    _out.fatB <- [_m.calcMountFatigueMax(record.Mount, record.Armor, 0, _state.Rider == "spectral"),
+        isUndead ? _m.MountFatWeightCoeffUndead : _m.MountFatWeightCoeffLiving, _m.MountFatMinMax];
     _out.fatR <- _state.MountFatRec;
     _out.sh <- _m.shareOf(family.ID, _state.Rider);
     _out.rL <- mount.RangedLossMult;
@@ -258,6 +262,97 @@ F.captureOtherFooting <- function( _m, _actor, _state, _properties, _out )
     _out.ftLv <- _actor.getLevelFatigueCost();
 };
 
+// ───────────────────────── 骑枪（引擎 state/lance.rs）─────────────────────────
+F.lanceFields <- function( _m, _actor, _lance )
+{
+    local item = _lance instanceof ::WeakTableRef ? _lance.get() : _lance;
+    local out = { c = item.getCondition(), w = _m.getLanceChargeWear(_actor), s = _m.getLanceShieldDamageRange(item) };
+    if (::PaleSovereign.isConsecratedItem(item))
+        out.h <- true;
+    if ("IsPaleNetherLance" in item.m && item.m.IsPaleNetherLance)
+        out.n <- true;
+    return "{" + this.jsonFields(out) + "}";
+};
+
+// 包里的武器没有挂技能，按武器类别给出主攻击：[类别, 疲劳, 命中, 伤害类型位, 无视盾牌, 精通]
+F.MainAttackByType <- [
+    ["Sword", 10, 5, 34, 0, "IsSpecializedInSwords"],
+    ["Cleaver", 12, 0, 2, 0, "IsSpecializedInCleavers"],
+    ["Axe", 13, 0, 2, 0, "IsSpecializedInAxes"],
+    ["Flail", 13, 0, 4, 1, "IsSpecializedInFlails"],
+    ["Hammer", 14, 0, 68, 0, "IsSpecializedInHammers"],
+    ["Mace", 13, 0, 4, 0, "IsSpecializedInMaces"],
+    ["Spear", 10, 10, 8, 0, "IsSpecializedInSpears"],
+    ["Dagger", 7, 0, 8, 0, "IsSpecializedInDaggers"]
+];
+
+// [行动点, 疲劳, 命中, 射程, 穿甲%, 伤害类型位（同 skSlots）, 无视盾牌]，行动点不含骑乘税
+F.spareSkillRows <- function( _isLance, _item, _properties )
+{
+    local tired = @(_base, _mastered) ::Math.round(_base * (_mastered ? ::Const.Combat.WeaponSpecFatigueMult : 1.0) * _properties.FatigueEffectMult).tointeger();
+    local direct = ::Math.round(_item.m.DirectDamageMult * 100).tointeger();
+    if (_isLance)
+    {
+        local mastered = _properties.IsSpecializedInSpears;
+        return "[[4," + tired(14, mastered) + ",0,2," + direct + ",137,0],[4," + tired(12, mastered) + ",10,1," + direct + ",137,0]]";
+    }
+    local heavy = _item.isItemType(::Const.Items.ItemType.TwoHanded), fatigue = 13, hit = 0, damage = 4, ignoresShield = 0, mastered = false;
+    foreach (row in this.MainAttackByType)
+        if (_item.isWeaponType(::Const.Items.WeaponType[row[0]]))
+        {
+            fatigue = row[1];
+            hit = row[2];
+            damage = row[3];
+            ignoresShield = row[4];
+            mastered = _properties[row[5]];
+            break;
+        }
+    return "[[" + (heavy ? 6 : 4) + "," + tired(heavy ? 15 : fatigue, mastered) + "," + hit + "," + _item.getRangeMax() + "," + direct + "," + (damage | 129) + "," + ignoresShield + "]]";
+};
+
+F.weaponTypeBits <- function( _item )
+{
+    local bits = 0;
+    foreach (bit, type in ["Polearm", "Cleaver", "Mace", "Hammer", "Sword", "Spear", "Flail", "Firearm", "Dagger", "Axe"])
+        if (_item.isWeaponType(::Const.Items.WeaponType[type]))
+            bits = bits | (1 << bit);
+    return bits;
+};
+
+// lnc：手里的骑枪。spr：骑兵 AI 会换上的那把武器（mounts_ai.nut 的 evaluateLanceSwitch），数值写成与手里武器的差
+F.serializeLanceJson <- function( _actor, _properties )
+{
+    if (!("PaleSovereign" in ::getroottable()) || !("Mounts" in ::PaleSovereign))
+        return "";
+    local M = ::PaleSovereign.Mounts, main = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+    if (main == null || main == -1 || !main.isItemType(::Const.Items.ItemType.MeleeWeapon))
+        return "";
+    local held = M.isLance(main), out = held ? ",\"lnc\":" + this.lanceFields(M, _actor, main) : "";
+    local spare = held ? M.AI.findBestBagBackupMelee(_actor) : (M.isMounted(_actor) ? M.AI.findIntactBagLance(_actor) : null);
+    if (spare == null)
+        return out;
+    local fields = {
+        g = [spare.m.RegularDamage - main.m.RegularDamage, spare.m.RegularDamageMax - main.m.RegularDamageMax,
+            spare.m.ArmorDamageMult / ::Math.maxf(0.01, main.m.ArmorDamageMult), (spare.m.DirectDamageAdd - main.m.DirectDamageAdd) * 100,
+            spare.m.Reach - main.m.Reach, spare.m.ChanceToHitHead - main.m.ChanceToHitHead],
+        t = this.weaponTypeBits(spare),
+        h2 = spare.isItemType(::Const.Items.ItemType.TwoHanded)
+    };
+    out += ",\"spr\":{" + this.jsonFields(fields) + ",\"sk\":" + this.spareSkillRows(!held, spare, _properties)
+        + (held ? "" : ",\"l\":" + this.lanceFields(M, _actor, spare)) + "}";
+    if (_actor.getID() in M.AI.LanceSwitchRound)
+        out += ",\"lncSw\":" + M.AI.LanceSwitchRound[_actor.getID()];
+    return out;
+};
+
+// 顺序即引擎 LanceRules::from_json
+F.lanceRulesJson <- function( _m )
+{
+    return ",\"lncR\":[" + _m.LanceChargeDmgPerTile * 0.01 + "," + _m.LanceChargeDirectPerTile * 0.01 + "," + _m.LanceChargeArmorPerTile * 0.01
+        + "," + _m.LanceCloseHitPenalty + "," + _m.LanceCloseDmgMult + "," + _m.LanceFootAPAdd + "," + _m.LanceFootHitPenalty
+        + "," + _m.LanceFootDmgMult + "," + _m.LancePokeFootDmgMult + "]";
+};
+
 // 本轮已迎刺、已被背冲、已受铁蹄震慑的角色
 F.serializeCavalryRoundJson <- function()
 {
@@ -273,5 +368,5 @@ F.serializeCavalryRoundJson <- function()
         if (ids.len() > 0)
             marks[key] <- ids;
     }
-    return marks.len() == 0 ? "" : ",\"cavR\":{" + this.jsonFields(marks) + "}";
+    return this.lanceRulesJson(::PaleSovereign.Mounts) + (marks.len() == 0 ? "" : ",\"cavR\":{" + this.jsonFields(marks) + "}");
 };

@@ -233,6 +233,8 @@ pub const SWEP_LIVE_UA_SPLIT: u16 = 1 << 5;
 /// Blunt blows that add 2 or 4 to `FatigueDealtPerHitMult`.
 pub const SWEP_TIRING: u16 = 1 << 8;
 pub const SWEP_EXHAUSTING: u16 = 1 << 9;
+pub const SWEP_LANCE_THRUST: u16 = 1 << 10;
+pub const SWEP_LANCE_POKE: u16 = 1 << 11;
 
 /// `FlatActor::slot_dist` of a slot the client did not probe.
 pub const DIST_UNKNOWN: i8 = i8::MIN;
@@ -452,6 +454,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
     match sid {
         "actives.aimed_shot" => SSID_AIMED_SHOT,
         SLAY_MOUNT_SID => SSID_SECONDARY_ATTACK,
+        super::LANCE_THRUST_SID => SSID_PRIMARY_MELEE,
+        super::LANCE_POKE_SID => SSID_SECONDARY_ATTACK,
         "actives.reload_bolt" => SSID_RELOAD,
         "actives.reload_handgonne" => SSID_RELOAD_HANDGONNE,
         "actives.shieldwall" => SSID_SHIELDWALL,

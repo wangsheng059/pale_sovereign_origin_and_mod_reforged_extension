@@ -262,6 +262,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         critical_budget_ms: 0,
         recent_kill_tile: -1,
         cavalry_round: CavalryRound::default(),
+        lance_rules: LanceRules::default(),
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],

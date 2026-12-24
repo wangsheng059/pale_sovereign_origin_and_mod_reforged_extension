@@ -14,7 +14,7 @@ use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
 use super::talents;
 use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
-    clear_cover_ally_link, consume_offhand_training_if_active, on_actor_used_active_skill,
+    clear_cover_ally_link, consume_offhand_training_if_active, damage_shield, on_actor_used_active_skill,
     on_non_free_skill_executed, trigger_nine_lives_if_eligible, try_apply_shellshocked,
     try_uc_deferred_death, try_uc_rise_from_bones, validate_cover_ally_links, try_apply_grave_chill,
 };
@@ -264,6 +264,8 @@ pub fn execute_attack_report_hit(
         b.skill_exec_seq = b.skill_exec_seq.wrapping_add(1).max(1);
     }
     let mut landing = orig_tgt_tile;
+    let armor_of = |t: &FlatActor| [(t.body_arm, t.body_arm_max), (t.head_arm, t.head_arm_max)];
+    let armor_before = armor_of(&b.actors[tgt_uid]);
     let mut last_bb_hit: Option<(usize, i32, bool, bool)> = None;
     let mut landed_hit = false;
     let executed = if prof.is_rending_pounce && !prof.later_hit {
@@ -321,6 +323,13 @@ pub fn execute_attack_report_hit(
     // Gen 88 (#81): `perk.rf_bone_breaker` executes once post-skill (`onAnySkillExecuted`) using the
     // last landed hit's info, checking Mace + Blunt + 5-status target and rolling 1H 50% BEFORE
     // registering `RF_isNewSkillUseOrEntity` (`bone_breaker_hit_mask`) and `__TargetsThisTurn`.
+    // `weapon.onDamageDealt`: the lances of brothers wear on solid armor like any weapon.
+    if landed_hit && b.actors[atk_uid].lance.held && prof.dmg_meta & SDMG_IS_WEAPON != 0 && b.actor_is_player_controlled(atk_uid) {
+        let after = armor_of(&b.actors[tgt_uid]);
+        if armor_before.iter().zip(after).any(|(was, now)| was.1 >= 50 && was.0 - now.0 >= 5) {
+            b.actors[atk_uid].wear_lance(WEAPON_WEAR_ON_HIT);
+        }
+    }
     if executed && prof.is_corpse_shot && landing >= 0 {
         b.place_shot(landing as usize);
     }
@@ -998,7 +1007,7 @@ fn execute_attack_hit_expected(
     // Helper closure to execute expected Riposte/Rebuke counterattack on the miss branch.
     let run_expected_counter = |b: &mut FlatBattleState| {
         if counter_scale > 1e-4 && b.actors[atk_uid].alive() && b.actors[actual_tgt].alive() {
-            let mut p_rip = AttackProfile::primary_of(&b.actors[actual_tgt]);
+            let mut p_rip = AttackProfile::reaction_of(&b.actors[actual_tgt]);
             p_rip.ap_cost = 0;
             p_rip.fat_cost = 0;
             p_rip.fat_is_final = true;
@@ -1111,16 +1120,10 @@ fn execute_attack_hit_expected(
 
     if (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 && b.actors[actual_tgt].has_shield() {
         let s_dmg = (((b.actors[atk_uid].sh_dmg as i16).max(32) as f32) * p_eff).round() as i16;
-        b.actors[actual_tgt].sh_cond = (b.actors[actual_tgt].sh_cond - s_dmg).max(0);
-        if b.actors[actual_tgt].sh_cond <= 0 {
-            b.actors[actual_tgt].flags &= !FL_HAS_SHIELD;
-            b.actors[actual_tgt].effects &= !EFF_SHIELDWALL;
-            b.actors[actual_tgt].sh_mdef = 0;
-            b.actors[actual_tgt].sh_rdef = 0;
-            validate_cover_ally_links(b, actual_tgt);
-        }
+        damage_shield(b, actual_tgt, s_dmg);
     }
 
+    strike_shield_expected(b, atk_uid, actual_tgt, prof, p_miss_eff);
     if p_eff <= 1e-4 {
         run_expected_counter(b);
         return true;
@@ -1881,7 +1884,7 @@ fn execute_attack_hit_expected(
                 continue;
             }
             let malus = (30 + 10 * (b.actors[au].follow_up_procs as i32)).min(90);
-            let mut p_fu = AttackProfile::primary_of(&b.actors[au]);
+            let mut p_fu = AttackProfile::reaction_of(&b.actors[au]);
             p_fu.ap_cost = 0;
             p_fu.fat_cost = 0;
             p_fu.fat_is_final = true;
@@ -1902,11 +1905,42 @@ fn execute_attack_hit_expected(
 /// `MV_DiversionDamageMult`.
 const ASTRAY_DAMAGE: f32 = 0.75;
 
-/// `MV_getShieldBonus` against a shot.
-fn raw_shield_defense(t: &FlatActor) -> i32 {
+/// `onShieldHit`: any blow that lands on the shield scratches it, a couched lance smashes it.
+fn strike_shield(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) {
+    let lance = b.actors[atk].lance;
+    if prof.couched > 0 {
+        let [low, high] = lance.shield_damage;
+        let damage = b.rng.randint(low.into(), high.into()) as i16;
+        damage_shield(b, tgt, damage);
+        b.actors[atk].wear_lance(lance.wear.into());
+    } else {
+        damage_shield(b, tgt, BASIC_SHIELD_DAMAGE);
+    }
+}
+
+/// `strike_shield` of a charge, spread over the chance that the shield catches the lance.
+fn strike_shield_expected(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, missed: f32) {
+    if prof.couched == 0 || !prof.use_shield || !b.actors[tgt].has_shield() {
+        return;
+    }
+    let caught = (raw_shield_defense(&b.actors[tgt], prof.is_ranged) * 0.02).clamp(0.0, missed);
+    let lance = b.actors[atk].lance;
+    let [low, high] = lance.shield_damage.map(f32::from);
+    damage_shield(b, tgt, (caught * (low + high) * 0.5).round() as i16);
+    b.actors[atk].wear_lance(caught * f32::from(lance.wear));
+}
+
+/// `Const.Combat.WeaponDurabilityLossOnHit`.
+const WEAPON_WEAR_ON_HIT: f32 = 3.0;
+
+/// `Const.Combat.BasicShieldDamage`.
+const BASIC_SHIELD_DAMAGE: i16 = 1;
+
+/// `MV_getShieldBonus`.
+pub(super) fn raw_shield_defense(t: &FlatActor, ranged: bool) -> f32 {
     let mastery = if t.perks & PERK_SHIELD_MASTERY != 0 { 1.25 } else { 1.0 };
     let wall = if t.effects & EFF_SHIELDWALL != 0 { 2.0 } else { 1.0 };
-    (f32::from(t.sh_rdef) * mastery * wall) as i32
+    f32::from(if ranged { t.sh_rdef } else { t.sh_mdef }) * mastery * wall
 }
 
 /// `skill.divertAttack`: a missed shot flies on to a tile next to its target.
@@ -2297,7 +2331,7 @@ fn execute_attack_hit(
             && b.actors[actual_tgt].has_zoc()
             && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1
         {
-            let mut p_rip = AttackProfile::primary_of(&b.actors[actual_tgt]);
+            let mut p_rip = AttackProfile::reaction_of(&b.actors[actual_tgt]);
             p_rip.ap_cost = 0;
             p_rip.fat_cost = 0;
             p_rip.is_free_counter = true;
@@ -2327,7 +2361,7 @@ fn execute_attack_hit(
                     let aoo_fat = defender.active_skill_fat_cost(defender.pri_fat as i16);
                     defender.spend_skill_fat(aoo_fat);
                 }
-                let mut p_reb = AttackProfile::primary_of(&b.actors[actual_tgt]);
+                let mut p_reb = AttackProfile::reaction_of(&b.actors[actual_tgt]);
                 p_reb.ap_cost = 0;
                 p_reb.fat_cost = 0;
                 p_reb.fat_is_final = true;
@@ -2342,12 +2376,12 @@ fn execute_attack_hit(
         if prof.is_corpse_shot && !prof.later_hit {
             *landing = tgt_tile_orig;
         }
-        if prof.is_ranged && !prof.is_aoe && !prof.astray {
-            let blocked = prof.use_shield && b.actors[actual_tgt].has_shield()
-                && final_roll <= hc + 2 * raw_shield_defense(&b.actors[actual_tgt]);
-            if !blocked {
-                divert_miss(b, atk_uid, actual_tgt, prof, landing);
-            }
+        let blocked = prof.use_shield && b.actors[actual_tgt].has_shield()
+            && final_roll as f32 <= hc as f32 + 2.0 * raw_shield_defense(&b.actors[actual_tgt], prof.is_ranged);
+        if blocked {
+            strike_shield(b, atk_uid, actual_tgt, prof);
+        } else if prof.is_ranged && !prof.is_aoe && !prof.astray {
+            divert_miss(b, atk_uid, actual_tgt, prof, landing);
         }
         return true;
     }
@@ -2373,14 +2407,7 @@ fn execute_attack_hit(
     }
     if (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 && b.actors[actual_tgt].has_shield() {
         let s_dmg = (b.actors[atk_uid].sh_dmg as i16).max(32);
-        b.actors[actual_tgt].sh_cond = (b.actors[actual_tgt].sh_cond - s_dmg).max(0);
-        if b.actors[actual_tgt].sh_cond <= 0 {
-            b.actors[actual_tgt].flags &= !FL_HAS_SHIELD;
-            b.actors[actual_tgt].effects &= !EFF_SHIELDWALL;
-            b.actors[actual_tgt].sh_mdef = 0;
-            b.actors[actual_tgt].sh_rdef = 0;
-            validate_cover_ally_links(b, actual_tgt);
-        }
+        damage_shield(b, actual_tgt, s_dmg);
     }
     let target_fat_before = b.actors[actual_tgt].fat;
     let dealt = prof.fatigue_dealt(&b.actors[atk_uid]);
@@ -3690,7 +3717,7 @@ fn execute_attack_hit(
                 continue;
             }
             let malus = (30 + 10 * (b.actors[au].follow_up_procs as i32)).min(90);
-            let mut p_fu = AttackProfile::primary_of(&b.actors[au]);
+            let mut p_fu = AttackProfile::reaction_of(&b.actors[au]);
             p_fu.ap_cost = 0;
             p_fu.fat_cost = 0;
             p_fu.fat_is_final = true;

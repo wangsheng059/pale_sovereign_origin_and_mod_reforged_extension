@@ -1,5 +1,6 @@
 //! Reconstruct the search position from the compact public client payload.
 
+use super::lance::{LanceRules, LANCE_POKE_SID, LANCE_THRUST_SID};
 use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
@@ -206,6 +207,7 @@ fn parse_live_public_value_inner(
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
         cavalry_round: CavalryRound::default(),
+        lance_rules: LanceRules::from_json(&v["lncR"]),
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],
@@ -439,6 +441,7 @@ fn parse_live_public_value_inner(
                 a.brav = v(5, a.brav.into()) as i16;
                 a.brav_mult = v(6, 1.0);
             }
+            a.stam_mult = av["stmM"].as_f64().unwrap_or(1.0) as f32;
             a.ensnared = av["held"].as_i64() == Some(1);
             a.fat_dealt_mult = part("fatH", 0).unwrap_or(1.0);
             a.fat_struck_mult = part("fatH", 1).unwrap_or(1.0);
@@ -1727,6 +1730,8 @@ fn parse_live_public_value_inner(
                     }
                     a.slot_wep_meta[idx] |= match sk_slots.get(ri).and_then(|row| row[0].as_str()) {
                         Some(SLAY_MOUNT_SID) => SWEP_SLAY_MOUNT,
+                        Some(LANCE_THRUST_SID) => SWEP_LANCE_THRUST,
+                        Some(LANCE_POKE_SID) => SWEP_LANCE_POKE,
                         Some("actives.ignite_firelance") => SWEP_FLAMES,
                         Some("actives.bash" | "actives.knock_out" | "actives.knock_over" | "actives.crumble" | "actives.golem_bash"
                             | "actives.golem_batter" | "actives.golem_knock_out") => SWEP_TIRING,
@@ -1763,6 +1768,7 @@ fn parse_live_public_value_inner(
                 if raw_ot != 0 {
                     a.root_offhand_train_disc_mask = remapped_ot;
                 }
+                a.load_lance(av);
                 // Gen 88 Round 6 (live unleash bug): If live `skSlots` are present, strip stale `FL2_HAS_UNLEASH_PET`
                 // / `SK_UNLEASH_LICH` whenever no usable `unleash_*` skill was actually reported by the game!
                 let has_usable_pet_slot = a

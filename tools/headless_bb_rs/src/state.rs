@@ -6,6 +6,7 @@ mod actor;
 mod battle;
 mod flags;
 mod hide;
+mod lance;
 mod live;
 mod loadout;
 mod map;
@@ -29,6 +30,7 @@ pub use actor::{
     PFLAG2_JADE_SHELL, PFLAG2_SCHRAT_RANGED75, PFLAG2_TROLL_REGEN10, PFLAG2_USES_FATIGUE,
 };
 pub use hide::{DamageKind, Hide};
+pub use lance::*;
 pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};
 pub use flags::*;
 pub use live::{

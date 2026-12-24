@@ -388,10 +388,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     b.actors[uid].skills &= !SK_THROW_NET;
     b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
     b.actors[uid].tac_abil_mask &= !TAC_RF_NET_PULL;
-    if !b.actors[uid].is_2h() && !b.actors[uid].has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
-        b.actors[uid].melee_mult *= 1.25;
-        b.actors[uid].flags2 |= FL2_GAINED_DOUBLE_GRIP;
-    }
+    b.actors[uid].lose_offhand();
     let orig_tgt_lvl = b.map.levels[tt as usize];
     let pull_lvl = b.map.levels[pull_t as usize];
     if !held_in_saddle(b, ti) {

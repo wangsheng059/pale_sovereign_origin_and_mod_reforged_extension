@@ -330,9 +330,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 b.actors[uid].skills &= !SK_THROW_NET;
                 b.actors[uid].flags &= !FL_BAG_NET;
                 b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
-                if had_eq_net && !b.actors[uid].is_2h() && !b.actors[uid].has_shield() && (b.actors[uid].flags2 & FL2_GAINED_DOUBLE_GRIP) == 0 {
-                    b.actors[uid].melee_mult *= 1.25;
-                    b.actors[uid].flags2 |= FL2_GAINED_DOUBLE_GRIP;
+                if had_eq_net {
+                    b.actors[uid].lose_offhand();
                 }
                 b.actors[ti].effects |= EFF_NET;
                 apply_angler_net_6ap_if_eligible(b, uid, ti, d_net);
@@ -934,16 +933,9 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 apply_fly_swarm_action_fatigue(b, uid);
                 on_non_free_skill_executed(b, uid, ss_ap, true, false, false, false, false);
                 let sh_dmg: i16 = if b.actors[uid].sh_dmg > 0 { b.actors[uid].sh_dmg } else if b.actors[uid].is_2h() { 36 } else { 24 };
-                b.actors[ti].sh_cond = (b.actors[ti].sh_cond - sh_dmg).max(0);
+                damage_shield(b, ti, sh_dmg);
                 if b.actors[ti].uses_fatigue() {
                     b.actors[ti].fat = (b.actors[ti].fat + sh_dmg).min(b.actors[ti].fat_max);
-                }
-                if b.actors[ti].sh_cond <= 0 {
-                    b.actors[ti].flags &= !FL_HAS_SHIELD;
-                    b.actors[ti].effects &= !EFF_SHIELDWALL;
-                    b.actors[ti].sh_mdef = 0;
-                    b.actors[ti].sh_rdef = 0;
-                    validate_cover_ally_links(b, ti);
                 }
                 return 1;
             }

@@ -160,6 +160,10 @@ pub struct MountState {
     pub pull_threshold: i16,
     pub pull_loss: i16,
     pub load: i16,
+    /// `M.calcMountFatigueMax` of an unladen rider, and what each point of his load takes off.
+    pub fat_base: i16,
+    pub fat_per_load: f32,
+    pub fat_floor: i16,
     /// Full action point price of the main weapon skill (`M.getSwingAP` while a swing is free).
     pub swing_ap: u8,
 
@@ -320,6 +324,9 @@ impl MountState {
             pull_threshold: v["pT"].as_i64().map_or(PULL_THRESHOLD, |t| t as i16),
             pull_loss: v["pL"].as_i64().map_or(PULL_LOSS, |l| l as i16),
             load: i16_of("load"),
+            fat_base: v["fatB"][0].as_i64().unwrap_or(0) as i16,
+            fat_per_load: v["fatB"][1].as_f64().unwrap_or(0.0) as f32,
+            fat_floor: v["fatB"][2].as_i64().unwrap_or(0) as i16,
             swing_ap: v["swA"].as_u64().map_or(4, |ap| ap.min(9) as u8),
             fat: i16_of("fat"),
             fat_max: i16_of("fatM"),
@@ -408,6 +415,16 @@ impl MountState {
 
     pub fn add_fat(&mut self, amount: i16) {
         self.fat = (self.fat + amount).clamp(0, self.fat_max);
+    }
+
+    /// `M.refreshMountFatigue` once the rider's equipment weighs more or less than before.
+    pub fn carry(&mut self, weight: i16) {
+        self.load = (self.load + weight).max(0);
+        if self.fat_base > 0 {
+            let burden = mount_floor(f32::from(self.load) * self.fat_per_load) as i16;
+            self.fat_max = (self.fat_base - burden).max(self.fat_floor);
+            self.fat = self.fat.min(self.fat_max);
+        }
     }
 
     /// `(AP, mount fatigue)` of `actives.pale_wheel_about`.

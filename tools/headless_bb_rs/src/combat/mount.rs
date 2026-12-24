@@ -53,9 +53,9 @@ pub(super) fn has_mainhand_melee(a: &FlatActor) -> bool {
     a.pri_is_wep != 0 && !a.is_ranged() && a.disarm_turns == 0
 }
 
-/// `M.isBracing`: on foot behind a spear or a polearm.
+/// `M.isBracing`: on foot behind a spear or a polearm. Lances do not count.
 fn is_bracing(a: &FlatActor) -> bool {
-    !a.mount.is_cavalry() && has_mainhand_melee(a)
+    !a.mount.is_cavalry() && has_mainhand_melee(a) && !a.lance.held
         && (a.flags2 & FL2_HAS_SPEAR_WEP != 0 || a.flags & FL_HAS_POLEARM_WEP != 0)
 }
 
@@ -149,6 +149,9 @@ pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &Atta
         }
     }
     if a.mount.riding {
+        if pokes_too_close(b, atk, tgt, prof) {
+            out.skill += b.lance_rules.close_hit;
+        }
         out.hit += hunt_bonus(a, t);
         if prof.pincer > 0 {
             let (hit, ignore) = if prof.pincer >= 2 { (10, 50) } else { (5, 25) };
@@ -160,6 +163,11 @@ pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &Atta
         out.skill += 5.0;
     }
     out
+}
+
+/// From the saddle a lance is too long for the enemy next to the horse, unless a charge drives it.
+fn pokes_too_close(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> bool {
+    prof.is_lance_thrust() && prof.couched == 0 && b.map.tile_dist(b.actors[atk].tile, b.actors[tgt].tile) == 1
 }
 
 /// The first attack of a turn against a routed enemy.
@@ -219,6 +227,9 @@ pub(super) fn mount_attack_mult(b: &FlatBattleState, atk: usize, tgt: usize, pro
         }
     }
     if a.mount.riding {
+        if pokes_too_close(b, atk, tgt, prof) {
+            mult *= b.lance_rules.close_damage;
+        }
         if prof.is_ranged && weapon.is_some() && is_running_shot(b, a) {
             mult *= RUNNING_SHOT_MULT;
         }
@@ -613,6 +624,7 @@ fn swap_movement(a: &mut FlatActor) {
 
 /// `M.dismount`, or the dissolution of a spectral mount.
 pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
+    let rules = b.lance_rules;
     let a = &mut b.actors[uid];
     if !a.mount.riding {
         return;
@@ -625,6 +637,7 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     tax_weapons(a, false);
     swap_movement(a);
     a.mount.riding = false;
+    a.grip_lance(&rules, false);
     a.mount.dur = 0;
     if a.mount.foot.spearwall {
         a.skills |= SK_SPEARWALL;
@@ -650,13 +663,14 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
 }
 
 /// The spectral mount gathers again with 30% durability, once.
-fn reform(a: &mut FlatActor) {
+fn reform(a: &mut FlatActor, rules: &LanceRules) {
     tax_weapons(a, true);
     swap_movement(a);
     a.add_flat_defense(0, -10);
     a.add_init_base(a.mount.foot.initiative);
+    a.mount.riding = true;
+    a.grip_lance(rules, true);
     let m = &mut a.mount;
-    m.riding = true;
     m.temporary = true;
     m.dur = mount_floor(f32::from(m.dur_max) * 0.3).max(1) as i16;
     m.fat = 0;
@@ -696,11 +710,12 @@ pub(super) fn tick_statuses(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 pub(super) fn on_turn_start(b: &mut FlatBattleState, uid: usize) {
+    let rules = b.lance_rules;
     let a = &mut b.actors[uid];
     if a.mount.reform_turns > 0 {
         a.mount.reform_turns -= 1;
         if a.mount.reform_turns == 0 {
-            reform(a);
+            reform(a, &rules);
         }
     }
     a.mount.start_turn(a.tile);

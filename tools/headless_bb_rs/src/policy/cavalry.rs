@@ -6,7 +6,8 @@
 
 use crate::combat::{
     best_charge, calc_hitchance, can_charge, can_web, charge_value, execute_attack, execute_charge, execute_devour,
-    execute_strike, execute_web, execute_wheel, expected_hit_against, move_actor, mount_strike, wheel_tiles, AttackProfile, ChargePlan,
+    execute_strike, execute_web, execute_wheel, expected_damage_against, expected_hit_against, move_actor, mount_strike, wheel_tiles,
+    AttackProfile, ChargePlan,
 };
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::state::*;
@@ -14,10 +15,15 @@ use crate::state::*;
 /// A charge worth less than this is not worth its cooldown.
 const MIN_CHARGE_VALUE: f32 = 16.0;
 const MAX_TARGETS: usize = 5;
+/// Changing the weapon in hand without quick hands.
+const ITEM_SWAP_AP: i16 = 4;
 const MAX_LAUNCH_TILES: usize = 14;
 
 /// One action of a rider, or of a walker who can slay a mount; `false` leaves the step to the ordinary policy.
 pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> bool {
+    if change_weapon(b, uid) {
+        return true;
+    }
     let a = &b.actors[uid];
     if !a.mount.riding && a.alive_on_map() {
         return step_slayer(b, uid);
@@ -53,7 +59,80 @@ pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> bool {
     {
         return true;
     }
-    b.actors[uid].ap < weapon_ap && wheel(b, uid)
+    jab(b, uid) || b.actors[uid].ap < weapon_ap && wheel(b, uid)
+}
+
+/// `AI.evaluateLanceSwitch`, once a round: the lance goes into the bag where it is of no use, and comes back for a charge.
+fn change_weapon(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let m = &a.mount;
+    if !a.spare.known || a.swapped_round == b.round || !a.alive_on_map() || a.morale == MORALE_FLEEING || a.is_stunned()
+        || a.disarm_turns > 0
+    {
+        return false;
+    }
+    let cost = if a.perks & PERK_QUICK_HANDS != 0 && a.quick_hands_spent == 0 { 0 } else { ITEM_SWAP_AP };
+    let left = a.ap - cost;
+    if left < 0 {
+        return false;
+    }
+    let engaged = zoc_count_at(b, a.tile, a.side) > 0;
+    let wanted = if a.lance.held {
+        let can_wheel = m.can_wheel() && a.ap >= m.wheel_cost().0;
+        let bogged = engaged && a.spare.damage_gain() > 4.0 && !can_wheel && (cost == 0 || left >= 4) && !can_charge(b, uid, false);
+        !a.spare.lance.held && (a.lance.is_broken() || !m.riding || bogged)
+    } else {
+        a.spare.lance.held && !a.spare.lance.is_broken() && m.riding && !engaged && left >= 5 && can_couch(b, uid)
+    };
+    if wanted {
+        let rules = b.lance_rules;
+        let round = b.round;
+        let a = &mut b.actors[uid];
+        a.ap = left;
+        a.draw_spare(&rules);
+        a.swapped_round = round;
+    }
+    wanted
+}
+
+/// A charge would be open this turn if the rider had his lance in hand.
+fn can_couch(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let m = &a.mount;
+    if m.charge.ram_len == 0 || m.charged || m.wheeled || m.disengaged || m.cooldown > 0 || a.is_rooted() || m.fat_left() < m.charge.mount_fat {
+        return false;
+    }
+    let reach = i32::from(m.charge.range) + 1;
+    enemies(b, uid).into_iter()
+        .filter(|&o| (2..=reach).contains(&b.map.tile_dist(a.tile, b.actors[o].tile)))
+        .any(|o| best_charge(b, uid, o, false).is_some())
+}
+
+/// A lance outside a charge: whichever of thrust and poke promises more.
+fn jab(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let mut best: Option<(usize, AttackProfile, f32)> = None;
+    for slot in [a.lance_thrust_slot(), a.lance_poke_slot()].into_iter().flatten() {
+        let p = AttackProfile::primary_slot_of(a, slot as i8);
+        if a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
+            continue;
+        }
+        for o in enemies(b, uid) {
+            let t = &b.actors[o];
+            if b.map.tile_dist(a.tile, t.tile) > p.max_r {
+                break;
+            }
+            if (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() > 1 {
+                continue;
+            }
+            let (hp, wear) = expected_damage_against(b, uid, o, &p);
+            let value = calc_hitchance(b, uid, o, &p) as f32 * (hp + wear * 0.35);
+            if best.as_ref().is_none_or(|(_, _, v)| value > *v) {
+                best = Some((o, p, value));
+            }
+        }
+    }
+    best.is_some_and(|(o, p, _)| execute_attack(b, uid, o, &p))
 }
 
 /// `AI.getDismountWorth`: what throwing this rider off is worth, in points of damage.
