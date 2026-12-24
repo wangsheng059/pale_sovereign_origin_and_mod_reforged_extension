@@ -858,8 +858,29 @@ AI.estimateChargeOutcome <- function( _actor, _state, _plan )
             }
         }
         rawArm *= rules.ArmorDamageMult;
+        local mainWep = M.getMainhandMelee(_actor);
+        local lanceShieldBreakBonus = 0.0;
+        if (M.isLance(mainWep))
+        {
+            local lDist = ::Math.max(2, _plan.Distance);
+            rawHP *= 1.0 + lDist * M.LanceChargeDmgPerTile * 0.01;
+            rawArm *= 1.0 + lDist * M.LanceChargeArmorPerTile * 0.01;
+            if (("isConsecratedItem" in S) && S.isConsecratedItem(mainWep) && ("isUndeadTarget" in S) && S.isUndeadTarget(target))
+                rawHP *= 1.15;
+            // Even when blocked by a shield, a couched lance slams the shield for 40-75 damage (high shield-shatter value).
+            local tShield = target.getOffhandItem();
+            if (tShield != null && tShield != -1 && tShield.isItemType(::Const.Items.ItemType.Shield) && tShield.getCondition() > 0)
+            {
+                local sRng = M.getLanceShieldDamageRange(mainWep);
+                local avgSh = (sRng[0] + sRng[1]) * 0.5;
+                local shDef = M.getTargetShieldDefense(target, attackSkill);
+                local blockProb = ::Math.minf(1.0 - weaponHitProb, ::Math.maxf(0.0, shDef * 0.02));
+                local shatterFactor = tShield.getCondition() <= avgSh ? 1.35 : 0.85;
+                lanceShieldBreakBonus = blockProb * avgSh * 0.45 * shatterFactor;
+            }
+        }
         weaponOnHit = rawHP + ::Math.minf(ramWear, rawArm) * 0.25; // the ram already stripped part of the armor in front of the weapon
-        weaponExpDmg = (rawHP + rawArm * 0.35) * weaponHitProb;
+        weaponExpDmg = (rawHP + rawArm * 0.35) * weaponHitProb + lanceShieldBreakBonus;
 
         if (M.hasPerk(_actor, "Trample") && _plan.Distance >= rules.TrampleMin)
         {
@@ -2805,6 +2826,197 @@ AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, 
     return null;
 };
 
+// ------------------------- 6b. Lance Weapon Switching (AI & Autopilot) -------------------------
+// Prevents broken/dismounted/bogged-down lance riders from poking weakly, and swaps back to an intact
+// lance in open space when a valid charge is ready this turn (max 1 switch per round per actor).
+AI.LanceSwitchRound <- {};
+M.on("battle.start", function( _ctx ) { AI.LanceSwitchRound = {}; });
+
+AI.getItemSwitchAP <- function( _actor )
+{
+    local qh = _actor.getSkills().getSkillByID("perk.quick_hands");
+    if (qh != null)
+    {
+        local spent = false;
+        try { spent = qh.m.IsSpent == true; } catch (e) { spent = false; }
+        if (!spent)
+            return 0;
+    }
+    local cost = 4;
+    try { cost = ::Const.Combat.ItemActionAPCost; } catch (e2) { cost = 4; }
+    return cost;
+};
+
+AI.weaponAvgDamage <- function( _wep )
+{
+    if (_wep == null || _wep == -1)
+        return 0.0;
+    local dMin = 0, dMax = 0;
+    try { dMin = _wep.m.RegularDamage; dMax = _wep.m.RegularDamageMax; } catch (e) { return 0.0; }
+    return (dMin + dMax) * 0.5;
+};
+
+AI.findBestBagBackupMelee <- function( _actor )
+{
+    local items = _actor.getItems();
+    if (items == null)
+        return null;
+    local off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+    local hasShield = off != null && off != -1 && off.isItemType(::Const.Items.ItemType.Shield);
+    local bag = items.getAllItemsAtSlot(::Const.ItemSlot.Bag);
+    if (bag == null || bag.len() == 0)
+        return null;
+    local best = null, bestScore = -1.0;
+    foreach (it in bag)
+    {
+        if (it == null || it == -1 || !it.isItemType(::Const.Items.ItemType.MeleeWeapon) || M.isLance(it))
+            continue;
+        if (it.getCondition() <= 0)
+            continue;
+        local is2H = it.isItemType(::Const.Items.ItemType.TwoHanded);
+        if (hasShield && is2H)
+            continue;
+        local sc = this.weaponAvgDamage(it) + (is2H ? 5.0 : 0.0);
+        if (sc > bestScore)
+        {
+            bestScore = sc;
+            best = it;
+        }
+    }
+    return best;
+};
+
+AI.findIntactBagLance <- function( _actor )
+{
+    local items = _actor.getItems();
+    if (items == null)
+        return null;
+    local bag = items.getAllItemsAtSlot(::Const.ItemSlot.Bag);
+    if (bag == null || bag.len() == 0)
+        return null;
+    local best = null, bestScore = -1.0;
+    foreach (it in bag)
+    {
+        if (it == null || it == -1 || !M.isLance(it) || it.getCondition() <= 0)
+            continue;
+        local sc = this.weaponAvgDamage(it);
+        if (sc > bestScore)
+        {
+            bestScore = sc;
+            best = it;
+        }
+    }
+    return best;
+};
+
+AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedKeys )
+{
+    local id = _actor.getID(), round = ::Time.getRound();
+    if ((id in this.LanceSwitchRound) && this.LanceSwitchRound[id] == round)
+        return null;
+    local ap = _actor.getActionPoints();
+    local switchAP = this.getItemSwitchAP(_actor);
+    if (ap < switchAP)
+        return null;
+
+    local main = M.getMainhandMelee(_actor);
+    local origin = _actor.getTile();
+    local allies = _actor.getAlliedFactions();
+    local engaged = origin != null && origin.hasZoneOfControlOtherThan(allies);
+    local scoreBase = ::Const.AI.Behavior.Score.Attack;
+
+    // Case 1: Holding a Lance -> switch to backup melee when broken, dismounted, or bogged down in melee.
+    if (M.isLance(main))
+    {
+        local backup = this.findBestBagBackupMelee(_actor);
+        if (backup == null)
+            return null;
+        local key = "switch_lance:to_backup:" + backup.getInstanceID();
+        if (_failedKeys != null && (key in _failedKeys))
+            return null;
+
+        local forced = M.isLanceBroken(main) || !_role.IsMounted;
+        if (forced)
+        {
+            return {
+                Mode = "switch_lance", Key = key, Skill = null, SkillID = "switch_lance",
+                Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = null,
+                SwapItem = backup, Plan = null, Score = scoreBase * 2.40, Priority = "lance_switch", PaidAP = switchAP
+            };
+        }
+
+        // Mounted, intact lance, bogged in ZOC, cannot charge now, and backup hits noticeably harder in close quarters.
+        if (engaged && M.getChargeBlock(_actor) != null && this.weaponAvgDamage(backup) > this.weaponAvgDamage(main) + 4.0)
+        {
+            // Do not waste AP switching if we can still Wheel About to re-charge next turn, unless we have Quick Hands or enough AP to swing.
+            local canWheel = false;
+            local wSk = _actor.getSkills().getSkillByID(M.WheelID);
+            if (wSk != null && !wSk.isHidden() && wSk.isUsable() && wSk.isAffordable())
+                canWheel = true;
+            if (!canWheel && (switchAP == 0 || ap - switchAP >= 4))
+            {
+                return {
+                    Mode = "switch_lance", Key = key, Skill = null, SkillID = "switch_lance",
+                    Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = null,
+                    SwapItem = backup, Plan = null, Score = scoreBase * 1.45, Priority = "lance_switch", PaidAP = switchAP
+                };
+            }
+        }
+        return null;
+    }
+
+    // Case 2: Mounted with backup weapon in hand and an intact Lance in Bag -> swap back to Lance when a charge is ready right now!
+    if (_role.IsMounted && !engaged && _enemies != null && _enemies.len() > 0 && ap - switchAP >= 5)
+    {
+        local state = _role.State;
+        if (state == null || state.Family.Charge == null || state.Turn.Charged || state.Turn.Wheeled || state.Turn.Disengaged)
+            return null;
+        if (M.chargeCooldownLeft(state, _actor) > 0)
+            return null;
+        if (_actor.getCurrentProperties().IsRooted)
+            return null;
+        if (state.Family.IsHorse && M.isStartledAt(_actor, origin))
+            return null;
+        local mountCost = M.getChargeMountFatigue(_actor, false);
+        if (M.getMountFatigueAvailable(_actor) < mountCost)
+            return null;
+        local bagLance = this.findIntactBagLance(_actor);
+        if (bagLance == null)
+            return null;
+        local key = "switch_lance:to_lance:" + bagLance.getInstanceID();
+        if (_failedKeys != null && (key in _failedKeys))
+            return null;
+
+        local maxDist = M.chargeRange(state) + 1;
+        local hasTargetInRange = false;
+        foreach (foe in _enemies)
+        {
+            if (foe == null || !foe.isPlacedOnMap())
+                continue;
+            local d = origin.getDistanceTo(foe.getTile());
+            if (d >= 2 && d <= maxDist)
+            {
+                local plans = M.planCharge(_actor, foe.getTile(), origin);
+                if (plans.len() > 0)
+                {
+                    hasTargetInRange = true;
+                    break;
+                }
+            }
+        }
+        if (hasTargetInRange)
+        {
+            return {
+                Mode = "switch_lance", Key = key, Skill = null, SkillID = "switch_lance",
+                Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = null,
+                SwapItem = bagLance, Plan = null, Score = scoreBase * 1.95, Priority = "lance_switch", PaidAP = switchAP
+            };
+        }
+    }
+
+    return null;
+};
+
 // ------------------------- 7. Master Decision Evaluator -------------------------
 
 AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
@@ -2820,13 +3032,14 @@ AI.evaluateActor <- function( _behavior, _entity, _failedKeys = null )
         return null;
 
     local role = this.getRoleProfile(actor);
-    // Fast exit for non-mounted units when no riders exist on the battlefield.
+    local holdingLance = M.isLance(M.getMainhandMelee(actor));
+    // Fast exit for non-mounted units when no riders exist on the battlefield (unless holding a dismounted/broken Lance).
     local hasRiders = M.Battle != null && M.Battle.HasRiders;
-    if (!role.IsMounted && !hasRiders)
+    if (!role.IsMounted && !hasRiders && !holdingLance)
         return null;
 
     local enemies = this.collectVisibleEnemies(_behavior, actor);
-    if (enemies.len() == 0 && !role.IsMounted)
+    if (enemies.len() == 0 && !role.IsMounted && !holdingLance)
         return null;
 
     this.openCache(_behavior, actor, enemies);
@@ -2870,6 +3083,10 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         if (_cand != null && _cand.Score > 0.0 && (best == null || _cand.Score > best.Score))
             best = _cand;
     };
+
+    local lanceSwitch = this.evaluateLanceSwitch(_behavior, actor, role, enemies, _failedKeys);
+    if (lanceSwitch != null)
+        consider(lanceSwitch);
 
     if (role.IsMounted)
     {

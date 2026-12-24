@@ -345,6 +345,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     if (!::doesBrushExist(kb)) missingKnightBrushes += 1;
                 c.eq(missingKnightBrushes, 0, "all 7/7 pale_knights_ext.brush sprites loaded in engine");
 
+                local lanceBrushes = [
+                    "icon_pale_war_lance", "icon_pale_war_lance_bloodied",
+                    "icon_pale_heavy_lance", "icon_pale_heavy_lance_bloodied",
+                    "icon_pale_crusader_lance", "icon_pale_crusader_lance_bloodied",
+                    "icon_pale_nether_lance", "icon_pale_nether_lance_bloodied",
+                    "icon_named_pale_heavy_lance", "icon_named_pale_heavy_lance_bloodied",
+                    "icon_named_pale_crusader_lance", "icon_named_pale_crusader_lance_bloodied"
+                ];
+                local missingLanceBrushes = 0;
+                foreach (lb in lanceBrushes)
+                    if (!::doesBrushExist(lb)) missingLanceBrushes += 1;
+                c.eq(missingLanceBrushes, 0, "all 12/12 pale_lances.brush sprites loaded in engine");
+
                 local visActor = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 4);
                 T.equipLoadout(visActor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
                 foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["frenzied_hyena", "spiked_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"], ["hellhound", "bone_plate_beast_armor"], ["necroserpent", "bone_scale_serpent_armor"], ["gilded_necroserpent", "nether_gold_serpent_armor"]])

@@ -1049,6 +1049,190 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #66: Full Cavalry Lance verification (6 weapons, 2 skills, couched charge, 40-60/50-70/55-75 shield block,
+    // Route A wear & Spear Mastery halving, broken lock, consecrated/named/furnace pools, enemy roll & AI switching).
+    local function test_66_lances_full_flow( _arena, _next )
+    {
+        T.caseRun(66, "test_66_lances_full_flow", function(c)
+        {
+            local S = ::PaleSovereign;
+            local E = M.Enemies;
+            local AI = M.AI;
+
+            // 1. All 6 Lance weapons instantiate cleanly, report M.isLance==true, and are excluded from Bracing & Slay Mount.
+            local lanceScripts = [
+                ["scripts/items/weapons/pale_war_lance", 40, 60],
+                ["scripts/items/weapons/pale_heavy_lance", 50, 70],
+                ["scripts/items/weapons/pale_crusader_lance", 55, 75],
+                ["scripts/items/weapons/pale_nether_lance", 55, 75],
+                ["scripts/items/weapons/named/named_pale_heavy_lance", 50, 70],
+                ["scripts/items/weapons/named/named_pale_crusader_lance", 55, 75]
+            ];
+            foreach (spec in lanceScripts)
+            {
+                local w = ::new(spec[0]);
+                c.ok(w != null && M.isLance(w), spec[0] + " instantiated & M.isLance == true");
+                c.eq(M.getSlayTemplate(w), null, spec[0] + " excluded from Slay Mount");
+                local rng = M.getLanceShieldDamageRange(w);
+                c.eq(rng[0], spec[1], spec[0] + " shield block min == " + spec[1]);
+                c.eq(rng[1], spec[2], spec[0] + " shield block max == " + spec[2]);
+            }
+
+            // 2. Named pools & Castle Soul Furnace recipe checks.
+            c.ok(::Const.Items.NamedWeapons.find("weapons/named/named_pale_heavy_lance") != null, "named_pale_heavy_lance in Const.Items.NamedWeapons");
+            if ("CrusaderNamedWeapons" in S)
+                c.ok(S.CrusaderNamedWeapons.find("weapons/named/named_pale_crusader_lance") != null, "named_pale_crusader_lance in S.CrusaderNamedWeapons");
+            local netherRec = M.Content.findForgeRecipe("pale_nether_lance");
+            c.ok(netherRec != null && netherRec.Kind == "weapon" && netherRec.MinCastle == 3, "pale_nether_lance in Castle Soul Furnace (Lv3 weapon recipe)");
+
+            // 3. Skills, mounted vs on-foot penalties, non-charge 1-tile penalty, Charge AP=5, and Bracing exclusion.
+            local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 1, _arena.Y + 3);
+            local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            T.equipLoadout(rider, "scripts/items/weapons/pale_heavy_lance", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+            T.equipLoadout(foe, "scripts/items/weapons/arming_sword", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", null);
+
+            // On foot first: no bracing, thrust maxRange==1, AP==5, hit -15, dmg mult 0.65.
+            rider.getSkills().update();
+            c.eq(M.isBracing(rider), false, "on-foot Lance holder does NOT trigger bracing");
+            local thrust = rider.getSkills().getSkillByID("actives.pale_lance_thrust");
+            local poke = rider.getSkills().getSkillByID("actives.pale_lance_poke");
+            c.ok(thrust != null && poke != null, "Lance equips both pale_lance_thrust & pale_lance_poke");
+            c.eq(thrust.getMaxRange(), 1, "on-foot pale_lance_thrust maxRange == 1");
+            c.eq(thrust.getActionPointCost(), 5, "on-foot pale_lance_thrust AP == 5 (+1 penalty)");
+            c.eq(poke.m.IsIgnoredAsAOO, true, "pale_lance_poke is ignored as AOO");
+            c.eq(poke.m.MeleeSkillAdd, 10, "pale_lance_poke gives +10 hit like Reforged thrust");
+
+            // Mount rider on T3 knight_warhorse with Mounted Combat -> maxRange 2, AP 4, Charge AP 5, AOO/ChargeAttack == thrust.
+            M.attach(rider, M.newRecord("knight_warhorse"));
+            T.givePerk(rider, "scripts/skills/perks/perk_pale_mounted_combat");
+            rider.getSkills().update();
+            c.eq(thrust.getMaxRange(), 2, "mounted pale_lance_thrust maxRange == 2");
+            c.eq(thrust.getActionPointCost(), 4, "mounted pale_lance_thrust AP == 4 (with Mounted Combat)");
+            c.eq(M.getChargeAttack(rider).getID(), "actives.pale_lance_thrust", "M.getChargeAttack selects pale_lance_thrust");
+            local chgCost = M.chargeCost(M.getState(rider), rider);
+            c.eq(chgCost.AP, 5, "Lance charge AP == 5");
+
+            // 4. Spear Mastery: suppresses Reforged 0-AP free follow-up on both Lance skills, keeps -25% fatigue, halves charge wear 12 -> 6!
+            c.eq(M.getLanceChargeWear(rider), 12, "base Lance charge wear == 12");
+            T.givePerk(rider, "scripts/skills/perks/perk_mastery_spear");
+            rider.getSkills().update();
+            local spMastery = rider.getSkills().getSkillByID("perk.mastery.spear");
+            c.ok(spMastery != null, "Spear Mastery perk attached");
+            if (spMastery != null)
+            {
+                c.eq(spMastery.isSkillValid(thrust), false, "Spear Mastery suppresses 0-AP free follow-up on pale_lance_thrust");
+                c.eq(spMastery.isSkillValid(poke), false, "Spear Mastery suppresses 0-AP free follow-up on pale_lance_poke");
+            }
+            c.eq(M.getLanceChargeWear(rider), 6, "Spear Mastery halves Lance charge wear to 6");
+            c.ok(thrust.getFatigueCost() < 14, "Spear Mastery still reduces Lance thrust fatigue (" + thrust.getFatigueCost() + " < 14)");
+
+            // 5. Active charge weapon-phase couching bonus & shield-block smash (50-70 for T3 Heavy Lance, NO 50% shield bypass, Route A wear!).
+            local lanceWep = M.getMainhandMelee(rider);
+            local prevCharge = M.Battle.Charge;
+            M.Battle.Charge = {
+                Rider = rider, Target = foe, State = M.getState(rider), Phase = "weapon",
+                Plan = { Distance = 4, Landing = foe.getTile(), Target = foe, TargetTile = foe.getTile() },
+                Pincer = false, PincerTier = 0, LanceWearApplied = false
+            };
+            local pCharge = rider.getSkills().buildPropertiesForUse(thrust, foe);
+            c.ok(pCharge.DamageTotalMult >= 1.59, "4-tile Lance charge grants +60% weapon DamageTotalMult (got " + pCharge.DamageTotalMult + ")");
+            c.ok(pCharge.DamageDirectAdd >= 0.19, "4-tile Lance charge grants +20% DamageDirectAdd (got " + pCharge.DamageDirectAdd + ")");
+            c.ok(pCharge.DamageArmorMult >= 1.39, "4-tile Lance charge grants +40% DamageArmorMult (got " + pCharge.DamageArmorMult + ")");
+
+            // Simulate shield block during charge weapon phase with a 100-durability shield so we measure exact damage in [50, 70].
+            local foeShield = foe.getOffhandItem();
+            foeShield.m.ConditionMax = 100.0;
+            foeShield.setCondition(100.0);
+            local lanceBefore = lanceWep.getCondition();
+            thrust.onShieldHit({ Skill = thrust, User = rider, TargetEntity = foe, Shield = foeShield });
+            local shieldDmgDealt = 100.0 - foeShield.getCondition();
+            c.ok(shieldDmgDealt >= 50.0 && shieldDmgDealt <= 70.0, "T3 Heavy Lance shield block dealt " + shieldDmgDealt + " shield dmg in [50, 70]");
+            c.eq(::Math.round(lanceBefore - lanceWep.getCondition()).tointeger(), 6, "Shield block applied Spear-Mastery-halved Route A wear (-6)");
+            M.Battle.Charge = prevCharge;
+
+            // T2 War Lance shield block in [40, 60] & T3 Nether Lance in [55, 75] without Spear Mastery (-12 wear).
+            rider.getSkills().removeByID("perk.mastery.spear");
+            T.equipLoadout(rider, "scripts/items/weapons/pale_war_lance", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+            rider.getSkills().update();
+            local warThrust = rider.getSkills().getSkillByID("actives.pale_lance_thrust");
+            local warWep = M.getMainhandMelee(rider);
+            foeShield.setCondition(100.0);
+            M.Battle.Charge = { Rider = rider, Target = foe, State = M.getState(rider), Phase = "weapon", Plan = { Distance = 3 }, Pincer = false, PincerTier = 0, LanceWearApplied = false };
+            local warBefore = warWep.getCondition();
+            warThrust.onShieldHit({ Skill = warThrust, User = rider, TargetEntity = foe, Shield = foeShield });
+            local warShDmg = 100.0 - foeShield.getCondition();
+            c.ok(warShDmg >= 40.0 && warShDmg <= 60.0, "T2 War Lance shield block dealt " + warShDmg + " in [40, 60]");
+            c.eq(::Math.round(warBefore - warWep.getCondition()).tointeger(), 12, "No-mastery Lance shield block applied -12 Route A wear");
+            M.Battle.Charge = null;
+
+            // T3 Nether-Iron Lance shield block in [55, 75].
+            T.equipLoadout(rider, "scripts/items/weapons/pale_nether_lance", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+            rider.getSkills().update();
+            local netherThrust = rider.getSkills().getSkillByID("actives.pale_lance_thrust");
+            local netherWep = M.getMainhandMelee(rider);
+            foeShield.setCondition(100.0);
+            M.Battle.Charge = { Rider = rider, Target = foe, State = M.getState(rider), Phase = "weapon", Plan = { Distance = 3 }, Pincer = false, PincerTier = 0, LanceWearApplied = false };
+            netherThrust.onShieldHit({ Skill = netherThrust, User = rider, TargetEntity = foe, Shield = foeShield });
+            local netherShDmg = 100.0 - foeShield.getCondition();
+            c.ok(netherShDmg >= 55.0 && netherShDmg <= 75.0, "T3 Nether-Iron Lance shield block dealt " + netherShDmg + " in [55, 75]");
+            M.Battle.Charge = null;
+
+            // Broken lance blocks both skills & charge, and AI switches to backup 1H weapon in Bag!
+            netherWep.setCondition(0.0);
+            rider.getSkills().update();
+            c.eq(netherThrust.isUsable(), false, "broken Lance disables pale_lance_thrust");
+            c.eq(rider.getSkills().getSkillByID("actives.pale_lance_poke").isUsable(), false, "broken Lance disables pale_lance_poke");
+            c.ok(M.getChargeBlock(rider) != null, "broken Lance blocks mounted charge");
+
+            rider.getItems().addToBag(::new("scripts/items/weapons/noble_sword"));
+            rider.setActionPoints(9);
+            AI.LanceSwitchRound = {};
+            local swPlan = AI.evaluateLanceSwitch(null, rider, AI.getRoleProfile(rider), [foe], null);
+            c.ok(swPlan != null && swPlan.Mode == "switch_lance" && swPlan.SwapItem.getID() == "weapon.noble_sword", "AI switches from broken Lance to bag noble_sword");
+
+            // Swap manually to backup sword + intact lance in bag, open space, AP=9 -> AI switches back to Lance to charge!
+            rider.getItems().unequip(netherWep);
+            local intactLance = ::new("scripts/items/weapons/pale_heavy_lance");
+            local bagSword = rider.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag)[0];
+            rider.getItems().removeFromBag(bagSword);
+            rider.getItems().equip(bagSword);
+            rider.getItems().addToBag(intactLance);
+            rider.getSkills().update();
+            AI.LanceSwitchRound = {};
+            local swBack = AI.evaluateLanceSwitch(null, rider, AI.getRoleProfile(rider), [foe], null);
+            c.ok(swBack != null && swBack.Mode == "switch_lance" && M.isLance(swBack.SwapItem), "AI switches back to intact bag Lance when charge is ready in open space");
+
+            // 6. Enemy Lance probability distribution rules: mounted knight gets lance + shield + bag backup; orc/serpent rejected; named protected!
+            local eKnight = T.spawnUnit("scripts/entity/tactical/humans/knight", ::Const.Faction.Enemy, _arena.X + 7, _arena.Y + 1);
+            local eMainPre = eKnight.getMainhandItem();
+            if (eMainPre != null && (eMainPre.isItemType(::Const.Items.ItemType.Named) || eMainPre.isItemType(::Const.Items.ItemType.Legendary)))
+                T.equipLoadout(eKnight, "scripts/items/weapons/greatsword", null, "scripts/items/armor/coat_of_plates", null);
+            local equippedL = E.maybeEquipEnemyLance(eKnight, "knight", "knight_warhorse", false, 1);
+            c.eq(equippedL, true, "mounted knight with roll=1 receives Lance");
+            c.ok(M.isLance(eKnight.getMainhandItem()), "mounted knight mainhand is now a Lance");
+            c.ok(eKnight.getOffhandItem() != null && eKnight.getOffhandItem().isItemType(::Const.Items.ItemType.Shield), "mounted knight with Lance has offhand shield");
+            c.ok(AI.findBestBagBackupMelee(eKnight) != null, "mounted knight with Lance has 1H backup melee weapon in Bag");
+
+            local eLeg = T.spawnUnit("scripts/entity/tactical/enemies/rf_skeleton_legatus", ::Const.Faction.Enemy, _arena.X + 8, _arena.Y + 1);
+            c.eq(E.maybeEquipEnemyLance(eLeg, "rf_skeleton_legatus", "gilded_necroserpent", false, 1), false, "skeleton legatus on serpent does NOT get Lance");
+            T.equipLoadout(eLeg, "scripts/items/weapons/ancient/ancient_sword", "scripts/items/shields/ancient/tower_shield", "scripts/items/armor/ancient/ancient_plate_harness", null);
+            c.eq(E.maybeEquipEnemyLance(eLeg, "rf_skeleton_legatus", "hellfire_destrier", false, 1), true, "skeleton legatus on horse gets Nether-Iron Lance");
+            c.eq(eLeg.getMainhandItem().getID(), "weapon.pale_nether_lance", "skeleton legatus on horse received pale_nether_lance");
+
+            // Named weapon protection
+            local eNamed = T.spawnUnit("scripts/entity/tactical/humans/knight", ::Const.Faction.Enemy, _arena.X + 8, _arena.Y + 2);
+            T.equipLoadout(eNamed, "scripts/items/weapons/named/named_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", null);
+            c.eq(E.maybeEquipEnemyLance(eNamed, "knight", "knight_warhorse", true, 1), false, "Champion with existing Named weapon is NOT overwritten by Lance roll");
+
+            T.despawnUnit(rider);
+            T.despawnUnit(foe);
+            T.despawnUnit(eKnight);
+            T.despawnUnit(eLeg);
+            T.despawnUnit(eNamed);
+        });
+        _next();
+    };
+
     T.installBootstrap(mod, {
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG1B",
@@ -1183,7 +1367,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_61_brace_adjacency_and_zero_cost(arena, next); },
                     function(next) { test_62_spetum_three_strike_sequence(arena, next); },
                     function(next) { test_63_nets_and_spectral_immunity(arena, next); },
-                    function(next) { test_64_anticav_tooltips_and_bbforge(arena, next); }
+                    function(next) { test_64_anticav_tooltips_and_bbforge(arena, next); },
+                    function(next) { test_66_lances_full_flow(arena, next); }
                 ], function()
                 {
                     T.logGroupDone("g1b");

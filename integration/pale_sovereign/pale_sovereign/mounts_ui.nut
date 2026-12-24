@@ -3123,6 +3123,14 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
 
         local planAddDmg = isSpectralPhase ? pWeaponBonus : 0;
         local planTotMult = baseTotMult * (antiCavMult > 1.0 ? antiCavMult : 1.0);
+        local isLanceWep = !isSpectralPhase && attackInfo != null && M.isLance(attackInfo.Weapon);
+        if (isLanceWep)
+        {
+            local lDist = ::Math.max(2, p.Distance);
+            planTotMult *= 1.0 + lDist * M.LanceChargeDmgPerTile * 0.01;
+            if (("isConsecratedItem" in S) && S.isConsecratedItem(attackInfo.Weapon) && ("isUndeadTarget" in S) && S.isUndeadTarget(target))
+                planTotMult *= 1.15;
+        }
         local estWeaponDmgMin = ::Math.floor((baseWeaponMin + planAddDmg) * baseRegMult * planTotMult).tointeger();
         local estWeaponDmgMax = ::Math.floor((baseWeaponMax + planAddDmg) * baseRegMult * planTotMult).tointeger();
         if (estWeaponDmgMin < 0) estWeaponDmgMin = 0;
@@ -3141,6 +3149,16 @@ U.buildChargePreview <- function( _actor, _targetTile, _skill = null )
         }
 
         local hitEffects = [];
+        if (isLanceWep)
+        {
+            local lDist2 = ::Math.max(2, p.Distance);
+            local sRng = M.getLanceShieldDamageRange(attackInfo.Weapon);
+            hitEffects.push("夹枪 +" + (lDist2 * M.LanceChargeDmgPerTile) + "%伤/+" + (lDist2 * M.LanceChargeDirectPerTile) + "%穿（格挡砸盾 " + sRng[0] + "–" + sRng[1] + "）");
+            local isNetherL = false;
+            try { isNetherL = attackInfo.Weapon.m.IsPaleNetherLance == true; } catch (eNL2) { isNetherL = false; }
+            if (isNetherL)
+                hitEffects.push("墓森骨寒");
+        }
         if (rules.Stagger) hitEffects.push("踉跄");
         if (rules.Push == 1) hitEffects.push("击退 1 格");
         if (rules.Push == 2) hitEffects.push("击退 2 格（撞停击晕）");

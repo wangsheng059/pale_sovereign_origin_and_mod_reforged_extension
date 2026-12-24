@@ -2444,6 +2444,91 @@ mod.hook("scripts/entity/world/settlements/buildings/armorsmith_oriental_buildin
     };
 });
 
+// Register Named Heavy Lance in vanilla/Reforged NamedWeapons pool (universal across all origins).
+if ("Items" in ::Const && "NamedWeapons" in ::Const.Items && ::Const.Items.NamedWeapons != null)
+{
+    if (::Const.Items.NamedWeapons.find("weapons/named/named_pale_heavy_lance") == null)
+        ::Const.Items.NamedWeapons.push("weapons/named/named_pale_heavy_lance");
+}
+
+MC.shopHasWeaponID <- function( _stash, _weaponID )
+{
+    if (_stash == null)
+        return false;
+    foreach (raw in _stash.getItems())
+    {
+        local item = this.unwrapStashEntry(raw);
+        if (item == null)
+            continue;
+        try
+        {
+            if (item.getID() == _weaponID)
+                return true;
+        }
+        catch (e) {}
+    }
+    return false;
+};
+
+MC.tryAddShopWeapon <- function( _stash, _script, _weaponID, _chancePct )
+{
+    if (_stash == null || !_stash.hasEmptySlot())
+        return false;
+    if (this.shopHasWeaponID(_stash, _weaponID))
+        return false;
+    if (_chancePct < 100 && ::Math.rand(1, 100) > _chancePct)
+        return false;
+    _stash.add(::new(_script));
+    return true;
+};
+
+mod.hook("scripts/entity/world/settlements/buildings/weaponsmith_building", function(q)
+{
+    q.onUpdateShopList = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        if (this.m.Stash == null)
+            return ret;
+        local settlement = null;
+        try { settlement = this.getSettlement(); } catch (e) { settlement = null; }
+        local size = 1;
+        local isMilitary = false;
+        local isSouthern = false;
+        if (settlement != null)
+        {
+            try { size = settlement.getSize(); } catch (e) {}
+            try { isMilitary = settlement.isMilitary(); } catch (e) {}
+            try { isSouthern = settlement.isSouthern(); } catch (e) {}
+        }
+        if (isSouthern)
+        {
+            MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 35);
+            return ret;
+        }
+        if (size >= 2 || isMilitary)
+            MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 45);
+        if (size >= 3 || isMilitary)
+            MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_heavy_lance", "weapon.pale_heavy_lance", 30);
+        return ret;
+    };
+});
+
+mod.hook("scripts/entity/world/settlements/buildings/weaponsmith_oriental_building", function(q)
+{
+    q.onUpdateShopList = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        if (this.m.Stash == null)
+            return ret;
+        MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 35);
+        return ret;
+    };
+});
+
 // ───────────────────────── 11. Economy Tables (§5.1–§5.3, Pale Sovereign Only) ─────────────────────────
 // Workshop mount crafting recipes (oath-gated, 1 mount per 5 days / 120h cooldown).
 MC.WorkshopMountRecipes <- [
@@ -2483,6 +2568,9 @@ MC.ForgeRecipes <- [
     { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1400, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
     { Key = "nether_iron_barding", Kind = "armor", Output = "nether_iron_barding", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
     { Key = "nether_gold_serpent_armor", Kind = "armor", Output = "nether_gold_serpent_armor", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
+    { Key = "pale_nether_lance", Kind = "weapon", Output = "scripts/items/weapons/pale_nether_lance", Name = "冥铁骑枪", Icon = "pale/pale_nether_lance_70.png",
+      Spec = "3 阶亡灵重骑枪，单手可配盾，伤害 38–46、穿甲 30%、破甲 105%、耐久 56、负重 −12、触及 6。冲锋每跑 1 格 +15% 伤 / +5% 穿甲 / +10% 破甲并附加「墓森骨寒」；被盾牌格挡砸盾 55–75；亡灵持有时每日防腐顺带修复。",
+      MinCastle = 3, ReqMount = null, Reserve = 8, Money = 1450, Items = [["pale_jade", 1]] },
     { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] },
     { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] }
 ];
@@ -2704,7 +2792,15 @@ MC.armorSpec <- function( _armorID )
 // 一条配方：做不了的也列出来，写明原因或缺什么。_block 是材料以外的原因
 MC.recipeOption <- function( _screen, _label, _cost, _out, _apply, _block = "", _note = "" )
 {
-    local isArmor = _out in M.Armors, off = _block != "" ? _block : this.missingText(_cost.Reserve, _cost.Money, _cost.Items);
+    local off = _block != "" ? _block : this.missingText(_cost.Reserve, _cost.Money, _cost.Items);
+    if (typeof _cost == "table" && ("Kind" in _cost) && _cost.Kind == "weapon")
+    {
+        local spec = "Spec" in _cost ? _cost.Spec : "";
+        local icon = "Icon" in _cost ? ("ui/items/" + _cost.Icon) : "";
+        S.option(_screen, _label + " · " + this.formatCost(_cost.Reserve, _cost.Money, _cost.Items) + _note, _apply, spec, icon, off);
+        return;
+    }
+    local isArmor = _out in M.Armors;
     S.option(_screen, _label + " · " + this.formatCost(_cost.Reserve, _cost.Money, _cost.Items) + _note, _apply, isArmor ? this.armorSpec(_out) : this.mountSpec(_out),
         "ui/items/" + (isArmor ? M.Armors[_out] : M.Mounts[_out]).Icon, off);
 };
@@ -3579,6 +3675,20 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
             this.refundMountForgeSlot(_town, _slot);
             return "炉火熄灭，配方异常，预扣材料已退回。";
         }
+        if (recipe.Kind == "weapon")
+        {
+            local wItem = ::new(recipe.Output);
+            local stash = ::World.Assets.getStash();
+            if (stash != null && stash.hasEmptySlot())
+                stash.add(wItem);
+            else if ("pendingItem" in S)
+            {
+                local rel = recipe.Output.find("scripts/items/") == 0 ? recipe.Output.slice("scripts/items/".len()) : recipe.Output;
+                S.pendingItem(rel, 1);
+            }
+            S.followerAwardXP("embalmer", 2);
+            return "魂炉寒焰散尽，【" + recipe.Name + "】已淬炼成器！";
+        }
         if (recipe.Kind == "armor")
         {
             local aRec = M.newArmorRecord(recipe.Output, { Source = "forge" });
@@ -3831,7 +3941,11 @@ if ("CastleJobs" in S)
                 local parsed = MC.parseForgeExtra(_extra);
                 local recipe = MC.findForgeRecipe(parsed.First);
                 if (recipe != null)
+                {
+                    if (recipe.Kind == "weapon")
+                        return recipe.Name;
                     return recipe.Kind == "armor" ? M.Armors[recipe.Output].Name : M.Mounts[recipe.Output].Name;
+                }
                 return "坐骑/鞍甲";
             }
             if (key == "mount_desecrate")
@@ -3933,7 +4047,8 @@ if ("CastleJobs" in S)
                         else if (block == "")
                             block = "仓库里没有" + need;
                     }
-                    MC.recipeOption(_screen, "淬炼【" + (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name + "】", r, r.Output,
+                    local outName = r.Kind == "weapon" ? r.Name : (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name;
+                    MC.recipeOption(_screen, "淬炼【" + outName + "】", r, r.Output,
                         @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + 1 具" + need) + "（5 天）");
                 }
             }

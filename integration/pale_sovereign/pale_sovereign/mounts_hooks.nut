@@ -1217,3 +1217,33 @@ mod.hook("scripts/entity/tactical/player", function(q)
         return __original(layers);
     };
 });
+
+// ───────────────────────── 骑枪与重铸矛精通联动 ─────────────────────────
+// 骑枪不触发重铸矛精通的原地 0 AP 免费补刺，保留 -25% 疲劳消耗并改为：骑枪冲锋额外耐久损耗减半（12 -> 6）。
+mod.hook("scripts/skills/perks/perk_mastery_spear", function(q)
+{
+    if ("isSkillValid" in q)
+    {
+        q.isSkillValid = @(__original) function( _skill )
+        {
+            if (_skill != null && M.isLance(_skill.getItem()))
+                return false;
+            return __original(_skill);
+        };
+    }
+
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (typeof ret == "array")
+        {
+            ret.push({
+                id = 25,
+                type = "text",
+                icon = "ui/icons/special.png",
+                text = "骑枪：不触发原地免费补刺，改为骑枪冲锋的额外武器耐久损耗减半（" + M.LanceChargeWear + " → " + M.LanceChargeWearMastery + " 点）"
+            });
+        }
+        return ret;
+    };
+});

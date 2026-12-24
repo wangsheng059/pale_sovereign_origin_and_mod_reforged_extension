@@ -324,6 +324,7 @@ S.CrusaderNamedWeapons <- [
     "weapons/named/named_pale_crusader_greatsword",
     "weapons/named/named_pale_crusader_great_hammer",
     "weapons/named/named_pale_crusader_sword",
+    "weapons/named/named_pale_crusader_lance",
     "weapons/named/named_pale_crusader_warhammer",
     "weapons/named/named_pale_crusader_mace",
     "weapons/named/named_pale_crusader_flail",

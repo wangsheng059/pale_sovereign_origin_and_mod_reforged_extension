@@ -53,6 +53,8 @@ M.getChargeBlock <- function( _actor )
         return "被击晕";
     if (this.getChargeAttack(_actor) == null)
         return "需要主手近战武器";
+    if (this.isLanceBroken(this.getMainhandMelee(_actor)))
+        return "骑枪已折断，需切换备用武器";
     local mountFat = this.getChargeMountFatigue(_actor, false);
     if (this.getMountFatigueAvailable(_actor) < mountFat)
         return this.mountTiredText(_actor, mountFat);
@@ -456,6 +458,7 @@ M.startCharge <- function( _skill, _rider, _plan )
         Pincer = false, PincerTier = 0, Reacted = {}, Braced = false, Repelled = false,
         WeaponRolled = false, WeaponHit = false, WasStaggered = false, DeathCharge = false, DeathRide = false,
         Blocked = false, Control = null, Killed = false, Ram = null, Trample = 0,
+        LanceWearApplied = false,
         PaidAP = _rider.getActionPoints(),
         StartMountFat = state.MountFat,
         PaidRiderFat = paidRiderFat,
@@ -694,6 +697,15 @@ M.applyChargeEffects <- function( _charge )
     local rider = _charge.Rider, target = _charge.Target, state = _charge.State, rules = state.Family.Charge, tier = state.Mount.Tier;
     local landing = rider.getTile(), push = null;
     local alive = function() { return !::MSU.isNull(target) && target.isAlive() && !target.isDying() && target.isPlacedOnMap(); };
+    local mainWep = this.getMainhandMelee(rider);
+    if (this.isLance(mainWep))
+    {
+        this.applyLanceChargeWear(rider, mainWep);
+        local isNether = false;
+        try { isNether = mainWep.m.IsPaleNetherLance == true; } catch (eNL) { isNether = false; }
+        if (isNether && alive())
+            target.getSkills().add(::new("scripts/skills/effects/rf_grave_chill_effect"));
+    }
 
     if (alive())
     {
@@ -910,8 +922,20 @@ M.getChargeWeaponHitchance <- function( _actor, _targetEntity, _plan = null )
     if (attack == null)
         return 0;
 
-    local propsUse = _actor.getSkills().buildPropertiesForUse(attack, _targetEntity);
-    local propsDef = _targetEntity.getSkills().buildPropertiesForDefense(_actor, attack);
+    local prevPreview = this.IsPreviewingCharge;
+    this.IsPreviewingCharge = true;
+    local propsUse = null, propsDef = null;
+    try
+    {
+        propsUse = _actor.getSkills().buildPropertiesForUse(attack, _targetEntity);
+        propsDef = _targetEntity.getSkills().buildPropertiesForDefense(_actor, attack);
+    }
+    catch (eP)
+    {
+        this.IsPreviewingCharge = prevPreview;
+        return 0;
+    }
+    this.IsPreviewingCharge = prevPreview;
 
     // 1. Capture any Reforged Reach MeleeSkill bonus applied at origin so we can recompute exact Reach at Landing.
     local rfReach = _actor.getSkills().getSkillByID("special.rf_reach");

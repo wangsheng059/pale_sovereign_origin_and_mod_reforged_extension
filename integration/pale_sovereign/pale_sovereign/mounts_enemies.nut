@@ -1625,6 +1625,198 @@ E.isActorChampion <- function( _actor )
     return false;
 };
 
+// ───────────────────────── Enemy Mounted Lance Distribution ─────────────────────────
+// Only eligible mounted units on horse/camel roll a chance to carry a Lance (never foot, never everyone).
+// Preserves Champion named/legendary rolls, equips faction shield when replacing a 2H weapon, and always
+// supplies a 1H backup melee weapon in Bag so AI can switch on break, dismount, or bogged melee.
+E.LanceConfigs <- {
+    knight = {
+        Chance = 35, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_heavy_lance"],
+        ChampNamed = "scripts/items/weapons/named/named_pale_heavy_lance",
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/noble_sword", "scripts/items/weapons/warhammer", "scripts/items/weapons/fighting_axe"]
+    },
+    rf_knight_anointed = {
+        Chance = 35, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_heavy_lance"],
+        ChampNamed = "scripts/items/weapons/named/named_pale_heavy_lance",
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/noble_sword", "scripts/items/weapons/warhammer", "scripts/items/weapons/winged_mace"]
+    },
+    rf_marshal = {
+        Chance = 25, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        ChampLances = ["scripts/items/weapons/pale_heavy_lance"],
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/noble_sword", "scripts/items/weapons/winged_mace"]
+    },
+    hedge_knight = {
+        Chance = 20, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance", "scripts/items/weapons/pale_heavy_lance"],
+        Shield = "scripts/items/shields/kite_shield",
+        Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/winged_mace", "scripts/items/weapons/noble_sword"]
+    },
+    rf_squire = {
+        Chance = 20, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/arming_sword"]
+    },
+    pale_crusader_paladin = {
+        Chance = 30, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_crusader_lance"],
+        Shield = "scripts/items/shields/pale_crusader_kite_shield",
+        Backups = ["scripts/items/weapons/pale_crusader_sword", "scripts/items/weapons/pale_crusader_mace"]
+    },
+    pale_crusader_paladin_exemplar = {
+        Chance = 35, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_crusader_lance"],
+        ChampNamed = "scripts/items/weapons/named/named_pale_crusader_lance",
+        Shield = "scripts/items/shields/pale_crusader_kite_shield",
+        Backups = ["scripts/items/weapons/pale_crusader_sword", "scripts/items/weapons/pale_crusader_warhammer"]
+    },
+    pale_crusader_oathbringer = {
+        Chance = 20, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        UpgradeChance = 10, UpgradeLance = "scripts/items/weapons/pale_crusader_lance",
+        Shield = "scripts/items/shields/pale_crusader_kite_shield",
+        Backups = ["scripts/items/weapons/pale_crusader_sword", "scripts/items/weapons/pale_crusader_flail"]
+    },
+    zombie_knight = {
+        Chance = 20, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/winged_mace"]
+    },
+    rf_zombie_hero = {
+        Chance = 25, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance", "scripts/items/weapons/pale_heavy_lance"],
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/noble_sword"]
+    },
+    rf_skeleton_legatus = {
+        Chance = 25, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_nether_lance"],
+        Shield = "scripts/items/shields/ancient/tower_shield",
+        Backups = ["scripts/items/weapons/ancient/khopesh", "scripts/items/weapons/ancient/ancient_sword"]
+    },
+    rf_skeleton_centurion = {
+        Chance = 20, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        ChampLances = ["scripts/items/weapons/pale_nether_lance"],
+        Shield = "scripts/items/shields/ancient/coffin_shield",
+        Backups = ["scripts/items/weapons/ancient/khopesh", "scripts/items/weapons/ancient/ancient_sword"]
+    },
+    rf_bandit_baron = {
+        Chance = 20, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/kite_shield",
+        Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/arming_sword", "scripts/items/weapons/morning_star"]
+    },
+    rr_bandit_captain = {
+        Chance = 15, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/arming_sword", "scripts/items/weapons/morning_star"]
+    },
+    officer = {
+        Chance = 25, Families = ["camel"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/oriental/metal_round_shield",
+        Backups = ["scripts/items/weapons/oriental/saif", "scripts/items/weapons/oriental/heavy_southern_mace"]
+    },
+    nomad_leader = {
+        Chance = 15, Families = ["horse", "camel"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/oriental/southern_light_shield",
+        Backups = ["scripts/items/weapons/oriental/saif", "scripts/items/weapons/oriental/light_southern_mace"]
+    },
+    bounty_hunter = {
+        Chance = 15, Families = ["horse"],
+        Lances = ["scripts/items/weapons/pale_war_lance"],
+        Shield = "scripts/items/shields/heater_shield",
+        Backups = ["scripts/items/weapons/arming_sword", "scripts/items/weapons/winged_mace"]
+    }
+};
+
+E.maybeEquipEnemyLance <- function( _actor, _unitKey, _mountID, _isChamp, _forceRoll = null )
+{
+    if (_actor == null || !(_unitKey in this.LanceConfigs) || !(_mountID in M.Mounts))
+        return false;
+    local cfg = this.LanceConfigs[_unitKey];
+    local famID = M.Mounts[_mountID].Family;
+    if (cfg.Families.find(famID) == null)
+        return false;
+
+    local items = _actor.getItems();
+    if (items == null)
+        return false;
+    local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+    if (main != null && main != -1)
+    {
+        // Never overwrite an already-equipped Lance, Named, or Legendary weapon!
+        if (M.isLance(main))
+            return false;
+        if (main.isItemType(::Const.Items.ItemType.Named) || main.isItemType(::Const.Items.ItemType.Legendary))
+            return false;
+    }
+
+    local roll = _forceRoll != null ? _forceRoll : ::Math.rand(1, 100);
+    if (roll > cfg.Chance)
+        return false;
+
+    // Pick lance script
+    local lanceScript = null;
+    if (_isChamp && ("ChampNamed" in cfg) && cfg.ChampNamed != null && ::Math.rand(1, 100) <= 25)
+        lanceScript = cfg.ChampNamed;
+    else if (_isChamp && ("ChampLances" in cfg) && cfg.ChampLances.len() > 0)
+        lanceScript = cfg.ChampLances[::Math.rand(0, cfg.ChampLances.len() - 1)];
+    else if (("UpgradeChance" in cfg) && ("UpgradeLance" in cfg) && ::Math.rand(1, 100) <= cfg.UpgradeChance)
+        lanceScript = cfg.UpgradeLance;
+    else
+        lanceScript = cfg.Lances[::Math.rand(0, cfg.Lances.len() - 1)];
+
+    local lance = null;
+    try { lance = ::new(lanceScript); } catch (eL) { lance = null; }
+    if (lance == null)
+        return false;
+
+    // Preserve original 1H melee weapon as backup in Bag; if original was 2H or absent, equip faction shield + 1H backup.
+    local backup = null;
+    if (main != null && main != -1)
+    {
+        local wasOneHandedMelee = main.isItemType(::Const.Items.ItemType.MeleeWeapon) && !main.isItemType(::Const.Items.ItemType.TwoHanded);
+        items.unequip(main);
+        if (wasOneHandedMelee)
+            backup = main;
+    }
+
+    local off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+    if ((off == null || off == -1) && ("Shield" in cfg) && cfg.Shield != null && cfg.Shield != "")
+    {
+        try
+        {
+            local sh = ::new(cfg.Shield);
+            if (sh != null)
+                items.equip(sh);
+        }
+        catch (eSh) {}
+    }
+
+    items.equip(lance);
+
+    if (backup == null && ("Backups" in cfg) && cfg.Backups.len() > 0)
+    {
+        local bScript = cfg.Backups[::Math.rand(0, cfg.Backups.len() - 1)];
+        try { backup = ::new(bScript); } catch (eB) { backup = null; }
+    }
+    if (backup != null && items.hasEmptySlot(::Const.ItemSlot.Bag))
+        items.addToBag(backup);
+
+    return true;
+};
+
 // Stage 2: Runs ONLY after final equipment, attachments, makeMiniboss, and post-spawn gear swaps complete.
 // If weight > 30 (for weight-limited families) or checkRide fails: falls back to foot cleanly with
 // NO attach, NO horsemanship perks, NO XP boost, and NO post-battle mount/armor drop.
@@ -1712,6 +1904,10 @@ E.activateActor <- function( _actor )
     local armorID = this.getArmorFor(cand.Unit, cand.Mount);
     if (armorID != "" && (armorID in M.Armors) && M.checkArmor(cand.Mount, armorID) == null)
         M.putArmor(rec, M.newArmorRecord(armorID, { Source = "enemy" }));
+
+    // 2b. Optional Lance loadout roll for eligible mounted horse/camel enemies (BEFORE attach so MountFatMax reflects final gear).
+    if (!unitDef.Fixed)
+        this.maybeEquipEnemyLance(actor, cand.Unit, cand.Mount, isChamp);
 
     // 3. Attach mount state (refreshDurabilityMax scales durability for Hooves; enemy starts at full durability)
     local state = M.attach(actor, rec, { Unit = cand.Unit, IsEnemyMount = true });

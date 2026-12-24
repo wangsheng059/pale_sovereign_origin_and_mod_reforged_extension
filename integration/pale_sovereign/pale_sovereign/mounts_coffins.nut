@@ -2296,6 +2296,39 @@ C.repairAllUndead <- function( _free = false, _today = null )
         }
     }
 
+    // Piggyback bone-repair weapons (e.g. Nether-Iron Lance) carried by undead / soulbound brothers on daily preservation.
+    try
+    {
+        foreach (bro in ::World.getPlayerRoster().getAll())
+        {
+            if (bro == null || ::MSU.isNull(bro) || !bro.isAlive())
+                continue;
+            local isU = ("isUndeadBrother" in S && S.isUndeadBrother(bro)) || M.getRiderKind(bro) == "undead";
+            if (!isU)
+                continue;
+            local items = bro.getItems();
+            if (items == null)
+                continue;
+            foreach (it in items.getAllItems())
+            {
+                if (it == null || it == -1)
+                    continue;
+                local boneWep = false;
+                try { boneWep = it.m.IsPaleBoneRepairWeapon == true; } catch (eBW) { boneWep = false; }
+                if (!boneWep)
+                    continue;
+                local cMax = it.getConditionMax();
+                local cCur = it.getCondition();
+                if (cMax > 0 && cCur < cMax)
+                {
+                    local wGain = ::Math.max(1, M.floor(cMax * ratio).tointeger());
+                    it.setCondition(::Math.minf(cMax, cCur + wGain));
+                }
+            }
+        }
+    }
+    catch (eBWAll) {}
+
     // Also expire 3-day carrion records cleanly during Pale Sovereign daily rollover.
     try { M.expireCarrion(); } catch (e) { ::logError("[亡灵主宰·骑兵] 每日待收殓过期清理失败：" + e); }
     return summary;

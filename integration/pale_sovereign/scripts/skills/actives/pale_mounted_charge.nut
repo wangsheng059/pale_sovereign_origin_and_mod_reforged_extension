@@ -152,6 +152,15 @@ this.pale_mounted_charge <- ::inherit("scripts/skills/skill", {
         if (M.hasWheelBonus(state))
             line("ui/icons/special.png", "回马：本次冲锋距离按 +1 格计");
         line("ui/icons/melee_skill.png", "落点后免费衔接一次主手攻击");
+        local mainWep = M.getMainhandMelee(actor);
+        if (M.isLance(mainWep))
+        {
+            local sRange = M.getLanceShieldDamageRange(mainWep);
+            line("ui/icons/special.png", "骑枪夹枪冲刺：每跑 1 格武器段伤害 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDmgPerTile + "%")
+                + "、穿甲 " + ::MSU.Text.colorPositive("+" + M.LanceChargeDirectPerTile + "%")
+                + "、破甲 " + ::MSU.Text.colorPositive("+" + M.LanceChargeArmorPerTile + "%")
+                + "；被盾牌格挡造成 " + ::MSU.Text.colorDamage(sRange[0] + "–" + sRange[1]) + " 点盾伤");
+        }
         local effects = [];
         if (rules.Stagger) effects.push("踉跄");
         if (rules.Push == 1) effects.push("击退 1 格");

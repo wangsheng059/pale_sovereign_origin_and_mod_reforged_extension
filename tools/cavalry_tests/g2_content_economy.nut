@@ -347,9 +347,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.approx(M.Mounts.necroserpent.FireLossMult, 1.5, 0.001, "necroserpent FireLossMult == 1.5");
         c.approx(M.Mounts.gilded_necroserpent.RangedLossMult, 0.75, 0.001, "gilded_necroserpent RangedLossMult == 0.75");
         c.approx(M.Mounts.gilded_necroserpent.FireLossMult, 1.5, 0.001, "gilded_necroserpent FireLossMult == 1.5");
-        c.eq(M.Families.serpent.MountFatMax, 68, "serpent family MountFatMax == 68");
-        c.eq(M.Families.serpent.MountFatRec, 10, "serpent family MountFatRec == 10");
-        c.eq(M.Families.boar.MountFatMax, 73, "boar family MountFatMax == 73 (an orc warlord must be able to walk and still charge)");
+        c.eq(M.Families.serpent.MountFatMax, 83, "serpent family MountFatMax == 83");
+        c.eq(M.Families.serpent.MountFatRec, 11, "serpent family MountFatRec == 11");
+        c.eq(M.Families.boar.MountFatMax, 93, "boar family MountFatMax == 93 (an orc warlord must be able to walk and still charge)");
         c.eq(M.Families.serpent.ImpactCap, null, "serpent family ImpactCap == null");
         c.approx(M.Families.serpent.Charge.ArmorDamageMult, 1.15, 0.001, "serpent family Charge.ArmorDamageMult == 1.15");
         c.eq(MC.isArmorBoneRepair("bone_barding", "bone_warhorse"), true, "bone_barding always bone-repairs");

@@ -1093,8 +1093,8 @@ AI.resolvePick <- function( _agent, _behavior, _saved )
         }
     if (own < top)
     {
-        // 明显不如普通动作时退出抽签，免得低分动作被抽中。冲锋除外：它的好处不全在当下这一击；出招也除外：原版的攻击已经由它代替
-        if (isRiding && own < top * 0.9 && _behavior.m.Mode != "charge" && _behavior.m.Mode != "move_charge" && _behavior.m.Mode != "strike")
+        // 明显不如普通动作时退出抽签，免得低分动作被抽中。冲锋、切骑枪与出招除外
+        if (isRiding && own < top * 0.9 && _behavior.m.Mode != "charge" && _behavior.m.Mode != "move_charge" && _behavior.m.Mode != "strike" && _behavior.m.Mode != "switch_lance")
         {
             _behavior.m.Score = 0;
             return true;
@@ -1156,7 +1156,7 @@ AI.isPointlessApproach <- function( _actor, _behavior )
 
 AI.mayOverrideFormation <- function( _actor, _saved )
 {
-    if (_saved.Priority == "mentor_emergency" || _saved.Priority == "mentor_intercept")
+    if (_saved.Priority == "mentor_emergency" || _saved.Priority == "mentor_intercept" || _saved.Priority == "lance_switch")
         return true;
     if (!M.isMounted(_actor))
         return false;

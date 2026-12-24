@@ -221,7 +221,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1SwordPen = a1Sword != null && a1Sword.getStaminaModifier() < 0 ? -a1Sword.getStaminaModifier() : 0;
             c.eq(a1LoadW, 10 + a1SwordPen, "getLoadWeight includes armor (10) + mainhand sword (" + a1SwordPen + ")");
             c.eq(st1.MountFatMax, M.calcMountFatigueMax("dire_mount_wolf", "", a1LoadW, false), "T1 wolf MountFatMax uses total load weight (" + a1LoadW + ")");
-            c.eq(st1.MountFatRec, 11, "T1 wolf MountFatRec=11");
+            c.eq(st1.MountFatRec, 12, "T1 wolf MountFatRec=12");
             c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
 
             // Mount fatigue movement isolation: exhausted rider (0 rider fat avail) can still step using mount fat!
@@ -339,10 +339,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1bExpectedMax = M.calcMountFatigueMax("hellfire_destrier", "bone_barding", a1bLoadW, false);
             c.eq(st3.MountFatMax, a1bExpectedMax, "T3 undead hellfire_destrier MountFatMax=" + a1bExpectedMax + " (loadW=" + a1bLoadW + ")");
             c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
-            // Steep tier curve check: T1 nag + heavy armor (weight 55, heavy barding -16) clamps to 25 vs T3 knight_warhorse = 56!
-            c.eq(M.calcMountFatigueMax("nag", "knight_barding", 80, false), 25, "T1 nag + heavy armor clamps at floor 25 (unsuited for heavy cav)");
-            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 59, "T3 knight_warhorse + heavy armor => 59 (heavy cav powerhouse)");
-            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 89, "T4 undead nightmare + heavy armor => 89");
+            // Steep tier curve check under unified 50% weight coeff & balanced MountFatMax (horse=78):
+            c.eq(M.calcMountFatigueMax("nag", "knight_barding", 90, false), 25, "T1 nag + heavy armor (w90) clamps at floor 25 (unsuited for heavy cav)");
+            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 66, "T3 knight_warhorse + heavy armor (w55) => 66");
+            c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 95, false), 46, "T3 knight_warhorse + heavy armor (w95) => 46");
+            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 55, false), 90, "T4 undead nightmare + heavy armor (w55) => 90");
+            c.eq(M.calcMountFatigueMax("nightmare", "nether_iron_barding", 95, false), 70, "T4 undead nightmare + heavy armor (w95) => 70");
             c.eq(a1b.getInitiative(), footInit3 + 25, "T3 hellfire_destrier (+30 horse -5 factory bone_barding) adds exact +25 Initiative");
             local preDz = ::new("scripts/skills/effects/dazed_effect");
             a1b.getSkills().add(preDz);
@@ -768,7 +770,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bareRec = M.newRecord("warhorse");
             M.attach(r, bareRec);
             c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
-            c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.35)");
+            c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.50)");
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 4, "live bare horse (light) without Hooves uses 25% of total loadW");
             T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) Hooves full run uses 50% of total loadW");

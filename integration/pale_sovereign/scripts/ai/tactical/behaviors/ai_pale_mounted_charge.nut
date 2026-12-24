@@ -10,6 +10,7 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         TargetTile = null,
         StepTile = null,
         LandingTile = null,
+        SwapItem = null,
         Priority = "normal",
         Phase = "idle",
         IsMoving = false,
@@ -42,6 +43,7 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.TargetTile = null;
         this.m.StepTile = null;
         this.m.LandingTile = null;
+        this.m.SwapItem = null;
         this.m.Priority = "normal";
         this.m.Phase = "idle";
         this.m.IsMoving = false;
@@ -123,8 +125,9 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         this.m.TargetTile = plan.TargetTile;
         this.m.StepTile = plan.StepTile;
         this.m.LandingTile = plan.LandingTile;
+        this.m.SwapItem = ("SwapItem" in plan) ? plan.SwapItem : null;
         this.m.Priority = plan.Priority;
-        this.m.Phase = (plan.Mode == "move_charge" || plan.Mode == "move_only") ? "move" : "use";
+        this.m.Phase = (plan.Mode == "move_charge" || plan.Mode == "move_only") ? "move" : (plan.Mode == "switch_lance" ? "swap" : "use");
 
         local mult = 1.0;
         try
@@ -426,6 +429,53 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         }
 
         local nav = ::Tactical.getNavigator();
+
+        // Phase 0: Lance <-> Backup weapon swap (zero-freeze, max once per round per actor).
+        if (this.m.Phase == "swap" && this.m.Mode == "switch_lance")
+        {
+            if (nav.IsTravelling)
+            {
+                ++this.m.WaitTicks;
+                if (this.m.WaitTicks > 180)
+                    return this.abortAndFinish();
+                return false;
+            }
+            local swap = this.m.SwapItem;
+            local items = _entity.getItems();
+            if (swap == null || ::MSU.isNull(swap) || items == null)
+                return this.abortAndFinish();
+            local bag = items.getAllItemsAtSlot(::Const.ItemSlot.Bag);
+            if (bag == null || bag.find(swap) == null)
+                return this.abortAndFinish();
+            local swAP = AI.getItemSwitchAP(_entity);
+            if (_entity.getActionPoints() < swAP)
+                return this.abortAndFinish();
+
+            local curMain = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+            if (!items.payForAction([curMain, swap]))
+                return this.abortAndFinish();
+            if (curMain != null && curMain != -1)
+                items.unequip(curMain);
+            items.removeFromBag(swap);
+            items.equip(swap);
+            if (curMain != null && curMain != -1 && items.hasEmptySlot(::Const.ItemSlot.Bag))
+                items.addToBag(curMain);
+
+            AI.LanceSwitchRound[_entity.getID()] <- ::Time.getRound();
+            M.refreshMountFatigue(_entity);
+            _entity.getSkills().update();
+            _entity.setDirty(true);
+            ++this.m.TurnActions;
+            local agent = this.getAgent();
+            if (agent != null && !::MSU.isNull(agent))
+            {
+                if (!_entity.isHiddenToPlayer())
+                    agent.declareAction();
+                agent.declareEvaluationDelay(220);
+            }
+            this.resetPlan();
+            return true;
+        }
 
         // Phase 1: Movement (for move_only or step-then-charge).
         if (this.m.Phase == "move")

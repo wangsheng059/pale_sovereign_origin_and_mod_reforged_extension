@@ -57,10 +57,10 @@ local M = {
     MountFatTierGrowth = [0, 0, 14, 27, 41],                          // 坐骑疲劳上限阶位成长（1–4 阶，拉大高低阶重骑续航差）
     MountFatRecTierGrowth = [0, 0, 1, 2, 3],                          // 坐骑疲劳每回合恢复阶位成长（1–4 阶）
     MountFatUndeadMaxBonus = 10,                                      // 亡灵坐骑（含缚灵）疲劳上限加成
-    MountFatUndeadRecBonus = 2,                                       // 亡灵坐骑（含缚灵）每回合恢复加成
+    MountFatUndeadRecBonus = 1,                                       // 亡灵坐骑（含缚灵）每回合恢复加成
     MountFatStepRelief = 1,                                           // 骑乘走路每格比步行少花的疲劳（每格至少 1）
-    MountFatWeightCoeffLiving = 0.35,                                 // 活坐骑受骑手甲重折算系数
-    MountFatWeightCoeffUndead = 0.25,                                 // 亡灵坐骑受骑手甲重折算系数
+    MountFatWeightCoeffLiving = 0.50,                                 // 活坐骑受骑手总负重折算系数
+    MountFatWeightCoeffUndead = 0.50,                                 // 亡灵坐骑受骑手总负重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
     MountFatSpectralCharge = 25,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
     ChargeAPMax = 7,                                                  // 冲锋行动点上限；下限是各家族的 Charge.AP
@@ -70,6 +70,18 @@ local M = {
     MountFatBite = 10,                                                // 座狼撕咬消耗的坐骑疲劳
     MountFatSerpentBite = 12,                                         // 巨蛇毒牙突咬消耗的坐骑疲劳
     MountFatWeb = 15,                                                 // 蛛魔吐网消耗的坐骑疲劳
+    LanceChargeDmgPerTile = 15,                                       // 骑枪冲锋每跑 1 格武器段伤害加成（%）
+    LanceChargeDirectPerTile = 5,                                     // 骑枪冲锋每跑 1 格额外穿甲（百分点）
+    LanceChargeArmorPerTile = 10,                                     // 骑枪冲锋每跑 1 格破甲倍率加成（%）
+    LanceChargeWear = 12,                                             // 骑枪冲锋命中或撞盾时的额外武器耐久损耗
+    LanceChargeWearMastery = 6,                                       // 矛精通下骑枪冲锋额外耐久损耗减半
+    LanceCloseHitPenalty = -10,                                       // 骑枪非冲锋贴身 1 格平刺命中修正
+    LanceCloseDmgMult = 0.85,                                         // 骑枪非冲锋贴身 1 格平刺伤害倍率
+    LanceFootAPAdd = 1,                                               // 骑枪步战 1 技能额外行动点
+    LanceFootHitPenalty = -15,                                        // 骑枪步战 1 技能命中修正
+    LanceFootDmgMult = 0.65,                                          // 骑枪步战 1 技能伤害倍率
+    LancePokeFootDmgMult = 0.85,                                      // 骑枪步战 2 技能短握刺击伤害倍率
+    IsPreviewingCharge = false,                                       // 冲锋命中预览期间关闭贴身平刺惩罚
     TrampleDamage = [null, [15, 22], [18, 28], [22, 34], [28, 40]],   // 践踏
     WolfBleed = [0, 8, 10, 13, 16],                                   // 狼冲锋流血
     Listeners = {},
@@ -109,7 +121,7 @@ M.registerFamily <- function( _id, _definition )
         LimitWeight = false,      // true：甲重超过 30 就不能骑
         Jolt = -20, RangedTaxFree = false,   // 移动后远程命中修正（未移动时统一按 StillJolt）
         HuntFatigue = 0, WheelRange = 2, ImpactCap = null,
-        MountFatMax = 63, MountFatRec = 10,
+        MountFatMax = 78, MountFatRec = 11,
         MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
         StartlesHorses = false, IsHorse = false,
         Remains = 1,              // 毁损且无其他回收途径时折算的防腐尸骸
@@ -184,42 +196,42 @@ M.ArmorClasses <- {
 
 M.registerFamily("horse", {
     Name = "马", Reach = 2, Share = 35, Initiative = 30, IsHorse = true, Remains = 2,
-    MountFatMax = 63, MountFatRec = 10,
+    MountFatMax = 78, MountFatRec = 11,
     Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
     Name = "狼", Reach = 1, Share = 25, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 53, MountFatRec = 11,
+    MountFatMax = 59, MountFatRec = 12,
     Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
     Name = "鬣狗", Reach = 1, Share = 25, Initiative = 30, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 53, MountFatRec = 11,
+    MountFatMax = 59, MountFatRec = 12,
     Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
     Name = "战猪", Reach = 1, Share = 45, Initiative = 20, Light = "never", Remains = 2,
-    MountFatMax = 73, MountFatRec = 9,
+    MountFatMax = 93, MountFatRec = 10,
     Charge = { AP = 5, Fatigue = 33, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
     Name = "骆驼", Reach = 2, Share = 35, Initiative = 20, ImpactCap = null, StartlesHorses = true, Remains = 2,
-    MountFatMax = 73, MountFatRec = 11,
+    MountFatMax = 88, MountFatRec = 12,
     Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
     Name = "蛛魔", Reach = 0, Share = 20, Initiative = 30, Light = "always", LimitWeight = true,
-    MountFatMax = 50, MountFatRec = 10,
+    MountFatMax = 56, MountFatRec = 11,
     Jolt = -15, RangedTaxFree = true, WheelRange = 1
 });
 M.registerFamily("hellhound", {
     Name = "地狱犬", Reach = 1, Share = 20, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 58, MountFatRec = 11,
+    MountFatMax = 64, MountFatRec = 12,
     Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 M.registerFamily("serpent", {
     Name = "巨蛇", Reach = 2, Share = 40, Initiative = 25, Light = "armor", LimitWeight = false, ImpactCap = null, Remains = 2,
-    MountFatMax = 68, MountFatRec = 10,
+    MountFatMax = 83, MountFatRec = 11,
     Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 10, 18], Max = 3, Turn = "any", TurnDowngrades = false, Swamp = true, ArmorDamageMult = 1.15 }
 });
 
@@ -928,8 +940,8 @@ M.newState <- function( _record, _options = null )
         StepTile = null,
         OwnTeleport = false,    // 正在执行冲锋或回马的位移
         MountFat = 0,           // 坐骑当前已累积疲劳（纯战内独立池，不入档）
-        MountFatMax = 63,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/甲重动态计算）
-        MountFatRec = 10,       // 坐骑每回合自然恢复
+        MountFatMax = 78,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/总负重动态计算）
+        MountFatRec = 11,       // 坐骑每回合自然恢复
         HasCombat = false,      // 缓存「骑战」特技标记（冲锋冷却 −1 回合）
         Turn = this.newTurnState()
     };
@@ -1201,19 +1213,88 @@ M.getMainhandMelee <- function( _actor )
 
 M.isSpear <- @(_weapon) _weapon != null && _weapon.isWeaponType(::Const.Items.WeaponType.Spear);
 M.isPolearm <- @(_weapon) _weapon != null && _weapon.isWeaponType(::Const.Items.WeaponType.Polearm);
+// 骑枪：单手持盾矛类，吃骑兵对冲与矛精通，但排除步兵拒马、迎刺与斩马
+M.isLance <- function( _weapon )
+{
+    if (_weapon == null || _weapon == -1 || ::MSU.isNull(_weapon))
+        return false;
+    local raw = _weapon instanceof ::WeakTableRef ? _weapon.get() : _weapon;
+    if (raw == null)
+        return false;
+    try { return raw.m.IsPaleLance == true; }
+    catch (e) { return false; }
+};
+M.isLanceBroken <- function( _weapon )
+{
+    if (!this.isLance(_weapon))
+        return false;
+    local raw = _weapon instanceof ::WeakTableRef ? _weapon.get() : _weapon;
+    try { return raw.getCondition() <= 0; }
+    catch (e) { return false; }
+};
+M.getLanceShieldDamageRange <- function( _weapon )
+{
+    local raw = (_weapon != null && _weapon instanceof ::WeakTableRef) ? _weapon.get() : _weapon;
+    local sMin = 50, sMax = 70;
+    if (raw != null)
+    {
+        try { sMin = raw.m.PaleLanceShieldDmgMin; } catch (e) {}
+        try { sMax = raw.m.PaleLanceShieldDmgMax; } catch (e2) {}
+    }
+    return [sMin, sMax];
+};
+M.getLanceChargeWear <- function( _actor )
+{
+    local spec = false;
+    if (_actor != null && !::MSU.isNull(_actor))
+    {
+        try { spec = _actor.getCurrentProperties().IsSpecializedInSpears == true; }
+        catch (e) { spec = false; }
+    }
+    return spec ? this.LanceChargeWearMastery : this.LanceChargeWear;
+};
+M.applyLanceChargeWear <- function( _actor, _weapon )
+{
+    if (!this.isLance(_weapon))
+        return 0;
+    local charge = this.Battle != null ? this.Battle.Charge : null;
+    if (charge != null && ("LanceWearApplied" in charge) && charge.LanceWearApplied)
+        return 0;
+    local raw = _weapon instanceof ::WeakTableRef ? _weapon.get() : _weapon;
+    if (raw == null || raw.getCondition() <= 0)
+        return 0;
+    local wear = this.getLanceChargeWear(_actor);
+    local before = raw.getCondition();
+    local after = ::Math.max(0.0, before - wear);
+    raw.setCondition(after);
+    if (charge != null)
+        charge.LanceWearApplied <- true;
+    local lost = ::Math.round(before - after).tointeger();
+    if (after <= 0 && _actor != null && !::MSU.isNull(_actor))
+    {
+        this.log(_actor, "的" + raw.getName() + "在猛烈冲撞中折断了！（战后可修复，请切换备用武器）");
+        try
+        {
+            if (_actor.isPlacedOnMap() && (!_actor.isHiddenToPlayer() || _actor.getTile().IsVisibleForPlayer))
+                ::Sound.play("sounds/combat/break_shield_01.wav", ::Const.Sound.Volume.Skill, _actor.getPos());
+        }
+        catch (eS) {}
+    }
+    return lost;
+};
 // 射程 2 的双手近战武器：长斧、长棒、长链枷等，不看武器类别标签
 M.isLong <- @(_weapon) _weapon != null && _weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) && _weapon.isItemType(::Const.Items.ItemType.TwoHanded) && _weapon.getRangeMax() == 2;
 // 双手砍刀（含射程 1 双手弯刀、地穴砍刀、锈蚀战刀、重铸巨型镰弯刀/战刀/双手弯刃剑等）
 M.isTwoHandedCleaver <- @(_weapon) _weapon != null && _weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) && _weapon.isItemType(::Const.Items.ItemType.TwoHanded) && _weapon.isWeaponType(::Const.Items.WeaponType.Cleaver);
 
-// 拒马：步行且主手持矛或长柄
+// 拒马：步行且主手持矛或长柄（排除骑枪）
 M.isBracing <- function( _actor )
 {
     _actor = unwrap(_actor);
     if (_actor == null || this.isCavalry(_actor))
         return false;
     local weapon = this.getMainhandMelee(_actor);
-    return this.isSpear(weapon) || this.isPolearm(weapon);
+    return (this.isSpear(weapon) || this.isPolearm(weapon)) && !this.isLance(weapon);
 };
 
 // 实际出手武器与招式。副手武器、借用技能按 skill.getItem() 认；没有挂物品的武器技能算主手。
@@ -1813,7 +1894,7 @@ foreach (id in ["weapon.greataxe", "weapon.named_greataxe", "weapon.bardiche", "
 // 沿用武器自带的近战挥砍招式：取行动点最少的，相同时取射程更远的
 M.getSlayTemplate <- function( _weapon )
 {
-    if (_weapon == null || !_weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) || _weapon.getID().find("weapon.pale_staff") == 0)
+    if (_weapon == null || !_weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) || _weapon.getID().find("weapon.pale_staff") == 0 || this.isLance(_weapon))
         return null;
     if (!this.isSpear(_weapon) && !this.isPolearm(_weapon) && !this.isLong(_weapon) && !this.isTwoHandedCleaver(_weapon) && !(_weapon.getID() in this.SlayAxes))
         return null;
