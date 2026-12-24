@@ -1805,6 +1805,7 @@ E.maybeEquipEnemyLance <- function( _actor, _unitKey, _mountID, _isChamp, _force
     }
 
     items.equip(lance);
+    lance.setCondition(lance.getConditionMax());
 
     if (backup == null && ("Backups" in cfg) && cfg.Backups.len() > 0)
     {

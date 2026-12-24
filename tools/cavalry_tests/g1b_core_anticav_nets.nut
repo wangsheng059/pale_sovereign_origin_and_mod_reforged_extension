@@ -1143,6 +1143,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local foeShield = foe.getOffhandItem();
             foeShield.m.ConditionMax = 100.0;
             foeShield.setCondition(100.0);
+            lanceWep.setCondition(lanceWep.getConditionMax());
             local lanceBefore = lanceWep.getCondition();
             thrust.onShieldHit({ Skill = thrust, User = rider, TargetEntity = foe, Shield = foeShield });
             local shieldDmgDealt = 100.0 - foeShield.getCondition();
@@ -1158,6 +1159,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local warWep = M.getMainhandMelee(rider);
             foeShield.setCondition(100.0);
             M.Battle.Charge = { Rider = rider, Target = foe, State = M.getState(rider), Phase = "weapon", Plan = { Distance = 3 }, Pincer = false, PincerTier = 0, LanceWearApplied = false };
+            warWep.setCondition(warWep.getConditionMax());
             local warBefore = warWep.getCondition();
             warThrust.onShieldHit({ Skill = warThrust, User = rider, TargetEntity = foe, Shield = foeShield });
             local warShDmg = 100.0 - foeShield.getCondition();
