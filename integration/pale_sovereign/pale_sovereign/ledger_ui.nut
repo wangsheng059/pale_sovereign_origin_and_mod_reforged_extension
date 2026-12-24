@@ -367,7 +367,7 @@ S.buildLedgerHome <- function()
     entry("尸骸工坊", "尸骸工坊", "急修、拆解、骨髓膏、造骑", "skills/pale_marrow_paste.png", "先立誓", "把防腐尸骸用在急修、拆解、强化和制作亡灵坐骑上。");
     local site = this.localSite(0, true);
     entry("征召常驻亡灵", "征召亡灵", site == null ? "" : site.Name, "skills/pale_summon_skeleton.png",
-        site == null ? "附近没有登记地点" : (this.get(site.Key + "Recruited") != 0 ? "这处地点已经征召过" : (reserve < this.recruitCost() ? "防腐尸骸不足" : "名册已满")),
+        oath == this.Oath.None ? "未立誓" : (site == null ? "附近没有登记地点" : (this.get(site.Key + "Recruited") != 0 ? "这处地点已经征召过" : (reserve < this.recruitCost() ? "防腐尸骸不足" : "名册已满"))),
         "站在登记地点 2 格以内，可以从那里征召一名常驻亡灵，每处限 1 次。", price(this.recruitCost()));
     local open = this.ledgerSites();
     entry({ go = "x_sites", arg = "" }, "登记地点", open.filter(@(_, s) s.open).len() + " 处还能征召", "skills/pale_grave_pact_status.png", open.len() == 0 ? "还没有登记过地点" : "", "列出全部登记过的战场与遗址，看距离和方位，点一下就在大地图上找到它。");
