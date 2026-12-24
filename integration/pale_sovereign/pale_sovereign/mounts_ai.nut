@@ -2504,7 +2504,7 @@ AI.findBestSlayMountOption <- function( _behavior, _actor, _role, _masterCtx, _b
 
 AI.findBestPositioningOption <- function( _behavior, _actor, _role, _masterCtx, _baseline, _enemies, _failedKeys, _diag )
 {
-    if (_actor.getCurrentProperties().IsRooted || _actor.getCurrentProperties().IsStunned)
+    if (_actor.getCurrentProperties().IsRooted || _actor.getCurrentProperties().IsStunned || _actor.getSkills().hasSkill("effects.spearwall"))
         return null;
     local origin = _actor.getTile();
     local allies = _actor.getAlliedFactions();
@@ -3513,6 +3513,14 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
 {
     q.evaluate = @(__original) function( _entity )
     {
+        // 矛墙只刺走进来的人。架好了就守在原地，走过去贴身会让它白架
+        if (_entity.getSkills().hasSkill("effects.spearwall"))
+        {
+            try { this.m.Thread = null; } catch (e) {}
+            try { this.m.TargetTile = null; } catch (e1) {}
+            this.m.Score = 0;
+            return true;
+        }
         local state = M.getState(_entity);
         local done = __original(_entity);
         if (done && this.m.Score > 0 && state != null && state.Riding)

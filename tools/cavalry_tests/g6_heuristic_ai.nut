@@ -391,6 +391,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local fresh = brace(archer, 9);
         c.ok(fresh != null, "the same rider with a sword is worth bracing for");
         c.ok(brace(archer, 9, false) == null, "allies already fighting within reach -> join them instead of bracing");
+        c.ok(brace(archer, 7) == null, "a rider he can reach and stab this turn -> close in instead of bracing");
+        // A raised wall only stabs those who walk into it, so its owner stays put.
+        local walk = shield.getAgent().getBehavior(::Const.AI.Behavior.ID.EngageMelee);
+        spearman.getSkills().add(::new("scripts/skills/effects/spearwall_effect"));
+        walk.m.Score = 100;
+        c.ok(walk.evaluate(spearman) && walk.m.Score == 0, "a spearman with his wall up does not walk into contact");
+        spearman.getSkills().removeByID("effects.spearwall");
         M.Battle.IdleWalls[spearman.getID()] <- { Round = ::Time.getRound() - 1, Count = 2 };
         local stale = brace(archer, 9);
         c.ok(fresh != null && stale != null && stale.Score < fresh.Score, "two idle spearwalls in a row make the next one less attractive");

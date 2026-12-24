@@ -974,17 +974,18 @@ AI.findBestSpearwallOption <- function( _behavior, _actor, _role, _masterCtx, _b
             screened = true;
             break;
         }
-    // 骑兵会绕开架好的矛去冲别人：队友已经打起来时，走过去帮着砍比原地守着有用，除非身后有人要护
+    // 这一回合走得到也砍得到的敌人，直接贴上去：贴住的骑兵冲不起来，架着矛走过去则等于白架。
+    // 队友在稍远处已经打起来时也少等一会儿。只有身后有射手要护，才在敌人跟前守着矛墙
     local swing = M.getChargeAttack(_actor), stride = swing == null ? 0 : ::Math.max(0, _actor.getActionPoints() - swing.getActionPointCost()) / 2 + swing.getMaxRange(), joined = 0.0;
     if (!screened)
         foreach (foe in this.cacheFor(_actor).Enemies)
         {
-            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing || !this.isHeldByOthers(foe, _actor))
+            if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
                 continue;
             local distance = tile.getDistanceTo(foe.getTile());
             if (distance <= stride)
                 return null;
-            if (distance <= 6)
+            if (distance <= 6 && this.isHeldByOthers(foe, _actor))
                 joined = 0.40;
         }
     // 连着几回合架矛都没等到人来，越等越不值
