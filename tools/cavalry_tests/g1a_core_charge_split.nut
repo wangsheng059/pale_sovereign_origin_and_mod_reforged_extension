@@ -763,13 +763,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Small mount weight limit STILL uses armor weight (24 <= 30), NOT total load weight!
             c.eq(M.checkRide(r, "dire_mount_wolf").OK, true, "small mount limit stays armor-only (24<=30 even with loadW=" + expectedLoadW + ")");
 
-            // Verify live M.ramInput uses total loadWeight AND armor-only M.isLight: 35% / 50% by default, 50% / 75% with Iron Hooves.
+            // Verify live M.ramInput uses total loadWeight AND armor-only M.isLight: 25% / 50% by default, 50% / 75% with Iron Hooves.
             c.eq(M.hasPerk(r, "Hooves"), false, "rider starts without Iron Hooves");
             local bareRec = M.newRecord("warhorse");
             M.attach(r, bareRec);
             c.eq(M.isLight(r), true, "bare horse with armor=24 remains Light Cav even when loadW=" + expectedLoadW + " > 30");
             c.eq(M.getState(r).MountFatMax, M.calcMountFatigueMax("warhorse", "", expectedLoadW, false), "MountFatMax deducts floor(loadW*0.35)");
-            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW * 35 / 100, "live bare horse (light) without Hooves uses 35% of total loadW");
+            c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 4, "live bare horse (light) without Hooves uses 25% of total loadW");
             T.givePerk(r, "scripts/skills/perks/perk_pale_iron_hooves");
             c.eq(M.ram(M.ramInput(r, M.getState(r), 4, false, false)).Weight, expectedLoadW / 2, "live bare horse (light) Hooves full run uses 50% of total loadW");
             local medRec = M.newRecord("warhorse");
