@@ -443,6 +443,7 @@ fn parse_live_public_value_inner(
             }
             a.stam_mult = av["stmM"].as_f64().unwrap_or(1.0) as f32;
             a.morale_effect = av["morE"].as_f64().unwrap_or(1.0) as f32;
+            a.morale_reroll = av["morR"].as_u64().unwrap_or(0).min(100) as u8;
             a.ensnared = av["held"].as_i64() == Some(1);
             a.fat_dealt_mult = part("fatH", 0).unwrap_or(1.0);
             a.fat_struck_mult = part("fatH", 1).unwrap_or(1.0);

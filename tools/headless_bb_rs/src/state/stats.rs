@@ -579,7 +579,7 @@ impl FlatActor {
     /// `extra` corrects the riding bonus inside `reach` for one attack.
     #[inline]
     pub fn effective_reach_with(&self, phalanx_allies: i32, extra: i32) -> i32 {
-        if !self.alive() || self.non_combatant() || self.disarm_turns > 0 || self.is_ranged() {
+        if !self.alive() || self.non_combatant() || self.disarm_turns > 0 || self.is_ranged() || self.lance.is_broken() {
             return 0;
         }
         let mut r = (self.reach as i32) + extra + (self.whirling_death_stacks as i32);
@@ -1257,7 +1257,7 @@ impl FlatActor {
     /// `effects.pale_crusader_vengeance` adds 3% per stack to the finished defense.
     fn avenged(&self, v: f32) -> f32 {
         let share = 0.03 * f32::from(self.talents.vengeance);
-        if v > 0.0 { v + (v * share + 1e-4).floor() } else { v }
+        if v > 0.0 { v + (v * share).floor() } else { v }
     }
 
     /// Takes the vengeance of the root out of the defenses that already contain it.
@@ -1266,7 +1266,8 @@ impl FlatActor {
             return;
         }
         let excess = |a: &Self, v: f32| {
-            (0..=(v.max(0.0) as i32)).map(|k| k as f32).find(|k| (a.avenged(v - k) - v).abs() < 0.5).unwrap_or(0.0)
+            let miss = |k: &f32| (a.avenged(v - k) - v).abs();
+            (0..=(v.max(0.0) as i32)).map(|k| k as f32).min_by(|x, y| miss(x).total_cmp(&miss(y))).unwrap_or(0.0)
         };
         let (melee, ranged) = (excess(self, self.raw_mdef(0)), excess(self, self.raw_rdef(0)));
         self.r1_mdef_unbaked -= melee;
@@ -1600,8 +1601,8 @@ impl FlatActor {
             }
             self.fat_rec = fr.clamp(0, 80);
         }
-        // A broken lance controls no ground, held down or not.
-        let held_down = self.raw_reach >= 0 && (self.is_rooted() || self.disarm_turns > 0) && !self.lance.is_broken();
+        // Of whoever is held down, disarmed or has a broken lance, the packet gives the reach of the weapon apart.
+        let held_down = self.raw_reach >= 0 && (self.is_rooted() || self.disarm_turns > 0 || self.lance.is_broken());
         if has_live_reach && (self.disarm_turns == 0 || held_down) && !self.is_ranged() {
             let mut r_u = match self.reach as i32 {
                 _ if held_down => self.raw_reach as i32,

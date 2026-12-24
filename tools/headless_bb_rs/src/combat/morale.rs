@@ -215,13 +215,14 @@ fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: f32, m
     chance.min(95)
 }
 
-/// The roll itself; the T4 crusader aura sets `RerollMoraleChance` to 50.
+/// The roll itself; the T4 crusader aura lifts `RerollMoraleChance` to 50.
 fn roll_with_reroll(b: &mut FlatBattleState, uid: usize, chance: i32) -> bool {
     if b.expected_afterstate_mode {
         return chance >= 50;
     }
-    b.rng.randint(1, 100) <= chance
-        || b.actors[uid].crusader_aura_tier == 4 && b.rng.randint(1, 100) <= 50 && b.rng.randint(1, 100) <= chance
+    let a = &b.actors[uid];
+    let again = i32::from(a.morale_reroll).max(if a.crusader_aura_tier == 4 { 50 } else { 0 });
+    b.rng.randint(1, 100) <= chance || again > 0 && b.rng.randint(1, 100) <= again && b.rng.randint(1, 100) <= chance
 }
 
 pub fn low_morale(a: &FlatActor) -> bool {

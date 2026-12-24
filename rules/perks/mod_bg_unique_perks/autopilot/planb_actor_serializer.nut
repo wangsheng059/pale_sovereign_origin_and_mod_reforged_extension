@@ -366,6 +366,12 @@ F.serializeActorCoreJson <- function( _ctx )
         }
         if (cp.StaminaMult != 1.0) s += ",\"stmM\":" + cp.StaminaMult + ",\"stmB\":" + cp.Stamina;
         if (cp.MoraleEffectMult != 1.0) s += ",\"morE\":" + cp.MoraleEffectMult;
+        // 四阶圣教军光环的 50% 由引擎按站位自己算
+        if (cp.RerollMoraleChance > 0)
+        {
+            local holy = uSk.getSkillByID("effects.pale_crusader_aura_receiver");
+            if (cp.RerollMoraleChance != 50 || holy == null || holy.m.ActiveTier != 4) s += ",\"morR\":" + cp.RerollMoraleChance;
+        }
         local armWt = 0;
         try {
             local hIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Head);

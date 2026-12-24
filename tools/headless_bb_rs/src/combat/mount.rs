@@ -572,10 +572,10 @@ fn tax_weapons(a: &mut FlatActor, riding: bool) {
     let combat = a.mount.has_perk(HORSE_COMBAT);
     let archery = a.mount.has_perk(HORSE_ARCHERY) || a.mount.ranged_tax_free;
     let reprice = |ap: i8| if ap <= 0 { ap } else if riding { ap + 1 } else { (ap - 1).max(1) };
-    let shot = |fat: i8| {
-        let fat = f32::from(fat);
-        (if riding { fat + (fat * 0.25).floor() } else { (fat / 1.25).ceil() }) as i8
-    };
+    let share = if a.mount.foot.shot_share > 0.0 { a.mount.foot.shot_share } else { 0.8 };
+    let share = if riding { 1.0 / share } else { share };
+    let shot = |fat: i8| (f32::from(fat) * share - 0.01).ceil().max(0.0) as i8;
+    let primary = a.primary_attack_slot_idx();
     for i in 0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS) {
         let slot = a.skill_slots[i];
         if matches!(slot.ssid, SSID_THROW_NET | SSID_RF_NET_PULL)
@@ -595,7 +595,12 @@ fn tax_weapons(a: &mut FlatActor, riding: bool) {
             a.skill_slots[i].ap_cost = reprice(slot.ap_cost as i8) as _;
         }
         if main && ranged {
-            a.skill_slots[i].fat_cost = shot(slot.fat_cost as i8) as _;
+            if a.slot_fat_raw[i] >= 0.0 {
+                a.slot_fat_raw[i] *= share;
+                a.price_fatigue(i);
+            } else {
+                a.skill_slots[i].fat_cost = shot(slot.fat_cost as i8) as _;
+            }
         }
     }
     if a.pri_is_wep != 0 {
@@ -603,7 +608,10 @@ fn tax_weapons(a: &mut FlatActor, riding: bool) {
             a.pri_ap = reprice(a.pri_ap);
         }
         if a.is_ranged() {
-            a.pri_fat = shot(a.pri_fat);
+            a.pri_fat = match primary {
+                Some(i) => a.skill_slots[i].fat_cost as i8,
+                None => shot(a.pri_fat),
+            };
         }
     }
 }

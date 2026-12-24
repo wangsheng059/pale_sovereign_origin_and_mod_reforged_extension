@@ -244,8 +244,6 @@ impl FlatActor {
         self.lance.condition = (self.lance.condition - amount).max(0.0);
         if self.lance.condition <= 0.0 {
             self.drop_main_attacks();
-            self.raw_reach = self.reach;
-            self.reach = 0;
         }
     }
 
@@ -304,9 +302,6 @@ impl FlatActor {
         let riding = self.mount.riding;
         let tax = i8::from(riding && !self.mount.has_perk(HORSE_COMBAT));
         self.set_double_grip(false);
-        if self.lance.is_broken() {
-            self.reach = self.raw_reach.max(0);
-        }
         if self.lance.held && !riding {
             self.grip_lance(rules, true);
         }
@@ -462,7 +457,7 @@ impl FlatActor {
     }
 
     /// `getFatigueCost` of a slot with a known unrounded price, at the root's fatigue effects.
-    fn price_fatigue(&mut self, i: usize) {
+    pub(crate) fn price_fatigue(&mut self, i: usize) {
         let raw = f64::from(self.slot_fat_raw[i]) * f64::from(self.root_fat_effect) + f64::from(self.slot_fat_add[i]);
         self.skill_slots[i].fat_cost = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as _;
     }

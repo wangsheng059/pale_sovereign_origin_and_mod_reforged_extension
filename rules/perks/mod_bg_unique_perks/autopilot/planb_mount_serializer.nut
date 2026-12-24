@@ -206,6 +206,14 @@ F.captureRide <- function( _m, _actor, _state, _skills, _properties, _out )
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     if (weapon != null && weapon.getID() in _m.LightCrossbows)
         _out.lxb <- true;
+    // 骑射每次多耗四分之一疲劳（向下取整）：同一箭步射与骑射的疲劳之比
+    if (weapon != null && weapon.isItemType(::Const.Items.ItemType.RangedWeapon))
+        foreach (shot in weapon.getSkills())
+            if (shot.isAttack() && shot.isRanged() && shot.m.FatigueCost > 0)
+            {
+                _out.shR <- 1.0 - ::Math.floor(shot.m.FatigueCost * 0.2) / shot.m.FatigueCost.tofloat();
+                break;
+            }
 };
 
 F.captureCharge <- function( _m, _actor, _state, _out )

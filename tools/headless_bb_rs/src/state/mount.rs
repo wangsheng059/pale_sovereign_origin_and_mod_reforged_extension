@@ -137,6 +137,8 @@ pub struct FootState {
     pub spearwall: bool,
     /// Crossbows light enough to reload after riding.
     pub light_crossbow: bool,
+    /// Fatigue of a shot on foot, as a share of the same shot in the saddle.
+    pub shot_share: f32,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -282,6 +284,7 @@ impl MountState {
         }
         foot.initiative = i16_of("ini");
         foot.light_crossbow = on("lxb");
+        foot.shot_share = v["shR"].as_f64().unwrap_or(0.8).clamp(0.5, 1.0) as f32;
         Self {
             riding: on("on"),
             family: match v["fam"].as_str().unwrap_or("") {

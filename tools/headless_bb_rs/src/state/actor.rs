@@ -553,6 +553,8 @@ pub struct FlatActor {
     pub stamina: f32,
     /// `MoraleEffectMult`: how much the difficulty of a morale check counts.
     pub morale_effect: f32,
+    /// `RerollMoraleChance` without the T4 crusader aura.
+    pub morale_reroll: u8,
     pub hide: Hide,
     /// `DamageReceivedFireMult`.
     pub recv_fire: f32,
@@ -1021,6 +1023,7 @@ impl Default for FlatActor {
             stam_mult: 1.0,
             stamina: 100.0,
             morale_effect: 1.0,
+            morale_reroll: 0,
             hide: Hide::None,
             recv_fire: 1.0,
             mental_brav: 0,
