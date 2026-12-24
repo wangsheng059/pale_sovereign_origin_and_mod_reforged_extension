@@ -184,7 +184,7 @@ fn spearwalls_around(b: &FlatBattleState, side: u8, tile: i16) -> i32 {
 /// Rider initiative once the charge's own fatigue is paid.
 fn charge_initiative(a: &FlatActor, fatigue: i16) -> i32 {
     let mut paid = *a;
-    paid.spend_skill_fat(fatigue);
+    paid.fat += fatigue;
     paid.stat_initiative() as i32
 }
 

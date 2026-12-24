@@ -383,8 +383,9 @@ F.serializeActorCoreJson <- function( _ctx )
             local shItem = u.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
             if (shItem != null && shItem.isItemType(::Const.Items.ItemType.Shield))
             {
-                local shM = shItem.getMeleeDefense();
-                local shR = shItem.getRangedDefense();
+                // The getters already carry the fatigue penalty; the engine applies its own.
+                local shM = shItem.m.MeleeDefense;
+                local shR = shItem.m.RangedDefense;
                 local shC = shItem.getCondition();
                 if (shM != 15) s += ",\"shM\":" + shM;
                 if (shR != 15) s += ",\"shR\":" + shR;
