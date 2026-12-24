@@ -61,6 +61,8 @@ talents! {
     Draugr = "draugr", Brute = "brute", OathWrath = "oath_wrath",
     // `perk_rf_bulwark`, `perk_rf_family_pride` (`combat/morale.rs`), `perk_rf_trip_artist`.
     Bulwark = "bulwark", FamilyPride = "family_pride", TripArtist = "trip_artist",
+    // `trait.pale_crusader_heretic_bane`.
+    HereticBane = "heretic_bane",
     // `effects.pale_inscription`.
     InscribedDread = "insc_dread", InscribedResonance = "insc_resonance", InscribedEdge = "insc_edge",
 }
@@ -87,6 +89,8 @@ pub struct Drive {
     /// `perk.rf_vanquisher`: used up this turn, in effect for the next skill.
     pub vanquished: bool,
     pub vanquishing: bool,
+    /// Round in which `trait.pale_crusader_heretic_bane` last wound the crossbow.
+    pub rewound: u16,
     /// `perk.rf_trip_artist` has not tripped anyone this turn.
     pub tripping: bool,
     /// `effects.bgp_vanish`: harder to hit until the next turn, and past every zone of control until the next walk.
@@ -119,6 +123,7 @@ impl Drive {
             vanquished: small(&v["vanq"][0], 1) != 0,
             vanquishing: small(&v["vanq"][1], 1) != 0,
             tripping: small(&v["trip"], 1) != 0,
+            rewound: round(&v["rewR"]),
             hidden: [small(&v["van"][0], 1) != 0, small(&v["van"][1], 1) != 0],
             orders: round(&v["orders"]),
             hunt: round(&v["hunt"]),

@@ -769,17 +769,20 @@ F.serializeActorPerksR6Json <- function( _ctx )
             if (softSk != null && softSk.m.IsUsed) s += ",\"softU\":1";
         } catch (eSoft) {}
     }
-    if (uSk.hasSkill("perk.pale_ud_unlife"))
+    // 场上亡灵宠物的特质（quirk.bgp_*）与亡灵弟兄的同名特技规则相同
+    if (uSk.hasSkill("perk.pale_ud_unlife") || uSk.hasSkill("quirk.bgp_unlife"))
     {
         s += ",\"hasUnl\":true";
         try {
             local ulSk = uSk.getSkillByID("perk.pale_ud_unlife");
+            if (ulSk == null) ulSk = uSk.getSkillByID("quirk.bgp_unlife");
             if (ulSk != null && ulSk.m.IsSpent) s += ",\"unlUsed\":true";
         } catch (eUl) {}
     }
-    if (uSk.hasSkill("perk.pale_ud_plague")) s += ",\"hasPlg\":true";
-    if (uSk.hasSkill("perk.pale_ud_rot_stench")) s += ",\"hasRot\":true";
-    if (uSk.hasSkill("perk.pale_ud_soul_siphon")) s += ",\"hasSip\":true";
+    if (uSk.hasSkill("perk.pale_ud_plague") || uSk.hasSkill("quirk.bgp_plague")) s += ",\"hasPlg\":true";
+    if (uSk.hasSkill("perk.pale_ud_rot_stench") || uSk.hasSkill("quirk.bgp_rot_stench")) s += ",\"hasRot\":true";
+    if (uSk.hasSkill("quirk.bgp_soul_siphon")) s += ",\"hasSip\":true,\"sipQ\":1";
+    else if (uSk.hasSkill("perk.pale_ud_soul_siphon")) s += ",\"hasSip\":true";
     if (uSk.hasSkill("perk.bgp_necro_fly_swarm")) s += ",\"hasFly\":true";
     if (uSk.hasSkill("perk.bgp_necro_grandmaster"))
     {

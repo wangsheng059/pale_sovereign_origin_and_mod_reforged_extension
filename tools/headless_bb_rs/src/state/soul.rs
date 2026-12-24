@@ -38,8 +38,11 @@ pub struct SoulState {
     /// Aura currently in force (maintained by `refresh_dynamic_auras`).
     pub cleric_on: bool,
     pub banshee_on: bool,
-    /// `perk.pale_ud_soul_siphon` works once per round.
+    /// `perk.pale_ud_soul_siphon` works once per round, `quirk.bgp_soul_siphon` of the undead pets on every kill.
     pub siphon_round: u16,
+    pub endless_siphon: bool,
+    /// Someone `trait.pale_crusader_heretic_bane` was made for: the chief, necromancers.
+    pub heretic: bool,
     /// `PaleHeadless`: hits to the head do nothing at all.
     pub headless: bool,
     /// Main hand is a desecrated weapon: +20% damage against the Crusade.
@@ -60,6 +63,8 @@ impl SoulState {
             banshee_rx: v["bansheeA"].is_number() || on("bansheeA"),
             cleric_on: on("clericA"),
             banshee_on: on("bansheeA"),
+            endless_siphon: on("sipQ"),
+            heretic: on("heret"),
             siphon_round: n("siphonR").clamp(0, i64::from(u16::MAX)) as u16,
             headless: on("headless"),
             desecrated_weapon: on("desecW"),

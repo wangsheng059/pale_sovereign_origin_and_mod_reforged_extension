@@ -756,6 +756,7 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
         }
         if (pf & PFLAG_SOUL_SIPHON) != 0 {
             pet.perks |= PERK_PALE_SOUL_SIPHON;
+            pet.soul.endless_siphon = true;
         }
         if (pf & PFLAG_NECRO_REGEN) != 0 {
             pet.perks2 |= PERK2_NECRO_REGEN;

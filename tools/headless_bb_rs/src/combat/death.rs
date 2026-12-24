@@ -608,15 +608,13 @@ pub fn on_actor_killed_ext(
                     b.actors[ku].fat = (b.actors[ku].fat - rec).max(0);
                 }
             }
-            if (b.actors[ku].perks & PERK_PALE_SOUL_SIPHON) != 0 && b.actors[ku].soul.siphon_round != b.round
+            if (b.actors[ku].perks & PERK_PALE_SOUL_SIPHON) != 0 && (b.actors[ku].soul.endless_siphon || b.actors[ku].soul.siphon_round != b.round)
                 && b.actors[ku].side != v_side
             {
                 let (hp, fat) = (b.actors[ku].hp, b.actors[ku].fat);
                 let heal = b.reflux_heal_amount(ku, 20.min(b.actors[ku].hp_max - hp).max(0));
                 b.actors[ku].heal_hp_uc_aware(heal);
-                if !b.actors[ku].is_uc_deathless() && b.actors[ku].uses_fatigue() {
-                    b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
-                }
+                b.actors[ku].shed_fatigue(20);
                 // A kill at full health and without fatigue does not spend the round's use.
                 if b.actors[ku].hp != hp || b.actors[ku].fat != fat {
                     b.actors[ku].soul.siphon_round = b.round;

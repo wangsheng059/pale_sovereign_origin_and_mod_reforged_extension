@@ -836,12 +836,24 @@ F.TalentKeys["effects.pale_crusader_hq_sanctuary"] <- "sanctuary";
 F.TalentKeys["effects.pale_grave_pact"] <- "grave_pact";
 F.TalentKeys["effects.bgp_beast_link"] <- "beast";
 F.TalentKeys["perk.rf_ghostlike"] <- "ghostlike";
+F.TalentKeys["trait.pale_crusader_heretic_bane"] <- "heretic_bane";
 F.TalentKeys["perk.pale_crusader_undying_saint"] <- "crusader_saint";
 
 // Weapon types these talents ask for, by name in Const.Items.WeaponType.
 F.TalentWeapons <- {
     bone_break = ["Polearm"], bone_piercing_arrow = ["Bow"],
     fixed_shot = ["Crossbow", "Firearm"], armor_shattering_bolt = ["Crossbow", "Firearm"]
+};
+
+// isPriorityHeretic of trait.pale_crusader_heretic_bane, but for the indicted, whom the engine keeps itself.
+F.isHeretic <- function( _actor, _skills )
+{
+    if (::PaleSovereign.isChief(_actor) || _actor.getType() == ::Const.EntityType.Necromancer)
+        return true;
+    foreach (id in ["background.pale_necromancer", "background.bgp_necromancer", "actives.bgp_necro_raise", "actives.bgp_necro_raise_dead", "actives.raise_undead"])
+        if (_skills.hasSkill(id))
+            return true;
+    return false;
 };
 
 // Immune to zones of control wherever it stands; perk.rf_ghostlike asks who stands around and effects.bgp_vanish
@@ -925,6 +937,8 @@ F.driveJson <- function( _skills )
     if (stabs != null && stabs.m.IsInEffect) add("stab", 1);
     local vanquisher = _skills.getSkillByID("perk.rf_vanquisher");
     if (vanquisher != null) add("vanq", "[" + (vanquisher.m.IsSpent ? 1 : 0) + "," + (vanquisher.m.IsInEffect ? 1 : 0) + "]");
+    local bane = _skills.getSkillByID("trait.pale_crusader_heretic_bane");
+    if (bane != null && bane.m.LastReloadRound > 0) add("rewR", bane.m.LastReloadRound);
     local trip = _skills.getSkillByID("perk.rf_trip_artist");
     if (trip != null && !trip.m.IsSpent) add("trip", 1);
     local vanish = _skills.getSkillByID("effects.bgp_vanish");
@@ -1032,6 +1046,7 @@ F.capturePaleSoulState <- function( _actor, _skills, _state )
     if (!("PaleSovereign" in ::getroottable()))
         return;
     if (::PaleSovereign.isHeadlessRider(_actor)) _state.headless <- 1;
+    if (this.isHeretic(_actor, _skills)) _state.heret <- 1;
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     if (weapon != null && ::PaleSovereign.isDesecratedItem(weapon)) _state.desecW <- 1;
 };

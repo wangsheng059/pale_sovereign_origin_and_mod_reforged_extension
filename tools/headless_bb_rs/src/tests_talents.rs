@@ -417,3 +417,20 @@ fn a_daze_takes_a_quarter_of_the_whole_stamina() {
     b.actors[0].undaze();
     assert_eq!(b.actors[0].fat_max, 53);
 }
+
+#[test]
+fn the_heretic_hunter_pierces_deeper_and_winds_the_crossbow_on_a_kill() {
+    let hunter = |tal: Value| json!({"tal": tal, "rsk": 300, "isXbow": true, "isLoad": true, "isRng": true, "pMaxR": 6, "dirM": 0.5});
+    let shoot = |b: &FlatBattleState| AttackProfile { is_ranged: true, ..AttackProfile::primary_of(&b.actors[0]) };
+    let harm = |tal: Value, heretic: i32| {
+        let b = duel(hunter(tal), json!({"hp": 900, "hpMax": 900, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "heret": heretic}));
+        expected_damage_against(&b, 0, 1, &shoot(&b)).0
+    };
+    let plain = harm(json!([]), 1);
+    assert!(harm(json!(["heretic_bane"]), 1) > plain * 1.15, "{plain}");
+    assert_eq!(harm(json!(["heretic_bane"]), 0), plain);
+    let mut b = duel(hunter(json!(["heretic_bane"])), json!({"hp": 1}));
+    b.actors[0].flags &= !FL_IS_LOADED;
+    on_actor_killed(&mut b, Some(0), 1, false);
+    assert!(b.actors[0].flags & FL_IS_LOADED != 0);
+}

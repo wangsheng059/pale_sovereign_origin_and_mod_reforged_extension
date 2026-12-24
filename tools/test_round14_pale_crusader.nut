@@ -310,6 +310,7 @@ class MockActor {
     }
     function getID() { return this.ID; }
     function getFaction() { return this.Faction; }
+    function getType() { return -1; }
     function getTile() { return this.Tile; }
     function isAlive() { return this.HP > 0; }
     function isDying() { return false; }
@@ -387,6 +388,7 @@ class MockActor {
 ::IO <- { scriptFilenameByHash = @(h) "scripts/entity/tactical/humans/soldier" };
 ::UI <- { getColorizedEntityName = @(a) a.getName() };
 ::Const <- {
+    EntityType = { Necromancer = 1 },
     Faction = { Player = 1, PlayerAnimals = 3, PaleCrusaders = 10, NobleHouse = 5 },
     FactionType = { NobleHouse = 1, OrientalCityState = 2, COUNT = 10 },
     FactionColor = [],

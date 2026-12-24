@@ -31,11 +31,17 @@ fn is_cursed(t: &FlatActor) -> bool {
         || t.corpse_poison_turns > 0 || t.undead_poison_turns > 0 || is_marked_prey(t)
 }
 
+/// `trait.pale_crusader_heretic_bane` against the indicted, the chief and necromancers.
+fn hunts_heretic(a: &FlatActor, t: &FlatActor) -> bool {
+    a.talents.has(Talent::HereticBane) && (t.soul.heretic || t.effects & EFF_CRUS_INDICTED != 0)
+}
+
 /// `DamageDirectAdd`: the middle of what a spear finds between the plates, and undead smelling a curse.
 pub(super) fn direct_bonus(a: &FlatActor, t: &FlatActor, prof: &AttackProfile) -> f32 {
     let own = &a.talents;
     let gap = if own.has(Talent::ThroughTheGaps) && spear_thrust(a, prof) { 0.175 } else { 0.0 };
-    gap + if own.has(Talent::NecroHunger) && a.side != t.side && is_cursed(t) { 0.10 } else { 0.0 }
+    let bane = if prof.is_ranged && hunts_heretic(a, t) { 0.15 } else { 0.0 };
+    gap + bane + if own.has(Talent::NecroHunger) && a.side != t.side && is_cursed(t) { 0.10 } else { 0.0 }
 }
 
 /// How far one thrust strays from that middle.
@@ -69,7 +75,8 @@ pub fn blocked_share(b: &FlatBattleState, atk: usize, tgt: usize) -> f32 {
     let a = &b.actors[atk];
     let share = if a.perks & PERK_BULLSEYE != 0 { 0.50 } else { 0.75 };
     let nailed = a.talents.has(Talent::NailedIt) && b.map.tile_dist(a.tile, b.actors[tgt].tile) == 2;
-    if nailed { share * 0.5 } else { share }
+    let share = if nailed { share * 0.5 } else { share };
+    if hunts_heretic(a, &b.actors[tgt]) { share * 0.85 } else { share }
 }
 
 /// `BonusPerReachAdvantage` against an enemy that `perk.rf_formidable_approach` holds at bay.
@@ -250,8 +257,12 @@ pub(super) fn share_pain(b: &mut FlatBattleState, uid: usize, lost: i32) {
 
 /// `onTargetKilled`, then `onOtherActorDeath` of the nobles around.
 pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) {
-    let own = b.actors[killer].talents;
+    let (own, round) = (b.actors[killer].talents, b.round);
     let a = &mut b.actors[killer];
+    if own.has(Talent::HereticBane) && a.flags & FL_IS_XBOW != 0 && a.flags & FL_IS_LOADED == 0 && own.drive.rewound != round {
+        a.flags |= FL_IS_LOADED;
+        a.talents.drive.rewound = round;
+    }
     if own.has(Talent::FeralRage) && !a.is_ranged() {
         enrage(a, 3);
     }
