@@ -1035,6 +1035,35 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(hasText(flameSk.getTooltip(), "蛛魔"), true, "rf_flaming_arrows tooltip shows spider +5 durability note");
             }
 
+            // Archers with flaming arrows pick the undead mount whatever the order they spotted it in; without the arrow vanilla decides.
+            if (flameSk != null)
+            {
+                local foot = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 6);
+                local bone = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 5);
+                foreach (e in [foot, bone])
+                    T.equipLoadout(e, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+                M.attach(bone, M.newRecord("bone_warhorse"));
+                foreach (e in [foot, bone])
+                    T.ensureVisible(archer, e.getTile());
+                local agent = ::new("scripts/ai/tactical/agents/bounty_hunter_ranged_agent");
+                agent.setActor(archer);
+                local bow = agent.getBehavior(::Const.AI.Behavior.ID.AttackBow), aimed = archer.getSkills().getSkillByID("actives.aimed_shot");
+                local pick = function( _order, _skills )
+                {
+                    bow.m.TargetTile = null;
+                    local list = [];
+                    foreach (e in _order)
+                        list.push({ Actor = ::WeakTableRef(e), Tile = e.getTile(), TimesSeen = 1 });
+                    bow.selectBestTargetAndSkill(archer, list, _skills);
+                    return bow.m.TargetTile == null ? null : bow.m.TargetTile.getEntity().getID();
+                };
+                c.eq(pick([foot, bone], [flameSk, aimed]), bone.getID(), "flaming archer switches from the first seen footman to the undead mount");
+                c.eq(pick([bone, foot], [flameSk, aimed]), bone.getID(), "flaming archer keeps the undead mount when it was seen first");
+                c.eq(pick([foot, bone], [aimed]), foot.getID(), "archer without a flaming arrow keeps the vanilla choice");
+                T.despawnUnit(bone);
+                T.despawnUnit(foot);
+            }
+
             // Dismount rider -> notes vanish immediately.
             M.dismount(cav, "scripted");
             c.eq(M.hasMountedOnField(), false, "hasMountedOnField false once rider dismounts");

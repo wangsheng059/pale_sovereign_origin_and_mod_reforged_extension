@@ -114,6 +114,59 @@ S.Mod.hook("scripts/ai/tactical/behavior", function(q)
     };
 });
 
+// 原版弓手挑人时没把目标自己的估值算进去：只看有没有旁人挨着，打平就固定射最先发现的那个，
+// 所以上面抬高的评分只影响用哪种箭，不影响射谁。带燃烧箭的弓手另比一次，换个人点火明显更值才换。
+F.SwitchGain <- 1.25;
+S.Mod.hook("scripts/ai/tactical/behaviors/ai_attack_bow", function(q)
+{
+    q.selectBestTargetAndSkill = @(__original) function( _entity, _targets, _skills )
+    {
+        local score = __original(_entity, _targets, _skills), fire = null;
+        foreach (skill in _skills)
+            if (skill.getID() == F.ArrowID)
+                fire = skill;
+        if (fire == null || score <= 0.0 || _targets.len() < 2 || this.m.TargetTile == null || this.m.SelectedSkill == null)
+            return score;
+
+        local tile = this.m.TargetTile, shot = this.m.SelectedSkill, best = null, bestScore = 0.0;
+        try
+        {
+            // 逐个目标单独交给原版算，射程、视线、旁边有自己人等限制照旧
+            local top = score * shot.getHitchance(tile.getEntity()) * F.SwitchGain;
+            foreach (target in _targets)
+            {
+                this.m.TargetTile = null;
+                local value = __original(_entity, [target], [fire]);
+                if (value <= 0.0 || this.m.TargetTile == null)
+                    continue;
+                local gain = value * fire.getHitchance(this.m.TargetTile.getEntity());
+                if (this.m.TargetTile.ID == tile.ID)
+                    gain *= F.SwitchGain;   // 原来的目标自己不必过门槛
+                if (gain > top)
+                {
+                    top = gain;
+                    best = this.m.TargetTile;
+                    bestScore = value;
+                }
+            }
+        }
+        catch (e)
+        {
+            ::logError("[亡灵主宰·火焰AI] 弓手选目标失败：" + e);
+            best = null;
+        }
+        if (best == null || best.ID == tile.ID)
+        {
+            this.m.TargetTile = tile;
+            this.m.SelectedSkill = shot;
+            return score;
+        }
+        this.m.TargetTile = best;
+        this.m.SelectedSkill = fire;
+        return ::Math.maxf(score, bestScore);
+    };
+});
+
 // 骑射手按整回合收益挑射法，用的是这份伤害预估
 local getSkillHurt = AI.getSkillHurt;
 AI.getSkillHurt = function( _skill, _foe )
