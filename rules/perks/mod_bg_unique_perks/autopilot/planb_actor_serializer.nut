@@ -148,6 +148,8 @@ F.serializeActorCoreJson <- function( _ctx )
         s += ",\"vis\":" + vis;
         local rch = cp.getReach().tointeger();
         s += ",\"reach\":" + rch;
+        // Halved and rounded, or zeroed while disarmed: the engine needs the number before that.
+        if (cp.ReachMult != 1.0) s += ",\"reachW\":" + cp.Reach.tointeger();
         local brch = u.getBaseProperties().Reach.tointeger();
         if (brch != 2) s += ",\"bReach\":" + brch;
         local frec = cp.getFatigueRecoveryRate().tointeger();
@@ -1069,6 +1071,7 @@ F.serializeActorRound14Json <- function( _ctx )
             {
                 try { wSt = ::Math.max(0, wrathSk.m.Stacks.tointeger()); } catch (eW1) {}
                 try { if (wrathSk.m.MaxStacks != 3) s += ",\"crWrathM\":" + wrathSk.m.MaxStacks.tointeger(); } catch (eW2) {}
+                try { s += ",\"crWrathS\":[" + wrathSk.m.ArmorDmgPerStack + "," + wrathSk.m.InitPerStack + "]"; } catch (eW3) {}
             }
             s += ",\"crWrath\":" + wSt;
         }

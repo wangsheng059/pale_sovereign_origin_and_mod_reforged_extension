@@ -563,7 +563,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         eff_avg_base += (atk.ijug_dmg.max(6)) as f32;
     }
     let mut raw_reg = if prof.is_crush_armor { 0.0 } else { eff_avg_base * mult * atk.dmg_reg_mult * rib_m };
-    let mut raw_arm = eff_avg_base * mult * prof.arm_mult * talents::armor_mult(atk, prof);
+    let mut raw_arm = eff_avg_base * mult * prof.arm_mult * atk.wrath_armor_mult() * talents::armor_mult(atk, prof);
     if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
         let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
         let frac_rem = ((raw_reg - absorb) / raw_reg).max(0.0);

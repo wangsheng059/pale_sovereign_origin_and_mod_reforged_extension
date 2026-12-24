@@ -620,8 +620,17 @@ impl FlatActor {
         if (self.effects2 & EFF2_FEINT_HASTE) != 0 { v += 30.0; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { v += 15.0; }
         if self.is_sleeping() { v -= 100.0; }
-        if self.holy_wrath_known { v += 4.0 * f32::from(self.holy_wrath); }
+        if self.holy_wrath_known { v += self.wrath_init * f32::from(self.holy_wrath); }
         v
+    }
+
+    /// `DamageArmorMult` of the wrath stacks won or spent since the snapshot.
+    pub fn wrath_armor_mult(&self) -> f32 {
+        if !self.holy_wrath_known {
+            return 1.0;
+        }
+        let of = |stacks: u8| 1.0 + self.wrath_armor * f32::from(stacks);
+        of(self.holy_wrath) / of(self.wrath_root)
     }
 
     /// `InitiativeMult` of the effects that come and go.
@@ -1429,11 +1438,13 @@ impl FlatActor {
             }
             self.fat_rec = fr.clamp(0, 80);
         }
-        if has_live_reach && self.disarm_turns == 0 && !self.is_ranged() {
-            let mut r_u = self.reach as i32;
-            if self.is_rooted() {
-                r_u *= 2;
-            }
+        let held_down = self.raw_reach >= 0 && (self.is_rooted() || self.disarm_turns > 0);
+        if has_live_reach && (self.disarm_turns == 0 || held_down) && !self.is_ranged() {
+            let mut r_u = match self.reach as i32 {
+                _ if held_down => self.raw_reach as i32,
+                reach if self.is_rooted() => reach * 2,
+                reach => reach,
+            };
             r_u -= self.whirling_death_stacks as i32;
             if (self.effects & EFF_SWEEPING_ACTIVE) != 0 {
                 r_u -= 3;

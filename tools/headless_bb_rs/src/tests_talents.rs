@@ -134,3 +134,19 @@ fn a_runner_out_of_reach_rallies() {
     assert!(!acts && morale == MORALE_FLEEING && ran == 1 && distance > 6, "ran {distance} tiles off");
     assert_eq!(run(400, 6).1, MORALE_FLEEING, "an enemy at his heels keeps him running");
 }
+
+#[test]
+fn a_net_halves_the_reach_after_the_riding_bonus() {
+    let b = duel(json!({"reach": 4, "reachW": 9, "isNet": true}), json!({}));
+    assert_eq!((b.actors[0].effective_reach(0), b.actors[0].effective_reach_with(0, -1)), (4, 4));
+    let b = duel(json!({"reach": 4, "reachW": 8, "isNet": true}), json!({}));
+    assert_eq!(b.actors[0].effective_reach_with(0, -1), 3);
+}
+
+#[test]
+fn wrath_won_since_the_snapshot_breaks_armor() {
+    let mut b = duel(json!({"crWrath": 1, "crWrathS": [0.1, 5]}), json!({}));
+    assert_eq!(b.actors[0].wrath_armor_mult(), 1.0);
+    b.actors[0].holy_wrath = 3;
+    assert!((b.actors[0].wrath_armor_mult() - 1.3 / 1.1).abs() < 1e-5);
+}

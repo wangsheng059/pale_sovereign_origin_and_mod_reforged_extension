@@ -455,6 +455,7 @@ fn parse_live_public_value_inner(
             a.surr_def = av.get("surrD").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
             a.vision = av.get("vis").and_then(|x| x.as_i64()).unwrap_or(7) as i8;
             a.reach = av.get("reach").and_then(|x| x.as_i64()).unwrap_or(6) as i8;
+            a.raw_reach = av["reachW"].as_i64().unwrap_or(-1).clamp(-1, 60) as i8;
             a.base_reach = av.get("bReach").and_then(|x| x.as_i64()).unwrap_or(2) as i8;
             a.fat_rec = av.get("fatRec").and_then(|x| x.as_i64()).unwrap_or(15) as i16;
             a.base_stamina = av.get("baseStam").and_then(|x| x.as_i64()).unwrap_or(a.fat_max as i64).clamp(1, 500) as i16;
@@ -1808,6 +1809,9 @@ fn parse_live_public_value_inner(
             if let Some(w) = av.get("crWrath").and_then(Value::as_u64) {
                 a.holy_wrath_max = av["crWrathM"].as_u64().map_or(3, |m| m.min(9) as u8);
                 a.holy_wrath = w.min(a.holy_wrath_max.into()) as u8;
+                a.wrath_root = a.holy_wrath;
+                a.wrath_armor = av["crWrathS"][0].as_f64().unwrap_or(0.08) as f32;
+                a.wrath_init = av["crWrathS"][1].as_f64().unwrap_or(4.0) as f32;
                 a.holy_wrath_known = true;
             } else if let Some(sm_slot) = a.find_skill_slot(SSID_CRUS_HOLY_SMITE) {
                 a.holy_wrath = if (sm_slot.flags & SSLOT_FL_USABLE) != 0 { 2 } else { 0 };

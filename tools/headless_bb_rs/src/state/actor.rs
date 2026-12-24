@@ -196,6 +196,8 @@ pub struct FlatActor {
     pub weaken_penalty: i8,
     pub wight_order: bool,
     pub base_reach: i8,
+    /// `Reach` before `ReachMult`, sent while roots or disarming hold it down; -1 if absent.
+    pub raw_reach: i8,
     pub base_stamina: i16,
     pub tgt_attr: f32,
     pub sh_dmg: i16,
@@ -503,6 +505,10 @@ pub struct FlatActor {
     pub holy_wrath: u8,
     pub holy_wrath_max: u8,
     pub holy_wrath_known: bool,
+    /// Armor damage and initiative a wrath stack gives, and the stacks already in the live numbers.
+    pub wrath_armor: f32,
+    pub wrath_init: f32,
+    pub wrath_root: u8,
     /// Active Crusader buff/debuff/burn remaining turns (all decrement at `onTurnEnd`).
     pub crus_sanctified_turns: i8,
     pub crus_light_shield_turns: i8,
@@ -704,6 +710,7 @@ impl Default for FlatActor {
             weaken_penalty: 0,
             wight_order: false,
             base_reach: 2,
+            raw_reach: -1,
             base_stamina: 100,
             tgt_attr: 1.0,
             sh_dmg: 24,
@@ -965,6 +972,9 @@ impl Default for FlatActor {
             holy_wrath: 0,
             holy_wrath_max: 3,
             holy_wrath_known: false,
+            wrath_armor: 0.08,
+            wrath_init: 4.0,
+            wrath_root: 0,
             crus_sanctified_turns: 0,
             crus_light_shield_turns: 0,
             crus_baptism_burn_turns: 0,

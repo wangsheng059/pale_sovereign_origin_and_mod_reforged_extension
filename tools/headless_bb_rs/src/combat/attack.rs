@@ -1408,6 +1408,7 @@ fn execute_attack_hit_expected(
         run_expected_counter(b);
         return true;
     }
+    let wrath = b.actors[atk_uid].wrath_armor_mult();
     if p_eff >= 0.50 {
         *landed_hit = true;
         if (b.actors[atk_uid].holy_wrath_known || (b.actors[atk_uid].tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0)
@@ -1418,7 +1419,7 @@ fn execute_attack_hit_expected(
         }
     }
 
-    let mut raw_arm = base_roll * mult * prof.arm_mult * talents::armor_mult(&b.actors[atk_uid], prof);
+    let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
@@ -2852,6 +2853,7 @@ fn execute_attack_hit(
         return true;
     }
     *landed_hit = true;
+    let wrath = b.actors[atk_uid].wrath_armor_mult();
     if (b.actors[atk_uid].holy_wrath_known || (b.actors[atk_uid].tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0)
         && b.actors[atk_uid].alive()
         && !prof.is_corpse_shot
@@ -2871,7 +2873,7 @@ fn execute_attack_hit(
         && b.rng.randint(1, 100) <= 33
         && b.actors[actual_tgt].bleed_stacks >= 3;
 
-    let mut raw_arm = base_roll * mult * prof.arm_mult * talents::armor_mult(&b.actors[atk_uid], prof);
+    let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
     // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage
