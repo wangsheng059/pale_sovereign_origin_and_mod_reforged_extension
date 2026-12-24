@@ -1038,10 +1038,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Archers with flaming arrows pick the undead mount whatever the order they spotted it in; without the arrow vanilla decides.
             if (flameSk != null)
             {
-                local foot = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 6);
-                local bone = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 5);
+                local foot = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 6);
+                local bone = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 6, _arena.Y + 2);
+                // Same gear and far too many hitpoints to be shot dead: the only difference left is how well they burn.
                 foreach (e in [foot, bone])
+                {
                     T.equipLoadout(e, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+                    e.getBaseProperties().Hitpoints = 400;
+                    e.getSkills().update();
+                    e.setHitpoints(400);
+                }
                 M.attach(bone, M.newRecord("bone_warhorse"));
                 foreach (e in [foot, bone])
                     T.ensureVisible(archer, e.getTile());
@@ -1057,6 +1063,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     bow.selectBestTargetAndSkill(archer, list, _skills);
                     return bow.m.TargetTile == null ? null : bow.m.TargetTile.getEntity().getID();
                 };
+                local worth = @(_e) bow.queryTargetValue(archer, _e, flameSk) * flameSk.getHitchance(_e);
+                ::logInfo("[CAV_TEST][INFO] flame worth foot=" + worth(foot) + " bone=" + worth(bone) + " range=" + archer.getTile().getDistanceTo(foot.getTile()) + "/" + archer.getTile().getDistanceTo(bone.getTile()) + " alone=" + (pick([bone], [flameSk]) != null));
+                c.ok(worth(bone) > worth(foot) * ::PaleSovereign.FireAI.SwitchGain, "undead mount is the better flaming arrow target");
                 c.eq(pick([foot, bone], [flameSk, aimed]), bone.getID(), "flaming archer switches from the first seen footman to the undead mount");
                 c.eq(pick([bone, foot], [flameSk, aimed]), bone.getID(), "flaming archer keeps the undead mount when it was seen first");
                 c.eq(pick([foot, bone], [aimed]), foot.getID(), "archer without a flaming arrow keeps the vanilla choice");
