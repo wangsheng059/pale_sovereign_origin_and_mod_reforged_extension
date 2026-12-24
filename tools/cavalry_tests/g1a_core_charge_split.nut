@@ -1365,40 +1365,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g1a", {
+        Title = "P1 Core Charge, Split, Dismount, Lock, Light/Heavy & Archery",
+        Kind = "tactical",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG1A",
-        OnWorldReady = function( _ws )
+        ArenaW = 10,
+        ArenaH = 7,
+        OnTactical = function( _ts, _arena, _done )
         {
-            T.logGroupStart("g1a", "P1 Core Charge, Split, Dismount, Lock, Light/Heavy & Archery");
-            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
-            dummySpec.Faction <- ::Const.Faction.Enemy;
-            dummySpec.Variant <- 0;
-            T.startFlatCombat(_ws, "CavTest_G1A", [dummySpec], function( _ts )
-            {
-                local arena = T.prepareFlatArena(10, 7);
-                T.runSeq([
-                    function(next) { test_01_charge_ram_cooldown(arena, next); },
-                    function(next) { test_03_dismount_triggers(arena, next); },
-                    function(next) { test_04_spearwall_zoc_wheel(arena, next); },
-                    function(next) { test_05_charge_lock_no_root(arena, next); },
-                    function(next) { test_06_staff_tax_and_nonweapon_reach(arena, next); },
-                    function(next) { test_09_save_roundtrip_records(arena, next); },
-                    function(next) { test_11_weight_impact_and_juggernaut(arena, next); },
-                    function(next) { test_12_paladin_pull_dismount(arena, next); },
-                    function(next) { test_16_zombie_ghost_riding(arena, next); },
-                    function(next) { test_18_armor_split_boundary(arena, next); },
-                    function(next) { test_19_light_heavy_refund(arena, next); },
-                    function(next) { test_21_mounted_archery(arena, next); },
-                    function(next) { test_45_light_mount_weight_limit(arena, next); },
-                    function(next) { test_55_saddle_armor_thresholds(arena, next); },
-                    function(next) { test_56_split_exact_ledger(arena, next); }
-                ], function()
-                {
-                    T.logGroupDone("g1a");
-                    T.finishCombatAndContinue(_ts);
-                });
-            });
+            T.runSeq([
+                function(next) { test_01_charge_ram_cooldown(_arena, next); },
+                function(next) { test_03_dismount_triggers(_arena, next); },
+                function(next) { test_04_spearwall_zoc_wheel(_arena, next); },
+                function(next) { test_05_charge_lock_no_root(_arena, next); },
+                function(next) { test_06_staff_tax_and_nonweapon_reach(_arena, next); },
+                function(next) { test_09_save_roundtrip_records(_arena, next); },
+                function(next) { test_11_weight_impact_and_juggernaut(_arena, next); },
+                function(next) { test_12_paladin_pull_dismount(_arena, next); },
+                function(next) { test_16_zombie_ghost_riding(_arena, next); },
+                function(next) { test_18_armor_split_boundary(_arena, next); },
+                function(next) { test_19_light_heavy_refund(_arena, next); },
+                function(next) { test_21_mounted_archery(_arena, next); },
+                function(next) { test_45_light_mount_weight_limit(_arena, next); },
+                function(next) { test_55_saddle_armor_thresholds(_arena, next); },
+                function(next) { test_56_split_exact_ledger(_arena, next); }
+            ], _done);
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

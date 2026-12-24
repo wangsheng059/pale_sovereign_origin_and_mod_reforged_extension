@@ -122,27 +122,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         runJobs(66, "test_66_every_champion_can_die", jobs, _arena, _next);
     }
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g9", {
+        Title = "Every Unit Type Can Be Killed",
+        Kind = "tactical",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG9",
-        OnWorldReady = function( _ws )
+        ArenaW = 10,
+        ArenaH = 7,
+        OnTactical = function( _ts, _arena, _done )
         {
-            T.logGroupStart("g9", "Every Unit Type Can Be Killed");
-            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
-            dummySpec.Faction <- ::Const.Faction.Enemy;
-            dummySpec.Variant <- 0;
-            T.startFlatCombat(_ws, "CavTest_G9", [dummySpec], function( _ts )
-            {
-                local arena = T.prepareFlatArena(10, 7);
-                T.runSeq([
-                    function(next) { test_65_every_unit_can_die(arena, next); },
-                    function(next) { test_66_every_champion_can_die(arena, next); }
-                ], function()
-                {
-                    T.logGroupDone("g9");
-                    T.finishCombatAndContinue(_ts);
-                });
-            });
+            T.runSeq([
+                function(next) { test_65_every_unit_can_die(_arena, next); },
+                function(next) { test_66_every_champion_can_die(_arena, next); }
+            ], _done);
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

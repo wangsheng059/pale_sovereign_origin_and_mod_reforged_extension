@@ -549,12 +549,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g5", {
+        Title = "Enemy Cavalry Spawns, Day Gates, Overweight Walk, Formations & Grandmaster HQ",
+        Kind = "world",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG5",
-        OnWorldReady = function( _ws )
+        OnWorld = function( _ws, _done )
         {
-            T.logGroupStart("g5", "Enemy Cavalry Spawns, Day Gates, Overweight Walk, Formations & Grandmaster HQ");
             test_07_enemy_spawn_rates_and_day_gates(_ws, function()
             {
                 test_33_formations_garrison_and_intel(_ws, function()
@@ -573,8 +574,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                             function(next) { test_64_every_rider_unit_can_die(arena, next); }
                         ], function()
                         {
-                            T.logGroupDone("g5");
-                            T.finishCombatAndContinue(_ts);
+                            _done(_ts);
                         });
                     });
                 });

@@ -278,12 +278,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     }
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g10", {
+        Title = "Origin Difficulty Scaling & Champion Multiplier",
+        Kind = "world",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG10",
-        OnWorldReady = function( _ws )
+        OnWorld = function( _ws, _done )
         {
-            T.logGroupStart("g10", "Origin Difficulty Scaling & Champion Multiplier");
             // MSU writes every changed setting into the player's own settings file. Never from a test.
             foreach (id in ["PreChampionVariant", "ChampionVariant", "ChampionChanceAdditional"])
                 ::MsuChoiceChampion.Mod.ModSettings.getSetting(id).setPersistence(false);
@@ -313,8 +314,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 {
                     test_71_temper_in_battle(_ts, function()
                     {
-                        T.logGroupDone("g10");
-                        T.finishCombatAndContinue(_ts);
+                        ::World.getTime = realTime;
+                        D.PendingScriptedOverflow = 0;
+                        D.PendingScriptedTime = 0.0;
+                        _done(_ts);
                     });
                 });
             });

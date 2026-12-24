@@ -2095,12 +2095,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     };
 
     // ───────────────────────── Bootstrap & Sequential Runner ─────────────────────────
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g2", {
+        Title = "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Bone-Binding, Perks & Spectral Knight",
+        Kind = "world",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG2",
-        OnWorldReady = function( _ws )
+        OnWorld = function( _ws, _done )
         {
-            T.logGroupStart("g2", "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Bone-Binding, Perks & Spectral Knight");
             // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54).
             T.caseRun(8, "test_08_loot_drop_rates_and_ranges", test_08_loot_drop_rates_and_ranges);
             T.caseRun(15, "test_15_horsemanship_perk_rolls", test_15_horsemanship_perk_rolls);
@@ -2125,8 +2126,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_34_castle_teaching_unicorn_nightmare(arena, next); }
                 ], function()
                 {
-                    T.logGroupDone("g2");
-                    T.finishCombatAndContinue(_ts);
+                    _done(_ts);
                 });
             });
         }

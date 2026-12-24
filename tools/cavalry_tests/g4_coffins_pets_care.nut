@@ -512,12 +512,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g4", {
+        Title = "Coffins, Lich King Steed 5-Group Goods, 72 Prototypes, Pets Saddling & Daily Care",
+        Kind = "world",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG4",
-        OnWorldReady = function( _ws )
+        OnWorld = function( _ws, _done )
         {
-            T.logGroupStart("g4", "Coffins, Lich King Steed 5-Group Goods, 72 Prototypes, Pets Saddling & Daily Care");
             T.runSeq([
                 function(next) { test_25_pet_saddle_roundtrip(_ws, next); },
                 function(next) { test_31_daily_embalm_and_bone_repair(_ws, next); },
@@ -529,7 +530,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_48_all_64_pet_prototypes(_ws, next); }
             ], function()
             {
-                T.logGroupDone("g4");
+                _done(null);
             });
         }
     });

@@ -891,37 +891,37 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g6", {
+        Title = "Heuristic Cavalry & Anti-Cavalry AI",
+        Kind = "tactical",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG6",
-        OnWorldReady = function( _ws )
+        ArenaW = 10,
+        ArenaH = 7,
+        OnTactical = function( _ts, _arena, _done )
         {
-            T.logGroupStart("g6", "Heuristic Cavalry & Anti-Cavalry AI");
-            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
-            dummySpec.Faction <- ::Const.Faction.Enemy;
-            dummySpec.Variant <- 0;
-            T.startFlatCombat(_ws, "CavTest_G6", [dummySpec], function( _ts )
+            local AI = ::PaleSovereign.Mounts.AI;
+            local savedAI = {};
+            // Every AI evaluation starts with the whole arena in sight, whatever the random map does to the active entity's view.
+            foreach (name in ["openCache", "estimateNormalBaseline"])
             {
-                local arena = T.prepareFlatArena(10, 7), AI = ::PaleSovereign.Mounts.AI;
-                // Every AI evaluation starts with the whole arena in sight, whatever the random map does to the active entity's view.
-                foreach (name in ["openCache", "estimateNormalBaseline"])
+                local original = AI[name];
+                savedAI[name] <- original;
+                AI[name] = function( ... )
                 {
-                    local original = AI[name];
-                    AI[name] = function( ... )
-                    {
-                        T.lightArena();
-                        vargv.insert(0, this);
-                        return original.acall(vargv);
-                    };
-                }
-                T.runSeq([
-                    function(next) { test_10_ai_charge_scoring_and_safety(arena, next); },
-                    function(next) { test_40_lich_bodyguard_and_family_ai(arena, next); }
-                ], function()
-                {
-                    T.logGroupDone("g6");
-                    T.finishCombatAndContinue(_ts);
-                });
+                    T.lightArena();
+                    vargv.insert(0, this);
+                    return original.acall(vargv);
+                };
+            }
+            T.runSeq([
+                function(next) { test_10_ai_charge_scoring_and_safety(_arena, next); },
+                function(next) { test_40_lich_bodyguard_and_family_ai(_arena, next); }
+            ], function()
+            {
+                foreach (name, original in savedAI)
+                    AI[name] = original;
+                _done();
             });
         }
     });

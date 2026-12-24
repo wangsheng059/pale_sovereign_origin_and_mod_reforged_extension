@@ -1235,13 +1235,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g1b", {
+        Title = "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets",
+        Kind = "tactical",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG1B",
-        OnWorldReady = function( _ws )
+        ArenaW = 10,
+        ArenaH = 7,
+        OnPreCombat = function( _ws, _done )
         {
-            T.logGroupStart("g1b", "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets");
-
             // #65 (World): Davkul cultist conversion guard on permanent undead & soulbound.
             T.caseRun(65, "test_65_davkul_cultist_undead_guard", function(c)
             {
@@ -1347,36 +1349,28 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (err != null)
                     throw err;
             });
-
-            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
-            dummySpec.Faction <- ::Const.Faction.Enemy;
-            dummySpec.Variant <- 0;
-            T.startFlatCombat(_ws, "CavTest_G1B", [dummySpec], function( _ts )
-            {
-                local arena = T.prepareFlatArena(10, 7);
-                T.runSeq([
-                    function(next) { test_20_brace_intercept_ambush(arena, next); },
-                    function(next) { test_26_anti_cavalry_matrix(arena, next); },
-                    function(next) { test_27_long_weapon_close_exempt_and_reach(arena, next); },
-                    function(next) { test_28_slay_mount_full(arena, next); },
-                    function(next) { test_29_pincer_and_hunt(arena, next); },
-                    function(next) { test_30_charge_path_turn_startle_block(arena, next); },
-                    function(next) { test_49_spear_mastery_and_dual_wield(arena, next); },
-                    function(next) { test_57_ram_guaranteed_and_split_phases(arena, next); },
-                    function(next) { test_58_post_ram_recheck(arena, next); },
-                    function(next) { test_59_brace_reduction_and_caps(arena, next); },
-                    function(next) { test_60_weapon_anti_cavalry_catalog(arena, next); },
-                    function(next) { test_61_brace_adjacency_and_zero_cost(arena, next); },
-                    function(next) { test_62_spetum_three_strike_sequence(arena, next); },
-                    function(next) { test_63_nets_and_spectral_immunity(arena, next); },
-                    function(next) { test_64_anticav_tooltips_and_bbforge(arena, next); },
-                    function(next) { test_66_lances_full_flow(arena, next); }
-                ], function()
-                {
-                    T.logGroupDone("g1b");
-                    T.finishCombatAndContinue(_ts);
-                });
-            });
+            _done();
+        },
+        OnTactical = function( _ts, _arena, _done )
+        {
+            T.runSeq([
+                function(next) { test_20_brace_intercept_ambush(_arena, next); },
+                function(next) { test_26_anti_cavalry_matrix(_arena, next); },
+                function(next) { test_27_long_weapon_close_exempt_and_reach(_arena, next); },
+                function(next) { test_28_slay_mount_full(_arena, next); },
+                function(next) { test_29_pincer_and_hunt(_arena, next); },
+                function(next) { test_30_charge_path_turn_startle_block(_arena, next); },
+                function(next) { test_49_spear_mastery_and_dual_wield(_arena, next); },
+                function(next) { test_57_ram_guaranteed_and_split_phases(_arena, next); },
+                function(next) { test_58_post_ram_recheck(_arena, next); },
+                function(next) { test_59_brace_reduction_and_caps(_arena, next); },
+                function(next) { test_60_weapon_anti_cavalry_catalog(_arena, next); },
+                function(next) { test_61_brace_adjacency_and_zero_cost(_arena, next); },
+                function(next) { test_62_spetum_three_strike_sequence(_arena, next); },
+                function(next) { test_63_nets_and_spectral_immunity(_arena, next); },
+                function(next) { test_64_anticav_tooltips_and_bbforge(_arena, next); },
+                function(next) { test_66_lances_full_flow(_arena, next); }
+            ], _done);
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

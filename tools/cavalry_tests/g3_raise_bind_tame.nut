@@ -283,28 +283,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g3", {
+        Title = "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command",
+        Kind = "tactical",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG3",
-        OnWorldReady = function( _ws )
+        ArenaW = 10,
+        ArenaH = 7,
+        OnTactical = function( _ts, _arena, _done )
         {
-            T.logGroupStart("g3", "Single-Entry Raise, Dual-Death Rollback, Soul Bind, Tame & Command");
-            local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
-            dummySpec.Faction <- ::Const.Faction.Enemy;
-            dummySpec.Variant <- 0;
-            T.startFlatCombat(_ws, "CavTest_G3", [dummySpec], function( _ts )
-            {
-                local arena = T.prepareFlatArena(10, 7);
-                T.runSeq([
-                    function(next) { test_22_capture_undead_cavalry(arena, next); },
-                    function(next) { test_35_single_entry_raise_and_rollback(arena, next); },
-                    function(next) { test_43_soul_bind_command_tame_dedup(arena, next); }
-                ], function()
-                {
-                    T.logGroupDone("g3");
-                    T.finishCombatAndContinue(_ts);
-                });
-            });
+            T.runSeq([
+                function(next) { test_22_capture_undead_cavalry(_arena, next); },
+                function(next) { test_35_single_entry_raise_and_rollback(_arena, next); },
+                function(next) { test_43_soul_bind_command_tame_dedup(_arena, next); }
+            ], _done);
         }
     });
 }, ::Hooks.QueueBucket.VeryLate);

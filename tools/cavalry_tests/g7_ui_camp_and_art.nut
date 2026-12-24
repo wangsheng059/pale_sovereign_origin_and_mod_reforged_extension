@@ -541,12 +541,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
-    T.installBootstrap(mod, {
+    T.registerGroup(mod, "g7", {
+        Title = "Camp Mount Prep UI Transactions, Skillbar & Charge Preview",
+        Kind = "world",
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG7",
-        OnWorldReady = function( _ws )
+        OnWorld = function( _ws, _done )
         {
-            T.logGroupStart("g7", "Camp Mount Prep UI Transactions, Skillbar & Charge Preview");
             test_41_camp_panel_transactions(_ws, function()
             {
                 local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
@@ -560,8 +561,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         function(next) { test_52_placeholders_and_ui_data(arena, next); }
                     ], function()
                     {
-                        T.logGroupDone("g7");
-                        T.finishCombatAndContinue(_ts);
+                        _done(_ts);
                     });
                 });
             });

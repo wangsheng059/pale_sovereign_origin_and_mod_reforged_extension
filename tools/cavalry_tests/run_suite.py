@@ -103,8 +103,28 @@ GROUPS = {
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
-    # All but the two long ones, about 7 minutes. g8 compares AI strength; g9 is for changes to unit scripts.
+    # All but the two long ones, run in a single game launch (Strategy A). g8 compares AI strength; g9 checks all units.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10"],
+}
+
+# Strategy A single-launch plan ordering:
+# - TACTICAL_BATCH_ORDER groups share one campaign and one flat tactical arena (with full inter-group arena reset).
+# - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
+# - STANDALONE_GROUPS (g8) install custom global combat-speed hooks and stay in an isolated process.
+TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10"]
+STANDALONE_GROUPS = {"g8"}
+GROUP_SEEDS = {
+    "g1a": "CAVTESTG1A",
+    "g1b": "CAVTESTG1B",
+    "g2": "CAVTESTG2",
+    "g3": "CAVTESTG3",
+    "g4": "CAVTESTG4",
+    "g5": "CAVTESTG5",
+    "g6": "CAVTESTG6",
+    "g7": "CAVTESTG7",
+    "g9": "CAVTESTG9",
+    "g10": "CAVTESTG10",
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -309,12 +329,12 @@ def get_game_pids() -> set[int]:
     }
 
 
-def has_sfml_window(pids: set[int]) -> bool:
-    """Detect visible or minimized Battle Brothers SFML_Window via Win32 EnumWindows."""
+def find_sfml_hwnd(pids: set[int]) -> int | None:
+    """Return the first visible or minimized Battle Brothers SFML_Window HWND for pids, or None."""
     if not pids or os.name != "nt":
-        return False
+        return None
     user32 = ctypes.windll.user32
-    found = [False]
+    found: list[int | None] = [None]
     WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
     def cb(hwnd, _lparam):
@@ -327,12 +347,12 @@ def has_sfml_window(pids: set[int]) -> bool:
         cls_buf = ctypes.create_unicode_buffer(128)
         user32.GetClassNameW(hwnd, cls_buf, 128)
         if cls_buf.value == "SFML_Window":
-            found[0] = True
+            found[0] = int(hwnd)
             return False
         title_buf = ctypes.create_unicode_buffer(256)
         user32.GetWindowTextW(hwnd, title_buf, 256)
         if title_buf.value.lower().startswith("battle brothers"):
-            found[0] = True
+            found[0] = int(hwnd)
             return False
         return True
 
@@ -340,17 +360,43 @@ def has_sfml_window(pids: set[int]) -> bool:
     return found[0]
 
 
+def has_sfml_window(pids: set[int]) -> bool:
+    """Detect visible or minimized Battle Brothers SFML_Window via Win32 EnumWindows."""
+    return find_sfml_hwnd(pids) is not None
+
+
+def lower_sfml_window(pids: set[int]) -> bool:
+    """Send Battle Brothers SFML_Window behind active windows without minimizing (keeps full frame loop)."""
+    hwnd = find_sfml_hwnd(pids)
+    if hwnd is None or os.name != "nt":
+        return False
+    HWND_BOTTOM = 1
+    SWP_NOSIZE = 0x0001
+    SWP_NOMOVE = 0x0002
+    SWP_NOACTIVATE = 0x0010
+    try:
+        ctypes.windll.user32.SetWindowPos(
+            wt.HWND(hwnd), wt.HWND(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+        )
+        return True
+    except Exception:
+        return False
+
+
 def kill_launcher_tree(known_pids: set[int]) -> None:
-    """Terminate bb-launcher-gog.exe / BattleBrothers.exe process tree and any orphaned pause consoles."""
-    for _ in range(2):
+    """Terminate bb-launcher-gog.exe / BattleBrothers.exe process tree and return as soon as all exit."""
+    for attempt in range(6):
         live = get_game_pids()
-        targets = sorted(known_pids | live)
+        targets = sorted(known_pids | live) if attempt == 0 else sorted(live)
+        if not targets:
+            return
         for pid in targets:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.run(["taskkill", "/F", "/T", "/IM", "bb-launcher-gog.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.run(["taskkill", "/F", "/T", "/IM", "BattleBrothers.exe"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.5)
-    time.sleep(0.5)
+        time.sleep(0.2)
+        if not get_game_pids():
+            return
 
 
 def check_save_guard_in_source(path: pathlib.Path) -> tuple[bool, str]:
@@ -395,6 +441,95 @@ def compile_nut(path: pathlib.Path) -> tuple[bool, str]:
     finally:
         if tmp_cnut is not None and tmp_cnut.exists():
             tmp_cnut.unlink(missing_ok=True)
+
+
+def plan_campaigns(group_ids: list[str]) -> tuple[list[dict], list[str]]:
+    """Arrange requested groups into Strategy A single-launch campaign plans + standalone groups (g8)."""
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for g in group_ids:
+        if g not in seen:
+            seen.add(g)
+            ordered.append(g)
+    standalone = [g for g in ordered if g in STANDALONE_GROUPS]
+    batch_set = {g for g in ordered if g not in STANDALONE_GROUPS}
+    plans: list[dict] = []
+    tac = [g for g in TACTICAL_BATCH_ORDER if g in batch_set]
+    if tac:
+        plans.append({"kind": "tactical", "groups": tac, "seed": GROUP_SEEDS.get(tac[0], "CAVTESTTAC")})
+    for g in WORLD_GROUP_ORDER:
+        if g in batch_set:
+            plans.append({"kind": "world", "groups": [g], "seed": GROUP_SEEDS.get(g, "CAVTEST01")})
+    # Any future unlisted batchable group defaults to an isolated world campaign.
+    planned_set = {g for p in plans for g in p["groups"]}
+    for g in ordered:
+        if g not in STANDALONE_GROUPS and g not in planned_set:
+            plans.append({"kind": "world", "groups": [g], "seed": GROUP_SEEDS.get(g, "CAVTEST01")})
+    return plans, standalone
+
+
+def build_suite_plan_nut(plans: list[dict]) -> str:
+    """Generate the Squirrel preload script defining ::CavTestPlan and registering the unified suite runner."""
+    plan_lines = []
+    for p in plans:
+        g_list = ", ".join(f'"{g}"' for g in p["groups"])
+        plan_lines.append(
+            f'        {{ Kind = "{p["kind"]}", Groups = [{g_list}], Scenario = "scenario.pale_sovereign", Seed = "{p["seed"]}", Affixes = false }}'
+        )
+    plans_body = ",\n".join(plan_lines)
+    return (
+        "// Auto-generated Strategy A multi-group test suite plan.\n"
+        "::CavTestPlan <- {\n"
+        "    Plans = [\n"
+        f"{plans_body}\n"
+        "    ]\n"
+        "};\n\n"
+        'local runnerMod = ::Hooks.register("z_tmp_cavalry_runner", "1.0.0", "Cavalry Test Suite Runner");\n'
+        'runnerMod.hook("scripts/states/world_state", function(q)\n'
+        "{\n"
+        "    q.autosave = @(__original) function() {};\n"
+        "    q.saveCampaign = @(__original) function(...) {};\n"
+        "});\n"
+        'runnerMod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforged", ">mod_pale_sovereign"], function()\n'
+        "{\n"
+        '    ::include("cavalry_tests/common");\n'
+        "    ::CavTest.installSuiteRunner(runnerMod, ::CavTestPlan);\n"
+        "}, ::Hooks.QueueBucket.VeryLate);\n"
+    )
+
+
+def build_suite_zip_bytes(plans: list[dict]) -> bytes:
+    """Build a single temporary diagnostic mod ZIP bundling all planned groups for one game launch."""
+    common_path = TESTS_DIR / "common.nut"
+    if not common_path.exists():
+        raise FileNotFoundError(f"Missing shared harness: {common_path}")
+    suite_groups = [g for p in plans for g in p["groups"]]
+    if not suite_groups:
+        raise ValueError("build_suite_zip_bytes requires at least one group")
+
+    plan_nut = build_suite_plan_nut(plans)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("cavalry_tests/common.nut", common_path.read_text(encoding="utf-8").encode("utf-8"))
+        zf.writestr("scripts/!mods_preload/z_tmp_cavalry_00_plan.nut", plan_nut.encode("utf-8"))
+        for gid in suite_groups:
+            group_path = TESTS_DIR / GROUPS[gid]["file"]
+            if not group_path.exists():
+                raise FileNotFoundError(f"Missing test group script: {group_path}")
+            ok_guard, reason_guard = check_save_guard_in_source(group_path)
+            if not ok_guard:
+                raise RuntimeError(f"Save-protection check failed for {group_path.name}: {reason_guard}")
+            zf.writestr(
+                f"scripts/!mods_preload/z_tmp_cavalry_test_{gid}.nut",
+                group_path.read_text(encoding="utf-8").encode("utf-8"),
+            )
+        zf.writestr("ui/mods/z_tmp_cavalry_fast_ui.js", build_fast_ui_js().encode("utf-8"))
+    data = buf.getvalue()
+    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+        bad = zf.testzip()
+        if bad is not None:
+            raise RuntimeError(f"Corrupt in-memory suite ZIP entry {bad}")
+    return data
 
 
 def build_group_zip_bytes(group_id: str) -> bytes:
@@ -516,6 +651,29 @@ def cmd_compile_check(dry_run: bool = False) -> int:
                 print(f"  [FAIL] group {gid}: {exc}")
                 failures += 1
 
+        # Validate Strategy A unified suite packaging and compile-check its generated 00_plan.nut.
+        try:
+            std_plans, _ = plan_campaigns(GROUP_ALIASES["standard"])
+            plan_src = build_suite_plan_nut(std_plans)
+            fd_p, tmp_p = tempfile.mkstemp(prefix="cav_plan_", suffix=".nut")
+            os.close(fd_p)
+            tmp_plan_path = pathlib.Path(tmp_p)
+            try:
+                tmp_plan_path.write_text(plan_src, encoding="utf-8")
+                ok_p, msg_p = compile_nut(tmp_plan_path)
+            finally:
+                tmp_plan_path.unlink(missing_ok=True)
+            if not ok_p:
+                raise RuntimeError(f"generated 00_plan.nut compile error: {msg_p}")
+            suite_blob = build_suite_zip_bytes(std_plans)
+            with zipfile.ZipFile(io.BytesIO(suite_blob), "r") as zf:
+                snames = zf.namelist()
+            plan_desc = " -> ".join(f"{p['kind']}:{'+'.join(p['groups'])}" for p in std_plans)
+            print(f"  [PASS] z_tmp_cavalry_test_suite.zip (in-memory {len(suite_blob)} bytes, entries={len(snames)}, plans={len(std_plans)}: {plan_desc})")
+        except Exception as exc:
+            print(f"  [FAIL] Strategy A suite package: {exc}")
+            failures += 1
+
         # Verify data\ is untouched and clean.
         if DATA_DIR.exists():
             zips = sorted(p.name for p in DATA_DIR.glob("*.zip"))
@@ -561,6 +719,301 @@ def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str],
             tail = plain.split("[CAV_PAIR] ", 1)[1]
             pairs.append(dict(re.findall(r"(\w+)=([^\s]+)", tail)))
     return cases, pairs, errors, group_done
+
+
+def _parse_hhmmss(text: str) -> int | None:
+    m = re.match(r"(\d{2}):(\d{2}):(\d{2})\b", text)
+    if not m:
+        return None
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+
+
+def _elapsed_sec(start_sec: int | None, end_sec: int | None) -> int | None:
+    if start_sec is None or end_sec is None:
+        return None
+    diff = end_sec - start_sec
+    if diff < 0:
+        diff += 86400
+    return diff
+
+
+def parse_suite_log(raw_html: str, expected_groups: list[str]) -> tuple[dict[str, dict], list[tuple[str, set[str]]], bool]:
+    """Parse a multi-group log.html into per-group cases, pairs, script errors, timing, and SUITE_DONE."""
+    per_group: dict[str, dict] = {
+        g: {"cases": [], "pairs": [], "errors": [], "done": False, "start_sec": None, "end_sec": None}
+        for g in expected_groups
+    }
+    global_errors: list[tuple[str, set[str]]] = []
+    done_so_far: set[str] = set()
+    suite_done = False
+    current_group: str | None = None
+
+    rows = raw_html.split('<div class="row')
+    for row in rows[1:]:
+        plain = " ".join(re.sub(r"<[^>]+>", " ", '<div class="row' + row).split())
+        ts = _parse_hhmmss(plain)
+
+        m_start = re.search(r"\[CAV_TEST\]\[GROUP_START\]\s+group=(\w+)", plain)
+        if m_start:
+            gid = m_start.group(1)
+            current_group = gid
+            bucket = per_group.setdefault(
+                gid, {"cases": [], "pairs": [], "errors": [], "done": False, "start_sec": None, "end_sec": None}
+            )
+            if bucket["start_sec"] is None:
+                bucket["start_sec"] = ts
+
+        if (
+            "Script Error" in plain
+            or "critical exception" in plain.lower()
+            or "Failed to load script file" in plain
+            or "Unable to open file" in plain
+            or ("Brush " in plain and "does not exist" in plain)
+        ):
+            msg = plain[:320]
+            if current_group is not None and current_group in per_group:
+                per_group[current_group]["errors"].append(msg)
+            else:
+                global_errors.append((msg, set(done_so_far)))
+
+        m_case = re.search(r"\[CAV_TEST\]\[(PASS|FAIL)\] #(\d+)\s+([^\s|]+)(?:\s*\|\s*(.*))?$", plain)
+        if m_case:
+            case_item = {
+                "status": m_case.group(1),
+                "num": int(m_case.group(2)),
+                "name": m_case.group(3),
+                "detail": (m_case.group(4) or "").strip(),
+            }
+            if current_group is not None and current_group in per_group:
+                per_group[current_group]["cases"].append(case_item)
+
+        if "[CAV_PAIR] " in plain:
+            tail = plain.split("[CAV_PAIR] ", 1)[1]
+            pair_item = dict(re.findall(r"(\w+)=([^\s]+)", tail))
+            if current_group is not None and current_group in per_group:
+                per_group[current_group]["pairs"].append(pair_item)
+
+        m_done = re.search(r"\[CAV_TEST\]\[GROUP_DONE\]\s+group=(\w+)", plain)
+        if m_done:
+            gid = m_done.group(1)
+            bucket = per_group.setdefault(
+                gid, {"cases": [], "pairs": [], "errors": [], "done": False, "start_sec": None, "end_sec": None}
+            )
+            bucket["done"] = True
+            bucket["end_sec"] = ts
+            done_so_far.add(gid)
+            if current_group == gid:
+                current_group = None
+
+        if "[CAV_TEST][SUITE_DONE]" in plain:
+            suite_done = True
+
+    return per_group, global_errors, suite_done
+
+
+def run_suite_once(plans: list[dict], timeout_sec: int, stall_sec: int) -> dict:
+    """Execute one or more campaign plans in a single game launch via Strategy A with full save/ZIP protection."""
+    suite_groups = [g for p in plans for g in p["groups"]]
+
+    def refused(rc: int) -> dict:
+        return {"rc": rc, "groups": {}, "global_errors": [], "seconds": 0, "log": None, "watch_fail": ""}
+
+    if not LAUNCHER_EXE.exists():
+        print(f"ERROR: bb-launcher-gog.exe not found at {LAUNCHER_EXE}", file=sys.stderr)
+        return refused(2)
+    if get_game_pids():
+        print("ERROR: BattleBrothers.exe or bb-launcher-gog.exe is already running; close it first.", file=sys.stderr)
+        return refused(2)
+
+    # Pre-check compilation & save guard for common.nut and every included group before touching data\.
+    ok_common, msg_common = compile_nut(TESTS_DIR / "common.nut")
+    if not ok_common:
+        print(f"ERROR: compile failed for common.nut: {msg_common}", file=sys.stderr)
+        return refused(2)
+    for gid in suite_groups:
+        ok_sq, msg_sq = compile_nut(TESTS_DIR / GROUPS[gid]["file"])
+        if not ok_sq:
+            print(f"ERROR: compile failed for {gid}: {msg_sq}", file=sys.stderr)
+            return refused(2)
+
+    zip_bytes = build_suite_zip_bytes(plans)
+    tag = suite_groups[0] if len(suite_groups) == 1 else "suite"
+    tmp_zip = DATA_DIR / f"z_tmp_cavalry_test_{tag}.zip"
+    if tmp_zip.exists():
+        print(f"ERROR: stale temp package exists: {tmp_zip}", file=sys.stderr)
+        return refused(2)
+
+    zips_before = sorted(p.name for p in DATA_DIR.glob("*.zip"))
+    saves_before = snapshot_protected_files()
+    settings_before = read_settings_files()
+    old_log_bytes = LOG_PATH.read_bytes() if LOG_PATH.exists() else None
+    began = time.monotonic()
+    known_pids: set[int] = set()
+    raw_log = ""
+    watch_fail = ""
+    suite_done = False
+
+    plan_desc = " -> ".join(f"[{p['kind']}:{'+'.join(p['groups'])}]" for p in plans)
+    print(f"\n=== Running Live Suite (1 launch, {len(plans)} campaign(s), {len(suite_groups)} group(s)): {plan_desc} ===")
+    print(f"  Protected snapshot: {len(saves_before)} files hashed; data\\ zips before={len(zips_before)}")
+
+    try:
+        tmp_zip.write_bytes(zip_bytes)
+        if LOG_PATH.exists():
+            LOG_PATH.unlink()
+
+        proc = subprocess.Popen(
+            [str(LAUNCHER_EXE), "-kaesetoast", "-nosound"],
+            cwd=str(DATA_DIR.parent),
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        known_pids.add(proc.pid)
+
+        start = time.monotonic()
+        last_progress = start
+        last_size = 0
+        seen_window = False
+        lowered_window = False
+        miss_window = 0
+        prev_err_count = 0
+        reported_done: set[str] = set()
+        err_burst: deque[float] = deque(maxlen=8)
+
+        while time.monotonic() - start < timeout_sec:
+            time.sleep(0.5)
+            now = time.monotonic()
+            live = get_game_pids()
+            known_pids |= live
+
+            if LOG_PATH.exists():
+                sz = LOG_PATH.stat().st_size
+                if sz > last_size:
+                    last_size = sz
+                    last_progress = now
+                    txt = LOG_PATH.read_text(encoding="utf-8", errors="replace")
+                    for m_gd in re.finditer(r"\[CAV_TEST\]\[GROUP_DONE\]\s+group=(\w+)\s+pass=(\d+)\s+fail=(\d+)\s+total=(\d+)", txt):
+                        gd_id = m_gd.group(1)
+                        if gd_id not in reported_done:
+                            reported_done.add(gd_id)
+                            elapsed = int(now - start)
+                            print(f"  [LIVE +{elapsed:3d}s] {gd_id} done: pass={m_gd.group(2)} fail={m_gd.group(3)} total={m_gd.group(4)}")
+                    if "[CAV_TEST][SUITE_DONE]" in txt:
+                        suite_done = True
+                        break
+                    err_cnt = txt.count("Script Error")
+                    if err_cnt > prev_err_count:
+                        for _ in range(min(8, err_cnt - prev_err_count)):
+                            err_burst.append(now)
+                        prev_err_count = err_cnt
+                        if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
+                            watch_fail = "Repeated Script Error burst in log.html"
+                            break
+
+            if has_sfml_window(live):
+                seen_window = True
+                miss_window = 0
+                if not lowered_window:
+                    lowered_window = lower_sfml_window(live)
+            elif seen_window:
+                miss_window += 1
+                if miss_window >= 6:  # 3s grace for minimize/fullscreen transitions
+                    watch_fail = "SFML_Window closed before [CAV_TEST][SUITE_DONE]"
+                    break
+
+            if now - last_progress > stall_sec:
+                watch_fail = f"Log stalled with no growth for {stall_sec}s"
+                break
+
+        if not suite_done and not watch_fail:
+            watch_fail = f"Timed out after {timeout_sec}s"
+    finally:
+        kill_launcher_tree(known_pids)
+        if LOG_PATH.exists():
+            raw_log = LOG_PATH.read_text(encoding="utf-8", errors="replace")
+        if tmp_zip.exists():
+            move_to_recycle_bin(tmp_zip)
+
+    total_sec = round(time.monotonic() - began)
+
+    # Post-run invariants: data\ strictly restored & zero SHA-256 drift on saves/config.
+    zips_after = sorted(p.name for p in DATA_DIR.glob("*.zip"))
+    drifts = verify_protected_files(saves_before)
+    restored = restore_settings_files(settings_before)
+    per_group, global_errors, parsed_suite_done = parse_suite_log(raw_log, suite_groups)
+
+    if watch_fail:
+        print(f"  [WATCHDOG] {watch_fail}", file=sys.stderr)
+    if zips_after != zips_before or len(zips_after) != EXPECTED_OFFICIAL_ZIP_COUNT:
+        print(f"  [DATA_DRIFT] zips_after={len(zips_after)} expected={EXPECTED_OFFICIAL_ZIP_COUNT}", file=sys.stderr)
+        return refused(3)
+    if drifts:
+        print("  [SAVE_DRIFT] CRITICAL: Protected save/config hash changed!", file=sys.stderr)
+        for d in drifts:
+            print(f"    {d}", file=sys.stderr)
+        if restored:
+            print(f"    put back: {', '.join(restored)} (the test must not store settings, see g10)", file=sys.stderr)
+        return refused(4)
+
+    group_outcomes: dict[str, dict] = {}
+    any_failed = False
+    for gid in suite_groups:
+        gdata = per_group[gid]
+        cases = gdata["cases"]
+        pairs = gdata["pairs"]
+        serrs = gdata["errors"]
+        g_global_errs = [msg for msg, finished_before in global_errors if gid not in finished_before]
+        pass_n = sum(1 for c in cases if c["status"] == "PASS")
+        fail_n = sum(1 for c in cases if c["status"] == "FAIL")
+        g_sec = _elapsed_sec(gdata["start_sec"], gdata["end_sec"])
+        if g_sec is None:
+            g_sec = total_sec if len(suite_groups) == 1 else 0
+        g_ok = gdata["done"] and fail_n == 0 and len(serrs) == 0 and len(g_global_errs) == 0
+        print(f"  [{gid}] done={gdata['done']} pass={pass_n} fail={fail_n} pairs={len(pairs)} script_errors={len(serrs)} ({g_sec}s)")
+        for c in cases:
+            print(f"    [{c['status']}] #{c['num']:02d} {c['name']} | {c['detail']}")
+        for p in pairs:
+            print(f"    [PAIR] {p}")
+        for se in serrs[:8]:
+            print(f"    [SCRIPT_ERR] {se}")
+
+        failures = [f"#{c['num']:02d} {c['name']}" for c in cases if c["status"] == "FAIL"]
+        if serrs:
+            failures.append(f"{len(serrs)} script error(s)")
+        if g_global_errs:
+            failures.append(f"{len(g_global_errs)} global script error(s)")
+        if not gdata["done"]:
+            failures.append(watch_fail or "did not finish")
+        if not g_ok:
+            any_failed = True
+        group_outcomes[gid] = {
+            "rc": 0 if g_ok else 1,
+            "failures": failures,
+            "checks": sum(int(n) for c in cases if c["status"] == "PASS" for n in re.findall(r"checks=(\d+)", c["detail"])),
+            "seconds": g_sec,
+        }
+
+    for ge, _done_set in global_errors[:8]:
+        print(f"  [GLOBAL_ERR] {ge}")
+
+    ok_suite = (suite_done or parsed_suite_done) and not watch_fail and not any_failed and len(global_errors) == 0
+    dump = None
+    if not ok_suite and raw_log:
+        fd, dump = tempfile.mkstemp(prefix=f"cav_fail_{tag}_", suffix=".html")
+        os.close(fd)
+        pathlib.Path(dump).write_text(raw_log, encoding="utf-8")
+        print(f"  Saved failure log copy to: {dump}")
+    if old_log_bytes is not None:
+        LOG_PATH.write_bytes(old_log_bytes)
+
+    print(f"=== Live Suite finished in {total_sec}s (ok={ok_suite}) ===")
+    return {
+        "rc": 0 if ok_suite else 1,
+        "groups": group_outcomes,
+        "global_errors": [msg for msg, _ in global_errors],
+        "seconds": total_sec,
+        "log": dump,
+        "watch_fail": watch_fail,
+    }
 
 
 def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
@@ -616,7 +1069,9 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
         last_progress = start
         last_size = 0
         seen_window = False
+        lowered_window = False
         miss_window = 0
+        prev_err_count = 0
         err_burst: deque[float] = deque(maxlen=8)
 
         while time.monotonic() - start < timeout_sec:
@@ -634,8 +1089,11 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
                     if "[CAV_TEST][GROUP_DONE]" in txt:
                         group_done = True
                         break
-                    if txt.count("Script Error") >= 8:
-                        err_burst.append(now)
+                    err_cnt = txt.count("Script Error")
+                    if err_cnt > prev_err_count:
+                        for _ in range(min(8, err_cnt - prev_err_count)):
+                            err_burst.append(now)
+                        prev_err_count = err_cnt
                         if len(err_burst) == 8 and (err_burst[-1] - err_burst[0]) <= 6.0:
                             watch_fail = "Repeated Script Error burst in log.html"
                             break
@@ -643,6 +1101,8 @@ def run_live_once(group_id: str, timeout_sec: int, stall_sec: int) -> dict:
             if has_sfml_window(live):
                 seen_window = True
                 miss_window = 0
+                if not lowered_window:
+                    lowered_window = lower_sfml_window(live)
             elif seen_window:
                 miss_window += 1
                 if miss_window >= 6:  # 3s grace for minimize/fullscreen transitions
@@ -804,6 +1264,91 @@ def run_live_group(group_id: str, timeout_sec: int | None = None, stall_sec: int
     return last["rc"]
 
 
+def run_live_groups(group_ids: list[str], timeout_sec: int | None = None, stall_sec: int = 120, retries: int = 1,
+                    packages: dict[str, str] | None = None, origin: str | None = None) -> tuple[int, list[str]]:
+    """Run multiple groups via Strategy A (1 launch for all non-g8 groups + isolated retry only for failed groups)."""
+    if not group_ids:
+        return 0, []
+    packages = packages or package_hashes()
+    origin = origin or live_origin(packages)
+    plans, standalone = plan_campaigns(group_ids)
+    failed_groups: list[str] = []
+    overall_rc = 0
+
+    if plans:
+        suite_groups = [g for p in plans for g in p["groups"]]
+        suite_timeout = timeout_sec or max(DEFAULT_TIMEOUT, 120 + sum(GROUPS[g].get("timeout", 180) for g in suite_groups))
+        suite_res = run_suite_once(plans, suite_timeout, stall_sec)
+        if suite_res["rc"] not in (0, 1):
+            return suite_res["rc"], suite_groups
+
+        now_iso = datetime.now().isoformat(timespec="seconds")
+        pkg_hash = digest(packages)
+        results = load_results()
+        retry_list: list[tuple[str, list[str]]] = []
+
+        for gid in suite_groups:
+            g_out = suite_res["groups"].get(gid, {"rc": 1, "failures": ["missing group output"], "checks": 0, "seconds": 0})
+            rec = {
+                "time": now_iso, "origin": origin, "packages": pkg_hash,
+                "tests": tests_digest(gid), "checks": g_out["checks"], "seconds": g_out["seconds"],
+            }
+            if g_out["rc"] == 0:
+                results.setdefault(gid, {})["last_pass"] = rec
+            else:
+                retry_list.append((gid, g_out["failures"]))
+        save_results(results)
+
+        for gid, first_failures in retry_list:
+            if retries > 0:
+                print(f"  [RETRY] {gid} failed in batch ({'; '.join(first_failures)}); re-running isolated to check flakiness/interference")
+                iso_timeout = timeout_sec or GROUPS[gid].get("timeout", DEFAULT_TIMEOUT)
+                iso = run_live_once(gid, iso_timeout, stall_sec)
+                if iso["rc"] not in (0, 1):
+                    return iso["rc"], failed_groups + [gid]
+                iso_rec = {
+                    "time": datetime.now().isoformat(timespec="seconds"), "origin": origin, "packages": pkg_hash,
+                    "tests": tests_digest(gid), "checks": iso["checks"], "seconds": iso["seconds"],
+                }
+                results = load_results()
+                entry = results.setdefault(gid, {})
+                if iso["rc"] == 0:
+                    entry["last_pass"] = iso_rec
+                    entry["flaky"] = (entry.get("flaky", []) + [{
+                        **iso_rec, "failures": [f"[batch] {f}" for f in first_failures], "log": suite_res["log"],
+                    }])[-10:]
+                    print(f"  [FLAKY] {gid} passed on isolated retry. Batch failure: {'; '.join(first_failures)}")
+                    print(f"          Batch log: {suite_res['log']}")
+                else:
+                    entry["last_fail"] = {**iso_rec, "failures": iso["failures"], "log": iso["log"]}
+                    failed_groups.append(gid)
+                    overall_rc = 1
+                save_results(results)
+            else:
+                results = load_results()
+                entry = results.setdefault(gid, {})
+                g_out = suite_res["groups"].get(gid, {"checks": 0, "seconds": 0})
+                entry["last_fail"] = {
+                    "time": now_iso, "origin": origin, "packages": pkg_hash, "tests": tests_digest(gid),
+                    "checks": g_out["checks"], "seconds": g_out["seconds"],
+                    "failures": first_failures, "log": suite_res["log"],
+                }
+                save_results(results)
+                failed_groups.append(gid)
+                overall_rc = 1
+
+    for gid in standalone:
+        rc = run_live_group(gid, timeout_sec=timeout_sec, stall_sec=stall_sec, retries=retries,
+                            packages=packages, origin=origin)
+        if rc not in (0, 1):
+            return rc, failed_groups + [gid]
+        if rc != 0:
+            failed_groups.append(gid)
+            overall_rc = 1
+
+    return overall_rc, failed_groups
+
+
 def cmd_status() -> int:
     """Print the last pass of each group and whether it covers the packages in data\\."""
     packages = package_hashes()
@@ -833,12 +1378,20 @@ def use_game(game_dir: pathlib.Path, tests_dir: pathlib.Path | None = None) -> N
 
 
 def resolve_groups(raw_group: str) -> list[str]:
-    key = raw_group.strip().lower()
-    if key in GROUP_ALIASES:
-        return GROUP_ALIASES[key]
-    if key in GROUPS:
-        return [key]
-    raise ValueError(f"Unknown group '{raw_group}'. Valid: {', '.join(sorted(list(GROUPS.keys()) + list(GROUP_ALIASES.keys())))}")
+    out: list[str] = []
+    for part in raw_group.split(","):
+        key = part.strip().lower()
+        if not key:
+            continue
+        if key in GROUP_ALIASES:
+            out.extend(GROUP_ALIASES[key])
+        elif key in GROUPS:
+            out.append(key)
+        else:
+            raise ValueError(f"Unknown group '{part}'. Valid: {', '.join(sorted(list(GROUPS.keys()) + list(GROUP_ALIASES.keys())))}")
+    if not out:
+        raise ValueError("No test groups specified")
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -847,12 +1400,13 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--list", action="store_true", help="Print Section 12 (1..63) and Section 12.2 coverage matrix")
     mode.add_argument("--compile-check", action="store_true", help="Compile all test .nut files with sq.exe and verify save guards")
     mode.add_argument("--dry-run", action="store_true", help="Compile-check + in-memory ZIP packaging audit (zero data\\ writes, zero launches)")
-    mode.add_argument("--group", metavar="ID", help="Run live test groups (g1, g1a, g1b, g2..g8, standard = all but g8 and g9) via bb-launcher-gog.exe")
-    mode.add_argument("--all", action="store_true", help="Run all live test groups sequentially via bb-launcher-gog.exe")
+    mode.add_argument("--group", metavar="ID", help="Run live test groups (comma-separated, e.g. g1a,g1b,g6 or standard) via bb-launcher-gog.exe")
+    mode.add_argument("--all", action="store_true", help="Run all live test groups via Strategy A single launch (+ standalone g8)")
     mode.add_argument("--status", action="store_true", help="Show the last pass of each group and the commit it belongs to")
-    ap.add_argument("--timeout", type=int, help=f"Per-group wall timeout in seconds (default: {DEFAULT_TIMEOUT}, g8 1500)")
-    ap.add_argument("--retries", type=int, default=1, help="Extra runs of a failed group (default: 1)")
+    ap.add_argument("--timeout", type=int, help=f"Wall timeout in seconds (default: auto for suite / {DEFAULT_TIMEOUT} per group, g8 1500)")
+    ap.add_argument("--retries", type=int, default=1, help="Extra isolated retry on failed group (default: 1)")
     ap.add_argument("--stall", type=int, default=120, help="Log stall timeout in seconds (default: 120)")
+    ap.add_argument("--isolated", action="store_true", help="Force legacy one-launch-per-group execution instead of Strategy A single launch")
     args = ap.parse_args(argv)
 
     if args.list:
@@ -865,15 +1419,18 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_status()
 
     group_list = sorted(GROUPS.keys()) if args.all else resolve_groups(args.group)
-    overall_rc = 0
-    for gid in group_list:
-        rc = run_live_group(gid, timeout_sec=args.timeout, stall_sec=args.stall, retries=args.retries)
-        if rc != 0:
-            overall_rc = rc
-            if rc in (3, 4):
-                # Abort immediately on any data\ or savegame integrity breach.
-                break
-    return overall_rc
+    if args.isolated:
+        overall_rc = 0
+        for gid in group_list:
+            rc = run_live_group(gid, timeout_sec=args.timeout, stall_sec=args.stall, retries=args.retries)
+            if rc != 0:
+                overall_rc = rc
+                if rc in (3, 4):
+                    break
+        return overall_rc
+
+    rc, _failed = run_live_groups(group_list, timeout_sec=args.timeout, stall_sec=args.stall, retries=args.retries)
+    return rc
 
 
 if __name__ == "__main__":

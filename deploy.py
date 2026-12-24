@@ -96,16 +96,17 @@ def test_candidate(desired, groups, origin, tests_dir, retest):
     run_suite.use_game(game, tests_dir)
     if run_suite.package_hashes() != packages:
         raise ValueError("The candidate folder does not hold the packages that were built")
-    failed = []
+    to_run = []
     for group in groups:
         if not retest and run_suite.already_passed(group, packages):
             print(f"  [SKIP] {group}: these exact packages already passed")
             continue
-        code = run_suite.run_live_group(group, packages=packages, origin=describe(origin))
-        if code not in (0, 1):
-            raise ValueError(f"Group {group} could not be tested (code {code}); nothing was deployed")
-        if code:
-            failed.append(group)
+        to_run.append(group)
+    if not to_run:
+        return []
+    code, failed = run_suite.run_live_groups(to_run, packages=packages, origin=describe(origin))
+    if code not in (0, 1):
+        raise ValueError(f"Live test suite could not complete (code {code}); nothing was deployed")
     return failed
 
 
