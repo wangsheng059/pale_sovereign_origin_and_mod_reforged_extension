@@ -30,16 +30,12 @@ fn add_hit<const N: usize>(skill: f32, points: [f32; N], mult: f32) -> f32 {
     points.iter().fold(skill, |skill, points| skill + points / mult)
 }
 
-/// An attack that ignores shields: defense that `effects.rf_hooked_shield` gives back first, and the hit chance
-/// that the shield's own points are worth after every multiplier.
+/// An attack that ignores shields: defense that `effects.rf_hooked_shield` gives back before the multiplier,
+/// and the shield's own points, which `getDefense` takes away after it but before the cap at 50.
 fn past_shield(t: &FlatActor, ranged: bool) -> (f32, f32) {
-    if !t.has_shield() {
-        return (0.0, 0.0);
-    }
     let pick = |(melee, shots): (i32, i32)| if ranged { shots } else { melee };
-    let mastery = if t.perks & PERK_SHIELD_MASTERY != 0 { 1.25 } else { 1.0 };
-    let (melee, shots) = t.shield_item_defense();
-    ((pick(t.shield_bonus()) - pick(t.shield_live_def())) as f32, if ranged { shots } else { melee } * mastery)
+    let points = pick(t.shield_bonus());
+    ((points - pick(t.shield_live_def())) as f32, points as f32)
 }
 
 /// Exact BB + Reforged `getHitchance` clamped to `[5, 95]` (matches `engine.py:calc_hitchance`).
@@ -109,11 +105,11 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             guard += unhooked;
             bypassed = points;
         }
-        let mut def_val = tgt.rdef_against(adj_sw, guard * guard_share, tgt_place.change) as f32;
+        let mut def_val = tgt.rdef_against(adj_sw, guard * guard_share, tgt_place.change) as f32 - bypassed;
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
-        to_hit = atk_val - def_val + bypassed + ((d - prof.min_r).max(0) * dyn_hpt) as f32;
+        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32;
     } else {
         let mut dyn_hb = prof.hit_bonus;
         // Gen 88 (#59): Non-player-controlled `rf_sword_thrust` & `lunge` incur -20 MSk (avoid double-penalty if live slot already baked it)
@@ -307,23 +303,23 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             && tgt.hp >= tgt.hp_max
             && tgt.body_arm >= tgt.body_arm_max
             && tgt.head_arm >= tgt.head_arm_max;
-        let mut bypassed = 0.0;
+        let (mut bypassed, mut stomp) = (0.0, 0.0);
         if !prof.use_shield || ignore_sh_lash || ignore_sh_shadow {
             let (unhooked, points) = past_shield(tgt, false);
             guard += unhooked;
             bypassed = points;
         } else if prof.is_heavy_stomp && tgt.has_shield() {
             // `pale_heavy_stomp.nut`: half of `MV_getShieldBonus`, after the attacker's multiplier.
-            bypassed = super::attack::raw_shield_defense(tgt, false) * 0.5;
+            stomp = super::attack::raw_shield_defense(tgt, false) * 0.5;
         }
-        let mut def_val = tgt.mdef_against(adj_sw, guard * guard_share, tgt_place.change) as f32;
+        let mut def_val = tgt.mdef_against(adj_sw, guard * guard_share, tgt_place.change) as f32 - bypassed;
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
         // Surround bonus (+5 per extra adjacent hostile, +10 Backstabber; Underdog blocks positive surround)
         let surrounded = if (tgt.perks2 & PERK2_IMM_SURROUND) != 0 { 0 } else { (surrounded_count(b, tgt_uid) - 1).max(0) };
         let eff_sb = atk.surr_bonus + if (atk.perks & PERK_BACKSTABBER) != 0 && atk.surr_bonus < 9.5 { 5.0 } else { 0.0 };
-        to_hit = atk_val - def_val + bypassed + surrounded as f32 * (eff_sb - tgt.surr_def).max(0.0);
+        to_hit = atk_val - def_val + stomp + surrounded as f32 * (eff_sb - tgt.surr_def).max(0.0);
     }
     if lvl_diff < 0 {
         to_hit += 10.0;

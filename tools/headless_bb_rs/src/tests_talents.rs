@@ -496,13 +496,18 @@ fn graceful_evasion_ahead_of_the_shield_expert_sheds_one_point() {
 }
 
 #[test]
-fn ignored_shields_are_worth_their_points_after_the_multiplier() {
-    let chance = |shield_counts: bool| {
-        let target = json!({"hasSh": true, "shC": 100, "specSh": 1, "mdef": 27, "stV": [75, 50, 30, 12], "stM": [0.9, 0.9, 0.9, 0.9], "fat": 5, "fatMax": 85});
-        let b = duel(json!({"msk": 70}), target);
+fn ignored_shields_come_off_after_the_multiplier_and_before_the_cap() {
+    let gain = |target: Value, ranged: bool| {
+        let b = duel(json!({"msk": 70, "rsk": 90}), target);
         let mut prof = AttackProfile::primary_of(&b.actors[0]);
-        prof.use_shield = shield_counts;
-        calc_hitchance(&b, 0, 1, &prof)
+        prof.is_ranged = ranged;
+        let guarded = calc_hitchance(&b, 0, 1, &prof);
+        prof.use_shield = false;
+        calc_hitchance(&b, 0, 1, &prof) - guarded
     };
-    assert_eq!(chance(false) - chance(true), 17);
+    let spent = json!({"hasSh": true, "shC": 100, "specSh": 1, "mdef": 27, "stV": [75, 50, 30, 12], "stM": [0.9, 0.9, 0.9, 0.9], "fat": 5, "fatMax": 85});
+    assert_eq!(gain(spent, false), 17);
+    // 62 defense counts as 56, and 31 without the shield.
+    let walled = json!({"hasSh": true, "shC": 100, "shR": 25, "specSh": 1, "isSW": true, "rdef": 62, "stV": [75, 50, 36, 62], "stM": [1, 1, 1, 1], "fat": 0, "fatMax": 178});
+    assert_eq!(gain(walled, true), 25);
 }
