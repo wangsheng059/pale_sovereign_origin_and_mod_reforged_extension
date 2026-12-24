@@ -1,6 +1,9 @@
 //! Undead talents, traits and saints, and the stat rules they rest on.
 
-use crate::combat::{calc_hitchance, expected_damage_against, on_actor_turn_end, on_actor_turn_start, AttackProfile};
+use crate::combat::{
+    calc_hitchance, damage_shield, execute_attack, expected_damage_against, move_actor, on_actor_killed, on_actor_turn_end, on_actor_turn_start,
+    AttackProfile,
+};
 use crate::hex::surrounded_count;
 use crate::state::*;
 use serde_json::{json, Value};
@@ -149,4 +152,109 @@ fn wrath_won_since_the_snapshot_breaks_armor() {
     assert_eq!(b.actors[0].wrath_armor_mult(), 1.0);
     b.actors[0].holy_wrath = 3;
     assert!((b.actors[0].wrath_armor_mult() - 1.3 / 1.1).abs() < 1e-5);
+}
+
+#[test]
+fn a_stagger_cuts_the_actors_own_turn_short() {
+    let mut b = battle((0..4).map(|i| actor(i + 1, i % 2, 5 + 2 * i, 5, json!({}))).collect());
+    b.active_uid = 0;
+    b.actors[0].ap = 5;
+    b.stagger(0);
+    assert!(!b.actors[0].can_continue_turn());
+    b.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b, 0);
+    assert_eq!((b.actors[0].is_turn_done, b.turn_queue[b.tq_tail - 1]), (0, 0));
+    assert!(on_actor_turn_start(&mut b, 0) && b.actors[0].can_continue_turn());
+    assert_eq!((b.actors[0].ap, b.actors[0].stagger_turns), (5, 2));
+}
+
+#[test]
+fn company_gives_and_takes_defense() {
+    // The packet holds the bonus of one comrade.
+    let mut b = battle(vec![
+        actor(1, 1, 5, 5, json!({"tal": ["legion_discipline"], "mdef": 13, "isUd": true})),
+        actor(2, 1, 5, 6, json!({"isUd": true})),
+        actor(3, 0, 12, 12, json!({})),
+    ]);
+    assert_eq!(b.actors[0].effective_mdef(0), 13);
+    let away = b.map.neighbors[b.actors[1].tile as usize].into_iter()
+        .find(|&t| t >= 0 && b.map.tile_dist(t, b.actors[0].tile) == 2).unwrap();
+    assert!(move_actor(&mut b, 1, away, 2, 4, 1));
+    assert_eq!(b.actors[0].effective_mdef(0), 10);
+}
+
+#[test]
+fn the_sanctuary_bursts_with_its_last_pillar() {
+    let mut b = battle(vec![
+        actor(1, 1, 5, 5, json!({"tal": ["pillar"]})), actor(2, 1, 7, 6, json!({"tal": ["sanctuary"], "mdef": 15, "brav": 75})),
+        actor(3, 0, 12, 12, json!({})),
+    ]);
+    assert_eq!((b.actors[1].effective_mdef(0), b.actors[1].brav), (15, 75));
+    b.actors[0].hp = 0;
+    on_actor_killed(&mut b, Some(2), 0, false);
+    assert_eq!((b.actors[1].r1_mdef_unbaked, b.actors[1].brav), (10.0, 60));
+}
+
+#[test]
+fn vengeance_scales_the_finished_defense() {
+    // 20 defense and 3 stacks: 20 + floor(20 * 0.09).
+    let mut b = duel(json!({}), json!({"tal": ["vengeance"], "veng": [3, 6], "mdef": 21}));
+    assert_eq!((b.actors[1].effective_mdef(0), b.actors[1].r1_mdef_unbaked), (21, 20.0));
+    b.actors[1].talents.vengeance = 6;
+    assert_eq!(b.actors[1].effective_mdef(0), 23);
+}
+
+#[test]
+fn one_strike_favors_a_fresh_target() {
+    let hit = |extra: Value| blow(&duel(extra, json!({"hp": 900, "hpMax": 900})));
+    let (plain, fresh, met) = (hit(json!({})), hit(json!({"tal": ["one_strike"]})), hit(json!({"tal": ["one_strike"], "met": [2]})));
+    assert!((fresh / plain - 1.5).abs() < 0.02 && (met / plain - 1.0).abs() < 0.01, "{plain} {fresh} {met}");
+    let mut b = duel(json!({"tal": ["one_strike"]}), json!({"hp": 900, "hpMax": 900}));
+    let p = AttackProfile::primary_of(&b.actors[0]);
+    execute_attack(&mut b, 0, 1, &p);
+    assert_eq!(b.actors[0].talents.met, 2, "a miss counts as well");
+}
+
+#[test]
+fn resonance_is_spent_by_the_blow() {
+    let mut b = duel(json!({"tal": ["insc_resonance"], "insc": [0, 0]}), json!({"isPrey": true, "hp": 900, "hpMax": 900}));
+    b.actors[1].prey_turns = 2;
+    let before = chance(&b);
+    let p = AttackProfile::primary_of(&b.actors[0]);
+    execute_attack(&mut b, 0, 1, &p);
+    assert_eq!(b.actors[0].talents.resonance_round, 1);
+    b.actors[0].ap = 9;
+    assert_eq!(before - chance(&b), 15);
+}
+
+#[test]
+fn a_ghostlike_fighter_slips_away_among_friends() {
+    let with_friend = |x: i32| {
+        battle(vec![
+            actor(1, 0, 5, 5, json!({"tal": ["ghostlike"]})), actor(2, 1, 5, 6, json!({})), actor(3, 0, x, 4, json!({})),
+        ])
+    };
+    let slips = |b: &FlatBattleState| crate::hex::slips_away(b, 0, b.actors[0].tile);
+    assert!(slips(&with_friend(5)));
+    assert!(!slips(&with_friend(9)));
+}
+
+#[test]
+fn resistance_to_statuses_rolls_like_the_scripts() {
+    let share = |extra: Value| {
+        let mut b = duel(json!({}), extra);
+        (0..4000).filter(|_| b.resists_status(1, true)).count() as f32 / 4000.0
+    };
+    assert_eq!(share(json!({})), 0.0);
+    assert!((share(json!({"hasStRes": true})) - 0.165).abs() < 0.03);
+    assert!((share(json!({"physStRes": true})) - 0.33).abs() < 0.03);
+}
+
+#[test]
+fn a_broken_shield_defends_no_more() {
+    let mut b = duel(json!({}), json!({"hasSh": true, "shM": 15, "shR": 20, "shC": 10, "mdef": 25, "rdef": 30}));
+    let before = (b.actors[1].effective_mdef(0), b.actors[1].effective_rdef(0));
+    damage_shield(&mut b, 1, 40);
+    assert!(!b.actors[1].has_shield());
+    assert_eq!((b.actors[1].effective_mdef(0), b.actors[1].effective_rdef(0)), (before.0 - 15, before.1 - 20));
 }

@@ -76,13 +76,18 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
     // Round 14 (#159): Flagellate Fervor forbids Wavering/Breaking/Fleeing without forcing Confident.
     let floor_m = if a.crus_fervor_turns > 0 {
         MORALE_STEADY
-    } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 {
+    } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 || never_flees(&a) {
         MORALE_BREAKING
     } else {
         MORALE_FLEEING
     };
     b.actors[uid].morale = (a.morale + change + 1).max(floor_m + 1);
     drop_morale(b, uid, floor_m);
+}
+
+/// `MV_ForbiddenMoraleStates` of the valiant and of the penitent in his agony.
+fn never_flees(a: &FlatActor) -> bool {
+    a.talents.has(Talent::OathValor) || a.talents.has(Talent::Penitent) && a.hp_pct() < 0.5
 }
 
 /// One step down, not below `floor`, and what comes of leaving Confident or of a rout.

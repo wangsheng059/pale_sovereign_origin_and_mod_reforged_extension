@@ -44,7 +44,7 @@ pub use morale::{
     banner_resolve_aura_bonus, check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale,
     roll_morale_check,
 };
-pub use movement::{execute_fling_back, find_fling_dest, move_actor, move_actor_opts};
+pub use movement::{execute_fling_back, find_fling_dest, line_broken, move_actor, move_actor_opts, settle_push};
 pub use outcome::{
     ally_survive_weight, compute_pve_loss_and_clear_fracs, endgame_unit_weight,
     enemy_threat_weight, eval_battle_utility, eval_endgame_score, eval_pve_utility_terminal,

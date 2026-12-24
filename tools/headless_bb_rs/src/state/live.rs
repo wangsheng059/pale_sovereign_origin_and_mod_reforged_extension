@@ -2202,6 +2202,8 @@ fn parse_live_public_value_inner(
                 a.berserk_rage_stacks = stacks.min(200) as u8;
                 a.effects |= EFF_BERSERKER_RAGE;
             }
+            a.withered_turns = av["withT"].as_i64().unwrap_or(0).clamp(0, 3) as i8;
+            a.chilled_turns = av["chlT"].as_i64().unwrap_or(0).clamp(0, 9) as i8;
             if let Some(props) = av["dmgM"].as_array() {
                 a.load_damage_properties(props);
             }
@@ -2742,7 +2744,16 @@ fn parse_live_public_value_inner(
         (0..state.n_actors).filter(|&j| ids.iter().any(|id| id.as_i64() == Some(ext_ids[j]))).fold(0u64, |m, j| m | 1 << j.min(63))
     };
     state.cavalry_round = CavalryRound { braced: marks("b"), pincered: marks("p"), shaken: marks("s") };
+    let index = |id: &Value| (0..state.n_actors).find(|&j| id.as_i64() == Some(ext_ids[j]));
+    let mask = |ids: &Value| ids.as_array().into_iter().flatten().filter_map(index).fold(0u64, |m, j| m | 1 << j.min(63));
+    let links: Vec<_> = v["actors"].as_array().into_iter().flatten().take(state.n_actors).map(|av| {
+        (mask(&av["met"]), mask(&av["gstl"]), index(&av["own"]).map(|j| j as u16), index(&av["pact"]).map(|j| j as u16))
+    }).collect();
+    for (a, (met, haunted, master, champion)) in state.actors.iter_mut().zip(links) {
+        (a.talents.met, a.talents.haunted, a.talents.master, a.talents.champion) = (met, haunted, master, champion);
+    }
     state.unbake_soul_fear(has_damage_properties(v));
+    state.capture_postures(has_damage_properties(v));
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid, skill_maps))

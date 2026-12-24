@@ -1,11 +1,14 @@
 //! Undead ascension talents, undead traits, soulbound perks and the saints' perks in battle.
 //!
 //! Mirrors `pale_tier_attack_effect`, `pale_ranged_talent`, `pale_tier_status`, `tier_combat.nut`,
-//! `pale_undead_trait`, `pale_sb_perk`, `perk_bgp_arena_veteran` and the two undying saints.
+//! `pale_undead_trait`, `pale_sb_perk`, `perk_bgp_arena_veteran`, the two undying saints, the crusader monks,
+//! the inscriptions and the grave pact, and the perks of duelists, beast masters and ghostlike fighters.
 
 use super::death::tier_stagger;
 use super::mount::fire_chance;
-use super::morale::{check_morale_dir, low_morale};
+use super::morale::{check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale};
+use super::soul::{heal_share, is_marked_prey};
+use crate::hex::surrounded_count;
 use super::profile::AttackProfile;
 use crate::state::*;
 
@@ -18,6 +21,28 @@ impl FlatActor {
     pub(crate) fn standing_talent_mult(&self) -> f32 {
         self.talents.standing_damage_mult(self.hp, self.hp_max, below_steady(self))
     }
+
+    /// `MeleeDamageMult` of the penitents and of the shieldless duelist.
+    pub(crate) fn standing_melee_mult(&self) -> f32 {
+        let own = &self.talents;
+        let mut mult = 1.0 + 0.04 * f32::from(own.penance);
+        if own.has(Talent::Penitent) && self.hp_pct() < 0.5 { mult *= 1.20; }
+        if own.has(Talent::DuelistWrist) && !self.has_shield() { mult *= 1.05; }
+        mult
+    }
+
+    /// `isDamageEnabled` of `perk.rf_ghostlike`: no weapon or a short one.
+    fn haunts(&self) -> bool {
+        self.talents.has(Talent::Ghostlike) && !self.is_ranged() && self.wep_reach <= 4
+    }
+}
+
+fn bit(target: &FlatActor) -> u64 {
+    1 << target.uid.min(63)
+}
+
+fn resonates(b: &FlatBattleState, a: &FlatActor, t: &FlatActor) -> bool {
+    a.talents.has(Talent::InscribedResonance) && a.talents.resonance_round != b.round && is_marked_prey(t)
 }
 
 fn adjacent(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = &FlatActor> {
@@ -46,9 +71,15 @@ fn locks_soul(b: &FlatBattleState, a: &FlatActor, t: &FlatActor) -> bool {
 pub(super) fn attack_mult(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, prof: &AttackProfile) -> f32 {
     let mut mult = a.standing_talent_mult();
     let own = &a.talents;
+    if !prof.is_ranged {
+        mult *= a.standing_melee_mult();
+    }
     if !own.any() {
         return mult;
     }
+    if own.has(Talent::OneStrike) && own.met & bit(t) == 0 { mult *= if t.is_turn_done == 0 { 1.5 } else { 1.3 }; }
+    if own.has(Talent::SwordSaint) && low_morale(t) { mult *= 1.2; }
+    if own.haunted & bit(t) != 0 && a.haunts() { mult *= 1.25; }
     if own.has(Talent::Grudge) && a.hp_pct() < 0.5 { mult *= 1.15; }
     if own.has(Talent::FlawGaze) && low_morale(t) { mult *= 1.15; }
     if locks_soul(b, a, t) { mult *= 1.25; }
@@ -67,22 +98,26 @@ pub(super) fn attack_mult(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
 /// `DamageArmorMult` of an attack.
 pub(super) fn armor_mult(a: &FlatActor, prof: &AttackProfile) -> f32 {
     let own = &a.talents;
-    match prof.is_ranged {
-        true if own.has(Talent::ArmorShattering) => 1.5,
-        false if own.has(Talent::ArmorBreaker) => 1.15,
-        false if own.has(Talent::IronSinew) => 1.10,
-        _ => 1.0,
+    if prof.is_ranged {
+        return if own.has(Talent::ArmorShattering) { 1.5 } else { 1.0 };
     }
+    let mut mult = if own.has(Talent::PlateBreaker) { 1.2 } else { 1.0 };
+    if own.has(Talent::ArmorBreaker) { mult *= 1.15; }
+    if own.has(Talent::IronSinew) { mult *= 1.10; }
+    mult
 }
 
 /// `DamageDirectAdd` of an attack.
-pub(super) fn direct_bonus(a: &FlatActor, prof: &AttackProfile) -> f32 {
-    let bonus = |talent, value| if a.talents.has(talent) { value } else { 0.0 };
-    if prof.is_ranged {
-        bonus(Talent::BonePiercing, 0.20) + bonus(Talent::SlitAim, 0.08)
-    } else {
-        bonus(Talent::ColdEdge, 0.10) + bonus(Talent::ArmorBreaker, 0.05)
-    }
+pub(super) fn direct_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, prof: &AttackProfile) -> f32 {
+    let own = &a.talents;
+    let bonus = |on: bool, value: f32| if on { value } else { 0.0 };
+    let edge = own.has(Talent::InscribedEdge) && (is_marked_prey(t) || i32::from(t.hp) * 2 <= i32::from(t.hp_max));
+    bonus(resonates(b, a, t), 0.15) + bonus(edge, 0.15) + bonus(own.haunted & bit(t) != 0 && a.haunts(), 0.20)
+        + if prof.is_ranged {
+            bonus(own.has(Talent::BonePiercing), 0.20) + bonus(own.has(Talent::SlitAim), 0.08)
+        } else {
+            bonus(own.has(Talent::ColdEdge), 0.10) + bonus(own.has(Talent::ArmorBreaker), 0.05) + 0.03 * f32::from(own.penance)
+        }
 }
 
 /// Skill gained against this target, before the skill multiplier.
@@ -91,6 +126,14 @@ pub(super) fn skill_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
     let mut bonus = 0.0;
     if !own.any() {
         return bonus;
+    }
+    if resonates(b, a, t) { bonus += 15.0; }
+    if own.has(Talent::SwordSaint) && !prof.is_ranged && a.flags2 & FL2_HAS_SWORD_WEP != 0 && t.has_shield()
+        && (prof.dmg_meta & SDMG_KNOWN == 0 || prof.dmg_meta & SDMG_IS_WEAPON != 0)
+    {
+        // The shield counts for nothing and its wall for half.
+        let wall = if t.effects & EFF_SHIELDWALL != 0 { t.sh_mdef / 2 } else { 0 };
+        bonus += f32::from(t.sh_mdef + wall);
     }
     if prof.is_ranged {
         if own.has(Talent::HollowWatch) && b.map.tile_dist(a.tile, t.tile) >= 5 { bonus += 5.0; }
@@ -127,6 +170,7 @@ pub(super) fn received_mult(t: &FlatActor, prof: &AttackProfile, is_head: bool) 
     let part = |of: u8, mult: f32| 1.0 + share(of) * (mult - 1.0);
     let mut mult = 1.0;
     if is_head {
+        if own.has(Talent::EternalHelm) { mult *= 0.85; }
         if own.has(Talent::HollowSkull) { mult *= 0.75; }
         if own.has(Talent::LooseSkull) { mult *= 1.15; }
     } else if own.has(Talent::CrackedRibs) {
@@ -145,6 +189,187 @@ pub(super) fn received_mult(t: &FlatActor, prof: &AttackProfile, is_head: bool) 
 pub(super) fn skull_mult(t: &FlatActor, mult: f32) -> f32 {
     let kept = if t.talents.has(Talent::ThickHide) { 0.75 } else if t.talents.has(Talent::ImperialAegis) { 0.70 } else { 1.0 };
     if mult > 1.0 { 1.0 + (mult - 1.0) * kept } else { mult }
+}
+
+/// `DamageReceivedTotalMult` of penance, sanctuary and shared hatred, for damage of any kind.
+pub(super) fn company_mult(a: &FlatActor) -> f32 {
+    a.talents.penance_received() * a.talents.posture.received_mult() * if a.talents.posture.paired { 0.8 } else { 1.0 }
+}
+
+/// `DamageReceivedRegularMult` while the grave pact's champion takes his share.
+pub(super) fn pact_mult(a: &FlatActor) -> f32 {
+    if a.talents.posture.warded { 0.65 } else { 1.0 }
+}
+
+/// Whether a wound of `hp_dmg` shakes its victim (`trait.pale_crusader_monk_stoic`).
+pub(super) fn feels_wound(a: &FlatActor, hp_dmg: i32) -> bool {
+    !a.talents.has(Talent::Stoic) || hp_dmg >= (i32::from(a.hp_max) / 4).max(15)
+}
+
+/// `onDamageReceived` with lost hitpoints.
+pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
+    let own = b.actors[uid].talents;
+    if hp_dmg <= 0 || !own.any() {
+        return;
+    }
+    let a = &mut b.actors[uid];
+    if own.has(Talent::Penitent) {
+        a.talents.penance = (own.penance + 1).min(4);
+    }
+    if own.has(Talent::Vengeance) && own.vengeance < own.vengeance_max {
+        a.talents.vengeance += 1;
+        a.dmg_min += 3;
+        a.dmg_max += 3;
+    }
+    if let (true, Some(champion)) = (own.posture.warded, own.champion) {
+        let c = &mut b.actors[usize::from(champion)];
+        let share = (hp_dmg as f32 * 0.35 / 0.65 + 1e-4).floor().max(1.0) as i16;
+        c.hp = (c.hp - share).max(1);
+        // The pact always goes with an inscription.
+        if c.talents.rage < 3 {
+            c.talents.rage += 1;
+            c.r1_msk_unbaked += 5.0;
+            c.msk += 5;
+        }
+    }
+    if own.has(Talent::StormRift) {
+        b.refresh_postures();
+    }
+}
+
+/// The target of one blow as it was before, for what its result sets off.
+#[derive(Copy, Clone)]
+pub(super) struct Blow {
+    target: usize,
+    injuries: u8,
+    bleeding: i32,
+    armor: [i16; 2],
+    resonant: bool,
+}
+
+impl Blow {
+    pub(super) fn aim(b: &FlatBattleState, atk: usize, target: usize) -> Option<Self> {
+        let t = &b.actors[target];
+        b.actors[atk].talents.any().then(|| Self {
+            target,
+            injuries: t.injury_count as u8,
+            bleeding: t.bleed_stacks.into(),
+            armor: [t.head_arm, t.body_arm],
+            resonant: resonates(b, &b.actors[atk], t),
+        })
+    }
+}
+
+/// `onTargetHit` / `onTargetMissed` of the attacker's perks once the blow is done.
+pub(super) fn after_blow(b: &mut FlatBattleState, atk: usize, blow: Blow, landed: bool) {
+    let own = b.actors[atk].talents;
+    if !own.any() {
+        return;
+    }
+    let (t, round) = (b.actors[blow.target], b.round);
+    let a = &mut b.actors[atk];
+    if own.has(Talent::OneStrike) { a.talents.met |= bit(&t); }
+    a.talents.haunted &= !bit(&t);
+    if blow.resonant {
+        a.talents.resonance_round = round;
+        if landed { a.ap = (a.ap + 2).min(a.dynamic_ap_max()).max(a.ap); }
+    }
+    if !landed || !t.alive() || t.hp <= 0 {
+        return;
+    }
+    if own.has(Talent::SwordSaint) && t.injury_count as u8 > blow.injuries {
+        spread_fear(b, atk);
+    }
+    if own.has(Talent::Beast) && t.side != b.actors[atk].side && i32::from(t.bleed_stacks) > blow.bleeding {
+        spread_fever(b);
+    }
+    let broken = blow.armor.iter().zip([t.head_arm, t.body_arm]).any(|(&before, now)| before > 0 && now <= 0);
+    if own.has(Talent::PlateBreaker) && broken {
+        check_morale_dir(b, blow.target, -1, -20);
+    }
+}
+
+/// `perk.bgp_sword_saint`: every enemy within 2 tiles is shaken.
+fn spread_fear(b: &mut FlatBattleState, uid: usize) {
+    let (side, tile) = (b.actors[uid].side, b.actors[uid].tile);
+    for i in 0..b.n_actors {
+        let o = &b.actors[i];
+        if o.side != side && o.alive_on_map() && o.morale != MORALE_FLEEING && b.map.tile_dist(tile, o.tile) <= 2 {
+            check_morale_dir(b, i, -1, -10);
+        }
+    }
+}
+
+/// `triggerHuntingFever`: masters and beasts together.
+fn spread_fever(b: &mut FlatBattleState) {
+    let n = b.n_actors;
+    if !b.actors[..n].iter().any(|a| a.alive() && a.talents.has(Talent::HuntingFever)) {
+        return;
+    }
+    for a in b.actors[..n].iter_mut().filter(|a| a.alive() && a.talents.has_any(&[Talent::HuntingFever, Talent::Beast])) {
+        if a.talents.fever < 3 {
+            a.talents.fever += 1;
+            a.add_init_base(15);
+        }
+    }
+}
+
+/// `triggerSharedHatred`: the master and his own pets.
+fn share_hatred(b: &mut FlatBattleState, master: usize) {
+    if !b.actors[master].alive() || !b.actors[master].talents.has(Talent::SharedHatred) {
+        return;
+    }
+    let n = b.n_actors;
+    for a in b.actors[..n].iter_mut().filter(|a| a.alive()) {
+        if usize::from(a.uid) == master || a.talents.master.map(usize::from) == Some(master) {
+            a.talents.hatred = (a.talents.hatred + 1).min(3);
+        }
+    }
+}
+
+/// `inscription.terrify`: the living around are shaken, and whoever breaks deals half damage for 2 turns.
+fn terrify(b: &mut FlatBattleState, uid: usize) {
+    let a = b.actors[uid];
+    let led = b.actors[..b.n_actors].iter()
+        .any(|o| o.is_chief() && o.side == a.side && o.alive_on_map() && b.map.tile_dist(o.tile, a.tile) <= 4);
+    for i in 0..b.n_actors {
+        let o = &b.actors[i];
+        if o.side == a.side || o.is_undead() || !o.alive_on_map() || b.map.tile_dist(o.tile, a.tile) > 2 {
+            continue;
+        }
+        if check_morale_drop_did_drop(b, i, if led { -15 } else { -10 }) && b.actors[i].alive() {
+            b.actors[i].talents.daunted = 2;
+        }
+    }
+}
+
+/// `effects.pale_crusader_hq_sanctuary` when a pillar falls: without another one the ward bursts and shakes its side.
+pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize) {
+    let (side, n) = (b.actors[victim].side, b.n_actors);
+    if !b.actors[victim].talents.has(Talent::Pillar) || b.pillar_stands(side)
+        || !b.actors[..n].iter().any(|a| a.side == side && a.alive() && a.talents.has(Talent::Sanctuary))
+    {
+        return;
+    }
+    for a in &mut b.actors[..n] {
+        if a.side == side { a.talents.forget(Talent::Sanctuary); }
+    }
+    b.refresh_postures();
+    for uid in 0..n {
+        if b.actors[uid].side == side && b.actors[uid].alive() {
+            check_mental(b, uid, -1, -20);
+        }
+    }
+}
+
+/// `perk.rf_ghostlike` after a walk: enemies already pressed by others are caught off guard.
+pub(super) fn after_walk(b: &mut FlatBattleState, uid: usize) {
+    if !b.actors[uid].talents.has(Talent::Ghostlike) {
+        return;
+    }
+    let side = b.actors[uid].side;
+    let caught = adjacent(b, uid).filter(|o| o.side != side && surrounded_count(b, usize::from(o.uid)) > 1).fold(0, |m, o| m | bit(o));
+    b.actors[uid].talents.haunted = if b.actors[uid].haunts() { caught } else { 0 };
 }
 
 /// `eternal_legion`: less damage of any kind with allied undead around.
@@ -197,6 +422,7 @@ fn mend(a: &mut FlatActor, hp: i16) {
 
 /// `onDamageReceived` of the target, then `onTargetHit` of the attacker.
 pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, hp_dmg: i32) {
+    on_wounded(b, tgt, hp_dmg);
     let (own, theirs) = (b.actors[atk].talents, b.actors[tgt].talents);
     if !own.any() && !theirs.any() {
         return;
@@ -255,10 +481,20 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
 
 /// `onMissed` of the target.
 pub(super) fn after_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) {
-    if b.actors[tgt].talents.has(Talent::IceShroud) && !prof.is_ranged && !b.actors[atk].is_undead()
-        && b.map.tile_dist(b.actors[atk].tile, b.actors[tgt].tile) <= 2
-    {
+    let theirs = b.actors[tgt].talents;
+    if prof.is_ranged || !theirs.any() {
+        return;
+    }
+    let distance = b.map.tile_dist(b.actors[atk].tile, b.actors[tgt].tile);
+    if theirs.has(Talent::IceShroud) && !b.actors[atk].is_undead() && distance <= 2 {
         tire(&mut b.actors[atk], 6);
+    }
+    if theirs.has(Talent::Penitent) {
+        // `effects.pale_crusader_recoil_daze` is gone again before the attacker's next blow.
+        b.actors[tgt].talents.penance = (theirs.penance + 1).min(4);
+        if distance == 1 {
+            tire(&mut b.actors[atk], 6);
+        }
     }
 }
 
@@ -276,6 +512,27 @@ pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) 
     if a.talents.has(Talent::BloodFeast) {
         a.talents.feast = a.talents.feast.saturating_add(1);
         a.add_init_base(20);
+    }
+    let own = a.talents;
+    if own.has(Talent::InscribedEdge) {
+        heal_share(a, 0.15);
+        a.head_arm = (a.head_arm + 25).min(a.head_arm_max).max(a.head_arm);
+        a.body_arm = (a.body_arm + 25).min(a.body_arm_max).max(a.body_arm);
+    }
+    if own.has(Talent::InscribedDread) {
+        terrify(b, killer);
+    }
+    if hostile && own.has(Talent::SwordSaint) {
+        spread_fear(b, killer);
+    }
+    if hostile && own.has(Talent::Beast) {
+        spread_fever(b);
+        if let Some(master) = own.master {
+            share_hatred(b, master.into());
+        }
+    }
+    if hostile {
+        share_hatred(b, killer);
     }
 }
 
@@ -319,6 +576,8 @@ pub(super) fn turn_end(a: &mut FlatActor, round: u16) {
     if ends(&mut a.talents.stench) { a.brav += 5; }
     if ends(&mut a.talents.hex_domain) { a.brav += 10; }
     ends(&mut a.talents.chant);
+    ends(&mut a.talents.daunted);
+    a.talents.haunted = 0;
     if a.talents.frenzy_until > 0 && round >= a.talents.frenzy_until {
         a.talents.frenzy_until = 0;
     }

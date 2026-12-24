@@ -978,8 +978,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         b.actors[uid].skills &= !SK_POCKET_SAND;
                     }
                 }
-                b.actors[ti].effects |= EFF_DISTRACTED;
-                b.actors[ti].distracted_turns = b.actors[ti].distracted_turns.max(1);
+                b.distract(ti);
                 on_non_free_skill_executed(b, uid, td_ap, true, false, false, false, false);
                 return 1;
             }

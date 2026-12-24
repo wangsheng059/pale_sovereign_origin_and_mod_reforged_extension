@@ -227,6 +227,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, ti);
     b.refresh_dynamic_auras();
+    crate::combat::settle_push(b, ti);
     let lvl_drop = (orig_tgt_lvl as i32 - pull_lvl as i32).abs();
     if lvl_drop >= 2 && b.actors[ti].tile == pull_t {
         let fdmg = ((lvl_drop - 1) * 10) as i16;
@@ -423,7 +424,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
             match cc_roll {
                 1 => {
                     if (b.actors[tu].flags2 & FL2_IMM_DAZE) == 0 {
-                        b.actors[tu].daze(2);
+                        b.daze(tu, 2);
                     }
                 }
                 2 => {
@@ -447,6 +448,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
                             b.actors[tu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                             validate_cover_ally_links(b, tu);
                             b.refresh_dynamic_auras();
+                            crate::combat::settle_push(b, tu);
                         }
                     }
                 }
@@ -454,11 +456,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
                     if (b.actors[tu].flags & FL_IMM_STUN) == 0
                         && (b.actors[tu].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     {
-                        b.actors[tu].stun_turns = b.actors[tu].stun_turns.max(1);
-                        b.actors[tu].effects |= EFF_STUNNED;
-                        b.actors[tu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                        b.actors[tu].effects2 &= !EFF2_BEARDED_BLADE;
-                        validate_cover_ally_links(b, tu);
+                        b.stun(tu, 1);
                     }
                 }
             }

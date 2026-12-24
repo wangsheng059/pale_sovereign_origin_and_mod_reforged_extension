@@ -310,7 +310,8 @@ F.spareSkillRows <- function( _isLance, _item, _properties )
             mastered = _properties[row[5]];
             break;
         }
-    return "[[" + (heavy ? 6 : 4) + "," + tired(heavy ? 15 : fatigue, mastered) + "," + hit + "," + _item.getRangeMax() + "," + direct + "," + (damage | 129) + "," + ignoresShield + "]]";
+    local ap = !heavy ? 4 : _properties.IsSpecializedInPolearms && _item.getRangeMax() == 2 ? 5 : 6;
+    return "[[" + ap + "," + tired(heavy ? 15 : fatigue, mastered) + "," + hit + "," + _item.getRangeMax() + "," + direct + "," + (damage | 129) + "," + ignoresShield + "]]";
 };
 
 F.weaponTypeBits <- function( _item )
@@ -336,11 +337,13 @@ F.serializeLanceJson <- function( _actor, _properties )
         return out;
     // 背包里的武器只按一半计重
     local bagged = @(_item) _actor.getSkills().hasSkill("special.bag_fatigue") ? _item.getStaminaModifier() / 2 : 0;
+    local resolve = @(_item) "PaleBraveryBonus" in _item.m ? _item.m.PaleBraveryBonus : 0;
     local fields = {
         g = [spare.m.RegularDamage - main.m.RegularDamage, spare.m.RegularDamageMax - main.m.RegularDamageMax,
             spare.m.ArmorDamageMult / ::Math.maxf(0.01, main.m.ArmorDamageMult), (spare.m.DirectDamageAdd - main.m.DirectDamageAdd) * 100,
             spare.m.Reach - main.m.Reach, spare.m.ChanceToHitHead - main.m.ChanceToHitHead,
-            spare.getStaminaModifier() + bagged(main) - main.getStaminaModifier() - bagged(spare)],
+            spare.getStaminaModifier() + bagged(main) - main.getStaminaModifier() - bagged(spare),
+            resolve(spare) - resolve(main)],
         t = this.weaponTypeBits(spare),
         h2 = spare.isItemType(::Const.Items.ItemType.TwoHanded)
     };

@@ -418,6 +418,7 @@ impl FlatBattleState {
         }
         self.refresh_received_auras();
         self.refresh_dead_command();
+        self.refresh_postures();
     }
 
     /// `S.refreshDeadCommand`: undead within 4 tiles of an allied commander get +5 melee skill and +10% damage.
@@ -1214,13 +1215,77 @@ impl FlatBattleState {
         }
         if let Some(i) = self.turn_queue[pending.clone()].iter().position(|&u| usize::from(u) == uid) {
             self.turn_queue[pending.start + i..pending.end].rotate_left(1);
+        } else if self.active_uid == uid as i16 {
+            self.actors[uid].cut_short = super::CutShort::Stopped;
         }
     }
 
     /// `effects.staggered`: until the end of the victim's second turn, which comes last in the round.
     pub fn stagger(&mut self, uid: usize) {
+        if self.actors[uid].effects & EFF_STAGGERED == 0 && self.resists_status(uid, true) {
+            return;
+        }
         self.actors[uid].stagger();
         self.push_back_tq(uid);
+    }
+
+    /// Whether a new status rolls off (`IsResistantToAnyStatuses`, `IsResistantToPhysicalStatuses`). Refreshing one
+    /// never asks, and the expected-value mode counts on no luck.
+    pub fn resists_status(&mut self, uid: usize, physical: bool) -> bool {
+        let chance = self.actors[uid].status_resistance(physical);
+        chance > 0.0 && !self.expected_afterstate_mode && self.rng.randint(1, 1000) as f32 <= chance * 10.0
+    }
+
+    pub fn daze(&mut self, uid: usize, turns: i8) {
+        if self.actors[uid].daze_turns == 0 && self.resists_status(uid, true) {
+            return;
+        }
+        self.actors[uid].daze(turns);
+    }
+
+    /// `effects.stunned`: every stance ends.
+    pub fn stun(&mut self, uid: usize, turns: i8) {
+        if !self.actors[uid].is_stunned() && self.resists_status(uid, true) {
+            return;
+        }
+        let a = &mut self.actors[uid];
+        a.stun_turns = a.stun_turns.max(turns);
+        a.effects |= EFF_STUNNED;
+        a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+        a.effects2 &= !EFF2_BEARDED_BLADE;
+        crate::combat::validate_cover_ally_links(self, uid);
+    }
+
+    pub fn distract(&mut self, uid: usize) {
+        if self.actors[uid].distracted_turns == 0 && self.resists_status(uid, true) {
+            return;
+        }
+        let a = &mut self.actors[uid];
+        a.effects |= EFF_DISTRACTED;
+        a.distracted_turns = a.distracted_turns.max(1);
+    }
+
+    pub fn disarm(&mut self, uid: usize, turns: i8) {
+        if self.actors[uid].disarm_turns == 0 && self.resists_status(uid, false) {
+            return;
+        }
+        let a = &mut self.actors[uid];
+        a.disarm_turns = a.disarm_turns.max(turns);
+    }
+
+    pub fn swarm(&mut self, uid: usize) {
+        if self.actors[uid].insects_turns == 0 && self.resists_status(uid, false) {
+            return;
+        }
+        self.actors[uid].insects_turns = 3;
+        self.actors[uid].effects |= EFF_INSECTS;
+    }
+
+    pub fn overwhelm(&mut self, uid: usize) {
+        if !self.resists_status(uid, false) {
+            let a = &mut self.actors[uid];
+            a.overwhelm_stacks = (a.overwhelm_stacks + 1).min(7);
+        }
     }
 
     /// Gen 88 (#72): `TurnSequenceBar.moveEntityToFront(partner)` for `actives.rf_dynamic_duo_shuffle`.

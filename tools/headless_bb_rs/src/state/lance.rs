@@ -112,6 +112,8 @@ pub struct SpareWeapon {
     pub head: i8,
     /// Maximum fatigue: in hand a weapon weighs in full, in the bag by half.
     pub stamina: i8,
+    /// Resolve of a consecrated lance.
+    pub resolve: i8,
     /// Same bits as `wepM`; 9 = axe.
     pub types: u16,
     pub two_handed: bool,
@@ -145,6 +147,7 @@ impl SpareWeapon {
             reach: gain(4) as i8,
             head: gain(5) as i8,
             stamina: gain(6) as i8,
+            resolve: gain(7) as i8,
             types: v["t"].as_u64().unwrap_or(0) as u16,
             two_handed: v["h2"].as_i64() == Some(1),
             skills,
@@ -321,6 +324,7 @@ impl FlatActor {
             reach: -new.reach,
             head: -new.head,
             stamina: -new.stamina,
+            resolve: -new.resolve,
             types: self.weapon_types(),
             two_handed: self.is_2h(),
             skills: [SpareSkill::default(); 2],
@@ -361,6 +365,7 @@ impl FlatActor {
         self.head_chance += i16::from(new.head);
         self.wep_head_add += new.head;
         self.shift_stamina(new.stamina.into());
+        self.brav += i16::from(new.resolve);
         self.pri_is_pierce = u8::from(new.skills[0].damage_meta & SDMG_PIERCING != 0);
         self.pri_is_axe_chop = self.wep_is_axe;
         self.pri_is_overhead = 0;
@@ -404,6 +409,7 @@ impl FlatActor {
         }
         self.set_double_grip(true);
         self.quick_hands_spent = 1;
+        self.talents.haunted = 0;
         self.sim_swapped_in_turn = 1;
         self.passing_step_ready = 0;
         self.double_strike_active = 0;

@@ -261,6 +261,7 @@ pub(super) fn receive_hit(
         }
     }
 
+    ob_reg *= talents::pact_mult(tgt);
     let faith = talents::faith_mult(tgt);
     ob_tot *= faith * talents::received_mult(tgt, prof, is_head);
     perk[0] *= faith;
@@ -512,7 +513,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     if prof.is_zombie_orc_bite || prof.is_body_attack() {
         eff_dir_add -= (atk.wep_dir_add_pct as f32) * 0.01 + dg_da;
     }
-    eff_dir_add += pale_direct_bonus(atk, tgt, prof);
+    eff_dir_add += pale_direct_bonus(b, atk, tgt, prof);
     eff_dir_add += jc_dir;
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) {
         eff_dir_add += 0.20;

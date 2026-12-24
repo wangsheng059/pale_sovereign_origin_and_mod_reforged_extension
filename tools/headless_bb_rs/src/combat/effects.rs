@@ -48,6 +48,7 @@ fn direct_damage(b: &mut FlatBattleState, attacker: Option<usize>, target: usize
     };
     let lost_hp = i32::from((original_hp - b.actors[target].hp).max(0));
     super::uc_cloud::on_hit(b, target, lost_hp);
+    super::talents::on_wounded(b, target, lost_hp);
     if attacker.map_or(b.actors[target].side != 0, |i| b.actors[i].side == 0) {
         b.p_dmg += lost_hp;
     } else {
@@ -375,19 +376,17 @@ pub fn damage_shield(b: &mut FlatBattleState, uid: usize, damage: i16) {
     a.rdef -= a.r1_sh_rdef;
     a.lose_offhand();
     validate_cover_ally_links(b, uid);
+    b.refresh_postures();
 }
 
-/// Gen 88 (#69): Apply/refresh `effects.rf_grave_chill` with status resistance (`50%` status, `33%` physical).
+/// Gen 88 (#69): Apply/refresh `effects.rf_grave_chill` with status resistance.
 pub fn try_apply_grave_chill(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
     if tgt_uid >= b.n_actors || !is_grave_chill_valid(&b.actors[tgt_uid]) {
         return false;
     }
     let already = b.actors[tgt_uid].grave_chill_turns > 0 || (b.actors[tgt_uid].effects2 & EFF2_GRAVE_CHILL) != 0;
     if !already {
-        if (b.actors[tgt_uid].perks2 & PERK2_STATUS_RES) != 0 && b.rng.randint(1, 100) <= 50 {
-            return false;
-        }
-        if (b.actors[tgt_uid].perks2 & PERK2_PHYS_STATUS_RES) != 0 && b.rng.randint(1, 100) <= 33 {
+        if b.resists_status(tgt_uid, true) {
             return false;
         }
     }
@@ -419,7 +418,7 @@ pub fn try_apply_shellshocked(b: &mut FlatBattleState, tgt_uid: usize) -> bool {
         b.actors[tgt_uid].effects2 |= EFF2_SHELLSHOCKED;
         return true;
     }
-    if (b.actors[tgt_uid].perks2 & PERK2_STATUS_RES) != 0 && b.rng.randint(1, 100) <= 50 {
+    if b.resists_status(tgt_uid, false) {
         return false;
     }
     b.actors[tgt_uid].shellshocked_turns = dur;
@@ -763,7 +762,8 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if tgt.crus_zeal_turns > 0 {
         ob_tot *= 0.90;
     }
-    let mut recv_tot = tgt.recv_tot * ob_tot * super::talents::faith_mult(tgt);
+    let mut recv_tot = tgt.recv_tot * ob_tot * super::talents::faith_mult(tgt) * super::talents::company_mult(tgt);
+    ob_reg *= super::talents::pact_mult(tgt);
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }
@@ -790,6 +790,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     }
     super::mount::scorch(b, uid, raw_reg * b.actors[uid].recv_fire, 0.10, hp_dmg + arm_loss);
     super::uc_cloud::on_hit(b, uid, hp_dmg + arm_loss);
+    super::talents::on_wounded(b, uid, hp_dmg);
     if b.actors[uid].side == 1 {
         b.p_dmg += hp_dmg + arm_loss;
     } else {

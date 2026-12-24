@@ -379,8 +379,7 @@ pub(super) fn try_coordination(
                             b.actors[uid].skills &= !SK_POCKET_SAND;
                         }
                     }
-                    b.actors[fi].effects |= EFF_DISTRACTED;
-                    b.actors[fi].distracted_turns = b.actors[fi].distracted_turns.max(1);
+                    b.distract(fi);
                     return Some(1);
                 }
             }

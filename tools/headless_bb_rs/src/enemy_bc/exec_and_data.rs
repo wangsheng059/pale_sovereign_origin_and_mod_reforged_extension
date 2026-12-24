@@ -316,9 +316,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                         && (b.actors[fi].effects & EFF_INDOMITABLE) == 0
                         && b.rng.randint(1, 100) <= 65
                     {
-                        b.actors[fi].stun_turns = b.actors[fi].stun_turns.max(1);
-                        b.actors[fi].effects |= EFF_STUNNED;
-                        b.actors[fi].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL);
+                        b.stun(fi, 1);
                     }
                     1
                 } else if b.actors[uid].alive() { 1 } else { 0 }
@@ -340,6 +338,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     b.occ_actor[vacated as usize] = uid as i16;
                     b.actors[uid].tile = vacated;
                     b.actors[uid].tiles_moved = b.actors[uid].tiles_moved.saturating_add(1);
+                    crate::combat::line_broken(b, uid, bu);
                     1
                 } else { 0 }
             }
@@ -546,7 +545,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     b.actors[uid].used_skill = 1;
                     let hc = (b.actors[uid].msk as i32 - b.actors[ti].mdef as i32 - 10).clamp(5, 95);
                     if b.rng.randint(1, 100) <= hc {
-                        b.actors[ti].disarm_turns = b.actors[ti].disarm_turns.max(1);
+                        b.disarm(ti, 1);
                     }
                     1
                 } else { 0 }
@@ -569,8 +568,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 b.actors[uid].ap -= cand.ap_cost as i16;
                 b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
-                b.actors[ti].effects |= EFF_DISTRACTED;
-                b.actors[ti].distracted_turns = b.actors[ti].distracted_turns.max(1);
+                b.distract(ti);
                 1
             } else if cand.sub_op == ESUB_SHAMAN_ROOT && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
@@ -611,8 +609,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     b.actors[uid].ap -= cand.ap_cost as i16;
                     b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
-                    b.actors[ti].insects_turns = 3;
-                    b.actors[ti].effects |= EFF_INSECTS;
+                    b.swarm(ti);
                     1
                 } else { 0 }
             } else if cand.sub_op == ESUB_WEB && cand.target_uid >= 0 {

@@ -103,6 +103,7 @@ pub fn apply_devastating_shockwave(b: &mut FlatBattleState, atk_uid: usize, cent
                 }
                 validate_cover_ally_links(b, vu);
                 b.refresh_dynamic_auras();
+                super::settle_push(b, vu);
             }
         }
         // Regardless of whether knockback moved the target: 50% Stun (if !imm_stun & !indom/hold_steady) else Stagger!
@@ -110,10 +111,7 @@ pub fn apply_devastating_shockwave(b: &mut FlatBattleState, atk_uid: usize, cent
             && (b.actors[vu].flags & FL_IMM_STUN) == 0
             && (b.actors[vu].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0;
         if stun {
-            b.actors[vu].stun_turns = b.actors[vu].stun_turns.max(1);
-            b.actors[vu].effects |= EFF_STUNNED;
-            b.actors[vu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-            validate_cover_ally_links(b, vu);
+            b.stun(vu, 1);
         } else {
             b.stagger(vu);
         }

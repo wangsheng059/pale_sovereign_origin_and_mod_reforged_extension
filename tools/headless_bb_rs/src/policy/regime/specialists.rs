@@ -690,9 +690,7 @@ pub(super) fn try_special_actions(
                         && (b.actors[fi].effects & EFF_INDOMITABLE) == 0
                         && b.rng.randint(1, 100) <= 65
                     {
-                        b.actors[fi].stun_turns = b.actors[fi].stun_turns.max(1);
-                        b.actors[fi].effects |= EFF_STUNNED;
-                        b.actors[fi].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL);
+                        b.stun(fi, 1);
                     }
                     return Some(1);
                 } else {
@@ -761,7 +759,7 @@ pub(super) fn try_special_actions(
                     b.occ_actor[vacated as usize] = uid as i16;
                     b.actors[uid].tile = vacated;
                     b.actors[uid].tiles_moved = b.actors[uid].tiles_moved.saturating_add(1);
-                    b.refresh_dynamic_auras();
+                    crate::combat::line_broken(b, uid, bu);
                     return Some(1);
                 }
             }
@@ -830,8 +828,7 @@ pub(super) fn try_ranged_control(
             b.actors[uid].ap -= 4;
             b.actors[uid].spend_skill_fat(fc);
             b.actors[uid].used_skill = 1;
-            b.actors[ti].insects_turns = 3;
-            b.actors[ti].effects |= EFF_INSECTS;
+            b.swarm(ti);
             return Some(1);
         }
     }
@@ -962,8 +959,7 @@ pub(super) fn try_ranged_control(
                         b.actors[uid].skills &= !SK_POCKET_SAND;
                     }
                 }
-                b.actors[fi].effects |= EFF_DISTRACTED;
-                b.actors[fi].distracted_turns = b.actors[fi].distracted_turns.max(1);
+                b.distract(fi);
                 return Some(1);
             }
         }

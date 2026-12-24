@@ -18,8 +18,8 @@ pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, p
     mult * soul_attack_mult(a, &b.actors[target], prof) * talents::attack_mult(b, a, &b.actors[target], prof)
 }
 
-pub(super) fn pale_direct_bonus(a: &FlatActor, target: &FlatActor, profile: &AttackProfile) -> f32 {
-    let mut bonus = talents::direct_bonus(a, profile) + if profile.nether_step { 0.35 } else { 0.0 };
+pub(super) fn pale_direct_bonus(b: &FlatBattleState, a: &FlatActor, target: &FlatActor, profile: &AttackProfile) -> f32 {
+    let mut bonus = talents::direct_bonus(b, a, target, profile) + if profile.nether_step { 0.35 } else { 0.0 };
     if a.pale.traits & GHOST_SOUL_REND != 0 && low_morale(target) { bonus += 0.15; }
     if !profile.is_ranged {
         if a.pale.traits & GHOST_COLD_PIERCE != 0 { bonus += 0.20; }

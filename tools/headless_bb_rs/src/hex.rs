@@ -4,7 +4,7 @@ use crate::state::{
     FlatActor, FlatBattleState, FlatMap, EFF_SHIELDWALL, FL2_HAS_DAGGER_WEP, FL2_HAS_FIREARM,
     FL2_HAS_FLAIL_WEP, FL2_HAS_HAMMER_WEP, FL2_HAS_MACE_WEP, FL2_HAS_SPEAR_WEP, FL2_HAS_SWORD_WEP,
     FL_HAS_CLEAVER_WEP, FL_HAS_POLEARM_WEP, MAX_TILES, PERK2_LONG_REACH,
-    PERK2_PHALANX, PERK_SHIELD_SERGEANT,
+    PERK2_PHALANX, PERK_SHIELD_SERGEANT, Talent,
 };
 
 /// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (symmetric, with 3D cliff overhang slope occlusion).
@@ -118,6 +118,24 @@ pub fn zoc_count_at(b: &FlatBattleState, tile: i16, side: u8) -> i32 {
         }
     }
     cnt
+}
+
+/// Whether `uid` leaves `tile` without being struck: immune to zones of control, or `perk.rf_ghostlike` with at
+/// least as many allies as enemies around. `occ` tells who stands where.
+fn slips_from(b: &FlatBattleState, uid: usize, tile: usize, occ: impl Fn(usize) -> i16) -> bool {
+    let a = &b.actors[uid];
+    if a.ignores_zoc() {
+        return true;
+    }
+    if !a.talents.has(Talent::Ghostlike) {
+        return false;
+    }
+    let around = b.map.neighbors[tile].iter().filter(|&&t| t >= 0).map(|&t| occ(t as usize)).filter(|&o| o >= 0 && o as usize != uid);
+    around.map(|o| if b.actors[o as usize].side == a.side { 1 } else { -1 }).sum::<i32>() >= 0
+}
+
+pub fn slips_away(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
+    tile >= 0 && slips_from(b, uid, tile as usize, |t| b.occ_actor[t])
 }
 
 /// Count adjacent allied units in active Shieldwall (for `+5 MDef/RDef` Shieldwall adjacency bonus).
@@ -318,7 +336,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
         // Cannot keep walking through hostile ZoC (standard move stops on entering enemy ZoC).
-        if u != start && !a.ignores_zoc() && zoc_count_at(b, u as i16, a.side) > 0 {
+        if u != start && zoc_count_at(b, u as i16, a.side) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -363,7 +381,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             if is_ally_pass
-                && (!a.ignores_zoc() && zoc_count_at(b, nu as i16, a.side) > 0)
+                && zoc_count_at(b, nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| b.occ_actor[t])
             {
                 continue;
             }
@@ -435,7 +453,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
         let u_ap = out.best_ap[u];
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        if u != start && !a.ignores_zoc() && view.zoc_count_at(u as i16, a.side) > 0 {
+        if u != start && view.zoc_count_at(u as i16, a.side) > 0 && !slips_from(b, uid, u, |t| view.occ_actor_at(t)) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -476,7 +494,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                 continue;
             }
             if is_ally_pass
-                && (!a.ignores_zoc() && view.zoc_count_at(nu as i16, a.side) > 0)
+                && view.zoc_count_at(nu as i16, a.side) > 0 && !slips_from(b, uid, nu, |t| view.occ_actor_at(t))
             {
                 continue;
             }

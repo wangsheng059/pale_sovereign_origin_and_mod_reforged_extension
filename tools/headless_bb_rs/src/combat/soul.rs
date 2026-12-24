@@ -10,8 +10,13 @@ fn hunts_prey(a: &FlatActor) -> bool {
     a.is_undead() || a.is_chief() || a.is_pale_exclusive_champion()
 }
 
+/// `effects.pale_prey`.
+pub(super) fn is_marked_prey(target: &FlatActor) -> bool {
+    target.prey_turns > 0 || target.effects & EFF_PALE_PREY != 0
+}
+
 pub(super) fn is_prey_for(a: &FlatActor, target: &FlatActor) -> bool {
-    (target.prey_turns > 0 || target.effects & EFF_PALE_PREY != 0) && a.side != target.side && hunts_prey(a)
+    is_marked_prey(target) && a.side != target.side && hunts_prey(a)
 }
 
 /// `hasNegativeEffectOnTarget` of the bounty hunter soul.
@@ -65,7 +70,7 @@ pub(super) fn soul_attack_mult(a: &FlatActor, target: &FlatActor, profile: &Atta
 /// Damage the defender's soul shaves off this hit.
 pub(super) fn soul_received_mult(b: &FlatBattleState, target: usize, attacker: usize) -> f32 {
     let t = &b.actors[target];
-    let mut aura = talents::legion_mult(b, target);
+    let mut aura = talents::legion_mult(b, target) * talents::company_mult(t);
     if t.crusader_aura_tier == 4 {
         aura *= 0.95;
     }

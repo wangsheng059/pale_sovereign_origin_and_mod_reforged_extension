@@ -666,15 +666,13 @@ fn apply_effects(
         fixed_hit(b, uid, target, damage, 0.3, false);
         trampled = true;
     }
-    let t = &mut b.actors[target];
+    let t = &b.actors[target];
     if t.alive() {
         let stun = blocked && rules.flags & CHARGE_STUN_ON_BLOCK != 0 || death_charge && (was_staggered || blocked);
         if stun && t.flags & FL_IMM_STUN == 0 {
-            t.stun_turns = t.stun_turns.max(1);
-            t.effects |= EFF_STUNNED;
-            t.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+            b.stun(target, 1);
         } else if trampled && blocked && !t.is_stunned() && t.daze_turns == 0 && t.flags2 & FL2_IMM_DAZE == 0 {
-            t.daze(1);
+            b.daze(target, 1);
         }
         match b.actors[uid].mount.breed {
             MountBreed::Nightmare => haunt(&mut b.actors[target]),

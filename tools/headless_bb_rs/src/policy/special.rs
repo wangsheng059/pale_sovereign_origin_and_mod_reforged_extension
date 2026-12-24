@@ -399,6 +399,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, ti);
     b.refresh_dynamic_auras();
+    crate::combat::settle_push(b, ti);
     let lvl_drop = (orig_tgt_lvl as i32 - pull_lvl as i32).abs();
     if lvl_drop >= 2 && b.actors[ti].tile == pull_t {
         let fdmg = ((lvl_drop - 1) * 10) as i16;

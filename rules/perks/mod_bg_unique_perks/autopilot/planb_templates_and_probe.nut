@@ -794,7 +794,7 @@ F.capturePaleCombatState <- function( _actor )
             if (S.isSkeletonFamily(_actor) && S.followerLevel("wight_captain") >= 3) followers = followers | 8;
             if (S.followerLevel("blood_steward") >= 3 && (S.isUndead(_actor) || S.isSoulbound(_actor))) followers = followers | 16;
         }
-        if (_actor.getCurrentProperties().IsImmuneToZoneOfControl) followers = followers | 64;
+        if (this.slipsAlways(_actor)) followers = followers | 64;
         if (followers != 0) state.flwFlags <- followers;
     }
     this.capturePaleSoulState(_actor, skills, state);
@@ -810,12 +810,23 @@ foreach (key in ["hollow_skull", "thick_hide", "frail_bone", "loose_skull", "cra
     "zombie_seeping_ichor", "ghost_beacon_mist", "sb_imperial_aegis", "grudge", "ghost_cold_edge", "zombie_iron_sinew",
     "zombie_slaughter_instinct", "skel_armor_breaker", "archer_slit_aim", "archer_hollow_watch", "archer_venom_bodkin",
     "ghost_flaw_gaze", "sb_crimson_aristocrat", "toxic_flesh", "gnawing", "skel_frost_marrow", "ghost_dread_flute",
-    "ghost_ice_shroud", "sb_barrow_frostbite"])
+    "ghost_ice_shroud", "sb_barrow_frostbite", "legion_discipline", "former_comrade", "ghost_storm_rift",
+    "sb_chain_resonator", "skel_shield_lock", "skel_duelist_wrist"])
     F.TalentKeys["trait.pale_" + key] <- key;
 foreach (key in ["blood_feast", "barrow_lord", "eternal_legion", "hex_domain", "barrow_chant", "blinding_hex", "blood_thirst"])
     F.TalentKeys["perk.pale_sb_" + key] <- key;
-F.TalentKeys["perk.bgp_arena_veteran"] <- "arena_veteran";
-F.TalentKeys["perk.bgp_undying_saint"] <- "undying_saint";
+foreach (key in ["arena_veteran", "undying_saint", "one_strike", "sword_saint", "armor_breaker", "hunting_fever",
+    "pack_leader", "shared_hatred"])
+    F.TalentKeys["perk.bgp_" + key] <- key;
+foreach (key in ["righteousness", "fortification", "valor"])
+    F.TalentKeys["trait.pale_co_" + key] <- "oath_" + key;
+F.TalentKeys["trait.pale_crusader_penitent_resolve"] <- "penitent";
+F.TalentKeys["trait.pale_crusader_monk_stoic"] <- "stoic";
+F.TalentKeys["effects.pale_crusader_vengeance"] <- "vengeance";
+F.TalentKeys["effects.pale_crusader_hq_sanctuary"] <- "sanctuary";
+F.TalentKeys["effects.pale_grave_pact"] <- "grave_pact";
+F.TalentKeys["effects.bgp_beast_link"] <- "beast";
+F.TalentKeys["perk.rf_ghostlike"] <- "ghostlike";
 F.TalentKeys["perk.pale_crusader_undying_saint"] <- "crusader_saint";
 
 // Weapon types these talents ask for, by name in Const.Items.WeaponType.
@@ -824,27 +835,97 @@ F.TalentWeapons <- {
     fixed_shot = ["Crossbow", "Firearm"], armor_shattering_bolt = ["Crossbow", "Firearm"]
 };
 
+// Immune to zones of control wherever it stands; perk.rf_ghostlike asks who stands around, which the engine does itself.
+F.slipsAlways <- function( _actor )
+{
+    return _actor.getCurrentProperties().IsImmuneToZoneOfControl && !_actor.getSkills().hasSkill("perk.rf_ghostlike");
+};
+
+// What the packet settles about a talent before the battle goes on: the armor and the weapon stay.
+F.talentFits <- function( _key, _skill, _weapon )
+{
+    if (_key == "ghostlike")
+        return _skill.hasValidStaminaModifier();
+    if (_key == "armor_breaker")
+    {
+        local I = ::Const.Items;
+        if (_weapon == null || !_weapon.isItemType(I.ItemType.TwoHanded) || !_weapon.isItemType(I.ItemType.MeleeWeapon))
+            return false;
+        foreach (type in ["Axe", "Hammer", "Mace", "Sword"])
+            if (_weapon.isWeaponType(I.WeaponType[type]))
+                return true;
+        return false;
+    }
+    if (!(_key in this.TalentWeapons))
+        return true;
+    foreach (type in this.TalentWeapons[_key])
+        if (_weapon != null && _weapon.isWeaponType(::Const.Items.WeaponType[type]))
+            return true;
+    return false;
+};
+
+// Counters and partners of the talents above.
+F.talentStateJson <- function( _key, _skill )
+{
+    local ids = function( _list )
+    {
+        local out = "";
+        foreach (id in _list) out += (out == "" ? "" : ",") + id;
+        return "[" + out + "]";
+    };
+    switch (_key)
+    {
+        case "chain_slash": return _skill.m.UsedRound > 0 ? ",\"slashR\":" + _skill.m.UsedRound : "";
+        case "blood_feast": return _skill.m.Stacks > 0 ? ",\"feast\":" + _skill.m.Stacks : "";
+        case "undying_saint":
+        case "crusader_saint": return _skill.m.IsSpent ? ",\"saintU\":1" : "";
+        case "vengeance": return ",\"veng\":[" + _skill.m.Stacks + "," + _skill.m.MaxStacks + "]";
+        case "ghostlike": return _skill.m.Enemies.len() != 0 ? ",\"gstl\":" + ids(_skill.m.Enemies) : "";
+        case "one_strike":
+            local met = [];
+            foreach (id, _ in _skill.m.Attacked) met.push(id);
+            return met.len() != 0 ? ",\"met\":" + ids(met) : "";
+        case "grave_pact":
+            local champion = _skill.m.Champion;
+            return champion != null && !::MSU.isNull(champion) ? ",\"pact\":" + champion.getID() : "";
+        case "beast":
+            local owner = ::BGP.getPetOwner(_skill.getContainer().getActor());
+            return owner != null ? ",\"own\":" + owner.getID() : "";
+    }
+    return "";
+};
+
 F.talentsJson <- function( _actor )
 {
     local skills = _actor.getSkills(), keys = "", out = "";
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+    local know = @(_key) keys += (keys == "" ? "" : ",") + "\"" + _key + "\"";
     foreach (sk in skills.m.Skills)
     {
         if (sk.isGarbage() || !(sk.getID() in this.TalentKeys))
             continue;
         local key = this.TalentKeys[sk.getID()];
-        if (key in this.TalentWeapons)
-        {
-            local fits = false;
-            foreach (type in this.TalentWeapons[key])
-                fits = fits || weapon != null && weapon.isWeaponType(::Const.Items.WeaponType[type]);
-            if (!fits)
-                continue;
-        }
-        keys += (keys == "" ? "" : ",") + "\"" + key + "\"";
-        if (key == "chain_slash" && sk.m.UsedRound > 0) out += ",\"slashR\":" + sk.m.UsedRound;
-        else if (key == "blood_feast" && sk.m.Stacks > 0) out += ",\"feast\":" + sk.m.Stacks;
-        else if ((key == "undying_saint" || key == "crusader_saint") && sk.m.IsSpent) out += ",\"saintU\":1";
+        if (!this.talentFits(key, sk, weapon))
+            continue;
+        know(key);
+        out += this.talentStateJson(key, sk);
+    }
+    local helm = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+    if (helm != null && helm.getID() == "helmet.pale_crusader_eternal_helm")
+        know("eternal_helm");
+    if (_actor.ClassName == "pale_crusader_boss_grandmaster" || _actor.ClassName == "pale_crusader_boss_cardinal")
+        know("pillar");
+    local inscription = skills.getSkillByID("effects.pale_inscription");
+    if (inscription != null)
+    {
+        foreach (key in ["dread", "resonance", "edge"])
+            if (inscription.has(key)) know("insc_" + key);
+        out += ",\"insc\":[" + inscription.m.Rage + "," + ::Math.max(0, inscription.m.ResonanceRound) + "]";
+    }
+    foreach (field, id in { penS = "effects.pale_crusader_penitent_stack", hateS = "effects.bgp_shared_hatred", fevrS = "effects.bgp_hunting_fever" })
+    {
+        local effect = skills.getSkillByID(id);
+        if (effect != null && effect.m.Stacks > 0) out += ",\"" + field + "\":" + effect.m.Stacks;
     }
     if (keys != "")
         out += ",\"tal\":[" + keys + "]";
@@ -853,7 +934,7 @@ F.talentsJson <- function( _actor )
     if (oath != null || skills.hasSkill("effects.pale_crusader_undying_frenzy"))
         out += ",\"frenzyR\":" + (oath != null ? oath.m.AppliedRound + 1 : 1);
     local turns = "", any = false;
-    foreach (id in ["grave_blade_status", "bone_break_status", "stench_status", "hex_domain", "chant"])
+    foreach (id in ["grave_blade_status", "bone_break_status", "stench_status", "hex_domain", "chant", "daunted"])
     {
         local effect = skills.getSkillByID("effects.pale_" + id);
         turns += (turns == "" ? "" : ",") + (effect == null ? 0 : effect.m.Turns);

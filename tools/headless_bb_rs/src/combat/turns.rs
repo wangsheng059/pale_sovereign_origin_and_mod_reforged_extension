@@ -16,6 +16,11 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     if !b.actors[uid].alive() {
         return false;
     }
+    if b.actors[uid].cut_short == CutShort::Resuming {
+        b.actors[uid].cut_short = CutShort::No;
+        b.active_uid = uid as i16;
+        return true;
+    }
     // Round 14 (#163): Capture & clear root turn-already-started guard so Cardinal Vestment / Radiant Scepter
     // do not double-fire on a depth-0 snapshot whose turn has already started.
     let skip_root_equip_start = b.actors[uid].root_turn_started_guard;
@@ -333,7 +338,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     if m_side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
                 }
                 if (b.actors[i].flags2 & FL2_IMM_DAZE) == 0 {
-                    b.actors[i].daze(1);
+                    b.daze(i, 1);
                 }
                 if b.actors[i].hp <= 0 {
                     if !trigger_nine_lives_if_eligible(b, i)
@@ -600,6 +605,13 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if b.active_uid == uid as i16 {
         b.active_uid = -1;
     }
+    if b.actors[uid].cut_short == CutShort::Stopped && b.actors[uid].alive() {
+        let a = &mut b.actors[uid];
+        a.cut_short = CutShort::Resuming;
+        a.is_turn_done = 0;
+        b.push_tq(uid as u16);
+        return;
+    }
     let round = b.round;
     let a = &mut b.actors[uid];
     if !a.alive() || a.is_turn_done == 0 || a.turn_started == 2 {
@@ -813,6 +825,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.passing_step_ready = 0;
     a.effects &= !EFF_TAKE_AIM;
     a.overwhelm_stacks = 0;
+    a.recover_from_withering();
     if a.distracted_turns > 0 {
         a.distracted_turns -= 1;
         if a.distracted_turns <= 0 {
@@ -995,6 +1008,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
 
 #[inline]
 pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
+    b.actors[uid].talents.haunted = 0;
     if b.active_uid == uid as i16 {
         b.active_uid = -1;
     }
@@ -1149,6 +1163,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         a.is_turn_done = 0;
         a.wait_spent = 0;
         a.overwhelm_stacks = 0;
+        a.cut_short = CutShort::No;
         a.mount.start_round();
         a.turn_started = 0;
         a.pale.shaken_stacks = 0;

@@ -933,7 +933,12 @@ F.serializeActorPerksR6Json <- function( _ctx )
     }
     if (uSk.hasSkill("effects.hyena_potion") || uSk.hasSkill("effects.rf_hyena_potion") || uSk.hasSkill("effects.hyena_fur_potion")) s += ",\"hasHyenaP\":true";
     if (uSk.hasSkill("trait.bleeder")) s += ",\"hasBleeder\":true";
-    if (uSk.hasSkill("perk.rf_status_resistance")) s += ",\"hasStRes\":true";
+    try { if (cp.IsResistantToAnyStatuses) s += ",\"hasStRes\":true"; } catch (eASR) {}
+    foreach (field, id in { withT = "effects.withered", chlT = "effects.chilled" })
+    {
+        local fading = uSk.getSkillByID(id);
+        if (fading != null) s += ",\"" + field + "\":" + fading.m.TurnsLeft;
+    }
     if (uSk.hasSkill("effects.net"))
     {
         s += ",\"isNet\":true";

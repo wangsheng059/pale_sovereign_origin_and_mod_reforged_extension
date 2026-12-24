@@ -12,6 +12,7 @@ mod loadout;
 mod map;
 mod mount;
 mod names;
+mod posture;
 mod public_view;
 mod skills;
 mod snapshot;
@@ -20,7 +21,7 @@ mod stats;
 mod talents;
 
 pub use actor::{
-    FlatActor, PaleCombatState, PetSpawnProfile, PetTemplateKind,
+    CutShort, FlatActor, PaleCombatState, PetSpawnProfile, PetTemplateKind,
     PFLAG_2H, PFLAG_BATTLE_FORGED, PFLAG_BEAST, PFLAG_CONFIDENT, PFLAG_DODGE, PFLAG_FEARSOME,
     PFLAG_GHOST, PFLAG_GOBLIN, PFLAG_IMM_KB, PFLAG_IMM_STUN, PFLAG_LICH, PFLAG_LINDWURM,
     PFLAG_NECRO_MINION, PFLAG_NECRO_REGEN, PFLAG_NIMBLE, PFLAG_NINE_LIVES, PFLAG_PATHFINDER,
@@ -41,6 +42,7 @@ pub use loadout::LiveActorSkillMap;
 pub use map::{FastRng, FlatMap};
 pub use mount::*;
 pub use names::{is_soul_species_cls, is_soulbound_cls};
+pub use posture::Posture;
 pub use public_view::PublicBoardView;
 pub use skills::*;
 pub use snapshot::parse_snapshot_json;

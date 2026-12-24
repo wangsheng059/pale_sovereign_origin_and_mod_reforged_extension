@@ -657,10 +657,11 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
             a.ap = 0;
             a.unhorsed = true;
         }
-        if !m.no_daze && !m.has_perk(HORSE_HOOVES) && a.flags2 & FL2_IMM_DAZE == 0 {
-            a.daze(2);
-        }
     }
+    if m.rider != RiderKind::Spectral && !m.no_daze && !m.has_perk(HORSE_HOOVES) && b.actors[uid].flags2 & FL2_IMM_DAZE == 0 {
+        b.daze(uid, 2);
+    }
+    let a = &mut b.actors[uid];
     a.fat = a.fat.min(a.fat_max);
     b.refresh_dynamic_auras();
 }

@@ -9,6 +9,15 @@ use super::soul::SoulState;
 use super::talents::TalentState;
 use serde_json::Value;
 
+/// `TurnSequenceBar.pushEntityBack` on the acting unit: its turn stops and goes on at the end of the round.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum CutShort {
+    #[default]
+    No,
+    Stopped,
+    Resuming,
+}
+
 /// Compact `Copy` actor state (~216 bytes, zero pointers/heap allocations).
 #[derive(Copy, Clone, Debug)]
 pub struct FlatActor {
@@ -177,6 +186,11 @@ pub struct FlatActor {
     pub bleed_stacks: i8,
     pub bleed_turns: i8,
     pub overwhelm_stacks: i8,
+    /// Whether a stagger cut the unit's own turn short.
+    pub cut_short: CutShort,
+    /// `effects.withered` and `effects.chilled`: turns left. Both weigh less with every turn.
+    pub withered_turns: i8,
+    pub chilled_turns: i8,
     pub fa_stacks: i8,
     pub kf_turns: i8,
     pub reach_adv_stacks: i8,
@@ -697,6 +711,9 @@ impl Default for FlatActor {
             bleed_stacks: 0,
             bleed_turns: 0,
             overwhelm_stacks: 0,
+            cut_short: CutShort::No,
+            withered_turns: 0,
+            chilled_turns: 0,
             fa_stacks: 0,
             kf_turns: 0,
             reach_adv_stacks: 0,

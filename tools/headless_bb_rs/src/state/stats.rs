@@ -3,7 +3,8 @@
 use super::hide::Hide;
 use super::mount::{MountFamily, RiderKind};
 use super::flags::*;
-use super::actor::FlatActor;
+use super::actor::{CutShort, FlatActor};
+use super::talents::Talent;
 
 /// `rf_apply_init_mult`, floored. Keeps identity when `mult == 1.0`.
 #[inline]
@@ -858,7 +859,7 @@ impl FlatActor {
     /// Second Wind wait, 0-AP moves, or any usable affordable live `SkillSlot`).
     #[inline]
     pub fn can_continue_turn(&self) -> bool {
-        if self.is_sleeping() || self.is_swallowed() || (self.effects2 & EFF2_UC_BONE_PILE) != 0 {
+        if self.is_sleeping() || self.is_swallowed() || (self.effects2 & EFF2_UC_BONE_PILE) != 0 || self.cut_short == CutShort::Stopped {
             return false;
         }
         if self.ap >= 2 || self.can_second_wind_wait() {
@@ -971,6 +972,37 @@ impl FlatActor {
             (0, 0.75)
         } else {
             (0, 1.0)
+        }
+    }
+
+    /// `onTurnEnd` of `effects.withered` and `effects.chilled`, whose weight the live values contain.
+    pub fn recover_from_withering(&mut self) {
+        if self.withered_turns > 0 {
+            let left = |turns: i8| 1.0 - 0.25 * f32::from(turns);
+            let gain = left(self.withered_turns - 1) / left(self.withered_turns);
+            self.withered_turns -= 1;
+            self.dmg_tot_mult *= gain;
+            self.init_mult *= gain;
+            self.fat_max = (f32::from(self.fat_max) * gain).round() as i16;
+            self.fat_rec += 5;
+        }
+        if self.chilled_turns > 0 {
+            self.chilled_turns -= 1;
+            let last = i16::from(self.chilled_turns == 0);
+            self.ap_max += 1 + last;
+            self.add_init_base(20 + 10 * last);
+        }
+    }
+
+    /// Percent chance to shake off a new status. Daze, stun, stagger, withering, distraction and grave chill are
+    /// physical; their scripts roll the 50% of general resistance and then the 33% on top of it.
+    pub fn status_resistance(&self, physical: bool) -> f32 {
+        let any = self.perks2 & PERK2_STATUS_RES != 0;
+        match physical {
+            true if self.perks2 & PERK2_PHYS_STATUS_RES != 0 => 33.0,
+            true if any => 16.5,
+            false if any => 50.0,
+            _ => 0.0,
         }
     }
 
@@ -1154,6 +1186,34 @@ impl FlatActor {
 
     /// `getMeleeDefense` with `extra` points and the multiplier `scale` of the moment.
     pub fn mdef_against(&self, adj_sw_allies: i32, extra: f32, scale: f32) -> i32 {
+        if self.is_sleeping() {
+            return 0;
+        }
+        let v = self.avenged(self.raw_mdef(adj_sw_allies));
+        let mult = self.defense_mult(true) * self.stat_mult[2] * scale;
+        ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
+    }
+
+    /// `effects.pale_crusader_vengeance` adds 3% per stack to the finished defense.
+    fn avenged(&self, v: f32) -> f32 {
+        let share = 0.03 * f32::from(self.talents.vengeance);
+        if v > 0.0 { v + (v * share + 1e-4).floor() } else { v }
+    }
+
+    /// Takes the vengeance of the root out of the defenses that already contain it.
+    pub(super) fn unbake_vengeance(&mut self) {
+        if self.talents.vengeance == 0 {
+            return;
+        }
+        let excess = |a: &Self, v: f32| {
+            (0..=(v.max(0.0) as i32)).map(|k| k as f32).find(|k| (a.avenged(v - k) - v).abs() < 0.5).unwrap_or(0.0)
+        };
+        let (melee, ranged) = (excess(self, self.raw_mdef(0)), excess(self, self.raw_rdef(0)));
+        self.r1_mdef_unbaked -= melee;
+        self.r1_rdef_unbaked -= ranged;
+    }
+
+    fn raw_mdef(&self, adj_sw_allies: i32) -> f32 {
         let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0
             - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier();
         // A shield lost since the root leaves with its defense.
@@ -1195,20 +1255,16 @@ impl FlatActor {
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 {
             v -= self.taunt_def_pen as f32;
         }
-        if self.is_sleeping() {
-            return 0;
-        }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
             let sw_b = (((self.sh_mdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
-            v += sw_b;
+            v += sw_b + self.fortified_wall();
         }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             v += 10.0;
         }
-        let mult = self.defense_mult(true) * self.stat_mult[2] * scale;
-        ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
+        v
     }
 
     #[inline]
@@ -1218,6 +1274,20 @@ impl FlatActor {
 
     /// `getRangedDefense` with `extra` points and the multiplier `scale` of the moment.
     pub fn rdef_against(&self, adj_sw_allies: i32, extra: f32, scale: f32) -> i32 {
+        if self.is_sleeping() || self.effects & EFF_BGP_SEAL_VANGUARD != 0 && !self.has_shield() {
+            return 0;
+        }
+        let v = self.avenged(self.raw_rdef(adj_sw_allies));
+        let mult = self.defense_mult(false) * self.stat_mult[3] * scale;
+        ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
+    }
+
+    /// `trait.pale_co_fortification` behind a shield wall.
+    fn fortified_wall(&self) -> f32 {
+        if self.talents.has(Talent::OathFortified) { (5.0 * self.champion_def_mult()).floor() } else { 0.0 }
+    }
+
+    fn raw_rdef(&self, adj_sw_allies: i32) -> f32 {
         let mut v = self.r1_rdef_unbaked;
         v += (self.shield_live_def().1 - i32::from(self.r1_sh_rdef)) as f32;
         if (self.perks & PERK_DODGE) != 0 {
@@ -1248,23 +1318,16 @@ impl FlatActor {
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 {
             v -= self.taunt_def_pen as f32;
         }
-        if (self.effects & EFF_BGP_SEAL_VANGUARD) != 0 && !self.has_shield() {
-            return 0;
-        }
-        if self.is_sleeping() {
-            return 0;
-        }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
             let sw_b = (((self.sh_rdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
-            v += sw_b;
+            v += sw_b + self.fortified_wall();
         }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             v += 10.0;
         }
-        let mult = self.defense_mult(false) * self.stat_mult[3] * scale;
-        ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
+        v
     }
 
     /// True when Reforged `perk.inspiring_presence` is active on this actor
@@ -1341,7 +1404,7 @@ impl FlatActor {
         total *= self.soul.kills_mult() * self.standing_talent_mult();
         self.dmg_tot_mult = n(0, 1.0) / total;
         self.dmg_reg_mult = 1.0;
-        self.melee_mult = n(1, 1.0) / self.soul.chosen_mult(self.hp, self.hp_max);
+        self.melee_mult = n(1, 1.0) / (self.soul.chosen_mult(self.hp, self.hp_max) * self.standing_melee_mult());
         self.ranged_mult = n(2, 1.0);
         self.dir_add = n(3, 0.0) - if self.vessel(1) { 0.15 } else { 0.0 };
         self.dir_melee_add = n(4, 0.0);
@@ -1354,6 +1417,7 @@ impl FlatActor {
         if self.crus_zeal_turns > 0 { received *= 0.90; }
         if self.crusader_aura_tier == 4 { received *= 0.95; }
         if self.soul.cleric_on { received *= 0.95; }
+        received *= self.talents.penance_received();
         if self.possessed_turns > 0 || self.effects & EFF_POSSESSED != 0 { received *= self.possessed_received_mult(); }
         if self.effects & EFF_PALE_GRAVE_BLADE != 0 { received *= 1.10; }
         if self.effects & EFF_INDOMITABLE != 0 { received *= 0.50; }
@@ -1631,7 +1695,7 @@ impl FlatActor {
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
-            md_u -= ((self.sh_mdef as f32 * sm).floor() * dm).floor();
+            md_u -= ((self.sh_mdef as f32 * sm).floor() * dm).floor() + self.fortified_wall();
         }
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { md_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { md_u -= 15.0; }
@@ -1661,7 +1725,7 @@ impl FlatActor {
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
-            rd_u -= ((self.sh_rdef as f32 * sm).floor() * dm).floor();
+            rd_u -= ((self.sh_rdef as f32 * sm).floor() * dm).floor() + self.fortified_wall();
         }
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { rd_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { rd_u -= 15.0; }

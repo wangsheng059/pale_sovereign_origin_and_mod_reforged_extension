@@ -3,6 +3,7 @@
 use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_pounce_dest, find_ranged_cover_blocker, ranged_cover_blockers};
 use super::accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 use super::mount;
+use super::movement::settle_push;
 use super::damage::{
     vessel_rite,
     between_the_ribs_mult, calc_expected_damage_part_f32, calc_hit_damage_received_opts,
@@ -572,6 +573,7 @@ fn apply_pale_heavy_stomp_splash(
             };
             b.actors[vu].apply_hp_damage_uc_aware(hp_d as i16);
             super::uc_cloud::on_hit(b, vu, hp_d + applied_arm);
+            talents::on_wounded(b, vu, hp_d);
             if atk_side == 0 {
                 b.p_dmg += hp_d + applied_arm;
             } else {
@@ -644,6 +646,7 @@ fn apply_pale_heavy_stomp_splash(
         let pre_hp = b.actors[vu].hp as i32;
         b.actors[vu].apply_hp_damage_uc_aware(sp_hp as i16);
         super::uc_cloud::on_hit(b, vu, sp_hp + applied_arm);
+        talents::on_wounded(b, vu, sp_hp);
         if atk_side == 0 {
             b.p_dmg += sp_hp + applied_arm;
         } else {
@@ -670,7 +673,7 @@ fn apply_pale_heavy_stomp_splash(
         } else {
             b.stagger(vu);
             if sp_hp >= 15 && pre_hp > 0 {
-                check_morale_dir(b, vu, -1, struck_difficulty(b, Some(atk_uid), vu));
+                if talents::feels_wound(&b.actors[vu], sp_hp) { check_morale_dir(b, vu, -1, struck_difficulty(b, Some(atk_uid), vu)); }
             }
         }
     }
@@ -689,6 +692,31 @@ fn execute_attack_hit_expected(
     skip_costs: bool,
     bb_last_hit: &mut Option<(usize, i32, bool, bool)>,
     landed_hit: &mut bool,
+) -> bool {
+    let (mut blow, mut landed) = (None, false);
+    let done = resolve_expected_hit(b, atk_uid, tgt_uid, prof, prob_scale, skip_costs, bb_last_hit, &mut landed, &mut blow);
+    finish_blow(b, atk_uid, blow, landed);
+    *landed_hit |= landed;
+    done
+}
+
+/// Runs what the attacker's perks do after the blow, whichever way it went.
+fn finish_blow(b: &mut FlatBattleState, atk_uid: usize, blow: Option<talents::Blow>, landed: bool) {
+    if let Some(blow) = blow {
+        talents::after_blow(b, atk_uid, blow, landed);
+    }
+}
+
+fn resolve_expected_hit(
+    b: &mut FlatBattleState,
+    atk_uid: usize,
+    tgt_uid: usize,
+    prof: &AttackProfile,
+    prob_scale: f32,
+    skip_costs: bool,
+    bb_last_hit: &mut Option<(usize, i32, bool, bool)>,
+    landed_hit: &mut bool,
+    blow: &mut Option<talents::Blow>,
 ) -> bool {
     if prob_scale <= 1e-4 || !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
         return false;
@@ -822,7 +850,7 @@ fn execute_attack_hit_expected(
         && b.actors[actual_tgt].is_turn_done == 0
         && main_scale >= 0.25
     {
-        b.actors[actual_tgt].overwhelm_stacks = (b.actors[actual_tgt].overwhelm_stacks + 1).min(5);
+        b.overwhelm(actual_tgt);
     }
 
     // Bone Thorns applies unconditionally on melee attacks (hit or miss).
@@ -858,6 +886,9 @@ fn execute_attack_hit_expected(
     let had_exploit = !prof.is_ranged
         && (b.actors[atk_uid].perks2 & PERK2_EXPLOIT_OPENING) != 0
         && (b.actors[atk_uid].exploit_mask & (1u64 << (actual_tgt.min(63)))) != 0;
+    if main_scale >= 0.5 {
+        *blow = talents::Blow::aim(b, atk_uid, actual_tgt);
+    }
     let mount_mult = mount::mount_attack_mult(b, atk_uid, actual_tgt, prof);
     let hc = calc_hitchance(b, atk_uid, actual_tgt, prof);
     let first_blows = mount::spend_first_blows(b, atk_uid, actual_tgt, prof);
@@ -1024,7 +1055,7 @@ fn execute_attack_hit_expected(
         if p_eff >= 0.50 {
             *landed_hit = true;
             if (b.actors[actual_tgt].flags & FL_IMM_DISARM) == 0 {
-                b.actors[actual_tgt].disarm_turns = b.actors[actual_tgt].disarm_turns.max(1);
+                b.disarm(actual_tgt, 1);
             }
         }
         run_expected_counter(b);
@@ -1061,7 +1092,9 @@ fn execute_attack_hit_expected(
                         b.actors[actual_tgt].tile = push_t;
                     }
                     b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                    fortified_shove(b, atk_uid, actual_tgt, prof);
                     b.refresh_dynamic_auras();
+                    settle_push(b, actual_tgt);
                 }
             }
             if prof.is_repel {
@@ -1075,7 +1108,7 @@ fn execute_attack_hit_expected(
         if p_eff >= 0.50 {
             *landed_hit = true;
             if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-                b.actors[actual_tgt].daze(2);
+                b.daze(actual_tgt, 2);
             }
         }
         run_expected_counter(b);
@@ -1112,6 +1145,7 @@ fn execute_attack_hit_expected(
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 b.stagger(actual_tgt);
                 b.refresh_dynamic_auras();
+                settle_push(b, actual_tgt);
             }
         }
         run_expected_counter(b);
@@ -1123,7 +1157,13 @@ fn execute_attack_hit_expected(
         damage_shield(b, actual_tgt, s_dmg);
     }
 
+    if p_miss_eff >= 0.5 {
+        talents::after_miss(b, atk_uid, actual_tgt, prof);
+    }
     strike_shield_expected(b, atk_uid, actual_tgt, prof, p_miss_eff);
+    if prof.is_ranged && !prof.is_aoe && !prof.astray {
+        divert_miss_expected(b, atk_uid, actual_tgt, prof, p_miss_eff);
+    }
     if p_eff <= 1e-4 {
         run_expected_counter(b);
         return true;
@@ -1290,7 +1330,7 @@ fn execute_attack_hit_expected(
     if prof.is_zombie_orc_bite || prof.is_body_attack() {
         eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01 + dg_da_e;
     }
-    eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
+    eff_dir_add += pale_direct_bonus(b, &b.actors[atk_uid], &b.actors[actual_tgt], prof);
     eff_dir_add += jc_dir_e;
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) { eff_dir_add += 0.20; }
     if b.actors[atk_uid].vessel(1) { eff_dir_add += 0.15; }
@@ -1658,7 +1698,7 @@ fn execute_attack_hit_expected(
                 b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
             }
             if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-                b.actors[actual_tgt].daze(2);
+                b.daze(actual_tgt, 2);
             }
             for i_pr in 0..b.n_actors {
                 b.actors[i_pr].effects &= !EFF_PALE_PREY;
@@ -1704,6 +1744,8 @@ fn execute_attack_hit_expected(
                         b.actors[atk_uid].tile = tt;
                         b.actors[atk_uid].deep_cuts_target_uid = -1;
                     }
+                    b.refresh_dynamic_auras();
+                    settle_push(b, actual_tgt);
                 }
             }
         }
@@ -1722,22 +1764,14 @@ fn execute_attack_hit_expected(
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
         {
             let st_t = if prof.is_heavy_stomp { 1 } else if b.actors[atk_uid].is_2h() { 2 } else { 1 };
-            b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(st_t);
-            b.actors[actual_tgt].effects |= EFF_STUNNED;
-            b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-            b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
-            validate_cover_ally_links(b, actual_tgt);
+            b.stun(actual_tgt, st_t);
         }
         if b.actors[actual_tgt].hp > 0 && b.actors[atk_uid].gods_gaze_stun_charges > 0 {
             b.actors[atk_uid].gods_gaze_stun_charges -= 1;
             if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             {
-                b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
-                b.actors[actual_tgt].effects |= EFF_STUNNED;
-                b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
-                validate_cover_ally_links(b, actual_tgt);
+                b.stun(actual_tgt, 1);
             }
         }
         if !prof.is_ranged && (b.actors[atk_uid].perks2 & PERK2_RATTLE) != 0 && b.actors[actual_tgt].alive() {
@@ -1759,7 +1793,7 @@ fn execute_attack_hit_expected(
             && !b.actors[atk_uid].has_shield()
             && (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0
         {
-            b.actors[actual_tgt].daze(1);
+            b.daze(actual_tgt, 1);
         }
         if (b.actors[atk_uid].perks & PERK_PALE_PLAGUE) != 0
             && b.actors[atk_uid].side != b.actors[actual_tgt].side
@@ -1827,7 +1861,7 @@ fn execute_attack_hit_expected(
         }
         let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
         let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
-        if hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1) {
+        if (hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1)) && talents::feels_wound(&b.actors[actual_tgt], hp_dmg) {
             let threat = if fearsome_active { Some(atk_uid) } else { None };
             let diff = struck_difficulty(b, threat, actual_tgt);
             check_morale_dir(b, actual_tgt, -1, diff);
@@ -1902,6 +1936,14 @@ fn execute_attack_hit_expected(
     true
 }
 
+/// `trait.oath_of_fortification`: a shield shove leaves its victim staggered.
+fn fortified_shove(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) {
+    let a = &b.actors[atk];
+    if prof.is_knockback && a.has_shield() && a.tac_abil_mask & TAC_SM_KICK == 0 && a.talents.has(Talent::OathFortified) {
+        b.stagger(tgt);
+    }
+}
+
 /// `MV_DiversionDamageMult`.
 const ASTRAY_DAMAGE: f32 = 0.75;
 
@@ -1943,34 +1985,60 @@ pub(super) fn raw_shield_defense(t: &FlatActor, ranged: bool) -> f32 {
     f32::from(if ranged { t.sh_rdef } else { t.sh_mdef }) * mastery * wall
 }
 
-/// `skill.divertAttack`: a missed shot flies on to a tile next to its target.
-fn divert_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, landing: &mut i16) {
+/// Tiles `skill.divertAttack` may choose from, and the chance that it does nothing for fear of its own side.
+fn stray_paths(b: &FlatBattleState, atk: usize, tgt: usize) -> Option<(&[i16], f32)> {
     let (from, tile) = (b.actors[atk].tile, b.actors[tgt].tile);
     if !b.actors[atk].alive() || from < 0 || tile < 0 {
-        return;
+        return None;
     }
     let distance = b.map.tile_dist(from, tile);
-    if distance <= 2 {
-        return;
-    }
-    let around = b.map.neighbors[tile as usize];
+    let around = &b.map.neighbors[tile as usize];
     let side = b.actors[atk].side;
     let is_ally = |t: &i16| *t >= 0 && b.occ_actor[*t as usize] >= 0 && b.actors[b.occ_actor[*t as usize] as usize].side == side;
-    let near_ally = around.iter().any(is_ally);
-    if !b.actor_is_player_controlled(atk) && b.rng.randint(1, 100) <= 25 && near_ally {
+    let held = if !b.actor_is_player_controlled(atk) && around.iter().any(is_ally) { 0.25 } else { 0.0 };
+    match distance {
+        ..=2 => None,
+        3 => {
+            let dir = b.map.direction_to(from, tile);
+            Some((&around[dir..=dir], held))
+        }
+        _ => Some((&around[..], held)),
+    }
+}
+
+/// Who stands where a stray shot from `tile` ends, unless a cliff stops it.
+fn stray_victim(b: &FlatBattleState, tile: i16, next: i16) -> Option<usize> {
+    let hit = next >= 0 && b.occ_actor[next as usize] >= 0 && b.map.levels[next as usize] - b.map.levels[tile as usize] <= 1;
+    hit.then(|| b.occ_actor[next as usize] as usize)
+}
+
+fn stray_shot(prof: &AttackProfile) -> AttackProfile {
+    AttackProfile { ap_cost: 0, fat_cost: 0, fat_is_final: true, astray: true, ..*prof }
+}
+
+/// `divert_miss` spread over all the ways the shot can go.
+fn divert_miss_expected(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, missed: f32) {
+    let caught = if prof.use_shield && b.actors[tgt].has_shield() { raw_shield_defense(&b.actors[tgt], true) * 0.02 } else { 0.0 };
+    let tile = b.actors[tgt].tile;
+    let Some((paths, held)) = stray_paths(b, atk, tgt) else { return };
+    let chance = (missed - caught).max(0.0) * (1.0 - held) / paths.len() as f32;
+    let victims: Vec<usize> = paths.iter().filter_map(|&next| stray_victim(b, tile, next)).collect();
+    for victim in victims {
+        execute_attack_hit_expected(b, atk, victim, &stray_shot(prof), chance, true, &mut None, &mut false);
+    }
+}
+
+/// `skill.divertAttack`: a missed shot flies on to a tile next to its target.
+fn divert_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, landing: &mut i16) {
+    let tile = b.actors[tgt].tile;
+    let Some((paths, held)) = stray_paths(b, atk, tgt) else { return };
+    let paths = paths.to_vec();
+    if held > 0.0 && b.rng.randint(1, 100) <= 25 {
         return;
     }
-    let dir = if distance >= 4 {
-        b.rng.randint(0, 5) as usize
-    } else {
-        b.map.direction_to(from, tile)
-    };
-    let next = around[dir];
-    if next < 0 || b.occ_actor[next as usize] < 0 || b.map.levels[next as usize] - b.map.levels[tile as usize] > 1 {
-        return;
-    }
-    let victim = b.occ_actor[next as usize] as usize;
-    let stray = AttackProfile { ap_cost: 0, fat_cost: 0, fat_is_final: true, astray: true, ..*prof };
+    let next = paths[if paths.len() > 1 { b.rng.randint(0, 5) as usize } else { 0 }];
+    let Some(victim) = stray_victim(b, tile, next) else { return };
+    let stray = stray_shot(prof);
     let mut tile_hit = next;
     let mut hit = false;
     execute_attack_hit(b, atk, victim, &stray, &mut None, &mut tile_hit, &mut hit);
@@ -1991,6 +2059,23 @@ fn execute_attack_hit(
     if b.expected_afterstate_mode {
         return execute_attack_hit_expected(b, atk_uid, tgt_uid, prof, 1.0, false, bb_last_hit, landed_hit);
     }
+    let (mut blow, mut landed) = (None, false);
+    let done = resolve_hit_roll(b, atk_uid, tgt_uid, prof, bb_last_hit, landing, &mut landed, &mut blow);
+    finish_blow(b, atk_uid, blow, landed);
+    *landed_hit |= landed;
+    done
+}
+
+fn resolve_hit_roll(
+    b: &mut FlatBattleState,
+    atk_uid: usize,
+    tgt_uid: usize,
+    prof: &AttackProfile,
+    bb_last_hit: &mut Option<(usize, i32, bool, bool)>,
+    landing: &mut i16,
+    landed_hit: &mut bool,
+    blow: &mut Option<talents::Blow>,
+) -> bool {
     if !b.actors[atk_uid].alive() || !b.actors[tgt_uid].alive() {
         return false;
     }
@@ -2120,7 +2205,7 @@ fn execute_attack_hit(
 
     // Overwhelm applies even on miss!
     if (b.actors[atk_uid].perks & PERK_OVERWHELM) != 0 && b.actors[actual_tgt].is_turn_done == 0 {
-        b.actors[actual_tgt].overwhelm_stacks = (b.actors[actual_tgt].overwhelm_stacks + 1).min(5);
+        b.overwhelm(actual_tgt);
     }
 
     // Local `bgp_graft_bone_effect`: Bone Thorns reflects piercing HP damage on ANY hostile melee attack (hit OR miss!)
@@ -2165,6 +2250,7 @@ fn execute_attack_hit(
     let had_exploit = !prof.is_ranged
         && (b.actors[atk_uid].perks2 & PERK2_EXPLOIT_OPENING) != 0
         && (b.actors[atk_uid].exploit_mask & (1u64 << (actual_tgt.min(63)))) != 0;
+    *blow = talents::Blow::aim(b, atk_uid, actual_tgt);
     let mount_mult = mount::mount_attack_mult(b, atk_uid, actual_tgt, prof);
     let hc = calc_hitchance(b, atk_uid, actual_tgt, prof);
     let first_blows = mount::spend_first_blows(b, atk_uid, actual_tgt, prof);
@@ -2242,7 +2328,7 @@ fn execute_attack_hit(
             && b.rng.randint(1, 100) <= hc
         {
             let dur = if b.active_uid == actual_tgt as i16 { 2 } else { 1 };
-            b.actors[actual_tgt].disarm_turns = b.actors[actual_tgt].disarm_turns.max(dur);
+            b.disarm(actual_tgt, dur);
         }
         // Gen 88 (#54): Defensive Bearded Blade on defender triggers on melee miss if `rand(1,100) > hc`
         if !prof.is_ranged
@@ -2255,7 +2341,7 @@ fn execute_attack_hit(
             b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
             if (b.actors[atk_uid].flags & FL_IMM_DISARM) == 0 {
                 let dur = if b.active_uid == atk_uid as i16 { 2 } else { 1 };
-                b.actors[atk_uid].disarm_turns = b.actors[atk_uid].disarm_turns.max(dur);
+                b.disarm(atk_uid, dur);
             }
         }
         if !prof.is_ranged {
@@ -2403,7 +2489,7 @@ fn execute_attack_hit(
         && b.rng.randint(1, 100) <= hc
     {
         let dur = if b.active_uid == actual_tgt as i16 { 2 } else { 1 };
-        b.actors[actual_tgt].disarm_turns = b.actors[actual_tgt].disarm_turns.max(dur);
+        b.disarm(actual_tgt, dur);
     }
     if (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 && b.actors[actual_tgt].has_shield() {
         let s_dmg = (b.actors[atk_uid].sh_dmg as i16).max(32);
@@ -2504,7 +2590,7 @@ fn execute_attack_hit(
     if prof.is_disarm {
         *landed_hit = true;
         if (b.actors[actual_tgt].flags & FL_IMM_DISARM) == 0 {
-            b.actors[actual_tgt].disarm_turns = b.actors[actual_tgt].disarm_turns.max(1);
+            b.disarm(actual_tgt, 1);
         }
         return true;
     }
@@ -2538,7 +2624,9 @@ fn execute_attack_hit(
                     b.actors[actual_tgt].tile = push_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                fortified_shove(b, atk_uid, actual_tgt, prof);
                 b.refresh_dynamic_auras();
+                settle_push(b, actual_tgt);
             }
         }
         if prof.is_repel {
@@ -2549,7 +2637,7 @@ fn execute_attack_hit(
     if prof.is_shield_bash {
         *landed_hit = true;
         if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-            b.actors[actual_tgt].daze(2);
+            b.daze(actual_tgt, 2);
         }
         return true;
     }
@@ -2581,6 +2669,7 @@ fn execute_attack_hit(
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 b.stagger(actual_tgt);
                 b.refresh_dynamic_auras();
+                settle_push(b, actual_tgt);
             }
         }
         return true;
@@ -2743,7 +2832,7 @@ fn execute_attack_hit(
     if prof.is_zombie_orc_bite || prof.is_body_attack() {
         eff_dir_add -= (b.actors[atk_uid].wep_dir_add_pct as f32) * 0.01 + dg_da_mc;
     }
-    eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
+    eff_dir_add += pale_direct_bonus(b, &b.actors[atk_uid], &b.actors[actual_tgt], prof);
     eff_dir_add += jc_dir_e;
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) {
         eff_dir_add += 0.20;
@@ -3187,7 +3276,7 @@ fn execute_attack_hit(
             b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
         }
         if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-            b.actors[actual_tgt].daze(2);
+            b.daze(actual_tgt, 2);
         }
         for i_pr in 0..b.n_actors {
             b.actors[i_pr].effects &= !EFF_PALE_PREY;
@@ -3264,6 +3353,7 @@ fn execute_attack_hit(
                     b.actors[atk_uid].deep_cuts_target_uid = -1;
                 }
                 b.refresh_dynamic_auras();
+                settle_push(b, actual_tgt);
             }
         }
     }
@@ -3290,20 +3380,13 @@ fn execute_attack_hit(
                 && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             {
-                b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
-                b.actors[actual_tgt].effects |= EFF_STUNNED;
-                b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                validate_cover_ally_links(b, actual_tgt);
+                b.stun(actual_tgt, 1);
             }
         }
     }
     if prof.is_stun && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
         let st_t = if prof.is_heavy_stomp { 1 } else if b.actors[atk_uid].is_2h() { 2 } else { 1 };
-        b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(st_t);
-        b.actors[actual_tgt].effects |= EFF_STUNNED;
-        b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-        b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
-        validate_cover_ally_links(b, actual_tgt);
+        b.stun(actual_tgt, st_t);
     }
     if prof.is_heavy_stomp {
         apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, None);
@@ -3314,11 +3397,7 @@ fn execute_attack_hit(
         if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
         {
-            b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
-            b.actors[actual_tgt].effects |= EFF_STUNNED;
-            b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-            b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
-            validate_cover_ally_links(b, actual_tgt);
+            b.stun(actual_tgt, 1);
         }
     }
     // Gen 88 (#48): `perk.rf_rattle` on Blunt + Hammer melee hit (or any-weapon Blunt on Unhold `PERK2_RATTLE_ANY_WEP`),
@@ -3379,14 +3458,10 @@ fn execute_attack_hit(
     if !prof.is_ranged && is_head && (b.actors[atk_uid].flags2 & FL2_HAS_MACE_WEP) != 0 && (b.actors[atk_uid].perks & PERK_CONCUSSIVE_STRIKES) != 0 {
         if b.actors[atk_uid].is_2h() || b.actors[actual_tgt].daze_turns > 0 {
             if (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
-                b.actors[actual_tgt].stun_turns = b.actors[actual_tgt].stun_turns.max(1);
-                b.actors[actual_tgt].effects |= EFF_STUNNED;
-                b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.actors[actual_tgt].effects2 &= !EFF2_BEARDED_BLADE;
-                validate_cover_ally_links(b, actual_tgt);
+                b.stun(actual_tgt, 1);
             }
         } else if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-            b.actors[actual_tgt].daze(2);
+            b.daze(actual_tgt, 2);
         }
     }
     if !prof.is_ranged
@@ -3396,7 +3471,7 @@ fn execute_attack_hit(
         && !b.actors[atk_uid].has_shield()
         && (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0
     {
-        b.actors[actual_tgt].daze(1);
+        b.daze(actual_tgt, 1);
     }
     // Gen 88 (#44): `perk.pale_ud_plague` checks `!PERK2_IMM_POISON` and NEVER refreshes if already poisoned!
     if (b.actors[atk_uid].perks & PERK_PALE_PLAGUE) != 0
@@ -3670,7 +3745,7 @@ fn execute_attack_hit(
     // Exact MV / Reforged Hit Morale Check & Fearsome (`-40*(1 - hp/hpMax) - max(0, 0.20 * attacker.effective_bravery())`)
     let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
     let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
-    if hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1) {
+    if (hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1)) && talents::feels_wound(&b.actors[actual_tgt], hp_dmg) {
         let threat = if fearsome_active { Some(atk_uid) } else { None };
         let diff = struck_difficulty(b, threat, actual_tgt);
         check_morale_dir(b, actual_tgt, -1, diff);
