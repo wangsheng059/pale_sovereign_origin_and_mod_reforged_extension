@@ -392,6 +392,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         c.ok(fresh != null, "the same rider with a sword is worth bracing for");
         c.ok(brace(archer, 9, false) == null, "allies already fighting within reach -> join them instead of bracing");
         c.ok(brace(archer, 7) == null, "a rider he can reach and stab this turn -> close in instead of bracing");
+        // Behind his own polearm the wall covers nobody: he steps up in front first. Beside it he is in the front rank already.
+        local pike = spawn(footman, ::Const.Faction.Enemy, 6, 6, "pike"), ahead = null;
+        prepare(spearman);
+        c.ok(brace(archer, 9) == null, "a comrade stands between him and the rider -> no spearwall behind his back");
+        AI.openCache(shield, spearman, [archer]);
+        AI.Cache.Enemies = [archer];
+        ahead = AI.findWallStep(shield, spearman, AI.getRoleProfile(spearman), null, [archer], {}, { CandidatesCount = 0, RejectedReasons = [] });
+        c.ok(ahead != null && ahead.StepTile.getDistanceTo(archer.getTile()) <= pike.getTile().getDistanceTo(archer.getTile()), "he walks up to the front rank instead");
+        c.ok(ahead != null && spearman.getActionPoints() - ahead.PaidAP >= spearman.getSkills().getSkillByID("actives.spearwall").getActionPointCost(), "and keeps the action points for the wall");
+        c.ok(ahead != null && AI.isWallUseful(spearman, ahead.StepTile, archer, AI.collectAllies(spearman)), "where the wall does stop the rider");
+        AI.closeCache();
+        T.placeAt(pike, X + 5, Y + 7);
+        c.ok(brace(archer, 9) != null, "a comrade at his side is no reason to hold back");
+        T.despawnUnit(pike);
+        // A rider with a two-tile weapon next to the wall's edge never has to walk into it.
+        T.placeAt(archer, X + 7, Y + 6);
+        c.ok(AI.isWallUseful(spearman, spearman.getTile(), archer, []), "a sword rider two tiles away still has to come closer");
+        archer.getItems().unequip(archer.getMainhandItem());
+        archer.getItems().equip(::new("scripts/items/weapons/pale_war_lance"));
+        archer.getSkills().update();
+        c.ok(AI.getStandingReach(archer) == 2 && !AI.isWallUseful(spearman, spearman.getTile(), archer, []), "a lancer two tiles away stabs over it");
+        archer.getItems().unequip(archer.getMainhandItem());
+        archer.getItems().equip(::new("scripts/items/weapons/arming_sword"));
+        archer.getSkills().update();
         // A raised wall only stabs those who walk into it, so its owner stays put.
         local walk = shield.getAgent().getBehavior(::Const.AI.Behavior.ID.EngageMelee);
         spearman.getSkills().add(::new("scripts/skills/effects/spearwall_effect"));

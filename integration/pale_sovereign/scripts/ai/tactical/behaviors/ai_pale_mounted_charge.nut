@@ -482,6 +482,17 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
             return true;
         }
 
+        // The navigator needs a moment to settle. Handing over earlier makes onEvaluate skip this behavior
+        // (AI.isNavigating), and the vanilla advance takes the action points meant for the next step.
+        if (this.m.Phase == "arrived")
+        {
+            if (nav.IsTravelling && ++this.m.WaitTicks <= 180)
+                return false;
+            ++this.m.TurnActions;
+            this.resetPlan();
+            return true;
+        }
+
         // Phase 1: Movement (for move_only or step-then-charge).
         if (this.m.Phase == "move")
         {
@@ -556,9 +567,9 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
 
             if (this.m.Mode == "move_only")
             {
-                ++this.m.TurnActions;
-                this.resetPlan();
-                return true;
+                this.m.Phase = "arrived";
+                this.m.WaitTicks = 0;
+                return false;
             }
 
             // Transition move_charge -> charge cleanly after navigator finishes travel.

@@ -3143,6 +3143,7 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         consider(this.findBestSlayMountOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestUnhorseOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
         consider(this.findBestSpearwallOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        consider(this.findWallStep(_behavior, actor, role, baseline, enemies, _failedKeys, diag));
         if (!this.isUnderAutopilot(actor))
             consider(this.findBestStrikeOption(_behavior, actor, role, baseline, enemies, _failedKeys, diag));
         consider(this.findBestPositioningOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
@@ -3395,7 +3396,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
         if (ag == null)
             return score;
         local myTile = _entity.getTile();
-        local enemyChargers = 0, comers = 0, isKited = false;
+        local enemyChargers = 0, comers = 0, isKited = false, usable = false, allies = AI.collectAllies(_entity);
         foreach (op in ag.getKnownOpponents())
         {
             local foe = AI.unwrap(op.Actor);
@@ -3410,11 +3411,15 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
             }
             if (d <= 5)
                 ++comers;
+            usable = usable || AI.isWallUseful(_entity, myTile, foe, allies);
             if (AI.isChargeCapable(foe) && !st.Family.Charge.IgnoreSpearwall && M.chargeCooldownLeft(st) == 0 && d >= 2 && d <= M.chargeRange(st) + 3)
                 ++enemyChargers;
         }
         // 骑射手不冲锋也不贴身：附近没有会走上来的近战敌人时，架矛只是站着挨射
         if (isKited && comers == 0 && enemyChargers == 0)
+            return ::Const.AI.Behavior.Score.Zero;
+        // 队友挡在前面，或者对方在两格外就打得到人：矛墙刺不到谁
+        if (!usable)
             return ::Const.AI.Behavior.Score.Zero;
         if (enemyChargers > 0)
             score *= (1.0 + 0.25 * ::Math.min(3, enemyChargers));
