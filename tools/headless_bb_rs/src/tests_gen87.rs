@@ -1707,6 +1707,9 @@ fn test_g87_cat3_bombs_ally_rescue_pets_line_breaker_and_bgp() {
         let ft = s.actors[2].tile;
         assert!(execute_throw_bomb_rs(&mut s, 0, ft, BOMB_SUB_DAZE));
         assert_ne!(s.actors[2].effects & EFF_DAZED, 0, "Daze bomb must apply EFF_DAZED");
+        assert_eq!(s.actors[0].fat_max, st.actors[0].fat_max * 3 / 4, "the thrower stands in the blast");
+        s.actors[0].undaze();
+        assert_eq!(s.actors[0].fat_max, st.actors[0].fat_max);
         s.actors[0].ap = 9;
         let arm0 = s.actors[2].body_arm;
         assert!(execute_throw_bomb_rs(&mut s, 0, ft, BOMB_SUB_ACID));

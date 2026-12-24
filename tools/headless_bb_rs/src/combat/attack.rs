@@ -4,10 +4,11 @@ use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_pou
 use super::accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 use super::mount;
 use super::damage::{
+    vessel_rite,
     between_the_ribs_mult, calc_expected_damage_part_f32, calc_hit_damage_received_opts,
     leverage_applies, receive_hit, resolve_hit, target_has_bear_down_status, target_has_bone_breaker_status,
 };
-use super::morale::{check_morale_dir, low_morale, roll_morale_check};
+use super::morale::{check_morale_dir, low_morale, roll_morale_check, struck_difficulty};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
 use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
 use super::talents;
@@ -68,6 +69,13 @@ fn apply_uc_decrepitude_if_triggered(b: &mut FlatBattleState, def_uid: usize, at
 /// Gen 89 (#126): UC Necrosavant (`uc_form == 3`) Blood Frenzy on-hit leech (25% adjacent / 10% ranged or lethal)
 /// and non-cleaver single bleed opening (`hp_dmg >= 6`).
 #[inline]
+fn vessel_lifesteal(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
+    let a = &mut b.actors[uid];
+    if a.vessel(2) && a.vessel_tier >= 0 && a.alive() {
+        a.heal_hp_uc_aware((hp_dmg as f32 * 0.15).floor() as i16);
+    }
+}
+
 fn apply_uc_necrosavant_on_hit(
     b: &mut FlatBattleState,
     atk_uid: usize,
@@ -165,7 +173,7 @@ fn apply_rf_bleed_stacks(b: &mut FlatBattleState, tgt_uid: usize, bleed_add: i8)
         let new_added = prev_added.saturating_add(1);
         b.actors[tgt_uid].bleed_added_this_turn = new_added;
         if prev_added < bleed_thr && new_added >= bleed_thr {
-            let diff = (-40.0 * (1.0 - b.actors[tgt_uid].hp_pct())).round() as i32;
+            let diff = (-40.0 * (1.0 - b.actors[tgt_uid].hp_pct())).floor() as i32;
             check_morale_dir(b, tgt_uid, -1, diff);
         }
     }
@@ -579,7 +587,7 @@ fn apply_pale_heavy_stomp_splash(
             if b.actors[vu].hp <= 0 {
                 on_actor_killed_ext(b, Some(atk_uid), vu, false, false, false);
             } else if (p_eff >= 0.50 && n_vic == 1) || w >= 0.35 {
-                b.actors[vu].stagger();
+                b.stagger(vu);
             }
         }
     } else {
@@ -651,10 +659,9 @@ fn apply_pale_heavy_stomp_splash(
         if b.actors[vu].hp <= 0 {
             on_actor_killed_ext(b, Some(atk_uid), vu, false, false, false);
         } else {
-            b.actors[vu].stagger();
+            b.stagger(vu);
             if sp_hp >= 15 && pre_hp > 0 {
-                let pen = -((sp_hp as f32 / (b.actors[vu].hp_max.max(1) as f32)) * 40.0).round() as i32;
-                check_morale_dir(b, vu, -1, pen);
+                check_morale_dir(b, vu, -1, struck_difficulty(b, Some(atk_uid), vu));
             }
         }
     }
@@ -935,9 +942,8 @@ fn execute_attack_hit_expected(
 
     // Expected defender fatigue from hit/dodge/block.
     if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() && main_scale > 1e-4 {
-        let block_f = if !prof.is_ranged && b.actors[actual_tgt].has_shield() && prof.use_shield { 7.5f32 } else { 5.0f32 };
-        let exp_def_fat = (p_eff * 5.0 + if prof.is_ranged { 0.0 } else { p_miss_eff * block_f }).round() as i16;
-        b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + exp_def_fat).min(b.actors[actual_tgt].fat_max);
+        let dealt = prof.fatigue_dealt(&b.actors[atk_uid]);
+        b.actors[actual_tgt].tire_expected(p_eff * dealt, if prof.is_ranged { 0.0 } else { p_miss_eff });
     }
 
     // Tempo & melee attack tracking (applies on active sword attacks hit or miss).
@@ -1050,7 +1056,7 @@ fn execute_attack_hit_expected(
                 }
             }
             if prof.is_repel {
-                b.actors[actual_tgt].stagger();
+                b.stagger(actual_tgt);
             }
         }
         run_expected_counter(b);
@@ -1060,8 +1066,7 @@ fn execute_attack_hit_expected(
         if p_eff >= 0.50 {
             *landed_hit = true;
             if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-                b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
-                b.actors[actual_tgt].effects |= EFF_DAZED;
+                b.actors[actual_tgt].daze(2);
             }
         }
         run_expected_counter(b);
@@ -1096,7 +1101,7 @@ fn execute_attack_hit_expected(
                     b.actors[actual_tgt].tile = pull_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.actors[actual_tgt].stagger();
+                b.stagger(actual_tgt);
                 b.refresh_dynamic_auras();
             }
         }
@@ -1239,6 +1244,7 @@ fn execute_attack_hit_expected(
     if b.actors[atk_uid].kf_turns > 0 { mult *= 1.25; }
     if (b.actors[atk_uid].perks & PERK_DECISIVE) != 0 && b.actors[atk_uid].decisive_stacks >= 3 { mult *= 1.15; }
     if (b.actors[atk_uid].effects & EFF_DISTRACTED) != 0 || b.actors[atk_uid].distracted_turns > 0 { mult *= 0.65; }
+    mult *= vessel_rite(b, atk_uid);
     if (b.actors[atk_uid].effects & EFF_DAZED) != 0 || b.actors[atk_uid].daze_turns > 0 { mult *= 0.75; }
     if (b.actors[atk_uid].effects & EFF_DEEP_IMPACT) != 0 { mult *= b.actors[atk_uid].deep_impact_mult(); }
     if had_cheap_trick { mult *= 0.50; }
@@ -1284,7 +1290,7 @@ fn execute_attack_hit_expected(
     eff_dir_add += pale_direct_bonus(&b.actors[atk_uid], &b.actors[actual_tgt], prof);
     eff_dir_add += jc_dir_e;
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) { eff_dir_add += 0.20; }
-    if (b.actors[atk_uid].effects & EFF_BGP_VESSEL) != 0 { eff_dir_add += 0.12; }
+    if b.actors[atk_uid].vessel(1) { eff_dir_add += 0.15; }
     if (b.actors[atk_uid].effects & EFF_BGP_SEAL_SHADOW) != 0
         && b.actors[actual_tgt].hp >= b.actors[actual_tgt].hp_max
         && b.actors[actual_tgt].body_arm >= b.actors[actual_tgt].body_arm_max
@@ -1601,6 +1607,7 @@ fn execute_attack_hit_expected(
     if b.actors[actual_tgt].hp <= 0 {
         on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
         apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
+        vessel_lifesteal(b, atk_uid, hp_dmg);
         if prof.is_pummel
             && b.actors[atk_uid].alive()
             && !b.actors[atk_uid].is_rooted()
@@ -1631,6 +1638,7 @@ fn execute_attack_hit_expected(
         check_command_link_pain_trigger(b, actual_tgt, false);
     }
     apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
+    vessel_lifesteal(b, atk_uid, hp_dmg);
     if prof.is_heavy_stomp {
         apply_pale_heavy_stomp_splash(b, atk_uid, actual_tgt, tgt_tile_orig, prof, stomp_splash_reg, stomp_splash_arm, dir_m, Some(p_eff));
     }
@@ -1646,8 +1654,7 @@ fn execute_attack_hit_expected(
                 b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
             }
             if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-                b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
-                b.actors[actual_tgt].effects |= EFF_DAZED;
+                b.actors[actual_tgt].daze(2);
             }
             for i_pr in 0..b.n_actors {
                 b.actors[i_pr].effects &= !EFF_PALE_PREY;
@@ -1658,7 +1665,7 @@ fn execute_attack_hit_expected(
             b.actors[actual_tgt].effects |= EFF_PALE_PREY;
         }
         if prof.is_pummel {
-            b.actors[actual_tgt].stagger();
+            b.stagger(actual_tgt);
             if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
                 && !b.actors[actual_tgt].is_rooted()
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -1748,8 +1755,7 @@ fn execute_attack_hit_expected(
             && !b.actors[atk_uid].has_shield()
             && (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0
         {
-            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(1);
-            b.actors[actual_tgt].effects |= EFF_DAZED;
+            b.actors[actual_tgt].daze(1);
         }
         if (b.actors[atk_uid].perks & PERK_PALE_PLAGUE) != 0
             && b.actors[atk_uid].side != b.actors[actual_tgt].side
@@ -1813,17 +1819,13 @@ fn execute_attack_hit_expected(
             && atk_dist <= 1
         {
             b.actors[atk_uid].trip_artist_spent = 1;
-            b.actors[actual_tgt].stagger();
+            b.stagger(actual_tgt);
         }
         let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
         let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
         if hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1) {
-            let fearsome_pen = if fearsome_active {
-                (b.actor_effective_bravery(atk_uid) * 0.20).max(0.0)
-            } else {
-                0.0
-            };
-            let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct()) - fearsome_pen).round() as i32;
+            let threat = if fearsome_active { Some(atk_uid) } else { None };
+            let diff = struck_difficulty(b, threat, actual_tgt);
             check_morale_dir(b, actual_tgt, -1, diff);
         }
         let has_sdmg_cur = (prof.dmg_meta & SDMG_KNOWN) != 0;
@@ -2221,15 +2223,8 @@ fn execute_attack_hit(
                 b.actors[atk_uid].disarm_turns = b.actors[atk_uid].disarm_turns.max(dur);
             }
         }
-        // Gen 87 Pillar 2: Authentic defender dodge / shield-block fatigue ledger (+5 dodge, +10 shield block on AoO/melee).
-        if !prof.is_ranged && !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
-            let block_fat: i16 = if b.actors[actual_tgt].has_shield() && prof.use_shield {
-                let (sh_m, _) = b.actors[actual_tgt].shield_live_def();
-                if sh_m > 0 && final_roll <= (hc + sh_m).min(100) { 10 } else { 5 }
-            } else {
-                5
-            };
-            b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + block_fat).min(b.actors[actual_tgt].fat_max);
+        if !prof.is_ranged {
+            b.actors[actual_tgt].tire_evading();
         }
         if !prof.is_ranged {
             b.actors[atk_uid].pale.phase_turns = 0;
@@ -2387,9 +2382,8 @@ fn execute_attack_hit(
         }
     }
     let target_fat_before = b.actors[actual_tgt].fat;
-    if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
-        b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
-    }
+    let dealt = prof.fatigue_dealt(&b.actors[atk_uid]);
+    b.actors[actual_tgt].tire_struck(dealt);
     b.actors[atk_uid].fa_stacks = 0;
     // Gen 88 (#28): Tempo stacks ONLY on active turn, non-ranged sword weapon attack, deduped by (skill_seq, target_uid)
     if !prof.is_ranged
@@ -2520,15 +2514,14 @@ fn execute_attack_hit(
             }
         }
         if prof.is_repel {
-            b.actors[actual_tgt].stagger();
+            b.stagger(actual_tgt);
         }
         return true;
     }
     if prof.is_shield_bash {
         *landed_hit = true;
         if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
-            b.actors[actual_tgt].effects |= EFF_DAZED;
+            b.actors[actual_tgt].daze(2);
         }
         return true;
     }
@@ -2558,7 +2551,7 @@ fn execute_attack_hit(
                     b.actors[actual_tgt].tile = pull_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.actors[actual_tgt].stagger();
+                b.stagger(actual_tgt);
                 b.refresh_dynamic_auras();
             }
         }
@@ -2679,6 +2672,7 @@ fn execute_attack_hit(
     if b.actors[atk_uid].kf_turns > 0 { mult *= 1.25; }
     if (b.actors[atk_uid].perks & PERK_DECISIVE) != 0 && b.actors[atk_uid].decisive_stacks >= 3 { mult *= 1.15; }
     if (b.actors[atk_uid].effects & EFF_DISTRACTED) != 0 || b.actors[atk_uid].distracted_turns > 0 { mult *= 0.65; }
+    mult *= vessel_rite(b, atk_uid);
     if (b.actors[atk_uid].effects & EFF_DAZED) != 0 || b.actors[atk_uid].daze_turns > 0 { mult *= 0.75; }
     if (b.actors[atk_uid].effects & EFF_DEEP_IMPACT) != 0 { mult *= b.actors[atk_uid].deep_impact_mult(); }
     if had_cheap_trick { mult *= 0.50; }
@@ -2726,8 +2720,8 @@ fn execute_attack_hit(
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(&b.actors[actual_tgt]) {
         eff_dir_add += 0.20;
     }
-    if (b.actors[atk_uid].effects & EFF_BGP_VESSEL) != 0 {
-        eff_dir_add += 0.12;
+    if b.actors[atk_uid].vessel(1) {
+        eff_dir_add += 0.15;
     }
     if (b.actors[atk_uid].effects & EFF_BGP_SEAL_SHADOW) != 0
         && b.actors[actual_tgt].hp >= b.actors[actual_tgt].hp_max
@@ -3078,7 +3072,7 @@ fn execute_attack_hit(
             b.fire_tile_turns[ft as usize] = 2;
             let atk_side_fa = b.actors[atk_uid].side;
             if b.actors[actual_tgt].hp > 0 && b.actors[actual_tgt].side != atk_side_fa {
-                let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct())).round() as i32;
+                let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct())).floor() as i32;
                 check_morale_dir(b, actual_tgt, -1, diff);
             }
             for d_fa in 0..6 {
@@ -3086,7 +3080,7 @@ fn execute_attack_hit(
                 if nb_fa >= 0 && b.occ_actor[nb_fa as usize] >= 0 {
                     let eu_fa = b.occ_actor[nb_fa as usize] as usize;
                     if b.actors[eu_fa].alive() && b.actors[eu_fa].side != atk_side_fa {
-                        let diff = (-40.0 * (1.0 - b.actors[eu_fa].hp_pct())).round() as i32;
+                        let diff = (-40.0 * (1.0 - b.actors[eu_fa].hp_pct())).floor() as i32;
                         check_morale_dir(b, eu_fa, -1, diff);
                     }
                 }
@@ -3120,6 +3114,7 @@ fn execute_attack_hit(
                 && (hp_dmg >= pre_hp + 10 || (is_head && hp_dmg >= 20) || b.rng.randint(1, 100) <= 35));
         on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, is_fatality);
         apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
+        vessel_lifesteal(b, atk_uid, hp_dmg);
         // Gen 88 (#41): If `rf_pummel` directly killed target leaving its tile empty, attacker steps in!
         if prof.is_pummel
             && b.actors[atk_uid].alive()
@@ -3155,6 +3150,7 @@ fn execute_attack_hit(
         b.refresh_dynamic_auras();
     }
     apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
+    vessel_lifesteal(b, atk_uid, hp_dmg);
 
     // Pale Soul Strike bonus effects (#29: unique global Prey clearing old prey first, +5 Fat, Daze 2T, Will*0.20 direct HP dmg)
     if prof.is_soul_strike {
@@ -3162,8 +3158,7 @@ fn execute_attack_hit(
             b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
         }
         if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
-            b.actors[actual_tgt].effects |= EFF_DAZED;
+            b.actors[actual_tgt].daze(2);
         }
         for i_pr in 0..b.n_actors {
             b.actors[i_pr].effects &= !EFF_PALE_PREY;
@@ -3204,7 +3199,7 @@ fn execute_attack_hit(
 
     // Reforged `actives.rf_pummel`: normal hit + Stagger + push + attacker follows into vacated tile
     if prof.is_pummel {
-        b.actors[actual_tgt].stagger();
+        b.stagger(actual_tgt);
         if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
             && !b.actors[actual_tgt].is_rooted()
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -3246,7 +3241,7 @@ fn execute_attack_hit(
 
     // Post-hit status effects: Iron Juggernaut stagger / Stun / Concussive / Hammer Rattle / Flail From All Sides / Pale Plague / Bleed / Poison / Injuries / Morale
     if had_ijug_chg && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && b.rng.next_f32() < 0.50 {
-        b.actors[actual_tgt].stagger();
+        b.stagger(actual_tgt);
     }
     // Gen 88 (#34): Single-target Devastating Blow shockwave (behind-3 + center, removes stances on KB, 50% Stun else Stagger)
     if is_devastating_blow && !prof.is_aoe && b.actors[atk_uid].alive() {
@@ -3362,8 +3357,7 @@ fn execute_attack_hit(
                 validate_cover_ally_links(b, actual_tgt);
             }
         } else if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
-            b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(2);
-            b.actors[actual_tgt].effects |= EFF_DAZED;
+            b.actors[actual_tgt].daze(2);
         }
     }
     if !prof.is_ranged
@@ -3373,8 +3367,7 @@ fn execute_attack_hit(
         && !b.actors[atk_uid].has_shield()
         && (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0
     {
-        b.actors[actual_tgt].daze_turns = b.actors[actual_tgt].daze_turns.max(1);
-        b.actors[actual_tgt].effects |= EFF_DAZED;
+        b.actors[actual_tgt].daze(1);
     }
     // Gen 88 (#44): `perk.pale_ud_plague` checks `!PERK2_IMM_POISON` and NEVER refreshes if already poisoned!
     if (b.actors[atk_uid].perks & PERK_PALE_PLAGUE) != 0
@@ -3639,7 +3632,7 @@ fn execute_attack_hit(
         && atk_dist <= 1
     {
         b.actors[atk_uid].trip_artist_spent = 1;
-        b.actors[actual_tgt].stagger();
+        b.stagger(actual_tgt);
     }
     // Gen 88 (#81): Record last landed hit (`onBeforeTargetHit`) so `execute_attack` evaluates
     // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll & body-part injury pool.
@@ -3649,12 +3642,8 @@ fn execute_attack_hit(
     let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
     let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
     if hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1) {
-        let fearsome_pen = if fearsome_active {
-            (b.actor_effective_bravery(atk_uid) * 0.20).max(0.0)
-        } else {
-            0.0
-        };
-        let diff = (-40.0 * (1.0 - b.actors[actual_tgt].hp_pct()) - fearsome_pen).round() as i32;
+        let threat = if fearsome_active { Some(atk_uid) } else { None };
+        let diff = struck_difficulty(b, threat, actual_tgt);
         check_morale_dir(b, actual_tgt, -1, diff);
     }
     // Gen 88 (#55): `effects.rf_follow_up` triggers free decaying follow-up strikes from unengaged allies within 2 hexes!

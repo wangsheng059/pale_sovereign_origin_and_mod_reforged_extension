@@ -55,6 +55,30 @@ pub struct FlatActor {
     pub r1_init_base: i16,
     pub r1_init_unbaked: f32,
     pub has_r1_init_unbaked: u8,
+    /// The live values behind `getInitiative` are known (`iniV`).
+    pub exact_init: bool,
+    /// What `stat_initiative` does not track itself: the multiplier, the fatigue rate and the lost stamina.
+    pub init_mult: f32,
+    pub init_rate: f32,
+    pub init_loss: f32,
+    /// Lasting `InitiativeForTurnOrderAdditional`.
+    pub init_order: f32,
+    pub brav_mult: f32,
+    /// Stamina that a daze took.
+    pub daze_cut: i16,
+    /// Held by a tentacle or a serpent, not by roots: nothing but the feet.
+    pub ensnared: bool,
+    /// `FatigueDealtPerHitMult` of every attack, `FatigueReceivedPerHitMult` and `FatigueLossOnAnyAttackMult`.
+    pub fat_dealt_mult: f32,
+    pub fat_struck_mult: f32,
+    pub fat_evade_mult: f32,
+    /// What lasts of `FatigueEffectMult` (`fat_effect_mult` has the rest).
+    pub fat_left_mult: f32,
+    /// `effects.bgp_vessel`: the kind held or on offer, and the cultist tier (-1: none).
+    pub vessel_kind: i8,
+    pub vessel_tier: i8,
+    /// The next move ignores zones of control.
+    pub zoc_pass: bool,
     pub uc_form: u8,
     pub uc_perks: u16,
     pub uc_mummy_shell: [i16; 2],
@@ -235,6 +259,8 @@ pub struct FlatActor {
     pub stat_mult: [f32; 4],
     /// `r1_*_unbaked` are the live values before every multiplier; `stat_mult` holds the rest.
     pub exact_stats: bool,
+    /// Bit 0: not `IsAffectedByDyingAllies`; bit 1: not `IsAffectedByFleeingAllies`.
+    pub unmoved_by: u8,
     /// Extra action points of a step up or down (`LevelActionPointCost`); -1 = not sent.
     pub level_ap_cost: i8,
     pub live_tiles_moved_at_root: u8,
@@ -392,7 +418,7 @@ pub struct FlatActor {
     pub root_trip_reach_bonus: i8,
     pub root_offhand_train_disc_mask: u32,
     pub slot_base_ap: [i8; MAX_SKILL_SLOTS],
-    pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
+    pub slot_wep_meta: [u16; MAX_SKILL_SLOTS],
     /// Hit chance a melee skill of range 2 gains or loses against an adjacent target, or a ranged one per tile
     /// beyond its minimum range (`DIST_UNKNOWN` = not quoted).
     pub slot_dist: [i8; MAX_SKILL_SLOTS],
@@ -414,7 +440,7 @@ pub struct FlatActor {
     pub retrib_atk_mask: u64,
     pub wtd_last_seq: u32,
     pub wtd_hit_mask: u64,
-    pub root_worn_down_baked: u8,
+    pub root_fat_effect: f32,
     pub mauler_last_seq: u32,
     pub mauler_hit_mask: u64,
     pub cut_inj_avail: u8,
@@ -553,6 +579,21 @@ impl Default for FlatActor {
             r1_init_base: 100,
             r1_init_unbaked: 100.0,
             has_r1_init_unbaked: 0,
+            exact_init: false,
+            init_mult: 1.0,
+            init_rate: 1.0,
+            init_loss: 0.0,
+            init_order: 0.0,
+            brav_mult: 1.0,
+            daze_cut: 0,
+            ensnared: false,
+            fat_dealt_mult: 1.0,
+            fat_struck_mult: 1.0,
+            fat_evade_mult: 1.0,
+            fat_left_mult: 1.0,
+            vessel_kind: 2,
+            vessel_tier: -1,
+            zoc_pass: false,
             uc_form: 0,
             uc_perks: 0,
             uc_mummy_shell: [0, 0],
@@ -720,6 +761,7 @@ impl Default for FlatActor {
             mv_by_type: [[0; 2]; 32],
             level_fat_cost: 4,
             level_ap_cost: -1,
+            unmoved_by: 0,
             stat_mult: [1.0; 4],
             exact_stats: false,
             live_tiles_moved_at_root: 0,
@@ -880,7 +922,7 @@ impl Default for FlatActor {
             retrib_atk_mask: 0,
             wtd_last_seq: 0,
             wtd_hit_mask: 0,
-            root_worn_down_baked: 0,
+            root_fat_effect: 1.0,
             mauler_last_seq: 0,
             mauler_hit_mask: 0,
             cut_inj_avail: 0x55,
@@ -2165,8 +2207,7 @@ impl FlatActor {
     #[inline]
     fn clear_daze_both(&mut self) -> bool {
         let had = self.daze_turns > 0 || (self.effects & EFF_DAZED) != 0 || self.rf_dazed_turns > 0;
-        self.daze_turns = 0;
-        self.effects &= !EFF_DAZED;
+        self.undaze();
         self.rf_dazed_turns = 0;
         had
     }

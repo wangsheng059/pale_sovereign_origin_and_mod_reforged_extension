@@ -17,6 +17,40 @@ F.statPartsJson <- function( _cp )
     return plain ? "" : ",\"stV\":[" + values + "],\"stM\":[" + mults + "]";
 };
 
+// getInitiative takes fatigue and lost stamina off after the multiplier, so its parts go separately:
+// value, multiplier, fatigue rate, lost stamina, turn order bonus; then Resolve and its multiplier.
+F.initiativeJson <- function( _actor, _cp )
+{
+    local lost = ::Math.max(0, _actor.getBaseProperties().Stamina - _cp.Stamina);
+    return ",\"iniV\":[" + _cp.Initiative + "," + _cp.InitiativeMult + "," + _cp.FatigueToInitiativeRate + "," + lost
+        + "," + _cp.InitiativeForTurnOrderAdditional + "," + _cp.Bravery + "," + _cp.BraveryMult + "]";
+};
+
+// The part of FatigueEffectMult that comes and goes with effects the engine follows (`fat_effect_mult`).
+F.trackedFatigueMult <- function( _skills )
+{
+    local mult = 1.0;
+    if (_skills.hasSkill("effects.rf_worn_down")) mult *= 1.1;
+    if (_skills.hasSkill("effects.rf_grieving_malaise")) mult *= 1.2;
+    local vessel = _skills.getSkillByID("effects.bgp_vessel");
+    if (vessel != null && vessel.m.Kind == 0) mult *= vessel.m.FatigueMult;
+    return mult;
+};
+
+// Fatigue dealt and taken per blow, the share for any attack, and what lasts of FatigueEffectMult.
+F.fatigueJson <- function( _skills, _cp )
+{
+    local list = [_cp.FatigueDealtPerHitMult, _cp.FatigueReceivedPerHitMult * _cp.FatigueLossOnAnyAttackMult,
+        _cp.FatigueLossOnAnyAttackMult, _cp.FatigueEffectMult / this.trackedFatigueMult(_skills)];
+    local json = "", plain = true;
+    foreach (i, value in list)
+    {
+        json += (i ? "," : "") + value;
+        plain = plain && ::Math.abs(value * 1000 - 1000) < 1;
+    }
+    return plain ? "" : ",\"fatH\":[" + json + "]";
+};
+
 // Live damage properties. The engine divides out the effects it tracks itself (`load_damage_properties`).
 F.damagePropertiesJson <- function( _actor, _cp )
 {
@@ -467,6 +501,11 @@ F.serializeActorCoreJson <- function( _ctx )
     try { if (cp.IsImmuneToSurrounding) s += ",\"immSurr\":true"; } catch (eISr) {}
     try { if (!cp.IsAffectedByReach) s += ",\"noRch\":1"; } catch (eNRc) {}
     try { s += this.statPartsJson(cp); } catch (eStF) {}
+    try { s += this.initiativeJson(u, cp); } catch (eInV) {}
+    try { s += this.fatigueJson(uSk, cp); } catch (eFtH) {}
+    try { if (cp.IsImmuneToZoneOfControl) s += ",\"immZoc\":1"; } catch (eIZc) {}
+    // Allies' deaths (1) and routs (2) leave them cold.
+    try { local cold = (cp.IsAffectedByDyingAllies ? 0 : 1) + (cp.IsAffectedByFleeingAllies ? 0 : 2); if (cold) s += ",\"cold\":" + cold; } catch (eCld) {}
     try { if (!cp.IsAffectedByInjuries) s += ",\"immInj\":true"; } catch (eIIn) {}
     try { if (cp.IsResistantToPhysicalStatuses) s += ",\"physStRes\":true"; } catch (ePSR) {}
     if (uFlags.has("lindwurm") || u.ClassName.find("lindwurm") != null) s += ",\"isLind\":true";

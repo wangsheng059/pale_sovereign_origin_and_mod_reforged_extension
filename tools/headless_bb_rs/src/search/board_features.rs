@@ -830,14 +830,7 @@ fn fill_gen90_actor_intrinsic_cols(a: &FlatActor) -> (f32, f32, f32, f32, f32) {
         0.0
     } else {
         let rec = (a.fat - (a.fat - a.fat_rec.max(0)).max(0)).max(0) as f32;
-        let mut fm = if a.pale.malaise { 1.2f32 } else { 1.0f32 };
-        if (a.perks & PERK_RELENTLESS) != 0 {
-            fm *= 0.5;
-        }
-        if (a.perks2 & PERK2_SKIRMISHER) != 0 {
-            fm *= 0.5;
-        }
-        rec * fm
+        rec * a.fatigue_to_initiative()
     };
     let mut next_init = base_unbaked + fat_gain;
     if a.wait_spent != 0 && (a.perks & PERK_RELENTLESS) == 0 && next_init > 0.0 {

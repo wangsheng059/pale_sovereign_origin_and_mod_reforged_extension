@@ -48,7 +48,7 @@ pub struct AttackProfile {
     pub is_great_cleave: bool,
     pub is_quick_shot: bool,
     pub sec_flags: u16,
-    pub slot_wep_meta: u8,
+    pub slot_wep_meta: u16,
     pub ghost_touch: bool,
     pub nether_step: bool,
     pub later_hit: bool,
@@ -111,8 +111,7 @@ fn va_cost(a: &FlatActor, slot: Option<usize>, ap: i16, fat: i16, from: u8, to: 
     let add = idx.map_or(a.skill_fat_add, |i| a.slot_fat_add[i]) as f64;
     let quoted = idx.filter(|&i| a.slot_fat_raw[i] >= 0.0 && a.flags2 & FL2_LIVE_SKILLS != 0);
     let base = if let Some(i) = quoted {
-        let worn = if a.effects2 & EFF2_WORN_DOWN != 0 { 1.1 } else { 1.0 };
-        a.slot_fat_raw[i] as f64 * worn / mult(a.va_root_tiles).max(0.1)
+        a.slot_fat_raw[i] as f64 * f64::from(a.fat_effect_mult()) / mult(a.va_root_tiles).max(0.1)
     } else {
         (fat as f64 - add).max(0.0) / mult(from).max(0.1)
     };
@@ -121,6 +120,19 @@ fn va_cost(a: &FlatActor, slot: Option<usize>, ap: i16, fat: i16, from: u8, to: 
 }
 
 impl AttackProfile {
+    /// `FatigueDealtPerHitMult` of this attack.
+    #[inline]
+    pub fn fatigue_dealt(&self, user: &FlatActor) -> f32 {
+        user.fat_dealt_mult
+            + if self.slot_wep_meta & SWEP_EXHAUSTING != 0 {
+                4.0
+            } else if self.slot_wep_meta & SWEP_TIRING != 0 {
+                2.0
+            } else {
+                0.0
+            }
+    }
+
     /// Body attacks take the weapon's damage, direct damage and head chance back out.
     #[inline]
     pub fn is_body_attack(&self) -> bool {

@@ -562,8 +562,7 @@ fn execute_throw_bomb_action_rs(
             }
             BOMB_SUB_DAZE => {
                 if (b.actors[tu].flags2 & FL2_IMM_DAZE) == 0 {
-                    b.actors[tu].daze_turns = b.actors[tu].daze_turns.max(2);
-                    b.actors[tu].effects |= EFF_DAZED;
+                    b.actors[tu].daze(2);
                 }
                 if !b.actors[tu].is_undead() {
                     check_morale_dir(b, tu, -1, -10);

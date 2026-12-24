@@ -506,7 +506,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     p.max_r = kb_rmax;
                     if execute_attack(b, uid, ti, &p) {
                         if has_sm_kick && b.actors[ti].alive() {
-                            b.actors[ti].stagger();
+                            b.stagger(ti);
                         }
                         return 1;
                     }

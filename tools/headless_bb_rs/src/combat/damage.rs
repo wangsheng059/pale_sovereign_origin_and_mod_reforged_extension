@@ -231,6 +231,7 @@ pub(super) fn receive_hit(
     if tgt.crus_light_shield_turns > 0 {
         ob_tot *= 0.85;
     }
+    ob_tot *= tgt.vessel_received();
     if tgt.crus_blessed_turns > 0 {
         ob_tot *= 0.83;
     }
@@ -482,6 +483,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     if atk.kf_turns > 0 { mult *= 1.25; }
     if (atk.perks & PERK_DECISIVE) != 0 && atk.decisive_stacks >= 3 { mult *= 1.15; }
     if (atk.effects & EFF_DISTRACTED) != 0 || atk.distracted_turns > 0 { mult *= 0.65; }
+    mult *= vessel_rite(b, atk_uid);
     if (atk.effects & EFF_DAZED) != 0 || atk.daze_turns > 0 { mult *= 0.75; }
     if (atk.effects & EFF_DEEP_IMPACT) != 0 { mult *= atk.deep_impact_mult(); }
     if (atk.effects & EFF_CHEAP_TRICK) != 0 { mult *= 0.50; }
@@ -515,8 +517,8 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     if (prof.sec_flags & SEC_FL_DEATHBLOW) != 0 && deathblow_applies(tgt) {
         eff_dir_add += 0.20;
     }
-    if (atk.effects & EFF_BGP_VESSEL) != 0 {
-        eff_dir_add += 0.12;
+    if atk.vessel(1) {
+        eff_dir_add += 0.15;
     }
     if (atk.effects & EFF_BGP_SEAL_SHADOW) != 0
         && tgt.hp >= tgt.hp_max
@@ -642,4 +644,22 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         unshared,
         split,
     }
+}
+
+/// `effects.bgp_vessel`, the blood rite: 8% more damage for each neighbour the foes are ahead, up to three.
+pub(super) fn vessel_rite(b: &FlatBattleState, uid: usize) -> f32 {
+    let a = &b.actors[uid];
+    if !a.vessel(2) || a.tile < 0 {
+        return 1.0;
+    }
+    let mut ahead = 0i32;
+    for next in b.map.neighbors[a.tile as usize] {
+        if next >= 0 && b.occ_actor[next as usize] >= 0 {
+            let other = &b.actors[b.occ_actor[next as usize] as usize];
+            if other.alive() {
+                ahead += if other.side == a.side { -1 } else { 1 };
+            }
+        }
+    }
+    1.0 + 0.08 * ahead.clamp(0, 3) as f32
 }

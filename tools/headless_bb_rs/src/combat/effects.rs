@@ -736,6 +736,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if tgt.crus_light_shield_turns > 0 {
         ob_tot *= 0.85;
     }
+    ob_tot *= tgt.vessel_received();
     if tgt.crus_blessed_turns > 0 {
         ob_tot *= 0.83;
     }

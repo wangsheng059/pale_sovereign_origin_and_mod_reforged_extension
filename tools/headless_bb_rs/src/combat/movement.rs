@@ -1,13 +1,13 @@
 //! Forced movement, movement costs and reaction attacks.
 
 use super::profile::AttackProfile;
-use super::morale::check_morale_dir;
+use super::morale::{check_morale_dir, struck_difficulty};
 use super::effects::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
     trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
     validate_cover_ally_links,
 };
-use super::death::{check_morale, on_actor_killed, try_command_link_share_death};
+use super::death::{on_actor_killed, try_command_link_share_death};
 use super::attack::{execute_attack, execute_attack_report_hit};
 use crate::hex::zoc_count_at;
 use crate::state::*;
@@ -160,8 +160,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
         return true;
     }
     if hp_dmg >= 15 {
-        let diff = (-40.0 * (1.0 - b.actors[tgt_uid].hp_pct())).round() as i32;
-        check_morale(b, tgt_uid, diff);
+        check_morale_dir(b, tgt_uid, -1, struck_difficulty(b, Some(atk_uid), tgt_uid));
     }
     true
 }
@@ -199,7 +198,7 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
     };
     let (_, hit) = execute_attack_report_hit(b, eu, uid, &p);
     if hit && sweep.is_some() && b.actors[uid].alive() {
-        b.actors[uid].stagger();
+        b.stagger(uid);
     }
 }
 
@@ -275,7 +274,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     // Gen 88 (#39): Moving clears Gain Ground tiles
     b.actors[uid].clear_gain_ground_tiles();
     // Check ZoC AoO if leaving hostile ZoC (bypassed by Footwork or `rf_cover_ally`)
-    if !ignore_zoc && !covered && b.actors[uid].pale.followers & FOLLOWER_IGNORE_ZOC == 0 && zoc_count_at(b, old_t, b.actors[uid].side) > 0 {
+    if !ignore_zoc && !covered && !b.actors[uid].ignores_zoc() && zoc_count_at(b, old_t, b.actors[uid].side) > 0 {
         let side = b.actors[uid].side;
         for d in 0..6 {
             let nb = b.map.neighbors[old_t as usize][d];
@@ -339,21 +338,14 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     }
     b.occ_actor[dest as usize] = uid as i16;
     b.actors[uid].tile = dest;
-    let eff_fat_cost = if (b.actors[uid].effects & EFF_BGP_SEAL_VANGUARD) != 0
-        && !b.actors[uid].has_shield()
-        && fat_cost > 0
-    {
-        (fat_cost / 2).max(1)
-    } else {
-        fat_cost
-    };
+    b.actors[uid].zoc_pass = false;
     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
     if ignore_zoc && b.actors[uid].mount.riding {
         // Footwork and the like: a skill of the rider, no step of the mount.
-        b.actors[uid].spend_skill_fat(eff_fat_cost);
+        b.actors[uid].spend_skill_fat(fat_cost);
         super::mount::after_escape(b, uid, old_t);
     } else {
-        b.actors[uid].spend_move_fatigue(eff_fat_cost);
+        b.actors[uid].spend_move_fatigue(fat_cost);
         super::mount::after_move(&mut b.actors[uid], steps, ap_cost);
     }
     b.actors[uid].tiles_moved += steps;

@@ -1617,6 +1617,10 @@ fn test_g89_127_negative_initiative_unbake_and_recovery() {
         a["onsR"] = json!(1);
         a["wepM"] = json!(16); // sword so Tempo is enabled
         a["init"] = json!(live_init);
+        if live_init == -45 {
+            // Initiative 130 with two Tempo stacks; net, daze and bleeding leave a fifth; armour took 47 stamina.
+            a["iniV"] = json!([130, 0.55 * 0.75 * 0.5, 0.5, 47, 0, 60, 0.5]);
+        }
         let (st, _, _) = parse_live_public_json_with_skill_maps(
             &g89_payload(vec![g89_actor(100, 0, 5, 6), a], vec![], vec![], 5),
             89170,
@@ -1659,8 +1663,8 @@ fn test_g89_127_negative_initiative_unbake_and_recovery() {
     let mut rec_a = a_m45;
     rec_a.perks |= PERK_DODGE;
     let i0 = rec_a.stat_initiative();
-    assert!(rec_a.effective_initiative() >= 0.0, "#127 effective_initiative() must clamp >= 0.0");
-    assert_eq!(rec_a.effective_initiative(), 0.0);
+    // The live turn order compares negative values too.
+    assert_eq!(rec_a.effective_initiative(), i0);
     assert_eq!(rec_a.dodge_bonus(), 0, "#127 dodge_bonus() must clamp >= 0 on negative initiative");
 
     rec_a.effects &= !EFF_NET;
@@ -1675,7 +1679,6 @@ fn test_g89_127_negative_initiative_unbake_and_recovery() {
     rec_a.bleed_stacks = 0;
     let i3 = rec_a.stat_initiative();
     assert!(i3 > i2, "#127 removing Bleed must strictly increase stat_initiative ({i2} -> {i3})");
-    assert!(rec_a.effective_initiative() >= 0.0);
     assert!(rec_a.dodge_bonus() >= 0);
 
     // 7c. Historical replay of R8_PAL_T4 (req 54..63, actor 143298, -45) and

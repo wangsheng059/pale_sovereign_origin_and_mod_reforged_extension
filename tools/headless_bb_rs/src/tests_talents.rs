@@ -100,3 +100,23 @@ fn immunity_to_surrounding_covers_hit_chance() {
     };
     assert_eq!(ring(json!({})) - ring(json!({"immSurr": true})), 5);
 }
+
+/// Values read off a staggered footman in the game.
+#[test]
+fn fatigue_and_lost_stamina_come_off_after_the_initiative_multiplier() {
+    let mut b = duel(json!({"fat": 20, "init": 19, "stagT": 2, "iniV": [110, 0.5, 1, 16, 0, 60, 1]}), json!({}));
+    let man = &mut b.actors[0];
+    assert_eq!(man.stat_initiative(), 19.0);
+    man.stagger_turns = 0;
+    assert_eq!(man.stat_initiative(), 74.0);
+}
+
+#[test]
+fn a_stagger_sends_the_victim_to_the_end_of_the_round() {
+    let queue = |b: &FlatBattleState| b.turn_queue[b.tq_head..b.tq_tail].to_vec();
+    let mut b = battle((0..4).map(|i| actor(i + 1, i % 2, 5 + 2 * i, 5, json!({}))).collect());
+    let before = queue(&b);
+    assert_eq!(before.len(), 3);
+    b.stagger(before[0].into());
+    assert_eq!(queue(&b), [before[1], before[2], before[0]]);
+}

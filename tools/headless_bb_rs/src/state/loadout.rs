@@ -1063,6 +1063,9 @@ impl FlatActor {
         if self.is_tempo_enabled() {
             sig |= (self.tempo_fat_stacks.min(15)) << 2;
         }
+        if self.pale.malaise {
+            sig |= 1 << 6;
+        }
         sig
     }
 
@@ -1078,6 +1081,9 @@ impl FlatActor {
         }
         if (sig & 1) != 0 {
             mult *= 1.1;
+        }
+        if (sig & (1 << 6)) != 0 {
+            mult *= 1.2;
         }
         mult
     }
@@ -1321,24 +1327,11 @@ impl FlatActor {
             let raw_mult_opt = slot_idx
                 .filter(|&idx| idx < MAX_SKILL_SLOTS && self.slot_fat_raw[idx] >= 0.0)
                 .map(|idx| self.slot_fat_raw[idx] as f64);
-            if self.root_worn_down_baked != 0 && (self.effects2 & EFF2_WORN_DOWN) == 0 && (fat > 0 || raw_mult_opt.is_some()) {
-                if let Some(base_f) = raw_mult_opt {
-                    let raw = base_f + (fat_add as f64);
-                    fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
-                } else {
-                    let mult_fat = (fat - fat_add).max(0);
-                    let unbaked_mult = ((mult_fat as f32) / 1.1).floor().max(0.0) as i16;
-                    fat = (unbaked_mult + fat_add).max(0);
-                }
-            } else if self.root_worn_down_baked == 0 && (self.effects2 & EFF2_WORN_DOWN) != 0 && (fat > 0 || raw_mult_opt.is_some()) {
-                if let Some(base_f) = raw_mult_opt {
-                    let raw = base_f * 1.1 + (fat_add as f64);
-                    fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
-                } else {
-                    let mult_fat = (fat - fat_add).max(0);
-                    let raw = (mult_fat as f64) * 1.1 + (fat_add as f64);
-                    fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
-                }
+            let (now, root) = (self.fat_effect_mult(), self.root_fat_effect);
+            if (now - root).abs() > 1e-4 && (fat > 0 || raw_mult_opt.is_some()) {
+                let base = raw_mult_opt.unwrap_or_else(|| f64::from((f32::from((fat - fat_add).max(0)) / root).floor()));
+                let raw = base * f64::from(now) + (fat_add as f64);
+                fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
             }
             if (self.perks2 & PERK2_OFFHAND_TRAINING) != 0 {
                 if let Some(idx) = slot_idx {

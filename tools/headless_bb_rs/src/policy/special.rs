@@ -412,7 +412,7 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     }
     if b.actors[ti].alive() {
         b.actors[ti].effects |= EFF_NET;
-        b.actors[ti].stagger();
+        b.stagger(ti);
         b.actors[ti].effects2 |= EFF2_ANGLER_NET_6AP;
         for si in 0..(b.actors[ti].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
             if b.actors[ti].skill_slots[si].ssid == SSID_BREAK_FREE {

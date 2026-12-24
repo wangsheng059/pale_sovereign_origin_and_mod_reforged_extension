@@ -267,7 +267,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                     b.actors[i].effects &= !(EFF_STUNNED | EFF_NET | EFF_WEB | EFF_DAZED | EFF_STAGGERED | EFF_DISTRACTED);
                     clear_angler_net_6ap(&mut b.actors[i]);
                     b.actors[i].stun_turns = 0;
-                    b.actors[i].daze_turns = 0;
+                    b.actors[i].undaze();
                     b.actors[i].stagger_turns = 0;
                     b.actors[i].distracted_turns = 0;
                     let rec = b.actors[i].fat_max / 2;

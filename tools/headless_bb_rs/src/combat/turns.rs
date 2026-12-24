@@ -333,8 +333,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     if m_side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
                 }
                 if (b.actors[i].flags2 & FL2_IMM_DAZE) == 0 {
-                    b.actors[i].daze_turns = b.actors[i].daze_turns.max(1);
-                    b.actors[i].effects |= EFF_DAZED;
+                    b.actors[i].daze(1);
                 }
                 if b.actors[i].hp <= 0 {
                     if !trigger_nine_lives_if_eligible(b, i)
@@ -607,6 +606,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         return;
     }
     a.turn_started = 2;
+    a.zoc_pass = false;
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }
@@ -740,7 +740,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     if a.daze_turns > 0 {
         a.daze_turns -= 1;
-        if a.daze_turns <= 0 { a.effects &= !EFF_DAZED; }
+        if a.daze_turns <= 0 { a.undaze(); }
     }
     if a.stagger_turns > 0 {
         a.stagger_turns -= 1;

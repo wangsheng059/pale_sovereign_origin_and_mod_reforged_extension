@@ -280,11 +280,12 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
         let breed = b.actors[atk].mount.breed;
         let t = &mut b.actors[tgt];
         if first.death_ride && t.morale != MORALE_IGNORE && t.morale > MORALE_FLEEING {
-            t.morale -= 1;
+            super::morale::drop_morale(b, tgt, MORALE_FLEEING);
         }
         if first.death_charge {
-            t.stagger();
+            b.stagger(tgt);
         }
+        let t = &mut b.actors[tgt];
         match (prof.mount_strike, breed) {
             (MountStrike::Bite, MountBreed::UndeadDirewolf) => {
                 if t.mount.direwolf_turns == 0 { t.add_init_base(-20); }
@@ -641,8 +642,7 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
             a.unhorsed = true;
         }
         if !m.no_daze && !m.has_perk(HORSE_HOOVES) && a.flags2 & FL2_IMM_DAZE == 0 {
-            a.daze_turns = a.daze_turns.max(2);
-            a.effects |= EFF_DAZED;
+            a.daze(2);
         }
     }
     a.fat = a.fat.min(a.fat_max);
@@ -788,7 +788,7 @@ fn cleanse(a: &mut FlatActor) {
     match affliction(a) {
         Some(0) => { a.stun_turns = 0; a.effects &= !EFF_STUNNED; }
         Some(1) => a.effects &= !(EFF_NET | EFF_WEB | EFF_ROOTED),
-        Some(2) => { a.daze_turns = 0; a.effects &= !EFF_DAZED; }
+        Some(2) => a.undaze(),
         Some(3) => { a.stagger_turns = 0; a.effects &= !EFF_STAGGERED; }
         Some(4) if a.bleed_stacks > 0 => a.bleed_stacks = 0,
         Some(4) => a.mount.mounted_bleed_ticks = 0,

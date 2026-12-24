@@ -114,7 +114,7 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
         if b.actors[eu].alive() && !b.actors[eu].non_combatant() && b.actors[eu].side != side
             && (b.map.levels[nb as usize] - b.map.levels[du]).abs() <= 1
         {
-            b.actors[eu].stagger();
+            b.stagger(eu);
             if eu as i16 == pref_tgt {
                 strike_uid = eu;
             }

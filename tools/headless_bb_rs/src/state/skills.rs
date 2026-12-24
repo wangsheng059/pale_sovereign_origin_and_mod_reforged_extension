@@ -220,16 +220,19 @@ pub const SDMG_IS_WEAPON: u8 = 1 << 7;
 
 // ---- Per-slot weapon/offhand item metadata (`FlatActor::slot_wep_meta`) ----
 // Keeps `size_of::<SkillSlot>() == 12` strictly invariant.
-pub const SWEP_AXE: u8 = 1 << 0;
-pub const SWEP_CLEAVER: u8 = 1 << 1;
-pub const SWEP_OFFHAND_ITEM: u8 = 1 << 2;
-pub const SWEP_LIVE_USABLE_ONLY: u8 = 1 << 3;
-pub const SWEP_LIVE_AFFORDABLE: u8 = 1 << 4;
+pub const SWEP_AXE: u16 = 1 << 0;
+pub const SWEP_CLEAVER: u16 = 1 << 1;
+pub const SWEP_OFFHAND_ITEM: u16 = 1 << 2;
+pub const SWEP_LIVE_USABLE_ONLY: u16 = 1 << 3;
+pub const SWEP_LIVE_AFFORDABLE: u16 = 1 << 4;
 /// `actives.pale_slay_mount`: only against solid mounts, always on the body.
-pub const SWEP_SLAY_MOUNT: u8 = 1 << 6;
+pub const SWEP_SLAY_MOUNT: u16 = 1 << 6;
 /// `actives.ignite_firelance`: pure fire from the tip of a spear.
-pub const SWEP_FLAMES: u8 = 1 << 7;
-pub const SWEP_LIVE_UA_SPLIT: u8 = 1 << 5;
+pub const SWEP_FLAMES: u16 = 1 << 7;
+pub const SWEP_LIVE_UA_SPLIT: u16 = 1 << 5;
+/// Blunt blows that add 2 or 4 to `FatigueDealtPerHitMult`.
+pub const SWEP_TIRING: u16 = 1 << 8;
+pub const SWEP_EXHAUSTING: u16 = 1 << 9;
 
 /// `FlatActor::slot_dist` of a slot the client did not probe.
 pub const DIST_UNKNOWN: i8 = i8::MIN;

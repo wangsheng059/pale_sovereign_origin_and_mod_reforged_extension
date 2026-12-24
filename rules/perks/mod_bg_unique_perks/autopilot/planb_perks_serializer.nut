@@ -943,7 +943,8 @@ F.serializeActorPerksR6Json <- function( _ctx )
         } catch (eAN) {}
     }
     if (uSk.hasSkill("effects.web")) s += ",\"isWeb\":true";
-    if (uSk.hasSkill("effects.rooted") || (cp.IsRooted && !uSk.hasSkill("effects.net") && !uSk.hasSkill("effects.web"))) s += ",\"isRoot\":true";
+    if (uSk.hasSkill("effects.rooted") || (cp.IsRooted && !uSk.hasSkill("effects.net") && !uSk.hasSkill("effects.web")))
+        s += ",\"isRoot\":true" + (uSk.hasSkill("effects.rooted") ? "" : ",\"held\":1");
     if (cp.IsStunned) s += ",\"isStun\":true";
     if (uSk.hasSkill("effects.shieldwall")) s += ",\"isSW\":true";
     if (uSk.hasSkill("effects.riposte")) s += ",\"isRip\":true";
@@ -1154,7 +1155,21 @@ F.serializeActorPerksR6Json <- function( _ctx )
     if (uSk.hasSkill("effects.bgp_seal_vanguard")) s += ",\"sealT\":1";
     else if (uSk.hasSkill("effects.bgp_seal_center")) s += ",\"sealT\":2";
     else if (uSk.hasSkill("effects.bgp_seal_shadow")) s += ",\"sealT\":3";
-    if (uSk.hasSkill("effects.bgp_vessel")) s += ",\"hasVes\":true";
+    try {
+        // The kind this brother holds, or would get from his best talent.
+        local vessel = uSk.getSkillByID("effects.bgp_vessel");
+        if (vessel != null) s += ",\"hasVes\":true,\"vesK\":" + vessel.m.Kind;
+        else if (u.getFaction() == ::Const.Faction.Player)
+        {
+            local top = ::BGP.getTopTalent(u);
+            if (top != null) s += ",\"vesK\":" + ::BGP.AttrInfo[top.Attr].Kind;
+        }
+        if (u.getFaction() == ::Const.Faction.Player)
+        {
+            local tier = ::BGP.getCultistTier(u);
+            if (tier >= 0) s += ",\"vesT\":" + tier;
+        }
+    } catch (eVes) {}
     try {
         local discSk = uSk.getSkillByID("actives.bgp_discerning");
         if (discSk != null)
@@ -1372,7 +1387,7 @@ F.serializeActorSkillsJson <- function( _ctx )
         local skDistBuf = "";
         local skFatAddBuf = "";
         local skFatRawBuf = "";
-        local hasWornDownAct = uSk.hasSkill("effects.rf_worn_down");
+        local fatTracked = this.trackedFatigueMult(uSk);
         local actorFatOnSk = 0;
         try { actorFatOnSk = cp.FatigueOnSkillUse.tointeger(); } catch (eAFos) {}
         if (actorFatOnSk != 0) s += ",\"fatOnSk\":" + actorFatOnSk;
@@ -1477,8 +1492,8 @@ F.serializeActorSkillsJson <- function( _ctx )
             local rawFatStr = "-1";
             try {
                 local rawF = ask.m.FatigueCost * ask.m.FatigueCostMult * cp.FatigueEffectMult * fatMultAdj;
-                if (hasWornDownAct && rawF > 0.0)
-                    rawF = rawF / 1.1;
+                if (rawF > 0.0)
+                    rawF = rawF / fatTracked;
                 local rawTenK = ::Math.max(0, ::Math.round(rawF * 10000.0).tointeger());
                 local rawWhole = (rawTenK / 10000).tointeger();
                 local rawFrac = rawTenK - rawWhole * 10000;

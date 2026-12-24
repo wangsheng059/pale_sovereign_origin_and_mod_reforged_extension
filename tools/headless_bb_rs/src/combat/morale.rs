@@ -3,6 +3,24 @@
 use super::effects::validate_cover_ally_links;
 use crate::state::*;
 
+/// `Const.Morale.AllyFleeing*`.
+const FLEEING_BASE: f32 = 30.0;
+const FLEEING_XP: f32 = 0.035;
+const FLEEING_POW: f32 = 3.0;
+
+/// `actor.getBravery`: one decimal kept, then floored.
+pub fn resolve(b: &FlatBattleState, uid: usize) -> i32 {
+    ((b.actor_effective_bravery(uid) * 10.0).round() * 0.1 + 1e-3).floor() as i32
+}
+
+/// Difficulty of the check after a wound; a fearsome attacker adds a fifth of its Resolve.
+pub(super) fn struck_difficulty(b: &FlatBattleState, attacker: Option<usize>, victim: usize) -> i32 {
+    let threat = attacker
+        .filter(|&u| b.actors[u].perks & PERK_FEARSOME != 0)
+        .map_or(0.0, |u| (resolve(b, u) as f32 * 0.20).max(0.0));
+    (-40.0 * (1.0 - b.actors[victim].hp_pct()) - threat).floor() as i32
+}
+
 /// Vanilla/Reforged 4-hex Standard/Banner Passive Resolve Aura:
 /// Living allies within 4 tiles of an alive, non-fleeing banner bearer (`FL2_HAS_BANNER`)
 /// gain `+floor(0.10 * bearer.effective_bravery())` Resolve on morale checks
@@ -21,7 +39,7 @@ pub fn banner_resolve_aura_bonus(b: &FlatBattleState, uid: usize) -> i32 {
             continue;
         }
         if (o.flags2 & FL2_HAS_BANNER) != 0 && b.map.tile_dist(a.tile, o.tile) <= 4 {
-            let bonus = (b.actor_effective_bravery(i) * 0.10).floor() as i32;
+            let bonus = (resolve(b, i) as f32 * 0.10).floor() as i32;
             if bonus > best {
                 best = bonus;
             }
@@ -61,15 +79,45 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
     } else {
         MORALE_FLEEING
     };
-    b.actors[uid].morale = (a.morale + change).max(floor_m);
+    b.actors[uid].morale = (a.morale + change + 1).max(floor_m + 1);
+    drop_morale(b, uid, floor_m);
+}
+
+/// One step down, not below `floor`, and what comes of leaving Confident or of a rout.
+pub(super) fn drop_morale(b: &mut FlatBattleState, uid: usize, floor: i8) {
+    let a = &mut b.actors[uid];
+    a.morale = (a.morale - 1).max(floor);
     // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
-    if b.actors[uid].morale != MORALE_CONFIDENT {
-        b.actors[uid].battle_fervor_stacks = 0;
+    if a.morale != MORALE_CONFIDENT {
+        a.battle_fervor_stacks = 0;
     }
-    if b.actors[uid].morale == MORALE_FLEEING {
-        b.actors[uid].effects2 &= !(EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP);
-        b.actors[uid].follow_up_procs = 0;
+    if a.morale == MORALE_FLEEING {
+        a.effects2 &= !(EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP);
+        a.follow_up_procs = 0;
         validate_cover_ally_links(b, uid);
+        b.push_back_tq(uid);
+        shake_allies(b, uid);
+    }
+}
+
+/// `onOtherActorFleeing` of the whole faction; unbroken allies on the field steady it.
+fn shake_allies(b: &mut FlatBattleState, runner: usize) {
+    let (tile, side, faction, xp) = {
+        let a = &b.actors[runner];
+        (a.tile, a.side, a.faction, f32::from(a.xp_val))
+    };
+    if tile < 0 {
+        return;
+    }
+    for i in 0..b.n_actors {
+        let a = &b.actors[i];
+        if i == runner || !a.alive() || a.tile < 0 || a.side != side || a.faction != faction || a.unmoved_by & 2 != 0 {
+            continue;
+        }
+        let steady = b.actors[..b.n_actors].iter().filter(|o| o.alive_on_map() && o.side == side && o.morale != MORALE_FLEEING).count();
+        let ratio = xp / f32::from(a.xp_val.max(1));
+        let difficulty = FLEEING_BASE - xp * FLEEING_XP * ratio + (b.map.tile_dist(a.tile, tile) as f32).powf(FLEEING_POW) + steady as f32 - 1.0;
+        check_morale_dir(b, i, -1, difficulty.floor() as i32);
     }
 }
 
@@ -88,7 +136,7 @@ fn mental_bonus(a: &FlatActor) -> i32 {
 fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: i32) -> i32 {
     let a = &b.actors[uid];
     // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
-    let mut chance = b.actor_effective_bravery(uid).round() as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
+    let mut chance = resolve(b, uid) + banner_resolve_aura_bonus(b, uid) + difficulty;
     if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
         for tile in b.map.neighbors[a.tile as usize] {
             if tile < 0 || b.occ_actor[tile as usize] < 0 {

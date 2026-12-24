@@ -236,7 +236,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
         }
     }
     if b.actors[ti].alive() {
-        b.actors[ti].stagger();
+        b.stagger(ti);
     }
     true
 }
@@ -423,8 +423,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
             match cc_roll {
                 1 => {
                     if (b.actors[tu].flags2 & FL2_IMM_DAZE) == 0 {
-                        b.actors[tu].daze_turns = b.actors[tu].daze_turns.max(2);
-                        b.actors[tu].effects |= EFF_DAZED;
+                        b.actors[tu].daze(2);
                     }
                 }
                 2 => {

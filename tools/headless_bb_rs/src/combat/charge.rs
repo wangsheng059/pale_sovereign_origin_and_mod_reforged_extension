@@ -625,7 +625,7 @@ fn apply_effects(
     let mut blocked = false;
     if b.actors[target].alive() {
         if rules.flags & CHARGE_STAGGER != 0 {
-            b.actors[target].stagger();
+            b.stagger(target);
         }
         if rules.flags & CHARGE_CHILL != 0 {
             try_apply_grave_chill(b, target);
@@ -652,8 +652,7 @@ fn apply_effects(
             t.effects |= EFF_STUNNED;
             t.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
         } else if trampled && blocked && !t.is_stunned() && t.daze_turns == 0 && t.flags2 & FL2_IMM_DAZE == 0 {
-            t.daze_turns = 1;
-            t.effects |= EFF_DAZED;
+            t.daze(1);
         }
         match b.actors[uid].mount.breed {
             MountBreed::Nightmare => haunt(&mut b.actors[target]),

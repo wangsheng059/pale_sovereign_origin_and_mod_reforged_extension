@@ -414,6 +414,7 @@ fn parse_live_public_value_inner(
             a.rdef = av.get("rdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
             a.base_mdef = a.mdef;
             a.base_rdef = a.rdef;
+            a.unmoved_by = av["cold"].as_u64().unwrap_or(0) as u8 & 3;
             let part = |key: &str, i: usize| av[key][i].as_f64().map(|x| x as f32);
             a.exact_stats = av["stV"].is_array() && av["stM"].is_array();
             for (i, mult) in a.stat_mult.iter_mut().enumerate() {
@@ -426,6 +427,23 @@ fn parse_live_public_value_inner(
             a.init = av.get("init").and_then(|x| x.as_i64()).unwrap_or(100) as i16;
             a.base_init = a.init;
             a.set_init_base(a.init as f32);
+            a.brav = av.get("brav").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
+            if av["iniV"].is_array() {
+                let v = |i: usize, default: f32| part("iniV", i).unwrap_or(default);
+                a.exact_init = true;
+                a.set_init_base(v(0, a.init.into()));
+                a.init_mult = v(1, 1.0);
+                a.init_rate = v(2, 1.0);
+                a.init_loss = v(3, 0.0);
+                a.init_order = v(4, 0.0);
+                a.brav = v(5, a.brav.into()) as i16;
+                a.brav_mult = v(6, 1.0);
+            }
+            a.ensnared = av["held"].as_i64() == Some(1);
+            a.fat_dealt_mult = part("fatH", 0).unwrap_or(1.0);
+            a.fat_struck_mult = part("fatH", 1).unwrap_or(1.0);
+            a.fat_evade_mult = part("fatH", 2).unwrap_or(1.0);
+            a.fat_left_mult = part("fatH", 3).unwrap_or(1.0);
             a.dmg_min = av.get("dMin").and_then(|x| x.as_i64()).unwrap_or(35) as i16;
             a.dmg_max = av.get("dMax").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
             if let Some(sd) = av.get("shDmg").and_then(|x| x.as_i64()) {
@@ -433,7 +451,6 @@ fn parse_live_public_value_inner(
             }
             a.arm_mult = av.get("armM").and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
             a.dir_mult = av.get("dirM").and_then(|x| x.as_f64()).unwrap_or(0.30) as f32;
-            a.brav = av.get("brav").and_then(|x| x.as_i64()).unwrap_or(55) as i16;
             a.surr_bonus = av.get("surrB").and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
             a.surr_def = av.get("surrD").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
             a.vision = av.get("vis").and_then(|x| x.as_i64()).unwrap_or(7) as i8;
@@ -1298,6 +1315,9 @@ fn parse_live_public_value_inner(
                 }
             }
             if av.get("hasVes").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_BGP_VESSEL; }
+            a.vessel_kind = av["vesK"].as_i64().unwrap_or(2) as i8;
+            a.vessel_tier = av["vesT"].as_i64().unwrap_or(-1) as i8;
+            a.zoc_pass = av["immZoc"].as_i64() == Some(1);
             if av.get("hasUnl").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.perks |= PERK_PALE_UNLIFE;
                 if av.get("unlUsed").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -1699,12 +1719,15 @@ fn parse_live_public_value_inner(
                     }
                     if let Some(arr) = sw_arr {
                         if let Some(v_w) = arr.get(ri).and_then(|x| x.as_u64()) {
-                            a.slot_wep_meta[idx] = (v_w & 0xFF) as u8;
+                            a.slot_wep_meta[idx] = (v_w & 0xFF) as u16;
                         }
                     }
                     a.slot_wep_meta[idx] |= match sk_slots.get(ri).and_then(|row| row[0].as_str()) {
                         Some(SLAY_MOUNT_SID) => SWEP_SLAY_MOUNT,
                         Some("actives.ignite_firelance") => SWEP_FLAMES,
+                        Some("actives.bash" | "actives.knock_out" | "actives.knock_over" | "actives.crumble" | "actives.golem_bash"
+                            | "actives.golem_batter" | "actives.golem_knock_out") => SWEP_TIRING,
+                        Some("actives.cudgel" | "actives.strike_down") => SWEP_EXHAUSTING,
                         _ => 0,
                     };
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {
@@ -2143,6 +2166,20 @@ fn parse_live_public_value_inner(
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
+            // What lasts of the turn order bonus: the first round's own rewards are over when the next one starts.
+            a.init_order -= a.order_points();
+            if a.exact_init && state.round <= 2 && a.flags & FL_IS_ARMORED_UNHOLD != 0 {
+                a.init_order -= 40.0;
+            }
+            if state.round <= 1 && a.init_order >= 100.0 {
+                a.init_order %= 100.0;
+            }
+            if !a.exact_init {
+                a.init_order = 0.0;
+            }
+            if a.daze_turns > 0 {
+                a.daze_cut = ((f32::from(a.fat_max) / 0.75).ceil() as i16) - a.fat_max;
+            }
             if a.mount.riding {
                 a.mount.foot.spearwall |= a.skills & SK_SPEARWALL != 0;
                 a.skills &= !(SK_SPEARWALL | SK_PALE_NETHER_STEP);

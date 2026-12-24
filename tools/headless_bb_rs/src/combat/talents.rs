@@ -246,7 +246,7 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
         t.effects |= EFF_UNDEAD_POISON;
     }
     if own.has(Talent::ArmorShattering) && weapon && !melee {
-        tier_stagger(t);
+        tier_stagger(b, tgt);
     }
     if own.has(Talent::DreadFlute) && melee && living && b.actors[tgt].morale != MORALE_IGNORE {
         check_morale_dir(b, tgt, -1, -5);

@@ -1203,6 +1203,24 @@ impl FlatBattleState {
         }
     }
 
+    /// `TurnSequenceBar.pushEntityBack`: a unit yet to act this round acts last.
+    pub fn push_back_tq(&mut self, uid: usize) {
+        let pending = self.tq_head..self.tq_tail;
+        let waiting = self.turn_queue[pending.clone()].iter().filter(|&&u| self.actors[usize::from(u)].alive()).count();
+        if waiting + usize::from(self.active_uid >= 0) <= 2 {
+            return;
+        }
+        if let Some(i) = self.turn_queue[pending.clone()].iter().position(|&u| usize::from(u) == uid) {
+            self.turn_queue[pending.start + i..pending.end].rotate_left(1);
+        }
+    }
+
+    /// `effects.staggered`: until the end of the victim's second turn, which comes last in the round.
+    pub fn stagger(&mut self, uid: usize) {
+        self.actors[uid].stagger();
+        self.push_back_tq(uid);
+    }
+
     /// Gen 88 (#72): `TurnSequenceBar.moveEntityToFront(partner)` for `actives.rf_dynamic_duo_shuffle`.
     /// Moves an unacted living `uid` within `turn_queue[tq_head..tq_tail]` directly to `tq_head`
     /// (or prepends it if unacted and pending).

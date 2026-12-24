@@ -138,6 +138,7 @@ pub fn apply_corpse_blast_stage_ex(
     if tgt.crus_light_shield_turns > 0 {
         ob_tot *= 0.85;
     }
+    ob_tot *= tgt.vessel_received();
     if tgt.crus_blessed_turns > 0 {
         ob_tot *= 0.83;
     }
@@ -268,17 +269,19 @@ fn trigger_pale_death_burst(
             apply_corpse_blast_stage_ex(b, victim_uid, ti, cut_raw, 1.5, false, false);
         }
         if b.actors[ti].alive() {
-            tier_stagger(&mut b.actors[ti]);
+            tier_stagger(b, ti);
             check_morale_dir(b, ti, -1, mor_diff);
         }
     }
 }
 
 /// `S.applyTierStagger`: until the end of this round's turn, or of the next one for a target that already acts or has acted.
-pub(super) fn tier_stagger(a: &mut FlatActor) {
+pub(super) fn tier_stagger(b: &mut FlatBattleState, uid: usize) {
+    let a = &mut b.actors[uid];
     let turns = if a.turn_started != 0 || a.is_turn_done != 0 { 2 } else { 1 };
     a.stagger_turns = a.stagger_turns.max(turns);
     a.effects |= EFF_STAGGERED;
+    b.push_back_tq(uid);
 }
 
 /// Gen 88 (#31): Drain deferred Pale Death Burst queue in strict FIFO order (matches `+1 ms` `Time.scheduleEvent`).
@@ -588,6 +591,7 @@ pub fn on_actor_killed_ext(
                 && !b.actors[ku].has_shield()
             {
                 b.actors[ku].effects |= EFF_VANGUARD_KILL_USED;
+                b.actors[ku].zoc_pass = true;
                 let max_ap = b.actors[ku].dynamic_ap_max();
                 b.actors[ku].ap = (b.actors[ku].ap + 4).min(max_ap);
             }
@@ -667,14 +671,15 @@ pub fn on_actor_killed_ext(
             let d = b.map.tile_dist(b.actors[i].tile, v_tile).max(0) as f32;
             let xp_ratio = (v_xp as f32) / (b.actors[i].xp_val.max(1) as f32);
             if b.actors[i].side == v_side && b.actors[i].faction == v_fac {
-                let diff = (15.0 - (v_xp as f32) * 0.08 * xp_ratio + d.powf(1.35)).round() as i32;
+                if b.actors[i].unmoved_by & 1 != 0 { continue; }
+                let diff = (20.0 - (v_xp as f32) * 0.035 * xp_ratio + d.powf(2.4)).floor() as i32;
                 check_morale_dir(b, i, -1, diff);
             } else if b.actors[i].side != v_side && (k_side.is_none() || k_side == Some(b.actors[i].side)) {
-                let mut diff = -25.0 + (v_xp as f32) * 0.06 * xp_ratio - d.powf(1.35);
+                let mut diff = -30.0 + (v_xp as f32) * 0.04 * xp_ratio - d.powf(3.0);
                 if Some(i) == killer_uid {
                     diff += 15.0;
                 }
-                check_morale_dir(b, i, 1, diff.round() as i32);
+                check_morale_dir(b, i, 1, diff.floor() as i32);
             }
         }
     }
