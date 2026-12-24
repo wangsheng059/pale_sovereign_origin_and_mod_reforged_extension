@@ -1,5 +1,6 @@
 //! Hit chance, visibility, reach and situational modifiers.
 
+use super::mount::{duel_mods, reach_delta, shot_hit};
 use super::profile::AttackProfile;
 use crate::hex::{adj_phalanx_allies, adj_shieldwall_allies, surrounded_count};
 use crate::state::*;
@@ -65,7 +66,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
-        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32;
+        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32 + shot_hit(b, atk_uid, tgt_uid, prof);
     } else {
         let mut dyn_hb = prof.hit_bonus;
         // Gen 88 (#59): Non-player-controlled `rf_sword_thrust` & `lunge` incur -20 MSk (avoid double-penalty if live slot already baked it)
@@ -75,20 +76,23 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         {
             dyn_hb -= 20;
         }
-        if d == 1 && prof.max_r >= 2 && (atk.flags & FL_HAS_POLEARM_WEP) != 0 && (atk.perks & PERK_MAST_POLEARM) == 0 && !prof.is_soul_strike {
+        let duel = duel_mods(b, atk_uid, tgt_uid, prof);
+        // Riders strike down with a long weapon at arm's length without a penalty.
+        let cramped = d == 1 && !atk.mount.riding;
+        if cramped && prof.max_r >= 2 && ((atk.flags & FL_HAS_POLEARM_WEP) != 0 || (prof.slot_wep_meta & SWEP_SLAY_MOUNT) != 0) && (atk.perks & PERK_MAST_POLEARM) == 0 && !prof.is_soul_strike {
             dyn_hb -= 15;
         }
-        if prof.is_soul_strike && d == 1 && (atk.perks & PERK_MAST_POLEARM) == 0 {
+        if prof.is_soul_strike && cramped && (atk.perks & PERK_MAST_POLEARM) == 0 {
             dyn_hb -= 15;
         }
-        if prof.is_gouge && d == 1 && (atk.perks & PERK_MAST_CLEAVER) == 0 {
+        if prof.is_gouge && cramped && (atk.perks & PERK_MAST_CLEAVER) == 0 {
             dyn_hb -= 15;
         }
         // Gen 88 (#71): `actives.rupture` incurs -15 MSk at d == 1 without Polearm Mastery (on top of +5 base -> net -10)
-        if prof.is_rupture && d == 1 && (atk.perks & PERK_MAST_POLEARM) == 0 && (atk.flags & FL_HAS_POLEARM_WEP) == 0 && dyn_hb > -10 {
+        if prof.is_rupture && cramped && (atk.perks & PERK_MAST_POLEARM) == 0 && (atk.flags & FL_HAS_POLEARM_WEP) == 0 && dyn_hb > -10 {
             dyn_hb -= 15;
         }
-        if prof.is_lash && prof.max_r >= 2 && d == 1 && (atk.perks2 & PERK2_MAST_FLAIL) == 0 && dyn_hb > -15 {
+        if prof.is_lash && prof.max_r >= 2 && cramped && (atk.perks2 & PERK2_MAST_FLAIL) == 0 && dyn_hb > -15 {
             dyn_hb -= 15;
         }
         let mut msk_add = (dyn_hb + atk.acc_add as i32) as f32;
@@ -143,8 +147,8 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.effects & EFF_CHEAP_TRICK) != 0 {
             msk_add += 25.0;
         }
-        let atk_eff_reach = atk.effective_reach(adj_phalanx_allies(b, atk_uid));
-        let mut tgt_eff_reach = tgt.effective_reach(adj_phalanx_allies(b, tgt_uid));
+        let atk_eff_reach = atk.effective_reach_with(adj_phalanx_allies(b, atk_uid), duel.atk_reach);
+        let mut tgt_eff_reach = tgt.effective_reach_with(adj_phalanx_allies(b, tgt_uid), duel.tgt_reach);
         // Gen 88 (#45): `perk.rf_sweeping_strikes` grants an additional +3 Reach (+6 total) when attacked by a swept target!
         if (tgt.effects & EFF_SWEEPING_ACTIVE) != 0
             && (tgt.sweeping_targets_mask & (1u64 << (atk_uid.min(63)))) != 0
@@ -152,7 +156,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             tgt_eff_reach += 3;
         }
         // Reforged `special.rf_polearm_adjacency`: -10 MSk per adjacent lower-reach enemy for 2-tile melee weapon skills
-        if prof.max_r >= 2 && atk.pri_is_wep != 0 {
+        if prof.max_r >= 2 && atk.pri_is_wep != 0 && !atk.mount.riding && !prof.brace && !prof.spearwall_reaction {
             let a_lvl = b.map.levels[atk.tile as usize];
             let mut lower_adj = 0i32;
             for dir_pa in 0..6 {
@@ -161,7 +165,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                     let eu_pa = b.occ_actor[nb_pa as usize] as usize;
                     let ea_pa = &b.actors[eu_pa];
                     if ea_pa.alive() && ea_pa.side != atk.side && ea_pa.has_zoc() {
-                        let er = ea_pa.effective_reach(adj_phalanx_allies(b, eu_pa));
+                        let er = ea_pa.effective_reach_with(adj_phalanx_allies(b, eu_pa), reach_delta(b, eu_pa));
                         if er < atk_eff_reach {
                             lower_adj += 1;
                         }
@@ -230,6 +234,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
         let mut def_val = apply_pos_mult_f32((tgt.effective_mdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + f32::from(b.soul_fear_count(tgt_uid)) * 2.0 * tgt.champion_def_mult() + wight_delta;
+        def_val += duel.defense as f32 * tgt.champion_def_mult() * tgt_active_def_m;
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
             def_val += 10.0;
@@ -273,6 +278,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         } else {
             to_hit = atk_val - def_val;
         }
+        to_hit += duel.hit;
     }
     if lvl_diff < 0 {
         to_hit += 10.0;

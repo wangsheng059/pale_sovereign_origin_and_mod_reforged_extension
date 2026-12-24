@@ -1,5 +1,6 @@
 //! Movement costs, derived actor properties and normalization of live values.
 
+use super::mount::{MountFamily, RiderKind};
 use super::flags::*;
 use super::actor::FlatActor;
 
@@ -64,6 +65,50 @@ impl FlatActor {
         }
     }
 
+    /// A ghost on its own feet, or on a spectral mount.
+    #[inline]
+    pub fn floats(&self) -> bool {
+        self.is_pale_ghost() && (!self.mount.riding || self.mount.rider == RiderKind::Spectral)
+    }
+
+    /// Highest step this actor can take.
+    #[inline]
+    pub fn climb(&self) -> i8 {
+        if self.floats() || self.mount.riding && self.mount.rider == RiderKind::Spectral {
+            3
+        } else if self.mount.riding && self.mount.family == MountFamily::Spider {
+            2
+        } else {
+            1
+        }
+    }
+
+    /// Whether moving tires anyone: a rider's mount always, otherwise the actor itself.
+    #[inline]
+    pub fn moves_with_fatigue(&self) -> bool {
+        self.mount.riding || self.uses_fatigue() && !self.is_uc_deathless()
+    }
+
+    /// Fatigue left for movement.
+    #[inline]
+    pub fn move_fatigue_left(&self) -> i16 {
+        if self.mount.riding {
+            self.mount.fat_left()
+        } else if self.uses_fatigue() {
+            (self.fat_max - self.fat).max(0)
+        } else {
+            999
+        }
+    }
+
+    pub fn spend_move_fatigue(&mut self, cost: i16) {
+        if self.mount.riding {
+            self.mount.add_fat(cost);
+        } else if self.moves_with_fatigue() {
+            self.fat = (self.fat + cost).min(self.fat_max);
+        }
+    }
+
     /// Compute exact single-step `(ap, fat)` cost into a neighbor tile with terrain class (`0=flat, 1=rough/forest, 2=swamp`)
     /// and elevation difference `dl = (nb_lvl - u_lvl)`.
     #[inline]
@@ -71,13 +116,14 @@ impl FlatActor {
         let has_pf = (self.perks & PERK_PATHFINDER) != 0;
         let [ap, fat] = self.terrain_cost(terr_bad);
         let dl_abs = dl.abs();
-        let base_ap = if self.is_pale_ghost() {
+        let floats = self.floats();
+        let base_ap = if floats {
             2i16
         } else {
             (ap as i16).max(1)
         };
         let mut step_ap = base_ap
-            + if self.is_pale_ghost() {
+            + if floats {
                 dl.max(0) as i16
             } else if dl_abs > 0 && !has_pf {
                 1
@@ -114,7 +160,7 @@ impl FlatActor {
         // Vanilla/Reforged `actor.nut:2466-2475`: Pathfinder zeroes `LevelActionPointCost` and halves terrain
         // `FatigueCosts`, but NEVER reduces `LevelFatigueCost` (default 4 on any elevation step, up or down).
         let elev_fat = if dl_abs > 0 { i16::from(self.level_fat_cost) } else { 0 };
-        let mv_uses_fat = self.uses_fatigue() && !self.is_uc_deathless();
+        let mv_uses_fat = self.moves_with_fatigue();
         let mut step_fat = if mv_uses_fat { base_fat + elev_fat } else { 0 };
         if (self.effects & EFF_SPRINT) != 0 && mv_uses_fat {
             step_fat = (step_fat * 3 + 1) / 2;
@@ -462,10 +508,16 @@ impl FlatActor {
     /// and zeroes when disarmed or unable to AoO (ranged).
     #[inline]
     pub fn effective_reach(&self, phalanx_allies: i32) -> i32 {
+        self.effective_reach_with(phalanx_allies, 0)
+    }
+
+    /// `extra` corrects the riding bonus inside `reach` for one attack.
+    #[inline]
+    pub fn effective_reach_with(&self, phalanx_allies: i32, extra: i32) -> i32 {
         if !self.alive() || self.non_combatant() || self.disarm_turns > 0 || self.is_ranged() {
             return 0;
         }
-        let mut r = (self.reach as i32) + (self.whirling_death_stacks as i32);
+        let mut r = (self.reach as i32) + extra + (self.whirling_death_stacks as i32);
         if (self.effects & EFF_SWEEPING_ACTIVE) != 0 {
             r += 3;
         }

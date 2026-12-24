@@ -26,7 +26,7 @@ pub use actor::{
     PFLAG_UNHOLD_REGEN, PFLAG_UNLIFE, PFLAG_VAMPIRE, PFLAG_ZOMBIE,
     PFLAG2_JADE_SHELL, PFLAG2_SCHRAT_RANGED75, PFLAG2_TROLL_REGEN10, PFLAG2_USES_FATIGUE,
 };
-pub use battle::{CorpseGearInfo, FlatBattleState};
+pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};
 pub use flags::*;
 pub use live::{
     parse_live_public_json, parse_live_public_json_with_skill_maps,

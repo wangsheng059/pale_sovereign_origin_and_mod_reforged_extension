@@ -242,6 +242,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
                 let mut p = AttackProfile::primary_of(&b.actors[eu]);
                 p.ap_cost = 0;
                 p.fat_cost = 0;
+                p.spearwall_reaction = true;
                 let hp_before = b.actors[uid].hp;
                 let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
                 let sh_before = b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1];
@@ -255,9 +256,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
                     || (b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1]) < sh_before
                 {
                     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
-                    if !b.actors[uid].is_uc_deathless() && b.actors[uid].uses_fatigue() {
-                        b.actors[uid].fat = (b.actors[uid].fat + fat_cost).min(b.actors[uid].fat_max);
-                    }
+                    b.actors[uid].spend_move_fatigue(fat_cost);
                     b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
                     return false;
                 }
@@ -285,9 +284,8 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         fat_cost
     };
     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
-    if !b.actors[uid].is_uc_deathless() && b.actors[uid].uses_fatigue() {
-        b.actors[uid].fat = (b.actors[uid].fat + eff_fat_cost).min(b.actors[uid].fat_max);
-    }
+    b.actors[uid].spend_move_fatigue(eff_fat_cost);
+    super::mount::after_move(&mut b.actors[uid], steps, ap_cost);
     b.actors[uid].tiles_moved += steps;
     if b.actors[uid].perks & PERK_VIGOROUS_ASSAULT != 0 {
         b.actors[uid].va_tiles = b.actors[uid].va_tiles.saturating_add(steps.max(0) as u8);
@@ -374,6 +372,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     }
     // Round 14 (#149/#150/#163): Recompute dynamic auras after actor displacement.
     b.refresh_dynamic_auras();
+    b.sync_aura_receivers(uid);
     // Gen 88 (#36): Stepping onto a burning ground fire tile immediately deals fire damage!
     if b.fire_tile_turns[dest as usize] > 0 {
         apply_fire_tile_damage(b, uid);

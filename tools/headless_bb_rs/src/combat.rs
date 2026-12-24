@@ -2,12 +2,14 @@
 
 mod accuracy;
 mod attack;
+mod charge;
 mod damage;
 mod death;
 mod effects;
 pub(crate) mod uc_cloud;
 mod ghost;
 mod morale;
+mod mount;
 mod movement;
 mod outcome;
 mod profile;
@@ -19,6 +21,10 @@ pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::{execute_attack, execute_attack_report_hit};
 #[cfg(test)]
 pub(crate) use attack::rebuke_chance;
+pub use charge::{
+    best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
+    execute_wheel, mount_strike, wheel_tiles, ChargePlan,
+};
 pub use damage::{calc_hit_damage_received, expected_damage_against, leverage_applies};
 pub use death::{
     apply_corpse_blast_stage, apply_corpse_blast_stage_ex, apply_gods_gaze_on_kill, check_morale,
@@ -43,7 +49,7 @@ pub use outcome::{
     is_battle_over,
 };
 pub use profile::{
-    AttackProfile, can_use_recover, consume_free_item_swap, deathblow_applies, execute_recover,
+    AttackProfile, MountStrike, can_use_recover, consume_free_item_swap, deathblow_applies, execute_recover,
     find_lunge_dest, find_pounce_dest, find_ranged_cover_blocker, find_ranged_cover_blocker_from,
     find_ranged_cover_blocker_from_view, item_swap_ap, quick_hands_swap_ap,
 };

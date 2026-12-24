@@ -192,10 +192,40 @@ pub struct MountState {
     /// Spectral mount dissolved: own turns left until it forms again (0 = never).
     pub reform_turns: u8,
     pub temporary: bool,
+
+    /// Reach and melee defense already inside the live stats (`racial.m.Applied*`).
+    pub baked_reach: i8,
+    pub baked_def: i8,
+    /// `[armor, hitpoints, direct]` received multipliers of the rider's own reduction perks.
+    pub perk_recv: [f32; 3],
+    /// Reforged's goblin wolf rider: counts as cavalry, but has no mount state.
+    pub wolfrider: bool,
+    /// Blessed barding Resolve inside the live stats.
+    pub baked_brav: i8,
+    /// `effects.pale_necropolis_ride` of a grave knight.
+    pub grave_ride: bool,
+    /// `isLargeMonster` of that effect, as a target.
+    pub large_monster: bool,
+    pub death_ride_ready: bool,
+    pub death_charge_ready: bool,
+
+    /// Inside the presence of an enemy sanctum warhorse.
+    pub holy_presence: bool,
+
+    // Statuses left by mounts.
+    pub mounted_bleed: u8,
+    pub mounted_bleed_ticks: u8,
+    pub mounted_bleed_round: u16,
+    pub venom_turns: u8,
+    pub venom_round: u16,
+    pub nightmare_turns: u8,
+    /// `effects.pale_unicorn_light`: melee skill −10 until the end of the turn.
+    pub unicorn_turns: u8,
+    pub direwolf_turns: u8,
 }
 
 impl MountState {
-    pub(super) fn from_json(v: &Value) -> Self {
+    pub fn from_json(v: &Value) -> Self {
         let n = |k: &str| v[k].as_i64().unwrap_or(0);
         let i16_of = |k: &str| n(k).clamp(i16::MIN.into(), i16::MAX.into()) as i16;
         let u8_of = |k: &str| n(k).clamp(0, 255) as u8;
@@ -309,12 +339,36 @@ impl MountState {
             web_cooldown: u8_of("webC"),
             reform_turns: u8_of("rfT"),
             temporary: on("tmp"),
+            baked_reach: n("bR").clamp(0, 20) as i8,
+            baked_def: n("bD").clamp(-100, 100) as i8,
+            perk_recv: [mult("pA"), mult("pH"), mult("pD")],
+            wolfrider: on("wlf"),
+            baked_brav: if on("bls") { 10 } else { 0 },
+            grave_ride: on("nec"),
+            large_monster: on("big"),
+            death_ride_ready: on("dR"),
+            death_charge_ready: on("dC"),
+            holy_presence: on("hol"),
+            mounted_bleed: u8_of("bl"),
+            mounted_bleed_ticks: u8_of("blT"),
+            mounted_bleed_round: u8_of("blR").into(),
+            venom_turns: u8_of("vn"),
+            venom_round: u8_of("vnR").into(),
+            nightmare_turns: u8_of("nm"),
+            unicorn_turns: u8_of("uni"),
+            direwolf_turns: u8_of("dw"),
         }
     }
 
     #[inline]
     pub fn has_perk(&self, perk: u8) -> bool {
         self.perks & perk != 0
+    }
+
+    /// `M.isCavalry`.
+    #[inline]
+    pub fn is_cavalry(&self) -> bool {
+        self.riding || self.wolfrider
     }
 
     /// `M.hasPhysicalMount`: a solid mount that is still standing.

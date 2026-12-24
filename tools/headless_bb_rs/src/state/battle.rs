@@ -1,5 +1,6 @@
 //! Battle storage, turn order, positional effects and public belief sampling.
 
+use super::mount::MountBreed;
 use super::flags::*;
 use super::soul::{SOUL_BANSHEE, SOUL_CLERIC};
 use super::skills::{SSID_HOLD_STEADY, SSID_RF_BLITZKRIEG, SSID_RF_ONSLAUGHT, SSLOT_FL_USABLE};
@@ -11,6 +12,17 @@ use std::sync::Arc;
 
 /// Complete mutable tactical battle state (~16 KB contiguous stack-copyable struct!).
 /// Inheritable shield & weapon metadata recorded on a fallen corpse tile (`#116`).
+/// `M.Battle.*Rounds`: actors (one bit each) that already used these up this round.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct CavalryRound {
+    /// Thrust at a charging rider.
+    pub braced: u64,
+    /// Suffered a rear charge.
+    pub pincered: u64,
+    /// Shaken by iron hooves.
+    pub shaken: u64,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CorpseGearInfo {
     pub sh_mdef: i8,
@@ -52,6 +64,7 @@ pub struct FlatBattleState {
     pub tq_head: usize,
     pub tq_tail: usize,
     pub round: u16,
+    pub cavalry_round: CavalryRound,
     pub oath: u8,
     pub gen82_living_tactics: bool,
     pub g83_tac_mask: u8,
@@ -296,6 +309,7 @@ impl FlatBattleState {
     ///
     /// Two-pass delta update guarantees order-independence and exact idempotency (zero double-baking).
     pub fn refresh_dynamic_auras(&mut self) {
+        self.refresh_holy_presence();
         let n = self.n_actors.min(MAX_ACTORS);
         let mut new_sf_n = [0u8; MAX_ACTORS];
         let mut new_jade = [false; MAX_ACTORS];
@@ -458,6 +472,29 @@ impl FlatBattleState {
             if a.soul.banshee_rx && has_banshee && banshee != a.soul.banshee_on {
                 a.brav = (a.brav + if banshee { -10 } else { 10 }).clamp(1, 500);
                 a.soul.banshee_on = banshee;
+            }
+        }
+    }
+
+    /// Sanctum warhorses: enemy undead next to one lose 5 melee skill.
+    fn refresh_holy_presence(&mut self) {
+        let n = self.n_actors.min(MAX_ACTORS);
+        let holds = |a: &FlatActor| a.mount.riding && a.mount.breed == MountBreed::SanctumWarhorse && a.alive_on_map();
+        if !self.actors[..n].iter().any(|a| holds(a) || a.mount.holy_presence) {
+            return;
+        }
+        for uid in 0..n {
+            let a = &self.actors[uid];
+            if !a.alive_on_map() || !a.is_undead() {
+                continue;
+            }
+            let on = self.actors[..n].iter().any(|h| holds(h) && h.side != a.side && self.map.tile_dist(h.tile, a.tile) == 1);
+            let a = &mut self.actors[uid];
+            if on != a.mount.holy_presence {
+                let change = if on { -5 } else { 5 };
+                a.msk += change;
+                a.r1_msk_unbaked += f32::from(change);
+                a.mount.holy_presence = on;
             }
         }
     }

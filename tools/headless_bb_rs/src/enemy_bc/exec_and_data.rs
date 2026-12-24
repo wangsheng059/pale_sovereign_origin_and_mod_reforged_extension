@@ -797,6 +797,9 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return 0;
     }
+    if crate::policy::step_rider(b, uid) {
+        return 1;
+    }
     let (already_acted, is_second_act_sw_choice, can_fast_march, a_wait_spent, a_tile, a_side, a_role) = {
         let a = &b.actors[uid];
         let act = a.used_skill != 0 || a.tiles_moved > 0;

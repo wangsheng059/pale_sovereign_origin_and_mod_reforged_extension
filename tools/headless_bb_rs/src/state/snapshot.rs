@@ -4,7 +4,7 @@ use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
 use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
-use super::battle::FlatBattleState;
+use super::battle::{CavalryRound, FlatBattleState};
 use super::names::{
     eff2_str_to_bit, eff_str_to_bit, is_soul_species_cls, is_soulbound_cls, perk2_str_to_bit,
     perk_str_to_bit,
@@ -149,6 +149,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         squad_line_anchor: 0,
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
+        cavalry_round: CavalryRound::default(),
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],

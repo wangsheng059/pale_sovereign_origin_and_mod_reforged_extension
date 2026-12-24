@@ -772,6 +772,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if hp_dmg > 0 {
         b.actors[uid].apply_hp_damage_uc_aware(hp_dmg as i16);
     }
+    super::mount::scorch(b, uid, raw_reg, hp_dmg + arm_loss);
     super::uc_cloud::on_hit(b, uid, hp_dmg + arm_loss);
     if b.actors[uid].side == 1 {
         b.p_dmg += hp_dmg + arm_loss;
@@ -804,4 +805,5 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     } else if hp_dmg > 0 {
         check_command_link_pain_trigger(b, uid, false);
     }
+    super::mount::settle(b, uid);
 }

@@ -519,7 +519,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             if ti < b.n_actors && b.actors[ti].alive_on_map() {
                 let p = AttackProfile::secondary_slot_of(&b.actors[uid], cand.dest_tile)
                     .unwrap_or_else(|| AttackProfile::primary_of(&b.actors[uid]));
-                if b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite || p.is_rending_pounce {
+                let slay_ok = (p.slot_wep_meta & SWEP_SLAY_MOUNT) == 0 || b.actors[ti].mount.is_solid();
+                if slay_ok && (b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite || p.is_rending_pounce) {
                     let dev_cd_ok = (p.sec_flags & SEC_FL_DEVASTATING_BLOW) == 0
                         || b.round > b.actors[uid].devastating_cd_until;
                     let pounce_cd_ok = !p.is_rending_pounce || b.round != b.actors[uid].pounce_used_round;

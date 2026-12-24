@@ -225,6 +225,8 @@ pub const SWEP_CLEAVER: u8 = 1 << 1;
 pub const SWEP_OFFHAND_ITEM: u8 = 1 << 2;
 pub const SWEP_LIVE_USABLE_ONLY: u8 = 1 << 3;
 pub const SWEP_LIVE_AFFORDABLE: u8 = 1 << 4;
+/// `actives.pale_slay_mount`: only against solid mounts, always on the body.
+pub const SWEP_SLAY_MOUNT: u8 = 1 << 6;
 pub const SWEP_LIVE_UA_SPLIT: u8 = 1 << 5;
 
 // ---- Per-actor `actives.rf_passing_step` trigger config (`FlatActor::passing_step_cfg`) ----
@@ -413,11 +415,25 @@ pub fn bomb_bit_from_sid(sid: &str) -> u8 {
     }
 }
 
+pub const SLAY_MOUNT_SID: &str = "actives.pale_slay_mount";
+
+/// Skills only a rider has. `policy::cavalry` plays them from the mount state, never from a slot.
+#[inline]
+pub fn is_rider_skill(sid: &str) -> bool {
+    matches!(
+        sid,
+        "actives.pale_mounted_charge" | "actives.pale_spectral_charge" | "actives.pale_wheel_about"
+            | "actives.pale_mount_bite" | "actives.pale_mount_serpent_bite" | "actives.pale_mount_web"
+            | "actives.pale_mount_devour"
+    )
+}
+
 /// Map canonical Battle Brothers / Reforged 0.9.3 / Pale Sovereign active skill ID to `SSID_*`.
 #[inline]
 pub fn ssid_from_name(sid: &str) -> u8 {
     match sid {
         "actives.aimed_shot" => SSID_AIMED_SHOT,
+        SLAY_MOUNT_SID => SSID_SECONDARY_ATTACK,
         "actives.reload_bolt" => SSID_RELOAD,
         "actives.reload_handgonne" => SSID_RELOAD_HANDGONNE,
         "actives.shieldwall" => SSID_SHIELDWALL,

@@ -892,6 +892,9 @@ impl FlatActor {
         let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
         for i in 0..n {
             let ssid = self.skill_slots[i].ssid;
+            if self.slot_wep_meta[i] & SWEP_SLAY_MOUNT != 0 {
+                continue;
+            }
             if ssid == SSID_SECONDARY_ATTACK
                 || ssid == SSID_RUPTURE
                 || ssid == SSID_PALE_RENDING_POUNCE
@@ -906,6 +909,12 @@ impl FlatActor {
             }
         }
         (out, cnt)
+    }
+
+    /// Slot of `actives.pale_slay_mount`. It is no general attack: only solid mounts can be slain.
+    pub fn slay_mount_slot_idx(&self) -> Option<usize> {
+        let n = usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS);
+        (0..n).find(|&i| self.slot_wep_meta[i] & SWEP_SLAY_MOUNT != 0)
     }
 
     /// Return the equipped actor's secondary single-target attack slot paired with its `SDMG_*` metadata.
@@ -1454,6 +1463,7 @@ impl FlatActor {
             let Some(a) = item.as_array() else { continue; };
             if a.len() < 5 { continue; }
             let sid = a[0].as_str().unwrap_or("");
+            if is_rider_skill(sid) { continue; }
             let mut ssid = ssid_from_name(sid);
             let tac_b = tac_bit_from_sid(sid);
             let bomb_b = bomb_bit_from_sid(sid);

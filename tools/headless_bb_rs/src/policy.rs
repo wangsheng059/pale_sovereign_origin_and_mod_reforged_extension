@@ -36,6 +36,7 @@ impl Drop for SoftGuardrailsGuard {
 
 mod actions;
 mod candidates;
+mod cavalry;
 mod control;
 pub mod crusader;
 mod defense;
@@ -57,6 +58,7 @@ mod tactics;
 mod threat;
 
 pub use actions::*;
+pub use cavalry::step_rider;
 pub use candidates::{generate_candidates_rs, generate_candidates_unpruned_rs, generate_enemy_min_cands_rs};
 pub use control::{
     best_pre_rally_step_tile, eval_shield_uphill_dislodge_and_seize_rs, execute_break_free_rs,

@@ -530,6 +530,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
 
+    super::mount::on_turn_start(b, uid);
     // Turn-start-scoped debuffs only (Insects); Rattled (#48), Goblin/Spider/Corpse poisons (#44/#60),
     // and #21 statuses tick at `on_actor_turn_end`, while Hold Steady / Onslaught tick at `start_new_round` (#26)!
     if b.actors[uid].insects_turns > 0 {
@@ -983,6 +984,9 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     // Gen 88 (#36): Ground fire tile deals burn damage at turn end to non-fire-immune actors!
     super::uc_cloud::end_turn(b, uid);
     apply_fire_tile_damage(b, uid);
+    if b.actors[uid].alive() && !super::mount::on_turn_end(b, uid) {
+        return;
+    }
     b.refresh_dynamic_auras();
 }
 
@@ -1023,7 +1027,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     if !tick_rf_bleeding_once(b, uid) {
         return;
     }
-    if !tick_spider_poison_once(b, uid) {
+    if !tick_spider_poison_once(b, uid) || !super::mount::tick_statuses(b, uid) {
         return;
     }
     // Reforged `perk_rf_second_wind.nut`: Waiting recovers AP up to `min(4, max_ap)`.
@@ -1040,6 +1044,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
 pub fn start_new_round(b: &mut FlatBattleState) {
     b.round += 1;
     b.active_uid = -1;
+    b.cavalry_round = CavalryRound::default();
     for a in &mut b.actors[..b.n_actors] {
         a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
         a.effects2 &= !(EFF2_NECRO_SURGE | EFF2_ETERNAL_PLATE_USED);
@@ -1140,6 +1145,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         a.is_turn_done = 0;
         a.wait_spent = 0;
         a.overwhelm_stacks = 0;
+        a.mount.start_round();
         a.turn_started = 0;
         a.pale.shaken_stacks = 0;
         a.effects &= !EFF_RF_COMMANDED;

@@ -4,8 +4,9 @@ use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
 use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
-use super::battle::FlatBattleState;
+use super::battle::{CavalryRound, FlatBattleState};
 use super::loadout::LiveActorSkillMap;
+use super::mount::MountState;
 use super::names::{perk2_str_to_bit, perk_str_to_bit};
 use super::snapshot::parse_snapshot_json;
 use super::{LIVE_TQ_FALLBACK_COUNT, MAX_ACTORS, MAX_TILES, MAX_TQ};
@@ -203,6 +204,7 @@ fn parse_live_public_value_inner(
         squad_line_anchor: v.get("squadLine").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-3, 3) as i8,
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
+        cavalry_round: CavalryRound::default(),
         fire_tile_turns: [0; MAX_TILES],
         blitzkrieg_used: [0, 0],
         onslaught_used: [0, 0],
@@ -1675,6 +1677,9 @@ fn parse_live_public_value_inner(
                             a.slot_wep_meta[idx] = (v_w & 0xFF) as u8;
                         }
                     }
+                    if sk_slots.get(ri).is_some_and(|row| row[0].as_str() == Some(SLAY_MOUNT_SID)) {
+                        a.slot_wep_meta[idx] |= SWEP_SLAY_MOUNT;
+                    }
                     if let Some(arr) = sfa_arr {
                         if let Some(v_fa) = arr.get(ri).and_then(|x| x.as_i64()) {
                             a.slot_fat_add[idx] = v_fa.clamp(-40, 40) as i8;
@@ -2105,6 +2110,20 @@ fn parse_live_public_value_inner(
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
+            if av["mt"].is_object() {
+                let mt = &av["mt"];
+                a.mount = MountState::from_json(mt);
+                let tile = |k: &str| match (mt[k][0].as_i64(), mt[k][1].as_i64()) {
+                    (Some(x), Some(y)) if x >= 0 && y >= 0 && x < width as i64 && y < height as i64 => (x * height as i64 + y) as i16,
+                    _ => -1,
+                };
+                a.mount.start_tile = tile("st");
+                a.mount.own_tile = tile("ot");
+                if a.mount.riding {
+                    a.skills &= !SK_SPEARWALL;
+                    a.effects &= !EFF_SPEARWALL;
+                }
+            }
             if let Some(stacks) = av["bersR"].as_u64() {
                 a.berserk_rage_stacks = stacks.min(200) as u8;
                 a.effects |= EFF_BERSERKER_RAGE;
@@ -2644,6 +2663,11 @@ fn parse_live_public_value_inner(
         }
     }
     state.capture_wight_adjacency();
+    let marks = |key: &str| {
+        let ids = v["cavR"][key].as_array().map_or(&[][..], |a| a);
+        (0..state.n_actors).filter(|&j| ids.iter().any(|id| id.as_i64() == Some(ext_ids[j]))).fold(0u64, |m, j| m | 1 << j.min(63))
+    };
+    state.cavalry_round = CavalryRound { braced: marks("b"), pincered: marks("p"), shaken: marks("s") };
     state.unbake_soul_fear(has_damage_properties(v));
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);

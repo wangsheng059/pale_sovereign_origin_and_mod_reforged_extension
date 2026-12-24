@@ -2,6 +2,7 @@
 
 use super::profile::{AttackProfile, deathblow_applies, find_ranged_cover_blocker};
 use super::ghost::{pale_attack_mult, pale_direct_bonus};
+use super::mount::{mount_attack_mult, share_hit, strike_damage};
 use super::soul::soul_received_mult;
 use crate::hex::surrounded_count;
 use crate::state::*;
@@ -96,8 +97,44 @@ pub fn calc_hit_damage_received(
     calc_hit_damage_received_opts(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, true, 1.0)
 }
 
+/// One hit after every multiplier of the defender, before armor and hitpoints are resolved.
+#[derive(Copy, Clone, Debug)]
+pub(super) struct ReceivedHit {
+    pub armor: f32,
+    pub arm: f32,
+    pub reg: f32,
+    pub direct: f32,
+    /// `direct` times the received multiplier, not capped.
+    pub pierce: f32,
+    pub total: f32,
+    /// `[armor, hitpoints, direct]` factors that come from damage-reduction perks.
+    pub perk: [f32; 3],
+}
+
+impl ReceivedHit {
+    /// `M.getUnperkedHit`: `(hitpoints, armor wear)` of a body hit without those perks.
+    pub fn unperked(&self, hp: i32, wear: i32, fixed: bool) -> (i32, i32) {
+        let [arm, reg, dir] = self.perk.map(|m| m.max(0.01));
+        let mut wear = wear;
+        let mut remaining = if self.direct < 1.0 { self.armor.floor() - wear as f32 } else { 0.0 };
+        if self.direct < 1.0 {
+            let armor = remaining + wear as f32;
+            wear = wear.max(armor.min((self.arm / arm).floor()) as i32);
+            remaining = armor - wear as f32;
+        }
+        let regular = self.reg / reg;
+        let pierce = self.pierce / dir;
+        let mut damage = (regular * pierce - remaining * 0.10).max(0.0);
+        if remaining <= 0.0 || self.direct >= 1.0 {
+            damage += (regular * (1.0 - pierce).max(0.0) - wear as f32).max(0.0);
+        }
+        let whole = if fixed && remaining <= 0.0 && pierce < 1.0 { damage.floor() } else { damage.round() };
+        (hp.max(whole as i32), wear)
+    }
+}
+
 #[inline]
-pub(super) fn calc_hit_damage_received_opts(
+pub(super) fn receive_hit(
     tgt: &FlatActor,
     atk: &FlatActor,
     prof: &AttackProfile,
@@ -105,9 +142,8 @@ pub(super) fn calc_hit_damage_received_opts(
     raw_reg: f32,
     raw_arm: f32,
     dir_frac: f32,
-    apply_head_mult: bool,
     extra_recv_mult: f32,
-) -> (i32, i32) {
+) -> ReceivedHit {
     let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
     let cur_arm = if mummy_cov {
         tgt.uc_mummy_shell[usize::from(is_head)].max(0) as f32
@@ -122,6 +158,7 @@ pub(super) fn calc_hit_damage_received_opts(
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
     let mut ob_dir = tgt.recv_direct;
+    let mut perk = if tgt.mount.riding { tgt.mount.perk_recv } else { [1.0; 3] };
     if !is_head {
         ob_tot *= tgt.body_recv[usize::from(prof.is_ranged)];
         ob_dir *= tgt.body_recv[2];
@@ -134,15 +171,21 @@ pub(super) fn calc_hit_damage_received_opts(
         ob_tot *= 0.75;
     }
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
-        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
+        let forged = (1.0 - 0.0005 * arm_tot).max(0.0);
+        ob_arm *= forged;
+        perk[0] *= forged;
     }
     if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
         ob_reg *= tgt.nimble_hp;
         ob_arm *= tgt.nimble_arm;
+        perk[0] *= tgt.nimble_arm;
+        perk[1] *= tgt.nimble_hp;
     }
     if (tgt.perks & PERK_POISE) != 0 {
         ob_reg *= tgt.poise_hp;
         ob_arm *= tgt.poise_arm;
+        perk[0] *= tgt.poise_arm;
+        perk[1] *= tgt.poise_hp;
     }
     if tgt.is_uc_deathless() && tgt.uc_form == 1 && !prof.is_handgonne {
         let is_pierce = if (prof.dmg_meta & SDMG_KNOWN) != 0 {
@@ -202,7 +245,9 @@ pub(super) fn calc_hit_damage_received_opts(
     }
     if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 && atk.uid != tgt.uid && !prof.no_hitchance {
         let mos_pct = (cur_arm * 0.1).min(100.0);
-        ob_dir *= (1.0 - mos_pct * 0.01).max(0.0);
+        let steel = (1.0 - mos_pct * 0.01).max(0.0);
+        ob_dir *= steel;
+        perk[2] *= steel;
     }
     // Gen 88 (#97): `effects.rf_dismantled` increases incoming direct damage per head/body stack by +20% (external attacks only).
     if atk.uid != tgt.uid {
@@ -223,39 +268,71 @@ pub(super) fn calc_hit_damage_received_opts(
         recv_tot *= 0.50;
     }
 
-    let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;
+    ReceivedHit {
+        armor: cur_arm,
+        arm: raw_arm * tgt.recv_arm * ob_arm * recv_tot,
+        reg: raw_reg * tgt.recv_reg * ob_reg * recv_tot,
+        direct: dir_frac,
+        pierce: dir_frac * ob_dir,
+        total: recv_tot,
+        perk,
+    }
+}
+
+#[inline]
+fn head_multiplier(tgt: &FlatActor, atk: &FlatActor, prof: &AttackProfile) -> f32 {
+    if (tgt.perks & PERK_STEEL_BROW) != 0 || (tgt.flags & FL_SKELETON) != 0 {
+        return 1.0;
+    }
+    let mut mult = atk.head_mult;
+    if !prof.is_ranged && atk.pri_is_axe_chop != 0 {
+        mult += 0.5;
+    }
+    if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
+        mult *= 1.5;
+    }
+    mult
+}
+
+#[inline]
+pub(super) fn calc_hit_damage_received_opts(
+    tgt: &FlatActor,
+    atk: &FlatActor,
+    prof: &AttackProfile,
+    is_head: bool,
+    raw_reg: f32,
+    raw_arm: f32,
+    dir_frac: f32,
+    apply_head_mult: bool,
+    extra_recv_mult: f32,
+) -> (i32, i32) {
+    let hit = receive_hit(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, extra_recv_mult);
+    resolve_hit(tgt, atk, prof, is_head && apply_head_mult, &hit)
+}
+
+/// `(hitpoints, armor wear)` of a rolled hit.
+pub(super) fn resolve_hit(tgt: &FlatActor, atk: &FlatActor, prof: &AttackProfile, head_mult: bool, hit: &ReceivedHit) -> (i32, i32) {
+    let cur_arm = hit.armor;
     // `Math.min` / `Math.max` are the integer versions: the hit counts whole armor points, while the
     // item's condition is floored after subtracting the fractional damage.
-    let (a_hit, rem_a, arm_loss) = if dir_frac < 1.0 {
-        let worn = a_in.max(0.0).min(cur_arm);
+    let (a_hit, rem_a, arm_loss) = if hit.direct < 1.0 {
+        let worn = hit.arm.max(0.0).min(cur_arm);
         (worn.floor(), cur_arm - worn.floor(), (worn.ceil() as i32).min(cur_arm as i32))
     } else {
         (0.0, 0.0, 0)
     };
-
-    let r_in = raw_reg * tgt.recv_reg * ob_reg * recv_tot;
-    let eff_dir = (dir_frac * ob_dir).min(1.0);
-    let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
-    if rem_a <= 0.0 || dir_frac >= 1.0 {
-        dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0).floor();
+    let pierce = hit.pierce.min(1.0);
+    let mut dmg = (hit.reg * pierce - rem_a * 0.10).max(0.0);
+    if rem_a <= 0.0 || hit.direct >= 1.0 {
+        dmg += (hit.reg * (1.0 - pierce).max(0.0) - a_hit).max(0.0).floor();
     }
-
-    let mut h_m = atk.head_mult;
-    if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
-        h_m += 0.5;
-    }
-    if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
-        h_m *= 1.5;
-    }
-    if apply_head_mult && is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
-        dmg *= h_m;
+    if head_mult {
+        dmg *= head_multiplier(tgt, atk, prof);
     }
     if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
-        let min_hp = (10.0 * recv_tot).floor().max(1.0);
-        dmg = min_hp;
+        dmg = (10.0 * hit.total).floor().max(1.0);
     }
-    let hp_dmg = (dmg.round() as i32).max(0);
-    (hp_dmg, arm_loss)
+    ((dmg.round() as i32).max(0), arm_loss)
 }
 
 /// Exact continuous-float expected `(hp_dmg, arm_dmg)` helper matching `engine.py:expected_damage_against`
@@ -272,146 +349,23 @@ pub(super) fn calc_expected_damage_part_f32(
     apply_head_mult: bool,
     extra_recv_mult: f32,
 ) -> (f32, f32) {
-    let mummy_cov = tgt.is_uc_mummy_part_covered(is_head);
-    let cur_arm = if mummy_cov {
-        tgt.uc_mummy_shell[usize::from(is_head)].max(0) as f32
-    } else if is_head {
-        tgt.head_arm as f32
-    } else {
-        tgt.body_arm as f32
-    };
-    let arm_tot = (tgt.body_arm + tgt.head_arm) as f32 + (tgt.uc_mummy_wraps_armor() as f32);
-
-    let mut ob_tot = 1.0f32;
-    let mut ob_reg = 1.0f32;
-    let mut ob_arm = 1.0f32;
-    let mut ob_dir = tgt.recv_direct;
-    if !is_head {
-        ob_tot *= tgt.body_recv[usize::from(prof.is_ranged)];
-        ob_dir *= tgt.body_recv[2];
-    }
-
-    if tgt.is_uc_deathless() && tgt.uc_form == 2 && (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
-        ob_tot *= 1.25;
-    }
-    if mummy_cov {
-        ob_tot *= 0.75;
-    }
-    if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
-        ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
-    }
-    if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
-        ob_reg *= tgt.nimble_hp;
-        ob_arm *= tgt.nimble_arm;
-    }
-    if (tgt.perks & PERK_POISE) != 0 {
-        ob_reg *= tgt.poise_hp;
-        ob_arm *= tgt.poise_arm;
-    }
-    if tgt.is_uc_deathless() && tgt.uc_form == 1 && !prof.is_handgonne {
-        let is_pierce = if (prof.dmg_meta & SDMG_KNOWN) != 0 {
-            (prof.dmg_meta & SDMG_PIERCING) != 0
-        } else {
-            atk.pri_is_pierce != 0 || prof.is_puncture
-        };
-        if prof.is_ranged || is_pierce {
-            ob_reg *= 0.75;
-        }
-    }
-    if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
-        if prof.is_ranged {
-            if (atk.flags & FL_IS_THROW) == 0 {
-                ob_reg *= 0.15; // Arrows / bolts / slings vs Ancient Skeletons
-            } else if atk.pri_is_pierce != 0 {
-                ob_reg *= 0.25; // Javelins vs Ancient Skeletons (throwing axes bypass!)
-            }
-        } else if atk.pri_is_pierce != 0 {
-            ob_reg *= 0.50; // Spears / pikes / daggers vs Ancient Skeletons
-        }
-    }
-    if ((tgt.perks & PERK_SOFTEN_BLOWS) != 0 || (tgt.effects & EFF_SOFTEN_QUIRK) != 0)
-        && tgt.soften_blows_used == 0
-        && !tgt.is_stunned()
-        && tgt.morale != MORALE_FLEEING
-        && atk.uid != tgt.uid
-    {
-        ob_tot *= 0.75;
-    }
-    if (tgt.effects & EFF_UNYIELDING) != 0 && tgt.hp_pct() < 0.5 {
-        ob_tot *= 0.85;
-    }
-    if (tgt.effects & EFF_BGP_SEAL_CENTER) != 0 {
-        ob_tot *= 0.90;
-    }
-    if (tgt.effects & EFF_CRUS_WARD) != 0 {
-        ob_tot *= 0.85;
-    }
-    if tgt.crus_light_shield_turns > 0 {
-        ob_tot *= 0.85;
-    }
-    if tgt.crus_blessed_turns > 0 {
-        ob_tot *= 0.83;
-    }
-    if tgt.crus_zeal_turns > 0 {
-        ob_tot *= 0.90;
-    }
-    if (tgt.effects2 & EFF2_ETERNAL_PLATE) != 0
-        && (tgt.effects2 & EFF2_ETERNAL_PLATE_USED) == 0
-        && atk.uid != tgt.uid
-    {
-        ob_tot *= 0.85;
-    }
-    if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
-        ob_tot *= tgt.possessed_received_mult();
-    }
-    if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 && atk.uid != tgt.uid && !prof.no_hitchance {
-        let mos_pct = (cur_arm * 0.1).min(100.0);
-        ob_dir *= (1.0 - mos_pct * 0.01).max(0.0);
-    }
-    if atk.uid != tgt.uid {
-        let d_cnt = if is_head { tgt.dismantled_head } else { tgt.dismantled_body };
-        if d_cnt > 0 {
-            ob_dir *= 1.0 + 0.20 * (d_cnt as f32);
-        }
-    }
-
-    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
-    if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
-        recv_tot *= 1.10;
-    }
-    if (tgt.effects & EFF_INDOMITABLE) != 0 {
-        recv_tot *= 0.50;
-    }
-    if tgt.jade_guard_turns > 0 || (tgt.effects2 & EFF2_PALE_JADE_GUARD) != 0 {
-        recv_tot *= 0.50;
-    }
-
-    let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;
+    let hit = receive_hit(tgt, atk, prof, is_head, raw_reg, raw_arm, dir_frac, extra_recv_mult);
     let (a_hit, rem_a) = if dir_frac < 1.0 {
-        let ah = a_in.max(0.0).min(cur_arm);
-        (ah, cur_arm - ah)
+        let worn = hit.arm.max(0.0).min(hit.armor);
+        (worn, hit.armor - worn)
     } else {
         (0.0, 0.0)
     };
-
-    let r_in = raw_reg * tgt.recv_reg * ob_reg * recv_tot;
-    let eff_dir = (dir_frac * ob_dir).min(1.0);
-    let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
+    let pierce = hit.pierce.min(1.0);
+    let mut dmg = (hit.reg * pierce - rem_a * 0.10).max(0.0);
     if rem_a <= 0.0 || dir_frac >= 1.0 {
-        dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0);
+        dmg += (hit.reg * (1.0 - pierce).max(0.0) - a_hit).max(0.0);
     }
-    let mut h_m = atk.head_mult;
-    if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
-        h_m += 0.5;
-    }
-    if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
-        h_m *= 1.5;
-    }
-    if apply_head_mult && is_head && (tgt.perks & PERK_STEEL_BROW) == 0 && (tgt.flags & FL_SKELETON) == 0 {
-        dmg *= h_m;
+    if apply_head_mult && is_head {
+        dmg *= head_multiplier(tgt, atk, prof);
     }
     if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
-        dmg = (10.0 * recv_tot).max(1.0);
+        dmg = (10.0 * hit.total).max(1.0);
     }
     (dmg.max(0.0), a_hit.max(0.0))
 }
@@ -432,16 +386,18 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         atk.pale_heavy_stomp_damage()
     } else if prof.is_rending_pounce {
         44.0
+    } else if let Some((lo, hi)) = strike_damage(atk, prof) {
+        0.5 * (lo + hi) as f32
     } else {
         0.5 * ((atk.dmg_min + atk.dmg_max) as f32)
     };
     if prof.is_great_cleave {
         avg_base += 20.0;
     }
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
-    let (dg_mm, dg_da, dg_ha) = if prof.is_heavy_stomp || prof.is_rending_pounce {
+    let (dg_mm, dg_da, dg_ha) = if prof.is_body_attack() {
         atk.double_grip_bonuses()
     } else {
         (1.0, 0.0, 0)
@@ -457,13 +413,13 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         mult *= new_m / old_m;
     }
     mult *= atk.shellshocked_mult();
-    mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof);
+    mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof) * mount_attack_mult(b, atk_uid, tgt_uid, prof);
     if atk.has_leader_echo() { mult *= 1.08; }
     if atk.crus_fervor_turns > 0 { mult *= 1.13; }
     let (jc_mult, jc_dir) = b.judgement_coat_ranged_bonus(atk_uid, tgt_uid, prof.is_ranged);
     mult *= jc_mult;
     let doom_m = b.doom_guidance_mult(tgt_uid, Some(atk_uid), false) * soul_received_mult(b, tgt_uid, atk_uid);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
         mult *= 1.20;
@@ -525,7 +481,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         if d <= 2 { mult *= 1.30; } else if d == 3 { mult *= 1.20; }
     }
     let mut eff_dir_add = atk.dir_add + if prof.is_ranged { atk.dir_ranged_add } else { atk.dir_melee_add };
-    if prof.is_zombie_orc_bite || prof.is_heavy_stomp || prof.is_rending_pounce {
+    if prof.is_zombie_orc_bite || prof.is_body_attack() {
         eff_dir_add -= (atk.wep_dir_add_pct as f32) * 0.01 + dg_da;
     }
     eff_dir_add += pale_direct_bonus(atk, tgt, prof);
@@ -543,7 +499,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
+    if !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (atk.perks & PERK_DUELIST) != 0 && atk.pri_is_wep != 0 {
         if !atk.is_2h() {
             eff_dir_add += if atk.has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {
@@ -587,6 +543,15 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         raw_arm *= frac_rem;
     }
     let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true, doom_m);
+    if tgt.mount.riding {
+        // What the mount takes off its rider counts like worn armor.
+        let hit = receive_hit(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, doom_m);
+        let (hp, wear) = (bh.round() as i32, ba.ceil() as i32);
+        if let Some(out) = share_hit(b, atk_uid, tgt_uid, prof, &hit, hp, wear, false) {
+            bh = (bh - (hp - out.rider_hp) as f32).max(0.0);
+            ba += (out.rider_wear - wear + out.saddle_share + out.saddle_block + out.durability_loss) as f32;
+        }
+    }
     let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true, doom_m);
     if prof.is_split_man {
         // Exact vanilla/Reforged `split_man`: 100% primary bodypart + 50% opposite bodypart (no extra head crit mult on secondary hit).
@@ -597,7 +562,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         hh += sb_h;
         ha += sb_a;
     }
-    let p_head = if prof.is_knee_arrow {
+    let p_head = if prof.is_knee_arrow || (prof.slot_wep_meta & SWEP_SLAY_MOUNT) != 0 {
         0.0
     } else if prof.is_lash
         || (atk.head_hunter_ready != 0 && (tgt.perks2 & PERK2_IMM_HEAD) == 0)
@@ -611,7 +576,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         let mut hc_v = atk.head_chance as i32;
         if prof.is_zombie_orc_bite {
             hc_v = (hc_v - atk.wep_head_add as i32) + 15;
-        } else if prof.is_heavy_stomp || prof.is_rending_pounce {
+        } else if prof.is_body_attack() {
             hc_v -= atk.wep_head_add as i32 + dg_ha;
         }
         if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {

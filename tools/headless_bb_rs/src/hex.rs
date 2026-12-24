@@ -293,7 +293,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
     if a.tile < 0 || max_ap < 1 || a.is_rooted() {
         return out;
     }
-    let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
+    let avail_fat = a.move_fatigue_left();
     let start = a.tile as usize;
     let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
@@ -343,7 +343,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 false
             };
             let dl = b.map.levels[nu] - u_lvl;
-            if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
+            if dl.abs() > a.climb() {
                 continue;
             }
             let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);
@@ -415,7 +415,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
     if a.tile < 0 || max_ap < 1 || a.is_rooted() {
         return out;
     }
-    let avail_fat = if a.uses_fatigue() { (a.fat_max - a.fat).max(0) } else { 999 };
+    let avail_fat = a.move_fatigue_left();
     let start = a.tile as usize;
     let weighted = a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
@@ -460,7 +460,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                 false
             };
             let dl = b.map.levels[nu] - u_lvl;
-            if dl.abs() > if a.is_pale_ghost() { 3 } else { 1 } {
+            if dl.abs() > a.climb() {
                 continue;
             }
             let (step_ap, step_fat) = a.step_ap_fat(b.map.movement_key(nu), dl);

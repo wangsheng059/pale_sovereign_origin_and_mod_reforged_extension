@@ -2,6 +2,15 @@
 
 use crate::state::*;
 
+/// Attacks of the mount itself; the rider's weapon adds nothing to them.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum MountStrike {
+    #[default]
+    None,
+    Bite,
+    Venom,
+}
+
 #[derive(Copy, Clone, Debug, Default)]
 pub struct AttackProfile {
     pub is_ranged: bool,
@@ -61,6 +70,14 @@ pub struct AttackProfile {
     pub arm_mult: f32,
     pub dmg_mult: f32,
     pub use_shield: bool,
+    pub mount_strike: MountStrike,
+    /// `M.Battle.Reaction`: the free thrust of a braced spear, or of a spearwall.
+    pub brace: bool,
+    pub spearwall_reaction: bool,
+    /// Rear-charge tier (0..=2) of a charge's weapon stage.
+    pub pincer: u8,
+    /// Flat damage of a spectral charge.
+    pub charge_bonus: u8,
 }
 
 #[inline]
@@ -100,6 +117,12 @@ fn va_cost(a: &FlatActor, slot: Option<usize>, ap: i16, fat: i16, from: u8, to: 
 }
 
 impl AttackProfile {
+    /// Body attacks take the weapon's damage, direct damage and head chance back out.
+    #[inline]
+    pub fn is_body_attack(&self) -> bool {
+        self.is_heavy_stomp || self.is_rending_pounce || self.mount_strike != MountStrike::None
+    }
+
     /// A dedicated skill, independent of main-hand ammo, damage and on-hit flags.
     pub fn corpse_shot(a: &FlatActor) -> Self {
         let (ap_cost, fat_cost) = a.slot_ap_fat(SSID_PALE_CORPSE_SHOT, 4, a.cshot_fat as i16);
@@ -255,6 +278,11 @@ impl AttackProfile {
             arm_mult: slot_arm_mult,
             dmg_mult: slot_dmg_mult,
             use_shield: pri_sl.map(|s| (s.flags & SSLOT_FL_IGNORE_SH) == 0).unwrap_or(a.pri_use_sh != 0),
+            mount_strike: MountStrike::None,
+            brace: false,
+            spearwall_reaction: false,
+            pincer: 0,
+            charge_bonus: 0,
         }
     }
 
@@ -446,6 +474,7 @@ impl AttackProfile {
                     sl.ssid,
                     SSID_SECONDARY_ATTACK
                         | SSID_RUPTURE
+                        | SSID_PALE_RENDING_POUNCE
                         | SSID_SPLIT_MAN
                         | SSID_ZOMBIE_ORC_BITE
                         | SSID_RF_HEAVY_CLEAVE
@@ -678,6 +707,9 @@ pub fn execute_recover(a: &mut FlatActor) -> bool {
     }
     a.va_tiles = 0;
     a.fat /= 2;
+    if a.mount.riding {
+        a.mount.fat /= 2;
+    }
     a.ap = 0;
     a.used_skill = 1;
     a.unstoppable_stacks = 0;

@@ -454,7 +454,11 @@ pub(super) fn add_weapon_attacks(
     //     Gen 88 (A3 & #87): Iterate ALL distinct secondary attack slots (`dest_tile = slot_idx >= 0`),
     //     allow natural `SSID_ZOMBIE_ORC_BITE` even when disarmed, and emit a lower baseline score when bonus triggers do not fire.
     {
-        let (sec_idxs, sec_cnt) = a.secondary_attack_slot_indices();
+        let (mut sec_idxs, mut sec_cnt) = a.secondary_attack_slot_indices();
+        if let Some(slay) = a.slay_mount_slot_idx().filter(|_| sec_cnt < sec_idxs.len()) {
+            sec_idxs[sec_cnt] = slay;
+            sec_cnt += 1;
+        }
         let n_sec_iter = if sec_cnt > 0 { sec_cnt } else if AttackProfile::secondary_of(&a).is_some() { 1 } else { 0 };
         for si in 0..n_sec_iter {
             let slot_dest: i16 = if sec_cnt > 0 { sec_idxs[si] as i16 } else { -1 };
@@ -495,6 +499,9 @@ pub(super) fn add_weapon_attacks(
                         continue;
                     }
                     let e = &b.actors[fi];
+                    if (alt_p.slot_wep_meta & SWEP_SLAY_MOUNT) != 0 && !e.mount.is_solid() {
+                        continue;
+                    }
                     let d = b.map.tile_dist(a.tile, e.tile);
                     let dl_s = (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]) as i32;
                     let max_r_eff = alt_p.max_r + if alt_p.is_ranged { dl_s.max(0) } else { 0 };
