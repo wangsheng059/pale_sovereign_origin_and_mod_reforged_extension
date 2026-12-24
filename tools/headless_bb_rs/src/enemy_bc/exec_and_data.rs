@@ -175,8 +175,6 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                         b.actors[au].tile = t_me;
                         b.occ_actor[t_al as usize] = uid as i16;
                         b.occ_actor[t_me as usize] = au as i16;
-                        b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                        b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                         return 1;
                     }
                 }

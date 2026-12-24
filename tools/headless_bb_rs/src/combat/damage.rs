@@ -2,7 +2,7 @@
 
 use super::profile::{AttackProfile, deathblow_applies, find_ranged_cover_blocker};
 use super::ghost::{pale_attack_mult, pale_direct_bonus};
-use super::mount::{mount_attack_mult, share_hit, strike_damage};
+use super::mount::{fire_chance, mount_attack_mult, share_hit, strike_damage};
 use super::soul::soul_received_mult;
 use crate::hex::surrounded_count;
 use crate::state::*;
@@ -101,6 +101,8 @@ pub fn calc_hit_damage_received(
 #[derive(Copy, Clone, Debug)]
 pub(super) struct ReceivedHit {
     pub armor: f32,
+    /// Regular damage before the target's own multipliers.
+    pub raw: f32,
     pub arm: f32,
     pub reg: f32,
     pub direct: f32,
@@ -270,6 +272,7 @@ pub(super) fn receive_hit(
 
     ReceivedHit {
         armor: cur_arm,
+        raw: raw_reg,
         arm: raw_arm * tgt.recv_arm * ob_arm * recv_tot,
         reg: raw_reg * tgt.recv_reg * ob_reg * recv_tot,
         direct: dir_frac,
@@ -372,6 +375,23 @@ pub(super) fn calc_expected_damage_part_f32(
 
 /// Deterministic expected `(hp_dmg, arm_dmg)` preview matching `engine.py:expected_damage_against`.
 pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
+    let hit = expected_hit_against(b, atk_uid, tgt_uid, prof);
+    (hit.hp, hit.wear)
+}
+
+/// Average outcome of a landed hit.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct ExpectedHit {
+    pub hp: f32,
+    /// Armor wear, with whatever the mount takes off its rider.
+    pub wear: f32,
+    /// Hitpoints and armor wear of a body hit before the mount takes its share.
+    pub unshared: (f32, f32),
+    /// How rider, saddle and mount divide the body hit.
+    pub split: Option<SplitOutput>,
+}
+
+pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> ExpectedHit {
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
     let mut avg_base = if prof.ghost_touch {
@@ -394,10 +414,10 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     if prof.is_great_cleave {
         avg_base += 20.0;
     }
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && atk.pri_is_overhead != 0 && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && atk.pri_is_overhead != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
-    let (dg_mm, dg_da, dg_ha) = if prof.is_body_attack() {
+    let (dg_mm, dg_da, dg_ha) = if prof.drops_double_grip() {
         atk.double_grip_bonuses()
     } else {
         (1.0, 0.0, 0)
@@ -419,7 +439,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     let (jc_mult, jc_dir) = b.judgement_coat_ranged_bonus(atk_uid, tgt_uid, prof.is_ranged);
     mult *= jc_mult;
     let doom_m = b.doom_guidance_mult(tgt_uid, Some(atk_uid), false) * soul_received_mult(b, tgt_uid, atk_uid);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
         mult *= 1.20;
@@ -543,13 +563,16 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         raw_arm *= frac_rem;
     }
     let (mut bh, mut ba) = calc_expected_damage_part_f32(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, true, doom_m);
+    let unshared = (bh, ba);
+    let mut split = None;
     if tgt.mount.riding {
         // What the mount takes off its rider counts like worn armor.
         let hit = receive_hit(tgt, atk, prof, false, raw_reg, raw_arm, dir_m, doom_m);
         let (hp, wear) = (bh.round() as i32, ba.ceil() as i32);
-        if let Some(out) = share_hit(b, atk_uid, tgt_uid, prof, &hit, hp, wear, false) {
+        if let Some(out) = share_hit(b, atk_uid, tgt_uid, prof, &hit, hp, wear, false, fire_chance(prof)) {
             bh = (bh - (hp - out.rider_hp) as f32).max(0.0);
             ba += (out.rider_wear - wear + out.saddle_share + out.saddle_block + out.durability_loss) as f32;
+            split = Some(out);
         }
     }
     let (mut hh, mut ha) = calc_expected_damage_part_f32(tgt, atk, prof, true, raw_reg, raw_arm, dir_m, true, doom_m);
@@ -606,8 +629,10 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         }
         (hc_v.clamp(0, 95) as f32) * 0.01
     };
-    (
-        bh * (1.0 - p_head) + hh * p_head,
-        ba * (1.0 - p_head) + ha * p_head,
-    )
+    ExpectedHit {
+        hp: bh * (1.0 - p_head) + hh * p_head,
+        wear: ba * (1.0 - p_head) + ha * p_head,
+        unshared,
+        split,
+    }
 }

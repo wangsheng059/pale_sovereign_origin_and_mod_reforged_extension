@@ -372,8 +372,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                         b.actors[tu].crus_baptism_burn_turns = 2;
                     }
                     if b.actors[tu].stagger_turns <= 0 && (b.actors[tu].effects & EFF_STAGGERED) == 0 {
-                        b.actors[tu].stagger_turns = 1;
-                        b.actors[tu].effects |= EFF_STAGGERED;
+                        b.actors[tu].stagger();
                     }
                 }
             }

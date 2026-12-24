@@ -1006,11 +1006,26 @@ F.clonePropsForAttackProbe <- function( _cp )
     return ret;
 };
 
-// Hit chance a long melee skill gains or loses when its target stands next to the user. The skill itself says so,
-// whichever mastery it looks at. -128: could not be asked, the engine falls back to the weapon class.
-F.probeCloseRange <- function( _ask, _actor, _cp )
+// How distance changes the hit chance of a skill, by its own word: a melee skill of range 2 against an adjacent
+// target, a ranged skill per tile beyond its minimum range. -128: could not be asked, the engine falls back.
+// A rider is asked as if on foot: in the saddle the engine waives the close-range penalty itself.
+F.probeDistance <- function( _ask, _actor, _cp )
 {
-    if (!_ask.isAttack() || _ask.isRanged() || _ask.getMaxRange() < 2)
+    if (!_ask.isAttack())
+        return 0;
+    if (_ask.isRanged())
+    {
+        try
+        {
+            local shot = this.clonePropsForAttackProbe(_cp);
+            _ask.onAnySkillUsed(_ask, null, shot);
+            // Darkness is already part of _cp, and the engine counts it on its own.
+            return ::Math.max(-100, ::Math.min(100, ::Math.round((shot.HitChanceAdditionalWithEachTile - _cp.HitChanceAdditionalWithEachTile) * shot.HitChanceWithEachTileMult).tointeger()));
+        }
+        catch (eShot) {}
+        return -128;
+    }
+    if (_ask.getMaxRange() < 2)
         return 0;
     local tile = _actor.getTile(), next = null;
     for (local i = 0; i < 6 && next == null; ++i)
@@ -1032,8 +1047,10 @@ F.probeCloseRange <- function( _ask, _actor, _cp )
         function getHitpointsMax() { return 100; }
         function getArmor( _part ) { return 0; }
     };
-    local shown = null, ret = -128;
+    local shown = null, ret = -128, mounts = "PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign ? ::PaleSovereign.Mounts : null;
     try { shown = _ask.m.HitChanceBonus; } catch (eShown) {}
+    if (mounts != null)
+        mounts.IsAskedOnFoot = true;
     try
     {
         local far = this.clonePropsForAttackProbe(_cp), near = this.clonePropsForAttackProbe(_cp);
@@ -1042,6 +1059,8 @@ F.probeCloseRange <- function( _ask, _actor, _cp )
         ret = ::Math.max(-100, ::Math.min(100, (near.MeleeSkill - far.MeleeSkill).tointeger()));
     }
     catch (eNear) {}
+    if (mounts != null)
+        mounts.IsAskedOnFoot = false;
     if (shown != null)
         _ask.m.HitChanceBonus = shown;
     return ret;

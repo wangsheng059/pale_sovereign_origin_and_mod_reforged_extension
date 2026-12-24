@@ -93,7 +93,7 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
     b.actors[uid].ap -= jc_ap;
     b.actors[uid].spend_skill_fat(jc_fat);
     b.actors[uid].used_skill = 1;
-    b.actors[uid].effects = (b.actors[uid].effects & !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY)) | EFF_INDOMITABLE;
+    b.actors[uid].effects = (b.actors[uid].effects & !EFF_COVERED_BY_ALLY) | EFF_INDOMITABLE;
     b.occ_actor[old_tile as usize] = -1;
     b.occ_actor[dest_tile as usize] = uid as i16;
     b.actors[uid].tile = dest_tile;
@@ -114,8 +114,7 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
         if b.actors[eu].alive() && !b.actors[eu].non_combatant() && b.actors[eu].side != side
             && (b.map.levels[nb as usize] - b.map.levels[du]).abs() <= 1
         {
-            b.actors[eu].effects |= EFF_STAGGERED;
-            b.actors[eu].stagger_turns = b.actors[eu].stagger_turns.max(2);
+            b.actors[eu].stagger();
             if eu as i16 == pref_tgt {
                 strike_uid = eu;
             }

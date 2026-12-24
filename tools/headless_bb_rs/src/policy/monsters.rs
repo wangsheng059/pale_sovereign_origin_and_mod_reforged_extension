@@ -236,8 +236,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
         }
     }
     if b.actors[ti].alive() {
-        b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(2);
-        b.actors[ti].effects |= EFF_STAGGERED;
+        b.actors[ti].stagger();
     }
     true
 }

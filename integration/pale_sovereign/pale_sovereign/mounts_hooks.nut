@@ -118,9 +118,10 @@ M.getSkillBlock <- function( _skill )
 };
 
 // 长武器贴身免罚：所有骑兵的长柄，以及最大射程恰为 2 的近战武器技能
+M.IsAskedOnFoot <- false;   // Plan B 正在探测该技能步行时的贴身惩罚
 M.ignoresCloseRange <- function( _skill, _actor )
 {
-    if (!this.isCavalry(_actor))
+    if (this.IsAskedOnFoot || !this.isCavalry(_actor))
         return false;
     local attack = this.describeAttack(_skill, _actor);
     return attack.Melee && (attack.Polearm || _skill.getMaxRange() == 2);

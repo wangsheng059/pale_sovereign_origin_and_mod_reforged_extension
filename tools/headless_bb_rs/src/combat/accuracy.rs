@@ -78,7 +78,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         }
         let duel = duel_mods(b, atk_uid, tgt_uid, prof);
         // Riders strike down with a long weapon at arm's length without a penalty.
-        let cramped = d == 1 && !atk.mount.riding;
+        let cramped = d == 1 && !atk.mount.is_cavalry();
         if let Some(near) = prof.near.filter(|_| !prof.is_soul_strike) {
             if cramped && prof.max_r >= 2 {
                 dyn_hb += i32::from(near);
@@ -162,7 +162,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             tgt_eff_reach += 3;
         }
         // Reforged `special.rf_polearm_adjacency`: -10 MSk per adjacent lower-reach enemy for 2-tile melee weapon skills
-        if prof.max_r >= 2 && atk.pri_is_wep != 0 && !atk.mount.riding && !prof.brace && !prof.spearwall_reaction {
+        // (`effects.spearwall` waives it outside the owner's turn).
+        let warded = prof.brace || prof.spearwall_reaction || atk.effects & EFF_SPEARWALL != 0 && b.active_uid != atk_uid as i16;
+        if prof.max_r >= 2 && atk.pri_is_wep != 0 && !atk.mount.is_cavalry() && !warded {
             let a_lvl = b.map.levels[atk.tile as usize];
             let mut lower_adj = 0i32;
             for dir_pa in 0..6 {
@@ -170,7 +172,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 if nb_pa >= 0 && b.occ_actor[nb_pa as usize] >= 0 && (b.map.levels[nb_pa as usize] - a_lvl).abs() <= 1 {
                     let eu_pa = b.occ_actor[nb_pa as usize] as usize;
                     let ea_pa = &b.actors[eu_pa];
-                    if ea_pa.alive() && ea_pa.side != atk.side && ea_pa.has_zoc() {
+                    if ea_pa.alive() && ea_pa.side != atk.side {
                         let er = ea_pa.effective_reach_with(adj_phalanx_allies(b, eu_pa), reach_delta(b, eu_pa));
                         if er < atk_eff_reach {
                             lower_adj += 1;

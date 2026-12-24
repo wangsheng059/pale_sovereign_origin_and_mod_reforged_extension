@@ -431,8 +431,6 @@ pub(super) fn try_rescues_and_oath_skills(
                         b.occ_actor[t_al as usize] = uid as i16;
                         b.occ_actor[t_me as usize] = au as i16;
                         b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                        b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                        b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                         b.refresh_dynamic_auras();
                         return Some(1);
                     }
@@ -489,8 +487,6 @@ pub(super) fn try_rescues_and_oath_skills(
                     b.occ_actor[t_al as usize] = uid as i16;
                     b.occ_actor[t_me as usize] = au as i16;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                    b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     b.refresh_dynamic_auras();
                     return Some(1);
                 }
@@ -549,7 +545,7 @@ pub(super) fn try_rescues_and_oath_skills(
                 p.min_r = ak_rmin_s;
                 p.max_r = ak_rmax_s;
                 p.hit_bonus = -10;
-                p.dist_pen = -4;
+                p.dist_pen = a.quoted_dist(SSID_ARROW_KNEE, -4);
                 p.dmg_mult = 1.0;
                 execute_attack(b, uid, fi, &p);
                 return Some(1);

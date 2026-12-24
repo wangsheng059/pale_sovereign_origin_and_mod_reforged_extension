@@ -115,8 +115,7 @@ pub fn apply_devastating_shockwave(b: &mut FlatBattleState, atk_uid: usize, cent
             b.actors[vu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             validate_cover_ally_links(b, vu);
         } else {
-            b.actors[vu].stagger_turns = b.actors[vu].stagger_turns.max(1);
-            b.actors[vu].effects |= EFF_STAGGERED;
+            b.actors[vu].stagger();
         }
     }
 }

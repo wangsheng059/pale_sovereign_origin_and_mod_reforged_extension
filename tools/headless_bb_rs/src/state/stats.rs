@@ -124,14 +124,11 @@ impl FlatActor {
             (ap as i16).max(1)
         };
         let mut step_ap = base_ap
-            + if floats {
-                dl.max(0) as i16
-            } else if dl_abs > 0 && !has_pf {
-                1
-            } else {
-                0
+            + match (dl_abs, self.level_ap_cost) {
+                (0, _) => 0,
+                (_, -1) => i16::from(!has_pf),
+                (_, cost) => cost.into(),
             }
-            + i16::from(self.pale.chill_turns)
             + i16::from(self.grave_chill_turns.max(0));
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
             step_ap -= 1;
@@ -166,7 +163,7 @@ impl FlatActor {
         if (self.effects & EFF_SPRINT) != 0 && mv_uses_fat {
             step_fat = (step_fat * 3 + 1) / 2;
         }
-        if (self.effects2 & EFF2_WORN_DOWN) != 0 && mv_uses_fat && step_fat > 0 {
+        if (self.effects2 & EFF2_WORN_DOWN) != 0 && mv_uses_fat && step_fat > 0 && !self.mount.riding {
             let raw = (step_fat as f32) * 1.1;
             step_fat = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as i16;
         }
@@ -319,6 +316,7 @@ impl FlatActor {
             || self.is_swallowed()
             || self.disarm_turns > 0
             || (self.effects2 & EFF2_UC_BONE_PILE) != 0
+            || self.no_zoc
         {
             return false;
         }
@@ -652,16 +650,8 @@ impl FlatActor {
         b
     }
 
-    /// Exact BB/Reforged `skill.getFatigueCost()` from unrounded multiplicative base (`base_fat`):
-    /// multiplies ONLY the multiplicative base by `FatigueEffectMult` (`perk.rf_decisive` 0.85x,
-    /// `perk.rf_tempo`, `effects.rf_worn_down` 1.1x), adds flat `flat_add` OUTSIDE the product,
-    /// rounds to 1 decimal place (`roundToDec(x, 1)`), then takes `ceil`.
-    #[inline]
-    pub fn active_skill_fat_cost_f32_with_add(&self, base_fat: f32, flat_add: i16) -> i16 {
-        let base_c = base_fat.max(0.0);
-        if base_c <= 0.0 && flat_add <= 0 {
-            return 0;
-        }
+    /// `FatigueEffectMult`: `perk.rf_decisive`, `perk.rf_tempo`, `effects.rf_worn_down`.
+    pub fn fatigue_effect_mult(&self) -> f32 {
         let mut mult = 1.0f32;
         if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 2 {
             mult *= 0.85;
@@ -672,6 +662,20 @@ impl FlatActor {
         if (self.effects2 & EFF2_WORN_DOWN) != 0 {
             mult *= 1.1;
         }
+        mult
+    }
+
+    /// Exact BB/Reforged `skill.getFatigueCost()` from unrounded multiplicative base (`base_fat`):
+    /// multiplies ONLY the multiplicative base by `FatigueEffectMult` (`perk.rf_decisive` 0.85x,
+    /// `perk.rf_tempo`, `effects.rf_worn_down` 1.1x), adds flat `flat_add` OUTSIDE the product,
+    /// rounds to 1 decimal place (`roundToDec(x, 1)`), then takes `ceil`.
+    #[inline]
+    pub fn active_skill_fat_cost_f32_with_add(&self, base_fat: f32, flat_add: i16) -> i16 {
+        let base_c = base_fat.max(0.0);
+        if base_c <= 0.0 && flat_add <= 0 {
+            return 0;
+        }
+        let mult = self.fatigue_effect_mult();
         let raw = base_c * mult + (flat_add as f32);
         let rounded = (raw * 10.0).round() / 10.0;
         rounded.ceil().max(0.0) as i16
@@ -685,16 +689,7 @@ impl FlatActor {
         if base_fat <= 0 && flat_add <= 0 {
             return 0;
         }
-        let mut mult = 1.0f32;
-        if (self.perks & PERK_DECISIVE) != 0 && self.decisive_stacks >= 2 {
-            mult *= 0.85;
-        }
-        if self.is_tempo_enabled() && self.tempo_fat_stacks > 0 {
-            mult *= (1.0 - 0.05 * (self.tempo_fat_stacks as f32)).max(0.0);
-        }
-        if (self.effects2 & EFF2_WORN_DOWN) != 0 {
-            mult *= 1.1;
-        }
+        let mult = self.fatigue_effect_mult();
         if (mult - 1.0).abs() > 1e-4 {
             let raw = (base_fat.max(0) as f32) * mult + (flat_add as f32);
             let rounded = (raw * 10.0).round() / 10.0;
@@ -878,7 +873,7 @@ impl FlatActor {
 
     #[inline]
     pub fn skill_mult(&self) -> f32 {
-        let mut m = self.morale_mult() * self.pale.chill_mult();
+        let mut m = self.morale_mult();
         if (self.effects & EFF_CHAMPION) != 0 {
             m *= 1.15;
         }
@@ -1040,7 +1035,7 @@ impl FlatActor {
         }
         v *= self.deep_impact_mult();
         v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        (v * self.pale.chill_mult() + 1e-6).floor() as i32
+        (v + 1e-6).floor() as i32
     }
 
     #[inline]
@@ -1103,7 +1098,7 @@ impl FlatActor {
         }
         v *= self.deep_impact_mult();
         v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        (v * self.pale.chill_mult() + 1e-6).floor() as i32
+        (v + 1e-6).floor() as i32
     }
 
     /// True when Reforged `perk.inspiring_presence` is active on this actor
@@ -1490,7 +1485,7 @@ impl FlatActor {
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
             - (sf_rsk_sub + jade_rsk_sub) as f32;
 
-        let mut md_u = (self.mdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
+        let mut md_u = (self.mdef as f32) / (di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
         md_u /= self.morale_mult().max(0.50);
@@ -1528,7 +1523,7 @@ impl FlatActor {
             self.jade_aura_applied = false;
         }
 
-        let mut rd_u = (self.rdef as f32) / (self.pale.chill_mult() * di_m * r5_m).max(0.15);
+        let mut rd_u = (self.rdef as f32) / (di_m * r5_m).max(0.15);
         if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
         rd_u /= self.morale_mult().max(0.50);

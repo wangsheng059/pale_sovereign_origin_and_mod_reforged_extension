@@ -173,7 +173,7 @@ F.serializeActorCoreJson <- function( _ctx )
         }
         local lFat = 4;
         try { lFat = u.getLevelFatigueCost().tointeger(); } catch (eLF) { lFat = 4; }
-        s += ",\"lvlFat\":" + lFat;
+        s += ",\"lvlFat\":" + lFat + ",\"lvlAp\":" + u.getLevelActionPointCost().tointeger();
     } catch (eMVC) {}
     s += this.damagePropertiesJson(u, cp);
     if (cascade) s += ",\"pCascade\":true";
@@ -185,6 +185,8 @@ F.serializeActorCoreJson <- function( _ctx )
         if (uFac != (isAlly ? 0 : 1)) s += ",\"fac\":" + uFac;
         local uXp = u.getXPValue().tointeger();
         if (uXp != 200) s += ",\"xp\":" + uXp;
+        if (u.m.MaxEnemiesThisTurn != 1) s += ",\"maxFoe\":" + u.m.MaxEnemiesThisTurn;
+        if (!u.m.IsUsingZoneOfControl || !u.m.IsActingEachTurn) s += ",\"noZoc\":1";
     } catch (eFX) {}
     try {
         if (mh != null)
@@ -1004,7 +1006,10 @@ F.serializeActorRound14Json <- function( _ctx )
         {
             local wSt = 0;
             if (wrathSk != null)
-                try { wSt = ::Math.max(0, ::Math.min(3, wrathSk.m.Stacks.tointeger())); } catch (eW1) {}
+            {
+                try { wSt = ::Math.max(0, wrathSk.m.Stacks.tointeger()); } catch (eW1) {}
+                try { if (wrathSk.m.MaxStacks != 3) s += ",\"crWrathM\":" + wrathSk.m.MaxStacks.tointeger(); } catch (eW2) {}
+            }
             s += ",\"crWrath\":" + wSt;
         }
     } catch (eCrSk) {}

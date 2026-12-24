@@ -127,6 +127,21 @@ impl AttackProfile {
         self.is_heavy_stomp || self.is_rending_pounce || self.mount_strike != MountStrike::None
     }
 
+    /// The bite of a mount keeps the bonus of the rider's two-handed grip.
+    pub fn drops_double_grip(&self) -> bool {
+        self.is_heavy_stomp || self.is_rending_pounce
+    }
+
+    /// Nothing but flames (`actives.ignite_firelance`): mounts take it as fire, not as a blow.
+    pub fn is_flames(&self) -> bool {
+        self.slot_wep_meta & SWEP_FLAMES != 0
+    }
+
+    /// `actives.pale_slay_mount` copies range and costs of the main skill, not its own damage bonus.
+    pub fn is_slay_mount(&self) -> bool {
+        self.slot_wep_meta & SWEP_SLAY_MOUNT != 0
+    }
+
     /// A dedicated skill, independent of main-hand ammo, damage and on-hit flags.
     pub fn corpse_shot(a: &FlatActor) -> Self {
         let (ap_cost, fat_cost) = a.slot_ap_fat(SSID_PALE_CORPSE_SHOT, 4, a.cshot_fat as i16);
@@ -277,8 +292,8 @@ impl AttackProfile {
             min_r: min_r_v,
             max_r: max_r_v,
             hit_bonus: pri_sl.map(|s| s.hit_bonus as i32).unwrap_or(a.pri_hit_b as i32),
-            near: a.near_of(pri_idx),
-            dist_pen: a.pri_dist_pen as i32,
+            near: a.dist_of(pri_idx).filter(|_| !is_r),
+            dist_pen: a.dist_of(pri_idx).filter(|_| is_r).unwrap_or(a.pri_dist_pen).into(),
             dir_mult: slot_dir_mult,
             arm_mult: slot_arm_mult,
             dmg_mult: slot_dmg_mult,
@@ -422,7 +437,10 @@ impl AttackProfile {
         p.min_r = (sl.min_r as i32).max(0);
         p.max_r = (sl.max_r as i32).max(0);
         p.hit_bonus = sl.hit_bonus as i32;
-        p.near = a.near_of(slot_idx);
+        p.near = a.dist_of(slot_idx).filter(|_| !is_r);
+        if let Some(per_tile) = a.dist_of(slot_idx).filter(|_| is_r) {
+            p.dist_pen = per_tile.into();
+        }
         if (p.is_gash && !p.is_gouge && p.hit_bonus == 0) || (p.is_rupture && p.hit_bonus == 0) {
             p.hit_bonus = 5;
         }

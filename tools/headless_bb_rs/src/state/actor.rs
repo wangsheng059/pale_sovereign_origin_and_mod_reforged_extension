@@ -139,6 +139,12 @@ pub struct FlatActor {
     pub distracted_turns: i8,
     pub daze_turns: i8,
     pub stagger_turns: i8,
+    /// `MaxEnemiesThisTurn`: more enemies in contact than this call for a morale check.
+    pub max_foes: i8,
+    /// `IsUsingZoneOfControl` is off (alps, hexen, flying skulls).
+    pub no_zoc: bool,
+    /// Lost his mount after the round began: action points only come back with the next round.
+    pub unhorsed: bool,
     pub poison_turns: i8,
     pub bleed_stacks: i8,
     pub bleed_turns: i8,
@@ -223,6 +229,8 @@ pub struct FlatActor {
     // A zero AP component means no live quote for this terrain type.
     pub mv_by_type: [[u8; 2]; 32],
     pub level_fat_cost: u8,
+    /// Extra action points of a step up or down (`LevelActionPointCost`); -1 = not sent.
+    pub level_ap_cost: i8,
     pub live_tiles_moved_at_root: u8,
     pub live_qhs_at_root: u8,
     pub sim_swapped_in_turn: u8,
@@ -379,8 +387,9 @@ pub struct FlatActor {
     pub root_offhand_train_disc_mask: u32,
     pub slot_base_ap: [i8; MAX_SKILL_SLOTS],
     pub slot_wep_meta: [u8; MAX_SKILL_SLOTS],
-    /// Hit chance a long melee skill gains or loses against an adjacent target (`NEAR_UNKNOWN` = not quoted).
-    pub slot_near: [i8; MAX_SKILL_SLOTS],
+    /// Hit chance a melee skill of range 2 gains or loses against an adjacent target, or a ranged one per tile
+    /// beyond its minimum range (`DIST_UNKNOWN` = not quoted).
+    pub slot_dist: [i8; MAX_SKILL_SLOTS],
     pub skill_fat_add: i8,
     pub slot_fat_add: [i8; MAX_SKILL_SLOTS],
     /// Unrounded pre-Worn-Down multiplicative fatigue cost per live skill slot (`< 0.0` = absent -> legacy fallback).
@@ -456,8 +465,9 @@ pub struct FlatActor {
     pub crus_flagellate_cd: u8,
     pub crus_indict_uses: u8,
     pub crus_indict_last_round: i16,
-    /// Crusader Wrath stacks (`0..=3`); `holy_wrath_known` distinguishes explicit `0` from legacy omission.
+    /// Crusader Wrath stacks (`0..=holy_wrath_max`); `holy_wrath_known` distinguishes explicit `0` from legacy omission.
     pub holy_wrath: u8,
+    pub holy_wrath_max: u8,
     pub holy_wrath_known: bool,
     /// Active Crusader buff/debuff/burn remaining turns (all decrement at `onTurnEnd`).
     pub crus_sanctified_turns: i8,
@@ -616,6 +626,9 @@ impl Default for FlatActor {
             distracted_turns: 0,
             daze_turns: 0,
             stagger_turns: 0,
+            max_foes: 1,
+            no_zoc: false,
+            unhorsed: false,
             poison_turns: 0,
             bleed_stacks: 0,
             bleed_turns: 0,
@@ -699,6 +712,7 @@ impl Default for FlatActor {
             mv_fat: [4, 6, 14],
             mv_by_type: [[0; 2]; 32],
             level_fat_cost: 4,
+            level_ap_cost: -1,
             live_tiles_moved_at_root: 0,
             live_qhs_at_root: 0,
             sim_swapped_in_turn: 0,
@@ -840,7 +854,7 @@ impl Default for FlatActor {
             root_offhand_train_disc_mask: 0,
             slot_base_ap: [-1; MAX_SKILL_SLOTS],
             slot_wep_meta: [0; MAX_SKILL_SLOTS],
-            slot_near: [super::NEAR_UNKNOWN; MAX_SKILL_SLOTS],
+            slot_dist: [super::DIST_UNKNOWN; MAX_SKILL_SLOTS],
             skill_fat_add: 0,
             slot_fat_add: [0; MAX_SKILL_SLOTS],
             slot_fat_raw: [-1.0; MAX_SKILL_SLOTS],
@@ -895,6 +909,7 @@ impl Default for FlatActor {
             crus_indict_uses: 2,
             crus_indict_last_round: -1,
             holy_wrath: 0,
+            holy_wrath_max: 3,
             holy_wrath_known: false,
             crus_sanctified_turns: 0,
             crus_light_shield_turns: 0,
@@ -974,6 +989,18 @@ impl FlatActor {
         } else {
             !self.uses_fatigue() || self.fat + fat_cost <= self.fat_max
         }
+    }
+
+    /// Turns a new negative status of `base` turns stays (`NegativeStatusEffectDuration`).
+    pub fn status_turns(&self, base: i8) -> i8 {
+        let resilient = self.perks2 & PERK2_RESILIENT != 0 && self.neg_status_dur == 0;
+        (base + self.neg_status_dur - i8::from(resilient)).max(1)
+    }
+
+    /// `effects.staggered`: until the end of the victim's second turn.
+    pub fn stagger(&mut self) {
+        self.stagger_turns = self.stagger_turns.max(self.status_turns(2));
+        self.effects |= EFF_STAGGERED;
     }
 
     /// Deduct active skill fatigue cost and keep `UC_IsDeathless` mirrored HP in sync.
@@ -1704,7 +1731,6 @@ pub struct PaleCombatState {
     pub reform_spent: bool,
     pub mist_round: u16,
     pub shaken_stacks: u8,
-    pub chill_turns: u8,
     pub malaise: bool,
     pub numb_turns: u8,
     pub followers: u16,
@@ -1742,17 +1768,12 @@ impl PaleCombatState {
             reform_spent: field("gReform") == 2,
             mist_round: field("gMist").clamp(1, i16::MAX.into()) as u16,
             shaken_stacks: field("gShaken").clamp(0, 64) as u8,
-            chill_turns: field("gChill").clamp(0, 2) as u8,
             malaise: field("gMalaise") != 0,
             numb_turns: field("gNumb").clamp(0, 20) as u8,
             followers: field("flwFlags").clamp(0, 1023) as u16,
             wight_adjacency_at_capture: 0,
             oath_champ: v["paleOathChamp"].as_bool().unwrap_or(false),
         }
-    }
-
-    pub fn chill_mult(&self) -> f32 {
-        1.0 - 0.15 * f32::from(self.chill_turns)
     }
 
     pub fn melee_defense_modifier(&self) -> f32 {

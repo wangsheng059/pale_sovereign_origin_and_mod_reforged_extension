@@ -1613,6 +1613,8 @@ fn parse_live_public_value_inner(
             if a.daze_turns > 0 { a.effects |= EFF_DAZED; }
             a.stagger_turns = av.get("stagT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.stagger_turns > 0 { a.effects |= EFF_STAGGERED; }
+            a.max_foes = av.get("maxFoe").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 6) as i8;
+            a.no_zoc = av.get("noZoc").is_some();
             a.undead_poison_turns = av.get("uPoisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.undead_poison_turns > 0 { a.effects |= EFF_UNDEAD_POISON; }
             a.corpse_poison_turns = av.get("cPoisT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
@@ -1678,7 +1680,7 @@ fn parse_live_public_value_inner(
                 let sw_arr = av.get("skWep").and_then(|x| x.as_array());
                 let sfa_arr = av.get("skFatAdd").and_then(|x| x.as_array());
                 let sfr_arr = av.get("skFatRaw").and_then(|x| x.as_array());
-                let near_arr = av.get("skNear").and_then(|x| x.as_array());
+                let near_arr = av.get("skDist").and_then(|x| x.as_array());
                 let n_sl = (a.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
                 for idx in 0..n_sl {
                     let ri_i8 = actor_skill_map.raw_row_idx[idx];
@@ -1694,11 +1696,13 @@ fn parse_live_public_value_inner(
                             a.slot_wep_meta[idx] = (v_w & 0xFF) as u8;
                         }
                     }
-                    if sk_slots.get(ri).is_some_and(|row| row[0].as_str() == Some(SLAY_MOUNT_SID)) {
-                        a.slot_wep_meta[idx] |= SWEP_SLAY_MOUNT;
-                    }
+                    a.slot_wep_meta[idx] |= match sk_slots.get(ri).and_then(|row| row[0].as_str()) {
+                        Some(SLAY_MOUNT_SID) => SWEP_SLAY_MOUNT,
+                        Some("actives.ignite_firelance") => SWEP_FLAMES,
+                        _ => 0,
+                    };
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {
-                        a.slot_near[idx] = near.clamp(-128, 100) as i8;
+                        a.slot_dist[idx] = near.clamp(-128, 100) as i8;
                     }
                     if let Some(arr) = sfa_arr {
                         if let Some(v_fa) = arr.get(ri).and_then(|x| x.as_i64()) {
@@ -1771,7 +1775,8 @@ fn parse_live_public_value_inner(
             }
             // Parse Crusader Wrath after `skSlots` so legacy payloads lacking `crWrath` can inspect `SSLOT_FL_USABLE`.
             if let Some(w) = av.get("crWrath").and_then(Value::as_u64) {
-                a.holy_wrath = w.min(3) as u8;
+                a.holy_wrath_max = av["crWrathM"].as_u64().map_or(3, |m| m.min(9) as u8);
+                a.holy_wrath = w.min(a.holy_wrath_max.into()) as u8;
                 a.holy_wrath_known = true;
             } else if let Some(sm_slot) = a.find_skill_slot(SSID_CRUS_HOLY_SMITE) {
                 a.holy_wrath = if (sm_slot.flags & SSLOT_FL_USABLE) != 0 { 2 } else { 0 };
@@ -2105,6 +2110,8 @@ fn parse_live_public_value_inner(
                     }
                 }
             }
+            a.level_ap_cost = av["lvlAp"].as_i64().map_or(-1, |v| v.clamp(0, 9) as i8);
+            a.unhorsed = av["mt"]["unh"].as_bool().unwrap_or(false);
             a.level_fat_cost = av
                 .get("lvlFat")
                 .and_then(|x| x.as_u64())

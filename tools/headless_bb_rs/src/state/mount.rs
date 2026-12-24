@@ -35,6 +35,9 @@ pub const WOLF_BLEED: [u8; 5] = [0, 8, 10, 13, 16];
 pub const STILL_JOLT: f32 = -10.0;
 pub const ARCHERY_HIT: f32 = 5.0;
 pub const RUNNING_SHOT_MULT: f32 = 1.20;
+/// `M.pullRule` without a saddle that changes it: durability percent to hold the seat, durability it costs.
+pub const PULL_THRESHOLD: i16 = 50;
+pub const PULL_LOSS: i16 = 10;
 pub const FAT_BITE: i16 = 10;
 pub const FAT_SERPENT_BITE: i16 = 12;
 pub const FAT_WEB: i16 = 15;
@@ -157,6 +160,8 @@ pub struct MountState {
     pub pull_threshold: i16,
     pub pull_loss: i16,
     pub load: i16,
+    /// Full action point price of the main weapon skill (`M.getSwingAP` while a swing is free).
+    pub swing_ap: u8,
 
     pub fat: i16,
     pub fat_max: i16,
@@ -312,9 +317,10 @@ impl MountState {
             saddle_weight: i16_of("sadW"),
             blocks_spears: on("blk"),
             ironmane_armor: on("imA"),
-            pull_threshold: v["pT"].as_i64().unwrap_or(50) as i16,
-            pull_loss: v["pL"].as_i64().unwrap_or(10) as i16,
+            pull_threshold: v["pT"].as_i64().map_or(PULL_THRESHOLD, |t| t as i16),
+            pull_loss: v["pL"].as_i64().map_or(PULL_LOSS, |l| l as i16),
             load: i16_of("load"),
+            swing_ap: v["swA"].as_u64().map_or(4, |ap| ap.min(9) as u8),
             fat: i16_of("fat"),
             fat_max: i16_of("fatM"),
             fat_rec: i16_of("fatR"),
@@ -454,6 +460,8 @@ impl MountState {
     pub fn saddle_broke(&mut self) {
         self.charge.range = self.charge.broken_range;
         self.charge.mount_fat = self.charge.broken_mount_fat;
+        self.pull_threshold = PULL_THRESHOLD;
+        self.pull_loss = PULL_LOSS;
     }
 
     /// `M.bog`: riding reach and melee defense with `enemies` adjacent.
@@ -565,6 +573,8 @@ pub fn split(hit: &SplitInput) -> SplitOutput {
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct RamInput {
+    /// A spectral charge: no body behind the impact.
+    pub spectral: bool,
     pub distance: i32,
     pub turned: bool,
     pub startled: bool,
@@ -609,7 +619,7 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     let range = i32::from(rules.range).max(1);
     let run = charge.distance.min(range);
     // A spectral charge has no body behind it.
-    let mass = if m.rider == RiderKind::Spectral { 0 } else { i32::from(m.saddle_weight) + i32::from(m.load) };
+    let mass = if charge.spectral { 0 } else { i32::from(m.saddle_weight) + i32::from(m.load) };
     if mass > 0 {
         let hooves = usize::from(m.has_perk(HORSE_HOOVES));
         let pct = if m.light { RAM_LIGHT_PCT } else { RAM_HEAVY_PCT }[hooves];

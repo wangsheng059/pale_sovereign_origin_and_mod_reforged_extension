@@ -1094,7 +1094,11 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             let ghost = a_val["effects"].as_array().is_some_and(|effects| effects.iter()
                 .any(|id| id.as_str() == Some("racial.pale_ghost")));
             a.parse_pale_combat(&a_val["paleCombat"], ghost);
-            let unchill = 1.0 / a.pale.chill_mult();
+            if let Some(turns) = a_val["paleCombat"]["gChill"].as_i64().filter(|&t| t > 0) {
+                a.grave_chill_turns = turns.min(5) as i8;
+                a.effects2 |= EFF2_GRAVE_CHILL;
+            }
+            let unchill = 1.0 / a.grave_chill_mult();
             let sf_n = a.sf_applied_n as i32;
             let sf_arch = (a.effects2 & EFF2_SCOURGE_FORM_ARCHER) != 0;
             let sf_msk_sub = if sf_n > 0 && !sf_arch { 2 * sf_n } else { 0 };

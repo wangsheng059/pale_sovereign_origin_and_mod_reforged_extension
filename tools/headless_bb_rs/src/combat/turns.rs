@@ -8,6 +8,7 @@ use super::effects::{
 };
 use super::death::{flush_pending_death_bursts, on_actor_killed};
 use super::movement::move_actor;
+use crate::hex::zoc_count_at;
 use crate::state::*;
 
 /// Exact Reforged `on_actor_turn_start` (Unhold 15% regen + bleed halving, Shield Sergeant free SW, AP/Fatigue recovery, bleed/poison ticks).
@@ -105,6 +106,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].follow_up_procs = 0;
     b.actors[uid].tiles_moved = 0;
     b.actors[uid].live_tiles_moved_at_root = 0;
+    b.actors[uid].max_foes = zoc_count_at(b, b.actors[uid].tile, b.actors[uid].side).max(1) as i8;
     b.actors[uid].live_step_tile = -1;
     b.actors[uid].live_spear_zero_baked = 0;
     b.actors[uid].used_skill = 0;
@@ -169,7 +171,6 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].add_rage(-1);
     }
     let a = &mut b.actors[uid];
-    a.pale.chill_turns = a.pale.chill_turns.saturating_sub(1);
     if a.pale.followers & FOLLOWER_EMBALMER != 0 {
         let heal = (i32::from(a.hp_max) * 4 / 100).max(1) as i16;
         a.heal_hp_uc_aware(heal);
@@ -429,7 +430,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             b.actors[uid].inspiring_ap_bonus = 3;
         }
     }
-    b.actors[uid].ap = b.actors[uid].dynamic_ap_max();
+    b.actors[uid].ap = if b.actors[uid].unhorsed { 0 } else { b.actors[uid].dynamic_ap_max() };
     if b.actors[uid].uses_fatigue() && !b.actors[uid].is_uc_deathless() {
         let mut eff_rec = b.actors[uid].fat_rec as f32;
         // Gen 88 (#44 & #66): `pale_corpse_poison` (-5) & `rf_sanguine_curse` (-3) reduce FatigueRecoveryRate before multipliers
@@ -1050,6 +1051,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         a.effects2 &= !(EFF2_NECRO_SURGE | EFF2_ETERNAL_PLATE_USED);
         a.live_step_tile = -1;
         a.root_turn_started_guard = false;
+        a.unhorsed = false;
         if b.round == 6 {
             a.wight_order = false;
         }

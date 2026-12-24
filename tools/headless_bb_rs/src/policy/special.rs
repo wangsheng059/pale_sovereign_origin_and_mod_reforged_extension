@@ -317,8 +317,6 @@ pub fn execute_bgp_feint_rs(b: &mut FlatBattleState, uid: usize, au: usize) -> b
     b.occ_actor[t_al as usize] = uid as i16;
     b.occ_actor[t_me as usize] = au as i16;
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-    b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, uid);
     validate_cover_ally_links(b, au);
     b.refresh_dynamic_auras();
@@ -413,8 +411,8 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
         }
     }
     if b.actors[ti].alive() {
-        b.actors[ti].effects |= EFF_NET | EFF_STAGGERED;
-        b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(1);
+        b.actors[ti].effects |= EFF_NET;
+        b.actors[ti].stagger();
         b.actors[ti].effects2 |= EFF2_ANGLER_NET_6AP;
         for si in 0..(b.actors[ti].n_skill_slots as usize).min(MAX_SKILL_SLOTS) {
             if b.actors[ti].skill_slots[si].ssid == SSID_BREAK_FREE {
@@ -656,8 +654,6 @@ pub fn execute_dynamic_duo_shuffle_rs(b: &mut FlatBattleState, uid: usize, au: u
     b.occ_actor[t_al as usize] = uid as i16;
     b.occ_actor[t_me as usize] = au as i16;
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-    b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, uid);
     validate_cover_ally_links(b, au);
     b.refresh_dynamic_auras();
@@ -829,7 +825,6 @@ pub fn execute_uc_blood_flight_rs(b: &mut FlatBattleState, uid: usize, dest_tile
     b.occ_actor[old_tile as usize] = -1;
     b.occ_actor[du] = uid as i16;
     b.actors[uid].tile = dest_tile;
-    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     validate_cover_ally_links(b, uid);
     b.refresh_dynamic_auras();

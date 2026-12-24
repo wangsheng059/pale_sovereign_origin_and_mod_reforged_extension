@@ -26,7 +26,7 @@ pub use charge::{
     execute_wheel, mount_strike, wheel_tiles, ChargePlan,
 };
 pub use mount::held_in_saddle;
-pub use damage::{calc_hit_damage_received, expected_damage_against, leverage_applies};
+pub use damage::{calc_hit_damage_received, expected_damage_against, expected_hit_against, leverage_applies};
 pub use death::{
     apply_corpse_blast_stage, apply_corpse_blast_stage_ex, apply_gods_gaze_on_kill, check_morale,
     flush_pending_death_bursts, on_actor_killed, on_actor_killed_ext, try_command_link_share_death,

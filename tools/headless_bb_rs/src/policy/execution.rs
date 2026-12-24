@@ -183,7 +183,7 @@ pub(crate) fn try_execute_aoe_kind(
     p.fat_is_final = true;
     p.min_r = 1;
     p.max_r = 2;
-    p.near = a.near_of(aoe_slot_idx_opt);
+    p.near = a.dist_of(aoe_slot_idx_opt);
     let fallback_aoe_hit_bonus = match kind {
         AOE_SPLIT_KIND => 0,
         AOE_SWING_KIND | AOE_REAP_THRESH_KIND => -5,
@@ -506,8 +506,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     p.max_r = kb_rmax;
                     if execute_attack(b, uid, ti, &p) {
                         if has_sm_kick && b.actors[ti].alive() {
-                            b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(1);
-                            b.actors[ti].effects |= EFF_STAGGERED;
+                            b.actors[ti].stagger();
                         }
                         return 1;
                     }
@@ -662,8 +661,6 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     b.occ_actor[t_al as usize] = uid as i16;
                     b.occ_actor[t_me as usize] = au as i16;
                     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                    b.actors[au].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     validate_cover_ally_links(b, uid);
                     validate_cover_ally_links(b, au);
                     b.refresh_dynamic_auras();
@@ -759,7 +756,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 p.min_r = ak_rmin;
                 p.max_r = ak_rmax;
                 p.hit_bonus = -10;
-                p.dist_pen = -4;
+                p.dist_pen = b.actors[uid].quoted_dist(SSID_ARROW_KNEE, -4);
                 p.dmg_mult = 1.0;
                 if execute_attack(b, uid, ti, &p) { return 1; }
             }
@@ -1088,7 +1085,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         p.min_r = 2;
                         p.max_r = 3;
                         p.hit_bonus += 10;
-                        p.dist_pen = -10;
+                        p.dist_pen = a.quoted_dist(SSID_FIRE_HANDGONNE, -10);
                         if let Some((_, dm)) = a.find_skill_slot_with_meta(SSID_FIRE_HANDGONNE) {
                             p.dmg_meta = dm;
                             p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;

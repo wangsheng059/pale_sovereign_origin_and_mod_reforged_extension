@@ -8,7 +8,7 @@ use super::effects::{
     validate_cover_ally_links,
 };
 use super::death::{check_morale, on_actor_killed, try_command_link_share_death};
-use super::attack::execute_attack;
+use super::attack::{execute_attack, execute_attack_report_hit};
 use crate::hex::zoc_count_at;
 use crate::state::*;
 
@@ -114,7 +114,6 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[atk_uid].tile = t_tile;
     b.actors[atk_uid].tiles_moved += 1;
     b.actors[atk_uid].deep_cuts_target_uid = -1;
-    b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     b.refresh_dynamic_auras();
 
     // Strip target defensive stances & add +10 Fatigue (vanilla `fling_back_skill.nut` does NOT apply Stagger!)
@@ -167,6 +166,100 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     true
 }
 
+/// Free melee attack of `eu` on a mover (`actor.onAttackOfOpportunity`); nothing when it has none.
+pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize) {
+    let e = &b.actors[eu];
+    let sweep = e.find_skill_slot_idx(SSID_SWEEP_ZOC);
+    let p = if let Some(si) = sweep {
+        let sl = e.skill_slots[si];
+        AttackProfile {
+            is_free_counter: true,
+            ap_cost: 0,
+            fat_cost: 0,
+            fat_is_final: true,
+            min_r: 1,
+            max_r: (sl.max_r as i32).max(1),
+            hit_bonus: sl.hit_bonus as i32,
+            dir_mult: if sl.dir_mult_pct > 0 { (sl.dir_mult_pct as f32) * 0.01 } else { 0.40 },
+            arm_mult: if sl.arm_mult_pct > 0 { (sl.arm_mult_pct as f32) * 0.01 } else { e.arm_mult },
+            dmg_mult: if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 },
+            use_shield: (sl.flags & SSLOT_FL_IGNORE_SH) == 0,
+            dmg_meta: e.slot_dmg_meta[si],
+            slot_wep_meta: e.slot_wep_meta[si],
+            sec_flags: sl.sec_flags16(),
+            ..AttackProfile::default()
+        }
+    } else if (e.flags2 & FL2_LIVE_SKILLS) != 0
+        && e.primary_attack_slot_idx().is_none()
+        && !e.has_skill_slot(SSID_TAIL_SLAM_ZOC)
+    {
+        return;
+    } else {
+        AttackProfile { is_free_counter: true, ap_cost: 0, fat_cost: 0, ..AttackProfile::primary_of(e) }
+    };
+    let (_, hit) = execute_attack_report_hit(b, eu, uid, &p);
+    if hit && sweep.is_some() && b.actors[uid].alive() {
+        b.actors[uid].stagger();
+    }
+}
+
+/// Whether `eu`'s spearwall meets `mover` (`actor.onMovementInZoneOfControl`): without spear mastery it is
+/// spent as soon as another enemy stands in contact.
+pub(super) fn spearwall_ready(b: &FlatBattleState, eu: usize, mover: usize) -> bool {
+    let e = &b.actors[eu];
+    if e.effects & EFF_SPEARWALL == 0 || !e.has_zoc() || e.tile < 0 {
+        return false;
+    }
+    if e.perks & PERK_MAST_SPEAR != 0 {
+        return true;
+    }
+    let others = b.map.neighbors[e.tile as usize].iter().filter(|&&t| {
+        t >= 0 && (b.map.levels[t as usize] - b.map.levels[e.tile as usize]).abs() <= 1
+            && usize::try_from(b.occ_actor[t as usize])
+                .is_ok_and(|o| o != mover && b.actors[o].side != e.side && b.actors[o].has_zoc())
+    }).count();
+    others + usize::from(b.actors[mover].has_zoc()) <= 1
+}
+
+/// `actor.onMovementFinish` after a move, leap or charge of its own: whoever faces more enemies than before
+/// this turn may lose heart, and burning ground burns.
+pub(super) fn settle_arrival(b: &mut FlatBattleState, uid: usize) {
+    let a = &b.actors[uid];
+    let (tile, side) = (a.tile, a.side);
+    if a.morale != MORALE_FLEEING {
+        let difficulty = (50 - i32::from(a.xp_val) / 10).max(10);
+        for next in b.map.neighbors[tile as usize] {
+            let Some(other) = (next >= 0).then(|| b.occ_actor[next as usize]).filter(|&o| o >= 0) else { continue };
+            let other = other as usize;
+            if b.actors[other].side == side || !b.actors[other].alive() {
+                continue;
+            }
+            let foes = zoc_count_at(b, next, b.actors[other].side) as i8;
+            if b.actors[other].max_foes < foes {
+                check_morale_dir(b, other, -1, difficulty);
+                b.actors[other].max_foes = foes;
+            }
+        }
+    }
+    b.actors[uid].max_foes = zoc_count_at(b, tile, side).max(1) as i8;
+    if b.fire_tile_turns[tile as usize] > 0 {
+        apply_fire_tile_damage(b, uid);
+    }
+}
+
+/// The same after a push or pull: the victim itself may lose heart among more enemies.
+pub(super) fn settle_push(b: &mut FlatBattleState, uid: usize) {
+    let a = &b.actors[uid];
+    let (tile, foes) = (a.tile, zoc_count_at(b, a.tile, a.side) as i8);
+    if a.max_foes < foes {
+        check_morale_dir(b, uid, -1, 40);
+    }
+    b.actors[uid].max_foes = foes.max(1);
+    if b.fire_tile_turns[tile as usize] > 0 {
+        apply_fire_tile_damage(b, uid);
+    }
+}
+
 /// Move actor to reachable tile `dest` (costs AP/Fatigue; clears stances; triggers enemy ZoC AoOs unless covered/footwork).
 pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: i16, fat_cost: i16, steps: i8, ignore_zoc: bool) -> bool {
     if dest < 0 || (dest as usize) >= b.map.n_tiles || b.occ_actor[dest as usize] >= 0 {
@@ -188,54 +281,14 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
             let nb = b.map.neighbors[old_t as usize][d];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let eu = b.occ_actor[nb as usize] as usize;
-                if b.actors[eu].side != side && b.actors[eu].has_zoc() {
-                    if let Some(si) = b.actors[eu].find_skill_slot_idx(SSID_SWEEP_ZOC) {
-                        let sl = b.actors[eu].skill_slots[si];
-                        let p = AttackProfile {
-                            is_free_counter: true,
-                            ap_cost: 0,
-                            fat_cost: 0,
-                            fat_is_final: true,
-                            min_r: 1,
-                            max_r: (sl.max_r as i32).max(1),
-                            hit_bonus: sl.hit_bonus as i32,
-                            dir_mult: if sl.dir_mult_pct > 0 { (sl.dir_mult_pct as f32) * 0.01 } else { 0.40 },
-                            arm_mult: if sl.arm_mult_pct > 0 { (sl.arm_mult_pct as f32) * 0.01 } else { b.actors[eu].arm_mult },
-                            dmg_mult: if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 },
-                            use_shield: (sl.flags & SSLOT_FL_IGNORE_SH) == 0,
-                            dmg_meta: b.actors[eu].slot_dmg_meta[si],
-                            slot_wep_meta: b.actors[eu].slot_wep_meta[si],
-                            sec_flags: sl.sec_flags16(),
-                            ..AttackProfile::default()
-                        };
-                        let hp_before = b.actors[uid].hp;
-                        let arm_before = b.actors[uid].body_arm + b.actors[uid].head_arm;
-                        let sh_before = b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1];
-                        execute_attack(b, eu, uid, &p);
-                        if !b.actors[uid].alive() {
-                            return false;
-                        }
-                        if b.actors[uid].hp < hp_before
-                            || (b.actors[uid].body_arm + b.actors[uid].head_arm) < arm_before
-                            || (b.actors[uid].uc_mummy_shell[0] + b.actors[uid].uc_mummy_shell[1]) < sh_before
-                        {
-                            b.actors[uid].effects |= EFF_STAGGERED;
-                            b.actors[uid].stagger_turns = b.actors[uid].stagger_turns.max(1);
-                        }
-                    } else if (b.actors[eu].flags2 & FL2_LIVE_SKILLS) != 0
-                        && b.actors[eu].primary_attack_slot_idx().is_none()
-                        && !b.actors[eu].has_skill_slot(SSID_TAIL_SLAM_ZOC)
-                    {
-                        continue;
-                    } else {
-                        let mut p = AttackProfile::primary_of(&b.actors[eu]);
-                        p.is_free_counter = true;
-                        p.ap_cost = 0;
-                        p.fat_cost = 0;
-                        execute_attack(b, eu, uid, &p);
-                        if !b.actors[uid].alive() {
-                            return false;
-                        }
+                if b.actors[eu].side != side && b.actors[eu].has_zoc()
+                    && (b.map.levels[nb as usize] - b.map.levels[old_t as usize]).abs() <= 1
+                {
+                    let rode = b.actors[uid].mount.riding;
+                    opportunity_attack(b, eu, uid);
+                    // Thrown off his mount he has no action points left to walk on.
+                    if !b.actors[uid].alive() || rode && !b.actors[uid].mount.riding && b.actors[uid].ap <= 0 {
+                        return false;
                     }
                 }
             }
@@ -247,7 +300,9 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         let nb = b.map.neighbors[dest as usize][d];
         if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
             let eu = b.occ_actor[nb as usize] as usize;
-            if b.actors[eu].alive() && b.actors[eu].side != side && (b.actors[eu].effects & EFF_SPEARWALL) != 0 {
+            if b.actors[eu].side != side && spearwall_ready(b, eu, uid)
+                && (b.map.levels[nb as usize] - b.map.levels[dest as usize]).abs() <= 1
+            {
                 let mut p = AttackProfile::primary_of(&b.actors[eu]);
                 p.ap_cost = 0;
                 p.fat_cost = 0;
@@ -309,7 +364,6 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     b.actors[uid].passing_step_ready = 0;
     b.actors[uid].double_strike_active = 0;
     b.actors[uid].deep_cuts_target_uid = -1;
-    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     // Gen 88 (#77): `perk.rf_opportunist` stepping onto an unused hostile corpse restores +1 throwing ammo & primes 0-AP/0.5x-Fat throw!
     if b.active_uid == uid as i16
         && (b.actors[uid].perks2 & PERK2_OPPORTUNIST) != 0
@@ -363,35 +417,10 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
             b.actors[uid].effects &= !EFF_IJUG_CHARGED;
         }
     }
-    // Authentic BB/Reforged engagement morale check: stepping newly adjacent to a living enemy
-    // that now faces >= 2 adjacent hostiles triggers a surround morale check (`-5 * (adj_foes - 1)`).
-    if b.actors[uid].has_zoc() {
-        for d in 0..6 {
-            let nb = b.map.neighbors[dest as usize][d];
-            if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                let eu = b.occ_actor[nb as usize] as usize;
-                if b.actors[eu].alive()
-                    && b.actors[eu].side != side
-                    && !b.actors[eu].is_undead()
-                    && b.actors[eu].morale != MORALE_IGNORE
-                    && (old_t < 0 || b.map.tile_dist(old_t, nb) > 1)
-                {
-                    let adj_f = zoc_count_at(b, nb, b.actors[eu].side);
-                    if adj_f >= 2 {
-                        let pen = (-5 * (adj_f - 1)).max(-20);
-                        check_morale_dir(b, eu, -1, pen);
-                    }
-                }
-            }
-        }
-    }
     // Round 14 (#149/#150/#163): Recompute dynamic auras after actor displacement.
     b.refresh_dynamic_auras();
     b.sync_aura_receivers(uid);
-    // Gen 88 (#36): Stepping onto a burning ground fire tile immediately deals fire damage!
-    if b.fire_tile_turns[dest as usize] > 0 {
-        apply_fire_tile_damage(b, uid);
-    }
+    settle_arrival(b, uid);
     true
 }
 

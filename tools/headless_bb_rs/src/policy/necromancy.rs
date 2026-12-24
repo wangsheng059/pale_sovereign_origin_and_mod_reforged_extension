@@ -116,8 +116,7 @@ pub fn execute_corpse_explosion_skill(b: &mut FlatBattleState, uid: usize, ct: i
                 apply_corpse_blast_stage(b, uid, i, cutting_dmg, 1.5, false);
             }
             if b.actors[i].alive() {
-                b.actors[i].effects |= EFF_STAGGERED;
-                b.actors[i].stagger_turns = b.actors[i].stagger_turns.max(2);
+                b.actors[i].stagger();
                 check_morale_dir(b, i, -1, morale_pen);
             }
         }

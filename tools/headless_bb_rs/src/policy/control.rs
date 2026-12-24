@@ -484,7 +484,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[ti].tile = push_t;
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_COVERED_BY_ALLY);
+    b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
     clear_cover_ally_link(b, uid);
     validate_cover_ally_links(b, ti);
     b.refresh_dynamic_auras();

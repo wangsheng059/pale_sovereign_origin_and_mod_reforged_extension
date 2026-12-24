@@ -892,7 +892,7 @@ pub(super) fn try_ranged_control(
                 p.min_r = 2;
                 p.max_r = 3;
                 p.hit_bonus += 10;
-                p.dist_pen = -10;
+                p.dist_pen = a.quoted_dist(SSID_FIRE_HANDGONNE, -10);
                 if let Some((_, dm)) = a.find_skill_slot_with_meta(SSID_FIRE_HANDGONNE) {
                     p.dmg_meta = dm;
                     p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;

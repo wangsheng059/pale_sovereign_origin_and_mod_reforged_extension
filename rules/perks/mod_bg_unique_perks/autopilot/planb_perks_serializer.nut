@@ -1369,7 +1369,7 @@ F.serializeActorSkillsJson <- function( _ctx )
         local skBuf = "";
         local skBaseApBuf = "";
         local skWepBuf = "";
-        local skNearBuf = "";
+        local skDistBuf = "";
         local skFatAddBuf = "";
         local skFatRawBuf = "";
         local hasWornDownAct = uSk.hasSkill("effects.rf_worn_down");
@@ -1494,7 +1494,7 @@ F.serializeActorSkillsJson <- function( _ctx )
             skBuf += (skCnt > 0 ? "," : "") + "[\"" + asid + "\"," + aap + "," + afat + "," + armin + "," + armax + "," + ahb + "," + afl + "," + dmgPct + "," + armPct + "," + dirPct + "," + admg + "]";
             skBaseApBuf += (skCnt > 0 ? "," : "") + baseApVal;
             skWepBuf += (skCnt > 0 ? "," : "") + swMeta;
-            skNearBuf += (skCnt > 0 ? "," : "") + this.probeCloseRange(ask, u, cp);
+            skDistBuf += (skCnt > 0 ? "," : "") + this.probeDistance(ask, u, cp);
             skFatAddBuf += (skCnt > 0 ? "," : "") + fatAdjVal;
             skFatRawBuf += (skCnt > 0 ? "," : "") + rawFatStr;
             if (++skCnt >= skMax) break;
@@ -1504,7 +1504,7 @@ F.serializeActorSkillsJson <- function( _ctx )
             s += ",\"skSlots\":[" + skBuf + "]";
             s += ",\"skBaseAp\":[" + skBaseApBuf + "]";
             s += ",\"skWep\":[" + skWepBuf + "]";
-            s += ",\"skNear\":[" + skNearBuf + "]";
+            s += ",\"skDist\":[" + skDistBuf + "]";
             s += ",\"skFatAdd\":[" + skFatAddBuf + "]";
             s += ",\"skFatRaw\":[" + skFatRawBuf + "]";
         }

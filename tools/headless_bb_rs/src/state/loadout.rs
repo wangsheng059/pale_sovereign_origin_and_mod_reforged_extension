@@ -911,9 +911,14 @@ impl FlatActor {
         (out, cnt)
     }
 
-    /// Quoted hit chance change of a slot against an adjacent target.
-    pub fn near_of(&self, idx: Option<usize>) -> Option<i8> {
-        idx.and_then(|i| self.slot_near.get(i).copied()).filter(|&v| v != NEAR_UNKNOWN)
+    /// Quoted hit chance change of a slot: a melee one against an adjacent target, a ranged one per tile.
+    pub fn dist_of(&self, idx: Option<usize>) -> Option<i8> {
+        idx.and_then(|i| self.slot_dist.get(i).copied()).filter(|&v| v != DIST_UNKNOWN)
+    }
+
+    /// `dist_of` a ranged skill, `fallback` when it was not quoted.
+    pub fn quoted_dist(&self, ssid: u8, fallback: i32) -> i32 {
+        self.dist_of(self.find_skill_slot_idx(ssid)).map_or(fallback, i32::from)
     }
 
     /// Slot of `actives.pale_slay_mount`, for walkers only. It is no general attack: only solid mounts can be slain.
@@ -1464,7 +1469,7 @@ impl FlatActor {
         self.skill_slots = [SkillSlot::default(); MAX_SKILL_SLOTS];
         self.slot_dmg_meta = [0; MAX_SKILL_SLOTS];
         self.slot_fat_add = [self.skill_fat_add; MAX_SKILL_SLOTS];
-        self.slot_near = [NEAR_UNKNOWN; MAX_SKILL_SLOTS];
+        self.slot_dist = [DIST_UNKNOWN; MAX_SKILL_SLOTS];
         self.live_spear_zero_baked = 0;
         *map = LiveActorSkillMap::default();
         let mut set_pri = false;

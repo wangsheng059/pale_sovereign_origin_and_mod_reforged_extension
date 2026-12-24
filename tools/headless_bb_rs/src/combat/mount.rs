@@ -6,7 +6,7 @@
 use super::damage::{receive_hit, resolve_hit, ReceivedHit};
 use super::death::check_morale;
 use super::effects::{apply_direct_hp_damage, apply_unowned_damage};
-use super::morale::roll_morale_check;
+use super::morale::check_morale_dir;
 use super::profile::{AttackProfile, MountStrike};
 use super::soul::soul_received_mult;
 use crate::state::*;
@@ -23,7 +23,7 @@ struct WeaponUse {
 
 fn weapon_use(a: &FlatActor, p: &AttackProfile) -> Option<WeaponUse> {
     if p.is_body_attack() || p.ghost_touch || p.is_corpse_shot || p.is_vampire_bite || p.is_zombie_orc_bite
-        || p.is_shield_bash || p.is_spider_bite || p.is_hyena_bite
+        || p.is_shield_bash || p.is_spider_bite || p.is_hyena_bite || p.is_flames()
     {
         return None;
     }
@@ -115,7 +115,7 @@ pub(super) struct DuelMods {
 pub(super) fn duel_mods(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> DuelMods {
     let (a, t) = (&b.actors[atk], &b.actors[tgt]);
     let mut out = DuelMods::default();
-    if !a.mount.is_cavalry() && !t.mount.is_cavalry() {
+    if !a.mount.is_cavalry() && !t.mount.is_cavalry() && !a.mount.grave_ride {
         return out;
     }
     let weapon = weapon_use(a, prof);
@@ -271,6 +271,9 @@ pub(super) fn spend_first_blows(b: &mut FlatBattleState, atk: usize, tgt: usize,
 
 /// Effects of a landed attack that belong to riders, mounts and first blows.
 pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, is_head: bool, first: FirstBlows) {
+    if prof.is_handgonne {
+        singe_spider(b, tgt);
+    }
     if b.actors[tgt].alive() && b.actors[tgt].hp > 0 {
         let breed = b.actors[atk].mount.breed;
         let t = &mut b.actors[tgt];
@@ -278,8 +281,7 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
             t.morale -= 1;
         }
         if first.death_charge {
-            t.stagger_turns = t.stagger_turns.max(1);
-            t.effects |= EFF_STAGGERED;
+            t.stagger();
         }
         match (prof.mount_strike, breed) {
             (MountStrike::Bite, MountBreed::UndeadDirewolf) => {
@@ -316,18 +318,26 @@ pub(super) fn grant_free_bite(a: &mut FlatActor) {
     }
 }
 
-/// `M.getUnperkedHit` + `M.split` for a hit on a rider's body.
+/// `MSU.Class.WeightedContainerDamageType` of a handgonne: burning against piercing.
+const HANDGONNE_FIRE: f32 = 0.25;
+
+/// Chance that a hit counts as fire (`M.isFireHit`): a handgonne rolls one of its two damage types.
+pub(super) fn fire_chance(prof: &AttackProfile) -> f32 {
+    if prof.is_handgonne { HANDGONNE_FIRE } else { 0.0 }
+}
+
+/// `M.getUnperkedHit` + `M.split` for a hit on a rider's body. `burning`: how much of it counts as fire.
 pub(super) fn share_hit(
     b: &FlatBattleState, attacker: usize, target: usize, prof: &AttackProfile, hit: &ReceivedHit,
-    hp: i32, wear: i32, fixed: bool,
+    hp: i32, wear: i32, fixed: bool, burning: f32,
 ) -> Option<SplitOutput> {
     let m = &b.actors[target].mount;
-    if !m.riding || m.dur <= 0 || prof.ghost_touch || prof.is_soul_strike {
+    if !m.riding || m.dur <= 0 || prof.ghost_touch || prof.is_soul_strike || prof.is_flames() {
         return None;
     }
     let a = &b.actors[attacker];
     let weapon = weapon_use(a, prof).filter(|_| !fixed);
-    let kind = if prof.slot_wep_meta & SWEP_SLAY_MOUNT != 0 {
+    let kind = if prof.is_slay_mount() {
         HitKind::Slay
     } else if !prof.is_ranged && weapon.is_some_and(|w| w.main && (w.spear || w.polearm)) && is_bracing(a) {
         HitKind::Brace
@@ -342,7 +352,7 @@ pub(super) fn share_hit(
         saddle: m.saddle.into(),
         direct: hit.direct,
         kind,
-        loss_mult: if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 },
+        loss_mult: (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * (1.0 + burning * (m.fire_loss - 1.0).max(0.0)),
     }))
 }
 
@@ -352,7 +362,15 @@ pub(super) fn absorb(
     b: &mut FlatBattleState, attacker: usize, target: usize, prof: &AttackProfile, hit: &ReceivedHit,
     hp: i32, wear: i32, fixed: bool, scale: f32,
 ) -> (i32, i32) {
-    let Some(out) = share_hit(b, attacker, target, prof, hit, hp, wear, fixed) else { return (hp, wear) };
+    if prof.is_flames() {
+        scorch(b, target, hit.raw, hit.direct, hp + wear);
+        return (hp, wear);
+    }
+    let burning = match fire_chance(prof) {
+        chance if chance <= 0.0 || scale < 1.0 || b.expected_afterstate_mode => chance,
+        chance => f32::from(b.rng.randint(1, 100) as f32 <= chance * 100.0),
+    };
+    let Some(out) = share_hit(b, attacker, target, prof, hit, hp, wear, fixed, burning) else { return (hp, wear) };
     wear_mount(&mut b.actors[target].mount, out.durability_loss, out.saddle_share + out.saddle_block, scale);
     (out.rider_hp, out.rider_wear)
 }
@@ -424,8 +442,9 @@ pub(super) fn pierce(b: &mut FlatBattleState, attacker: usize, target: usize, am
     if amount <= 0 || !b.actors[target].alive() {
         return;
     }
-    let t = &b.actors[target];
-    let taken = amount as f32 * t.recv_reg * t.recv_tot * t.recv_melee * soul_received_mult(b, target, attacker);
+    let (t, a) = (&b.actors[target], &b.actors[attacker]);
+    let extra = b.doom_guidance_mult(target, Some(attacker), false) * soul_received_mult(b, target, attacker);
+    let taken = receive_hit(t, a, &untyped(), false, amount as f32, 0.0, 1.0, extra).reg;
     let burned = from_skill && is_hellfire(t);
     land_direct(b, attacker, target, taken.round() as i32, 0, false);
     if burned {
@@ -433,19 +452,36 @@ pub(super) fn pierce(b: &mut FlatBattleState, attacker: usize, target: usize, am
     }
 }
 
-/// `HitInfo` of pure fire on one body: the rider keeps the whole burn, the mount suffers beside him.
+/// A melee hit without a damage type.
+fn untyped() -> AttackProfile {
+    AttackProfile { max_r: 1, min_r: 1, dmg_meta: SDMG_KNOWN, ..AttackProfile::default() }
+}
+
+/// The target as a hit sees it that these perks do not answer to.
+fn without_perks(t: &FlatActor, perks: u64) -> FlatActor {
+    let mut bare = *t;
+    bare.perks &= !perks;
+    bare.mount.perk_recv = [1.0; 3];
+    bare
+}
+
+/// `HitInfo` of pure fire on one body, which no skill deals: Nimble, Poise and Man of Steel do not answer to it,
+/// nor does the melee damage multiplier. The rider keeps the whole burn, the mount suffers beside him.
 pub(super) fn burn(b: &mut FlatBattleState, source: usize, target: usize, damage: i32, direct: f32) {
-    let prof = AttackProfile { is_ranged: false, max_r: 1, min_r: 1, dmg_meta: SDMG_KNOWN, ..AttackProfile::default() };
-    let (t, a) = (&b.actors[target], &b.actors[source]);
-    let regular = damage as f32 * t.recv_fire * t.hide().factor(DamageKind::Burning, false);
-    let hit = receive_hit(t, a, &prof, false, regular, damage as f32, direct, 1.0);
-    let (hp, wear) = resolve_hit(t, a, &prof, false, &hit);
-    scorch(b, target, damage as f32, hp + wear);
+    let extra = b.doom_guidance_mult(target, Some(source), false) * soul_received_mult(b, target, source);
+    let mut bare = without_perks(&b.actors[target], PERK_NIMBLE | PERK_POISE | PERK_MAN_OF_STEEL);
+    bare.recv_melee = 1.0;
+    let raw = damage as f32 * bare.recv_fire;
+    let a = &b.actors[source];
+    let regular = raw * bare.hide().factor(DamageKind::Burning, false);
+    let hit = receive_hit(&bare, a, &untyped(), false, regular, damage as f32, direct, extra);
+    let (hp, wear) = resolve_hit(&bare, a, &untyped(), false, &hit);
+    scorch(b, target, raw, direct, hp + wear);
     land_direct(b, source, target, hp, wear, false);
 }
 
 /// The mount's side of a hit that is nothing but fire.
-pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, lost: i32) {
+pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, direct: f32, lost: i32) {
     let m = b.actors[target].mount;
     if !m.riding || m.dur <= 0 {
         return;
@@ -454,12 +490,20 @@ pub(super) fn scorch(b: &mut FlatBattleState, target: usize, regular: f32, lost:
         let raw = regular.round() as i32;
         let out = split(&SplitInput {
             hp: 0, wear: 0, raw_hp: raw, raw_wear: 0, share: m.share, durability: m.dur.into(),
-            saddle: m.saddle.into(), direct: 0.0, kind: HitKind::Normal, loss_mult: m.fire_loss,
+            saddle: m.saddle.into(), direct, kind: HitKind::Normal, loss_mult: m.fire_loss,
         });
         wear_mount(&mut b.actors[target].mount, out.durability_loss, out.saddle_share + out.saddle_block, 1.0);
     }
-    if m.family == MountFamily::Spider && lost > 0 {
-        wear_mount(&mut b.actors[target].mount, 5, 0, 1.0);
+    if lost > 0 {
+        singe_spider(b, target);
+    }
+}
+
+/// Spiders shy from fire: any burn that hurts costs five more points of durability.
+pub(super) fn singe_spider(b: &mut FlatBattleState, target: usize) {
+    let a = &mut b.actors[target];
+    if a.mount.riding && a.mount.dur > 0 && a.mount.family == MountFamily::Spider && a.effects2 & EFF2_IMM_FIRE == 0 {
+        wear_mount(&mut a.mount, 5, 0, 1.0);
     }
 }
 
@@ -520,6 +564,13 @@ fn tax_weapons(a: &mut FlatActor, riding: bool) {
     };
     for i in 0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS) {
         let slot = a.skill_slots[i];
+        if matches!(slot.ssid, SSID_THROW_NET | SSID_RF_NET_PULL)
+            || slot.ssid == SSID_RIPOSTE && !combat
+            || matches!(slot.ssid, SSID_RELOAD | SSID_RELOAD_HANDGONNE) && !archery
+        {
+            a.skill_slots[i].ap_cost = reprice(slot.ap_cost as i8) as _;
+            continue;
+        }
         // The mentor's staff is exempt.
         if slot.flags & SSLOT_FL_ATK == 0 || a.slot_dmg_meta[i] & SDMG_IS_WEAPON == 0 || slot.ssid == SSID_PALE_SOUL_STRIKE {
             continue;
@@ -585,6 +636,7 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     } else {
         if !m.keep_ap {
             a.ap = 0;
+            a.unhorsed = true;
         }
         if !m.no_daze && !m.has_perk(HORSE_HOOVES) && a.flags2 & FL2_IMM_DAZE == 0 {
             a.daze_turns = a.daze_turns.max(2);
@@ -612,8 +664,8 @@ fn reform(a: &mut FlatActor) {
 
 /// Damage over time that goes through `onDamageReceived` with full armor penetration.
 fn status_tick(b: &mut FlatBattleState, uid: usize, damage: u8) -> bool {
-    let a = &b.actors[uid];
-    let amount = f32::from(damage) * a.recv_reg * a.recv_tot * a.recv_melee * soul_received_mult(b, uid, uid);
+    let bare = without_perks(&b.actors[uid], PERK_NIMBLE | PERK_POISE);
+    let amount = receive_hit(&bare, &bare, &untyped(), false, damage.into(), 0.0, 1.0, soul_received_mult(b, uid, uid)).reg;
     apply_unowned_damage(b, uid, amount.round() as i16);
     b.actors[uid].alive()
 }
@@ -647,11 +699,8 @@ pub(super) fn on_turn_start(b: &mut FlatBattleState, uid: usize) {
         }
     }
     a.mount.start_turn(a.tile);
-    if a.mount.nightmare_turns > 0 && !roll_morale_check(b, uid, 0) {
-        let a = &mut b.actors[uid];
-        if a.morale > MORALE_FLEEING && a.morale != MORALE_IGNORE && !a.is_undead() {
-            a.morale -= 1;
-        }
+    if a.mount.nightmare_turns > 0 && a.crus_blessed_turns <= 0 {
+        check_morale_dir(b, uid, -1, 0);
     }
     if b.actors[uid].mount.riding && b.actors[uid].mount.breed == MountBreed::Unicorn {
         unicorn_cleanse(b, uid);

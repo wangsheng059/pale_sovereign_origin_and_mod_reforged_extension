@@ -717,14 +717,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if (tgt.perks & PERK_BATTLE_FORGED) != 0 {
         ob_arm *= (1.0 - 0.0005 * arm_tot).max(0.0);
     }
-    if (tgt.perks & PERK_NIMBLE) != 0 && !mummy_cov {
-        ob_reg *= tgt.nimble_hp;
-        ob_arm *= tgt.nimble_arm;
-    }
-    if (tgt.perks & PERK_POISE) != 0 {
-        ob_reg *= tgt.poise_hp;
-        ob_arm *= tgt.poise_arm;
-    }
+    // Nimble and Poise only answer to attack rolls.
     if (tgt.effects & EFF_UNYIELDING) != 0 && tgt.hp_pct() < 0.5 {
         ob_tot *= 0.85;
     }
@@ -773,7 +766,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if hp_dmg > 0 {
         b.actors[uid].apply_hp_damage_uc_aware(hp_dmg as i16);
     }
-    super::mount::scorch(b, uid, raw_reg, hp_dmg + arm_loss);
+    super::mount::scorch(b, uid, raw_reg * b.actors[uid].recv_fire, 0.10, hp_dmg + arm_loss);
     super::uc_cloud::on_hit(b, uid, hp_dmg + arm_loss);
     if b.actors[uid].side == 1 {
         b.p_dmg += hp_dmg + arm_loss;

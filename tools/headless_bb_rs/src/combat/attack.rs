@@ -14,7 +14,7 @@ use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
     clear_cover_ally_link, consume_offhand_training_if_active, on_actor_used_active_skill,
     on_non_free_skill_executed, trigger_nine_lives_if_eligible, try_apply_shellshocked,
-    try_uc_deferred_death, try_uc_rise_from_bones, validate_cover_ally_links,
+    try_uc_deferred_death, try_uc_rise_from_bones, validate_cover_ally_links, try_apply_grave_chill,
 };
 use super::shockwave::apply_devastating_shockwave;
 use super::death::{
@@ -578,8 +578,7 @@ fn apply_pale_heavy_stomp_splash(
             if b.actors[vu].hp <= 0 {
                 on_actor_killed_ext(b, Some(atk_uid), vu, false, false, false);
             } else if (p_eff >= 0.50 && n_vic == 1) || w >= 0.35 {
-                b.actors[vu].stagger_turns = b.actors[vu].stagger_turns.max(1);
-                b.actors[vu].effects |= EFF_STAGGERED;
+                b.actors[vu].stagger();
             }
         }
     } else {
@@ -651,8 +650,7 @@ fn apply_pale_heavy_stomp_splash(
         if b.actors[vu].hp <= 0 {
             on_actor_killed_ext(b, Some(atk_uid), vu, false, false, false);
         } else {
-            b.actors[vu].stagger_turns = b.actors[vu].stagger_turns.max(1);
-            b.actors[vu].effects |= EFF_STAGGERED;
+            b.actors[vu].stagger();
             if sp_hp >= 15 && pre_hp > 0 {
                 let pen = -((sp_hp as f32 / (b.actors[vu].hp_max.max(1) as f32)) * 40.0).round() as i32;
                 check_morale_dir(b, vu, -1, pen);
@@ -714,7 +712,6 @@ fn execute_attack_hit_expected(
             b.actors[atk_uid].tiles_moved += 1;
             b.actors[atk_uid].deep_cuts_target_uid = -1;
             b.actors[atk_uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-            b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             clear_cover_ally_link(b, atk_uid);
             b.refresh_dynamic_auras();
             if !prof.is_free_counter {
@@ -1052,8 +1049,7 @@ fn execute_attack_hit_expected(
                 }
             }
             if prof.is_repel {
-                b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-                b.actors[actual_tgt].effects |= EFF_STAGGERED;
+                b.actors[actual_tgt].stagger();
             }
         }
         run_expected_counter(b);
@@ -1099,8 +1095,7 @@ fn execute_attack_hit_expected(
                     b.actors[actual_tgt].tile = pull_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-                b.actors[actual_tgt].effects |= EFF_STAGGERED;
+                b.actors[actual_tgt].stagger();
                 b.refresh_dynamic_auras();
             }
         }
@@ -1153,6 +1148,7 @@ fn execute_attack_hit_expected(
         && !prof.is_zombie_orc_bite
         && !prof.is_body_attack()
         && b.actors[atk_uid].pri_is_overhead != 0
+        && !prof.is_slay_mount()
         && !prof.is_ranged
         && !prof.is_stun
         && !prof.is_aoe
@@ -1167,7 +1163,7 @@ fn execute_attack_hit_expected(
     if had_ijug_chg {
         base_roll += (b.actors[atk_uid].ijug_dmg.max(6)) as f32;
     }
-    let (dg_mm_e, dg_da_e, dg_ha_e) = if prof.is_body_attack() {
+    let (dg_mm_e, dg_da_e, dg_ha_e) = if prof.drops_double_grip() {
         b.actors[atk_uid].double_grip_bonuses()
     } else {
         (1.0, 0.0, 0)
@@ -1197,6 +1193,7 @@ fn execute_attack_hit_expected(
         && !prof.is_body_attack()
         && !prof.is_split_man
         && b.actors[atk_uid].pri_is_split_man != 0
+        && !prof.is_slay_mount()
         && !prof.is_ranged
         && !prof.is_aoe
     {
@@ -1397,7 +1394,7 @@ fn execute_attack_hit_expected(
         if p_eff >= 0.50 {
             let _ = block_ghost_hit(b, atk_uid, actual_tgt, prof, true);
             if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
-                b.actors[atk_uid].pale.chill_turns = 2;
+                try_apply_grave_chill(b, atk_uid);
             }
         }
         run_expected_counter(b);
@@ -1409,7 +1406,7 @@ fn execute_attack_hit_expected(
             && b.actors[atk_uid].alive()
             && !prof.is_corpse_shot
         {
-            b.actors[atk_uid].holy_wrath = (b.actors[atk_uid].holy_wrath + 1).min(3);
+            b.actors[atk_uid].holy_wrath = (b.actors[atk_uid].holy_wrath + 1).min(b.actors[atk_uid].holy_wrath_max);
         }
     }
 
@@ -1659,8 +1656,7 @@ fn execute_attack_hit_expected(
             b.actors[actual_tgt].effects |= EFF_PALE_PREY;
         }
         if prof.is_pummel {
-            b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-            b.actors[actual_tgt].effects |= EFF_STAGGERED;
+            b.actors[actual_tgt].stagger();
             if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
                 && !b.actors[actual_tgt].is_rooted()
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -1815,8 +1811,7 @@ fn execute_attack_hit_expected(
             && atk_dist <= 1
         {
             b.actors[atk_uid].trip_artist_spent = 1;
-            b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-            b.actors[actual_tgt].effects |= EFF_STAGGERED;
+            b.actors[actual_tgt].stagger();
         }
         let fear_immune = b.actors[actual_tgt].crus_zeal_turns > 0;
         let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
@@ -1996,7 +1991,6 @@ fn execute_attack_hit(
         b.actors[atk_uid].tiles_moved += 1;
         b.actors[atk_uid].deep_cuts_target_uid = -1;
         b.actors[atk_uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-        b.actors[atk_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
         clear_cover_ally_link(b, atk_uid);
         b.refresh_dynamic_auras();
         if !prof.is_free_counter {
@@ -2244,7 +2238,7 @@ fn execute_attack_hit(
             let traits = target.pale.traits;
             if b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1 {
                 if traits & GHOST_VOID_DUALITY != 0 && b.actors[atk_uid].side != b.actors[actual_tgt].side {
-                    b.actors[atk_uid].pale.chill_turns = 2;
+                    try_apply_grave_chill(b, atk_uid);
                 }
                 if traits & GHOST_MIST_WARD != 0
                     && !b.actors[atk_uid].is_uc_deathless()
@@ -2523,8 +2517,7 @@ fn execute_attack_hit(
             }
         }
         if prof.is_repel {
-            b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-            b.actors[actual_tgt].effects |= EFF_STAGGERED;
+            b.actors[actual_tgt].stagger();
         }
         return true;
     }
@@ -2562,8 +2555,7 @@ fn execute_attack_hit(
                     b.actors[actual_tgt].tile = pull_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-                b.actors[actual_tgt].effects |= EFF_STAGGERED;
+                b.actors[actual_tgt].stagger();
                 b.refresh_dynamic_auras();
             }
         }
@@ -2594,7 +2586,7 @@ fn execute_attack_hit(
         base_roll += 20.0;
     }
     base_roll += f32::from(prof.charge_bonus);
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -2602,7 +2594,7 @@ fn execute_attack_hit(
         b.actors[atk_uid].effects &= !EFF_IJUG_CHARGED;
         base_roll += (b.actors[atk_uid].ijug_dmg.max(6)) as f32;
     }
-    let (dg_mm_mc, dg_da_mc, dg_ha_mc) = if prof.is_body_attack() {
+    let (dg_mm_mc, dg_da_mc, dg_ha_mc) = if prof.drops_double_grip() {
         b.actors[atk_uid].double_grip_bonuses()
     } else {
         (1.0, 0.0, 0)
@@ -2628,7 +2620,7 @@ fn execute_attack_hit(
     let (jc_mult_e, jc_dir_e) = b.judgement_coat_ranged_bonus(atk_uid, actual_tgt, prof.is_ranged);
     mult *= jc_mult_e;
     let doom_m_e = b.doom_guidance_mult(actual_tgt, Some(atk_uid), false) * soul_received_mult(b, actual_tgt, atk_uid);
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
     if had_double_strike {
         mult *= 1.20;
@@ -2857,7 +2849,7 @@ fn execute_attack_hit(
         && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1;
     if block_ghost_hit(b, atk_uid, actual_tgt, prof, raw_reg > 0.0 || prof.is_crush_armor) {
         if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
-            b.actors[atk_uid].pale.chill_turns = 2;
+            try_apply_grave_chill(b, atk_uid);
         }
         return true;
     }
@@ -2866,7 +2858,7 @@ fn execute_attack_hit(
         && b.actors[atk_uid].alive()
         && !prof.is_corpse_shot
     {
-        b.actors[atk_uid].holy_wrath = (b.actors[atk_uid].holy_wrath + 1).min(3);
+        b.actors[atk_uid].holy_wrath = (b.actors[atk_uid].holy_wrath + 1).min(b.actors[atk_uid].holy_wrath_max);
     }
     // Gen 88 (#91 & #96): `onBeforeTargetHit` snapshots BEFORE current hit's damage, bleed, or injuries!
     let is_cut_atk = is_cutting_attack(&b.actors[atk_uid], prof);
@@ -2930,7 +2922,7 @@ fn execute_attack_hit(
     }
     let total_arm_dmg = arm_dmg + arm_dmg_secondary;
     if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
-        b.actors[atk_uid].pale.chill_turns = 2;
+        try_apply_grave_chill(b, atk_uid);
     }
     if b.actors[actual_tgt].pale.traits & GHOST_ETHEREAL_VEIL != 0 && hp_dmg + total_arm_dmg > 0 {
         b.actors[actual_tgt].pale.ether_hit = true;
@@ -3208,8 +3200,7 @@ fn execute_attack_hit(
 
     // Reforged `actives.rf_pummel`: normal hit + Stagger + push + attacker follows into vacated tile
     if prof.is_pummel {
-        b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-        b.actors[actual_tgt].effects |= EFF_STAGGERED;
+        b.actors[actual_tgt].stagger();
         if (b.actors[actual_tgt].flags & FL_IMM_KB) == 0
             && !b.actors[actual_tgt].is_rooted()
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
@@ -3251,8 +3242,7 @@ fn execute_attack_hit(
 
     // Post-hit status effects: Iron Juggernaut stagger / Stun / Concussive / Hammer Rattle / Flail From All Sides / Pale Plague / Bleed / Poison / Injuries / Morale
     if had_ijug_chg && (b.actors[actual_tgt].flags & FL_IMM_STUN) == 0 && b.rng.next_f32() < 0.50 {
-        b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-        b.actors[actual_tgt].effects |= EFF_STAGGERED;
+        b.actors[actual_tgt].stagger();
     }
     // Gen 88 (#34): Single-target Devastating Blow shockwave (behind-3 + center, removes stances on KB, 50% Stun else Stagger)
     if is_devastating_blow && !prof.is_aoe && b.actors[atk_uid].alive() {
@@ -3645,8 +3635,7 @@ fn execute_attack_hit(
         && atk_dist <= 1
     {
         b.actors[atk_uid].trip_artist_spent = 1;
-        b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
-        b.actors[actual_tgt].effects |= EFF_STAGGERED;
+        b.actors[actual_tgt].stagger();
     }
     // Gen 88 (#81): Record last landed hit (`onBeforeTargetHit`) so `execute_attack` evaluates
     // `perk.rf_bone_breaker` once post-skill (`onAnySkillExecuted`) after checking 1H 50% roll & body-part injury pool.

@@ -227,10 +227,12 @@ pub const SWEP_LIVE_USABLE_ONLY: u8 = 1 << 3;
 pub const SWEP_LIVE_AFFORDABLE: u8 = 1 << 4;
 /// `actives.pale_slay_mount`: only against solid mounts, always on the body.
 pub const SWEP_SLAY_MOUNT: u8 = 1 << 6;
+/// `actives.ignite_firelance`: pure fire from the tip of a spear.
+pub const SWEP_FLAMES: u8 = 1 << 7;
 pub const SWEP_LIVE_UA_SPLIT: u8 = 1 << 5;
 
-/// `FlatActor::slot_near` of a slot the client did not probe.
-pub const NEAR_UNKNOWN: i8 = i8::MIN;
+/// `FlatActor::slot_dist` of a slot the client did not probe.
+pub const DIST_UNKNOWN: i8 = i8::MIN;
 
 // ---- Per-actor `actives.rf_passing_step` trigger config (`FlatActor::passing_step_cfg`) ----
 pub const PSCFG_REQ_SWORD: u8 = 1 << 0;

@@ -71,6 +71,8 @@ F.serializeMountJson <- function( _actor, _skills, _properties, _graveKnight )
             this.captureCharge(M, _actor, state, out);
             this.captureOtherFooting(M, _actor, state, _properties, out);
         }
+        else if (state.Dismounted && _actor.getActionPoints() <= 0)
+            out.unh <- true;   // 本轮坠马：行动点到下一轮才恢复
     }
     return out.len() == 0 ? "" : ",\"mt\":{" + this.jsonFields(out) + "}";
 };
@@ -163,7 +165,10 @@ F.captureRide <- function( _m, _actor, _state, _skills, _properties, _out )
     _out.chg <- turn.Charged;
     _out.hnt <- turn.HuntUsed;
     _out.sht <- turn.ShotUsed;
+    // 本回合刚唤起的坐骑不能冲锋（灵体贯阵不受限）
     _out.cd <- _m.chargeCooldownLeft(_state, _actor);
+    if (_state.Rider != "spectral" && "RaisedNoChargeRound" in _state && _state.RaisedNoChargeRound != null && round <= _state.RaisedNoChargeRound)
+        _out.cd = ::Math.max(1, _out.cd);
     _out.wh <- _state.WheelUntil == null ? 0 : ::Math.max(0, _state.WheelUntil - round + 1);
     foreach (key, tile in { st = turn.StartTile, ot = turn.OwnTile })
         if (tile != null)
@@ -205,8 +210,11 @@ F.captureCharge <- function( _m, _actor, _state, _out )
     if (charge == null)
         return;
     _out.ram <- charge.Ram;
-    if (mount.ExtraRam != null)
+    if (mount.ExtraRam != null && (mount.ID != "nightmare" || _m.Content.isNightBattle()))
         _out.ramX <- mount.ExtraRam;
+    local swing = _m.getChargeAttack(_actor);
+    if (swing != null)
+        _out.swA <- swing.getBaseValue("ActionPointCost");
     _out.cR <- _m.chargeRange(_state);
     _out.cT <- charge.Turn == "any" ? 2 : (charge.Turn == "last" ? 1 : 0);
     local flags = 0;
