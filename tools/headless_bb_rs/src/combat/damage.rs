@@ -4,6 +4,7 @@ use super::profile::{AttackProfile, deathblow_applies, find_ranged_cover_blocker
 use super::ghost::{pale_attack_mult, pale_direct_bonus};
 use super::mount::{fire_chance, mount_attack_mult, share_hit, strike_damage};
 use super::soul::soul_received_mult;
+use super::talents;
 use crate::hex::surrounded_count;
 use crate::state::*;
 
@@ -259,6 +260,11 @@ pub(super) fn receive_hit(
         }
     }
 
+    let faith = talents::faith_mult(tgt);
+    ob_tot *= faith * talents::received_mult(tgt, prof, is_head);
+    perk[0] *= faith;
+    perk[1] *= faith;
+
     let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
         recv_tot *= 1.10;
@@ -294,7 +300,7 @@ fn head_multiplier(tgt: &FlatActor, atk: &FlatActor, prof: &AttackProfile) -> f3
     if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
         mult *= 1.5;
     }
-    mult
+    talents::skull_mult(tgt, mult)
 }
 
 #[inline]
@@ -555,7 +561,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         eff_avg_base += (atk.ijug_dmg.max(6)) as f32;
     }
     let mut raw_reg = if prof.is_crush_armor { 0.0 } else { eff_avg_base * mult * atk.dmg_reg_mult * rib_m };
-    let mut raw_arm = eff_avg_base * mult * prof.arm_mult;
+    let mut raw_arm = eff_avg_base * mult * prof.arm_mult * talents::armor_mult(atk, prof);
     if tgt.bone_arm_pool > 0 && raw_reg > 0.0 {
         let absorb = (tgt.bone_arm_pool as f32).min(raw_reg);
         let frac_rem = ((raw_reg - absorb) / raw_reg).max(0.0);
@@ -614,6 +620,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         if leverage_applies(b, atk_uid, tgt_uid, prof) {
             hc_v += 20;
         }
+        hc_v += talents::head_bonus(b, atk_uid, tgt_uid);
         if prof.is_ranged
             && (atk.perks2 & PERK2_IRON_SIGHTS) != 0
             && ((atk.flags & FL_IS_XBOW) != 0 || (atk.flags2 & FL2_HAS_FIREARM) != 0)

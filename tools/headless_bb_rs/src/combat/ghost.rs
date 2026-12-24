@@ -3,6 +3,7 @@
 use super::profile::AttackProfile;
 use super::morale::{low_morale, roll_morale_check};
 use super::soul::soul_attack_mult;
+use super::talents;
 use crate::state::*;
 
 pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, prof: &AttackProfile) -> f32 {
@@ -14,11 +15,11 @@ pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, p
     if a.pale.numb_turns > 0 { mult *= 0.75; }
     if a.effects & EFF_WEB != 0 { mult *= 0.50; }
     if (a.effects2 & EFF2_CRUS_BANE_UNDEAD) != 0 && b.actors[target].is_undead() { mult *= 1.25; }
-    mult * soul_attack_mult(a, &b.actors[target], prof)
+    mult * soul_attack_mult(a, &b.actors[target], prof) * talents::attack_mult(b, a, &b.actors[target], prof)
 }
 
 pub(super) fn pale_direct_bonus(a: &FlatActor, target: &FlatActor, profile: &AttackProfile) -> f32 {
-    let mut bonus = if profile.nether_step { 0.35 } else { 0.0 };
+    let mut bonus = talents::direct_bonus(a, profile) + if profile.nether_step { 0.35 } else { 0.0 };
     if a.pale.traits & GHOST_SOUL_REND != 0 && low_morale(target) { bonus += 0.15; }
     if !profile.is_ranged {
         if a.pale.traits & GHOST_COLD_PIERCE != 0 { bonus += 0.20; }

@@ -2,6 +2,7 @@
 
 use super::morale::{check_mental, low_morale};
 use super::profile::AttackProfile;
+use super::talents;
 use crate::state::*;
 
 /// `S.isChief || S.isChampionActor || S.isFriendlyUndead`.
@@ -64,7 +65,7 @@ pub(super) fn soul_attack_mult(a: &FlatActor, target: &FlatActor, profile: &Atta
 /// Damage the defender's soul shaves off this hit.
 pub(super) fn soul_received_mult(b: &FlatBattleState, target: usize, attacker: usize) -> f32 {
     let t = &b.actors[target];
-    let mut aura = 1.0;
+    let mut aura = talents::legion_mult(b, target);
     if t.crusader_aura_tier == 4 {
         aura *= 0.95;
     }
@@ -104,6 +105,7 @@ pub(super) fn spend_soul_protection(b: &mut FlatBattleState, target: usize, atta
 
 /// `onDamageReceived` of both sides, then `onTargetHit` of the attacker.
 pub(super) fn after_soul_hit(b: &mut FlatBattleState, attacker: usize, target: usize, profile: &AttackProfile, is_head: bool, hp_dmg: i32) {
+    talents::after_hit(b, attacker, target, profile, hp_dmg);
     if b.actors[target].soul.species == SOUL_PALADIN {
         b.actors[target].soul.first_hit_round = b.round;
     }
@@ -143,6 +145,7 @@ pub(super) fn on_soul_kill(a: &mut FlatActor) {
 }
 
 pub(super) fn on_soul_turn_start(b: &mut FlatBattleState, uid: usize) {
+    talents::turn_start(b, uid);
     match b.actors[uid].soul.species {
         SOUL_UNHOLD => heal_share(&mut b.actors[uid], 0.10),
         SOUL_DARK_PRIOR => heal_share(&mut b.actors[uid], 0.05),

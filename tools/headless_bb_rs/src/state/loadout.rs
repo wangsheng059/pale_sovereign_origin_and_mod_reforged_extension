@@ -385,7 +385,7 @@ impl LiveActorSkillMap {
             35 => self.slot_sid_for_ssids(a, &[SSID_SPEARWALL]).unwrap_or_else(|| "actives.spearwall".to_string()),
             37 => self.slot_sid_for_ssids(a, &[SSID_HOOK]).unwrap_or_else(|| "actives.hook".to_string()),
             38 => self.slot_sid_for_ssids(a, &[SSID_AOE_SWEEP]).unwrap_or_else(|| {
-                self.pick_raw(a, &["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep", "actives.rf_voulge_cleave", "actives.censer_castigate"])
+                self.pick_raw(a, &["actives.swing", "actives.rf_cleaving_swing", "actives.shatter", "actives.sweep", "actives.censer_castigate"])
             }),
             39 => self.slot_sid_for_ssids(a, &[SSID_AOE_SPLIT]).unwrap_or_else(|| {
                 self.pick_raw(a, &["actives.split", "actives.rf_cleaving_split", "actives.split_axe", "actives.ignite_firelance"])

@@ -20,6 +20,8 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         * tgt.champion_def_mult();
 
     let mut to_hit: f32;
+    // Situational skill is multiplied like the rest of it.
+    let atk_active_m = if b.actor_has_active_lone_wolf(atk_uid) { 1.15 } else { 1.0 };
     if prof.is_ranged {
         let mut dyn_hpt = prof.dist_pen;
         if (atk.effects & EFF_SPECIAL_NIGHT) != 0 {
@@ -42,12 +44,14 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (atk.effects & EFF_CHEAP_TRICK) != 0 {
             rsk_add += 25.0;
         }
+        rsk_add += super::talents::skill_bonus(b, atk, tgt, prof);
         let sin_atk_r = (b.sin_stat_delta(atk_uid) * 2) as f32 * atk.skill_mult();
-        let mut atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float() + sin_atk_r, b.actor_lone_wolf_stat_mult(atk_uid));
+        let mut atk_rsk = apply_pos_mult_f32(atk.effective_rsk_float() + sin_atk_r, b.actor_lone_wolf_stat_mult(atk_uid))
+            + rsk_add * atk.skill_mult() * atk_active_m;
         if (atk.perks2 & PERK2_THROUGH_THE_RANKS) != 0 && atk.side == tgt.side {
             atk_rsk = (atk_rsk * 0.50).floor();
         }
-        let atk_val = atk_rsk + rsk_add * atk.skill_mult();
+        let atk_val = atk_rsk;
         let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
@@ -131,6 +135,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 }
             }
         }
+        msk_add += super::talents::skill_bonus(b, atk, tgt, prof);
         // Pale Sovereign `effects.pale_prey`: +10 MSk for undead & Chief
         if super::soul::is_prey_for(atk, tgt) {
             msk_add += 10.0;
@@ -234,15 +239,16 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 }
             }
         }
+        let swamp = if b.actor_has_active_swamp_penalty(atk_uid) { 0.75 } else { 1.0 };
         let atk_pos_m = b.actor_swamp_stat_mult(atk_uid) * b.actor_lone_wolf_stat_mult(atk_uid);
         let sin_atk_m = (b.sin_stat_delta(atk_uid) * 2) as f32 * atk.skill_mult();
         let atk_msk = apply_pos_mult_f32(atk.effective_msk_float() + sin_atk_m, atk_pos_m);
-        let atk_val = atk_msk + msk_add * atk.skill_mult();
+        let atk_val = atk_msk + msk_add * atk.skill_mult() * atk_active_m * swamp;
         let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
         let mut def_val = apply_pos_mult_f32((tgt.effective_mdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + f32::from(b.soul_fear_count(tgt_uid)) * 2.0 * tgt.champion_def_mult() + wight_delta;
-        def_val += duel.defense as f32 * tgt.champion_def_mult() * tgt_active_def_m;
+        def_val += (duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid)) * tgt.champion_def_mult() * tgt_active_def_m;
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
             def_val += 10.0;

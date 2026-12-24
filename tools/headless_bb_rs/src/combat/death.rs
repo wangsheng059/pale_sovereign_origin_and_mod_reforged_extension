@@ -268,13 +268,17 @@ fn trigger_pale_death_burst(
             apply_corpse_blast_stage_ex(b, victim_uid, ti, cut_raw, 1.5, false, false);
         }
         if b.actors[ti].alive() {
-            // Exact `tier_combat.nut:108-120` (`applyTierStagger`): 1 turn if unacted, 2 turns if turn already started/done.
-            let stag_t: i8 = if b.actors[ti].turn_started != 0 || b.actors[ti].is_turn_done != 0 { 2 } else { 1 };
-            b.actors[ti].stagger_turns = b.actors[ti].stagger_turns.max(stag_t);
-            b.actors[ti].effects |= EFF_STAGGERED;
+            tier_stagger(&mut b.actors[ti]);
             check_morale_dir(b, ti, -1, mor_diff);
         }
     }
+}
+
+/// `S.applyTierStagger`: until the end of this round's turn, or of the next one for a target that already acts or has acted.
+pub(super) fn tier_stagger(a: &mut FlatActor) {
+    let turns = if a.turn_started != 0 || a.is_turn_done != 0 { 2 } else { 1 };
+    a.stagger_turns = a.stagger_turns.max(turns);
+    a.effects |= EFF_STAGGERED;
 }
 
 /// Gen 88 (#31): Drain deferred Pale Death Burst queue in strict FIFO order (matches `+1 ms` `Time.scheduleEvent`).
@@ -614,6 +618,7 @@ pub fn on_actor_killed_ext(
                 }
             }
             super::soul::on_soul_kill(&mut b.actors[ku]);
+            super::talents::after_kill(b, ku, b.actors[ku].side != v_side);
             // Gen 89 (#126): `perk.uc_soul_harvest` (0..=3 charges) & `effects.uc_consume_life` primed kill restore (50% victim max HP)
             if b.actors[ku].side != v_side {
                 if b.actors[ku].is_uc_deathless() && (b.actors[ku].uc_perks & UCPERK_SOUL_HARVEST) != 0 {

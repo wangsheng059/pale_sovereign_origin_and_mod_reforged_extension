@@ -801,6 +801,67 @@ F.capturePaleCombatState <- function( _actor )
     return state;
 };
 
+// Skills the engine plays by itself (tools/headless_bb_rs/src/state/talents.rs): skill id -> key.
+F.TalentKeys <- {};
+foreach (key in ["grave_blade", "bone_break", "chain_slash", "stench_aura", "dead_command",
+    "bone_piercing_arrow", "fixed_shot", "armor_shattering_bolt", "soulfire_lock"])
+    F.TalentKeys["effects.pale_" + key] <- key;
+foreach (key in ["hollow_skull", "thick_hide", "frail_bone", "loose_skull", "cracked_ribs", "zombie_charred_crust",
+    "zombie_seeping_ichor", "ghost_beacon_mist", "sb_imperial_aegis", "grudge", "ghost_cold_edge", "zombie_iron_sinew",
+    "zombie_slaughter_instinct", "skel_armor_breaker", "archer_slit_aim", "archer_hollow_watch", "archer_venom_bodkin",
+    "ghost_flaw_gaze", "sb_crimson_aristocrat", "toxic_flesh", "gnawing", "skel_frost_marrow", "ghost_dread_flute",
+    "ghost_ice_shroud", "sb_barrow_frostbite"])
+    F.TalentKeys["trait.pale_" + key] <- key;
+foreach (key in ["blood_feast", "barrow_lord", "eternal_legion", "hex_domain", "barrow_chant", "blinding_hex", "blood_thirst"])
+    F.TalentKeys["perk.pale_sb_" + key] <- key;
+F.TalentKeys["perk.bgp_arena_veteran"] <- "arena_veteran";
+F.TalentKeys["perk.bgp_undying_saint"] <- "undying_saint";
+F.TalentKeys["perk.pale_crusader_undying_saint"] <- "crusader_saint";
+
+// Weapon types these talents ask for, by name in Const.Items.WeaponType.
+F.TalentWeapons <- {
+    bone_break = ["Polearm"], bone_piercing_arrow = ["Bow"],
+    fixed_shot = ["Crossbow", "Firearm"], armor_shattering_bolt = ["Crossbow", "Firearm"]
+};
+
+F.talentsJson <- function( _actor )
+{
+    local skills = _actor.getSkills(), keys = "", out = "";
+    local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+    foreach (sk in skills.m.Skills)
+    {
+        if (sk.isGarbage() || !(sk.getID() in this.TalentKeys))
+            continue;
+        local key = this.TalentKeys[sk.getID()];
+        if (key in this.TalentWeapons)
+        {
+            local fits = false;
+            foreach (type in this.TalentWeapons[key])
+                fits = fits || weapon != null && weapon.isWeaponType(::Const.Items.WeaponType[type]);
+            if (!fits)
+                continue;
+        }
+        keys += (keys == "" ? "" : ",") + "\"" + key + "\"";
+        if (key == "chain_slash" && sk.m.UsedRound > 0) out += ",\"slashR\":" + sk.m.UsedRound;
+        else if (key == "blood_feast" && sk.m.Stacks > 0) out += ",\"feast\":" + sk.m.Stacks;
+        else if ((key == "undying_saint" || key == "crusader_saint") && sk.m.IsSpent) out += ",\"saintU\":1";
+    }
+    if (keys != "")
+        out += ",\"tal\":[" + keys + "]";
+    // The holy frenzy ends with the holder's next turn, the oathtaker's one not before the round after its start.
+    local oath = skills.getSkillByID("effects.bgp_undying_frenzy");
+    if (oath != null || skills.hasSkill("effects.pale_crusader_undying_frenzy"))
+        out += ",\"frenzyR\":" + (oath != null ? oath.m.AppliedRound + 1 : 1);
+    local turns = "", any = false;
+    foreach (id in ["grave_blade_status", "bone_break_status", "stench_status", "hex_domain", "chant"])
+    {
+        local effect = skills.getSkillByID("effects.pale_" + id);
+        turns += (turns == "" ? "" : ",") + (effect == null ? 0 : effect.m.Turns);
+        any = any || effect != null;
+    }
+    return any ? out + ",\"talT\":[" + turns + "]" : out;
+};
+
 // Champion soul traits, crusader auras, headless riders and desecrated weapons.
 F.capturePaleSoulState <- function( _actor, _skills, _state )
 {

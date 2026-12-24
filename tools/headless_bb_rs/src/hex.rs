@@ -214,7 +214,7 @@ pub fn surrounded_count(b: &FlatBattleState, tgt_uid: usize) -> i32 {
         let oid = b.occ_actor[nb as usize];
         if oid >= 0 {
             let oa = &b.actors[oid as usize];
-            if oa.alive() && oa.side != t.side && oa.has_zoc() {
+            if oa.side != t.side && oa.surrounds() {
                 cnt += 1;
             }
         }

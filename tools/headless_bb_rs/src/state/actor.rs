@@ -5,6 +5,7 @@ use super::hide::Hide;
 use super::mount::MountState;
 use super::skills::{BagWeaponSlot, PSCFG_DEFAULT, SkillSlot};
 use super::soul::SoulState;
+use super::talents::TalentState;
 use serde_json::Value;
 
 /// Compact `Copy` actor state (~216 bytes, zero pointers/heap allocations).
@@ -229,6 +230,8 @@ pub struct FlatActor {
     // A zero AP component means no live quote for this terrain type.
     pub mv_by_type: [[u8; 2]; 32],
     pub level_fat_cost: u8,
+    /// What the floored live `msk`, `rsk`, `mdef`, `rdef` lack of their exact values.
+    pub stat_frac: [f32; 4],
     /// Extra action points of a step up or down (`LevelActionPointCost`); -1 = not sent.
     pub level_ap_cost: i8,
     pub live_tiles_moved_at_root: u8,
@@ -488,6 +491,7 @@ pub struct FlatActor {
     /// preventing Cardinal Vestment / Radiant Scepter turn-start effects from double-firing.
     pub root_turn_started_guard: bool,
     pub soul: SoulState,
+    pub talents: TalentState,
     pub mount: MountState,
     pub hide: Hide,
     /// `DamageReceivedFireMult`.
@@ -713,6 +717,7 @@ impl Default for FlatActor {
             mv_by_type: [[0; 2]; 32],
             level_fat_cost: 4,
             level_ap_cost: -1,
+            stat_frac: [0.0; 4],
             live_tiles_moved_at_root: 0,
             live_qhs_at_root: 0,
             sim_swapped_in_turn: 0,
@@ -924,6 +929,7 @@ impl Default for FlatActor {
             rad_scep_aura_applied: false,
             root_turn_started_guard: false,
             soul: SoulState::default(),
+            talents: TalentState::default(),
             mount: MountState::default(),
             hide: Hide::None,
             recv_fire: 1.0,
@@ -1021,7 +1027,7 @@ impl FlatActor {
     /// Apply HP damage while mirroring fatigue pool on `UC_IsDeathless` (never resurrects `hp <= 0` back to 1).
     #[inline]
     pub fn apply_hp_damage_uc_aware(&mut self, dmg: i16) {
-        if dmg <= 0 {
+        if dmg <= 0 || self.talents.frenzy_until > 0 {
             return;
         }
         self.hp = (self.hp - dmg).max(0);
@@ -1822,6 +1828,7 @@ impl FlatActor {
     pub(super) fn parse_pale_combat(&mut self, v: &Value, is_ghost: bool) {
         self.pale = PaleCombatState::from_json(v);
         self.soul = SoulState::from_json(v);
+        self.talents = TalentState::from_json(v);
         self.crusader_t3_aura_radius = v["crusAura3"].as_u64().unwrap_or(0).min(99) as u8;
         self.crusader_aura_rx = v["crusAuraT"].is_number();
         self.crusader_aura_tier = v["crusAuraT"].as_u64().unwrap_or(0).min(4) as u8;

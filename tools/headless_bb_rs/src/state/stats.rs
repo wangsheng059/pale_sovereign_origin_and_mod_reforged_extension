@@ -5,16 +5,13 @@ use super::mount::{MountFamily, RiderKind};
 use super::flags::*;
 use super::actor::FlatActor;
 
-/// Apply Battle Brothers signed attribute multiplier (`val >= 0 -> floor(val * mult)`, `val < 0 -> floor(val / mult)`).
-/// Keeps identity when `mult == 1.0` and prevents a `< 1.0` penalty from buffing negative defenses.
+/// `rf_apply_init_mult`, floored. Keeps identity when `mult == 1.0`.
 #[inline]
 pub fn apply_pos_mult_f32(val: f32, mult: f32) -> f32 {
     if (mult - 1.0).abs() <= 1e-5 {
         val
-    } else if val >= 0.0 {
-        (val * mult + 1e-4).floor()
     } else {
-        (val / mult + 1e-4).floor()
+        (rf_apply_init_mult(val, mult) + 1e-4).floor()
     }
 }
 
@@ -306,6 +303,12 @@ impl FlatActor {
     pub fn hp_pct(&self) -> f32 {
         (self.hp.max(0) as f32) / (self.hp_max.max(1) as f32)
     }
+    /// Counts for `getSurroundedCount` of an adjacent foe. Zone of control does not matter here.
+    pub fn surrounds(&self) -> bool {
+        self.alive() && !self.non_combatant() && !self.is_stunned() && !self.is_sleeping() && !self.is_swallowed()
+            && self.effects2 & EFF2_UC_BONE_PILE == 0 && !self.is_ranged()
+    }
+
     #[inline]
     pub fn has_zoc(&self) -> bool {
         if !self.alive()
@@ -885,7 +888,7 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_msk_float(&self) -> f32 {
-        let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty();
+        let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty() - self.talents.skill_penalty();
         if self.wight_order {
             v += 10.0;
         }
@@ -933,7 +936,7 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_rsk_float(&self) -> f32 {
-        let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty();
+        let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty() - self.talents.skill_penalty();
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
             v -= 10.0;
         }
@@ -955,6 +958,23 @@ impl FlatActor {
     #[inline]
     pub fn effective_rsk(&self) -> i32 {
         (self.effective_rsk_float() + 1e-6).floor().max(5.0) as i32
+    }
+
+    /// `MeleeDefenseMult` / `RangedDefenseMult` of the effects that come and go. Grave chill scales the value itself.
+    fn defense_mult(&self, melee: bool) -> f32 {
+        let mut m = self.morale_mult() * self.deep_impact_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
+        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
+            m *= 0.65;
+        }
+        if self.is_rooted() {
+            // `net_effect.nut` leaves 75% of the melee defense, roots and webs 55%.
+            let net = melee && (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0;
+            m *= if net { 0.75 } else { 0.55 };
+        }
+        if melee && self.is_stunned() {
+            m *= 0.50;
+        }
+        m.max(0.05)
     }
 
     #[inline]
@@ -1008,34 +1028,16 @@ impl FlatActor {
         if self.is_sleeping() {
             return 0;
         }
-        if self.is_rooted() {
-            // Exact Reforged `net_effect.nut`: MeleeDefenseMult = 0.75 (roots/web remain 0.55)
-            let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 {
-                0.75
-            } else {
-                0.55
-            };
-            v *= rm;
-        }
-        if self.is_stunned() {
-            v *= 0.50;
-        }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
             let sw_b = (((self.sh_mdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
             v += sw_b;
         }
-        v *= self.morale_mult();
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             v += 10.0;
         }
-        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
-            v *= 0.65;
-        }
-        v *= self.deep_impact_mult();
-        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        (v + 1e-6).floor() as i32
+        (rf_apply_init_mult(v * self.grave_chill_mult(), self.defense_mult(true)) + 1e-3).floor() as i32
     }
 
     #[inline]
@@ -1079,26 +1081,16 @@ impl FlatActor {
         if self.is_sleeping() {
             return 0;
         }
-        if self.is_rooted() {
-            // Exact Reforged `net_effect.nut`: RangedDefenseMult = 0.55 (NOT 0.75!)
-            v *= 0.55;
-        }
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
             let sw_b = (((self.sh_rdef as f32 * sm).floor() + (adj_sw_allies * 5) as f32) * dm).floor();
             v += sw_b;
         }
-        v *= self.morale_mult();
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
             v += 10.0;
         }
-        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 {
-            v *= 0.65;
-        }
-        v *= self.deep_impact_mult();
-        v *= self.grave_chill_mult() * self.shellshocked_mult() * self.battle_fervor_mult();
-        (v + 1e-6).floor() as i32
+        (rf_apply_init_mult(v * self.grave_chill_mult(), self.defense_mult(false)) + 1e-3).floor() as i32
     }
 
     /// True when Reforged `perk.inspiring_presence` is active on this actor
@@ -1172,7 +1164,7 @@ impl FlatActor {
         if self.effects & EFF_DISTRACTED != 0 || self.distracted_turns > 0 { total *= 0.65; }
         if self.effects & EFF_DAZED != 0 || self.daze_turns > 0 { total *= 0.75; }
         if self.effects & EFF_WEB != 0 { total *= 0.50; }
-        total *= self.soul.kills_mult();
+        total *= self.soul.kills_mult() * self.standing_talent_mult();
         self.dmg_tot_mult = n(0, 1.0) / total;
         self.dmg_reg_mult = 1.0;
         self.melee_mult = n(1, 1.0) / self.soul.chosen_mult(self.hp, self.hp_max);
@@ -1464,9 +1456,10 @@ impl FlatActor {
         let jade_msk_sub = if self.jade_aura_applied { 4 } else { 0 };
         let jade_rsk_sub = if self.jade_aura_applied { 4 } else { 0 };
         let aura_mdef_sub = (sf_msk_sub + if self.jade_aura_applied { 3 } else { 0 }) as f32 * def_m;
-        self.r1_msk_unbaked = (self.msk as f32) / sk_m
+        self.r1_msk_unbaked = (self.msk as f32 + self.stat_frac[0]) / sk_m
             + f32::from(self.weaken_penalty)
             + self.soul.blind_penalty()
+            + self.talents.skill_penalty()
             - if self.wight_order { 10.0 } else { 0.0 }
             - if (self.effects & EFF_ONSLAUGHT) != 0 { 10.0 } else { 0.0 }
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
@@ -1477,27 +1470,22 @@ impl FlatActor {
             - if self.crus_fervor_turns > 0 { 9.0 } else { 0.0 }
             - (sf_msk_sub + jade_msk_sub) as f32
             - poss_msk;
-        self.r1_rsk_unbaked = (self.rsk as f32) / sk_m
+        self.r1_rsk_unbaked = (self.rsk as f32 + self.stat_frac[1]) / sk_m
             + f32::from(self.weaken_penalty)
             + self.soul.blind_penalty()
+            + self.talents.skill_penalty()
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
             - (sf_rsk_sub + jade_rsk_sub) as f32;
 
-        let mut md_u = (self.mdef as f32) / (di_m * r5_m).max(0.15);
-        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { md_u /= 0.65; }
+        let unchill = 1.0 / self.grave_chill_mult().max(0.15);
+        let mut md_u = rf_unbake_init_mult(self.mdef as f32 + self.stat_frac[2], self.defense_mult(true)) * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
-        md_u /= self.morale_mult().max(0.50);
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
             md_u -= ((self.sh_mdef as f32 * sm).floor() * dm).floor();
-        }
-        if self.is_stunned() { md_u /= 0.50; }
-        if self.is_rooted() {
-            let rm = if (self.effects & EFF_NET) != 0 && (self.effects & (EFF_ROOTED | EFF_WEB)) == 0 { 0.75 } else { 0.55 };
-            md_u /= rm;
         }
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { md_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { md_u -= 15.0; }
@@ -1523,16 +1511,13 @@ impl FlatActor {
             self.jade_aura_applied = false;
         }
 
-        let mut rd_u = (self.rdef as f32) / (di_m * r5_m).max(0.15);
-        if self.insects_turns > 0 || (self.effects & EFF_INSECTS) != 0 { rd_u /= 0.65; }
+        let mut rd_u = rf_unbake_init_mult(self.rdef as f32 + self.stat_frac[3], self.defense_mult(false)) * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { rd_u -= 10.0; }
-        rd_u /= self.morale_mult().max(0.50);
         if (self.effects & EFF_SHIELDWALL) != 0 && self.has_shield() {
             let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
             let dm = self.champion_def_mult();
             rd_u -= ((self.sh_rdef as f32 * sm).floor() * dm).floor();
         }
-        if self.is_rooted() { rd_u /= 0.55; }
         if (self.effects2 & EFF2_TAUNTED) != 0 && self.taunt_def_pen > 0 { rd_u += self.taunt_def_pen as f32; }
         if (self.effects2 & EFF2_NINE_LIVES_BUFF) != 0 { rd_u -= 15.0; }
         if (self.effects2 & EFF2_COVERING_ALLY) != 0 { rd_u += 15.0; }

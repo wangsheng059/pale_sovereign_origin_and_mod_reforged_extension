@@ -16,6 +16,7 @@ mod skills;
 mod snapshot;
 mod soul;
 mod stats;
+mod talents;
 
 pub use actor::{
     FlatActor, PaleCombatState, PetSpawnProfile, PetTemplateKind,
@@ -42,6 +43,7 @@ pub use public_view::PublicBoardView;
 pub use skills::*;
 pub use snapshot::parse_snapshot_json;
 pub use soul::*;
+pub use talents::*;
 pub use stats::apply_pos_mult_f32;
 
 /// Telemetry counter tracking legacy payloads lacking explicit public `"tq"` queue field.

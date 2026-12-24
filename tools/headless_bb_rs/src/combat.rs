@@ -15,6 +15,7 @@ mod outcome;
 mod profile;
 mod shockwave;
 mod soul;
+mod talents;
 mod turns;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};

@@ -601,6 +601,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     if b.active_uid == uid as i16 {
         b.active_uid = -1;
     }
+    let round = b.round;
     let a = &mut b.actors[uid];
     if !a.alive() || a.is_turn_done == 0 || a.turn_started == 2 {
         return;
@@ -752,6 +753,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.pale.phase_turns = a.pale.phase_turns.saturating_sub(1);
     a.pale.numb_turns = a.pale.numb_turns.saturating_sub(1);
     a.soul.blind_turns = a.soul.blind_turns.saturating_sub(1);
+    super::talents::turn_end(a, round);
     if a.prey_turns > 0 {
         a.prey_turns -= 1;
         if a.prey_turns == 0 {

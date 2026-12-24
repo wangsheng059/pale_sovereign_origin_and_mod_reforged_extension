@@ -2,6 +2,23 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
+// Tenths that msk, rsk, mdef and rdef lose to rounding (character.nut __getValueWithMult): situational bonuses
+// are added before the multiplier, so they count.
+F.statTenthsJson <- function( _cp )
+{
+    local tenths = "", any = false;
+    foreach (name in ["MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense"])
+    {
+        local value = _cp[name], mult = _cp[name + "Mult"];
+        if (value <= 0)
+            mult = mult > 1.0 ? 1.0 / mult : 2.0 - mult;
+        local exact = ::Math.round(value * mult * 10).tointeger(), lost = exact - 10 * ::Math.floor(exact / 10.0).tointeger();
+        tenths += (tenths == "" ? "" : ",") + lost;
+        any = any || lost != 0;
+    }
+    return any ? ",\"stF\":[" + tenths + "]" : "";
+};
+
 // Live damage properties. The engine divides out the effects it tracks itself (`load_damage_properties`).
 F.damagePropertiesJson <- function( _actor, _cp )
 {
@@ -180,6 +197,7 @@ F.serializeActorCoreJson <- function( _ctx )
     local paleCombat = this.capturePaleCombatState(u);
     foreach (key, value in paleCombat)
         s += ",\"" + key + "\":" + value.tointeger();
+    s += this.talentsJson(u);
     try {
         local uFac = u.getFaction().tointeger();
         if (uFac != (isAlly ? 0 : 1)) s += ",\"fac\":" + uFac;
@@ -449,6 +467,8 @@ F.serializeActorCoreJson <- function( _ctx )
     try { if (cp.IsImmuneToHeadshots) s += ",\"immHead\":true"; } catch (eIHd) {}
     try { if (cp.IsImmuneToFire) s += ",\"immFire\":true"; } catch (eIFi) {}
     try { if (cp.IsImmuneToSurrounding) s += ",\"immSurr\":true"; } catch (eISr) {}
+    try { if (!cp.IsAffectedByReach) s += ",\"noRch\":1"; } catch (eNRc) {}
+    try { s += this.statTenthsJson(cp); } catch (eStF) {}
     try { if (!cp.IsAffectedByInjuries) s += ",\"immInj\":true"; } catch (eIIn) {}
     try { if (cp.IsResistantToPhysicalStatuses) s += ",\"physStRes\":true"; } catch (ePSR) {}
     if (uFlags.has("lindwurm") || u.ClassName.find("lindwurm") != null) s += ",\"isLind\":true";

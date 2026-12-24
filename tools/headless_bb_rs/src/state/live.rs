@@ -414,6 +414,9 @@ fn parse_live_public_value_inner(
             a.rdef = av.get("rdef").and_then(|x| x.as_i64()).unwrap_or(10) as i16;
             a.base_mdef = a.mdef;
             a.base_rdef = a.rdef;
+            for (i, part) in a.stat_frac.iter_mut().enumerate() {
+                *part = av["stF"][i].as_u64().unwrap_or(0).min(9) as f32 * 0.1;
+            }
             a.r1_msk_unbaked = a.msk as f32;
             a.r1_rsk_unbaked = a.rsk as f32;
             a.r1_mdef_unbaked = a.mdef as f32;
@@ -1035,6 +1038,7 @@ fn parse_live_public_value_inner(
             if av.get("isBBlade").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects2 |= EFF2_BEARDED_BLADE; }
             if av.get("isTA").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_TAKE_AIM; }
             // Gen 88 Round 5 (#65-#86, A5) live perks, immunities, and status state
+            if av["noRch"].as_u64() == Some(1) { a.aff_reach = 0; }
             if av.get("immSurr").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_SURROUND; }
             if av.get("immInj").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_IMM_INJURY; }
             if av.get("physStRes").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks2 |= PERK2_PHYS_STATUS_RES; }

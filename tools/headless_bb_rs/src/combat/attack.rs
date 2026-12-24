@@ -10,6 +10,7 @@ use super::damage::{
 use super::morale::{check_morale_dir, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
 use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
+use super::talents;
 use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
     clear_cover_ally_link, consume_offhand_training_if_active, on_actor_used_active_skill,
@@ -1359,6 +1360,7 @@ fn execute_attack_hit_expected(
         if !prof.is_ranged && is_devastating_blow { eff_hc += 35; }
         if prof.is_vampire_bite { eff_hc += 35; }
         if leverage_applies(b, atk_uid, actual_tgt, prof) { eff_hc += 20; }
+        eff_hc += talents::head_bonus(b, atk_uid, actual_tgt);
         if prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
             && ((b.actors[atk_uid].flags & FL_IS_XBOW) != 0 || (b.actors[atk_uid].flags2 & FL2_HAS_FIREARM) != 0)
@@ -1410,7 +1412,7 @@ fn execute_attack_hit_expected(
         }
     }
 
-    let mut raw_arm = base_roll * mult * prof.arm_mult;
+    let mut raw_arm = base_roll * mult * prof.arm_mult * talents::armor_mult(&b.actors[atk_uid], prof);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
@@ -2192,6 +2194,7 @@ fn execute_attack_hit(
         }
     }
     if !prof.no_hitchance && final_roll > hc {
+        talents::after_miss(b, atk_uid, actual_tgt, prof);
         // Gen 88 (#74): Miss immediately clears `perk.rf_double_strike`
         b.actors[atk_uid].double_strike_active = 0;
         // Gen 88 (#54): Offensive Bearded Blade disarm roll runs even on miss!
@@ -2802,6 +2805,7 @@ fn execute_attack_hit(
         if leverage_applies(b, atk_uid, actual_tgt, prof) {
             eff_hc += 20;
         }
+        eff_hc += talents::head_bonus(b, atk_uid, actual_tgt);
         if prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
             && ((b.actors[atk_uid].flags & FL_IS_XBOW) != 0 || (b.actors[atk_uid].flags2 & FL2_HAS_FIREARM) != 0)
@@ -2873,7 +2877,7 @@ fn execute_attack_hit(
         && b.rng.randint(1, 100) <= 33
         && b.actors[actual_tgt].bleed_stacks >= 3;
 
-    let mut raw_arm = base_roll * mult * prof.arm_mult;
+    let mut raw_arm = base_roll * mult * prof.arm_mult * talents::armor_mult(&b.actors[atk_uid], prof);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
     // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage

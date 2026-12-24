@@ -507,7 +507,7 @@ pub fn trigger_nine_lives_if_eligible(b: &mut FlatBattleState, uid: usize) -> bo
         b.actors[uid].nine_lives_buff_turns = 1;
         return true;
     }
-    false
+    super::talents::cheat_death(b, uid)
 }
 
 /// Gen 89 (#126): UC Skeleton `effects.uc_rise_from_bones` -> `EFF2_UC_BONE_PILE`.
@@ -741,7 +741,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if tgt.crus_zeal_turns > 0 {
         ob_tot *= 0.90;
     }
-    let mut recv_tot = tgt.recv_tot * ob_tot;
+    let mut recv_tot = tgt.recv_tot * ob_tot * super::talents::faith_mult(tgt);
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }

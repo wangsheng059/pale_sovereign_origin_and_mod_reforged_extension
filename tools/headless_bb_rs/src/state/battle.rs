@@ -3,6 +3,7 @@
 use super::mount::MountBreed;
 use super::flags::*;
 use super::soul::{SOUL_BANSHEE, SOUL_CLERIC};
+use super::talents::Talent;
 use super::skills::{SSID_HOLD_STEADY, SSID_RF_BLITZKRIEG, SSID_RF_ONSLAUGHT, SSLOT_FL_USABLE};
 use super::map::{FastRng, FlatMap};
 use super::actor::FlatActor;
@@ -414,6 +415,31 @@ impl FlatBattleState {
             }
         }
         self.refresh_received_auras();
+        self.refresh_dead_command();
+    }
+
+    /// `S.refreshDeadCommand`: undead within 4 tiles of an allied commander get +5 melee skill and +10% damage.
+    /// Without a commander on the field the status goes away.
+    fn refresh_dead_command(&mut self) {
+        let n = self.n_actors.min(MAX_ACTORS);
+        let commands = |a: &FlatActor| a.talents.has(Talent::DeadCommand);
+        if !self.actors[..n].iter().any(commands) {
+            return;
+        }
+        for uid in 0..n {
+            let a = self.actors[uid];
+            if !a.alive_on_map() {
+                continue;
+            }
+            let led = a.is_pale_undead_actor() && self.actors[..n].iter()
+                .any(|k| commands(k) && k.side == a.side && k.alive_on_map() && self.map.tile_dist(k.tile, a.tile) <= 4);
+            if led != (a.effects & EFF_PALE_DEAD_CMD != 0) {
+                let a = &mut self.actors[uid];
+                a.effects ^= EFF_PALE_DEAD_CMD;
+                a.r1_msk_unbaked += if led { 5.0 } else { -5.0 };
+                a.msk += if led { 5 } else { -5 };
+            }
+        }
     }
 
     /// Auras that act through a receiver effect: crusader T3/T4 and the soul traits #19 and #22.

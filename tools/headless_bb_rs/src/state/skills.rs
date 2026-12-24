@@ -488,7 +488,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.decapitate" => SSID_DECAPITATE,
         "actives.puncture" => SSID_PUNCTURE,
         "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep"
-        | "actives.rf_voulge_cleave" | "actives.censer_castigate" => SSID_AOE_SWEEP,
+        | "actives.censer_castigate" => SSID_AOE_SWEEP,
         "actives.reap" => SSID_AOE_REAP,
         "actives.thresh" | "actives.round_swing" => SSID_AOE_THRESH,
         "actives.pale_arrow_rain" => SSID_PALE_ARROW_RAIN,
@@ -616,7 +616,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.shoot_bolt" | "actives.quick_shot" | "actives.sling_stone"
         | "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls"
         | "actives.throw_spear" | "actives.shoot_stake" | "actives.corpse_hurl_skill" => SSID_PRIMARY_RANGED,
-        "actives.slash" | "actives.thrust" | "actives.chop" | "actives.cleave" | "actives.bash"
+        "actives.slash" | "actives.thrust" | "actives.chop" | "actives.rf_voulge_cleave" | "actives.cleave" | "actives.bash"
         | "actives.hammer" | "actives.flail" | "actives.stab"
         | "actives.strike" | "actives.impale" | "actives.prong" | "actives.overhead_strike"
         | "actives.smite" | "actives.cudgel" | "actives.batter"
