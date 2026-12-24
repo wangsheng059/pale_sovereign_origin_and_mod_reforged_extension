@@ -67,7 +67,7 @@
 
 	page.addBooleanSetting("UI_BBForgeHotkey", true,
 		"启用汉化修改器快捷键 (Shift+E)",
-		"开启时，可在大地图或战术战斗中按 Shift+E 呼出 BBForge v9.1 汉化修改器与战术调试页（及 Ctrl+G 内置开发控制台）；关闭后一并屏蔽呼出快捷键，防止误触。");
+		"开启时，可在大地图或战术战斗中按 Shift+E 呼出 BBForge v9.2 汉化修改器与战术调试页（及 Ctrl+G 内置开发控制台）；关闭后一并屏蔽呼出快捷键，防止误触。");
 
 	local seedToolSetting = page.addBooleanSetting("UI_SeedTool", true,
 		"启用种子筛选工具",

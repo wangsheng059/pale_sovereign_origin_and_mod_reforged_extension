@@ -1,8 +1,8 @@
 {
-  "source": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.1.zip",
+  "source": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.2.zip",
   "member": "scripts/!mods_preload/mod_bbforge.nut",
-  "before": "5bee1d6ccf8cd408bc339951c9799062345e3e1a50bc4f0aac2369197a716dce",
-  "after": "3922d7d44cb19151dd4a334b40200d46a2a9aacd19996a02512f83dc8b55cf13",
-  "old": "\t\tif (_state.m.MenuStack.hasBacksteps())\n\t\t{\n\t\t\tif (screen.isVisible()) return _state.m.MenuStack.pop();\n\t\t\treturn false;\n\t\t}\n\t\tlocal wasPaused = _state.m.IsGamePaused;",
-  "new": "\t\tif (_state.m.MenuStack.hasBacksteps())\n\t\t{\n\t\t\tif (screen.isVisible()) return _state.m.MenuStack.pop();\n\t\t\treturn false;\n\t\t}\n\t\tif ((\"LocalInterface\" in ::getroottable()) && !::LocalInterface.get(\"UI_BBForgeHotkey\", true))\n\t\t\treturn false;\n\t\tlocal wasPaused = _state.m.IsGamePaused;"
+  "before": "da778475d9627b41f44bd6ffb1ae488b82208de42ca6a85000392866c006c629",
+  "after": "ee74b99a74c8971a9ead832fed1dcc9772e87369cba499684bb5eaf1f6d00fd4",
+  "old": "\t\tif (_state.m.MenuStack.hasBacksteps())\r\n\t\t{\r\n\t\t\tif (screen.isVisible()) return _state.m.MenuStack.pop();\r\n\t\t\treturn false;\r\n\t\t}\r\n\t\tlocal wasPaused = _state.m.IsGamePaused;",
+  "new": "\t\tif (_state.m.MenuStack.hasBacksteps())\r\n\t\t{\r\n\t\t\tif (screen.isVisible()) return _state.m.MenuStack.pop();\r\n\t\t\treturn false;\r\n\t\t}\r\n\t\tif ((\"LocalInterface\" in ::getroottable()) && !::LocalInterface.get(\"UI_BBForgeHotkey\", true))\r\n\t\t\treturn false;\r\n\t\tlocal wasPaused = _state.m.IsGamePaused;"
 }

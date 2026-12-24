@@ -872,9 +872,28 @@ M.suspendGrabImmunity <- function( _tile )
     return properties;
 };
 
+// Check whether at least one live mounted rider is currently placed on the tactical map.
+M.hasMountedOnField <- function()
+{
+    if (!::Tactical.isActive() || !this.Battle.HasRiders)
+        return false;
+    foreach (rider in this.Battle.Riders)
+        if (!::MSU.isNull(rider) && rider.isAlive() && !rider.isDying() && rider.isPlacedOnMap() && this.isMounted(rider))
+            return true;
+    return false;
+};
+
 foreach (name in M.PullSkillScripts)
     mod.hook("scripts/skills/actives/" + name, function(q)
     {
+        q.getTooltip = @(__original) function()
+        {
+            local ret = __original();
+            if (M.hasMountedOnField())
+                ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：无视常规位移免疫，不推动位置；坐骑耐久 ≥ " + ::MSU.Text.colorPositive(M.PullThreshold + "%") + " 损 " + ::MSU.Text.colorPositive("" + M.PullLoss) + " 点耐久，否则直接拽落马下（防抓鞍甲 25% / 损 5 点）" });
+            return ret;
+        };
+
         q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
         {
             local suspended = M.suspendGrabImmunity(_targetTile);
@@ -905,6 +924,14 @@ M.getNetBlock <- function( _target )
 
 mod.hook("scripts/skills/actives/rf_net_pull_skill", function(q)
 {
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (M.hasMountedOnField())
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：无需后方空格且无视常规位移免疫，不拖动位置；破除防姿并触发钩拉判定（耐久 ≥ " + ::MSU.Text.colorPositive(M.PullThreshold + "%") + " 损 " + ::MSU.Text.colorPositive("" + M.PullLoss) + " 点，否则直接拽落马下；防抓鞍甲 25% / 损 5 点），同时套网定身并附加踉跄" });
+        return ret;
+    };
+
     q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
     {
         if (!_targetTile.IsOccupiedByActor || !M.hasPhysicalMount(_targetTile.getEntity()))
@@ -934,6 +961,21 @@ mod.hook("scripts/skills/actives/rf_net_pull_skill", function(q)
         if (target.isAlive() && !target.isDying())
             skills.add(::new("scripts/skills/effects/staggered_effect"));
         return true;
+    };
+});
+
+// 燃烧箭（火箭）：场上有骑兵时补充对易燃亡灵坐骑与蛛魔坐骑的火焰灼伤说明
+mod.hook("scripts/skills/actives/rf_flaming_arrows_skill", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (M.hasMountedOnField())
+        {
+            local firePct = ("UndeadFireMult" in M) ? ::Math.round(M.UndeadFireMult * 100).tointeger() : 150;
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：易燃亡灵坐骑承受 " + ::MSU.Text.colorPositive(firePct + "%") + " 火焰伤害（地火不替骑手分担，坐骑按承伤比例另吃一份，鞍甲先挡）；蛛魔每次有效火伤额外损失 " + ::MSU.Text.colorPositive("5") + " 点坐骑耐久" });
+        }
+        return ret;
     };
 });
 

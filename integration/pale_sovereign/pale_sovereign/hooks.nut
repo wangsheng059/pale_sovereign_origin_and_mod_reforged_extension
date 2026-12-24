@@ -1471,3 +1471,99 @@ S.installHeadlessRiderHooks <- function()
         };
     });
 };
+
+// ---------------------------------------------------------------------------
+// Davkul cultist conversion guard: permanent undead and soulbound cannot be proselytized.
+// ---------------------------------------------------------------------------
+S.isUndeadBrother <- function( _bro )
+{
+    if (_bro == null || ::MSU.isNull(_bro))
+        return false;
+    if (_bro instanceof ::WeakTableRef)
+        _bro = _bro.get();
+    if (_bro == null || typeof _bro != "table")
+        return false;
+    try
+    {
+        local flags = _bro.getFlags();
+        if (flags != null && (flags.has("PalePermanentUndead") || flags.has("PaleSoulbound") || flags.has("undead")))
+            return true;
+    }
+    catch (e) {}
+    try
+    {
+        local bg = _bro.getBackground();
+        if (bg != null && ::isKindOf(bg, "pale_undead_background"))
+            return true;
+    }
+    catch (e) {}
+    return false;
+};
+
+foreach (evPath in [
+    "scripts/events/events/cultist_vs_uneducated_event",
+    "scripts/events/events/cultist_vs_old_gods_event",
+    "scripts/events/events/dlc4/cultist_origin_vs_uneducated_event",
+    "scripts/events/events/dlc4/cultist_origin_vs_old_gods_event"
+])
+{
+    mod.hook(evPath, function(q)
+    {
+        q.onUpdateScore = @(__original) function()
+        {
+            local origGetRoster = ::World.getPlayerRoster;
+            local origGetAll = null;
+            local wrappedRoster = null;
+            local filteredGetAll = function()
+            {
+                local all = origGetAll.call(this);
+                return all.filter(@(_, bro) !S.isUndeadBrother(bro));
+            };
+            ::World.getPlayerRoster = function()
+            {
+                local r = origGetRoster.call(::World);
+                if (r != null && r.getAll != filteredGetAll)
+                {
+                    if (origGetAll == null)
+                        origGetAll = r.getAll;
+                    wrappedRoster = r;
+                    r.getAll = filteredGetAll;
+                }
+                return r;
+            };
+            local err = null;
+            try { __original(); }
+            catch (e) { err = e; }
+            ::World.getPlayerRoster = origGetRoster;
+            if (wrappedRoster != null && origGetAll != null)
+                wrappedRoster.getAll = origGetAll;
+            if (err != null)
+                throw err;
+            if (this.m.Score > 0)
+            {
+                foreach (k, v in this.m)
+                {
+                    if (v != null && (typeof v == "table" || v instanceof ::WeakTableRef) && S.isUndeadBrother(v))
+                    {
+                        this.m.Score = 0;
+                        try { this.onClear(); } catch (eClear) {}
+                        break;
+                    }
+                }
+            }
+        };
+    });
+}
+
+if ("PandorasHobby" in ::getroottable())
+{
+    mod.hook("scripts/items/special/ph_cultist_potion_item", function(q)
+    {
+        q.canBecomeCultist = @(__original) function( _actor )
+        {
+            if (S.isUndeadBrother(_actor))
+                return false;
+            return __original(_actor);
+        };
+    });
+}

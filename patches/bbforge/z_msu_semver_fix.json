@@ -1,8 +1,0 @@
-{
-  "source": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.1.zip",
-  "member": "scripts/!mods_preload/mod_bbforge.nut",
-  "before": "3922d7d44cb19151dd4a334b40200d46a2a9aacd19996a02512f83dc8b55cf13",
-  "after": "4764caa7f6c2d5104bca99cf62daeab6b8822e80cd5ee5461f7605961a25fd46",
-  "old": "local BBFORGE_VERSION = \"9.1\";\n::mods_registerMod(\"mod_bbforge\", BBFORGE_VERSION, \"BBForge - 汉化修改器 v\" + BBFORGE_VERSION);",
-  "new": "local BBFORGE_VERSION = \"9.1.0\";\n::mods_registerMod(\"mod_bbforge\", BBFORGE_VERSION, \"BBForge - 汉化修改器 v9.1\");"
-}

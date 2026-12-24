@@ -56,7 +56,7 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
     {
         try { return _skill.m.ApplyAxeMastery ? "IsSpecializedInAxes" : "IsSpecializedInPolearms"; } catch (e) {}
         local id = _skill.getID(), type = ::Const.Items.WeaponType;
-        if (id == "actives.rf_voulge_cleave" || id == "actives.rf_gouge")
+        if (id == "actives.rf_voulge_cleave" || id == "actives.rf_gouge" || id == "actives.cleave" || id == "actives.rf_great_cleave" || id == "actives.rf_heavy_cleave")
             return "IsSpecializedInCleavers";
         foreach (entry in [[type.Polearm, "IsSpecializedInPolearms"], [type.Axe, "IsSpecializedInAxes"], [type.Sword, "IsSpecializedInSwords"], [type.Cleaver, "IsSpecializedInCleavers"]])
             if (_weapon.isWeaponType(entry[0]))

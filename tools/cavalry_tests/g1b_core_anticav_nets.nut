@@ -752,6 +752,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 { Script = "scripts/items/weapons/longaxe", Slay = true, Mult = 1.25, Hit5 = false, Label = "longaxe_slay" },
                 { Script = "scripts/items/weapons/oriental/polemace", Slay = false, Mult = 1.25, Hit5 = false, Label = "polemace" },
                 { Script = "scripts/items/weapons/greataxe", Slay = true, Mult = 1.0, Hit5 = false, Label = "greataxe_slay" },
+                { Script = "scripts/items/weapons/two_handed_scimitar", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "two_handed_scimitar_slay" },
+                { Script = "scripts/items/weapons/ancient/crypt_cleaver", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "crypt_cleaver_slay" },
+                { Script = "scripts/items/weapons/rf_kriegsmesser", Slay = true, Mult = 1.0, Hit5 = false, Mastery = "IsSpecializedInCleavers", Label = "rf_kriegsmesser_slay" },
+                { Script = "scripts/items/weapons/military_cleaver", Slay = false, Mult = 1.0, Hit5 = false, Label = "military_cleaver_1h" },
                 { Script = "scripts/items/weapons/arming_sword", Slay = false, Mult = 1.0, Hit5 = false, Label = "arming_sword" }
             ];
             local bro = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
@@ -775,6 +779,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         local desc = M.describeAttack(slaySk, bro);
                         local mult = M.antiCavalryMult(desc.Spear || desc.Polearm, desc.Melee, desc.Piercing, desc.Long);
                         c.approx(mult, sp.Mult, 0.001, sp.Label + " slay antiCavalryMult == " + sp.Mult);
+                        if ("Mastery" in sp)
+                            c.eq(slaySk.m.Mastery, sp.Mastery, sp.Label + " slay mastery == " + sp.Mastery);
                     }
                 }
             }
@@ -975,12 +981,152 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #64: Anti-cavalry tooltip injection on pull/knockback, rf_net_pull & rf_flaming_arrows (only when a live rider is on field).
+    local function test_64_anticav_tooltips_and_bbforge( _arena, _next )
+    {
+        T.caseRun(64, "test_64_anticav_tooltips_and_bbforge", function(c)
+        {
+            local hasText = function( _tt, _needle )
+            {
+                foreach (entry in _tt)
+                    if (entry != null && ("text" in entry) && typeof entry.text == "string" && entry.text.find(_needle) != null)
+                        return true;
+                return false;
+            };
+
+            // Verify BBForge v9.2 loaded cleanly with semver 9.2.101.
+            local bfMod = ::Hooks.getMod("mod_bbforge");
+            c.ok(bfMod != null, "BBForge mod_bbforge is registered");
+            if (bfMod != null)
+                c.eq(bfMod.getVersionString(), "9.2.101", "BBForge version is 9.2.101");
+
+            local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            T.equipLoadout(u, "scripts/items/weapons/billhook", null, "scripts/items/armor/linen_tunic", null);
+            local hookSk = u.getSkills().getSkillByID("actives.hook");
+            local netPullSk = ::new("scripts/skills/actives/rf_net_pull_skill");
+            u.getSkills().add(netPullSk);
+            local flameSk = ::new("scripts/skills/actives/rf_flaming_arrows_skill");
+            u.getSkills().add(flameSk);
+            local kbSk = ::new("scripts/skills/actives/knock_back");
+            u.getSkills().add(kbSk);
+
+            // Ensure no live mounted rider on map right now.
+            c.eq(M.hasMountedOnField(), false, "no live mounted rider on field initially");
+            c.eq(hasText(hookSk.getTooltip(), "对骑兵："), false, "hook tooltip omits anti-cav note without riders");
+            c.eq(hasText(kbSk.getTooltip(), "对骑兵："), false, "knock_back tooltip omits anti-cav note without riders");
+            c.eq(hasText(netPullSk.getTooltip(), "对骑兵："), false, "rf_net_pull tooltip omits anti-cav note without riders");
+            c.eq(hasText(flameSk.getTooltip(), "对骑兵："), false, "rf_flaming_arrows tooltip omits anti-cav note without riders");
+
+            // Spawn a mounted rider -> tooltips now show anti-cavalry notes.
+            local cav = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            M.attach(cav, M.newRecord("warhorse"));
+            c.eq(M.hasMountedOnField(), true, "hasMountedOnField true when mounted rider is alive on map");
+            c.eq(hasText(hookSk.getTooltip(), "对骑兵："), true, "hook tooltip shows anti-cav note with rider on field");
+            c.eq(hasText(kbSk.getTooltip(), "对骑兵："), true, "knock_back tooltip shows anti-cav note with rider on field");
+            c.eq(hasText(netPullSk.getTooltip(), "无需后方空格"), true, "rf_net_pull tooltip shows anti-cav note with rider on field");
+            c.eq(hasText(flameSk.getTooltip(), "150%"), true, "rf_flaming_arrows tooltip shows 150% undead mount fire note");
+            c.eq(hasText(flameSk.getTooltip(), "蛛魔"), true, "rf_flaming_arrows tooltip shows spider +5 durability note");
+
+            // Dismount rider -> notes vanish immediately.
+            M.dismount(cav, "scripted");
+            c.eq(M.hasMountedOnField(), false, "hasMountedOnField false once rider dismounts");
+            c.eq(hasText(hookSk.getTooltip(), "对骑兵："), false, "hook tooltip hides anti-cav note after dismount");
+            c.eq(hasText(flameSk.getTooltip(), "对骑兵："), false, "rf_flaming_arrows tooltip hides anti-cav note after dismount");
+
+            T.despawnUnit(cav);
+            T.despawnUnit(u);
+        });
+        _next();
+    };
+
     T.installBootstrap(mod, {
         Scenario = "scenario.pale_sovereign",
         Seed = "CAVTESTG1B",
         OnWorldReady = function( _ws )
         {
             T.logGroupStart("g1b", "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets");
+
+            // #65 (World): Davkul cultist conversion guard on permanent undead & soulbound.
+            T.caseRun(65, "test_65_davkul_cultist_undead_guard", function(c)
+            {
+                local roster = ::World.getPlayerRoster();
+                local savedBros = [];
+                foreach (b in clone roster.getAll())
+                {
+                    if (!S.isChief(b))
+                    {
+                        savedBros.push(b);
+                        roster.remove(b);
+                    }
+                }
+
+                local cultist = roster.create("scripts/entity/tactical/player");
+                cultist.setStartValuesEx(["cultist_background"]);
+
+                local permUndead = roster.create("scripts/entity/tactical/player");
+                permUndead.setStartValuesEx(["pale_zombie_background"]);
+                permUndead.getFlags().set("PalePermanentUndead", true);
+                permUndead.getFlags().set("undead", true);
+                permUndead.getSkills().add(::new("scripts/skills/traits/dumb_trait"));
+                permUndead.getSkills().add(::new("scripts/skills/injury_permanent/brain_damage_injury"));
+
+                local sbUndead = roster.create("scripts/entity/tactical/player");
+                sbUndead.setStartValuesEx(["pale_sb_knight_background"]);
+                sbUndead.getFlags().set("PalePermanentUndead", true);
+                sbUndead.getFlags().set("PaleSoulbound", "knight");
+                sbUndead.getFlags().set("undead", true);
+                sbUndead.getSkills().add(::new("scripts/skills/traits/dumb_trait"));
+                sbUndead.getSkills().add(::new("scripts/skills/injury_permanent/brain_damage_injury"));
+
+                c.eq(S.isUndeadBrother(permUndead), true, "S.isUndeadBrother true for permanent undead");
+                c.eq(S.isUndeadBrother(sbUndead), true, "S.isUndeadBrother true for soulbound");
+                c.eq(S.isUndeadBrother(cultist), false, "S.isUndeadBrother false for living cultist");
+
+                // All 4 vanilla conversion events must score 0 when only undead/soulbound are non-cultists.
+                foreach (evPath in [
+                    "scripts/events/events/cultist_vs_uneducated_event",
+                    "scripts/events/events/cultist_vs_old_gods_event",
+                    "scripts/events/events/dlc4/cultist_origin_vs_uneducated_event",
+                    "scripts/events/events/dlc4/cultist_origin_vs_old_gods_event"
+                ])
+                {
+                    local ev = ::new(evPath);
+                    ev.m.Score = 0;
+                    ev.onUpdateScore();
+                    c.eq(ev.m.Score, 0, evPath + " scores 0 when only undead/soulbound present");
+                }
+
+                // Pandora's conversion potion must reject undead/soulbound and accept living farmhand.
+                local farmhand = roster.create("scripts/entity/tactical/player");
+                farmhand.setStartValuesEx(["farmhand_background"]);
+                if ("PandorasHobby" in ::getroottable())
+                {
+                    local pot = ::new("scripts/items/special/ph_cultist_potion_00_item");
+                    c.eq(pot.canBecomeCultist(permUndead), false, "ph_cultist_potion_00 rejects permanent undead");
+                    c.eq(pot.canBecomeCultist(sbUndead), false, "ph_cultist_potion_00 rejects soulbound");
+                    c.eq(pot.canBecomeCultist(farmhand), true, "ph_cultist_potion_00 still accepts living farmhand");
+                }
+
+                // With a living farmhand present alongside undead/soulbound, cultist_vs_uneducated_event still fires and picks ONLY the living farmhand.
+                local evLive = ::new("scripts/events/events/cultist_vs_uneducated_event");
+                evLive.m.Score = 0;
+                evLive.onUpdateScore();
+                c.ok(evLive.m.Score > 0, "cultist_vs_uneducated_event still scores > 0 for living farmhand");
+                local pickedUndead = false;
+                foreach (k, v in evLive.m)
+                    if (v != null && (typeof v == "table" || v instanceof ::WeakTableRef) && S.isUndeadBrother(v))
+                        pickedUndead = true;
+                c.eq(pickedUndead, false, "cultist_vs_uneducated_event never picks undead/soulbound");
+
+                // Restore starting roster cleanly.
+                roster.remove(farmhand);
+                roster.remove(sbUndead);
+                roster.remove(permUndead);
+                roster.remove(cultist);
+                foreach (b in savedBros)
+                    roster.add(b);
+            });
+
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
             dummySpec.Faction <- ::Const.Faction.Enemy;
             dummySpec.Variant <- 0;
@@ -1001,7 +1147,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_60_weapon_anti_cavalry_catalog(arena, next); },
                     function(next) { test_61_brace_adjacency_and_zero_cost(arena, next); },
                     function(next) { test_62_spetum_three_strike_sequence(arena, next); },
-                    function(next) { test_63_nets_and_spectral_immunity(arena, next); }
+                    function(next) { test_63_nets_and_spectral_immunity(arena, next); },
+                    function(next) { test_64_anticav_tooltips_and_bbforge(arena, next); }
                 ], function()
                 {
                     T.logGroupDone("g1b");

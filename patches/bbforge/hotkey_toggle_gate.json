@@ -1,8 +1,8 @@
 {
-  "source": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.1.zip",
+  "source": "mod_汉化修改器_shift+e呼出_传奇_重铸_原版兼容_v9.2.zip",
   "member": "scripts/!mods_preload/mod_bbforge.nut",
-  "before": "739b2b3429a29396a69bbd9a885418f4dec994c1a0040afe471557f5f33c8f7f",
-  "after": "5bee1d6ccf8cd408bc339951c9799062345e3e1a50bc4f0aac2369197a716dce",
-  "old": "\t\t\treturn true;\n\t\t}\n\n\t\tif (_state.m.CharacterScreen.isVisible())",
-  "new": "\t\t\treturn true;\n\t\t}\n\n\t\tif ((\"LocalInterface\" in ::getroottable()) && !::LocalInterface.get(\"UI_BBForgeHotkey\", true))\n\t\t\treturn false;\n\n\t\tif (_state.m.CharacterScreen.isVisible())"
+  "before": "eb6a0ef4c306dba9dfbc009c3643b24a0cf72eb4cc6cddd1f4ac59be6eb9adb5",
+  "after": "da778475d9627b41f44bd6ffb1ae488b82208de42ca6a85000392866c006c629",
+  "old": "\t\t\treturn true;\r\n\t\t}\r\n\r\n\t\tif (_state.m.CharacterScreen.isVisible())",
+  "new": "\t\t\treturn true;\r\n\t\t}\r\n\r\n\t\tif ((\"LocalInterface\" in ::getroottable()) && !::LocalInterface.get(\"UI_BBForgeHotkey\", true))\r\n\t\t\treturn false;\r\n\r\n\t\tif (_state.m.CharacterScreen.isVisible())"
 }

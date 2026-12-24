@@ -1203,6 +1203,8 @@ M.isSpear <- @(_weapon) _weapon != null && _weapon.isWeaponType(::Const.Items.We
 M.isPolearm <- @(_weapon) _weapon != null && _weapon.isWeaponType(::Const.Items.WeaponType.Polearm);
 // 射程 2 的双手近战武器：长斧、长棒、长链枷等，不看武器类别标签
 M.isLong <- @(_weapon) _weapon != null && _weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) && _weapon.isItemType(::Const.Items.ItemType.TwoHanded) && _weapon.getRangeMax() == 2;
+// 双手砍刀（含射程 1 双手弯刀、地穴砍刀、锈蚀战刀、重铸巨型镰弯刀/战刀/双手弯刃剑等）
+M.isTwoHandedCleaver <- @(_weapon) _weapon != null && _weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) && _weapon.isItemType(::Const.Items.ItemType.TwoHanded) && _weapon.isWeaponType(::Const.Items.WeaponType.Cleaver);
 
 // 拒马：步行且主手持矛或长柄
 M.isBracing <- function( _actor )
@@ -1799,7 +1801,7 @@ M.getPerkChance <- function( _actor )
 };
 
 // ───────────────────────── 斩马资格（§3.7）─────────────────────────
-// 范围：长柄、带矛标签的武器、射程 2 的双手武器，以及下面这张射程 1 的双手斧清单。新武器往表里加 ID 即可。
+// 范围：长柄、带矛标签的武器、射程 2 的双手武器、双手砍刀，以及下面这张射程 1 的双手斧清单。新武器往表里加 ID 即可。
 // 在范围之内，武器自身还必须带有近战挥砍（Cutting）招式：长棒、长枪没有，所以不能斩马
 M.SlayAxes <- {};
 foreach (id in ["weapon.greataxe", "weapon.named_greataxe", "weapon.bardiche", "weapon.named_bardiche", "weapon.rf_battle_axe", "weapon.rf_poleaxe",
@@ -1813,7 +1815,7 @@ M.getSlayTemplate <- function( _weapon )
 {
     if (_weapon == null || !_weapon.isItemType(::Const.Items.ItemType.MeleeWeapon) || _weapon.getID().find("weapon.pale_staff") == 0)
         return null;
-    if (!this.isSpear(_weapon) && !this.isPolearm(_weapon) && !this.isLong(_weapon) && !(_weapon.getID() in this.SlayAxes))
+    if (!this.isSpear(_weapon) && !this.isPolearm(_weapon) && !this.isLong(_weapon) && !this.isTwoHandedCleaver(_weapon) && !(_weapon.getID() in this.SlayAxes))
         return null;
     local cutting = null;
     foreach (skill in _weapon.getSkills())
