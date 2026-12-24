@@ -1384,6 +1384,20 @@ AI.scoreChargePlan <- function( _behavior, _actor, _plan, _stepAP, _stepFat, _ro
 };
 
 // Search both direct in-place charges and step-then-charge plans using P1 M.getChargeBlock & M.planCharge.
+// 不够划算、但也不算冒险的冲锋先记着：要是这一回合反正要走过去贴身，就用它贴上去，别白丢了撞击。
+// 一旦贴住人就不能再冲，留着冷却没有意义
+AI.keepSpareCharge <- function( _actor, _diag, _eval, _plan, _option )
+{
+    if (!("Spare" in _diag) || _eval.RejectReason != "low_net_value" || _plan.Hazard > 0 || _plan.Zones > 0 || _eval.Outcome.BraceInfo.CanBrace)
+        return;
+    local net = _eval.Value + _eval.FamilyBonus + _eval.EscortBonus - _eval.Risk;
+    if (net < -0.60 || _diag.Spare != null && net <= _diag.Spare.Net || M.countHostilesAround(_actor, _plan.Landing) > 2)
+        return;
+    _option.Net <- net;
+    _option.Score = ::Const.AI.Behavior.Score.Attack * 0.35;
+    _diag.Spare = _option;
+};
+
 AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _baseline, _enemies, _failedKeys, _diag )
 {
     if (!_role.IsMounted || _role.State.Family.Charge == null)
@@ -1456,6 +1470,10 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
                 {
                     if (ev.RejectReason != "" && _diag.RejectedReasons.len() < 8)
                         _diag.RejectedReasons.push(ev.RejectReason);
+                    this.keepSpareCharge(_actor, _diag, ev, plan, {
+                        Mode = "charge", Key = key, Skill = skill, SkillID = M.ChargeID, Target = foe, TargetID = foe.getID(), TargetTile = ft,
+                        StepTile = null, LandingTile = plan.Landing, Plan = plan, Score = 0.0, Priority = ev.Priority, PaidAP = cost.AP
+                    });
                     continue;
                 }
                 if (best == null || ev.Score > best.Score)
@@ -1642,6 +1660,10 @@ AI.findBestChargeOption <- function( _behavior, _actor, _role, _masterCtx, _base
                         {
                             if (ev.RejectReason != "" && _diag.RejectedReasons.len() < 8)
                                 _diag.RejectedReasons.push("step_" + ev.RejectReason);
+                            this.keepSpareCharge(_actor, _diag, ev, plan, {
+                                Mode = "move_charge", Key = key, Skill = skill, SkillID = M.ChargeID, Target = foe, TargetID = foe.getID(), TargetTile = ft,
+                                StepTile = stTile, LandingTile = plan.Landing, Plan = plan, Score = 0.0, Priority = ev.Priority, PaidAP = reqAP - refund + cost.AP
+                            });
                             continue;
                         }
                         if (best == null || ev.Score > best.Score)
@@ -3070,7 +3092,8 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         RejectedReasons = [],
         PaidAP = 0,
         Hold = false,
-        StandShot = false
+        StandShot = false,
+        Spare = null
     };
 
     local masterCtx = this.getMasterContext(actor, role, enemies);
@@ -3135,6 +3158,9 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
             rite.Score = ::Math.maxf(best.Score, baseline.Score) + 1.0;
             best = rite;
         }
+        // 没有别的打算、又不原地等：接下来就是原版接敌走过去贴身，那不如冲过去
+        if (best == null && !diag.Hold && !role.IsRanged && diag.Spare != null)
+            consider(diag.Spare);
         // 射手站着就有靶子可射：先射，不为了换位白扣命中
         diag.StandShot = role.IsRanged && !role.State.Turn.Moved && baseline.BestSkill != null && baseline.BestSkill.isRanged() && baseline.HitChance >= 25;
     }
@@ -3160,6 +3186,7 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         diag.PaidAP = best.PaidAP;
     }
 
+    diag.Spare = null;   // 决定留着给别处查，不带着单位和格子的引用
     this.LastDecisions[actor.getID()] <- diag;
     if (this.DebugLog && best != null)
     {
