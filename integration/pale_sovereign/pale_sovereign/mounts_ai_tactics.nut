@@ -802,6 +802,17 @@ AI.getExpectedHurt <- function( _foe, _actor )
 
 // ───────────────────────── 回马 ─────────────────────────
 // 近战骑手什么时候值得抽身：下回合能再冲、陷在人堆里、坐骑快撑不住。能先砍一刀的一律先砍
+// 只管自动战斗（Plan A）的骑手，敌人不受影响：回马以后下回合坐骑体力或冷却仍不够冲锋，处境又不危险，就别白花体力。
+// 残血、坐骑快到能被拽下来的线、被三人以上围住时，照样可以抽身保命
+AI.isWheelWasted <- function( _actor, _state, _outlook )
+{
+    if (_outlook.Ready || !this.isUnderAutopilot(_actor) || _actor.getHitpointsPct() < 0.4)
+        return false;
+    if (_state.Record.Dur * 100 < (M.pullRule(_state).Threshold + 10) * _state.Record.DurMax)
+        return false;
+    return M.bog(_state.Family.Reach, M.countAdjacentEnemies(_actor), _state.Mount.BogTolerance, M.hasPerk(_actor, "Combat")).Level < 2;
+};
+
 AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _destinations )
 {
     local state = _role.State, ap = _actor.getActionPoints(), wheelAP = _skill.getActionPointCost();
@@ -815,6 +826,8 @@ AI.scoreMeleeWheel <- function( _behavior, _actor, _role, _baseline, _skill, _de
         return null;
     local recovery = this.getRecovery(_actor), after = ::Math.max(0, _actor.getFatigue() - recovery);
     local outlook = this.getChargeOutlook(_actor, _role, 0, wheelMountFat);
+    if (this.isWheelWasted(_actor, state, outlook))
+        return null;
     // 抽身后连下回合的普通攻击都挥不动，就别抽
     if (!outlook.Ready && swing != null && after + swing.getFatigueCost() > _actor.getFatigueMax())
         return null;

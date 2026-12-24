@@ -194,6 +194,35 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         AI.closeCache();
         state.WheelUntil = null;
 
+        // Plan A riders only: no Wheel About without a charge next turn, and an earlier swap from the Lance to the sword. Enemies keep the old rules.
+        local isAuto = AI.isUnderAutopilot, fatigue = state.MountFat, dur = state.Record.Dur, idle = { Ready = false }, ready = { Ready = true };
+        state.Record.Dur = state.Record.DurMax;
+        rider.setHitpoints(rider.getHitpointsMax());
+        rider.getItems().unequip(rider.getMainhandItem());
+        rider.getItems().equip(::new("scripts/items/weapons/pale_heavy_lance"));
+        rider.getMainhandItem().setCondition(rider.getMainhandItem().getConditionMax());
+        rider.getItems().addToBag(::new("scripts/items/weapons/arming_sword"));
+        rider.getSkills().update();
+        rider.setActionPoints(4);
+        state.MountFat = state.MountFatMax;
+        role = AI.getRoleProfile(rider);
+        foreach (auto in [false, true])
+        {
+            AI.isUnderAutopilot = auto ? function( _actor ) { return true; } : function( _actor ) { return false; };
+            local who = auto ? "Plan A rider" : "enemy rider";
+            c.eq(AI.isWheelWasted(rider, state, idle), auto, who + ", no charge next turn, not in danger");
+            c.eq(AI.isWheelWasted(rider, state, ready), false, who + ", charge ready next turn");
+            AI.LanceSwitchRound = {};
+            c.eq(AI.evaluateLanceSwitch(beh, rider, role, [foe], {}) != null, auto, who + " stuck in melee with 4 AP swaps the Lance for the sword");
+            rider.setHitpoints(::Math.max(1, (rider.getHitpointsMax() * 0.3).tointeger()));
+            c.eq(AI.isWheelWasted(rider, state, idle), false, who + ", badly hurt -> may still get out");
+            rider.setHitpoints(rider.getHitpointsMax());
+        }
+        AI.isUnderAutopilot = isAuto;
+        AI.LanceSwitchRound = {};
+        state.MountFat = fatigue;
+        state.Record.Dur = dur;
+
         // Rider pets that march with the formation may wait and stage beside it, never far from it.
         local pet = spawn(::Const.Faction.PlayerAnimals, 1, 2, "arming_sword");
         spawn(::Const.Faction.Player, 0, 3, "arming_sword");

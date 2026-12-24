@@ -134,6 +134,8 @@ AI.findWheel <- function( _behavior, _actor, _role, _strike, _bite )
     local T = this.Turn, foes = this.profileFoes(_behavior, _actor, _role), origin = _actor.getTile(), swing = M.getChargeAttack(_actor);
     local mountFatigue = skill.getMountFatigueCost(), most = _actor.getActionPointsMax(), swingAP = swing != null ? ::Math.max(1, swing.getActionPointCost()) : 99;
     local outlook = this.getChargeOutlook(_actor, _role, _strike != null ? _strike.Fatigue : 0, mountFatigue);
+    if (this.isWheelWasted(_actor, state, outlook))
+        return null;
     local fresh = _actor.getFatigueMax() - ::Math.max(0, _actor.getFatigue() - this.getRecovery(_actor));
     // 抽身后连下回合的普通攻击都挥不动，就别抽
     if (!outlook.Ready && swing != null && fresh < swing.getFatigueCost())

@@ -2968,14 +2968,18 @@ AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedK
         }
 
         // Mounted, intact lance, bogged in ZOC, cannot charge now, and backup hits noticeably harder in close quarters.
-        if (engaged && M.getChargeBlock(_actor) != null && this.weaponAvgDamage(backup) > this.weaponAvgDamage(main) + 4.0)
+        // 自动战斗（Plan A）的骑手按贴身平刺的实际伤害比；敌人仍按武器面板比
+        local auto = this.isUnderAutopilot(_actor);
+        if (engaged && M.getChargeBlock(_actor) != null && this.weaponAvgDamage(backup) > this.weaponAvgDamage(main) * (auto ? M.LanceCloseDmgMult : 1.0) + 4.0)
         {
             // Do not waste AP switching if we can still Wheel About to re-charge next turn, unless we have Quick Hands or enough AP to swing.
             local canWheel = false;
             local wSk = _actor.getSkills().getSkillByID(M.WheelID);
             if (wSk != null && !wSk.isHidden() && wSk.isUsable() && wSk.isAffordable())
                 canWheel = true;
-            if (!canWheel && (switchAP == 0 || ap - switchAP >= 4))
+            // 自动战斗：回马也换不来下回合的冲锋，就别为它留着骑枪；这时哪怕换完没行动点出手，也先换好
+            local stuck = auto && !this.getChargeOutlook(_actor, _role, 0, wSk != null && !wSk.isHidden() ? wSk.getMountFatigueCost() : 0).Ready;
+            if (stuck || !canWheel && (switchAP == 0 || ap - switchAP >= 4))
             {
                 return {
                     Mode = "switch_lance", Key = key, Skill = null, SkillID = "switch_lance",
