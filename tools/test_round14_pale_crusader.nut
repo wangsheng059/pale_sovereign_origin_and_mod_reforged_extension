@@ -138,6 +138,18 @@ class MockProps {
     DamageDirectMult = 0.3;
     DamageReceivedTotalMult = 1.0;
     DamageReceivedRangedMult = 1.0;
+    DamageReceivedMeleeMult = 1.0;
+    DamageReceivedRegularMult = 1.0;
+    DamageReceivedArmorMult = 1.0;
+    DamageReceivedDirectMult = 1.0;
+    DamageReceivedFireMult = 1.0;
+    MeleeDamageMult = 1.0;
+    RangedDamageMult = 1.0;
+    DamageDirectMeleeAdd = 0.0;
+    DamageDirectRangedAdd = 0.0;
+    DamageAgainstMult = [1.0, 1.5];
+    OffensiveReachIgnore = 0;
+    DefensiveReachIgnore = 0;
     SurroundedBonus = 5.0;
     SurroundedBonusMult = 1.0;
     SurroundedDefense = 0.0;
@@ -151,6 +163,7 @@ class MockProps {
     IsImmuneToPoison = false;
     IsImmuneToHeadshots = false;
     IsImmuneToFire = false;
+    IsImmuneToZoneOfControl = false;
     IsImmuneToSurrounding = false;
     IsAffectedByInjuries = true;
     IsAffectedByNight = false;
@@ -249,6 +262,7 @@ class MockItem {
     function getRangeMax() { return this.m.RangeMax; }
     function getReach() { return this.m.Reach; }
     function getAmmoMax() { return 0; }
+    function getUpgrade() { return null; }
     function getShieldDamage() { return 0; }
     function getStaminaModifier() { return 0; }
     function isLoaded() { return true; }
@@ -537,6 +551,7 @@ local scriptRegistry = {};
 
 // Mock PaleSovereign ground-truth predicates.
 ::PaleSovereign <- {
+    isHeadlessRider = @(a) false,
     Oath = { None = 0, Champion = 1, Scourge = 2 },
     Battle = {},
     isActive = @() true,
@@ -938,7 +953,7 @@ local boardJson = F.serializeBoardMapAndTailJson({
     actor = crus, modeMacro = false, reqID = 1, actorParts = ["{}"], visIds = { [20] = true },
     mapW = 10, mapH = 10, minX = 5, maxX = 7, minY = 4, maxY = 6,
     curRound = mockRound, isNight = false, oathVal = 2, freeSkel = 0, freeZomb = 0,
-    cPool = 0, csRem = 3, canSChainB = false, sChainThrB = 30, canSBindB = false,
+    cPool = 0, csRem = 3, csFree = false, canSChainB = false, sChainThrB = 30, canSBindB = false,
     sbUsedB = false, soulMarkIdB = -1, lichDep = false, rootID = 20, rootUid = 0
 });
 assertHas(boardJson, "[7,5,95,0,0,0,0,-1,-1,-1,-1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,4,1,0,0,0,0,1]", "#153 non-raisable corpse still emitted with isPaleSoul=0,isSanctifiable=1");

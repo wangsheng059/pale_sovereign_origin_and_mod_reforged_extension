@@ -10,6 +10,7 @@ if (!("include" in ::getroottable()) && !("shouldQueryPlanB" in F))
         "planb_templates_and_probe.nut",
         "planb_actor_serializer.nut",
         "planb_perks_serializer.nut",
+        "planb_mount_serializer.nut",
         "planb_board_serializer.nut",
         "planb_gate_and_legal.nut",
         "planb_client_and_hud.nut"

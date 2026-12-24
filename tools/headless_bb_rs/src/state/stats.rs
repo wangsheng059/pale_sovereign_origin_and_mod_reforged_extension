@@ -1336,30 +1336,35 @@ impl FlatActor {
             let has_knee = self.knee_arrow_turns > 0 || (self.effects & EFF_KNEE_ARROW) != 0;
             let has_spr = (self.effects & EFF_SPRINT) != 0;
             let gc_add = self.grave_chill_turns.max(0) as i16;
-            for k in 0..(3 + self.mv_by_type.len()) {
-                let [ap, fat] = if k < 3 { [self.mv_ap[k], self.mv_fat[k]] } else { self.mv_by_type[k - 3] };
-                if ap == 0 { continue; }
+            let me = *self;
+            let unbaked = |[ap, fat]: [u8; 2]| {
+                if ap == 0 {
+                    return [ap, fat];
+                }
                 let mut base_fat = fat;
                 let mut ap_k = ap as i16;
                 if has_spr { ap_k += 1; }
-                if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 { ap_k -= 2; }
+                if (me.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 { ap_k -= 2; }
                 if has_knee { ap_k -= 2; }
                 if gc_add > 0 { ap_k -= gc_add; }
                 if has_tend { ap_k += 1; }
                 if has_inf { ap_k += 1; }
                 let base_ap = ap_k.clamp(1, 8) as u8;
-                if has_spr && self.uses_fatigue() {
+                if has_spr && me.uses_fatigue() {
                     base_fat = (((base_fat as f32) / 1.5).round() as i32).clamp(0, 40) as u8;
                 }
-                if (self.effects2 & EFF2_WORN_DOWN) != 0 && self.uses_fatigue() {
+                if (me.effects2 & EFF2_WORN_DOWN) != 0 && me.uses_fatigue() {
                     base_fat = (((base_fat as f32) / 1.1).floor() as i32).clamp(0, 40) as u8;
                 }
-                if k < 3 {
-                    self.mv_ap[k] = base_ap;
-                    self.mv_fat[k] = base_fat;
-                } else {
-                    self.mv_by_type[k - 3] = [base_ap, base_fat];
-                }
+                [base_ap, base_fat]
+            };
+            for k in 0..3 {
+                [self.mv_ap[k], self.mv_fat[k]] = unbaked([self.mv_ap[k], self.mv_fat[k]]);
+                let foot = &mut self.mount.foot;
+                [foot.mv_ap[k], foot.mv_fat[k]] = unbaked([foot.mv_ap[k], foot.mv_fat[k]]);
+            }
+            for pair in self.mv_by_type.iter_mut().chain(&mut self.mount.foot.mv_by_type) {
+                *pair = unbaked(*pair);
             }
         }
 

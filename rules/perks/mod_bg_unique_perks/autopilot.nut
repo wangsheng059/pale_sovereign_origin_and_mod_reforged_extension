@@ -347,6 +347,7 @@ local F = A.Frontline <- {
 ::include("mod_bg_unique_perks/autopilot/planb_templates_and_probe");
 ::include("mod_bg_unique_perks/autopilot/planb_actor_serializer");
 ::include("mod_bg_unique_perks/autopilot/planb_perks_serializer");
+::include("mod_bg_unique_perks/autopilot/planb_mount_serializer");
 ::include("mod_bg_unique_perks/autopilot/planb_board_serializer");
 ::include("mod_bg_unique_perks/autopilot/planb_gate_and_legal");
 ::include("mod_bg_unique_perks/autopilot/micro_rollout");

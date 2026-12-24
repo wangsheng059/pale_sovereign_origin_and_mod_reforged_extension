@@ -435,6 +435,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + (defBad != 0 ? (",\"defBad\":" + defBad) : "")
         + ",\"tiles\":[" + tilesJson + "]"
         + ",\"fireTiles\":[" + fireJson + "]"
+        + this.serializeCavalryRoundJson()
         + (mistParts.len() ? ",\"miasmaTiles\":[" + mistJson + "]" : "")
         + (infectedParts.len() ? ",\"infectedTiles\":[" + infectedJson + "]" : "")
         + ",\"corpses\":[" + corpsesJson + "]"
@@ -526,6 +527,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
 
     local visIds = {};
     local visActors = [];
+    local graveKnight = null;
     foreach (fi0, fList0 in ::Tactical.Entities.getAllInstances())
     {
         foreach (u0 in fList0)
@@ -536,6 +538,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             if (!u0.isAlliedWith(_actor) && (u0.isHiddenToPlayer() || !ut0.IsVisibleForPlayer)) continue;
             visIds[u0.getID()] <- true;
             visActors.push(u0);
+            if (graveKnight == null)
+                graveKnight = u0.getSkills().getSkillByID("effects.pale_necropolis_ride");
         }
     }
 
@@ -622,6 +626,8 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + this.serializeActorPerksR5Json(actorCtx)
                 + this.serializeActorPerksR6Json(actorCtx)
                 + this.serializeActorSkillsJson(actorCtx)
+                + this.serializeResistancesJson(uSk, actorCtx.cp)
+                + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
                 + "}";
             actorParts.push(s);
         }
