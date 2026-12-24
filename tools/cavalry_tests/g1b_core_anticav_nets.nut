@@ -1061,14 +1061,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local S = ::PaleSovereign;
                 local roster = ::World.getPlayerRoster();
-                local savedBros = [];
                 foreach (b in clone roster.getAll())
                 {
                     if (!S.isChief(b))
-                    {
-                        savedBros.push(b);
                         roster.remove(b);
-                    }
                 }
 
                 local cultist = roster.create("scripts/entity/tactical/player");
@@ -1129,13 +1125,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         pickedUndead = true;
                 c.eq(pickedUndead, false, "cultist_vs_uneducated_event never picks undead/soulbound");
 
-                // Restore starting roster cleanly.
+                // Clean up temporary test brothers (Chief remains in roster for flat combat).
                 roster.remove(farmhand);
                 roster.remove(sbUndead);
                 roster.remove(permUndead);
                 roster.remove(cultist);
-                foreach (b in savedBros)
-                    roster.add(b);
             });
 
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
