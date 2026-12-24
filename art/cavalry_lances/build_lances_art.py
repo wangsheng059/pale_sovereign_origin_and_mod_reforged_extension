@@ -8,12 +8,14 @@ Build all Pale Sovereign Cavalry Lance artwork:
   - 2 active skill icons (56x56 vanilla square steel frame + exact Rec.601 _sw.png):
       * gfx/skills/pale_lance_thrust.png (+ _sw.png)
       * gfx/skills/pale_lance_poke.png   (+ _sw.png)
-  - Visual dual-BG review sheet in scratch/lance_art_review.png
+  - Visual dual-BG review sheet, only with --preview <png>
+
+2026-12-24: the lances are rebuilt part by part from the masters (`reshape_lance`). A plain resize left them as long as a
+fighting spear (100 px) with half its shaft (2.4-3.6 px against 5.2-5.9 px).
 """
 
 import math
 import os
-import shutil
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
@@ -26,8 +28,6 @@ GFX_DIR = os.path.join(MOD_ROOT, "gfx")
 ITEMS_DIR = os.path.join(GFX_DIR, "ui", "items", "pale")
 SKILLS_DIR = os.path.join(GFX_DIR, "skills")
 BRUSH_DIR = os.path.join(MOD_ROOT, "brushes")
-BRAIN_DIR = r"C:\Users\61014\.gemini\antigravity\brain\311dc96f-705e-4e7e-a5a1-75013ceb4cbc"
-REVIEW_PATH = os.path.join(BRAIN_DIR, "scratch", "lance_art_review.png")
 
 sys.path.insert(0, os.path.join(ROOT, r"mod_src\art\cavalry_p3"))
 sys.path.insert(0, os.path.join(ROOT, r"mod_src\art\cavalry_p3_icons"))
@@ -40,19 +40,9 @@ def archive_masters():
     os.makedirs(MASTER_DIR, exist_ok=True)
     os.makedirs(ITEMS_DIR, exist_ok=True)
     os.makedirs(SKILLS_DIR, exist_ok=True)
-    os.makedirs(os.path.dirname(REVIEW_PATH), exist_ok=True)
 
-    mapping = {
-        "lances_noble_t2_t3.jpg": os.path.join(BRAIN_DIR, "battle_brothers_lances_sheet_v2_1798092602694.jpg"),
-        "lances_crusader_and_named.jpg": os.path.join(BRAIN_DIR, "lances_crusader_and_named_1798092536407.jpg"),
-        "lance_nether_t3.jpg": os.path.join(BRAIN_DIR, "lance_nether_t3_v2_1798092549572.jpg"),
-        "lance_skill_icons.jpg": os.path.join(BRAIN_DIR, "lance_ability_icons_pair_1798092575014.jpg"),
-    }
-    for dst_name, src in mapping.items():
-        dst = os.path.join(MASTER_DIR, dst_name)
-        if os.path.exists(src):
-            shutil.copy2(src, dst)
-        assert os.path.exists(dst), f"Missing master image: {dst}"
+    for name in ("lances_noble_t2_t3.jpg", "lances_crusader_and_named.jpg", "lance_nether_t3.jpg", "lance_skill_icons.jpg"):
+        assert os.path.exists(os.path.join(MASTER_DIR, name)), f"Missing master image: {name}"
 
 
 def key_green(img: Image.Image) -> np.ndarray:
@@ -164,14 +154,6 @@ def measure_angle_deg(rgba: np.ndarray) -> float:
     return math.degrees(math.atan2(vy, vx))
 
 
-def normalize_lance_angle(rgba: np.ndarray, target_deg: float = 59.0) -> np.ndarray:
-    cur = measure_angle_deg(rgba)
-    delta = target_deg - cur
-    if abs(delta) > 1.0:
-        rgba = rotate_rgba_clean(rgba, delta)
-    return tight_crop(rgba, pad=6)
-
-
 def add_inventory_shadow(rgba: np.ndarray, radius: float = 1.6, alpha_mult: float = 0.48, offset=(1, 1)) -> np.ndarray:
     """Subtle Battle Brothers inventory icon drop shadow (matches fighting_spear & pc_sword)."""
     h, w = rgba.shape[:2]
@@ -215,25 +197,168 @@ def fit_centered(rgba: np.ndarray, out_wh: tuple[int, int], max_wh: tuple[int, i
     return canvas
 
 
-def make_inv_70(rgba: np.ndarray) -> np.ndarray:
-    """Create zoomed 70x70 upper spearhead + pennant icon matching vanilla spear_03_70x70.png."""
-    h, w = rgba.shape[:2]
-    # Take the upper-right 56% region containing the spearhead, socket, and pennant
-    sub = rgba[: int(h * 0.60), int(w * 0.28):].copy()
-    sub = tight_crop(sub, pad=3)
-    return fit_centered(sub, (70, 70), (64, 64), shift_xy=(0, 0), shadow=True)
+# ------------------------------------------------------------------ part-by-part reshaping
+SS = 4  # working scale: the upright lance is kept at 4x the battle size
+# Along the lance, 0 = tip, 1 = butt: end of the head, flag ties (upper, lower), vamplate (upper, lower), butt cap;
+# side of the flag (1 right, -1 left) and its lowest point.
+PARTS = {
+    "pale_war_lance":            (.215, .215, .300, .688, .770, .945, 1, .385),
+    "pale_heavy_lance":          (.258, .258, .342, .688, .785, .928, 1, .480),
+    "pale_crusader_lance":       (.262, .262, .362, .480, .650, .890, -1, .530),
+    "pale_nether_lance":         (.325, .325, .428, .532, .703, .915, 1, .530),
+    "named_pale_heavy_lance":    (.268, .268, .368, .508, .662, .905, -1, .540),
+    "named_pale_crusader_lance": (.270, .270, .374, .520, .662, .910, -1, .560),
+}
+INK = (30, 22, 17)
+TAIL = 21.0  # from the vamplate to the butt, in battle pixels
+SADDLE_SHIFT = 17.0  # riders hold the lance this much further forward (V.LanceSaddleShift in mounts_visuals.nut)
+
+
+def stand_upright(rgba: np.ndarray) -> np.ndarray:
+    """Turn the lance until tip and butt are exactly above each other (the flag would skew a plain axis fit)."""
+    def lean(al):
+        ys = np.where((al > 128).any(1))[0]
+        top, h = ys[0], ys[-1] - ys[0]
+        def mid(a, b):
+            return np.mean([np.average(np.arange(al.shape[1]), weights=al[y] > 128) for y in range(int(top + h * a), int(top + h * b)) if (al[y] > 128).any()])
+        return (mid(.88, .96) - mid(.01, .05)) / (h * .89)
+
+    out = tight_crop(rotate_rgba_clean(tight_crop(rgba, 6), 90 - measure_angle_deg(rgba)), 6)
+    for _ in range(4):
+        k = lean(out[:, :, 3])
+        if abs(k) < 0.002:
+            break
+        out = tight_crop(rotate_rgba_clean(out, -math.degrees(math.atan(k))), 6)
+    return out
+
+
+def sample_premultiplied(rgba, rows, cols):
+    f = rgba.astype(np.float32)
+    f[:, :, :3] *= f[:, :, 3:4] / 255.0
+    h, w = f.shape[:2]
+    inside = (cols >= 0) & (cols <= w - 1)
+    y, x = np.clip(rows, 0, h - 1.001), np.clip(cols, 0, w - 1.001)
+    y0, x0 = np.floor(y).astype(int), np.floor(x).astype(int)
+    fy, fx = (y - y0)[..., None], (x - x0)[..., None]
+    out = (f[y0, x0] * (1 - fx) + f[y0, x0 + 1] * fx) * (1 - fy) + (f[y0 + 1, x0] * (1 - fx) + f[y0 + 1, x0 + 1] * fx) * fy
+    out[~inside] = 0
+    out[..., :3] = np.where(out[..., 3:4] > 1, out[..., :3] / np.maximum(out[..., 3:4] / 255.0, 1e-3), 0)
+    return np.clip(out, 0, 255)
+
+
+def alpha_over(top, bottom):
+    ta, ba = top[..., 3:4] / 255.0, bottom[..., 3:4] / 255.0
+    a = ta + ba * (1 - ta)
+    rgb = (top[..., :3] * ta + bottom[..., :3] * ba * (1 - ta)) / np.maximum(a, 1e-3)
+    return np.concatenate([np.where(a > 1e-3, rgb, 0), a * 255.0], -1)
+
+
+def reshape_lance(key, up, length=145.0, shaft=6.0, tail=TAIL, head=1.36, guard=1.49, flag=1.4) -> np.ndarray:
+    """Rebuild an upright master at SS x battle size: `shaft` px thick, `length` px long, `tail` px behind the vamplate.
+
+    Head, vamplate and flag keep their proportions; only the plain shaft is stretched, so nothing looks pulled.
+    """
+    h, w = up.shape[:2]
+    head_end, tie0, tie1, guard0, guard1, cap, side, flag_end = PARTS[key]
+    al, unit = up[:, :, 3], 100.0 / h   # a master pixel used to be `unit` battle pixels
+    start = int(np.average(np.arange(w), weights=al[int(.03 * h)] > 128))
+
+    def run(y, x):
+        a = b = x
+        while a > 0 and al[y, a - 1] > 128:
+            a -= 1
+        while b + 1 < w and al[y, b + 1] > 128:
+            b += 1
+        return a, b
+
+    grip = [run(y, start) for y in range(int((guard1 + .03) * h), int((cap - .02) * h))]
+    lo, hi = np.median([g[0] for g in grip]), np.median([g[1] for g in grip])
+    axis, half = (lo + hi) / 2, (hi - lo + 1) / 2
+
+    # The flag is a layer of its own. The shaft may widen towards the vamplate: its bare side tells how far it reaches.
+    yy, xx = np.mgrid[0:h, 0:w]
+    off = (xx - axis) * side
+    bare = np.array([max(half, abs((run(y, start)[0] if side > 0 else run(y, start)[1]) - axis)) for y in range(h)])[:, None]
+    is_flag = (yy >= (tie0 - .004) * h) & (yy <= (flag_end + .02) * h) & (off > bare + 2)
+    is_flag &= (yy < (guard0 - .012) * h) | (off > max(half + 14, .058 * h))
+    cloth, body = up.copy(), up.copy()
+    cloth[:, :, 3] = np.where(is_flag, al, 0)
+    body[:, :, 3] = np.where(is_flag, 0, al)
+
+    sizes = [head_end * 100 * head, (tie1 - head_end) * 100 * flag, 0, (guard1 - guard0) * 100 * guard, 0, (1 - cap) * 128]
+    sizes[4] = tail - sizes[5]
+    sizes[2] = length - sum(sizes)
+    assert sizes[2] > 20 and sizes[4] > 6, (key, sizes)
+    out = np.cumsum([0] + sizes)
+    n, wide = int(round(length * SS)), int(round(74 * SS))
+    t = (np.arange(n) + .5) / SS
+    rows = np.interp(t, out, np.array([0, head_end, tie1, guard0, guard1, cap, 1]) * h)
+    thick = shaft / (2 * half * unit)
+    knots = [out[0], out[1] - 1.5, out[1] + 1.5, out[3] - 1.5, out[3] + 1, out[4] - .5, out[4] + .8, out[6]]
+    scale = np.interp(t, knots, [max(head, thick * .82)] * 2 + [thick * .94, thick * 1.12, guard, guard, thick, thick * .95]) * unit * SS
+    x = (np.arange(wide) + .5 - wide / 2)[None, :]
+    img = sample_premultiplied(body, np.repeat(rows[:, None], wide, 1), x / scale[:, None] + axis)
+
+    ks = flag * unit * SS
+    edge = half * thick * .94 * unit * SS - SS * .4
+    frow = (np.arange(n) + .5 - out[1] * SS) / ks + tie0 * h
+    layer = sample_premultiplied(cloth, np.repeat(frow[:, None], wide, 1), np.repeat(((x * side - edge) / ks + half + 2) * side + axis, n, 0))
+    layer[np.repeat(x * side < edge - 1, n, 0)] = 0
+    return np.clip(np.round(alpha_over(img, layer)), 0, 255).astype(np.uint8)
+
+
+def ink_outline(rgba, px=0.75, strength=.92) -> np.ndarray:
+    """The closed dark contour every vanilla weapon sprite has."""
+    r = int(round(px * SS))
+    grown = Image.fromarray(rgba[:, :, 3]).filter(ImageFilter.MaxFilter(2 * r + 1)).filter(ImageFilter.GaussianBlur(r * .45))
+    under = np.zeros(rgba.shape, np.float32)
+    under[:, :, :3] = INK
+    under[:, :, 3] = np.array(grown, np.float32) * strength
+    return np.clip(np.round(alpha_over(rgba.astype(np.float32), under)), 0, 255).astype(np.uint8)
+
+
+def tilt(up, deg, pad=12) -> np.ndarray:
+    return rotate_rgba_clean(np.pad(up, ((pad, pad), (pad, pad), (0, 0))), deg - 90)
+
+
+def make_battle_sprite(up, deg=43.0, guard=(26.0 - SADDLE_SHIFT, -30.0)):
+    """Battle sprite plus its brush rectangle. The vamplate sits on `guard` (brush units, y grows upwards):
+    at the hip, so a rider's butt end stays behind him instead of poking out below the horse."""
+    a = math.radians(deg)
+    butt = (guard[0] - TAIL * math.cos(a), TAIL * math.sin(a) - guard[1])   # images grow downwards
+    turned = tilt(ink_outline(up), deg)
+    h2, w2 = turned.shape[:2]
+    a, half = math.pi / 2 - a, up.shape[0] / 2
+    bx, by = w2 / 2 - half * math.sin(a), h2 / 2 + half * math.cos(a)
+    ys, xs = np.where(turned[:, :, 3] > 10)
+    x0, x1 = math.floor((xs.min() - bx) / SS + butt[0]) - 1, math.ceil((xs.max() - bx) / SS + butt[0]) + 1
+    y0, y1 = math.floor((ys.min() - by) / SS + butt[1]) - 1, math.ceil((ys.max() - by) / SS + butt[1]) + 1
+    ox, oy = int(round(bx - (butt[0] - x0) * SS)), int(round(by - (butt[1] - y0) * SS))
+    canvas = np.zeros(((y1 - y0) * SS, (x1 - x0) * SS, 4), np.uint8)
+    sy0, sx0, sy1, sx1 = max(0, oy), max(0, ox), min(h2, oy + canvas.shape[0]), min(w2, ox + canvas.shape[1])
+    canvas[sy0 - oy:sy1 - oy, sx0 - ox:sx1 - ox] = turned[sy0:sy1, sx0:sx1]
+    return B1.premultiplied_lanczos_resize(canvas, (x1 - x0, y1 - y0)), (float(x0), float(x1), float(-y1), float(-y0))
+
+
+def make_inv_140(up) -> np.ndarray:
+    return fit_centered(tight_crop(tilt(ink_outline(up), 65.0), pad=2), (70, 140), (67, 135), shadow=True)
+
+
+def make_inv_70(key, up) -> np.ndarray:
+    """Head, flag and a piece of shaft, cut square to the shaft like vanilla spear_03_70x70.png."""
+    cut = int(round((PARTS[key][0] * 136 + 32) * SS))
+    return fit_centered(tight_crop(tilt(ink_outline(up[:cut]), 50.0), pad=2), (70, 70), (66, 66), shadow=True)
 
 
 def make_bloodied(battle_rgba: np.ndarray) -> np.ndarray:
-    """Paint authentic Battle Brothers crimson bloodstains on the upper 34% lance tip."""
+    """Paint authentic Battle Brothers crimson bloodstains on the lance head."""
     out = battle_rgba.astype(np.float32).copy()
     h, w = out.shape[:2]
     yy, xx = np.mgrid[0:h, 0:w]
-    # Lance tip lies in upper-right quadrant (y < 0.38*h, x > 0.45*w)
-    tip_zone = (yy < h * 0.38) & (xx > w * 0.42) & (out[:, :, 3] >= 120)
+    tip_zone = (yy < h * 0.27) & (xx > w * 0.42) & (out[:, :, 3] >= 120)
     # Organic crimson streaks along the tip
     wave = 0.5 + 0.5 * np.sin(xx * 0.55 + yy * 0.35) * np.cos(yy * 0.42 - xx * 0.25)
-    grad = np.clip((h * 0.38 - yy) / (h * 0.26), 0.0, 1.0)
+    grad = np.clip((h * 0.27 - yy) / (h * 0.19), 0.0, 1.0)
     mask = tip_zone & ((wave * 0.55 + grad * 0.65) > 0.52)
     strength = np.clip((wave * 0.45 + grad * 0.55) * 0.78, 0.0, 0.78)
     blood_rgb = np.array([112.0, 14.0, 12.0], dtype=np.float32)
@@ -325,19 +450,13 @@ def build_all():
     review_items = []
 
     for key, label, rgba in raw_lances:
-        norm = normalize_lance_angle(rgba, target_deg=59.0)
-        ang = measure_angle_deg(norm)
+        norm = stand_upright(rgba)
         # Apply gentle Battle Brothers matte gouache tone calibration (preserve alpha)
         norm_f = norm.astype(np.float32)
         norm_f[:, :, :3] = B1.black_point_soft_curve(norm_f[:, :, :3], shadow_lift=0.02, sat_scale=0.95, gamma=0.98, gain=1.02)
-        norm = np.clip(np.round(norm_f), 0, 255).astype(np.uint8)
-
-        inv140 = fit_centered(norm, (70, 140), (66, 134), shift_xy=(0, 0), shadow=True)
-        inv70 = make_inv_70(norm)
-
-        # Battle sprite: 64x92, xy=(-4, 60, -64, 28) aligns bottom-left grip with vanilla fighting_spear (-3, 57, -59, 21)
-        # while extending tip ~7px higher & ~3px further right for authentic cavalry lance length.
-        battle = fit_centered(norm, (64, 92), (62, 90), shift_xy=(0, 0), shadow=False)
+        up = reshape_lance(key, np.clip(np.round(norm_f), 0, 255).astype(np.uint8))
+        inv140, inv70 = make_inv_140(up), make_inv_70(key, up)
+        battle, xy = make_battle_sprite(up)
         bloodied = make_bloodied(battle)
 
         p140 = os.path.join(ITEMS_DIR, f"{key}_140.png")
@@ -348,18 +467,18 @@ def build_all():
         bname = f"icon_{key}"
         brush_sprites[bname] = {
             "rgba": battle,
-            "xy": (-4.0, 60.0, -64.0, 28.0),
-            "canvas": (130, 142),
+            "xy": xy,
+            "canvas": (260, 200),
             "is_decal": False,
         }
         brush_sprites[bname + "_bloodied"] = {
             "rgba": bloodied,
-            "xy": (-4.0, 60.0, -64.0, 28.0),
-            "canvas": (130, 142),
+            "xy": xy,
+            "canvas": (260, 200),
             "is_decal": False,
         }
         review_items.append((key, label, inv140, inv70, battle, bloodied))
-        print(f"[LANCE] {key:<26} angle={ang:.1f}deg -> {p140} + {p70} + {bname}(_bloodied)")
+        print(f"[LANCE] {key:<26} {battle.shape[1]}x{battle.shape[0]} at {xy} + 2 icons")
 
     atlas_path = os.path.join(GFX_DIR, "pale_lances_atlas.png")
     brush_path = os.path.join(BRUSH_DIR, "pale_lances.brush")
@@ -371,6 +490,8 @@ def build_all():
     skill_outs = build_skill_icons()
     build_overlay_brush()
 
+    if "--preview" not in sys.argv:
+        return
     # Build dual-BG review sheet
     rw, rh = 1120, 680
     sheet = Image.new("RGBA", (rw, rh), (28, 26, 24, 255))
@@ -412,8 +533,7 @@ def build_all():
         sheet.alpha_composite(im_ic.resize((84, 84), Image.Resampling.NEAREST), (sx + 392, 570))
         sx += 510
 
-    sheet.save(REVIEW_PATH)
-    print(f"[REVIEW] Saved visual review sheet: {REVIEW_PATH}")
+    sheet.save(sys.argv[sys.argv.index("--preview") + 1])
 
 
 if __name__ == "__main__":

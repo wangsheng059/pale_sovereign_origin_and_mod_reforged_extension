@@ -854,6 +854,9 @@ V.reinHand <- function( _actor )
     return hand + (shield || arch == "goblin" ? "_short" : "");
 };
 
+// Must match SADDLE_SHIFT in art/cavalry_lances/build_lances_art.py.
+V.LanceSaddleShift <- 17;
+
 // Keep native weapon facing and rotation. Offset only the mounted anchors.
 V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
 {
@@ -885,6 +888,9 @@ V.fitHandhelds <- function( _actor, _layout, _familyID, _flip )
         {
             _layout.Arms.X -= (shield ? 13 : 6) * sign;
             _layout.Arms.Y -= M.isSpear(main) ? 9 : 5;
+            // The lance art is placed for a man on foot; in the saddle it sits further forward.
+            if (M.isLance(main))
+                _layout.Arms.X += this.LanceSaddleShift * sign;
         }
     }
 };
