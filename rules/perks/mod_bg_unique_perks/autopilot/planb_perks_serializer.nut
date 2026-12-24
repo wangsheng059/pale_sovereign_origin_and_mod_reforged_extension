@@ -1393,6 +1393,8 @@ F.serializeActorSkillsJson <- function( _ctx )
         local skFatAddBuf = "";
         local skFatRawBuf = "";
         local fatTracked = this.trackedFatigueMult(uSk);
+        local rush = uSk.getSkillByID("perk.rf_the_rush_of_battle");
+        if (rush != null) fatTracked *= 1.0 - rush.getBonus() * 0.01;
         local actorFatOnSk = 0;
         try { actorFatOnSk = cp.FatigueOnSkillUse.tointeger(); } catch (eAFos) {}
         if (actorFatOnSk != 0) s += ",\"fatOnSk\":" + actorFatOnSk;

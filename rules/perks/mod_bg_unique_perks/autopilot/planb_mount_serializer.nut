@@ -286,6 +286,30 @@ F.MainAttackByType <- [
     ["Dagger", 7, 0, 8, 0, "IsSpecializedInDaggers"]
 ];
 
+// 主攻击费用与类别默认不同的武器（各自 onEquip 里改的）：[行动点, 疲劳]，按脚本名，命名武器查它的底子
+F.MainAttackByScript <- {
+    ancient_spear = [4, 8], boar_spear = [4, 9], militia_spear = [4, 8], goblin_spear = [3, 8], goedendag = [5, 15],
+    antler_cleaver = [4, 10], butchers_cleaver = [4, 9], falx = [4, 10], scramasax = [4, 11],
+    bludgeon = [4, 11], claw_club = [4, 11], light_southern_mace = [4, 12], morning_star = [4, 12], nomad_mace = [4, 11],
+    wooden_stick = [4, 10], broken_ancient_sword = [4, 8], falchion = [4, 9], saif = [4, 8], scimitar = [4, 9],
+    shortsword = [4, 8], goblin_falchion = [3, 8], goblin_notched_blade = [3, 8], hand_axe = [4, 12], hatchet = [4, 10],
+    military_pick = [4, 13], pickaxe = [4, 12], reinforced_wooden_flail = [4, 12], wooden_flail = [4, 11],
+    dagger = [4, 6], knife = [4, 5],
+    longsword = [6, 13], rhomphaia = [6, 13], warbrand = [6, 13], rf_greatsword = [5, 12], rf_two_handed_falchion = [6, 11],
+    two_handed_saif = [6, 14], two_handed_mace = [6, 14], two_handed_wooden_hammer = [6, 13], two_handed_wooden_flail = [5, 13],
+    woodcutters_axe = [5, 15], hooked_blade = [6, 14], broken_bladed_pike = [6, 14], pitchfork = [6, 12], warfork = [6, 12],
+    rf_reinforced_wooden_poleflail = [6, 13]
+};
+
+// 打造时浮动的是武器面板上的穿甲，主攻击技能用的仍是底子的数值
+F.BaseDirect <- {};
+F.getBaseDirect <- function( _item )
+{
+    if (!(_item.ClassNameHash in this.BaseDirect))
+        this.BaseDirect[_item.ClassNameHash] <- ::new(::IO.scriptFilenameByHash(_item.ClassNameHash)).m.DirectDamageMult;
+    return this.BaseDirect[_item.ClassNameHash];
+};
+
 // [行动点, 疲劳, 命中, 射程, 穿甲%, 伤害类型位（同 skSlots）, 无视盾牌]，行动点不含骑乘税，疲劳口径同 skFatRaw
 F.spareSkillRows <- function( _isLance, _item, _properties )
 {
@@ -293,7 +317,7 @@ F.spareSkillRows <- function( _isLance, _item, _properties )
     if (own > 0 && _properties.IsProficientWithHeavyWeapons)
         own = 0;
     local tired = @(_base, _mastered) ::Math.max(0, _base + own) * (_mastered ? ::Const.Combat.WeaponSpecFatigueMult : 1.0);
-    local direct = ::Math.round(_item.m.DirectDamageMult * 100).tointeger();
+    local direct = ::Math.round((_isLance ? _item.m.DirectDamageMult : this.getBaseDirect(_item)) * 100).tointeger();
     if (_isLance)
     {
         local mastered = _properties.IsSpecializedInSpears;
@@ -310,8 +334,11 @@ F.spareSkillRows <- function( _isLance, _item, _properties )
             mastered = _properties[row[5]];
             break;
         }
-    local ap = !heavy ? 4 : _properties.IsSpecializedInPolearms && _item.getRangeMax() == 2 ? 5 : 6;
-    return "[[" + ap + "," + tired(heavy ? 15 : fatigue, mastered) + "," + hit + "," + _item.getRangeMax() + "," + direct + "," + (damage | 129) + "," + ignoresShield + "]]";
+    local script = _item.ClassName;
+    try { if (_item.m.BaseItemScript != null) script = split(_item.m.BaseItemScript, "/").top(); } catch (e) {}
+    local cost = script in this.MainAttackByScript ? this.MainAttackByScript[script] : [heavy ? 6 : 4, heavy ? 15 : fatigue];
+    local ap = cost[0] - (heavy && _properties.IsSpecializedInPolearms && _item.getRangeMax() == 2 ? 1 : 0);
+    return "[[" + ap + "," + tired(cost[1], mastered) + "," + hit + "," + _item.getRangeMax() + "," + direct + "," + (damage | 129) + "," + ignoresShield + "]]";
 };
 
 F.weaponTypeBits <- function( _item )

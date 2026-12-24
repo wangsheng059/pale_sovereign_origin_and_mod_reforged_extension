@@ -305,7 +305,7 @@ pub(super) fn add_weapon_attacks(
                 let is_ally_obstructed = raw_blocker.map_or(false, |bu| b.actors[bu].side == side);
                 let hc_raw = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
                 let hc = if raw_blocker.is_some() {
-                    let div_frac = if (a.perks & PERK_BULLSEYE) != 0 { 0.50 } else { 0.75 };
+                    let div_frac = crate::combat::blocked_share(b, uid, fi);
                     hc_raw * (1.0 - div_frac)
                 } else {
                     hc_raw

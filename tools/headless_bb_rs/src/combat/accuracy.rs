@@ -256,9 +256,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                         bonus += (5 - k).max(1);
                     }
                     if diff > 0 {
-                        msk_add += (bonus + diff * (atk.bonus_ra as i32)) as f32;
+                        msk_add += (bonus + diff * (i32::from(atk.bonus_ra) + super::veterans::reach_edge(atk, tgt))) as f32;
                     } else {
-                        msk_add += (-bonus + diff * (tgt.bonus_ra as i32)) as f32;
+                        msk_add += (-bonus + diff * (i32::from(tgt.bonus_ra) + super::veterans::reach_edge(tgt, atk))) as f32;
                     }
                 }
             }
@@ -267,7 +267,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let mult = atk.skill_factor(true) * atk_place.change;
         let atk_val = (atk.raw_msk() + msk_add * atk_place.share + duel.hit / mult) * mult;
         let mut guard = wight_delta + (b.sin_stat_delta(tgt_uid) * 2) as f32 + f32::from(b.soul_fear_count(tgt_uid)) * 2.0
-            + duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid);
+            + duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid, atk_uid);
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
             guard += 10.0;

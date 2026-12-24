@@ -272,7 +272,11 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                     b.actors[i].distracted_turns = 0;
                     let rec = b.actors[i].fat_max / 2;
                     b.actors[i].fat = (b.actors[i].fat - rec).max(0);
-                    b.actors[i].add_init_base(50);
+                    if b.actors[i].talents.drive.hunt == 0 {
+                        b.actors[i].add_init_base(50);
+                        b.actors[i].mental_brav += 1000;
+                    }
+                    b.actors[i].talents.drive.hunt = b.round + 1;
                     if !b.actors[i].is_undead() && b.actors[i].morale != MORALE_IGNORE {
                         b.actors[i].morale = MORALE_CONFIDENT;
                     }

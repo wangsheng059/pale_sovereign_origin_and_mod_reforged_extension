@@ -164,6 +164,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.break_rhythm();
             act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -265,6 +266,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.break_rhythm();
             act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -379,6 +381,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.break_rhythm();
             act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -485,6 +488,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.break_rhythm();
             act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;
@@ -597,6 +601,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.sim_swapped_in_turn = 1;
             act.passing_step_ready = 0;
             act.double_strike_active = 0;
+            act.break_rhythm();
             act.deep_cuts_target_uid = -1;
             act.opp_primed = 0;
             act.effects2 |= EFF2_STEADY_BRACE_BROKEN;

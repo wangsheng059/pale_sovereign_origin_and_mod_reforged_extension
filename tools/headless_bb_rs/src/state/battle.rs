@@ -1249,6 +1249,7 @@ impl FlatBattleState {
             return;
         }
         let a = &mut self.actors[uid];
+        a.talents.drive.at_bay = 0;
         a.stun_turns = a.stun_turns.max(turns);
         a.effects |= EFF_STUNNED;
         a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);

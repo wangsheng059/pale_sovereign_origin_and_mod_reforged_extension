@@ -662,7 +662,7 @@ pub fn on_actor_killed_ext(
         }
     }
 
-    super::talents::after_fall(b, victim_uid);
+    super::talents::after_fall(b, victim_uid, v_tile);
     // Exact Reforged `mod_reforged/hooks/entity/tactical/actor.nut:222-246` XP-ratio + distance morale cascade.
     // Living beast pets (`FL_BEAST && !FL_UNDEAD`) trigger enemy positive morale checks on death (faction=2 spares human brothers).
     let is_living_beast_pet = (v_flags & FL_UNDEAD) == 0 && (v_flags & FL_BEAST) != 0;

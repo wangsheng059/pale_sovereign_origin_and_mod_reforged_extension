@@ -394,6 +394,19 @@ impl FlatActor {
         self.rdef += after[1] - before[1];
     }
 
+    pub fn add_flat_skill(&mut self, melee: i16, ranged: i16) {
+        self.r1_msk_unbaked += f32::from(melee);
+        self.r1_rsk_unbaked += f32::from(ranged);
+        self.msk += melee;
+        self.rsk += ranged;
+    }
+
+    /// Handling gear or waiting ends what the last blow began: `perk.rf_swift_stabs`, `perk.rf_vanquisher`.
+    pub fn break_rhythm(&mut self) {
+        self.talents.drive.stabbing = false;
+        self.talents.drive.vanquishing = false;
+    }
+
     /// The shield's own `getMeleeDefense` / `getRangedDefense`: tired arms hold it lower.
     pub fn shield_item_defense(&self) -> (f32, f32) {
         let kept = if (self.effects & EFF_SHIELDWALL) != 0 {
@@ -769,7 +782,13 @@ impl FlatActor {
         if self.is_tempo_enabled() && self.tempo_fat_stacks > 0 {
             mult *= (1.0 - 0.05 * (self.tempo_fat_stacks as f32)).max(0.0);
         }
-        mult * self.fat_effect_mult()
+        mult * self.skill_fat_mult()
+    }
+
+    /// The part of a skill's price that a live quote is corrected for: `fat_effect_mult` and the rush of battle.
+    #[inline]
+    pub fn skill_fat_mult(&self) -> f32 {
+        self.fat_effect_mult() * self.talents.drive.rush_mult()
     }
 
     /// `FatigueEffectMult` of `effects.rf_worn_down` and `effects.rf_grieving_malaise`: skills, steps and blows.
@@ -1423,7 +1442,7 @@ impl FlatActor {
         if self.crus_zeal_turns > 0 { received *= 0.90; }
         if self.crusader_aura_tier == 4 { received *= 0.95; }
         if self.soul.cleric_on { received *= 0.95; }
-        received *= self.talents.penance_received();
+        received *= self.talents.stacks_received();
         if self.possessed_turns > 0 || self.effects & EFF_POSSESSED != 0 { received *= self.possessed_received_mult(); }
         if self.effects & EFF_PALE_GRAVE_BLADE != 0 { received *= 1.10; }
         if self.effects & EFF_INDOMITABLE != 0 { received *= 0.50; }
@@ -1608,7 +1627,7 @@ impl FlatActor {
             (self.init as f32 + (self.fat as f32) * self.fatigue_to_initiative()) / known
         };
         self.set_init_base(raw - self.initiative_points());
-        self.root_fat_effect = self.fat_effect_mult();
+        self.root_fat_effect = self.skill_fat_mult();
         if (self.perks2 & PERK2_UNSTOPPABLE) != 0 && self.unstoppable_stacks > 0 {
             self.base_init = self.base_init.saturating_sub(10 * (self.unstoppable_stacks as i16));
         }

@@ -57,6 +57,10 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
     if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE || change == 0 {
         return;
     }
+    // `effects.bgp_hunting_hour`: nothing shakes them.
+    if change < 0 && a.talents.drive.hunt > 0 {
+        return;
+    }
     // A single step up cannot stop a rout; it takes a rally (`change == 2`).
     if a.morale == MORALE_FLEEING && change < 2 || change > 0 && a.morale >= MORALE_CONFIDENT {
         return;

@@ -17,6 +17,7 @@ mod shockwave;
 mod soul;
 mod talents;
 mod turns;
+mod veterans;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::{execute_attack, execute_attack_report_hit};
@@ -27,6 +28,7 @@ pub use charge::{
     execute_wheel, mount_strike, wheel_tiles, ChargePlan,
 };
 pub use mount::held_in_saddle;
+pub use veterans::{blocked_share, take_ground};
 pub use damage::{calc_hit_damage_received, expected_damage_against, expected_hit_against, leverage_applies};
 pub use death::{
     apply_corpse_blast_stage, apply_corpse_blast_stage_ex, apply_gods_gaze_on_kill, check_morale,

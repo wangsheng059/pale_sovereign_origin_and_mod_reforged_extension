@@ -1011,6 +1011,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
 #[inline]
 pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].talents.haunted = 0;
+    b.actors[uid].break_rhythm();
     if b.active_uid == uid as i16 {
         b.active_uid = -1;
     }

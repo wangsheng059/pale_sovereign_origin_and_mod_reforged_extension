@@ -282,7 +282,7 @@ impl FlatActor {
         }
     }
 
-    fn is_main_attack(&self, i: usize) -> bool {
+    pub(super) fn is_main_attack(&self, i: usize) -> bool {
         self.skill_slots[i].flags & SSLOT_FL_ATK != 0 && self.slot_dmg_meta[i] & SDMG_IS_WEAPON != 0
             && self.slot_wep_meta[i] & SWEP_OFFHAND_ITEM == 0
     }
@@ -415,6 +415,7 @@ impl FlatActor {
         self.sim_swapped_in_turn = 1;
         self.passing_step_ready = 0;
         self.double_strike_active = 0;
+        self.break_rhythm();
         self.deep_cuts_target_uid = -1;
         self.effects2 &= !EFF2_BEARDED_BLADE;
         self.whirling_death_stacks = 0;
@@ -490,7 +491,7 @@ impl FlatActor {
         }
     }
 
-    fn has_offhand(&self) -> bool {
+    pub fn has_offhand(&self) -> bool {
         self.has_shield() || self.flags2 & FL2_HAS_OFFHAND_NET != 0
     }
 

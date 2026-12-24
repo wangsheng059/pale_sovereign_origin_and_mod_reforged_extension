@@ -1287,6 +1287,31 @@ impl FlatActor {
 
     /// Centralized dynamic AP/Fatigue pricing for #73 Combo, #75 Hip Shooter, #77 Opportunist,
     /// #90 Offhand Training, and #95 Worn Down fatigue multiplier.
+    /// An attack that `perk.rf_swift_stabs` makes cheaper.
+    fn is_dagger_thrust(&self, slot: usize) -> bool {
+        slot < MAX_SKILL_SLOTS && self.flags2 & FL2_HAS_DAGGER_WEP != 0 && self.skill_slots[slot].flags & SSLOT_FL_RANGED == 0
+            && self.is_main_attack(slot) && self.slot_dmg_meta[slot] & SDMG_PIERCING != 0
+    }
+
+    /// Takes the discounts of `perk.rf_swift_stabs` and `perk.rf_vanquisher` out of the live prices;
+    /// `adjust_dynamic_skill_ap_fat` grants them while they hold.
+    pub(super) fn restore_skill_prices(&mut self) {
+        let drive = self.talents.drive;
+        for i in 0..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS) {
+            let (quoted, base) = (self.skill_slots[i].ap_cost, self.slot_base_ap[i]);
+            if quoted <= 0 {
+                continue;
+            }
+            if drive.vanquishing {
+                self.skill_slots[i].ap_cost = if base > 0 && base / 2 == quoted { base } else { 2 * quoted };
+            }
+            if drive.stabbing && self.is_dagger_thrust(i) {
+                let full = base - i8::from(self.perks2 & PERK2_MAST_DAGGER != 0);
+                self.skill_slots[i].ap_cost = if quoted > 2 || base <= 0 { quoted + 2 } else { full.clamp(2, 4) };
+            }
+        }
+    }
+
     /// First unbakes root dynamic discounts from live slots, then applies current rollout perk state.
     #[inline]
     pub fn adjust_dynamic_skill_ap_fat(&self, slot_idx: Option<usize>, ssid: u8, raw_ap: i16, raw_fat: i16) -> (i16, i16) {
@@ -1327,7 +1352,7 @@ impl FlatActor {
             let raw_mult_opt = slot_idx
                 .filter(|&idx| idx < MAX_SKILL_SLOTS && self.slot_fat_raw[idx] >= 0.0)
                 .map(|idx| self.slot_fat_raw[idx] as f64);
-            let (now, root) = (self.fat_effect_mult(), self.root_fat_effect);
+            let (now, root) = (self.skill_fat_mult(), self.root_fat_effect);
             if (now - root).abs() > 1e-4 && (fat > 0 || raw_mult_opt.is_some()) {
                 let base = raw_mult_opt.unwrap_or_else(|| f64::from((f32::from((fat - fat_add).max(0)) / root).floor()));
                 let raw = base * f64::from(now) + (fat_add as f64);
@@ -1398,6 +1423,13 @@ impl FlatActor {
         }
         if self.has_free_offhand_skill_ready() && self.is_offhand_skill_slot(slot_idx, ssid) {
             ap = 0;
+        }
+        let drive = &self.talents.drive;
+        if drive.stabbing && ap > 2 && slot_idx.is_some_and(|i| self.is_dagger_thrust(i)) {
+            ap = (ap - 2).max(2);
+        }
+        if drive.vanquishing && ap > 1 {
+            ap /= 2;
         }
         (ap, fat)
     }

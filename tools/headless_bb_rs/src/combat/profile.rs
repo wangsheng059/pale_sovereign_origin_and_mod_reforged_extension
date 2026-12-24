@@ -113,7 +113,7 @@ fn va_cost(a: &FlatActor, slot: Option<usize>, ap: i16, fat: i16, from: u8, to: 
     let add = idx.map_or(a.skill_fat_add, |i| a.slot_fat_add[i]) as f64;
     let quoted = idx.filter(|&i| a.slot_fat_raw[i] >= 0.0 && a.flags2 & FL2_LIVE_SKILLS != 0);
     let base = if let Some(i) = quoted {
-        a.slot_fat_raw[i] as f64 * f64::from(a.fat_effect_mult()) / mult(a.va_root_tiles).max(0.1)
+        a.slot_fat_raw[i] as f64 * f64::from(a.skill_fat_mult()) / mult(a.va_root_tiles).max(0.1)
     } else {
         (fat as f64 - add).max(0.0) / mult(from).max(0.1)
     };

@@ -262,6 +262,9 @@ pub fn on_non_free_skill_executed(
             a.combo_active = 1;
         }
     }
+    a.talents.drive.vanquishing = false;
+    // `perk.rf_swift_stabs` sees to its own attacks as they land.
+    a.talents.drive.stabbing &= is_attack;
     // #74 `perk.rf_double_strike`: non-attack or ranged/AoE skills clear Double Strike immediately.
     if !is_attack || is_ranged || is_aoe {
         a.double_strike_active = 0;

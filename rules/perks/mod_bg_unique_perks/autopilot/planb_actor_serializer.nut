@@ -362,9 +362,9 @@ F.serializeActorCoreJson <- function( _ctx )
             try {
                 local ost = ohIt.getStaminaModifier().tointeger();
                 s += ",\"offStam\":" + ost;
-                if (cp.StaminaMult != 1.0) s += ",\"stmM\":" + cp.StaminaMult;
             } catch (eOSt) {}
         }
+        if (cp.StaminaMult != 1.0) s += ",\"stmM\":" + cp.StaminaMult;
         local armWt = 0;
         try {
             local hIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Head);

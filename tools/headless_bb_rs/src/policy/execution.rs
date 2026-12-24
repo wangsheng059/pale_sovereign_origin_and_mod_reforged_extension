@@ -1222,8 +1222,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                         b.actors[uid].passing_step_ready = 0;
                     }
                     if move_actor_opts(b, uid, dest, ps_ap, ps_fat, 1, true) {
+                        // The skill itself is over before he arrives.
+                        let vanquishing = b.actors[uid].talents.drive.vanquishing;
                         on_actor_used_active_skill(b, uid, false);
                         on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
+                        b.actors[uid].talents.drive.vanquishing = vanquishing;
                         if mode == 3 {
                             clear_cover_ally_link(b, uid);
                             b.actors[uid].move_under_cover_ready = 0;

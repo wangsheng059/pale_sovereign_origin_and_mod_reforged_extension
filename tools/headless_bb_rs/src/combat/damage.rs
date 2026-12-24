@@ -261,7 +261,7 @@ pub(super) fn receive_hit(
         }
     }
 
-    ob_reg *= talents::pact_mult(tgt);
+    ob_reg *= talents::pact_mult(tgt) * super::veterans::draugr_mult(tgt, atk, prof);
     let faith = talents::faith_mult(tgt);
     ob_tot *= faith * talents::received_mult(tgt, prof, is_head);
     perk[0] *= faith;
@@ -301,6 +301,9 @@ fn head_multiplier(tgt: &FlatActor, atk: &FlatActor, prof: &AttackProfile) -> f3
     }
     if !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
         mult *= 1.5;
+    }
+    if !prof.is_ranged && atk.talents.has(Talent::Brute) {
+        mult += 0.15;
     }
     talents::skull_mult(tgt, mult)
 }
@@ -628,7 +631,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         if leverage_applies(b, atk_uid, tgt_uid, prof) {
             hc_v += 20;
         }
-        hc_v += talents::head_bonus(b, atk_uid, tgt_uid);
+        hc_v += talents::head_bonus(b, atk_uid, tgt_uid, prof);
         if prof.is_ranged
             && (atk.perks2 & PERK2_IRON_SIGHTS) != 0
             && ((atk.flags & FL_IS_XBOW) != 0 || (atk.flags2 & FL2_HAS_FIREARM) != 0)
@@ -642,7 +645,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         {
             hc_v += 15;
         }
-        (hc_v.clamp(0, 95) as f32) * 0.01
+        (super::veterans::steer(b, atk_uid, tgt_uid, prof, hc_v.clamp(0, 95)) as f32) * 0.01
     };
     ExpectedHit {
         hp: bh * (1.0 - p_head) + hh * p_head,

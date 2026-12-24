@@ -10,6 +10,7 @@ use super::morale::{check_mental, check_morale_dir, check_morale_drop_did_drop, 
 use super::soul::{heal_share, is_marked_prey};
 use crate::hex::surrounded_count;
 use super::profile::AttackProfile;
+use super::veterans;
 use crate::state::*;
 
 fn below_steady(a: &FlatActor) -> u8 {
@@ -112,7 +113,7 @@ pub(super) fn direct_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pr
     let own = &a.talents;
     let bonus = |on: bool, value: f32| if on { value } else { 0.0 };
     let edge = own.has(Talent::InscribedEdge) && (is_marked_prey(t) || i32::from(t.hp) * 2 <= i32::from(t.hp_max));
-    bonus(resonates(b, a, t), 0.15) + bonus(edge, 0.15) + bonus(own.haunted & bit(t) != 0 && a.haunts(), 0.20)
+    veterans::direct_bonus(a, t, prof) + bonus(resonates(b, a, t), 0.15) + bonus(edge, 0.15) + bonus(own.haunted & bit(t) != 0 && a.haunts(), 0.20)
         + if prof.is_ranged {
             bonus(own.has(Talent::BonePiercing), 0.20) + bonus(own.has(Talent::SlitAim), 0.08)
         } else {
@@ -139,6 +140,9 @@ pub(super) fn skill_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
         if own.has(Talent::HollowWatch) && b.map.tile_dist(a.tile, t.tile) >= 5 { bonus += 5.0; }
         if own.has(Talent::FixedShot) && a.tiles_moved == 0 { bonus += 10.0 / a.skill_factor(false); }
     } else {
+        bonus += own.drive.insight(t.uid.into());
+        // The two-handed, or a free second hand.
+        if own.has(Talent::OathWrath) && a.pri_is_wep != 0 && !a.is_ranged() && (a.is_2h() || !a.has_offhand()) { bonus += 15.0; }
         if own.has(Talent::SlaughterInstinct) && t.hp_pct() < 0.75 { bonus += 6.0; }
         if own.has(Talent::CrimsonAristocrat) && is_wounded(t) { bonus += 6.0; }
     }
@@ -146,17 +150,18 @@ pub(super) fn skill_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
 }
 
 /// Extra chance to hit the head.
-pub(super) fn head_bonus(b: &FlatBattleState, atk: usize, tgt: usize) -> i32 {
-    if locks_soul(b, &b.actors[atk], &b.actors[tgt]) { 25 } else { 0 }
+pub(super) fn head_bonus(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> i32 {
+    veterans::head_bonus(b, atk, tgt, prof) + if locks_soul(b, &b.actors[atk], &b.actors[tgt]) { 25 } else { 0 }
 }
 
 /// Melee defense against an attack.
-pub(super) fn guard_bonus(b: &FlatBattleState, uid: usize) -> f32 {
+pub(super) fn guard_bonus(b: &FlatBattleState, uid: usize, attacker: usize) -> f32 {
     let a = &b.actors[uid];
+    let insight = a.talents.drive.insight(attacker);
     if !a.talents.has(Talent::ArenaVeteran) {
-        return 0.0;
+        return insight;
     }
-    4.0 * adjacent(b, uid).filter(|o| o.side != a.side).count() as f32
+    insight + 4.0 * adjacent(b, uid).filter(|o| o.side != a.side).count() as f32
 }
 
 /// `DamageReceivedTotalMult` of the target's traits for one hit.
@@ -191,14 +196,16 @@ pub(super) fn skull_mult(t: &FlatActor, mult: f32) -> f32 {
     if mult > 1.0 { 1.0 + (mult - 1.0) * kept } else { mult }
 }
 
-/// `DamageReceivedTotalMult` of penance, sanctuary and shared hatred, for damage of any kind.
+/// `DamageReceivedTotalMult` of penance, feral rage, sanctuary and shared hatred, for damage of any kind.
 pub(super) fn company_mult(a: &FlatActor) -> f32 {
-    a.talents.penance_received() * a.talents.posture.received_mult() * if a.talents.posture.paired { 0.8 } else { 1.0 }
+    a.talents.stacks_received() * a.talents.posture.received_mult() * if a.talents.posture.paired { 0.8 } else { 1.0 }
 }
 
-/// `DamageReceivedRegularMult` while the grave pact's champion takes his share.
+/// `DamageReceivedRegularMult` while the grave pact's champion or a linked soul takes his share.
 pub(super) fn pact_mult(a: &FlatActor) -> f32 {
-    if a.talents.posture.warded { 0.65 } else { 1.0 }
+    let posture = &a.talents.posture;
+    let pact = if posture.warded { 0.65 } else { 1.0 };
+    pact * if posture.linked { 0.6 } else { 1.0 }
 }
 
 /// Whether a wound of `hp_dmg` shakes its victim (`trait.pale_crusader_monk_stoic`).
@@ -206,8 +213,16 @@ pub(super) fn feels_wound(a: &FlatActor, hp_dmg: i32) -> bool {
     !a.talents.has(Talent::Stoic) || hp_dmg >= (i32::from(a.hp_max) / 4).max(15)
 }
 
-/// `onDamageReceived` with lost hitpoints.
+/// `onDamageReceived` with lost hitpoints that no blow took.
 pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
+    if hp_dmg > 0 {
+        let skill_use = b.skill_exec_seq;
+        veterans::on_hurt(&mut b.actors[uid], skill_use);
+        wound(b, uid, hp_dmg);
+    }
+}
+
+fn wound(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
     let own = b.actors[uid].talents;
     if hp_dmg <= 0 || !own.any() {
         return;
@@ -228,9 +243,11 @@ pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
         // The pact always goes with an inscription.
         if c.talents.rage < 3 {
             c.talents.rage += 1;
-            c.r1_msk_unbaked += 5.0;
-            c.msk += 5;
+            c.add_flat_skill(5, 0);
         }
+    }
+    if own.posture.linked {
+        veterans::share_pain(b, uid, hp_dmg);
     }
     if own.has(Talent::StormRift) {
         b.refresh_postures();
@@ -241,6 +258,7 @@ pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
 #[derive(Copy, Clone)]
 pub(super) struct Blow {
     target: usize,
+    hp: i16,
     injuries: u8,
     bleeding: i32,
     armor: [i16; 2],
@@ -250,8 +268,9 @@ pub(super) struct Blow {
 impl Blow {
     pub(super) fn aim(b: &FlatBattleState, atk: usize, target: usize) -> Option<Self> {
         let t = &b.actors[target];
-        b.actors[atk].talents.any().then(|| Self {
+        (b.actors[atk].talents.any() || t.talents.any()).then(|| Self {
             target,
+            hp: t.hp,
             injuries: t.injury_count as u8,
             bleeding: t.bleed_stacks.into(),
             armor: [t.head_arm, t.body_arm],
@@ -260,8 +279,11 @@ impl Blow {
     }
 }
 
-/// `onTargetHit` / `onTargetMissed` of the attacker's perks once the blow is done.
-pub(super) fn after_blow(b: &mut FlatBattleState, atk: usize, blow: Blow, landed: bool) {
+/// `onTargetHit` / `onTargetMissed` of the attacker's perks once the blow is done, and what grows on both sides.
+pub(super) fn after_blow(b: &mut FlatBattleState, atk: usize, blow: Blow, prof: &AttackProfile, landed: bool) {
+    let t = &b.actors[blow.target];
+    let (lost, injured) = (i32::from(blow.hp) - i32::from(t.hp), t.injury_count as u8 > blow.injuries);
+    veterans::exchange(b, atk, blow.target, prof, landed, lost, injured);
     let own = b.actors[atk].talents;
     if !own.any() {
         return;
@@ -344,7 +366,8 @@ fn terrify(b: &mut FlatBattleState, uid: usize) {
 }
 
 /// `effects.pale_crusader_hq_sanctuary` when a pillar falls: without another one the ward bursts and shakes its side.
-pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize) {
+pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
+    veterans::after_fall(b, victim, tile);
     let (side, n) = (b.actors[victim].side, b.n_actors);
     if !b.actors[victim].talents.has(Talent::Pillar) || b.pillar_stands(side)
         || !b.actors[..n].iter().any(|a| a.side == side && a.alive() && a.talents.has(Talent::Sanctuary))
@@ -422,7 +445,7 @@ fn mend(a: &mut FlatActor, hp: i16) {
 
 /// `onDamageReceived` of the target, then `onTargetHit` of the attacker.
 pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, hp_dmg: i32) {
-    on_wounded(b, tgt, hp_dmg);
+    wound(b, tgt, hp_dmg);
     let (own, theirs) = (b.actors[atk].talents, b.actors[tgt].talents);
     if !own.any() && !theirs.any() {
         return;
@@ -500,6 +523,7 @@ pub(super) fn after_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: 
 
 /// `onTargetKilled`.
 pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) {
+    veterans::after_kill(b, killer, hostile);
     let round = b.round;
     let a = &mut b.actors[killer];
     if hostile && a.talents.has(Talent::ChainSlash) && a.talents.slash_round != round {
@@ -537,6 +561,7 @@ pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) 
 }
 
 pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
+    veterans::turn_start(b, uid);
     let (side, tile, own) = (b.actors[uid].side, b.actors[uid].tile, b.actors[uid].talents);
     if own.has(Talent::BarrowLord) {
         mend(&mut b.actors[uid], 25);
@@ -566,6 +591,7 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
 }
 
 pub(super) fn turn_end(a: &mut FlatActor, round: u16) {
+    veterans::turn_end(a, round);
     let ends = |turns: &mut u8| {
         let was = *turns;
         *turns = was.saturating_sub(1);

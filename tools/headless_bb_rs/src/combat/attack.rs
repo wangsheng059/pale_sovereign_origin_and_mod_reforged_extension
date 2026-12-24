@@ -11,6 +11,7 @@ use super::damage::{
 };
 use super::morale::{check_morale_dir, low_morale, roll_morale_check, struck_difficulty};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
+use super::veterans;
 use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
 use super::talents;
 use super::effects::{
@@ -695,15 +696,15 @@ fn execute_attack_hit_expected(
 ) -> bool {
     let (mut blow, mut landed) = (None, false);
     let done = resolve_expected_hit(b, atk_uid, tgt_uid, prof, prob_scale, skip_costs, bb_last_hit, &mut landed, &mut blow);
-    finish_blow(b, atk_uid, blow, landed);
+    finish_blow(b, atk_uid, blow, prof, landed);
     *landed_hit |= landed;
     done
 }
 
-/// Runs what the attacker's perks do after the blow, whichever way it went.
-fn finish_blow(b: &mut FlatBattleState, atk_uid: usize, blow: Option<talents::Blow>, landed: bool) {
+/// Runs what the perks of both do after the blow, whichever way it went.
+fn finish_blow(b: &mut FlatBattleState, atk_uid: usize, blow: Option<talents::Blow>, prof: &AttackProfile, landed: bool) {
     if let Some(blow) = blow {
-        talents::after_blow(b, atk_uid, blow, landed);
+        talents::after_blow(b, atk_uid, blow, prof, landed);
     }
 }
 
@@ -828,7 +829,7 @@ fn resolve_expected_hit(
         if !used_ta {
             if let Some(bu) = find_ranged_cover_blocker(b, atk_uid, tgt_uid) {
                 ranged_unobstructed = false;
-                let div_frac = if (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 { 0.50f32 } else { 0.75f32 };
+                let div_frac = veterans::blocked_share(b, atk_uid, tgt_uid);
                 main_scale = prob_scale * (1.0 - div_frac);
                 let mut div_prof = *prof;
                 div_prof.ap_cost = 0;
@@ -1409,7 +1410,7 @@ fn resolve_expected_hit(
         if !prof.is_ranged && is_devastating_blow { eff_hc += 35; }
         if prof.is_vampire_bite { eff_hc += 35; }
         if leverage_applies(b, atk_uid, actual_tgt, prof) { eff_hc += 20; }
-        eff_hc += talents::head_bonus(b, atk_uid, actual_tgt);
+        eff_hc += talents::head_bonus(b, atk_uid, actual_tgt, prof);
         if prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
             && ((b.actors[atk_uid].flags & FL_IS_XBOW) != 0 || (b.actors[atk_uid].flags2 & FL2_HAS_FIREARM) != 0)
@@ -1426,7 +1427,7 @@ fn resolve_expected_hit(
             let tr = b.actors[actual_tgt].effective_reach(adj_phalanx_allies(b, actual_tgt));
             eff_hc += (ar - tr).max(0) * 10;
         }
-        (eff_hc.clamp(0, 100) as f32) * 0.01
+        (veterans::steer(b, atk_uid, actual_tgt, prof, eff_hc.clamp(0, 100)) as f32) * 0.01
     };
     let p_body = 1.0 - p_head;
 
@@ -2061,7 +2062,7 @@ fn execute_attack_hit(
     }
     let (mut blow, mut landed) = (None, false);
     let done = resolve_hit_roll(b, atk_uid, tgt_uid, prof, bb_last_hit, landing, &mut landed, &mut blow);
-    finish_blow(b, atk_uid, blow, landed);
+    finish_blow(b, atk_uid, blow, prof, landed);
     *landed_hit |= landed;
     done
 }
@@ -2191,7 +2192,7 @@ fn resolve_hit_roll(
             let blockers: Vec<usize> = ranged_cover_blockers(b, atk_uid, b.actors[atk_uid].tile, tgt_uid).collect();
             if !blockers.is_empty() {
                 ranged_unobstructed = false;
-                let div_pct = if (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 { 50 } else { 75 };
+                let div_pct = (100.0f32 * veterans::blocked_share(b, atk_uid, tgt_uid)).ceil() as i32;
                 if b.rng.randint(1, 100) <= div_pct {
                     let bu = blockers[if blockers.len() > 1 { b.rng.randint(0, blockers.len() as i32 - 1) as usize } else { 0 }];
                     actual_tgt = bu;
@@ -2866,6 +2867,7 @@ fn resolve_hit_roll(
     if prof.is_ranged && (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 && ranged_unobstructed {
         eff_dir_add += if (b.actors[atk_uid].flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
     }
+    eff_dir_add += veterans::gap_spread(b, atk_uid, prof);
     // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
     let rib_m = between_the_ribs_mult(b, atk_uid, actual_tgt, prof);
     let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m).max(0.0);
@@ -2916,7 +2918,7 @@ fn resolve_hit_roll(
         if leverage_applies(b, atk_uid, actual_tgt, prof) {
             eff_hc += 20;
         }
-        eff_hc += talents::head_bonus(b, atk_uid, actual_tgt);
+        eff_hc += talents::head_bonus(b, atk_uid, actual_tgt, prof);
         if prof.is_ranged
             && (b.actors[atk_uid].perks2 & PERK2_IRON_SIGHTS) != 0
             && ((b.actors[atk_uid].flags & FL_IS_XBOW) != 0 || (b.actors[atk_uid].flags2 & FL2_HAS_FIREARM) != 0)
@@ -2935,7 +2937,8 @@ fn resolve_hit_roll(
             let tr = b.actors[actual_tgt].effective_reach(adj_phalanx_allies(b, actual_tgt));
             eff_hc += (ar - tr).max(0) * 10;
         }
-        !tgt_imm_head && b.rng.randint(1, 100) <= eff_hc.clamp(0, 100)
+        let eff_hc = veterans::steer(b, atk_uid, actual_tgt, prof, eff_hc.clamp(0, 100));
+        !tgt_imm_head && b.rng.randint(1, 100) <= eff_hc
     };
     // Gen 88 (#24): Head Hunter stacks on ANY head hit (`is_head == true`) that did not consume Head Hunter itself, deduped per skill_exec_seq!
     if is_head

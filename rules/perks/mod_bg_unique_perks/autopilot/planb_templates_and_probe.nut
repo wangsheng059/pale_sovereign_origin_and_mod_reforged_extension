@@ -816,8 +816,16 @@ foreach (key in ["hollow_skull", "thick_hide", "frail_bone", "loose_skull", "cra
 foreach (key in ["blood_feast", "barrow_lord", "eternal_legion", "hex_domain", "barrow_chant", "blinding_hex", "blood_thirst"])
     F.TalentKeys["perk.pale_sb_" + key] <- key;
 foreach (key in ["arena_veteran", "undying_saint", "one_strike", "sword_saint", "armor_breaker", "hunting_fever",
-    "pack_leader", "shared_hatred"])
+    "pack_leader", "shared_hatred", "crowd_favorite", "graceful_evasion", "blood_sacrifice", "reward_punish"])
     F.TalentKeys["perk.bgp_" + key] <- key;
+foreach (key in ["through_the_gaps", "king_of_all_weapons", "formidable_approach", "pattern_recognition", "vengeful_spite",
+    "feral_rage", "nailed_it", "swift_stabs", "dismemberment", "entrenched", "terrifying_visage", "soul_link", "vanquisher"])
+    F.TalentKeys["perk.rf_" + key] <- key;
+F.TalentKeys["perk.rf_the_rush_of_battle"] <- "rush_of_battle";
+F.TalentKeys["racial.rf_draugr"] <- "draugr";
+F.TalentKeys["trait.brute"] <- "brute";
+F.TalentKeys["trait.oath_of_wrath"] <- "oath_wrath";
+F.TalentKeys["effects.bgp_necro_hunger"] <- "necro_hunger";
 foreach (key in ["righteousness", "fortification", "valor"])
     F.TalentKeys["trait.pale_co_" + key] <- "oath_" + key;
 F.TalentKeys["trait.pale_crusader_penitent_resolve"] <- "penitent";
@@ -895,6 +903,48 @@ F.talentStateJson <- function( _key, _skill )
     return "";
 };
 
+// What veterans have built up in this battle (Drive in tools/headless_bb_rs/src/state/talents.rs).
+F.driveJson <- function( _skills )
+{
+    local out = "";
+    local add = @(_field, _value) out += (out == "" ? "" : ",") + "\"" + _field + "\":" + _value;
+    local rush = _skills.getSkillByID("perk.rf_the_rush_of_battle");
+    if (rush != null && rush.getStacks() > 0) add("rush", "[" + rush.m.NewStacks + "," + rush.m.OldStacks + "]");
+    foreach (field, id in { spite = "perk.rf_vengeful_spite", dugin = "perk.rf_entrenched", crowd = "perk.bgp_crowd_favorite",
+        evade = "perk.bgp_graceful_evasion", sacr = "perk.bgp_blood_sacrifice" })
+    {
+        local perk = _skills.getSkillByID(id);
+        if (perk != null && perk.m.Stacks > 0) add(field, perk.m.Stacks);
+    }
+    local rage = _skills.getSkillByID("perk.rf_feral_rage");
+    if (rage != null && rage.m.RageStacks > 0) add("feral", rage.m.RageStacks);
+    local stabs = _skills.getSkillByID("perk.rf_swift_stabs");
+    if (stabs != null && stabs.m.IsInEffect) add("stab", 1);
+    local vanquisher = _skills.getSkillByID("perk.rf_vanquisher");
+    if (vanquisher != null) add("vanq", "[" + (vanquisher.m.IsSpent ? 1 : 0) + "," + (vanquisher.m.IsInEffect ? 1 : 0) + "]");
+    // The round after the one they were given in is their last.
+    foreach (field, id in { orders = "effects.bgp_iron_orders", hunt = "effects.bgp_hunting_hour" })
+    {
+        local effect = _skills.getSkillByID(id);
+        if (effect != null) add(field, effect.m.AppliedRound + 1);
+    }
+    local approach = _skills.getSkillByID("perk.rf_formidable_approach");
+    if (approach != null && approach.m.Enemies.len() != 0)
+    {
+        local ids = "";
+        foreach (id in approach.m.Enemies) ids += (ids == "" ? "" : ",") + id;
+        add("appr", "[" + ids + "]");
+    }
+    local pattern = _skills.getSkillByID("perk.rf_pattern_recognition");
+    if (pattern != null && pattern.m.Opponents.len() != 0)
+    {
+        local pairs = "";
+        foreach (id, count in pattern.m.Opponents) pairs += (pairs == "" ? "" : ",") + "[" + id + "," + count + "]";
+        add("patt", "[" + pairs + "]");
+    }
+    return out == "" ? "" : ",\"drv\":{" + out + "}";
+};
+
 F.talentsJson <- function( _actor )
 {
     local skills = _actor.getSkills(), keys = "", out = "";
@@ -927,6 +977,7 @@ F.talentsJson <- function( _actor )
         local effect = skills.getSkillByID(id);
         if (effect != null && effect.m.Stacks > 0) out += ",\"" + field + "\":" + effect.m.Stacks;
     }
+    out += this.driveJson(skills);
     if (keys != "")
         out += ",\"tal\":[" + keys + "]";
     // The holy frenzy ends with the holder's next turn, the oathtaker's one not before the round after its start.

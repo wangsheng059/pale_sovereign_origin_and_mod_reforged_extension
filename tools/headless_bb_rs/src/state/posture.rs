@@ -4,16 +4,18 @@
 //! `refresh_postures` adds the difference whenever units move, fall or lose their shield.
 
 use super::*;
+use crate::hex::zoc_count_at;
 
-const MOVED_BY_PLACE: [Talent; 10] = [
+const MOVED_BY_PLACE: [Talent; 13] = [
     Talent::LegionDiscipline, Talent::FormerComrade, Talent::StormRift, Talent::ChainResonator, Talent::ShieldLock,
     Talent::OathRighteous, Talent::Sanctuary, Talent::Beast, Talent::GravePact,
-    Talent::SharedHatred,
+    Talent::SharedHatred, Talent::Entrenched, Talent::SoulLink, Talent::FormidableApproach,
 ];
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct Posture {
     pub melee_skill: i16,
+    pub ranged_skill: i16,
     pub defense: [i16; 2],
     pub resolve: i16,
     pub initiative: i16,
@@ -25,6 +27,8 @@ pub struct Posture {
     pub paired: bool,
     /// The grave pact's champion is near enough to take his share.
     pub warded: bool,
+    /// `perk.rf_soul_link`: a friend beside takes his share.
+    pub linked: bool,
 }
 
 impl Posture {
@@ -60,6 +64,28 @@ impl FlatBattleState {
             let o = &self.actors[usize::from(i)];
             o.alive_on_map() && self.map.tile_dist(a.tile, o.tile) == 1
         })
+    }
+
+    /// `perk.rf_entrenched`: a bow or crossbow in hand and an unengaged friend holding ground beside.
+    pub fn holds_trench(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        a.is_ranged() && a.disarm_turns == 0 && self.neighbors_of(uid)
+            .any(|o| o.side == a.side && o.faction == a.faction && o.has_zoc() && zoc_count_at(self, o.tile, o.side) == 0)
+    }
+
+    /// `special.rf_formidable_approach_manager`: whoever comes to stand beside an enemy is held at bay, whoever leaves is not.
+    fn settle_approaches(&mut self) {
+        for uid in 0..self.n_actors {
+            let a = &self.actors[uid];
+            if !a.talents.has(Talent::FormidableApproach) || !a.alive_on_map() {
+                continue;
+            }
+            let now = self.neighbors_of(uid).filter(|o| o.side != a.side).fold(0u64, |m, o| m | 1 << o.uid.min(63));
+            let holds = a.has_zoc() && !a.is_rooted();
+            let drive = &mut self.actors[uid].talents.drive;
+            drive.at_bay = if holds { drive.at_bay & now | now & !drive.near } else { 0 };
+            drive.near = now;
+        }
     }
 
     fn posture(&self, uid: usize) -> Posture {
@@ -123,6 +149,13 @@ impl FlatBattleState {
                 o.alive_on_map() && self.map.tile_dist(a.tile, o.tile) <= 2
             });
         }
+        if own.has(Talent::Entrenched) && own.drive.dug_in > 0 && self.holds_trench(uid) {
+            let bonus = own.drive.trench();
+            p.ranged_skill = bonus;
+            p.add(0, [0, bonus], bonus);
+        }
+        p.linked = own.has(Talent::SoulLink)
+            && self.neighbors_of(uid).any(|o| o.side == a.side && !o.talents.has(Talent::SoulLink));
         p
     }
 
@@ -131,16 +164,19 @@ impl FlatBattleState {
             .any(|a| a.talents.any() && a.talents.has_any(&MOVED_BY_PLACE) || a.talents.posture != Posture::default())
     }
 
-    /// Notes what the root position gives. Combat applies the damage multiplier and the vengeance on its own, so
-    /// those two leave the live values.
+    /// Notes what the root position gives. Combat applies the damage multipliers and the vengeance on its own, so
+    /// they leave the live values.
     pub(super) fn capture_postures(&mut self, damage: bool) {
         if self.has_postures() {
             for uid in 0..self.n_actors {
                 let posture = self.posture(uid);
+                let near = self.neighbors_of(uid).filter(|o| o.side != self.actors[uid].side).fold(0u64, |m, o| m | 1 << o.uid.min(63));
                 let a = &mut self.actors[uid];
                 a.talents.posture = posture;
+                a.talents.drive.near = near;
                 if damage {
                     a.recv_tot /= posture.received_mult();
+                    if posture.linked { a.recv_reg /= 0.6; }
                 }
             }
         }
@@ -153,6 +189,7 @@ impl FlatBattleState {
         if !self.has_postures() {
             return;
         }
+        self.settle_approaches();
         let mut new = [Posture::default(); MAX_ACTORS];
         let n = self.n_actors.min(MAX_ACTORS);
         for (uid, slot) in new[..n].iter_mut().enumerate() {
@@ -164,9 +201,7 @@ impl FlatBattleState {
                 continue;
             }
             a.talents.posture = new;
-            let skill = new.melee_skill - old.melee_skill;
-            a.r1_msk_unbaked += f32::from(skill);
-            a.msk += skill;
+            a.add_flat_skill(new.melee_skill - old.melee_skill, new.ranged_skill - old.ranged_skill);
             a.add_flat_defense(new.defense[0] - old.defense[0], new.defense[1] - old.defense[1]);
             a.brav += new.resolve - old.resolve;
             a.mental_brav += new.mental - old.mental;

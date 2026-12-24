@@ -258,3 +258,91 @@ fn a_broken_shield_defends_no_more() {
     assert!(!b.actors[1].has_shield());
     assert_eq!((b.actors[1].effective_mdef(0), b.actors[1].effective_rdef(0)), (before.0 - 15, before.1 - 20));
 }
+
+fn strike(b: &mut FlatBattleState, attacker: usize, target: usize) {
+    let p = AttackProfile::primary_of(&b.actors[attacker]);
+    b.actors[attacker].ap = 9;
+    execute_attack(b, attacker, target, &p);
+}
+
+#[test]
+fn familiar_opponents_are_read() {
+    let mut b = duel(json!({"tal": ["pattern_recognition"], "drv": {"patt": [[2, 6]]}}), json!({"hp": 900, "hpMax": 900}));
+    let fresh = chance(&duel(json!({"tal": ["pattern_recognition"]}), json!({"hp": 900, "hpMax": 900})));
+    assert_eq!(chance(&b) - fresh, 16);
+    strike(&mut b, 0, 1);
+    assert_eq!(b.actors[0].talents.drive.insight(1), 17.0);
+    strike(&mut b, 1, 0);
+    assert_eq!(b.actors[0].talents.drive.insight(1), 18.0, "being attacked teaches as well");
+}
+
+#[test]
+fn whoever_steps_up_is_held_at_bay_until_he_lands_a_blow() {
+    let mut b = battle(vec![
+        actor(1, 0, 5, 5, json!({"tal": ["formidable_approach"], "reach": 6})),
+        actor(2, 1, 5, 7, json!({"msk": 300, "reach": 3})),
+    ]);
+    let beside = b.map.neighbors[b.actors[1].tile as usize].into_iter()
+        .find(|&t| t >= 0 && b.map.tile_dist(t, b.actors[0].tile) == 1).unwrap();
+    assert!(move_actor(&mut b, 1, beside, 2, 4, 1));
+    assert_eq!(b.actors[0].talents.drive.at_bay, 2);
+    b.rng = FastRng::new(3);
+    strike(&mut b, 1, 0);
+    assert_eq!(b.actors[0].talents.drive.at_bay, 0);
+    // Standing there already is no approach.
+    assert_eq!(duel(json!({"tal": ["formidable_approach"]}), json!({})).actors[0].talents.drive.at_bay, 0);
+}
+
+#[test]
+fn the_rush_of_battle_cheapens_skills_and_ebbs_away() {
+    let row = json!(["actives.slash", 4, 9, 1, 1, 0, 9, 100, 0, 0]);
+    let slots = json!({"tal": ["rush_of_battle"], "drv": {"rush": [2, 0]}, "skSlots": [row], "skFatRaw": [10.0], "skFatAdd": [0]});
+    let mut b = duel(slots, json!({"hp": 900, "hpMax": 900}));
+    let price = |b: &FlatBattleState| b.actors[0].adjust_dynamic_skill_ap_fat(Some(0), SSID_PRIMARY_MELEE, 4, 9).1;
+    let speed = b.actors[0].stat_initiative();
+    assert_eq!(price(&b), 9);
+    strike(&mut b, 0, 1);
+    strike(&mut b, 0, 1);
+    assert_eq!((b.actors[0].talents.drive.rush, price(&b)), ([4, 0], 8));
+    b.actors[0].fat = 0;
+    assert_eq!(b.actors[0].stat_initiative() - speed, 10.0);
+}
+
+#[test]
+fn a_linked_soul_bears_its_share() {
+    let mut b = battle(vec![
+        actor(1, 0, 5, 5, json!({"msk": 300, "dMin": 50, "dMax": 50})),
+        actor(2, 1, 5, 6, json!({"tal": ["soul_link"], "mor": 5})), actor(3, 1, 5, 7, json!({"mor": 5})),
+    ]);
+    assert!(b.actors[1].talents.posture.linked);
+    while b.actors[1].hp == 100 { strike(&mut b, 0, 1); }
+    let (lost, shared) = (100 - i32::from(b.actors[1].hp), 100 - i32::from(b.actors[2].hp));
+    assert_eq!(shared, (lost * 2 + 2) / 3);
+}
+
+#[test]
+fn rage_rises_with_wounds_and_cools_at_turn_start() {
+    let mut b = duel(json!({"msk": 300}), json!({"tal": ["feral_rage"], "hp": 900, "hpMax": 900, "drv": {"feral": 4}}));
+    let resolve = b.actors[1].brav;
+    while b.actors[1].hp == 900 { strike(&mut b, 0, 1); }
+    assert_eq!((b.actors[1].talents.drive.feral, b.actors[1].brav - resolve), (5, 2));
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(b.actors[1].talents.drive.feral, 2);
+}
+
+#[test]
+fn a_trench_needs_a_friend_holding_the_line() {
+    let archer = |ally: Value| battle(vec![
+        actor(1, 1, 5, 5, json!({"tal": ["entrenched"], "isRng": true, "drv": {"dugin": 2}})),
+        actor(2, 1, 5, 6, ally), actor(3, 0, 12, 12, json!({})),
+    ]);
+    let mut b = archer(json!({}));
+    assert!(b.holds_trench(0));
+    assert_eq!(b.actors[0].talents.posture.ranged_skill, 9);
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!((b.actors[0].talents.drive.dug_in, b.actors[0].talents.posture.resolve), (3, 11));
+    b.actors[1].stun_turns = 2;
+    b.actors[1].effects |= EFF_STUNNED;
+    b.refresh_postures();
+    assert_eq!(b.actors[0].talents.posture.ranged_skill, 0);
+}

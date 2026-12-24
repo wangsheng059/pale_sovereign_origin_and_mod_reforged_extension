@@ -485,7 +485,7 @@ pub(super) fn try_attacks_and_walls(
             };
             let hc_raw_s = calc_hitchance(b, uid, fi, &pri) as f32 * 0.01;
             let hc = if raw_blk_s.is_some() {
-                let div_frac = if (a.perks & PERK_BULLSEYE) != 0 { 0.50 } else { 0.75 };
+                let div_frac = crate::combat::blocked_share(b, uid, fi);
                 hc_raw_s * (1.0 - div_frac)
             } else {
                 hc_raw_s

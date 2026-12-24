@@ -51,8 +51,109 @@ talents! {
     // the packet checks the weapon of PlateBreaker and the armor of Ghostlike.
     OneStrike = "one_strike", SwordSaint = "sword_saint", PlateBreaker = "armor_breaker", HuntingFever = "hunting_fever",
     Ghostlike = "ghostlike",
+    // Perks that grow with the fight (`combat/veterans.rs`), most of them of Reforged's veterans.
+    ThroughTheGaps = "through_the_gaps", KingOfSpears = "king_of_all_weapons", FormidableApproach = "formidable_approach",
+    PatternRecognition = "pattern_recognition", RushOfBattle = "rush_of_battle", VengefulSpite = "vengeful_spite",
+    FeralRage = "feral_rage", NailedIt = "nailed_it", SwiftStabs = "swift_stabs", Dismemberment = "dismemberment",
+    Entrenched = "entrenched", TerrifyingVisage = "terrifying_visage", SoulLink = "soul_link", Vanquisher = "vanquisher",
+    CrowdFavorite = "crowd_favorite", GracefulEvasion = "graceful_evasion", BloodSacrifice = "blood_sacrifice",
+    RewardPunish = "reward_punish", NecroHunger = "necro_hunger",
+    Draugr = "draugr", Brute = "brute", OathWrath = "oath_wrath",
     // `effects.pale_inscription`.
     InscribedDread = "insc_dread", InscribedResonance = "insc_resonance", InscribedEdge = "insc_edge",
+}
+
+/// What a veteran has built up in this battle, and the blows already counted for it.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct Drive {
+    /// `perk.rf_formidable_approach`: enemies held at bay, and those adjacent when that was last settled, by index.
+    pub at_bay: u64,
+    pub near: u64,
+    /// `perk.rf_pattern_recognition`: opponents (index + 1) and the exchanges with each.
+    pub patterns: [[u8; 2]; 6],
+    /// `perk.rf_the_rush_of_battle`: new and old stacks.
+    pub rush: [u8; 2],
+    pub spite: u8,
+    pub feral: u8,
+    /// `perk.rf_entrenched`, at most 5.
+    pub dug_in: u8,
+    pub crowd: u8,
+    pub evasion: u8,
+    pub sacrifice: u8,
+    /// `perk.rf_swift_stabs` is in effect.
+    pub stabbing: bool,
+    /// `perk.rf_vanquisher`: used up this turn, in effect for the next skill.
+    pub vanquished: bool,
+    pub vanquishing: bool,
+    /// Rounds in which `effects.bgp_iron_orders` and `effects.bgp_hunting_hour` were given, plus one.
+    pub orders: u16,
+    pub hunt: u16,
+    /// Last skill use counted as attacker, as attacker who hit, as target, and as target who was hurt:
+    /// its number and the opponent.
+    pub swung: [u16; 2],
+    pub landed: [u16; 2],
+    pub struck: [u16; 2],
+    pub bruised: [u16; 2],
+}
+
+impl Drive {
+    fn from_json(v: &Value) -> Self {
+        let small = |v: &Value, most: u64| v.as_u64().unwrap_or(0).min(most) as u8;
+        let round = |v: &Value| v.as_u64().unwrap_or(0).min(u16::MAX.into()) as u16;
+        let v = &v["drv"];
+        Self {
+            rush: [small(&v["rush"][0], 5), small(&v["rush"][1], 5)],
+            spite: small(&v["spite"], 99),
+            feral: small(&v["feral"], 99),
+            dug_in: small(&v["dugin"], 5),
+            crowd: small(&v["crowd"], 5),
+            evasion: small(&v["evade"], 99),
+            sacrifice: small(&v["sacr"], 99),
+            stabbing: small(&v["stab"], 1) != 0,
+            vanquished: small(&v["vanq"][0], 1) != 0,
+            vanquishing: small(&v["vanq"][1], 1) != 0,
+            orders: round(&v["orders"]),
+            hunt: round(&v["hunt"]),
+            ..Self::default()
+        }
+    }
+
+    pub fn rush_stacks(&self) -> u8 {
+        (self.rush[0] + self.rush[1]).min(5)
+    }
+
+    /// `FatigueCostMult` of all active skills in the rush of battle.
+    pub fn rush_mult(&self) -> f32 {
+        1.0 - 0.05 * f32::from(self.rush_stacks())
+    }
+
+    /// What `perk.rf_entrenched` gives while friends hold the line.
+    pub fn trench(&self) -> i16 {
+        if self.dug_in == 0 { 0 } else { 5 + 2 * i16::from(self.dug_in) }
+    }
+
+    /// Skill and defense against an opponent whose moves are known: 3 per exchange up to 15, then 1.
+    pub fn insight(&self, opponent: usize) -> f32 {
+        let known = self.patterns.iter().find(|p| usize::from(p[0]) == opponent + 1).map_or(0, |p| p[1]);
+        f32::from(if known <= 5 { 3 * known } else { known.saturating_add(10) })
+    }
+
+    pub fn study(&mut self, opponent: usize) {
+        let id = opponent as u8 + 1;
+        let slot = match self.patterns.iter().position(|p| p[0] == id) {
+            Some(i) => i,
+            // The least known one gives way.
+            None => (0..self.patterns.len()).min_by_key(|&i| self.patterns[i][1]).unwrap_or(0),
+        };
+        let count = if self.patterns[slot][0] == id { self.patterns[slot][1] } else { 0 };
+        self.patterns[slot] = [id, count.saturating_add(1)];
+    }
+}
+
+/// `RF_isNewSkillUseOrEntity`: false when the last blow counted here was of the same skill use and opponent.
+pub fn is_new_blow(last: &mut [u16; 2], skill_use: u32, opponent: usize) -> bool {
+    let this = [skill_use as u16, opponent as u16 + 1];
+    std::mem::replace(last, this) != this
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -94,6 +195,7 @@ pub struct TalentState {
     pub champion: Option<u16>,
     /// What the unit currently gets from its place (`FlatBattleState::refresh_postures`).
     pub posture: Posture,
+    pub drive: Drive,
 }
 
 impl TalentState {
@@ -122,6 +224,7 @@ impl TalentState {
             fever: n("fevrS").min(3) as u8,
             rage: v["insc"][0].as_u64().unwrap_or(0).min(3) as u8,
             resonance_round: v["insc"][1].as_u64().unwrap_or(0).min(u16::MAX.into()) as u16,
+            drive: Drive::from_json(v),
             ..Self::default()
         }
     }
@@ -152,7 +255,8 @@ impl TalentState {
     /// `DamageTotalMult` of stacks and conditions that change in battle, which the live properties contain.
     pub fn standing_damage_mult(&self, hp: i16, hp_max: i16, morale_below_steady: u8) -> f32 {
         let gain = |stacks: u8, each: f32| 1.0 + each * f32::from(stacks);
-        let mut mult = gain(self.feast, 0.05) * gain(self.hatred, 0.08) * gain(self.fever, 0.05) * gain(self.rage, 0.10);
+        let mut mult = gain(self.feast, 0.05) * gain(self.hatred, 0.08) * gain(self.fever, 0.05) * gain(self.rage, 0.10)
+            * gain(self.drive.spite, 0.05) * gain(self.drive.sacrifice, 0.15);
         if self.daunted > 0 {
             mult *= 0.5;
         }
@@ -166,9 +270,9 @@ impl TalentState {
         mult
     }
 
-    /// `DamageReceivedTotalMult` of the penitent's stacks.
-    pub fn penance_received(&self) -> f32 {
-        1.0 - 0.03 * f32::from(self.penance)
+    /// `DamageReceivedTotalMult` of the penitent's stacks and of feral rage.
+    pub fn stacks_received(&self) -> f32 {
+        (1.0 - 0.03 * f32::from(self.penance)) * (1.0 - 0.02 * f32::from(self.drive.feral)).max(0.3)
     }
 
     /// Flat change of melee and ranged skill from the timed effects.

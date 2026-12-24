@@ -283,6 +283,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     let covered = (b.actors[uid].effects & EFF_COVERED_BY_ALLY) != 0;
     // Gen 88 (#43): Fly Swarm +4 Fatigue upon starting movement
     apply_fly_swarm_action_fatigue(b, uid);
+    let conquered = b.actors[uid].talents.has(Talent::Vanquisher) && b.actors[uid].has_gain_ground_tile(dest);
     // Gen 88 (#39): Moving clears Gain Ground tiles
     b.actors[uid].clear_gain_ground_tiles();
     // Check ZoC AoO if leaving hostile ZoC (bypassed by Footwork or `rf_cover_ally`)
@@ -425,6 +426,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     b.refresh_dynamic_auras();
     b.sync_aura_receivers(uid);
     super::talents::after_walk(b, uid);
+    super::veterans::take_ground(&mut b.actors[uid], conquered);
     settle_arrival(b, uid);
     true
 }

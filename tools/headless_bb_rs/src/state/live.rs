@@ -2178,6 +2178,7 @@ fn parse_live_public_value_inner(
                 a.undead_fatigue_rule = 1;
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
+            a.restore_skill_prices();
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
             // What lasts of the turn order bonus: the first round's own rewards are over when the next one starts.
             a.init_order -= a.order_points();
@@ -2752,6 +2753,18 @@ fn parse_live_public_value_inner(
     }).collect();
     for (a, (met, haunted, master, champion)) in state.actors.iter_mut().zip(links) {
         (a.talents.met, a.talents.haunted, a.talents.master, a.talents.champion) = (met, haunted, master, champion);
+    }
+    for (a, av) in state.actors.iter_mut().zip(v["actors"].as_array().into_iter().flatten()).take(state.n_actors) {
+        let drive = &mut a.talents.drive;
+        drive.at_bay = mask(&av["drv"]["appr"]);
+        let known = av["drv"]["patt"].as_array().into_iter().flatten()
+            .filter_map(|pair| Some([index(&pair[0])? as u8 + 1, pair[1].as_u64()?.min(99) as u8]));
+        for pair in known {
+            // Six opponents are remembered; the best known ones matter most.
+            if let Some(slot) = drive.patterns.iter_mut().min_by_key(|p| p[1]).filter(|p| p[1] < pair[1]) {
+                *slot = pair;
+            }
+        }
     }
     state.unbake_soul_fear(has_damage_properties(v));
     state.capture_postures(has_damage_properties(v));
