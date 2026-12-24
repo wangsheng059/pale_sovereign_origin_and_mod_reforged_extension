@@ -20,19 +20,73 @@
         showCompanyPanel.call(this);
     };
 
+    // Keep Pale Sovereign 2K loading paintings fully visible above the footer bar (no top-bar cropping).
+    var fitPaleLoadingArt = function (screen) {
+        if (!screen || !screen.mContainer || !screen.mBackgroundImage) return;
+        if (!screen.mContainer.hasClass("pale-loading-art")) return;
+        var img = screen.mBackgroundImage;
+        var el = img[0];
+        if (!el || !el.naturalWidth || !el.naturalHeight) return;
+        var pw = screen.mContainer.innerWidth() || $(window).width() || 1920;
+        var ph = screen.mContainer.innerHeight() || $(window).height() || 1080;
+        var footer = screen.mContainer.children(".screen-footer");
+        var fh = footer.length ? footer.outerHeight() : 0;
+        if (!fh || fh <= 0) {
+            var rem = parseFloat($("html").css("font-size")) || 10;
+            fh = Math.round(rem * 10);
+        }
+        var availH = Math.max(120, ph - fh);
+        var scale = Math.min(pw / el.naturalWidth, availH / el.naturalHeight);
+        var w = Math.round(el.naturalWidth * scale);
+        var h = Math.round(el.naturalHeight * scale);
+        var left = Math.round((pw - w) / 2);
+        var top = Math.round((availH - h) / 2);
+        img.css({
+            "width": w + "px",
+            "height": h + "px",
+            "left": left + "px",
+            "top": top + "px",
+            "margin-left": "0px",
+            "margin-top": "0px"
+        });
+    };
+
     var createLoadingScreen = LoadingScreen.prototype.createDIV;
     LoadingScreen.prototype.createDIV = function (parent) {
         createLoadingScreen.call(this, parent);
         this.mPaleDefaultLoadingTitle = this.mTipOfTheDayLabel.siblings(".title").text();
+        var self = this;
+        if (this.mBackgroundImage) {
+            this.mBackgroundImage.load(function () {
+                fitPaleLoadingArt(self);
+                setTimeout(function () { fitPaleLoadingArt(self); }, 30);
+            });
+            $(window).off("resize.paleLoading").on("resize.paleLoading", function () {
+                fitPaleLoadingArt(self);
+            });
+        }
     };
 
     var showLoadingScreen = LoadingScreen.prototype.show;
     LoadingScreen.prototype.show = function (data) {
+        var imgPath = data && data.imagePath ? String(data.imagePath) : "";
+        var isPaleArt = imgPath.indexOf("ui/screens/pale_sovereign_") === 0;
+        if (this.mContainer) {
+            this.mContainer.toggleClass("pale-loading-art", isPaleArt);
+        }
+        if (!isPaleArt && this.mBackgroundImage) {
+            this.mBackgroundImage.css({ "left": "", "top": "" });
+        }
         showLoadingScreen.call(this, data);
         if (this.mTipOfTheDayLabel !== null) {
             this.mTipOfTheDayLabel.siblings(".title").text(
                 data && data.PaleSovereignTitle ? data.PaleSovereignTitle : this.mPaleDefaultLoadingTitle
             );
+        }
+        if (isPaleArt) {
+            var self = this;
+            fitPaleLoadingArt(self);
+            setTimeout(function () { fitPaleLoadingArt(self); }, 30);
         }
     };
 

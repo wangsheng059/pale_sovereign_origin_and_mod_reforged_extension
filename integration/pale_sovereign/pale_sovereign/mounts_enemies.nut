@@ -1631,113 +1631,161 @@ E.isActorChampion <- function( _actor )
 // supplies a 1H backup melee weapon in Bag so AI can switch on break, dismount, or bogged melee.
 E.LanceConfigs <- {
     knight = {
-        Chance = 35, Families = ["horse"],
+        Chance = 35, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_heavy_lance"],
         ChampNamed = "scripts/items/weapons/named/named_pale_heavy_lance",
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/noble_sword", "scripts/items/weapons/warhammer", "scripts/items/weapons/fighting_axe"]
     },
     rf_knight_anointed = {
-        Chance = 35, Families = ["horse"],
+        Chance = 35, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_heavy_lance"],
         ChampNamed = "scripts/items/weapons/named/named_pale_heavy_lance",
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/noble_sword", "scripts/items/weapons/warhammer", "scripts/items/weapons/winged_mace"]
     },
     rf_marshal = {
-        Chance = 25, Families = ["horse"],
+        Chance = 25, Families = ["horse"], SpearTier = "B",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         ChampLances = ["scripts/items/weapons/pale_heavy_lance"],
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/noble_sword", "scripts/items/weapons/winged_mace"]
     },
     hedge_knight = {
-        Chance = 20, Families = ["horse"],
+        Chance = 20, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_war_lance", "scripts/items/weapons/pale_heavy_lance"],
         Shield = "scripts/items/shields/kite_shield",
         Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/winged_mace", "scripts/items/weapons/noble_sword"]
     },
     rf_squire = {
-        Chance = 20, Families = ["horse"],
+        Chance = 20, Families = ["horse"], SpearTier = "C",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/arming_sword"]
     },
     pale_crusader_paladin = {
-        Chance = 30, Families = ["horse"],
+        Chance = 30, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_crusader_lance"],
         Shield = "scripts/items/shields/pale_crusader_kite_shield",
         Backups = ["scripts/items/weapons/pale_crusader_sword", "scripts/items/weapons/pale_crusader_mace"]
     },
     pale_crusader_paladin_exemplar = {
-        Chance = 35, Families = ["horse"],
+        Chance = 35, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_crusader_lance"],
         ChampNamed = "scripts/items/weapons/named/named_pale_crusader_lance",
         Shield = "scripts/items/shields/pale_crusader_kite_shield",
         Backups = ["scripts/items/weapons/pale_crusader_sword", "scripts/items/weapons/pale_crusader_warhammer"]
     },
     pale_crusader_oathbringer = {
-        Chance = 20, Families = ["horse"],
+        Chance = 20, Families = ["horse"], SpearTier = "B",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         UpgradeChance = 10, UpgradeLance = "scripts/items/weapons/pale_crusader_lance",
         Shield = "scripts/items/shields/pale_crusader_kite_shield",
         Backups = ["scripts/items/weapons/pale_crusader_sword", "scripts/items/weapons/pale_crusader_flail"]
     },
     zombie_knight = {
-        Chance = 20, Families = ["horse"],
+        Chance = 20, Families = ["horse"], SpearTier = "C",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/winged_mace"]
     },
     rf_zombie_hero = {
-        Chance = 25, Families = ["horse"],
+        Chance = 25, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_war_lance", "scripts/items/weapons/pale_heavy_lance"],
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/noble_sword"]
     },
     rf_skeleton_legatus = {
-        Chance = 25, Families = ["horse"],
+        Chance = 25, Families = ["horse"], SpearTier = "A",
         Lances = ["scripts/items/weapons/pale_nether_lance"],
         Shield = "scripts/items/shields/ancient/tower_shield",
         Backups = ["scripts/items/weapons/ancient/khopesh", "scripts/items/weapons/ancient/ancient_sword"]
     },
     rf_skeleton_centurion = {
-        Chance = 20, Families = ["horse"],
+        Chance = 20, Families = ["horse"], SpearTier = "C",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         ChampLances = ["scripts/items/weapons/pale_nether_lance"],
         Shield = "scripts/items/shields/ancient/coffin_shield",
         Backups = ["scripts/items/weapons/ancient/khopesh", "scripts/items/weapons/ancient/ancient_sword"]
     },
     rf_bandit_baron = {
-        Chance = 20, Families = ["horse"],
+        Chance = 20, Families = ["horse"], SpearTier = "B",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/kite_shield",
         Backups = ["scripts/items/weapons/fighting_axe", "scripts/items/weapons/arming_sword", "scripts/items/weapons/morning_star"]
     },
     rr_bandit_captain = {
-        Chance = 15, Families = ["horse"],
+        Chance = 15, Families = ["horse"], SpearTier = "C",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/arming_sword", "scripts/items/weapons/morning_star"]
     },
     officer = {
-        Chance = 25, Families = ["camel"],
+        Chance = 25, Families = ["camel"], SpearTier = "B",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/oriental/metal_round_shield",
         Backups = ["scripts/items/weapons/oriental/saif", "scripts/items/weapons/oriental/heavy_southern_mace"]
     },
     nomad_leader = {
-        Chance = 15, Families = ["horse", "camel"],
+        Chance = 15, Families = ["horse", "camel"], SpearTier = "C",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/oriental/southern_light_shield",
         Backups = ["scripts/items/weapons/oriental/saif", "scripts/items/weapons/oriental/light_southern_mace"]
     },
     bounty_hunter = {
-        Chance = 15, Families = ["horse"],
+        Chance = 15, Families = ["horse"], SpearTier = "C",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/heater_shield",
         Backups = ["scripts/items/weapons/arming_sword", "scripts/items/weapons/winged_mace"]
     }
+};
+
+E.LanceSpearKingRollOverride <- null;
+
+// Grant tiered Reforged Spear perk-group (pg.rf_spear) skills when a mounted enemy rolls a Lance.
+// Original weapon perk group is preserved so switching to the backup 1H melee weapon remains effective.
+// - Tier A (and all Champions): full pg.rf_spear (Through the Gaps + Spear Mastery + King of All Weapons).
+// - Tier B (balanced): Through the Gaps guaranteed + 50% King of All Weapons; no Spear Mastery.
+// - Tier C: Through the Gaps only; no Spear Mastery, no King of All Weapons.
+E.grantLanceSpearPerks <- function( _actor, _unitKey, _isChamp, _forceKingRoll = null )
+{
+    if (_actor == null || !(_unitKey in this.LanceConfigs))
+        return [];
+    local cfg = this.LanceConfigs[_unitKey];
+    local tier = _isChamp ? "A" : (("SpearTier" in cfg) ? cfg.SpearTier : "C");
+    local skills = _actor.getSkills();
+    if (skills == null)
+        return [];
+
+    local want = [["perk.rf_through_the_gaps", "scripts/skills/perks/perk_rf_through_the_gaps"]];
+    if (tier == "A")
+    {
+        want.push(["perk.mastery.spear", "scripts/skills/perks/perk_mastery_spear"]);
+        want.push(["perk.rf_king_of_all_weapons", "scripts/skills/perks/perk_rf_king_of_all_weapons"]);
+    }
+    else if (tier == "B")
+    {
+        local kRoll = _forceKingRoll != null
+            ? _forceKingRoll
+            : (this.LanceSpearKingRollOverride != null ? this.LanceSpearKingRollOverride : ::Math.rand(1, 100));
+        if (kRoll <= 50)
+            want.push(["perk.rf_king_of_all_weapons", "scripts/skills/perks/perk_rf_king_of_all_weapons"]);
+    }
+
+    local added = [];
+    foreach (pair in want)
+    {
+        if (!skills.hasSkill(pair[0]))
+        {
+            try
+            {
+                skills.add(::new(pair[1]));
+                added.push(pair[0]);
+            }
+            catch (eP) { ::logWarning("[PaleSovereign.Mounts.Enemies] lance spear perk add failed (" + pair[0] + "): " + eP); }
+        }
+    }
+    return added;
 };
 
 E.maybeEquipEnemyLance <- function( _actor, _unitKey, _mountID, _isChamp, _forceRoll = null )
@@ -1815,6 +1863,7 @@ E.maybeEquipEnemyLance <- function( _actor, _unitKey, _mountID, _isChamp, _force
     if (backup != null && items.hasEmptySlot(::Const.ItemSlot.Bag))
         items.addToBag(backup);
 
+    this.grantLanceSpearPerks(_actor, _unitKey, _isChamp);
     return true;
 };
 

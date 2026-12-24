@@ -1235,6 +1235,162 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #67: Tiered enemy Lance Spear perk-group (A/B/C + Champion + preserve original weapon perks) &
+    //      Day 100+ enemy mid/high-tier bow archer Flaming Arrows (bandit_sharpshooter/marksman/nomad_archer/goblin_ambusher).
+    local function test_67_lance_spear_perks_and_day100_fire_arrows( _arena, _next )
+    {
+        T.caseRun(67, "test_67_lance_spear_perks_and_day100_fire_arrows", function(c)
+        {
+            local E = M.Enemies;
+            local F = ::PaleSovereign.FireAI;
+            local spawned = [];
+            local spawnAt = function( _script, _dx, _dy )
+            {
+                local u = T.spawnUnit(_script, ::Const.Faction.Enemy, _arena.X + _dx, _arena.Y + _dy);
+                spawned.push(u);
+                return u;
+            };
+            local clearSpearPerks = function( _u )
+            {
+                local sk = _u.getSkills();
+                sk.removeByID("perk.rf_through_the_gaps");
+                sk.removeByID("perk.mastery.spear");
+                sk.removeByID("perk.rf_king_of_all_weapons");
+            };
+
+            local err = null;
+            try
+            {
+                // 1. Enemy Lance Spear Perks: Tier A (knight, non-champ) gets full pg.rf_spear & preserves original weapon perks.
+                local eA = spawnAt("scripts/entity/tactical/humans/knight", 1, 1);
+                clearSpearPerks(eA);
+                T.equipLoadout(eA, "scripts/items/weapons/noble_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", null);
+                T.givePerk(eA, "scripts/skills/perks/perk_mastery_sword");
+                c.eq(E.maybeEquipEnemyLance(eA, "knight", "knight_warhorse", false, 1), true, "Tier A knight equips lance");
+                c.eq(eA.getSkills().hasSkill("perk.rf_through_the_gaps"), true, "Tier A knight gains Through the Gaps");
+                c.eq(eA.getSkills().hasSkill("perk.mastery.spear"), true, "Tier A knight gains Spear Mastery");
+                c.eq(eA.getSkills().hasSkill("perk.rf_king_of_all_weapons"), true, "Tier A knight gains King of All Weapons");
+                c.eq(eA.getSkills().hasSkill("perk.mastery.sword"), true, "Tier A knight preserves original sword mastery for backup weapon");
+                c.eq(M.getLanceChargeWear(eA), M.LanceChargeWearMastery, "Tier A knight spear mastery halves lance charge wear to 6");
+
+                // 2. Tier B (rf_marshal, non-champ): Through the Gaps guaranteed, 50% King of All Weapons, NO Spear Mastery.
+                local eB1 = spawnAt("scripts/entity/tactical/humans/rf_marshal", 2, 1);
+                clearSpearPerks(eB1);
+                T.equipLoadout(eB1, "scripts/items/weapons/noble_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+                E.LanceSpearKingRollOverride = 1;
+                c.eq(E.maybeEquipEnemyLance(eB1, "rf_marshal", "warhorse", false, 1), true, "Tier B marshal (roll<=50) equips lance");
+                c.eq(eB1.getSkills().hasSkill("perk.rf_through_the_gaps"), true, "Tier B marshal (roll<=50) gains Through the Gaps");
+                c.eq(eB1.getSkills().hasSkill("perk.rf_king_of_all_weapons"), true, "Tier B marshal (roll<=50) gains King of All Weapons");
+                c.eq(eB1.getSkills().hasSkill("perk.mastery.spear"), false, "Tier B marshal does NOT gain Spear Mastery");
+
+                local eB2 = spawnAt("scripts/entity/tactical/humans/rf_marshal", 3, 1);
+                clearSpearPerks(eB2);
+                T.equipLoadout(eB2, "scripts/items/weapons/noble_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_hauberk", null);
+                E.LanceSpearKingRollOverride = 100;
+                c.eq(E.maybeEquipEnemyLance(eB2, "rf_marshal", "warhorse", false, 1), true, "Tier B marshal (roll>50) equips lance");
+                c.eq(eB2.getSkills().hasSkill("perk.rf_through_the_gaps"), true, "Tier B marshal (roll>50) gains Through the Gaps");
+                c.eq(eB2.getSkills().hasSkill("perk.rf_king_of_all_weapons"), false, "Tier B marshal (roll>50) skips King of All Weapons");
+                c.eq(eB2.getSkills().hasSkill("perk.mastery.spear"), false, "Tier B marshal (roll>50) has no Spear Mastery");
+                E.LanceSpearKingRollOverride = null;
+
+                // 3. Tier C (rf_squire, non-champ): Through the Gaps only; Champion rf_squire promotes to full Tier A.
+                local eC = spawnAt("scripts/entity/tactical/humans/rf_squire", 4, 1);
+                clearSpearPerks(eC);
+                T.equipLoadout(eC, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_shirt", null);
+                c.eq(E.maybeEquipEnemyLance(eC, "rf_squire", "warhorse", false, 1), true, "Tier C squire equips lance");
+                c.eq(eC.getSkills().hasSkill("perk.rf_through_the_gaps"), true, "Tier C squire gains Through the Gaps");
+                c.eq(eC.getSkills().hasSkill("perk.mastery.spear"), false, "Tier C squire has NO Spear Mastery");
+                c.eq(eC.getSkills().hasSkill("perk.rf_king_of_all_weapons"), false, "Tier C squire has NO King of All Weapons");
+
+                local eCChamp = spawnAt("scripts/entity/tactical/humans/rf_squire", 5, 1);
+                clearSpearPerks(eCChamp);
+                T.equipLoadout(eCChamp, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/mail_shirt", null);
+                c.eq(E.maybeEquipEnemyLance(eCChamp, "rf_squire", "warhorse", true, 1), true, "Champion squire equips lance");
+                c.eq(eCChamp.getSkills().hasSkill("perk.rf_through_the_gaps"), true, "Champion squire gains Through the Gaps");
+                c.eq(eCChamp.getSkills().hasSkill("perk.mastery.spear"), true, "Champion squire promotes to Tier A (Spear Mastery)");
+                c.eq(eCChamp.getSkills().hasSkill("perk.rf_king_of_all_weapons"), true, "Champion squire promotes to Tier A (King of All Weapons)");
+
+                // Non-lance roll grants zero spear perks.
+                local eNoLance = spawnAt("scripts/entity/tactical/humans/knight", 6, 1);
+                clearSpearPerks(eNoLance);
+                T.equipLoadout(eNoLance, "scripts/items/weapons/noble_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", null);
+                c.eq(E.maybeEquipEnemyLance(eNoLance, "knight", "knight_warhorse", false, 100), false, "roll=100 does not equip lance");
+                c.eq(eNoLance.getSkills().hasSkill("perk.rf_through_the_gaps"), false, "non-lance knight gets no Through the Gaps");
+                c.eq(eNoLance.getSkills().hasSkill("perk.mastery.spear"), false, "non-lance knight gets no Spear Mastery");
+
+                // 4. Day 100+ Enemy Mid/High-Tier Archer Flaming Arrows.
+                // Day 99 gate: none of the 4 units receive flaming arrows even with Roll=1.
+                F.LateFireArrowDayOverride = 99;
+                F.LateFireArrowRollOverride = 1;
+                local n99 = spawnAt("scripts/entity/tactical/humans/nomad_archer", 1, 3);
+                local g99 = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher", 2, 3);
+                c.eq(n99.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 99 nomad_archer has no flaming arrows");
+                c.eq(g99.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 99 goblin_ambusher has no flaming arrows");
+
+                // Day 100 with Roll=1: all 4 eligible bow archers receive perk + active skill.
+                F.LateFireArrowDayOverride = 100;
+                F.LateFireArrowRollOverride = 1;
+                local n100 = spawnAt("scripts/entity/tactical/humans/nomad_archer", 3, 3);
+                c.eq(n100.getSkills().hasSkill("perk.rf_flaming_arrows"), true, "Day 100 nomad_archer gains perk.rf_flaming_arrows");
+                c.eq(n100.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Day 100 nomad_archer gains actives.rf_flaming_arrows");
+
+                local g100 = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher", 4, 3);
+                c.eq(g100.getSkills().hasSkill("perk.rf_flaming_arrows"), true, "Day 100 goblin_ambusher gains perk.rf_flaming_arrows");
+                c.eq(g100.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Day 100 goblin_ambusher gains actives.rf_flaming_arrows");
+                // Verify goblin_ambusher AI behavior list contains actives.rf_flaming_arrows.
+                local gBowHasFire = false;
+                try
+                {
+                    foreach (beh in g100.getAIAgent().m.Behaviors)
+                        if (beh != null && ("PossibleSkills" in beh.m) && beh.m.PossibleSkills.find("actives.rf_flaming_arrows") != null)
+                            gBowHasFire = true;
+                }
+                catch (eGB) {}
+                c.eq(gBowHasFire, true, "goblin_ambusher AI includes actives.rf_flaming_arrows in PossibleSkills");
+
+                // High-tier rf_bandit_sharpshooter (100% when holding bow; 0% when holding crossbow).
+                local sh100 = spawnAt("scripts/entity/tactical/enemies/rf_bandit_sharpshooter", 5, 3);
+                sh100.getSkills().removeByID("perk.rf_flaming_arrows");
+                T.equipLoadout(sh100, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/leather_tunic", null);
+                F.LateFireArrowRollOverride = 95; // still <= 100%
+                c.eq(F.maybeGrantLateFlamingArrows(sh100, "scripts/entity/tactical/enemies/rf_bandit_sharpshooter", false), true, "Day 100 rf_bandit_sharpshooter with bow gets flaming arrows even at roll=95");
+                c.eq(sh100.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Day 100 rf_bandit_sharpshooter has actives.rf_flaming_arrows");
+
+                // Crossbow exclusion on bandit_marksman.
+                local bmXbow = spawnAt("scripts/entity/tactical/enemies/bandit_marksman", 6, 3);
+                bmXbow.getSkills().removeByID("perk.rf_flaming_arrows");
+                T.equipLoadout(bmXbow, "scripts/items/weapons/crossbow", null, "scripts/items/armor/leather_tunic", null);
+                F.LateFireArrowRollOverride = 1;
+                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, "scripts/entity/tactical/enemies/bandit_marksman", false), false, "bandit_marksman holding crossbow does NOT get flaming arrows");
+
+                // Probability gate (roll=80): normal bandit_marksman (60%) skips, Champion (100%) gets it.
+                T.equipLoadout(bmXbow, "scripts/items/weapons/hunting_bow", null, "scripts/items/armor/leather_tunic", null);
+                F.LateFireArrowRollOverride = 80;
+                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, "scripts/entity/tactical/enemies/bandit_marksman", false), false, "normal bandit_marksman (60%) skips at roll=80");
+                c.eq(F.maybeGrantLateFlamingArrows(bmXbow, "scripts/entity/tactical/enemies/bandit_marksman", true), true, "Champion bandit_marksman (100%) gets flaming arrows at roll=80");
+                c.eq(bmXbow.getSkills().hasSkill("actives.rf_flaming_arrows"), true, "Champion bandit_marksman has actives.rf_flaming_arrows");
+
+                // Low-tier subclasses strictly excluded even at Day 150 with Roll=1.
+                F.LateFireArrowDayOverride = 150;
+                F.LateFireArrowRollOverride = 1;
+                local bmLow = spawnAt("scripts/entity/tactical/enemies/bandit_marksman_low", 7, 3);
+                local gbLow = spawnAt("scripts/entity/tactical/enemies/goblin_ambusher_low", 8, 3);
+                c.eq(bmLow.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 150 bandit_marksman_low excluded from flaming arrows");
+                c.eq(gbLow.getSkills().hasSkill("perk.rf_flaming_arrows"), false, "Day 150 goblin_ambusher_low excluded from flaming arrows");
+            }
+            catch (e67) { err = e67; }
+
+            E.LanceSpearKingRollOverride = null;
+            F.LateFireArrowDayOverride = null;
+            F.LateFireArrowRollOverride = null;
+            foreach (u in spawned)
+                T.despawnUnit(u);
+            if (err != null)
+                throw err;
+        });
+        _next();
+    };
+
     T.registerGroup(mod, "g1b", {
         Title = "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets",
         Kind = "tactical",
@@ -1369,7 +1525,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_62_spetum_three_strike_sequence(_arena, next); },
                 function(next) { test_63_nets_and_spectral_immunity(_arena, next); },
                 function(next) { test_64_anticav_tooltips_and_bbforge(_arena, next); },
-                function(next) { test_66_lances_full_flow(_arena, next); }
+                function(next) { test_66_lances_full_flow(_arena, next); },
+                function(next) { test_67_lance_spear_perks_and_day100_fire_arrows(_arena, next); }
             ], _done);
         }
     });

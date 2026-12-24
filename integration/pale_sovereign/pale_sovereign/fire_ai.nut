@@ -127,3 +127,99 @@ AI.getSkillHurt = function( _skill, _foe )
     catch (e) { ::logError("[亡灵主宰·火焰AI] 骑射估值失败：" + e); }
     return blow;
 };
+
+// ───────────────────────── Day 100+ Enemy Mid/High-Tier Archer Flaming Arrows ─────────────────────────
+// Grants perk.rf_flaming_arrows to eligible mid/high-tier bow-wielding enemy archers starting at Day 100.
+// High-tier archers that already receive flaming arrows natively (master_archer, mercenary_ranged,
+// bounty_hunter_ranged, rr_nomad_desert_hawk, rr_skeleton_archer, rr_skeleton_ash) are left untouched;
+// low-tier subclasses (bandit_marksman_low, goblin_ambusher_low) and crossbow rolls are strictly excluded.
+F.LateFireArrowDay <- 100;
+F.LateFireArrowDayOverride <- null;
+F.LateFireArrowRollOverride <- null;
+F.LateFireArrowUnits <- {};
+F.LateFireArrowUnits["scripts/entity/tactical/enemies/rf_bandit_sharpshooter"] <- { Chance = 100, ChampChance = 100, MinDay = 100 };
+F.LateFireArrowUnits["scripts/entity/tactical/enemies/bandit_marksman"]        <- { Chance = 60,  ChampChance = 100, MinDay = 100 };
+F.LateFireArrowUnits["scripts/entity/tactical/humans/nomad_archer"]            <- { Chance = 60,  ChampChance = 100, MinDay = 100 };
+F.LateFireArrowUnits["scripts/entity/tactical/enemies/goblin_ambusher"]        <- { Chance = 40,  ChampChance = 100, MinDay = 100 };
+
+F.getWorldDays <- function()
+{
+    if (this.LateFireArrowDayOverride != null)
+        return this.LateFireArrowDayOverride;
+    try
+    {
+        if ("World" in ::getroottable() && ::World != null && ::World.getTime() != null)
+            return ::World.getTime().Days;
+    }
+    catch (e) {}
+    return 0;
+};
+
+F.maybeGrantLateFlamingArrows <- function( _actor, _expectedScript, _forceChamp = false )
+{
+    if (_actor == null || ::MSU.isNull(_actor) || !(_expectedScript in this.LateFireArrowUnits))
+        return false;
+    local cfg = this.LateFireArrowUnits[_expectedScript];
+    if (this.getWorldDays() < cfg.MinDay)
+        return false;
+
+    // Exact class check prevents low-tier subclasses (bandit_marksman_low, goblin_ambusher_low) from inheriting the grant.
+    local clsPath = "";
+    try { clsPath = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e) { clsPath = ""; }
+    if (clsPath != _expectedScript)
+        return false;
+
+    local skills = _actor.getSkills();
+    if (skills == null || skills.hasSkill("perk.rf_flaming_arrows"))
+        return false;
+
+    local main = null;
+    try { main = _actor.getMainhandItem(); } catch (e2) { main = null; }
+    if (main == null || main == -1 || !main.isItemType(::Const.Items.ItemType.Weapon) || !main.isWeaponType(::Const.Items.WeaponType.Bow))
+        return false;
+
+    local isChamp = _forceChamp;
+    if (!isChamp)
+    {
+        try
+        {
+            if (skills.hasSkill("racial.champion") || _actor.m.IsMiniboss == true)
+                isChamp = true;
+        }
+        catch (e3) {}
+    }
+
+    local chance = isChamp ? cfg.ChampChance : cfg.Chance;
+    local roll = this.LateFireArrowRollOverride != null ? this.LateFireArrowRollOverride : ::Math.rand(1, 100);
+    if (roll > chance)
+        return false;
+
+    try
+    {
+        skills.add(::new("scripts/skills/perks/perk_rf_flaming_arrows"));
+        return true;
+    }
+    catch (e4) { ::logWarning("[亡灵主宰·火焰AI] 赋予燃烧箭失败 (" + _expectedScript + "): " + e4); }
+    return false;
+};
+
+foreach (scriptPath, _ in F.LateFireArrowUnits)
+{
+    local targetPath = scriptPath;
+    S.Mod.hook(targetPath, function(q)
+    {
+        q.assignRandomEquipment = @(__original) function()
+        {
+            local ret = __original();
+            F.maybeGrantLateFlamingArrows(this, targetPath, false);
+            return ret;
+        };
+        q.makeMiniboss = @(__original) function()
+        {
+            local ret = __original();
+            if (ret)
+                F.maybeGrantLateFlamingArrows(this, targetPath, true);
+            return ret;
+        };
+    });
+}

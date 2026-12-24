@@ -5,6 +5,14 @@
     height: auto;
 }
 
+/* Remove empty black top bar on Pale Sovereign 2K loading art so staff tips and upper framing stay uncropped */
+.loading-screen.pale-loading-art > .screen-header
+{
+    display: none !important;
+    height: 0 !important;
+    box-shadow: none !important;
+}
+
 /* Left of the roster button, on the top bar row */
 .world-screen .topbar-options-module > .pale-camp-button
 {
