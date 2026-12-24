@@ -452,8 +452,10 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
                 return this.abortAndFinish();
 
             local curMain = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
-            if (!items.payForAction([curMain, swap]))
+            // payForAction 只扣行动点，没有返回值；能不能付要先问 isActionAffordable
+            if (!items.isActionAffordable([curMain, swap]))
                 return this.abortAndFinish();
+            items.payForAction([curMain, swap]);
             if (curMain != null && curMain != -1)
                 items.unequip(curMain);
             items.removeFromBag(swap);

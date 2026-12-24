@@ -1204,6 +1204,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local swBack = AI.evaluateLanceSwitch(null, rider, AI.getRoleProfile(rider), [foe], null);
             c.ok(swBack != null && swBack.Mode == "switch_lance" && M.isLance(swBack.SwapItem), "AI switches back to intact bag Lance when charge is ready in open space");
 
+            // The plan must also be carried out: the Lance ends up in hand, the sword in the Bag, and the swap is paid for once.
+            if (swBack != null)
+            {
+                local swapper = ::new(AI.BehaviorScript), swapCost = AI.getItemSwitchAP(rider);
+                swapper.m.Mode = swBack.Mode;
+                swapper.m.Key = swBack.Key;
+                swapper.m.Phase = "swap";
+                swapper.m.SwapItem = swBack.SwapItem;
+                swapper.m.TargetTile = swBack.TargetTile;
+                rider.setActionPoints(9);
+                swapper.onExecute(rider);
+                c.ok(M.isLance(rider.getMainhandItem()), "executed Lance swap puts the Lance in hand");
+                c.ok(rider.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag).find(bagSword) != null, "executed Lance swap puts the sword into the Bag");
+                c.eq(rider.getActionPoints(), 9 - swapCost, "executed Lance swap is paid for once");
+            }
+
             // 6. Enemy Lance probability distribution rules: mounted knight gets lance + shield + bag backup; orc/serpent rejected; named protected!
             local eKnight = T.spawnUnit("scripts/entity/tactical/humans/knight", ::Const.Faction.Enemy, _arena.X + 7, _arena.Y + 1);
             local eMainPre = eKnight.getMainhandItem();
