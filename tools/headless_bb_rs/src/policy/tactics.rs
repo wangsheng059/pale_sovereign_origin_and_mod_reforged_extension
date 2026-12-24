@@ -145,18 +145,17 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
             if (a.skills & SK_SHIELD_BASH) != 0 && e.daze_turns == 0 && (e.flags2 & FL2_IMM_DAZE) == 0 {
                 let mut profile = primary;
                 profile.is_shield_bash = true;
-                profile.fat_cost = shield_bash_fat(&a);
-                profile.ap_cost = 4;
+                (profile.ap_cost, profile.fat_cost) = a.slot_ap_fat(SSID_SHIELD_BASH, 4, shield_bash_fat(&a));
+                profile.fat_is_final = true;
                 profile.hit_bonus = 25;
-                let bash_f = a.active_skill_fat_cost(profile.fat_cost);
-                let ok_fat = a.can_afford_skill_fat(bash_f + 22);
+                let ok_fat = a.ap >= profile.ap_cost && a.can_afford_skill_fat(profile.fat_cost + 22);
                 if ok_fat && calc_hitchance(b, uid, target, &profile) >= 50 {
                     execute_attack(b, uid, target, &profile);
                     return Some(1);
                 }
             } else if (a.skills & SK_KNOCK_BACK) != 0 && !e.resists_pull() && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 {
-                let kb_f = a.active_skill_fat_cost(20);
-                let ok_fat = a.can_afford_skill_fat(kb_f + 22);
+                let (kb_ap, kb_f) = a.slot_ap_fat(SSID_KNOCK_BACK, 4, 20);
+                let ok_fat = a.ap >= kb_ap && a.can_afford_skill_fat(kb_f + 22);
                 let ally_ready = (0..b.n_actors).any(|ai| {
                     let al = &b.actors[ai];
                     ai != uid && al.alive() && al.side == a.side && al.is_turn_done == 0
@@ -179,8 +178,9 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                     if has_push {
                         let mut profile = primary;
                         profile.is_knockback = true;
-                        profile.ap_cost = 4;
-                        profile.fat_cost = 20;
+                        profile.ap_cost = kb_ap;
+                        profile.fat_cost = kb_f;
+                        profile.fat_is_final = true;
                         profile.hit_bonus = 25;
                         profile.dmg_mult = 0.0;
                         if calc_hitchance(b, uid, target, &profile) >= 50 {

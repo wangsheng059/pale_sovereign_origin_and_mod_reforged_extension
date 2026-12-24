@@ -396,6 +396,13 @@ F.serializeActorCoreJson <- function( _ctx )
                 // The getters already carry the fatigue penalty; the engine applies its own.
                 local shM = shItem.m.MeleeDefense;
                 local shR = shItem.m.RangedDefense;
+                try
+                {
+                    // 熔铸词条只加在 getter 里，不写回底值
+                    local affix = ::BBFusion.Armor.GetShieldDefBonus;
+                    shM = ::Math.max(0, shM + affix(shItem, false));
+                    shR = ::Math.max(0, shR + affix(shItem, true));
+                } catch (eAffix) {}
                 local shC = shItem.getCondition();
                 if (shM != 15) s += ",\"shM\":" + shM;
                 if (shR != 15) s += ",\"shR\":" + shR;
