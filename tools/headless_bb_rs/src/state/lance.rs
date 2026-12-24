@@ -91,7 +91,8 @@ impl Lance {
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct SpareSkill {
     pub ap: i8,
-    pub fatigue: i8,
+    /// Unrounded, before `FatigueEffectMult` and flat extras (`skFatRaw`).
+    pub fatigue: f32,
     pub hit: i8,
     pub max_r: i8,
     pub direct_pct: u8,
@@ -109,6 +110,8 @@ pub struct SpareWeapon {
     pub direct_pct: i8,
     pub reach: i8,
     pub head: i8,
+    /// Maximum fatigue: in hand a weapon weighs in full, in the bag by half.
+    pub stamina: i8,
     /// Same bits as `wepM`; 9 = axe.
     pub types: u16,
     pub two_handed: bool,
@@ -125,7 +128,7 @@ impl SpareWeapon {
             let n = |i: usize| row[i].as_i64().unwrap_or(0);
             *slot = SpareSkill {
                 ap: n(0) as i8,
-                fatigue: n(1) as i8,
+                fatigue: row[1].as_f64().unwrap_or(0.0) as f32,
                 hit: n(2) as i8,
                 max_r: n(3) as i8,
                 direct_pct: n(4) as u8,
@@ -141,6 +144,7 @@ impl SpareWeapon {
             direct_pct: gain(3).round() as i8,
             reach: gain(4) as i8,
             head: gain(5) as i8,
+            stamina: gain(6) as i8,
             types: v["t"].as_u64().unwrap_or(0) as u16,
             two_handed: v["h2"].as_i64() == Some(1),
             skills,
@@ -237,6 +241,8 @@ impl FlatActor {
         self.lance.condition = (self.lance.condition - amount).max(0.0);
         if self.lance.condition <= 0.0 {
             self.drop_main_attacks();
+            self.raw_reach = self.reach;
+            self.reach = 0;
         }
     }
 
@@ -295,6 +301,9 @@ impl FlatActor {
         let riding = self.mount.riding;
         let tax = i8::from(riding && !self.mount.has_perk(HORSE_COMBAT));
         self.set_double_grip(false);
+        if self.lance.is_broken() {
+            self.reach = self.raw_reach.max(0);
+        }
         if self.lance.held && !riding {
             self.grip_lance(rules, true);
         }
@@ -311,6 +320,7 @@ impl FlatActor {
             direct_pct: -new.direct_pct,
             reach: -new.reach,
             head: -new.head,
+            stamina: -new.stamina,
             types: self.weapon_types(),
             two_handed: self.is_2h(),
             skills: [SpareSkill::default(); 2],
@@ -320,7 +330,7 @@ impl FlatActor {
             let slot = self.skill_slots[i];
             *skill = SpareSkill {
                 ap: slot.ap_cost as i8 - tax,
-                fatigue: slot.fat_cost as i8,
+                fatigue: if self.slot_fat_raw[i] >= 0.0 { self.slot_fat_raw[i] } else { slot.fat_cost.into() },
                 hit: slot.hit_bonus,
                 max_r: slot.max_r as i8,
                 direct_pct: slot.dir_mult_pct,
@@ -350,6 +360,7 @@ impl FlatActor {
         if self.raw_reach >= 0 { self.raw_reach += new.reach; }
         self.head_chance += i16::from(new.head);
         self.wep_head_add += new.head;
+        self.shift_stamina(new.stamina.into());
         self.pri_is_pierce = u8::from(new.skills[0].damage_meta & SDMG_PIERCING != 0);
         self.pri_is_axe_chop = self.wep_is_axe;
         self.pri_is_overhead = 0;
@@ -365,7 +376,7 @@ impl FlatActor {
             self.skill_slots[i] = SkillSlot {
                 ssid: if n == 0 { SSID_PRIMARY_MELEE } else { SSID_SECONDARY_ATTACK },
                 ap_cost: skill.ap + tax,
-                fat_cost: skill.fatigue,
+                fat_cost: 0,
                 min_r: 1,
                 max_r: skill.max_r,
                 hit_bonus: skill.hit,
@@ -379,7 +390,8 @@ impl FlatActor {
             self.slot_wep_meta[i] = role | family;
             self.slot_base_ap[i] = skill.ap;
             self.slot_fat_add[i] = self.skill_fat_add;
-            self.slot_fat_raw[i] = -1.0;
+            self.slot_fat_raw[i] = skill.fatigue;
+            self.price_fatigue(i);
             self.slot_dist[i] = 0;
             if n == 0 {
                 self.quote_primary(i);
@@ -423,12 +435,50 @@ impl FlatActor {
             self.melee_mult *= mult;
             self.dir_add += direct;
             self.head_chance += head as i16;
+            let (reach, ease) = self.double_grip_handling();
+            self.reach += reach;
+            self.ease_weapon_skills(ease);
         } else {
             let (mult, direct, head) = self.double_grip_bonuses();
             self.melee_mult /= mult;
             self.dir_add -= direct;
             self.head_chance -= head as i16;
+            if gained {
+                let (reach, ease) = self.double_grip_handling();
+                self.reach -= reach;
+                self.ease_weapon_skills(1.0 / ease);
+            }
             self.flags2 &= !FL2_GAINED_DOUBLE_GRIP;
+        }
+    }
+
+    /// `getFatigueCost` of a slot with a known unrounded price, at the root's fatigue effects.
+    fn price_fatigue(&mut self, i: usize) {
+        let raw = f64::from(self.slot_fat_raw[i]) * f64::from(self.root_fat_effect) + f64::from(self.slot_fat_add[i]);
+        self.skill_slots[i].fat_cost = ((raw * 10.0).round() / 10.0).ceil().max(0.0) as _;
+    }
+
+    /// Double-gripped swords, hammers and cleavers tire less.
+    fn ease_weapon_skills(&mut self, factor: f32) {
+        if factor == 1.0 {
+            return;
+        }
+        for i in 0..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS) {
+            if self.is_main_attack(i) && self.slot_fat_raw[i] >= 0.0 {
+                self.slot_fat_raw[i] *= factor;
+                self.price_fatigue(i);
+                if self.skill_slots[i].ssid == SSID_PRIMARY_MELEE {
+                    self.pri_fat = self.skill_slots[i].fat_cost as i8;
+                }
+            }
+        }
+    }
+
+    /// Weight taken off (positive) or put on the bearer.
+    fn shift_stamina(&mut self, gain: i16) {
+        self.init_loss = (self.init_loss - f32::from(gain)).max(0.0);
+        if !self.has_fixed_stamina() {
+            self.fat_max += (f32::from(gain) * self.stam_mult).round() as i16;
         }
     }
 
@@ -440,8 +490,7 @@ impl FlatActor {
     pub fn lose_offhand(&mut self) {
         let weight = -i16::from(self.offhand_stam_mod.min(0));
         self.offhand_stam_mod = 0;
-        self.fat_max += (f32::from(weight) * self.stam_mult).round() as i16;
-        self.init_loss = (self.init_loss - f32::from(weight)).max(0.0);
+        self.shift_stamina(weight);
         self.mount.carry(-weight);
         self.set_double_grip(true);
     }

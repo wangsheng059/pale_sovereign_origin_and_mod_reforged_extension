@@ -371,6 +371,8 @@ pub fn damage_shield(b: &mut FlatBattleState, uid: usize, damage: i16) {
     a.effects &= !EFF_SHIELDWALL;
     a.sh_mdef = 0;
     a.sh_rdef = 0;
+    a.mdef -= a.r1_sh_mdef;
+    a.rdef -= a.r1_sh_rdef;
     a.lose_offhand();
     validate_cover_ally_links(b, uid);
 }

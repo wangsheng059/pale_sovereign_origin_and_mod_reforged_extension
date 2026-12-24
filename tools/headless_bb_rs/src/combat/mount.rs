@@ -631,6 +631,9 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     }
     let m = a.mount;
     a.reach = (a.reach - m.baked_reach).max(0);
+    if a.raw_reach >= 0 {
+        a.raw_reach = (a.raw_reach - m.baked_reach).max(0);
+    }
     a.add_flat_defense(-i16::from(m.baked_def), 10);
     a.brav -= i16::from(m.baked_brav);
     a.add_init_base(-m.foot.initiative);

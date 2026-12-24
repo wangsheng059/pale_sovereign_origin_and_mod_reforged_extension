@@ -250,6 +250,12 @@ impl FlatActor {
     pub fn is_swallowed(&self) -> bool {
         (self.effects & EFF_SWALLOWED) != 0
     }
+    /// `getFatigueMax` of the undead whom fatigue does not touch: their base value, whatever they carry or suffer.
+    #[inline]
+    pub fn has_fixed_stamina(&self) -> bool {
+        self.is_undead() && !self.uses_fatigue()
+    }
+
     #[inline]
     pub fn uses_fatigue(&self) -> bool {
         match self.undead_fatigue_rule {
@@ -376,10 +382,15 @@ impl FlatActor {
     pub fn add_flat_defense(&mut self, melee: i16, ranged: i16) {
         let mult = self.champion_def_mult();
         let (melee, ranged) = (f32::from(melee) * mult, f32::from(ranged) * mult);
+        let shown = |a: &Self| {
+            [(a.r1_mdef_unbaked, a.stat_mult[2]), (a.r1_rdef_unbaked, a.stat_mult[3])].map(|(v, m)| rf_apply_init_mult(v, m).round() as i16)
+        };
+        let before = shown(self);
         self.r1_mdef_unbaked += melee;
         self.r1_rdef_unbaked += ranged;
-        self.mdef += melee.round() as i16;
-        self.rdef += ranged.round() as i16;
+        let after = shown(self);
+        self.mdef += after[0] - before[0];
+        self.rdef += after[1] - before[1];
     }
 
     #[inline]
@@ -667,7 +678,7 @@ impl FlatActor {
 
     /// `effects.dazed` also takes a quarter of the stamina.
     pub fn daze(&mut self, turns: i8) {
-        if self.daze_turns == 0 && (self.effects & EFF_DAZED) == 0 {
+        if self.daze_turns == 0 && (self.effects & EFF_DAZED) == 0 && !self.has_fixed_stamina() {
             self.daze_cut = self.fat_max - ((self.fat_max as f32) * 0.75).floor() as i16;
             self.fat_max -= self.daze_cut;
         }
@@ -939,6 +950,30 @@ impl FlatActor {
         (eff_mm, eff_da, eff_ha)
     }
 
+    /// Reach and fatigue factor of `special.double_grip` for the weapon in hand. The type order is the skill's own.
+    pub fn double_grip_handling(&self) -> (i8, f32) {
+        let has = |flag: u32| self.flags2 & flag != 0;
+        let cleaver = self.flags & FL_HAS_CLEAVER_WEP != 0;
+        if self.wep_is_axe != 0 || has(FL2_HAS_DAGGER_WEP) {
+            (0, 1.0)
+        } else if has(FL2_HAS_FLAIL_WEP) {
+            (1, 1.0)
+        } else if has(FL2_HAS_HAMMER_WEP) {
+            (0, 0.75)
+        } else if has(FL2_HAS_MACE_WEP) {
+            (0, 1.0)
+        } else if has(FL2_HAS_SPEAR_WEP) {
+            (1, 1.0)
+        } else if has(FL2_HAS_SWORD_WEP) {
+            // Southern swords (also cleavers) and fencing swords have their own bonus instead.
+            (0, if cleaver || self.flags2 & FL2_FENCING_SWORD != 0 { 1.0 } else { 0.66 })
+        } else if cleaver {
+            (0, 0.75)
+        } else {
+            (0, 1.0)
+        }
+    }
+
     /// What `special.double_grip` adds for the weapon in hand: `(damage multiplier, direct damage, head chance)`.
     pub fn double_grip_of_weapon(&self) -> (f32, f32, i32) {
         if self.wep_is_axe != 0 {
@@ -1121,10 +1156,8 @@ impl FlatActor {
     pub fn mdef_against(&self, adj_sw_allies: i32, extra: f32, scale: f32) -> i32 {
         let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0
             - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier();
-        if self.has_shield() {
-            let (live_sm, _) = self.shield_live_def();
-            v += (live_sm - self.r1_sh_mdef as i32) as f32;
-        }
+        // A shield lost since the root leaves with its defense.
+        v += (self.shield_live_def().0 - i32::from(self.r1_sh_mdef)) as f32;
         if (self.perks & PERK_DODGE) != 0 {
             v += (self.dodge_bonus() - self.r1_dodge_bonus as i32) as f32;
         }
@@ -1186,10 +1219,7 @@ impl FlatActor {
     /// `getRangedDefense` with `extra` points and the multiplier `scale` of the moment.
     pub fn rdef_against(&self, adj_sw_allies: i32, extra: f32, scale: f32) -> i32 {
         let mut v = self.r1_rdef_unbaked;
-        if self.has_shield() {
-            let (_, live_sr) = self.shield_live_def();
-            v += (live_sr - self.r1_sh_rdef as i32) as f32;
-        }
+        v += (self.shield_live_def().1 - i32::from(self.r1_sh_rdef)) as f32;
         if (self.perks & PERK_DODGE) != 0 {
             v += (self.dodge_bonus() - self.r1_dodge_bonus as i32) as f32;
         }

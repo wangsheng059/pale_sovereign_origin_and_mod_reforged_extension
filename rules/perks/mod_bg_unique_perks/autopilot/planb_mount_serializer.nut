@@ -286,10 +286,13 @@ F.MainAttackByType <- [
     ["Dagger", 7, 0, 8, 0, "IsSpecializedInDaggers"]
 ];
 
-// [行动点, 疲劳, 命中, 射程, 穿甲%, 伤害类型位（同 skSlots）, 无视盾牌]，行动点不含骑乘税
+// [行动点, 疲劳, 命中, 射程, 穿甲%, 伤害类型位（同 skSlots）, 无视盾牌]，行动点不含骑乘税，疲劳口径同 skFatRaw
 F.spareSkillRows <- function( _isLance, _item, _properties )
 {
-    local tired = @(_base, _mastered) ::Math.round(_base * (_mastered ? ::Const.Combat.WeaponSpecFatigueMult : 1.0) * _properties.FatigueEffectMult).tointeger();
+    local own = _item.m.FatigueOnSkillUse;
+    if (own > 0 && _properties.IsProficientWithHeavyWeapons)
+        own = 0;
+    local tired = @(_base, _mastered) ::Math.max(0, _base + own) * (_mastered ? ::Const.Combat.WeaponSpecFatigueMult : 1.0);
     local direct = ::Math.round(_item.m.DirectDamageMult * 100).tointeger();
     if (_isLance)
     {
@@ -331,10 +334,13 @@ F.serializeLanceJson <- function( _actor, _properties )
     local spare = held ? M.AI.findBestBagBackupMelee(_actor) : (M.isMounted(_actor) ? M.AI.findIntactBagLance(_actor) : null);
     if (spare == null)
         return out;
+    // 背包里的武器只按一半计重
+    local bagged = @(_item) _actor.getSkills().hasSkill("special.bag_fatigue") ? _item.getStaminaModifier() / 2 : 0;
     local fields = {
         g = [spare.m.RegularDamage - main.m.RegularDamage, spare.m.RegularDamageMax - main.m.RegularDamageMax,
             spare.m.ArmorDamageMult / ::Math.maxf(0.01, main.m.ArmorDamageMult), (spare.m.DirectDamageAdd - main.m.DirectDamageAdd) * 100,
-            spare.m.Reach - main.m.Reach, spare.m.ChanceToHitHead - main.m.ChanceToHitHead],
+            spare.m.Reach - main.m.Reach, spare.m.ChanceToHitHead - main.m.ChanceToHitHead,
+            spare.getStaminaModifier() + bagged(main) - main.getStaminaModifier() - bagged(spare)],
         t = this.weaponTypeBits(spare),
         h2 = spare.isItemType(::Const.Items.ItemType.TwoHanded)
     };
