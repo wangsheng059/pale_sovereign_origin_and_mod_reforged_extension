@@ -722,6 +722,8 @@ F.capturePaleCombatState <- function( _actor )
     local skills = _actor.getSkills();
     local state = {};
     local ghost = skills.hasSkill("racial.pale_ghost");
+    // 王座护卫的骨甲和魂障一样，整个挡下一次攻击
+    if (skills.hasSkill("effects.pale_guard_shield")) state.gWard <- 1;
     if (ghost)
     {
         state.pGhost <- 1;
@@ -837,6 +839,9 @@ F.TalentKeys["effects.pale_grave_pact"] <- "grave_pact";
 F.TalentKeys["effects.bgp_beast_link"] <- "beast";
 F.TalentKeys["perk.rf_ghostlike"] <- "ghostlike";
 F.TalentKeys["trait.pale_crusader_heretic_bane"] <- "heretic_bane";
+F.TalentKeys["effects.pale_lich_ward"] <- "lich_ward";
+F.TalentKeys["effects.pale_crusader_seal_inquisitor"] <- "seal_inquisitor";
+F.TalentKeys["effects.pale_chain_hold"] <- "chain_hold";
 F.TalentKeys["perk.pale_crusader_undying_saint"] <- "crusader_saint";
 
 // Weapon types these talents ask for, by name in Const.Items.WeaponType.
@@ -937,6 +942,10 @@ F.driveJson <- function( _skills )
     if (stabs != null && stabs.m.IsInEffect) add("stab", 1);
     local vanquisher = _skills.getSkillByID("perk.rf_vanquisher");
     if (vanquisher != null) add("vanq", "[" + (vanquisher.m.IsSpent ? 1 : 0) + "," + (vanquisher.m.IsInEffect ? 1 : 0) + "]");
+    local rite = _skills.getSkillByID("effects.pale_embalm_rite");
+    if (rite != null && rite.m.Infusion > 0) add("riteI", "[" + rite.m.Infusion + "," + rite.getInfusionDamage() + "]");
+    local ward = _skills.getSkillByID("effects.pale_lich_ward");
+    if (ward != null && ward.m.UsedRound > 0) add("wardR", ward.m.UsedRound);
     local bane = _skills.getSkillByID("trait.pale_crusader_heretic_bane");
     if (bane != null && bane.m.LastReloadRound > 0) add("rewR", bane.m.LastReloadRound);
     local trip = _skills.getSkillByID("perk.rf_trip_artist");
@@ -986,6 +995,13 @@ F.talentsJson <- function( _actor )
         know("eternal_helm");
     if (_actor.ClassName == "pale_crusader_boss_grandmaster" || _actor.ClassName == "pale_crusader_boss_cardinal")
         know("pillar");
+    // 防腐秘仪；烟熏（冷焰、火免）只含已写进面板的部分
+    local rite = skills.getSkillByID("effects.pale_embalm_rite");
+    if (rite != null)
+        foreach (key in ["armor", "poison", "infuse"])
+            if (rite.hasRite(key)) know("rite_" + key);
+    if (skills.hasSkill("effects.pale_battle_boons") && ::PaleSovereign.isActive() && ::PaleSovereign.ambitionDone("avenge_sanctum"))
+        know("sanctum_avenger");
     local inscription = skills.getSkillByID("effects.pale_inscription");
     if (inscription != null)
     {

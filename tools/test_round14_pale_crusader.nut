@@ -154,6 +154,7 @@ class MockProps {
     SurroundedBonusMult = 1.0;
     SurroundedDefense = 0.0;
     HitChance = [75, 25];
+    IsImmuneToCriticals = false;
     IsImmuneToStun = false;
     IsImmuneToKnockBackAndGrab = false;
     IsImmuneToRoot = false;

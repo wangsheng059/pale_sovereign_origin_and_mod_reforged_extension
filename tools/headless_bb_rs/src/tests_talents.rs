@@ -434,3 +434,37 @@ fn the_heretic_hunter_pierces_deeper_and_winds_the_crossbow_on_a_kill() {
     on_actor_killed(&mut b, Some(0), 1, false);
     assert!(b.actors[0].flags & FL_IS_LOADED != 0);
 }
+
+#[test]
+fn the_rites_of_the_embalmers_harden_poison_and_infuse() {
+    let tough = json!({"hp": 900, "hpMax": 900});
+    let plain = blow(&duel(json!({"dirM": 0.4}), json!({"bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100})));
+    let boned = blow(&duel(json!({"dirM": 0.4}), json!({"tal": ["rite_armor"], "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100})));
+    assert!(boned < plain, "{plain} {boned}");
+    let mut b = duel(json!({"tal": ["rite_poison", "rite_infuse"], "drv": {"riteI": [3, 14]}, "msk": 300, "dMin": 1, "dMax": 1}), tough.clone());
+    for _ in 0..40 { strike(&mut b, 0, 1); }
+    let (t, mut c) = (b.actors[1], duel(json!({"msk": 300, "dMin": 1, "dMax": 1}), tough));
+    assert_eq!((b.actors[0].talents.drive.infusion[0], t.corpse_poison_turns), (0, 2));
+    for _ in 0..40 { strike(&mut c, 0, 1); }
+    assert!(900 - t.hp >= 42 && 900 - t.hp > 900 - c.actors[1].hp, "{} {}", t.hp, c.actors[1].hp);
+}
+
+#[test]
+fn the_lich_takes_the_edge_off_one_blow_a_round() {
+    let fight = |lich: bool| {
+        let mut b = battle(vec![
+            actor(1, 0, 5, 5, json!({"msk": 300})), actor(2, 1, 5, 6, json!({"tal": ["lich_ward"], "hp": 900, "hpMax": 900})),
+            actor(3, 1, 12, 12, json!({"isLich": lich})),
+        ]);
+        let mut lost = Vec::new();
+        while lost.len() < 2 {
+            let hp = b.actors[1].hp;
+            strike(&mut b, 0, 1);
+            if b.actors[1].hp < hp { lost.push(hp - b.actors[1].hp); }
+        }
+        lost
+    };
+    let (guarded, alone) = (fight(true), fight(false));
+    assert!(guarded[0] < guarded[1] && guarded[0] <= 30, "{guarded:?}");
+    assert!(alone[0] >= 40, "{alone:?}");
+}

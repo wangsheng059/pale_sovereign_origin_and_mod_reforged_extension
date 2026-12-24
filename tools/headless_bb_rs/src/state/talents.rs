@@ -63,6 +63,10 @@ talents! {
     Bulwark = "bulwark", FamilyPride = "family_pride", TripArtist = "trip_artist",
     // `trait.pale_crusader_heretic_bane`.
     HereticBane = "heretic_bane",
+    // `effects.pale_embalm_rite`, `effects.pale_battle_boons` once the sanctum is avenged, `effects.pale_lich_ward`,
+    // `effects.pale_crusader_seal_inquisitor`, `effects.pale_chain_hold`.
+    RiteArmor = "rite_armor", RitePoison = "rite_poison", RiteInfusion = "rite_infuse",
+    SanctumAvenger = "sanctum_avenger", LichWard = "lich_ward", InquisitorSeal = "seal_inquisitor", ChainHold = "chain_hold",
     // `effects.pale_inscription`.
     InscribedDread = "insc_dread", InscribedResonance = "insc_resonance", InscribedEdge = "insc_edge",
 }
@@ -89,6 +93,10 @@ pub struct Drive {
     /// `perk.rf_vanquisher`: used up this turn, in effect for the next skill.
     pub vanquished: bool,
     pub vanquishing: bool,
+    /// Charges of the rite of infusion and what each of them does.
+    pub infusion: [u8; 2],
+    /// Round in which `effects.pale_lich_ward` last took the edge off a blow.
+    pub warded: u16,
     /// Round in which `trait.pale_crusader_heretic_bane` last wound the crossbow.
     pub rewound: u16,
     /// `perk.rf_trip_artist` has not tripped anyone this turn.
@@ -124,6 +132,8 @@ impl Drive {
             vanquishing: small(&v["vanq"][1], 1) != 0,
             tripping: small(&v["trip"], 1) != 0,
             rewound: round(&v["rewR"]),
+            infusion: [small(&v["riteI"][0], 9), small(&v["riteI"][1], 99)],
+            warded: round(&v["wardR"]),
             hidden: [small(&v["van"][0], 1) != 0, small(&v["van"][1], 1) != 0],
             orders: round(&v["orders"]),
             hunt: round(&v["hunt"]),

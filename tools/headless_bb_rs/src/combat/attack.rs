@@ -1464,6 +1464,7 @@ fn resolve_expected_hit(
     }
 
     let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
+    veterans::blunt_blow(b, atk_uid, actual_tgt, &mut raw_reg, &mut raw_arm);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
     if b.actors[actual_tgt].bone_arm_pool > 0 && raw_reg > 0.0 {
@@ -2990,6 +2991,7 @@ fn resolve_hit_roll(
         && b.actors[actual_tgt].bleed_stacks >= 3;
 
     let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
+    veterans::blunt_blow(b, atk_uid, actual_tgt, &mut raw_reg, &mut raw_arm);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
     // Local `bgp_graft_bone_effect`: Bone Armor pool absorbs regular damage and proportionally scales armor damage

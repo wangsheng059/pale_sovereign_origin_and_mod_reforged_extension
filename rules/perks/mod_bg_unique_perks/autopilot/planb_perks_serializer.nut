@@ -804,7 +804,7 @@ F.serializeActorPerksR6Json <- function( _ctx )
         } catch (e9LU) {}
     }
     if (uSk.hasSkill("effects.nine_lives")) s += ",\"is9LBuff\":true";
-    if (uSk.hasSkill("perk.steel_brow")) s += ",\"hasSB\":true";
+    if (uSk.hasSkill("perk.steel_brow") || cp.IsImmuneToCriticals) s += ",\"hasSB\":true";
     if (uSk.hasSkill("perk.bgp_devastating_blow"))
     {
         try {

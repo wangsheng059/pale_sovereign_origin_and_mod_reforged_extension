@@ -78,6 +78,8 @@ pub(super) fn attack_mult(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
     if !own.any() {
         return mult;
     }
+    if own.has(Talent::SanctumAvenger) && t.effects2 & EFF2_CONSECRATED_CORPSE != 0 { mult *= 1.10; }
+    if own.has(Talent::ChainHold) && t.is_chief() { mult *= 0.80; }
     if own.has(Talent::OneStrike) && own.met & bit(t) == 0 { mult *= if t.is_turn_done == 0 { 1.5 } else { 1.3 }; }
     if own.has(Talent::SwordSaint) && low_morale(t) { mult *= 1.2; }
     if own.haunted & bit(t) != 0 && a.haunts() { mult *= 1.25; }

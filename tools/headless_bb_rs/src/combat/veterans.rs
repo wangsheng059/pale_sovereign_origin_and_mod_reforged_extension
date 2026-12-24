@@ -41,7 +41,9 @@ pub(super) fn direct_bonus(a: &FlatActor, t: &FlatActor, prof: &AttackProfile) -
     let own = &a.talents;
     let gap = if own.has(Talent::ThroughTheGaps) && spear_thrust(a, prof) { 0.175 } else { 0.0 };
     let bane = if prof.is_ranged && hunts_heretic(a, t) { 0.15 } else { 0.0 };
-    gap + bane + if own.has(Talent::NecroHunger) && a.side != t.side && is_cursed(t) { 0.10 } else { 0.0 }
+    let seal = if prof.is_ranged && own.has(Talent::InquisitorSeal) { 0.11 } else { 0.0 };
+    let bones = if t.talents.has(Talent::RiteArmor) { 0.15 } else { 0.0 };
+    gap + bane + seal - bones + if own.has(Talent::NecroHunger) && a.side != t.side && is_cursed(t) { 0.10 } else { 0.0 }
 }
 
 /// How far one thrust strays from that middle.
@@ -188,6 +190,9 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
             }
         }
     }
+    if landed && alive && hostile && own.has_any(&[Talent::RitePoison, Talent::RiteInfusion]) {
+        perform_rites(b, atk, tgt);
+    }
     let theirs = b.actors[tgt].talents;
     if !theirs.any() {
         return;
@@ -212,6 +217,41 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
         t.shed_fatigue(3);
         t.talents.drive.evasion = t.talents.drive.evasion.saturating_add(1);
         t.add_init_base(5);
+    }
+}
+
+/// `effects.pale_lich_ward`: with a lich at hand, the first hostile blow of a round loses 20 points.
+pub(super) fn blunt_blow(b: &mut FlatBattleState, atk: usize, tgt: usize, reg: &mut f32, arm: &mut f32) {
+    let (round, side) = (b.round, b.actors[tgt].side);
+    let own = &b.actors[tgt].talents;
+    if !own.has(Talent::LichWard) || own.drive.warded == round || b.actors[atk].side == side || *reg <= 0.0 && *arm <= 0.0
+        || !b.actors[..b.n_actors].iter().any(|o| o.is_lich() && o.side == side && o.alive_on_map())
+    {
+        return;
+    }
+    b.actors[tgt].talents.drive.warded = round;
+    if *reg > 0.0 { *reg = (*reg - 20.0).max(1.0); }
+    if *arm > 0.0 { *arm = (*arm - 20.0).max(0.0); }
+}
+
+/// What the rites of the embalmers add to a hit.
+fn perform_rites(b: &mut FlatBattleState, atk: usize, tgt: usize) {
+    let own = b.actors[atk].talents;
+    let t = &mut b.actors[tgt];
+    if own.has(Talent::RitePoison) && !t.is_undead() {
+        t.corpse_poison_turns = 2;
+        t.effects2 |= EFF2_PALE_CORPSE_POISON;
+    }
+    let [charges, damage] = own.drive.infusion;
+    if !own.has(Talent::RiteInfusion) || charges == 0 {
+        return;
+    }
+    b.actors[atk].talents.drive.infusion[0] -= 1;
+    let damage = super::mount::tick_damage(b, tgt, damage.into());
+    super::effects::apply_direct_hp_damage(b, atk, tgt, damage);
+    if b.actors[tgt].alive() {
+        b.actors[tgt].add_fatigue(10);
+        check_morale_dir(b, tgt, -1, 20);
     }
 }
 
