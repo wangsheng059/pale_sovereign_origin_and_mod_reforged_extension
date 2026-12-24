@@ -480,6 +480,8 @@ pub struct FlatActor {
     pub hide: Hide,
     /// `DamageReceivedFireMult`.
     pub recv_fire: f32,
+    /// Extra resolve against mental attacks, without the T3 prayer aura.
+    pub mental_brav: i16,
     /// Radius of `effects.pale_crusader_aura_t3` (0 = none); the T4 source is `crusader_t4_aura_radius`.
     pub crusader_t3_aura_radius: u8,
     /// Tier of the crusader aura now covering this actor (0, 3 or 4).
@@ -907,6 +909,7 @@ impl Default for FlatActor {
             mount: MountState::default(),
             hide: Hide::None,
             recv_fire: 1.0,
+            mental_brav: 0,
             crusader_t3_aura_radius: 0,
             crusader_aura_tier: 0,
             crusader_aura_rx: false,

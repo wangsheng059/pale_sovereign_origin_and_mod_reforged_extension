@@ -40,7 +40,7 @@ pub use effects::{
     try_pale_death_prevention, validate_cover_ally_links,
 };
 pub use morale::{
-    banner_resolve_aura_bonus, check_morale_dir, check_morale_drop_did_drop, low_morale,
+    banner_resolve_aura_bonus, check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale,
     roll_morale_check,
 };
 pub use movement::{execute_fling_back, find_fling_dest, move_actor, move_actor_opts};

@@ -1,6 +1,6 @@
 //! Champion soul traits (`pale_pet_trait.nut`), crusader auras, desecrated weapons and marked prey.
 
-use super::morale::{check_morale_dir, low_morale};
+use super::morale::{check_mental, low_morale};
 use super::profile::AttackProfile;
 use crate::state::*;
 
@@ -108,7 +108,7 @@ pub(super) fn after_soul_hit(b: &mut FlatBattleState, attacker: usize, target: u
         b.actors[target].soul.first_hit_round = b.round;
     }
     if b.actors[target].soul.species == SOUL_BANSHEE && !profile.is_ranged && b.actors[attacker].alive() {
-        check_morale_dir(b, attacker, -1, -10);
+        check_mental(b, attacker, -1, -10);
     }
     if b.actors[attacker].flags2 & FL2_IS_ORC_BERSERKER != 0 {
         b.actors[attacker].add_rage(2);
@@ -120,7 +120,7 @@ pub(super) fn after_soul_hit(b: &mut FlatBattleState, attacker: usize, target: u
             a.hp = (a.hp + ((hp_dmg / 4).max(1)) as i16).min(a.hp_max);
         }
         SOUL_PRIEST if alive => b.actors[target].soul.blind_turns = 1,
-        SOUL_DAVKUL | SOUL_BANSHEE if hp_dmg >= 1 && alive => check_morale_dir(b, target, -1, -10),
+        SOUL_DAVKUL | SOUL_BANSHEE if hp_dmg >= 1 && alive => check_mental(b, target, -1, -10),
         SOUL_IRONBREAKER if !profile.is_ranged && alive => {
             let t = &mut b.actors[target];
             let armor = if is_head { &mut t.head_arm } else { &mut t.body_arm };

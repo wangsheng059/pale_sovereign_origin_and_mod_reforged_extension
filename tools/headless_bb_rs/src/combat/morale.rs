@@ -73,6 +73,16 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
     }
 }
 
+/// `check_morale_dir` for `MoraleCheckType.MentalAttack`.
+pub fn check_mental(b: &mut FlatBattleState, uid: usize, change: i8, difficulty: i32) {
+    let difficulty = difficulty + mental_bonus(&b.actors[uid]);
+    check_morale_dir(b, uid, change, difficulty);
+}
+
+fn mental_bonus(a: &FlatActor) -> i32 {
+    i32::from(a.mental_brav) + if a.crusader_aura_tier == 3 { 12 } else { 0 }
+}
+
 /// `actor.checkMorale` chance (Modular Vanilla): adjacent foes and their `Threat` count against every
 /// check, adjacent allies only help when nothing is gained. Capped at 95, without a lower bound.
 fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: i32) -> i32 {
@@ -128,6 +138,6 @@ pub fn check_morale_drop_did_drop(b: &mut FlatBattleState, uid: usize, mod_val: 
         return false;
     }
     let before = b.actors[uid].morale;
-    check_morale_dir(b, uid, -1, mod_val);
+    check_mental(b, uid, -1, mod_val);
     b.actors[uid].morale < before
 }

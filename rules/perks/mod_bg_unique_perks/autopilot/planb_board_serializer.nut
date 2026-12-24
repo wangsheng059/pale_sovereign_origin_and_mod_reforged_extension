@@ -626,7 +626,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + this.serializeActorPerksR5Json(actorCtx)
                 + this.serializeActorPerksR6Json(actorCtx)
                 + this.serializeActorSkillsJson(actorCtx)
-                + this.serializeResistancesJson(uSk, actorCtx.cp)
+                + this.serializeResistancesJson(u, uSk, actorCtx.cp)
                 + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
                 + "}";
             actorParts.push(s);

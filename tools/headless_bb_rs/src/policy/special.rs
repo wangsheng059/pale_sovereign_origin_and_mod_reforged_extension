@@ -4,7 +4,7 @@ use super::geometry::aoe_swing_tiles;
 use crate::combat::{
     held_in_saddle,
     AttackProfile, apply_devastating_shockwave, apply_direct_hp_damage,
-    apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
+    apply_fire_tile_damage, apply_fly_swarm_action_fatigue,
     check_morale_drop_did_drop, consume_offhand_training_if_active, execute_attack,
     flush_pending_death_bursts, on_actor_killed, on_actor_used_active_skill,
     on_non_free_skill_executed, validate_cover_ally_links,
@@ -1072,7 +1072,7 @@ pub fn execute_uc_wave_of_terror_rs(b: &mut FlatBattleState, uid: usize, slot_op
                 && t.morale != MORALE_IGNORE
                 && (!skip_allies || t.side != a.side)
             {
-                check_morale_dir(b, tu, -1, 0);
+                crate::combat::check_mental(b, tu, -1, 0);
             }
         }
     }

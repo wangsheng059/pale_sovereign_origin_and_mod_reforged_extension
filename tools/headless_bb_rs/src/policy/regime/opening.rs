@@ -179,9 +179,9 @@ pub(super) fn try_creature_skills(
                 b.actors[uid].ap -= sc_ap;
                 b.actors[uid].spend_skill_fat(sc_fat);
                 b.actors[uid].used_skill = 1;
-                check_morale_dir(b, ti, -1, -10);
+                crate::combat::check_mental(b, ti, -1, -10);
                 if b.actors[ti].alive() && (b.map.tile_dist(a.tile, b.actors[ti].tile) <= 1 || (a.effects & EFF_CHAMPION) != 0) {
-                    check_morale_dir(b, ti, -1, -10);
+                    crate::combat::check_mental(b, ti, -1, -10);
                 }
                 return Some(1);
             }
@@ -214,7 +214,7 @@ pub(super) fn try_creature_skills(
                 b.actors[uid].used_skill = 1;
                 for &fi in foes {
                     if b.actors[fi].alive() && b.map.tile_dist(best_center, b.actors[fi].tile) <= 1 {
-                        check_morale_dir(b, fi, -1, -10);
+                        crate::combat::check_mental(b, fi, -1, -10);
                     }
                 }
                 return Some(1);

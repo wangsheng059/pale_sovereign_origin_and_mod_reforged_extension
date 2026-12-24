@@ -1666,6 +1666,7 @@ fn parse_live_public_value_inner(
             if let Some(fire) = av["fireM"].as_f64() {
                 a.recv_fire = fire as f32;
             }
+            a.mental_brav = av["brvM"].as_f64().unwrap_or(0.0).clamp(-999.0, 999.0).round() as i16;
             let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);

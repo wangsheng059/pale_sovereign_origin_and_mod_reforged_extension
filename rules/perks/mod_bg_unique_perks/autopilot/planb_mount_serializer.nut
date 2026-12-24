@@ -28,7 +28,7 @@ F.jsonFields <- function( _fields )
     return out;
 };
 
-F.serializeResistancesJson <- function( _skills, _properties )
+F.serializeResistancesJson <- function( _actor, _skills, _properties )
 {
     local out = "";
     foreach (i, id in this.RacialHides)
@@ -39,6 +39,12 @@ F.serializeResistancesJson <- function( _skills, _properties )
         }
     if (_properties.DamageReceivedFireMult != 1.0)
         out += ",\"fireM\":" + _properties.DamageReceivedFireMult;
+    // 对精神攻击的额外决心；祈祷光环的 +12 由引擎按站位自己算
+    local kind = ::Const.MoraleCheckType.MentalAttack, resolve = _actor.getBravery(), aura = _skills.getSkillByID("effects.pale_crusader_aura_receiver");
+    local add = _properties.MoraleCheckBravery[kind] - (aura != null && aura.m.ActiveTier == 3 ? 12 : 0);
+    local mental = _skills.hasSkill("effects.pale_crusader_cleansed_zeal") ? 999 : (resolve + add) * _properties.MoraleCheckBraveryMult[kind] - resolve;
+    if (mental != 0)
+        out += ",\"brvM\":" + ::Math.minf(999, mental);
     return out;
 };
 

@@ -465,9 +465,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let ti = cand.target_uid as usize;
                 b.actors[uid].ap -= cand.ap_cost as i16;
                 b.actors[uid].used_skill = 1;
-                check_morale_dir(b, ti, -1, -10);
+                crate::combat::check_mental(b, ti, -1, -10);
                 if b.actors[ti].alive() && (b.map.tile_dist(a.tile, b.actors[ti].tile) <= 1 || (a.effects & EFF_CHAMPION) != 0) {
-                    check_morale_dir(b, ti, -1, -10);
+                    crate::combat::check_mental(b, ti, -1, -10);
                 }
                 1
             } else if cand.sub_op == ESUB_HORROR && cand.aux_tile >= 0 {
@@ -475,7 +475,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 b.actors[uid].used_skill = 1;
                 for i in 0..b.n_actors {
                     if b.actors[i].alive() && b.actors[i].side != a.side && b.map.tile_dist(cand.aux_tile, b.actors[i].tile) <= 1 {
-                        check_morale_dir(b, i, -1, -10);
+                        crate::combat::check_mental(b, i, -1, -10);
                     }
                 }
                 1
