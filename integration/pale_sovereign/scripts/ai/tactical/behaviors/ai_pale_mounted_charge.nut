@@ -488,6 +488,8 @@ this.ai_pale_mounted_charge <- ::inherit("scripts/ai/tactical/behavior", {
         {
             if (nav.IsTravelling && ++this.m.WaitTicks <= 180)
                 return false;
+            if (this.m.SkillID == "move_wall_step")
+                M.Battle.WallPosts[_entity.getID()] <- ::Time.getRound();
             ++this.m.TurnActions;
             this.resetPlan();
             return true;

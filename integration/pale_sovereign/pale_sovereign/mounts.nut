@@ -1542,6 +1542,7 @@ M.newBattle <- function()
         Charge = null,           // 进行中的冲锋上下文
         BraceRounds = {},        // 防守者 ID → 已迎刺的回合
         IdleWalls = {},          // 架矛者 ID → 连续几回合架了矛墙却没挡到骑兵
+        WallPosts = {},          // 矛手 ID → 哪一回合走到长柄手身边站定
         ShotThreat = {},         // 射手 ID → 对我方平均每回合射得出的伤害，AI 每三回合重估
         PincerRounds = {},       // 目标 ID → 已触发夹击的回合
         MoraleRounds = {},       // 目标 ID → 已做铁蹄检定的回合

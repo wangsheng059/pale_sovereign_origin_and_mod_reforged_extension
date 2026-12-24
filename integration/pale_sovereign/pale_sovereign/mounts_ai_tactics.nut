@@ -1017,29 +1017,110 @@ AI.getWallSkill <- function( _actor, _role, _baseline )
     return skill;
 };
 
+// 矛墙护着谁：长柄手没有盾，又常站到最前面，最怕被冲；弓手离得远，排在后面
+AI.WallGuard <- { Polearm = 0.35, Ranged = 0.08, Other = 0.04 };
+
+AI.collectWards <- function( _actor, _threats )
+{
+    local out = [];
+    foreach (ally in this.collectAllies(_actor))
+    {
+        if (!ally.isPlacedOnMap() || ally.getMoraleState() == ::Const.MoraleState.Fleeing || M.isMounted(ally))
+            continue;
+        local tile = ally.getTile(), exposed = false;
+        foreach (foe in _threats)
+            if (tile.getDistanceTo(foe.getTile()) <= M.chargeRange(M.getState(foe)) + 3)
+            {
+                exposed = true;
+                break;
+            }
+        if (!exposed)
+            continue;
+        local ranged = ally.isArmedWithRangedWeapon(), pole = !ranged && this.getStandingReach(ally) >= 2;
+        out.push({ Tile = tile, Pole = pole, Weight = pole ? this.WallGuard.Polearm : ranged ? this.WallGuard.Ranged : this.WallGuard.Other });
+    }
+    return out;
+};
+
+// 站在 _tile 架矛值多少：拦得住几名骑兵，护得住几个人。拦不住谁时为 null
+AI.rateWallSpot <- function( _actor, _tile, _threats, _allies, _wards )
+{
+    local stopped = 0, guard = 0.0, poles = 0;
+    foreach (foe in _threats)
+        if (this.isWallUseful(_actor, _tile, foe, _allies))
+            ++stopped;
+    if (stopped == 0)
+        return null;
+    foreach (ward in _wards)
+    {
+        local gap = ward.Tile.getDistanceTo(_tile), share = 0.0;
+        if (gap == 0 || gap > 2)
+            continue;
+        foreach (foe in _threats)
+        {
+            // lead > 0：比他更靠近这名骑兵
+            local lead = ward.Tile.getDistanceTo(foe.getTile()) - _tile.getDistanceTo(foe.getTile());
+            share = ::Math.maxf(share, gap == 1 ? (lead >= 0 ? 1.0 : 0.4) : (lead >= 1 ? 0.6 : 0.0));
+        }
+        guard += ward.Weight * share;
+        if (ward.Pole && share >= 0.6)
+            ++poles;
+    }
+    return { Poles = poles, Guard = guard, Value = 0.95 + 0.20 * ::Math.min(3, stopped) + ::Math.minf(0.60, guard) };
+};
+
+// 在原地或走几步（留够架矛的行动点）能站到的最好位置。长柄手在外面、一个都护不到时，先用整回合的行动点跟到他身边：
+// 这回合架不了矛，但还能迎刺，也不会一个人冲到最前面
+AI.planWall <- function( _behavior, _actor, _skill, _enemies )
+{
+    return this.memo(_actor, "wall_plan", function()
+    {
+        local threats = AI.collectWallThreats(_actor, _enemies);
+        if (threats.len() == 0)
+            return null;
+        local origin = _actor.getTile(), allies = AI.collectAllies(_actor), wards = AI.collectWards(_actor, threats), best = null;
+        local spots = [{ Tile = origin, AP = 0 }];
+        spots.extend(AI.collectReachable(_behavior, _actor, 3, null, _actor.getActionPoints() - _skill.getActionPointCost(), _actor.getFatigueMax() - _actor.getFatigue() - _skill.getFatigueCost()));
+        foreach (spot in spots)
+        {
+            local rate = AI.rateWallSpot(_actor, spot.Tile, threats, allies, wards);
+            if (rate == null)
+                continue;
+            local value = rate.Value - (spot.AP > 0 ? 0.06 + 0.02 * spot.AP : 0.0);
+            if (best == null || value > best.Value)
+                best = { Tile = spot.Tile, AP = spot.AP, Value = value, Guard = rate.Guard, Poles = rate.Poles };
+        }
+        if (best != null && best.Poles > 0)
+            return best;
+        local alone = false;
+        foreach (ward in wards)
+            alone = alone || ward.Pole && ward.Tile.getDistanceTo(origin) <= 6;
+        if (!alone)
+            return best;
+        best = null;
+        foreach (spot in AI.collectReachable(_behavior, _actor, 4))
+        {
+            local rate = AI.rateWallSpot(_actor, spot.Tile, threats, allies, wards);
+            if (rate != null && rate.Poles > 0 && (best == null || rate.Value - 0.02 * spot.AP > best.Value))
+                best = { Tile = spot.Tile, AP = spot.AP, Value = rate.Value - 0.02 * spot.AP, Guard = rate.Guard, Poles = rate.Poles };
+        }
+        return best;
+    });
+};
+
 // 原版只有整队处于防守战略时才会架矛墙。面对已就绪、够得着自己的骑兵，进攻方的矛手同样该停下来架
 AI.findBestSpearwallOption <- function( _behavior, _actor, _role, _masterCtx, _baseline, _enemies, _failedKeys, _diag )
 {
     local skill = this.getWallSkill(_actor, _role, _baseline);
     if (skill == null || _failedKeys != null && "spearwall" in _failedKeys)
         return null;
-    local tile = _actor.getTile(), allies = this.collectAllies(_actor), chargers = 0, screened = false;
-    foreach (foe in this.collectWallThreats(_actor, _enemies))
-        if (this.isWallUseful(_actor, tile, foe, allies))
-            ++chargers;
-    if (chargers == 0)
+    local tile = _actor.getTile(), plan = this.planWall(_behavior, _actor, skill, _enemies);
+    if (plan == null || plan.Tile.ID != tile.ID)
         return null;
     ++_diag.CandidatesCount;
-    // 身后有射手、施法者时更值得守
-    foreach (ally in this.cacheFor(_actor).Allies)
-        if (ally.Ranged && ally.Tile.getDistanceTo(tile) <= 2)
-        {
-            screened = true;
-            break;
-        }
-    // 队友在稍远处已经打起来时少等一会儿
+    // 队友在稍远处已经打起来，自己身边又没有要紧的人：少等一会儿
     local joined = 0.0;
-    if (!screened)
+    if (plan.Guard < this.WallGuard.Ranged)
         foreach (foe in this.cacheFor(_actor).Enemies)
             if (foe.getMoraleState() != ::Const.MoraleState.Fleeing && tile.getDistanceTo(foe.getTile()) <= 6 && this.isHeldByOthers(foe, _actor))
             {
@@ -1050,51 +1131,24 @@ AI.findBestSpearwallOption <- function( _behavior, _actor, _role, _masterCtx, _b
     local id = _actor.getID(), idle = id in M.Battle.IdleWalls && M.Battle.IdleWalls[id].Round == ::Time.getRound() - 1 ? M.Battle.IdleWalls[id].Count : 0;
     return {
         Mode = "spearwall", Key = "spearwall", Skill = skill, SkillID = skill.getID(), Target = null, TargetID = -1, TargetTile = tile,
-        StepTile = null, LandingTile = null, Plan = null, Score = ::Const.AI.Behavior.Score.Attack * ::Math.maxf(0.2, 0.95 + 0.20 * ::Math.min(3, chargers) + (screened ? 0.25 : 0.0) - joined - 0.25 * ::Math.min(3, idle)),
+        StepTile = null, LandingTile = null, Plan = null, Score = ::Const.AI.Behavior.Score.Attack * ::Math.maxf(0.2, plan.Value - joined - 0.25 * ::Math.min(3, idle)),
         Priority = "normal", PaidAP = skill.getActionPointCost()
     };
 };
 
-// 前面站着队友，在原地架矛挡不住人：还剩得下架矛的行动点时，先走到他们前面
+// 换个位置才护得住人：先走过去，再架矛
 AI.findWallStep <- function( _behavior, _actor, _role, _baseline, _enemies, _failedKeys, _diag )
 {
-    local skill = this.getWallSkill(_actor, _role, _baseline);
-    if (skill == null)
+    local skill = this.getWallSkill(_actor, _role, _baseline), plan = skill == null ? null : this.planWall(_behavior, _actor, skill, _enemies);
+    if (plan == null || plan.AP == 0)
         return null;
-    local origin = _actor.getTile(), allies = this.collectAllies(_actor), threats = this.collectWallThreats(_actor, _enemies), best = null;
-    foreach (foe in threats)
-        if (this.isWallUseful(_actor, origin, foe, allies))
-            return null;
-    if (threats.len() == 0)
+    local key = "move_only:wall_step:" + plan.Tile.ID;
+    if (_failedKeys != null && key in _failedKeys)
         return null;
-    local ap = _actor.getActionPoints() - skill.getActionPointCost(), fatigue = _actor.getFatigueMax() - _actor.getFatigue() - skill.getFatigueCost();
-    foreach (entry in this.collectReachable(_behavior, _actor, 3, null, ap, fatigue))
-    {
-        local key = "move_only:wall_step:" + entry.Tile.ID, stopped = 0, covered = 0;
-        if (_failedKeys != null && key in _failedKeys)
-            continue;
-        foreach (foe in threats)
-        {
-            if (!this.isWallUseful(_actor, entry.Tile, foe, allies))
-                continue;
-            ++stopped;
-            local far = entry.Tile.getDistanceTo(foe.getTile());
-            foreach (ally in allies)
-                if (ally.isPlacedOnMap() && ally.getTile().getDistanceTo(entry.Tile) <= 1 && ally.getTile().getDistanceTo(foe.getTile()) >= far)
-                    ++covered;
-        }
-        if (stopped == 0 || covered == 0)
-            continue;
-        ++_diag.CandidatesCount;
-        local value = 0.95 + 0.20 * ::Math.min(3, stopped) + 0.05 * ::Math.min(4, covered) - 0.03 * entry.AP;
-        if (best == null || value > best.Value)
-            best = { Tile = entry.Tile, Value = value, Key = key, AP = entry.AP };
-    }
-    if (best == null)
-        return null;
+    ++_diag.CandidatesCount;
     return {
-        Mode = "move_only", Key = best.Key, Skill = null, SkillID = "move_wall_step", Target = null, TargetID = -1, TargetTile = best.Tile, StepTile = best.Tile, LandingTile = best.Tile,
-        Plan = null, Score = ::Const.AI.Behavior.Score.Attack * best.Value, Priority = "normal", PaidAP = best.AP
+        Mode = "move_only", Key = key, Skill = null, SkillID = "move_wall_step", Target = null, TargetID = -1, TargetTile = plan.Tile, StepTile = plan.Tile, LandingTile = plan.Tile,
+        Plan = null, Score = ::Const.AI.Behavior.Score.Attack * plan.Value, Priority = "normal", PaidAP = plan.AP
     };
 };
 

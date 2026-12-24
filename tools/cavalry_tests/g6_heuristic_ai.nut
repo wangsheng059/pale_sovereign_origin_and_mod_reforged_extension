@@ -99,7 +99,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         prepare(hooker);
         AI.openCache(walkerBeh, hooker, [rider]);
         local wall = AI.findBestSpearwallOption(walkerBeh, hooker, AI.getRoleProfile(hooker), context, null, [rider], {}, diag);
+        AI.closeCache();
         M.getState(rider).ChargeRound = ::Time.getRound();
+        AI.openCache(walkerBeh, hooker, [rider]);
         local noWall = AI.findBestSpearwallOption(walkerBeh, hooker, AI.getRoleProfile(hooker), context, null, [rider], {}, diag);
         AI.closeCache();
         c.ok(wall != null && wall.Mode == "spearwall", "ready charger in reach -> spearwall");
@@ -405,6 +407,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         AI.closeCache();
         T.placeAt(pike, X + 5, Y + 7);
         c.ok(brace(archer, 9) != null, "a comrade at his side is no reason to hold back");
+        // An archer behind him counts for less than a polearm out in front.
+        local bowman = spawn(footman, ::Const.Faction.Enemy, 4, 6, "hunting_bow");
+        T.placeAt(pike, X + 6, Y + 8);
+        prepare(spearman);
+        c.ok(brace(archer, 9) == null, "he does not stay with the archer while the polearm stands alone");
+        AI.openCache(shield, spearman, [archer]);
+        AI.Cache.Enemies = [archer];
+        ahead = AI.findWallStep(shield, spearman, AI.getRoleProfile(spearman), null, [archer], {}, { CandidatesCount = 0, RejectedReasons = [] });
+        AI.closeCache();
+        c.ok(ahead != null && ahead.StepTile.getDistanceTo(pike.getTile()) == 1, "he goes to the polearm's side");
+        // Too far to brace this turn as well: he still walks up to the polearm and stays there.
+        T.placeAt(pike, X + 8, Y + 9);
+        T.placeAt(archer, X + 10, Y + 6);
+        AI.openCache(shield, spearman, [archer]);
+        AI.Cache.Enemies = [archer];
+        ahead = AI.findWallStep(shield, spearman, AI.getRoleProfile(spearman), null, [archer], {}, { CandidatesCount = 0, RejectedReasons = [] });
+        AI.closeCache();
+        c.ok(ahead != null && ahead.StepTile.getDistanceTo(pike.getTile()) <= 2 && ahead.PaidAP > 5, "he follows a polearm that ran ahead even when no action points are left for the wall");
+        local post = shield.getAgent().getBehavior(::Const.AI.Behavior.ID.EngageMelee);
+        M.Battle.WallPosts[spearman.getID()] <- ::Time.getRound();
+        post.m.Score = 100;
+        c.ok(post.evaluate(spearman) && post.m.Score == 0, "and does not run past him afterwards");
+        delete M.Battle.WallPosts[spearman.getID()];
+        T.placeAt(pike, X + 13, Y + 13);
+        c.ok(brace(archer, 9) != null, "with only the archer around he still braces for him");
+        T.despawnUnit(bowman);
         T.despawnUnit(pike);
         // A rider with a two-tile weapon next to the wall's edge never has to walk into it.
         T.placeAt(archer, X + 7, Y + 6);

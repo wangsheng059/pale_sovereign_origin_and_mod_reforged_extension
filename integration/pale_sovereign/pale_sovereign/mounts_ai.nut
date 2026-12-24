@@ -3518,8 +3518,9 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
 {
     q.evaluate = @(__original) function( _entity )
     {
-        // 矛墙只刺走进来的人。架好了就守在原地，走过去贴身会让它白架
-        if (_entity.getSkills().hasSkill("effects.spearwall"))
+        // 矛墙只刺走进来的人。架好了就守在原地，走过去贴身会让它白架；刚走到长柄手身边的，也别再往前冲
+        local id = _entity.getID();
+        if (_entity.getSkills().hasSkill("effects.spearwall") || M.Battle != null && id in M.Battle.WallPosts && M.Battle.WallPosts[id] == ::Time.getRound())
         {
             try { this.m.Thread = null; } catch (e) {}
             try { this.m.TargetTile = null; } catch (e1) {}
