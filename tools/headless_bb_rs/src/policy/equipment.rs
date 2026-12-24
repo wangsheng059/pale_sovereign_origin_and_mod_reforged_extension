@@ -158,7 +158,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             let act = &mut b.actors[uid];
             act.skills &= !SK_THROW_NET;
             act.flags |= FL_BAG_NET;
-            act.flags2 &= !FL2_HAS_OFFHAND_NET;
+            act.let_go_of_net();
             act.set_double_grip(true);
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;

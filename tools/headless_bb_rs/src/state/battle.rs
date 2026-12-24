@@ -754,7 +754,9 @@ impl FlatBattleState {
 
     #[inline]
     pub fn tile_is_swamp(&self, tile: i16) -> bool {
+        // Water is as hard to cross as a swamp, but nothing sinks into it.
         tile >= 0 && (tile as usize) < self.map.n_tiles && self.map.bad_terrain[tile as usize] == 2
+            && !matches!(self.map.tile_types[tile as usize], 8 | 9)
     }
 
     /// Exact `crusader_config.nut:625-671`: true iff an enemy carrying `effects.pale_crusader_aura_t4`
@@ -810,7 +812,7 @@ impl FlatBattleState {
     #[inline]
     pub fn actor_has_active_swamp_penalty(&self, uid: usize) -> bool {
         let a = &self.actors[uid];
-        (a.pos_buff_state & POS_SWAMP_IMMUNE) == 0 && !a.is_natural_swamp_immune() && self.tile_is_swamp(a.tile)
+        (a.pos_buff_state & POS_SWAMP_IMMUNE) == 0 && self.tile_is_swamp(a.tile)
     }
 
     /// Dynamic `terrain.swamp` (`bad_terrain == 2`) delta multiplier relative to root-serialized stats:
@@ -818,7 +820,7 @@ impl FlatBattleState {
     #[inline]
     pub fn actor_swamp_stat_mult(&self, uid: usize) -> f32 {
         let a = &self.actors[uid];
-        if (a.pos_buff_state & POS_SWAMP_IMMUNE) != 0 || a.is_natural_swamp_immune() {
+        if (a.pos_buff_state & POS_SWAMP_IMMUNE) != 0 {
             return 1.0;
         }
         let root_baked = (a.pos_buff_state & POS_SWAMP_ROOT_BAKED) != 0;

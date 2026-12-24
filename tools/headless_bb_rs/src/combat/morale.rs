@@ -153,12 +153,26 @@ fn shake_allies(b: &mut FlatBattleState, runner: usize) {
 
 /// `check_morale_dir` for `MoraleCheckType.MentalAttack`.
 pub fn check_mental(b: &mut FlatBattleState, uid: usize, change: i8, difficulty: i32) {
-    let difficulty = difficulty + mental_bonus(&b.actors[uid]);
+    let difficulty = difficulty + mental_bonus(&b.actors[uid], change);
     check_morale_dir(b, uid, change, difficulty);
 }
 
-fn mental_bonus(a: &FlatActor) -> i32 {
-    i32::from(a.mental_brav) + if a.crusader_aura_tier == 3 { 12 } else { 0 }
+fn mental_bonus(a: &FlatActor, change: i8) -> i32 {
+    let bonus = i32::from(a.mental_brav) + if a.crusader_aura_tier == 3 { 12 } else { 0 };
+    proud(a, change, bonus - bulwark(a, change))
+}
+
+/// `perk.rf_bulwark`: 5% of the armor left, except against mental attacks; Reforged counts it twice on the way down.
+fn bulwark(a: &FlatActor, change: i8) -> i32 {
+    if !a.talents.has(Talent::Bulwark) {
+        return 0;
+    }
+    (i32::from(a.head_arm) + i32::from(a.body_arm)) / 20 * if change < 0 { 2 } else { 1 }
+}
+
+/// `perk.rf_family_pride`: half as much resolve again against losing heart.
+fn proud(a: &FlatActor, change: i8, resolve: i32) -> i32 {
+    if change < 0 && a.talents.has(Talent::FamilyPride) { (resolve as f32 * 1.5).floor() as i32 } else { resolve }
 }
 
 /// `actor.checkMorale` chance (Modular Vanilla): adjacent foes and their `Threat` count against every
@@ -166,7 +180,7 @@ fn mental_bonus(a: &FlatActor) -> i32 {
 fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: i32) -> i32 {
     let a = &b.actors[uid];
     // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
-    let mut chance = resolve(b, uid) + banner_resolve_aura_bonus(b, uid) + difficulty;
+    let mut chance = proud(a, change, resolve(b, uid) + banner_resolve_aura_bonus(b, uid) + bulwark(a, change)) + difficulty;
     if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
         for tile in b.map.neighbors[a.tile as usize] {
             if tile < 0 || b.occ_actor[tile as usize] < 0 {

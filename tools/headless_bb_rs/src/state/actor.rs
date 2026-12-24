@@ -1886,14 +1886,6 @@ impl FlatActor {
         (self.skills & SK_FIRE_MORTAR) != 0 && self.hp_max >= 2000
     }
 
-    /// Units inherently unaffected by `terrain.swamp` (-25% MSk/MDef/RDef): ghosts, pale ghosts, immobile mortars.
-    #[inline]
-    pub fn is_natural_swamp_immune(&self) -> bool {
-        (self.effects & EFF_GHOST_RACIAL) != 0
-            || (self.flags2 & (FL2_PALE_GHOST | FL2_IS_ENEMY_GHOST)) != 0
-            || self.is_immobile_mortar()
-    }
-
     /// Initialize `POS_SWAMP_ROOT_BAKED` / `POS_SWAMP_IMMUNE` from root tile + optional live tags (`inSwp`, `immSwp`).
     #[inline]
     pub fn init_swamp_state(&mut self, on_swamp_tile: bool, opt_in_swp: Option<bool>, opt_imm_swp: Option<bool>) {
@@ -1903,7 +1895,6 @@ impl FlatActor {
             return;
         }
         let inferred_imm = opt_imm_swp.unwrap_or(false)
-            || self.is_natural_swamp_immune()
             || (on_swamp_tile && opt_in_swp == Some(false));
         if inferred_imm {
             self.pos_buff_state |= POS_SWAMP_IMMUNE;

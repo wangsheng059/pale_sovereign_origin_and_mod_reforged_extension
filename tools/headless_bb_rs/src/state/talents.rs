@@ -59,6 +59,8 @@ talents! {
     CrowdFavorite = "crowd_favorite", GracefulEvasion = "graceful_evasion", BloodSacrifice = "blood_sacrifice",
     RewardPunish = "reward_punish", Vanish = "vanish", NecroHunger = "necro_hunger",
     Draugr = "draugr", Brute = "brute", OathWrath = "oath_wrath",
+    // `perk_rf_bulwark`, `perk_rf_family_pride` (`combat/morale.rs`), `perk_rf_trip_artist`.
+    Bulwark = "bulwark", FamilyPride = "family_pride", TripArtist = "trip_artist",
     // `effects.pale_inscription`.
     InscribedDread = "insc_dread", InscribedResonance = "insc_resonance", InscribedEdge = "insc_edge",
 }
@@ -85,6 +87,8 @@ pub struct Drive {
     /// `perk.rf_vanquisher`: used up this turn, in effect for the next skill.
     pub vanquished: bool,
     pub vanquishing: bool,
+    /// `perk.rf_trip_artist` has not tripped anyone this turn.
+    pub tripping: bool,
     /// `effects.bgp_vanish`: harder to hit until the next turn, and past every zone of control until the next walk.
     pub hidden: [bool; 2],
     /// Rounds in which `effects.bgp_iron_orders` and `effects.bgp_hunting_hour` were given, plus one.
@@ -114,6 +118,7 @@ impl Drive {
             stabbing: small(&v["stab"], 1) != 0,
             vanquished: small(&v["vanq"][0], 1) != 0,
             vanquishing: small(&v["vanq"][1], 1) != 0,
+            tripping: small(&v["trip"], 1) != 0,
             hidden: [small(&v["van"][0], 1) != 0, small(&v["van"][1], 1) != 0],
             orders: round(&v["orders"]),
             hunt: round(&v["hunt"]),

@@ -361,3 +361,33 @@ fn the_vanished_slip_away_once_and_are_seen_again_next_turn() {
     on_actor_turn_start(&mut b, 0);
     assert_eq!((b.actors[0].talents.drive.hidden, b.actors[0].mdef), ([false, false], guard));
 }
+
+#[test]
+fn armor_and_ancestry_steady_the_heart() {
+    // 200 armor give 10 points, twice against a loss of morale; pride makes half as much again of all resolve.
+    let drop = |tal: Value, mental: bool| {
+        let foe = json!({"tal": tal, "brav": 20, "bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "hp": 999, "hpMax": 999});
+        let root = duel(json!({}), foe);
+        (0..4000).filter(|&i| {
+            let mut b = root.clone();
+            b.rng = FastRng::new((i + 1) * 0x9E37_79B9);
+            if mental { crate::combat::check_mental(&mut b, 1, -1, 20) } else { crate::combat::check_morale_dir(&mut b, 1, -1, 20) }
+            b.actors[1].morale < root.actors[1].morale
+        }).count() as f32 / 4000.0
+    };
+    let near = |x: f32, y: f32| assert!((x - y).abs() < 0.03, "{x} {y}");
+    let plain = drop(json!([]), false);
+    near(plain - drop(json!(["bulwark"]), false), 0.20);
+    near(plain - drop(json!(["family_pride"]), false), 0.10);
+    near(drop(json!([]), true) - drop(json!(["bulwark"]), true), 0.0);
+}
+
+#[test]
+fn a_net_in_the_off_hand_trips_once_a_turn() {
+    let mut b = duel(json!({"tal": ["trip_artist"], "offNet": true, "msk": 300, "drv": {"trip": 1}}), json!({"hp": 900, "hpMax": 900}));
+    while b.actors[0].talents.drive.tripping { strike(&mut b, 0, 1); }
+    assert!(b.actors[1].effects & EFF_STAGGERED != 0);
+    b.actors[1].effects &= !EFF_STAGGERED;
+    for _ in 0..5 { strike(&mut b, 0, 1); }
+    assert!(b.actors[1].effects & EFF_STAGGERED == 0);
+}

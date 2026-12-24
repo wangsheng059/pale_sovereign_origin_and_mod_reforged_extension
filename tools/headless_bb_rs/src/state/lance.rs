@@ -495,6 +495,14 @@ impl FlatActor {
         self.has_shield() || self.flags2 & FL2_HAS_OFFHAND_NET != 0
     }
 
+    /// The net leaves the hand, and with it the reach that `perk.rf_trip_artist` makes of it.
+    pub fn let_go_of_net(&mut self) {
+        if self.flags2 & FL2_HAS_OFFHAND_NET != 0 && self.talents.has(Talent::TripArtist) {
+            self.reach -= (4 - self.wep_reach).max(0);
+        }
+        self.flags2 &= !FL2_HAS_OFFHAND_NET;
+    }
+
     /// The shield broke or the net flew: its weight is off the rider and his mount.
     pub fn lose_offhand(&mut self) {
         let weight = -i16::from(self.offhand_stam_mod.min(0));

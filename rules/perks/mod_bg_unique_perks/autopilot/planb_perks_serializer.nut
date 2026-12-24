@@ -1392,6 +1392,7 @@ F.serializeActorSkillsJson <- function( _ctx )
         local skDistBuf = "";
         local skFatAddBuf = "";
         local skFatRawBuf = "";
+        local aiming = this.aimingPerks(u, uSk);
         local fatTracked = this.trackedFatigueMult(uSk);
         local rush = uSk.getSkillByID("perk.rf_the_rush_of_battle");
         if (rush != null) fatTracked *= 1.0 - rush.getBonus() * 0.01;
@@ -1455,7 +1456,7 @@ F.serializeActorSkillsJson <- function( _ctx )
             if (ask.isAttack())
             {
                 local atkMod = this.probeAttackSkillMods(ask, asid, cp, ahb, baseAvg, baseTotM, baseArmM);
-                ahb = atkMod.ahb;
+                ahb = atkMod.ahb + this.aimingBonus(aiming, ask);
                 dmgPct = atkMod.dmgPct;
                 armPct = atkMod.armPct;
                 dirPct = atkMod.dirPct;

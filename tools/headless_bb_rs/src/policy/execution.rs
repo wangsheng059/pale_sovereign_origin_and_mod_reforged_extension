@@ -329,7 +329,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
                 b.actors[uid].skills &= !SK_THROW_NET;
                 b.actors[uid].flags &= !FL_BAG_NET;
-                b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
+                b.actors[uid].let_go_of_net();
                 if had_eq_net {
                     b.actors[uid].lose_offhand();
                 }

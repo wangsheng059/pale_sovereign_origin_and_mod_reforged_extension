@@ -819,7 +819,8 @@ foreach (key in ["arena_veteran", "undying_saint", "one_strike", "sword_saint", 
     "pack_leader", "shared_hatred", "crowd_favorite", "graceful_evasion", "blood_sacrifice", "reward_punish", "vanish"])
     F.TalentKeys["perk.bgp_" + key] <- key;
 foreach (key in ["through_the_gaps", "king_of_all_weapons", "formidable_approach", "pattern_recognition", "vengeful_spite",
-    "feral_rage", "nailed_it", "swift_stabs", "dismemberment", "entrenched", "terrifying_visage", "soul_link", "vanquisher"])
+    "feral_rage", "nailed_it", "swift_stabs", "dismemberment", "entrenched", "terrifying_visage", "soul_link", "vanquisher",
+    "bulwark", "family_pride", "trip_artist"])
     F.TalentKeys["perk.rf_" + key] <- key;
 F.TalentKeys["perk.rf_the_rush_of_battle"] <- "rush_of_battle";
 F.TalentKeys["racial.rf_draugr"] <- "draugr";
@@ -924,6 +925,8 @@ F.driveJson <- function( _skills )
     if (stabs != null && stabs.m.IsInEffect) add("stab", 1);
     local vanquisher = _skills.getSkillByID("perk.rf_vanquisher");
     if (vanquisher != null) add("vanq", "[" + (vanquisher.m.IsSpent ? 1 : 0) + "," + (vanquisher.m.IsInEffect ? 1 : 0) + "]");
+    local trip = _skills.getSkillByID("perk.rf_trip_artist");
+    if (trip != null && !trip.m.IsSpent) add("trip", 1);
     local vanish = _skills.getSkillByID("effects.bgp_vanish");
     if (vanish != null) add("van", "[" + (vanish.m.HasDefense ? 1 : 0) + "," + (vanish.m.HasZOC ? 1 : 0) + "]");
     // The round after the one they were given in is their last.
@@ -1267,6 +1270,28 @@ F.probeDistance <- function( _ask, _actor, _cp )
 // Isolated leaf probe for attack skill damage/accuracy/direct-damage modifiers (#70/#88).
 // Keeps VM stack frame flat (~26 slots vs 133) and computes exact skill-level `dirPct` without
 // turning `pTmp.DamageDirectMult` (1.0) into 100% armor ignore or double-counting Duelist.
+// Skill that other perks add to certain attacks only: probeAttackSkillMods asks the attack itself.
+F.aimingPerks <- function( _actor, _skills )
+{
+    local weapon = _actor.isDisarmed() ? null : _actor.getMainhandItem();
+    return {
+        KnockBack = _skills.hasSkill("perk.rf_line_breaker"),
+        Fencing = weapon != null && _actor.isPlayerControlled() && weapon.isItemType(::Const.Items.ItemType.RF_Fencing) && _skills.hasSkill("perk.rf_fencer"),
+        Bow = weapon != null && weapon.isWeaponType(::Const.Items.WeaponType.Bow) && _skills.hasSkill("perk.rf_target_practice")
+    };
+};
+
+F.aimingBonus <- function( _perks, _skill )
+{
+    switch (_skill.getID())
+    {
+        case "actives.knock_back": return _perks.KnockBack ? 15 : 0;
+        case "actives.lunge":
+        case "actives.rf_sword_thrust": return _perks.Fencing ? 10 : 0;
+    }
+    return _perks.Bow && _skill.isRanged() && _skill.m.IsWeaponSkill ? 10 : 0;
+};
+
 F.probeAttackSkillMods <- function( _ask, _asid, _cp, _ahb, _baseAvg, _baseTotM, _baseArmM )
 {
     local ahb = _ahb;

@@ -595,7 +595,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].skills &= !SK_THROW_NET;
                     if b.actors[uid].flags2 & FL2_HAS_OFFHAND_NET != 0 {
-                        b.actors[uid].flags2 &= !FL2_HAS_OFFHAND_NET;
+                        b.actors[uid].let_go_of_net();
                         b.actors[uid].lose_offhand();
                     }
                     if (b.actors[ti].flags & FL_IMM_ROOT) == 0 {

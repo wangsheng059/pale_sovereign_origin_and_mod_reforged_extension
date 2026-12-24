@@ -739,7 +739,8 @@ fn test_g87_swamp_dynamic_atk_def_penalty_and_escape() {
     assert_eq!(calc_hitchance(&st_b, 1, ub, &melee_p), 50, "Swamp->Dry escape must restore MDef (15/0.75=20)");
     assert_eq!(calc_hitchance(&st_b, 2, ub, &ranged_p), 60, "Swamp->Dry escape must restore RDef (15/0.75=20)");
 
-    // 3. Terrain-immune units (`immSwp: true`, Ghost, or `inSwp: false` while standing on swamp): always 1.0x!
+    // 3. Units the packet calls immune (`immSwp: true`, or `inSwp: false` while standing on swamp): always 1.0x.
+    //    `actor.onMovementFinish` spares nobody else, not even ghosts.
     let imm_payload = json!({
         "w": 12, "h": 12, "round": 1, "night": false, "oath": 0, "g82Living": true,
         "rootId": 1, "tq": [1, 2, 3],
@@ -757,7 +758,7 @@ fn test_g87_swamp_dynamic_atk_def_penalty_and_escape() {
     move_to(&mut st_i, 1, 7, 4); // inferred immune (`inSwp: false` on swamp) moving to dry
     assert!((st_i.actor_swamp_stat_mult(1) - 1.0).abs() < 1e-5);
     move_to(&mut st_i, 2, 6, 4); // ghost moving onto swamp
-    assert!((st_i.actor_swamp_stat_mult(2) - 1.0).abs() < 1e-5);
+    assert!((st_i.actor_swamp_stat_mult(2) - 0.75).abs() < 1e-5);
 
     // 4. Offline `parse_snapshot_json` with `tile_type = 6` (Swamp) and NO explicit live tags: auto-aligns!
     let mut tiles_snap = Vec::new();
@@ -786,7 +787,7 @@ fn test_g87_swamp_dynamic_atk_def_penalty_and_escape() {
     move_to(&mut st_sn, 0, 2, 3); // escape to dry
     assert!((st_sn.actor_swamp_stat_mult(0) - (1.0 / 0.75)).abs() < 1e-4, "Snapshot swamp-spawn escape must restore /0.75");
     move_to(&mut st_sn, 1, 3, 3); // ghost onto swamp
-    assert!((st_sn.actor_swamp_stat_mult(1) - 1.0).abs() < 1e-5, "Snapshot ghost on swamp must remain 1.0x immune");
+    assert!((st_sn.actor_swamp_stat_mult(1) - 0.75).abs() < 1e-5, "A ghost sinks into the swamp like anyone else");
 }
 
 #[test]

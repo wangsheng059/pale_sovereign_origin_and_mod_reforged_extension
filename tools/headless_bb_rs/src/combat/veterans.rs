@@ -4,7 +4,7 @@
 //! `perk_rf_pattern_recognition`, `perk_rf_the_rush_of_battle`, `perk_rf_vengeful_spite`, `perk_rf_feral_rage`,
 //! `perk_rf_nailed_it`, `perk_rf_swift_stabs`, `perk_rf_dismemberment`, `perk_rf_entrenched`, `perk_rf_terrifying_visage`,
 //! `perk_rf_soul_link`, `perk_rf_vanquisher`, `rf_draugr_racial`, `perk_bgp_crowd_favorite`, `perk_bgp_graceful_evasion`,
-//! `perk_bgp_blood_sacrifice`, `perk_bgp_reward_punish`, `bgp_necro_hunger_effect` and the timed company orders.
+//! `perk_bgp_blood_sacrifice`, `perk_bgp_reward_punish`, `perk_bgp_vanish`, `perk_rf_trip_artist`, `bgp_necro_hunger_effect` and the timed company orders.
 //! What place and company give is in `state/posture.rs`.
 
 use super::morale::{check_morale_dir, check_morale_drop_did_drop};
@@ -94,7 +94,7 @@ fn bit(target: &FlatActor) -> u64 {
 }
 
 fn rest(a: &mut FlatActor, fatigue: i16) {
-    if a.uses_fatigue() && !a.is_uc_deathless() {
+    if !a.is_uc_deathless() {
         a.fat = (a.fat - fatigue).max(0);
     }
 }
@@ -168,15 +168,18 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
                 enrage(a, 2);
             }
             if own.has(Talent::NecroHunger) && hostile && is_cursed(&b.actors[tgt]) {
+                // Even those who never tire carry it.
                 let t = &mut b.actors[tgt];
-                if t.uses_fatigue() {
-                    t.fat = (t.fat + 6).min(t.fat_max);
-                }
+                t.fat = (t.fat + 6).min(t.fat_max);
             }
             if own.has(Talent::Dismemberment) && injured && b.actors[atk].wep_is_axe != 0 && weapon_blow(prof, SDMG_CUTTING)
                 && is_new_blow(&mut b.actors[atk].talents.drive.landed, skill_use, tgt)
             {
                 dismember(b, tgt, lost);
+            }
+            if own.has(Talent::TripArtist) && own.drive.tripping && melee && adjacent && b.actors[atk].flags2 & FL2_HAS_OFFHAND_NET != 0 {
+                b.actors[atk].talents.drive.tripping = false;
+                b.stagger(tgt);
             }
             if own.has(Talent::TerrifyingVisage) && lost >= 1 && b.actors[tgt].unmoved_by & 1 == 0
                 && is_new_blow(&mut b.actors[atk].talents.drive.landed, skill_use, tgt)
@@ -325,6 +328,7 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
         enrage(a, -3);
     }
     a.talents.drive.vanquished = false;
+    a.talents.drive.tripping = true;
     a.talents.drive.vanquishing = false;
     if own.drive.hunt > 0 && a.morale != MORALE_IGNORE {
         a.morale = MORALE_CONFIDENT;

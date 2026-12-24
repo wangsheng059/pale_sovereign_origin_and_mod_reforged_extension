@@ -103,7 +103,7 @@ F.serializeActorCoreJson <- function( _ctx )
 
     local priFat = priSk != null ? priSk.getFatigueCost().tointeger() : 10;
     local priHitB = 0;
-    try { if (priSk != null && "HitChanceBonus" in priSk.m) priHitB = priSk.m.HitChanceBonus.tointeger(); } catch (ePHB) {}
+    try { if (priSk != null && "HitChanceBonus" in priSk.m) priHitB = priSk.m.HitChanceBonus.tointeger() + this.aimingBonus(this.aimingPerks(u, uSk), priSk); } catch (ePHB) {}
     local armM = 1.0, dirM = 0.30;
     if (mh != null)
     {
@@ -466,22 +466,11 @@ F.serializeActorCoreJson <- function( _ctx )
     }
     if (uSk.hasSkill("effects.indomitable")) s += ",\"isInd\":true";
     if (uSk.hasSkill("effects.spearwall")) s += ",\"isSpw\":true";
-    // Gen 87: Dynamic terrain.swamp (-25% MSk/MDef/RDef) root sync & terrain immunity tag
+    // terrain.swamp（近攻、近防、远防 -25%）：actor.nut 的 onMovementFinish 给每个走进沼泽的单位，没有天生免疫的单位
     try {
         local hasSwpEff = uSk.hasSkill("terrain.swamp");
-        local onSwpTile = (ut.Type == ::Const.Tactical.TerrainType.Swamp
-            || ut.Type == ::Const.Tactical.TerrainType.ShallowWater
-            || ut.Type == ::Const.Tactical.TerrainType.DeepWater);
-        local isSwpImm = false;
-        try { if (!u.m.IsAffectedByTerrain) isSwpImm = true; } catch (eSwI1) {}
-        if (onSwpTile && !hasSwpEff) isSwpImm = true;
-        if (!isSwpImm && (uSk.hasSkill("racial.ghost") || uSk.hasSkill("racial.pale_ghost")
-            || u.ClassName == "ghost" || u.ClassName == "rf_banshee"
-            || u.ClassName.find("kraken") != null || u.ClassName.find("alp") != null))
-            isSwpImm = true;
         if (hasSwpEff) s += ",\"inSwp\":true";
-        else if (onSwpTile) s += ",\"inSwp\":false";
-        if (isSwpImm) s += ",\"immSwp\":true";
+        else if (ut.Type == ::Const.Tactical.TerrainType.Swamp) s += ",\"inSwp\":false,\"immSwp\":true";
     } catch (eSwp) {}
     try {
         local rageEff = uSk.getSkillByID("effects.berserker_rage");
