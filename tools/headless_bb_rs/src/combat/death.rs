@@ -674,14 +674,13 @@ pub fn on_actor_killed_ext(
             let xp_ratio = (v_xp as f32) / (b.actors[i].xp_val.max(1) as f32);
             if b.actors[i].side == v_side && b.actors[i].faction == v_fac {
                 if b.actors[i].unmoved_by & 1 != 0 { continue; }
-                let diff = (20.0 - (v_xp as f32) * 0.035 * xp_ratio + d.powf(2.4)).floor() as i32;
-                check_morale_dir(b, i, -1, diff);
+                super::morale::check(b, i, -1, 20.0 - (v_xp as f32) * 0.035 * xp_ratio + d.powf(2.4), false);
             } else if b.actors[i].side != v_side && (k_side.is_none() || k_side == Some(b.actors[i].side)) {
                 let mut diff = -30.0 + (v_xp as f32) * 0.04 * xp_ratio - d.powf(3.0);
                 if Some(i) == killer_uid {
                     diff += 15.0;
                 }
-                check_morale_dir(b, i, 1, diff.floor() as i32);
+                super::morale::check(b, i, 1, diff, false);
             }
         }
     }

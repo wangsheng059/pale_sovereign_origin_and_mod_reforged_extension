@@ -1,7 +1,7 @@
 //! Forced movement, movement costs and reaction attacks.
 
 use super::profile::AttackProfile;
-use super::morale::{check_morale_dir, struck_difficulty};
+use super::morale::{check_morale_dir, check_struck};
 use super::effects::{
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, clear_cover_ally_link,
     trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
@@ -97,10 +97,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[atk_uid].used_skill = 1;
 
     if b.actors[tgt_uid].mount.is_solid() {
-        let t = &mut b.actors[tgt_uid];
-        if t.uses_fatigue() {
-            t.fat = (t.fat + 10).min(t.fat_max);
-        }
+        b.actors[tgt_uid].add_fatigue(10);
         super::mount::held_in_saddle(b, tgt_uid);
         return true;
     }
@@ -162,7 +159,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     }
     if hp_dmg >= 15 {
         if super::talents::feels_wound(&b.actors[tgt_uid], hp_dmg) {
-            check_morale_dir(b, tgt_uid, -1, struck_difficulty(b, Some(atk_uid), tgt_uid));
+            check_struck(b, Some(atk_uid), tgt_uid);
         }
     }
     true

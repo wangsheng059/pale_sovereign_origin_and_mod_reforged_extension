@@ -726,10 +726,9 @@ fn haunt(t: &mut FlatActor) {
 
 /// `M.planChargePush`: `(tile, blocked)`.
 fn plan_push(b: &mut FlatBattleState, uid: usize, target: usize, tiles: u8) -> (Option<i16>, bool) {
-    let tire = |t: &mut FlatActor| if t.uses_fatigue() { t.fat = (t.fat + 10).min(t.fat_max) };
     let t = &mut b.actors[target];
     if t.is_rooted() {
-        tire(t);
+        t.add_fatigue(10);
         return (None, false);
     }
     if resolve_pull(b, target) {
@@ -737,7 +736,7 @@ fn plan_push(b: &mut FlatBattleState, uid: usize, target: usize, tiles: u8) -> (
     }
     let t = &mut b.actors[target];
     if t.flags & FL_IMM_KB != 0 {
-        tire(t);
+        t.add_fatigue(10);
         return (None, false);
     }
     let start = t.tile;
@@ -749,7 +748,7 @@ fn plan_push(b: &mut FlatBattleState, uid: usize, target: usize, tiles: u8) -> (
     if tiles == 1 {
         let free = [0, 5, 1].into_iter().find_map(|turn| open(b, start, (dir + turn) % 6));
         if free.is_none() {
-            tire(&mut b.actors[target]);
+            b.actors[target].add_fatigue(10);
         }
         return (free, free.is_none());
     }

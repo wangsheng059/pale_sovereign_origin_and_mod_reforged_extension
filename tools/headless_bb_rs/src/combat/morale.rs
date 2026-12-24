@@ -15,11 +15,17 @@ pub fn resolve(b: &FlatBattleState, uid: usize) -> i32 {
 }
 
 /// Difficulty of the check after a wound; a fearsome attacker adds a fifth of its Resolve.
-pub(super) fn struck_difficulty(b: &FlatBattleState, attacker: Option<usize>, victim: usize) -> i32 {
+fn struck_difficulty(b: &FlatBattleState, attacker: Option<usize>, victim: usize) -> f32 {
     let threat = attacker
         .filter(|&u| b.actors[u].perks & PERK_FEARSOME != 0)
         .map_or(0.0, |u| (resolve(b, u) as f32 * 0.20).max(0.0));
-    (-40.0 * (1.0 - b.actors[victim].hp_pct()) - threat).floor() as i32
+    -40.0 * (1.0 - b.actors[victim].hp_pct()) - threat
+}
+
+/// The check after a wound.
+pub(super) fn check_struck(b: &mut FlatBattleState, attacker: Option<usize>, victim: usize) {
+    let difficulty = struck_difficulty(b, attacker, victim);
+    check(b, victim, -1, difficulty, false);
 }
 
 /// Vanilla/Reforged 4-hex Standard/Banner Passive Resolve Aura:
@@ -52,7 +58,16 @@ pub fn banner_resolve_aura_bonus(b: &FlatBattleState, uid: usize) -> i32 {
 /// Full directional morale check on `uid` (`change = -1` drop, `+1` boost; accounts for 4-hex Banner
 /// `+10% Resolve` passive aura, adjacent allies/foes, `perk.rf_menacing`, `perk.bgp_necro_fly_swarm`,
 /// `effects.rf_hold_steady`, and `effects.pale_bound_soul`).
-pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val: i32) {
+pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, difficulty: i32) {
+    check(b, uid, change, difficulty as f32, false);
+}
+
+/// `check_morale_dir` for `MoraleCheckType.MentalAttack`.
+pub fn check_mental(b: &mut FlatBattleState, uid: usize, change: i8, difficulty: i32) {
+    check(b, uid, change, difficulty as f32, true);
+}
+
+pub(super) fn check(b: &mut FlatBattleState, uid: usize, change: i8, difficulty: f32, mental: bool) {
     let a = b.actors[uid];
     if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE || change == 0 {
         return;
@@ -65,7 +80,7 @@ pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val
     if a.morale == MORALE_FLEEING && change < 2 || change > 0 && a.morale >= MORALE_CONFIDENT {
         return;
     }
-    let chance = morale_chance(b, uid, change, mod_val);
+    let chance = morale_chance(b, uid, change, difficulty, mental);
     let passed = roll_with_reroll(b, uid, chance);
     if change > 0 {
         if passed {
@@ -147,19 +162,13 @@ fn shake_allies(b: &mut FlatBattleState, runner: usize) {
         let steady = b.actors[..b.n_actors].iter().filter(|o| o.alive_on_map() && o.side == side && o.morale != MORALE_FLEEING).count();
         let ratio = xp / f32::from(a.xp_val.max(1));
         let difficulty = FLEEING_BASE - xp * FLEEING_XP * ratio + (b.map.tile_dist(a.tile, tile) as f32).powf(FLEEING_POW) + steady as f32 - 1.0;
-        check_morale_dir(b, i, -1, difficulty.floor() as i32);
+        check(b, i, -1, difficulty, false);
     }
 }
 
-/// `check_morale_dir` for `MoraleCheckType.MentalAttack`.
-pub fn check_mental(b: &mut FlatBattleState, uid: usize, change: i8, difficulty: i32) {
-    let difficulty = difficulty + mental_bonus(&b.actors[uid], change);
-    check_morale_dir(b, uid, change, difficulty);
-}
-
-fn mental_bonus(a: &FlatActor, change: i8) -> i32 {
-    let bonus = i32::from(a.mental_brav) + if a.crusader_aura_tier == 3 { 12 } else { 0 };
-    proud(a, change, bonus - bulwark(a, change))
+/// What resists mental attacks only.
+fn mental_bonus(a: &FlatActor) -> i32 {
+    i32::from(a.mental_brav) + if a.crusader_aura_tier == 3 { 12 } else { 0 }
 }
 
 /// `perk.rf_bulwark`: 5% of the armor left, except against mental attacks; Reforged counts it twice on the way down.
@@ -170,17 +179,21 @@ fn bulwark(a: &FlatActor, change: i8) -> i32 {
     (i32::from(a.head_arm) + i32::from(a.body_arm)) / 20 * if change < 0 { 2 } else { 1 }
 }
 
-/// `perk.rf_family_pride`: half as much resolve again against losing heart.
-fn proud(a: &FlatActor, change: i8, resolve: i32) -> i32 {
-    if change < 0 && a.talents.has(Talent::FamilyPride) { (resolve as f32 * 1.5).floor() as i32 } else { resolve }
-}
-
 /// `actor.checkMorale` chance (Modular Vanilla): adjacent foes and their `Threat` count against every
 /// check, adjacent allies only help when nothing is gained. Capped at 95, without a lower bound.
-fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: i32) -> i32 {
+/// More than 500 resolve needs no roll: nothing changes, and a plain check passes.
+fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: f32, mental: bool) -> i32 {
     let a = &b.actors[uid];
     // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
-    let mut chance = proud(a, change, resolve(b, uid) + banner_resolve_aura_bonus(b, uid) + bulwark(a, change)) + difficulty;
+    let mut bravery = (resolve(b, uid) + banner_resolve_aura_bonus(b, uid) + if mental { mental_bonus(a) } else { bulwark(a, change) }) as f32;
+    // `perk.rf_family_pride`: half as much again against losing heart.
+    if change < 0 && a.talents.has(Talent::FamilyPride) {
+        bravery *= 1.5;
+    }
+    if bravery > 500.0 {
+        return if change > 0 { 0 } else { 100 };
+    }
+    let mut chance = (bravery + difficulty * a.morale_effect).floor() as i32;
     if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
         for tile in b.map.neighbors[a.tile as usize] {
             if tile < 0 || b.occ_actor[tile as usize] < 0 {
@@ -219,7 +232,7 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
     if b.actors[uid].morale == MORALE_IGNORE || !b.actors[uid].alive() {
         return false;
     }
-    let chance = morale_chance(b, uid, 0, difficulty);
+    let chance = morale_chance(b, uid, 0, difficulty as f32, false);
     roll_with_reroll(b, uid, chance)
 }
 

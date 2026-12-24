@@ -74,8 +74,6 @@ pub struct FlatActor {
     /// Lasting `InitiativeForTurnOrderAdditional`.
     pub init_order: f32,
     pub brav_mult: f32,
-    /// Stamina that a daze took.
-    pub daze_cut: i16,
     /// Held by a tentacle or a serpent, not by roots: nothing but the feet.
     pub ensnared: bool,
     /// `FatigueDealtPerHitMult` of every attack, `FatigueReceivedPerHitMult` and `FatigueLossOnAnyAttackMult`.
@@ -551,6 +549,10 @@ pub struct FlatActor {
     pub swapped_round: u16,
     /// `StaminaMult`.
     pub stam_mult: f32,
+    /// `Stamina` before that factor; `fat_max` is their product.
+    pub stamina: f32,
+    /// `MoraleEffectMult`: how much the difficulty of a morale check counts.
+    pub morale_effect: f32,
     pub hide: Hide,
     /// `DamageReceivedFireMult`.
     pub recv_fire: f32,
@@ -614,7 +616,6 @@ impl Default for FlatActor {
             init_loss: 0.0,
             init_order: 0.0,
             brav_mult: 1.0,
-            daze_cut: 0,
             ensnared: false,
             fat_dealt_mult: 1.0,
             fat_struck_mult: 1.0,
@@ -1018,6 +1019,8 @@ impl Default for FlatActor {
             spare: SpareWeapon::default(),
             swapped_round: 0,
             stam_mult: 1.0,
+            stamina: 100.0,
+            morale_effect: 1.0,
             hide: Hide::None,
             recv_fire: 1.0,
             mental_brav: 0,

@@ -250,9 +250,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
             b.actors[uid].used_skill = 1;
             b.actors[uid].crus_flagellate_cd = 3;
             b.actors[uid].apply_hp_damage_uc_aware(6);
-            if b.actors[uid].uses_fatigue() && !b.actors[uid].is_uc_deathless() {
-                b.actors[uid].fat = (b.actors[uid].fat - 20).max(0);
-            }
+            b.actors[uid].shed_fatigue(20);
             b.actors[uid].cleanse_flagellate();
             b.actors[uid].crus_fervor_turns = 2;
             true
@@ -482,9 +480,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                     if heal > 0 {
                         b.actors[au].heal_hp_uc_aware(heal);
                     }
-                    if b.actors[au].uses_fatigue() {
-                        b.actors[au].fat = (b.actors[au].fat - 20).max(0);
-                    }
+                    b.actors[au].shed_fatigue(20);
                     b.actors[au].cleanse_redemption();
                 }
                 CRUS_SUB_BLESSING => {
@@ -518,9 +514,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].crus_inspiration_uses =
                         b.actors[uid].crus_inspiration_uses.saturating_sub(1);
-                    if b.actors[au].uses_fatigue() {
-                        b.actors[au].fat = (b.actors[au].fat - 22).max(0);
-                    }
+                    b.actors[au].shed_fatigue(22);
                     if !b.actors[au].is_undead() && b.actors[au].morale != MORALE_IGNORE {
                         check_morale_dir(b, au, 1, 17);
                     }

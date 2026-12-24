@@ -93,12 +93,6 @@ fn bit(target: &FlatActor) -> u64 {
     1 << target.uid.min(63)
 }
 
-fn rest(a: &mut FlatActor, fatigue: i16) {
-    if !a.is_uc_deathless() {
-        a.fat = (a.fat - fatigue).max(0);
-    }
-}
-
 fn set_rush(a: &mut FlatActor, rush: [u8; 2]) {
     let before = a.talents.drive.rush_stacks();
     a.talents.drive.rush = rush;
@@ -168,9 +162,7 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
                 enrage(a, 2);
             }
             if own.has(Talent::NecroHunger) && hostile && is_cursed(&b.actors[tgt]) {
-                // Even those who never tire carry it.
-                let t = &mut b.actors[tgt];
-                t.fat = (t.fat + 6).min(t.fat_max);
+                b.actors[tgt].add_fatigue(6);
             }
             if own.has(Talent::Dismemberment) && injured && b.actors[atk].wep_is_axe != 0 && weapon_blow(prof, SDMG_CUTTING)
                 && is_new_blow(&mut b.actors[atk].talents.drive.landed, skill_use, tgt)
@@ -210,7 +202,7 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
             enrage(t, 1);
         }
     } else if theirs.has(Talent::GracefulEvasion) && hostile {
-        rest(t, 3);
+        t.shed_fatigue(3);
         t.talents.drive.evasion = t.talents.drive.evasion.saturating_add(1);
         t.add_init_base(5);
     }
@@ -284,7 +276,7 @@ pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) 
     for i in 0..b.n_actors {
         let o = &b.actors[i];
         if o.talents.has(Talent::RewardPunish) && o.side == side && o.alive_on_map() && b.map.tile_dist(o.tile, tile) <= 4 {
-            rest(&mut b.actors[killer], 8);
+            b.actors[killer].shed_fatigue(8);
             check_morale_dir(b, killer, 1, 15);
         }
     }

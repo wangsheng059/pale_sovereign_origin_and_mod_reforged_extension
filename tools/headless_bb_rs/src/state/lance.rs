@@ -487,7 +487,9 @@ impl FlatActor {
     fn shift_stamina(&mut self, gain: i16) {
         self.init_loss = (self.init_loss - f32::from(gain)).max(0.0);
         if !self.has_fixed_stamina() {
-            self.fat_max += (f32::from(gain) * self.stam_mult).round() as i16;
+            let before = self.whole_stamina();
+            self.stamina += f32::from(gain);
+            self.fat_max += self.whole_stamina() - before;
         }
     }
 

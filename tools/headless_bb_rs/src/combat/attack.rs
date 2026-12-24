@@ -9,7 +9,7 @@ use super::damage::{
     between_the_ribs_mult, calc_expected_damage_part_f32, calc_hit_damage_received_opts,
     leverage_applies, receive_hit, resolve_hit, target_has_bear_down_status, target_has_bone_breaker_status,
 };
-use super::morale::{check_morale_dir, low_morale, roll_morale_check, struck_difficulty};
+use super::morale::{check_morale_dir, check_struck, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
 use super::veterans;
 use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
@@ -674,7 +674,7 @@ fn apply_pale_heavy_stomp_splash(
         } else {
             b.stagger(vu);
             if sp_hp >= 15 && pre_hp > 0 {
-                if talents::feels_wound(&b.actors[vu], sp_hp) { check_morale_dir(b, vu, -1, struck_difficulty(b, Some(atk_uid), vu)); }
+                if talents::feels_wound(&b.actors[vu], sp_hp) { check_struck(b, Some(atk_uid), vu); }
             }
         }
     }
@@ -1695,9 +1695,7 @@ fn resolve_expected_hit(
             b.refresh_dynamic_auras();
         }
         if prof.is_soul_strike {
-            if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
-                b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
-            }
+            b.actors[actual_tgt].add_fatigue(5);
             if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
                 b.daze(actual_tgt, 2);
             }
@@ -1864,8 +1862,7 @@ fn resolve_expected_hit(
         let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
         if (hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1)) && talents::feels_wound(&b.actors[actual_tgt], hp_dmg) {
             let threat = if fearsome_active { Some(atk_uid) } else { None };
-            let diff = struck_difficulty(b, threat, actual_tgt);
-            check_morale_dir(b, actual_tgt, -1, diff);
+            check_struck(b, threat, actual_tgt);
         }
         let has_sdmg_cur = (prof.dmg_meta & SDMG_KNOWN) != 0;
         let is_blunt_atk = if has_sdmg_cur {
@@ -3275,9 +3272,7 @@ fn resolve_hit_roll(
 
     // Pale Soul Strike bonus effects (#29: unique global Prey clearing old prey first, +5 Fat, Daze 2T, Will*0.20 direct HP dmg)
     if prof.is_soul_strike {
-        if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
-            b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
-        }
+        b.actors[actual_tgt].add_fatigue(5);
         if (b.actors[actual_tgt].flags2 & FL2_IMM_DAZE) == 0 {
             b.daze(actual_tgt, 2);
         }
@@ -3751,8 +3746,7 @@ fn resolve_hit_roll(
     let fearsome_active = !fear_immune && (b.actors[atk_uid].perks & PERK_FEARSOME) != 0;
     if (hp_dmg >= 15 || (fearsome_active && hp_dmg >= 1)) && talents::feels_wound(&b.actors[actual_tgt], hp_dmg) {
         let threat = if fearsome_active { Some(atk_uid) } else { None };
-        let diff = struck_difficulty(b, threat, actual_tgt);
-        check_morale_dir(b, actual_tgt, -1, diff);
+        check_struck(b, threat, actual_tgt);
     }
     // Gen 88 (#55): `effects.rf_follow_up` triggers free decaying follow-up strikes from unengaged allies within 2 hexes!
     if !prof.is_ranged

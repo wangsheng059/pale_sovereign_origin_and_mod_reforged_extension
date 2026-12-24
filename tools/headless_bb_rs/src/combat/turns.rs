@@ -233,10 +233,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                 let eu = b.occ_actor[nb as usize] as usize;
                 if b.actors[eu].alive()
                     && b.actors[eu].side != h_side
-                    && b.actors[eu].uses_fatigue()
-                    && !b.actors[eu].is_uc_deathless()
                 {
-                    b.actors[eu].fat = (b.actors[eu].fat + 5).min(b.actors[eu].fat_max);
+                    b.actors[eu].add_fatigue(5);
                 }
             }
         }
@@ -513,9 +511,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     // Round 14 (#163): Cardinal Vestment & Radiant Scepter owner turn-start events (guarded against root double-fire).
     if !skip_root_equip_start {
         if b.actors[uid].has_cardinal_vestment() && b.actors[uid].alive() {
-            if !b.actors[uid].is_uc_deathless() && b.actors[uid].uses_fatigue() {
-                b.actors[uid].fat = (b.actors[uid].fat - 4).max(0);
-            }
+            b.actors[uid].shed_fatigue(4);
             b.actors[uid].cleanse_cardinal_vestment();
         }
         if b.actors[uid].has_radiant_scepter() && b.actors[uid].alive_on_map() {
@@ -526,11 +522,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                 let al = &mut b.actors[au];
                 if al.alive_on_map()
                     && al.side == o_side
-                    && !al.is_uc_deathless()
-                    && al.uses_fatigue()
                     && b.map.tile_dist(o_tile, al.tile) <= 2
                 {
-                    al.fat = (al.fat - 3).max(0);
+                    al.shed_fatigue(3);
                 }
             }
         }

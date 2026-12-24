@@ -431,12 +431,6 @@ pub(super) fn cheat_death(b: &mut FlatBattleState, uid: usize) -> bool {
     true
 }
 
-fn tire(a: &mut FlatActor, fatigue: i16) {
-    if a.uses_fatigue() {
-        a.fat = (a.fat + fatigue).min(a.fat_max);
-    }
-}
-
 fn mend(a: &mut FlatActor, hp: i16) {
     if a.hp > 0 {
         a.hp = (a.hp + hp).min(a.hp_max);
@@ -454,7 +448,7 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
     if theirs.has(Talent::ToxicFlesh) && hp_dmg > 0 && !b.actors[atk].is_undead()
         && b.map.tile_dist(b.actors[atk].tile, b.actors[tgt].tile) <= 1
     {
-        tire(&mut b.actors[atk], 5);
+        b.actors[atk].add_fatigue(5);
     }
     if own.has(Talent::Gnawing) && melee {
         mend(&mut b.actors[atk], 5);
@@ -486,7 +480,7 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
         t.talents.bone_break = 2;
     }
     if own.has(Talent::FrostMarrow) && melee && living {
-        tire(t, 6);
+        t.add_fatigue(6);
     }
     if lucky && !melee && hp_dmg >= 6 && living && t.perks2 & PERK2_IMM_POISON == 0
         && t.undead_poison_turns == 0 && t.effects & EFF_UNDEAD_POISON == 0
@@ -510,13 +504,13 @@ pub(super) fn after_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: 
     }
     let distance = b.map.tile_dist(b.actors[atk].tile, b.actors[tgt].tile);
     if theirs.has(Talent::IceShroud) && !b.actors[atk].is_undead() && distance <= 2 {
-        tire(&mut b.actors[atk], 6);
+        b.actors[atk].add_fatigue(6);
     }
     if theirs.has(Talent::Penitent) {
         // `effects.pale_crusader_recoil_daze` is gone again before the attacker's next blow.
         b.actors[tgt].talents.penance = (theirs.penance + 1).min(4);
         if distance == 1 {
-            tire(&mut b.actors[atk], 6);
+            b.actors[atk].add_fatigue(6);
         }
     }
 }
@@ -530,8 +524,8 @@ pub(super) fn after_kill(b: &mut FlatBattleState, killer: usize, hostile: bool) 
         a.talents.slash_round = round;
         a.ap = (a.ap + 4).min(a.dynamic_ap_max());
     }
-    if hostile && a.talents.has(Talent::BarrowFrostbite) && a.uses_fatigue() {
-        a.fat = (a.fat - 8).max(0);
+    if hostile && a.talents.has(Talent::BarrowFrostbite) {
+        a.shed_fatigue(8);
     }
     if a.talents.has(Talent::BloodFeast) {
         a.talents.feast = a.talents.feast.saturating_add(1);
@@ -584,7 +578,7 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
     }
     if adjacent(b, uid).any(|o| o.side != side && o.talents.has(Talent::Stench)) {
         let a = &mut b.actors[uid];
-        tire(a, 8);
+        a.add_fatigue(8);
         if a.talents.stench == 0 { a.brav -= 5; }
         a.talents.stench = 1;
     }

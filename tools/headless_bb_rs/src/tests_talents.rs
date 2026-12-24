@@ -391,3 +391,29 @@ fn a_net_in_the_off_hand_trips_once_a_turn() {
     for _ in 0..5 { strike(&mut b, 0, 1); }
     assert!(b.actors[1].effects & EFF_STAGGERED == 0);
 }
+
+#[test]
+fn a_calm_character_halves_the_difficulty_and_great_resolve_needs_no_roll() {
+    let drops = |foe: Value, difficulty: i32, mental: bool| {
+        let root = duel(json!({}), foe);
+        (0..4000).filter(|&i| {
+            let mut b = root.clone();
+            b.rng = FastRng::new((i + 1) * 0x9E37_79B9);
+            if mental { crate::combat::check_mental(&mut b, 1, -1, difficulty) } else { crate::combat::check_morale_dir(&mut b, 1, -1, difficulty) }
+            b.actors[1].morale < root.actors[1].morale
+        }).count() as f32 / 4000.0
+    };
+    let near = |x: f32, y: f32| assert!((x - y).abs() < 0.03, "{x} {y}");
+    near(drops(json!({"brav": 80}), -40, false) - drops(json!({"brav": 80, "morE": 0.5}), -40, false), 0.20);
+    assert_eq!(drops(json!({"brav": 60, "brvM": 999}), -40, true), 0.0);
+}
+
+#[test]
+fn a_daze_takes_a_quarter_of_the_whole_stamina() {
+    // 107 * 0.5 = 53.5, 107 * 0.375 = 40.125: the cap of 53 alone would give 39.
+    let mut b = duel(json!({"fatMax": 53, "stmM": 0.5, "stmB": 107}), json!({}));
+    b.actors[0].daze(2);
+    assert_eq!(b.actors[0].fat_max, 40);
+    b.actors[0].undaze();
+    assert_eq!(b.actors[0].fat_max, 53);
+}

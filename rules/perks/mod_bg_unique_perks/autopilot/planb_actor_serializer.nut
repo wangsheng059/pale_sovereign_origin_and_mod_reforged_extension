@@ -364,7 +364,8 @@ F.serializeActorCoreJson <- function( _ctx )
                 s += ",\"offStam\":" + ost;
             } catch (eOSt) {}
         }
-        if (cp.StaminaMult != 1.0) s += ",\"stmM\":" + cp.StaminaMult;
+        if (cp.StaminaMult != 1.0) s += ",\"stmM\":" + cp.StaminaMult + ",\"stmB\":" + cp.Stamina;
+        if (cp.MoraleEffectMult != 1.0) s += ",\"morE\":" + cp.MoraleEffectMult;
         local armWt = 0;
         try {
             local hIt = u.getItems().getItemAtSlot(::Const.ItemSlot.Head);

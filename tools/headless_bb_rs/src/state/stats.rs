@@ -698,19 +698,32 @@ impl FlatActor {
 
     /// `effects.dazed` also takes a quarter of the stamina.
     pub fn daze(&mut self, turns: i8) {
-        if self.daze_turns == 0 && (self.effects & EFF_DAZED) == 0 && !self.has_fixed_stamina() {
-            self.daze_cut = self.fat_max - ((self.fat_max as f32) * 0.75).floor() as i16;
-            self.fat_max -= self.daze_cut;
+        if self.daze_turns == 0 && (self.effects & EFF_DAZED) == 0 {
+            self.scale_stamina(0.75);
         }
         self.daze_turns = self.daze_turns.max(turns);
         self.effects |= EFF_DAZED;
     }
 
     pub fn undaze(&mut self) {
+        if self.daze_turns > 0 || (self.effects & EFF_DAZED) != 0 {
+            self.scale_stamina(1.0 / 0.75);
+        }
         self.daze_turns = 0;
         self.effects &= !EFF_DAZED;
-        self.fat_max += self.daze_cut;
-        self.daze_cut = 0;
+    }
+
+    /// `getFatigueMax` after another factor on `StaminaMult`.
+    fn scale_stamina(&mut self, factor: f32) {
+        if !self.has_fixed_stamina() {
+            let before = self.whole_stamina();
+            self.stam_mult *= factor;
+            self.fat_max += self.whole_stamina() - before;
+        }
+    }
+
+    pub fn whole_stamina(&self) -> i16 {
+        (self.stamina * self.stam_mult + 1e-3).floor() as i16
     }
 
     /// Fatigue from being struck (`actor.onDamageReceived`); `dealt` is the attack's `FatigueDealtPerHitMult`.
@@ -727,6 +740,19 @@ impl FlatActor {
     pub fn tire_expected(&mut self, struck: f32, evaded: f32) {
         let evaded = if (self.perks & PERK_SHIELD_MASTERY) == 0 { evaded } else { 0.0 };
         self.tire(5.0 * struck * self.fat_struck_mult + 2.0 * evaded * self.fat_evade_mult);
+    }
+
+    /// Fatigue that a skill sets outright (`setFatigue`): even those who never tire carry it.
+    pub fn add_fatigue(&mut self, amount: i16) {
+        if !self.is_uc_deathless() {
+            self.fat = (self.fat + amount).min(self.fat_max);
+        }
+    }
+
+    pub fn shed_fatigue(&mut self, amount: i16) {
+        if !self.is_uc_deathless() {
+            self.fat = (self.fat - amount).max(0);
+        }
     }
 
     fn tire(&mut self, amount: f32) {

@@ -442,6 +442,7 @@ fn parse_live_public_value_inner(
                 a.brav_mult = v(6, 1.0);
             }
             a.stam_mult = av["stmM"].as_f64().unwrap_or(1.0) as f32;
+            a.morale_effect = av["morE"].as_f64().unwrap_or(1.0) as f32;
             a.ensnared = av["held"].as_i64() == Some(1);
             a.fat_dealt_mult = part("fatH", 0).unwrap_or(1.0);
             a.fat_struck_mult = part("fatH", 1).unwrap_or(1.0);
@@ -2191,9 +2192,10 @@ fn parse_live_public_value_inner(
             if !a.exact_init {
                 a.init_order = 0.0;
             }
-            if a.daze_turns > 0 {
-                a.daze_cut = ((f32::from(a.fat_max) / 0.75).ceil() as i16) - a.fat_max;
+            if a.daze_turns > 0 && av["stmM"].is_null() {
+                a.stam_mult = 0.75;
             }
+            a.stamina = av["stmB"].as_f64().map_or_else(|| (f32::from(a.fat_max) / a.stam_mult).ceil(), |v| v as f32);
             if a.mount.riding {
                 a.mount.foot.spearwall |= a.skills & SK_SPEARWALL != 0;
                 a.skills &= !(SK_SPEARWALL | SK_PALE_NETHER_STEP);
