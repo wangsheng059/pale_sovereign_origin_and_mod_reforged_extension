@@ -17,7 +17,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local T = ::CavTest;
     local Root = "scripts/entity/tactical/";
     local F = ::Const.FatalityType;
-    local Deaths = [["plain", F.None], ["decapitated", F.Decapitated], ["disemboweled", F.Disemboweled], ["smashed", F.Smashed]];
+    local Deaths = [["plain", F.None], ["decapitated", F.Decapitated], ["disemboweled", F.Disemboweled], ["smashed", F.Smashed],
+        // The corpse then also gets arrows or javelins, named after the armor or body: a missing brush stops onDeath.
+        ["shot", F.None, "shoot_bolt"], ["speared", F.None, "throw_javelin"]];
 
     // Not units of their own: base classes, the tail that comes with its lindwurm, and townsfolk who only appear in dialogs.
     local Skipped = ["enemies/rf_draugr", "enemies/rf_zombie_orc", "enemies/rr_skeleton_base", "enemies/rr_charred_skeleton",
@@ -52,7 +54,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (::isKindOf(unit, "human") && !unit.getSprite("head").HasBrush)
                 note += " no head";
             stage = _how[0];
-            unit.kill(null, null, _how[1], true);
+            unit.kill(null, _how.len() > 2 ? ::new("scripts/skills/actives/" + _how[2]) : null, _how[1], true);
             if (unit.isAlive() && !unit.isDying())
                 note += " alive after " + stage;
         }

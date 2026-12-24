@@ -3,6 +3,7 @@ Build all Pale Sovereign Cavalry Lance artwork:
   - 6 lances (T2 War, T3 Heavy, T3 Consecrated, T3 Nether-Iron, Named Heavy, Named Consecrated):
       * gfx/ui/items/pale/<key>_140.png  (70x140 inventory icon, soft BB drop shadow)
       * gfx/ui/items/pale/<key>_70.png   (70x70 zoomed head/pennant icon, soft BB drop shadow)
+      * brushes/pale_lance_icons.brush + gfx/pale_lance_icons.png (2 pop-up icons; alone with --overlay-only)
       * brushes/pale_lances.brush + gfx/pale_lances_atlas.png (12 battle sprites: 6 normal + 6 _bloodied)
   - 2 active skill icons (56x56 vanilla square steel frame + exact Rec.601 _sw.png):
       * gfx/skills/pale_lance_thrust.png (+ _sw.png)
@@ -285,6 +286,23 @@ def build_skill_icons():
     return outs
 
 
+def build_overlay_brush():
+    """The icon floating up on use (`m.Overlay`) is a brush; the PNG of the same name only serves the skill bar."""
+    from build_p3_phase2 import pack_ui_brush
+
+    sprites = {
+        key: {
+            "rgba": np.array(Image.open(os.path.join(SKILLS_DIR, f"{key}.png")).convert("RGBA")),
+            "xy": (-28.0, 28.0, -28.0, 28.0),
+            "offset": (0, 0),
+        }
+        for key in ("pale_lance_thrust", "pale_lance_poke")
+    }
+    pack_ui_brush(sprites, os.path.join(GFX_DIR, "pale_lance_icons.png"), os.path.join(BRUSH_DIR, "pale_lance_icons.brush"),
+                  img_ref="gfx/pale_lance_icons.png")
+    print("[BRUSH] pale_lance_icons.brush: 2 pop-up icons")
+
+
 def build_all():
     archive_masters()
 
@@ -351,6 +369,7 @@ def build_all():
     print(f"[BRUSH] VERIFIED pale_lances.brush: {bsz}B, {len(parsed)} sprites, atlas={img_v} {sz_v}, SDBM64+EOF+UV OK!")
 
     skill_outs = build_skill_icons()
+    build_overlay_brush()
 
     # Build dual-BG review sheet
     rw, rh = 1120, 680
@@ -398,4 +417,4 @@ def build_all():
 
 
 if __name__ == "__main__":
-    build_all()
+    build_overlay_brush() if "--overlay-only" in sys.argv else build_all()

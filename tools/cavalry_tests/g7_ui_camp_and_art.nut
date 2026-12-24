@@ -358,6 +358,32 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     if (!::doesBrushExist(lb)) missingLanceBrushes += 1;
                 c.eq(missingLanceBrushes, 0, "all 12/12 pale_lances.brush sprites loaded in engine");
 
+                // The game builds these names itself and never asks whether the brush exists; a missing corpse overlay stops onDeath.
+                local missingNames = [], armorsSeen = 0, skillsSeen = 0;
+                foreach (file in ::IO.enumerateFiles("scripts/items/armor/"))
+                {
+                    if (file.find("pale_") == null) continue;
+                    local worn = null;
+                    try { worn = ::new(file); } catch (e) { continue; }
+                    local corpse = worn.m.SpriteCorpse;
+                    if (corpse == null || corpse == "") continue;
+                    armorsSeen += 1;
+                    foreach (tail in ["", "_arrows", "_javelin"])
+                        if (!::doesBrushExist(corpse + tail) && missingNames.find(corpse + tail) == null) missingNames.push(corpse + tail);
+                }
+                foreach (file in ::IO.enumerateFiles("scripts/skills/actives/"))
+                {
+                    if (file.find("/pale_") == null) continue;
+                    local skill = null;
+                    try { skill = ::new(file); } catch (e) { continue; }
+                    skillsSeen += 1;
+                    if (skill.m.Overlay != "" && !::doesBrushExist(skill.m.Overlay)) missingNames.push(skill.m.Overlay);
+                }
+                c.ok(armorsSeen >= 19 && skillsSeen >= 10, "own armors and skills enumerated: " + armorsSeen + " / " + skillsSeen);
+                local missingText = "";
+                foreach (name in missingNames) missingText += " " + name;
+                c.eq(missingText, "", "every own armor has its corpse, arrow and javelin brushes, every own skill its pop-up icon");
+
                 local visActor = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 4);
                 T.equipLoadout(visActor, "scripts/items/weapons/fighting_spear", "scripts/items/shields/kite_shield", "scripts/items/armor/mail_hauberk", "scripts/items/helmets/nasal_helmet");
                 foreach (pair in [["warhorse", "mail_barding"], ["tamed_direwolf", "leather_beast_armor"], ["frenzied_hyena", "spiked_beast_armor"], ["war_boar", "crude_boar_armor"], ["war_camel", "scale_camel_barding"], ["venomfang_spider", "spider_carapace"], ["hellhound", "bone_plate_beast_armor"], ["necroserpent", "bone_scale_serpent_armor"], ["gilded_necroserpent", "nether_gold_serpent_armor"]])
