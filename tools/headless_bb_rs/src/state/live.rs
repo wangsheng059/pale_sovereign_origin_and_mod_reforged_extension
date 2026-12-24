@@ -1736,6 +1736,7 @@ fn parse_live_public_value_inner(
                         Some("actives.bash" | "actives.knock_out" | "actives.knock_over" | "actives.crumble" | "actives.golem_bash"
                             | "actives.golem_batter" | "actives.golem_knock_out") => SWEP_TIRING,
                         Some("actives.cudgel" | "actives.strike_down") => SWEP_EXHAUSTING,
+                        Some("actives.hammer" | "actives.batter") => SWEP_MIN_TEN,
                         _ => 0,
                     };
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {

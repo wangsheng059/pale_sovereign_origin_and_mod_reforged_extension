@@ -124,12 +124,13 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
 
     // Exact vanilla `fling_back_skill.nut:143` + `config/character.nut:80`: `10 + 10 * max(0, |dest_lvl - src_lvl| - 1)`
     let raw_dmg = 10 + (lvl_diff - 1).max(0) * 10;
-    let mut recv_m = b.actors[tgt_uid].recv_tot;
+    let mut recv_m = b.actors[tgt_uid].recv_tot * super::talents::company_mult(&b.actors[tgt_uid]) * super::talents::pact_mult(&b.actors[tgt_uid]);
     if (b.actors[tgt_uid].effects & EFF_UNYIELDING) != 0 && b.actors[tgt_uid].hp_pct() < 0.5 {
         recv_m *= 0.85;
     }
     let hp_dmg = ((raw_dmg as f32) * recv_m).floor().max(1.0) as i32;
     b.actors[tgt_uid].apply_hp_damage_uc_aware(hp_dmg as i16);
+    super::talents::on_wounded(b, tgt_uid, hp_dmg);
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg;
     } else {

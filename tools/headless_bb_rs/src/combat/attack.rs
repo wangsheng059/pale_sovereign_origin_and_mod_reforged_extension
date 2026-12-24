@@ -3288,6 +3288,7 @@ fn resolve_hit_roll(
         let bonus_hp = ((b.actors[atk_uid].effective_necro_will() as f32) * 0.20).floor() as i16;
         if bonus_hp > 0 {
             b.actors[actual_tgt].apply_hp_damage_uc_aware(bonus_hp);
+            talents::on_wounded(b, actual_tgt, bonus_hp.into());
             if b.actors[atk_uid].side == 0 { b.p_dmg += bonus_hp as i32; } else { b.e_dmg += bonus_hp as i32; }
             if b.actors[actual_tgt].hp <= 0 && (b.actors[actual_tgt].perks & PERK_PALE_UNLIFE) != 0 && b.actors[actual_tgt].unlife_used == 0 {
                 b.actors[actual_tgt].unlife_used = 1;

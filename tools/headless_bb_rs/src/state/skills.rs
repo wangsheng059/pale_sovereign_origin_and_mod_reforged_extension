@@ -235,6 +235,8 @@ pub const SWEP_TIRING: u16 = 1 << 8;
 pub const SWEP_EXHAUSTING: u16 = 1 << 9;
 pub const SWEP_LANCE_THRUST: u16 = 1 << 10;
 pub const SWEP_LANCE_POKE: u16 = 1 << 11;
+/// `actives.hammer` and `actives.batter`: `DamageMinimum` 10.
+pub const SWEP_MIN_TEN: u16 = 1 << 12;
 
 /// `FlatActor::slot_dist` of a slot the client did not probe.
 pub const DIST_UNKNOWN: i8 = i8::MIN;

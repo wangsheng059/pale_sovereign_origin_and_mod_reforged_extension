@@ -145,7 +145,7 @@ pub fn apply_corpse_blast_stage_ex(
     if tgt.crus_zeal_turns > 0 {
         ob_tot *= 0.90;
     }
-    let mut recv_tot = tgt.recv_tot * ob_tot * doom_m;
+    let mut recv_tot = tgt.recv_tot * ob_tot * doom_m * super::talents::company_mult(tgt);
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }
@@ -157,7 +157,7 @@ pub fn apply_corpse_blast_stage_ex(
     let a_hit = a_in.max(0.0).min(cur_arm);
     let rem_a = cur_arm - a_hit;
     let arm_loss = if a_hit > 0.0 { (a_hit.ceil() as i32).min(cur_arm as i32) } else { 0 };
-    let r_in = r_base * tgt.recv_reg * ob_reg * recv_tot;
+    let r_in = r_base * tgt.recv_reg * ob_reg * recv_tot * super::talents::pact_mult(tgt);
     let hp_dmg = if rem_a <= 0.0 {
         ((r_in - a_hit).max(0.0).floor() as i32).max(0)
     } else {
@@ -188,6 +188,7 @@ pub fn apply_corpse_blast_stage_ex(
     }
     if hp_dmg > 0 {
         b.actors[tgt_uid].apply_hp_damage_uc_aware(hp_dmg as i16);
+        super::talents::on_wounded(b, tgt_uid, hp_dmg);
     }
     let total_eff = hp_dmg + arm_loss + extra_decay_loss;
     if caster_side == 0 {

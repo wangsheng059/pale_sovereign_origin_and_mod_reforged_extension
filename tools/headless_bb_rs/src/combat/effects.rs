@@ -606,6 +606,7 @@ pub fn tick_rf_bleeding_once(b: &mut FlatBattleState, uid: usize) -> bool {
         rem -= chunk as i32;
         let chunk = super::mount::tick_damage(b, uid, chunk);
         b.actors[uid].apply_hp_damage_uc_aware(chunk);
+        super::talents::on_wounded(b, uid, chunk.into());
         try_ghost_reform(&mut b.actors[uid]);
         if b.actors[uid].hp <= 0 && (b.actors[uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[uid].unlife_used == 0 {
             b.actors[uid].unlife_used = 1;
@@ -674,6 +675,7 @@ pub fn tick_spider_poison_once(b: &mut FlatBattleState, uid: usize) -> bool {
     };
     let dmg = super::mount::tick_damage(b, uid, 5) * i16::from(stacks_to_tick);
     b.actors[uid].apply_hp_damage_uc_aware(dmg);
+    super::talents::on_wounded(b, uid, dmg.into());
     try_ghost_reform(&mut b.actors[uid]);
     if b.actors[uid].hp <= 0 && (b.actors[uid].perks & PERK_PALE_UNLIFE) != 0 && b.actors[uid].unlife_used == 0 {
         b.actors[uid].unlife_used = 1;

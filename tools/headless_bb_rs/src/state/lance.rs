@@ -392,7 +392,9 @@ impl FlatActor {
                 sec_flags: 0,
             };
             self.slot_dmg_meta[i] = skill.damage_meta;
-            self.slot_wep_meta[i] = role | family;
+            // The first blow of a one-handed hammer or of a polehammer.
+            let heavy = n == 0 && skill.damage_meta & SDMG_WEP_HAMMER != 0 && (!new.two_handed || new.types & 1 != 0);
+            self.slot_wep_meta[i] = role | family | if heavy { SWEP_MIN_TEN } else { 0 };
             self.slot_base_ap[i] = skill.ap;
             self.slot_fat_add[i] = self.skill_fat_add;
             self.slot_fat_raw[i] = skill.fatigue;

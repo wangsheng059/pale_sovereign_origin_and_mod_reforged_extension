@@ -334,6 +334,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                 b.actors[i].body_arm = (b.actors[i].body_arm - arm_d as i16).max(0);
                 let hp_d = (dmg - arm_d / 2).max(5);
                 b.actors[i].apply_hp_damage_uc_aware(hp_d as i16);
+                super::talents::on_wounded(b, i, hp_d);
                 if b.actors[i].side != m_side {
                     if m_side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
                 }
@@ -905,6 +906,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
             let cu_u = cu as usize;
             let recv_m = b.actors[uid].recv_tot
                 * b.actors[uid].recv_reg
+                * super::talents::company_mult(&b.actors[uid])
                 * if (b.actors[uid].effects & EFF_INDOMITABLE) != 0 { 0.50 } else { 1.0 };
             let dmg = (10.0 * recv_m).floor().max(1.0) as i16;
             apply_direct_hp_damage(b, cu_u, uid, dmg);

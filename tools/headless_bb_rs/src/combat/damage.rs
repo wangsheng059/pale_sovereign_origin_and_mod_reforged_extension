@@ -340,10 +340,18 @@ pub(super) fn resolve_hit(tgt: &FlatActor, atk: &FlatActor, prof: &AttackProfile
     if head_mult {
         dmg *= head_multiplier(tgt, atk, prof);
     }
-    if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
-        dmg = (10.0 * hit.total).floor().max(1.0);
+    ((dmg.round() as i32).max(minimum_damage(tgt, prof, hit) as i32), arm_loss)
+}
+
+/// `Math.min(DamageMinimum, DamageMinimum * DamageReceivedTotalMult)`, which knows nothing of the melee multiplier.
+#[inline]
+fn minimum_damage(tgt: &FlatActor, prof: &AttackProfile, hit: &ReceivedHit) -> f32 {
+    let crushes = prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0;
+    if !crushes && prof.slot_wep_meta & SWEP_MIN_TEN == 0 {
+        return 0.0;
     }
-    ((dmg.round() as i32).max(0), arm_loss)
+    let style = if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee };
+    (10.0 * hit.total / style.max(0.01)).round().clamp(0.0, 10.0)
 }
 
 /// Exact continuous-float expected `(hp_dmg, arm_dmg)` helper matching `engine.py:expected_damage_against`
@@ -375,10 +383,7 @@ pub(super) fn calc_expected_damage_part_f32(
     if apply_head_mult && is_head {
         dmg *= head_multiplier(tgt, atk, prof);
     }
-    if prof.is_crush_armor && (tgt.effects & EFF_GHOST_RACIAL) == 0 {
-        dmg = (10.0 * hit.total).max(1.0);
-    }
-    (dmg.max(0.0), a_hit.max(0.0))
+    (dmg.max(minimum_damage(tgt, prof, &hit)), a_hit.max(0.0))
 }
 
 /// Deterministic expected `(hp_dmg, arm_dmg)` preview matching `engine.py:expected_damage_against`.

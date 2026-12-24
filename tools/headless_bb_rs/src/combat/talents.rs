@@ -132,8 +132,8 @@ pub(super) fn skill_bonus(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, pro
         && (prof.dmg_meta & SDMG_KNOWN == 0 || prof.dmg_meta & SDMG_IS_WEAPON != 0)
     {
         // The shield counts for nothing and its wall for half.
-        let wall = if t.effects & EFF_SHIELDWALL != 0 { t.sh_mdef / 2 } else { 0 };
-        bonus += f32::from(t.sh_mdef + wall);
+        let shield = t.shield_item_defense().0;
+        bonus += shield + if t.effects & EFF_SHIELDWALL != 0 { (shield * 0.5).floor() } else { 0.0 };
     }
     if prof.is_ranged {
         if own.has(Talent::HollowWatch) && b.map.tile_dist(a.tile, t.tile) >= 5 { bonus += 5.0; }

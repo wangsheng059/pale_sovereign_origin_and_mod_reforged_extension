@@ -65,6 +65,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             rsk_add += 25.0;
         }
         rsk_add += super::talents::skill_bonus(b, atk, tgt, prof);
+        if super::soul::is_prey_for(atk, tgt) {
+            rsk_add += 10.0;
+        }
+        // `perk.rf_hybridization` lends a fifth of the melee skill to thrown weapons.
+        if (atk.perks & PERK_HYBRIDIZATION) != 0 && (atk.flags & FL_IS_THROW) != 0 && atk.pri_is_wep != 0 {
+            rsk_add += (atk.effective_msk() as f32 * 0.2).floor();
+        }
         rsk_add += (b.sin_stat_delta(atk_uid) * 2) as f32;
         let mut mult = atk.skill_factor(false) * atk_place.change;
         if (atk.perks2 & PERK2_THROUGH_THE_RANKS) != 0 && atk.side == tgt.side {

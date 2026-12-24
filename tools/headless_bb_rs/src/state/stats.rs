@@ -394,20 +394,26 @@ impl FlatActor {
         self.rdef += after[1] - before[1];
     }
 
+    /// The shield's own `getMeleeDefense` / `getRangedDefense`: tired arms hold it lower.
+    pub fn shield_item_defense(&self) -> (f32, f32) {
+        let kept = if (self.effects & EFF_SHIELDWALL) != 0 {
+            1.0
+        } else {
+            let pen = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 0.25 } else { 0.50 };
+            (1.0 - pen * (self.fat as f32) / (self.fat_max.max(1) as f32)).max(0.0)
+        };
+        ((f32::from(self.sh_mdef) * kept).floor(), (f32::from(self.sh_rdef) * kept).floor())
+    }
+
     #[inline]
     pub fn shield_live_def(&self) -> (i32, i32) {
         if !self.has_shield() {
             return (0, 0);
         }
         let sm = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 1.25 } else { 1.0 };
-        let rf = if (self.effects & EFF_SHIELDWALL) != 0 {
-            1.0
-        } else {
-            let pen = if (self.perks & PERK_SHIELD_MASTERY) != 0 { 0.25 } else { 0.50 };
-            (1.0 - pen * (self.fat as f32) / (self.fat_max.max(1) as f32)).max(0.0)
-        };
-        let mut md = ((self.sh_mdef as f32 * rf).floor() * sm).floor() as i32;
-        let mut rd = ((self.sh_rdef as f32 * rf).floor() * sm).floor() as i32;
+        let (melee, ranged) = self.shield_item_defense();
+        let mut md = (melee * sm).floor() as i32;
+        let mut rd = (ranged * sm).floor() as i32;
         // Exact Reforged `rf_hooked_shield_effect.nut`: reduces shield MDef/RDef by floor(def * 0.75) (leaving 25%).
         if (self.effects & EFF_HOOKED_SHIELD) != 0 {
             md -= ((md as f32) * 0.75).floor() as i32;
@@ -1539,7 +1545,8 @@ impl FlatActor {
             }
             self.fat_rec = fr.clamp(0, 80);
         }
-        let held_down = self.raw_reach >= 0 && (self.is_rooted() || self.disarm_turns > 0);
+        // A broken lance controls no ground, held down or not.
+        let held_down = self.raw_reach >= 0 && (self.is_rooted() || self.disarm_turns > 0) && !self.lance.is_broken();
         if has_live_reach && (self.disarm_turns == 0 || held_down) && !self.is_ranged() {
             let mut r_u = match self.reach as i32 {
                 _ if held_down => self.raw_reach as i32,

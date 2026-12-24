@@ -5,9 +5,10 @@ use super::profile::AttackProfile;
 use super::talents;
 use crate::state::*;
 
-/// `S.isChief || S.isChampionActor || S.isFriendlyUndead`.
+/// `S.isChief || S.isChampionActor || S.isFriendlyUndead`: the undead of the player and of his animals.
 fn hunts_prey(a: &FlatActor) -> bool {
-    a.is_undead() || a.is_chief() || a.is_pale_exclusive_champion()
+    a.is_chief() || a.is_pale_exclusive_champion()
+        || a.side == 0 && a.faction <= 2 && (a.is_undead() || a.is_pale_undead_actor())
 }
 
 /// `effects.pale_prey`.
