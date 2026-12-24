@@ -1276,7 +1276,7 @@ M.applyLanceChargeWear <- function( _actor, _weapon )
         try
         {
             if (_actor.isPlacedOnMap() && (!_actor.isHiddenToPlayer() || _actor.getTile().IsVisibleForPlayer))
-                ::Sound.play("sounds/combat/break_shield_01.wav", ::Const.Sound.Volume.Skill, _actor.getPos());
+                ::Sound.play("sounds/combat/weapon_break_01.wav", ::Const.Sound.Volume.Skill, _actor.getPos());
         }
         catch (eS) {}
     }

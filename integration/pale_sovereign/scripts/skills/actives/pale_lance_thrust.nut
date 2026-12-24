@@ -240,7 +240,11 @@ this.pale_lance_thrust <- ::inherit("scripts/skills/skill", {
             }
             else
             {
-                try { ::Sound.play("sounds/combat/shield_hit_01.wav", ::Const.Sound.Volume.Skill, target.getPos()); }
+                try
+                {
+                    local sfx = ["sounds/combat/split_shield_01.wav", "sounds/combat/split_shield_02.wav", "sounds/combat/split_shield_03.wav"];
+                    ::Sound.play(sfx[::Math.rand(0, sfx.len() - 1)], ::Const.Sound.Volume.Skill, target.getPos());
+                }
                 catch (eS) {}
                 if (!user.isHiddenToPlayer() || target.getTile().IsVisibleForPlayer)
                     ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(user) + "的骑枪冲锋被盾牌格挡，对" + ::Const.UI.getColorizedEntityName(target) + "的盾牌造成了 [b]" + dealt + "[/b] 点伤害");
