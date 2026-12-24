@@ -447,6 +447,12 @@ fn the_rites_of_the_embalmers_harden_poison_and_infuse() {
     assert_eq!((b.actors[0].talents.drive.infusion[0], t.corpse_poison_turns), (0, 2));
     for _ in 0..40 { strike(&mut c, 0, 1); }
     assert!(900 - t.hp >= 42 && 900 - t.hp > 900 - c.actors[1].hp, "{} {}", t.hp, c.actors[1].hp);
+    // The hunger feeds on the poison of the same blow.
+    let tired = |tal: Value| {
+        let mut b = duel(json!({"tal": tal, "msk": 300}), json!({"hp": 900, "hpMax": 900, "fat": 0, "fatMax": 200}));
+        (0..20).find_map(|_| { b.actors[1].fat = 0; strike(&mut b, 0, 1); (b.actors[1].hp < 900).then_some(b.actors[1].fat) }).unwrap()
+    };
+    assert_eq!(tired(json!(["rite_poison", "necro_hunger"])) - tired(json!(["rite_poison"])), 6);
 }
 
 #[test]

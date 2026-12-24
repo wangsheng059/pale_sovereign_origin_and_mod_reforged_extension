@@ -170,9 +170,6 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
             if own.has(Talent::FeralRage) && melee && adjacent && is_new_blow(&mut a.talents.drive.landed, skill_use, tgt) {
                 enrage(a, 2);
             }
-            if own.has(Talent::NecroHunger) && hostile && is_cursed(&b.actors[tgt]) {
-                b.actors[tgt].add_fatigue(6);
-            }
             if own.has(Talent::Dismemberment) && injured && b.actors[atk].wep_is_axe != 0 && weapon_blow(prof, SDMG_CUTTING)
                 && is_new_blow(&mut b.actors[atk].talents.drive.landed, skill_use, tgt)
             {
@@ -192,6 +189,10 @@ pub(super) fn exchange(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &A
     }
     if landed && alive && hostile && own.has_any(&[Talent::RitePoison, Talent::RiteInfusion]) {
         perform_rites(b, atk, tgt);
+    }
+    // `effects.bgp_necro_hunger` has `SkillOrder.Last`: it feeds on the poison of this very blow.
+    if landed && alive && hostile && own.has(Talent::NecroHunger) && is_cursed(&b.actors[tgt]) {
+        b.actors[tgt].add_fatigue(6);
     }
     let theirs = b.actors[tgt].talents;
     if !theirs.any() {
