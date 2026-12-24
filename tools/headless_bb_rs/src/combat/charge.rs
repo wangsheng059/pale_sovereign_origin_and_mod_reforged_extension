@@ -2,10 +2,10 @@
 
 use super::accuracy::calc_hitchance;
 use super::attack::execute_attack_report_hit;
-use super::effects::{apply_direct_hp_damage, clear_cover_ally_link, try_apply_grave_chill};
+use super::effects::{clear_cover_ally_link, try_apply_grave_chill};
 use super::morale::check_morale_dir;
 use super::mount::{
-    fixed_hit, has_mainhand_melee, hostiles_around, is_startled_at, neighbors, resolve_pull,
+    fixed_hit, has_mainhand_melee, hostiles_around, is_startled_at, neighbors, pierce, resolve_pull,
 };
 use super::profile::{AttackProfile, MountStrike};
 use crate::hex::zoc_count_at;
@@ -88,7 +88,7 @@ fn charge_attack(b: &FlatBattleState, uid: usize) -> Option<AttackProfile> {
 /// `(rider AP, rider fatigue, weapon part of it, mount fatigue)`.
 fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile) -> (i16, i16, i16, i16) {
     let a = &b.actors[uid];
-    let untaxed = if a.mount.has_perk(HORSE_COMBAT) { attack.ap_cost } else { attack.ap_cost - 1 };
+    let untaxed = if a.mount.has_perk(HORSE_COMBAT) || attack.is_soul_strike { attack.ap_cost } else { attack.ap_cost - 1 };
     let ap = (untaxed + 1).clamp(a.mount.charge.min_ap.max(5), 7);
     let weapon = if attack.fat_is_final { attack.fat_cost } else { a.active_skill_fat_cost(attack.fat_cost) };
     let mount = if a.mount.rider == RiderKind::Spectral { FAT_SPECTRAL_CHARGE } else { a.mount.charge.mount_fat };
@@ -470,7 +470,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     a.spend_skill_fat(fatigue);
     a.used_skill = 1;
     a.faf_spent = 1;
-    a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE | EFF_IJUG_CHARGED);
+    a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     a.effects2 |= EFF2_STEADY_BRACE_BROKEN;
     a.clear_gain_ground_tiles();
     let m = &mut a.mount;
@@ -541,10 +541,13 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         let hit = ram(&b.actors[uid].mount, &input);
         strike.charge_bonus = if input.braced { 0 } else { (hit.distance + hit.tier).clamp(0, 255) as u8 };
         charge.weapon_rolled = true;
+        if pincer > 0 {
+            b.cavalry_round.pincered |= 1 << plan.target.min(63);
+        }
         let (_, hit) = execute_attack_report_hit(b, uid, plan.target, &strike);
         if hit && charge.rider_fit(b) && b.actors[plan.target].alive() {
             let soul = spectral_damage(b, uid).1;
-            apply_direct_hp_damage(b, uid, plan.target, soul as i16);
+            pierce(b, uid, plan.target, soul, true);
             if pincer > 0 && b.actors[plan.target].alive() {
                 charge.shake(b, pincer, false, false);
             }
@@ -561,6 +564,7 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
     charge.ram_done = true;
     fixed_hit(b, uid, plan.target, impact.total, 0.2, true);
     if charge.rider_fit(b) && charge.target_fit(b) {
+        b.actors[uid].effects &= !EFF_IJUG_CHARGED;
         strike.arm_mult *= rules.armor_mult;
         let death_ride = b.actors[uid].mount.death_ride_ready;
         let death_charge = b.actors[uid].mount.death_charge_ready;
@@ -586,7 +590,7 @@ fn pass_through(b: &mut FlatBattleState, uid: usize, tile: i16) {
     }
     let enemy = occupant as usize;
     let damage = spectral_damage(b, uid).0;
-    apply_direct_hp_damage(b, uid, enemy, damage as i16);
+    pierce(b, uid, enemy, damage, true);
     if b.actors[enemy].alive() {
         check_morale_dir(b, enemy, -1, 0);
     }
@@ -622,13 +626,6 @@ fn apply_effects(
         fixed_hit(b, uid, target, damage, 0.3, false);
         trampled = true;
     }
-    if b.actors[target].alive() {
-        let spiked = b.actors[uid].mount;
-        if spiked.ironmane_armor && spiked.saddle > 0 && blocked {
-            let damage = b.rng.randint(20, 35);
-            fixed_hit(b, uid, target, damage, 0.2, true);
-        }
-    }
     let t = &mut b.actors[target];
     if t.alive() {
         let stun = blocked && rules.flags & CHARGE_STUN_ON_BLOCK != 0 || death_charge && (was_staggered || blocked);
@@ -646,6 +643,13 @@ fn apply_effects(
             _ => {}
         }
     }
+    if b.actors[target].alive() {
+        let spiked = b.actors[uid].mount;
+        if spiked.ironmane_armor && spiked.saddle > 0 && blocked {
+            let damage = b.rng.randint(20, 35);
+            fixed_hit(b, uid, target, damage, 0.2, true);
+        }
+    }
     charge.shake(b, pincer, death_ride, true);
     if let Some(tile) = push {
         if b.actors[target].alive() && is_empty(b, tile) {
@@ -653,8 +657,7 @@ fn apply_effects(
             b.actors[target].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
             place(b, target, tile);
             if fall > 0 {
-                let taken = fall as f32 * b.actors[target].recv_tot;
-                apply_direct_hp_damage(b, uid, target, taken.round() as i16);
+                pierce(b, uid, target, fall, false);
             }
         }
     }

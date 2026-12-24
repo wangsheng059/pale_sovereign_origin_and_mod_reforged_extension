@@ -1464,6 +1464,10 @@ impl FlatActor {
             if a.len() < 5 { continue; }
             let sid = a[0].as_str().unwrap_or("");
             if is_rider_skill(sid) { continue; }
+            if self.mount.riding && is_barred_in_saddle(sid) {
+                self.mount.foot.spearwall |= sid == "actives.spearwall";
+                continue;
+            }
             let mut ssid = ssid_from_name(sid);
             let tac_b = tac_bit_from_sid(sid);
             let bomb_b = bomb_bit_from_sid(sid);

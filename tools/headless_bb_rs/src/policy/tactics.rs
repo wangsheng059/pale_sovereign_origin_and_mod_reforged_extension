@@ -154,7 +154,7 @@ pub(super) fn apply_gen82_tactics(b: &mut FlatBattleState, uid: usize, foes: &[u
                     execute_attack(b, uid, target, &profile);
                     return Some(1);
                 }
-            } else if (a.skills & SK_KNOCK_BACK) != 0 && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 {
+            } else if (a.skills & SK_KNOCK_BACK) != 0 && !e.resists_pull() && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0 {
                 let kb_f = a.active_skill_fat_cost(20);
                 let ok_fat = a.can_afford_skill_fat(kb_f + 22);
                 let ally_ready = (0..b.n_actors).any(|ai| {

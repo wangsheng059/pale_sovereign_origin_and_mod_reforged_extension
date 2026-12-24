@@ -25,6 +25,7 @@ pub use charge::{
     best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
     execute_wheel, mount_strike, wheel_tiles, ChargePlan,
 };
+pub use mount::held_in_saddle;
 pub use damage::{calc_hit_damage_received, expected_damage_against, leverage_applies};
 pub use death::{
     apply_corpse_blast_stage, apply_corpse_blast_stage_ex, apply_gods_gaze_on_kill, check_morale,

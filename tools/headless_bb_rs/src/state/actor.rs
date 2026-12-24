@@ -1,6 +1,7 @@
 //! Actor storage, defaults and Pale Sovereign state.
 
 use super::flags::*;
+use super::hide::Hide;
 use super::mount::MountState;
 use super::skills::{BagWeaponSlot, PSCFG_DEFAULT, SkillSlot};
 use super::soul::SoulState;
@@ -476,6 +477,9 @@ pub struct FlatActor {
     pub root_turn_started_guard: bool,
     pub soul: SoulState,
     pub mount: MountState,
+    pub hide: Hide,
+    /// `DamageReceivedFireMult`.
+    pub recv_fire: f32,
     /// Radius of `effects.pale_crusader_aura_t3` (0 = none); the T4 source is `crusader_t4_aura_radius`.
     pub crusader_t3_aura_radius: u8,
     /// Tier of the crusader aura now covering this actor (0, 3 or 4).
@@ -901,6 +905,8 @@ impl Default for FlatActor {
             root_turn_started_guard: false,
             soul: SoulState::default(),
             mount: MountState::default(),
+            hide: Hide::None,
+            recv_fire: 1.0,
             crusader_t3_aura_radius: 0,
             crusader_aura_tier: 0,
             crusader_aura_rx: false,

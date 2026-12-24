@@ -947,7 +947,7 @@ pub fn generate_enemy_bc_cands_mode(
             for &fi in &foes[..nf] {
                 let e = &b.actors[fi];
                 if b.map.tile_dist(a.tile, e.tile) == 2 && !e.is_rooted()
-                    && (e.flags & (FL_IMM_ROOT | FL_IMM_KB)) == 0
+                    && (e.flags & FL_IMM_ROOT) == 0 && !e.resists_pull()
                     && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     && e.base_reach < 9
                     && (user_lvl - b.map.levels[e.tile as usize]).abs() <= 1
@@ -1367,7 +1367,7 @@ pub fn generate_enemy_bc_cands_mode(
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if (1..=3).contains(&d) && !e.is_rooted() && (e.flags & FL_IMM_KB) == 0 {
+            if (1..=3).contains(&d) && !e.is_rooted() && !e.resists_pull() {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_CC_DEBUFF, sub_op: ESUB_MON_SERPENT_HOOK, dest_tile: a.tile, target_uid: fi as i16,
                     ap_cost: 6, fat_cost: 20, aux_tile: -1,

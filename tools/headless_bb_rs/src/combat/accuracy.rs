@@ -66,7 +66,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if def_val > 50.0 {
             def_val = 50.0 + (def_val - 50.0) * 0.5;
         }
-        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32 + shot_hit(b, atk_uid, tgt_uid, prof);
+        to_hit = atk_val - def_val + ((d - prof.min_r).max(0) * dyn_hpt) as f32 + shot_hit(b, atk_uid, tgt_uid);
     } else {
         let mut dyn_hb = prof.hit_bonus;
         // Gen 88 (#59): Non-player-controlled `rf_sword_thrust` & `lunge` incur -20 MSk (avoid double-penalty if live slot already baked it)

@@ -6,6 +6,7 @@ use super::map::{FastRng, FlatMap};
 use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
 use super::battle::{CavalryRound, FlatBattleState};
 use super::loadout::LiveActorSkillMap;
+use super::hide::Hide;
 use super::mount::MountState;
 use super::names::{perk2_str_to_bit, perk_str_to_bit};
 use super::snapshot::parse_snapshot_json;
@@ -1651,6 +1652,20 @@ fn parse_live_public_value_inner(
                 a.skill_fat_add = fos.clamp(-40, 40) as i8;
                 a.slot_fat_add = [a.skill_fat_add; MAX_SKILL_SLOTS];
             }
+            if av["mt"].is_object() {
+                let mt = &av["mt"];
+                a.mount = MountState::from_json(mt);
+                let tile = |k: &str| match (mt[k][0].as_i64(), mt[k][1].as_i64()) {
+                    (Some(x), Some(y)) if x >= 0 && y >= 0 && x < width as i64 && y < height as i64 => (x * height as i64 + y) as i16,
+                    _ => -1,
+                };
+                a.mount.start_tile = tile("st");
+                a.mount.own_tile = tile("ot");
+            }
+            a.hide = Hide::from_code(av["rcR"].as_u64().unwrap_or(0));
+            if let Some(fire) = av["fireM"].as_f64() {
+                a.recv_fire = fire as f32;
+            }
             let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
                 a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);
@@ -2110,19 +2125,11 @@ fn parse_live_public_value_inner(
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
-            if av["mt"].is_object() {
-                let mt = &av["mt"];
-                a.mount = MountState::from_json(mt);
-                let tile = |k: &str| match (mt[k][0].as_i64(), mt[k][1].as_i64()) {
-                    (Some(x), Some(y)) if x >= 0 && y >= 0 && x < width as i64 && y < height as i64 => (x * height as i64 + y) as i16,
-                    _ => -1,
-                };
-                a.mount.start_tile = tile("st");
-                a.mount.own_tile = tile("ot");
-                if a.mount.riding {
-                    a.skills &= !SK_SPEARWALL;
-                    a.effects &= !EFF_SPEARWALL;
-                }
+            if a.mount.riding {
+                a.mount.foot.spearwall |= a.skills & SK_SPEARWALL != 0;
+                a.skills &= !(SK_SPEARWALL | SK_PALE_NETHER_STEP);
+                a.effects &= !EFF_SPEARWALL;
+                a.tac_abil_mask &= !TAC_RF_SPRINT;
             }
             if let Some(stacks) = av["bersR"].as_u64() {
                 a.berserk_rage_stacks = stacks.min(200) as u8;

@@ -1004,7 +1004,6 @@ fn execute_attack_hit_expected(
                 && !b.actors[actual_tgt].is_rooted()
                 && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                 && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
-                && !mount::resolve_pull(b, actual_tgt)
             {
                 let at = b.actors[atk_uid].tile;
                 let tt = b.actors[actual_tgt].tile;
@@ -1023,9 +1022,11 @@ fn execute_attack_hit_expected(
                     }
                 }
                 if push_t >= 0 {
-                    b.occ_actor[tt as usize] = -1;
-                    b.occ_actor[push_t as usize] = actual_tgt as i16;
-                    b.actors[actual_tgt].tile = push_t;
+                    if !mount::held_in_saddle(b, actual_tgt) {
+                        b.occ_actor[tt as usize] = -1;
+                        b.occ_actor[push_t as usize] = actual_tgt as i16;
+                        b.actors[actual_tgt].tile = push_t;
+                    }
                     b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     b.refresh_dynamic_auras();
                 }
@@ -1058,7 +1059,6 @@ fn execute_attack_hit_expected(
             && !b.actors[actual_tgt].is_rooted()
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
-            && !mount::resolve_pull(b, actual_tgt)
         {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
@@ -1073,9 +1073,11 @@ fn execute_attack_hit_expected(
                 }
             }
             if pull_t >= 0 {
-                b.occ_actor[tt as usize] = -1;
-                b.occ_actor[pull_t as usize] = actual_tgt as i16;
-                b.actors[actual_tgt].tile = pull_t;
+                if !mount::held_in_saddle(b, actual_tgt) {
+                    b.occ_actor[tt as usize] = -1;
+                    b.occ_actor[pull_t as usize] = actual_tgt as i16;
+                    b.actors[actual_tgt].tile = pull_t;
+                }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
                 b.actors[actual_tgt].effects |= EFF_STAGGERED;
@@ -1658,11 +1660,13 @@ fn execute_attack_hit_expected(
                     }
                 }
                 if push_t >= 0 {
-                    b.occ_actor[tt as usize] = -1;
-                    b.occ_actor[push_t as usize] = actual_tgt as i16;
-                    b.actors[actual_tgt].tile = push_t;
+                    if !mount::held_in_saddle(b, actual_tgt) {
+                        b.occ_actor[tt as usize] = -1;
+                        b.occ_actor[push_t as usize] = actual_tgt as i16;
+                        b.actors[actual_tgt].tile = push_t;
+                    }
                     b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                    if !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
+                    if b.occ_actor[tt as usize] < 0 && !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
                         b.occ_actor[at as usize] = -1;
                         b.occ_actor[tt as usize] = atk_uid as i16;
                         b.actors[atk_uid].tile = tt;
@@ -2418,7 +2422,6 @@ fn execute_attack_hit(
             && !b.actors[actual_tgt].is_rooted()
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
-            && !mount::resolve_pull(b, actual_tgt)
         {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
@@ -2437,9 +2440,11 @@ fn execute_attack_hit(
                 }
             }
             if push_t >= 0 {
-                b.occ_actor[tt as usize] = -1;
-                b.occ_actor[push_t as usize] = actual_tgt as i16;
-                b.actors[actual_tgt].tile = push_t;
+                if !mount::held_in_saddle(b, actual_tgt) {
+                    b.occ_actor[tt as usize] = -1;
+                    b.occ_actor[push_t as usize] = actual_tgt as i16;
+                    b.actors[actual_tgt].tile = push_t;
+                }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 b.refresh_dynamic_auras();
             }
@@ -2464,7 +2469,6 @@ fn execute_attack_hit(
             && !b.actors[actual_tgt].is_rooted()
             && (b.actors[actual_tgt].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
             && !((b.actors[actual_tgt].effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && b.actors[actual_tgt].uc_mummy_wraps_intact())
-            && !mount::resolve_pull(b, actual_tgt)
         {
             let at = b.actors[atk_uid].tile;
             let tt = b.actors[actual_tgt].tile;
@@ -2479,9 +2483,11 @@ fn execute_attack_hit(
                 }
             }
             if pull_t >= 0 {
-                b.occ_actor[tt as usize] = -1;
-                b.occ_actor[pull_t as usize] = actual_tgt as i16;
-                b.actors[actual_tgt].tile = pull_t;
+                if !mount::held_in_saddle(b, actual_tgt) {
+                    b.occ_actor[tt as usize] = -1;
+                    b.occ_actor[pull_t as usize] = actual_tgt as i16;
+                    b.actors[actual_tgt].tile = pull_t;
+                }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 b.actors[actual_tgt].stagger_turns = b.actors[actual_tgt].stagger_turns.max(1);
                 b.actors[actual_tgt].effects |= EFF_STAGGERED;
@@ -3033,8 +3039,8 @@ fn execute_attack_hit(
     }
     let is_cleaver_melee = !prof.is_ranged && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0;
     after_soul_hit(b, atk_uid, actual_tgt, prof, is_head, hp_dmg);
-    mount::settle(b, actual_tgt);
     mount::after_hit(b, atk_uid, actual_tgt, prof, is_head, first_blows);
+    mount::settle(b, actual_tgt);
     if b.actors[actual_tgt].hp <= 0 {
         let is_fatality = prof.is_decap
             || ((b.actors[actual_tgt].flags & FL_SKELETON) == 0
@@ -3150,11 +3156,13 @@ fn execute_attack_hit(
                 }
             }
             if push_t >= 0 {
-                b.occ_actor[tt as usize] = -1;
-                b.occ_actor[push_t as usize] = actual_tgt as i16;
-                b.actors[actual_tgt].tile = push_t;
+                if !mount::held_in_saddle(b, actual_tgt) {
+                    b.occ_actor[tt as usize] = -1;
+                    b.occ_actor[push_t as usize] = actual_tgt as i16;
+                    b.actors[actual_tgt].tile = push_t;
+                }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                if !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
+                if b.occ_actor[tt as usize] < 0 && !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
                     b.occ_actor[at as usize] = -1;
                     b.occ_actor[tt as usize] = atk_uid as i16;
                     b.actors[atk_uid].tile = tt;

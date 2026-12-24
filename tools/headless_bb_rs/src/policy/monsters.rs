@@ -4,6 +4,7 @@ use super::actions::{TAIL_SUB_AUTO, TAIL_SUB_BIG, TAIL_SUB_SPLIT, TAIL_SUB_STD};
 use super::geometry::{aoe_split_tiles, aoe_swing_tiles};
 use super::control::find_knockback_dest;
 use crate::combat::{
+    held_in_saddle,
     AttackProfile, apply_direct_hp_damage, apply_fly_swarm_action_fatigue,
     banner_resolve_aura_bonus, execute_attack, flush_pending_death_bursts, move_actor,
     validate_cover_ally_links,
@@ -183,7 +184,7 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
     let d = b.map.tile_dist(at, tt);
     if d < rmin
         || d > rmax
-        || (b.actors[ti].flags & FL_IMM_KB) != 0
+        || b.actors[ti].resists_pull()
         || b.actors[ti].is_rooted()
         || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
         || a.ap < ap_c
@@ -218,14 +219,16 @@ pub fn execute_mon_serpent_hook_rs(b: &mut FlatBattleState, uid: usize, ti: usiz
     apply_fly_swarm_action_fatigue(b, uid);
     let orig_tgt_lvl = b.map.levels[tt as usize];
     let pull_lvl = b.map.levels[pull_t as usize];
-    b.occ_actor[tt as usize] = -1;
-    b.occ_actor[pull_t as usize] = ti as i16;
-    b.actors[ti].tile = pull_t;
+    if !held_in_saddle(b, ti) {
+        b.occ_actor[tt as usize] = -1;
+        b.occ_actor[pull_t as usize] = ti as i16;
+        b.actors[ti].tile = pull_t;
+    }
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, ti);
     b.refresh_dynamic_auras();
     let lvl_drop = (orig_tgt_lvl as i32 - pull_lvl as i32).abs();
-    if lvl_drop >= 2 {
+    if lvl_drop >= 2 && b.actors[ti].tile == pull_t {
         let fdmg = ((lvl_drop - 1) * 10) as i16;
         apply_direct_hp_damage(b, uid, ti, fdmg);
         if b.actors[ti].alive() && b.actors[ti].uses_fatigue() {
@@ -438,9 +441,11 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
                                 used_kb_tiles[n_kb_used] = push_t;
                                 n_kb_used += 1;
                             }
-                            b.occ_actor[tt as usize] = -1;
-                            b.occ_actor[push_t as usize] = tu as i16;
-                            b.actors[tu].tile = push_t;
+                            if !held_in_saddle(b, tu) {
+                                b.occ_actor[tt as usize] = -1;
+                                b.occ_actor[push_t as usize] = tu as i16;
+                                b.actors[tu].tile = push_t;
+                            }
                             b.actors[tu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                             validate_cover_ally_links(b, tu);
                             b.refresh_dynamic_auras();

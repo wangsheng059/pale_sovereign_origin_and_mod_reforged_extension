@@ -197,17 +197,17 @@ pub(super) fn receive_hit(
             ob_reg *= 0.75;
         }
     }
-    if (tgt.flags & FL_SKELETON) != 0 && !prof.is_handgonne {
-        if prof.is_ranged {
-            if (atk.flags & FL_IS_THROW) == 0 {
-                ob_reg *= 0.15; // Arrows / bolts / slings vs Ancient Skeletons
-            } else if atk.pri_is_pierce != 0 {
-                ob_reg *= 0.25; // Javelins vs Ancient Skeletons (throwing axes bypass!)
-            }
-        } else if atk.pri_is_pierce != 0 {
-            ob_reg *= 0.50; // Spears / pikes / daggers vs Ancient Skeletons
-        }
-    }
+    let types = if prof.is_handgonne {
+        SDMG_PIERCING
+    } else if prof.dmg_meta & SDMG_KNOWN != 0 {
+        prof.dmg_meta
+    } else if atk.pri_is_pierce != 0 || prof.is_puncture {
+        SDMG_PIERCING
+    } else {
+        0
+    };
+    let bite = atk.flags & FL_BEAST != 0 && prof.dmg_meta & SDMG_IS_WEAPON == 0;
+    ob_reg *= tgt.hide().factor_of(types, prof.is_handgonne, prof.is_ranged, bite);
     if ((tgt.perks & PERK_SOFTEN_BLOWS) != 0 || (tgt.effects & EFF_SOFTEN_QUIRK) != 0)
         && tgt.soften_blows_used == 0
         && !tgt.is_stunned()

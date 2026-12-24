@@ -628,6 +628,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let (rot_ap, rot_fat, _, _) =
                 resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_ROTATION, 4, 25, 1, 1);
             if (b.actors[uid].skills & SK_ROTATION) != 0
+                && !b.actors[uid].mount.wheeled
                 && au < b.n_actors && b.actors[au].alive_on_map() && b.actors[au].side == side
                 && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted() && !b.actors[au].is_stunned()
                 && !b.actors[au].is_immobile_mortar() && (b.actors[au].effects & EFF_UNHOLD_RACIAL) == 0
@@ -648,6 +649,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     apply_fly_swarm_action_fatigue(b, uid);
                     b.actors[uid].tile = t_al;
                     b.actors[au].tile = t_me;
+                    b.actors[uid].mount.displaced(t_al, u_pre_zoc >= 1);
+                    b.actors[au].mount.displaced(t_me, false);
                     if al_pre_zoc >= 1 && u_pre_zoc == 0 {
                         b.actors[au].rot_rescued_round = b.round;
                     } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
@@ -774,6 +777,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let cur_t = b.actors[uid].tile;
             if dest >= 0 && (dest as usize) < b.map.n_tiles && b.occ_actor[dest as usize] < 0
                 && !b.actors[uid].is_rooted()
+                && !b.actors[uid].mount.wheeled
                 && zoc_count_at(b, cur_t, side) >= 1
                 && b.map.tile_dist(cur_t, dest) == 1
                 && (b.map.levels[dest as usize] - b.map.levels[cur_t as usize]).abs() <= 1
@@ -1164,6 +1168,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             let a = b.actors[uid];
             if (a.skills & SK_RELOAD) != 0
                 && (a.flags & FL_IS_LOADED) == 0
+                && !a.cannot_reload_in_saddle()
                 && !is_ranged_ammo_depleted(&a)
                 && zoc_count_at(b, a.tile, side) == 0
             {

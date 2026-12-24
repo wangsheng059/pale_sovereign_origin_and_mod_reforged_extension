@@ -2,6 +2,7 @@
 
 use super::actions::{SM_STANCE_HALF_SWORD, SM_STANCE_MEISTERHAU, SM_STANCE_REVERSE_GRIP};
 use crate::combat::{
+    held_in_saddle,
     AttackProfile, apply_fly_swarm_action_fatigue, calc_hitchance, clear_cover_ally_link,
     execute_attack, expected_damage_against, on_actor_used_active_skill, validate_cover_ally_links,
 };
@@ -470,6 +471,10 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     if has_temp_lb {
         b.actors[uid].perks2 &= !PERK2_ONSLAUGHT_TEMP_LB;
     }
+    if held_in_saddle(b, ti) {
+        crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
+        return true;
+    }
     b.occ_actor[at as usize] = -1;
     b.occ_actor[tt as usize] = uid as i16;
     b.occ_actor[push_t as usize] = ti as i16;
@@ -651,6 +656,7 @@ pub fn eval_shield_uphill_dislodge_and_seize_rs(
         return (false, false, false);
     }
     if (ea.flags & FL_IMM_KB) != 0
+        || ea.mount.is_solid()
         || ea.is_rooted()
         || (ea.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
         || ((ea.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 && ea.uc_mummy_wraps_intact())

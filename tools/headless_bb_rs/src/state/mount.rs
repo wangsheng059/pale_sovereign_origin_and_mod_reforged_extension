@@ -114,6 +114,9 @@ pub struct ChargeRules {
     pub armor_mult: f32,
     pub min_ap: i16,
     pub mount_fat: i16,
+    /// `range` and `mount_fat` once the saddle has no armor left.
+    pub broken_range: u8,
+    pub broken_mount_fat: i16,
     pub cooldown: u8,
 }
 
@@ -127,6 +130,10 @@ pub struct FootState {
     pub mv_fat: [u8; 3],
     pub mv_by_type: [[u8; 2]; 12],
     pub level_fat: u8,
+    /// Spearwall, which the saddle forbids.
+    pub spearwall: bool,
+    /// Crossbows light enough to reload after riding.
+    pub light_crossbow: bool,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -247,6 +254,8 @@ impl MountState {
             charge.armor_mult = mult("cA");
             charge.min_ap = i16_of("cAp");
             charge.mount_fat = i16_of("cMf");
+            charge.broken_range = v["cRb"].as_u64().map_or(charge.range, |r| r.min(255) as u8);
+            charge.broken_mount_fat = v["cMfb"].as_i64().map_or(charge.mount_fat, |f| f as i16);
             charge.cooldown = u8_of("cCd");
         }
         let mut foot = FootState::default();
@@ -263,6 +272,7 @@ impl MountState {
             }
         }
         foot.initiative = i16_of("ini");
+        foot.light_crossbow = on("lxb");
         Self {
             riding: on("on"),
             family: match v["fam"].as_str().unwrap_or("") {
@@ -365,6 +375,14 @@ impl MountState {
         self.perks & perk != 0
     }
 
+    /// Moved by something other than its own steps (`M.onMoved`). `escaped`: the rider left contact on purpose.
+    pub fn displaced(&mut self, tile: i16, escaped: bool) {
+        if self.own_tile < 0 {
+            self.start_tile = tile;
+        }
+        self.disengaged |= escaped;
+    }
+
     /// `M.isCavalry`.
     #[inline]
     pub fn is_cavalry(&self) -> bool {
@@ -430,6 +448,12 @@ impl MountState {
         self.wheel_rounds = self.wheel_rounds.saturating_sub(1);
         self.web_cooldown = self.web_cooldown.saturating_sub(1);
         self.free_bite_used = false;
+    }
+
+    /// `M.getActiveArmor` ran out: saddles that waived a penalty while whole no longer do.
+    pub fn saddle_broke(&mut self) {
+        self.charge.range = self.charge.broken_range;
+        self.charge.mount_fat = self.charge.broken_mount_fat;
     }
 
     /// `M.bog`: riding reach and melee defense with `enemies` adjacent.

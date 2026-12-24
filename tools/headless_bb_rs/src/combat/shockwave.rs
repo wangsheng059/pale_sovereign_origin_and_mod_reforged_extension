@@ -96,9 +96,11 @@ pub fn apply_devastating_shockwave(b: &mut FlatBattleState, atk_uid: usize, cent
             if kb_dest >= 0 {
                 // Clear defensive stances BEFORE teleporting!
                 b.actors[vu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-                b.occ_actor[v_tile as usize] = -1;
-                b.occ_actor[kb_dest as usize] = vu as i16;
-                b.actors[vu].tile = kb_dest;
+                if !super::mount::held_in_saddle(b, vu) {
+                    b.occ_actor[v_tile as usize] = -1;
+                    b.occ_actor[kb_dest as usize] = vu as i16;
+                    b.actors[vu].tile = kb_dest;
+                }
                 validate_cover_ally_links(b, vu);
                 b.refresh_dynamic_auras();
             }

@@ -166,14 +166,13 @@ fn hunt_bonus(a: &FlatActor, t: &FlatActor) -> f32 {
 }
 
 /// Hit chance points of a shot from the saddle.
-pub(super) fn shot_hit(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> f32 {
+pub(super) fn shot_hit(b: &FlatBattleState, atk: usize, tgt: usize) -> f32 {
     let a = &b.actors[atk];
     if !a.mount.riding {
         return 0.0;
     }
     let t = &b.actors[tgt];
-    let shot = if weapon_use(a, prof).is_some() { a.mount.shot_modifier() } else { 0.0 };
-    shot + hunt_bonus(a, t)
+    a.mount.shot_modifier() + hunt_bonus(a, t)
 }
 
 fn is_poisoned(t: &FlatActor) -> bool {
@@ -240,31 +239,45 @@ fn is_running_shot(b: &FlatBattleState, a: &FlatActor) -> bool {
         && b.map.tile_dist(m.start_tile, m.own_tile) >= 2 && b.map.tile_dist(m.start_tile, a.tile) >= 2
 }
 
-/// Everything a rolled attack uses up, hit or miss. Returns the first blows it carried: `(ride, charge)`.
-pub(super) fn spend_first_blows(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> (bool, bool) {
+/// What one attack roll carries over to its hit.
+#[derive(Copy, Clone, Default)]
+pub(super) struct FirstBlows {
+    pub death_ride: bool,
+    pub death_charge: bool,
+    /// A body hit makes the target's hellfire destrier burn the attacker.
+    pub burned: bool,
+}
+
+fn is_hellfire(a: &FlatActor) -> bool {
+    a.mount.riding && a.mount.breed == MountBreed::HellfireDestrier
+}
+
+/// Everything a rolled attack uses up, hit or miss.
+pub(super) fn spend_first_blows(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> FirstBlows {
     let hostile = b.actors[atk].side != b.actors[tgt].side;
     let fleeing = b.actors[tgt].morale == MORALE_FLEEING;
-    let shot = prof.is_ranged && weapon_use(&b.actors[atk], prof).is_some();
+    let mut first = FirstBlows { burned: is_hellfire(&b.actors[tgt]) && !prof.is_ranged && atk != tgt, ..FirstBlows::default() };
     let m = &mut b.actors[atk].mount;
     if m.riding {
         m.hunt_used |= fleeing;
-        m.shot_used |= shot;
+        m.shot_used |= prof.is_ranged;
     }
-    if !hostile {
-        return (false, false);
+    if hostile {
+        first.death_ride = std::mem::take(&mut m.death_ride_ready);
+        first.death_charge = std::mem::take(&mut m.death_charge_ready);
     }
-    (std::mem::take(&mut m.death_ride_ready), std::mem::take(&mut m.death_charge_ready))
+    first
 }
 
 /// Effects of a landed attack that belong to riders, mounts and first blows.
-pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, is_head: bool, first: (bool, bool)) {
+pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, is_head: bool, first: FirstBlows) {
     if b.actors[tgt].alive() && b.actors[tgt].hp > 0 {
         let breed = b.actors[atk].mount.breed;
         let t = &mut b.actors[tgt];
-        if first.0 && t.morale != MORALE_IGNORE && t.morale > MORALE_FLEEING {
+        if first.death_ride && t.morale != MORALE_IGNORE && t.morale > MORALE_FLEEING {
             t.morale -= 1;
         }
-        if first.1 {
+        if first.death_charge {
             t.stagger_turns = t.stagger_turns.max(1);
             t.effects |= EFF_STAGGERED;
         }
@@ -282,13 +295,16 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
     } else if prof.mount_strike == MountStrike::Bite && prof.ap_cost > 0 {
         grant_free_bite(&mut b.actors[atk]);
     }
-    // Hellfire destrier: a melee body hit burns the attacker.
-    if !is_head && !prof.is_ranged && atk != tgt && b.actors[tgt].mount.riding
-        && b.actors[tgt].mount.breed == MountBreed::HellfireDestrier && b.actors[atk].alive()
-        && b.actors[atk].effects2 & EFF2_IMM_FIRE == 0
-    {
+    if first.burned && !is_head {
+        reflect_hellfire(b, tgt, atk);
+    }
+}
+
+fn reflect_hellfire(b: &mut FlatBattleState, rider: usize, attacker: usize) {
+    let a = &b.actors[attacker];
+    if a.alive() && a.effects2 & EFF2_IMM_FIRE == 0 {
         let damage = if b.expected_afterstate_mode { 14 } else { b.rng.randint(10, 18) };
-        burn(b, tgt, atk, damage, 0.25);
+        burn(b, rider, attacker, damage, 0.25);
     }
 }
 
@@ -355,11 +371,21 @@ pub(super) fn strike_damage(a: &FlatActor, prof: &AttackProfile) -> Option<(i32,
 fn wear_mount(m: &mut MountState, durability: i32, saddle: i32, scale: f32) {
     let scaled = |v: i32| if scale >= 1.0 { v } else { (v as f32 * scale).round() as i32 } as i16;
     m.dur = (m.dur - scaled(durability)).max(0);
-    m.saddle = (m.saddle - scaled(saddle)).max(0);
+    if m.saddle > 0 {
+        m.saddle = (m.saddle - scaled(saddle)).max(0);
+        if m.saddle == 0 {
+            m.saddle_broke();
+        }
+    }
 }
 
 /// After the rider's own damage settled: a dead mount throws its rider off.
 pub(super) fn settle(b: &mut FlatBattleState, uid: usize) {
+    let a = &mut b.actors[uid];
+    if a.mount.baked_brav > 0 && a.mount.saddle <= 0 {
+        a.brav -= i16::from(a.mount.baked_brav);
+        a.mount.baked_brav = 0;
+    }
     let a = &b.actors[uid];
     if a.mount.riding && a.mount.dur <= 0 && a.alive() && a.hp > 0 {
         dismount(b, uid);
@@ -386,14 +412,33 @@ pub(super) fn fixed_hit(b: &mut FlatBattleState, attacker: usize, target: usize,
         hp = hp.max(mount_floor(whole));
     }
     let (hp, wear) = absorb(b, attacker, target, &prof, &hit, hp, wear, true, 1.0);
+    let burned = is_hellfire(&b.actors[target]);
     land_direct(b, attacker, target, hp, wear, injures);
+    if burned {
+        reflect_hellfire(b, target, attacker);
+    }
+}
+
+/// Damage that ignores armor and mount: soul damage and falls. `from_skill`: it belongs to an attack skill.
+pub(super) fn pierce(b: &mut FlatBattleState, attacker: usize, target: usize, amount: i32, from_skill: bool) {
+    if amount <= 0 || !b.actors[target].alive() {
+        return;
+    }
+    let t = &b.actors[target];
+    let taken = amount as f32 * t.recv_reg * t.recv_tot * t.recv_melee * soul_received_mult(b, target, attacker);
+    let burned = from_skill && is_hellfire(t);
+    land_direct(b, attacker, target, taken.round() as i32, 0, false);
+    if burned {
+        reflect_hellfire(b, target, attacker);
+    }
 }
 
 /// `HitInfo` of pure fire on one body: the rider keeps the whole burn, the mount suffers beside him.
 pub(super) fn burn(b: &mut FlatBattleState, source: usize, target: usize, damage: i32, direct: f32) {
     let prof = AttackProfile { is_ranged: false, max_r: 1, min_r: 1, dmg_meta: SDMG_KNOWN, ..AttackProfile::default() };
     let (t, a) = (&b.actors[target], &b.actors[source]);
-    let hit = receive_hit(t, a, &prof, false, damage as f32, damage as f32, direct, 1.0);
+    let regular = damage as f32 * t.recv_fire * t.hide().factor(DamageKind::Burning, false);
+    let hit = receive_hit(t, a, &prof, false, regular, damage as f32, direct, 1.0);
     let (hp, wear) = resolve_hit(t, a, &prof, false, &hit);
     scorch(b, target, damage as f32, hp + wear);
     land_direct(b, source, target, hp, wear, false);
@@ -455,6 +500,15 @@ pub(super) fn resolve_pull(b: &mut FlatBattleState, uid: usize) -> bool {
     true
 }
 
+/// A push or pull that has somewhere to go. `true`: the target rides and keeps his tile.
+pub fn held_in_saddle(b: &mut FlatBattleState, uid: usize) -> bool {
+    if !b.actors[uid].mount.is_solid() {
+        return false;
+    }
+    b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    resolve_pull(b, uid)
+}
+
 /// Weapon skills cost one more action point in the saddle, shots a quarter more fatigue.
 fn tax_weapons(a: &mut FlatActor, riding: bool) {
     let combat = a.mount.has_perk(HORSE_COMBAT);
@@ -466,7 +520,8 @@ fn tax_weapons(a: &mut FlatActor, riding: bool) {
     };
     for i in 0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS) {
         let slot = a.skill_slots[i];
-        if slot.flags & SSLOT_FL_ATK == 0 || a.slot_dmg_meta[i] & SDMG_IS_WEAPON == 0 {
+        // The mentor's staff is exempt.
+        if slot.flags & SSLOT_FL_ATK == 0 || a.slot_dmg_meta[i] & SDMG_IS_WEAPON == 0 || slot.ssid == SSID_PALE_SOUL_STRIKE {
             continue;
         }
         let main = a.slot_wep_meta[i] & SWEP_OFFHAND_ITEM == 0;
@@ -517,13 +572,13 @@ pub(super) fn dismount(b: &mut FlatBattleState, uid: usize) {
     swap_movement(a);
     a.mount.riding = false;
     a.mount.dur = 0;
+    if a.mount.foot.spearwall {
+        a.skills |= SK_SPEARWALL;
+    }
     a.mount.baked_reach = 0;
     a.mount.baked_def = 0;
     a.mount.baked_brav = 0;
     if m.rider == RiderKind::Spectral {
-        if !a.is_pale_ghost() {
-            a.flags &= !FL_IMM_KB;
-        }
         if !m.temporary {
             a.mount.reform_turns = 3;
         }
@@ -546,11 +601,13 @@ fn reform(a: &mut FlatActor) {
     swap_movement(a);
     a.add_flat_defense(0, -10);
     a.add_init_base(a.mount.foot.initiative);
-    a.flags |= FL_IMM_KB;
     let m = &mut a.mount;
     m.riding = true;
     m.temporary = true;
     m.dur = mount_floor(f32::from(m.dur_max) * 0.3).max(1) as i16;
+    m.fat = 0;
+    m.webs_left = if m.tier >= 2 { 2 } else { 1 };
+    m.web_cooldown = 0;
 }
 
 /// Damage over time that goes through `onDamageReceived` with full armor penetration.
@@ -638,6 +695,14 @@ pub(super) fn after_move(a: &mut FlatActor, steps: i8, ap_cost: i16) {
         m.refunded += tiles as u8;
         a.ap += tiles.min((ap_cost - i16::from(steps)).max(0));
     }
+}
+
+/// Leaving contact by a skill of the rider: no step of the mount.
+pub(super) fn after_escape(b: &mut FlatBattleState, uid: usize, from: i16) {
+    let a = &b.actors[uid];
+    let tile = a.tile;
+    let escaped = crate::hex::zoc_count_at(b, from, a.side) > 0;
+    b.actors[uid].mount.displaced(tile, escaped);
 }
 
 /// Removes the worst affliction of the unicorn rider and of one adjacent ally.

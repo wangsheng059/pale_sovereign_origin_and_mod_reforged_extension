@@ -504,7 +504,7 @@ pub(super) fn add_control_actions(
                     let e = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if !e.is_rooted()
-                        && (e.flags & (FL_IMM_ROOT | FL_IMM_KB)) == 0
+                        && (e.flags & FL_IMM_ROOT) == 0 && !e.resists_pull()
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                         && e.base_reach < 9
                         && d >= np_rmin
@@ -893,7 +893,7 @@ pub(super) fn add_control_actions(
                     let d = b.map.tile_dist(a.tile, e.tile);
                     if d >= hk_rmin_c && d <= hk_rmax_c
                         && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
-                        && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                        && !e.resists_pull() && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     {
                         let mut has_pull = false;
                         for dir in 0..6 {
@@ -1085,7 +1085,7 @@ pub(super) fn add_control_actions(
                             let s = enemy_threat_score(e) + if e.stagger_turns == 0 { 12.0 } else { 0.0 };
                             low_items.push((s, fi as i16));
                         }
-                    } else if (e.flags & FL_IMM_KB) == 0
+                    } else if !e.resists_pull()
                         && !e.is_rooted()
                         && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                         && has_valid_knockback_dest(b, a.tile, e.tile)
@@ -1197,7 +1197,7 @@ pub(super) fn add_control_actions(
                         let s = enemy_threat_score(e) + if e.stagger_turns == 0 { 12.0 } else { 0.0 };
                         low_items.push((s, fi as i16));
                     }
-                } else if (e.flags & FL_IMM_KB) == 0
+                } else if !e.resists_pull()
                     && !e.is_rooted()
                     && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                     && has_valid_knockback_dest(b, a.tile, e.tile)

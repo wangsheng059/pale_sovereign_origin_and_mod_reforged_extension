@@ -2,6 +2,7 @@
 
 use super::geometry::aoe_swing_tiles;
 use crate::combat::{
+    held_in_saddle,
     AttackProfile, apply_devastating_shockwave, apply_direct_hp_damage,
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
     check_morale_drop_did_drop, consume_offhand_training_if_active, execute_attack,
@@ -339,7 +340,8 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     if (a.tac_abil_mask & TAC_RF_NET_PULL) == 0
         || t.side == a.side
         || t.is_rooted()
-        || (t.flags & (FL_IMM_ROOT | FL_IMM_KB)) != 0
+        || (t.flags & FL_IMM_ROOT) != 0
+        || t.resists_pull()
         || (t.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
         || t.base_reach >= 9
         || a.is_live_slot_root_unusable(SSID_RF_NET_PULL)
@@ -374,6 +376,9 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
             break;
         }
     }
+    if pull_t < 0 && t.mount.is_solid() {
+        pull_t = tt; // A rider is not dragged anywhere.
+    }
     if pull_t < 0 {
         return false;
     }
@@ -391,14 +396,16 @@ pub fn execute_rf_net_pull_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     }
     let orig_tgt_lvl = b.map.levels[tt as usize];
     let pull_lvl = b.map.levels[pull_t as usize];
-    b.occ_actor[tt as usize] = -1;
-    b.occ_actor[pull_t as usize] = ti as i16;
-    b.actors[ti].tile = pull_t;
+    if !held_in_saddle(b, ti) {
+        b.occ_actor[tt as usize] = -1;
+        b.occ_actor[pull_t as usize] = ti as i16;
+        b.actors[ti].tile = pull_t;
+    }
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     validate_cover_ally_links(b, ti);
     b.refresh_dynamic_auras();
     let lvl_drop = (orig_tgt_lvl as i32 - pull_lvl as i32).abs();
-    if lvl_drop >= 2 {
+    if lvl_drop >= 2 && b.actors[ti].tile == pull_t {
         let fdmg = ((lvl_drop - 1) * 10) as i16;
         apply_direct_hp_damage(b, uid, ti, fdmg);
         if b.actors[ti].alive() && b.actors[ti].uses_fatigue() {

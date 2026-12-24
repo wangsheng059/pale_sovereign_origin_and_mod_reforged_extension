@@ -43,6 +43,7 @@ pub(super) fn try_equipment_and_rally(
         && (a.skills & SK_RELOAD) != 0
         && a.ammo > 0)
         && my_zoc == 0
+        && !a.cannot_reload_in_saddle()
     {
         let is_fa = (a.flags2 & FL2_HAS_FIREARM) != 0;
         let (rl_ap, rl_fat) = a.slot_ap_fat(

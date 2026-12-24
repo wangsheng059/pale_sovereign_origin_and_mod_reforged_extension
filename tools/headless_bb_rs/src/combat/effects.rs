@@ -707,6 +707,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
+    ob_reg *= tgt.recv_fire * tgt.hide().factor(DamageKind::Burning, false);
     if tgt.is_uc_deathless() && tgt.uc_form == 2 {
         ob_tot *= 1.25;
     }

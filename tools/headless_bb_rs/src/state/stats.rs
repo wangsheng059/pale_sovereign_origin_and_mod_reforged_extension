@@ -1,5 +1,6 @@
 //! Movement costs, derived actor properties and normalization of live values.
 
+use super::hide::Hide;
 use super::mount::{MountFamily, RiderKind};
 use super::flags::*;
 use super::actor::FlatActor;
@@ -180,6 +181,24 @@ impl FlatActor {
     pub fn is_undead(&self) -> bool {
         (self.flags & FL_UNDEAD) != 0
     }
+    /// Racial resistance; older packets only tell skeletons apart.
+    #[inline]
+    pub fn hide(&self) -> Hide {
+        if self.hide == Hide::None && self.flags & FL_SKELETON != 0 { Hide::Skeleton } else { self.hide }
+    }
+
+    /// Immune to hooks and pushes. Solid mounts answer those with their own rule (`M.suspendGrabImmunity`).
+    #[inline]
+    pub fn resists_pull(&self) -> bool {
+        self.flags & FL_IMM_KB != 0 && !self.mount.is_solid()
+    }
+
+    /// `M.getSkillBlock`: no reloading of heavy weapons once the mount has moved.
+    #[inline]
+    pub fn cannot_reload_in_saddle(&self) -> bool {
+        self.mount.riding && self.mount.moved && !self.mount.foot.light_crossbow
+    }
+
     #[inline]
     pub fn is_summon(&self) -> bool {
         (self.flags & FL_SUMMON) != 0

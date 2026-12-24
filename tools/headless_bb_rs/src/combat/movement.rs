@@ -96,6 +96,15 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     b.actors[atk_uid].spend_skill_fat(eff_fat);
     b.actors[atk_uid].used_skill = 1;
 
+    if b.actors[tgt_uid].mount.is_solid() {
+        let t = &mut b.actors[tgt_uid];
+        if t.uses_fatigue() {
+            t.fat = (t.fat + 10).min(t.fat_max);
+        }
+        super::mount::held_in_saddle(b, tgt_uid);
+        return true;
+    }
+
     // Displace defender behind Unhold & Unhold steps into vacated tile ignoring ZoC
     let lvl_diff = (b.map.levels[dest as usize] - b.map.levels[t_tile as usize]).abs() as i32;
     b.occ_actor[u_tile as usize] = -1;
@@ -284,8 +293,14 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
         fat_cost
     };
     b.actors[uid].ap = (b.actors[uid].ap - ap_cost).max(0);
-    b.actors[uid].spend_move_fatigue(eff_fat_cost);
-    super::mount::after_move(&mut b.actors[uid], steps, ap_cost);
+    if ignore_zoc && b.actors[uid].mount.riding {
+        // Footwork and the like: a skill of the rider, no step of the mount.
+        b.actors[uid].spend_skill_fat(eff_fat_cost);
+        super::mount::after_escape(b, uid, old_t);
+    } else {
+        b.actors[uid].spend_move_fatigue(eff_fat_cost);
+        super::mount::after_move(&mut b.actors[uid], steps, ap_cost);
+    }
     b.actors[uid].tiles_moved += steps;
     if b.actors[uid].perks & PERK_VIGOROUS_ASSAULT != 0 {
         b.actors[uid].va_tiles = b.actors[uid].va_tiles.saturating_add(steps.max(0) as u8);

@@ -626,7 +626,7 @@ pub fn generate_enemy_min_cands_rs(b: &FlatBattleState, uid: usize, max_cands: u
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if e.alive() && !e.non_combatant() && e.side != a.side && d >= sh_rmin_m && d <= sh_rmax_m
-                    && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
+                    && !e.resists_pull() && !e.is_rooted() && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                 {
                     push_cand_dedup(&mut out, CandidateAction { kind: MON_SERPENT_HOOK_KIND, slot_idx: -1, dest_tile: a.tile, target_uid: fi as i16, prio_q: 96 });
                     if out.len() >= lim { break; }

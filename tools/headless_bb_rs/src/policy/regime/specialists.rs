@@ -505,7 +505,7 @@ pub(super) fn try_special_actions(
             let e = &b.actors[fi];
             if b.map.tile_dist(a.tile, e.tile) == 2
                 && !e.is_rooted()
-                && (e.flags & (FL_IMM_ROOT | FL_IMM_KB)) == 0
+                && (e.flags & FL_IMM_ROOT) == 0 && !e.resists_pull()
                 && (e.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0
                 && e.base_reach < 9
                 && (b.map.levels[a.tile as usize] - b.map.levels[e.tile as usize]).abs() <= 1
@@ -973,7 +973,7 @@ pub(super) fn try_ranged_control(
     if (a.skills & SK_HOOK) != 0 && my_zoc == 0 && a.ap >= hk_ap_s && a.can_afford_skill_fat(a.active_skill_fat_cost(hk_fat_s)) {
         for &fi in foes {
             let e = &b.actors[fi];
-            if b.map.tile_dist(a.tile, e.tile) == 2 && (e.flags & FL_IMM_KB) == 0 && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0
+            if b.map.tile_dist(a.tile, e.tile) == 2 && !e.resists_pull() && !e.is_rooted() && (e.effects & EFF_INDOMITABLE) == 0
                 && (e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0 || b.map.levels[e.tile as usize] > b.map.levels[a.tile as usize])
             {
                 let mut has_pull_t = false;

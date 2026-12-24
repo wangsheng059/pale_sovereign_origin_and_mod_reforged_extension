@@ -417,6 +417,16 @@ pub fn bomb_bit_from_sid(sid: &str) -> u8 {
 
 pub const SLAY_MOUNT_SID: &str = "actives.pale_slay_mount";
 
+/// `M.SkillRules` entries with `Mounted`: unusable while riding.
+#[inline]
+pub fn is_barred_in_saddle(sid: &str) -> bool {
+    matches!(
+        sid,
+        "actives.spearwall" | "actives.rf_swordmaster_charge" | "actives.rf_sprint" | "actives.darkflight"
+            | "actives.pale_rending_pounce" | "actives.pale_nether_step"
+    )
+}
+
 /// Skills only a rider has. `policy::cavalry` plays them from the mount state, never from a slot.
 #[inline]
 pub fn is_rider_skill(sid: &str) -> bool {

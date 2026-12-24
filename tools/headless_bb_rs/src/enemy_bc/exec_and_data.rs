@@ -357,14 +357,16 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                         return if b.actors[uid].alive() { 1 } else { 0 };
                     }
                 }
-                if b.actors[uid].alive() && b.actors[uid].ap >= 4 && b.actors[uid].can_afford_skill_fat(15) {
+                if b.actors[uid].alive() && b.actors[uid].ap >= 4 && b.actors[uid].can_afford_skill_fat(15)
+                    && !b.actors[uid].cannot_reload_in_saddle()
+                {
                     b.actors[uid].ap -= 4;
                     b.actors[uid].spend_skill_fat(15);
                     b.actors[uid].flags |= FL_IS_LOADED;
                     b.actors[uid].used_skill = 1;
                 }
                 1
-            } else if cand.sub_op == ESUB_RELOAD {
+            } else if cand.sub_op == ESUB_RELOAD && !a.cannot_reload_in_saddle() {
                 b.actors[uid].ap -= cand.ap_cost as i16;
                 b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].flags |= FL_IS_LOADED;
