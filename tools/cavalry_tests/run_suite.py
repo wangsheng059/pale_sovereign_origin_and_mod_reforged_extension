@@ -94,6 +94,7 @@ GROUPS = {
     "g9": {
         "file": "g9_every_unit_dies.nut",
         "title": "Units: every unit type and champion can be killed in every way",
+        "timeout": 900,  # about 8 minutes
     },
     "g10": {
         "file": "g10_difficulty_scaling.nut",
