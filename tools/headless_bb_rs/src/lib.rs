@@ -56,3 +56,5 @@ mod tests_gen91_ebc6;
 mod tests_round14_pale;
 #[cfg(test)]
 mod tests_round14_crusader;
+#[cfg(test)]
+mod tests_talents;

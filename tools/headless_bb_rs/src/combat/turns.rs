@@ -861,14 +861,14 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     // Round 14 (#153/#154/#161): Sanctify Burn (12 direct EOT) & Baptism Burn (20 direct EOT) tick at turn end.
     if b.actors[uid].alive() && b.actors[uid].crus_sanctified_turns > 0 {
         b.actors[uid].crus_sanctified_turns -= 1;
-        apply_unowned_damage(b, uid, 12);
+        apply_unowned_damage(b, uid, super::mount::tick_damage(b, uid, 12));
         if !b.actors[uid].alive() {
             return;
         }
     }
     if b.actors[uid].alive() && b.actors[uid].crus_baptism_burn_turns > 0 {
         b.actors[uid].crus_baptism_burn_turns -= 1;
-        apply_unowned_damage(b, uid, 20);
+        apply_unowned_damage(b, uid, super::mount::tick_damage(b, uid, 20));
         if !b.actors[uid].alive() {
             return;
         }

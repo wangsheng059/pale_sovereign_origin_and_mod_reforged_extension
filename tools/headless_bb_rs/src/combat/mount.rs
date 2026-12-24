@@ -662,11 +662,14 @@ fn reform(a: &mut FlatActor) {
     m.web_cooldown = 0;
 }
 
-/// Damage over time that goes through `onDamageReceived` with full armor penetration.
-fn status_tick(b: &mut FlatBattleState, uid: usize, damage: u8) -> bool {
+/// What is left of damage over time after `onDamageReceived` with full armor penetration.
+pub(super) fn tick_damage(b: &FlatBattleState, uid: usize, damage: i16) -> i16 {
     let bare = without_perks(&b.actors[uid], PERK_NIMBLE | PERK_POISE);
-    let amount = receive_hit(&bare, &bare, &untyped(), false, damage.into(), 0.0, 1.0, soul_received_mult(b, uid, uid)).reg;
-    apply_unowned_damage(b, uid, amount.round() as i16);
+    receive_hit(&bare, &bare, &untyped(), false, damage.into(), 0.0, 1.0, soul_received_mult(b, uid, uid)).reg.round() as i16
+}
+
+fn status_tick(b: &mut FlatBattleState, uid: usize, damage: u8) -> bool {
+    apply_unowned_damage(b, uid, tick_damage(b, uid, damage.into()));
     b.actors[uid].alive()
 }
 

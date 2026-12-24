@@ -315,7 +315,10 @@ fn place(b: &mut FlatBattleState, uid: usize, tile: i16) {
         b.occ_actor[old as usize] = -1;
     }
     b.occ_actor[tile as usize] = uid as i16;
-    b.actors[uid].tile = tile;
+    let a = &mut b.actors[uid];
+    a.tile = tile;
+    // Spear mastery counts the distance of a teleport.
+    a.tiles_moved = a.tiles_moved.saturating_add(b.map.tile_dist(old, tile) as i8);
     b.refresh_dynamic_auras();
 }
 
