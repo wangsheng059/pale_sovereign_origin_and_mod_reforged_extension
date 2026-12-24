@@ -1061,6 +1061,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 local S = ::PaleSovereign;
                 local roster = ::World.getPlayerRoster();
+                local wt = ::World.getTime();
+                local savedDaytime = wt.IsDaytime;
+                local savedDays = wt.Days;
+                wt.IsDaytime = false;
+                wt.Days = 20;
+
                 foreach (b in clone roster.getAll())
                 {
                     if (!S.isChief(b))
@@ -1069,6 +1075,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
                 local cultist = roster.create("scripts/entity/tactical/player");
                 cultist.setStartValuesEx(["cultist_background"]);
+                cultist.m.Level = 3;
 
                 local permUndead = roster.create("scripts/entity/tactical/player");
                 permUndead.setStartValuesEx(["pale_zombie_background"]);
@@ -1089,7 +1096,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(S.isUndeadBrother(sbUndead), true, "S.isUndeadBrother true for soulbound");
                 c.eq(S.isUndeadBrother(cultist), false, "S.isUndeadBrother false for living cultist");
 
-                // All 4 vanilla conversion events must score 0 when only undead/soulbound are non-cultists.
+                // All 4 vanilla conversion events must score 0 at night (Day 20) when only undead/soulbound are non-cultists.
                 foreach (evPath in [
                     "scripts/events/events/cultist_vs_uneducated_event",
                     "scripts/events/events/cultist_vs_old_gods_event",
@@ -1100,12 +1107,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     local ev = ::new(evPath);
                     ev.m.Score = 0;
                     ev.onUpdateScore();
-                    c.eq(ev.m.Score, 0, evPath + " scores 0 when only undead/soulbound present");
+                    c.eq(ev.m.Score, 0, evPath + " scores 0 at night when only undead/soulbound present");
                 }
 
                 // Pandora's conversion potion must reject undead/soulbound and accept living farmhand.
                 local farmhand = roster.create("scripts/entity/tactical/player");
                 farmhand.setStartValuesEx(["farmhand_background"]);
+                farmhand.getSkills().removeByID("trait.bright");
                 if ("PandorasHobby" in ::getroottable())
                 {
                     local pot = ::new("scripts/items/special/ph_cultist_potion_00_item");
@@ -1114,18 +1122,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.eq(pot.canBecomeCultist(farmhand), true, "ph_cultist_potion_00 still accepts living farmhand");
                 }
 
-                // With a living farmhand present alongside undead/soulbound, cultist_vs_uneducated_event still fires and picks ONLY the living farmhand.
+                // With a living farmhand present alongside undead/soulbound at night, cultist_vs_uneducated_event fires and picks ONLY the living farmhand.
                 local evLive = ::new("scripts/events/events/cultist_vs_uneducated_event");
                 evLive.m.Score = 0;
                 evLive.onUpdateScore();
-                c.ok(evLive.m.Score > 0, "cultist_vs_uneducated_event still scores > 0 for living farmhand");
+                c.ok(evLive.m.Score > 0, "cultist_vs_uneducated_event still scores > 0 at night for living farmhand (score=" + evLive.m.Score + ")");
                 local pickedUndead = false;
                 foreach (k, v in evLive.m)
                     if (v != null && (typeof v == "table" || v instanceof ::WeakTableRef) && S.isUndeadBrother(v))
                         pickedUndead = true;
                 c.eq(pickedUndead, false, "cultist_vs_uneducated_event never picks undead/soulbound");
 
-                // Clean up temporary test brothers (Chief remains in roster for flat combat).
+                // Restore world time and clean up temporary test brothers.
+                wt.IsDaytime = savedDaytime;
+                wt.Days = savedDays;
                 roster.remove(farmhand);
                 roster.remove(sbUndead);
                 roster.remove(permUndead);
