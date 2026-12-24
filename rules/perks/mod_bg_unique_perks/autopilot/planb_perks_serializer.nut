@@ -1144,6 +1144,7 @@ F.serializeActorPerksR6Json <- function( _ctx )
                         local chId = chM.getID();
                         if (typeof chId == "integer" && (chId in visIds)) s += ",\"charmBy\":" + chId;
                     }
+                    else if (chE.ClassName == "pale_banshee_charmed_effect") s += ",\"charmSong\":true";
                 } catch (eCh3) {}
             }
         } catch (eCh) {}

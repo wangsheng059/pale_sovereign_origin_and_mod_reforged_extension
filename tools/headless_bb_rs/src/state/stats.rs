@@ -292,6 +292,16 @@ impl FlatActor {
         }
     }
 
+    /// Adds a flat `MeleeDefense` / `RangedDefense` property bonus. The champion multiplier applies on top.
+    pub fn add_flat_defense(&mut self, melee: i16, ranged: i16) {
+        let mult = self.champion_def_mult();
+        let (melee, ranged) = (f32::from(melee) * mult, f32::from(ranged) * mult);
+        self.r1_mdef_unbaked += melee;
+        self.r1_rdef_unbaked += ranged;
+        self.mdef += melee.round() as i16;
+        self.rdef += ranged.round() as i16;
+    }
+
     #[inline]
     pub fn shield_live_def(&self) -> (i32, i32) {
         if !self.has_shield() {
@@ -809,7 +819,7 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_msk_float(&self) -> f32 {
-        let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty);
+        let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty();
         if self.wight_order {
             v += 10.0;
         }
@@ -857,7 +867,7 @@ impl FlatActor {
 
     #[inline]
     pub fn effective_rsk_float(&self) -> f32 {
-        let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty);
+        let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty();
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
             v -= 10.0;
         }
@@ -866,15 +876,6 @@ impl FlatActor {
         }
         if (self.effects2 & EFF2_NECRO_SURGE) != 0 {
             v += 5.0;
-        }
-        if self.crus_blessed_turns > 0 {
-            v += self.effective_blessed_msk() as f32;
-        }
-        if self.crus_prayer_turns > 0 {
-            v += 15.0;
-        }
-        if self.crus_fervor_turns > 0 {
-            v += 9.0;
         }
         v *= self.skill_mult();
         v *= self.deep_impact_mult();
@@ -1088,6 +1089,83 @@ impl FlatActor {
     /// Centralized Gen 88 (#20 & U1-U3) live-state unbaking: call ONLY AFTER every perk, effect, turn counter, and skill slot is parsed.
     /// Inverts live-baked AP max, terrain movement costs, initiative, bravery, MSk/RSk/MDef/RDef, Dodge, Vision, FatRec, Reach, and Shield baselines
     /// so `dynamic_ap_max()`, `step_ap_fat()`, `stat_initiative()`, `effective_*()` match live stats at root with ZERO double-counting.
+    /// Loads the live damage properties (`dmgM`) and takes out every factor that combat applies on
+    /// its own while the matching effect lasts.
+    pub fn load_damage_properties(&mut self, v: &[serde_json::Value]) {
+        let n = |i: usize, default: f32| v.get(i).and_then(|x| x.as_f64()).map_or(default, |x| x as f32);
+        let mut total = 1.0f32;
+        total *= self.shellshocked_mult() * self.deep_impact_mult();
+        if self.effects & EFF_DENTED_ARMOR != 0 { total *= 0.80; }
+        if self.pale.numb_turns > 0 { total *= 0.75; }
+        if self.has_leader_echo() { total *= 1.08; }
+        if self.crus_fervor_turns > 0 { total *= 1.13; }
+        if self.curse_turns > 0 || self.effects & EFF_CURSED != 0 { total *= 0.80; }
+        if (self.undead_poison_turns > 0 || self.effects & EFF_UNDEAD_POISON != 0) && !self.is_undead() { total *= 0.85; }
+        if self.kf_turns > 0 { total *= 1.25; }
+        if self.perks & PERK_DECISIVE != 0 && self.decisive_stacks >= 3 { total *= 1.15; }
+        if self.effects & EFF_DISTRACTED != 0 || self.distracted_turns > 0 { total *= 0.65; }
+        if self.effects & EFF_DAZED != 0 || self.daze_turns > 0 { total *= 0.75; }
+        if self.effects & EFF_WEB != 0 { total *= 0.50; }
+        total *= self.soul.kills_mult();
+        self.dmg_tot_mult = n(0, 1.0) / total;
+        self.dmg_reg_mult = 1.0;
+        self.melee_mult = n(1, 1.0) / self.soul.chosen_mult(self.hp, self.hp_max);
+        self.ranged_mult = n(2, 1.0);
+        self.dir_add = n(3, 0.0) - if self.effects & EFF_BGP_VESSEL != 0 { 0.12 } else { 0.0 };
+        self.dir_melee_add = n(4, 0.0);
+        self.dir_ranged_add = n(5, 0.0);
+
+        let mut received = 1.0f32;
+        if self.effects & EFF_BGP_SEAL_CENTER != 0 { received *= 0.90; }
+        if self.crus_light_shield_turns > 0 { received *= 0.85; }
+        if self.crus_blessed_turns > 0 { received *= 0.83; }
+        if self.crus_zeal_turns > 0 { received *= 0.90; }
+        if self.crusader_aura_tier == 4 { received *= 0.95; }
+        if self.soul.cleric_on { received *= 0.95; }
+        if self.possessed_turns > 0 || self.effects & EFF_POSSESSED != 0 { received *= self.possessed_received_mult(); }
+        if self.effects & EFF_PALE_GRAVE_BLADE != 0 { received *= 1.10; }
+        if self.effects & EFF_INDOMITABLE != 0 { received *= 0.50; }
+        self.recv_tot = n(6, 1.0) / received.max(0.01);
+        self.recv_reg = n(7, 1.0);
+        self.recv_arm = n(8, 1.0);
+        self.recv_melee = n(9, 1.0);
+        self.recv_ranged = n(10, 1.0);
+        self.recv_direct = n(11, 1.0);
+        self.head_mult = n(12, 1.5);
+        self.def_ri = n(14, 0.0) as i8;
+        // Combat adds the shield's share for duelists itself.
+        let duelist = if self.perks & PERK_DUELIST != 0 && self.has_shield() { self.def_ri } else { 0 };
+        self.off_ri = n(13, 0.0) as i8 - duelist;
+        self.body_recv = [n(15, 1.0), n(16, 1.0), n(17, 1.0)];
+    }
+
+    /// `effects.berserker_rage`: +1 damage, Resolve and Initiative and -2% damage taken per stack.
+    pub fn add_rage(&mut self, change: i16) {
+        let old = i16::from(self.berserk_rage_stacks);
+        let new = (old + change).clamp(0, 200);
+        let taken = |stacks: i16| (1.0 - 0.02 * f32::from(stacks)).max(0.3);
+        self.berserk_rage_stacks = new as u8;
+        self.dmg_min += new - old;
+        self.dmg_max += new - old;
+        self.brav += new - old;
+        self.add_init_base(new - old);
+        self.recv_tot *= taken(new) / taken(old);
+        if new > 0 {
+            self.effects |= EFF_BERSERKER_RAGE;
+        } else {
+            self.effects &= !EFF_BERSERKER_RAGE;
+        }
+    }
+
+    /// `effects.possessed_undead`: -25%, or the caster's Will in this mod's own version.
+    pub fn possessed_received_mult(&self) -> f32 {
+        if self.possess_will > 0 {
+            1.0 - ((self.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01
+        } else {
+            0.75
+        }
+    }
+
     pub fn unbake_live_actor_stats(
         &mut self,
         has_live_ap_max: bool,
@@ -1311,12 +1389,13 @@ impl FlatActor {
         let sf_arch = (self.effects2 & EFF2_SCOURGE_FORM_ARCHER) != 0;
         let sf_msk_sub = if sf_n > 0 && !sf_arch { 2 * sf_n } else { 0 };
         let sf_rsk_sub = if sf_n > 0 && sf_arch { 2 * sf_n } else { 0 };
-        let sf_mdef_sub = sf_msk_sub;
+        let def_m = self.champion_def_mult();
         let jade_msk_sub = if self.jade_aura_applied { 4 } else { 0 };
         let jade_rsk_sub = if self.jade_aura_applied { 4 } else { 0 };
-        let jade_mdef_sub = if self.jade_aura_applied { 3 } else { 0 };
+        let aura_mdef_sub = (sf_msk_sub + if self.jade_aura_applied { 3 } else { 0 }) as f32 * def_m;
         self.r1_msk_unbaked = (self.msk as f32) / sk_m
             + f32::from(self.weaken_penalty)
+            + self.soul.blind_penalty()
             - if self.wight_order { 10.0 } else { 0.0 }
             - if (self.effects & EFF_ONSLAUGHT) != 0 { 10.0 } else { 0.0 }
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
@@ -1329,6 +1408,7 @@ impl FlatActor {
             - poss_msk;
         self.r1_rsk_unbaked = (self.rsk as f32) / sk_m
             + f32::from(self.weaken_penalty)
+            + self.soul.blind_penalty()
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
@@ -1362,12 +1442,12 @@ impl FlatActor {
         self.r1_mdef_unbaked = md_u
             + f32::from(self.weaken_penalty)
             - self.pale.melee_defense_modifier()
-            - (sf_mdef_sub + jade_mdef_sub) as f32;
+            - aura_mdef_sub;
         if sf_n > 0 || self.jade_aura_applied {
             // Keep raw panel fields aligned with one-time aura unbaking; refresh_dynamic_auras() re-adds live values.
             self.msk = (self.msk as i32 - sf_msk_sub - jade_msk_sub) as i16;
             self.rsk = (self.rsk as i32 - sf_rsk_sub - jade_rsk_sub) as i16;
-            self.mdef = (self.mdef as i32 - sf_mdef_sub - jade_mdef_sub) as i16;
+            self.mdef -= aura_mdef_sub.round() as i16;
             self.sf_applied_n = 0;
             self.jade_aura_applied = false;
         }

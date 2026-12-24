@@ -15,7 +15,7 @@ pub fn enemy_threat_score(e: &FlatActor) -> f32 {
     else if (e.flags & FL_HVT_ELITE) != 0 { sc += 42.0; }
     else if e.is_2h() { sc += 24.0; }
     if (e.flags2 & FL2_IS_ORC_BERSERKER) != 0 {
-        sc += 24.0 + (e.berserk_rage_stacks as f32) * 10.0;
+        sc += 24.0 + (e.berserk_rage_stacks as f32) * 2.0;
     }
     if (e.flags2 & FL2_HAS_WARCRY) != 0 { sc += 18.0; }
     if (e.effects & EFF_SHIELDWALL) != 0 && (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) == 0 && (e.effects & EFF_CHAMPION) == 0 {

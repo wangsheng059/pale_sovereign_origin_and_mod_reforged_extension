@@ -560,12 +560,21 @@ pub const GHOST_MIST_WARD: u16 = 1 << 8;
 pub const GHOST_VOID_DUALITY: u16 = 1 << 9;
 pub const GHOST_WAILING: u16 = 1 << 10;
 
-pub const FOLLOWER_BANSHEE: u8 = 1;
-pub const FOLLOWER_EMBALMER: u8 = 2;
-pub const FOLLOWER_EMBALMER_MASTER: u8 = 4;
-pub const FOLLOWER_WIGHT: u8 = 8;
-pub const FOLLOWER_BLOOD: u8 = 16;
-pub const FOLLOWER_BLOOD_FEAST: u8 = 32;
+// Follower bonuses (`flwFlags`), one bit per follower-level threshold in `pale_follower_buffs_effect.nut`.
+/// Banshee level >= 2: +5% melee direct damage for ghosts.
+pub const FOLLOWER_BANSHEE: u16 = 1;
+/// `charmed_by_uid` of the banshee follower's opening charm: no caster can end it by dying.
+pub const CHARMED_BY_SONG: i16 = -2;
+/// Embalmer level >= 4: zombies regain 4% max HP at turn start.
+pub const FOLLOWER_EMBALMER: u16 = 2;
+/// Wight Captain level >= 3: skeletons gain +2 melee/ranged defense per adjacent allied undead (max 3).
+pub const FOLLOWER_WIGHT: u16 = 8;
+/// Blood Steward level >= 3: +10 HP on each enemy kill for undead and soulbound.
+pub const FOLLOWER_BLOOD: u16 = 16;
+/// `IsImmuneToZoneOfControl` (Banshee level >= 3 for ghosts, or any other source).
+pub const FOLLOWER_IGNORE_ZOC: u16 = 64;
+/// Banshee level >= 4: ghosts deal +10% damage to targets below Steady morale.
+pub const FOLLOWER_BANSHEE_DREAD: u16 = 128;
 
 // ---- Corpse tile bitflags (u8) ----
 pub const CORPSE_PRESENT: u8 = 1 << 0;

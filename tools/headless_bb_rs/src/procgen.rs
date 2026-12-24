@@ -238,6 +238,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         zombie_free: if ps == 4 || ps == 7 { 2 } else { 0 },
         corpse_pool: if ps == 4 { 3 } else { 0 },
         cshot_rem: 3,
+        cshot_free: false,
         lich_deployed: 0,
         rng: FastRng::new(seed),
         p_dmg: 0,

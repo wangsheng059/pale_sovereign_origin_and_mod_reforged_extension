@@ -1,6 +1,7 @@
 //! Battle storage, turn order, positional effects and public belief sampling.
 
 use super::flags::*;
+use super::soul::{SOUL_BANSHEE, SOUL_CLERIC};
 use super::skills::{SSID_HOLD_STEADY, SSID_RF_BLITZKRIEG, SSID_RF_ONSLAUGHT, SSLOT_FL_USABLE};
 use super::map::{FastRng, FlatMap};
 use super::actor::FlatActor;
@@ -58,6 +59,8 @@ pub struct FlatBattleState {
     pub zombie_free: u8,
     pub corpse_pool: u8,
     pub cshot_rem: u8,
+    /// The anatomist's first corpse shot of the battle costs no embalmed corpse.
+    pub cshot_free: bool,
     pub lich_deployed: u8,
     pub rng: FastRng,
     pub p_dmg: i32,
@@ -257,6 +260,32 @@ impl FlatBattleState {
         }
     }
 
+    /// `perk.pale_ud_soul_fear`: shaken enemies within 3 tiles, at most 4 (+8% damage and +2 melee defense each).
+    pub fn soul_fear_count(&self, uid: usize) -> u8 {
+        let a = &self.actors[uid];
+        if a.pale.traits & GHOST_SOUL_FEAR == 0 {
+            return 0;
+        }
+        self.actors[..self.n_actors].iter()
+            .filter(|t| t.alive() && t.side != a.side && t.morale != MORALE_IGNORE && t.morale < MORALE_STEADY
+                && self.map.tile_dist(a.tile, t.tile) <= 3)
+            .take(4).count() as u8
+    }
+
+    /// Live values already include the current soul fear bonus, which combat applies on its own.
+    pub(super) fn unbake_soul_fear(&mut self, damage: bool) {
+        for uid in 0..self.n_actors {
+            let count = self.soul_fear_count(uid);
+            if count > 0 {
+                let a = &mut self.actors[uid];
+                if damage {
+                    a.dmg_tot_mult /= 1.0 + 0.08 * f32::from(count);
+                }
+                a.add_flat_defense(-2 * i16::from(count), 0);
+            }
+        }
+    }
+
     // ---- Round 14 (#149-#153, #162-#163): Dynamic aura refresh & shared Pale/Crusader combat queries ----
 
     /// Recompute and apply dynamic positional auras strictly from current living on-map positions:
@@ -345,9 +374,8 @@ impl FlatBattleState {
                     a.rsk = (a.rsk as i32 + 2 * dn_sf) as i16;
                 } else {
                     a.r1_msk_unbaked += (2 * dn_sf) as f32;
-                    a.r1_mdef_unbaked += (2 * dn_sf) as f32;
                     a.msk = (a.msk as i32 + 2 * dn_sf) as i16;
-                    a.mdef = (a.mdef as i32 + 2 * dn_sf) as i16;
+                    a.add_flat_defense((2 * dn_sf) as i16, 0);
                 }
                 a.sf_applied_n = new_sf_n[uid];
             }
@@ -355,10 +383,9 @@ impl FlatBattleState {
                 let d = if new_jade[uid] { 1i32 } else { -1i32 };
                 a.r1_msk_unbaked += (4 * d) as f32;
                 a.r1_rsk_unbaked += (4 * d) as f32;
-                a.r1_mdef_unbaked += (3 * d) as f32;
                 a.msk = (a.msk as i32 + 4 * d) as i16;
                 a.rsk = (a.rsk as i32 + 4 * d) as i16;
-                a.mdef = (a.mdef as i32 + 3 * d) as i16;
+                a.add_flat_defense((3 * d) as i16, 0);
                 a.jade_aura_applied = new_jade[uid];
             }
             if new_rad[uid] != a.rad_scep_aura_applied {
@@ -371,6 +398,85 @@ impl FlatBattleState {
             } else {
                 a.effects2 &= !EFF2_PALE_DOOM_MARK;
             }
+        }
+        self.refresh_received_auras();
+    }
+
+    /// Auras that act through a receiver effect: crusader T3/T4 and the soul traits #19 and #22.
+    /// A side without a visible source keeps what the live properties already contain.
+    fn refresh_received_auras(&mut self) {
+        let n = self.n_actors.min(MAX_ACTORS);
+        let is_source = |a: &FlatActor| {
+            a.crusader_t4_aura_radius > 0 || a.crusader_t3_aura_radius > 0 || matches!(a.soul.species, SOUL_CLERIC | SOUL_BANSHEE)
+        };
+        if !self.actors[..n].iter().any(is_source) {
+            return;
+        }
+        for uid in 0..n {
+            let a = self.actors[uid];
+            if !a.alive_on_map() || !(a.crusader_aura_rx || a.soul.cleric_rx || a.soul.banshee_rx) {
+                continue;
+            }
+            let (mut tier, mut cleric, mut banshee) = (0u8, false, false);
+            let (mut has_crusader, mut has_cleric, mut has_banshee) = (false, false, false);
+            for src in &self.actors[..n] {
+                if !is_source(src) {
+                    continue;
+                }
+                let dist = if src.alive_on_map() { self.map.tile_dist(src.tile, a.tile) } else { 99 };
+                let reaches = |radius: u8| src.alive_on_map() && radius > 0 && dist <= i32::from(radius);
+                if src.side == a.side {
+                    has_crusader |= src.crusader_t4_aura_radius > 0 || src.crusader_t3_aura_radius > 0;
+                    if reaches(src.crusader_t4_aura_radius) {
+                        tier = 4;
+                    } else if reaches(src.crusader_t3_aura_radius) {
+                        tier = tier.max(3);
+                    }
+                    if src.soul.species == SOUL_CLERIC {
+                        has_cleric = true;
+                        cleric |= dist <= 3 && a.is_crusader_undead_target();
+                    }
+                } else if src.soul.species == SOUL_BANSHEE {
+                    has_banshee = true;
+                    banshee |= dist <= 3;
+                }
+            }
+            let a = &mut self.actors[uid];
+            if a.crusader_aura_rx && has_crusader && tier != a.crusader_aura_tier {
+                let of = |tier: u8| match tier { 4 => (28i16, 9i16), 3 => (18, 6), _ => (0, 0) };
+                let (new, old) = (of(tier), of(a.crusader_aura_tier));
+                a.brav = (a.brav + new.0 - old.0).clamp(1, 500);
+                a.add_flat_defense(new.1 - old.1, new.1 - old.1);
+                a.crusader_aura_tier = tier;
+            }
+            if a.soul.cleric_rx && has_cleric && cleric != a.soul.cleric_on {
+                let d = if cleric { 5.0 } else { -5.0 };
+                a.r1_msk_unbaked += d;
+                a.msk += d as i16;
+                a.soul.cleric_on = cleric;
+            }
+            if a.soul.banshee_rx && has_banshee && banshee != a.soul.banshee_on {
+                a.brav = (a.brav + if banshee { -10 } else { 10 }).clamp(1, 500);
+                a.soul.banshee_on = banshee;
+            }
+        }
+    }
+
+    /// Hands the receiver effect to units summoned after the aura holder last acted.
+    pub fn sync_aura_receivers(&mut self, holder: usize) {
+        let h = self.actors[holder];
+        let crusader = h.crusader_t4_aura_radius > 0 || h.crusader_t3_aura_radius > 0;
+        if !h.alive_on_map() || !(crusader || matches!(h.soul.species, SOUL_CLERIC | SOUL_BANSHEE)) {
+            return;
+        }
+        for a in &mut self.actors[..self.n_actors] {
+            if !a.alive_on_map() {
+                continue;
+            }
+            let ally = a.side == h.side;
+            a.crusader_aura_rx |= crusader && ally;
+            a.soul.cleric_rx |= h.soul.species == SOUL_CLERIC && ally && a.is_crusader_undead_target();
+            a.soul.banshee_rx |= h.soul.species == SOUL_BANSHEE && !ally;
         }
     }
 

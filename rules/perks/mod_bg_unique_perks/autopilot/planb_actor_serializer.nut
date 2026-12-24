@@ -2,6 +2,33 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
+// Live damage properties. The engine divides out the effects it tracks itself (`load_damage_properties`).
+F.damagePropertiesJson <- function( _actor, _cp )
+{
+    local body = [1.0, 1.0, 1.0];
+    local armor = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+    local upgrade = armor != null ? armor.getUpgrade() : null;
+    if (upgrade != null)
+    {
+        local id = upgrade.getID();
+        if (id == "armor_upgrade.horn_plate") body[0] = 0.9;
+        else if (id == "armor_upgrade.unhold_fur") body[1] = 0.8;
+        else if (id == "armor_upgrade.additional_padding") body[2] = 0.66;
+    }
+    local list = [
+        _cp.DamageRegularMult * _cp.DamageTotalMult, _cp.MeleeDamageMult, _cp.RangedDamageMult,
+        _cp.DamageDirectAdd, _cp.DamageDirectMeleeAdd, _cp.DamageDirectRangedAdd,
+        _cp.DamageReceivedTotalMult, _cp.DamageReceivedRegularMult, _cp.DamageReceivedArmorMult,
+        _cp.DamageReceivedMeleeMult, _cp.DamageReceivedRangedMult, _cp.DamageReceivedDirectMult,
+        _cp.DamageAgainstMult[::Const.BodyPart.Head], _cp.OffensiveReachIgnore, _cp.DefensiveReachIgnore,
+        body[0], body[1], body[2]
+    ];
+    local json = "";
+    foreach (i, value in list)
+        json += (i ? "," : "") + value;
+    return ",\"dmgM\":[" + json + "]";
+};
+
 F.serializeActorCoreJson <- function( _ctx )
 {
     local u = _ctx.u, ut = _ctx.ut, tx = _ctx.tx, ty = _ctx.ty, isAlly = _ctx.isAlly;
@@ -31,9 +58,9 @@ F.serializeActorCoreJson <- function( _ctx )
     local armM = 1.0, dirM = 0.30;
     if (mh != null)
     {
-        try { armM = mh.m.ArmorDamageMult; } catch (eAM) { try { armM = mh.getArmorDamageMult(); } catch (eAM2) {} }
         try { dirM = mh.m.DirectDamageMult; } catch (eDM) {}
     }
+    armM = cp.DamageArmorMult;
     local s = "{\"id\":" + u.getID()
         + ",\"side\":" + (isAlly ? 0 : 1)
         + ",\"x\":" + tx
@@ -148,6 +175,7 @@ F.serializeActorCoreJson <- function( _ctx )
         try { lFat = u.getLevelFatigueCost().tointeger(); } catch (eLF) { lFat = 4; }
         s += ",\"lvlFat\":" + lFat;
     } catch (eMVC) {}
+    s += this.damagePropertiesJson(u, cp);
     if (cascade) s += ",\"pCascade\":true";
     local paleCombat = this.capturePaleCombatState(u);
     foreach (key, value in paleCombat)

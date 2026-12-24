@@ -8,6 +8,7 @@ use super::damage::{
 };
 use super::morale::{check_morale_dir, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
+use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
 use super::effects::{
     apply_direct_hp_damage, apply_fly_swarm_action_fatigue, check_command_link_pain_trigger,
     clear_cover_ally_link, consume_offhand_training_if_active, on_actor_used_active_skill,
@@ -1153,12 +1154,12 @@ fn execute_attack_hit_expected(
         mult *= new_m / old_m;
     }
     mult *= b.actors[atk_uid].shellshocked_mult();
-    mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
+    mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof);
     if b.actors[atk_uid].has_leader_echo() { mult *= 1.08; }
     if b.actors[atk_uid].crus_fervor_turns > 0 { mult *= 1.13; }
     let (jc_mult_e, jc_dir_e) = b.judgement_coat_ranged_bonus(atk_uid, actual_tgt, prof.is_ranged);
     mult *= jc_mult_e;
-    let doom_m_e = b.doom_guidance_mult(actual_tgt, Some(atk_uid), false);
+    let doom_m_e = b.doom_guidance_mult(actual_tgt, Some(atk_uid), false) * soul_received_mult(b, actual_tgt, atk_uid);
     if !prof.is_vampire_bite
         && !prof.is_zombie_orc_bite
         && !prof.is_heavy_stomp
@@ -1202,7 +1203,6 @@ fn execute_attack_hit_expected(
         let st = (((1.0 - b.actors[atk_uid].hp_pct()) * 10.0 + 1e-4).floor() as i32).clamp(0, 6);
         mult *= 1.0 + (st as f32) * 0.05;
     }
-    if !prof.is_ranged && (b.actors[atk_uid].possessed_turns > 0 || (b.actors[atk_uid].effects & EFF_POSSESSED) != 0) { mult *= 1.25; }
     if b.actors[atk_uid].curse_turns > 0 || (b.actors[atk_uid].effects & EFF_CURSED) != 0 { mult *= 0.80; }
     if had_exploit { mult *= 1.20; }
     if (b.actors[atk_uid].effects & EFF_PALE_BOUND_SOUL) != 0 && b.actors[actual_tgt].is_chief() { mult *= 0.80; }
@@ -1214,7 +1214,7 @@ fn execute_attack_hit_expected(
     if (b.actors[atk_uid].effects & EFF_DEEP_IMPACT) != 0 { mult *= b.actors[atk_uid].deep_impact_mult(); }
     if had_cheap_trick { mult *= 0.50; }
     if (b.actors[atk_uid].effects & EFF_DENTED_ARMOR) != 0 { mult *= 0.80; }
-    if !prof.is_ranged && (b.actors[atk_uid].effects & EFF_MUSHROOMS) != 0 { mult *= 1.40; }
+    if !prof.is_ranged && (b.actors[atk_uid].effects & EFF_MUSHROOMS) != 0 { mult *= 1.25; }
     if (b.actors[actual_tgt].effects & EFF_BGP_SEAL_CENTER) == 0
         && (b.actors[actual_tgt].flags & (FL_BEAST | FL_SUMMON)) == 0
         && b.actors[actual_tgt].tile >= 0
@@ -1409,6 +1409,11 @@ fn execute_attack_hit_expected(
     } else {
         (0.0, 0.0, 0.0, 0.0)
     };
+    let (hh, ha, sh_h, sh_a, sb_h, sb_a) = if b.actors[actual_tgt].soul.headless {
+        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        (hh, ha, sh_h, sh_a, sb_h, sb_a)
+    };
     let (curse_b, curse_h) = if b.actors[actual_tgt].curse_turns > 0 || (b.actors[actual_tgt].effects & EFF_CURSED) != 0 {
         let decay = (b.actors[actual_tgt].curse_decay as i16).max(10) as f32;
         (
@@ -1472,6 +1477,7 @@ fn execute_attack_hit_expected(
     }
 
     if p_eff >= 0.50 {
+        spend_soul_protection(b, actual_tgt, atk_uid);
         if ((b.actors[actual_tgt].perks & PERK_SOFTEN_BLOWS) != 0 || (b.actors[actual_tgt].effects & EFF_SOFTEN_QUIRK) != 0)
             && b.actors[actual_tgt].soften_blows_used == 0
             && !b.actors[actual_tgt].is_stunned()
@@ -1550,6 +1556,9 @@ fn execute_attack_hit_expected(
 
     let is_cleaver_melee = !prof.is_ranged && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0;
     // Lethal / Berserk / Killing Frenzy triggers ONLY when expected remaining HP <= 0!
+    if p_eff >= 0.50 {
+        after_soul_hit(b, atk_uid, actual_tgt, prof, p_head > 0.5, hp_dmg);
+    }
     if b.actors[actual_tgt].hp <= 0 {
         on_actor_killed_ext(b, Some(atk_uid), actual_tgt, prof.is_decap, is_cleaver_melee, prof.is_decap);
         apply_uc_necrosavant_on_hit(b, atk_uid, actual_tgt, hp_dmg, was_bleeding, is_cleaver_melee);
@@ -2286,6 +2295,7 @@ fn execute_attack_hit(
             validate_cover_ally_links(b, actual_tgt);
         }
     }
+    let target_fat_before = b.actors[actual_tgt].fat;
     if !b.actors[actual_tgt].is_uc_deathless() && b.actors[actual_tgt].uses_fatigue() {
         b.actors[actual_tgt].fat = (b.actors[actual_tgt].fat + 5).min(b.actors[actual_tgt].fat_max);
     }
@@ -2508,12 +2518,12 @@ fn execute_attack_hit(
         mult *= new_m / old_m;
     }
     mult *= b.actors[atk_uid].shellshocked_mult();
-    mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof.is_ranged);
+    mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof);
     if b.actors[atk_uid].has_leader_echo() { mult *= 1.08; }
     if b.actors[atk_uid].crus_fervor_turns > 0 { mult *= 1.13; }
     let (jc_mult_e, jc_dir_e) = b.judgement_coat_ranged_bonus(atk_uid, actual_tgt, prof.is_ranged);
     mult *= jc_mult_e;
-    let doom_m_e = b.doom_guidance_mult(actual_tgt, Some(atk_uid), false);
+    let doom_m_e = b.doom_guidance_mult(actual_tgt, Some(atk_uid), false) * soul_received_mult(b, actual_tgt, atk_uid);
     if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_split_man && b.actors[atk_uid].pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target damage)
     if had_double_strike {
@@ -2553,9 +2563,6 @@ fn execute_attack_hit(
         let st = (((1.0 - b.actors[atk_uid].hp_pct()) * 10.0 + 1e-4).floor() as i32).clamp(0, 6);
         mult *= 1.0 + (st as f32) * 0.05;
     }
-    if !prof.is_ranged && (b.actors[atk_uid].possessed_turns > 0 || (b.actors[atk_uid].effects & EFF_POSSESSED) != 0) {
-        mult *= 1.25;
-    }
     // Gen 88 (#18): Curse of Ages 0.80x damage applies to BOTH melee AND ranged attacks!
     if b.actors[atk_uid].curse_turns > 0 || (b.actors[atk_uid].effects & EFF_CURSED) != 0 {
         mult *= 0.80;
@@ -2577,7 +2584,7 @@ fn execute_attack_hit(
     if (b.actors[atk_uid].effects & EFF_DEEP_IMPACT) != 0 { mult *= b.actors[atk_uid].deep_impact_mult(); }
     if had_cheap_trick { mult *= 0.50; }
     if (b.actors[atk_uid].effects & EFF_DENTED_ARMOR) != 0 { mult *= 0.80; }
-    if !prof.is_ranged && (b.actors[atk_uid].effects & EFF_MUSHROOMS) != 0 { mult *= 1.40; }
+    if !prof.is_ranged && (b.actors[atk_uid].effects & EFF_MUSHROOMS) != 0 { mult *= 1.25; }
     if (b.actors[actual_tgt].effects & EFF_BGP_SEAL_CENTER) == 0
         && (b.actors[actual_tgt].flags & (FL_BEAST | FL_SUMMON)) == 0
         && b.actors[actual_tgt].tile >= 0
@@ -2737,6 +2744,11 @@ fn execute_attack_hit(
     if !prof.is_ranged {
         b.actors[atk_uid].pale.phase_turns = 0;
     }
+    if is_head && b.actors[actual_tgt].soul.headless {
+        // `PaleHeadlessMiss`: no damage, fatigue or follow-up effect; the skill counts as a miss.
+        b.actors[actual_tgt].fat = target_fat_before;
+        return true;
+    }
     let adjacent_enemy = b.actors[atk_uid].side != b.actors[actual_tgt].side
         && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1;
     if block_ghost_hit(b, atk_uid, actual_tgt, prof, raw_reg > 0.0 || prof.is_crush_armor) {
@@ -2784,6 +2796,7 @@ fn execute_attack_hit(
         }
         calc_hit_damage_received_opts(&b.actors[actual_tgt], &atk_tmp, prof, is_head, raw_reg, raw_arm, dir_m, true, doom_m_e)
     };
+    spend_soul_protection(b, actual_tgt, atk_uid);
     // Exact `pale_ud_perk.nut` (`perk.pale_ud_soften_blows`): consume first qualifying hit's -25% reduction until defender's next turn start.
     if ((b.actors[actual_tgt].perks & PERK_SOFTEN_BLOWS) != 0 || (b.actors[actual_tgt].effects & EFF_SOFTEN_QUIRK) != 0)
         && b.actors[actual_tgt].soften_blows_used == 0
@@ -2800,7 +2813,7 @@ fn execute_attack_hit(
         b.actors[actual_tgt].effects2 |= EFF2_ETERNAL_PLATE_USED;
     }
     let mut arm_dmg_secondary = 0i32;
-    if prof.is_split_man {
+    if prof.is_split_man && !b.actors[actual_tgt].soul.headless {
         let (hp2, arm2) = calc_hit_damage_received_opts(&b.actors[actual_tgt], &b.actors[atk_uid], prof, !is_head, raw_reg * 0.50, raw_arm * 0.50, dir_m, false, doom_m_e);
         hp_dmg += hp2;
         arm_dmg_secondary = arm2;
@@ -2991,6 +3004,7 @@ fn execute_attack_hit(
         }
     }
     let is_cleaver_melee = !prof.is_ranged && (b.actors[atk_uid].flags & FL_HAS_CLEAVER_WEP) != 0;
+    after_soul_hit(b, atk_uid, actual_tgt, prof, is_head, hp_dmg);
     if b.actors[actual_tgt].hp <= 0 {
         let is_fatality = prof.is_decap
             || ((b.actors[actual_tgt].flags & FL_SKELETON) == 0

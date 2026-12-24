@@ -2,26 +2,19 @@
 
 use super::profile::AttackProfile;
 use super::morale::{low_morale, roll_morale_check};
+use super::soul::soul_attack_mult;
 use crate::state::*;
 
-pub(super) fn ghost_soul_fear_count(b: &FlatBattleState, uid: usize) -> u8 {
+pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, prof: &AttackProfile) -> f32 {
     let a = &b.actors[uid];
-    if a.pale.traits & GHOST_SOUL_FEAR == 0 {
-        return 0;
-    }
-    b.actors[..b.n_actors].iter()
-        .filter(|t| t.alive() && t.side != a.side && low_morale(t) && b.map.tile_dist(a.tile, t.tile) <= 3)
-        .take(4).count() as u8
-}
-
-pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, ranged: bool) -> f32 {
-    let a = &b.actors[uid];
-    let mut mult = 1.0 + 0.08 * f32::from(ghost_soul_fear_count(b, uid));
+    let ranged = prof.is_ranged;
+    let mut mult = 1.0 + 0.08 * f32::from(b.soul_fear_count(uid));
     if !ranged && a.pale.phase_turns > 0 { mult *= 1.15; }
-    if a.pale.followers & FOLLOWER_BANSHEE != 0 && low_morale(&b.actors[target]) { mult *= 1.10; }
+    if a.pale.followers & FOLLOWER_BANSHEE_DREAD != 0 && low_morale(&b.actors[target]) { mult *= 1.10; }
     if a.pale.numb_turns > 0 { mult *= 0.75; }
+    if a.effects & EFF_WEB != 0 { mult *= 0.50; }
     if (a.effects2 & EFF2_CRUS_BANE_UNDEAD) != 0 && b.actors[target].is_undead() { mult *= 1.25; }
-    mult
+    mult * soul_attack_mult(a, &b.actors[target], prof)
 }
 
 pub(super) fn pale_direct_bonus(a: &FlatActor, target: &FlatActor, profile: &AttackProfile) -> f32 {
@@ -47,7 +40,7 @@ pub(super) fn try_ghost_reform(actor: &mut FlatActor) {
         actor.spider_poison_unticked = 0;
         actor.effects &= !(EFF_POISONED | EFF_UNDEAD_POISON);
         actor.effects2 &= !(EFF2_PALE_CORPSE_POISON | EFF2_SPIDER_POISON);
-        actor.pale.ward = (actor.pale.ward + 1).min(3);
+        actor.pale.ward = (actor.pale.ward + 1).min(9);
     }
 }
 

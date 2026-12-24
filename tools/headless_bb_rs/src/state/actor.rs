@@ -1,7 +1,9 @@
 //! Actor storage, defaults and Pale Sovereign state.
 
 use super::flags::*;
+use super::mount::MountState;
 use super::skills::{BagWeaponSlot, PSCFG_DEFAULT, SkillSlot};
+use super::soul::SoulState;
 use serde_json::Value;
 
 /// Compact `Copy` actor state (~216 bytes, zero pointers/heap allocations).
@@ -103,6 +105,10 @@ pub struct FlatActor {
     pub recv_arm: f32,
     pub recv_melee: f32,
     pub recv_ranged: f32,
+    /// `DamageReceivedDirectMult`.
+    pub recv_direct: f32,
+    /// Body armor attachment: received melee / ranged / direct damage on body hits.
+    pub body_recv: [f32; 3],
     pub head_chance: i16,
     pub head_mult: f32,
     pub nimble_hp: f32,
@@ -468,6 +474,14 @@ pub struct FlatActor {
     /// Depth-0 guard set when the root actor's turn had already started (`turnStarted == 1`),
     /// preventing Cardinal Vestment / Radiant Scepter turn-start effects from double-firing.
     pub root_turn_started_guard: bool,
+    pub soul: SoulState,
+    pub mount: MountState,
+    /// Radius of `effects.pale_crusader_aura_t3` (0 = none); the T4 source is `crusader_t4_aura_radius`.
+    pub crusader_t3_aura_radius: u8,
+    /// Tier of the crusader aura now covering this actor (0, 3 or 4).
+    pub crusader_aura_tier: u8,
+    /// `effects.pale_crusader_aura_receiver` is present, so the aura can act.
+    pub crusader_aura_rx: bool,
 }
 
 impl Default for FlatActor {
@@ -565,6 +579,8 @@ impl Default for FlatActor {
             recv_arm: 1.0,
             recv_melee: 1.0,
             recv_ranged: 1.0,
+            recv_direct: 1.0,
+            body_recv: [1.0; 3],
             head_chance: 25,
             head_mult: 1.5,
             nimble_hp: 1.0,
@@ -883,6 +899,11 @@ impl Default for FlatActor {
             rf_dazed_turns: 0,
             rad_scep_aura_applied: false,
             root_turn_started_guard: false,
+            soul: SoulState::default(),
+            mount: MountState::default(),
+            crusader_t3_aura_radius: 0,
+            crusader_aura_tier: 0,
+            crusader_aura_rx: false,
         }
     }
 }
@@ -1674,7 +1695,7 @@ pub struct PaleCombatState {
     pub chill_turns: u8,
     pub malaise: bool,
     pub numb_turns: u8,
-    pub followers: u8,
+    pub followers: u16,
     pub wight_adjacency_at_capture: u8,
     pub oath_champ: bool,
 }
@@ -1698,7 +1719,7 @@ impl PaleCombatState {
         ].into_iter().fold(0, |mask, (bit, enabled)| mask | if enabled { bit } else { 0 });
         Self {
             traits,
-            ward: field("gWard").clamp(0, 3) as u8,
+            ward: field("gWard").clamp(0, 9) as u8,
             nether_round: used_round("gStepUsed"),
             banshee_used: field("gBansheeUsed") != 0,
             banshee_veil_round: used_round("gVeilUsed"),
@@ -1712,7 +1733,7 @@ impl PaleCombatState {
             chill_turns: field("gChill").clamp(0, 2) as u8,
             malaise: field("gMalaise") != 0,
             numb_turns: field("gNumb").clamp(0, 20) as u8,
-            followers: field("flwFlags").clamp(0, 63) as u8,
+            followers: field("flwFlags").clamp(0, 1023) as u16,
             wight_adjacency_at_capture: 0,
             oath_champ: v["paleOathChamp"].as_bool().unwrap_or(false),
         }
@@ -1767,6 +1788,10 @@ impl FlatActor {
 
     pub(super) fn parse_pale_combat(&mut self, v: &Value, is_ghost: bool) {
         self.pale = PaleCombatState::from_json(v);
+        self.soul = SoulState::from_json(v);
+        self.crusader_t3_aura_radius = v["crusAura3"].as_u64().unwrap_or(0).min(99) as u8;
+        self.crusader_aura_rx = v["crusAuraT"].is_number();
+        self.crusader_aura_tier = v["crusAuraT"].as_u64().unwrap_or(0).min(4) as u8;
         if is_ghost || v["pGhost"].as_i64() == Some(1) {
             self.flags2 |= FL2_PALE_GHOST;
             self.flags |= FL_UNDEAD | FL_IMM_STUN | FL_IMM_ROOT | FL_IMM_KB | FL_IMM_DISARM | FL_IMM_BLEED;

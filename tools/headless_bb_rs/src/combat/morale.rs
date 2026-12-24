@@ -35,72 +35,78 @@ pub fn banner_resolve_aura_bonus(b: &FlatBattleState, uid: usize) -> i32 {
 /// `effects.rf_hold_steady`, and `effects.pale_bound_soul`).
 pub fn check_morale_dir(b: &mut FlatBattleState, uid: usize, change: i8, mod_val: i32) {
     let a = b.actors[uid];
-    if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE {
+    if !a.alive() || a.is_undead() || a.morale == MORALE_IGNORE || change == 0 {
         return;
     }
-    let banner_b = banner_resolve_aura_bonus(b, uid);
-    if change < 0 {
-        // Gen 88 (#26): Hold Steady grants +10 Bravery (via effective_bravery) but does NOT grant negative morale immunity!
-        if a.morale <= MORALE_FLEEING {
-            return;
-        }
-        let mut adj_allies = 0i32;
-        let mut adj_foes = 0i32;
-        let mut adj_menacing = 0i32;
-        if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
-            for d in 0..6 {
-                let nb = b.map.neighbors[a.tile as usize][d];
-                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                    let ou = b.occ_actor[nb as usize] as usize;
-                    let oa = &b.actors[ou];
-                    if !oa.alive() || oa.non_combatant() { continue; }
-                    if oa.side == a.side {
-                        if oa.morale != MORALE_FLEEING { adj_allies += 1; }
-                    } else if oa.morale != MORALE_FLEEING {
-                        adj_foes += 1;
-                        if (oa.perks & PERK_MENACING) != 0
-                            || ((oa.uc_perks & UCPERK_HORRIFYING_PRESENCE) != 0
-                                && (oa.effects2 & EFF2_UC_BONE_PILE) == 0)
-                        {
-                            adj_menacing += 1;
-                        }
-                    }
-                }
-            }
-        }
-        // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
-        let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + adj_allies * 3 - adj_foes * 3 - adj_menacing * 10 + mod_val).clamp(5, 95);
-        let failed = if b.expected_afterstate_mode { brav < 50 } else { b.rng.randint(1, 100) > brav };
-        if failed {
-            // Round 14 (#159): Flagellate Fervor forbids Wavering/Breaking/Fleeing without forcing Confident.
-            let floor_m = if a.crus_fervor_turns > 0 {
-                MORALE_STEADY
-            } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 {
-                MORALE_BREAKING
-            } else {
-                MORALE_FLEEING
-            };
-            b.actors[uid].morale = (b.actors[uid].morale - 1).max(floor_m);
-            // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
-            if b.actors[uid].morale != MORALE_CONFIDENT {
-                b.actors[uid].battle_fervor_stacks = 0;
-            }
-            if b.actors[uid].morale == MORALE_FLEEING {
-                b.actors[uid].effects2 &= !(EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP);
-                b.actors[uid].follow_up_procs = 0;
-                validate_cover_ally_links(b, uid);
-            }
-        }
-    } else if change > 0 {
-        if a.morale >= MORALE_CONFIDENT {
-            return;
-        }
-        let brav = (b.actor_effective_bravery(uid).round() as i32 + banner_b + mod_val).clamp(15, 95);
-        let passed = if b.expected_afterstate_mode { brav >= 50 } else { b.rng.randint(1, 100) <= brav };
+    // A single step up cannot stop a rout; it takes a rally (`change == 2`).
+    if a.morale == MORALE_FLEEING && change < 2 || change > 0 && a.morale >= MORALE_CONFIDENT {
+        return;
+    }
+    let chance = morale_chance(b, uid, change, mod_val);
+    let passed = roll_with_reroll(b, uid, chance);
+    if change > 0 {
         if passed {
-            b.actors[uid].morale = (b.actors[uid].morale + 1).min(MORALE_CONFIDENT);
+            b.actors[uid].morale = (a.morale + change).min(MORALE_CONFIDENT);
+        }
+        return;
+    }
+    if passed {
+        return;
+    }
+    // Round 14 (#159): Flagellate Fervor forbids Wavering/Breaking/Fleeing without forcing Confident.
+    let floor_m = if a.crus_fervor_turns > 0 {
+        MORALE_STEADY
+    } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 {
+        MORALE_BREAKING
+    } else {
+        MORALE_FLEEING
+    };
+    b.actors[uid].morale = (a.morale + change).max(floor_m);
+    // Gen 88 (#82): `perk.rf_battle_fervor` loses all stacks immediately upon leaving Confident morale!
+    if b.actors[uid].morale != MORALE_CONFIDENT {
+        b.actors[uid].battle_fervor_stacks = 0;
+    }
+    if b.actors[uid].morale == MORALE_FLEEING {
+        b.actors[uid].effects2 &= !(EFF2_BEARDED_BLADE | EFF2_FOLLOW_UP);
+        b.actors[uid].follow_up_procs = 0;
+        validate_cover_ally_links(b, uid);
+    }
+}
+
+/// `actor.checkMorale` chance (Modular Vanilla): adjacent foes and their `Threat` count against every
+/// check, adjacent allies only help when nothing is gained. Capped at 95, without a lower bound.
+fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: i32) -> i32 {
+    let a = &b.actors[uid];
+    // `actor_effective_bravery(uid)` already includes `-3 * fly_swarm_adj_minions(uid)` (#43)
+    let mut chance = b.actor_effective_bravery(uid).round() as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
+    if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
+        for tile in b.map.neighbors[a.tile as usize] {
+            if tile < 0 || b.occ_actor[tile as usize] < 0 {
+                continue;
+            }
+            let other = &b.actors[b.occ_actor[tile as usize] as usize];
+            if !other.alive() || other.non_combatant() || other.morale == MORALE_FLEEING {
+                continue;
+            }
+            if other.side == a.side {
+                chance += if change > 0 { 0 } else { 3 };
+            } else {
+                let menacing = (other.perks & PERK_MENACING) != 0
+                    || ((other.uc_perks & UCPERK_HORRIFYING_PRESENCE) != 0 && (other.effects2 & EFF2_UC_BONE_PILE) == 0);
+                chance -= if menacing { 13 } else { 3 };
+            }
         }
     }
+    chance.min(95)
+}
+
+/// The roll itself; the T4 crusader aura sets `RerollMoraleChance` to 50.
+fn roll_with_reroll(b: &mut FlatBattleState, uid: usize, chance: i32) -> bool {
+    if b.expected_afterstate_mode {
+        return chance >= 50;
+    }
+    b.rng.randint(1, 100) <= chance
+        || b.actors[uid].crusader_aura_tier == 4 && b.rng.randint(1, 100) <= 50 && b.rng.randint(1, 100) <= chance
 }
 
 pub fn low_morale(a: &FlatActor) -> bool {
@@ -108,26 +114,11 @@ pub fn low_morale(a: &FlatActor) -> bool {
 }
 
 pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -> bool {
-    let a = &b.actors[uid];
-    if a.morale == MORALE_IGNORE || !a.alive() {
+    if b.actors[uid].morale == MORALE_IGNORE || !b.actors[uid].alive() {
         return false;
     }
-    let mut threshold = b.actor_effective_bravery(uid) as i32 + banner_resolve_aura_bonus(b, uid) + difficulty;
-    if a.tile >= 0 && (a.tile as usize) < b.map.n_tiles {
-        for tile in b.map.neighbors[a.tile as usize] {
-            if tile < 0 || b.occ_actor[tile as usize] < 0 { continue; }
-            let other = &b.actors[b.occ_actor[tile as usize] as usize];
-            if other.alive() && other.morale != MORALE_FLEEING {
-                threshold += if other.side == a.side { 3 } else { -3 };
-            }
-        }
-    }
-    let thr = threshold.clamp(5, 95);
-    if b.expected_afterstate_mode {
-        thr >= 50
-    } else {
-        b.rng.randint(1, 100) <= thr
-    }
+    let chance = morale_chance(b, uid, 0, difficulty);
+    roll_with_reroll(b, uid, chance)
 }
 
 /// Gen 88 (#67): Run a negative morale check and return `true` iff target's morale state strictly dropped.

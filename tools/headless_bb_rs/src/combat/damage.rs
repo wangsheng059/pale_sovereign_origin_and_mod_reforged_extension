@@ -2,6 +2,7 @@
 
 use super::profile::{AttackProfile, deathblow_applies, find_ranged_cover_blocker};
 use super::ghost::{pale_attack_mult, pale_direct_bonus};
+use super::soul::soul_received_mult;
 use crate::hex::surrounded_count;
 use crate::state::*;
 
@@ -120,7 +121,11 @@ pub(super) fn calc_hit_damage_received_opts(
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
-    let mut ob_dir = 1.0f32;
+    let mut ob_dir = tgt.recv_direct;
+    if !is_head {
+        ob_tot *= tgt.body_recv[usize::from(prof.is_ranged)];
+        ob_dir *= tgt.body_recv[2];
+    }
 
     if tgt.is_uc_deathless() && tgt.uc_form == 2 && (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
         ob_tot *= 1.25;
@@ -193,12 +198,7 @@ pub(super) fn calc_hit_damage_received_opts(
         ob_tot *= 0.85;
     }
     if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
-        if tgt.possess_will > 0 {
-            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
-            ob_tot *= 1.0 - red;
-        } else {
-            ob_tot *= 0.75;
-        }
+        ob_tot *= tgt.possessed_received_mult();
     }
     if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 && atk.uid != tgt.uid && !prof.no_hitchance {
         let mos_pct = (cur_arm * 0.1).min(100.0);
@@ -224,11 +224,11 @@ pub(super) fn calc_hit_damage_received_opts(
     }
 
     let a_in = raw_arm * tgt.recv_arm * ob_arm * recv_tot;
+    // `Math.min` / `Math.max` are the integer versions: the hit counts whole armor points, while the
+    // item's condition is floored after subtracting the fractional damage.
     let (a_hit, rem_a, arm_loss) = if dir_frac < 1.0 {
-        let ah = a_in.max(0.0).min(cur_arm);
-        let ra = cur_arm - ah;
-        let al = if ah > 0.0 { (ah.ceil() as i32).min(cur_arm as i32) } else { 0 };
-        (ah, ra, al)
+        let worn = a_in.max(0.0).min(cur_arm);
+        (worn.floor(), cur_arm - worn.floor(), (worn.ceil() as i32).min(cur_arm as i32))
     } else {
         (0.0, 0.0, 0)
     };
@@ -237,12 +237,12 @@ pub(super) fn calc_hit_damage_received_opts(
     let eff_dir = (dir_frac * ob_dir).min(1.0);
     let mut dmg = (r_in * eff_dir - rem_a * 0.10).max(0.0);
     if rem_a <= 0.0 || dir_frac >= 1.0 {
-        dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0);
+        dmg += (r_in * (1.0 - eff_dir).max(0.0) - a_hit).max(0.0).floor();
     }
 
     let mut h_m = atk.head_mult;
     if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
-        h_m = h_m.max(2.0);
+        h_m += 0.5;
     }
     if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
         h_m *= 1.5;
@@ -254,7 +254,7 @@ pub(super) fn calc_hit_damage_received_opts(
         let min_hp = (10.0 * recv_tot).floor().max(1.0);
         dmg = min_hp;
     }
-    let hp_dmg = (dmg.floor() as i32).max(0);
+    let hp_dmg = (dmg.round() as i32).max(0);
     (hp_dmg, arm_loss)
 }
 
@@ -285,7 +285,11 @@ pub(super) fn calc_expected_damage_part_f32(
     let mut ob_tot = 1.0f32;
     let mut ob_reg = 1.0f32;
     let mut ob_arm = 1.0f32;
-    let mut ob_dir = 1.0f32;
+    let mut ob_dir = tgt.recv_direct;
+    if !is_head {
+        ob_tot *= tgt.body_recv[usize::from(prof.is_ranged)];
+        ob_dir *= tgt.body_recv[2];
+    }
 
     if tgt.is_uc_deathless() && tgt.uc_form == 2 && (prof.sec_flags & SEC_FL_FLAMING_ARROWS) != 0 {
         ob_tot *= 1.25;
@@ -358,12 +362,7 @@ pub(super) fn calc_expected_damage_part_f32(
         ob_tot *= 0.85;
     }
     if tgt.possessed_turns > 0 || (tgt.effects & EFF_POSSESSED) != 0 {
-        if tgt.possess_will > 0 {
-            let red = ((tgt.possess_will as f32) * 0.25 - 5.0).clamp(0.0, 30.0) * 0.01;
-            ob_tot *= 1.0 - red;
-        } else {
-            ob_tot *= 0.75;
-        }
+        ob_tot *= tgt.possessed_received_mult();
     }
     if (tgt.perks & PERK_MAN_OF_STEEL) != 0 && cur_arm > 0.0 && atk.uid != tgt.uid && !prof.no_hitchance {
         let mos_pct = (cur_arm * 0.1).min(100.0);
@@ -403,7 +402,7 @@ pub(super) fn calc_expected_damage_part_f32(
     }
     let mut h_m = atk.head_mult;
     if is_head && !prof.is_ranged && atk.pri_is_axe_chop != 0 {
-        h_m = h_m.max(2.0);
+        h_m += 0.5;
     }
     if is_head && !prof.is_ranged && (atk.effects & EFF_BETWEEN_THE_EYES) != 0 {
         h_m *= 1.5;
@@ -458,12 +457,12 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         mult *= new_m / old_m;
     }
     mult *= atk.shellshocked_mult();
-    mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof.is_ranged);
+    mult *= pale_attack_mult(b, atk_uid, tgt_uid, prof);
     if atk.has_leader_echo() { mult *= 1.08; }
     if atk.crus_fervor_turns > 0 { mult *= 1.13; }
     let (jc_mult, jc_dir) = b.judgement_coat_ranged_bonus(atk_uid, tgt_uid, prof.is_ranged);
     mult *= jc_mult;
-    let doom_m = b.doom_guidance_mult(tgt_uid, Some(atk_uid), false);
+    let doom_m = b.doom_guidance_mult(tgt_uid, Some(atk_uid), false) * soul_received_mult(b, tgt_uid, atk_uid);
     if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_heavy_stomp && !prof.is_rending_pounce && !prof.is_split_man && atk.pri_is_split_man != 0 && !prof.is_ranged && !prof.is_aoe { mult *= 1.35; }
     // Gen 88 (#74): `perk.rf_double_strike` (+20% melee single-target dmg after previous melee single-target hit)
     if !prof.is_ranged && !prof.is_aoe && (atk.perks2 & PERK2_DOUBLE_STRIKE) != 0 && atk.double_strike_active != 0 {
@@ -494,7 +493,6 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
         let st = (((1.0 - atk.hp_pct()) * 10.0 + 1e-4).floor() as i32).clamp(0, 6);
         mult *= 1.0 + (st as f32) * 0.05;
     }
-    if !prof.is_ranged && (atk.possessed_turns > 0 || (atk.effects & EFF_POSSESSED) != 0) { mult *= 1.25; }
     if atk.curse_turns > 0 || (atk.effects & EFF_CURSED) != 0 { mult *= 0.80; }
     if !prof.is_ranged && (atk.perks2 & PERK2_EXPLOIT_OPENING) != 0 && (atk.exploit_mask & (1u64 << (tgt_uid.min(63)))) != 0 { mult *= 1.20; }
     if (atk.effects & EFF_PALE_BOUND_SOUL) != 0 && tgt.is_chief() { mult *= 0.80; }
@@ -506,7 +504,7 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     if (atk.effects & EFF_DEEP_IMPACT) != 0 { mult *= atk.deep_impact_mult(); }
     if (atk.effects & EFF_CHEAP_TRICK) != 0 { mult *= 0.50; }
     if (atk.effects & EFF_DENTED_ARMOR) != 0 { mult *= 0.80; }
-    if !prof.is_ranged && (atk.effects & EFF_MUSHROOMS) != 0 { mult *= 1.40; }
+    if !prof.is_ranged && (atk.effects & EFF_MUSHROOMS) != 0 { mult *= 1.25; }
     if (tgt.effects & EFF_BGP_SEAL_CENTER) == 0 && (tgt.flags & (FL_BEAST | FL_SUMMON)) == 0 && tgt.tile >= 0 {
         for dir in 0..6 {
             let nb = b.map.neighbors[tgt.tile as usize][dir];

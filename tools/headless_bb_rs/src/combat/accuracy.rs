@@ -1,7 +1,6 @@
 //! Hit chance, visibility, reach and situational modifiers.
 
 use super::profile::AttackProfile;
-use super::ghost::ghost_soul_fear_count;
 use crate::hex::{adj_phalanx_allies, adj_shieldwall_allies, surrounded_count};
 use crate::state::*;
 
@@ -16,7 +15,8 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
     let d = b.map.tile_dist(atk.tile, tgt.tile);
     let lvl_diff = (b.map.levels[tgt.tile as usize] - b.map.levels[atk.tile as usize]) as i32;
     let adj_sw = adj_shieldwall_allies(b, tgt_uid);
-    let wight_delta = 2.0 * (f32::from(b.wight_adjacent_allies(tgt_uid)) - f32::from(tgt.pale.wight_adjacency_at_capture));
+    let wight_delta = 2.0 * (f32::from(b.wight_adjacent_allies(tgt_uid)) - f32::from(tgt.pale.wight_adjacency_at_capture))
+        * tgt.champion_def_mult();
 
     let mut to_hit: f32;
     if prof.is_ranged {
@@ -122,7 +122,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
             }
         }
         // Pale Sovereign `effects.pale_prey`: +10 MSk for undead & Chief
-        if (tgt.prey_turns > 0 || (tgt.effects & EFF_PALE_PREY) != 0) && (atk.is_undead() || atk.is_chief()) {
+        if super::soul::is_prey_for(atk, tgt) {
             msk_add += 10.0;
         }
         // Reforged `perk.rf_exploit_opening` (#17): +max(10, target_shield_mdef) for shield-using attacks
@@ -229,7 +229,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let tgt_pos_m = b.actor_swamp_stat_mult(tgt_uid) * b.actor_lone_wolf_stat_mult(tgt_uid);
         let tgt_active_def_m = (if b.actor_has_active_swamp_penalty(tgt_uid) { 0.75 } else { 1.0 })
             * (if b.actor_has_active_lone_wolf(tgt_uid) { 1.15 } else { 1.0 });
-        let mut def_val = apply_pos_mult_f32((tgt.effective_mdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + f32::from(ghost_soul_fear_count(b, tgt_uid)) * 2.0 + wight_delta;
+        let mut def_val = apply_pos_mult_f32((tgt.effective_mdef(adj_sw) + b.sin_stat_delta(tgt_uid) * 2) as f32, tgt_pos_m) + f32::from(b.soul_fear_count(tgt_uid)) * 2.0 * tgt.champion_def_mult() + wight_delta;
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
             def_val += 10.0;

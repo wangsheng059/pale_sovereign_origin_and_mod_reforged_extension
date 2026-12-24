@@ -625,6 +625,7 @@ mod tests {
             zombie_free: 0,
             corpse_pool: 0,
             cshot_rem: 0,
+            cshot_free: false,
             lich_deployed: 0,
             rng: FastRng::new(92),
             p_dmg: 0,

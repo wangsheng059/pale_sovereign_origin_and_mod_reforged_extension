@@ -782,17 +782,58 @@ F.capturePaleCombatState <- function( _actor )
     {
         local S = ::PaleSovereign;
         local followers = 0;
-        local hasBuff = _actor.isPlayerControlled() && skills.hasSkill("effects.pale_follower_buffs");
-        if (hasBuff && S.isGhostFamily(_actor) && S.followerRank("banshee") >= 2) followers = followers | 1;
-        if (hasBuff && S.isZombieFamily(_actor))
+        if (_actor.isPlayerControlled() && skills.hasSkill("effects.pale_follower_buffs"))
         {
-            if (S.followerRank("embalmer") >= 2) followers = followers | 2;
+            if (ghost || S.isGhostFamily(_actor))
+            {
+                local banshee = S.followerLevel("banshee");
+                if (banshee >= 2) followers = followers | 1;
+                if (banshee >= 4) followers = followers | 128;
+            }
+            if (S.isZombieFamily(_actor) && S.followerLevel("embalmer") >= 4) followers = followers | 2;
+            if (S.isSkeletonFamily(_actor) && S.followerLevel("wight_captain") >= 3) followers = followers | 8;
+            if (S.followerLevel("blood_steward") >= 3 && (S.isUndead(_actor) || S.isSoulbound(_actor))) followers = followers | 16;
         }
-        if (hasBuff && S.isSkeletonFamily(_actor) && S.followerRank("wight_captain") >= 2) followers = followers | 8;
-        if (hasBuff && S.followerRank("blood_steward") >= 2) followers = followers | 16;
+        if (_actor.getCurrentProperties().IsImmuneToZoneOfControl) followers = followers | 64;
         if (followers != 0) state.flwFlags <- followers;
     }
+    this.capturePaleSoulState(_actor, skills, state);
     return state;
+};
+
+// Champion soul traits, crusader auras, headless riders and desecrated weapons.
+F.capturePaleSoulState <- function( _actor, _skills, _state )
+{
+    foreach (sk in _skills.m.Skills)
+    {
+        if (sk.isGarbage() || sk.getID().find("trait.pale_soul_") != 0)
+            continue;
+        _state.soulN <- sk.m.Species;
+        if (sk.m.Intercepted) _state.soulUsed <- 1;
+        if (sk.m.FirstHitRound > 0) _state.soulHitR <- sk.m.FirstHitRound;
+        if (sk.m.DavkulKills > 0) _state.soulKills <- sk.m.DavkulKills;
+        break;
+    }
+    local blind = _skills.getSkillByID("effects.pale_blind");
+    if (blind != null) _state.blindT <- blind.m.Turns;
+    // The receiver effects are listed even when out of range (0): they switch on as units move.
+    local cleric = _skills.getSkillByID("effects.pale_soul_cleric_aura");
+    if (cleric != null) _state.clericA <- (cleric.m.Active ? 1 : 0);
+    local bansheeAura = _skills.getSkillByID("effects.pale_soul_banshee_aura");
+    if (bansheeAura != null) _state.bansheeA <- (bansheeAura.m.Active ? 1 : 0);
+    local aura = _skills.getSkillByID("effects.pale_crusader_aura_receiver");
+    if (aura != null) _state.crusAuraT <- aura.m.ActiveTier;
+    local tier3 = _skills.getSkillByID("effects.pale_crusader_aura_t3");
+    if (tier3 != null) _state.crusAura3 <- tier3.m.Radius;
+    local rage = _skills.getSkillByID("effects.berserker_rage");
+    if (rage != null && rage.m.RageStacks > 0) _state.bersR <- rage.m.RageStacks;
+    local siphon = _skills.getSkillByID("perk.pale_ud_soul_siphon");
+    if (siphon != null && siphon.m.SoulSiphonRound > 0) _state.siphonR <- siphon.m.SoulSiphonRound;
+    if (!("PaleSovereign" in ::getroottable()))
+        return;
+    if (::PaleSovereign.isHeadlessRider(_actor)) _state.headless <- 1;
+    local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+    if (weapon != null && ::PaleSovereign.isDesecratedItem(weapon)) _state.desecW <- 1;
 };
 
 F.pickPaleGhostAction <- function( _actor, _info, _failedSkills = null )

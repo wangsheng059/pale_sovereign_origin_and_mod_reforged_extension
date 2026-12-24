@@ -39,6 +39,11 @@ pub fn parse_live_public_value_with_skill_maps(
     parse_live_public_value_inner(v, None, rng_seed)
 }
 
+/// The message carries live damage multipliers, not just raw weapon rolls.
+fn has_damage_properties(v: &Value) -> bool {
+    v["actors"][0]["dmgM"].is_array()
+}
+
 fn parse_live_public_value_inner(
     v: &Value,
     raw_str_opt: Option<&str>,
@@ -162,6 +167,7 @@ fn parse_live_public_value_inner(
         zombie_free: v.get("freeZomb").and_then(|x| x.as_u64()).unwrap_or(0) as u8,
         corpse_pool: v.get("cPool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         cshot_rem: v.get("csRem").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
+        cshot_free: v.get("csFree").and_then(|x| x.as_bool()).unwrap_or(false),
         lich_deployed: if v.get("lichDep").and_then(|x| x.as_bool()).unwrap_or(false) { 1 } else { 0 },
         rng: FastRng::new(rng_seed),
         p_dmg: 0,
@@ -957,8 +963,10 @@ fn parse_live_public_value_inner(
             }
             if let Some(fst) = av.get("frzSt").and_then(|x| x.as_u64()) {
                 a.frenzy_stacks = fst.min(2) as u8;
-                // dMin/dMax are raw rolls. The live slot ratio cancels common DamageTotalMult.
-                a.dmg_tot_mult *= 1.0 + 0.10 * f32::from(a.frenzy_stacks);
+                // Messages without `dmgM` carry raw rolls only.
+                if av["dmgM"].is_null() {
+                    a.dmg_tot_mult *= 1.0 + 0.10 * f32::from(a.frenzy_stacks);
+                }
             }
             if let Some(fap) = av.get("frzAp").and_then(|x| x.as_i64()) {
                 a.frenzy_ap_bonus = fap.clamp(0, 4) as i8;
@@ -2097,6 +2105,13 @@ fn parse_live_public_value_inner(
             }
             // Gen 88 (#20 & U1-U3): centralized unbaking AFTER all perks, effects, turn counters, and skill slots are parsed.
             a.unbake_live_actor_stats(!has_base_ap_max, has_live_mvc, has_live_vis, !has_base_fat_rec, has_base_fat_rec, has_live_reach);
+            if let Some(stacks) = av["bersR"].as_u64() {
+                a.berserk_rage_stacks = stacks.min(200) as u8;
+                a.effects |= EFF_BERSERKER_RAGE;
+            }
+            if let Some(props) = av["dmgM"].as_array() {
+                a.load_damage_properties(props);
+            }
             a.hydrate_default_skill_slots();
             if !has_explicit_bag_bombs && (a.bomb_mask & BOMB_IN_BAG) != 0 {
                 let mut infer_bag = 0u8;
@@ -2269,6 +2284,8 @@ fn parse_live_public_value_inner(
             }
             if let Some(j) = av.get("charmBy").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].charmed_by_uid = j as i16;
+            } else if av.get("charmSong").and_then(|x| x.as_bool()).unwrap_or(false) {
+                state.actors[uid].charmed_by_uid = CHARMED_BY_SONG;
             }
             if let Some(j) = av.get("covTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 let had_cov = (state.actors[uid].effects2 & EFF2_COVERING_ALLY) != 0;
@@ -2627,6 +2644,7 @@ fn parse_live_public_value_inner(
         }
     }
     state.capture_wight_adjacency();
+    state.unbake_soul_fear(has_damage_properties(v));
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid, skill_maps))

@@ -1877,7 +1877,7 @@ fn audit_v180_rules_rs(live_json: &str) -> PyResult<String> {
     terrain.occ_actor[splash as usize] = -1;
     terrain.occ_actor[focus as usize] = 0;
     terrain.actors[0].tile = focus;
-    terrain.actors[0].pale.followers |= FOLLOWER_BANSHEE;
+    terrain.actors[0].pale.followers |= FOLLOWER_IGNORE_ZOC;
     let reach = crate::hex::compute_reachable(&terrain, 0, 9);
     probe("ghost_movement_elevation", reach.best_ap[splash as usize] == 5);
     let roster = generate_procedural_battle(82, 2, 10, 0);

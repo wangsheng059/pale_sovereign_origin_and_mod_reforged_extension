@@ -478,7 +478,10 @@ pub fn on_actor_killed_ext(
     for i in 0..b.n_actors {
         if b.actors[i].alive() && (b.actors[i].effects & EFF_CHARMED) != 0 {
             let match_caster = b.actors[i].charmed_by_uid == victim_uid as i16
-                || (v_was_charm_caster && b.actors[i].charmed_by_uid < 0 && !any_other_charm_caster);
+                || (v_was_charm_caster && b.actors[i].charmed_by_uid == -1 && !any_other_charm_caster)
+                || (b.actors[i].charmed_by_uid == CHARMED_BY_SONG && !(0..b.n_actors).any(|j| {
+                    b.actors[j].alive() && !b.actors[j].non_combatant() && b.actors[j].side == b.actors[i].orig_side
+                }));
             if match_caster {
                 b.actors[i].effects &= !EFF_CHARMED;
                 b.actors[i].charm_turns = 0;
@@ -596,16 +599,21 @@ pub fn on_actor_killed_ext(
                     b.actors[ku].fat = (b.actors[ku].fat - rec).max(0);
                 }
             }
-            if (b.actors[ku].perks & PERK_PALE_SOUL_SIPHON) != 0 {
-                if b.actors[ku].is_uc_deathless() {
-                    b.actors[ku].heal_hp_uc_aware(20);
-                } else {
-                    b.actors[ku].hp = (b.actors[ku].hp + 20).min(b.actors[ku].hp_max);
-                    if b.actors[ku].uses_fatigue() {
-                        b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
-                    }
+            if (b.actors[ku].perks & PERK_PALE_SOUL_SIPHON) != 0 && b.actors[ku].soul.siphon_round != b.round
+                && b.actors[ku].side != v_side
+            {
+                let (hp, fat) = (b.actors[ku].hp, b.actors[ku].fat);
+                let heal = b.reflux_heal_amount(ku, 20.min(b.actors[ku].hp_max - hp).max(0));
+                b.actors[ku].heal_hp_uc_aware(heal);
+                if !b.actors[ku].is_uc_deathless() && b.actors[ku].uses_fatigue() {
+                    b.actors[ku].fat = (b.actors[ku].fat - 20).max(0);
+                }
+                // A kill at full health and without fatigue does not spend the round's use.
+                if b.actors[ku].hp != hp || b.actors[ku].fat != fat {
+                    b.actors[ku].soul.siphon_round = b.round;
                 }
             }
+            super::soul::on_soul_kill(&mut b.actors[ku]);
             // Gen 89 (#126): `perk.uc_soul_harvest` (0..=3 charges) & `effects.uc_consume_life` primed kill restore (50% victim max HP)
             if b.actors[ku].side != v_side {
                 if b.actors[ku].is_uc_deathless() && (b.actors[ku].uc_perks & UCPERK_SOUL_HARVEST) != 0 {
@@ -634,10 +642,7 @@ pub fn on_actor_killed_ext(
             }
             // Exact Orc Berserker kill rage (`engine.py:4202-4205`: +10% dmg up to 1.60x, *0.92 dmg taken down to 0.55x)
             if (b.actors[ku].flags2 & FL2_IS_ORC_BERSERKER) != 0 {
-                b.actors[ku].effects |= EFF_BERSERKER_RAGE;
-                b.actors[ku].berserk_rage_stacks = b.actors[ku].berserk_rage_stacks.saturating_add(1).min(6);
-                b.actors[ku].dmg_tot_mult = (b.actors[ku].dmg_tot_mult + 0.10).min(1.60);
-                b.actors[ku].recv_tot = (b.actors[ku].recv_tot * 0.92).max(0.55);
+                b.actors[ku].add_rage(5);
             }
             // Gen 88 Round 6.2: `perk.bgp_gods_gaze` (诸神注视) non-allied kill reward (4 equal branches)
             if ku != victim_uid && (b.actors[ku].effects2 & EFF2_GODS_GAZE) != 0 {

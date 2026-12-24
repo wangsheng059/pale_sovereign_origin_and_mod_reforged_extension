@@ -121,6 +121,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         zombie_free: 0,
         corpse_pool: v.get("corpsePool").and_then(|x| x.as_u64()).unwrap_or(3) as u8,
         cshot_rem: 3,
+        cshot_free: false,
         lich_deployed: 0,
         rng: FastRng::new(rng_seed),
         p_dmg: 0,
@@ -1099,7 +1100,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             let sf_rsk_sub = if sf_n > 0 && sf_arch { 2 * sf_n } else { 0 };
             let jade_msk_sub = if a.jade_aura_applied { 4 } else { 0 };
             let jade_rsk_sub = if a.jade_aura_applied { 4 } else { 0 };
-            let jade_mdef_sub = if a.jade_aura_applied { 3 } else { 0 };
+            let aura_mdef_sub = (sf_msk_sub + if a.jade_aura_applied { 3 } else { 0 }) as f32 * a.champion_def_mult();
             a.r1_msk_unbaked = a.r1_msk_unbaked * unchill
                 - (a.effective_blessed_msk() as f32)
                 - if a.crus_prayer_turns > 0 { 15.0 } else { 0.0 }
@@ -1110,7 +1111,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                 - a.pale.melee_defense_modifier()
                 + if a.crus_indicted_turns > 0 || (a.effects & EFF_CRUS_INDICTED) != 0 { 22.0 } else { 0.0 }
                 + if a.crus_sanctified_turns > 0 { 7.0 } else { 0.0 }
-                - (sf_msk_sub + jade_mdef_sub) as f32;
+                - aura_mdef_sub;
             a.r1_rdef_unbaked = a.r1_rdef_unbaked * unchill
                 + if a.crus_indicted_turns > 0 || (a.effects & EFF_CRUS_INDICTED) != 0 { 22.0 } else { 0.0 };
             if a.crus_blessed_turns > 0 { a.brav = (a.brav - 20).max(1); }
@@ -1122,7 +1123,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             if sf_n > 0 || a.jade_aura_applied {
                 a.msk = (a.msk as i32 - sf_msk_sub - jade_msk_sub) as i16;
                 a.rsk = (a.rsk as i32 - sf_rsk_sub - jade_rsk_sub) as i16;
-                a.mdef = (a.mdef as i32 - sf_msk_sub - jade_mdef_sub) as i16;
+                a.mdef -= aura_mdef_sub.round() as i16;
                 a.sf_applied_n = 0;
                 a.jade_aura_applied = false;
             }

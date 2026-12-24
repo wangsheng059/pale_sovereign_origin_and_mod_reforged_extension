@@ -1,0 +1,586 @@
+//! Cavalry state (`actor.m.PaleMountState`) and the pure rules of `pale_sovereign/mounts.nut`.
+//!
+//! Tunable numbers (charge tables, ranges, saddle costs, fatigue pools) arrive with the live packet
+//! (`mt`, written by `F.serializeMountJson`). Only the formulas live here.
+
+use serde_json::Value;
+
+pub const CHARGE_IGNORE_SPEARWALL: u16 = 1 << 0;
+pub const CHARGE_IGNORE_ZOC: u16 = 1 << 1;
+pub const CHARGE_IGNORE_PUSHBACK: u16 = 1 << 2;
+pub const CHARGE_FOREST: u16 = 1 << 3;
+pub const CHARGE_SWAMP: u16 = 1 << 4;
+pub const CHARGE_STAGGER: u16 = 1 << 5;
+pub const CHARGE_BLEED: u16 = 1 << 6;
+pub const CHARGE_CHILL: u16 = 1 << 7;
+pub const CHARGE_STUN_ON_BLOCK: u16 = 1 << 8;
+pub const CHARGE_TURN_DOWNGRADES: u16 = 1 << 9;
+
+pub const HORSE_COMBAT: u8 = 1 << 0;
+pub const HORSE_ARCHERY: u8 = 1 << 1;
+pub const HORSE_TRAMPLE: u8 = 1 << 2;
+pub const HORSE_WHEEL: u8 = 1 << 3;
+pub const HORSE_HOOVES: u8 = 1 << 4;
+
+const RAM_HEAVY_PCT: [i32; 2] = [50, 75];
+const RAM_LIGHT_PCT: [i32; 2] = [25, 50];
+const RAM_INIT_PCT: i32 = 15;
+const RAM_TIERS: [i32; 5] = [0, 5, 10, 18, 28];
+const ARMOR_SHARE_CAP: f32 = 35.0;
+const BRACE_MULT: f32 = 1.35;
+const SLAY_MULT: f32 = 2.0;
+const SLAY_DIRECT_MIN: f32 = 0.5;
+pub const TRAMPLE_DAMAGE: [(i32, i32); 5] = [(0, 0), (15, 22), (18, 28), (22, 34), (28, 40)];
+pub const WOLF_BLEED: [u8; 5] = [0, 8, 10, 13, 16];
+pub const STILL_JOLT: f32 = -10.0;
+pub const ARCHERY_HIT: f32 = 5.0;
+pub const RUNNING_SHOT_MULT: f32 = 1.20;
+pub const FAT_BITE: i16 = 10;
+pub const FAT_SERPENT_BITE: i16 = 12;
+pub const FAT_WEB: i16 = 15;
+pub const FAT_SPECTRAL_CHARGE: i16 = 25;
+
+/// `M.floor`: rounds down, absorbing 32-bit float error.
+#[inline]
+pub fn mount_floor(v: f32) -> i32 {
+    (v + 0.001).floor() as i32
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum MountFamily {
+    #[default]
+    Other,
+    Horse,
+    Wolf,
+    Hyena,
+    Boar,
+    Camel,
+    Spider,
+    Hellhound,
+    Serpent,
+}
+
+/// Mounts whose own traits change a battle rule by ID.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum MountBreed {
+    #[default]
+    Plain,
+    Nightmare,
+    HellfireDestrier,
+    UndeadDirewolf,
+    TamedDirewolf,
+    FrenziedDirewolf,
+    FrenziedHellwolf,
+    FrenziedHyena,
+    FrenziedRottenHyena,
+    IronmaneBoar,
+    VenomfangSpider,
+    SanctumWarhorse,
+    Unicorn,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum RiderKind {
+    #[default]
+    Normal,
+    Ghost,
+    Spectral,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChargeTurn {
+    #[default]
+    None,
+    Last,
+    Any,
+}
+
+/// `Family.Charge` merged with the mount, saddle and perk modifiers that never change in battle.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct ChargeRules {
+    pub ram: [i16; 5],
+    /// Length of the family table; 0 means the family cannot charge.
+    pub ram_len: u8,
+    /// Value one step past the table (nightmare); 0 means none.
+    pub extra_ram: i16,
+    /// `M.chargeRange`.
+    pub range: u8,
+    pub turn: ChargeTurn,
+    pub flags: u16,
+    /// Hostile zone-of-control tiles the path may cross.
+    pub zones: u8,
+    pub trample_min: u8,
+    pub push: u8,
+    pub armor_mult: f32,
+    pub min_ap: i16,
+    pub mount_fat: i16,
+    pub cooldown: u8,
+}
+
+/// What a dismounted rider goes back to.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct FootState {
+    pub known: bool,
+    /// Rider initiative while mounted minus on foot (family + saddle).
+    pub initiative: i16,
+    pub mv_ap: [u8; 3],
+    pub mv_fat: [u8; 3],
+    pub mv_by_type: [[u8; 2]; 12],
+    pub level_fat: u8,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct MountState {
+    pub riding: bool,
+    pub family: MountFamily,
+    pub breed: MountBreed,
+    pub tier: u8,
+    pub undead: bool,
+    pub rider: RiderKind,
+    pub light: bool,
+    pub perks: u8,
+
+    pub dur: i16,
+    pub dur_max: i16,
+    pub saddle: i16,
+    /// `ArmorClasses[Class].MountFatPenalty`, which is also the saddle weight in the ram formula.
+    pub saddle_weight: i16,
+    pub blocks_spears: bool,
+    pub ironmane_armor: bool,
+    pub pull_threshold: i16,
+    pub pull_loss: i16,
+    pub load: i16,
+
+    pub fat: i16,
+    pub fat_max: i16,
+    pub fat_rec: i16,
+
+    /// Percent of a body hit carried by the mount (`M.shareOf`).
+    pub share: f32,
+    pub ranged_loss: f32,
+    pub fire_loss: f32,
+    pub reach: i8,
+    pub jolt: i8,
+    pub ranged_tax_free: bool,
+    pub bog_tolerance: bool,
+    pub wheel_range: u8,
+    pub no_daze: bool,
+    pub keep_ap: bool,
+    pub charge: ChargeRules,
+    pub foot: FootState,
+
+    // Battle-time state.
+    pub cooldown: u8,
+    /// Rounds the wheel-about bonus still covers, the current one included.
+    pub wheel_rounds: u8,
+    pub exposed: bool,
+    pub moved: bool,
+    pub refunded: u8,
+    pub disengaged: bool,
+    pub wheeled: bool,
+    pub charged: bool,
+    pub hunt_used: bool,
+    pub shot_used: bool,
+    pub start_tile: i16,
+    /// Where the rider's own movement last ended this turn; -1 = has not moved.
+    pub own_tile: i16,
+    pub bites_left: u8,
+    pub free_bite: bool,
+    pub free_bite_used: bool,
+    pub webs_left: u8,
+    pub web_cooldown: u8,
+    /// Spectral mount dissolved: own turns left until it forms again (0 = never).
+    pub reform_turns: u8,
+    pub temporary: bool,
+}
+
+impl MountState {
+    pub(super) fn from_json(v: &Value) -> Self {
+        let n = |k: &str| v[k].as_i64().unwrap_or(0);
+        let i16_of = |k: &str| n(k).clamp(i16::MIN.into(), i16::MAX.into()) as i16;
+        let u8_of = |k: &str| n(k).clamp(0, 255) as u8;
+        let on = |k: &str| n(k) != 0 || v[k].as_bool().unwrap_or(false);
+        let mult = |k: &str| v[k].as_f64().unwrap_or(1.0) as f32;
+        let mut charge = ChargeRules::default();
+        if let Some(table) = v["ram"].as_array() {
+            charge.ram_len = table.len().min(5) as u8;
+            for (slot, value) in charge.ram.iter_mut().zip(table) {
+                *slot = value.as_i64().unwrap_or(0) as i16;
+            }
+            charge.extra_ram = i16_of("ramX");
+            charge.range = u8_of("cR");
+            charge.turn = match n("cT") { 1 => ChargeTurn::Last, 2 => ChargeTurn::Any, _ => ChargeTurn::None };
+            charge.flags = n("cF") as u16;
+            charge.zones = u8_of("cZ");
+            charge.trample_min = u8_of("cTr");
+            charge.push = u8_of("cP");
+            charge.armor_mult = mult("cA");
+            charge.min_ap = i16_of("cAp");
+            charge.mount_fat = i16_of("cMf");
+            charge.cooldown = u8_of("cCd");
+        }
+        let mut foot = FootState::default();
+        if let Some(cost) = v["ftMv"].as_array().filter(|c| c.len() >= 6) {
+            let at = |i: usize| cost[i].as_u64().unwrap_or(0).min(40) as u8;
+            foot.known = true;
+            foot.mv_ap = [at(0).max(1), at(2).max(1), at(4).max(1)];
+            foot.mv_fat = [at(1), at(3), at(5)];
+            foot.level_fat = v["ftLv"].as_u64().unwrap_or(4).min(20) as u8;
+            if let Some(rows) = v["ftTy"].as_array() {
+                for (dst, pair) in foot.mv_by_type.iter_mut().zip(rows.chunks_exact(2)) {
+                    *dst = [pair[0].as_u64().unwrap_or(0).min(40) as u8, pair[1].as_u64().unwrap_or(0).min(40) as u8];
+                }
+            }
+        }
+        foot.initiative = i16_of("ini");
+        Self {
+            riding: on("on"),
+            family: match v["fam"].as_str().unwrap_or("") {
+                "horse" => MountFamily::Horse,
+                "wolf" => MountFamily::Wolf,
+                "hyena" => MountFamily::Hyena,
+                "boar" => MountFamily::Boar,
+                "camel" => MountFamily::Camel,
+                "spider" => MountFamily::Spider,
+                "hellhound" => MountFamily::Hellhound,
+                "serpent" => MountFamily::Serpent,
+                _ => MountFamily::Other,
+            },
+            breed: match v["id"].as_str().unwrap_or("") {
+                "nightmare" => MountBreed::Nightmare,
+                "hellfire_destrier" => MountBreed::HellfireDestrier,
+                "undead_direwolf" => MountBreed::UndeadDirewolf,
+                "tamed_direwolf" => MountBreed::TamedDirewolf,
+                "frenzied_direwolf" => MountBreed::FrenziedDirewolf,
+                "frenzied_hellwolf" => MountBreed::FrenziedHellwolf,
+                "frenzied_hyena" => MountBreed::FrenziedHyena,
+                "frenzied_rotten_hyena" => MountBreed::FrenziedRottenHyena,
+                "ironmane_boar" | "ironmane_rotten_boar" => MountBreed::IronmaneBoar,
+                "venomfang_spider" => MountBreed::VenomfangSpider,
+                "sanctum_warhorse" => MountBreed::SanctumWarhorse,
+                "unicorn" => MountBreed::Unicorn,
+                _ => MountBreed::Plain,
+            },
+            tier: n("tier").clamp(1, 4) as u8,
+            undead: on("und"),
+            rider: match n("rk") { 1 => RiderKind::Ghost, 2 => RiderKind::Spectral, _ => RiderKind::Normal },
+            light: on("lt"),
+            perks: u8_of("pk"),
+            dur: i16_of("dur"),
+            dur_max: i16_of("durM").max(1),
+            saddle: i16_of("sad"),
+            saddle_weight: i16_of("sadW"),
+            blocks_spears: on("blk"),
+            ironmane_armor: on("imA"),
+            pull_threshold: v["pT"].as_i64().unwrap_or(50) as i16,
+            pull_loss: v["pL"].as_i64().unwrap_or(10) as i16,
+            load: i16_of("load"),
+            fat: i16_of("fat"),
+            fat_max: i16_of("fatM"),
+            fat_rec: i16_of("fatR"),
+            share: v["sh"].as_f64().unwrap_or(0.0) as f32,
+            ranged_loss: mult("rL"),
+            fire_loss: mult("fL"),
+            reach: n("rch").clamp(0, 20) as i8,
+            jolt: n("jolt").clamp(-100, 0) as i8,
+            ranged_tax_free: on("rtf"),
+            bog_tolerance: on("bog"),
+            wheel_range: u8_of("wR"),
+            no_daze: on("noD"),
+            keep_ap: on("kAp"),
+            charge,
+            foot,
+            cooldown: u8_of("cd"),
+            wheel_rounds: u8_of("wh"),
+            exposed: on("exp"),
+            moved: on("mov"),
+            refunded: u8_of("ref"),
+            disengaged: on("dis"),
+            wheeled: on("whl"),
+            charged: on("chg"),
+            hunt_used: on("hnt"),
+            shot_used: on("sht"),
+            start_tile: v["st"].as_i64().unwrap_or(-1) as i16,
+            own_tile: v["ot"].as_i64().unwrap_or(-1) as i16,
+            bites_left: u8_of("bit"),
+            free_bite: on("fb"),
+            free_bite_used: on("fbU"),
+            webs_left: u8_of("web"),
+            web_cooldown: u8_of("webC"),
+            reform_turns: u8_of("rfT"),
+            temporary: on("tmp"),
+        }
+    }
+
+    #[inline]
+    pub fn has_perk(&self, perk: u8) -> bool {
+        self.perks & perk != 0
+    }
+
+    /// `M.hasPhysicalMount`: a solid mount that is still standing.
+    #[inline]
+    pub fn is_solid(&self) -> bool {
+        self.riding && self.dur > 0 && self.rider != RiderKind::Spectral
+    }
+
+    #[inline]
+    pub fn fat_left(&self) -> i16 {
+        (self.fat_max - self.fat).max(0)
+    }
+
+    pub fn add_fat(&mut self, amount: i16) {
+        self.fat = (self.fat + amount).clamp(0, self.fat_max);
+    }
+
+    /// `(AP, mount fatigue)` of `actives.pale_wheel_about`.
+    #[inline]
+    pub fn wheel_cost(&self) -> (i16, i16) {
+        if self.light { (3, 18) } else { (4, 22) }
+    }
+
+    pub fn can_wheel(&self) -> bool {
+        self.riding && self.has_perk(HORSE_WHEEL) && !self.charged && !self.wheeled && !self.disengaged
+            && self.fat_left() >= self.wheel_cost().1
+    }
+
+    /// Hit modifier of a shot from the saddle, `onAnySkillUsed` included.
+    pub fn shot_modifier(&self) -> f32 {
+        (if self.moved { f32::from(self.jolt) } else { STILL_JOLT })
+            + if self.has_perk(HORSE_ARCHERY) { ARCHERY_HIT } else { 0.0 }
+    }
+
+    pub fn start_turn(&mut self, tile: i16) {
+        self.moved = false;
+        self.refunded = 0;
+        self.disengaged = false;
+        self.wheeled = false;
+        self.charged = false;
+        self.hunt_used = false;
+        self.shot_used = false;
+        self.exposed = false;
+        self.start_tile = tile;
+        self.own_tile = -1;
+        self.free_bite = false;
+        self.bites_left = match self.family {
+            MountFamily::Wolf if self.breed == MountBreed::FrenziedDirewolf => 2,
+            MountFamily::Wolf | MountFamily::Serpent => 1,
+            _ => 0,
+        };
+        if self.riding {
+            self.fat = (self.fat - self.fat_rec).max(0);
+        }
+    }
+
+    pub fn start_round(&mut self) {
+        self.cooldown = self.cooldown.saturating_sub(1);
+        self.wheel_rounds = self.wheel_rounds.saturating_sub(1);
+        self.web_cooldown = self.web_cooldown.saturating_sub(1);
+        self.free_bite_used = false;
+    }
+
+    /// `M.bog`: riding reach and melee defense with `enemies` adjacent.
+    pub fn bog(&self, enemies: i32) -> (i32, i32) {
+        bog(i32::from(self.reach), enemies, self.bog_tolerance, self.has_perk(HORSE_COMBAT))
+    }
+}
+
+/// `M.bog`, returning `(reach, melee defense)`.
+pub fn bog(reach: i32, enemies: i32, tolerant: bool, mounted_combat: bool) -> (i32, i32) {
+    let count = if tolerant && enemies == 2 { 1 } else { enemies };
+    let penalty = if count <= 1 { 0 } else { 5 * (count - 1) };
+    let defense = match (penalty, mounted_combat) {
+        (0, true) => 3,
+        (0, false) => 0,
+        (_, true) => -((penalty + 1) / 2),
+        (_, false) => -penalty,
+    };
+    let reach = match count {
+        ..=1 => reach,
+        2 => reach / 2,
+        _ => 0,
+    };
+    (reach, defense)
+}
+
+/// `M.antiCavalryMult` for a melee attack on a rider.
+#[inline]
+pub fn anti_cavalry_mult(spear_or_polearm: bool, piercing: bool, long: bool) -> f32 {
+    if spear_or_polearm {
+        if piercing { 1.5 } else { 1.25 }
+    } else if long {
+        1.25
+    } else {
+        1.0
+    }
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum HitKind {
+    #[default]
+    Normal,
+    Brace,
+    Slay,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct SplitInput {
+    /// Rider's hitpoint loss and armor wear of this hit.
+    pub hp: i32,
+    pub wear: i32,
+    /// The same without the rider's damage-reduction perks.
+    pub raw_hp: i32,
+    pub raw_wear: i32,
+    pub share: f32,
+    pub durability: i32,
+    pub saddle: i32,
+    pub direct: f32,
+    pub kind: HitKind,
+    pub loss_mult: f32,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SplitOutput {
+    pub rider_hp: i32,
+    pub rider_wear: i32,
+    pub share: i32,
+    pub saddle_share: i32,
+    pub saddle_block: i32,
+    pub mount_damage: i32,
+    pub pierce: i32,
+    pub durability_loss: i32,
+}
+
+/// `M.split`: divides a body hit between rider, saddle and mount.
+pub fn split(hit: &SplitInput) -> SplitOutput {
+    let mut out = SplitOutput { rider_hp: hit.hp, rider_wear: hit.wear, ..SplitOutput::default() };
+    if hit.raw_hp <= 0 && hit.raw_wear <= 0 {
+        return out;
+    }
+    out.share = hit.durability.min(mount_floor(hit.hp as f32 * hit.share * 0.01));
+    out.rider_hp = hit.hp - out.share;
+    if hit.kind == HitKind::Slay {
+        out.rider_hp = mount_floor(out.rider_hp as f32 * 0.5);
+    }
+    if hit.saddle > 0 && hit.raw_wear > 0 {
+        let share = hit.share.min(ARMOR_SHARE_CAP);
+        out.rider_wear = hit.wear - hit.saddle.min(mount_floor(hit.wear as f32 * share * 0.01));
+        out.saddle_share = hit.saddle.min(mount_floor(hit.raw_wear as f32 * share * 0.01));
+    }
+    let mult = match hit.kind {
+        HitKind::Slay => SLAY_MULT,
+        HitKind::Brace => BRACE_MULT,
+        HitKind::Normal => 1.0,
+    };
+    let carried = hit.durability.min(mount_floor(hit.raw_hp as f32 * hit.share * 0.01));
+    out.mount_damage = mount_floor(carried as f32 * mult * hit.loss_mult);
+    let mut direct = hit.direct.clamp(0.0, 1.0);
+    if hit.kind == HitKind::Slay {
+        direct = direct.max(SLAY_DIRECT_MIN);
+    }
+    if out.mount_damage > 0 && direct > 0.0 {
+        out.pierce = out.mount_damage.min(mount_floor(out.mount_damage as f32 * direct).max(1));
+    }
+    out.saddle_block = (hit.saddle - out.saddle_share).min(out.mount_damage - out.pierce);
+    out.durability_loss = hit.durability.min(out.mount_damage - out.saddle_block);
+    out
+}
+
+#[derive(Copy, Clone, Debug, Default)]
+pub struct RamInput {
+    pub distance: i32,
+    pub turned: bool,
+    pub startled: bool,
+    pub wheel_bonus: bool,
+    pub braced: bool,
+    /// Rider initiative after paying the charge fatigue.
+    pub initiative: i32,
+    /// Mount fatigue before the charge.
+    pub mount_fat: i32,
+    pub pincer: u8,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct RamOutput {
+    pub distance: i32,
+    pub tier: i32,
+    pub weight: i32,
+    pub speed: i32,
+    pub total: i32,
+}
+
+/// `M.ram`: impact damage of a charge.
+pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
+    let mut out = RamOutput::default();
+    let rules = &m.charge;
+    if rules.ram_len == 0 {
+        return out;
+    }
+    let len = i32::from(rules.ram_len);
+    let last = len - 1 + i32::from(rules.extra_ram != 0);
+    let mut step = (charge.distance + i32::from(charge.wheel_bonus)).min(last);
+    if charge.turned && rules.flags & CHARGE_TURN_DOWNGRADES != 0 {
+        step -= 1;
+    }
+    if step >= 2 {
+        out.distance = i32::from(if step < len { rules.ram[step as usize] } else { rules.extra_ram });
+    }
+    if charge.startled && m.family == MountFamily::Horse {
+        out.distance /= 2;
+    }
+    out.tier = RAM_TIERS[usize::from(m.tier).min(4)];
+    let range = i32::from(rules.range).max(1);
+    let run = charge.distance.min(range);
+    // A spectral charge has no body behind it.
+    let mass = if m.rider == RiderKind::Spectral { 0 } else { i32::from(m.saddle_weight) + i32::from(m.load) };
+    if mass > 0 {
+        let hooves = usize::from(m.has_perk(HORSE_HOOVES));
+        let pct = if m.light { RAM_LIGHT_PCT } else { RAM_HEAVY_PCT }[hooves];
+        out.weight = mass * pct * run / (100 * range);
+    }
+    out.speed = (charge.initiative - charge.mount_fat).max(0) * RAM_INIT_PCT * run / (100 * range);
+    if charge.braced {
+        out.distance = 0;
+        out.tier = 0;
+        out.speed = 0;
+        out.weight /= 2;
+    }
+    let base = out.distance + out.tier + out.weight + out.speed;
+    out.total = match charge.pincer {
+        _ if charge.braced => base,
+        0 => base,
+        1 => mount_floor(base as f32 * 1.25),
+        _ => mount_floor(base as f32 * 1.5),
+    };
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(hp: i32, wear: i32, share: f32) -> SplitInput {
+        SplitInput {
+            hp, wear, raw_hp: hp, raw_wear: wear, share, durability: 50, saddle: 0, direct: 0.3,
+            kind: HitKind::Normal, loss_mult: 1.0,
+        }
+    }
+
+    #[test]
+    fn split_shares_the_hit_and_keeps_float_error_out() {
+        let out = split(&hit(40, 0, 35.0));
+        assert_eq!((out.rider_hp, out.share, out.durability_loss), (26, 14, 14));
+        let out = split(&SplitInput { kind: HitKind::Slay, saddle: 40, ..hit(40, 20, 35.0) });
+        // Slay: rider half, mount double, at least half of it through the saddle.
+        assert_eq!((out.rider_hp, out.mount_damage, out.pierce), (13, 28, 14));
+        assert_eq!((out.saddle_share, out.rider_wear, out.saddle_block, out.durability_loss), (7, 13, 14, 14));
+    }
+
+    #[test]
+    fn bog_matches_the_adjacent_enemy_table() {
+        assert_eq!(bog(2, 1, false, false), (2, 0));
+        assert_eq!(bog(2, 2, false, false), (1, -5));
+        assert_eq!(bog(2, 2, true, true), (2, 3));
+        assert_eq!(bog(2, 4, false, true), (0, -8));
+        assert_eq!(bog(1, 2, false, false), (0, -5));
+    }
+}

@@ -8,7 +8,7 @@ pub(super) fn shot_ready(b: &FlatBattleState, uid: usize) -> Option<AttackProfil
     if !a.alive()
         || a.tile < 0
         || a.skills & SK_PALE_CORPSE_SHOT == 0
-        || b.corpse_pool == 0
+        || (b.corpse_pool == 0 && !b.cshot_free)
         || b.cshot_rem == 0
         || a.is_live_slot_root_unusable(SSID_PALE_CORPSE_SHOT)
     {
@@ -57,7 +57,11 @@ pub(super) fn fire_shot(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool 
     if !shot_target(b, uid, ti, &p) || !execute_attack(b, uid, ti, &p) {
         return false;
     }
-    b.corpse_pool -= 1;
+    if b.cshot_free {
+        b.cshot_free = false;
+    } else {
+        b.corpse_pool -= 1;
+    }
     b.cshot_rem -= 1;
     true
 }

@@ -3,7 +3,7 @@
 use crate::state::{
     FlatActor, FlatBattleState, FlatMap, EFF_SHIELDWALL, FL2_HAS_DAGGER_WEP, FL2_HAS_FIREARM,
     FL2_HAS_FLAIL_WEP, FL2_HAS_HAMMER_WEP, FL2_HAS_MACE_WEP, FL2_HAS_SPEAR_WEP, FL2_HAS_SWORD_WEP,
-    FL_HAS_CLEAVER_WEP, FL_HAS_POLEARM_WEP, FOLLOWER_BANSHEE, MAX_TILES, PERK2_LONG_REACH,
+    FL_HAS_CLEAVER_WEP, FL_HAS_POLEARM_WEP, FOLLOWER_IGNORE_ZOC, MAX_TILES, PERK2_LONG_REACH,
     PERK2_PHALANX, PERK_SHIELD_SERGEANT,
 };
 
@@ -318,7 +318,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
         // Cannot keep walking through hostile ZoC (standard move stops on entering enemy ZoC).
-        if u != start && a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, u as i16, a.side) > 0 {
+        if u != start && a.pale.followers & FOLLOWER_IGNORE_ZOC == 0 && zoc_count_at(b, u as i16, a.side) > 0 {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -363,7 +363,7 @@ pub fn compute_reachable(b: &FlatBattleState, uid: usize, max_ap: i16) -> ReachG
                 continue;
             }
             if is_ally_pass
-                && (a.pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, nu as i16, a.side) > 0)
+                && (a.pale.followers & FOLLOWER_IGNORE_ZOC == 0 && zoc_count_at(b, nu as i16, a.side) > 0)
             {
                 continue;
             }
@@ -435,7 +435,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
         let u_ap = out.best_ap[u];
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
-        if u != start && a.pale.followers & FOLLOWER_BANSHEE == 0 && view.zoc_count_at(u as i16, a.side) > 0 {
+        if u != start && a.pale.followers & FOLLOWER_IGNORE_ZOC == 0 && view.zoc_count_at(u as i16, a.side) > 0 {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -476,7 +476,7 @@ pub fn compute_reachable_view(view: &crate::state::PublicBoardView<'_>, uid: usi
                 continue;
             }
             if is_ally_pass
-                && (a.pale.followers & FOLLOWER_BANSHEE == 0 && view.zoc_count_at(nu as i16, a.side) > 0)
+                && (a.pale.followers & FOLLOWER_IGNORE_ZOC == 0 && view.zoc_count_at(nu as i16, a.side) > 0)
             {
                 continue;
             }

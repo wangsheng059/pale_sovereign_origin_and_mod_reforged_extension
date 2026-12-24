@@ -164,11 +164,18 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
     b.actors[uid].turn_started = 1;
+    super::soul::on_soul_turn_start(b, uid);
+    if b.actors[uid].berserk_rage_stacks > 0 {
+        b.actors[uid].add_rage(-1);
+    }
     let a = &mut b.actors[uid];
     a.pale.chill_turns = a.pale.chill_turns.saturating_sub(1);
     if a.pale.followers & FOLLOWER_EMBALMER != 0 {
         let heal = (i32::from(a.hp_max) * 4 / 100).max(1) as i16;
         a.heal_hp_uc_aware(heal);
+    }
+    if a.crusader_aura_tier >= 3 && a.bleed_stacks > 0 {
+        a.bleed_stacks -= 1;
     }
     if a.pale.traits & GHOST_MIST_WARD != 0 && b.round.saturating_sub(a.pale.mist_round) >= 3 {
         a.pale.mist_round = b.round;
@@ -742,6 +749,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.pale.phase_turns = a.pale.phase_turns.saturating_sub(1);
     a.pale.numb_turns = a.pale.numb_turns.saturating_sub(1);
+    a.soul.blind_turns = a.soul.blind_turns.saturating_sub(1);
     if a.prey_turns > 0 {
         a.prey_turns -= 1;
         if a.prey_turns == 0 {

@@ -173,7 +173,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     // Gen 88 (#39): Moving clears Gain Ground tiles
     b.actors[uid].clear_gain_ground_tiles();
     // Check ZoC AoO if leaving hostile ZoC (bypassed by Footwork or `rf_cover_ally`)
-    if !ignore_zoc && !covered && b.actors[uid].pale.followers & FOLLOWER_BANSHEE == 0 && zoc_count_at(b, old_t, b.actors[uid].side) > 0 {
+    if !ignore_zoc && !covered && b.actors[uid].pale.followers & FOLLOWER_IGNORE_ZOC == 0 && zoc_count_at(b, old_t, b.actors[uid].side) > 0 {
         let side = b.actors[uid].side;
         for d in 0..6 {
             let nb = b.map.neighbors[old_t as usize][d];

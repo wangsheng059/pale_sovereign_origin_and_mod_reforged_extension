@@ -10,7 +10,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
     local curRound = _b.curRound, isNight = _b.isNight, oathVal = _b.oathVal;
     local isCamp = ("isCamp" in _b) ? _b.isCamp : false;
     local isAmbush = ("isAmbush" in _b) ? _b.isAmbush : false;
-    local freeSkel = _b.freeSkel, freeZomb = _b.freeZomb, cPool = _b.cPool, csRem = _b.csRem;
+    local freeSkel = _b.freeSkel, freeZomb = _b.freeZomb, cPool = _b.cPool, csRem = _b.csRem, csFree = _b.csFree;
     local canSChainB = _b.canSChainB, sChainThrB = _b.sChainThrB, canSBindB = _b.canSBindB;
     local sbUsedB = _b.sbUsedB, soulMarkIdB = _b.soulMarkIdB, lichDep = _b.lichDep;
     local rootID = _b.rootID, rootUid = _b.rootUid;
@@ -420,6 +420,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"freeZomb\":" + freeZomb
         + ",\"cPool\":" + cPool
         + ",\"csRem\":" + csRem
+        + (csFree ? ",\"csFree\":true" : "")
         + ",\"canSChain\":" + (canSChainB ? "true" : "false")
         + ",\"sChainThr\":" + sChainThrB
         + ",\"canSBind\":" + (canSBindB ? "true" : "false")
@@ -485,6 +486,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
     local lichDep = false;
     local cPool = 0;
     local csRem = 3;
+    local csFree = false;
     local canSChainB = true;
     local sChainThrB = 30;
     local canSBindB = true;
@@ -497,6 +499,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
             local maxCS = ::Autopilot.conf("paleAutoCorpseShot") ? ::Autopilot.conf("paleAutoCorpseShotLimit").tointeger() : 0;
             local usedCS = (::PaleSovereign.Battle != null && "CorpseShots" in ::PaleSovereign.Battle) ? ::PaleSovereign.Battle.CorpseShots.tointeger() : 0;
             csRem = ::Math.max(0, maxCS - usedCS);
+            csFree = ::PaleSovereign.hasFreeAnatomistCorpseShot();
             try { canSChainB = ::PaleSovereign.canMarkSoul(); } catch (ePS1) {}
             try { sChainThrB = ::PaleSovereign.markThreshold().tointeger(); } catch (ePS2) {}
             try {
@@ -647,6 +650,7 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         freeSkel = freeSkel,
         freeZomb = freeZomb,
         cPool = cPool,
+        csFree = csFree,
         csRem = csRem,
         canSChainB = canSChainB,
         sChainThrB = sChainThrB,
