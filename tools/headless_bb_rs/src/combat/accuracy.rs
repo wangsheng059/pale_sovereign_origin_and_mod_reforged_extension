@@ -285,7 +285,8 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
     } else if lvl_diff > 0 {
         to_hit -= 10.0 * (lvl_diff as f32);
     }
-    (to_hit + 1e-6).floor().clamp(5.0, 95.0) as i32
+    let to_hit = (to_hit + 1e-6).floor().clamp(5.0, 95.0) as i32;
+    if prof.astray { (to_hit - 15).max(5) } else { to_hit }
 }
 
 /// Gen 88 (#95): Exact `perk_rf_wear_them_down.nut::onBeingAttacked` defensive reroll chance (`+20%` per active valid status on attacker).

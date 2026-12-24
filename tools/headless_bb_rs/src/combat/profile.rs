@@ -78,6 +78,8 @@ pub struct AttackProfile {
     pub pincer: u8,
     /// Flat damage of a spectral charge.
     pub charge_bonus: u8,
+    /// A shot that already left its mark: blocked by cover or missed. It strays no further.
+    pub astray: bool,
 }
 
 #[inline]
@@ -283,6 +285,7 @@ impl AttackProfile {
             spearwall_reaction: false,
             pincer: 0,
             charge_bonus: 0,
+            astray: false,
         }
     }
 
@@ -603,31 +606,29 @@ pub fn find_ranged_cover_blocker_from(
     at: i16,
     tgt_uid: usize,
 ) -> Option<usize> {
+    ranged_cover_blockers(b, atk_uid, at, tgt_uid).next()
+}
+
+/// Every such blocker; the game picks one of them at random.
+pub(super) fn ranged_cover_blockers(
+    b: &FlatBattleState,
+    atk_uid: usize,
+    at: i16,
+    tgt_uid: usize,
+) -> impl Iterator<Item = usize> + '_ {
     let tt = b.actors[tgt_uid].tile;
-    if at < 0 || tt < 0 {
-        return None;
-    }
-    let d = b.map.tile_dist(at, tt);
-    if d < 2 {
-        return None;
-    }
-    let atk_side = b.actors[atk_uid].side;
-    for dir in 0..6 {
-        let nb = b.map.neighbors[tt as usize][dir];
-        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-            let d_nb = b.map.tile_dist(at, nb);
-            if d_nb < d {
-                let bu = b.occ_actor[nb as usize] as usize;
-                if bu != atk_uid && b.actors[bu].alive() {
-                    if d_nb <= 1 && b.actors[bu].side == atk_side {
-                        continue;
-                    }
-                    return Some(bu);
-                }
-            }
+    let d = if at < 0 || tt < 0 { 0 } else { b.map.tile_dist(at, tt) };
+    let side = b.actors[atk_uid].side;
+    let around = if d < 2 { [-1; 6] } else { b.map.neighbors[tt as usize] };
+    around.into_iter().filter_map(move |nb| {
+        if nb < 0 || b.occ_actor[nb as usize] < 0 {
+            return None;
         }
-    }
-    None
+        let near = b.map.tile_dist(at, nb);
+        let uid = b.occ_actor[nb as usize] as usize;
+        let shoulder = near <= 1 && b.actors[uid].side == side;
+        (near < d && uid != atk_uid && b.actors[uid].alive() && !shoulder).then_some(uid)
+    })
 }
 
 /// Find an intervening ranged cover blocker from `atk_uid`'s current tile toward `tgt_uid`.

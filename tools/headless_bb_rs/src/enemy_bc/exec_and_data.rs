@@ -493,16 +493,19 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 b.actors[uid].ap -= cand.ap_cost as i16;
                 b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
-                let rb = (b.actor_effective_bravery(uid) * 0.40).round() as i32;
+                let resolve = (b.actor_effective_bravery(uid) * 0.40).floor() as i32;
                 for i in 0..b.n_actors {
-                    if i != uid && b.actors[i].alive() && b.actors[i].side == a.side && !b.actors[i].is_undead()
-                        && b.actors[i].morale < MORALE_STEADY && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4
+                    let t = &b.actors[i];
+                    let distance = b.map.tile_dist(a.tile, t.tile);
+                    if i == uid || !t.alive_on_map() || t.side != a.side || t.faction != a.faction
+                        || t.morale >= MORALE_STEADY || distance > 4
                     {
-                        let d = b.map.tile_dist(a.tile, b.actors[i].tile);
-                        let ch = (b.actor_effective_bravery(i).round() as i32 + banner_resolve_aura_bonus(b, i) + rb - d * 10).clamp(5, 95);
-                        if b.rng.randint(1, 100) <= ch {
-                            b.actors[i].morale = (b.actors[i].morale + 1).min(MORALE_STEADY);
-                        }
+                        continue;
+                    }
+                    if t.morale == MORALE_FLEEING {
+                        check_morale_dir(b, i, MORALE_WAVERING - MORALE_FLEEING, resolve);
+                    } else {
+                        check_morale_dir(b, i, 1, resolve - i32::from(distance) * 10);
                     }
                 }
                 1

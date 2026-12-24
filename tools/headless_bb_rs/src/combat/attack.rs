@@ -1,6 +1,6 @@
 //! Resolve a skill use, including individual hits and follow-up attacks.
 
-use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_pounce_dest, find_ranged_cover_blocker};
+use super::profile::{AttackProfile, deathblow_applies, find_lunge_dest, find_pounce_dest, find_ranged_cover_blocker, ranged_cover_blockers};
 use super::accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 use super::mount;
 use super::damage::{
@@ -761,7 +761,7 @@ fn execute_attack_hit_expected(
     // Ranged cover expectation: split probability between intervening blocker and intended target.
     let mut ranged_unobstructed = true;
     let mut main_scale = prob_scale;
-    if prof.is_ranged && !skip_costs {
+    if prof.is_ranged && !skip_costs && !prof.is_aoe && !prof.astray {
         let used_ta = (b.actors[atk_uid].effects & EFF_TAKE_AIM) != 0 && (b.actors[atk_uid].flags & FL_IS_XBOW) != 0;
         b.actors[atk_uid].effects &= !EFF_TAKE_AIM;
         if !used_ta {
@@ -773,6 +773,7 @@ fn execute_attack_hit_expected(
                 div_prof.ap_cost = 0;
                 div_prof.fat_cost = 0;
                 div_prof.fat_is_final = true;
+                div_prof.astray = true;
                 let mut dummy_bb = None;
                 let mut dummy_hit = false;
                 let _ = execute_attack_hit_expected(b, atk_uid, bu, &div_prof, prob_scale * div_frac, true, &mut dummy_bb, &mut dummy_hit);
@@ -1164,6 +1165,9 @@ fn execute_attack_hit_expected(
     }
     mult *= b.actors[atk_uid].shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof) * mount_mult;
+    if prof.astray && !prof.no_hitchance {
+        mult *= ASTRAY_DAMAGE;
+    }
     if b.actors[atk_uid].has_leader_echo() { mult *= 1.08; }
     if b.actors[atk_uid].crus_fervor_turns > 0 { mult *= 1.13; }
     let (jc_mult_e, jc_dir_e) = b.judgement_coat_ranged_bonus(atk_uid, actual_tgt, prof.is_ranged);
@@ -1887,6 +1891,52 @@ fn execute_attack_hit_expected(
     true
 }
 
+/// `MV_DiversionDamageMult`.
+const ASTRAY_DAMAGE: f32 = 0.75;
+
+/// `MV_getShieldBonus` against a shot.
+fn raw_shield_defense(t: &FlatActor) -> i32 {
+    let mastery = if t.perks & PERK_SHIELD_MASTERY != 0 { 1.25 } else { 1.0 };
+    let wall = if t.effects & EFF_SHIELDWALL != 0 { 2.0 } else { 1.0 };
+    (f32::from(t.sh_rdef) * mastery * wall) as i32
+}
+
+/// `skill.divertAttack`: a missed shot flies on to a tile next to its target.
+fn divert_miss(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, landing: &mut i16) {
+    let (from, tile) = (b.actors[atk].tile, b.actors[tgt].tile);
+    if !b.actors[atk].alive() || from < 0 || tile < 0 {
+        return;
+    }
+    let distance = b.map.tile_dist(from, tile);
+    if distance <= 2 {
+        return;
+    }
+    let around = b.map.neighbors[tile as usize];
+    let side = b.actors[atk].side;
+    let is_ally = |t: &i16| *t >= 0 && b.occ_actor[*t as usize] >= 0 && b.actors[b.occ_actor[*t as usize] as usize].side == side;
+    let near_ally = around.iter().any(is_ally);
+    if !b.actor_is_player_controlled(atk) && b.rng.randint(1, 100) <= 25 && near_ally {
+        return;
+    }
+    let dir = if distance >= 4 {
+        b.rng.randint(0, 5) as usize
+    } else {
+        b.map.direction_to(from, tile)
+    };
+    let next = around[dir];
+    if next < 0 || b.occ_actor[next as usize] < 0 || b.map.levels[next as usize] - b.map.levels[tile as usize] > 1 {
+        return;
+    }
+    let victim = b.occ_actor[next as usize] as usize;
+    let stray = AttackProfile { ap_cost: 0, fat_cost: 0, fat_is_final: true, astray: true, ..*prof };
+    let mut tile_hit = next;
+    let mut hit = false;
+    execute_attack_hit(b, atk, victim, &stray, &mut None, &mut tile_hit, &mut hit);
+    if hit {
+        *landing = next;
+    }
+}
+
 fn execute_attack_hit(
     b: &mut FlatBattleState,
     atk_uid: usize,
@@ -1996,7 +2046,7 @@ fn execute_attack_hit(
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
     // Ammo / reload state
-    if prof.is_ranged && !prof.is_corpse_shot {
+    if prof.is_ranged && !prof.is_corpse_shot && !prof.astray {
         if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
             b.actors[atk_uid].flags &= !FL_IS_LOADED;
         } else if b.actors[atk_uid].ammo > 0 {
@@ -2007,20 +2057,25 @@ fn execute_attack_hit(
     // Ranged cover diversion check (75% blocked by intervening unit; Bullseye 50%; `rf_take_aim` zeroes cover!)
     let mut actual_tgt = tgt_uid;
     let mut ranged_unobstructed = true;
-    if prof.is_ranged {
+    let mut shot = *prof;
+    if prof.is_ranged && !prof.is_aoe && !prof.astray {
         let used_ta = (b.actors[atk_uid].effects & EFF_TAKE_AIM) != 0 && (b.actors[atk_uid].flags & FL_IS_XBOW) != 0;
         b.actors[atk_uid].effects &= !EFF_TAKE_AIM;
         if !used_ta {
-            if let Some(bu) = find_ranged_cover_blocker(b, atk_uid, tgt_uid) {
+            let blockers: Vec<usize> = ranged_cover_blockers(b, atk_uid, b.actors[atk_uid].tile, tgt_uid).collect();
+            if !blockers.is_empty() {
                 ranged_unobstructed = false;
                 let div_pct = if (b.actors[atk_uid].perks & PERK_BULLSEYE) != 0 { 50 } else { 75 };
                 if b.rng.randint(1, 100) <= div_pct {
+                    let bu = blockers[if blockers.len() > 1 { b.rng.randint(0, blockers.len() as i32 - 1) as usize } else { 0 }];
                     actual_tgt = bu;
                     *landing = b.actors[bu].tile;
+                    shot.astray = true;
                 }
             }
         }
     }
+    let prof = &shot;
 
     // Overwhelm applies even on miss!
     if (b.actors[atk_uid].perks & PERK_OVERWHELM) != 0 && b.actors[actual_tgt].is_turn_done == 0 {
@@ -2282,6 +2337,16 @@ fn execute_attack_hit(
         // Gen 88 (#34): Devastating Blow shockwave STILL fires on miss if attacker survived!
         if is_devastating_blow && !prof.is_aoe && b.actors[atk_uid].alive() {
             apply_devastating_shockwave(b, atk_uid, tgt_tile_orig);
+        }
+        if prof.is_corpse_shot && !prof.later_hit {
+            *landing = tgt_tile_orig;
+        }
+        if prof.is_ranged && !prof.is_aoe && !prof.astray {
+            let blocked = prof.use_shield && b.actors[actual_tgt].has_shield()
+                && final_roll <= hc + 2 * raw_shield_defense(&b.actors[actual_tgt]);
+            if !blocked {
+                divert_miss(b, atk_uid, actual_tgt, prof, landing);
+            }
         }
         return true;
     }
@@ -2547,6 +2612,9 @@ fn execute_attack_hit(
     }
     mult *= b.actors[atk_uid].shellshocked_mult();
     mult *= pale_attack_mult(b, atk_uid, actual_tgt, prof) * mount_mult;
+    if prof.astray && !prof.no_hitchance {
+        mult *= ASTRAY_DAMAGE;
+    }
     if b.actors[atk_uid].has_leader_echo() { mult *= 1.08; }
     if b.actors[atk_uid].crus_fervor_turns > 0 { mult *= 1.13; }
     let (jc_mult_e, jc_dir_e) = b.judgement_coat_ranged_bonus(atk_uid, actual_tgt, prof.is_ranged);

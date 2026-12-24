@@ -88,6 +88,20 @@ impl FlatMap {
         (dq.abs() + dr.abs() + (dq + dr).abs()) >> 1
     }
 
+    /// `tile.getDirectionTo`: index into `neighbors`, 0 = north, clockwise.
+    pub fn direction_to(&self, from: i16, to: i16) -> usize {
+        let axial = |t: i16| {
+            let (x, y) = (i32::from(self.pos_x[t as usize]), i32::from(self.pos_y[t as usize]));
+            (x, y - (x >> 1))
+        };
+        let ((q0, r0), (q1, r1)) = (axial(from), axial(to));
+        let (dq, dr) = (q1 - q0, r1 - r0);
+        const STEPS: [(i32, i32); 6] = [(0, -1), (1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0)];
+        // Twice the dot product of the two steps on the plane.
+        let along = |(q, r): (i32, i32)| 2 * dq * q + 2 * dr * r + dq * r + dr * q;
+        (0..6).rev().max_by_key(|&d| along(STEPS[d])).unwrap_or(0)
+    }
+
     /// Precompute pure undirected local fortification choke/window/parapet cover score in [0.0, 1.0].
     /// Strictly symmetric (zero dependency on left/right side or spawn orientation) for 0.00e+00 perspective flip.
     pub fn precompute_fort_choke_cover(&mut self) {
