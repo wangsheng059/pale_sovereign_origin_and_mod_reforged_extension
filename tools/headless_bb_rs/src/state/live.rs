@@ -967,6 +967,7 @@ fn parse_live_public_value_inner(
             if av.get("hasQH").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_QUICK_HANDS; }
             if av.get("hasHyb").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_HYBRIDIZATION; }
             if av.get("hasMClv").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAST_CLEAVER; }
+            if let Some(n) = av.get("wounds").and_then(Value::as_i64) { a.injury_count = n.clamp(0, 3) as u8; }
             if av.get("hasMThr").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_MAST_THROWING; }
             if av.get("hasUnd").and_then(|x| x.as_bool()).unwrap_or(false) { a.perks |= PERK_UNDERDOG; }
             if av.get("hasPoise").and_then(|x| x.as_bool()).unwrap_or(false) {

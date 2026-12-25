@@ -1,7 +1,7 @@
 //! Undead talents, traits and saints, and the stat rules they rest on.
 
 use crate::combat::{
-    calc_hitchance, damage_shield, execute_attack, expected_damage_against, foreseen_hitchance, move_actor, on_actor_killed, on_actor_turn_end, on_actor_turn_start,
+    calc_hitchance, damage_shield, execute_attack, expected_damage_against, move_actor, on_actor_killed, on_actor_turn_end, on_actor_turn_start,
     AttackProfile,
 };
 use crate::hex::surrounded_count;
@@ -591,11 +591,17 @@ fn the_direct_damage_factor_reaches_the_flesh() {
 }
 
 #[test]
-fn the_ai_overlooks_the_crowd_around_its_long_weapon() {
+fn a_crowd_does_not_hinder_a_long_weapon() {
     let long = json!({"side": 1, "reach": 7, "pMaxR": 2, "wepRMax": 2, "wepM": 1, "skSlots": [["actives.impale", 6, 15, 1, 2, 0, 9, 100, 0, 40, 137]]});
-    let b = battle(vec![actor(1, 0, 5, 5, json!({"reach": 4})), actor(2, 1, 5, 6, long)]);
-    let blow = AttackProfile::primary_of(&b.actors[1]);
-    assert_eq!(foreseen_hitchance(&b, 1, 0, &blow), calc_hitchance(&b, 1, 0, &blow) + 10);
+    let against = |others: Vec<Value>| {
+        let mut all = vec![actor(1, 0, 5, 5, json!({"reach": 4})), actor(2, 1, 5, 6, long.clone())];
+        all.extend(others);
+        let b = battle(all);
+        assert_eq!(b.actors[1].reach, 7);
+        calc_hitchance(&b, 1, 0, &AttackProfile::primary_of(&b.actors[1]))
+    };
+    // One more man of the company beside the long weapon.
+    assert_eq!(against(vec![actor(3, 0, 5, 7, json!({"reach": 4}))]), against(vec![]));
 }
 
 #[test]
@@ -616,4 +622,12 @@ fn a_spear_thrown_at_a_shield_stays_in_it() {
     }
     let bare = far(&json!({}));
     assert!(expected_damage_against(&bare, 0, 1, &throw(&bare)).0 > 10.0);
+}
+
+#[test]
+fn old_wounds_invite_the_coup_de_grace() {
+    let ruthless = || json!({"hasCdG": true});
+    let sound = blow(&duel(ruthless(), json!({})));
+    assert!((blow(&duel(ruthless(), json!({"wounds": 1}))) / sound - 1.2).abs() < 0.03);
+    assert_eq!(blow(&duel(json!({}), json!({"wounds": 1}))), blow(&duel(json!({}), json!({}))));
 }

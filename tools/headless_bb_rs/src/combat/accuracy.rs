@@ -1,6 +1,6 @@
 //! Hit chance, visibility, reach and situational modifiers.
 
-use super::mount::{duel_mods, reach_delta, shot_hit};
+use super::mount::{duel_mods, shot_hit};
 use super::profile::AttackProfile;
 use crate::hex::{adj_phalanx_allies, adj_shieldwall_allies, surrounded_count};
 use crate::state::*;
@@ -40,16 +40,6 @@ fn past_shield(t: &FlatActor, ranged: bool) -> (f32, f32) {
 
 /// Exact BB + Reforged `getHitchance` clamped to `[5, 95]` (matches `engine.py:calc_hitchance`).
 pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
-    hitchance(b, atk_uid, tgt_uid, prof, true)
-}
-
-/// The chance as the enemy AI sees it before it strikes: `special.rf_polearm_adjacency` counts the crowd around a
-/// long weapon only while the blow is being struck.
-pub fn foreseen_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
-    hitchance(b, atk_uid, tgt_uid, prof, false)
-}
-
-fn hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile, struck: bool) -> i32 {
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
     if atk.tile < 0 || tgt.tile < 0 || (atk.tile as usize) >= b.map.n_tiles || (tgt.tile as usize) >= b.map.n_tiles {
@@ -215,29 +205,8 @@ fn hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackP
         {
             tgt_eff_reach += 3;
         }
-        // Reforged `special.rf_polearm_adjacency`: -10 MSk per adjacent lower-reach enemy for 2-tile melee weapon skills
-        // (`effects.spearwall` waives it outside the owner's turn).
-        let warded = prof.brace || prof.spearwall_reaction || atk.effects & EFF_SPEARWALL != 0 && b.active_uid != atk_uid as i16;
-        if struck && prof.max_r >= 2 && atk.pri_is_wep != 0 && !atk.mount.is_cavalry() && !warded {
-            let a_lvl = b.map.levels[atk.tile as usize];
-            let mut lower_adj = 0i32;
-            for dir_pa in 0..6 {
-                let nb_pa = b.map.neighbors[atk.tile as usize][dir_pa];
-                if nb_pa >= 0 && b.occ_actor[nb_pa as usize] >= 0 && (b.map.levels[nb_pa as usize] - a_lvl).abs() <= 1 {
-                    let eu_pa = b.occ_actor[nb_pa as usize] as usize;
-                    let ea_pa = &b.actors[eu_pa];
-                    if ea_pa.alive() && ea_pa.side != atk.side {
-                        let er = ea_pa.effective_reach_with(adj_phalanx_allies(b, eu_pa), reach_delta(b, eu_pa));
-                        if er < atk_eff_reach {
-                            lower_adj += 1;
-                        }
-                    }
-                }
-            }
-            if lower_adj > 0 {
-                msk_add -= (lower_adj * 10) as f32;
-            }
-        }
+        // No `special.rf_polearm_adjacency` (-10 per neighbor of lower reach): `onBeforeAnySkillExecuted` stores it, and
+        // the update MSU runs right after that call resets it. No real roll has ever held it, only the tooltip does.
         // Exact Reforged `rf_reach` triangle sum `5, 4, 3, 2, 1` using dynamic `effective_reach` (halved on root!) & `hit_enemies_mask`
         if !prof.ghost_touch && atk.aff_reach != 0 && tgt.aff_reach != 0 && d <= 2 && !((atk.effects & EFF_GHOST_RACIAL) != 0 && atk_eff_reach <= 0) {
             let mut reach_los = true;

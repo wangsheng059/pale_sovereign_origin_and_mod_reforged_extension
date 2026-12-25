@@ -16,7 +16,12 @@ F.serializeActorPerksR5Json <- function( _ctx )
     if (uSk.hasSkill("perk.quick_hands")) s += ",\"hasQH\":true";
     if (uSk.hasSkill("perk.rf_hybridization")) s += ",\"hasHyb\":true";
     try { if (cp.IsSpecializedInCleavers) s += ",\"hasMClv\":true"; } catch (eMClv) {}
-    try { if (cp.IsSpecializedInThrowing) s += ",\"hasMThr\":true"; } catch (eMThr) {}
+    // By the perk, not by cp.IsSpecializedInThrowing: a cultist hunter has only the latter, which spares fatigue.
+    if (uSk.hasSkill("perk.mastery.throwing")) s += ",\"hasMThr\":true";
+    local wounds = 0;
+    foreach (sk in uSk.m.Skills)
+        if (sk != null && sk.isType(::Const.SkillType.TemporaryInjury) && !sk.isGarbage()) ++wounds;
+    if (wounds > 0) s += ",\"wounds\":" + wounds;
     if (uSk.hasSkill("perk.underdog")) s += ",\"hasUnd\":true";
     if (uSk.hasSkill("perk.rf_poise"))
     {

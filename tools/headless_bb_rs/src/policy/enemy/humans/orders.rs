@@ -1,7 +1,7 @@
 //! Officers: onslaught, hold steady, blitzkrieg and command, each when its own AI behavior would use it.
 
 use super::{blows, wins_draw};
-use crate::combat::{foreseen_hitchance, move_actor, AttackProfile};
+use crate::combat::{calc_hitchance, move_actor, AttackProfile};
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::policy::{
     execute_company_order_rs, execute_hold_steady_rs, execute_officer_cmd_rs, OFF_SUB_COMMAND, ORD_SUB_BLITZKRIEG, ORD_SUB_ONSLAUGHT,
@@ -47,7 +47,7 @@ fn in_earshot(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + 
 }
 
 fn chance(b: &FlatBattleState, uid: usize, target: usize) -> i32 {
-    foreseen_hitchance(b, uid, target, &AttackProfile::reaction_of(&b.actors[uid]))
+    calc_hitchance(b, uid, target, &AttackProfile::reaction_of(&b.actors[uid]))
 }
 
 /// Onslaught where the pressed men strike well enough, hold steady where they are struck much more easily.
