@@ -385,7 +385,7 @@ pub(super) fn try_coordination(
             }
         }
         let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_SPLIT_SHIELD, 4, 18);
-        if (a.skills & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= ss_ap && a.can_afford_skill_fat(ss_fat) {
+        if (a.skills & SK_SPLIT_SHIELD) != 0 && !crate::policy::is_scripted(b, &a, SSID_SPLIT_SHIELD) && my_zoc >= 1 && a.ap >= ss_ap && a.can_afford_skill_fat(ss_fat) {
             let pri_chk = AttackProfile::primary_of(&a);
             let sh_dmg: i16 = if a.sh_dmg > 0 { a.sh_dmg } else if a.is_2h() { 36 } else { 24 };
             for &fi in foes {

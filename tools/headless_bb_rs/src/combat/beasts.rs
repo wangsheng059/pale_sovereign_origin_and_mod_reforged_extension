@@ -52,7 +52,7 @@ pub(super) fn on_hurt(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
 pub(super) fn let_go(b: &mut FlatBattleState, uid: usize) {
     if let Ok(man) = usize::try_from(b.actors[uid].beast.holds) {
         b.actors[uid].beast.holds = -1;
-        b.actors[man].effects &= !EFF_NET;
+        b.actors[man].effects &= !EFF_ROOTED;
     }
 }
 
@@ -61,7 +61,7 @@ pub(super) fn check_grips(b: &mut FlatBattleState) {
     for uid in 0..b.n_actors {
         let Ok(man) = usize::try_from(b.actors[uid].beast.holds) else { continue };
         let (a, t) = (&b.actors[uid], &b.actors[man]);
-        if !a.alive_on_map() || !t.alive_on_map() || t.effects & EFF_NET == 0 || b.map.tile_dist(a.tile, t.tile) != 2 {
+        if !a.alive_on_map() || !t.alive_on_map() || !t.is_rooted() || b.map.tile_dist(a.tile, t.tile) != 2 {
             let_go(b, uid);
         }
     }

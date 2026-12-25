@@ -118,6 +118,11 @@ fn shot_value(b: &FlatBattleState, uid: usize, foe: usize, shot: &Shot) -> f32 {
     value * ((base + fire_damage(b, foe)) / base).clamp(MIN_RATIO, MAX_RATIO)
 }
 
+/// `ai_engage_ranged`: with somebody this near, an archer who has yet to act mostly looks for a better place first (73 of
+/// 128 recorded chances). The ordinary policy finds it, and shoots where it finds none.
+const CLOSE: i32 = 5;
+const SHIFT: f32 = 0.75;
+
 /// An archer on foot takes a flaming arrow where the fire makes it the best shot, at another man only if that is clearly
 /// better. Plain shots stay with the ordinary policy.
 pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
@@ -125,10 +130,12 @@ pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if !a.is_ranged() || a.mount.riding || zoc_count_at(b, a.tile, a.side) > 0 {
         return None;
     }
-    let shots = shots(a);
+    let (shots, origin, fresh) = (shots(a), a.tile, a.tiles_moved == 0 && a.used_skill == 0);
     let fire = *shots.iter().find(|s| s.burns)?;
-    let origin = a.tile;
     let foes = targets(b, uid);
+    if fresh && foes.iter().any(|&o| b.map.tile_dist(origin, b.actors[o].tile) <= CLOSE) && b.rng.next_f32() < SHIFT {
+        return None;
+    }
     let best = |plain: bool| {
         foes.iter().flat_map(|&o| shots.iter().filter(move |s| s.burns != plain).map(move |s| (o, s)))
             .filter(|(o, s)| in_range(b, uid, origin, *o, &s.profile)).map(|(o, s)| (o, shot_value(b, uid, o, s)))

@@ -7,7 +7,7 @@ use crate::state::*;
 
 const LUNGE: f32 = 130.0;
 /// The value of a lunge is multiplied by what the tile he leaves is worth to hold, about this much on open ground.
-const GROUND: f32 = 3.0;
+const GROUND: f32 = 9.0;
 /// `ai_engage_melee` with the lunge at hand.
 const ENGAGE: f32 = 25.0;
 /// Slower ones walk up like anybody else.

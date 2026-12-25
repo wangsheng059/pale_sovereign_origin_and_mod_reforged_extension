@@ -43,6 +43,20 @@ pub fn parse_live_public_value_with_skill_maps(
 }
 
 /// The message carries live damage multipliers, not just raw weapon rolls.
+/// Whom a man catcher holds, which the client does not say: his fork's other skill is there for nobody else.
+fn restore_grips(b: &mut FlatBattleState) {
+    for uid in 0..b.n_actors {
+        let a = &b.actors[uid];
+        if !a.has_skill_slot(SSID_RATTLE) || a.beast.holds >= 0 {
+            continue;
+        }
+        let held = |o: &FlatActor| o.side != a.side && o.effects & EFF_ROOTED != 0 && b.map.tile_dist(a.tile, o.tile) == 2;
+        if let Some(man) = (0..b.n_actors).find(|&i| held(&b.actors[i])) {
+            b.actors[uid].beast.holds = man as i8;
+        }
+    }
+}
+
 fn has_damage_properties(v: &Value) -> bool {
     v["actors"][0]["dmgM"].is_array()
 }
@@ -397,6 +411,8 @@ fn parse_live_public_value_inner(
                 a.effects2 |= EFF2_NON_PLAYER_CTRL;
             }
             a.taste = super::Taste::from_json(&av["ai"]);
+            a.bombs_up_sleeve = av["bombsUp"].as_u64().unwrap_or(0).min(9) as u8;
+            a.struck_at = av["atkd"].as_u64().unwrap_or(0).min(255) as u8;
             if let Some(npc) = av.get("nonPC").and_then(|x| x.as_bool()) {
                 if npc {
                     a.effects2 |= EFF2_NON_PLAYER_CTRL;
@@ -2283,6 +2299,17 @@ fn parse_live_public_value_inner(
             if av["ai"].is_null() && is_orc {
                 a.taste = super::Taste::ORC;
             }
+            if a.side == 1 || a.effects2 & EFF2_NON_PLAYER_CTRL != 0 {
+                for (ssid, skill) in a.taste.idle_skills() {
+                    a.skills &= !skill;
+                    for slot in a.skill_slots.iter_mut().filter(|s| s.ssid == ssid) {
+                        *slot = SkillSlot::default();
+                    }
+                }
+            }
+            if av["burnt"].as_bool() == Some(true) {
+                a.burn_out_lance();
+            }
             explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
@@ -2389,6 +2416,7 @@ fn parse_live_public_value_inner(
             }
         }
     }
+    restore_grips(&mut state);
     // Second mini-pass: restore cross-actor external ID references (`hitIds`, `expIds`, `hexTgt`, `charmBy`, `covTgt`, `covBy`, `hkLastTgt`, `masterId`, `soulMarkId`) & unbake live Fly Swarm aura
         let n_act_snap = state.n_actors;
         for (uid, av) in raw_a.iter().take(n_act_snap).enumerate() {

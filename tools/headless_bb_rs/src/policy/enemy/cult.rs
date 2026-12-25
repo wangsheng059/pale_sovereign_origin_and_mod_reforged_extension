@@ -125,7 +125,7 @@ fn catch(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let Some(man) = others(b, uid, false).filter(|&o| may(o)).max_by(|&x, &y| worth(x).total_cmp(&worth(y))) else { return false };
     pay(b, uid, slot);
     b.actors[uid].beast.holds = man as i8;
-    b.actors[man].effects |= EFF_NET;
+    b.actors[man].effects |= EFF_ROOTED;
     true
 }
 

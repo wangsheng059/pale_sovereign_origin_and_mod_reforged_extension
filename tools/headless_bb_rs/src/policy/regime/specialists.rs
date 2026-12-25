@@ -526,7 +526,7 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0
+    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0 && !crate::policy::is_scripted(b, &a, SSID_RF_BEARDED_BLADE)
         && (a.effects2 & EFF2_BEARDED_BLADE) == 0
         && a.disarm_turns == 0
         && my_zoc >= 1
@@ -574,7 +574,7 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && a.disarm_turns == 0 && a.ap >= 3 {
+    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && !crate::policy::is_scripted(b, &a, SSID_HOOK_SHIELD) && a.disarm_turns == 0 && a.ap >= 3 {
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);

@@ -23,7 +23,7 @@ const UNINJURED: f32 = 1.25;
 const LASH: f32 = 130.0;
 const PUNCTURE: f32 = 120.0;
 /// No attack that is thought of at all scores less.
-const LEAST: f32 = 10.0;
+pub(super) const LEAST: f32 = 10.0;
 /// What a stunning blow scores next to the plain one, by recorded enemies: it is meant for two-handed weapons.
 const STUN_TWO_HANDED: f32 = 2.8;
 /// Who is that tired is no danger any more.
@@ -166,6 +166,23 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
         return shots.max_by(|x, y| x.1.total_cmp(&y.1)).map(|(i, _)| (i, value(b, uid, i, &plain)));
     }
     reached.map(|i| (i, value(b, uid, i, &plain))).max_by(|x, y| x.1.total_cmp(&y.1))
+}
+
+/// Without his weapon he uses his fists (`actives.hand_to_hand`).
+pub(super) fn punch(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let mut p = AttackProfile::fists_of(a);
+    if a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
+        return false;
+    }
+    let near = |o: &FlatActor| {
+        o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) == 1
+            && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1
+    };
+    let reached = (0..b.n_actors).filter(|&i| near(&b.actors[i]));
+    let Some(target) = reached.max_by(|&i, &j| value(b, uid, i, &p).total_cmp(&value(b, uid, j, &p))) else { return false };
+    p.no_hitchance = false;
+    execute_attack(b, uid, target, &p)
 }
 
 /// What a shot at `target` is worth (`ai_attack_bow`): a miss still flies into the crowd around him, so those beside him

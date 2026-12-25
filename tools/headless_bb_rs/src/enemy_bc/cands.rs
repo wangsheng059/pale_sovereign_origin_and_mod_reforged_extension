@@ -280,7 +280,7 @@ pub fn generate_enemy_bc_cands_mode(
             });
         }
     }
-    if (a.skills & SK_RALLY) != 0 {
+    if (a.skills & SK_RALLY) != 0 && !crate::policy::is_scripted(b, a, SSID_RALLY) {
         let (ral_ap, ral_fat) = a.slot_ap_fat(SSID_RALLY, 5, 25);
         if a.ap >= ral_ap && (!a.uses_fatigue() || a.fat + ral_fat <= a.fat_max) {
             let mut n_low = 0i32;
@@ -912,7 +912,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0
+    if (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0 && !scripted(SSID_RF_BEARDED_BLADE)
         && (a.effects2 & EFF2_BEARDED_BLADE) == 0
         && a.disarm_turns == 0
         && !a.is_live_slot_root_unusable(SSID_RF_BEARDED_BLADE)
@@ -1215,7 +1215,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_HOOK_SHIELD) {
+    if (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && !scripted(SSID_HOOK_SHIELD) && a.disarm_turns == 0 && !a.is_live_slot_root_unusable(SSID_HOOK_SHIELD) {
         let (ap_c, fat_c) = a.slot_ap_fat(SSID_HOOK_SHIELD, 3, 25);
         let (rmin, rmax) = a.slot_range(SSID_HOOK_SHIELD, 1, (a.pri_max_r as i32).clamp(1, 2));
         if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
@@ -1234,7 +1234,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_SPLIT_SHIELD) != 0 && a.disarm_turns == 0 && my_zoc >= 1 && a.ap >= 4 {
+    if (a.skills & SK_SPLIT_SHIELD) != 0 && !scripted(SSID_SPLIT_SHIELD) && a.disarm_turns == 0 && my_zoc >= 1 && a.ap >= 4 {
         let (ap_c, fat_c) = a.slot_ap_fat(SSID_SPLIT_SHIELD, 4, 18);
         if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
             for &fi in &foes[..nf] {
@@ -1251,7 +1251,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_RIPOSTE) != 0 && (a.effects & EFF_RIPOSTE) == 0 && (a.perks2 & PERK2_EN_GARDE) == 0 && a.disarm_turns == 0 {
+    if (a.skills & SK_RIPOSTE) != 0 && !scripted(SSID_RIPOSTE) && (a.effects & EFF_RIPOSTE) == 0 && (a.perks2 & PERK2_EN_GARDE) == 0 && a.disarm_turns == 0 {
         let (ap_c, fat_c) = a.slot_ap_fat(SSID_RIPOSTE, 4, 25);
         // `ai_defend_riposte` wants two enemies who would strike at him.
         if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) && my_zoc >= 2 {
@@ -1452,7 +1452,7 @@ pub fn generate_enemy_bc_cands_mode(
                 && b.map.static_blocked[to_t as usize] == 0
                 && (b.map.levels[to_t as usize] - b.map.levels[from_t as usize]).abs() <= 1
         };
-        if my_zoc > 0 && ((a.skills & SK_FOOTWORK) != 0 || a.has_skill_slot(SSID_FOOTWORK)) {
+        if my_zoc > 0 && ((a.skills & SK_FOOTWORK) != 0 || a.has_skill_slot(SSID_FOOTWORK)) && !crate::policy::is_scripted(b, &a, SSID_FOOTWORK) {
             let (fw_ap, fw_fat) = a.slot_ap_fat(SSID_FOOTWORK, 3, 20);
             if a.ap >= fw_ap && (!a.uses_fatigue() || a.fat + fw_fat <= a.fat_max) {
                 let mut best_fw = [-1i16; 2];
@@ -1484,7 +1484,7 @@ pub fn generate_enemy_bc_cands_mode(
                 }
             }
         }
-        if ((a.skills & SK_ROTATION) != 0 || a.has_skill_slot(SSID_ROTATION)) && my_zoc > 0 && a.last_rot_partner_uid < 0 {
+        if ((a.skills & SK_ROTATION) != 0 || a.has_skill_slot(SSID_ROTATION)) && !crate::policy::is_scripted(b, &a, SSID_ROTATION) && my_zoc > 0 && a.last_rot_partner_uid < 0 {
             let (rot_ap, rot_fat) = a.slot_ap_fat(SSID_ROTATION, 3, 25);
             if a.ap >= rot_ap && (!a.uses_fatigue() || a.fat + rot_fat <= a.fat_max) {
                 let mut best_al: i16 = -1;

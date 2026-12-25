@@ -604,6 +604,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.turn_started = 2;
     a.zoc_pass = false;
+    a.struck_at = 0;
     if u16::from(a.beast.rite_round) != round.clamp(1, 255) {
         a.beast.rite = 0;
     }

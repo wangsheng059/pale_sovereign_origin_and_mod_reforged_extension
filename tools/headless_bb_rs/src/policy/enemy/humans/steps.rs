@@ -3,7 +3,7 @@
 //! `ai_rf_passing_step` and `ai_rf_cover_ally` compare tiles; only the large terms of their sums are kept here:
 //! the best target in reach, height, enemies around, bad ground.
 
-use super::{blows, payable, wins_draw};
+use super::{blows, payable, slips, wins_draw};
 use crate::combat::AttackProfile;
 use crate::hex::{has_los, zoc_count_at};
 use crate::policy::{execute_cover_ally_rs, has_adjacent_hostile_within_lvl1, take_passing_step};
@@ -18,11 +18,14 @@ const LEVEL: f32 = 9.0;
 const OPPONENT: f32 = 2.5;
 const BAD_GROUND: f32 = 4.0;
 const FIRE: f32 = 12.0;
-/// What the terms left out here add up to about: with them a small gain is no reason to leave (5 of 51 recorded chances).
-const REST: f32 = 10.0;
+/// What the terms left out here add up to about: with them a small gain is no reason to leave. Fitted to 712 recorded
+/// chances, of which the live AI thought of 55.
+const REST: f32 = 15.0;
+/// How far ahead he looks.
+const STEPS: usize = 2;
 
 pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
-    pass(b, uid) || cover(b, uid)
+    pass(b, uid) || slips::act(b, uid) || cover(b, uid)
 }
 
 /// How good it is to fight from a tile, and how good its best target. `None`: nobody to strike from there.
@@ -51,19 +54,10 @@ fn stand(b: &mut FlatBattleState, uid: usize, tile: i16) -> Option<(f32, f32)> {
     best.map(|(score, value)| (score - ground, value))
 }
 
-/// The best tile one step away, with what `stand` says of it. A passing step has to end next to an enemy.
-fn best_step(b: &mut FlatBattleState, uid: usize, passing: bool) -> Option<(i16, f32, f32)> {
-    let from = b.actors[uid].tile;
-    let level = b.map.levels[from as usize];
+/// The best tile one step away, with what `stand` says of it.
+fn best_step(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32, f32)> {
     let mut best: Option<(i16, f32, f32)> = None;
-    for tile in b.map.neighbors[from as usize].into_iter().filter(|&t| t >= 0) {
-        let t = tile as usize;
-        if b.occ_actor[t] >= 0 || b.map.static_blocked[t] != 0 || (b.map.levels[t] - level).abs() > 1 {
-            continue;
-        }
-        if passing && !has_adjacent_hostile_within_lvl1(b, tile, b.actors[uid].side) {
-            continue;
-        }
+    for tile in open_tiles(b, uid, b.actors[uid].tile, false) {
         if let Some((score, value)) = stand(b, uid, tile) {
             if best.map_or(true, |(_, s, _)| score > s) {
                 best = Some((tile, score, value));
@@ -73,22 +67,64 @@ fn best_step(b: &mut FlatBattleState, uid: usize, passing: bool) -> Option<(i16,
     best
 }
 
-fn pass(b: &mut FlatBattleState, uid: usize) -> bool {
+/// Where a step may end. A passing step has to end next to an enemy.
+fn open_tiles(b: &FlatBattleState, uid: usize, from: i16, passing: bool) -> Vec<i16> {
+    let level = b.map.levels[from as usize];
+    let is_open = |&tile: &i16| {
+        let t = tile as usize;
+        tile >= 0 && b.occ_actor[t] < 0 && b.map.static_blocked[t] == 0 && (b.map.levels[t] - level).abs() <= 1
+            && (!passing || has_adjacent_hostile_within_lvl1(b, tile, b.actors[uid].side))
+    };
+    b.map.neighbors[from as usize].into_iter().filter(is_open).collect()
+}
+
+/// The first step towards the best tile within `STEPS`, and how good that tile is.
+fn best_way(b: &mut FlatBattleState, uid: usize, passing: bool) -> Option<(i16, f32)> {
+    // Every tile keeps the first step of the shortest way to it.
+    let mut ways: Vec<(i16, i16)> = open_tiles(b, uid, b.actors[uid].tile, passing).into_iter().map(|t| (t, t)).collect();
+    let mut edge = 0;
+    for _ in 1..STEPS {
+        let end = ways.len();
+        for i in edge..end {
+            let (tile, first) = ways[i];
+            for next in open_tiles(b, uid, tile, passing) {
+                if ways.iter().all(|w| w.0 != next) {
+                    ways.push((next, first));
+                }
+            }
+        }
+        edge = end;
+    }
+    let scored = ways.into_iter().filter_map(|(tile, first)| stand(b, uid, tile).map(|s| (first, s.0)));
+    scored.fold(None, |best: Option<(i16, f32)>, way| if best.map_or(true, |x| way.1 > x.1) { Some(way) } else { best })
+}
+
+/// The first step and the score of `ai_rf_passing_step`, and whether it goes by footwork.
+fn best_pass(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32, bool)> {
     let a = &b.actors[uid];
     let ready = a.passing_step_ready != 0 && a.skills & SK_PASSING_STEP != 0 && !a.has_shield()
         || a.move_under_cover_ready != 0 || a.n_gain_ground_tiles > 0;
-    if !ready || a.is_rooted() || a.is_ranged() {
-        return false;
+    // Without a cheaper skill he takes the same step by footwork.
+    let by_foot = if ready || zoc_count_at(b, a.tile, a.side) == 0 { None } else { payable(a, SSID_FOOTWORK) };
+    if !ready && by_foot.is_none() || a.is_rooted() || a.is_ranged() {
+        return None;
     }
-    let Some((tile, there, _)) = best_step(b, uid, b.actors[uid].move_under_cover_ready == 0) else { return false };
+    let fatigue = by_foot.unwrap_or_else(|| a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize), 2)).1;
+    let passing = by_foot.is_none() && a.move_under_cover_ready == 0;
+    let (tile, there) = best_way(b, uid, passing)?;
     let here = stand(b, uid, b.actors[uid].tile).map_or(1.0, |s| s.0.max(1.0));
-    let fatigue = f32::from(b.actors[uid].passing_step_mode_ap_fat(b.map.movement_key(b.actors[uid].tile as usize), 2).1);
+    let fatigue = f32::from(fatigue);
     // He would rather stay unless there is a good reason.
     if there + REST <= (here + REST) * (1.25 + 0.01 * fatigue) {
-        return false;
+        return None;
     }
-    let attack = blows::best_attack(b, uid);
-    wins_draw(b, PASSING_STEP * there / fatigue.max(1.0), attack) && take_passing_step(b, uid, tile)
+    Some((tile, PASSING_STEP * (there + REST) * slips::freshness(&b.actors[uid]) / fatigue.max(1.0), by_foot.is_some()))
+}
+
+fn pass(b: &mut FlatBattleState, uid: usize) -> bool {
+    let Some((tile, score, by_foot)) = best_pass(b, uid) else { return false };
+    let other = blows::attack_scores(b, uid).map_or(1.0, |(all, _)| all);
+    wins_draw(b, score, other) && if by_foot { slips::slip(b, uid, tile) } else { take_passing_step(b, uid, tile) }
 }
 
 fn cover(b: &mut FlatBattleState, uid: usize) -> bool {
@@ -124,7 +160,7 @@ fn wants_cover(b: &FlatBattleState, uid: usize, ally: usize) -> bool {
 
 fn cover_score(b: &mut FlatBattleState, ally: usize) -> f32 {
     let here = stand(b, ally, b.actors[ally].tile).map_or(f32::MIN, |s| s.0);
-    let Some((tile, there, value)) = best_step(b, ally, false) else { return 0.0 };
+    let Some((tile, there, value)) = best_step(b, ally) else { return 0.0 };
     if there - 1.0 <= here {
         return 0.0;
     }
@@ -145,3 +181,4 @@ fn cover_score(b: &mut FlatBattleState, ally: usize) -> f32 {
     }
     score
 }
+

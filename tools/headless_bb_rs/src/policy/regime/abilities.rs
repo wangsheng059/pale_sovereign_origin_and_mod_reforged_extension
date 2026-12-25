@@ -345,7 +345,7 @@ pub(super) fn try_rescues_and_oath_skills(
             return Some(1);
         }
     }
-    if (a.skills & SK_FOOTWORK) != 0 && my_zoc >= 1 && !a.is_rooted() && a.ap >= 3 && a.can_afford_skill_fat(20) && (a.is_ranged() || a.is_chief() || (!a.has_shield() && a.hp_pct() < 0.42)) {
+    if (a.skills & SK_FOOTWORK) != 0 && !crate::policy::is_scripted(b, &a, SSID_FOOTWORK) && my_zoc >= 1 && !a.is_rooted() && a.ap >= 3 && a.can_afford_skill_fat(20) && (a.is_ranged() || a.is_chief() || (!a.has_shield() && a.hp_pct() < 0.42)) {
         let mut best_fw: i16 = -1;
         let mut best_ed = -1i32;
         for d in 0..6 {
@@ -365,7 +365,9 @@ pub(super) fn try_rescues_and_oath_skills(
         }
     }
     let (rot_ap_s, rot_fat_s) = a.slot_ap_fat(SSID_ROTATION, 4, 25);
+    let places_scripted = crate::policy::is_scripted(b, &a, SSID_ROTATION);
     if (a.skills & SK_ROTATION) != 0
+        && !places_scripted
         && !a.is_rooted()
         && !a.is_live_slot_root_unusable(SSID_ROTATION)
         && a.ap >= rot_ap_s
@@ -442,7 +444,7 @@ pub(super) fn try_rescues_and_oath_skills(
     }
     // Self-Escape Rotation for engaged Ranged/Caster swapping onto an adjacent 0-ZoC Shieldbearer,
     // 1-tile frontliner, or heavy armored Reach-2 ally.
-    if (a.skills & SK_ROTATION) != 0 && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_ROTATION)
+    if (a.skills & SK_ROTATION) != 0 && !places_scripted && !a.is_rooted() && !a.is_live_slot_root_unusable(SSID_ROTATION)
         && my_zoc >= 1 && (a.is_ranged() || a.is_chief())
         && a.ap >= rot_ap_s && a.can_afford_skill_fat(rot_fat_s)
     {

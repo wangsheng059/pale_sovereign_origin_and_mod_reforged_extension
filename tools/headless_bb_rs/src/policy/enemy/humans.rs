@@ -4,11 +4,16 @@ mod adrenaline;
 mod blows;
 mod greenskins;
 mod guard;
+mod guards;
 mod lunge;
 mod mortar;
 mod nets;
 mod orders;
 mod shoves;
+mod bombs;
+mod places;
+mod shields;
+mod slips;
 mod stances;
 mod steps;
 mod sweeps;
@@ -20,26 +25,33 @@ pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard,
 
 use crate::state::*;
 
-const ORDERS: u8 = 1;
-const SWEEPS: u8 = 2;
-const GREENSKINS: u8 = 4;
-const SHOVES: u8 = 8;
-const STEPS: u8 = 16;
-const LUNGE: u8 = 32;
+const ORDERS: u16 = 1;
+const SWEEPS: u16 = 2;
+const GREENSKINS: u16 = 4;
+const SHOVES: u16 = 8;
+const STEPS: u16 = 16;
+const LUNGE: u16 = 32;
+const SHIELDS: u16 = 64;
+const PLACES: u16 = 128;
+const GUARDS: u16 = 256;
 
 /// `ConsiderBehaviorsCutoff`: the live AI draws among its behaviors by score, without those below this part of the best.
 const CUTOFF: f32 = 0.25;
 
-fn script_for(slot: &SkillSlot) -> u8 {
+fn script_for(slot: &SkillSlot) -> u16 {
     if lunge::is_lunge(slot) { LUNGE } else { script_of(slot.ssid) }
 }
 
 /// The script that knows what to do with a skill.
-fn script_of(ssid: u8) -> u8 {
+fn script_of(ssid: u8) -> u16 {
     match ssid {
         SSID_RF_ONSLAUGHT | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_COMMAND => ORDERS,
         SSID_WARCRY | SSID_DRUMS_OF_WAR | SSID_CRACK_THE_WHIP | SSID_GOBLIN_WHIP | SSID_SHAMAN_ROOT | SSID_INSECTS => GREENSKINS,
-        SSID_PASSING_STEP | SSID_GAIN_GROUND | SSID_COVER_ALLY => STEPS,
+        SSID_PASSING_STEP | SSID_GAIN_GROUND | SSID_COVER_ALLY | SSID_FOOTWORK => STEPS,
+        SSID_SPLIT_SHIELD => SHIELDS,
+        SSID_HOOK_SHIELD => SHIELDS,
+        SSID_ROTATION => PLACES,
+        SSID_RIPOSTE | SSID_RF_BEARDED_BLADE | SSID_RALLY => GUARDS,
         _ if sweeps::is_area_attack(ssid) => SWEEPS,
         _ if shoves::is_shove(ssid) => SHOVES,
         _ => 0,
@@ -61,11 +73,14 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if nets::throw(b, uid) {
         return Some(1);
     }
+    if b.actors[uid].bombs_up_sleeve > 0 && bombs::take(b, uid) {
+        return Some(1);
+    }
     let a = &b.actors[uid];
     if a.n_bag_weapons > 0 && weapons::change(b, uid) {
         return Some(1);
     }
-    if blows::throw(b, uid) {
+    if places::change(b, uid) || blows::throw(b, uid) || (shields::split(b, uid) || shields::hook(b, uid)) || b.actors[uid].disarm_turns > 0 && blows::punch(b, uid) {
         return Some(1);
     }
     if let Some(result) = stances::act(b, uid).or_else(|| adrenaline::act(b, uid)) {
@@ -81,6 +96,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         || scripts & GREENSKINS != 0 && greenskins::act(b, uid)
         || scripts & SHOVES != 0 && shoves::shove(b, uid)
         || scripts & STEPS != 0 && steps::act(b, uid)
+        || scripts & GUARDS != 0 && guards::act(b, uid)
         || scripts & LUNGE != 0 && lunge::act(b, uid);
     acted.then_some(1)
 }

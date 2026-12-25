@@ -467,6 +467,20 @@ impl AttackProfile {
         p
     }
 
+    /// `actives.hand_to_hand`: what a disarmed fighter has left.
+    pub fn fists_of(a: &FlatActor) -> Self {
+        const MEAN_DAMAGE: f32 = 7.5;
+        let mut p = Self::vampire_bite_of(a);
+        p.is_vampire_bite = false;
+        p.dmg_meta = SDMG_KNOWN | SDMG_BLUNT;
+        (p.ap_cost, p.fat_cost, p.min_r, p.max_r) = (4, 5, 1, 1);
+        p.fat_is_final = false;
+        p.hit_bonus = 0;
+        p.dir_mult = 0.1;
+        p.dmg_mult = 2.0 * MEAN_DAMAGE / f32::from((a.dmg_min + a.dmg_max).max(1));
+        p
+    }
+
     /// `actives.throw_spear` at a bearer of a shield always lodges there: no roll, and no wound.
     pub fn lodges_in_shield_of(&self, target: &FlatActor) -> bool {
         self.sec_flags & SEC_FL_SHIELD_BREAK != 0 && target.has_shield()

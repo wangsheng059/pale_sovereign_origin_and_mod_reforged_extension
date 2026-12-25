@@ -1,6 +1,7 @@
 //! What the enemy scripts and the enemy step do in small set scenes.
 
 mod beasts;
+mod choices;
 mod company;
 mod crusaders;
 mod cult;

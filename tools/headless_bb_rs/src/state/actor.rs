@@ -5,7 +5,7 @@ use super::beast::BeastState;
 use super::flags::*;
 use super::hide::Hide;
 use super::mount::MountState;
-use super::skills::{BagWeaponSlot, PSCFG_DEFAULT, SkillSlot};
+use super::skills::*;
 use super::soul::SoulState;
 use super::talents::TalentState;
 use serde_json::Value;
@@ -33,18 +33,38 @@ pub struct Taste {
     pub bravery: u16,
     /// `PreferWait`: it lets everybody else go first before it closes in.
     pub waits: bool,
+    /// The behaviors its agent has not got, one bit each in the order of `Taste::LACKS`.
+    pub lacks: u8,
+    /// `IsRangedUnit`: whatever it holds, it fights as an archer.
+    pub archer: bool,
 }
 
 impl Default for Taste {
     fn default() -> Self {
-        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false }
+        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false, lacks: 0, archer: false }
     }
 }
 
 impl Taste {
     /// Orcs as their agents have it, for boards that do not say (`ai`): they hardly ever raise a shield or rest.
     pub const ORC: Taste =
-        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false };
+        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false, lacks: 0, archer: false };
+
+    /// Behaviors that not every agent has, with the skills nobody else would use.
+    const LACKS: [(u8, u64); 8] = [
+        (SSID_FOOTWORK, 0), (SSID_ROTATION, SK_ROTATION), (SSID_SPLIT_SHIELD, SK_SPLIT_SHIELD), (SSID_RIPOSTE, SK_RIPOSTE),
+        (SSID_SPEARWALL, SK_SPEARWALL), (SSID_AOE_REAP, SK_AOE_THRESH_REAP), (SSID_STUN, SK_STUN), (SSID_DECAPITATE, SK_DECAPITATE),
+    ];
+
+    /// Whether it slips away from those around it (`ai_disengage`).
+    pub fn slips(&self) -> bool {
+        self.lacks & 1 == 0 && !self.archer
+    }
+
+    /// The skills its AI has no behavior for, as slots and as flags. Footwork serves `ai_rf_passing_step` as well.
+    pub fn idle_skills(&self) -> impl Iterator<Item = (u8, u64)> + '_ {
+        Self::LACKS.into_iter().enumerate().skip(1).filter(|&(i, _)| self.lacks >> i & 1 != 0).map(|(_, skill)| skill)
+    }
 
     pub fn from_json(v: &serde_json::Value) -> Self {
         let usual = Taste::default();
@@ -53,7 +73,7 @@ impl Taste {
         Taste {
             hit: at(0, usual.hit), damage: at(1, usual.damage), wound: at(2, usual.wound),
             leave: at(3, 0), recover: at(4, usual.recover), wall: at(5, usual.wall), armor: at(6, usual.armor), bravery: at(7, usual.bravery),
-            waits: at(8, 0) > 0,
+            waits: at(8, 0) > 0, lacks: at(9, 0) as u8, archer: at(9, 0) >> Self::LACKS.len() & 1 != 0,
         }
     }
 }
@@ -467,6 +487,12 @@ pub struct FlatActor {
     pub unstoppable_gaining: u8,
     // Gen 88 Round 5.3: Bag-bomb subtype mask, Command Link -> Frenzy rollout state, and #81 body-part blunt injury pool
     pub bag_bomb_mask: u8,
+    /// Bombs an assassin can still make up (`ai_throw_bomb`).
+    pub bombs_up_sleeve: u8,
+    /// Blows struck at it since its last turn (`getAttackedCount`, which counts the men).
+    pub struck_at: u8,
+    /// The round it last rallied the others; once is enough.
+    pub rallied_round: u16,
     pub sling_bomb_mask: u8,
     pub frenzy_stacks: u8,
     pub cmd_link_count: u8,
@@ -999,6 +1025,9 @@ impl Default for FlatActor {
             unstoppable_stacks: 0,
             unstoppable_gaining: 0,
             bag_bomb_mask: 0,
+            bombs_up_sleeve: 0,
+            struck_at: 0,
+            rallied_round: 0,
             sling_bomb_mask: 0,
             frenzy_stacks: 0,
             cmd_link_count: 0,

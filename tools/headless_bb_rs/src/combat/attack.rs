@@ -791,6 +791,10 @@ fn resolve_expected_hit(
         b.actors[atk_uid].ap -= prof.ap_cost;
         b.actors[atk_uid].spend_skill_fat(eff_fat);
         b.actors[atk_uid].uc_attacked_this_turn = 1;
+        b.actors[tgt_uid].struck_at = b.actors[tgt_uid].struck_at.saturating_add(1);
+        if prof.is_flames() {
+            b.actors[atk_uid].burn_out_lance();
+        }
         if !prof.later_hit && !prof.is_free_counter {
             apply_fly_swarm_action_fatigue(b, atk_uid);
         }
@@ -2158,6 +2162,10 @@ fn resolve_hit_roll(
     b.actors[atk_uid].ap -= prof.ap_cost;
     b.actors[atk_uid].spend_skill_fat(eff_fat);
     b.actors[atk_uid].uc_attacked_this_turn = 1;
+    b.actors[tgt_uid].struck_at = b.actors[tgt_uid].struck_at.saturating_add(1);
+    if prof.is_flames() {
+        b.actors[atk_uid].burn_out_lance();
+    }
     if !prof.later_hit && !prof.is_free_counter {
         apply_fly_swarm_action_fatigue(b, atk_uid);
     }

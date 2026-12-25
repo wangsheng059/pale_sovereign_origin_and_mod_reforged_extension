@@ -194,8 +194,9 @@ impl FlatActor {
         let (new, old) = (self.bag_weapons[i], self.weapon_in_hand());
         self.set_double_grip(false);
         // Only this one stays within reach: its hidden skills mark what a second trade brings back.
-        self.bag_weapons[0] = old;
-        self.n_bag_weapons = 1;
+        self.bag_weapons[0] = if self.pri_is_wep != 0 { old } else { BagWeaponSlot::default() };
+        self.n_bag_weapons = u8::from(self.pri_is_wep != 0);
+        self.pri_is_wep = 1;
         if !self.trade_skills() {
             self.push_only_attack(&new);
         }

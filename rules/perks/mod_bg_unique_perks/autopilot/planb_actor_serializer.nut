@@ -19,7 +19,7 @@ F.statPartsJson <- function( _cp )
 
 // What an AI cares about, in hundredths: hit chance, damage and wounds when it weighs a target, how readily it leaves
 // a lost battle, recovers and raises its shield (men who guard something do so far more), how far armor and a stout heart put it off, and whether it
-// lets others go first before it closes in.
+// lets others go first before it closes in; last, the behaviors it has not got.
 F.tasteJson <- function( _u )
 {
     try
@@ -30,7 +30,18 @@ F.tasteJson <- function( _u )
         local mult = function( _id ) { return agent.getBehavior(_id) == null ? 0.0 : p.BehaviorMult[_id]; };
         foreach (v in [p.TargetPriorityHitchanceMult, p.TargetPriorityDamageMult, p.TargetPriorityHitpointsMult, mult(ids.Retreat), mult(ids.Recover), mult(ids.Shieldwall) * p.OverallDefensivenessMult, p.TargetPriorityArmorMult, p.TargetPriorityBraveryMult, p.PreferWait ? 1.0 : 0.0])
             ret += (ret == "" ? "" : ",") + ::Math.round(v * 100).tointeger();
-        return ",\"ai\":[" + ret + "]";
+        // One bit for each behavior it lacks: the skill alone is of no use to it. The order is that of `Taste::LACKS`.
+        local lacks = 0;
+        foreach (i, id in [ids.Disengage, ids.Rotation, ids.SplitShield, ids.Riposte, ids.Spearwall, ids.Reap, ids.KnockOut, ids.Decapitate])
+            if (agent.getBehavior(id) == null) lacks = lacks | (1 << i);
+        // Not a lack, but which kind of agent it is: archers change weapons and slip away for other reasons.
+        if (p.IsRangedUnit) lacks = lacks | 256;
+        // Assassins carry no bombs: `ai_throw_bomb` makes them up, so many in a battle.
+        local bombs = "", thrower = agent.getBehavior(ids.ThrowBomb);
+        try { if (thrower != null) bombs = ",\"bombsUp\":" + ::Math.max(0, thrower.m.BombsMax - thrower.m.BombsUsed); } catch (eBombs) {}
+        // How many have struck at him since his last turn: `ai_defend_riposte` waits for that.
+        local struck = ",\"atkd\":" + _u.getAttackedCount();
+        return ",\"ai\":[" + ret + "," + lacks + "]" + bombs + struck;
     }
     catch (eTaste) {}
     return "";
@@ -226,6 +237,8 @@ F.serializeActorCoreJson <- function( _ctx )
         {
             local amx = mh.getAmmoMax().tointeger();
             if (amx > 0) s += ",\"ammoMax\":" + amx;
+            // A fire lance burns once; its skill still says it is usable.
+            if (amx > 0 && mh.getAmmo() <= 0 && !mh.isItemType(::Const.Items.ItemType.RangedWeapon)) s += ",\"burnt\":true";
         }
     } catch (eAMX) {}
     // Gen 87: Non-default surround bonus (SurroundedBonus * SurroundedBonusMult) & SurroundedDefense
@@ -1438,6 +1451,8 @@ F.serializeActorBagJson <- function( _ctx )
                 try { bArmP = ::Math.round(bi.m.ArmorDamageMult * 100.0).tointeger(); } catch (eBA1) { try { bArmP = ::Math.round(bi.getArmorDamageMult() * 100.0).tointeger(); } catch (eBA2) {} }
                 try { bDirP = ::Math.round(bi.m.DirectDamageMult * 100.0).tointeger(); } catch (eBDr) {}
                 try { bAmmo = bi.getAmmo().tointeger(); } catch (eBAm) {}
+                // A throwing spear counts no missiles: it is one.
+                try { if (bKind == 2 && bi.getAmmoMax() == 0) bAmmo = 1; } catch (eBAx) {}
                 try { if (bi.isItemType(::Const.Items.ItemType.TwoHanded)) bIs2H = 1; } catch (eB2) {}
                 try { if (bi.isItemType(::Const.Items.ItemType.RangedWeapon)) bIsRng = 1; } catch (eBR) {}
                 if (bKind == 1) { bAp = 5; bFat = 12; bRMin = 1; bRMax = 2; bHitB = 5; bIs2H = 1; }

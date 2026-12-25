@@ -459,18 +459,36 @@ fn burning_arrows(mut u: Value) -> Value {
     u
 }
 
+/// The first step of an archer who has already found his place.
+fn placed_step(b: &mut FlatBattleState) -> Option<u8> {
+    on_actor_turn_start(b, 1);
+    b.actors[1].tiles_moved = 1;
+    step_by_script(b, 1)
+}
+
+#[test]
+fn an_archer_with_enemies_near_mostly_looks_for_a_better_place_first() {
+    let shot = |y: i64| (1..101).filter(|&seed| {
+        let mut b = scene(vec![footman(1, 6, y), burning_arrows(archer(2, 6, 6))]);
+        b.rng = FastRng::new(seed);
+        first_step(&mut b) == Some(1)
+    }).count();
+    assert!((10..40).contains(&shot(10)), "{} of 100", shot(10));
+    assert_eq!(shot(12), 100);
+}
+
 #[test]
 fn an_archer_sets_his_target_on_fire() {
     let mut b = scene(vec![footman(1, 6, 11), burning_arrows(archer(2, 6, 6))]);
-    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(placed_step(&mut b), Some(1));
     assert_eq!(b.actors[1].ap, 2, "the flaming arrow, not a quick shot");
     let mut b = scene(vec![footman(1, 6, 11), burning_arrows(archer(2, 6, 6))]);
     b.actors[0].effects2 |= EFF2_IMM_FIRE;
-    assert_eq!(first_step(&mut b), None, "fire does nothing to him");
+    assert_eq!(placed_step(&mut b), None, "fire does nothing to him");
     let mut b = scene(vec![footman(1, 6, 11), burning_arrows(archer(2, 6, 6)), footman(3, 9, 9)]);
     b.actors[0].effects2 |= EFF2_IMM_FIRE;
     b.rng = FastRng::new(3);
-    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(placed_step(&mut b), Some(1));
     assert_eq!(b.fire_tile_turns[b.actors[0].tile as usize], 0, "he turns to the man who burns");
 }
 

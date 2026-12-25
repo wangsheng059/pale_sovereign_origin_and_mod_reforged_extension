@@ -1064,6 +1064,17 @@ impl FlatActor {
         }
     }
 
+    /// A fire lance burns once (`ignite_firelance_skill.consumeAmmo`); its thrust stays.
+    pub fn burn_out_lance(&mut self) {
+        for i in 0..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS) {
+            if self.slot_wep_meta[i] & SWEP_FLAMES != 0 {
+                self.skill_slots[i] = SkillSlot::default();
+                self.slot_wep_meta[i] = 0;
+                self.skills &= !SK_AOE_SPLIT;
+            }
+        }
+    }
+
     /// Root-only live usability guard for an explicit slot index.
     #[inline]
     pub fn is_live_slot_idx_root_unusable(&self, idx: usize) -> bool {
