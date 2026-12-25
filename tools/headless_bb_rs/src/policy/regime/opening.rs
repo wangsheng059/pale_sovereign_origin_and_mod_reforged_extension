@@ -254,13 +254,9 @@ pub(super) fn try_creature_skills(
     }
 
     // 5. Special beast / Pale Mentor / Reforged tactical skills (symmetric for both sides!)
-    if (a.skills & SK_WEB) != 0 && my_zoc >= 1 && a.ap >= 4 {
+    if (a.skills & SK_WEB) != 0 && my_zoc >= 1 {
         for &fi in foes {
-            let e = &b.actors[fi];
-            if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 {
-                b.actors[uid].ap -= 4;
-                b.actors[uid].used_skill = 1;
-                b.actors[fi].effects |= EFF_WEB;
+            if execute_spider_web(b, uid, fi) {
                 return Some(1);
             }
         }

@@ -2,6 +2,11 @@
 
 use crate::state::*;
 
+/// Whether the unit is none of its own in the score. A lindwurm counts once, by its body.
+fn is_uncounted(a: &FlatActor) -> bool {
+    a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() || a.is_lindwurm_tail() && a.other_half().is_some()
+}
+
 /// Return `(ended, winner_side)`: `0` = Side 0 win, `1` = Side 1 win, `2` = draw, `-1` = ongoing.
 /// Strictly perspective-symmetric: flipping all actors' `side` swaps `winner == 0` <-> `winner == 1` bit-identically.
 #[inline]
@@ -101,7 +106,7 @@ pub fn eval_endgame_score(b: &FlatBattleState) -> f32 {
 
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
-        if a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() {
+        if is_uncounted(a) {
             continue;
         }
         let w = endgame_unit_weight(a);
@@ -259,7 +264,7 @@ pub fn compute_pve_loss_and_clear_fracs(b: &FlatBattleState) -> (f32, f32) {
     let mut e_w_alive = 0.0f32;
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
-        if a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() {
+        if is_uncounted(a) {
             continue;
         }
         if a.side == 0 {
@@ -299,7 +304,7 @@ pub fn eval_pve_utility_terminal(b: &FlatBattleState, timed_out: bool) -> f32 {
 
     for i in 0..b.init_actor_count.min(b.n_actors) {
         let a = &b.actors[i];
-        if a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() {
+        if is_uncounted(a) {
             continue;
         }
         let max_v = (a.hp_max.max(0) + a.body_arm_max.max(0) + a.head_arm_max.max(0)).max(1) as f32;

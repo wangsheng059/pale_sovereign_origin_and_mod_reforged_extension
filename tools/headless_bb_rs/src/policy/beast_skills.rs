@@ -1,0 +1,313 @@
+//! Skills of monsters that the trained model has no number for. The scripts of `enemy` decide when to use them.
+
+use super::geometry::{aoe_split_tiles, aoe_swing_tiles};
+use crate::combat::{
+    apply_direct_hp_damage, blink, execute_attack_report_hit, flush_pending_death_bursts, free_neighbors, held_in_saddle, pick_tile,
+    roll_mental_check, settle_push, spawn_golem, validate_cover_ally_links, AttackProfile,
+};
+use crate::state::*;
+
+/// Slot of a skill that can be paid for right now.
+pub(super) fn affordable(a: &FlatActor, ssid: u8) -> Option<usize> {
+    let slot = a.find_skill_slot_idx(ssid)?;
+    let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+    (a.ap >= ap && a.can_afford_skill_fat(fat)).then_some(slot)
+}
+
+pub(super) fn pay(b: &mut FlatBattleState, uid: usize, slot: usize) {
+    let a = &mut b.actors[uid];
+    let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+    a.ap -= ap;
+    a.spend_skill_fat(fat);
+    a.used_skill = 1;
+}
+
+/// Whether `target` stands in range, and no further up or down than `levels`.
+pub(super) fn in_reach(b: &FlatBattleState, uid: usize, target: usize, slot: usize, levels: i8) -> bool {
+    let (a, t) = (&b.actors[uid], &b.actors[target]);
+    let (min, max) = a.slot_range_by_idx(slot, 1, 1);
+    t.alive_on_map() && (min..=max).contains(&b.map.tile_dist(a.tile, t.tile))
+        && (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() <= levels
+}
+
+/// Everybody a blow at these tiles would hit, up to one level away from the striker.
+fn standing_on(b: &FlatBattleState, uid: usize, tiles: &[i16], spared: impl Fn(&FlatActor) -> bool) -> ([usize; 6], usize) {
+    let own = b.map.levels[b.actors[uid].tile as usize];
+    let (mut found, mut n) = ([0; 6], 0);
+    for &tile in tiles.iter().filter(|&&t| t >= 0 && (b.map.levels[t as usize] - own).abs() <= 1) {
+        if let Ok(other) = usize::try_from(b.occ_actor[tile as usize]) {
+            let t = &b.actors[other];
+            if other != uid && t.alive() && !t.non_combatant() && !spared(t) {
+                found[n] = other;
+                n += 1;
+            }
+        }
+    }
+    (found, n)
+}
+
+/// One use of a skill against all of `targets`: paid once, rolled for each. `after` meets those hit and alive.
+fn strike(b: &mut FlatBattleState, uid: usize, slot: usize, targets: &[usize], after: impl Fn(&mut FlatBattleState, usize)) {
+    let mut p = AttackProfile::primary_slot_of(&b.actors[uid], slot as i8);
+    p.is_aoe = b.actors[uid].skill_slots[slot].flags & SSLOT_FL_AOE != 0;
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+    for &target in targets {
+        if !b.actors[uid].alive() || !b.actors[target].alive_on_map() {
+            continue;
+        }
+        let (_, hit) = execute_attack_report_hit(b, uid, target, &p);
+        if hit && b.actors[uid].alive() && b.actors[target].alive_on_map() {
+            after(b, target);
+        }
+        (p.ap_cost, p.fat_cost, p.later_hit) = (0, 0, true);
+    }
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+    if b.death_burst_defer_depth == 0 {
+        flush_pending_death_bursts(b);
+    }
+}
+
+fn stands_firm(t: &FlatActor) -> bool {
+    t.flags & FL_IMM_KB != 0
+        || t.is_rooted()
+        || t.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY) != 0
+        || t.effects2 & EFF2_UC_FUNERAL_SHROUDS != 0 && t.uc_mummy_wraps_intact()
+}
+
+/// `findTileToKnockBackTo`: straight back, else to one side; no more than a level up.
+fn push_tile(b: &FlatBattleState, from: i16, at: i16) -> Option<i16> {
+    let dir = b.map.direction_to(from, at);
+    [dir, (dir + 5) % 6, (dir + 1) % 6].into_iter()
+        .map(|d| b.map.neighbors[at as usize][d])
+        .find(|&t| b.is_tile_free(t) && b.map.levels[t as usize] - b.map.levels[at as usize] <= 1)
+}
+
+/// Pushes `target` a tile away from `uid`, off its guard and down a cliff if there is one.
+fn shove(b: &mut FlatBattleState, uid: usize, target: usize) {
+    let at = b.actors[target].tile;
+    let Some(dest) = push_tile(b, b.actors[uid].tile, at) else { return };
+    b.actors[target].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    if held_in_saddle(b, target) {
+        return;
+    }
+    blink(b, target, dest);
+    let fall = (b.map.levels[dest as usize] - b.map.levels[at as usize]).abs() - 1;
+    if fall > 0 {
+        apply_direct_hp_damage(b, uid, target, i16::from(fall) * 10);
+    }
+    if b.actors[target].alive_on_map() {
+        settle_push(b, target);
+    }
+}
+
+/// `actives.sweep`: everybody hit is pushed back, or staggers if he cannot be.
+pub(super) fn sweep(b: &mut FlatBattleState, uid: usize, slot: usize, aim: i16) {
+    let (tiles, n) = aoe_swing_tiles(&b.map, b.actors[uid].tile, aim);
+    let side = b.actors[uid].side;
+    let (hit, n) = standing_on(b, uid, &tiles[..n], |t| t.side == side);
+    strike(b, uid, slot, &hit[..n], |b, target| {
+        if stands_firm(&b.actors[target]) { b.stagger(target) } else { shove(b, uid, target) }
+    });
+}
+
+/// Tiles in a line of three from the one aimed at.
+pub(super) fn line_of_three(b: &FlatBattleState, from: i16, aim: i16) -> [i16; 3] {
+    let (two, n) = aoe_split_tiles(&b.map, from, aim);
+    let dir = b.map.direction_to(from, aim);
+    let last = if n == 2 { b.map.neighbors[two[1] as usize][dir] } else { -1 };
+    [aim, if n == 2 { two[1] } else { -1 }, last]
+}
+
+/// `actives.uproot`: roots strike along a line, whoever stands there, and stagger him.
+pub(super) fn uproot(b: &mut FlatBattleState, uid: usize, slot: usize, aim: i16) {
+    let tiles = line_of_three(b, b.actors[uid].tile, aim);
+    let (hit, n) = standing_on(b, uid, &tiles, |t| matches!(t.beast.kind, BeastKind::Schrat | BeastKind::Sapling));
+    strike(b, uid, slot, &hit[..n], |b, target| b.stagger(target));
+}
+
+/// Whether a charge from `from` may end on `dest`: a straight run without obstacles or enemies next to it.
+pub(super) fn is_charge_lane(b: &FlatBattleState, side: u8, from: i16, dest: i16) -> bool {
+    let free = |t: i16| b.is_tile_free(t) || t == from;
+    let mut at = from;
+    while at != dest {
+        let next = b.map.neighbors[at as usize][b.map.direction_to(at, dest)];
+        if next < 0 || !free(next) || crate::hex::zoc_count_at(b, at, side) > 0
+            || (b.map.levels[next as usize] - b.map.levels[at as usize]).abs() > 1
+        {
+            return false;
+        }
+        at = next;
+    }
+    (b.map.levels[dest as usize] - b.map.levels[from as usize]).abs() <= 1
+}
+
+/// `actives.unstoppable_charge`: who stands around the landing is stunned or thrown back.
+pub(super) fn unstoppable_charge(b: &mut FlatBattleState, uid: usize, slot: usize, dest: i16) {
+    pay(b, uid, slot);
+    b.actors[uid].beast.uses += 1;
+    blink(b, uid, dest);
+    settle_push(b, uid);
+    let side = b.actors[uid].side;
+    let (hit, n) = standing_on(b, uid, &b.map.neighbors[dest as usize], |t| t.side == side || t.is_stunned());
+    for (i, &target) in hit[..n].iter().enumerate() {
+        let firm = stands_firm(&b.actors[target]);
+        // Without luck every other one is stunned.
+        let stun = if b.expected_afterstate_mode { i % 2 == 0 } else { b.rng.randint(1, 2) == 1 };
+        if stun && b.actors[target].flags & FL_IMM_STUN == 0 {
+            b.stun(target, 1);
+        } else {
+            b.stagger(target);
+            if !stun && !firm {
+                shove(b, uid, target);
+            }
+        }
+    }
+}
+
+/// `actives.sleep`: one test of resolve, harder the closer the alp.
+pub(super) fn sleep(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    pay(b, uid, slot);
+    let near = 3 - b.map.tile_dist(b.actors[uid].tile, b.actors[target].tile);
+    if roll_mental_check(b, target, -35 * near) || b.resists_status(target, false) {
+        return;
+    }
+    let t = &mut b.actors[target];
+    t.effects = t.effects & !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE) | EFF_SLEEPING;
+    t.beast.sleep_turns = (3 + t.neg_status_dur).max(1);
+    b.push_back_tq(target);
+    validate_cover_ally_links(b, target);
+}
+
+/// Least damage of `actives.nightmare`; it may do up to five more.
+pub fn nightmare_damage(b: &FlatBattleState, target: usize) -> i32 {
+    (25 - (b.actor_effective_bravery(target).max(0.0) * 0.25) as i32).max(5)
+}
+
+/// `actives.nightmare`: hurts a sleeper past his armor, which wakes him.
+pub(super) fn nightmare(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    pay(b, uid, slot);
+    let more = if b.expected_afterstate_mode { 2 } else { b.rng.randint(0, 5) };
+    let damage = (nightmare_damage(b, target) + more) as f32 * b.actors[target].taken_mult();
+    apply_direct_hp_damage(b, uid, target, damage.round() as i16);
+}
+
+/// Whether a spider can web this neighbour now.
+pub fn can_spin_web(b: &FlatBattleState, uid: usize, target: usize) -> bool {
+    let (a, t) = (&b.actors[uid], &b.actors[target]);
+    let (ap, fat) = a.slot_ap_fat(SSID_WEB, 6, 25);
+    a.skills & SK_WEB != 0 && a.is_ready(b.round) && a.ap >= ap && a.can_afford_skill_fat(fat)
+        && t.alive_on_map() && !t.is_rooted() && t.flags & FL_IMM_ROOT == 0
+        && b.map.tile_dist(a.tile, t.tile) == 1
+        && (b.map.levels[a.tile as usize] - b.map.levels[t.tile as usize]).abs() <= 1
+}
+
+/// `actives.web` of a spider: always sticks, and is ready again on the third turn from now.
+pub fn execute_spider_web(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
+    if target >= b.n_actors || !can_spin_web(b, uid, target) {
+        return false;
+    }
+    let a = &mut b.actors[uid];
+    let (ap, fat) = a.slot_ap_fat(SSID_WEB, 6, 25);
+    a.ap -= ap;
+    a.spend_skill_fat(fat);
+    a.used_skill = 1;
+    a.beast.ready_round = (b.round + 3).min(255) as u8;
+    b.actors[target].effects |= EFF_WEB;
+    validate_cover_ally_links(b, target);
+    true
+}
+
+/// `actives.merge_golem`: swallows two neighbours of its size and is whole again, a size bigger.
+pub(super) fn merge_golem(b: &mut FlatBattleState, uid: usize, slot: usize) {
+    pay(b, uid, slot);
+    let size = b.actors[uid].beast.size;
+    let mut left = 2;
+    for tile in b.map.neighbors[b.actors[uid].tile as usize] {
+        if left > 0 && is_golem_at(b, tile, size) {
+            let other = b.occ_actor[tile as usize] as usize;
+            b.occ_actor[tile as usize] = -1;
+            let o = &mut b.actors[other];
+            o.flags &= !FL_ALIVE;
+            (o.hp, o.is_turn_done) = (0, 1);
+            left -= 1;
+        }
+    }
+    b.actors[uid].resize_golem(size + 1);
+    b.refresh_dynamic_auras();
+}
+
+pub(super) fn is_golem_at(b: &FlatBattleState, tile: i16, size: u8) -> bool {
+    tile >= 0 && b.occ_actor[tile as usize] >= 0 && {
+        let o = &b.actors[b.occ_actor[tile as usize] as usize];
+        o.beast.kind == BeastKind::Golem && o.beast.size == size && o.alive()
+    }
+}
+
+/// Golems of this size next to `tile`, not counting `uid`.
+pub(super) fn golems_around(b: &FlatBattleState, uid: usize, tile: i16, size: u8) -> usize {
+    b.map.neighbors[tile as usize].iter()
+        .filter(|&&t| is_golem_at(b, t, size) && b.occ_actor[t as usize] != uid as i16)
+        .count()
+}
+
+/// Whether `actives.throw_golem` has the size and the room it needs.
+pub(super) fn can_throw_golem(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let room = b.map.neighbors[a.tile as usize].iter().filter(|&&t| b.is_tile_free(t)).count();
+    match a.beast.size {
+        2 => room >= 1,
+        3 => room >= 3,
+        _ => false,
+    }
+}
+
+/// `actives.throw_golem`: a small golem flies at the target and lands next to it; the thrower falls a size apart.
+pub(super) fn throw_golem(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    let at = b.actors[target].tile;
+    let (tiles, n) = free_neighbors(b, at, 1, i8::MAX);
+    let lucky = !b.expected_afterstate_mode && b.rng.randint(1, 100) <= 20;
+    let landing = if lucky {
+        tiles[..n].iter().copied().rev().max_by_key(|&t| golems_around(b, uid, t, 1))
+    } else {
+        pick_tile(b, &tiles[..n])
+    };
+    let size = b.actors[uid].beast.size;
+    strike(b, uid, slot, &[target], |b, target| b.daze(target, 1));
+    if let Some(tile) = landing.filter(|&t| b.is_tile_free(t)) {
+        spawn_golem(b, uid, 1, tile);
+    }
+    let (tiles, n) = free_neighbors(b, b.actors[uid].tile, 1, i8::MAX);
+    if n == 0 || !b.actors[uid].alive() {
+        return;
+    }
+    b.actors[uid].resize_golem(size - 1);
+    let beside = [Some(1), Some(1), Some(2)];
+    let mut free = tiles[..n].to_vec();
+    // One of its new size if that is not the smallest, then small ones; first where others of their size stand.
+    for part in beside.into_iter().rev().flatten().filter(|&part| part < size).take(if size == 3 { 3 } else { 1 }) {
+        if free.is_empty() {
+            break;
+        }
+        let best = (0..free.len()).rev().max_by_key(|&i| golems_around(b, uid, free[i], size - 1)).unwrap_or(0);
+        spawn_golem(b, uid, part, free.remove(best));
+    }
+}
+
+/// `actives.move_tail`: the tail comes out of the ground elsewhere.
+pub(super) fn move_tail(b: &mut FlatBattleState, uid: usize, slot: usize, dest: i16) {
+    pay(b, uid, slot);
+    b.actors[uid].beast.uses += 1;
+    blink(b, uid, dest);
+}
+
+/// Whether the target may be hexed or charmed at all (`isViableTarget`).
+pub fn is_charmable(t: &FlatActor) -> bool {
+    t.morale != MORALE_IGNORE && t.morale != MORALE_FLEEING && t.effects & EFF_CHARMED == 0 && !t.is_undead()
+}
+
+/// `actives.charm`: resolve is tested twice, and one success is enough to stay free.
+pub(super) fn charm_takes(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
+    let close = b.map.tile_dist(b.actors[uid].tile, b.actors[target].tile) == 1;
+    let difficulty = if close { -40 } else { -35 };
+    !roll_mental_check(b, target, difficulty) && !roll_mental_check(b, target, difficulty) && !b.resists_status(target, false)
+}

@@ -102,6 +102,7 @@ pub(super) fn check(b: &mut FlatBattleState, uid: usize, change: i8, difficulty:
     };
     b.actors[uid].morale = (a.morale + change + 1).max(floor_m + 1);
     drop_morale(b, uid, floor_m);
+    super::beasts::share_mind(b, uid);
 }
 
 /// `MV_ForbiddenMoraleStates` of the valiant and of the penitent in his agony.
@@ -230,10 +231,19 @@ pub fn low_morale(a: &FlatActor) -> bool {
 }
 
 pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -> bool {
+    passes(b, uid, difficulty, false)
+}
+
+/// The same against a `MoraleCheckType.MentalAttack`. Whoever knows no morale always fails.
+pub fn roll_mental_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -> bool {
+    passes(b, uid, difficulty, true)
+}
+
+fn passes(b: &mut FlatBattleState, uid: usize, difficulty: i32, mental: bool) -> bool {
     if b.actors[uid].morale == MORALE_IGNORE || !b.actors[uid].alive() {
         return false;
     }
-    let chance = morale_chance(b, uid, 0, difficulty as f32, false);
+    let chance = morale_chance(b, uid, 0, difficulty as f32, mental);
     roll_with_reroll(b, uid, chance)
 }
 

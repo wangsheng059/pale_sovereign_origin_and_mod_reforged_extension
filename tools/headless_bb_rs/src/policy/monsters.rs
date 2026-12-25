@@ -1,27 +1,28 @@
 //! Monster actions, including the individual tail attack variants.
 
 use super::actions::{TAIL_SUB_AUTO, TAIL_SUB_BIG, TAIL_SUB_SPLIT, TAIL_SUB_STD};
+use super::beast_skills::{charm_takes, is_charmable};
 use super::geometry::{aoe_split_tiles, aoe_swing_tiles};
 use super::control::find_knockback_dest;
 use crate::combat::{
     held_in_saddle,
     AttackProfile, apply_direct_hp_damage, apply_fly_swarm_action_fatigue,
-    banner_resolve_aura_bonus, execute_attack, flush_pending_death_bursts, move_actor,
+    check_morale_dir, execute_attack, flush_pending_death_bursts, move_actor,
     validate_cover_ally_links,
 };
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::state::*;
 
-/// Category 4 Monster: Hexe `actives.hex` (4 AP, r=1..8, links Hexe HP damage onto cursed target).
+/// Category 4 Monster: Hexe `actives.hex` (3 AP, r=1..8, links Hexe HP damage onto cursed target).
 pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
-    if (a.tac_abil_mask & TAC_MON_HEX) == 0 || (a.effects & EFF_HEX_MASTER) != 0 {
+    if (a.tac_abil_mask & TAC_MON_HEX) == 0 || (a.effects & EFF_HEX_MASTER) != 0 || !a.is_ready(b.round) {
         return false;
     }
-    let (ap_c, fat_c) = a.slot_ap_fat(SSID_HEX, 4, 15);
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_HEX, 3, 5);
     let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
     if !(1..=8).contains(&d) || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
@@ -29,6 +30,11 @@ pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
     b.actors[uid].ap -= ap_c;
     b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
+    let cooldown = if b.expected_afterstate_mode { 1 } else { b.rng.randint(1, 2) as u16 };
+    b.actors[uid].beast.ready_round = (b.round + cooldown).min(255) as u8;
+    if b.resists_status(ti, false) {
+        return true;
+    }
     b.actors[uid].effects |= EFF_HEX_MASTER;
     b.actors[uid].hex_link_uid = ti as i8;
     // Gen 88 (#22): Hexe Hex Master lasts 1 turn and expires at caster's next turn start
@@ -36,29 +42,26 @@ pub fn execute_mon_hex_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> boo
     true
 }
 
-/// Category 4 Monster: Hexe `actives.charm` (5 AP, r=1..7, 2 morale checks vs Bravery -> temporary side flip!).
+/// Category 4 Monster: Hexe `actives.charm` (5 AP, r=1..8, both of 2 mental checks failed -> temporary side flip!).
 pub fn execute_mon_charm_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
     }
     let a = b.actors[uid];
-    if (a.tac_abil_mask & TAC_MON_CHARM) == 0 || b.actors[ti].is_undead() || (b.actors[ti].effects & EFF_CHARMED) != 0 {
+    if (a.tac_abil_mask & TAC_MON_CHARM) == 0 || !is_charmable(&b.actors[ti]) {
         return false;
     }
-    let (ap_c, fat_c) = a.slot_ap_fat(SSID_CHARM, 5, 20);
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_CHARM, 5, 15);
     let d = b.map.tile_dist(a.tile, b.actors[ti].tile);
-    if !(1..=7).contains(&d) || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
+    if !(1..=8).contains(&d) || a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
     b.actors[uid].ap -= ap_c;
     b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
-    let brv = (b.actor_effective_bravery(ti).round() as i32 + banner_resolve_aura_bonus(b, ti)).clamp(15, 95);
-    let fail1 = b.rng.randint(1, 100) > brv;
-    let fail2 = b.rng.randint(1, 100) > brv;
-    if fail1 || fail2 {
+    if charm_takes(b, uid, ti) {
         b.actors[ti].effects |= EFF_CHARMED;
-        b.actors[ti].charm_turns = 2;
+        b.actors[ti].charm_turns = b.actors[ti].status_turns(2);
         // Gen 88 (#23): track exact charming Hexe for multi-Hexe death uncharm & preserve original side
         b.actors[ti].charmed_by_uid = uid as i16;
         b.actors[ti].side = a.side;
@@ -75,7 +78,7 @@ pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) 
     if (a.tac_abil_mask & TAC_MON_FEAST) == 0 || (b.corpse_tile[corpse_t as usize] & CORPSE_PRESENT) == 0 {
         return false;
     }
-    let (ap_c, fat_c) = a.slot_ap_fat(SSID_GRUESOME_FEAST, 4, 15);
+    let (ap_c, fat_c) = a.slot_ap_fat(SSID_GRUESOME_FEAST, 6, 25);
     if corpse_t != a.tile {
         if a.is_rooted() || b.occ_actor[corpse_t as usize] >= 0 {
             return false;
@@ -95,17 +98,8 @@ pub fn execute_mon_feast_rs(b: &mut FlatBattleState, uid: usize, corpse_t: i16) 
     b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
     b.consume_corpse(corpse_t as usize);
-    if b.actors[uid].nach_tier < 3 {
-        b.actors[uid].nach_tier = (b.actors[uid].nach_tier + 1).min(3);
-        b.actors[uid].hp_max += 45;
-        b.actors[uid].dmg_min += 8;
-        b.actors[uid].dmg_max += 12;
-        if b.actors[uid].nach_tier >= 3 {
-            b.actors[uid].tac_abil_mask |= TAC_MON_SWALLOW;
-            b.actors[uid].flags |= FL_HVT_ELITE;
-        }
-    }
-    b.actors[uid].hp = b.actors[uid].hp_max;
+    b.actors[uid].grow_ghoul();
+    check_morale_dir(b, uid, 1, 20);
     true
 }
 
@@ -125,13 +119,6 @@ pub fn execute_mon_swallow_rs(b: &mut FlatBattleState, uid: usize, ti: usize) ->
     let (ap_c, fat_c) = a.slot_ap_fat(SSID_SWALLOW_WHOLE, 9, 25);
     let tt = b.actors[ti].tile;
     if b.map.tile_dist(a.tile, tt) != 1 || (b.map.levels[a.tile as usize] - b.map.levels[tt as usize]).abs() > 1 {
-        return false;
-    }
-    if b.actors[ti].is_rooted()
-        || b.actors[ti].base_reach >= 9
-        || (b.actors[ti].flags & FL_IMM_KB) != 0
-        || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
-    {
         return false;
     }
     if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
@@ -262,6 +249,10 @@ pub fn execute_mon_grow_shield_rs(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].sh_cond = 32;
     b.actors[uid].sh_mdef = 20;
     b.actors[uid].sh_rdef = 20;
+    let (melee, ranged) = b.actors[uid].shield_live_def();
+    [b.actors[uid].r1_sh_mdef, b.actors[uid].r1_sh_rdef] = [melee as i16, ranged as i16];
+    b.actors[uid].mdef += melee as i16;
+    b.actors[uid].rdef += ranged as i16;
     true
 }
 
@@ -375,7 +366,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
     };
     let saved_dmin = b.actors[uid].dmg_min;
     let saved_dmax = b.actors[uid].dmg_max;
-    let use_tail_fallback = saved_dmin < 60;
+    let use_tail_fallback = saved_dmax <= 1;
     if use_tail_fallback {
         b.actors[uid].dmg_min = 60;
         b.actors[uid].dmg_max = 120;
@@ -399,7 +390,7 @@ pub fn execute_mon_tail_slam_sub_rs(b: &mut FlatBattleState, uid: usize, aim_t: 
         }
         p.dmg_meta = dm;
         p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
-    } else if !is_split {
+    } else if ts_ssid != SSID_TAIL_SLAM_SPLIT {
         p.hit_bonus = -5;
     }
     let mut used_kb_tiles = [-1i16; 6];

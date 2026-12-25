@@ -1,6 +1,7 @@
 //! Actor storage, defaults and Pale Sovereign state.
 
 use super::lance::{Lance, SpareWeapon};
+use super::beast::BeastState;
 use super::flags::*;
 use super::hide::Hide;
 use super::mount::MountState;
@@ -566,6 +567,7 @@ pub struct FlatActor {
     pub crusader_aura_tier: u8,
     /// `effects.pale_crusader_aura_receiver` is present, so the aura can act.
     pub crusader_aura_rx: bool,
+    pub beast: BeastState,
 }
 
 impl Default for FlatActor {
@@ -1030,6 +1032,7 @@ impl Default for FlatActor {
             crusader_t3_aura_radius: 0,
             crusader_aura_tier: 0,
             crusader_aura_rx: false,
+            beast: BeastState::default(),
         }
     }
 }

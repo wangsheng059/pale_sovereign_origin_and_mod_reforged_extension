@@ -34,7 +34,7 @@ pub(super) fn try_special_actions(
     if (a.tac_abil_mask & TAC_MON_GROW_SHIELD) != 0 && !a.has_shield() && execute_mon_grow_shield_rs(b, uid) {
         return Some(1);
     }
-    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 4 {
+    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 3 {
         let mut best_hx: Option<(f32, usize)> = None;
         for &fi in foes {
             let e = &b.actors[fi];
@@ -57,7 +57,7 @@ pub(super) fn try_special_actions(
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
-            if !e.is_undead() && (e.effects & EFF_CHARMED) == 0 && (1..=7).contains(&d) {
+            if is_charmable(e) && (1..=8).contains(&d) {
                 let sc = enemy_threat_score(e) - b.actor_effective_bravery(fi) * 0.7;
                 if best_ch.map_or(true, |(bs, _)| sc > bs) {
                     best_ch = Some((sc, fi));
@@ -70,12 +70,12 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 4 && (a.nach_tier < 3 || a.hp_pct() < 0.70) {
+    if (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 6 && (a.nach_tier < 3 || a.hp_pct() < 0.70) {
         if (b.corpse_tile[a.tile as usize] & CORPSE_PRESENT) != 0 && execute_mon_feast_rs(b, uid, a.tile) {
             return Some(1);
         }
-        if my_zoc == 0 && !a.is_rooted() && a.ap >= 6 {
-            let rg_f = compute_reachable(b, uid, a.ap - 4);
+        if my_zoc == 0 && !a.is_rooted() && a.ap >= 8 {
+            let rg_f = compute_reachable(b, uid, a.ap - 6);
             for ri in 0..rg_f.n_reach {
                 let ct = rg_f.reachable[ri];
                 if (b.corpse_tile[ct as usize] & CORPSE_PRESENT) != 0 && execute_mon_feast_rs(b, uid, ct) {
@@ -84,7 +84,7 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_MON_SWALLOW) != 0 && a.nach_tier >= 3 && a.swallowed_uid < 0 {
+    if (a.tac_abil_mask & TAC_MON_SWALLOW) != 0 && a.nach_tier >= 3 && a.swallowed_uid < 0 && foes.len() >= 2 {
         let (sw_ap, _) = a.slot_ap_fat(SSID_SWALLOW_WHOLE, 9, 25);
         if a.ap >= sw_ap {
             for &fi in foes {

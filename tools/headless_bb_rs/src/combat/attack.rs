@@ -8,6 +8,7 @@ use super::damage::{
     vessel_rite,
     between_the_ribs_mult, calc_expected_damage_part_f32, calc_hit_damage_received_opts,
     leverage_applies, receive_hit, resolve_hit, target_has_bear_down_status, target_has_bone_breaker_status,
+    webbed_prey_mult,
 };
 use super::morale::{check_morale_dir, check_struck, low_morale, roll_morale_check};
 use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
@@ -1370,7 +1371,7 @@ fn resolve_expected_hit(
         eff_dir_add += if (b.actors[atk_uid].flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
     }
     let rib_m = between_the_ribs_mult(b, atk_uid, actual_tgt, prof);
-    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m).max(0.0);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m * webbed_prey_mult(&b.actors[actual_tgt], prof)).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = (raw_dir - 0.95).min(0.95);
         0.95 * (1.0 - p_full) + 1.0 * p_full
@@ -1560,6 +1561,7 @@ fn resolve_expected_hit(
     }
     b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
     super::uc_cloud::on_hit(b, actual_tgt, hp_dmg + arm_dmg);
+    super::beasts::share_pool(b, actual_tgt);
     if b.actors[atk_uid].side == 0 {
         b.p_dmg += hp_dmg + arm_dmg;
     } else {
@@ -2872,7 +2874,7 @@ fn resolve_hit_roll(
     eff_dir_add += veterans::gap_spread(b, atk_uid, prof);
     // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
     let rib_m = between_the_ribs_mult(b, atk_uid, actual_tgt, prof);
-    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m).max(0.0);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m * webbed_prey_mult(&b.actors[actual_tgt], prof)).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = ((raw_dir - 0.95).min(0.95) * 100.0).round() as i32;
         if b.rng.randint(1, 100) <= p_full { 1.0 } else { 0.95 }
@@ -3104,6 +3106,7 @@ fn resolve_hit_roll(
     let pre_hp = b.actors[actual_tgt].hp as i32;
     b.actors[actual_tgt].apply_hp_damage_uc_aware(hp_dmg as i16);
     super::uc_cloud::on_hit(b, actual_tgt, hp_dmg + total_arm_dmg);
+    super::beasts::share_pool(b, actual_tgt);
     if !prof.is_ranged {
         apply_uc_decrepitude_if_triggered(b, actual_tgt, atk_uid);
     }

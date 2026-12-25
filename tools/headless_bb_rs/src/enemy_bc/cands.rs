@@ -521,12 +521,11 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_WEB) != 0 && my_zoc >= 1 && a.ap >= 4 {
-        let (wb_ap, wb_fat) = a.slot_ap_fat(SSID_WEB, 4, 15);
+    if (a.skills & SK_WEB) != 0 && my_zoc >= 1 {
+        let (wb_ap, wb_fat) = a.slot_ap_fat(SSID_WEB, 6, 25);
         if a.ap >= wb_ap && (!a.uses_fatigue() || a.fat + wb_fat <= a.fat_max) {
             for &fi in &foes[..nf] {
-                let e = &b.actors[fi];
-                if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 {
+                if crate::policy::can_spin_web(b, uid, fi) {
                     push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                         act_type: EACT_CC_DEBUFF, sub_op: ESUB_WEB, dest_tile: a.tile, target_uid: fi as i16,
                         ap_cost: wb_ap as i8, fat_cost: wb_fat as i8, aux_tile: -1,
@@ -1340,12 +1339,13 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 4 {
+    let (hex_ap, hex_fat) = a.slot_ap_fat(SSID_HEX, 3, 5);
+    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= hex_ap && a.is_ready(b.round) {
         for &fi in &foes[..nf] {
             if (1..=8).contains(&b.map.tile_dist(a.tile, b.actors[fi].tile)) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_CC_DEBUFF, sub_op: ESUB_MON_HEX, dest_tile: a.tile, target_uid: fi as i16,
-                    ap_cost: 4, fat_cost: 15, aux_tile: -1,
+                    ap_cost: hex_ap as i8, fat_cost: hex_fat as i8, aux_tile: -1,
                 });
                 break;
             }
@@ -1354,10 +1354,10 @@ pub fn generate_enemy_bc_cands_mode(
     if (a.tac_abil_mask & TAC_MON_CHARM) != 0 && a.ap >= 5 {
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
-            if !e.is_undead() && (e.effects & EFF_CHARMED) == 0 && (1..=7).contains(&b.map.tile_dist(a.tile, e.tile)) {
+            if crate::policy::is_charmable(e) && (1..=8).contains(&b.map.tile_dist(a.tile, e.tile)) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_CC_DEBUFF, sub_op: ESUB_MON_CHARM, dest_tile: a.tile, target_uid: fi as i16,
-                    ap_cost: 5, fat_cost: 20, aux_tile: -1,
+                    ap_cost: 5, fat_cost: 15, aux_tile: -1,
                 });
                 break;
             }
@@ -1382,16 +1382,16 @@ pub fn generate_enemy_bc_cands_mode(
             ap_cost: 5, fat_cost: 50, aux_tile: -1,
         });
     }
-    if (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 4 && (b.corpse_tile[a.tile as usize] & CORPSE_PRESENT) != 0 {
+    if (a.tac_abil_mask & TAC_MON_FEAST) != 0 && a.ap >= 6 && (b.corpse_tile[a.tile as usize] & CORPSE_PRESENT) != 0 {
         push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
             act_type: EACT_RECOVER_OR_BREAK, sub_op: ESUB_MON_FEAST, dest_tile: a.tile, target_uid: -1,
-            ap_cost: 4, fat_cost: 15, aux_tile: a.tile,
+            ap_cost: 6, fat_cost: 25, aux_tile: a.tile,
         });
     }
-    if (a.tac_abil_mask & TAC_MON_SWALLOW) != 0 && a.nach_tier >= 3 && a.swallowed_uid < 0 && a.ap >= 9 {
+    if (a.tac_abil_mask & TAC_MON_SWALLOW) != 0 && a.nach_tier >= 3 && a.swallowed_uid < 0 && a.ap >= 9 && nf >= 2 {
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
-            if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_rooted() && (e.flags & FL_IMM_KB) == 0 {
+            if b.map.tile_dist(a.tile, e.tile) == 1 && (a.side != 1 || (e.effects2 & EFF2_NON_PLAYER_CTRL) == 0) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_AOE_OR_SPECIAL, sub_op: ESUB_MON_SWALLOW, dest_tile: a.tile, target_uid: fi as i16,
                     ap_cost: 9, fat_cost: 25, aux_tile: -1,
@@ -1403,7 +1403,10 @@ pub fn generate_enemy_bc_cands_mode(
 
     // 4. Primary Attack in place (v5 & v6: top 2 diverse targets; v6 scores with vanilla Shieldwall/Riposte/Indomitable avoidance)
     let pri = AttackProfile::primary_of(&a);
-    let can_pri = (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
+    // Some monsters have no plain attack at all; the profile above is then only a guess.
+    let has_pri = (a.flags2 & FL2_LIVE_SKILLS) == 0 || a.primary_attack_slot_idx().is_some();
+    let can_pri = has_pri
+        && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
         && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max)
         && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
@@ -1931,7 +1934,7 @@ pub fn generate_enemy_bc_cands_mode(
         let nearest_foe_tile = b.actors[nearest_foe].tile;
         let has_hostile_spw = !crate::policy::is_spearwall_rusher_rs(&a)
             && foes[..nf].iter().any(|&fi| (b.actors[fi].effects & EFF_SPEARWALL) != 0);
-        let want_sa = a.ap >= pri.ap_cost + 2 && (!pri.is_ranged || has_usable_ammo(&a));
+        let want_sa = has_pri && a.ap >= pri.ap_cost + 2 && (!pri.is_ranged || has_usable_ammo(&a));
         let want_ssw = can_sw && a.ap >= sw_ap + 2 && min_ed <= 6;
 
         // 6a. Fast 1-ring (+ best 1-tile 2-ring & 3-ring ranged expansion) evaluation for Step+Attack, Step+Reload, Step+Shieldwall, and Flank

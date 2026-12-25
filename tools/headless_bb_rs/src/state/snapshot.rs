@@ -2,6 +2,7 @@
 
 use super::lance::LanceRules;
 use super::flags::*;
+use super::hide::Hide;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
 use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
@@ -273,10 +274,14 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             if cls_l.contains("schrat") {
                 a.flags |= FL_HVT_ELITE;
                 a.tac_abil_mask |= TAC_MON_GROW_SHIELD;
+                a.hide = Hide::Schrat;
             }
             if cls_l.contains("lindwurm") {
                 a.flags |= FL_BEAST | FL_HVT_ELITE;
-                a.tac_abil_mask |= TAC_MON_TAIL_SLAM;
+                a.effects2 |= EFF2_LINDWURM_FLAG;
+                if cls_l.contains("tail") {
+                    a.tac_abil_mask |= TAC_MON_TAIL_SLAM;
+                }
             }
             if cls_l.contains("assassin") {
                 a.flags |= FL_HVT_ELITE;
@@ -888,7 +893,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             | SSLOT_FL_USABLE;
                         let dm_p = sk["dirMult"].as_f64().map(|v| (v * 100.0).round().clamp(0.0, 255.0) as u8).unwrap_or(0);
                         let raw_ap = sk["ap"].as_i64().unwrap_or(4);
-                        let ap_cost = if matches!(sl_ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC) {
+                        let ap_cost = if is_zoc_strike(sl_ssid) {
                             raw_ap.clamp(0, 99) as i8
                         } else {
                             raw_ap.clamp(0, 12) as i8
@@ -910,9 +915,10 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             .with_sec_flags16(sl_sec_fl),
                         );
                     }
-                    if is_atk && !is_aoe && sk["ap"].as_i64().unwrap_or(4) <= 12 && !matches!(sl_ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC | SSID_UC_BLOOD_FLIGHT..=SSID_UC_WAVE_OF_TERROR) && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee" | "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound" | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.lunge" | "actives.rf_halberd_sunder" | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow" | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.puncture" | "actives.rf_shield_bash" | "actives.rf_pummel" | "actives.pale_crusader_sanctify" | "actives.pale_crusader_holy_smite") {
+                    if is_atk && !is_aoe && sk["ap"].as_i64().unwrap_or(4) <= 12 && !is_zoc_strike(sl_ssid) && !matches!(sl_ssid, SSID_UPROOT..=SSID_BOSS_SPIT | SSID_UC_BLOOD_FLIGHT..=SSID_UC_WAVE_OF_TERROR) && !matches!(sid, "actives.knock_out" | "actives.strike_down" | "actives.disarm" | "actives.knock_back" | "actives.rf_swordmaster_kick" | "actives.hook" | "actives.repel" | "actives.decapitate" | "actives.aimed_shot" | "actives.split_shield" | "actives.rf_arrow_to_the_knee" | "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound" | "actives.gash" | "actives.rf_gouge" | "actives.rupture" | "actives.lunge" | "actives.rf_halberd_sunder" | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow" | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.puncture" | "actives.rf_shield_bash" | "actives.rf_pummel" | "actives.pale_crusader_sanctify" | "actives.pale_crusader_holy_smite") {
                         if !set_primary || (a.is_ranged() && is_rng) {
                             set_primary = true;
+                            if sid == "actives.gorge" { a.set_gorge(); }
                             if is_rng { a.skills |= SK_PRIMARY_RANGED; } else { a.skills |= SK_PRIMARY_MELEE; }
                             a.pri_ap = sk["ap"].as_i64().unwrap_or(if a.is_2h() { 6 } else { 4 }) as i8;
                             a.pri_fat = sk["fat"].as_i64().unwrap_or(10) as i8;
@@ -1136,6 +1142,8 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             }
             a.init_default_mv_costs();
             a.hydrate_default_skill_slots();
+            a.recv_tot /= a.bark_shield_mult();
+            a.load_beast(a_val, state.round);
             if let Some(w) = a_val.get("crWrath").and_then(Value::as_u64) {
                 a.holy_wrath = w.min(3) as u8;
                 a.holy_wrath_known = true;
@@ -1202,6 +1210,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             state.actors[ruid].root_turn_started_guard = state.actors[ruid].turn_started != 0;
         }
     }
+    state.join_lindwurms(|_| None);
     state.capture_wight_adjacency();
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);

@@ -1498,6 +1498,7 @@ impl FlatActor {
         if self.possessed_turns > 0 || self.effects & EFF_POSSESSED != 0 { received *= self.possessed_received_mult(); }
         if self.effects & EFF_PALE_GRAVE_BLADE != 0 { received *= 1.10; }
         if self.effects & EFF_INDOMITABLE != 0 { received *= 0.50; }
+        received *= self.bark_shield_mult();
         self.recv_tot = n(6, 1.0) / received.max(0.01);
         self.recv_reg = n(7, 1.0);
         self.recv_arm = n(8, 1.0);
@@ -1510,6 +1511,16 @@ impl FlatActor {
         let duelist = if self.perks & PERK_DUELIST != 0 && self.has_shield() { self.def_ri } else { 0 };
         self.off_ri = n(13, 0.0) as i8 - duelist;
         self.body_recv = [n(15, 1.0), n(16, 1.0), n(17, 1.0)];
+    }
+
+    /// `racial.schrat`: the shield it grows takes 70% of all damage while it holds.
+    pub(super) fn bark_shield_mult(&self) -> f32 {
+        if self.hide == Hide::Schrat && self.has_shield() { 0.3 } else { 1.0 }
+    }
+
+    /// Factor on all damage taken, apart from the effects that combat applies on its own.
+    pub fn taken_mult(&self) -> f32 {
+        self.recv_tot * self.bark_shield_mult()
     }
 
     /// `effects.berserker_rage`: +1 damage, Resolve and Initiative and -2% damage taken per stack.

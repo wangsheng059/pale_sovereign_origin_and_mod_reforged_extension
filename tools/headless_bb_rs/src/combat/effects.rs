@@ -767,7 +767,7 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
     if tgt.crus_zeal_turns > 0 {
         ob_tot *= 0.90;
     }
-    let mut recv_tot = tgt.recv_tot * ob_tot * super::talents::faith_mult(tgt) * super::talents::company_mult(tgt);
+    let mut recv_tot = tgt.taken_mult() * ob_tot * super::talents::faith_mult(tgt) * super::talents::company_mult(tgt);
     ob_reg *= super::talents::pact_mult(tgt);
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;

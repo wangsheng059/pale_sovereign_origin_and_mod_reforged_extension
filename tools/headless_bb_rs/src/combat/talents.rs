@@ -225,6 +225,7 @@ pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
 }
 
 fn wound(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
+    super::beasts::on_hurt(b, uid, hp_dmg);
     let own = b.actors[uid].talents;
     if hp_dmg <= 0 || !own.any() {
         return;

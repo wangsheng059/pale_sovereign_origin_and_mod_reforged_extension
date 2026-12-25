@@ -145,7 +145,7 @@ pub fn apply_corpse_blast_stage_ex(
     if tgt.crus_zeal_turns > 0 {
         ob_tot *= 0.90;
     }
-    let mut recv_tot = tgt.recv_tot * ob_tot * doom_m * super::talents::company_mult(tgt);
+    let mut recv_tot = tgt.taken_mult() * ob_tot * doom_m * super::talents::company_mult(tgt);
     if (tgt.effects & EFF_INDOMITABLE) != 0 {
         recv_tot *= 0.50;
     }
@@ -687,6 +687,7 @@ pub fn on_actor_killed_ext(
     }
     // Round 14 (#149/#150/#163): Recompute dynamic auras after death/swallow-release/uncharm.
     b.refresh_dynamic_auras();
+    super::beasts::after_death(b, killer_uid, victim_uid, v_tile);
 }
 
 #[inline]
