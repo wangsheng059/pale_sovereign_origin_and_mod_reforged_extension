@@ -33,5 +33,6 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         .or_else(|| undead::step(b, uid))
         .or_else(|| humans::step(b, uid))
         .or_else(|| crusaders::step(b, uid))
+        .or_else(|| archers::burn(b, uid))
         .or(ridden)
 }

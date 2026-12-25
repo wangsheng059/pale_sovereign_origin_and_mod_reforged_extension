@@ -439,3 +439,106 @@ fn an_exemplar_smites_with_two_stacks_of_wrath() {
     let mut b = scene(vec![footman(1, 6, 7), exemplar]);
     assert_eq!(first_step(&mut b), None, "one stack left");
 }
+
+/// Flags of a bow skill: attack, ranged, usable.
+const SHOOTS: i64 = 13;
+
+fn archer(id: i64, x: i64, y: i64) -> Value {
+    let mut u = unit(id, 1, x, y);
+    u["isRng"] = json!(true);
+    u["isBow"] = json!(true);
+    u["ammo"] = json!(10);
+    u["pMinR"] = json!(2);
+    u["pMaxR"] = json!(7);
+    u["skSlots"] = json!([["actives.quick_shot", 4, 11, 2, 7, 0, SHOOTS]]);
+    u
+}
+
+fn burning_arrows(mut u: Value) -> Value {
+    u["skSlots"].as_array_mut().unwrap().push(json!(["actives.rf_flaming_arrows", 7, 15, 2, 7, -4, SHOOTS]));
+    u
+}
+
+#[test]
+fn an_archer_sets_his_target_on_fire() {
+    let mut b = scene(vec![footman(1, 6, 11), burning_arrows(archer(2, 6, 6))]);
+    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(b.actors[1].ap, 2, "the flaming arrow, not a quick shot");
+    let mut b = scene(vec![footman(1, 6, 11), burning_arrows(archer(2, 6, 6))]);
+    b.actors[0].effects2 |= EFF2_IMM_FIRE;
+    assert_eq!(first_step(&mut b), None, "fire does nothing to him");
+    let mut b = scene(vec![footman(1, 6, 11), burning_arrows(archer(2, 6, 6)), footman(3, 9, 9)]);
+    b.actors[0].effects2 |= EFF2_IMM_FIRE;
+    b.rng = FastRng::new(3);
+    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(b.fire_tile_turns[b.actors[0].tile as usize], 0, "he turns to the man who burns");
+}
+
+/// A mounted archer with the archery and wheel perks on a light horse.
+fn horse_archer(y: i64) -> Value {
+    let mut u = archer(2, 6, y);
+    u["mt"] = knight(2, 6, y)["mt"].clone();
+    u["mt"]["pk"] = json!(1 | 2 | 8);
+    u["mt"]["lt"] = json!(1);
+    u["mt"]["ram"] = json!([]);
+    u
+}
+
+#[test]
+fn a_mounted_archer_in_melee_wheels_out_and_shoots() {
+    let mut b = scene(vec![footman(1, 6, 7), horse_archer(6)]);
+    b.actors[0].is_turn_done = 1;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[1].mount.wheeled && gap(&b, 0, 1) >= 2);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(b.actors[1].mount.shot_used);
+}
+
+#[test]
+fn a_mounted_archer_shoots_twice_and_only_then_retreats() {
+    let mut b = scene(vec![footman(1, 6, 8), horse_archer(5)]);
+    b.actors[1].ap_max = 10;
+    b.actors[1].ap = 10;
+    let start = b.actors[1].tile;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(b.actors[1].tile, start, "two shots fit, so he stands and shoots");
+    assert!(b.actors[1].mount.shot_used);
+    let mut trail = Vec::new();
+    while step_by_script(&mut b, 1) == Some(1) {
+        trail.push((b.actors[1].tile != start, b.actors[1].ap));
+    }
+    assert_eq!(trail, [(false, 2), (true, 1)], "the second shot, then away with what is left");
+    assert_eq!(gap(&b, 0, 1), 4);
+}
+
+#[test]
+fn a_mounted_archer_with_one_shot_runs_first() {
+    let mut u = horse_archer(5);
+    u["mt"]["jolt"] = json!(-5);
+    let mut b = scene(vec![footman(1, 6, 11), u]);
+    b.actors[0].is_turn_done = 1;
+    on_actor_turn_start(&mut b, 1);
+    b.actors[1].ap = 7;
+    let start = b.actors[1].tile;
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(!b.actors[1].mount.shot_used);
+    assert!(b.map.tile_dist(start, b.actors[1].tile) >= 2, "two tiles make a running shot");
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(b.actors[1].mount.shot_used);
+}
+
+#[test]
+fn a_heavy_crossbow_is_spanned_before_the_horse_moves() {
+    let mut u = horse_archer(5);
+    u["isBow"] = json!(false);
+    u["isXbow"] = json!(true);
+    u["isLoad"] = json!(true);
+    u["skSlots"] = json!([["actives.shoot_bolt", 3, 5, 2, 7, 0, SHOOTS], ["actives.reload_bolt", 4, 15, 0, 0, 0, USABLE]]);
+    let mut b = scene(vec![footman(1, 6, 12), u]);
+    let start = b.actors[1].tile;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[1].mount.shot_used && b.actors[1].flags & FL_IS_LOADED == 0);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!(b.actors[1].tile, start);
+    assert_ne!(b.actors[1].flags & FL_IS_LOADED, 0);
+}

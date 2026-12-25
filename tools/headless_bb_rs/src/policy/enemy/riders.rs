@@ -550,7 +550,7 @@ fn harm_at(b: &FlatBattleState, uid: usize, field: &Survey, hurts: &[f32], tile:
     }).sum()
 }
 
-fn could_charge(b: &FlatBattleState, foe: &Foe, distance: i32) -> bool {
+pub(super) fn could_charge(b: &FlatBattleState, foe: &Foe, distance: i32) -> bool {
     let t = &b.actors[foe.uid];
     super::strike::can_couch_a_charge(t) && t.mount.cooldown <= t.is_turn_done.min(1) && distance <= i32::from(t.mount.charge.range) + 2
 }
