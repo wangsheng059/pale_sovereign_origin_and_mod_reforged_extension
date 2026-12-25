@@ -27,7 +27,11 @@ pub use charge::{
     best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
     execute_wheel, mount_strike, wheel_tiles, ChargePlan,
 };
+pub(crate) use charge::{
+    can_charge_from, charge_price, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
+};
 pub use mount::held_in_saddle;
+pub(crate) use mount::{hostiles_around, is_startled_at};
 pub use veterans::{blocked_share, take_ground};
 pub use damage::{calc_hit_damage_received, expected_damage_against, expected_hit_against, leverage_applies};
 pub use death::{

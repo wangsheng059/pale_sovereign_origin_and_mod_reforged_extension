@@ -60,7 +60,7 @@ fn is_bracing(a: &FlatActor) -> bool {
 }
 
 /// Living enemies around a tile; height and control zones do not matter.
-pub(super) fn hostiles_around(b: &FlatBattleState, uid: usize, tile: i16) -> i32 {
+pub(crate) fn hostiles_around(b: &FlatBattleState, uid: usize, tile: i16) -> i32 {
     let side = b.actors[uid].side;
     neighbors(b, tile).filter(|&o| b.actors[o].side != side).count() as i32
 }
@@ -73,7 +73,7 @@ pub(super) fn neighbors(b: &FlatBattleState, tile: i16) -> impl Iterator<Item = 
 }
 
 /// `M.isStartledAt`: a horse within two tiles of an enemy camel.
-pub(super) fn is_startled_at(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
+pub(crate) fn is_startled_at(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
     let a = &b.actors[uid];
     a.mount.family == MountFamily::Horse
         && b.actors[..b.n_actors].iter().any(|o| {

@@ -1,0 +1,254 @@
+//! Crusaders and riders of the enemy.
+
+use super::*;
+use crate::hex::zoc_count_at;
+use crate::policy::step_by_script;
+
+/// Flag of a skill the live game would let him use now.
+const USABLE: i64 = 8;
+
+/// A knight on a plain horse: charges up to four tiles, wheels two, rams for 0/0/6/12/18.
+fn knight(id: i64, x: i64, y: i64) -> Value {
+    let mut u = unit(id, 1, x, y);
+    u["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH]]);
+    u["mt"] = json!({"on":1,"fam":"horse","tier":2,"dur":80,"durM":80,"pk":9,"pT":50,"pL":10,"fat":0,"fatM":90,"fatR":12,
+      "sh":0.3,"rch":1,"jolt":-10,"wR":2,"ram":[0,0,6,12,18],"ramX":4,"swA":4,"cR":4,"cT":1,"cTr":3,"cP":1,"cAp":5,"cMf":29,"cCd":3,"cd":0,"st":[x,y]});
+    u
+}
+
+fn footman(id: i64, x: i64, y: i64) -> Value {
+    let mut u = unit(id, 0, x, y);
+    u["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH]]);
+    u
+}
+
+fn at(b: &FlatBattleState, uid: usize) -> (i16, i16) {
+    let t = b.actors[uid].tile as usize;
+    (b.map.pos_x[t].into(), b.map.pos_y[t].into())
+}
+
+/// Plays scripted steps until the script hands over (`None`), waits (2) or ends the turn (0).
+fn play(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    for _ in 0..10 {
+        let r = step_by_script(b, uid);
+        if r != Some(1) {
+            return r;
+        }
+    }
+    Some(1)
+}
+
+fn turn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    on_actor_turn_start(b, uid);
+    play(b, uid)
+}
+
+fn gap(b: &FlatBattleState, x: usize, y: usize) -> i32 {
+    b.map.tile_dist(b.actors[x].tile, b.actors[y].tile)
+}
+
+#[test]
+fn a_rider_lets_the_enemy_come_first() {
+    let far = || scene(vec![footman(1, 6, 13), knight(2, 6, 2)]);
+    assert_eq!(turn(&mut far(), 1), Some(2), "the footman has yet to walk");
+    let mut b = far();
+    b.actors[0].is_turn_done = 1;
+    assert_ne!(turn(&mut b, 1), Some(2), "nobody left to wait for");
+    let mut b = far();
+    b.actors[1].wait_spent = 1;
+    assert_ne!(turn(&mut b, 1), Some(2), "he has waited already");
+    let mut b = scene(vec![footman(1, 6, 7), knight(2, 6, 2)]);
+    assert_eq!(turn(&mut b, 1), Some(0));
+    assert!(b.actors[1].mount.charged, "a footman who can walk up to him is charged at once");
+}
+
+#[test]
+fn a_rider_stages_for_the_next_charge() {
+    let mut b = scene(vec![footman(1, 6, 10), knight(2, 6, 2)]);
+    b.actors[0].is_turn_done = 1;
+    assert_eq!(turn(&mut b, 1), Some(0), "he holds instead of trotting into contact");
+    assert!(!b.actors[1].mount.charged);
+    assert!((3..=5).contains(&gap(&b, 0, 1)), "a full run away: {}", gap(&b, 0, 1));
+    assert_eq!(b.actors[1].mount.stage_round, 2);
+}
+
+#[test]
+fn staging_for_nothing_wears_off() {
+    let mut m = MountState::default();
+    for round in 3..6 {
+        m.note_idle(round);
+        m.note_idle(round);
+    }
+    assert_eq!(m.idle_rounds(5), 2);
+    assert_eq!(m.idle_rounds(6), 2);
+    assert_eq!(m.idle_rounds(7), 0, "a round in between starts afresh");
+    m.note_idle(9);
+    assert_eq!(m.idle_rounds(10), 0);
+}
+
+#[test]
+fn a_rider_charges_past_the_spears() {
+    let mut spear = footman(1, 6, 6);
+    spear["skSlots"] = json!([["actives.thrust", 4, 10, 1, 1, 0, SLASH], ["actives.spearwall", 4, 25, 0, 0, 0, 0]]);
+    spear["effects"] = json!(["effects.spearwall"]);
+    let mut b = scene(vec![spear, knight(2, 6, 2), footman(3, 9, 5)]);
+    b.actors[0].flags2 |= FL2_HAS_SPEAR_WEP;
+    b.actors[0].effects |= EFF_SPEARWALL;
+    on_actor_turn_start(&mut b, 1);
+    let hp = b.actors[0].hp;
+    play(&mut b, 1);
+    assert!(b.actors[1].mount.charged);
+    assert_eq!(b.actors[0].hp, hp, "not the spearman");
+    assert!(b.actors[2].hp < 140);
+}
+
+#[test]
+fn a_rider_in_a_crowd_strikes_and_wheels_out() {
+    let mut k = knight(2, 6, 2);
+    k["mt"]["cd"] = json!(1);
+    let mut b = scene(vec![footman(1, 6, 3), k.clone(), footman(3, 5, 1), footman(4, 7, 1)]);
+    assert_eq!(turn(&mut b, 1), Some(0));
+    assert!(b.actors[1].mount.wheeled);
+    assert!(b.actors[1].used_skill != 0 && b.actors[1].ap <= 1, "a blow came first");
+    assert_eq!(zoc_count_at(&b, b.actors[1].tile, 1), 0);
+    let mut b = scene(vec![footman(1, 6, 3), k]);
+    turn(&mut b, 1);
+    assert!(!b.actors[1].mount.wheeled, "two blows at a lone footman beat a blow and a wheel");
+}
+
+#[test]
+fn a_rider_without_points_for_a_blow_stays_out_of_contact() {
+    let mut k = knight(2, 6, 2);
+    k["mt"]["cd"] = json!(2);
+    let mut b = scene(vec![footman(1, 6, 6), k.clone()]);
+    assert_eq!(turn(&mut b, 1), Some(0), "three steps would leave three points");
+    assert_eq!(gap(&b, 0, 1), 4);
+    let mut b = scene(vec![footman(1, 6, 5), k]);
+    turn(&mut b, 1);
+    assert_eq!(gap(&b, 0, 1), 1);
+    assert_eq!(b.actors[1].ap, 1, "two steps and a blow");
+}
+
+/// The knight of `knight` on another mount.
+fn on_mount(mut rider: Value, family: &str, more: Value) -> Value {
+    rider["mt"]["fam"] = json!(family);
+    for (key, value) in more.as_object().unwrap() {
+        rider["mt"][key.as_str()] = value.clone();
+    }
+    rider
+}
+
+#[test]
+fn a_ghostly_rider_drains_the_ranks_on_his_way() {
+    // The same target, once with two men in the lane and once behind an empty one.
+    let mut k = knight(2, 6, 2);
+    k["mt"]["rk"] = json!(2);
+    k["brav"] = json!(100);
+    let mut b = scene(vec![footman(1, 6, 6), k, footman(3, 6, 4), footman(4, 6, 5)]);
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(play(&mut b, 1), Some(0));
+    assert!(b.actors[1].mount.charged);
+    let drained = [2, 3].iter().filter(|&&o| b.actors[o].hp < 140).count();
+    assert!(drained >= 1, "he rides through a man, not up to the first one");
+}
+
+#[test]
+fn a_spider_rider_saves_the_web_for_a_dangerous_man() {
+    let rider = || on_mount(knight(2, 6, 2), "spider", json!({"web":2,"webC":0,"ram":[],"pk":1}));
+    let webbed = |b: &FlatBattleState, uid: usize| b.actors[uid].effects & EFF_WEB != 0;
+    let mut b = scene(vec![footman(1, 6, 4), rider()]);
+    turn(&mut b, 1);
+    assert!(!webbed(&b, 0), "an ordinary footman is not worth it");
+    let mut b = scene(vec![footman(1, 6, 4), rider(), footman(3, 7, 4)]);
+    b.actors[2].flags |= FL_IS_2H;
+    turn(&mut b, 1);
+    assert!(webbed(&b, 2) && !webbed(&b, 0));
+}
+
+#[test]
+fn a_hyena_eats_when_its_rider_is_about_to_fall() {
+    let rider = |dur: i64| on_mount(knight(2, 6, 2), "hyena", json!({"dur":dur,"ram":[],"pk":1}));
+    let field = |dur: i64| {
+        let mut b = scene(vec![footman(1, 6, 3), rider(dur)]);
+        b.corpse_tile[b.actors[1].tile as usize] = CORPSE_PRESENT;
+        turn(&mut b, 1);
+        b.actors[1].mount.dur
+    };
+    assert_eq!(field(30), 30 + 40);
+    assert_eq!(field(78), 78, "two points are not worth three action points");
+}
+
+#[test]
+fn a_camel_rides_up_to_the_horses() {
+    let horse = |id: i64, x: i64, y: i64| {
+        let mut u = knight(id, x, y);
+        u["side"] = json!(0);
+        u
+    };
+    let camel = on_mount(knight(2, 6, 2), "camel", json!({"ram":[],"pk":1}));
+    let mut b = scene(vec![horse(1, 6, 6), camel]);
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!(gap(&b, 0, 1), 2, "close enough for the smell, two steps at most");
+}
+
+/// A crusader knight whose charge is still two rounds away. One stack of his wrath fades as his turn starts.
+fn crusader(wrath: i64) -> Value {
+    let mut k = knight(2, 6, 2);
+    k["mt"]["cd"] = json!(2);
+    k["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.pale_crusader_holy_smite", 4, 18, 1, 1, 0, USABLE]]);
+    k["crWrath"] = json!(wrath);
+    k
+}
+
+#[test]
+fn a_mounted_crusader_swings_before_he_smites() {
+    let mut b = scene(vec![footman(1, 6, 3), crusader(3)]);
+    on_actor_turn_start(&mut b, 1);
+    step_by_script(&mut b, 1);
+    assert!(b.actors[1].holy_wrath >= 2, "both fit, so the swing that may add wrath goes first");
+    step_by_script(&mut b, 1);
+    assert!(b.actors[1].holy_wrath < 2, "then the smite");
+    // With the kill in reach there is nothing to wait for.
+    let mut b = scene(vec![footman(1, 6, 3), crusader(3)]);
+    b.actors[0].hp = 55;
+    on_actor_turn_start(&mut b, 1);
+    step_by_script(&mut b, 1);
+    assert_eq!(b.actors[1].holy_wrath, 0);
+}
+
+#[test]
+fn a_mounted_crusader_inspires_an_ally_about_to_fight() {
+    let field = |ally_y: i64| {
+        let mut k = knight(2, 6, 2);
+        k["mt"]["cd"] = json!(2);
+        k["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.pale_crusader_inspiration", 4, 20, 1, 2, 0, USABLE]]);
+        let mut ally = footman(3, 7, 2);
+        ally["side"] = json!(1);
+        ally["fat"] = json!(70);
+        let mut b = scene(vec![footman(1, 6, ally_y), k, ally]);
+        turn(&mut b, 1);
+        b.actors[2].crus_prayer_turns > 0
+    };
+    assert!(field(6));
+    assert!(!field(15), "nobody he could reach with the extra points");
+}
+
+#[test]
+fn a_rider_keeps_his_stamina_for_the_charge_instead_of_the_shield() {
+    let field = |fat: i64| {
+        let mut k = knight(2, 6, 2);
+        k["mt"]["cd"] = json!(1);
+        k["mt"]["pk"] = json!(1);
+        k["ap"] = json!(4);
+        k["fat"] = json!(fat);
+        k["hasSh"] = json!(true);
+        k["skSlots"] = json!([["actives.slash", 6, 10, 1, 1, 0, SLASH], ["actives.shieldwall", 4, 20, 0, 0, 0, USABLE]]);
+        let mut b = scene(vec![footman(1, 6, 3), k]);
+        // His turn is running already: four points are too few for a blow.
+        assert!(play(&mut b, 1).is_some());
+        b.actors[1].effects & EFF_SHIELDWALL != 0
+    };
+    assert!(field(0));
+    assert!(!field(98), "the shieldwall would leave too little for the charge");
+}

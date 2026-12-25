@@ -31,6 +31,8 @@ pub struct ChargePlan {
     pub ram: RamOutput,
     pub score: i32,
     pub spectral: bool,
+    /// Enemies a spectral charge phases through.
+    pub passed: i32,
 }
 
 impl ChargePlan {
@@ -87,6 +89,15 @@ fn charge_attack(b: &FlatBattleState, uid: usize) -> Option<AttackProfile> {
     (!p.is_ranged && p.min_r <= 1).then_some(p)
 }
 
+/// What the next charge costs: `(rider AP, rider fatigue, mount fatigue)`; `None` without a weapon to charge with.
+pub(crate) fn charge_price(b: &FlatBattleState, uid: usize, spectral: bool) -> Option<(i16, i16, i16)> {
+    if b.actors[uid].mount.charge.ram_len == 0 {
+        return None;
+    }
+    let (ap, fatigue, _, mount_fat) = charge_cost(b, uid, &charge_attack(b, uid)?, spectral);
+    Some((ap, fatigue, mount_fat))
+}
+
 /// `(rider AP, rider fatigue, weapon part of it, mount fatigue)`.
 fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral: bool) -> (i16, i16, i16, i16) {
     let a = &b.actors[uid];
@@ -108,16 +119,43 @@ fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral
 /// `M.getChargeBlock` / `MC.getSpectralChargeBlock` plus the price. A spectral rider has both charges.
 pub fn can_charge(b: &FlatBattleState, uid: usize, spectral: bool) -> bool {
     let a = &b.actors[uid];
+    a.tile >= 0 && can_charge_from(b, uid, &Launch { tile: a.tile, ap: 0, fat: 0 }, spectral)
+}
+
+/// Where a charge would start, and what the way there takes off the rider's action points and the mount's fatigue.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct Launch {
+    pub tile: i16,
+    pub ap: i16,
+    pub fat: i16,
+}
+
+pub(crate) fn can_charge_from(b: &FlatBattleState, uid: usize, start: &Launch, spectral: bool) -> bool {
+    let a = &b.actors[uid];
     let m = &a.mount;
     if !m.riding || m.charge.ram_len == 0 || m.cooldown > 0 || m.charged || m.wheeled || m.disengaged
-        || a.is_rooted() || a.is_stunned() || a.tile < 0 || spectral && m.rider != RiderKind::Spectral
+        || a.is_rooted() || a.is_stunned() || spectral && m.rider != RiderKind::Spectral
     {
         return false;
     }
     let Some(attack) = charge_attack(b, uid) else { return false };
     let (ap, fat, _, mount_fat) = charge_cost(b, uid, &attack, spectral);
-    a.ap >= ap && a.can_afford_skill_fat(fat) && m.fat_left() >= mount_fat
-        && (spectral || zoc_count_at(b, a.tile, a.side) == 0 && !is_startled_at(b, uid, a.tile))
+    a.ap - start.ap >= ap && a.can_afford_skill_fat(fat) && m.fat_left() - start.fat >= mount_fat
+        && (spectral || zoc_count_at(b, start.tile, a.side) == 0 && !is_startled_at(b, uid, start.tile))
+}
+
+/// Whether a mount can run the first two tiles from `tile` in this direction.
+pub(crate) fn lane_open(b: &FlatBattleState, uid: usize, tile: i16, dir: usize) -> bool {
+    let rules = &b.actors[uid].mount.charge;
+    let mut from = tile;
+    for _ in 0..2 {
+        let next = b.map.neighbors[from as usize][dir];
+        if next < 0 || !can_enter(b, rules, from, next) {
+            return false;
+        }
+        from = next;
+    }
+    true
 }
 
 /// `M.canPin`.
@@ -190,29 +228,42 @@ fn charge_initiative(a: &FlatActor, fatigue: i16) -> i32 {
 
 /// Every legal line to one target, best first as `M.planCharge` ranks them; only the best is returned.
 pub fn best_charge(b: &FlatBattleState, uid: usize, target: usize, spectral: bool) -> Option<ChargePlan> {
+    let start = Launch { tile: b.actors[uid].tile, ap: 0, fat: 0 };
+    let mut best: Option<ChargePlan> = None;
+    each_charge(b, uid, &start, target, spectral, |plan| {
+        if best.as_ref().is_none_or(|p| plan.score > p.score) {
+            best = Some(plan);
+        }
+    });
+    best
+}
+
+/// Hands every legal line from `start` to one target over to `visit`.
+pub(crate) fn each_charge(
+    b: &FlatBattleState, uid: usize, start: &Launch, target: usize, spectral: bool, mut visit: impl FnMut(ChargePlan),
+) {
     let (a, t) = (&b.actors[uid], &b.actors[target]);
     let m = &a.mount;
     let rules = &m.charge;
     let range = usize::from(rules.range).min(MAX_PATH);
-    let distance = b.map.tile_dist(a.tile, t.tile) as usize;
+    let distance = b.map.tile_dist(start.tile, t.tile) as usize;
     if distance > range + 1 || !t.alive_on_map() || t.side == a.side {
-        return None;
+        return;
     }
-    let attack = charge_attack(b, uid)?;
+    let Some(attack) = charge_attack(b, uid) else { return };
     let (_, fatigue, _, _) = charge_cost(b, uid, &attack, spectral);
     let ignores_zones = spectral || rules.flags & CHARGE_IGNORE_ZOC != 0;
     let walkers = pincer_walkers(b, uid, target);
     let mut input = RamInput {
         wheel_bonus: m.wheel_rounds > 0,
         initiative: charge_initiative(a, fatigue),
-        mount_fat: m.fat.into(),
+        mount_fat: (m.fat + start.fat).into(),
         spectral,
         ..RamInput::default()
     };
-    let started_calm = !is_startled_at(b, uid, a.tile);
+    let started_calm = !is_startled_at(b, uid, start.tile);
     let brace = brace_attack(b, target, uid).is_some();
     let soul = spectral_damage(b, uid);
-    let mut best: Option<ChargePlan> = None;
     let lengths = if spectral { 2..=range } else { distance.saturating_sub(1).max(2)..=range.min(distance) };
     for dir in 0..6 {
         for len in lengths.clone() {
@@ -225,7 +276,7 @@ pub fn best_charge(b: &FlatBattleState, uid: usize, target: usize, spectral: boo
             let turns = std::iter::once((None, dir))
                 .chain((first_turn..len).flat_map(|at| [(Some(at), (dir + 1) % 6), (Some(at), (dir + 5) % 6)]));
             for (turn_at, turned_dir) in turns {
-                let Some((path, passed)) = trace(b, uid, target, dir, len, turn_at, turned_dir, spectral) else { continue };
+                let Some((path, passed)) = trace(b, uid, start.tile, target, dir, len, turn_at, turned_dir, spectral) else { continue };
                 let landing = path[len - 1];
                 let last_dir = if turn_at.is_some() { turned_dir } else { dir };
                 let facing = match direction(b, landing, t.tile) {
@@ -252,25 +303,23 @@ pub fn best_charge(b: &FlatBattleState, uid: usize, target: usize, spectral: boo
                 let damage = if spectral { hit.distance + hit.tier + soul.1 + passed * soul.0 } else { hit.total };
                 let score = damage * 10 + [0, 30, 60][usize::from(pincer)] - hazard * 150 - zones * 80
                     - hostiles_around(b, uid, landing) * 15 - len as i32;
-                if best.as_ref().is_none_or(|p| score > p.score) {
-                    best = Some(ChargePlan {
-                        target, path, len, turn_at, startled, zones, hazard, brace, pincer, ram: hit, score, spectral,
-                    });
-                }
+                visit(ChargePlan {
+                    target, path, len, turn_at, startled, zones, hazard, brace, pincer, ram: hit, score, spectral, passed,
+                });
             }
         }
     }
-    best
 }
 
 /// Walks one line; returns its tiles and the enemies it phases through.
+#[allow(clippy::too_many_arguments)]
 fn trace(
-    b: &FlatBattleState, uid: usize, target: usize, dir: usize, len: usize, turn_at: Option<usize>, turned: usize,
+    b: &FlatBattleState, uid: usize, from: i16, target: usize, dir: usize, len: usize, turn_at: Option<usize>, turned: usize,
     spectral: bool,
 ) -> Option<([i16; MAX_PATH], i32)> {
     let a = &b.actors[uid];
     let mut path = [-1i16; MAX_PATH];
-    let (mut tile, mut way, mut passed) = (a.tile, dir, 0);
+    let (mut tile, mut way, mut passed) = (from, dir, 0);
     for (i, slot) in path[..len].iter_mut().enumerate() {
         if turn_at == Some(i) {
             way = turned;
@@ -300,7 +349,7 @@ fn trace(
 }
 
 /// `(per passed enemy, on the target)` soul damage of a spectral charge.
-fn spectral_damage(b: &FlatBattleState, uid: usize) -> (i32, i32) {
+pub(crate) fn spectral_damage(b: &FlatBattleState, uid: usize) -> (i32, i32) {
     let resolve = b.actor_effective_bravery(uid);
     let impact = if b.actors[uid].mount.has_perk(HORSE_HOOVES) { 0.20 } else { 0.15 };
     (mount_floor(resolve * 0.15).max(0), mount_floor(resolve * impact).max(0))
@@ -919,18 +968,21 @@ pub fn execute_web(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
     true
 }
 
-/// `actives.pale_mount_devour`: the hyena eats a corpse at its feet or next to it.
-pub fn execute_devour(b: &mut FlatBattleState, uid: usize) -> bool {
+/// The corpse `actives.pale_mount_devour` would eat: at the hyena's feet or next to it.
+pub(crate) fn corpse_to_devour(b: &FlatBattleState, uid: usize) -> Option<i16> {
     let a = &b.actors[uid];
     if !a.mount.riding || a.mount.family != MountFamily::Hyena || a.ap < 3 || a.is_stunned() {
-        return false;
+        return None;
     }
     let tile = a.tile;
-    let corpse = std::iter::once(tile).chain(b.map.neighbors[tile as usize]).find(|&t| {
+    std::iter::once(tile).chain(b.map.neighbors[tile as usize]).find(|&t| {
         t >= 0 && b.corpse_tile[t as usize] & (CORPSE_PRESENT | CORPSE_SELF_RES | CORPSE_GUARD) == CORPSE_PRESENT
             && level_gap(b, tile, t).abs() <= 1
-    });
-    let Some(corpse) = corpse else { return false };
+    })
+}
+
+pub fn execute_devour(b: &mut FlatBattleState, uid: usize) -> bool {
+    let Some(corpse) = corpse_to_devour(b, uid) else { return false };
     b.consume_corpse(corpse as usize);
     let a = &mut b.actors[uid];
     a.ap -= 3;
@@ -941,6 +993,19 @@ pub fn execute_devour(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     after_mount_skill(b, uid, 3, false);
     true
+}
+
+/// The weapon stage of this charge, as the scorers weigh it.
+pub(crate) fn charge_strike(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> Option<AttackProfile> {
+    let mut p = charge_attack(b, uid)?;
+    p.pincer = plan.pincer;
+    if plan.spectral {
+        p.charge_bonus = if plan.brace { 0 } else { (plan.ram.distance + plan.ram.tier).clamp(0, 255) as u8 };
+    } else {
+        p.arm_mult *= b.actors[uid].mount.charge.armor_mult;
+    }
+    couch(b, uid, plan, &mut p);
+    Some(p)
 }
 
 /// Expected quality of the charge for the scripted rider: landing chance times damage, less the risk.
@@ -957,7 +1022,7 @@ pub fn charge_value(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> f32 {
 }
 
 /// What the lance is worth when the shield stops it (`AI.estimateChargeOutcome`).
-fn smashed_shield(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile, hit: f32) -> f32 {
+pub(crate) fn smashed_shield(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile, hit: f32) -> f32 {
     let t = &b.actors[target];
     if p.couched == 0 || !t.has_shield() {
         return 0.0;

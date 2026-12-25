@@ -617,6 +617,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.turn_started = 2;
     a.zoc_pass = false;
+    a.stood_still = a.tiles_moved == 0;
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }
