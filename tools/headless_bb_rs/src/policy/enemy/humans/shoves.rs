@@ -85,6 +85,14 @@ fn score(b: &FlatBattleState, uid: usize, target: usize, ssid: u8) -> Option<f32
         return Some(KNOCK_BACK * keen * worth(b, uid, target) * o.hp_pct() * stunned * staggers);
     }
     let share = if keen > 1.0 { HALF } else { 1.0 };
+    if a.has_skill_slot(SSID_WOLF_HOWL) {
+        // `direwolf_champion_agent`: 12 to the 9 of an attack; `ai_bp_direwolf_escape`: 600 to its 130 times 9 with four around.
+        let around = b.map.neighbors[a.tile as usize].into_iter().filter(|&n| n >= 0 && b.occ_actor[n as usize] >= 0);
+        let foes = around.filter(|&n| b.actors[b.occ_actor[n as usize] as usize].side != a.side).count();
+        let escape = if foes >= 4 { 600.0 / 9.0 } else { 0.0 };
+        let score = LINE_BREAKER * 12.0 / 9.0 * reason(b, uid, target, dest).unwrap_or(0.0) + escape;
+        return Some(score).filter(|&s| s > 0.0);
+    }
     Some(LINE_BREAKER * keen * share * reason(b, uid, target, dest)?)
 }
 

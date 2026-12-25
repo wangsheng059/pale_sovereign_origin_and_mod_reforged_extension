@@ -1,6 +1,6 @@
 //! Beasts and monsters. The order in which one prefers its skills follows `Const.AI.Behavior.Score`.
 
-use crate::combat::{is_kraken_enraged, move_actor, pick_tile, prey_value};
+use crate::combat::{check_morale_dir, is_kraken_enraged, move_actor, pick_tile, prey_value};
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::policy::beast_skills::*;
 use crate::policy::{
@@ -31,6 +31,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         BeastKind::Tentacle => tentacle(b, uid),
         BeastKind::Trickster => trickster(b, uid),
         BeastKind::Unhold => unhold(b, uid),
+        _ if b.actors[uid].has_skill_slot(SSID_WOLF_HOWL) => head_wolf(b, uid),
         _ => None,
     }
 }
@@ -543,6 +544,46 @@ fn matriarch(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     }
     let slot = affordable(a, SSID_WEB_SPAWN).filter(|_| can_lay_spiders(b, uid))?;
     lay_spiders(b, uid, slot);
+    ACTED
+}
+
+/// `ai_bp_direwolf_howl`: more for each of the pack within five tiles whose heart sinks, a little with prey beside it.
+fn head_wolf(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    let slot = affordable(a, SSID_WOLF_HOWL).filter(|_| a.is_ready(b.round) && !a.is_rooted() && a.morale != MORALE_FLEEING)?;
+    let (here, side) = (a.tile, a.side);
+    let near = |b: &FlatBattleState, o: usize| b.map.tile_dist(here, b.actors[o].tile);
+    let shaken = |o: &usize| *o != uid && b.actors[*o].side == side && b.actors[*o].alive_on_map() && b.actors[*o].morale <= MORALE_WAVERING;
+    let prey = foes(b, uid).any(|o| near(b, o) == 1);
+    let need = 2 * (0..b.n_actors).filter(shaken).filter(|&o| near(b, o) <= 5).count() + usize::from(prey);
+    // 350 times 2 against the 130 times 9 of an attack.
+    let howl = 700.0 * need as f32;
+    let bite = if prey { 1170.0 } else { 0.0 };
+    if need == 0 || b.rng.next_f32() * (howl + bite) >= howl {
+        return None;
+    }
+    pay(b, uid, slot);
+    b.actors[uid].beast.ready_round = (b.round + 2).min(255) as u8;
+    for o in (0..b.n_actors).filter(|&o| o != uid) {
+        if !b.actors[o].alive_on_map() {
+            continue;
+        }
+        let (gap, ease) = (near(b, o), 14 - 2 * near(b, o));
+        if b.actors[o].side != side {
+            if gap <= 5 {
+                check_morale_dir(b, o, -1, ease + 5);
+            }
+            continue;
+        }
+        match b.actors[o].morale {
+            MORALE_FLEEING => check_morale_dir(b, o, 2, ease + 4),
+            m if m <= MORALE_WAVERING => check_morale_dir(b, o, 1, ease + 2),
+            _ => {}
+        }
+        if gap <= 3 {
+            b.actors[o].fat = (b.actors[o].fat - 25).max(0);
+        }
+    }
     ACTED
 }
 

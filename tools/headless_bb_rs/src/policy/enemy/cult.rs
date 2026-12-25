@@ -2,9 +2,9 @@
 
 use super::strike::{hurt, target_value};
 use crate::combat::{
-    check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
+    check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
 };
-use crate::hex::{has_los, zoc_count_at};
+use crate::hex::{compute_reachable, has_los, zoc_count_at};
 use crate::policy::{can_be_moved, find_knockback_dest, has_usable_ammo, shove_and_follow};
 use crate::state::*;
 
@@ -19,6 +19,9 @@ const CALLED: usize = 4;
 const HEAL_PER_RESOLVE: f32 = 0.2;
 
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    if b.actors[uid].tgt_attr <= SACRIFICE_LURE && b.has_own_ai(uid) && !b.is_mirror {
+        return Some(keep_to_priest(b, uid));
+    }
     for slot in 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS) {
         let act = match b.actors[uid].skill_slots[slot].ssid {
             SSID_SUMMON_CULT => reinforce,
@@ -56,6 +59,28 @@ fn is_free(b: &FlatBattleState, uid: usize) -> bool {
 fn others(b: &FlatBattleState, uid: usize, friends: bool) -> impl Iterator<Item = usize> + '_ {
     let side = b.actors[uid].side;
     (0..b.n_actors).filter(move |&i| i != uid && (b.actors[i].side == side) == friends && b.actors[i].alive_on_map())
+}
+
+/// `ai_glue_to_prophet`, all that a man to be sacrificed does: he follows the most attractive of his side and stays by them.
+fn keep_to_priest(b: &mut FlatBattleState, uid: usize) -> u8 {
+    let a = &b.actors[uid];
+    if a.is_rooted() || a.morale == MORALE_FLEEING || !is_free(b, uid) {
+        return 0;
+    }
+    let here = a.tile;
+    let leads = |&o: &usize| b.actors[o].tgt_attr > 1.0 && b.actors[o].morale != MORALE_FLEEING;
+    let gap = |t: i16, o: usize| b.map.tile_dist(t, b.actors[o].tile);
+    let Some(priest) = others(b, uid, true).filter(leads).min_by_key(|&o| gap(here, o)) else { return 0 };
+    let p = &b.actors[priest];
+    if p.is_turn_done == 0 && p.ap >= 4 && !p.is_stunned() && !p.is_rooted() && a.wait_spent == 0 {
+        return 2;
+    }
+    let grid = compute_reachable(b, uid, a.ap);
+    let best = grid.reachable[..grid.n_reach].iter().copied().min_by_key(|&t| (gap(t, priest), grid.best_ap[t as usize]));
+    match best.filter(|&t| gap(t, priest) < gap(here, priest)) {
+        Some(t) => u8::from(move_actor(b, uid, t, grid.best_ap[t as usize], grid.best_fat[t as usize], grid.best_steps[t as usize])),
+        None => 0,
+    }
 }
 
 /// `ai_attack_heavy_sling`: the heavy stone or the plain one, whichever does more to the best target of either.

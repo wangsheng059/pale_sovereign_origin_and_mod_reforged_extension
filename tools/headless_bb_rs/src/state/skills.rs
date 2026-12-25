@@ -211,6 +211,8 @@ pub const SSID_MONK_KICK: u8 = 195;
 pub const SSID_LIGHTNING_STORM: u8 = 196;
 pub const SSID_FLYING_SKULLS: u8 = 197;
 pub const SSID_RAISE_ALL: u8 = 198;
+/// The champion direwolf of the black pyramid (`policy/enemy/beasts.rs`).
+pub const SSID_WOLF_HOWL: u8 = 199;
 
 /// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
 pub const fn is_zoc_strike(ssid: u8) -> bool {
@@ -596,9 +598,10 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.ghoul_boss_devour_ally" => SSID_BOSS_DEVOUR_ALLY,
         "actives.kraken_bite" => SSID_KRAKEN_BITE,
         "actives.rf_swordmaster_charge" | "actives.juggernaut_charge" | "actives.rf_juggernaut_charge" => SSID_SWORDMASTER_CHARGE,
-        "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught"
+        "actives.line_breaker" | "actives.direwolf_line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught"
         | "actives.rf_swordmaster_push_through" | "actives.rf_swordmaster_push" => SSID_LINE_BREAKER,
         "actives.warcry" => SSID_WARCRY,
+        "actives.direwolf_warcry" => SSID_WOLF_HOWL,
         "actives.fire_handgonne" => SSID_FIRE_HANDGONNE,
         "actives.fire_mortar" => SSID_FIRE_MORTAR,
         "actives.load_mortar" => SSID_LOAD_MORTAR,

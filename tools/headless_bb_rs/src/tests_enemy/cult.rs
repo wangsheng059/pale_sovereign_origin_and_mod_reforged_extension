@@ -1,4 +1,4 @@
-//! Cultists, monks, the sword of lightning and the lich.
+//! Cultists, monks, the sword of lightning, the lich and the champion direwolf.
 
 use super::{scene, unit, SLASH};
 use crate::policy::step_by_script;
@@ -207,4 +207,62 @@ fn a_lich_raises_all_the_dead_once_and_sends_skulls() {
     assert_eq!((b.n_actors, b.actors[1].ap), (21, 3), "twelve, with no phylactery left");
     assert!(b.actors[9].has_skill_slot(SSID_EXPLODE));
     assert_eq!(step_by_script(&mut b, 1), None);
+}
+
+#[test]
+fn a_head_wolf_howls_for_its_shaken_pack_and_breaks_out_when_surrounded() {
+    let rows = json!([["actives.werewolf_bite", 4, 6, 1, 1, 0, SLASH], row("actives.direwolf_warcry", 2, 10, 0, 0), row("actives.direwolf_line_breaker", 3, 15, 1, 1)]);
+    let mut b = scene(vec![man(1, 6, 3), with(unit(2, 1, 6, 10), rows), unit(3, 1, 7, 10), unit(4, 1, 6, 12)]);
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1).filter(|_| b.actors[1].beast.ready_round > 0), None, "nobody needs it");
+    b.actors[1].ap = 9;
+    for i in [2, 3] {
+        (b.actors[i].morale, b.actors[i].fat) = (MORALE_FLEEING, 30);
+    }
+    let mut rallied = 0;
+    for seed in 1..40 {
+        let mut c = b.clone();
+        c.rng = FastRng::new(seed);
+        assert_eq!(step_by_script(&mut c, 1), Some(1));
+        assert_eq!((c.actors[2].fat, c.actors[1].beast.ready_round), (5, 4));
+        rallied += c.actors[2..4].iter().filter(|a| a.morale == MORALE_WAVERING || a.morale > MORALE_FLEEING).count();
+    }
+    assert!(rallied > 20, "{rallied}");
+
+    let tile = b.actors[1].tile;
+    for i in [2, 3] {
+        (b.actors[i].side, b.actors[i].morale) = (0, MORALE_STEADY);
+    }
+    let ring = b.map.neighbors[tile as usize];
+    let ring: Vec<i16> = ring.into_iter().filter(|&t| t >= 0).collect();
+    for i in [0, 2, 3] {
+        b.occ_actor[b.actors[i].tile as usize] = -1;
+    }
+    for (i, &t) in [0, 2, 3].iter().zip(&ring) {
+        b.actors[*i].tile = t;
+        b.occ_actor[t as usize] = *i as i16;
+    }
+    let extra = b.actors[0];
+    b.add_actor(extra, ring[3]).unwrap();
+    b.actors[1].beast.ready_round = 200;
+    let left = (1..60).filter(|&seed| {
+        let mut c = b.clone();
+        c.rng = FastRng::new(seed);
+        (c.actors[1].ap, c.actors[1].fat) = (12, 0);
+        step_by_script(&mut c, 1) == Some(1) && c.actors[1].tile != tile
+    }).count();
+    assert!((8..50).contains(&left), "{left} of 59");
+}
+
+#[test]
+fn a_man_to_be_sacrificed_follows_the_priest_and_does_not_fight() {
+    let mut b = scene(vec![man(1, 3, 3), unit(2, 1, 9, 10), unit(3, 1, 5, 10), unit(4, 1, 5, 4)]);
+    (b.actors[2].tgt_attr, b.actors[1].tgt_attr) = (0.1, 1.5);
+    turn(&mut b, 2);
+    assert_eq!(step_by_script(&mut b, 2), Some(2), "the priest goes first");
+    b.actors[1].is_turn_done = 1;
+    assert_eq!(step_by_script(&mut b, 2), Some(1));
+    assert!(b.map.tile_dist(b.actors[2].tile, b.actors[1].tile) < 4);
+    b.actors[2].tile = b.map.neighbors[b.actors[1].tile as usize][0];
+    assert_eq!(step_by_script(&mut b, 2), Some(0));
 }
