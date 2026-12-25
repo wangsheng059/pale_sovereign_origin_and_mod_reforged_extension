@@ -70,4 +70,4 @@ pub use profile::{
     find_ranged_cover_blocker_from_view, item_swap_ap, quick_hands_swap_ap,
 };
 pub use shockwave::apply_devastating_shockwave;
-pub use turns::{on_actor_turn_end, on_actor_turn_start, start_new_round, wait_actor_turn};
+pub use turns::{on_actor_turn_end, on_actor_turn_start, run_away, start_new_round, wait_actor_turn};

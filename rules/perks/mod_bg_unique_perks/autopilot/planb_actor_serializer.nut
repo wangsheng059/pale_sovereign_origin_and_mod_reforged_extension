@@ -18,7 +18,7 @@ F.statPartsJson <- function( _cp )
 };
 
 // What an AI cares about, in hundredths: hit chance, damage and wounds when it weighs a target, how readily it leaves
-// a lost battle, recovers and raises its shield, how far armor and a stout heart put it off, and whether it
+// a lost battle, recovers and raises its shield (men who guard something do so far more), how far armor and a stout heart put it off, and whether it
 // lets others go first before it closes in.
 F.tasteJson <- function( _u )
 {
@@ -28,7 +28,7 @@ F.tasteJson <- function( _u )
         if (agent == null || ::MSU.isNull(agent)) return "";
         local p = agent.getProperties(), ids = ::Const.AI.Behavior.ID, ret = "";
         local mult = function( _id ) { return agent.getBehavior(_id) == null ? 0.0 : p.BehaviorMult[_id]; };
-        foreach (v in [p.TargetPriorityHitchanceMult, p.TargetPriorityDamageMult, p.TargetPriorityHitpointsMult, mult(ids.Retreat), mult(ids.Recover), mult(ids.Shieldwall), p.TargetPriorityArmorMult, p.TargetPriorityBraveryMult, p.PreferWait ? 1.0 : 0.0])
+        foreach (v in [p.TargetPriorityHitchanceMult, p.TargetPriorityDamageMult, p.TargetPriorityHitpointsMult, mult(ids.Retreat), mult(ids.Recover), mult(ids.Shieldwall) * p.OverallDefensivenessMult, p.TargetPriorityArmorMult, p.TargetPriorityBraveryMult, p.PreferWait ? 1.0 : 0.0])
             ret += (ret == "" ? "" : ",") + ::Math.round(v * 100).tointeger();
         return ",\"ai\":[" + ret + "]";
     }
@@ -382,7 +382,8 @@ F.serializeActorCoreJson <- function( _ctx )
                 try {
                     if (mh.isWeaponType(::Const.Items.WeaponType.Throwing))
                     {
-                        remAmmo = mh.getAmmo().tointeger();
+                        // A sling needs no ammunition: stones lie about everywhere.
+                        remAmmo = mh.getAmmoMax() > 0 ? mh.getAmmo().tointeger() : 60;
                     }
                     else
                     {

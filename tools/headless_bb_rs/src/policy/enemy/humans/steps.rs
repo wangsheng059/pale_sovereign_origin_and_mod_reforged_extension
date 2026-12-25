@@ -18,6 +18,8 @@ const LEVEL: f32 = 9.0;
 const OPPONENT: f32 = 2.5;
 const BAD_GROUND: f32 = 4.0;
 const FIRE: f32 = 12.0;
+/// What the terms left out here add up to about: with them a small gain is no reason to leave (5 of 51 recorded chances).
+const REST: f32 = 10.0;
 
 pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
     pass(b, uid) || cover(b, uid)
@@ -82,7 +84,7 @@ fn pass(b: &mut FlatBattleState, uid: usize) -> bool {
     let here = stand(b, uid, b.actors[uid].tile).map_or(1.0, |s| s.0.max(1.0));
     let fatigue = f32::from(b.actors[uid].passing_step_mode_ap_fat(b.map.movement_key(b.actors[uid].tile as usize), 2).1);
     // He would rather stay unless there is a good reason.
-    if there <= here * (1.25 + 0.01 * fatigue) {
+    if there + REST <= (here + REST) * (1.25 + 0.01 * fatigue) {
         return false;
     }
     let attack = blows::best_attack(b, uid);

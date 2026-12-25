@@ -13,7 +13,7 @@ use crate::combat::{
 };
 use crate::hex::{compute_reachable, zoc_count_at, ReachGrid};
 use crate::policy::cavalry::change_weapon;
-use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_ENEMY_AGGRO};
+use crate::policy::{execute_candidate_rs, shieldwall_costs, CandidateAction, REGIME_ENEMY_AGGRO, SHIELDWALL_KIND};
 use crate::state::*;
 
 /// `AI.Tactics`.
@@ -45,8 +45,6 @@ const SURROUND: f32 = 0.06;
 const CHARGE_HURT: f32 = 32.0;
 const MIN_TOTAL: f32 = 4.0;
 
-/// `CandidateAction::kind` of a shieldwall.
-const SHIELDWALL_KIND: u8 = 5;
 /// `findBestMountWebOption`: a web is kept for a target worth this much.
 const MIN_WEB: f32 = 1.05;
 /// What another enemy around a tile and another step cost when he picks where to come into contact. Vanilla's own

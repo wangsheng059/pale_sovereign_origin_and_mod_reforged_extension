@@ -81,3 +81,45 @@ fn every_kind_of_walker_finds_a_tile_and_melee_closes_in() {
         assert!(bow || nearer > 170, "reach {reach}: {nearer} of 200 closer");
     }
 }
+
+#[test]
+fn those_who_prefer_to_wait_close_in_at_the_end_of_the_round() {
+    let field = |waits: i64, y: i64| {
+        let mut me = unit(1, 1, 6, 6);
+        me["ai"] = json!([50, 20, 30, 100, 100, 100, 75, 10, waits]);
+        let mut b = scene(vec![me, unit(2, 0, 6, y)]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = field(100, 11);
+    assert_eq!(moves::open_turn(&mut b, 0), Some(2));
+    b.actors[0].wait_spent = 1;
+    let from = b.actors[0].tile;
+    assert_eq!(moves::open_turn(&mut b, 0), Some(1));
+    assert!(b.actors[0].tile != from);
+    assert_eq!(moves::open_turn(&mut b, 0), None, "once a turn");
+    assert_eq!(moves::open_turn(&mut field(100, 7), 0), None, "somebody to strike at");
+    assert_eq!(moves::open_turn(&mut field(0, 11), 0), None);
+}
+
+#[test]
+fn a_shooter_finds_his_place_before_the_first_shot() {
+    let field = |y: i64, range: i64| {
+        let mut me = unit(1, 1, 6, 2);
+        (me["isRng"], me["isThrow"], me["ammo"], me["pMaxR"]) = (json!(true), json!(true), json!(60), json!(range));
+        me["skSlots"] = json!([["actives.sling_stone", 4, 8, 1, range, 0, 13]]);
+        let mut b = scene(vec![me, unit(2, 0, 6, y)]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    assert_eq!(moves::open_turn(&mut field(10, 6), 0), Some(1), "too far away");
+    let shifts = (1..101).filter(|&seed| {
+        let mut b = field(6, 6).fast_clone(seed);
+        moves::open_turn(&mut b, 0).is_some()
+    }).count();
+    assert!((40..80).contains(&shifts), "{shifts} of 100");
+    let mut b = field(10, 6);
+    b.actors[0].used_skill = 1;
+    assert!(moves::open_turn(&mut b, 0).is_none() && moves::shoots_from_here(&b, 0));
+    assert!(!moves::shoots_from_here(&field(10, 4), 0), "what is thrown by hand flies four tiles");
+}

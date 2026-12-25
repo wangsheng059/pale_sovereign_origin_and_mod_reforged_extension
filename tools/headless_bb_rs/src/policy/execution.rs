@@ -528,7 +528,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     let geom_ok = if p.is_rending_pounce {
                         !b.actors[uid].is_rooted() && d >= 1 && d <= 2 && find_pounce_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
                     } else if p.is_lunge {
-                        !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile) >= 0
+                        !b.actors[uid].is_rooted() && d >= p.min_r && d <= p.max_r && find_lunge_dest(b, b.actors[uid].tile, b.actors[ti].tile, p.max_r) >= 0
                     } else if p.is_ranged {
                         let elev = (b.map.levels[b.actors[uid].tile as usize] - b.map.levels[b.actors[ti].tile as usize]).max(0) as i32;
                         d >= p.min_r && d <= p.max_r + elev && has_los(&b.map, b.actors[uid].tile, b.actors[ti].tile)

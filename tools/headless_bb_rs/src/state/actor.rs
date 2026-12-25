@@ -19,6 +19,41 @@ pub enum CutShort {
     Resuming,
 }
 
+/// What the AI of a unit cares about, in hundredths (`TargetPriority*Mult`, `BehaviorMult`).
+#[derive(Copy, Clone, Debug)]
+pub struct Taste {
+    pub hit: u16,
+    pub damage: u16,
+    pub wound: u16,
+    /// How readily it leaves a lost battle; 0 never does.
+    pub leave: u16,
+    pub recover: u16,
+    pub wall: u16,
+    pub armor: u16,
+    pub bravery: u16,
+    /// `PreferWait`: it lets everybody else go first before it closes in.
+    pub waits: bool,
+}
+
+impl Default for Taste {
+    fn default() -> Self {
+        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 10, waits: false }
+    }
+}
+
+impl Taste {
+    pub fn from_json(v: &serde_json::Value) -> Self {
+        let usual = Taste::default();
+        let Some(list) = v.as_array() else { return usual };
+        let at = |i: usize, other: u16| list.get(i).and_then(|x| x.as_i64()).map_or(other, |x| x.clamp(0, 2000) as u16);
+        Taste {
+            hit: at(0, usual.hit), damage: at(1, usual.damage), wound: at(2, usual.wound),
+            leave: at(3, 0), recover: at(4, usual.recover), wall: at(5, usual.wall), armor: at(6, usual.armor), bravery: at(7, usual.bravery),
+            waits: at(8, 0) > 0,
+        }
+    }
+}
+
 /// Compact `Copy` actor state (~216 bytes, zero pointers/heap allocations).
 #[derive(Copy, Clone, Debug)]
 pub struct FlatActor {
@@ -350,6 +385,9 @@ pub struct FlatActor {
     /// Whom `special.rf_bodyguard` protects, and how far from him.
     pub vip_uid: i8,
     pub vip_radius: u8,
+    pub taste: Taste,
+    /// On his way off a lost field: he fights no more.
+    pub leaving: bool,
     pub fly_swarm_root_k: u8,
     pub nine_lives_buff_turns: i8,
     // Gen 88 Round 2/3 & Round 4 audit fields
@@ -884,6 +922,8 @@ impl Default for FlatActor {
             master_uid: -1,
             vip_uid: -1,
             vip_radius: 0,
+            taste: Taste::default(),
+            leaving: false,
             fly_swarm_root_k: 0,
             nine_lives_buff_turns: 0,
             corpse_poison_turns: 0,

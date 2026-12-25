@@ -667,30 +667,31 @@ pub fn find_pounce_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i1
     best
 }
 
-/// Find a legal landing tile for `actives.lunge` (empty unblocked neighbor of `tgt_tile` at distance 1 from `atk_tile`,
-/// with `|ΔLevel| <= 1` to both `atk_tile` and `tgt_tile`).
-#[inline]
-pub fn find_lunge_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16) -> i16 {
-    if atk_tile < 0 || tgt_tile < 0 || b.map.tile_dist(atk_tile, tgt_tile) != 2 {
+/// `lunge_skill.getDestinationTile`: next to the target and one step away, or, with a reach of three, two steps away
+/// over a clear tile without a second change of height. -1 without one.
+pub fn find_lunge_dest(b: &FlatBattleState, atk_tile: i16, tgt_tile: i16, reach: i32) -> i16 {
+    if atk_tile < 0 || tgt_tile < 0 || !(2..=reach.clamp(2, 3)).contains(&b.map.tile_dist(atk_tile, tgt_tile)) {
         return -1;
     }
-    let al = b.map.levels[atk_tile as usize];
-    let tl = b.map.levels[tgt_tile as usize];
-    for dir in 0..6 {
-        let nb = b.map.neighbors[tgt_tile as usize][dir];
-        if nb >= 0
-            && (nb as usize) < b.map.n_tiles
-            && b.occ_actor[nb as usize] < 0
-            && b.map.static_blocked[nb as usize] == 0
-            && b.map.tile_dist(atk_tile, nb) == 1
-        {
-            let nl = b.map.levels[nb as usize];
-            if (nl - al).abs() <= 1 && (nl - tl).abs() <= 1 {
-                return nb;
+    let free = |t: i16| t >= 0 && (t as usize) < b.map.n_tiles && b.occ_actor[t as usize] < 0 && b.map.static_blocked[t as usize] == 0;
+    let rise = |x: i16, y: i16| (b.map.levels[x as usize] - b.map.levels[y as usize]).abs();
+    let mut far = -1;
+    for next in b.map.neighbors[tgt_tile as usize] {
+        if !free(next) || rise(next, tgt_tile) > 1 {
+            continue;
+        }
+        match b.map.tile_dist(atk_tile, next) {
+            1 if rise(atk_tile, next) <= 1 => return next,
+            2 if reach > 2 && far < 0 => {
+                let is_clear = |&t: &i16| free(t) && b.map.tile_dist(atk_tile, t) == 1 && rise(atk_tile, t) + rise(t, next) <= 1;
+                if b.map.neighbors[next as usize].iter().any(is_clear) {
+                    far = next;
+                }
             }
+            _ => {}
         }
     }
-    -1
+    far
 }
 
 /// Find an intervening actor adjacent to `tgt_uid` strictly closer to `at` (ranged cover blocker).

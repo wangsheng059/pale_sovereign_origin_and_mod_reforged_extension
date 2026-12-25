@@ -381,7 +381,7 @@ pub(super) fn try_attacks_and_walls(
         }
     }
     let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
-    let low_val_sw = !b.has_own_ai(uid) && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
+    let low_val_sw = crate::policy::rules_stances(b, uid) || !b.has_own_ai(uid) && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
     let mut has_adj_uphill_melee = false;
     let mut unacted_melee_within_3 = 0i32;
     if !b.has_own_ai(uid) && my_zoc >= 1 && a.tile >= 0 {

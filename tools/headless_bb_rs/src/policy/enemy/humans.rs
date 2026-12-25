@@ -1,17 +1,21 @@
 //! Human soldiers, outlaws, orcs and goblins.
 
+mod adrenaline;
 mod blows;
 mod greenskins;
 mod guard;
 mod lunge;
 mod mortar;
+mod nets;
 mod orders;
 mod shoves;
+mod stances;
 mod steps;
 mod sweeps;
 mod weapons;
 
-pub(crate) use blows::{aimed_shot, blow_against};
+pub(crate) use blows::{aimed_shot, blow_against, has_blow_at_hand};
+pub(crate) use stances::rules_stances;
 pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard, whipped};
 
 use crate::state::*;
@@ -54,9 +58,18 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             return Some(result);
         }
     }
+    if nets::throw(b, uid) {
+        return Some(1);
+    }
     let a = &b.actors[uid];
     if a.n_bag_weapons > 0 && weapons::change(b, uid) {
         return Some(1);
+    }
+    if blows::throw(b, uid) {
+        return Some(1);
+    }
+    if let Some(result) = stances::act(b, uid).or_else(|| adrenaline::act(b, uid)) {
+        return Some(result);
     }
     let a = &b.actors[uid];
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];

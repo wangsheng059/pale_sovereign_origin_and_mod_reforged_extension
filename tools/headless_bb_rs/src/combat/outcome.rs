@@ -51,7 +51,7 @@ pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
             if !a.is_summon() && !a.is_lich() {
                 e_bros += 1;
             }
-            if a.morale != MORALE_FLEEING {
+            if a.morale != MORALE_FLEEING && !a.leaving {
                 e_active += 1;
             }
         }

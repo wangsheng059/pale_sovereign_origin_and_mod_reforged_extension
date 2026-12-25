@@ -23,7 +23,7 @@ mod soul;
 mod stats;
 mod talents;
 
-pub use actor::{
+pub use actor::{Taste, 
     AllyRole,
     CutShort, FlatActor, PaleCombatState, PetSpawnProfile, PetTemplateKind,
     PFLAG_2H, PFLAG_BATTLE_FORGED, PFLAG_BEAST, PFLAG_CONFIDENT, PFLAG_DODGE, PFLAG_FEARSOME,

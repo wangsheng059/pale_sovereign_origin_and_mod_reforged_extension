@@ -103,6 +103,8 @@ pub struct FlatBattleState {
     pub squad_line_anchor: i8,
     /// `S.Battle.CompanyContact`: the lines have met, and the company's undead leave the formation.
     pub company_contact: bool,
+    /// Enemies the battle began with, 0 if unknown.
+    pub enemies_at_start: u16,
     pub critical_budget_ms: u16,
     pub recent_kill_tile: i16,
     // Gen 88 Stage 1: Fire ground tiles, team-wide 1/battle trackers, Pale resource gates & per-skill dedup seq

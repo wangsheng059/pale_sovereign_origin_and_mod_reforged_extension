@@ -14,6 +14,7 @@ mod humans;
 pub mod moves;
 pub(super) mod riders;
 mod rites;
+mod rout;
 mod strike;
 mod survey;
 mod undead;
@@ -21,7 +22,9 @@ mod undead;
 pub use undead::{
     barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, open_barrow, vampires_wait, zombie_to_possess,
 };
-pub(crate) use humans::{aimed_shot, blow_against, can_charge_to, is_scripted, land_charge, take_root, warcry_heard, whipped};
+pub(crate) use humans::{
+    aimed_shot, blow_against, can_charge_to, has_blow_at_hand, is_scripted, land_charge, rules_stances, take_root, warcry_heard, whipped,
+};
 
 use crate::state::*;
 
@@ -43,7 +46,8 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return ridden;
     }
     // A rider whose own plan is done may still have an order to give.
-    company::step(b, uid)
+    rout::step(b, uid)
+        .or_else(|| company::step(b, uid))
         .or_else(|| footmen::step(b, uid))
         .or_else(|| beasts::step(b, uid))
         .or_else(|| cult::step(b, uid))

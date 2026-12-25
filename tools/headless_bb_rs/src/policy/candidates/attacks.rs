@@ -515,7 +515,7 @@ pub(super) fn add_weapon_attacks(
                         }
                         pdest
                     } else if alt_p.is_lunge {
-                        let ldest = find_lunge_dest(b, a.tile, e.tile);
+                        let ldest = find_lunge_dest(b, a.tile, e.tile, alt_p.max_r);
                         if ldest < 0 || zoc_count_at(b, ldest, side) >= 3 {
                             continue;
                         }

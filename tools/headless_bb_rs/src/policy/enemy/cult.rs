@@ -1,5 +1,6 @@
 //! The cultists of `mod_cultists` and the monks of `mod_reforged_rogues`.
 
+use super::moves;
 use super::strike::{hurt, target_value};
 use crate::combat::{
     check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
@@ -91,6 +92,10 @@ fn heavy_stone(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     if a.disarm_turns != 0 || !is_free(b, uid) {
         return false;
     }
+    if moves::shift(b, uid) {
+        return true;
+    }
+    let a = &b.actors[uid];
     let (here, plain) = (a.tile, AttackProfile::primary_of(a));
     let best = |p: &AttackProfile| {
         let reached = |&o: &usize| {

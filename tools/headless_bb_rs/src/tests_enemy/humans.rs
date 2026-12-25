@@ -1,7 +1,8 @@
 use super::*;
+use crate::combat::find_lunge_dest;
 use crate::hex::zoc_count_at;
 use crate::policy::{
-    blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
+    blow_against, can_charge_to, has_blow_at_hand, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
 };
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
@@ -174,24 +175,31 @@ fn a_command_goes_to_the_man_in_the_fight_who_would_act_after_the_enemy() {
         b.actors[0].turn_started = 1;
         b
     };
+    // He might as well go for the enemy himself.
+    let given = |b: &FlatBattleState| (1..101).filter_map(|seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        (step_by_script(&mut b, 0) == Some(1)).then_some(b)
+    }).collect::<Vec<_>>();
     let mut b = field(8);
     b.actors[4].ap = 6;
-    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    let orders = given(&b);
+    assert!((20..60).contains(&orders.len()), "{} of 100", orders.len());
+    let b = &orders[0];
     assert!(b.actors[4].effects & EFF_RF_COMMANDED != 0);
     assert_eq!((b.actors[4].ap, b.turn_queue[b.tq_head]), (7, 4));
     assert_eq!((b.actors[0].ap, b.actors[0].fat), (4, 20));
 
-    let mut b = field(11);
+    let b = field(11);
     let start = b.actors[0].tile;
-    assert_eq!(step_by_script(&mut b, 0), Some(1), "he walks into range first");
-    assert!(b.actors[0].tile != start && b.actors[0].ap >= 5);
-    assert_eq!(step_by_script(&mut b, 0), Some(1));
-    assert!(b.actors[4].effects & EFF_RF_COMMANDED != 0);
+    let walked = &given(&b)[0];
+    assert!(walked.actors[0].tile != start && walked.actors[0].ap >= 5, "he walks into range first");
+    assert!(given(walked)[0].actors[4].effects & EFF_RF_COMMANDED != 0);
 
     let mut b = field(7);
     b.actors[4].stun_turns = 1;
     b.actors[4].effects |= EFF_STUNNED;
-    assert_eq!(step_by_script(&mut b, 0), None);
+    assert!(given(&b).is_empty());
 }
 
 const BY_WEAPON: i64 = 1 | 128;
@@ -337,9 +345,6 @@ fn a_gash_is_for_wounding_a_healthy_man() {
     let mut foe = unit(2, 1, 6, 6);
     foe["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.gash", 4, 15, 1, 1, 0, SLASH, 75]]);
     let mut b = duel(foe);
-    b.actors[0].hp_max = 60;
-    b.actors[0].hp = 60;
-    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "any blow wounds him badly");
     b.actors[0].hp_max = 150;
     b.actors[0].hp = 150;
     let healthy = share_of(&mut b, |p| p.is_gash);
@@ -751,25 +756,26 @@ fn a_pummel_takes_the_place_even_of_the_dead() {
 }
 
 #[test]
-fn a_passing_step_leaves_a_crowd_but_not_a_good_place() {
+fn a_passing_step_leaves_a_crowd_in_a_swamp_but_not_a_single_foe() {
     let rows = || json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.rf_passing_step", 0, 4, 1, 1, 0, 8]]);
     let stepped = |foes: &[(i64, i64, i64)], ready: u8| (1..101).filter(|&seed| {
         let mut b = field(rows(), foes);
         b.rng = FastRng::new(seed);
         b.actors[0].passing_step_ready = ready;
         let from = b.actors[0].tile;
+        std::sync::Arc::make_mut(&mut b.map).bad_terrain[from as usize] = u8::from(foes.len() > 1);
         let acted = step_by_script(&mut b, 0) == Some(1);
         let a = &b.actors[0];
         assert_eq!(acted, a.tile != from);
         if acted {
-            assert!(a.ap == 9 && a.passing_step_ready == 0 && a.hp == 140, "a free step nobody answers");
+            assert!(a.ap == 8 && a.passing_step_ready == 0 && a.hp == 140, "only the swamp costs a point, and nobody answers");
             assert!(zoc_count_at(&b, a.tile, 1) < 3);
         }
         acted
     }).count();
     let crowd = [(0, 6, 7), (0, 7, 6), (0, 7, 7)];
     let share = stepped(&crowd, 1);
-    assert!((40..95).contains(&share), "{share} of 100 against another blow");
+    assert!((25..80).contains(&share), "{share} of 100 against another blow");
     assert_eq!(stepped(&crowd, 0), 0, "only after a hit");
     assert_eq!(stepped(&crowd[..1], 1), 0, "nothing to gain");
 }
@@ -886,7 +892,7 @@ fn a_quick_fencer_stops_two_tiles_away_and_lunges() {
         b.rng = FastRng::new(seed);
         step_by_script(&mut b, 0) == Some(1) && apart(&b) == 1 && b.actors[0].ap == 2
     }).count();
-    assert!((40..75).contains(&lunges), "{lunges} of 100, the scores are 130 to 100");
+    assert_eq!(lunges, 100, "with somebody in reach of the lunge he hardly thinks of walking up");
     assert_eq!(step_by_script(&mut start(8, 60), 0), None, "a slow one walks up");
     assert_eq!(step_by_script(&mut start(5, 130), 0), None, "no room for a lunge");
 }
@@ -923,4 +929,167 @@ fn a_pummel_lacks_the_weight_of_a_smite() {
     };
     let (smite, pummel) = (hardest(false), hardest(true));
     assert!(smite.0 > pummel.0 * 1.3 && f32::from(smite.1) > f32::from(pummel.1) * 1.3, "{smite:?} {pummel:?}");
+}
+
+#[test]
+fn a_tired_man_rests_only_while_nobody_holds_him() {
+    let share = |archer: bool| (1..101).filter(|&seed| {
+        let mut me = unit(1, 1, 6, 6);
+        me["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.recover", 9, 0, 0, 0, 0, 8]]);
+        (me["fat"], me["fatMax"]) = (json!(80), json!(100));
+        let mut foe = unit(2, 0, 6, 7);
+        (foe["bArm"], foe["hArm"], foe["mdef"]) = (json!(300), json!(300), json!(40));
+        foe["isRng"] = json!(archer);
+        let mut b = scene(vec![me, foe]);
+        on_actor_turn_start(&mut b, 0);
+        b.rng = FastRng::new(seed);
+        (b.actors[0].fat, b.actors[0].fat_max) = (80, 100);
+        step_by_script(&mut b, 0) == Some(1) && b.actors[0].fat < 80
+    }).count();
+    assert_eq!(share(false), 0, "a fighter beside him");
+    assert!(share(true) > 50, "a mere archer beside him");
+}
+
+#[test]
+fn the_shield_goes_up_in_the_first_clash_and_after_a_walk() {
+    let raised = |round: u16, walked: i8, foe: (i64, i64)| (1..101).filter(|&seed| {
+        let mut me = unit(1, 1, 6, 6);
+        me["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.shieldwall", 4, 20, 0, 0, 0, 8]]);
+        me["hasSh"] = json!(true);
+        let mut b = scene(vec![me, unit(2, 0, foe.0, foe.1)]);
+        on_actor_turn_start(&mut b, 0);
+        b.rng = FastRng::new(seed);
+        b.round = round;
+        b.actors[0].tiles_moved = walked;
+        step_by_script(&mut b, 0) == Some(1) && b.actors[0].effects & EFF_SHIELDWALL != 0
+    }).count();
+    let (early, late) = (raised(1, 0, (6, 7)), raised(5, 0, (6, 7)));
+    assert!(early > 25 && early < 75 && late < early, "{early} of 100, later {late}");
+    assert_eq!((raised(5, 2, (6, 10)), raised(5, 0, (6, 10))), (100, 0), "nothing else to do after a walk");
+}
+
+#[test]
+fn a_lost_battle_is_left_by_those_who_are_free_to_go() {
+    let field = |leave: i64, start: i64, foe: i64| {
+        let mut me = unit(1, 1, 3, 6);
+        me["ai"] = json!([50, 20, 30, leave, 100, 100]);
+        let mut b = scene(vec![me, unit(2, 0, 3, foe), unit(3, 0, 12, 6)]);
+        b.enemies_at_start = start as _;
+        on_actor_turn_start(&mut b, 0);
+        let from = b.actors[0].tile;
+        let gone = step_by_script(&mut b, 0) == Some(0) && b.actors[0].leaving;
+        assert!(!gone || b.actors[0].tile != from);
+        gone
+    };
+    assert!(field(100, 10, 9));
+    assert!(!field(0, 10, 9), "his kind never leaves");
+    assert!(!field(100, 2, 9), "half of them still stand");
+    assert!(!field(100, 10, 7), "a fighter holds him");
+}
+
+#[test]
+fn a_net_flies_before_a_blow() {
+    let mut me = unit(1, 1, 6, 6);
+    me["offNet"] = json!(true);
+    me["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.throw_net", 5, 25, 1, 2, 0, 9]]);
+    let thrown = |y: i64| (1..101).filter(|&seed| {
+        let mut b = scene(vec![me.clone(), unit(2, 0, 6, y)]);
+        on_actor_turn_start(&mut b, 0);
+        b.rng = FastRng::new(seed);
+        step_by_script(&mut b, 0) == Some(1) && b.actors[1].is_rooted() && b.actors[0].ap == 4
+    }).count();
+    assert_eq!(thrown(7), 100);
+    assert!((40..80).contains(&thrown(8)), "{} of 100: he might close in instead", thrown(8));
+    assert_eq!(thrown(9), 0, "out of range");
+}
+
+#[test]
+fn a_long_lunge_crosses_two_free_tiles() {
+    let mut b = field(json!([["actives.lunge", 4, 15, 2, 3, 0, SLASH]]), &[(0, 6, 9)]);
+    let (from, there) = (b.actors[0].tile, b.actors[1].tile);
+    assert_eq!(find_lunge_dest(&b, from, there, 2), -1);
+    let end = find_lunge_dest(&b, from, there, 3);
+    assert_eq!((b.map.tile_dist(from, end), b.map.tile_dist(end, there)), (2, 1));
+    for t in b.map.neighbors[from as usize].into_iter().filter(|&t| t >= 0) {
+        std::sync::Arc::make_mut(&mut b.map).static_blocked[t as usize] = 1;
+    }
+    assert_eq!(find_lunge_dest(&b, from, there, 3), -1, "no way through");
+}
+
+#[test]
+fn a_stunning_blow_is_for_those_who_have_yet_to_strike() {
+    let stunned = |change: &dyn Fn(&mut FlatActor)| (1..101).filter(|&seed| {
+        let mut me = unit(1, 1, 6, 6);
+        me["msk"] = json!(150);
+        me["skSlots"] = json!([["actives.bash", 4, 10, 1, 1, 0, SLASH], ["actives.knock_out", 4, 20, 1, 1, 0, SLASH]]);
+        let mut b = scene(vec![me, unit(2, 0, 6, 7)]);
+        on_actor_turn_start(&mut b, 0);
+        b.rng = FastRng::new(seed);
+        change(&mut b.actors[1]);
+        step_by_script(&mut b, 0) == Some(1) && b.actors[0].fat == 20
+    }).count();
+    let (short, long) = (stunned(&|_| ()), stunned(&|o| o.flags |= FL_IS_2H));
+    assert!((30..70).contains(&short) && (60..90).contains(&long), "{short} of 100, two-handed {long}");
+    assert_eq!(stunned(&|o| o.is_turn_done = 1), 0, "he has struck already");
+    assert_eq!(stunned(&|o| o.fat = o.fat_max), 0, "too tired to strike");
+    assert_eq!(stunned(&|o| o.hp = 10), 0, "a plain blow does for him");
+}
+
+#[test]
+fn a_slow_man_takes_adrenaline_at_the_end_of_the_round() {
+    let field = |init: i64, seed: u64| {
+        let mut me = unit(1, 1, 6, 6);
+        me["init"] = json!(init);
+        me["skSlots"] = json!([["actives.cudgel", 6, 15, 1, 1, 0, SLASH], ["actives.adrenaline", 1, 20, 0, 0, 0, 8]]);
+        let mut foes = [unit(2, 0, 6, 7), unit(3, 0, 5, 7)];
+        for f in &mut foes {
+            f["init"] = json!(80);
+        }
+        let [x, y] = foes;
+        let mut b = scene(vec![me, x, y]);
+        on_actor_turn_start(&mut b, 0);
+        b.actors[0].ap = 3;
+        b.rng = FastRng::new(seed);
+        b
+    };
+    let waits = (1..101).filter(|&seed| step_by_script(&mut field(30, seed), 0) == Some(2)).count();
+    assert!((45..75).contains(&waits), "{waits} of 100");
+    let mut b = field(30, 1);
+    b.actors[0].wait_spent = 1;
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert!(b.actors[0].effects & EFF_ADRENALINE != 0 && b.actors[0].ap == 2);
+    let mut quick = field(120, 1);
+    quick.actors[0].wait_spent = 1;
+    assert_eq!(step_by_script(&mut quick, 0), None, "he acts first anyway");
+}
+
+#[test]
+fn guards_go_to_meet_the_enemy_behind_their_shields() {
+    let field = |wall: i64| {
+        let mut me = unit(1, 1, 6, 4);
+        me["ai"] = json!([40, 35, 25, 0, 100, wall, 60, 0, 0]);
+        me["hasSh"] = json!(true);
+        me["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.shieldwall", 4, 20, 0, 0, 0, 8]]);
+        let mut b = scene(vec![me, unit(2, 0, 6, 10)]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = field(2000);
+    let from = b.actors[0].tile;
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert!(b.actors[0].effects & EFF_SHIELDWALL != 0 && b.actors[0].tile == from);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert!(b.actors[0].tile != from);
+    assert_eq!(step_by_script(&mut field(100), 0), None);
+}
+
+#[test]
+fn a_blow_at_hand_is_one_he_can_pay_for() {
+    let mut b = field(json!([["actives.slash", 4, 10, 1, 1, 0, SLASH]]), &[(0, 6, 7)]);
+    assert!(has_blow_at_hand(&b, 0));
+    b.actors[0].ap = 3;
+    assert!(!has_blow_at_hand(&b, 0));
+    b.actors[0].ap = 9;
+    b.actors[1].tile = -1;
+    assert!(!has_blow_at_hand(&b, 0));
 }

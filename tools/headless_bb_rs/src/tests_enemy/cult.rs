@@ -167,6 +167,8 @@ fn a_heavy_stone_dazes() {
     assert!((0..20).any(|_| {
         b.actors[1].ap = 9;
         b.actors[1].fat = 0;
+        // He has looked for a better place already.
+        b.actors[1].tiles_moved = 1;
         assert_eq!(step_by_script(&mut b, 1), Some(1), "it does more than a plain stone");
         assert_eq!(b.actors[1].ap, 3);
         b.actors[0].daze_turns > 0

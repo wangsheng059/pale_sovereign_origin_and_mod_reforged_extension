@@ -204,6 +204,7 @@ fn parse_live_public_value_inner(
         },
         squad_focus_uid: -1,
         company_contact: v.get("coCt").and_then(|x| x.as_bool()).unwrap_or(false),
+        enemies_at_start: v["eMax"].as_u64().unwrap_or(0).min(999) as u16,
         squad_line_anchor: v.get("squadLine").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-3, 3) as i8,
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
@@ -395,6 +396,7 @@ fn parse_live_public_value_inner(
                 a.flags2 |= FL2_PUBLIC_VIS_ROUND;
                 a.effects2 |= EFF2_NON_PLAYER_CTRL;
             }
+            a.taste = super::Taste::from_json(&av["ai"]);
             if let Some(npc) = av.get("nonPC").and_then(|x| x.as_bool()) {
                 if npc {
                     a.effects2 |= EFF2_NON_PLAYER_CTRL;

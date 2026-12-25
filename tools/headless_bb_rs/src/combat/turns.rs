@@ -549,7 +549,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 /// `ai_flee`: away from the nearest enemy as far as the action points last.
-fn run_away(b: &mut FlatBattleState, uid: usize) {
+pub fn run_away(b: &mut FlatBattleState, uid: usize) {
     let nearest = |b: &FlatBattleState, tile: i16| {
         b.actors[..b.n_actors].iter()
             .filter(|o| o.alive_on_map() && o.side != b.actors[uid].side)

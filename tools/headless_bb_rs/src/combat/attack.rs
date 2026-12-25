@@ -756,7 +756,7 @@ fn resolve_expected_hit(
             let lunge_dest = if prof.is_rending_pounce {
                 find_pounce_dest(b, old_t, b.actors[tgt_uid].tile)
             } else {
-                find_lunge_dest(b, old_t, b.actors[tgt_uid].tile)
+                find_lunge_dest(b, old_t, b.actors[tgt_uid].tile, prof.max_r)
             };
             if lunge_dest < 0 {
                 return false;
@@ -2119,7 +2119,7 @@ fn resolve_hit_roll(
         let lunge_dest = if prof.is_rending_pounce {
             find_pounce_dest(b, old_t, b.actors[tgt_uid].tile)
         } else {
-            find_lunge_dest(b, old_t, b.actors[tgt_uid].tile)
+            find_lunge_dest(b, old_t, b.actors[tgt_uid].tile, prof.max_r)
         };
         if lunge_dest < 0 {
             return false;

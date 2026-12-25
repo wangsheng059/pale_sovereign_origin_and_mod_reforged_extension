@@ -340,12 +340,15 @@ fn cheapest_attack(a: &FlatActor) -> i16 {
         .chain((a.pri_ap > 0).then_some(a.pri_ap as i16)).min().unwrap_or(99)
 }
 
-/// The model takes a step with its last points after a shot in a quarter of such turns, live shooters in a tenth.
-const SHOOTER_STAYS: f32 = 0.6;
+const THROWING_RANGE: i8 = 4;
+/// From farther away than this shooters always come closer first.
+const SHOOTING_DISTANCE: i32 = 6;
+/// How often a shooter within range changes his place before he shoots or loads, in recorded battles.
+const SHOOTER_SHIFTS: f32 = 0.6;
 
 /// Without the action points for another blow, a unit that has walked already or stands beside an enemy stays where it is
 /// (`IsWaitingAfterMove` in the engage behaviors).
-pub fn stays_put(b: &mut FlatBattleState, uid: usize) -> bool {
+pub fn stays_put(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     if a.ap >= cheapest_attack(a) {
         return false;
@@ -354,7 +357,7 @@ pub fn stays_put(b: &mut FlatBattleState, uid: usize) -> bool {
     if a.tiles_moved > 0 || b.actors[..b.n_actors].iter().any(|o| o.side != a.side && o.alive_on_map() && !o.non_combatant() && beside(o.tile)) {
         return true;
     }
-    a.is_ranged() && a.used_skill != 0 && b.rng.next_f32() < SHOOTER_STAYS
+    a.is_ranged() && a.used_skill != 0
 }
 
 /// Somebody else still has a turn this round, so the unit can wait (`TurnSequenceBar.canEntityWait`).
@@ -366,6 +369,49 @@ pub(super) fn can_wait(b: &FlatBattleState, uid: usize) -> bool {
 pub fn idle(b: &FlatBattleState, uid: usize) -> u8 {
     let a = &b.actors[uid];
     if a.ap >= cheapest_attack(a).max(4) && can_wait(b, uid) { 2 } else { 0 }
+}
+
+/// How the turn of some enemies opens, whatever the model thinks of it.
+pub fn open_turn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    if a.used_skill != 0 || a.tiles_moved > 0 || a.is_rooted() {
+        return None;
+    }
+    if is_shooter(a) {
+        return shift(b, uid).then_some(1);
+    }
+    let near = nearest_foe(b, uid)?;
+    if !a.taste.waits || near <= i32::from(a.pri_max_r).max(1) {
+        return None;
+    }
+    // `ai_engage_melee` of an agent with `PreferWait`: the others go first, then it closes in.
+    if can_wait(b, uid) { Some(2) } else { walk(b, uid).then_some(1) }
+}
+
+/// `ai_engage_ranged`: at the start of his turn a shooter looks for a better place first.
+pub(super) fn shift(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    if a.used_skill != 0 || a.tiles_moved > 0 || a.is_rooted() {
+        return false;
+    }
+    let near = nearest_foe(b, uid).unwrap_or(1);
+    (near > SHOOTING_DISTANCE || near > 1 && b.rng.next_f32() < SHOOTER_SHIFTS) && walk(b, uid)
+}
+
+/// Archers and slingers, not the men with handgonnes, who load first. A sling counts as a throwing weapon, but nothing thrown by hand flies as far.
+pub(super) fn is_shooter(a: &FlatActor) -> bool {
+    a.is_ranged() && a.flags2 & FL2_HAS_FIREARM == 0 && (a.flags & FL_IS_THROW == 0 || a.pri_max_r > THROWING_RANGE)
+}
+
+/// A shooter whom nobody presses has chosen his place at the start of the turn.
+pub fn shoots_from_here(b: &FlatBattleState, uid: usize) -> bool {
+    is_shooter(&b.actors[uid]) && nearest_foe(b, uid).is_some_and(|near| near > 1)
+}
+
+fn nearest_foe(b: &FlatBattleState, uid: usize) -> Option<i32> {
+    let a = &b.actors[uid];
+    let foes = b.actors[..b.n_actors].iter().filter(|o| o.side != a.side && o.alive_on_map() && !o.non_combatant());
+    foes.map(|o| b.map.tile_dist(a.tile, o.tile)).min()
 }
 
 /// `ai_engage_melee.onEvaluate`: men with long weapons let the front rank go first while the lines have not met.

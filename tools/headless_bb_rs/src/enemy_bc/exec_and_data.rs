@@ -137,7 +137,12 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 return 0;
             }
             let mut prof = AttackProfile::primary_of(&b.actors[uid]);
-            if let Some(aimed) = crate::policy::aimed_shot(&b.actors[uid]).filter(|_| cand.sub_op == ESUB_AIMED_SHOT) {
+            // The live AI draws one of its shots by what they are worth: an aimed one is only certain out of plain reach.
+            let draws = b.has_own_ai(uid) && !b.is_mirror && prof.is_ranged && b.actors[uid].ap >= prof.ap_cost
+                && (prof.min_r..=prof.max_r).contains(&b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile));
+            if cand.sub_op == ESUB_AIMED_SHOT && draws {
+                prof = crate::policy::blow_against(b, uid, ti, prof);
+            } else if let Some(aimed) = crate::policy::aimed_shot(&b.actors[uid]).filter(|_| cand.sub_op == ESUB_AIMED_SHOT) {
                 prof = aimed;
             } else if cand.sub_op == ESUB_AIMED_SHOT {
                 prof.is_aimed = true;
@@ -749,17 +754,36 @@ pub fn act_or_improvise(b: &mut FlatBattleState, uid: usize, cand: &EnemyBcCand)
     step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
 }
 
-/// The scripts in `policy/enemy` have just refused every rite and a pointless spearwall, so the model must not pick
+/// The scripts in `policy/enemy` have just refused every rite, the shield, a breather and a pointless spearwall, so the model must not pick
 /// one after all.
 fn without_refused(b: &FlatBattleState, uid: usize, cands: &mut [EnemyBcCand], n: usize) -> usize {
     let (no_rites, no_wall, no_shield) = (rules_rites(b, uid), wall_is_pointless(b, uid), wall_is_idle(b, uid));
+    let drawn = crate::policy::rules_stances(b, uid);
     let mut kept = 0;
     for i in 0..n {
         let rite = matches!(cands[i].sub_op, ESUB_CRUS_CLEANSE | ESUB_CRUS_SANCTIFY | ESUB_CRUS_HOLY_SMITE | ESUB_CRUS_MERCY
             | ESUB_CRUS_INDICTMENT | ESUB_CRUS_REDEMPTION | ESUB_CRUS_BLESSING | ESUB_CRUS_INSPIRATION | ESUB_CRUS_FLAGELLATE);
         let wall = cands[i].act_type == EACT_SHIELDWALL && cands[i].sub_op == ESUB_SPEARWALL;
         let shield = cands[i].act_type == EACT_SHIELDWALL && cands[i].sub_op != ESUB_SPEARWALL;
-        if !(no_rites && rite || no_wall && wall || no_shield && shield) {
+        let stance = shield && cands[i].sub_op == ESUB_NONE || cands[i].act_type == EACT_RECOVER_OR_BREAK && cands[i].sub_op == ESUB_RECOVER
+            || cands[i].sub_op == ESUB_STUN;
+        if !(no_rites && rite || no_wall && wall || no_shield && shield || drawn && stance) {
+            cands[kept] = cands[i];
+            kept += 1;
+        }
+    }
+    kept
+}
+
+/// How often a fighter with somebody to strike at thinks of slipping away (`ai_disengage`): 20 of 228 recorded chances.
+const SLIPS_AWAY: f32 = 0.09;
+
+/// Without walking, and without footwork unless he `slips` away.
+fn without_steps(cands: &mut [EnemyBcCand], n: usize, slips: bool) -> usize {
+    let mut kept = 0;
+    for i in 0..n {
+        let step = matches!(cands[i].act_type, EACT_MOVE_ADVANCE | EACT_MOVE_FLANK | EACT_MOVE_RETREAT);
+        if !step || cands[i].sub_op != ESUB_NONE && (slips || cands[i].sub_op != ESUB_FOOTWORK) {
             cands[kept] = cands[i];
             kept += 1;
         }
@@ -779,6 +803,9 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     let as_live = model.is_v6_moe && b.has_own_ai(uid) && !b.is_mirror;
     if as_live && moves::lets_front_rank_pass(b, uid) {
         return 2;
+    }
+    if let Some(result) = if as_live { moves::open_turn(b, uid) } else { None } {
+        return result;
     }
     match step_by_model(b, uid, model, temp, aggro_prob, as_live) {
         2 if as_live => moves::idle(b, uid),
@@ -857,6 +884,12 @@ fn step_by_model(b: &mut FlatBattleState, uid: usize, model: &EnemyBcModel, temp
         generate_enemy_bc_cands_ext(b, uid, model.is_v5_moe)
     };
     nc = without_refused(b, uid, &mut cands, nc);
+    if as_live && crate::policy::has_blow_at_hand(b, uid) {
+        let slips = b.rng.next_f32() < SLIPS_AWAY;
+        nc = without_steps(&mut cands, nc, slips);
+    } else if as_live && moves::shoots_from_here(b, uid) {
+        nc = without_steps(&mut cands, nc, true);
+    }
     if nc == 0 {
         return 0;
     }

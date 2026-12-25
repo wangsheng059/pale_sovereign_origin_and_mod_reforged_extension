@@ -150,6 +150,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         squad_focus_uid: -1,
         squad_line_anchor: 0,
         company_contact: false,
+        enemies_at_start: 0,
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
         cavalry_round: CavalryRound::default(),

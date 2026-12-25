@@ -1,5 +1,6 @@
 //! Officers: onslaught, hold steady, blitzkrieg and command, each when its own AI behavior would use it.
 
+use super::{blows, wins_draw};
 use crate::combat::{calc_hitchance, move_actor, AttackProfile};
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::policy::{
@@ -14,6 +15,19 @@ const MIN_PRESSED: usize = 3;
 /// `PossessUndeadZOCMult` and `PossessUndeadOpponentValue`.
 const CONTACT_WEIGHT: f32 = 1.5;
 const FOE_WEIGHT: f32 = 2.0;
+
+/// `Const.AI.Behavior.Score`, less what the fatigue of the skill takes off.
+const COMMAND: f32 = 230.0;
+const BLITZKRIEG: f32 = 13.0;
+const HEARTEN: f32 = 40.0;
+/// A usual score of `ai_engage_melee` with the enemy a few steps away.
+const ENGAGE: f32 = 400.0;
+
+/// Whether an order of this score is given instead of a blow, or of walking on.
+fn comes_first(b: &mut FlatBattleState, uid: usize, score: f32) -> bool {
+    let other = blows::attack_scores(b, uid).map_or(ENGAGE, |(all, _)| all);
+    wins_draw(b, score, other)
+}
 
 pub(super) fn give(b: &mut FlatBattleState, uid: usize) -> bool {
     hearten(b, uid) || blitz(b, uid) || command(b, uid)
@@ -61,9 +75,9 @@ fn hearten(b: &mut FlatBattleState, uid: usize) -> bool {
     let attack = attack && winning.0 >= MIN_PRESSED;
     let hold = hold && losing.0 >= MIN_PRESSED;
     if attack && (!hold || winning.1 >= losing.1) {
-        execute_company_order_rs(b, uid, ORD_SUB_ONSLAUGHT)
+        comes_first(b, uid, HEARTEN * winning.1 as f32) && execute_company_order_rs(b, uid, ORD_SUB_ONSLAUGHT)
     } else {
-        hold && execute_hold_steady_rs(b, uid)
+        hold && comes_first(b, uid, HEARTEN * losing.1 as f32) && execute_hold_steady_rs(b, uid)
     }
 }
 
@@ -102,15 +116,18 @@ fn blitz(b: &mut FlatBattleState, uid: usize) -> bool {
         e.alive() && e.side != a.side && e.effects & EFF_ADRENALINE != 0
             && e.has_skill_slot(SSID_RF_BLITZKRIEG) && e.tac_abil_mask & TAC_RF_BLITZKRIEG == 0
     });
-    let late = in_earshot(b, uid).filter(|&i| {
+    let late: Vec<usize> = in_earshot(b, uid).filter(|&i| {
         let o = &b.actors[i];
-        i != uid && !o.is_stunned() && o.morale != MORALE_FLEEING && o.effects & EFF_ADRENALINE == 0 && {
-            let own = predicted_initiative(o);
-            foes.iter().any(|&(tile, speed)| speed > own && b.map.tile_dist(tile, o.tile) <= 2)
-        }
-    }).count();
+        i != uid && !o.is_stunned() && o.morale != MORALE_FLEEING && o.effects & EFF_ADRENALINE == 0
+    }).map(|i| {
+        let o = &b.actors[i];
+        let own = predicted_initiative(o);
+        foes.iter().filter(|&&(tile, speed)| speed > own && b.map.tile_dist(tile, o.tile) <= 2).count()
+    }).filter(|&faster| faster > 0).collect();
     let company = b.actors[..b.n_actors].iter().filter(|o| o.alive_on_map() && o.side == a.side && o.faction == a.faction).count();
-    !answered && (late >= 4 || late > 0 && late * 4 >= company * 3) && execute_company_order_rs(b, uid, ORD_SUB_BLITZKRIEG)
+    let faster: usize = late.iter().sum();
+    !answered && (late.len() >= 4 || !late.is_empty() && late.len() * 4 >= company * 3)
+        && comes_first(b, uid, BLITZKRIEG * faster as f32) && execute_company_order_rs(b, uid, ORD_SUB_BLITZKRIEG)
 }
 
 /// Command from outside the melee: the man who gains most by acting before the next enemy.
@@ -129,7 +146,7 @@ fn command(b: &mut FlatBattleState, uid: usize) -> bool {
     let (_, range) = a.slot_range(SSID_RF_COMMAND, 1, 3);
     let near = men.iter().find(|&&(_, i)| b.map.tile_dist(a.tile, b.actors[i].tile) <= range);
     if let Some(&(_, man)) = near {
-        return execute_officer_cmd_rs(b, uid, man, OFF_SUB_COMMAND);
+        return comes_first(b, uid, COMMAND) && execute_officer_cmd_rs(b, uid, man, OFF_SUB_COMMAND);
     }
     men.first().is_some_and(|&(_, man)| walk_into_range(b, uid, man, range))
 }
