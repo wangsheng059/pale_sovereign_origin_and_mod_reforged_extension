@@ -1060,6 +1060,22 @@ impl FlatActor {
         }
     }
 
+    /// `effects.withered`: two turns as a rule.
+    pub fn wither(&mut self) {
+        let turns = self.status_turns(2).min(3);
+        let more = turns - self.withered_turns;
+        if more <= 0 {
+            return;
+        }
+        let left = |turns: i8| 1.0 - 0.25 * f32::from(turns);
+        let loss = left(turns) / left(self.withered_turns);
+        self.withered_turns = turns;
+        self.dmg_tot_mult *= loss;
+        self.init_mult *= loss;
+        self.fat_max = (f32::from(self.fat_max) * loss).round() as i16;
+        self.fat_rec -= 5 * i16::from(more);
+    }
+
     /// Percent chance to shake off a new status. Daze, stun, stagger, withering, distraction and grave chill are
     /// physical; their scripts roll the 50% of general resistance and then the 33% on top of it.
     pub fn status_resistance(&self, physical: bool) -> f32 {

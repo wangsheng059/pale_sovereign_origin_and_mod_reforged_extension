@@ -1,21 +1,44 @@
 //! Undead, cultists and barbarians.
 
+mod barbarians;
+mod corpses;
 mod flight;
+mod golem;
 
 pub use flight::{best_flight, fly_towards, vampires_wait};
 
+use crate::hex::zoc_count_at;
 use crate::state::*;
 
-/// The first skill with a script decides whose turn this is; most units have none.
+/// Asks the script of each skill the unit has; most units have none.
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
-    let a = &b.actors[uid];
-    for slot in 0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS) {
-        match b.actors[uid].skill_slots[slot].ssid {
-            SSID_UC_BLOOD_FLIGHT => return flight::step(b, uid, slot),
-            _ => {}
+    for slot in 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS) {
+        let result = match b.actors[uid].skill_slots[slot].ssid {
+            SSID_UC_BLOOD_FLIGHT => flight::step(b, uid, slot),
+            SSID_FLESH_FLURRY => golem::step(b, uid),
+            SSID_EXPLODE => corpses::skull(b, uid, slot),
+            SSID_BURST_CORPSE => corpses::explode(b, uid, slot),
+            SSID_FLESH_PULL => corpses::pull(b, uid, slot),
+            SSID_WITHER => corpses::wither(b, uid, slot),
+            SSID_DRUMS_OF_WAR => barbarians::drum(b, uid, slot),
+            SSID_CRACK_THE_WHIP => barbarians::crack_whip(b, uid, slot),
+            _ => None,
+        };
+        if result.is_some() {
+            return result;
         }
     }
-    None
+    stands_back(b, uid).then_some(0)
+}
+
+/// The fault finder has no behaviour that walks, and the drummer keeps out of a fight his side has joined. Both still
+/// fight whoever reaches them.
+fn stands_back(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let waits = a.has_skill_slot(SSID_FLESH_PULL) || a.has_skill_slot(SSID_DRUMS_OF_WAR) && b.actors[..b.n_actors].iter()
+        .any(|o| o.side == a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= barbarians::HEARING
+            && zoc_count_at(b, o.tile, o.side) > 0);
+    waits && zoc_count_at(b, a.tile, a.side) == 0
 }
 
 /// Whether the unit can pay for a skill now and the game does not call it unusable.
@@ -30,4 +53,8 @@ fn foes_of(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + Clo
         let o = &b.actors[i];
         o.side != side && o.alive_on_map() && !o.non_combatant()
     })
+}
+
+fn can_strike(b: &FlatBattleState, from: i16, to: i16) -> bool {
+    b.map.tile_dist(from, to) == 1 && (b.map.levels[from as usize] - b.map.levels[to as usize]).abs() <= 1
 }

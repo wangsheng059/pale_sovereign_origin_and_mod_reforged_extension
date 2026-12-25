@@ -1742,8 +1742,13 @@ fn parse_live_public_value_inner(
                         Some("actives.cudgel" | "actives.strike_down") => SWEP_EXHAUSTING,
                         Some("actives.hammer" | "actives.batter") => SWEP_MIN_TEN,
                         Some("actives.ghastly_touch") => SWEP_GHASTLY,
+                        Some("actives.greater_flesh_golem_attack") => SWEP_STUNS,
                         _ => 0,
                     };
+                    let sid = sk_slots.get(ri).and_then(|row| row[0].as_str()).unwrap_or("");
+                    if sid.starts_with("actives.golem_") || sid.contains("flesh_golem_attack") {
+                        a.talents.learn(super::Talent::FleshGolem);
+                    }
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {
                         a.slot_dist[idx] = near.clamp(-128, 100) as i8;
                     }

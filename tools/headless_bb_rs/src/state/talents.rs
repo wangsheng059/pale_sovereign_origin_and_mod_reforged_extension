@@ -73,6 +73,10 @@ talents! {
     // `effects.rf_unnerving_presence`, `effects.rf_barrow_chant`, `effects.rf_whimpering_veil`.
     Vampire = "vampire", Frostbound = "frostbound", Warmth = "warmth", Unnerving = "unnerving",
     ShamanChant = "shaman_chant", WhimperingVeil = "whimpering_veil",
+    // `effects.drums_of_war`, gone at the end of the turn: no second drum reaches him until then.
+    Drummed = "drummed",
+    // Lesser and greater flesh golems, told by their attacks.
+    FleshGolem = "flesh_golem",
 }
 
 /// Talents the snapshots list by the id of the skill.

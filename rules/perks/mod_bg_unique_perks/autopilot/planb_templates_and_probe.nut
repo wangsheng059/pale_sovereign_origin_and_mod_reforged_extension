@@ -832,6 +832,7 @@ F.TalentKeys["effects.rf_warmth_potion"] <- "warmth";
 F.TalentKeys["effects.rf_unnerving_presence"] <- "unnerving";
 F.TalentKeys["effects.rf_barrow_chant"] <- "shaman_chant";
 F.TalentKeys["effects.rf_whimpering_veil"] <- "whimpering_veil";
+F.TalentKeys["effects.drums_of_war"] <- "drummed";
 F.TalentKeys["trait.brute"] <- "brute";
 F.TalentKeys["trait.oath_of_wrath"] <- "oath_wrath";
 F.TalentKeys["effects.bgp_necro_hunger"] <- "necro_hunger";

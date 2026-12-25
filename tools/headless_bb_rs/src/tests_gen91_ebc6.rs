@@ -179,8 +179,9 @@ fn test_g91_b2_tactical_eq_mask_and_v6_step_execution() {
 
 #[test]
 fn test_g91_b2_ssid_mapping_for_whip_drums_batter() {
-    assert_eq!(ssid_from_name("actives.crack_the_whip"), SSID_GOBLIN_WHIP);
-    assert_eq!(ssid_from_name("actives.drums_of_war"), SSID_RF_COMMAND);
+    // Neither is what its old alias does: the whip lifts no morale, the drums give no action points.
+    assert_eq!(ssid_from_name("actives.crack_the_whip"), SSID_CRACK_THE_WHIP);
+    assert_eq!(ssid_from_name("actives.drums_of_war"), SSID_DRUMS_OF_WAR);
     assert_eq!(ssid_from_name("actives.batter"), SSID_PRIMARY_MELEE);
 }
 

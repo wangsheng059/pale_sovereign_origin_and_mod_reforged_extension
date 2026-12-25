@@ -1,6 +1,6 @@
 //! `actives.darkflight`: where vampires land, and when they let others go first (`vampire_agent`).
 
-use super::{foes_of, ready};
+use super::{can_strike, foes_of, ready};
 use crate::policy::execute_uc_blood_flight_rs;
 use crate::state::*;
 
@@ -65,10 +65,6 @@ fn value_here(b: &FlatBattleState, uid: usize) -> Option<f32> {
         .filter(|&foe| can_strike(b, tile, b.actors[foe].tile))
         .map(|foe| worth(b, uid, foe, tile))
         .max_by(f32::total_cmp)
-}
-
-fn can_strike(b: &FlatBattleState, from: i16, to: i16) -> bool {
-    b.map.tile_dist(from, to) == 1 && (b.map.levels[from as usize] - b.map.levels[to as usize]).abs() <= 1
 }
 
 /// The best tile next to a foe, else the one closest to a foe, always within the range of the skill.

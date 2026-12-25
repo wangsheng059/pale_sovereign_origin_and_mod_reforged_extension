@@ -380,6 +380,7 @@ fn terrify(b: &mut FlatBattleState, uid: usize) {
 /// `effects.pale_crusader_hq_sanctuary` when a pillar falls: without another one the ward bursts and shakes its side.
 pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     veterans::after_fall(b, victim, tile);
+    super::bursts::skull_bursts(b, victim, tile);
     if b.actors[victim].talents.has(Talent::ShamanChant) {
         end_chant(b, victim);
     }
@@ -471,6 +472,9 @@ fn mend(a: &mut FlatActor, hp: i16) {
 /// `onDamageReceived` of the target, then `onTargetHit` of the attacker.
 pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, hp_dmg: i32) {
     wound(b, tgt, hp_dmg);
+    if prof.slot_wep_meta & SWEP_STUNS != 0 && b.actors[tgt].alive() && b.actors[tgt].flags & FL_IMM_STUN == 0 {
+        b.stun(tgt, 1);
+    }
     let (own, theirs) = (b.actors[atk].talents, b.actors[tgt].talents);
     if !own.any() && !theirs.any() {
         return;
@@ -681,6 +685,7 @@ pub(super) fn turn_end(a: &mut FlatActor, round: u16) {
     ends(&mut a.talents.chant);
     ends(&mut a.talents.daunted);
     a.talents.haunted = 0;
+    a.talents.forget(Talent::Drummed);
     if a.talents.frenzy_until > 0 && round >= a.talents.frenzy_until {
         a.talents.frenzy_until = 0;
     }

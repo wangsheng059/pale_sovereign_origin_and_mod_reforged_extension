@@ -282,3 +282,179 @@ fn miasma_lies_three_rounds_and_hurts_who_stays() {
     // The same men are not worth a second cloud.
     assert!(crate::combat::miasma_spot(&b, 3).is_none_or(|spot| b.map.tile_dist(spot.tile, b.actors[4].tile) <= 1));
 }
+
+/// The greater flesh golem at (5, 6) with 12 action points and foes that cannot be missed.
+fn golem_scene(foes: &[(i64, i64)]) -> FlatBattleState {
+    let mut golem = dead(1, 5, 6, json!([
+        ["actives.greater_flesh_golem_attack", 4, 20, 1, 1, 0, HIT, 100, 0, 25],
+        ["actives.corpse_hurl_skill", 8, 30, 2, 4, 0, HIT | 2 | 4, 241, 110, 40],
+        ["actives.flurry_skill", 12, 30, 1, 1, -15, HIT | 2, 224, 65, 20],
+        ["actives.spike_skill", 12, 30, 1, 1, 0, HIT | 2, 100, 90, 20],
+    ]), &[]);
+    golem["ap"] = json!(12);
+    golem["apMax"] = json!(12);
+    golem["dMin"] = json!(35);
+    golem["dMax"] = json!(50);
+    let mut units = vec![golem];
+    units.extend(foes.iter().enumerate().map(|(i, &(x, y))| unit(2 + i as i64, 0, x, y)));
+    let mut b = scene(units);
+    for a in &mut b.actors[1..=foes.len()] {
+        (a.hp, a.hp_max, a.r1_mdef_unbaked, a.r1_rdef_unbaked) = (2000, 2000, -200.0, -200.0);
+        a.mdef = -200;
+        a.rdef = -200;
+        a.base_mdef = -200;
+        a.base_rdef = -200;
+    }
+    on_actor_turn_start(&mut b, 0);
+    b
+}
+
+fn wounded(b: &FlatBattleState) -> Vec<i16> {
+    b.actors[1..b.n_actors].iter().map(|a| 2000 - a.hp).collect()
+}
+
+#[test]
+fn a_greater_flesh_golem_uses_its_whole_arsenal() {
+    // Two foes beside it, not in a line.
+    let mut b = golem_scene(&[(5, 5), (5, 7), (5, 9)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    let lost = wounded(&b);
+    assert!(lost[0] > 150 && lost[1] > 150 && lost[2] == 0 && b.actors[0].ap == 0, "a flurry on both: {lost:?}");
+
+    // Two in a line.
+    let mut b = golem_scene(&[(5, 5), (5, 4)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    let lost = wounded(&b);
+    assert!(lost.iter().all(|&hp| (105..=225).contains(&hp)) && b.actors[0].ap == 0, "one spike, three times a plain blow, through both: {lost:?}");
+
+    // One alone is worth plain blows, which stun.
+    let mut b = golem_scene(&[(5, 5)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert!(b.actors[1].is_stunned() && b.actors[0].ap == 8);
+
+    // Out of reach they get a corpse, and so does the man next to the target.
+    let mut b = golem_scene(&[(5, 3), (5, 2)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    let mut lost = wounded(&b);
+    lost.sort();
+    assert!((20..=40).contains(&lost[0]) && lost[1] >= 100 && b.actors[0].ap == 4, "{lost:?}");
+}
+
+#[test]
+fn a_flying_skull_explodes_next_to_its_target() {
+    let skull = || {
+        let mut skull = dead(2, 5, 7, json!([["actives.explode", 2, 0, 0, 0, 0, HIT]]), &[]);
+        skull["noWep"] = json!(true);
+        skull["ap"] = json!(6);
+        skull["apMax"] = json!(6);
+        skull
+    };
+    let mut b = scene(vec![unit(1, 0, 5, 5), skull(), dead(3, 6, 5, slash(), &[]), unit(4, 0, 12, 12)]);
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+    assert!(gap(&b, 1, 0) == 1 && b.actors[1].alive(), "it comes close first");
+    assert_eq!(step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+    assert!(!b.actors[1].alive() && (20..=40).contains(&(140 - b_hp(&b))));
+    if gap(&b, 1, 2) == 1 {
+        assert!((10..=20).contains(&(140 - b.actors[2].hp)), "half for its own side");
+    }
+
+    // Killed by somebody else it goes off as well.
+    let mut b = scene(vec![unit(1, 0, 5, 6), skull()]);
+    on_actor_killed(&mut b, Some(0), 1, false);
+    assert!((20..=40).contains(&(140 - b_hp(&b))));
+}
+
+#[test]
+fn a_fault_finder_blows_up_corpses_and_never_walks() {
+    let set = |men: &[(i64, i64)], skills: Value| {
+        let mut units = vec![dead(1, 5, 12, skills, &[])];
+        units.extend(men.iter().enumerate().map(|(i, &(x, y))| unit(2 + i as i64, 0, x, y)));
+        let mut b = scene(units);
+        let corpse = 5 * 16 + 5;
+        b.corpse_tile[corpse] = CORPSE_PRESENT;
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let explode = json!(["actives.corpse_explosion", 8, 10, 1, 99, 0, 8]);
+    let pull = json!(["actives.flesh_pull", 6, 20, 1, 99, 0, HIT]);
+    let mut b = set(&[(5, 4), (5, 6), (9, 5)], json!([explode, pull]));
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert!([1, 2].iter().all(|&i| (25..=50).contains(&(140 - b.actors[i].hp))) && b.actors[3].hp == 140);
+    assert!(b.corpse_tile[5 * 16 + 5] == 0 && b.miasma.len() == 7 && b.actors[0].ap == 1);
+
+    // Nobody stands by the corpse: he drags one there, and the next turn is for the explosion.
+    let mut b = set(&[(5, 2), (5, 7)], json!([explode, pull]));
+    b.actors[0].side = 1;
+    let before: Vec<i16> = b.actors[1..3].iter().map(|a| a.tile).collect();
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(b.actors[0].ap, 3);
+    let moved: Vec<usize> = (1..3).filter(|&i| b.actors[i].tile != before[i - 1]).collect();
+    assert_eq!(moved.len(), 1);
+    assert!(b.map.tile_dist(b.actors[moved[0]].tile, 5 * 16 + 5) <= 1 && b.actors[moved[0]].stagger_turns > 0);
+
+    let mut b = set(&[(5, 2)], json!([pull]));
+    b.corpse_tile[5 * 16 + 5] = 0;
+    let tile = b.actors[0].tile;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 0);
+    assert_eq!(b.actors[0].tile, tile);
+}
+
+#[test]
+fn wither_halves_the_best_man() {
+    let mut b = scene(vec![dead(1, 5, 9, json!([["actives.wither", 3, 10, 1, 7, 0, HIT]]), &[]), unit(2, 0, 5, 5), unit(3, 0, 6, 5)]);
+    b.actors[2].msk = 120;
+    let before = (b.actors[2].stat_initiative(), b.actors[2].fat_max, b.actors[2].dmg_tot_mult, b.actors[2].fat_rec);
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    let a = &b.actors[2];
+    assert!(a.withered_turns == 2 && b.actors[1].withered_turns == 0 && b.actors[0].ap == 6);
+    assert!((a.dmg_tot_mult / before.2 - 0.5).abs() < 0.001 && (a.fat_max - before.1 / 2).abs() <= 1 && a.fat_rec == before.3 - 10);
+    assert!((a.stat_initiative() / before.0 - 0.5).abs() < 0.05);
+    for _ in 0..2 { b.actors[2].recover_from_withering(); }
+    assert!((b.actors[2].dmg_tot_mult / before.2 - 1.0).abs() < 0.001 && b.actors[2].fat_rec == before.3);
+}
+
+#[test]
+fn the_drummer_drums_for_the_tired_and_stays_out_of_the_fight() {
+    let set = |fatigue: i16| {
+        let mut drummer = dead(1, 5, 9, json!([["actives.drums_of_war", 6, 15, 0, 0, 0, 8]]), &[]);
+        drummer["isUd"] = json!(false);
+        let mut b = scene(vec![drummer, unit(2, 1, 5, 6), unit(3, 1, 6, 9), unit(4, 0, 5, 5)]);
+        b.actors[1].fat = fatigue;
+        b.actors[2].fat = 5;
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = set(40);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!((b.actors[1].fat, b.actors[2].fat, b.actors[0].fat, b.actors[0].ap), (25, 0, 0, 3));
+    let tile = b.actors[0].tile;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 0);
+    assert_eq!(b.actors[0].tile, tile, "behind those who fight");
+    b.actors[0].ap = 9;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 0, "a drummed man hears no second drum");
+    assert_eq!(b.actors[1].fat, 25);
+
+    let mut b = set(10);
+    step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+    assert_eq!(b.actors[1].fat, 10, "nobody is tired enough");
+}
+
+#[test]
+fn a_beastmaster_cracks_his_whip_while_unholds_live() {
+    let set = |unhold: bool| {
+        let mut master = dead(1, 5, 9, json!([["actives.whip", 4, 12, 1, 3, 0, HIT], ["actives.crack_the_whip", 4, 10, 0, 0, 0, 8]]), &[]);
+        master["isUd"] = json!(false);
+        let mut beast = unit(2, 1, 6, 9);
+        beast["isUnhold"] = json!(unhold);
+        let mut b = scene(vec![master, beast, unit(3, 0, 5, 1)]);
+        b.actors[1].morale = MORALE_WAVERING;
+        on_actor_turn_start(&mut b, 0);
+        let tile = b.actors[0].tile;
+        step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+        (b.actors[0].ap, b.actors[0].tile == tile, b.actors[1].morale, b.actors[1].ap)
+    };
+    assert_eq!(set(true), (5, true, MORALE_WAVERING, 9), "no gift to the beast");
+    assert!(!set(false).1);
+}

@@ -431,11 +431,22 @@ pub(super) fn fixed_hit(b: &mut FlatBattleState, attacker: usize, target: usize,
         return;
     }
     let prof = AttackProfile { max_r: 1, min_r: 1, dmg_meta: SDMG_KNOWN | SDMG_BLUNT, ..AttackProfile::default() };
+    strike_body(b, attacker, target, [damage as f32; 2], direct, &prof, injures);
+}
+
+/// `HitInfo` of an explosion: `damage` to hitpoints and to armor, on the body.
+pub(super) fn blast(b: &mut FlatBattleState, attacker: usize, target: usize, damage: [f32; 2], direct: f32) {
+    if b.actors[target].alive() {
+        strike_body(b, attacker, target, damage, direct, &untyped(), true);
+    }
+}
+
+fn strike_body(b: &mut FlatBattleState, attacker: usize, target: usize, damage: [f32; 2], direct: f32, prof: &AttackProfile, injures: bool) {
     let extra = b.doom_guidance_mult(target, Some(attacker), false) * soul_received_mult(b, target, attacker);
     let (hit, mut hp, wear) = {
         let (t, a) = (&b.actors[target], &b.actors[attacker]);
-        let hit = receive_hit(t, a, &prof, false, damage as f32, damage as f32, direct, extra);
-        let (hp, wear) = resolve_hit(t, a, &prof, false, &hit);
+        let hit = receive_hit(t, a, prof, false, damage[0], damage[1], direct, extra);
+        let (hp, wear) = resolve_hit(t, a, prof, false, &hit);
         (hit, hp, wear)
     };
     let remaining = i32::from(b.actors[target].body_arm) - wear;
@@ -444,7 +455,7 @@ pub(super) fn fixed_hit(b: &mut FlatBattleState, attacker: usize, target: usize,
         let whole = hit.reg * hit.pierce + (hit.reg * (1.0 - hit.pierce) - wear as f32).max(0.0);
         hp = hp.max(mount_floor(whole));
     }
-    let (hp, wear) = absorb(b, attacker, target, &prof, &hit, hp, wear, true, 1.0);
+    let (hp, wear) = absorb(b, attacker, target, prof, &hit, hp, wear, true, 1.0);
     let burned = is_hellfire(&b.actors[target]);
     land_direct(b, attacker, target, hp, wear, injures);
     if burned {
