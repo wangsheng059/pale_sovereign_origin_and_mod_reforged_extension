@@ -4,7 +4,7 @@ use super::actions::{SM_STANCE_HALF_SWORD, SM_STANCE_MEISTERHAU, SM_STANCE_REVER
 use crate::combat::{
     held_in_saddle,
     AttackProfile, apply_fly_swarm_action_fatigue, calc_hitchance, clear_cover_ally_link,
-    execute_attack, expected_damage_against, on_actor_used_active_skill, validate_cover_ally_links,
+    execute_attack_report_hit, expected_damage_against, on_actor_used_active_skill, validate_cover_ally_links,
 };
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::state::*;
@@ -444,7 +444,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     if a.is_rooted() || a.is_live_slot_root_unusable(SSID_LINE_BREAKER) {
         return false;
     }
-    let (ap_c, fat_c) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
+    let (ap_c, fat_c) = line_breaker_price(&a);
     if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;
     }
@@ -453,14 +453,7 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     if b.map.tile_dist(at, tt) != 1 || (b.map.levels[at as usize] - b.map.levels[tt as usize]).abs() > 1 {
         return false;
     }
-    if (b.actors[ti].flags & FL_IMM_KB) != 0
-        || b.actors[ti].is_rooted()
-        || (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) != 0
-    {
-        return false;
-    }
-    let push_t = find_knockback_dest(b, at, tt);
-    if push_t < 0 {
+    if !can_be_moved(&b.actors[ti]) || find_knockback_dest(b, at, tt) < 0 {
         return false;
     }
     b.actors[uid].ap -= ap_c;
@@ -471,29 +464,66 @@ pub fn execute_line_breaker_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -
     if has_temp_lb {
         b.actors[uid].perks2 &= !PERK2_ONSLAUGHT_TEMP_LB;
     }
-    if held_in_saddle(b, ti) {
-        crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
-        return true;
-    }
-    b.occ_actor[at as usize] = -1;
-    b.occ_actor[tt as usize] = uid as i16;
-    b.occ_actor[push_t as usize] = ti as i16;
-    b.actors[uid].tile = tt;
-    b.actors[uid].tiles_moved += 1;
-    b.actors[uid].deep_cuts_target_uid = -1;
-    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-    b.actors[ti].tile = push_t;
-    b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-    b.actors[uid].effects &= !EFF_COVERED_BY_ALLY;
-    clear_cover_ally_link(b, uid);
-    validate_cover_ally_links(b, ti);
-    b.refresh_dynamic_auras();
-    crate::combat::settle_push(b, ti);
+    shove_and_follow(b, uid, ti, true);
     crate::combat::on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
     true
 }
 
-/// Reforged `actives.rf_swordmaster_tackle`: 6 AP / 15 Fat, r=1, swaps tiles with enemy + free AoO strike + Stun.
+/// An onslaught lends a cheaper line breaker than anybody has of his own.
+pub(crate) fn line_breaker_price(a: &FlatActor) -> (i16, i16) {
+    if a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 {
+        a.adjust_dynamic_skill_ap_fat(None, SSID_LINE_BREAKER, 3, 15)
+    } else {
+        a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30)
+    }
+}
+
+pub(crate) fn can_be_moved(o: &FlatActor) -> bool {
+    o.flags & FL_IMM_KB == 0 && !o.is_rooted() && o.effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY) == 0
+}
+
+/// `line_breaker.onUse`: tires a man and pushes him off his tile, which the pusher takes if he follows.
+pub(crate) fn shove_and_follow(b: &mut FlatBattleState, uid: usize, ti: usize, follows: bool) {
+    let (at, tt) = (b.actors[uid].tile, b.actors[ti].tile);
+    let push_t = find_knockback_dest(b, at, tt);
+    if push_t < 0 || !can_be_moved(&b.actors[ti]) {
+        return;
+    }
+    b.actors[ti].tire_by_shove();
+    if held_in_saddle(b, ti) {
+        return;
+    }
+    b.occ_actor[tt as usize] = -1;
+    b.occ_actor[push_t as usize] = ti as i16;
+    b.actors[ti].tile = push_t;
+    b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    validate_cover_ally_links(b, ti);
+    if follows {
+        step_into(b, uid, tt);
+    }
+    b.refresh_dynamic_auras();
+    crate::combat::settle_push(b, ti);
+}
+
+/// Takes a free tile next to him as part of a skill, past every zone of control.
+pub(crate) fn step_into(b: &mut FlatBattleState, uid: usize, tile: i16) {
+    if b.occ_actor[tile as usize] >= 0 || !b.actors[uid].alive_on_map() {
+        return;
+    }
+    let from = b.actors[uid].tile;
+    b.occ_actor[from as usize] = -1;
+    b.occ_actor[tile as usize] = uid as i16;
+    let a = &mut b.actors[uid];
+    a.tile = tile;
+    a.tiles_moved += 1;
+    a.deep_cuts_target_uid = -1;
+    a.effects2 |= EFF2_STEADY_BRACE_BROKEN;
+    a.effects &= !EFF_COVERED_BY_ALLY;
+    clear_cover_ally_link(b, uid);
+    b.refresh_dynamic_auras();
+}
+
+/// Reforged `actives.rf_swordmaster_tackle`: a free strike; if it lands the man is stunned and they change places.
 pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive_on_map() || !b.actors[ti].alive_on_map() {
         return false;
@@ -514,6 +544,16 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
     b.actors[uid].ap -= ap_c;
     b.actors[uid].spend_skill_fat(fat_c);
     b.actors[uid].used_skill = 1;
+    crate::combat::on_non_free_skill_executed(b, uid, ap_c, true, false, false, false, false);
+    let mut p = AttackProfile::reaction_of(&b.actors[uid]);
+    (p.ap_cost, p.fat_cost, p.fat_is_final) = (0, 0, true);
+    let hit = b.actors[uid].disarm_turns == 0 && execute_attack_report_hit(b, uid, ti, &p).1;
+    if !hit || !b.actors[ti].alive_on_map() || !b.actors[uid].alive_on_map() {
+        return true;
+    }
+    if (b.actors[ti].flags & FL_IMM_STUN) == 0 && (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
+        b.stun(ti, 1);
+    }
     b.actors[uid].tile = tt;
     b.actors[uid].deep_cuts_target_uid = -1;
     b.actors[ti].tile = at;
@@ -522,17 +562,6 @@ pub fn execute_sm_tackle_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> b
     b.actors[ti].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
     b.refresh_dynamic_auras();
     crate::combat::settle_push(b, ti);
-    crate::combat::on_non_free_skill_executed(b, uid, ap_c, true, false, false, false, false);
-    if (b.actors[ti].flags & FL_IMM_STUN) == 0 && (b.actors[ti].effects & (EFF_INDOMITABLE | EFF_HOLD_STEADY)) == 0 {
-        b.stun(ti, 1);
-    }
-    if b.actors[uid].disarm_turns == 0 {
-        let mut p = AttackProfile::primary_of(&b.actors[uid]);
-        p.ap_cost = 0;
-        p.fat_cost = 0;
-        p.fat_is_final = true;
-        let _ = execute_attack(b, uid, ti, &p);
-    }
     true
 }
 

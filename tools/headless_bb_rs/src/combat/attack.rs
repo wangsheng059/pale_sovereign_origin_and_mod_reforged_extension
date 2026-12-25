@@ -1095,6 +1095,7 @@ fn resolve_expected_hit(
                     }
                     b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     fortified_shove(b, atk_uid, actual_tgt, prof);
+                    b.actors[actual_tgt].tire_by_shove();
                     b.refresh_dynamic_auras();
                     settle_push(b, actual_tgt);
                 }
@@ -2628,6 +2629,7 @@ fn resolve_hit_roll(
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 fortified_shove(b, atk_uid, actual_tgt, prof);
+                b.actors[actual_tgt].tire_by_shove();
                 b.refresh_dynamic_auras();
                 settle_push(b, actual_tgt);
             }
@@ -3351,6 +3353,7 @@ fn resolve_hit_roll(
                     b.actors[actual_tgt].tile = push_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                b.actors[actual_tgt].tire_by_shove();
                 if b.occ_actor[tt as usize] < 0 && !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
                     b.occ_actor[at as usize] = -1;
                     b.occ_actor[tt as usize] = atk_uid as i16;

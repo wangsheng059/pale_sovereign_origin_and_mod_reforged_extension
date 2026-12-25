@@ -218,12 +218,18 @@ fn probe_10_orc_line_breaker_uses_4ap_30fat() {
     let mut front = FlatActor::default(); front.hp = 100; front.hp_max = 100;
     add_unit(&mut b, 0, 7, 6, front); // blocker at dist 1
     let mut arch = FlatActor::default(); arch.hp = 70; arch.hp_max = 70; arch.flags |= FL_IS_RANGED;
-    add_unit(&mut b, 0, 5, 6, arch); // backliner behind blocker
+    arch.hp = 20;
+    add_unit(&mut b, 0, 6, 6, arch); // backliner right behind blocker: the live AI looks no farther
 
-    let res = step_actor_regime(&mut b, ou, REGIME_ENEMY_AGGRO);
-    assert_eq!(res, 1);
-    assert_eq!(b.actors[ou].ap, 5);   // 9 - 4 AP (not 5 AP!)
-    assert_eq!(b.actors[ou].fat, 30); // 30 Fat (not 25 Fat!)
+    // It draws between the attack and the line breaker.
+    let broke = (1..40).any(|seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        assert_eq!(step_actor_regime(&mut b, ou, REGIME_ENEMY_AGGRO), 1);
+        assert_eq!(b.actors[ou].ap, 5); // 9 - 4 AP (not 5 AP!)
+        b.actors[ou].fat == 30 // 30 Fat (not 25 Fat!)
+    });
+    assert!(broke);
 }
 
 #[test]

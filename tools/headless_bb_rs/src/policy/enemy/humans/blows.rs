@@ -140,7 +140,7 @@ fn ease(a: &FlatActor, p: &AttackProfile) -> f32 {
 }
 
 /// `queryTargetValue` with the weights most agents use, less what is the same for every blow at one target.
-fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
+pub(super) fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
     let (hp, wear) = expected_damage_against(b, uid, target, p);

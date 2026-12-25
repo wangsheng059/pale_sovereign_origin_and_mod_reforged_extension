@@ -686,8 +686,9 @@ pub(super) fn try_special_actions(
                 return Some(if b.actors[uid].alive() { 1 } else { 0 });
             }
         }
-        let (lb_ap, lb_fat) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
-        if ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && my_zoc >= 1 && a.ap >= lb_ap
+        let (lb_ap, lb_fat) = crate::policy::line_breaker_price(&a);
+        let lent = a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 && a.side == 1 && !b.is_mirror;
+        if !lent && !scripted(b, SSID_LINE_BREAKER) && ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && my_zoc >= 1 && a.ap >= lb_ap
             && a.can_afford_skill_fat(lb_fat)
         {
             let mut back_tiles = [0i16; MAX_ACTORS];

@@ -408,7 +408,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if !a.is_rooted() && (a.flags2 & FL2_HAS_LINE_BREAKER) != 0 && my_zoc >= 1 {
+    if !a.is_rooted() && (a.flags2 & FL2_HAS_LINE_BREAKER) != 0 && my_zoc >= 1 && !scripted(SSID_LINE_BREAKER) {
         let (lb_ap, lb_fat) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
         if a.ap >= lb_ap && (!a.uses_fatigue() || a.fat + lb_fat <= a.fat_max) {
             'lb: for d in 0..6 {
@@ -1747,6 +1747,10 @@ pub fn generate_enemy_bc_cands_mode(
                     let fe = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, fe.tile);
                     if d >= rmin && d <= rmax && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() <= 1 {
+                        // A swordmaster's kick has its own script.
+                        if sl.ssid == SSID_KNOCK_BACK && !a.has_shield() && scripted(SSID_SM_TACKLE) {
+                            continue;
+                        }
                         if sl.ssid == SSID_SHIELD_BASH && (fe.daze_turns > 0 || (fe.flags2 & FL2_IMM_DAZE) != 0) {
                             continue;
                         }

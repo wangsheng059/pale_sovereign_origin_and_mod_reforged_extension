@@ -622,3 +622,91 @@ fn a_net_is_thrown_two_tiles_and_not_at_long_weapons() {
     };
     assert_eq!((nets(8, 4), nets(9, 4), nets(8, 9)), (1, 0, 0));
 }
+
+/// How often the unit at (6, 6) with `rows` shoves the foe at (6, 7) out of 200 first steps.
+fn shoves(rows: Value, others: &[(i64, i64, i64)]) -> usize {
+    let mut all = vec![(0, 6, 7)];
+    all.extend(others);
+    (1..201).filter(|&seed| {
+        let mut b = field(rows.clone(), &all);
+        b.rng = FastRng::new(seed);
+        let place = b.actors[1].tile;
+        step_by_script(&mut b, 0) == Some(1) && b.actors[0].tile == place && b.actors[1].fat == 10 && b.actors[0].ap == 5
+    }).count()
+}
+
+#[test]
+fn a_line_breaker_wants_a_reason() {
+    let rows = || json!([["actives.cleave", 4, 12, 1, 1, 0, SLASH], ["actives.line_breaker", 4, 30, 1, 1, 0, 11]]);
+    assert_eq!(shoves(rows(), &[]), 0, "nothing gained");
+    let friend_behind = shoves(rows(), &[(1, 6, 9), (1, 5, 9), (1, 7, 9)]);
+    assert!((80..170).contains(&friend_behind), "{friend_behind} of 200 against the plain attack");
+}
+
+#[test]
+fn an_onslaught_lends_a_cheap_line_breaker_once() {
+    let mut b = field(json!([["actives.rf_take_aim", 9, 99, 0, 0, 0, 8]]), &[(0, 6, 7), (1, 6, 9), (1, 5, 9), (1, 7, 9)]);
+    b.actors[0].perks2 |= PERK2_ONSLAUGHT_TEMP_LB;
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (6, 15));
+    assert_eq!(b.actors[0].perks2 & PERK2_ONSLAUGHT_TEMP_LB, 0);
+}
+
+#[test]
+fn a_grappling_swordmaster_uses_his_body() {
+    let rows = json!([
+        ["actives.overhead_strike", 6, 9, 1, 1, 0, SLASH],
+        ["actives.rf_swordmaster_kick", 6, 15, 1, 1, 0, 9],
+        ["actives.rf_swordmaster_push_through", 6, 15, 1, 1, 0, 9],
+        ["actives.rf_swordmaster_tackle", 6, 15, 1, 1, 0, 9],
+    ]);
+    let (mut kicked, mut pushed, mut tackled, mut missed) = (0, 0, 0, 0);
+    for seed in 1..301 {
+        let mut b = field(rows.clone(), &[(0, 6, 7), (1, 5, 7), (1, 7, 7), (1, 6, 9)]);
+        b.rng = FastRng::new(seed);
+        b.actors[1].mdef = 40;
+        let (mine, his) = (b.actors[0].tile, b.actors[1].tile);
+        assert_eq!(step_by_script(&mut b, 0), Some(1), "ten times as eager as others");
+        assert_eq!(b.actors[0].ap, 3);
+        let (me, foe) = (&b.actors[0], &b.actors[1]);
+        let staggered = foe.effects & EFF_STAGGERED != 0;
+        match (me.tile == his, foe.tile == mine) {
+            (true, true) => {
+                assert!(foe.is_stunned());
+                tackled += 1;
+            }
+            (true, false) => {
+                assert!(staggered);
+                pushed += 1;
+            }
+            _ if foe.tile != his => {
+                assert!(staggered && !foe.is_stunned());
+                kicked += 1;
+            }
+            _ => {
+                assert!(foe.hp == 140 && !foe.is_stunned(), "whoever is not hit stays where he is");
+                missed += 1;
+            }
+        }
+    }
+    assert!(kicked > 20 && pushed > 10 && tackled > 10 && missed > 30, "{kicked} {pushed} {tackled} {missed}");
+}
+
+#[test]
+fn a_pummel_takes_the_place_even_of_the_dead() {
+    let rows = json!([["actives.rf_pummel", 6, 25, 1, 1, 0, 11]]);
+    let mut b = field(rows, &[(0, 6, 7), (1, 6, 9), (1, 5, 9), (1, 7, 9)]);
+    (b.actors[1].hp, b.actors[1].mdef) = (1, -200);
+    (b.actors[1].body_arm, b.actors[1].head_arm) = (0, 0);
+    let place = b.actors[1].tile;
+    for seed in 1..20 {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        assert_eq!(step_by_script(&mut b, 0), Some(1));
+        if !b.actors[1].alive() {
+            assert_eq!(b.actors[0].tile, place);
+            return;
+        }
+    }
+    panic!("never hit");
+}

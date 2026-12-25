@@ -67,6 +67,7 @@ pub use control::{
     execute_sm_tackle_rs, find_knockback_dest, has_adjacent_hostile_within_lvl1,
     has_linked_shieldwall, has_usable_ammo, has_valid_knockback_dest, is_ranged_ammo_depleted,
 };
+pub(crate) use control::{can_be_moved, line_breaker_price, shove_and_follow, step_into};
 pub use crusader::execute_crusader_skill_rs;
 pub use defense::{
     BannerAuraEval, RangedPinThreatMap, SpearwallPotentialRs, ZoCEntryTradeEv,
