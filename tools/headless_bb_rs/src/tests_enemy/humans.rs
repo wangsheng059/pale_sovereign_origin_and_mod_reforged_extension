@@ -791,3 +791,40 @@ fn a_bodyguard_stands_between_his_charge_and_the_enemy() {
     assert_eq!(step_by_script(&mut far, 0), Some(1));
     assert!(far.map.tile_dist(far.actors[0].tile, far.actors[1].tile) < before);
 }
+
+#[test]
+fn a_mortar_needs_its_engineer_and_fires_every_other_turn() {
+    let mut mortar = unit(1, 1, 8, 13);
+    (mortar["hp"], mortar["hpMax"], mortar["ap"], mortar["apMax"]) = (json!(9999), json!(9999), json!(6), json!(6));
+    (mortar["canMort"], mortar["skSlots"]) = (json!(true), json!([["actives.fire_mortar", 6, 0, 3, 99, 0, 9]]));
+    let mut engineer = unit(2, 1, 8, 12);
+    (engineer["canLMort"], engineer["skSlots"]) = (json!(true), json!([["actives.load_mortar", 7, 10, 0, 0, 0, 8]]));
+    let units = vec![mortar, engineer, unit(3, 0, 4, 3), unit(4, 0, 6, 3), unit(5, 0, 12, 3), unit(6, 1, 12, 4)];
+    let mut b = scene(units);
+    let mark = b.map.neighbors[b.actors[2].tile as usize].into_iter()
+        .find(|&t| t >= 0 && b.map.tile_dist(t, b.actors[3].tile) == 1).unwrap();
+
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!((b.actors[0].ap, b.map.tile_dist(b.actors[0].mortar_target_tile, mark)), (0, 0), "both are caught between them");
+    assert_eq!(step_by_script(&mut b, 0), Some(0));
+
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1), "he loads and stays");
+    assert_eq!((b.actors[1].ap, b.actors[1].fat), (2, 10));
+    assert_eq!(step_by_script(&mut b, 1), Some(0));
+
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(b.actors[0].ap, 0, "the shell takes the turn up");
+    for hit in &b.actors[2..4] {
+        assert!((100..=120).contains(&hit.hp) && hit.shellshocked_turns > 0 && hit.daze_turns == 0);
+    }
+    assert_eq!(b.actors[4].hp, 140);
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+
+    b.actors[1].flags &= !FL_ALIVE;
+    b.actors[0].mortar_target_tile = -1;
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(step_by_script(&mut b, 0), Some(0), "nobody to serve it");
+}

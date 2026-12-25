@@ -1,7 +1,7 @@
 //! Direct damage, cover links, fatigue triggers and periodic effects.
 
 use super::ghost::try_ghost_reform;
-use super::death::{on_actor_killed, try_command_link_share_death};
+use super::death::{flush_pending_death_bursts, on_actor_killed, try_command_link_share_death};
 use super::morale::check_morale_dir;
 use crate::state::*;
 
@@ -828,4 +828,30 @@ pub fn apply_fire_tile_damage(b: &mut FlatBattleState, uid: usize) {
         check_command_link_pain_trigger(b, uid, false);
     }
     super::mount::settle(b, uid);
+}
+
+/// `fire_mortar_skill.onImpact`: the marked tile and the ring around it are hit, friend and foe.
+pub(super) fn land_shell(b: &mut FlatBattleState, mortar: usize) {
+    let mark = std::mem::replace(&mut b.actors[mortar].mortar_target_tile, -1);
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
+    for i in 0..b.n_actors {
+        let o = &b.actors[i];
+        if !o.alive_on_map() || o.is_immobile_mortar() || b.map.tile_dist(mark, o.tile) > 1 {
+            continue;
+        }
+        try_apply_shellshocked(b, i);
+        let blast = b.rng.randint(20, 40) as f32;
+        let o = &mut b.actors[i];
+        let worn = o.body_arm.min((blast * 0.7) as i16);
+        o.body_arm -= worn;
+        let mut hurt = (blast * 0.2 - f32::from(o.body_arm) * 0.1).max(0.0);
+        if o.body_arm <= 0 {
+            hurt += (blast * 0.8 - f32::from(worn)).max(0.0);
+        }
+        apply_unowned_damage(b, i, hurt.round() as i16);
+    }
+    b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
+    if b.death_burst_defer_depth == 0 {
+        flush_pending_death_bursts(b);
+    }
 }
