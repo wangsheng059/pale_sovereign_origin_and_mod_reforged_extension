@@ -752,13 +752,14 @@ pub fn act_or_improvise(b: &mut FlatBattleState, uid: usize, cand: &EnemyBcCand)
 /// The scripts in `policy/enemy` have just refused every rite and a pointless spearwall, so the model must not pick
 /// one after all.
 fn without_refused(b: &FlatBattleState, uid: usize, cands: &mut [EnemyBcCand], n: usize) -> usize {
-    let (no_rites, no_wall) = (rules_rites(b, uid), wall_is_pointless(b, uid));
+    let (no_rites, no_wall, no_shield) = (rules_rites(b, uid), wall_is_pointless(b, uid), wall_is_idle(b, uid));
     let mut kept = 0;
     for i in 0..n {
         let rite = matches!(cands[i].sub_op, ESUB_CRUS_CLEANSE | ESUB_CRUS_SANCTIFY | ESUB_CRUS_HOLY_SMITE | ESUB_CRUS_MERCY
             | ESUB_CRUS_INDICTMENT | ESUB_CRUS_REDEMPTION | ESUB_CRUS_BLESSING | ESUB_CRUS_INSPIRATION | ESUB_CRUS_FLAGELLATE);
         let wall = cands[i].act_type == EACT_SHIELDWALL && cands[i].sub_op == ESUB_SPEARWALL;
-        if !(no_rites && rite || no_wall && wall) {
+        let shield = cands[i].act_type == EACT_SHIELDWALL && cands[i].sub_op != ESUB_SPEARWALL;
+        if !(no_rites && rite || no_wall && wall || no_shield && shield) {
             cands[kept] = cands[i];
             kept += 1;
         }
@@ -775,7 +776,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         return result;
     }
     // Recorded from live enemies, so not for the player's copies in mirror battles.
-    let as_live = model.is_v6_moe && b.actors[uid].side == 1 && !b.is_mirror;
+    let as_live = model.is_v6_moe && b.has_own_ai(uid) && !b.is_mirror;
     if as_live && moves::lets_front_rank_pass(b, uid) {
         return 2;
     }

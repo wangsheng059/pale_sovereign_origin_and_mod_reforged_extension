@@ -646,6 +646,7 @@ mod tests {
             max_cands_override: 0,
             squad_focus_uid: -1,
             squad_line_anchor: 0,
+            company_contact: false,
             critical_budget_ms: 0,
             recent_kill_tile: -1,
             cavalry_round: CavalryRound::default(),

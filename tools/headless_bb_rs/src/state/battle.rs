@@ -101,6 +101,8 @@ pub struct FlatBattleState {
     pub max_cands_override: u8,
     pub squad_focus_uid: i16,
     pub squad_line_anchor: i8,
+    /// `S.Battle.CompanyContact`: the lines have met, and the company's undead leave the formation.
+    pub company_contact: bool,
     pub critical_budget_ms: u16,
     pub recent_kill_tile: i16,
     // Gen 88 Stage 1: Fire ground tiles, team-wide 1/battle trackers, Pale resource gates & per-skill dedup seq
@@ -1411,6 +1413,20 @@ impl FlatBattleState {
         }
         self.squad_focus_uid = -1;
         self.squad_line_anchor = 0;
+    }
+
+    /// A pet, raised undead or guest on the company's side (`nonPC`). The live game moves it with an AI of its own, so the search
+    /// must not choose for it. In mirror battles both sides are played alike.
+    #[inline]
+    pub fn is_ai_ally(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        a.side == 0 && (a.effects2 & EFF2_NON_PLAYER_CTRL) != 0 && !self.is_mirror
+    }
+
+    /// An enemy or an `is_ai_ally`.
+    #[inline]
+    pub fn has_own_ai(&self, uid: usize) -> bool {
+        self.actors[uid].side == 1 || self.is_ai_ally(uid)
     }
 
     #[inline]

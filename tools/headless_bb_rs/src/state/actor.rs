@@ -575,6 +575,21 @@ pub struct FlatActor {
     /// `effects.pale_crusader_aura_receiver` is present, so the aura can act.
     pub crusader_aura_rx: bool,
     pub beast: BeastState,
+    pub ally_role: AllyRole,
+}
+
+/// What moves a unit on the company's side that the player does not steer; pets and guests of other kinds have none of these.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum AllyRole {
+    #[default]
+    None,
+    /// Raised from a corpse (`S.isRaisedFighter`).
+    Raised,
+    /// Summoned by the necromancer's own spells: keeps to the line until it meets the enemy (`PaleFormationSummon`).
+    Formation,
+    /// The deployed main pet (`S.isChampionAI`).
+    Champion,
 }
 
 impl Default for FlatActor {
@@ -1044,6 +1059,7 @@ impl Default for FlatActor {
             crusader_aura_tier: 0,
             crusader_aura_rx: false,
             beast: BeastState::default(),
+            ally_role: AllyRole::None,
         }
     }
 }

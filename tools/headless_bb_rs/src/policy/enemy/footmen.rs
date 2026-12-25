@@ -1,6 +1,7 @@
 //! What fighters on foot do about riders of the other side: pull them down, brace a spearwall, and pick their blows
 //! by what they are worth (`mounts_ai_tactics.nut`, `mounts_ai_strike.nut`).
 
+use super::company;
 use super::riders::{is_lethal, standing_score};
 use super::strike::{best_blow, can_couch_a_charge, main_hand_skill, DAMAGE_VALUE};
 use super::survey::{acts_before, is_bad_tile, is_held};
@@ -29,7 +30,7 @@ const WALL_BAR: f32 = 0.50;
 /// One of ours on foot, while the other side has riders.
 fn faces_riders(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    a.side == 1 && !b.is_mirror && !a.mount.is_cavalry()
+    b.has_own_ai(uid) && !b.is_mirror && !a.mount.is_cavalry()
         && b.actors[..b.n_actors].iter().any(|t| t.side != a.side && t.mount.riding && t.alive_on_map())
 }
 
@@ -42,6 +43,9 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 
 /// `AI.findBestStrikeOption` in place of a plain attack somebody else has decided on. False: he strikes as before.
 pub(crate) fn strike_by_worth(b: &mut FlatBattleState, uid: usize) -> bool {
+    if company::strike(b, uid) {
+        return true;
+    }
     if b.actors[uid].is_ranged() || !faces_riders(b, uid) {
         return false;
     }
@@ -52,7 +56,7 @@ pub(crate) fn strike_by_worth(b: &mut FlatBattleState, uid: usize) -> bool {
 /// `queryTargetValue` for a walker with a spear, a polearm or a long weapon against cavalry.
 pub(crate) fn cavalry_weight(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) -> f32 {
     let (a, t) = (&b.actors[uid], &b.actors[foe]);
-    if a.side != 1 || b.is_mirror || p.is_ranged || a.mount.is_cavalry() || !t.mount.is_cavalry() {
+    if !b.has_own_ai(uid) || b.is_mirror || p.is_ranged || a.mount.is_cavalry() || !t.mount.is_cavalry() {
         return 1.0;
     }
     let (mult, polearm) = anti_cavalry(a, p);

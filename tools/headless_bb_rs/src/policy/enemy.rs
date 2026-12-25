@@ -1,4 +1,4 @@
-//! Scripted moves of enemies that the trained enemy model has no action for.
+//! Scripted moves of enemies, and of allies the player does not steer, that the trained enemy model has no action for.
 //!
 //! A script goes before the model and takes the whole step. It copies the behavior the live AI follows for
 //! one skill, and leaves everything else (marching, plain attacks, stances) to the ordinary policy.
@@ -6,6 +6,7 @@
 mod archers;
 mod beasts;
 mod charges;
+mod company;
 mod crusaders;
 mod footmen;
 mod humans;
@@ -23,6 +24,7 @@ pub(crate) use humans::{aimed_shot, any_blow_against, blow_against, can_charge_t
 
 use crate::state::*;
 
+pub(crate) use company::wall_is_idle;
 pub(crate) use crusaders::rules_rites;
 pub(crate) use footmen::{cavalry_weight, strike_by_worth, wall_is_pointless};
 
@@ -33,15 +35,17 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return ridden;
     }
     let a = &b.actors[uid];
-    if a.side != 1 || b.is_mirror || !a.alive_on_map() || a.morale == MORALE_FLEEING || a.is_stunned() || a.is_sleeping() {
+    if !b.has_own_ai(uid) || b.is_mirror || !a.alive_on_map() || a.morale == MORALE_FLEEING || a.is_stunned() || a.is_sleeping() {
         return ridden;
     }
     // A rider whose own plan is done may still have an order to give.
-    footmen::step(b, uid)
+    company::step(b, uid)
+        .or_else(|| footmen::step(b, uid))
         .or_else(|| beasts::step(b, uid))
         .or_else(|| undead::step(b, uid))
         .or_else(|| humans::step(b, uid))
         .or_else(|| crusaders::step(b, uid))
         .or_else(|| archers::burn(b, uid))
+        .or_else(|| company::advance(b, uid))
         .or(ridden)
 }

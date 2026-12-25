@@ -852,7 +852,7 @@ pub fn generate_afterstate_records_ext(
                     }
 
                     let mut took_custom_action = false;
-                    if b.actors[uid].side == 0 && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
+                    if b.actors[uid].side == 0 && !b.is_ai_ally(uid) && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
                         // Zero-copy public view first so rejected/uncontacted turns NEVER clone `FlatBattleState`!
                         let view_b = PublicBoardView::from_state(&b);
                         let n_vis_e = view_b.n_vis_enemies as usize;
@@ -1468,7 +1468,7 @@ pub fn generate_afterstate_records_fast_g85(
                     let mut took_custom_action = false;
                     let mut skip_mirror_selfplay = false;
                     let is_mirror_s1_sample = b.is_mirror && use_layer_b && b.actors[uid].side == 1;
-                    let is_sample_side = b.actors[uid].side == 0 || is_mirror_s1_sample;
+                    let is_sample_side = b.actors[uid].side == 0 && !b.is_ai_ally(uid) || is_mirror_s1_sample;
                     if is_sample_side && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait()) {
                         if is_mirror_s1_sample {
                             b.flip_perspective();

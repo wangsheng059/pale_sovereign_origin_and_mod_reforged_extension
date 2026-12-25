@@ -23,7 +23,7 @@ fn danger(b: &FlatBattleState, uid: usize) -> f32 {
 /// own, and both sides of a mirror battle, decide for themselves.
 pub fn can_raise_in_peace(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    a.side == 0 || b.is_mirror || a.is_chief() || zoc_count_at(b, a.tile, a.side) == 0 && danger(b, uid) < MAX_DANGER
+    !b.has_own_ai(uid) || b.is_mirror || a.is_chief() || zoc_count_at(b, a.tile, a.side) == 0 && danger(b, uid) < MAX_DANGER
 }
 
 /// What it is worth to have somebody rise at `tile`: close to many foes, best next to one nobody holds.

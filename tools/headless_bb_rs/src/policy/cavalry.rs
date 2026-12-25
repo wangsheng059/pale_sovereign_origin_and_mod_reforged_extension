@@ -23,7 +23,7 @@ const MAX_LAUNCH_TILES: usize = 14;
 /// `None` leaves the step to the ordinary policy.
 pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
-    if a.mount.riding && a.side == 1 && !b.is_mirror {
+    if a.mount.riding && b.has_own_ai(uid) && !b.is_mirror {
         return super::enemy::riders::step(b, uid);
     }
     ride(b, uid).then_some(1)

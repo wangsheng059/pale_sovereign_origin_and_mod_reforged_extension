@@ -10,7 +10,7 @@ pub(super) fn try_special_actions(
 
     let (hs_ap_b, hs_fat_b) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
     // Enemies hold steady by the rule of their own AI, `enemy/humans/orders.rs`.
-    if (side == 0 || b.is_mirror)
+    if (!b.has_own_ai(uid) || b.is_mirror)
         && (a.skills & SK_HOLD_STEADY) != 0
         && !a.is_live_slot_root_unusable(SSID_HOLD_STEADY)
         && a.ap >= hs_ap_b
@@ -526,7 +526,7 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if side == 1 && (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0
+    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_RF_BEARDED_BLADE) != 0
         && (a.effects2 & EFF2_BEARDED_BLADE) == 0
         && a.disarm_turns == 0
         && my_zoc >= 1
@@ -537,7 +537,7 @@ pub(super) fn try_special_actions(
             return Some(1);
         }
     }
-    if side == 1 && (a.tac_abil_mask & TAC_RF_FOLLOW_UP) != 0
+    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_RF_FOLLOW_UP) != 0
         && (a.effects2 & EFF2_FOLLOW_UP) == 0
         && a.disarm_turns == 0
         && a.is_2h()
@@ -551,7 +551,7 @@ pub(super) fn try_special_actions(
             return Some(1);
         }
     }
-    if side == 1 && (a.tac_abil_mask & TAC_TAUNT) != 0 && a.has_shield() && a.hp_pct() >= 0.45 && a.ap >= 4 {
+    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_TAUNT) != 0 && a.has_shield() && a.hp_pct() >= 0.45 && a.ap >= 4 {
         let mut best_tt: Option<(f32, usize)> = None;
         for &fi in foes {
             let e = &b.actors[fi];
@@ -574,7 +574,7 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if side == 1 && (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && a.disarm_turns == 0 && a.ap >= 3 {
+    if b.has_own_ai(uid) && (a.tac_abil_mask & TAC_HOOK_SHIELD) != 0 && a.disarm_turns == 0 && a.ap >= 3 {
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);
@@ -588,7 +588,7 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if side == 1 && (a.bomb_mask & (BOMB_GRAVE_CHILL | BOMB_DAZE | BOMB_FIRE | BOMB_ACID | BOMB_HOLY)) != 0 && a.ap >= 5 {
+    if b.has_own_ai(uid) && (a.bomb_mask & (BOMB_GRAVE_CHILL | BOMB_DAZE | BOMB_FIRE | BOMB_ACID | BOMB_HOLY)) != 0 && a.ap >= 5 {
         for &(bit, sub_b) in &[
             (BOMB_GRAVE_CHILL, BOMB_SUB_GRAVE_CHILL),
             (BOMB_DAZE, BOMB_SUB_DAZE),
@@ -689,7 +689,7 @@ pub(super) fn try_special_actions(
             }
         }
         let (lb_ap, lb_fat) = crate::policy::line_breaker_price(&a);
-        let lent = a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 && a.side == 1 && !b.is_mirror;
+        let lent = a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 && b.has_own_ai(uid) && !b.is_mirror;
         if !lent && !scripted(b, SSID_LINE_BREAKER) && ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && my_zoc >= 1 && a.ap >= lb_ap
             && a.can_afford_skill_fat(lb_fat)
         {
@@ -829,7 +829,7 @@ pub(super) fn try_ranged_control(
             }
         }
     }
-    let (hg_ap, hg_fat) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, if a.side == 1 { 4 } else { 5 });
+    let (hg_ap, hg_fat) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, if b.has_own_ai(uid) { 4 } else { 5 });
     if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0 && my_zoc == 0 && a.ap >= hg_ap && a.can_afford_skill_fat(hg_fat) {
         let has_ta = (a.effects & EFF_TAKE_AIM) != 0;
         let mut best_aim: i16 = -1;
@@ -924,13 +924,13 @@ pub(super) fn try_ranged_control(
     let td_ssid_r = if use_ps_r { SSID_POCKET_SAND } else { SSID_THROW_DIRT };
     let (td_ap, td_fat) = a.slot_ap_fat(td_ssid_r, 3, 5);
     if (use_ps_r || use_td_r) && my_zoc >= 1 && a.ap >= td_ap
-        && (a.side == 1 || a.ap < a.dynamic_ap_max())
+        && (b.has_own_ai(uid) || a.ap < a.dynamic_ap_max())
         && a.can_afford_skill_fat(td_fat)
     {
         for &fi in foes {
             let e = &b.actors[fi];
             if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.effects & EFF_DISTRACTED) == 0 && !e.is_ranged()
-                && (a.side == 1 || e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 85)
+                && (b.has_own_ai(uid) || e.is_2h() || (e.flags & FL_HVT_ELITE) != 0 || (e.dmg_min + e.dmg_max) >= 85)
             {
                 b.actors[uid].ap -= td_ap;
                 b.actors[uid].spend_skill_fat(td_fat);

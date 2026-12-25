@@ -128,7 +128,7 @@ pub fn run_full_battle_rs(
                 }
             }
             b.active_uid = uid as i16;
-            let is_enemy = b.actors[uid].side == 1;
+            let is_enemy = b.has_own_ai(uid);
             let mut safety = 0;
             let mut did_wait = false;
 

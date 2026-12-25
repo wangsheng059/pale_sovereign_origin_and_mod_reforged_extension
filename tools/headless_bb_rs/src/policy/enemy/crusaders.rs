@@ -12,7 +12,7 @@ use crate::state::*;
 
 /// Whether the scripts below decide on the rites of `uid`, so that the ordinary policy must keep its hands off them.
 pub(crate) fn rules_rites(b: &FlatBattleState, uid: usize) -> bool {
-    b.actors[uid].side == 1 && !b.is_mirror
+    b.has_own_ai(uid) && !b.is_mirror
 }
 
 /// The rites in the order of their scores (`crusader_config.nut`): all of them go before a plain attack.

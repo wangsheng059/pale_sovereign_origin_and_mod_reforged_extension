@@ -69,8 +69,8 @@ pub fn playout_battle_with_deadline(
                     continue;
                 }
             }
-            let is_enemy_side = b.actors[uid].side == 1;
-            let rg = if !is_enemy_side { p_regime } else { eff_e_rg };
+            let own_ai = b.has_own_ai(uid);
+            let rg = if !own_ai { p_regime } else { eff_e_rg };
             let mut safety = 0;
             let mut did_wait = false;
             while b.actors[uid].alive() && b.actors[uid].is_turn_done == 0 && b.actors[uid].can_continue_turn() && safety < 10 {
@@ -79,7 +79,7 @@ pub fn playout_battle_with_deadline(
                 if e2 {
                     return (w2, eval_battle_utility(b, false), b.round);
                 }
-                let step_res = if is_enemy_side {
+                let step_res = if own_ai {
                     if let Some((ebc, ebc_temp, ebc_aggro_prob)) = ebc_ref {
                         crate::enemy_bc::step_enemy_bc_mixed(b, uid, ebc, ebc_temp, ebc_aggro_prob)
                     } else {

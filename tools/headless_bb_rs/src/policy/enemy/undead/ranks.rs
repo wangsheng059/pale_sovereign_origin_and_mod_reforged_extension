@@ -20,6 +20,9 @@ fn left(a: &FlatActor) -> f32 {
 /// with a spent or much lesser friend in front of him, if he can still strike from there.
 pub(super) fn take_the_front(b: &mut FlatBattleState, uid: usize, slot: usize) -> Option<u8> {
     let a = &b.actors[uid];
+    if a.ally_role == AllyRole::Champion {
+        return None;
+    }
     let strikes_from = |tile: i16| foes_of(b, uid).any(|foe| can_strike(b, tile, b.actors[foe].tile));
     if a.last_rot_partner_uid >= 0 || a.is_ranged() || a.pri_max_r != 1 || a.is_rooted() || !ready(a, slot)
         || a.ap - a.slot_ap_fat_by_idx(slot).0 < i16::from(a.pri_ap) || left(a) <= SPENT || strikes_from(a.tile)
@@ -40,8 +43,13 @@ pub(super) fn take_the_front(b: &mut FlatBattleState, uid: usize, slot: usize) -
                 && strikes_from(o.tile)
         })
         .min_by(|&x, &y| left(&b.actors[x]).total_cmp(&left(&b.actors[y])))?;
+    swap_places(b, uid, friend).then_some(1)
+}
+
+/// `actives.rotation` as such.
+pub(crate) fn swap_places(b: &mut FlatBattleState, uid: usize, friend: usize) -> bool {
     if !pay(b, uid, SSID_ROTATION, 3, 5) {
-        return None;
+        return false;
     }
     let (here, front) = (b.actors[uid].tile, b.actors[friend].tile);
     b.actors[uid].tile = front;
@@ -52,7 +60,7 @@ pub(super) fn take_the_front(b: &mut FlatBattleState, uid: usize, slot: usize) -
     b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
     b.actors[friend].rot_rescued_round = b.round;
     b.refresh_dynamic_auras();
-    Some(1)
+    true
 }
 
 const UNUSED: [u8; 8] = [SSID_SHIELDWALL, SSID_SPEARWALL, SSID_RIPOSTE, SSID_SPLIT_SHIELD, SSID_HOOK_SHIELD, SSID_RF_BEARDED_BLADE,

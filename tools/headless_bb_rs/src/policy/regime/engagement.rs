@@ -381,10 +381,10 @@ pub(super) fn try_attacks_and_walls(
         }
     }
     let skip_sw_vs_unhold = adj_unhold_fling && my_zoc == 1 && (a.effects & EFF_INDOMITABLE) == 0;
-    let low_val_sw = a.side == 0 && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
+    let low_val_sw = !b.has_own_ai(uid) && crate::policy::is_low_value_shieldwall_rs(b, uid, foes, my_zoc);
     let mut has_adj_uphill_melee = false;
     let mut unacted_melee_within_3 = 0i32;
-    if a.side == 0 && my_zoc >= 1 && a.tile >= 0 {
+    if !b.has_own_ai(uid) && my_zoc >= 1 && a.tile >= 0 {
         let a_lvl_eng = b.map.levels[a.tile as usize];
         for &fi in foes {
             let fe = &b.actors[fi];
@@ -413,7 +413,7 @@ pub(super) fn try_attacks_and_walls(
     if can_use_pri {
         // Under heavy multi-source or uphill ZoC pressure, raise Shieldwall before the primary melee swing
         // whenever AP and fatigue still support 1 swing afterwards.
-        if a.side == 0
+        if !b.has_own_ai(uid)
             && !pri.is_ranged
             && a.has_shield()
             && (a.skills & SK_SHIELDWALL) != 0
@@ -661,20 +661,20 @@ pub(super) fn try_attacks_and_walls(
         && (foes.len() <= 2 || (b.round >= 16 && foes.len() <= 3)) && a.hp_pct() >= 0.48
         && a.uses_fatigue() && a.fat + sw_fat_s + 18 > a.fat_max;
     if !skip_sw_vs_unhold && !skip_sw_g83_eg && a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0 && a.ap >= sw_ap_s && a.can_afford_skill_fat(sw_fat_s) {
-        let (sw_imm_m, sw_in_rng_s) = if a.side == 0 && my_zoc == 0 {
+        let (sw_imm_m, sw_in_rng_s) = if !b.has_own_ai(uid) && my_zoc == 0 {
             shieldwall_precontact_threat(b, uid, foes)
         } else {
             (false, 0)
         };
-        let enemy_phalanx_sw = a.side == 1 && (
+        let enemy_phalanx_sw = b.has_own_ai(uid) && (
             ((a.flags & FL_SKELETON) != 0 && min_ed <= 4)
             || ((a.flags & FL_SKELETON) == 0
                 && (my_zoc >= 1 || min_ed == 3 || (min_ed == 2 && a.ap < 2 + pri.ap_cost))
                 && a.can_afford_skill_fat(sw_fat_s + 12))
         );
-        let healthy_1v1_sw_spam = a.side == 0 && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
+        let healthy_1v1_sw_spam = !b.has_own_ai(uid) && crate::policy::is_healthy_1v1_nonburst_shieldwall_spam(b, uid, foes, my_zoc);
         let starves_atk_sw = crate::policy::shieldwall_starves_valuable_attack_rs(b, uid, foes, my_zoc, sw_ap_s, sw_fat_s);
-        let player_live_sw = a.side == 0 && !low_val_sw && (
+        let player_live_sw = !b.has_own_ai(uid) && !low_val_sw && (
             my_zoc >= 2
             || (my_zoc == 1
                 && !healthy_1v1_sw_spam
@@ -687,7 +687,7 @@ pub(super) fn try_attacks_and_walls(
                 && (sw_in_rng_s >= 3 || (b.round >= 2 && sw_imm_m && a.hp_pct() < 0.80))
                 && a.can_afford_skill_fat(sw_fat_s + 20))
         );
-        if enemy_phalanx_sw || player_live_sw || (a.side == 1 && my_zoc >= 1) {
+        if enemy_phalanx_sw || player_live_sw || (b.has_own_ai(uid) && my_zoc >= 1) {
             b.actors[uid].ap -= sw_ap_s;
             b.actors[uid].spend_skill_fat(sw_fat_s);
             b.actors[uid].used_skill = 1;
@@ -701,7 +701,7 @@ pub(super) fn try_attacks_and_walls(
         && a.can_afford_skill_fat(spw_fat)
     {
         let spw = evaluate_spearwall_potential_rs(b, uid);
-        let spw_ok = if a.side == 0 {
+        let spw_ok = if !b.has_own_ai(uid) {
             // In open-field squad battles, intelligent humanoids/skeletons route around Spearwall rather than charging into it;
             // only auto-cast default `base` Spearwall vs rushers (Zombies/Beasts/Chargers), on chokes/high ground, or in <=2-man stands.
             let has_spw_val_ctx = spw.unscreened_rusher_total >= 1

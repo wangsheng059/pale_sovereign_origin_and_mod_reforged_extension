@@ -5,7 +5,7 @@ mod corpses;
 mod flight;
 mod golem;
 mod raisers;
-mod ranks;
+pub(super) mod ranks;
 
 pub use flight::{best_flight, fly_towards, vampires_wait};
 pub use raisers::{barrow_to_open, can_raise_in_peace, corpse_to_raise, open_barrow, zombie_to_possess};

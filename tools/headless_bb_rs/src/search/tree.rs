@@ -403,7 +403,8 @@ pub(super) fn sync_actor_rng(b: &mut FlatBattleState, sync_seed: u64, uid: usize
 /// so stopping PUCT descent at `max_depth` or unexpanded edges NEVER drops a popped ally's turn!
 #[inline]
 pub(super) fn finish_popped_actor_turn(b: &mut FlatBattleState, uid: usize, regime: u8, sync_seed: u64) {
-    let ebc_snap = if uid < b.n_actors && b.actors[uid].side == 1 && regime == REGIME_ENEMY_BC {
+    let regime = if uid < b.n_actors && b.is_ai_ally(uid) { REGIME_ENEMY_BC } else { regime };
+    let ebc_snap = if uid < b.n_actors && b.has_own_ai(uid) && regime == REGIME_ENEMY_BC {
         crate::enemy_bc::get_enemy_bc_snapshot().filter(|(m, _, _)| !b.is_mirror || m.is_v6_moe)
     } else {
         None
@@ -424,7 +425,7 @@ fn finish_popped_actor_turn_with_ebc(
         return;
     }
     sync_actor_rng(b, sync_seed, uid);
-    let use_ebc = b.actors[uid].side == 1
+    let use_ebc = b.has_own_ai(uid)
         && regime == REGIME_ENEMY_BC
         && ebc_ref.map_or(false, |(m, _, _)| !b.is_mirror || m.is_v6_moe);
     let eff_rg = if regime == REGIME_ENEMY_BC || regime == REGIME_ENEMY_AGGRO_PURE {
@@ -571,7 +572,7 @@ fn step_and_advance_to_next_decision(
                 continue;
             }
         }
-        if b.actors[nu].side == 0 && (b.actors[nu].ap >= 4 || b.actors[nu].can_second_wind_wait()) {
+        if b.actors[nu].side == 0 && !b.is_ai_ally(nu) && (b.actors[nu].ap >= 4 || b.actors[nu].can_second_wind_wait()) {
             let cc = generate_candidates_rs(b, nu, 2);
             if cc.len() >= 2 {
                 return Some((nu, false));
@@ -583,7 +584,7 @@ fn step_and_advance_to_next_decision(
             }
         }
         // Resolve non-HVT enemy (or trivial ally) cleanly
-        let rg = if b.actors[nu].side == 0 { fallback_regime } else { enemy_regime };
+        let rg = if !b.has_own_ai(nu) { fallback_regime } else { enemy_regime };
         finish_popped_actor_turn_with_ebc(b, nu, rg, sync_seed, ebc_ref);
     }
     None

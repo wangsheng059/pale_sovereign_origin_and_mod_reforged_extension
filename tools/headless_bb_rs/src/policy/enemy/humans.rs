@@ -74,7 +74,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 
 /// Whether a script here decides when the unit uses this skill, so that the model must not.
 pub(crate) fn is_scripted(b: &FlatBattleState, a: &FlatActor, ssid: u8) -> bool {
-    a.side == 1 && !b.is_mirror && script_of(ssid) != 0 && a.has_skill_slot(ssid)
+    (a.side == 1 || a.effects2 & EFF2_NON_PLAYER_CTRL != 0) && !b.is_mirror && script_of(ssid) != 0 && a.has_skill_slot(ssid)
 }
 
 /// Action points and fatigue of a skill the unit can use right now.

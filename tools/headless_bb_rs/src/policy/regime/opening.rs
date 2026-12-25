@@ -10,7 +10,7 @@ pub(super) fn try_equipment_and_rally(
 
     // 2b. Out-of-ammo ranged units switch to 1H melee sidearm (never hijack unloaded reloadable crossbows/handgonnes!)
     // A live enemy has only what is in his bag, and `enemy/humans/weapons.rs` has drawn it already.
-    let bag_is_known = side == 1 && !b.is_mirror && (a.flags2 & FL2_LIVE_SKILLS) != 0;
+    let bag_is_known = b.has_own_ai(uid) && !b.is_mirror && (a.flags2 & FL2_LIVE_SKILLS) != 0;
     if a.is_ranged() && is_ranged_ammo_depleted(&a) && !bag_is_known {
         let qh_free = (a.perks & PERK_QUICK_HANDS) != 0 && a.quick_hands_spent == 0;
         let swap_ap: i16 = if qh_free { 0 } else { 4 };
@@ -51,7 +51,7 @@ pub(super) fn try_equipment_and_rally(
         let (rl_ap, rl_fat) = a.slot_ap_fat(
             if is_fa { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD },
             if is_fa { 6 } else { 4 },
-            if is_fa { 15 } else if a.side == 1 { 15 } else { 20 },
+            if is_fa { 15 } else if b.has_own_ai(uid) { 15 } else { 20 },
         );
         if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
             b.actors[uid].ap -= rl_ap;

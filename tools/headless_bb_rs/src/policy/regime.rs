@@ -500,7 +500,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         min_ed,
     };
 
-    if b.map.is_night && side != 0 && a.has_skill_slot(SSID_GRANT_NIGHT_VISION) {
+    if b.map.is_night && b.has_own_ai(uid) && a.has_skill_slot(SSID_GRANT_NIGHT_VISION) {
         if let Some(tile) = super::field_skills::best_night_tile(b, uid) {
             if super::field_skills::grant_night(b, uid, tile) { return 1; }
         }
@@ -774,7 +774,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     if r1_p1_unsh1_wait_for_shields {
         return 2;
     }
-    if !bypass_hold_for_fire && !suppress_tank_lag_wait && a.side == 0 && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
+    if !bypass_hold_for_fire && !suppress_tank_lag_wait && !b.has_own_ai(uid) && !b.is_mirror && b.round <= 6 && my_zoc == 0 && !a.is_ranged()
         && regime != REGIME_AGGRESSIVE_HVT && regime != REGIME_ENEMY_AGGRO
     {
         let mut engaged_allies_r = 0usize;
@@ -904,7 +904,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     // 10b. Turn-Order Sync Wait for unshielded Reach-2 Polearms / Bannermen (R1-R3 Phase 1):
     // Let slower heavy-armor Shieldbearers and unacted enemy frontliners move first instead of walking to unscreened dist == 2!
     let is_unsh_reach2_r = !a.has_shield() && !a.is_ranged() && !a.is_chief() && pri.max_r >= 2;
-    if !bypass_hold_for_fire && a.side == 0 && is_unsh_reach2_r && my_zoc == 0 && min_ed > pri.max_r
+    if !bypass_hold_for_fire && !b.has_own_ai(uid) && is_unsh_reach2_r && my_zoc == 0 && min_ed > pri.max_r
         && a.wait_spent == 0 && b.round <= 3 && ((a.perks & PERK_DECISIVE) == 0 || b.round == 1) && b.tq_head < b.tq_tail
     {
         let mut has_unacted_front1_near = false;

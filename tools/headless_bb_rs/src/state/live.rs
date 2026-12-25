@@ -4,7 +4,7 @@ use super::lance::{LanceRules, LANCE_POKE_SID, LANCE_THRUST_SID};
 use super::flags::*;
 use super::skills::*;
 use super::map::{FastRng, FlatMap};
-use super::actor::{FlatActor, PetSpawnProfile, PetTemplateKind};
+use super::actor::{AllyRole, FlatActor, PetSpawnProfile, PetTemplateKind};
 use super::battle::{CavalryRound, FlatBattleState};
 use super::loadout::LiveActorSkillMap;
 use super::hide::Hide;
@@ -203,6 +203,7 @@ fn parse_live_public_value_inner(
             }
         },
         squad_focus_uid: -1,
+        company_contact: v.get("coCt").and_then(|x| x.as_bool()).unwrap_or(false),
         squad_line_anchor: v.get("squadLine").and_then(|x| x.as_i64()).unwrap_or(0).clamp(-3, 3) as i8,
         critical_budget_ms: v.get("criticalBudgetMs").and_then(|x| x.as_u64()).unwrap_or(0).min(4000) as u16,
         recent_kill_tile: -1,
@@ -656,6 +657,18 @@ fn parse_live_public_value_inner(
             if av.get("canSand").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_POCKET_SAND;
                 a.pocket_sand_uses = av.get("sandU").and_then(|x| x.as_u64()).unwrap_or(2).min(8) as u8;
+            }
+            if a.side == 0 && (a.effects2 & EFF2_NON_PLAYER_CTRL) != 0 {
+                a.ally_role = match av.get("ownAI").and_then(|x| x.as_u64()) {
+                    Some(1) => AllyRole::Raised,
+                    Some(2) => AllyRole::Formation,
+                    Some(3) => AllyRole::Champion,
+                    Some(_) => AllyRole::None,
+                    // A client that does not tell.
+                    None if a.flags & FL_LICH != 0 => AllyRole::Champion,
+                    None if a.flags & FL_SUMMON != 0 && a.flags & FL_UNDEAD != 0 => AllyRole::Raised,
+                    None => AllyRole::None,
+                };
             }
             if av.get("canDirt").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_THROW_DIRT; }
             if av.get("canPass").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_PASSING_STEP; }

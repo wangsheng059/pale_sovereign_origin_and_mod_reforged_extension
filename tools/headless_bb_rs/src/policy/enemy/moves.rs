@@ -358,7 +358,7 @@ pub fn stays_put(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 /// Somebody else still has a turn this round, so the unit can wait (`TurnSequenceBar.canEntityWait`).
-fn can_wait(b: &FlatBattleState, uid: usize) -> bool {
+pub(super) fn can_wait(b: &FlatBattleState, uid: usize) -> bool {
     b.actors[uid].wait_spent == 0 && b.turn_queue[b.tq_head..b.tq_tail].iter().any(|&u| u as usize != uid && b.actors[u as usize].alive_on_map())
 }
 

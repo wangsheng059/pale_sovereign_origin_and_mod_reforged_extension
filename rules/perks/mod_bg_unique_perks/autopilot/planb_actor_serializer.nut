@@ -331,6 +331,15 @@ F.serializeActorCoreJson <- function( _ctx )
         }
     } catch (ePS) {}
     try { if (!u.isPlayerControlled()) s += ",\"nonPC\":true"; } catch (eNPC) {}
+    // Which AI of its own moves an ally: 1 raised, 2 summoned and in formation, 3 the champion pet, 0 any other.
+    try {
+        if (!u.isPlayerControlled() && u.getFaction() == ::Const.Faction.PlayerAnimals && ("PaleSovereign" in ::getroottable()))
+        {
+            local PS = ::PaleSovereign;
+            local ownAI = PS.isChampionAI(u) ? 3 : (PS.isFormationUndead(u) ? 2 : (PS.isRaisedFighter(u) ? 1 : 0));
+            s += ",\"ownAI\":" + ownAI;
+        }
+    } catch (eOwn) {}
     if (is2H) s += ",\"is2H\":true";
     if (isRng)
     {

@@ -654,8 +654,10 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     };
     pet.tile = dest_tile;
     pet.flags = FL_ALIVE | if is_lich { 0 } else { FL_SUMMON };
-    if !is_lich {
-        pet.effects2 |= EFF2_NON_PLAYER_CTRL;
+    pet.effects2 |= EFF2_NON_PLAYER_CTRL;
+    if is_lich {
+        pet.ally_role = AllyRole::Champion;
+        pet.master_uid = uid as i16;
     }
     if (pf & PFLAG_BEAST) != 0 {
         pet.flags |= FL_BEAST;

@@ -303,7 +303,10 @@ pub fn execute_pale_summon_rs(
     m.orig_side = side;
     m.tile = st;
     m.flags = FL_ALIVE | FL_UNDEAD | FL_SUMMON | if is_skel { FL_SKELETON | FL_HAS_SHIELD } else { FL_IS_ZOMBIE };
-    m.effects2 |= EFF2_NECRO_MINION | EFF2_PALE_UD;
+    m.effects2 |= EFF2_NECRO_MINION | EFF2_PALE_UD | EFF2_NON_PLAYER_CTRL;
+    m.ally_role = AllyRole::Formation;
+    m.faction = if b.actors[uid].faction == 1 { 2 } else { b.actors[uid].faction };
+    m.master_uid = uid as i16;
     m.morale = MORALE_IGNORE;
     // Shared undead templates (live-verified on R8_PAL_T4 & R8_PAL_NOB before Flesh of Iron temp armor):
     // - Tier-4 Zombie Yeoman: 130 HP / 6 AP, ~60H/80B, msk 55, mdef -5, dmg 25-30
@@ -700,7 +703,9 @@ fn rise_from_corpse(b: &mut FlatBattleState, uid: usize, rt: i16, is_bgp: bool) 
     z.r1_rdef_unbaked = z.rdef as f32;
     z.master_uid = uid as i16;
     if is_bgp {
-        z.effects2 |= EFF2_NECRO_MINION | EFF2_PALE_UD;
+        z.effects2 |= EFF2_NECRO_MINION | EFF2_PALE_UD | EFF2_NON_PLAYER_CTRL;
+        z.ally_role = AllyRole::Raised;
+        z.faction = if b.actors[uid].faction == 1 { 2 } else { b.actors[uid].faction };
     }
     if (b.actors[uid].perks & PERK_NECRO_FLY_SWARM) != 0 {
         z.perks2 |= PERK2_FLY_SWARM_MINION;

@@ -268,7 +268,7 @@ pub(super) fn try_coordination(
         // Crossbow `rf_take_aim` before shooting an obstructed HVT (AP- & Fatigue-lossless w.r.t. same-turn Reload!)
         let (ta_ap_r, ta_fat_r) = a.slot_ap_fat(SSID_TAKE_AIM, 2, 25);
         let pri_r = AttackProfile::primary_of(&a);
-        let (rl_ap_r, rl_fat_r) = a.slot_ap_fat(SSID_RELOAD, 4, if a.side == 1 { 15 } else { 20 });
+        let (rl_ap_r, rl_fat_r) = a.slot_ap_fat(SSID_RELOAD, 4, if b.has_own_ai(uid) { 15 } else { 20 });
         let can_shoot_and_rl_r = (a.skills & SK_RELOAD) != 0
             && a.ammo > 0
             && a.ap >= pri_r.ap_cost + rl_ap_r

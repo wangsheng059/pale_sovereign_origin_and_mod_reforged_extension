@@ -24,6 +24,7 @@ mod stats;
 mod talents;
 
 pub use actor::{
+    AllyRole,
     CutShort, FlatActor, PaleCombatState, PetSpawnProfile, PetTemplateKind,
     PFLAG_2H, PFLAG_BATTLE_FORGED, PFLAG_BEAST, PFLAG_CONFIDENT, PFLAG_DODGE, PFLAG_FEARSOME,
     PFLAG_GHOST, PFLAG_GOBLIN, PFLAG_IMM_KB, PFLAG_IMM_STUN, PFLAG_LICH, PFLAG_LINDWURM,

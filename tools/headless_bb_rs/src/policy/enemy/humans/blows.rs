@@ -35,7 +35,7 @@ pub(crate) fn any_blow_against(b: &mut FlatBattleState, uid: usize, target: usiz
 
 fn choose(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile, all: bool) -> AttackProfile {
     let a = &b.actors[uid];
-    if a.side != 1 || b.is_mirror {
+    if !b.has_own_ai(uid) || b.is_mirror {
         return plain;
     }
     let usual = a.primary_attack_slot_idx();

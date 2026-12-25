@@ -404,6 +404,11 @@ F.serializeBoardMapAndTailJson <- function( _b )
 
     local reqBudgetMs = (("WideBudget" in this.PlanB) && this.PlanB.WideBudget) ? 700 : 500;
     local reqCritMs = (("WideBudget" in this.PlanB) && this.PlanB.WideBudget) ? 3400 : 1000;
+    local contact = false;
+    try {
+        if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.Battle != null)
+            contact = ::PaleSovereign.Battle.CompanyContact;
+    } catch (eContact) {}
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
         + ",\"protocol_version\":\"gen88.round6.v1\""
@@ -424,6 +429,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"night\":" + (isNight ? "true" : "false")
         + ",\"isCamp\":" + (isCamp ? "1" : "0")
         + ",\"isAmbush\":" + (isAmbush ? "1" : "0")
+        + ",\"coCt\":" + (contact ? "true" : "false")
         + ",\"oath\":" + oathVal
         + ",\"g82Living\":" + (this.FeatureSwitches.G82LivingTactics ? "true" : "false")
         + ",\"freeSkel\":" + freeSkel
