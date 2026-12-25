@@ -365,6 +365,7 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
     if !own.any() && own.drive.hunt == 0 {
         return;
     }
+    let top = b.top_morale(b.actors[uid].side);
     let a = &mut b.actors[uid];
     if own.has(Talent::RushOfBattle) && round != 1 {
         set_rush(a, [0, own.drive.rush[0]]);
@@ -376,7 +377,7 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
     a.talents.drive.tripping = true;
     a.talents.drive.vanquishing = false;
     if own.drive.hunt > 0 && a.morale != MORALE_IGNORE {
-        a.morale = MORALE_CONFIDENT;
+        a.morale = top;
     }
     if own.has(Talent::FormidableApproach) && (a.is_stunned() || a.is_rooted() || !a.has_zoc()) {
         a.talents.drive.at_bay = 0;

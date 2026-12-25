@@ -35,7 +35,6 @@ pub const SSID_RELOAD_HANDGONNE: u8 = 29;
 pub const SSID_FIRE_MORTAR: u8 = 30;
 pub const SSID_LOAD_MORTAR: u8 = 31;
 pub const SSID_HORRIFIC_SCREAM: u8 = 32;
-pub const SSID_GHASTLY_TOUCH: u8 = 33;
 pub const SSID_RAISE_UNDEAD: u8 = 34;
 pub const SSID_POSSESS_UNDEAD: u8 = 35;
 pub const SSID_HORROR: u8 = 36;
@@ -252,6 +251,8 @@ pub const SWEP_LANCE_THRUST: u16 = 1 << 10;
 pub const SWEP_LANCE_POKE: u16 = 1 << 11;
 /// `actives.hammer` and `actives.batter`: `DamageMinimum` 10.
 pub const SWEP_MIN_TEN: u16 = 1 << 12;
+/// `actives.ghastly_touch`: 15 to 25 damage straight to the hitpoints, none to the armor.
+pub const SWEP_GHASTLY: u16 = 1 << 13;
 
 /// `FlatActor::slot_dist` of a slot the client did not probe.
 pub const DIST_UNKNOWN: i8 = i8::MIN;
@@ -528,7 +529,6 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.fire_mortar" => SSID_FIRE_MORTAR,
         "actives.load_mortar" => SSID_LOAD_MORTAR,
         "actives.horrific_scream" => SSID_HORRIFIC_SCREAM,
-        "actives.ghastly_touch" => SSID_GHASTLY_TOUCH,
         "actives.raise_undead" | "actives.bgp_necro_raise" => SSID_RAISE_UNDEAD,
         "actives.possess_undead" | "actives.bgp_necro_possess" => SSID_POSSESS_UNDEAD,
         "actives.bgp_necro_flesh_reforge" => SSID_FLESH_REFORGE,
@@ -649,7 +649,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
-        | "actives.greater_flesh_golem_attack" | "actives.flurry_skill" | "actives.spike_skill" => SSID_PRIMARY_MELEE,
+        | "actives.greater_flesh_golem_attack" | "actives.flurry_skill" | "actives.spike_skill"
+        | "actives.ghastly_touch" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,

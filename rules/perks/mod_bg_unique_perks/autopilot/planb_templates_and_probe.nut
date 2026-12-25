@@ -826,6 +826,12 @@ foreach (key in ["through_the_gaps", "king_of_all_weapons", "formidable_approach
     F.TalentKeys["perk.rf_" + key] <- key;
 F.TalentKeys["perk.rf_the_rush_of_battle"] <- "rush_of_battle";
 F.TalentKeys["racial.rf_draugr"] <- "draugr";
+F.TalentKeys["racial.vampire"] <- "vampire";
+F.TalentKeys["effects.rf_frostbound"] <- "frostbound";
+F.TalentKeys["effects.rf_warmth_potion"] <- "warmth";
+F.TalentKeys["effects.rf_unnerving_presence"] <- "unnerving";
+F.TalentKeys["effects.rf_barrow_chant"] <- "shaman_chant";
+F.TalentKeys["effects.rf_whimpering_veil"] <- "whimpering_veil";
 F.TalentKeys["trait.brute"] <- "brute";
 F.TalentKeys["trait.oath_of_wrath"] <- "oath_wrath";
 F.TalentKeys["effects.bgp_necro_hunger"] <- "necro_hunger";

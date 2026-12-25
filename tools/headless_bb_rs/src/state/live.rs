@@ -238,6 +238,7 @@ fn parse_live_public_value_inner(
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
         is_ambush: v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
+        barrow_ground: super::BarrowGround::default(),
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -1740,6 +1741,7 @@ fn parse_live_public_value_inner(
                             | "actives.golem_batter" | "actives.golem_knock_out") => SWEP_TIRING,
                         Some("actives.cudgel" | "actives.strike_down") => SWEP_EXHAUSTING,
                         Some("actives.hammer" | "actives.batter") => SWEP_MIN_TEN,
+                        Some("actives.ghastly_touch") => SWEP_GHASTLY,
                         _ => 0,
                     };
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {
@@ -2772,6 +2774,7 @@ fn parse_live_public_value_inner(
     }
     state.unbake_soul_fear(has_damage_properties(v));
     state.capture_postures(has_damage_properties(v));
+    state.hear_chants();
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid, skill_maps))

@@ -240,14 +240,19 @@ impl AttackProfile {
                 .map(|sl| if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 })
                 .unwrap_or(1.0)
         };
-        let slot_arm_mult = if pri_is_zob {
+        let touches = pri_wmeta & SWEP_GHASTLY != 0;
+        let slot_arm_mult = if touches {
+            0.0
+        } else if pri_is_zob {
             0.70
         } else {
             pri_sl
                 .and_then(|sl| if sl.arm_mult_pct > 0 { Some(a.arm_mult * (sl.arm_mult_pct as f32) * 0.01) } else { None })
                 .unwrap_or(a.arm_mult)
         };
-        let slot_dir_mult = if pri_is_zob {
+        let slot_dir_mult = if touches {
+            1.0
+        } else if pri_is_zob {
             0.30
         } else {
             pri_sl
@@ -312,7 +317,7 @@ impl AttackProfile {
                     || (!is_live && (a.perks2 & PERK2_HIP_SHOOTER) != 0)),
             sec_flags: pri_sl.map(|s| s.sec_flags16()).unwrap_or(0),
             slot_wep_meta: pri_wmeta,
-            ghost_touch: false,
+            ghost_touch: touches,
             nether_step: false,
             later_hit: false,
             cascade: a.pri_is_cascade,

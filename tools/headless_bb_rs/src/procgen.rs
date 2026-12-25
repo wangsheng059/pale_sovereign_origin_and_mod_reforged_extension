@@ -293,6 +293,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: false,
         is_ambush: false,
+        barrow_ground: BarrowGround::default(),
     };
 
     // === MODE 5: Real Camp Template Symmetric Mirrors (`Noble19 / Nomad20 / Barbarian18 / Southern19 / Orc17`) ===

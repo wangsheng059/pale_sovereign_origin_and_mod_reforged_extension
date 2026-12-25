@@ -1,7 +1,7 @@
 //! Pale Sovereign ghost damage, protection and reform.
 
 use super::profile::AttackProfile;
-use super::morale::{low_morale, roll_morale_check};
+use super::morale::{low_morale, passing_streak, roll_morale_check};
 use super::soul::soul_attack_mult;
 use super::talents;
 use crate::state::*;
@@ -45,6 +45,27 @@ pub(super) fn try_ghost_reform(actor: &mut FlatActor) {
     }
 }
 
+/// unmeasured: `Const.Morale.RallyBaseDifficulty`. The other checks that use it count on 0 as well.
+const RALLY_DIFFICULTY: i32 = 0;
+
+/// `effects.rf_whimpering_veil`: checks a melee attacker has to pass, lest his blow does nothing. One for each step of
+/// morale below Confident, one for his malaise.
+fn veil_checks(b: &FlatBattleState, attacker: usize, target: usize, profile: &AttackProfile) -> i32 {
+    let a = &b.actors[attacker];
+    if profile.is_ranged || a.morale == MORALE_IGNORE || !b.actors[target].talents.has(Talent::WhimperingVeil) {
+        return 0;
+    }
+    i32::from(MORALE_CONFIDENT - a.morale) + i32::from(a.pale.malaise)
+}
+
+/// Share of the damage that gets through the veil on average.
+pub(super) fn veil_share(b: &FlatBattleState, attacker: usize, target: usize, profile: &AttackProfile) -> f32 {
+    match veil_checks(b, attacker, target, profile) {
+        0 => 1.0,
+        tries => passing_streak(b, attacker, RALLY_DIFFICULTY, tries),
+    }
+}
+
 pub(super) fn block_ghost_hit(b: &mut FlatBattleState, uid: usize, target: usize, profile: &AttackProfile, damaging: bool) -> bool {
     if !damaging {
         return false;
@@ -57,6 +78,12 @@ pub(super) fn block_ghost_hit(b: &mut FlatBattleState, uid: usize, target: usize
         }
         return false;
     }
+    for _ in 0..veil_checks(b, uid, target, profile) {
+        if !roll_morale_check(b, uid, RALLY_DIFFICULTY) {
+            return true;
+        }
+    }
+    let a = &b.actors[target];
     if profile.is_ranged || a.skills & SK_PALE_BANSHEE_WAIL == 0
         || a.pale.banshee_veil_round == b.round as i16 || !low_morale(&b.actors[uid]) {
         return false;

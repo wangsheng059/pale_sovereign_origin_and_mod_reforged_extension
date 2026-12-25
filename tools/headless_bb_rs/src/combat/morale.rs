@@ -77,14 +77,14 @@ pub(super) fn check(b: &mut FlatBattleState, uid: usize, change: i8, difficulty:
         return;
     }
     // A single step up cannot stop a rout; it takes a rally (`change == 2`).
-    if a.morale == MORALE_FLEEING && change < 2 || change > 0 && a.morale >= MORALE_CONFIDENT {
+    if a.morale == MORALE_FLEEING && change < 2 || change > 0 && a.morale >= b.top_morale(a.side) {
         return;
     }
     let chance = morale_chance(b, uid, change, difficulty, mental);
     let passed = roll_with_reroll(b, uid, chance);
     if change > 0 {
         if passed {
-            b.actors[uid].morale = (a.morale + change).min(MORALE_CONFIDENT);
+            b.actors[uid].morale = (a.morale + change).min(b.top_morale(a.side));
             b.actors[uid].flee_rounds = 0;
         }
         return;
@@ -227,6 +227,11 @@ fn roll_with_reroll(b: &mut FlatBattleState, uid: usize, chance: i32) -> bool {
 
 pub fn low_morale(a: &FlatActor) -> bool {
     a.morale != MORALE_IGNORE && a.morale < MORALE_STEADY
+}
+
+/// Chance to pass `tries` of the checks below in a row.
+pub(super) fn passing_streak(b: &FlatBattleState, uid: usize, difficulty: i32, tries: i32) -> f32 {
+    (morale_chance(b, uid, 0, difficulty as f32, false).clamp(0, 100) as f32 * 0.01).powi(tries)
 }
 
 pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -> bool {

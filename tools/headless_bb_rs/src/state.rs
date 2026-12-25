@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicU64;
 
 mod actor;
+mod barrows;
 mod battle;
 mod flags;
 mod hide;
@@ -30,6 +31,7 @@ pub use actor::{
     PFLAG_UNHOLD_REGEN, PFLAG_UNLIFE, PFLAG_VAMPIRE, PFLAG_ZOMBIE,
     PFLAG2_JADE_SHELL, PFLAG2_SCHRAT_RANGED75, PFLAG2_TROLL_REGEN10, PFLAG2_USES_FATIGUE,
 };
+pub use barrows::BarrowGround;
 pub use hide::{DamageKind, Hide};
 pub use lance::*;
 pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};

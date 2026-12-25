@@ -182,6 +182,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
         is_ambush: v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
+        barrow_ground: super::BarrowGround::default(),
     };
 
     let mut explicit_lw: [Option<bool>; MAX_ACTORS] = [None; MAX_ACTORS];
@@ -949,6 +950,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                             a.pri_is_axe_chop = if matches!(sid, "actives.chop" | "actives.split_man") { 1 } else { 0 };
                             if let Some(dm) = sk["dirMult"].as_f64() {
                                 if dm > 0.0 { a.dir_mult = dm as f32; }
+                                if sid == "actives.ghastly_touch" { a.arm_mult = 0.0; }
                             } else if let Some(mn) = items.get("main").and_then(|x| x.as_object()) {
                                 if let Some(dm) = mn.get("dirMult").and_then(|x| x.as_f64()) {
                                     if dm > 0.0 { a.dir_mult = dm as f32; }
@@ -1172,6 +1174,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                     None
                 }
             });
+            for id in a_val["effects"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                if let Some(talent) = super::talents::undead_talent(id) { a.talents.learn(talent); }
+            }
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {
                 state.occ_actor[t_idx as usize] = uid as i16;
@@ -1203,6 +1208,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
         }
     }
     state.capture_wight_adjacency();
+    state.hear_chants();
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok(state)

@@ -278,7 +278,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                     }
                     b.actors[i].talents.drive.hunt = b.round + 1;
                     if !b.actors[i].is_undead() && b.actors[i].morale != MORALE_IGNORE {
-                        b.actors[i].morale = MORALE_CONFIDENT;
+                        b.actors[i].morale = b.top_morale(side);
                     }
                 }
             }

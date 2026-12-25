@@ -69,6 +69,23 @@ talents! {
     SanctumAvenger = "sanctum_avenger", LichWard = "lich_ward", InquisitorSeal = "seal_inquisitor", ChainHold = "chain_hold",
     // `effects.pale_inscription`.
     InscribedDread = "insc_dread", InscribedResonance = "insc_resonance", InscribedEdge = "insc_edge",
+    // Reforged's undead: `racial.vampire`, `effects.rf_frostbound` and what keeps it off (`effects.rf_warmth_potion`),
+    // `effects.rf_unnerving_presence`, `effects.rf_barrow_chant`, `effects.rf_whimpering_veil`.
+    Vampire = "vampire", Frostbound = "frostbound", Warmth = "warmth", Unnerving = "unnerving",
+    ShamanChant = "shaman_chant", WhimperingVeil = "whimpering_veil",
+}
+
+/// Talents the snapshots list by the id of the skill.
+pub(super) fn undead_talent(skill_id: &str) -> Option<Talent> {
+    Some(match skill_id {
+        "racial.vampire" => Talent::Vampire,
+        "racial.rf_draugr" => Talent::Draugr,
+        "effects.rf_frostbound" => Talent::Frostbound,
+        "effects.rf_unnerving_presence" => Talent::Unnerving,
+        "effects.rf_barrow_chant" => Talent::ShamanChant,
+        "effects.rf_whimpering_veil" => Talent::WhimperingVeil,
+        _ => return None,
+    })
 }
 
 /// What a veteran has built up in this battle, and the blows already counted for it.

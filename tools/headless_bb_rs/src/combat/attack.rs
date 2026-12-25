@@ -10,7 +10,7 @@ use super::damage::{
     leverage_applies, receive_hit, resolve_hit, target_has_bear_down_status, target_has_bone_breaker_status,
 };
 use super::morale::{check_morale_dir, check_struck, low_morale, roll_morale_check};
-use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform};
+use super::ghost::{block_ghost_hit, pale_attack_mult, pale_direct_bonus, try_ghost_reform, veil_share};
 use super::veterans;
 use super::soul::{after_soul_hit, soul_received_mult, spend_soul_protection};
 use super::talents;
@@ -1465,6 +1465,9 @@ fn resolve_expected_hit(
     }
 
     let mut raw_arm = base_roll * mult * prof.arm_mult * wrath * talents::armor_mult(&b.actors[atk_uid], prof);
+    let through = veil_share(b, atk_uid, actual_tgt, prof);
+    raw_reg *= through;
+    raw_arm *= through;
     veterans::blunt_blow(b, atk_uid, actual_tgt, &mut raw_reg, &mut raw_arm);
     let stomp_splash_reg = raw_reg;
     let stomp_splash_arm = raw_arm;
