@@ -58,8 +58,8 @@
 			true,
 			_H.L("启用双冠死斗事件", "Enable Duel of Champions Soft Cap"),
 			_H.L(
-				"开启时，战团内活人冠军达到 2 人及以上会高频触发「双冠死斗」事件（仅留 1 人）；关闭后取消人数软上限，不再触发该事件。",
-				"When enabled, having 2 or more living champions in the company triggers Duel of Champions so only one remains; disable to allow multiple champions."
+				"开启时，战团内活人冠军达到 2 人及以上会高频触发「双冠死斗」事件（仅留 1 人；公平死斗胜者将令「蒙尘冠军」正向加成翻倍并免除决心惩罚）；关闭后取消人数软上限，不再触发该事件。",
+				"When enabled, having 2 or more living champions in the company triggers Duel of Champions so only one remains (the fair-duel victor doubles Tarnished Champion bonuses and removes its Resolve penalty); disable to allow multiple champions."
 			)
 		);
 		::HSC_ChampionRules.SettingsRegistered = true;
@@ -77,8 +77,8 @@
 				));
 				sDuel.setName(this.L("启用双冠死斗事件", "Enable Duel of Champions Soft Cap"));
 				sDuel.setDescription(this.L(
-					"开启时，战团内活人冠军达到 2 人及以上会高频触发「双冠死斗」事件（仅留 1 人）；关闭后取消人数软上限，不再触发该事件。",
-					"When enabled, having 2 or more living champions in the company triggers Duel of Champions so only one remains; disable to allow multiple champions."
+					"开启时，战团内活人冠军达到 2 人及以上会高频触发「双冠死斗」事件（仅留 1 人；公平死斗胜者将令「蒙尘冠军」正向加成翻倍并免除决心惩罚）；关闭后取消人数软上限，不再触发该事件。",
+					"When enabled, having 2 or more living champions in the company triggers Duel of Champions so only one remains (the fair-duel victor doubles Tarnished Champion bonuses and removes its Resolve penalty); disable to allow multiple champions."
 				));
 			}
 			catch (e) {}

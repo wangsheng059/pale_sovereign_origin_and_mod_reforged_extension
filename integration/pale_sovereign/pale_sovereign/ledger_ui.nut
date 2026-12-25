@@ -381,7 +381,7 @@ S.buildLedgerHome <- function()
     entry("冥府总览", "冥府总览", "资源、倒计时、随从", "skills/pale_crusader_blessing.png", "", "查看战团全局状态：资源、倒计时、专属随从。");
     if (oath == this.Oath.Champion)
     {
-        entry({ go = "x_pale_hub", arg = "tier:skeleton" }, "升阶图谱", "4 系 26 分支", "skills/pale_breakthrough_status.png", "", "查看骷髅、弓手、行尸、幽魂四系全部升阶分支的属性与技能。");
+        entry({ go = "x_pale_hub", arg = "tier:skeleton" }, "升阶图谱", "4 系 27 分支", "skills/pale_breakthrough_status.png", "", "查看骷髅、弓手、行尸、幽魂四系全部升阶分支的属性与技能。");
         local owned = 0, total = 0;
         try { local codex = this.buildSoulCodexData(this.collectAllUndeadPets(), pet, spare); owned = codex.ownedCount; total = codex.total; } catch (e) {}
         entry({ go = "x_pale_hub", arg = "pet:codex" }, "可缚之魂", "已得 " + owned + " / " + total, "skills/pale_mark_soul_elite.png", "", "查看全部可缚之魂、对应的敌人与效果。");

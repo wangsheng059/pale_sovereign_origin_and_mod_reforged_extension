@@ -3821,7 +3821,7 @@ if ("CastleJobs" in S)
         Key = "mount_craft", Name = "魂炉造骑与铸铠",
         Cost = "按古堡 1–4 级配方扣料（耗时 5 天）", Items = [], Reserve = 0, Hours = S.ForgeHours,
         Pet = false, Unit = false, Route = 0,
-        Desc = "在古堡魂炉中锻造中高阶亡灵坐骑（骸骨战马及骨骑升级、亡灵恐狼、亡灵大蛇、冥火重骑马、鎏金墓蛇、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）与高阶鞍甲（蛛甲壳片、冥铁重铠、冥金圣棺蛇铠），全部耗时 5 天。"
+        Desc = "在古堡魂炉中锻造中高阶亡灵坐骑（骸骨战马及骨骑升级、亡灵恐狼、亡灵大蛇、冥火重骑马、鎏金墓蛇、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）、高阶鞍甲（蛛甲壳片、冥铁重铠、冥金圣棺蛇铠）与 3 阶武器「冥铁骑枪」，全部耗时 5 天。"
     });
     S.CastleJobs.push({
         Key = "mount_desecrate", Name = "祝圣马铠堕圣重铸",
@@ -4054,14 +4054,15 @@ if ("CastleJobs" in S)
                         _screen.Text += "\n\n仓库里没有已卸下的祝圣马铠。";
                     else
                     {
+                        local bMax = M.Armors["blessed_barding"].Armor;
                         foreach (b in bardings)
                         {
                             local uid = b.Record.UID;
                             local val = b.Record.Val;
                             if (MC.canAffordCost(cost.Reserve, cost.Money, []))
-                                this.option(_screen, "堕圣重铸【祝圣马铠】（" + val + " / 110）→ 冥铁重铠 · " + costText, @() S.queueCastleForge(town, job, null, false, uid));
+                                this.option(_screen, "堕圣重铸【祝圣马铠】（" + val + " / " + bMax + "）→ 冥铁重铠 · " + costText, @() S.queueCastleForge(town, job, null, false, uid));
                             else
-                                _screen.Text += "\n· 【祝圣马铠】（" + val + " / 110）资源不足，需：" + costText;
+                                _screen.Text += "\n· 【祝圣马铠】（" + val + " / " + bMax + "）资源不足，需：" + costText;
                         }
                     }
                 }

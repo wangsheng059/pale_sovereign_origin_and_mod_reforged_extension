@@ -87,14 +87,14 @@ local C = {
         goblin_shaman                    = { Role = "rider", Group = "goblin",      Category = "goblin" },
 
         // --- 9 Saddleable Beast/Undead Prototypes (§4.8, incl. serpent; cannot be mounted as riders) ---
-        wolf                             = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵狼本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        direwolf                         = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵恐狼本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        direwolf_high                    = { Role = "mount", Group = "", Category = "beast",  Reason = "狂暴亡灵恐狼本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        bp_direwolf_champion             = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵恐狼冠军本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        hyena                            = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵鬣狗本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        hyena_high                       = { Role = "mount", Group = "", Category = "beast",  Reason = "狂暴亡灵鬣狗本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        spider                           = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵蛛魔本身可上鞍作为坐骑（§4.8），不可再配骑" },
-        rf_hollenhund                    = { Role = "mount", Group = "", Category = "undead", Reason = "受缚地狱犬本身可上鞍作为坐骑（§4.8），不可再配骑" },
+        wolf                             = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵狼本身可上鞍作为坐骑，不可再配骑" },
+        direwolf                         = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵恐狼本身可上鞍作为坐骑，不可再配骑" },
+        direwolf_high                    = { Role = "mount", Group = "", Category = "beast",  Reason = "狂暴亡灵恐狼本身可上鞍作为坐骑，不可再配骑" },
+        bp_direwolf_champion             = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵恐狼冠军本身可上鞍作为坐骑，不可再配骑" },
+        hyena                            = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵鬣狗本身可上鞍作为坐骑，不可再配骑" },
+        hyena_high                       = { Role = "mount", Group = "", Category = "beast",  Reason = "狂暴亡灵鬣狗本身可上鞍作为坐骑，不可再配骑" },
+        spider                           = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵蛛魔本身可上鞍作为坐骑，不可再配骑" },
+        rf_hollenhund                    = { Role = "mount", Group = "", Category = "undead", Reason = "受缚地狱犬本身可上鞍作为坐骑，不可再配骑" },
 
         // --- 20 Foot-Only / Disallowed Prototypes ---
         orc_young                        = { Role = "none",  Group = "", Category = "orc",    Reason = "兽人青年保留步战，不开放配骑" },
@@ -108,7 +108,7 @@ local C = {
         ghoul                            = { Role = "none",  Group = "", Category = "beast",  Reason = "食尸鬼保留原种族行为，不开放配骑或上鞍" },
         ghoul_medium                     = { Role = "none",  Group = "", Category = "beast",  Reason = "食尸鬼保留原种族行为，不开放配骑或上鞍" },
         ghoul_high                       = { Role = "none",  Group = "", Category = "beast",  Reason = "食尸鬼保留原种族行为，不开放配骑或上鞍" },
-        serpent                          = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵大蛇本身可上鞍作为坐骑（§4.8），不可再配骑" },
+        serpent                          = { Role = "mount", Group = "", Category = "beast",  Reason = "亡灵大蛇本身可上鞍作为坐骑，不可再配骑" },
         schrat                           = { Role = "none",  Group = "", Category = "beast",  Reason = "古树人保留原种族行为，不开放配骑或上鞍" },
         unhold                           = { Role = "none",  Group = "", Category = "beast",  Reason = "巨魔不叠加新坐骑，也不可作为坐骑" },
         unhold_armored                   = { Role = "none",  Group = "", Category = "beast",  Reason = "巨魔不叠加新坐骑，也不可作为坐骑" },

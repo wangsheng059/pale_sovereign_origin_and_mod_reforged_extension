@@ -1489,16 +1489,16 @@ S.CrusaderLegendaryCatalog <- [
                 id = "weapon.pale_crusader_dawnstar_sword",
                 stem = "pale_crusader_dawnstar_sword",
                 slot = "主手双手剑",
-                name = "晨星大剑",
+                name = "净世晨星",
                 icon = "ui/items/pale/pc_dawnstar_sword_70.png",
-                stats = "伤害 105–130 ｜ 穿甲 42% ｜ 破甲 130% ｜ 命中 +10 ｜ 疲劳 −12",
-                effect = "击杀敌人恢复 10 点疲劳并提振士气；堕圣重铸后亡灵可佩戴或熔入勇士主手。"
+                stats = "伤害 105–130 ｜ 穿甲 42% ｜ 破甲 130% ｜ 命中 +10 ｜ 疲劳 −14",
+                effect = "击杀敌人恢复 10 点疲劳并提振士气；堕圣重铸后对圣教军伤害 +20%，亡灵可佩戴或熔入勇士主手。"
             },
             {
                 id = "armor.pale_crusader_eternal_plate",
                 stem = "pale_crusader_eternal_plate",
                 slot = "身甲",
-                name = "不灭圣辉板甲",
+                name = "圣廷永昼板甲",
                 icon = "ui/items/pale/pc_eternal_plate_70.png",
                 stats = "护甲 425 ｜ 疲劳 −35",
                 effect = "免疫毒素；每回合首次受到攻击的总伤害 −15%。"
@@ -1507,7 +1507,7 @@ S.CrusaderLegendaryCatalog <- [
                 id = "helmet.pale_crusader_eternal_helm",
                 stem = "pale_crusader_eternal_helm",
                 slot = "头盔",
-                name = "不灭圣辉战盔",
+                name = "永昼炽翼圣盔",
                 icon = "ui/items/pale/pc_eternal_helm_70.png",
                 stats = "护甲 400 ｜ 疲劳 −20 ｜ 视野 −1",
                 effect = "免疫眩晕；头部受到的总伤害 −15%。"
@@ -1522,17 +1522,17 @@ S.CrusaderLegendaryCatalog <- [
             {
                 id = "weapon.pale_crusader_radiant_scepter",
                 stem = "pale_crusader_radiant_scepter",
-                slot = "单手权杖",
-                name = "辉光权杖",
+                slot = "双手长柄权杖",
+                name = "圣廷辉耀大权杖",
                 icon = "ui/items/pale/pc_radiant_scepter_70.png",
-                stats = "伤害 76–99 ｜ 穿甲 50% ｜ 破甲 145% ｜ 远防 +8",
-                effect = "回合开始 2 格内友军回复 3 疲劳，4 格内友军决心 +6。"
+                stats = "伤害 76–99 ｜ 穿甲 50% ｜ 破甲 145% ｜ 远防 +8 ｜ 决心 +18",
+                effect = "回合开始令自身及 2 格内友军回复 3 疲劳，4 格内友军决心 +6；堕圣重铸后对圣教军伤害 +20%。"
             },
             {
                 id = "armor.pale_crusader_cardinal_vestment",
                 stem = "pale_crusader_cardinal_vestment",
                 slot = "身甲",
-                name = "红衣圣袍",
+                name = "枢机圣焰金袍",
                 icon = "ui/items/pale/pc_cardinal_vestment_70.png",
                 stats = "护甲 255 ｜ 疲劳 −11",
                 effect = "远程受击伤害 −20%；回合开始回复 4 疲劳并净化 1 个流血/中毒/灼烧。"
@@ -1541,7 +1541,7 @@ S.CrusaderLegendaryCatalog <- [
                 id = "helmet.pale_crusader_cardinal_tiara",
                 stem = "pale_crusader_cardinal_tiara",
                 slot = "头盔",
-                name = "红衣三重冠",
+                name = "净世至高冠冕",
                 icon = "ui/items/pale/pc_cardinal_tiara_70.png",
                 stats = "护甲 225 ｜ 疲劳 −5",
                 effect = "士气检定决心 +10；回合开始士气低于沉着时恢复 1 级士气。"
@@ -1557,16 +1557,16 @@ S.CrusaderLegendaryCatalog <- [
                 id = "weapon.pale_crusader_judgement_crossbow",
                 stem = "pale_crusader_judgement_crossbow",
                 slot = "重弩",
-                name = "裁决重弩",
+                name = "终焉审判银弩",
                 icon = "ui/items/pale/pc_judgement_crossbow_70.png",
-                stats = "伤害 80–102 ｜ 穿甲 80% ｜ 破甲 130% ｜ 射程 7",
-                effect = "解锁主动技【诉罪】：标记目标使其近/远防 −22（每场 2 次）。"
+                stats = "伤害 80–102 ｜ 穿甲 80% ｜ 破甲 130% ｜ 命中 +8 ｜ 射程 7",
+                effect = "解锁主动技【诉罪】：标记目标使其近/远防 −22（每场 2 次）；堕圣重铸后对圣教军伤害 +20%。"
             },
             {
                 id = "armor.pale_crusader_judgement_coat",
                 stem = "pale_crusader_judgement_coat",
                 slot = "身甲",
-                name = "裁决猎魔大衣",
+                name = "断罪银扣猎魔风衣",
                 icon = "ui/items/pale/pc_judgement_coat_70.png",
                 stats = "护甲 265 ｜ 疲劳 −11",
                 effect = "远程攻击带负面状态的目标时，总伤害与穿甲各 +10%。"
@@ -1575,7 +1575,7 @@ S.CrusaderLegendaryCatalog <- [
                 id = "helmet.pale_crusader_judgement_hat",
                 stem = "pale_crusader_judgement_hat",
                 slot = "头盔",
-                name = "裁决阔檐帽",
+                name = "破妄鹰眼审判帽",
                 icon = "ui/items/pale/pc_judgement_hat_70.png",
                 stats = "护甲 220 ｜ 疲劳 −4 ｜ 视野 +2",
                 effect = "免疫夜战视野与命中惩罚；目标掩体阻挡 −25%；爆头率 +10%。"
@@ -1777,7 +1777,7 @@ S.uiScanCrusaderLegendaries <- function( _nowHours )
                 ++fallenTotal;
             local effTxt = itDef.effect;
             if (itDef.id == "weapon.pale_crusader_dawnstar_sword" && this.oath() == this.Oath.Scourge)
-                effTxt = "击杀敌人恢复 10 点疲劳并提振士气；堕圣重铸后亡灵亦可佩戴。";
+                effTxt = "击杀敌人恢复 10 点疲劳并提振士气；堕圣重铸后对圣教军伤害 +20%，亡灵亦可佩戴。";
             itemsOut.push({
                 id = itDef.id,
                 slot = itDef.slot,
