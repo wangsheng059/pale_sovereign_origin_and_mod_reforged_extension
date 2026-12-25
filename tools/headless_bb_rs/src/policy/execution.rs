@@ -1182,58 +1182,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         PASSING_STEP_KIND => {
-            // Gen 88 (#38 & #39): standing-tile cost (dl=0) & strict frontline dispatch order: gain_ground -> passing_step -> move_under_cover
-            let a = b.actors[uid];
-            let dest = cand.dest_tile;
-            let ok_gg = (a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0
-                && !a.is_live_slot_root_unusable(SSID_GAIN_GROUND)
-                && a.has_gain_ground_tile(dest);
-            let ok_ps = (a.skills & SK_PASSING_STEP) != 0
-                && a.passing_step_ready != 0
-                && !a.has_shield()
-                && !a.is_live_slot_root_unusable(SSID_PASSING_STEP)
-                && dest >= 0
-                && (dest as usize) < b.map.n_tiles
-                && has_adjacent_hostile_within_lvl1(b, dest, side);
-            let ok_mc = (a.move_under_cover_ready != 0
-                || ((a.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0 && (a.effects & EFF_COVERED_BY_ALLY) != 0))
-                && !a.is_live_slot_root_unusable(SSID_MOVE_UNDER_COVER);
-            let mode: u8 = if ok_gg {
-                1
-            } else if ok_ps {
-                2
-            } else if ok_mc {
-                3
-            } else {
-                0
-            };
-            if mode != 0
-                && !a.is_rooted()
-                && dest >= 0
-                && (dest as usize) < b.map.n_tiles
-                && b.occ_actor[dest as usize] < 0
-                && b.map.static_blocked[dest as usize] == 0
-                && b.map.tile_dist(a.tile, dest) == 1
-                && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
-            {
-                let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize), mode);
-                if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
-                    if mode == 2 {
-                        b.actors[uid].passing_step_ready = 0;
-                    }
-                    if move_actor_opts(b, uid, dest, ps_ap, ps_fat, 1, true) {
-                        // The skill itself is over before he arrives.
-                        let vanquishing = b.actors[uid].talents.drive.vanquishing;
-                        on_actor_used_active_skill(b, uid, false);
-                        on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
-                        b.actors[uid].talents.drive.vanquishing = vanquishing;
-                        if mode == 3 {
-                            clear_cover_ally_link(b, uid);
-                            b.actors[uid].move_under_cover_ready = 0;
-                        }
-                        return 1;
-                    }
-                }
+            if take_passing_step(b, uid, cand.dest_tile) {
+                return 1;
             }
             step_actor_regime(b, uid, fallback_regime)
         }
@@ -1608,4 +1558,62 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         _ => step_actor_regime(b, uid, fallback_regime),
     }
+}
+
+
+/// `actives.rf_gain_ground`, `rf_passing_step` or `rf_move_under_cover`, whichever comes first and is ready.
+pub(crate) fn take_passing_step(b: &mut FlatBattleState, uid: usize, dest: i16) -> bool {
+    // The price is that of the tile he leaves.
+    let a = b.actors[uid];
+    let ok_gg = (a.tac_abil_mask & TAC_RF_GAIN_GROUND) != 0
+        && !a.is_live_slot_root_unusable(SSID_GAIN_GROUND)
+        && a.has_gain_ground_tile(dest);
+    let ok_ps = (a.skills & SK_PASSING_STEP) != 0
+        && a.passing_step_ready != 0
+        && !a.has_shield()
+        && !a.is_live_slot_root_unusable(SSID_PASSING_STEP)
+        && dest >= 0
+        && (dest as usize) < b.map.n_tiles
+        && has_adjacent_hostile_within_lvl1(b, dest, a.side);
+    let ok_mc = (a.move_under_cover_ready != 0
+        || ((a.tac_abil_mask & TAC_RF_MOVE_UNDER_COVER) != 0 && (a.effects & EFF_COVERED_BY_ALLY) != 0))
+        && !a.is_live_slot_root_unusable(SSID_MOVE_UNDER_COVER);
+    let mode: u8 = if ok_gg {
+        1
+    } else if ok_ps {
+        2
+    } else if ok_mc {
+        3
+    } else {
+        0
+    };
+    if mode != 0
+        && !a.is_rooted()
+        && dest >= 0
+        && (dest as usize) < b.map.n_tiles
+        && b.occ_actor[dest as usize] < 0
+        && b.map.static_blocked[dest as usize] == 0
+        && b.map.tile_dist(a.tile, dest) == 1
+        && (b.map.levels[dest as usize] - b.map.levels[a.tile as usize]).abs() <= 1
+    {
+        let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize), mode);
+        if a.ap >= ps_ap && a.can_afford_skill_fat(ps_fat) {
+            if mode == 2 {
+                b.actors[uid].passing_step_ready = 0;
+            }
+            if move_actor_opts(b, uid, dest, ps_ap, ps_fat, 1, true) {
+                // The skill itself is over before he arrives.
+                let vanquishing = b.actors[uid].talents.drive.vanquishing;
+                on_actor_used_active_skill(b, uid, false);
+                on_non_free_skill_executed(b, uid, ps_ap, false, false, false, false, false);
+                b.actors[uid].talents.drive.vanquishing = vanquishing;
+                if mode == 3 {
+                    clear_cover_ally_link(b, uid);
+                    b.actors[uid].move_under_cover_ready = 0;
+                }
+                return true;
+            }
+        }
+    }
+    false
 }

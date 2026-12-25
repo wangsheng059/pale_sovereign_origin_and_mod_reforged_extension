@@ -1,4 +1,5 @@
 use super::*;
+use crate::hex::zoc_count_at;
 use crate::policy::{
     blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
 };
@@ -709,4 +710,56 @@ fn a_pummel_takes_the_place_even_of_the_dead() {
         }
     }
     panic!("never hit");
+}
+
+#[test]
+fn a_passing_step_leaves_a_crowd_but_not_a_good_place() {
+    let rows = || json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.rf_passing_step", 0, 4, 1, 1, 0, 8]]);
+    let stepped = |foes: &[(i64, i64, i64)], ready: u8| (1..101).filter(|&seed| {
+        let mut b = field(rows(), foes);
+        b.rng = FastRng::new(seed);
+        b.actors[0].passing_step_ready = ready;
+        let from = b.actors[0].tile;
+        let acted = step_by_script(&mut b, 0) == Some(1);
+        let a = &b.actors[0];
+        assert_eq!(acted, a.tile != from);
+        if acted {
+            assert!(a.ap == 9 && a.passing_step_ready == 0 && a.hp == 140, "a free step nobody answers");
+            assert!(zoc_count_at(&b, a.tile, 1) < 3);
+        }
+        acted
+    }).count();
+    let crowd = [(0, 6, 7), (0, 7, 6), (0, 7, 7)];
+    let share = stepped(&crowd, 1);
+    assert!((40..95).contains(&share), "{share} of 100 against another blow");
+    assert_eq!(stepped(&crowd, 0), 0, "only after a hit");
+    assert_eq!(stepped(&crowd[..1], 1), 0, "nothing to gain");
+}
+
+#[test]
+fn a_shield_covers_the_friend_who_could_stand_better() {
+    let rows = || json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.rf_cover_ally", 4, 20, 1, 1, 0, 8]]);
+    let (mut covered, mut stepped) = (0, 0);
+    for seed in 1..101 {
+        let mut me = unit(1, 1, 6, 6);
+        me["skSlots"] = rows();
+        me["hasSh"] = json!(true);
+        let mut friend = unit(2, 1, 5, 6);
+        friend["is2H"] = json!(true);
+        let mut b = scene(vec![me, friend, unit(3, 0, 6, 7), unit(4, 0, 5, 7), unit(5, 0, 4, 7), unit(6, 0, 4, 6)]);
+        on_actor_turn_start(&mut b, 0);
+        b.rng = FastRng::new(seed);
+        if step_by_script(&mut b, 0) != Some(1) {
+            continue;
+        }
+        covered += 1;
+        assert_eq!((b.actors[0].ap, b.actors[0].fat, b.actors[1].covered_by_uid), (5, 20, 0));
+        on_actor_turn_start(&mut b, 1);
+        let from = b.actors[1].tile;
+        if step_by_script(&mut b, 1) == Some(1) {
+            assert!(b.actors[1].tile != from && b.actors[1].hp == 140, "nobody strikes at him");
+            stepped += 1;
+        }
+    }
+    assert!(covered > 30 && stepped > covered / 4, "{covered} of 100 covered, {stepped} stepped");
 }

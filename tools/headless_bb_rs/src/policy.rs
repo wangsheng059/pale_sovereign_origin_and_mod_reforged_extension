@@ -86,6 +86,7 @@ pub(crate) use enemy::{aimed_shot, blow_against, can_charge_to, is_scripted, lan
 pub use enemy::step_by_script;
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
+pub(crate) use execution::take_passing_step;
 pub use focus::{
     compute_public_focus_targets_for_side, is_side_focus_target, refresh_public_focus_blackboard,
 };

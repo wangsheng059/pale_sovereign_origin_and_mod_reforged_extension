@@ -494,7 +494,8 @@ pub(super) fn try_rescues_and_oath_skills(
         }
     }
     let cover_fat = a.active_skill_fat_cost(20);
-    if (a.skills & SK_COVER_ALLY) != 0 && a.has_shield() && a.hp_pct() >= 0.55
+    let scripted = |b: &FlatBattleState, ssid: u8| crate::policy::is_scripted(b, &a, ssid);
+    if (a.skills & SK_COVER_ALLY) != 0 && !scripted(b, SSID_COVER_ALLY) && a.has_shield() && a.hp_pct() >= 0.55
         && a.ap >= 4 && a.can_afford_skill_fat(cover_fat + 15) {
         let pri_c = AttackProfile::primary_of(&a);
         for d in 0..6 {
@@ -628,7 +629,7 @@ pub(super) fn try_rescues_and_oath_skills(
 
     // 5l. Reforged `rf_passing_step` (Gen 88 #38: cost from standing tile `a.tile`, dl=0)
     //     & `rf_hold_steady` (1/battle company-wide 4-tile aura, exact 7 AP / 30 Fat)
-    if (a.skills & SK_PASSING_STEP) != 0 && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2
+    if (a.skills & SK_PASSING_STEP) != 0 && !scripted(b, SSID_PASSING_STEP) && a.passing_step_ready != 0 && !a.is_rooted() && !a.has_shield() && my_zoc >= 2
         && !a.is_live_slot_root_unusable(SSID_PASSING_STEP)
     {
         let (ps_ap, ps_fat) = a.passing_step_mode_ap_fat(b.map.movement_key(a.tile as usize), 2);

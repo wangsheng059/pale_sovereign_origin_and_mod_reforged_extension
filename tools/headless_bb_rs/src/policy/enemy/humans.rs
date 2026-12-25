@@ -4,6 +4,7 @@ mod blows;
 mod greenskins;
 mod orders;
 mod shoves;
+mod steps;
 mod sweeps;
 mod weapons;
 
@@ -16,6 +17,7 @@ const ORDERS: u8 = 1;
 const SWEEPS: u8 = 2;
 const GREENSKINS: u8 = 4;
 const SHOVES: u8 = 8;
+const STEPS: u8 = 16;
 
 /// `ConsiderBehaviorsCutoff`: the live AI draws among its behaviors by score, without those below this part of the best.
 const CUTOFF: f32 = 0.25;
@@ -25,6 +27,7 @@ fn script_of(ssid: u8) -> u8 {
     match ssid {
         SSID_RF_ONSLAUGHT | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_COMMAND => ORDERS,
         SSID_WARCRY | SSID_DRUMS_OF_WAR | SSID_CRACK_THE_WHIP | SSID_GOBLIN_WHIP | SSID_SHAMAN_ROOT | SSID_INSECTS => GREENSKINS,
+        SSID_PASSING_STEP | SSID_GAIN_GROUND | SSID_COVER_ALLY => STEPS,
         _ if sweeps::is_area_attack(ssid) => SWEEPS,
         _ if shoves::is_shove(ssid) => SHOVES,
         _ => 0,
@@ -38,12 +41,14 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     }
     let a = &b.actors[uid];
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
-    let lent = if a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 { SHOVES } else { 0 };
+    let lent = if a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 { SHOVES } else { 0 }
+        | if a.move_under_cover_ready != 0 { STEPS } else { 0 };
     let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(lent, |all, s| all | script_of(s.ssid));
     let acted = scripts & SWEEPS != 0 && sweeps::strike(b, uid)
         || scripts & ORDERS != 0 && orders::give(b, uid)
         || scripts & GREENSKINS != 0 && greenskins::act(b, uid)
-        || scripts & SHOVES != 0 && shoves::shove(b, uid);
+        || scripts & SHOVES != 0 && shoves::shove(b, uid)
+        || scripts & STEPS != 0 && steps::act(b, uid);
     acted.then_some(1)
 }
 
