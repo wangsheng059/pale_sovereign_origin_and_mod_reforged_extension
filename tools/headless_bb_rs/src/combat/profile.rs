@@ -455,6 +455,11 @@ impl AttackProfile {
         p
     }
 
+    /// `overhead_strike` and `smite` add 20 to their own roll; pummel and deep impact of the same mace do not.
+    pub fn is_mere_weapon_blow(&self) -> bool {
+        self.is_pummel || self.sec_flags & SEC_FL_DEEP_IMPACT != 0
+    }
+
     /// Build a secondary single-target attack profile from a specific `(SkillSlot, dmg_meta)` + optional slot index (A3).
     pub fn from_secondary_slot(a: &FlatActor, sl: SkillSlot, sec_dm: u8, slot_idx: Option<usize>) -> Self {
         let mut p = Self::primary_of(a);

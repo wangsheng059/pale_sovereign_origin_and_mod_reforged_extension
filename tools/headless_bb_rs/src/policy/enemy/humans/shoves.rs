@@ -134,9 +134,10 @@ fn worth(b: &FlatBattleState, uid: usize, target: usize) -> f32 {
 
 /// A full blow that takes the man's place, dead or alive.
 fn pummel(b: &mut FlatBattleState, uid: usize, target: usize) -> bool {
-    let Some((ap, fat)) = payable(&b.actors[uid], SSID_PUMMEL) else { return false };
-    let mut p = AttackProfile::primary_of(&b.actors[uid]);
-    (p.is_pummel, p.ap_cost, p.fat_cost, p.fat_is_final) = (true, ap, fat, true);
+    let a = &b.actors[uid];
+    let Some(slot) = a.find_skill_slot_idx(SSID_PUMMEL) else { return false };
+    let mut p = AttackProfile::from_secondary_slot(a, a.skill_slots[slot], a.slot_dmg_meta[slot], Some(slot));
+    p.is_pummel = true;
     let place = b.actors[target].tile;
     let struck = execute_attack(b, uid, target, &p);
     if struck && !b.actors[target].alive() {

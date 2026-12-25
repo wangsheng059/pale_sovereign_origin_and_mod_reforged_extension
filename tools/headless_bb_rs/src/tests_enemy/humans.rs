@@ -867,3 +867,22 @@ fn a_decapitation_is_for_the_wounded() {
     assert_eq!((share(140), share(30)), (0, 0), "a healthy man, and one the next blow kills");
     assert!((60..160).contains(&share(90)));
 }
+
+#[test]
+fn a_pummel_lacks_the_weight_of_a_smite() {
+    let rows = json!([["actives.smite", 6, 10, 1, 1, 0, SLASH], ["actives.rf_pummel", 6, 25, 1, 1, 0, SLASH]]);
+    let mut b = field(rows, &[(0, 6, 7)]);
+    (b.actors[0].dmg_min, b.actors[0].dmg_max, b.actors[1].hp, b.actors[1].hp_max) = (40, 40, 1000, 1000);
+    let hardest = |is_pummel: bool| {
+        let blow = AttackProfile { is_pummel, ..AttackProfile::primary_of(&b.actors[0]) };
+        let struck = |seed: u64| {
+            let mut b = b.clone();
+            b.rng = FastRng::new(seed);
+            execute_attack(&mut b, 0, 1, &blow);
+            1000 - b.actors[1].hp
+        };
+        (expected_damage_against(&b, 0, 1, &blow).0, (1..30).map(struck).max().unwrap())
+    };
+    let (smite, pummel) = (hardest(false), hardest(true));
+    assert!(smite.0 > pummel.0 * 1.3 && f32::from(smite.1) > f32::from(pummel.1) * 1.3, "{smite:?} {pummel:?}");
+}

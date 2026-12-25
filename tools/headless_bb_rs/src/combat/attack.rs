@@ -1200,6 +1200,7 @@ fn resolve_expected_hit(
         && !prof.is_zombie_orc_bite
         && !prof.is_body_attack()
         && b.actors[atk_uid].pri_is_overhead != 0
+        && !prof.is_mere_weapon_blow()
         && !prof.is_slay_mount()
         && !prof.is_ranged
         && !prof.is_stun
@@ -2704,7 +2705,7 @@ fn resolve_hit_roll(
         base_roll += 20.0;
     }
     base_roll += f32::from(prof.charge_bonus);
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_mere_weapon_blow() && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
