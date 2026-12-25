@@ -220,7 +220,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
                     && b.actors[au].morale != MORALE_IGNORE
                     && b.actors[au].morale < holder_m
                 {
-                    b.actors[au].morale = (b.actors[au].morale + 1).min(MORALE_CONFIDENT);
+                    b.actors[au].morale = (b.actors[au].morale + 1).min(b.top_morale(h_side));
                 }
             }
         }
@@ -903,10 +903,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         let cu = b.actors[uid].sanguine_caster_uid;
         if cu >= 0 && (cu as usize) < b.n_actors && b.actors[cu as usize].alive() {
             let cu_u = cu as usize;
-            let recv_m = b.actors[uid].recv_tot
-                * b.actors[uid].recv_reg
-                * super::talents::company_mult(&b.actors[uid])
-                * if (b.actors[uid].effects & EFF_INDOMITABLE) != 0 { 0.50 } else { 1.0 };
+            let recv_m = super::talents::plain_received_mult(&b.actors[uid]);
             let dmg = (10.0 * recv_m).floor().max(1.0) as i16;
             apply_direct_hp_damage(b, cu_u, uid, dmg);
             b.actors[cu_u].heal_hp_uc_aware(10);
@@ -987,6 +984,10 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
                 }
             }
         }
+    }
+    super::talents::endure_draugr(b, uid);
+    if !b.actors[uid].alive() {
+        return;
     }
     // Gen 89 (#126): `effects.uc_on_the_edge` kills unbandaged actor at turn end (Nine Lives may save, never re-triggers Deferred Death)
     if b.actors[uid].alive() && (b.actors[uid].effects2 & EFF2_UC_ON_THE_EDGE) != 0 {
@@ -1117,6 +1118,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         b.self_res = kept;
         b.n_self_res = n_kept as u8;
     }
+    crate::policy::raise_infected(b);
     b.miasma.retain_mut(|row| {
         row.1 = row.1.saturating_sub(1);
         row.1 > 0 && b.fire_tile_turns[row.0 as usize] == 0

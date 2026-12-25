@@ -81,7 +81,10 @@ pub use defense::{
     shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,
     shieldwall_starves_valuable_attack_rs,
 };
-pub use enemy::{moves, step_by_script};
+pub use enemy::{
+    barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, moves, open_barrow, step_by_script,
+    vampires_wait, zombie_to_possess,
+};
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub use focus::{
@@ -98,7 +101,7 @@ pub use monsters::{
 };
 pub use necromancy::{
     execute_corpse_explosion_skill, execute_curse_of_ages_rs, execute_curse_of_ages_tile_rs, execute_flesh_reforge,
-    execute_necro_infusion_rs, execute_pale_summon_rs, execute_possess_skill, execute_raise_undead_skill,
+    execute_necro_infusion_rs, execute_pale_summon_rs, execute_possess_skill, execute_raise_undead_skill, raise_infected,
     execute_weaken, find_adj_or_self_corpse, trigger_grandmaster_pulse,
 };
 pub use orders::{

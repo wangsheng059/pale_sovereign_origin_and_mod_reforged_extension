@@ -217,6 +217,8 @@ pub struct FlatActor {
     pub bone_arm_pool: i16,
     pub bone_thorns: i16,
     pub possess_will: i16,
+    /// Whoever holds it by `effects.possessing_undead`, or -1.
+    pub possessor: i16,
     pub raise_ap: i8,
     pub raise_fat: i8,
     pub raise_range: i8,
@@ -744,6 +746,7 @@ impl Default for FlatActor {
             bone_arm_pool: 0,
             bone_thorns: 0,
             possess_will: 0,
+            possessor: -1,
             raise_ap: 3,
             raise_fat: 14,
             raise_range: 99,

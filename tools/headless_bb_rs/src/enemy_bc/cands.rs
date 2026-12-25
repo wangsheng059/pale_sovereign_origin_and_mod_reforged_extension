@@ -222,22 +222,8 @@ pub fn generate_enemy_bc_cands_mode(
     // 3b. Necro Raise Undead & Possess Undead
     if (a.skills & SK_RAISE_UNDEAD) != 0 {
         let (ra_ap, ra_fat) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
-        let (_, ra_rng) = a.slot_range(SSID_RAISE_UNDEAD, 1, 9);
-        if a.ap >= ra_ap && (!a.uses_fatigue() || a.fat + ra_fat <= a.fat_max) && b.n_actors < MAX_ACTORS {
-            let mut best_ct = -1i16;
-            let mut best_d = 99i32;
-            for t in 0..b.map.n_tiles {
-                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
-                    && (b.corpse_tile[t] & CORPSE_GUARD) == 0
-                    && (b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE) == 0
-                    && b.occ_actor[t] < 0
-                    && b.map.tile_dist(a.tile, t as i16) <= ra_rng.max(9)
-                {
-                    let mut df = 99i32;
-                    for &fi in &foes[..nf] { df = df.min(b.map.tile_dist(t as i16, b.actors[fi].tile)); }
-                    if df < best_d { best_d = df; best_ct = t as i16; }
-                }
-            }
+        if a.ap >= ra_ap && (!a.uses_fatigue() || a.fat + ra_fat <= a.fat_max) {
+            let best_ct = corpse_to_raise(b, uid).unwrap_or(-1);
             if best_ct >= 0 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_NECRO_SUMMON,
@@ -254,17 +240,7 @@ pub fn generate_enemy_bc_cands_mode(
     if (a.skills & SK_POSSESS) != 0 {
         let (po_ap, po_fat) = a.slot_ap_fat(SSID_POSSESS_UNDEAD, 3, 10);
         if a.ap >= po_ap && (!a.uses_fatigue() || a.fat + po_fat <= a.fat_max) {
-            let mut best_z: i16 = -1;
-            let mut best_sc = -1e9f32;
-            for i in 0..b.n_actors {
-                let z = &b.actors[i];
-                if i != uid && z.alive() && z.side == side && (z.flags & FL_IS_ZOMBIE) != 0 && (z.effects & EFF_POSSESSED) == 0 {
-                    let mut df = 99i32;
-                    for &fi in &foes[..nf] { df = df.min(b.map.tile_dist(z.tile, b.actors[fi].tile)); }
-                    let sc = (z.dmg_max as f32) + (z.hp as f32) * 0.2 - (df as f32) * 12.0;
-                    if sc > best_sc { best_sc = sc; best_z = i as i16; }
-                }
-            }
+            let best_z = zombie_to_possess(b, uid).map_or(-1, |z| z as i16);
             if best_z >= 0 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_NECRO_SUMMON,
@@ -284,64 +260,23 @@ pub fn generate_enemy_bc_cands_mode(
         && (a.flags2 & FL2_PALE_GHOST) == 0
     {
         let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_HORRIFIC_SCREAM, 6, 0);
-        let (sc_rmin, sc_rmax) = a.slot_range(SSID_HORRIFIC_SCREAM, 1, 4);
         if a.ap >= sc_ap {
-            let mut best_ti: i16 = -1;
-            let mut best_sc = -1e9f32;
-            for &fi in &foes[..nf] {
-                let fe = &b.actors[fi];
-                let d = b.map.tile_dist(a.tile, fe.tile);
-                if !fe.is_undead() && fe.morale != MORALE_IGNORE && fe.morale != MORALE_FLEEING && d >= sc_rmin && d <= sc_rmax {
-                    let sc = (70.0 - fe.effective_bravery()) + (4 - fe.morale as i32) as f32 * 10.0 - d as f32 * 2.0;
-                    if sc > best_sc { best_sc = sc; best_ti = fi as i16; }
-                }
-            }
-            if best_ti >= 0 {
+            if let Some(target) = scream_target(b, uid) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                    act_type: EACT_MORALE_CASTER,
-                    sub_op: ESUB_HORRIFIC_SCREAM,
-                    dest_tile: a.tile,
-                    target_uid: best_ti,
-                    ap_cost: sc_ap as i8,
-                    fat_cost: sc_fat as i8,
-                    aux_tile: -1,
+                    act_type: EACT_MORALE_CASTER, sub_op: ESUB_HORRIFIC_SCREAM, dest_tile: a.tile, target_uid: target as i16,
+                    ap_cost: sc_ap as i8, fat_cost: sc_fat as i8, aux_tile: -1,
                 });
             }
         }
     }
-    if a.has_skill_slot(SSID_HORROR) && a.ap >= 6 {
-        let mut best_t = -1i16;
-        let mut best_c = 0i32;
-        for &fi in &foes[..nf] {
-            let fe = &b.actors[fi];
-            if fe.is_undead() || b.map.tile_dist(a.tile, fe.tile) > 8 { continue; }
-            let mut c = 0;
-            for &fj in &foes[..nf] {
-                if !b.actors[fj].is_undead() && b.map.tile_dist(fe.tile, b.actors[fj].tile) <= 1 { c += 1; }
-            }
-            if c > best_c { best_c = c; best_t = fe.tile; }
+    for (ssid, act_type, sub_op) in [(SSID_HORROR, EACT_MORALE_CASTER, ESUB_HORROR), (SSID_MIASMA, EACT_NECRO_SUMMON, ESUB_MIASMA)] {
+        let (ap, fat) = a.slot_ap_fat(ssid, 6, 0);
+        if !a.has_skill_slot(ssid) || a.ap < ap {
+            continue;
         }
-        if best_t >= 0 {
+        if let Some(spot) = if ssid == SSID_HORROR { horror_spot(b, uid) } else { miasma_spot(b, uid) } {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_MORALE_CASTER, sub_op: ESUB_HORROR, dest_tile: a.tile, target_uid: -1, ap_cost: 6, fat_cost: 0, aux_tile: best_t,
-            });
-        }
-    }
-    if a.has_skill_slot(SSID_MIASMA) && a.ap >= 6 {
-        let mut best_t = -1i16;
-        let mut best_c = 0i32;
-        for &fi in &foes[..nf] {
-            let fe = &b.actors[fi];
-            if fe.is_undead() || b.map.tile_dist(a.tile, fe.tile) > 8 { continue; }
-            let mut c = 0;
-            for &fj in &foes[..nf] {
-                if !b.actors[fj].is_undead() && b.map.tile_dist(fe.tile, b.actors[fj].tile) <= 1 { c += 1; }
-            }
-            if c > best_c { best_c = c; best_t = fe.tile; }
-        }
-        if best_t >= 0 {
-            push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                act_type: EACT_NECRO_SUMMON, sub_op: ESUB_MIASMA, dest_tile: a.tile, target_uid: -1, ap_cost: 6, fat_cost: 0, aux_tile: best_t,
+                act_type, sub_op, dest_tile: a.tile, target_uid: -1, ap_cost: ap as i8, fat_cost: fat as i8, aux_tile: spot.tile,
             });
         }
     }
@@ -928,7 +863,8 @@ pub fn generate_enemy_bc_cands_mode(
                 });
             }
         }
-        if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && !a.is_live_slot_root_unusable(SSID_ANCESTRAL_SUMMONS) {
+        let opens = b.graves.barrows.is_none() || barrow_to_open(b, uid).is_some();
+        if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && opens && !a.is_live_slot_root_unusable(SSID_ANCESTRAL_SUMMONS) {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_ANCESTRAL_SUMMONS, 5, 10);
             if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
@@ -1532,7 +1468,7 @@ pub fn generate_enemy_bc_cands_mode(
                 }
             }
         }
-        if ((a.skills & SK_ROTATION) != 0 || a.has_skill_slot(SSID_ROTATION)) && my_zoc > 0 {
+        if ((a.skills & SK_ROTATION) != 0 || a.has_skill_slot(SSID_ROTATION)) && my_zoc > 0 && a.last_rot_partner_uid < 0 {
             let (rot_ap, rot_fat) = a.slot_ap_fat(SSID_ROTATION, 3, 25);
             if a.ap >= rot_ap && (!a.uses_fatigue() || a.fat + rot_fat <= a.fat_max) {
                 let mut best_al: i16 = -1;
@@ -1564,28 +1500,10 @@ pub fn generate_enemy_bc_cands_mode(
         if a.has_skill_slot(SSID_UC_BLOOD_FLIGHT) {
             let (df_ap, df_fat) = a.slot_ap_fat(SSID_UC_BLOOD_FLIGHT, 3, 15);
             if a.ap >= df_ap && (!a.uses_fatigue() || a.fat + df_fat <= a.fat_max) {
-                let mut best_df_t = -1i16;
-                let mut best_df_sc = -1e9f32;
-                let mut best_df_tgt = -1i16;
-                for &fi in &foes[..nf] {
-                    let fe = &b.actors[fi];
-                    if b.map.tile_dist(a.tile, fe.tile) > 10 { continue; }
-                    for dir in 0..6 {
-                        let nb = b.map.neighbors[fe.tile as usize][dir];
-                        if nb < 0 || b.occ_actor[nb as usize] >= 0 || b.map.static_blocked[nb as usize] != 0 { continue; }
-                        if b.map.tile_dist(a.tile, nb) > 9 || (b.map.levels[nb as usize] - b.map.levels[fe.tile as usize]).abs() > 1 { continue; }
-                        let sc = if fe.is_ranged() || fe.is_chief() { 55.0 } else { 20.0 }
-                            + (1.0 - fe.hp_pct()) * 30.0 - (zoc_count_at(b, nb, side) as f32) * 8.0;
-                        if sc > best_df_sc {
-                            best_df_sc = sc;
-                            best_df_t = nb;
-                            best_df_tgt = fi as i16;
-                        }
-                    }
-                }
-                if best_df_t >= 0 {
+                let waits = !b.is_mirror && vampires_wait(b, uid);
+                if let Some(flight) = best_flight(b, uid).filter(|_| !waits) {
                     push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                        act_type: EACT_MOVE_FLANK, sub_op: ESUB_DARKFLIGHT, dest_tile: best_df_t, target_uid: best_df_tgt,
+                        act_type: EACT_MOVE_FLANK, sub_op: ESUB_DARKFLIGHT, dest_tile: flight.tile, target_uid: flight.target as i16,
                         ap_cost: df_ap as i8, fat_cost: df_fat as i8, aux_tile: -1,
                     });
                 }
@@ -2269,14 +2187,18 @@ pub fn generate_enemy_bc_cands_mode(
         }
 
         // 6b. Fast greedy multi-step Advance walk toward nearest foe (up to full AP `max_walk_steps`)
-        let is_caster_or_ghost = (a.flags & FL_HVT_CASTER) != 0 || (a.flags2 & FL2_IS_ENEMY_GHOST) != 0;
-        let is_ammo_ranged_or_caster = (a.is_ranged() && has_usable_ammo(&a)) || is_caster_or_ghost;
+        // Ghosts come as close as they need to and never fall back.
+        let is_ghost = (a.flags2 & FL2_IS_ENEMY_GHOST) != 0;
+        let is_caster = (a.flags & FL_HVT_CASTER) != 0 && !is_ghost;
+        let is_ammo_ranged_or_caster = (a.is_ranged() && has_usable_ammo(&a)) || is_caster;
         let allow_adv_walk = !enable_v5_macros
             || !is_ammo_ranged_or_caster
             || min_ed > (pri.max_r.max(5) as i32)
             || (is_v6 && min_ed >= 3);
         let adv_stop_d = if enable_v5_macros && is_ammo_ranged_or_caster {
             pri.max_r.max(4) as i32
+        } else if is_ghost && foes[..nf].iter().any(|&fi| can_be_scared(&b.actors[fi])) {
+            a.slot_range(SSID_HORRIFIC_SCREAM, 1, 3).1
         } else {
             1
         };
@@ -2350,18 +2272,18 @@ pub fn generate_enemy_bc_cands_mode(
                 && b.actors[j].side == side && !b.actors[j].is_ranged()
                 && (b.actors[j].flags & FL_HVT_CASTER) == 0 && (b.actors[j].flags2 & FL2_IS_ENEMY_GHOST) == 0
         });
-        let allow_kite = a.hp_pct() < 0.55 || a.morale <= MORALE_BREAKING
-            || ((a.is_ranged() || is_caster_or_ghost) && (has_melee_allies || b.round <= 18))
-            || (is_v6 && (b.is_camp || a.hp_pct() < 0.78));
+        let allow_kite = !is_ghost && (a.hp_pct() < 0.55 || a.morale <= MORALE_BREAKING
+            || ((a.is_ranged() || is_caster) && (has_melee_allies || b.round <= 18))
+            || (is_v6 && (b.is_camp || a.hp_pct() < 0.78)));
         if allow_kite {
             let mut cur = a.tile;
             let mut prev_r = -1i16;
             let mut ap_used = 0i16;
             let mut fat_used = 0i16;
             let mut cur_d = min_ed;
-            let want_band = (is_caster_or_ghost || a.is_ranged()) && a.morale > MORALE_BREAKING;
-            let target_band_lo = if (a.flags2 & FL2_IS_ENEMY_GHOST) != 0 { 3 } else { 4 };
-            let target_band_hi = if (a.flags2 & FL2_IS_ENEMY_GHOST) != 0 { 4 } else { 6 };
+            let want_band = (is_caster || a.is_ranged()) && a.morale > MORALE_BREAKING;
+            let target_band_lo = 4;
+            let target_band_hi = 6;
             let ret_steps = if a.morale <= MORALE_BREAKING { max_walk_steps } else { max_walk_steps.min(4) };
             for _ in 0..ret_steps {
                 let mut nxt = -1i16;

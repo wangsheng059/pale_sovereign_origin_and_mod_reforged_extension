@@ -20,6 +20,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
     local tileParts = [];
     local corpseParts = [];
     local fireParts = [], mistParts = [], infectedParts = [];
+    local barrowParts = [];
     // InfectedCorpses uses engine coordinates; convert to public square coordinates.
     try {
         if ("UndeadCurse" in ::getroottable())
@@ -101,6 +102,13 @@ F.serializeBoardMapAndTailJson <- function( _b )
                 local blos = 0;
                 if (blk == 1)
                 {
+                    // Reforged's draugr shamans raise one draugr from each barrow; its tooltip shows which are empty.
+                    try
+                    {
+                        if (tl.IsVisibleForPlayer && ::isKindOf(tl.getEntity(), "rf_barrows") && !tl.getEntity().isSpent())
+                            barrowParts.push("[" + px + "," + py + "]");
+                    }
+                    catch (eBarrow) {}
                     try
                     {
                         local probed = false;
@@ -300,6 +308,8 @@ F.serializeBoardMapAndTailJson <- function( _b )
     local mistJson = "", infectedJson = "";
     foreach (i, p in mistParts) mistJson += (i > 0 ? "," : "") + p;
     foreach (i, p in infectedParts) infectedJson += (i > 0 ? "," : "") + p;
+    local barrowJson = "";
+    foreach (i, p in barrowParts) barrowJson += (i > 0 ? "," : "") + p;
     local fireJson = "";
     foreach (i, p in fireParts) fireJson += (i > 0 ? "," : "") + p;
 
@@ -438,6 +448,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + this.serializeCavalryRoundJson()
         + (mistParts.len() ? ",\"miasmaTiles\":[" + mistJson + "]" : "")
         + (infectedParts.len() ? ",\"infectedTiles\":[" + infectedJson + "]" : "")
+        + ",\"barrows\":[" + barrowJson + "]"
         + ",\"corpses\":[" + corpsesJson + "]"
         + ",\"actors\":[" + actorsJson + "]"
         + turnPrevJson

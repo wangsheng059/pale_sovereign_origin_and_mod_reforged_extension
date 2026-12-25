@@ -160,7 +160,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             if cand.sub_op == ESUB_ROTATION {
                 let au = cand.target_uid as usize;
                 let rot_ap = (cand.ap_cost as i16).max(2);
-                let rot_fat = (cand.fat_cost as i16).max(10);
+                let rot_fat = cand.fat_cost as i16;
                 if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == a.side
                     && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted()
                     && b.actors[uid].ap >= rot_ap && b.actors[uid].can_afford_skill_fat(rot_fat)
@@ -175,13 +175,15 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                         b.actors[au].tile = t_me;
                         b.occ_actor[t_al as usize] = uid as i16;
                         b.occ_actor[t_me as usize] = au as i16;
+                        b.actors[uid].last_rot_partner_uid = au as i16;
+                        b.refresh_dynamic_auras();
                         return 1;
                     }
                 }
                 return 0;
             }
             if cand.sub_op == ESUB_DARKFLIGHT {
-                return if dst >= 0 && execute_uc_blood_flight_rs(b, uid, dst, None) { 1 } else { 0 };
+                return u8::from(fly_towards(b, uid, dst));
             }
             if dst < 0 || dst == a.tile { return 0; }
             let steps = b.map.tile_dist(a.tile, dst).clamp(1, 6) as i8;
@@ -420,18 +422,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 if execute_raise_undead_skill(b, uid, cand.aux_tile, false) { 1 } else { 0 }
             } else if cand.sub_op == ESUB_POSSESS && cand.target_uid >= 0 {
                 if execute_possess_skill(b, uid, cand.target_uid as usize) { 1 } else { 0 }
-            } else if cand.sub_op == ESUB_MIASMA && cand.aux_tile >= 0 {
-                b.actors[uid].ap -= 6;
-                b.actors[uid].used_skill = 1;
-                for i in 0..b.n_actors {
-                    if b.actors[i].alive() && b.actors[i].side != a.side && !b.actors[i].is_undead()
-                        && b.map.tile_dist(cand.aux_tile, b.actors[i].tile) <= 1
-                    {
-                        let dmg = b.rng.randint(8, 14) as i16;
-                        apply_direct_hp_damage(b, uid, i, dmg);
-                    }
-                }
-                1
+            } else if cand.sub_op == ESUB_MIASMA {
+                u8::from(raise_miasma(b, uid, cand.aux_tile))
             } else if cand.sub_op == ESUB_CRUS_ANCESTRAL {
                 if execute_crusader_skill_rs(b, uid, -1, CRUS_SUB_ANCESTRAL_SUMMONS) { 1 } else { 0 }
             } else { 0 }
@@ -459,23 +451,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     1
                 } else { 0 }
             } else if cand.sub_op == ESUB_HORRIFIC_SCREAM && cand.target_uid >= 0 {
-                let ti = cand.target_uid as usize;
-                b.actors[uid].ap -= cand.ap_cost as i16;
-                b.actors[uid].used_skill = 1;
-                crate::combat::check_mental(b, ti, -1, -10);
-                if b.actors[ti].alive() && (b.map.tile_dist(a.tile, b.actors[ti].tile) <= 1 || (a.effects & EFF_CHAMPION) != 0) {
-                    crate::combat::check_mental(b, ti, -1, -10);
-                }
-                1
-            } else if cand.sub_op == ESUB_HORROR && cand.aux_tile >= 0 {
-                b.actors[uid].ap -= 6;
-                b.actors[uid].used_skill = 1;
-                for i in 0..b.n_actors {
-                    if b.actors[i].alive() && b.actors[i].side != a.side && b.map.tile_dist(cand.aux_tile, b.actors[i].tile) <= 1 {
-                        crate::combat::check_mental(b, i, -1, -10);
-                    }
-                }
-                1
+                u8::from(scream(b, uid, cand.target_uid as usize))
+            } else if cand.sub_op == ESUB_HORROR {
+                u8::from(horrify(b, uid, cand.aux_tile))
             } else if cand.sub_op == ESUB_WARCRY {
                 b.actors[uid].effects |= EFF_WARCRY_USED;
                 b.actors[uid].ap -= cand.ap_cost as i16;

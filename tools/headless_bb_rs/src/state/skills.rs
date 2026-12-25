@@ -35,7 +35,6 @@ pub const SSID_RELOAD_HANDGONNE: u8 = 29;
 pub const SSID_FIRE_MORTAR: u8 = 30;
 pub const SSID_LOAD_MORTAR: u8 = 31;
 pub const SSID_HORRIFIC_SCREAM: u8 = 32;
-pub const SSID_GHASTLY_TOUCH: u8 = 33;
 pub const SSID_RAISE_UNDEAD: u8 = 34;
 pub const SSID_POSSESS_UNDEAD: u8 = 35;
 pub const SSID_HORROR: u8 = 36;
@@ -169,6 +168,16 @@ pub const SSID_UC_WAVE_OF_TERROR: u8 = 157;
 pub const SSID_PALE_RENDING_POUNCE: u8 = 158;
 
 // Reserved for the enemy scripts of `policy::enemy`: beasts 159-179, undead 180-199, humans 200-209, crusaders 210-219.
+pub const SSID_DRUMS_OF_WAR: u8 = 180;
+pub const SSID_CRACK_THE_WHIP: u8 = 181;
+/// `actives.corpse_explosion` of the cultists; `SSID_CORPSE_EXPLOSION` is the necromancer company's.
+pub const SSID_BURST_CORPSE: u8 = 182;
+pub const SSID_FLESH_PULL: u8 = 183;
+pub const SSID_EXPLODE: u8 = 184;
+pub const SSID_WITHER: u8 = 185;
+pub const SSID_CORPSE_HURL: u8 = 186;
+pub const SSID_FLESH_FLURRY: u8 = 187;
+pub const SSID_BONE_SPIKE: u8 = 188;
 
 /// Skills with one use per battle, or that use up an item.
 pub const fn is_used_up_for_good(ssid: u8) -> bool {
@@ -178,7 +187,7 @@ pub const fn is_used_up_for_good(ssid: u8) -> bool {
             | SSID_UNLEASH_PET | SSID_POCKET_SAND | SSID_COAT_POISON | SSID_COAT_SPIDER_POISON | SSID_BOMB_FIRE | SSID_BOMB_DAZE
             | SSID_BOMB_SMOKE | SSID_BOMB_ACID | SSID_BOMB_HOLY | SSID_BOMB_GRAVE_CHILL | SSID_BGP_DISCERNING
             | SSID_BGP_SEAL_VANGUARD | SSID_BGP_SEAL_CENTER | SSID_BGP_SEAL_SHADOW | SSID_BGP_HUNTING_HOUR | SSID_VOICE_DAVKUL
-            | SSID_MUSHROOMS | SSID_ANTIDOTE | SSID_SB_HEAL | SSID_SB_MIRACLE | SSID_MARROW_PASTE | SSID_ANCESTRAL_SUMMONS
+            | SSID_MUSHROOMS | SSID_ANTIDOTE | SSID_SB_HEAL | SSID_SB_MIRACLE | SSID_MARROW_PASTE
             | SSID_PALE_SUMMON | SSID_PALE_SUMMON_ZOMBIE | SSID_PALE_SOUL_CHAIN | SSID_PALE_SOUL_BIND | SSID_PALE_RENDING_POUNCE
     )
 }
@@ -252,6 +261,12 @@ pub const SWEP_LANCE_THRUST: u16 = 1 << 10;
 pub const SWEP_LANCE_POKE: u16 = 1 << 11;
 /// `actives.hammer` and `actives.batter`: `DamageMinimum` 10.
 pub const SWEP_MIN_TEN: u16 = 1 << 12;
+/// `actives.ghastly_touch`: 15 to 25 damage straight to the hitpoints, none to the armor.
+pub const SWEP_GHASTLY: u16 = 1 << 13;
+/// `actives.greater_flesh_golem_attack`: every hit stuns for a turn.
+pub const SWEP_STUNS: u16 = 1 << 14;
+/// `actives.censer_strike` leaves miasma on the tile it strikes.
+pub const SWEP_CENSER: u16 = 1 << 15;
 
 /// `FlatActor::slot_dist` of a slot the client did not probe.
 pub const DIST_UNKNOWN: i8 = i8::MIN;
@@ -528,7 +543,6 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.fire_mortar" => SSID_FIRE_MORTAR,
         "actives.load_mortar" => SSID_LOAD_MORTAR,
         "actives.horrific_scream" => SSID_HORRIFIC_SCREAM,
-        "actives.ghastly_touch" => SSID_GHASTLY_TOUCH,
         "actives.raise_undead" | "actives.bgp_necro_raise" => SSID_RAISE_UNDEAD,
         "actives.possess_undead" | "actives.bgp_necro_possess" => SSID_POSSESS_UNDEAD,
         "actives.bgp_necro_flesh_reforge" => SSID_FLESH_REFORGE,
@@ -549,7 +563,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.web" => SSID_WEB,
         "actives.root" => SSID_SHAMAN_ROOT,
         "actives.insects" | "actives.insect_swarm" => SSID_INSECTS,
-        "actives.goblin_whip" | "actives.crack_the_whip" => SSID_GOBLIN_WHIP,
+        "actives.goblin_whip" => SSID_GOBLIN_WHIP,
         "actives.rf_passing_step" => SSID_PASSING_STEP,
         "actives.rf_gain_ground" => SSID_GAIN_GROUND,
         "actives.rf_move_under_cover" => SSID_MOVE_UNDER_COVER,
@@ -569,7 +583,16 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_swordmaster_stance_half_swording" => SSID_SM_STANCE_HS,
         "actives.rf_swordmaster_stance_reverse_grip" => SSID_SM_STANCE_RG,
         "actives.rf_swordmaster_stance_meisterhau" => SSID_SM_STANCE_MH,
-        "actives.rf_command" | "actives.drums_of_war" => SSID_RF_COMMAND,
+        "actives.rf_command" => SSID_RF_COMMAND,
+        "actives.drums_of_war" => SSID_DRUMS_OF_WAR,
+        "actives.crack_the_whip" => SSID_CRACK_THE_WHIP,
+        "actives.corpse_explosion" => SSID_BURST_CORPSE,
+        "actives.flesh_pull" => SSID_FLESH_PULL,
+        "actives.explode" => SSID_EXPLODE,
+        "actives.wither" => SSID_WITHER,
+        "actives.corpse_hurl_skill" => SSID_CORPSE_HURL,
+        "actives.flurry_skill" => SSID_FLESH_FLURRY,
+        "actives.spike_skill" => SSID_BONE_SPIKE,
         "actives.rf_encourage" => SSID_RF_ENCOURAGE,
         "actives.bgp_discerning" => SSID_BGP_DISCERNING,
         "actives.bgp_seal_vanguard" => SSID_BGP_SEAL_VANGUARD,
@@ -639,7 +662,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.uc_wave_of_terror" => SSID_UC_WAVE_OF_TERROR,
         "actives.shoot_bolt" | "actives.quick_shot" | "actives.sling_stone"
         | "actives.throw_javelin" | "actives.throw_axe" | "actives.throw_balls"
-        | "actives.throw_spear" | "actives.shoot_stake" | "actives.corpse_hurl_skill" => SSID_PRIMARY_RANGED,
+        | "actives.throw_spear" | "actives.shoot_stake" => SSID_PRIMARY_RANGED,
         "actives.slash" | "actives.thrust" | "actives.chop" | "actives.rf_voulge_cleave" | "actives.cleave" | "actives.bash"
         | "actives.hammer" | "actives.flail" | "actives.stab"
         | "actives.strike" | "actives.impale" | "actives.prong" | "actives.overhead_strike"
@@ -649,7 +672,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
-        | "actives.greater_flesh_golem_attack" | "actives.flurry_skill" | "actives.spike_skill" => SSID_PRIMARY_MELEE,
+        | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,

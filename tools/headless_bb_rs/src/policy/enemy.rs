@@ -9,6 +9,10 @@ mod humans;
 pub mod moves;
 mod undead;
 
+pub use undead::{
+    barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, open_barrow, vampires_wait, zombie_to_possess,
+};
+
 use crate::state::*;
 
 /// One scripted step with the codes of `step_actor_regime`; `None` leaves the step to the ordinary policy.

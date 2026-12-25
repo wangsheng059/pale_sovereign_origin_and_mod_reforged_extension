@@ -347,7 +347,9 @@ fn probe_17_ancient_priest_horror_and_miasma() {
     let res = step_actor_regime(&mut b, pu, REGIME_ENEMY_AGGRO);
     assert_eq!(res, 1);
     assert_eq!(b.actors[pu].ap, 3);
-    assert!(b.actors[u1].hp < 80 && b.actors[u2].hp < 80);
+    // `onUse` of `actives.miasma` only lays the cloud; the damage comes as a turn ends in it.
+    assert!(b.actors[u1].hp == 80 && b.actors[u2].hp == 80);
+    assert!([u1, u2].iter().all(|&u| b.miasma.iter().any(|c| c.0 == b.actors[u].tile)));
 }
 
 #[test]

@@ -234,6 +234,9 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
     if !skip_root_unusable && a.is_live_slot_root_unusable(sub_ssid) {
         return false;
     }
+    if sub == CRUS_SUB_ANCESTRAL_SUMMONS && b.graves.barrows.is_some() {
+        return super::open_barrow(b, uid);
+    }
     let (ap_c, fat_c) = a.slot_ap_fat(sub_ssid, def_ap, def_fat);
     if a.ap < ap_c || !a.can_afford_skill_fat(fat_c) {
         return false;

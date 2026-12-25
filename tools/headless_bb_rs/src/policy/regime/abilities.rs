@@ -127,9 +127,9 @@ pub(super) fn try_mentor_skills(
             (ra, rf, a.raise_range as i32)
         } else {
             let (ra, rf) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 5, 20);
-            (ra, rf, 9i32)
+            (ra, rf, a.slot_range(SSID_RAISE_UNDEAD, 1, 99).1)
         };
-        if a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
+        if (is_bgp || can_raise_in_peace(b, uid)) && a.ap >= r_ap && a.can_afford_skill_fat(r_fat) {
             let mut best_rt: i16 = -1;
             let mut best_rv = -1i32;
             for t in 0..b.map.n_tiles {
@@ -254,6 +254,7 @@ pub(super) fn try_mentor_skills(
     let can_pos_now = (a.skills & SK_POSSESS) != 0
         && !a.is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         && a.ap >= pos_ap_s
+        && can_raise_in_peace(b, uid)
         && a.can_afford_skill_fat(pos_fat_s);
     if can_inf_now || can_pos_now {
         let mut best_inf: Option<usize> = None;
@@ -282,6 +283,7 @@ pub(super) fn try_mentor_skills(
                 }
             }
             if can_pos_now
+                && (a.is_chief() || al.flags & FL_IS_ZOMBIE != 0)
                 && b.is_root_skill_target_ok(uid, pos_slot_opt, SSID_POSSESS_UNDEAD, i)
                 && d_al <= pos_rng_s
                 && al.possessed_turns == 0

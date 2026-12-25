@@ -360,6 +360,18 @@ pub fn apply_gods_gaze_on_kill(b: &mut FlatBattleState, k: usize, roll_1_to_4: u
     }
 }
 
+/// `zombie.onActorKilled`: a man it kills will rise for it, and nobody else can use the body meanwhile.
+fn infect(b: &mut FlatBattleState, killer: usize, victim: usize, tile: i16) {
+    let v = &b.actors[victim];
+    let raisable = b.corpse_raise_info(tile as usize).0 & CORPSE_RFLAG_UNRAISABLE == 0;
+    if v.is_undead() || v.flags & (FL_BEAST | FL_IS_GOBLIN) != 0 || !raisable {
+        return;
+    }
+    let due = b.round + b.rng.randint(2, 3) as u16;
+    b.graves.infected.push((due, tile, killer as i16));
+    b.corpse_tile[tile as usize] |= CORPSE_GUARD;
+}
+
 /// Handle actor death, corpse drop, Berserk/KF/BattleFlow/SoulSiphon/Sanguinary/Bloodlust,
 /// undead self-resurrection scheduling, and morale cascade.
 pub fn on_actor_killed_ext(
@@ -560,6 +572,9 @@ pub fn on_actor_killed_ext(
             b.self_res[idx] = (due, v_tile, victim_uid as i16, if decapitated { 1 } else { 0 });
             b.n_self_res += 1;
         }
+    }
+    if let Some(killer) = killer_uid.filter(|&k| dropped_corpse && b.actors[k].flags & FL_IS_ZOMBIE != 0 && b.actors[k].side != v_side) {
+        infect(b, killer, victim_uid, v_tile);
     }
     if v_had_death_burst && dropped_corpse && v_tile >= 0 {
         b.actors[victim_uid].death_burst_used = 1;

@@ -5,6 +5,7 @@
 //! the inscriptions and the grave pact, and the perks of duelists, beast masters and ghostlike fighters.
 
 use super::death::tier_stagger;
+use super::effects::apply_direct_hp_damage;
 use super::mount::fire_chance;
 use super::morale::{check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale};
 use super::soul::{heal_share, is_marked_prey};
@@ -12,6 +13,12 @@ use crate::hex::surrounded_count;
 use super::profile::AttackProfile;
 use super::veterans;
 use crate::state::*;
+
+/// `effects.rf_barrow_chant`: chance of each draugr to turn restless when a shaman dies.
+const RESTLESS_CHANCE: i32 = 50;
+
+/// `Const.Combat.InjuryMinDamage`: a wound this deep breaks a necromancer's hold on the one he possesses.
+const INJURY_MIN_DAMAGE: i32 = 10;
 
 fn below_steady(a: &FlatActor) -> u8 {
     if a.morale == MORALE_IGNORE { 0 } else { (MORALE_STEADY - a.morale).max(0) as u8 }
@@ -68,9 +75,15 @@ fn locks_soul(b: &FlatBattleState, a: &FlatActor, t: &FlatActor) -> bool {
         && (t.weaken_turns > 0 || t.curse_turns > 0 || t.effects & EFF_CURSED != 0 || b.map.tile_dist(a.tile, t.tile) > 4)
 }
 
+/// `effects.rf_barrow_chant_debuff`: 15% less damage per step below Confident. The script makes no exception for those
+/// without morale, who count as one step above it.
+fn chant_mult(b: &FlatBattleState, a: &FlatActor) -> f32 {
+    if b.is_chanted(a.side) { (1.0 - 0.15 * f32::from(MORALE_CONFIDENT - a.morale)).max(0.0) } else { 1.0 }
+}
+
 /// `DamageTotalMult` of an attack.
 pub(super) fn attack_mult(b: &FlatBattleState, a: &FlatActor, t: &FlatActor, prof: &AttackProfile) -> f32 {
-    let mut mult = a.standing_talent_mult();
+    let mut mult = a.standing_talent_mult() * chant_mult(b, a);
     let own = &a.talents;
     if !prof.is_ranged {
         mult *= a.standing_melee_mult();
@@ -225,6 +238,9 @@ pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
 }
 
 fn wound(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
+    if hp_dmg >= INJURY_MIN_DAMAGE && b.actors[uid].has_skill_slot(SSID_POSSESS_UNDEAD) {
+        lose_focus(b, uid);
+    }
     let own = b.actors[uid].talents;
     if hp_dmg <= 0 || !own.any() {
         return;
@@ -370,6 +386,13 @@ fn terrify(b: &mut FlatBattleState, uid: usize) {
 /// `effects.pale_crusader_hq_sanctuary` when a pillar falls: without another one the ward bursts and shakes its side.
 pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     veterans::after_fall(b, victim, tile);
+    super::bursts::skull_bursts(b, victim, tile);
+    if b.actors[victim].has_skill_slot(SSID_POSSESS_UNDEAD) {
+        lose_focus(b, victim);
+    }
+    if b.actors[victim].talents.has(Talent::ShamanChant) {
+        end_chant(b, victim);
+    }
     let (side, n) = (b.actors[victim].side, b.n_actors);
     if !b.actors[victim].talents.has(Talent::Pillar) || b.pillar_stands(side)
         || !b.actors[..n].iter().any(|a| a.side == side && a.alive() && a.talents.has(Talent::Sanctuary))
@@ -383,6 +406,33 @@ pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     for uid in 0..n {
         if b.actors[uid].side == side && b.actors[uid].alive() {
             check_mental(b, uid, -1, -20);
+        }
+    }
+}
+
+/// `effects.possessing_undead` ends, and with it the possession. The client does not say who holds whom.
+fn lose_focus(b: &mut FlatBattleState, caster: usize) {
+    let side = b.actors[caster].side;
+    for a in &mut b.actors[..b.n_actors] {
+        if a.side == side && a.possessed_turns > 0 && a.possess_will == 0 && (a.possessor < 0 || a.possessor == caster as i16) {
+            a.possessed_turns = 0;
+            a.effects &= !EFF_POSSESSED;
+        }
+    }
+}
+
+/// `onDeath` of `effects.rf_barrow_chant`: `effects.rf_draugr_restless` for each draugr on his side, by chance.
+fn end_chant(b: &mut FlatBattleState, shaman: usize) {
+    b.hear_chants();
+    let side = b.actors[shaman].side;
+    for uid in 0..b.n_actors {
+        let a = &b.actors[uid];
+        let calm = a.alive() && a.side == side && a.talents.has(Talent::Draugr) && a.perks & PERK_OVERWHELM == 0;
+        if calm && (b.expected_afterstate_mode || b.rng.randint(1, 100) <= RESTLESS_CHANCE) {
+            let a = &mut b.actors[uid];
+            a.stat_mult[0] *= 1.1;
+            a.init_mult *= 1.5;
+            a.perks |= PERK_OVERWHELM;
         }
     }
 }
@@ -442,6 +492,9 @@ fn mend(a: &mut FlatActor, hp: i16) {
 /// `onDamageReceived` of the target, then `onTargetHit` of the attacker.
 pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile, hp_dmg: i32) {
     wound(b, tgt, hp_dmg);
+    if prof.slot_wep_meta & SWEP_STUNS != 0 && b.actors[tgt].alive() && b.actors[tgt].flags & FL_IMM_STUN == 0 {
+        b.stun(tgt, 1);
+    }
     let (own, theirs) = (b.actors[atk].talents, b.actors[tgt].talents);
     if !own.any() && !theirs.any() {
         return;
@@ -454,6 +507,10 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
     }
     if own.has(Talent::Gnawing) && melee {
         mend(&mut b.actors[atk], 5);
+    }
+    if own.has(Talent::Vampire) && hp_dmg > 0 {
+        let blood = b.apply_crusader_t4_heal_suppression(atk, hp_dmg.min(i16::MAX.into()) as i16);
+        mend(&mut b.actors[atk], blood);
     }
     if own.has(Talent::BloodThirst) && hp_dmg >= 1 {
         mend(&mut b.actors[atk], ((hp_dmg * 35 / 100).max(1)) as i16);
@@ -594,6 +651,43 @@ pub(super) fn turn_start(b: &mut FlatBattleState, uid: usize) {
         if a.talents.stench == 0 { a.brav -= 5; }
         a.talents.stench = 1;
     }
+    if !own.has(Talent::Warmth) {
+        let cold = adjacent(b, uid).filter(|o| o.side != side && o.talents.has(Talent::Frostbound)).count();
+        if cold > 0 { b.actors[uid].add_fatigue(2 * cold as i16); }
+    }
+}
+
+/// `special.rf_frostbound_manager` and `special.rf_unnerving_presence_manager` as a turn ends next to hostile draugr:
+/// each of them drains 5% of the hitpoints and heals twice as much, and some shake the nerves.
+pub(super) fn endure_draugr(b: &mut FlatBattleState, uid: usize) {
+    if !b.actors[uid].alive_on_map() {
+        return;
+    }
+    let (side, warm) = (b.actors[uid].side, b.actors[uid].talents.has(Talent::Warmth));
+    let near: Vec<(usize, bool)> = adjacent(b, uid)
+        .filter(|o| o.side != side && o.talents.has_any(&[Talent::Frostbound, Talent::Unnerving]))
+        .map(|o| (usize::from(o.uid), o.talents.has(Talent::Unnerving)))
+        .collect();
+    for &(foe, _) in near.iter().filter(|_| !warm) {
+        if !b.actors[foe].talents.has(Talent::Frostbound) {
+            continue;
+        }
+        let share = (f32::from(b.actors[uid].hp_max) * 0.05).round();
+        let felt = share * plain_received_mult(&b.actors[uid]);
+        apply_direct_hp_damage(b, foe, uid, felt.round() as i16);
+        mend(&mut b.actors[foe], 2 * share as i16);
+        if !b.actors[uid].alive() {
+            return;
+        }
+    }
+    for _ in near.iter().filter(|(_, unnerves)| *unnerves) {
+        check_mental(b, uid, -1, -10);
+    }
+}
+
+/// `DamageReceivedTotalMult` and `DamageReceivedRegularMult` against damage that is no attack.
+pub(super) fn plain_received_mult(t: &FlatActor) -> f32 {
+    t.recv_tot * t.recv_reg * company_mult(t) * if t.effects & EFF_INDOMITABLE != 0 { 0.5 } else { 1.0 }
 }
 
 pub(super) fn turn_end(a: &mut FlatActor, round: u16) {
@@ -611,6 +705,7 @@ pub(super) fn turn_end(a: &mut FlatActor, round: u16) {
     ends(&mut a.talents.chant);
     ends(&mut a.talents.daunted);
     a.talents.haunted = 0;
+    a.talents.forget(Talent::Drummed);
     if a.talents.frenzy_until > 0 && round >= a.talents.frenzy_until {
         a.talents.frenzy_until = 0;
     }

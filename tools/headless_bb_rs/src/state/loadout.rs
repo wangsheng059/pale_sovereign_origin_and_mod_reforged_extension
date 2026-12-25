@@ -1940,7 +1940,7 @@ impl FlatActor {
         add_if((fl2 & FL2_HAS_CHARGE) != 0, SSID_CHARGE, 4, 25, 1, 2, SSLOT_FL_MOVE | SSLOT_FL_STUN);
         add_if((fl2 & FL2_HAS_LINE_BREAKER) != 0, SSID_LINE_BREAKER, 4, 30, 1, 1, SSLOT_FL_MOVE);
         add_if((fl2 & FL2_HAS_WARCRY) != 0, SSID_WARCRY, 6, 30, 0, 0, SSLOT_FL_MORALE);
-        add_if((fl2 & FL2_HAS_HORRIFIC_SCREAM) != 0 || (fl2 & FL2_IS_ENEMY_GHOST) != 0, SSID_HORRIFIC_SCREAM, 6, 0, 1, 4, SSLOT_FL_MORALE);
+        add_if((fl2 & FL2_HAS_HORRIFIC_SCREAM) != 0 || (fl2 & FL2_IS_ENEMY_GHOST) != 0, SSID_HORRIFIC_SCREAM, 6, 0, 1, 3, SSLOT_FL_MORALE);
         add_if((sk & SK_RALLY) != 0, SSID_RALLY, 5, 25, 0, 4, SSLOT_FL_MORALE);
         add_if((sk & SK_THROW_DIRT) != 0, SSID_THROW_DIRT, 3, 5, 1, 1, 0);
         add_if((sk & SK_POCKET_SAND) != 0, SSID_POCKET_SAND, 3, 5, 1, 1, 0);

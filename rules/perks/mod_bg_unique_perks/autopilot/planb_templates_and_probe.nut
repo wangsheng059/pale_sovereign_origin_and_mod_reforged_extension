@@ -822,10 +822,17 @@ foreach (key in ["arena_veteran", "undying_saint", "one_strike", "sword_saint", 
     F.TalentKeys["perk.bgp_" + key] <- key;
 foreach (key in ["through_the_gaps", "king_of_all_weapons", "formidable_approach", "pattern_recognition", "vengeful_spite",
     "feral_rage", "nailed_it", "swift_stabs", "dismemberment", "entrenched", "terrifying_visage", "soul_link", "vanquisher",
-    "bulwark", "family_pride", "trip_artist"])
+    "bulwark", "family_pride", "trip_artist", "decanus", "centurion", "legatus"])
     F.TalentKeys["perk.rf_" + key] <- key;
 F.TalentKeys["perk.rf_the_rush_of_battle"] <- "rush_of_battle";
 F.TalentKeys["racial.rf_draugr"] <- "draugr";
+F.TalentKeys["racial.vampire"] <- "vampire";
+F.TalentKeys["effects.rf_frostbound"] <- "frostbound";
+F.TalentKeys["effects.rf_warmth_potion"] <- "warmth";
+F.TalentKeys["effects.rf_unnerving_presence"] <- "unnerving";
+F.TalentKeys["effects.rf_barrow_chant"] <- "shaman_chant";
+F.TalentKeys["effects.rf_whimpering_veil"] <- "whimpering_veil";
+F.TalentKeys["effects.drums_of_war"] <- "drummed";
 F.TalentKeys["trait.brute"] <- "brute";
 F.TalentKeys["trait.oath_of_wrath"] <- "oath_wrath";
 F.TalentKeys["effects.bgp_necro_hunger"] <- "necro_hunger";
