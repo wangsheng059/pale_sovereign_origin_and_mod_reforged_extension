@@ -584,6 +584,10 @@ S.setCoffinWeapons <- function( _pet, _mainhandScript, _demoteOldToBag = false, 
         }
     }
 
+    // 没有装备记录的守卫原本在放出时随机配装；这里一写记录就不再随机，所以补上尸妖王的标准盾甲，免得只剩一把武器
+    if (oldMainhand == null && otherEquipped.len() == 0 && bagScripts.len() == 0)
+        otherEquipped = ["S:scripts/items/shields/ancient/coffin_shield", "S:scripts/items/armor/ancient/ancient_double_layer_mail", "S:scripts/items/helmets/ancient/ancient_legionary_helmet"];
+
     if (_demoteOldToBag)
     {
         local bagCandidate = null;

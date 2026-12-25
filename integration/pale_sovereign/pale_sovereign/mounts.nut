@@ -108,11 +108,9 @@ M.isArenaMode <- function()
 
 M.isArenaChargeLocked <- function()
 {
-    if (!this.isArenaMode())
-        return false;
     try
     {
-        return ::Time.getRound() <= 1;
+        return ::Time.getRound() <= 1 && this.isArenaMode();
     }
     catch (e) {}
     return false;
@@ -1552,11 +1550,13 @@ M.chargeCooldownOf <- function( _state, _actor = null )
     return hasCombat ? ::Math.max(1, this.ChargeCooldown - 1) : this.ChargeCooldown;
 };
 
+// 竞技场第 1 回合不能冲锋，按“还需 1 回合”算，状态条、敌我 AI 和 Plan B 引擎都据此得知
 M.chargeCooldownLeft <- function( _state, _actor = null )
 {
+    local least = this.isArenaChargeLocked() ? 1 : 0;
     if (_state == null || _state.ChargeRound == null)
-        return 0;
-    return ::Math.max(0, this.chargeCooldownOf(_state, _actor) - (::Time.getRound() - _state.ChargeRound));
+        return least;
+    return ::Math.max(least, this.chargeCooldownOf(_state, _actor) - (::Time.getRound() - _state.ChargeRound));
 };
 
 M.newBattle <- function()

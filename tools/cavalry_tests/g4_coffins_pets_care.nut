@@ -187,6 +187,29 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(C.FamilyRules.lich.horse[1], 4, "Lich self-provided horse maxTier == 4");
             c.eq(C.scaledDurMax("bone_warhorse"), 30, "Lich steed scaled DurMax = 50 * 60% = 30");
 
+            // A guard without any gear record keeps shield and armour when it is promoted and later handed a lance.
+            local bare = S.makeGuard(false);
+            S.petSet(bare, "AuxBase", 0);
+            foreach (raw in [null, ""])
+            {
+                bare.m.BGP_Gear = raw;
+                S.setCoffinWeapons(bare, "scripts/items/weapons/fighting_spear", false, null);
+                foreach (part in ["S:scripts/items/weapons/fighting_spear", "coffin_shield", "ancient_double_layer_mail", "ancient_legionary_helmet"])
+                    c.ok(bare.m.BGP_Gear.find(part) != null, "no gear record: promoted guard has " + part);
+            }
+            S.setCoffinWeapons(bare, "scripts/items/weapons/pale_heavy_lance", true, "scripts/items/weapons/fighting_spear");
+            foreach (part in ["S:scripts/items/weapons/pale_heavy_lance", "B:scripts/items/weapons/fighting_spear", "coffin_shield", "ancient_double_layer_mail"])
+                c.ok(bare.m.BGP_Gear.find(part) != null, "lance handed over: gear has " + part);
+            c.eq(::new("scripts/items/weapons/fighting_spear").getName(), "战矛", "promotion text names the weapon as the game does");
+
+            // Arena round 1 counts as one round of cooldown, so the bar, both AIs and Plan B all see it.
+            local origArena = M.isArenaMode;
+            local fresh = { ChargeRound = null };
+            c.eq(M.chargeCooldownLeft(fresh), 0, "outside the arena a fresh rider can charge at once");
+            M.isArenaMode = function() { return true; };
+            c.eq(M.chargeCooldownLeft(fresh), ::Time.getRound() <= 1 ? 1 : 0, "arena round 1 reports one round to wait");
+            M.isArenaMode = origArena;
+
             // Locate starter guard/lich coffin if present and test recall check & options table.
             local opts = C.getLichSteedOptions();
             c.eq(opts.len(), 5, "getLichSteedOptions returns all 5 grave-goods groups");
