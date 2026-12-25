@@ -591,16 +591,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     1
                 } else { 0 }
             } else if cand.sub_op == ESUB_WEB && cand.target_uid >= 0 {
-                let ti = cand.target_uid as usize;
-                if ti < b.n_actors && b.actors[ti].alive() {
-                    b.actors[uid].ap -= cand.ap_cost as i16;
-                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
-                    b.actors[uid].used_skill = 1;
-                    if (b.actors[ti].flags & FL_IMM_ROOT) == 0 {
-                        b.actors[ti].effects |= EFF_WEB;
-                    }
-                    1
-                } else { 0 }
+                u8::from(execute_spider_web(b, uid, cand.target_uid as usize))
             } else if cand.sub_op == ESUB_STUN && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
                 if ti < b.n_actors && b.actors[ti].alive() {

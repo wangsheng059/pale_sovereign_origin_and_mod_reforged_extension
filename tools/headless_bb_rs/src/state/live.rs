@@ -2222,6 +2222,7 @@ fn parse_live_public_value_inner(
                 a.load_damage_properties(props);
             }
             a.hydrate_default_skill_slots();
+            a.load_beast(av, state.round);
             if !has_explicit_bag_bombs && (a.bomb_mask & BOMB_IN_BAG) != 0 {
                 let mut infer_bag = 0u8;
                 for (bit, ssid) in [
@@ -2762,7 +2763,10 @@ fn parse_live_public_value_inner(
         (0..state.n_actors).filter(|&j| ids.iter().any(|id| id.as_i64() == Some(ext_ids[j]))).fold(0u64, |m, j| m | 1 << j.min(63))
     };
     state.cavalry_round = CavalryRound { braced: marks("b"), pincered: marks("p"), shaken: marks("s") };
-    let index = |id: &Value| (0..state.n_actors).find(|&j| id.as_i64() == Some(ext_ids[j]));
+    let n_actors = state.n_actors;
+    let index = |id: &Value| (0..n_actors).find(|&j| id.as_i64() == Some(ext_ids[j]));
+    let bodies: Vec<_> = v["actors"].as_array().into_iter().flatten().take(state.n_actors).map(|av| index(&av["bodyId"])).collect();
+    state.join_lindwurms(|tail| bodies.get(tail).copied().flatten());
     let mask = |ids: &Value| ids.as_array().into_iter().flatten().filter_map(index).fold(0u64, |m, j| m | 1 << j.min(63));
     let links: Vec<_> = v["actors"].as_array().into_iter().flatten().take(state.n_actors).map(|av| {
         (mask(&av["met"]), mask(&av["gstl"]), index(&av["own"]).map(|j| j as u16), index(&av["pact"]).map(|j| j as u16))

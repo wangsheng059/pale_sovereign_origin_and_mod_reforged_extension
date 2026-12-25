@@ -1,6 +1,7 @@
 //! Ordered tactical decisions. A phase returns None only to continue to the next phase.
 
 use super::actions::*;
+use super::beast_skills::{execute_spider_web, is_charmable};
 use super::defense::{
     aoe_has_unsafe_riposte_rs, evaluate_spearwall_potential_rs,
     is_unshielded_encirclement_pocket_rs, reach2_tile_turn_exposure, riposte_counter_risk_rs,

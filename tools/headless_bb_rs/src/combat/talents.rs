@@ -241,6 +241,7 @@ fn wound(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
     if hp_dmg >= INJURY_MIN_DAMAGE && b.actors[uid].has_skill_slot(SSID_POSSESS_UNDEAD) {
         lose_focus(b, uid);
     }
+    super::beasts::on_hurt(b, uid, hp_dmg);
     let own = b.actors[uid].talents;
     if hp_dmg <= 0 || !own.any() {
         return;
@@ -687,7 +688,7 @@ pub(super) fn endure_draugr(b: &mut FlatBattleState, uid: usize) {
 
 /// `DamageReceivedTotalMult` and `DamageReceivedRegularMult` against damage that is no attack.
 pub(super) fn plain_received_mult(t: &FlatActor) -> f32 {
-    t.recv_tot * t.recv_reg * company_mult(t) * if t.effects & EFF_INDOMITABLE != 0 { 0.5 } else { 1.0 }
+    t.taken_mult() * t.recv_reg * company_mult(t) * if t.effects & EFF_INDOMITABLE != 0 { 0.5 } else { 1.0 }
 }
 
 pub(super) fn turn_end(a: &mut FlatActor, round: u16) {

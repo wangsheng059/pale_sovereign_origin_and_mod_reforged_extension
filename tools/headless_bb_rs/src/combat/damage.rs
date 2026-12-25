@@ -61,14 +61,17 @@ pub fn between_the_ribs_mult(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize
     let tgt = &b.actors[tgt_uid];
     if prof.is_ranged
         || (atk.perks2 & PERK2_BETWEEN_THE_RIBS) == 0
-        || (atk.flags2 & FL2_HAS_DAGGER_WEP) == 0
+        || ((atk.flags2 & FL2_HAS_DAGGER_WEP) == 0 && !prof.is_spider_bite)
         || (tgt.perks & PERK_UNDERDOG) != 0
         || (tgt.perks2 & PERK2_IMM_SURROUND) != 0
     {
         return 1.0;
     }
     let has_sdmg = (prof.dmg_meta & SDMG_KNOWN) != 0;
-    let is_pierce = if has_sdmg {
+    let is_pierce = if prof.is_spider_bite {
+        // Spiders have the perk without its demands.
+        true
+    } else if has_sdmg {
         (prof.dmg_meta & SDMG_PIERCING) != 0
     } else {
         atk.pri_is_pierce != 0 || prof.is_puncture
@@ -82,6 +85,11 @@ pub fn between_the_ribs_mult(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize
     } else {
         1.0
     }
+}
+
+/// `racial.spider`: twice the direct damage against anyone in a web.
+pub(super) fn webbed_prey_mult(tgt: &FlatActor, prof: &AttackProfile) -> f32 {
+    if prof.is_spider_bite && tgt.effects & EFF_WEB != 0 { 2.0 } else { 1.0 }
 }
 
 /// Exact Reforged `onDamageReceived` (Armor + HP resolution) matching `engine.py:calc_hit_damage_received`.
@@ -267,7 +275,7 @@ pub(super) fn receive_hit(
     perk[0] *= faith;
     perk[1] *= faith;
 
-    let mut recv_tot = tgt.recv_tot * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
+    let mut recv_tot = tgt.taken_mult() * if prof.is_ranged { tgt.recv_ranged } else { tgt.recv_melee } * ob_tot * extra_recv_mult;
     if (tgt.effects & EFF_PALE_GRAVE_BLADE) != 0 {
         recv_tot *= 1.10;
     }
@@ -560,7 +568,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     }
     // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
     let rib_m = between_the_ribs_mult(b, atk_uid, tgt_uid, prof);
-    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m).max(0.0);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m * webbed_prey_mult(tgt, prof)).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = (raw_dir - 0.95).min(0.95);
         0.95 * (1.0 - p_full) + 1.0 * p_full

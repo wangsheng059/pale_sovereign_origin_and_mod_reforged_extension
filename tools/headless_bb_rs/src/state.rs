@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicU64;
 
 mod actor;
 mod battle;
+mod beast;
 mod flags;
 mod graves;
 mod hide;
@@ -35,6 +36,7 @@ pub use graves::Graves;
 pub use hide::{DamageKind, Hide};
 pub use lance::*;
 pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};
+pub use beast::{BeastKind, BeastState, Brood};
 pub use flags::*;
 pub use live::{
     parse_live_public_json, parse_live_public_json_with_skill_maps,

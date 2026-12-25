@@ -121,7 +121,7 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
 
     // Exact vanilla `fling_back_skill.nut:143` + `config/character.nut:80`: `10 + 10 * max(0, |dest_lvl - src_lvl| - 1)`
     let raw_dmg = 10 + (lvl_diff - 1).max(0) * 10;
-    let mut recv_m = b.actors[tgt_uid].recv_tot * super::talents::company_mult(&b.actors[tgt_uid]) * super::talents::pact_mult(&b.actors[tgt_uid]);
+    let mut recv_m = b.actors[tgt_uid].taken_mult() * super::talents::company_mult(&b.actors[tgt_uid]) * super::talents::pact_mult(&b.actors[tgt_uid]);
     if (b.actors[tgt_uid].effects & EFF_UNYIELDING) != 0 && b.actors[tgt_uid].hp_pct() < 0.5 {
         recv_m *= 0.85;
     }
@@ -168,8 +168,8 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
 /// Free melee attack of `eu` on a mover (`actor.onAttackOfOpportunity`), nothing when it has none; whether it landed.
 pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize) -> bool {
     let e = &b.actors[eu];
-    let sweep = e.find_skill_slot_idx(SSID_SWEEP_ZOC);
-    let p = if let Some(si) = sweep {
+    let own = e.skill_slots[..(e.n_skill_slots as usize).min(MAX_SKILL_SLOTS)].iter().position(|sl| is_zoc_strike(sl.ssid));
+    let p = if let Some(si) = own {
         let sl = e.skill_slots[si];
         AttackProfile {
             is_free_counter: true,
@@ -179,7 +179,7 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
             min_r: 1,
             max_r: (sl.max_r as i32).max(1),
             hit_bonus: sl.hit_bonus as i32,
-            dir_mult: if sl.dir_mult_pct > 0 { (sl.dir_mult_pct as f32) * 0.01 } else { 0.40 },
+            dir_mult: if sl.dir_mult_pct > 0 { (sl.dir_mult_pct as f32) * 0.01 } else { zoc_strike_direct(sl.ssid) },
             arm_mult: if sl.arm_mult_pct > 0 { (sl.arm_mult_pct as f32) * 0.01 } else { e.arm_mult },
             dmg_mult: if sl.dmg_mult_pct > 0 { (sl.dmg_mult_pct as f32) * 0.01 } else { 1.0 },
             use_shield: (sl.flags & SSLOT_FL_IGNORE_SH) == 0,
@@ -188,19 +188,50 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
             sec_flags: sl.sec_flags16(),
             ..AttackProfile::default()
         }
-    } else if (e.flags2 & FL2_LIVE_SKILLS) != 0
-        && e.primary_attack_slot_idx().is_none()
-        && !e.has_skill_slot(SSID_TAIL_SLAM_ZOC)
-    {
+    } else if (e.flags2 & FL2_LIVE_SKILLS) != 0 && e.primary_attack_slot_idx().is_none() {
         return false;
     } else {
         AttackProfile { is_free_counter: true, ap_cost: 0, fat_cost: 0, ..AttackProfile::reaction_of(e) }
     };
-    let (_, hit) = execute_attack_report_hit(b, eu, uid, &p);
-    if hit && sweep.is_some() && b.actors[uid].alive() {
-        b.stagger(uid);
+    let own = own.map(|si| e.skill_slots[si].ssid);
+    let harmless = e.dmg_max <= 0;
+    let hit = if own.is_some() && harmless {
+        // A sapling only grabs.
+        b.rng.randint(1, 100) <= super::calc_hitchance(b, eu, uid, &p)
+    } else {
+        execute_attack_report_hit(b, eu, uid, &p).1
+    };
+    if !hit || !b.actors[uid].alive() {
+        return hit;
+    }
+    match own {
+        Some(SSID_TAIL_SLAM_ZOC) => {
+            let t = &b.actors[uid];
+            let stun = t.flags & FL_IMM_STUN == 0 && !t.is_stunned() && !b.expected_afterstate_mode && b.rng.randint(1, 2) == 1;
+            if stun {
+                b.stun(uid, 1);
+            } else {
+                b.daze(uid, 2);
+            }
+        }
+        Some(strike) => {
+            b.stagger(uid);
+            if strike == SSID_UPROOT_ZOC && b.actors[eu].beast.kind == BeastKind::Schrat {
+                super::beasts::entangle(b, uid);
+            }
+        }
+        None => {}
     }
     hit
+}
+
+/// Direct share of a free strike whose client sent none.
+fn zoc_strike_direct(ssid: u8) -> f32 {
+    match ssid {
+        SSID_UPROOT_ZOC => 0.50,
+        SSID_TAIL_SLAM_ZOC => 0.35,
+        _ => 0.40,
+    }
 }
 
 /// Whether `eu`'s spearwall meets `mover` (`actor.onMovementInZoneOfControl`): without spear mastery it is
@@ -433,6 +464,12 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     // Round 14 (#149/#150/#163): Recompute dynamic auras after actor displacement.
     b.refresh_dynamic_auras();
     b.sync_aura_receivers(uid);
+    if b.actors[uid].beast.kind == BeastKind::LindwurmHead {
+        if let Some(tail) = b.actors[uid].other_half() {
+            // `lindwurm.onMovementFinish`: the tail is next.
+            b.move_actor_to_tq_front(tail);
+        }
+    }
     super::talents::after_walk(b, uid);
     super::veterans::take_ground(&mut b.actors[uid], conquered);
     b.actors[uid].talents.drive.hidden[1] = false;

@@ -3,6 +3,7 @@
 use super::actions::*;
 use super::control::clear_angler_net_6ap;
 use crate::combat::{
+    free_captive,
     apply_fire_tile_damage, apply_fly_swarm_action_fatigue, check_morale_dir,
     clear_cover_ally_link, consume_free_item_swap, consume_offhand_training_if_active,
     flush_pending_death_bursts, is_grave_chill_valid, on_actor_killed,
@@ -39,6 +40,9 @@ pub fn execute_ally_rescue_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
             b.actors[uid].used_skill = 1;
             b.actors[au].effects &= !(EFF_NET | EFF_WEB | EFF_ROOTED);
             clear_angler_net_6ap(&mut b.actors[au]);
+            if b.actors[au].ensnared {
+                free_captive(b, au, true);
+            }
             on_non_free_skill_executed(b, uid, ap_c, false, false, false, false, false);
             true
         }

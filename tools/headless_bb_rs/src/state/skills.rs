@@ -166,6 +166,28 @@ pub const SSID_UC_RAISE_DEAD: u8 = 155;
 pub const SSID_UC_SUMMON_MINION: u8 = 156;
 pub const SSID_UC_WAVE_OF_TERROR: u8 = 157;
 pub const SSID_PALE_RENDING_POUNCE: u8 = 158;
+pub const SSID_UPROOT: u8 = 159;
+/// Free strike at whoever leaves, by a schrat or a sapling. No action.
+pub const SSID_UPROOT_ZOC: u8 = 160;
+pub const SSID_UNSTOPPABLE_CHARGE: u8 = 161;
+pub const SSID_SLEEP: u8 = 162;
+pub const SSID_NIGHTMARE: u8 = 163;
+pub const SSID_ALP_TELEPORT: u8 = 164;
+pub const SSID_MOVE_TAIL: u8 = 165;
+pub const SSID_THROW_GOLEM: u8 = 166;
+pub const SSID_MERGE_GOLEM: u8 = 167;
+pub const SSID_GORE: u8 = 168;
+/// Free strike of the trickster god. No action.
+pub const SSID_GORE_ZOC: u8 = 169;
+pub const SSID_TELEPORT: u8 = 170;
+pub const SSID_KRAKEN_DEVOUR: u8 = 171;
+pub const SSID_KRAKEN_ENSNARE: u8 = 172;
+pub const SSID_KRAKEN_MOVE: u8 = 173;
+pub const SSID_WEB_SPAWN: u8 = 174;
+pub const SSID_BOSS_SPIT: u8 = 175;
+pub const SSID_BOSS_SWALLOW: u8 = 176;
+pub const SSID_BOSS_DEVOUR_ALLY: u8 = 177;
+pub const SSID_KRAKEN_BITE: u8 = 178;
 
 // Reserved for the enemy scripts of `policy::enemy`: beasts 159-179, undead 180-199, humans 200-209, crusaders 210-219.
 pub const SSID_DRUMS_OF_WAR: u8 = 180;
@@ -178,6 +200,11 @@ pub const SSID_WITHER: u8 = 185;
 pub const SSID_CORPSE_HURL: u8 = 186;
 pub const SSID_FLESH_FLURRY: u8 = 187;
 pub const SSID_BONE_SPIKE: u8 = 188;
+
+/// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
+pub const fn is_zoc_strike(ssid: u8) -> bool {
+    matches!(ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC | SSID_UPROOT_ZOC | SSID_GORE_ZOC)
+}
 
 /// Skills with one use per battle, or that use up an item.
 pub const fn is_used_up_for_good(ssid: u8) -> bool {
@@ -532,9 +559,27 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.thresh" | "actives.round_swing" => SSID_AOE_THRESH,
         "actives.pale_arrow_rain" => SSID_PALE_ARROW_RAIN,
         "actives.bgp_devastating_sweep" => SSID_DEVASTATING_SWEEP,
-        "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance"
-        | "actives.uproot" => SSID_AOE_SPLIT,
-        "actives.charge" | "actives.unstoppable_charge" => SSID_CHARGE,
+        "actives.split" | "actives.rf_cleaving_split" | "actives.split_axe" | "actives.ignite_firelance" => SSID_AOE_SPLIT,
+        "actives.uproot" => SSID_UPROOT,
+        "actives.uproot_zoc" | "actives.uproot_small_zoc" => SSID_UPROOT_ZOC,
+        "actives.charge" => SSID_CHARGE,
+        "actives.unstoppable_charge" => SSID_UNSTOPPABLE_CHARGE,
+        "actives.sleep" => SSID_SLEEP,
+        "actives.nightmare" => SSID_NIGHTMARE,
+        "actives.alp_teleport" => SSID_ALP_TELEPORT,
+        "actives.throw_golem" => SSID_THROW_GOLEM,
+        "actives.merge_golem" => SSID_MERGE_GOLEM,
+        "actives.gore" => SSID_GORE,
+        "actives.rf_gore_zoc_skill" => SSID_GORE_ZOC,
+        "actives.teleport" => SSID_TELEPORT,
+        "actives.kraken_devour" => SSID_KRAKEN_DEVOUR,
+        "actives.kraken_ensnare" => SSID_KRAKEN_ENSNARE,
+        "actives.kraken_move" => SSID_KRAKEN_MOVE,
+        "actives.spider_boss_web_spawn" => SSID_WEB_SPAWN,
+        "actives.serpent_boss_spit" => SSID_BOSS_SPIT,
+        "actives.ghoul_boss_swallow" => SSID_BOSS_SWALLOW,
+        "actives.ghoul_boss_devour_ally" => SSID_BOSS_DEVOUR_ALLY,
+        "actives.kraken_bite" => SSID_KRAKEN_BITE,
         "actives.rf_swordmaster_charge" | "actives.juggernaut_charge" | "actives.rf_juggernaut_charge" => SSID_SWORDMASTER_CHARGE,
         "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught"
         | "actives.rf_swordmaster_push_through" | "actives.rf_swordmaster_push" => SSID_LINE_BREAKER,
@@ -644,10 +689,11 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.hex" => SSID_HEX,
         "actives.charm" => SSID_CHARM,
         "actives.gruesome_feast" => SSID_GRUESOME_FEAST,
-        "actives.swallow_whole" | "actives.gorge" => SSID_SWALLOW_WHOLE,
+        "actives.swallow_whole" => SSID_SWALLOW_WHOLE,
         "actives.serpent_hook" => SSID_SERPENT_HOOK,
         "actives.grow_shield" => SSID_GROW_SHIELD,
-        "actives.tail_slam" | "actives.move_tail" => SSID_TAIL_SLAM,
+        "actives.tail_slam" => SSID_TAIL_SLAM,
+        "actives.move_tail" => SSID_MOVE_TAIL,
         "actives.tail_slam_big" => SSID_TAIL_SLAM_BIG,
         "actives.tail_slam_split" => SSID_TAIL_SLAM_SPLIT,
         "actives.tail_slam_zoc" => SSID_TAIL_SLAM_ZOC,
@@ -672,7 +718,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
-        | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" => SSID_PRIMARY_MELEE,
+        | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" | "actives.gorge" | "actives.headbutt" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,

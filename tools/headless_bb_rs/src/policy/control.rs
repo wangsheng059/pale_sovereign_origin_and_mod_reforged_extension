@@ -2,7 +2,7 @@
 
 use super::actions::{SM_STANCE_HALF_SWORD, SM_STANCE_MEISTERHAU, SM_STANCE_REVERSE_GRIP};
 use crate::combat::{
-    held_in_saddle,
+    free_captive, held_in_saddle,
     AttackProfile, apply_fly_swarm_action_fatigue, calc_hitchance, clear_cover_ally_link,
     execute_attack, expected_damage_against, on_actor_used_active_skill, validate_cover_ally_links,
 };
@@ -265,6 +265,9 @@ pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
     if b.rng.randint(1, 100) <= chance {
         b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
         clear_angler_net_6ap(&mut b.actors[uid]);
+        if b.actors[uid].ensnared {
+            free_captive(b, uid, true);
+        }
     }
     crate::combat::on_non_free_skill_executed(b, uid, bf_ap, false, false, false, false, false);
     true

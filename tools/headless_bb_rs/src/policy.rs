@@ -35,6 +35,7 @@ impl Drop for SoftGuardrailsGuard {
 }
 
 mod actions;
+mod beast_skills;
 mod candidates;
 mod cavalry;
 mod control;
@@ -87,6 +88,7 @@ pub use enemy::{
 };
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
+pub use beast_skills::{can_spin_web, execute_spider_web, is_charmable, nightmare_damage};
 pub use focus::{
     compute_public_focus_targets_for_side, is_side_focus_target, refresh_public_focus_blackboard,
 };

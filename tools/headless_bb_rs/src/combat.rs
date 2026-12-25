@@ -2,6 +2,7 @@
 
 mod accuracy;
 mod attack;
+mod beasts;
 mod bursts;
 mod charge;
 mod damage;
@@ -23,6 +24,9 @@ mod veterans;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::{execute_attack, execute_attack_report_hit};
+pub(crate) use beasts::{
+    blink, free_captive, free_neighbors, is_kraken_enraged, pick_tile, prey_value, spawn_enemy, spawn_golem,
+};
 #[cfg(test)]
 pub(crate) use attack::rebuke_chance;
 pub(crate) use bursts::{blow_up, burst_corpse, corpse_lands};
@@ -48,7 +52,7 @@ pub use effects::{
 };
 pub use morale::{
     banner_resolve_aura_bonus, check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale,
-    roll_morale_check,
+    roll_mental_check, roll_morale_check,
 };
 pub use movement::{execute_fling_back, find_fling_dest, line_broken, move_actor, move_actor_opts, settle_push, walk_along};
 pub use outcome::{

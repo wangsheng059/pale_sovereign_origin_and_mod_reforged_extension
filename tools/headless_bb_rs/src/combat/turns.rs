@@ -38,6 +38,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     b.actors[uid].en_garde_rebuke = false;
     b.actors[uid].va_tiles = 0;
+    if b.actors[uid].wait_spent == 0 {
+        b.actors[uid].beast.uses = 0;
+    }
     // Clear expired stances unless Shield Sergeant adjacent (same faction, SK_SHIELDWALL, |Δlevel| <= 1, #53)
     let mut keep_sw = false;
     if (b.actors[uid].effects & EFF_SHIELDWALL) != 0 && b.actors[uid].has_shield() && b.actors[uid].tile >= 0 {
@@ -547,12 +550,22 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].is_turn_done = 1;
         return false;
     }
+    if b.actors[uid].beast.sleep_turns > 0 {
+        // Counted down before the sleeper is up, so he wakes for the last turn.
+        b.actors[uid].beast.sleep_turns -= 1;
+        if b.actors[uid].beast.sleep_turns == 0 {
+            b.actors[uid].effects &= !EFF_SLEEPING;
+        }
+    }
     if b.actors[uid].is_sleeping()
         || b.actors[uid].is_swallowed()
         || (b.actors[uid].effects2 & EFF2_UC_BONE_PILE) != 0
     {
         b.actors[uid].is_turn_done = 1;
         return false;
+    }
+    if b.actors[uid].wait_spent == 0 {
+        super::beasts::drag_captive(b, uid);
     }
 
     if b.actors[uid].morale == MORALE_FLEEING {
@@ -619,6 +632,12 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.turn_started = 2;
     a.zoc_pass = false;
+    if a.wait_spent == 0 {
+        super::beasts::tick_acid(a);
+        super::beasts::crush_captive(b, uid);
+    }
+    super::beasts::share_mind(b, uid);
+    let a = &mut b.actors[uid];
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }
@@ -1021,6 +1040,9 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     }
     b.actors[uid].va_tiles = 0;
     b.actors[uid].wait_spent = 1;
+    super::beasts::tick_acid(&mut b.actors[uid]);
+    super::beasts::crush_captive(b, uid);
+    super::beasts::share_mind(b, uid);
     b.actors[uid].waited_last_round = 1;
     b.actors[uid].decisive_stacks = 0;
     b.actors[uid].hit_enemies_mask = 0;
@@ -1075,6 +1097,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
             a.wight_order = false;
         }
     }
+    super::beasts::start_round(b);
     // Process scheduled delayed undead self-resurrections (Wiedergaenger / Zombie Knight / RF Zombie Hero)
     if b.n_self_res > 0 {
         let n_sr = (b.n_self_res as usize).min(16);

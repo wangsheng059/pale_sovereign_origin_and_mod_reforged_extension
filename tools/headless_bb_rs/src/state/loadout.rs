@@ -3,6 +3,7 @@
 use super::flags::*;
 use super::skills::*;
 use super::actor::FlatActor;
+use super::beast::BeastKind;
 use crate::policy::{
     CandidateAction, BOMB_SUB_ACID, BOMB_SUB_DAZE, BOMB_SUB_FIRE, BOMB_SUB_GRAVE_CHILL,
     BOMB_SUB_HOLY, BOMB_SUB_SMOKE, BUFF_SUB_ADJUST_ARMOR, BUFF_SUB_ANTIDOTE,
@@ -648,7 +649,19 @@ impl LiveActorSkillMap {
     }
 }
 
+/// `actives.gorge`, as probed in the game: damage and percent of it that armor takes.
+const GORGE_DAMAGE: [i16; 2] = [80, 140];
+const GORGE_ARMOR_PCT: u8 = 150;
+
 impl FlatActor {
+    /// Bites from two tiles away. The skill brings its own damage, so the body's alone is none.
+    pub(super) fn set_gorge(&mut self) {
+        self.ideal_range = 2;
+        if self.dmg_max <= 1 {
+            [self.dmg_min, self.dmg_max] = GORGE_DAMAGE;
+        }
+    }
+
     /// Push or update a fixed-size `SkillSlot` (deduplicated by `ssid`, max `MAX_SKILL_SLOTS` slots).
     #[inline]
     pub fn push_skill_slot(&mut self, slot: SkillSlot) {
@@ -1522,7 +1535,7 @@ impl FlatActor {
             let bomb_b = bomb_bit_from_sid(sid);
             let mut sec_fl = sec_flags_from_sid(sid);
             let raw_ap = a[1].as_i64().unwrap_or(4);
-            let ap = if matches!(ssid, SSID_SWEEP_ZOC | SSID_TAIL_SLAM_ZOC) {
+            let ap = if is_zoc_strike(ssid) {
                 raw_ap.clamp(0, 99) as i8
             } else {
                 raw_ap.clamp(0, 12) as i8
@@ -1545,7 +1558,7 @@ impl FlatActor {
                     "actives.bgp_devastating_blow" | "actives.bgp_devastating_sweep" => 140,
                     _ => 100,
                 });
-            let arm_pct: u8 = a
+            let mut arm_pct: u8 = a
                 .get(8)
                 .and_then(|x| x.as_u64())
                 .map(|v| v.min(255) as u8)
@@ -1560,6 +1573,13 @@ impl FlatActor {
                 .and_then(|x| x.as_u64())
                 .map(|v| (v & 0xFF) as u8)
                 .unwrap_or(0);
+            if sid == "actives.gorge" {
+                let had_damage = self.dmg_max > 1;
+                self.set_gorge();
+                if arm_pct == 0 || !had_damage {
+                    arm_pct = GORGE_ARMOR_PCT;
+                }
+            }
             if tac_b != 0 {
                 self.tac_abil_mask |= tac_b;
                 if (tac_b & TAC_BGP_DISCERNING) != 0 && self.discerning_uses_left == 0 {
@@ -1814,7 +1834,11 @@ impl FlatActor {
                 }
                 SSID_PRIMARY_MELEE => {
                     self.skills |= SK_PRIMARY_MELEE;
-                    if sid == "actives.overhead_strike" || sid == "actives.smite" {
+                    if sid == "actives.hyena_bite" {
+                        self.skills |= SK_HYENA_BITE;
+                    } else if sid == "actives.rf_ethereal_bite" {
+                        self.beast.kind = BeastKind::Hollenhund;
+                    } else if sid == "actives.overhead_strike" || sid == "actives.smite" {
                         self.pri_is_overhead = 1;
                     } else if sid == "actives.chop" {
                         self.pri_is_axe_chop = 1;
