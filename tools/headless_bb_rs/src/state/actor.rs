@@ -37,18 +37,20 @@ pub struct Taste {
     pub lacks: u8,
     /// `IsRangedUnit`: whatever it holds, it fights as an archer.
     pub archer: bool,
+    /// Whether it may stay behind with the archers (`ai_protect`).
+    pub wards: bool,
 }
 
 impl Default for Taste {
     fn default() -> Self {
-        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false, lacks: 0, archer: false }
+        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false, lacks: 0, archer: false, wards: false }
     }
 }
 
 impl Taste {
     /// Orcs as their agents have it, for boards that do not say (`ai`): they hardly ever raise a shield or rest.
     pub const ORC: Taste =
-        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false, lacks: 0, archer: false };
+        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false, lacks: 0, archer: false, wards: false };
 
     /// Behaviors that not every agent has, with the skills nobody else would use.
     const LACKS: [(u8, u64); 8] = [
@@ -74,6 +76,7 @@ impl Taste {
             hit: at(0, usual.hit), damage: at(1, usual.damage), wound: at(2, usual.wound),
             leave: at(3, 0), recover: at(4, usual.recover), wall: at(5, usual.wall), armor: at(6, usual.armor), bravery: at(7, usual.bravery),
             waits: at(8, 0) > 0, lacks: at(9, 0) as u8, archer: at(9, 0) >> Self::LACKS.len() & 1 != 0,
+            wards: at(9, 0) >> (Self::LACKS.len() + 1) & 1 != 0,
         }
     }
 }
@@ -493,6 +496,8 @@ pub struct FlatActor {
     pub struck_at: u8,
     /// The round it last rallied the others; once is enough.
     pub rallied_round: u16,
+    /// The round it last stayed with the archers.
+    pub ward_round: u16,
     pub sling_bomb_mask: u8,
     pub frenzy_stacks: u8,
     pub cmd_link_count: u8,
@@ -1028,6 +1033,7 @@ impl Default for FlatActor {
             bombs_up_sleeve: 0,
             struck_at: 0,
             rallied_round: 0,
+            ward_round: 0,
             sling_bomb_mask: 0,
             frenzy_stacks: 0,
             cmd_link_count: 0,

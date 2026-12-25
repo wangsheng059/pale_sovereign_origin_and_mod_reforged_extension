@@ -68,19 +68,21 @@ fn shields_first(b: &mut FlatBattleState, uid: usize) -> bool {
     wins_draw(b, SHIELDWALL * set * 0.75 * 0.5, engage)
 }
 
-/// Having walked, with nobody in reach: the shield goes up, unless the battle is as good as won.
+/// Having walked, with nobody in reach: the shield goes up, unless the battle is as good as won. With an enemy two tiles away
+/// hardly anyone thinks of it (1 of 12).
 fn shields_after_walk(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let standing = |mine: bool| b.actors[..b.n_actors].iter().filter(|o| (o.side == a.side) == mine && o.alive_on_map()).count();
-    b.has_own_ai(uid) && !b.is_mirror && !a.mount.riding && a.tiles_moved > 0 && can_shield(b, uid) && a.taste.wall > 0 && 2 * standing(false) >= standing(true)
+    let close = b.actors[..b.n_actors].iter().any(|o| o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= 2);
+    b.has_own_ai(uid) && !b.is_mirror && !a.mount.riding && a.tiles_moved > 0 && can_shield(b, uid) && a.taste.wall > 0 && !close && 2 * standing(false) >= standing(true)
 }
 
-fn raise_shield(b: &mut FlatBattleState, uid: usize) -> u8 {
+pub(super) fn raise_shield(b: &mut FlatBattleState, uid: usize) -> u8 {
     let up = CandidateAction::new(SHIELDWALL_KIND, b.actors[uid].tile, -1, 0);
     execute_candidate_rs(b, uid, &up, REGIME_ENEMY_AGGRO)
 }
 
-fn can_shield(b: &FlatBattleState, uid: usize) -> bool {
+pub(super) fn can_shield(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let (ap, fat) = shieldwall_costs(b, uid);
     let knows = a.has_skill_slot(SSID_SHIELDWALL) || a.flags2 & FL2_LIVE_SKILLS == 0 && a.skills & SK_SHIELDWALL != 0;

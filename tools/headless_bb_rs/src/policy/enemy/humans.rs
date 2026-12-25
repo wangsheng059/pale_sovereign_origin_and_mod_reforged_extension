@@ -17,6 +17,7 @@ mod slips;
 mod stances;
 mod steps;
 mod sweeps;
+mod wards;
 mod weapons;
 
 pub(crate) use blows::{aim, aimed_shot, blow_against, has_blow_at_hand};
@@ -63,6 +64,9 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         if let Some(result) = guard::act(b, uid) {
             return Some(result);
         }
+    }
+    if let Some(result) = wards::act(b, uid) {
+        return Some(result);
     }
     let a = &b.actors[uid];
     if a.skills & (SK_FIRE_MORTAR | SK_LOAD_MORTAR) != 0 {

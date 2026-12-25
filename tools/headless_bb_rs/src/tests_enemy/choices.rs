@@ -200,3 +200,22 @@ fn a_catcher_is_known_by_his_man() {
     let held = |y: i64, rooted: bool| scene(vec![me(rows.clone(), &[]), man(2, 6, y, &[("isRoot", json!(rooted))])]).actors[0].beast.holds;
     assert_eq!((held(8, true), held(8, false), held(7, true)), (1, -1, -1));
 }
+
+#[test]
+fn one_shield_bearer_stays_with_the_archers() {
+    const WARDS: i64 = 512;
+    let stays = |bits: i64, archer_y: i64, rival: bool| {
+        let mut archer = unit(3, 1, 6, archer_y);
+        archer["isRng"] = json!(true);
+        let mut units = vec![me(json!([slash(), ["actives.shieldwall", 4, 20, 0, 0, 0, 8]]), &[("ai", taste(bits)), ("hasSh", json!(true))]), man(2, 6, 11, &[]), archer];
+        if rival {
+            let mut u = units[0].clone();
+            (u["id"], u["y"]) = (json!(4), json!(archer_y + 1));
+            units.push(u);
+        }
+        share(units, as_is, |_, b| b.actors[0].ward_round == b.round)
+    };
+    let some = stays(WARDS, 4, false);
+    assert!((10..45).contains(&some), "{some} of 100");
+    assert_eq!((stays(0, 4, false), stays(WARDS, 1, false), stays(WARDS, 4, true)), (0, 0, 0), "no such behavior, too far away, another is closer");
+}

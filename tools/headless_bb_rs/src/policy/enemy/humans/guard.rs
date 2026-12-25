@@ -23,7 +23,7 @@ pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return Some(2);
     }
     let grid = compute_reachable(b, uid, a.ap);
-    let tile = post(b, uid, vip, &grid.best_ap).or_else(|| {
+    let tile = post(b, uid, vip, i32::from(a.vip_radius), &grid.best_ap).or_else(|| {
         // Too far away: as close as this turn allows.
         let away = |&t: &i16| b.map.tile_dist(t, v.tile);
         grid.reachable[..grid.n_reach].iter().copied().min_by_key(away).filter(|t| away(t) < away(&own))
@@ -38,7 +38,8 @@ pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     Some(u8::from(blows::strike_from_here(b, uid)))
 }
 
-fn post(b: &FlatBattleState, uid: usize, vip: usize, ap_to: &[i16; MAX_TILES]) -> Option<i16> {
+/// The best tile within `radius` of `vip` that he can walk to.
+pub(super) fn post(b: &FlatBattleState, uid: usize, vip: usize, radius: i32, ap_to: &[i16; MAX_TILES]) -> Option<i16> {
     let (a, v) = (&b.actors[uid], &b.actors[vip]);
     let foes = || b.actors[..b.n_actors].iter().filter(|o| o.side != a.side && o.alive_on_map());
     let mut threat = [0.0f32; 6];
@@ -56,7 +57,7 @@ fn post(b: &FlatBattleState, uid: usize, vip: usize, ap_to: &[i16; MAX_TILES]) -
     for t in 0..b.map.n_tiles as i16 {
         let dist = b.map.tile_dist(t, v.tile);
         let ap = if t == a.tile { 0 } else { ap_to[t as usize] };
-        if dist == 0 || dist > i32::from(a.vip_radius).min(nearest) || ap > a.ap {
+        if dist == 0 || dist > radius.min(nearest) || ap > a.ap {
             continue;
         }
         let mut bonus = threat[b.map.direction_to(v.tile, t)];

@@ -36,6 +36,8 @@ F.tasteJson <- function( _u )
             if (agent.getBehavior(id) == null) lacks = lacks | (1 << i);
         // Not a lack, but which kind of agent it is: archers change weapons and slip away for other reasons.
         if (p.IsRangedUnit) lacks = lacks | 256;
+        // Nor this one: whether it may stay behind with the archers.
+        if (agent.getBehavior(ids.Protect) != null) lacks = lacks | 512;
         // Assassins carry no bombs: `ai_throw_bomb` makes them up, so many in a battle.
         local bombs = "", thrower = agent.getBehavior(ids.ThrowBomb);
         try { if (thrower != null) bombs = ",\"bombsUp\":" + ::Math.max(0, thrower.m.BombsMax - thrower.m.BombsUsed); } catch (eBombs) {}
