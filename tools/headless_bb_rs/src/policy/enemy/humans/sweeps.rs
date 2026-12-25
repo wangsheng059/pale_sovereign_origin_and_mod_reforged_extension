@@ -1,0 +1,79 @@
+//! Area attacks, against exactly the tiles the skill strikes.
+
+use crate::policy::execution::try_execute_aoe_kind;
+use crate::policy::{
+    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles, AOE_REAP_THRESH_KIND, AOE_SPLIT_KIND, AOE_SWING_KIND,
+    AOE_THRESH_KIND,
+};
+use crate::state::*;
+
+/// `MinTargets` of `ai_attack_swing`, `_split`, `_reap` and `_thresh`. Two enemies make them worth 400 each,
+/// against 130 for a plain attack, so nothing else is considered then.
+const MIN_TARGETS: usize = 2;
+
+pub(super) fn strike(b: &mut FlatBattleState, uid: usize) -> bool {
+    best(b, uid).is_some_and(|(_, kind, slot, aim)| try_execute_aoe_kind(b, uid, kind, slot, aim))
+}
+
+/// `(enemies struck, kind, slot, aim)` of the attack that strikes most, sparing every ally.
+fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
+    let a = &b.actors[uid];
+    // Without a plain attack one enemy is enough; those are beasts with a script of their own.
+    if a.disarm_turns > 0 || a.primary_attack_slot_idx().is_none() {
+        return None;
+    }
+    let mut best: Option<(usize, u8, i8, i16)> = None;
+    let mut keep = |slot: usize, kind: u8, aim: i16, tiles: &[i16]| {
+        let (foes, allies, _, _) = eval_aoe_tiles(b, a.side, tiles);
+        if allies == 0 && foes >= MIN_TARGETS && best.is_none_or(|(most, ..)| foes > most) {
+            best = Some((foes, kind, slot as i8, aim));
+        }
+    };
+    let near = b.map.neighbors[a.tile as usize];
+    for slot in 0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS) {
+        let ssid = a.skill_slots[slot].ssid;
+        if !is_area_attack(ssid) || a.is_live_slot_idx_root_unusable(slot) {
+            continue;
+        }
+        let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+        if a.ap < ap || !a.can_afford_skill_fat(fat) {
+            continue;
+        }
+        match ssid {
+            SSID_AOE_THRESH => {
+                let (tiles, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, a.tile, false);
+                keep(slot, AOE_THRESH_KIND, a.tile, &tiles[..n]);
+            }
+            SSID_AOE_REAP => {
+                for aim in b.actors[..b.n_actors].iter().filter(|o| is_foe(a, o) && b.map.tile_dist(a.tile, o.tile) == 2).map(|o| o.tile) {
+                    let (tiles, n) = aoe_reap_or_thresh_tiles(&b.map, a.tile, aim, true);
+                    keep(slot, AOE_REAP_THRESH_KIND, aim, &tiles[..n]);
+                }
+            }
+            _ => {
+                for aim in near.into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0) {
+                    let level = b.map.levels[aim as usize] - b.map.levels[a.tile as usize];
+                    if level.abs() > 1 || !is_foe(a, &b.actors[b.occ_actor[aim as usize] as usize]) {
+                        continue;
+                    }
+                    if ssid == SSID_AOE_SPLIT {
+                        let (tiles, n) = aoe_split_tiles(&b.map, a.tile, aim);
+                        keep(slot, AOE_SPLIT_KIND, aim, &tiles[..n]);
+                    } else {
+                        let (tiles, n) = aoe_swing_tiles(&b.map, a.tile, aim);
+                        keep(slot, AOE_SWING_KIND, aim, &tiles[..n]);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+pub(super) fn is_area_attack(ssid: u8) -> bool {
+    matches!(ssid, SSID_AOE_SWEEP | SSID_AOE_SPLIT | SSID_AOE_REAP | SSID_AOE_THRESH)
+}
+
+fn is_foe(a: &FlatActor, o: &FlatActor) -> bool {
+    o.side != a.side && o.alive_on_map() && !o.non_combatant()
+}

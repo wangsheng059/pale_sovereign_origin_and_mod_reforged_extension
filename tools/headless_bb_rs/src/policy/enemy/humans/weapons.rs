@@ -7,9 +7,10 @@ use crate::state::*;
 
 /// Changing the weapon in hand without a perk that makes it free.
 const ITEM_SWAP_AP: i16 = 4;
-/// `ai_switchto_ranged` passes over enemies whom this many zones of control hold back
-/// (`SwitchToRangedIgnoreDangerMinZones`). unmeasured.
-const HELD_BACK_ZONES: i32 = 2;
+/// `ai_switchto_ranged` looks for danger this far (`SwitchToRangedMaxDangerDist`) and passes over
+/// enemies whom a zone of control holds back (`SwitchToRangedIgnoreDangerMinZones`).
+const DANGER_DISTANCE: i32 = 4;
+const HELD_BACK_ZONES: i32 = 1;
 
 pub(super) fn change(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
@@ -84,8 +85,9 @@ fn foes(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = &FlatActor> {
 fn threatened(b: &FlatBattleState, uid: usize) -> bool {
     let tile = b.actors[uid].tile;
     foes(b, uid).any(|o| {
+        let distance = b.map.tile_dist(o.tile, tile);
         !o.is_ranged() && o.morale != MORALE_FLEEING && !o.is_stunned() && !o.is_rooted()
-            && (b.map.tile_dist(o.tile, tile) - 1) * 2 <= i32::from(o.dynamic_ap_max())
+            && distance <= DANGER_DISTANCE && (distance - 1) * 2 <= i32::from(o.dynamic_ap_max())
             && zoc_count_at(b, o.tile, o.side) < HELD_BACK_ZONES
     })
 }

@@ -10,9 +10,10 @@ use crate::state::*;
 const ORDER_RADIUS: i32 = 4;
 /// `ai_rf_onslaught` and `ai_rf_hold_steady`: this many men must be hard pressed.
 const MIN_PRESSED: usize = 3;
-/// `ai_rf_command` weighs an ally's contacts against the foes within three tiles of him with vanilla's
-/// `PossessUndeadZOCMult` and `PossessUndeadOpponentValue`. unmeasured: taken as equal.
-const CONTACT_WEIGHT: f32 = 1.0;
+/// `ai_rf_command` weighs an ally's contacts and the foes within three tiles of him with vanilla's
+/// `PossessUndeadZOCMult` and `PossessUndeadOpponentValue`.
+const CONTACT_WEIGHT: f32 = 1.5;
+const FOE_WEIGHT: f32 = 2.0;
 
 pub(super) fn give(b: &mut FlatBattleState, uid: usize) -> bool {
     hearten(b, uid) || blitz(b, uid) || command(b, uid)
@@ -143,12 +144,19 @@ fn worth_of_command(b: &FlatBattleState, uid: usize, man: usize) -> Option<f32> 
     {
         return None;
     }
-    let near = b.actors[..b.n_actors].iter()
-        .filter(|e| e.alive_on_map() && e.side != a.side && b.map.tile_dist(e.tile, o.tile) <= 3)
-        .count();
-    let contacts = zoc_count_at(b, o.tile, o.side) as f32;
-    (near > 0).then(|| {
-        (contacts * CONTACT_WEIGHT + near as f32) * (0.25 + 0.75 * o.hp_pct().max(0.33)) * (0.5 + f32::from(o.xp_val) * 0.005)
+    let (mut near, mut engaged, mut closeness) = (0.0f32, 0.0f32, 0.0f32);
+    for e in b.actors[..b.n_actors].iter().filter(|e| e.alive_on_map() && e.side != a.side && e.morale != MORALE_FLEEING) {
+        let distance = b.map.tile_dist(e.tile, o.tile);
+        if distance <= 3 {
+            near += 1.0;
+            closeness += 1.0 - (distance - 1) as f32 / 3.0;
+            engaged += f32::from(zoc_count_at(b, e.tile, e.side) > 0);
+        }
+    }
+    (near > 0.0).then(|| {
+        let contacts = zoc_count_at(b, o.tile, o.side) as f32;
+        let pressure = contacts * CONTACT_WEIGHT + closeness * (1.0 - engaged / near).max(0.5) * FOE_WEIGHT;
+        pressure * (0.25 + 0.75 * o.hp_pct().max(0.33)) * (0.5 + f32::from(o.xp_val) * 0.005)
     })
 }
 

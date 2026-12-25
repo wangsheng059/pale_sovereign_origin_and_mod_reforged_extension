@@ -144,6 +144,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 prof.fat_cost = 14;
                 prof.hit_bonus += 10;
                 prof.dmg_mult *= 1.10;
+            } else {
+                prof = crate::policy::blow_against(b, uid, ti, prof);
             }
             if execute_attack(b, uid, ti, &prof) { 1 } else { 0 }
         }

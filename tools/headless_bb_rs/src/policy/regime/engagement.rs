@@ -624,7 +624,8 @@ pub(super) fn try_attacks_and_walls(
                     100,
                 ));
             }
-            execute_attack(b, uid, ti, &pri);
+            let blow = crate::policy::blow_against(b, uid, ti, pri);
+            execute_attack(b, uid, ti, &blow);
             return Some(1);
         }
         if my_zoc >= 1 && !pri.is_ranged && riposte_vetoed_any_s {

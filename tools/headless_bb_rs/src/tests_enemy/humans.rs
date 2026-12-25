@@ -1,5 +1,5 @@
 use super::*;
-use crate::policy::{step_by_script, step_ordinary, REGIME_ENEMY_AGGRO};
+use crate::policy::{blow_against, step_by_script, step_ordinary, REGIME_ENEMY_AGGRO};
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
 fn captured_enemies() -> Vec<(String, Value)> {
@@ -297,4 +297,152 @@ fn a_fighter_throws_what_is_in_his_bag_and_takes_his_own_weapon_back() {
 #[test]
 fn a_fighter_keeps_his_weapon_when_somebody_can_reach_him() {
     assert_eq!(step_by_script(&mut axe_thrower(false), 1), None);
+}
+
+/// How often the enemy with id 2 strikes with a blow that `is_it`, out of 200 against the man next to it.
+fn share_of(b: &mut FlatBattleState, is_it: impl Fn(&AttackProfile) -> bool) -> usize {
+    let plain = AttackProfile::primary_of(&b.actors[1]);
+    (0..200).filter(|_| is_it(&blow_against(b, 1, 0, plain))).count()
+}
+
+#[test]
+fn a_hammer_crushes_armor_that_is_worth_it() {
+    let against = |body: i64, hp: i64| {
+        let mut man = unit(1, 0, 6, 5);
+        (man["bArm"], man["bArmM"], man["hArm"], man["hArmM"], man["hp"]) = (json!(body), json!(body), json!(body), json!(body), json!(hp));
+        let mut foe = unit(2, 1, 6, 6);
+        foe["skSlots"] = json!([["actives.hammer", 4, 14, 1, 1, 0, SLASH], ["actives.crush_armor", 4, 23, 1, 1, 0, SLASH, 50, 150]]);
+        let mut b = scene(vec![man, foe]);
+        on_actor_turn_start(&mut b, 1);
+        b
+    };
+    let crushes = |b: &mut FlatBattleState| share_of(b, |p| p.is_crush_armor);
+    let mut b = against(200, 140);
+    let n = crushes(&mut b);
+    assert!((40..160).contains(&n), "one of two behaviors, {n} of 200");
+    assert_eq!(crushes(&mut against(40, 140)), 0, "armor of 40 is not worth it");
+    assert!(crushes(&mut against(200, 35)) < n, "a badly wounded man is rather killed");
+    b.actors[1].ap = 3;
+    assert_eq!(crushes(&mut b), 0);
+    b.actors[1].ap = 9;
+    b.is_mirror = true;
+    assert_eq!(crushes(&mut b), 0, "mirror battles keep their policy");
+}
+
+#[test]
+fn a_gash_is_for_wounding_a_healthy_man() {
+    let mut foe = unit(2, 1, 6, 6);
+    foe["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.gash", 4, 15, 1, 1, 0, SLASH, 75]]);
+    let mut b = duel(foe);
+    b.actors[0].hp_max = 60;
+    b.actors[0].hp = 60;
+    let healthy = share_of(&mut b, |p| p.is_gash);
+    assert!(healthy > 100, "the favourite blow, {healthy} of 200");
+    b.actors[0].hp = 24;
+    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "at 40 percent of his health");
+    b.actors[0].hp = 60;
+    b.actors[0].body_arm = 300;
+    b.actors[0].head_arm = 300;
+    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "no wound through that armor");
+}
+
+#[test]
+fn a_flail_lashes_at_a_poor_helmet_and_a_qatal_at_the_helpless() {
+    let mut foe = unit(2, 1, 6, 6);
+    foe["skSlots"] = json!([
+        ["actives.flail", 4, 13, 1, 1, 0, SLASH], ["actives.lash", 4, 25, 1, 1, 0, SLASH], ["actives.deathblow", 4, 15, 1, 1, 0, SLASH]
+    ]);
+    let mut b = duel(foe);
+    b.actors[0].body_arm = 100;
+    b.actors[0].head_arm = 120;
+    assert_eq!(share_of(&mut b, |p| p.sec_flags != 0), 0);
+    b.actors[0].head_arm = 20;
+    assert!(share_of(&mut b, |p| p.is_lash) > 100);
+    b.actors[0].head_arm = 120;
+    b.actors[0].stun_turns = 1;
+    assert_eq!(share_of(&mut b, |p| p.sec_flags & SEC_FL_DEATHBLOW != 0), 200, "the plain attack counts a quarter then");
+}
+
+#[test]
+fn an_archer_sets_some_of_his_arrows_on_fire() {
+    let mut foe = unit(2, 1, 6, 9);
+    (foe["isRng"], foe["isBow"], foe["ammo"], foe["ammoMax"]) = (json!(true), json!(true), json!(10), json!(10));
+    foe["skSlots"] = json!([["actives.quick_shot", 4, 12, 1, 6, 0, 1 | 4 | 8], ["actives.rf_flaming_arrows", 7, 20, 1, 5, 0, 1 | 4 | 8]]);
+    let mut b = duel(foe);
+    let n = share_of(&mut b, |p| p.sec_flags & SEC_FL_FLAMING_ARROWS != 0);
+    assert!((40..160).contains(&n), "{n} of 200");
+    b.actors[1].ap = 6;
+    assert_eq!(share_of(&mut b, |p| p.sec_flags & SEC_FL_FLAMING_ARROWS != 0), 0);
+}
+
+#[test]
+fn a_patchwork_golem_grapples_and_knocks_out() {
+    let mut foe = unit(2, 1, 6, 6);
+    foe["skSlots"] = json!([
+        ["actives.golem_grapple", 4, 20, 1, 1, 0, SLASH], ["actives.golem_bash", 4, 10, 1, 1, 0, SLASH],
+        ["actives.golem_knock_out", 4, 10, 1, 1, 0, SLASH], ["actives.golem_decapitate", 4, 10, 1, 1, 0, SLASH]
+    ]);
+    let b = duel(foe);
+    let a = &b.actors[1];
+    assert_eq!(a.primary_attack_slot_idx(), Some(1), "the grapple does no damage");
+    assert!([SSID_DISARM, SSID_STUN, SSID_DECAPITATE].iter().all(|&ssid| a.has_skill_slot(ssid)));
+}
+
+/// The enemy with id 2 at (6, 6) with one plain and one area attack; men of the player and of his own at the tiles given.
+fn melee(skill: Value, men: &[(i64, i64)], allies: &[(i64, i64)]) -> FlatBattleState {
+    let mut foe = unit(2, 1, 6, 6);
+    foe["skSlots"] = json!([["actives.overhead_strike", 4, 15, 1, 1, 0, SLASH], skill]);
+    let mut all = vec![unit(1, 0, men[0].0, men[0].1), foe];
+    all.extend(men[1..].iter().enumerate().map(|(i, &(x, y))| unit(10 + i as i64, 0, x, y)));
+    all.extend(allies.iter().enumerate().map(|(i, &(x, y))| unit(20 + i as i64, 1, x, y)));
+    let mut b = scene(all);
+    on_actor_turn_start(&mut b, 1);
+    b
+}
+
+/// Most men struck at once in twenty tries, or `None` when the script leaves the step to the ordinary policy.
+fn struck(b: &FlatBattleState) -> Option<usize> {
+    (1..21).map(|seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        struck_once(&mut b)
+    }).max().unwrap()
+}
+
+fn struck_once(b: &mut FlatBattleState) -> Option<usize> {
+    for a in &mut b.actors[..b.n_actors] {
+        a.mdef = -200;
+    }
+    let before: Vec<i16> = b.actors[..b.n_actors].iter().map(|a| a.hp + a.body_arm + a.head_arm).collect();
+    let result = step_by_script(b, 1)?;
+    assert_eq!(result, 1);
+    assert!((0..b.n_actors).all(|i| b.actors[i].side == 0 || b.actors[i].hp + b.actors[i].body_arm + b.actors[i].head_arm == before[i]));
+    Some((0..b.n_actors).filter(|&i| b.actors[i].hp + b.actors[i].body_arm + b.actors[i].head_arm < before[i]).count())
+}
+
+#[test]
+fn an_area_attack_strikes_its_own_tiles_and_spares_allies() {
+    let around: Vec<(i64, i64)> = {
+        let b = melee(json!(["actives.swing", 6, 30, 1, 1, 0, SLASH | 2]), &[(6, 5)], &[]);
+        let tile = b.actors[1].tile as usize;
+        b.map.neighbors[tile].iter().map(|&t| (i64::from(b.map.pos_x[t as usize]), i64::from(b.map.pos_y[t as usize]))).collect()
+    };
+    let swing = json!(["actives.swing", 6, 30, 1, 1, 0, SLASH | 2]);
+    let round = json!(["actives.round_swing", 6, 35, 1, 1, 0, SLASH | 2]);
+    let split = json!(["actives.split", 6, 25, 1, 2, 0, SLASH | 2]);
+
+    assert_eq!(struck(&melee(swing.clone(), &around[..3], &[around[4]])), Some(3), "an ally outside the arc is no hindrance");
+    assert_eq!(struck(&melee(swing.clone(), &around, &[])), Some(3), "an arc holds three");
+    assert_eq!(struck(&melee(swing.clone(), &[around[0], around[3]], &[])), None, "no arc holds both");
+    assert_eq!(struck(&melee(swing.clone(), &[around[0], around[2]], &[around[1]])), None, "the ally between them");
+    assert_eq!(struck(&melee(swing, &around[..1], &[])), None, "one man is for the plain attack");
+    assert_eq!(struck(&melee(round.clone(), &around[..5], &[])), Some(5));
+    assert_eq!(struck(&melee(round, &around[..5], &around[5..])), None, "round swing strikes everybody");
+    let behind = {
+        let b = melee(split.clone(), &around[..1], &[]);
+        let t = b.map.neighbors[b.actors[0].tile as usize][0] as usize;
+        (i64::from(b.map.pos_x[t]), i64::from(b.map.pos_y[t]))
+    };
+    assert_eq!(struck(&melee(split.clone(), &[around[0], behind], &[])), Some(2), "a man and the one behind him");
+    assert_eq!(struck(&melee(split, &around[..3], &[])), None);
 }

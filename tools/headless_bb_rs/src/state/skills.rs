@@ -335,7 +335,7 @@ pub struct BagWeaponSlot {
 pub fn sec_flags_from_sid(sid: &str) -> u16 {
     match sid {
         "actives.crush_armor" | "actives.demolish_armor" => SEC_FL_MIN10_ARMOR_ONLY | SEC_FL_BLUNT_DMG,
-        "actives.lash" | "actives.rf_lash_pole" => SEC_FL_FORCE_HEAD | SEC_FL_IGNORE_RIPOSTE,
+        "actives.lash" | "actives.rf_lash_pole" | "actives.golem_lash" => SEC_FL_FORCE_HEAD | SEC_FL_IGNORE_RIPOSTE,
         "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT | SEC_FL_IGNORE_RIPOSTE,
         "actives.deathblow" => SEC_FL_DEATHBLOW,
         "actives.lunge" => SEC_FL_LUNGE,
@@ -497,9 +497,9 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.bgp_feint" => SSID_BGP_FEINT,
         "actives.footwork" => SSID_FOOTWORK,
         "actives.rally_the_troops" => SSID_RALLY,
-        "actives.knock_out" | "actives.strike_down" => SSID_STUN,
+        "actives.knock_out" | "actives.strike_down" | "actives.golem_knock_out" => SSID_STUN,
         "actives.pale_heavy_stomp" => SSID_PALE_HEAVY_STOMP,
-        "actives.disarm" => SSID_DISARM,
+        "actives.disarm" | "actives.golem_grapple" => SSID_DISARM,
         "actives.throw_net" => SSID_THROW_NET,
         "actives.rf_pocket_sand_skill" => SSID_POCKET_SAND,
         "actives.throw_dirt" | "actives.rf_throw_dirt" => SSID_THROW_DIRT,
@@ -512,7 +512,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_shield_bash" => SSID_SHIELD_BASH,
         "actives.split_shield" => SSID_SPLIT_SHIELD,
         "actives.hook" => SSID_HOOK,
-        "actives.decapitate" => SSID_DECAPITATE,
+        "actives.decapitate" | "actives.golem_decapitate" => SSID_DECAPITATE,
         "actives.puncture" => SSID_PUNCTURE,
         "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep"
         | "actives.censer_castigate" => SSID_AOE_SWEEP,
@@ -561,7 +561,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_take_aim" => SSID_TAKE_AIM,
         "actives.break_free" => SSID_BREAK_FREE,
         "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lunge"
-        | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound"
+        | "actives.lash" | "actives.rf_lash_pole" | "actives.golem_lash" | "actives.hail" | "actives.pound"
         | "actives.gash" | "actives.rf_gouge" | "actives.rf_halberd_sunder"
         | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow"
         | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" => SSID_SECONDARY_ATTACK,

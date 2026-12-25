@@ -536,7 +536,9 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & (SK_AOE_SWEEP | SK_AOE_SPLIT | SK_AOE_THRESH_REAP)) != 0 && my_zoc >= 1 && a.ap >= 4 {
+    // A script has already looked at the tiles each area attack of a live unit would strike.
+    let swept = (a.flags2 & FL2_LIVE_SKILLS) != 0 && !b.is_mirror && a.primary_attack_slot_idx().is_some();
+    if (a.skills & (SK_AOE_SWEEP | SK_AOE_SPLIT | SK_AOE_THRESH_REAP)) != 0 && !swept && my_zoc >= 1 && a.ap >= 4 {
         let (swp_ap, swp_fat) = if a.has_skill_slot(SSID_AOE_THRESH) {
             a.slot_ap_fat(SSID_AOE_THRESH, if a.is_2h() { 6 } else { 4 }, 25)
         } else if a.has_skill_slot(SSID_AOE_REAP) {
@@ -575,7 +577,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_AOE_SPLIT) != 0 && a.disarm_turns == 0 && my_zoc >= 1 && a.ap >= 6 {
+    if (a.skills & SK_AOE_SPLIT) != 0 && !swept && a.disarm_turns == 0 && my_zoc >= 1 && a.ap >= 6 {
         let (sp_ap, sp_fat) = a.slot_ap_fat(SSID_AOE_SPLIT, 6, 30);
         if a.ap >= sp_ap && (!a.uses_fatigue() || a.fat + sp_fat <= a.fat_max) {
             let mut best_aim = -1i16;
