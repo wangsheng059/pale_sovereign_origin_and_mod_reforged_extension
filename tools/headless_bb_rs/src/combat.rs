@@ -5,6 +5,7 @@ mod attack;
 mod charge;
 mod damage;
 mod death;
+mod dread;
 mod effects;
 pub(crate) mod uc_cloud;
 mod ghost;
@@ -23,6 +24,7 @@ pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::{execute_attack, execute_attack_report_hit};
 #[cfg(test)]
 pub(crate) use attack::rebuke_chance;
+pub(crate) use dread::{horrify, horror_spot, miasma_spot, raise_miasma, scream, scream_target};
 pub use charge::{
     best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
     execute_wheel, mount_strike, wheel_tiles, ChargePlan,

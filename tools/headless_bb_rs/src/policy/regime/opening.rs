@@ -158,99 +158,17 @@ pub(super) fn try_creature_skills(
 ) -> Option<u8> {
     let StepContext { uid, a, side, my_zoc, foes, .. } = *ctx;
 
-    // 4c. Gen 85: Enemy Ghost `actives.horrific_scream` (6 AP, 0 Fat, range 1..4) & Ancient Priest `horror`/`miasma`
     if ((a.flags2 & FL2_HAS_HORRIFIC_SCREAM) != 0 || a.has_skill_slot(SSID_HORRIFIC_SCREAM))
         && (a.flags2 & FL2_PALE_GHOST) == 0
+        && scream_target(b, uid).is_some_and(|target| scream(b, uid, target))
     {
-        let (sc_ap, sc_fat) = a.slot_ap_fat(SSID_HORRIFIC_SCREAM, 6, 0);
-        let (sc_rmin, sc_rmax) = a.slot_range(SSID_HORRIFIC_SCREAM, 1, 4);
-        if a.ap >= sc_ap && a.can_afford_skill_fat(sc_fat) {
-            let mut best_ti: Option<usize> = None;
-            let mut best_sc = -1e9f32;
-            for &fi in foes {
-                let fe = &b.actors[fi];
-                if fe.is_undead() || fe.morale == MORALE_IGNORE || fe.morale == MORALE_FLEEING { continue; }
-                let d = b.map.tile_dist(a.tile, fe.tile);
-                if d < sc_rmin || d > sc_rmax { continue; }
-                let sc = (60.0 - b.actor_effective_bravery(fi)) + (4 - fe.morale as i32) as f32 * 12.0 - d as f32 * 2.0;
-                if sc > best_sc { best_sc = sc; best_ti = Some(fi); }
-            }
-            if let Some(ti) = best_ti {
-                b.actors[uid].ap -= sc_ap;
-                b.actors[uid].spend_skill_fat(sc_fat);
-                b.actors[uid].used_skill = 1;
-                crate::combat::check_mental(b, ti, -1, -10);
-                if b.actors[ti].alive() && (b.map.tile_dist(a.tile, b.actors[ti].tile) <= 1 || (a.effects & EFF_CHAMPION) != 0) {
-                    crate::combat::check_mental(b, ti, -1, -10);
-                }
-                return Some(1);
-            }
-        }
+        return Some(1);
     }
-    if a.has_skill_slot(SSID_HORROR) {
-        let (hr_ap, hr_fat) = a.slot_ap_fat(SSID_HORROR, 6, 0);
-        let (_, hr_rmax) = a.slot_range(SSID_HORROR, 1, 8);
-        if a.ap >= hr_ap && a.can_afford_skill_fat(hr_fat) {
-            let mut best_center: i16 = -1;
-            let mut best_cnt = 0i32;
-            for &fi in foes {
-                let fe = &b.actors[fi];
-                if fe.is_undead() || fe.morale == MORALE_IGNORE || fe.morale == MORALE_FLEEING { continue; }
-                if b.map.tile_dist(a.tile, fe.tile) > hr_rmax { continue; }
-                let mut cnt = 0i32;
-                for &fj in foes {
-                    let f2 = &b.actors[fj];
-                    if !f2.is_undead() && f2.morale != MORALE_IGNORE && f2.morale != MORALE_FLEEING
-                        && b.map.tile_dist(fe.tile, f2.tile) <= 1
-                    {
-                        cnt += 1;
-                    }
-                }
-                if cnt > best_cnt { best_cnt = cnt; best_center = fe.tile; }
-            }
-            if best_center >= 0 && best_cnt >= 1 {
-                b.actors[uid].ap -= hr_ap;
-                b.actors[uid].spend_skill_fat(hr_fat);
-                b.actors[uid].used_skill = 1;
-                for &fi in foes {
-                    if b.actors[fi].alive() && b.map.tile_dist(best_center, b.actors[fi].tile) <= 1 {
-                        crate::combat::check_mental(b, fi, -1, -10);
-                    }
-                }
-                return Some(1);
-            }
-        }
-    }
-    if a.has_skill_slot(SSID_MIASMA) {
-        let (mi_ap, mi_fat) = a.slot_ap_fat(SSID_MIASMA, 6, 0);
-        let (_, mi_rmax) = a.slot_range(SSID_MIASMA, 1, 8);
-        if a.ap >= mi_ap && a.can_afford_skill_fat(mi_fat) {
-            let mut best_center: i16 = -1;
-            let mut best_cnt = 0i32;
-            for &fi in foes {
-                let fe = &b.actors[fi];
-                if fe.is_undead() || b.map.tile_dist(a.tile, fe.tile) > mi_rmax { continue; }
-                let mut cnt = 0i32;
-                for &fj in foes {
-                    if !b.actors[fj].is_undead() && b.map.tile_dist(fe.tile, b.actors[fj].tile) <= 1 {
-                        cnt += 1;
-                    }
-                }
-                if cnt > best_cnt { best_cnt = cnt; best_center = fe.tile; }
-            }
-            if best_center >= 0 && best_cnt >= 2 {
-                b.actors[uid].ap -= mi_ap;
-                b.actors[uid].spend_skill_fat(mi_fat);
-                b.actors[uid].used_skill = 1;
-                for &fi in foes {
-                    if b.actors[fi].alive() && !b.actors[fi].is_undead() && b.map.tile_dist(best_center, b.actors[fi].tile) <= 1 {
-                        let dmg = b.rng.randint(8, 14) as i16;
-                        apply_direct_hp_damage(b, uid, fi, dmg);
-                    }
-                }
-                return Some(1);
-            }
-        }
+    let horror = a.has_skill_slot(SSID_HORROR).then(|| horror_spot(b, uid)).flatten();
+    let miasma = a.has_skill_slot(SSID_MIASMA).then(|| miasma_spot(b, uid)).flatten();
+    let fear = horror.filter(|h| miasma.is_none_or(|m| h.value >= m.value));
+    if fear.is_some_and(|spot| horrify(b, uid, spot.tile)) || miasma.is_some_and(|spot| raise_miasma(b, uid, spot.tile)) {
+        return Some(1);
     }
 
     // 5. Special beast / Pale Mentor / Reforged tactical skills (symmetric for both sides!)

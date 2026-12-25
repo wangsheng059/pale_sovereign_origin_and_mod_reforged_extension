@@ -242,6 +242,15 @@ pub fn roll_morale_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -
     roll_with_reroll(b, uid, chance)
 }
 
+/// `checkMorale(0, difficulty, MentalAttack)` failed. Those without morale have none to fail with.
+pub(super) fn fails_mental_check(b: &mut FlatBattleState, uid: usize, difficulty: i32) -> bool {
+    if b.actors[uid].morale == MORALE_IGNORE || !b.actors[uid].alive() {
+        return false;
+    }
+    let chance = morale_chance(b, uid, 0, difficulty as f32, true);
+    !roll_with_reroll(b, uid, chance)
+}
+
 /// Gen 88 (#67): Run a negative morale check and return `true` iff target's morale state strictly dropped.
 #[inline]
 pub fn check_morale_drop_did_drop(b: &mut FlatBattleState, uid: usize, mod_val: i32) -> bool {

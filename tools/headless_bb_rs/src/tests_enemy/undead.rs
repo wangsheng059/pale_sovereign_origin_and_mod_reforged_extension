@@ -225,3 +225,60 @@ fn a_vampire_with_foes_at_hand_stays() {
     step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO);
     assert!(b.actors[1].tile == tile && b.actors[1].ap == 4);
 }
+
+/// Three brothers in a row and an enemy with one skill, five tiles from the middle one.
+fn caster_scene(skill: Value, bravery: i16) -> FlatBattleState {
+    let mut b = scene(vec![unit(1, 0, 5, 5), unit(2, 0, 6, 5), unit(3, 0, 4, 5), dead(4, 5, 10, json!([skill]), &[]), unit(5, 0, 12, 5)]);
+    for uid in 0..5 { b.actors[uid].brav = bravery; }
+    b.actors[3].morale = MORALE_IGNORE;
+    on_actor_turn_start(&mut b, 3);
+    b
+}
+
+#[test]
+fn a_scream_is_four_checks_within_three_tiles() {
+    let skill = json!(["actives.horrific_scream", 6, 0, 1, 3, 0, 8]);
+    let mut b = caster_scene(skill.clone(), -100);
+    b.actors[0].morale = MORALE_CONFIDENT;
+    let start = b.actors[3].tile;
+    b.occ_actor[start as usize] = -1;
+    let near = b.map.neighbors[b.map.neighbors[b.actors[0].tile as usize][2] as usize][2];
+    b.actors[3].tile = near;
+    b.occ_actor[near as usize] = 3;
+    assert_eq!(step_actor_regime(&mut b, 3, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(b.actors[..3].iter().filter(|a| a.morale == MORALE_FLEEING).count(), 1);
+    assert_eq!(b.actors[3].ap, 3);
+
+    let far = EnemyBcCand { act_type: EACT_MORALE_CASTER, sub_op: ESUB_HORRIFIC_SCREAM, dest_tile: start, target_uid: 0, ap_cost: 6, fat_cost: 0, aux_tile: -1 };
+    let mut b = caster_scene(skill, -100);
+    let ap = b.actors[3].ap;
+    execute_enemy_bc_cand(&mut b, 3, &far);
+    assert!(b.actors[0].morale == MORALE_STEADY && b.actors[3].ap == ap, "five tiles are too far");
+}
+
+#[test]
+fn horror_costs_its_victims_a_turn() {
+    let mut b = caster_scene(json!(["actives.horror", 6, 0, 1, 7, 0, 8]), -100);
+    assert_eq!(step_actor_regime(&mut b, 3, REGIME_ENEMY_AGGRO), 1);
+    for uid in 0..3 {
+        assert!(b.actors[uid].morale == MORALE_WAVERING && b.actors[uid].is_stunned());
+    }
+    assert!(!b.actors[4].is_stunned() && b.actors[4].morale == MORALE_STEADY, "too far from the others");
+    assert_eq!(b.actors[3].ap, 3);
+
+    let mut b = caster_scene(json!(["actives.horror", 6, 0, 1, 7, 0, 8]), 400);
+    step_actor_regime(&mut b, 3, REGIME_ENEMY_AGGRO);
+    assert!(b.actors[..3].iter().all(|a| a.morale == MORALE_STEADY && !a.is_stunned()), "the brave stand");
+}
+
+#[test]
+fn miasma_lies_three_rounds_and_hurts_who_stays() {
+    let mut b = caster_scene(json!(["actives.miasma", 6, 0, 1, 8, 0, 8]), 50);
+    assert_eq!(step_actor_regime(&mut b, 3, REGIME_ENEMY_AGGRO), 1);
+    assert!(b.miasma.len() == 7 && b.miasma.iter().all(|c| c.1 == 3));
+    assert_eq!(b_hp(&b), 140, "nothing on casting");
+    ends_turn(&mut b, 0);
+    assert!((5..=10).contains(&(140 - b_hp(&b))));
+    // The same men are not worth a second cloud.
+    assert!(crate::combat::miasma_spot(&b, 3).is_none_or(|spot| b.map.tile_dist(spot.tile, b.actors[4].tile) <= 1));
+}

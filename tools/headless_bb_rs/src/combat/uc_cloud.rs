@@ -15,6 +15,11 @@ pub(crate) fn release(b: &mut FlatBattleState, owner: usize, center: i16, on_hit
     } else {
         -1
     };
+    spawn(b, center, duration, exempt);
+}
+
+/// Miasma on a tile and its neighbours; `exempt` is the faction it spares, or -1.
+pub(crate) fn spawn(b: &mut FlatBattleState, center: i16, duration: u8, exempt: i16) {
     for tile in std::iter::once(center).chain(b.map.neighbors[center as usize].iter().copied()) {
         if tile < 0 {
             continue;

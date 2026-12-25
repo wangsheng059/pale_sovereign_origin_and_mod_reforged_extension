@@ -45,7 +45,7 @@ pub(super) fn try_ghost_reform(actor: &mut FlatActor) {
     }
 }
 
-/// unmeasured: `Const.Morale.RallyBaseDifficulty`. The other checks that use it count on 0 as well.
+/// `Const.Morale.RallyBaseDifficulty`.
 const RALLY_DIFFICULTY: i32 = 0;
 
 /// `effects.rf_whimpering_veil`: checks a melee attacker has to pass, lest his blow does nothing. One for each step of
