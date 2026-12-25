@@ -2691,7 +2691,7 @@ fn parse_live_public_value_inner(
             }
         }
     }
-    // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) and root Phalanx reach (+adj) after all actors/links are resolved
+    // Unbake live Fly Swarm aura (-3k MSk/MDef/Bravery) after all actors/links are resolved
         for uid in 0..state.n_actors {
             let k = state.fly_swarm_adj_minions(uid);
             if k > 0 {
@@ -2700,16 +2700,6 @@ fn parse_live_public_value_inner(
                 state.actors[uid].r1_msk_unbaked += add;
                 state.actors[uid].r1_mdef_unbaked += add;
                 state.actors[uid].brav = (state.actors[uid].brav + (k * 3) as i16).min(500);
-            }
-            if has_live_reach_arr[uid]
-                && state.actors[uid].disarm_turns == 0
-                && !state.actors[uid].is_ranged()
-                && (state.actors[uid].perks2 & PERK2_PHALANX) != 0
-            {
-                let phx = crate::hex::adj_phalanx_allies(&state, uid);
-                if phx > 0 {
-                    state.actors[uid].reach = ((state.actors[uid].reach as i32) - phx).clamp(0, 60) as i8;
-                }
             }
             if has_live_reach_arr[uid] && (state.actors[uid].effects2 & EFF2_TRIP_ARTIST) != 0 {
                 let has_net = (state.actors[uid].flags2 & FL2_HAS_OFFHAND_NET) != 0

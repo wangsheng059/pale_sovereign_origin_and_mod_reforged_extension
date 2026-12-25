@@ -4,7 +4,7 @@ use crate::state::{
     FlatActor, FlatBattleState, FlatMap, EFF_SHIELDWALL, FL2_HAS_DAGGER_WEP, FL2_HAS_FIREARM,
     FL2_HAS_FLAIL_WEP, FL2_HAS_HAMMER_WEP, FL2_HAS_MACE_WEP, FL2_HAS_SPEAR_WEP, FL2_HAS_SWORD_WEP,
     FL_HAS_CLEAVER_WEP, FL_HAS_POLEARM_WEP, MAX_TILES, PERK2_LONG_REACH,
-    PERK2_PHALANX, PERK_SHIELD_SERGEANT, Talent,
+    PERK2_PHALANX, PERK_SHIELD_SERGEANT, SDMG_PIERCING, Talent,
 };
 
 /// Whether `uid` could aim from `from` at somebody on `to`. Hills and trees never keep an enemy from shooting: over 1,700
@@ -171,7 +171,7 @@ pub fn adj_shieldwall_allies(b: &FlatBattleState, uid: usize) -> i32 {
 }
 
 /// Check Reforged `perk_rf_phalanx.nut:121-155` actor validity:
-/// 1H with non-buckler shield (`sh_mdef >= 15`), OR 2H melee with piercing weapon/attack (spear/polearm/piercing).
+/// 1H with non-buckler shield (`sh_mdef >= 15`), OR 2H melee whose weapon has a piercing attack.
 #[inline]
 fn is_phalanx_valid(oa: &FlatActor) -> bool {
     if !oa.alive() || oa.is_ranged() {
@@ -180,7 +180,9 @@ fn is_phalanx_valid(oa: &FlatActor) -> bool {
     if !oa.is_2h() {
         return oa.has_shield() && oa.sh_mdef >= 15;
     }
-    oa.pri_is_pierce != 0 || (oa.flags2 & FL2_HAS_SPEAR_WEP) != 0 || (oa.flags & FL_HAS_POLEARM_WEP) != 0
+    oa.pri_is_pierce != 0
+        || (oa.flags2 & FL2_HAS_SPEAR_WEP) != 0
+        || (0..usize::from(oa.n_skill_slots)).any(|i| oa.is_main_attack(i) && oa.slot_dmg_meta[i] & SDMG_PIERCING != 0)
 }
 
 /// Count adjacent Phalanx-eligible allies (1-hex range, same side, valid shield or piercing 2H melee).

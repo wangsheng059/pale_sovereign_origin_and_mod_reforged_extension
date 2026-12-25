@@ -280,7 +280,7 @@ impl FlatActor {
         }
     }
 
-    pub(super) fn is_main_attack(&self, i: usize) -> bool {
+    pub(crate) fn is_main_attack(&self, i: usize) -> bool {
         self.skill_slots[i].flags & SSLOT_FL_ATK != 0 && self.slot_dmg_meta[i] & SDMG_IS_WEAPON != 0
             && self.slot_wep_meta[i] & SWEP_OFFHAND_ITEM == 0
     }

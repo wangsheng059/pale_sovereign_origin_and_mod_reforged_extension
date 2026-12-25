@@ -684,3 +684,20 @@ fn a_flail_passes_the_shield_but_not_the_wall() {
     assert_eq!(swing(shield(25, false)), bare);
     assert_eq!(swing(shield(40, true)), bare - 15);
 }
+
+#[test]
+fn a_phalanx_lengthens_the_reach_the_client_sends() {
+    let spearman = json!({"hasPhx": true, "hasSh": true, "shC": 40, "shM": 15, "shR": 15, "wepM": 32, "reach": 5});
+    let beside = |ally: Value| {
+        let b = battle(vec![actor(1, 0, 5, 5, spearman.clone()), actor(2, 1, 5, 6, json!({"reach": 5})), actor(3, 0, 5, 4, ally)]);
+        (chance(&b), b.actors[0].reach)
+    };
+    let (alone, reach) = beside(json!({}));
+    assert_eq!(reach, 5);
+    assert_eq!(beside(spearman.clone()), (alone + 5, 5));
+    // A pole hammer is no part of it, a pike is.
+    let pole = |meta: i32| json!({"is2H": true, "wepM": 1, "pMaxR": 2,
+        "skSlots": [["actives.impale", 6, 15, 1, 2, 0, 1, 100, 100, 30, meta]]});
+    assert_eq!(beside(pole(133)).0, alone);
+    assert_eq!(beside(pole(137)).0, alone + 5);
+}
