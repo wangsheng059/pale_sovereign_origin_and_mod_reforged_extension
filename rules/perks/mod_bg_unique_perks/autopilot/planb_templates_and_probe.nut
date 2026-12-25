@@ -1406,8 +1406,9 @@ F.probeAttackSkillMods <- function( _ask, _asid, _cp, _ahb, _baseAvg, _baseTotM,
         local skDelta = isRng
             ? (pTmp.RangedSkill - _cp.RangedSkill).tointeger()
             : (pTmp.MeleeSkill - _cp.MeleeSkill).tointeger();
-        // Skills that rewrite HitChanceBonus here (strike) may still show the value of their last, adjacent target.
-        if (hasPrevHCB && _ask.m.HitChanceBonus != prevHCB && _ask.m.HitChanceBonus == skDelta)
+        // Skills that rewrite HitChanceBonus here (strike) may still show the value of their last, adjacent target, or
+        // take from it at every asking (the mancatcher's strike). It is for the tooltip only, the blow has skDelta.
+        if (hasPrevHCB && _ask.m.HitChanceBonus != prevHCB)
             ahb = skDelta;
         if (skDelta != 0 && skDelta != ahb)
             ahb = ::Math.max(-50, ::Math.min(50, ahb + skDelta));

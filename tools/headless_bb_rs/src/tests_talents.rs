@@ -617,6 +617,7 @@ fn a_spear_thrown_at_a_shield_stays_in_it() {
         let mut b = far(&shield).fast_clone(seed);
         assert!(b.actors[1].has_shield());
         let blow = throw(&b);
+        assert_eq!(calc_hitchance(&b, 0, 1, &blow), 100);
         assert!(execute_attack(&mut b, 0, 1, &blow));
         assert!(b.actors[1].hp == 100 && b.actors[1].sh_cond < 90, "seed {seed}: {} hp, shield {}", b.actors[1].hp, b.actors[1].sh_cond);
     }

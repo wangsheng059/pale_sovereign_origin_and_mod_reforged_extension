@@ -45,6 +45,9 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
     if atk.tile < 0 || tgt.tile < 0 || (atk.tile as usize) >= b.map.n_tiles || (tgt.tile as usize) >= b.map.n_tiles {
         return 5;
     }
+    if prof.lodges_in_shield_of(tgt) {
+        return 100;
+    }
     let d = b.map.tile_dist(atk.tile, tgt.tile);
     let lvl_diff = (b.map.levels[tgt.tile as usize] - b.map.levels[atk.tile as usize]) as i32;
     let adj_sw = adj_shieldwall_allies(b, tgt_uid);
