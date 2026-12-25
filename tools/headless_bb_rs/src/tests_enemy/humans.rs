@@ -1,7 +1,7 @@
 use super::*;
 use crate::hex::zoc_count_at;
 use crate::policy::{
-    blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
+    any_blow_against, blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
 };
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
@@ -827,4 +827,43 @@ fn a_mortar_needs_its_engineer_and_fires_every_other_turn() {
     b.actors[0].mortar_target_tile = -1;
     on_actor_turn_start(&mut b, 0);
     assert_eq!(step_by_script(&mut b, 0), Some(0), "nobody to serve it");
+}
+
+#[test]
+fn a_quick_fencer_stops_two_tiles_away_and_lunges() {
+    let start = |y: i64, initiative: i64| {
+        let mut me = unit(1, 1, 6, 4);
+        me["init"] = json!(initiative);
+        me["skSlots"] = json!([["actives.rf_sword_thrust", 4, 10, 1, 1, 0, SLASH], ["actives.lunge", 3, 15, 2, 2, 0, SLASH]]);
+        let mut b = scene(vec![me, unit(2, 0, 6, y)]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = start(8, 130);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    let apart = |b: &FlatBattleState| b.map.tile_dist(b.actors[0].tile, b.actors[1].tile);
+    assert_eq!((apart(&b), b.actors[0].ap), (2, 5));
+    let lunges = (1..101).filter(|&seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        step_by_script(&mut b, 0) == Some(1) && apart(&b) == 1 && b.actors[0].ap == 2
+    }).count();
+    assert!((40..75).contains(&lunges), "{lunges} of 100, the scores are 130 to 100");
+    assert_eq!(step_by_script(&mut start(8, 60), 0), None, "a slow one walks up");
+    assert_eq!(step_by_script(&mut start(5, 130), 0), None, "no room for a lunge");
+}
+
+#[test]
+fn a_decapitation_is_for_the_wounded() {
+    let mut me = unit(1, 1, 6, 6);
+    me["skSlots"] = json!([["actives.cleave", 4, 12, 1, 1, 0, SLASH], ["actives.decapitate", 4, 15, 1, 1, 0, SLASH]]);
+    let mut b = scene(vec![me, unit(2, 0, 6, 7)]);
+    on_actor_turn_start(&mut b, 0);
+    let plain = AttackProfile::primary_of(&b.actors[0]);
+    let mut share = |hp: i16| {
+        b.actors[1].hp = hp;
+        (0..200).filter(|_| any_blow_against(&mut b, 0, 1, plain).is_decap).count()
+    };
+    assert_eq!((share(140), share(30)), (0, 0), "a healthy man, and one the next blow kills");
+    assert!((60..160).contains(&share(90)));
 }

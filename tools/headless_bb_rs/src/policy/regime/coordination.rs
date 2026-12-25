@@ -240,15 +240,17 @@ pub(super) fn try_coordination(
                 }
             }
         }
-        if (a.skills & SK_DISARM) != 0 && a.ap >= 5 && a.can_afford_skill_fat(20) {
+        let (da_ap, da_fat) = a.slot_ap_fat(SSID_DISARM, 5, 20);
+        if (a.skills & SK_DISARM) != 0 && a.ap >= da_ap && a.can_afford_skill_fat(da_fat) {
             for &fi in foes {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
                 if (e.flags & FL_HVT_ELITE) != 0 && !e.is_ranged() && e.disarm_turns == 0 && (e.flags & FL_IMM_DISARM) == 0 && d >= 1 && d <= 3 {
                     let mut p = AttackProfile::primary_of(&a);
                     p.is_disarm = true;
-                    p.ap_cost = 5;
-                    p.fat_cost = 20;
+                    p.ap_cost = da_ap;
+                    p.fat_cost = da_fat;
+                    p.fat_is_final = true;
                     p.hit_bonus = if (a.perks & PERK_MAST_CLEAVER) != 0 { -10 } else { -20 };
                     execute_attack(b, uid, fi, &p);
                     return Some(1);
@@ -384,7 +386,8 @@ pub(super) fn try_coordination(
                 }
             }
         }
-        if (a.skills & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= 4 && a.can_afford_skill_fat(18) {
+        let (ss_ap, ss_fat) = a.slot_ap_fat(SSID_SPLIT_SHIELD, 4, 18);
+        if (a.skills & SK_SPLIT_SHIELD) != 0 && my_zoc >= 1 && a.ap >= ss_ap && a.can_afford_skill_fat(ss_fat) {
             let pri_chk = AttackProfile::primary_of(&a);
             let sh_dmg: i16 = if a.sh_dmg > 0 { a.sh_dmg } else if a.is_2h() { 36 } else { 24 };
             for &fi in foes {
@@ -396,8 +399,8 @@ pub(super) fn try_coordination(
                     && ((e.effects & EFF_SHIELDWALL) != 0 || e.sh_cond <= sh_dmg)
                     && calc_hitchance(b, uid, fi, &pri_chk) <= max_ss_hc
                 {
-                    b.actors[uid].ap -= 4;
-                    b.actors[uid].spend_skill_fat(18);
+                    b.actors[uid].ap -= ss_ap;
+                    b.actors[uid].spend_skill_fat(ss_fat);
                     b.actors[uid].used_skill = 1;
                     damage_shield(b, fi, sh_dmg);
                     // Exact Reforged `split_shield.nut`: deals `RF_getFatigueDamage() == sh_dmg` fatigue to living target!
@@ -409,8 +412,8 @@ pub(super) fn try_coordination(
             }
         }
         if (a.skills & SK_STUN) != 0 && my_zoc >= 1 {
-            let ap_st = if a.is_2h() { 6 } else { 4 };
-            if a.ap >= ap_st && a.can_afford_skill_fat(25) {
+            let (ap_st, fat_st) = a.slot_ap_fat(SSID_STUN, if a.is_2h() { 6 } else { 4 }, 25);
+            if a.ap >= ap_st && a.can_afford_skill_fat(fat_st) {
                 for &fi in foes {
                     let e = &b.actors[fi];
                     if b.map.tile_dist(a.tile, e.tile) == 1 && !e.is_stunned() && (e.flags & FL_IMM_STUN) == 0
@@ -419,7 +422,8 @@ pub(super) fn try_coordination(
                         let mut p = AttackProfile::primary_of(&a);
                         p.is_stun = true;
                         p.ap_cost = ap_st;
-                        p.fat_cost = 25;
+                        p.fat_cost = fat_st;
+                        p.fat_is_final = true;
                         p.dmg_mult = 0.50;
                         execute_attack(b, uid, fi, &p);
                         return Some(1);

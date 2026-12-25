@@ -12,8 +12,10 @@ const ATTACK: f32 = 130.0;
 const CRUSH_ARMOR: f32 = 80.0;
 const DEATHBLOW: f32 = 180.0;
 const DEEP_IMPACT: f32 = 100.0;
+const DECAPITATE: f32 = 150.0;
 const GASH: f32 = 150.0;
 const LASH: f32 = 130.0;
+const PUNCTURE: f32 = 120.0;
 /// `AttackRangedChancePOW`: a bow's skills are drawn by this power of their value.
 const RANGED_POWER: f32 = 1.9;
 
@@ -23,13 +25,22 @@ const AIMED_PER_TILE: i32 = -2;
 /// The blow an enemy strikes at `target` with where it has decided to attack: its plain attack or another
 /// single-target skill of the weapon.
 pub(crate) fn blow_against(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile) -> AttackProfile {
+    choose(b, uid, target, plain, false)
+}
+
+/// The same with decapitate and puncture, which the trained model has as actions of their own.
+pub(crate) fn any_blow_against(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile) -> AttackProfile {
+    choose(b, uid, target, plain, true)
+}
+
+fn choose(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile, all: bool) -> AttackProfile {
     let a = &b.actors[uid];
     if a.side != 1 || b.is_mirror {
         return plain;
     }
     let usual = a.primary_attack_slot_idx();
     let slots = (0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)).filter(|&i| Some(i) != usual);
-    let others: Vec<AttackProfile> = slots.filter_map(|i| ready(b, uid, target, i, plain.is_ranged)).collect();
+    let others: Vec<AttackProfile> = slots.filter_map(|i| ready(b, uid, target, i, plain.is_ranged, all)).collect();
     if others.is_empty() {
         return plain;
     }
@@ -86,10 +97,11 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
 }
 
 /// The profile of a slot that can be paid for and reaches the target.
-fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bool) -> Option<AttackProfile> {
+fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bool, all: bool) -> Option<AttackProfile> {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let ssid = a.skill_slots[slot].ssid;
-    let is_blow = matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN | SSID_AIMED_SHOT);
+    let is_blow = matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN | SSID_AIMED_SHOT)
+        || all && matches!(ssid, SSID_DECAPITATE | SSID_PUNCTURE);
     if !is_blow || a.slot_wep_meta[slot] & SWEP_SLAY_MOUNT != 0 || a.is_live_slot_idx_root_unusable(slot) {
         return None;
     }
@@ -104,6 +116,17 @@ fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bo
 }
 
 fn blow_of(a: &FlatActor, slot: usize) -> AttackProfile {
+    if matches!(a.skill_slots[slot].ssid, SSID_DECAPITATE | SSID_PUNCTURE) {
+        let mut p = AttackProfile::primary_of(a);
+        (p.ap_cost, p.fat_cost) = a.slot_ap_fat_by_idx(slot);
+        p.fat_is_final = true;
+        p.is_decap = a.skill_slots[slot].ssid == SSID_DECAPITATE;
+        if !p.is_decap {
+            (p.is_puncture, p.dir_mult, p.arm_mult) = (true, 1.0, 0.0);
+            p.hit_bonus -= 15;
+        }
+        return p;
+    }
     let mut p = AttackProfile::from_secondary_slot(a, a.skill_slots[slot], a.slot_dmg_meta[slot], Some(slot));
     p.is_aimed = a.skill_slots[slot].ssid == SSID_AIMED_SHOT;
     if p.is_aimed && a.dist_of(Some(slot)).is_none() {
@@ -120,7 +143,7 @@ pub(crate) fn aimed_shot(a: &FlatActor) -> Option<AttackProfile> {
 /// Blows with a behavior of their own. The others share `ai_attack_default` with the plain attack.
 fn is_special(p: &AttackProfile) -> bool {
     const OWN: u16 = SEC_FL_MIN10_ARMOR_ONLY | SEC_FL_DEATHBLOW | SEC_FL_BLEED_GASH | SEC_FL_GOUGE | SEC_FL_FORCE_HEAD | SEC_FL_DEEP_IMPACT;
-    p.sec_flags & OWN != 0 && !p.is_rupture
+    p.is_decap || p.is_puncture || p.sec_flags & OWN != 0 && !p.is_rupture
 }
 
 /// `None` where the behavior would pass over the target.
@@ -129,6 +152,13 @@ fn score(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> O
     let (hp, wear) = expected_damage_against(b, uid, target, p);
     let health = o.hp_pct();
     let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
+    if p.is_decap {
+        // For the wounded whom a plain blow would not finish.
+        return (health <= 0.8 && f32::from(o.hp) > usual_damage(a)).then(|| DECAPITATE * value(b, uid, target, p));
+    }
+    if p.is_puncture {
+        return (hit > 0.15).then(|| PUNCTURE * value(b, uid, target, p) * (armor_in_the_way(o) * 0.01).powf(1.1));
+    }
     match p.sec_flags {
         f if f & SEC_FL_MIN10_ARMOR_ONLY != 0 => {
             let usual = usual_damage(a) * a.arm_mult;

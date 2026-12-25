@@ -3,6 +3,7 @@
 mod blows;
 mod greenskins;
 mod guard;
+mod lunge;
 mod mortar;
 mod orders;
 mod shoves;
@@ -10,7 +11,7 @@ mod steps;
 mod sweeps;
 mod weapons;
 
-pub(crate) use blows::{aimed_shot, blow_against};
+pub(crate) use blows::{aimed_shot, any_blow_against, blow_against};
 pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard, whipped};
 
 use crate::state::*;
@@ -20,9 +21,14 @@ const SWEEPS: u8 = 2;
 const GREENSKINS: u8 = 4;
 const SHOVES: u8 = 8;
 const STEPS: u8 = 16;
+const LUNGE: u8 = 32;
 
 /// `ConsiderBehaviorsCutoff`: the live AI draws among its behaviors by score, without those below this part of the best.
 const CUTOFF: f32 = 0.25;
+
+fn script_for(slot: &SkillSlot) -> u8 {
+    if lunge::is_lunge(slot) { LUNGE } else { script_of(slot.ssid) }
+}
 
 /// The script that knows what to do with a skill.
 fn script_of(ssid: u8) -> u8 {
@@ -56,12 +62,13 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
     let lent = if a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 { SHOVES } else { 0 }
         | if a.move_under_cover_ready != 0 { STEPS } else { 0 };
-    let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(lent, |all, s| all | script_of(s.ssid));
+    let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(lent, |all, s| all | script_for(s));
     let acted = scripts & SWEEPS != 0 && sweeps::strike(b, uid)
         || scripts & ORDERS != 0 && orders::give(b, uid)
         || scripts & GREENSKINS != 0 && greenskins::act(b, uid)
         || scripts & SHOVES != 0 && shoves::shove(b, uid)
-        || scripts & STEPS != 0 && steps::act(b, uid);
+        || scripts & STEPS != 0 && steps::act(b, uid)
+        || scripts & LUNGE != 0 && lunge::act(b, uid);
     acted.then_some(1)
 }
 
