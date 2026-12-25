@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/skills/perks/perk_bp_aug_qi_energy.nut",
+  "before": "55eddc7ca1d68dad0ed6ffd2a28527dbb4b63ab47981dc31182349c865e81370",
+  "after": "172776bc28f9ee42144eefa6493082ea95c2d96aad2ae470edeba862624f5392",
+  "old": "\t\t\t\tif (_t.Skill.RF_isExecuting())\n\t\t\t\t{\n\t\t\t\t\t::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);\n\t\t\t\t\treturn;\n\t\t\t\t}\n",
+  "new": "\t\t\t\t// Not while the blow before still knocks him away: a man killed in flight takes the whole game down.\n\t\t\t\tif (_t.Skill.RF_isExecuting() || ::Tactical.getNavigator().isTravelling(_t.TargetEntity))\n\t\t\t\t{\n\t\t\t\t\t::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (!_t.TargetEntity.isPlacedOnMap() || _t.TargetEntity.getTile().ID != _t.TargetTile.ID)\n\t\t\t\t{\n\t\t\t\t\t_t.Container.setBusy(false);\n\t\t\t\t\treturn;\n\t\t\t\t}\n"
+}

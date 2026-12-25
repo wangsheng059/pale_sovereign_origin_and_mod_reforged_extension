@@ -1660,6 +1660,8 @@
     "patches/black_pyramid/rr_laying_on_hands_usable_on.json",
     "patches/black_pyramid/rr_laying_on_hands_pass_skill.json",
     "patches/black_pyramid/laying_on_hands_heals.json",
+    "patches/black_pyramid/monk_training_waits_for_landing.json",
+    "patches/black_pyramid/qi_energy_waits_for_landing.json",
     "patches/black_pyramid/ghoul_devour_usable_on.json",
     "patches/davkul/rattle_enemy_usable_on.json",
     "patches/davkul/sacrifice_ally_move_in_range.json",
@@ -1668,6 +1670,7 @@
     "patches/black_pyramid/bp_aug_disable_size_scale.json",
     "patches/black_pyramid/bp_aug_size_scale_tooltip.json",
     "patches/black_pyramid/bp_aug_twf_skill_desc.json",
+    "patches/black_pyramid/two_weapon_fighter_waits_for_landing.json",
     "patches/black_pyramid/rogues_gifted_only_for_brothers.json",
     "patches/vse/guard_delayed_sprite_removal.json"
   ],

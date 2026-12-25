@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/skills/perks/perk_bp_aug_two_weapon_fighter.nut",
+  "before": "19e33a5af0e6d6b6d6d8dabeb6064e4d48f72deba07250019bbc91d533521369",
+  "after": "818e749cc1e6dbaf89e7b0dc862970cd1d17493bb0d49dd149c075cbfb84d512",
+  "old": "\t\t\t\tif (_t.Skill.RF_isExecuting())\n\t\t\t\t{\n\t\t\t\t\t::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);\n\t\t\t\t\treturn;\n\t\t\t\t}\n",
+  "new": "\t\t\t\t// Not while the blow before still knocks him away: a man killed in flight takes the whole game down.\n\t\t\t\tif (_t.Skill.RF_isExecuting() || ::Tactical.getNavigator().isTravelling(_t.TargetEntity))\n\t\t\t\t{\n\t\t\t\t\t::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (!_t.TargetEntity.isPlacedOnMap() || _t.TargetEntity.getTile().ID != _t.TargetTile.ID)\n\t\t\t\t{\n\t\t\t\t\t_t.Container.setBusy(false);\n\t\t\t\t\treturn;\n\t\t\t\t}\n"
+}

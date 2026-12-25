@@ -1440,7 +1440,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         step(false, false, function( _seen )
         {
             c.ok(_seen.Moved > 0, "a lightly armored man is kicked away: " + _seen.Moved);
-            
+
             step(true, true, function( _held )
             {
                 c.eq(_held.Kicks, 2, "who stands his ground gets the extra kick");

@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/skills/perks/perk_bp_aug_monk_training.nut",
+  "before": "087b96f8d4189afd15ae50bfa5522c17d9b46fba2b712157d73d818aec0b0b84",
+  "after": "eb210976cda7310fef7e0e432f5415cac5535fd8a6f62a1f13241960a63c38d6",
+  "old": "\t\t\t\tif (_t.Skill.RF_isExecuting())\n\t\t\t\t{\n\t\t\t\t\t::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);\n\t\t\t\t\treturn;\n\t\t\t\t}\n",
+  "new": "\t\t\t\t// Not while the blow before still knocks him away: a man killed in flight takes the whole game down.\n\t\t\t\tif (_t.Skill.RF_isExecuting() || ::Tactical.getNavigator().isTravelling(_t.TargetEntity))\n\t\t\t\t{\n\t\t\t\t\t::Time.scheduleEvent(::TimeUnit.Virtual, 1, ::callee(), _t);\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (!_t.TargetEntity.isPlacedOnMap() || _t.TargetEntity.getTile().ID != _t.TargetTile.ID)\n\t\t\t\t{\n\t\t\t\t\t_t.Container.setBusy(false);\n\t\t\t\t\treturn;\n\t\t\t\t}\n"
+}
