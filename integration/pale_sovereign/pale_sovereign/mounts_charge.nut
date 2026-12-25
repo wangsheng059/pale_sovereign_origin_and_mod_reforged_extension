@@ -3,7 +3,7 @@
 // 每一段之后都重新核对人马、武器和目标。上下文只有一份：M.Battle.Charge。
 local S = ::PaleSovereign, M = S.Mounts;
 
-// 冲锋允许踏入的地形。林地、沼泽由家族开关控制；山石、水面一律禁行
+// 冲锋允许踏入的地形。林地、沼泽由种类开关控制；山石、水面一律禁行
 M.ChargeTerrain <- {};
 foreach (type in [::Const.Tactical.TerrainType.PavedGround, ::Const.Tactical.TerrainType.FlatGround, ::Const.Tactical.TerrainType.RoughGround, ::Const.Tactical.TerrainType.Sand])
     M.ChargeTerrain[type] <- true;

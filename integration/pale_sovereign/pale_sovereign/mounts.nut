@@ -38,7 +38,7 @@ local M = {
     HoovesDurability = 15,   // 铁蹄冲阵耐久 +15%
     ChargeCooldown = 3,      // 当前回合 − 使用回合 ≥ 3
     ShotFatigue = 25,        // 骑乘时主手远程攻击的疲劳消耗 +25%
-    StillJolt = -10,         // 骑乘时本回合未移动的远程命中修正（移动后改用家族的 Jolt）
+    StillJolt = -10,         // 骑乘时本回合未移动的远程命中修正（移动后改用种类的 Jolt）
     ArcheryHit = 5,          // 「骑射」：骑乘时远程命中 +5
     RunningShotDamage = 20,  // 驰射：离开起点 ≥2 格后首次弓、弩、投掷攻击伤害 +20%
     PullThreshold = 50,      // 抵抗位移所需的耐久比例（%）
@@ -63,7 +63,7 @@ local M = {
     MountFatWeightCoeffUndead = 0.50,                                 // 亡灵坐骑受骑手总负重折算系数
     MountFatMinMax = 25,                                              // 坐骑最大疲劳保底下限
     MountFatSpectralCharge = 25,                                      // 灵体贯阵消耗的坐骑/灵体疲劳
-    ChargeAPMax = 7,                                                  // 冲锋行动点上限；下限是各家族的 Charge.AP
+    ChargeAPMax = 7,                                                  // 冲锋行动点上限；下限是各种类的 Charge.AP
     ChargeRiderFatigueBase = 10,                                      // 冲锋/灵体贯阵骑手疲劳 = 10 + 主手 1 技能实时疲劳
     MountFatWheelLight = 18,                                          // 轻骑回马消耗的坐骑疲劳
     MountFatWheelHeavy = 22,                                          // 重骑回马消耗的坐骑疲劳
@@ -148,7 +148,7 @@ M.registerFamily <- function( _id, _definition )
         Jolt = -20, RangedTaxFree = false,   // 移动后远程命中修正（未移动时统一按 StillJolt）
         HuntFatigue = 0, WheelRange = 2, ImpactCap = null,
         MountFatMax = 78, MountFatRec = 11,
-        MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的家族和灵体骑手会改写
+        MovementAP = null, MovementFatigue = null, MaxLevels = 1,   // 只有自带移动表的种类和灵体骑手会改写
         StartlesHorses = false, IsHorse = false,
         Remains = 1,              // 毁损且无其他回收途径时折算的防腐尸骸
         Charge = null
@@ -434,7 +434,7 @@ M.bog <- function( _reach, _enemies, _tolerance = 0, _mountedCombat = false )
     return { Enemies = _enemies, Level = count >= 4 ? 3 : 2, Reach = 0, Defense = defense };
 };
 
-// 骑乘时的远程命中修正：本回合移动过按家族颠簸，站着射也比步行差
+// 骑乘时的远程命中修正：本回合移动过按种类颠簸，站着射也比步行差
 M.getShotJolt <- function( _state )
 {
     return _state.Turn.Moved ? _state.Family.Jolt : this.StillJolt;
@@ -901,7 +901,7 @@ M.checkRide <- function( _actor, _mountID )
     return result;
 };
 
-// 鞍甲适配：家族、阶、亡灵、祝圣
+// 鞍甲适配：种类、阶、亡灵、祝圣
 M.checkArmor <- function( _mountID, _armorID )
 {
     if (!(_mountID in this.Mounts) || !(_armorID in this.Armors))
@@ -966,7 +966,7 @@ M.newState <- function( _record, _options = null )
         StepTile = null,
         OwnTeleport = false,    // 正在执行冲锋或回马的位移
         MountFat = 0,           // 坐骑当前已累积疲劳（纯战内独立池，不入档）
-        MountFatMax = 78,       // 坐骑最大疲劳（按家族/阶位/亡灵/鞍甲/总负重动态计算）
+        MountFatMax = 78,       // 坐骑最大疲劳（按种类/阶位/亡灵/鞍甲/总负重动态计算）
         MountFatRec = 11,       // 坐骑每回合自然恢复
         HasCombat = false,      // 缓存「骑战」特技标记（冲锋冷却 −1 回合）
         Turn = this.newTurnState()
@@ -1472,7 +1472,7 @@ M.pullRule <- function( _state )
     };
 };
 
-// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定家族基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= 10 + 主手武器 1 技能实时疲劳。
+// 冲锋双端计费：坐骑疲劳（Fatigue / MountFatigue）为固定种类基数 + 鞍甲修正，骑手疲劳（RiderFatigue）= 10 + 主手武器 1 技能实时疲劳。
 // 行动点 = 主手武器 1 技能 + 1，限制在 5–7：等于没学「骑战」时骑马挥一次的费用。下限防止便宜武器换来便宜冲撞
 M.calcChargeRiderFatigue <- function( _skillFatigue, _actor = null )
 {
@@ -1645,7 +1645,7 @@ M.refreshDurabilityMax <- function( _actor, _hooves = null )
     state.Record.DurMax = maximum;
 };
 
-// 骑手按坐骑家族重算移动表；灵体骑手骑实体坐骑时失去穿行
+// 骑手按坐骑种类重算移动表；灵体骑手骑实体坐骑时失去穿行
 M.applyMovement <- function( _actor, _state )
 {
     if (_state.Family.MovementAP == null && _state.Rider != "ghost")
