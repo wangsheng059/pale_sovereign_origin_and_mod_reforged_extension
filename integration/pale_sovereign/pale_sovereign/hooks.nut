@@ -726,6 +726,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             FileName = eligible ? S.scriptBase(info.Script) : "",
             Champion = eligible && this.getSkills().hasSkill("racial.champion"),
             Human = eligible && info.IsHuman,
+            Ghost = this.getFlags().has("ghost"),
             SoulCorpseTagged = false,
             HeadDestroyed = false
         };
@@ -762,10 +763,11 @@ mod.hook("scripts/entity/tactical/actor", function(q)
                 local mark = battle.Mark;
                 if (mark != null && mark.Target == death.ID)
                 {
-                    local intact = death.Fatality != ::Const.FatalityType.Decapitated
-                        && death.Fatality != ::Const.FatalityType.Smashed
-                        && death.Fatality != ::Const.FatalityType.Unconscious
-                        && !death.HeadDestroyed;
+                    // Ghostly enemies (e.g. rf_banshee) have no physical skull; exempt them from Decapitated/Smashed head loss.
+                    local intact = death.Fatality != ::Const.FatalityType.Unconscious
+                        && (death.Ghost || (death.Fatality != ::Const.FatalityType.Decapitated
+                            && death.Fatality != ::Const.FatalityType.Smashed
+                            && !death.HeadDestroyed));
                     if (intact)
                     {
                         if (!death.SoulCorpseTagged)

@@ -757,7 +757,9 @@ S.hintSoulElite <- function( _actor )
         return;
     _actor.getSkills().add(::new(this.SkillDir + "effects/pale_soul_elite_effect"));
     ::Tactical.EventLog.log("[color=#bcad8c]可缚之魂：[/color]" + ::Const.UI.getColorizedEntityName(_actor)
-        + "，生命不高于 " + this.markThreshold() + "% 时，导师可对其使用「缚魂锁链」。");
+        + (this.canMarkWithoutLowHP(_actor)
+            ? "，导师可直接对其使用「缚魂锁链」。"
+            : "，生命不高于 " + this.markThreshold() + "% 时，导师可对其使用「缚魂锁链」。"));
 };
 
 S.Mod.hook("scripts/entity/tactical/actor", function(q)

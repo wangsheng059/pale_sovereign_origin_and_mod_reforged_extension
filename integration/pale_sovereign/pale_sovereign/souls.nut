@@ -220,12 +220,23 @@ S.soulSpecies <- function( _script )
     return 0;
 };
 
+S.canMarkWithoutLowHP <- function( _actor )
+{
+    if (_actor == null)
+        return false;
+    local maxHp = _actor.getHitpointsMax();
+    return maxHp > 0 && maxHp * this.markThreshold() < 100;
+};
+
 S.canMarkEnemy <- function( _actor )
 {
     if (_actor == null || !_actor.isAlive() || _actor.isDying())
         return false;
     local script = ::IO.scriptFilenameByHash(_actor.ClassNameHash);
-    return this.soulSpecies(script) != 0 && _actor.getHitpoints() * 100 <= _actor.getHitpointsMax() * this.markThreshold();
+    if (this.soulSpecies(script) == 0)
+        return false;
+    return this.canMarkWithoutLowHP(_actor)
+        || _actor.getHitpoints() * 100 <= _actor.getHitpointsMax() * this.markThreshold();
 };
 
 S.canMarkSoul <- function()

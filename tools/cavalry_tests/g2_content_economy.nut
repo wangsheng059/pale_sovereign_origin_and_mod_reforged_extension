@@ -2290,6 +2290,87 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // ───────────────────────── #56: 1-HP Ghost (rf_banshee) Direct Soul Chain & Decapitation Immunity ─────────────────────────
+    local function test_56_banshee_soul_chain( _arena, _next )
+    {
+        local c = T.newChecker();
+        local spawned = [];
+        local addedChains = [];
+        local savedOath = S.get("Oath");
+        local savedPending = S.get("PendingSoul");
+        local savedMark = S.Battle != null ? S.Battle.Mark : null;
+        local pet = S.mainPet();
+        local savedPetEntity = pet != null ? pet.m.Entity : null;
+        try
+        {
+            S.set("Oath", S.Oath.Champion);
+            S.set("PendingSoul", 0);
+            c.ok(S.Battle != null, "S.Battle active in tactical combat");
+            if (S.Battle != null)
+                S.Battle.Mark = null;
+            addedChains.extend(giveStashItems("scripts/items/misc/pale_chain_item", 1));
+
+            c.ok(pet != null, "Pale Sovereign chief has mainPet Barrow Guard");
+            if (pet != null && !S.isDeployed(pet))
+            {
+                local gTile = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 4);
+                local gEnt = ::Tactical.spawnEntity("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_light", gTile.SquareCoords.X, gTile.SquareCoords.Y);
+                spawned.push(gEnt);
+                gEnt.setItem(pet);
+                gEnt.setFaction(::Const.Faction.PlayerAnimals);
+                pet.m.Entity = gEnt;
+            }
+
+            // Control high-HP soul elite at 100% HP must still require <= markThreshold() HP.
+            local ctrlTile = ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 4);
+            local ctrl = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_priest", ::Const.Faction.Enemy, ctrlTile.SquareCoords.X, ctrlTile.SquareCoords.Y);
+            spawned.push(ctrl);
+            c.eq(S.canMarkWithoutLowHP(ctrl), false, "high-HP skeleton_priest does not bypass HP threshold");
+            c.eq(S.canMarkEnemy(ctrl), false, "full-HP skeleton_priest cannot be marked");
+
+            // 1-HP rf_banshee must bypass impossible HP% threshold, keep -10 MDef chain hold, and capture soul even on Decapitated fatality.
+            local bTile = ::Tactical.getTileSquare(_arena.X + 6, _arena.Y + 4);
+            local banshee = T.spawnUnit("scripts/entity/tactical/enemies/rf_banshee", ::Const.Faction.Enemy, bTile.SquareCoords.X, bTile.SquareCoords.Y);
+            spawned.push(banshee);
+            c.eq(banshee.getHitpointsMax(), 1, "rf_banshee max HP == 1");
+            c.eq(S.soulSpecies(::IO.scriptFilenameByHash(banshee.ClassNameHash)), 22, "rf_banshee maps to Soul Species #22");
+            c.eq(S.canMarkWithoutLowHP(banshee), true, "1-HP rf_banshee satisfies canMarkWithoutLowHP");
+            c.eq(S.canMarkEnemy(banshee), true, "1-HP rf_banshee can be marked directly at 1/1 HP");
+
+            S.hintSoulElite(banshee);
+            local eliteSkill = banshee.getSkills().getSkillByID("effects.pale_soul_elite");
+            c.ok(eliteSkill != null, "rf_banshee tagged with effects.pale_soul_elite");
+            if (eliteSkill != null)
+                c.ok(eliteSkill.getDescription().find("直接对其使用") != null, "rf_banshee elite tooltip states direct marking");
+
+            local mdefBefore = banshee.getCurrentProperties().getMeleeDefense();
+            c.eq(S.markSoul(banshee), true, "S.markSoul succeeds on 1/1 HP rf_banshee");
+            c.eq(banshee.getSkills().hasSkill("effects.pale_bound_soul"), true, "rf_banshee receives effects.pale_bound_soul");
+            c.eq(banshee.getSkills().hasSkill("effects.pale_chain_hold"), true, "rf_banshee receives effects.pale_chain_hold");
+            c.eq(mdefBefore - banshee.getCurrentProperties().getMeleeDefense(), 10, "rf_banshee retains -10 MDef from pale_chain_hold");
+            c.ok(S.Battle != null && S.Battle.Mark != null && S.Battle.Mark.Species == 22, "S.Battle.Mark records species 22");
+
+            banshee.kill(S.chief(), null, ::Const.FatalityType.Decapitated, true);
+            c.eq(banshee.isAlive(), false, "rf_banshee killed by Decapitated fatality");
+            c.ok(S.Battle != null && S.Battle.Mark != null && ("Captured" in S.Battle.Mark) && S.Battle.Mark.Captured, "ghostly rf_banshee soul captured despite no corpse and Decapitated fatality");
+        }
+        catch (eB) { c.ok(false, "banshee soul chain test exception: " + eB); }
+
+        foreach (u in spawned)
+            if (u != null && u.isAlive())
+                T.despawnUnit(u);
+        if (pet != null)
+            pet.m.Entity = savedPetEntity;
+        if (S.Battle != null)
+            S.Battle.Mark = savedMark;
+        S.set("Oath", savedOath);
+        S.set("PendingSoul", savedPending);
+        removeStashItems(addedChains);
+
+        T.finishCase(56, "test_56_banshee_soul_chain", c);
+        _next();
+    };
+
     // ───────────────────────── Bootstrap & Sequential Runner ─────────────────────────
     T.registerGroup(mod, "g2", {
         Title = "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Bone-Binding, Perks & Spectral Knight",
@@ -2309,7 +2390,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.caseRun(53, "test_53_bbfusion_exclusion", test_53_bbfusion_exclusion);
             T.caseRun(54, "test_54_forge_desecrate_and_factory_armor", test_54_forge_desecrate_and_factory_armor);
 
-            // Phase 2: Combined World + Tactical tests (#02 Body/Head Split, #17 Spectral Knight, #34 Unicorn/Nightmare, #55 Pet Restraint & Quirks).
+            // Phase 2: Combined World + Tactical tests (#02 Body/Head Split, #17 Spectral Knight, #34 Unicorn/Nightmare, #55 Pet Restraint & Quirks, #56 Banshee Soul Chain).
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
             dummySpec.Faction <- ::Const.Faction.Enemy;
             dummySpec.Variant <- 0;
@@ -2320,7 +2401,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     function(next) { test_02_all_34_mounts_durability_and_derived(arena, next); },
                     function(next) { test_17_spectral_knight_full(arena, next); },
                     function(next) { test_34_castle_teaching_unicorn_nightmare(arena, next); },
-                    function(next) { test_55_pet_restraint_and_quirks(arena, next); }
+                    function(next) { test_55_pet_restraint_and_quirks(arena, next); },
+                    function(next) { test_56_banshee_soul_chain(arena, next); }
                 ], function()
                 {
                     _done(_ts);

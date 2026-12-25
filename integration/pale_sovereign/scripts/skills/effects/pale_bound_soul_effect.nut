@@ -10,4 +10,12 @@ this.pale_bound_soul_effect <- ::inherit("scripts/skills/skill", {
         this.m.IsSerialized = false;
         this.m.IsRemovedAfterBattle = true;
     }
+
+    function getDescription()
+    {
+        local actor = this.getContainer() != null ? this.getContainer().getActor() : null;
+        if (actor != null && actor.getFlags().has("ghost"))
+            return "黄铜锁链已锚定这道怨灵。击杀它并赢得战斗后，导师可将其灵魂注入勇士。";
+        return this.m.Description;
+    }
 });
