@@ -17,6 +17,25 @@ F.statPartsJson <- function( _cp )
     return plain ? "" : ",\"stV\":[" + values + "],\"stM\":[" + mults + "]";
 };
 
+// What an AI cares about, in hundredths: hit chance, damage and wounds when it weighs a target, how readily it leaves
+// a lost battle, recovers and raises its shield, how far armor and a stout heart put it off, and whether it
+// lets others go first before it closes in.
+F.tasteJson <- function( _u )
+{
+    try
+    {
+        local agent = _u.getAIAgent();
+        if (agent == null || ::MSU.isNull(agent)) return "";
+        local p = agent.getProperties(), ids = ::Const.AI.Behavior.ID, ret = "";
+        local mult = function( _id ) { return agent.getBehavior(_id) == null ? 0.0 : p.BehaviorMult[_id]; };
+        foreach (v in [p.TargetPriorityHitchanceMult, p.TargetPriorityDamageMult, p.TargetPriorityHitpointsMult, mult(ids.Retreat), mult(ids.Recover), mult(ids.Shieldwall), p.TargetPriorityArmorMult, p.TargetPriorityBraveryMult, p.PreferWait ? 1.0 : 0.0])
+            ret += (ret == "" ? "" : ",") + ::Math.round(v * 100).tointeger();
+        return ",\"ai\":[" + ret + "]";
+    }
+    catch (eTaste) {}
+    return "";
+};
+
 // What monsters keep in fields of their own: `bodyId` body of a lindwurm's tail; `beastN` size of a sand golem,
 // spiders out of the eggs, tentacles the kraken lost, elites its matriarch laid; `coolT` turns until the web or the
 // hex is ready; `sleepT` and `acidT` turns left of sleep and of lindwurm blood.
@@ -330,7 +349,7 @@ F.serializeActorCoreJson <- function( _ctx )
             if (::PaleSovereign.soulClassOfScript(uScr) != null) s += ",\"isSoulBnd\":true";
         }
     } catch (ePS) {}
-    try { if (!u.isPlayerControlled()) s += ",\"nonPC\":true"; } catch (eNPC) {}
+    try { if (!u.isPlayerControlled()) s += ",\"nonPC\":true" + this.tasteJson(u); } catch (eNPC) {}
     // Which AI of its own moves an ally: 1 raised, 2 summoned and in formation, 3 the champion pet, 0 any other.
     try {
         if (!u.isPlayerControlled() && u.getFaction() == ::Const.Faction.PlayerAnimals && ("PaleSovereign" in ::getroottable()))

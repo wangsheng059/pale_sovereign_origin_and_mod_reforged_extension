@@ -409,6 +409,12 @@ F.serializeBoardMapAndTailJson <- function( _b )
         if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.Battle != null)
             contact = ::PaleSovereign.Battle.CompanyContact;
     } catch (eContact) {}
+    // Those who can leave a lost battle do so once few of this number are left.
+    local enemiesAtStart = 0;
+    try {
+        foreach (i, n in ::Tactical.Entities.getAllInstancesMax())
+            if (i >= ::Const.Faction.Player + 2 && n > 0 && !::World.FactionManager.isAlliedWithPlayer(i)) enemiesAtStart += n.tointeger();
+    } catch (eStart) {}
     local seedVal = ((curRound * 100003) + (rootID * 9176) + (actorParts.len() * 313) + (_modeMacro ? 17 : 7919)) & 0x7FFFFFFF;
     return "{\"req_id\":" + _reqID
         + ",\"protocol_version\":\"gen88.round6.v1\""
@@ -430,6 +436,7 @@ F.serializeBoardMapAndTailJson <- function( _b )
         + ",\"isCamp\":" + (isCamp ? "1" : "0")
         + ",\"isAmbush\":" + (isAmbush ? "1" : "0")
         + ",\"coCt\":" + (contact ? "true" : "false")
+        + ",\"eMax\":" + enemiesAtStart
         + ",\"oath\":" + oathVal
         + ",\"g82Living\":" + (this.FeatureSwitches.G82LivingTactics ? "true" : "false")
         + ",\"freeSkel\":" + freeSkel
