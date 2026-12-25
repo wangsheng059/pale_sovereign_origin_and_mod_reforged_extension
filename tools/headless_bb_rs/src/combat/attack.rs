@@ -332,6 +332,9 @@ pub fn execute_attack_report_hit(
             b.actors[atk_uid].wear_lance(WEAPON_WEAR_ON_HIT);
         }
     }
+    if executed && prof.slot_wep_meta & SWEP_CENSER != 0 {
+        super::bursts::swing_censer(b, orig_tgt_tile);
+    }
     if executed && prof.is_corpse_shot && landing >= 0 {
         b.place_shot(landing as usize);
     }

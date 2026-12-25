@@ -265,6 +265,8 @@ pub const SWEP_MIN_TEN: u16 = 1 << 12;
 pub const SWEP_GHASTLY: u16 = 1 << 13;
 /// `actives.greater_flesh_golem_attack`: every hit stuns for a turn.
 pub const SWEP_STUNS: u16 = 1 << 14;
+/// `actives.censer_strike` leaves miasma on the tile it strikes.
+pub const SWEP_CENSER: u16 = 1 << 15;
 
 /// `FlatActor::slot_dist` of a slot the client did not probe.
 pub const DIST_UNKNOWN: i8 = i8::MIN;

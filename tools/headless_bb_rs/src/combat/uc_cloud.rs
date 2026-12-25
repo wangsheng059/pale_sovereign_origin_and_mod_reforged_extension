@@ -20,17 +20,21 @@ pub(crate) fn release(b: &mut FlatBattleState, owner: usize, center: i16, on_hit
 
 /// Miasma on a tile and its neighbours; `exempt` is the faction it spares, or -1.
 pub(crate) fn spawn(b: &mut FlatBattleState, center: i16, duration: u8, exempt: i16) {
-    for tile in std::iter::once(center).chain(b.map.neighbors[center as usize].iter().copied()) {
-        if tile < 0 {
-            continue;
+    for tile in std::iter::once(center).chain(b.map.neighbors[center as usize]) {
+        if tile >= 0 {
+            settle(b, tile, duration, exempt);
         }
-        if let Some(existing) = b.miasma.iter_mut().find(|e| e.0 == tile) {
-            // A refreshed cloud keeps the first caster's applicability rule.
-            existing.1 = existing.1.max(duration);
-        } else {
-            b.fire_tile_turns[tile as usize] = 0;
-            b.miasma.push((tile, duration, exempt));
-        }
+    }
+}
+
+/// Miasma on one tile.
+pub(crate) fn settle(b: &mut FlatBattleState, tile: i16, duration: u8, exempt: i16) {
+    if let Some(existing) = b.miasma.iter_mut().find(|e| e.0 == tile) {
+        // A refreshed cloud keeps the first caster's applicability rule.
+        existing.1 = existing.1.max(duration);
+    } else {
+        b.fire_tile_turns[tile as usize] = 0;
+        b.miasma.push((tile, duration, exempt));
     }
 }
 

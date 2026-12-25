@@ -55,6 +55,13 @@ pub(crate) fn burst_corpse(b: &mut FlatBattleState, uid: usize, tile: i16) {
     uc_cloud::spawn(b, tile, CORPSE_CLOUD_ROUNDS, -1);
 }
 
+/// `onUse` of `actives.censer_strike`, whether it hits or not.
+pub(super) fn swing_censer(b: &mut FlatBattleState, tile: i16) {
+    if tile >= 0 {
+        uc_cloud::settle(b, tile, CORPSE_CLOUD_ROUNDS, -1);
+    }
+}
+
 /// `onRelease` of `actives.corpse_hurl_skill`.
 pub(crate) fn corpse_lands(b: &mut FlatBattleState, uid: usize, tile: i16) {
     explode(b, uid, tile, &HURLED_CORPSE, 1.0);

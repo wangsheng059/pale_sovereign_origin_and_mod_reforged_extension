@@ -761,3 +761,15 @@ fn a_fresh_barbarian_changes_places_with_a_spent_one() {
     assert_eq!(set(40, 140), (true, 6, 5));
     assert!(!set(140, 140).0 && !set(40, 50).0);
 }
+
+#[test]
+fn a_censer_leaves_miasma_where_it_strikes() {
+    let set = |sid: &str| {
+        let mut b = scene(vec![dead(1, 5, 5, json!([[sid, 4, 9, 1, 2, 0, HIT]]), &[]), unit(2, 0, 5, 4)]);
+        on_actor_turn_start(&mut b, 0);
+        assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+        b.miasma
+    };
+    assert_eq!(set("actives.censer_strike"), vec![(at(5, 4) as i16, 3, -1)]);
+    assert!(set("actives.slash").is_empty());
+}

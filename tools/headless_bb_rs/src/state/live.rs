@@ -1743,6 +1743,7 @@ fn parse_live_public_value_inner(
                         Some("actives.hammer" | "actives.batter") => SWEP_MIN_TEN,
                         Some("actives.ghastly_touch") => SWEP_GHASTLY,
                         Some("actives.greater_flesh_golem_attack") => SWEP_STUNS,
+                        Some("actives.censer_strike") => SWEP_CENSER,
                         _ => 0,
                     };
                     let sid = sk_slots.get(ri).and_then(|row| row[0].as_str()).unwrap_or("");
