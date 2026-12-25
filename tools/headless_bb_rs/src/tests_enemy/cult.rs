@@ -156,7 +156,7 @@ fn a_sword_of_lightning_strikes_three_in_a_row() {
 #[test]
 fn a_heavy_stone_dazes() {
     let mut slinger = with(unit(2, 1, 6, 6), json!([["actives.sling_stone", 4, 8, 1, 6, 0, 13], ["actives.sling_heavy_stone", 6, 15, 1, 5, 0, 13]]));
-    (slinger["isRng"], slinger["rsk"]) = (json!(true), json!(300));
+    (slinger["isRng"], slinger["rsk"], slinger["ammo"], slinger["isThrow"]) = (json!(true), json!(300), json!(0), json!(true));
     let mut b = scene(vec![man(1, 6, 10), slinger]);
     turn(&mut b, 1);
     let slot = b.actors[1].find_skill_slot_idx(SSID_SECONDARY_ATTACK).unwrap();

@@ -5,7 +5,7 @@ use crate::combat::{
     check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
 };
 use crate::hex::{compute_reachable, has_los, zoc_count_at};
-use crate::policy::{can_be_moved, find_knockback_dest, has_usable_ammo, shove_and_follow};
+use crate::policy::{can_be_moved, find_knockback_dest, shove_and_follow};
 use crate::state::*;
 
 /// `ai_dark_chant`: 20 points for each point of worth, against 130 for a good blow.
@@ -87,7 +87,8 @@ fn keep_to_priest(b: &mut FlatBattleState, uid: usize) -> u8 {
 fn heavy_stone(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let a = &b.actors[uid];
     let Some(heavy) = AttackProfile::secondary_slot_of(a, slot as i16).filter(|p| p.dazes) else { return false };
-    if !has_usable_ammo(a) || a.disarm_turns != 0 || !is_free(b, uid) {
+    // Stones lie about everywhere: a sling reports no ammunition and needs none.
+    if a.disarm_turns != 0 || !is_free(b, uid) {
         return false;
     }
     let (here, plain) = (a.tile, AttackProfile::primary_of(a));
