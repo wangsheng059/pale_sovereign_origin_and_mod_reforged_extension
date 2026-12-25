@@ -2686,7 +2686,7 @@ U.lichRecallAction <- function( _coffinKey, _groupKey, _includeFavorites = false
     local ok = typeof res == "bool" ? res : (typeof res == "table" && "OK" in res ? res.OK : false);
     local reason = typeof res == "table" && "Reason" in res && res.Reason != "" ? res.Reason : "";
     local msg = typeof res == "table" && "Message" in res && res.Message != "" ? res.Message
-        : (ok ? "冢王旧骑已应召归鞍！" : (reason != "" ? reason : "随葬品不足或已召回旧骑。"));
+        : (ok ? "冢王旧骑已应召归鞍，尸妖王同时获授重骑士枪（原单手武器保留于背包备用）！" : (reason != "" ? reason : "随葬品不足或已召回旧骑。"));
     return { ok = ok, epoch = this.TxEpoch, message = msg, snapshot = this.buildSnapshot() };
 };
 

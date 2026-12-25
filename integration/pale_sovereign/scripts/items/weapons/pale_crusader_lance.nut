@@ -30,7 +30,7 @@ this.pale_crusader_lance <- ::inherit("scripts/items/weapons/weapon", {
         this.m.RangeMax = 2;
         this.m.RangeIdeal = 2;
         this.m.Reach = 6;
-        this.m.Value = 2800;
+        this.m.Value = 3800;
         this.m.ShieldDamage = 0;
         this.m.Condition = 56.0;
         this.m.ConditionMax = 56.0;

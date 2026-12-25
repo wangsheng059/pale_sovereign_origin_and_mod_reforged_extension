@@ -37,6 +37,8 @@ M.getChargeBlock <- function( _actor )
         return "没有骑乘";
     if (state.Family.Charge == null)
         return state.Family.Name + "不能冲锋";
+    if (this.isArenaChargeLocked())
+        return "竞技场第 1 回合禁止冲锋";
     local cooldown = this.chargeCooldownLeft(state, _actor);
     if (cooldown > 0)
         return "还需 " + cooldown + " 回合";

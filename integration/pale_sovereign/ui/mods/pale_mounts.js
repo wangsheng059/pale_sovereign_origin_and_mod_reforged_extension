@@ -628,7 +628,7 @@
         return w.lichRecallOptions.map(function (o) {
             return { id: o.key, icon: pic("skills/pale_mounted_status.png"), name: "召回旧骑", sub: o.name.replace(/（.*$/, "") + " ×" + o.need, rank: 0, foot: "现有 " + o.held + (o.needsFavConfirm ? "，含收藏" : ""), block: o.canPay ? "" : "随葬品不够：" + o.name + " ×" + o.need + "，现有 " + o.held,
                 go: function () {
-                    self.armPaleMounts(ui, "lich" + o.key, "献上 " + o.need + " 件" + o.name + "，召回" + w.name + "生前的战马。再点一次就办。", function () {
+                    self.armPaleMounts(ui, "lich" + o.key, "献上 " + o.need + " 件" + o.name + "，召回" + w.name + "生前的战马并配发重骑士枪（原单手武器留于背包备用）。再点一次就办。", function () {
                         self.runPaleMounts(ui, "onPaleMountsLichRecall", { coffinKey: w.coffinKey, groupKey: o.key, includeFavorites: !!o.needsFavConfirm });
                     });
                 } };

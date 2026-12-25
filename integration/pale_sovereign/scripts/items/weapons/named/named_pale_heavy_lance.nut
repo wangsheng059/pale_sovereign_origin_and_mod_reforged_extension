@@ -15,7 +15,7 @@ this.named_pale_heavy_lance <- ::inherit("scripts/items/weapons/named/named_weap
         this.m.ID = "weapon.named_pale_heavy_lance";
         this.m.NameList = ["龙纹破阵枪", "鎏金骑士长枪", "王徽重骑枪", "铁翼冲阵枪", "银鬃比武枪"];
         this.m.Description = "经王室兵器大师精工打造的传世重骑士枪，蓝钢槽锋与鎏金护手盘在全速冲锋下势不可挡。";
-        this.m.Value = 4800;
+        this.m.Value = 5800;
         this.m.BaseItemScript = "scripts/items/weapons/pale_heavy_lance";
         this.randomizeValues();
     }

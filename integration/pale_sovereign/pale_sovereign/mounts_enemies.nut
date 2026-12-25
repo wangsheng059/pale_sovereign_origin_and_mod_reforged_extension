@@ -215,10 +215,12 @@ E.MountUpgrades <- {
     rotten_warhorse = "hellfire_destrier",
     hellfire_destrier = "nightmare",
     camel = "war_camel",
+    bone_camel = "bone_war_camel",
     tamed_hyena = "frenzied_hyena",
     war_boar = "ironmane_boar",
     rotten_boar = "ironmane_rotten_boar",
     dire_mount_wolf = "tamed_direwolf",
+    rotten_wolf = "undead_direwolf",
     undead_direwolf = "frenzied_hellwolf",
     frenzied_hellwolf = "hellwolf_king",
     spider = "venomfang_spider",
@@ -308,7 +310,9 @@ E.registerUnit <- function( _def )
         Normal = _def.Normal,
         Champ = "Champ" in _def ? _def.Champ : (_def.Normal > 0 ? ::Math.min(this.MaxChampChance, _def.Normal + 10) : 0),
         BaseMounts = _def.BaseMounts,
+        BaseMountWeights = "BaseMountWeights" in _def ? _def.BaseMountWeights : null,
         UpgradeChance = "UpgradeChance" in _def ? _def.UpgradeChance : 100,
+        NormalUpgradeChance = "NormalUpgradeChance" in _def ? _def.NormalUpgradeChance : 0,
         MaxTier = "MaxTier" in _def ? _def.MaxTier : 3,
         PerkCountNormal = "PerkCountNormal" in _def ? _def.PerkCountNormal : null,
         PerkCountChamp = "PerkCountChamp" in _def ? _def.PerkCountChamp : null,
@@ -331,7 +335,7 @@ E.registerUnit <- function( _def )
         {
             if (allMounts.find(mid) == null)
                 allMounts.push(mid);
-            if (entry.UpgradeChance > 0 && (mid in this.MountUpgrades))
+            if ((entry.UpgradeChance > 0 || entry.NormalUpgradeChance > 0) && (mid in this.MountUpgrades))
             {
                 local up = this.MountUpgrades[mid];
                 if (this.mountTierOf(up) <= entry.MaxTier && allMounts.find(up) == null)
@@ -364,8 +368,14 @@ E.registerUnit({ Key = "rf_marshal", BaseScript = "scripts/entity/tactical/human
 E.registerUnit({ Key = "hedge_knight", BaseScript = "scripts/entity/tactical/humans/hedge_knight", Faction = "noble",
     Normal = 25, Champ = 35, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "mail_barding" });
+E.registerUnit({ Key = "rf_man_at_arms", BaseScript = "scripts/entity/tactical/humans/rf_man_at_arms", Faction = "noble",
+    Normal = 10, Champ = 20, BaseMounts = ["nag"], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+E.registerUnit({ Key = "rf_fencer", BaseScript = "scripts/entity/tactical/humans/rf_fencer", Faction = "noble",
+    Normal = 10, Champ = 20, BaseMounts = ["nag"], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 
-// 2. Bandits (regulars always T1 nag; champions 50% +1 tier to T2 warhorse)
+// 2. Bandits (Vanilla, Reforged, and Reforged Rogues; Barbarians stay strictly on foot)
 E.registerUnit({ Key = "rf_bandit_baron", BaseScript = "scripts/entity/tactical/enemies/rf_bandit_baron", Faction = "bandit",
     Normal = 25, Champ = 35, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
@@ -373,7 +383,7 @@ E.registerUnit({ Key = "bandit_leader", BaseScript = "scripts/entity/tactical/en
     Normal = 15, Champ = 25, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 E.registerUnit({ Key = "rf_bandit_highwayman", BaseScript = "scripts/entity/tactical/enemies/rf_bandit_highwayman", Faction = "bandit",
-    Normal = 10, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 10, BaseMounts = ["nag"], NormalUpgradeChance = 15, UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 E.registerUnit({ Key = "rr_bandit_captain", BaseScript = "scripts/entity/tactical/enemies/rr_bandit_captain", Faction = "bandit",
     Normal = 25, Champ = 35, BaseMounts = ["nag"], UpgradeChance = 50, MaxTier = 2,
@@ -384,36 +394,40 @@ E.registerUnit({ Key = "rf_bandit_sharpshooter", BaseScript = "scripts/entity/ta
 E.registerUnit({ Key = "rr_bandit_blademaster", BaseScript = "scripts/entity/tactical/enemies/rr_bandit_blademaster", Faction = "bandit",
     Normal = 15, Champ = 25, BaseMounts = ["warhorse"], UpgradeChance = 0, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
+foreach (bKey in ["bandit_raider", "rf_bandit_raider_tough", "rf_bandit_outlaw", "rf_bandit_marauder", "rf_bandit_marauder_tough",
+    "rf_bandit_pillager", "bandit_marksman", "rr_bandit_veteran", "rr_bandit_deserter", "rr_bandit_skirmisher"])
+{
+    E.registerUnit({ Key = bKey, BaseScript = "scripts/entity/tactical/enemies/" + bKey, Faction = "bandit",
+        Normal = 10, Champ = 20, BaseMounts = ["nag"], NormalUpgradeChance = 15, UpgradeChance = 50, MaxTier = 2,
+        PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+}
 
-// 3. Southern City-States & Nomads
+// 3. Southern City-States, Arena Gladiators & Nomads (camel + horse mix)
 E.registerUnit({ Key = "officer", BaseScript = "scripts/entity/tactical/humans/officer", Faction = "southern",
-    Normal = 25, Champ = 35, BaseMounts = ["war_camel"], UpgradeChance = 100, MaxTier = 2,
-    PerkCountNormal = 2, PerkCountChamp = 3, Armor = "scale_camel_barding" });
+    Normal = 25, Champ = 35, BaseMounts = ["war_camel", "warhorse"], BaseMountWeights = [75, 25], UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 2, PerkCountChamp = 3, Armor = "southern_officer" });
 E.registerUnit({ Key = "executioner", BaseScript = "scripts/entity/tactical/humans/executioner", Faction = "southern",
     Normal = 20, Champ = 30, BaseMounts = ["war_camel", "serpent_mount"], UpgradeChance = 100, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "southern_elite" });
 E.registerUnit({ Key = "assassin", BaseScript = "scripts/entity/tactical/humans/assassin", Faction = "southern",
     Normal = 15, Champ = 25, BaseMounts = ["serpent_mount"], UpgradeChance = 0, MaxTier = 2,
     PerkCountNormal = 2, PerkCountChamp = 3, Armor = "" });
+E.registerUnit({ Key = "gladiator", BaseScript = "scripts/entity/tactical/humans/gladiator", Faction = "southern",
+    Normal = 15, Champ = 25, BaseMounts = ["tamed_hyena", "serpent_mount", "camel", "nag"], BaseMountWeights = [30, 25, 25, 20],
+    NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 2, PerkCountChamp = 3, Armor = "gladiator_arena" });
 E.registerUnit({ Key = "conscript", BaseScript = "scripts/entity/tactical/humans/conscript", Faction = "southern",
-    Normal = 10, BaseMounts = ["camel"], UpgradeChance = 100, MaxTier = 2,
+    Normal = 10, BaseMounts = ["camel", "nag"], BaseMountWeights = [75, 25], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 E.registerUnit({ Key = "conscript_polearm", BaseScript = "scripts/entity/tactical/humans/conscript_polearm", Faction = "southern",
-    Normal = 10, BaseMounts = ["camel"], UpgradeChance = 100, MaxTier = 2,
+    Normal = 10, BaseMounts = ["camel", "nag"], BaseMountWeights = [75, 25], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
     PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 E.registerUnit({ Key = "nomad_leader", BaseScript = "scripts/entity/tactical/humans/nomad_leader", Faction = "nomad",
-    Normal = 20, Champ = 35, BaseMounts = ["nag", "camel", "serpent_mount"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 35, BaseMounts = ["camel", "nag", "serpent_mount"], BaseMountWeights = [40, 35, 25], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 2, PerkCountChamp = 3, Armor = "camel:carpet_saddle" });
 E.registerUnit({ Key = "desert_devil", BaseScript = "scripts/entity/tactical/humans/desert_devil", Faction = "nomad",
-    Normal = 20, Champ = 30, BaseMounts = ["camel", "tamed_hyena", "serpent_mount"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["camel", "tamed_hyena", "serpent_mount", "nag"], BaseMountWeights = [30, 25, 25, 20], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
-// Backward-compatibility alias for saves that rolled Desert Devil on nag/warhorse prior to serpent expansion.
-foreach (legacyMount in ["nag", "warhorse"])
-{
-    local legacyScript = E.mountedScriptOf("desert_devil", legacyMount);
-    E.MountedToBase[legacyScript] <- "scripts/entity/tactical/humans/desert_devil";
-    E.MountedToMeta[legacyScript] <- { Unit = "desert_devil", Mount = legacyMount, BaseScript = "scripts/entity/tactical/humans/desert_devil" };
-}
 E.registerUnit({ Key = "rr_nomad_sand_stalker", BaseScript = "scripts/entity/tactical/enemies/rr_nomad_sand_stalker", Faction = "nomad",
     Normal = 20, Champ = 30, BaseMounts = ["serpent_mount"], UpgradeChance = 0, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
@@ -424,8 +438,14 @@ E.registerUnit({ Key = "rr_nomad_desert_hawk", BaseScript = "scripts/entity/tact
     Normal = 20, Champ = 30, BaseMounts = ["nag", "camel"], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
 E.registerUnit({ Key = "rr_nomad_dervish", BaseScript = "scripts/entity/tactical/enemies/rr_nomad_dervish", Faction = "nomad",
-    Normal = 20, Champ = 30, BaseMounts = ["tamed_hyena"], UpgradeChance = 50, MaxTier = 2,
+    Normal = 20, Champ = 30, BaseMounts = ["tamed_hyena", "nag"], BaseMountWeights = [70, 30], UpgradeChance = 50, MaxTier = 2,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "" });
+E.registerUnit({ Key = "nomad_outlaw", BaseScript = "scripts/entity/tactical/humans/nomad_outlaw", Faction = "nomad",
+    Normal = 10, Champ = 20, BaseMounts = ["camel", "nag", "tamed_hyena"], BaseMountWeights = [55, 35, 10], NormalUpgradeChance = 15, UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+E.registerUnit({ Key = "nomad_archer", BaseScript = "scripts/entity/tactical/humans/nomad_archer", Faction = "nomad",
+    Normal = 10, Champ = 20, BaseMounts = ["camel", "nag"], BaseMountWeights = [50, 50], NormalUpgradeChance = 15, UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 
 // 4. Orcs (strictly Warrior & Warlord; Young, Berserker, Zombie Orcs remain on foot per §6.3)
 E.registerUnit({ Key = "orc_warrior", BaseScript = "scripts/entity/tactical/enemies/orc_warrior", Faction = "orc",
@@ -477,6 +497,18 @@ E.registerUnit({ Key = "rr_skeleton_executioner", BaseScript = "scripts/entity/t
 E.registerUnit({ Key = "rr_skeleton_skullwarrior", BaseScript = "scripts/entity/tactical/enemies/rr_skeleton_skullwarrior", Faction = "undead",
     Normal = 20, Champ = 30, BaseMounts = ["necroserpent"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "skullwarrior_serpent" });
+E.registerUnit({ Key = "zombie_yeoman", BaseScript = "scripts/entity/tactical/enemies/zombie_yeoman", Faction = "undead",
+    Normal = 10, Champ = 20, BaseMounts = ["bone_nag"], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+E.registerUnit({ Key = "zombie_nomad", BaseScript = "scripts/entity/tactical/enemies/zombie_nomad", Faction = "undead",
+    Normal = 10, Champ = 20, BaseMounts = ["bone_camel"], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+foreach (sKey in ["rf_skeleton_decanus", "rf_skeleton_medium_elite", "rr_skeleton_warrior"])
+{
+    E.registerUnit({ Key = sKey, BaseScript = "scripts/entity/tactical/enemies/" + sKey, Faction = "undead",
+        Normal = 10, Champ = 20, BaseMounts = ["bone_nag"], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+        PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+}
 
 // 7. Pale Crusaders (Grandmaster is fixed 100% Unicorn keeping original script & type per §6.5)
 E.registerUnit({ Key = "pale_crusader_paladin", BaseScript = "scripts/entity/tactical/humans/pale_crusader_paladin", Faction = "crusader",
@@ -499,8 +531,11 @@ E.registerUnit({ Key = "rf_draugr_hero", BaseScript = "scripts/entity/tactical/e
 E.registerUnit({ Key = "rf_draugr_huskarl", BaseScript = "scripts/entity/tactical/enemies/rf_draugr_huskarl", Faction = "draugr",
     Normal = 0, Champ = 25, BaseMounts = ["undead_direwolf", "hellhound"], UpgradeChance = 0, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "spiked_beast_armor" });
+E.registerUnit({ Key = "rf_draugr_warrior", BaseScript = "scripts/entity/tactical/enemies/rf_draugr_warrior", Faction = "draugr",
+    Normal = 10, Champ = 20, BaseMounts = ["rotten_wolf"], NormalUpgradeChance = 15, UpgradeChance = 100, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 
-// 9. Rare Human Mercenary & Bounty Hunter Elites
+// 9. Human Mercenaries & Bounty Hunters
 E.registerUnit({ Key = "master_archer", BaseScript = "scripts/entity/tactical/humans/master_archer", Faction = "mercenary",
     Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
@@ -510,6 +545,12 @@ E.registerUnit({ Key = "bounty_hunter", BaseScript = "scripts/entity/tactical/hu
 E.registerUnit({ Key = "bounty_hunter_ranged", BaseScript = "scripts/entity/tactical/humans/bounty_hunter_ranged", Faction = "mercenary",
     Normal = 20, Champ = 30, BaseMounts = ["warhorse"], UpgradeChance = 100, MaxTier = 3,
     PerkCountNormal = 3, PerkCountChamp = 4, Armor = "linen_caparison" });
+E.registerUnit({ Key = "mercenary", BaseScript = "scripts/entity/tactical/humans/mercenary", Faction = "mercenary",
+    Normal = 10, Champ = 20, BaseMounts = ["nag"], NormalUpgradeChance = 15, UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
+E.registerUnit({ Key = "mercenary_ranged", BaseScript = "scripts/entity/tactical/humans/mercenary_ranged", Faction = "mercenary",
+    Normal = 10, Champ = 20, BaseMounts = ["nag"], NormalUpgradeChance = 15, UpgradeChance = 50, MaxTier = 2,
+    PerkCountNormal = 1, PerkCountChamp = 2, Armor = "" });
 
 // ───────────────────────── Script & Prototype Normalization ─────────────────────────
 E.isMountedScript <- function( _script )
@@ -627,6 +668,16 @@ E.getArmorFor <- function( _unitKey, _mountID )
         return "";
     if (spec == "camel:carpet_saddle")
         return this.mountFamilyOf(_mountID) == "camel" ? "carpet_saddle" : "";
+    if (spec == "southern_officer")
+        return this.mountFamilyOf(_mountID) == "horse" ? "mail_barding" : "scale_camel_barding";
+    if (spec == "gladiator_arena")
+    {
+        if (_mountID == "camel" || _mountID == "war_camel")
+            return "carpet_saddle";
+        if (_mountID == "frenzied_hyena")
+            return "leather_beast_armor";
+        return "";
+    }
     if (spec == "southern_elite")
         return this.mountFamilyOf(_mountID) == "serpent" ? "bone_scale_serpent_armor" : "scale_camel_barding";
     if (spec == "ancient_legatus")
@@ -1206,17 +1257,44 @@ E.rollUnitMount <- function( _unitKey, _isChamp, _rng, _days = null, _rateMult =
     if (_rng.nextInt(1, 10000) > bps)
         return null;
 
-    // Pick base mount (equal share for 50/50 or 1/3 options)
-    local mountID = def.BaseMounts.len() == 1 ? def.BaseMounts[0] : def.BaseMounts[_rng.nextInt(0, def.BaseMounts.len() - 1)];
+    // Pick base mount (weighted when BaseMountWeights is supplied, equal share otherwise)
+    local mountID = def.BaseMounts[0];
+    if (def.BaseMounts.len() > 1)
+    {
+        if (def.BaseMountWeights != null && def.BaseMountWeights.len() == def.BaseMounts.len())
+        {
+            local totalW = 0;
+            foreach (w in def.BaseMountWeights)
+                totalW += w;
+            if (totalW > 0)
+            {
+                local pick = _rng.nextInt(1, totalW), acc = 0;
+                foreach (i, w in def.BaseMountWeights)
+                {
+                    acc += w;
+                    if (pick <= acc)
+                    {
+                        mountID = def.BaseMounts[i];
+                        break;
+                    }
+                }
+            }
+            else
+                mountID = def.BaseMounts[_rng.nextInt(0, def.BaseMounts.len() - 1)];
+        }
+        else
+            mountID = def.BaseMounts[_rng.nextInt(0, def.BaseMounts.len() - 1)];
+    }
     local upgraded = false;
 
-    // Champion +1 tier upgrade (§6.1 #7)
-    if (_isChamp && (mountID in this.MountUpgrades))
+    // +1 tier upgrade (Champions use UpgradeChance; regulars use NormalUpgradeChance)
+    local upChance = _isChamp ? def.UpgradeChance : def.NormalUpgradeChance;
+    if (upChance > 0 && (mountID in this.MountUpgrades))
     {
         local nextID = this.MountUpgrades[mountID];
         if (this.mountTierOf(nextID) <= def.MaxTier)
         {
-            if (def.UpgradeChance >= 100 || (def.UpgradeChance > 0 && _rng.nextInt(1, 100) <= def.UpgradeChance))
+            if (upChance >= 100 || _rng.nextInt(1, 100) <= upChance)
             {
                 mountID = nextID;
                 upgraded = true;
@@ -1307,12 +1385,15 @@ E.rollTroopArray <- function( _troops, _options = null )
         if (rolled != null)
         {
             local footStr = ("PaleMountStrengthApplied" in tr && tr.PaleMountStrengthApplied && "PaleMountBaseStrength" in tr) ? tr.PaleMountBaseStrength : (("Strength" in tr) ? tr.Strength : 20);
-            tr.PaleMountBaseStrength <- footStr;
             tr.Script = rolled.Script;
-            if (!("PaleMountStrengthApplied" in tr) || !tr.PaleMountStrengthApplied)
+            if ("Strength" in tr)
             {
-                tr.Strength = ::Math.round(footStr * this.StrengthMult);
-                tr.PaleMountStrengthApplied <- true;
+                tr.PaleMountBaseStrength <- footStr;
+                if (!("PaleMountStrengthApplied" in tr) || !tr.PaleMountStrengthApplied)
+                {
+                    tr.Strength = ::Math.round(footStr * this.StrengthMult);
+                    tr.PaleMountStrengthApplied <- true;
+                }
             }
             ++summary.Mounted;
             if (isChamp) ++summary.MountedChamp; else ++summary.MountedNormal;
@@ -1332,12 +1413,15 @@ E.rollTroopArray <- function( _troops, _options = null )
         if (rolled != null)
         {
             local footStr = ("PaleMountStrengthApplied" in sq && sq.PaleMountStrengthApplied && "PaleMountBaseStrength" in sq) ? sq.PaleMountBaseStrength : (("Strength" in sq) ? sq.Strength : 20);
-            sq.PaleMountBaseStrength <- footStr;
             sq.Script = rolled.Script;
-            if (!("PaleMountStrengthApplied" in sq) || !sq.PaleMountStrengthApplied)
+            if ("Strength" in sq)
             {
-                sq.Strength = ::Math.round(footStr * this.StrengthMult);
-                sq.PaleMountStrengthApplied <- true;
+                sq.PaleMountBaseStrength <- footStr;
+                if (!("PaleMountStrengthApplied" in sq) || !sq.PaleMountStrengthApplied)
+                {
+                    sq.Strength = ::Math.round(footStr * this.StrengthMult);
+                    sq.PaleMountStrengthApplied <- true;
+                }
             }
             ++summary.Mounted;
             if (isChamp) ++summary.MountedChamp; else ++summary.MountedNormal;
@@ -1721,7 +1805,7 @@ E.LanceConfigs <- {
         Backups = ["scripts/items/weapons/arming_sword", "scripts/items/weapons/morning_star"]
     },
     officer = {
-        Chance = 25, Families = ["camel"], SpearTier = "B",
+        Chance = 25, Families = ["camel", "horse"], SpearTier = "B",
         Lances = ["scripts/items/weapons/pale_war_lance"],
         Shield = "scripts/items/shields/oriental/metal_round_shield",
         Backups = ["scripts/items/weapons/oriental/saif", "scripts/items/weapons/oriental/heavy_southern_mace"]
@@ -2363,6 +2447,71 @@ E.syncPrototypeMaps <- function()
     catch (e3) {}
 };
 
+// Detect active daily Arena or Arena Tournament contract so addUnitsToCombat defers rolling
+// until world_state.startCombat rolls every arena combatant once at full tier (ignoring Day 50 gate, no cap).
+E.isArenaContractActive <- function()
+{
+    try
+    {
+        if ("World" in ::getroottable() && ::World != null && "Contracts" in ::World && ::World.Contracts != null)
+        {
+            local active = ::World.Contracts.getActiveContract();
+            if (active != null)
+            {
+                local cid = active.getType();
+                if (cid == "contract.arena" || cid == "contract.arena_tournament")
+                    return true;
+            }
+        }
+    }
+    catch (e) {}
+    return false;
+};
+
+// Roll mounted variants for Southern Arena & Arena Tournament enemies directly at max tier (Days = DayThresholdFull,
+// ignoring the Day-50 gate and with no per-round cap; respects MSU EnemyEnabled & EnemyRateMult; leaves pure beasts intact).
+E.rollArenaEntities <- function( _entities, _options = null )
+{
+    if (_entities == null || typeof _entities != "array" || _entities.len() == 0)
+        return null;
+    local opts = _options != null ? _options : {};
+    local enemySlice = [];
+    foreach (tr in _entities)
+    {
+        if (tr == null || typeof tr != "table" || !("Script" in tr) || typeof tr.Script != "string" || tr.Script == "")
+            continue;
+        local isPlayerFac = false;
+        try
+        {
+            if ("Faction" in tr && (tr.Faction == ::Const.Faction.Player || tr.Faction == ::Const.Faction.PlayerAnimals))
+                isPlayerFac = true;
+        }
+        catch (e) {}
+        if (isPlayerFac)
+            continue;
+        // Normalize any pre-rolled script back to base prototype so arena combatants roll exactly once at full tier.
+        local baseScript = this.baseScriptOf(tr.Script);
+        if (baseScript != tr.Script)
+            tr.Script = baseScript;
+        if ("PaleMountDecided" in tr)
+            tr.PaleMountDecided = false;
+        enemySlice.push(tr);
+    }
+    if (enemySlice.len() == 0)
+        return null;
+
+    local rollOpts = {
+        Days = this.DayThresholdFull,
+        Force = true,
+        RateMult = "RateMult" in opts ? opts.RateMult : null
+    };
+    if ("Rng" in opts && opts.Rng != null)
+        rollOpts.Rng <- opts.Rng;
+    else if ("Seed" in opts && opts.Seed != null)
+        rollOpts.Seed <- opts.Seed;
+    return this.rollTroopArray(enemySlice, rollOpts);
+};
+
 E.wrapWorldSpawnFunctions <- function()
 {
     if (this.WrappedCommon)
@@ -2438,7 +2587,7 @@ E.wrapWorldSpawnFunctions <- function()
                     isPlayerFac = true;
             }
             catch (e) {}
-            if (!isPlayerFac)
+            if (!isPlayerFac && !E.isArenaContractActive())
             {
                 local slice = [];
                 for (local i = startIdx; i < into.len(); ++i)
@@ -2593,5 +2742,22 @@ mod.hook("scripts/states/world_state", function(q)
     {
         E.installAfterHooks();
         return __original();
+    };
+
+    q.startCombat = @(__original) function( _properties )
+    {
+        try
+        {
+            if (_properties != null && ("IsArenaMode" in _properties) && _properties.IsArenaMode == true
+                && ("Entities" in _properties) && _properties.Entities != null)
+            {
+                local seed = ("CombatSeed" in _properties && typeof _properties.CombatSeed == "integer" && _properties.CombatSeed != 0)
+                    ? (::Math.abs(_properties.CombatSeed) % 2147483646) + 1
+                    : null;
+                E.rollArenaEntities(_properties.Entities, seed != null ? { Seed = seed } : null);
+            }
+        }
+        catch (e) { ::logError("[PaleSovereign.Mounts.Enemies] startCombat arena mount roll failed: " + e); }
+        return __original(_properties);
     };
 });

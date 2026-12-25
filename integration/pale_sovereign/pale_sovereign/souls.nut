@@ -437,11 +437,37 @@ S.applyPetProgress <- function( _pet, _entity )
         local items = _entity.getItems();
         local old = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
         local shield = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+        local is2H = weapon.isItemType(::Const.Items.ItemType.TwoHanded);
+        local M = ("Mounts" in this) ? this.Mounts : null;
+        local oldIsLance = (old != null && M != null && ("isLance" in M) && M.isLance(old));
+        local newIsLance = (M != null && ("isLance" in M) && M.isLance(weapon));
         if (old != null)
             items.unequip(old);
-        if (shield != null && weapon.isItemType(::Const.Items.ItemType.TwoHanded))
+        if (shield != null && is2H)
             items.unequip(shield);
         items.equip(weapon);
+        // Preserve a coffin-granted Lance in Bag when a 1H non-lance Named Weapon overlays Mainhand
+        // (mounts_coffins.nut swaps Lance back to Mainhand whenever the Lich King deploys mounted).
+        if (oldIsLance && !is2H && !newIsLance)
+        {
+            if (!items.hasEmptySlot(::Const.ItemSlot.Bag))
+            {
+                local bag = items.getAllItemsAtSlot(::Const.ItemSlot.Bag);
+                foreach (bit in bag)
+                {
+                    if (bit != null && bit != -1 && bit.isItemType(::Const.Items.ItemType.MeleeWeapon) && !bit.isItemType(::Const.Items.ItemType.Named))
+                    {
+                        items.removeFromBag(bit);
+                        break;
+                    }
+                }
+            }
+            if (items.hasEmptySlot(::Const.ItemSlot.Bag))
+            {
+                old.m.IsDroppedAsLoot = false;
+                items.addToBag(old);
+            }
+        }
     }
 
     local skills = _entity.getSkills();
@@ -508,6 +534,104 @@ S.getGuardStartStats <- function( _pet )
     return this.GuardBaseStats;
 };
 
+// Replace a coffin pet's recorded Mainhand weapon in BGP_Gear; optionally demote its previous 1H melee weapon to Bag.
+S.setCoffinWeapons <- function( _pet, _mainhandScript, _demoteOldToBag = false, _fallbackBagScript = null )
+{
+    if (_pet == null || typeof _mainhandScript != "string" || _mainhandScript == "")
+        return false;
+    local raw = null;
+    try { raw = _pet.m.BGP_Gear; } catch (e) { raw = null; }
+
+    local otherEquipped = [];
+    local bagScripts = [];
+    local oldMainhand = null;
+    if (typeof raw == "string" && raw != "")
+    {
+        foreach (entry in ::split(raw, ";"))
+        {
+            if (entry.len() < 3)
+                continue;
+            local kind = entry.slice(0, 2);
+            local script = entry.slice(2);
+            if (kind == "B:")
+            {
+                if (bagScripts.find(script) == null)
+                    bagScripts.push(script);
+                continue;
+            }
+            if (kind != "S:")
+                continue;
+            local isMain = false;
+            local it = null;
+            try { it = ::new(script); } catch (eNew) { it = null; }
+            if (it != null)
+            {
+                try { isMain = it.getSlotType() == ::Const.ItemSlot.Mainhand; } catch (eSt) { isMain = false; }
+            }
+            else if (script.find("scripts/items/weapons/") == 0)
+            {
+                isMain = true;
+            }
+            if (isMain)
+            {
+                if (oldMainhand == null)
+                    oldMainhand = script;
+            }
+            else
+            {
+                otherEquipped.push(entry);
+            }
+        }
+    }
+
+    if (_demoteOldToBag)
+    {
+        local bagCandidate = null;
+        if (oldMainhand != null && oldMainhand != _mainhandScript)
+        {
+            local okBackup = true;
+            local oldIt = null;
+            try { oldIt = ::new(oldMainhand); } catch (eOld) { oldIt = null; }
+            if (oldIt != null)
+            {
+                try
+                {
+                    local isMelee = oldIt.isItemType(::Const.Items.ItemType.MeleeWeapon);
+                    local is2H = oldIt.isItemType(::Const.Items.ItemType.TwoHanded);
+                    local isLance = ("Mounts" in this) && ("isLance" in this.Mounts) && this.Mounts.isLance(oldIt);
+                    okBackup = isMelee && !is2H && !isLance;
+                }
+                catch (eChk) { okBackup = true; }
+            }
+            else if (oldMainhand.find("pale_") != null && oldMainhand.find("_lance") != null)
+            {
+                okBackup = false;
+            }
+            if (okBackup)
+                bagCandidate = oldMainhand;
+        }
+        if (bagCandidate == null && typeof _fallbackBagScript == "string" && _fallbackBagScript != "" && _fallbackBagScript != _mainhandScript)
+            bagCandidate = _fallbackBagScript;
+        if (bagCandidate != null && bagScripts.find(bagCandidate) == null)
+            bagScripts.push(bagCandidate);
+    }
+
+    // Never keep duplicate copies of the newly equipped Mainhand script inside Bag.
+    local parts = ["S:" + _mainhandScript];
+    foreach (e in otherEquipped)
+        parts.push(e);
+    foreach (bs in bagScripts)
+        if (bs != _mainhandScript)
+            parts.push("B:" + bs);
+
+    local out = "";
+    foreach (i, p in parts)
+        out += (i == 0 ? "" : ";") + p;
+    try { _pet.m.BGP_Gear = out; }
+    catch (eSet) { _pet.m.BGP_Gear <- out; }
+    return true;
+};
+
 S.promoteGuard <- function( _pet )
 {
     local startStats = this.getGuardStartStats(_pet);
@@ -534,9 +658,14 @@ S.promoteGuard <- function( _pet )
         _pet.m.Quirks = savedQuirks;
         _pet.m.BGP_Gear = savedGear;
     }
+    // Both Champion and Scourge routes automatically upgrade Barrow Guard's weapon to a T3 1H spear (Fighting Spear) on promotion.
     if (isAux && (_pet.m.BGP_Gear == null || _pet.m.BGP_Gear.find("ancient_ripped_cloth") != null || _pet.m.BGP_Gear.find("wooden_shield") != null))
     {
-        _pet.m.BGP_Gear = "S:scripts/items/weapons/ancient/ancient_spear;S:scripts/items/shields/ancient/coffin_shield;S:scripts/items/armor/ancient/ancient_double_layer_mail;S:scripts/items/helmets/ancient/ancient_legionary_helmet";
+        _pet.m.BGP_Gear = "S:scripts/items/weapons/fighting_spear;S:scripts/items/shields/ancient/coffin_shield;S:scripts/items/armor/ancient/ancient_double_layer_mail;S:scripts/items/helmets/ancient/ancient_legionary_helmet";
+    }
+    else
+    {
+        this.setCoffinWeapons(_pet, "scripts/items/weapons/fighting_spear", false, null);
     }
     _pet.m.Name = "尸妖王";
     foreach (key, value in this.LichStats)

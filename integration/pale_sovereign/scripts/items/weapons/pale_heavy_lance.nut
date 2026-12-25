@@ -27,7 +27,7 @@ this.pale_heavy_lance <- ::inherit("scripts/items/weapons/weapon", {
         this.m.RangeMax = 2;
         this.m.RangeIdeal = 2;
         this.m.Reach = 6;
-        this.m.Value = 2000;
+        this.m.Value = 3000;
         this.m.ShieldDamage = 0;
         this.m.Condition = 54.0;
         this.m.ConditionMax = 54.0;

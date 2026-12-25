@@ -644,7 +644,7 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     // 1. 等待：还有自由敌人没动，让他们先把行动点花在走路上，步兵也先贴上去
     local riderFatLeft = _actor.getFatigueMax() - _actor.getFatigue();
     local mountFatLeft = M.getMountFatigueAvailable(_actor);
-    local readyNow = M.chargeCooldownLeft(state, _actor) == 0 && riderFatLeft >= outlook.Cost.RiderFatigue && mountFatLeft >= outlook.Cost.MountFatigue && _actor.getActionPoints() >= outlook.Cost.AP;
+    local readyNow = !M.isArenaChargeLocked() && M.chargeCooldownLeft(state, _actor) == 0 && riderFatLeft >= outlook.Cost.RiderFatigue && mountFatLeft >= outlook.Cost.MountFatigue && _actor.getActionPoints() >= outlook.Cost.AP;
     local canWait = readyNow && !state.Turn.Wheeled && !_actor.isWaitActionSpent() && ::Tactical.TurnSequenceBar.canEntityWait(_actor);
     if (canWait && !this.isEntityValid(this.findMentorInDanger(_masterCtx)))
     {
@@ -806,7 +806,7 @@ AI.getExpectedHurt <- function( _foe, _actor )
 // 残血、坐骑快到能被拽下来的线、被三人以上围住时，照样可以抽身保命
 AI.isWheelWasted <- function( _actor, _state, _outlook )
 {
-    if (_outlook.Ready || !this.isUnderAutopilot(_actor) || _actor.getHitpointsPct() < 0.4)
+    if (_outlook.Ready || !this.isFriendlyAIRider(_actor) || _actor.getHitpointsPct() < 0.4)
         return false;
     if (_state.Record.Dur * 100 < (M.pullRule(_state).Threshold + 10) * _state.Record.DurMax)
         return false;
@@ -1331,9 +1331,21 @@ AI.mayOverrideFormation <- function( _actor, _saved )
         return false;
     if (!("isFormationUndead" in S) || !S.isFormationUndead(_actor))
         return true;
-    // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。尸妖王仍守阵
+    // 接战前的阵型亡灵骑手：放行等待，以及落点贴着本阵的蓄势和冲锋，免得队友的骑兵已经就位、宠物骑兵还落在后面。
+    // 尸妖王仍护着导师与本阵，但放行等待及导师 4 格内的贴阵冲锋，避免开战前被锁死在原地丢掉冲锋。
     if (this.isLichKing(_actor))
+    {
+        if (_saved.Mode == "wait")
+            return true;
+        if ((_saved.Mode == "charge" || _saved.Mode == "move_charge") && _saved.Landing != null)
+        {
+            local mentor = this.findMentor(_actor);
+            if (this.isEntityValid(mentor) && _saved.Landing.getDistanceTo(mentor.getTile()) > 4)
+                return false;
+            return this.countAlliesNear(_actor, _saved.Landing, 4) >= 2;
+        }
         return false;
+    }
     if (_saved.Mode == "wait")
         return true;
     if (_saved.Landing == null || _saved.Mode != "charge" && _saved.Mode != "move_charge" && (_saved.Mode != "move_only" || this.isSquadHolding(_actor)))

@@ -23,7 +23,7 @@ AI.Strike <- {
     MaxGain = 1.5            // 相对原先选定那一击，评分最多抬高到几倍，免得盖过冲锋和回马的比较
 };
 foreach (id in ["stab", "slash", "chop", "cleave", "bash", "hammer", "thrust", "impale", "strike", "overhead_strike", "smite", "prong", "flail", "pound", "crush_armor", "demolish_armor",
-    "knock_out", "strike_down", "cudgel", "decapitate", "execute", "exesword_decapitate", "split_man", "split_axe", "gash", "deathblow", "cascade", "hail", "rupture", "batter", "crumble", "rf_deep_impact", "rf_heavy_cleave"])
+    "knock_out", "strike_down", "cudgel", "decapitate", "execute", "exesword_decapitate", "split_man", "split_axe", "gash", "deathblow", "cascade", "hail", "rupture", "batter", "crumble", "rf_deep_impact", "rf_heavy_cleave", "pale_lance_poke"])
     AI.Strike.SkillIDs["actives." + id] <- true;
 
 // 这一击打死对方的机会
@@ -203,7 +203,7 @@ AI.findBestStrikeOption <- function( _behavior, _actor, _role, _baseline, _enemi
                 continue;
             local worth = this.getStrikeWorth(_actor, skill, foe);
             entries.push({ Skill = skill, Foe = foe, Worth = worth });
-            if (isSwing && worth > filler)
+            if ((isSwing || id == "actives.pale_lance_poke") && worth > filler)
             {
                 local blow = this.getBlow(_actor, skill, foe);
                 filler = worth;

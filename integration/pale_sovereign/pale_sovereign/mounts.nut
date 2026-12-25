@@ -90,6 +90,34 @@ local M = {
 };
 S.Mounts <- M;
 
+// Arena tactical mode check & Round 1 charge lock (applies to both player and enemy riders).
+M.isArenaMode <- function()
+{
+    try
+    {
+        if ("Tactical" in ::getroottable() && ::Tactical != null && "State" in ::Tactical && ::Tactical.State != null)
+        {
+            local props = ::Tactical.State.getStrategicProperties();
+            if (props != null && ("IsArenaMode" in props) && props.IsArenaMode == true)
+                return true;
+        }
+    }
+    catch (e) {}
+    return false;
+};
+
+M.isArenaChargeLocked <- function()
+{
+    if (!this.isArenaMode())
+        return false;
+    try
+    {
+        return ::Time.getRound() <= 1;
+    }
+    catch (e) {}
+    return false;
+};
+
 // ───────────────────────── 事件总线 ─────────────────────────
 // 供 P2/P4/UI 模块挂接，监听者出错只记日志，不打断战斗流程。
 M.on <- function( _event, _function )

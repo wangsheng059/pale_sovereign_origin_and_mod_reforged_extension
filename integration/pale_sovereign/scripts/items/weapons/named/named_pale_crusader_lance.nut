@@ -18,7 +18,7 @@ this.named_pale_crusader_lance <- ::inherit("scripts/items/weapons/named/named_w
         this.m.ID = "weapon.named_pale_crusader_lance";
         this.m.NameList = ["圣翼穿暗枪", "净世光耀骑枪", "炽金圣殿长枪", "晨曦破邪骑枪"];
         this.m.Description = "经圣廷大匠与枢机主教联手祝圣的传世圣骑枪，羽翼银锋所指之处邪祟尽裂。";
-        this.m.Value = 5600;
+        this.m.Value = 6600;
         this.m.BaseItemScript = "scripts/items/weapons/pale_crusader_lance";
         this.randomizeValues();
     }

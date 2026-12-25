@@ -2020,6 +2020,8 @@ MC.getSpectralChargeBlock <- function( _actor )
         return "没有骑乘";
     if (state.Family.Charge == null)
         return state.Family.Name + "不能贯阵";
+    if (M.isArenaChargeLocked())
+        return "竞技场第 1 回合禁止贯阵";
     local cooldown = M.chargeCooldownLeft(state, _actor);
     if (cooldown > 0)
         return "还需 " + cooldown + " 回合";

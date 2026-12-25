@@ -861,7 +861,7 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
 {
     local check = this.canRecallLichSteed(_coffin);
     if (!check.OK)
-        return { OK = false, Reason = check.Reason, Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+        return { OK = false, Reason = check.Reason, Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
     local coffin = check.Coffin;
 
     local offer = null;
@@ -874,10 +874,10 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
         }
     }
     if (offer == null)
-        return { OK = false, Reason = "无效的随葬品选项", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+        return { OK = false, Reason = "无效的随葬品选项", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
 
     if (!("bone_warhorse" in M.Mounts))
-        return { OK = false, Reason = "骸骨战马数据尚未载入", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+        return { OK = false, Reason = "骸骨战马数据尚未载入", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
 
     local stash = ::World.Assets.getStash();
     local normalItems = [];
@@ -908,8 +908,8 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
         if (!_includeFavorites)
         {
             if (normalItems.len() + favItems.len() >= offer.Count)
-                return { OK = false, Reason = "所选" + offer.Name + "包含已收藏物品，需明确勾选确认消耗收藏品", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
-            return { OK = false, Reason = offer.Name + "不足（持有 " + (normalItems.len() + favItems.len()) + " / 需要 " + offer.Count + "）", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+                return { OK = false, Reason = "所选" + offer.Name + "包含已收藏物品，需明确勾选确认消耗收藏品", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
+            return { OK = false, Reason = offer.Name + "不足（持有 " + (normalItems.len() + favItems.len()) + " / 需要 " + offer.Count + "）", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
         }
         foreach (it in favItems)
         {
@@ -919,7 +919,7 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
         }
     }
     if (chosen.len() < offer.Count)
-        return { OK = false, Reason = offer.Name + "不足（持有 " + chosen.len() + " / 需要 " + offer.Count + "）", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+        return { OK = false, Reason = offer.Name + "不足（持有 " + chosen.len() + " / 需要 " + offer.Count + "）", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
 
     // Atomic deduction + rollback on any failure.
     local taken = [];
@@ -933,12 +933,14 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
         if (stash.remove(it) == null)
         {
             rollbackTaken();
-            return { OK = false, Reason = "随葬品数量已变动，未能完成扣除", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+            return { OK = false, Reason = "随葬品数量已变动，未能完成扣除", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
         }
         taken.push(it);
     }
 
     local prevData = this.readData(coffin);
+    local prevGear = null;
+    try { prevGear = coffin.m.BGP_Gear; } catch (ePG) { prevGear = null; }
     local data = unpackData(packData(prevData));
     local steed = null;
     local parked = false;
@@ -968,6 +970,13 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
             parked = false;
         }
         this.writeData(coffin, data);
+        // Automatically grant Heavy Lance in Mainhand and demote the previous 1H weapon (Fighting Spear) to Bag
+        // across BOTH Champion and Scourge routes.
+        if ("setCoffinWeapons" in S)
+            S.setCoffinWeapons(coffin, "scripts/items/weapons/pale_heavy_lance", true, "scripts/items/weapons/fighting_spear");
+        else
+            coffin.m.BGP_Gear = "S:scripts/items/weapons/pale_heavy_lance;S:scripts/items/shields/ancient/coffin_shield;S:scripts/items/armor/ancient/ancient_double_layer_mail;S:scripts/items/helmets/ancient/ancient_legionary_helmet;B:scripts/items/weapons/fighting_spear";
+        try { coffin.updateCompanion(); } catch (eUC) {}
         if ("petSet" in S)
             S.petSet(coffin, "LichSteedClaimed", 1);
         if ("set" in S)
@@ -976,9 +985,10 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
     catch (e)
     {
         this.writeData(coffin, prevData);
+        try { coffin.m.BGP_Gear = prevGear; } catch (eRG) {}
         rollbackTaken();
         ::logError("[亡灵主宰·骑兵] 冢王归鞍落盘失败，已回滚：" + e);
-        return { OK = false, Reason = "冢王归鞍发生异常，已回滚随葬品", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0 };
+        return { OK = false, Reason = "冢王归鞍发生异常，已回滚随葬品", Parked = false, Record = null, ScaledDur = 0, ScaledDurMax = 0, GrantedLance = false };
     }
 
     local scaled = this.getScaledDurability(steed);
@@ -988,7 +998,8 @@ C.claimLichSteed <- function( _coffin, _offeringKey, _includeFavorites = false )
         Parked = parked,
         Record = steed,
         ScaledDur = scaled.Dur,
-        ScaledDurMax = scaled.DurMax
+        ScaledDurMax = scaled.DurMax,
+        GrantedLance = true
     };
 };
 
@@ -1948,6 +1959,68 @@ C.captureNativeMount <- function( _petItem, _sourceEntity )
     return this.setNativeMount(_petItem, M.cloneRecord(state.Record), false);
 };
 
+// Align Lance vs 1H backup weapon on coffin pet unleash:
+// - Mounted: move an intact Bag Lance into Mainhand if Mainhand is a 1H non-lance weapon (e.g. Champion 1H Named Weapon kept as backup).
+// - On foot (Rides=false or BrokenLock): move an intact Bag 1H backup weapon into Mainhand so foot Lich King does not burn 4 AP on Turn 1.
+C.syncCoffinLanceLoadout <- function( _entity, _mounted )
+{
+    _entity = unwrap(_entity);
+    if (_entity == null)
+        return false;
+    local items = _entity.getItems();
+    if (items == null)
+        return false;
+    local main = items.getItemAtSlot(::Const.ItemSlot.Mainhand);
+    local bag = items.getAllItemsAtSlot(::Const.ItemSlot.Bag);
+    if (main == null || main == -1 || bag == null || bag.len() == 0)
+        return false;
+
+    local swapTarget = null;
+    if (_mounted)
+    {
+        if (M.isLance(main) || !main.isItemType(::Const.Items.ItemType.MeleeWeapon) || main.isItemType(::Const.Items.ItemType.TwoHanded))
+            return false;
+        foreach (it in bag)
+        {
+            if (it != null && it != -1 && M.isLance(it) && it.getCondition() > 0)
+            {
+                swapTarget = it;
+                break;
+            }
+        }
+    }
+    else
+    {
+        if (!M.isLance(main))
+            return false;
+        local off = items.getItemAtSlot(::Const.ItemSlot.Offhand);
+        local hasShield = off != null && off != -1 && off.isItemType(::Const.Items.ItemType.Shield);
+        foreach (it in bag)
+        {
+            if (it != null && it != -1 && it.isItemType(::Const.Items.ItemType.MeleeWeapon) && !M.isLance(it) && it.getCondition() > 0)
+            {
+                if (hasShield && it.isItemType(::Const.Items.ItemType.TwoHanded))
+                    continue;
+                swapTarget = it;
+                break;
+            }
+        }
+    }
+    if (swapTarget == null)
+        return false;
+
+    local cond = swapTarget.getCondition();
+    items.unequip(main);
+    items.removeFromBag(swapTarget);
+    items.equip(swapTarget);
+    swapTarget.setCondition(cond);
+    if (items.hasEmptySlot(::Const.ItemSlot.Bag))
+        items.addToBag(main);
+    M.refreshMountFatigue(_entity);
+    try { _entity.getSkills().update(); } catch (e) {}
+    return true;
+};
+
 // ───────────────────────── Hooks: Pet Capture, Unleash, Leash, Death, Battle Settlement ─────────────────────────
 if ("BGP" in ::getroottable() && ::BGP != null && "NecroPet" in ::BGP && ::BGP.NecroPet != null)
 {
@@ -1973,7 +2046,10 @@ if ("BGP" in ::getroottable() && ::BGP != null && "NecroPet" in ::BGP && ::BGP.N
             {
                 local item = unwrap(_entity.m.Item);
                 if (item != null && C.isMountableCoffinItem(item))
-                    C.attachCoffinMount(_entity, item);
+                {
+                    local mounted = C.attachCoffinMount(_entity, item) != null;
+                    C.syncCoffinLanceLoadout(_entity, mounted);
+                }
             }
             catch (e) { ::logError("[亡灵主宰·骑兵] 棺椁宠物挂载坐骑失败：" + e); }
         };

@@ -101,6 +101,19 @@ AI.isUnderAutopilot <- function( _actor )
     return false;
 };
 
+// Player-side AI riders include both Autopilot-controlled brothers and AI-controlled PlayerAnimals (Lich King & undead pets).
+AI.isFriendlyAIRider <- function( _actor )
+{
+    if (this.isUnderAutopilot(_actor))
+        return true;
+    try
+    {
+        return _actor != null && _actor.getFaction() == ::Const.Faction.PlayerAnimals;
+    }
+    catch (e) {}
+    return false;
+};
+
 // Check whether a non-mounted walker has a pending Plan B atomic order so we never collide with Plan B.
 AI.isPlanBControlledWalker <- function( _actor )
 {
@@ -2968,8 +2981,8 @@ AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedK
         }
 
         // Mounted, intact lance, bogged in ZOC, cannot charge now, and backup hits noticeably harder in close quarters.
-        // 自动战斗（Plan A）的骑手按贴身平刺的实际伤害比；敌人仍按武器面板比
-        local auto = this.isUnderAutopilot(_actor);
+        // 自动战斗（Plan A）及我方亡灵宠物骑手（含尸妖王）按贴身平刺的实际伤害比；敌人仍按武器面板比
+        local auto = this.isFriendlyAIRider(_actor);
         if (engaged && M.getChargeBlock(_actor) != null && this.weaponAvgDamage(backup) > this.weaponAvgDamage(main) * (auto ? M.LanceCloseDmgMult : 1.0) + 4.0)
         {
             // Do not waste AP switching if we can still Wheel About to re-charge next turn, unless we have Quick Hands or enough AP to swing.
@@ -2992,7 +3005,7 @@ AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedK
     }
 
     // Case 2: Mounted with backup weapon in hand and an intact Lance in Bag -> swap back to Lance when a charge is ready right now!
-    if (_role.IsMounted && !engaged && _enemies != null && _enemies.len() > 0 && ap - switchAP >= 5)
+    if (_role.IsMounted && !engaged && !M.isArenaChargeLocked() && _enemies != null && _enemies.len() > 0)
     {
         local state = _role.State;
         if (state == null || state.Family.Charge == null || state.Turn.Charged || state.Turn.Wheeled || state.Turn.Disengaged)
@@ -3002,6 +3015,12 @@ AI.evaluateLanceSwitch <- function( _behavior, _actor, _role, _enemies, _failedK
         if (_actor.getCurrentProperties().IsRooted)
             return null;
         if (state.Family.IsHorse && M.isStartledAt(_actor, origin))
+            return null;
+        local chargeCost = M.chargeCost(state, _actor);
+        if (chargeCost == null || ap - switchAP < ::Math.max(5, chargeCost.AP))
+            return null;
+        local needRiderFat = ::Math.max(chargeCost.RiderFatigue, M.ChargeRiderFatigueBase + 14);
+        if ((_actor.getFatigueMax() - _actor.getFatigue()) < needRiderFat)
             return null;
         local mountCost = M.getChargeMountFatigue(_actor, false);
         if (M.getMountFatigueAvailable(_actor) < mountCost)
@@ -3112,7 +3131,8 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
     };
 
     local lanceSwitch = this.evaluateLanceSwitch(_behavior, actor, role, enemies, _failedKeys);
-    if (lanceSwitch != null)
+    local isSwapToLance = lanceSwitch != null && lanceSwitch.Key.find("switch_lance:to_lance:") == 0;
+    if (lanceSwitch != null && !isSwapToLance)
         consider(lanceSwitch);
 
     if (role.IsMounted)
@@ -3120,6 +3140,14 @@ AI.chooseOption <- function( _behavior, actor, role, enemies, _failedKeys )
         local charge = this.findBestChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag);
         consider(charge);
         consider(this.findBestSpectralChargeOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag));
+        // When a rider holding a backup 1H weapon can swap to an intact Bag Lance AND immediately charge this turn,
+        // prioritize swapping to the Lance over charging with the backup weapon (except during Mentor emergencies).
+        if (isSwapToLance)
+        {
+            if (best != null && (best.Mode == "charge" || best.Mode == "move_charge") && best.Priority != "mentor_emergency")
+                lanceSwitch.Score = ::Math.maxf(lanceSwitch.Score, best.Score + 5.0);
+            consider(lanceSwitch);
+        }
         // 出刀、撕咬、回马留到最后按整回合一起比
         local blows = [
             this.findBestWheelAboutOption(_behavior, actor, role, masterCtx, baseline, enemies, _failedKeys, diag),

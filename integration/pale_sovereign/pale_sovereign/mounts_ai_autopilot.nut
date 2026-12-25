@@ -28,6 +28,8 @@ AI.isFrontlineBlocked <- function( _behavior, _hold, _own )
 // 敌方骑手本回合或下次行动能否冲到 _tile。_soon 为真时把“冷却只剩一回合”也算进来
 AI.canRiderChargeTile <- function( _foe, _tile, _soon = false )
 {
+    if (!_soon && M.isArenaChargeLocked())
+        return false;
     local state = M.getState(_foe);
     if (state == null || !state.Riding || state.Family.Charge == null || !_foe.isAlive() || !_foe.isPlacedOnMap() || _foe.getMoraleState() == ::Const.MoraleState.Fleeing)
         return false;
