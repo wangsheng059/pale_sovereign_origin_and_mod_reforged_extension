@@ -29,9 +29,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local E = M.Enemies;
             E.setSettingsOverride(true, 1.0);
 
-            // 1. Day gate multipliers (<50 => 0.0, 50..99 => 0.5, >=100 => 1.0).
-            c.approx(E.getDayMultiplier(1), 0.0, 0.001, "Day 1 mult == 0.0");
-            c.approx(E.getDayMultiplier(49), 0.0, 0.001, "Day 49 mult == 0.0");
+            // 1. Day gate multipliers (<50 => 0.25, 50..99 => 0.5, >=100 => 1.0).
+            c.approx(E.getDayMultiplier(1), 0.25, 0.001, "Day 1 mult == 0.25");
+            c.approx(E.getDayMultiplier(49), 0.25, 0.001, "Day 49 mult == 0.25");
             c.approx(E.getDayMultiplier(50), 0.5, 0.001, "Day 50 mult == 0.5");
             c.approx(E.getDayMultiplier(99), 0.5, 0.001, "Day 99 mult == 0.5");
             c.approx(E.getDayMultiplier(100), 1.0, 0.001, "Day 100 mult == 1.0");
@@ -47,8 +47,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 }
                 c.ok(def.Normal <= 30, k + " Normal <= 30% (" + def.Normal + ")");
                 c.ok(def.Champ <= 45, k + " Champ <= 45% (" + def.Champ + ")");
-                c.approx(E.getEffectiveChance(k, false, 30), 0.0, 0.001, k + " Day 30 chance == 0");
-                c.approx(E.getEffectiveChance(k, true, 30), 0.0, 0.001, k + " Day 30 champ chance == 0");
+                c.approx(E.getEffectiveChance(k, false, 30), def.Normal * 0.25, 0.01, k + " Day 30 quarter rate");
+                c.approx(E.getEffectiveChance(k, true, 30), def.Champ * 0.25, 0.01, k + " Day 30 champ quarter rate");
                 c.approx(E.getEffectiveChance(k, false, 75), def.Normal * 0.5, 0.01, k + " Day 75 half rate");
                 c.approx(E.getEffectiveChance(k, true, 120), def.Champ * 1.0, 0.01, k + " Day 120 full champ rate");
             }
@@ -92,7 +92,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     if (lc.Mount == "nightmare" || lc.Mount == "gilded_necroserpent") ++legatusNightmare;
                 }
             }
-            c.eq(m40, 0, "Day 40 batch produces 0/2000 enemy cavalry");
+            c.inRange(m40, 80, 175, "Day 40 knight 6.25% batch within [80,175]/2000");
             c.inRange(m120, 410, 590, "Day 120 knight 25% batch within [410,590]/2000");
             c.inRange(m75, 185, 315, "Day 75 knight 12.5% batch within [185,315]/2000");
             c.eq(orcChampUp, orcChampMounted, "Orc warrior champion 100% upgrades war_boar -> ironmane_boar");
