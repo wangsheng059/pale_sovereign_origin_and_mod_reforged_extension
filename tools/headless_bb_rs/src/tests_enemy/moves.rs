@@ -1,0 +1,83 @@
+//! Walking, waiting and leaving contact.
+
+use super::{scene, unit, SLASH};
+use crate::{combat::*, hex::*, policy::moves};
+use serde_json::json;
+
+#[test]
+fn a_blow_in_passing_ends_the_walk() {
+    let (mut held, mut gone) = (0, 0);
+    for seed in 0..120 {
+        let mut foes = [unit(2, 1, 6, 6), unit(3, 1, 7, 5)];
+        for f in &mut foes {
+            f["msk"] = json!(50);
+            f["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH]]);
+        }
+        let mut me = unit(1, 0, 6, 5);
+        me["hp"] = json!(900);
+        me["hpMax"] = json!(900);
+        let [f1, f2] = foes;
+        let mut b = scene(vec![me, f1, f2]).fast_clone(seed);
+        let from = b.actors[0].tile;
+        assert_eq!(zoc_count_at(&b, from, 0), 2);
+        let grid = compute_reachable(&b, 0, 9);
+        let to = *grid.reachable[..grid.n_reach].iter().find(|&&t| grid.best_steps[t as usize] == 2 && zoc_count_at(&b, t, 0) == 0).unwrap();
+        assert!(walk_along(&mut b, 0, to, &grid));
+        let a = &b.actors[0];
+        if a.hp < 900 {
+            held += 1;
+            assert_eq!((a.tile, a.ap), (from, 7), "struck: still there, the first step is paid");
+            assert!(900 - a.hp <= 60, "nobody strikes after the blow that landed");
+        } else {
+            gone += 1;
+            assert_eq!((a.tile, a.ap), (to, 5));
+        }
+    }
+    assert!(held > 30 && gone > 10, "{held} held, {gone} gone");
+}
+
+#[test]
+fn long_weapons_let_the_front_rank_go_first() {
+    let mut pike = unit(1, 1, 3, 5);
+    pike["pMaxR"] = json!(2);
+    pike["skSlots"] = json!([["actives.impale", 6, 15, 1, 2, 0, SLASH]]);
+    let mut b = scene(vec![pike, unit(2, 1, 3, 6), unit(3, 0, 12, 5)]);
+    b.round = 1;
+    on_actor_turn_start(&mut b, 0);
+    assert!(moves::lets_front_rank_pass(&b, 0));
+    b.tq_head = b.tq_tail;
+    assert!(!moves::lets_front_rank_pass(&b, 0), "the front rank has had its turn");
+    let mut met = scene(vec![unit(1, 1, 11, 5), unit(3, 0, 12, 5)]);
+    met.round = 1;
+    assert!(!moves::lets_front_rank_pass(&met, 0));
+}
+
+#[test]
+fn an_idle_enemy_waits_only_if_it_could_still_strike() {
+    let mut b = scene(vec![unit(1, 1, 3, 5), unit(2, 0, 12, 5)]);
+    assert_eq!(moves::idle(&b, 0), 2);
+    b.actors[0].ap = 3;
+    assert_eq!(moves::idle(&b, 0), 0);
+    b.actors[0].ap = 9;
+    b.actors[0].wait_spent = 1;
+    assert_eq!(moves::idle(&b, 0), 0);
+}
+
+#[test]
+fn every_kind_of_walker_finds_a_tile_and_melee_closes_in() {
+    for (reach, bow) in [(1, false), (2, false), (7, true)] {
+        let mut foe = unit(1, 1, 3, 5);
+        foe["pMaxR"] = json!(reach);
+        foe["isRng"] = json!(bow);
+        let mut b = scene(vec![foe, unit(2, 0, 9, 5)]);
+        on_actor_turn_start(&mut b, 0);
+        let grid = compute_reachable(&b, 0, 9);
+        let mut nearer = 0;
+        for _ in 0..200 {
+            let t = moves::pick_tile(&mut b, 0, &grid).unwrap();
+            assert!(grid.best_ap[t as usize] <= 9);
+            nearer += i32::from(b.map.tile_dist(t, b.actors[1].tile) < 6);
+        }
+        assert!(bow || nearer > 170, "reach {reach}: {nearer} of 200 closer");
+    }
+}

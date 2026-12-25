@@ -804,7 +804,8 @@ fn test_g89_123_unhold_sweep_zoc_separation_and_standalone_sweep() {
         for seed in 89127..=89136u64 {
             let (mut st, mover_uid, _) = parse_live_public_json_with_skill_maps(&payload_zoc, seed).unwrap();
             let dest = tile_at(&st, 8, 10);
-            assert!(move_actor(&mut st, mover_uid, dest, 2, 4, 1));
+            let walked = move_actor(&mut st, mover_uid, dest, 2, 4, 1);
+            assert_eq!(walked, st.actors[mover_uid].hp == 500, "a blow that lands ends the walk");
             if with_zoc {
                 if st.actors[mover_uid].hp < 500 {
                     assert!(

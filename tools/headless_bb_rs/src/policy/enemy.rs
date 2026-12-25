@@ -6,6 +6,7 @@
 mod beasts;
 mod crusaders;
 mod humans;
+pub mod moves;
 mod undead;
 
 use crate::state::*;

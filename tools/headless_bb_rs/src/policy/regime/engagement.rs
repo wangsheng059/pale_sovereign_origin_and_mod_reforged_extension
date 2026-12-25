@@ -129,8 +129,7 @@ pub(super) fn try_attacks_and_walls(
                     }
                 }
                 if best_st >= 0 {
-                    let bu = best_st as usize;
-                    if move_actor(b, uid, best_st, rg_s.best_ap[bu], rg_s.best_fat[bu], rg_s.best_steps[bu]) {
+                    if walk_along(b, uid, best_st, &rg_s) {
                         return Some(1);
                     }
                 }
@@ -293,8 +292,7 @@ pub(super) fn try_attacks_and_walls(
                         }
                     }
                     if best_rt >= 0 {
-                        let bu = best_rt as usize;
-                        if move_actor(b, uid, best_rt, rg_r2.best_ap[bu], rg_r2.best_fat[bu], rg_r2.best_steps[bu]) {
+                        if walk_along(b, uid, best_rt, &rg_r2) {
                             return Some(1);
                         }
                     }

@@ -9,7 +9,7 @@ use super::effects::{
 };
 use super::death::{on_actor_killed, try_command_link_share_death};
 use super::attack::{execute_attack, execute_attack_report_hit};
-use crate::hex::{slips_away, zoc_count_at};
+use crate::hex::{slips_away, zoc_count_at, ReachGrid};
 use crate::state::*;
 
 /// Find legal Unhold `actives.fling_back` destination BEHIND THE UNHOLD (`u_tile`), NOT behind the target!
@@ -165,8 +165,8 @@ pub fn execute_fling_back(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usiz
     true
 }
 
-/// Free melee attack of `eu` on a mover (`actor.onAttackOfOpportunity`); nothing when it has none.
-pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize) {
+/// Free melee attack of `eu` on a mover (`actor.onAttackOfOpportunity`), nothing when it has none; whether it landed.
+pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize) -> bool {
     let e = &b.actors[eu];
     let sweep = e.find_skill_slot_idx(SSID_SWEEP_ZOC);
     let p = if let Some(si) = sweep {
@@ -192,7 +192,7 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
         && e.primary_attack_slot_idx().is_none()
         && !e.has_skill_slot(SSID_TAIL_SLAM_ZOC)
     {
-        return;
+        return false;
     } else {
         AttackProfile { is_free_counter: true, ap_cost: 0, fat_cost: 0, ..AttackProfile::reaction_of(e) }
     };
@@ -200,6 +200,7 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
     if hit && sweep.is_some() && b.actors[uid].alive() {
         b.stagger(uid);
     }
+    hit
 }
 
 /// Whether `eu`'s spearwall meets `mover` (`actor.onMovementInZoneOfControl`): without spear mastery it is
@@ -294,9 +295,19 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
                     && (b.map.levels[nb as usize] - b.map.levels[old_t as usize]).abs() <= 1
                 {
                     let rode = b.actors[uid].mount.riding;
-                    opportunity_attack(b, eu, uid);
+                    let hit = opportunity_attack(b, eu, uid);
                     // Thrown off his mount he has no action points left to walk on.
                     if !b.actors[uid].alive() || rode && !b.actors[uid].mount.riding && b.actors[uid].ap <= 0 {
+                        return false;
+                    }
+                    if hit && !b.expected_afterstate_mode {
+                        // The first blow that lands ends the walk (measured in the game): nobody strikes after it,
+                        // the walker keeps its tile and has paid for the first step.
+                        let steps = i16::from(steps.max(1));
+                        let a = &mut b.actors[uid];
+                        a.ap = (a.ap - (ap_cost / steps).max(1)).max(0);
+                        a.spend_move_fatigue(fat_cost / steps);
+                        a.zoc_pass = false;
                         return false;
                     }
                 }
@@ -432,4 +443,10 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
 #[inline]
 pub fn move_actor(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: i16, fat_cost: i16, steps: i8) -> bool {
     move_actor_opts(b, uid, dest, ap_cost, fat_cost, steps, false)
+}
+
+/// Walks to `dest` along `grid`. Also true for a unit that a blow in passing stopped or killed: it has acted.
+pub fn walk_along(b: &mut FlatBattleState, uid: usize, dest: i16, grid: &ReachGrid) -> bool {
+    let (t, ap) = (dest as usize, b.actors[uid].ap);
+    move_actor(b, uid, dest, grid.best_ap[t], grid.best_fat[t], grid.best_steps[t]) || !b.actors[uid].alive_on_map() || b.actors[uid].ap != ap
 }

@@ -797,8 +797,12 @@ pub fn act_or_improvise(b: &mut FlatBattleState, uid: usize, cand: &EnemyBcCand)
     let a = &b.actors[uid];
     let ends_by_choice = cand.act_type == EACT_WAIT_OR_PASS
         || cand.act_type == EACT_RECOVER_OR_BREAK && cand.sub_op == ESUB_RECOVER;
-    if result != 0 || ends_by_choice || !a.alive_on_map() || (a.ap, a.fat, a.tile) != before {
+    if result != 0 || ends_by_choice || !a.alive_on_map() {
         return result;
+    }
+    if (a.ap, a.fat, a.tile) != before {
+        // Stopped or thrown back on the way: the turn goes on with what is left.
+        return u8::from(a.ap < before.0);
     }
     step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
 }
@@ -811,6 +815,18 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     if let Some(result) = step_by_script(b, uid) {
         return result;
     }
+    // Recorded from live enemies, so not for the player's copies in mirror battles.
+    let as_live = model.is_v6_moe && b.actors[uid].side == 1 && !b.is_mirror;
+    if as_live && moves::lets_front_rank_pass(b, uid) {
+        return 2;
+    }
+    match step_by_model(b, uid, model, temp, aggro_prob, as_live) {
+        2 if as_live => moves::idle(b, uid),
+        result => result,
+    }
+}
+
+fn step_by_model(b: &mut FlatBattleState, uid: usize, model: &EnemyBcModel, temp: f32, aggro_prob: f32, as_live: bool) -> u8 {
     let (already_acted, is_second_act_sw_choice, can_fast_march, a_wait_spent, a_tile, a_side, a_role) = {
         let a = &b.actors[uid];
         let act = a.used_skill != 0 || a.tiles_moved > 0;
@@ -854,7 +870,8 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     } else {
         aggro_prob
     };
-    if eff_aggro > 0.0 && b.rng.next_f32() < eff_aggro {
+    let stays = as_live && moves::stays_put(b, uid);
+    if eff_aggro > 0.0 && b.rng.next_f32() < eff_aggro && !stays {
         return step_ordinary(b, uid, REGIME_ENEMY_AGGRO);
     }
     // Fast-path pure distant march BEFORE building EbcTurnCtx (disabled when camp defense is active under EBC6!).
@@ -871,7 +888,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
             }
         }
         if far {
-            return step_ordinary(b, uid, REGIME_ENEMY_AGGRO);
+            return if as_live && moves::walk(b, uid) { 1 } else { step_ordinary(b, uid, REGIME_ENEMY_AGGRO) };
         }
     }
     let (cands, nc) = if model.is_v6_moe {
@@ -1008,7 +1025,16 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         }
         pick
     };
-    act_or_improvise(b, uid, &cands[chosen])
+    let cand = &cands[chosen];
+    if as_live {
+        match cand.act_type {
+            EACT_WAIT_OR_PASS => return moves::idle(b, uid),
+            EACT_MOVE_ADVANCE | EACT_MOVE_FLANK | EACT_MOVE_RETREAT if cand.sub_op == ESUB_NONE && stays => return 0,
+            EACT_MOVE_ADVANCE | EACT_MOVE_FLANK | EACT_MOVE_RETREAT if cand.sub_op == ESUB_NONE && moves::walk(b, uid) => return 1,
+            _ => {}
+        }
+    }
+    act_or_improvise(b, uid, cand)
 }
 
 // =================================================================================================
@@ -1458,6 +1484,183 @@ fn write_ebc_dataset_v5_bin(samples: &[Box<EbcSampleV6>], out_path: &str) -> Res
     std::fs::write(out_path, &buf).map_err(|e| format!("write {out_path}: {e}"))
 }
 
+/// The battle as a recorded enemy saw it, his index, and the game's ids of all units.
+/// `v` is one line of the live decision logs.
+pub fn board_of_live_record(v: &Value, seed: u64) -> Option<(FlatBattleState, usize, Vec<(i64, usize)>)> {
+    let snap_val = v.get("snap")?;
+    let snap_str = serde_json::to_string(snap_val).ok()?;
+    let (mut b, _) = parse_live_public_json(&snap_str, seed).ok()?;
+
+    let mut ext_to_uid: Vec<(i64, usize)> = Vec::with_capacity(MAX_ACTORS);
+    if let Some(arr) = snap_val.get("actors").and_then(|x| x.as_array()) {
+        for (i, av) in arr.iter().take(b.n_actors).enumerate() {
+            if let Some(eid) = av.get("id").and_then(|x| x.as_i64()) {
+                ext_to_uid.push((eid, i));
+            }
+        }
+    }
+    let width = b.map.width;
+    let height = b.map.height;
+    if let Some(harr) = v.get("hid").and_then(|x| x.as_array()) {
+        for hv in harr {
+            if b.n_actors >= MAX_ACTORS { break; }
+            let hid_id = hv.get("id").and_then(|x| x.as_i64()).unwrap_or(-1);
+            if hid_id >= 0 && ext_to_uid.iter().any(|&(e, _)| e == hid_id) { continue; }
+            let hx = hv.get("x").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (width - 1) as i64) as usize;
+            let hy = hv.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
+            let ht = (hx * height + hy) as i16;
+            if b.occ_actor[ht as usize] >= 0 { continue; }
+            let uid = b.n_actors;
+            let mut a = FlatActor::default();
+            a.uid = uid as u16;
+            a.side = 1;
+            a.orig_side = 1;
+            a.tile = ht;
+            a.flags = FL_ALIVE | FL_IS_LOADED;
+            a.hp = hv["hp"].as_i64().unwrap_or(80).max(1) as i16;
+            a.hp_max = hv["hpMax"].as_i64().unwrap_or(a.hp as i64).max(1) as i16;
+            a.body_arm = hv["bArm"].as_i64().unwrap_or(0) as i16;
+            a.body_arm_max = a.body_arm.max(1);
+            a.head_arm = hv["hArm"].as_i64().unwrap_or(0) as i16;
+            a.head_arm_max = a.head_arm.max(1);
+            a.fat = hv["fat"].as_i64().unwrap_or(0) as i16;
+            a.fat_max = hv["fatMax"].as_i64().unwrap_or(100).max(1) as i16;
+            a.ap = hv["ap"].as_i64().unwrap_or(9) as i16;
+            a.ap_max = a.ap.max(9);
+            a.ammo = 20;
+            a.msk = hv["msk"].as_i64().unwrap_or(60) as i16;
+            a.rsk = hv["rsk"].as_i64().unwrap_or(40) as i16;
+            a.mdef = hv["mdef"].as_i64().unwrap_or(5) as i16;
+            a.rdef = hv["rdef"].as_i64().unwrap_or(5) as i16;
+            a.init = hv["init"].as_i64().unwrap_or(90) as i16;
+            a.dmg_min = hv["dMin"].as_i64().unwrap_or(25) as i16;
+            a.dmg_max = hv["dMax"].as_i64().unwrap_or(45) as i16;
+            a.morale = hv["mor"].as_i64().unwrap_or(3) as i8;
+            a.skills = SK_PRIMARY_MELEE;
+            a.hydrate_default_skill_slots();
+            b.actors[uid] = a;
+            b.occ_actor[ht as usize] = uid as i16;
+            b.n_actors += 1;
+            if hid_id >= 0 { ext_to_uid.push((hid_id, uid)); }
+        }
+    }
+
+    let target_eid = v["eid"].as_i64()?;
+    let &(_, uid) = ext_to_uid.iter().find(|&&(e, _)| e == target_eid)?;
+    if !b.actors[uid].alive() { return None; }
+
+    let src_s = v.get("source").and_then(|x| x.as_str()).unwrap_or("");
+    let is_true_microstep = src_s == "g91_microstep_s1";
+    if src_s != "g90_direct_s1" && !is_true_microstep {
+        b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    }
+
+    b.actors[uid].ap = v["ap0"].as_i64().unwrap_or(b.actors[uid].ap as i64) as i16;
+    if b.actors[uid].ap_max < b.actors[uid].ap || b.actors[uid].ap_max <= 0 {
+        b.actors[uid].ap_max = b.actors[uid].ap.max(9);
+    }
+    b.actors[uid].fat = v["fat0"].as_i64().unwrap_or(b.actors[uid].fat as i64) as i16;
+    b.actors[uid].morale = v["mor0"].as_i64().unwrap_or(b.actors[uid].morale as i64) as i8;
+    b.actors[uid].wait_spent = if v["fw"].as_i64().unwrap_or(0) != 0 { 1 } else { 0 };
+    if let Some(tm0) = v.get("tm0").and_then(|x| x.as_i64()) {
+        b.actors[uid].tiles_moved = tm0.clamp(0, 127) as i8;
+    }
+    if let Some(us0) = v.get("us0").and_then(|x| x.as_i64()) {
+        b.actors[uid].used_skill = if us0 != 0 { 1 } else { 0 };
+    }
+    if let Some(ic) = v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+        b.is_camp = ic;
+    }
+    if let Some(ia) = v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
+        b.is_ambush = ia;
+    }
+    if let Some(esk) = v.get("esk") {
+        if let Some(warr) = esk.get("w").and_then(|x| x.as_array()) {
+            if warr.len() >= 4 {
+                let wmin = warr[0].as_i64().unwrap_or(0) as i16;
+                let wmax = warr[1].as_i64().unwrap_or(0) as i16;
+                if wmax > 0 { b.actors[uid].dmg_min = wmin; b.actors[uid].dmg_max = wmax; }
+                let warm = warr[2].as_i64().unwrap_or(100) as f32 * 0.01;
+                let wdir = warr[3].as_i64().unwrap_or(25) as f32 * 0.01;
+                if warm > 0.05 { b.actors[uid].arm_mult = warm; }
+                if wdir > 0.0 && wdir <= 1.0 { b.actors[uid].dir_mult = wdir; }
+            }
+        }
+        if let Some(sarr) = esk.get("s").and_then(|x| x.as_array()) {
+            let converted: Vec<Value> = sarr.iter().filter_map(|it| {
+                let a = it.as_array()?;
+                if a.len() < 10 { return None; }
+                let fl = (if a[6].as_i64().unwrap_or(0) != 0 { 1 } else { 0 })
+                    | (if a[7].as_i64().unwrap_or(0) != 0 { 2 } else { 0 })
+                    | (if a[8].as_i64().unwrap_or(0) != 0 { 4 } else { 0 })
+                    | (if a[9].as_i64().unwrap_or(0) != 0 { 8 } else { 0 });
+                Some(json!([a[0], a[1], a[2], a[3], a[4], a[5], fl]))
+            }).collect();
+            if !converted.is_empty() {
+                b.actors[uid].parse_live_skill_slots(&converted);
+                b.actors[uid].hydrate_default_skill_slots();
+                let mut has_r_slot = false;
+                let mut r_usable = false;
+                let mut rel_usable = false;
+                let mut best_r_ap = 0i8;
+                let mut best_r_fat = 0i8;
+                let mut best_r_min = 0i8;
+                let mut best_r_max = 0i8;
+                let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+                for si in 0..n_sl {
+                    let sl = b.actors[uid].skill_slots[si];
+                    let usable = (sl.flags & SSLOT_FL_USABLE) != 0;
+                    match sl.ssid {
+                        SSID_PRIMARY_RANGED | SSID_AIMED_SHOT => {
+                            has_r_slot = true;
+                            if usable { r_usable = true; }
+                            if sl.ssid == SSID_PRIMARY_RANGED && sl.max_r > best_r_max {
+                                best_r_ap = sl.ap_cost;
+                                best_r_fat = sl.fat_cost;
+                                best_r_min = sl.min_r;
+                                best_r_max = sl.max_r;
+                            }
+                        }
+                        SSID_FIRE_HANDGONNE => {
+                            has_r_slot = true;
+                            b.actors[uid].flags2 |= FL2_HAS_FIREARM;
+                            b.actors[uid].skills |= SK_FIRE_HANDGONNE;
+                            if usable { r_usable = true; }
+                        }
+                        SSID_RELOAD => {
+                            b.actors[uid].flags |= FL_IS_XBOW;
+                            if usable { rel_usable = true; }
+                        }
+                        SSID_RELOAD_HANDGONNE => {
+                            b.actors[uid].flags2 |= FL2_HAS_FIREARM;
+                            if usable { rel_usable = true; }
+                        }
+                        _ => {}
+                    }
+                }
+                if has_r_slot {
+                    b.actors[uid].flags |= FL_IS_RANGED;
+                    if b.actors[uid].ammo == 0 && (r_usable || rel_usable) {
+                        b.actors[uid].ammo = 12;
+                    }
+                    if best_r_max > b.actors[uid].pri_max_r {
+                        b.actors[uid].pri_ap = best_r_ap.max(2);
+                        b.actors[uid].pri_fat = best_r_fat;
+                        b.actors[uid].pri_min_r = best_r_min.max(1);
+                        b.actors[uid].pri_max_r = best_r_max;
+                    }
+                    if r_usable {
+                        b.actors[uid].flags |= FL_IS_LOADED;
+                    } else if rel_usable {
+                        b.actors[uid].flags &= !FL_IS_LOADED;
+                    }
+                }
+            }
+        }
+    }
+    Some((b, uid, ext_to_uid))
+}
+
 /// Parallel extraction of 76-dim Gen 91 EBC6 gold microstep samples (`EBCD v5`) from live JSONL.
 pub fn extract_ebc_dataset_v6_from_live_jsonl(
     jsonl_path: &str,
@@ -1484,177 +1687,8 @@ pub fn extract_ebc_dataset_v6_from_live_jsonl(
             if require_clean_g88 && !is_clean_g88_live_ebc_record(&v, snap_val) {
                 return None;
             }
-            let snap_str = serde_json::to_string(snap_val).ok()?;
-            let (mut b, _) = parse_live_public_json(&snap_str, 91_000 + li as u64).ok()?;
-
-            let mut ext_to_uid: Vec<(i64, usize)> = Vec::with_capacity(MAX_ACTORS);
-            if let Some(arr) = snap_val.get("actors").and_then(|x| x.as_array()) {
-                for (i, av) in arr.iter().take(b.n_actors).enumerate() {
-                    if let Some(eid) = av.get("id").and_then(|x| x.as_i64()) {
-                        ext_to_uid.push((eid, i));
-                    }
-                }
-            }
-            let width = b.map.width;
-            let height = b.map.height;
-            if let Some(harr) = v.get("hid").and_then(|x| x.as_array()) {
-                for hv in harr {
-                    if b.n_actors >= MAX_ACTORS { break; }
-                    let hid_id = hv.get("id").and_then(|x| x.as_i64()).unwrap_or(-1);
-                    if hid_id >= 0 && ext_to_uid.iter().any(|&(e, _)| e == hid_id) { continue; }
-                    let hx = hv.get("x").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (width - 1) as i64) as usize;
-                    let hy = hv.get("y").and_then(|x| x.as_i64()).unwrap_or(0).clamp(0, (height - 1) as i64) as usize;
-                    let ht = (hx * height + hy) as i16;
-                    if b.occ_actor[ht as usize] >= 0 { continue; }
-                    let uid = b.n_actors;
-                    let mut a = FlatActor::default();
-                    a.uid = uid as u16;
-                    a.side = 1;
-                    a.orig_side = 1;
-                    a.tile = ht;
-                    a.flags = FL_ALIVE | FL_IS_LOADED;
-                    a.hp = hv["hp"].as_i64().unwrap_or(80).max(1) as i16;
-                    a.hp_max = hv["hpMax"].as_i64().unwrap_or(a.hp as i64).max(1) as i16;
-                    a.body_arm = hv["bArm"].as_i64().unwrap_or(0) as i16;
-                    a.body_arm_max = a.body_arm.max(1);
-                    a.head_arm = hv["hArm"].as_i64().unwrap_or(0) as i16;
-                    a.head_arm_max = a.head_arm.max(1);
-                    a.fat = hv["fat"].as_i64().unwrap_or(0) as i16;
-                    a.fat_max = hv["fatMax"].as_i64().unwrap_or(100).max(1) as i16;
-                    a.ap = hv["ap"].as_i64().unwrap_or(9) as i16;
-                    a.ap_max = a.ap.max(9);
-                    a.ammo = 20;
-                    a.msk = hv["msk"].as_i64().unwrap_or(60) as i16;
-                    a.rsk = hv["rsk"].as_i64().unwrap_or(40) as i16;
-                    a.mdef = hv["mdef"].as_i64().unwrap_or(5) as i16;
-                    a.rdef = hv["rdef"].as_i64().unwrap_or(5) as i16;
-                    a.init = hv["init"].as_i64().unwrap_or(90) as i16;
-                    a.dmg_min = hv["dMin"].as_i64().unwrap_or(25) as i16;
-                    a.dmg_max = hv["dMax"].as_i64().unwrap_or(45) as i16;
-                    a.morale = hv["mor"].as_i64().unwrap_or(3) as i8;
-                    a.skills = SK_PRIMARY_MELEE;
-                    a.hydrate_default_skill_slots();
-                    b.actors[uid] = a;
-                    b.occ_actor[ht as usize] = uid as i16;
-                    b.n_actors += 1;
-                    if hid_id >= 0 { ext_to_uid.push((hid_id, uid)); }
-                }
-            }
-
-            let target_eid = v["eid"].as_i64()?;
-            let &(_, uid) = ext_to_uid.iter().find(|&&(e, _)| e == target_eid)?;
-            if !b.actors[uid].alive() { return None; }
-
-            let src_s = v.get("source").and_then(|x| x.as_str()).unwrap_or("");
-            let is_true_microstep = src_s == "g91_microstep_s1";
-            if src_s != "g90_direct_s1" && !is_true_microstep {
-                b.actors[uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
-            }
-
-            b.actors[uid].ap = v["ap0"].as_i64().unwrap_or(b.actors[uid].ap as i64) as i16;
-            if b.actors[uid].ap_max < b.actors[uid].ap || b.actors[uid].ap_max <= 0 {
-                b.actors[uid].ap_max = b.actors[uid].ap.max(9);
-            }
-            b.actors[uid].fat = v["fat0"].as_i64().unwrap_or(b.actors[uid].fat as i64) as i16;
-            b.actors[uid].morale = v["mor0"].as_i64().unwrap_or(b.actors[uid].morale as i64) as i8;
-            b.actors[uid].wait_spent = if v["fw"].as_i64().unwrap_or(0) != 0 { 1 } else { 0 };
-            if let Some(tm0) = v.get("tm0").and_then(|x| x.as_i64()) {
-                b.actors[uid].tiles_moved = tm0.clamp(0, 127) as i8;
-            }
-            if let Some(us0) = v.get("us0").and_then(|x| x.as_i64()) {
-                b.actors[uid].used_skill = if us0 != 0 { 1 } else { 0 };
-            }
-            if let Some(ic) = v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
-                b.is_camp = ic;
-            }
-            if let Some(ia) = v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))) {
-                b.is_ambush = ia;
-            }
-            if let Some(esk) = v.get("esk") {
-                if let Some(warr) = esk.get("w").and_then(|x| x.as_array()) {
-                    if warr.len() >= 4 {
-                        let wmin = warr[0].as_i64().unwrap_or(0) as i16;
-                        let wmax = warr[1].as_i64().unwrap_or(0) as i16;
-                        if wmax > 0 { b.actors[uid].dmg_min = wmin; b.actors[uid].dmg_max = wmax; }
-                        let warm = warr[2].as_i64().unwrap_or(100) as f32 * 0.01;
-                        let wdir = warr[3].as_i64().unwrap_or(25) as f32 * 0.01;
-                        if warm > 0.05 { b.actors[uid].arm_mult = warm; }
-                        if wdir > 0.0 && wdir <= 1.0 { b.actors[uid].dir_mult = wdir; }
-                    }
-                }
-                if let Some(sarr) = esk.get("s").and_then(|x| x.as_array()) {
-                    let converted: Vec<Value> = sarr.iter().filter_map(|it| {
-                        let a = it.as_array()?;
-                        if a.len() < 10 { return None; }
-                        let fl = (if a[6].as_i64().unwrap_or(0) != 0 { 1 } else { 0 })
-                            | (if a[7].as_i64().unwrap_or(0) != 0 { 2 } else { 0 })
-                            | (if a[8].as_i64().unwrap_or(0) != 0 { 4 } else { 0 })
-                            | (if a[9].as_i64().unwrap_or(0) != 0 { 8 } else { 0 });
-                        Some(json!([a[0], a[1], a[2], a[3], a[4], a[5], fl]))
-                    }).collect();
-                    if !converted.is_empty() {
-                        b.actors[uid].parse_live_skill_slots(&converted);
-                        b.actors[uid].hydrate_default_skill_slots();
-                        let mut has_r_slot = false;
-                        let mut r_usable = false;
-                        let mut rel_usable = false;
-                        let mut best_r_ap = 0i8;
-                        let mut best_r_fat = 0i8;
-                        let mut best_r_min = 0i8;
-                        let mut best_r_max = 0i8;
-                        let n_sl = (b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS);
-                        for si in 0..n_sl {
-                            let sl = b.actors[uid].skill_slots[si];
-                            let usable = (sl.flags & SSLOT_FL_USABLE) != 0;
-                            match sl.ssid {
-                                SSID_PRIMARY_RANGED | SSID_AIMED_SHOT => {
-                                    has_r_slot = true;
-                                    if usable { r_usable = true; }
-                                    if sl.ssid == SSID_PRIMARY_RANGED && sl.max_r > best_r_max {
-                                        best_r_ap = sl.ap_cost;
-                                        best_r_fat = sl.fat_cost;
-                                        best_r_min = sl.min_r;
-                                        best_r_max = sl.max_r;
-                                    }
-                                }
-                                SSID_FIRE_HANDGONNE => {
-                                    has_r_slot = true;
-                                    b.actors[uid].flags2 |= FL2_HAS_FIREARM;
-                                    b.actors[uid].skills |= SK_FIRE_HANDGONNE;
-                                    if usable { r_usable = true; }
-                                }
-                                SSID_RELOAD => {
-                                    b.actors[uid].flags |= FL_IS_XBOW;
-                                    if usable { rel_usable = true; }
-                                }
-                                SSID_RELOAD_HANDGONNE => {
-                                    b.actors[uid].flags2 |= FL2_HAS_FIREARM;
-                                    if usable { rel_usable = true; }
-                                }
-                                _ => {}
-                            }
-                        }
-                        if has_r_slot {
-                            b.actors[uid].flags |= FL_IS_RANGED;
-                            if b.actors[uid].ammo == 0 && (r_usable || rel_usable) {
-                                b.actors[uid].ammo = 12;
-                            }
-                            if best_r_max > b.actors[uid].pri_max_r {
-                                b.actors[uid].pri_ap = best_r_ap.max(2);
-                                b.actors[uid].pri_fat = best_r_fat;
-                                b.actors[uid].pri_min_r = best_r_min.max(1);
-                                b.actors[uid].pri_max_r = best_r_max;
-                            }
-                            if r_usable {
-                                b.actors[uid].flags |= FL_IS_LOADED;
-                            } else if rel_usable {
-                                b.actors[uid].flags &= !FL_IS_LOADED;
-                            }
-                        }
-                    }
-                }
-            }
-
+            let (b, uid, ext_to_uid) = board_of_live_record(&v, 91_000 + li as u64)?;
+            let (width, height) = (b.map.width, b.map.height);
             let (cands, nc) = generate_enemy_bc_cands_v6(&b, uid);
             if nc < 2 { return None; }
             let camp = v["camp"].as_str().unwrap_or("");

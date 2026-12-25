@@ -192,8 +192,7 @@ pub(super) fn try_movement(
                     }
                 }
                 if best_t >= 0 {
-                    let bu = best_t as usize;
-                    if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
+                    if walk_along(b, uid, best_t, &rg) {
                         return Some(1);
                     }
                 }
@@ -215,8 +214,7 @@ pub(super) fn try_movement(
                     }
                 }
                 if best_t >= 0 {
-                    let bu = best_t as usize;
-                    if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
+                    if walk_along(b, uid, best_t, &rg) {
                         return Some(1);
                     }
                 }
@@ -289,8 +287,7 @@ pub(super) fn try_movement(
                             }
                         }
                         if best_t >= 0 {
-                            let bu = best_t as usize;
-                            if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
+                            if walk_along(b, uid, best_t, &rg) {
                                 return Some(1);
                             }
                         }
@@ -1247,8 +1244,7 @@ pub(super) fn try_movement(
                 }
             }
             if best_t >= 0 {
-                let bu = best_t as usize;
-                if move_actor(b, uid, best_t, rg.best_ap[bu], rg.best_fat[bu], rg.best_steps[bu]) {
+                if walk_along(b, uid, best_t, &rg) {
                     return Some(1);
                 }
             }

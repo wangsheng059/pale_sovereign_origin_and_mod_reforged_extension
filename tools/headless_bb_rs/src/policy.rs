@@ -40,7 +40,7 @@ mod cavalry;
 mod control;
 pub mod crusader;
 mod defense;
-mod enemy;
+pub mod enemy;
 mod equipment;
 mod execution;
 mod field_skills;
@@ -81,7 +81,7 @@ pub use defense::{
     shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,
     shieldwall_starves_valuable_attack_rs,
 };
-pub use enemy::step_by_script;
+pub use enemy::{moves, step_by_script};
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub use focus::{

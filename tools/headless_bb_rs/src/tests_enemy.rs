@@ -3,6 +3,7 @@
 mod beasts;
 mod crusaders;
 mod humans;
+mod moves;
 mod undead;
 
 use crate::{combat::*, enemy_bc::*, state::*};

@@ -874,8 +874,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
                     }
                 }
                 if best_ht >= 0 {
-                    let bu = best_ht as usize;
-                    if move_actor(b, uid, best_ht, rg_h.best_ap[bu], rg_h.best_fat[bu], rg_h.best_steps[bu]) {
+                    if walk_along(b, uid, best_ht, &rg_h) {
                         return 1;
                     }
                 }

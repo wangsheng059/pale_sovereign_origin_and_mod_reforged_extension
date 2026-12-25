@@ -673,7 +673,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             if dest >= 0 && (dest as usize) < b.map.n_tiles && b.occ_actor[dest as usize] < 0 {
                 let rg = compute_reachable(b, uid, b.actors[uid].ap);
                 let du = dest as usize;
-                if rg.best_ap[du] < 99 && move_actor(b, uid, dest, rg.best_ap[du], rg.best_fat[du], rg.best_steps[du]) {
+                if rg.best_ap[du] < 99 && walk_along(b, uid, dest, &rg) {
                     return 1;
                 }
             }

@@ -591,8 +591,10 @@ fn run_away(b: &mut FlatBattleState, uid: usize) {
         if b.actors[uid].ap < ap || b.actors[uid].move_fatigue_left() < fat {
             return;
         }
+        // Struck in passing it stays where it is and tries again.
+        let left = b.actors[uid].ap;
         move_actor(b, uid, next, ap, fat, 1);
-        if b.actors[uid].tile != next {
+        if b.actors[uid].tile != next && b.actors[uid].ap == left {
             return;
         }
     }

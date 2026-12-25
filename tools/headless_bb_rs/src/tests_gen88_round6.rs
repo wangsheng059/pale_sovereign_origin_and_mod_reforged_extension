@@ -477,7 +477,7 @@ fn test_r6_91_deep_cuts() {
         .find(|&t| t >= 0 && st.occ_actor[t as usize] < 0)
         .unwrap();
     st.actors[0].ap = 9;
-    assert!(move_actor(&mut st, 0, empty_nb, 2, 4, 1));
+    assert!(move_actor_opts(&mut st, 0, empty_nb, 2, 4, 1, true), "no blow in passing stops him");
     assert_eq!(st.actors[0].deep_cuts_target_uid, -1, "movement must clear Deep Cuts target");
 
     // Wait / turn end also clears priming
