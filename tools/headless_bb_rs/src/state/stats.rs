@@ -1060,6 +1060,17 @@ impl FlatActor {
         }
     }
 
+    /// `effects.chilled` begins: fewer action points and less initiative, both back bit by bit.
+    pub fn chill(&mut self) {
+        if self.chilled_turns == 0 {
+            self.chilled_turns = self.status_turns(2);
+            let turns = i16::from(self.chilled_turns);
+            self.ap_max -= 1 + turns;
+            self.ap = self.ap.min(self.ap_max);
+            self.add_init_base(-(10 + 20 * turns));
+        }
+    }
+
     /// Percent chance to shake off a new status. Daze, stun, stagger, withering, distraction and grave chill are
     /// physical; their scripts roll the 50% of general resistance and then the 33% on top of it.
     pub fn status_resistance(&self, physical: bool) -> f32 {

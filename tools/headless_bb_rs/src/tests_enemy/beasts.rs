@@ -2,7 +2,7 @@
 
 use super::{scene, unit};
 use crate::policy::step_actor_regime;
-use crate::{combat::*, state::*};
+use crate::{combat::*, enemy_bc::*, state::*};
 use serde_json::{json, Value};
 
 /// An enemy with the numbers probed in the game: hp, armor of body and head, ap, skill, defense, resolve, damage.
@@ -444,4 +444,227 @@ fn a_charm_must_break_the_will_twice() {
     ready(&mut b, 1);
     step(&mut b, 1);
     assert_eq!(b.actors[0].effects & EFF_CHARMED, 0);
+}
+
+/// A man in good armor on both body and head.
+fn clad(id: i64, x: i64, y: i64) -> Value {
+    let mut m = target(id, x, y);
+    for key in ["bArm", "bArmMax", "hArm", "hArmMax"] {
+        m[key] = json!(300);
+    }
+    m
+}
+
+#[test]
+fn a_hyena_draws_blood() {
+    let mut foe = monster(2, 5, 4, [120, 20, 20, 14, 70, 15, 50, 20, 35], json!([["actives.hyena_bite", 4, 6, 1, 1, 0, 9, 100, 0, 35, 11]]));
+    foe["isBeast"] = json!(true);
+    let mut b = scene(vec![target(1, 5, 5), foe]);
+    while !strike(&mut b, 1, 0) {}
+    assert!(b.actors[0].hp <= 134 && b.actors[0].bleed_stacks > 0);
+}
+
+#[test]
+fn a_hollenhund_bites_through_armor_and_chills_and_numbs() {
+    let hound = monster(2, 5, 4, [150, 0, 0, 12, 70, -200, 90, 15, 25], json!([["actives.rf_ethereal_bite", 5, 0, 1, 1, 0, 9, 100, 0, 100, 3]]));
+    let mut b = scene(vec![clad(1, 5, 5), hound]);
+    while !strike(&mut b, 1, 0) {}
+    let me = b.actors[0];
+    assert!((115..=125).contains(&me.hp) && me.body_arm == 300 && me.head_arm == 300);
+    assert!(me.grave_chill_turns > 0 && me.pale.numb_turns == 0);
+    while !strike(&mut b, 0, 1) {}
+    assert!(b.actors[0].pale.numb_turns > 0);
+}
+
+#[test]
+fn a_monster_without_a_plain_attack_is_not_given_one() {
+    let mut b = scene(vec![target(1, 5, 5), unhold(5, 4), { let mut m = schrat(5, 6); m["id"] = json!(3); m }]);
+    for uid in 1..3 {
+        ready(&mut b, uid);
+        let (cands, n) = generate_enemy_bc_cands_v6(&b, uid);
+        assert!(cands[..n].iter().all(|c| c.act_type != EACT_ATTACK_MELEE), "{:?}", &cands[..n]);
+    }
+}
+
+fn eggs(x: i64, y: i64) -> Value {
+    let mut m = monster(2, x, y, [20, 0, 0, 0, 0, -50, 0, 0, 0], json!([]));
+    [m["fatMax"], m["isBeast"], m["turnDone"], m["mor"]] = [json!(0), json!(true), json!(1), json!(5)];
+    m
+}
+
+#[test]
+fn eggs_hatch_four_spiders_and_do_not_hold_up_the_end() {
+    let mut b = scene(vec![target(1, 12, 12), eggs(5, 5)]);
+    assert!(b.actors[1].is_eggs() && is_battle_over(&b).0, "no combatant is left");
+    let mut rounds = 0;
+    while b.actors[1].alive() {
+        start_new_round(&mut b);
+        rounds += 1;
+    }
+    assert!((4..=8).contains(&rounds), "{rounds}");
+    assert_eq!(b.n_actors, 6);
+    let spider = b.actors[2];
+    assert_eq!((spider.beast.kind, spider.hp, spider.ap, spider.xp_val), (BeastKind::Spider, 60, 11, 50));
+    assert!(!is_battle_over(&b).0);
+    let p = AttackProfile::primary_of(&spider);
+    assert!(p.ap_cost == 6 && p.is_spider_bite && (p.dir_mult - 0.3).abs() < 1e-3);
+}
+
+fn kraken(id: i64, x: i64, y: i64) -> Value {
+    monster(id, x, y, [3800, 1600, 1600, 9, 999, -15, 999, 0, 0], json!([["actives.kraken_devour", 6, 25, 1, 1, 0, 0, 100, 0, 0, 0]]))
+}
+
+fn arm(id: i64, x: i64, y: i64) -> Value {
+    monster(id, x, y, [300, 0, 0, 9, 80, 25, 60, 70, 110], json!([
+        ["actives.kraken_ensnare", 5, 10, 1, 2, 0, 8, 100, 0, 0, 0],
+        ["actives.kraken_move", 4, 1, 1, 8, 0, 8, 100, 0, 0, 0],
+        ["actives.kraken_bite", 5, 10, 1, 2, 0, 1, 100, 0, 50, 3]
+    ]))
+}
+
+#[test]
+fn a_tentacle_grips_drags_and_lets_go() {
+    let mut b = scene(vec![target(1, 5, 5), kraken(2, 5, 13), arm(3, 11, 5)]);
+    let far = b.map.tile_dist(b.actors[0].tile, b.actors[1].tile);
+    ready(&mut b, 2);
+    assert_eq!(step(&mut b, 2), 1, "comes up near the man");
+    assert_eq!(step(&mut b, 2), 1);
+    assert!(b.actors[0].is_rooted() && b.actors[0].ensnared && b.actors[2].tile < 0 && b.actors[2].alive());
+    let mut held = b.clone();
+    for _ in 0..2 {
+        ready(&mut held, 0);
+        held.round += 1;
+    }
+    assert_eq!(held.map.tile_dist(held.actors[0].tile, held.actors[1].tile), 1, "from {far} away");
+    ready(&mut held, 1);
+    assert_eq!(step(&mut held, 1), 1);
+    assert!(!held.actors[0].alive() && held.actors[2].tile >= 0);
+    while b.actors[0].is_rooted() {
+        [b.actors[0].ap, b.actors[0].fat] = [9, 0];
+        assert!(crate::policy::execute_break_free_rs(&mut b, 0));
+    }
+    assert_eq!(b.map.tile_dist(b.actors[0].tile, b.actors[2].tile), 1);
+    assert!((270..=285).contains(&b.actors[2].hp));
+}
+
+#[test]
+fn a_kraken_feels_every_arm_it_loses() {
+    let mut b = scene(vec![target(1, 5, 5), kraken(2, 5, 13), arm(3, 5, 6)]);
+    apply_direct_hp_damage(&mut b, 0, 2, 300);
+    assert_eq!(b.actors[1].hp, 3800 - 190);
+    let arms = |b: &FlatBattleState| b.actors[..b.n_actors].iter().filter(|a| a.beast.kind == BeastKind::Tentacle && a.alive()).count();
+    assert_eq!(arms(&b), 8);
+    apply_direct_hp_damage(&mut b, 0, 1, 3700);
+    assert_eq!(arms(&b), 0);
+    assert_eq!(is_battle_over(&b), (true, 0));
+}
+
+#[test]
+fn an_enraged_kraken_has_its_arms_bite_and_crush() {
+    let mut b = scene(vec![target(1, 5, 5), kraken(2, 5, 13), arm(3, 5, 6)]);
+    b.actors[0].effects |= EFF_NET;
+    ready(&mut b, 2);
+    assert_eq!(step(&mut b, 2), 0, "nobody to grip, and it has no jaws yet");
+    b.actors[1].hp = 1900;
+    let mut bitten = b.clone();
+    for _ in 0..20 {
+        if bitten.actors[0].hp < 140 || !bitten.actors[0].alive() { break; }
+        bitten.actors[2].ap = 9;
+        assert_eq!(step(&mut bitten, 2), 1);
+    }
+    assert!(bitten.actors[0].hp <= 70);
+    b.actors[0].ensnared = true;
+    b.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b, 0);
+    assert!((125..=130).contains(&b.actors[0].hp));
+}
+
+fn trickster_god(x: i64, y: i64) -> Value {
+    monster(2, x, y, [2200, 140, 140, 9, 95, 20, 999, 100, 130], json!([
+        ["actives.gore", 6, 20, 3, 10, 0, 9, 100, 0, 40, 5],
+        ["actives.teleport", 3, 10, 1, 30, 0, 8, 100, 0, 0, 0],
+        ["actives.rf_gore_zoc_skill", 999, 999, 1, 1, 0, 1, 100, 0, 40, 5]
+    ]))
+}
+
+#[test]
+fn the_trickster_god_appears_and_runs_men_down() {
+    let mut b = scene(vec![clad(1, 5, 5), trickster_god(14, 14), clad(3, 5, 6)]);
+    ready(&mut b, 1);
+    let far = b.actors[1].tile;
+    assert_eq!(step(&mut b, 1), 1);
+    assert!(b.actors[1].tile != far && b.actors[1].ap == 6);
+    assert_eq!(step(&mut b, 1), 1);
+    assert!(b.actors[1].ap == 0 && [0, 2].iter().all(|&o| b.actors[o].effects & EFF_STAGGERED != 0));
+}
+
+#[test]
+fn a_matriarch_breeds_little_ones_and_then_big_ones() {
+    let queen = monster(2, 5, 5, [600, 100, 100, 12, 80, 20, 200, 60, 80], json!([
+        ["actives.spider_bite", 6, 10, 1, 1, 0, 9, 100, 0, 30, 1], ["actives.spider_boss_web_spawn", 2, 5, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]));
+    let mut b = scene(vec![target(1, 12, 12), queen]);
+    ready(&mut b, 1);
+    while b.actors[1].beast.uses < 2 {
+        assert_eq!(step(&mut b, 1), 1);
+    }
+    assert_eq!((b.n_actors, b.actors[2].hp, b.actors[3].msk), (4, 25, 40));
+    b.actors[1].hp = 300;
+    ready(&mut b, 1);
+    b.actors[1].ap = 12;
+    assert_eq!(step(&mut b, 1), 1);
+    assert_eq!((b.actors[4].hp, b.actors[4].ap_max), (300, 12));
+}
+
+#[test]
+fn a_great_serpent_spits_poison_twice_a_turn() {
+    let boss = monster(2, 5, 3, [500, 100, 100, 12, 90, 20, 200, 60, 80], json!([
+        ["actives.serpent_bite", 5, 5, 1, 1, 0, 9, 100, 0, 30, 9], ["actives.serpent_boss_spit", 4, 15, 1, 2, 0, 13, 100, 50, 40, 9]
+    ]));
+    let mut me = target(1, 5, 5);
+    [me["hp"], me["hpMax"]] = [json!(900), json!(900)];
+    let mut b = scene(vec![me, boss]);
+    ready(&mut b, 1);
+    for ap in [8, 4] {
+        assert_eq!(step(&mut b, 1), 1);
+        assert_eq!(b.actors[1].ap, ap);
+    }
+    assert!(b.actors[0].hp < 900 && b.actors[0].spider_poison_turns > 0);
+    assert_eq!(b.actors[1].beast.uses, 2);
+}
+
+#[test]
+fn a_ghoul_lord_eats_its_own_when_hurt() {
+    let lord = monster(2, 5, 5, [900, 100, 100, 9, 90, 20, 200, 60, 80], json!([
+        ["actives.ghoul_claws", 4, 6, 1, 1, 0, 9, 100, 0, 10, 3], ["actives.ghoul_boss_swallow", 7, 20, 1, 1, 0, 1, 100, 0, 0, 1],
+        ["actives.ghoul_boss_devour_ally", 5, 15, 1, 1, 0, 8, 100, 0, 0, 0]
+    ]));
+    let mut b = scene(vec![target(1, 12, 12), lord, ghoul(3, 5, 6, 1)]);
+    b.actors[1].hp = 200;
+    ready(&mut b, 1);
+    assert_eq!(step(&mut b, 1), 1);
+    assert_eq!((b.actors[1].hp, b.actors[2].alive()), (900, false));
+}
+
+#[test]
+fn the_client_tells_how_long_things_last() {
+    let mut me = target(1, 5, 5);
+    [me["isSleep"], me["sleepT"], me["acidT"]] = [json!(true), json!(2), json!(1)];
+    let mut acts = spider(2, 5, 4);
+    acts["coolT"] = json!(2);
+    let mut done = spider(3, 5, 6);
+    [done["coolT"], done["turnDone"]] = [json!(2), json!(1)];
+    let mut big = golem(4, 9, 9, 1);
+    big["beastN"] = json!(3);
+    let mut head = lindwurm(2, 2);
+    head["id"] = json!(6);
+    let mut other = lindwurm(2, 5);
+    other["id"] = json!(7);
+    let mut end = tail(2, 3);
+    [end["id"], end["bodyId"]] = [json!(8), json!(7)];
+    let b = scene(vec![me, acts, done, big, head, other, end]);
+    assert_eq!((b.actors[0].beast.sleep_turns, b.actors[0].beast.acid_turns), (2, 1));
+    assert_eq!([1, 2].map(|u| b.actors[u].beast.ready_round), [3, 4], "round 2 is still to come for the first");
+    assert_eq!(b.actors[3].beast.size, 3);
+    assert_eq!(b.actors[6].other_half(), Some(5));
 }

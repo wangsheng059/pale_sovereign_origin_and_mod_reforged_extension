@@ -22,7 +22,9 @@ mod veterans;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
 pub use attack::{execute_attack, execute_attack_report_hit};
-pub(crate) use beasts::{blink, free_neighbors, pick_tile, prey_value, spawn_golem};
+pub(crate) use beasts::{
+    blink, free_captive, free_neighbors, is_kraken_enraged, pick_tile, prey_value, spawn_enemy, spawn_golem,
+};
 #[cfg(test)]
 pub(crate) use attack::rebuke_chance;
 pub use charge::{

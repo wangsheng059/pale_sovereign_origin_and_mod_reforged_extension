@@ -8,6 +8,7 @@ pub enum BeastKind {
     #[default]
     None,
     Alp,
+    Eggs,
     Ghoul,
     GhoulBoss,
     Golem,
@@ -29,15 +30,16 @@ pub enum BeastKind {
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct BeastState {
     pub kind: BeastKind,
-    /// The other half of a lindwurm, -1 without one.
+    /// The other half of a lindwurm, or whom a tentacle holds; -1 without one.
     pub other_half: i8,
-    /// Size of a sand golem, 1..=3. A ghoul keeps his in `nach_tier`.
+    /// Size of a sand golem, 1..=3; a ghoul keeps his in `nach_tier`. Of others a count: spiders hatched from
+    /// the eggs, tentacles the kraken has lost, elites its matriarch has laid.
     pub size: u8,
     /// Turns left of `effects.sleeping`; 0 on a sleeper means that nobody counted them.
     pub sleep_turns: i8,
     /// Turns left of `effects.lindwurm_acid`.
     pub acid_turns: i8,
-    /// First round in which a skill with a cooldown can be used again: the web, the hex.
+    /// First round in which a skill with a cooldown can be used again: the web, the hex. Eggs hatch in it.
     pub ready_round: u8,
     /// Uses this turn of a skill with a limit per turn.
     pub uses: u8,
@@ -80,7 +82,7 @@ fn size_by_hp(stages: &[Stage; 3], hp_max: i16) -> u8 {
 }
 
 /// Kind of whoever was sent with one of these skills, the telling ones first.
-const KIND_BY_SKILL: [(u8, BeastKind); 22] = [
+const KIND_BY_SKILL: [(u8, BeastKind); 24] = [
     (SSID_SLEEP, BeastKind::Alp),
     (SSID_NIGHTMARE, BeastKind::Alp),
     (SSID_UPROOT, BeastKind::Schrat),
@@ -95,8 +97,10 @@ const KIND_BY_SKILL: [(u8, BeastKind); 22] = [
     (SSID_WEB, BeastKind::Spider),
     (SSID_HEX, BeastKind::Hexe),
     (SSID_CHARM, BeastKind::Hexe),
+    (SSID_BOSS_SWALLOW, BeastKind::GhoulBoss),
+    (SSID_BOSS_DEVOUR_ALLY, BeastKind::GhoulBoss),
     (SSID_GRUESOME_FEAST, BeastKind::Ghoul),
-    (SSID_SWALLOW_WHOLE, BeastKind::GhoulBoss),
+    (SSID_SWALLOW_WHOLE, BeastKind::Ghoul),
     (SSID_KRAKEN_DEVOUR, BeastKind::Kraken),
     (SSID_KRAKEN_ENSNARE, BeastKind::Tentacle),
     (SSID_KRAKEN_MOVE, BeastKind::Tentacle),
@@ -121,15 +125,20 @@ impl FlatActor {
                 self.beast.kind = BeastKind::Ghoul;
             } else if self.skills & SK_WEB != 0 {
                 self.beast.kind = BeastKind::Spider;
+            } else if self.is_like_eggs(av) {
+                self.beast.kind = BeastKind::Eggs;
             }
         }
         let n = |key: &str| av[key].as_i64();
         match self.beast.kind {
             BeastKind::Golem => {
-                self.beast.size = n("golS").map_or(size_by_hp(&GOLEM, self.hp_max), |size| size.clamp(1, 3) as u8);
+                self.beast.size = n("beastN").map_or(size_by_hp(&GOLEM, self.hp_max), |size| size.clamp(1, 3) as u8);
             }
             // The client tells only the largest apart.
             BeastKind::Ghoul => self.nach_tier = self.nach_tier.max(size_by_hp(&GHOUL, self.hp_max)),
+            BeastKind::Eggs | BeastKind::Kraken | BeastKind::SpiderBoss => {
+                self.beast.size = n("beastN").unwrap_or(0).clamp(0, 99) as u8;
+            }
             BeastKind::LindwurmTail => {
                 // A blow at the tail always lands on the body.
                 self.perks2 |= PERK2_IMM_HEAD;
@@ -143,10 +152,25 @@ impl FlatActor {
         }
         self.beast.sleep_turns = n("sleepT").unwrap_or(0).clamp(0, 20) as i8;
         self.beast.acid_turns = n("acidT").unwrap_or(0).clamp(0, 20) as i8;
-        // An old client does not say how long; the middle of the three turns is the best guess.
-        let web_spent = self.find_skill_slot(SSID_WEB).is_some_and(|web| web.flags & SSLOT_FL_USABLE == 0);
-        let cooldown = n("webT").or(web_spent.then_some(2)).unwrap_or(0).clamp(0, 3);
-        self.beast.ready_round = (i64::from(round) + cooldown).min(255) as u8;
+        // An old client does not say how long; the middle of the turns is the best guess.
+        let spent = |ssid| self.find_skill_slot(ssid).is_some_and(|slot| slot.flags & SSLOT_FL_USABLE == 0);
+        let guess = if spent(SSID_WEB) { 2 } else { i64::from(spent(SSID_HEX)) };
+        let cooldown = n("coolT").unwrap_or(guess).clamp(0, 3);
+        // It counts down as a turn starts, so the turn still to come this round already takes one off.
+        let to_come = i64::from(cooldown > 0 && self.is_turn_done == 0 && self.wait_spent == 0);
+        self.beast.ready_round = (i64::from(round) + cooldown - to_come).min(255) as u8;
+        if self.beast.kind == BeastKind::Eggs {
+            self.beast.ready_round = 0;
+        }
+    }
+
+    /// `enemies/spider_eggs`: no skills, no action points, and the defense that only they have.
+    fn is_like_eggs(&self, av: &Value) -> bool {
+        self.flags & FL_BEAST != 0 && av["apMax"].as_i64() == Some(0) && self.hp_max == 20 && av["mdef"].as_i64() == Some(-50)
+    }
+
+    pub fn is_eggs(&self) -> bool {
+        self.beast.kind == BeastKind::Eggs
     }
 
     pub fn is_lindwurm_tail(&self) -> bool {
@@ -156,6 +180,28 @@ impl FlatActor {
     /// Uid of the other half of a lindwurm.
     pub fn other_half(&self) -> Option<usize> {
         usize::try_from(self.beast.other_half).ok()
+    }
+
+    /// One like this, unhurt and with its turn before it.
+    pub fn renewed(&self) -> Self {
+        const PASSING: u64 = EFF_ROOTED | EFF_NET | EFF_WEB | EFF_DAZED | EFF_STAGGERED | EFF_STUNNED | EFF_SLEEPING;
+        FlatActor {
+            flags: self.flags | FL_ALIVE,
+            hp: self.hp_max,
+            fat: 0,
+            ap: self.ap_max,
+            effects: self.effects & !PASSING,
+            is_turn_done: 0,
+            turn_started: 0,
+            wait_spent: 0,
+            stun_turns: 0,
+            daze_turns: 0,
+            stagger_turns: 0,
+            overwhelm_stacks: 0,
+            bleed_stacks: 0,
+            bleed_turns: 0,
+            ..*self
+        }
     }
 
     /// Whether the skill with a cooldown can be used again.
@@ -204,6 +250,55 @@ impl FlatActor {
         self.reach += to.reach - from.reach;
     }
 
+    /// `enemies/spider`, as probed in the game, on the side of `parent`.
+    pub fn spider(parent: &FlatActor, brood: Brood) -> Self {
+        let mut m = FlatActor { side: parent.side, orig_side: parent.orig_side, faction: parent.faction, ..FlatActor::default() };
+        let (hp, skill, defense, bravery, ap, direct) = match brood {
+            Brood::Hatched => (60, 60, 15, 75, 11, 1.0),
+            // `spider_boss_web_spawn`.
+            Brood::Spiderling => (25, 40, 10, 200, 11, 0.4),
+            Brood::Elite => (300, 85, 40, 300, 12, 1.8),
+        };
+        m.flags = FL_ALIVE | FL_BEAST | FL_IMM_DISARM;
+        m.flags2 = FL2_LIVE_SKILLS;
+        m.perks = PERK_BACKSTABBER | PERK_PATHFINDER;
+        m.perks2 = PERK2_IMM_POISON | PERK2_BETWEEN_THE_RIBS;
+        m.effects2 |= EFF2_NON_PLAYER_CTRL;
+        m.beast.kind = BeastKind::Spider;
+        m.skills = SK_PRIMARY_MELEE | SK_SPIDER_BITE | SK_WEB | SK_FOOTWORK;
+        [m.hp, m.hp_max] = [hp; 2];
+        [m.body_arm, m.body_arm_max, m.head_arm, m.head_arm_max] = [20; 4];
+        [m.ap, m.ap_max] = [ap; 2];
+        [m.fat_max, m.base_stamina] = [130; 2];
+        m.fat_rec = 20;
+        m.morale = MORALE_STEADY;
+        m.brav = bravery;
+        [m.msk, m.mdef, m.rdef] = [skill, defense, 25];
+        [m.base_mdef, m.base_rdef] = [defense, 25];
+        [m.r1_msk_unbaked, m.r1_mdef_unbaked, m.r1_rdef_unbaked] = [f32::from(skill), f32::from(defense), 25.0];
+        [m.init, m.base_init] = [150; 2];
+        m.set_init_base(150.0);
+        [m.dmg_min, m.dmg_max] = [20, 40];
+        m.arm_mult = 0.7;
+        [m.reach, m.base_reach] = [3; 2];
+        m.ideal_range = 1;
+        m.pri_ap = 6;
+        m.pri_fat = 10;
+        // Hatched ones are worth half.
+        m.xp_val = if brood == Brood::Hatched { 50 } else { 100 };
+        for (ssid, ap_cost, fat_cost, flags, dir_mult_pct) in [
+            (SSID_PRIMARY_MELEE, 6, 10, SSLOT_FL_ATK, (30.0 * direct) as u8),
+            (SSID_WEB, 6, 25, SSLOT_FL_ATK, 0),
+            (SSID_FOOTWORK, 3, 20, 0, 0),
+        ] {
+            m.push_skill_slot(SkillSlot {
+                ssid, ap_cost, fat_cost, min_r: 1, max_r: 1, hit_bonus: 0, dmg_mult_pct: 100, arm_mult_pct: 0,
+                flags: flags | SSLOT_FL_USABLE, dir_mult_pct, sec_flags: 0,
+            });
+        }
+        m
+    }
+
     /// `enemies/schrat_small`, as probed in the game.
     pub fn sapling(parent: &FlatActor) -> Self {
         let mut m = FlatActor { side: parent.side, orig_side: parent.orig_side, faction: parent.faction, ..FlatActor::default() };
@@ -243,6 +338,14 @@ impl FlatActor {
         }
         m
     }
+}
+
+/// Where a new spider comes from.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Brood {
+    Hatched,
+    Spiderling,
+    Elite,
 }
 
 /// `actives.tail_slam` and its kin, as probed in the game.

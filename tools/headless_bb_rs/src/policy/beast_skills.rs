@@ -2,8 +2,9 @@
 
 use super::geometry::{aoe_split_tiles, aoe_swing_tiles};
 use crate::combat::{
-    apply_direct_hp_damage, blink, execute_attack_report_hit, flush_pending_death_bursts, free_neighbors, held_in_saddle, pick_tile,
-    roll_mental_check, settle_push, spawn_golem, validate_cover_ally_links, AttackProfile,
+    apply_direct_hp_damage, blink, check_morale_dir, execute_attack_report_hit, flush_pending_death_bursts, free_neighbors,
+    held_in_saddle, on_actor_killed, pick_tile, roll_mental_check, settle_push, spawn_enemy, spawn_golem, validate_cover_ally_links,
+    AttackProfile,
 };
 use crate::state::*;
 
@@ -298,6 +299,141 @@ pub(super) fn move_tail(b: &mut FlatBattleState, uid: usize, slot: usize, dest: 
     pay(b, uid, slot);
     b.actors[uid].beast.uses += 1;
     blink(b, uid, dest);
+}
+
+/// `actives.spider_boss_web_spawn`: one or two little spiders, at the end of her life big ones.
+pub(super) fn lay_spiders(b: &mut FlatBattleState, uid: usize, slot: usize) {
+    pay(b, uid, slot);
+    let boss = b.actors[uid];
+    let brood = if is_dying_matriarch(&boss) { Brood::Elite } else { Brood::Spiderling };
+    let left = if brood == Brood::Elite { ELITES_PER_BATTLE - boss.beast.size.min(ELITES_PER_BATTLE) } else { 2 };
+    let roll = if b.expected_afterstate_mode { 1 } else { b.rng.randint(1, 2) as u8 };
+    for _ in 0..roll.min(2 - boss.beast.uses.min(2)).min(left) {
+        let (tiles, n) = free_neighbors(b, boss.tile, 1, 1);
+        let Some(tile) = pick_tile(b, &tiles[..n]) else { return };
+        spawn_enemy(b, FlatActor::spider(&boss, brood), tile);
+        let own = &mut b.actors[uid].beast;
+        own.uses += 1;
+        own.size += u8::from(brood == Brood::Elite);
+    }
+}
+
+const ELITES_PER_BATTLE: u8 = 6;
+
+/// Second phase of `spider_boss_phases`: at 60% of its life and below.
+fn is_dying_matriarch(boss: &FlatActor) -> bool {
+    f32::from(boss.hp) <= 0.6 * f32::from(boss.hp_max)
+}
+
+pub(super) fn can_lay_spiders(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    a.beast.uses < 2 && !a.is_rooted() && free_neighbors(b, a.tile, 1, 1).1 > 0
+        && (!is_dying_matriarch(a) || a.beast.size < ELITES_PER_BATTLE)
+}
+
+/// `actives.serpent_boss_spit`: a shot that poisons.
+pub(super) fn boss_spit(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    b.actors[uid].beast.uses += 1;
+    let before = b.actors[target].hp;
+    strike(b, uid, slot, &[target], |b, target| {
+        let t = &mut b.actors[target];
+        if before - t.hp >= 5 && t.perks2 & PERK2_IMM_POISON == 0 && !t.is_undead() {
+            t.effects2 |= EFF2_SPIDER_POISON;
+            t.spider_poison_turns = t.spider_poison_turns.max(3);
+            t.spider_poison_stacks = t.spider_poison_stacks.max(1);
+        }
+    });
+}
+
+/// `actives.ghoul_boss_devour_ally`: a ghoul of its own pack makes it whole.
+pub(super) fn devour_ally(b: &mut FlatBattleState, uid: usize, slot: usize, victim: usize) {
+    pay(b, uid, slot);
+    b.actors[victim].hp = 0;
+    on_actor_killed(b, Some(uid), victim, false);
+    b.actors[uid].hp = b.actors[uid].hp_max;
+    check_morale_dir(b, uid, 1, 20);
+}
+
+/// `actives.kraken_devour`: nothing is left of the man.
+pub(super) fn kraken_devour(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    pay(b, uid, slot);
+    let tile = b.actors[target].tile as usize;
+    let corpse = b.corpse_tile[tile];
+    b.actors[target].hp = 0;
+    on_actor_killed(b, Some(uid), target, false);
+    b.corpse_tile[tile] = corpse;
+}
+
+/// `actives.kraken_ensnare`: the arm wraps around the man and is no longer there to be struck.
+pub(super) fn ensnare(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    pay(b, uid, slot);
+    let from = b.actors[uid].tile;
+    b.occ_actor[from as usize] = -1;
+    let arm = &mut b.actors[uid];
+    arm.tile = -1;
+    arm.beast.other_half = target as i8;
+    let man = &mut b.actors[target];
+    man.effects |= EFF_ROOTED;
+    man.ensnared = true;
+    b.push_back_tq(target);
+    validate_cover_ally_links(b, target);
+    b.refresh_dynamic_auras();
+}
+
+/// `actives.kraken_bite` of a tentacle, or the bite of its like: one blow with whatever the slot says.
+pub(super) fn bite(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+    strike(b, uid, slot, &[target], |_, _| {});
+}
+
+/// Moves under or above the ground (`kraken_move`, `teleport`). The god of tricks brings the cold with him.
+pub(super) fn surface(b: &mut FlatBattleState, uid: usize, slot: usize, dest: i16) {
+    pay(b, uid, slot);
+    b.actors[uid].beast.uses += 1;
+    blink(b, uid, dest);
+    if b.actors[uid].beast.kind == BeastKind::Trickster {
+        let side = b.actors[uid].side;
+        let (near, n) = standing_on(b, uid, &b.map.neighbors[dest as usize], |t| t.side == side);
+        for &man in &near[..n] {
+            if !b.resists_status(man, false) {
+                b.actors[man].chill();
+            }
+        }
+    }
+}
+
+/// Whether `actives.gore` can run from one tile to the other: men are no obstacle, trees are.
+pub(super) fn is_gore_lane(b: &FlatBattleState, from: i16, dest: i16, reach: i32) -> bool {
+    if !(3..=reach).contains(&b.map.tile_dist(from, dest)) || (b.map.levels[from as usize] - b.map.levels[dest as usize]).abs() > 3 {
+        return false;
+    }
+    let mut at = from;
+    while at != dest {
+        at = b.map.neighbors[at as usize][b.map.direction_to(at, dest)];
+        if at < 0 || b.map.static_blocked[at as usize] != 0 {
+            return false;
+        }
+    }
+    b.is_tile_free(dest)
+}
+
+/// `actives.gore`: runs into them and strikes all around; they are thrown back even if he misses.
+pub(super) fn gore(b: &mut FlatBattleState, uid: usize, slot: usize, dest: i16) {
+    let (tile, side) = (b.actors[uid].tile, b.actors[uid].side);
+    debug_assert!(tile != dest);
+    blink(b, uid, dest);
+    let (near, n) = standing_on(b, uid, &b.map.neighbors[dest as usize], |t| t.side == side);
+    if n == 0 {
+        pay(b, uid, slot);
+    }
+    strike(b, uid, slot, &near[..n], |_, _| {});
+    for &man in &near[..n] {
+        if b.actors[uid].alive() && b.actors[man].alive_on_map() {
+            b.stagger(man);
+            if !stands_firm(&b.actors[man]) {
+                shove(b, uid, man);
+            }
+        }
+    }
 }
 
 /// Whether the target may be hexed or charmed at all (`isViableTarget`).

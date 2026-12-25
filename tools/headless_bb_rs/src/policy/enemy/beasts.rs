@@ -1,6 +1,6 @@
 //! Beasts and monsters. The order in which one prefers its skills follows `Const.AI.Behavior.Score`.
 
-use crate::combat::{move_actor, prey_value};
+use crate::combat::{is_kraken_enraged, move_actor, pick_tile, prey_value};
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::policy::beast_skills::*;
 use crate::policy::{
@@ -16,13 +16,20 @@ const WAIT: Option<u8> = Some(2);
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     match b.actors[uid].beast.kind {
         BeastKind::Alp => alp(b, uid),
+        BeastKind::Eggs => END,
         BeastKind::Ghoul => ghoul(b, uid),
+        BeastKind::GhoulBoss => ghoul_lord(b, uid),
         BeastKind::Golem => golem(b, uid),
         BeastKind::Hexe => hexe(b, uid),
+        BeastKind::Kraken => kraken(b, uid),
         BeastKind::LindwurmTail => tail(b, uid),
         BeastKind::Sapling => sapling(b, uid),
         BeastKind::Schrat => schrat(b, uid),
+        BeastKind::SerpentBoss => great_serpent(b, uid),
         BeastKind::Spider => spider(b, uid),
+        BeastKind::SpiderBoss => matriarch(b, uid),
+        BeastKind::Tentacle => tentacle(b, uid),
+        BeastKind::Trickster => trickster(b, uid),
         BeastKind::Unhold => unhold(b, uid),
         _ => None,
     }
@@ -427,4 +434,114 @@ fn charge_landing(b: &FlatBattleState, uid: usize, slot: usize) -> Option<i16> {
         }
     }
     best.map(|(_, tile)| tile)
+}
+
+/// Eats whoever comes within reach.
+fn kraken(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let slot = affordable(&b.actors[uid], SSID_KRAKEN_DEVOUR);
+    let prey = slot.and_then(|slot| Some((slot, best_foe(b, uid, |o| in_reach(b, uid, o, slot, 4), |o| value(b, uid, o))?)));
+    let Some((slot, target)) = prey else { return END };
+    kraken_devour(b, uid, slot, target);
+    ACTED
+}
+
+/// Grips a man, bites once the kraken is enraged, or comes up elsewhere (`ai_move_tentacle`).
+fn tentacle(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    let grip = affordable(a, SSID_KRAKEN_ENSNARE).and_then(|slot| {
+        let may = |o: usize| is_worth_a_net(&b.actors[o]) && in_reach(b, uid, o, slot, i8::MAX);
+        Some((slot, best_foe(b, uid, may, |o| net_score(b, uid, o))?))
+    });
+    let bites = affordable(a, SSID_KRAKEN_BITE).filter(|_| is_kraken_enraged(b)).and_then(|slot| {
+        Some((slot, best_foe(b, uid, |o| in_reach(b, uid, o, slot, i8::MAX), |o| value(b, uid, o))?))
+    });
+    // 90 a tenth of the worth of a net against 130 and the 2.5 of `kraken_tentacle_agent`.
+    if let Some((slot, target)) = bites {
+        if grip.is_none_or(|(_, man)| 9.0 * net_score(b, uid, man) < 325.0 * value(b, uid, target)) {
+            bite(b, uid, slot, target);
+            return ACTED;
+        }
+    }
+    if let Some((slot, target)) = grip {
+        ensnare(b, uid, slot, target);
+        return ACTED;
+    }
+    let slot = affordable(a, SSID_KRAKEN_MOVE).filter(|_| a.beast.uses == 0 && !a.is_rooted());
+    let Some(slot) = slot.filter(|_| !foes(b, uid).any(|o| b.map.tile_dist(a.tile, b.actors[o].tile) <= 2)) else { return END };
+    let home = b.actors[..b.n_actors].iter().find(|k| k.beast.kind == BeastKind::Kraken && k.alive_on_map()).map(|k| k.tile);
+    let (_, reach) = a.slot_range_by_idx(slot, 1, 8);
+    let spots = (0..b.map.n_tiles as i16).filter(|&t| b.is_tile_free(t) && b.map.tile_dist(a.tile, t) <= reach);
+    let worth = |t: i16| {
+        let prey = foes(b, uid).filter(|&o| b.map.tile_dist(b.actors[o].tile, t) <= 2 && !b.actors[o].is_rooted());
+        let best = prey.map(|o| value(b, uid, o)).fold(0.0, f32::max);
+        if best > 0.0 { 20.0 * best - home.map_or(0, |h| b.map.tile_dist(h, t)) as f32 } else { f32::MIN }
+    };
+    let spot = spots.map(|t| (t, worth(t))).filter(|s| s.1 > f32::MIN).max_by(|x, y| x.1.total_cmp(&y.1));
+    let Some((dest, _)) = spot else { return END };
+    surface(b, uid, slot, dest);
+    ACTED
+}
+
+/// Appears where he can run into a crowd, and does (`ai_teleport`, `ai_charge`).
+fn trickster(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = b.actors[uid];
+    let gores = affordable(&a, SSID_GORE)?;
+    // `gore_skill.onUpdate`: ten tiles in the first round, six later.
+    let reach = if b.round <= 1 { 10 } else { 6 };
+    let side = a.side;
+    let crowd = |t: i16| -> f32 {
+        b.map.neighbors[t as usize].iter().filter(|&&n| n >= 0 && b.occ_actor[n as usize] >= 0)
+            .map(|&n| b.occ_actor[n as usize] as usize).filter(|&o| b.actors[o].side != side && b.actors[o].alive())
+            .map(|o| value(b, uid, o)).sum()
+    };
+    let mut goals: Vec<(f32, i16)> = (0..b.map.n_tiles as i16).filter(|&t| b.is_tile_free(t)).map(|t| (crowd(t), t)).filter(|g| g.0 > 0.0).collect();
+    goals.sort_by(|x, y| y.0.total_cmp(&x.0));
+    let jump = affordable(&a, SSID_TELEPORT)
+        .filter(|&slot| b.round > 1 && a.ap >= a.ap_max && a.ap >= a.slot_ap_fat_by_idx(slot).0 + a.slot_ap_fat_by_idx(gores).0);
+    if let Some(slot) = jump {
+        for &(_, goal) in goals.iter().take(4) {
+            let from: Vec<i16> = (0..b.map.n_tiles as i16).filter(|&t| b.is_tile_free(t) && is_gore_lane(b, t, goal, reach)).collect();
+            if let Some(dest) = pick_tile(b, &from) {
+                surface(b, uid, slot, dest);
+                return ACTED;
+            }
+        }
+    }
+    let from = b.actors[uid].tile;
+    let goal = goals.iter().map(|g| g.1).find(|&t| is_gore_lane(b, from, t, reach));
+    let Some(goal) = goal else { return END };
+    gore(b, uid, gores, goal);
+    ACTED
+}
+
+/// `spider_boss_agent`: bites before all else, and breeds with what is left of the turn.
+fn matriarch(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    let bites = a.primary_attack_slot_idx().is_some_and(|slot| a.ap >= a.slot_ap_fat_by_idx(slot).0);
+    if bites && foes(b, uid).any(|o| is_beside(b, uid, o)) {
+        return None;
+    }
+    let slot = affordable(a, SSID_WEB_SPAWN).filter(|_| can_lay_spiders(b, uid))?;
+    lay_spiders(b, uid, slot);
+    ACTED
+}
+
+/// `serpent_boss_agent`: spits twice a turn before it bites.
+fn great_serpent(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let slot = affordable(&b.actors[uid], SSID_BOSS_SPIT).filter(|_| b.actors[uid].beast.uses < 2)?;
+    let target = best_foe(b, uid, |o| in_reach(b, uid, o, slot, 3), |o| value(b, uid, o))?;
+    boss_spit(b, uid, slot, target);
+    ACTED
+}
+
+/// `ghoul_boss_agent`: hurt, it eats one of its own to be whole again. A man to swallow is worth less to it than
+/// one more blow of its claws, so that skill never comes up.
+fn ghoul_lord(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    let slot = affordable(a, SSID_BOSS_DEVOUR_ALLY).filter(|_| a.hp < a.hp_max && !a.is_rooted())?;
+    let pack = |o: &FlatActor| o.side == a.side && o.beast.kind == BeastKind::Ghoul;
+    let around = b.map.neighbors[a.tile as usize].into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0);
+    let victim = around.map(|t| b.occ_actor[t as usize] as usize).find(|&o| pack(&b.actors[o]) && in_reach(b, uid, o, slot, 1))?;
+    devour_ally(b, uid, slot, victim);
+    ACTED
 }

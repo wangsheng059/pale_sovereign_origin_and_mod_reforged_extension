@@ -1,8 +1,8 @@
 //! What monsters do without an action of their own: the one body of a lindwurm and its acid, alps that
-//! scatter, saplings a schrat sheds, golems that fall apart.
+//! scatter, saplings a schrat sheds, golems that fall apart, eggs that hatch, the arms of the kraken.
 
 use super::death::on_actor_killed;
-use super::effects::{try_apply_grave_chill, validate_cover_ally_links};
+use super::effects::{apply_unowned_damage, try_apply_grave_chill, validate_cover_ally_links};
 use super::profile::AttackProfile;
 use crate::hex::zoc_count_at;
 use crate::state::*;
@@ -90,6 +90,8 @@ pub(super) fn after_death(b: &mut FlatBattleState, killer: Option<usize>, victim
     match b.actors[victim].beast.kind {
         BeastKind::Alp => scatter_alps(b),
         BeastKind::Golem => split_golem(b, victim, tile),
+        BeastKind::Kraken => bury_tentacles(b),
+        BeastKind::Tentacle => lose_tentacle(b, victim),
         BeastKind::LindwurmHead | BeastKind::LindwurmTail => {
             if let Some(other) = b.actors[victim].other_half().filter(|&other| b.actors[other].alive()) {
                 b.actors[other].hp = 0;
@@ -98,6 +100,158 @@ pub(super) fn after_death(b: &mut FlatBattleState, killer: Option<usize>, victim
         }
         _ => {}
     }
+    if b.actors[victim].ensnared {
+        free_captive(b, victim, false);
+    }
+}
+
+pub(super) fn start_round(b: &mut FlatBattleState) {
+    for uid in 0..b.n_actors {
+        let a = &b.actors[uid];
+        match a.beast.kind {
+            BeastKind::Eggs if a.alive_on_map() => hatch(b, uid),
+            // Something else than his own strength freed the man.
+            BeastKind::Tentacle if a.alive() && a.tile < 0 => {
+                if let Some(man) = a.other_half().filter(|&man| !b.actors[man].is_rooted()) {
+                    free_captive(b, man, true);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `spider_eggs.onSpawn`: every other round or so a spider comes out, four in all.
+fn hatch(b: &mut FlatBattleState, uid: usize) {
+    let ready = b.actors[uid].beast.ready_round;
+    if u16::from(ready) > b.round {
+        return;
+    }
+    // Eggs met in the middle of the wait are due next round two times in three.
+    if ready == 0 && !b.expected_afterstate_mode && b.rng.randint(1, 3) == 3 {
+        b.actors[uid].beast.ready_round = (b.round + 1).min(255) as u8;
+        return;
+    }
+    let tile = b.actors[uid].tile;
+    let (tiles, n) = free_neighbors(b, tile, 1, 1);
+    if n > 0 && spawn_enemy(b, FlatActor::spider(&b.actors[uid], Brood::Hatched), tiles[0]).is_some() {
+        b.actors[uid].beast.size += 1;
+    }
+    if b.actors[uid].beast.size >= 4 {
+        b.occ_actor[tile as usize] = -1;
+        let a = &mut b.actors[uid];
+        a.flags &= !FL_ALIVE;
+        a.hp = 0;
+        return;
+    }
+    let wait = if b.expected_afterstate_mode { 2 } else { b.rng.randint(1, 2) as u16 };
+    b.actors[uid].beast.ready_round = (b.round + wait).min(255) as u8;
+}
+
+/// How far around itself the kraken sends its tentacles.
+const KRAKEN_REACH: i32 = 8;
+
+/// `kraken.IsEnraged`: half dead, or six tentacles lost.
+pub(crate) fn is_kraken_enraged(b: &FlatBattleState) -> bool {
+    b.actors[..b.n_actors].iter()
+        .any(|a| a.beast.kind == BeastKind::Kraken && a.alive() && (a.hp * 2 <= a.hp_max || a.beast.size >= 6))
+}
+
+/// `kraken.onTentacleDestroyed`: it hurts, and new ones grow.
+fn lose_tentacle(b: &mut FlatBattleState, victim: usize) {
+    let Some(kraken) = (0..b.n_actors).find(|&u| b.actors[u].beast.kind == BeastKind::Kraken && b.actors[u].alive()) else { return };
+    let lost = &mut b.actors[kraken].beast.size;
+    *lost = lost.saturating_add(1);
+    let pain = (190 - 5 * (i16::from(*lost) - 1)).max(35);
+    apply_unowned_damage(b, kraken, pain);
+    let k = &b.actors[kraken];
+    if !k.alive() {
+        return;
+    }
+    let wanted = (16.0 * k.hp_pct()).ceil().clamp(4.0, 8.0) as usize;
+    let have = b.actors[..b.n_actors].iter().filter(|a| a.beast.kind == BeastKind::Tentacle && a.alive()).count();
+    let home = b.actors[kraken].tile;
+    for _ in have..wanted {
+        let near = |t: &i16| b.is_tile_free(*t) && b.map.tile_dist(home, *t) <= KRAKEN_REACH;
+        let tiles: Vec<i16> = (0..b.map.n_tiles as i16).filter(near).collect();
+        let Some(tile) = pick_tile(b, &tiles) else { return };
+        let mut arm = b.actors[victim].renewed();
+        // One of many that keep coming, so none of its own in the score.
+        arm.flags |= FL_SUMMON;
+        b.add_actor(arm, tile);
+    }
+}
+
+fn bury_tentacles(b: &mut FlatBattleState) {
+    for uid in 0..b.n_actors {
+        if b.actors[uid].beast.kind == BeastKind::Tentacle && b.actors[uid].alive() {
+            let tile = b.actors[uid].tile;
+            if tile >= 0 {
+                b.occ_actor[tile as usize] = -1;
+            } else if let Some(man) = b.actors[uid].other_half() {
+                b.actors[man].ensnared = false;
+                b.actors[man].effects &= !EFF_ROOTED;
+            }
+            let a = &mut b.actors[uid];
+            a.flags &= !FL_ALIVE;
+            a.hp = 0;
+        }
+    }
+}
+
+/// `kraken_ensnare_effect` ends: the tentacle that held him comes up next to him, bruised if it was torn off.
+pub(crate) fn free_captive(b: &mut FlatBattleState, man: usize, bruised: bool) {
+    b.actors[man].ensnared = false;
+    let holds = |a: &FlatActor| a.beast.kind == BeastKind::Tentacle && a.alive() && a.tile < 0 && a.other_half() == Some(man);
+    let Some(arm) = (0..b.n_actors).find(|&u| holds(&b.actors[u])) else { return };
+    b.actors[arm].beast.other_half = -1;
+    let at = b.actors[man].tile;
+    let beside = if at >= 0 { b.map.neighbors[at as usize].into_iter().find(|&t| b.is_tile_free(t)) } else { None };
+    if let Some(tile) = beside.or_else(|| (0..b.map.n_tiles as i16).find(|&t| b.is_tile_free(t))) {
+        if bruised {
+            let loss = if b.expected_afterstate_mode { 22 } else { b.rng.randint(15, 30) as i16 };
+            b.actors[arm].hp = (b.actors[arm].hp - loss).max(25);
+        }
+        b.actors[arm].tile = tile;
+        b.occ_actor[tile as usize] = arm as i16;
+        b.refresh_dynamic_auras();
+    }
+}
+
+/// `ai_drag`: the turn of a man in the grip of a tentacle begins four steps nearer to the kraken.
+pub(super) fn drag_captive(b: &mut FlatBattleState, uid: usize) {
+    if !b.actors[uid].ensnared || !b.actors[uid].is_rooted() || b.actors[uid].tile < 0 {
+        return;
+    }
+    let Some(kraken) = b.actors[..b.n_actors].iter().find(|a| a.beast.kind == BeastKind::Kraken && a.alive_on_map()) else { return };
+    let home = kraken.tile;
+    let mut at = b.actors[uid].tile;
+    for _ in 0..4 {
+        let dist = b.map.tile_dist(at, home);
+        let next = b.map.neighbors[at as usize].into_iter().filter(|&t| b.is_tile_free(t)).min_by_key(|&t| b.map.tile_dist(t, home));
+        match next {
+            Some(next) if dist > 1 && b.map.tile_dist(next, home) < dist => at = next,
+            _ => break,
+        }
+    }
+    if at != b.actors[uid].tile {
+        blink(b, uid, at);
+    }
+}
+
+/// The grip of an enraged kraken crushes, once a round.
+pub(super) fn crush_captive(b: &mut FlatBattleState, uid: usize) {
+    if b.actors[uid].ensnared && b.actors[uid].is_rooted() && is_kraken_enraged(b) {
+        let damage = if b.expected_afterstate_mode { 12 } else { b.rng.randint(10, 15) as i16 };
+        apply_unowned_damage(b, uid, damage);
+    }
+}
+
+/// Puts one more enemy on the map that counts for the score like any other.
+pub(crate) fn spawn_enemy(b: &mut FlatBattleState, m: FlatActor, tile: i16) -> Option<usize> {
+    let uid = b.add_actor(m, tile)?;
+    b.init_actor_count = b.n_actors;
+    Some(uid)
 }
 
 /// Free tiles next to `tile` that are at most `up` levels higher and `down` lower.
@@ -160,25 +314,9 @@ fn split_golem(b: &mut FlatBattleState, victim: usize, tile: i16) {
 
 /// A golem like `like`, but fresh and of another size. It counts for the score like any other enemy.
 pub(crate) fn spawn_golem(b: &mut FlatBattleState, like: usize, size: u8, tile: i16) -> Option<usize> {
-    let old = &b.actors[like];
-    let mut m = FlatActor {
-        flags: old.flags | FL_ALIVE,
-        fat: 0,
-        ap: old.ap_max,
-        effects: old.effects & !(EFF_ROOTED | EFF_NET | EFF_WEB | EFF_DAZED | EFF_STAGGERED | EFF_STUNNED | EFF_SLEEPING),
-        is_turn_done: 0,
-        turn_started: 0,
-        wait_spent: 0,
-        stun_turns: 0,
-        daze_turns: 0,
-        stagger_turns: 0,
-        overwhelm_stacks: 0,
-        ..*old
-    };
+    let mut m = b.actors[like].renewed();
     m.resize_golem(size);
-    let uid = b.add_actor(m, tile)?;
-    b.init_actor_count = b.n_actors;
-    Some(uid)
+    spawn_enemy(b, m, tile)
 }
 
 /// `effects.rooted` from the roots of a schrat.

@@ -564,6 +564,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].is_turn_done = 1;
         return false;
     }
+    if b.actors[uid].wait_spent == 0 {
+        super::beasts::drag_captive(b, uid);
+    }
 
     if b.actors[uid].morale == MORALE_FLEEING {
         run_away(b, uid);
@@ -629,6 +632,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.zoc_pass = false;
     if a.wait_spent == 0 {
         super::beasts::tick_acid(a);
+        super::beasts::crush_captive(b, uid);
     }
     super::beasts::share_mind(b, uid);
     let a = &mut b.actors[uid];
@@ -1034,6 +1038,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
     b.actors[uid].va_tiles = 0;
     b.actors[uid].wait_spent = 1;
     super::beasts::tick_acid(&mut b.actors[uid]);
+    super::beasts::crush_captive(b, uid);
     super::beasts::share_mind(b, uid);
     b.actors[uid].waited_last_round = 1;
     b.actors[uid].decisive_stacks = 0;
@@ -1089,6 +1094,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
             a.wight_order = false;
         }
     }
+    super::beasts::start_round(b);
     // Process scheduled delayed undead self-resurrections (Wiedergaenger / Zombie Knight / RF Zombie Hero)
     if b.n_self_res > 0 {
         let n_sr = (b.n_self_res as usize).min(16);

@@ -186,6 +186,9 @@ pub const SSID_KRAKEN_ENSNARE: u8 = 172;
 pub const SSID_KRAKEN_MOVE: u8 = 173;
 pub const SSID_WEB_SPAWN: u8 = 174;
 pub const SSID_BOSS_SPIT: u8 = 175;
+pub const SSID_BOSS_SWALLOW: u8 = 176;
+pub const SSID_BOSS_DEVOUR_ALLY: u8 = 177;
+pub const SSID_KRAKEN_BITE: u8 = 178;
 
 // Reserved for the enemy scripts of `policy::enemy`: beasts 159-179, undead 180-199, humans 200-209, crusaders 210-219.
 
@@ -559,6 +562,9 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.kraken_move" => SSID_KRAKEN_MOVE,
         "actives.spider_boss_web_spawn" => SSID_WEB_SPAWN,
         "actives.serpent_boss_spit" => SSID_BOSS_SPIT,
+        "actives.ghoul_boss_swallow" => SSID_BOSS_SWALLOW,
+        "actives.ghoul_boss_devour_ally" => SSID_BOSS_DEVOUR_ALLY,
+        "actives.kraken_bite" => SSID_KRAKEN_BITE,
         "actives.rf_swordmaster_charge" | "actives.juggernaut_charge" | "actives.rf_juggernaut_charge" => SSID_SWORDMASTER_CHARGE,
         "actives.line_breaker" | "actives.rf_line_breaker" | "actives.rf_line_breaker_onslaught"
         | "actives.rf_swordmaster_push_through" | "actives.rf_swordmaster_push" => SSID_LINE_BREAKER,
@@ -660,7 +666,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.hex" => SSID_HEX,
         "actives.charm" => SSID_CHARM,
         "actives.gruesome_feast" => SSID_GRUESOME_FEAST,
-        "actives.swallow_whole" | "actives.ghoul_boss_swallow" => SSID_SWALLOW_WHOLE,
+        "actives.swallow_whole" => SSID_SWALLOW_WHOLE,
         "actives.serpent_hook" => SSID_SERPENT_HOOK,
         "actives.grow_shield" => SSID_GROW_SHIELD,
         "actives.tail_slam" => SSID_TAIL_SLAM,
@@ -690,7 +696,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
         | "actives.greater_flesh_golem_attack" | "actives.flurry_skill" | "actives.spike_skill"
-        | "actives.gorge" | "actives.headbutt" | "actives.kraken_bite" => SSID_PRIMARY_MELEE,
+        | "actives.gorge" | "actives.headbutt" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,

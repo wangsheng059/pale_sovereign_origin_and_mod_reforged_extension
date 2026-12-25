@@ -4,7 +4,7 @@ use crate::state::*;
 
 /// Whether the unit is none of its own in the score. A lindwurm counts once, by its body.
 fn is_uncounted(a: &FlatActor) -> bool {
-    a.non_combatant() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() || a.is_lindwurm_tail() && a.other_half().is_some()
+    a.non_combatant() || a.is_eggs() || a.is_summon() || a.is_lich() || a.is_immobile_mortar() || a.is_lindwurm_tail() && a.other_half().is_some()
 }
 
 /// Return `(ended, winner_side)`: `0` = Side 0 win, `1` = Side 1 win, `2` = draw, `-1` = ongoing.
@@ -35,7 +35,7 @@ pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
     }
     for i in 0..b.n_actors {
         let a = &b.actors[i];
-        if !a.alive() || a.non_combatant() || a.is_immobile_mortar() {
+        if !a.alive() || a.non_combatant() || a.is_immobile_mortar() || a.is_eggs() {
             continue;
         }
         if a.side == 0 {

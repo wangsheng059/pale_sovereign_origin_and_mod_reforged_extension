@@ -17,6 +17,42 @@ F.statPartsJson <- function( _cp )
     return plain ? "" : ",\"stV\":[" + values + "],\"stM\":[" + mults + "]";
 };
 
+// What monsters keep in fields of their own: `bodyId` body of a lindwurm's tail; `beastN` size of a sand golem,
+// spiders out of the eggs, tentacles the kraken lost, elites its matriarch laid; `coolT` turns until the web or the
+// hex is ready; `sleepT` and `acidT` turns left of sleep and of lindwurm blood.
+F.monsterJson <- function( _actor, _skills )
+{
+    local json = "";
+    switch (_actor.ClassName)
+    {
+        case "lindwurm_tail":
+            json += ",\"bodyId\":" + _actor.m.Body.getID();
+            break;
+        case "sand_golem":
+        case "sand_golem_medium":
+        case "sand_golem_high":
+            json += ",\"beastN\":" + _actor.getSize();
+            break;
+        case "spider_eggs":
+            json += ",\"beastN\":" + _actor.m.Count;
+            break;
+        case "kraken":
+            json += ",\"beastN\":" + _actor.m.TentaclesDestroyed;
+            break;
+    }
+    local phases = _skills.getSkillByID("effects.spider_boss_phases");
+    if (phases != null && phases.getPhase() >= 2) json += ",\"beastN\":" + (6 - phases.getEliteSpawnsLeft());
+    foreach (id in ["actives.web", "actives.hex"])
+    {
+        local skill = _skills.getSkillByID(id);
+        if (skill != null) json += ",\"coolT\":" + skill.m.Cooldown;
+    }
+    local sleep = _skills.getSkillByID("effects.sleeping"), acid = _skills.getSkillByID("effects.lindwurm_acid");
+    if (sleep != null) json += ",\"sleepT\":" + sleep.m.TurnsLeft;
+    if (acid != null) json += ",\"acidT\":" + acid.m.TurnsLeft;
+    return json;
+};
+
 // getInitiative takes fatigue and lost stamina off after the multiplier, so its parts go separately:
 // value, multiplier, fatigue rate, lost stamina, turn order bonus; then Resolve and its multiplier.
 F.initiativeJson <- function( _actor, _cp )
@@ -667,11 +703,11 @@ F.serializeActorCoreJson <- function( _ctx )
     if (uSk.hasSkill("actives.gruesome_feast") || uSk.hasSkill("actives.swallow_whole") || u.ClassName == "ghoul" || u.ClassName == "ghoul_high")
     {
         local nTier = uSk.hasSkill("actives.swallow_whole") ? 3 : 1;
-        try {
-            if ("Size" in u.m && u.m.Size != null) nTier = ::Math.max(nTier, ::Math.min(3, u.m.Size.tointeger()));
-        } catch (eNT) {}
+        // `in` misses keys that `m` inherits.
+        try { nTier = ::Math.max(nTier, ::Math.min(3, u.getSize())); } catch (eNT) {}
         s += ",\"nachT\":" + nTier;
     }
+    try { s += this.monsterJson(u, uSk); } catch (ignoredMonster) {}
     if (uSk.hasSkill("actives.root")) s += ",\"canShRoot\":true";
     if (uSk.hasSkill("actives.insects") || uSk.hasSkill("actives.insect_swarm")) s += ",\"canIns\":true";
     if (uSk.hasSkill("actives.goblin_whip")) s += ",\"canGWhip\":true";

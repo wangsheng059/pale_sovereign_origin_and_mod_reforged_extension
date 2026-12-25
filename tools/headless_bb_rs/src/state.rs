@@ -34,7 +34,7 @@ pub use actor::{
 pub use hide::{DamageKind, Hide};
 pub use lance::*;
 pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};
-pub use beast::{BeastKind, BeastState};
+pub use beast::{BeastKind, BeastState, Brood};
 pub use flags::*;
 pub use live::{
     parse_live_public_json, parse_live_public_json_with_skill_maps,
