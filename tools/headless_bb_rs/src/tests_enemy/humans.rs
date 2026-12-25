@@ -1,5 +1,5 @@
 use super::*;
-use crate::policy::{step_ordinary, REGIME_ENEMY_AGGRO};
+use crate::policy::{step_by_script, step_ordinary, REGIME_ENEMY_AGGRO};
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
 fn captured_enemies() -> Vec<(String, Value)> {
@@ -75,4 +75,118 @@ fn a_weapon_without_a_primary_id_still_strikes_with_its_own_skill() {
         step_ordinary(&mut b, 1, REGIME_ENEMY_AGGRO);
     }
     assert!(b.actors[0].hp < hp);
+}
+
+/// `n` men in a row between two rows of the player's; their officer stands behind with `rows`.
+fn battle_line(n: i64, rows: Value, theirs: impl Fn(&mut Value), ours: impl Fn(&mut Value)) -> FlatBattleState {
+    let mut units = Vec::new();
+    for i in 0..n {
+        let mut man = unit(10 + i, 1, 4 + i, 6);
+        man["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH]]);
+        ours(&mut man);
+        units.push(man);
+    }
+    for i in 0..2 * n {
+        let mut foe = unit(20 + i, 0, 4 + i / 2, 5 + i % 2 * 2);
+        theirs(&mut foe);
+        units.push(foe);
+    }
+    let mut officer = unit(1, 1, 5, 9);
+    officer["skSlots"] = rows;
+    officer["canHold"] = json!(true);
+    units.insert(0, officer);
+    let mut b = scene(units);
+    on_actor_turn_start(&mut b, 0);
+    b
+}
+
+const OFFICER: [&str; 4] = ["actives.rf_onslaught", "actives.rf_hold_steady", "actives.rf_blitzkrieg", "actives.rf_command"];
+
+fn order_rows() -> Value {
+    OFFICER.iter().map(|id| {
+        if id.ends_with("command") { json!([id, 5, 20, 1, 3, 0, 8]) } else { json!([id, 7, 24, 0, 0, 0, 8]) }
+    }).collect()
+}
+
+fn men_with(b: &FlatBattleState, effect: u64) -> usize {
+    b.actors[..b.n_actors].iter().filter(|a| a.side == 1 && a.effects & effect != 0).count()
+}
+
+#[test]
+fn an_officer_calls_the_onslaught_for_three_pressed_men_who_strike_well() {
+    let mut b = battle_line(3, order_rows(), |_| {}, |_| {});
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!(men_with(&b, EFF_ONSLAUGHT), 4, "the officer is one of them");
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (2, 24));
+    on_actor_turn_start(&mut b, 0);
+    for a in &mut b.actors[..4] {
+        a.effects &= !EFF_ONSLAUGHT;
+    }
+    step_by_script(&mut b, 0);
+    assert_eq!(men_with(&b, EFF_ONSLAUGHT), 0, "once per battle");
+
+    let mut b = battle_line(2, order_rows(), |_| {}, |_| {});
+    step_by_script(&mut b, 0);
+    assert_eq!(men_with(&b, EFF_ONSLAUGHT | EFF_HOLD_STEADY), 0, "two men are not worth the order");
+}
+
+#[test]
+fn an_officer_bids_men_who_are_outfought_hold_steady() {
+    let strong = |u: &mut Value| u["msk"] = json!(120);
+    let weak = |u: &mut Value| u["msk"] = json!(45);
+    let mut b = battle_line(3, order_rows(), strong, weak);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!((men_with(&b, EFF_HOLD_STEADY), men_with(&b, EFF_ONSLAUGHT)), (4, 0));
+    assert!(b.actors[1..4].iter().all(|a| a.hold_steady_turns == 2));
+
+    let mut b = battle_line(2, order_rows(), strong, weak);
+    step_ordinary(&mut b, 0, REGIME_ENEMY_AGGRO);
+    assert_eq!(men_with(&b, EFF_HOLD_STEADY), 0, "the ordinary policy has no laxer rule of its own");
+}
+
+#[test]
+fn blitzkrieg_is_for_men_whose_enemies_are_faster() {
+    let rows = || json!([["actives.rf_blitzkrieg", 7, 30, 0, 0, 0, 8]]);
+    let fast = |u: &mut Value| u["init"] = json!(140);
+    let slow = |u: &mut Value| u["init"] = json!(70);
+    let mut b = battle_line(4, rows(), fast, slow);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!(men_with(&b, EFF_ADRENALINE), 5);
+    assert!(b.actors[1..5].iter().all(|a| a.fat == 10));
+
+    let mut b = battle_line(4, rows(), slow, fast);
+    assert_eq!(step_by_script(&mut b, 0), None);
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (9, 0), "nothing is spent on an order that is not given");
+}
+
+#[test]
+fn a_command_goes_to_the_man_in_the_fight_who_would_act_after_the_enemy() {
+    let rows = || json!([["actives.rf_command", 5, 20, 1, 3, 0, 8]]);
+    // The queue: officer, man 2, enemy 5, idle man 3, man 4 in contact with the enemy.
+    let field = |officer_y: i64| {
+        let mut officer = unit(1, 1, 6, officer_y);
+        officer["skSlots"] = rows();
+        let mut b = scene(vec![officer, unit(2, 1, 5, 6), unit(5, 0, 6, 5), unit(3, 1, 9, 9), unit(4, 1, 6, 6)]);
+        on_actor_turn_start(&mut b, 0);
+        b.actors[0].turn_started = 1;
+        b
+    };
+    let mut b = field(8);
+    b.actors[4].ap = 6;
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert!(b.actors[4].effects & EFF_RF_COMMANDED != 0);
+    assert_eq!((b.actors[4].ap, b.turn_queue[b.tq_head]), (7, 4));
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (4, 20));
+
+    let mut b = field(11);
+    let start = b.actors[0].tile;
+    assert_eq!(step_by_script(&mut b, 0), Some(1), "he walks into range first");
+    assert!(b.actors[0].tile != start && b.actors[0].ap >= 5);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert!(b.actors[4].effects & EFF_RF_COMMANDED != 0);
+
+    let mut b = field(7);
+    b.actors[4].stun_turns = 1;
+    b.actors[4].effects |= EFF_STUNNED;
+    assert_eq!(step_by_script(&mut b, 0), None);
 }

@@ -506,22 +506,6 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     }
                 }
                 1
-            } else if cand.sub_op == ESUB_OFFICER_CMD {
-                let mut best_au = uid;
-                for i in 0..b.n_actors {
-                    if i != uid && b.actors[i].alive() && b.actors[i].side == a.side && b.map.tile_dist(a.tile, b.actors[i].tile) <= 4 {
-                        best_au = i;
-                        break;
-                    }
-                }
-                if best_au != uid && execute_officer_cmd_rs(b, uid, best_au, OFF_SUB_COMMAND) {
-                    1
-                } else if b.actors[uid].ap >= cand.ap_cost as i16 && b.actors[uid].can_afford_skill_fat(cand.fat_cost as i16) {
-                    b.actors[uid].ap -= cand.ap_cost as i16;
-                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
-                    b.actors[uid].used_skill = 1;
-                    1
-                } else { 0 }
             } else { 0 }
         }
         EACT_CC_DEBUFF => {

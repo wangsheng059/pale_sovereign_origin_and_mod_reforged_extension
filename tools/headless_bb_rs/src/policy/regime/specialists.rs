@@ -9,7 +9,9 @@ pub(super) fn try_special_actions(
     let StepContext { uid, a, side, my_zoc, foes, min_ed, .. } = *ctx;
 
     let (hs_ap_b, hs_fat_b) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
-    if (a.skills & SK_HOLD_STEADY) != 0
+    // Enemies hold steady by the rule of their own AI, `enemy/humans/orders.rs`.
+    if (side == 0 || b.is_mirror)
+        && (a.skills & SK_HOLD_STEADY) != 0
         && !a.is_live_slot_root_unusable(SSID_HOLD_STEADY)
         && a.ap >= hs_ap_b
         && a.can_afford_skill_fat(hs_fat_b)

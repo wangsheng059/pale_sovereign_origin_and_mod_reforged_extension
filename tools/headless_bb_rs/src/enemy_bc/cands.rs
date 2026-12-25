@@ -1718,12 +1718,6 @@ pub fn generate_enemy_bc_cands_mode(
                     ap_cost: sap as i8, fat_cost: sfat as i8, aux_tile: -1,
                 });
             }
-            SSID_RF_COMMAND | SSID_RF_ENCOURAGE | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT => {
-                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                    act_type: EACT_MORALE_CASTER, sub_op: ESUB_OFFICER_CMD, dest_tile: a.tile, target_uid: -1,
-                    ap_cost: sap as i8, fat_cost: sfat as i8, aux_tile: -1,
-                });
-            }
             SSID_PUNCTURE | SSID_DECAPITATE | SSID_KNOCK_BACK | SSID_SHIELD_BASH | SSID_HOOK | SSID_REPEL | SSID_DISARM => {
                 let (eact, esub) = match sl.ssid {
                     SSID_PUNCTURE => (EACT_ATTACK_MELEE, ESUB_PUNCTURE),
