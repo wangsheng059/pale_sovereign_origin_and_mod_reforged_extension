@@ -9,7 +9,9 @@ pub(super) fn try_special_actions(
     let StepContext { uid, a, side, my_zoc, foes, min_ed, .. } = *ctx;
 
     let (hs_ap_b, hs_fat_b) = a.slot_ap_fat(SSID_HOLD_STEADY, 7, 30);
-    if (a.skills & SK_HOLD_STEADY) != 0
+    // Enemies hold steady by the rule of their own AI, `enemy/humans/orders.rs`.
+    if (side == 0 || b.is_mirror)
+        && (a.skills & SK_HOLD_STEADY) != 0
         && !a.is_live_slot_root_unusable(SSID_HOLD_STEADY)
         && a.ap >= hs_ap_b
         && a.can_afford_skill_fat(hs_fat_b)
@@ -619,7 +621,8 @@ pub(super) fn try_special_actions(
     // 5m-Orc. Calibrated Orc Warlord Warcry (fix #06: only unengaged R<=3 when allies need boost),
     // Orc Young/Berserker Charge (4 AP / 25 Fat / range 1..2 from live telemetry), & Line Breaker (4 AP / 30 Fat)
     let (wc_ap, wc_fat) = a.slot_ap_fat(SSID_WARCRY, 6, 30);
-    if (a.flags2 & FL2_HAS_WARCRY) != 0 && my_zoc == 0 && b.round <= 3 && (a.effects & EFF_WARCRY_USED) == 0
+    let scripted = |b: &FlatBattleState, ssid: u8| crate::policy::is_scripted(b, &a, ssid);
+    if (a.flags2 & FL2_HAS_WARCRY) != 0 && !scripted(b, SSID_WARCRY) && my_zoc == 0 && b.round <= 3 && (a.effects & EFF_WARCRY_USED) == 0
         && a.ap >= wc_ap && a.can_afford_skill_fat(wc_fat)
     {
         let mut need_boost = false;
@@ -643,16 +646,7 @@ pub(super) fn try_special_actions(
             b.actors[uid].ap -= wc_ap;
             b.actors[uid].spend_skill_fat(wc_fat);
             b.actors[uid].used_skill = 1;
-            for i in 0..b.n_actors {
-                if !b.actors[i].alive() || b.actors[i].is_undead() || b.actors[i].morale == MORALE_FLEEING { continue; }
-                if b.actors[i].side == side {
-                    if b.actors[i].morale < MORALE_CONFIDENT {
-                        check_morale_dir(b, i, 1, 15);
-                    }
-                } else {
-                    check_morale_dir(b, i, -1, -5);
-                }
-            }
+            crate::policy::warcry_heard(b, uid);
             return Some(1);
         }
     }
@@ -660,10 +654,12 @@ pub(super) fn try_special_actions(
         let (chg_ap, chg_fat) = a.slot_ap_fat(SSID_CHARGE, 4, 25);
         let (_, chg_rmax) = a.slot_range(SSID_CHARGE, 1, 2);
         let chg_tile_max = chg_rmax.clamp(2, 3);
+        let is_beast = (a.flags & FL_BEAST) != 0;
+        let charge_ok = |t: i16| is_beast || crate::policy::can_charge_to(b, uid, t);
         if (a.flags2 & FL2_HAS_CHARGE) != 0 && my_zoc == 0 && a.ap >= chg_ap
             && a.can_afford_skill_fat(chg_fat)
         {
-            let mut chg_plan: Option<(i16, usize, i32)> = None;
+            let mut chg_plan: Option<(i16, i32)> = None;
             for &fi in foes {
                 let ft = b.actors[fi].tile;
                 let dist_f = b.map.tile_dist(a.tile, ft);
@@ -672,11 +668,11 @@ pub(super) fn try_special_actions(
                         let nb = b.map.neighbors[ft as usize][d];
                         if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
                             let d_nb = b.map.tile_dist(a.tile, nb);
-                            if (2..=chg_tile_max).contains(&d_nb)
+                            if (1..=chg_tile_max).contains(&d_nb) && charge_ok(nb)
                                 && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
                                 && (b.map.levels[nb as usize] - b.map.levels[ft as usize]).abs() <= 1
                             {
-                                chg_plan = Some((nb, fi, d_nb));
+                                chg_plan = Some((nb, d_nb));
                                 break;
                             }
                         }
@@ -684,24 +680,17 @@ pub(super) fn try_special_actions(
                     if chg_plan.is_some() { break; }
                 }
             }
-            if let Some((nb, fi, d_nb)) = chg_plan {
+            if let Some((nb, d_nb)) = chg_plan {
                 b.actors[uid].used_skill = 1;
-                if move_actor_opts(b, uid, nb, chg_ap, chg_fat, d_nb as i8, true) {
-                    if b.actors[uid].alive() && b.actors[fi].alive()
-                        && (b.actors[fi].flags & FL_IMM_STUN) == 0
-                        && (b.actors[fi].effects & EFF_INDOMITABLE) == 0
-                        && b.rng.randint(1, 100) <= 65
-                    {
-                        b.stun(fi, 1);
-                    }
-                    return Some(1);
-                } else {
-                    return Some(if b.actors[uid].alive() { 1 } else { 0 });
+                if move_actor_opts(b, uid, nb, chg_ap, chg_fat, d_nb as i8, true) && b.actors[uid].alive() {
+                    crate::policy::land_charge(b, uid);
                 }
+                return Some(if b.actors[uid].alive() { 1 } else { 0 });
             }
         }
-        let (lb_ap, lb_fat) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
-        if ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && my_zoc >= 1 && a.ap >= lb_ap
+        let (lb_ap, lb_fat) = crate::policy::line_breaker_price(&a);
+        let lent = a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 && a.side == 1 && !b.is_mirror;
+        if !lent && !scripted(b, SSID_LINE_BREAKER) && ((a.flags2 & FL2_HAS_LINE_BREAKER) != 0 || (a.perks2 & PERK2_ONSLAUGHT_TEMP_LB) != 0) && my_zoc >= 1 && a.ap >= lb_ap
             && a.can_afford_skill_fat(lb_fat)
         {
             let mut back_tiles = [0i16; MAX_ACTORS];
@@ -777,7 +766,8 @@ pub(super) fn try_ranged_control(
     let StepContext { uid, a, side, my_zoc, foes, .. } = *ctx;
 
     // 5m. Enemy & Tactical Specialties: Goblin Shaman Root/Insects, Overseer Whip, Handgonne Cone, Mortar, Nomad Throw Dirt, Billhook Hook
-    if (a.skills & SK_SHAMAN_ROOT) != 0 && my_zoc == 0 && a.ap >= 5 && a.can_afford_skill_fat(a.active_skill_fat_cost(20)) {
+    let scripted = |b: &FlatBattleState, ssid: u8| crate::policy::is_scripted(b, &a, ssid);
+    if (a.skills & SK_SHAMAN_ROOT) != 0 && !scripted(b, SSID_SHAMAN_ROOT) && my_zoc == 0 && a.ap >= 6 && a.can_afford_skill_fat(a.active_skill_fat_cost(15)) {
         let mut best_rt: Option<usize> = None;
         let mut best_rc = 0i32;
         for &fi in foes {
@@ -797,25 +787,15 @@ pub(super) fn try_ranged_control(
             }
         }
         if let Some(ti) = best_rt {
-            let fc = a.active_skill_fat_cost(20);
-            b.actors[uid].ap -= 5;
+            let fc = a.active_skill_fat_cost(15);
+            b.actors[uid].ap -= 6;
             b.actors[uid].spend_skill_fat(fc);
             b.actors[uid].used_skill = 1;
-            let ct = b.actors[ti].tile;
-            b.actors[ti].effects |= EFF_ROOTED;
-            for dir in 0..6 {
-                let nb = b.map.neighbors[ct as usize][dir];
-                if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                    let ou = b.occ_actor[nb as usize] as usize;
-                    if b.actors[ou].alive() && b.actors[ou].side != side && (b.actors[ou].flags & FL_IMM_ROOT) == 0 {
-                        b.actors[ou].effects |= EFF_ROOTED;
-                    }
-                }
-            }
+            crate::policy::take_root(b, uid, ti);
             return Some(1);
         }
     }
-    if (a.skills & SK_INSECTS) != 0 && my_zoc == 0 && a.ap >= 4 && a.can_afford_skill_fat(a.active_skill_fat_cost(15)) {
+    if (a.skills & SK_INSECTS) != 0 && !scripted(b, SSID_INSECTS) && my_zoc == 0 && a.ap >= 6 && a.can_afford_skill_fat(a.active_skill_fat_cost(15)) {
         let mut best_it: Option<usize> = None;
         let mut best_iv = 0.0f32;
         for &fi in foes {
@@ -827,23 +807,23 @@ pub(super) fn try_ranged_control(
         }
         if let Some(ti) = best_it {
             let fc = a.active_skill_fat_cost(15);
-            b.actors[uid].ap -= 4;
+            b.actors[uid].ap -= 6;
             b.actors[uid].spend_skill_fat(fc);
             b.actors[uid].used_skill = 1;
             b.swarm(ti);
             return Some(1);
         }
     }
-    if (a.skills & SK_GOBLIN_WHIP) != 0 && a.ap >= 3 {
+    if (a.skills & SK_GOBLIN_WHIP) != 0 && !scripted(b, SSID_GOBLIN_WHIP) && a.ap >= 3 {
         for dir in 0..6 {
             let nb = b.map.neighbors[a.tile as usize][dir];
             if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
                 let au = b.occ_actor[nb as usize] as usize;
                 if b.actors[au].alive() && b.actors[au].side == side && b.actors[au].morale < MORALE_CONFIDENT {
                     b.actors[uid].ap -= 3;
+                    b.actors[uid].spend_skill_fat(5);
                     b.actors[uid].used_skill = 1;
-                    b.actors[au].morale = (b.actors[au].morale + 1).min(MORALE_CONFIDENT);
-                    if b.actors[au].is_turn_done == 0 { b.actors[au].ap = (b.actors[au].ap + 2).min(b.actors[au].dynamic_ap_max() + 2); }
+                    crate::policy::whipped(&mut b.actors[au]);
                     return Some(1);
                 }
             }

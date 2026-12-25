@@ -345,6 +345,9 @@ pub struct FlatActor {
     pub hook_ap_refund_used: u8,
     pub feint_haste_round: u16,
     pub master_uid: i16,
+    /// Whom `special.rf_bodyguard` protects, and how far from him.
+    pub vip_uid: i8,
+    pub vip_radius: u8,
     pub fly_swarm_root_k: u8,
     pub nine_lives_buff_turns: i8,
     // Gen 88 Round 2/3 & Round 4 audit fields
@@ -861,6 +864,8 @@ impl Default for FlatActor {
             hook_ap_refund_used: 0,
             feint_haste_round: 0,
             master_uid: -1,
+            vip_uid: -1,
+            vip_radius: 0,
             fly_swarm_root_k: 0,
             nine_lives_buff_turns: 0,
             corpse_poison_turns: 0,

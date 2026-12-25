@@ -210,7 +210,7 @@ pub const fn is_zoc_strike(ssid: u8) -> bool {
 pub const fn is_used_up_for_good(ssid: u8) -> bool {
     matches!(
         ssid,
-        SSID_THROW_NET | SSID_WARCRY | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT | SSID_RF_BESTIAL_VIGOR
+        SSID_THROW_NET | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT | SSID_RF_BESTIAL_VIGOR
             | SSID_UNLEASH_PET | SSID_POCKET_SAND | SSID_COAT_POISON | SSID_COAT_SPIDER_POISON | SSID_BOMB_FIRE | SSID_BOMB_DAZE
             | SSID_BOMB_SMOKE | SSID_BOMB_ACID | SSID_BOMB_HOLY | SSID_BOMB_GRAVE_CHILL | SSID_BGP_DISCERNING
             | SSID_BGP_SEAL_VANGUARD | SSID_BGP_SEAL_CENTER | SSID_BGP_SEAL_SHADOW | SSID_BGP_HUNTING_HOUR | SSID_VOICE_DAVKUL
@@ -349,6 +349,8 @@ pub const BAG_FL_2H: u8 = 1 << 0;
 pub const BAG_FL_RANGED: u8 = 1 << 1;
 pub const BAG_FL_LOADED: u8 = 1 << 2;
 pub const BAG_FL_AOE: u8 = 1 << 3;
+pub const BAG_FL_BOW: u8 = 1 << 4;
+pub const BAG_FL_XBOW: u8 = 1 << 5;
 
 /// Fixed-size 16-byte zero-heap swappable bag weapon descriptor (`Copy`, replaces hardcoded white-weapon swap stats).
 #[repr(C)]
@@ -366,7 +368,8 @@ pub struct BagWeaponSlot {
     pub dir_mult_pct: u8,
     pub ammo: u8,
     pub flags: u8,
-    pub _pad: u16,
+    /// Weapon types and reach, see `BagWeaponSlot::make_of`.
+    pub make: u16,
 }
 
 /// Extract universal secondary-attack modifier bitflags (`SEC_FL_*`) from an active skill ID.
@@ -374,7 +377,7 @@ pub struct BagWeaponSlot {
 pub fn sec_flags_from_sid(sid: &str) -> u16 {
     match sid {
         "actives.crush_armor" | "actives.demolish_armor" => SEC_FL_MIN10_ARMOR_ONLY | SEC_FL_BLUNT_DMG,
-        "actives.lash" | "actives.rf_lash_pole" => SEC_FL_FORCE_HEAD | SEC_FL_IGNORE_RIPOSTE,
+        "actives.lash" | "actives.rf_lash_pole" | "actives.golem_lash" => SEC_FL_FORCE_HEAD | SEC_FL_IGNORE_RIPOSTE,
         "actives.hail" => SEC_FL_FORCE_HEAD | SEC_FL_CASCADE_3HIT | SEC_FL_IGNORE_RIPOSTE,
         "actives.deathblow" => SEC_FL_DEATHBLOW,
         "actives.lunge" => SEC_FL_LUNGE,
@@ -536,9 +539,9 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.bgp_feint" => SSID_BGP_FEINT,
         "actives.footwork" => SSID_FOOTWORK,
         "actives.rally_the_troops" => SSID_RALLY,
-        "actives.knock_out" | "actives.strike_down" => SSID_STUN,
+        "actives.knock_out" | "actives.strike_down" | "actives.golem_knock_out" => SSID_STUN,
         "actives.pale_heavy_stomp" => SSID_PALE_HEAVY_STOMP,
-        "actives.disarm" => SSID_DISARM,
+        "actives.disarm" | "actives.golem_grapple" => SSID_DISARM,
         "actives.throw_net" => SSID_THROW_NET,
         "actives.rf_pocket_sand_skill" => SSID_POCKET_SAND,
         "actives.throw_dirt" | "actives.rf_throw_dirt" => SSID_THROW_DIRT,
@@ -551,7 +554,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_shield_bash" => SSID_SHIELD_BASH,
         "actives.split_shield" => SSID_SPLIT_SHIELD,
         "actives.hook" => SSID_HOOK,
-        "actives.decapitate" => SSID_DECAPITATE,
+        "actives.decapitate" | "actives.golem_decapitate" => SSID_DECAPITATE,
         "actives.puncture" => SSID_PUNCTURE,
         "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep"
         | "actives.censer_castigate" => SSID_AOE_SWEEP,
@@ -617,7 +620,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_take_aim" => SSID_TAKE_AIM,
         "actives.break_free" => SSID_BREAK_FREE,
         "actives.crush_armor" | "actives.demolish_armor" | "actives.deathblow" | "actives.lunge"
-        | "actives.lash" | "actives.rf_lash_pole" | "actives.hail" | "actives.pound"
+        | "actives.lash" | "actives.rf_lash_pole" | "actives.golem_lash" | "actives.hail" | "actives.pound"
         | "actives.gash" | "actives.rf_gouge" | "actives.rf_halberd_sunder"
         | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow"
         | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" => SSID_SECONDARY_ATTACK,

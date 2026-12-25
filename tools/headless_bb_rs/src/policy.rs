@@ -68,6 +68,7 @@ pub use control::{
     execute_sm_tackle_rs, find_knockback_dest, has_adjacent_hostile_within_lvl1,
     has_linked_shieldwall, has_usable_ammo, has_valid_knockback_dest, is_ranged_ammo_depleted,
 };
+pub(crate) use control::{can_be_moved, line_breaker_price, shove_and_follow, step_into};
 pub use crusader::execute_crusader_skill_rs;
 pub use defense::{
     BannerAuraEval, RangedPinThreatMap, SpearwallPotentialRs, ZoCEntryTradeEv,
@@ -86,9 +87,13 @@ pub use enemy::{
     barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, moves, open_barrow, step_by_script,
     vampires_wait, zombie_to_possess,
 };
-pub(crate) use enemy::{cavalry_weight, rules_rites, strike_by_worth, wall_is_pointless};
+pub(crate) use enemy::{
+    aimed_shot, any_blow_against, blow_against, can_charge_to, cavalry_weight, is_scripted, land_charge, rules_rites, strike_by_worth,
+    take_root, wall_is_pointless, warcry_heard, whipped,
+};
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
+pub(crate) use execution::take_passing_step;
 pub use beast_skills::{can_spin_web, execute_spider_web, is_charmable, nightmare_damage};
 pub use focus::{
     compute_public_focus_targets_for_side, is_side_focus_target, refresh_public_focus_blackboard,

@@ -297,7 +297,8 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.flags2 & FL2_HAS_WARCRY) != 0 && (a.effects & EFF_WARCRY_USED) == 0 && my_zoc == 0 && b.round <= 3 {
+    let scripted = |ssid: u8| crate::policy::is_scripted(b, a, ssid);
+    if (a.flags2 & FL2_HAS_WARCRY) != 0 && !scripted(SSID_WARCRY) && (a.effects & EFF_WARCRY_USED) == 0 && my_zoc == 0 && b.round <= 3 {
         let (wc_ap, wc_fat) = a.slot_ap_fat(SSID_WARCRY, 6, 30);
         if a.ap >= wc_ap && (!a.uses_fatigue() || a.fat + wc_fat <= a.fat_max) {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
@@ -322,7 +323,7 @@ pub fn generate_enemy_bc_cands_mode(
                         let nb = b.map.neighbors[ft as usize][d];
                         if nb >= 0 && b.occ_actor[nb as usize] < 0 && b.map.static_blocked[nb as usize] == 0 {
                             let dn = b.map.tile_dist(a.tile, nb);
-                            if (2..=cmax).contains(&dn)
+                            if (1..=cmax).contains(&dn) && ((a.flags & FL_BEAST) != 0 || crate::policy::can_charge_to(b, uid, nb))
                                 && (b.map.levels[nb as usize] - b.map.levels[a.tile as usize]).abs() <= 1
                                 && (b.map.levels[nb as usize] - b.map.levels[ft as usize]).abs() <= 1
                             {
@@ -342,7 +343,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if !a.is_rooted() && (a.flags2 & FL2_HAS_LINE_BREAKER) != 0 && my_zoc >= 1 {
+    if !a.is_rooted() && (a.flags2 & FL2_HAS_LINE_BREAKER) != 0 && my_zoc >= 1 && !scripted(SSID_LINE_BREAKER) {
         let (lb_ap, lb_fat) = a.slot_ap_fat(SSID_LINE_BREAKER, 4, 30);
         if a.ap >= lb_ap && (!a.uses_fatigue() || a.fat + lb_fat <= a.fat_max) {
             'lb: for d in 0..6 {
@@ -401,13 +402,13 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_SHAMAN_ROOT) != 0 && my_zoc == 0 && a.ap >= 5 {
+    if (a.skills & SK_SHAMAN_ROOT) != 0 && !scripted(SSID_SHAMAN_ROOT) && my_zoc == 0 && a.ap >= 6 {
         for &fi in &foes[..nf] {
             let e = &b.actors[fi];
             if !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && b.map.tile_dist(a.tile, e.tile) <= 6 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_CC_DEBUFF, sub_op: ESUB_SHAMAN_ROOT, dest_tile: a.tile, target_uid: fi as i16,
-                    ap_cost: 5, fat_cost: 20, aux_tile: -1,
+                    ap_cost: 6, fat_cost: 15, aux_tile: -1,
                 });
                 break;
             }
@@ -415,14 +416,15 @@ pub fn generate_enemy_bc_cands_mode(
     }
     // 3f. Gen 86 v2 Missing High-Threat Enemy Skills: Throw Net, Shaman Insects, Spider Web, AoE Sweep, Stun
     if ((a.skills & SK_THROW_NET) != 0 || (a.flags2 & FL2_HAS_OFFHAND_NET) != 0) && a.ap >= 4 {
-        let (tn_ap, tn_fat) = a.slot_ap_fat(SSID_THROW_NET, 5, 15);
+        let (tn_ap, tn_fat) = a.slot_ap_fat(SSID_THROW_NET, 5, 25);
+        let net_range = { let (min, max) = a.slot_range(SSID_THROW_NET, 1, 2); min..=max };
         if a.ap >= tn_ap && (!a.uses_fatigue() || a.fat + tn_fat <= a.fat_max) {
             let mut best_nt: i16 = -1;
             let mut best_ns = -1e9f32;
             for &fi in &foes[..nf] {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if (1..=3).contains(&d) && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 {
+                if net_range.contains(&d) && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 && e.hp > 15 {
                     let sc = (if e.is_2h() || e.is_chief() { 40.0 } else { 15.0 }) + (e.mdef as f32) - (d as f32) * 5.0;
                     if sc > best_ns { best_ns = sc; best_nt = fi as i16; }
                 }
@@ -435,8 +437,8 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_INSECTS) != 0 && my_zoc == 0 && a.ap >= 4 {
-        let (ins_ap, ins_fat) = a.slot_ap_fat(SSID_INSECTS, 4, 15);
+    if (a.skills & SK_INSECTS) != 0 && !scripted(SSID_INSECTS) && my_zoc == 0 && a.ap >= 6 {
+        let (ins_ap, ins_fat) = a.slot_ap_fat(SSID_INSECTS, 6, 15);
         if a.ap >= ins_ap && (!a.uses_fatigue() || a.fat + ins_fat <= a.fat_max) {
             let mut best_it: i16 = -1;
             let mut best_is = -1e9f32;
@@ -470,7 +472,9 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & (SK_AOE_SWEEP | SK_AOE_SPLIT | SK_AOE_THRESH_REAP)) != 0 && my_zoc >= 1 && a.ap >= 4 {
+    // A script has already looked at the tiles each area attack of a live unit would strike.
+    let swept = (a.flags2 & FL2_LIVE_SKILLS) != 0 && !b.is_mirror && a.primary_attack_slot_idx().is_some();
+    if (a.skills & (SK_AOE_SWEEP | SK_AOE_SPLIT | SK_AOE_THRESH_REAP)) != 0 && !swept && my_zoc >= 1 && a.ap >= 4 {
         let (swp_ap, swp_fat) = if a.has_skill_slot(SSID_AOE_THRESH) {
             a.slot_ap_fat(SSID_AOE_THRESH, if a.is_2h() { 6 } else { 4 }, 25)
         } else if a.has_skill_slot(SSID_AOE_REAP) {
@@ -509,7 +513,7 @@ pub fn generate_enemy_bc_cands_mode(
             }
         }
     }
-    if (a.skills & SK_AOE_SPLIT) != 0 && a.disarm_turns == 0 && my_zoc >= 1 && a.ap >= 6 {
+    if (a.skills & SK_AOE_SPLIT) != 0 && !swept && a.disarm_turns == 0 && my_zoc >= 1 && a.ap >= 6 {
         let (sp_ap, sp_fat) = a.slot_ap_fat(SSID_AOE_SPLIT, 6, 30);
         if a.ap >= sp_ap && (!a.uses_fatigue() || a.fat + sp_fat <= a.fat_max) {
             let mut best_aim = -1i16;
@@ -1256,8 +1260,8 @@ pub fn generate_enemy_bc_cands_mode(
             });
         }
     }
-    if ((a.skills & SK_GOBLIN_WHIP) != 0 || (is_v6 && a.has_skill_slot(SSID_GOBLIN_WHIP))) && a.ap >= 3 {
-        let (gw_ap, gw_fat) = a.slot_ap_fat(SSID_GOBLIN_WHIP, 3, 0);
+    if ((a.skills & SK_GOBLIN_WHIP) != 0 || (is_v6 && a.has_skill_slot(SSID_GOBLIN_WHIP))) && !scripted(SSID_GOBLIN_WHIP) && a.ap >= 3 {
+        let (gw_ap, gw_fat) = a.slot_ap_fat(SSID_GOBLIN_WHIP, 3, 5);
         let (_, gw_rmax) = if is_v6 { a.slot_range(SSID_GOBLIN_WHIP, 1, 4) } else { (1, 1) };
         if a.ap >= gw_ap && (!a.uses_fatigue() || a.fat + gw_fat <= a.fat_max) {
             for i in 0..b.n_actors {
@@ -1389,7 +1393,7 @@ pub fn generate_enemy_bc_cands_mode(
             });
         }
         // Aimed Shot option for archers (EBC5 respects live skill slots, usability, fatigue & range!)
-        if pri.is_ranged && best_t1 >= 0 {
+        if pri.is_ranged && (best_t1 >= 0 || a.has_skill_slot(SSID_AIMED_SHOT)) {
             if enable_v5_macros {
                 let has_as = (a.has_skill_slot(SSID_AIMED_SHOT)
                     || ((a.skills & SK_AIMED_SHOT) != 0 && (a.flags2 & FL2_LIVE_SKILLS) == 0))
@@ -1397,19 +1401,24 @@ pub fn generate_enemy_bc_cands_mode(
                 if has_as {
                     let (as_ap, as_fat) = a.slot_ap_fat(SSID_AIMED_SHOT, 7, 20);
                     let (as_rmin, as_rmax) = a.slot_range(SSID_AIMED_SHOT, 2, 8);
-                    let d_bt1 = b.map.tile_dist(a.tile, b.actors[best_t1 as usize].tile);
+                    // An aimed shot flies farther than the usual one.
+                    let aim = if best_t1 >= 0 { best_t1 } else {
+                        foes[..nf].iter().filter(|&&fi| has_los(&b.map, a.tile, b.actors[fi].tile))
+                            .min_by_key(|&&fi| b.map.tile_dist(a.tile, b.actors[fi].tile)).map_or(-1, |&fi| fi as i16)
+                    };
+                    let d_bt1 = if aim >= 0 { b.map.tile_dist(a.tile, b.actors[aim as usize].tile) } else { 99 };
                     if a.ap >= as_ap
                         && (!a.uses_fatigue() || a.fat + as_fat <= a.fat_max)
                         && d_bt1 >= as_rmin
                         && d_bt1 <= as_rmax
                     {
                         push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                            act_type: EACT_ATTACK_RANGED, sub_op: ESUB_AIMED_SHOT, dest_tile: a.tile, target_uid: best_t1,
+                            act_type: EACT_ATTACK_RANGED, sub_op: ESUB_AIMED_SHOT, dest_tile: a.tile, target_uid: aim,
                             ap_cost: as_ap as i8, fat_cost: as_fat as i8, aux_tile: -1,
                         });
                     }
                 }
-            } else if (a.skills & SK_AIMED_SHOT) != 0 && a.ap >= 7 {
+            } else if best_t1 >= 0 && (a.skills & SK_AIMED_SHOT) != 0 && a.ap >= 7 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_ATTACK_RANGED, sub_op: ESUB_AIMED_SHOT, dest_tile: a.tile, target_uid: best_t1,
                     ap_cost: 7, fat_cost: 14, aux_tile: -1,
@@ -1640,12 +1649,6 @@ pub fn generate_enemy_bc_cands_mode(
                     ap_cost: sap as i8, fat_cost: sfat as i8, aux_tile: -1,
                 });
             }
-            SSID_RF_COMMAND | SSID_RF_ENCOURAGE | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT => {
-                push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                    act_type: EACT_MORALE_CASTER, sub_op: ESUB_OFFICER_CMD, dest_tile: a.tile, target_uid: -1,
-                    ap_cost: sap as i8, fat_cost: sfat as i8, aux_tile: -1,
-                });
-            }
             SSID_PUNCTURE | SSID_DECAPITATE | SSID_KNOCK_BACK | SSID_SHIELD_BASH | SSID_HOOK | SSID_REPEL | SSID_DISARM => {
                 let (eact, esub) = match sl.ssid {
                     SSID_PUNCTURE => (EACT_ATTACK_MELEE, ESUB_PUNCTURE),
@@ -1666,6 +1669,13 @@ pub fn generate_enemy_bc_cands_mode(
                     let fe = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, fe.tile);
                     if d >= rmin && d <= rmax && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() <= 1 {
+                        // A swordmaster's kick has its own script.
+                        if sl.ssid == SSID_KNOCK_BACK && !a.has_shield() && scripted(SSID_SM_TACKLE) {
+                            continue;
+                        }
+                        if sl.ssid == SSID_SHIELD_BASH && (fe.daze_turns > 0 || (fe.flags2 & FL2_IMM_DAZE) != 0) {
+                            continue;
+                        }
                         let sc = match sl.ssid {
                             SSID_PUNCTURE => (fe.body_arm as f32) - (fe.hp as f32) * 0.5,
                             SSID_DECAPITATE => (1.0 - fe.hp_pct()) * 100.0,
@@ -1678,7 +1688,7 @@ pub fn generate_enemy_bc_cands_mode(
                 if bt >= 0 {
                     push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                         act_type: eact, sub_op: esub, dest_tile: a.tile, target_uid: bt,
-                        ap_cost: sap as i8, fat_cost: sfat as i8, aux_tile: -1,
+                        ap_cost: sap as i8, fat_cost: sfat as i8, aux_tile: if eact == EACT_CC_DEBUFF { si as i16 } else { -1 },
                     });
                 }
             }

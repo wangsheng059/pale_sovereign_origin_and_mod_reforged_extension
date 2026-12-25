@@ -260,6 +260,7 @@ impl AttackProfile {
                 .unwrap_or(a.dir_mult)
         };
         let is_live = (a.flags2 & FL2_LIVE_SKILLS) != 0;
+        let own_blow = pri_sl.filter(|_| matches!(pri_ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE) && a.primary_attack_slot_idx() == pri_idx);
         // Gen 87 Pillar 1: Zero Double-Discounting for Spear Mastery & Vigorous Assault when `FL2_LIVE_SKILLS` is active!
         if !is_r && (a.perks & PERK_MAST_SPEAR) != 0 && (a.flags2 & FL2_HAS_SPEAR_WEP) != 0 {
             let max_sp_mv = if a.is_2h() { 0 } else { 1 };
@@ -277,7 +278,7 @@ impl AttackProfile {
         if a.perks & PERK_VIGOROUS_ASSAULT != 0 && (!is_r || a.flags & FL_IS_THROW != 0) {
             (ap_c, fat_c) = va_cost(a, pri_idx, ap_c, fat_c, a.va_root_tiles, a.va_tiles);
         }
-        Self {
+        let mut p = Self {
             is_ranged: is_r,
             is_aoe: false,
             is_stun: false,
@@ -346,6 +347,33 @@ impl AttackProfile {
             couched: 0,
             charge_bonus: 0,
             astray: false,
+        };
+        if let Some(sl) = own_blow {
+            p.take_secondary_traits(sl);
+            if p.is_rupture && sl.dir_mult_pct == 0 {
+                p.dir_mult = 0.25;
+            }
+            if p.is_crush_armor && sl.arm_mult_pct == 0 {
+                p.arm_mult = a.arm_mult * 2.0;
+            }
+            p.use_shield |= p.is_lash;
+        }
+        p
+    }
+
+    /// What sets a rupture, a pound or a gash apart from a plain blow.
+    fn take_secondary_traits(&mut self, sl: &SkillSlot) {
+        let sf = sl.sec_flags16();
+        self.is_rupture = sl.ssid == SSID_RUPTURE;
+        self.is_crush_armor = sf & SEC_FL_MIN10_ARMOR_ONLY != 0;
+        self.is_lash = sf & SEC_FL_FORCE_HEAD != 0;
+        self.is_gash = sf & SEC_FL_BLEED_GASH != 0;
+        self.is_gouge = sf & SEC_FL_GOUGE != 0;
+        self.is_devastating = sf & SEC_FL_DEVASTATING_BLOW != 0;
+        self.is_lunge = !self.is_rending_pounce && sf & SEC_FL_LUNGE != 0;
+        self.cascade = sf & SEC_FL_CASCADE_3HIT != 0;
+        if (self.is_gash && !self.is_gouge || self.is_rupture) && self.hit_bonus == 0 {
+            self.hit_bonus = 5;
         }
     }
 
@@ -432,11 +460,15 @@ impl AttackProfile {
         p
     }
 
+    /// `overhead_strike` and `smite` add 20 to their own roll; pummel and deep impact of the same mace do not.
+    pub fn is_mere_weapon_blow(&self) -> bool {
+        self.is_pummel || self.sec_flags & SEC_FL_DEEP_IMPACT != 0
+    }
+
     /// Build a secondary single-target attack profile from a specific `(SkillSlot, dmg_meta)` + optional slot index (A3).
     pub fn from_secondary_slot(a: &FlatActor, sl: SkillSlot, sec_dm: u8, slot_idx: Option<usize>) -> Self {
         let mut p = Self::primary_of(a);
         let is_r = (sl.flags & SSLOT_FL_RANGED) != 0;
-        let sf = sl.sec_flags16();
         p.is_ranged = is_r;
         p.is_aoe = false;
         p.is_quick_shot = false;
@@ -445,8 +477,7 @@ impl AttackProfile {
         p.is_rending_pounce = sl.ssid == SSID_PALE_RENDING_POUNCE;
         p.is_heavy_cleave = sl.ssid == SSID_RF_HEAVY_CLEAVE;
         p.is_great_cleave = sl.ssid == SSID_RF_GREAT_CLEAVE;
-        p.is_rupture = sl.ssid == SSID_RUPTURE;
-        p.sec_flags = sf;
+        p.sec_flags = sl.sec_flags16();
         p.slot_wep_meta = slot_idx
             .filter(|&i| i < MAX_SKILL_SLOTS)
             .map(|i| a.slot_wep_meta[i])
@@ -457,13 +488,6 @@ impl AttackProfile {
             sec_dm
         };
         p.no_hitchance = (sec_dm & SDMG_NO_HITCHANCE) != 0;
-        p.is_crush_armor = (sf & SEC_FL_MIN10_ARMOR_ONLY) != 0;
-        p.is_lash = (sf & SEC_FL_FORCE_HEAD) != 0;
-        p.is_gash = (sf & SEC_FL_BLEED_GASH) != 0;
-        p.is_gouge = (sf & SEC_FL_GOUGE) != 0;
-        p.is_devastating = (sf & SEC_FL_DEVASTATING_BLOW) != 0;
-        p.is_lunge = !p.is_rending_pounce && (sf & SEC_FL_LUNGE) != 0;
-        p.cascade = (sf & SEC_FL_CASCADE_3HIT) != 0;
         p.fat_is_final = true;
 
         let (mut ap_c, mut fat_c) = if let Some(idx) = slot_idx {
@@ -483,9 +507,7 @@ impl AttackProfile {
         if let Some(per_tile) = a.dist_of(slot_idx).filter(|_| is_r) {
             p.dist_pen = per_tile.into();
         }
-        if (p.is_gash && !p.is_gouge && p.hit_bonus == 0) || (p.is_rupture && p.hit_bonus == 0) {
-            p.hit_bonus = 5;
-        }
+        p.take_secondary_traits(&sl);
         p.dmg_mult = if p.is_zombie_orc_bite || p.is_rending_pounce {
             1.0
         } else if p.is_great_cleave {

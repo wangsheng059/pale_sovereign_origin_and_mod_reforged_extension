@@ -924,7 +924,10 @@ fn parse_live_public_value_inner(
                                 dir_mult_pct: ba[9].as_u64().unwrap_or(30).clamp(0, 100) as u8,
                                 ammo: ba.get(10).and_then(|x| x.as_u64()).unwrap_or(0).min(30) as u8,
                                 flags: ba.get(11).and_then(|x| x.as_u64()).unwrap_or(0).min(255) as u8,
-                                _pad: 0,
+                                make: BagWeaponSlot::make_of(
+                                    ba.get(12).and_then(Value::as_u64).unwrap_or(0) as u16,
+                                    ba.get(13).and_then(Value::as_i64).filter(|&r| r >= 0).map(|r| r.min(62) as i8),
+                                ),
                             };
                             match kind {
                                 BAG_WEP_REACH_2H => a.flags |= FL_BAG_POLEARM,
@@ -2430,6 +2433,10 @@ fn parse_live_public_value_inner(
             }
             if let Some(j) = av.get("hkLastTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].hook_last_target_uid = j as i16;
+            }
+            if let Some(j) = av.get("vip").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].vip_uid = j as i8;
+                state.actors[uid].vip_radius = av.get("vipR").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 9) as u8;
             }
             if let Some(j) = av.get("masterId").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].master_uid = j as i16;

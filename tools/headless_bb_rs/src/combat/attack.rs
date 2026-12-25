@@ -1099,6 +1099,7 @@ fn resolve_expected_hit(
                     }
                     b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                     fortified_shove(b, atk_uid, actual_tgt, prof);
+                    b.actors[actual_tgt].tire_by_shove();
                     b.refresh_dynamic_auras();
                     settle_push(b, actual_tgt);
                 }
@@ -1203,6 +1204,7 @@ fn resolve_expected_hit(
         && !prof.is_zombie_orc_bite
         && !prof.is_body_attack()
         && b.actors[atk_uid].pri_is_overhead != 0
+        && !prof.is_mere_weapon_blow()
         && !prof.is_slay_mount()
         && !prof.is_ranged
         && !prof.is_stun
@@ -2636,6 +2638,7 @@ fn resolve_hit_roll(
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
                 fortified_shove(b, atk_uid, actual_tgt, prof);
+                b.actors[actual_tgt].tire_by_shove();
                 b.refresh_dynamic_auras();
                 settle_push(b, actual_tgt);
             }
@@ -2710,7 +2713,7 @@ fn resolve_hit_roll(
         base_roll += 20.0;
     }
     base_roll += f32::from(prof.charge_bonus);
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_mere_weapon_blow() && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -3360,6 +3363,7 @@ fn resolve_hit_roll(
                     b.actors[actual_tgt].tile = push_t;
                 }
                 b.actors[actual_tgt].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+                b.actors[actual_tgt].tire_by_shove();
                 if b.occ_actor[tt as usize] < 0 && !b.actors[atk_uid].is_rooted() && (b.map.levels[tt as usize] - b.map.levels[at as usize]).abs() <= 1 {
                     b.occ_actor[at as usize] = -1;
                     b.occ_actor[tt as usize] = atk_uid as i16;

@@ -2,11 +2,11 @@
 
 use super::morale::roll_morale_check;
 use super::effects::{
-    apply_direct_hp_damage, apply_fire_tile_damage, apply_unowned_damage, clear_cover_ally_link,
+    apply_direct_hp_damage, apply_fire_tile_damage, apply_unowned_damage, clear_cover_ally_link, land_shell,
     clear_sanguine_curse_link, tick_rf_bleeding_once, tick_spider_poison_once,
-    trigger_nine_lives_if_eligible, try_uc_deferred_death, try_uc_rise_from_bones,
+    trigger_nine_lives_if_eligible,
 };
-use super::death::{flush_pending_death_bursts, on_actor_killed};
+use super::death::on_actor_killed;
 use super::movement::move_actor;
 use crate::hex::zoc_count_at;
 use crate::state::*;
@@ -132,6 +132,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     if b.actors[uid].side == 1 {
         b.actors[uid].unlock_skills();
+        b.actors[uid].effects &= !EFF_WARCRY_USED;
     }
     b.actors[uid].cmd_swap_spent = 0;
     b.actors[uid].spear_mastery_spent = 0;
@@ -325,40 +326,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
 
-    // Exact Reforged `fire_mortar_skill.nut:17`: delayed mortar shell impacts marked tile + 1-hex ring on mortar's NEXT turn!
-    if b.actors[uid].mortar_target_tile >= 0 {
-        let mt = b.actors[uid].mortar_target_tile;
-        b.actors[uid].mortar_target_tile = -1;
-        let m_side = b.actors[uid].side;
-        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
-        for i in 0..b.n_actors {
-            if b.actors[i].alive() && b.map.tile_dist(mt, b.actors[i].tile) <= 1 {
-                let dmg = b.rng.randint(25, 45);
-                let arm_d = (dmg / 2).min(b.actors[i].body_arm as i32);
-                b.actors[i].body_arm = (b.actors[i].body_arm - arm_d as i16).max(0);
-                let hp_d = (dmg - arm_d / 2).max(5);
-                b.actors[i].apply_hp_damage_uc_aware(hp_d as i16);
-                super::talents::on_wounded(b, i, hp_d);
-                if b.actors[i].side != m_side {
-                    if m_side == 0 { b.p_dmg += hp_d + arm_d; } else { b.e_dmg += hp_d + arm_d; }
-                }
-                if (b.actors[i].flags2 & FL2_IMM_DAZE) == 0 {
-                    b.daze(i, 1);
-                }
-                if b.actors[i].hp <= 0 {
-                    if !trigger_nine_lives_if_eligible(b, i)
-                        && !try_uc_rise_from_bones(b, i)
-                        && !try_uc_deferred_death(b, i)
-                    {
-                        on_actor_killed(b, Some(uid), i, false);
-                    }
-                }
-            }
-        }
-        b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
-        if b.death_burst_defer_depth == 0 {
-            flush_pending_death_bursts(b);
-        }
+    let shell_fell = b.actors[uid].mortar_target_tile >= 0;
+    if shell_fell {
+        land_shell(b, uid);
     }
 
     // Gen 88 (#28): `perk.rf_tempo` carries over previous turn stacks for initiative & locks this-turn AP / Fat discount!
@@ -439,7 +409,8 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             b.actors[uid].inspiring_ap_bonus = 3;
         }
     }
-    b.actors[uid].ap = if b.actors[uid].unhorsed { 0 } else { b.actors[uid].dynamic_ap_max() };
+    // `updateImpact` leaves the mortar without points for the turn.
+    b.actors[uid].ap = if b.actors[uid].unhorsed || shell_fell { 0 } else { b.actors[uid].dynamic_ap_max() };
     if b.actors[uid].uses_fatigue() && !b.actors[uid].is_uc_deathless() {
         let mut eff_rec = b.actors[uid].fat_rec as f32;
         // Gen 88 (#44 & #66): `pale_corpse_poison` (-5) & `rf_sanguine_curse` (-3) reduce FatigueRecoveryRate before multipliers

@@ -19,6 +19,7 @@ mod undead;
 pub use undead::{
     barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, open_barrow, vampires_wait, zombie_to_possess,
 };
+pub(crate) use humans::{aimed_shot, any_blow_against, blow_against, can_charge_to, is_scripted, land_charge, take_root, warcry_heard, whipped};
 
 use crate::state::*;
 

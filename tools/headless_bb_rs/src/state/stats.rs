@@ -767,6 +767,11 @@ impl FlatActor {
         }
     }
 
+    /// `applyFatigueDamage(target, 10)` of every skill that shoves somebody.
+    pub fn tire_by_shove(&mut self) {
+        self.add_fatigue((10.0 * self.fatigue_effect_mult()).round() as i16);
+    }
+
     pub fn shed_fatigue(&mut self, amount: i16) {
         if !self.is_uc_deathless() {
             self.fat = (self.fat - amount).max(0);

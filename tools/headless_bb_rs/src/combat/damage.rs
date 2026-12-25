@@ -438,7 +438,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     if prof.is_great_cleave {
         avg_base += 20.0;
     }
-    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && atk.pri_is_overhead != 0 && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
+    if !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && atk.pri_is_overhead != 0 && !prof.is_mere_weapon_blow() && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_aoe && !prof.is_crush_armor {
         avg_base += 20.0;
     }
     let (dg_mm, dg_da, dg_ha) = if prof.drops_double_grip() {

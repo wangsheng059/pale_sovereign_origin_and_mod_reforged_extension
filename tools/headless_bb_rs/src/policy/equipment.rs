@@ -204,7 +204,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 flags: (if act.is_2h() { BAG_FL_2H } else { 0 })
                     | (if act.is_ranged() { BAG_FL_RANGED } else { 0 })
                     | (if (act.flags & FL_IS_LOADED) != 0 { BAG_FL_LOADED } else { 0 }),
-                _pad: 0,
+                make: 0,
             };
             if (act.flags2 & FL2_HAS_FIREARM) != 0 && (act.flags & FL_IS_LOADED) != 0 {
                 act.flags2 |= FL2_BAG_HANDGONNE;
@@ -306,7 +306,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 flags: (if act.is_2h() { BAG_FL_2H } else { 0 })
                     | (if act.is_ranged() { BAG_FL_RANGED } else { 0 })
                     | (if (act.flags & FL_IS_LOADED) != 0 { BAG_FL_LOADED } else { 0 }),
-                _pad: 0,
+                make: 0,
             };
             if act.is_2h() && !act.is_ranged() && (act.flags & FL_HAS_POLEARM_WEP) != 0 {
                 act.flags |= FL_BAG_POLEARM;
@@ -423,7 +423,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 flags: (if act.is_2h() { BAG_FL_2H } else { 0 })
                     | (if act.is_ranged() { BAG_FL_RANGED } else { 0 })
                     | (if (act.flags & FL_IS_LOADED) != 0 { BAG_FL_LOADED } else { 0 }),
-                _pad: 0,
+                make: 0,
             };
             if act.is_2h() && !act.is_ranged() && (act.flags & FL_HAS_POLEARM_WEP) != 0 {
                 act.flags |= FL_BAG_POLEARM;
@@ -531,7 +531,7 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 flags: (if act.is_2h() { BAG_FL_2H } else { 0 })
                     | (if act.is_ranged() { BAG_FL_RANGED } else { 0 })
                     | (if (act.flags & FL_IS_LOADED) != 0 { BAG_FL_LOADED } else { 0 }),
-                _pad: 0,
+                make: 0,
             };
             act.flags = (act.flags
                 & !(FL_IS_BOW | FL_IS_XBOW | FL_IS_THROW | FL_HAS_POLEARM_WEP | FL_HAS_CLEAVER_WEP))

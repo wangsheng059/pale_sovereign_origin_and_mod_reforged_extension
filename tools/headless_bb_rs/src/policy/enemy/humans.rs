@@ -1,7 +1,100 @@
 //! Human soldiers, outlaws, orcs and goblins.
 
+mod blows;
+mod greenskins;
+mod guard;
+mod lunge;
+mod mortar;
+mod orders;
+mod shoves;
+mod steps;
+mod sweeps;
+mod weapons;
+
+pub(crate) use blows::{aimed_shot, any_blow_against, blow_against};
+pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard, whipped};
+
 use crate::state::*;
 
-pub(super) fn step(_b: &mut FlatBattleState, _uid: usize) -> Option<u8> {
-    None
+const ORDERS: u8 = 1;
+const SWEEPS: u8 = 2;
+const GREENSKINS: u8 = 4;
+const SHOVES: u8 = 8;
+const STEPS: u8 = 16;
+const LUNGE: u8 = 32;
+
+/// `ConsiderBehaviorsCutoff`: the live AI draws among its behaviors by score, without those below this part of the best.
+const CUTOFF: f32 = 0.25;
+
+fn script_for(slot: &SkillSlot) -> u8 {
+    if lunge::is_lunge(slot) { LUNGE } else { script_of(slot.ssid) }
+}
+
+/// The script that knows what to do with a skill.
+fn script_of(ssid: u8) -> u8 {
+    match ssid {
+        SSID_RF_ONSLAUGHT | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_COMMAND => ORDERS,
+        SSID_WARCRY | SSID_DRUMS_OF_WAR | SSID_CRACK_THE_WHIP | SSID_GOBLIN_WHIP | SSID_SHAMAN_ROOT | SSID_INSECTS => GREENSKINS,
+        SSID_PASSING_STEP | SSID_GAIN_GROUND | SSID_COVER_ALLY => STEPS,
+        _ if sweeps::is_area_attack(ssid) => SWEEPS,
+        _ if shoves::is_shove(ssid) => SHOVES,
+        _ => 0,
+    }
+}
+
+pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    if b.actors[uid].vip_uid >= 0 {
+        if let Some(result) = guard::act(b, uid) {
+            return Some(result);
+        }
+    }
+    let a = &b.actors[uid];
+    if a.skills & (SK_FIRE_MORTAR | SK_LOAD_MORTAR) != 0 {
+        if let Some(result) = mortar::act(b, uid) {
+            return Some(result);
+        }
+    }
+    let a = &b.actors[uid];
+    if a.n_bag_weapons > 0 && weapons::change(b, uid) {
+        return Some(1);
+    }
+    let a = &b.actors[uid];
+    let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
+    let lent = if a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 { SHOVES } else { 0 }
+        | if a.move_under_cover_ready != 0 { STEPS } else { 0 };
+    let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(lent, |all, s| all | script_for(s));
+    let acted = scripts & SWEEPS != 0 && sweeps::strike(b, uid)
+        || scripts & ORDERS != 0 && orders::give(b, uid)
+        || scripts & GREENSKINS != 0 && greenskins::act(b, uid)
+        || scripts & SHOVES != 0 && shoves::shove(b, uid)
+        || scripts & STEPS != 0 && steps::act(b, uid)
+        || scripts & LUNGE != 0 && lunge::act(b, uid);
+    acted.then_some(1)
+}
+
+/// Whether a script here decides when the unit uses this skill, so that the model must not.
+pub(crate) fn is_scripted(b: &FlatBattleState, a: &FlatActor, ssid: u8) -> bool {
+    a.side == 1 && !b.is_mirror && script_of(ssid) != 0 && a.has_skill_slot(ssid)
+}
+
+/// Action points and fatigue of a skill the unit can use right now.
+fn payable(a: &FlatActor, ssid: u8) -> Option<(i16, i16)> {
+    let slot = a.find_skill_slot_idx(ssid)?;
+    let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+    (!a.is_live_slot_idx_root_unusable(slot) && a.ap >= ap && a.can_afford_skill_fat(fat)).then_some((ap, fat))
+}
+
+fn pay(b: &mut FlatBattleState, uid: usize, (ap, fat): (i16, i16)) {
+    let a = &mut b.actors[uid];
+    a.ap -= ap;
+    a.spend_skill_fat(fat);
+    a.used_skill = 1;
+}
+
+/// Whether a behavior of this score is picked over another one.
+fn wins_draw(b: &mut FlatBattleState, score: f32, other: f32) -> bool {
+    if score < other * CUTOFF {
+        return false;
+    }
+    other < score * CUTOFF || b.rng.next_f32() * (score + other) < score
 }
