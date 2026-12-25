@@ -35,7 +35,7 @@ pub struct BeastState {
     /// Size of a sand golem, 1..=3; a ghoul keeps his in `nach_tier`. Of others a count: spiders hatched from
     /// the eggs, tentacles the kraken has lost, elites its matriarch has laid.
     pub size: u8,
-    /// Turns left of `effects.sleeping`; 0 on a sleeper means that nobody counted them.
+    /// Turns left of `effects.sleeping`.
     pub sleep_turns: i8,
     /// Turns left of `effects.lindwurm_acid`.
     pub acid_turns: i8,
@@ -150,7 +150,8 @@ impl FlatActor {
             }
             _ => {}
         }
-        self.beast.sleep_turns = n("sleepT").unwrap_or(0).clamp(0, 20) as i8;
+        // Of the three turns an old client leaves open, the middle.
+        self.beast.sleep_turns = n("sleepT").unwrap_or(2 * i64::from(self.is_sleeping())).clamp(0, 20) as i8;
         self.beast.acid_turns = n("acidT").unwrap_or(0).clamp(0, 20) as i8;
         // An old client does not say how long; the middle of the turns is the best guess.
         let spent = |ssid| self.find_skill_slot(ssid).is_some_and(|slot| slot.flags & SSLOT_FL_USABLE == 0);

@@ -211,7 +211,7 @@ pub(super) fn opportunity_attack(b: &mut FlatBattleState, eu: usize, uid: usize)
             if stun {
                 b.stun(uid, 1);
             } else {
-                b.daze(uid, 1);
+                b.daze(uid, 2);
             }
         }
         Some(strike) => {

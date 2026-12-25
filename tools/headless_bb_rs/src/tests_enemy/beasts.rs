@@ -478,11 +478,11 @@ fn a_hollenhund_bites_through_armor_and_chills_and_numbs() {
 
 #[test]
 fn a_monster_without_a_plain_attack_is_not_given_one() {
-    let mut b = scene(vec![target(1, 5, 5), unhold(5, 4), { let mut m = schrat(5, 6); m["id"] = json!(3); m }]);
-    for uid in 1..3 {
-        ready(&mut b, uid);
-        let (cands, n) = generate_enemy_bc_cands_v6(&b, uid);
-        assert!(cands[..n].iter().all(|c| c.act_type != EACT_ATTACK_MELEE), "{:?}", &cands[..n]);
+    for monster in [unhold(5, 4), schrat(5, 4), alp(2, 5, 4), hexe(5, 4), sapling(2, 5, 4), tail(5, 4), kraken(2, 5, 4), arm(2, 5, 4), trickster_god(5, 4)] {
+        let mut b = scene(vec![target(1, 5, 5), monster]);
+        ready(&mut b, 1);
+        let (cands, n) = generate_enemy_bc_cands_v6(&b, 1);
+        assert!(cands[..n].iter().all(|c| c.act_type != EACT_ATTACK_MELEE), "{:?}: {:?}", b.actors[1].beast.kind, &cands[..n]);
     }
 }
 
@@ -667,4 +667,20 @@ fn the_client_tells_how_long_things_last() {
     assert_eq!([1, 2].map(|u| b.actors[u].beast.ready_round), [3, 4], "round 2 is still to come for the first");
     assert_eq!(b.actors[3].beast.size, 3);
     assert_eq!(b.actors[6].other_half(), Some(5));
+}
+
+#[test]
+fn walking_away_from_a_lindwurm_tail_stuns_or_dazes() {
+    let mut b = scene(vec![target(1, 5, 5), lindwurm(5, 3), tail(5, 4)]);
+    [b.actors[0].hp, b.actors[0].hp_max] = [900, 900];
+    let away = b.map.neighbors[b.actors[0].tile as usize].into_iter()
+        .find(|&t| b.is_tile_free(t) && b.map.tile_dist(t, b.actors[2].tile) == 2).unwrap();
+    b.active_uid = 0;
+    let seen = [1, 2, 3, 4, 5, 6, 7, 8].map(|seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        move_actor(&mut b, 0, away, 2, 4, 1);
+        (b.actors[0].stun_turns, b.actors[0].daze_turns)
+    });
+    assert!(seen.contains(&(1, 0)) && seen.contains(&(0, 2)), "{seen:?}");
 }

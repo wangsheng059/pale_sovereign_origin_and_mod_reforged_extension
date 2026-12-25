@@ -447,12 +447,12 @@ fn kraken(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 
 /// Grips a man, bites once the kraken is enraged, or comes up elsewhere (`ai_move_tentacle`).
 fn tentacle(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
-    let a = &b.actors[uid];
+    let (a, enraged) = (&b.actors[uid], is_kraken_enraged(b));
     let grip = affordable(a, SSID_KRAKEN_ENSNARE).and_then(|slot| {
         let may = |o: usize| is_worth_a_net(&b.actors[o]) && in_reach(b, uid, o, slot, i8::MAX);
         Some((slot, best_foe(b, uid, may, |o| net_score(b, uid, o))?))
     });
-    let bites = affordable(a, SSID_KRAKEN_BITE).filter(|_| is_kraken_enraged(b)).and_then(|slot| {
+    let bites = affordable(a, SSID_KRAKEN_BITE).filter(|_| enraged).and_then(|slot| {
         Some((slot, best_foe(b, uid, |o| in_reach(b, uid, o, slot, i8::MAX), |o| value(b, uid, o))?))
     });
     // 90 a tenth of the worth of a net against 130 and the 2.5 of `kraken_tentacle_agent`.
@@ -472,7 +472,7 @@ fn tentacle(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let (_, reach) = a.slot_range_by_idx(slot, 1, 8);
     let spots = (0..b.map.n_tiles as i16).filter(|&t| b.is_tile_free(t) && b.map.tile_dist(a.tile, t) <= reach);
     let worth = |t: i16| {
-        let prey = foes(b, uid).filter(|&o| b.map.tile_dist(b.actors[o].tile, t) <= 2 && !b.actors[o].is_rooted());
+        let prey = foes(b, uid).filter(|&o| b.map.tile_dist(b.actors[o].tile, t) <= 2 && (enraged || !b.actors[o].is_rooted()));
         let best = prey.map(|o| value(b, uid, o)).fold(0.0, f32::max);
         if best > 0.0 { 20.0 * best - home.map_or(0, |h| b.map.tile_dist(h, t)) as f32 } else { f32::MIN }
     };
