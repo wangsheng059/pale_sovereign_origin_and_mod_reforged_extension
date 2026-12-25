@@ -136,6 +136,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 }
                 return 0;
             }
+            let ti = crate::policy::aim(b, uid, ti);
             let mut prof = AttackProfile::primary_of(&b.actors[uid]);
             // The live AI draws one of its shots by what they are worth: an aimed one is only certain out of plain reach.
             let draws = b.has_own_ai(uid) && !b.is_mirror && prof.is_ranged && b.actors[uid].ap >= prof.ap_cost
@@ -778,6 +779,23 @@ fn without_refused(b: &FlatBattleState, uid: usize, cands: &mut [EnemyBcCand], n
 /// How often a fighter with somebody to strike at thinks of slipping away (`ai_disengage`): 20 of 228 recorded chances.
 const SLIPS_AWAY: f32 = 0.09;
 
+/// Of the candidates of a fighter with somebody to strike at: no walking and no waiting, if the list knows a blow at all.
+fn blows_only(cands: &mut [EnemyBcCand], n: usize, slips: bool) -> usize {
+    let is_blow = |c: &EnemyBcCand| matches!(c.act_type, EACT_ATTACK_MELEE | EACT_AOE_OR_SPECIAL | EACT_CHARGE_OR_LB);
+    if !cands[..n].iter().any(is_blow) {
+        return n;
+    }
+    let left = without_steps(cands, n, slips);
+    let mut kept = 0;
+    for i in 0..left {
+        if cands[i].act_type != EACT_WAIT_OR_PASS {
+            cands[kept] = cands[i];
+            kept += 1;
+        }
+    }
+    kept
+}
+
 /// Without walking, and without footwork unless he `slips` away.
 fn without_steps(cands: &mut [EnemyBcCand], n: usize, slips: bool) -> usize {
     let mut kept = 0;
@@ -886,7 +904,7 @@ fn step_by_model(b: &mut FlatBattleState, uid: usize, model: &EnemyBcModel, temp
     nc = without_refused(b, uid, &mut cands, nc);
     if as_live && crate::policy::has_blow_at_hand(b, uid) {
         let slips = b.rng.next_f32() < SLIPS_AWAY;
-        nc = without_steps(&mut cands, nc, slips);
+        nc = blows_only(&mut cands, nc, slips);
     } else if as_live && moves::shoots_from_here(b, uid) {
         nc = without_steps(&mut cands, nc, true);
     }

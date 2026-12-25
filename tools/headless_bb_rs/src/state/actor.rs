@@ -37,11 +37,15 @@ pub struct Taste {
 
 impl Default for Taste {
     fn default() -> Self {
-        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 10, waits: false }
+        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false }
     }
 }
 
 impl Taste {
+    /// Orcs as their agents have it, for boards that do not say (`ai`): they hardly ever raise a shield or rest.
+    pub const ORC: Taste =
+        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false };
+
     pub fn from_json(v: &serde_json::Value) -> Self {
         let usual = Taste::default();
         let Some(list) = v.as_array() else { return usual };

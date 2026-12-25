@@ -2275,6 +2275,10 @@ fn parse_live_public_value_inner(
                 av.get("inSwp").and_then(|x| x.as_bool()),
                 av.get("immSwp").and_then(|x| x.as_bool()),
             );
+            let is_orc = [SSID_CHARGE, SSID_LINE_BREAKER, SSID_WARCRY].into_iter().any(|s| a.has_skill_slot(s)) && a.tac_abil_mask & TAC_SM_TACKLE == 0;
+            if av["ai"].is_null() && is_orc {
+                a.taste = super::Taste::ORC;
+            }
             explicit_lw[uid] = av.get("lwAct").and_then(|x| x.as_bool());
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;

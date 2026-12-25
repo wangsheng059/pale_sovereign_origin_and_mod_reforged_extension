@@ -14,7 +14,7 @@ mod steps;
 mod sweeps;
 mod weapons;
 
-pub(crate) use blows::{aimed_shot, blow_against, has_blow_at_hand};
+pub(crate) use blows::{aim, aimed_shot, blow_against, has_blow_at_hand};
 pub(crate) use stances::rules_stances;
 pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard, whipped};
 

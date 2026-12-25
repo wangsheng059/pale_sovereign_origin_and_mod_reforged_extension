@@ -4,7 +4,9 @@
 //! the scores. The scores here are those of `Const.AI.Behavior.Score`, the conditions those of `ai_attack_*`.
 
 use super::CUTOFF;
-use crate::combat::{calc_hitchance, deathblow_applies, execute_attack, forecast_damage, AttackProfile};
+use crate::combat::{
+    calc_hitchance, deathblow_applies, execute_attack, find_ranged_cover_blocker_from, forecast_damage, AttackProfile,
+};
 use crate::hex::{has_los, zoc_count_at};
 use crate::policy::enemy::{moves::is_shooter, strike::main_hand_skill};
 use crate::policy::has_usable_ammo;
@@ -158,8 +160,44 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
             && (plain.is_ranged || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
             && has_los(&b.map, a.tile, o.tile)
     };
-    let values = (0..b.n_actors).filter(|&i| near(&b.actors[i])).map(|i| (i, value(b, uid, i, &plain)));
-    values.max_by(|x, y| x.1.total_cmp(&y.1))
+    let reached = (0..b.n_actors).filter(|&i| near(&b.actors[i]));
+    if plain.is_ranged {
+        let shots = reached.map(|i| (i, shot(b, uid, i, &plain)));
+        return shots.max_by(|x, y| x.1.total_cmp(&y.1)).map(|(i, _)| (i, value(b, uid, i, &plain)));
+    }
+    reached.map(|i| (i, value(b, uid, i, &plain))).max_by(|x, y| x.1.total_cmp(&y.1))
+}
+
+/// What a shot at `target` is worth (`ai_attack_bow`): a miss still flies into the crowd around him, so those beside him
+/// count, his own worth hardly at all, and friends in the way or beside him are a reason against it. The weights are
+/// fitted to 1,400 recorded shots.
+fn shot(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
+    const OWN_WORTH: f32 = 0.05;
+    const IN_THE_WAY: f32 = 0.25;
+    let a = &b.actors[uid];
+    let tile = b.actors[target].tile;
+    let mut score = OWN_WORTH * value(b, uid, target, p);
+    if find_ranged_cover_blocker_from(b, uid, a.tile, target).is_some_and(|i| b.actors[i].side == a.side) {
+        score -= IN_THE_WAY;
+    }
+    if b.map.tile_dist(a.tile, tile) > 2 {
+        for t in b.map.neighbors[tile as usize].into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0) {
+            let i = b.occ_actor[t as usize] as usize;
+            score += if b.actors[i].side == a.side { -1.0 } else { value(b, uid, i, p) };
+        }
+    }
+    score
+}
+
+/// Whom an enemy who has decided to shoot at `target` really aims at.
+pub(crate) fn aim(b: &FlatBattleState, uid: usize, target: usize) -> usize {
+    let a = &b.actors[uid];
+    if !a.is_ranged() || a.flags2 & FL2_HAS_FIREARM != 0 || !b.has_own_ai(uid) || b.is_mirror
+        || b.map.tile_dist(a.tile, b.actors[target].tile) > AttackProfile::primary_of(a).max_r
+    {
+        return target;
+    }
+    best_target(b, uid).map_or(target, |(i, _)| i)
 }
 
 /// The profile of a slot that can be paid for and reaches the target.

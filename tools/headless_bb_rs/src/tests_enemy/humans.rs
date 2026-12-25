@@ -2,7 +2,7 @@ use super::*;
 use crate::combat::find_lunge_dest;
 use crate::hex::zoc_count_at;
 use crate::policy::{
-    blow_against, can_charge_to, has_blow_at_hand, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
+    aim, blow_against, can_charge_to, has_blow_at_hand, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
 };
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
@@ -1092,4 +1092,35 @@ fn a_blow_at_hand_is_one_he_can_pay_for() {
     b.actors[0].ap = 9;
     b.actors[1].tile = -1;
     assert!(!has_blow_at_hand(&b, 0));
+}
+
+#[test]
+fn archers_shoot_into_the_crowd_but_not_beside_their_own() {
+    let field = |others: &[(i64, i64, i64)]| {
+        let mut me = unit(1, 1, 6, 2);
+        (me["isRng"], me["isBow"], me["ammo"], me["pMaxR"]) = (json!(true), json!(true), json!(10), json!(7));
+        me["skSlots"] = json!([["actives.quick_shot", 4, 10, 2, 7, 0, 13]]);
+        let mut units = vec![me, unit(2, 0, 3, 7), unit(3, 0, 9, 7)];
+        units.extend(others.iter().enumerate().map(|(i, &(side, x, y))| unit(4 + i as i64, side, x, y)));
+        let mut b = scene(units);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let crowd = field(&[(0, 9, 8), (0, 10, 7)]);
+    assert!([2, 3, 4].contains(&aim(&crowd, 0, 1)), "those who stand together");
+    let brawl = field(&[(1, 9, 8), (1, 10, 7)]);
+    assert_eq!(aim(&brawl, 0, 2), 1, "the one without friends of the archer around him");
+    let mut mirror = brawl.clone();
+    mirror.is_mirror = true;
+    assert_eq!(aim(&mirror, 0, 2), 2);
+}
+
+#[test]
+fn a_board_that_does_not_say_knows_what_orcs_are_like() {
+    let mut orc = unit(1, 1, 6, 6);
+    orc["skSlots"] = json!([["actives.chop", 4, 10, 1, 1, 0, SLASH], ["actives.charge", 4, 20, 2, 3, 0, 8]]);
+    assert_eq!(scene(vec![orc.clone(), unit(2, 0, 6, 10)]).actors[0].taste.wall, 25);
+    orc["ai"] = json!([50, 25, 25, 0, 0, 50, 80, 0, 0]);
+    assert_eq!(scene(vec![orc, unit(2, 0, 6, 10)]).actors[0].taste.wall, 50);
+    assert_eq!(scene(vec![unit(1, 1, 6, 6), unit(2, 0, 6, 10)]).actors[0].taste.wall, 100);
 }

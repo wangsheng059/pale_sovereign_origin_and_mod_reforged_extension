@@ -23,7 +23,7 @@ pub use undead::{
     barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, open_barrow, vampires_wait, zombie_to_possess,
 };
 pub(crate) use humans::{
-    aimed_shot, blow_against, can_charge_to, has_blow_at_hand, is_scripted, land_charge, rules_stances, take_root, warcry_heard, whipped,
+    aim, aimed_shot, blow_against, can_charge_to, has_blow_at_hand, is_scripted, land_charge, rules_stances, take_root, warcry_heard, whipped,
 };
 
 use crate::state::*;
