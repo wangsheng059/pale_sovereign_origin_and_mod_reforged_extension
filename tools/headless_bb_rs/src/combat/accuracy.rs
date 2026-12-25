@@ -40,6 +40,16 @@ fn past_shield(t: &FlatActor, ranged: bool) -> (f32, f32) {
 
 /// Exact BB + Reforged `getHitchance` clamped to `[5, 95]` (matches `engine.py:calc_hitchance`).
 pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
+    hitchance(b, atk_uid, tgt_uid, prof, true)
+}
+
+/// The chance as the enemy AI sees it before it strikes: `special.rf_polearm_adjacency` counts the crowd around a
+/// long weapon only while the blow is being struck.
+pub fn foreseen_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> i32 {
+    hitchance(b, atk_uid, tgt_uid, prof, false)
+}
+
+fn hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile, struck: bool) -> i32 {
     let atk = &b.actors[atk_uid];
     let tgt = &b.actors[tgt_uid];
     if atk.tile < 0 || tgt.tile < 0 || (atk.tile as usize) >= b.map.n_tiles || (tgt.tile as usize) >= b.map.n_tiles {
@@ -208,7 +218,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         // Reforged `special.rf_polearm_adjacency`: -10 MSk per adjacent lower-reach enemy for 2-tile melee weapon skills
         // (`effects.spearwall` waives it outside the owner's turn).
         let warded = prof.brace || prof.spearwall_reaction || atk.effects & EFF_SPEARWALL != 0 && b.active_uid != atk_uid as i16;
-        if prof.max_r >= 2 && atk.pri_is_wep != 0 && !atk.mount.is_cavalry() && !warded {
+        if struck && prof.max_r >= 2 && atk.pri_is_wep != 0 && !atk.mount.is_cavalry() && !warded {
             let a_lvl = b.map.levels[atk.tile as usize];
             let mut lower_adj = 0i32;
             for dir_pa in 0..6 {

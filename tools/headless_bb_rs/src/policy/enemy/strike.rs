@@ -3,7 +3,7 @@
 //! The live AI weighs every weapon skill against every target on this scale: for riders always, for fighters
 //! on foot while anyone rides.
 
-use crate::combat::{calc_hitchance, expected_damage_against, AttackProfile};
+use crate::combat::{foreseen_hitchance, expected_damage_against, AttackProfile};
 use crate::state::*;
 
 /// `Tactics.DamageValue`: one point of damage on the scale of the behavior scores.
@@ -46,14 +46,14 @@ impl Hurt {
 
 pub(super) fn hurt(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) -> Hurt {
     let (raw, wear) = expected_damage_against(b, uid, foe, p);
-    Hurt { hit: calc_hitchance(b, uid, foe, p) as f32 * 0.01, raw, damage: raw.min(f32::from(b.actors[foe].hp)) + wear * WEAR }
+    Hurt { hit: foreseen_hitchance(b, uid, foe, p) as f32 * 0.01, raw, damage: raw.min(f32::from(b.actors[foe].hp)) + wear * WEAR }
 }
 
 /// `AI.getExpectedHurt`: what one free swing of `foe` does to `uid` on average.
 pub(super) fn swing_hurt(b: &FlatBattleState, foe: usize, uid: usize) -> f32 {
     let p = AttackProfile::reaction_of(&b.actors[foe]);
     let (hp, wear) = expected_damage_against(b, foe, uid, &p);
-    (hp + wear * WEAR) * calc_hitchance(b, foe, uid, &p) as f32 * 0.01
+    (hp + wear * WEAR) * foreseen_hitchance(b, foe, uid, &p) as f32 * 0.01
 }
 
 pub(super) fn target_value(b: &FlatBattleState, foe: usize, blow: &Hurt) -> f32 {

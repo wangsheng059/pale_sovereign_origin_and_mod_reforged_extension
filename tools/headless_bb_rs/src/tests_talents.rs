@@ -1,7 +1,7 @@
 //! Undead talents, traits and saints, and the stat rules they rest on.
 
 use crate::combat::{
-    calc_hitchance, damage_shield, execute_attack, expected_damage_against, move_actor, on_actor_killed, on_actor_turn_end, on_actor_turn_start,
+    calc_hitchance, damage_shield, execute_attack, expected_damage_against, foreseen_hitchance, move_actor, on_actor_killed, on_actor_turn_end, on_actor_turn_start,
     AttackProfile,
 };
 use crate::hex::surrounded_count;
@@ -545,4 +545,75 @@ fn a_monks_recoil_lasts_until_the_blow_after_it() {
     let mut b = duel(json!({"msk": 55, "drv": {"numb": 1}}), json!({"hp": 900, "hpMax": 900}));
     strike(&mut b, 0, 1);
     assert_eq!(b.actors[0].effective_msk_float(), 60.0);
+}
+
+#[test]
+fn misses_teach_a_quick_learner() {
+    let learner = |misses: i32| json!({"perks": ["perk.fast_adaption"], "faSt": misses, "msk": 40});
+    let none = chance(&duel(learner(0), json!({})));
+    assert_eq!(chance(&duel(learner(2), json!({}))), none + 20);
+    // The next miss adds to those he brought along, a hit ends them all.
+    let mut seen = [false; 2];
+    for seed in 1..60 {
+        let mut b = duel(learner(2), json!({"hp": 900, "hpMax": 900})).fast_clone(seed);
+        let blow = AttackProfile::primary_of(&b.actors[0]);
+        execute_attack(&mut b, 0, 1, &blow);
+        let hit = b.actors[1].hp < 900;
+        seen[usize::from(hit)] = true;
+        assert_eq!(b.actors[0].fa_stacks, if hit { 0 } else { 3 });
+    }
+    assert_eq!(seen, [true; 2]);
+}
+
+#[test]
+fn a_wary_target_is_harder_to_shoot() {
+    let shot = |target| {
+        let b = battle(vec![actor(1, 0, 5, 5, json!({"isRng": true, "pMaxR": 7, "wepRMax": 7, "skSlots": [["actives.quick_shot", 4, 10, 1, 7, 0, 13, 100, 0, 35, 137]]})),
+            actor(2, 1, 5, 9, target)]);
+        let shot = AttackProfile::primary_of(&b.actors[0]);
+        assert!(shot.is_ranged);
+        calc_hitchance(&b, 0, 1, &shot)
+    };
+    assert_eq!(shot(json!({"perks": ["perk.anticipation"]})), shot(json!({})) - 10);
+}
+
+#[test]
+fn the_direct_damage_factor_reaches_the_flesh() {
+    let props = |factor: f32| json!({"dmgM": [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1.5, 0, 0, 1, 1, 1, factor]});
+    let armored = || json!({"bArm": 300, "bArmMax": 300, "hArm": 300, "hArmMax": 300, "dmgM": [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1.5, 0, 0, 1, 1, 1]});
+    let mut hurt = [1.0, 2.0].map(|factor| {
+        let mut attacker = props(factor);
+        attacker.as_object_mut().unwrap().extend(json!({"dMin": 150, "dMax": 150}).as_object().unwrap().clone());
+        blow(&duel(attacker, armored()))
+    });
+    hurt.sort_by(f32::total_cmp);
+    assert!(hurt[1] > hurt[0] + 20.0, "{hurt:?}");
+}
+
+#[test]
+fn the_ai_overlooks_the_crowd_around_its_long_weapon() {
+    let long = json!({"side": 1, "reach": 7, "pMaxR": 2, "wepRMax": 2, "wepM": 1, "skSlots": [["actives.impale", 6, 15, 1, 2, 0, 9, 100, 0, 40, 137]]});
+    let b = battle(vec![actor(1, 0, 5, 5, json!({"reach": 4})), actor(2, 1, 5, 6, long)]);
+    let blow = AttackProfile::primary_of(&b.actors[1]);
+    assert_eq!(foreseen_hitchance(&b, 1, 0, &blow), calc_hitchance(&b, 1, 0, &blow) + 10);
+}
+
+#[test]
+fn a_spear_thrown_at_a_shield_stays_in_it() {
+    let thrower = json!({"isRng": true, "isThrow": true, "ammo": 1, "pMaxR": 4, "skSlots": [["actives.throw_spear", 4, 12, 2, 4, 20, 13, 100, 0, 45, 137]]});
+    let shield = json!({"hasSh": true, "shC": 90, "shM": 15, "shR": 15});
+    let far = |target: &Value| battle(vec![actor(1, 0, 5, 5, thrower.clone()), actor(2, 1, 5, 8, target.clone())]);
+    let throw = |b: &FlatBattleState| {
+        let i = (0..usize::from(b.actors[0].n_skill_slots)).find(|&i| b.actors[0].skill_slots[i].sec_flags16() & SEC_FL_SHIELD_BREAK != 0).unwrap();
+        AttackProfile::from_secondary_slot(&b.actors[0], b.actors[0].skill_slots[i], b.actors[0].slot_dmg_meta[i], Some(i))
+    };
+    for seed in 1..40 {
+        let mut b = far(&shield).fast_clone(seed);
+        assert!(b.actors[1].has_shield());
+        let blow = throw(&b);
+        assert!(execute_attack(&mut b, 0, 1, &blow));
+        assert!(b.actors[1].hp == 100 && b.actors[1].sh_cond < 90, "seed {seed}: {} hp, shield {}", b.actors[1].hp, b.actors[1].sh_cond);
+    }
+    let bare = far(&json!({}));
+    assert!(expected_damage_against(&bare, 0, 1, &throw(&bare)).0 > 10.0);
 }

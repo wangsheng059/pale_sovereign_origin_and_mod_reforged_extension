@@ -1,7 +1,7 @@
 //! Orcs and goblins: warcry, charge, whip, roots and insects. The barbarians' drums and whip go with them.
 
 use super::{blows, pay, payable, wins_draw};
-use crate::combat::{calc_hitchance, check_mental, check_morale_dir, AttackProfile};
+use crate::combat::{foreseen_hitchance, check_mental, check_morale_dir, AttackProfile};
 use crate::hex::zoc_count_at;
 use crate::state::*;
 
@@ -135,7 +135,7 @@ fn has_a_shot(b: &FlatBattleState, uid: usize) -> bool {
     let shot = AttackProfile::primary_of(a);
     let loaded = shot.is_ranged && a.ap >= shot.ap_cost && a.can_afford_skill_fat(shot.fat_cost);
     loaded && b.actors[..b.n_actors].iter().enumerate().any(|(i, o)| {
-        o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= shot.max_r && calc_hitchance(b, uid, i, &shot) >= 20
+        o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= shot.max_r && foreseen_hitchance(b, uid, i, &shot) >= 20
     })
 }
 

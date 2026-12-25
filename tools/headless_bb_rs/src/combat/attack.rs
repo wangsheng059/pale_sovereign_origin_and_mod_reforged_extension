@@ -705,6 +705,12 @@ fn execute_attack_hit_expected(
     done
 }
 
+/// `throw_spear.onUse` against a shield. `share`: how likely the throw is at all.
+fn lodge_in_shield(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, share: f32) {
+    let damage = f32::from(b.actors[atk_uid].sh_dmg as i16).max(32.0) * share;
+    damage_shield(b, tgt_uid, damage.round() as i16);
+}
+
 /// Runs what the perks of both do after the blow, whichever way it went.
 fn finish_blow(b: &mut FlatBattleState, [atk_uid, tgt_uid]: [usize; 2], blow: Option<talents::Blow>, prof: &AttackProfile, landed: bool) {
     if let Some(blow) = blow {
@@ -833,6 +839,11 @@ fn resolve_expected_hit(
     let is_devastating_blow = prof.is_devastating || (prof.sec_flags & SEC_FL_DEVASTATING_BLOW) != 0;
     let had_cheap_trick = (b.actors[atk_uid].effects & EFF_CHEAP_TRICK) != 0;
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
+
+    if prof.lodges_in_shield_of(&b.actors[tgt_uid]) {
+        lodge_in_shield(b, atk_uid, tgt_uid, prob_scale);
+        return true;
+    }
 
     // Ranged cover expectation: split probability between intervening blocker and intended target.
     let mut ranged_unobstructed = true;
@@ -1166,11 +1177,6 @@ fn resolve_expected_hit(
         }
         run_expected_counter(b);
         return true;
-    }
-
-    if (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 && b.actors[actual_tgt].has_shield() {
-        let s_dmg = (((b.actors[atk_uid].sh_dmg as i16).max(32) as f32) * p_eff).round() as i16;
-        damage_shield(b, actual_tgt, s_dmg);
     }
 
     if p_miss_eff >= 0.5 {
@@ -2201,6 +2207,11 @@ fn resolve_hit_roll(
         }
     }
 
+    if prof.lodges_in_shield_of(&b.actors[tgt_uid]) {
+        lodge_in_shield(b, atk_uid, tgt_uid, 1.0);
+        return true;
+    }
+
     // Ranged cover diversion check (75% blocked by intervening unit; Bullseye 50%; `rf_take_aim` zeroes cover!)
     let mut actual_tgt = tgt_uid;
     let mut ranged_unobstructed = true;
@@ -2513,10 +2524,6 @@ fn resolve_hit_roll(
     {
         let dur = if b.active_uid == actual_tgt as i16 { 2 } else { 1 };
         b.disarm(actual_tgt, dur);
-    }
-    if (prof.sec_flags & SEC_FL_SHIELD_BREAK) != 0 && b.actors[actual_tgt].has_shield() {
-        let s_dmg = (b.actors[atk_uid].sh_dmg as i16).max(32);
-        damage_shield(b, actual_tgt, s_dmg);
     }
     let target_fat_before = b.actors[actual_tgt].fat;
     let dealt = prof.fatigue_dealt(&b.actors[atk_uid]);

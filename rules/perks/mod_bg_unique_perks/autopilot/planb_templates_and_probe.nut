@@ -1314,6 +1314,22 @@ F.probeDistance <- function( _ask, _actor, _cp )
     return ret;
 };
 
+// A bite that adds its damage only as it strikes (actives.wolf_bite of a riderless wolf): [min, max, armor factor].
+// null for whoever carries a roll in the properties or a weapon in the hand.
+F.naturalRoll <- function( _unit, _cp )
+{
+    if (_cp.DamageRegularMax > 1 || _unit.getMainhandItem() != null) return null;
+    foreach (skill in _unit.getSkills().m.Skills)
+    {
+        if (skill.isGarbage() || !skill.isActive() || !skill.isAttack() || skill.isRanged() || skill.isHidden()) continue;
+        local p = this.clonePropsForAttackProbe(_cp);
+        try { skill.onAnySkillUsed(skill, null, p); }
+        catch (e) { continue; }
+        if (p.DamageRegularMax > 1) return [p.DamageRegularMin, p.DamageRegularMax, p.DamageArmorMult];
+    }
+    return null;
+};
+
 // Isolated leaf probe for attack skill damage/accuracy/direct-damage modifiers (#70/#88).
 // Keeps VM stack frame flat (~26 slots vs 133) and computes exact skill-level `dirPct` without
 // turning `pTmp.DamageDirectMult` (1.0) into 100% armor ignore or double-counting Duelist.
@@ -1380,6 +1396,13 @@ F.probeAttackSkillMods <- function( _ask, _asid, _cp, _ahb, _baseAvg, _baseTotM,
     try {
         local pTmp = this.clonePropsForAttackProbe(_cp);
         _ask.onAnySkillUsed(_ask, null, pTmp);
+        // A weapon in the other hand strikes with its own numbers, by this perk's word.
+        local held = _ask.getItem();
+        if (held != null && held.getCurrentSlotType() == ::Const.ItemSlot.Offhand)
+        {
+            local pair = _ask.getContainer().getSkillByID("perk.bp_aug.two_weapon_fighter");
+            if (pair != null) pair.onAnySkillUsed(_ask, null, pTmp);
+        }
         local skDelta = isRng
             ? (pTmp.RangedSkill - _cp.RangedSkill).tointeger()
             : (pTmp.MeleeSkill - _cp.MeleeSkill).tointeger();
@@ -1400,7 +1423,9 @@ F.probeAttackSkillMods <- function( _ask, _asid, _cp, _ahb, _baseAvg, _baseTotM,
         local curAvg = 0.5 * (pDMin + pDMax) * curTotM;
         local dP = ::Math.round(100.0 * (curAvg > 0.5 ? (curAvg / _baseAvg) : (curTotM / _baseTotM))).tointeger();
         if (dP > 0 && dP <= 255) dmgPct = dP;
-        local aP = ::Math.round(100.0 * pTmp.DamageArmorMult / _baseArmM).tointeger();
+        // The engine puts dmgPct on both kinds of damage; DamageRegularMult (aimed shot) leaves the armor's share alone.
+        local regular = pTmp.DamageRegularMult > 0.01 ? _cp.DamageRegularMult / pTmp.DamageRegularMult : 1.0;
+        local aP = ::Math.round(100.0 * regular * pTmp.DamageArmorMult / _baseArmM).tointeger();
         if (aP > 0 && aP != 100 && aP <= 255) armPct = aP;
         local baseDirMult = ::Math.maxf(0.01, _cp.DamageDirectMult);
         local baseDirAdd = _cp.DamageDirectAdd + (isRng ? _cp.DamageDirectRangedAdd : _cp.DamageDirectMeleeAdd);

@@ -575,8 +575,8 @@ pub(super) fn add_weapon_attacks(
                             + enemy_threat_score(e) * 0.45
                             + focus_b
                     } else if (sf & SEC_FL_SHIELD_BREAK) != 0 {
-                        let sh_b = if e.has_shield() { 38.0 } else { 0.0 };
-                        hc * (ehp + 0.45 * earm) * 0.92 + sh_b + enemy_threat_score(e) * 0.45 + focus_b
+                        let worth = if e.has_shield() { 38.0 } else { hc * (ehp + 0.45 * earm) * 0.92 };
+                        worth + enemy_threat_score(e) * 0.45 + focus_b
                     } else if (sf & SEC_FL_DEVASTATING_BLOW) != 0 {
                         hc * (ehp + 0.45 * earm) * 1.10 + 48.0 + enemy_threat_score(e) * 0.50 + focus_b
                     } else if (sf & SEC_FL_GOUGE) != 0 {

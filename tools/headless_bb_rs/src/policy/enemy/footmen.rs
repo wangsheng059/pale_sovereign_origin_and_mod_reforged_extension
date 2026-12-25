@@ -5,7 +5,7 @@ use super::company;
 use super::riders::{is_lethal, standing_score};
 use super::strike::{best_blow, can_couch_a_charge, main_hand_skill, DAMAGE_VALUE};
 use super::survey::{acts_before, is_bad_tile, is_held};
-use crate::combat::{anti_cavalry, calc_hitchance, execute_attack, move_actor, AttackProfile};
+use crate::combat::{anti_cavalry, foreseen_hitchance, execute_attack, move_actor, AttackProfile};
 use crate::hex::{compute_reachable, zoc_count_at};
 use crate::policy::cavalry::dismount_worth;
 use crate::policy::{execute_candidate_rs, execute_rf_net_pull_rs, CandidateAction, MON_SERPENT_HOOK_KIND, REGIME_ENEMY_AGGRO};
@@ -106,7 +106,7 @@ fn unhorse(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
                 continue;
             }
             // The net and the serpent's coil never miss.
-            let hit = if matches!(ssid, SSID_RF_NET_PULL | SSID_SERPENT_HOOK) { 100 } else { calc_hitchance(b, uid, foe, &p) };
+            let hit = if matches!(ssid, SSID_RF_NET_PULL | SSID_SERPENT_HOOK) { 100 } else { foreseen_hitchance(b, uid, foe, &p) };
             if hit < UNHORSE_HIT {
                 continue;
             }

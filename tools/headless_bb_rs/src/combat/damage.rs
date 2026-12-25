@@ -399,6 +399,9 @@ pub(super) fn calc_expected_damage_part_f32(
 
 /// Deterministic expected `(hp_dmg, arm_dmg)` preview matching `engine.py:expected_damage_against`.
 pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
+    if prof.lodges_in_shield_of(&b.actors[tgt_uid]) {
+        return (0.0, 0.0);
+    }
     let hit = expected_hit_against(b, atk_uid, tgt_uid, prof);
     (hit.hp, hit.wear)
 }

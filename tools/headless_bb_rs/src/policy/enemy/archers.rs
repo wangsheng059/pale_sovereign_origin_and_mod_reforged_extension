@@ -4,7 +4,7 @@
 use super::riders::could_charge;
 use super::strike::{fatigue_price, hurt, mount_fatigue_price, swing_hurt, target_value, DAMAGE_VALUE};
 use super::survey::{is_bad_tile, Survey, PURSUE_OTHER};
-use crate::combat::{calc_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
+use crate::combat::{foreseen_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
 use crate::hex::{can_aim, compute_reachable, zoc_count_at, ReachGrid};
 use crate::policy::{execute_candidate_rs, has_usable_ammo, is_ranged_ammo_depleted, CandidateAction, REGIME_ENEMY_AGGRO, RELOAD_KIND};
 use crate::state::*;
@@ -298,7 +298,7 @@ fn running_shot(b: &FlatBattleState, uid: usize, field: &Survey, ways: &[Way], h
     }
     let level = |tile: i16| f32::from(b.map.levels[tile as usize]);
     let standing = targets(b, uid).into_iter().filter(|&o| !m.moved && in_range(b, uid, a.tile, o, &shot))
-        .map(|o| (calc_hitchance(b, uid, o, &shot), shot_value(b, uid, o, &Shot { profile: shot, burns: false })))
+        .map(|o| (foreseen_hitchance(b, uid, o, &shot), shot_value(b, uid, o, &Shot { profile: shot, burns: false })))
         .max_by(|x, y| x.1.total_cmp(&y.1)).filter(|&(hit, _)| hit >= 25);
     let mut bar = 0.0;
     if let Some((hit, value)) = standing {

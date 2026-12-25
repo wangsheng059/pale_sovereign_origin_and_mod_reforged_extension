@@ -5,7 +5,7 @@
 
 use super::CUTOFF;
 use crate::combat::{
-    calc_hitchance, deathblow_applies, execute_attack, find_ranged_cover_blocker_from, forecast_damage, AttackProfile,
+    foreseen_hitchance, deathblow_applies, execute_attack, find_ranged_cover_blocker_from, forecast_damage, AttackProfile,
 };
 use crate::hex::{can_aim, has_los, zoc_count_at};
 use crate::policy::enemy::{moves::is_shooter, strike::main_hand_skill};
@@ -254,7 +254,7 @@ fn score(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> O
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let (hp, wear) = forecast_damage(b, uid, target, p);
     let health = o.hp_pct();
-    let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
+    let hit = foreseen_hitchance(b, uid, target, p) as f32 * 0.01;
     if p.is_decap {
         // For the wounded whom a plain blow would not finish.
         return (health <= 0.8 && f32::from(o.hp) > usual_damage(a)).then(|| DECAPITATE * value(b, uid, target, p));
@@ -292,7 +292,7 @@ fn ease(a: &FlatActor, p: &AttackProfile) -> f32 {
 /// `queryTargetValue`, less what is the same for every blow at one target.
 pub(super) fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
-    let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
+    let hit = foreseen_hitchance(b, uid, target, p) as f32 * 0.01;
     let (hp, wear) = forecast_damage(b, uid, target, p);
     let usual = usual_damage(a) * (1.0 + a.arm_mult);
     let armor = armor_in_the_way(o);

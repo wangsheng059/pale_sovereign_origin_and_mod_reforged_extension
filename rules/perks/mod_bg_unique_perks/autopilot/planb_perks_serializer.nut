@@ -3,8 +3,9 @@ local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
 // Perks the engine has a rule for and no other field tells it about. They go by name.
-F.PerksByName <- ["perk.fast_adaption", "perk.anticipation", "perk.rf_target_practice", "perk.mastery.sword", "perk.mastery.mace",
-    "perk.mastery.dagger", "perk.mastery.axe", "perk.mastery.polearm"];
+// Not perk.rf_target_practice: the hit bonus of the shots in skSlots holds it already.
+F.PerksByName <- ["perk.fast_adaption", "perk.anticipation", "perk.mastery.sword", "perk.mastery.mace", "perk.mastery.dagger",
+    "perk.mastery.axe", "perk.mastery.polearm"];
 
 F.serializeActorPerksR5Json <- function( _ctx )
 {
@@ -1402,8 +1403,10 @@ F.serializeActorSkillsJson <- function( _ctx )
         foreach (a2 in actRem) actList.push(a2);
         foreach (a3 in actPet) actList.push(a3);
         local baseTotM = ::Math.maxf(0.01, cp.DamageRegularMult * cp.DamageTotalMult);
-        local baseAvg = ::Math.maxf(1.0, 0.5 * (cp.DamageRegularMin + cp.DamageRegularMax) * baseTotM);
-        local baseArmM = ::Math.maxf(0.01, cp.DamageArmorMult);
+        local natural = this.naturalRoll(u, cp);
+        local roll = natural != null ? natural : [cp.DamageRegularMin, cp.DamageRegularMax, cp.DamageArmorMult];
+        local baseAvg = ::Math.maxf(1.0, 0.5 * (roll[0] + roll[1]) * baseTotM);
+        local baseArmM = ::Math.maxf(0.01, roll[2]);
         local skBuf = "";
         local skBaseApBuf = "";
         local skWepBuf = "";

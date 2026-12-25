@@ -468,6 +468,11 @@ impl AttackProfile {
         p
     }
 
+    /// `actives.throw_spear` at a bearer of a shield always lodges there: no roll, and no wound.
+    pub fn lodges_in_shield_of(&self, target: &FlatActor) -> bool {
+        self.sec_flags & SEC_FL_SHIELD_BREAK != 0 && target.has_shield()
+    }
+
     /// `overhead_strike` and `smite` add 20 to their own roll; pummel and deep impact of the same mace do not.
     pub fn is_mere_weapon_blow(&self) -> bool {
         self.is_pummel || self.sec_flags & SEC_FL_DEEP_IMPACT != 0

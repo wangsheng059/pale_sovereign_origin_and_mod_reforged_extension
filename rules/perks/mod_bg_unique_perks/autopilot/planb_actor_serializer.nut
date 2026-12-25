@@ -165,6 +165,13 @@ F.serializeActorCoreJson <- function( _ctx )
         try { dirM = mh.m.DirectDamageMult; } catch (eDM) {}
     }
     armM = cp.DamageArmorMult;
+    local natural = this.naturalRoll(u, cp);
+    if (natural != null)
+    {
+        dMin = natural[0].tointeger();
+        dMax = natural[1].tointeger();
+        armM = natural[2];
+    }
     local s = "{\"id\":" + u.getID()
         + ",\"side\":" + (isAlly ? 0 : 1)
         + ",\"x\":" + tx
