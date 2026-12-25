@@ -17,6 +17,8 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     for slot in 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS) {
         let result = match b.actors[uid].skill_slots[slot].ssid {
             SSID_UC_BLOOD_FLIGHT => flight::step(b, uid, slot),
+            SSID_RF_SANGUINE_CURSE => flight::curse(b, uid),
+            SSID_HORRIFIC_SCREAM => flight::haunt(b, uid, slot),
             SSID_FLESH_FLURRY => golem::step(b, uid),
             SSID_EXPLODE => corpses::skull(b, uid, slot),
             SSID_BURST_CORPSE => corpses::explode(b, uid, slot),

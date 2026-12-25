@@ -2187,14 +2187,18 @@ pub fn generate_enemy_bc_cands_mode(
         }
 
         // 6b. Fast greedy multi-step Advance walk toward nearest foe (up to full AP `max_walk_steps`)
-        let is_caster_or_ghost = (a.flags & FL_HVT_CASTER) != 0 || (a.flags2 & FL2_IS_ENEMY_GHOST) != 0;
-        let is_ammo_ranged_or_caster = (a.is_ranged() && has_usable_ammo(&a)) || is_caster_or_ghost;
+        // Ghosts come as close as they need to and never fall back.
+        let is_ghost = (a.flags2 & FL2_IS_ENEMY_GHOST) != 0;
+        let is_caster = (a.flags & FL_HVT_CASTER) != 0 && !is_ghost;
+        let is_ammo_ranged_or_caster = (a.is_ranged() && has_usable_ammo(&a)) || is_caster;
         let allow_adv_walk = !enable_v5_macros
             || !is_ammo_ranged_or_caster
             || min_ed > (pri.max_r.max(5) as i32)
             || (is_v6 && min_ed >= 3);
         let adv_stop_d = if enable_v5_macros && is_ammo_ranged_or_caster {
             pri.max_r.max(4) as i32
+        } else if is_ghost && foes[..nf].iter().any(|&fi| can_be_scared(&b.actors[fi])) {
+            a.slot_range(SSID_HORRIFIC_SCREAM, 1, 3).1
         } else {
             1
         };
@@ -2268,18 +2272,18 @@ pub fn generate_enemy_bc_cands_mode(
                 && b.actors[j].side == side && !b.actors[j].is_ranged()
                 && (b.actors[j].flags & FL_HVT_CASTER) == 0 && (b.actors[j].flags2 & FL2_IS_ENEMY_GHOST) == 0
         });
-        let allow_kite = a.hp_pct() < 0.55 || a.morale <= MORALE_BREAKING
-            || ((a.is_ranged() || is_caster_or_ghost) && (has_melee_allies || b.round <= 18))
-            || (is_v6 && (b.is_camp || a.hp_pct() < 0.78));
+        let allow_kite = !is_ghost && (a.hp_pct() < 0.55 || a.morale <= MORALE_BREAKING
+            || ((a.is_ranged() || is_caster) && (has_melee_allies || b.round <= 18))
+            || (is_v6 && (b.is_camp || a.hp_pct() < 0.78)));
         if allow_kite {
             let mut cur = a.tile;
             let mut prev_r = -1i16;
             let mut ap_used = 0i16;
             let mut fat_used = 0i16;
             let mut cur_d = min_ed;
-            let want_band = (is_caster_or_ghost || a.is_ranged()) && a.morale > MORALE_BREAKING;
-            let target_band_lo = if (a.flags2 & FL2_IS_ENEMY_GHOST) != 0 { 3 } else { 4 };
-            let target_band_hi = if (a.flags2 & FL2_IS_ENEMY_GHOST) != 0 { 4 } else { 6 };
+            let want_band = (is_caster || a.is_ranged()) && a.morale > MORALE_BREAKING;
+            let target_band_lo = 4;
+            let target_band_hi = 6;
             let ret_steps = if a.morale <= MORALE_BREAKING { max_walk_steps } else { max_walk_steps.min(4) };
             for _ in 0..ret_steps {
                 let mut nxt = -1i16;

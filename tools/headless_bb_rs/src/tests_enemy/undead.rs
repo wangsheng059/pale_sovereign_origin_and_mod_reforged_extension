@@ -598,3 +598,93 @@ fn the_client_reports_the_barrows_that_still_hold_somebody() {
     v["barrows"] = json!([[3, 4], [7, 1]]);
     assert_eq!(read(&v), Some(vec![at(3, 4) as i16, at(7, 1) as i16]));
 }
+
+#[test]
+fn a_ghost_comes_within_reach_of_its_scream_and_never_falls_back() {
+    let set = |morale: i64, y: i64| {
+        let mut ghost = dead(1, 5, 14, json!([["actives.horrific_scream", 6, 0, 1, 3, 0, 8], ["actives.ghastly_touch", 4, 0, 1, 1, 0, HIT]]), &[]);
+        ghost["isGhost"] = json!(true);
+        ghost["isGhostCls"] = json!(true);
+        ghost["hp"] = json!(1);
+        ghost["hpMax"] = json!(1);
+        let mut man = unit(2, 0, 5, y);
+        man["mor"] = json!(morale);
+        let mut b = scene(vec![ghost, man]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let walks = |b: &FlatBattleState| {
+        let (cands, n) = generate_enemy_bc_cands_v6(b, 0);
+        cands[..n].iter().filter(|c| c.dest_tile >= 0 && c.act_type != EACT_STEP_AND_ATTACK)
+            .map(|c| b.map.tile_dist(c.dest_tile, b.actors[1].tile)).collect::<Vec<_>>()
+    };
+    let near = |b: &FlatBattleState| walks(b).into_iter().min().unwrap();
+    assert_eq!(near(&set(3, 8)), 3, "to scream");
+    assert_eq!(near(&set(5, 10)), 1, "nobody to scare, so to touch");
+    let close = set(3, 11);
+    assert!(walks(&close).iter().all(|&d| d <= 3), "it keeps no distance");
+}
+
+#[test]
+fn ghosts_among_walkers_let_them_go_first() {
+    let set = |round: u16| {
+        let mut ghost = dead(1, 5, 14, json!([["actives.horrific_scream", 6, 0, 1, 3, 0, 8]]), &[]);
+        ghost["isGhostCls"] = json!(true);
+        let mut units = vec![ghost, unit(2, 0, 5, 2)];
+        units.extend((0..7).map(|i| dead(10 + i, 3 + i, 13, slash(), &[])));
+        let mut b = scene(units);
+        b.round = round;
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = set(1);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 2);
+    b.actors[0].wait_spent = 1;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 0);
+    let mut b = set(3);
+    b.actors[0].wait_spent = 1;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+}
+
+#[test]
+fn a_vampire_lord_curses_the_strongest_and_stays_where_he_can_strike_two() {
+    let set = |foes: &[(i64, i64, i64)]| {
+        let mut lord = vampire(1, 5, 8);
+        let mut skills = lord["skSlots"].as_array().unwrap().clone();
+        skills.push(json!(["actives.rf_sanguine_curse", 3, 0, 1, 7, 0, 8]));
+        lord["skSlots"] = json!(skills);
+        let mut units = vec![lord];
+        units.extend(foes.iter().enumerate().map(|(i, &(x, y, hp))| {
+            let mut u = unit(2 + i as i64, 0, x, y);
+            u["hp"] = json!(hp);
+            u
+        }));
+        let mut b = scene(units);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = set(&[(5, 9, 60), (5, 4, 140)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!((b.actors[1].sanguine_turns, b.actors[2].sanguine_turns), (0, 2));
+
+    // Two whole men next to each other hold him, although a dying archer is within his flight.
+    let mut crowd = set(&[(5, 9, 140), (5, 7, 140), (5, 3, 5)]);
+    let archer = &mut crowd.actors[3];
+    archer.flags |= FL_IS_RANGED;
+    archer.morale = MORALE_FLEEING;
+    let ring = crowd.map.neighbors[crowd.actors[0].tile as usize];
+    for (foe, dir) in [(1usize, 0usize), (2, 1)] {
+        let old = crowd.actors[foe].tile;
+        crowd.occ_actor[old as usize] = -1;
+        crowd.actors[foe].tile = ring[dir];
+    }
+    for foe in [1, 2] { crowd.occ_actor[crowd.actors[foe].tile as usize] = foe as i16; }
+    let here = crowd.actors[0].tile;
+    let mut alone = crowd.clone();
+    alone.occ_actor[alone.actors[2].tile as usize] = -1;
+    alone.actors[2].flags &= !FL_ALIVE;
+    step_actor_regime(&mut crowd, 0, REGIME_ENEMY_AGGRO);
+    assert_eq!(crowd.actors[0].tile, here);
+    step_actor_regime(&mut alone, 0, REGIME_ENEMY_AGGRO);
+    assert_ne!(alone.actors[0].tile, here, "one man does not hold him");
+}

@@ -26,7 +26,7 @@ pub use attack::{execute_attack, execute_attack_report_hit};
 #[cfg(test)]
 pub(crate) use attack::rebuke_chance;
 pub(crate) use bursts::{blow_up, burst_corpse, corpse_lands};
-pub(crate) use dread::{horrify, horror_spot, miasma_spot, pay, raise_miasma, scream, scream_target};
+pub(crate) use dread::{can_be_scared, horrify, horror_spot, miasma_spot, pay, raise_miasma, scream, scream_target};
 pub use charge::{
     best_charge, can_charge, can_web, charge_value, execute_charge, execute_devour, execute_strike, execute_web,
     execute_wheel, mount_strike, wheel_tiles, ChargePlan,
