@@ -24,6 +24,7 @@ Current release: **V4.1** (2026-12-24) — requires **Reforged 0.9.3**, **MSU**,
 | **Plan B AI Backend (Gen 92)** | Standalone `plan_b_server.exe` + `onnxruntime.dll` + frozen Gen 88 ONNX weights (`Model Soup Blend` + `G88H`) + 45-Expert 2L MoE Enemy BC v6.1 (`enemy_bc_v6.1.bin`; **no Python, Rust, or PyTorch needed**) | Run `启动战场兄弟_含AI后端.bat` (auto-starts backend and cleans up on exit) | Zero-copy `PublicBoardView` 24-core Rust Belief-State IS-MCTS + `9.13M` antisymmetric True Afterstate neural net + L1d-resident 45-expert MoE opponent model + Gen 91 fort-choke/spearwall/elevation/safe-pet/Riposte/reach-2 LOS & Round 14 `#148–#163` parity + Scheme A live coordination + default tiered wide budget (`700/1450/2800–3400 ms`, `--standard-budget` opt-out) + live HUD + automatic GPU (**TensorRT FP16 / CUDA**) or **CPU** fallback. |
 
 - **Health check**: Open `http://127.0.0.1:18765/health` after launching Plan B and verify `"ok": true`, `"enemy_bc_loaded": true`, and `"ranker_ready": true`.
+- **New on `main` (not yet released)**: when Plan B simulates enemies, they now follow vanilla and Reforged AI rules fitted to live recordings: unit skills, disengaging, weapon changes, bombs, shield splitting, ripostes, rallies, swaps and guarding archers. This only changes what the autopilot expects; enemies in the game itself are unchanged.
 
 ## Downloads & Release Documentation
 

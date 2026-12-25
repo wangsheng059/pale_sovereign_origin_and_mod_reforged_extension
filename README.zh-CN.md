@@ -24,6 +24,7 @@
 | **Plan B 独立后端（Gen 92）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 88 权重（`Model Soup Blend` + `G88H`）+ 45 双隐层微专家 MoE 敌方行为克隆 v6.1（`enemy_bc_v6.1.bin`；**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 零拷贝 `PublicBoardView` 24 核 Rust 信念状态 IS-MCTS + `9.13M` 反对称真实后继网络 + L1d 常驻 45 微专家 MoE 对手脑 + Gen 91 攻营/矛墙/高地/安全放狗/Riposte/reach-2 LOS 与第 14 轮 `#148–#163` 双端对齐及方案 A 实机协同 + 默认分级宽预算（`700/1450/2800–3400 ms`，`--standard-budget` 可切回标准预算）+ 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理。 |
 
 - **验证 Plan B 在线**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"enemy_bc_loaded": true` 与 `"ranker_ready": true` 即表示后端已就绪。
+- **主分支新增（尚未发布）**：Plan B 推演敌人时，按录像拟合的原版与重铸 AI 规则使用各类单位的特殊技能，以及脱步、换武器、投弹、劈盾、还击、集结、换位、护卫弓手等动作；只影响自动战斗的判断，不改变游戏里的敌人。
 
 ## 下载与 Release 附带资料
 
