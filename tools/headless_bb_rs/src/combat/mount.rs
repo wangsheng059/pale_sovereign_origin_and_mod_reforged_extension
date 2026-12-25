@@ -200,6 +200,24 @@ fn is_bleeding(t: &FlatActor) -> bool {
     t.bleed_stacks > 0 || t.mount.mounted_bleed_ticks > 0
 }
 
+/// `M.isAntiCavalryThrowing`: `actives.throw_javelin` and `actives.throw_spear` (+25% vs cavalry).
+fn is_anti_cav_throwing(a: &FlatActor, p: &AttackProfile, w: WeaponUse) -> bool {
+    if !p.is_ranged || !w.main {
+        return false;
+    }
+    if p.sec_flags & SEC_FL_SHIELD_BREAK != 0 {
+        return true;
+    }
+    if a.flags & FL_IS_THROW == 0 {
+        return false;
+    }
+    if p.dmg_meta & SDMG_KNOWN != 0 {
+        p.dmg_meta & SDMG_PIERCING != 0
+    } else {
+        a.pri_is_pierce != 0 && p.sec_flags & SEC_FL_BLUNT_DMG == 0
+    }
+}
+
 /// `DamageTotalMult` factors of cavalry, stances and first blows.
 pub(super) fn mount_attack_mult(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> f32 {
     let (a, t) = (&b.actors[atk], &b.actors[tgt]);
@@ -216,11 +234,17 @@ pub(super) fn mount_attack_mult(b: &FlatBattleState, atk: usize, tgt: usize, pro
     }
     let weapon = weapon_use(a, prof);
     let cavalry = t.mount.is_cavalry();
-    if cavalry && !prof.is_ranged {
-        if let Some(w) = weapon {
-            mult *= anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long);
-            if (prof.brace || prof.spearwall_reaction) && t.mount.riding && t.mount.blocks_spears && t.mount.saddle > 0 {
-                mult *= 0.75;
+    if cavalry {
+        if !prof.is_ranged {
+            if let Some(w) = weapon {
+                mult *= anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long);
+                if (prof.brace || prof.spearwall_reaction) && t.mount.riding && t.mount.blocks_spears && t.mount.saddle > 0 {
+                    mult *= 0.75;
+                }
+            }
+        } else if let Some(w) = weapon {
+            if is_anti_cav_throwing(a, prof, w) {
+                mult *= 1.25;
             }
         }
     }

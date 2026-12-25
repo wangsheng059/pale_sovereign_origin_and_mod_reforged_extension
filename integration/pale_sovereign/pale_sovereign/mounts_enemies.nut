@@ -5,7 +5,7 @@
 local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 
 local E = {
-    DayThresholdZero = 50,      // < 50 days: 0% random enemy cavalry
+    DayThresholdZero = 50,      // < 50 days: 0.25x random enemy cavalry (themed formations still start at Day 50)
     DayThresholdFull = 100,     // 50-99 days: half rate; >= 100 days: full rate
     MaxNormalChance = 30,       // Hard per-unit probability cap for regular units (%)
     MaxChampChance = 45,        // Hard per-unit probability cap for champions (%)
@@ -152,7 +152,7 @@ E.registerSettings <- function()
         if (!S.MSU.ModSettings.hasSetting("PaleMounts_EnemyEnabled"))
             page.addBooleanSetting("PaleMounts_EnemyEnabled", true,
                 "敌方骑兵形态",
-                "开启后，第 50 天起符合条件的敌方单位按规则随机以骑兵形态出现（圣廷大团长固定骑乘独角兽）。");
+                "开启后，符合条件的敌方单位按规则随机以骑兵形态出现（第 1–49 天 0.25 倍、第 50–99 天 0.5 倍、第 100 天起全额；主题骑兵编队第 50 天起触发；圣廷大团长固定骑乘独角兽）。");
         if (!S.MSU.ModSettings.hasSetting("PaleMounts_EnemyRateMult"))
             page.addRangeSetting("PaleMounts_EnemyRateMult", 100, 0, 100, 5,
                 "敌方骑兵总倍率（%）",
@@ -629,7 +629,7 @@ E.getDayMultiplier <- function( _days = null )
 {
     local d = _days != null ? _days : this.getWorldDays();
     if (d < this.DayThresholdZero)
-        return 0.0;
+        return 0.25;
     return d < this.DayThresholdFull ? 0.5 : 1.0;
 };
 
