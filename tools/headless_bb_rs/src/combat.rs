@@ -31,7 +31,7 @@ pub(crate) use charge::{
     can_charge_from, charge_price, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
 };
 pub use mount::held_in_saddle;
-pub(crate) use mount::{hostiles_around, is_startled_at};
+pub(crate) use mount::{anti_cavalry, hostiles_around, is_startled_at};
 pub use veterans::{blocked_share, take_ground};
 pub use damage::{calc_hit_damage_received, expected_damage_against, expected_hit_against, leverage_applies};
 pub use death::{

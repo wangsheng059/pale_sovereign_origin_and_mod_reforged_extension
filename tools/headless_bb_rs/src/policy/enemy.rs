@@ -7,6 +7,7 @@ mod archers;
 mod beasts;
 mod charges;
 mod crusaders;
+mod footmen;
 mod humans;
 pub(super) mod riders;
 mod rites;
@@ -17,6 +18,7 @@ mod undead;
 use crate::state::*;
 
 pub(crate) use crusaders::rules_rites;
+pub(crate) use footmen::{cavalry_weight, strike_by_worth, wall_is_pointless};
 
 /// One scripted step with the codes of `step_actor_regime`; `None` leaves the step to the ordinary policy.
 pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
@@ -29,7 +31,8 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return ridden;
     }
     // A rider whose own plan is done may still have an order to give.
-    beasts::step(b, uid)
+    footmen::step(b, uid)
+        .or_else(|| beasts::step(b, uid))
         .or_else(|| undead::step(b, uid))
         .or_else(|| humans::step(b, uid))
         .or_else(|| crusaders::step(b, uid))

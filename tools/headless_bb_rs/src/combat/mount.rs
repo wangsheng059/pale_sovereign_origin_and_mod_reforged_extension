@@ -42,6 +42,11 @@ fn weapon_use(a: &FlatActor, p: &AttackProfile) -> Option<WeaponUse> {
     })
 }
 
+/// `M.antiCavalryMult` of a weapon skill, and whether the weapon is a polearm.
+pub(crate) fn anti_cavalry(a: &FlatActor, p: &AttackProfile) -> (f32, bool) {
+    weapon_use(a, p).map_or((1.0, false), |w| (anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long), w.polearm))
+}
+
 /// `M.isLong`: a two-handed melee weapon that reaches two tiles.
 fn is_long(a: &FlatActor) -> bool {
     let range = if a.wep_max_r > 0 { i32::from(a.wep_max_r) } else { i32::from(a.pri_max_r) };

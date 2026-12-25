@@ -803,13 +803,16 @@ pub fn act_or_improvise(b: &mut FlatBattleState, uid: usize, cand: &EnemyBcCand)
     step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
 }
 
-/// The script in `policy/enemy/crusaders.rs` has just refused every rite, so the model must not pick one after all.
-fn without_rites(cands: &mut [EnemyBcCand], n: usize) -> usize {
+/// The scripts in `policy/enemy` have just refused every rite and a pointless spearwall, so the model must not pick
+/// one after all.
+fn without_refused(b: &FlatBattleState, uid: usize, cands: &mut [EnemyBcCand], n: usize) -> usize {
+    let (no_rites, no_wall) = (rules_rites(b, uid), wall_is_pointless(b, uid));
     let mut kept = 0;
     for i in 0..n {
         let rite = matches!(cands[i].sub_op, ESUB_CRUS_CLEANSE | ESUB_CRUS_SANCTIFY | ESUB_CRUS_HOLY_SMITE | ESUB_CRUS_MERCY
             | ESUB_CRUS_INDICTMENT | ESUB_CRUS_REDEMPTION | ESUB_CRUS_BLESSING | ESUB_CRUS_INSPIRATION | ESUB_CRUS_FLAGELLATE);
-        if !rite {
+        let wall = cands[i].act_type == EACT_SHIELDWALL && cands[i].sub_op == ESUB_SPEARWALL;
+        if !(no_rites && rite || no_wall && wall) {
             cands[kept] = cands[i];
             kept += 1;
         }
@@ -893,9 +896,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     } else {
         generate_enemy_bc_cands_ext(b, uid, model.is_v5_moe)
     };
-    if rules_rites(b, uid) {
-        nc = without_rites(&mut cands, nc);
-    }
+    nc = without_refused(b, uid, &mut cands, nc);
     if nc == 0 {
         return 0;
     }
@@ -1025,6 +1026,10 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         }
         pick
     };
+    let plain_attack = cands[chosen].act_type == EACT_ATTACK_MELEE && cands[chosen].sub_op == ESUB_NONE;
+    if plain_attack && strike_by_worth(b, uid) {
+        return 1;
+    }
     act_or_improvise(b, uid, &cands[chosen])
 }
 

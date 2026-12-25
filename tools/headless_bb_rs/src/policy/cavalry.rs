@@ -145,7 +145,7 @@ fn jab(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 /// `AI.getDismountWorth`: what throwing this rider off is worth, in points of damage.
-fn dismount_worth(foe: &FlatActor) -> f32 {
+pub(super) fn dismount_worth(foe: &FlatActor) -> f32 {
     let m = &foe.mount;
     let mut worth = 45.0 + f32::from(m.tier) * 8.0;
     if m.charge.ram_len != 0 && !foe.is_ranged() && m.cooldown <= 1 {

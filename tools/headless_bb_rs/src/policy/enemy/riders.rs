@@ -178,11 +178,11 @@ fn ride_to(b: &mut FlatBattleState, uid: usize, grid: &ReachGrid, tile: i16) -> 
 }
 
 /// `estimateNormalBaseline`: the score vanilla gives the attack.
-fn standing_score(b: &FlatBattleState, blow: &Blow) -> f32 {
+pub(super) fn standing_score(b: &FlatBattleState, blow: &Blow) -> f32 {
     target_value(b, blow.target, &blow.hurt).max(0.4) * if is_lethal(b, blow) { 1.35 } else { 1.0 }
 }
 
-fn is_lethal(b: &FlatBattleState, blow: &Blow) -> bool {
+pub(super) fn is_lethal(b: &FlatBattleState, blow: &Blow) -> bool {
     blow.hurt.raw >= f32::from(b.actors[blow.target].hp) && blow.hurt.hit >= 0.45
 }
 

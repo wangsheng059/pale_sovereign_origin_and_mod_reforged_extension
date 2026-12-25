@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::hex::zoc_count_at;
-use crate::policy::step_by_script;
+use crate::policy::{cavalry_weight, step_by_script, strike_by_worth, wall_is_pointless};
 
 /// Flag of a skill the live game would let him use now.
 const USABLE: i64 = 8;
@@ -541,4 +541,139 @@ fn a_heavy_crossbow_is_spanned_before_the_horse_moves() {
     assert_eq!(step_by_script(&mut b, 1), Some(1));
     assert_eq!(b.actors[1].tile, start);
     assert_ne!(b.actors[1].flags & FL_IS_LOADED, 0);
+}
+
+/// A rider of the player, id 1.
+fn player_knight(x: i64, y: i64) -> Value {
+    let mut u = knight(1, x, y);
+    u["side"] = json!(0);
+    u
+}
+
+fn hooker() -> Value {
+    let mut u = on_foot(json!([["actives.hook", 6, 25, 2, 2, 0, 1 | USABLE]]));
+    u["pMaxR"] = json!(2);
+    u["skSlots"][0] = json!(["actives.impale", 6, 15, 2, 2, 0, SLASH]);
+    u
+}
+
+#[test]
+fn a_footman_pulls_a_rider_off_a_spent_mount() {
+    let field = |dur: i64, hp: i64| {
+        let mut rider = player_knight(6, 8);
+        rider["mt"]["dur"] = json!(dur);
+        rider["hp"] = json!(hp);
+        // A hook can miss, so some seed throws him off if the hook is used at all.
+        (0..10).any(|seed| {
+            let mut b = scene(vec![rider.clone(), hooker()]);
+            b.rng = FastRng::new(seed);
+            first_step(&mut b);
+            !b.actors[0].mount.riding && b.actors[0].alive()
+        })
+    };
+    assert!(field(30, 140), "under half of its endurance");
+    assert!(!field(60, 140), "the mount would only lose ten points");
+    assert!(!field(30, 10), "a blow kills him anyway");
+}
+
+fn spearman(id: i64, x: i64, y: i64) -> Value {
+    let mut u = comrade(id, x, y);
+    u["skSlots"] = json!([["actives.thrust", 4, 10, 1, 1, 0, SLASH], ["actives.spearwall", 4, 30, 1, 1, 0, USABLE]]);
+    u
+}
+
+#[test]
+fn a_spearman_braces_for_riders_who_can_reach_him() {
+    let braced = |foe: Value, more: Vec<Value>| {
+        let mut b = scene([vec![foe, spearman(2, 6, 4)], more].concat());
+        let step = first_step(&mut b);
+        (step, b.actors[1].effects & EFF_SPEARWALL != 0)
+    };
+    assert_eq!(braced(player_knight(6, 10), vec![]), (Some(1), true));
+    assert_eq!(braced(player_knight(6, 12), vec![]), (None, false), "eight tiles are too far for a charge");
+    assert_eq!(braced(footman(1, 6, 10), vec![]), (None, false), "nobody rides");
+    assert_eq!(braced(player_knight(6, 7), vec![]), (None, false), "near enough to be stabbed first");
+    let mut tired = player_knight(6, 10);
+    tired["mt"]["cd"] = json!(2);
+    assert_eq!(braced(tired, vec![]), (None, false), "he cannot charge before the next turn");
+}
+
+#[test]
+fn a_spearman_stays_behind_his_wall_and_gives_up_after_three() {
+    let mut b = scene(vec![player_knight(6, 10), spearman(2, 6, 4)]);
+    assert_eq!(turn(&mut b, 1), Some(0), "he does not walk out of it");
+    let mut walls = 0;
+    for round in 3..9 {
+        b.round = round;
+        b.actors[1].effects &= !EFF_SPEARWALL;
+        b.actors[1].fat = 0;
+        first_step(&mut b);
+        walls += i32::from(b.actors[1].effects & EFF_SPEARWALL != 0);
+        if b.actors[1].effects & EFF_SPEARWALL == 0 {
+            break;
+        }
+    }
+    assert_eq!(walls, 2, "three walls in all");
+}
+
+#[test]
+fn a_spearman_steps_in_front_of_a_polearm() {
+    let mut pike = comrade(3, 8, 5);
+    pike["pMaxR"] = json!(2);
+    pike["wMaxR"] = json!(2);
+    let mut b = scene(vec![player_knight(8, 10), spearman(2, 6, 4), pike]);
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(gap(&b, 1, 2) == 1 && gap(&b, 0, 1) <= gap(&b, 0, 2), "beside him and not behind");
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_ne!(b.actors[1].effects & EFF_SPEARWALL, 0);
+}
+
+#[test]
+fn a_wall_is_pointless_behind_a_friend_or_against_horse_archers() {
+    let b = scene(vec![player_knight(6, 10), spearman(2, 6, 4)]);
+    assert!(!wall_is_pointless(&b, 1));
+    let b = scene(vec![player_knight(6, 10), spearman(2, 6, 4), comrade(3, 6, 5)]);
+    assert!(wall_is_pointless(&b, 1), "the rider meets the man in front first");
+    let mut shooter = horse_archer(10);
+    shooter["id"] = json!(1);
+    shooter["side"] = json!(0);
+    let b = scene(vec![shooter, spearman(2, 6, 4)]);
+    assert!(wall_is_pointless(&b, 1));
+}
+
+#[test]
+fn footmen_weigh_their_blows_while_somebody_rides() {
+    // The strong man still has his turn before him, the other one is through with his.
+    let field = |far: Value| {
+        let mut threat = footman(3, 7, 6);
+        threat["dMin"] = json!(80);
+        threat["dMax"] = json!(100);
+        let mut hits = [0, 0];
+        for seed in 0..10 {
+            let mut b = scene(vec![footman(1, 6, 7), on_foot(json!([])), threat.clone(), far.clone()]);
+            b.rng = FastRng::new(seed);
+            b.actors[0].hp = 130;
+            b.actors[0].is_turn_done = 1;
+            if strike_by_worth(&mut b, 1) {
+                hits[0] += i32::from(b.actors[0].hp < 130);
+                hits[1] += i32::from(b.actors[2].hp < 140);
+            }
+        }
+        (hits[0] > 0, hits[1] > 0)
+    };
+    let mut rider = player_knight(12, 12);
+    rider["id"] = json!(4);
+    assert_eq!(field(rider), (false, true));
+    assert_eq!(field(footman(4, 12, 12)), (false, false), "without riders the ordinary choice stands");
+}
+
+#[test]
+fn spears_and_polearms_look_for_riders() {
+    let mut b = scene(vec![player_knight(6, 7), on_foot(json!([])), footman(3, 7, 6)]);
+    b.actors[1].flags2 |= FL2_HAS_SPEAR_WEP;
+    let p = AttackProfile::primary_of(&b.actors[1]);
+    assert!(cavalry_weight(&b, 1, 0, &p) > 1.0);
+    assert_eq!(cavalry_weight(&b, 1, 2, &p), 1.0);
+    b.actors[1].flags2 &= !FL2_HAS_SPEAR_WEP;
+    assert_eq!(cavalry_weight(&b, 1, 0, &p), 1.0, "a sword is no weapon against horses");
 }
