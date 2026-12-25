@@ -707,7 +707,10 @@ fn execute_attack_hit_expected(
 
 /// `throw_spear.onUse` against a shield. `share`: how likely the throw is at all.
 fn lodge_in_shield(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, share: f32) {
-    let damage = f32::from(b.actors[atk_uid].sh_dmg as i16).max(32.0) * share;
+    let mut damage = f32::from(b.actors[atk_uid].sh_dmg as i16).max(32.0) * share;
+    if b.actors[tgt_uid].mount.is_cavalry() {
+        damage *= 1.25;
+    }
     damage_shield(b, tgt_uid, damage.round() as i16);
 }
 

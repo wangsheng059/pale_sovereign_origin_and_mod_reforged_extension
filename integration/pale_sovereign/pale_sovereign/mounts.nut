@@ -450,6 +450,27 @@ M.antiCavalryMult <- function( _isSpearOrPolearm, _isMelee, _isPiercing, _isLong
     return _isLong ? 1.25 : 1.0;
 };
 
+// Throwing javelins and throwing spears deal +25% damage vs cavalry (+25% shield damage for throw_spear).
+M.ThrowingAntiCavMult <- 1.25;
+M.ThrowingAntiCavSkills <- {
+    ["actives.throw_javelin"] = true,
+    ["actives.throw_spear"] = true
+};
+
+M.isAntiCavalryThrowing <- function( _skill )
+{
+    return _skill != null && (_skill.getID() in this.ThrowingAntiCavSkills);
+};
+
+M.getAntiCavalryMultForSkill <- function( _skill, _attack )
+{
+    if (_attack.Melee)
+        return this.antiCavalryMult(_attack.Spear || _attack.Polearm, true, _attack.Piercing, _attack.Long);
+    if (_attack.Ranged && this.isAntiCavalryThrowing(_skill))
+        return this.ThrowingAntiCavMult;
+    return 1.0;
+};
+
 // 轻骑返还：本格实扣 AP 高于 1 的部分，最多 1。
 M.lightRefund <- function( _paid )
 {

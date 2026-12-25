@@ -134,6 +134,56 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.approx(pCav2.MeleeSkill, pInf2.MeleeSkill, 0.2, "pure polearm impale gives +0 spear hit bonus");
             }
 
+            // Test with Javelin (actives.throw_javelin): x1.25 vs cav & wolfrider, x1.0 vs infantry & separated goblin.
+            T.equipLoadout(atk, "scripts/items/weapons/javelin", null, "scripts/items/armor/linen_tunic", null);
+            local jav = atk.getSkills().getSkillByID("actives.throw_javelin");
+            c.ok(jav != null, "javelin grants actives.throw_javelin");
+            if (jav != null)
+            {
+                local pInfJ = atk.getSkills().buildPropertiesForUse(jav, inf);
+                local pCavJ = atk.getSkills().buildPropertiesForUse(jav, cav);
+                local pWRJ = atk.getSkills().buildPropertiesForUse(jav, wolfR);
+                local pGFJ = atk.getSkills().buildPropertiesForUse(jav, gobFoot);
+                c.approx(pCavJ.DamageTotalMult / pInfJ.DamageTotalMult, 1.25, 0.02, "throw_javelin vs cav = x1.25");
+                c.approx(pWRJ.DamageTotalMult / pInfJ.DamageTotalMult, 1.25, 0.02, "throw_javelin vs vanilla wolfrider = x1.25");
+                c.approx(pGFJ.DamageTotalMult / pInfJ.DamageTotalMult, 1.0, 0.02, "throw_javelin vs separated goblin = x1.00");
+                c.approx(pCavJ.RangedSkill, pInfJ.RangedSkill, 0.2, "throw_javelin gives +0 ranged hit bonus");
+            }
+
+            // Control: Throwing Axe (actives.throw_axe) stays x1.00 vs cav.
+            T.equipLoadout(atk, "scripts/items/weapons/throwing_axe", null, "scripts/items/armor/linen_tunic", null);
+            local taxe = atk.getSkills().getSkillByID("actives.throw_axe");
+            if (taxe != null)
+            {
+                local pInfA = atk.getSkills().buildPropertiesForUse(taxe, inf);
+                local pCavA = atk.getSkills().buildPropertiesForUse(taxe, cav);
+                c.approx(pCavA.DamageTotalMult / pInfA.DamageTotalMult, 1.0, 0.02, "throw_axe vs cav stays x1.00");
+            }
+
+            // Test with Throwing Spear (actives.throw_spear): x1.25 damage vs unshielded cav & x1.25 shield damage vs shielded cav.
+            T.equipLoadout(atk, "scripts/items/weapons/throwing_spear", null, "scripts/items/armor/linen_tunic", null);
+            local tspr = atk.getSkills().getSkillByID("actives.throw_spear");
+            c.ok(tspr != null, "throwing_spear grants actives.throw_spear");
+            if (tspr != null)
+            {
+                local pInfS = atk.getSkills().buildPropertiesForUse(tspr, inf);
+                local pCavS = atk.getSkills().buildPropertiesForUse(tspr, cav);
+                local pWRS = atk.getSkills().buildPropertiesForUse(tspr, wolfR);
+                c.approx(pCavS.DamageTotalMult / pInfS.DamageTotalMult, 1.25, 0.02, "throw_spear vs unshielded cav = x1.25");
+                c.approx(pWRS.DamageTotalMult / pInfS.DamageTotalMult, 1.25, 0.02, "throw_spear vs unshielded wolfrider = x1.25");
+
+                local shInf = ::new("scripts/items/shields/kite_shield");
+                local shCav = ::new("scripts/items/shields/kite_shield");
+                inf.getItems().equip(shInf);
+                cav.getItems().equip(shCav);
+                local cInf0 = shInf.getCondition();
+                local cCav0 = shCav.getCondition();
+                tspr.onApplyShieldDamage({ User = atk, Skill = tspr, TargetTile = inf.getTile(), Shield = shInf, Damage = 32 });
+                tspr.onApplyShieldDamage({ User = atk, Skill = tspr, TargetTile = cav.getTile(), Shield = shCav, Damage = 32 });
+                c.eq(cInf0 - shInf.getCondition(), 32, "throw_spear shield damage vs infantry == 32");
+                c.eq(cCav0 - shCav.getCondition(), 40, "throw_spear shield damage vs cavalry == 40 (+25%)");
+            }
+
             T.despawnUnit(atk);
             T.despawnUnit(inf);
             T.despawnUnit(cav);

@@ -298,27 +298,32 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
         return;
     local attack = this.describeAttack(_skill, _attacker);
 
-    if (targetCavalry && attack.Melee)
+    if (targetCavalry)
     {
-        _properties.DamageTotalMult *= this.antiCavalryMult(attack.Spear || attack.Polearm, true, attack.Piercing, attack.Long);
-        if (attack.Spear && attack.Piercing)
-            this.addHitChance(_properties, 5);
-        local targetState = this.getState(_target);
-        if (targetState != null)
+        local antiMult = this.getAntiCavalryMultForSkill(_skill, attack);
+        if (antiMult != 1.0)
+            _properties.DamageTotalMult *= antiMult;
+        if (attack.Melee)
         {
-            // 截杀
-            if (targetState.Exposed && attack.Polearm && !riding && !this.isVanillaWolfrider(_attacker))
-                this.addHitChance(_properties, 10);
-            // 挡矛只作用于矛墙与迎刺的直接武器伤害
-            local reaction = this.Battle.Reaction;
-            if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
+            if (attack.Spear && attack.Piercing)
+                this.addHitChance(_properties, 5);
+            local targetState = this.getState(_target);
+            if (targetState != null)
             {
-                local armor = this.getActiveArmor(targetState);
-                if (armor != null && armor.BlocksSpears)
-                    _properties.DamageTotalMult *= 0.75;
-                // 迎刺不套用矛墙的回合外减半
-                if (reaction.Type == "brace" && _attacker.getSkills().hasSkill("effects.spearwall"))
-                    _properties.DamageTotalMult *= 2.0;
+                // 截杀
+                if (targetState.Exposed && attack.Polearm && !riding && !this.isVanillaWolfrider(_attacker))
+                    this.addHitChance(_properties, 10);
+                // 挡矛只作用于矛墙与迎刺的直接武器伤害
+                local reaction = this.Battle.Reaction;
+                if (reaction != null && ::MSU.isEqual(reaction.Defender, _attacker) && ::MSU.isEqual(reaction.Target, _target))
+                {
+                    local armor = this.getActiveArmor(targetState);
+                    if (armor != null && armor.BlocksSpears)
+                        _properties.DamageTotalMult *= 0.75;
+                    // 迎刺不套用矛墙的回合外减半
+                    if (reaction.Type == "brace" && _attacker.getSkills().hasSkill("effects.spearwall"))
+                        _properties.DamageTotalMult *= 2.0;
+                }
             }
         }
     }
@@ -414,16 +419,19 @@ M.extendHitFactors <- function( _skill, _targetTile, _factors )
     local positive = "ui/tooltips/positive.png", negative = "ui/tooltips/negative.png";
     local add = function( _icon, _text ) { _factors.push({ icon = _icon, text = _text }); };
     local attack = this.describeAttack(_skill, actor);
-    if (cavalry && attack.Melee)
+    if (cavalry)
     {
-        local mult = this.antiCavalryMult(attack.Spear || attack.Polearm, true, attack.Piercing, attack.Long);
+        local mult = this.getAntiCavalryMultForSkill(_skill, attack);
         if (mult > 1.0)
-            add(positive, ::MSU.Text.colorPositive(mult == 1.5 ? "+50%" : "+25%") + " 对骑兵伤害");
-        if (attack.Spear && attack.Piercing)
-            add(positive, ::MSU.Text.colorPositive("+5%") + " 矛刺骑兵");
-        local other = this.getState(target);
-        if (other != null && other.Exposed && attack.Polearm && !riding)
-            add(positive, ::MSU.Text.colorPositive("+10%") + " 截杀");
+            add(positive, ::MSU.Text.colorPositive("+" + ::Math.round((mult - 1.0) * 100).tointeger() + "%") + " 对骑兵伤害");
+        if (attack.Melee)
+        {
+            if (attack.Spear && attack.Piercing)
+                add(positive, ::MSU.Text.colorPositive("+5%") + " 矛刺骑兵");
+            local other = this.getState(target);
+            if (other != null && other.Exposed && attack.Polearm && !riding)
+                add(positive, ::MSU.Text.colorPositive("+10%") + " 截杀");
+        }
     }
     if (this.isMounted(target))
     {
@@ -977,6 +985,41 @@ mod.hook("scripts/skills/actives/rf_flaming_arrows_skill", function(q)
             ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：易燃亡灵坐骑承受 " + ::MSU.Text.colorPositive(firePct + "%") + " 火焰伤害（地火不替骑手分担，坐骑按承伤比例另吃一份，鞍甲先挡）；蛛魔每次有效火伤额外损失 " + ::MSU.Text.colorPositive("5") + " 点坐骑耐久" });
         }
         return ret;
+    };
+});
+
+// Throwing javelins and throwing spears: +25% damage vs cavalry (+25% shield damage on shielded cavalry for throw_spear).
+mod.hook("scripts/skills/actives/throw_javelin", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (M.hasMountedOnField())
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：造成的伤害 " + ::MSU.Text.colorPositive("+25%") });
+        return ret;
+    };
+});
+
+mod.hook("scripts/skills/actives/throw_spear_skill", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (M.hasMountedOnField())
+            ret.push({ id = 91, type = "text", icon = "ui/icons/special.png", text = "对骑兵：造成的伤害与盾牌伤害 " + ::MSU.Text.colorPositive("+25%") });
+        return ret;
+    };
+
+    q.onApplyShieldDamage = @(__original) function( _tag )
+    {
+        if (_tag != null && ("TargetTile" in _tag) && _tag.TargetTile != null && _tag.TargetTile.IsOccupiedByActor
+            && ("Damage" in _tag) && M.isCavalry(_tag.TargetTile.getEntity()))
+        {
+            local tag = clone _tag;
+            tag.Damage = ::Math.round(_tag.Damage * M.ThrowingAntiCavMult).tointeger();
+            return __original(tag);
+        }
+        return __original(_tag);
     };
 });
 
