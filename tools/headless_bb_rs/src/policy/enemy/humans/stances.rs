@@ -113,7 +113,7 @@ fn wall_score(b: &FlatBattleState, uid: usize) -> f32 {
     let contact = foes().any(|o| b.map.tile_dist(a.tile, o.tile) == 1);
     // Measured in the live game: at full strength in the first clash, later only for the wounded.
     let need = match (b.round <= 2, f32::from(a.hp) < 0.75 * f32::from(a.hp_max)) {
-        (true, _) => if fighters > 1 { 1.05 } else { 0.75 },
+        (true, _) => if fighters > 1 { 0.7 } else { 0.5 },
         (false, true) => 0.75,
         (false, false) => if fighters > 1 { 0.2 } else { 0.4 },
     };
