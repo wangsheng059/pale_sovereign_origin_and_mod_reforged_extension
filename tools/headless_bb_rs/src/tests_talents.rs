@@ -647,3 +647,40 @@ fn a_dagger_master_slips_under_the_reach_of_those_yet_to_act() {
     assert!(against(master.clone(), json!({})) >= against(plain.clone(), json!({})) + 15);
     assert_eq!(against(master, json!({"turnDone": 1})), against(plain, json!({"turnDone": 1})));
 }
+
+#[test]
+fn a_dagger_in_both_hands_wards_off_those_who_come_later() {
+    // 90 initiative give 9 points, for tired men as well.
+    let knife = |more: Value| {
+        let mut v = json!({"wepM": 256, "dmgM": [1, 1.25, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1.5, 0, 0, 1, 1, 1]});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        v
+    };
+    let against = |target: Value| {
+        let b = duel(json!({}), target);
+        assert!(b.actors[1].flags2 & FL2_HAS_DAGGER_WEP != 0);
+        chance(&b)
+    };
+    let fresh = against(knife(json!({})));
+    assert_eq!(against(knife(json!({"turnDone": 1}))), fresh - 9);
+    assert_eq!(against(knife(json!({"turnStarted": 1}))), fresh - 9);
+    assert_eq!(against(knife(json!({"turnDone": 1, "hasSh": true, "shC": 90, "shM": 0, "shR": 0}))), fresh);
+}
+
+#[test]
+fn a_flail_passes_the_shield_but_not_the_wall() {
+    let lash = json!({"msk": 80, "skSlots": [["actives.lash", 4, 17, 1, 1, 0, 17, 100, 0, 30, 133]]});
+    let swing = |target: Value| {
+        let b = duel(lash.clone(), target);
+        let i = (0..usize::from(b.actors[0].n_skill_slots)).find(|&i| b.actors[0].skill_slots[i].ssid == ssid_from_name("actives.lash")).unwrap();
+        let a = &b.actors[0];
+        let blow = if a.primary_attack_slot_idx() == Some(i) { AttackProfile::primary_slot_of(a, i as i8) }
+            else { AttackProfile::from_secondary_slot(a, a.skill_slots[i], a.slot_dmg_meta[i], Some(i)) };
+        calc_hitchance(&b, 0, 1, &blow)
+    };
+    // `mdef` holds the 15 points of the shield, and 15 more behind a wall.
+    let shield = |mdef: i32, wall: bool| json!({"mdef": mdef, "hasSh": true, "shC": 90, "shM": 15, "shR": 15, "isSW": wall});
+    let bare = swing(json!({"mdef": 10}));
+    assert_eq!(swing(shield(25, false)), bare);
+    assert_eq!(swing(shield(40, true)), bare - 15);
+}

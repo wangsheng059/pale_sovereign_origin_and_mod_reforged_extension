@@ -359,7 +359,6 @@ impl AttackProfile {
             if p.is_crush_armor && sl.arm_mult_pct == 0 {
                 p.arm_mult = a.arm_mult * 2.0;
             }
-            p.use_shield |= p.is_lash;
         }
         p
     }
@@ -563,11 +562,7 @@ impl AttackProfile {
         } else {
             a.dir_mult
         };
-        p.use_shield = if p.is_zombie_orc_bite || p.is_lash {
-            true // Shield ignored dynamically in `calc_hitchance` for lash unless target has EFF_SHIELDWALL!
-        } else {
-            (sl.flags & SSLOT_FL_IGNORE_SH) == 0
-        };
+        p.use_shield = p.is_zombie_orc_bite || sl.flags & SSLOT_FL_IGNORE_SH == 0;
         p
     }
 

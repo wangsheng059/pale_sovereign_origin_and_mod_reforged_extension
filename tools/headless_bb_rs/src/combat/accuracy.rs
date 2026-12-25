@@ -102,6 +102,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
             guard += ((d - 1) * 10) as f32;
         }
+        guard += tgt.dagger_grip_guard();
         let mut bypassed = 0.0;
         if !prof.use_shield {
             let (unhooked, points) = past_shield(tgt, true);
@@ -270,7 +271,7 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         let mult = atk.skill_factor(true) * atk_place.change;
         let atk_val = add_hit(atk.raw_msk() + msk_add * atk_place.share, duel.hit, mult) * mult;
         let mut guard = wight_delta + (b.sin_stat_delta(tgt_uid) * 2) as f32 + f32::from(b.soul_fear_count(tgt_uid)) * 2.0
-            + duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid, atk_uid);
+            + duel.defense as f32 + super::talents::guard_bonus(b, tgt_uid, atk_uid) + tgt.dagger_grip_guard();
         // Gen 88 (#72): `perk.rf_dynamic_duo` (+10 MDef vs enemy that partner attacked, only when lone pair is enabled)
         if (tgt.duo_def_mask & (1u64 << (atk_uid.min(63)))) != 0 && b.is_dynamic_duo_enabled(tgt_uid).is_some() {
             guard += 10.0;
@@ -282,17 +283,13 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
         if (tgt.effects & EFF_GHOST_RACIAL) != 0 && d > 1 {
             guard += ((d - 1) * 10) as f32;
         }
-        let ignore_sh_lash = (prof.is_lash
-            || ((prof.sec_flags & SEC_FL_DEEP_OR_POUND) != 0
-                && (atk.flags2 & FL2_HAS_FLAIL_WEP) != 0
-                && (atk.perks2 & PERK2_MAST_FLAIL) != 0))
-            && (tgt.effects & EFF_SHIELDWALL) == 0;
         let ignore_sh_shadow = (atk.effects & EFF_BGP_SEAL_SHADOW) != 0
             && tgt.hp >= tgt.hp_max
             && tgt.body_arm >= tgt.body_arm_max
             && tgt.head_arm >= tgt.head_arm_max;
         let (mut bypassed, mut stomp) = (0.0, 0.0);
-        if !prof.use_shield || ignore_sh_lash || ignore_sh_shadow {
+        // The shield itself, not what a shield wall adds to it.
+        if !prof.use_shield || ignore_sh_shadow {
             let (unhooked, points) = past_shield(tgt, false);
             guard += unhooked;
             bypassed = points;

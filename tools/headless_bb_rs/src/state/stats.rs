@@ -1030,6 +1030,17 @@ impl FlatActor {
         (eff_mm, eff_da, eff_ha)
     }
 
+    /// `special.double_grip` with a dagger: defense against those who act after him in the round.
+    pub fn dagger_grip_guard(&self) -> f32 {
+        let acted = self.turn_started != 0 || self.is_turn_done != 0;
+        if self.flags2 & FL2_HAS_DAGGER_WEP == 0 || !acted || self.double_grip_bonuses().0 <= 1.0 {
+            return 0.0;
+        }
+        // The initiative of his properties, which fatigue does not lower.
+        let rested = (self.stat_initiative() + f32::from(self.fat) * self.fatigue_to_initiative()).floor();
+        (rested * 0.1).floor().max(0.0)
+    }
+
     /// Reach and fatigue factor of `special.double_grip` for the weapon in hand. The type order is the skill's own.
     pub fn double_grip_handling(&self) -> (i8, f32) {
         let has = |flag: u32| self.flags2 & flag != 0;
