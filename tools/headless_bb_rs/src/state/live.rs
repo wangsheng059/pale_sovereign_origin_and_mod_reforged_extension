@@ -1766,6 +1766,11 @@ fn parse_live_public_value_inner(
                     if sid.starts_with("actives.golem_") || sid.contains("flesh_golem_attack") {
                         a.talents.learn(super::Talent::FleshGolem);
                     }
+                    match sid {
+                        "actives.slash_lightning" => a.talents.learn(super::Talent::Lightning),
+                        "actives.sling_heavy_stone" => a.talents.learn(super::Talent::HeavyStone),
+                        _ => {}
+                    }
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {
                         a.slot_dist[idx] = near.clamp(-128, 100) as i8;
                     }

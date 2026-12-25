@@ -45,11 +45,23 @@ pub struct BeastState {
     pub uses: u8,
     /// Low byte of `skill_exec_seq` of the skill that shook off the last sapling.
     pub shed_seq: u8,
+    /// Whom a cultist holds with a man catcher, -1 without one.
+    pub holds: i8,
+    /// First round in which the high priest can call for help again, and the last in which a priest chanted.
+    pub call_round: u8,
+    pub chant_round: u8,
+    /// `effects.sacrificed`: 1 drives a cultist on, -1 blinds his enemy, from the round it was put on to the end of
+    /// his turn in the next.
+    pub rite: i8,
+    pub rite_round: u8,
+    /// Column of the field a lich has marked for his lightning, -1 without one.
+    pub storm: i8,
 }
 
 impl Default for BeastState {
     fn default() -> Self {
-        Self { kind: BeastKind::None, other_half: -1, size: 0, sleep_turns: 0, acid_turns: 0, ready_round: 0, uses: 0, shed_seq: 0 }
+        Self { kind: BeastKind::None, other_half: -1, size: 0, sleep_turns: 0, acid_turns: 0, ready_round: 0, uses: 0, shed_seq: 0, holds: -1, call_round: 0, chant_round: 0,
+            rite: 0, rite_round: 0, storm: -1 }
     }
 }
 

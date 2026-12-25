@@ -1215,6 +1215,7 @@ impl FlatActor {
     #[inline]
     pub fn raw_msk(&self) -> f32 {
         let mut v = self.r1_msk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty() - self.talents.skill_penalty();
+        v += 10.0 * f32::from(self.beast.rite);
         if self.wight_order {
             v += 10.0;
         }
@@ -1258,6 +1259,7 @@ impl FlatActor {
     #[inline]
     pub fn raw_rsk(&self) -> f32 {
         let mut v = self.r1_rsk_unbaked - f32::from(self.weaken_penalty) - self.soul.blind_penalty() - self.talents.skill_penalty();
+        v += 10.0 * f32::from(self.beast.rite.max(0));
         if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 {
             v -= 10.0;
         }
@@ -1295,7 +1297,7 @@ impl FlatActor {
         if self.is_sleeping() {
             return 0;
         }
-        let v = self.avenged(self.raw_mdef(adj_sw_allies));
+        let v = self.avenged(self.raw_mdef(adj_sw_allies)) + 10.0 * f32::from(self.beast.rite.min(0));
         let mult = self.defense_mult(true) * self.stat_mult[2] * scale;
         let extra = extra + self.unchilled_defense(true);
         ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32

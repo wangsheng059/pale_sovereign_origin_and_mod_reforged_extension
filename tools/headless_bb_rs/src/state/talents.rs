@@ -77,6 +77,10 @@ talents! {
     Drummed = "drummed",
     // Lesser and greater flesh golems, told by their attacks.
     FleshGolem = "flesh_golem",
+    // `actives.slash_lightning`, told by the skill.
+    Lightning = "lightning",
+    // `actives.sling_heavy_stone`, the only other shot of a cultist's sling.
+    HeavyStone = "heavy_stone",
     // `perk.rf_decanus`, `perk.rf_centurion`, `perk.rf_legatus`: commanders of the ancient dead (`state/posture.rs`).
     Decanus = "decanus", Centurion = "centurion", Legatus = "legatus",
 }

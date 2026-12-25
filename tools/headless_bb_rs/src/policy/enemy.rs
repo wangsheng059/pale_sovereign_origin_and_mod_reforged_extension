@@ -8,6 +8,7 @@ mod beasts;
 mod charges;
 mod company;
 mod crusaders;
+mod cult;
 mod footmen;
 mod humans;
 pub mod moves;
@@ -45,6 +46,7 @@ pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     company::step(b, uid)
         .or_else(|| footmen::step(b, uid))
         .or_else(|| beasts::step(b, uid))
+        .or_else(|| cult::step(b, uid))
         .or_else(|| undead::step(b, uid))
         .or_else(|| humans::step(b, uid))
         .or_else(|| crusaders::step(b, uid))

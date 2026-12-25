@@ -107,6 +107,7 @@ pub use monsters::{
     execute_mon_serpent_hook_rs, execute_mon_swallow_rs, execute_mon_tail_slam_rs,
     execute_mon_tail_slam_sub_rs,
 };
+pub(crate) use necromancy::rise_from_corpse;
 pub use necromancy::{
     execute_corpse_explosion_skill, execute_curse_of_ages_rs, execute_curse_of_ages_tile_rs, execute_flesh_reforge,
     execute_necro_infusion_rs, execute_pale_summon_rs, execute_possess_skill, execute_raise_undead_skill, raise_infected,

@@ -16,6 +16,7 @@ struct Blast {
     direct: f32,
 }
 
+const LIGHTNING: Blast = Blast { low: 25, high: 50, armor: 1.0, direct: 0.75 };
 const SKULL: Blast = Blast { low: 20, high: 40, armor: 0.75, direct: 0.3 };
 const CORPSE: Blast = Blast { low: 25, high: 50, armor: 0.75, direct: 0.2 };
 const HURLED_CORPSE: Blast = Blast { low: 20, high: 40, armor: 0.5, direct: 0.25 };
@@ -33,6 +34,12 @@ fn explode(b: &mut FlatBattleState, source: usize, center: i16, blow: &Blast, al
         let raw = roll * if b.actors[hit].side == side { ally_mult } else { 1.0 };
         blast(b, source, hit, [raw, raw * blow.armor], blow.direct);
     }
+}
+
+/// `lightning_storm_skill.onImpact` on one man of the marked column.
+pub(crate) fn strike_by_storm(b: &mut FlatBattleState, lich: usize, man: usize) {
+    let roll = if b.expected_afterstate_mode { 37 } else { b.rng.randint(LIGHTNING.low, LIGHTNING.high) } as f32;
+    blast(b, lich, man, [roll, roll * LIGHTNING.armor], LIGHTNING.direct);
 }
 
 /// `onDeath` of a flying skull. Its own side suffers half.

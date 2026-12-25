@@ -493,7 +493,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
 }
 
 /// Whoever lies on `rt` rises for the side of `uid`, dead or alive.
-fn rise_from_corpse(b: &mut FlatBattleState, uid: usize, rt: i16, is_bgp: bool) {
+pub(crate) fn rise_from_corpse(b: &mut FlatBattleState, uid: usize, rt: i16, is_bgp: bool) {
     let rtu = rt as usize;
     let (r_flags, live_rhp, live_rap) = b.corpse_raise_info(rtu);
     let side = b.actors[uid].side;

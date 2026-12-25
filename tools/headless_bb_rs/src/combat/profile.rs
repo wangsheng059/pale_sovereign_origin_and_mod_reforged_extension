@@ -27,6 +27,8 @@ pub struct AttackProfile {
     pub is_hook: bool,
     pub is_aimed: bool,
     pub is_spider_bite: bool,
+    /// `actives.sling_heavy_stone`: whoever is hit is dazed.
+    pub dazes: bool,
     pub is_hyena_bite: bool,
     pub is_knee_arrow: bool,
     pub is_shield_bash: bool,
@@ -293,6 +295,7 @@ impl AttackProfile {
             is_hook: false,
             is_aimed: false,
             is_spider_bite: (a.skills & SK_SPIDER_BITE) != 0,
+            dazes: false,
             is_hyena_bite: (a.skills & SK_HYENA_BITE) != 0,
             is_knee_arrow: false,
             is_shield_bash: false,
@@ -359,6 +362,11 @@ impl AttackProfile {
             p.use_shield |= p.is_lash;
         }
         p
+    }
+
+    /// A plain blow in the unit's own turn with the weapon in hand.
+    pub fn is_sword_blow(&self) -> bool {
+        !self.is_ranged && !self.is_aoe && self.sec_flags == 0 && self.ap_cost > 0 && !self.is_body_attack()
     }
 
     /// What sets a rupture, a pound or a gash apart from a plain blow.
@@ -521,6 +529,11 @@ impl AttackProfile {
         } else {
             1.0
         };
+        p.dazes = is_r && sl.ssid == SSID_SECONDARY_ATTACK && a.talents.has(Talent::HeavyStone);
+        if p.dazes {
+            let usual = 0.5 * f32::from(a.dmg_min + a.dmg_max);
+            p.dmg_mult = (usual + 20.0) / usual.max(1.0);
+        }
         p.arm_mult = if p.is_zombie_orc_bite {
             0.70
         } else if p.is_rending_pounce {

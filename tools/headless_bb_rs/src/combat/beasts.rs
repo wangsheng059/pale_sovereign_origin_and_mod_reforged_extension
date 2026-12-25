@@ -37,6 +37,7 @@ pub(super) fn on_hurt(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
     if hp_dmg <= 0 {
         return;
     }
+    let_go(b, uid);
     // `effects.sleeping`: pain wakes.
     b.actors[uid].effects &= !EFF_SLEEPING;
     match b.actors[uid].beast.kind {
@@ -44,6 +45,45 @@ pub(super) fn on_hurt(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
         BeastKind::Alp if b.actors[uid].hp > 0 => scatter_alps(b),
         BeastKind::Schrat => shed_sapling(b, uid, hp_dmg),
         _ => {}
+    }
+}
+
+/// `effects.catching_enemy` ends: the man caught is free again.
+pub(super) fn let_go(b: &mut FlatBattleState, uid: usize) {
+    if let Ok(man) = usize::try_from(b.actors[uid].beast.holds) {
+        b.actors[uid].beast.holds = -1;
+        b.actors[man].effects &= !EFF_NET;
+    }
+}
+
+/// The grip of a man catcher reaches exactly two tiles, and a man who has broken free is no longer in it.
+pub(super) fn check_grips(b: &mut FlatBattleState) {
+    for uid in 0..b.n_actors {
+        let Ok(man) = usize::try_from(b.actors[uid].beast.holds) else { continue };
+        let (a, t) = (&b.actors[uid], &b.actors[man]);
+        if !a.alive_on_map() || !t.alive_on_map() || t.effects & EFF_NET == 0 || b.map.tile_dist(a.tile, t.tile) != 2 {
+            let_go(b, uid);
+        }
+    }
+}
+
+/// `actives.slash_lightning`: a spark of 10 to 20 through any armor for the man hit and up to two of his friends, each
+/// next to the last.
+pub(super) fn chain_lightning(b: &mut FlatBattleState, uid: usize, first: usize) {
+    let mut struck = vec![first];
+    let mut at = b.actors[first].tile;
+    while at >= 0 {
+        let man = struck[struck.len() - 1];
+        let near: Vec<usize> = b.map.neighbors[at as usize].into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0)
+            .map(|t| b.occ_actor[t as usize] as usize).filter(|o| b.actors[*o].side != b.actors[uid].side && !struck.contains(o)).collect();
+        let damage = if b.expected_afterstate_mode { 15 } else { b.rng.randint(10, 20) };
+        super::mount::blast(b, uid, man, [damage as f32, 0.0], 1.0);
+        if struck.len() == 3 || near.is_empty() {
+            return;
+        }
+        let next = near[if b.expected_afterstate_mode { 0 } else { b.rng.randint(0, near.len() as i32 - 1) as usize }];
+        struck.push(next);
+        at = b.actors[next].tile;
     }
 }
 

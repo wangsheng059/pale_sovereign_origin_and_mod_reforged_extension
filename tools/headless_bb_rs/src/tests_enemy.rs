@@ -3,6 +3,7 @@
 mod beasts;
 mod company;
 mod crusaders;
+mod cult;
 mod humans;
 mod moves;
 mod undead;

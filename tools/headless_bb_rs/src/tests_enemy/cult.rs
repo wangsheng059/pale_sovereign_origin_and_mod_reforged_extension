@@ -1,0 +1,210 @@
+//! Cultists, monks, the sword of lightning and the lich.
+
+use super::{scene, unit, SLASH};
+use crate::policy::step_by_script;
+use crate::{combat::*, state::*};
+use serde_json::{json, Value};
+
+fn with(mut u: Value, slots: Value) -> Value {
+    u["skSlots"] = slots;
+    u["brav"] = json!(60);
+    u
+}
+
+fn man(id: i64, x: i64, y: i64) -> Value {
+    let mut m = unit(id, 0, x, y);
+    m["mdef"] = json!(-200);
+    m["brav"] = json!(20);
+    m
+}
+
+fn turn(b: &mut FlatBattleState, uid: usize) {
+    assert!(on_actor_turn_start(b, uid));
+}
+
+fn row(sid: &str, ap: i64, fat: i64, near: i64, far: i64) -> Value {
+    json!([sid, ap, fat, near, far, 0, 9])
+}
+
+#[test]
+fn a_catcher_holds_a_man_and_beats_him_until_hurt() {
+    let catcher = with(unit(2, 1, 6, 8), json!([["actives.strike", 5, 10, 1, 2, 0, SLASH], row("actives.catch_enemy", 6, 25, 2, 2), row("actives.rattle", 7, 15, 2, 2)]));
+    let mut b = scene(vec![man(1, 6, 6), catcher]);
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(b.actors[0].is_rooted() && b.actors[1].beast.holds == 0);
+    b.actors[0].hp = 140;
+    turn(&mut b, 1);
+    let hp = b.actors[0].hp + b.actors[0].body_arm;
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(b.actors[0].hp + b.actors[0].body_arm < hp && b.actors[0].daze_turns > 0);
+    let mut hurt = b.clone();
+    hurt.actors[0].side = 0;
+    let p = AttackProfile::primary_of(&hurt.actors[0]);
+    (hurt.actors[1].tile, hurt.actors[1].mdef) = (hurt.actors[1].tile, -200);
+    let mut p = p;
+    p.max_r = 2;
+    hurt.actors[0].ap = 9;
+    assert!((0..20).any(|_| {
+        hurt.actors[0].ap = 9;
+        execute_attack(&mut hurt, 0, 1, &p);
+        hurt.actors[1].beast.holds < 0
+    }));
+    assert!(!hurt.actors[0].is_rooted(), "pain opens the catcher's hands");
+}
+
+#[test]
+fn a_sacrifice_drives_the_cult_on_for_a_turn_and_blinds_its_enemies() {
+    let priest = with(unit(2, 1, 6, 10), json!([row("actives.sacrifice_ally", 7, 5, 1, 1)]));
+    let mut lamb = unit(3, 1, 6, 11);
+    lamb["tgtAttr"] = json!(0.1);
+    let mut b = scene(vec![man(1, 6, 3), priest, lamb, unit(4, 1, 9, 10)]);
+    b.actors[2].tgt_attr = 0.1;
+    let skill = |b: &FlatBattleState, i: usize| b.actors[i].raw_msk();
+    let before = [0, 3].map(|i| skill(&b, i));
+    let defense = b.actors[0].effective_mdef(0);
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(!b.actors[2].alive());
+    assert_eq!([0, 3].map(|i| skill(&b, i)), [before[0] - 10.0, before[1] + 10.0]);
+    assert!(b.actors[0].effective_mdef(0) < defense);
+    let ends = |b: &mut FlatBattleState| {
+        b.actors[3].is_turn_done = 1;
+        b.actors[3].turn_started = 1;
+        on_actor_turn_end(b, 3);
+        b.actors[3].beast.rite
+    };
+    assert_eq!(ends(&mut b), 1, "not in the round it was made");
+    b.round += 1;
+    assert_eq!(ends(&mut b), 0);
+}
+
+#[test]
+fn a_chant_lifts_the_cult_and_shakes_its_enemies() {
+    let rows = json!([row("actives.mod_dark_chant", 5, 25, 1, 5)]);
+    let priest = with(unit(2, 1, 6, 10), rows);
+    let mut b = scene(vec![man(1, 6, 6), priest, unit(3, 1, 7, 10), unit(4, 1, 5, 10)]);
+    b.actors[1].r1_msk_unbaked = 80.0;
+    for i in [2, 3] {
+        b.actors[i].morale = MORALE_FLEEING;
+    }
+    let mut lifted = 0;
+    for seed in 1..60 {
+        let mut c = b.clone();
+        c.rng = FastRng::new(seed);
+        turn(&mut c, 1);
+        if step_by_script(&mut c, 1) == Some(1) && c.actors[1].fat == 25 {
+            lifted += c.actors[2..4].iter().filter(|a| a.morale > MORALE_FLEEING).count();
+            c.actors[1].ap = 9;
+            assert!(step_by_script(&mut c, 1) != Some(1) || c.actors[1].fat == 25, "once a turn");
+        }
+    }
+    assert!(lifted > 20, "{lifted}");
+}
+
+#[test]
+fn a_high_priest_calls_four_more_every_third_round() {
+    let priest = with(unit(2, 1, 6, 12), json!([row("actives.summon_reinforcements", 0, 25, 1, 1), row("actives.sacrifice_ally", 7, 5, 1, 1)]));
+    let mut b = scene(vec![man(1, 13, 5), priest, unit(3, 1, 9, 12)]);
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!(b.n_actors, 7);
+    assert!((3..7).all(|i| b.map.pos_x[b.actors[i].tile as usize] <= 5 && b.map.tile_dist(b.actors[0].tile, b.actors[i].tile) > 7));
+    assert!((3..7).all(|i| b.actors[i].is_turn_done == 1), "they act from the next round on");
+    assert_eq!(step_by_script(&mut b, 1), None);
+}
+
+#[test]
+fn a_monk_heals_once_and_kicks_men_away() {
+    let monk = with(unit(2, 1, 6, 8), json!([row("actives.bp_aug.laying_on_hands", 6, 40, 1, 1), row("actives.bp_aug.monk_kick", 5, 25, 1, 1)]));
+    let mut b = scene(vec![man(1, 6, 7), monk, unit(3, 1, 6, 9)]);
+    b.actors[2].hp = 50;
+    let resolve = b.actor_effective_bravery(1);
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!(b.actors[2].hp, 50 + (resolve * 0.2) as i16);
+    assert!(!b.actors[1].has_skill_slot(SSID_LAY_HANDS));
+    b.actors[0].body_arm_max = 0;
+    let kicked = (1..80).filter(|&seed| {
+        let mut c = b.clone();
+        c.rng = FastRng::new(seed);
+        (c.actors[1].ap, c.actors[1].fat) = (9, 0);
+        step_by_script(&mut c, 1) == Some(1) && c.map.tile_dist(c.actors[0].tile, c.actors[1].tile) == 3
+    }).count();
+    assert!(kicked > 15, "{kicked} of 79");
+}
+
+#[test]
+fn a_sword_of_lightning_strikes_three_in_a_row() {
+    let swordsman = with(unit(2, 1, 6, 6), json!([["actives.slash_lightning", 4, 10, 1, 1, 0, SLASH]]));
+    let mut b = scene(vec![man(1, 6, 7), swordsman, man(3, 6, 8), man(4, 6, 9), man(5, 6, 10)]);
+    for a in b.actors.iter_mut() {
+        (a.body_arm, a.head_arm) = (300, 300);
+    }
+    turn(&mut b, 1);
+    let p = AttackProfile::primary_of(&b.actors[1]);
+    for _ in 0..10 {
+        b.actors[1].ap = 9;
+        if execute_attack_report_hit(&mut b, 1, 0, &p).1 {
+            break;
+        }
+    }
+    assert!((10..=20).contains(&(140 - b.actors[2].hp)) && (10..=20).contains(&(140 - b.actors[3].hp)));
+    assert_eq!(b.actors[4].hp, 140);
+}
+
+#[test]
+fn a_heavy_stone_dazes() {
+    let mut slinger = with(unit(2, 1, 6, 6), json!([["actives.sling_stone", 4, 8, 1, 6, 0, 13], ["actives.sling_heavy_stone", 6, 15, 1, 5, 0, 13]]));
+    (slinger["isRng"], slinger["rsk"]) = (json!(true), json!(300));
+    let mut b = scene(vec![man(1, 6, 10), slinger]);
+    turn(&mut b, 1);
+    let slot = b.actors[1].find_skill_slot_idx(SSID_SECONDARY_ATTACK).unwrap();
+    let a = &b.actors[1];
+    let p = AttackProfile::from_secondary_slot(a, a.skill_slots[slot], a.slot_dmg_meta[slot], Some(slot));
+    assert!((p.dmg_mult - 55.0 / 35.0).abs() < 1e-3);
+    assert!(p.dazes);
+    assert!((0..20).any(|_| {
+        b.actors[1].ap = 9;
+        b.actors[1].fat = 0;
+        assert_eq!(step_by_script(&mut b, 1), Some(1), "it does more than a plain stone");
+        assert_eq!(b.actors[1].ap, 3);
+        b.actors[0].daze_turns > 0
+    }));
+}
+
+fn lich(x: i64, y: i64, rows: Value) -> Value {
+    let mut m = with(unit(2, 1, x, y), rows);
+    (m["ap"], m["apMax"], m["mor"]) = (json!(12), json!(12), json!(5));
+    m
+}
+
+#[test]
+fn a_lich_marks_a_column_and_strikes_it_a_turn_later() {
+    let mut b = scene(vec![man(1, 6, 3), lich(6, 14, json!([row("actives.lightning_storm", 5, 0, 1, 99)])), man(3, 6, 5), man(4, 9, 5)]);
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(b.actors[1].beast.storm >= 0 && b.actors[..4].iter().all(|a| a.hp == a.hp_max));
+    b.round += 1;
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert!(b.actors[0].hp < 140 && b.actors[2].hp < 140 && b.actors[3].hp == 140);
+    assert_eq!(step_by_script(&mut b, 1), None, "and rests for a turn");
+}
+
+#[test]
+fn a_lich_raises_all_the_dead_once_and_sends_skulls() {
+    let mut b = scene(vec![man(1, 2, 2), lich(6, 14, json!([row("actives.raise_all_undead", 6, 0, 0, 0), row("actives.flying_skulls", 3, 0, 0, 0)]))]);
+    let free: Vec<usize> = (0..b.map.n_tiles).filter(|&t| b.occ_actor[t] < 0).take(7).collect();
+    for &t in &free {
+        b.corpse_tile[t] = CORPSE_PRESENT;
+    }
+    turn(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!((b.n_actors, b.actors[1].ap), (9, 6));
+    assert!(free.iter().all(|&t| b.occ_actor[t] >= 0));
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!((b.n_actors, b.actors[1].ap), (21, 3), "twelve, with no phylactery left");
+    assert!(b.actors[9].has_skill_slot(SSID_EXPLODE));
+    assert_eq!(step_by_script(&mut b, 1), None);
+}

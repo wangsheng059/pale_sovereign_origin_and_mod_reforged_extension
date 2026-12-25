@@ -200,6 +200,17 @@ pub const SSID_WITHER: u8 = 185;
 pub const SSID_CORPSE_HURL: u8 = 186;
 pub const SSID_FLESH_FLURRY: u8 = 187;
 pub const SSID_BONE_SPIKE: u8 = 188;
+// Cultists, monks and the lich (`policy/enemy/cult.rs`, `policy/enemy/undead/lich.rs`).
+pub const SSID_SUMMON_CULT: u8 = 189;
+pub const SSID_SACRIFICE: u8 = 190;
+pub const SSID_RATTLE: u8 = 191;
+pub const SSID_CATCH: u8 = 192;
+pub const SSID_DARK_CHANT: u8 = 193;
+pub const SSID_LAY_HANDS: u8 = 194;
+pub const SSID_MONK_KICK: u8 = 195;
+pub const SSID_LIGHTNING_STORM: u8 = 196;
+pub const SSID_FLYING_SKULLS: u8 = 197;
+pub const SSID_RAISE_ALL: u8 = 198;
 
 /// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
 pub const fn is_zoc_strike(ssid: u8) -> bool {
@@ -392,6 +403,7 @@ pub fn sec_flags_from_sid(sid: &str) -> u16 {
         "actives.knock_out" | "actives.strike_down" | "actives.rf_pummel" => SEC_FL_BLUNT_DMG,
         "actives.rf_sword_thrust" => SEC_FL_SWORD_THRUST,
         "actives.rf_flaming_arrows" => SEC_FL_FLAMING_ARROWS,
+        "actives.sling_heavy_stone" => SEC_FL_BLUNT_DMG,
         _ => 0,
     }
 }
@@ -554,7 +566,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_shield_bash" => SSID_SHIELD_BASH,
         "actives.split_shield" => SSID_SPLIT_SHIELD,
         "actives.hook" => SSID_HOOK,
-        "actives.decapitate" | "actives.golem_decapitate" => SSID_DECAPITATE,
+        "actives.decapitate" | "actives.golem_decapitate" | "actives.exesword_decapitate" => SSID_DECAPITATE,
         "actives.puncture" => SSID_PUNCTURE,
         "actives.shatter" | "actives.swing" | "actives.rf_cleaving_swing" | "actives.sweep"
         | "actives.censer_castigate" => SSID_AOE_SWEEP,
@@ -623,7 +635,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.lash" | "actives.rf_lash_pole" | "actives.golem_lash" | "actives.hail" | "actives.pound"
         | "actives.gash" | "actives.rf_gouge" | "actives.rf_halberd_sunder"
         | "actives.rf_sword_thrust" | "actives.estoc_stab" | "actives.bgp_devastating_blow"
-        | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" => SSID_SECONDARY_ATTACK,
+        | "actives.rf_deep_impact" | "actives.rf_flaming_arrows" | "actives.sling_heavy_stone" => SSID_SECONDARY_ATTACK,
         "actives.pale_rending_pounce" => SSID_PALE_RENDING_POUNCE,
         "actives.split_man" => SSID_SPLIT_MAN,
         "actives.rf_hook_shield" => SSID_HOOK_SHIELD,
@@ -641,6 +653,16 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.corpse_hurl_skill" => SSID_CORPSE_HURL,
         "actives.flurry_skill" => SSID_FLESH_FLURRY,
         "actives.spike_skill" => SSID_BONE_SPIKE,
+        "actives.summon_reinforcements" => SSID_SUMMON_CULT,
+        "actives.sacrifice_ally" => SSID_SACRIFICE,
+        "actives.rattle" => SSID_RATTLE,
+        "actives.catch_enemy" => SSID_CATCH,
+        "actives.mod_dark_chant" => SSID_DARK_CHANT,
+        "actives.bp_aug.laying_on_hands" => SSID_LAY_HANDS,
+        "actives.bp_aug.monk_kick" => SSID_MONK_KICK,
+        "actives.lightning_storm" => SSID_LIGHTNING_STORM,
+        "actives.flying_skulls" => SSID_FLYING_SKULLS,
+        "actives.raise_all_undead" => SSID_RAISE_ALL,
         "actives.rf_encourage" => SSID_RF_ENCOURAGE,
         "actives.bgp_discerning" => SSID_BGP_DISCERNING,
         "actives.bgp_seal_vanguard" => SSID_BGP_SEAL_VANGUARD,
@@ -721,7 +743,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
-        | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" | "actives.gorge" | "actives.headbutt" => SSID_PRIMARY_MELEE,
+        | "actives.slash_lightning" | "actives.execute" | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" | "actives.gorge" | "actives.headbutt" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,

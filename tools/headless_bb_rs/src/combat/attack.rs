@@ -700,17 +700,26 @@ fn execute_attack_hit_expected(
 ) -> bool {
     let (mut blow, mut landed) = (None, false);
     let done = resolve_expected_hit(b, atk_uid, tgt_uid, prof, prob_scale, skip_costs, bb_last_hit, &mut landed, &mut blow);
-    finish_blow(b, atk_uid, blow, prof, landed);
+    finish_blow(b, [atk_uid, tgt_uid], blow, prof, landed);
     *landed_hit |= landed;
     done
 }
 
 /// Runs what the perks of both do after the blow, whichever way it went.
-fn finish_blow(b: &mut FlatBattleState, atk_uid: usize, blow: Option<talents::Blow>, prof: &AttackProfile, landed: bool) {
+fn finish_blow(b: &mut FlatBattleState, [atk_uid, tgt_uid]: [usize; 2], blow: Option<talents::Blow>, prof: &AttackProfile, landed: bool) {
     if let Some(blow) = blow {
         talents::after_blow(b, atk_uid, blow, prof, landed);
     }
     talents::shake_off(&mut b.actors[atk_uid], prof);
+    if !landed || !b.actors[atk_uid].alive() {
+        return;
+    }
+    if prof.dazes && b.actors[tgt_uid].alive() {
+        b.daze(tgt_uid, 2);
+    }
+    if b.actors[atk_uid].talents.has(Talent::Lightning) && prof.is_sword_blow() {
+        super::beasts::chain_lightning(b, atk_uid, tgt_uid);
+    }
 }
 
 fn resolve_expected_hit(
@@ -2072,7 +2081,7 @@ fn execute_attack_hit(
     }
     let (mut blow, mut landed) = (None, false);
     let done = resolve_hit_roll(b, atk_uid, tgt_uid, prof, bb_last_hit, landing, &mut landed, &mut blow);
-    finish_blow(b, atk_uid, blow, prof, landed);
+    finish_blow(b, [atk_uid, tgt_uid], blow, prof, landed);
     *landed_hit |= landed;
     done
 }

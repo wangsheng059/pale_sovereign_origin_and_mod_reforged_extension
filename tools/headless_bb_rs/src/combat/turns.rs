@@ -23,6 +23,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     }
     // Round 14 (#163): Capture & clear root turn-already-started guard so Cardinal Vestment / Radiant Scepter
     // do not double-fire on a depth-0 snapshot whose turn has already started.
+    super::beasts::check_grips(b);
     let skip_root_equip_start = b.actors[uid].root_turn_started_guard;
     b.actors[uid].root_turn_started_guard = false;
     // Round 14 (#153-#161): Crusader skill cooldowns & Holy Wrath decay on turn start (`onTurnStart()`).
@@ -603,6 +604,9 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     a.turn_started = 2;
     a.zoc_pass = false;
+    if u16::from(a.beast.rite_round) != round.clamp(1, 255) {
+        a.beast.rite = 0;
+    }
     if a.wait_spent == 0 {
         super::beasts::tick_acid(a);
         super::beasts::crush_captive(b, uid);
