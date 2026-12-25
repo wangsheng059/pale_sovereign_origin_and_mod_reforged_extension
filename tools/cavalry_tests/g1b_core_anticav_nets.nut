@@ -1509,6 +1509,47 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #68: Laying on Hands heals and cleanses, and Plan B is told how much a unit draws the enemy's blows.
+    local function test_68_laying_on_hands_and_attraction( _arena, _next )
+    {
+        T.caseRun(68, "test_68_laying_on_hands_and_attraction", function(c)
+        {
+            local monk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 3);
+            local hurt = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 3, _arena.Y + 3);
+            local skill = ::new("scripts/skills/actives/bp_aug_laying_on_hands_skill");
+            monk.getSkills().add(skill);
+            monk.getSkills().update();
+            local amount = skill.getHealAmount(), full = hurt.getHitpointsMax();
+            c.ok(amount > 0, "heals by resolve: " + amount);
+            hurt.setHitpoints(1);
+            hurt.getSkills().add(::new("scripts/skills/effects/bleeding_effect"));
+            local err = null;
+            try { skill.onUse(monk, hurt.getTile()); } catch (e) { err = e; }
+            c.eq(err, null, "the skill runs through");
+            c.eq(hurt.getHitpoints(), ::Math.min(full, 1 + amount), "healed");
+            c.eq(hurt.getSkills().hasSkill("effects.bleeding"), false, "bleeding stopped");
+            c.eq(skill.isUsable(), false, "once only");
+            hurt.setHitpoints(full);
+            skill.onUse(monk, hurt.getTile());
+            c.eq(hurt.getHitpoints(), full, "never above the maximum");
+
+            local coreJson = function( u )
+            {
+                local F = ::BGP.Autopilot.Frontline, tile = u.getTile();
+                return F.serializeActorCoreJson({ u = u, ut = tile, tx = tile.SquareCoords.X, ty = tile.SquareCoords.Y, isAlly = false,
+                    uSk = u.getSkills(), uFlags = u.getFlags(), cp = u.getCurrentProperties(), actor = monk, agent = null,
+                    rootID = monk.getID(), visIds = {} });
+            };
+            local dog = T.spawnUnit("scripts/entity/tactical/wardog", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+            c.approx(dog.getCurrentProperties().TargetAttractionMult, 0.1, 0.001, "a dog hardly draws a blow");
+            c.ok(coreJson(dog).find("\"tgtA\":10") != null, "the client says so");
+            c.ok(coreJson(hurt).find("\"tgtA\"") == null, "and is silent about ordinary men");
+            foreach (u in [monk, hurt, dog])
+                T.despawnUnit(u);
+        });
+        _next();
+    };
+
     T.registerGroup(mod, "g1b", {
         Title = "P1 Core Anti-Cavalry, Brace, Slay Mount, Pincer, Hunt, Post-Ram & Nets",
         Kind = "tactical",
@@ -1644,7 +1685,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_63_nets_and_spectral_immunity(_arena, next); },
                 function(next) { test_64_anticav_tooltips_and_bbforge(_arena, next); },
                 function(next) { test_66_lances_full_flow(_arena, next); },
-                function(next) { test_67_lance_spear_perks_and_day100_fire_arrows(_arena, next); }
+                function(next) { test_67_lance_spear_perks_and_day100_fire_arrows(_arena, next); },
+                function(next) { test_68_laying_on_hands_and_attraction(_arena, next); }
             ], _done);
         }
     });
