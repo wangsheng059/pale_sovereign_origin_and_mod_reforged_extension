@@ -2,6 +2,7 @@
 
 mod adrenaline;
 mod blows;
+mod follow;
 mod greenskins;
 mod guard;
 mod guards;
@@ -20,6 +21,7 @@ mod sweeps;
 mod wards;
 mod weapons;
 
+pub(super) use blows::attack_scores;
 pub(crate) use blows::{aim, aimed_shot, blow_against, has_blow_at_hand};
 pub(crate) use stances::rules_stances;
 pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard, whipped};
@@ -35,6 +37,7 @@ const LUNGE: u16 = 32;
 const SHIELDS: u16 = 64;
 const PLACES: u16 = 128;
 const GUARDS: u16 = 256;
+const FOLLOW: u16 = 512;
 
 /// `ConsiderBehaviorsCutoff`: the live AI draws among its behaviors by score, without those below this part of the best.
 const CUTOFF: f32 = 0.25;
@@ -52,6 +55,7 @@ fn script_of(ssid: u8) -> u16 {
         SSID_SPLIT_SHIELD => SHIELDS,
         SSID_HOOK_SHIELD => SHIELDS,
         SSID_ROTATION => PLACES,
+        SSID_RF_FOLLOW_UP => FOLLOW,
         SSID_RIPOSTE | SSID_RF_BEARDED_BLADE | SSID_RALLY => GUARDS,
         _ if sweeps::is_area_attack(ssid) => SWEEPS,
         _ if shoves::is_shove(ssid) => SHOVES,
@@ -74,7 +78,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             return Some(result);
         }
     }
-    if nets::throw(b, uid) {
+    if nets::throw(b, uid) || blows::bite(b, uid) {
         return Some(1);
     }
     if b.actors[uid].bombs_up_sleeve > 0 && bombs::take(b, uid) {
@@ -93,6 +97,32 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     special(b, uid).then_some(1)
 }
 
+/// A rider's duty to his charge or to the archers of his side comes before his own plans.
+pub(super) fn stand_guard(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    if b.actors[uid].vip_uid >= 0 {
+        if let Some(result) = guard::act(b, uid) {
+            return Some(result);
+        }
+    }
+    wards::act(b, uid)
+}
+
+pub(super) fn cast(b: &mut FlatBattleState, uid: usize) -> bool {
+    greenskins::act(b, uid)
+}
+
+/// Two enemies struck at once make a sweep worth this much.
+const SWEEP: f32 = 400.0;
+
+/// What takes the place of a rider's own plan of this score (`AI.resolvePick`). `blows`: he is about to strike, and then
+/// every attack that his plan has not compared goes first if it scores more (`AI.settleStrike`).
+pub(super) fn instead_of(b: &mut FlatBattleState, uid: usize, own: f32, blows: bool) -> bool {
+    if (blows || own < SWEEP && wins_draw(b, SWEEP, own)) && sweeps::strike(b, uid) || blows && blows::rival(b, uid) {
+        return true;
+    }
+    b.actors[uid].skill_slots.iter().any(lunge::is_lunge) && lunge::from_saddle(b, uid, own) || steps::from_saddle(b, uid, own)
+}
+
 /// What a rider does with his weapon and his feet as he would on the ground, before an ordinary blow.
 pub(super) fn from_saddle(b: &mut FlatBattleState, uid: usize) -> bool {
     places::change(b, uid) || shields::split(b, uid) || shields::hook(b, uid) || special(b, uid)
@@ -105,12 +135,13 @@ fn special(b: &mut FlatBattleState, uid: usize) -> bool {
         | if a.move_under_cover_ready != 0 { STEPS } else { 0 };
     let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(lent, |all, s| all | script_for(s));
     scripts & SWEEPS != 0 && sweeps::strike(b, uid)
+        || scripts & FOLLOW != 0 && follow::act(b, uid)
         || scripts & ORDERS != 0 && orders::give(b, uid)
         || scripts & GREENSKINS != 0 && greenskins::act(b, uid)
         || scripts & SHOVES != 0 && shoves::shove(b, uid)
-        || scripts & STEPS != 0 && steps::act(b, uid)
+        || scripts & STEPS != 0 && (if b.actors[uid].mount.riding { steps::cover(b, uid) } else { steps::act(b, uid) })
         || scripts & GUARDS != 0 && guards::act(b, uid)
-        || scripts & LUNGE != 0 && lunge::act(b, uid)
+        || scripts & LUNGE != 0 && !b.actors[uid].mount.riding && lunge::act(b, uid)
 }
 
 /// Whether a script here decides when the unit uses this skill, so that the model must not.
@@ -121,7 +152,7 @@ pub(crate) fn is_scripted(b: &FlatBattleState, a: &FlatActor, ssid: u8) -> bool 
 /// Action points and fatigue of a skill the unit can use right now.
 fn payable(a: &FlatActor, ssid: u8) -> Option<(i16, i16)> {
     let slot = a.find_skill_slot_idx(ssid)?;
-    let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+    let (ap, fat) = a.blow_cost(slot);
     (!a.is_live_slot_idx_root_unusable(slot) && a.ap >= ap && a.can_afford_skill_fat(fat)).then_some((ap, fat))
 }
 
@@ -133,7 +164,7 @@ fn pay(b: &mut FlatBattleState, uid: usize, (ap, fat): (i16, i16)) {
 }
 
 /// Whether a behavior of this score is picked over another one.
-fn wins_draw(b: &mut FlatBattleState, score: f32, other: f32) -> bool {
+pub(super) fn wins_draw(b: &mut FlatBattleState, score: f32, other: f32) -> bool {
     if score < other * CUTOFF {
         return false;
     }

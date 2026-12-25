@@ -9,7 +9,8 @@
 
 use super::morale::{check_morale_dir, check_morale_drop_did_drop};
 use super::mount::{fire_chance, pierce};
-use super::profile::AttackProfile;
+use super::accuracy::calc_hitchance;
+use super::profile::{find_ranged_cover_blocker, AttackProfile};
 use super::soul::is_marked_prey;
 use crate::state::*;
 
@@ -79,6 +80,18 @@ pub fn blocked_share(b: &FlatBattleState, atk: usize, tgt: usize) -> f32 {
     let nailed = a.talents.has(Talent::NailedIt) && b.map.tile_dist(a.tile, b.actors[tgt].tile) == 2;
     let share = if nailed { share * 0.5 } else { share };
     if hunts_heretic(a, &b.actors[tgt]) { share * 0.85 } else { share }
+}
+
+/// `MV_getHitchance` as the AI reads it, from 0 to 1: with somebody in the way of the shot his share is off already.
+pub fn ai_hitchance(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) -> f32 {
+    let hit = calc_hitchance(b, uid, foe, p) as f32 * 0.01;
+    let a = &b.actors[uid];
+    let takes_aim = a.effects & EFF_TAKE_AIM != 0 && a.flags & FL_IS_XBOW != 0;
+    if p.is_ranged && !p.is_aoe && !takes_aim && find_ranged_cover_blocker(b, uid, foe).is_some() {
+        (hit * (1.0 - blocked_share(b, uid, foe))).max(0.05)
+    } else {
+        hit
+    }
 }
 
 /// `BonusPerReachAdvantage` against an enemy that `perk.rf_formidable_approach` holds at bay.

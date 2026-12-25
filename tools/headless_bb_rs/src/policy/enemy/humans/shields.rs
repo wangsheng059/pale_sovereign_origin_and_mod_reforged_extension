@@ -11,7 +11,7 @@ const SPLIT_SHIELD_KIND: u8 = 33;
 pub(super) fn split(b: &mut FlatBattleState, uid: usize) -> bool {
     let Some(target) = target(b, uid) else { return false };
     let (all, best) = attack_scores(b, uid).unwrap_or((1.0, 1.0));
-    let stun = stun(b, uid).map_or(0.0, |(score, ..)| score);
+    let stun = stun(b, uid).map_or(0.0, |(score, ..)| score) + super::steps::pending(b, uid);
     if LEAST < best.max(stun) * CUTOFF || b.rng.next_f32() * (LEAST + all + stun) >= LEAST {
         return false;
     }
@@ -38,7 +38,7 @@ pub(super) fn hook(b: &mut FlatBattleState, uid: usize) -> bool {
             && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1
     };
     let Some(target) = (0..b.n_actors).filter(|&i| worth_it(&b.actors[i])).max_by_key(|&i| b.actors[i].mdef) else { return false };
-    let other = attack_scores(b, uid).map_or(1.0, |(all, _)| all) + stun(b, uid).map_or(0.0, |(score, ..)| score);
+    let other = attack_scores(b, uid).map_or(1.0, |(all, _)| all) + stun(b, uid).map_or(0.0, |(score, ..)| score) + super::steps::pending(b, uid);
     wins_draw(b, HOOK, other) && execute_hook_shield_rs(b, uid, target)
 }
 

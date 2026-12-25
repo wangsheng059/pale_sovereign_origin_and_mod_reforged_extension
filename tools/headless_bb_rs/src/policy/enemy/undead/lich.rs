@@ -22,7 +22,7 @@ const MOVED: u8 = 2;
 /// One of his spells; `None` leaves him to horror and miasma. Moving the ground and raising the dead score 16000, a storm
 /// that is about to fall 8000, the others 2000 each.
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
-    let falls = b.actors[uid].beast.storm >= 0;
+    let falls = b.actors[uid].beast.storm >= 0 && b.actors[uid].is_ready(b.round);
     if falls && b.rng.next_f32() * 3.0 < 1.0 {
         return storm(b, uid);
     }
@@ -170,6 +170,9 @@ fn raise_all(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 /// Marks a column of the field; the lightning falls on it as his next turn begins.
 pub(super) fn storm(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if let Ok(column) = u8::try_from(b.actors[uid].beast.storm) {
+        if !b.actors[uid].is_ready(b.round) {
+            return None;
+        }
         b.actors[uid].beast.storm = -1;
         b.actors[uid].beast.ready_round = (b.round + 1).min(255) as u8;
         for foe in foes_of(b, uid).filter(|&o| b.map.pos_x[b.actors[o].tile as usize] == i16::from(column)).collect::<Vec<_>>() {
@@ -196,6 +199,7 @@ pub(super) fn storm(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let column = i8::try_from(column).ok().filter(|_| *best > 0.0)?;
     pay(b, uid, slot);
     b.actors[uid].beast.storm = column;
+    b.actors[uid].beast.ready_round = (b.round + 1).min(255) as u8;
     Some(1)
 }
 

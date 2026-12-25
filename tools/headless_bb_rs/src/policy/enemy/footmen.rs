@@ -34,6 +34,20 @@ fn faces_riders(b: &FlatBattleState, uid: usize) -> bool {
         && b.actors[..b.n_actors].iter().any(|t| t.side != a.side && t.mount.riding && t.alive_on_map())
 }
 
+/// One of ours on foot where anybody has ridden to battle (`M.Battle.HasRiders`): he compares his blows himself.
+fn beside_riders(b: &FlatBattleState, uid: usize) -> bool {
+    b.has_own_ai(uid) && !b.is_mirror && !b.actors[uid].mount.is_cavalry() && !b.actors[uid].is_ranged()
+        && b.actors[..b.n_actors].iter().any(|t| t.mount.riding)
+}
+
+/// Such a man's score for the blow at hand; nothing that scores less is considered then (`AI.resolvePick`).
+pub(super) fn own_blow(b: &FlatBattleState, uid: usize) -> Option<f32> {
+    if !beside_riders(b, uid) {
+        return None;
+    }
+    best_blow(b, uid).map(|(blow, _)| 130.0 * standing_score(b, &blow))
+}
+
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if !faces_riders(b, uid) {
         return None;
@@ -46,7 +60,7 @@ pub(crate) fn strike_by_worth(b: &mut FlatBattleState, uid: usize) -> bool {
     if company::strike(b, uid) {
         return true;
     }
-    if b.actors[uid].is_ranged() || !faces_riders(b, uid) {
+    if !beside_riders(b, uid) {
         return false;
     }
     let Some((blow, _)) = best_blow(b, uid) else { return false };

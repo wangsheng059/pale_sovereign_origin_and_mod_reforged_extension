@@ -1557,6 +1557,12 @@ impl FlatActor {
                 self.mount.foot.spearwall |= sid == "actives.spearwall";
                 continue;
             }
+            // The wolf under a goblin; a wolf on its own pays for its bite.
+            if sid == "actives.wolf_bite" && a[1].as_i64() == Some(0) {
+                self.beast.steed_bites = true;
+                self.beast.uses = u8::from(a.get(6).and_then(|x| x.as_i64()).unwrap_or(8) & 8 == 0);
+                continue;
+            }
             let mut ssid = ssid_from_name(sid);
             let tac_b = tac_bit_from_sid(sid);
             let bomb_b = bomb_bit_from_sid(sid);
@@ -1667,6 +1673,9 @@ impl FlatActor {
             );
             if let Some(idx) = selected {
                 if idx < MAX_SKILL_SLOTS {
+                    if ssid == SSID_SECONDARY_ATTACK && matches!(sid, "actives.overhead_strike" | "actives.smite") && self.pri_is_overhead == 0 {
+                        self.pri_is_overhead = 2 + idx as u8;
+                    }
                     map.raw_row_idx[idx] = raw_i.min(127) as i8;
                     if let Some(v_fa) = a.get(11).and_then(|x| x.as_i64()) {
                         self.slot_fat_add[idx] = v_fa.clamp(-40, 40) as i8;

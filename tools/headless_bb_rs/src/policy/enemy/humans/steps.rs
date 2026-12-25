@@ -18,6 +18,10 @@ const LEVEL: f32 = 9.0;
 const OPPONENT: f32 = 2.0;
 const BAD_GROUND: f32 = 4.0;
 const FIRE: f32 = 12.0;
+/// The tactical value of the ground, which the engine does not know, raises both sides of the comparison by about this much,
+/// and recorded scores are that much higher than the terms known here (87 of 494 recorded chances were scored).
+const REST: f32 = 8.0;
+const RECORDED: f32 = 2.6;
 /// `EngageFormationBonus`, for friends within `EngageAllyFormationMaxDistance`.
 const FORMATION: f32 = 8.0;
 const FRIENDS: i32 = 3;
@@ -125,21 +129,51 @@ fn best_pass(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32, bool)> {
     let here = stand(b, uid, b.actors[uid].tile).map_or(1.0, |s| s.0.max(1.0));
     let fatigue = f32::from(fatigue);
     // He would rather stay unless there is a good reason.
-    if there <= here * (1.25 + 0.01 * fatigue) {
+    if there + REST <= (here + REST) * (1.25 + 0.01 * fatigue) {
         return None;
     }
     let taste = &b.actors[uid].taste;
     let keen = f32::from(taste.step) / 100.0 * (f32::from(taste.bold) / 100.0).min(2.0);
-    Some((tile, PASSING_STEP * keen * there * slips::freshness(&b.actors[uid]) / fatigue.max(1.0), by_foot.is_some()))
+    Some((tile, PASSING_STEP * keen * RECORDED * there * slips::freshness(&b.actors[uid]) / fatigue.max(1.0), by_foot.is_some()))
+}
+
+/// What the steps still to be drawn for score together, for whatever is drawn before them.
+pub(super) fn pending(b: &mut FlatBattleState, uid: usize) -> f32 {
+    if b.actors[uid].is_rooted() || b.actors[uid].disarm_turns > 0 {
+        return 0.0;
+    }
+    best_pass(b, uid).map_or(0.0, |x| x.1) + slips::best_slip(b, uid).map_or(0.0, |x| x.1)
 }
 
 fn pass(b: &mut FlatBattleState, uid: usize) -> bool {
     let Some((tile, score, by_foot)) = best_pass(b, uid) else { return false };
-    let other = blows::attack_scores(b, uid).map_or(1.0, |(all, _)| all);
+    let other = blows::attack_scores(b, uid).map_or(1.0, |(all, _)| all) + slips::best_slip(b, uid).map_or(0.0, |x| x.1);
     wins_draw(b, score, other) && if by_foot { slips::slip(b, uid, tile) } else { take_passing_step(b, uid, tile) }
 }
 
-fn cover(b: &mut FlatBattleState, uid: usize) -> bool {
+/// A rider's step, where it scores more than his own plan (`AI.resolvePick`). After a charge he stays where it has brought him.
+pub(super) fn from_saddle(b: &mut FlatBattleState, uid: usize, own: f32) -> bool {
+    let a = &b.actors[uid];
+    if a.mount.charged || a.is_rooted() || a.disarm_turns > 0 {
+        return false;
+    }
+    let pass = best_pass(b, uid);
+    let slip = slips::best_slip(b, uid);
+    let (passing, slipping) = (pass.map_or(0.0, |x| x.1), slip.map_or(0.0, |x| x.1));
+    if passing.max(slipping) <= own || !wins_draw(b, passing + slipping, own) {
+        return false;
+    }
+    match (pass, slip) {
+        (Some((tile, _, by_foot)), None) => if by_foot { slips::slip(b, uid, tile) } else { take_passing_step(b, uid, tile) },
+        (Some((tile, _, by_foot)), Some(_)) if wins_draw(b, passing, slipping) => {
+            if by_foot { slips::slip(b, uid, tile) } else { take_passing_step(b, uid, tile) }
+        }
+        (_, Some((tile, _))) => slips::slip(b, uid, tile),
+        _ => false,
+    }
+}
+
+pub(super) fn cover(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let shambles = a.is_undead() && a.flags & FL_SKELETON == 0;
     if shambles || !a.has_shield() || a.is_rooted() || a.effects2 & EFF2_COVERING_ALLY != 0

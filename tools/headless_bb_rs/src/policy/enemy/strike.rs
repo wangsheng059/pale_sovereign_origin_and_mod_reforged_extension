@@ -3,7 +3,7 @@
 //! The live AI weighs every weapon skill against every target on this scale: for riders always, for fighters
 //! on foot while anyone rides.
 
-use crate::combat::{calc_hitchance, expected_damage_against, AttackProfile};
+use crate::combat::{ai_hitchance, calc_hitchance, expected_damage_against, AttackProfile};
 use crate::state::*;
 
 /// `Tactics.DamageValue`: one point of damage on the scale of the behavior scores.
@@ -46,7 +46,7 @@ impl Hurt {
 
 pub(super) fn hurt(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) -> Hurt {
     let (raw, wear) = expected_damage_against(b, uid, foe, p);
-    Hurt { hit: calc_hitchance(b, uid, foe, p) as f32 * 0.01, raw, damage: raw.min(f32::from(b.actors[foe].hp)) + wear * WEAR }
+    Hurt { hit: ai_hitchance(b, uid, foe, p), raw, damage: raw.min(f32::from(b.actors[foe].hp)) + wear * WEAR }
 }
 
 /// `AI.getExpectedHurt`: what one free swing of `foe` does to `uid` on average.
@@ -221,7 +221,7 @@ fn skills(a: &FlatActor) -> Vec<(AttackProfile, bool)> {
 /// The main weapon attack at the price and range of another skill in slot `i`.
 pub(super) fn main_hand_skill(a: &FlatActor, i: usize) -> AttackProfile {
     let mut p = AttackProfile::primary_of(a);
-    (p.ap_cost, p.fat_cost) = a.slot_ap_fat_by_idx(i);
+    (p.ap_cost, p.fat_cost) = a.blow_cost(i);
     (p.min_r, p.max_r) = a.slot_range_by_idx(i, 1, 1);
     p.fat_is_final = true;
     if a.slot_dmg_meta[i] != 0 {
@@ -266,5 +266,6 @@ pub(super) fn best_blow(b: &FlatBattleState, uid: usize) -> Option<(Blow, f32)> 
         let by_fatigue = if a.uses_fatigue() { (a.fat_max - a.fat - x.profile.fat_cost) / swing.fat_cost.max(1) } else { by_ap };
         x.worth + f32::from(by_ap.min(by_fatigue).max(0)) * filler * 0.9
     };
-    blows.into_iter().max_by(|x, y| total(x).total_cmp(&total(y))).map(|x| (x, filler))
+    // Between equals the first skill of the list stays.
+    blows.into_iter().map(|x| (total(&x), x)).reduce(|best, x| if x.0 > best.0 { x } else { best }).map(|(_, x)| (x, filler))
 }

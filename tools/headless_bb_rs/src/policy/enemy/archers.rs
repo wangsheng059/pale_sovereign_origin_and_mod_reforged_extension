@@ -4,7 +4,7 @@
 use super::riders::could_charge;
 use super::strike::{fatigue_price, hurt, mount_fatigue_price, swing_hurt, target_value, DAMAGE_VALUE};
 use super::survey::{is_bad_tile, Survey, PURSUE_OTHER};
-use crate::combat::{calc_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
+use crate::combat::{ai_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
 use crate::hex::{can_aim, compute_reachable, zoc_count_at, ReachGrid};
 use crate::policy::{execute_candidate_rs, has_usable_ammo, is_ranged_ammo_depleted, CandidateAction, REGIME_ENEMY_AGGRO, RELOAD_KIND};
 use crate::state::*;
@@ -24,6 +24,8 @@ const SWITCH_GAIN: f32 = 1.25;
 /// Expected damage saved that makes a retreat worth its steps, and the most a heavy crossbow puts up with to reload first.
 const RETREAT_GAIN: f32 = 4.0;
 const RELOAD_WORTH: f32 = 20.0;
+/// How often a rider moves on after a quick shot instead of a second one, in recorded battles (4 of 7).
+const MOVES_ON: f32 = 0.6;
 /// What it costs an archer to be held in melee, with and without the wheel about.
 const PINNED_WHEEL: f32 = 6.0;
 const PINNED: f32 = 14.0;
@@ -238,8 +240,10 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Optio
             return ride(b, uid, &grid, tile);
         }
     }
+    // With a single kind of shot left the choice is vanilla's again (`findArcherShot`), and that mostly looks for a better place.
+    let tired_of_it = a.mount.shot_used && !slow && plan.is_some() && shots(a).len() < 2;
     if let Some((shot, foe, value)) = plan {
-        if !a.mount.shot_used || value >= -leave {
+        if !tired_of_it && (!a.mount.shot_used || value >= -leave) {
             return execute_attack(b, uid, foe, &shot.profile).then_some(1);
         }
     }
@@ -253,6 +257,9 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Optio
         if let Some(tile) = retreat(b, uid, field, &ways, here) {
             return ride(b, uid, &grid, tile);
         }
+    }
+    if tired_of_it && b.rng.next_f32() < MOVES_ON && super::moves::walk(b, uid) {
+        return Some(1);
     }
     None
 }
@@ -305,7 +312,7 @@ fn running_shot(b: &FlatBattleState, uid: usize, field: &Survey, ways: &[Way], h
     }
     let level = |tile: i16| f32::from(b.map.levels[tile as usize]);
     let standing = targets(b, uid).into_iter().filter(|&o| !m.moved && in_range(b, uid, a.tile, o, &shot))
-        .map(|o| (calc_hitchance(b, uid, o, &shot), shot_value(b, uid, o, &Shot { profile: shot, burns: false })))
+        .map(|o| ((ai_hitchance(b, uid, o, &shot) * 100.0) as i32, shot_value(b, uid, o, &Shot { profile: shot, burns: false })))
         .max_by(|x, y| x.1.total_cmp(&y.1)).filter(|&(hit, _)| hit >= 25);
     let mut bar = 0.0;
     if let Some((hit, value)) = standing {

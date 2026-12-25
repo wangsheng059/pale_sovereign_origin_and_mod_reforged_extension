@@ -1106,13 +1106,19 @@ fn archers_shoot_into_the_crowd_but_not_beside_their_own() {
         on_actor_turn_start(&mut b, 0);
         b
     };
-    let crowd = field(&[(0, 9, 8), (0, 10, 7)]);
-    assert!([2, 3, 4].contains(&aim(&crowd, 0, 1)), "those who stand together");
-    let brawl = field(&[(1, 9, 8), (1, 10, 7)]);
-    assert_eq!(aim(&brawl, 0, 2), 1, "the one without friends of the archer around him");
-    let mut mirror = brawl.clone();
-    mirror.is_mirror = true;
-    assert_eq!(aim(&mirror, 0, 2), 2);
+    // Out of 100 shots, how many are meant for one of `men`.
+    let meant = |b: &FlatBattleState, men: &[usize]| (1..101).filter(|&seed| {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        men.contains(&aim(&mut b, 0, 1))
+    }).count();
+    let crowd = meant(&field(&[(0, 9, 8), (0, 10, 7)]), &[2, 3, 4]);
+    assert!(crowd > 85, "{crowd}: those who stand together");
+    let mut brawl = field(&[(1, 9, 8), (1, 10, 7)]);
+    let alone = meant(&brawl, &[1]);
+    assert!(alone > 85, "{alone}: the one without friends of the archer around him");
+    brawl.is_mirror = true;
+    assert_eq!(aim(&mut brawl, 0, 2), 2);
 }
 
 #[test]
@@ -1144,4 +1150,39 @@ fn no_hill_keeps_an_enemy_from_shooting() {
     let ammo = b.actors[0].ammo;
     step_ordinary(&mut b, 0, REGIME_ENEMY_AGGRO);
     assert!(b.actors[0].ammo < ammo && b.actors[0].tile == here);
+}
+
+#[test]
+fn a_wolf_bites_once_a_turn_beside_its_riders_blows() {
+    let rows = |bites: i64| json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.wolf_bite", bites, 10, 1, 1, 0, 9]]);
+    let bites = |cost: i64| {
+        let mut goblin = unit(2, 1, 6, 7);
+        goblin["skSlots"] = rows(cost);
+        let mut b = scene(vec![unit(1, 0, 6, 6), goblin]);
+        on_actor_turn_start(&mut b, 1);
+        assert_eq!(b.actors[1].beast.steed_bites, cost == 0);
+        let free = (0..12).filter(|_| {
+            let ap = b.actors[1].ap;
+            let done = crate::policy::step_by_script(&mut b, 1) == Some(1) && b.actors[1].ap == ap;
+            b.actors[0].hp = 140;
+            done
+        }).count();
+        free
+    };
+    assert_eq!((bites(0), bites(5)), (1, 0));
+}
+
+#[test]
+fn a_man_in_the_way_puts_an_archer_off() {
+    // Two alike, one of them behind a comrade.
+    let mut bow = unit(4, 1, 6, 2);
+    bow["skSlots"] = json!([["actives.quick_shot", 4, 10, 2, 7, 0, 13]]);
+    (bow["isRng"], bow["isBow"], bow["pMaxR"]) = (json!(true), json!(true), json!(7));
+    let mut b = scene(vec![unit(1, 0, 4, 7), unit(2, 0, 8, 7), unit(3, 0, 8, 6), bow]);
+    on_actor_turn_start(&mut b, 3);
+    let p = AttackProfile::primary_of(&b.actors[3]);
+    assert!(p.is_ranged);
+    let plain = |b: &FlatBattleState, i: usize| calc_hitchance(b, 3, i, &p) as f32 * 0.01;
+    assert!((ai_hitchance(&b, 3, 0, &p) - plain(&b, 0)).abs() < 1e-3, "a clear line");
+    assert!((ai_hitchance(&b, 3, 1, &p) - (plain(&b, 1) * 0.25).max(0.05)).abs() < 1e-3, "three of four shots stop at the man in front");
 }

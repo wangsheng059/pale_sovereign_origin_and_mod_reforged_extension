@@ -1,5 +1,6 @@
 //! The bombs of assassins (`ai_throw_bomb`): they make one up as soon as it is worth throwing, and throw it later.
 
+use super::{blows, wins_draw};
 use crate::state::*;
 
 /// A tile this far away can be hit.
@@ -7,10 +8,19 @@ const RANGE: std::ops::RangeInclusive<i32> = 2..=3;
 /// So many more enemies than friends have to stand around it.
 const WORTH: i32 = 2;
 const THROW_AP: i16 = 5;
+/// What recorded assassins gave a bomb, and walking up to somebody when they had the points for it.
+const BOMB: f32 = 250.0;
+const ENGAGE: f32 = 600.0;
+const WALK_AP: i16 = 4;
 
 /// Takes a bomb in the empty hand, which costs an assassin nothing.
 pub(super) fn take(b: &mut FlatBattleState, uid: usize) -> bool {
     if !wanted(b, uid) {
+        return false;
+    }
+    let walks = if b.actors[uid].ap >= WALK_AP { ENGAGE } else { 0.0 };
+    let other = blows::attack_scores(b, uid).map_or(walks, |(all, _)| all);
+    if !wins_draw(b, BOMB, other) {
         return false;
     }
     let a = &mut b.actors[uid];

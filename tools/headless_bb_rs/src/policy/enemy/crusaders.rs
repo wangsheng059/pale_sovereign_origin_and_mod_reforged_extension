@@ -1,5 +1,6 @@
 //! Crusaders and their priests on foot, and what fighters on foot do about riders.
 
+use super::moves;
 use super::rites::{
     devastating_blow, devastating_sweep, has_spider_poison, is_bleeding, is_dazed, is_poisoned, ready, swept, Rite, Terms,
 };
@@ -245,8 +246,12 @@ fn keep_distance(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if foes.is_empty() || here <= i32::from(a.pri_max_r.max(1)) || zoc_count_at(b, a.tile, a.side) > 0 {
         return None;
     }
-    if (low..=high).contains(&here) {
+    // `IsDoneThisTurn`: one walk a turn, and the others go first.
+    if a.tiles_moved > 0 {
         return Some(0);
+    }
+    if !(low..=high).contains(&here) && moves::can_wait(b, uid) {
+        return Some(2);
     }
     let grid = compute_reachable(b, uid, a.ap);
     let miss = |tile: i16| (gap(tile) - ideal).abs();
@@ -276,7 +281,8 @@ fn blessing(b: &FlatBattleState, uid: usize) -> Option<Rite> {
         let debuffs = common_debuffs(t) + ties(t) + i32::from(t.is_sleeping());
         let blessed = t.crus_blessed_turns > 0;
         let engaged = zoc_count_at(b, t.tile, t.side);
-        if debuffs == 0 && (blessed || engaged == 0 && b.round < 2) {
+        // The script means to spare the first round, but all nine recorded priests blessed somebody in it.
+        if debuffs == 0 && blessed {
             return (o, 0.0);
         }
         (o, debuffs as f32 * 60.0 + engaged as f32 * 25.0 + f32::from(t.msk) * 0.4 - if blessed { 40.0 } else { 0.0 })

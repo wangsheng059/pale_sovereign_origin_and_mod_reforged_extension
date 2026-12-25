@@ -11,8 +11,12 @@ use crate::state::*;
 /// against 130 for a plain attack, so nothing else is considered then.
 const MIN_TARGETS: usize = 2;
 
+/// `censer_castigate` is worth 180 to 470 against a single enemy, `censer_strike` some 60.
+const CENSER: f32 = 0.8;
+
 pub(super) fn strike(b: &mut FlatBattleState, uid: usize) -> bool {
-    best(b, uid).is_some_and(|(_, kind, slot, aim)| try_execute_aoe_kind(b, uid, kind, slot, aim))
+    let Some((foes, kind, slot, aim)) = best(b, uid) else { return false };
+    (foes >= MIN_TARGETS || b.rng.next_f32() < CENSER) && try_execute_aoe_kind(b, uid, kind, slot, aim)
 }
 
 /// `(enemies struck, kind, slot, aim)` of the attack that strikes most, sparing every ally.
@@ -22,6 +26,7 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
     if a.disarm_turns > 0 || a.primary_attack_slot_idx().is_none() {
         return None;
     }
+    let has_censer = a.slot_wep_meta.iter().any(|m| m & SWEP_CENSER != 0);
     let mut best: Option<(usize, u8, i8, i16)> = None;
     let mut keep = |slot: usize, kind: u8, aim: i16, tiles: &[i16]| {
         // Whoever runs away counts like the others.
@@ -30,7 +35,8 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
             o.alive() && !o.non_combatant() && (o.side != a.side) == foe
         }).count();
         let (foes, allies) = (struck(true), struck(false));
-        if allies == 0 && foes >= MIN_TARGETS && best.is_none_or(|(most, ..)| foes > most) {
+        let enough = if has_censer { 1 } else { MIN_TARGETS };
+        if allies == 0 && foes >= enough && best.is_none_or(|(most, ..)| foes > most) {
             best = Some((foes, kind, slot as i8, aim));
         }
     };
@@ -40,7 +46,7 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
         if !is_area_attack(ssid) || a.is_live_slot_idx_root_unusable(slot) {
             continue;
         }
-        let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+        let (ap, fat) = a.blow_cost(slot);
         if a.ap < ap || !a.can_afford_skill_fat(fat) {
             continue;
         }

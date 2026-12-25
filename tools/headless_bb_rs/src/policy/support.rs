@@ -655,6 +655,8 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
     pet.tile = dest_tile;
     pet.flags = FL_ALIVE | if is_lich { 0 } else { FL_SUMMON };
     pet.effects2 |= EFF2_NON_PLAYER_CTRL;
+    // `wardog.nut`, `warhound.nut` and `warwolf.nut` of Reforged.
+    pet.tgt_attr = if is_lich { 1.0 } else { 0.1 };
     if is_lich {
         pet.ally_role = AllyRole::Champion;
         pet.master_uid = uid as i16;

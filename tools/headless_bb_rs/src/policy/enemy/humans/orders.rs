@@ -21,7 +21,7 @@ const COMMAND: f32 = 230.0;
 const BLITZKRIEG: f32 = 13.0;
 const HEARTEN: f32 = 40.0;
 /// A usual score of `ai_engage_melee` with the enemy a few steps away.
-const ENGAGE: f32 = 400.0;
+const ENGAGE: f32 = 300.0;
 
 /// Whether an order of this score is given instead of a blow, or of walking on.
 fn comes_first(b: &mut FlatBattleState, uid: usize, score: f32) -> bool {

@@ -84,6 +84,8 @@ pub struct AttackProfile {
     pub couched: u8,
     /// Flat damage of a spectral charge.
     pub charge_bonus: u8,
+    /// A second attack of the weapon that is an `overhead_strike` or a `smite`.
+    pub is_overhead: bool,
     /// A shot that already left its mark: blocked by cover or missed. It strays no further.
     pub astray: bool,
 }
@@ -121,6 +123,23 @@ fn va_cost(a: &FlatActor, slot: Option<usize>, ap: i16, fat: i16, from: u8, to: 
     };
     let raw = base * mult(to) + add;
     (new_ap, ((raw * 10.0 + 1e-6).round() / 10.0).ceil().max(0.0) as i16)
+}
+
+impl FlatActor {
+    /// Price of skill `slot` now, blows cheaper by the tiles walked (`perk.rf_vigorous_assault`).
+    pub fn blow_cost(&self, slot: usize) -> (i16, i16) {
+        let (ap, fat) = self.slot_ap_fat_by_idx(slot);
+        let flags = self.skill_slots[slot].flags;
+        let cheaper = self.perks & PERK_VIGOROUS_ASSAULT != 0 && flags & SSLOT_FL_ATK != 0
+            && (flags & SSLOT_FL_RANGED == 0 || self.flags & FL_IS_THROW != 0);
+        if cheaper { va_cost(self, Some(slot), ap, fat, self.va_root_tiles, self.va_tiles) } else { (ap, fat) }
+    }
+
+    /// Action points `perk.rf_vigorous_assault` takes off a blow after `steps` more tiles.
+    pub fn vigor(&self, steps: i8) -> i16 {
+        if self.perks & PERK_VIGOROUS_ASSAULT == 0 || (self.is_ranged() && self.flags & FL_IS_THROW == 0) { return 0; }
+        i16::from(self.va_tiles.saturating_add(steps.max(0) as u8) / 2) - i16::from(self.va_root_tiles / 2)
+    }
 }
 
 impl AttackProfile {
@@ -349,6 +368,7 @@ impl AttackProfile {
             pincer: 0,
             couched: 0,
             charge_bonus: 0,
+            is_overhead: false,
             astray: false,
         };
         if let Some(sl) = own_blow {
@@ -486,9 +506,20 @@ impl AttackProfile {
         self.sec_flags & SEC_FL_SHIELD_BREAK != 0 && target.has_shield()
     }
 
+    /// `isDuelistValid`: a single blow at arm's length, and the lunge.
+    pub fn is_duel_blow(&self) -> bool {
+        !self.is_zombie_orc_bite && !self.is_body_attack() && !self.is_puncture && !self.is_ranged && !self.is_aoe && (self.max_r == 1 || self.is_lunge)
+    }
+
     /// `overhead_strike` and `smite` add 20 to their own roll; pummel and deep impact of the same mace do not.
-    pub fn is_mere_weapon_blow(&self) -> bool {
-        self.is_pummel || self.sec_flags & SEC_FL_DEEP_IMPACT != 0
+    pub fn falls_from_above(&self, a: &FlatActor) -> bool {
+        let own = match a.pri_is_overhead {
+            0 => false,
+            1 => !self.is_pummel && self.sec_flags & SEC_FL_DEEP_IMPACT == 0,
+            _ => self.is_overhead,
+        };
+        own && !self.ghost_touch && !self.nether_step && !self.is_vampire_bite && !self.is_zombie_orc_bite && !self.is_body_attack()
+            && !self.is_slay_mount() && !self.is_ranged && !self.is_stun && !self.is_aoe && !self.is_crush_armor
     }
 
     /// Build a secondary single-target attack profile from a specific `(SkillSlot, dmg_meta)` + optional slot index (A3).
@@ -498,6 +529,7 @@ impl AttackProfile {
         p.is_ranged = is_r;
         p.is_aoe = false;
         p.is_quick_shot = false;
+        p.is_overhead = a.pri_is_overhead > 1 && slot_idx == Some(usize::from(a.pri_is_overhead) - 2);
         p.is_split_man = sl.ssid == SSID_SPLIT_MAN;
         p.is_zombie_orc_bite = sl.ssid == SSID_ZOMBIE_ORC_BITE;
         p.is_rending_pounce = sl.ssid == SSID_PALE_RENDING_POUNCE;

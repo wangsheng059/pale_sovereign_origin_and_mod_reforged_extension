@@ -392,6 +392,11 @@ F.serializeActorCoreJson <- function( _ctx )
         }
     } catch (ePS) {}
     try { if (!u.isPlayerControlled()) s += ",\"nonPC\":true" + this.tasteJson(u); } catch (eNPC) {}
+    // How much it draws the enemy's blows, in hundredths: a dog hardly, a priest or a herald three times as much.
+    try {
+        local lure = u.getCurrentProperties().TargetAttractionMult;
+        if (lure != 1.0) s += ",\"tgtA\":" + ::Math.round(lure * 100).tointeger();
+    } catch (eLure) {}
     // Which AI of its own moves an ally: 1 raised, 2 summoned and in formation, 3 the champion pet, 0 any other.
     try {
         if (!u.isPlayerControlled() && u.getFaction() == ::Const.Faction.PlayerAnimals && ("PaleSovereign" in ::getroottable()))

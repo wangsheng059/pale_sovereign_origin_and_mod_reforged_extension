@@ -127,7 +127,8 @@ pub(super) fn after_hit(b: &mut FlatBattleState, atk: usize, tgt: usize, prof: &
         let armor = if is_head { &mut t.head_arm } else { &mut t.body_arm };
         *armor -= (f32::from(*armor) * WOE).floor() as i16;
     }
-    if own.has(Talent::Qi) {
+    // The kick (`actives.bp_aug.monk_kick`) brings its own.
+    if own.has(Talent::Qi) && prof.dmg_mult > 0.0 {
         let a = &b.actors[atk];
         let breath = i32::from(a.fat_max - a.fat).max(0);
         let share = if b.expected_afterstate_mode { (QI_SHARE[0] + QI_SHARE[1]) / 2 } else { b.rng.randint(QI_SHARE[0], QI_SHARE[1]) };

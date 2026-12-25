@@ -301,3 +301,40 @@ fn a_man_to_be_sacrificed_follows_the_priest_and_does_not_fight() {
     b.actors[2].tile = b.map.neighbors[b.actors[1].tile as usize][0];
     assert_eq!(step_by_script(&mut b, 2), Some(0));
 }
+
+#[test]
+fn a_sacrifice_comes_before_the_chant() {
+    let priest = with(unit(2, 1, 6, 10), json!([row("actives.mod_dark_chant", 5, 25, 1, 5), row("actives.sacrifice_ally", 7, 5, 1, 1)]));
+    let mut lamb = unit(3, 1, 6, 11);
+    lamb["tgtA"] = json!(10);
+    let mut start = scene(vec![man(1, 6, 6), priest, lamb]);
+    assert!((start.actors[2].tgt_attr - 0.1).abs() < 0.01, "the client tells how little he is worth");
+    turn(&mut start, 1);
+    for seed in 1..20 {
+        let mut b = start.clone();
+        b.rng = FastRng::new(seed);
+        assert_eq!(step_by_script(&mut b, 1), Some(1));
+        assert!(!b.actors[2].alive());
+    }
+}
+
+#[test]
+fn a_priest_who_chants_walks_to_his_own() {
+    let walks = |chants: bool| {
+        let rows = if chants { json!([["actives.impale", 6, 15, 1, 2, 0, SLASH], row("actives.mod_dark_chant", 5, 25, 1, 5)]) } else { json!([["actives.impale", 6, 15, 1, 2, 0, SLASH]]) };
+        let mut units = vec![man(1, 1, 1), with(unit(2, 1, 13, 13), rows)];
+        units.extend((0..5).map(|i| unit(3 + i, 1, 6 + i, 9)));
+        let mut start = scene(units);
+        start.actors[1].wait_spent = 1;
+        turn(&mut start, 1);
+        let near = |b: &FlatBattleState| (2..7).filter(|&i| b.map.tile_dist(b.actors[1].tile, b.actors[i].tile) <= 5).count();
+        let before = near(&start);
+        (1..41).filter(|&seed| {
+            let mut b = start.clone();
+            b.rng = FastRng::new(seed);
+            step_by_script(&mut b, 1) == Some(1) && near(&b) > before
+        }).count()
+    };
+    assert!((5..30).contains(&walks(true)), "{} of 40", walks(true));
+    assert_eq!(walks(false), 0, "the others leave it to the model");
+}

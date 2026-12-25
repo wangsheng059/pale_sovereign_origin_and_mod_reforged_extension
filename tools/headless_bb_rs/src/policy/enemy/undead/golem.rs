@@ -3,7 +3,7 @@
 
 use super::{can_strike, foes_of, ready};
 use crate::combat::{corpse_lands, execute_attack, pay, AttackProfile};
-use crate::hex::zoc_count_at;
+use crate::hex::{compute_reachable, zoc_count_at};
 use crate::state::*;
 
 /// unmeasured: `MinTargets` of both behaviours; other agents lower the same field of `ai_attack_swing` to 1.
@@ -23,9 +23,19 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             return strike_all(b, uid, slot, &line);
         }
     }
-    let slot = slot_of(b, uid, SSID_CORPSE_HURL).filter(|_| near.is_empty())?;
+    // Closing in is worth 2000 to 37,000 to it, a throw 280 to 840.
+    let slot = slot_of(b, uid, SSID_CORPSE_HURL).filter(|_| near.is_empty() && !can_close_in(b, uid))?;
     let center = hurl_spot(b, uid, slot)?;
     hurl(b, uid, slot, center)
+}
+
+fn can_close_in(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    if a.is_rooted() {
+        return false;
+    }
+    let grid = compute_reachable(b, uid, a.ap);
+    grid.reachable[..grid.n_reach].iter().any(|&t| t != a.tile && foes_of(b, uid).any(|foe| can_strike(b, t, b.actors[foe].tile)))
 }
 
 fn slot_of(b: &FlatBattleState, uid: usize, ssid: u8) -> Option<usize> {

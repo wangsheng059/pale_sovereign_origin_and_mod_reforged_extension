@@ -1220,19 +1220,7 @@ fn resolve_expected_hit(
         base_roll += 20.0;
     }
     base_roll += f32::from(prof.charge_bonus);
-    if !prof.ghost_touch
-        && !prof.nether_step
-        && !prof.is_vampire_bite
-        && !prof.is_zombie_orc_bite
-        && !prof.is_body_attack()
-        && b.actors[atk_uid].pri_is_overhead != 0
-        && !prof.is_mere_weapon_blow()
-        && !prof.is_slay_mount()
-        && !prof.is_ranged
-        && !prof.is_stun
-        && !prof.is_aoe
-        && !prof.is_crush_armor
-    {
+    if prof.falls_from_above(&b.actors[atk_uid]) {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -1371,13 +1359,7 @@ fn resolve_expected_hit(
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_zombie_orc_bite
-        && !prof.is_body_attack()
-        && !prof.is_puncture
-        && !prof.is_ranged
-        && !prof.is_aoe
-        && prof.max_r == 1
-        && (b.actors[atk_uid].perks & PERK_DUELIST) != 0
+    if prof.is_duel_blow() && (b.actors[atk_uid].perks & PERK_DUELIST) != 0
         && b.actors[atk_uid].pri_is_wep != 0
     {
         if !b.actors[atk_uid].is_2h() {
@@ -2741,7 +2723,7 @@ fn resolve_hit_roll(
         base_roll += 20.0;
     }
     base_roll += f32::from(prof.charge_bonus);
-    if !prof.ghost_touch && !prof.nether_step && !prof.is_vampire_bite && !prof.is_zombie_orc_bite && !prof.is_body_attack() && b.actors[atk_uid].pri_is_overhead != 0 && !prof.is_mere_weapon_blow() && !prof.is_slay_mount() && !prof.is_ranged && !prof.is_stun && !prof.is_aoe && !prof.is_crush_armor {
+    if prof.falls_from_above(&b.actors[atk_uid]) {
         base_roll += 20.0;
     }
     let had_ijug_chg = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_IJUG_CHARGED) != 0;
@@ -2889,7 +2871,7 @@ fn resolve_hit_roll(
     {
         eff_dir_add += 0.20;
     }
-    if !prof.is_zombie_orc_bite && !prof.is_body_attack() && !prof.is_puncture && !prof.is_ranged && !prof.is_aoe && prof.max_r == 1 && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
+    if prof.is_duel_blow() && (b.actors[atk_uid].perks & PERK_DUELIST) != 0 && b.actors[atk_uid].pri_is_wep != 0 {
         if !b.actors[atk_uid].is_2h() {
             eff_dir_add += if b.actors[atk_uid].has_shield() { 0.35 } else { 0.25 };
         } else if prof.ap_cost <= 4 {

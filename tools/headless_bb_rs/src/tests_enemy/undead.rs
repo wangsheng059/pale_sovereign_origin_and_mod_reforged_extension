@@ -177,7 +177,7 @@ fn a_vampire_flies_to_the_soft_target_and_strikes() {
 }
 
 #[test]
-fn a_vampire_out_of_range_flies_as_far_as_it_can() {
+fn a_vampire_out_of_range_does_not_fly() {
     let set = || {
         let mut b = scene(vec![unit(1, 0, 5, 1), vampire(2, 5, 12)]);
         on_actor_turn_start(&mut b, 1);
@@ -185,8 +185,8 @@ fn a_vampire_out_of_range_flies_as_far_as_it_can() {
     };
     let mut b = set();
     assert_eq!(gap(&b, 1, 0), 11);
-    assert_eq!(step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
-    assert_eq!(gap(&b, 1, 0), 5);
+    step_by_script(&mut b, 1);
+    assert_eq!((gap(&b, 1, 0), b.actors[1].ap), (11, b.actors[1].ap_max), "nobody to land beside");
 
     // The model's own action, with a landing tile it cannot reach.
     let mut b = set();
@@ -332,8 +332,16 @@ fn a_greater_flesh_golem_uses_its_whole_arsenal() {
     assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
     assert!(b.actors[1].is_stunned() && b.actors[0].ap == 8);
 
-    // Out of reach they get a corpse, and so does the man next to the target.
+    // It walks up to whom it can reach; tied down it throws a corpse, which hits the man next to the target as well.
+    let hurls = |tied: bool| {
+        let mut b = golem_scene(&[(5, 3), (5, 2)]);
+        if tied { b.actors[0].effects |= EFF_ROOTED; }
+        step_by_script(&mut b, 0);
+        wounded(&b) != [0, 0]
+    };
+    assert_eq!((hurls(false), hurls(true)), (false, true));
     let mut b = golem_scene(&[(5, 3), (5, 2)]);
+    b.actors[0].effects |= EFF_ROOTED;
     assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
     let mut lost = wounded(&b);
     lost.sort();

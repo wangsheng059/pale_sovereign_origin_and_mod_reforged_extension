@@ -4,6 +4,7 @@
 //! The live game picks the option with the highest score, a plain attack being worth about 1. So does this script.
 
 use super::charges::{self, has_line, Run};
+use super::moves::idle;
 use super::rites;
 use super::strike::{best_blow, hurt, in_reach, is_all_in, mount_fatigue_price, swing_hurt, target_value, weigh, Blow};
 use super::survey::{acts_before, is_bad_tile, Foe, Outlook, Survey, PURSUE, PURSUE_IDLE, PURSUE_OTHER};
@@ -52,6 +53,13 @@ const MIN_WEB: f32 = 1.05;
 const CONTACT_CROWD: f32 = 0.10;
 const CONTACT_STEP: f32 = 0.08;
 
+/// `Score.Attack`: what the live scores call 1 here.
+const ATTACK: f32 = 130.0;
+/// `ai_protect` scores 2000 against some 150 for a charge.
+const DUTY: f32 = 0.93;
+/// Roots against a better place for a shaman, by recorded scores (510 and 390).
+const CAST: f32 = 0.6;
+
 #[derive(Copy, Clone, Debug)]
 enum Act {
     Charge(Run),
@@ -94,6 +102,14 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
     }
     if super::crusaders::indict(b, uid) {
         return Some(1);
+    }
+    if b.rng.next_f32() < DUTY {
+        if let Some(result) = super::humans::stand_guard(b, uid) {
+            return Some(result);
+        }
+    }
+    if b.actors[uid].has_skill_slot(SSID_SHAMAN_ROOT) {
+        return (b.rng.next_f32() < CAST && super::humans::cast(b, uid)).then_some(1);
     }
     if b.actors[uid].is_ranged() {
         return super::archers::step(b, uid, &field);
@@ -139,6 +155,10 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
             picks.offer(MIN_TOTAL, Act::Charge(run));
         }
     }
+    let blows = matches!(picks.0, Some((_, Act::Strike(_) | Act::Bite(_) | Act::Wheel(_))));
+    if super::humans::instead_of(b, uid, picks.score() * ATTACK, blows) {
+        return Some(1);
+    }
     if let Some((_, act)) = &picks.0 {
         if matches!(act, Act::Strike(_)) && super::humans::from_saddle(b, uid) {
             return Some(1);
@@ -146,7 +166,7 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
         return carry_out(b, uid, act).then_some(1);
     }
     if hold {
-        return Some(0);
+        return Some(idle(b, uid));
     }
     approach(b, uid, &field)
 }
@@ -699,7 +719,7 @@ fn stand(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
     let can = a.skills & SK_SHIELDWALL != 0 && a.has_shield() && a.effects & EFF_SHIELDWALL == 0 && a.ap >= ap
         && a.can_afford_skill_fat(fatigue) && !a.is_live_slot_root_unusable(SSID_SHIELDWALL);
     if !can || !threatened || costs_a_charge {
-        return Some(0);
+        return Some(idle(b, uid));
     }
     Some(execute_candidate_rs(b, uid, &CandidateAction::new(SHIELDWALL_KIND, a.tile, -1, 0), REGIME_ENEMY_AGGRO))
 }

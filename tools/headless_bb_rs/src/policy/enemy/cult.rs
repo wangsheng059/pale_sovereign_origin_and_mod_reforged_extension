@@ -3,15 +3,19 @@
 use super::moves;
 use super::strike::{hurt, target_value};
 use crate::combat::{
+    apply_direct_hp_damage,
     check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
 };
 use crate::hex::{compute_reachable, has_los, zoc_count_at};
 use crate::policy::{can_be_moved, find_knockback_dest, shove_and_follow};
+use crate::policy::enemy::humans::{attack_scores, wins_draw};
 use crate::state::*;
 
 /// `ai_dark_chant`: 20 points for each point of worth, against 130 for a good blow.
 const CHANT: f32 = 20.0;
 const BLOW: f32 = 130.0;
+/// `ai_engage_melee` of a priest, as recorded: he is only half as eager.
+const ADVANCE: f32 = 65.0;
 /// `TargetAttractionMult` of a `Cultist_Sacrifice`. Nobody else is that dull a target.
 const SACRIFICE_LURE: f32 = 0.15;
 /// Fanatics who answer the high priest, less one for each of up to two ritual sites the company has cleansed.
@@ -26,7 +30,11 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if b.actors[uid].tgt_attr <= SACRIFICE_LURE && b.has_own_ai(uid) && !b.is_mirror {
         return Some(keep_to_priest(b, uid));
     }
-    for slot in 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS) {
+    // Nothing outweighs a sacrifice (10,000 points).
+    let slots = 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS);
+    let mut slots: Vec<usize> = slots.collect();
+    slots.sort_by_key(|&i| b.actors[uid].skill_slots[i].ssid != SSID_SACRIFICE);
+    for slot in slots {
         let act = match b.actors[uid].skill_slots[slot].ssid {
             SSID_SUMMON_CULT => reinforce,
             SSID_SACRIFICE => sacrifice,
@@ -44,7 +52,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             return Some(1);
         }
     }
-    None
+    support(b, uid)
 }
 
 fn pay(b: &mut FlatBattleState, uid: usize, slot: usize) {
@@ -85,6 +93,70 @@ fn keep_to_priest(b: &mut FlatBattleState, uid: usize) -> u8 {
         Some(t) => u8::from(move_actor(b, uid, t, grid.best_ap[t as usize], grid.best_fat[t as usize], grid.best_steps[t as usize])),
         None => 0,
     }
+}
+
+/// `ai_move_into_support_range`: a priest who chants looks for the tile, four steps away at most, from which he reaches the
+/// most of his own and of the enemies who can be frightened, out of the reach of their weapons.
+fn support(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    const REACH: i32 = 4;
+    /// `SkillCost`: what he saves for the chant.
+    const SAVED: (i16, i16) = (5, 25);
+    const IN_REACH: i32 = 6;
+    const DANGER: i32 = 20;
+    let a = &b.actors[uid];
+    if !a.has_skill_slot(SSID_DARK_CHANT) || a.ap < 2 || a.is_rooted() || a.morale == MORALE_FLEEING || !is_free(b, uid) {
+        return None;
+    }
+    let grid = compute_reachable(b, uid, a.ap);
+    let worth = |t: i16| {
+        let after = a.ap - if t == a.tile { 0 } else { grid.best_ap[t as usize] };
+        let mut sum = 0;
+        for o in others(b, uid, true).filter(|&o| b.actors[o].faction == a.faction && b.actors[o].tgt_attr >= 0.5 && b.actors[o].morale != MORALE_IGNORE) {
+            let near = 5 - b.map.tile_dist(t, b.actors[o].tile);
+            sum += if near >= 0 { IN_REACH } else { 0 };
+            sum += if after >= SAVED.0 && b.actors[o].morale < MORALE_CONFIDENT { near.max(0) } else { 0 };
+        }
+        for o in others(b, uid, false) {
+            let (e, d) = (&b.actors[o], b.map.tile_dist(t, b.actors[o].tile));
+            sum -= if d == 1 || d == 2 && !e.is_ranged() && e.pri_max_r == 2 { DANGER } else { 0 };
+            if after >= SAVED.0 && e.morale != MORALE_IGNORE && e.morale != MORALE_FLEEING && b.actor_effective_bravery(o) < 80.0 {
+                sum += (7 - d).max(0);
+            }
+        }
+        sum
+    };
+    let room = a.fat_max - a.fat - SAVED.1;
+    let goals = grid.reachable[..grid.n_reach].iter().copied()
+        .filter(|&t| t != a.tile && b.map.tile_dist(a.tile, t) <= REACH && grid.best_fat[t as usize] <= room && zoc_count_at(b, t, a.side) == 0);
+    // His own tile is the last of the list: as good a place elsewhere is as likely to be taken.
+    let places: Vec<(i32, i16)> = goals.chain([a.tile]).map(|t| (worth(t), t)).collect();
+    let score = places.iter().map(|p| p.0).max()?;
+    let best: Vec<i16> = places.iter().filter(|p| p.0 == score).map(|p| p.1).collect();
+    let goal = best[(b.rng.next_f32() * best.len() as f32) as usize % best.len()];
+    if score <= 0 || goal == a.tile {
+        return None;
+    }
+    let (blows, _) = if engages(b, uid) { attack_scores(b, uid).unwrap_or_default() } else { (0.0, 0.0) };
+    if !wins_draw(b, score as f32, if blows > 0.0 { blows } else { ADVANCE }) {
+        return None;
+    }
+    if b.actors[uid].tiles_moved == 0 && moves::can_wait(b, uid) && !joined(b, uid) {
+        return Some(2);
+    }
+    let t = goal as usize;
+    move_actor(b, uid, goal, grid.best_ap[t], grid.best_fat[t], grid.best_steps[t]).then_some(1)
+}
+
+/// Whether somebody is within the priest's own reach.
+fn engages(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    others(b, uid, false).any(|o| b.map.tile_dist(a.tile, b.actors[o].tile) <= i32::from(a.pri_max_r.max(1)))
+}
+
+/// `strategy.getStats().IsEngaged`: the lines have met.
+fn joined(b: &FlatBattleState, uid: usize) -> bool {
+    let side = b.actors[uid].side;
+    b.actors[..b.n_actors].iter().any(|o| o.side == side && o.alive_on_map() && zoc_count_at(b, o.tile, side) > 0)
 }
 
 /// `ai_attack_heavy_sling`: the heavy stone or the plain one, whichever does more to the best target of either.
@@ -164,10 +236,11 @@ fn chant(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     }
     for o in others(b, uid, false).filter(|&o| b.actors[o].morale != MORALE_IGNORE && b.actors[o].morale != MORALE_FLEEING) {
         worth += if b.actor_effective_bravery(o) < 80.0 { (7 - distance(b, o)).max(0) } else { 0 };
-        worth -= if distance(b, o) <= 2 && b.actors[o].is_2h() { 20 } else { 0 };
+        worth -= if distance(b, o) <= 2 && i32::from(b.actors[o].pri_max_r) == distance(b, o) && !b.actors[o].is_ranged() { 20 } else { 0 };
     }
     let score = CHANT * worth as f32;
-    if score <= 0.0 || b.rng.next_f32() * (score + BLOW) >= score {
+    let (blows, _) = if engages(b, uid) { attack_scores(b, uid).unwrap_or_default() } else { (0.0, 0.0) };
+    if score <= 0.0 || !wins_draw(b, score, if blows > 0.0 { blows } else { BLOW }) {
         return false;
     }
     pay(b, uid, slot);
@@ -290,7 +363,8 @@ fn kick(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     };
     let Some((target, best)) = near.iter().map(|&o| (o, worth(o))).max_by(|x, y| x.1.total_cmp(&y.1)) else { return false };
     let score = 150.0 * best * (1.0 + 0.5 * (near.len() - 1) as f32);
-    if score <= 0.0 || b.rng.next_f32() * (score + BLOW * 0.5) >= score {
+    let fists = attack_scores(b, uid).map_or(0.0, |x| x.0);
+    if score <= 0.0 || !wins_draw(b, score, fists) {
         return false;
     }
     let a = &b.actors[uid];
@@ -298,8 +372,13 @@ fn kick(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let gap = (resolve - b.actor_effective_bravery(target)).max(0.0);
     // Neither the monk's staff nor his strength counts.
     let own = 0.5 * f32::from(a.dmg_min + a.dmg_max) * a.dmg_tot_mult * a.dmg_reg_mult * a.melee_mult;
-    (p.dmg_mult, p.arm_mult) = (gap / own.max(1.0), 1.0);
+    // `perk.bp_aug.qi_energy` sends all of it past the armor. No second blow follows a kick.
+    let qi = a.talents.has(Talent::Qi);
+    (p.dmg_mult, p.arm_mult, p.is_follow_up) = (if qi { 0.0 } else { gap / own.max(1.0) }, 1.0, true);
     let (struck, hit) = execute_attack_report_hit(b, uid, target, &p);
+    if hit && qi && b.actors[target].alive_on_map() {
+        apply_direct_hp_damage(b, uid, target, gap as i16);
+    }
     if hit {
         for _ in 0..flies(&b.actors[target]) {
             if b.actors[target].alive_on_map() {

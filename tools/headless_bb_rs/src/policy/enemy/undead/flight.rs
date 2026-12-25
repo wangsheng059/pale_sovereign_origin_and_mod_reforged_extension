@@ -2,6 +2,8 @@
 
 use super::{can_strike, foes_of, ready};
 use crate::combat::scream_target;
+use crate::policy::enemy::humans::wins_draw;
+use crate::policy::enemy::moves;
 use crate::policy::{execute_rf_sanguine_curse_rs, execute_uc_blood_flight_rs};
 use crate::state::*;
 
@@ -11,6 +13,13 @@ const STAY_BONUS: f32 = 2.5;
 const TURN_PER_TILE: f32 = 0.22;
 /// `vampire_agent` and `ghost_agent`: size of the company behind which they hide.
 const COMPANY: usize = 6;
+/// `ai_engage_melee` (some 200) against `ai_darkflight` (400) for the last step.
+const WALKS: f32 = 0.35;
+/// Recorded scores of a vampire lord's curse, of flying to a foe, of striking two at once and one.
+const CURSE: f32 = 250.0;
+const FLIGHT: f32 = 450.0;
+const SWEEP: f32 = 900.0;
+const BLOW: f32 = 100.0;
 
 /// A landing tile and the foe it is meant for.
 #[derive(Copy, Clone, Debug)]
@@ -28,19 +37,20 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize, slot: usize) -> Option<u
     if vampires_wait(b, uid) {
         return if b.round <= 1 { curse_strongest(b, uid).or(Some(hold_back(b, uid))) } else { None };
     }
-    if a.has_skill_slot(SSID_RF_SANGUINE_CURSE) && a.ap >= a.dynamic_ap_max() && strikes_two(b, uid) {
+    if swings_first(b, uid) {
         return None;
     }
     let flight = best_flight(b, uid)?;
-    // Next door it walks.
-    if b.map.tile_dist(b.actors[uid].tile, flight.tile) == 1 {
+    // It only flies to land beside a foe; farther away the others go first, and then it walks.
+    if flight.value == f32::NEG_INFINITY {
+        return (moves::idle(b, uid) == 2).then_some(2);
+    }
+    // Next door it may as well walk.
+    if b.map.tile_dist(b.actors[uid].tile, flight.tile) == 1 && b.rng.next_f32() < WALKS {
         return None;
     }
-    let left = b.actors[uid].ap - b.actors[uid].slot_ap_fat_by_idx(slot).0;
-    if let Some(here) = value_here(b, uid) {
-        if left < i16::from(b.actors[uid].pri_ap) || flight.value < here + STAY_BONUS {
-            return None;
-        }
+    if value_here(b, uid).is_some_and(|here| flight.value < here + STAY_BONUS) {
+        return None;
     }
     execute_uc_blood_flight_rs(b, uid, flight.tile, Some(slot)).then_some(1)
 }
@@ -59,12 +69,29 @@ pub(super) fn haunt(b: &FlatBattleState, uid: usize, slot: usize) -> Option<u8> 
     (b.round <= 1 || a.wait_spent == 0).then(|| hold_back(b, uid))
 }
 
-/// The curse comes after a flight and before any blow.
+fn swings_first(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    a.has_skill_slot(SSID_RF_SANGUINE_CURSE) && a.used_skill == 0 && a.tiles_moved == 0 && strikes_two(b, uid)
+}
+
+/// The curse by its score against a flight, a sweep or a blow.
 pub(super) fn curse(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let here = b.actors[uid].tile;
+    let contact = foes_of(b, uid).any(|foe| can_strike(b, here, b.actors[foe].tile));
+    let other = match b.actors[uid].find_skill_slot_idx(SSID_UC_BLOOD_FLIGHT).filter(|&slot| ready(&b.actors[uid], slot)) {
+        _ if strikes_two(b, uid) => SWEEP,
+        Some(_) if !contact && best_flight(b, uid).is_some_and(|f| f.value > f32::NEG_INFINITY) => FLIGHT,
+        _ => BLOW,
+    };
+    if wins_draw(b, CURSE, other) {
+        if let Some(done) = curse_strongest(b, uid) {
+            return Some(done);
+        }
+    }
     if let Some(done) = b.actors[uid].find_skill_slot_idx(SSID_UC_BLOOD_FLIGHT).and_then(|flight| step(b, uid, flight)) {
         return Some(done);
     }
-    curse_strongest(b, uid)
+    None
 }
 
 /// `ai_rf_sanguine_curse`: whoever has the most hitpoints, if more than 10.

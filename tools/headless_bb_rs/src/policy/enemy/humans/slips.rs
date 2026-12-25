@@ -70,7 +70,7 @@ fn better_prey(b: &mut FlatBattleState, uid: usize, tile: i16, ap: i16, here: f3
 }
 
 /// The tile to slip to and the score of doing so.
-fn best_slip(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32)> {
+pub(super) fn best_slip(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32)> {
     let a = b.actors[uid];
     let (ap, _) = payable(&a, SSID_FOOTWORK)?;
     let from = a.tile;

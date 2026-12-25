@@ -1620,6 +1620,10 @@ fn parse_live_public_value_inner(
                 a.hex_turns = hxt.clamp(0, 10) as i8;
             }
             a.decisive_stacks = av.get("decSt").and_then(|x| x.as_u64()).unwrap_or(0).min(3) as u8;
+            // As sent it holds the factors `effective_tgt_attr` puts on again.
+            if let Some(lure) = av["tgtA"].as_f64() {
+                a.tgt_attr = (lure * 0.01) as f32 / a.effective_tgt_attr();
+            }
             if av.get("isNet").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_NET; }
             if av.get("isWeb").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_WEB; }
             if av.get("isRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.effects |= EFF_ROOTED; }

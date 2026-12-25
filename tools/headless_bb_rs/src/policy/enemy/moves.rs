@@ -149,7 +149,7 @@ pub fn tile_feats(b: &FlatBattleState, uid: usize, w: &Walk, reach: &ReachGrid, 
     let level = b.map.levels[tu];
     let ap = reach.best_ap[tu];
     let left = a.ap - ap;
-    let blow_ap = (a.pri_ap as i16).max(1);
+    let blow_ap = (a.pri_ap as i16 - a.vigor(reach.best_steps[tu])).max(1);
     let shooter = a.is_ranged();
     let (lo, hi) = ((a.pri_min_r as i32).max(1), (a.pri_max_r as i32).max(1));
     let (mut near, mut near_i, mut sum) = (99, 0usize, 0.0f32);
@@ -337,7 +337,7 @@ pub fn walk(b: &mut FlatBattleState, uid: usize) -> bool {
 fn cheapest_attack(a: &FlatActor) -> i16 {
     let slots = &a.skill_slots[..(a.n_skill_slots as usize).min(MAX_SKILL_SLOTS)];
     slots.iter().filter(|s| s.flags & SSLOT_FL_ATK != 0 && s.ap_cost > 0).map(|s| s.ap_cost as i16)
-        .chain((a.pri_ap > 0).then_some(a.pri_ap as i16)).min().unwrap_or(99)
+        .chain((a.pri_ap > 0).then_some(a.pri_ap as i16)).min().map_or(99, |ap| (ap - a.vigor(0)).max(1))
 }
 
 const THROWING_RANGE: i8 = 4;
@@ -345,6 +345,10 @@ const THROWING_RANGE: i8 = 4;
 const SHOOTING_DISTANCE: i32 = 6;
 /// How often a shooter within range changes his place before he shoots or loads, in recorded battles.
 const SHOOTER_SHIFTS: f32 = 0.6;
+/// The same with a crossbow that has to be spanned first (29 of 66).
+const SPANS_LATER: f32 = 0.44;
+/// 9 of 40 slingers.
+const SLINGER_WAITS: f32 = 0.22;
 
 /// Without the action points for another blow, a unit that has walked already or stands beside an enemy stays where it is
 /// (`IsWaitingAfterMove` in the engage behaviors).
@@ -378,6 +382,10 @@ pub fn open_turn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return None;
     }
     if is_shooter(a) {
+        // A slinger has to go closer, so he lets the others draw the enemy first (`TargetDanger`).
+        if a.flags & FL_IS_THROW != 0 && can_wait(b, uid) && nearest_foe(b, uid).is_some_and(|near| near > 1) && b.rng.next_f32() < SLINGER_WAITS {
+            return Some(2);
+        }
         return shift(b, uid).then_some(1);
     }
     let near = nearest_foe(b, uid)?;
@@ -395,7 +403,8 @@ pub(super) fn shift(b: &mut FlatBattleState, uid: usize) -> bool {
         return false;
     }
     let near = nearest_foe(b, uid).unwrap_or(1);
-    (near > SHOOTING_DISTANCE || near > 1 && b.rng.next_f32() < SHOOTER_SHIFTS) && walk(b, uid)
+    let often = if a.flags & FL_IS_XBOW != 0 && a.flags & FL_IS_LOADED == 0 { SPANS_LATER } else { SHOOTER_SHIFTS };
+    (near > SHOOTING_DISTANCE || near > 1 && b.rng.next_f32() < often) && walk(b, uid)
 }
 
 /// Archers and slingers, not the men with handgonnes, who load first. A sling counts as a throwing weapon, but nothing thrown by hand flies as far.

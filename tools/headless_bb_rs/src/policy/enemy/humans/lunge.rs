@@ -17,22 +17,40 @@ pub(super) fn is_lunge(slot: &SkillSlot) -> bool {
     slot.ssid == SSID_SECONDARY_ATTACK && slot.sec_flags16() & SEC_FL_LUNGE != 0
 }
 
-pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
-    let a = &b.actors[uid];
+/// The lunge of a rider against his own plan of this score: only what scores more is still drawn against it.
+pub(super) fn from_saddle(b: &mut FlatBattleState, uid: usize, own: f32) -> bool {
+    let Some((p, target, score)) = best(b, uid) else { return false };
+    score > own && wins_draw(b, score, own) && execute_attack(b, uid, target, &p)
+}
+
+fn profile(a: &FlatActor) -> Option<AttackProfile> {
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
     let slot = slots.iter().position(is_lunge).filter(|&i| !a.is_live_slot_idx_root_unusable(i));
-    let Some(p) = slot.and_then(|i| AttackProfile::secondary_slot_of(a, i as i16)) else { return false };
-    if a.is_rooted() || a.disarm_turns > 0 || a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
-        return false;
-    }
-    let foes: Vec<usize> = (0..b.n_actors).filter(|&i| b.actors[i].side != a.side && b.actors[i].alive_on_map()).collect();
-    let reached = foes.iter().copied().filter(|&i| find_lunge_dest(b, a.tile, b.actors[i].tile, p.max_r) >= 0);
-    let values = reached.map(|i| (i, blows::value(b, uid, i, &p)));
-    if let Some((target, value)) = values.max_by(|x, y| x.1.total_cmp(&y.1)) {
+    let p = slot.and_then(|i| AttackProfile::secondary_slot_of(a, i as i16))?;
+    (!a.is_rooted() && a.disarm_turns == 0 && a.ap >= p.ap_cost && a.can_afford_skill_fat(p.fat_cost)).then_some(p)
+}
+
+fn foes(b: &FlatBattleState, uid: usize) -> impl Iterator<Item = usize> + '_ {
+    (0..b.n_actors).filter(move |&i| b.actors[i].side != b.actors[uid].side && b.actors[i].alive_on_map())
+}
+
+/// The lunge from where he stands at whom it is worth most, with its score.
+fn best(b: &FlatBattleState, uid: usize) -> Option<(AttackProfile, usize, f32)> {
+    let a = &b.actors[uid];
+    let p = profile(a)?;
+    let reached = foes(b, uid).filter(|&i| find_lunge_dest(b, a.tile, b.actors[i].tile, p.max_r) >= 0);
+    let (target, value) = reached.map(|i| (i, blows::value(b, uid, i, &p))).max_by(|x, y| x.1.total_cmp(&y.1))?;
+    Some((p, target, LUNGE * f32::from(a.taste.lunge) / 100.0 * GROUND * value))
+}
+
+pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
+    if let Some((p, target, score)) = best(b, uid) {
         let other = blows::attack_scores(b, uid).map_or(ENGAGE, |(all, _)| all);
-        let keen = f32::from(b.actors[uid].taste.lunge) / 100.0;
-        return wins_draw(b, LUNGE * keen * GROUND * value, other) && execute_attack(b, uid, target, &p);
+        return wins_draw(b, score, other) && execute_attack(b, uid, target, &p);
     }
+    let a = &b.actors[uid];
+    let Some(p) = profile(a) else { return false };
+    let foes: Vec<usize> = foes(b, uid).collect();
     if a.effective_initiative() <= QUICK || foes.iter().any(|&i| b.map.tile_dist(a.tile, b.actors[i].tile) <= p.max_r) {
         return false;
     }

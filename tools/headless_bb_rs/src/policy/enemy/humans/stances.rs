@@ -1,7 +1,7 @@
 //! In contact: a blow, one that stuns, a breather or the shield up (`ai_attack_*`, `ai_recover`, `ai_defend_shieldwall`),
 //! drawn by score.
 
-use super::{blows, wins_draw, CUTOFF};
+use super::{blows, steps, wins_draw, CUTOFF};
 use crate::combat::{can_use_recover, execute_attack, execute_recover};
 use crate::hex::zoc_count_at;
 use crate::policy::enemy::moves;
@@ -41,9 +41,13 @@ pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return None;
     }
     let (attack, blow) = blows::attack_scores(b, uid).unwrap_or((0.0, 0.0));
-    let best = blow.max(recover).max(wall).max(daze);
+    let step = steps::pending(b, uid);
+    if crate::policy::enemy::footmen::own_blow(b, uid).is_some_and(|own| own >= recover.max(wall).max(step)) {
+        return None;
+    }
+    let best = blow.max(recover).max(wall).max(daze).max(step);
     let considered = |score: f32| if score >= best * CUTOFF { score } else { 0.0 };
-    let (attack, recover, wall) = (if blow >= best * CUTOFF { attack } else { 0.0 }, considered(recover), considered(wall));
+    let (attack, recover, wall) = (if blow >= best * CUTOFF { attack } else { 0.0 } + considered(step), considered(recover), considered(wall));
     let drawn = b.rng.next_f32() * (attack + recover + wall + considered(daze));
     if drawn < attack {
         return None;

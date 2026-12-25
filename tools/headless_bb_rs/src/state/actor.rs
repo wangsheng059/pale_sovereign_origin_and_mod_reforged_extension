@@ -197,6 +197,7 @@ pub struct FlatActor {
     pub pri_use_sh: u8,
     pub pri_is_wep: u8,
     pub pri_is_pierce: u8,
+    /// `overhead_strike` or `smite`, which add 20 to their own roll: 1 for the main attack, 2 + the slot for a second one.
     pub pri_is_overhead: u8,
     pub pri_is_split_man: u8,
     pub pri_is_cascade: bool,

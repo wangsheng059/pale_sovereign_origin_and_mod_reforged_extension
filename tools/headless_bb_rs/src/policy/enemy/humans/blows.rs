@@ -5,7 +5,7 @@
 
 use super::CUTOFF;
 use crate::combat::{
-    calc_hitchance, deathblow_applies, execute_attack, find_ranged_cover_blocker_from, forecast_damage, AttackProfile,
+    ai_hitchance, calc_hitchance, deathblow_applies, execute_attack, forecast_damage, AttackProfile,
 };
 use crate::hex::{can_aim, has_los, zoc_count_at};
 use crate::policy::enemy::{moves::is_shooter, strike::main_hand_skill};
@@ -26,6 +26,8 @@ const PUNCTURE: f32 = 120.0;
 pub(super) const LEAST: f32 = 10.0;
 /// What a stunning blow scores next to the plain one, by recorded enemies: it is meant for two-handed weapons.
 const STUN_TWO_HANDED: f32 = 2.8;
+/// `actives.strike_down` scored about as much as the plain blow, `actives.knock_out` more than twice as much.
+const STRIKE_DOWN: f32 = 0.45;
 /// Who is that tired is no danger any more.
 const EXHAUSTED: f32 = 0.9;
 /// `AttackRangedChancePOW`: a bow's skills are drawn by this power of their value.
@@ -84,7 +86,7 @@ fn scored(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfi
 }
 
 /// What the melee behaviors score together on the best enemy in reach, and the best of them; nothing without a target.
-pub(super) fn attack_scores(b: &mut FlatBattleState, uid: usize) -> Option<(f32, f32)> {
+pub(in crate::policy::enemy) fn attack_scores(b: &mut FlatBattleState, uid: usize) -> Option<(f32, f32)> {
     let (target, _) = best_target(b, uid)?;
     let plain = AttackProfile::primary_of(&b.actors[uid]);
     if plain.is_ranged {
@@ -97,6 +99,27 @@ pub(super) fn attack_scores(b: &mut FlatBattleState, uid: usize) -> Option<(f32,
     let scores = scored(b, uid, target, plain, others);
     let best = scores.iter().fold(0.0f32, |best, s| best.max(s.0));
     Some((scores.iter().map(|s| s.0).filter(|&s| s >= best * CUTOFF).sum(), best))
+}
+
+/// A gash, a deathblow and the like where they score more than the blows a rider compares himself.
+pub(super) fn rival(b: &mut FlatBattleState, uid: usize) -> bool {
+    const APART: u16 = SEC_FL_DEATHBLOW | SEC_FL_BLEED_GASH | SEC_FL_GOUGE | SEC_FL_FORCE_HEAD;
+    let Some((target, _)) = best_target(b, uid) else { return false };
+    let plain = AttackProfile::primary_of(&b.actors[uid]);
+    if plain.is_ranged {
+        return false;
+    }
+    let usual = b.actors[uid].primary_attack_slot_idx();
+    let slots = (0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS)).filter(|&i| Some(i) != usual);
+    let others = slots.filter_map(|i| ready(b, uid, target, i, false)).collect();
+    let apart = |p: &AttackProfile| p.is_puncture || p.sec_flags & APART != 0 && !p.is_rupture;
+    let (rivals, own): (Vec<_>, Vec<_>) = scored(b, uid, target, plain, others).into_iter().partition(|x| apart(&x.1));
+    let best = |blows: &[(f32, AttackProfile)]| blows.iter().fold(0.0f32, |best, x| best.max(x.0));
+    if best(&rivals) <= best(&own).max(stun(b, uid).map_or(0.0, |x| x.0)) {
+        return false;
+    }
+    let blow = draw(b, &rivals);
+    execute_attack(b, uid, target, &blow)
 }
 
 /// The stunning blow (`ai_attack_knock_out`) with its score and target: somebody who has yet to act this round, can do harm
@@ -119,7 +142,8 @@ pub(super) fn stun(b: &FlatBattleState, uid: usize) -> Option<(f32, usize, Attac
         if !near || harmless || forecast_damage(b, uid, i, &plain).0 * 1.25 >= f32::from(o.hp) {
             return None;
         }
-        Some((ATTACK * value(b, uid, i, &plain) * if o.is_2h() { STUN_TWO_HANDED } else { 1.0 }, i))
+        let clumsy = if a.is_2h() { STRIKE_DOWN } else { 1.0 };
+        Some((ATTACK * value(b, uid, i, &plain) * if o.is_2h() { STUN_TWO_HANDED } else { 1.0 } * clumsy, i))
     };
     let (score, target) = (0..b.n_actors).filter_map(worth).max_by(|x, y| x.0.total_cmp(&y.0))?;
     Some((score.max(LEAST), target, p))
@@ -143,10 +167,25 @@ pub(super) fn throw(b: &mut FlatBattleState, uid: usize) -> bool {
 
 /// Strikes the best enemy in reach without a step.
 pub(super) fn strike_from_here(b: &mut FlatBattleState, uid: usize) -> bool {
-    let Some((target, _)) = best_target(b, uid) else { return false };
+    let Some((mut target, _)) = best_target(b, uid) else { return false };
+    if b.actors[uid].is_ranged() {
+        target = pick_shot(b, uid).unwrap_or(target);
+    }
     let plain = AttackProfile::primary_of(&b.actors[uid]);
     let blow = blow_against(b, uid, target, plain);
     execute_attack(b, uid, target, &blow)
+}
+
+/// The enemies he can strike or shoot from where he stands.
+fn in_reach<'a>(b: &'a FlatBattleState, uid: usize, p: &AttackProfile) -> impl Iterator<Item = usize> + 'a {
+    let a = &b.actors[uid];
+    let (range, ranged) = (p.min_r..=p.max_r, p.is_ranged);
+    (0..b.n_actors).filter(move |&i| {
+        let o = &b.actors[i];
+        o.side != a.side && o.alive_on_map() && range.contains(&b.map.tile_dist(a.tile, o.tile))
+            && (ranged || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
+            && can_aim(b, uid, a.tile, o.tile)
+    })
 }
 
 fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
@@ -155,12 +194,7 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
     if a.primary_attack_slot_idx().is_none() || a.disarm_turns > 0 || a.ap < plain.ap_cost || !a.can_afford_skill_fat(plain.fat_cost) {
         return None;
     }
-    let near = |o: &FlatActor| {
-        o.side != a.side && o.alive_on_map() && (plain.min_r..=plain.max_r).contains(&b.map.tile_dist(a.tile, o.tile))
-            && (plain.is_ranged || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
-            && can_aim(b, uid, a.tile, o.tile)
-    };
-    let reached = (0..b.n_actors).filter(|&i| near(&b.actors[i]));
+    let reached = in_reach(b, uid, &plain);
     if plain.is_ranged {
         let shots = reached.map(|i| (i, shot(b, uid, i, &plain)));
         return shots.max_by(|x, y| x.1.total_cmp(&y.1)).map(|(i, _)| (i, value(b, uid, i, &plain)));
@@ -168,10 +202,37 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
     reached.map(|i| (i, value(b, uid, i, &plain))).max_by(|x, y| x.1.total_cmp(&y.1))
 }
 
+/// The wolf under a goblin bites once a turn, at any time among his own blows (`actives.wolf_bite`).
+pub(super) fn bite(b: &mut FlatBattleState, uid: usize) -> bool {
+    /// Seven of twelve recorded turns began with a blow of his own.
+    const FIRST: f32 = 0.45;
+    let a = &b.actors[uid];
+    if !a.beast.steed_bites || a.beast.uses > 0 {
+        return false;
+    }
+    let mut p = AttackProfile::fists_of(a);
+    let mean = 0.5 * f32::from(a.dmg_min + a.dmg_max);
+    (p.ap_cost, p.fat_cost, p.dmg_mult, p.arm_mult, p.dir_mult) = (0, 10, 30.0 / mean.max(1.0), 0.4, 0.15);
+    p.dmg_meta = SDMG_KNOWN | SDMG_CUTTING;
+    if !a.can_afford_skill_fat(p.fat_cost) || a.ap >= i16::from(a.pri_ap) && a.primary_attack_slot_idx().is_some() && b.rng.next_f32() >= FIRST {
+        return false;
+    }
+    let done = strike_beside(b, uid, p);
+    if done {
+        b.actors[uid].beast.uses = 1;
+    }
+    done
+}
+
 /// Without his weapon he uses his fists (`actives.hand_to_hand`).
 pub(super) fn punch(b: &mut FlatBattleState, uid: usize) -> bool {
+    let p = AttackProfile::fists_of(&b.actors[uid]);
+    strike_beside(b, uid, p)
+}
+
+/// A blow without a slot of its own at whom it is worth most.
+fn strike_beside(b: &mut FlatBattleState, uid: usize, mut p: AttackProfile) -> bool {
     let a = &b.actors[uid];
-    let mut p = AttackProfile::fists_of(a);
     if a.ap < p.ap_cost || !a.can_afford_skill_fat(p.fat_cost) {
         return false;
     }
@@ -185,36 +246,45 @@ pub(super) fn punch(b: &mut FlatBattleState, uid: usize) -> bool {
     execute_attack(b, uid, target, &p)
 }
 
-/// What a shot at `target` is worth (`ai_attack_bow`): a miss still flies into the crowd around him, so those beside him
-/// count, his own worth hardly at all, and friends in the way or beside him are a reason against it. The weights are
-/// fitted to 1,400 recorded shots.
+/// What a shot at `target` is worth (`ai_attack_bow`): a miss still flies into the crowd around him, so whoever stands
+/// beside him counts, and a friend there is a reason against it. Fitted to 201 recorded shots.
 fn shot(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
-    const OWN_WORTH: f32 = 0.05;
-    const IN_THE_WAY: f32 = 0.25;
+    const BESIDE: f32 = 0.9;
+    const FRIEND: f32 = 0.45;
     let a = &b.actors[uid];
     let tile = b.actors[target].tile;
-    let mut score = OWN_WORTH * value(b, uid, target, p);
-    if find_ranged_cover_blocker_from(b, uid, a.tile, target).is_some_and(|i| b.actors[i].side == a.side) {
-        score -= IN_THE_WAY;
-    }
+    let mut score = value(b, uid, target, p);
     if b.map.tile_dist(a.tile, tile) > 2 {
         for t in b.map.neighbors[tile as usize].into_iter().filter(|&t| t >= 0 && b.occ_actor[t as usize] >= 0) {
             let i = b.occ_actor[t as usize] as usize;
-            score += if b.actors[i].side == a.side { -1.0 } else { value(b, uid, i, p) };
+            score += if b.actors[i].side == a.side { -FRIEND } else { BESIDE * value(b, uid, i, p) };
         }
     }
     score
 }
 
+/// Whom a shooter picks: `selectBestTargetAndSkill` draws by a power of the scores and hardly leaves anybody out.
+fn pick_shot(b: &mut FlatBattleState, uid: usize) -> Option<usize> {
+    const POWER: f32 = 2.3;
+    const FLOOR: f32 = 0.1;
+    const LEFT_OUT: f32 = 0.05;
+    let plain = AttackProfile::primary_of(&b.actors[uid]);
+    let shots: Vec<(f32, usize)> = in_reach(b, uid, &plain).map(|i| (shot(b, uid, i, &plain).max(FLOOR).powf(POWER), i)).collect();
+    let best = shots.iter().fold(0.0f32, |m, s| m.max(s.0));
+    let considered = || shots.iter().filter(|s| s.0 >= best * LEFT_OUT);
+    let mut left = b.rng.next_f32() * considered().map(|s| s.0).sum::<f32>();
+    considered().find(|s| { left -= s.0; left < 0.0 }).or(considered().last()).map(|s| s.1)
+}
+
 /// Whom an enemy who has decided to shoot at `target` really aims at.
-pub(crate) fn aim(b: &FlatBattleState, uid: usize, target: usize) -> usize {
+pub(crate) fn aim(b: &mut FlatBattleState, uid: usize, target: usize) -> usize {
     let a = &b.actors[uid];
     if !a.is_ranged() || a.flags2 & FL2_HAS_FIREARM != 0 || !b.has_own_ai(uid) || b.is_mirror
         || b.map.tile_dist(a.tile, b.actors[target].tile) > AttackProfile::primary_of(a).max_r
     {
         return target;
     }
-    best_target(b, uid).map_or(target, |(i, _)| i)
+    if best_target(b, uid).is_none() { target } else { pick_shot(b, uid).unwrap_or(target) }
 }
 
 /// The profile of a slot that can be paid for and reaches the target.
@@ -238,7 +308,7 @@ fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bo
 fn blow_of(a: &FlatActor, slot: usize) -> AttackProfile {
     if matches!(a.skill_slots[slot].ssid, SSID_DECAPITATE | SSID_PUNCTURE) {
         let mut p = AttackProfile::primary_of(a);
-        (p.ap_cost, p.fat_cost) = a.slot_ap_fat_by_idx(slot);
+        (p.ap_cost, p.fat_cost) = a.blow_cost(slot);
         p.fat_is_final = true;
         p.is_decap = a.skill_slots[slot].ssid == SSID_DECAPITATE;
         if !p.is_decap {
@@ -289,6 +359,8 @@ fn score(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> O
         f if f & SEC_FL_DEEP_IMPACT != 0 => Some(DEEP_IMPACT * health * hit),
         // The behavior knows the skill, but recorded enemies thought of it once in twenty chances.
         f if f & SEC_FL_GOUGE != 0 => None,
+        // `fault_finder_agent` knows of no gash.
+        f if f & SEC_FL_BLEED_GASH != 0 && b.actors[uid].has_skill_slot(SSID_BURST_CORPSE) => None,
         f if f & SEC_FL_FORCE_HEAD != 0 => {
             let ratio = f32::from(o.body_arm.max(1)) / f32::from(o.head_arm.max(1));
             (ratio > 1.0).then(|| LASH * value(b, uid, target, p) * (0.33 * ratio).min(3.0))
@@ -309,7 +381,7 @@ fn ease(a: &FlatActor, p: &AttackProfile) -> f32 {
 /// `queryTargetValue`, less what is the same for every blow at one target.
 pub(super) fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
-    let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
+    let hit = ai_hitchance(b, uid, target, p);
     let (hp, wear) = forecast_damage(b, uid, target, p);
     let usual = usual_damage(a) * (1.0 + a.arm_mult);
     let armor = armor_in_the_way(o);
@@ -322,7 +394,7 @@ pub(super) fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackPr
     let keen = part(a.taste.armor) * (0.75 + 0.25 * a.arm_mult);
     let armored = if p.is_puncture { 0.0 } else if keen < 1.0 { -0.5 * plate * (1.0 - keen) } else { 0.5 * (1.0 - plate * keen).abs() };
     let timid = part(a.taste.bravery) * (1.0 - f32::from(o.effective_bravery()) * 0.01);
-    let value = (gain + armored + timid).max(0.01) * if o.morale == MORALE_FLEEING { RUNNER } else { 1.0 };
+    let value = (gain + armored + timid).max(0.01) * if o.morale == MORALE_FLEEING { RUNNER } else { 1.0 } * o.effective_tgt_attr();
     if hp * 1.25 >= f32::from(o.hp) { value * (3.0 * hit).max(1.0) } else { value }
 }
 

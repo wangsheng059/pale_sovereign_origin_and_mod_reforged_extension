@@ -56,12 +56,14 @@ pub struct BeastState {
     pub rite_round: u8,
     /// Column of the field a lich has marked for his lightning, -1 without one.
     pub storm: i8,
+    /// His wolf bites for free once a turn beside a goblin's own blows (`actives.wolf_bite`); `uses` counts the bite.
+    pub steed_bites: bool,
 }
 
 impl Default for BeastState {
     fn default() -> Self {
         Self { kind: BeastKind::None, other_half: -1, size: 0, sleep_turns: 0, acid_turns: 0, ready_round: 0, uses: 0, shed_seq: 0, holds: -1, call_round: 0, chant_round: 0,
-            rite: 0, rite_round: 0, storm: -1 }
+            rite: 0, rite_round: 0, storm: -1, steed_bites: false }
     }
 }
 
@@ -193,6 +195,10 @@ impl FlatActor {
         self.beast.ready_round = (i64::from(round) + cooldown - to_come).min(255) as u8;
         if self.beast.kind == BeastKind::Eggs {
             self.beast.ready_round = 0;
+        }
+        // A column marked on this very turn waits for the next one.
+        if self.beast.storm >= 0 && self.find_skill_slot(SSID_LIGHTNING_STORM).is_some_and(|slot| slot.flags & SSLOT_FL_USABLE == 0) {
+            self.beast.ready_round = (round + 1).min(255) as u8;
         }
     }
 

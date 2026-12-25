@@ -139,19 +139,16 @@ fn a_fighter_without_a_weapon_takes_one_out_or_uses_his_fists() {
 
 #[test]
 fn an_assassin_makes_up_a_bomb_for_a_crowd() {
-    let bombs = |left: i64, foes: &[(i64, i64)]| {
+    let bombs = |left: i64, foes: &[(i64, i64)], kind: u8| {
         let mut units = vec![me(json!([slash()]), &[("bombsUp", json!(left))])];
         units.extend(foes.iter().enumerate().map(|(i, &(x, y))| man(2 + i as i64, x, y, &[])));
-        let mut b = scene(units);
-        on_actor_turn_start(&mut b, 0);
-        step_by_script(&mut b, 0);
-        (b.actors[0].bomb_mask, b.actors[0].bombs_up_sleeve)
+        share(units, as_is, |_, b| b.actors[0].bomb_mask == kind && i64::from(b.actors[0].bombs_up_sleeve) == left - 1)
     };
     let crowd = [(6, 9), (6, 10), (7, 9)];
-    assert_eq!(bombs(2, &crowd), (BOMB_DAZE, 1));
-    assert_eq!(bombs(1, &crowd), (BOMB_FIRE, 0));
-    assert_eq!(bombs(0, &crowd).0, 0);
-    assert_eq!(bombs(2, &crowd[..1]), (0, 2), "one man is not worth it");
+    let (daze, fire) = (bombs(2, &crowd, BOMB_DAZE), bombs(1, &crowd, BOMB_FIRE));
+    assert!(daze > 20 && fire > 20, "{daze} and {fire} of 100");
+    assert_eq!((bombs(1, &crowd, BOMB_DAZE), bombs(2, &crowd, BOMB_FIRE)), (0, 0), "daze first, fire next");
+    assert_eq!(bombs(2, &crowd[..1], BOMB_DAZE), 0, "one man is not worth it");
 }
 
 #[test]
@@ -218,4 +215,26 @@ fn one_shield_bearer_stays_with_the_archers() {
     let some = stays(WARDS, 4, false);
     assert!((10..45).contains(&some), "{some} of 100");
     assert_eq!((stays(0, 4, false), stays(WARDS, 1, false), stays(WARDS, 4, true)), (0, 0, 0), "no such behavior, too far away, another is closer");
+}
+
+#[test]
+fn a_long_weapon_gets_ready_behind_friends_who_fight() {
+    let rows = json!([["actives.impale", 6, 15, 1, 2, 0, SLASH], ["actives.rf_follow_up", 4, 15, 0, 0, 0, 8]]);
+    let ready = |foe: Value, friend: (i64, i64)| {
+        let me = me(rows.clone(), &[("is2H", json!(true)), ("pMaxR", json!(2))]);
+        share(vec![me, foe, unit(3, 1, friend.0, friend.1)], as_is, |_, b| b.actors[0].effects2 & EFF2_FOLLOW_UP != 0)
+    };
+    assert!(ready(man(2, 6, 8, &[]), (6, 7)) > 60);
+    assert_eq!(ready(man(2, 6, 8, &[]), (1, 1)), 0, "nobody to strike along with");
+    assert_eq!(ready(man(2, 6, 8, &[("hp", json!(5)), ("bArm", json!(0))]), (6, 7)), 0, "his own blow is enough");
+}
+
+#[test]
+fn the_vigorous_pay_less_for_a_blow_after_a_walk() {
+    let mut b = scene(vec![me(json!([slash()]), &[]), man(2, 9, 9, &[])]);
+    b.actors[0].va_tiles = 2;
+    let price = |b: &FlatBattleState| b.actors[0].blow_cost(b.actors[0].primary_attack_slot_idx().unwrap()).0;
+    assert_eq!(price(&b), 4);
+    b.actors[0].perks |= PERK_VIGOROUS_ASSAULT;
+    assert_eq!(price(&b), 3);
 }

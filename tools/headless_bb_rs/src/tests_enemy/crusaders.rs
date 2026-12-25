@@ -214,7 +214,7 @@ fn a_mounted_crusader_swings_before_he_smites() {
     b.actors[0].hp = 55;
     on_actor_turn_start(&mut b, 1);
     step_by_script(&mut b, 1);
-    assert_eq!(b.actors[1].holy_wrath, 0);
+    assert!(b.actors[1].holy_wrath < 2, "two stacks spent, and one back for a hit");
 }
 
 #[test]
@@ -345,7 +345,8 @@ fn a_priest_keeps_five_tiles_behind() {
         (turn(&mut b, 1), gap(&b, 0, 1))
     };
     assert_eq!(ends(9), (Some(0), 5), "too near: back");
-    assert_eq!(ends(10), (Some(0), 4), "within four and six tiles he stays");
+    assert_eq!(ends(10), (Some(0), 5), "within four and six tiles he takes the better place all the same");
+    assert_eq!(ends(11), (Some(0), 5));
     assert_eq!(ends(14), (Some(0), 5), "too far: closer");
     assert_eq!(ends(7).0, None, "reached: he fights");
 }
@@ -513,20 +514,24 @@ fn a_mounted_archer_in_melee_wheels_out_and_shoots() {
 }
 
 #[test]
-fn a_mounted_archer_shoots_twice_and_only_then_retreats() {
-    let mut b = scene(vec![footman(1, 6, 8), horse_archer(5)]);
-    b.actors[1].ap_max = 10;
-    b.actors[1].ap = 10;
-    let start = b.actors[1].tile;
-    assert_eq!(first_step(&mut b), Some(1));
-    assert_eq!(b.actors[1].tile, start, "two shots fit, so he stands and shoots");
-    assert!(b.actors[1].mount.shot_used);
-    let mut trail = Vec::new();
-    while step_by_script(&mut b, 1) == Some(1) {
-        trail.push((b.actors[1].tile != start, b.actors[1].ap));
-    }
-    assert_eq!(trail, [(false, 2), (true, 1)], "the second shot, then away with what is left");
-    assert_eq!(gap(&b, 0, 1), 4);
+fn a_mounted_archer_shoots_before_he_retreats() {
+    let after_a_shot = |y: i64| {
+        let mut b = scene(vec![footman(1, 6, y), horse_archer(5)]);
+        (b.actors[1].ap_max, b.actors[1].ap) = (10, 10);
+        let start = b.actors[1].tile;
+        assert_eq!(first_step(&mut b), Some(1));
+        assert!(b.actors[1].tile == start && b.actors[1].mount.shot_used, "two shots fit, so he stands and shoots");
+        (1..101).filter(|&seed| {
+            let mut b = b.clone();
+            b.rng = FastRng::new(seed);
+            step_by_script(&mut b, 1);
+            b.actors[1].tile != start
+        }).count()
+    };
+    // With one kind of shot left he gets away from those who are near, and often looks for a better place otherwise.
+    assert_eq!(after_a_shot(8), 100);
+    let far = after_a_shot(12);
+    assert!((25..75).contains(&far), "{far} of 100");
 }
 
 #[test]
