@@ -51,6 +51,9 @@ pub fn rf_unbake_init_mult(v: f32, m: f32) -> f32 {
     }
 }
 
+/// `ActionPoints` of `effects.possessed_undead`.
+const POSSESSED_AP: i16 = 12;
+
 /// What is left of a live multiplier without its tracked part.
 fn split_mult(live: f32, known: f32) -> f32 {
     let left = live / known;
@@ -1445,7 +1448,7 @@ impl FlatActor {
             m += 2;
         }
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
-            m += 3;
+            m += self.possessed_ap();
         }
         if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 {
             m += 2;
@@ -1546,6 +1549,16 @@ impl FlatActor {
         }
     }
 
+    /// Action points a possessed undead gains: up to 12, or 3 in this mod's own version.
+    fn possessed_ap(&self) -> i16 {
+        if self.possess_will > 0 { 3 } else { (POSSESSED_AP - self.ap_max).max(0) }
+    }
+
+    /// Action points of the zombie under a possession the client reports: 6, or 7 for the better armed.
+    fn zombie_ap(&self) -> i16 {
+        if self.flags2 & (FL2_ZOMBIE_KNIGHT | FL2_ZOMBIE_HERO) != 0 { 7 } else { 6 }
+    }
+
     /// `effects.possessed_undead`: -25%, or the caster's Will in this mod's own version.
     pub fn possessed_received_mult(&self) -> f32 {
         if self.possess_will > 0 {
@@ -1570,7 +1583,9 @@ impl FlatActor {
             if self.infusion_turns > 0 || (self.effects & EFF_INFUSED) != 0 { ap_u -= 2; }
             if self.crus_prayer_turns > 0 { ap_u -= 3; }
             if (self.effects & EFF_GRAFT_TENDON) != 0 { ap_u -= 2; }
-            if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { ap_u -= 3; }
+            if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 {
+                ap_u -= if self.possess_will > 0 { 3 } else { POSSESSED_AP - self.zombie_ap() };
+            }
             if (self.effects2 & EFF2_BESTIAL_VIGOR) != 0 { ap_u -= 3; }
             if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { ap_u += 1; }
             if (self.undead_poison_turns > 0 || (self.effects & EFF_UNDEAD_POISON) != 0) && !self.is_undead() {

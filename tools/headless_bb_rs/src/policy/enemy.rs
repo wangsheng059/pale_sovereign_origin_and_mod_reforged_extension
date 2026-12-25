@@ -8,7 +8,9 @@ mod crusaders;
 mod humans;
 mod undead;
 
-pub use undead::{best_flight, fly_towards, vampires_wait};
+pub use undead::{
+    barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, open_barrow, vampires_wait, zombie_to_possess,
+};
 
 use crate::state::*;
 

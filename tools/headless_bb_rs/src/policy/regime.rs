@@ -11,6 +11,7 @@ use super::necromancy::{
     execute_flesh_reforge, execute_necro_infusion_rs, execute_pale_summon_rs, execute_possess_skill,
     execute_raise_undead_skill, execute_weaken, find_adj_or_self_corpse, weaken_target_score,
 };
+use super::enemy::can_raise_in_peace;
 use super::focus::is_side_focus_target;
 use super::geometry::{aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles, handgonne_cone_tiles};
 use super::equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};

@@ -142,7 +142,7 @@ pub struct FlatBattleState {
     // Gen 91 Block 0: Tactical camp-assault / ambush flags (backward-compatible default false).
     pub is_camp: bool,
     pub is_ambush: bool,
-    pub barrow_ground: super::BarrowGround,
+    pub graves: super::Graves,
 }
 
 impl FlatBattleState {

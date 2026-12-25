@@ -238,7 +238,7 @@ fn parse_live_public_value_inner(
         corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
         is_camp: v.get("isCamp").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
         is_ambush: v.get("isAmbush").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false),
-        barrow_ground: super::BarrowGround::default(),
+        graves: super::Graves::default(),
     };
     if let Some(ft_arr) = v.get("fireTiles").and_then(|x| x.as_array()) {
         for row in ft_arr {
@@ -2332,6 +2332,10 @@ fn parse_live_public_value_inner(
                 }
             }
         }
+        state.graves.barrows = v["barrows"].as_array().map(|rows| rows.iter().filter_map(|row| {
+            let (x, y) = (row[0].as_u64()? as usize, row[1].as_u64()? as usize);
+            (x < width && y < height).then_some((x * height + y) as i16)
+        }).collect());
         for name in ["infectedTiles", "miasmaTiles"] {
         if let Some(rows) = v.get(name).and_then(Value::as_array) {
             for row in rows {

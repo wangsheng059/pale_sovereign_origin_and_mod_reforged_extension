@@ -1116,6 +1116,7 @@ pub fn start_new_round(b: &mut FlatBattleState) {
         b.self_res = kept;
         b.n_self_res = n_kept as u8;
     }
+    crate::policy::raise_infected(b);
     b.miasma.retain_mut(|row| {
         row.1 = row.1.saturating_sub(1);
         row.1 > 0 && b.fire_tile_turns[row.0 as usize] == 0

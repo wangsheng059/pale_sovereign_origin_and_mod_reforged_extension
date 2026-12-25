@@ -4,8 +4,10 @@ mod barbarians;
 mod corpses;
 mod flight;
 mod golem;
+mod raisers;
 
 pub use flight::{best_flight, fly_towards, vampires_wait};
+pub use raisers::{barrow_to_open, can_raise_in_peace, corpse_to_raise, open_barrow, zombie_to_possess};
 
 use crate::hex::zoc_count_at;
 use crate::state::*;
@@ -20,6 +22,9 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             SSID_BURST_CORPSE => corpses::explode(b, uid, slot),
             SSID_FLESH_PULL => corpses::pull(b, uid, slot),
             SSID_WITHER => corpses::wither(b, uid, slot),
+            SSID_RAISE_UNDEAD => raisers::raise(b, uid, slot),
+            SSID_POSSESS_UNDEAD => raisers::possess(b, uid, slot),
+            SSID_ANCESTRAL_SUMMONS => raisers::summon(b, uid, slot),
             SSID_DRUMS_OF_WAR => barbarians::drum(b, uid, slot),
             SSID_CRACK_THE_WHIP => barbarians::crack_whip(b, uid, slot),
             _ => None,

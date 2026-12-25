@@ -450,7 +450,7 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
         return false;
     }
     let rtu = rt as usize;
-    let (r_flags, live_rhp, live_rap) = b.corpse_raise_info(rtu);
+    let r_flags = b.corpse_raise_info(rtu).0;
     if (b.corpse_tile[rtu] & CORPSE_PRESENT) == 0
         || (b.corpse_tile[rtu] & CORPSE_GUARD) != 0
         || (r_flags & CORPSE_RFLAG_UNRAISABLE) != 0
@@ -482,6 +482,17 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
         return false;
     }
+    b.actors[uid].ap -= ap_c;
+    b.actors[uid].spend_skill_fat(fc);
+    b.actors[uid].used_skill = 1;
+    rise_from_corpse(b, uid, rt, is_bgp);
+    true
+}
+
+/// Whoever lies on `rt` rises for the side of `uid`, dead or alive.
+fn rise_from_corpse(b: &mut FlatBattleState, uid: usize, rt: i16, is_bgp: bool) {
+    let rtu = rt as usize;
+    let (r_flags, live_rhp, live_rap) = b.corpse_raise_info(rtu);
     let side = b.actors[uid].side;
     let sk = b.corpse_spawn_kind(rtu);
     let is_dog_corpse = sk == CORPSE_SPAWN_WARDOG || sk == CORPSE_SPAWN_WARHOUND;
@@ -563,9 +574,6 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     }
     let corpse_gear = b.corpse_gear_info(rtu);
     b.consume_corpse(rtu);
-    b.actors[uid].ap -= ap_c;
-    b.actors[uid].spend_skill_fat(fc);
-    b.actors[uid].used_skill = 1;
     let nu = b.n_actors;
     let mut z = FlatActor::default();
     z.uid = nu as u16;
@@ -715,7 +723,21 @@ pub fn execute_raise_undead_skill(b: &mut FlatBattleState, uid: usize, rt: i16, 
     if is_bgp {
         trigger_grandmaster_pulse(b, uid);
     }
-    true
+}
+
+/// `onActorKilled` of a zombie: the men it kills rise two or three rounds later.
+pub fn raise_infected(b: &mut FlatBattleState) {
+    if b.graves.infected.is_empty() {
+        return;
+    }
+    let round = b.round;
+    for (due, tile, killer) in std::mem::take(&mut b.graves.infected) {
+        if due > round {
+            b.graves.infected.push((due, tile, killer));
+        } else if b.corpse_tile[tile as usize] & CORPSE_PRESENT != 0 && b.occ_actor[tile as usize] < 0 && b.n_actors < MAX_ACTORS {
+            rise_from_corpse(b, killer as usize, tile, false);
+        }
+    }
 }
 
 pub(super) fn can_cast_weaken(a: &FlatActor, round: u16) -> bool {
@@ -848,19 +870,38 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
         return false;
     }
+    if !b.actors[uid].is_chief() {
+        b.actors[uid].ap -= ap_c;
+        b.actors[uid].spend_skill_fat(fc);
+        b.actors[uid].used_skill = 1;
+        possess(b, uid, ti);
+        return true;
+    }
     let dur = 2 + if (b.actors[uid].perks & PERK_NECRO_GRANDMASTER) != 0 { 1 } else { 0 };
     let caster_w = b.actors[uid].effective_necro_will();
     b.actors[uid].ap -= ap_c;
     b.actors[uid].spend_skill_fat(fc);
     b.actors[uid].used_skill = 1;
     b.actors[ti].possessed_turns = dur;
-    b.actors[ti].possess_will = if b.actors[uid].is_chief() { caster_w } else { 0 };
+    b.actors[ti].possess_will = caster_w;
     b.actors[ti].effects |= EFF_POSSESSED;
     if b.actors[ti].is_turn_done == 0 {
         b.actors[ti].ap += 3;
     }
     trigger_grandmaster_pulse(b, uid);
     true
+}
+
+/// `onUse` of `actives.possess_undead`: 12 action points at once, until the end of the target's turn.
+fn possess(b: &mut FlatBattleState, uid: usize, target: usize) {
+    let t = &mut b.actors[target];
+    t.possessed_turns = 1;
+    t.possess_will = 0;
+    t.possessor = uid as i16;
+    t.effects |= EFF_POSSESSED;
+    if t.is_turn_done == 0 {
+        t.ap = t.dynamic_ap_max();
+    }
 }
 
 /// Score all legal Curse of Ages center tiles within `[rmin, rmax]` (including empty & ally-occupied tiles

@@ -17,6 +17,9 @@ use crate::state::*;
 /// `effects.rf_barrow_chant`: chance of each draugr to turn restless when a shaman dies.
 const RESTLESS_CHANCE: i32 = 50;
 
+/// `Const.Combat.InjuryMinDamage`: a wound this deep breaks a necromancer's hold on the one he possesses.
+const INJURY_MIN_DAMAGE: i32 = 10;
+
 fn below_steady(a: &FlatActor) -> u8 {
     if a.morale == MORALE_IGNORE { 0 } else { (MORALE_STEADY - a.morale).max(0) as u8 }
 }
@@ -235,6 +238,9 @@ pub(super) fn on_wounded(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
 }
 
 fn wound(b: &mut FlatBattleState, uid: usize, hp_dmg: i32) {
+    if hp_dmg >= INJURY_MIN_DAMAGE && b.actors[uid].has_skill_slot(SSID_POSSESS_UNDEAD) {
+        lose_focus(b, uid);
+    }
     let own = b.actors[uid].talents;
     if hp_dmg <= 0 || !own.any() {
         return;
@@ -381,6 +387,9 @@ fn terrify(b: &mut FlatBattleState, uid: usize) {
 pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     veterans::after_fall(b, victim, tile);
     super::bursts::skull_bursts(b, victim, tile);
+    if b.actors[victim].has_skill_slot(SSID_POSSESS_UNDEAD) {
+        lose_focus(b, victim);
+    }
     if b.actors[victim].talents.has(Talent::ShamanChant) {
         end_chant(b, victim);
     }
@@ -397,6 +406,17 @@ pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     for uid in 0..n {
         if b.actors[uid].side == side && b.actors[uid].alive() {
             check_mental(b, uid, -1, -20);
+        }
+    }
+}
+
+/// `effects.possessing_undead` ends, and with it the possession. The client does not say who holds whom.
+fn lose_focus(b: &mut FlatBattleState, caster: usize) {
+    let side = b.actors[caster].side;
+    for a in &mut b.actors[..b.n_actors] {
+        if a.side == side && a.possessed_turns > 0 && a.possess_will == 0 && (a.possessor < 0 || a.possessor == caster as i16) {
+            a.possessed_turns = 0;
+            a.effects &= !EFF_POSSESSED;
         }
     }
 }

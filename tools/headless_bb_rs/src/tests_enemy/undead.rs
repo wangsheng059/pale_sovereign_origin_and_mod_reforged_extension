@@ -458,3 +458,143 @@ fn a_beastmaster_cracks_his_whip_while_unholds_live() {
     assert_eq!(set(true), (5, true, MORALE_WAVERING, 9), "no gift to the beast");
     assert!(!set(false).1);
 }
+
+fn necromancer(id: i64, x: i64, y: i64) -> Value {
+    let mut n = dead(id, x, y, json!([["actives.raise_undead", 3, 10, 1, 99, 0, 8], ["actives.possess_undead", 3, 10, 1, 99, 0, 8]]), &[]);
+    n["isUd"] = json!(false);
+    n["isCaster"] = json!(true);
+    n
+}
+
+fn zombie(id: i64, x: i64, y: i64) -> Value {
+    let mut z = dead(id, x, y, slash(), &[]);
+    z["isZomb"] = json!(true);
+    z["ap"] = json!(6);
+    z["apMax"] = json!(6);
+    z
+}
+
+fn at(x: usize, y: usize) -> usize {
+    x * 16 + y
+}
+
+#[test]
+fn a_necromancer_raises_the_corpse_closest_to_the_foes_from_afar() {
+    let set = |foes: &[(i64, i64)]| {
+        let mut units = vec![necromancer(1, 5, 14)];
+        units.extend(foes.iter().enumerate().map(|(i, &(x, y))| unit(2 + i as i64, 0, x, y)));
+        let mut b = scene(units);
+        for (tile, hp) in [(at(5, 3), 60), (at(12, 14), 200)] {
+            b.corpse_tile[tile] = CORPSE_PRESENT;
+            b.corpse_max_hp[tile] = hp;
+        }
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = set(&[(5, 2)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert!(b.occ_actor[at(5, 3)] == 2 && b.occ_actor[at(12, 14)] < 0, "eleven tiles away, next to the man");
+    // Engaged, he fights or runs like anybody else.
+    let mut b = set(&[(5, 2), (5, 13)]);
+    step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+    assert_eq!(b.n_actors, 3);
+    let (cands, n) = generate_enemy_bc_cands_v6(&set(&[(5, 2), (5, 13)]), 0);
+    assert!(cands[..n].iter().all(|c| c.sub_op != ESUB_RAISE_UNDEAD && c.sub_op != ESUB_POSSESS));
+}
+
+#[test]
+fn possession_gives_twelve_points_until_the_zombies_turn_ends() {
+    let set = || {
+        let mut skeleton = dead(3, 5, 6, slash(), &[]);
+        skeleton["isSkel"] = json!(true);
+        let mut b = scene(vec![necromancer(1, 5, 14), zombie(2, 6, 6), skeleton, unit(4, 0, 5, 4)]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = set();
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert!(b.actors[1].possessed_turns > 0 && b.actors[2].possessed_turns == 0, "zombies only");
+    assert_eq!((b.actors[1].ap, b.actors[1].dynamic_ap_max(), b.actors[0].ap), (12, 12, 6));
+    ends_turn(&mut b, 1);
+    assert!(b.actors[1].possessed_turns == 0 && b.actors[1].dynamic_ap_max() == 6);
+
+    let mut b = set();
+    step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+    apply_direct_hp_damage(&mut b, 3, 0, 9);
+    assert!(b.actors[1].possessed_turns > 0);
+    apply_direct_hp_damage(&mut b, 3, 0, 10);
+    assert_eq!(b.actors[1].possessed_turns, 0, "a wound of 10 breaks his hold");
+
+    // One the client reports has 12 points already.
+    let mut held = zombie(2, 6, 6);
+    held["apMax"] = json!(12);
+    held["posT"] = json!(1);
+    let mut b = scene(vec![necromancer(1, 5, 14), held, unit(3, 0, 5, 4)]);
+    assert_eq!(b.actors[1].dynamic_ap_max(), 12);
+    on_actor_killed(&mut b, Some(2), 0, false);
+    assert_eq!(b.actors[1].dynamic_ap_max(), 6);
+}
+
+#[test]
+fn whoever_a_zombie_kills_rises_for_it() {
+    let set = |killer: Value, decapitated: bool| {
+        let mut b = scene(vec![killer, unit(2, 0, 5, 5), unit(3, 0, 12, 12)]);
+        on_actor_killed(&mut b, Some(0), 1, decapitated);
+        for _ in 0..3 { start_new_round(&mut b); }
+        b
+    };
+    let b = set(zombie(1, 5, 6), false);
+    assert_eq!(b.n_actors, 4);
+    let risen = &b.actors[3];
+    assert!(risen.side == 1 && risen.alive() && risen.flags & FL_IS_ZOMBIE != 0 && risen.tile as usize == at(5, 5));
+    assert_eq!(set(zombie(1, 5, 6), true).n_actors, 3, "not without a head");
+    assert_eq!(set(dead(1, 5, 6, slash(), &[]), false).n_actors, 3, "only zombies do that");
+}
+
+#[test]
+fn a_shaman_opens_each_barrow_once() {
+    let set = |draugr: &[(i64, i64)]| {
+        let skill = json!([["actives.rf_ancestral_summons", 5, 0, 1, 99, 0, 8]]);
+        let mut units = vec![dead(1, 5, 14, skill, &["shaman_chant", "draugr"]), unit(2, 0, 5, 2)];
+        units.extend(draugr.iter().enumerate().map(|(i, &(hp, xp))| {
+            let mut d = dead(3 + i as i64, 10 + i as i64, 13, slash(), &["draugr", "frostbound"]);
+            d["hp"] = json!(hp);
+            d["hpMax"] = json!(hp);
+            d["xp"] = json!(xp);
+            d
+        }));
+        let mut b = scene(units);
+        for (i, a) in b.actors[2..2 + draugr.len()].iter_mut().enumerate() { a.xp_val = draugr[i].1 as i16; }
+        for tile in [at(5, 5), at(12, 14)] { std::sync::Arc::make_mut(&mut b.map).static_blocked[tile] = 1; }
+        b.graves.barrows = Some(vec![at(5, 5) as i16, at(12, 14) as i16]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = set(&[(120, 200), (160, 350)]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    let risen = b.actors[4];
+    assert!(b.n_actors == 5 && b.map.tile_dist(risen.tile, at(5, 5) as i16) == 1, "by the barrow closer to the foe");
+    assert!(risen.hp == 120 && risen.xp_val == 200 && risen.side == 1 && risen.talents.has(Talent::Frostbound), "not of the best kind");
+    assert_eq!(b.graves.barrows.as_deref(), Some(&[at(12, 14) as i16][..]));
+    assert_eq!(b.actors[0].ap, 4);
+    b.actors[0].ap = 9;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    b.actors[0].ap = 9;
+    step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+    assert_eq!(b.n_actors, 6, "both are empty now");
+
+    // With no draugr in sight it is one of the three common kinds.
+    let mut b = set(&[]);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO), 1);
+    assert!([120, 160, 200].contains(&b.actors[2].hp) && b.actors[2].talents.has(Talent::Draugr));
+}
+
+#[test]
+fn the_client_reports_the_barrows_that_still_hold_somebody() {
+    let mut v = json!({"w":16,"h":16,"round":2,"rootId":1,"tq":[1,2],"tiles":[],
+        "actors":[unit(1, 0, 5, 5), dead(2, 9, 9, slash(), &[])]});
+    let read = |v: &Value| parse_live_public_json(&v.to_string(), 1).unwrap().0.graves.barrows;
+    assert_eq!(read(&v), None);
+    v["barrows"] = json!([[3, 4], [7, 1]]);
+    assert_eq!(read(&v), Some(vec![at(3, 4) as i16, at(7, 1) as i16]));
+}

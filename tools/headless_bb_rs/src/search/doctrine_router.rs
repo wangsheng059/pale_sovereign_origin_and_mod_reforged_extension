@@ -680,7 +680,7 @@ mod tests {
             corpse_spawn_kind: [CORPSE_SPAWN_DEFAULT; MAX_TILES],
             is_camp: false,
             is_ambush: false,
-            barrow_ground: BarrowGround::default(),
+            graves: Graves::default(),
         }
     }
 

@@ -222,22 +222,8 @@ pub fn generate_enemy_bc_cands_mode(
     // 3b. Necro Raise Undead & Possess Undead
     if (a.skills & SK_RAISE_UNDEAD) != 0 {
         let (ra_ap, ra_fat) = a.slot_ap_fat(SSID_RAISE_UNDEAD, 3, 10);
-        let (_, ra_rng) = a.slot_range(SSID_RAISE_UNDEAD, 1, 9);
-        if a.ap >= ra_ap && (!a.uses_fatigue() || a.fat + ra_fat <= a.fat_max) && b.n_actors < MAX_ACTORS {
-            let mut best_ct = -1i16;
-            let mut best_d = 99i32;
-            for t in 0..b.map.n_tiles {
-                if (b.corpse_tile[t] & CORPSE_PRESENT) != 0
-                    && (b.corpse_tile[t] & CORPSE_GUARD) == 0
-                    && (b.corpse_raise_info(t).0 & CORPSE_RFLAG_UNRAISABLE) == 0
-                    && b.occ_actor[t] < 0
-                    && b.map.tile_dist(a.tile, t as i16) <= ra_rng.max(9)
-                {
-                    let mut df = 99i32;
-                    for &fi in &foes[..nf] { df = df.min(b.map.tile_dist(t as i16, b.actors[fi].tile)); }
-                    if df < best_d { best_d = df; best_ct = t as i16; }
-                }
-            }
+        if a.ap >= ra_ap && (!a.uses_fatigue() || a.fat + ra_fat <= a.fat_max) {
+            let best_ct = corpse_to_raise(b, uid).unwrap_or(-1);
             if best_ct >= 0 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_NECRO_SUMMON,
@@ -254,17 +240,7 @@ pub fn generate_enemy_bc_cands_mode(
     if (a.skills & SK_POSSESS) != 0 {
         let (po_ap, po_fat) = a.slot_ap_fat(SSID_POSSESS_UNDEAD, 3, 10);
         if a.ap >= po_ap && (!a.uses_fatigue() || a.fat + po_fat <= a.fat_max) {
-            let mut best_z: i16 = -1;
-            let mut best_sc = -1e9f32;
-            for i in 0..b.n_actors {
-                let z = &b.actors[i];
-                if i != uid && z.alive() && z.side == side && (z.flags & FL_IS_ZOMBIE) != 0 && (z.effects & EFF_POSSESSED) == 0 {
-                    let mut df = 99i32;
-                    for &fi in &foes[..nf] { df = df.min(b.map.tile_dist(z.tile, b.actors[fi].tile)); }
-                    let sc = (z.dmg_max as f32) + (z.hp as f32) * 0.2 - (df as f32) * 12.0;
-                    if sc > best_sc { best_sc = sc; best_z = i as i16; }
-                }
-            }
+            let best_z = zombie_to_possess(b, uid).map_or(-1, |z| z as i16);
             if best_z >= 0 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_NECRO_SUMMON,
@@ -887,7 +863,8 @@ pub fn generate_enemy_bc_cands_mode(
                 });
             }
         }
-        if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && !a.is_live_slot_root_unusable(SSID_ANCESTRAL_SUMMONS) {
+        let opens = b.graves.barrows.is_none() || barrow_to_open(b, uid).is_some();
+        if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && opens && !a.is_live_slot_root_unusable(SSID_ANCESTRAL_SUMMONS) {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_ANCESTRAL_SUMMONS, 5, 10);
             if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
