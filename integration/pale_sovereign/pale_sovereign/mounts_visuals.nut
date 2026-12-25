@@ -602,6 +602,7 @@ V.ensureVis <- function( _actor )
         SavedOffsets = {},
         SavedScales = {},
         SavedShakeLayers = null,
+        RiderDelta = null,
         ShieldDelta = null,
         ShieldMotion = null,
         ArmsDelta = null,
@@ -772,7 +773,7 @@ V.getBodyScale <- function( _actor )
             // torso adjustment back into the mount and socket calculations.
             local vis = this.getVis(_actor);
             if (vis != null && vis.Active && vis.TorsoFactor != 1.0 && "body" in vis.SavedScales
-                && ::Math.abs(s - vis.SavedScales.body * vis.TorsoFactor) < 0.001)
+                && ::fabs(s - vis.SavedScales.body * vis.TorsoFactor) < 0.001)
                 return vis.SavedScales.body;
             if (typeof s == "float" || typeof s == "integer")
                 return s.tofloat();
@@ -1118,9 +1119,14 @@ V.ensureMountSprites <- function( _actor )
 {
     this.ensureBackSprites(_actor);
     this.ensureFrontSprites(_actor);
-    // Present before any portrait path is built, so that each path can leave it out (player hook in mounts_hooks.nut).
-    if (::isKindOf(_actor, "player") && !_actor.hasSprite(this.CanvasID))
-        _actor.addSprite(this.CanvasID).setBrush(this.CanvasID);
+    // Present before any portrait path is built, so that each path can include or omit it (player hook in mounts_hooks.nut).
+    if (::isKindOf(_actor, "player"))
+    {
+        if (!_actor.hasSprite(this.CanvasID))
+            _actor.addSprite(this.CanvasID).setBrush(this.CanvasID);
+        else
+            try { _actor.getSprite(this.CanvasID).Visible = true; } catch (e) {}
+    }
 };
 
 // Keep the last native sample across appearance updates. Lowering starts at
@@ -1405,7 +1411,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
             local layer = _actor.getSprite(id);
             if (!(id in vis.SavedScales))
                 vis.SavedScales[id] <- layer.Scale;
-            else if (::Math.abs(layer.Scale - vis.SavedScales[id] * vis.TorsoFactor) > 0.001)
+            else if (::fabs(layer.Scale - vis.SavedScales[id] * vis.TorsoFactor) > 0.001)
                 vis.SavedScales[id] = layer.Scale;
             layer.Scale = vis.SavedScales[id] * torsoFactor;
         }
@@ -1423,19 +1429,33 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
         try { _actor.getSprite(rid).Scale = layout.RootedScale; } catch (e) {}
     }
 
-    // Add mount group to ShakeLayers so hit-shake moves rider & mount cohesively.
+    // Merge mount sprites into BodyPart.Body (0) and BodyPart.All (2) shake lists so hit-shake moves rider & mount cohesively.
     try
     {
         if (vis.SavedShakeLayers != null && typeof vis.SavedShakeLayers == "array")
         {
-            local combined = clone vis.SavedShakeLayers;
-            combined.push(clone this.AllMountSpriteIDs);
+            local combined = [];
+            foreach (idx, layerList in vis.SavedShakeLayers)
+            {
+                if (typeof layerList == "array")
+                {
+                    local entry = clone layerList;
+                    if (idx != ::Const.BodyPart.Head)
+                        entry.extend(this.AllMountSpriteIDs);
+                    combined.push(entry);
+                }
+                else
+                {
+                    combined.push(layerList);
+                }
+            }
             _actor.m.ShakeLayers = combined;
         }
     }
     catch (e) {}
 
     vis.Active = true;
+    vis.RiderDelta = layout.Rider;
     vis.ShieldDelta = layout.Shield;
     vis.ArmsDelta = layout.Arms;
     vis.AppliedFlip = flip;
@@ -1507,6 +1527,7 @@ V.restoreUnmounted <- function( _actor, _setDirty = true )
 
     vis.Active = false;
     vis.TorsoFactor = 1.0;
+    vis.RiderDelta = null;
     vis.ShieldMotion = null;
     vis.ShieldDelta = null;
     vis.ArmsDelta = null;
@@ -1524,6 +1545,249 @@ V.restoreUnmounted <- function( _actor, _setDirty = true )
         try { _actor.setDirty(true); } catch (e) {}
     }
     return true;
+};
+
+// Heal sprite offsets/scales persisted by pre-fix saves before M.syncRider re-snapshots baselines.
+// Engine entity.onSerialize writes every sprite's Offset and Scale into .sav; without stripping prior
+// mount deltas on load, repeated save/load cycles accumulate N*Rider.Y lift, SocketScale^N, and 0.94^N torso shrink.
+V.sanitizeDeserializedActor <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null || !_actor.hasSprite("pale_mount_back"))
+        return false;
+
+    local hadVisibleMount = false;
+    foreach (id in this.AllMountSpriteIDs)
+    {
+        if (_actor.hasSprite(id))
+        {
+            try
+            {
+                local spr = _actor.getSprite(id);
+                if (spr.Visible)
+                {
+                    hadVisibleMount = true;
+                    spr.Visible = false;
+                }
+            }
+            catch (e) {}
+        }
+    }
+
+    local isHumanoid = false;
+    try
+    {
+        isHumanoid = ::isKindOf(_actor, "human") || ::isKindOf(_actor, "player")
+            || ::isKindOf(_actor, "skeleton") || ::isKindOf(_actor, "vampire");
+    }
+    catch (e) { isHumanoid = false; }
+    if (!isHumanoid)
+        return hadVisibleMount;
+
+    local nativeScale = 1.0;
+    if (_actor.hasSprite("head"))
+    {
+        try
+        {
+            local hs = _actor.getSprite("head").Scale;
+            if ((typeof hs == "float" || typeof hs == "integer") && hs > 0.2 && hs < 3.0)
+                nativeScale = hs.tofloat();
+        }
+        catch (e) {}
+    }
+
+    local corrupted = hadVisibleMount;
+    if (!corrupted)
+    {
+        foreach (id in ["body", "head", "armor", "helmet", "socket", "background", "arms_icon"])
+        {
+            if (!_actor.hasSprite(id))
+                continue;
+            try
+            {
+                local off = _actor.getSpriteOffset(id);
+                if (off != null && (::fabs(off.X) > 0.01 || ::fabs(off.Y) > 0.01))
+                {
+                    corrupted = true;
+                    break;
+                }
+            }
+            catch (e) {}
+        }
+    }
+    if (!corrupted)
+    {
+        foreach (sid in this.SocketLayers)
+        {
+            if (!_actor.hasSprite(sid))
+                continue;
+            try
+            {
+                if (::fabs(_actor.getSprite(sid).Scale - 1.0) > 0.005)
+                {
+                    corrupted = true;
+                    break;
+                }
+            }
+            catch (e) {}
+        }
+    }
+    if (!corrupted && _actor.hasSprite("body"))
+    {
+        try
+        {
+            if (::fabs(_actor.getSprite("body").Scale - nativeScale) > 0.005)
+                corrupted = true;
+        }
+        catch (e) {}
+    }
+    if (!corrupted)
+        return false;
+
+    try { _actor.setAlwaysApplySpriteOffset(false); } catch (e) {}
+    local zero = ::createVec(0, 0);
+    foreach (group in [this.RiderBodyLayers, this.ArmsLayers, this.StatusLayers, this.SocketLayers])
+    {
+        foreach (id in group)
+        {
+            if (_actor.hasSprite(id))
+            {
+                try { _actor.setSpriteOffset(id, zero); } catch (e) {}
+            }
+        }
+    }
+    if ((::isKindOf(_actor, "skeleton") || ::isKindOf(_actor, "vampire")) && _actor.hasSprite("hair"))
+    {
+        try { _actor.setSpriteOffset("hair", ::createVec(0, -3)); } catch (e) {}
+    }
+    local shieldPose = this.getShieldPose(_actor);
+    if (_actor.hasSprite("shield_icon"))
+    {
+        try { _actor.setSpriteOffset("shield_icon", ::createVec(shieldPose.X, shieldPose.Y)); } catch (e) {}
+    }
+    local rootOff = ::createVec(0, 5);
+    foreach (rid in this.RootedLayers)
+    {
+        if (_actor.hasSprite(rid))
+        {
+            try { _actor.setSpriteOffset(rid, rootOff); } catch (e) {}
+            try { _actor.getSprite(rid).Scale = 0.55; } catch (e) {}
+        }
+    }
+    foreach (sid in this.SocketLayers)
+    {
+        if (_actor.hasSprite(sid))
+        {
+            try { _actor.getSprite(sid).Scale = 1.0; } catch (e) {}
+        }
+    }
+    foreach (tid in this.SeatedTorsoLayers)
+    {
+        if (_actor.hasSprite(tid))
+        {
+            try { _actor.getSprite(tid).Scale = nativeScale; } catch (e) {}
+        }
+    }
+    try { _actor.m.PaleMountVis = null; } catch (e) {}
+    return true;
+};
+
+// Re-entrant world-save suspension: C++ serializes entity sprite tables (including Scale & Offset)
+// BEFORE invoking Squirrel player.onSerialize, so mounted visuals must be stripped around
+// world_state.saveCampaign / autosave / onSerialize and immediately restored afterwards.
+V.SerializeDepth <- 0;
+
+V.collectMountedActors <- function()
+{
+    local out = [];
+    local seen = {};
+    local addRoster = function( _roster )
+    {
+        if (_roster == null)
+            return;
+        local list = null;
+        try { list = _roster.getAll(); } catch (e) { list = null; }
+        if (list == null)
+            return;
+        foreach (bro in list)
+        {
+            if (bro == null || ::MSU.isNull(bro))
+                continue;
+            local id = 0;
+            try { id = bro.getID(); } catch (e) { id = 0; }
+            if (id != 0 && id in seen)
+                continue;
+            if (id != 0)
+                seen[id] <- true;
+            out.push(bro);
+        }
+    };
+    if ("World" in ::getroottable() && ::World != null)
+    {
+        try { addRoster(::World.getPlayerRoster()); } catch (e) {}
+        try
+        {
+            if ("EntityManager" in ::World && ::World.EntityManager != null)
+            {
+                foreach (s in ::World.EntityManager.getSettlements())
+                {
+                    if (s == null || ::MSU.isNull(s))
+                        continue;
+                    local flags = null;
+                    try { flags = s.getFlags(); } catch (eF) { flags = null; }
+                    if (flags != null && flags.has("RosterSeed"))
+                    {
+                        try { addRoster(::World.getRoster(flags.get("RosterSeed"))); } catch (eR1) {}
+                        try { addRoster(::World.getRoster(s.getID())); } catch (eR2) {}
+                    }
+                }
+            }
+        }
+        catch (e) {}
+    }
+    return out;
+};
+
+V.suspendMountedRoster <- function()
+{
+    local saved = [];
+    foreach (bro in this.collectMountedActors())
+    {
+        local vis = this.getVis(bro);
+        local state = M.getState(bro);
+        if (vis != null && vis.Active)
+        {
+            saved.push({
+                Actor = bro,
+                State = state,
+                ShieldMotion = vis.ShieldMotion
+            });
+            this.restoreUnmounted(bro, false);
+        }
+    }
+    return saved;
+};
+
+V.resumeMountedRoster <- function( _saved )
+{
+    if (_saved == null)
+        return;
+    foreach (entry in _saved)
+    {
+        if (entry == null || entry.Actor == null || ::MSU.isNull(entry.Actor))
+            continue;
+        local st = entry.State != null ? entry.State : M.getState(entry.Actor);
+        if (st != null && st.Riding)
+        {
+            this.applyMounted(entry.Actor, st, false);
+            if (entry.ShieldMotion != null)
+            {
+                local vis = this.getVis(entry.Actor);
+                if (vis != null)
+                    vis.ShieldMotion = entry.ShieldMotion;
+            }
+        }
+    }
 };
 
 V.refreshActor <- function( _actor, _setDirty = true )
@@ -1674,6 +1938,51 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         __original();
     };
 
+    // Strip temporary mount visual deltas before engine entity.onSerialize writes sprite offsets/scales,
+    // then immediately re-apply in memory so saves never persist mounted drift.
+    q.onSerialize = @(__original) function( ... )
+    {
+        local vis = V.getVis(this);
+        local state = M.getState(this);
+        local wasActive = vis != null && vis.Active;
+        local savedShieldMotion = wasActive ? vis.ShieldMotion : null;
+        if (wasActive)
+            V.restoreUnmounted(this, false);
+        local args = [this];
+        args.extend(vargv);
+        local ret = null;
+        try
+        {
+            ret = __original.acall(args);
+        }
+        catch (e)
+        {
+            if (wasActive && state != null && state.Riding)
+            {
+                V.applyMounted(this, state, false);
+                if (savedShieldMotion != null && V.getVis(this) != null)
+                    V.getVis(this).ShieldMotion = savedShieldMotion;
+            }
+            throw e;
+        }
+        if (wasActive && state != null && state.Riding)
+        {
+            V.applyMounted(this, state, false);
+            if (savedShieldMotion != null && V.getVis(this) != null)
+                V.getVis(this).ShieldMotion = savedShieldMotion;
+        }
+        return ret;
+    };
+
+    q.onDeserialize = @(__original) function( ... )
+    {
+        local args = [this];
+        args.extend(vargv);
+        local ret = __original.acall(args);
+        V.sanitizeDeserializedActor(this);
+        return ret;
+    };
+
     q.onAppearanceChanged = @(__original) function( _appearance, _setDirty = true )
     {
         local vis = V.getVis(this);
@@ -1773,7 +2082,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
                 local curSpectral = st != null && ((st.Rider == "spectral") || M.isGhostRider(this));
                 local curVar = (st != null && st.Record != null) ? M.clampVariant(st.Record.Mount, st.Record.Variant) : 0;
                 local curSpecVar = (st != null && st.Record != null) ? M.spectralVariantOf(st.Record) : 0;
-                if (::Math.abs(V.getBodyScale(this) - vis.AppliedBodyScale) > 0.005 || V.getRiderArchetype(this) != vis.AppliedArchetype
+                if (::fabs(V.getBodyScale(this) - vis.AppliedBodyScale) > 0.005 || V.getRiderArchetype(this) != vis.AppliedArchetype
                     || curSpectral != vis.AppliedSpectral || curVar != vis.AppliedVariant || curSpecVar != vis.AppliedSpectralVariant)
                     V.applyMounted(this, st, false);
             }
@@ -1781,6 +2090,67 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         __original(_value);
     };
 });
+
+// Strip temporary mount visuals from all roster brothers before C++ World save serializes entity sprites,
+// then restore them immediately afterwards so saves stay zero-drift without flickering.
+mod.hook("scripts/states/world_state", function(q)
+{
+    foreach (fnName in ["saveCampaign", "autosave", "onSerialize"])
+    {
+        q[fnName] = @(__original) function( ... )
+        {
+            local saved = null;
+            if (V.SerializeDepth == 0)
+                saved = V.suspendMountedRoster();
+            V.SerializeDepth += 1;
+            local args = [this];
+            args.extend(vargv);
+            local ret = null;
+            try
+            {
+                ret = __original.acall(args);
+            }
+            catch (e)
+            {
+                V.SerializeDepth -= 1;
+                if (V.SerializeDepth == 0)
+                    V.resumeMountedRoster(saved);
+                throw e;
+            }
+            V.SerializeDepth -= 1;
+            if (V.SerializeDepth == 0)
+                V.resumeMountedRoster(saved);
+            return ret;
+        };
+    }
+});
+
+// Preserve saddle lift over per-frame moveSpriteOffset floating animations on ghosts and banshees.
+foreach (floatScript in ["scripts/entity/tactical/enemies/ghost", "scripts/entity/tactical/enemies/rf_banshee"])
+{
+    mod.hook(floatScript, function(q)
+    {
+        q.onRender = @(__original) function()
+        {
+            __original();
+            local vis = V.getVis(this);
+            if (vis == null || !vis.Active || vis.RiderDelta == null)
+                return;
+            foreach (layer in ["body", "head", "blur_1", "blur_2"])
+            {
+                if (!this.hasSprite(layer))
+                    continue;
+                try
+                {
+                    local cur = this.getSpriteOffset(layer);
+                    if (cur != null)
+                        this.setSpriteOffset(layer, ::createVec(cur.X + vis.RiderDelta.X, cur.Y + vis.RiderDelta.Y));
+                }
+                catch (e) {}
+            }
+        };
+    });
+}
 
 // ───────────────────────── Public Diagnostics API ─────────────────────────
 V.getRequiredSampleBrushes <- function()
@@ -1983,7 +2353,7 @@ V.verifyRoundTrip <- function( _actor, _mountID = "warhorse", _armorID = "mail_b
     {
         if (id in afterSnap.Scales)
         {
-            local ds = ::Math.abs(afterSnap.Scales[id] - origS);
+            local ds = ::fabs(afterSnap.Scales[id] - origS);
             if (ds > maxScaleDrift) maxScaleDrift = ds;
             if (ds > 0.001)
                 scaleDrift[id] <- ds;

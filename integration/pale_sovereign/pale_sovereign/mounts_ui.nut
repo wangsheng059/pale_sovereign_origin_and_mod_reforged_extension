@@ -1009,7 +1009,10 @@ U.buildRiderInfoFromBro <- function( _bro )
         lift = M.Visuals.computeLayout(_bro, ridden.Family.ID, false).Rider;
         layers = M.Visuals.AllMountSpriteIDs.filter(@(_, id) _bro.hasSprite(id));
     }
-    local portrait = _bro.getImagePath(layers), figure = layers.len() == 0 ? portrait : M.Visuals.getRiderFigure(_bro);
+    local portraitLayers = clone layers;
+    if (_bro.hasSprite(M.Visuals.CanvasID) && portraitLayers.find(M.Visuals.CanvasID) == null)
+        portraitLayers.push(M.Visuals.CanvasID);
+    local portrait = _bro.getImagePath(portraitLayers), figure = layers.len() == 0 ? portrait : M.Visuals.getRiderFigure(_bro);
     local grip = M.Visuals.ReinHands.find(M.Visuals.reinHand(_bro));
     local footInit = 0;
     local initRate = 1.0;

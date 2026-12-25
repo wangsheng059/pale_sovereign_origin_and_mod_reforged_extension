@@ -1207,13 +1207,18 @@ mod.hook("scripts/entity/tactical/player", function(q)
         M.syncRider(this);
     };
 
-    // The transparent layer that makes room for a seated rider belongs to the camp preview only.
+    // Keep the tall blank canvas on mounted brothers so roster, header and turn-bar portraits
+    // render the full mounted figure without clipping the rider's head; omit it when unmounted.
     q.getImagePath = @(__original) function( _ignoreLayers = [] )
     {
-        if (M.Visuals.OpenCanvas || !this.hasSprite(M.Visuals.CanvasID))
+        if (!this.hasSprite(M.Visuals.CanvasID))
+            return __original(_ignoreLayers);
+        local vis = M.Visuals.getVis(this);
+        if (M.Visuals.OpenCanvas || (vis != null && vis.Active && M.isMounted(this)))
             return __original(_ignoreLayers);
         local layers = clone _ignoreLayers;
-        layers.push(M.Visuals.CanvasID);
+        if (layers.find(M.Visuals.CanvasID) == null)
+            layers.push(M.Visuals.CanvasID);
         return __original(layers);
     };
 });
