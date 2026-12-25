@@ -245,24 +245,16 @@ pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].spend_skill_fat(bf_fat);
     b.actors[uid].used_skill = 1;
     b.actors[uid].passing_step_ready = 0;
-    let mut adj_h = 0i32;
-    let side = a.side;
-    for d in 0..6 {
-        let nb = b.map.neighbors[a.tile as usize][d];
-        if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-            let ou = b.occ_actor[nb as usize] as usize;
-            if b.actors[ou].alive() && b.actors[ou].side == side && !b.actors[ou].is_rooted() && !b.actors[ou].is_stunned() {
-                adj_h += 15;
-            }
-        }
-    }
     let bf_msk = apply_pos_mult_f32(
         a.effective_msk_float(),
         b.actor_swamp_stat_mult(uid) * b.actor_lone_wolf_stat_mult(uid),
     )
     .max(5.0) as i32;
-    let chance = (bf_msk - 10 + adj_h).clamp(15, 95);
+    // `break_free_skill`: each failure makes the next attempt easier.
+    let chance = bf_msk - 10 + 10 * i32::from(a.break_free_tries);
+    b.actors[uid].break_free_tries = a.break_free_tries.saturating_add(1);
     if b.rng.randint(1, 100) <= chance {
+        b.actors[uid].break_free_tries = 0;
         b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
         clear_angler_net_6ap(&mut b.actors[uid]);
         if b.actors[uid].ensnared {

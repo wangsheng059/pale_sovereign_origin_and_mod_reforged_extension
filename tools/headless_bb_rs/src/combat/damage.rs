@@ -107,7 +107,7 @@ pub fn calc_hit_damage_received(
 }
 
 /// One hit after every multiplier of the defender, before armor and hitpoints are resolved.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, Default)]
 pub(super) struct ReceivedHit {
     pub armor: f32,
     /// Regular damage before the target's own multipliers.
@@ -403,6 +403,22 @@ pub fn expected_damage_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usi
     (hit.hp, hit.wear)
 }
 
+/// `skill.getExpectedDamage`, the forecast by which the live AI judges its blows: `(hitpoints, armor wear)`.
+///
+/// It is rosier than the blow itself. Whatever the armor does not lose counts as damage to the man, also where
+/// the armor would hold.
+pub fn forecast_damage(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> (f32, f32) {
+    let hit = expected_hit_against(b, atk_uid, tgt_uid, prof);
+    let (body, head, p) = (&hit.parts[0], &hit.parts[1], hit.p_head);
+    let mean = |of: fn(&ReceivedHit) -> f32| of(body) * (1.0 - p) + of(head) * p;
+    let critical = 1.0 + p * (head_multiplier(&b.actors[tgt_uid], &b.actors[atk_uid], prof) - 1.0);
+    let (armor, regular) = (mean(|h| h.armor), mean(|h| h.reg) * critical);
+    let wear = mean(|h| h.arm).clamp(0.0, armor.max(0.0));
+    let held = if body.direct < 1.0 { (armor - wear) * 0.1 } else { 0.0 };
+    let direct = (regular * mean(|h| h.pierce).min(1.0) - held).max(0.0);
+    ((regular - direct - wear).max(0.0) + direct, wear)
+}
+
 /// Average outcome of a landed hit.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ExpectedHit {
@@ -413,6 +429,9 @@ pub struct ExpectedHit {
     pub unshared: (f32, f32),
     /// How rider, saddle and mount divide the body hit.
     pub split: Option<SplitOutput>,
+    /// What arrives at body and head, and the chance of the head.
+    parts: [ReceivedHit; 2],
+    p_head: f32,
 }
 
 pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile) -> ExpectedHit {
@@ -660,6 +679,8 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
         wear: ba * (1.0 - p_head) + ha * p_head,
         unshared,
         split,
+        parts: [false, true].map(|head| receive_hit(tgt, atk, prof, head, raw_reg, raw_arm, dir_m, doom_m)),
+        p_head,
     }
 }
 

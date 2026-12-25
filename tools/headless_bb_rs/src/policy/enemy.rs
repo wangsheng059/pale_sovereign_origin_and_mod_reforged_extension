@@ -20,7 +20,7 @@ mod undead;
 pub use undead::{
     barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, open_barrow, vampires_wait, zombie_to_possess,
 };
-pub(crate) use humans::{aimed_shot, any_blow_against, blow_against, can_charge_to, is_scripted, land_charge, take_root, warcry_heard, whipped};
+pub(crate) use humans::{aimed_shot, blow_against, can_charge_to, is_scripted, land_charge, take_root, warcry_heard, whipped};
 
 use crate::state::*;
 
@@ -30,6 +30,9 @@ pub(crate) use footmen::{cavalry_weight, strike_by_worth, wall_is_pointless};
 
 /// One scripted step with the codes of `step_actor_regime`; `None` leaves the step to the ordinary policy.
 pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    if b.actors[uid].is_captive() {
+        return Some(u8::from(super::execute_break_free_rs(b, uid)));
+    }
     let ridden = super::step_rider(b, uid);
     if ridden.is_some_and(|code| code != 0) {
         return ridden;

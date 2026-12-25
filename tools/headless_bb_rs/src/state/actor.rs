@@ -77,6 +77,8 @@ pub struct FlatActor {
     pub brav_mult: f32,
     /// Held by a tentacle or a serpent, not by roots: nothing but the feet.
     pub ensnared: bool,
+    /// Failed attempts to break free of what holds him now.
+    pub break_free_tries: u8,
     /// `FatigueDealtPerHitMult` of every attack, `FatigueReceivedPerHitMult` and `FatigueLossOnAnyAttackMult`.
     pub fat_dealt_mult: f32,
     pub fat_struck_mult: f32,
@@ -643,6 +645,7 @@ impl Default for FlatActor {
             init_order: 0.0,
             brav_mult: 1.0,
             ensnared: false,
+            break_free_tries: 0,
             fat_dealt_mult: 1.0,
             fat_struck_mult: 1.0,
             fat_evade_mult: 1.0,

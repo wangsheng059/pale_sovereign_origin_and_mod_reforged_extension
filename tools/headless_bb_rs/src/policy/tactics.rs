@@ -2,7 +2,7 @@
 
 use super::defense::shield_bash_fat;
 use super::support::spawn_pet_from_profile;
-use crate::combat::{AttackProfile, calc_hitchance, execute_attack, expected_damage_against};
+use crate::combat::{AttackProfile, calc_hitchance, execute_attack, expected_damage_against, walk_along};
 use crate::hex::zoc_count_at;
 use crate::state::*;
 
@@ -21,6 +21,33 @@ pub fn puncture_profile(a: &FlatActor) -> AttackProfile {
     profile.dir_mult = 1.0;
     profile.arm_mult = 0.0;
     profile
+}
+
+/// The kraken nobody of the company may stand next to when its turn comes: it devours them, armor and all.
+/// One that a blow or two will finish is no longer shunned.
+pub(super) fn maw_to_shun(b: &FlatBattleState, uid: usize) -> Option<usize> {
+    let a = &b.actors[uid];
+    let k = b.actors[..b.n_actors].iter().position(|k| k.beast.kind == BeastKind::Kraken && k.alive_on_map() && k.side != a.side)?;
+    (b.actors[k].hp > 2 * a.dmg_max && !b.has_own_ai(uid)).then_some(k)
+}
+
+/// Steps out of the reach of the maw, to where another foe can be struck if there is such a place.
+pub(super) fn leave_the_maw(b: &mut FlatBattleState, uid: usize, kraken: usize) -> bool {
+    let a = &b.actors[uid];
+    let maw = b.actors[kraken].tile;
+    if b.map.tile_dist(a.tile, maw) > 1 || a.is_rooted() {
+        return false;
+    }
+    let grid = crate::hex::compute_reachable(b, uid, a.ap);
+    let strikes_from = |t: i16| (0..b.n_actors).any(|f| {
+        let f = &b.actors[f];
+        f.alive_on_map() && f.side != a.side && f.tile != maw && !f.non_combatant() && b.map.tile_dist(t, f.tile) <= i32::from(a.pri_max_r.max(1))
+    });
+    let away = grid.reachable[..grid.n_reach].iter().copied().filter(|&t| t != a.tile && b.map.tile_dist(t, maw) > 1);
+    match away.min_by_key(|&t| (grid.best_ap[t as usize], !strikes_from(t), t)) {
+        Some(tile) => walk_along(b, uid, tile, &grid),
+        None => false,
+    }
 }
 
 pub(super) fn can_ally_escape_under_cover(b: &FlatBattleState, au: usize) -> bool {

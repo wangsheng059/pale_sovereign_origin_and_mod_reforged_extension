@@ -1253,7 +1253,8 @@ pub fn generate_enemy_bc_cands_mode(
     }
     if (a.skills & SK_RIPOSTE) != 0 && (a.effects & EFF_RIPOSTE) == 0 && (a.perks2 & PERK2_EN_GARDE) == 0 && a.disarm_turns == 0 {
         let (ap_c, fat_c) = a.slot_ap_fat(SSID_RIPOSTE, 4, 25);
-        if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) && (my_zoc >= 1 || min_ed <= 2) {
+        // `ai_defend_riposte` wants two enemies who would strike at him.
+        if a.ap >= ap_c && (!a.uses_fatigue() || a.fat + fat_c <= a.fat_max) && my_zoc >= 2 {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_SHIELDWALL, sub_op: ESUB_RIPOSTE, dest_tile: a.tile, target_uid: -1,
                 ap_cost: ap_c as i8, fat_cost: fat_c as i8, aux_tile: -1,
@@ -1280,7 +1281,9 @@ pub fn generate_enemy_bc_cands_mode(
         }
     }
     let (hex_ap, hex_fat) = a.slot_ap_fat(SSID_HEX, 3, 5);
-    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= hex_ap && a.is_ready(b.round) {
+    // An enemy hexe hexes by her script alone.
+    let by_script = b.has_own_ai(uid) && !b.is_mirror;
+    if !by_script && (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= hex_ap && a.is_ready(b.round) {
         for &fi in &foes[..nf] {
             if (1..=8).contains(&b.map.tile_dist(a.tile, b.actors[fi].tile)) {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {

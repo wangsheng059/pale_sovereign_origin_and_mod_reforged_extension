@@ -88,7 +88,7 @@ pub use enemy::{
     vampires_wait, zombie_to_possess,
 };
 pub(crate) use enemy::{
-    aimed_shot, any_blow_against, blow_against, can_charge_to, cavalry_weight, is_scripted, land_charge, rules_rites, strike_by_worth,
+    aimed_shot, blow_against, can_charge_to, cavalry_weight, is_scripted, land_charge, rules_rites, strike_by_worth,
     take_root, wall_is_idle, wall_is_pointless, warcry_heard, whipped,
 };
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};

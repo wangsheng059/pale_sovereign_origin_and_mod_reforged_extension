@@ -332,6 +332,11 @@ impl FlatActor {
             && self.effects2 & EFF2_UC_BONE_PILE == 0 && !self.is_ranged()
     }
 
+    /// In the grip of a tentacle or a serpent (`IsAbleToUseSkills`): he can only try to break free.
+    pub fn is_captive(&self) -> bool {
+        self.ensnared && self.effects & EFF_ROOTED != 0
+    }
+
     #[inline]
     pub fn has_zoc(&self) -> bool {
         if !self.alive()

@@ -4,7 +4,7 @@
 //! the scores. The scores here are those of `Const.AI.Behavior.Score`, the conditions those of `ai_attack_*`.
 
 use super::CUTOFF;
-use crate::combat::{calc_hitchance, deathblow_applies, execute_attack, expected_damage_against, AttackProfile};
+use crate::combat::{calc_hitchance, deathblow_applies, execute_attack, forecast_damage, AttackProfile};
 use crate::hex::has_los;
 use crate::state::*;
 
@@ -25,22 +25,13 @@ const AIMED_PER_TILE: i32 = -2;
 /// The blow an enemy strikes at `target` with where it has decided to attack: its plain attack or another
 /// single-target skill of the weapon.
 pub(crate) fn blow_against(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile) -> AttackProfile {
-    choose(b, uid, target, plain, false)
-}
-
-/// The same with decapitate and puncture, which the trained model has as actions of their own.
-pub(crate) fn any_blow_against(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile) -> AttackProfile {
-    choose(b, uid, target, plain, true)
-}
-
-fn choose(b: &mut FlatBattleState, uid: usize, target: usize, plain: AttackProfile, all: bool) -> AttackProfile {
     let a = &b.actors[uid];
     if !b.has_own_ai(uid) || b.is_mirror {
         return plain;
     }
     let usual = a.primary_attack_slot_idx();
     let slots = (0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)).filter(|&i| Some(i) != usual);
-    let others: Vec<AttackProfile> = slots.filter_map(|i| ready(b, uid, target, i, plain.is_ranged, all)).collect();
+    let others: Vec<AttackProfile> = slots.filter_map(|i| ready(b, uid, target, i, plain.is_ranged)).collect();
     if others.is_empty() {
         return plain;
     }
@@ -97,11 +88,10 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
 }
 
 /// The profile of a slot that can be paid for and reaches the target.
-fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bool, all: bool) -> Option<AttackProfile> {
+fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bool) -> Option<AttackProfile> {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let ssid = a.skill_slots[slot].ssid;
-    let is_blow = matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN | SSID_AIMED_SHOT)
-        || all && matches!(ssid, SSID_DECAPITATE | SSID_PUNCTURE);
+    let is_blow = matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN | SSID_AIMED_SHOT | SSID_DECAPITATE | SSID_PUNCTURE);
     if !is_blow || a.slot_wep_meta[slot] & SWEP_SLAY_MOUNT != 0 || a.is_live_slot_idx_root_unusable(slot) {
         return None;
     }
@@ -149,7 +139,7 @@ fn is_special(p: &AttackProfile) -> bool {
 /// `None` where the behavior would pass over the target.
 fn score(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> Option<f32> {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
-    let (hp, wear) = expected_damage_against(b, uid, target, p);
+    let (hp, wear) = forecast_damage(b, uid, target, p);
     let health = o.hp_pct();
     let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
     if p.is_decap {
@@ -157,7 +147,8 @@ fn score(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> O
         return (health <= 0.8 && f32::from(o.hp) > usual_damage(a)).then(|| DECAPITATE * value(b, uid, target, p));
     }
     if p.is_puncture {
-        return (hit > 0.15).then(|| PUNCTURE * value(b, uid, target, p) * (armor_in_the_way(o) * 0.01).powf(1.1));
+        // However slim the chance: thick armor is what counts.
+        return Some(PUNCTURE * value(b, uid, target, p) * (armor_in_the_way(o) * 0.01).powf(1.1));
     }
     match p.sec_flags {
         f if f & SEC_FL_MIN10_ARMOR_ONLY != 0 => {
@@ -171,12 +162,10 @@ fn score(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> O
             (ratio > 1.0).then(|| LASH * value(b, uid, target, p) * (0.33 * ratio).min(3.0))
         }
         _ => {
-            // A gash is for wounding: the hit must hurt badly enough and not kill anyway.
+            // A gash is for wounding: not a man who is half dead, nor where the blow would do it anyway. Recorded
+            // enemies gash through thick armor as well, whatever the forecast.
             let share = hp / f32::from(o.hp_max.max(1)) / if a.perks & PERK_MAST_SWORD != 0 { 0.5 } else { 0.66 };
-            let wounds = hp >= 10.0 && share > 0.25 && o.perks2 & PERK2_IMM_INJURY == 0;
-            (wounds && health > 0.4 && hp < f32::from(o.hp)).then(|| {
-                GASH * value(b, uid, target, p) * if share > 0.5 { 1.5 } else { 1.0 } * if o.injury_count == 0 { 1.25 } else { 1.0 }
-            })
+            (health > 0.4 && share < 0.4 && o.perks2 & PERK2_IMM_INJURY == 0).then(|| GASH * value(b, uid, target, p))
         }
     }
 }
@@ -190,9 +179,11 @@ fn ease(a: &FlatActor, p: &AttackProfile) -> f32 {
 pub(super) fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let hit = calc_hitchance(b, uid, target, p) as f32 * 0.01;
-    let (hp, wear) = expected_damage_against(b, uid, target, p);
+    let (hp, wear) = forecast_damage(b, uid, target, p);
     let usual = usual_damage(a) * (1.0 + a.arm_mult);
-    let share = 0.5 * (hp / f32::from(o.hp.max(1))).min(1.0) + 0.5 * (wear / armor_in_the_way(o).max(1.0)).min(1.0);
+    let armor = armor_in_the_way(o);
+    let wound = (hp / f32::from(o.hp.max(1))).min(1.0);
+    let share = if p.is_puncture || armor <= 1.0 { wound } else { 0.5 * wound + 0.5 * (wear / armor).min(1.0) };
     let value = 0.55 * hit + 0.2 * (hp + wear) / usual.max(1.0) + 0.3 * share;
     if hp * 1.25 >= f32::from(o.hp) { value * (3.0 * hit).max(1.0) } else { value }
 }

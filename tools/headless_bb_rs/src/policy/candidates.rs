@@ -235,6 +235,10 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     if !a.alive() || a.tile < 0 {
         return out;
     }
+    if a.is_captive() {
+        out.extend(control::break_free_candidate(&a));
+        return out;
+    }
     let side = a.side;
     let my_zoc = zoc_count_at(b, a.tile, side);
     let mut alts = Vec::with_capacity(28);

@@ -104,8 +104,10 @@ fn reason(b: &FlatBattleState, uid: usize, target: usize, dest: i16) -> Option<f
         .filter(|&i| b.actors[i].side != a.side && b.actors[i].alive_on_map())
         .map(|i| worth(b, uid, i) * if b.actors[i].skills & SK_RALLY != 0 { 1.25 } else { 1.0 })
         .fold(0.0, f32::max);
+    // Friends who would get at him are a reason only where they outnumber the enemies around by two.
+    let facing = around(a.tile).map(|n| &b.actors[b.occ_actor[n as usize] as usize]).filter(|f| f.side != a.side && f.alive_on_map()).count();
     let mut mult = 1.0 + 0.1 * waiting as f32;
-    let mut has_reason = waiting > 0;
+    let mut has_reason = waiting > facing + 1;
     if o.effects & EFF_RIPOSTE != 0 {
         (mult, has_reason) = (mult * 1.35, true);
     }

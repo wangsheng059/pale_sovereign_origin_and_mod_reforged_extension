@@ -2,6 +2,15 @@
 
 use super::*;
 
+pub(super) fn break_free_candidate(a: &FlatActor) -> Option<CandidateAction> {
+    if !a.is_rooted() || a.is_live_slot_root_unusable(SSID_BREAK_FREE) {
+        return None;
+    }
+    let slot = a.find_skill_slot_idx(SSID_BREAK_FREE).map_or(-1, |i| i as i8);
+    let (ap, fat) = a.slot_ap_fat(SSID_BREAK_FREE, if a.effects2 & EFF2_ANGLER_NET_6AP != 0 { 6 } else { 4 }, 15);
+    (a.ap >= ap && a.can_afford_skill_fat(fat)).then(|| CandidateAction::with_slot(BREAK_FREE_KIND, slot, a.tile, -1, 90))
+}
+
 pub(super) fn add_defensive_actions(
     ctx: &CandidateContext<'_>,
     alts: &mut Vec<CandidateAction>,
@@ -190,13 +199,8 @@ pub(super) fn add_defensive_actions(
         }
     }
     // 2c. Standalone Atomic Candidates for Break Free (61), Reload (58), Passing Step (59), and Hold Steady (60)
-    if a.is_rooted() && !a.is_live_slot_root_unusable(SSID_BREAK_FREE) {
-        let bf_slot = a.find_skill_slot_idx(SSID_BREAK_FREE).map_or(-1, |i| i as i8);
-        let def_bf_ap_c = if (a.effects2 & EFF2_ANGLER_NET_6AP) != 0 { 6 } else { 4 };
-        let (bf_ap_c, bf_fat_c) = a.slot_ap_fat(SSID_BREAK_FREE, def_bf_ap_c, 15);
-        if a.ap >= bf_ap_c && a.can_afford_skill_fat(bf_fat_c) {
-            push_cand_dedup(alts, CandidateAction::with_slot(BREAK_FREE_KIND, bf_slot, a.tile, -1, 90));
-        }
+    if let Some(break_free) = break_free_candidate(&a) {
+        push_cand_dedup(alts, break_free);
     }
     if (a.skills & SK_RELOAD) != 0
         && (a.flags & FL_IS_LOADED) == 0

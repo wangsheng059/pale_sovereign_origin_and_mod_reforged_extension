@@ -257,7 +257,7 @@ fn hexe(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             }
         }
     }
-    let slot = affordable(&b.actors[uid], SSID_HEX).filter(|_| b.actors[uid].is_ready(b.round))?;
+    let slot = affordable(&b.actors[uid], SSID_HEX).filter(|_| b.actors[uid].is_ready(b.round) && danger(b, uid) > 1.0)?;
     let hexed = |o: usize| (0..b.n_actors).any(|h| b.actors[h].alive() && b.actors[h].hex_link_uid == o as i8);
     // `ai_hex`: the men of the company before all others, the frailest first.
     let score = |o: usize| {
@@ -267,6 +267,21 @@ fn hexe(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     };
     let target = best_foe(b, uid, |o| !hexed(o) && in_reach(b, uid, o, slot, i8::MAX), score)?;
     execute_mon_hex_rs(b, uid, target).then_some(1)
+}
+
+/// `ai_hex.calculateDanger`: a shooter in range is danger enough; of the others each counts more the sooner he can
+/// be here, unless two of ours already hold him.
+fn danger(b: &FlatBattleState, uid: usize) -> f32 {
+    let a = &b.actors[uid];
+    foes(b, uid).filter(|&o| zoc_count_at(b, b.actors[o].tile, b.actors[o].side) < 2).map(|o| {
+        let t = &b.actors[o];
+        let distance = b.map.tile_dist(a.tile, t.tile);
+        if t.is_ranged() && distance <= i32::from(t.ideal_range) {
+            return 3.0;
+        }
+        let steps = 2.0 * (distance - 1) as f32;
+        (1.0 - steps / f32::from(t.ap_max.max(1))).max(0.0)
+    }).sum()
 }
 
 /// `ai_charm.findBestTarget`: a strong fighter of weak mind with his friends around him, most of all one about
@@ -439,15 +454,20 @@ fn charge_landing(b: &FlatBattleState, uid: usize, slot: usize) -> Option<i16> {
 /// Eats whoever comes within reach.
 fn kraken(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let slot = affordable(&b.actors[uid], SSID_KRAKEN_DEVOUR);
-    let prey = slot.and_then(|slot| Some((slot, best_foe(b, uid, |o| in_reach(b, uid, o, slot, 4), |o| value(b, uid, o))?)));
-    let Some((slot, target)) = prey else { return END };
-    kraken_devour(b, uid, slot, target);
+    let Some(slot) = slot.filter(|&slot| foes(b, uid).any(|o| in_reach(b, uid, o, slot, 4))) else { return END };
+    kraken_devour(b, uid, slot);
     ACTED
 }
 
 /// Grips a man, bites once the kraken is enraged, or comes up elsewhere (`ai_move_tentacle`).
 fn tentacle(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
-    let (a, enraged) = (&b.actors[uid], is_kraken_enraged(b));
+    let enraged = is_kraken_enraged(b);
+    // `kraken_tentacle.setMode`
+    if b.actors[uid].no_zoc == enraged {
+        b.actors[uid].no_zoc = !enraged;
+        b.refresh_dynamic_auras();
+    }
+    let a = &b.actors[uid];
     let grip = affordable(a, SSID_KRAKEN_ENSNARE).and_then(|slot| {
         let may = |o: usize| is_worth_a_net(&b.actors[o]) && in_reach(b, uid, o, slot, i8::MAX);
         Some((slot, best_foe(b, uid, may, |o| net_score(b, uid, o))?))

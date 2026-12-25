@@ -12,7 +12,7 @@ use crate::state::*;
 pub(super) fn affordable(a: &FlatActor, ssid: u8) -> Option<usize> {
     let slot = a.find_skill_slot_idx(ssid)?;
     let (ap, fat) = a.slot_ap_fat_by_idx(slot);
-    (a.ap >= ap && a.can_afford_skill_fat(fat)).then_some(slot)
+    (!a.is_live_slot_idx_root_unusable(slot) && a.ap >= ap && a.can_afford_skill_fat(fat)).then_some(slot)
 }
 
 pub(super) fn pay(b: &mut FlatBattleState, uid: usize, slot: usize) {
@@ -354,14 +354,20 @@ pub(super) fn devour_ally(b: &mut FlatBattleState, uid: usize, slot: usize, vict
     check_morale_dir(b, uid, 1, 20);
 }
 
-/// `actives.kraken_devour`: nothing is left of the man.
-pub(super) fn kraken_devour(b: &mut FlatBattleState, uid: usize, slot: usize, target: usize) {
+/// `actives.kraken_devour`: everybody around it goes, not only the target, and nothing is left of them.
+pub(super) fn kraken_devour(b: &mut FlatBattleState, uid: usize, slot: usize) {
     pay(b, uid, slot);
-    let tile = b.actors[target].tile as usize;
-    let corpse = b.corpse_tile[tile];
-    b.actors[target].hp = 0;
-    on_actor_killed(b, Some(uid), target, false);
-    b.corpse_tile[tile] = corpse;
+    let (from, side) = (b.actors[uid].tile, b.actors[uid].side);
+    for tile in b.map.neighbors[from as usize] {
+        let Some(man) = usize::try_from(tile).ok().and_then(|t| usize::try_from(b.occ_actor[t]).ok()) else { continue };
+        if b.actors[man].side == side || !b.actors[man].alive() {
+            continue;
+        }
+        let corpse = b.corpse_tile[tile as usize];
+        b.actors[man].hp = 0;
+        on_actor_killed(b, Some(uid), man, false);
+        b.corpse_tile[tile as usize] = corpse;
+    }
 }
 
 /// `actives.kraken_ensnare`: the arm wraps around the man and is no longer there to be struck.
@@ -375,7 +381,11 @@ pub(super) fn ensnare(b: &mut FlatBattleState, uid: usize, slot: usize, target: 
     let man = &mut b.actors[target];
     man.effects |= EFF_ROOTED;
     man.ensnared = true;
+    // He is to act once more before the kraken does.
     b.push_back_tq(target);
+    if let Some(kraken) = (0..b.n_actors).find(|&k| b.actors[k].beast.kind == BeastKind::Kraken && b.actors[k].alive()) {
+        b.push_back_tq(kraken);
+    }
     validate_cover_ally_links(b, target);
     b.refresh_dynamic_auras();
 }

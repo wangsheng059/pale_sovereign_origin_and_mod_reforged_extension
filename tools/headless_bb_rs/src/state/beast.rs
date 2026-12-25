@@ -135,7 +135,13 @@ impl FlatActor {
                 self.beast.size = n("beastN").map_or(size_by_hp(&GOLEM, self.hp_max), |size| size.clamp(1, 3) as u8);
             }
             // The client tells only the largest apart.
-            BeastKind::Ghoul => self.nach_tier = self.nach_tier.max(size_by_hp(&GHOUL, self.hp_max)),
+            BeastKind::Ghoul => {
+                self.nach_tier = self.nach_tier.max(size_by_hp(&GHOUL, self.hp_max));
+                // His belly is full: he will not swallow another in this battle.
+                if self.nach_tier == 3 && self.find_skill_slot(SSID_SWALLOW_WHOLE).is_some_and(|slot| slot.flags & SSLOT_FL_USABLE == 0) {
+                    self.tac_abil_mask &= !TAC_MON_SWALLOW;
+                }
+            }
             BeastKind::Eggs | BeastKind::Kraken | BeastKind::SpiderBoss => {
                 self.beast.size = n("beastN").unwrap_or(0).clamp(0, 99) as u8;
             }

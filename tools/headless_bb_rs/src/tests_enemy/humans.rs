@@ -1,7 +1,7 @@
 use super::*;
 use crate::hex::zoc_count_at;
 use crate::policy::{
-    any_blow_against, blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
+    blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
 };
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
@@ -339,14 +339,31 @@ fn a_gash_is_for_wounding_a_healthy_man() {
     let mut b = duel(foe);
     b.actors[0].hp_max = 60;
     b.actors[0].hp = 60;
+    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "any blow wounds him badly");
+    b.actors[0].hp_max = 150;
+    b.actors[0].hp = 150;
     let healthy = share_of(&mut b, |p| p.is_gash);
-    assert!(healthy > 100, "the favourite blow, {healthy} of 200");
-    b.actors[0].hp = 24;
-    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "at 40 percent of his health");
+    assert!(healthy > 70, "one of two favourites, {healthy} of 200");
     b.actors[0].hp = 60;
+    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "at 40 percent of his health");
+    b.actors[0].hp = 150;
     b.actors[0].body_arm = 300;
     b.actors[0].head_arm = 300;
-    assert_eq!(share_of(&mut b, |p| p.is_gash), 0, "no wound through that armor");
+    assert!(share_of(&mut b, |p| p.is_gash) > 60, "recorded enemies do not mind the armor");
+}
+
+#[test]
+fn a_dagger_punctures_thick_armor_even_with_a_poor_chance() {
+    let mut foe = unit(2, 1, 6, 6);
+    foe["skSlots"] = json!([["actives.stab", 4, 7, 1, 1, 0, SLASH], ["actives.puncture", 4, 20, 1, 1, 0, SLASH]]);
+    let mut b = duel(foe);
+    b.actors[0].mdef = 90;
+    let mut punctures = |armor: i16| {
+        (b.actors[0].body_arm, b.actors[0].head_arm) = (armor, armor);
+        share_of(&mut b, |p| p.is_puncture)
+    };
+    let (thick, thin) = (punctures(300), punctures(20));
+    assert!(thick > 120 && thin < 30, "{thick} and {thin} of 200");
 }
 
 #[test]
@@ -631,6 +648,16 @@ fn shoves(rows: Value, others: &[(i64, i64, i64)]) -> usize {
     (1..201).filter(|&seed| {
         let mut b = field(rows.clone(), &all);
         b.rng = FastRng::new(seed);
+        for i in (2..b.n_actors).filter(|&i| all[i - 1].0 == 0) {
+            // A weak man behind the one in the way, not where he would fall.
+            let dest = crate::policy::find_knockback_dest(&b, b.actors[0].tile, b.actors[1].tile);
+            let around = b.map.neighbors[b.actors[1].tile as usize];
+            let spot = around.into_iter().find(|&t| t != dest && b.map.tile_dist(b.actors[0].tile, t) == 2).unwrap();
+            b.occ_actor[b.actors[i].tile as usize] = -1;
+            b.occ_actor[spot as usize] = i as i16;
+            let o = &mut b.actors[i];
+            (o.tile, o.mdef, o.body_arm, o.head_arm, o.hp) = (spot, -50, 0, 0, 40);
+        }
         let place = b.actors[1].tile;
         step_by_script(&mut b, 0) == Some(1) && b.actors[0].tile == place && b.actors[1].fat == 10 && b.actors[0].ap == 5
     }).count()
@@ -640,14 +667,23 @@ fn shoves(rows: Value, others: &[(i64, i64, i64)]) -> usize {
 fn a_line_breaker_wants_a_reason() {
     let rows = || json!([["actives.cleave", 4, 12, 1, 1, 0, SLASH], ["actives.line_breaker", 4, 30, 1, 1, 0, 11]]);
     assert_eq!(shoves(rows(), &[]), 0, "nothing gained");
-    let friend_behind = shoves(rows(), &[(1, 6, 9), (1, 5, 9), (1, 7, 9)]);
-    assert!((80..170).contains(&friend_behind), "{friend_behind} of 200 against the plain attack");
+    assert_eq!(shoves(rows(), &[(1, 6, 9), (1, 5, 9)]), 0, "friends behind are none");
+    let weak_man_behind = shoves(rows(), &[(0, 14, 14)]);
+    assert!((60..170).contains(&weak_man_behind), "{weak_man_behind} of 200 against the plain attack");
+}
+
+/// The man in the way stands on higher ground, which is worth having.
+fn raise(b: &mut FlatBattleState) {
+    let tile = b.actors[1].tile;
+    let level = b.map.levels[b.actors[0].tile as usize] + 1;
+    std::sync::Arc::make_mut(&mut b.map).levels[tile as usize] = level;
 }
 
 #[test]
 fn an_onslaught_lends_a_cheap_line_breaker_once() {
     let mut b = field(json!([["actives.rf_take_aim", 9, 99, 0, 0, 0, 8]]), &[(0, 6, 7), (1, 6, 9), (1, 5, 9), (1, 7, 9)]);
     b.actors[0].perks2 |= PERK2_ONSLAUGHT_TEMP_LB;
+    raise(&mut b);
     assert_eq!(step_by_script(&mut b, 0), Some(1));
     assert_eq!((b.actors[0].ap, b.actors[0].fat), (6, 15));
     assert_eq!(b.actors[0].perks2 & PERK2_ONSLAUGHT_TEMP_LB, 0);
@@ -666,6 +702,7 @@ fn a_grappling_swordmaster_uses_his_body() {
         let mut b = field(rows.clone(), &[(0, 6, 7), (1, 5, 7), (1, 7, 7), (1, 6, 9)]);
         b.rng = FastRng::new(seed);
         b.actors[1].mdef = 40;
+        raise(&mut b);
         let (mine, his) = (b.actors[0].tile, b.actors[1].tile);
         assert_eq!(step_by_script(&mut b, 0), Some(1), "ten times as eager as others");
         assert_eq!(b.actors[0].ap, 3);
@@ -699,6 +736,7 @@ fn a_pummel_takes_the_place_even_of_the_dead() {
     let mut b = field(rows, &[(0, 6, 7), (1, 6, 9), (1, 5, 9), (1, 7, 9)]);
     (b.actors[1].hp, b.actors[1].mdef) = (1, -200);
     (b.actors[1].body_arm, b.actors[1].head_arm) = (0, 0);
+    raise(&mut b);
     let place = b.actors[1].tile;
     for seed in 1..20 {
         let mut b = b.clone();
@@ -862,7 +900,7 @@ fn a_decapitation_is_for_the_wounded() {
     let plain = AttackProfile::primary_of(&b.actors[0]);
     let mut share = |hp: i16| {
         b.actors[1].hp = hp;
-        (0..200).filter(|_| any_blow_against(&mut b, 0, 1, plain).is_decap).count()
+        (0..200).filter(|_| blow_against(&mut b, 0, 1, plain).is_decap).count()
     };
     assert_eq!((share(140), share(30)), (0, 0), "a healthy man, and one the next blow kills");
     assert!((60..160).contains(&share(90)));

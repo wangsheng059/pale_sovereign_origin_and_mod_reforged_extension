@@ -382,8 +382,26 @@ struct StepContext<'a> {
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     match super::step_by_script(b, uid) {
         Some(result) => result,
-        None => step_ordinary(b, uid, regime),
+        None => match super::tactics::maw_to_shun(b, uid) {
+            Some(maw) => step_away_from_maw(b, uid, regime, maw),
+            None => step_ordinary(b, uid, regime),
+        },
     }
+}
+
+/// An ordinary step that does not end in the reach of a kraken.
+fn step_away_from_maw(b: &mut FlatBattleState, uid: usize, regime: u8, maw: usize) -> u8 {
+    if super::tactics::leave_the_maw(b, uid, maw) {
+        return 1;
+    }
+    let before = b.clone();
+    let code = step_ordinary(b, uid, regime);
+    let (from, to, maw) = (before.actors[uid].tile, b.actors[uid].tile, b.actors[maw].tile);
+    if to >= 0 && to != from && maw >= 0 && b.map.tile_dist(to, maw) <= 1 {
+        *b = before;
+        return 0;
+    }
+    code
 }
 
 /// The part of `step_actor_regime` after the scripts, for callers that have already asked them.
@@ -445,6 +463,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         }
     }
 
+    let maw = super::tactics::maw_to_shun(b, uid);
     // 2. Collect visible enemies
     let mut foes = [0usize; MAX_ACTORS];
     let mut nf = 0usize;
@@ -457,9 +476,13 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     for i in 0..b.n_actors {
         let e = &b.actors[i];
         if e.alive() && !e.non_combatant() && !e.is_immobile_mortar() && e.side != side && e.tile >= 0 {
+            let d = b.map.tile_dist(a.tile, e.tile);
+            // Its arms are to be fought, which hurts it too; whoever has to walk up to it stays away.
+            if maw == Some(i) && d > 1 && a.pri_max_r <= 1 {
+                continue;
+            }
             foes[nf] = i;
             nf += 1;
-            let d = b.map.tile_dist(a.tile, e.tile);
             if d < min_ed {
                 min_ed = d;
             }

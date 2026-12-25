@@ -36,7 +36,7 @@ pub(super) fn try_special_actions(
     if (a.tac_abil_mask & TAC_MON_GROW_SHIELD) != 0 && !a.has_shield() && execute_mon_grow_shield_rs(b, uid) {
         return Some(1);
     }
-    if (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 3 {
+    if (!b.has_own_ai(uid) || b.is_mirror) && (a.tac_abil_mask & TAC_MON_HEX) != 0 && (a.effects & EFF_HEX_MASTER) == 0 && a.ap >= 3 {
         let mut best_hx: Option<(f32, usize)> = None;
         for &fi in foes {
             let e = &b.actors[fi];

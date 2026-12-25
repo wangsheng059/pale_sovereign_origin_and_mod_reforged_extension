@@ -427,13 +427,63 @@ fn a_great_ghoul_swallows_even_a_man_in_a_net() {
 
 #[test]
 fn a_hexe_charms_and_hexes_in_one_turn() {
-    let mut b = scene(vec![target(1, 5, 5), hexe(5, 10), target(3, 8, 5)]);
+    let mut b = scene(vec![target(1, 5, 8), hexe(5, 10), target(3, 6, 8), target(4, 4, 8)]);
     ready(&mut b, 1);
     assert_eq!(step(&mut b, 1), 1);
     assert_eq!(b.actors[1].ap, 4);
     assert_eq!(step(&mut b, 1), 1);
     assert_eq!((b.actors[1].ap, b.actors[1].fat), (1, 20));
     assert!(b.actors[1].hex_link_uid >= 0);
+}
+
+#[test]
+fn a_hexe_hexes_only_when_somebody_can_get_at_her() {
+    let mut far = scene(vec![target(1, 5, 3), hexe(5, 10)]);
+    ready(&mut far, 1);
+    far.actors[1].ap = 4;
+    step(&mut far, 1);
+    assert!(far.actors[1].hex_link_uid < 0);
+}
+
+#[test]
+fn a_ghoul_met_with_a_full_belly_does_not_swallow() {
+    let mut full = ghoul(2, 5, 4, 3);
+    full["skSlots"][2][6] = json!(1);
+    let mut b = scene(vec![target(1, 5, 5), full, unit(3, 0, 12, 12)]);
+    ready(&mut b, 1);
+    step(&mut b, 1);
+    assert_eq!(b.actors[1].swallowed_uid, -1);
+}
+
+#[test]
+fn a_kraken_devours_all_who_are_at_its_maw() {
+    let mut b = scene(vec![target(1, 5, 12), kraken(2, 5, 13), target(3, 5, 14), target(4, 5, 3)]);
+    ready(&mut b, 1);
+    assert_eq!(step(&mut b, 1), 1);
+    assert_eq!([0, 2, 3].map(|i| b.actors[i].alive()), [false, false, true]);
+}
+
+#[test]
+fn a_captive_can_only_struggle_and_struggles_better_each_time() {
+    let mut b = scene(vec![target(1, 5, 5), kraken(2, 5, 13), arm(3, 11, 5)]);
+    ready(&mut b, 2);
+    step(&mut b, 2);
+    step(&mut b, 2);
+    assert!(b.actors[0].is_captive());
+    let mut rng = FastRng::new(7);
+    let mut tries = |tries: u8| {
+        (0..400).filter(|_| {
+            let mut c = b.clone();
+            c.rng = rng;
+            (c.actors[0].break_free_tries, c.actors[0].ap, c.actors[0].fat) = (tries, 9, 0);
+            assert!(crate::policy::execute_break_free_rs(&mut c, 0));
+            rng = c.rng;
+            assert_eq!(c.actors[0].break_free_tries, if c.actors[0].is_captive() { tries + 1 } else { 0 });
+            !c.actors[0].is_captive()
+        }).count()
+    };
+    let (first, third) = (tries(0), tries(2));
+    assert!((245..315).contains(&first) && (330..385).contains(&third), "{first} and {third} of 400, not 280 and 360");
 }
 
 #[test]
