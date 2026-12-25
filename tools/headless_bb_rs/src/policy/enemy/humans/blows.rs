@@ -4,7 +4,7 @@
 //! the scores. The scores here are those of `Const.AI.Behavior.Score`, the conditions those of `ai_attack_*`.
 
 use super::CUTOFF;
-use crate::combat::{calc_hitchance, deathblow_applies, expected_damage_against, AttackProfile};
+use crate::combat::{calc_hitchance, deathblow_applies, execute_attack, expected_damage_against, AttackProfile};
 use crate::hex::has_los;
 use crate::state::*;
 
@@ -59,13 +59,30 @@ pub(crate) fn blow_against(b: &mut FlatBattleState, uid: usize, target: usize, p
 
 /// Score of the plain attack on the best enemy in reach, 0 without one.
 pub(super) fn best_attack(b: &FlatBattleState, uid: usize) -> f32 {
+    best_target(b, uid).map_or(0.0, |(_, value)| ATTACK * value)
+}
+
+/// Strikes the best enemy in reach without a step.
+pub(super) fn strike_from_here(b: &mut FlatBattleState, uid: usize) -> bool {
+    let Some((target, _)) = best_target(b, uid) else { return false };
+    let plain = AttackProfile::primary_of(&b.actors[uid]);
+    let blow = blow_against(b, uid, target, plain);
+    execute_attack(b, uid, target, &blow)
+}
+
+fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
     let a = &b.actors[uid];
     let plain = AttackProfile::primary_of(a);
     if a.primary_attack_slot_idx().is_none() || a.disarm_turns > 0 || a.ap < plain.ap_cost || !a.can_afford_skill_fat(plain.fat_cost) {
-        return 0.0;
+        return None;
     }
-    let near = |o: &FlatActor| o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= plain.max_r;
-    (0..b.n_actors).filter(|&i| near(&b.actors[i])).map(|i| ATTACK * value(b, uid, i, &plain)).fold(0.0, f32::max)
+    let near = |o: &FlatActor| {
+        o.side != a.side && o.alive_on_map() && (plain.min_r..=plain.max_r).contains(&b.map.tile_dist(a.tile, o.tile))
+            && (plain.is_ranged || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
+            && has_los(&b.map, a.tile, o.tile)
+    };
+    let values = (0..b.n_actors).filter(|&i| near(&b.actors[i])).map(|i| (i, value(b, uid, i, &plain)));
+    values.max_by(|x, y| x.1.total_cmp(&y.1))
 }
 
 /// The profile of a slot that can be paid for and reaches the target.

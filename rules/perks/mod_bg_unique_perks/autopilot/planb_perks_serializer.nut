@@ -888,6 +888,14 @@ F.serializeActorPerksR6Json <- function( _ctx )
             }
         } catch (eCA) {}
     }
+    if (uSk.hasSkill("special.rf_bodyguard"))
+    {
+        try {
+            local guardSk = uSk.getSkillByID("special.rf_bodyguard");
+            local vip = guardSk.getVIP();
+            if (!::MSU.isNull(vip) && (vip.getID() in visIds)) s += ",\"vip\":" + vip.getID() + ",\"vipR\":" + guardSk.getRadius();
+        } catch (eVip) {}
+    }
     if (uSk.hasSkill("effects.rf_covered_by_ally"))
     {
         s += ",\"isCovBy\":true";

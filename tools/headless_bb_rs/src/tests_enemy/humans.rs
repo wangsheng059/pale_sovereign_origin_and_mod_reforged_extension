@@ -763,3 +763,31 @@ fn a_shield_covers_the_friend_who_could_stand_better() {
     }
     assert!(covered > 30 && stepped > covered / 4, "{covered} of 100 covered, {stepped} stepped");
 }
+
+#[test]
+fn a_bodyguard_stands_between_his_charge_and_the_enemy() {
+    let scene_with = |guard_y: i64| {
+        let mut guard = unit(1, 1, 8, guard_y);
+        (guard["vip"], guard["vipR"]) = (json!(2), json!(3));
+        guard["pMaxR"] = json!(2);
+        let mut b = scene(vec![guard, unit(2, 1, 8, 8), unit(3, 0, 8, 3)]);
+        on_actor_turn_start(&mut b, 0);
+        b
+    };
+    let mut b = scene_with(9);
+    assert_eq!(step_by_script(&mut b, 0), Some(2), "his charge has not moved yet");
+    b.actors[0].wait_spent = 1;
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    let (me, vip, foe) = (b.actors[0].tile, b.actors[1].tile, b.actors[2].tile);
+    assert!((1..=3).contains(&b.map.tile_dist(me, vip)));
+    assert!(b.map.tile_dist(me, foe) < b.map.tile_dist(vip, foe));
+    assert_eq!(step_by_script(&mut b, 0), Some(0), "he holds his post");
+
+    b.actors[1].hp = 0;
+    assert_eq!(step_by_script(&mut b, 0), None, "nobody left to guard");
+
+    let mut far = scene_with(14);
+    let before = far.map.tile_dist(far.actors[0].tile, far.actors[1].tile);
+    assert_eq!(step_by_script(&mut far, 0), Some(1));
+    assert!(far.map.tile_dist(far.actors[0].tile, far.actors[1].tile) < before);
+}

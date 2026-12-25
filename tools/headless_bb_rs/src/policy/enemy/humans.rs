@@ -2,6 +2,7 @@
 
 mod blows;
 mod greenskins;
+mod guard;
 mod orders;
 mod shoves;
 mod steps;
@@ -35,6 +36,11 @@ fn script_of(ssid: u8) -> u8 {
 }
 
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    if b.actors[uid].vip_uid >= 0 {
+        if let Some(result) = guard::act(b, uid) {
+            return Some(result);
+        }
+    }
     let a = &b.actors[uid];
     if a.n_bag_weapons > 0 && weapons::change(b, uid) {
         return Some(1);

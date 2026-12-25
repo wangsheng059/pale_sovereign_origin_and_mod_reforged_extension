@@ -2421,6 +2421,10 @@ fn parse_live_public_value_inner(
             if let Some(j) = av.get("hkLastTgt").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].hook_last_target_uid = j as i16;
             }
+            if let Some(j) = av.get("vip").and_then(|x| x.as_i64()).and_then(resolve_ext) {
+                state.actors[uid].vip_uid = j as i8;
+                state.actors[uid].vip_radius = av.get("vipR").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 9) as u8;
+            }
             if let Some(j) = av.get("masterId").and_then(|x| x.as_i64()).and_then(resolve_ext) {
                 state.actors[uid].master_uid = j as i16;
                 if state.actors[uid].is_undead() {
