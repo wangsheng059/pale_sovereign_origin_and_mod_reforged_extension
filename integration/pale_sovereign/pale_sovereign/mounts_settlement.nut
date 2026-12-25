@@ -4,10 +4,11 @@
 local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 
 M.Settlement <- {
-    LivingCapture = 60, CaptureMin = 30, CaptureMax = 70,          // 敌方活物俘获率与耐久区间
-    ArmorMinimum = 30, ArmorChance = 50,                           // 坐骑被打垮时鞍甲的掉落门槛与概率
+    LivingCapture = 50, UndeadWreckChance = 50, ChampionCapture = 75, // 敌方常规俘获/残骸率 50%，冠军 75%
+    CaptureMin = 30, CaptureMax = 70,                                 // 敌方活物俘获耐久区间
+    ArmorMinimum = 30, ArmorChance = 50,                              // 坐骑被打垮时鞍甲的掉落门槛与概率
     LivingReturnWon = 80, LivingReturnLost = 30, UndeadReturnLost = 50,
-    WreckDurability = 20,                                          // 残骸显示耐久（%）
+    WreckDurability = 20,                                             // 残骸显示耐久（%）
     BurialDays = 3
 };
 M.CarrionFlag <- "PaleMount.Carrion";   // World.Flags：待收殓的活坐骑，每行 "截止天数#记录串"
@@ -95,10 +96,11 @@ M.decideOutcome <- function( _entry, _victory, _riderAlive )
                 && ::Math.rand(1, 100) <= rules.ArmorChance;
         else if (_entry.MountedAtDeath)
         {
-            if (undead)
-                out.Result = "wreck";
-            else
-                out.Result = _entry.Champion || ::Math.rand(1, 100) <= rules.LivingCapture ? "returned" : "fled";
+            local chance = _entry.Champion ? rules.ChampionCapture : (undead ? rules.UndeadWreckChance : rules.LivingCapture);
+            if (::Math.rand(1, 100) <= chance)
+                out.Result = undead ? "wreck" : "returned";
+            else if (!undead)
+                out.Result = "fled";
         }
     }
     return out;

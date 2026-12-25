@@ -245,7 +245,7 @@ local releaseItemChain = ::BGP.NecroPet.releaseItem;
 S.RecallCost <- { Chain = 1, Reserve = 4 };
 S.RecallFields <- ["Name", "Title", "Background", "Kind", "Level", "XP", "Stats", "Traits", "Talents", "Flags", "Kills", "Soulbound", "ExtraPerks", "ChampionRacial", "LegacyScript", "PerkTree", "LearnedPerks", "PerkPoints", "PerkPointsSpent"];
 S.RecallStatKeys <- ["Hitpoints", "Stamina", "Bravery", "Initiative", "MeleeSkill", "RangedSkill", "MeleeDefense", "RangedDefense", "ActionPoints"];
-S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3", "mpt_veteran_points"];
+S.RecallFlagKeys <- ["PaleUndeadKind", "PaleGhost", "PaleMiddleBranch", "PaleRetainedPerks", "PaleHeadVariant", "PaleBodyVariant", "PaleDetailVariant", "PaleLeader", "PaleLimitBreak", "PaleGraftCount", "PaleStripCount", "PaleSoulbound", "PaleLegacy", "PaleLegacyScript", "PaleCaptiveChampion", "HSC_DuelVictor", "PaleGilded", "PaleGemEyes", "PaleWash", "PaleFormerLiving", "PaleFormerGraverobber", "PaleLoreOrigin", "PaleLoreLivingOrigin", "PaleLoreBranch", "PaleLoreForm", "PaleLoreCamp", "PaleLoreVer", "PaleTitleTrait", "PaleAPv2", "PaleAPv3", "mpt_veteran_points"];
 
 S.canRecall <- function( _bro )
 {

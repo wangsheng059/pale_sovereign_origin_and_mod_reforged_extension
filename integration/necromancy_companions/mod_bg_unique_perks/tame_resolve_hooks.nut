@@ -211,12 +211,14 @@ if (::BGP.HasAC)
 			local s = actor.getSkills();
 			local hasGrandmaster = s.hasSkill("perk.bgp_necro_grandmaster");
 			local showNecroHint = (s.hasSkill("background.bgp_necromancer") || s.hasSkill("background.pale_necromancer")) && !hasGrandmaster;
-			local injuryClause = ::BGP.NecroPet.isPermanentInjuryEnabled() ? (" 并随机带有 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "";
+			local injuryClause = ::BGP.NecroPet.isPermanentInjuryEnabled() ? ("，并随机带有 " + ::MSU.Text.colorNegative("1") + " 处永久伤") : "";
+			local penPct = ::BGP.NecroPet.getPetStatPenaltyPct();
+			local restraintClause = penPct > 0 ? ("；出战时受制约，生命外 7 项正值属性 " + ::MSU.Text.colorNegative("-" + penPct + "%")) : "";
 			ret.push({
 				id = 11,
 				type = "text",
 				icon = "ui/icons/special.png",
-				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；驯服所得宠物默认生命相比模板 " + ::MSU.Text.colorNegative("-40%") + injuryClause + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
+				text = "仅活人兄弟可用；目标被定身时额外 ×1.20；驯服所得宠物保留完整生命" + restraintClause + injuryClause + (showNecroHint ? "；学会“亡灵法术大师”后可驯服亡灵" : "")
 			});
 			if (hasGrandmaster)
 			{

@@ -99,7 +99,7 @@
 	},
 	bp_spider = {
 		Label = "蛛后",
-		Stats = { ActionPoints = 3, Hitpoints = 80, Bravery = 40, MeleeSkill = 15, MeleeDefense = 15, RangedDefense = 10, DamageDirectAdd = 0.2 },
+		Stats = { ActionPoints = 1, Hitpoints = 80, Bravery = 40, MeleeSkill = 15, MeleeDefense = 15, RangedDefense = 10, DamageDirectAdd = 0.1 },
 		Perks = ["scripts/skills/perks/perk_nimble", "scripts/skills/perks/perk_fearsome", "scripts/skills/perks/perk_fast_adaption"],
 		Size = 1.0,
 		Brushes = { body = "bust_spider_body_05", head = "bust_spider_head_05", legs_back = "bust_spider_legs_back_05", legs_front = "bust_spider_legs_front_05", injury = "bust_spider_05_injured" },
@@ -107,26 +107,26 @@
 	},
 	bp_ghoul = {
 		Label = "食尸鬼领主",
-		Stats = { Hitpoints = 90, Bravery = 40, MeleeSkill = 15, MeleeDefense = 10, DamageDirectAdd = 0.15 },
+		Stats = { Hitpoints = 90, Bravery = 40, MeleeSkill = 15, MeleeDefense = 10, DamageDirectAdd = 0.1 },
 		Perks = ["scripts/skills/perks/perk_nimble", "scripts/skills/perks/perk_sundering_strikes", "scripts/skills/perks/perk_devastating_strikes", "scripts/skills/perks/perk_crippling_strikes", "scripts/skills/perks/perk_fearsome"],
 		Brushes = { body = "bust_ghoul_body_05", head = "bust_ghoul_05_head_01", injury = "bust_ghoul_05_injured" }
 	},
 	bp_direwolf = {
 		Label = "恐狼头领",
-		Stats = { ActionPoints = 3, Hitpoints = 60, Stamina = 30, Bravery = 40, Initiative = 35, MeleeSkill = 15, MeleeDefense = 12, DamageDirectAdd = 0.15 },
+		Stats = { ActionPoints = 1, Hitpoints = 60, Stamina = 30, Bravery = 40, Initiative = 35, MeleeSkill = 15, MeleeDefense = 12, DamageDirectAdd = 0.1 },
 		Perks = ["scripts/skills/perks/perk_colossus", "scripts/skills/perks/perk_nimble", "scripts/skills/perks/perk_fearsome", "scripts/skills/perks/perk_sundering_strikes", "scripts/skills/perks/perk_devastating_strikes"],
 		Brushes = { body = "bust_direwolf_04", head = "bust_direwolf_04_head" }
 	},
 	bp_serpent = {
 		Label = "大蛇首领",
-		Stats = { ActionPoints = 3, Hitpoints = 60, Bravery = 40, Initiative = 35, MeleeSkill = 15, MeleeDefense = 15, RangedDefense = 10 },
+		Stats = { ActionPoints = 1, Hitpoints = 60, Bravery = 40, Initiative = 35, MeleeSkill = 15, MeleeDefense = 15, RangedDefense = 10 },
 		BoolStats = { IsAffectedByNight = false, IsImmuneToDisarm = true, IsImmuneToPoison = true },
 		Perks = ["scripts/skills/perks/perk_nimble", "scripts/skills/perks/perk_fearsome", "scripts/skills/perks/perk_backstabber", "scripts/skills/perks/perk_crippling_strikes", "scripts/skills/perks/perk_relentless"],
 		Brushes = { body = "bust_snake_04_head_01" }
 	},
 	bp_lindwurm = {
 		Label = "林德蠕龙首领",
-		Stats = { Hitpoints = 200, Bravery = 40, Initiative = 20, MeleeSkill = 15, MeleeDefense = 10, DamageDirectAdd = 0.2 },
+		Stats = { Hitpoints = 200, Bravery = 40, Initiative = 20, MeleeSkill = 15, MeleeDefense = 10, DamageDirectAdd = 0.1 },
 		Perks = ["scripts/skills/perks/perk_battle_forged", "scripts/skills/perks/perk_sundering_strikes", "scripts/skills/perks/perk_devastating_strikes", "scripts/skills/perks/perk_fearsome", "scripts/skills/perks/perk_reach_advantage"],
 		Brushes = { body = "bust_lindwurm_body_02", head = "bust_lindwurm_head_02" },
 		TailBrush = "bust_lindwurm_tail_02"
@@ -231,8 +231,7 @@
 	{
 		try
 		{
-			local adj = (stat == "Hitpoints" && value > 0) ? ::Math.floor(value * ::AC_PH_Compat.PetHpMult) : value;
-			b[stat] += adj;
+			b[stat] += value;
 		}
 		catch (e) { ::logWarning("mod_ac_ph_compat: 冠军属性 " + stat + " 无法设置: " + e); }
 	}

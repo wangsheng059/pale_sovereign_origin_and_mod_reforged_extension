@@ -245,7 +245,8 @@ foreach (pair in ::AC_PH_Compat.PermanentInjuries)
 	C.SerializeQuirksByID[pair[0]] <- C.SerializeQuirks.len() - 1;
 }
 
-// 1.2.6+: Wild tamed beasts start with 0 extra BasicQuirks (only species racial/innate abilities) and -40% HP vs template;
+// 1.2.7: Wild tamed beasts start with 0 extra BasicQuirks (only species racial/innate abilities) and 100% template HP
+// (non-HP 7-stat restraint is applied dynamically in combat via effects.ac_tamed_restraint);
 // store dogs, crafted Warwolf/Dreadwolf, and unique NE_Ghost stay unchanged.
 if (!("HpBalanceApplied" in ::AC_PH_Compat))
 {

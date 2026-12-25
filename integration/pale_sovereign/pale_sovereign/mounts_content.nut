@@ -394,33 +394,33 @@ mod.hook("scripts/skills/effects/pale_embalm_rite_effect", function(q)
 });
 
 // ───────────────────────── 2. All 34 Mounts (35th Draft §4.2–§4.3) ─────────────────────────
-// Undead Mounts (18)
+// Undead Mounts (20)
 M.registerMount("bone_nag", {
-    Name = "骸骨驽马", Family = "horse", Tier = 1, Undead = true, Durability = 35, Value = 280,
+    Name = "骸骨驽马", Family = "horse", Tier = 1, Undead = true, Durability = 35, Value = 600,
     RangedLossMult = 0.75, Icon = "mounts/pale_mount_bone_nag_70x70.png",
     Description = "勉强拼合起来的枯骨瘦马，动作僵硬却不知疲倦。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
 });
 M.registerMount("bone_warhorse", {
-    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 600,
+    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1100,
     RangedLossMult = 0.50, Icon = "mounts/pale_mount_bone_warhorse_70x70.png",
     Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
 });
 M.registerMount("rotten_warhorse", {
-    Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 550,
+    Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1000,
     Icon = "mounts/pale_mount_rotten_warhorse_70x70.png",
     Description = "半腐的战马尸骸在死灵黑线牵引下再次迈步，沉重而麻木。",
     TraitText = []
 });
 M.registerMount("hellfire_destrier", {
-    Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 81, Value = 1500,
+    Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 81, Value = 2200,
     FactoryArmor = "bone_barding", Icon = "mounts/pale_mount_hellfire_destrier_70x70.png",
     Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，出厂即披挂骸骨马甲。",
     TraitText = ["出厂配甲：首次生成时附带「骸骨马甲」", "冥火：近战命中骑手身体的敌人受到 10–18 点火焰伤害"]
 });
 M.registerMount("nightmare", {
-    Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 127, Value = 3200,
+    Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 127, Value = 3800,
     FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
     Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰（与异兽梦魇 Alp 及梦魇之魂无关）。",
     TraitText = [
@@ -431,19 +431,19 @@ M.registerMount("nightmare", {
     ]
 });
 M.registerMount("rotten_wolf", {
-    Name = "腐尸狼", Family = "wolf", Tier = 1, Undead = true, Durability = 30, Value = 260,
+    Name = "腐尸狼", Family = "wolf", Tier = 1, Undead = true, Durability = 30, Value = 500,
     Icon = "mounts/pale_mount_rotten_wolf_70x70.png",
     Description = "被黑线与死气缝合的恶狼尸骸，仍在夜色中嗅着血味疾奔。",
     TraitText = []
 });
 M.registerMount("undead_direwolf", {
-    Name = "亡灵恐狼", Family = "wolf", Tier = 2, Undead = true, Durability = 40, Value = 700,
+    Name = "亡灵恐狼", Family = "wolf", Tier = 2, Undead = true, Durability = 40, Value = 950,
     Icon = "mounts/pale_mount_undead_direwolf_70x70.png",
     Description = "高大凶戾的死灵恐狼，利齿间渗出令人血脉凝滞的墓地寒霜。",
     TraitText = ["寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"]
 });
 M.registerMount("frenzied_hellwolf", {
-    Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 68, Value = 1400,
+    Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 68, Value = 1800,
     FactoryArmor = "bone_plate_beast_armor", Icon = "mounts/pale_mount_frenzied_hellwolf_70x70.png",
     Description = "在魂炉烈焰中重塑的凶暴冥狼，一旦见血便会顺势扑咬下一个猎物。",
     TraitText = [
@@ -452,7 +452,7 @@ M.registerMount("frenzied_hellwolf", {
     ]
 });
 M.registerMount("hellwolf_king", {
-    Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 105, Value = 2800,
+    Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 105, Value = 3200,
     FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "mounts/pale_mount_hellwolf_king_70x70.png",
     Description = "堪比战马体格的冥府巨狼，在刀枪林立的敌阵间隙中肆意纵跃。",
     TraitText = [
@@ -461,61 +461,61 @@ M.registerMount("hellwolf_king", {
     ]
 });
 M.registerMount("rotten_hyena", {
-    Name = "腐尸鬣狗", Family = "hyena", Tier = 1, Undead = true, Durability = 30, Value = 260,
+    Name = "腐尸鬣狗", Family = "hyena", Tier = 1, Undead = true, Durability = 30, Value = 500,
     Icon = "mounts/pale_mount_rotten_hyena_70x70.png",
     Description = "在死灵秘术下复生的荒漠鬣狗，颚骨咬合力不减生前。",
     TraitText = []
 });
 M.registerMount("frenzied_rotten_hyena", {
-    Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 45, Value = 750,
+    Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 45, Value = 1000,
     Icon = "mounts/pale_mount_frenzied_rotten_hyena_70x70.png",
     Description = "被魂炉死气催至狂躁的巨型腐尸鬣狗，吞食尸骸时连骑手也会受其死气反哺。",
     TraitText = ["反哺：「食腐」同时为骑手恢复 15 点生命"]
 });
 M.registerMount("rotten_boar", {
-    Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 60, Value = 750,
+    Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 60, Value = 1000,
     Icon = "mounts/pale_mount_rotten_boar_70x70.png",
     Description = "披满伤疤的死灵巨猪，冲撞时只知闷头向前碾碎一切阻挡。",
     TraitText = []
 });
 M.registerMount("ironmane_rotten_boar", {
-    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 100, Value = 1550,
+    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 100, Value = 2000,
     Icon = "mounts/pale_mount_ironmane_rotten_boar_70x70.png",
     Description = "脊背长满铁刺般钢鬃的巨型尸猪，躯壳愈是残破，冲杀愈是凶狂。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
 });
 M.registerMount("bone_camel", {
-    Name = "骸骨骆驼", Family = "camel", Tier = 1, Undead = true, Durability = 40, Value = 320,
+    Name = "骸骨骆驼", Family = "camel", Tier = 1, Undead = true, Durability = 40, Value = 600,
     RangedLossMult = 0.75, Icon = "mounts/pale_mount_bone_camel_70x70.png",
     Description = "沙海死气拼凑出的枯骨骆驼，行过流沙如履平地，令生马惊惧。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
 });
 M.registerMount("bone_war_camel", {
-    Name = "骸骨战驼", Family = "camel", Tier = 2, Undead = true, Durability = 55, Value = 720,
+    Name = "骸骨战驼", Family = "camel", Tier = 2, Undead = true, Durability = 55, Value = 1100,
     RangedLossMult = 0.50, Icon = "mounts/pale_mount_bone_war_camel_70x70.png",
     Description = "高大沉稳的枯骨战驼，肋骨间隙任凭羽箭穿过而难伤筋骨。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
 });
 M.registerMount("rotten_spider", {
-    Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 30, Value = 260,
+    Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 30, Value = 500,
     Icon = "mounts/pale_mount_rotten_spider_70x70.png",
     Description = "八足在死气驱动下重新爬行的亡灵蛛魔，能翻越高坡与密林。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("undead_spider", {
-    Name = "亡灵蛛魔", Family = "spider", Tier = 2, Undead = true, Durability = 40, Value = 750,
+    Name = "亡灵蛛魔", Family = "spider", Tier = 2, Undead = true, Durability = 40, Value = 1050,
     Icon = "mounts/pale_mount_undead_spider_70x70.png",
     Description = "魂炉强化的高阶亡灵蛛魔，每场战斗可喷吐两次黏网封锁敌阵。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("hellhound", {
-    Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 50, Value = 1500,
+    Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 50, Value = 1900,
     Icon = "mounts/pale_mount_hellhound_70x70.png",
     Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
     TraitText = ["幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"]
 });
 M.registerMount("necroserpent", {
-    Name = "亡灵大蛇", Family = "serpent", Tier = 2, Undead = true, Durability = 65, Value = 1000,
+    Name = "亡灵大蛇", Family = "serpent", Tier = 2, Undead = true, Durability = 65, Value = 1350,
     RangedLossMult = 0.75, Icon = "mounts/pale_mount_necroserpent_70x70.png",
     Description = "以黑曜骨片与古沙冢亡灵大蛇重塑的巨型蛇骑，兜帽展张时透出森寒冥光，游弋沙地与乱石如履平地。",
     TraitText = [
@@ -525,7 +525,7 @@ M.registerMount("necroserpent", {
     ]
 });
 M.registerMount("gilded_necroserpent", {
-    Name = "鎏金墓蛇", Family = "serpent", Tier = 3, Undead = true, Durability = 100, Value = 2000,
+    Name = "鎏金墓蛇", Family = "serpent", Tier = 3, Undead = true, Durability = 100, Value = 2400,
     RangedLossMult = 0.75, FactoryArmor = "bone_scale_serpent_armor", Icon = "mounts/pale_mount_gilded_necroserpent_70x70.png",
     Description = "在魂炉烈焰中镀上古墓暗金与绿松石徽纹的高阶亡灵大蛇，出厂即覆挂骨鳞蛇甲，威压堪比古代沙冢卫队座驾。",
     TraitText = [
@@ -2532,20 +2532,16 @@ mod.hook("scripts/entity/world/settlements/buildings/weaponsmith_oriental_buildi
 });
 
 // ───────────────────────── 11. Economy Tables (§5.1–§5.3, Pale Sovereign Only) ─────────────────────────
-// Workshop mount crafting recipes (oath-gated, 1 mount per 5 days / 120h cooldown).
+// Workshop mount crafting recipes (T1 only, oath-gated, 1 mount per 5 days / 120h cooldown).
 MC.WorkshopMountRecipes <- [
-    { ID = "bone_nag", Reserve = 6, Money = 450, Items = [], RequireOath = true },
-    { ID = "rotten_wolf", Reserve = 6, Money = 400, Items = [["werewolf_pelt", 1]], RequireOath = true },
-    { ID = "rotten_hyena", Reserve = 6, Money = 400, Items = [["hyena_fur", 1]], RequireOath = true },
-    { ID = "rotten_spider", Reserve = 6, Money = 400, Items = [["spider_silk", 1]], RequireOath = true },
-    { ID = "bone_warhorse", Reserve = 10, Money = 900, Items = [], RequireOath = true }
+    { ID = "bone_nag", Reserve = 6, Money = 1200, Items = [], RequireOath = true },
+    { ID = "rotten_wolf", Reserve = 6, Money = 900, Items = [["werewolf_pelt", 1]], RequireOath = true },
+    { ID = "rotten_hyena", Reserve = 6, Money = 900, Items = [["hyena_fur", 1]], RequireOath = true },
+    { ID = "rotten_spider", Reserve = 6, Money = 900, Items = [["spider_silk", 1]], RequireOath = true }
 ];
 
-// Workshop mount upgrade recipes (oath-gated; craft + upgrade totals slightly above direct craft).
-MC.WorkshopUpgradeRecipes <- [
-    { From = "bone_nag", To = "bone_warhorse", Reserve = 5, Money = 550, Items = [], RequireOath = true },
-    { From = "bone_camel", To = "bone_war_camel", Reserve = 5, Money = 550, Items = [], RequireOath = true }
-];
+// Workshop mount upgrade recipes (T2 upgrades moved to Castle Level 1 Soul Furnace; kept empty for API compatibility).
+MC.WorkshopUpgradeRecipes <- [];
 
 // Workshop armor crafting recipes (immediate).
 MC.WorkshopArmorRecipes <- [
@@ -2556,25 +2552,28 @@ MC.WorkshopArmorRecipes <- [
     { ID = "bone_scale_serpent_armor", Reserve = 5, Money = 600, Items = [], RequireOath = true }
 ];
 
-// Castle Soul Furnace recipes (all 5 days = 120 hours, Castle Level 1-4; scaled cleanly with T1-T2 workshop prices).
+// Castle Soul Furnace recipes (all 5 days = 120 hours, Castle Level 1-4; T2 Bone Warhorse & T1->T2 bone upgrades live at Lv1).
 MC.ForgeRecipes <- [
-    { Key = "undead_direwolf", Kind = "mount", Output = "undead_direwolf", MinCastle = 1, ReqMount = null, Reserve = 8, Money = 750, Items = [["werewolf_pelt", 2]] },
-    { Key = "frenzied_rotten_hyena", Kind = "mount", Output = "frenzied_rotten_hyena", MinCastle = 2, ReqMount = null, Reserve = 8, Money = 800, Items = [["hyena_fur", 2]] },
-    { Key = "undead_spider", Kind = "mount", Output = "undead_spider", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 900, Items = [["spider_silk", 3]] },
-    { Key = "necroserpent", Kind = "mount", Output = "necroserpent", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 1100, Items = [["serpent_skin", 2], ["pale_jade", 1]] },
-    { Key = "hellfire_destrier", Kind = "mount", Output = "hellfire_destrier", MinCastle = 2, ReqMount = "bone_warhorse", Reserve = 8, Money = 1100, Items = [["pale_jade", 1]] },
+    { Key = "bone_warhorse", Kind = "mount", Output = "bone_warhorse", MinCastle = 1, ReqMount = null, Reserve = 10, Money = 2200, Items = [] },
+    { Key = "bone_warhorse_upgrade", Kind = "mount", Output = "bone_warhorse", MinCastle = 1, ReqMount = "bone_nag", IsUpgrade = true, Reserve = 5, Money = 1300, Items = [] },
+    { Key = "bone_war_camel_upgrade", Kind = "mount", Output = "bone_war_camel", MinCastle = 1, ReqMount = "bone_camel", IsUpgrade = true, Reserve = 5, Money = 1300, Items = [] },
+    { Key = "undead_direwolf", Kind = "mount", Output = "undead_direwolf", MinCastle = 1, ReqMount = null, Reserve = 8, Money = 1500, Items = [["werewolf_pelt", 2]] },
+    { Key = "frenzied_rotten_hyena", Kind = "mount", Output = "frenzied_rotten_hyena", MinCastle = 2, ReqMount = null, Reserve = 8, Money = 1600, Items = [["hyena_fur", 2]] },
+    { Key = "undead_spider", Kind = "mount", Output = "undead_spider", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 1700, Items = [["spider_silk", 3]] },
+    { Key = "necroserpent", Kind = "mount", Output = "necroserpent", MinCastle = 2, ReqMount = null, Reserve = 10, Money = 1900, Items = [["serpent_skin", 2], ["pale_jade", 1]] },
+    { Key = "hellfire_destrier", Kind = "mount", Output = "hellfire_destrier", MinCastle = 2, ReqMount = "bone_warhorse", Reserve = 8, Money = 1800, Items = [["pale_jade", 1]] },
     { Key = "spider_carapace", Kind = "armor", Output = "spider_carapace", MinCastle = 2, ReqMount = null, Reserve = 4, Money = 440, Items = [["spider_silk", 1]] },
-    { Key = "gilded_necroserpent", Kind = "mount", Output = "gilded_necroserpent", MinCastle = 3, ReqMount = "necroserpent", Reserve = 12, Money = 1400, Items = [] },
-    { Key = "frenzied_hellwolf", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = null, ReqWreck = false, Reserve = 12, Money = 1300, Items = [["werewolf_pelt", 3], ["pale_jade", 1]] },
-    { Key = "frenzied_hellwolf_wreck", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = "direwolf_champion_wreck", ReqWreck = true, ReqLabel = "恐狼冠军/亡灵恐狼残骸", Reserve = 12, Money = 1300, Items = [["pale_jade", 1]] },
-    { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1400, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
+    { Key = "gilded_necroserpent", Kind = "mount", Output = "gilded_necroserpent", MinCastle = 3, ReqMount = "necroserpent", Reserve = 12, Money = 2200, Items = [] },
+    { Key = "frenzied_hellwolf", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = null, ReqWreck = false, Reserve = 12, Money = 2200, Items = [["werewolf_pelt", 3], ["pale_jade", 1]] },
+    { Key = "frenzied_hellwolf_wreck", Kind = "mount", Output = "frenzied_hellwolf", MinCastle = 3, ReqMount = "direwolf_champion_wreck", ReqWreck = true, ReqLabel = "恐狼冠军/亡灵恐狼残骸", Reserve = 12, Money = 2200, Items = [["pale_jade", 1]] },
+    { Key = "hellhound", Kind = "mount", Output = "hellhound", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 2400, Items = [["hollenhund_bones", 2], ["pale_jade", 1]] },
     { Key = "nether_iron_barding", Kind = "armor", Output = "nether_iron_barding", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
     { Key = "nether_gold_serpent_armor", Kind = "armor", Output = "nether_gold_serpent_armor", MinCastle = 3, ReqMount = null, Reserve = 10, Money = 1450, Items = [] },
     { Key = "pale_nether_lance", Kind = "weapon", Output = "scripts/items/weapons/pale_nether_lance", Name = "冥铁骑枪", Icon = "pale/pale_nether_lance_70.png",
       Spec = "3 阶亡灵重骑枪，单手可配盾，伤害 38–46、穿甲 30%、破甲 105%、耐久 56、负重 −12、触及 6。冲锋每跑 1 格 +15% 伤 / +5% 穿甲 / +10% 破甲并附加「墓森骨寒」；被盾牌格挡砸盾 55–75；亡灵持有时每日防腐顺带修复。",
       MinCastle = 3, ReqMount = null, Reserve = 8, Money = 1450, Items = [["pale_jade", 1]] },
-    { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] },
-    { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 2800, Items = [["pale_jade", 2]] }
+    { Key = "hellwolf_king", Kind = "mount", Output = "hellwolf_king", MinCastle = 4, ReqMount = null, Reserve = 20, Money = 4000, Items = [["pale_jade", 2]] },
+    { Key = "nightmare", Kind = "mount", Output = "nightmare", MinCastle = 4, ReqMount = "hellfire_destrier", Reserve = 20, Money = 4000, Items = [["pale_jade", 2]] }
 ];
 
 // Base Bone-Binding cost table (§5.2).
@@ -2592,11 +2591,11 @@ MC.getBoneBindCost <- function( _mountID, _mode )
             return { Allowed = false, Reason = "矿盐压不住祝圣坐骑" };
         if (_mode == "soulburn")
         {
-            spec.Reserve = 24; spec.Money = 2400; spec.Jade = 3; spec.WeakKind = "heavy"; spec.WeakDays = 5;
+            spec.Reserve = 24; spec.Money = 4500; spec.Jade = 3; spec.WeakKind = "heavy"; spec.WeakDays = 5;
         }
         else
         {
-            spec.Reserve = 12; spec.Money = 1200; spec.Jade = 2;
+            spec.Reserve = 12; spec.Money = 2500; spec.Jade = 2;
         }
     }
     else if (_mountID == "sanctum_warhorse")
@@ -2605,54 +2604,56 @@ MC.getBoneBindCost <- function( _mountID, _mode )
             return { Allowed = false, Reason = "矿盐压不住祝圣坐骑" };
         if (_mode == "soulburn")
         {
-            spec.Reserve = 16; spec.Money = 1200; spec.Jade = 1; spec.WeakKind = "heavy"; spec.WeakDays = 4;
+            spec.Reserve = 16; spec.Money = 2600; spec.Jade = 1; spec.WeakKind = "heavy"; spec.WeakDays = 4;
         }
         else
         {
-            spec.Reserve = 8; spec.Money = 600; spec.Jade = 1;
+            spec.Reserve = 8; spec.Money = 1600; spec.Jade = 1;
         }
     }
     else if (def.Tier == 1)
     {
-        if (_mode == "saltseal")
-            return { Allowed = false, Reason = "1 阶坐骑燃魂已无虚弱，无需矿盐" };
         if (_mode == "soulburn")
         {
-            spec.Reserve = 4; spec.Money = 100;
+            spec.Reserve = 4; spec.Money = 700; spec.WeakKind = "mild"; spec.WeakDays = 1;
+        }
+        else if (_mode == "saltseal")
+        {
+            spec.Reserve = 4; spec.Money = 700; spec.Salt = 1;
         }
         else
         {
-            spec.Reserve = 2; spec.Money = 50;
+            spec.Reserve = 2; spec.Money = 400;
         }
     }
     else if (def.Tier == 2)
     {
         if (_mode == "soulburn")
         {
-            spec.Reserve = 6; spec.Money = 400; spec.WeakKind = "mild"; spec.WeakDays = 1;
+            spec.Reserve = 8; spec.Money = 1500; spec.WeakKind = "mild"; spec.WeakDays = 1;
         }
         else if (_mode == "saltseal")
         {
-            spec.Reserve = 6; spec.Money = 400; spec.Salt = 1;
+            spec.Reserve = 8; spec.Money = 1500; spec.Salt = 1;
         }
         else
         {
-            spec.Reserve = 3; spec.Money = 200;
+            spec.Reserve = 4; spec.Money = 850;
         }
     }
     else
     {
         if (_mode == "soulburn")
         {
-            spec.Reserve = 16; spec.Money = 1200; spec.WeakKind = "heavy"; spec.WeakDays = 3;
+            spec.Reserve = 16; spec.Money = 2600; spec.WeakKind = "mild"; spec.WeakDays = 1;
         }
         else if (_mode == "saltseal")
         {
-            spec.Reserve = 16; spec.Money = 1200; spec.Salt = 3;
+            spec.Reserve = 16; spec.Money = 2600; spec.Salt = 3;
         }
         else
         {
-            spec.Reserve = 8; spec.Money = 600;
+            spec.Reserve = 8; spec.Money = 1600;
         }
     }
 
@@ -2698,6 +2699,8 @@ MC.getWreckRepairCost <- function( _mountID )
     }
     foreach (r in this.ForgeRecipes)
     {
+        if (("IsUpgrade" in r) && r.IsUpgrade)
+            continue;
         if (r.Kind == "mount" && r.Output == _mountID)
         {
             local items = [];
@@ -2710,10 +2713,10 @@ MC.getWreckRepairCost <- function( _mountID )
     // half of same-tier soulburn bone-binding cost, no weakness.
     local tier = M.Mounts[_mountID].Tier;
     if (tier == 1)
-        return { Reserve = 2, Money = 50, Items = [] };
+        return { Reserve = 2, Money = 350, Items = [] };
     if (tier == 2)
-        return { Reserve = 3, Money = 200, Items = [] };
-    return { Reserve = 8, Money = 600, Items = [] };
+        return { Reserve = 4, Money = 750, Items = [] };
+    return { Reserve = 8, Money = 1300, Items = [] };
 };
 
 MC.formatCost <- function( _res, _money, _items )
@@ -3280,7 +3283,7 @@ MC.workshopHubPanel <- function( _event, _screen )
     local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
     _screen.Text = "营地外缘搭起了简陋的骨架棚，防腐师与盗墓贼正在整理鞍具、残骨与粗盐。\n\n"
         + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　矿盐 " + this.countKeyItems("salt");
-    S.option(_screen, "制作坐骑、升级与鞍甲", function() { S.EmbalmPage = 0; return "@x_mount_craft"; });
+    S.option(_screen, "制作 1 阶坐骑与鞍甲", function() { S.EmbalmPage = 0; return "@x_mount_craft"; });
     if (S.oath() != S.Oath.None)
         S.option(_screen, "营地缚骨（燃魂 / 盐封）", function() { S.EmbalmPage = 0; return "@x_mount_bind"; });
     if (wrecks.len() > 0)
@@ -3293,7 +3296,7 @@ MC.workshopHubPanel <- function( _event, _screen )
 MC.workshopCraftPanel <- function( _event, _screen )
 {
     local cdLeft = this.workshopMountCooldownLeftHours(), resting = cdLeft > 0 ? "工坊歇工中，" + this.formatWorkshopCooldown(cdLeft) : "", sworn = S.oath() != S.Oath.None;
-    _screen.Text = "在尸骸工坊打造基础亡灵坐骑（每 5 天限造 1 匹）、升级低阶骨骑或拼制兽甲与骸骨马甲。鼠标移到条目上看属性；灰色条目现在做不了，会写明缺什么。\n\n"
+    _screen.Text = "在尸骸工坊打造基础 1 阶亡灵坐骑（每 5 天限造 1 匹）或拼制兽甲与骸骨马甲（2 阶骸骨战马及升级请前往古堡 1 级魂炉）。鼠标移到条目上看属性；灰色条目现在做不了，会写明缺什么。\n\n"
         + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　造骑工坊：" + (cdLeft > 0 ? resting : "可以开工");
 
     foreach (r in this.WorkshopMountRecipes)
@@ -3357,7 +3360,7 @@ MC.workshopBindPanel <- function( _event, _screen )
     local chief = S.chief();
     local weak = this.isMentorWeak();
     _screen.Text = "营地缚骨可立即将活坐骑转化为同阶亡灵坐骑（保留原耐久比例，最低 50%，原鞍甲退回仓库；活人骑手自动解绑，导师保持绑定）。\n"
-        + "· 燃魂缚骨：2 阶以上令导师虚弱（与炼化魂玉互斥）\n"
+        + "· 燃魂缚骨：令导师陷入虚弱（与炼化魂玉互斥）\n"
         + "· 盐封缚骨：以矿盐代替虚弱，但压不住祝圣坐骑\n\n"
         + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　矿盐 " + this.countKeyItems("salt");
     if (chief == null)
@@ -3837,7 +3840,7 @@ if ("CastleJobs" in S)
         Key = "mount_craft", Name = "魂炉造骑与铸铠",
         Cost = "按古堡 1–4 级配方扣料（耗时 5 天）", Items = [], Reserve = 0, Hours = S.ForgeHours,
         Pet = false, Unit = false, Route = 0,
-        Desc = "在古堡魂炉中锻造高阶亡灵坐骑（亡灵恐狼、亡灵大蛇、冥火重骑马、鎏金墓蛇、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）与高阶鞍甲（蛛甲壳片、冥铁重铠、冥金圣棺蛇铠），全部耗时 5 天。"
+        Desc = "在古堡魂炉中锻造中高阶亡灵坐骑（骸骨战马及骨骑升级、亡灵恐狼、亡灵大蛇、冥火重骑马、鎏金墓蛇、狂暴冥狼、地狱犬、冥府狼王、梦魇兽等）与高阶鞍甲（蛛甲壳片、冥铁重铠、冥金圣棺蛇铠），全部耗时 5 天。"
     });
     S.CastleJobs.push({
         Key = "mount_desecrate", Name = "祝圣马铠堕圣重铸",
@@ -4050,7 +4053,10 @@ if ("CastleJobs" in S)
                             block = "仓库里没有" + need;
                     }
                     local outName = r.Kind == "weapon" ? r.Name : (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name;
-                    MC.recipeOption(_screen, "淬炼【" + outName + "】", r, r.Output,
+                    local label = (("IsUpgrade" in r) && r.IsUpgrade && r.ReqMount != null && r.ReqMount in M.Mounts)
+                        ? ("升级【" + M.Mounts[r.ReqMount].Name + " → " + outName + "】")
+                        : ("淬炼【" + outName + "】");
+                    MC.recipeOption(_screen, label, r, r.Output,
                         @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + 1 具" + need) + "（5 天）");
                 }
             }

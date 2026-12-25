@@ -20,7 +20,8 @@
 		goblin = 800
 	},
 	MaxPerCompany = 6,
-	HpMult = 0.60,
+	HpMult = 1.0,
+	DefaultStatPenaltyPct = 15,
 	PetDir = "scripts/entity/tactical/bgp_pet/",
 	PermanentInjuries = [
 		["injury.missing_nose",        "scripts/skills/injury_permanent/missing_nose_injury"],
@@ -146,7 +147,7 @@
 	return ::BGP.NecroPet.getTypeForScript(script, _undeadOnly);
 }
 
-// 配件的属性、名字、伤势改成这个单位自己的（亡灵宠物默认生命相比模板降低 40%）
+// 配件的属性、名字、伤势改成这个单位自己的（1.6.6 回调生命至 100%；非生命 7 维由战中「魂缚制约」动态缩减）
 ::BGP.NecroPet.fillFromEntity <- function( _item, _e )
 {
 	try
@@ -245,6 +246,63 @@
 	}
 
 	try { _item.updateCompanion(); } catch (e) {}
+}
+
+::BGP.NecroPet.getPetStatPenaltyPct <- function()
+{
+	if ("AC_PH_Compat" in ::getroottable() && ::AC_PH_Compat != null && "getPetStatPenaltyPct" in ::AC_PH_Compat)
+		return ::AC_PH_Compat.getPetStatPenaltyPct();
+	local defVal = ("DefaultStatPenaltyPct" in ::BGP.NecroPet) ? ::BGP.NecroPet.DefaultStatPenaltyPct : 15;
+	try
+	{
+		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
+		{
+			local s = ::AC.Mod.ModSettings.getSetting("PetTameStatPenaltyPct");
+			if (s != null)
+			{
+				local v = s.getValue().tointeger();
+				return ::Math.max(0, ::Math.min(30, v));
+			}
+		}
+	}
+	catch (e) {}
+	return defVal;
+}
+
+// Pale Sovereign Barrow Guard & Lich King are origin progression companions (not wild-tamed / bound pets)
+// and are excluded from combat stat restraint and the unlife quirk pool restriction.
+::BGP.NecroPet.isExcludedRestraintPet <- function( _item )
+{
+	if (_item == null)
+		return true;
+	try
+	{
+		if (_item instanceof ::WeakTableRef)
+			_item = _item.get();
+	}
+	catch (e) {}
+	if (_item == null || ::MSU.isNull(_item))
+		return true;
+	try
+	{
+		if (("PaleSovereign" in ::getroottable()) && ::PaleSovereign != null)
+		{
+			local S = ::PaleSovereign;
+			local pid = 0;
+			try { pid = _item.m.PaleID; } catch (ePid) { pid = 0; }
+			if (pid != null && pid != 0)
+			{
+				if (("isLich" in S) && S.isLich(_item))
+					return true;
+				if (("petGet" in S) && S.petGet(_item, "AuxBase") != 0)
+					return true;
+				if (("get" in S) && pid == S.get("StarterID"))
+					return true;
+			}
+		}
+	}
+	catch (e) {}
+	return false;
 }
 
 ::BGP.NecroPet.isPermanentInjuryEnabled <- function()
@@ -629,7 +687,16 @@
 				pool.push(q);
 		}
 	}
-	local extra = clone ::BGP.NecroPet.OwnQuirks;
+	local extra = [];
+	local excludedRestraint = ::BGP.NecroPet.isExcludedRestraintPet(_item);
+	foreach (oq in ::BGP.NecroPet.OwnQuirks)
+	{
+		// Remove cheat-death "Unlife" from ordinary tamed/bound undead pet level-up pools
+		// (kept in OwnQuirks so existing saves with bgp_quirk_unlife serialize/deserialize intact).
+		if (!excludedRestraint && oq == "scripts/skills/bgp_quirks/bgp_quirk_unlife")
+			continue;
+		extra.push(oq);
+	}
 
 	local gear = null;
 	try { gear = _item.m.BGP_Gear; } catch (e) { gear = null; }
@@ -1101,6 +1168,20 @@
 		catch (e)
 		{
 			::logError("mod_bg_unique_perks: 死灵宠物挂仆从效果失败: " + e);
+		}
+	}
+	// Apply combat stat restraint to tamed/bound undead pets (excludes Pale Sovereign Barrow Guard / Lich King).
+	if (!::BGP.NecroPet.isExcludedRestraintPet(item))
+	{
+		try
+		{
+			local skills = _e.getSkills();
+			if (skills != null && !skills.hasSkill("effects.bgp_bound_restraint"))
+				skills.add(::new("scripts/skills/effects/bgp_bound_restraint_effect"));
+		}
+		catch (e)
+		{
+			::logError("mod_bg_unique_perks: 添加魂缚制约效果失败: " + e);
 		}
 	}
 	if ("syncGrandmasterHunger" in ::BGP.Necro)

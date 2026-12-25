@@ -1,4 +1,4 @@
-// 1.5.2 亡灵特质（只在死灵宠物的特质池里）：中毒 —— 攻击命中敌人后，敌人行动点 -2、造成的伤害 -15%，持续 2 回合。
+// 1.5.2 亡灵特质（只在死灵宠物的特质池里）：中毒 —— 攻击命中敌人后，敌人行动点 -1、造成的伤害 -10%，持续 2 回合。
 // 敌人身上已经有这个效果时再命中不叠加、也不刷新时间；免疫中毒的敌人（亡灵等）不受影响。
 this.bgp_quirk_plague <- ::inherit("scripts/skills/skill", {
 	m = {},
@@ -24,7 +24,7 @@ this.bgp_quirk_plague <- ::inherit("scripts/skills/skill", {
 		return [
 			{ id = 1, type = "title", text = this.getName() },
 			{ id = 2, type = "description", text = this.getDescription() },
-			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "攻击命中敌人后，敌人陷入“尸毒”：行动点 " + ::MSU.Text.colorNegative("-2") + "、造成的伤害 " + ::MSU.Text.colorNegative("-15%") + "，持续 " + ::MSU.Text.colorNegative("2") + " 回合" },
+			{ id = 10, type = "text", icon = "ui/icons/special.png", text = "攻击命中敌人后，敌人陷入“尸毒”：行动点 " + ::MSU.Text.colorNegative("-1") + "、造成的伤害 " + ::MSU.Text.colorNegative("-10%") + "，持续 " + ::MSU.Text.colorNegative("2") + " 回合" },
 			{ id = 11, type = "text", icon = "ui/icons/special.png", text = "已中尸毒的敌人再被命中不叠加、不刷新；免疫中毒的敌人不受影响" }
 		];
 	}

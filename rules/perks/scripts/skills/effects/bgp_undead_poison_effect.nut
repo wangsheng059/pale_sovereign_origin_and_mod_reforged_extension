@@ -1,4 +1,4 @@
-// 1.5.2 尸毒（死灵宠物特质“中毒”施加）：行动点 -2、造成的伤害 -15%，持续 2 回合（目标自己的回合结束时减 1）
+// 1.5.2 尸毒（死灵宠物特质“中毒”施加）：行动点 -1、造成的伤害 -10%，持续 2 回合（目标自己的回合结束时减 1）
 this.bgp_undead_poison_effect <- ::inherit("scripts/skills/skill", {
 	m = {
 		TurnsLeft = 2
@@ -23,16 +23,16 @@ this.bgp_undead_poison_effect <- ::inherit("scripts/skills/skill", {
 		return [
 			{ id = 1, type = "title", text = this.getName() },
 			{ id = 2, type = "description", text = this.getDescription() },
-			{ id = 10, type = "text", icon = "ui/icons/action_points.png", text = ::MSU.Text.colorNegative("-2") + " 行动点" },
-			{ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "造成的伤害 " + ::MSU.Text.colorNegative("-15%") },
+			{ id = 10, type = "text", icon = "ui/icons/action_points.png", text = ::MSU.Text.colorNegative("-1") + " 行动点" },
+			{ id = 11, type = "text", icon = "ui/icons/regular_damage.png", text = "造成的伤害 " + ::MSU.Text.colorNegative("-10%") },
 			{ id = 12, type = "text", icon = "ui/icons/special.png", text = "还剩 " + this.m.TurnsLeft + " 回合" }
 		];
 	}
 
 	function onUpdate( _properties )
 	{
-		_properties.ActionPoints -= 2;
-		_properties.DamageTotalMult *= 0.85;
+		_properties.ActionPoints -= 1;
+		_properties.DamageTotalMult *= 0.9;
 	}
 
 	function onTurnEnd()

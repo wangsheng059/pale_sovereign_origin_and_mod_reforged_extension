@@ -15,10 +15,10 @@ local P = {
             [3] = { Money = 600, Reserve = 0, Jade = 0 }
         },
         Undead = {
-            [1] = { Money = 50, Reserve = 2, Jade = 0 },
-            [2] = { Money = 200, Reserve = 3, Jade = 0 },
-            [3] = { Money = 600, Reserve = 8, Jade = 0 },
-            [4] = { Money = 1200, Reserve = 12, Jade = 2 }
+            [1] = { Money = 350, Reserve = 2, Jade = 0 },
+            [2] = { Money = 750, Reserve = 3, Jade = 0 },
+            [3] = { Money = 1200, Reserve = 6, Jade = 0 },
+            [4] = { Money = 2000, Reserve = 12, Jade = 1 }
         }
     },
     // §4.8 complete 14-row mapping (16 TypeList keys including Dreadwolf & both Hollenhund variants).

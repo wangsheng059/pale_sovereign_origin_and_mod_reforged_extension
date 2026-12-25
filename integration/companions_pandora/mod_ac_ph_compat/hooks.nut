@@ -1,4 +1,86 @@
-// ---------- 0. 宠物永久伤辅助（驯服野兽 / 驯服亡灵 / 驱役亡灵共用） ----------
+// ---------- 0. 宠物永久伤与战中制约辅助（驯服野兽 / 驯服亡灵 / 驱役亡灵共用） ----------
+::AC_PH_Compat.RestrainedBeastKeys <- [
+	"Direwolf",
+	"DirewolfFrenzied",
+	"Hyena",
+	"HyenaFrenzied",
+	"Spider",
+	"Snake",
+	"Nacho",
+	"Alp",
+	"Unhold",
+	"UnholdArmor",
+	"Schrat",
+	"Noodle",
+	"Hollenhund"
+];
+
+::AC_PH_Compat.getPetStatPenaltyPct <- function()
+{
+	local defVal = ("DefaultStatPenaltyPct" in ::AC_PH_Compat) ? ::AC_PH_Compat.DefaultStatPenaltyPct : 15;
+	try
+	{
+		if (("AC" in ::getroottable()) && ::AC != null && ("Mod" in ::AC) && ::AC.Mod != null && ::AC.Mod.ModSettings != null)
+		{
+			local s = ::AC.Mod.ModSettings.getSetting("PetTameStatPenaltyPct");
+			if (s != null)
+			{
+				local v = s.getValue().tointeger();
+				return ::Math.max(0, ::Math.min(30, v));
+			}
+		}
+	}
+	catch (e) {}
+	return defVal;
+}
+
+// Only wild tamed beasts (12 wild species) and Hollenhund receive combat stat restraint.
+// Store dogs, crafted Warwolf/Dreadwolf, and unique NE_Ghost remain excluded.
+::AC_PH_Compat.isRestrainedBeastPet <- function( _item )
+{
+	if (_item == null)
+		return false;
+	try
+	{
+		if (_item instanceof ::WeakTableRef)
+			_item = _item.get();
+	}
+	catch (e) {}
+	if (_item == null || ::MSU.isNull(_item) || !("getType" in _item))
+		return false;
+	local t = null;
+	try { t = _item.getType(); } catch (e) { t = null; }
+	if (t == null)
+		return false;
+	local TL = ::Const.Companions.TypeList;
+	foreach (key in ::AC_PH_Compat.RestrainedBeastKeys)
+	{
+		if ((key in TL) && TL[key] == t)
+			return true;
+	}
+	return false;
+}
+
+::AC_PH_Compat.applyTamedRestraint <- function( _actor )
+{
+	if (_actor == null || ::MSU.isNull(_actor))
+		return;
+	local item = null;
+	try { item = _actor.m.Item; } catch (e) { return; }
+	if (!::AC_PH_Compat.isRestrainedBeastPet(item))
+		return;
+	try
+	{
+		local skills = _actor.getSkills();
+		if (skills != null && !skills.hasSkill("effects.ac_tamed_restraint"))
+			skills.add(::new("scripts/skills/effects/ac_tamed_restraint_effect"));
+	}
+	catch (e)
+	{
+		::logError("mod_ac_ph_compat: 添加驯化制约效果失败: " + e);
+	}
+}
+
 ::AC_PH_Compat.isPetPermanentInjuryEnabled <- function()
 {
 	try

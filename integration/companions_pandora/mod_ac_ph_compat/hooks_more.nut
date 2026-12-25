@@ -518,15 +518,15 @@ foreach (scriptPath in companionScripts)
 	});
 }
 
-// Recompute CurrentProperties and align m.Hitpoints to true HitpointsMax (accounts for Weakened Heart / Colossus)
-// after applyCompanionScaling on all base companion entity types (frenzied/dreadwolf/ghost inherit direwolf/hyena).
-// Also scale Frost Unhold variant HP bonus (+100 -> +60) so Frost Unholds match -40% vs 600 template HP.
+// Recompute CurrentProperties, attach combat stat restraint for wild tamed beasts (incl. Lindwurm tail),
+// and align m.Hitpoints to true HitpointsMax (accounts for Weakened Heart / Colossus) after applyCompanionScaling.
 local scaledCompanionScripts = [
 	"scripts/companions/types/companions_alp",
 	"scripts/companions/types/companions_direwolf",
 	"scripts/companions/types/companions_hyena",
 	"scripts/companions/types/companions_nacho",
 	"scripts/companions/types/companions_noodle",
+	"scripts/companions/types/companions_noodle_tail",
 	"scripts/companions/types/companions_schrat",
 	"scripts/companions/types/companions_snake",
 	"scripts/companions/types/companions_spider",
@@ -541,19 +541,12 @@ foreach (scriptPath in scaledCompanionScripts)
 {
 	(function( _path )
 	{
-		local isUnhold = (_path == "scripts/companions/types/companions_unhold");
 		::AC_PH_Compat.HooksMod.hook(_path, function(q)
 		{
 			q.applyCompanionScaling = @(__original) function()
 			{
 				__original();
-				if (isUnhold && this.m.Item != null && !::MSU.isNull(this.m.Item))
-				{
-					local v = 0;
-					try { v = this.m.Item.m.Variant; } catch (e) { v = 0; }
-					if (v == 1 || v == 5)
-						this.m.BaseProperties.Hitpoints = ::Math.max(1, this.m.BaseProperties.Hitpoints - 40);
-				}
+				::AC_PH_Compat.applyTamedRestraint(this);
 				try { this.getSkills().update(); } catch (e) {}
 				try { this.m.Hitpoints = this.getHitpointsMax(); } catch (e) {}
 			};

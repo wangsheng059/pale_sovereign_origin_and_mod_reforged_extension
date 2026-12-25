@@ -8,7 +8,7 @@
 
 ::HSC_ChampionRules <- {
 	ID = "mod_hsc_champion",
-	Version = "1.1.0",
+	Version = "1.2.0",
 	Name = "捕奴冠军规则扩展",
 	SettingsRegistered = false,
 	Defaults = {
@@ -287,6 +287,7 @@
 		if (_id == "racial.champion" && _bro != null && !this.safeHasSkill(_bro, "racial.champion") && this.safeHasSkill(_bro, this.TarnishedChampionID))
 		{
 			local ok = origRemoveSkill.call(this, _bro, this.TarnishedChampionID);
+			try { _bro.getFlags().remove("HSC_DuelVictor"); } catch (e) {}
 			try
 			{
 				if (_bro.getHitpoints() > _bro.getHitpointsMax())

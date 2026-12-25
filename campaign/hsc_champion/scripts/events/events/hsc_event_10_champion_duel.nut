@@ -173,10 +173,23 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 						"[color=" + this.Const.UI.Color.NegativeEventValue + "]" + lName + " died in the duel[/color] (battered gear returned to stash)")
 				});
 
+				// Awaken the duel victor's Tarnished Champion trait once (doubles bonuses and removes -25% Resolve penalty).
+				local awakened = _event.grantDuelVictorAwakening(winner);
+
 				// Winner survives badly battered
 				local wTemp = ::HumanSlaveCapture.addTempInjuries(winner, ::Math.rand(2, 3));
 				_event.hurtBroHpPct(winner, 20, 45);
 				local wDmgArmor = _event.damageEquipment(winner, 40, 65);
+
+				if (awakened)
+				{
+					this.List.push({
+						id = 105,
+						icon = "ui/traits/trait_icon_72.png",
+						text = L("[color=" + this.Const.UI.Color.PositiveEventValue + "]" + wName + " 拂去蒙尘，重燃死斗胜者之威[/color]（「蒙尘冠军」全属性加成翻倍，不再降低决心）",
+							"[color=" + this.Const.UI.Color.PositiveEventValue + "]" + wName + " sheds his tarnish as Duel Victor[/color] (Tarnished Champion bonuses doubled, Resolve penalty removed)")
+					});
+				}
 
 				if (wTemp > 0)
 				{
@@ -567,6 +580,28 @@ this.hsc_event_10_champion_duel <- this.inherit("scripts/events/event", {
 		if (::Math.rand(1, 100) <= chanceA)
 			return { Winner = _a, Loser = _b };
 		return { Winner = _b, Loser = _a };
+	},
+
+	function grantDuelVictorAwakening( _winner )
+	{
+		if (_winner == null) return false;
+		try
+		{
+			if (!::HumanSlaveCapture.safeHasSkill(_winner, ::HumanSlaveCapture.TarnishedChampionID))
+				return false;
+			local flags = _winner.getFlags();
+			if (flags == null || flags.get("HSC_DuelVictor") == true)
+				return false;
+			flags.set("HSC_DuelVictor", true);
+			_winner.getSkills().update();
+			::HumanSlaveCapture.log(_winner.getName() + " awakened Tarnished Champion as Duel Victor.");
+			return true;
+		}
+		catch (e)
+		{
+			::HumanSlaveCapture.logError("grantDuelVictorAwakening failed: " + e);
+		}
+		return false;
 	},
 
 	function hurtBroHpPct( _bro, _minPct, _maxPct )

@@ -268,7 +268,7 @@ M.registerMount("warhorse", {
     TraitText = ["训练有素：坠马时不陷入「茫然」"]
 });
 M.registerMount("bone_warhorse", {
-    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 600, RangedLossMult = 0.5,
+    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1100, RangedLossMult = 0.5,
     Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
     TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
 });

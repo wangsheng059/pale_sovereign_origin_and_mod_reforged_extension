@@ -480,12 +480,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 capRangeOk = false;
         }
         local livingPct = capLiving * 100.0 / N;
-        c.inRange(livingPct, 54.0, 66.0, "enemy living mount capture rate ~60% (observed " + livingPct + "%)");
+        c.inRange(livingPct, 44.0, 56.0, "enemy living mount capture rate ~50% (observed " + livingPct + "%)");
         c.ok(capRangeOk, "captured living mount durability strictly in 30%-70% (15..35) with Source=loot");
         c.ok(durMinSeen <= 17 && durMaxSeen >= 33, "captured durability spans 30%-70% range (" + durMinSeen + ".." + durMaxSeen + ")");
 
         local champCap = 0;
-        for (local k = 0; k < 200; ++k)
+        for (local k = 0; k < N; ++k)
         {
             local rec = M.newRecord("knight_warhorse");
             local entry = {
@@ -495,10 +495,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             if (M.decideOutcome(entry, true, false).Result == "returned")
                 ++champCap;
         }
-        c.eq(champCap, 200, "champion living mount capture rate == 100%");
+        local champLivPct = champCap * 100.0 / N;
+        c.inRange(champLivPct, 69.0, 81.0, "champion living mount capture rate ~75% (observed " + champLivPct + "%)");
 
-        local undeadWreck = 0, wreckDurOk = true;
-        for (local u = 0; u < 200; ++u)
+        local undeadWreck = 0, champUndeadWreck = 0, wreckDurOk = true;
+        for (local u = 0; u < N; ++u)
         {
             local rec = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
             local entry = {
@@ -514,8 +515,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (lootIt == null || !lootIt.getRecord().Wreck || lootIt.getRecord().Dur != 10)
                     wreckDurOk = false;
             }
+            local recC = M.newRecord("bone_warhorse", { Dur = 50, DurMax = 50 });
+            local entryC = {
+                UID = recC.UID, Side = "enemy", Record = recC, State = null, OwnerID = 8000 + u,
+                Champion = true, RiderDead = true, MountedAtDeath = true, InBattle = true
+            };
+            if (M.decideOutcome(entryC, true, false).Result == "wreck")
+                ++champUndeadWreck;
         }
-        c.eq(undeadWreck, 200, "enemy undead mount yields 100% wreck");
+        local undeadPct = undeadWreck * 100.0 / N;
+        local champUndeadPct = champUndeadWreck * 100.0 / N;
+        c.inRange(undeadPct, 44.0, 56.0, "enemy non-champion undead mount wreck rate ~50% (observed " + undeadPct + "%)");
+        c.inRange(champUndeadPct, 69.0, 81.0, "enemy champion undead mount wreck rate ~75% (observed " + champUndeadPct + "%)");
         c.ok(wreckDurOk, "enemy undead wreck has Wreck=true and Dur == 20% (10/50)");
 
         local armorDropAbove = 0, armorDropBelow = 0;
@@ -1178,20 +1189,48 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         foreach (liv, und in expMap)
             c.eq(MC.BoneBindMap[liv], und, "BoneBindMap " + liv + " -> " + und);
 
-        // Verify Soul Furnace gilded_necroserpent upgrade requires 0 jade (12 Res + 1400 Cr).
-        local gildedRec = null;
+        // Verify Soul Furnace recipes (T2 Bone Warhorse direct/upgrade at Lv1 & gilded_necroserpent 2200 Cr).
+        local gildedRec = null, bwForgeRec = null, bwUpRec = null, bwcUpRec = null;
         foreach (fr in MC.ForgeRecipes)
+        {
             if (fr.Key == "gilded_necroserpent") gildedRec = fr;
-        c.ok(gildedRec != null && gildedRec.Reserve == 12 && gildedRec.Money == 1400 && (!("Jade" in gildedRec) || gildedRec.Jade == 0), "Soul Furnace gilded_necroserpent upgrade: 12 Res + 1400 Cr + 0 Jade");
+            if (fr.Key == "bone_warhorse") bwForgeRec = fr;
+            if (fr.Key == "bone_warhorse_upgrade") bwUpRec = fr;
+            if (fr.Key == "bone_war_camel_upgrade") bwcUpRec = fr;
+        }
+        c.ok(gildedRec != null && gildedRec.Reserve == 12 && gildedRec.Money == 2200 && (!("Jade" in gildedRec) || gildedRec.Jade == 0), "Soul Furnace gilded_necroserpent upgrade: 12 Res + 2200 Cr + 0 Jade");
+        c.ok(bwForgeRec != null && bwForgeRec.MinCastle == 1 && bwForgeRec.Reserve == 10 && bwForgeRec.Money == 2200, "Soul Furnace Lv1 bone_warhorse direct: 10 Res + 2200 Cr");
+        c.ok(bwUpRec != null && bwUpRec.MinCastle == 1 && bwUpRec.ReqMount == "bone_nag" && bwUpRec.Reserve == 5 && bwUpRec.Money == 1300, "Soul Furnace Lv1 bone_nag->bone_warhorse upgrade: 5 Res + 1300 Cr");
+        c.ok(bwcUpRec != null && bwcUpRec.MinCastle == 1 && bwcUpRec.ReqMount == "bone_camel" && bwcUpRec.Reserve == 5 && bwcUpRec.Money == 1300, "Soul Furnace Lv1 bone_camel->bone_war_camel upgrade: 5 Res + 1300 Cr");
 
-        c.eq(MC.getBoneBindCost("nag", "soulburn").WeakDays, 0, "T1 soulburn 0 weak days");
-        c.eq(MC.getBoneBindCost("nag", "saltseal").Allowed, false, "T1 saltseal disallowed");
+        // Verify wreck repair costs track 50% of new recipes (or 50% of new soulburn for mounts without direct craft).
+        local wrNag = MC.getWreckRepairCost("bone_nag");
+        local wrBw = MC.getWreckRepairCost("bone_warhorse");
+        local wrRotH = MC.getWreckRepairCost("rotten_warhorse");
+        local wrCam = MC.getWreckRepairCost("bone_camel");
+        local wrWCam = MC.getWreckRepairCost("bone_war_camel");
+        c.ok(wrNag.Reserve == 3 && wrNag.Money == 600, "bone_nag wreck repair == 3 Res + 600 Cr");
+        c.ok(wrBw.Reserve == 5 && wrBw.Money == 1100, "bone_warhorse wreck repair == 5 Res + 1100 Cr");
+        c.ok(wrRotH.Reserve == 4 && wrRotH.Money == 750, "rotten_warhorse wreck repair == 4 Res + 750 Cr");
+        c.ok(wrCam.Reserve == 2 && wrCam.Money == 350, "bone_camel wreck repair == 2 Res + 350 Cr");
+        c.ok(wrWCam.Reserve == 4 && wrWCam.Money == 750, "bone_war_camel wreck repair == 4 Res + 750 Cr");
+
+        local cNagSB = MC.getBoneBindCost("nag", "soulburn");
+        local cNagSS = MC.getBoneBindCost("nag", "saltseal");
+        local cNagFN = MC.getBoneBindCost("nag", "furnace");
+        c.ok(cNagSB.Reserve == 4 && cNagSB.Money == 700 && cNagSB.WeakKind == "mild" && cNagSB.WeakDays == 1, "T1 soulburn: 4 Res + 700 Cr + 1d mild weakness");
+        c.ok(cNagSS.Allowed == true && cNagSS.Reserve == 4 && cNagSS.Money == 700 && cNagSS.Salt == 1, "T1 saltseal allowed: 4 Res + 700 Cr + 1 Salt");
+        c.ok(cNagFN.Reserve == 2 && cNagFN.Money == 400, "T1 furnace/carrion: 2 Res + 400 Cr");
         local cWarSB = MC.getBoneBindCost("warhorse", "soulburn");
-        c.eq(cWarSB.WeakKind, "mild", "T2 soulburn mild weakness");
-        c.eq(cWarSB.WeakDays, 1, "T2 soulburn 1 day weakness");
+        local cWarFN = MC.getBoneBindCost("warhorse", "furnace");
+        c.ok(cWarSB.Reserve == 8 && cWarSB.Money == 1500 && cWarSB.WeakKind == "mild" && cWarSB.WeakDays == 1, "T2 soulburn: 8 Res + 1500 Cr + 1d mild weakness");
+        c.ok(cWarFN.Reserve == 4 && cWarFN.Money == 850, "T2 furnace/carrion: 4 Res + 850 Cr");
         local cKniSB = MC.getBoneBindCost("knight_warhorse", "soulburn");
-        c.eq(cKniSB.WeakKind, "heavy", "T3 soulburn heavy weakness");
-        c.eq(cKniSB.WeakDays, 3, "T3 soulburn 3 days weakness");
+        local cKniSS = MC.getBoneBindCost("knight_warhorse", "saltseal");
+        local cKniFN = MC.getBoneBindCost("knight_warhorse", "furnace");
+        c.ok(cKniSB.Reserve == 16 && cKniSB.Money == 2600 && cKniSB.WeakKind == "mild" && cKniSB.WeakDays == 1, "T3 soulburn: 16 Res + 2600 Cr + 1d mild weakness");
+        c.ok(cKniSS.Allowed == true && cKniSS.Reserve == 16 && cKniSS.Money == 2600 && cKniSS.Salt == 3, "T3 saltseal keeps 3 Salt");
+        c.ok(cKniFN.Reserve == 8 && cKniFN.Money == 1600, "T3 furnace/carrion: 8 Res + 1600 Cr");
         c.eq(MC.getBoneBindCost("sanctum_warhorse", "soulburn").WeakDays, 4, "sanctum_warhorse soulburn 4 days");
         c.eq(MC.getBoneBindCost("sanctum_warhorse", "saltseal").Allowed, false, "sanctum_warhorse saltseal blocked");
         c.eq(MC.getBoneBindCost("unicorn", "soulburn").WeakDays, 5, "unicorn soulburn 5 days");
@@ -1218,8 +1257,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         {
             S.set("Oath", S.Oath.Champion);
             S.set("Ambition.avenge_sanctum", 0);
-            S.set("Reserve", 40);
-            ::World.Assets.addMoney(5000);
+            S.set("Reserve", 60);
+            ::World.Assets.addMoney(15000);
             ::World.Flags.set("Pale.RefineWeakUntil", 0.0);
             ::World.Flags.set("Pale.RitualUntil", 0.0);
 
@@ -1282,7 +1321,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             MC.executeCampBoneBind("bound", chiefBro.getID(), "soulburn");
             local chiefBoundAfter = M.getBoundRecord(chiefBro);
             c.ok(chiefBoundAfter != null && chiefBoundAfter.Mount == "bone_nag", "Mentor stays bound after camp Bone-Binding");
-            c.eq(MC.isMentorWeak(), false, "T1 Soul-Burn applies 0 weakness");
+            c.eq(MC.isMentorWeak(), true, "T1 Soul-Burn applies 1d mild weakness");
+            ::World.Flags.set("Pale.RefineWeakUntil", 0.0);
+            ::World.Flags.set("Pale.RitualUntil", 0.0);
             M.unbind(chiefBro);
 
             // Path C: Soul Furnace Bone-Binding (5-day queue, cancel full refund, completion full durability).
@@ -1307,8 +1348,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local monBeforeForge = ::World.Assets.getMoney();
             S.queueCastleForge(mockTown, bindJob, null, false, fHorse.UID);
             c.eq(MC.findStashMountByUID(fHorse.UID), null, "Furnace bind removes input mount upfront");
-            c.eq(S.get("Reserve"), resBeforeForge - 3, "Furnace T2 bind deducts 3 Reserve upfront");
-            c.eq(::World.Assets.getMoney(), monBeforeForge - 200, "Furnace T2 bind deducts 200 Crowns upfront");
+            c.eq(S.get("Reserve"), resBeforeForge - 4, "Furnace T2 bind deducts 4 Reserve upfront");
+            c.eq(::World.Assets.getMoney(), monBeforeForge - 850, "Furnace T2 bind deducts 850 Crowns upfront");
 
             S.cancelCastleForgeSlot(mockTown, 0);
             local refundedItem = MC.findStashMountByUID(fHorse.UID);
@@ -1642,13 +1683,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (r.ID == "bone_warhorse") boneHorseRecipe = r;
                 if (r.ID == "bone_nag") boneNagRecipe = r;
             }
-            foreach (u in MC.WorkshopUpgradeRecipes)
-                c.eq(u.RequireOath, true, "workshop upgrade recipe " + u.From + "->" + u.To + " requires oath");
-            c.ok(boneHorseRecipe != null && boneNagRecipe != null, "bone_warhorse and bone_nag recipes present");
+            c.eq(MC.WorkshopUpgradeRecipes.len(), 0, "workshop upgrade recipes moved to Castle Lv1 Soul Furnace");
+            c.ok(boneHorseRecipe == null && boneNagRecipe != null, "T1 bone_nag stays in workshop while T2 bone_warhorse moved to furnace");
+            c.ok(boneNagRecipe != null && boneNagRecipe.Reserve == 6 && boneNagRecipe.Money == 1200 && boneNagRecipe.Items.len() == 0, "bone_nag workshop cost == 6 Res + 1200 Cr + 0 Items");
             local oathBlockMsg = MC.craftWorkshopMount(boneNagRecipe);
             c.ok(oathBlockMsg.find("誓约") != null, "Unsworn blocked from T1 bone_nag workshop recipe");
-            local oathUpBlockMsg = MC.upgradeWorkshopMount(MC.WorkshopUpgradeRecipes[0], "dummy_uid");
-            c.ok(oathUpBlockMsg.find("誓约") != null, "Unsworn blocked from workshop mount upgrade");
+            if ("Pets" in M && M.Pets != null)
+            {
+                local uf = M.Pets.SaddleFees.Undead;
+                c.ok(uf[1].Reserve == 2 && uf[1].Money == 350 && uf[1].Jade == 0, "Undead saddle fee T1 == 2+350");
+                c.ok(uf[2].Reserve == 3 && uf[2].Money == 750 && uf[2].Jade == 0, "Undead saddle fee T2 == 3+750");
+                c.ok(uf[3].Reserve == 6 && uf[3].Money == 1200 && uf[3].Jade == 0, "Undead saddle fee T3 == 6+1200");
+                c.ok(uf[4].Reserve == 12 && uf[4].Money == 2000 && uf[4].Jade == 1, "Undead saddle fee T4 == 12+2000+1 Jade");
+            }
 
             S.set("Oath", S.Oath.Scourge);
             c.eq(S.canUseTierSystem(), false, "Scourge cannot use permanent undead tier system");
@@ -1664,13 +1711,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             S.FreeTier = false;
             c.eq(S.tierCanPromote(sbBro, "barrow_knight"), false, "Soulbound never borrows permanent tier promotion");
 
-            // Verify 5-day (120h) workshop mount crafting cooldown & exact craft+upgrade > direct craft pricing.
+            // Verify 5-day (120h) workshop mount crafting cooldown.
             local savedRes44 = S.get("Reserve");
             local savedMoney44 = ::World.Assets.getMoney();
             local savedCd44 = ::World.Flags.getAsInt(MC.WorkshopMountCooldownFlag);
             ::World.Flags.set(MC.WorkshopMountCooldownFlag, 0);
             S.set("Reserve", 30);
-            ::World.Assets.addMoney(2000);
+            ::World.Assets.addMoney(3000);
             local c1Msg = MC.craftWorkshopMount(boneNagRecipe);
             c.ok(c1Msg.find("5 天") != null, "First sworn workshop mount craft succeeds and starts 5-day cooldown");
             c.eq(MC.workshopMountCooldownLeftHours(), 120, "Workshop mount cooldown equals 120 hours (5 days)");
@@ -2094,6 +2141,155 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         if (err != null) throw err;
     };
 
+    // ───────────────────────── #55: Pet HP Restoration, 7-Stat Restraint, BP Boss Caps & Undead Quirks ─────────────────────────
+    local function test_55_pet_restraint_and_quirks( _arena, _next )
+    {
+        local c = T.newChecker();
+        local spawned = [];
+        try
+        {
+            if ("AC_PH_Compat" in ::getroottable() && ::AC_PH_Compat != null)
+            {
+                c.approx(::AC_PH_Compat.PetHpMult, 1.0, 0.001, "AC_PH_Compat.PetHpMult restored to 1.0");
+                c.eq(::AC_PH_Compat.getPetStatPenaltyPct(), 15, "PetTameStatPenaltyPct default == 15%");
+
+                // Black Pyramid boss caps.
+                local ch = ::AC_PH_Compat.Champions;
+                c.eq(ch.bp_spider.Stats.ActionPoints, 1, "bp_spider AP capped to +1");
+                c.approx(ch.bp_spider.Stats.DamageDirectAdd, 0.1, 0.001, "bp_spider DirectAdd capped to 0.1");
+                c.approx(ch.bp_ghoul.Stats.DamageDirectAdd, 0.1, 0.001, "bp_ghoul DirectAdd capped to 0.1");
+                c.eq(ch.bp_direwolf.Stats.ActionPoints, 1, "bp_direwolf AP capped to +1");
+                c.approx(ch.bp_direwolf.Stats.DamageDirectAdd, 0.1, 0.001, "bp_direwolf DirectAdd capped to 0.1");
+                c.eq(ch.bp_serpent.Stats.ActionPoints, 1, "bp_serpent AP capped to +1");
+                c.approx(ch.bp_lindwurm.Stats.DamageDirectAdd, 0.1, 0.001, "bp_lindwurm DirectAdd capped to 0.1");
+
+                // Wild beast pet (Lindwurm): 100% HP (1100), 100% Armor (400/200), 100% DamageTotalMult, -15% positive 7 stats, -10 RDef preserved!
+                local noodleItem = ::new("scripts/items/accessory/wardog_item");
+                noodleItem.setType(::Const.Companions.TypeList.Noodle);
+                c.eq(noodleItem.m.Attributes.Hitpoints, 1100, "Lindwurm pet item has full 1100 HP");
+                local nTile = ::Tactical.getTileSquare(_arena.X + 2, _arena.Y + 5);
+                local noodle = ::Tactical.spawnEntity("scripts/companions/types/companions_noodle", nTile.SquareCoords.X, nTile.SquareCoords.Y);
+                spawned.push(noodle);
+                noodle.setItem(noodleItem);
+                noodle.setFaction(::Const.Faction.PlayerAnimals);
+                noodle.applyCompanionScaling();
+                c.eq(noodle.getSkills().hasSkill("effects.ac_tamed_restraint"), true, "Lindwurm pet receives effects.ac_tamed_restraint");
+                c.eq(noodle.getHitpointsMax(), 1100, "Lindwurm live HP == 1100 (100%)");
+                c.eq(noodle.getArmorMax(::Const.BodyPart.Body), 400, "Lindwurm body armor unchanged (400)");
+                c.eq(noodle.getArmorMax(::Const.BodyPart.Head), 200, "Lindwurm head armor unchanged (200)");
+                c.approx(noodle.getCurrentProperties().DamageTotalMult, 1.0, 0.001, "Lindwurm DamageTotalMult unchanged (1.0)");
+                c.eq(noodle.getCurrentProperties().getMeleeSkill(), 63, "Lindwurm MeleeSkill 75 * 0.85 == 63");
+                c.eq(noodle.getCurrentProperties().getMeleeDefense(), 8, "Lindwurm MeleeDefense 10 * 0.85 == 8");
+                c.eq(noodle.getCurrentProperties().getRangedDefense(), -10, "Lindwurm negative RangedDefense stays -10 (never improved)");
+                if ("Tail" in noodle.m && noodle.m.Tail != null && !noodle.m.Tail.isNull())
+                {
+                    spawned.push(noodle.m.Tail);
+                    c.eq(noodle.m.Tail.getSkills().hasSkill("effects.ac_tamed_restraint"), true, "Lindwurm tail also receives effects.ac_tamed_restraint");
+                    c.eq(noodle.m.Tail.getCurrentProperties().getMeleeSkill(), 63, "Lindwurm tail MeleeSkill == 63");
+                }
+
+                // Store wardog strictly excluded from restraint.
+                local dogItem = ::new("scripts/items/accessory/wardog_item");
+                local dTile = ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 5);
+                local dog = ::Tactical.spawnEntity("scripts/companions/types/companions_wardog", dTile.SquareCoords.X, dTile.SquareCoords.Y);
+                spawned.push(dog);
+                dog.setItem(dogItem);
+                dog.setFaction(::Const.Faction.PlayerAnimals);
+                dog.applyCompanionScaling();
+                c.eq(dog.getSkills().hasSkill("effects.ac_tamed_restraint"), false, "Store wardog excluded from effects.ac_tamed_restraint");
+            }
+
+            if ("BGP" in ::getroottable() && "NecroPet" in ::BGP && ::BGP.HasAC)
+            {
+                c.approx(::BGP.NecroPet.HpMult, 1.0, 0.001, "BGP.NecroPet.HpMult restored to 1.0");
+
+                // Ordinary bound undead pet: 100% HP, gets bgp_bound_restraint, unlife excluded from quirk pool.
+                local uType = ::BGP.NecroPet.getTypeForScript("scripts/entity/tactical/enemies/skeleton_medium", true);
+                local uItem = ::new("scripts/items/accessory/wardog_item");
+                uItem.setType(uType);
+                uItem.m.Attributes.Hitpoints = 100;
+                uItem.m.Attributes.MeleeSkill = 80;
+                uItem.m.Attributes.MeleeDefense = 20;
+                uItem.m.Attributes.Stamina = 100;
+                local uPool = ::BGP.NecroPet.getQuirkPool(uItem);
+                c.eq(uPool.find("scripts/skills/bgp_quirks/bgp_quirk_unlife"), null, "ordinary undead pet quirk pool excludes bgp_quirk_unlife");
+
+                local uTile = ::Tactical.getTileSquare(_arena.X + 5, _arena.Y + 5);
+                local uEnt = ::Tactical.spawnEntity("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_medium", uTile.SquareCoords.X, uTile.SquareCoords.Y);
+                spawned.push(uEnt);
+                uEnt.setItem(uItem);
+                uEnt.setFaction(::Const.Faction.PlayerAnimals);
+                uEnt.applyCompanionScaling();
+                c.eq(uEnt.getSkills().hasSkill("effects.bgp_bound_restraint"), true, "ordinary undead pet receives effects.bgp_bound_restraint");
+                c.eq(uEnt.getHitpointsMax(), 100, "ordinary undead pet retains 100% HP");
+                c.eq(uEnt.getCurrentProperties().getMeleeSkill(), 68, "ordinary undead pet MeleeSkill 80 * 0.85 == 68");
+                c.eq(uEnt.getCurrentProperties().getMeleeDefense(), 17, "ordinary undead pet MeleeDefense 20 * 0.85 == 17");
+
+                // Pale Sovereign Barrow Guard excluded from restraint & keeps unlife in pool.
+                local guardItem = S.makeGuard(false);
+                local gPool = ::BGP.NecroPet.getQuirkPool(guardItem);
+                c.ok(gPool.find("scripts/skills/bgp_quirks/bgp_quirk_unlife") != null, "Pale Sovereign Barrow Guard keeps bgp_quirk_unlife in pool");
+                local gTile = ::Tactical.getTileSquare(_arena.X + 6, _arena.Y + 5);
+                local gEnt = ::Tactical.spawnEntity("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_light", gTile.SquareCoords.X, gTile.SquareCoords.Y);
+                spawned.push(gEnt);
+                gEnt.setItem(guardItem);
+                gEnt.setFaction(::Const.Faction.PlayerAnimals);
+                gEnt.applyCompanionScaling();
+                c.eq(gEnt.getSkills().hasSkill("effects.bgp_bound_restraint"), false, "Pale Sovereign Barrow Guard excluded from effects.bgp_bound_restraint");
+
+                // Undead poison effect: -1 AP and -10% DamageTotalMult.
+                local pTile = ::Tactical.getTileSquare(_arena.X + 7, _arena.Y + 5);
+                local pDummy = T.spawnUnit("scripts/entity/tactical/enemies/bandit_raider", ::Const.Faction.Enemy, pTile.SquareCoords.X, pTile.SquareCoords.Y);
+                spawned.push(pDummy);
+                local ap0 = pDummy.getActionPointsMax();
+                local dmg0 = pDummy.getCurrentProperties().DamageTotalMult;
+                pDummy.getSkills().add(::new("scripts/skills/effects/bgp_undead_poison_effect"));
+                pDummy.getSkills().update();
+                c.eq(ap0 - pDummy.getActionPointsMax(), 1, "bgp_undead_poison_effect reduces AP by 1");
+                c.approx(pDummy.getCurrentProperties().DamageTotalMult / dmg0, 0.9, 0.005, "bgp_undead_poison_effect reduces DamageTotalMult by 10%");
+            }
+
+            // HSC Duel of Champions victor awakening: doubles Tarnished Champion bonuses (+10%, +4 fat rec, +10% pen) and removes -25% Resolve.
+            if ("HSC_ChampionRules" in ::getroottable() && ::HSC_ChampionRules != null && "HumanSlaveCapture" in ::getroottable())
+            {
+                local hTile = ::Tactical.getTileSquare(_arena.X + 8, _arena.Y + 5);
+                local champBro = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, hTile.SquareCoords.X, hTile.SquareCoords.Y);
+                spawned.push(champBro);
+                local bp = champBro.getBaseProperties();
+                bp.Hitpoints = 100; bp.Stamina = 100; bp.Bravery = 100; bp.MeleeSkill = 100; bp.RangedSkill = 100; bp.MeleeDefense = 100; bp.RangedDefense = 100;
+                bp.FatigueRecoveryRate = 15; bp.DamageDirectAdd = 0.0;
+                champBro.getSkills().add(::new("scripts/skills/traits/hsc_tarnished_champion_trait"));
+                champBro.getSkills().update();
+                local pPre = champBro.getCurrentProperties();
+                c.approx(pPre.HitpointsMult, 1.05, 0.002, "base Tarnished Champion HitpointsMult == 1.05");
+                c.approx(pPre.MeleeSkillMult, 1.05, 0.002, "base Tarnished Champion MeleeSkillMult == 1.05");
+                c.approx(pPre.BraveryMult, 0.75, 0.002, "base Tarnished Champion BraveryMult == 0.75 (-25%)");
+                c.eq(pPre.FatigueRecoveryRate, 17, "base Tarnished Champion FatigueRecoveryRate == 15 + 2");
+                c.approx(pPre.DamageDirectAdd, 0.05, 0.002, "base Tarnished Champion DamageDirectAdd == +0.05");
+
+                local duelEv = ::new("scripts/events/events/hsc_event_10_champion_duel");
+                c.eq(duelEv.grantDuelVictorAwakening(champBro), true, "first grantDuelVictorAwakening returns true");
+                c.eq(duelEv.grantDuelVictorAwakening(champBro), false, "second grantDuelVictorAwakening is idempotent (no 4x stacking)");
+                local pPost = champBro.getCurrentProperties();
+                c.approx(pPost.HitpointsMult, 1.10, 0.002, "Duel Victor Tarnished Champion HitpointsMult == 1.10 (+10%)");
+                c.approx(pPost.StaminaMult, 1.10, 0.002, "Duel Victor Tarnished Champion StaminaMult == 1.10 (+10%)");
+                c.approx(pPost.MeleeSkillMult, 1.10, 0.002, "Duel Victor Tarnished Champion MeleeSkillMult == 1.10 (+10%)");
+                c.approx(pPost.RangedSkillMult, 1.10, 0.002, "Duel Victor Tarnished Champion RangedSkillMult == 1.10 (+10%)");
+                c.approx(pPost.MeleeDefenseMult, 1.10, 0.002, "Duel Victor Tarnished Champion MeleeDefenseMult == 1.10 (+10%)");
+                c.approx(pPost.RangedDefenseMult, 1.10, 0.002, "Duel Victor Tarnished Champion RangedDefenseMult == 1.10 (+10%)");
+                c.approx(pPost.BraveryMult, 1.00, 0.002, "Duel Victor Tarnished Champion BraveryMult == 1.00 (0% penalty)");
+                c.eq(pPost.FatigueRecoveryRate, 19, "Duel Victor Tarnished Champion FatigueRecoveryRate == 15 + 4");
+                c.approx(pPost.DamageDirectAdd, 0.10, 0.002, "Duel Victor Tarnished Champion DamageDirectAdd == +0.10");
+            }
+        }
+        catch (eP) { c.ok(false, "pet restraint test exception: " + eP); }
+        foreach (u in spawned)
+            T.despawnUnit(u);
+
+        T.finishCase(55, "test_55_pet_restraint_and_quirks", c);
+        _next();
+    };
+
     // ───────────────────────── Bootstrap & Sequential Runner ─────────────────────────
     T.registerGroup(mod, "g2", {
         Title = "P2 Content: 34 Mounts, 14 Armors, Economy, Forge, Bone-Binding, Perks & Spectral Knight",
@@ -2113,7 +2309,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.caseRun(53, "test_53_bbfusion_exclusion", test_53_bbfusion_exclusion);
             T.caseRun(54, "test_54_forge_desecrate_and_factory_armor", test_54_forge_desecrate_and_factory_armor);
 
-            // Phase 2: Combined World + Tactical tests (#02 Body/Head Split, #17 Spectral Knight, #34 Unicorn/Nightmare).
+            // Phase 2: Combined World + Tactical tests (#02 Body/Head Split, #17 Spectral Knight, #34 Unicorn/Nightmare, #55 Pet Restraint & Quirks).
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
             dummySpec.Faction <- ::Const.Faction.Enemy;
             dummySpec.Variant <- 0;
@@ -2123,7 +2319,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 T.runSeq([
                     function(next) { test_02_all_34_mounts_durability_and_derived(arena, next); },
                     function(next) { test_17_spectral_knight_full(arena, next); },
-                    function(next) { test_34_castle_teaching_unicorn_nightmare(arena, next); }
+                    function(next) { test_34_castle_teaching_unicorn_nightmare(arena, next); },
+                    function(next) { test_55_pet_restraint_and_quirks(arena, next); }
                 ], function()
                 {
                     _done(_ts);
