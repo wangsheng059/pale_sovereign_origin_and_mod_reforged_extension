@@ -1553,6 +1553,7 @@ impl FlatActor {
         let duelist = if self.perks & PERK_DUELIST != 0 && self.has_shield() { self.def_ri } else { 0 };
         self.off_ri = n(13, 0.0) as i8 - duelist;
         self.body_recv = [n(15, 1.0), n(16, 1.0), n(17, 1.0)];
+        self.dir_factor = n(18, 1.0);
     }
 
     /// `racial.schrat`: the shield it grows takes 70% of all damage while it holds.

@@ -2244,6 +2244,7 @@ fn parse_live_public_value_inner(
             if let Some(props) = av["dmgM"].as_array() {
                 a.load_damage_properties(props);
             }
+            a.fa_stacks = av["faSt"].as_i64().unwrap_or(0).clamp(0, FA_MOST.into()) as i8;
             a.hydrate_default_skill_slots();
             a.load_beast(av, state.round);
             if !has_explicit_bag_bombs && (a.bomb_mask & BOMB_IN_BAG) != 0 {

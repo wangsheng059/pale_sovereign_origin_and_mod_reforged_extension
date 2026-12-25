@@ -540,6 +540,8 @@ pub const FL2_HAS_HORRIFIC_SCREAM: u32 = 1 << 31;
 pub const GEN87_PROTOCOL_VERSION: &str = "gen87.skillslot16_bag2_ebc3.v1";
 pub const GEN88_PROTOCOL_VERSION: &str = "gen88.round6.v1";
 pub const MAX_SKILL_SLOTS: usize = 24;
+/// `perk.fast_adaption` has no limit of its own; more misses in a row than this do not happen.
+pub const FA_MOST: i8 = 20;
 pub const MAX_BAG_WEAPON_SLOTS: usize = 2;
 
 // ---- Dynamic positional buff/terrain state bitflags (`FlatActor::pos_buff_state: u8`) ----

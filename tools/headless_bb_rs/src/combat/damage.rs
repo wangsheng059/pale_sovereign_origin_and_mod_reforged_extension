@@ -587,7 +587,7 @@ pub fn expected_hit_against(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize,
     }
     // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
     let rib_m = between_the_ribs_mult(b, atk_uid, tgt_uid, prof);
-    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m * webbed_prey_mult(tgt, prof)).max(0.0);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * atk.dir_factor * rib_m * webbed_prey_mult(tgt, prof)).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = (raw_dir - 0.95).min(0.95);
         0.95 * (1.0 - p_full) + 1.0 * p_full

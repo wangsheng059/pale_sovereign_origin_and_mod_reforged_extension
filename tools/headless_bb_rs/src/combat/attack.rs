@@ -1385,7 +1385,8 @@ fn resolve_expected_hit(
         eff_dir_add += if (b.actors[atk_uid].flags & FL_IS_BOW) != 0 { 0.10 } else { 0.20 };
     }
     let rib_m = between_the_ribs_mult(b, atk_uid, actual_tgt, prof);
-    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m * webbed_prey_mult(&b.actors[actual_tgt], prof)).max(0.0);
+    let factor = b.actors[atk_uid].dir_factor * rib_m * webbed_prey_mult(&b.actors[actual_tgt], prof);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * factor).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = (raw_dir - 0.95).min(0.95);
         0.95 * (1.0 - p_full) + 1.0 * p_full
@@ -2390,7 +2391,7 @@ fn resolve_hit_roll(
             }
         }
         if (b.actors[atk_uid].perks & PERK_FAST_ADAPTION) != 0 {
-            b.actors[atk_uid].fa_stacks = (b.actors[atk_uid].fa_stacks + 1).min(5);
+            b.actors[atk_uid].fa_stacks = (b.actors[atk_uid].fa_stacks + 1).min(FA_MOST);
         }
         // Gen 88 (#28): Tempo stacks ONLY on active turn, non-ranged sword weapon attack, deduped by (skill_seq, target_uid)
         if !prof.is_ranged
@@ -2892,7 +2893,8 @@ fn resolve_hit_roll(
     eff_dir_add += veterans::gap_spread(b, atk_uid, prof);
     // Exact Reforged `special.rf_direct_damage_limiter` + Gen 88 (#85) `perk.rf_between_the_ribs` (DamageRegularMult & DamageDirectMult)
     let rib_m = between_the_ribs_mult(b, atk_uid, actual_tgt, prof);
-    let raw_dir = ((prof.dir_mult + eff_dir_add) * rib_m * webbed_prey_mult(&b.actors[actual_tgt], prof)).max(0.0);
+    let factor = b.actors[atk_uid].dir_factor * rib_m * webbed_prey_mult(&b.actors[actual_tgt], prof);
+    let raw_dir = ((prof.dir_mult + eff_dir_add) * factor).max(0.0);
     let dir_m = if prof.dir_mult < 0.999 && raw_dir > 0.95 {
         let p_full = ((raw_dir - 0.95).min(0.95) * 100.0).round() as i32;
         if b.rng.randint(1, 100) <= p_full { 1.0 } else { 0.95 }

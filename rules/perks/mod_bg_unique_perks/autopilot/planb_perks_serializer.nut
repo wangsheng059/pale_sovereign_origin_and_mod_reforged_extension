@@ -2,9 +2,16 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
+// Perks the engine has a rule for and no other field tells it about. They go by name.
+F.PerksByName <- ["perk.fast_adaption", "perk.anticipation", "perk.rf_target_practice", "perk.mastery.sword", "perk.mastery.mace",
+    "perk.mastery.dagger", "perk.mastery.axe", "perk.mastery.polearm"];
+
 F.serializeActorPerksR5Json <- function( _ctx )
 {
-    local u = _ctx.u, uSk = _ctx.uSk, cp = _ctx.cp, visIds = _ctx.visIds, s = "";
+    local u = _ctx.u, uSk = _ctx.uSk, cp = _ctx.cp, visIds = _ctx.visIds, s = "", named = "";
+    foreach (id in this.PerksByName)
+        if (uSk.hasSkill(id)) named += (named == "" ? "" : ",") + "\"" + id + "\"";
+    if (named != "") s += ",\"perks\":[" + named + "]";
     if (uSk.hasSkill("perk.quick_hands")) s += ",\"hasQH\":true";
     if (uSk.hasSkill("perk.rf_hybridization")) s += ",\"hasHyb\":true";
     try { if (cp.IsSpecializedInCleavers) s += ",\"hasMClv\":true"; } catch (eMClv) {}

@@ -125,7 +125,7 @@ F.damagePropertiesJson <- function( _actor, _cp )
         _cp.DamageReceivedTotalMult, _cp.DamageReceivedRegularMult, _cp.DamageReceivedArmorMult,
         _cp.DamageReceivedMeleeMult, _cp.DamageReceivedRangedMult, _cp.DamageReceivedDirectMult,
         _cp.DamageAgainstMult[::Const.BodyPart.Head], _cp.OffensiveReachIgnore, _cp.DefensiveReachIgnore,
-        body[0], body[1], body[2]
+        body[0], body[1], body[2], _cp.DamageDirectMult
     ];
     local json = "";
     foreach (i, value in list)
@@ -282,6 +282,8 @@ F.serializeActorCoreJson <- function( _ctx )
         s += ",\"lvlFat\":" + lFat + ",\"lvlAp\":" + u.getLevelActionPointCost().tointeger();
     } catch (eMVC) {}
     s += this.damagePropertiesJson(u, cp);
+    local adaption = uSk.getSkillByID("perk.fast_adaption");
+    if (adaption != null && adaption.m.Stacks > 0) s += ",\"faSt\":" + adaption.m.Stacks;
     if (cascade) s += ",\"pCascade\":true";
     local paleCombat = this.capturePaleCombatState(u);
     foreach (key, value in paleCombat)

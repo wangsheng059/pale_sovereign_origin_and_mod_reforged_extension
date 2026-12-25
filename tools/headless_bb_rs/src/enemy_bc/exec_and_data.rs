@@ -1499,6 +1499,16 @@ fn write_ebc_dataset_v5_bin(samples: &[Box<EbcSampleV6>], out_path: &str) -> Res
     std::fs::write(out_path, &buf).map_err(|e| format!("write {out_path}: {e}"))
 }
 
+/// `esk.w`, the weapon as the recorder saw it: `[min, max, armor %, direct %]`. Without a roll it is a placeholder.
+fn load_recorded_weapon(a: &mut FlatActor, esk: &Value) {
+    let n = |i: usize| esk["w"][i].as_i64().unwrap_or(0);
+    if n(1) <= 0 { return; }
+    (a.dmg_min, a.dmg_max) = (n(0) as i16, n(1) as i16);
+    let share = |i: usize| n(i) as f32 * 0.01;
+    if share(2) > 0.05 { a.arm_mult = share(2); }
+    if share(3) > 0.0 && share(3) <= 1.0 { a.dir_mult = share(3); }
+}
+
 /// The battle as a recorded enemy saw it, his index, and the game's ids of all units.
 /// `v` is one line of the live decision logs.
 pub fn board_of_live_record(v: &Value, seed: u64) -> Option<(FlatBattleState, usize, Vec<(i64, usize)>)> {
@@ -1590,17 +1600,7 @@ pub fn board_of_live_record(v: &Value, seed: u64) -> Option<(FlatBattleState, us
         b.is_ambush = ia;
     }
     if let Some(esk) = v.get("esk") {
-        if let Some(warr) = esk.get("w").and_then(|x| x.as_array()) {
-            if warr.len() >= 4 {
-                let wmin = warr[0].as_i64().unwrap_or(0) as i16;
-                let wmax = warr[1].as_i64().unwrap_or(0) as i16;
-                if wmax > 0 { b.actors[uid].dmg_min = wmin; b.actors[uid].dmg_max = wmax; }
-                let warm = warr[2].as_i64().unwrap_or(100) as f32 * 0.01;
-                let wdir = warr[3].as_i64().unwrap_or(25) as f32 * 0.01;
-                if warm > 0.05 { b.actors[uid].arm_mult = warm; }
-                if wdir > 0.0 && wdir <= 1.0 { b.actors[uid].dir_mult = wdir; }
-            }
-        }
+        load_recorded_weapon(&mut b.actors[uid], esk);
         if let Some(sarr) = esk.get("s").and_then(|x| x.as_array()) {
             let converted: Vec<Value> = sarr.iter().filter_map(|it| {
                 let a = it.as_array()?;
@@ -2005,17 +2005,7 @@ pub fn extract_ebc_dataset_from_live_jsonl_opts(
                 b.is_ambush = ia;
             }
             if let Some(esk) = v.get("esk") {
-                if let Some(warr) = esk.get("w").and_then(|x| x.as_array()) {
-                    if warr.len() >= 4 {
-                        let wmin = warr[0].as_i64().unwrap_or(0) as i16;
-                        let wmax = warr[1].as_i64().unwrap_or(0) as i16;
-                        if wmax > 0 { b.actors[uid].dmg_min = wmin; b.actors[uid].dmg_max = wmax; }
-                        let warm = warr[2].as_i64().unwrap_or(100) as f32 * 0.01;
-                        let wdir = warr[3].as_i64().unwrap_or(25) as f32 * 0.01;
-                        if warm > 0.05 { b.actors[uid].arm_mult = warm; }
-                        if wdir > 0.0 && wdir <= 1.0 { b.actors[uid].dir_mult = wdir; }
-                    }
-                }
+                load_recorded_weapon(&mut b.actors[uid], esk);
                 if let Some(sarr) = esk.get("s").and_then(|x| x.as_array()) {
                     let converted: Vec<Value> = sarr.iter().filter_map(|it| {
                         let a = it.as_array()?;

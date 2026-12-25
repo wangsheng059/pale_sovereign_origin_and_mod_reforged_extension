@@ -175,6 +175,8 @@ pub struct FlatActor {
     pub dmg_tot_mult: f32,
     pub melee_mult: f32,
     pub ranged_mult: f32,
+    /// `DamageDirectMult`, a factor on the whole share that goes past the armor.
+    pub dir_factor: f32,
     pub dir_add: f32,
     pub dir_melee_add: f32,
     pub dir_ranged_add: f32,
@@ -233,6 +235,7 @@ pub struct FlatActor {
     /// `effects.withered` and `effects.chilled`: turns left. Both weigh less with every turn.
     pub withered_turns: i8,
     pub chilled_turns: i8,
+    /// Misses in a row that `perk.fast_adaption` turns into +10 to hit each.
     pub fa_stacks: i8,
     pub kf_turns: i8,
     pub reach_adv_stacks: i8,
@@ -739,6 +742,7 @@ impl Default for FlatActor {
             dmg_tot_mult: 1.0,
             melee_mult: 1.0,
             ranged_mult: 1.0,
+            dir_factor: 1.0,
             dir_add: 0.0,
             dir_melee_add: 0.0,
             dir_ranged_add: 0.0,
