@@ -1,6 +1,6 @@
 use super::*;
 use crate::combat::find_lunge_dest;
-use crate::hex::zoc_count_at;
+use crate::hex::{can_aim, has_los, zoc_count_at};
 use crate::policy::{
     aim, blow_against, can_charge_to, has_blow_at_hand, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
 };
@@ -1123,4 +1123,25 @@ fn a_board_that_does_not_say_knows_what_orcs_are_like() {
     orc["ai"] = json!([50, 25, 25, 0, 0, 50, 80, 0, 0]);
     assert_eq!(scene(vec![orc, unit(2, 0, 6, 10)]).actors[0].taste.wall, 50);
     assert_eq!(scene(vec![unit(1, 1, 6, 6), unit(2, 0, 6, 10)]).actors[0].taste.wall, 100);
+}
+
+#[test]
+fn no_hill_keeps_an_enemy_from_shooting() {
+    let mut archer = unit(1, 1, 6, 2);
+    (archer["isRng"], archer["isBow"], archer["ammo"], archer["pMaxR"]) = (json!(true), json!(true), json!(10), json!(7));
+    archer["skSlots"] = json!([["actives.quick_shot", 4, 10, 2, 7, 0, 13]]);
+    let mut b = scene(vec![archer, unit(2, 0, 6, 7)]);
+    let (here, there) = (b.actors[0].tile, b.actors[1].tile);
+    let map = std::sync::Arc::make_mut(&mut b.map);
+    for t in 0..map.n_tiles {
+        if map.tile_dist(t as i16, here) == 2 {
+            map.levels[t] = 2;
+        }
+    }
+    assert!(!has_los(&b.map, here, there));
+    assert!(can_aim(&b, 0, here, there) && !can_aim(&b, 1, there, here), "only the enemies");
+    on_actor_turn_start(&mut b, 0);
+    let ammo = b.actors[0].ammo;
+    step_ordinary(&mut b, 0, REGIME_ENEMY_AGGRO);
+    assert!(b.actors[0].ammo < ammo && b.actors[0].tile == here);
 }

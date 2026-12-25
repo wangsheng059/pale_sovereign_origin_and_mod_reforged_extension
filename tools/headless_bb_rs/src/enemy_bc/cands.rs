@@ -1,6 +1,6 @@
 use super::model::*;
 use crate::combat::*;
-use crate::hex::{has_los, zoc_count_at};
+use crate::hex::{can_aim, zoc_count_at};
 use crate::policy::*;
 use crate::state::*;
 
@@ -1097,7 +1097,7 @@ pub fn generate_enemy_bc_cands_mode(
                 let d = b.map.tile_dist(a.tile, ft);
                 let delta = b.map.levels[a.tile as usize] - b.map.levels[ft as usize];
                 if sub_op == ESUB_BOMB_GRAVE_CHILL && !(0..=3).contains(&delta) { continue; }
-                if d < rmin || d > rmax + if is_sling { delta.max(0) as i32 } else { 0 } || !has_los(&b.map, a.tile, ft) {
+                if d < rmin || d > rmax + if is_sling { delta.max(0) as i32 } else { 0 } || !can_aim(b, uid, a.tile, ft) {
                     continue;
                 }
                 let mut f_cnt = 0i32;
@@ -1406,7 +1406,7 @@ pub fn generate_enemy_bc_cands_mode(
                     let (as_rmin, as_rmax) = a.slot_range(SSID_AIMED_SHOT, 2, 8);
                     // An aimed shot flies farther than the usual one.
                     let aim = if best_t1 >= 0 { best_t1 } else {
-                        foes[..nf].iter().filter(|&&fi| has_los(&b.map, a.tile, b.actors[fi].tile))
+                        foes[..nf].iter().filter(|&&fi| can_aim(b, uid, a.tile, b.actors[fi].tile))
                             .min_by_key(|&&fi| b.map.tile_dist(a.tile, b.actors[fi].tile)).map_or(-1, |&fi| fi as i16)
                     };
                     let d_bt1 = if aim >= 0 { b.map.tile_dist(a.tile, b.actors[aim as usize].tile) } else { 99 };

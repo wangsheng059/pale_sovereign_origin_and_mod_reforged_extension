@@ -460,7 +460,7 @@ pub(super) fn try_movement(
                     }
                     let df = b.map.tile_dist(tile, fe.tile);
                     let dl = tl - (b.map.levels[fe.tile as usize] as i32);
-                    if df >= pri.min_r && df <= pri.max_r + dl.max(0) && has_los(&b.map, tile, fe.tile) {
+                    if df >= pri.min_r && df <= pri.max_r + dl.max(0) && can_aim(b, uid, tile, fe.tile) {
                         best_any_d = best_any_d.min(df);
                         if find_ranged_cover_blocker_from(b, uid, tile, fi).is_none() {
                             best_clear_d = best_clear_d.min(df);

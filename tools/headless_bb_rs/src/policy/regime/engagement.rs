@@ -193,7 +193,7 @@ pub(super) fn try_attacks_and_walls(
                 if n_active_foes > 0 && fe.morale == MORALE_FLEEING { continue; }
                 let df = b.map.tile_dist(a.tile, fe.tile);
                 let dl = (cur_lvl_e - b.map.levels[fe.tile as usize] as i32).max(0);
-                if df >= pri.min_r && df <= pri.max_r + dl && has_los(&b.map, a.tile, fe.tile) {
+                if df >= pri.min_r && df <= pri.max_r + dl && can_aim(b, uid, a.tile, fe.tile) {
                     if used_ta_pre {
                         cur_clear_cnt_e += 1;
                     } else {
@@ -272,7 +272,7 @@ pub(super) fn try_attacks_and_walls(
                             if n_active_foes > 0 && fe.morale == MORALE_FLEEING { continue; }
                             let df = b.map.tile_dist(t, fe.tile);
                             let dl = (tl_e - b.map.levels[fe.tile as usize] as i32).max(0);
-                            if df >= pri.min_r && df <= pri.max_r + dl && has_los(&b.map, t, fe.tile) {
+                            if df >= pri.min_r && df <= pri.max_r + dl && can_aim(b, uid, t, fe.tile) {
                                 if find_ranged_cover_blocker_from(b, uid, t, fi).is_none() {
                                     dst_clear_e += 1;
                                     best_clear_df = best_clear_df.min(df);
@@ -453,7 +453,7 @@ pub(super) fn try_attacks_and_walls(
                 let max_r_eff = pri.max_r + dl.max(0);
                 d >= pri.min_r
                     && d <= max_r_eff
-                    && has_los(&b.map, a.tile, e.tile)
+                    && can_aim(b, uid, a.tile, e.tile)
                     && (!e.has_shield() || e.is_ranged() || (e.flags & FL_HVT_CASTER) != 0)
             });
         let mut best_ti: Option<usize> = None;
@@ -467,7 +467,7 @@ pub(super) fn try_attacks_and_walls(
             if d < pri.min_r || d > max_r_eff || (!pri.is_ranged && dl.abs() > 1) {
                 continue;
             }
-            if pri.is_ranged && !has_los(&b.map, a.tile, e.tile) {
+            if pri.is_ranged && !can_aim(b, uid, a.tile, e.tile) {
                 continue;
             }
             let (rip_veto_s, rip_pen_s) = riposte_counter_risk_rs(b, uid, fi, a.tile, &pri);

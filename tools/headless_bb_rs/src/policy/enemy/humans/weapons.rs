@@ -1,6 +1,6 @@
 //! Changing between a shooter's weapon and his sidearm, or between a fighter's weapon and what he throws.
 
-use crate::hex::{has_los, zoc_count_at};
+use crate::hex::{can_aim, zoc_count_at};
 use crate::policy::{has_usable_ammo, is_ranged_ammo_depleted};
 use crate::state::*;
 
@@ -61,7 +61,7 @@ fn missiles(b: &FlatBattleState, uid: usize, engaged: bool) -> Option<(usize, i1
     let (i, cost) = bagged(a, |w| w.kind == BAG_WEP_THROWING).filter(|&(i, _)| a.bag_weapons[i].can_shoot())?;
     let w = &a.bag_weapons[i];
     let range = i32::from(w.min_r)..=i32::from(w.max_r);
-    let in_range = |o: &FlatActor| range.contains(&b.map.tile_dist(a.tile, o.tile)) && has_los(&b.map, a.tile, o.tile);
+    let in_range = |o: &FlatActor| range.contains(&b.map.tile_dist(a.tile, o.tile)) && can_aim(b, uid, a.tile, o.tile);
     let affordable = a.ap - cost >= i16::from(w.ap_cost) && a.can_afford_skill_fat(w.fat_cost.into());
     (affordable && foes(b, uid).any(in_range) && !threatened(b, uid)).then_some((i, cost))
 }

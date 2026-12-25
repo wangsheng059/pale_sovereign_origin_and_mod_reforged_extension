@@ -7,7 +7,7 @@ use super::CUTOFF;
 use crate::combat::{
     calc_hitchance, deathblow_applies, execute_attack, find_ranged_cover_blocker_from, forecast_damage, AttackProfile,
 };
-use crate::hex::{has_los, zoc_count_at};
+use crate::hex::{can_aim, has_los, zoc_count_at};
 use crate::policy::enemy::{moves::is_shooter, strike::main_hand_skill};
 use crate::policy::has_usable_ammo;
 use crate::state::*;
@@ -158,7 +158,7 @@ fn best_target(b: &FlatBattleState, uid: usize) -> Option<(usize, f32)> {
     let near = |o: &FlatActor| {
         o.side != a.side && o.alive_on_map() && (plain.min_r..=plain.max_r).contains(&b.map.tile_dist(a.tile, o.tile))
             && (plain.is_ranged || (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1)
-            && has_los(&b.map, a.tile, o.tile)
+            && can_aim(b, uid, a.tile, o.tile)
     };
     let reached = (0..b.n_actors).filter(|&i| near(&b.actors[i]));
     if plain.is_ranged {

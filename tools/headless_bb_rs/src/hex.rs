@@ -7,6 +7,13 @@ use crate::state::{
     PERK2_PHALANX, PERK_SHIELD_SERGEANT, Talent,
 };
 
+/// Whether `uid` could aim from `from` at somebody on `to`. Hills and trees never keep an enemy from shooting: over 1,700
+/// recorded shots he picked men behind them as often as others, even men whom none of his side had in sight.
+#[inline]
+pub fn can_aim(b: &FlatBattleState, uid: usize, from: i16, to: i16) -> bool {
+    b.has_own_ai(uid) && !b.is_mirror || has_los(&b.map, from, to)
+}
+
 /// Exact Battle Brothers odd-q cube-coordinate hex Line-of-Sight check (symmetric, with 3D cliff overhang slope occlusion).
 #[inline]
 pub fn has_los(map: &FlatMap, t1: i16, t2: i16) -> bool {

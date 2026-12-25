@@ -5,7 +5,7 @@ use super::riders::could_charge;
 use super::strike::{fatigue_price, hurt, mount_fatigue_price, swing_hurt, target_value, DAMAGE_VALUE};
 use super::survey::{is_bad_tile, Survey, PURSUE_OTHER};
 use crate::combat::{calc_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
-use crate::hex::{compute_reachable, has_los, zoc_count_at, ReachGrid};
+use crate::hex::{can_aim, compute_reachable, zoc_count_at, ReachGrid};
 use crate::policy::{execute_candidate_rs, has_usable_ammo, is_ranged_ammo_depleted, CandidateAction, REGIME_ENEMY_AGGRO, RELOAD_KIND};
 use crate::state::*;
 
@@ -66,9 +66,9 @@ fn shots(a: &FlatActor) -> Vec<Shot> {
     out
 }
 
-fn in_range(b: &FlatBattleState, from: i16, foe: usize, p: &AttackProfile) -> bool {
+fn in_range(b: &FlatBattleState, uid: usize, from: i16, foe: usize, p: &AttackProfile) -> bool {
     let to = b.actors[foe].tile;
-    (p.min_r.max(1)..=p.max_r).contains(&b.map.tile_dist(from, to)) && has_los(&b.map, from, to)
+    (p.min_r.max(1)..=p.max_r).contains(&b.map.tile_dist(from, to)) && can_aim(b, uid, from, to)
 }
 
 fn targets(b: &FlatBattleState, uid: usize) -> Vec<usize> {
@@ -131,12 +131,12 @@ pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let foes = targets(b, uid);
     let best = |plain: bool| {
         foes.iter().flat_map(|&o| shots.iter().filter(move |s| s.burns != plain).map(move |s| (o, s)))
-            .filter(|(o, s)| in_range(b, origin, *o, &s.profile)).map(|(o, s)| (o, shot_value(b, uid, o, s)))
+            .filter(|(o, s)| in_range(b, uid, origin, *o, &s.profile)).map(|(o, s)| (o, shot_value(b, uid, o, s)))
             .max_by(|x, y| x.1.total_cmp(&y.1))
     };
     let (burnt, value) = best(false)?;
     if let Some((usual, plain)) = best(true) {
-        let same = if in_range(b, origin, usual, &fire.profile) { shot_value(b, uid, usual, &fire) } else { 0.0 };
+        let same = if in_range(b, uid, origin, usual, &fire.profile) { shot_value(b, uid, usual, &fire) } else { 0.0 };
         if burnt != usual && value > plain.max(same) * SWITCH_GAIN {
             return execute_attack(b, uid, burnt, &fire.profile).then_some(1);
         }
@@ -263,7 +263,7 @@ fn best_shot(b: &FlatBattleState, uid: usize, ways: &[Way], here: f32) -> Option
     let mut best: Option<(Shot, usize, f32)> = None;
     for shot in shots(a) {
         let p = &shot.profile;
-        let dealt = foes.iter().filter(|&&o| in_range(b, a.tile, o, p)).map(|&o| {
+        let dealt = foes.iter().filter(|&&o| in_range(b, uid, a.tile, o, p)).map(|&o| {
             let blow = hurt(b, uid, o, p);
             let fire = if shot.burns { fire_damage(b, o) } else { 0.0 };
             let lethal = blow.raw >= f32::from(b.actors[o].hp) && blow.hit >= 0.45;
@@ -297,7 +297,7 @@ fn running_shot(b: &FlatBattleState, uid: usize, field: &Survey, ways: &[Way], h
         return None;
     }
     let level = |tile: i16| f32::from(b.map.levels[tile as usize]);
-    let standing = targets(b, uid).into_iter().filter(|&o| !m.moved && in_range(b, a.tile, o, &shot))
+    let standing = targets(b, uid).into_iter().filter(|&o| !m.moved && in_range(b, uid, a.tile, o, &shot))
         .map(|o| (calc_hitchance(b, uid, o, &shot), shot_value(b, uid, o, &Shot { profile: shot, burns: false })))
         .max_by(|x, y| x.1.total_cmp(&y.1)).filter(|&(hit, _)| hit >= 25);
     let mut bar = 0.0;
@@ -310,7 +310,7 @@ fn running_shot(b: &FlatBattleState, uid: usize, field: &Survey, ways: &[Way], h
     }
     ways.iter().filter(|w| b.map.tile_dist(start, w.tile) >= 2 && a.ap - w.ap >= shot.ap_cost).filter_map(|w| {
         let nearest = field.foes.iter().map(|f| b.map.tile_dist(w.tile, f.tile)).min()?;
-        if nearest <= 1 || standing.is_some() && w.harm > here || !field.foes.iter().any(|f| in_range(b, w.tile, f.uid, &shot)) {
+        if nearest <= 1 || standing.is_some() && w.harm > here || !field.foes.iter().any(|f| in_range(b, uid, w.tile, f.uid, &shot)) {
             return None;
         }
         let value = 1.25 + (level(w.tile) - level(a.tile)) * 0.20 + if nearest >= 3 { 0.25 } else { 0.0 } - w.harm * DAMAGE_VALUE;

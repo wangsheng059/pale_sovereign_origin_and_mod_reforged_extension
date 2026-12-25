@@ -41,7 +41,7 @@ use super::monsters::{
 };
 use super::crusader::execute_crusader_skill_rs;
 use crate::combat::*;
-use crate::hex::{compute_reachable, has_los, zoc_count_at};
+use crate::hex::{can_aim, compute_reachable, has_los, zoc_count_at};
 use crate::state::*;
 
 mod abilities;
