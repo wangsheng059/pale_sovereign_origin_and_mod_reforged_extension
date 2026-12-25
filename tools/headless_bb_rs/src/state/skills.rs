@@ -167,6 +167,8 @@ pub const SSID_UC_RAISE_DEAD: u8 = 155;
 pub const SSID_UC_SUMMON_MINION: u8 = 156;
 pub const SSID_UC_WAVE_OF_TERROR: u8 = 157;
 pub const SSID_PALE_RENDING_POUNCE: u8 = 158;
+pub const SSID_DRUMS_OF_WAR: u8 = 200;
+pub const SSID_CRACK_THE_WHIP: u8 = 201;
 
 // Reserved for the enemy scripts of `policy::enemy`: beasts 159-179, undead 180-199, humans 200-209, crusaders 210-219.
 
@@ -174,7 +176,7 @@ pub const SSID_PALE_RENDING_POUNCE: u8 = 158;
 pub const fn is_used_up_for_good(ssid: u8) -> bool {
     matches!(
         ssid,
-        SSID_THROW_NET | SSID_WARCRY | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT | SSID_RF_BESTIAL_VIGOR
+        SSID_THROW_NET | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT | SSID_RF_BESTIAL_VIGOR
             | SSID_UNLEASH_PET | SSID_POCKET_SAND | SSID_COAT_POISON | SSID_COAT_SPIDER_POISON | SSID_BOMB_FIRE | SSID_BOMB_DAZE
             | SSID_BOMB_SMOKE | SSID_BOMB_ACID | SSID_BOMB_HOLY | SSID_BOMB_GRAVE_CHILL | SSID_BGP_DISCERNING
             | SSID_BGP_SEAL_VANGUARD | SSID_BGP_SEAL_CENTER | SSID_BGP_SEAL_SHADOW | SSID_BGP_HUNTING_HOUR | SSID_VOICE_DAVKUL
@@ -552,7 +554,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.web" => SSID_WEB,
         "actives.root" => SSID_SHAMAN_ROOT,
         "actives.insects" | "actives.insect_swarm" => SSID_INSECTS,
-        "actives.goblin_whip" | "actives.crack_the_whip" => SSID_GOBLIN_WHIP,
+        "actives.goblin_whip" => SSID_GOBLIN_WHIP,
+        "actives.crack_the_whip" => SSID_CRACK_THE_WHIP,
         "actives.rf_passing_step" => SSID_PASSING_STEP,
         "actives.rf_gain_ground" => SSID_GAIN_GROUND,
         "actives.rf_move_under_cover" => SSID_MOVE_UNDER_COVER,
@@ -572,7 +575,8 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.rf_swordmaster_stance_half_swording" => SSID_SM_STANCE_HS,
         "actives.rf_swordmaster_stance_reverse_grip" => SSID_SM_STANCE_RG,
         "actives.rf_swordmaster_stance_meisterhau" => SSID_SM_STANCE_MH,
-        "actives.rf_command" | "actives.drums_of_war" => SSID_RF_COMMAND,
+        "actives.rf_command" => SSID_RF_COMMAND,
+        "actives.drums_of_war" => SSID_DRUMS_OF_WAR,
         "actives.rf_encourage" => SSID_RF_ENCOURAGE,
         "actives.bgp_discerning" => SSID_BGP_DISCERNING,
         "actives.bgp_seal_vanguard" => SSID_BGP_SEAL_VANGUARD,

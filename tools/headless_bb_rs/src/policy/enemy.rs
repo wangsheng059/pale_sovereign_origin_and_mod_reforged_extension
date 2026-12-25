@@ -8,7 +8,7 @@ mod crusaders;
 mod humans;
 mod undead;
 
-pub(crate) use humans::blow_against;
+pub(crate) use humans::{aimed_shot, blow_against, can_charge_to, is_scripted, land_charge, take_root, warcry_heard, whipped};
 
 use crate::state::*;
 

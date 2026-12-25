@@ -1,21 +1,28 @@
 //! Human soldiers, outlaws, orcs and goblins.
 
 mod blows;
+mod greenskins;
 mod orders;
 mod sweeps;
 mod weapons;
 
-pub(crate) use blows::blow_against;
+pub(crate) use blows::{aimed_shot, blow_against};
+pub(crate) use greenskins::{can_charge_to, land_charge, take_root, warcry_heard, whipped};
 
 use crate::state::*;
 
 const ORDERS: u8 = 1;
 const SWEEPS: u8 = 2;
+const GREENSKINS: u8 = 4;
+
+/// `ConsiderBehaviorsCutoff`: the live AI draws among its behaviors by score, without those below this part of the best.
+const CUTOFF: f32 = 0.25;
 
 /// The script that knows what to do with a skill.
 fn script_of(ssid: u8) -> u8 {
     match ssid {
         SSID_RF_ONSLAUGHT | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_COMMAND => ORDERS,
+        SSID_WARCRY | SSID_DRUMS_OF_WAR | SSID_CRACK_THE_WHIP | SSID_GOBLIN_WHIP | SSID_SHAMAN_ROOT | SSID_INSECTS => GREENSKINS,
         _ if sweeps::is_area_attack(ssid) => SWEEPS,
         _ => 0,
     }
@@ -29,6 +36,35 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
     let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(0, |all, s| all | script_of(s.ssid));
-    let acted = scripts & SWEEPS != 0 && sweeps::strike(b, uid) || scripts & ORDERS != 0 && orders::give(b, uid);
+    let acted = scripts & SWEEPS != 0 && sweeps::strike(b, uid)
+        || scripts & ORDERS != 0 && orders::give(b, uid)
+        || scripts & GREENSKINS != 0 && greenskins::act(b, uid);
     acted.then_some(1)
+}
+
+/// Whether a script here decides when the unit uses this skill, so that the model must not.
+pub(crate) fn is_scripted(b: &FlatBattleState, a: &FlatActor, ssid: u8) -> bool {
+    a.side == 1 && !b.is_mirror && script_of(ssid) != 0 && a.has_skill_slot(ssid)
+}
+
+/// Action points and fatigue of a skill the unit can use right now.
+fn payable(a: &FlatActor, ssid: u8) -> Option<(i16, i16)> {
+    let slot = a.find_skill_slot_idx(ssid)?;
+    let (ap, fat) = a.slot_ap_fat_by_idx(slot);
+    (!a.is_live_slot_idx_root_unusable(slot) && a.ap >= ap && a.can_afford_skill_fat(fat)).then_some((ap, fat))
+}
+
+fn pay(b: &mut FlatBattleState, uid: usize, (ap, fat): (i16, i16)) {
+    let a = &mut b.actors[uid];
+    a.ap -= ap;
+    a.spend_skill_fat(fat);
+    a.used_skill = 1;
+}
+
+/// Whether a behavior of this score is picked over another one.
+fn wins_draw(b: &mut FlatBattleState, score: f32, other: f32) -> bool {
+    if score < other * CUTOFF {
+        return false;
+    }
+    other < score * CUTOFF || b.rng.next_f32() * (score + other) < score
 }

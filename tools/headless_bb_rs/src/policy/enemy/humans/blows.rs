@@ -3,6 +3,7 @@
 //! The live AI has one behavior for each kind of blow, scores them all and picks one at random, in proportion to
 //! the scores. The scores here are those of `Const.AI.Behavior.Score`, the conditions those of `ai_attack_*`.
 
+use super::CUTOFF;
 use crate::combat::{calc_hitchance, deathblow_applies, expected_damage_against, AttackProfile};
 use crate::hex::has_los;
 use crate::state::*;
@@ -13,10 +14,11 @@ const DEATHBLOW: f32 = 180.0;
 const DEEP_IMPACT: f32 = 100.0;
 const GASH: f32 = 150.0;
 const LASH: f32 = 130.0;
-/// `ConsiderBehaviorsCutoff`: anything below this part of the best score is not considered.
-const CUTOFF: f32 = 0.25;
 /// `AttackRangedChancePOW`: a bow's skills are drawn by this power of their value.
 const RANGED_POWER: f32 = 1.9;
+
+/// `AdditionalHitChance` of `actives.aimed_shot`.
+const AIMED_PER_TILE: i32 = -2;
 
 /// The blow an enemy strikes at `target` with where it has decided to attack: its plain attack or another
 /// single-target skill of the weapon.
@@ -25,8 +27,9 @@ pub(crate) fn blow_against(b: &mut FlatBattleState, uid: usize, target: usize, p
     if a.side != 1 || b.is_mirror {
         return plain;
     }
-    let (slots, n) = a.secondary_attack_slot_indices();
-    let others: Vec<AttackProfile> = slots[..n].iter().filter_map(|&i| ready(b, uid, target, i, plain.is_ranged)).collect();
+    let usual = a.primary_attack_slot_idx();
+    let slots = (0..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)).filter(|&i| Some(i) != usual);
+    let others: Vec<AttackProfile> = slots.filter_map(|i| ready(b, uid, target, i, plain.is_ranged)).collect();
     if others.is_empty() {
         return plain;
     }
@@ -54,14 +57,26 @@ pub(crate) fn blow_against(b: &mut FlatBattleState, uid: usize, target: usize, p
     draw(b, &blows)
 }
 
+/// Score of the plain attack on the best enemy in reach, 0 without one.
+pub(super) fn best_attack(b: &FlatBattleState, uid: usize) -> f32 {
+    let a = &b.actors[uid];
+    let plain = AttackProfile::primary_of(a);
+    if a.primary_attack_slot_idx().is_none() || a.disarm_turns > 0 || a.ap < plain.ap_cost || !a.can_afford_skill_fat(plain.fat_cost) {
+        return 0.0;
+    }
+    let near = |o: &FlatActor| o.side != a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= plain.max_r;
+    (0..b.n_actors).filter(|&i| near(&b.actors[i])).map(|i| ATTACK * value(b, uid, i, &plain)).fold(0.0, f32::max)
+}
+
 /// The profile of a slot that can be paid for and reaches the target.
 fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bool) -> Option<AttackProfile> {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let ssid = a.skill_slots[slot].ssid;
-    if !matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN) || a.is_live_slot_idx_root_unusable(slot) {
+    let is_blow = matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE | SSID_SPLIT_MAN | SSID_AIMED_SHOT);
+    if !is_blow || a.slot_wep_meta[slot] & SWEP_SLAY_MOUNT != 0 || a.is_live_slot_idx_root_unusable(slot) {
         return None;
     }
-    let p = AttackProfile::secondary_slot_of(a, slot as i16)?;
+    let p = blow_of(a, slot);
     let rise = i32::from(b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]);
     let reach = p.min_r..=p.max_r + if ranged { rise.max(0) } else { 0 };
     let fits = p.is_ranged == ranged && !p.is_lunge && !p.is_devastating
@@ -69,6 +84,20 @@ fn ready(b: &FlatBattleState, uid: usize, target: usize, slot: usize, ranged: bo
         && reach.contains(&b.map.tile_dist(a.tile, o.tile)) && (ranged || rise.abs() <= 1)
         && has_los(&b.map, a.tile, o.tile) && b.is_root_skill_target_ok(uid, Some(slot), ssid, target);
     fits.then_some(p)
+}
+
+fn blow_of(a: &FlatActor, slot: usize) -> AttackProfile {
+    let mut p = AttackProfile::from_secondary_slot(a, a.skill_slots[slot], a.slot_dmg_meta[slot], Some(slot));
+    p.is_aimed = a.skill_slots[slot].ssid == SSID_AIMED_SHOT;
+    if p.is_aimed && a.dist_of(Some(slot)).is_none() {
+        p.dist_pen = AIMED_PER_TILE;
+    }
+    p
+}
+
+/// The aimed shot at its own price, range and accuracy.
+pub(crate) fn aimed_shot(a: &FlatActor) -> Option<AttackProfile> {
+    a.find_skill_slot_idx(SSID_AIMED_SHOT).map(|slot| blow_of(a, slot))
 }
 
 /// Blows with a behavior of their own. The others share `ai_attack_default` with the plain attack.

@@ -1,5 +1,7 @@
 use super::*;
-use crate::policy::{blow_against, step_by_script, step_ordinary, REGIME_ENEMY_AGGRO};
+use crate::policy::{
+    blow_against, can_charge_to, land_charge, step_by_script, step_ordinary, warcry_heard, REGIME_ENEMY_AGGRO,
+};
 
 /// Every captured enemy as a live request shows it: `(troop key, actor)`.
 fn captured_enemies() -> Vec<(String, Value)> {
@@ -445,4 +447,178 @@ fn an_area_attack_strikes_its_own_tiles_and_spares_allies() {
     };
     assert_eq!(struck(&melee(split.clone(), &[around[0], behind], &[])), Some(2), "a man and the one behind him");
     assert_eq!(struck(&melee(split, &around[..3], &[])), None);
+}
+
+/// The unit with id 1 and `rows` at (6, 6), then others at the tiles given: `(side, x, y)`.
+fn field(rows: Value, others: &[(i64, i64, i64)]) -> FlatBattleState {
+    let mut me = unit(1, 1, 6, 6);
+    me["skSlots"] = rows;
+    let mut all = vec![me];
+    all.extend(others.iter().enumerate().map(|(i, &(side, x, y))| unit(2 + i as i64, side, x, y)));
+    let mut b = scene(all);
+    on_actor_turn_start(&mut b, 0);
+    b
+}
+
+#[test]
+fn a_warcry_rests_allies_and_is_heard_again_next_turn() {
+    let rows = json!([["actives.warcry", 3, 15, 0, 0, 0, 9]]);
+    let mut b = field(rows, &[(1, 6, 7), (1, 7, 7), (1, 5, 7), (1, 14, 14), (0, 6, 2)]);
+    for i in 1..5 {
+        (b.actors[i].morale, b.actors[i].fat) = (MORALE_BREAKING, 50);
+    }
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!((b.actors[0].ap, b.actors[0].fat), (6, 15));
+    assert!((1..5).all(|i| b.actors[i].fat == 30), "all over the field");
+    for a in &mut b.actors[1..5] {
+        a.morale = MORALE_BREAKING;
+    }
+    assert_eq!(step_by_script(&mut b, 0), None, "once a turn");
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+
+    let calm = json!([["actives.warcry", 3, 15, 0, 0, 0, 9]]);
+    assert_eq!(step_by_script(&mut field(calm, &[(1, 6, 7), (0, 6, 2)]), 0), None, "nobody near needs it");
+}
+
+#[test]
+fn a_warcry_fades_with_the_distance() {
+    let shaken = |y: i64| (0..300).filter(|&seed| {
+        let mut b = field(json!([]), &[(0, 6, y)]);
+        b.rng = FastRng::new(seed + 1);
+        warcry_heard(&mut b, 0);
+        b.actors[1].morale < MORALE_STEADY
+    }).count();
+    let (near, far) = (shaken(7), shaken(12));
+    assert!(near > 60 && far < near / 2, "{near} next to him, {far} at six tiles");
+}
+
+#[test]
+fn an_orcs_charge_stuns_unless_a_shield_catches_it() {
+    let stunned = |shield: i16, wall: u64| (0..300).filter(|&seed| {
+        let mut b = field(json!([]), &[(0, 6, 7)]);
+        b.rng = FastRng::new(seed + 1);
+        if shield > 0 {
+            b.actors[1].flags |= FL_HAS_SHIELD;
+            (b.actors[1].sh_mdef, b.actors[1].sh_cond) = (shield, 20);
+        }
+        b.actors[1].effects |= wall;
+        land_charge(&mut b, 0);
+        b.actors[1].is_stunned()
+    }).count();
+    assert_eq!(stunned(0, 0), 300);
+    assert!((210..270).contains(&stunned(20, 0)));
+    assert!((150..210).contains(&stunned(20, EFF_SHIELDWALL)));
+}
+
+#[test]
+fn a_charge_needs_a_free_run_without_anybodys_zone() {
+    let b = field(json!([]), &[(0, 6, 9)]);
+    let tile = |x: i32, y: i32| (0..b.map.n_tiles).find(|&t| (i32::from(b.map.pos_x[t]), i32::from(b.map.pos_y[t])) == (x, y)).unwrap() as i16;
+    assert!(can_charge_to(&b, 0, tile(6, 8)));
+    assert!(!can_charge_to(&b, 0, tile(6, 9)), "taken");
+    let b = field(json!([]), &[(0, 6, 8)]);
+    assert!(can_charge_to(&b, 0, tile(6, 7)), "one step to the man two tiles away");
+    // Someone stands where he holds both the way and its end.
+    let holds = |t: i16| b.map.tile_dist(t, tile(6, 7)) == 1 && b.map.tile_dist(t, tile(6, 8)) == 1;
+    let guard = (0..b.map.n_tiles as i16).find(|&t| holds(t)).unwrap() as usize;
+    let b = field(json!([]), &[(0, i64::from(b.map.pos_x[guard]), i64::from(b.map.pos_y[guard]))]);
+    assert!(!can_charge_to(&b, 0, tile(6, 8)));
+}
+
+#[test]
+fn the_overseers_whip_makes_confident() {
+    let rows = || json!([["actives.goblin_whip", 3, 5, 1, 5, 0, 8], ["actives.shoot_stake", 4, 10, 2, 7, 0, 13]]);
+    let mut b = field(rows(), &[(1, 6, 10), (1, 6, 8), (1, 6, 13), (0, 1, 1)]);
+    b.actors[1].morale = MORALE_BREAKING;
+    b.actors[2].morale = MORALE_CONFIDENT;
+    b.actors[3].morale = MORALE_BREAKING;
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!((b.actors[1].morale, b.actors[0].ap, b.actors[0].fat), (MORALE_CONFIDENT, 6, 5));
+    assert_eq!(step_by_script(&mut b, 0), None, "the last one is out of reach");
+    b.actors[1].morale = MORALE_FLEEING;
+    step_by_script(&mut b, 0);
+    assert_eq!(b.actors[1].morale, MORALE_STEADY);
+}
+
+#[test]
+fn a_shaman_casts_once_a_turn_and_roots_the_thickest_group() {
+    let rows = json!([["actives.root", 6, 15, 1, 8, 0, 8], ["actives.insects", 6, 15, 1, 7, 0, 8]]);
+    let (mut rooted, mut swarmed) = (0, 0);
+    for seed in 1..101 {
+        let mut b = field(rows.clone(), &[(0, 6, 12), (0, 11, 10), (0, 12, 10), (0, 11, 11)]);
+        b.rng = FastRng::new(seed);
+        assert_eq!(step_by_script(&mut b, 0), Some(1));
+        assert_eq!((b.actors[0].ap, b.actors[0].fat), (3, 15));
+        assert_eq!(step_by_script(&mut b, 0), None, "no points for a second spell");
+        let caught = (1..5).filter(|&i| b.actors[i].is_rooted()).count();
+        assert!(caught == 0 || caught == 3, "{caught}");
+        rooted += usize::from(caught == 3);
+        swarmed += (1..5).filter(|&i| b.actors[i].insects_turns > 0).count();
+    }
+    assert!(rooted + swarmed == 100 && (55..82).contains(&rooted), "{rooted} roots of 100, the scores are 130 to 60");
+}
+
+#[test]
+fn drums_relieve_tired_men() {
+    let rows = || json!([["actives.drums_of_war", 6, 15, 0, 0, 0, 8]]);
+    let mut b = field(rows(), &[(1, 6, 9), (1, 14, 14), (0, 1, 1)]);
+    assert_eq!(step_by_script(&mut b, 0), None, "nobody is tired");
+    (b.actors[1].fat, b.actors[2].fat) = (40, 10);
+    assert_eq!(step_by_script(&mut b, 0), Some(1));
+    assert_eq!((b.actors[1].fat, b.actors[2].fat, b.actors[0].ap), (25, 0, 3));
+}
+
+/// What the model may choose for the enemy with id 1.
+fn offered(b: &FlatBattleState, sub_op: u8) -> Vec<EnemyBcCand> {
+    let (cands, n) = generate_enemy_bc_cands_v6(b, 0);
+    cands[..n].iter().copied().filter(|c| c.sub_op == sub_op).collect()
+}
+
+#[test]
+fn a_shield_bash_dazes_without_pushing() {
+    let mut b = field(json!([["actives.rf_shield_bash", 4, 15, 1, 1, 25, 9]]), &[(0, 6, 7)]);
+    b.actors[1].mdef = -200;
+    let bash = offered(&b, ESUB_KNOCK_BACK);
+    assert_eq!(bash.len(), 1);
+    let tile = b.actors[1].tile;
+    for seed in 1..20 {
+        let mut b = b.clone();
+        b.rng = FastRng::new(seed);
+        assert_eq!(execute_enemy_bc_cand(&mut b, 0, &bash[0]), 1);
+        let o = &b.actors[1];
+        assert_eq!((o.tile, o.hp), (tile, 140));
+        if o.daze_turns > 0 {
+            assert!(offered(&b, ESUB_KNOCK_BACK).is_empty(), "he is dazed already");
+            return;
+        }
+    }
+    panic!("never hit");
+}
+
+#[test]
+fn an_aimed_shot_has_its_own_price_and_range() {
+    let mut archer = unit(1, 1, 6, 6);
+    (archer["isRng"], archer["isBow"], archer["ammo"], archer["ammoMax"]) = (json!(true), json!(true), json!(10), json!(10));
+    archer["skSlots"] = json!([["actives.quick_shot", 4, 11, 1, 6, 10, 13], ["actives.aimed_shot", 7, 13, 1, 7, 20, 13, 110]]);
+    let mut b = scene(vec![archer, unit(2, 0, 6, 13)]);
+    on_actor_turn_start(&mut b, 0);
+    assert_eq!(b.map.tile_dist(b.actors[0].tile, b.actors[1].tile), 7);
+    let shot = offered(&b, ESUB_AIMED_SHOT);
+    assert_eq!(shot.len(), 1, "one tile beyond the quick shot");
+    assert_eq!(execute_enemy_bc_cand(&mut b, 0, &shot[0]), 1);
+    assert_eq!((b.actors[0].ap, b.actors[0].fat, b.actors[0].ammo), (2, 13, 9));
+}
+
+#[test]
+fn a_net_is_thrown_two_tiles_and_not_at_long_weapons() {
+    let nets = |y: i64, reach: i64| {
+        let mut me = unit(1, 1, 6, 6);
+        me["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 0, SLASH], ["actives.throw_net", 5, 25, 1, 2, 0, 8]]);
+        let mut b = scene(vec![me, unit(2, 0, 6, y)]);
+        b.actors[1].base_reach = reach as i8;
+        on_actor_turn_start(&mut b, 0);
+        offered(&b, ESUB_THROW_NET).len()
+    };
+    assert_eq!((nets(8, 4), nets(9, 4), nets(8, 9)), (1, 0, 0));
 }

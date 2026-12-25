@@ -94,8 +94,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 return 0;
             }
             if cand.sub_op == ESUB_RELOAD_AND_SHOOT {
-                let rel_ap = 4i16;
-                let rel_fat = 15i16;
+                let (rel_ap, rel_fat) = b.actors[uid].slot_ap_fat(SSID_RELOAD, 4, 15);
                 if b.actors[uid].ap >= rel_ap && b.actors[uid].can_afford_skill_fat(rel_fat) {
                     b.actors[uid].ap -= rel_ap;
                     b.actors[uid].spend_skill_fat(rel_fat);
@@ -138,7 +137,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 return 0;
             }
             let mut prof = AttackProfile::primary_of(&b.actors[uid]);
-            if cand.sub_op == ESUB_AIMED_SHOT {
+            if let Some(aimed) = crate::policy::aimed_shot(&b.actors[uid]).filter(|_| cand.sub_op == ESUB_AIMED_SHOT) {
+                prof = aimed;
+            } else if cand.sub_op == ESUB_AIMED_SHOT {
                 prof.is_aimed = true;
                 prof.ap_cost = 7;
                 prof.fat_cost = 14;
@@ -238,7 +239,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             if cand.sub_op == ESUB_ATK_AND_RETREAT {
                 let prof = AttackProfile::primary_of(&b.actors[uid]);
                 if ti < b.n_actors && b.actors[ti].alive() {
-                    execute_attack(b, uid, ti, &prof);
+                    let blow = crate::policy::blow_against(b, uid, ti, prof);
+                    execute_attack(b, uid, ti, &blow);
                 }
                 if b.actors[uid].alive() && dst >= 0 && dst != b.actors[uid].tile {
                     let m_ap = ((cand.ap_cost as i16) - prof.ap_cost).max(2).min(b.actors[uid].ap);
@@ -252,7 +254,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             }
             if cand.sub_op == ESUB_LUNGE {
                 if ti < b.n_actors && b.actors[ti].alive() {
-                    if let Some(si) = b.actors[uid].find_skill_slot_idx(SSID_SECONDARY_ATTACK) {
+                    let slots = &b.actors[uid].skill_slots[..(b.actors[uid].n_skill_slots as usize).min(MAX_SKILL_SLOTS)];
+                    if let Some(si) = slots.iter().position(|s| s.ssid == SSID_SECONDARY_ATTACK && s.sec_flags16() & SEC_FL_LUNGE != 0) {
                         let p = AttackProfile::from_secondary_slot(&b.actors[uid], b.actors[uid].skill_slots[si], b.actors[uid].slot_dmg_meta[si], Some(si));
                         if execute_attack(b, uid, ti, &p) {
                             return 1;
@@ -282,7 +285,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             }
             if b.actors[uid].alive() && ti < b.n_actors && b.actors[ti].alive() {
                 let prof2 = AttackProfile::primary_of(&b.actors[uid]);
-                execute_attack(b, uid, ti, &prof2);
+                let blow = crate::policy::blow_against(b, uid, ti, prof2);
+                execute_attack(b, uid, ti, &blow);
             }
             1
         }
@@ -311,17 +315,10 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             if cand.sub_op == ESUB_CHARGE {
                 let d_nb = b.map.tile_dist(a.tile, cand.dest_tile).clamp(1, 3) as i8;
                 b.actors[uid].used_skill = 1;
-                if move_actor_opts(b, uid, cand.dest_tile, cand.ap_cost as i16, cand.fat_cost as i16, d_nb, true) {
-                    let fi = cand.target_uid as usize;
-                    if fi < b.n_actors && b.actors[uid].alive() && b.actors[fi].alive()
-                        && (b.actors[fi].flags & FL_IMM_STUN) == 0
-                        && (b.actors[fi].effects & EFF_INDOMITABLE) == 0
-                        && b.rng.randint(1, 100) <= 65
-                    {
-                        b.stun(fi, 1);
-                    }
-                    1
-                } else if b.actors[uid].alive() { 1 } else { 0 }
+                if move_actor_opts(b, uid, cand.dest_tile, cand.ap_cost as i16, cand.fat_cost as i16, d_nb, true) && b.actors[uid].alive() {
+                    crate::policy::land_charge(b, uid);
+                }
+                u8::from(b.actors[uid].alive())
             } else {
                 // Line Breaker
                 let bu = cand.target_uid as usize;
@@ -453,11 +450,9 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let au = cand.target_uid as usize;
                 if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == a.side && b.actors[uid].ap >= 3 {
                     b.actors[uid].ap -= 3;
+                    b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
-                    b.actors[au].morale = (b.actors[au].morale + 1).min(MORALE_CONFIDENT);
-                    if b.actors[au].is_turn_done == 0 {
-                        b.actors[au].ap = (b.actors[au].ap + 2).min(b.actors[au].dynamic_ap_max() + 2);
-                    }
+                    crate::policy::whipped(&mut b.actors[au]);
                     1
                 } else { 0 }
             } else if cand.sub_op == ESUB_HORRIFIC_SCREAM && cand.target_uid >= 0 {
@@ -483,10 +478,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 b.actors[uid].ap -= cand.ap_cost as i16;
                 b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
-                for i in 0..b.n_actors {
-                    if !b.actors[i].alive() || b.actors[i].is_undead() || b.actors[i].morale == MORALE_FLEEING { continue; }
-                    if b.actors[i].side == a.side { check_morale_dir(b, i, 1, 15); } else { check_morale_dir(b, i, -1, -5); }
-                }
+                crate::policy::warcry_heard(b, uid);
                 1
             } else if cand.sub_op == ESUB_RALLY {
                 b.actors[uid].ap -= cand.ap_cost as i16;
@@ -541,7 +533,12 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     let mut p = AttackProfile::primary_of(&b.actors[uid]);
                     p.ap_cost = cand.ap_cost as i16;
                     p.fat_cost = cand.fat_cost as i16;
+                    let slot = b.actors[uid].skill_slots.get(cand.aux_tile as usize).filter(|_| cand.aux_tile >= 0);
+                    if let Some(sl) = slot.filter(|sl| sl.flags & SSLOT_FL_LIVE_CHECKED != 0) {
+                        p.hit_bonus = i32::from(sl.hit_bonus);
+                    }
                     match cand.sub_op {
+                        ESUB_KNOCK_BACK if slot.is_some_and(|sl| sl.ssid == SSID_SHIELD_BASH) => p.is_shield_bash = true,
                         ESUB_KNOCK_BACK => p.is_knockback = true,
                         ESUB_HOOK => p.is_hook = true,
                         ESUB_REPEL => p.is_repel = true,
@@ -558,20 +555,10 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 1
             } else if cand.sub_op == ESUB_SHAMAN_ROOT && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
-                b.actors[uid].ap -= 5;
-                b.actors[uid].spend_skill_fat(20);
+                b.actors[uid].ap -= cand.ap_cost as i16;
+                b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                 b.actors[uid].used_skill = 1;
-                let tt = b.actors[ti].tile;
-                b.actors[ti].effects |= EFF_ROOTED;
-                for dir in 0..6 {
-                    let nb = b.map.neighbors[tt as usize][dir];
-                    if nb >= 0 && b.occ_actor[nb as usize] >= 0 {
-                        let ou = b.occ_actor[nb as usize] as usize;
-                        if b.actors[ou].alive() && b.actors[ou].side != a.side && (b.actors[ou].flags & FL_IMM_ROOT) == 0 {
-                            b.actors[ou].effects |= EFF_ROOTED;
-                        }
-                    }
-                }
+                crate::policy::take_root(b, uid, ti);
                 1
             } else if cand.sub_op == ESUB_THROW_NET && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;

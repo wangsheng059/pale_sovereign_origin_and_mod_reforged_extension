@@ -528,7 +528,9 @@ pub(super) fn try_rescues_and_oath_skills(
     // 5j. Bow `rf_arrow_to_the_knee` (Gen 88 #21: 4 AP / 20 Fat, hit -10, dist_pen -4, 1.0x dmg, no stagger, leg-immune gate)
     let (ak_ap_s, ak_fat_s) = a.slot_ap_fat(SSID_ARROW_KNEE, 4, 20);
     let (ak_rmin_s, ak_rmax_s) = a.slot_range(SSID_ARROW_KNEE, 2, 7);
-    if (a.skills & SK_ARROW_KNEE) != 0 && my_zoc == 0 && has_usable_ammo(&a) && a.ap >= ak_ap_s && a.can_afford_skill_fat(ak_fat_s) {
+    // No behavior of the live AI lists this shot.
+    let knows_ak_s = (a.skills & SK_ARROW_KNEE) != 0 && (a.side == 0 || b.is_mirror);
+    if knows_ak_s && my_zoc == 0 && has_usable_ammo(&a) && a.ap >= ak_ap_s && a.can_afford_skill_fat(ak_fat_s) {
         for &fi in foes {
             let e = &b.actors[fi];
             let d = b.map.tile_dist(a.tile, e.tile);

@@ -156,8 +156,8 @@ fn probe_07_orc_warcry_not_spammed_when_engaged_or_used() {
     wl.flags2 |= FL2_HAS_WARCRY;
     wl.skills |= SK_PRIMARY_MELEE;
     let wu = add_unit(&mut b, 1, 8, 6, wl);
-    let mut foe = FlatActor::default(); foe.hp = 100; foe.hp_max = 100;
-    add_unit(&mut b, 0, 7, 6, foe); // adjacent (engaged!)
+    let mut foe = FlatActor::default(); foe.hp = 100; foe.hp_max = 100; foe.brav = 80;
+    add_unit(&mut b, 0, 7, 6, foe); // adjacent (engaged!), and not one to shout down
     let mut orc_ally = FlatActor::default(); orc_ally.morale = MORALE_STEADY;
     add_unit(&mut b, 1, 9, 6, orc_ally);
 
@@ -177,8 +177,11 @@ fn probe_08_orc_warcry_fires_when_unengaged_early_and_marks_used() {
     let wu = add_unit(&mut b, 1, 10, 6, wl);
     let mut foe = FlatActor::default(); foe.hp = 100; foe.hp_max = 100;
     add_unit(&mut b, 0, 5, 6, foe); // dist 5 (unengaged!)
-    let mut orc_ally = FlatActor::default(); orc_ally.morale = MORALE_STEADY;
-    add_unit(&mut b, 1, 11, 6, orc_ally);
+    // The live AI shouts for those near who have lost heart.
+    let mut orc_ally = FlatActor::default(); orc_ally.morale = MORALE_FLEEING;
+    for (x, y) in [(11, 6), (10, 7), (10, 5)] {
+        add_unit(&mut b, 1, x, y, orc_ally);
+    }
 
     let _ = step_actor_regime(&mut b, wu, REGIME_ENEMY_AGGRO);
     assert_ne!(b.actors[wu].effects & EFF_WARCRY_USED, 0);

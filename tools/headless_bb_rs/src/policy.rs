@@ -81,7 +81,7 @@ pub use defense::{
     shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,
     shieldwall_starves_valuable_attack_rs,
 };
-pub(crate) use enemy::blow_against;
+pub(crate) use enemy::{aimed_shot, blow_against, can_charge_to, is_scripted, land_charge, take_root, warcry_heard, whipped};
 pub use enemy::step_by_script;
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;

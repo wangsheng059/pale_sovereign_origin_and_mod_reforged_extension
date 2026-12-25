@@ -20,10 +20,7 @@ pub(super) fn give(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 fn ready(a: &FlatActor, ssid: u8) -> bool {
-    a.has_skill_slot(ssid) && !a.is_live_slot_root_unusable(ssid) && {
-        let (ap, fat) = a.slot_ap_fat(ssid, 7, 30);
-        a.ap >= ap && a.can_afford_skill_fat(fat)
-    }
+    super::payable(a, ssid).is_some()
 }
 
 /// Men of the officer's faction his voice reaches, himself included.

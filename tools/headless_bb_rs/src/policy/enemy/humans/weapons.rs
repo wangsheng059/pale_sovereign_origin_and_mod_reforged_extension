@@ -49,17 +49,12 @@ fn swap_cost(a: &FlatActor, w: &BagWeaponSlot) -> i16 {
 fn sidearm(b: &FlatBattleState, uid: usize, engaged: bool) -> Option<(usize, i16)> {
     let a = &b.actors[uid];
     // Whoever can slip away does so instead, and shoots.
-    let slips = engaged && has_usable_ammo(a) && can_pay(a, SSID_FOOTWORK, 3, 20) && !a.is_rooted();
+    let slips = engaged && has_usable_ammo(a) && super::payable(a, SSID_FOOTWORK).is_some() && !a.is_rooted();
     let idle = a.flags & FL_IS_THROW != 0 && a.ap < AttackProfile::primary_of(a).ap_cost && threatened(b, uid);
     if slips || !(engaged || idle || is_ranged_ammo_depleted(a)) {
         return None;
     }
     bagged(a, BagWeaponSlot::is_melee)
-}
-
-fn can_pay(a: &FlatActor, ssid: u8, ap: i16, fat: i16) -> bool {
-    let (ap, fat) = a.slot_ap_fat(ssid, ap, fat);
-    a.has_skill_slot(ssid) && !a.is_live_slot_root_unusable(ssid) && a.ap >= ap && a.can_afford_skill_fat(fat)
 }
 
 /// Thrown weapons come out for a target in range, unless a fighter can reach the thrower within a turn.
