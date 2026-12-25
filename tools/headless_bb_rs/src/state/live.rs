@@ -1319,6 +1319,8 @@ fn parse_live_public_value_inner(
                         a.passing_step_cfg &= !PSCFG_REQ_OFFHAND_FREE;
                     } else if ps == "perk.rf_offhand_training" || ps == "perk.rf_trip_artist" {
                         a.effects2 |= EFF2_TRIP_ARTIST;
+                    } else if ps == "perk.mastery.dagger" {
+                        a.dagger_master = true;
                     } else if ps == "perk.bgp_gods_gaze" {
                         a.effects2 |= EFF2_GODS_GAZE;
                     }

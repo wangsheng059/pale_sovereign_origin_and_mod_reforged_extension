@@ -228,6 +228,12 @@ pub fn calc_hitchance(b: &FlatBattleState, atk_uid: usize, tgt_uid: usize, prof:
                 if diff < 0 && (atk.hit_enemies_mask & (1u64 << (tgt_uid.min(63)))) != 0 {
                     diff = 0;
                 }
+                // `perk.mastery.dagger`: on his own turn, against those who have yet to act, no reach is too long.
+                if diff < 0 && atk.dagger_master && atk.flags2 & FL2_HAS_DAGGER_WEP != 0 && b.active_uid == atk_uid as i16
+                    && tgt.turn_started == 0 && tgt.is_turn_done == 0
+                {
+                    diff = 0;
+                }
                 if diff > 0 {
                     diff = (diff - tgt.def_ri as i32).max(0);
                 } else if diff < 0 {

@@ -436,6 +436,8 @@ pub struct FlatActor {
     pub root_combo_active: u8,
     pub root_combo_disc_mask: u32,
     pub double_strike_active: u8,
+    /// `perk.mastery.dagger`.
+    pub dagger_master: bool,
     pub hip_shooter_cnt: u8,
     pub root_hip_cnt: u8,
     pub shellshocked_turns: i8,
@@ -970,6 +972,7 @@ impl Default for FlatActor {
             root_combo_active: 0,
             root_combo_disc_mask: 0,
             double_strike_active: 0,
+            dagger_master: false,
             hip_shooter_cnt: 0,
             root_hip_cnt: 0,
             shellshocked_turns: 0,

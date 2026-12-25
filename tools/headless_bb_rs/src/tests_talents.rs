@@ -632,3 +632,18 @@ fn old_wounds_invite_the_coup_de_grace() {
     assert!((blow(&duel(ruthless(), json!({"wounds": 1}))) / sound - 1.2).abs() < 0.03);
     assert_eq!(blow(&duel(json!({}), json!({"wounds": 1}))), blow(&duel(json!({}), json!({}))));
 }
+
+#[test]
+fn a_dagger_master_slips_under_the_reach_of_those_yet_to_act() {
+    let against = |perks: Value, target: Value| {
+        let mut target = target;
+        target["reach"] = json!(6);
+        let mut b = duel(json!({"reach": 1, "wepM": 256, "perks": perks}), target);
+        b.active_uid = 0;
+        assert_ne!(b.actors[0].flags2 & FL2_HAS_DAGGER_WEP, 0);
+        chance(&b)
+    };
+    let (master, plain) = (json!(["perk.mastery.dagger"]), json!([]));
+    assert!(against(master.clone(), json!({})) >= against(plain.clone(), json!({})) + 15);
+    assert_eq!(against(master, json!({"turnDone": 1})), against(plain, json!({"turnDone": 1})));
+}
