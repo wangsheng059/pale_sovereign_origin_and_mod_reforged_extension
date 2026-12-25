@@ -19,7 +19,7 @@ use super::tactics::{can_ally_escape_under_cover, puncture_profile};
 use super::threat::{
     enemy_aoe_reach2_exposure_penalty, enemy_threat_score, is_armor_breaker_melee,
     is_unreachable_fleeing_foe, melee_1tile_needs_footwork_escape, melee_formation_anchor_tile,
-    ranged_snipe_adjust,
+    ranged_snipe_adjust, throw_spear_shield_worth,
 };
 use super::control::{
     best_pre_rally_step_tile, has_adjacent_hostile_within_lvl1, has_linked_shieldwall,

@@ -708,13 +708,23 @@ fn execute_attack_hit_expected(
     done
 }
 
-/// `throw_spear.onUse` against a shield. `share`: how likely the throw is at all.
-fn lodge_in_shield(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, share: f32) {
-    let mut damage = f32::from(b.actors[atk_uid].sh_dmg as i16).max(32.0) * share;
-    if b.actors[tgt_uid].mount.is_cavalry() {
-        damage *= 1.25;
+/// Per-hit shield damage of `actives.throw_spear` against `tgt` (`+25%` vs cavalry).
+#[inline]
+pub fn throw_spear_shield_damage(atk: &FlatActor, tgt: &FlatActor) -> i16 {
+    let base = f32::from(atk.sh_dmg as i16).max(32.0);
+    if tgt.mount.is_cavalry() {
+        (base * 1.25).round() as i16
+    } else {
+        base as i16
     }
-    damage_shield(b, tgt_uid, damage.round() as i16);
+}
+
+/// `throw_spear.onUse` against a shield (+40 fatigue in Reforged). `share`: how likely the throw is at all.
+fn lodge_in_shield(b: &mut FlatBattleState, atk_uid: usize, tgt_uid: usize, prof: &AttackProfile, share: f32) {
+    let per_hit = f32::from(throw_spear_shield_damage(&b.actors[atk_uid], &b.actors[tgt_uid]));
+    let dealt = prof.fatigue_dealt(&b.actors[atk_uid]);
+    b.actors[tgt_uid].tire_expected(8.0 * dealt * share, 0.0);
+    damage_shield(b, tgt_uid, (per_hit * share).round() as i16);
 }
 
 /// Runs what the perks of both do after the blow, whichever way it went.
@@ -851,7 +861,7 @@ fn resolve_expected_hit(
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
     if prof.lodges_in_shield_of(&b.actors[tgt_uid]) {
-        lodge_in_shield(b, atk_uid, tgt_uid, prob_scale);
+        lodge_in_shield(b, atk_uid, tgt_uid, prof, prob_scale);
         return true;
     }
 
@@ -2204,7 +2214,7 @@ fn resolve_hit_roll(
     }
 
     if prof.lodges_in_shield_of(&b.actors[tgt_uid]) {
-        lodge_in_shield(b, atk_uid, tgt_uid, 1.0);
+        lodge_in_shield(b, atk_uid, tgt_uid, prof, 1.0);
         return true;
     }
 

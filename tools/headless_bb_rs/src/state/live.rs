@@ -2152,6 +2152,47 @@ fn parse_live_public_value_inner(
             if av.get("ucDecr").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.effects2 |= EFF2_UC_DECREPITUDE;
             }
+            if let Some(ck) = av.get("cultK").and_then(Value::as_u64) {
+                a.beast.cult_kind = ck.min(15) as u8;
+            }
+            if av.get("enlight").and_then(Value::as_bool).unwrap_or(false) {
+                a.beast.enlightened = true;
+            }
+            if av.get("isCultBro").and_then(Value::as_bool).unwrap_or(false) {
+                a.beast.is_cultist_bro = true;
+            }
+            if av.get("noCollarAcc").and_then(Value::as_bool).unwrap_or(false) {
+                a.beast.no_collar_acc = true;
+            }
+            if let Some(sr) = av.get("sacR").and_then(Value::as_array).filter(|arr| arr.len() >= 5) {
+                let kind = sr[0].as_i64().unwrap_or(0).clamp(-1, 1) as i8;
+                if kind != 0 {
+                    a.beast.rite = kind;
+                    a.beast.rite_turns = sr[1].as_i64().unwrap_or(1).clamp(1, 99) as u8;
+                    a.beast.rite_round = sr[2].as_i64().unwrap_or(0).clamp(0, 255) as u8;
+                    a.beast.sac_ap_pen = if kind < 0 { sr[3].as_i64().unwrap_or(0).clamp(0, 9) as u8 } else { 0 };
+                    a.beast.sac_vis_pen = if kind < 0 { sr[4].as_i64().unwrap_or(0).clamp(0, 15) as i8 } else { 0 };
+                }
+            }
+            if let Some(cb) = av.get("champBrv").and_then(Value::as_f64) {
+                a.champ_brav_baked = (cb as f32).clamp(0.0, 200.0);
+            }
+            if av.get("druidAuraOn").and_then(Value::as_bool).unwrap_or(false) {
+                a.druid_aura_baked = true;
+            }
+            if let Some(dr) = av.get("davRes").and_then(Value::as_array).filter(|arr| arr.len() >= 3) {
+                a.dav_res_src = [
+                    dr[0].as_i64().unwrap_or(0).clamp(0, 12) as i16,
+                    dr[1].as_i64().unwrap_or(0).clamp(0, 500) as i16,
+                    dr[2].as_i64().unwrap_or(0).clamp(0, 200) as i16,
+                ];
+            }
+            if let Some(db) = av.get("davResB").and_then(Value::as_array).filter(|arr| arr.len() >= 2) {
+                a.dav_res_applied = [
+                    db[0].as_i64().unwrap_or(0).clamp(0, 500) as i16,
+                    db[1].as_i64().unwrap_or(0).clamp(0, 200) as i16,
+                ];
+            }
             let opt_live_ap_max = av.get("apMax").and_then(|x| x.as_i64()).map(|v| v.clamp(2, 30) as i16);
             let has_base_ap_max = if let Some(bam) = av.get("baseApMax").and_then(|x| x.as_i64()) {
                 let bam_c = bam.clamp(2, 30) as i16;
@@ -2846,6 +2887,13 @@ fn parse_live_public_value_inner(
     }
     state.unbake_soul_fear(has_damage_properties(v));
     state.capture_postures(has_damage_properties(v));
+    for side in 0..2 {
+        let debuffed = state.actors[..state.n_actors].iter()
+            .any(|a| a.alive() && usize::from(a.side & 1) == side && a.talents.has(super::Talent::BarrowChanted));
+        let seen_shaman = state.actors[..state.n_actors].iter()
+            .any(|a| a.alive() && usize::from(a.side & 1) != side && a.talents.has(super::Talent::ShamanChant));
+        state.graves.unseen_chant[side] = debuffed && !seen_shaman;
+    }
     state.hear_chants();
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);

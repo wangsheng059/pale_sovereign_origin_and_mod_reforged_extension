@@ -368,6 +368,7 @@ pub const BAG_FL_LOADED: u8 = 1 << 2;
 pub const BAG_FL_AOE: u8 = 1 << 3;
 pub const BAG_FL_BOW: u8 = 1 << 4;
 pub const BAG_FL_XBOW: u8 = 1 << 5;
+pub const BAG_FL_SHIELD_BREAK: u8 = 1 << 6;
 
 /// Fixed-size 16-byte zero-heap swappable bag weapon descriptor (`Copy`, replaces hardcoded white-weapon swap stats).
 #[repr(C)]

@@ -310,18 +310,30 @@ pub(super) fn add_weapon_attacks(
                 } else {
                     hc_raw
                 };
+                let lodges_sh = pri.lodges_in_shield_of(e);
                 let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
-                let is_lethal = (e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32);
+                let is_lethal = !lodges_sh && (e.hp as f32) <= 0.70 * ((a.dmg_min + a.dmg_max) as f32);
                 let is_unsh_2h_c = !e.has_shield() && (e.is_2h() || e.pri_max_r >= 2);
                 let is_hvt = (e.flags & (FL_HVT_CASTER | FL_HVT_ELITE)) != 0 || e.is_ranged() || (e.effects & EFF_CHAMPION) != 0 || is_unsh_2h_c;
                 let is_berserker = (e.flags2 & FL2_IS_ORC_BERSERKER) != 0;
                 let is_morale_vuln = !e.is_undead() && (e.morale == MORALE_WAVERING || e.morale == MORALE_BREAKING);
                 let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
                 let is_focus = is_side_focus_target(b, side, fi);
-                let (is_rc_hvt, is_2h_hvt, rng_adj) = if pri.is_ranged {
+                let (is_rc_hvt, is_2h_hvt, raw_rng_adj) = if pri.is_ranged {
                     ranged_snipe_adjust(&a, e, is_lethal, any_unsh_or_hvt_c)
                 } else {
                     (false, false, 0.0)
+                };
+                let rng_adj = if lodges_sh { raw_rng_adj.max(0.0) } else { raw_rng_adj };
+                let anti_cav_b = if e.mount.is_cavalry() && crate::combat::anti_cavalry(&a, &pri).0 >= 1.25 {
+                    16.0 * hc
+                } else {
+                    0.0
+                };
+                let dmg_term = if lodges_sh {
+                    hc * throw_spear_shield_worth(&a, e) * 0.75
+                } else {
+                    hc * (ehp + 0.35 * earm) * 0.55
                 };
                 let arm_brk_b = if !pri.is_ranged && arm_breaker_c && e.morale != MORALE_FLEEING && (e.body_arm + e.head_arm) >= 180 {
                     28.0
@@ -370,8 +382,9 @@ pub(super) fn add_weapon_attacks(
                     + if is_focus { 28.0 } else { 0.0 }
                     + if is_regen_injured { (1.0 - e.hp_pct()) * 65.0 + 25.0 } else { 0.0 }
                     + (1.0 - e.hp_pct()) * 42.0
-                    + hc * (ehp + 0.35 * earm) * 0.55
+                    + dmg_term
                     + rng_adj
+                    + anti_cav_b
                     + arm_brk_b
                     - flee_pen_c
                     - rip_pen_p
@@ -575,7 +588,11 @@ pub(super) fn add_weapon_attacks(
                             + enemy_threat_score(e) * 0.45
                             + focus_b
                     } else if (sf & SEC_FL_SHIELD_BREAK) != 0 {
-                        let worth = if e.has_shield() { 38.0 } else { hc * (ehp + 0.45 * earm) * 0.92 };
+                        let worth = if e.has_shield() {
+                            hc * throw_spear_shield_worth(&a, e)
+                        } else {
+                            hc * (ehp + 0.45 * earm) * 0.92 + if e.mount.is_cavalry() { 14.0 * hc } else { 0.0 }
+                        };
                         worth + enemy_threat_score(e) * 0.45 + focus_b
                     } else if (sf & SEC_FL_DEVASTATING_BLOW) != 0 {
                         hc * (ehp + 0.45 * earm) * 1.10 + 48.0 + enemy_threat_score(e) * 0.50 + focus_b

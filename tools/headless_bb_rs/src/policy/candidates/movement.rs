@@ -2253,7 +2253,17 @@ pub(super) fn add_movement_actions(
                             aoe_dodge_b = (cur_reach2_aoe_pen - dst_aoe_sa).max(0.0) * 0.90;
                         }
                         let rng_sa_adj = if pri.is_ranged {
-                            let base_adj = ranged_snipe_adjust(&a, fe, is_leth, any_unsh_or_hvt_sa).2;
+                            let lodges_sa = pri.lodges_in_shield_of(fe);
+                            let raw_adj = ranged_snipe_adjust(&a, fe, is_leth && !lodges_sa, any_unsh_or_hvt_sa).2;
+                            let base_adj = if lodges_sa {
+                                raw_adj.max(0.0) + throw_spear_shield_worth(&a, fe) * 0.45
+                            } else {
+                                raw_adj
+                            } + if fe.mount.is_cavalry() && crate::combat::anti_cavalry(&a, &pri).0 >= 1.25 {
+                                14.0
+                            } else {
+                                0.0
+                            };
                             let cur_blk_opt = find_ranged_cover_blocker_from(b, uid, a.tile, fi);
                             let cur_blk = cur_blk_opt.is_some();
                             let cur_blk_ally = cur_blk_opt.map_or(false, |bu| b.actors[bu].side == side);

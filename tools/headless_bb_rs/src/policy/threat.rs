@@ -119,6 +119,21 @@ pub fn ranged_snipe_adjust(a: &FlatActor, e: &FlatActor, is_lethal: bool, any_un
 }
 
 #[inline]
+pub fn throw_spear_shield_worth(atk: &FlatActor, tgt: &FlatActor) -> f32 {
+    let sh_dmg = crate::combat::throw_spear_shield_damage(atk, tgt);
+    let cond = tgt.sh_cond.max(1);
+    let dealt = sh_dmg.min(cond) as f32;
+    let breaks = tgt.sh_cond > 0 && sh_dmg >= tgt.sh_cond;
+    (tgt.sh_mdef as f32) * 1.2
+        + (tgt.sh_rdef as f32) * 0.6
+        + dealt * 0.65
+        + if breaks { 30.0 } else { 0.0 }
+        + if (tgt.effects & EFF_SHIELDWALL) != 0 { 22.0 } else { 0.0 }
+        + if tgt.uses_fatigue() { 8.0 } else { 0.0 }
+        + if tgt.mount.is_cavalry() { 10.0 } else { 0.0 }
+}
+
+#[inline]
 pub fn is_armor_breaker_melee(a: &FlatActor) -> bool {
     !a.is_ranged()
         && !a.is_chief()

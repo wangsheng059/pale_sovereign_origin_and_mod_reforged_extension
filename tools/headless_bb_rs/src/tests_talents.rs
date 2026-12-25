@@ -701,3 +701,116 @@ fn a_phalanx_lengthens_the_reach_the_client_sends() {
     assert_eq!(beside(pole(133)).0, alone);
     assert_eq!(beside(pole(137)).0, alone + 5);
 }
+
+#[test]
+fn javelins_and_throwing_spears_bite_deeper_into_cavalry_and_their_shields() {
+    use crate::combat::{expected_hit_against, throw_spear_shield_damage};
+    use crate::policy::{
+        ATTACK_PRIMARY_KIND, QH_SUB_BAG_THROW, QH_SWAP_KIND,
+        cavalry_weight, execute_qh_swap, generate_candidates_rs,
+    };
+
+    let cav_mnt = || json!({"on": 1, "fam": "horse", "tier": 2, "dur": 100, "durM": 100, "pT": 50, "pL": 10, "fat": 0, "fatM": 90, "sh": 0.3});
+    let javelin = json!({
+        "isRng": true, "isThrow": true, "ammo": 5, "pMinR": 2, "pMaxR": 4,
+        "dMin": 40, "dMax": 40, "armM": 0.85, "dirM": 0.45,
+        "skSlots": [["actives.throw_javelin", 4, 14, 2, 4, 20, 13, 100, 0, 45, 137]]
+    });
+    let throw_axe = json!({
+        "isRng": true, "isThrow": true, "ammo": 5, "pMinR": 2, "pMaxR": 4,
+        "dMin": 40, "dMax": 40, "armM": 1.10, "dirM": 0.35, "wepM": 512,
+        "skSlots": [["actives.throw_axe", 4, 14, 2, 4, 15, 13, 100, 0, 35, 133]]
+    });
+    let throw_spear = json!({
+        "isRng": true, "isThrow": true, "ammo": 1, "pMinR": 2, "pMaxR": 4,
+        "dMin": 50, "dMax": 50, "armM": 1.10, "dirM": 0.45,
+        "skSlots": [["actives.throw_spear", 4, 12, 2, 4, 20, 13, 100, 0, 45, 137]]
+    });
+
+    // 1. Unshielded damage: `throw_javelin` and `throw_spear` gain +25% vs cavalry (1.25x unshared hit), `throw_axe` stays 1.0x.
+    for (name, wep, want_mult) in [("javelin", &javelin, 1.25f32), ("throw_spear", &throw_spear, 1.25f32), ("throw_axe", &throw_axe, 1.0f32)] {
+        let b_foot = battle(vec![actor(1, 0, 5, 5, wep.clone()), actor(2, 1, 5, 8, json!({"bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100}))]);
+        let b_cav = battle(vec![actor(1, 0, 5, 5, wep.clone()), actor(2, 1, 5, 8, json!({"bArm": 100, "bArmMax": 100, "hArm": 100, "hArmMax": 100, "mt": cav_mnt()}))]);
+        let p = AttackProfile::primary_of(&b_foot.actors[0]);
+        assert!((crate::combat::anti_cavalry(&b_foot.actors[0], &p).0 - want_mult).abs() < 1e-5, "{name} anti_cavalry");
+        let h_foot = expected_hit_against(&b_foot, 0, 1, &p);
+        let h_cav = expected_hit_against(&b_cav, 0, 1, &p);
+        assert!(
+            (h_cav.unshared.1 / h_foot.unshared.1 - want_mult).abs() < 0.02,
+            "{name}: cav unshared wear {} vs foot {} (want {want_mult}x)",
+            h_cav.unshared.1,
+            h_foot.unshared.1
+        );
+    }
+
+    // 2. Shielded damage: `throw_spear` deals 32 shield damage (+40 fatigue) vs shielded footman, and 40 shield damage (+25%, +40 fatigue)
+    // vs shielded cavalry — shattering a 40-durability cavalry shield in one guaranteed auto-hit!
+    let mut b_sh_foot = battle(vec![
+        actor(1, 0, 5, 5, throw_spear.clone()),
+        actor(2, 1, 5, 8, json!({"hasSh": true, "shC": 40, "shM": 15, "shR": 15, "isSW": true, "fat": 0, "fatMax": 100})),
+    ]);
+    let mut b_sh_cav = battle(vec![
+        actor(1, 0, 5, 5, throw_spear.clone()),
+        actor(2, 1, 5, 8, json!({"hasSh": true, "shC": 40, "shM": 15, "shR": 15, "isSW": true, "fat": 0, "fatMax": 100, "mt": cav_mnt()})),
+    ]);
+    let sp_prof = AttackProfile::primary_of(&b_sh_foot.actors[0]);
+    assert!(sp_prof.lodges_in_shield_of(&b_sh_foot.actors[1]));
+    assert_eq!(throw_spear_shield_damage(&b_sh_foot.actors[0], &b_sh_foot.actors[1]), 32);
+    assert_eq!(throw_spear_shield_damage(&b_sh_cav.actors[0], &b_sh_cav.actors[1]), 40);
+
+    assert!(execute_attack(&mut b_sh_foot, 0, 1, &sp_prof));
+    assert_eq!((b_sh_foot.actors[1].sh_cond, b_sh_foot.actors[1].has_shield(), b_sh_foot.actors[1].fat), (8, true, 40));
+
+    assert!(execute_attack(&mut b_sh_cav, 0, 1, &sp_prof));
+    assert_eq!((b_sh_cav.actors[1].sh_cond, b_sh_cav.actors[1].has_shield(), b_sh_cav.actors[1].fat), (0, false, 40));
+    assert_eq!(b_sh_cav.actors[1].effects & EFF_SHIELDWALL, 0, "broken shield drops Shieldwall");
+
+    // 3. Policy & enemy AI parity:
+    // - Enemy `cavalry_weight` gives 1.12x to unmounted `throw_javelin` / `throw_spear` vs cavalry (1.0x for `throw_axe`).
+    let b_ew = battle(vec![
+        actor(1, 0, 5, 8, json!({"mt": cav_mnt()})),
+        actor(2, 1, 5, 5, javelin),
+        actor(3, 1, 6, 5, throw_axe),
+    ]);
+    assert!((cavalry_weight(&b_ew, 1, 0, &AttackProfile::primary_of(&b_ew.actors[1])) - 1.12).abs() < 1e-5);
+    assert_eq!(cavalry_weight(&b_ew, 2, 0, &AttackProfile::primary_of(&b_ew.actors[2])), 1.0);
+
+    // - Player primary `throw_spear` candidates rank shielded cavalry (1-shot shield shatter at 40 cond) ahead of identical shielded footman!
+    let b_pol = battle(vec![
+        actor(1, 0, 5, 5, throw_spear),
+        actor(2, 1, 4, 8, json!({"hasSh": true, "shC": 40, "shM": 15, "shR": 15})),
+        actor(3, 1, 6, 8, json!({"hasSh": true, "shC": 40, "shM": 15, "shR": 15, "mt": cav_mnt()})),
+    ]);
+    let cands = generate_candidates_rs(&b_pol, 0, 16);
+    let pri_targets: Vec<i16> = cands.iter().filter(|c| c.kind == ATTACK_PRIMARY_KIND).map(|c| c.target_uid).collect();
+    assert!(pri_targets.contains(&1) && pri_targets.contains(&2), "got {pri_targets:?}");
+    assert_eq!(pri_targets[0], 2, "shielded cavalry must outrank shielded footman for throw_spear: {pri_targets:?}");
+
+    // - Bag javelin Quick Hands swap (`QH_SUB_BAG_THROW`) boosts priority when cavalry is at range 2..=4 and equips piercing anti-cav throw.
+    let swapper = json!({"hasQH": true, "bagJav": true, "bagSlots": [[2, 4, 14, 2, 4, 20, 35, 50, 85, 45, 5, 2, 0, 0]]});
+    let b_bag_foot = battle(vec![actor(1, 0, 5, 5, swapper.clone()), actor(2, 1, 5, 8, json!({}))]);
+    let mut b_bag_cav = battle(vec![actor(1, 0, 5, 5, swapper), actor(2, 1, 5, 8, json!({"mt": cav_mnt()}))]);
+    let p_foot = generate_candidates_rs(&b_bag_foot, 0, 16)
+        .into_iter().find(|c| c.kind == QH_SWAP_KIND && c.dest_tile == QH_SUB_BAG_THROW).unwrap().prio_q;
+    let p_cav = generate_candidates_rs(&b_bag_cav, 0, 16)
+        .into_iter().find(|c| c.kind == QH_SWAP_KIND && c.dest_tile == QH_SUB_BAG_THROW).unwrap().prio_q;
+    assert!(p_cav > p_foot, "bag javelin swap priority vs cav ({p_cav}) > vs foot ({p_foot})");
+    assert!(execute_qh_swap(&mut b_bag_cav, 0, QH_SUB_BAG_THROW));
+    assert!((crate::combat::anti_cavalry(&b_bag_cav.actors[0], &AttackProfile::primary_of(&b_bag_cav.actors[0])).0 - 1.25).abs() < 1e-5);
+
+    // - Live-JSON `bagSlots` `throwing_spear` (`bfl = 2 | 64 = 66`, `hit_bonus = 0`, `ammo = 1`) swapped via Quick Hands:
+    // equips `+20` hit bonus, `SEC_FL_SHIELD_BREAK`, `sh_dmg = 32`, and shatters a 40-condition cavalry shield in 1 throw (+40 fatigue).
+    let tspear_swapper = json!({"hasQH": true, "bagJav": true, "bagSlots": [[2, 4, 12, 2, 4, 0, 45, 70, 110, 45, 1, 66, 0, 0]]});
+    let mut b_bag_sp = battle(vec![
+        actor(1, 0, 5, 5, tspear_swapper),
+        actor(2, 1, 5, 8, json!({"hasSh": true, "shC": 40, "shM": 15, "shR": 15, "isSW": true, "fat": 0, "fatMax": 100, "mt": cav_mnt()})),
+    ]);
+    assert!(execute_qh_swap(&mut b_bag_sp, 0, QH_SUB_BAG_THROW));
+    assert_eq!((b_bag_sp.actors[0].pri_hit_b, b_bag_sp.actors[0].sh_dmg), (20, 32));
+    let swapped_sp = AttackProfile::primary_of(&b_bag_sp.actors[0]);
+    assert_ne!(swapped_sp.sec_flags & SEC_FL_SHIELD_BREAK, 0);
+    assert_eq!(swapped_sp.hit_bonus, 20);
+    assert!((crate::combat::anti_cavalry(&b_bag_sp.actors[0], &swapped_sp).0 - 1.25).abs() < 1e-5);
+    assert!(execute_attack(&mut b_bag_sp, 0, 1, &swapped_sp));
+    assert_eq!((b_bag_sp.actors[1].sh_cond, b_bag_sp.actors[1].has_shield(), b_bag_sp.actors[1].fat), (0, false, 40));
+}

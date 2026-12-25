@@ -727,6 +727,9 @@ pub fn spawn_pet_from_profile(b: &mut FlatBattleState, uid: usize, dest_tile: i1
         if is_lich {
             pet.flags |= FL_LICH;
             pet.effects |= EFF_UNYIELDING;
+            pet.reach += 1;
+            pet.talents.learn(Talent::BarrowDread);
+            pet.talents.learn(Talent::DeadCommand);
             b.lich_deployed = 1;
         }
         if (pf & PFLAG_GHOST) != 0 {

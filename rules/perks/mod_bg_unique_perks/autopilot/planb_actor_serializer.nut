@@ -97,6 +97,58 @@ F.monsterJson <- function( _actor, _skills )
         local skill = _skills.getSkillByID(id);
         if (skill != null) json += ",\"coolT\":" + skill.m.Cooldown;
     }
+    local sacSk = _skills.getSkillByID("actives.sacrifice_ally");
+    if (sacSk != null) json += ",\"sacCd\":" + ::Math.max(0, sacSk.m.Cooldown.tointeger());
+    local callSk = _skills.getSkillByID("actives.summon_reinforcements");
+    if (callSk != null) json += ",\"callCd\":" + ::Math.max(0, callSk.m.Cooldown.tointeger());
+    try {
+        if ("EntityType" in ::Const)
+        {
+            local et = _actor.getType(), ET = ::Const.EntityType, ck = 0;
+            if ("Cultist_Preacher" in ET && et == ET.Cultist_Preacher) ck = 1;
+            else if ("Cultist_Herald" in ET && et == ET.Cultist_Herald) ck = 2;
+            else if ("Cultist_Prophet" in ET && et == ET.Cultist_Prophet) ck = 3;
+            else if ("Cultist_High_Priest" in ET && et == ET.Cultist_High_Priest) ck = 4;
+            else if ("Cultist_Acolyte" in ET && et == ET.Cultist_Acolyte) ck = 5;
+            else if ("Cultist_Fanatic" in ET && et == ET.Cultist_Fanatic) ck = 6;
+            else if ("Cultist_Defiler" in ET && et == ET.Cultist_Defiler) ck = 7;
+            else if ("Cultist_Sacrifice" in ET && et == ET.Cultist_Sacrifice) ck = 8;
+            if (ck != 0) json += ",\"cultK\":" + ck;
+        }
+    } catch (eCK) {}
+    if (_skills.hasSkill("effects.sacrificed_effect_enlightened")) json += ",\"enlight\":true";
+    if (_actor.isPlayerControlled() && (_skills.hasSkill("background.cultist") || _skills.hasSkill("background.converted_cultist")))
+        json += ",\"isCultBro\":true";
+    local accIt = null;
+    try { accIt = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory); } catch (eAcc) {}
+    local noCollarAcc = (accIt != null && accIt.getID() != "accessory.sacrificial_collar");
+    if (noCollarAcc) json += ",\"noCollarAcc\":true";
+    local sacBuff = _skills.getSkillByID("effects.sacrified");
+    if (sacBuff != null && sacBuff.m.TurnsLeft > 0)
+    {
+        local rAdd = sacBuff.m.RoundAdded != null ? sacBuff.m.RoundAdded.tointeger() : 0;
+        json += ",\"sacR\":[1," + sacBuff.m.TurnsLeft.tointeger() + "," + rAdd + ",0,0]";
+    }
+    local sacDeb = _skills.getSkillByID("effects.sacrified_enemy");
+    if (sacDeb != null && sacDeb.m.TurnsLeft != 0)
+    {
+        local rAdd2 = sacDeb.m.RoundAdded != null ? sacDeb.m.RoundAdded.tointeger() : 0;
+        local apPen = (sacDeb.m.IsHighPriest && noCollarAcc) ? 3 : 0;
+        local cpNow = _actor.getCurrentProperties();
+        local visPen = 5;
+        if (cpNow.Vision <= 1)
+        {
+            local preVis = 7;
+            try { preVis = _actor.getBaseProperties().Vision.tointeger(); } catch (ePV0) {}
+            try {
+                local hItV = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Head);
+                if (hItV != null) preVis += hItV.getVision().tointeger();
+            } catch (ePV1) {}
+            if (_skills.hasSkill("special.night") && cpNow.IsAffectedByNight) preVis -= 2;
+            visPen = ::Math.max(0, ::Math.min(5, preVis - 1));
+        }
+        json += ",\"sacR\":[-1," + sacDeb.m.TurnsLeft.tointeger() + "," + rAdd2 + "," + apPen + "," + visPen + "]";
+    }
     local sleep = _skills.getSkillByID("effects.sleeping"), acid = _skills.getSkillByID("effects.lindwurm_acid");
     if (sleep != null) json += ",\"sleepT\":" + sleep.m.TurnsLeft;
     if (acid != null) json += ",\"acidT\":" + acid.m.TurnsLeft;
@@ -1287,6 +1339,31 @@ F.serializeActorRound14Json <- function( _ctx )
         }
     } catch (eRad) {}
 
+    // Champion inspiration, Druid Beast Aura, and enemy-safe Davkul Abyssal Resonance root-baked deltas.
+    try {
+        local chInsp = uSk.getSkillByID("effects.rf_inspired_by_champion");
+        if (chInsp != null && chInsp.m.Difference > 0)
+            s += ",\"champBrv\":" + (::Math.round(chInsp.m.Difference * 100.0) / 100.0);
+    } catch (eChI) {}
+    try {
+        local drAura = uSk.getSkillByID("effects.druid_beast_aura");
+        if (drAura != null && drAura.m.IsAuraActive)
+            s += ",\"druidAuraOn\":true";
+    } catch (eDrA) {}
+    try {
+        local davP = uSk.getSkillByID("perk.pale_davkul_abyssal_resonance");
+        if (davP != null)
+        {
+            local bp = u.getBaseProperties();
+            local dBrv = ::Math.floor(bp.Bravery * davP.m.BraveryRatio).tointeger();
+            local dMd = ::Math.floor(bp.MeleeDefense * davP.m.MDefRatio).tointeger();
+            s += ",\"davRes\":[" + davP.m.Radius.tointeger() + "," + dBrv + "," + dMd + "]";
+        }
+        local davE = uSk.getSkillByID("effects.pale_davkul_resonance_aura");
+        if (davE != null && davE.m.Active && (davE.m.BonusBravery > 0 || davE.m.BonusMDef > 0))
+            s += ",\"davResB\":[" + davE.m.BonusBravery.tointeger() + "," + davE.m.BonusMDef.tointeger() + "]";
+    } catch (eDavR) {}
+
     return s;
 };
 
@@ -1476,17 +1553,19 @@ F.serializeActorBagJson <- function( _ctx )
                 try { bArmP = ::Math.round(bi.m.ArmorDamageMult * 100.0).tointeger(); } catch (eBA1) { try { bArmP = ::Math.round(bi.getArmorDamageMult() * 100.0).tointeger(); } catch (eBA2) {} }
                 try { bDirP = ::Math.round(bi.m.DirectDamageMult * 100.0).tointeger(); } catch (eBDr) {}
                 try { bAmmo = bi.getAmmo().tointeger(); } catch (eBAm) {}
-                // A throwing spear counts no missiles: it is one.
-                try { if (bKind == 2 && bi.getAmmoMax() == 0) bAmmo = 1; } catch (eBAx) {}
                 try { if (bi.isItemType(::Const.Items.ItemType.TwoHanded)) bIs2H = 1; } catch (eB2) {}
                 try { if (bi.isItemType(::Const.Items.ItemType.RangedWeapon)) bIsRng = 1; } catch (eBR) {}
+                // A throwing spear counts no missiles: it is one (2H slings also have AmmoMax == 0).
+                local isTSpear = false;
+                try { isTSpear = (bKind == 2 && bid.find("sling") == null && (bid.find("throwing_spear") != null || (bIs2H == 0 && bi.getAmmoMax() == 0))); } catch (eTSp) {}
+                if (isTSpear) bAmmo = 1;
                 if (bKind == 1) { bAp = 5; bFat = 12; bRMin = 1; bRMax = 2; bHitB = 5; bIs2H = 1; }
-                else if (bKind == 2) { bAp = 4; bFat = 10; bRMin = 2; bRMax = 4; bIsRng = 1; }
+                else if (bKind == 2) { bAp = 4; bFat = isTSpear ? 12 : 10; bRMin = 2; bRMax = 4; bHitB = (bid.find("throwing_axe") != null) ? 15 : 20; bIsRng = 1; }
                 else if (bKind == 3) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 1; }
                 else if (bKind == 4) { bAp = 3; bFat = 4; bRMin = 1; bRMax = 2; bIs2H = 1; bIsRng = 1; }
                 else if (bKind == 5) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 3; }
                 else if (bIs2H == 1) { bAp = 6; bFat = 15; }
-                local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0);
+                local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0) | (isTSpear ? 64 : 0);
                 local bTypes = 0, bReach = -1;
                 try { bTypes = this.weaponTypeBits(bi); } catch (eBTy) {}
                 try { bReach = bi.m.Reach.tointeger(); } catch (eBRe) {}

@@ -4,7 +4,7 @@ use super::moves;
 use super::strike::{hurt, target_value};
 use crate::combat::{
     apply_direct_hp_damage,
-    check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, fists_cost, kicks_again, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
+    check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, fists_daze, fists_fat_cost, kicks_again, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
 };
 use crate::hex::{compute_reachable, has_los, zoc_count_at};
 use crate::policy::{can_be_moved, find_knockback_dest, shove_and_follow};
@@ -26,8 +26,52 @@ const HEAL_PER_RESOLVE: f32 = 0.2;
 const HEAL: f32 = 1500.0;
 const OTHERWISE: f32 = 240.0;
 
+#[inline]
+fn is_sacrifice_victim(a: &FlatActor) -> bool {
+    (a.flags & (FL_BEAST | FL_SUMMON)) == 0 && (a.beast.cult_kind == 8 || a.tgt_attr <= SACRIFICE_LURE)
+}
+
+fn effective_cult_kind(a: &FlatActor) -> u8 {
+    if a.beast.cult_kind != 0 {
+        return a.beast.cult_kind;
+    }
+    if a.beast.enlightened {
+        return 0;
+    }
+    if is_sacrifice_victim(a) {
+        return 8;
+    }
+    if a.has_skill_slot(SSID_SACRIFICE) {
+        return if a.has_skill_slot(SSID_SUMMON_CULT) {
+            4
+        } else if (a.perks & PERK_NINE_LIVES) != 0 {
+            3
+        } else if (a.perks & PERK_FEARSOME) != 0 {
+            2
+        } else {
+            1
+        };
+    }
+    if a.side == 1
+        && !a.is_undead()
+        && !a.is_ranged()
+        && !a.has_skill_slot(SSID_CATCH)
+        && (a.perks & (PERK_NIMBLE | PERK_DUELIST)) != (PERK_NIMBLE | PERK_DUELIST)
+    {
+        if (a.flags & FL_HAS_POLEARM_WEP) != 0 || a.pri_max_r == 2 {
+            7
+        } else if a.xp_val >= 200 || a.body_arm_max >= 95 {
+            6
+        } else {
+            5
+        }
+    } else {
+        0
+    }
+}
+
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
-    if b.actors[uid].tgt_attr <= SACRIFICE_LURE && b.has_own_ai(uid) && !b.is_mirror {
+    if is_sacrifice_victim(&b.actors[uid]) && b.has_own_ai(uid) && !b.is_mirror {
         return Some(keep_to_priest(b, uid));
     }
     // Nothing outweighs a sacrifice (10,000 points).
@@ -266,29 +310,177 @@ fn round_mark(round: u16) -> u8 {
     round.clamp(1, 255) as u8
 }
 
-/// `actives.sacrifice_ally`: one of their own dies next to the priest. It drives the others on and blinds the enemy.
+/// `actives.sacrifice_ally`: one of their own dies next to the priest. It drives the others on, blinds the enemy,
+/// and enlightens a chosen cultist (`effects.sacrificed_effect_enlightened`).
 fn sacrifice(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     if !b.actors[uid].is_ready(b.round) || !is_free(b, uid) {
         return false;
     }
     let here = b.actors[uid].tile;
-    let victim = others(b, uid, true).find(|&o| b.actors[o].tgt_attr <= SACRIFICE_LURE && b.map.tile_dist(here, b.actors[o].tile) == 1);
+    let mut victim = others(b, uid, true)
+        .find(|&o| is_sacrifice_victim(&b.actors[o]) && b.map.tile_dist(here, b.actors[o].tile) == 1);
+    if victim.is_none() && !b.actors[uid].is_rooted() {
+        let (slot_ap, slot_fat) = b.actors[uid].slot_ap_fat_by_idx(slot);
+        let side = b.actors[uid].side;
+        let here_lvl = b.map.levels[here as usize];
+        let mut best_step: Option<(i16, i16, i16, usize)> = None;
+        for o in others(b, uid, true) {
+            if !is_sacrifice_victim(&b.actors[o]) || b.map.tile_dist(here, b.actors[o].tile) != 2 {
+                continue;
+            }
+            for step_tile in b.map.neighbors[here as usize] {
+                if step_tile < 0 || !b.is_tile_free(step_tile) || b.map.tile_dist(step_tile, b.actors[o].tile) != 1 {
+                    continue;
+                }
+                let climb = b.map.levels[step_tile as usize] - here_lvl;
+                if climb.abs() > 1 || zoc_count_at(b, step_tile, side) != 0 {
+                    continue;
+                }
+                let (step_ap, step_fat) = b.actors[uid].step_ap_fat(b.map.movement_key(step_tile as usize), climb);
+                if b.actors[uid].ap >= step_ap + slot_ap && b.actors[uid].can_afford_skill_fat(step_fat + slot_fat) {
+                    if best_step.map_or(true, |(ap0, ..)| step_ap < ap0) {
+                        best_step = Some((step_ap, step_fat, step_tile, o));
+                    }
+                }
+            }
+        }
+        if let Some((step_ap, step_fat, step_tile, o)) = best_step {
+            if !move_actor(b, uid, step_tile, step_ap, step_fat, 1)
+                || !b.actors[uid].alive_on_map()
+                || b.actors[uid].tile != step_tile
+                || !is_free(b, uid)
+                || !b.actors[o].alive_on_map()
+            {
+                return false;
+            }
+            victim = Some(o);
+        }
+    }
     let Some(victim) = victim else { return false };
+    let priest_kind = effective_cult_kind(&b.actors[uid]);
+    let is_high_priest = priest_kind == 4 || b.actors[uid].has_skill_slot(SSID_SUMMON_CULT);
     pay(b, uid, slot);
     // The high priest, who alone calls others, waits a turn less.
-    let wait = if b.actors[uid].has_skill_slot(SSID_SUMMON_CULT) { 2 } else { 3 };
+    let wait = if is_high_priest { 2 } else { 3 };
     b.actors[uid].beast.ready_round = (b.round + wait).min(255) as u8;
     b.actors[victim].hp = 0;
     on_actor_killed(b, Some(uid), victim, false);
     let (side, faction, round) = (b.actors[uid].side, b.actors[uid].faction, round_mark(b.round));
     for a in b.actors[..b.n_actors].iter_mut().filter(|a| a.alive_on_map()) {
-        if a.side != side {
-            (a.beast.rite, a.beast.rite_round) = (-1, round);
-        } else if a.faction == faction {
-            (a.beast.rite, a.beast.rite_round) = (1, round);
+        if (a.side == side && a.faction == faction) || a.beast.is_cultist_bro {
+            if a.beast.rite > 0 {
+                a.beast.rite_turns = a.beast.rite_turns.saturating_add(1);
+            } else {
+                if a.beast.rite < 0 && a.beast.sac_vis_pen > 0 {
+                    a.vision = (a.vision + a.beast.sac_vis_pen).clamp(1, 16);
+                }
+                a.beast.rite = 1;
+                a.beast.rite_turns = 1;
+                a.beast.sac_ap_pen = 0;
+                a.beast.sac_vis_pen = 0;
+            }
+            a.beast.rite_round = round;
+        } else if a.side != side {
+            if a.beast.rite < 0 {
+                a.beast.rite_turns = a.beast.rite_turns.saturating_add(1);
+                if is_high_priest && a.beast.no_collar_acc {
+                    a.beast.sac_ap_pen = 3;
+                }
+            } else {
+                let old_vis = a.vision;
+                let new_vis = (old_vis - 5).max(1);
+                a.vision = new_vis;
+                a.beast.sac_vis_pen = (old_vis - new_vis).max(0);
+                a.beast.sac_ap_pen = if is_high_priest && a.beast.no_collar_acc { 3 } else { 0 };
+                a.beast.rite = -1;
+                a.beast.rite_turns = 1;
+            }
+            a.beast.rite_round = round;
         }
     }
+    let (mut acolytes, mut fanatics, mut defilers) = (Vec::new(), Vec::new(), Vec::new());
+    for o in 0..b.n_actors {
+        let a = &b.actors[o];
+        if o == uid || o == victim || !a.alive_on_map() || a.side != side || a.faction != faction {
+            continue;
+        }
+        match effective_cult_kind(a) {
+            5 => acolytes.push(o),
+            6 => fanatics.push(o),
+            7 => defilers.push(o),
+            _ => {}
+        }
+    }
+    let chosen = match priest_kind {
+        1 => acolytes.last().copied(),
+        2 => fanatics.last().or_else(|| acolytes.last()).copied(),
+        3 => {
+            let mut pool = fanatics;
+            for &d in &defilers {
+                if !b.expected_afterstate_mode && b.rng.randint(0, 100) < 10 {
+                    pool.push(d);
+                }
+            }
+            pool.last().or_else(|| acolytes.last()).copied()
+        }
+        4 => defilers.last().or_else(|| fanatics.last()).copied(),
+        _ if is_high_priest => defilers.last().or_else(|| fanatics.last()).copied(),
+        _ => None,
+    };
+    if let Some(cu) = chosen {
+        enlighten_cultist(&mut b.actors[cu]);
+    }
     true
+}
+
+fn enlighten_cultist(c: &mut FlatActor) {
+    if c.beast.enlightened {
+        return;
+    }
+    let ck = effective_cult_kind(c);
+    c.beast.enlightened = true;
+    match ck {
+        5 | 6 => {
+            c.perks |= PERK_NIMBLE | PERK_DUELIST;
+            let wt = c.armor_weight.max(0);
+            let base_s = f32::from(c.base_stamina.max(c.fat_max + wt));
+            let thr = (0.15 * base_s).max(15.0);
+            let over = (f32::from(wt) - thr).max(0.0);
+            let pen = over.powf(1.23) * 0.01;
+            c.nimble_hp = (0.50 + pen).min(1.0);
+            c.nimble_arm = (0.75 + pen).min(1.0);
+        }
+        7 => {
+            let had_pm = (c.perks & PERK_MAST_POLEARM) != 0;
+            c.perks |= PERK_MAST_POLEARM;
+            if !had_pm && ((c.flags & FL_HAS_POLEARM_WEP) != 0 || c.pri_max_r >= 2) {
+                if c.pri_ap == 6 {
+                    c.pri_ap = 5;
+                }
+                c.pri_fat = ((f32::from(c.pri_fat) * 0.75).ceil() as i8).max(0);
+                for si in 0..usize::from(c.n_skill_slots).min(MAX_SKILL_SLOTS) {
+                    let is_pole_sk = matches!(c.skill_slots[si].ssid, SSID_PRIMARY_MELEE | SSID_AOE_REAP | SSID_HOOK | SSID_REPEL)
+                        || (c.skill_slots[si].ssid == SSID_SECONDARY_ATTACK && c.skill_slots[si].max_r >= 2);
+                    if is_pole_sk {
+                        if c.skill_slots[si].ap_cost == 6 {
+                            c.skill_slots[si].ap_cost = 5;
+                            c.slot_base_ap[si] = 5;
+                        }
+                        c.skill_slots[si].fat_cost = (f32::from(c.skill_slots[si].fat_cost) * 0.75).ceil().max(0.0) as i8;
+                        if c.slot_fat_raw[si] > 0.0 {
+                            c.slot_fat_raw[si] *= 0.75;
+                        }
+                    }
+                }
+            }
+            let old_max = c.hp_max;
+            let new_max = ((f32::from(old_max) * 1.25).floor() as i16).max(old_max);
+            c.hp = (c.hp + (new_max - old_max)).min(new_max);
+            c.hp_max = new_max;
+            c.arm_mult += 0.20;
+        }
+        _ => {}
+    }
 }
 
 /// `actives.summon_reinforcements`: fanatics at the edge of the field behind the company, out of its sight.
@@ -316,6 +508,13 @@ fn reinforce(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let mut fresh = b.actors[like].renewed();
     fresh.is_turn_done = 1;
     (fresh.body_arm, fresh.head_arm) = (fresh.body_arm_max, fresh.head_arm_max);
+    fresh.beast.cult_kind = 6;
+    if fresh.beast.enlightened {
+        fresh.beast.enlightened = false;
+        fresh.perks &= !(PERK_NIMBLE | PERK_DUELIST);
+        fresh.nimble_hp = 1.0;
+        fresh.nimble_arm = 1.0;
+    }
     for &tile in tiles.iter().rev().take(CALLED) {
         spawn_enemy(b, fresh, tile);
     }
@@ -354,7 +553,7 @@ fn kick(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let worth = |o: usize| {
         let t = &b.actors[o];
         let gap = (resolve - b.actor_effective_bravery(o)).max(0.0);
-        let pushed = if can_be_moved(t) && find_knockback_dest(b, here, t.tile) >= 0 { flies(t) as f32 } else { 0.0 };
+        let pushed = if can_be_moved(t) && !t.mount.is_solid() && find_knockback_dest(b, here, t.tile) >= 0 { flies(t) as f32 } else { 0.0 };
         if gap <= 0.0 && !(surrounded && pushed > 0.0) {
             return 0.0;
         }
@@ -374,17 +573,22 @@ fn kick(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let own = 0.5 * f32::from(a.dmg_min + a.dmg_max) * a.dmg_tot_mult * a.dmg_reg_mult * a.melee_mult;
     // `perk.bp_aug.qi_energy` sends all of it past the armor.
     let qi = a.talents.has(Talent::Qi);
-    (p.dmg_mult, p.arm_mult, p.is_follow_up) = (if qi { 0.0 } else { gap / own.max(1.0) }, 1.0, true);
+    let pre_ap = p.ap_cost;
+    (p.dmg_mult, p.arm_mult, p.dir_mult, p.is_follow_up) = (if qi { 0.0 } else { gap / own.max(1.0) }, 1.0, 0.0, true);
     let tile = b.actors[target].tile;
     let struck = land_kick(b, uid, target, &p, gap);
+    if struck {
+        on_non_free_skill_executed(b, uid, pre_ap, true, false, false, false, false);
+    }
     // `perk.bp_aug.monk_training` repeats it for free unless it has sent him away.
     if struck && b.actors[uid].alive_on_map() && b.actors[target].alive_on_map() && b.actors[target].tile == tile {
         if let Some(worse) = kicks_again(b, uid) {
-            let cost = p.fat_cost;
+            let cost = fists_fat_cost(&b.actors[uid], &p);
+            b.actors[uid].add_fatigue(cost);
             (p.ap_cost, p.fat_cost, p.fat_is_final) = (0, 0, true);
             p.hit_bonus -= worse;
             land_kick(b, uid, target, &p, gap);
-            fists_cost(b, uid, target, cost);
+            fists_daze(b, target);
         }
     }
     struck
@@ -398,19 +602,21 @@ fn land_kick(b: &mut FlatBattleState, uid: usize, target: usize, p: &AttackProfi
     if hit {
         for _ in 0..flies(&b.actors[target]) {
             if b.actors[target].alive_on_map() {
+                let prev = b.actors[target].tile;
                 shove_and_follow(b, uid, target, false);
+                if b.actors[target].tile == prev {
+                    break;
+                }
             }
         }
     }
     struck
 }
 
-/// `getKnockBackDistance`: two tiles for a man in light armor, none for one behind heavy armor.
+/// `getKnockBackDistance`: two tiles for a man in light armor, none for one behind heavy armor or a heavy shield.
 fn flies(t: &FlatActor) -> i32 {
-    match t.body_arm_max {
-        301.. => 0,
-        131.. => 1,
-        _ if t.has_shield() => 1,
-        _ => 2,
+    if t.body_arm_max > 300 || (t.has_shield() && i32::from(t.offhand_stam_mod).abs() >= 16) {
+        return 0;
     }
+    if t.body_arm_max > 130 || t.has_shield() { 1 } else { 2 }
 }

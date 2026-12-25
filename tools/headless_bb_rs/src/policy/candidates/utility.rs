@@ -1099,8 +1099,13 @@ pub(super) fn add_wait_and_stances(
             }
         }
         if ((a.flags2 & FL2_BAG_THROW_AXE) != 0 || (a.flags & FL_BAG_JAVELIN) != 0) && !a.is_ranged() && my_zoc == 0 && a.ap >= 4 && (2..=4).contains(&min_foe_d) {
+            let has_bag_anticav = (0..(a.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS))
+                .find(|&k| a.bag_weapons[k].kind == BAG_WEP_THROWING)
+                .map_or((a.flags2 & FL2_BAG_THROW_AXE) == 0, |k| a.bag_weapons[k].is_anti_cav_throwing());
             let prio_th = if (a.flags2 & FL2_BAG_THROW_AXE) != 0 && foes.iter().any(|&fi| (b.actors[fi].flags & FL_SKELETON) != 0 && b.map.tile_dist(a.tile, b.actors[fi].tile) <= 4) {
                 89
+            } else if has_bag_anticav && foes.iter().any(|&fi| b.actors[fi].mount.is_cavalry() && (2..=4).contains(&b.map.tile_dist(a.tile, b.actors[fi].tile))) {
+                88
             } else {
                 82
             };

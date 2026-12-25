@@ -42,9 +42,16 @@ fn weapon_use(a: &FlatActor, p: &AttackProfile) -> Option<WeaponUse> {
     })
 }
 
-/// `M.antiCavalryMult` of a weapon skill, and whether the weapon is a polearm.
+/// `M.antiCavalryMult` / `M.ThrowingAntiCavMult` of a weapon skill, and whether the weapon is a melee polearm.
 pub(crate) fn anti_cavalry(a: &FlatActor, p: &AttackProfile) -> (f32, bool) {
-    weapon_use(a, p).map_or((1.0, false), |w| (anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long), w.polearm))
+    weapon_use(a, p).map_or((1.0, false), |w| {
+        let mult = if p.is_ranged {
+            if is_anti_cav_throwing(a, p, w) { 1.25 } else { 1.0 }
+        } else {
+            anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long)
+        };
+        (mult, !p.is_ranged && w.polearm)
+    })
 }
 
 /// `M.isLong`: a two-handed melee weapon that reaches two tiles.

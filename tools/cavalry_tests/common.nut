@@ -1269,19 +1269,28 @@ T.runSeq <- function( _steps, _onDone )
                 _onDone();
             return;
         }
+        local stepNum = idx.V + 1;
         local stepFn = _steps[idx.V];
         idx.V += 1;
         T.waitUntilIdle(function()
         {
+            local fired = false;
+            local nextOnce = function()
+            {
+                if (fired)
+                    return;
+                fired = true;
+                advance();
+            };
             try
             {
-                stepFn(advance);
+                stepFn(nextOnce);
             }
             catch (err)
             {
                 ::logError("[CAV_TEST] Async step exception: " + err);
-                T.fail(0, "async_step", "step " + idx.V + " threw: " + err);
-                advance();
+                T.fail(0, "async_step", "step " + stepNum + " threw: " + err);
+                nextOnce();
             }
         });
     };

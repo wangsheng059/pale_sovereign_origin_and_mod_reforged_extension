@@ -511,10 +511,11 @@ pub(super) fn try_attacks_and_walls(
             } else {
                 0.0
             };
+            let lodges_sh = pri.lodges_in_shield_of(e);
             let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
             let is_regen_injured = ((e.effects & EFF_UNHOLD_RACIAL) != 0 || (e.perks & PERK_PALE_REGEN) != 0) && e.hp < e.hp_max;
             let base_kill_pts = if regime == REGIME_ENEMY_AGGRO { 85.0 } else { 55.0 };
-            let is_kill_s = ehp * 1.15 >= (e.hp as f32);
+            let is_kill_s = !lodges_sh && ehp * 1.15 >= (e.hp as f32);
             let kill_b = if is_kill_s {
                 base_kill_pts + if is_regen_injured { 45.0 } else { 0.0 }
             } else if is_regen_injured && ehp * 1.45 >= (e.hp as f32) {
@@ -552,7 +553,7 @@ pub(super) fn try_attacks_and_walls(
             };
             let ranged_hvt_b = if pri.is_ranged {
                 let (_, _, adj) = ranged_snipe_adjust(&a, e, is_kill_s, any_unsh_or_hvt_in_rng);
-                adj * hc.max(0.30)
+                (if lodges_sh { adj.max(0.0) } else { adj }) * hc.max(0.30)
             } else {
                 0.0
             };
@@ -582,7 +583,9 @@ pub(super) fn try_attacks_and_walls(
             } else {
                 0.0
             };
+            let sh_lodge_b = if lodges_sh { throw_spear_shield_worth(&a, e) * hc } else { 0.0 };
             let ev = (ehp + earm * 0.32 + kill_b) * hc * hvt_m * net_m
+                + sh_lodge_b
                 + enemy_threat_score(e) * 0.45
                 + regen_focus_b * hc.max(0.25)
                 + aggro_focus_b
@@ -593,7 +596,14 @@ pub(super) fn try_attacks_and_walls(
                 - flee_pen
                 - rip_pen_s
                 - ff_ally_pen_s;
-            let ev = if ev > 0.0 { ev * crate::policy::cavalry_weight(b, uid, fi, &pri) } else { ev };
+            let cav_w = if b.has_own_ai(uid) {
+                crate::policy::cavalry_weight(b, uid, fi, &pri)
+            } else if !b.is_mirror && e.mount.is_cavalry() && crate::combat::anti_cavalry(&a, &pri).0 >= 1.25 {
+                1.12
+            } else {
+                1.0
+            };
+            let ev = if ev > 0.0 { ev * cav_w } else { ev };
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);

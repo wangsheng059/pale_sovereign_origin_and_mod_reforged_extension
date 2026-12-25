@@ -382,20 +382,35 @@ fn ease(a: &FlatActor, p: &AttackProfile) -> f32 {
 pub(super) fn value(b: &FlatBattleState, uid: usize, target: usize, p: &AttackProfile) -> f32 {
     let (a, o) = (&b.actors[uid], &b.actors[target]);
     let hit = ai_hitchance(b, uid, target, p);
-    let (hp, wear) = forecast_damage(b, uid, target, p);
+    let lodges_sh = p.lodges_in_shield_of(o);
+    let (hp, wear) = if lodges_sh {
+        let sh = f32::from(crate::combat::throw_spear_shield_damage(a, o));
+        (0.0, sh)
+    } else {
+        forecast_damage(b, uid, target, p)
+    };
     let usual = usual_damage(a) * (1.0 + a.arm_mult);
-    let armor = armor_in_the_way(o);
+    let armor = if lodges_sh { f32::from(o.sh_cond.max(1)) } else { armor_in_the_way(o) };
     let wound = (hp / f32::from(o.hp.max(1))).min(1.0);
-    let share = if p.is_puncture || armor <= 1.0 { wound } else { 0.5 * wound + 0.5 * (wear / armor).min(1.0) };
+    let share = if lodges_sh {
+        (wear / armor).min(1.0)
+    } else if p.is_puncture || armor <= 1.0 {
+        wound
+    } else {
+        0.5 * wound + 0.5 * (wear / armor).min(1.0)
+    };
     let part = |weight: u16| f32::from(weight) * 0.01;
     let gain = HIT_VALUE * part(a.taste.hit) * hit + part(a.taste.damage) * (hp + wear) / usual.max(1.0) + part(a.taste.wound) * share;
     // Heavy armor puts most of them off, unless their weapon is made for it or the blow goes past it.
     let plate = f32::from(o.body_arm + o.head_arm) / 500.0;
     let keen = part(a.taste.armor) * (0.75 + 0.25 * a.arm_mult);
-    let armored = if p.is_puncture { 0.0 } else if keen < 1.0 { -0.5 * plate * (1.0 - keen) } else { 0.5 * (1.0 - plate * keen).abs() };
+    let armored = if p.is_puncture || lodges_sh { 0.0 } else if keen < 1.0 { -0.5 * plate * (1.0 - keen) } else { 0.5 * (1.0 - plate * keen).abs() };
     let timid = part(a.taste.bravery) * (1.0 - f32::from(o.effective_bravery()) * 0.01);
-    let value = (gain + armored + timid).max(0.01) * if o.morale == MORALE_FLEEING { RUNNER } else { 1.0 } * o.effective_tgt_attr();
-    if hp * 1.25 >= f32::from(o.hp) { value * (3.0 * hit).max(1.0) } else { value }
+    let value = (gain + armored + timid).max(0.01)
+        * if o.morale == MORALE_FLEEING { RUNNER } else { 1.0 }
+        * o.effective_tgt_attr()
+        * crate::policy::cavalry_weight(b, uid, target, p);
+    if !lodges_sh && hp * 1.25 >= f32::from(o.hp) { value * (3.0 * hit).max(1.0) } else { value }
 }
 
 fn usual_damage(a: &FlatActor) -> f32 {

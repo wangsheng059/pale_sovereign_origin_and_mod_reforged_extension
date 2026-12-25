@@ -248,6 +248,24 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
         }
     }
 
+    // `effects.pale_barrow_dread`: mental morale check on living foes within 2 tiles; on drop, 2-turn `effects.pale_prey`.
+    if b.actors[uid].talents.has(Talent::BarrowDread) && b.actors[uid].tile >= 0 {
+        let h_side = b.actors[uid].side;
+        let h_tile = b.actors[uid].tile;
+        for eu in 0..b.n_actors {
+            if b.actors[eu].alive_on_map()
+                && b.actors[eu].side != h_side
+                && b.actors[eu].morale != MORALE_IGNORE
+                && b.map.tile_dist(h_tile, b.actors[eu].tile) <= 2
+            {
+                if super::morale::check_morale_drop_did_drop(b, eu, 0) && b.actors[eu].alive() {
+                    b.actors[eu].prey_turns = b.actors[eu].prey_turns.max(2);
+                    b.actors[eu].effects |= EFF_PALE_PREY;
+                }
+            }
+        }
+    }
+
     // Auto-grant free Shieldwall next to Shield Sergeant (same faction, SK_SHIELDWALL, |Δlevel| <= 1, not already in Shieldwall, #53)
     if b.actors[uid].has_shield()
         && (b.actors[uid].skills & SK_SHIELDWALL) != 0
@@ -510,6 +528,19 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
 
     super::mount::on_turn_start(b, uid);
     super::morale::try_rally(b, uid);
+    if b.actors[uid].talents.has(Talent::WolfResolve) && b.actors[uid].alive() {
+        let top = b.top_morale(b.actors[uid].side);
+        if b.actors[uid].morale == MORALE_FLEEING {
+            b.actors[uid].morale = (b.actors[uid].morale + 1).min(top);
+            b.actors[uid].flee_rounds = 0;
+        } else if b.actors[uid].morale != MORALE_IGNORE
+            && b.actors[uid].morale < top
+            && i32::from(b.actors[uid].hp) * 100 <= i32::from(b.actors[uid].hp_max) * 66
+            && (b.expected_afterstate_mode || b.rng.randint(1, 100) <= 50)
+        {
+            super::morale::check_morale_dir(b, uid, 1, 0);
+        }
+    }
     // Turn-start-scoped debuffs only (Insects); Rattled (#48), Goblin/Spider/Corpse poisons (#44/#60),
     // and #21 statuses tick at `on_actor_turn_end`, while Hold Steady / Onslaught tick at `start_new_round` (#26)!
     if b.actors[uid].insects_turns > 0 {
@@ -605,8 +636,16 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     a.turn_started = 2;
     a.zoc_pass = false;
     a.struck_at = 0;
-    if u16::from(a.beast.rite_round) != round.clamp(1, 255) {
-        a.beast.rite = 0;
+    if a.beast.rite != 0 && u16::from(a.beast.rite_round) != round.clamp(1, 255) {
+        a.beast.rite_turns = a.beast.rite_turns.saturating_sub(1);
+        if a.beast.rite_turns == 0 {
+            if a.beast.rite < 0 && a.beast.sac_vis_pen > 0 {
+                a.vision = (a.vision + a.beast.sac_vis_pen).clamp(1, 16);
+            }
+            a.beast.rite = 0;
+            a.beast.sac_ap_pen = 0;
+            a.beast.sac_vis_pen = 0;
+        }
     }
     if a.wait_spent == 0 {
         super::beasts::tick_acid(a);

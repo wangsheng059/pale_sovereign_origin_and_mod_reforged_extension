@@ -642,15 +642,18 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         let dmax = bi.get("dmgMax").and_then(|x| x.as_i64()).unwrap_or(def_dmax).clamp(1, 350) as i16;
                         let am = bi.get("armMult").and_then(|x| x.as_f64()).map(|v| (v * 100.0).round() as i64).unwrap_or(def_am).clamp(10, 255) as u8;
                         let dm = bi.get("dirMult").and_then(|x| x.as_f64()).map(|v| (v * 100.0).round() as i64).unwrap_or(def_dm).clamp(0, 100) as u8;
-                        let ammo = bi.get("ammo").and_then(|x| x.as_u64()).unwrap_or(if b_kind == BAG_WEP_THROWING { 5 } else { 0 }).min(30) as u8;
+                        let is_tspear = bid.contains("throwing_spear");
+                        let ammo = bi.get("ammo").and_then(|x| x.as_u64()).unwrap_or(if is_tspear { 1 } else if b_kind == BAG_WEP_THROWING { 5 } else { 0 }).min(30) as u8;
                         let bfl = (if b_2h { BAG_FL_2H } else { 0 })
                             | (if b_rng { BAG_FL_RANGED } else { 0 })
                             | (if b_ld { BAG_FL_LOADED } else { 0 })
-                            | (if b_kind == BAG_WEP_HANDGONNE { BAG_FL_AOE } else { 0 });
+                            | (if b_kind == BAG_WEP_HANDGONNE { BAG_FL_AOE } else { 0 })
+                            | (if is_tspear { BAG_FL_SHIELD_BREAK } else { 0 });
+                        let b_make = BagWeaponSlot::make_of(if bid.contains("throwing_axe") { 1 << 9 } else { 0 }, None);
                         a.push_bag_weapon(BagWeaponSlot {
                             kind: b_kind, ap_cost: b_ap, fat_cost: b_fat, min_r: b_rmin, max_r: b_rmax,
                             hit_bonus: b_hb, dmg_min: dmin, dmg_max: dmax, arm_mult_pct: am, dir_mult_pct: dm,
-                            ammo, flags: bfl, make: 0,
+                            ammo, flags: bfl, make: b_make,
                         });
                     }
                 }

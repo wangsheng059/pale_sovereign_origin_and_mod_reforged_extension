@@ -1365,15 +1365,21 @@ pub fn generate_enemy_bc_cands_mode(
             if !pri.is_ranged && (b.map.levels[a.tile as usize] - b.map.levels[fe.tile as usize]).abs() > 1 {
                 continue;
             }
+            let lodges_sh = pri.lodges_in_shield_of(fe);
             let (ehp, earm) = expected_damage_against(b, uid, fi, &pri);
-            if ehp <= 0.0 && earm <= 0.0 { continue; }
-            let kill_b = if ehp >= fe.hp as f32 { 60.0 } else { 0.0 };
-            let mut sc = ehp * 1.4 + earm * 0.45 + kill_b + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 };
-            if is_v6 {
-                if (fe.effects & EFF_SHIELDWALL) != 0 { sc *= 0.72; }
-                if (fe.effects & EFF_RIPOSTE) != 0 && !pri.is_ranged { sc *= 0.55; }
-                if (fe.effects & EFF_INDOMITABLE) != 0 { sc *= 0.58; }
-            }
+            if !lodges_sh && ehp <= 0.0 && earm <= 0.0 { continue; }
+            let mut sc = if lodges_sh {
+                crate::policy::throw_spear_shield_worth(&a, fe) + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 }
+            } else {
+                let kill_b = if ehp >= fe.hp as f32 { 60.0 } else { 0.0 };
+                let mut s = ehp * 1.4 + earm * 0.45 + kill_b + if fe.is_ranged() || fe.is_chief() { 18.0 } else { 0.0 };
+                if is_v6 {
+                    if (fe.effects & EFF_SHIELDWALL) != 0 { s *= 0.72; }
+                    if (fe.effects & EFF_RIPOSTE) != 0 && !pri.is_ranged { s *= 0.55; }
+                    if (fe.effects & EFF_INDOMITABLE) != 0 { s *= 0.58; }
+                }
+                s
+            };
             sc *= cavalry_weight(b, uid, fi, &pri);
             if sc > best_s1 {
                 best_s2 = best_s1; best_t2 = best_t1;
@@ -1593,10 +1599,12 @@ pub fn generate_enemy_bc_cands_mode(
         }
         if a.n_bag_weapons > 0 && a.ap >= swap_ap + 4 && !a.is_ranged() && my_zoc == 0 {
             let mut has_bag_throw = false;
+            let mut has_bag_anticav = false;
             for bi in 0..(a.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS) {
                 let bw = &a.bag_weapons[bi];
                 if ((bw.flags & BAG_FL_RANGED) != 0 || bw.kind == BAG_WEP_THROWING) && bw.ammo > 0 {
                     has_bag_throw = true;
+                    has_bag_anticav |= bw.is_anti_cav_throwing();
                     break;
                 }
             }
@@ -1607,7 +1615,8 @@ pub fn generate_enemy_bc_cands_mode(
                     let fe = &b.actors[fi];
                     let d = b.map.tile_dist(a.tile, fe.tile);
                     if d >= 2 && d <= 4 {
-                        let sc = 100.0 - (fe.hp as f32) * 0.4 - (d as f32) * 8.0;
+                        let sc = 100.0 - (fe.hp as f32) * 0.4 - (d as f32) * 8.0
+                            + if has_bag_anticav && fe.mount.is_cavalry() { 18.0 } else { 0.0 };
                         if sc > best_sc { best_sc = sc; best_t = fi as i16; }
                     }
                 }

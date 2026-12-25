@@ -1313,7 +1313,7 @@ impl FlatActor {
         if self.is_sleeping() {
             return 0;
         }
-        let v = self.avenged(self.raw_mdef(adj_sw_allies)) + 10.0 * f32::from(self.beast.rite.min(0));
+        let v = self.avenged(self.raw_mdef(adj_sw_allies));
         let mult = self.defense_mult(true) * self.stat_mult[2] * scale;
         let extra = extra + self.unchilled_defense(true);
         ((rf_apply_init_mult(v * self.grave_chill_mult() + extra, mult) * 10.0).round() * 0.1 + 1e-3).floor() as i32
@@ -1349,7 +1349,8 @@ impl FlatActor {
 
     fn raw_mdef(&self, adj_sw_allies: i32) -> f32 {
         let mut v = self.r1_mdef_unbaked + (self.reach_adv_stacks as f32) * 5.0
-            - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier();
+            - f32::from(self.weaken_penalty) + self.pale.melee_defense_modifier()
+            + 10.0 * f32::from(self.beast.rite.min(0));
         // A shield lost since the root leaves with its defense.
         v += (self.shield_live_def().0 - i32::from(self.r1_sh_mdef)) as f32;
         if (self.perks & PERK_DODGE) != 0 {
@@ -1513,6 +1514,9 @@ impl FlatActor {
         if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 {
             m = (m - 2).max(2);
         }
+        if self.beast.rite < 0 && self.beast.sac_ap_pen > 0 {
+            m = (m - i16::from(self.beast.sac_ap_pen)).max(2);
+        }
         m
     }
 
@@ -1666,6 +1670,9 @@ impl FlatActor {
             if (self.effects2 & EFF2_UC_FUNERAL_SHROUDS) != 0 {
                 ap_u += 2;
             }
+            if self.beast.rite < 0 && self.beast.sac_ap_pen > 0 {
+                ap_u += i16::from(self.beast.sac_ap_pen);
+            }
             self.ap_max = ap_u.max(2);
         }
 
@@ -1783,6 +1790,18 @@ impl FlatActor {
             br_u -= 6.0;
             self.rad_scep_aura_applied = false;
         }
+        if self.champ_brav_baked > 0.0 {
+            br_u -= self.champ_brav_baked;
+            self.champ_brav_baked = 0.0;
+        }
+        if self.druid_aura_baked {
+            br_u -= 10.0;
+            self.druid_aura_baked = false;
+        }
+        if self.dav_res_applied[0] > 0 {
+            br_u -= f32::from(self.dav_res_applied[0]);
+            self.dav_res_applied[0] = 0;
+        }
         self.brav = br_u.round().clamp(1.0, 500.0) as i16;
 
         // 5. Record Dodge & live Shield root anchors AFTER all effects (including EFF_HOOKED_SHIELD) are known
@@ -1840,7 +1859,8 @@ impl FlatActor {
             - if self.crus_prayer_turns > 0 { 15.0 } else { 0.0 }
             - if self.crus_fervor_turns > 0 { 9.0 } else { 0.0 }
             - (sf_msk_sub + jade_msk_sub) as f32
-            - poss_msk;
+            - poss_msk
+            - 10.0 * f32::from(self.beast.rite);
         self.r1_rsk_unbaked = self.r1_rsk_unbaked * unchill
             + f32::from(self.weaken_penalty)
             + self.soul.blind_penalty()
@@ -1848,7 +1868,8 @@ impl FlatActor {
             + if self.curse_turns > 0 || (self.effects & EFF_CURSED) != 0 { 10.0 } else { 0.0 }
             + if (self.effects2 & EFF2_COVERING_ALLY) != 0 { 15.0 } else { 0.0 }
             - if (self.effects2 & EFF2_NECRO_SURGE) != 0 { 5.0 } else { 0.0 }
-            - (sf_rsk_sub + jade_rsk_sub) as f32;
+            - (sf_rsk_sub + jade_rsk_sub) as f32
+            - 10.0 * f32::from(self.beast.rite.max(0));
 
         let mut md_u = (self.r1_mdef_unbaked - self.unchilled_defense(true)) * unchill;
         if self.possessed_turns > 0 || (self.effects & EFF_POSSESSED) != 0 { md_u -= 10.0; }
@@ -1867,10 +1888,17 @@ impl FlatActor {
         if self.hold_steady_turns > 0 || (self.effects & EFF_HOLD_STEADY) != 0 { md_u -= 10.0; }
         if (self.effects & EFF_PALE_BOUND_SOUL) != 0 { md_u += 10.0; }
         if self.from_all_sides_stacks > 0 { md_u += 5.0 * (self.from_all_sides_stacks as f32); }
+        let dav_mdef_sub = self.dav_res_applied[1];
         self.r1_mdef_unbaked = md_u
             + f32::from(self.weaken_penalty)
             - self.pale.melee_defense_modifier()
-            - aura_mdef_sub;
+            - 10.0 * f32::from(self.beast.rite.min(0))
+            - aura_mdef_sub
+            - f32::from(dav_mdef_sub);
+        if dav_mdef_sub != 0 {
+            self.mdef -= dav_mdef_sub;
+            self.dav_res_applied[1] = 0;
+        }
         if sf_n > 0 || self.jade_aura_applied {
             // Keep raw panel fields aligned with one-time aura unbaking; refresh_dynamic_auras() re-adds live values.
             self.msk = (self.msk as i32 - sf_msk_sub - jade_msk_sub) as i16;

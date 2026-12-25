@@ -24,8 +24,8 @@ mod turns;
 mod veterans;
 
 pub use accuracy::{calc_hitchance, wear_them_down_reroll_chance};
-pub use attack::{execute_attack, execute_attack_report_hit};
-pub(crate) use doubles::{fists_cost, kicks_again};
+pub use attack::{execute_attack, execute_attack_report_hit, throw_spear_shield_damage};
+pub(crate) use doubles::{fists_daze, fists_fat_cost, kicks_again};
 pub(crate) use beasts::{
     blink, free_captive, free_neighbors, is_kraken_enraged, pick_tile, prey_value, spawn_enemy, spawn_golem,
 };

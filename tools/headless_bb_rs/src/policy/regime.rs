@@ -21,6 +21,7 @@ use super::tactics::{apply_gen82_tactics, can_ally_escape_under_cover, puncture_
 use super::threat::{
     enemy_aoe_reach2_exposure_penalty, enemy_threat_score, is_armor_breaker_melee,
     is_unreachable_fleeing_foe, melee_formation_anchor_tile, ranged_snipe_adjust,
+    throw_spear_shield_worth,
 };
 use super::control::{
     apply_angler_net_6ap_if_eligible, best_pre_rally_step_tile,

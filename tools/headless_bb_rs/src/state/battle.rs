@@ -421,9 +421,54 @@ impl FlatBattleState {
                 a.effects2 &= !EFF2_PALE_DOOM_MARK;
             }
         }
+        self.refresh_davkul_resonance();
         self.refresh_received_auras();
         self.refresh_dead_command();
         self.refresh_postures();
+    }
+
+    /// `perk.pale_davkul_abyssal_resonance`: Prophet / High Priest raises non-player living allies within `radius`
+    /// (excluding self) to floor `brav >= target_brav` and `mdef >= target_mdef`.
+    fn refresh_davkul_resonance(&mut self) {
+        let n = self.n_actors.min(MAX_ACTORS);
+        if !self.actors[..n].iter().any(|a| a.dav_res_src[0] > 0 || a.dav_res_applied != [0, 0]) {
+            return;
+        }
+        let mut new_dav = [[0i16; 2]; MAX_ACTORS];
+        for uid in 0..n {
+            let a = &self.actors[uid];
+            if !a.alive_on_map() || a.side != 1 || a.is_undead() {
+                continue;
+            }
+            let own_brav = a.brav - a.dav_res_applied[0];
+            let own_mdef = (a.r1_mdef_unbaked - f32::from(a.dav_res_applied[1])).round() as i16;
+            let (mut best_b, mut best_m) = (0i16, 0i16);
+            for j in 0..n {
+                if j == uid {
+                    continue;
+                }
+                let src = &self.actors[j];
+                if src.alive_on_map() && src.side == a.side && src.dav_res_src[0] > 0
+                    && self.map.tile_dist(a.tile, src.tile) <= i32::from(src.dav_res_src[0])
+                {
+                    best_b = best_b.max(src.dav_res_src[1]);
+                    best_m = best_m.max(src.dav_res_src[2]);
+                }
+            }
+            new_dav[uid] = [(best_b - own_brav).max(0), (best_m - own_mdef).max(0)];
+        }
+        for uid in 0..n {
+            let a = &mut self.actors[uid];
+            let [db, dm] = [new_dav[uid][0] - a.dav_res_applied[0], new_dav[uid][1] - a.dav_res_applied[1]];
+            if db != 0 {
+                a.brav = (a.brav + db).clamp(1, 500);
+            }
+            if dm != 0 {
+                a.r1_mdef_unbaked += f32::from(dm);
+                a.mdef += dm;
+            }
+            a.dav_res_applied = new_dav[uid];
+        }
     }
 
     /// `S.refreshDeadCommand`: undead within 4 tiles of an allied commander get +5 melee skill and +10% damage.
@@ -979,15 +1024,63 @@ impl FlatBattleState {
         })
     }
 
+    /// True iff `uid` carries `effects.druid_beast_aura` and has a living allied `perk.druid.beast_aura` within 2 tiles.
     #[inline]
-    pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
+    pub fn has_druid_beast_aura(&self, uid: usize) -> bool {
+        let a = &self.actors[uid];
+        if !a.alive_on_map() || !a.talents.has(Talent::DruidBeast) {
+            return false;
+        }
+        self.actors[..self.n_actors].iter().enumerate().any(|(j, o)| {
+            j != uid && o.alive_on_map() && o.side == a.side && o.talents.has(Talent::DruidAura)
+                && self.map.tile_dist(a.tile, o.tile) <= 2
+        })
+    }
+
+    #[inline]
+    fn actor_pre_champion_bravery(&self, uid: usize) -> f32 {
         let fly_pen = (self.fly_swarm_adj_minions(uid) * 3) as f32;
         let sin_add = (self.sin_stat_delta(uid) * 5) as f32;
         // The live bravery field already includes this aura. Apply only the change since capture.
         let dread_delta = 10.0 * (i32::from(self.actors[uid].uc_dread_baked) - i32::from(self.uc_dread_at(uid))) as f32;
-        let base_b = (self.actors[uid].effective_bravery_with_delta(sin_add + dread_delta) - fly_pen).max(1.0);
+        let druid_add = if self.has_druid_beast_aura(uid) { 10.0 } else { 0.0 };
+        let base_b = (self.actors[uid].effective_bravery_with_delta(sin_add + dread_delta + druid_add) - fly_pen).max(1.0);
         let lw_m = self.actor_lone_wolf_stat_mult(uid);
         apply_pos_mult_f32(base_b, lw_m)
+    }
+
+    #[inline]
+    pub fn actor_effective_bravery(&self, uid: usize) -> f32 {
+        let own = self.actor_pre_champion_bravery(uid);
+        let a = &self.actors[uid];
+        if !a.alive_on_map() || a.morale == MORALE_IGNORE {
+            return own;
+        }
+        let mut best_champ = 0.0f32;
+        for j in 0..self.n_actors {
+            if j == uid {
+                continue;
+            }
+            let oa = &self.actors[j];
+            if oa.alive_on_map()
+                && oa.side == a.side
+                && oa.faction == a.faction
+                && (oa.effects & EFF_CHAMPION) != 0
+                && self.map.tile_dist(a.tile, oa.tile) <= 4
+            {
+                best_champ = best_champ.max(self.actor_pre_champion_bravery(j));
+            }
+        }
+        if best_champ <= own {
+            return own;
+        }
+        let champ_diff = (best_champ * 0.15).min(best_champ - own);
+        let fly_pen = (self.fly_swarm_adj_minions(uid) * 3) as f32;
+        let sin_add = (self.sin_stat_delta(uid) * 5) as f32;
+        let dread_delta = 10.0 * (i32::from(a.uc_dread_baked) - i32::from(self.uc_dread_at(uid))) as f32;
+        let druid_add = if self.has_druid_beast_aura(uid) { 10.0 } else { 0.0 };
+        let base_b = (a.effective_bravery_with_delta(sin_add + dread_delta + druid_add + champ_diff) - fly_pen).max(1.0);
+        apply_pos_mult_f32(base_b, self.actor_lone_wolf_stat_mult(uid))
     }
 
     /// Returns `true` if moving `mover_uid` to `cand_tile` breaks ANY currently-valid allied Lone Wolf's +15% buff.

@@ -781,3 +781,88 @@ fn a_censer_leaves_miasma_where_it_strikes() {
     assert_eq!(set("actives.censer_strike"), vec![(at(5, 4) as i16, 3, -1)]);
     assert!(set("actives.slash").is_empty());
 }
+
+#[test]
+fn draugr_leaders_barrow_dread_fow_chant_bodyguards_and_beast_auras_hold_true() {
+    // 1. `effects.pale_barrow_dread` (`barrow_dread`) marks foes within 2 tiles with 2-turn `EFF_PALE_PREY` on morale drop,
+    // and spawning a Lich King pet (`PFLAG_LICH`) grants `BarrowDread` + `DeadCommand` + `+1 reach`.
+    let lich_king = dead(1, 5, 5, slash(), &["barrow_dread", "dead_command"]);
+    let mut timid_near = unit(2, 0, 5, 7);
+    (timid_near["brav"], timid_near["mor"]) = (json!(5), json!(MORALE_STEADY));
+    let mut timid_far = unit(3, 0, 5, 9);
+    (timid_far["brav"], timid_far["mor"]) = (json!(5), json!(MORALE_STEADY));
+    let start_bd = scene(vec![lich_king, timid_near, timid_far]);
+    let mut marked = 0;
+    for seed in 1..40 {
+        let mut b = start_bd.clone();
+        b.rng = FastRng::new(seed);
+        on_actor_turn_start(&mut b, 0);
+        assert_eq!(b.actors[2].prey_turns, 0, "foe at dist 4 is outside Barrow Dread");
+        if (b.actors[1].effects & EFF_PALE_PREY) != 0 && b.actors[1].prey_turns == 2 {
+            marked += 1;
+        }
+    }
+    assert!(marked > 20, "Barrow Dread marks dist-2 foe on morale drop, got {marked}");
+
+    let mut chief = unit(1, 0, 6, 6);
+    chief["isChief"] = json!(true);
+    let mut b_pet = scene(vec![chief, dead(2, 12, 12, slash(), &[])]);
+    b_pet.actors[0].skills |= SK_UNLEASH_LICH;
+    let adj = b_pet.map.neighbors[b_pet.actors[0].tile as usize][0];
+    let def_reach = FlatActor::default().reach;
+    assert!(crate::policy::spawn_pet_from_profile(&mut b_pet, 0, adj));
+    assert!(b_pet.actors[2].talents.has(Talent::BarrowDread) && b_pet.actors[2].talents.has(Talent::DeadCommand));
+    assert_eq!(b_pet.actors[2].reach, def_reach + 1);
+
+    // 2. Champion Leader Aura (`champBrv` / `EFF_CHAMPION` on `RF_DraugrHeroChampion` or living champion):
+    // unbakes `champBrv` at root without double-counting, and drops when the champion falls!
+    let mut hero_champ = dead(1, 5, 5, slash(), &["draugr"]);
+    (hero_champ["isChamp"], hero_champ["brav"]) = (json!(true), json!(120));
+    let mut thrall = unit(2, 1, 5, 7);
+    (thrall["brav"], thrall["champBrv"]) = (json!(68), json!(18.0));
+    let mut b_ch = scene(vec![hero_champ, thrall, unit(3, 0, 12, 12)]);
+    assert!((b_ch.actor_effective_bravery(1) - 68.0).abs() < 0.5, "root bravery unbaked+reapplied = 68, got {}", b_ch.actor_effective_bravery(1));
+    on_actor_killed(&mut b_ch, Some(2), 0, false);
+    b_ch.actors[1].morale = MORALE_STEADY;
+    assert!((b_ch.actor_effective_bravery(1) - 50.0).abs() < 0.5, "champion death drops +18 inspiration, got {}", b_ch.actor_effective_bravery(1));
+
+    // 3. FoW `barrow_chanted` keeps `chanted[0] = true` (`top_morale(0) == MORALE_STEADY`) even when shaman is unseen!
+    let mut chanted_bro = unit(1, 0, 5, 5);
+    (chanted_bro["tal"], chanted_bro["mor"]) = (json!(["barrow_chanted"]), json!(MORALE_CONFIDENT));
+    let b_fow = scene(vec![chanted_bro, dead(2, 10, 10, slash(), &["draugr"])]);
+    assert!(b_fow.is_chanted(0) && b_fow.top_morale(0) == MORALE_STEADY && b_fow.actors[0].morale == MORALE_STEADY);
+
+    // 4. 2H Draugr Shaman Bodyguard (`taste.wards`, `is2H: true`, `draugr`) guards `rf_draugr_shaman` (`tgtA: 300`),
+    // waiting before the shaman acts and posting within 2 tiles instead of charging across the map.
+    let mut shaman = dead(1, 6, 12, slash(), &["draugr", "shaman_chant"]);
+    shaman["tgtA"] = json!(300);
+    let mut huskarl_bg = dead(2, 6, 13, slash(), &["draugr"]);
+    (huskarl_bg["is2H"], huskarl_bg["ai"]) = (json!(true), json!({"ag":"b"}));
+    let mut b_bg = scene(vec![shaman, huskarl_bg, unit(3, 0, 6, 8)]);
+    b_bg.actors[1].taste.wards = true;
+    on_actor_turn_start(&mut b_bg, 1);
+    assert_eq!(crate::policy::step_by_script(&mut b_bg, 1), Some(2), "bodyguard waits while shaman has not acted");
+    b_bg.actors[0].is_turn_done = 1;
+    assert_eq!(crate::policy::step_by_script(&mut b_bg, 1), Some(1), "bodyguard steps to threat-facing post in front of shaman");
+    assert!(b_bg.map.tile_dist(b_bg.actors[1].tile, b_bg.actors[0].tile) <= 2);
+    assert!(b_bg.map.tile_dist(b_bg.actors[1].tile, b_bg.actors[2].tile) < b_bg.map.tile_dist(b_bg.actors[0].tile, b_bg.actors[2].tile));
+
+    // 5. Druid Beast Aura (`druid_aura` + `druid_beast` + `druidAuraOn`) & Direwolf Boss Resolve (`wolf_resolve`).
+    let mut druid = unit(1, 1, 6, 6);
+    druid["tal"] = json!(["druid_aura"]);
+    let mut wolf = unit(2, 1, 6, 7);
+    (wolf["tal"], wolf["brav"], wolf["druidAuraOn"], wolf["mor"], wolf["hp"], wolf["hpMax"]) =
+        (json!(["druid_beast", "wolf_resolve"]), json!(60), json!(true), json!(MORALE_STEADY), json!(50), json!(100));
+    let mut b_dr = scene(vec![druid, wolf, unit(3, 0, 12, 12)]);
+    assert!((b_dr.actor_effective_bravery(1) - 60.0).abs() < 0.5, "druidAuraOn unbaked+reapplied = 60");
+    for _ in 0..20 {
+        check_mental(&mut b_dr, 1, -1, -200);
+    }
+    assert_eq!(b_dr.actors[1].morale, MORALE_BREAKING, "Druid Beast Aura floors morale at Breaking while druid is within 2 tiles");
+    on_actor_killed(&mut b_dr, Some(2), 0, false);
+    b_dr.actors[1].morale = MORALE_STEADY;
+    assert!((b_dr.actor_effective_bravery(1) - 50.0).abs() < 0.5, "killing druid removes +10 Bravery");
+    b_dr.actors[1].morale = MORALE_FLEEING;
+    on_actor_turn_start(&mut b_dr, 1);
+    assert!(b_dr.actors[1].morale > MORALE_FLEEING, "WolfResolve 100% rallies from Fleeing on turn start");
+}

@@ -6,6 +6,8 @@ use super::{FlatBattleState, Talent, MORALE_CONFIDENT, MORALE_STEADY};
 pub struct Graves {
     /// Sides under `effects.rf_barrow_chant_debuff`, which any living shaman of the other side keeps up.
     pub chanted: [bool; 2],
+    /// Root FoW latch when `effects.rf_barrow_chant_debuff` is publicly present on `side` while the enemy shaman is still unseen.
+    pub unseen_chant: [bool; 2],
     /// Barrows seen on the field that still hold a draugr; `None` when the client says nothing about them.
     pub barrows: Option<Vec<i16>>,
     /// Men killed by zombies: the round they rise in, their tile, and the killer whose side they join.
@@ -17,8 +19,9 @@ impl FlatBattleState {
     pub fn hear_chants(&mut self) {
         let n = self.n_actors;
         for side in 0..2 {
-            self.graves.chanted[side] = self.actors[..n].iter()
-                .any(|a| a.alive() && usize::from(a.side) != side && a.talents.has(Talent::ShamanChant));
+            self.graves.chanted[side] = self.graves.unseen_chant[side]
+                || self.actors[..n].iter()
+                    .any(|a| a.alive() && usize::from(a.side & 1) != side && a.talents.has(Talent::ShamanChant));
         }
         let chanted = self.graves.chanted;
         for a in &mut self.actors[..n] {

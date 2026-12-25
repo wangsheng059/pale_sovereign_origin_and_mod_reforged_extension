@@ -67,7 +67,7 @@ impl BagWeaponSlot {
         }
     }
 
-    fn damage_meta(&self) -> u8 {
+    pub(crate) fn damage_meta(&self) -> u8 {
         const BLUNT_TYPES: u16 = 1 << 2 | 1 << 3 | 1 << 6;
         const PIERCING_TYPES: u16 = 1 << 5 | 1 << 7 | 1 << 8;
         let types = self.types();
@@ -83,7 +83,7 @@ impl BagWeaponSlot {
     }
 
     /// `AdditionalAccuracy` of throwing weapons, which the client does not quote for a bag.
-    fn hit(&self) -> i8 {
+    pub(crate) fn hit(&self) -> i8 {
         match self.kind {
             BAG_WEP_THROWING if self.hit_bonus == 0 => if self.types() & AXE_BIT != 0 { 15 } else { 20 },
             _ => self.hit_bonus,
@@ -97,16 +97,33 @@ impl BagWeaponSlot {
     pub fn is_melee(&self) -> bool {
         self.kind != BAG_WEP_EMPTY && self.flags & BAG_FL_RANGED == 0
     }
+
+    #[inline]
+    pub fn is_throwing_spear(&self) -> bool {
+        self.kind == BAG_WEP_THROWING && (self.flags & BAG_FL_SHIELD_BREAK) != 0
+    }
+
+    #[inline]
+    pub fn is_anti_cav_throwing(&self) -> bool {
+        self.kind == BAG_WEP_THROWING && (self.is_throwing_spear() || (self.damage_meta() & SDMG_PIERCING) != 0)
+    }
 }
 
 impl FlatActor {
+    #[inline]
+    pub fn has_equipped_throw_spear(&self) -> bool {
+        (0..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS))
+            .any(|i| self.skill_slots[i].ssid != SSID_NONE && (self.skill_slots[i].sec_flags16() & SEC_FL_SHIELD_BREAK) != 0)
+    }
+
     fn weapon_in_hand(&self) -> BagWeaponSlot {
         let ranged = self.is_ranged();
+        let sh_break = self.has_equipped_throw_spear();
         let has = |flag: u32, bit: u8| if self.flags & flag != 0 { bit } else { 0 };
         BagWeaponSlot {
             kind: if self.flags2 & FL2_HAS_FIREARM != 0 {
                 BAG_WEP_HANDGONNE
-            } else if self.flags & FL_IS_THROW != 0 {
+            } else if self.flags & FL_IS_THROW != 0 || sh_break {
                 BAG_WEP_THROWING
             } else if self.flags2 & FL2_HAS_DAGGER_WEP != 0 {
                 BAG_WEP_DAGGER
@@ -126,7 +143,8 @@ impl FlatActor {
             dir_mult_pct: (self.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
             ammo: self.ammo.max(0) as u8,
             flags: has(FL_IS_2H, BAG_FL_2H) | has(FL_IS_LOADED, BAG_FL_LOADED) | has(FL_IS_BOW, BAG_FL_BOW)
-                | has(FL_IS_XBOW, BAG_FL_XBOW) | if ranged { BAG_FL_RANGED } else { 0 },
+                | has(FL_IS_XBOW, BAG_FL_XBOW) | if ranged { BAG_FL_RANGED } else { 0 }
+                | if sh_break { BAG_FL_SHIELD_BREAK } else { 0 },
             make: BagWeaponSlot::make_of(self.weapon_types(), Some(self.wep_reach)),
         }
     }
@@ -179,7 +197,7 @@ impl FlatActor {
             flags: SSLOT_FL_ATK | SSLOT_FL_USABLE | SSLOT_FL_LIVE_CHECKED | if ranged { SSLOT_FL_RANGED } else { 0 },
             dir_mult_pct: w.dir_mult_pct,
             sec_flags: 0,
-        };
+        }.with_sec_flags16(if w.is_throwing_spear() { SEC_FL_SHIELD_BREAK } else { 0 });
         self.slot_dmg_meta[i] = w.damage_meta();
         let types = w.types();
         self.slot_wep_meta[i] = types >> 9 & 1 | (types >> 1 & 1) << 1;
@@ -253,6 +271,7 @@ impl FlatActor {
         if w.kind == BAG_WEP_THROWING {
             // `AdditionalHitChance`, per tile.
             self.pri_dist_pen = -15;
+            self.sh_dmg = if w.is_throwing_spear() { 32 } else { 24 };
         }
         let gain = w.reach() - old_reach;
         self.reach += gain;

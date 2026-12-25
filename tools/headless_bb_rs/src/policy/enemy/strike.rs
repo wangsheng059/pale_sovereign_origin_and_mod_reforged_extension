@@ -45,6 +45,10 @@ impl Hurt {
 }
 
 pub(super) fn hurt(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) -> Hurt {
+    if p.lodges_in_shield_of(&b.actors[foe]) {
+        let sh = f32::from(crate::combat::throw_spear_shield_damage(&b.actors[uid], &b.actors[foe]).min(b.actors[foe].sh_cond.max(0)));
+        return Hurt { hit: ai_hitchance(b, uid, foe, p), raw: 0.0, damage: sh * WEAR };
+    }
     let (raw, wear) = expected_damage_against(b, uid, foe, p);
     Hurt { hit: ai_hitchance(b, uid, foe, p), raw, damage: raw.min(f32::from(b.actors[foe].hp)) + wear * WEAR }
 }

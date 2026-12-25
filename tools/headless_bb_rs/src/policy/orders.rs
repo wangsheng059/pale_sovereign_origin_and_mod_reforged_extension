@@ -71,7 +71,7 @@ pub fn execute_officer_cmd_rs(b: &mut FlatBattleState, uid: usize, au: usize, su
                 || b.actors[au].is_stunned()
                 || b.actors[au].morale == MORALE_FLEEING
                 || b.actors[au].morale == MORALE_IGNORE
-                || b.actors[au].morale >= MORALE_CONFIDENT
+                || b.actors[au].morale >= b.top_morale(b.actors[au].side)
                 || !(rmin..=rmax).contains(&d)
                 || (a.morale as i32) - (b.actors[au].morale as i32) < d
             {

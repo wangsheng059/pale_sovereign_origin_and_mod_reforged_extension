@@ -25,11 +25,15 @@ pub(super) fn after_attack(b: &mut FlatBattleState, atk: usize, tgt: usize, tile
     }
     if own.has(Talent::Twin) {
         let other = other_hand(&b.actors[atk], prof);
-        again(b, atk, tgt, tile, &other, OTHER_HAND[usize::from(own.has(Talent::Florentine))], 0);
+        again(b, atk, tgt, tile, &other, OTHER_HAND[usize::from(own.has(Talent::Florentine))], 0, 0);
         return;
     }
-    if again(b, atk, tgt, tile, prof, FISTS[usize::from(own.has(Talent::Qi))], 5) {
-        fists_cost(b, atk, tgt, prof.fat_cost);
+    if b.actors[atk].pri_is_wep != 0 || (prof.dmg_meta & SDMG_IS_WEAPON) != 0 {
+        return;
+    }
+    let cost = fists_fat_cost(&b.actors[atk], prof);
+    if again(b, atk, tgt, tile, prof, FISTS[usize::from(own.has(Talent::Qi))], 5, cost) {
+        fists_daze(b, tgt);
     }
     if own.has(Talent::Qi) && b.actors[atk].alive() {
         let (a, map) = (&b.actors[atk], &b.map);
@@ -39,7 +43,7 @@ pub(super) fn after_attack(b: &mut FlatBattleState, atk: usize, tgt: usize, tile
         }).collect();
         if !others.is_empty() {
             let other = others[b.rng.randint(0, others.len() as i32 - 1) as usize];
-            again(b, atk, other, b.actors[other].tile, prof, THIRD_BLOW, 0);
+            again(b, atk, other, b.actors[other].tile, prof, THIRD_BLOW, 0, 0);
         }
     }
 }
@@ -50,11 +54,18 @@ pub(crate) fn kicks_again(b: &mut FlatBattleState, uid: usize) -> Option<i32> {
     (own.has(Talent::Monk) && !own.has(Talent::Twin) && chance(b, FISTS[usize::from(own.has(Talent::Qi))])).then_some(5)
 }
 
-/// The second blow is paid for with fatigue only, and may daze whether it lands or not.
-pub(crate) fn fists_cost(b: &mut FlatBattleState, atk: usize, tgt: usize, fatigue: i16) {
-    let cost = b.actors[atk].active_skill_fat_cost(fatigue);
-    b.actors[atk].add_fatigue(cost);
-    if b.actors[tgt].alive() && b.actors[tgt].flags & FL_IMM_STUN == 0 && chance(b, FISTS_DAZE) {
+/// Fatigue cost of a `perk.bp_aug.monk_training` follow-up blow (`skill.getFatigueCost()`), avoiding double scaling.
+pub(crate) fn fists_fat_cost(a: &FlatActor, prof: &AttackProfile) -> i16 {
+    if prof.fat_is_final {
+        prof.fat_cost
+    } else {
+        a.active_skill_fat_cost(prof.fat_cost)
+    }
+}
+
+/// The second blow may daze for 1 turn whether it lands or not.
+pub(crate) fn fists_daze(b: &mut FlatBattleState, tgt: usize) {
+    if b.actors[tgt].alive() && (b.actors[tgt].flags2 & FL2_IMM_DAZE) == 0 && chance(b, FISTS_DAZE) {
         b.daze(tgt, 1);
     }
 }
@@ -76,10 +87,14 @@ fn chance(b: &mut FlatBattleState, share: f32) -> bool {
     !b.expected_afterstate_mode && b.rng.next_f32() < share
 }
 
-fn again(b: &mut FlatBattleState, atk: usize, tgt: usize, tile: i16, prof: &AttackProfile, share: f32, worse: i32) -> bool {
+fn again(b: &mut FlatBattleState, atk: usize, tgt: usize, tile: i16, prof: &AttackProfile, share: f32, worse: i32, fat_cost: i16) -> bool {
     let t = &b.actors[tgt];
     if !t.alive_on_map() || t.tile != tile || !b.expected_afterstate_mode && b.rng.next_f32() >= share {
         return false;
+    }
+    if fat_cost > 0 {
+        let paid = if b.expected_afterstate_mode { (f32::from(fat_cost) * share).round() as i16 } else { fat_cost };
+        b.actors[atk].add_fatigue(paid);
     }
     let mut second = *prof;
     (second.ap_cost, second.fat_cost, second.fat_is_final, second.is_follow_up) = (0, 0, true, true);

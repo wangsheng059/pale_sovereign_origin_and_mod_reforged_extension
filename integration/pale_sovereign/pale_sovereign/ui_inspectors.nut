@@ -1525,7 +1525,7 @@ S.CrusaderLegendaryCatalog <- [
                 slot = "双手长柄权杖",
                 name = "圣廷辉耀大权杖",
                 icon = "ui/items/pale/pc_radiant_scepter_70.png",
-                stats = "伤害 76–99 ｜ 穿甲 50% ｜ 破甲 145% ｜ 远防 +8 ｜ 决心 +18",
+                stats = "伤害 76–99 ｜ 穿甲 50% ｜ 破甲 145% ｜ 远防 +8 ｜ 疲劳 −12",
                 effect = "回合开始令自身及 2 格内友军回复 3 疲劳，4 格内友军决心 +6；堕圣重铸后对圣教军伤害 +20%。"
             },
             {

@@ -67,10 +67,10 @@ pub(crate) fn strike_by_worth(b: &mut FlatBattleState, uid: usize) -> bool {
     execute_attack(b, uid, blow.target, &blow.profile)
 }
 
-/// `queryTargetValue` for a walker with a spear, a polearm or a long weapon against cavalry.
+/// `queryTargetValue` for a walker with a spear, polearm, long weapon, or anti-cavalry throwing weapon against cavalry.
 pub(crate) fn cavalry_weight(b: &FlatBattleState, uid: usize, foe: usize, p: &AttackProfile) -> f32 {
     let (a, t) = (&b.actors[uid], &b.actors[foe]);
-    if !b.has_own_ai(uid) || b.is_mirror || p.is_ranged || a.mount.is_cavalry() || !t.mount.is_cavalry() {
+    if !b.has_own_ai(uid) || b.is_mirror || a.mount.is_cavalry() || !t.mount.is_cavalry() {
         return 1.0;
     }
     let (mult, polearm) = anti_cavalry(a, p);

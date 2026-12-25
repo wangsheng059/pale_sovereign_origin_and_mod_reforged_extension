@@ -18,7 +18,7 @@ macro_rules! talents {
 talents! {
     // `pale_tier_attack_effect`, `pale_tier_aura`; the packet checks the weapon of BoneBreak.
     GraveBlade = "grave_blade", BoneBreak = "bone_break", ChainSlash = "chain_slash", Stench = "stench_aura",
-    DeadCommand = "dead_command",
+    DeadCommand = "dead_command", BarrowDread = "barrow_dread",
     // `pale_ranged_talent`; the packet checks the weapon type.
     BonePiercing = "bone_piercing_arrow", FixedShot = "fixed_shot", ArmorShattering = "armor_shattering_bolt",
     SoulfireLock = "soulfire_lock",
@@ -90,7 +90,11 @@ talents! {
     GhostChampion = "ghost_champion", ChampionVenom = "champion_venom",
     // `effects.mummy_miasma_aura` of the black pyramid's mummy.
     MummyMiasma = "mummy_miasma",
+    // FoW `effects.rf_barrow_chant_debuff`, Druid Beast Aura (`perk.druid.beast_aura` / `effects.druid_beast_aura`), and `effects.direwolf_resolve`.
+    BarrowChanted = "barrow_chanted", DruidAura = "druid_aura", DruidBeast = "druid_beast", WolfResolve = "wolf_resolve",
 }
+
+const _: () = assert!((Talent::WolfResolve as usize) < 256);
 
 /// Talents the snapshots list by the id of the skill.
 pub(super) fn undead_talent(skill_id: &str) -> Option<Talent> {
@@ -100,7 +104,12 @@ pub(super) fn undead_talent(skill_id: &str) -> Option<Talent> {
         "effects.rf_frostbound" => Talent::Frostbound,
         "effects.rf_unnerving_presence" => Talent::Unnerving,
         "effects.rf_barrow_chant" => Talent::ShamanChant,
+        "effects.rf_barrow_chant_debuff" => Talent::BarrowChanted,
         "effects.rf_whimpering_veil" => Talent::WhimperingVeil,
+        "effects.pale_barrow_dread" => Talent::BarrowDread,
+        "perk.druid.beast_aura" => Talent::DruidAura,
+        "effects.druid_beast_aura" => Talent::DruidBeast,
+        "effects.direwolf_resolve" => Talent::WolfResolve,
         _ => return None,
     })
 }
@@ -221,7 +230,7 @@ pub fn is_new_blow(last: &mut [u16; 2], skill_use: u32, opponent: usize) -> bool
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct TalentState {
-    known: u128,
+    known: [u128; 2],
     /// Round in which `chain_slash` last paid out.
     pub slash_round: u16,
     /// Kills counted by `blood_feast`.
@@ -264,9 +273,13 @@ pub struct TalentState {
 impl TalentState {
     pub(super) fn from_json(v: &Value) -> Self {
         let n = |name: &str| v[name].as_u64().unwrap_or(0);
-        let known = v["tal"].as_array().into_iter().flatten().filter_map(|key| {
-            KEYS.iter().find(|(name, _)| key.as_str() == Some(name))
-        }).fold(0u128, |mask, (_, talent)| mask | 1 << *talent as u8);
+        let mut known = [0u128; 2];
+        for key in v["tal"].as_array().into_iter().flatten() {
+            if let Some((_, talent)) = KEYS.iter().find(|(name, _)| key.as_str() == Some(name)) {
+                let idx = *talent as usize;
+                known[idx >> 7] |= 1u128 << (idx & 127);
+            }
+        }
         let turns = |i: usize| v["talT"][i].as_u64().unwrap_or(0).min(9) as u8;
         Self {
             known,
@@ -294,7 +307,8 @@ impl TalentState {
 
     #[inline]
     pub fn has(&self, talent: Talent) -> bool {
-        self.known & 1 << talent as u8 != 0
+        let idx = talent as usize;
+        (self.known[idx >> 7] & (1u128 << (idx & 127))) != 0
     }
 
     #[inline]
@@ -304,7 +318,7 @@ impl TalentState {
 
     #[inline]
     pub fn any(&self) -> bool {
-        self.known != 0
+        (self.known[0] | self.known[1]) != 0
     }
 
     /// A new main hand item: `perk.rf_ghostlike` ends, and without a weapon for a moment nobody is held at bay.
@@ -314,11 +328,13 @@ impl TalentState {
     }
 
     pub fn learn(&mut self, talent: Talent) {
-        self.known |= 1 << talent as u8;
+        let idx = talent as usize;
+        self.known[idx >> 7] |= 1u128 << (idx & 127);
     }
 
     pub fn forget(&mut self, talent: Talent) {
-        self.known &= !(1 << talent as u8);
+        let idx = talent as usize;
+        self.known[idx >> 7] &= !(1u128 << (idx & 127));
     }
 
     /// `DamageTotalMult` of stacks and conditions that change in battle, which the live properties contain.

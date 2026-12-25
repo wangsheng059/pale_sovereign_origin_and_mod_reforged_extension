@@ -136,5 +136,5 @@ pub use tactics::puncture_profile;
 pub use threat::{
     enemy_aoe_reach2_exposure_penalty, enemy_threat_score, is_armor_breaker_melee,
     is_unreachable_fleeing_foe, melee_1tile_needs_footwork_escape, melee_formation_anchor_tile,
-    ranged_snipe_adjust,
+    ranged_snipe_adjust, throw_spear_shield_worth,
 };

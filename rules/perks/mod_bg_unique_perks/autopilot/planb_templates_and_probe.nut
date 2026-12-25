@@ -805,7 +805,7 @@ F.capturePaleCombatState <- function( _actor )
 
 // Skills the engine plays by itself (tools/headless_bb_rs/src/state/talents.rs): skill id -> key.
 F.TalentKeys <- {};
-foreach (key in ["grave_blade", "bone_break", "chain_slash", "stench_aura", "dead_command",
+foreach (key in ["grave_blade", "bone_break", "chain_slash", "stench_aura", "dead_command", "barrow_dread",
     "bone_piercing_arrow", "fixed_shot", "armor_shattering_bolt", "soulfire_lock"])
     F.TalentKeys["effects.pale_" + key] <- key;
 foreach (key in ["hollow_skull", "thick_hide", "frail_bone", "loose_skull", "cracked_ribs", "zombie_charred_crust",
@@ -860,6 +860,10 @@ F.TalentKeys["perk.bp_aug.close_combat_archer"] <- "close_archer";
 F.TalentKeys["perk.hr.woe_of_iron"] <- "woe";
 F.TalentKeys["actives.ph_champ_venom"] <- "champion_venom";
 F.TalentKeys["effects.mummy_miasma_aura"] <- "mummy_miasma";
+F.TalentKeys["effects.rf_barrow_chant_debuff"] <- "barrow_chanted";
+F.TalentKeys["perk.druid.beast_aura"] <- "druid_aura";
+F.TalentKeys["effects.druid_beast_aura"] <- "druid_beast";
+F.TalentKeys["effects.direwolf_resolve"] <- "wolf_resolve";
 
 // Weapon types these talents ask for, by name in Const.Items.WeaponType.
 F.TalentWeapons <- {

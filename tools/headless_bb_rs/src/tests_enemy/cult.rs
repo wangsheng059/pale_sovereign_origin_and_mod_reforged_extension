@@ -373,3 +373,238 @@ fn a_kick_is_repeated_on_whoever_stands_his_ground() {
     let untrained = kicks(320, &["qi"]);
     assert!(untrained[0] > 100 && untrained[1] == 0, "{untrained:?}");
 }
+
+#[test]
+fn a_kick_on_a_rider_or_behind_a_heavy_shield_stops_once_and_repeats() {
+    // 1a. Without `monk` repeat (`tal = ["qi"]`), a light-armored rider (`flies == 2`) at `dur = 55 / 100` (`pull_threshold = 50`)
+    // triggers `held_in_saddle` ONLY once (`dur -> 45`) and stays mounted instead of being dismounted by a 2nd shove iteration.
+    let mut single_monk = with(unit(2, 1, 6, 8), json!([row("actives.bp_aug.monk_kick", 5, 25, 1, 1)]));
+    single_monk["tal"] = json!(["qi"]);
+    let make_rider = |dur: i32| {
+        let mut r = man(1, 6, 7);
+        for (key, value) in [("hp", 1000), ("hpMax", 1000), ("bArm", 100), ("bArmMax", 100)] {
+            r[key] = json!(value);
+        }
+        r["mt"] = json!({"on": 1, "fam": "horse", "tier": 2, "dur": dur, "durM": 100, "pT": 50, "pL": 10, "fat": 0, "fatM": 90, "sh": 0.3});
+        r
+    };
+    let mut start_55 = scene(vec![make_rider(55), single_monk]);
+    start_55.actors[1].r1_msk_unbaked = 300.0;
+    turn(&mut start_55, 1);
+    for seed in 1..40 {
+        let mut b = start_55.clone();
+        b.rng = FastRng::new(seed);
+        step_by_script(&mut b, 1);
+        assert!(b.actors[0].mount.riding, "seed {seed}: single kick at 55/100 dur must not dismount via 2nd shove iteration");
+        if b.actors[0].hp < 1000 {
+            assert_eq!(b.actors[0].mount.dur, 45);
+        }
+    }
+
+    // 1b. With `monk` + `qi` at `dur = 65 / 100`: single kick leaves `dur == 55`, repeat kick leaves `dur == 45`.
+    let mut monk = with(unit(2, 1, 6, 8), json!([row("actives.bp_aug.monk_kick", 5, 25, 1, 1)]));
+    monk["tal"] = json!(["monk", "qi"]);
+    let mut start = scene(vec![make_rider(65), monk.clone()]);
+    start.actors[1].r1_msk_unbaked = 300.0;
+    turn(&mut start, 1);
+    let gap = (start.actor_effective_bravery(1) - start.actor_effective_bravery(0)) as i16;
+    let rider_tile = start.actors[0].tile;
+    let (mut one_kick, mut two_kicks) = (0, 0);
+    for seed in 1..120 {
+        let mut b = start.clone();
+        b.rng = FastRng::new(seed);
+        step_by_script(&mut b, 1);
+        assert!(b.actors[0].mount.riding, "seed {seed}: rider at 65/100 dur stays mounted across repeat kick");
+        assert_eq!(b.actors[0].tile, rider_tile);
+        match (1000 - b.actors[0].hp) / gap {
+            1 => {
+                assert_eq!(b.actors[0].mount.dur, 55, "single kick triggers held_in_saddle once (-10 dur)");
+                one_kick += 1;
+            }
+            2 => {
+                assert_eq!(b.actors[0].mount.dur, 45, "repeat kick triggers held_in_saddle once per kick (-20 dur total)");
+                two_kicks += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(one_kick > 10 && two_kicks > 2 * one_kick, "rider kicks: one={one_kick}, two={two_kicks}");
+
+    // 2. Light-armored footman behind a heavy shield (`|offhand_stam_mod| >= 16`) has `flies == 0`, stands ground, and takes repeat kick.
+    let mut heavy_shield = man(1, 6, 7);
+    for (key, value) in [("hp", 1000), ("hpMax", 1000), ("bArm", 100), ("bArmMax", 100)] {
+        heavy_shield[key] = json!(value);
+    }
+    heavy_shield["hasSh"] = json!(true);
+    heavy_shield["shC"] = json!(80);
+    heavy_shield["offStam"] = json!(-20);
+    let mut sh_start = scene(vec![heavy_shield, monk]);
+    sh_start.actors[1].r1_msk_unbaked = 300.0;
+    turn(&mut sh_start, 1);
+    let sh_tile = sh_start.actors[0].tile;
+    let mut sh_repeats = 0;
+    for seed in 1..100 {
+        let mut b = sh_start.clone();
+        b.rng = FastRng::new(seed);
+        step_by_script(&mut b, 1);
+        if (1000 - b.actors[0].hp) / gap == 2 {
+            assert_eq!(b.actors[0].tile, sh_tile);
+            sh_repeats += 1;
+        }
+    }
+    assert!(sh_repeats > 50, "heavy shield stands ground and takes repeat kicks, got {sh_repeats}");
+}
+
+#[test]
+fn monk_follow_up_respects_unarmed_guard_single_fatigue_scaling_and_daze_immunity() {
+    // 1. Armed monk (`pri_is_wep == 1`) does NOT trigger `monk_training` follow-up blow or pay follow-up fatigue.
+    let mut armed = unit(1, 1, 6, 8);
+    (armed["tal"], armed["msk"], armed["noWep"]) = (json!(["monk"]), json!(250), json!(false));
+    let mut foe = man(2, 6, 9);
+    (foe["hp"], foe["hpMax"], foe["bArm"], foe["bArmMax"], foe["mdef"]) = (json!(1000), json!(1000), json!(1000), json!(1000), json!(-100));
+    let start_armed = scene(vec![armed, foe.clone()]);
+    for seed in 1..60 {
+        let mut b = start_armed.clone();
+        b.rng = FastRng::new(seed);
+        b.active_uid = 0;
+        let p = AttackProfile::primary_of(&b.actors[0]);
+        assert!(execute_attack(&mut b, 0, 1, &p));
+        assert_eq!(b.actors[0].fat, p.fat_cost, "armed monk must never pay follow-up fists fatigue");
+    }
+
+    // 2. Unarmed dazed monk (`fat_effect_mult == 1.25` via `daze_turns > 0`, `fat_is_final == true` on `primary_of` with quoted `skSlots`):
+    // follow-up fatigue is NOT double-scaled, is paid BEFORE the repeat blow, and can daze an `immStun` target (unless `immDaze`).
+    let mut unarmed = unit(1, 1, 6, 8);
+    (unarmed["tal"], unarmed["msk"], unarmed["noWep"], unarmed["dazeT"]) = (json!(["monk", "qi"]), json!(250), json!(true), json!(1));
+    unarmed["skSlots"] = json!([["actives.hand_to_hand", 4, 15, 1, 1, 0, 4]]);
+    let mut stun_imm = foe.clone();
+    stun_imm["immStun"] = json!(true);
+    let start_unarmed = scene(vec![unarmed.clone(), stun_imm]);
+    let mut dazed_stun_imm = 0;
+    for seed in 1..200 {
+        let mut b = start_unarmed.clone();
+        b.rng = FastRng::new(seed);
+        b.active_uid = 0;
+        b.actors[0].fat = 0;
+        let p = AttackProfile::primary_of(&b.actors[0]);
+        assert!(p.fat_is_final && p.fat_cost == 15);
+        assert!(execute_attack(&mut b, 0, 1, &p));
+        assert!(b.actors[0].fat == 15 || b.actors[0].fat == 30, "follow-up fatigue must be 15 (not double-scaled to 19), got {}", b.actors[0].fat - 15);
+        if b.actors[1].daze_turns > 0 {
+            dazed_stun_imm += 1;
+        }
+    }
+    assert!(dazed_stun_imm > 8, "stun-immune target without daze immunity should still be dazed by monk follow-up, got {dazed_stun_imm}");
+
+    let mut daze_imm = foe;
+    daze_imm["immDaze"] = json!(true);
+    let start_daze_imm = scene(vec![unarmed, daze_imm]);
+    for seed in 1..150 {
+        let mut b = start_daze_imm.clone();
+        b.rng = FastRng::new(seed);
+        b.active_uid = 0;
+        let p = AttackProfile::primary_of(&b.actors[0]);
+        assert!(execute_attack(&mut b, 0, 1, &p));
+        assert_eq!(b.actors[1].daze_turns, 0, "daze-immune target must never be dazed");
+    }
+}
+
+#[test]
+fn sacrifice_steps_in_enlightens_fanatics_and_defilers_and_unbakes_root_rites() {
+    // 1. High Priest (`cultK = 4`) steps 1 tile to reach a dist-2 sacrifice (`cultK = 8`), enlightens the last Defiler
+    // (`cultK = 7` -> Polearm Mastery 6->5 AP & 0.75x Fat, Colossus +25% HP, Sundering Strikes +0.20 arm_mult),
+    // grants `rite = 1` to player cultist bro (`isCultBro = true`), and inflicts `-3 AP` & `-5 Vision` on non-cultist bro with `noCollarAcc`.
+    let mut non_cult_bro = man(1, 3, 3);
+    (non_cult_bro["noCollarAcc"], non_cult_bro["vis"], non_cult_bro["apMax"]) = (json!(true), json!(7), json!(9));
+    let mut cult_bro = man(2, 3, 4);
+    (cult_bro["isCultBro"], cult_bro["vis"], cult_bro["apMax"]) = (json!(true), json!(7), json!(9));
+
+    let mut high_priest = with(
+        unit(3, 1, 6, 9),
+        json!([row("actives.sacrifice_ally", 7, 5, 1, 1), row("actives.summon_reinforcements", 6, 20, 0, 0)]),
+    );
+    (high_priest["cultK"], high_priest["sacCd"], high_priest["davRes"]) = (json!(4), json!(0), json!([6, 75, 25]));
+
+    let mut lamb = unit(4, 1, 6, 11);
+    (lamb["cultK"], lamb["tgtA"]) = (json!(8), json!(10));
+
+    let mut fanatic = unit(5, 1, 7, 9);
+    (fanatic["cultK"], fanatic["armWt"], fanatic["brav"], fanatic["mdef"]) = (json!(6), json!(12), json!(50), json!(5));
+
+    let mut defiler = unit(6, 1, 8, 9);
+    (defiler["cultK"], defiler["is2H"], defiler["pMaxR"], defiler["wepM"], defiler["hp"], defiler["hpMax"], defiler["armM"]) =
+        (json!(7), json!(true), json!(2), json!(1), json!(100), json!(100), json!(1.25));
+    defiler["skSlots"] = json!([["actives.impale", 6, 15, 1, 2, 0, SLASH], ["actives.reap", 6, 20, 1, 2, 0, 9]]);
+
+    let mut b = scene(vec![non_cult_bro, cult_bro, high_priest, lamb, fanatic, defiler]);
+    // Davkul Abyssal Resonance lifts fanatic within 6 tiles to floor 75 Bravery & 25 MDef, and drops when High Priest dies.
+    assert!(b.actors[4].brav >= 75 && b.actors[4].effective_mdef(0) >= 25);
+
+    turn(&mut b, 2);
+    assert_eq!(step_by_script(&mut b, 2), Some(1), "High Priest steps 1 tile and sacrifices dist-2 lamb");
+    assert!(!b.actors[3].alive());
+
+    // Defiler (`actors[5]`) is enlightened once: Polearm Mastery (5 AP, ceil(15*0.75)=12 Fat), Colossus (125 HP), +0.20 arm_mult.
+    let def = &b.actors[5];
+    assert!(def.beast.enlightened && (def.perks & PERK_MAST_POLEARM) != 0);
+    assert_eq!((def.hp, def.hp_max, def.skill_slots[0].ap_cost, def.skill_slots[0].fat_cost), (125, 125, 5, 12));
+    assert!((def.arm_mult - 1.45).abs() < 1e-4);
+
+    // Player non-cultist bro gets `rite = -1`, `-3 AP` (`dynamic_ap_max == 6`), `vision == 2` (`7 - 5`), restored on next round turn end.
+    assert_eq!((b.actors[0].beast.rite, b.actors[0].dynamic_ap_max(), b.actors[0].vision), (-1, 6, 2));
+    // Player cultist bro gets `rite = 1` (`+10 MSk/RSk`, no AP or vision penalty)!
+    assert_eq!((b.actors[1].beast.rite, b.actors[1].dynamic_ap_max(), b.actors[1].vision), (1, 9, 7));
+
+    b.round += 1;
+    b.actors[0].turn_started = 1;
+    b.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b, 0);
+    assert_eq!((b.actors[0].beast.rite, b.actors[0].dynamic_ap_max(), b.actors[0].vision), (0, 9, 7));
+
+    // 2. Herald (`cultK = 2`) sacrifice enlightens Fanatic (`PERK_NIMBLE | PERK_DUELIST` + `nimble_hp < 1.0`).
+    let mut herald = with(unit(2, 1, 6, 10), json!([row("actives.sacrifice_ally", 7, 5, 1, 1)]));
+    herald["cultK"] = json!(2);
+    let mut lamb2 = unit(3, 1, 6, 11);
+    lamb2["cultK"] = json!(8);
+    let mut fan2 = unit(4, 1, 7, 10);
+    (fan2["cultK"], fan2["armWt"], fan2["fatMax"]) = (json!(6), json!(10), json!(100));
+    let mut b2 = scene(vec![man(1, 2, 2), herald, lamb2, fan2]);
+    turn(&mut b2, 1);
+    assert_eq!(step_by_script(&mut b2, 1), Some(1));
+    assert!(b2.actors[3].beast.enlightened);
+    assert_eq!(b2.actors[3].perks & (PERK_NIMBLE | PERK_DUELIST), PERK_NIMBLE | PERK_DUELIST);
+    assert!((b2.actors[3].nimble_hp - 0.50).abs() < 0.02);
+
+    // 3. Priest death kills remaining `Cultist_Sacrifice` when no priest remains, and drops Abyssal Resonance!
+    let mut sole_priest = with(unit(2, 1, 6, 10), json!([row("actives.sacrifice_ally", 7, 5, 1, 1)]));
+    (sole_priest["cultK"], sole_priest["sacCd"], sole_priest["davRes"]) = (json!(3), json!(2), json!([4, 70, 20]));
+    let mut rem_lamb = unit(3, 1, 6, 11);
+    rem_lamb["cultK"] = json!(8);
+    let mut acol = unit(4, 1, 7, 10);
+    (acol["cultK"], acol["brav"], acol["mdef"], acol["davResB"]) = (json!(5), json!(70), json!(20), json!([25, 15]));
+    let mut b3 = scene(vec![man(1, 2, 2), sole_priest, rem_lamb, acol]);
+    assert!(!b3.actors[1].is_ready(b3.round), "sacCd=2 is not ready until round + 2");
+    assert!(!b3.actors[1].is_ready(b3.round + 1));
+    assert!(b3.actors[1].is_ready(b3.round + 2));
+    assert_eq!((b3.actors[3].brav, b3.actors[3].effective_mdef(0)), (70, 20), "davResB unbaked and re-applied without double-counting");
+    on_actor_killed(&mut b3, Some(0), 1, false);
+    b3.refresh_dynamic_auras();
+    assert!(!b3.actors[2].alive(), "remaining Cultist_Sacrifice dies when the last priest falls");
+    b3.actors[3].morale = MORALE_STEADY;
+    assert_eq!((b3.actors[3].brav, b3.actors[3].effective_mdef(0)), (45, 5), "Abyssal Resonance drops when Prophet dies");
+
+    // 4. Root `sacR` unbaking preserves exact live stats at root and restores on expiry.
+    let mut cursed_bro = man(1, 4, 4);
+    (cursed_bro["msk"], cursed_bro["mdef"], cursed_bro["apMax"], cursed_bro["vis"], cursed_bro["sacR"]) =
+        (json!(60), json!(10), json!(6), json!(2), json!([-1, 1, 1, 3, 5]));
+    let mut blessed_cult = unit(2, 1, 8, 8);
+    (blessed_cult["msk"], blessed_cult["rsk"], blessed_cult["sacR"]) = (json!(75), json!(55), json!([1, 2, 1, 0, 0]));
+    let mut b4 = scene(vec![cursed_bro, blessed_cult]);
+    assert_eq!((b4.actors[0].effective_msk(), b4.actors[0].effective_mdef(0), b4.actors[0].dynamic_ap_max()), (60, 10, 6));
+    assert_eq!((b4.actors[1].effective_msk(), b4.actors[1].effective_rsk(), b4.actors[1].beast.rite_turns), (75, 55, 2));
+    b4.round = 2;
+    b4.actors[0].turn_started = 1;
+    b4.actors[0].is_turn_done = 1;
+    on_actor_turn_end(&mut b4, 0);
+    assert_eq!((b4.actors[0].effective_msk(), b4.actors[0].effective_mdef(0), b4.actors[0].dynamic_ap_max(), b4.actors[0].vision), (70, 20, 9, 7));
+}

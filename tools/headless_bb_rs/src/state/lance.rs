@@ -285,7 +285,7 @@ impl FlatActor {
             && self.slot_wep_meta[i] & SWEP_OFFHAND_ITEM == 0
     }
 
-    pub(super) fn weapon_types(&self) -> u16 {
+    pub(crate) fn weapon_types(&self) -> u16 {
         let mut out = TYPE_FLAGS2.iter().filter(|(_, flag)| self.flags2 & flag != 0).fold(0, |m, (bit, _)| m | bit);
         out |= TYPE_FLAGS.iter().filter(|(_, flag)| self.flags & flag != 0).fold(0, |m, (bit, _)| m | bit);
         if self.flags & FL_HAS_CLEAVER_WEP != 0 { out |= CLEAVER_BIT; }

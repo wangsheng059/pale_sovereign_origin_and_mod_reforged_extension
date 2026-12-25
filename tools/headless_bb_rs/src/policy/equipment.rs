@@ -395,11 +395,16 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             if (a.flags2 & FL2_BAG_THROW_AXE) == 0 && (a.flags & FL_BAG_JAVELIN) == 0 {
                 return false;
             }
-            let is_taxe = (a.flags2 & FL2_BAG_THROW_AXE) != 0;
             let act = &mut b.actors[uid];
             act.stow_lance();
             let slot_idx = (0..(act.n_bag_weapons as usize).min(MAX_BAG_WEAPON_SLOTS))
                 .find(|&k| act.bag_weapons[k].kind == BAG_WEP_THROWING);
+            let is_taxe = slot_idx.map_or((a.flags2 & FL2_BAG_THROW_AXE) != 0, |si| {
+                let m = act.bag_weapons[si].make & 0x3FF;
+                if m != 0 { (m & (1 << 9)) != 0 } else { (a.flags2 & FL2_BAG_THROW_AXE) != 0 }
+            });
+            let is_tspear = slot_idx.is_some_and(|si| act.bag_weapons[si].is_throwing_spear());
+            let old_sh_break = act.has_equipped_throw_spear();
             let old_bw = BagWeaponSlot {
                 kind: if (act.flags & FL_HAS_POLEARM_WEP) != 0 {
                     BAG_WEP_REACH_2H
@@ -422,8 +427,9 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 ammo: act.ammo.max(0) as u8,
                 flags: (if act.is_2h() { BAG_FL_2H } else { 0 })
                     | (if act.is_ranged() { BAG_FL_RANGED } else { 0 })
-                    | (if (act.flags & FL_IS_LOADED) != 0 { BAG_FL_LOADED } else { 0 }),
-                make: 0,
+                    | (if (act.flags & FL_IS_LOADED) != 0 { BAG_FL_LOADED } else { 0 })
+                    | (if old_sh_break { BAG_FL_SHIELD_BREAK } else { 0 }),
+                make: BagWeaponSlot::make_of(act.weapon_types(), Some(act.wep_reach)),
             };
             if act.is_2h() && !act.is_ranged() && (act.flags & FL_HAS_POLEARM_WEP) != 0 {
                 act.flags |= FL_BAG_POLEARM;
@@ -444,14 +450,14 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
             act.pri_is_axe_chop = 0;
             act.skills = (act.skills & !SK_FIRE_HANDGONNE) | SK_PRIMARY_RANGED;
             act.live_spear_zero_baked = 0;
-            if let Some(si) = slot_idx {
+            let dmeta = if let Some(si) = slot_idx {
                 let bw = act.bag_weapons[si];
                 act.bag_weapons[si] = old_bw;
                 act.pri_ap = bw.ap_cost.max(3);
                 act.pri_fat = bw.fat_cost.max(0);
                 act.pri_min_r = bw.min_r.max(2) as i8;
                 act.pri_max_r = bw.max_r.max(3) as i8;
-                act.pri_hit_b = bw.hit_bonus;
+                act.pri_hit_b = bw.hit();
                 act.pri_dist_pen = -15;
                 act.ideal_range = act.pri_max_r.min(3);
                 act.dmg_min = bw.dmg_min.max(15);
@@ -460,32 +466,39 @@ pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bo
                 act.pri_is_pierce = if is_taxe { 0 } else { 1 };
                 act.arm_mult = if bw.arm_mult_pct > 0 { (bw.arm_mult_pct as f32) * 0.01 } else if is_taxe { 1.30 } else { 0.85 };
                 act.dir_mult = if bw.dir_mult_pct > 0 { (bw.dir_mult_pct as f32) * 0.01 } else if is_taxe { 0.35 } else { 0.45 };
+                bw.damage_meta()
             } else {
                 act.pri_ap = 4;
                 act.pri_fat = 10;
                 act.pri_min_r = 2;
                 act.pri_max_r = 4;
-                act.pri_hit_b = 20;
+                act.pri_hit_b = if is_taxe { 15 } else { 20 };
                 act.pri_dist_pen = -15;
                 act.ideal_range = 3;
                 act.ammo = act.ammo.max(3);
                 act.pri_is_pierce = if is_taxe { 0 } else { 1 };
                 act.arm_mult = if is_taxe { 1.30 } else { 0.85 };
                 act.dir_mult = if is_taxe { 0.35 } else { 0.45 };
-            }
-            act.push_skill_slot(SkillSlot {
-                ssid: SSID_PRIMARY_RANGED,
-                ap_cost: act.pri_ap,
-                fat_cost: act.pri_fat,
-                min_r: act.pri_min_r,
-                max_r: act.pri_max_r,
-                hit_bonus: act.pri_hit_b,
-                dmg_mult_pct: 100,
-                arm_mult_pct: 0,
-                flags: SSLOT_FL_ATK | SSLOT_FL_RANGED | SSLOT_FL_USABLE,
-                dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
-                sec_flags: 0,
-            });
+                SDMG_KNOWN | SDMG_IS_WEAPON | if is_taxe { SDMG_CUTTING } else { SDMG_PIERCING }
+            };
+            act.sh_dmg = if is_tspear { 32 } else { 24 };
+            act.push_skill_slot_with_meta(
+                SkillSlot {
+                    ssid: SSID_PRIMARY_RANGED,
+                    ap_cost: act.pri_ap,
+                    fat_cost: act.pri_fat,
+                    min_r: act.pri_min_r,
+                    max_r: act.pri_max_r,
+                    hit_bonus: act.pri_hit_b,
+                    dmg_mult_pct: 100,
+                    arm_mult_pct: 0,
+                    flags: SSLOT_FL_ATK | SSLOT_FL_RANGED | SSLOT_FL_USABLE,
+                    dir_mult_pct: (act.dir_mult * 100.0).round().clamp(0.0, 255.0) as u8,
+                    sec_flags: 0,
+                }
+                .with_sec_flags16(if is_tspear { SEC_FL_SHIELD_BREAK } else { 0 }),
+                dmeta,
+            );
             act.quick_hands_spent = 1;
             act.sim_swapped_in_turn = 1;
             act.talents.empty_hands();

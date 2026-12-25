@@ -394,6 +394,9 @@ pub(super) fn after_fall(b: &mut FlatBattleState, victim: usize, tile: i16) {
     if b.actors[victim].talents.has(Talent::ShamanChant) {
         end_chant(b, victim);
     }
+    if is_cultist_priest(&b.actors[victim]) {
+        priest_fell(b, victim);
+    }
     let (side, n) = (b.actors[victim].side, b.n_actors);
     if !b.actors[victim].talents.has(Talent::Pillar) || b.pillar_stands(side)
         || !b.actors[..n].iter().any(|a| a.side == side && a.alive() && a.talents.has(Talent::Sanctuary))
@@ -434,6 +437,44 @@ fn end_chant(b: &mut FlatBattleState, shaman: usize) {
             a.stat_mult[0] *= 1.1;
             a.init_mult *= 1.5;
             a.perks |= PERK_OVERWHELM;
+        }
+    }
+}
+
+/// `onDeath` of `mod_cultist_priest`: mental morale check on living cultists, and remaining sacrifices perish if no priest is left.
+fn is_cultist_priest(a: &FlatActor) -> bool {
+    (1..=4).contains(&a.beast.cult_kind) || a.has_skill_slot(SSID_SACRIFICE)
+}
+
+fn priest_fell(b: &mut FlatBattleState, priest: usize) {
+    let (side, faction) = (b.actors[priest].side, b.actors[priest].faction);
+    let is_lamb = |a: &FlatActor| {
+        (a.flags & (FL_BEAST | FL_SUMMON)) == 0 && (a.beast.cult_kind == 8 || a.tgt_attr <= 0.15)
+    };
+    for uid in 0..b.n_actors {
+        let a = &b.actors[uid];
+        if uid != priest && a.alive_on_map() && a.side == side && a.faction == faction
+            && !is_cultist_priest(a) && !is_lamb(a)
+        {
+            check_mental(b, uid, -1, 0);
+        }
+    }
+    let any_priest_left = (0..b.n_actors).any(|u| {
+        let a = &b.actors[u];
+        u != priest && a.alive() && a.side == side && a.faction == faction && is_cultist_priest(a)
+    });
+    if !any_priest_left {
+        let lambs: Vec<usize> = (0..b.n_actors)
+            .filter(|&u| {
+                let a = &b.actors[u];
+                u != priest && a.alive() && a.side == side && a.faction == faction && is_lamb(a)
+            })
+            .collect();
+        for s in lambs {
+            if b.actors[s].alive() {
+                b.actors[s].hp = 0;
+                super::death::on_actor_killed(b, None, s, false);
+            }
         }
     }
 }

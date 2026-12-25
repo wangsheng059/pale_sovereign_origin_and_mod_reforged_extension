@@ -674,6 +674,14 @@ pub struct FlatActor {
     pub crusader_aura_rx: bool,
     pub beast: BeastState,
     pub ally_role: AllyRole,
+    /// Root-baked `effects.rf_inspired_by_champion` Bravery difference (`champBrv`).
+    pub champ_brav_baked: f32,
+    /// Root-baked `effects.druid_beast_aura` `+10 Bravery` (`druidAuraOn`).
+    pub druid_aura_baked: bool,
+    /// `perk.pale_davkul_abyssal_resonance` source `[radius, target_brav, target_mdef]`.
+    pub dav_res_src: [i16; 3],
+    /// Currently applied `effects.pale_davkul_resonance_aura` `[bonus_brav, bonus_mdef]`.
+    pub dav_res_applied: [i16; 2],
 }
 
 /// What moves a unit on the company's side that the player does not steer; pets and guests of other kinds have none of these.
@@ -1167,6 +1175,10 @@ impl Default for FlatActor {
             crusader_aura_rx: false,
             beast: BeastState::default(),
             ally_role: AllyRole::None,
+            champ_brav_baked: 0.0,
+            druid_aura_baked: false,
+            dav_res_src: [0; 3],
+            dav_res_applied: [0; 2],
         }
     }
 }

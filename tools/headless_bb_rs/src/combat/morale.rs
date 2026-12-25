@@ -95,7 +95,7 @@ pub(super) fn check(b: &mut FlatBattleState, uid: usize, change: i8, difficulty:
     // Round 14 (#159): Flagellate Fervor forbids Wavering/Breaking/Fleeing without forcing Confident.
     let floor_m = if a.crus_fervor_turns > 0 {
         MORALE_STEADY
-    } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 || never_flees(&a) {
+    } else if (a.effects & EFF_PALE_BOUND_SOUL) != 0 || never_flees(&a) || b.has_druid_beast_aura(uid) {
         MORALE_BREAKING
     } else {
         MORALE_FLEEING
@@ -209,7 +209,7 @@ fn morale_chance(b: &FlatBattleState, uid: usize, change: i8, difficulty: f32, m
             } else {
                 let menacing = (other.perks & PERK_MENACING) != 0
                     || ((other.uc_perks & UCPERK_HORRIFYING_PRESENCE) != 0 && (other.effects2 & EFF2_UC_BONE_PILE) == 0);
-                chance -= if menacing { 13 } else { 3 };
+                chance -= (if menacing { 13 } else { 3 }) + if other.beast.rite > 0 { 10 } else { 0 };
             }
         }
     }

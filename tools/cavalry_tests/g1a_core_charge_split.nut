@@ -1371,9 +1371,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local c = T.newChecker(), title = "test_69_extra_kick_waits_for_landing", notes = "";
         local bar = ::Tactical.TurnSequenceBar, rand = ::Math.rand, schedule = ::Time.scheduleEvent;
         if (typeof bar == "instance") bar = bar.get();
+        local isActive = bar.isActiveEntity;
         local restore = function()
         {
-            if ("isActiveEntity" in bar) delete bar.isActiveEntity;
+            bar.isActiveEntity <- isActive;
             ::Math.rand <- rand;
             ::Time.scheduleEvent <- schedule;
         };
@@ -1406,18 +1407,27 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bar.isActiveEntity <- function( _e ) { return true; };
             // Out of the player's sight the extra blow follows after one tick instead of 450.
             if (_unseen) ::Time.scheduleEvent <- function( _unit, _time, _func, _data ) { return schedule.call(::Time, _unit, _time == 450 ? 1 : _time, _func, _data); };
-            local began = ::Time.getRealTimeF(), watch = null;
+            local began = ::Time.getRealTimeF(), done = false, watch = null;
             watch = function( _tag )
             {
-                if (!man.isAlive() || !::Tactical.getNavigator().isTravelling(man)) return;
+                if (done || ::MSU.isNull(man) || !man.isAlive() || man.isDying() || !::Tactical.getNavigator().isTravelling(man)) return;
                 run.Flight = ::Time.getRealTimeF() - began;
                 ::Time.scheduleEvent(::TimeUnit.Real, 5, watch, null);
             };
-            c.ok(kick.use(from), "the kick is made");
-            run.When += " travelling " + ::Tactical.getNavigator().isTravelling(man) + " at " + man.getTile().getDistanceTo(from);
-            watch(null);
+            try
+            {
+                c.ok(kick.use(from), "the kick is made");
+                run.When += " travelling " + ::Tactical.getNavigator().isTravelling(man) + " at " + man.getTile().getDistanceTo(from);
+                watch(null);
+            }
+            catch (eKick)
+            {
+                done = true;
+                throw eKick;
+            }
             T.waitUntilIdle(function()
             {
+                done = true;
                 restore();
                 run.Alive <- man.isAlive() && !man.isDying();
                 run.Moved <- run.Alive ? man.getTile().getDistanceTo(from) : 0;

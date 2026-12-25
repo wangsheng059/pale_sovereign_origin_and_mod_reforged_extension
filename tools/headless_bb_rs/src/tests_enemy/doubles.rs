@@ -9,6 +9,9 @@ fn blow(tal: &[&str], his: &[&str], plate: i16) -> (f32, f32) {
     const TRIES: i32 = 1500;
     let mut fighter = unit(1, 1, 6, 8);
     (fighter["tal"], fighter["msk"]) = (json!(tal), json!(200));
+    if tal.contains(&"monk") {
+        fighter["noWep"] = json!(true);
+    }
     let mut man = unit(2, 0, 6, 9);
     (man["tal"], man["brav"], man["mdef"]) = (json!(his), json!(100), json!(-50));
     let start = scene(vec![fighter, man]);

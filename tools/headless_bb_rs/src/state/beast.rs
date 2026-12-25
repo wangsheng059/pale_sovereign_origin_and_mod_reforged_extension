@@ -51,9 +51,20 @@ pub struct BeastState {
     pub call_round: u8,
     pub chant_round: u8,
     /// `effects.sacrificed`: 1 drives a cultist on, -1 blinds his enemy, from the round it was put on to the end of
-    /// his turn in the next.
+    /// his turn in the next (or `rite_turns` turns when refreshed).
     pub rite: i8,
+    pub rite_turns: u8,
     pub rite_round: u8,
+    pub sac_ap_pen: u8,
+    pub sac_vis_pen: i8,
+    /// Davkul cultist subtype (`1..=4` priests, `5` Acolyte, `6` Fanatic, `7` Defiler, `8` Sacrifice).
+    pub cult_kind: u8,
+    /// `effects.sacrificed_effect_enlightened` is already active (`IsStacking = false`).
+    pub enlightened: bool,
+    /// Player brother with `background.cultist` or `background.converted_cultist`.
+    pub is_cultist_bro: bool,
+    /// Holds a non-`sacrificial_collar` accessory (eligible for High Priest `-3 AP` on `effects.sacrified_enemy`).
+    pub no_collar_acc: bool,
     /// Column of the field a lich has marked for his lightning, -1 without one.
     pub storm: i8,
     /// His wolf bites for free once a turn beside a goblin's own blows (`actives.wolf_bite`); `uses` counts the bite.
@@ -62,8 +73,11 @@ pub struct BeastState {
 
 impl Default for BeastState {
     fn default() -> Self {
-        Self { kind: BeastKind::None, other_half: -1, size: 0, sleep_turns: 0, acid_turns: 0, ready_round: 0, uses: 0, shed_seq: 0, holds: -1, call_round: 0, chant_round: 0,
-            rite: 0, rite_round: 0, storm: -1, steed_bites: false }
+        Self {
+            kind: BeastKind::None, other_half: -1, size: 0, sleep_turns: 0, acid_turns: 0, ready_round: 0, uses: 0, shed_seq: 0, holds: -1, call_round: 0, chant_round: 0,
+            rite: 0, rite_turns: 0, rite_round: 0, sac_ap_pen: 0, sac_vis_pen: 0, cult_kind: 0, enlightened: false, is_cultist_bro: false, no_collar_acc: false,
+            storm: -1, steed_bites: false,
+        }
     }
 }
 
@@ -199,6 +213,15 @@ impl FlatActor {
         // A column marked on this very turn waits for the next one.
         if self.beast.storm >= 0 && self.find_skill_slot(SSID_LIGHTNING_STORM).is_some_and(|slot| slot.flags & SSLOT_FL_USABLE == 0) {
             self.beast.ready_round = (round + 1).min(255) as u8;
+        }
+        // `sacrifice_ally` and `summon_reinforcements` tick cooldowns at `onTurnEnd`.
+        if let Some(sac_cd) = n("sacCd") {
+            let cd = sac_cd.max(0) as u16;
+            self.beast.ready_round = if cd > 0 { (round + cd + u16::from(self.is_turn_done != 0)).min(255) as u8 } else { 0 };
+        }
+        if let Some(call_cd) = n("callCd") {
+            let cd = call_cd.max(0) as u16;
+            self.beast.call_round = if cd > 0 { (round + cd + u16::from(self.is_turn_done != 0)).min(255) as u8 } else { 0 };
         }
     }
 
