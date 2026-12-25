@@ -2362,15 +2362,13 @@ if ("convertToUndead" in S)
     };
 }
 
-// ───────────────────────── 10. Town Armorsmith Shop Refresh (Universal, §5.1) ─────────────────────────
+// ───────────────────────── 10. Town Armorsmith & Weaponsmith Shop Refresh (Universal, §5.1) ─────────────────────────
 MC.shopHasArmor <- function( _stash, _armorID )
 {
     if (_stash == null)
         return false;
-    local cap = _stash.getCapacity();
-    for (local i = 0; i < cap; ++i)
+    foreach (raw in _stash.getItems())
     {
-        local raw = _stash.getItemAtIndex(i);
         local item = this.unwrapStashEntry(raw);
         if (item == null || item.getID() != M.ArmorItemID)
             continue;
@@ -2381,9 +2379,22 @@ MC.shopHasArmor <- function( _stash, _armorID )
     return false;
 };
 
+MC.stashCanAcceptItem <- function( _stash )
+{
+    if (_stash == null)
+        return false;
+    try
+    {
+        if (_stash.isResizable())
+            return true;
+    }
+    catch (e) {}
+    return _stash.hasEmptySlot();
+};
+
 MC.tryAddShopArmor <- function( _stash, _armorID, _chancePct )
 {
-    if (_stash == null || !(_armorID in M.Armors) || !_stash.hasEmptySlot())
+    if (!(_armorID in M.Armors) || !this.stashCanAcceptItem(_stash))
         return false;
     if (this.shopHasArmor(_stash, _armorID))
         return false;
@@ -2393,58 +2404,6 @@ MC.tryAddShopArmor <- function( _stash, _armorID, _chancePct )
     _stash.add(M.makeArmorItem(rec));
     return true;
 };
-
-mod.hook("scripts/entity/world/settlements/buildings/armorsmith_building", function(q)
-{
-    q.onUpdateShopList = @(__original) function( ... )
-    {
-        local args = [this];
-        args.extend(vargv);
-        local ret = __original.acall(args);
-        if (this.m.Stash == null)
-            return ret;
-        local settlement = null;
-        try { settlement = this.getSettlement(); } catch (e) { settlement = null; }
-        local size = 1;
-        local isMilitary = false;
-        local isSouthern = false;
-        if (settlement != null)
-        {
-            try { size = settlement.getSize(); } catch (e) {}
-            try { isMilitary = settlement.isMilitary(); } catch (e) {}
-            try { isSouthern = settlement.isSouthern(); } catch (e) {}
-        }
-        if (isSouthern)
-        {
-            MC.tryAddShopArmor(this.m.Stash, "carpet_saddle", 70);
-            MC.tryAddShopArmor(this.m.Stash, "scale_camel_barding", 55);
-            MC.tryAddShopArmor(this.m.Stash, "bone_scale_serpent_armor", 45);
-            return ret;
-        }
-        MC.tryAddShopArmor(this.m.Stash, "linen_caparison", 70);
-        if (size >= 3)
-            MC.tryAddShopArmor(this.m.Stash, "mail_barding", 55);
-        if (size >= 3 || isMilitary)
-            MC.tryAddShopArmor(this.m.Stash, "knight_barding", 20);
-        return ret;
-    };
-});
-
-mod.hook("scripts/entity/world/settlements/buildings/armorsmith_oriental_building", function(q)
-{
-    q.onUpdateShopList = @(__original) function( ... )
-    {
-        local args = [this];
-        args.extend(vargv);
-        local ret = __original.acall(args);
-        if (this.m.Stash == null)
-            return ret;
-        MC.tryAddShopArmor(this.m.Stash, "carpet_saddle", 70);
-        MC.tryAddShopArmor(this.m.Stash, "scale_camel_barding", 55);
-        MC.tryAddShopArmor(this.m.Stash, "bone_scale_serpent_armor", 45);
-        return ret;
-    };
-});
 
 // Register Named Heavy Lance in vanilla/Reforged NamedWeapons pool (universal across all origins).
 if ("Items" in ::Const && "NamedWeapons" in ::Const.Items && ::Const.Items.NamedWeapons != null)
@@ -2474,7 +2433,7 @@ MC.shopHasWeaponID <- function( _stash, _weaponID )
 
 MC.tryAddShopWeapon <- function( _stash, _script, _weaponID, _chancePct )
 {
-    if (_stash == null || !_stash.hasEmptySlot())
+    if (!this.stashCanAcceptItem(_stash))
         return false;
     if (this.shopHasWeaponID(_stash, _weaponID))
         return false;
@@ -2484,49 +2443,71 @@ MC.tryAddShopWeapon <- function( _stash, _script, _weaponID, _chancePct )
     return true;
 };
 
-mod.hook("scripts/entity/world/settlements/buildings/weaponsmith_building", function(q)
+// Append saddle armors and lances after building.fillStash clears and populates the shop stash.
+// Dispatching once by building ID prevents inherited oriental buildings from rolling twice.
+MC.populateShopBuilding <- function( _building, _stash )
 {
-    q.onUpdateShopList = @(__original) function( ... )
+    if (_building == null || _stash == null)
+        return 0;
+    local bid = "";
+    try { bid = _building.getID(); } catch (e) { bid = ""; }
+    if (bid != "building.armorsmith" && bid != "building.armorsmith_oriental"
+        && bid != "building.weaponsmith" && bid != "building.weaponsmith_oriental")
+        return 0;
+    local settlement = null;
+    try { settlement = _building.getSettlement(); } catch (e2) { settlement = null; }
+    local size = 1;
+    local isMilitary = false;
+    local isSouthern = (bid == "building.armorsmith_oriental" || bid == "building.weaponsmith_oriental");
+    if (settlement != null)
     {
-        local args = [this];
-        args.extend(vargv);
-        local ret = __original.acall(args);
-        if (this.m.Stash == null)
-            return ret;
-        local settlement = null;
-        try { settlement = this.getSettlement(); } catch (e) { settlement = null; }
-        local size = 1;
-        local isMilitary = false;
-        local isSouthern = false;
-        if (settlement != null)
-        {
-            try { size = settlement.getSize(); } catch (e) {}
-            try { isMilitary = settlement.isMilitary(); } catch (e) {}
-            try { isSouthern = settlement.isSouthern(); } catch (e) {}
-        }
+        try { size = settlement.getSize(); } catch (e3) {}
+        try { isMilitary = settlement.isMilitary(); } catch (e4) {}
+        if (!isSouthern)
+            try { isSouthern = settlement.isSouthern(); } catch (e5) {}
+    }
+    local added = 0;
+    if (bid == "building.armorsmith" || bid == "building.armorsmith_oriental")
+    {
         if (isSouthern)
         {
-            MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 35);
-            return ret;
+            if (this.tryAddShopArmor(_stash, "carpet_saddle", 70)) ++added;
+            if (this.tryAddShopArmor(_stash, "scale_camel_barding", 55)) ++added;
+            if (this.tryAddShopArmor(_stash, "bone_scale_serpent_armor", 45)) ++added;
         }
-        if (size >= 2 || isMilitary)
-            MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 45);
-        if (size >= 3 || isMilitary)
-            MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_heavy_lance", "weapon.pale_heavy_lance", 30);
-        return ret;
-    };
-});
-
-mod.hook("scripts/entity/world/settlements/buildings/weaponsmith_oriental_building", function(q)
-{
-    q.onUpdateShopList = @(__original) function( ... )
+        else
+        {
+            if (this.tryAddShopArmor(_stash, "linen_caparison", 70)) ++added;
+            if (size >= 3 && this.tryAddShopArmor(_stash, "mail_barding", 55)) ++added;
+            if ((size >= 3 || isMilitary) && this.tryAddShopArmor(_stash, "knight_barding", 20)) ++added;
+        }
+    }
+    else
     {
-        local args = [this];
-        args.extend(vargv);
-        local ret = __original.acall(args);
-        if (this.m.Stash == null)
-            return ret;
-        MC.tryAddShopWeapon(this.m.Stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 35);
+        if (isSouthern)
+        {
+            if (this.tryAddShopWeapon(_stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 35)) ++added;
+        }
+        else
+        {
+            if ((size >= 2 || isMilitary) && this.tryAddShopWeapon(_stash, "scripts/items/weapons/pale_war_lance", "weapon.pale_war_lance", 45)) ++added;
+            if ((size >= 3 || isMilitary) && this.tryAddShopWeapon(_stash, "scripts/items/weapons/pale_heavy_lance", "weapon.pale_heavy_lance", 30)) ++added;
+        }
+    }
+    if (added > 0)
+        try { _stash.sort(); } catch (e6) {}
+    return added;
+};
+
+mod.hook("scripts/entity/world/settlements/buildings/building", function(q)
+{
+    q.fillStash = @(__original) function( _list, _stash, _priceMult, _allowDamagedEquipment = false )
+    {
+        local ret = __original(_list, _stash, _priceMult, _allowDamagedEquipment);
+        local ownStash = null;
+        try { ownStash = this.m.Stash; } catch (e) { ownStash = null; }
+        if (_stash != null && _stash == ownStash)
+            MC.populateShopBuilding(this, _stash);
         return ret;
     };
 });

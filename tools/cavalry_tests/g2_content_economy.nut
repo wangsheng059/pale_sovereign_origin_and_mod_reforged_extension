@@ -2141,6 +2141,129 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         if (err != null) throw err;
     };
 
+    // ───────────────────────── #57: Town Shop Barding & Lance Refresh (Post-fillStash & Resizable Stash) ─────────────────────────
+    local function test_57_town_shop_barding_and_lances( c )
+    {
+        local MC = M.Content;
+        local settlements = ::World.EntityManager.getSettlements();
+        local nArmTown = null, nArmBld = null;
+        local sArmTown = null, sArmBld = null;
+        local nWepTown = null, nWepBld = null;
+        local sWepTown = null, sWepBld = null;
+        foreach (t in settlements)
+        {
+            foreach (b in t.m.Buildings)
+            {
+                if (b == null) continue;
+                local bid = b.getID();
+                if (!t.isSouthern() && bid == "building.armorsmith" && nArmTown == null)
+                {
+                    nArmTown = t; nArmBld = b;
+                }
+                else if (t.isSouthern() && bid == "building.armorsmith_oriental" && sArmTown == null)
+                {
+                    sArmTown = t; sArmBld = b;
+                }
+                else if (!t.isSouthern() && bid == "building.weaponsmith" && (t.getSize() >= 2 || t.isMilitary()) && nWepTown == null)
+                {
+                    nWepTown = t; nWepBld = b;
+                }
+                else if (t.isSouthern() && bid == "building.weaponsmith_oriental" && sWepTown == null)
+                {
+                    sWepTown = t; sWepBld = b;
+                }
+            }
+        }
+
+        local origPop = MC.populateShopBuilding;
+        local popCalls = {};
+        MC.populateShopBuilding = function( _b, _st )
+        {
+            local k = _b != null ? _b.getID() : "";
+            popCalls[k] <- (k in popCalls) ? popCalls[k] + 1 : 1;
+            return origPop.call(this, _b, _st);
+        };
+
+        local err = null;
+        try
+        {
+            // Verify single invocation per building refresh (no oriental subclass double-rolling) and real spawns.
+            c.ok(nArmTown != null && nArmBld != null, "found northern town with armorsmith");
+            if (nArmTown != null && nArmBld != null)
+            {
+                popCalls.clear();
+                nArmTown.updateShop(true);
+                c.eq(("building.armorsmith" in popCalls) ? popCalls["building.armorsmith"] : 0, 1, "northern armorsmith rolls exactly once per updateShop");
+                local st = nArmBld.getStash();
+                c.eq(st.isResizable(), true, "shop stash is resizable (cap=0)");
+                c.eq(MC.stashCanAcceptItem(st), true, "stashCanAcceptItem accepts resizable shop stash");
+                local sawBarding = false;
+                for (local i = 0; i < 20 && !sawBarding; ++i)
+                {
+                    if (i > 0) nArmTown.updateShop(true);
+                    if (MC.shopHasArmor(st, "linen_caparison") || MC.shopHasArmor(st, "mail_barding") || MC.shopHasArmor(st, "knight_barding"))
+                        sawBarding = true;
+                }
+                c.eq(sawBarding, true, "northern armorsmith spawns saddle barding via updateShop(true)");
+                if (MC.shopHasArmor(st, "linen_caparison"))
+                    c.eq(MC.tryAddShopArmor(st, "linen_caparison", 100), false, "shopHasArmor deduplicates linen_caparison on cap=0 resizable stash");
+            }
+
+            c.ok(sArmTown != null && sArmBld != null, "found southern city-state with armorsmith_oriental");
+            if (sArmTown != null && sArmBld != null)
+            {
+                popCalls.clear();
+                sArmTown.updateShop(true);
+                c.eq(("building.armorsmith_oriental" in popCalls) ? popCalls["building.armorsmith_oriental"] : 0, 1, "southern armorsmith_oriental rolls exactly once (no parent double-roll)");
+                local stS = sArmBld.getStash();
+                local sawSouth = false;
+                for (local j = 0; j < 20 && !sawSouth; ++j)
+                {
+                    if (j > 0) sArmTown.updateShop(true);
+                    if (MC.shopHasArmor(stS, "carpet_saddle") || MC.shopHasArmor(stS, "scale_camel_barding") || MC.shopHasArmor(stS, "bone_scale_serpent_armor"))
+                        sawSouth = true;
+                }
+                c.eq(sawSouth, true, "southern armorsmith_oriental spawns southern barding via updateShop(true)");
+            }
+
+            c.ok(nWepTown != null && nWepBld != null, "found northern size>=2/military town with weaponsmith");
+            if (nWepTown != null && nWepBld != null)
+            {
+                popCalls.clear();
+                nWepTown.updateShop(true);
+                c.eq(("building.weaponsmith" in popCalls) ? popCalls["building.weaponsmith"] : 0, 1, "northern weaponsmith rolls exactly once per updateShop");
+                local stW = nWepBld.getStash();
+                local sawLance = false;
+                for (local k = 0; k < 20 && !sawLance; ++k)
+                {
+                    if (k > 0) nWepTown.updateShop(true);
+                    if (MC.shopHasWeaponID(stW, "weapon.pale_war_lance") || MC.shopHasWeaponID(stW, "weapon.pale_heavy_lance"))
+                        sawLance = true;
+                }
+                c.eq(sawLance, true, "northern weaponsmith spawns pale_war_lance / pale_heavy_lance via updateShop(true)");
+            }
+
+            if (sWepTown != null && sWepBld != null)
+            {
+                popCalls.clear();
+                sWepTown.updateShop(true);
+                c.eq(("building.weaponsmith_oriental" in popCalls) ? popCalls["building.weaponsmith_oriental"] : 0, 1, "southern weaponsmith_oriental rolls exactly once");
+                local stSW = sWepBld.getStash();
+                local sawSLance = false;
+                for (local m = 0; m < 25 && !sawSLance; ++m)
+                {
+                    if (m > 0) sWepTown.updateShop(true);
+                    if (MC.shopHasWeaponID(stSW, "weapon.pale_war_lance"))
+                        sawSLance = true;
+                }
+                c.eq(sawSLance, true, "southern weaponsmith_oriental spawns pale_war_lance via updateShop(true)");
+            }
+        }
+        catch (e) { err = e; }
+        MC.populateShopBuilding = origPop;
+        if (err != null) throw err;
+    };
+
     // ───────────────────────── #55: Pet HP Restoration, 7-Stat Restraint, BP Boss Caps & Undead Quirks ─────────────────────────
     local function test_55_pet_restraint_and_quirks( _arena, _next )
     {
@@ -2381,7 +2504,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         Seed = "CAVTESTG2",
         OnWorld = function( _ws, _done )
         {
-            // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54).
+            // Phase 1: Synchronous world-layer tests (#08, #15, #23, #32, #44, #50, #51, #53, #54, #57).
             T.caseRun(8, "test_08_loot_drop_rates_and_ranges", test_08_loot_drop_rates_and_ranges);
             T.caseRun(15, "test_15_horsemanship_perk_rolls", test_15_horsemanship_perk_rolls);
             T.caseRun(23, "test_23_bone_binding_four_paths", test_23_bone_binding_four_paths);
@@ -2391,6 +2514,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.caseRun(51, "test_51_item_ownership_and_eimo_safety", test_51_item_ownership_and_eimo_safety);
             T.caseRun(53, "test_53_bbfusion_exclusion", test_53_bbfusion_exclusion);
             T.caseRun(54, "test_54_forge_desecrate_and_factory_armor", test_54_forge_desecrate_and_factory_armor);
+            T.caseRun(57, "test_57_town_shop_barding_and_lances", test_57_town_shop_barding_and_lances);
 
             // Phase 2: Combined World + Tactical tests (#02 Body/Head Split, #17 Spectral Knight, #34 Unicorn/Nightmare, #55 Pet Restraint & Quirks, #56 Banshee Soul Chain).
             local dummySpec = clone ::Const.World.Spawn.Troops.BanditThug;
