@@ -1280,6 +1280,7 @@ T.runSeq <- function( _steps, _onDone )
             catch (err)
             {
                 ::logError("[CAV_TEST] Async step exception: " + err);
+                T.fail(0, "async_step", "step " + idx.V + " threw: " + err);
                 advance();
             }
         });

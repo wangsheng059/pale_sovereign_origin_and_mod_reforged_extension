@@ -1368,15 +1368,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // #69: a monk's extra kick waits until the first one has set its man down. Killing him in flight crashed the game.
     local function test_69_extra_kick_waits_for_landing( _arena, _next )
     {
-        local c = T.newChecker(), title = "test_69_extra_kick_waits_for_landing";
-        local bar = ::Tactical.TurnSequenceBar, isActive = bar.isActiveEntity, rand = ::Math.rand;
+        local c = T.newChecker(), title = "test_69_extra_kick_waits_for_landing", notes = "";
+        local bar = ::Tactical.TurnSequenceBar, rand = ::Math.rand, schedule = ::Time.scheduleEvent;
+        if (typeof bar == "instance") bar = bar.get();
         local restore = function()
         {
-            bar.isActiveEntity = isActive;
-            ::Math.rand = rand;
-            ::Time.setVirtualSpeed(1.0);
+            if ("isActiveEntity" in bar) delete bar.isActiveEntity;
+            ::Math.rand <- rand;
+            ::Time.scheduleEvent <- schedule;
         };
-        local kickOnce = function( _speed, _held, _then )
+        local kickOnce = function( _unseen, _held, _then )
         {
             local line = T.findStraightLine(_arena, 3);
             local spot = function( _i ) { return line.Tiles[_i].SquareCoords; };
@@ -1391,18 +1392,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             monk.setFatigue(0);
             local from = man.getTile();
             T.ensureVisible(monk, from);
-            local kick = monk.getSkills().getSkillByID("actives.bp_aug.monk_kick"), onUse = kick.onUse, run = { Kicks = 0, Flight = 0 };
-            kick.onUse = function( _user, _tile )
+            local kick = monk.getSkills().getSkillByID("actives.bp_aug.monk_kick"), onUse = kick.onUse, run = { Kicks = 0, Flight = 0, When = "" };
+            kick.onUse <- function( _user, _tile )
             {
                 run.Kicks += 1;
+                run.When += " " + ::Math.round(::Time.getRealTimeF() * 1000) + (::Tactical.getNavigator().isTravelling(man) ? "f" : "s");
                 local ret = onUse.call(this, _user, _tile);
                 if (run.Kicks == 1 && man.isAlive()) man.setHitpoints(1);
                 return ret;
             };
             // Every roll of a hundred succeeds.
-            ::Math.rand = function( ... ) { return vargv.len() == 2 && vargv[0] == 1 && vargv[1] == 100 ? 1 : (vargv.len() == 2 ? rand(vargv[0], vargv[1]) : rand()); };
-            bar.isActiveEntity = function( _e ) { return true; };
-            ::Time.setVirtualSpeed(_speed);
+            ::Math.rand <- function( ... ) { return vargv.len() == 2 && vargv[0] == 1 && vargv[1] == 100 ? 1 : (vargv.len() == 2 ? rand(vargv[0], vargv[1]) : rand()); };
+            bar.isActiveEntity <- function( _e ) { return true; };
+            // Out of the player's sight the extra blow follows after one tick instead of 450.
+            if (_unseen) ::Time.scheduleEvent <- function( _unit, _time, _func, _data ) { return schedule.call(::Time, _unit, _time == 450 ? 1 : _time, _func, _data); };
             local began = ::Time.getRealTimeF(), watch = null;
             watch = function( _tag )
             {
@@ -1411,6 +1414,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 ::Time.scheduleEvent(::TimeUnit.Real, 5, watch, null);
             };
             c.ok(kick.use(from), "the kick is made");
+            run.When += " travelling " + ::Tactical.getNavigator().isTravelling(man) + " at " + man.getTile().getDistanceTo(from);
             watch(null);
             T.waitUntilIdle(function()
             {
@@ -1422,9 +1426,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 _then(run);
             });
         };
-        local step = function( _speed, _held, _then )
+        local step = function( _unseen, _held, _then )
         {
-            try { kickOnce(_speed, _held, _then); }
+            try { kickOnce(_unseen, _held, _then); }
             catch (err)
             {
                 restore();
@@ -1433,18 +1437,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 _next();
             }
         };
-        step(1.0, false, function( _slow )
+        step(false, false, function( _seen )
         {
-            c.ok(_slow.Moved > 0, "a lightly armored man is kicked away: " + _slow.Moved);
-            c.note("flight " + ::Math.round(_slow.Flight * 1000) + "ms");
-            step(60.0, true, function( _held )
+            c.ok(_seen.Moved > 0, "a lightly armored man is kicked away: " + _seen.Moved);
+            
+            step(true, true, function( _held )
             {
                 c.eq(_held.Kicks, 2, "who stands his ground gets the extra kick");
                 c.eq(_held.Alive, false, "and falls to it");
-                step(60.0, false, function( _fast )
+                step(true, false, function( _unseen )
                 {
-                    c.eq(_fast.Kicks, 1, "nobody kicks him where he is no more");
-                    c.eq(_fast.Alive, true, "so he lands alive");
+                    foreach (r in [_seen, _held, _unseen]) notes += " [kicks " + r.Kicks + " alive " + r.Alive + " moved " + r.Moved + " flight " + ::Math.round(r.Flight * 1000) + " " + r.When + "]";
+                    c.note(notes);
+                    c.eq(_unseen.Kicks, 1, "nobody kicks him where he is no more");
+                    c.eq(_unseen.Alive, true, "so he lands alive");
                     T.finishCase(69, title, c);
                     _next();
                 });
