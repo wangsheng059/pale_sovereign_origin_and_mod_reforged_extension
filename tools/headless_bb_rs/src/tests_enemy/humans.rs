@@ -783,7 +783,7 @@ fn a_bodyguard_stands_between_his_charge_and_the_enemy() {
     assert!(b.map.tile_dist(me, foe) < b.map.tile_dist(vip, foe));
     assert_eq!(step_by_script(&mut b, 0), Some(0), "he holds his post");
 
-    b.actors[1].hp = 0;
+    b.actors[1].flags &= !FL_ALIVE;
     assert_eq!(step_by_script(&mut b, 0), None, "nobody left to guard");
 
     let mut far = scene_with(14);
