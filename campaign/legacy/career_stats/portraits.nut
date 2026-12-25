@@ -55,6 +55,8 @@
 	local savedEquipment = [];
 	local savedVisibility = [];
 	local savedItems = [];
+	local savedMounts = [];
+	local paleM = ("PaleSovereign" in ::getroottable() && "Mounts" in ::PaleSovereign && "Visuals" in ::PaleSovereign.Mounts) ? ::PaleSovereign.Mounts : null;
 
 	// Pass 1: unequip held items (triggers internal sprite update).
 	foreach (bro in dirty)
@@ -78,11 +80,22 @@
 		catch (e) {}
 	}
 
-	// Pass 2: clear armor/helmet overlays & reveal head layers.
+	// Pass 2: clear armor/helmet overlays, strip temporary mount visuals, & reveal head layers.
 	foreach (bro in dirty)
 	{
 		try
 		{
+			if (paleM != null)
+			{
+				local vis = paleM.Visuals.getVis(bro);
+				local st = paleM.getState(bro);
+				if (vis != null && vis.Active && st != null && st.Riding)
+				{
+					savedMounts.push({ bro = bro, state = st });
+					paleM.Visuals.restoreUnmounted(bro, false);
+				}
+			}
+
 			foreach (layer in equipmentLayers)
 			{
 				try
@@ -168,6 +181,14 @@
 	{
 		try { saved.bro.getItems().equip(saved.item); }
 		catch (e) {}
+	}
+	if (paleM != null)
+	{
+		foreach (saved in savedMounts)
+		{
+			try { paleM.Visuals.applyMounted(saved.bro, saved.state, false); }
+			catch (e) {}
+		}
 	}
 	foreach (bro in dirty)
 	{

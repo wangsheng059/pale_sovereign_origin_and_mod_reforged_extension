@@ -79,7 +79,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bound1 = M.getBoundRecord(bro);
             c.ok(bound1 != null && bound1.UID == mRec1.UID && bound1.ArmorUID == aRec1.UID && bound1.Rides == true, "bro bound to mRec1 with aRec1");
 
-            // The preview seats the rider exactly as the battle does, and only its own portrait gets the blank canvas.
+            // The preview seats the rider exactly as the battle does; mounted roster portraits keep the blank canvas
+            // (Option B: no head clipping on mounted brothers), while compact list avatars and unmounted portraits omit it.
             local info = U.buildRiderInfoFromBro(bro), poses = U.buildSnapshot().poses, look = M.Visuals.computeLayout(bro, "horse", false, "warhorse");
             c.eq(M.isMounted(bro), true, "preview check: bro is riding");
             c.ok(info.pose in poses && poses.mount.len() == M.Mounts.len() + 1, "snapshot carries a seat for every mount");
@@ -87,9 +88,69 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(::Math.abs(poses[info.pose].warhorse[i] - v) < 0.001, "preview seat equals the battle layout #" + i);
             c.ok(::doesBrushExist("pale_mount_canvas"), "blank canvas brush loaded");
             c.eq(info.figure.find("pale_mount_canvas"), null, "preview figure keeps room above the head");
-            c.ok(info.portrait.find("pale_mount_canvas") != null, "list portrait leaves the canvas out");
-            c.ok(bro.getImagePath().find("pale_mount_canvas") != null, "other portraits leave the canvas out");
+            c.ok(info.portrait.find("pale_mount_canvas") != null, "compact list portrait leaves the canvas out");
+            c.eq(bro.getImagePath().find("pale_mount_canvas"), null, "mounted bro portrait keeps the canvas to prevent head clipping");
             c.eq(M.Visuals.OpenCanvas, false, "canvas closed again");
+
+            // Save/load visual persistence: world_state.saveCampaign/autosave/onSerialize must strip mount deltas BEFORE
+            // C++ writes entity sprites and immediately restore afterwards, and V.sanitizeDeserializedActor must heal old saves.
+            local V = M.Visuals;
+            local mountedN1 = V.probeActorOffsets(bro);
+            local origHeadScale = bro.hasSprite("head") ? bro.getSprite("head").Scale : 1.0;
+            c.ok(::fabs(mountedN1.Scales.socket - 1.26) < 0.01, "mounted N=1 warhorse socket scale ~ 1.26");
+            local duringSave = { Captured = false, Depth = -1, BodyY = -999, SocketScale = -1.0, BodyScale = -1.0, MountVisible = true };
+            local spyStream = T.newMemStream();
+            local captureOnWrite = function()
+            {
+                if (duringSave.Captured) return;
+                duringSave.Captured = true;
+                duringSave.Depth = V.SerializeDepth;
+                local mid = V.probeActorOffsets(bro);
+                duringSave.BodyY = mid.Offsets.body[1];
+                duringSave.SocketScale = mid.Scales.socket;
+                duringSave.BodyScale = mid.Scales.body;
+                duringSave.MountVisible = mid.MountSprites.pale_mount_back.Visible;
+            };
+            foreach (wm in ["writeBool", "writeI8", "writeU8", "writeI16", "writeU16", "writeI32", "writeU32", "writeF32", "writeString"])
+            {
+                local origW = spyStream[wm];
+                spyStream[wm] = function( _v ) { captureOnWrite(); origW.call(this, _v); };
+            }
+            try { _ws.onSerialize(spyStream); } catch (eSer) {}
+            c.eq(duringSave.Captured, true, "world_state.onSerialize spy observed engine write window");
+            c.eq(duringSave.Depth, 1, "SerializeDepth == 1 during world_state.onSerialize");
+            c.eq(duringSave.BodyY, 0, "world_state save strips rider Y lift before C++ writes sprites");
+            c.ok(::fabs(duringSave.SocketScale - 1.0) < 0.001, "world_state save strips socket scale before C++ writes sprites");
+            c.ok(::fabs(duringSave.BodyScale - origHeadScale) < 0.001, "world_state save restores torso scale before C++ writes sprites");
+            c.eq(duringSave.MountVisible, false, "world_state save hides mount sprites before C++ writes sprites");
+            c.eq(V.SerializeDepth, 0, "SerializeDepth returns to 0 after world_state.onSerialize");
+            // Also exercise world_state.saveCampaign re-entrant suspend/resume wrapper against no-op guard.
+            _ws.saveCampaign("__g7_noop__");
+            c.eq(V.SerializeDepth, 0, "SerializeDepth returns to 0 after world_state.saveCampaign");
+            local afterSer = V.probeActorOffsets(bro);
+            c.eq(afterSer.Active, true, "saveCampaign re-applies mounted visuals afterwards");
+            c.eq(afterSer.Offsets.body[1], mountedN1.Offsets.body[1], "post-saveCampaign body Y matches clean N=1");
+            c.ok(::fabs(afterSer.Scales.socket - mountedN1.Scales.socket) < 0.001, "post-saveCampaign socket scale matches clean N=1");
+            c.ok(::fabs(afterSer.Scales.body - mountedN1.Scales.body) < 0.001, "post-saveCampaign torso scale matches clean N=1");
+
+            // Simulate a pre-fix N=4 corrupted save (drifted offsets, 2.07x socket, 0.781x torso, PaleMountVis=null).
+            bro.m.PaleMountState = null;
+            bro.m.PaleMountVis = null;
+            bro.getSprite("pale_mount_back").Visible = true;
+            foreach (lid in ["body", "head", "armor", "helmet"])
+                if (bro.hasSprite(lid)) bro.setSpriteOffset(lid, ::createVec(-8, 108));
+            if (bro.hasSprite("arms_icon")) bro.setSpriteOffset("arms_icon", ::createVec(-40, 52));
+            if (bro.hasSprite("socket")) { bro.setSpriteOffset("socket", ::createVec(0, 16)); bro.getSprite("socket").Scale = 2.07; }
+            if (bro.hasSprite("body")) bro.getSprite("body").Scale = origHeadScale * 0.781;
+            if (bro.hasSprite("head")) bro.getSprite("head").Scale = origHeadScale;
+            c.eq(V.sanitizeDeserializedActor(bro), true, "sanitizeDeserializedActor heals N=4 corrupted save");
+            c.eq(V.sanitizeDeserializedActor(bro), false, "sanitizeDeserializedActor is idempotent once clean");
+            M.syncRider(bro);
+            local healed = V.probeActorOffsets(bro);
+            c.eq(healed.Offsets.body[1], mountedN1.Offsets.body[1], "healed mounted bro matches clean N=1 body Y");
+            c.eq(healed.Offsets.head[1], mountedN1.Offsets.head[1], "healed mounted bro matches clean N=1 head Y");
+            c.ok(::fabs(healed.Scales.socket - mountedN1.Scales.socket) < 0.001, "healed mounted bro matches clean N=1 socket scale");
+            c.ok(::fabs(healed.Scales.body - mountedN1.Scales.body) < 0.001, "healed mounted bro matches clean N=1 torso scale");
 
             // Stale payload replay rejected without duplicating mount/armor!
             local replay = U.applyTransaction(payloadApply);
@@ -106,6 +167,24 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local boundFoot = M.getBoundRecord(bro);
             c.ok(boundFoot != null && boundFoot.UID == mRec1.UID && boundFoot.Rides == false, "bro switched to foot mode while keeping mount+armor bound");
             c.eq(M.isMounted(bro), false, "foot-mode bro has Riding detached");
+            c.ok(bro.getImagePath().find("pale_mount_canvas") != null, "unmounted foot-mode bro portrait leaves the canvas out");
+
+            // Also verify already-unmounted corrupted old saves (pale_mount_back hidden, offsets drifted) heal cleanly,
+            // including preserving non-1.0 native scale (e.g. scaled undead 1.12x) via head.Scale.
+            bro.setSpriteOffset("body", ::createVec(-4, 54));
+            bro.getSprite("socket").Scale = 1.44;
+            bro.getSprite("head").Scale = 1.12;
+            bro.getSprite("body").Scale = 1.12 * 0.884;
+            c.eq(M.Visuals.sanitizeDeserializedActor(bro), true, "sanitizeDeserializedActor heals already-unmounted drifted save");
+            c.eq(bro.getSpriteOffset("body").Y, 0, "unmounted healed body Y == 0");
+            c.ok(::fabs(bro.getSprite("socket").Scale - 1.0) < 0.001, "unmounted healed socket scale == 1.0");
+            c.ok(::fabs(bro.getSprite("body").Scale - 1.12) < 0.001, "unmounted healed body preserves native head scale 1.12");
+            // Verify scale-only corruption (zero offsets, socket=1.20) is also caught by ::fabs check.
+            bro.getSprite("socket").Scale = 1.20;
+            c.eq(M.Visuals.sanitizeDeserializedActor(bro), true, "sanitizeDeserializedActor catches fractional socket scale drift");
+            c.ok(::fabs(bro.getSprite("socket").Scale - 1.0) < 0.001, "fractional socket scale restored to 1.0");
+            bro.getSprite("head").Scale = origHeadScale;
+            bro.getSprite("body").Scale = origHeadScale;
 
             // 5. Swap to mRec2 while moving aRec1 from old mount onto new mount (KeepOldArmorOnOldMount=false).
             local draftSwap = U.createDraft();
@@ -433,6 +512,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.ok(::Math.abs(snapIntact.Scales.body - unmounted.Scales.body * 0.94) < 0.001, "torso fitted to saddle");
                 c.eq(snapIntact.Scales.head, unmounted.Scales.head, "head scale unchanged");
                 c.eq(snapIntact.Active, true, "visuals active while mounted");
+                c.eq(visActor.m.ShakeLayers.len(), 3, "ShakeLayers keeps 3 BodyPart buckets (no orphaned index 3)");
+                c.ok(visActor.m.ShakeLayers[::Const.BodyPart.Body].find("pale_mount_front") != null, "Body hit shake includes mount layers");
+                c.eq(visActor.m.ShakeLayers[::Const.BodyPart.Head].find("pale_mount_front"), null, "Head hit shake excludes mount layers");
+                c.ok(visActor.m.ShakeLayers[::Const.BodyPart.All].find("pale_mount_front") != null, "All-body shake includes mount layers");
                 c.eq(snapIntact.MountSprites.pale_mount_hand.Visible, false, "spear and kite keep both hands clear");
                 c.eq(snapIntact.MountSprites.pale_mount_tack.Brush, "pale_tack_knight_warhorse", "seat follows mount");
                 c.eq(snapIntact.ArmorDamaged, false, "full knight barding renders intact brush");
