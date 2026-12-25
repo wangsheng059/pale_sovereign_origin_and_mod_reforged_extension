@@ -6,10 +6,11 @@
 use super::*;
 use crate::hex::zoc_count_at;
 
-const MOVED_BY_PLACE: [Talent; 14] = [
+const MOVED_BY_PLACE: [Talent; 17] = [
     Talent::LegionDiscipline, Talent::FormerComrade, Talent::StormRift, Talent::ChainResonator, Talent::ShieldLock,
     Talent::OathRighteous, Talent::Sanctuary, Talent::Beast, Talent::GravePact,
     Talent::SharedHatred, Talent::Entrenched, Talent::SoulLink, Talent::FormidableApproach, Talent::Vanish,
+    Talent::Decanus, Talent::Centurion, Talent::Legatus,
 ];
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -29,7 +30,14 @@ pub struct Posture {
     pub warded: bool,
     /// `perk.rf_soul_link`: a friend beside takes his share.
     pub linked: bool,
+    /// `effects.rf_legatus_command`: 10% more damage dealt, 10% less taken.
+    pub inspired: bool,
+    /// `effects.rf_decanus_command`: raising a shieldwall is free.
+    pub drilled: bool,
 }
+
+/// Action points of a shieldwall nobody commands.
+const SHIELDWALL_AP: i8 = 4;
 
 impl Posture {
     fn add(&mut self, melee_skill: i16, defense: [i16; 2], resolve: i16) {
@@ -92,10 +100,25 @@ impl FlatBattleState {
         let a = &self.actors[uid];
         let own = &a.talents;
         let mut p = Posture::default();
-        if !a.alive_on_map() || !own.any() {
+        if !a.alive_on_map() {
             return p;
         }
         let everyone = &self.actors[..self.n_actors];
+        if a.flags & FL_SKELETON != 0 {
+            let led_by = |rank: Talent, reach: i32| everyone.iter()
+                .any(|o| o.talents.has(rank) && o.side == a.side && o.alive_on_map() && self.map.tile_dist(a.tile, o.tile) <= reach);
+            p.drilled = led_by(Talent::Decanus, 4);
+            if led_by(Talent::Centurion, 6) {
+                p.initiative += 30;
+            }
+            if led_by(Talent::Legatus, 8) {
+                p.add(0, [0, 0], 30);
+                p.inspired = true;
+            }
+        }
+        if !own.any() {
+            return p;
+        }
         if own.has(Talent::LegionDiscipline) {
             let legion = self.neighbors_of(uid).filter(|o| o.side == a.side && o.is_undead()).count().min(3) as i16;
             p.add(0, [3 * legion, 0], 0);
@@ -210,6 +233,15 @@ impl FlatBattleState {
             a.mental_brav += new.mental - old.mental;
             if new.initiative != old.initiative {
                 a.add_init_base(new.initiative - old.initiative);
+            }
+            if new.inspired != old.inspired {
+                a.dmg_tot_mult *= if new.inspired { 1.1 } else { 1.0 / 1.1 };
+                a.recv_tot *= if new.inspired { 0.9 } else { 1.0 / 0.9 };
+            }
+            if new.drilled != old.drilled {
+                if let Some(slot) = a.find_skill_slot_idx(SSID_SHIELDWALL) {
+                    a.skill_slots[slot].ap_cost = if new.drilled { 0 } else { SHIELDWALL_AP };
+                }
             }
         }
     }

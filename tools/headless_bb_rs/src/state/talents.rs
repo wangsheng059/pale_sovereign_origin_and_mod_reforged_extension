@@ -77,6 +77,8 @@ talents! {
     Drummed = "drummed",
     // Lesser and greater flesh golems, told by their attacks.
     FleshGolem = "flesh_golem",
+    // `perk.rf_decanus`, `perk.rf_centurion`, `perk.rf_legatus`: commanders of the ancient dead (`state/posture.rs`).
+    Decanus = "decanus", Centurion = "centurion", Legatus = "legatus",
 }
 
 /// Talents the snapshots list by the id of the skill.

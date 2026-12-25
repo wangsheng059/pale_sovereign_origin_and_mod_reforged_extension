@@ -5,6 +5,7 @@ mod corpses;
 mod flight;
 mod golem;
 mod raisers;
+mod ranks;
 
 pub use flight::{best_flight, fly_towards, vampires_wait};
 pub use raisers::{barrow_to_open, can_raise_in_peace, corpse_to_raise, open_barrow, zombie_to_possess};
@@ -14,6 +15,7 @@ use crate::state::*;
 
 /// Asks the script of each skill the unit has; most units have none.
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    ranks::drop_unused_skills(&mut b.actors[uid]);
     for slot in 0..usize::from(b.actors[uid].n_skill_slots).min(MAX_SKILL_SLOTS) {
         let result = match b.actors[uid].skill_slots[slot].ssid {
             SSID_UC_BLOOD_FLIGHT => flight::step(b, uid, slot),
@@ -29,6 +31,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             SSID_ANCESTRAL_SUMMONS => raisers::summon(b, uid, slot),
             SSID_DRUMS_OF_WAR => barbarians::drum(b, uid, slot),
             SSID_CRACK_THE_WHIP => barbarians::crack_whip(b, uid, slot),
+            SSID_ROTATION => ranks::take_the_front(b, uid, slot),
             _ => None,
         };
         if result.is_some() {

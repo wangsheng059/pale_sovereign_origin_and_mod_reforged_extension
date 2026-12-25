@@ -822,7 +822,7 @@ foreach (key in ["arena_veteran", "undying_saint", "one_strike", "sword_saint", 
     F.TalentKeys["perk.bgp_" + key] <- key;
 foreach (key in ["through_the_gaps", "king_of_all_weapons", "formidable_approach", "pattern_recognition", "vengeful_spite",
     "feral_rage", "nailed_it", "swift_stabs", "dismemberment", "entrenched", "terrifying_visage", "soul_link", "vanquisher",
-    "bulwark", "family_pride", "trip_artist"])
+    "bulwark", "family_pride", "trip_artist", "decanus", "centurion", "legatus"])
     F.TalentKeys["perk.rf_" + key] <- key;
 F.TalentKeys["perk.rf_the_rush_of_battle"] <- "rush_of_battle";
 F.TalentKeys["racial.rf_draugr"] <- "draugr";

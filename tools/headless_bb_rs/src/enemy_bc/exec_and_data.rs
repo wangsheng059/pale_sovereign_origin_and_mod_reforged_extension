@@ -160,7 +160,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             if cand.sub_op == ESUB_ROTATION {
                 let au = cand.target_uid as usize;
                 let rot_ap = (cand.ap_cost as i16).max(2);
-                let rot_fat = (cand.fat_cost as i16).max(10);
+                let rot_fat = cand.fat_cost as i16;
                 if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == a.side
                     && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted()
                     && b.actors[uid].ap >= rot_ap && b.actors[uid].can_afford_skill_fat(rot_fat)
@@ -175,6 +175,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                         b.actors[au].tile = t_me;
                         b.occ_actor[t_al as usize] = uid as i16;
                         b.occ_actor[t_me as usize] = au as i16;
+                        b.actors[uid].last_rot_partner_uid = au as i16;
+                        b.refresh_dynamic_auras();
                         return 1;
                     }
                 }

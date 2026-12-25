@@ -1468,7 +1468,7 @@ pub fn generate_enemy_bc_cands_mode(
                 }
             }
         }
-        if ((a.skills & SK_ROTATION) != 0 || a.has_skill_slot(SSID_ROTATION)) && my_zoc > 0 {
+        if ((a.skills & SK_ROTATION) != 0 || a.has_skill_slot(SSID_ROTATION)) && my_zoc > 0 && a.last_rot_partner_uid < 0 {
             let (rot_ap, rot_fat) = a.slot_ap_fat(SSID_ROTATION, 3, 25);
             if a.ap >= rot_ap && (!a.uses_fatigue() || a.fat + rot_fat <= a.fat_max) {
                 let mut best_al: i16 = -1;

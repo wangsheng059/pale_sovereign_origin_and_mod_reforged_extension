@@ -688,3 +688,76 @@ fn a_vampire_lord_curses_the_strongest_and_stays_where_he_can_strike_two() {
     step_actor_regime(&mut alone, 0, REGIME_ENEMY_AGGRO);
     assert_ne!(alone.actors[0].tile, here, "one man does not hold him");
 }
+
+#[test]
+fn zombies_and_draugr_raise_and_split_no_shields() {
+    let set = |keys: &[&str], zombie: bool| {
+        let skills = json!([["actives.chop", 4, 0, 1, 1, 0, HIT], ["actives.shieldwall", 4, 0, 0, 0, 0, 8],
+            ["actives.split_shield", 4, 0, 1, 1, 0, HIT], ["actives.rf_hook_shield", 3, 0, 1, 1, 0, 8]]);
+        let mut u = dead(1, 5, 5, skills, keys);
+        u["isZomb"] = json!(zombie);
+        u["hasSh"] = json!(true);
+        u["shC"] = json!(40);
+        u["shM"] = json!(15);
+        let mut foe = unit(2, 0, 5, 4);
+        foe["hasSh"] = json!(true);
+        foe["shC"] = json!(20);
+        foe["shM"] = json!(20);
+        let mut b = scene(vec![u, foe]);
+        on_actor_turn_start(&mut b, 0);
+        step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+        b.actors[0].ap = 9;
+        let (cands, n) = generate_enemy_bc_cands_v6(&b, 0);
+        (cands[..n].iter().any(|c| c.act_type == EACT_SHIELDWALL || c.sub_op == ESUB_SPLIT_SHIELD || c.sub_op == ESUB_HOOK_SHIELD),
+            cands[..n].iter().any(|c| c.act_type == EACT_ATTACK_MELEE))
+    };
+    assert_eq!(set(&["draugr"], false), (false, true));
+    assert_eq!(set(&[], true), (false, true));
+    assert!(set(&[], false).0, "a skeleton does");
+}
+
+#[test]
+fn the_commands_of_the_ancient_dead_end_with_their_commander() {
+    let legion = |id: i64, x: i64, y: i64, keys: &[&str], near: bool| {
+        let mut u = dead(id, x, y, json!([["actives.slash", 4, 0, 1, 1, 0, HIT], ["actives.shieldwall", if near { 0 } else { 4 }, 0, 0, 0, 0, 8]]), keys);
+        u["isSkel"] = json!(true);
+        u["hasSh"] = json!(true);
+        u["shC"] = json!(40);
+        u
+    };
+    let mut b = scene(vec![legion(1, 5, 5, &["decanus", "centurion", "legatus"], true), legion(2, 5, 7, &[], true), legion(3, 5, 14, &[], false),
+        unit(4, 0, 12, 12)]);
+    let facts = |b: &FlatBattleState, uid: usize| {
+        let a = &b.actors[uid];
+        (a.brav, a.stat_initiative(), a.dmg_tot_mult, a.recv_tot, a.slot_ap_fat(SSID_SHIELDWALL, 4, 0).0)
+    };
+    let (near, far) = (facts(&b, 1), facts(&b, 2));
+    b.refresh_dynamic_auras();
+    assert_eq!((facts(&b, 1), facts(&b, 2)), (near, far), "the live values hold it already");
+    on_actor_killed(&mut b, Some(3), 0, false);
+    let lost = facts(&b, 1);
+    assert_eq!((near.0 - lost.0, near.4, lost.4), (30, 0, 4));
+    assert!((near.1 - lost.1) as i32 >= 25, "{near:?} {lost:?}");
+    assert!((near.2 / lost.2 - 1.1).abs() < 1e-3 && (near.3 / lost.3 - 0.9).abs() < 1e-3);
+    assert_eq!(facts(&b, 2), far);
+}
+
+#[test]
+fn a_fresh_barbarian_changes_places_with_a_spent_one() {
+    let set = |front_hp: i64, back_hp: i64| {
+        let skills = json!([["actives.chop", 4, 10, 1, 1, 0, HIT], ["actives.barbarian_fury", 3, 5, 1, 1, 0, 8]]);
+        let brute = |id: i64, y: i64, hp: i64| {
+            let mut u = unit(id, 1, 5, y);
+            u["skSlots"] = skills.clone();
+            u["hp"] = json!(hp);
+            u
+        };
+        let mut b = scene(vec![brute(1, 7, back_hp), brute(2, 6, front_hp), unit(3, 0, 5, 5)]);
+        on_actor_turn_start(&mut b, 0);
+        let tiles = [b.actors[0].tile, b.actors[1].tile];
+        let code = step_actor_regime(&mut b, 0, REGIME_ENEMY_AGGRO);
+        (code == 1 && [b.actors[1].tile, b.actors[0].tile] == tiles, b.actors[0].ap, b.actors[0].fat)
+    };
+    assert_eq!(set(40, 140), (true, 6, 5));
+    assert!(!set(140, 140).0 && !set(40, 50).0);
+}
