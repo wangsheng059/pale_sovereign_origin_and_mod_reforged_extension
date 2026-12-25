@@ -338,3 +338,38 @@ fn a_priest_who_chants_walks_to_his_own() {
     assert!((5..30).contains(&walks(true)), "{} of 40", walks(true));
     assert_eq!(walks(false), 0, "the others leave it to the model");
 }
+
+#[test]
+fn a_kick_is_repeated_on_whoever_stands_his_ground() {
+    // Kicks out of 200 that cost him the monk's surplus of resolve once, and twice.
+    let kicks = |plate: i64, tal: &[&str]| {
+        let mut monk = with(unit(2, 1, 6, 8), json!([row("actives.bp_aug.monk_kick", 5, 25, 1, 1)]));
+        monk["tal"] = json!(tal);
+        let mut foe = man(1, 6, 7);
+        for (key, value) in [("hp", 1000), ("hpMax", 1000), ("bArm", plate), ("bArmMax", plate)] {
+            foe[key] = json!(value);
+        }
+        let mut start = scene(vec![foe, monk]);
+        start.actors[1].r1_msk_unbaked = 300.0;
+        turn(&mut start, 1);
+        let gap = (start.actor_effective_bravery(1) - start.actor_effective_bravery(0)) as i16;
+        let mut n = [0, 0];
+        for seed in 1..201 {
+            let mut b = start.clone();
+            b.rng = FastRng::new(seed);
+            step_by_script(&mut b, 1);
+            match (1000 - b.actors[0].hp) / gap {
+                1 => n[0] += 1,
+                2 => n[1] += 1,
+                _ => {}
+            }
+        }
+        n
+    };
+    let heavy = kicks(320, &["monk", "qi"]);
+    assert!(heavy[1] > 2 * heavy[0], "{heavy:?}: four times in five");
+    let light = kicks(100, &["monk", "qi"]);
+    assert!(light[0] > 100 && light[1] == 0, "{light:?}: the first kick sends him away");
+    let untrained = kicks(320, &["qi"]);
+    assert!(untrained[0] > 100 && untrained[1] == 0, "{untrained:?}");
+}

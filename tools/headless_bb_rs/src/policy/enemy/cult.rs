@@ -4,7 +4,7 @@ use super::moves;
 use super::strike::{hurt, target_value};
 use crate::combat::{
     apply_direct_hp_damage,
-    check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
+    check_mental, check_morale_dir, execute_attack, execute_attack_report_hit, fists_cost, kicks_again, move_actor, on_actor_killed, on_non_free_skill_executed, spawn_enemy, AttackProfile,
 };
 use crate::hex::{compute_reachable, has_los, zoc_count_at};
 use crate::policy::{can_be_moved, find_knockback_dest, shove_and_follow};
@@ -372,11 +372,27 @@ fn kick(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     let gap = (resolve - b.actor_effective_bravery(target)).max(0.0);
     // Neither the monk's staff nor his strength counts.
     let own = 0.5 * f32::from(a.dmg_min + a.dmg_max) * a.dmg_tot_mult * a.dmg_reg_mult * a.melee_mult;
-    // `perk.bp_aug.qi_energy` sends all of it past the armor. No second blow follows a kick.
+    // `perk.bp_aug.qi_energy` sends all of it past the armor.
     let qi = a.talents.has(Talent::Qi);
     (p.dmg_mult, p.arm_mult, p.is_follow_up) = (if qi { 0.0 } else { gap / own.max(1.0) }, 1.0, true);
-    let (struck, hit) = execute_attack_report_hit(b, uid, target, &p);
-    if hit && qi && b.actors[target].alive_on_map() {
+    let tile = b.actors[target].tile;
+    let struck = land_kick(b, uid, target, &p, gap);
+    // `perk.bp_aug.monk_training` repeats it for free unless it has sent him away.
+    if struck && b.actors[uid].alive_on_map() && b.actors[target].alive_on_map() && b.actors[target].tile == tile {
+        if let Some(worse) = kicks_again(b, uid) {
+            let cost = p.fat_cost;
+            (p.ap_cost, p.fat_cost, p.fat_is_final) = (0, 0, true);
+            p.hit_bonus -= worse;
+            land_kick(b, uid, target, &p, gap);
+            fists_cost(b, uid, target, cost);
+        }
+    }
+    struck
+}
+
+fn land_kick(b: &mut FlatBattleState, uid: usize, target: usize, p: &AttackProfile, gap: f32) -> bool {
+    let (struck, hit) = execute_attack_report_hit(b, uid, target, p);
+    if hit && b.actors[uid].talents.has(Talent::Qi) && b.actors[target].alive_on_map() {
         apply_direct_hp_damage(b, uid, target, gap as i16);
     }
     if hit {

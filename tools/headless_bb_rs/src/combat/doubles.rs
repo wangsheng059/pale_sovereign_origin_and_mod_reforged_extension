@@ -28,13 +28,8 @@ pub(super) fn after_attack(b: &mut FlatBattleState, atk: usize, tgt: usize, tile
         again(b, atk, tgt, tile, &other, OTHER_HAND[usize::from(own.has(Talent::Florentine))], 0);
         return;
     }
-    let before = b.actors[tgt].hp;
     if again(b, atk, tgt, tile, prof, FISTS[usize::from(own.has(Talent::Qi))], 5) {
-        let cost = b.actors[atk].active_skill_fat_cost(prof.fat_cost);
-        b.actors[atk].add_fatigue(cost);
-        if b.actors[tgt].alive() && b.actors[tgt].hp < before && b.actors[tgt].flags & FL_IMM_STUN == 0 && chance(b, FISTS_DAZE) {
-            b.daze(tgt, 1);
-        }
+        fists_cost(b, atk, tgt, prof.fat_cost);
     }
     if own.has(Talent::Qi) && b.actors[atk].alive() {
         let (a, map) = (&b.actors[atk], &b.map);
@@ -46,6 +41,21 @@ pub(super) fn after_attack(b: &mut FlatBattleState, atk: usize, tgt: usize, tile
             let other = others[b.rng.randint(0, others.len() as i32 - 1) as usize];
             again(b, atk, other, b.actors[other].tile, prof, THIRD_BLOW, 0);
         }
+    }
+}
+
+/// Whether the monk's fists repeat a kick, and how much worse it is aimed.
+pub(crate) fn kicks_again(b: &mut FlatBattleState, uid: usize) -> Option<i32> {
+    let own = b.actors[uid].talents;
+    (own.has(Talent::Monk) && !own.has(Talent::Twin) && chance(b, FISTS[usize::from(own.has(Talent::Qi))])).then_some(5)
+}
+
+/// The second blow is paid for with fatigue only, and may daze whether it lands or not.
+pub(crate) fn fists_cost(b: &mut FlatBattleState, atk: usize, tgt: usize, fatigue: i16) {
+    let cost = b.actors[atk].active_skill_fat_cost(fatigue);
+    b.actors[atk].add_fatigue(cost);
+    if b.actors[tgt].alive() && b.actors[tgt].flags & FL_IMM_STUN == 0 && chance(b, FISTS_DAZE) {
+        b.daze(tgt, 1);
     }
 }
 
