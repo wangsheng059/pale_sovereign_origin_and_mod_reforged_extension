@@ -4,7 +4,7 @@
 
 A **Battle Brothers** (`1.5.2.3` GOG) mod collection built around the **Pale Sovereign** necromancer origin, **Reforged 0.9.3** extensions, custom artwork, and a universal AlphaZero-style tactical Autopilot AI.
 
-Current release: **V4.2** (2026-12-25) — requires **Reforged 0.9.3**, **MSU**, and **Modern Hooks 0.7.0**. For detailed version-by-version changelogs and full installation steps, see [Readme.txt](Readme.txt) and [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases).
+Current release: **V4.3** (2026-12-25) — requires **Reforged 0.9.3**, **MSU**, and **Modern Hooks 0.7.0**. For detailed version-by-version changelogs and full installation steps, see [Readme.txt](Readme.txt) and [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases).
 
 ## Highlights
 
@@ -24,6 +24,11 @@ Current release: **V4.2** (2026-12-25) — requires **Reforged 0.9.3**, **MSU**,
 | **Plan B AI Backend (Gen 92)** | Standalone `plan_b_server.exe` + `onnxruntime.dll` + frozen Gen 88 ONNX weights (`Model Soup Blend` + `G88H`) + 45-Expert 2L MoE Enemy BC v6.1 (`enemy_bc_v6.1.bin`; **no Python, Rust, or PyTorch needed**) | Run `启动战场兄弟_含AI后端.bat` (auto-starts backend and cleans up on exit) | Zero-copy `PublicBoardView` 24-core Rust Belief-State IS-MCTS + `9.13M` antisymmetric True Afterstate neural net + L1d-resident 45-expert MoE opponent model + Gen 91 fort-choke/spearwall/elevation/safe-pet/Riposte/reach-2 LOS & Round 14 `#148–#163` parity + Scheme A live coordination + default tiered wide budget (`700/1450/2800–3400 ms`, `--standard-budget` opt-out) + live HUD + automatic GPU (**TensorRT FP16 / CUDA**) or **CPU** fallback. |
 
 - **Health check**: Open `http://127.0.0.1:18765/health` after launching Plan B and verify `"ok": true`, `"enemy_bc_loaded": true`, and `"ranker_ready": true`.
+- **V4.3 Balance, Fixes & Enemy AI Calibration**:
+  - **Cavalry Pacing, Anti-Cavalry Throwing & Town Shops**: Day 1–49 enemy cavalry rate multiplier raised from `0.0×` to `0.25×` (Day 50–99 `0.5×`, Day 100+ `1.0×`, and Day 50+ themed cavalry parties unchanged); throwing javelins (`throw_javelin`) and throwing spears (`throw_spear`) gain **`+25%` damage** (and **`+25%` shield damage** on `throw_spear`, `32 → 40` + `40` fatigue) against cavalry across live combat, player MCTS policy priors, Quick Hands `bagSlots` swaps, and enemy AI; fixes northern & southern armorsmith/weaponsmith barding and lance spawning on resizable shop stashes via `building.fillStash`.
+  - **Black Pyramid Skill & Crash Fixes**: Fixes *Laying on Hands* failing to heal/cleanse after spending AP & fatigue; *Monastery Training*, *Energy of Qi*, and *Two-Weapon Fighter* free follow-up blows now wait for knockback/travel landing with full `!isDying()` / `isPlacedOnMap()` / `isUsableOn()` safety guards, eliminating off-screen knockback-kill CTDs and wasted empty-tile swings.
+  - **Plan B Enemy AI Passes 2–4 & Leader Auras**: Updated standalone `plan_b_server.exe` adds unarmed `hand_to_hand`, dual-wield & monk kick repeat rules, wolf-rider free bites, score-weighted lich terrain/mirrors & Crusader rites, obstructed ranged hit-chance target weights, `TargetAttractionMult` (`tgtA`) morale rules, Davkul sacrifice **Enlightenment** & **Abyssal Resonance** aura, and **Draugr / Champion leader inspiration, FoW Shaman Barrow Chant, Barrow Dread, Druid Beast Aura, Direwolf Boss Resolve, and dedicated undead VIP bodyguards** (`88%` holdout decision match, turn-damage RMSE `97.4 → 49.8`).
+  - **Tooltip & Codex Sync**: Syncs 15 in-game tooltips, Netherworld Codex entries (including Radiant Scepter `-12` Fatigue summary), and MSU setting descriptions.
 - **V4.2 Balance, Fixes & Enemy AI Simulation**:
   - **Undead Mount Economy & Drops**: Tier-2 Bone Warhorse direct craft and Bone Nag/Camel upgrades moved to Castle Lv1 Soul Furnace (5-day craft; Camp Workshop stays on 5-day cooldown); higher Crown pricing across Workshop/Forge/Bone-Binding/Saddle/Value with Tier-1 Salt Seal opened (`4 + 700 + 1 salt`); enemy mount capture/wreck drops tuned to `50%` (non-champion) and `75%` (champion).
   - **Pet Balance Overhaul**: Restores wild/undead pet HP to `100%` and replaces the flat HP nerf with dynamic combat restraint (`-15%` default on the 7 non-HP positive stats, configurable `0%–30%` via MSU slider `PetTameStatPenaltyPct`; HP, Armor, DamageTotalMult, negative defense, store dogs, crafted wolves, `NE_Ghost`, and Pale Sovereign Barrow Guard/Lich King untouched); caps Black Pyramid beast boss AP/direct armor pen; moves `bgp_quirk_unlife` out of ordinary undead pet random pools (no double-stack with Undying Champion) and tunes `bgp_quirk_plague` to `-1 AP / -10% dmg`.
@@ -34,7 +39,7 @@ Current release: **V4.2** (2026-12-25) — requires **Reforged 0.9.3**, **MSU**,
 
 Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases) (if you find this project useful, a GitHub star is much appreciated):
 
-- **Playable Modpack (`V4.2`)**: Includes all bundled mods, dependencies, Chinese localization (`zdata_cn.zip`), `bb-launcher-gog.exe`, and the standalone Gen 92 `plan_b_ai\` backend (updated `plan_b_server.exe` + 45-expert MoE `enemy_bc_v6.1.bin`).
+- **Playable Modpack (`V4.3`)**: Includes all bundled mods, dependencies, Chinese localization (`zdata_cn.zip`), `bb-launcher-gog.exe`, and the standalone Gen 92 `plan_b_ai\` backend (updated `plan_b_server.exe` + 45-expert MoE `enemy_bc_v6.1.bin`).
 - **Art Archive (PDF)**: *Pale Sovereign Origin & Reforged Extension Art Archive* (`亡灵主宰起源和重铸扩展美术总档案.pdf`, 106 pages / 1,323 in-game art assets).
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
