@@ -2217,12 +2217,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local uTile = ::Tactical.getTileSquare(_arena.X + 5, _arena.Y + 5);
                 local uEnt = ::Tactical.spawnEntity("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_medium", uTile.SquareCoords.X, uTile.SquareCoords.Y);
                 spawned.push(uEnt);
+                uEnt.getItems().clear();
                 uEnt.setItem(uItem);
                 uEnt.setFaction(::Const.Faction.PlayerAnimals);
                 uEnt.applyCompanionScaling();
                 c.eq(uEnt.getSkills().hasSkill("effects.bgp_bound_restraint"), true, "ordinary undead pet receives effects.bgp_bound_restraint");
                 c.eq(uEnt.getHitpointsMax(), 100, "ordinary undead pet retains 100% HP");
                 c.eq(uEnt.getCurrentProperties().getMeleeSkill(), 68, "ordinary undead pet MeleeSkill 80 * 0.85 == 68");
+                c.approx(uEnt.getCurrentProperties().MeleeDefenseMult, 0.85, 0.002, "ordinary undead pet MeleeDefenseMult == 0.85");
                 c.eq(uEnt.getCurrentProperties().getMeleeDefense(), 17, "ordinary undead pet MeleeDefense 20 * 0.85 == 17");
 
                 // Pale Sovereign Barrow Guard excluded from restraint & keeps unlife in pool.
