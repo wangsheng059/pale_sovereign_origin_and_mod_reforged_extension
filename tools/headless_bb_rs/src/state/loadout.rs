@@ -875,7 +875,24 @@ impl FlatActor {
                 return Some(i);
             }
         }
-        None
+        self.only_weapon_attack_slot_idx()
+    }
+
+    /// The plain blow of an enemy whose weapon has none under a primary id: the thrust of a fencing sword,
+    /// the pound of a two-handed flail, the rupture of a goblin's spear.
+    fn only_weapon_attack_slot_idx(&self) -> Option<usize> {
+        if self.side == 0 || self.flags2 & FL2_LIVE_SKILLS == 0 {
+            return None;
+        }
+        let fits = |i: usize| {
+            let sl = &self.skill_slots[i];
+            matches!(sl.ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE)
+                && sl.flags & SSLOT_FL_RANGED == 0
+                && sl.sec_flags16() & SEC_FL_LUNGE == 0
+                && self.slot_wep_meta[i] & SWEP_SLAY_MOUNT == 0
+        };
+        let n = (self.n_skill_slots as usize).min(MAX_SKILL_SLOTS);
+        (0..n).filter(|&i| fits(i)).min_by_key(|&i| self.skill_slots[i].flags & SSLOT_FL_USABLE == 0)
     }
 
     /// Return all equipped secondary attack slot indices (`SSID_SECONDARY_ATTACK`, `SSID_RUPTURE`,
@@ -895,8 +912,7 @@ impl FlatActor {
             if self.slot_wep_meta[i] & SWEP_SLAY_MOUNT != 0 {
                 continue;
             }
-            if ssid == SSID_SECONDARY_ATTACK
-                || ssid == SSID_RUPTURE
+            if (matches!(ssid, SSID_SECONDARY_ATTACK | SSID_RUPTURE) && pri_idx != Some(i))
                 || ssid == SSID_PALE_RENDING_POUNCE
                 || (!self.is_ranged()
                     && matches!(ssid, SSID_SPLIT_MAN | SSID_RF_HEAVY_CLEAVE | SSID_RF_GREAT_CLEAVE)
@@ -1840,6 +1856,11 @@ impl FlatActor {
         // marks this actor as live-collected (`FL2_LIVE_SKILLS`) so `hydrate_default_skill_slots`
         // never fabricates phantom slots; legacy payloads omitting `"skSlots"` never enter here.
         self.flags2 |= FL2_LIVE_SKILLS;
+        if let Some(sl) = self.only_weapon_attack_slot_idx().filter(|_| !set_pri && !self.is_ranged()).map(|i| self.skill_slots[i]) {
+            self.skills |= SK_PRIMARY_MELEE;
+            (self.pri_ap, self.pri_fat, self.pri_hit_b) = (sl.ap_cost.max(2), sl.fat_cost, sl.hit_bonus);
+            (self.pri_min_r, self.pri_max_r) = (sl.min_r.max(1), sl.max_r.max(1));
+        }
         self.live_tiles_moved_at_root = self.tiles_moved.max(0) as u8;
         self.live_step_tile = self.tile;
         if self.n_skill_slots > 0 {
