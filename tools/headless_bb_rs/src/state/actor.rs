@@ -163,6 +163,8 @@ pub struct FlatActor {
     pub reach: i8,
     pub ideal_range: i8,
     pub tiles_moved: i8,
+    /// Ended his last turn on the tile he began it on.
+    pub stood_still: bool,
     pub used_skill: u8,
     pub wait_spent: u8,
     pub waited_last_round: u8,
@@ -699,6 +701,7 @@ impl Default for FlatActor {
             reach: 6,
             ideal_range: 1,
             tiles_moved: 0,
+            stood_still: false,
             used_skill: 0,
             wait_spent: 0,
             waited_last_round: 0,
@@ -2309,7 +2312,7 @@ impl FlatActor {
     }
 
     /// Exact `cleanse_ally` cleanse (`bleed`, all 3 poisons, `bgp_fly_swarm`, `dazed`, `rf_dazed`,
-    /// `rooted`, `net`, `web`, and fear debuffs `rf_grieving_malaise` / `pale_wail_shaken`).
+    /// `rooted`, `net`, `web`, and fear debuffs `rf_grieving_malaise` / `pale_wail_shaken` / `pale_daunted`).
     /// Never removes `sleeping`, `bgp_curse_of_ages`, `stunned`, or `charmed`.
     #[inline]
     pub fn cleanse_cleanse_ally(&mut self) -> bool {
@@ -2318,9 +2321,10 @@ impl FlatActor {
         let c = self.clear_fly_swarm();
         let d = self.clear_daze_both();
         let e = self.clear_roots_net_web();
-        let had_fear = self.pale.malaise || self.pale.shaken_stacks > 0;
+        let had_fear = self.pale.malaise || self.pale.shaken_stacks > 0 || self.talents.daunted > 0;
         self.pale.malaise = false;
         self.pale.shaken_stacks = 0;
+        self.talents.daunted = 0;
         a || b || c || d || e || had_fear
     }
 

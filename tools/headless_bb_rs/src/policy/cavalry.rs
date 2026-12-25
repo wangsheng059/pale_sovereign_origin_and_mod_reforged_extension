@@ -1,8 +1,8 @@
 //! Scripted play of riders inside a rollout.
 //!
-//! The live game never asks the search to move a rider (`mounts_ai_autopilot.nut`), so both sides'
-//! cavalry follows this short version of `mounts_ai*.nut`: charge, bite, web, eat, wheel about.
-//! Whatever is left of the turn belongs to the ordinary policy.
+//! The live game never asks the search to move a rider (`mounts_ai_autopilot.nut`). Riders of the enemy plan
+//! their turn in `enemy/riders.rs`; the others follow this short version of `mounts_ai*.nut`: charge, bite, web,
+//! eat, wheel about. Whatever is left of the turn belongs to the ordinary policy.
 
 use crate::combat::{
     best_charge, calc_hitchance, can_charge, can_web, charge_value, execute_attack, execute_charge, execute_devour,
@@ -22,6 +22,10 @@ const MAX_LAUNCH_TILES: usize = 14;
 /// One step of a rider, or of a walker who can slay a mount, with the codes of `step_actor_regime`;
 /// `None` leaves the step to the ordinary policy.
 pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    if a.mount.riding && a.side == 1 && !b.is_mirror {
+        return super::enemy::riders::step(b, uid);
+    }
     ride(b, uid).then_some(1)
 }
 
@@ -68,7 +72,7 @@ fn ride(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 /// `AI.evaluateLanceSwitch`, once a round: the lance goes into the bag where it is of no use, and comes back for a charge.
-fn change_weapon(b: &mut FlatBattleState, uid: usize) -> bool {
+pub(super) fn change_weapon(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let m = &a.mount;
     if !a.spare.known || a.swapped_round == b.round || !a.alive_on_map() || a.morale == MORALE_FLEEING || a.is_stunned()
@@ -141,7 +145,7 @@ fn jab(b: &mut FlatBattleState, uid: usize) -> bool {
 }
 
 /// `AI.getDismountWorth`: what throwing this rider off is worth, in points of damage.
-fn dismount_worth(foe: &FlatActor) -> f32 {
+pub(super) fn dismount_worth(foe: &FlatActor) -> f32 {
     let m = &foe.mount;
     let mut worth = 45.0 + f32::from(m.tier) * 8.0;
     if m.charge.ram_len != 0 && !foe.is_ranged() && m.cooldown <= 1 {

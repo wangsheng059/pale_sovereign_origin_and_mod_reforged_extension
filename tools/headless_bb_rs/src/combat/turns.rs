@@ -638,6 +638,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
     }
     super::beasts::share_mind(b, uid);
     let a = &mut b.actors[uid];
+    a.stood_still = a.tiles_moved == 0;
     if (a.perks & PERK_DECISIVE) != 0 && a.wait_spent == 0 {
         a.decisive_stacks = (a.decisive_stacks + 1).min(3);
     }

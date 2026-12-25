@@ -42,6 +42,11 @@ fn weapon_use(a: &FlatActor, p: &AttackProfile) -> Option<WeaponUse> {
     })
 }
 
+/// `M.antiCavalryMult` of a weapon skill, and whether the weapon is a polearm.
+pub(crate) fn anti_cavalry(a: &FlatActor, p: &AttackProfile) -> (f32, bool) {
+    weapon_use(a, p).map_or((1.0, false), |w| (anti_cavalry_mult(w.spear || w.polearm, w.piercing, w.long), w.polearm))
+}
+
 /// `M.isLong`: a two-handed melee weapon that reaches two tiles.
 fn is_long(a: &FlatActor) -> bool {
     let range = if a.wep_max_r > 0 { i32::from(a.wep_max_r) } else { i32::from(a.pri_max_r) };
@@ -60,7 +65,7 @@ fn is_bracing(a: &FlatActor) -> bool {
 }
 
 /// Living enemies around a tile; height and control zones do not matter.
-pub(super) fn hostiles_around(b: &FlatBattleState, uid: usize, tile: i16) -> i32 {
+pub(crate) fn hostiles_around(b: &FlatBattleState, uid: usize, tile: i16) -> i32 {
     let side = b.actors[uid].side;
     neighbors(b, tile).filter(|&o| b.actors[o].side != side).count() as i32
 }
@@ -73,7 +78,7 @@ pub(super) fn neighbors(b: &FlatBattleState, tile: i16) -> impl Iterator<Item = 
 }
 
 /// `M.isStartledAt`: a horse within two tiles of an enemy camel.
-pub(super) fn is_startled_at(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
+pub(crate) fn is_startled_at(b: &FlatBattleState, uid: usize, tile: i16) -> bool {
     let a = &b.actors[uid];
     a.mount.family == MountFamily::Horse
         && b.actors[..b.n_actors].iter().any(|o| {

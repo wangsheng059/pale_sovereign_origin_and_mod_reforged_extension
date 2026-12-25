@@ -86,6 +86,7 @@ pub use enemy::{
     barrow_to_open, best_flight, can_raise_in_peace, corpse_to_raise, fly_towards, moves, open_barrow, step_by_script,
     vampires_wait, zombie_to_possess,
 };
+pub(crate) use enemy::{cavalry_weight, rules_rites, strike_by_worth, wall_is_pointless};
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub use beast_skills::{can_spin_web, execute_spider_web, is_charmable, nightmare_damage};

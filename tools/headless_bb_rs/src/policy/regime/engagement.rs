@@ -593,12 +593,16 @@ pub(super) fn try_attacks_and_walls(
                 - flee_pen
                 - rip_pen_s
                 - ff_ally_pen_s;
+            let ev = if ev > 0.0 { ev * crate::policy::cavalry_weight(b, uid, fi, &pri) } else { ev };
             if ev > best_ev {
                 best_ev = ev;
                 best_ti = Some(fi);
             }
         }
         if let Some(ti) = best_ti {
+            if crate::policy::strike_by_worth(b, uid) {
+                return Some(1);
+            }
             // Gen 88 Round 6 (#88): prefer `rf_great_cleave` / `rf_heavy_cleave` when it deals strictly higher damage or bleed execution!
             if let Some(p_clv) = r6_cleave_prof {
                 let d_ti = b.map.tile_dist(a.tile, b.actors[ti].tile);
@@ -691,7 +695,8 @@ pub(super) fn try_attacks_and_walls(
         }
     }
     let (spw_ap, spw_fat) = a.slot_ap_fat(SSID_SPEARWALL, 4, 30);
-    if (a.skills & SK_SPEARWALL) != 0 && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0 && a.ap >= spw_ap
+    if (a.skills & SK_SPEARWALL) != 0 && !crate::policy::wall_is_pointless(b, uid)
+        && (a.effects & EFF_SPEARWALL) == 0 && my_zoc == 0 && a.ap >= spw_ap
         && a.can_afford_skill_fat(spw_fat)
     {
         let spw = evaluate_spearwall_potential_rs(b, uid);

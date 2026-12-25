@@ -210,6 +210,9 @@ pub struct MountState {
     /// Spectral mount dissolved: own turns left until it forms again (0 = never).
     pub reform_turns: u8,
     pub temporary: bool,
+    /// Last round in which the rider held back for a charge (0 = never), and how many rounds in a row before it.
+    pub stage_round: u16,
+    pub stage_count: u8,
 
     /// Reach and melee defense already inside the live stats (`racial.m.Applied*`).
     pub baked_reach: i8,
@@ -365,6 +368,8 @@ impl MountState {
             web_cooldown: u8_of("webC"),
             reform_turns: u8_of("rfT"),
             temporary: on("tmp"),
+            stage_round: 0,
+            stage_count: 0,
             baked_reach: n("bR").clamp(0, 20) as i8,
             baked_def: n("bD").clamp(-100, 100) as i8,
             perk_recv: [mult("pA"), mult("pH"), mult("pD")],
@@ -468,6 +473,18 @@ impl MountState {
         };
         if self.riding {
             self.fat = (self.fat - self.fat_rec).max(0);
+        }
+    }
+
+    /// Rounds in a row the rider has been waiting for a charge (`state.AIStage`).
+    pub fn idle_rounds(&self, round: u16) -> u8 {
+        if self.stage_round > 0 && self.stage_round + 1 >= round { self.stage_count } else { 0 }
+    }
+
+    pub fn note_idle(&mut self, round: u16) {
+        if self.stage_round != round {
+            self.stage_count = if self.stage_round > 0 && self.stage_round + 1 == round { self.stage_count.saturating_add(1) } else { 0 };
+            self.stage_round = round;
         }
     }
 

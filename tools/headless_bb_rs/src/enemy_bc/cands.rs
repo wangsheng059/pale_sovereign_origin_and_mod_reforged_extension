@@ -1367,6 +1367,7 @@ pub fn generate_enemy_bc_cands_mode(
                 if (fe.effects & EFF_RIPOSTE) != 0 && !pri.is_ranged { sc *= 0.55; }
                 if (fe.effects & EFF_INDOMITABLE) != 0 { sc *= 0.58; }
             }
+            sc *= cavalry_weight(b, uid, fi, &pri);
             if sc > best_s1 {
                 best_s2 = best_s1; best_t2 = best_t1;
                 best_s1 = sc; best_t1 = fi as i16;
