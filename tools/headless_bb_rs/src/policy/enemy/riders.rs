@@ -697,7 +697,6 @@ fn stand(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
     let costs_a_charge = Outlook::of(b, uid, 0, 0).ready && !Outlook::of(b, uid, fatigue, 0).ready;
     let can = a.skills & SK_SHIELDWALL != 0 && a.has_shield() && a.effects & EFF_SHIELDWALL == 0 && a.ap >= ap
         && a.can_afford_skill_fat(fatigue) && !a.is_live_slot_root_unusable(SSID_SHIELDWALL);
-    eprintln!("DBG {can} {threatened} {costs_a_charge} skills {} shield {} ap {} {ap} fat {} unus {} {}", a.skills & SK_SHIELDWALL != 0, a.has_shield(), a.ap, a.can_afford_skill_fat(fatigue), a.is_live_slot_root_unusable(SSID_SHIELDWALL), a.effects & EFF_SHIELDWALL);
     if !can || !threatened || costs_a_charge {
         return Some(0);
     }
