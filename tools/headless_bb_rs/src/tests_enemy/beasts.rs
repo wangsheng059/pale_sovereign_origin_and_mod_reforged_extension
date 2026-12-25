@@ -684,3 +684,24 @@ fn walking_away_from_a_lindwurm_tail_stuns_or_dazes() {
     });
     assert!(seen.contains(&(1, 0)) && seen.contains(&(0, 2)), "{seen:?}");
 }
+
+#[test]
+fn a_direction_is_the_place_among_the_neighbors() {
+    let b = scene(vec![unit(1, 0, 5, 5)]);
+    for tile in [5 * 16 + 5, 6 * 16 + 5] {
+        for (dir, next) in b.map.neighbors[tile].into_iter().enumerate() {
+            assert_eq!(b.map.direction_to(tile as i16, next), dir);
+            assert_eq!(b.map.direction_to(tile as i16, b.map.neighbors[next as usize][dir]), dir);
+        }
+    }
+}
+
+#[test]
+fn an_unhold_sweeps_only_beside_it_and_leaves_friends_alone() {
+    let mut friend = unit(3, 1, 4, 5);
+    friend["mdef"] = json!(-200);
+    let mut b = scene(vec![target(1, 5, 4), unhold(5, 5), friend, target(4, 5, 3)]);
+    ready(&mut b, 1);
+    assert_eq!(step(&mut b, 1), 1);
+    assert_eq!((b.actors[2].hp, b.actors[3].hp), (140, 140));
+}
