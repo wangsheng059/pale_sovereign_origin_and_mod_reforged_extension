@@ -252,3 +252,190 @@ fn a_rider_keeps_his_stamina_for_the_charge_instead_of_the_shield() {
     assert!(field(0));
     assert!(!field(98), "the shieldwall would leave too little for the charge");
 }
+
+/// An enemy crusader on foot at (6, 6) with these rites.
+fn on_foot(rites: Value) -> Value {
+    let mut u = footman(2, 6, 6);
+    u["side"] = json!(1);
+    let mut slots = vec![json!(["actives.slash", 4, 10, 1, 1, 0, SLASH])];
+    slots.extend(rites.as_array().unwrap().iter().cloned());
+    u["skSlots"] = json!(slots);
+    u
+}
+
+fn comrade(id: i64, x: i64, y: i64) -> Value {
+    let mut u = footman(id, x, y);
+    u["side"] = json!(1);
+    u
+}
+
+/// The first scripted step of actor 1 on a fresh turn.
+fn first_step(b: &mut FlatBattleState) -> Option<u8> {
+    on_actor_turn_start(b, 1);
+    step_by_script(b, 1)
+}
+
+#[test]
+fn a_paladin_uses_mercy_on_the_ally_in_trouble() {
+    let paladin = || on_foot(json!([["actives.pale_crusader_mercy", 4, 18, 1, 2, 0, USABLE]]));
+    let field = || scene(vec![footman(1, 7, 6), paladin(), comrade(3, 5, 5), comrade(4, 6, 8)]);
+    let mut b = field();
+    assert_eq!(first_step(&mut b), None, "nobody needs it");
+    let mut b = field();
+    b.actors[2].bleed_stacks = 1;
+    b.actors[3].bleed_stacks = 1;
+    b.actors[3].daze_turns = 1;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[3].crus_light_shield_turns > 0 && b.actors[2].crus_light_shield_turns == 0, "two afflictions before one");
+}
+
+#[test]
+fn a_paladin_burns_the_undead_with_his_last_points_only() {
+    let mut zombie = footman(1, 6, 8);
+    zombie["undead"] = json!(true);
+    let field = |ap: i16| {
+        let mut b = scene(vec![zombie.clone(), on_foot(json!([["actives.pale_crusader_mercy", 4, 18, 1, 2, 0, USABLE]]))]);
+        b.actors[0].flags |= FL_UNDEAD;
+        b.actors[1].ap = ap;
+        step_by_script(&mut b, 1);
+        b.actors[0].crus_baptism_burn_turns > 0
+    };
+    assert!(field(4));
+    assert!(!field(9), "a whole turn is for the sword");
+}
+
+#[test]
+fn a_witch_hunter_indicts_the_man_he_or_his_friends_can_follow_up_on() {
+    let hunter = || on_foot(json!([["actives.pale_crusader_indictment", 0, 8, 1, 8, 0, USABLE]]));
+    let mut b = scene(vec![footman(1, 6, 13), hunter()]);
+    assert_eq!(first_step(&mut b), None, "alone and out of reach");
+    let mut hard = footman(3, 9, 12);
+    hard["mdef"] = json!(40);
+    let mut b = scene(vec![footman(1, 6, 13), hunter(), hard, comrade(4, 6, 10)]);
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[2].crus_indicted_turns > 0, "the one who is hard to hit");
+    assert_eq!(b.actors[1].ap, 9, "costs no action points");
+    let mut b = scene(vec![footman(1, 6, 13), hunter(), footman(3, 9, 12), comrade(4, 6, 10)]);
+    b.actors[0].effects2 |= EFF2_PALE_CHIEF_KNOWN | EFF2_PALE_CHIEF;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[0].crus_indicted_turns > 0, "the mentor before anyone else");
+}
+
+#[test]
+fn a_priest_sanctifies_enemies_and_leaves_lone_corpses() {
+    let priest = || on_foot(json!([["actives.pale_crusader_sanctify", 5, 22, 2, 6, 0, USABLE]]));
+    let mut b = scene(vec![footman(1, 6, 15), priest()]);
+    let grave = b.map.neighbors[b.map.neighbors[b.actors[1].tile as usize][0] as usize][0];
+    b.corpse_tile[grave as usize] = CORPSE_PRESENT;
+    on_actor_turn_start(&mut b, 1);
+    while step_by_script(&mut b, 1) == Some(1) {}
+    assert_ne!(b.corpse_tile[grave as usize] & CORPSE_PRESENT, 0);
+    assert_eq!(b.actors[1].crus_sanctify_cd, 0);
+    let mut b = scene(vec![footman(1, 6, 11), priest(), footman(3, 8, 10)]);
+    b.actors[2].hp = 50;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[2].hp < 50 && b.actors[0].hp == 140, "the wounded man first");
+}
+
+#[test]
+fn a_priest_keeps_five_tiles_behind() {
+    let priest = || on_foot(json!([["actives.pale_crusader_blessing", 4, 18, 1, 5, 0, USABLE]]));
+    let ends = |y: i64| {
+        let mut b = scene(vec![footman(1, 6, y), priest()]);
+        (turn(&mut b, 1), gap(&b, 0, 1))
+    };
+    assert_eq!(ends(9), (Some(0), 5), "too near: back");
+    assert_eq!(ends(10), (Some(0), 4), "within four and six tiles he stays");
+    assert_eq!(ends(14), (Some(0), 5), "too far: closer");
+    assert_eq!(ends(7).0, None, "reached: he fights");
+}
+
+#[test]
+fn a_priest_blesses_whom_it_helps_and_heals_the_worst_off() {
+    let priest = |rite: Value| on_foot(json!([rite]));
+    let blessing = json!(["actives.pale_crusader_blessing", 4, 18, 1, 5, 0, USABLE]);
+    let blessed = |round: u16, foe_y: i64| {
+        let mut b = scene(vec![footman(1, 6, foe_y), priest(blessing.clone()), comrade(3, 5, 6), comrade(4, 6, 9)]);
+        b.round = round;
+        first_step(&mut b);
+        [b.actors[2].crus_blessed_turns > 0, b.actors[3].crus_blessed_turns > 0]
+    };
+    assert_eq!(blessed(1, 14), [false, false], "nobody fights yet");
+    assert_eq!(blessed(2, 10), [false, true], "the man in contact");
+    let redemption = json!(["actives.pale_crusader_redemption", 5, 25, 1, 5, 0, USABLE]);
+    let mut b = scene(vec![footman(1, 6, 14), priest(redemption), comrade(3, 5, 6), comrade(4, 6, 9)]);
+    b.actors[2].hp = 80;
+    b.actors[3].hp = 30;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[3].hp > 30 && b.actors[2].hp == 80);
+}
+
+#[test]
+fn a_battle_monk_cleanses_fear_as_well() {
+    let monk = on_foot(json!([["actives.pale_crusader_cleanse_ally", 4, 14, 1, 1, 0, USABLE]]));
+    let mut b = scene(vec![footman(1, 6, 13), monk, comrade(3, 6, 7), comrade(4, 6, 5)]);
+    b.actors[3].talents.daunted = 2;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(b.actors[3].talents.daunted, 0);
+    assert!(b.actors[3].crus_zeal_turns > 0);
+}
+
+#[test]
+fn an_exemplar_inspires_the_tired() {
+    let inspired = |fat: i64| {
+        let exemplar = on_foot(json!([["actives.pale_crusader_inspiration", 4, 20, 1, 2, 0, USABLE]]));
+        let mut ally = comrade(3, 6, 7);
+        ally["fat"] = json!(fat);
+        let mut b = scene(vec![footman(1, 6, 9), exemplar, ally]);
+        first_step(&mut b);
+        b.actors[2].crus_prayer_turns > 0
+    };
+    assert!(inspired(60));
+    assert!(!inspired(30), "fresh and steady");
+}
+
+#[test]
+fn a_flagellant_whips_himself_before_contact() {
+    let whipped = |foe_y: i64, hp: i64| {
+        let mut monk = on_foot(json!([["actives.pale_crusader_flagellate", 2, 0, 0, 0, 0, USABLE]]));
+        monk["hp"] = json!(hp);
+        let mut b = scene(vec![footman(1, 6, foe_y), monk]);
+        first_step(&mut b);
+        b.actors[1].crus_fervor_turns > 0
+    };
+    assert!(whipped(9, 140));
+    assert!(!whipped(10, 140), "four tiles away");
+    assert!(!whipped(9, 24), "too weak for it");
+}
+
+#[test]
+fn an_exemplar_sweeps_two_and_smashes_one() {
+    let exemplar = || {
+        let mut u = on_foot(json!([["actives.bgp_devastating_blow", 6, 30, 1, 1, 0, 1 | USABLE], ["actives.bgp_devastating_sweep", 6, 35, 1, 1, 0, 1 | USABLE]]));
+        u["perks"] = json!(["perk.bgp_devastating_blow"]);
+        u
+    };
+    let mut b = scene(vec![footman(1, 6, 7), exemplar()]);
+    assert_eq!(first_step(&mut b), Some(1));
+    assert_eq!(b.actors[1].ap, 3);
+    assert!(b.actors[1].devastating_cd_until >= 2);
+    let both_hit = (0..20).any(|seed| {
+        let mut b = scene(vec![footman(1, 6, 7), exemplar(), footman(3, 7, 6)]);
+        b.rng = FastRng::new(seed);
+        first_step(&mut b) == Some(1) && b.actors[0].hp < 140 && b.actors[2].hp < 140
+    });
+    assert!(both_hit, "the sweep reaches the second man");
+}
+
+#[test]
+fn an_exemplar_smites_with_two_stacks_of_wrath() {
+    let mut exemplar = on_foot(json!([["actives.pale_crusader_holy_smite", 4, 18, 1, 1, 0, USABLE]]));
+    exemplar["crWrath"] = json!(3);
+    let mut b = scene(vec![footman(1, 6, 7), exemplar.clone(), footman(3, 7, 6)]);
+    b.actors[2].flags |= FL_UNDEAD;
+    assert_eq!(first_step(&mut b), Some(1));
+    assert!(b.actors[1].holy_wrath < 2 && b.actors[0].hp == 140, "at the undead one");
+    exemplar["crWrath"] = json!(2);
+    let mut b = scene(vec![footman(1, 6, 7), exemplar]);
+    assert_eq!(first_step(&mut b), None, "one stack left");
+}

@@ -2306,7 +2306,7 @@ impl FlatActor {
     }
 
     /// Exact `cleanse_ally` cleanse (`bleed`, all 3 poisons, `bgp_fly_swarm`, `dazed`, `rf_dazed`,
-    /// `rooted`, `net`, `web`, and fear debuffs `rf_grieving_malaise` / `pale_wail_shaken`).
+    /// `rooted`, `net`, `web`, and fear debuffs `rf_grieving_malaise` / `pale_wail_shaken` / `pale_daunted`).
     /// Never removes `sleeping`, `bgp_curse_of_ages`, `stunned`, or `charmed`.
     #[inline]
     pub fn cleanse_cleanse_ally(&mut self) -> bool {
@@ -2315,9 +2315,10 @@ impl FlatActor {
         let c = self.clear_fly_swarm();
         let d = self.clear_daze_both();
         let e = self.clear_roots_net_web();
-        let had_fear = self.pale.malaise || self.pale.shaken_stacks > 0;
+        let had_fear = self.pale.malaise || self.pale.shaken_stacks > 0 || self.talents.daunted > 0;
         self.pale.malaise = false;
         self.pale.shaken_stacks = 0;
+        self.talents.daunted = 0;
         a || b || c || d || e || had_fear
     }
 

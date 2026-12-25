@@ -16,6 +16,8 @@ mod undead;
 
 use crate::state::*;
 
+pub(crate) use crusaders::rules_rites;
+
 /// One scripted step with the codes of `step_actor_regime`; `None` leaves the step to the ordinary policy.
 pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let ridden = super::step_rider(b, uid);

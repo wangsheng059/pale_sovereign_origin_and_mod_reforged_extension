@@ -51,7 +51,7 @@ pub fn has_crusader_blessing_debuff(a: &FlatActor) -> bool {
 }
 
 /// True iff actor has any debuff cleansed by `pale_crusader_cleanse_ally`.
-/// Includes `effects.bgp_fly_swarm` and fear debuffs (`rf_grieving_malaise`, `pale_wail_shaken`);
+/// Includes `effects.bgp_fly_swarm` and fear debuffs (`rf_grieving_malaise`, `pale_wail_shaken`, `pale_daunted`);
 /// excludes `sleeping`, `curse_of_ages`, `stunned`, and `charmed`.
 #[inline]
 pub fn has_crusader_cleanse_ally_debuff(a: &FlatActor) -> bool {
@@ -71,6 +71,7 @@ pub fn has_crusader_cleanse_ally_debuff(a: &FlatActor) -> bool {
         || (a.effects & (EFF_ROOTED | EFF_NET | EFF_WEB)) != 0
         || a.pale.malaise
         || a.pale.shaken_stacks > 0
+        || a.talents.daunted > 0
 }
 
 /// Execute `actives.pale_crusader_sanctify` centered on a pure purifiable corpse tile (`#153`).

@@ -170,8 +170,10 @@ pub(super) fn try_special_actions(
             }
         }
     }
-    if (a.tac_abil_mask & TAC_CRUS_ANY) != 0 {
-        if (a.tac_abil_mask & TAC_CRUS_CLEANSE) != 0 && a.crus_cleanse_cd == 0 {
+    // Enemies perform their rites by `enemy/crusaders.rs`.
+    let rites = if crate::policy::rules_rites(b, uid) { a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS } else { a.tac_abil_mask };
+    if (rites & TAC_CRUS_ANY) != 0 {
+        if (rites & TAC_CRUS_CLEANSE) != 0 && a.crus_cleanse_cd == 0 {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_CLEANSE, 4, 14);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_CLEANSE, 1, 1);
             if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
@@ -191,7 +193,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_INDICTMENT) != 0
+        if (rites & TAC_CRUS_INDICTMENT) != 0
             && a.crus_indict_uses > 0
             && a.crus_indict_last_round != b.round as i16
             && (!a.is_crusader_indict_xbow() || a.hp > 4)
@@ -214,7 +216,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_SANCTIFY) != 0 && a.crus_sanctify_cd == 0 {
+        if (rites & TAC_CRUS_SANCTIFY) != 0 && a.crus_sanctify_cd == 0 {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_SANCTIFY, 5, 22);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_SANCTIFY, 2, 6);
             if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
@@ -240,7 +242,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_MERCY) != 0 && a.crus_mercy_cd == 0 {
+        if (rites & TAC_CRUS_MERCY) != 0 && a.crus_mercy_cd == 0 {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_MERCY, 4, 18);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_MERCY, 1, 2);
             if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
@@ -271,7 +273,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_HOLY_SMITE) != 0
+        if (rites & TAC_CRUS_HOLY_SMITE) != 0
             && a.disarm_turns == 0
             && a.can_use_holy_smite_wrath()
         {
@@ -301,7 +303,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_REDEMPTION) != 0
+        if (rites & TAC_CRUS_REDEMPTION) != 0
             && a.crus_redemption_cd == 0
             && a.crus_redemption_uses > 0
         {
@@ -321,7 +323,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_BLESSING) != 0 && a.crus_blessing_cd == 0 {
+        if (rites & TAC_CRUS_BLESSING) != 0 && a.crus_blessing_cd == 0 {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_BLESSING, 4, 18);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_BLESSING, 1, 5);
             let my_msk = if a.is_crusader_high_priest() { 20i16 } else { 15i16 };
@@ -356,7 +358,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_INSPIRATION) != 0 && a.crus_inspiration_uses > 0 {
+        if (rites & TAC_CRUS_INSPIRATION) != 0 && a.crus_inspiration_uses > 0 {
             let (ap_c, fat_c) = a.slot_ap_fat(SSID_CRUS_INSPIRATION, 4, 20);
             let (rmin, rmax) = a.slot_range(SSID_CRUS_INSPIRATION, 1, 2);
             if a.ap >= ap_c && a.can_afford_skill_fat(fat_c) {
@@ -385,7 +387,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_CRUS_FLAGELLATE) != 0
+        if (rites & TAC_CRUS_FLAGELLATE) != 0
             && a.crus_flagellate_cd == 0
             && a.hp > 15
             && (a.fat >= 20 || a.bleed_stacks > 0)
@@ -397,7 +399,7 @@ pub(super) fn try_special_actions(
                 }
             }
         }
-        if (a.tac_abil_mask & TAC_ANCESTRAL_SUMMONS) != 0 && a.ap >= 5 && min_ed <= 7 {
+        if (rites & TAC_ANCESTRAL_SUMMONS) != 0 && a.ap >= 5 && min_ed <= 7 {
             if execute_crusader_skill_rs(b, uid, -1, CRUS_SUB_ANCESTRAL_SUMMONS) {
                 return Some(1);
             }

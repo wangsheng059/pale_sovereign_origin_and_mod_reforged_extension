@@ -82,6 +82,7 @@ pub use defense::{
     shieldwall_starves_valuable_attack_rs,
 };
 pub use enemy::step_by_script;
+pub(crate) use enemy::rules_rites;
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub use focus::{

@@ -94,6 +94,9 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
     if field.foes.is_empty() {
         return None;
     }
+    if super::crusaders::indict(b, uid) {
+        return Some(1);
+    }
     if b.actors[uid].is_ranged() {
         return super::archers::step(b, uid, &field);
     }

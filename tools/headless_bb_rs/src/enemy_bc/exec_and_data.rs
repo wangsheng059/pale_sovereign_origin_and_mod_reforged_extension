@@ -803,6 +803,20 @@ pub fn act_or_improvise(b: &mut FlatBattleState, uid: usize, cand: &EnemyBcCand)
     step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
 }
 
+/// The script in `policy/enemy/crusaders.rs` has just refused every rite, so the model must not pick one after all.
+fn without_rites(cands: &mut [EnemyBcCand], n: usize) -> usize {
+    let mut kept = 0;
+    for i in 0..n {
+        let rite = matches!(cands[i].sub_op, ESUB_CRUS_CLEANSE | ESUB_CRUS_SANCTIFY | ESUB_CRUS_HOLY_SMITE | ESUB_CRUS_MERCY
+            | ESUB_CRUS_INDICTMENT | ESUB_CRUS_REDEMPTION | ESUB_CRUS_BLESSING | ESUB_CRUS_INSPIRATION | ESUB_CRUS_FLAGELLATE);
+        if !rite {
+            cands[kept] = cands[i];
+            kept += 1;
+        }
+    }
+    kept
+}
+
 /// Execute one enemy step using Enemy BC (`EBC3`, `EBC5`, or `EBC6` L1d micro-expert MoE with dynamic pruning & PvE/Mirror dual aggro).
 pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcModel, temp: f32, aggro_prob: f32) -> u8 {
     if uid >= b.n_actors || !b.actors[uid].alive() {
@@ -874,11 +888,14 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
             return step_ordinary(b, uid, REGIME_ENEMY_AGGRO);
         }
     }
-    let (cands, nc) = if model.is_v6_moe {
+    let (mut cands, mut nc) = if model.is_v6_moe {
         generate_enemy_bc_cands_v6(b, uid)
     } else {
         generate_enemy_bc_cands_ext(b, uid, model.is_v5_moe)
     };
+    if rules_rites(b, uid) {
+        nc = without_rites(&mut cands, nc);
+    }
     if nc == 0 {
         return 0;
     }
