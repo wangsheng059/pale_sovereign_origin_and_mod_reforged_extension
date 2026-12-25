@@ -18,6 +18,10 @@ pub(super) fn skull(b: &mut FlatBattleState, uid: usize, slot: usize) -> Option<
         blow_up(b, uid);
         return Some(1);
     }
+    // One flight a turn: it does not use up what is left when it falls short.
+    if b.actors[uid].tiles_moved > 0 {
+        return Some(0);
+    }
     let grid = compute_reachable(b, uid, b.actors[uid].ap);
     let gap = |tile: i16| foes_of(b, uid).map(|foe| {
         let there = b.actors[foe].tile;

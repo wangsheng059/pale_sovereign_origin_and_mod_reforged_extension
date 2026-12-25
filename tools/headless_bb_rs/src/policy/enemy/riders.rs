@@ -140,6 +140,9 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
         }
     }
     if let Some((_, act)) = &picks.0 {
+        if matches!(act, Act::Strike(_)) && super::humans::from_saddle(b, uid) {
+            return Some(1);
+        }
         return carry_out(b, uid, act).then_some(1);
     }
     if hold {

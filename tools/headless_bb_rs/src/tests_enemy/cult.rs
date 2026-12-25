@@ -121,7 +121,17 @@ fn a_monk_heals_once_and_kicks_men_away() {
     b.actors[2].hp = 50;
     let resolve = b.actor_effective_bravery(1);
     turn(&mut b, 1);
-    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    let healed = |knows: bool| (1..60).filter_map(|seed| {
+        let mut c = b.clone();
+        c.rng = FastRng::new(seed);
+        c.actors[1].taste.no_healer = !knows;
+        step_by_script(&mut c, 1);
+        (c.actors[2].hp > 50).then_some(c)
+    }).collect::<Vec<_>>();
+    let often = healed(true);
+    assert!((35..58).contains(&often.len()), "now and then he kicks instead: {}", often.len());
+    assert!(healed(false).is_empty());
+    b = often[0].clone();
     assert_eq!(b.actors[2].hp, 50 + (resolve * 0.2) as i16);
     assert!(!b.actors[1].has_skill_slot(SSID_LAY_HANDS));
     b.actors[0].body_arm_max = 0;
@@ -209,6 +219,29 @@ fn a_lich_raises_all_the_dead_once_and_sends_skulls() {
     assert_eq!((b.n_actors, b.actors[1].ap), (21, 3), "twelve, with no phylactery left");
     assert!(b.actors[9].has_skill_slot(SSID_EXPLODE));
     assert_eq!(step_by_script(&mut b, 1), None);
+}
+
+#[test]
+fn a_lich_lifts_the_ground_first_and_calls_images_once_the_dead_have_risen() {
+    let spells = json!([row("actives.lightning_storm", 5, 0, 1, 99), row("actives.raise_all_undead", 6, 0, 0, 0),
+        row("actives.geomancy", 3, 0, 0, 0), row("actives.geomancy_once", 6, 0, 0, 0), row("actives.mirror_image", 3, 0, 0, 0)]);
+    let mut b = scene(vec![man(1, 2, 2), lich(6, 14, spells.clone())]);
+    turn(&mut b, 1);
+    let under = b.actors[1].tile as usize;
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!((b.actors[1].ap, b.map.levels[under]), (6, 0), "no phylactery stands");
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    assert_eq!((b.actors[1].ap, b.map.levels[under]), (3, 3));
+    assert_eq!((step_by_script(&mut b, 1), b.n_actors), (None, 2), "no images before the dead have been called");
+
+    let mut mage = lich(6, 14, spells);
+    mage["lichS"] = json!(3);
+    let mut b = scene(vec![man(1, 2, 2), mage]);
+    turn(&mut b, 1);
+    b.actors[1].ap = 6;
+    assert_eq!(step_by_script(&mut b, 1), Some(1), "the ground again");
+    assert_eq!((step_by_script(&mut b, 1), b.n_actors, b.actors[1].ap), (Some(1), 6, 0));
+    assert!(b.actors[2..6].iter().all(|a| a.hp_max == 1 && b.map.tile_dist(a.tile, b.actors[0].tile) >= 5));
 }
 
 #[test]

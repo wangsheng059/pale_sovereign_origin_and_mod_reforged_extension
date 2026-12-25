@@ -47,7 +47,7 @@ pub struct BeastState {
     pub shed_seq: u8,
     /// Whom a cultist holds with a man catcher, -1 without one.
     pub holds: i8,
-    /// First round in which the high priest can call for help again, and the last in which a priest chanted.
+    /// First round in which the high priest can call for help again or the lich move the ground, and the last in which a priest chanted.
     pub call_round: u8,
     pub chant_round: u8,
     /// `effects.sacrificed`: 1 drives a cultist on, -1 blinds his enemy, from the round it was put on to the end of
@@ -142,6 +142,16 @@ impl FlatActor {
             }
         }
         let n = |key: &str| av[key].as_i64();
+        // The column a lich has marked on an earlier turn, and which of his spells for one battle are spent.
+        self.beast.storm = n("stormX").unwrap_or(-1).clamp(-1, 127) as i8;
+        let spent_once = n("lichS").unwrap_or(0);
+        for (bit, ssid) in [(1, SSID_RAISE_ALL), (2, SSID_GEOMANCY_ONCE)] {
+            if spent_once & bit != 0 {
+                if let Some(slot) = self.find_skill_slot_idx(ssid) {
+                    self.skill_slots[slot].ssid = SSID_NONE;
+                }
+            }
+        }
         if self.talents.has(Talent::MummyMiasma) {
             self.beast.size = n("beastN").unwrap_or(0).clamp(0, 99) as u8;
         }

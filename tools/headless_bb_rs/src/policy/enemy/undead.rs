@@ -27,9 +27,9 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             SSID_BURST_CORPSE => corpses::explode(b, uid, slot),
             SSID_FLESH_PULL => corpses::pull(b, uid, slot),
             SSID_WITHER => corpses::wither(b, uid, slot),
-            SSID_RAISE_ALL => lich::raise_all(b, uid, slot),
-            SSID_LIGHTNING_STORM => lich::storm(b, uid, slot),
-            SSID_FLYING_SKULLS => lich::skulls(b, uid, slot),
+            // The lich himself; his images only know the storm.
+            SSID_LIGHTNING_STORM | SSID_FLYING_SKULLS | SSID_RAISE_ALL if b.actors[uid].hp_max > 1 => lich::step(b, uid),
+            SSID_LIGHTNING_STORM => lich::storm(b, uid),
             SSID_RAISE_UNDEAD => raisers::raise(b, uid, slot),
             SSID_POSSESS_UNDEAD => raisers::possess(b, uid, slot),
             SSID_ANCESTRAL_SUMMONS => raisers::summon(b, uid, slot),

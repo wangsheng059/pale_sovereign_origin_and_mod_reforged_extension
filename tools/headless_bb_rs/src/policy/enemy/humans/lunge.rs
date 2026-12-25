@@ -30,7 +30,8 @@ pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
     let values = reached.map(|i| (i, blows::value(b, uid, i, &p)));
     if let Some((target, value)) = values.max_by(|x, y| x.1.total_cmp(&y.1)) {
         let other = blows::attack_scores(b, uid).map_or(ENGAGE, |(all, _)| all);
-        return wins_draw(b, LUNGE * GROUND * value, other) && execute_attack(b, uid, target, &p);
+        let keen = f32::from(b.actors[uid].taste.lunge) / 100.0;
+        return wins_draw(b, LUNGE * keen * GROUND * value, other) && execute_attack(b, uid, target, &p);
     }
     if a.effective_initiative() <= QUICK || foes.iter().any(|&i| b.map.tile_dist(a.tile, b.actors[i].tile) <= p.max_r) {
         return false;

@@ -90,19 +90,27 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if let Some(result) = stances::act(b, uid).or_else(|| adrenaline::act(b, uid)) {
         return Some(result);
     }
+    special(b, uid).then_some(1)
+}
+
+/// What a rider does with his weapon and his feet as he would on the ground, before an ordinary blow.
+pub(super) fn from_saddle(b: &mut FlatBattleState, uid: usize) -> bool {
+    places::change(b, uid) || shields::split(b, uid) || shields::hook(b, uid) || special(b, uid)
+}
+
+fn special(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
     let lent = if a.perks2 & PERK2_ONSLAUGHT_TEMP_LB != 0 { SHOVES } else { 0 }
         | if a.move_under_cover_ready != 0 { STEPS } else { 0 };
     let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(lent, |all, s| all | script_for(s));
-    let acted = scripts & SWEEPS != 0 && sweeps::strike(b, uid)
+    scripts & SWEEPS != 0 && sweeps::strike(b, uid)
         || scripts & ORDERS != 0 && orders::give(b, uid)
         || scripts & GREENSKINS != 0 && greenskins::act(b, uid)
         || scripts & SHOVES != 0 && shoves::shove(b, uid)
         || scripts & STEPS != 0 && steps::act(b, uid)
         || scripts & GUARDS != 0 && guards::act(b, uid)
-        || scripts & LUNGE != 0 && lunge::act(b, uid);
-    acted.then_some(1)
+        || scripts & LUNGE != 0 && lunge::act(b, uid)
 }
 
 /// Whether a script here decides when the unit uses this skill, so that the model must not.

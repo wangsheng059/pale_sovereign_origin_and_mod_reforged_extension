@@ -213,6 +213,10 @@ pub const SSID_FLYING_SKULLS: u8 = 197;
 pub const SSID_RAISE_ALL: u8 = 198;
 /// The champion direwolf of the black pyramid (`policy/enemy/beasts.rs`).
 pub const SSID_WOLF_HOWL: u8 = 199;
+/// More of the lich: he lifts and sinks the ground his phylacteries stand on, and calls images of himself.
+pub const SSID_GEOMANCY: u8 = 200;
+pub const SSID_GEOMANCY_ONCE: u8 = 201;
+pub const SSID_MIRROR_IMAGE: u8 = 202;
 
 /// Strikes that only answer a mover. They are no action, and their price may be out of anyone's reach.
 pub const fn is_zoc_strike(ssid: u8) -> bool {
@@ -666,6 +670,9 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.lightning_storm" => SSID_LIGHTNING_STORM,
         "actives.flying_skulls" => SSID_FLYING_SKULLS,
         "actives.raise_all_undead" => SSID_RAISE_ALL,
+        "actives.geomancy" => SSID_GEOMANCY,
+        "actives.geomancy_once" => SSID_GEOMANCY_ONCE,
+        "actives.mirror_image" => SSID_MIRROR_IMAGE,
         "actives.rf_encourage" => SSID_RF_ENCOURAGE,
         "actives.bgp_discerning" => SSID_BGP_DISCERNING,
         "actives.bgp_seal_vanguard" => SSID_BGP_SEAL_VANGUARD,

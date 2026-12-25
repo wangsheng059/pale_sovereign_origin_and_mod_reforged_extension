@@ -2,7 +2,7 @@
 
 use crate::policy::execution::try_execute_aoe_kind;
 use crate::policy::{
-    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, eval_aoe_tiles, AOE_REAP_THRESH_KIND, AOE_SPLIT_KIND, AOE_SWING_KIND,
+    aoe_reap_or_thresh_tiles, aoe_split_tiles, aoe_swing_tiles, AOE_REAP_THRESH_KIND, AOE_SPLIT_KIND, AOE_SWING_KIND,
     AOE_THRESH_KIND,
 };
 use crate::state::*;
@@ -24,7 +24,12 @@ fn best(b: &FlatBattleState, uid: usize) -> Option<(usize, u8, i8, i16)> {
     }
     let mut best: Option<(usize, u8, i8, i16)> = None;
     let mut keep = |slot: usize, kind: u8, aim: i16, tiles: &[i16]| {
-        let (foes, allies, _, _) = eval_aoe_tiles(b, a.side, tiles);
+        // Whoever runs away counts like the others.
+        let struck = |foe: bool| tiles.iter().filter(|&&t| t >= 0 && b.occ_actor[t as usize] >= 0).filter(|&&t| {
+            let o = &b.actors[b.occ_actor[t as usize] as usize];
+            o.alive() && !o.non_combatant() && (o.side != a.side) == foe
+        }).count();
+        let (foes, allies) = (struck(true), struck(false));
         if allies == 0 && foes >= MIN_TARGETS && best.is_none_or(|(most, ..)| foes > most) {
             best = Some((foes, kind, slot as i8, aim));
         }

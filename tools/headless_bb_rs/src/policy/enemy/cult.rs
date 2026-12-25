@@ -18,6 +18,9 @@ const SACRIFICE_LURE: f32 = 0.15;
 const CALLED: usize = 4;
 /// `HealResolveCoeff` of `actives.bp_aug.laying_on_hands`.
 const HEAL_PER_RESOLVE: f32 = 0.2;
+/// `Score.RRHeal`, and what a kick or a walk is worth beside it, as recorded.
+const HEAL: f32 = 1500.0;
+const OTHERWISE: f32 = 240.0;
 
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if b.actors[uid].tgt_attr <= SACRIFICE_LURE && b.has_own_ai(uid) && !b.is_mirror {
@@ -255,6 +258,10 @@ fn lay_hands(b: &mut FlatBattleState, uid: usize, slot: usize) -> bool {
     };
     let near = others(b, uid, true).filter(|&o| b.map.tile_dist(here, b.actors[o].tile) == 1 && need(o) >= 0.2);
     let Some(ally) = near.max_by(|&x, &y| need(x).total_cmp(&need(y))) else { return false };
+    let urgency = (1.0 - b.actors[ally].hp_pct()).max(0.4);
+    if b.actors[uid].taste.no_healer || b.rng.next_f32() * (HEAL * urgency + OTHERWISE) >= HEAL * urgency {
+        return false;
+    }
     pay(b, uid, slot);
     b.actors[uid].skill_slots[slot].ssid = SSID_NONE;
     let healed = (b.actor_effective_bravery(uid) * HEAL_PER_RESOLVE) as i16;

@@ -106,7 +106,7 @@ fn best_slip(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32)> {
             best = Some((t, worth));
         }
     }
-    best.map(|(t, worth)| (t, DISENGAGE * worth * freshness(&a)))
+    best.map(|(t, worth)| (t, DISENGAGE * f32::from(a.taste.slip) / 100.0 * worth * freshness(&a)))
 }
 
 pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {

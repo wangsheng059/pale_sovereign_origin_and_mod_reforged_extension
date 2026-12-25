@@ -38,12 +38,19 @@ F.tasteJson <- function( _u )
         if (p.IsRangedUnit) lacks = lacks | 256;
         // Nor this one: whether it may stay behind with the archers.
         if (agent.getBehavior(ids.Protect) != null) lacks = lacks | 512;
+        // And whether it never thinks of laying on hands, though it knows how.
+        if ("RRHeal" in ids && agent.getBehavior(ids.RRHeal) == null) lacks = lacks | 1024;
         // Assassins carry no bombs: `ai_throw_bomb` makes them up, so many in a battle.
         local bombs = "", thrower = agent.getBehavior(ids.ThrowBomb);
         try { if (thrower != null) bombs = ",\"bombsUp\":" + ::Math.max(0, thrower.m.BombsMax - thrower.m.BombsUsed); } catch (eBombs) {}
         // How many have struck at him since his last turn: `ai_defend_riposte` waits for that.
         local struck = ",\"atkd\":" + _u.getAttackedCount();
-        return ",\"ai\":[" + ret + "," + lacks + "]" + bombs + struck;
+        // How much it likes friends around it and minds a crowd or a wound, and how readily it steps, slips and lunges.
+        ret += "," + lacks;
+        foreach (v in [p.OverallFormationMult, p.EngageTargetMultipleOpponentsMult, p.OverallDefensivenessMult,
+            "RF_PassingStep" in ids ? mult(ids.RF_PassingStep) : 1.0, mult(ids.Disengage), "RF_AttackLunge" in ids ? mult(ids.RF_AttackLunge) : 1.0])
+            ret += "," + ::Math.round(v * 100).tointeger();
+        return ",\"ai\":[" + ret + "]" + bombs + struck;
     }
     catch (eTaste) {}
     return "";
@@ -77,6 +84,14 @@ F.monsterJson <- function( _actor, _skills )
     // Wounds of the mummy until its next cloud, in pairs of hitpoints.
     local wraps = _skills.getSkillByID("effects.mummy_miasma_aura");
     if (wraps != null) json += ",\"beastN\":" + (wraps.m.DamageAccumulated / 2);
+    // The column a lich has marked for his storm, and which of his spells for one battle are spent.
+    local storm = _skills.getSkillByID("actives.lightning_storm");
+    if (storm != null && storm.m.AffectedTiles.len() != 0) json += ",\"stormX\":" + storm.m.AffectedTiles[0].SquareCoords.X;
+    if (_skills.hasSkill("actives.raise_all_undead"))
+    {
+        local spent = ::Tactical.Entities.getFlags();
+        json += ",\"lichS\":" + ((spent.getAsInt("RaiseAllUndeadUsed") != 0 ? 1 : 0) + (spent.getAsInt("GeomancyOnceUsed") != 0 ? 2 : 0));
+    }
     foreach (id in ["actives.web", "actives.hex"])
     {
         local skill = _skills.getSkillByID(id);

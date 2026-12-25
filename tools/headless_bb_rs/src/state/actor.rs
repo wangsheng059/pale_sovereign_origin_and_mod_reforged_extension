@@ -39,18 +39,31 @@ pub struct Taste {
     pub archer: bool,
     /// Whether it may stay behind with the archers (`ai_protect`).
     pub wards: bool,
+    /// It knows how to lay on hands but never thinks of it.
+    pub no_healer: bool,
+    /// `OverallFormationMult`, `EngageTargetMultipleOpponentsMult` and what the lack of `OverallDefensivenessMult` adds to a
+    /// step: how much it likes friends around it, how much it minds several enemies.
+    pub formation: u16,
+    pub crowd: u16,
+    pub bold: u16,
+    /// `BehaviorMult` of the passing step, of slipping away and of the lunge.
+    pub step: u16,
+    pub slip: u16,
+    pub lunge: u16,
 }
 
 impl Default for Taste {
     fn default() -> Self {
-        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false, lacks: 0, archer: false, wards: false }
+        Taste { hit: 50, damage: 20, wound: 30, leave: 0, recover: 100, wall: 100, armor: 75, bravery: 0, waits: false, lacks: 0, archer: false, wards: false, no_healer: false,
+            formation: 100, crowd: 125, bold: 100, step: 100, slip: 100, lunge: 100 }
     }
 }
 
 impl Taste {
     /// Orcs as their agents have it, for boards that do not say (`ai`): they hardly ever raise a shield or rest.
     pub const ORC: Taste =
-        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false, lacks: 0, archer: false, wards: false };
+        Taste { hit: 50, damage: 25, wound: 25, leave: 0, recover: 0, wall: 25, armor: 80, bravery: 0, waits: false, lacks: 0, archer: false, wards: false, no_healer: false,
+            formation: 100, crowd: 125, bold: 100, step: 100, slip: 100, lunge: 100 };
 
     /// Behaviors that not every agent has, with the skills nobody else would use.
     const LACKS: [(u8, u64); 8] = [
@@ -71,12 +84,16 @@ impl Taste {
     pub fn from_json(v: &serde_json::Value) -> Self {
         let usual = Taste::default();
         let Some(list) = v.as_array() else { return usual };
-        let at = |i: usize, other: u16| list.get(i).and_then(|x| x.as_i64()).map_or(other, |x| x.clamp(0, 2000) as u16);
+        let at = |i: usize, other: u16| list.get(i).and_then(|x| x.as_i64()).map_or(other, |x| x.clamp(0, 4095) as u16);
         Taste {
             hit: at(0, usual.hit), damage: at(1, usual.damage), wound: at(2, usual.wound),
             leave: at(3, 0), recover: at(4, usual.recover), wall: at(5, usual.wall), armor: at(6, usual.armor), bravery: at(7, usual.bravery),
             waits: at(8, 0) > 0, lacks: at(9, 0) as u8, archer: at(9, 0) >> Self::LACKS.len() & 1 != 0,
             wards: at(9, 0) >> (Self::LACKS.len() + 1) & 1 != 0,
+            no_healer: at(9, 0) >> (Self::LACKS.len() + 2) & 1 != 0,
+            formation: at(10, usual.formation), crowd: at(11, usual.crowd),
+            bold: (10_000 / u32::from(at(12, 100).max(50))) as u16,
+            step: at(13, usual.step), slip: at(14, usual.slip), lunge: at(15, usual.lunge),
         }
     }
 }

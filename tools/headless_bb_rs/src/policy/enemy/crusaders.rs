@@ -15,28 +15,78 @@ pub(crate) fn rules_rites(b: &FlatBattleState, uid: usize) -> bool {
     b.has_own_ai(uid) && !b.is_mirror
 }
 
-/// The rites in the order of their scores (`crusader_config.nut`): all of them go before a plain attack.
+/// `AI.Behavior.Score` of the rites (`crusader_config.nut`).
+const INDICTMENT: f32 = 180.0;
+const REDEMPTION: f32 = 220.0;
+const SMITE: f32 = 165.0;
+const DEVASTATION: f32 = 160.0;
+const BLESSING: f32 = 150.0;
+const CLEANSING: f32 = 145.0;
+const SANCTIFICATION: f32 = 145.0;
+const INSPIRATION: f32 = 140.0;
+const MERCY: f32 = 135.0;
+const FLAGELLATION: f32 = 115.0;
+/// What all his other choices are worth together, as recorded: a fighter in reach of the enemy, a priest in the grip of one,
+/// a priest four to six tiles behind the line, anybody on the way.
+const FIGHTING: f32 = 140.0;
+const CORNERED: f32 = 350.0;
+const BEHIND: f32 = 2.0;
+const ON_THE_WAY: f32 = 100.0;
+
+/// One of the rites or anything else, each as often as its score says; those far below the best never.
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    const CUTOFF: f32 = 0.25;
     let a = &b.actors[uid];
     let on_foot = !a.mount.riding || a.is_ranged();
-    let mut rite = None;
-    if a.tac_abil_mask & TAC_CRUS_ANY != 0 {
-        rite = indictment(b, uid).or_else(|| redemption(b, uid));
+    let crusader = a.tac_abil_mask & TAC_CRUS_ANY != 0;
+    let mut rites: Vec<(f32, Rite)> = Vec::new();
+    let mut offer = |score: f32, rite: Option<Rite>| rites.extend(rite.map(|r| (score, r)));
+    if crusader {
+        offer(INDICTMENT, indictment(b, uid));
+        offer(REDEMPTION, redemption(b, uid));
+        offer(BLESSING, blessing(b, uid));
+        offer(CLEANSING, cleansing(b, uid));
+        offer(SANCTIFICATION, sanctification(b, uid));
+        offer(FLAGELLATION, flagellation(b, uid));
         if on_foot {
-            rite = rite.or_else(|| smite(b, uid)).or_else(|| devastation(b, uid));
+            offer(SMITE, smite(b, uid));
+            offer(INSPIRATION, inspiration(b, uid));
+            offer(MERCY, mercy(b, uid));
         }
-        rite = rite.or_else(|| blessing(b, uid)).or_else(|| cleansing(b, uid)).or_else(|| sanctification(b, uid));
-        if on_foot {
-            rite = rite.or_else(|| inspiration(b, uid)).or_else(|| mercy(b, uid));
-        }
-        rite = rite.or_else(|| flagellation(b, uid));
-    } else if on_foot {
-        rite = devastation(b, uid);
     }
-    if rite.is_some_and(|r| r.perform(b, uid)) {
-        return Some(1);
+    if on_foot {
+        offer(DEVASTATION, devastation(b, uid));
+    }
+    if !rites.is_empty() {
+        let rest = everything_else(b, uid);
+        let best = rites.iter().fold(rest, |m, r| m.max(r.0));
+        rites.retain(|r| r.0 >= CUTOFF * best);
+        let rest = if rest >= CUTOFF * best { rest } else { 0.0 };
+        let mut draw = b.rng.next_f32() * (rest + rites.iter().map(|r| r.0).sum::<f32>());
+        for (score, rite) in rites {
+            draw -= score;
+            if draw < 0.0 {
+                if rite.perform(b, uid) {
+                    return Some(1);
+                }
+                break;
+            }
+        }
     }
     keep_distance(b, uid)
+}
+
+fn everything_else(b: &FlatBattleState, uid: usize) -> f32 {
+    let a = &b.actors[uid];
+    let priest = a.tac_abil_mask & (TAC_CRUS_REDEMPTION | TAC_CRUS_BLESSING | TAC_CRUS_SANCTIFY) != 0;
+    let near = (0..b.n_actors).filter(|&o| b.actors[o].side != a.side && b.actors[o].alive_on_map())
+        .map(|o| b.map.tile_dist(a.tile, b.actors[o].tile)).min().unwrap_or(99);
+    match (priest, near) {
+        (true, ..=1) => CORNERED,
+        (true, 3..=5) => BEHIND,
+        (_, ..=2) => FIGHTING,
+        _ => ON_THE_WAY,
+    }
 }
 
 /// Goes before anything else a rider does as well: it costs no action points.

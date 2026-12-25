@@ -11,21 +11,31 @@ use crate::state::*;
 
 const PASSING_STEP: f32 = 60.0;
 const COVER_ALLY: f32 = 60.0;
-/// `EngageTargetValueMult`, `EngageTerrainLevelBonus`, `EngageMultipleOpponentsPenalty` at an agent's usual 1.25,
-/// `EngageBadTerrainPenalty`, `EngageBadTerrainEffectPenalty`.
+/// `EngageTargetValueMult`, `EngageTerrainLevelBonus`, `EngageMultipleOpponentsPenalty`, `EngageBadTerrainPenalty`,
+/// `EngageBadTerrainEffectPenalty`.
 const TARGET: f32 = 20.0;
 const LEVEL: f32 = 9.0;
-const OPPONENT: f32 = 2.5;
+const OPPONENT: f32 = 2.0;
 const BAD_GROUND: f32 = 4.0;
 const FIRE: f32 = 12.0;
-/// What the terms left out here add up to about: with them a small gain is no reason to leave. Fitted to 712 recorded
-/// chances, of which the live AI thought of 55.
-const REST: f32 = 15.0;
+/// `EngageFormationBonus`, for friends within `EngageAllyFormationMaxDistance`.
+const FORMATION: f32 = 8.0;
+const FRIENDS: i32 = 3;
 /// How far ahead he looks.
 const STEPS: usize = 2;
 
 pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
     pass(b, uid) || slips::act(b, uid) || cover(b, uid)
+}
+
+/// What the friends around a tile are worth to him (`queryAllyMagnitude`).
+fn formation(b: &FlatBattleState, uid: usize, tile: i16) -> f32 {
+    let a = &b.actors[uid];
+    let near = b.actors[..b.n_actors].iter().enumerate().filter(|&(i, o)| i != uid && o.side == a.side && o.alive_on_map() && o.morale != MORALE_FLEEING)
+        .map(|(_, o)| b.map.tile_dist(tile, o.tile)).filter(|d| (1..=FRIENDS).contains(d));
+    let near: f32 = near.map(|d| 1.0 - (d - 1) as f32 / FRIENDS as f32).sum();
+    let liking = f32::from(a.taste.formation) / 100.0 * 0.5;
+    if near <= 0.0 || liking <= 0.0 { 0.0 } else { FORMATION * (near * liking).powf(liking) }
 }
 
 /// How good it is to fight from a tile, and how good its best target. `None`: nobody to strike from there.
@@ -43,7 +53,7 @@ fn stand(b: &mut FlatBattleState, uid: usize, tile: i16) -> Option<(f32, f32)> {
         (TARGET * value + LEVEL * (level(tile) - level(b.actors[i].tile)), value)
     });
     let best = best.max_by(|x, y| x.0.total_cmp(&y.0));
-    let mut ground = OPPONENT * zoc_count_at(b, tile, a.side) as f32;
+    let mut ground = OPPONENT * f32::from(a.taste.crowd) / 100.0 * zoc_count_at(b, tile, a.side) as f32 - formation(b, uid, tile);
     if b.map.bad_terrain[tile as usize] != 0 {
         ground += BAD_GROUND;
     }
@@ -115,10 +125,12 @@ fn best_pass(b: &mut FlatBattleState, uid: usize) -> Option<(i16, f32, bool)> {
     let here = stand(b, uid, b.actors[uid].tile).map_or(1.0, |s| s.0.max(1.0));
     let fatigue = f32::from(fatigue);
     // He would rather stay unless there is a good reason.
-    if there + REST <= (here + REST) * (1.25 + 0.01 * fatigue) {
+    if there <= here * (1.25 + 0.01 * fatigue) {
         return None;
     }
-    Some((tile, PASSING_STEP * (there + REST) * slips::freshness(&b.actors[uid]) / fatigue.max(1.0), by_foot.is_some()))
+    let taste = &b.actors[uid].taste;
+    let keen = f32::from(taste.step) / 100.0 * (f32::from(taste.bold) / 100.0).min(2.0);
+    Some((tile, PASSING_STEP * keen * there * slips::freshness(&b.actors[uid]) / fatigue.max(1.0), by_foot.is_some()))
 }
 
 fn pass(b: &mut FlatBattleState, uid: usize) -> bool {
