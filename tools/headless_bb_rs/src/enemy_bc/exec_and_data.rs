@@ -181,7 +181,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 return 0;
             }
             if cand.sub_op == ESUB_DARKFLIGHT {
-                return if dst >= 0 && execute_uc_blood_flight_rs(b, uid, dst, None) { 1 } else { 0 };
+                return u8::from(fly_towards(b, uid, dst));
             }
             if dst < 0 || dst == a.tile { return 0; }
             let steps = b.map.tile_dist(a.tile, dst).clamp(1, 6) as i8;

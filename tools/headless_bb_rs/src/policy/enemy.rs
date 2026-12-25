@@ -8,6 +8,8 @@ mod crusaders;
 mod humans;
 mod undead;
 
+pub use undead::{best_flight, fly_towards, vampires_wait};
+
 use crate::state::*;
 
 /// One scripted step with the codes of `step_actor_regime`; `None` leaves the step to the ordinary policy.

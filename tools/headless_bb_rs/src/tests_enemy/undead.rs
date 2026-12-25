@@ -151,3 +151,77 @@ fn the_banshees_veil_stops_the_blows_of_the_fearful() {
     assert!(lost(4, false) > 0, "the Confident need none");
     assert!(lost(3, true) > 0, "arrows do not care");
 }
+
+fn vampire(id: i64, x: i64, y: i64) -> Value {
+    let mut v = dead(id, x, y, json!([["actives.cleave", 4, 0, 1, 1, 0, HIT], ["actives.darkflight", 4, 0, 1, 6, 0, 8]]), &["vampire"]);
+    v["ap"] = json!(8);
+    v["apMax"] = json!(8);
+    v
+}
+
+fn gap(b: &FlatBattleState, uid: usize, other: usize) -> i32 {
+    b.map.tile_dist(b.actors[uid].tile, b.actors[other].tile)
+}
+
+#[test]
+fn a_vampire_flies_to_the_soft_target_and_strikes() {
+    let mut archer = unit(3, 0, 5, 3);
+    archer["rng"] = json!(true);
+    let mut b = scene(vec![unit(1, 0, 5, 5), vampire(2, 5, 9), archer]);
+    b.actors[2].flags |= FL_IS_RANGED;
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+    assert!(gap(&b, 1, 2) == 1 && b.actors[1].ap == 4, "past the front man, for 4 points");
+    assert_eq!(step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(b.actors[1].ap, 0, "and it had the points to strike");
+}
+
+#[test]
+fn a_vampire_out_of_range_flies_as_far_as_it_can() {
+    let set = || {
+        let mut b = scene(vec![unit(1, 0, 5, 1), vampire(2, 5, 12)]);
+        on_actor_turn_start(&mut b, 1);
+        b
+    };
+    let mut b = set();
+    assert_eq!(gap(&b, 1, 0), 11);
+    assert_eq!(step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!(gap(&b, 1, 0), 5);
+
+    // The model's own action, with a landing tile it cannot reach.
+    let mut b = set();
+    let beside = b.map.neighbors[b.actors[0].tile as usize][0];
+    let far = EnemyBcCand { act_type: EACT_MOVE_FLANK, sub_op: ESUB_DARKFLIGHT, dest_tile: beside, target_uid: 0, ap_cost: 4, fat_cost: 0, aux_tile: -1 };
+    assert_eq!(execute_enemy_bc_cand(&mut b, 1, &far), 1);
+    assert!(b.actors[1].ap == 4 && b.map.tile_dist(b.actors[1].tile, beside) < 11 - 4);
+
+    // And the actions it is offered are all within range.
+    let b = set();
+    let (cands, n) = generate_enemy_bc_cands_v6(&b, 1);
+    let flights: Vec<_> = cands[..n].iter().filter(|c| c.sub_op == ESUB_DARKFLIGHT).collect();
+    assert!(!flights.is_empty() && flights.iter().all(|c| b.map.tile_dist(b.actors[1].tile, c.dest_tile) <= 6));
+}
+
+#[test]
+fn a_vampire_among_walkers_waits_out_the_first_round() {
+    let first = |walkers: i64, round: u16| {
+        let mut units = vec![unit(1, 0, 5, 3), vampire(2, 5, 9)];
+        units.extend((0..walkers).map(|i| dead(10 + i, 2 + i, 11, slash(), &[])));
+        let mut b = scene(units);
+        b.round = round;
+        on_actor_turn_start(&mut b, 1);
+        let result = step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO);
+        (result, gap(&b, 1, 0) < 6)
+    };
+    assert_eq!(first(7, 1), (2, false));
+    assert_eq!(first(3, 1), (1, true), "not in a small company");
+}
+
+#[test]
+fn a_vampire_with_foes_at_hand_stays() {
+    let mut b = scene(vec![unit(1, 0, 5, 5), vampire(2, 5, 6), unit(3, 0, 9, 9)]);
+    on_actor_turn_start(&mut b, 1);
+    let tile = b.actors[1].tile;
+    step_actor_regime(&mut b, 1, REGIME_ENEMY_AGGRO);
+    assert!(b.actors[1].tile == tile && b.actors[1].ap == 4);
+}

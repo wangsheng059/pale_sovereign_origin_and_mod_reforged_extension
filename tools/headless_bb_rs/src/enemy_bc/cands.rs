@@ -1564,28 +1564,10 @@ pub fn generate_enemy_bc_cands_mode(
         if a.has_skill_slot(SSID_UC_BLOOD_FLIGHT) {
             let (df_ap, df_fat) = a.slot_ap_fat(SSID_UC_BLOOD_FLIGHT, 3, 15);
             if a.ap >= df_ap && (!a.uses_fatigue() || a.fat + df_fat <= a.fat_max) {
-                let mut best_df_t = -1i16;
-                let mut best_df_sc = -1e9f32;
-                let mut best_df_tgt = -1i16;
-                for &fi in &foes[..nf] {
-                    let fe = &b.actors[fi];
-                    if b.map.tile_dist(a.tile, fe.tile) > 10 { continue; }
-                    for dir in 0..6 {
-                        let nb = b.map.neighbors[fe.tile as usize][dir];
-                        if nb < 0 || b.occ_actor[nb as usize] >= 0 || b.map.static_blocked[nb as usize] != 0 { continue; }
-                        if b.map.tile_dist(a.tile, nb) > 9 || (b.map.levels[nb as usize] - b.map.levels[fe.tile as usize]).abs() > 1 { continue; }
-                        let sc = if fe.is_ranged() || fe.is_chief() { 55.0 } else { 20.0 }
-                            + (1.0 - fe.hp_pct()) * 30.0 - (zoc_count_at(b, nb, side) as f32) * 8.0;
-                        if sc > best_df_sc {
-                            best_df_sc = sc;
-                            best_df_t = nb;
-                            best_df_tgt = fi as i16;
-                        }
-                    }
-                }
-                if best_df_t >= 0 {
+                let waits = !b.is_mirror && vampires_wait(b, uid);
+                if let Some(flight) = best_flight(b, uid).filter(|_| !waits) {
                     push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
-                        act_type: EACT_MOVE_FLANK, sub_op: ESUB_DARKFLIGHT, dest_tile: best_df_t, target_uid: best_df_tgt,
+                        act_type: EACT_MOVE_FLANK, sub_op: ESUB_DARKFLIGHT, dest_tile: flight.tile, target_uid: flight.target as i16,
                         ap_cost: df_ap as i8, fat_cost: df_fat as i8, aux_tile: -1,
                     });
                 }
