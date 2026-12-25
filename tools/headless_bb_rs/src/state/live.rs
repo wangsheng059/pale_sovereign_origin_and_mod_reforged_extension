@@ -1705,7 +1705,8 @@ fn parse_live_public_value_inner(
             a.mental_brav = av["brvM"].as_f64().unwrap_or(0.0).clamp(-999.0, 999.0).round() as i16;
             let mut actor_skill_map = LiveActorSkillMap::default();
             if let Some(sk_slots) = av.get("skSlots").and_then(|x| x.as_array()) {
-                a.parse_live_skill_slots_with_map(sk_slots, &mut actor_skill_map);
+                let priced = (a.side != 0 && ext_id != root_id_match).then(|| without_price_locks(sk_slots, &av["skWep"])).flatten();
+                a.parse_live_skill_slots_with_map(priced.as_deref().unwrap_or(sk_slots), &mut actor_skill_map);
                 let raw_cmb = a.root_combo_disc_mask;
                 let raw_ot = a.root_offhand_train_disc_mask;
                 let mut remapped_cmb = 0u32;
@@ -2774,4 +2775,22 @@ fn parse_live_public_value_inner(
     state.refresh_dynamic_auras();
     crate::policy::refresh_public_focus_blackboard(&mut state);
     Ok((state, root_uid, skill_maps))
+}
+
+/// The skill rows of an enemy, with those counted as usable that it merely cannot pay for at the moment:
+/// the simulator checks the price itself, when the enemy's own turn comes.
+fn without_price_locks(rows: &[Value], meta: &Value) -> Option<Vec<Value>> {
+    const PRICED_OUT: u64 = (SWEP_LIVE_UA_SPLIT | SWEP_LIVE_USABLE_ONLY) as u64;
+    const MASK: u64 = PRICED_OUT | SWEP_LIVE_AFFORDABLE as u64;
+    let locked = |i: usize| meta[i].as_u64().is_some_and(|m| m & MASK == PRICED_OUT);
+    if !(0..rows.len()).any(locked) {
+        return None;
+    }
+    let mut rows = rows.to_vec();
+    for (i, row) in rows.iter_mut().enumerate() {
+        if let Some(flags) = row.get(6).and_then(Value::as_u64).filter(|_| locked(i)) {
+            row[6] = (flags | u64::from(SSLOT_FL_USABLE)).into();
+        }
+    }
+    Some(rows)
 }

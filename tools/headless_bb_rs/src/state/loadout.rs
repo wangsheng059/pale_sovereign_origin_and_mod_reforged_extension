@@ -1226,6 +1226,16 @@ impl FlatActor {
         (sw_ap, ap_c, fat_c)
     }
 
+    /// A new turn opens the skills the client called unusable, except those used up for the battle.
+    /// Enemies are captured on somebody else's turn, mostly with too few action points left.
+    pub fn unlock_skills(&mut self) {
+        for slot in &mut self.skill_slots[..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS)] {
+            if !is_used_up_for_good(slot.ssid) {
+                slot.flags |= SSLOT_FL_USABLE;
+            }
+        }
+    }
+
     #[inline]
     fn live_slot_blocked(&self, sl: &SkillSlot) -> bool {
         // An unusable pounce slot captured after spending it must not lock the next turn.

@@ -168,6 +168,21 @@ pub const SSID_UC_SUMMON_MINION: u8 = 156;
 pub const SSID_UC_WAVE_OF_TERROR: u8 = 157;
 pub const SSID_PALE_RENDING_POUNCE: u8 = 158;
 
+// Reserved for the enemy scripts of `policy::enemy`: beasts 159-179, undead 180-199, humans 200-209, crusaders 210-219.
+
+/// Skills with one use per battle, or that use up an item.
+pub const fn is_used_up_for_good(ssid: u8) -> bool {
+    matches!(
+        ssid,
+        SSID_THROW_NET | SSID_WARCRY | SSID_HOLD_STEADY | SSID_RF_BLITZKRIEG | SSID_RF_ONSLAUGHT | SSID_RF_BESTIAL_VIGOR
+            | SSID_UNLEASH_PET | SSID_POCKET_SAND | SSID_COAT_POISON | SSID_COAT_SPIDER_POISON | SSID_BOMB_FIRE | SSID_BOMB_DAZE
+            | SSID_BOMB_SMOKE | SSID_BOMB_ACID | SSID_BOMB_HOLY | SSID_BOMB_GRAVE_CHILL | SSID_BGP_DISCERNING
+            | SSID_BGP_SEAL_VANGUARD | SSID_BGP_SEAL_CENTER | SSID_BGP_SEAL_SHADOW | SSID_BGP_HUNTING_HOUR | SSID_VOICE_DAVKUL
+            | SSID_MUSHROOMS | SSID_ANTIDOTE | SSID_SB_HEAL | SSID_SB_MIRACLE | SSID_MARROW_PASTE | SSID_ANCESTRAL_SUMMONS
+            | SSID_PALE_SUMMON | SSID_PALE_SUMMON_ZOMBIE | SSID_PALE_SOUL_CHAIN | SSID_PALE_SOUL_BIND | SSID_PALE_RENDING_POUNCE
+    )
+}
+
 /// Delivery mode bit in `SkillSlot::sec_flags` for `SSID_BOMB_*` slots so hand-thrown (1-3)
 /// and sling-launched (2-6) bombs of the same subtype coexist cleanly without colliding.
 pub const BOMB_SLOT_FL_SLING: u8 = 1 << 0;

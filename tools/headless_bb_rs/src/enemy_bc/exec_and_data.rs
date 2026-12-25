@@ -412,7 +412,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     1
                 } else { 0 }
             } else {
-                step_actor_regime(b, uid, REGIME_ENEMY_AGGRO)
+                step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
             }
         }
         EACT_NECRO_SUMMON => {
@@ -652,7 +652,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
             } else if cand.sub_op == ESUB_MON_SERPENT_HOOK && cand.target_uid >= 0 {
                 if execute_mon_serpent_hook_rs(b, uid, cand.target_uid as usize) { 1 } else { 0 }
             } else {
-                step_actor_regime(b, uid, REGIME_ENEMY_AGGRO)
+                step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
             }
         }
         EACT_AOE_OR_SPECIAL => {
@@ -782,11 +782,25 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                     1
                 } else { 0 }
             } else {
-                step_actor_regime(b, uid, REGIME_ENEMY_AGGRO)
+                step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
             }
         }
-        _ => step_actor_regime(b, uid, REGIME_ENEMY_AGGRO),
+        _ => step_ordinary(b, uid, REGIME_ENEMY_AGGRO),
     }
+}
+
+/// Carry out the chosen candidate. An action the rules refuse must not cost the enemy its turn, as the
+/// live AI then goes on with its next behavior.
+pub fn act_or_improvise(b: &mut FlatBattleState, uid: usize, cand: &EnemyBcCand) -> u8 {
+    let before = (b.actors[uid].ap, b.actors[uid].fat, b.actors[uid].tile);
+    let result = execute_enemy_bc_cand(b, uid, cand);
+    let a = &b.actors[uid];
+    let ends_by_choice = cand.act_type == EACT_WAIT_OR_PASS
+        || cand.act_type == EACT_RECOVER_OR_BREAK && cand.sub_op == ESUB_RECOVER;
+    if result != 0 || ends_by_choice || !a.alive_on_map() || (a.ap, a.fat, a.tile) != before {
+        return result;
+    }
+    step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
 }
 
 /// Execute one enemy step using Enemy BC (`EBC3`, `EBC5`, or `EBC6` L1d micro-expert MoE with dynamic pruning & PvE/Mirror dual aggro).
@@ -794,8 +808,8 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     if uid >= b.n_actors || !b.actors[uid].alive() {
         return 0;
     }
-    if crate::policy::step_rider(b, uid) {
-        return 1;
+    if let Some(result) = step_by_script(b, uid) {
+        return result;
     }
     let (already_acted, is_second_act_sw_choice, can_fast_march, a_wait_spent, a_tile, a_side, a_role) = {
         let a = &b.actors[uid];
@@ -814,7 +828,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
     };
     // EBC6 drives ALL microsteps (s0, s1, s2...); legacy EBC1..5 falls back to AGGRO after first action except 4-5 AP Shieldwall.
     if !model.is_v6_moe && already_acted && !is_second_act_sw_choice {
-        return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
+        return step_ordinary(b, uid, REGIME_ENEMY_AGGRO);
     }
     let mut fam_hint: Option<usize> = None;
     let eff_aggro = if aggro_prob <= 0.0 {
@@ -841,7 +855,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         aggro_prob
     };
     if eff_aggro > 0.0 && b.rng.next_f32() < eff_aggro {
-        return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
+        return step_ordinary(b, uid, REGIME_ENEMY_AGGRO);
     }
     // Fast-path pure distant march BEFORE building EbcTurnCtx (disabled when camp defense is active under EBC6!).
     if can_fast_march && !(model.is_v6_moe && b.is_camp) && (model.is_v5_moe || model.is_v6_moe || a_wait_spent != 0) && a_tile >= 0 {
@@ -857,7 +871,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
             }
         }
         if far {
-            return step_actor_regime(b, uid, REGIME_ENEMY_AGGRO);
+            return step_ordinary(b, uid, REGIME_ENEMY_AGGRO);
         }
     }
     let (cands, nc) = if model.is_v6_moe {
@@ -869,7 +883,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         return 0;
     }
     if nc == 1 {
-        return execute_enemy_bc_cand(b, uid, &cands[0]);
+        return act_or_improvise(b, uid, &cands[0]);
     }
     let ctx = EbcTurnCtx::build(b, uid, fam_hint);
     let fam = ctx.fam;
@@ -994,7 +1008,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
         }
         pick
     };
-    execute_enemy_bc_cand(b, uid, &cands[chosen])
+    act_or_improvise(b, uid, &cands[chosen])
 }
 
 // =================================================================================================

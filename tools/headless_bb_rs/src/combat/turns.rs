@@ -127,6 +127,9 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
             b.actors[uid].skill_slots[i].flags &= !SSLOT_FL_LIVE_CHECKED;
         }
     }
+    if b.actors[uid].side == 1 {
+        b.actors[uid].unlock_skills();
+    }
     b.actors[uid].cmd_swap_spent = 0;
     b.actors[uid].spear_mastery_spent = 0;
     b.actors[uid].battle_flow_spent = 0;

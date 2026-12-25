@@ -378,9 +378,14 @@ struct StepContext<'a> {
 /// Execute one step of an actor under `regime` (`0=default`, `1=cover_screen`, `2=aggressive_hvt`, `3=counter_control`).
 /// Returns `0=END`, `1=ACTED_CONTINUE`, `2=WAIT`.
 pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
-    if super::cavalry::step_rider(b, uid) {
-        return 1;
+    match super::step_by_script(b, uid) {
+        Some(result) => result,
+        None => step_ordinary(b, uid, regime),
     }
+}
+
+/// The part of `step_actor_regime` after the scripts, for callers that have already asked them.
+pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     let regime = if regime == REGIME_ENEMY_BC || regime == REGIME_ENEMY_AGGRO_PURE {
         REGIME_ENEMY_AGGRO
     } else {

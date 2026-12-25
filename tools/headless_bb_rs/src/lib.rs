@@ -57,4 +57,6 @@ mod tests_round14_pale;
 #[cfg(test)]
 mod tests_round14_crusader;
 #[cfg(test)]
+mod tests_enemy;
+#[cfg(test)]
 mod tests_talents;

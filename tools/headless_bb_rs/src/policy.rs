@@ -40,6 +40,7 @@ mod cavalry;
 mod control;
 pub mod crusader;
 mod defense;
+mod enemy;
 mod equipment;
 mod execution;
 mod field_skills;
@@ -80,6 +81,7 @@ pub use defense::{
     shield_bash_fat, shieldwall_costs, shieldwall_precontact_threat,
     shieldwall_starves_valuable_attack_rs,
 };
+pub use enemy::step_by_script;
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub use focus::{
@@ -104,7 +106,7 @@ pub use orders::{
     execute_tactical_buff_targeted_rs,
 };
 pub use playout::{playout_battle, playout_battle_with_deadline};
-pub use regime::{probe_regime_base_action, step_actor_regime};
+pub use regime::{probe_regime_base_action, step_actor_regime, step_ordinary};
 pub use special::{
     execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
     execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,

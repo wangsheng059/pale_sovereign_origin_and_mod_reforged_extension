@@ -19,8 +19,13 @@ const MAX_TARGETS: usize = 5;
 const ITEM_SWAP_AP: i16 = 4;
 const MAX_LAUNCH_TILES: usize = 14;
 
-/// One action of a rider, or of a walker who can slay a mount; `false` leaves the step to the ordinary policy.
-pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> bool {
+/// One step of a rider, or of a walker who can slay a mount, with the codes of `step_actor_regime`;
+/// `None` leaves the step to the ordinary policy.
+pub fn step_rider(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    ride(b, uid).then_some(1)
+}
+
+fn ride(b: &mut FlatBattleState, uid: usize) -> bool {
     if change_weapon(b, uid) {
         return true;
     }
