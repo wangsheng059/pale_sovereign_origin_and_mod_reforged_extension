@@ -2211,13 +2211,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 uItem.m.Attributes.MeleeSkill = 80;
                 uItem.m.Attributes.MeleeDefense = 20;
                 uItem.m.Attributes.Stamina = 100;
+                uItem.m.BGP_Gear = "S:scripts/items/weapons/ancient/ancient_spear";
                 local uPool = ::BGP.NecroPet.getQuirkPool(uItem);
                 c.eq(uPool.find("scripts/skills/bgp_quirks/bgp_quirk_unlife"), null, "ordinary undead pet quirk pool excludes bgp_quirk_unlife");
 
                 local uTile = ::Tactical.getTileSquare(_arena.X + 5, _arena.Y + 5);
                 local uEnt = ::Tactical.spawnEntity("scripts/entity/tactical/bgp_pet/bgp_pet_skeleton_medium", uTile.SquareCoords.X, uTile.SquareCoords.Y);
                 spawned.push(uEnt);
-                uEnt.getItems().clear();
                 uEnt.setItem(uItem);
                 uEnt.setFaction(::Const.Faction.PlayerAnimals);
                 uEnt.applyCompanionScaling();
