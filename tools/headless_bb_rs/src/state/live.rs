@@ -1778,7 +1778,7 @@ fn parse_live_public_value_inner(
                             | "actives.golem_batter" | "actives.golem_knock_out") => SWEP_TIRING,
                         Some("actives.cudgel" | "actives.strike_down") => SWEP_EXHAUSTING,
                         Some("actives.hammer" | "actives.batter") => SWEP_MIN_TEN,
-                        Some("actives.ghastly_touch") => SWEP_GHASTLY,
+                        Some("actives.ghastly_touch" | "actives.ph_champ_ghastly_touch") => SWEP_GHASTLY,
                         Some("actives.greater_flesh_golem_attack") => SWEP_STUNS,
                         Some("actives.censer_strike") => SWEP_CENSER,
                         _ => 0,
@@ -1790,6 +1790,7 @@ fn parse_live_public_value_inner(
                     match sid {
                         "actives.slash_lightning" => a.talents.learn(super::Talent::Lightning),
                         "actives.sling_heavy_stone" => a.talents.learn(super::Talent::HeavyStone),
+                        "actives.ph_champ_ghastly_touch" | "actives.ph_champ_horrific_scream" => a.talents.learn(super::Talent::GhostChampion),
                         _ => {}
                     }
                     if let Some(near) = near_arr.and_then(|arr| arr.get(ri)).and_then(|x| x.as_i64()) {

@@ -5,6 +5,7 @@ mod choices;
 mod company;
 mod crusaders;
 mod cult;
+mod doubles;
 mod humans;
 mod moves;
 mod undead;

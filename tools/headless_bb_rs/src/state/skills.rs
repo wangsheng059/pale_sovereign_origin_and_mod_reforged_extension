@@ -540,7 +540,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.indomitable" => SSID_INDOMITABLE,
         "actives.adrenaline" => SSID_ADRENALINE,
         "actives.recover" => SSID_RECOVER,
-        "actives.rotation" | "actives.barbarian_fury" => SSID_ROTATION,
+        "actives.rotation" | "actives.barbarian_fury" | "actives.serpent_boss_rotation" => SSID_ROTATION,
         "actives.rf_dynamic_duo_shuffle" => SSID_DYNAMIC_DUO_SHUFFLE,
         "actives.rf_dynamic_duo_select_partner" => SSID_DYNAMIC_DUO_SELECT,
         "actives.rf_bestial_vigor" => SSID_RF_BESTIAL_VIGOR,
@@ -605,7 +605,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         "actives.fire_handgonne" => SSID_FIRE_HANDGONNE,
         "actives.fire_mortar" => SSID_FIRE_MORTAR,
         "actives.load_mortar" => SSID_LOAD_MORTAR,
-        "actives.horrific_scream" => SSID_HORRIFIC_SCREAM,
+        "actives.horrific_scream" | "actives.ph_champ_horrific_scream" => SSID_HORRIFIC_SCREAM,
         "actives.raise_undead" | "actives.bgp_necro_raise" => SSID_RAISE_UNDEAD,
         "actives.possess_undead" | "actives.bgp_necro_possess" => SSID_POSSESS_UNDEAD,
         "actives.bgp_necro_flesh_reforge" => SSID_FLESH_REFORGE,
@@ -746,7 +746,7 @@ pub fn ssid_from_name(sid: &str) -> u8 {
         | "actives.wardog_bite" | "actives.warhound_bite"
         | "actives.zombie_bite" | "actives.spider_bite" | "actives.webknecht_bite"
         | "actives.rf_ethereal_bite" | "actives.rf_flail_pole" | "actives.cascade" | "actives.hand_to_hand"
-        | "actives.slash_lightning" | "actives.execute" | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" | "actives.gorge" | "actives.headbutt" => SSID_PRIMARY_MELEE,
+        | "actives.slash_lightning" | "actives.execute" | "actives.greater_flesh_golem_attack" | "actives.ghastly_touch" | "actives.ph_champ_ghastly_touch" | "actives.gorge" | "actives.headbutt" => SSID_PRIMARY_MELEE,
         "actives.rf_zombie_orc_bite" => SSID_ZOMBIE_ORC_BITE,
         "actives.rf_heavy_cleave" => SSID_RF_HEAVY_CLEAVE,
         "actives.rf_great_cleave" => SSID_RF_GREAT_CLEAVE,

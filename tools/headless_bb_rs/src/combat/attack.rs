@@ -504,6 +504,9 @@ pub fn execute_attack_report_hit(
         p_fs.later_hit = false;
         let _ = execute_attack(b, atk_uid, tgt_uid, &p_fs);
     }
+    if executed {
+        super::doubles::after_attack(b, atk_uid, tgt_uid, orig_tgt_tile, prof);
+    }
     (executed, landed_hit)
 }
 

@@ -1388,7 +1388,8 @@ F.serializeActorSkillsJson <- function( _ctx )
             local asid0 = ask0.getID();
             // A rider thrown off mid-search can slay mounts on foot, so the skill the saddle hides is sent too.
             if (ask0.isHidden() && !(asid0 == "actives.pale_slay_mount" && ::PaleSovereign.Mounts.isMounted(u))) continue;
-            if (asid0 == "" || asid0 == "actives.hand_to_hand") continue;
+            // Bare fists count where they are all an enemy has: monks, the sacrifice, the grave revenant.
+            if (asid0 == "" || asid0 == "actives.hand_to_hand" && (u.isPlayerControlled() || u.getMainhandItem() != null)) continue;
             if (asid0 == "actives.companions_tame" || asid0 == "actives.leash_companion")
                 actPet.push(ask0);
             else if (this.isUnleashPetSkillID(asid0))

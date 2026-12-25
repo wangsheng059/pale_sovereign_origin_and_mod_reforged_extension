@@ -83,6 +83,13 @@ talents! {
     HeavyStone = "heavy_stone",
     // `perk.rf_decanus`, `perk.rf_centurion`, `perk.rf_legatus`: commanders of the ancient dead (`state/posture.rs`).
     Decanus = "decanus", Centurion = "centurion", Legatus = "legatus",
+    // BP Augmenteds and Hammer and Rage (`combat/doubles.rs`): `perk.bp_aug.two_weapon_fighter`, `.florentine_stance`, `.monk_training`,
+    // `.qi_energy`, `.spiritual_armor`, `.close_combat_archer`, `perk.hr.woe_of_iron`; the packet checks the monk's bare hands.
+    Twin = "twin", Florentine = "florentine", Monk = "monk", Qi = "qi", Spirit = "spirit", CloseArcher = "close_archer", Woe = "woe",
+    // Pandora's champions: the ghost, told by its skills, and the spider with `actives.ph_champ_venom`.
+    GhostChampion = "ghost_champion", ChampionVenom = "champion_venom",
+    // `effects.mummy_miasma_aura` of the black pyramid's mummy.
+    MummyMiasma = "mummy_miasma",
 }
 
 /// Talents the snapshots list by the id of the skill.

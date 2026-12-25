@@ -74,6 +74,9 @@ F.monsterJson <- function( _actor, _skills )
     }
     local phases = _skills.getSkillByID("effects.spider_boss_phases");
     if (phases != null && phases.getPhase() >= 2) json += ",\"beastN\":" + (6 - phases.getEliteSpawnsLeft());
+    // Wounds of the mummy until its next cloud, in pairs of hitpoints.
+    local wraps = _skills.getSkillByID("effects.mummy_miasma_aura");
+    if (wraps != null) json += ",\"beastN\":" + (wraps.m.DamageAccumulated / 2);
     foreach (id in ["actives.web", "actives.hex"])
     {
         local skill = _skills.getSkillByID(id);

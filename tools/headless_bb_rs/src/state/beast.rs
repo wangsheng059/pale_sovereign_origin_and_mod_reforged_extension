@@ -142,6 +142,9 @@ impl FlatActor {
             }
         }
         let n = |key: &str| av[key].as_i64();
+        if self.talents.has(Talent::MummyMiasma) {
+            self.beast.size = n("beastN").unwrap_or(0).clamp(0, 99) as u8;
+        }
         match self.beast.kind {
             BeastKind::Golem => {
                 self.beast.size = n("beastN").map_or(size_by_hp(&GOLEM, self.hp_max), |size| size.clamp(1, 3) as u8);

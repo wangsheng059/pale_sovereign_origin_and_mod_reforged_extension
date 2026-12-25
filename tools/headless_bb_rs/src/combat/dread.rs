@@ -35,10 +35,38 @@ pub(crate) fn scream(b: &mut FlatBattleState, uid: usize, target: usize) -> bool
     {
         return false;
     }
+    if b.actors[uid].talents.has(Talent::GhostChampion) {
+        champion_scream(b, uid);
+        return true;
+    }
     for _ in 0..4 {
         check_mental(b, target, -1, 0);
     }
     true
+}
+
+/// `actives.ph_champ_horrific_scream`: everybody around him, and an echo from each tile around him.
+fn champion_scream(b: &mut FlatBattleState, uid: usize) {
+    let (here, side) = (b.actors[uid].tile, b.actors[uid].side);
+    let near = |b: &FlatBattleState, center: i16, t: usize| {
+        let foe = &b.actors[t];
+        foe.side != side && can_be_scared(foe) && b.map.tile_dist(center, foe.tile) == 1
+    };
+    for tile in b.map.neighbors[here as usize] {
+        if tile < 0 {
+            continue;
+        }
+        for t in 0..b.n_actors {
+            if b.actors[t].tile == tile && near(b, here, t) {
+                check_mental(b, t, -1, -3);
+            }
+        }
+        for t in 0..b.n_actors {
+            if near(b, tile, t) {
+                check_mental(b, t, -1, -1);
+            }
+        }
+    }
 }
 
 fn in_reach(b: &FlatBattleState, uid: usize, ssid: u8, reach: i32, center: i16) -> bool {

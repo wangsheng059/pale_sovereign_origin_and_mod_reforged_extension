@@ -113,6 +113,8 @@ pub(super) fn spend_soul_protection(b: &mut FlatBattleState, target: usize, atta
 pub(super) fn after_soul_hit(b: &mut FlatBattleState, attacker: usize, target: usize, profile: &AttackProfile, is_head: bool, hp_dmg: i32) {
     talents::after_hit(b, attacker, target, profile, hp_dmg);
     super::beasts::after_blow(b, attacker, target, profile, hp_dmg);
+    super::doubles::champion_hit(b, attacker, target, hp_dmg);
+    super::doubles::after_hit(b, attacker, target, profile, is_head);
     if b.actors[target].soul.species == SOUL_PALADIN {
         b.actors[target].soul.first_hit_round = b.round;
     }

@@ -227,6 +227,11 @@ impl FlatActor {
         self.is_chief() && (self.skills & SK_MENTOR_MASK) != 0
     }
     #[inline]
+    /// Nobody shoots in the grip of an enemy but an archer with `perk.bp_aug.close_combat_archer`.
+    pub fn may_shoot(&self, enemy_zoc: i32) -> bool {
+        enemy_zoc == 0 || self.talents.has(Talent::CloseArcher)
+    }
+
     pub fn is_ranged(&self) -> bool {
         (self.flags & FL_IS_RANGED) != 0
     }

@@ -850,6 +850,16 @@ F.TalentKeys["effects.pale_lich_ward"] <- "lich_ward";
 F.TalentKeys["effects.pale_crusader_seal_inquisitor"] <- "seal_inquisitor";
 F.TalentKeys["effects.pale_chain_hold"] <- "chain_hold";
 F.TalentKeys["perk.pale_crusader_undying_saint"] <- "crusader_saint";
+F.TalentKeys["perk.pale_crusader_reward_punish"] <- "reward_punish";
+F.TalentKeys["perk.bp_aug.two_weapon_fighter"] <- "twin";
+F.TalentKeys["perk.bp_aug.florentine_stance"] <- "florentine";
+F.TalentKeys["perk.bp_aug.monk_training"] <- "monk";
+F.TalentKeys["perk.bp_aug.qi_energy"] <- "qi";
+F.TalentKeys["perk.bp_aug.spiritual_armor"] <- "spirit";
+F.TalentKeys["perk.bp_aug.close_combat_archer"] <- "close_archer";
+F.TalentKeys["perk.hr.woe_of_iron"] <- "woe";
+F.TalentKeys["actives.ph_champ_venom"] <- "champion_venom";
+F.TalentKeys["effects.mummy_miasma_aura"] <- "mummy_miasma";
 
 // Weapon types these talents ask for, by name in Const.Items.WeaponType.
 F.TalentWeapons <- {
@@ -881,6 +891,13 @@ F.talentFits <- function( _key, _skill, _weapon )
 {
     if (_key == "ghostlike")
         return _skill.hasValidStaminaModifier();
+    if (_key == "monk" || _key == "qi" || _key == "spirit")
+        return _skill.isMonkStance();
+    if (_key == "twin")
+    {
+        local other = _skill.getContainer().getActor().getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+        return _weapon != null && other != null && other.isItemType(::Const.Items.ItemType.MeleeWeapon);
+    }
     if (_key == "armor_breaker")
     {
         local I = ::Const.Items;

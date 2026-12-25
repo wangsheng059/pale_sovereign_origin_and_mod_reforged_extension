@@ -1352,7 +1352,7 @@ pub fn generate_enemy_bc_cands_mode(
         && (a.disarm_turns == 0 || pri.is_zombie_orc_bite)
         && a.ap >= pri.ap_cost
         && (!a.uses_fatigue() || a.fat + pri.fat_cost <= a.fat_max)
-        && (!pri.is_ranged || (my_zoc == 0 && has_usable_ammo(&a)));
+        && (!pri.is_ranged || (a.may_shoot(my_zoc) && has_usable_ammo(&a)));
     if can_pri {
         let mut best_t1: i16 = -1;
         let mut best_s1 = -1e9f32;

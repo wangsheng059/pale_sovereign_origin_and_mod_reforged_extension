@@ -192,6 +192,9 @@ pub(super) fn receive_hit(
         perk[0] *= tgt.nimble_arm;
         perk[1] *= tgt.nimble_hp;
     }
+    let spirit = super::doubles::spirit(tgt);
+    ob_reg *= spirit;
+    perk[1] *= spirit;
     if (tgt.perks & PERK_POISE) != 0 {
         ob_reg *= tgt.poise_hp;
         ob_arm *= tgt.poise_arm;

@@ -7,6 +7,7 @@ mod bursts;
 mod charge;
 mod damage;
 mod death;
+mod doubles;
 mod dread;
 mod effects;
 pub(crate) mod uc_cloud;
