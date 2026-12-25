@@ -1659,6 +1659,7 @@
     "patches/autopilot/raise_undead_cast_usable_on.json",
     "patches/black_pyramid/rr_laying_on_hands_usable_on.json",
     "patches/black_pyramid/rr_laying_on_hands_pass_skill.json",
+    "patches/black_pyramid/laying_on_hands_heals.json",
     "patches/black_pyramid/ghoul_devour_usable_on.json",
     "patches/davkul/rattle_enemy_usable_on.json",
     "patches/davkul/sacrifice_ally_move_in_range.json",

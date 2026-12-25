@@ -1,0 +1,8 @@
+{
+  "source": "Black_Pyramid_1.4.5_汉化.zip",
+  "member": "scripts/skills/actives/bp_aug_laying_on_hands_skill.nut",
+  "before": "0119cde505e3e4e1bc7834a0ed75b9956a8eaf56b9295534b023e3ae6775e34c",
+  "after": "174e238402ca0bbae99bc9b1b219ba6c475b5ed428b7650456546033a9ce9608",
+  "old": "\t\t// 1. Heal based on monk's current Resolve. recoverHitpoints clamps to MaxHP.\n\t\tlocal healAmount = this.getHealAmount();\n\t\tif (healAmount > 0)\n\t\t{\n\t\t\ttarget.recoverHitpoints(healAmount, true);\n\t\t}\n",
+  "new": "\t\t// 1. Heal based on monk's current Resolve, up to MaxHP. (recoverHitpoints exists only in the Hardened mod.)\n\t\tlocal healAmount = ::Math.min(this.getHealAmount(), target.getHitpointsMax() - target.getHitpoints());\n\t\tif (healAmount > 0)\n\t\t{\n\t\t\ttarget.setHitpoints(target.getHitpoints() + healAmount);\n\t\t\t::Tactical.EventLog.logEx(::Const.UI.getColorizedEntityName(target) + \"恢复了\" + healAmount + \"点生命值\");\n\t\t}\n"
+}
