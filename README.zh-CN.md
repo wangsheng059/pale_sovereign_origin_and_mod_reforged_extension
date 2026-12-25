@@ -4,7 +4,7 @@
 
 围绕《战场兄弟》（Battle Brothers `1.5.2.3` GOG）**亡灵主宰起源**、**Reforged（重铸）0.9.3 扩展**、原创油画美术与**全起源通用类 AlphaZero 战术自动战斗 AI** 构建的模组合集。
 
-当前版本：**V4.1**（2026-12-24）｜基于 Reforged 0.9.3、MSU 与 Modern Hooks（现代钩子）0.7.0。详细版本更新记录与安装步骤请查阅 [Readme.txt](Readme.txt) 与 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)。
+当前版本：**V4.2**（2026-12-25）｜基于 Reforged 0.9.3、MSU 与 Modern Hooks（现代钩子）0.7.0。详细版本更新记录与安装步骤请查阅 [Readme.txt](Readme.txt) 与 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)。
 
 ## 核心内容
 
@@ -24,13 +24,17 @@
 | **Plan B 独立后端（Gen 92）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 88 权重（`Model Soup Blend` + `G88H`）+ 45 双隐层微专家 MoE 敌方行为克隆 v6.1（`enemy_bc_v6.1.bin`；**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 零拷贝 `PublicBoardView` 24 核 Rust 信念状态 IS-MCTS + `9.13M` 反对称真实后继网络 + L1d 常驻 45 微专家 MoE 对手脑 + Gen 91 攻营/矛墙/高地/安全放狗/Riposte/reach-2 LOS 与第 14 轮 `#148–#163` 双端对齐及方案 A 实机协同 + 默认分级宽预算（`700/1450/2800–3400 ms`，`--standard-budget` 可切回标准预算）+ 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理。 |
 
 - **验证 Plan B 在线**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"enemy_bc_loaded": true` 与 `"ranker_ready": true` 即表示后端已就绪。
-- **主分支新增（尚未发布）**：Plan B 推演敌人时，按录像拟合的原版与重铸 AI 规则使用各类单位的特殊技能，以及脱步、换武器、投弹、劈盾、还击、集结、换位、护卫弓手等动作；只影响自动战斗的判断，不改变游戏里的敌人。
+- **V4.2 平衡重调、修复与 Plan B 敌人 AI 推演同步**：
+  - **亡灵坐骑经济与掉落**：2 阶骸骨战马直造与升级移入 1 级古堡魂炉（营地工坊保持 5 天冷却）；工坊/魂炉/缚骨/上鞍克朗定价上调并开放 1 阶盐封（`4+700+1矿盐`）；敌骑活马/残骸掉落率调为非冠军 `50%`、冠军 `75%`。
+  - **驯兽与死灵宠物重做**：回调宠物血量至 `100%`，改为动态「驯化制约 / 魂缚制约」（非生命 7 项正值属性默认 `−15%`，MSU「配件兄弟 → 驯兽」`0%–30%` 滑块可调；生命/护甲/伤害倍率/负防及商店犬、炼金狼、白灵、荒坟守卫/尸妖王排除）；收敛黑金字塔首领野兽额外 AP 与穿甲；普通死灵宠物移出「死而复生」随机池、「尸毒」调为 `−1 AP / −10% 伤`。
+  - **双冠死斗觉醒与 1 血灵体缚魂**：双冠死斗获胜的「蒙尘冠军」正向加成翻倍（`+10% / +4 疲回 / +10% 穿甲`）且取消 `−25%` 决心惩罚；勇士路线「缚魂锁链」支持直接锚定 `#22 报丧女妖` 等 1 血灵体并保留近防 `−10`、豁免灵体斩首/碎颅误判。
+  - **Plan B 敌人 AI 推演更新**：随包重编 `plan_b_server.exe`，推演敌人按录像拟合的原版与重铸 AI 规则使用各类单位特殊技能及脱步、换武器、投弹、劈盾、还击、集结、换位、护卫弓手等动作；只影响自动战斗判断，不改变游戏里敌人本身。
 
 ## 下载与 Release 附带资料
 
 预构建完整整合包与配套美术档案统一发布于 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，欢迎点一个 GitHub star）：
 
-- **V4.1 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 92 `plan_b_ai\` 独立后端（含 45 微专家 MoE `enemy_bc_v6.1.bin`）。
+- **V4.2 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 92 `plan_b_ai\` 独立后端（含新版 `plan_b_server.exe` 与 45 微专家 MoE `enemy_bc_v6.1.bin`）。
 - **模组美术总档案（PDF）**：《亡灵主宰起源和重铸扩展美术总档案》（103 页 / 1,282 项实装美术资产）。
 - **自动战斗 AI 技术报告（PDF，历史 Release 存档）**：见先前 Release 附带的中英文技术报告 PDF。
 
