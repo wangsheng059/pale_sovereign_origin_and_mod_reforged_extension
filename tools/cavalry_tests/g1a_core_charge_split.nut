@@ -1365,6 +1365,93 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #69: a monk's extra kick waits until the first one has set its man down. Killing him in flight crashed the game.
+    local function test_69_extra_kick_waits_for_landing( _arena, _next )
+    {
+        local c = T.newChecker(), title = "test_69_extra_kick_waits_for_landing";
+        local bar = ::Tactical.TurnSequenceBar, isActive = bar.isActiveEntity, rand = ::Math.rand;
+        local restore = function()
+        {
+            bar.isActiveEntity = isActive;
+            ::Math.rand = rand;
+            ::Time.setVirtualSpeed(1.0);
+        };
+        local kickOnce = function( _speed, _held, _then )
+        {
+            local line = T.findStraightLine(_arena, 3);
+            local spot = function( _i ) { return line.Tiles[_i].SquareCoords; };
+            local monk = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, spot(0).X, spot(0).Y);
+            local man = T.spawnUnit("scripts/entity/tactical/humans/peasant", ::Const.Faction.Enemy, spot(1).X, spot(1).Y);
+            T.equipLoadout(monk);
+            T.equipLoadout(man);
+            man.getBaseProperties().IsImmuneToKnockBackAndGrab = _held;
+            man.getSkills().update();
+            T.givePerk(monk, "scripts/skills/perks/perk_bp_aug_monk_training");
+            monk.setActionPoints(9);
+            monk.setFatigue(0);
+            local from = man.getTile();
+            T.ensureVisible(monk, from);
+            local kick = monk.getSkills().getSkillByID("actives.bp_aug.monk_kick"), onUse = kick.onUse, run = { Kicks = 0, Flight = 0 };
+            kick.onUse = function( _user, _tile )
+            {
+                run.Kicks += 1;
+                local ret = onUse.call(this, _user, _tile);
+                if (run.Kicks == 1 && man.isAlive()) man.setHitpoints(1);
+                return ret;
+            };
+            // Every roll of a hundred succeeds.
+            ::Math.rand = function( ... ) { return vargv.len() == 2 && vargv[0] == 1 && vargv[1] == 100 ? 1 : (vargv.len() == 2 ? rand(vargv[0], vargv[1]) : rand()); };
+            bar.isActiveEntity = function( _e ) { return true; };
+            ::Time.setVirtualSpeed(_speed);
+            local began = ::Time.getRealTimeF(), watch = null;
+            watch = function( _tag )
+            {
+                if (!man.isAlive() || !::Tactical.getNavigator().isTravelling(man)) return;
+                run.Flight = ::Time.getRealTimeF() - began;
+                ::Time.scheduleEvent(::TimeUnit.Real, 5, watch, null);
+            };
+            c.ok(kick.use(from), "the kick is made");
+            watch(null);
+            T.waitUntilIdle(function()
+            {
+                restore();
+                run.Alive <- man.isAlive() && !man.isDying();
+                run.Moved <- run.Alive ? man.getTile().getDistanceTo(from) : 0;
+                if (run.Alive) T.despawnUnit(man);
+                T.despawnUnit(monk);
+                _then(run);
+            });
+        };
+        local step = function( _speed, _held, _then )
+        {
+            try { kickOnce(_speed, _held, _then); }
+            catch (err)
+            {
+                restore();
+                c.ok(false, "exception: " + err);
+                T.finishCase(69, title, c);
+                _next();
+            }
+        };
+        step(1.0, false, function( _slow )
+        {
+            c.ok(_slow.Moved > 0, "a lightly armored man is kicked away: " + _slow.Moved);
+            c.note("flight " + ::Math.round(_slow.Flight * 1000) + "ms");
+            step(60.0, true, function( _held )
+            {
+                c.eq(_held.Kicks, 2, "who stands his ground gets the extra kick");
+                c.eq(_held.Alive, false, "and falls to it");
+                step(60.0, false, function( _fast )
+                {
+                    c.eq(_fast.Kicks, 1, "nobody kicks him where he is no more");
+                    c.eq(_fast.Alive, true, "so he lands alive");
+                    T.finishCase(69, title, c);
+                    _next();
+                });
+            });
+        });
+    };
+
     T.registerGroup(mod, "g1a", {
         Title = "P1 Core Charge, Split, Dismount, Lock, Light/Heavy & Archery",
         Kind = "tactical",
@@ -1389,7 +1476,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_21_mounted_archery(_arena, next); },
                 function(next) { test_45_light_mount_weight_limit(_arena, next); },
                 function(next) { test_55_saddle_armor_thresholds(_arena, next); },
-                function(next) { test_56_split_exact_ledger(_arena, next); }
+                function(next) { test_56_split_exact_ledger(_arena, next); },
+                function(next) { test_69_extra_kick_waits_for_landing(_arena, next); }
             ], _done);
         }
     });
