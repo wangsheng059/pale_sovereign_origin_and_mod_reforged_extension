@@ -642,7 +642,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
                         a.push_bag_weapon(BagWeaponSlot {
                             kind: b_kind, ap_cost: b_ap, fat_cost: b_fat, min_r: b_rmin, max_r: b_rmax,
                             hit_bonus: b_hb, dmg_min: dmin, dmg_max: dmax, arm_mult_pct: am, dir_mult_pct: dm,
-                            ammo, flags: bfl, _pad: 0,
+                            ammo, flags: bfl, make: 0,
                         });
                     }
                 }

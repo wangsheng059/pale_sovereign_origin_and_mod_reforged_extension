@@ -190,3 +190,111 @@ fn a_command_goes_to_the_man_in_the_fight_who_would_act_after_the_enemy() {
     b.actors[4].effects |= EFF_STUNNED;
     assert_eq!(step_by_script(&mut b, 0), None);
 }
+
+const BY_WEAPON: i64 = 1 | 128;
+
+/// A crossbowman with a dagger or another weapon in his bag, at (6, 6), loaded.
+fn crossbowman(bag: Value) -> Value {
+    let mut foe = unit(2, 1, 6, 6);
+    for (key, value) in [("isRng", json!(true)), ("isXbow", json!(true)), ("is2H", json!(true)), ("ammo", json!(5)), ("pMaxR", json!(6)),
+        ("dMin", json!(40)), ("dMax", json!(60)), ("bagSlots", bag)]
+    {
+        foe[key] = value;
+    }
+    foe["skSlots"] = json!([
+        ["actives.shoot_bolt", 3, 4, 1, 6, 15, 1 | 4 | 8, 100, 0, 50, BY_WEAPON | 8],
+        ["actives.reload_bolt", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0],
+        ["actives.recover", 9, 0, 0, 0, 0, 8, 100, 0, 0, 0]
+    ]);
+    foe
+}
+
+#[test]
+fn a_shooter_caught_in_melee_draws_his_sidearm_and_fights() {
+    // The dagger costs nothing, as `rf_free_dagger_swap` has it; the falchion costs four points.
+    for (kind, types, spent) in [(3, 256, 0), (6, 16, 4)] {
+        let mut b = duel(crossbowman(json!([[kind, 4, 12, 1, 1, 0, 15, 35, 60, 20, 0, 0, types, 1]])));
+        assert_eq!(step_by_script(&mut b, 1), Some(1));
+        let a = &b.actors[1];
+        assert_eq!((a.ap, a.is_ranged(), a.dmg_min, a.dmg_max, a.wep_reach), (9 - spent, false, 15, 35, 1));
+        let blow = AttackProfile::primary_of(a);
+        assert_eq!((blow.is_ranged, blow.ap_cost, blow.max_r, (blow.dir_mult * 100.0).round()), (false, 4, 1, 20.0));
+        assert!(a.has_zoc() && a.skills & (SK_PRIMARY_RANGED | SK_RELOAD) == 0 && !a.has_skill_slot(SSID_RELOAD));
+        assert_eq!(step_by_script(&mut b, 1), None);
+        assert_eq!(step_ordinary(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+        assert_eq!(b.actors[1].ap, 5 - spent, "he stabs at once");
+    }
+}
+
+#[test]
+fn a_shooter_keeps_his_weapon_while_he_can_use_it() {
+    let dagger = || json!([[3, 4, 12, 1, 1, 0, 15, 35, 60, 20, 0, 0, 256, 1]]);
+    let far = |foe: Value| {
+        let mut b = scene(vec![unit(1, 0, 6, 2), foe]);
+        on_actor_turn_start(&mut b, 1);
+        b
+    };
+    assert_eq!(step_by_script(&mut far(crossbowman(dagger())), 1), None);
+
+    let mut empty = crossbowman(dagger());
+    empty["ammo"] = json!(0);
+    empty["isLoad"] = json!(false);
+    let mut b = far(empty.clone());
+    assert_eq!(step_by_script(&mut b, 1), Some(1), "no bolt left");
+    assert!(!b.actors[1].is_ranged());
+    empty["bagSlots"] = json!([]);
+    let mut b = far(empty);
+    step_ordinary(&mut b, 1, REGIME_ENEMY_AGGRO);
+    assert!(b.actors[1].is_ranged(), "an empty bag holds no dagger");
+}
+
+/// A swordsman with five throwing axes and a player's archer three tiles away.
+fn axe_thrower(ranged_foe: bool) -> FlatBattleState {
+    let mut me = unit(1, 0, 6, 3);
+    me["isRng"] = json!(ranged_foe);
+    let mut foe = unit(2, 1, 6, 6);
+    foe["hasQH"] = json!(true);
+    foe["wepReach"] = json!(4);
+    foe["wepM"] = json!(16);
+    foe["bagSlots"] = json!([[2, 4, 10, 2, 4, 0, 25, 40, 110, 30, 5, 2, 512, 0]]);
+    foe["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 0, SLASH, 100, 0, 20, BY_WEAPON | 2],
+        ["actives.riposte", 4, 20, 0, 0, 0, 8, 100, 0, 0, 0],
+        ["actives.knock_back", 4, 20, 1, 1, 0, SLASH, 100, 0, 0, 0]
+    ]);
+    let mut b = scene(vec![me, foe]);
+    on_actor_turn_start(&mut b, 1);
+    b
+}
+
+#[test]
+fn a_fighter_throws_what_is_in_his_bag_and_takes_his_own_weapon_back() {
+    let mut b = axe_thrower(true);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    let a = &b.actors[1];
+    let throw = AttackProfile::primary_of(a);
+    assert_eq!((a.ap, a.ammo, a.wep_reach, a.is_ranged(), a.skills & SK_RIPOSTE), (9, 5, 0, true, 0));
+    assert_eq!((throw.is_ranged, throw.min_r, throw.max_r, throw.hit_bonus, throw.dist_pen), (true, 2, 4, 15, -15));
+    assert!(a.has_skill_slot(SSID_KNOCK_BACK), "that one belongs to the shield");
+    assert_eq!(step_ordinary(&mut b, 1, REGIME_ENEMY_AGGRO), 1);
+    assert_eq!((b.actors[1].ammo, b.actors[1].ap), (4, 5));
+
+    // The archer walks up to him: back to the sword with all its skills.
+    let (old, new) = (b.actors[0].tile, b.map.neighbors[b.actors[1].tile as usize][0]);
+    b.actors[0].tile = new;
+    b.actors[0].flags &= !FL_IS_RANGED;
+    b.occ_actor[old as usize] = -1;
+    b.occ_actor[new as usize] = 0;
+    on_actor_turn_start(&mut b, 1);
+    assert_eq!(step_by_script(&mut b, 1), Some(1));
+    let a = &b.actors[1];
+    assert_eq!((a.is_ranged(), a.wep_reach, a.dmg_min, a.dmg_max), (false, 4, 30, 40));
+    assert!(a.has_skill_slot(SSID_RIPOSTE) && a.skills & SK_RIPOSTE != 0);
+    assert_eq!(AttackProfile::primary_of(a).fat_cost, 10);
+    assert_eq!(a.bag_weapons[0].ammo, 4);
+}
+
+#[test]
+fn a_fighter_keeps_his_weapon_when_somebody_can_reach_him() {
+    assert_eq!(step_by_script(&mut axe_thrower(false), 1), None);
+}

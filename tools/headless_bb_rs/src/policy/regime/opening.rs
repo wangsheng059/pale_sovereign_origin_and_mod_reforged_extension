@@ -9,7 +9,9 @@ pub(super) fn try_equipment_and_rally(
     let StepContext { uid, regime, a, side, my_zoc, n_active_foes, min_ed, .. } = *ctx;
 
     // 2b. Out-of-ammo ranged units switch to 1H melee sidearm (never hijack unloaded reloadable crossbows/handgonnes!)
-    if a.is_ranged() && is_ranged_ammo_depleted(&a) {
+    // A live enemy has only what is in his bag, and `enemy/humans/weapons.rs` has drawn it already.
+    let bag_is_known = side == 1 && !b.is_mirror && (a.flags2 & FL2_LIVE_SKILLS) != 0;
+    if a.is_ranged() && is_ranged_ammo_depleted(&a) && !bag_is_known {
         let qh_free = (a.perks & PERK_QUICK_HANDS) != 0 && a.quick_hands_spent == 0;
         let swap_ap: i16 = if qh_free { 0 } else { 4 };
         if a.ap >= swap_ap {

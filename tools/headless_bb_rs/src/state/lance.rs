@@ -161,9 +161,9 @@ impl SpareWeapon {
 }
 
 const TYPE_FLAGS: [(u16, u32); 1] = [(1 << 0, FL_HAS_POLEARM_WEP)];
-const CLEAVER_BIT: u16 = 1 << 1;
-const AXE_BIT: u16 = 1 << 9;
-const TYPE_FLAGS2: [(u16, u32); 7] = [
+pub(super) const CLEAVER_BIT: u16 = 1 << 1;
+pub(super) const AXE_BIT: u16 = 1 << 9;
+pub(super) const TYPE_FLAGS2: [(u16, u32); 7] = [
     (1 << 2, FL2_HAS_MACE_WEP),
     (1 << 3, FL2_HAS_HAMMER_WEP),
     (1 << 4, FL2_HAS_SWORD_WEP),
@@ -173,7 +173,7 @@ const TYPE_FLAGS2: [(u16, u32); 7] = [
     (1 << 8, FL2_HAS_DAGGER_WEP),
 ];
 /// Skills of a melee weapon that leave with it.
-const WEAPON_SKILLS: u64 = SK_STUN | SK_SPLIT_SHIELD | SK_RIPOSTE | SK_SPEARWALL | SK_DECAPITATE | SK_PUNCTURE | SK_HOOK
+pub(super) const WEAPON_SKILLS: u64 = SK_STUN | SK_SPLIT_SHIELD | SK_RIPOSTE | SK_SPEARWALL | SK_DECAPITATE | SK_PUNCTURE | SK_HOOK
     | SK_DISARM | SK_REPEL | SK_PUMMEL | SK_AOE_SWEEP | SK_AOE_THRESH_REAP | SK_AOE_SPLIT;
 
 fn slot_flags(skill: &SpareSkill) -> u16 {
@@ -285,7 +285,7 @@ impl FlatActor {
             && self.slot_wep_meta[i] & SWEP_OFFHAND_ITEM == 0
     }
 
-    fn weapon_types(&self) -> u16 {
+    pub(super) fn weapon_types(&self) -> u16 {
         let mut out = TYPE_FLAGS2.iter().filter(|(_, flag)| self.flags2 & flag != 0).fold(0, |m, (bit, _)| m | bit);
         out |= TYPE_FLAGS.iter().filter(|(_, flag)| self.flags & flag != 0).fold(0, |m, (bit, _)| m | bit);
         if self.flags & FL_HAS_CLEAVER_WEP != 0 { out |= CLEAVER_BIT; }

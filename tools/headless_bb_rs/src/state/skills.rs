@@ -307,6 +307,8 @@ pub const BAG_FL_2H: u8 = 1 << 0;
 pub const BAG_FL_RANGED: u8 = 1 << 1;
 pub const BAG_FL_LOADED: u8 = 1 << 2;
 pub const BAG_FL_AOE: u8 = 1 << 3;
+pub const BAG_FL_BOW: u8 = 1 << 4;
+pub const BAG_FL_XBOW: u8 = 1 << 5;
 
 /// Fixed-size 16-byte zero-heap swappable bag weapon descriptor (`Copy`, replaces hardcoded white-weapon swap stats).
 #[repr(C)]
@@ -324,7 +326,8 @@ pub struct BagWeaponSlot {
     pub dir_mult_pct: u8,
     pub ammo: u8,
     pub flags: u8,
-    pub _pad: u16,
+    /// Weapon types and reach, see `BagWeaponSlot::make_of`.
+    pub make: u16,
 }
 
 /// Extract universal secondary-attack modifier bitflags (`SEC_FL_*`) from an active skill ID.

@@ -1,6 +1,7 @@
 //! Human soldiers, outlaws, orcs and goblins.
 
 mod orders;
+mod weapons;
 
 use crate::state::*;
 
@@ -15,6 +16,10 @@ fn script_of(ssid: u8) -> u8 {
 }
 
 pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
+    let a = &b.actors[uid];
+    if a.n_bag_weapons > 0 && weapons::change(b, uid) {
+        return Some(1);
+    }
     let a = &b.actors[uid];
     let slots = &a.skill_slots[..usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)];
     let scripts = slots.iter().filter(|s| i16::from(s.ap_cost) <= a.ap).fold(0, |all, s| all | script_of(s.ssid));

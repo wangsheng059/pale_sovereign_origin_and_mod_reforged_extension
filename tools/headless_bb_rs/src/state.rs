@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicU64;
 
 mod actor;
+mod bag_weapon;
 mod battle;
 mod flags;
 mod hide;

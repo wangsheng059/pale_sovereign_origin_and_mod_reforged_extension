@@ -1345,7 +1345,7 @@ F.serializeActorBagJson <- function( _ctx )
             {
                 try { if (bi.isLoaded()) { bHGon = true; hgLoaded = true; } } catch (eBHL) {}
             }
-            // Gen 87 Pillar 1: Capture top-2 real swappable bag weapons (`[kind,ap,fat,rmin,rmax,hitb,dMin,dMax,armPct,dirPct,ammo,bfl]`)
+            // Gen 87 Pillar 1: Capture top-2 real swappable bag weapons (`[kind,ap,fat,rmin,rmax,hitb,dMin,dMax,armPct,dirPct,ammo,bfl,types,reach]`)
             local bKind = 0;
             if (isHG) bKind = 4;
             else if (isP) bKind = 1;
@@ -1373,7 +1373,10 @@ F.serializeActorBagJson <- function( _ctx )
                 else if (bKind == 5) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 3; }
                 else if (bIs2H == 1) { bAp = 6; bFat = 15; }
                 local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0);
-                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "]");
+                local bTypes = 0, bReach = -1;
+                try { bTypes = this.weaponTypeBits(bi); } catch (eBTy) {}
+                try { bReach = bi.m.Reach.tointeger(); } catch (eBRe) {}
+                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "]");
             }
         }
         local onlyInBagM = bagBombM & (~(equipBombM & 159));
