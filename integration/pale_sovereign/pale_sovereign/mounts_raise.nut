@@ -40,7 +40,7 @@ local R = {
     CoffinMountTag = "\npale_cmount=",
 
     // §9.1 required hover warning text and numeric rules.
-    MountedPreviewText = "连同原骑唤起，本场有效，消耗该坐骑遗骸与鞍甲掉落资格",
+    MountedPreviewText = "连同原骑复活，本场有效，消耗该坐骑遗骸与鞍甲掉落资格",
     MountRaisePct = 0.45,
     CoffinDurScale = 0.60,
     CoffinRecoveryPct = 50,
@@ -1164,7 +1164,7 @@ M.getChargeBlock = function( _actor )
         local roundNow = 0;
         try { roundNow = ::Time.getRound(); } catch (e) { roundNow = 0; }
         if (roundNow <= state.RaisedNoChargeRound)
-            return "唤起当回合不能冲锋";
+            return "复活当回合不能冲锋";
     }
     return null;
 };
@@ -1375,7 +1375,7 @@ if ("Necro" in ::BGP)
         {
             R.rollbackRaise(snap, null);
             if (raiseErr != null)
-                ::logError("[亡灵主宰·骑兵] 起尸失败，已原子回滚：" + raiseErr);
+                ::logError("[亡灵主宰·骑兵] 复活失败，已原子回滚：" + raiseErr);
             return null;
         }
 
@@ -1451,7 +1451,7 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
             id = 91,
             type = "text",
             icon = "ui/icons/special.png",
-            text = (_isSoulBind ? "锁魂复生形态：" : "起尸形态：") + ::MSU.Text.colorPositive("骑乘【" + preview.MountName + "】")
+            text = (_isSoulBind ? "锁魂复生形态：" : "复活形态：") + ::MSU.Text.colorPositive("骑乘【" + preview.MountName + "】")
                 + "（" + riderNote + "临时耐久 " + preview.MountDur + " / " + preview.MountDurMax + armorText + "，起身当轮禁冲）"
         });
         _tooltip.push({
@@ -1473,7 +1473,7 @@ R.appendTilePreviewRows <- function( _skill, _tile, _tooltip, _isSoulBind )
             id = 91,
             type = "text",
             icon = "ui/icons/special.png",
-            text = (_isSoulBind ? "锁魂复生形态：" : "起尸形态：") + "步行" + (_isSoulBind ? "（骑手满生命）" : "") + "；消耗：" + costText
+            text = (_isSoulBind ? "锁魂复生形态：" : "复活形态：") + "步行" + (_isSoulBind ? "（骑手满生命）" : "") + "；消耗：" + costText
         });
     }
 };
@@ -1490,12 +1490,12 @@ R.buildSkillHitFactors <- function( _skill, _targetTile, _isSoulBind )
         return ret;
     if (preview.Mounted)
     {
-        ret.push({ icon = "ui/tooltips/positive.png", text = "骑乘唤起：" + preview.MountName + "（" + preview.MountDur + " / " + preview.MountDurMax + "，起身当轮禁冲）" });
+        ret.push({ icon = "ui/tooltips/positive.png", text = "连同坐骑复活：" + preview.MountName + "（" + preview.MountDur + " / " + preview.MountDurMax + "，起身当轮禁冲）" });
         ret.push({ icon = "ui/tooltips/negative.png", text = preview.WarningText });
     }
     else
     {
-        ret.push({ icon = "ui/icons/special.png", text = "步行唤起" });
+        ret.push({ icon = "ui/icons/special.png", text = "只复活骑手，步行作战" });
     }
     return ret;
 };
@@ -1511,7 +1511,7 @@ mod.hook("scripts/skills/actives/bgp_necro_raise_skill", function(q)
                 id = 15,
                 type = "text",
                 icon = "ui/icons/special.png",
-                text = "同击同格双亡的敌方非祝圣骑兵（需能唤起非人尸体）将沿用同一次费用连同原骑唤起为临时亡灵坐骑（45% 耐久、镜像残甲、起身当轮禁冲），并消耗该坐骑遗骸与鞍甲掉落资格"
+                text = "同击同格双亡的敌方非祝圣骑兵（需能复活非人尸体）将沿用同一次费用连同原骑复活为临时亡灵坐骑（45% 耐久、镜像残甲、起身当轮禁冲），并消耗该坐骑遗骸与鞍甲掉落资格"
             });
         }
         return ret;

@@ -138,7 +138,7 @@ S.traitPoolForKind <- function( _kind )
     return pool;
 };
 
-// 2.1.2 负面特质：队伍里等级最高的亡灵法师学会死灵精通后，新唤起的亡灵与锁魂者有 50% 概率过滤这些负面特质
+// 2.1.2 负面特质：队伍里等级最高的亡灵法师学会死灵精通后，新征召的亡灵与锁魂者有 50% 概率过滤这些负面特质
 S.NecroMasteryNegFilterPct <- 50;
 S.UndeadNegativeTraits <- ["trait.clumsy", "trait.dumb", "trait.fat", "trait.clubfooted", "trait.tiny", "trait.fragile",
     "trait.pale_putrid", "trait.pale_brittle", "trait.pale_frail_bone",
@@ -1227,7 +1227,7 @@ S.recruitPanel <- function( _screen )
         this.option(_screen, "返回营地", @() "@camp");
         return;
     }
-    _screen.Text = "在 " + site.Name + " 唤起一具亡灵，花费 " + this.recruitCost() + " 点防腐尸骸，每处限一次。"
+    _screen.Text = "在 " + site.Name + " 征召一具亡灵，花费 " + this.recruitCost() + " 点防腐尸骸，每处限一次。"
         + (this.undeadTraitsPurified() ? "亡灵法术精通已生效：负面特质有 50% 概率被剔除。" : "等级最高的亡灵法师掌握亡灵法术精通后，负面特质有 50% 概率被剔除。");
     foreach (kind in this.UndeadKindOrder)
     {

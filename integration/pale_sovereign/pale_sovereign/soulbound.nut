@@ -161,7 +161,7 @@ S.SoulPerks <- {
     barrow_chant = { Name = "墓穴挽歌", Icon = "skills/pale_sb_barrow_chant",
         Description = "每回合开始时，3 格内的敌人受挽歌影响直到其下一回合结束：士气每低于稳定一级，造成的伤害 −10%。" },
     necro_attune = { Name = "死灵共鸣", Icon = "skills/pale_sb_necro_attune",
-        Description = "在场时，「复活死者」唤起的亡灵生命上限 +10（不叠加）。" },
+        Description = "在场时，「复活死者」复活的亡灵生命上限 +10（不叠加）。" },
     blinding_hex = { Name = "致盲禁咒", Icon = "skills/pale_sb_blinding_hex",
         Description = "攻击命中后目标陷入致盲：近战技能、远程技能 −15，持续到其下一回合结束。" },
     blood_thirst = { Name = "血之渴", Icon = "skills/pale_sb_blood_thirst",

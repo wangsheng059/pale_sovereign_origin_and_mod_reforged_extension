@@ -459,7 +459,7 @@
                 shortLabel: "征召 " + recM[1] + " 号 · " + recM[2].replace(/\s+$/g, ""),
                 title: cand ? (recM[1] + " 号 · " + cand.header) : ("征召 " + recM[1] + " 号 · " + recM[2]),
                 cost: recM[3] ? ("消耗：" + recM[3]) : "",
-                desc: explicitDesc || (cand ? cand.summary : "从待选名册中唤起该常驻亡灵加入战团。")
+                desc: explicitDesc || (cand ? cand.summary : "从待选名册中征召该常驻亡灵加入战团。")
             };
         }
 
