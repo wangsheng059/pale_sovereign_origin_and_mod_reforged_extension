@@ -170,24 +170,21 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 let au = cand.target_uid as usize;
                 let rot_ap = (cand.ap_cost as i16).max(2);
                 let rot_fat = cand.fat_cost as i16;
-                if au < b.n_actors && b.actors[au].alive() && b.actors[au].side == a.side
-                    && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted()
+                if crate::policy::rotation_pair_ok(b, uid, au)
                     && b.actors[uid].ap >= rot_ap && b.actors[uid].can_afford_skill_fat(rot_fat)
                 {
                     let t_me = b.actors[uid].tile;
                     let t_al = b.actors[au].tile;
-                    if b.map.tile_dist(t_me, t_al) == 1 {
-                        b.actors[uid].ap -= rot_ap;
-                        b.actors[uid].spend_skill_fat(rot_fat);
-                        b.actors[uid].used_skill = 1;
-                        b.actors[uid].tile = t_al;
-                        b.actors[au].tile = t_me;
-                        b.occ_actor[t_al as usize] = uid as i16;
-                        b.occ_actor[t_me as usize] = au as i16;
-                        b.actors[uid].last_rot_partner_uid = au as i16;
-                        b.refresh_dynamic_auras();
-                        return 1;
-                    }
+                    b.actors[uid].ap -= rot_ap;
+                    b.actors[uid].spend_skill_fat(rot_fat);
+                    b.actors[uid].used_skill = 1;
+                    b.actors[uid].tile = t_al;
+                    b.actors[au].tile = t_me;
+                    b.occ_actor[t_al as usize] = uid as i16;
+                    b.occ_actor[t_me as usize] = au as i16;
+                    b.actors[uid].last_rot_partner_uid = au as i16;
+                    b.refresh_dynamic_auras();
+                    return 1;
                 }
                 return 0;
             }

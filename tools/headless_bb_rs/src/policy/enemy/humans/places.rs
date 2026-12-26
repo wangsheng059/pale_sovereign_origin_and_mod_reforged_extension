@@ -5,10 +5,9 @@
 
 use super::{blows, payable, wins_draw};
 use crate::hex::zoc_count_at;
-use crate::policy::{execute_candidate_rs, CandidateAction, REGIME_ENEMY_AGGRO};
+use crate::policy::execution::{rotation_pair_ok, try_rotate};
 use crate::state::*;
 
-const ROTATION_KIND: u8 = 14;
 /// What the recorded offers scored, half of them within a fifth of it.
 const SCORE: f32 = 300.0;
 /// `actives.barbarian_fury` costs hardly any fatigue.
@@ -22,13 +21,12 @@ const PRESSED: i32 = 2;
 pub(super) fn change(b: &mut FlatBattleState, uid: usize) -> bool {
     let Some(friend) = friend(b, uid) else { return false };
     let other = blows::attack_scores(b, uid).map_or(1.0, |(all, _)| all);
-    let swap = CandidateAction::new(ROTATION_KIND, b.actors[friend].tile, friend as i16, 0);
-    wins_draw(b, SCORE, other) && execute_candidate_rs(b, uid, &swap, REGIME_ENEMY_AGGRO) == 1
+    wins_draw(b, SCORE, other) && try_rotate(b, uid, friend, -1)
 }
 
 fn friend(b: &FlatBattleState, uid: usize) -> Option<usize> {
     let a = &b.actors[uid];
-    let (_, fatigue) = payable(a, SSID_ROTATION).filter(|_| !a.is_rooted() && !a.is_ranged() && a.last_rot_partner_uid < 0)?;
+    let (_, fatigue) = payable(a, SSID_ROTATION).filter(|_| a.skills & SK_ROTATION != 0 && !a.is_ranged() && a.last_rot_partner_uid < 0)?;
     let mine = zoc_count_at(b, a.tile, a.side);
     let helps = |o: &FlatActor| {
         let his = zoc_count_at(b, o.tile, o.side);
@@ -42,7 +40,7 @@ fn friend(b: &FlatBattleState, uid: usize) -> Option<usize> {
         .map(|t| b.occ_actor[t as usize] as usize)
         .filter(|&i| {
             let o = &b.actors[i];
-            o.side == a.side && o.alive_on_map() && !o.is_ranged() && !o.is_rooted() && !o.is_stunned() && helps(o)
+            !o.is_ranged() && rotation_pair_ok(b, uid, i) && helps(o)
         })
         .min_by(|&x, &y| left(&b.actors[x]).total_cmp(&left(&b.actors[y])))
 }

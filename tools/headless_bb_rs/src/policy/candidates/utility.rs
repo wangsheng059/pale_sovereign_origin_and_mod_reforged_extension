@@ -33,15 +33,7 @@ pub(super) fn add_rescues(
                 for au in 0..b.n_actors {
                     if au == uid || !b.is_root_skill_target_ok(uid, slot_opt, SSID_ROTATION, au) { continue; }
                     let al = &b.actors[au];
-                    if !al.alive() || al.side != side || al.tile < 0 || al.is_rooted() || al.is_stunned()
-                        || al.is_immobile_mortar() || (al.effects & EFF_UNHOLD_RACIAL) != 0
-                    {
-                        continue;
-                    }
-                    let d = b.map.tile_dist(a.tile, al.tile);
-                    if d != 1 || (b.map.levels[a.tile as usize] - b.map.levels[al.tile as usize]).abs() > 1 {
-                        continue;
-                    }
+                    if !crate::policy::execution::rotation_pair_ok(b, uid, au) { continue; }
                     let az = zoc_count_at(b, al.tile, side);
                     let proactive_ranged_extract = !a.is_ranged()
                         && !a.is_chief()

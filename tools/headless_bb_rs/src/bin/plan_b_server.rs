@@ -438,7 +438,7 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
 }
 
 /// 1:1 port of `tools/headless_bb/rollout_server.py::evaluate_plan_b_rust_gpu`.
-fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_ms: i64, st: &ServerState) -> Value {
+fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_ms: i64, st: &ServerState, max_sims: u32) -> Value {
     let t0 = Instant::now();
     let wide_budget = val_bool(payload, "wide_budget", val_bool(payload, "wideBudget", st.wide_budget));
     let max_budget_cap = if wide_budget { 4000 } else { 1050 };
@@ -629,7 +629,7 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
     // Shared Rust Plan B decision core (1:1 identical with offline pure-Rust evaluator `plan_b_eval.rs`)!
     let dec_cfg = PlanBDecisionConfig {
         budget_ms,
-        max_sims: 0,
+        max_sims,
         n_beliefs,
         mode_macro,
         fallback_regime,
@@ -1294,7 +1294,7 @@ fn handle_client(stream: TcpStream, st: Arc<ServerState>) {
                         if let Some(_guard) = guard_opt {
                             let eval_t0 = Instant::now();
                             let out = match panic::catch_unwind(AssertUnwindSafe(|| {
-                                evaluate_plan_b_gen81(&payload, body_bytes.len(), default_budget, &st)
+                                evaluate_plan_b_gen81(&payload, body_bytes.len(), default_budget, &st, 0)
                             })) {
                                 Ok(val) => val,
                                 Err(panic_payload) => {
@@ -1384,8 +1384,8 @@ fn run_self_test(st: &ServerState) -> Result<(), String> {
         "mode_macro": false
     });
     // Warmup + verify
-    let _ = evaluate_plan_b_gen81(&sample, 0, 120, st);
-    let r = evaluate_plan_b_gen81(&sample, 0, 160, st);
+    let _ = evaluate_plan_b_gen81(&sample, 0, 120, st, 0);
+    let r = evaluate_plan_b_gen81(&sample, 0, 160, st, 0);
     if !val_bool(&r, "ok", false) {
         return Err(format!("self-test failed: {r}"));
     }
@@ -1433,6 +1433,7 @@ fn server_main() {
     let mut audit_4table_arg: Option<String> = std::env::var("BB_AUDIT_4TABLE_LOG").ok().filter(|s| !s.trim().is_empty());
     let mut force_cpu = false;
     let mut self_test_only = false;
+    let mut replay_cap = None;
     let mut enable_fast_screen = DEFAULT_ENABLE_FAST_SCREEN;
     let mut fast_screen_p0 = DEFAULT_FAST_SCREEN_P0;
     let mut fast_screen_p2_max = DEFAULT_FAST_SCREEN_P2_MAX;
@@ -1492,6 +1493,13 @@ fn server_main() {
             "--cpu" => {
                 force_cpu = true;
                 i += 1;
+            }
+            "--replay-stdin" => {
+                // Offline only. HTTP callers cannot override the time budget with a simulation cap.
+                replay_cap = Some(args.get(i + 1).and_then(|v| v.parse::<u32>().ok())
+                    .unwrap_or_else(|| { eprintln!("--replay-stdin requires a simulation cap (0 for timed)"); std::process::exit(2) }));
+                self_test_only = true;
+                i += 2;
             }
             "--self-test" => {
                 self_test_only = true;
@@ -1965,6 +1973,14 @@ fn server_main() {
         eprintln!("[Self-Test] ERROR: {e}");
         if self_test_only {
             std::process::exit(1);
+        }
+    }
+    if let Some(cap) = replay_cap {
+        for line in std::io::stdin().lock().lines() {
+            let line = line.expect("read replay request");
+            let payload: Value = serde_json::from_str(&line).expect("one JSON request per line");
+            let result = evaluate_plan_b_gen81(&payload, line.len(), 500, &state, cap);
+            println!("REPLAY {result}");
         }
     }
     if self_test_only {

@@ -66,6 +66,7 @@ Prebuilt packages and the Art Archive PDF are published in [GitHub Releases](htt
   ```bash
   cargo build --release --no-default-features --bin plan_b_server
   ```
+  For offline regression checks run `python bench_planb_replay.py --output baseline.json` in the same folder. Use `--compare baseline.json --output candidate.json` to check a later build. The runner needs the local Gen 92 captures and TensorRT FP16 models. It feeds JSON lines to `--replay-stdin 448` without opening a port. Use `--cap 0` separately for timed runs.
 
 ## License and Third-Party Material
 

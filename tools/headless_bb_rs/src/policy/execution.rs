@@ -240,6 +240,59 @@ pub(crate) fn try_execute_aoe_kind(
     fired
 }
 
+/// Physical restrictions shared by the ordinary, scripted and learned rotation policies.
+pub(crate) fn rotation_pair_ok(b: &FlatBattleState, uid: usize, other: usize) -> bool {
+    if uid >= b.n_actors || other >= b.n_actors || uid == other {
+        return false;
+    }
+    let (a, o) = (&b.actors[uid], &b.actors[other]);
+    a.side == o.side && a.alive_on_map() && o.alive_on_map()
+        && !a.mount.wheeled && !a.is_rooted() && !o.is_rooted() && !o.is_stunned()
+        && !o.is_immobile_mortar() && o.effects & EFF_UNHOLD_RACIAL == 0
+        && b.map.tile_dist(a.tile, o.tile) == 1
+        && (b.map.levels[a.tile as usize] - b.map.levels[o.tile as usize]).abs() <= 1
+}
+
+/// A scripted action must decline locally on failure. Re-entering the regime here
+/// lets the same actor pick the same illegal swap again without spending AP.
+pub(super) fn try_rotate(b: &mut FlatBattleState, uid: usize, au: usize, slot: i8) -> bool {
+    if !rotation_pair_ok(b, uid, au) {
+        return false;
+    }
+    let a = &b.actors[uid];
+    let (rot_ap, rot_fat, _, _) = resolve_cand_slot_cost_range(a, slot, SSID_ROTATION, 4, 25, 1, 1);
+    if a.skills & SK_ROTATION == 0 || a.ap < rot_ap || !a.can_afford_skill_fat(rot_fat) {
+        return false;
+    }
+    let (side, t_me, t_al) = (a.side, a.tile, b.actors[au].tile);
+    let u_pre_zoc = crate::hex::zoc_count_at(b, t_me, side);
+    let al_pre_zoc = crate::hex::zoc_count_at(b, t_al, side);
+    b.actors[uid].ap -= rot_ap;
+    b.actors[uid].spend_skill_fat(rot_fat);
+    b.actors[uid].used_skill = 1;
+    on_actor_used_active_skill(b, uid, false);
+    on_non_free_skill_executed(b, uid, rot_ap, false, false, false, false, false);
+    apply_fly_swarm_action_fatigue(b, uid);
+    b.actors[uid].tile = t_al;
+    b.actors[au].tile = t_me;
+    b.actors[uid].mount.displaced(t_al, u_pre_zoc >= 1);
+    b.actors[au].mount.displaced(t_me, false);
+    if al_pre_zoc >= 1 && u_pre_zoc == 0 {
+        b.actors[au].rot_rescued_round = b.round;
+    } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
+        b.actors[uid].rot_rescued_round = b.round;
+    }
+    b.actors[uid].deep_cuts_target_uid = -1;
+    b.actors[uid].last_rot_partner_uid = au as i16;
+    b.occ_actor[t_al as usize] = uid as i16;
+    b.occ_actor[t_me as usize] = au as i16;
+    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
+    validate_cover_ally_links(b, uid);
+    validate_cover_ally_links(b, au);
+    b.refresh_dynamic_auras();
+    true
+}
+
 /// Apply one atomic `CandidateAction` on `b` (`0=END`, `1=ACTED`, `2=WAIT`).
 pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &CandidateAction, fallback_regime: u8) -> u8 {
     if uid >= b.n_actors || !b.actors[uid].alive_on_map() {
@@ -622,51 +675,11 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         14 => {
-            // Pure Rotation (`d == 1`; Gen 88 #42 moved BGP Feint to standalone `BGP_FEINT_KIND = 84`)
-            let au = cand.target_uid as usize;
-            let (rot_ap, rot_fat, _, _) =
-                resolve_cand_slot_cost_range(&b.actors[uid], cand.slot_idx, SSID_ROTATION, 4, 25, 1, 1);
-            if (b.actors[uid].skills & SK_ROTATION) != 0
-                && !b.actors[uid].mount.wheeled
-                && au < b.n_actors && b.actors[au].alive_on_map() && b.actors[au].side == side
-                && !b.actors[uid].is_rooted() && !b.actors[au].is_rooted() && !b.actors[au].is_stunned()
-                && !b.actors[au].is_immobile_mortar() && (b.actors[au].effects & EFF_UNHOLD_RACIAL) == 0
-                && b.actors[uid].ap >= rot_ap
-                && b.actors[uid].can_afford_skill_fat(rot_fat)
-            {
-                let t_me = b.actors[uid].tile;
-                let t_al = b.actors[au].tile;
-                let d = b.map.tile_dist(t_me, t_al);
-                if d == 1 && (b.map.levels[t_me as usize] - b.map.levels[t_al as usize]).abs() <= 1 {
-                    let u_pre_zoc = crate::hex::zoc_count_at(b, t_me, side);
-                    let al_pre_zoc = crate::hex::zoc_count_at(b, t_al, side);
-                    b.actors[uid].ap -= rot_ap;
-                    b.actors[uid].spend_skill_fat(rot_fat);
-                    b.actors[uid].used_skill = 1;
-                    on_actor_used_active_skill(b, uid, false);
-                    on_non_free_skill_executed(b, uid, rot_ap, false, false, false, false, false);
-                    apply_fly_swarm_action_fatigue(b, uid);
-                    b.actors[uid].tile = t_al;
-                    b.actors[au].tile = t_me;
-                    b.actors[uid].mount.displaced(t_al, u_pre_zoc >= 1);
-                    b.actors[au].mount.displaced(t_me, false);
-                    if al_pre_zoc >= 1 && u_pre_zoc == 0 {
-                        b.actors[au].rot_rescued_round = b.round;
-                    } else if u_pre_zoc >= 1 && al_pre_zoc == 0 {
-                        b.actors[uid].rot_rescued_round = b.round;
-                    }
-                    b.actors[uid].deep_cuts_target_uid = -1;
-                    b.actors[uid].last_rot_partner_uid = au as i16;
-                    b.occ_actor[t_al as usize] = uid as i16;
-                    b.occ_actor[t_me as usize] = au as i16;
-                    b.actors[uid].effects2 |= EFF2_STEADY_BRACE_BROKEN;
-                    validate_cover_ally_links(b, uid);
-                    validate_cover_ally_links(b, au);
-                    b.refresh_dynamic_auras();
-                    return 1;
-                }
+            if try_rotate(b, uid, cand.target_uid as usize, cand.slot_idx) {
+                1
+            } else {
+                step_actor_regime(b, uid, fallback_regime)
             }
-            step_actor_regime(b, uid, fallback_regime)
         }
         15 | 16 | MOVE_ENGAGE_KIND | MOVE_RETREAT_KIND | MOVE_SCREEN_KIND | MOVE_ANTI_CHARGE_KIND | MOVE_OCCUPY_CORPSE_KIND => {
             let dest = cand.dest_tile;
