@@ -552,7 +552,7 @@ pub fn route_snapshot_summary_json(b: &FlatBattleState) -> String {
 mod tests {
     use super::*;
     use crate::search::{swap_packed_board_batch, F_ENT, F_GLOBAL};
-    use crate::state::{FastRng, FlatMap, MAX_ACTORS, MAX_TILES};
+    use crate::state::{FastRng, FlatMap, MAX_TILES};
     use std::sync::Arc;
 
     fn make_empty_state(n_tiles: usize) -> FlatBattleState {
@@ -600,7 +600,7 @@ mod tests {
 
         FlatBattleState {
             map: Arc::new(fmap),
-            actors: [FlatActor::default(); MAX_ACTORS],
+            actors: Default::default(),
             n_actors: 0,
             init_actor_count: 0,
             occ_actor: [-1; MAX_TILES],

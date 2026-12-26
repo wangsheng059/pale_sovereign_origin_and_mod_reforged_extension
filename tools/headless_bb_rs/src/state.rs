@@ -38,7 +38,7 @@ pub use actor::{Taste,
 pub use graves::Graves;
 pub use hide::{DamageKind, Hide};
 pub use lance::*;
-pub use battle::{CavalryRound, CorpseGearInfo, FlatBattleState};
+pub use battle::{ActorRoster, CavalryRound, CorpseGearInfo, FlatBattleState};
 pub use beast::{BeastKind, BeastState, Brood};
 pub use flags::*;
 pub use flight::*;

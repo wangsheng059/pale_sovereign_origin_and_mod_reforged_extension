@@ -3088,6 +3088,10 @@ mod contact_coverage_tests {
         let mut state = Box::new(source.fast_clone(3));
         let address = state.as_ref() as *const _;
         let shots = state.queued_shots.as_ptr();
+        let next = source.n_actors;
+        state.actors[next] = state.actors[0];
+        state.n_actors += 1;
+        state.actors[next].flight.flags = 7;
         state.actors[0].flight.flags ^= 1;
         state.actors[0].mount.dur += 1;
         state.uc_infections.push((2, 3));
@@ -3102,6 +3106,8 @@ mod contact_coverage_tests {
             term_score: 2.0, pending_expand: None };
         let (b, path) = DescendResult::prepare(Some(old), &source, 123, 4);
         assert_eq!(address, b.as_ref() as *const _);
+        assert_eq!(b.actors.len(), source.actors.len());
+        assert_eq!(b.n_actors, source.n_actors);
         assert_eq!(shots, b.queued_shots.as_ptr());
         assert!(path.is_empty());
         assert_eq!(b.rng.state, source.fast_clone(123).rng.state);

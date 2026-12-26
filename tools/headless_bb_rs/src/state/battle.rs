@@ -12,8 +12,6 @@ use super::stats::apply_pos_mult_f32;
 use super::{MAX_ACTORS, MAX_SKILL_SLOTS, MAX_TILES, MAX_TQ};
 use std::sync::Arc;
 
-/// Complete mutable tactical battle state (~16 KB contiguous stack-copyable struct!).
-/// Inheritable shield & weapon metadata recorded on a fallen corpse tile (`#116`).
 /// `M.Battle.*Rounds`: actors (one bit each) that already used these up this round.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct CavalryRound {
@@ -39,10 +37,71 @@ pub struct CorpseGearInfo {
     pub stam_pen: i16,
 }
 
+/// Keep only initialized actors in the hot clone path. Dead actors retain their
+/// indices and full gear. Spare capacity is never read or copied between branches.
+#[derive(Default)]
+pub struct ActorRoster(Vec<FlatActor>);
+
+impl Clone for ActorRoster {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.0.clone_from(&source.0);
+    }
+}
+
+impl ActorRoster {
+    #[cold]
+    fn grow(&mut self, index: usize) {
+        assert!(index < MAX_ACTORS);
+        self.0.resize(index + 1, FlatActor::default());
+    }
+}
+
+impl std::ops::Deref for ActorRoster {
+    type Target = [FlatActor];
+    fn deref(&self) -> &Self::Target { &self.0 }
+}
+
+impl std::ops::DerefMut for ActorRoster {
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.0 }
+}
+
+impl std::ops::Index<usize> for ActorRoster {
+    type Output = FlatActor;
+    #[inline]
+    fn index(&self, i: usize) -> &FlatActor { &self.0[i] }
+}
+
+impl std::ops::IndexMut<usize> for ActorRoster {
+    #[inline]
+    fn index_mut(&mut self, i: usize) -> &mut FlatActor {
+        if i >= self.0.len() { self.grow(i); }
+        &mut self.0[i]
+    }
+}
+
+macro_rules! roster_range {
+    ($ty:ty) => {
+        impl std::ops::Index<$ty> for ActorRoster {
+            type Output = [FlatActor];
+            fn index(&self, range: $ty) -> &[FlatActor] { &self.0[range] }
+        }
+        impl std::ops::IndexMut<$ty> for ActorRoster {
+            fn index_mut(&mut self, range: $ty) -> &mut [FlatActor] { &mut self.0[range] }
+        }
+    };
+}
+roster_range!(std::ops::RangeTo<usize>);
+roster_range!(std::ops::Range<usize>);
+roster_range!(std::ops::RangeInclusive<usize>);
+
 #[derive(Clone)]
 pub struct FlatBattleState {
     pub map: Arc<FlatMap>,
-    pub actors: [FlatActor; MAX_ACTORS],
+    pub actors: ActorRoster,
     pub n_actors: usize,
     pub init_actor_count: usize,
     pub occ_actor: [i16; MAX_TILES],

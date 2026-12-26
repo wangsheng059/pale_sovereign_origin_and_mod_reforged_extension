@@ -162,7 +162,7 @@ fn parse_live_public_value_inner(
 
     let mut state = FlatBattleState {
         map: Arc::new(fmap),
-        actors: [FlatActor::default(); MAX_ACTORS],
+        actors: Default::default(),
         n_actors: 0,
         init_actor_count: 0,
         occ_actor: [-1; MAX_TILES],

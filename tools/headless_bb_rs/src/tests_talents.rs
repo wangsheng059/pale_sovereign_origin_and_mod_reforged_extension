@@ -480,9 +480,9 @@ fn a_tired_shield_catches_less() {
     let caught = |fat: i32| {
         let shield = json!({"hasSh": true, "shM": 20, "shC": 200, "mdef": 60, "fat": fat, "fatMax": 100, "hp": 900, "hpMax": 900});
         let mut b = duel(json!({"msk": 40}), shield);
-        let fresh = b.actors;
+        let fresh = b.actors.clone();
         (0..400).filter(|_| {
-            b.actors = fresh;
+            b.actors.clone_from(&fresh);
             strike(&mut b, 0, 1);
             b.actors[1].sh_cond < 200
         }).count()
