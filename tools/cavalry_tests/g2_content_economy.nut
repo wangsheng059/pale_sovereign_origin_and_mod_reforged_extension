@@ -867,9 +867,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                         return true;
                 return false;
             };
-            local livingItem = M.makeItem(M.newRecord("warhorse"));
-            local undeadItem = M.makeItem(M.newRecord("bone_warhorse"));
-            local wreckItem = M.makeItem(M.newRecord("warhorse", { Wreck = true, Dur = 0 }));
+            local livingItem = M.makeMountItem(M.newRecord("warhorse"));
+            local undeadItem = M.makeMountItem(M.newRecord("bone_warhorse"));
+            local wreckItem = M.makeMountItem(M.newRecord("warhorse", { Wreck = true, Dur = 0 }));
             cs = ("State" in ::World && ::World.State != null) ? ::World.State.m.CharacterScreen : null;
             if (cs != null)
             {
