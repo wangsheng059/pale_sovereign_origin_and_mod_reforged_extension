@@ -1803,6 +1803,64 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 "close into net range, got " + beh.m.Mode + "/" + beh.m.SkillID);
         });
         sweepArenaUnits();
+        T.caseRun(158, "raptor_commitment", function(c)
+        {
+            local gryphon = spawn("wild_gryphon", 0, 0, enemy);
+            local victim = dummy(1, 0, player);
+            F.landActor(gryphon, "reset", null, 0);
+            local beh = prepareAIAgent(gryphon);
+            gryphon.setActionPoints(8);
+            beh.onEvaluate(gryphon);
+            c.eq(beh.m.SkillID, "actives.pale_gryphon_claw", "keep enough AP for two claw attacks");
+            sweepArenaUnits();
+            local eagle = spawn("wild_eagle", 0, 0, enemy);
+            F.enterAirborne(eagle, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            local archer = dummy(0, 2, enemy);
+            T.equipLoadout(archer, "scripts/items/weapons/hunting_bow", "scripts/items/ammo/quiver_of_arrows", "scripts/items/armor/linen_tunic", null);
+            prepareAIAgent(archer, true);
+            local mark = dummy(3, 0, player);
+            T.ensureVisible(archer, mark.getTile());
+            local st = F.ensureState(eagle);
+            st.BeastChargeRound = F.getRound();
+            local e = check(c, eagle, F.EagleMarkID);
+            c.ok(F.AI.markSupport(eagle, mark) > 0, "eagle recognizes allied shot");
+            c.ok(e.m.Skill != null && e.m.Skill.use(mark.getTile()), "eagle marks prey");
+            st.BeastChargeRound = -10;
+            local option = AI.evaluateActor(e, eagle, {});
+            c.ok(option == null || (option.Mode != "land" && option.Mode != "beast_charge" && option.Mode != "move_beast_charge"),
+                "keep mark for allied shot instead of clearing it immediately");
+            st.NoMeleeTurns = 2;
+            st.MustMeleeThisTurn <- true;
+            eagle.setActionPoints(10);
+            option = AI.evaluateActor(e, eagle, {});
+            c.ok(option != null && (option.Mode == "beast_charge" || option.Mode == "move_beast_charge"), "forced close overrides mark");
+        });
+        sweepArenaUnits();
+        T.caseRun(159, "flamewing_empty_center_and_sweep", function(c)
+        {
+            local boss = spawn("bp_flamewing_wyvern_boss", 0, 0, enemy);
+            F.enterAirborne(boss, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+            local fire = boss.getSkills().getSkillByID("actives.pale_flamewing_breath");
+            local origin = boss.getTile(), center = origin.getNextTile(1).getNextTile(1);
+            local cone = fire.getAffectedTiles(origin, center);
+            foreach (i in [1, 2])
+            {
+                local tile = cone[i];
+                local u = dummy(tile.SquareCoords.X - x, tile.SquareCoords.Y - y, player);
+                T.ensureVisible(boss, u.getTile());
+            }
+            local beh = check(c, boss, fire.getID());
+            c.ok(beh.m.TargetTile != null && beh.m.TargetTile.IsEmpty && F.AI.flameCone(boss, fire, origin, beh.m.TargetTile) >= 2.0,
+                "empty ground aim point hits both enemies");
+            cone[2].getEntity().setFaction(enemy);
+            c.eq(F.AI.flameCone(boss, fire, origin, center), 0.0, "reject friendly fire");
+            c.ok(!beh.revalidateBeforeUse(boss), "abort if an ally enters the selected cone");
+            cone[2].getEntity().setFaction(player);
+            F.getState(boss).NoMeleeTurns = 2;
+            local opt = AI.evaluateActor(beh, boss, {});
+            c.ok(opt != null && opt.SkillID != fire.getID(), "even a two-target cone cannot bypass the third-turn melee rule");
+        });
+        sweepArenaUnits();
         next();
     }
 

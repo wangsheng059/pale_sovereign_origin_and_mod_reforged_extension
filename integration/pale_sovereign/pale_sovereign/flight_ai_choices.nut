@@ -47,11 +47,11 @@ A.innateValue <- function( actor, skill, foe, wild )
 {
     local sid = skill.getID(), skills = foe.getSkills(), val = 1.12;
     local ranged = foe.isArmedWithRangedWeapon();
-    if (sid == "actives.pale_mount_bone_dragon_breath" || sid == "actives.pale_flamewing_breath")
+    if (sid == "actives.pale_mount_bone_dragon_breath")
     {
         local hits = this.areaValue(actor, skill, foe);
         if (hits == 0) return 0.0;
-        val = (wild ? 2.45 : 1.60) + 0.85 * (hits - 1);
+        val = 1.60 + 0.85 * (hits - 1);
         if (!wild && !skill.isUndeadEntity(foe)) val += 0.22;
     }
     else if (sid == "actives.pale_bat_blood_shriek" || sid == "actives.pale_mount_bat_shriek")
@@ -102,7 +102,11 @@ A.beastStrike <- function( actor, skill, foe )
     if (sid == "actives.pale_flamewing_tail")
     {
         local hits = this.areaValue(actor, skill, foe);
-        return hits >= 2 ? 3.60 + 0.40 * (hits - 2) : 0.0;
+        if (hits < 2) return 0.0;
+        local bite = actor.getSkills().getSkillByID("actives.pale_flamewing_bite");
+        local follow = bite != null && actor.getActionPoints() >= skill.getActionPointCost() + bite.getActionPointCost()
+            && actor.getFatigueMax() - actor.getFatigue() >= skill.getFatigueCost() + bite.getFatigueCost();
+        return 3.65 + 0.60 * (hits - 2) + (follow ? 0.75 : 0.0);
     }
     local blow = AI.getBlow(actor, skill, foe);
     local val = 0.95 + blow.Damage * blow.Hit * 0.025;
@@ -111,11 +115,17 @@ A.beastStrike <- function( actor, skill, foe )
     {
         local body = foe.getArmor(::Const.BodyPart.Body), head = foe.getArmor(::Const.BodyPart.Head);
         val += body >= 80 || head >= 70 || head + 25 < body ? 0.58 : -0.18;
+        if (actor.getActionPoints() == 8) val -= 1.10;
     }
+    else if (sid == "actives.pale_gryphon_claw" && F.isAirborne(foe))
+        val += foe.getHitpointsPct() <= 0.65 ? 0.48 : 0.20;
+    else if (sid == "actives.pale_flamewing_bite" && foe.getHitpointsPct() < 0.55)
+        val += 0.35;
     else if (sid == "actives.pale_wyvern_tail_sting")
         val += this.canPoison(foe) ? 0.66 : -0.45;
     else if (sid == "actives.pale_eagle_scratch")
-        val += !prop.IsImmuneToBleeding && foe.getArmor(::Const.BodyPart.Body) < 60 ? 0.35 : -0.25;
+        val += !prop.IsImmuneToBleeding && foe.getArmor(::Const.BodyPart.Body) < 60
+            && blow.Raw >= ::Const.Combat.MinDamageToApplyBleeding ? 0.57 : -0.25;
     else if (sid == "actives.pale_bat_bite" && !prop.IsImmuneToBleeding && actor.getHitpointsPct() < 0.80)
         val += 0.65;
     return val;
@@ -437,4 +447,129 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
             if (approach.TargetTile.getDistanceTo(foe.getTile()) >= 2
                 && approach.TargetTile.getDistanceTo(foe.getTile()) < origin.getDistanceTo(foe.getTile())) return approach;
     return null;
+};
+
+// Compare distinct landing hexes only. Weigh nearby threats and support without simulating future turns.
+A.raptorLanding <- function( actor, plans, forced )
+{
+    local gryphon = actor.getSkills().hasSkill("actives.pale_gryphon_claw");
+    if (plans.len() < 2 || (!gryphon && !actor.getSkills().hasSkill(F.EagleMarkID))) return plans[0];
+    local best = plans[0], high = -9999.0, seen = {};
+    foreach (pl in plans)
+    {
+        local tile = pl.Landing;
+        if (tile.ID in seen) continue;
+        seen[tile.ID] <- true;
+        local air = pl.ChargeMode == "air";
+        local crowd = F.countSameLayerHostilesAtTile(actor, tile, air);
+        local danger = pl.Hazard * 2.1 + ::Math.max(0, crowd - 1) * (gryphon ? 0.55 : 0.85);
+        if (!air && AI.getTileFireHazard(tile)) danger += 2.0;
+        local value = (pl.Brace ? pl.Braced.Total : pl.Ram.Total) * 0.030 + 0.18 * pl.PincerTier;
+        if (!air) value += (tile.Level - pl.TargetTile.Level) * 0.20;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!tile.hasNextTile(d)) continue;
+            local n = tile.getNextTile(d);
+            if (!n.IsOccupiedByActor || !AI.isTileVisibleForAI(actor, n)) continue;
+            local u = n.getEntity();
+            if (u.getID() == actor.getID() || F.isAirborne(u) != air) continue;
+            if (u.isAlliedWith(actor)) value += 0.12;
+            else if (!u.isTurnDone() && !u.getCurrentProperties().IsStunned) danger += 0.16;
+        }
+        value -= danger * (forced ? 0.7 : 1.0);
+        if (value > high) { high = value; best = pl; }
+    }
+    return best;
+};
+
+// Prefer marks that an ally can exploit before the eagle has to come down.
+A.markSupport <- function( actor, foe )
+{
+    local support = 0.0, tile = foe.getTile();
+    foreach (ally in AI.collectAllies(actor))
+    {
+        if (ally.isTurnDone() || ally.getCurrentProperties().IsStunned || ally.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+        local d = ally.getTile().getDistanceTo(tile);
+        if (d > 10) continue;
+        local useful = 0.0;
+        foreach (sk in ally.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+        {
+            if (sk == null || sk.isGarbage()) continue;
+            local net = sk.getID() == "actives.throw_net" || sk.getID() == AI.SkillIDs.Web;
+            if (!net && (!sk.isTargeted() || !sk.isAttack() || !sk.isRanged())) continue;
+            if (net && (!F.isAirborne(foe) || M.getNetBlock(foe) != null || foe.getCurrentProperties().IsRooted)) continue;
+            if (d < sk.getMinRange() || d > sk.getMaxRange() || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()) continue;
+            if (!AI.isTileVisibleForAI(ally, tile) || !sk.isUsableOn(tile)) continue;
+            useful = ::Math.maxf(useful, net ? 0.85 : 0.53);
+        }
+        support += useful;
+        if (support >= 1.4) return 1.4;
+    }
+    return support;
+};
+
+// Empty aim points burn ground units. Occupied aim points select their own layer.
+A.flameCone <- function( actor, skill, origin, center )
+{
+    local air = center.IsOccupiedByActor && F.isAirborne(center.getEntity());
+    local value = 0.0;
+    foreach (tile in skill.getAffectedTiles(origin, center))
+    {
+        if (!tile.IsOccupiedByActor) continue;
+        local u = AI.unwrap(tile.getEntity());
+        if (!AI.isEntityValid(u) || u.getID() == actor.getID() || F.isAirborne(u) != air) continue;
+        if (u.isAlliedWith(actor)) return 0.0;
+        if (!AI.isTileVisibleForAI(actor, tile) || u.getCurrentProperties().IsImmuneToFire) continue;
+        value += 1.0;
+        if (u.getHitpoints() <= 35) value += 0.28;
+        if (!air && !AI.getTileFireHazard(tile)) value += u.getCurrentProperties().IsRooted ? 0.30 : 0.10;
+    }
+    return value;
+};
+
+A.flamewingBreath <- function( behavior, actor, skill, enemies, failed )
+{
+    local origin = actor.getTile(), best = null, maxR = skill.getMaxRange();
+    local centers = {}, ap = actor.getActionPoints() - skill.getActionPointCost();
+    foreach (foe in enemies)
+    {
+        local tile = foe.getTile();
+        if (origin.getDistanceTo(tile) > maxR + 3 || !AI.isTileVisibleForAI(actor, tile)) continue;
+        centers[tile.ID] <- tile;
+        if (F.isAirborne(foe)) continue;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!tile.hasNextTile(d)) continue;
+            local n = tile.getNextTile(d);
+            if (n.IsEmpty && AI.isTileVisibleForAI(actor, n)) centers[n.ID] <- n;
+        }
+    }
+    local options = [{ Tile = origin, AP = 0 }];
+    if (centers.len() > 0 && ap >= 2 && !actor.getCurrentProperties().IsRooted && !origin.hasZoneOfControlOtherThan(actor.getAlliedFactions()))
+        options.extend(AI.collectReachable(behavior, actor, 2, origin, ap, actor.getFatigueMax() - actor.getFatigue() - skill.getFatigueCost()));
+    foreach (step in options)
+    {
+        local from = step.Tile, moving = step.AP > 0;
+        if (moving && (!F.canHoverAt(from) || !AI.isTileVisibleForAI(actor, from))) continue;
+        foreach (center in centers)
+        {
+            local dist = from.getDistanceTo(center);
+            if (dist < skill.getMinRange() || dist > maxR || (center.IsOccupiedByActor && center.getEntity().isAlliedWith(actor))) continue;
+            local key = moving ? "move_only:flamewing:" + from.ID : "flyer_skill:" + skill.getID() + ":" + center.ID;
+            if (failed != null && key in failed) continue;
+            local value = this.flameCone(actor, skill, from, center);
+            if (value <= 0.0 || !skill.isUsableOn(center, from)) continue;
+            // Move only for a new shot or an extra victim. Re-evaluate the cone on arrival.
+            local score = ::Const.AI.Behavior.Score.Attack * (1.60 + 1.08 * value - step.AP * 0.17);
+            if (best != null && score <= best.Score) continue;
+            local target = !moving && center.IsOccupiedByActor ? center.getEntity() : null;
+            best = {
+                Mode = moving ? "move_only" : "flyer_skill", Key = key, Skill = moving ? null : skill,
+                SkillID = moving ? "move_flamewing" : skill.getID(), Target = target, TargetID = target == null ? -1 : target.getID(),
+                TargetTile = moving ? from : center, StepTile = moving ? from : null, LandingTile = moving ? from : null,
+                Plan = null, Score = score, Priority = "normal", PaidAP = moving ? step.AP : skill.getActionPointCost()
+            };
+        }
+    }
+    return best;
 };

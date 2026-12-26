@@ -1083,6 +1083,8 @@ FAI.findBestEagleMarkOption <- function( _behavior, _actor, _enemies, _failedKey
             val += 0.35;
         if (AI.isHighValueBackliner(foe))
             val += 0.30;
+        if (F.isSoloFlyer(_actor))
+            val += this.markSupport(_actor, foe);
         if (selfRanged && _actor.getActionPoints() >= skill.getActionPointCost() + 4)
             val += 0.35; // 2 AP mark + immediate ranged shot in the same turn!
         if (foe.getMoraleState() == ::Const.MoraleState.Fleeing)
@@ -1826,8 +1828,16 @@ FAI.scoreBeastChargePlan <- function( _behavior, _actor, _foe, _plan, _mustMelee
     if (gryphon)
     {
         if (crowd <= 1) val += 0.38;
-        if (F.isAirborne(_foe)) val += 0.60;
+        if (F.isAirborne(_foe)) val += 0.90;
+        if (_foe.isArmedWithRangedWeapon() && crowd <= 2) val += 0.30;
+        if (crowd >= 3) val -= 0.32;
         if (_foe.getHitpointsPct() < 0.65) val += 0.32;
+    }
+    if (skills.hasSkill(F.EagleMarkID))
+    {
+        if (crowd == 1 && _foe.getArmor(::Const.BodyPart.Body) < 60) val += 0.38;
+        if (_foe.getHitpointsPct() < 0.5) val += 0.35;
+        if (crowd >= 3) val -= 0.48;
     }
     if (wyvern)
     {
@@ -1951,6 +1961,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
     }
 
     // 4. Unified Beast Charge / Pounce (`actives.pale_beast_charge`: direct OR 1..2 step approach + pounce!).
+    local freshMark = !mustMelee && st.MarkedTargetID != null && "LastEagleMarkRound" in st && st.LastEagleMarkRound == F.getRound();
     local bcSk = _actor.getSkills().getSkillByID(F.BeastChargeID);
     if (bcSk != null && !bcSk.isHidden() && bcSk.isUsable() && (!AI.isSquadHolding(_actor) || mustMelee))
     {
@@ -1961,7 +1972,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
             local maxDirectDist = F.getBeastChargeRange(_actor) + 1;
             foreach (foe in _enemies)
             {
-                if (!AI.isEntityValid(foe))
+                if (!AI.isEntityValid(foe) || (freshMark && !F.isAirborne(foe)))
                     continue;
                 local ft = foe.getTile();
                 if (!AI.isTileVisibleForAI(_actor, ft))
@@ -1972,7 +1983,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
                     local plans = F.planBeastCharge(_actor, ft, origin);
                     if (plans.len() > 0)
                     {
-                        local pl = plans[0];
+                        local pl = this.raptorLanding(_actor, plans, mustMelee);
                         local bKey = "beast_charge:" + F.BeastChargeID + ":" + ft.ID + ":" + pl.Landing.ID;
                         if (_failedKeys == null || !(bKey in _failedKeys))
                         {
@@ -1999,7 +2010,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
                         continue;
                     foreach (foe in _enemies)
                     {
-                        if (!AI.isEntityValid(foe))
+                        if (!AI.isEntityValid(foe) || (freshMark && !F.isAirborne(foe)))
                             continue;
                         local ft = foe.getTile();
                         if (!AI.isTileVisibleForAI(_actor, ft))
@@ -2010,7 +2021,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
                         local plans = F.planBeastCharge(_actor, ft, stTile);
                         if (plans.len() == 0)
                             continue;
-                        local pl = plans[0];
+                        local pl = this.raptorLanding(_actor, plans, mustMelee);
                         local mbKey = "move_beast_charge:" + stTile.ID + ":" + ft.ID + ":" + pl.Landing.ID;
                         if (_failedKeys != null && (mbKey in _failedKeys))
                             continue;
@@ -2030,7 +2041,7 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
     // 5. Anti-Hover-Stall & Anti-Kite Land-to-Melee:
     // When airborne and adjacent (`distance == 1`, `|Level| <= 1`) to a grounded foe (e.g. pounce on cooldown or MustMelee),
     // land via `pale_land` (`2 AP`) and claw/bite!
-    if (aloft && F.canActiveLand(_actor) && primaryAtk != null && (!AI.isSquadHolding(_actor) || mustMelee))
+    if (aloft && !freshMark && F.canActiveLand(_actor) && primaryAtk != null && (!AI.isSquadHolding(_actor) || mustMelee))
     {
         local landSk = _actor.getSkills().getSkillByID(F.LandID);
         local minAPNeed = 2 + primaryAtk.getActionPointCost();
@@ -2087,6 +2098,11 @@ FAI.evaluateSoloFlyer <- function( _behavior, _actor, _enemies, _failedKeys )
             if (sid == F.TakeOffID || sid == F.LandID || sid == F.WingBuffetID || sid == F.FlyOverID
                 || sid == F.PassUnderID || sid == F.BeastChargeID || sid == F.EagleMarkID || sid == F.ScavengeID)
                 continue;
+            if (sid == "actives.pale_flamewing_breath")
+            {
+                consider(this.flamewingBreath(_behavior, _actor, sk, _enemies, _failedKeys));
+                continue;
+            }
             if (!sk.isTargeted() || (!sk.isRanged() && !(sid in this.NonMeleeHarassSkills)))
                 continue;
 
@@ -2692,6 +2708,8 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
         {
             if (skill.isTargeted())
             {
+                if (skill.getID() == "actives.pale_flamewing_breath"
+                    && (FAI.flameCone(_entity, skill, _entity.getTile(), tile) <= 0.0 || (this.m.TargetID < 0 && !tile.IsEmpty))) return false;
                 if (this.m.TargetID >= 0)
                 {
                     if (!tile.IsOccupiedByActor)
@@ -2699,7 +2717,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_pale_mounted_charge", function(q)
                     local tgt = AI.unwrap(tile.getEntity());
                     if (!AI.isEntityValid(tgt) || tgt.getID() != this.m.TargetID)
                         return false;
-                    if ((skill.getID() == "actives.pale_mount_bone_dragon_breath" || skill.getID() == "actives.pale_flamewing_breath")
+                    if (skill.getID() == "actives.pale_mount_bone_dragon_breath"
                         && FAI.areaValue(_entity, skill, tgt) == 0)
                         return false;
                 }
