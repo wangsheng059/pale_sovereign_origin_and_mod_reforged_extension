@@ -4,7 +4,7 @@
 
 围绕《战场兄弟》（Battle Brothers `1.5.2.3` GOG）**亡灵主宰起源**、**Reforged（重铸）0.9.3 扩展**、原创油画美术与**全起源通用类 AlphaZero 战术自动战斗 AI** 构建的模组合集。
 
-当前版本：**V4.3**（2026-12-25）｜基于 Reforged 0.9.3、MSU 与 Modern Hooks（现代钩子）0.7.0。详细版本更新记录与安装步骤请查阅 [Readme.txt](Readme.txt) 与 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)。
+当前版本：**V4.4**（2026-12-25）｜基于 Reforged 0.9.3、MSU 与 Modern Hooks（现代钩子）0.7.0。详细版本更新记录与安装步骤请查阅 [Readme.txt](Readme.txt) 与 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)。
 
 ## 核心内容
 
@@ -24,6 +24,11 @@
 | **Plan B 独立后端（Gen 92）** | 独立 `plan_b_server.exe` + `onnxruntime.dll` + 冻结 Gen 88 权重（`Model Soup Blend` + `G88H`）+ 45 双隐层微专家 MoE 敌方行为克隆 v6.1（`enemy_bc_v6.1.bin`；**免装 Python / Rust / PyTorch**） | 双击根目录 `启动战场兄弟_含AI后端.bat`（退出游戏自动清理进程树与后端） | 零拷贝 `PublicBoardView` 24 核 Rust 信念状态 IS-MCTS + `9.13M` 反对称真实后继网络 + L1d 常驻 45 微专家 MoE 对手脑 + Gen 91 攻营/矛墙/高地/安全放狗/Riposte/reach-2 LOS 与第 14 轮 `#148–#163` 双端对齐及方案 A 实机协同 + 默认分级宽预算（`700/1450/2800–3400 ms`，`--standard-budget` 可切回标准预算）+ 实机 HUD；自动启用 **TensorRT FP16 / CUDA** 或回退 **CPU** 推理。 |
 
 - **验证 Plan B 在线**：启动后访问 `http://127.0.0.1:18765/health`，看到 `"ok": true`、`"enemy_bc_loaded": true` 与 `"ranker_ready": true` 即表示后端已就绪。
+- **V4.4 坐骑分层与维护、反骑增强、事件过滤及亡灵再平衡**：
+  - **地面坐骑耐久分层、骸骨穿刺抗性与疲劳恢复 +2**：17 款活物坐骑耐久 `+17%`、7 款纯腐肉坐骑耐久 `+8%–10%`；13 款带骸骨亡灵坐骑获重铸骷髅穿刺抗性（近穿 `−50%` / 远穿 `−66%`）；8 大坐骑种类每回合基础疲劳恢复统一 `+2`。
+  - **矛墙反骑翻倍与骑乘禁突刺（同步重编 `plan_b_server.exe`）**：矛墙拦击全部骑兵（含原版狼骑兵）免除回合外 `×0.5` 减半且坐骑拒马分流增伤翻倍（`+70%`，配在场骑兵提示）；全骑乘态禁用刺剑「突刺（`actives.lunge`）」，双端同步 Plan B Rust 后端。
+  - **坐骑分阶每日维护与尸骸日产提升**：活坐骑按 `1–2 / 3 / 4` 阶日耗 `2 / 4 / 6` 食物，亡灵坐骑按阶日耗 `0.5 / 1.0 / 1.5` 防腐尸骸（半点累积池）；征服城附属墓园日产升至 `+4` 尸骸，古堡献祭坑新增被动日产 `+2` 尸骸。
+  - **32 项原版事件过滤与常驻亡灵 / 锁魂者重平衡**：亡灵主宰起源屏蔽 16 项违和原版事件、对 13 项活人生理/恶习事件排除亡灵并设 3 项伙食士气事件活人 `≥ 3` 门槛；校准 1 阶骷髅与 27 支中高阶常驻亡灵（三骑士统一 `100–125` 疲劳与 `110` 主动基准）及 5 类锁魂者属性，同步冥府典籍与营地说明。
 - **V4.3 平衡调优、技能修复与 Plan B 敌人 AI 深度校准**：
   - **骑兵前期节奏、投掷反骑加成与商店刷装修复**：第 1–49 天敌骑系数由 `0.0×` 调为 `0.25×`；标枪与破盾投矛对骑兵 **+25% 伤害**（破盾投矛对持盾骑兵同步 **+25% 盾伤** `32 → 40` + `40` 疲劳），全链路同步玩家 MCTS 策略先验、快手换袋与敌方 AI；修复南北护甲匠/武器匠动态扩容商店容器漏刷鞍甲与骑枪的问题。
   - **黑色金字塔技能与崩溃修复**：修复「抚慰之手」扣费不回血/不解控；「寺院修行」「气之能量」「双武器斗士」免费追击改为等待击退落地并通过存活/在场/可用性校验后再触发，根治视野外踢飞致死崩溃与空挥吞次数。
@@ -39,7 +44,7 @@
 
 预构建完整整合包与配套美术档案统一发布于 [GitHub Releases](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases)（觉得有意思的话，欢迎点一个 GitHub star）：
 
-- **V4.3 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 92 `plan_b_ai\` 独立后端（含新版 `plan_b_server.exe` 与 45 微专家 MoE `enemy_bc_v6.1.bin`）。
+- **V4.4 完整整合包**：内置全部模组、前置依赖、中文汉化（`zdata_cn.zip`）、补丁启动器（`bb-launcher-gog.exe`）与开箱即用的 Gen 92 `plan_b_ai\` 独立后端（含新版 `plan_b_server.exe` 与 45 微专家 MoE `enemy_bc_v6.1.bin`）。
 - **模组美术总档案（PDF）**：《亡灵主宰起源和重铸扩展美术总档案》（106 页 / 1,323 项实装美术资产）。
 - **自动战斗 AI 技术报告（PDF，历史 Release 存档）**：见先前 Release 附带的中英文技术报告 PDF。
 
