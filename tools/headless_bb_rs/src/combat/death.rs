@@ -454,6 +454,7 @@ pub fn on_actor_killed_ext(
 
     b.actors[victim_uid].flags &= !FL_ALIVE;
     b.actors[victim_uid].hp = 0;
+    super::flight::validate_kingfisher_links(b);
     // One Flesh stores an opening tally per holder. Only losing a holder can change
     // the maximum; the dying unit's own pain trigger has already used the old value.
     if b.actors[victim_uid].cmd_owner_count > 0 {

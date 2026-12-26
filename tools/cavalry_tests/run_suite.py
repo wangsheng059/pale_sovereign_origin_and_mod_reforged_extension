@@ -110,9 +110,14 @@ GROUPS = {
     },
     "g13": {
         "file": "g13_flight_planb_live.nut",
-        "title": "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, 18-Pair (36-Battle) Same-Seed Benchmark & Non-Flight Regression",
+        "title": "P2 Plan B Flight Live: 1:1 Client-Rust Legal Parity, Paired Same-Seed Benchmark & Non-Flight Regression",
         "timeout": 2400,
         "needs_plan_b_server": True,
+    },
+    "g14": {
+        "file": "g14_flight_p3_p4.nut",
+        "title": "P3+P4 Consolidated Flight Content: 26 Mounts, 12 Wing Bardings, 19 Entities, Skills, Materials/Taxidermy, Taming 95+, Arena 1-8, UI, 91 WAVs & 3600+ Brushes",
+        "timeout": 540,
     },
 }
 
@@ -122,6 +127,8 @@ GROUP_ALIASES = {
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10"],
     "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
     "p2": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g13"],
+    "p34": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11", "g12", "g14"],
+    "mega1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g9", "g10", "g11", "g12", "g14", "g13"],
 }
 
 # Strategy A single-launch plan ordering:
@@ -129,7 +136,7 @@ GROUP_ALIASES = {
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
 # - STANDALONE_GROUPS (g8, g13) install custom global combat-speed / sidecar hooks and stay in an isolated process.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11", "g12", "g14"]
 STANDALONE_GROUPS = {"g8", "g13"}
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
@@ -144,6 +151,7 @@ GROUP_SEEDS = {
     "g10": "CAVTESTG10",
     "g11": "CAVTESTG11",
     "g12": "CAVTESTG12",
+    "g14": "CAVTESTG14",
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -604,6 +612,128 @@ def build_fast_ui_js() -> str:
                 hXhr.send(null);
             } catch (eTop) {
                 deliver({ ok: false, error: String(eTop) });
+            }
+        };
+        TacticalScreen.prototype.cavTestProbeP34UI = function (_rawPayload) {
+            var self = this;
+            var deliver = function (rep) {
+                var h = (self && self.mSQHandle !== null && self.mSQHandle !== undefined)
+                    ? self.mSQHandle
+                    : ((typeof Screens !== "undefined" && Screens.TacticalScreen) ? Screens.TacticalScreen.mSQHandle : null);
+                if (h !== null && h !== undefined && typeof SQ !== "undefined") {
+                    SQ.call(h, "onCavTestP34UIResult", rep);
+                }
+            };
+            try {
+                var payload = (typeof _rawPayload === "string") ? JSON.parse(_rawPayload) : (_rawPayload || {});
+                var urls = (payload && payload.urls && typeof payload.urls.length === "number") ? payload.urls : [];
+                var ext = (typeof WorldEventScreen !== "undefined" && WorldEventScreen.prototype) ? WorldEventScreen.prototype.PaleMountsExt : null;
+                var rowNames = {};
+                if (ext && ext.ROWS) {
+                    for (var ri = 0; ri < ext.ROWS.length; ++ri) {
+                        if (ext.ROWS[ri] && ext.ROWS[ri][0]) rowNames[String(ext.ROWS[ri][0])] = true;
+                    }
+                }
+                var hasRows4 = !!(rowNames["滞空费"] && rowNames["开战能滞空"] && rowNames["起飞疲劳"] && rowNames["最远俯冲伤害"]);
+                var hasMountFilter = false;
+                if (ext && ext.FILTERS && ext.FILTERS.mount) {
+                    for (var fi = 0; fi < ext.FILTERS.mount.length; ++fi) {
+                        if (ext.FILTERS.mount[fi] && ext.FILTERS.mount[fi][0] === "flying" && ext.FILTERS.mount[fi][1] === "能飞的") {
+                            hasMountFilter = true;
+                        }
+                    }
+                }
+                var hasArmorFilter = false;
+                if (ext && ext.FILTERS && ext.FILTERS.armor) {
+                    for (var ai = 0; ai < ext.FILTERS.armor.length; ++ai) {
+                        if (ext.FILTERS.armor[ai] && ext.FILTERS.armor[ai][0] === "wing" && ext.FILTERS.armor[ai][1] === "翼鞍") {
+                            hasArmorFilter = true;
+                        }
+                    }
+                }
+                var hasShowcaseFn = !!(typeof WorldEventScreen !== "undefined" && WorldEventScreen.prototype && typeof WorldEventScreen.prototype.mpFlightShowcase === "function");
+                var stanceBtnsOk = false;
+                if (hasShowcaseFn) {
+                    var fakeCard = $('<div><div class="pale-m-head"><div class="pale-m-portrait"><img/></div></div></div>');
+                    var fakeSnap = {
+                        mountCatalog: { wyvern_tamed: { flying: true, hasFlightPreviewSheet: true, familyPreviewIndex: 3, familyPreviewCount: 5 } },
+                        poses: { mount: { wyvern_tamed: [-3, 23, 1.0, 1.28] } }
+                    };
+                    var fakeRec = { mountID: "wyvern_tamed", family: "wyvern", name: "驯化双足飞龙", variant: 0, dur: 108, wreck: false, undead: false, icon: "ui/items/mounts/pale_mount_wyvern_tamed_70x70.png" };
+                    var fakeState = { flightStance: "spread" };
+                    WorldEventScreen.prototype.mpFlightShowcase.call({ drawPaleMountsCard: function () {} }, fakeCard, fakeSnap, fakeRec, null, true, "", false, "", null, "mount", fakeState);
+                    var btns = fakeCard.find(".pale-fit-sbtn");
+                    stanceBtnsOk = (btns.length === 3
+                        && btns.eq(0).text() === "收翼"
+                        && btns.eq(1).text() === "展翼" && btns.eq(1).hasClass("is-on")
+                        && btns.eq(2).text() === "折翼");
+                    fakeCard.remove();
+                }
+                var hudEl = document.getElementById("bgp-noble-hud");
+                var hudHtml = hudEl ? String(hudEl.innerHTML || "") : "";
+                var baseReport = {
+                    ok: true,
+                    error: "",
+                    hasRows4: hasRows4,
+                    hasMountFilter: hasMountFilter,
+                    hasArmorFilter: hasArmorFilter,
+                    hasShowcaseFn: hasShowcaseFn,
+                    stanceBtnsOk: stanceBtnsOk,
+                    hudHasGen92: hudHtml.indexOf("GEN 92") >= 0 || hudHtml.indexOf("Gen92") >= 0,
+                    hudHasGen90: hudHtml.indexOf("GEN 90") >= 0 || hudHtml.indexOf("Gen90") >= 0,
+                    totalUrls: urls.length,
+                    loadedUrls: 0,
+                    failedCount: 0,
+                    failedSample: "",
+                    minWidth: 999999
+                };
+                if (urls.length === 0) {
+                    deliver(baseReport);
+                    return;
+                }
+                var done = 0;
+                var failed = [];
+                var finished = false;
+                var checkDone = function () {
+                    if (finished || done < urls.length) return;
+                    finished = true;
+                    baseReport.failedCount = failed.length;
+                    baseReport.failedSample = failed.slice(0, 5).join(";");
+                    if (baseReport.minWidth === 999999) baseReport.minWidth = 0;
+                    deliver(baseReport);
+                };
+                setTimeout(function () {
+                    if (!finished) {
+                        finished = true;
+                        baseReport.failedCount = failed.length + (urls.length - done);
+                        baseReport.failedSample = (failed.length ? failed.slice(0, 5).join(";") : "img_timeout");
+                        if (baseReport.minWidth === 999999) baseReport.minWidth = 0;
+                        deliver(baseReport);
+                    }
+                }, 4500);
+                for (var ui = 0; ui < urls.length; ++ui) {
+                    (function (u) {
+                        var im = new Image();
+                        im.onload = function () {
+                            if (this.naturalWidth > 0 && this.naturalHeight > 0) {
+                                baseReport.loadedUrls += 1;
+                                if (this.naturalWidth < baseReport.minWidth) baseReport.minWidth = this.naturalWidth;
+                            } else {
+                                failed.push(u + ":0x0");
+                            }
+                            done += 1;
+                            checkDone();
+                        };
+                        im.onerror = function () {
+                            failed.push(u);
+                            done += 1;
+                            checkDone();
+                        };
+                        im.src = u;
+                    }(String(urls[ui])));
+                }
+            } catch (eP34) {
+                deliver({ ok: false, error: String(eP34) });
             }
         };
     }

@@ -337,9 +337,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "mount tooltip valid for " + id);
             }
-            c.eq(mountCount, 37, "all 37 mounts registered");
+            c.eq(mountCount, 64, "all 64 mounts (37 ground + 27 flying) registered");
             c.eq(badIcons, 0, "all registered mounts have non-empty icon paths");
-            c.eq(placeholderIcons, 0, "all 37 mounts use formal mounts/pale_mount_*_70x70.png icons");
+            c.eq(placeholderIcons, 0, "all 64 mounts use formal mounts/pale_mount_*_70x70.png icons");
 
             local armorCount = 0;
             local placeholderArmors = 0;
@@ -354,9 +354,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local tt = it.getTooltip();
                 c.ok(tt != null && tt.len() >= 4, "armor tooltip valid for " + id);
             }
-            c.eq(armorCount, 16, "all 16 armors registered");
+            c.eq(armorCount, 28, "all 28 armors (16 ground + 12 wing) registered");
             c.eq(badIcons, 0, "all registered armors have non-empty icon paths");
-            c.eq(placeholderArmors, 0, "all 16 armors use formal mounts/armor/pale_marmor_*.png icons");
+            c.eq(placeholderArmors, 0, "all 28 armors use formal mounts/armor/pale_marmor_*.png icons");
 
             // 1b. Formal Phase-2 Tactical Brushes, 4-Layer Sprites, Flip, Zero-Drift Roundtrip & Wreck Decals (#52).
             c.ok("Visuals" in M && M.Visuals != null, "M.Visuals loaded");

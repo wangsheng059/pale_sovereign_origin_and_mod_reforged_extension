@@ -179,17 +179,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["vulture", {
-                Name = "秃鹫", Reach = 1, Share = 35, Initiative = 25, Light = "armor", LimitWeight = false,
+                Name = "腐鹫", Reach = 1, Share = 35, Initiative = 25, Light = "armor", LimitWeight = false,
                 MountFatMax = 82, MountFatRec = 14, IsFlying = true, SizeClass = 5,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["raptor", {
-                Name = "猛禽", Reach = 1, Share = 35, Initiative = 40, Light = "always", LimitWeight = true,
-                MountFatMax = 86, MountFatRec = 16, IsFlying = true, SizeClass = 5,
+                Name = "巨鹰", Reach = 1, Share = 35, Initiative = 40, Light = "always", LimitWeight = true,
+                MountFatMax = 86, MountFatRec = 16, IsFlying = true, SizeClass = 7,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["pegasus", {
-                Name = "天马", Reach = 2, Share = 40, Initiative = 30, Light = "armor", LimitWeight = false, IsHorse = true,
+                Name = "飞马", Reach = 2, Share = 40, Initiative = 30, Light = "armor", LimitWeight = false, IsHorse = true,
                 MountFatMax = 96, MountFatRec = 15, IsFlying = true, SizeClass = 7,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16, 20], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
             }],
@@ -220,7 +220,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Value = 400, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 3
             }],
             ["test_fly_medium", {
-                Name = "测试中型天马", Family = "pegasus", Tier = 2, Undead = false, Durability = 85,
+                Name = "测试中型飞马", Family = "pegasus", Tier = 2, Undead = false, Durability = 85,
                 Value = 900, Icon = "mounts/pale_mount_test_fly_medium_70x70.png", IsFlying = true, SizeClass = 7
             }],
             ["test_fly_heavy", {
@@ -229,10 +229,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }],
             ["test_fly_raptor", {
                 Name = "测试三阶金雕", Family = "raptor", Tier = 3, Undead = false, Durability = 80,
-                Value = 1200, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 5
+                Value = 1200, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 7
             }],
             ["test_fly_vulture", {
-                Name = "测试食腐秃鹫", Family = "vulture", Tier = 2, Undead = false, Durability = 80,
+                Name = "测试食腐腐鹫", Family = "vulture", Tier = 2, Undead = false, Durability = 80,
                 Value = 750, Icon = "mounts/pale_mount_test_fly_medium_70x70.png", IsFlying = true, SizeClass = 5
             }],
             ["test_fly_undead", {
@@ -314,7 +314,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         G12.AddedFamilies.clear();
 
         F.ForceEnabled = null;
-        setFlightSettingInMemory("PaleFlight_Enabled", false);
+        setFlightSettingInMemory("PaleFlight_Enabled", true);
         F.resetBattleState();
     }
 
@@ -433,12 +433,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     // -------------------------------------------------------------------------
     // #112: Default-off P2 check, Solo Flyer No-Wait (wild, tamed, soulbound), Riders/Coffins can wait, & 0-target clean turn end
     // -------------------------------------------------------------------------
-    local function test_112_default_off_and_solo_flyer_no_wait_and_clean_end( _arena, _defaultWasFalse, _next )
+    local function test_112_default_off_and_solo_flyer_no_wait_and_clean_end( _arena, _defaultWasTrue, _next )
     {
         sweepArenaUnits();
         T.caseRun(112, "test_112_default_off_and_solo_flyer_no_wait_and_clean_end", function(c)
         {
-            c.eq(_defaultWasFalse, true, "PaleFlight_Enabled defaults to false in P2 before in-memory test activation");
+            c.eq(_defaultWasTrue, true, "PaleFlight_Enabled defaults to true in P3+");
             c.eq(F.isEnabled(), true, "F.isEnabled() active in memory for G12");
             c.ok("FlightAI" in S && S.FlightAI != null && F.AI == S.FlightAI, "S.FlightAI / F.AI loaded");
 
@@ -1590,7 +1590,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         Seed = "CAVTESTG12",
         OnWorld = function( _ws, _done )
         {
-            local defaultWasFalse = (S.MSU.ModSettings.getSetting("PaleFlight_Enabled").getValue() == false && F.isEnabled() == false);
+            local defaultWasTrue = (S.MSU.ModSettings.getSetting("PaleFlight_Enabled").getValue() == true && F.isEnabled() == true);
             installFlightTestPlaceholders();
             setFlightSettingInMemory("PaleFlight_Enabled", true);
 
@@ -1625,7 +1625,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 };
 
                 T.runSeq([
-                    function(next) { test_112_default_off_and_solo_flyer_no_wait_and_clean_end(arena, defaultWasFalse, next); },
+                    function(next) { test_112_default_off_and_solo_flyer_no_wait_and_clean_end(arena, defaultWasTrue, next); },
                     function(next) { test_113_solo_flyer_2turn_anti_kite_and_arena_round1_exemption(arena, next); },
                     function(next) { test_114_flying_rider_hover_safety_land_lock_wing_injury_stun_and_flyover(arena, next); },
                     function(next) { test_115_tamed_flying_pets_and_undead_flying_coffin_pets_ai(arena, next); },

@@ -424,7 +424,7 @@ pub fn generate_enemy_bc_cands_mode(
             for &fi in &foes[..nf] {
                 let e = &b.actors[fi];
                 let d = b.map.tile_dist(a.tile, e.tile);
-                if net_range.contains(&d) && !e.is_rooted() && (e.flags & FL_IMM_ROOT) == 0 && e.base_reach < 9 && e.hp > 15 {
+                if net_range.contains(&d) && crate::combat::can_net_target(e) && e.hp > 15 {
                     let sc = (if e.is_2h() || e.is_chief() { 40.0 } else { 15.0 }) + (e.mdef as f32) - (d as f32) * 5.0;
                     if sc > best_ns { best_ns = sc; best_nt = fi as i16; }
                 }
@@ -1541,7 +1541,7 @@ pub fn generate_enemy_bc_cands_mode(
             let mut best_sc = -1e9f32;
             for &fi in &foes[..nf] {
                 let fe = &b.actors[fi];
-                if (fe.effects & EFF_NET) != 0 { continue; }
+                if !crate::combat::can_net_target(fe) { continue; }
                 let d = b.map.tile_dist(a.tile, fe.tile);
                 if d >= 1 && d <= 3 {
                     let sc = (fe.mdef as f32) + if fe.is_2h() || fe.is_chief() { 25.0 } else { 0.0 } - (d as f32) * 4.0;

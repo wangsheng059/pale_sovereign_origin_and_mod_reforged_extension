@@ -111,8 +111,41 @@
         ::include("pale_sovereign/" + file);
     local modules = ::IO.enumerateFiles("pale_sovereign/mount_modules");
     if (modules != null)
+    {
+        local moduleSet = {};
         foreach (file in modules)
-            ::include(file);
+            moduleSet[file] <- true;
+        local orderedFlightModules = [
+            "pale_sovereign/mount_modules/wyverns",
+            "pale_sovereign/mount_modules/flying_raptors_vultures",
+            "pale_sovereign/mount_modules/flying_pegasus_gryphons",
+            "pale_sovereign/mount_modules/flying_bats_endgame"
+        ];
+        local loadedModules = {};
+        foreach (file in orderedFlightModules)
+        {
+            if (file in moduleSet)
+            {
+                loadedModules[file] <- true;
+                ::include(file);
+            }
+        }
+        foreach (file in modules)
+        {
+            if (!(file in loadedModules))
+                ::include(file);
+        }
+    }
+    if ("Mounts" in ::PaleSovereign && "ash_vulture" in ::PaleSovereign.Mounts.Mounts)
+    {
+        local M = ::PaleSovereign.Mounts;
+        if ("FireproofMounts" in M && M.FireproofMounts != null)
+            M.FireproofMounts.ash_vulture <- true;
+        local av = M.Mounts.ash_vulture;
+        av.FireLossMult = 1.0;
+        if ("TraitText" in av && typeof av.TraitText == "array")
+            av.TraitText = av.TraitText.filter(@(_, line) typeof line != "string" || line.find("易燃：") != 0);
+    }
     local psFiles = ::IO.enumerateFiles("pale_sovereign");
     local psSet = {};
     if (psFiles != null)
@@ -189,8 +222,12 @@
     ::include("pale_sovereign/crusader_spawns");
     if ("installCrusaderDetachmentHooks" in ::PaleSovereign)
         ::PaleSovereign.installCrusaderDetachmentHooks();
+    if ("AC_PH_Compat" in ::getroottable() && ::AC_PH_Compat != null && "registerFlightPets95Plus" in ::AC_PH_Compat)
+        ::AC_PH_Compat.registerFlightPets95Plus();
     if ("Mounts" in ::PaleSovereign && "Enemies" in ::PaleSovereign.Mounts && "installAfterHooks" in ::PaleSovereign.Mounts.Enemies)
         ::PaleSovereign.Mounts.Enemies.installAfterHooks();
+    if ("Flight" in ::PaleSovereign && ::PaleSovereign.Flight != null && "installWorldAfterHooks" in ::PaleSovereign.Flight)
+        ::PaleSovereign.Flight.installWorldAfterHooks();
     if ("Difficulty" in ::PaleSovereign && ::PaleSovereign.Difficulty != null && "installAfterHooks" in ::PaleSovereign.Difficulty)
         ::PaleSovereign.Difficulty.installAfterHooks();
 }, ::Hooks.QueueBucket.AfterHooks);

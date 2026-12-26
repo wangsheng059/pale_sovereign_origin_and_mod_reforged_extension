@@ -86,13 +86,18 @@ F.decorateChargePlan <- function( _actor, _state, _plan, _mode, _isSpectral = fa
     if (_plan == null)
         return null;
     local famID = _state != null ? _state.Family.ID : F.getFlyerFamilyID(_actor);
+    local st = _state == null ? F.getState(_actor) : null;
+    local ramKey = (_state != null && _state.Mount != null) ? _state.Mount.ID : ((st != null && st.IsSoloFlyer && st.SoloKey != "") ? st.SoloKey : famID);
     local isFlyer = _state != null ? F.isFlyingMount(_state.Mount.ID) : F.isFlyer(_actor);
     local ramMult = 1.00;
     if (isFlyer)
-        ramMult = _mode == "dive" ? F.getRamMult(famID, "dive") : (_mode == "air" ? 1.00 : F.getRamMult(famID, "grounded"));
+        ramMult = _mode == "dive" ? F.getRamMult(ramKey, "dive") : (_mode == "air" ? 1.00 : F.getRamMult(ramKey, "grounded"));
+    else if (_state != null && _state.Mount != null)
+        ramMult = F.getGroundSizeRamMult(_state.Mount.ID);
 
     _plan.ChargeMode <- _mode;
     _plan.RamMult <- ramMult;
+    _plan.GroundSizeRamMult <- isFlyer ? 1.00 : ramMult;
     _plan.FlyOverObstacles <- (_mode == "dive" || _mode == "air") ? F.scanFlyOverObstacles(_plan.Path) : { ObstacleCount = 0, Trees = 0, Walls = 0, Rocks = 0, Water = 0, Units = 0, Tiles = [] };
     _plan.SpearwallMult <- _mode == "dive" ? F.DiveSpearwallMult : M.SpearwallMult;
     _plan.BraceMult <- _mode == "dive" ? F.DiveBraceMult : M.BraceMult;
@@ -218,13 +223,55 @@ M.canPin = function( _ally, _target )
     return origCanPin.call(this, _ally, _target);
 };
 
-// Ram-only multiplier & distance-table override (§2.5: NEVER multiplies weapon swing; preserves 120°/180° pincer!).
+// Inject MountID & SizeValue into ramInput so Scheme 2 ground size ram multiplier resolves per-mount overrides (e.g. hellwolf_king = 7 -> 1.00x).
+local origRamInput = M.ramInput;
+M.ramInput = function( _actor, _state, _distance, _turned, _startled, _pincerTier = 0 )
+{
+    local inp = origRamInput.call(this, _actor, _state, _distance, _turned, _startled, _pincerTier);
+    if (inp != null && _state != null && ("Mount" in _state) && _state.Mount != null)
+    {
+        inp.MountID <- _state.Mount.ID;
+        inp.SizeValue <- F.getMountSizeValue(_state.Mount.ID);
+    }
+    return inp;
+};
+
+// Ram-only multiplier & distance-table override (§2.5 flying 3-stance ram mult + #128 Scheme 2 ground mount size ram mult;
+// NEVER multiplies weapon swing; preserves 120°/180° pincer!).
 local origRam = M.ram;
 M.ram = function( _in )
 {
     local out = origRam.call(this, _in);
-    if (_in == null || !("Family" in _in) || !F.isFlyingFamily(_in.Family))
+    if (_in == null)
         return out;
+
+    local famKey = ("Family" in _in && typeof _in.Family == "string") ? _in.Family : "";
+    if (!F.isFlyingFamily(famKey))
+    {
+        // Scheme 2 Ground Cavalry Ram Size Multiplier: GroundSizeRamMult = 1.00 + (SizeValue - 7) * 0.05
+        local sizeVal = 7;
+        if ("SizeValue" in _in && _in.SizeValue != null)
+            sizeVal = _in.SizeValue.tointeger();
+        else if ("MountID" in _in && typeof _in.MountID == "string" && _in.MountID != "")
+            sizeVal = F.getMountSizeValue(_in.MountID);
+        else if (famKey != "")
+        {
+            if (famKey in this.Families && "SizeClass" in this.Families[famKey] && this.Families[famKey].SizeClass != null)
+                sizeVal = this.Families[famKey].SizeClass;
+            else if (famKey in F.GroundFamilySizes)
+                sizeVal = F.GroundFamilySizes[famKey];
+        }
+        local groundSizeMult = 1.00 + (sizeVal - 7) * 0.05;
+        out.SizeValue <- sizeVal;
+        out.GroundSizeRamMult <- groundSizeMult;
+        if (::Math.absf(groundSizeMult - 1.00) > 0.0001)
+        {
+            out.Total = this.floor(out.Total * groundSizeMult).tointeger();
+            out.BaseTotal = this.floor(out.BaseTotal * groundSizeMult).tointeger();
+            out.PincerBonus = out.Total - out.BaseTotal;
+        }
+        return out;
+    }
 
     local mode = ("ChargeMode" in _in && _in.ChargeMode != null) ? _in.ChargeMode : F.CurrentPlanMode;
     if (mode == null)
@@ -258,7 +305,8 @@ M.ram = function( _in )
     }
 
     local rawBase = out.Distance + out.Tier + out.Weight + out.Speed;
-    local ramMult = mode == "dive" ? F.getRamMult(_in.Family, "dive") : (mode == "air" ? 1.00 : F.getRamMult(_in.Family, "grounded"));
+    local ramKey = ("MountID" in _in && typeof _in.MountID == "string" && _in.MountID != "") ? _in.MountID : _in.Family;
+    local ramMult = mode == "dive" ? F.getRamMult(ramKey, "dive") : (mode == "air" ? 1.00 : F.getRamMult(ramKey, "grounded"));
     out.BaseTotal = ::Math.max(0, ::Math.round(rawBase * ramMult).tointeger());
 
     local pTier = (!braced && "PincerTier" in _in && _in.PincerTier != null) ? _in.PincerTier : 0;
@@ -1095,7 +1143,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
     };
 });
 
-// ───────────────────────── Airborne Wheel About (回马) Obstacle Bypass (§2.5) ─────────────────────────
+// ───────────────────────── Airborne Wheel About Obstacle Bypass (§2.5) ─────────────────────────
 mod.hook("scripts/skills/actives/pale_wheel_about", function(q)
 {
     q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
@@ -1156,7 +1204,7 @@ mod.hook("scripts/skills/actives/pale_wheel_about", function(q)
     };
 });
 
-// ───────────────────────── Solo Flyer Unified Beast Charge / Pounce (猛扑, §2.5 & §3.2 #3) ─────────────────────────
+// ───────────────────────── Solo Flyer Unified Beast Charge / Pounce (§2.5 & §3.2 #3) ─────────────────────────
 F.getBeastPrimaryAttack <- function( _actor )
 {
     _actor = unwrap(_actor);
@@ -1235,7 +1283,9 @@ F.calcBeastRamDamage <- function( _actor, _distance, _range, _mode, _braced = fa
         weightVal = weightVal / 2;
     }
     local famID = this.getFlyerFamilyID(_actor);
-    local ramMult = _mode == "dive" ? this.getRamMult(famID, "dive") : (_mode == "air" ? 1.00 : ::Math.maxf(0.70, this.getRamMult(famID, "grounded")));
+    local st = this.getState(_actor);
+    local ramKey = (st != null && st.IsSoloFlyer && st.SoloKey != "") ? st.SoloKey : famID;
+    local ramMult = _mode == "dive" ? this.getRamMult(ramKey, "dive") : (_mode == "air" ? 1.00 : ::Math.maxf(0.70, this.getRamMult(ramKey, "grounded")));
     local baseTotal = ::Math.max(0, ::Math.round((distVal + tierVal + weightVal + speedVal) * ramMult).tointeger());
     local pMult = (!_braced && _pincerTier == 2) ? 1.50 : ((!_braced && _pincerTier == 1) ? 1.25 : 1.0);
     local total = pMult > 1.0 ? M.floor(baseTotal * pMult).tointeger() : baseTotal;

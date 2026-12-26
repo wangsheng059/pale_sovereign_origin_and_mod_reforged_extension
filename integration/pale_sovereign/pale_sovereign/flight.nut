@@ -85,7 +85,7 @@ local F = {
         [11] = "超巨型"
     },
     GiantNetImmuneReach = 9,
-    FlightFatTierGrowth = [0, 0, 26, 61, 91],
+    FlightFatTierGrowth = [0, 0, 26, 61, 91, 115],
 
     // Fixed airborne movement costs: 2 AP / 3 Fatigue across all terrain types (16 slots covering Impassable & DLC types), up to 3 elevation levels.
     AirborneAPCosts = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
@@ -116,11 +116,11 @@ local F = {
         },
         raptor = {
             ID = "raptor",
-            Size = 5,
+            Size = 7,
             MountFatMax = 86,
             MountFatRec = 16,
-            GroundedRamMult = 0.60,
-            DiveRamMult = 1.12,
+            GroundedRamMult = 0.66,
+            DiveRamMult = 1.20,
             AirRamMult = 1.00,
             NightHoverDiscount = 0
         },
@@ -156,29 +156,103 @@ local F = {
         }
     },
 
-    // Per-mount SizeClass overrides where young vs adult mounts in the same family differ (§2.4 table)
+    // All 8 ground mount families SizeClass (§2.4 / Addendum 2: spider=3, wolf/hyena/hellhound=5, horse/camel/boar/serpent=7)
+    GroundFamilySizes = {
+        spider = 3,
+        wolf = 5,
+        hyena = 5,
+        hellhound = 5,
+        horse = 7,
+        camel = 7,
+        boar = 7,
+        serpent = 7
+    },
+
+    // Canonical flying mount ID -> flying family map (all 26 flying mounts + P1 test flying mounts).
+    // Kept separate from ground overrides like hellwolf_king so F.isFlyingMount & F.getRamMult resolve canonical mount IDs cleanly.
+    FlyingMountFamilies = {
+        cave_bat = "giant_bat",
+        sky_hunter_bat = "giant_bat",
+        vampiric_bat_mount = "giant_bat",
+        carrion_vulture = "vulture",
+        ash_vulture = "vulture",
+        desert_eagle = "raptor",
+        tamed_eagle = "raptor",
+        frost_eagle_mount = "raptor",
+        golden_eagle = "raptor",
+        undead_eagle = "raptor",
+        bone_eagle = "raptor",
+        pegasus = "pegasus",
+        royal_pegasus = "pegasus",
+        sanctum_pegasus = "pegasus",
+        undead_pegasus = "pegasus",
+        bone_pegasus = "pegasus",
+        wyvern_young = "wyvern",
+        wyvern_tamed = "wyvern",
+        undead_wyvern_young = "wyvern",
+        undead_wyvern = "wyvern",
+        nether_bone_wyvern = "wyvern",
+        bone_dragon = "wyvern",
+        tamed_young_wyvern = "wyvern",
+        undead_young_wyvern = "wyvern",
+        tamed_wyvern = "wyvern",
+        nether_iron_wyvern = "wyvern",
+        tamed_gryphon = "gryphon",
+        royal_gryphon = "gryphon",
+        sanctum_gryphon = "gryphon",
+        undead_gryphon = "gryphon",
+        dread_gryphon = "gryphon",
+        test_fly_light = "giant_bat",
+        test_fly_medium = "raptor",
+        test_fly_heavy = "wyvern"
+    },
+
+    // Per-mount SizeClass table & overrides (T4 hellwolf_king = 7, all 26 canonical flying mounts, young wyverns = 7)
     MountSizeOverrides = {
+        hellwolf_king = 7,
+        cave_bat = 3,
+        sky_hunter_bat = 3,
+        vampiric_bat_mount = 3,
+        carrion_vulture = 5,
+        ash_vulture = 5,
+        desert_eagle = 7,
+        tamed_eagle = 7,
+        frost_eagle_mount = 7,
+        golden_eagle = 7,
+        undead_eagle = 7,
+        bone_eagle = 7,
+        pegasus = 7,
+        royal_pegasus = 7,
+        sanctum_pegasus = 7,
+        undead_pegasus = 7,
+        bone_pegasus = 7,
         wyvern_young = 7,
         undead_wyvern_young = 7,
         wyvern_tamed = 9,
+        undead_wyvern = 9,
+        nether_bone_wyvern = 9,
+        bone_dragon = 11,
         tamed_young_wyvern = 7,
         undead_young_wyvern = 7,
         tamed_wyvern = 9,
-        undead_wyvern = 9,
-        nether_bone_wyvern = 9,
         nether_iron_wyvern = 9,
+        tamed_gryphon = 9,
+        royal_gryphon = 9,
+        sanctum_gryphon = 9,
+        undead_gryphon = 9,
+        dread_gryphon = 9,
         test_fly_light = 3,
         test_fly_medium = 7,
         test_fly_heavy = 9
     },
 
-    // Solo flyer specs (§2.4 & §6.3, including P1 g11 placeholder solo flyers)
+    // Solo flyer specs (§2.4 & §6.3, including P1 g11 placeholder solo flyers; wild_eagle & frost_eagle upgraded to Large 7 per Addendum 2)
     SoloFlyerSpecs = {
         rf_draugr_frost_raven = { Size = 3, SelfWeight = 0, Family = "raven", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = true },
         pale_barrow_crows = { Size = 3, SelfWeight = 0, Family = "crows", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = true },
         vampiric_bat = { Size = 3, SelfWeight = 0, Family = "giant_bat", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = false },
-        wild_eagle = { Size = 5, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.12, WingBuffet = false, NoMount = false },
-        frost_eagle = { Size = 5, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.12, WingBuffet = false, NoMount = false },
+        wild_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
+        frost_eagle = { Size = 7, SelfWeight = 0, Family = "raptor", GroundedRamMult = 0.70, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
         bp_ash_vulture = { Size = 5, SelfWeight = 0, Family = "vulture", GroundedRamMult = 0.70, DiveRamMult = 1.05, WingBuffet = false, NoMount = false },
         bp_gargoyle = { Size = 5, SelfWeight = 14, Family = "gargoyle", GroundedRamMult = 0.75, DiveRamMult = 1.20, WingBuffet = false, NoMount = true },
         wild_wyvern_young = { Size = 7, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.70, DiveRamMult = 1.20, WingBuffet = false, NoMount = false },
@@ -190,15 +264,22 @@ local F = {
         pale_test_flyer_large = { Size = 9, SelfWeight = 0, Family = "wyvern", GroundedRamMult = 0.75, DiveRamMult = 1.28, WingBuffet = true, NoMount = false }
     },
 
+    // Per-mount ram multiplier overrides where a legendary mount exceeds its family default (T5 bone_dragon: Dive 1.40, Grounded 0.80, Air 1.00)
+    MountRamMultOverrides = {
+        bone_dragon = { DiveRamMult = 1.40, GroundedRamMult = 0.80, AirRamMult = 1.00 }
+    },
+
     // Whitelist of mount innate skills usable while rider is head-stunned aloft (§2.6)
     MountInnateSkills = {
         ["actives.pale_land"] = true,
         ["actives.pale_eagle_mark"] = true,
         ["actives.pale_mount_wyvern_spit"] = true,
+        ["actives.pale_mount_bone_dragon_breath"] = true,
         ["actives.pale_wyvern_spit"] = true,
         ["actives.pale_mount_vulture_ember"] = true,
         ["actives.pale_vulture_ember"] = true,
         ["actives.pale_mount_bat_shriek"] = true,
+        ["actives.pale_bat_shriek"] = true,
         ["actives.pale_bat_blood_shriek"] = true
     },
 
@@ -233,15 +314,86 @@ local F = {
         ["actives.recover_item"] = true
     },
 
-    // Air-to-ground ranged skills that do NOT receive the generic +5 high-ground/elevation俯射 bonus (§2.2)
+    // Air-to-ground ranged skills that do NOT receive the generic +5 high-ground/elevation high-angle shot bonus (§2.2)
     NoHighAngleShotBonusSkills = {
         ["actives.pale_mount_wyvern_spit"] = true,
+        ["actives.pale_mount_bone_dragon_breath"] = true,
         ["actives.pale_wyvern_spit"] = true,
         ["actives.pale_mount_vulture_ember"] = true,
         ["actives.pale_vulture_ember"] = true,
+        ["actives.orc_shaman_totem_gaze"] = true,
+        ["actives.orc_shaman_skull_crack"] = true,
+        ["actives.pale_orc_totem_gaze"] = true,
+        ["actives.pale_orc_skull_crush"] = true,
+        ["actives.pale_flamewing_breath"] = true,
         ["actives.throw_net"] = true,
         ["actives.pale_mount_web"] = true
     },
+
+    // Non-spell physical check bypass table for All-Origin Ghost Physical Ward (`effects.pale_ghost_ward`, #119 Rule C).
+    // Any skill listed here (or classified as spell_cross_layer / flask_single_air / cross_layer_daze, or in M.NonPhysicalSkills)
+    // passes straight through `pale_ghost_ward` with 0 charge consumption.
+    GhostWardBypassSkills = {
+        ["actives.orc_shaman_skull_crack"] = true,
+        ["actives.orc_shaman_totem_gaze"] = true,
+        ["actives.orc_shaman_ere_we_go"] = true,
+        ["actives.pale_orc_skull_crush"] = true,
+        ["actives.pale_orc_totem_gaze"] = true,
+        ["actives.corpse_explosion"] = true,
+        ["actives.bgp_corpse_explosion"] = true,
+        ["actives.pale_corpse_shot"] = true,
+        ["actives.pale_corpse_hurl"] = true,
+        ["actives.throw_holy_water"] = true,
+        ["actives.throw_acid_flask"] = true,
+        ["actives.throw_fire_bomb"] = true,
+        ["actives.throw_daze_bomb"] = true,
+        ["actives.throw_smoke_bomb"] = true,
+        ["actives.rf_throw_grave_chill_bomb"] = true,
+        ["actives.rf_throw_grave_chill_bomb_skill"] = true,
+        ["actives.miasma"] = true,
+        ["actives.miasma_skill"] = true,
+        ["actives.lightning_storm"] = true,
+        ["actives.rf_lightning_storm"] = true,
+        ["actives.chain_lightning"] = true,
+        ["actives.pale_crusader_holy_smite"] = true,
+        ["actives.pale_crusader_holy_smite_skill"] = true,
+        ["actives.pale_crusader_sanctify"] = true,
+        ["actives.pale_crusader_sanctify_skill"] = true,
+        ["actives.pale_crusader_indictment"] = true,
+        ["actives.pale_crusader_indictment_skill"] = true,
+        ["actives.pale_crusader_redemption"] = true,
+        ["actives.pale_crusader_redemption_skill"] = true,
+        ["actives.pale_crusader_holy_seal"] = true,
+        ["actives.pale_crusader_holy_seal_skill"] = true,
+        ["actives.pale_ghost_touch"] = true,
+        ["actives.ghastly_touch"] = true,
+        ["actives.horrific_scream"] = true,
+        ["actives.banshee_scream"] = true,
+        ["actives.rf_banshee_scream"] = true,
+        ["actives.pale_horrific_wail"] = true,
+        ["actives.pale_banshee_wail"] = true,
+        ["actives.pale_bat_shriek"] = true,
+        ["actives.pale_bat_blood_shriek"] = true,
+        ["actives.pale_mount_bat_shriek"] = true,
+        ["actives.pale_frost_raven_cry"] = true,
+        ["actives.pale_crow_blind"] = true,
+        ["actives.pale_barrow_crows_blind"] = true,
+        ["actives.pale_weaken"] = true,
+        ["actives.pale_soul_bind"] = true,
+        ["actives.pale_soul_chain"] = true,
+        ["actives.bgp_necro_possess"] = true,
+        ["actives.bgp_necro_infusion"] = true,
+        ["actives.possess_undead"] = true,
+        ["actives.sleep"] = true,
+        ["actives.nightmare"] = true,
+        ["actives.hex"] = true,
+        ["actives.charm"] = true,
+        ["actives.insects"] = true,
+        ["actives.wither"] = true
+    },
+
+    InLiveDamageReceivedDepth = 0,
+    SkillUseSeq = 0,
 
     // Air charge distance potential table: 2/3/4/5 steps -> 6/11/16/20 (§2.5)
     AirChargeDistDamage = [0, 0, 6, 11, 16, 20],
@@ -283,6 +435,7 @@ local F = {
         ["actives.pale_wyvern_spit"] = "ranged_single",
         ["actives.pale_mount_vulture_ember"] = "ranged_single",
         ["actives.pale_vulture_ember"] = "ranged_single",
+        ["actives.orc_shaman_totem_gaze"] = "ranged_single",
         ["actives.pale_orc_totem_gaze"] = "ranged_single",
 
         // --- Ranged Cone / Line (Target-Layer Filtered) ---
@@ -325,10 +478,14 @@ local F = {
 
         // --- Spells, Mental, Curses, Commands & Divine Skills (Cross-Layer) ---
         ["actives.pale_eagle_mark"] = "spell_cross_layer",
+        ["actives.pale_crow_blind"] = "spell_cross_layer",
         ["actives.pale_barrow_crows_blind"] = "spell_cross_layer",
+        ["actives.pale_bat_shriek"] = "spell_cross_layer",
         ["actives.pale_bat_blood_shriek"] = "spell_cross_layer",
         ["actives.pale_mount_bat_shriek"] = "spell_cross_layer",
         ["actives.pale_frost_raven_cry"] = "spell_cross_layer",
+        ["actives.orc_shaman_skull_crack"] = "spell_cross_layer",
+        ["actives.orc_shaman_ere_we_go"] = "spell_cross_layer",
         ["actives.pale_orc_skull_crush"] = "spell_cross_layer",
         ["actives.horrific_scream"] = "spell_cross_layer",
         ["actives.banshee_scream"] = "spell_cross_layer",
@@ -423,8 +580,23 @@ local F = {
         ["actives.break_ally_free"] = "ground_only",
         ["actives.pale_marrow_paste"] = "ground_only",
         ["actives.pale_marrow_paste_skill"] = "ground_only",
+        ["actives.pale_gargoyle_petrify"] = "ground_only",
+        ["actives.coat_with_wyvern_venom"] = "same_layer",
 
         // --- Strictly Same-Layer Skills (Melee, Whip, Lance, Melee AoE, Taunt, Rotation, Hook/Push) ---
+        ["actives.pale_wyvern_bite"] = "same_layer",
+        ["actives.pale_wyvern_tail"] = "same_layer",
+        ["actives.pale_gryphon_claw"] = "same_layer",
+        ["actives.pale_gryphon_peck"] = "same_layer",
+        ["actives.pale_eagle_peck"] = "same_layer",
+        ["actives.pale_eagle_slash"] = "same_layer",
+        ["actives.pale_gargoyle_smash"] = "same_layer",
+        ["actives.pale_vulture_peck"] = "same_layer",
+        ["actives.pale_bat_bite"] = "same_layer",
+        ["actives.pale_frost_raven_peck"] = "same_layer",
+        ["actives.pale_crow_peck"] = "same_layer",
+        ["actives.pale_flamewing_bite"] = "same_layer",
+        ["actives.pale_flamewing_tail"] = "same_layer",
         ["actives.whip"] = "same_layer",
         ["actives.whip_skill"] = "same_layer",
         ["actives.disarm"] = "same_layer",
@@ -578,7 +750,7 @@ F.registerSettings <- function()
 
     if (!has("PaleFlight_Enabled"))
     {
-        page.addBooleanSetting("PaleFlight_Enabled", false,
+        page.addBooleanSetting("PaleFlight_Enabled", true,
             "飞行系统",
             "关闭后不再刷新飞行单位；已有的飞行坐骑保留，按落地姿态作战");
     }
@@ -611,7 +783,7 @@ F.isEnabled <- function()
 {
     if (this.ForceEnabled != null)
         return this.ForceEnabled;
-    return this.getSettingBool("PaleFlight_Enabled", false);
+    return this.getSettingBool("PaleFlight_Enabled", true);
 };
 
 F.isBobEnabled <- function()
@@ -636,7 +808,8 @@ F.parseActorOrPreviewArg <- function( _arg )
             Initiative = 100,
             IsLight = null,
             HasHooves = false,
-            IsSpectral = false
+            IsSpectral = false,
+            RiderSelfWeight = 4
         };
     }
     if (typeof _arg == "integer" || typeof _arg == "float")
@@ -649,7 +822,8 @@ F.parseActorOrPreviewArg <- function( _arg )
             Initiative = 100,
             IsLight = null,
             HasHooves = false,
-            IsSpectral = false
+            IsSpectral = false,
+            RiderSelfWeight = 4
         };
     }
     local raw = unwrap(_arg);
@@ -662,23 +836,30 @@ F.parseActorOrPreviewArg <- function( _arg )
             Initiative = 100,
             IsLight = null,
             HasHooves = false,
-            IsSpectral = false
+            IsSpectral = false,
+            RiderSelfWeight = 4
         };
     }
-    local isPreviewTable = (typeof raw == "table") && (("loadWeight" in raw) || ("isLight" in raw && !("m" in raw)));
+    local isRealActor = false;
+    try { isRealActor = raw.getSkills() != null; } catch (eAct) { isRealActor = false; }
+    local isPreviewTable = !isRealActor && (typeof raw == "table") && (("loadWeight" in raw) || ("riderSelfWeight" in raw) || ("actor" in raw) || ("coffinItem" in raw) || ("coffinProto" in raw) || ("isLight" in raw && !("m" in raw)));
     if (isPreviewTable)
     {
         local lw = ("loadWeight" in raw && raw.loadWeight != null) ? raw.loadWeight.tointeger()
             : (("weight" in raw && raw.weight != null) ? raw.weight.tointeger() : 0);
         local aw = ("weight" in raw && raw.weight != null) ? raw.weight.tointeger() : lw;
+        local innerActor = ("actor" in raw && raw.actor != null) ? unwrap(raw.actor) : null;
+        local isSpec = ("isSpectral" in raw && raw.isSpectral == true) || (innerActor != null && M.isGhostRider(innerActor));
+        local rsw = this.getRiderSelfWeight(raw);
         return {
-            Actor = null,
+            Actor = innerActor,
             LoadWeight = ::Math.max(0, lw),
             ArmorWeight = ::Math.max(0, aw),
             Initiative = ("initiative" in raw && raw.initiative != null) ? ::Math.max(0, raw.initiative.tointeger()) : 100,
             IsLight = ("isLight" in raw) ? raw.isLight : null,
             HasHooves = ("hasHooves" in raw) && raw.hasHooves == true,
-            IsSpectral = ("isSpectral" in raw) && raw.isSpectral == true
+            IsSpectral = isSpec || rsw == 0,
+            RiderSelfWeight = rsw
         };
     }
     local hasItems = false;
@@ -687,6 +868,7 @@ F.parseActorOrPreviewArg <- function( _arg )
     {
         local ini = 100;
         try { ini = ::Math.max(0, raw.getInitiative()); } catch (e0) { ini = 100; }
+        local rsw = this.getRiderSelfWeight(raw);
         return {
             Actor = raw,
             LoadWeight = M.getLoadWeight(raw),
@@ -694,7 +876,8 @@ F.parseActorOrPreviewArg <- function( _arg )
             Initiative = ini,
             IsLight = M.isMounted(raw) ? M.isLight(raw) : null,
             HasHooves = M.hasPerk(raw, "Hooves"),
-            IsSpectral = M.isGhostRider(raw)
+            IsSpectral = M.isGhostRider(raw) || rsw == 0,
+            RiderSelfWeight = rsw
         };
     }
     return {
@@ -704,7 +887,8 @@ F.parseActorOrPreviewArg <- function( _arg )
         Initiative = 100,
         IsLight = null,
         HasHooves = false,
-        IsSpectral = false
+        IsSpectral = false,
+        RiderSelfWeight = this.getRiderSelfWeight(raw)
     };
 };
 
@@ -757,7 +941,7 @@ F.registerSkillLayerRule <- function( _skillID, _rule )
     this.SkillLayerRules[_skillID] <- _rule;
 };
 
-// Wrap M.calcMountFatigueMax externally to apply FlightFatTierGrowth & MountFatBonus (§2.4).
+// Wrap M.calcMountFatigueMax & M.calcMountFatigueRec externally to apply FlightFatTierGrowth, MountFatBonus & 12-16 base ground recovery (§2.4 & #152).
 local origCalcMountFatigueMax = M.calcMountFatigueMax;
 M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _isSpectral = false )
 {
@@ -767,16 +951,28 @@ M.calcMountFatigueMax = function( _mountID, _armorID = "", _riderWeight = 0, _is
 
     local def = this.Mounts[_mountID];
     local fam = this.Families[def.Family];
-    local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
+    local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
     local bonus = ("MountFatBonus" in def && def.MountFatBonus != null)
         ? def.MountFatBonus
-        : (_mountID == "sanctum_gryphon" ? 10 : ((_mountID == "nether_bone_wyvern" || _mountID == "nether_iron_wyvern") ? 12 : 0));
+        : (_mountID == "bone_dragon" ? 14 : (_mountID == "sanctum_gryphon" ? 10 : ((_mountID == "nether_bone_wyvern" || _mountID == "nether_iron_wyvern") ? 12 : 0)));
     local baseMax = fam.MountFatMax + F.FlightFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0) + bonus;
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
     local coeff = isUndead ? this.MountFatWeightCoeffUndead : this.MountFatWeightCoeffLiving;
     local weightPen = this.floor(::Math.max(0, _riderWeight) * coeff).tointeger();
     return ::Math.max(this.MountFatMinMax, baseMax - armorPen - weightPen);
+};
+
+local origCalcMountFatigueRec = M.calcMountFatigueRec;
+M.calcMountFatigueRec = function( _mountID, _isSpectral = false )
+{
+    local baseRec = origCalcMountFatigueRec.call(this, _mountID, _isSpectral);
+    if (!(_mountID in this.Mounts) || !F.isFlyingMount(_mountID))
+        return baseRec;
+    local def = this.Mounts[_mountID];
+    local fam = this.Families[def.Family];
+    local isUndead = def.Undead || _isSpectral;
+    return fam.MountFatRec + (isUndead ? this.MountFatUndeadRecBonus : 0);
 };
 
 // ───────────────────────── Identity & Actor Flight State ─────────────────────────
@@ -799,8 +995,6 @@ F.isFlyingMount <- function( _mountID )
 {
     if (_mountID == null || _mountID == "")
         return false;
-    if (_mountID in this.MountSizeOverrides)
-        return true;
     if (_mountID in M.Mounts)
     {
         local def = M.Mounts[_mountID];
@@ -808,6 +1002,8 @@ F.isFlyingMount <- function( _mountID )
             return true;
         return this.isFlyingFamily(def.Family);
     }
+    if (_mountID in this.FlyingMountFamilies)
+        return true;
     return false;
 };
 
@@ -1085,32 +1281,77 @@ F.anyAirborne <- function()
 // ───────────────────────── Size, Wing Injury & Fatigue Single Source of Truth ─────────────────────────
 F.getMountSizeValue <- function( _mountID )
 {
-    if (_mountID == null || _mountID == "")
+    if (_mountID == null || typeof _mountID != "string" || _mountID == "")
         return 7;
-    if (_mountID in M.Mounts && "SizeClass" in M.Mounts[_mountID])
-        return M.Mounts[_mountID].SizeClass;
     if (_mountID in this.MountSizeOverrides)
         return this.MountSizeOverrides[_mountID];
+    if (_mountID in M.Mounts && "SizeClass" in M.Mounts[_mountID] && M.Mounts[_mountID].SizeClass != null)
+        return M.Mounts[_mountID].SizeClass;
     if (_mountID in M.Mounts)
     {
         local famID = M.Mounts[_mountID].Family;
-        if (famID in M.Families && "SizeClass" in M.Families[famID])
+        if (famID in M.Families && "SizeClass" in M.Families[famID] && M.Families[famID].SizeClass != null)
             return M.Families[famID].SizeClass;
         if (famID in this.FlyingFamilies)
             return this.FlyingFamilies[famID].Size;
+        if (famID in this.GroundFamilySizes)
+            return this.GroundFamilySizes[famID];
     }
+    if (_mountID in this.FlyingMountFamilies)
+    {
+        local fID = this.FlyingMountFamilies[_mountID];
+        if (fID in this.FlyingFamilies)
+            return this.FlyingFamilies[fID].Size;
+    }
+    if (_mountID in this.GroundFamilySizes)
+        return this.GroundFamilySizes[_mountID];
     return 7;
 };
+
+F.getMountSizeLabel <- function( _mountID )
+{
+    local sz = this.getMountSizeValue(_mountID);
+    return (sz in this.SizeLabels) ? this.SizeLabels[sz] : "大型";
+};
+
+F.getGroundSizeRamMult <- function( _sizeOrMountID )
+{
+    local sz = 7;
+    if (typeof _sizeOrMountID == "integer" || typeof _sizeOrMountID == "float")
+        sz = _sizeOrMountID.tointeger();
+    else if (typeof _sizeOrMountID == "string" && _sizeOrMountID != "")
+    {
+        if ((_sizeOrMountID in M.Mounts) || (_sizeOrMountID in this.MountSizeOverrides))
+            sz = this.getMountSizeValue(_sizeOrMountID);
+        else if ((_sizeOrMountID in M.Families) && ("SizeClass" in M.Families[_sizeOrMountID]) && M.Families[_sizeOrMountID].SizeClass != null)
+            sz = M.Families[_sizeOrMountID].SizeClass;
+        else if (_sizeOrMountID in this.GroundFamilySizes)
+            sz = this.GroundFamilySizes[_sizeOrMountID];
+    }
+    return 1.00 + (sz - 7) * 0.05;
+};
+
+// Stamp SizeClass onto all 8 ground mount families registered in mounts.nut (does NOT alter Family.Reach or pullRule).
+foreach (gfID, gfSize in F.GroundFamilySizes)
+{
+    if (gfID in M.Families)
+        M.Families[gfID].SizeClass <- gfSize;
+}
+foreach (gmID, gmDef in M.Mounts)
+{
+    if (!("SizeClass" in gmDef) || gmDef.SizeClass == null || (gmID in F.MountSizeOverrides))
+        gmDef.SizeClass <- F.getMountSizeValue(gmID);
+}
 
 F.getSizeValue <- function( _actor )
 {
     _actor = unwrap(_actor);
     if (_actor == null)
         return 5;
-    if (this.isFlyingRider(_actor))
+    if (M.isMounted(_actor))
     {
         local mState = M.getState(_actor);
-        return mState != null ? this.getMountSizeValue(mState.Mount.ID) : 7;
+        return (mState != null && mState.Mount != null) ? this.getMountSizeValue(mState.Mount.ID) : 7;
     }
     local st = this.getState(_actor);
     if (st != null && st.IsSoloFlyer)
@@ -1138,11 +1379,28 @@ F.getBodyPlusSelfWeight <- function( _actor )
     return this.getSizeValue(_actor) + this.getSelfWeight(_actor);
 };
 
+// Convenience aliases for test suite & peer callers.
+F.getSizeClass <- function( _actor )
+{
+    return this.getSizeValue(_actor);
+};
+
 F.isGiantNetImmune <- function( _actor )
 {
     _actor = unwrap(_actor);
     if (_actor == null)
         return false;
+    // #119 Rule B + #128 Addendum 2: Any rider mounted on a Size >= 9 giant mount (uniform across all 14 ground & flying families)
+    // is immune to throw_net, pale_mount_web, and perk_rf_kingfisher in BOTH Airborne and Grounded stances!
+    if (M.isMounted(_actor))
+    {
+        local mState = M.getState(_actor);
+        if (mState != null && mState.Riding && mState.Mount != null)
+        {
+            if (this.getMountSizeValue(mState.Mount.ID) >= this.GiantNetImmuneReach)
+                return true;
+        }
+    }
     if (this.isSoloFlyer(_actor) && this.getSizeValue(_actor) >= this.GiantNetImmuneReach)
         return true;
     local baseReach = 0;
@@ -1251,12 +1509,21 @@ F.refreshWingInjury <- function( _actor, _silent = false )
     return should;
 };
 
+F.syncWingInjury <- function( _actor, _silent = false )
+{
+    return this.refreshWingInjury(_actor, _silent);
+};
+
 F.isNightBattle <- function()
 {
+    if ("Battle" in S && S.Battle != null && "Night" in S.Battle && S.Battle.Night)
+        return true;
     try
     {
         if ("Tactical" in ::getroottable() && ::Tactical != null && ::Tactical.isActive())
         {
+            if ("State" in ::Tactical && ::Tactical.State != null && ::Tactical.State.m.StrategicProperties != null && ::Tactical.State.m.StrategicProperties.IsNighttime)
+                return true;
             foreach (e in ::Tactical.Entities.getAllInstancesAsArray())
                 if (e != null && !::MSU.isNull(e) && e.getSkills().hasSkill("special.night"))
                     return true;
@@ -1276,39 +1543,291 @@ F.getSaddleWeight <- function( _armorID )
     return (cls in M.ArmorClasses) ? M.ArmorClasses[cls].MountFatPenalty : 0;
 };
 
-// V4.0 HoverFatigue (§2.4):
-//   Solo flyer:  Size + SelfWeight + (wingInjured ? 5 : 0) [-3 at night for giant_bat, min 0]
-//   Rider:       Size + 4 + floor((M.getLoadWeight(actor) + SaddleWeight) * 0.15) + (wingInjured ? 5 : 0) [-3 at night for giant_bat, min 0]
-F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingInjured = null, _isNight = null )
+// Resolve rider self-weight for an unspawned camp coffin item or prototype short name (0 / 3 / 4 / 5 / 6).
+F.getCoffinRiderSelfWeight <- function( _petItemOrProto, _origin = "" )
+{
+    if (_petItemOrProto == null)
+        return 4;
+    local shortName = "";
+    local orig = _origin != null ? ("" + _origin) : "";
+    if (typeof _petItemOrProto == "string")
+    {
+        shortName = _petItemOrProto;
+    }
+    else
+    {
+        local item = unwrap(_petItemOrProto);
+        if (item == null)
+            return 4;
+        try { if ("isCoffin" in S && S.isCoffin(item)) return 3; } catch (e0) {}
+        try
+        {
+            if ("Coffins" in M && M.Coffins != null)
+            {
+                if ("getCoffinShortName" in M.Coffins)
+                    shortName = M.Coffins.getCoffinShortName(item);
+                if (orig == "" && "getCoffinOrigin" in M.Coffins)
+                    orig = M.Coffins.getCoffinOrigin(item);
+            }
+        }
+        catch (e1) {}
+    }
+    if (shortName == "" && orig == "")
+        return 4;
+    if (shortName.find("ghost") != null || shortName.find("banshee") != null || shortName == "rf_hollenhund")
+        return 0;
+    if (shortName.find("flesh_golem") != null || shortName == "corpse_colossus")
+        return 6;
+    if (shortName.find("orc") != null || shortName.find("rf_draugr") != null || shortName.find("draugr") != null)
+        return 5;
+    if (shortName.find("goblin") != null)
+        return 3;
+    if (shortName.find("skeleton") != null || shortName.find("mummy") != null || shortName == "lich"
+        || orig == "black_pyramid_mummy" || orig == "bp_mummy_champion")
+        return 3;
+    if (shortName.find("vampire") != null || shortName.find("zombie") != null)
+        return 4;
+    return 4;
+};
+
+// Spec Addendum 3 (#139) — Per-Race Rider Self-Weight (0 / 3 / 4 / 5 / 6) in strict priority order 1 -> 6:
+//   Null / scalar / empty camp preview defaults to 4.
+//   1. Pure Spectral = 0
+//   2. Colossal Zombie (corpse_colossus) & Flesh Golem = 6
+//   3. Orc, Zombie Orc, Northern Draugr & Heavy Bloated Zombie (bloated_corpse / bloated_zombie / dread_corpse_lord / barrow) = 5
+//   4. Goblin (incl. Undead Goblin) = 3
+//   5. Pure Skeleton, Mummy, Lich King & Ascended Lich King Mentor = 3 (unascended living Mentor stays 4)
+//   6. Human, Regular Flesh Zombie, Vampire & Default = 4 (unmatched 3rd-party fallback clamp(BaseProperties.Reach + 2, 3, 6))
+F.getRiderSelfWeight <- function( _actor )
+{
+    if (_actor == null || typeof _actor == "integer" || typeof _actor == "float" || typeof _actor == "string" || typeof _actor == "bool")
+        return 4;
+
+    local raw = unwrap(_actor);
+    if (raw == null || typeof raw == "integer" || typeof raw == "float" || typeof raw == "string" || typeof raw == "bool")
+        return 4;
+
+    // UI _riderInfo preview table without actor methods.
+    local hasGetSkills = false;
+    local skills = null;
+    try { skills = raw.getSkills(); hasGetSkills = (skills != null); } catch (eSk) { hasGetSkills = false; skills = null; }
+
+    local hasGetFlags = false;
+    local flags = null;
+    try { flags = raw.getFlags(); hasGetFlags = (flags != null); } catch (eFl) { hasGetFlags = false; flags = null; }
+
+    if (!hasGetSkills && !hasGetFlags)
+    {
+        if (typeof raw == "table")
+        {
+            if ("riderSelfWeight" in raw && raw.riderSelfWeight != null)
+                return raw.riderSelfWeight.tointeger();
+            if ("actor" in raw && raw.actor != null)
+                return this.getRiderSelfWeight(raw.actor);
+            if ("coffinItem" in raw && raw.coffinItem != null)
+                return this.getCoffinRiderSelfWeight(raw.coffinItem);
+            if ("coffinProto" in raw && raw.coffinProto != null && raw.coffinProto != "")
+                return this.getCoffinRiderSelfWeight(raw.coffinProto, ("coffinOrigin" in raw && raw.coffinOrigin != null) ? raw.coffinOrigin : "");
+            if ("isSpectral" in raw && raw.isSpectral == true)
+                return 0;
+        }
+        try
+        {
+            if (("isCoffin" in S && S.isCoffin(raw)) || ("Coffins" in M && M.Coffins != null && M.Coffins.isMountableCoffinItem(raw)))
+                return this.getCoffinRiderSelfWeight(raw);
+        }
+        catch (eCof) {}
+        return 4;
+    }
+
+    local bg = null;
+    try { bg = raw.getBackground(); } catch (eBg) { bg = null; }
+    local bgID = "";
+    local paleBranch = "";
+    local bgIsSkeleton = false;
+    local bgIsGhost = false;
+    local bgSoulClass = "";
+    if (bg != null)
+    {
+        try { if (bg.getID() != null) bgID = "" + bg.getID(); } catch (eB0) {}
+        try { if (bg.m.PaleBranch != null) paleBranch = "" + bg.m.PaleBranch; } catch (eB1) {}
+        try { if (bg.m.PaleSkeleton == true) bgIsSkeleton = true; } catch (eB2) {}
+        try { if (bg.m.PaleGhost == true) bgIsGhost = true; } catch (eB3) {}
+        try { if (bg.m.PaleSoulClass != null) bgSoulClass = "" + bg.m.PaleSoulClass; } catch (eB4) {}
+    }
+
+    local paleUnit = "";
+    local paleSoulbound = bgSoulClass;
+    local paleUndeadKind = "";
+    if (flags != null)
+    {
+        try { if (flags.has("PaleUnit") && flags.get("PaleUnit") != null) paleUnit = "" + flags.get("PaleUnit"); } catch (eF0) {}
+        try
+        {
+            if (flags.has("PaleSoulbound") && flags.get("PaleSoulbound") != null && typeof flags.get("PaleSoulbound") == "string")
+                paleSoulbound = "" + flags.get("PaleSoulbound");
+        }
+        catch (eF1) {}
+        try { if (flags.has("PaleUndeadKind") && flags.get("PaleUndeadKind") != null) paleUndeadKind = "" + flags.get("PaleUndeadKind"); } catch (eF2) {}
+    }
+
+    local clsName = "";
+    try { if (raw.ClassName != null) clsName = "" + raw.ClassName; } catch (eCls) { clsName = ""; }
+
+    // 1. Pure Spectral = 0
+    local isGhost = false;
+    try { if (skills != null && M.isGhostRider(raw)) isGhost = true; } catch (eGh) {}
+    if (isGhost || bgIsGhost || paleUndeadKind == "ghost" || paleUnit == "ghost" || paleBranch == "spectral_knight"
+        || (skills != null && (skills.hasSkill("racial.pale_ghost") || skills.hasSkill("racial.ghost")))
+        || (flags != null && (flags.has("ghost") || flags.has("PaleGhost")))
+        || clsName == "ghost" || clsName == "ghost_knight" || clsName == "rf_banshee" || clsName == "rf_hollenhund"
+        || clsName.find("bgp_undead_ghost") == 0 || clsName.find("bgp_pet_ghost") == 0
+        || clsName.find("bgp_undead_rf_banshee") == 0 || clsName.find("bgp_pet_rf_banshee") == 0)
+    {
+        return 0;
+    }
+
+    // 2. Colossal Zombie (corpse_colossus) & Flesh Golem = 6
+    if (paleUnit == "corpse_colossus" || paleBranch == "corpse_colossus" || bgID == "background.pale_corpse_colossus"
+        || (skills != null && skills.hasSkill("racial.flesh_golem"))
+        || (flags != null && flags.has("flesh_golem"))
+        || clsName.find("flesh_golem") != null || paleUnit.find("flesh_golem") != null)
+    {
+        return 6;
+    }
+
+    // 3. Orc, Zombie Orc, Northern Draugr & Heavy Bloated Zombie = 5
+    if ((flags != null && (flags.has("orc") || flags.has("rf_draugr") || flags.has("draugr")))
+        || (skills != null && (skills.hasSkill("racial.rf_orc") || skills.hasSkill("racial.orc") || skills.hasSkill("racial.orc_shaman") || skills.hasSkill("racial.rf_draugr")))
+        || paleSoulbound == "barrow" || bgID == "background.pale_sb_barrow"
+        || paleUnit == "bloated_zombie" || paleUnit == "bloated_corpse" || paleUnit == "dread_corpse_lord"
+        || paleBranch == "bloated_corpse" || paleBranch == "bloated_zombie" || paleBranch == "dread_corpse_lord"
+        || bgID == "background.pale_bloated_corpse" || bgID == "background.pale_dread_corpse_lord"
+        || clsName.find("orc_") == 0 || clsName.find("_orc") != null || clsName.find("rf_draugr") != null)
+    {
+        return 5;
+    }
+
+    // 4. Goblin (incl. Undead Goblin) = 3
+    if ((flags != null && flags.has("goblin"))
+        || (skills != null && (skills.hasSkill("racial.goblin") || skills.hasSkill("racial.rf_goblin") || skills.hasSkill("racial.goblin_ambusher")
+            || skills.hasSkill("racial.goblin_shaman") || skills.hasSkill("racial.rf_goblin_wolfrider")))
+        || clsName.find("goblin_") == 0 || clsName.find("_goblin") != null || paleUnit.find("goblin") != null)
+    {
+        return 3;
+    }
+
+    // 5. Pure Skeleton, Mummy, Lich King & Ascended Lich King Mentor = 3 (unascended living Mentor stays human 4!)
+    local isMentorActor = (bgID == "background.pale_necromancer");
+    try
+    {
+        if (!isMentorActor && ((skills != null && M.isMentor(raw)) || ("isChief" in S && S.isChief(raw))))
+            isMentorActor = true;
+    }
+    catch (eMt) {}
+    if (isMentorActor)
+    {
+        local asc = ("isAscended" in S && S.isAscended())
+            || (flags != null && flags.has("PaleAscended") && flags.get("PaleAscended") != false && flags.get("PaleAscended") != 0);
+        return asc ? 3 : 4;
+    }
+
+    local isMainGuardOrLich = false;
+    try
+    {
+        if ("mainPet" in S && S.mainPet() != null && "isDeployed" in S && S.isDeployed(S.mainPet(), raw))
+            isMainGuardOrLich = true;
+        else if (skills != null && skills.hasSkill("effects.pale_dead_command") && !raw.isPlayerControlled())
+            isMainGuardOrLich = true;
+    }
+    catch (eMp) {}
+
+    if (isMainGuardOrLich || bgIsSkeleton
+        || (skills != null && skills.hasSkill("racial.skeleton"))
+        || (flags != null && (flags.has("skeleton") || flags.has("isChampionMummy") || flags.has("isChampionMummy_confirmed")
+            || flags.has("PaleMummyOrigin") || flags.has("PaleLich") || flags.has("PaleLichArt") || flags.has("PaleIsLich") || flags.has("BGP_Guard")))
+        || paleUndeadKind == "skeleton" || paleUndeadKind == "archer"
+        || paleSoulbound == "legion" || paleSoulbound == "hex" || bgID == "background.pale_sb_legion" || bgID == "background.pale_sb_hex"
+        || paleUnit == "skeleton" || paleUnit == "skeleton_archer" || paleUnit == "archer" || paleUnit == "lich" || paleUnit == "lich_king"
+        || paleUnit == "skeleton_king" || paleUnit == "grave_guard" || paleUnit.find("mummy") != null
+        || (paleUnit != "" && "TierBranches" in S && (paleUnit in S.TierBranches) && S.TierBranches[paleUnit].Skeleton == true)
+        || clsName.find("skeleton") != null || clsName.find("mummy") != null)
+    {
+        return 3;
+    }
+
+    // 6. Human, Regular Flesh Zombie, Vampire & Default = 4 (3rd-party fallback clamp(BaseProperties.Reach + 2, 3, 6))
+    if ((flags != null && (flags.has("human") || flags.has("zombie_minion") || flags.has("vampire") || flags.has("PalePermanentUndead")))
+        || (skills != null && (skills.hasSkill("racial.vampire") || skills.hasSkill("racial.zombie")))
+        || paleUndeadKind == "zombie" || paleSoulbound == "knight" || paleSoulbound == "blood"
+        || bg != null || clsName == "player" || clsName.find("zombie") != null || clsName.find("vampire") != null)
+    {
+        return 4;
+    }
+
+    local reach = null;
+    try { reach = raw.getBaseProperties().Reach; } catch (eRc) { reach = null; }
+    if (reach == null || reach <= 0)
+        return 4;
+    return ::Math.max(3, ::Math.min(6, (reach + 2).tointeger()));
+};
+
+// Base Hover Weight W (#119 Rule A + #139 Addendum 3 — single source of truth shared with crash-fall Full = 24 + W * 2 and Plan B):
+//   Excludes wing-injury +5 and giant_bat night -3!
+//   Solo flyer:  W = SizeValue + SelfWeight (3, 5, 7, 9, Flamewing Boss 11, Gargoyle 5 + 14 = 19)
+//   Flying rider: W = MountSizeValue + MountSelfWeight + F.getRiderSelfWeight(actor) + floor((M.getLoadWeight(actor) + SaddleWeight) * 0.15)
+F.getBaseHoverWeight <- function( _actor, _mountID = null, _armorID = null )
 {
     local info = this.parseActorOrPreviewArg(_actor);
     local actor = info.Actor;
-    local night = _isNight != null ? _isNight : this.isNightBattle();
-    local wingPen = (_wingInjured != null ? _wingInjured : (actor != null && this.hasWingInjury(actor))) ? 5 : 0;
-
     if (_mountID != null || (actor != null && this.isFlyingRider(actor)))
     {
         local mState = actor != null ? M.getState(actor) : null;
         local mid = _mountID != null ? _mountID : (mState != null ? mState.Mount.ID : "");
         local aid = _armorID != null ? _armorID : (mState != null && mState.Record.ArmorVal > 0 ? mState.Record.Armor : "");
         local sizeVal = this.getMountSizeValue(mid);
+        local mountSelfW = (mid in M.Mounts && "SelfWeight" in M.Mounts[mid]) ? M.Mounts[mid].SelfWeight : 0;
+        local riderSelfW = ("RiderSelfWeight" in info && info.RiderSelfWeight != null) ? info.RiderSelfWeight : this.getRiderSelfWeight(_actor);
         local load = info.LoadWeight;
         local saddle = this.getSaddleWeight(aid);
-        local cost = sizeVal + 4 + M.floor((load + saddle) * 0.15).tointeger() + wingPen;
-        local famID = (mid in M.Mounts) ? M.Mounts[mid].Family : "";
-        if (night && famID == "giant_bat")
-            cost -= 3;
-        return ::Math.max(0, cost);
+        return ::Math.max(0, sizeVal + mountSelfW + riderSelfW + M.floor((load + saddle) * 0.15).tointeger());
     }
-
-    // Solo flyer
     local sizeVal = actor != null ? this.getSizeValue(actor) : 5;
     local selfW = actor != null ? this.getSelfWeight(actor) : 0;
-    local famID = actor != null ? this.getFlyerFamilyID(actor) : "";
-    local cost = sizeVal + selfW + wingPen;
+    return ::Math.max(0, sizeVal + selfW);
+};
+
+// V4.0 HoverFatigue (§2.4):
+//   W + (wingInjured ? 5 : 0) [-3 at night for giant_bat, min 0]
+F.getHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingInjured = null, _isNight = null )
+{
+    local info = this.parseActorOrPreviewArg(_actor);
+    local actor = info.Actor;
+    local night = _isNight != null ? _isNight : this.isNightBattle();
+    local wingPen = (_wingInjured != null ? _wingInjured : (actor != null && this.hasWingInjury(actor))) ? 5 : 0;
+    local baseW = this.getBaseHoverWeight(_actor, _mountID, _armorID);
+
+    local famID = "";
+    if (_mountID != null || (actor != null && this.isFlyingRider(actor)))
+    {
+        local mState = actor != null ? M.getState(actor) : null;
+        local mid = _mountID != null ? _mountID : (mState != null ? mState.Mount.ID : "");
+        famID = (mid in M.Mounts) ? M.Mounts[mid].Family : "";
+    }
+    else
+    {
+        famID = actor != null ? this.getFlyerFamilyID(actor) : "";
+    }
+
+    local cost = baseW + wingPen;
     if (night && famID == "giant_bat")
         cost -= 3;
     return ::Math.max(0, cost);
+};
+
+F.calcHoverFatigue <- function( _actor, _mountID = null, _armorID = null, _wingInjured = null, _isNight = null )
+{
+    return this.getHoverFatigue(_actor, _mountID, _armorID, _wingInjured, _isNight);
 };
 
 // TakeOffFatigue (§2.3):
@@ -1380,7 +1899,10 @@ F.getOpenBattleHoverTurns <- function( _actor, _mountID = null, _armorID = null,
     local load = info.LoadWeight;
     local fatMax = M.calcMountFatigueMax(mid, aid, load, _isSpectral || info.IsSpectral);
     local wingInj = record != null ? this.isRecordWingInjured(record) : false;
-    local hover = this.getHoverFatigue(actor != null ? actor : load, mid, aid, wingInj, false);
+    local hoverArg = (_isSpectral && actor == null && typeof _actor != "table")
+        ? { loadWeight = load, isSpectral = true, riderSelfWeight = 0 }
+        : _actor;
+    local hover = this.getHoverFatigue(hoverArg, mid, aid, wingInj, false);
     if (hover <= 0)
         return 99;
     return M.floor(fatMax / (hover * 1.0)).tointeger();
@@ -2309,6 +2831,59 @@ F.grantFlightSkills <- function( _actor )
         if (famID == "vulture" && !skills.hasSkill(this.ScavengeID))
             skills.add(::new("scripts/skills/actives/pale_vulture_scavenge"));
 
+        if (this.isFlyingRider(_actor))
+        {
+            local mState = M.getState(_actor);
+            local mountID = (mState != null && mState.Mount != null) ? mState.Mount.ID : "";
+            if (mountID == "bone_dragon")
+            {
+                skills.removeByID("actives.pale_mount_wyvern_spit");
+                if (!skills.hasSkill("actives.pale_mount_bone_dragon_breath"))
+                {
+                    try { skills.add(::new("scripts/skills/actives/pale_mount_bone_dragon_breath")); } catch (eBreath) {}
+                }
+                if (!skills.hasSkill(this.WingBuffetID))
+                {
+                    try { skills.add(::new("scripts/skills/actives/pale_wing_buffet_takeoff")); } catch (eWB) {}
+                }
+            }
+            else
+            {
+                skills.removeByID("actives.pale_mount_bone_dragon_breath");
+                if (!this.isSoloFlyer(_actor))
+                    skills.removeByID(this.WingBuffetID);
+                if (famID == "wyvern")
+                {
+                    if (!skills.hasSkill("actives.pale_mount_wyvern_spit"))
+                    {
+                        try { skills.add(::new("scripts/skills/actives/pale_mount_wyvern_spit")); } catch (eSpit) {}
+                    }
+                }
+                else
+                    skills.removeByID("actives.pale_mount_wyvern_spit");
+            }
+
+            if (mountID == "ash_vulture")
+            {
+                if (!skills.hasSkill("actives.pale_mount_vulture_ember"))
+                {
+                    try { skills.add(::new("scripts/skills/actives/pale_mount_vulture_ember")); } catch (eEmber) {}
+                }
+            }
+            else
+                skills.removeByID("actives.pale_mount_vulture_ember");
+
+            if (mountID == "vampiric_bat_mount")
+            {
+                if (!skills.hasSkill("actives.pale_mount_bat_shriek"))
+                {
+                    try { skills.add(::new("scripts/skills/actives/pale_mount_bat_shriek")); } catch (eShriek) {}
+                }
+            }
+            else
+                skills.removeByID("actives.pale_mount_bat_shriek");
+        }
+
         if (this.isSoloFlyer(_actor))
         {
             local st = this.ensureState(_actor);
@@ -2349,17 +2924,134 @@ F.hasObsidianFallPlate <- function( _actor )
     return false;
 };
 
-// Base 100% Full fall damage (§2.6):
-//   Rider:      30 + floor(LoadWeight * 0.5)
-//   Solo flyer: 24 + (Size + SelfWeight) * 2
-F.calcFullFallDamage <- function( _actor )
+// Unified 100% Full fall damage (§2.6 / #119 Rule A):
+//   Both Solo Flyers and Flying Riders use Full = 24 + W * 2 (Half = 12 + W),
+//   where W = F.getBaseHoverWeight(_actor) (excluding wing-injury +5 and bat night -3).
+F.calcFullFallDamage <- function( _actor, _mountID = null, _armorID = null )
+{
+    if (_actor == null && _mountID == null)
+        return 30;
+    return 24 + this.getBaseHoverWeight(_actor, _mountID, _armorID) * 2;
+};
+
+// ───────────────────────── All-Origin Ghost Physical Ward Helpers (#119 Rule C) ─────────────────────────
+F.getGhostWardCharges <- function( _actor )
 {
     _actor = unwrap(_actor);
     if (_actor == null)
-        return 30;
-    if (this.isSoloFlyer(_actor) && !M.isMounted(_actor))
-        return 24 + this.getBodyPlusSelfWeight(_actor) * 2;
-    return 30 + M.floor(M.getLoadWeight(_actor) * 0.50).tointeger();
+        return 0;
+    try
+    {
+        local sk = _actor.getSkills().getSkillByID("effects.pale_ghost_ward");
+        if (sk == null || sk.isGarbage())
+            return 0;
+        return ::Math.max(0, sk.m.Charges.tointeger());
+    }
+    catch (e) {}
+    return 0;
+};
+
+F.isGhostWardPhysicalHit <- function( _attacker, _skill, _hitInfo )
+{
+    // Periodic DoT (bleeding, poison, burning, ground fire, miasma) or direct terrain/fall damage has _skill == null.
+    if (_skill == null)
+        return false;
+    if (_hitInfo != null)
+    {
+        if (("PaleNonPhysical" in _hitInfo) && _hitInfo.PaleNonPhysical == true)
+            return false;
+        if (("PaleMountPhysical" in _hitInfo) && _hitInfo.PaleMountPhysical == false)
+            return false;
+    }
+    local isAtk = false;
+    try { isAtk = _skill.isAttack() == true; } catch (e0) { isAtk = false; }
+    if (!isAtk)
+        return false;
+
+    try { if (_skill.m.IsSpell == true) return false; } catch (e1) {}
+    try { if (_skill.m.IsMental == true) return false; } catch (e2) {}
+    try { if (_skill.m.PaleNonPhysical == true) return false; } catch (e3) {}
+
+    local id = "";
+    try { id = _skill.getID(); } catch (e4) { id = ""; }
+    if (id != "")
+    {
+        if (id in this.GhostWardBypassSkills)
+            return false;
+        if (("NonPhysicalSkills" in M) && (id in M.NonPhysicalSkills))
+            return false;
+    }
+
+    local layerRule = this.classifySkill(_skill);
+    if (layerRule == "spell_cross_layer" || layerRule == "flask_single_air" || layerRule == "cross_layer_daze")
+        return false;
+
+    return true;
+};
+
+F.isEligibleEnemyGhostForWard <- function( _actor )
+{
+    _actor = unwrap(_actor);
+    if (_actor == null || !_actor.isAlive())
+        return false;
+    local isPlayer = false;
+    try { isPlayer = _actor.isPlayerControlled() || ::isKindOf(_actor, "player"); } catch (e0) { isPlayer = false; }
+    if (isPlayer)
+        return false;
+
+    // Exclude AC / NecroPet player-owned companion items (e.g. tamed Hollenhund); wild/enemy Hollenhund has Item == null.
+    try
+    {
+        local petItem = _actor.m.Item;
+        if (petItem != null && !::MSU.isNull(petItem))
+            return false;
+    }
+    catch (ePet) {}
+
+    local skills = null;
+    try { skills = _actor.getSkills(); } catch (e1) { skills = null; }
+    if (skills == null || skills.hasSkill("racial.alp"))
+        return false;
+
+    local et = -1;
+    try { et = _actor.getType(); } catch (e2) { et = -1; }
+    if (("Alp" in ::Const.EntityType) && et == ::Const.EntityType.Alp)
+        return false;
+    if (("SkeletonLichMirrorImage" in ::Const.EntityType) && et == ::Const.EntityType.SkeletonLichMirrorImage)
+        return false;
+
+    local sc = "";
+    try { sc = ::IO.scriptFilenameByHash(_actor.ClassNameHash); } catch (e3) { sc = ""; }
+    local low = (typeof sc == "string" && sc != "") ? sc.tolower() : "";
+    if (low != "" && (low.find("/alp") != null || low == "alp" || low.find("mirror_image") != null))
+        return false;
+
+    local cls = "";
+    try { if (_actor.ClassName != null) cls = ("" + _actor.ClassName).tolower(); } catch (e4) { cls = ""; }
+    local isGhostKnight = (("GhostKnight" in ::Const.EntityType) && et == ::Const.EntityType.GhostKnight)
+        || cls == "ghost_knight"
+        || (low != "" && (low == "ghost_knight" || low.find("/ghost_knight") != null));
+
+    if (!skills.hasSkill("racial.ghost") && !isGhostKnight)
+        return false;
+    return true;
+};
+
+F.ensureEnemyGhostWard <- function( _actor )
+{
+    _actor = unwrap(_actor);
+    if (!this.isEligibleEnemyGhostForWard(_actor))
+        return false;
+    local skills = _actor.getSkills();
+    if (!skills.hasSkill("effects.pale_ghost_ward"))
+    {
+        local ward = ::new("scripts/skills/effects/pale_ghost_ward_effect");
+        skills.add(ward);
+        ward.m.Charges = 1;
+        ward.m.MaxCharges = 1;
+        return true;
+    }
+    return false;
 };
 
 F.applyDirectFallHitToActor <- function( _actor, _damage, _attacker = null )
@@ -2611,7 +3303,7 @@ F.landActor <- function( _actor, _reason = "active", _attacker = null, _cooldown
     if (!ctx.Logged && oldStance == "airborne" && _actor.isAlive() && _actor.isPlacedOnMap() && !_actor.isHiddenToPlayer())
     {
         if (_reason == "forced")
-            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + " 坐骑体力耗尽，触发「失力迫降」（本回合与下回合行动点 −2）");
+            ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + " 坐骑疲劳值耗尽，触发「失力迫降」（本回合与下回合行动点 −2）");
         else if (_reason == "dive")
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_actor) + " 俯冲落地（2 回合内不可再次起飞）");
         else
@@ -2622,7 +3314,7 @@ F.landActor <- function( _actor, _reason = "active", _attacker = null, _cooldown
 
 // Crash-landing & 6-scenario fall damage resolver (§2.6, with anti-double-dismount guard).
 // _reason: "destroyed" | "net" | "stun" | "sleep" | "forced"
-F.crashLand <- function( _actor, _reason, _attacker = null )
+F.crashLand <- function( _actor, _reason, _attacker = null, _precalcFull = null )
 {
     _actor = unwrap(_actor);
     if (_actor == null || !_actor.isAlive())
@@ -2636,7 +3328,7 @@ F.crashLand <- function( _actor, _reason, _attacker = null )
     }
 
     local isSolo = this.isSoloFlyer(_actor) && !M.isMounted(_actor);
-    local full = this.calcFullFallDamage(_actor);
+    local full = _precalcFull != null ? _precalcFull.tointeger() : this.calcFullFallDamage(_actor);
     local basePool = (_reason == "stun" || _reason == "sleep") ? M.floor(full * 0.50).tointeger() : full;
 
     // Step 1: ALWAYS switch stance to grounded FIRST so mount destruction during crash NEVER triggers a second airborne fall!
@@ -2712,13 +3404,32 @@ F.crashLand <- function( _actor, _reason, _attacker = null )
 };
 
 // ───────────────────────── Charge Multipliers, Net Hitchance & §2.2 Skill Classifier ─────────────────────────
-F.getRamMult <- function( _familyID, _mode )
+F.getRamMult <- function( _familyOrMountID, _mode )
 {
     if (_mode == "air")
         return 1.00;
-    if (_familyID in this.FlyingFamilies)
+    local key = _familyOrMountID != null ? _familyOrMountID : "";
+    if (key in this.MountRamMultOverrides)
     {
-        local fam = this.FlyingFamilies[_familyID];
+        local ov = this.MountRamMultOverrides[key];
+        return _mode == "dive" ? ov.DiveRamMult : ov.GroundedRamMult;
+    }
+    if (key in this.SoloFlyerSpecs)
+    {
+        local spec = this.SoloFlyerSpecs[key];
+        return _mode == "dive" ? spec.DiveRamMult : spec.GroundedRamMult;
+    }
+    local famID = key;
+    if (!(famID in this.FlyingFamilies))
+    {
+        if (key in M.Mounts)
+            famID = M.Mounts[key].Family;
+        else if (key in this.FlyingMountFamilies)
+            famID = this.FlyingMountFamilies[key];
+    }
+    if (famID in this.FlyingFamilies)
+    {
+        local fam = this.FlyingFamilies[famID];
         return _mode == "dive" ? fam.DiveRamMult : fam.GroundedRamMult;
     }
     if (_mode == "dive")
@@ -2756,7 +3467,7 @@ F.getMaxDivePreviewDamage <- function( _actor, _mountID, _armorID = "" )
     local ini = info.Initiative;
     local speedBonus = M.floor(ini * M.RamInitPct * 0.01).tointeger();
     local raw = distBase + tierBonus + weightBonus + speedBonus;
-    return ::Math.max(1, ::Math.round(raw * this.getRamMult(def.Family, "dive")).tointeger());
+    return ::Math.max(1, ::Math.round(raw * this.getRamMult(_mountID, "dive")).tointeger());
 };
 
 // Shared ranged hitchance check for nets / spider web thrown at an Airborne target (§2.8 & flight-ui #9).

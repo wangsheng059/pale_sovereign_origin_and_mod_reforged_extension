@@ -6,7 +6,7 @@
 local S = ::PaleSovereign, M = S.Mounts;
 
 M.UndeadCorpseDays <- 2;
-M.UndeadCorpseHalfUnitsByTier <- [0, 1, 1, 2, 3];
+M.UndeadCorpseHalfUnitsByTier <- [0, 1, 1, 2, 3, 3];
 
 M.undeadMountHalfUnits <- function( _mountDef )
 {
@@ -79,8 +79,8 @@ foreach (id, def in M.Mounts)
         local halves = M.undeadMountHalfUnits(def);
         if (halves == 1)
             def.TraitText.push("养护：每天消耗 0.5 点防腐尸骸（每 2 天 1 点，仅亡灵主宰起源）");
-        else if (halves == 2)
-            def.TraitText.push("养护：每天消耗 1 点防腐尸骸（仅亡灵主宰起源）");
+        else if (halves % 2 == 0)
+            def.TraitText.push("养护：每天消耗 " + (halves / 2) + " 点防腐尸骸（仅亡灵主宰起源）");
         else
             def.TraitText.push("养护：每天消耗 " + (halves / 2) + ".5 点防腐尸骸（每 2 天 " + halves + " 点，仅亡灵主宰起源）");
     }

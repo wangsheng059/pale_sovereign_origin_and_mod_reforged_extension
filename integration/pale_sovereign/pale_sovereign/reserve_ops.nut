@@ -71,7 +71,7 @@ S.Salvage <- [
     { Name = "弹药", Amount = 150, Apply = @(_n) ::World.Assets.addAmmo(_n) },
     { Name = "医药", Amount = 30, Apply = @(_n) ::World.Assets.addMedicine(_n) }
 ];
-S.CartCost <- { Reserve = 6, Money = 500, Tools = 15, Slots = 15, Limit = 3 };
+S.CartCost <- { Reserve = 6, Money = 500, Tools = 15, Slots = 15, Limit = 6 };
 S.PasteCost <- 2;
 S.mendSingleCost <- @() ::Math.max(1, this.MendSingle.Cost - (("tailorMendDiscount" in this) ? this.tailorMendDiscount() : 0));
 S.mendAllCost <- @() ::Math.max(1, this.MendAll.Cost - (("tailorMendDiscount" in this) ? this.tailorMendDiscount() : 0));
@@ -189,7 +189,7 @@ S.reserveWorkshopPanel <- function( _event, _screen )
             return "你用尸骸里拆出的长骨给尸车加了一层骨架，又钉上新的挡板。\n\n（物品栏 +15 格，已加固 " + S.get("CartUpgrades") + " / " + S.CartCost.Limit + " 次）";
         });
     else if (cart < this.CartCost.Limit)
-        _screen.Text += "\n\n加固尸车需要 6 点防腐尸骸、500 克朗和 15 工具（已加固 " + cart + " / 3）。";
+        _screen.Text += "\n\n加固尸车需要 6 点防腐尸骸、500 克朗和 15 工具（已加固 " + cart + " / " + this.CartCost.Limit + "）。";
     local captives = this.slaughterableCaptives();
     local sGain = this.slaughterGain();
     if (captives.len() > 0 && reserve < this.reserveLimit())

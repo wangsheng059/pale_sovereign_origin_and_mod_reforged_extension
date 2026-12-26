@@ -276,6 +276,7 @@ pub(super) fn settle_arrival(b: &mut FlatBattleState, uid: usize) {
     if !air && b.fire_tile_turns[tile as usize] > 0 {
         apply_fire_tile_damage(b, uid);
     }
+    super::flight::validate_kingfisher_links(b);
 }
 
 /// The same after a push or pull: the victim itself may lose heart among more enemies.
@@ -290,6 +291,7 @@ pub fn settle_push(b: &mut FlatBattleState, uid: usize) {
     if !air && b.fire_tile_turns[tile as usize] > 0 {
         apply_fire_tile_damage(b, uid);
     }
+    super::flight::validate_kingfisher_links(b);
 }
 
 /// What `rf_line_breaker` leaves behind once both have moved.
@@ -468,6 +470,7 @@ pub fn move_actor_opts(b: &mut FlatBattleState, uid: usize, dest: i16, ap_cost: 
     // Round 14 (#149/#150/#163): Recompute dynamic auras after actor displacement.
     b.refresh_dynamic_auras();
     b.sync_aura_receivers(uid);
+    super::flight::validate_kingfisher_links(b);
     if b.actors[uid].beast.kind == BeastKind::LindwurmHead {
         if let Some(tail) = b.actors[uid].other_half() {
             // `lindwurm.onMovementFinish`: the tail is next.

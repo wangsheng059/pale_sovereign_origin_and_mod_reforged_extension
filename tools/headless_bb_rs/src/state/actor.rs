@@ -687,6 +687,8 @@ pub struct FlatActor {
     pub dav_res_applied: [i16; 2],
     /// Compact flight state (`actor.m.PaleFlightState`, 18 bytes `Copy`).
     pub flight: FlightState,
+    /// `perk.rf_kingfisher`: `-1` = unspent, `-2` = spent at snapshot root, `>= 0` = trapped actor uid.
+    pub kingfisher_trapped_uid: i8,
 }
 
 /// What moves a unit on the company's side that the player does not steer; pets and guests of other kinds have none of these.
@@ -1185,6 +1187,7 @@ impl Default for FlatActor {
             dav_res_src: [0; 3],
             dav_res_applied: [0; 2],
             flight: FlightState::default(),
+            kingfisher_trapped_uid: -1,
         }
     }
 }
@@ -2562,5 +2565,24 @@ impl FlatActor {
     #[inline]
     pub const fn same_layer(&self, other: &Self) -> bool {
         self.is_airborne() == other.is_airborne()
+    }
+
+    /// V4.1 Rule 2: True when `self` is immune to `throw_net` / `bag:throw_net` / `pale_mount_web` / `perk.rf_kingfisher`
+    /// (`base_reach >= 9` giant monsters/solo flyers OR any rider currently mounted on a `Size >= 9` giant flying mount
+    /// — the 3 adult wyverns and 5 gryphons — in BOTH Airborne and Grounded stances).
+    #[inline]
+    pub const fn is_giant_net_immune(&self) -> bool {
+        if self.base_reach >= 9 {
+            return true;
+        }
+        if self.is_solo_flyer() {
+            return self.flight.size_value >= 9 || self.flight.has_giant_net_imm_flag();
+        }
+        if self.mount.riding {
+            return self.mount.effective_size_value() >= 9
+                || (self.flight.can_fly() && self.flight.size_value >= 9)
+                || self.flight.has_giant_net_imm_flag();
+        }
+        false
     }
 }

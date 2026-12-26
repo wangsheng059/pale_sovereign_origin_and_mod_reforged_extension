@@ -9,6 +9,7 @@ pub enum MountStrike {
     None,
     Bite,
     Venom,
+    DragonBreath,
 }
 
 #[derive(Copy, Clone, Debug, Default)]
@@ -52,6 +53,7 @@ pub struct AttackProfile {
     pub sec_flags: u16,
     pub slot_wep_meta: u16,
     pub ghost_touch: bool,
+    pub bypasses_ghost_ward: bool,
     pub nether_step: bool,
     pub later_hit: bool,
     pub cascade: bool,
@@ -144,6 +146,31 @@ impl FlatActor {
 }
 
 impl AttackProfile {
+    /// V4.1 Rule 3 (`flight.nut::isGhostWardPhysicalHit`): `effects.pale_ghost_ward` ONLY blocks
+    /// non-spell physical attacks (physical melee, physical ranged, beast physical attacks).
+    /// Spells, mental/soul/holy/necromancy skills, Orc Shaman `skull_crack`/`totem_gaze`,
+    /// `pale_corpse_shot`, `ghastly_touch`, fire/breath attacks, flasks, explosions, and DoTs
+    /// pass straight through without consuming charges.
+    #[inline]
+    pub const fn is_physical_for_ghost_ward(&self) -> bool {
+        if self.bypasses_ghost_ward
+            || self.is_soul_strike
+            || self.is_corpse_shot
+            || self.ghost_touch
+            || matches!(self.mount_strike, MountStrike::DragonBreath)
+            || (self.slot_wep_meta & (SWEP_GHASTLY | SWEP_FLAMES)) != 0
+        {
+            return false;
+        }
+        if (self.dmg_meta & SDMG_KNOWN) != 0
+            && (self.dmg_meta & (SDMG_CUTTING | SDMG_BLUNT | SDMG_PIERCING)) == 0
+            && !self.is_crush_armor
+        {
+            return false;
+        }
+        true
+    }
+
     /// `FatigueDealtPerHitMult` of this attack.
     #[inline]
     pub fn fatigue_dealt(&self, user: &FlatActor) -> f32 {
@@ -342,6 +369,7 @@ impl AttackProfile {
             sec_flags: pri_sl.map(|s| s.sec_flags16()).unwrap_or(0),
             slot_wep_meta: pri_wmeta,
             ghost_touch: touches,
+            bypasses_ghost_ward: false,
             nether_step: false,
             later_hit: false,
             cascade: a.pri_is_cascade,

@@ -51,6 +51,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             stage = "equip";
             unit.assignRandomEquipment();
             unit.setFaction(::Const.Faction.Enemy);
+            stage = "spawned";
+            unit.onSpawned();
             if (::isKindOf(unit, "human") && !unit.getSprite("head").HasBrush)
                 note += " no head";
             stage = _how[0];

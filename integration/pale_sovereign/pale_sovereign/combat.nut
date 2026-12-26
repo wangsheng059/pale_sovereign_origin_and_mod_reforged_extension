@@ -53,6 +53,7 @@ S.directDamage <- function( _user, _skill, _target, _amount )
     hit.InjuryThresholdMult = 0.0;
     hit.FatalityChanceMult = 0.0;
     hit.Tile = _target.getTile();
+    hit.PaleNonPhysical <- true;
     _target.onDamageReceived(_user, _skill, hit);
 };
 

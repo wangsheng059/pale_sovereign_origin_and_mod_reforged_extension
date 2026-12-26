@@ -58,12 +58,15 @@ pub use effects::{
     try_pale_death_prevention, validate_cover_ally_links,
 };
 pub use flight::{
-    apply_aerial_mount_death_fall, apply_shared_crash_fall, can_fly_through, can_hover_at, can_land,
-    can_net_target, can_take_off, check_wing_injury, clear_eagle_mark_owned_by, execute_land,
-    execute_pass_under, execute_take_off, find_pass_under_plans, find_pass_under_plans_view,
-    full_crash_fall_base, net_hitchance_vs_airborne, on_kraken_ensnare_flyer, on_sleep_applied_to_flyer,
-    on_turn_end_flight, on_turn_start_flight, refresh_wing_injury_after_heal, resolve_net_or_web_hit,
-    set_airborne, terrain_type,
+    apply_aerial_mount_death_fall, apply_kingfisher_melee_net, apply_shared_crash_fall,
+    base_hover_weight, bone_dragon_cone_tiles, can_bone_dragon_breath, can_fly_through,
+    can_hover_at, can_land, can_net_target, can_take_off, can_wing_buffet_takeoff,
+    check_wing_injury, clear_eagle_mark_owned_by, execute_bone_dragon_breath, execute_land,
+    execute_pass_under, execute_take_off, execute_wing_buffet_takeoff, find_pass_under_plans,
+    find_pass_under_plans_view, full_crash_fall_base, hover_cost, net_hitchance_vs_airborne,
+    on_kraken_ensnare_flyer, on_sleep_applied_to_flyer, on_turn_end_flight, on_turn_start_flight,
+    refresh_wing_injury_after_heal, resolve_net_or_web_hit, set_airborne, terrain_type,
+    validate_kingfisher_links,
 };
 pub use morale::{
     banner_resolve_aura_bonus, check_mental, check_morale_dir, check_morale_drop_did_drop, low_morale,

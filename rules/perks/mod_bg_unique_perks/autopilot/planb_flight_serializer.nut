@@ -35,6 +35,194 @@ F.isAirborneUnit <- function( _actor )
     return aloft;
 };
 
+// V4.1 Rule 2: True when `_actor` is immune to `throw_net` / `bag:throw_net` / `pale_mount_web` / `perk.rf_kingfisher`
+// due to giant size (`Reach >= 9` solo flyer / monster OR rider mounted on a `Size >= 9` giant flying mount in BOTH stances).
+F.isPlanBGiantNetImmune <- function( _actor )
+{
+    if (_actor == null)
+        return false;
+    local rawActor = _actor;
+    try {
+        if (rawActor instanceof ::WeakTableRef)
+            rawActor = rawActor.get();
+    } catch (eW) {}
+    if (rawActor == null)
+        return false;
+
+    try {
+        if (rawActor.getBaseProperties().Reach >= 9)
+            return true;
+    } catch (eR) {}
+
+    local rt = ::getroottable();
+    if (!("PaleSovereign" in rt) || ::PaleSovereign == null)
+        return false;
+
+    if ("Flight" in ::PaleSovereign)
+    {
+        local PF = ::PaleSovereign.Flight;
+        try {
+            if (PF.isGiantNetImmune(rawActor) == true)
+                return true;
+        } catch (eGI) {}
+        try {
+            if (PF.isSoloFlyer(rawActor) == true && PF.getSizeValue(rawActor).tointeger() >= 9)
+                return true;
+        } catch (eSF) {}
+    }
+
+    if ("Mounts" in ::PaleSovereign)
+    {
+        local PM = ::PaleSovereign.Mounts;
+        local mState = null;
+        try {
+            if (PM.isMounted(rawActor))
+                mState = PM.getState(rawActor);
+        } catch (eMS) { mState = null; }
+        if (mState != null && mState.Riding && mState.Mount != null)
+        {
+            local mid = "";
+            local fid = "";
+            try { mid = mState.Mount.ID; } catch (eMID) { mid = ""; }
+            try { if (mState.Family != null) fid = mState.Family.ID; } catch (eFID) { fid = ""; }
+            if (this.getPlanBMountSizeValue(mid, fid) >= 9)
+                return true;
+        }
+    }
+    return false;
+};
+
+// Spec Addendum 3 (#139): Per-race `F.getRiderSelfWeight(_actor)` (`0 / 3 / 4 / 5 / 6`) with strict 6-tier priority ladder.
+F.getPlanBRiderSelfWeight <- function( _actor )
+{
+    if (_actor == null)
+        return 4;
+    local rawActor = _actor;
+    try {
+        if (rawActor instanceof ::WeakTableRef)
+            rawActor = rawActor.get();
+    } catch (eW) {}
+    if (rawActor == null)
+        return 4;
+
+    local rt = ::getroottable();
+    if ("PaleSovereign" in rt && ::PaleSovereign != null && "Flight" in ::PaleSovereign)
+    {
+        try {
+            local rsw = ::PaleSovereign.Flight.getRiderSelfWeight(rawActor);
+            if (rsw != null)
+                return ::Math.max(0, rsw.tointeger());
+        } catch (eRSW) {}
+    }
+
+    local sks = null;
+    local fls = null;
+    local cls = "";
+    try { sks = rawActor.getSkills(); } catch (eSk) { sks = null; }
+    try { fls = rawActor.getFlags(); } catch (eFl) { fls = null; }
+    try { if (rawActor.ClassName != null) cls = rawActor.ClassName.tolower(); } catch (eCl) { cls = ""; }
+
+    local branch = "";
+    try {
+        local bg = rawActor.getBackground();
+        if (bg != null && bg.m.PaleBranch != null)
+            branch = bg.m.PaleBranch;
+    } catch (eBg) {}
+    if (branch == "" && fls != null)
+    {
+        try { if (fls.has("PaleFinalBranch")) branch = fls.get("PaleFinalBranch"); } catch (eB1) {}
+        if (branch == null || branch == "")
+        {
+            try { if (fls.has("PaleMiddleBranch")) branch = fls.get("PaleMiddleBranch"); } catch (eB2) {}
+        }
+        if (branch == null) branch = "";
+    }
+    local paleUnit = "";
+    local sbKind = "";
+    local udKind = "";
+    if (fls != null)
+    {
+        try { if (fls.has("PaleUnit")) paleUnit = "" + fls.get("PaleUnit"); } catch (ePU) {}
+        try { if (fls.has("PaleSoulbound")) sbKind = "" + fls.get("PaleSoulbound"); } catch (eSB) {}
+        try { if (fls.has("PaleUndeadKind")) udKind = "" + fls.get("PaleUndeadKind"); } catch (eUK) {}
+    }
+
+    // 1. Pure Spectral = 0
+    if ("PaleSovereign" in rt && ::PaleSovereign != null && "Mounts" in ::PaleSovereign)
+    {
+        try { if (::PaleSovereign.Mounts.isGhostRider(rawActor) == true) return 0; } catch (eGR) {}
+    }
+    if (sks != null && (sks.hasSkill("racial.pale_ghost") || sks.hasSkill("racial.ghost") || sks.hasSkill("effects.pale_spectral_ride")))
+        return 0;
+    if (fls != null && (fls.has("ghost") || fls.has("PaleGhost")))
+        return 0;
+
+    // 2. Colossal Zombie & Flesh Golem = 6
+    if (branch == "corpse_colossus" || paleUnit == "corpse_colossus")
+        return 6;
+    if ((sks != null && sks.hasSkill("racial.flesh_golem")) || (fls != null && fls.has("flesh_golem")) || cls.find("flesh_golem") != null)
+        return 6;
+
+    // 3. Orc, Zombie Orc, Northern Draugr & Heavy Bloated Zombie = 5
+    if (fls != null && (fls.has("orc") || fls.has("rf_draugr")))
+        return 5;
+    if (sks != null && (sks.hasSkill("racial.rf_orc") || sks.hasSkill("racial.orc_shaman") || sks.hasSkill("racial.rf_draugr")))
+        return 5;
+    if (sbKind == "barrow" || branch == "bloated_corpse" || branch == "bloated_zombie" || branch == "dread_corpse_lord"
+        || paleUnit == "bloated_zombie" || paleUnit == "bloated_corpse" || paleUnit == "dread_corpse_lord")
+        return 5;
+
+    // 4. Goblin (incl. Undead Goblin) = 3
+    if (fls != null && fls.has("goblin"))
+        return 3;
+    if (sks != null && (sks.hasSkill("racial.goblin") || sks.hasSkill("racial.rf_goblin")
+        || sks.hasSkill("racial.goblin_ambusher") || sks.hasSkill("racial.goblin_shaman")
+        || sks.hasSkill("racial.rf_goblin_wolfrider")))
+        return 3;
+
+    // 5. Pure Skeleton, Mummy & Lich King (incl. Ascended Lich King Mentor) = 3
+    if (sks != null && (sks.hasSkill("racial.skeleton") || sks.hasSkill("racial.mummy") || sks.hasSkill("effects.pale_lich_ward")))
+        return 3;
+    if (fls != null && (fls.has("skeleton") || fls.has("isChampionMummy") || fls.has("mummy") || fls.has("pale_lich")))
+        return 3;
+    if (cls.find("mummy") != null || cls.find("pale_lich") != null)
+        return 3;
+    if (sbKind == "legion" || sbKind == "hex" || udKind == "skeleton" || udKind == "skeleton_archer")
+        return 3;
+    if ("PaleSovereign" in rt && ::PaleSovereign != null)
+    {
+        try {
+            if (::PaleSovereign.isChief(rawActor) && ::PaleSovereign.isAscended())
+                return 3;
+        } catch (eAsc) {}
+        try {
+            if (branch != "" && ("TierBranches" in ::PaleSovereign) && (branch in ::PaleSovereign.TierBranches))
+            {
+                local tb = ::PaleSovereign.TierBranches[branch];
+                if (tb != null && ("Skeleton" in tb) && tb.Skeleton == true)
+                    return 3;
+            }
+        } catch (eTB) {}
+    }
+
+    // 6. Human, Regular Flesh Zombie, Vampire & Default = 4 (3rd-party fallback `clamp(Reach + 2, 3, 6)`)
+    if (sbKind == "knight" || sbKind == "blood" || udKind == "zombie")
+        return 4;
+    if (sks != null && sks.hasSkill("racial.vampire"))
+        return 4;
+    if (fls != null && (fls.has("human") || fls.has("vampire") || fls.has("zombie") || fls.has("PalePermanentUndead")))
+        return 4;
+    local isPl = false;
+    try { isPl = ::isKindOf(rawActor, "player"); } catch (ePl) { isPl = false; }
+    if (isPl)
+        return 4;
+    try {
+        local bReach = rawActor.getBaseProperties().Reach.tointeger();
+        return ::Math.max(3, ::Math.min(6, bReach + 2));
+    } catch (eBr) {}
+    return 4;
+};
+
 // Export per-flyer `"fl":{...}` JSON block (returns `""` on non-flight units so non-flight JSON stays byte-identical).
 F.serializeFlightJson <- function( _actor, _skills, _properties )
 {
@@ -136,13 +324,55 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
     try { tkoCost = PF.getTakeOffFatigue(rawActor).tointeger(); } catch (eTko) {}
     out.tkoFat <- ::Math.max(0, tkoCost);
 
-    // Body + self weight (`bw`) and SizeClass (`sz`; `baseReach >= 9` grants giant net immunity).
-    local szVal = 5;
-    try { szVal = PF.getSizeValue(rawActor).tointeger(); } catch (eSz) { szVal = 5; }
-    local bwVal = szVal;
-    try { bwVal = PF.getBodyPlusSelfWeight(rawActor).tointeger(); } catch (eBw) { bwVal = szVal; }
+    // V4.1 Rule 1 & 2 + Spec Addendum 2: Base hover weight `W` (`bw`, excluding +5 wing injury and -3 bat night discount;
+    // `Full = 24 + W * 2`, `Half = 12 + W` for BOTH solo flyers and flying riders) and SizeClass (`sz`; Raptor = 7, Vulture = 5).
+    local szVal = -1;
+    try { szVal = PF.getSizeValue(rawActor).tointeger(); } catch (eSz) { szVal = -1; }
+    if (szVal <= 0)
+    {
+        szVal = 5;
+        if (!solo && "Mounts" in ::PaleSovereign)
+        {
+            try {
+                local msSz = ::PaleSovereign.Mounts.getState(rawActor);
+                if (msSz != null && msSz.Mount != null)
+                    szVal = this.getPlanBMountSizeValue(msSz.Mount.ID, msSz.Family != null ? msSz.Family.ID : "");
+            } catch (eSzM) {}
+        }
+    }
+    local rswVal = solo ? 0 : this.getPlanBRiderSelfWeight(rawActor);
+    local bwVal = -1;
+    try { bwVal = PF.getBaseHoverWeight(rawActor).tointeger(); } catch (eBHW) { bwVal = -1; }
+    if (bwVal < 0)
+    {
+        if (solo)
+        {
+            bwVal = szVal;
+            try { bwVal = PF.getBodyPlusSelfWeight(rawActor).tointeger(); } catch (eBw) { bwVal = szVal; }
+        }
+        else
+        {
+            local loadW = 0;
+            local saddleW = 0;
+            if ("Mounts" in ::PaleSovereign)
+            {
+                local PM0 = ::PaleSovereign.Mounts;
+                try { loadW = PM0.getLoadWeight(rawActor).tointeger(); } catch (eLW) { loadW = 0; }
+                try {
+                    local ms0 = PM0.getState(rawActor);
+                    if (ms0 != null && ms0.Record != null && ms0.Record.ArmorVal > 0 && ms0.Record.Armor != null && ms0.Record.Armor != "")
+                        saddleW = PF.getSaddleWeight(ms0.Record.Armor).tointeger();
+                } catch (eSW) { saddleW = 0; }
+            }
+            bwVal = szVal + rswVal + ::Math.floor((loadW + saddleW) * 0.15).tointeger();
+        }
+    }
     out.bw <- ::Math.max(1, bwVal);
     out.sz <- ::Math.max(1, szVal);
+    if (!solo)
+        out.rsw <- ::Math.max(0, rswVal);
+    if (this.isPlanBGiantNetImmune(rawActor))
+        out.netImm <- true;
 
     // Flight / mount fatigue current & max (including `sanctum_gryphon` +10 and `nether_bone_wyvern` +12),
     // plus unbaked `FatigueRecoveryRate` for solo flyers so hover subtraction is never double-applied.
@@ -187,12 +417,19 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
             out.ffmax <- ::Math.max(1, mState.MountFatMax.tointeger());
             if (famID == "" && mState.Family != null)
                 famID = mState.Family.ID;
-            if (famID != "")
+            local mountID = (mState.Mount != null && mState.Mount.ID != null) ? mState.Mount.ID : "";
+            local ramKey = mountID != "" ? mountID : famID;
+            if (ramKey != "")
             {
                 try {
-                    diveMult = PF.getRamMult(famID, "dive");
-                    groundMult = PF.getRamMult(famID, "grounded");
+                    diveMult = PF.getRamMult(ramKey, "dive");
+                    groundMult = PF.getRamMult(ramKey, "grounded");
                 } catch (eRM1) {}
+            }
+            if (mountID == "bone_dragon")
+            {
+                if (diveMult < 1.39) diveMult = 1.40;
+                if (groundMult < 0.79) groundMult = 0.80;
             }
             // T4 heavy wing barding (`-1` airborne/dive charge range when armor durability > 0).
             try {
@@ -218,7 +455,37 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
         out.rsa <- true;
 
     // Gargoyle obsidian plate (`-20%` crash fall damage), Eagle Mark, Wing Buffet, Vulture Scavenge, and Spit.
-    if (_skills.hasSkill("racial.pale_gargoyle_obsidian_plate") || _skills.hasSkill("perk.pale_gargoyle_obsidian_plate"))
+    local hasObsP = _skills.hasSkill("racial.pale_gargoyle_obsidian_plate") || _skills.hasSkill("perk.pale_gargoyle_obsidian_plate");
+    if (!hasObsP)
+    {
+        try { hasObsP = (PF.hasObsidianFallPlate(rawActor) == true); } catch (eObs0) {}
+    }
+    if (!hasObsP)
+    {
+        try {
+            local bodyIt = rawActor.getItems().getItemAtSlot(::Const.ItemSlot.Body);
+            if (bodyIt != null)
+            {
+                local upg0 = null;
+                try { upg0 = bodyIt.getUpgrade(); } catch (eU0) { upg0 = null; }
+                if (upg0 != null && upg0.getID() == "armor_upgrade.gargoyle_obsidian_plate")
+                    hasObsP = true;
+                if (!hasObsP)
+                {
+                    for (local ui = 0; ui < 6; ++ui)
+                    {
+                        local upgI = bodyIt.getUpgrade(ui);
+                        if (upgI != null && upgI.getID() == "armor_upgrade.gargoyle_obsidian_plate")
+                        {
+                            hasObsP = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (eObs1) {}
+    }
+    if (hasObsP)
         out.obsP <- true;
     if (isMarked)
         out.eMark <- true;
@@ -226,8 +493,18 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
         out.mTgt <- mTgt;
     if (_skills.hasSkill("actives.pale_eagle_mark"))
         out.canEMark <- true;
-    if (_skills.hasSkill("actives.pale_wing_buffet_takeoff") || (st != null && "WingBuffet" in st && st.WingBuffet))
+    local wbSk = _skills.getSkillByID("actives.pale_wing_buffet_takeoff");
+    if (wbSk != null || (st != null && "WingBuffet" in st && st.WingBuffet))
+    {
         out.canWBuf <- true;
+        local wbCd = 0;
+        if (wbSk != null)
+        {
+            try { wbCd = ::Math.max(0, wbSk.getCooldownLeft().tointeger()); } catch (eWbCd) { wbCd = 0; }
+        }
+        if (wbCd > 0)
+            out.wBufCd <- wbCd;
+    }
     local scavSk = _skills.getSkillByID("actives.pale_vulture_scavenge");
     if (scavSk != null)
     {
@@ -236,7 +513,23 @@ F.serializeFlightJson <- function( _actor, _skills, _properties )
         try { remScav = ::Math.max(0, scavSk.getUsesLeft().tointeger()); } catch (eScL) {}
         out.scavL <- remScav;
     }
-    if (_skills.hasSkill("actives.pale_vulture_spit") || _skills.hasSkill("actives.pale_wyvern_breath") || _skills.hasSkill("actives.pale_mount_spit"))
+    local bdbSk = _skills.getSkillByID("actives.pale_mount_bone_dragon_breath");
+    if (bdbSk != null)
+    {
+        local bdbHidden = false;
+        try { bdbHidden = (bdbSk.isHidden() == true); } catch (eBdbH) { bdbHidden = false; }
+        if (!bdbHidden)
+        {
+            out.bdb <- true;
+            local bdbCd = 0;
+            try { bdbCd = ::Math.max(0, bdbSk.m.CooldownLeft.tointeger()); } catch (eBdbCd) { bdbCd = 0; }
+            if (bdbCd > 0)
+                out.bdbCd <- bdbCd;
+        }
+    }
+    if (!("bdb" in out) && (_skills.hasSkill("actives.pale_vulture_spit") || _skills.hasSkill("actives.pale_wyvern_breath")
+        || _skills.hasSkill("actives.pale_mount_spit") || _skills.hasSkill("actives.pale_mount_wyvern_spit")
+        || _skills.hasSkill("actives.pale_mount_vulture_ember")))
         out.spitV <- true;
 
     return ",\"fl\":{" + this.jsonFields(out) + "}";

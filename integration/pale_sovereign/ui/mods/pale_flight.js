@@ -237,7 +237,7 @@
 
         TacticalScreen.prototype.paleChargePreview = function (_data) {
             origChargePreview.call(this, _data);
-            if (!_data || !_data.flightCharge || !_data.valid || !_data.active || !this.mPaleChargeHud) {
+            if (!_data || !_data.valid || !_data.active || !this.mPaleChargeHud) {
                 return;
             }
 
@@ -245,10 +245,10 @@
             var act = _data.active;
             var metrics = hud.find(".pale-charge-metric");
 
-            // Metric 1: Ram multiplier suffix (·俯冲 ×1.30 / ·落地冲撞 ×0.75) or spectral dive note
+            // Metric 1: Ram multiplier suffix for flight dive/grounded charge or Scheme 2 ground size scaling
             if (metrics.length >= 1) {
                 var m1SubEl = metrics.eq(0).find(".pale-charge-ms");
-                if (_data.isSpectralPhase && act.chargeMode === "dive") {
+                if (_data.flightCharge && _data.isSpectralPhase && act.chargeMode === "dive") {
                     m1SubEl.text("俯冲直取主目标（途经不伤地面）");
                 } else if (typeof act.ramMultSuffix === "string" && act.ramMultSuffix.length > 0) {
                     var curSub = m1SubEl.text();
@@ -256,6 +256,10 @@
                         m1SubEl.text(curSub + act.ramMultSuffix);
                     }
                 }
+            }
+
+            if (!_data.flightCharge) {
+                return;
             }
 
             // Metric 3: Air-to-air counts only same-layer airborne enemies; dive shows post-landing ground bog
@@ -297,7 +301,11 @@
         var WP = WorldEventScreen.prototype;
         var ext = WP.PaleMountsExt;
 
-        // Append 4 flight comparison rows (shown ONLY when either current or candidate mount is a flying mount)
+        // Prepend unified SizeClass row across ALL 14 families (ground + flying, #128),
+        // and append 4 flight comparison rows (shown ONLY when either current or candidate mount is a flying mount)
+        ext.ROWS.splice(2, 0,
+            ["体型", function (p) { return p && p.hasMount && p.sizeLabel ? p.sizeLabel : null; }, 0, String]
+        );
         ext.ROWS.push(
             ["滞空费", function (p) { return p && p.flying && p.riding ? p.hoverFatigue : null; }, -1, String, anyFlyingPreview],
             ["开战能滞空", function (p) { return p && p.flying && p.riding ? p.openHoverTurns : null; }, 1, function (v) { return v + " 回合"; }, anyFlyingPreview],
@@ -305,7 +313,7 @@
             ["最远俯冲伤害", function (p) { return p && p.flying && p.riding && p.maxDiveRam ? p.maxDiveRam : null; }, 1, String, anyFlyingPreview]
         );
 
-        // Append "能飞的" filter on mount tab & "翼鞍" filter on armor tab (gated behind catalog presence)
+        // Append flying-mount filter on mount tab & wing-barding filter on armor tab (gated behind catalog presence)
         ext.FILTERS.mount.push([
             "flying",
             "能飞的",
@@ -362,19 +370,19 @@
                 if (rec.undead && snap && snap.resources && snap.resources.IsPaleOrigin) frame.addClass("is-soul");
             }
 
-            var addImg = function (path, cls, scaled) {
+            var addImg = function (path, cls, scaled, fallbackPath) {
                 if (!path) return null;
                 var img = $("<img/>").addClass(cls);
+                var triedFallback = false;
                 if (cls === "fit-rider") {
                     img.css("opacity", 0).on("load", function () {
                         var w = this.naturalWidth / 10, h = this.naturalHeight / 10;
-                        var airLift = (stance === "spread" || stance === "broken") ? 5 : 0;
                         $(this).css({
                             width: w + "rem",
                             height: h + "rem",
                             opacity: 1,
                             left: (8.0 + (seat[0] - (lift ? lift[0] : 0)) / 10 - w / 2) + "rem",
-                            top: (7.4 - (seat[1] + airLift - (lift ? lift[1] : 0)) / 10 - h / 2) + "rem"
+                            top: (7.4 - (seat[1] - (lift ? lift[1] : 0)) / 10 - h / 2) + "rem"
                         });
                     });
                 }
@@ -385,6 +393,11 @@
                     });
                 }
                 img.on("error", function () {
+                    if (fallbackPath && !triedFallback) {
+                        triedFallback = true;
+                        $(this).attr("src", fallbackPath);
+                        return;
+                    }
                     $(this).remove();
                     if (cls === "fit-rider") fallback.show();
                 }).attr("src", path).appendTo(art);
@@ -396,11 +409,13 @@
             var hasFlightSheet = !!(mounted && mEntry && mEntry.hasFlightPreviewSheet);
 
             if (mounted && hasFlightSheet) {
+                art.addClass("has-sheet");
                 var varIdx = rec.variant || 0;
                 var famIdx = mEntry.familyPreviewIndex || 0;
                 var famTotal = Math.max(1, mEntry.familyPreviewCount || 1);
                 var sheetUrl = root + "flight_" + rec.family + "_v" + varIdx + ".png";
-                var baseCell = stance === "folded" ? 0 : (stance === "broken" ? 7 : 4);
+                var hasLiveWingInj = rec.durMax > 0 && (rec.dur * 100 <= 35 * rec.durMax);
+                var baseCell = stance === "folded" ? (hasLiveWingInj ? 2 : 0) : (stance === "broken" ? 7 : 4);
                 var isAir = stance !== "folded";
 
                 var drawSheetCell = function (slotOffset) {
@@ -423,7 +438,15 @@
                     if (!armor || !armor.armorID || armor.val <= 0 || !/^[a-z0-9_]+$/.test(armor.armorID)) return;
                     var broken = armor.maxVal > 0 && armor.val * 2 <= armor.maxVal;
                     var suffix = (broken ? "_damaged" : "") + (isAir ? "_air" : "");
-                    addImg(root + armor.armorID + "_" + rec.family + "_" + side + suffix + ".png", "fit-armor", true);
+                    var baseUrl = root + armor.armorID + "_" + rec.family + "_" + side + suffix + ".png";
+                    var sharedHorse = armor.armorID === "linen_caparison" || armor.armorID === "mail_barding" || armor.armorID === "bone_barding";
+                    var aVar = (typeof armor.variant === "number" && armor.variant >= 0) ? armor.variant : 0;
+                    if (!sharedHorse) {
+                        var varUrl = root + armor.armorID + "_" + rec.family + "_" + side + suffix + "_v" + aVar + ".png";
+                        addImg(varUrl, "fit-armor", true, baseUrl);
+                    } else {
+                        addImg(baseUrl, "fit-armor", true, null);
+                    }
                 };
 
                 drawSheetCell(0);
@@ -449,7 +472,7 @@
                 }
             }
 
-            // 3 stance toggle buttons (收翼 / 展翼 / 折翼, default 展翼) using vanilla skin
+            // 3 stance toggle buttons (folded / spread / broken, default spread) using vanilla skin
             if (mounted && uiState) {
                 var sBar = $('<div class="pale-fit-stances"/>');
                 var defs = [["folded", "收翼"], ["spread", "展翼"], ["broken", "折翼"]];

@@ -70,7 +70,9 @@
     var showLoadingScreen = LoadingScreen.prototype.show;
     LoadingScreen.prototype.show = function (data) {
         var imgPath = data && data.imagePath ? String(data.imagePath) : "";
-        var isPaleArt = imgPath.indexOf("ui/screens/pale_sovereign_") === 0;
+        var isPaleArt = imgPath.indexOf("ui/screens/pale_sovereign_") === 0
+            || imgPath.indexOf("ui/screens/pale_flight_") === 0
+            || imgPath.indexOf("ui/screens/loading/pale_flight_") === 0;
         if (this.mContainer) {
             this.mContainer.toggleClass("pale-loading-art", isPaleArt);
         }
@@ -799,7 +801,7 @@
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">承誓冠军</span><span class="pale-inspect-prog-txt">' + paleEscapeHtml(pet.championRacialDesc) + '</span></div>');
         }
         if (pet.breakthrough > 0) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">玉髓重铸 ' + pet.breakthrough + '/' + pet.breakthroughCap + '</span><span class="pale-inspect-prog-txt">永久行动点 +' + pet.breakthrough + '、疲劳上限 +' + (pet.breakthrough * 5) + '。</span></div>');
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">玉髓重铸 ' + pet.breakthrough + '/' + pet.breakthroughCap + '</span><span class="pale-inspect-prog-txt">永久行动点 +' + pet.breakthrough + '、疲劳值上限 +' + (pet.breakthrough * 5) + '。</span></div>');
         }
         if (pet.jadeShell) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">不朽玉壳</span><span class="pale-inspect-prog-txt">每场首次致命伤免死（锁血 20%），清除眩晕/定身/流血，1 回合受伤害 −50%。</span></div>');
@@ -820,7 +822,7 @@
         if (pet.twinMode === 1) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链·借魂</span><span class="pale-inspect-prog-txt">出战时共享候补棺椁（' + paleEscapeHtml(_data.reserveName || "候补") + '）的已吞魂质。</span></div>');
         } else if (pet.twinMode === 2) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链·替战</span><span class="pale-inspect-prog-txt">主勇士战死时由候补棺椁顶替出战。</span></div>');
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链·替战</span><span class="pale-inspect-prog-txt">勇士战死时由候补棺椁顶替出战。</span></div>');
         }
 
         // Quirks & Permanent Injuries
@@ -955,7 +957,7 @@
                 ui.tabsBar.empty();
                 for (var i = 0; i < pets.length; ++i) {
                     (function (p, pIdx) {
-                        var roleShort = p.roleKey === "main" ? "主勇士" : (p.roleKey === "reserve" ? "候补" : p.role);
+                        var roleShort = p.roleKey === "main" ? "勇士" : (p.roleKey === "reserve" ? "候补" : p.role);
                         var tab = $('<div class="pale-inspect-tab" data-pet-idx="' + pIdx + '"/>');
                         tab.html(
                             '<span class="pale-inspect-tab-name">' + paleEscapeHtml(p.name) + '</span>' +

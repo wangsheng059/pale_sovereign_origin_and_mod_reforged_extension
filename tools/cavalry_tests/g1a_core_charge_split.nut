@@ -57,8 +57,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(spd29.Speed, 4, "Init 29 full run -> Speed 4");
             c.eq(spd30.Speed, 4, "Init 30 full run -> Speed 4");
             c.eq(spd185.Speed, 27, "Init 185 full run -> Speed 27 (uncapped)");
-            c.eq(spd185.Total, 49, "wolf T2 4-tile Init 185 -> 12+10+27=49");
+            c.eq(spd185.Total, 44, "wolf (Size 5 x0.90) T2 4-tile Init 185 -> floor((12+10+27)*0.90)=44");
             c.eq(spd250.Speed, 37, "Init 250 full run -> Speed 37 (no hard cap)");
+            local hwk185 = M.ram({ Family = "wolf", MountID = "hellwolf_king", Tier = 4, Distance = 4, Turned = false, WheelBonus = false, Startled = false, Weight = 0, Hooves = false, Braced = false, Initiative = 185 });
+            c.eq(hwk185.Total, 12 + 28 + 27, "hellwolf_king (Size 7 x1.00 override) T4 4-tile Init 185 -> 67 (no 0.90 penalty)");
 
             // Weight and Speed grow with the run: actual tiles / longest charge of this mount and barding.
             local runRam = @(_family, _tier, _dist, _range, _load, _saddle, _hooves, _init, _fat = 0) M.ram({ Family = _family, Tier = _tier, Distance = _dist, Range = _range, Turned = false, WheelBonus = false,
@@ -731,7 +733,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(t3HorsePlain.Total, 67, "T3 heavy horse 4-tile W=62 no Hooves => 18+18+31=67");
             c.eq(t2HorseLightW24.Weight, 9, "light horse W=24 Hooves, 3 of 4 tiles => 24*50%*3/4 = 9");
             c.eq(t2HorseHeavyW24.Weight, 13, "heavy horse (barding) W=24 Hooves, 3 of 4 tiles => 24*75%*3/4 = 13");
-            c.eq(t2WolfHooves.Total, 33, "T2 light wolf 4-tile W=23 Hooves => 12+10+11=33");
+            c.eq(t2WolfHooves.Total, 29, "T2 light wolf (Size 5 x0.90) 4-tile W=23 Hooves => floor((12+10+11)*0.90)=29");
             c.eq(wolfCap.Weight, 20, "wolf weight uncapped (floor(40*0.50)=20)");
             c.eq(camelCap.Weight, 54, "camel weight uncapped (heavy floor(72*0.75)=54)");
             c.eq(houndCap.Weight, 25, "hellhound weight uncapped (floor(50*0.50)=25)");
@@ -742,7 +744,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 c.eq(fdef.ImpactCap, null, "family " + fid + " ImpactCap == null");
                 if (fdef.Charge != null)
-                    c.eq(fdef.Charge.AP, 5, "family " + fid + " unified Charge.AP floor == 5 (cap 7)");
+                {
+                    c.eq(fdef.Charge.AP, 5, "family " + fid + " Charge.AP == 5");
+                }
             }
 
             // Verify live M.getLoadWeight includes weapon + offhand + bag (100%) + accessory pet (-10),

@@ -1,4 +1,4 @@
-// Active skill: Land (落地) — 2 AP / 0 Fatigue, locked for 2 turns after an active takeoff; usable during pale_rider_stunned_aloft.
+// Active skill: Land — 2 AP / 0 Fatigue, locked for 2 turns after an active takeoff; usable during pale_rider_stunned_aloft.
 this.pale_land <- ::inherit("scripts/skills/skill", {
     m = {},
 

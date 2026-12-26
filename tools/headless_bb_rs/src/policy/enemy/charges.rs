@@ -102,7 +102,7 @@ fn outcome(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> Outcome {
         total += weapon.dealt() + smashed_shield(b, uid, plan.target, &p, weapon.hit);
         let mut on_hit = weapon.raw + wear * 0.25;
         if a.mount.has_perk(HORSE_TRAMPLE) && plan.len >= usize::from(a.mount.charge.trample_min) {
-            let (low, high) = TRAMPLE_DAMAGE[usize::from(a.mount.tier).min(4)];
+            let (low, high) = TRAMPLE_DAMAGE[usize::from(a.mount.tier).min(5)];
             let hooves = (low + high) as f32 * 0.5;
             total += hooves * weapon.hit;
             on_hit += hooves * 0.45;

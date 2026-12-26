@@ -3,7 +3,7 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
-// 顺序即引擎 `Hide::from_code` 的编号
+// Order matches Rust `Hide::from_code` indices.
 F.RacialHides <- ["racial.skeleton", "racial.alp", "racial.golem", "racial.schrat", "racial.serpent"];
 
 F.jsonFields <- function( _fields )
@@ -39,7 +39,7 @@ F.serializeResistancesJson <- function( _actor, _skills, _properties )
         }
     if (_properties.DamageReceivedFireMult != 1.0)
         out += ",\"fireM\":" + _properties.DamageReceivedFireMult;
-    // 对精神攻击的额外决心；祈祷光环的 +12 由引擎按站位自己算
+    // Bonus bravery against mental attacks; Tier-3 prayer aura (+12) is computed dynamically by position in Rust.
     local kind = ::Const.MoraleCheckType.MentalAttack, resolve = _actor.getBravery(), aura = _skills.getSkillByID("effects.pale_crusader_aura_receiver");
     local add = _properties.MoraleCheckBravery[kind] - (aura != null && aura.m.ActiveTier == 3 ? 12 : 0);
     local mental = _skills.hasSkill("effects.pale_crusader_cleansed_zeal") ? 999 : (resolve + add) * _properties.MoraleCheckBraveryMult[kind] - resolve;
@@ -48,7 +48,7 @@ F.serializeResistancesJson <- function( _actor, _skills, _properties )
     return out;
 };
 
-// _graveKnight：场上某名沙冢骑士的「沙冢戟锋」技能，没有则为 null
+// `_graveKnight`: an active Necropolis Knight's `effects.pale_necropolis_ride` skill on the board, or `null` if absent.
 F.serializeMountJson <- function( _actor, _skills, _properties, _graveKnight )
 {
     if (!("PaleSovereign" in ::getroottable()) || !("Mounts" in ::PaleSovereign))
@@ -72,7 +72,7 @@ F.serializeMountJson <- function( _actor, _skills, _properties, _graveKnight )
             this.captureOtherFooting(M, _actor, state, _properties, out);
         }
         else if (state.Dismounted && _actor.getActionPoints() <= 0)
-            out.unh <- true;   // 本轮坠马：行动点到下一轮才恢复
+            out.unh <- true;   // Unhorsed this turn: AP only recovers on the next round.
     }
     return out.len() == 0 ? "" : ",\"mt\":{" + this.jsonFields(out) + "}";
 };
@@ -109,11 +109,49 @@ F.captureMountMarks <- function( _actor, _skills, _graveKnight, _out )
         _out.dC <- true;
 };
 
+// Spec Addendum 2 (#128): Unified `SizeClass` lookup across all 14 mount families (37 ground + 26 flying).
+F.getPlanBMountSizeValue <- function( _mountID, _familyID = "" )
+{
+    local rt = ::getroottable();
+    if ("PaleSovereign" in rt && ::PaleSovereign != null && "Flight" in ::PaleSovereign)
+    {
+        try {
+            local sz = ::PaleSovereign.Flight.getMountSizeValue(_mountID);
+            if (sz != null && sz > 0)
+                return sz.tointeger();
+        } catch (eMSz) {}
+    }
+    if (_mountID == "bone_dragon")
+        return 11;
+    if (_mountID == "hellwolf_king" || _mountID == "wyvern_young")
+        return 7;
+    if (_mountID == "wyvern_tamed" || _mountID == "undead_wyvern" || _mountID == "nether_bone_wyvern"
+        || _mountID == "tamed_gryphon" || _mountID == "royal_gryphon" || _mountID == "sanctum_gryphon"
+        || _mountID == "undead_gryphon" || _mountID == "dread_gryphon")
+        return 9;
+    if (_familyID == "spider" || _familyID == "giant_bat" || _familyID == "bat")
+        return 3;
+    if (_familyID == "wolf" || _familyID == "hyena" || _familyID == "hellhound" || _familyID == "vulture")
+        return 5;
+    if (_familyID == "wyvern" || _familyID == "gryphon")
+        return 9;
+    // `horse`, `camel`, `boar`, `serpent`, `pegasus`, `raptor` (`eagle`) default to Large (7).
+    return 7;
+};
+
+F.isPlanBFlyingFamilyID <- function( _familyID )
+{
+    return _familyID == "wyvern" || _familyID == "pegasus" || _familyID == "gryphon"
+        || _familyID == "raptor" || _familyID == "eagle" || _familyID == "vulture"
+        || _familyID == "giant_bat" || _familyID == "bat";
+};
+
 F.captureMount <- function( _m, _actor, _state, _out )
 {
     local mount = _state.Mount, family = _state.Family, record = _state.Record, armor = _m.getArmorDef(_state);
     _out.id <- mount.ID;
     _out.fam <- family.ID;
+    _out.sz <- this.getPlanBMountSizeValue(mount.ID, family.ID);
     _out.tier <- mount.Tier;
     _out.und <- mount.Undead || _state.Rider == "spectral";
     _out.rk <- _state.Rider == "spectral" ? 2 : (_state.Rider == "ghost" ? 1 : 0);
@@ -128,12 +166,22 @@ F.captureMount <- function( _m, _actor, _state, _out )
     _out.load <- _m.getLoadWeight(_actor);
     _out.fat <- _state.MountFat;
     _out.fatM <- _state.MountFatMax;
-    // 盾碎、扔网会减轻负重：发无负重时的上限与每点负重的扣减，引擎据此重算
+    // Broken shields and thrown nets reduce load weight: send zero-load base cap and per-weight slope for dynamic recalculation.
     local isUndead = mount.Undead || _state.Rider == "spectral";
     _out.fatB <- [_m.calcMountFatigueMax(record.Mount, record.Armor, 0, _state.Rider == "spectral"),
         isUndead ? _m.MountFatWeightCoeffUndead : _m.MountFatWeightCoeffLiving, _m.MountFatMinMax];
     _out.fatR <- _state.MountFatRec;
-    _out.sh <- _m.shareOf(family.ID, _state.Rider);
+    local shareVal = 0.0;
+    try { shareVal = _m.shareOf(family.ID, _state.Rider, mount.ID); }
+    catch (eSh3) { shareVal = _m.shareOf(family.ID, _state.Rider); }
+    if (("Share" in mount) && mount.Share != null)
+    {
+        local rawShare = mount.Share * 1.0;
+        local expShare = _state.Rider == "ghost" ? rawShare * 0.5 : (_state.Rider == "spectral" && rawShare > 30.0 ? 30.0 : rawShare);
+        if (shareVal != expShare)
+            shareVal = expShare;
+    }
+    _out.sh <- shareVal;
     _out.rL <- mount.RangedLossMult;
     _out.skP <- mount.SkeletalPiercingResist;
     _out.fL <- mount.FireLossMult;
@@ -170,7 +218,7 @@ F.captureRide <- function( _m, _actor, _state, _skills, _properties, _out )
     _out.chg <- turn.Charged;
     _out.hnt <- turn.HuntUsed;
     _out.sht <- turn.ShotUsed;
-    // 本回合刚唤起的坐骑不能冲锋（灵体贯阵不受限）
+    // Newly raised mounts cannot charge on the round they are raised (Spectral Charge is exempt).
     _out.cd <- _m.chargeCooldownLeft(_state, _actor);
     if (_state.Rider != "spectral" && "RaisedNoChargeRound" in _state && _state.RaisedNoChargeRound != null && round <= _state.RaisedNoChargeRound)
         _out.cd = ::Math.max(1, _out.cd);
@@ -207,7 +255,7 @@ F.captureRide <- function( _m, _actor, _state, _skills, _properties, _out )
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     if (weapon != null && weapon.getID() in _m.LightCrossbows)
         _out.lxb <- true;
-    // 骑射每次多耗四分之一疲劳（向下取整）：同一箭步射与骑射的疲劳之比
+    // Mounted ranged attacks add +25% fatigue (floored): export foot-to-mounted shot fatigue ratio.
     if (weapon != null && weapon.isItemType(::Const.Items.ItemType.RangedWeapon))
         foreach (shot in weapon.getSkills())
             if (shot.isAttack() && shot.isRanged() && shot.m.FatigueCost > 0)
@@ -242,9 +290,21 @@ F.captureCharge <- function( _m, _actor, _state, _out )
     _out.cAp <- charge.AP;
     _out.cMf <- _m.chargeCost(_state, _actor).MountFatigue;
     _out.cCd <- _m.chargeCooldownOf(_state, _actor);
+    if (!this.isPlanBFlyingFamilyID(_state.Family.ID))
+    {
+        local gSz = this.getPlanBMountSizeValue(mount.ID, _state.Family.ID);
+        local gMult = 1.0 + (gSz - 7) * 0.05;
+        local rt = ::getroottable();
+        if ("PaleSovereign" in rt && ::PaleSovereign != null && "Flight" in ::PaleSovereign)
+        {
+            try { gMult = ::PaleSovereign.Flight.getGroundSizeRamMult(mount.ID).tofloat(); } catch (eGRM) {}
+        }
+        if (gMult != 1.0)
+            _out.grm <- gMult;
+    }
     if (_m.getActiveArmor(_state) == null)
         return;
-    // 鞍甲打光之后的射程与疲劳
+    // Bare-mount charge range and fatigue once saddle armor breaks to 0.
     local bare = clone _state;
     bare.Record = clone _state.Record;
     bare.Record.ArmorVal = 0;
@@ -252,7 +312,7 @@ F.captureCharge <- function( _m, _actor, _state, _out )
     _out.cMfb <- _m.chargeCost(bare).MountFatigue;
 };
 
-// 下马（或灵马重凝）之后的移动表，与 actor.getActionPointCosts / getFatigueCosts 同口径
+// Footing movement table after dismounting (or spectral recondensation), matching `actor.getActionPointCosts` / `getFatigueCosts`.
 F.captureOtherFooting <- function( _m, _actor, _state, _properties, _out )
 {
     local saved = _state.Riding ? _state.SavedMovement : null;
@@ -271,7 +331,7 @@ F.captureOtherFooting <- function( _m, _actor, _state, _properties, _out )
     _out.ftLv <- _actor.getLevelFatigueCost();
 };
 
-// ───────────────────────── 骑枪（引擎 state/lance.rs）─────────────────────────
+// ------------------------- Lances (`state/lance.rs`) -------------------------
 F.lanceFields <- function( _m, _actor, _lance )
 {
     local item = _lance instanceof ::WeakTableRef ? _lance.get() : _lance;
@@ -283,7 +343,7 @@ F.lanceFields <- function( _m, _actor, _lance )
     return "{" + this.jsonFields(out) + "}";
 };
 
-// 包里的武器没有挂技能，按武器类别给出主攻击：[类别, 疲劳, 命中, 伤害类型位, 无视盾牌, 精通]
+// Bagged weapons do not attach active skills; map primary attack by weapon category: [Type, Fatigue, HitBonus, DamageBits, IgnoresShield, MasteryProp].
 F.MainAttackByType <- [
     ["Sword", 10, 5, 34, 0, "IsSpecializedInSwords"],
     ["Cleaver", 12, 0, 2, 0, "IsSpecializedInCleavers"],
@@ -295,7 +355,7 @@ F.MainAttackByType <- [
     ["Dagger", 7, 0, 8, 0, "IsSpecializedInDaggers"]
 ];
 
-// 主攻击费用与类别默认不同的武器（各自 onEquip 里改的）：[行动点, 疲劳]，按脚本名，命名武器查它的底子
+// Weapons whose `onEquip` overrides category default primary attack costs: [AP, Fatigue] by script name (named weapons look up `BaseItemScript`).
 F.MainAttackByScript <- {
     ancient_spear = [4, 8], boar_spear = [4, 9], militia_spear = [4, 8], goblin_spear = [3, 8], goedendag = [5, 15],
     antler_cleaver = [4, 10], butchers_cleaver = [4, 9], falx = [4, 10], scramasax = [4, 11],
@@ -310,7 +370,7 @@ F.MainAttackByScript <- {
     rf_reinforced_wooden_poleflail = [6, 13]
 };
 
-// 打造时浮动的是武器面板上的穿甲，主攻击技能用的仍是底子的数值
+// Named weapon rolls modify item `DirectDamageMult`, whereas primary attack skills read the base item prototype's `DirectDamageMult`.
 F.BaseDirect <- {};
 F.getBaseDirect <- function( _item )
 {
@@ -319,7 +379,7 @@ F.getBaseDirect <- function( _item )
     return this.BaseDirect[_item.ClassNameHash];
 };
 
-// [行动点, 疲劳, 命中, 射程, 穿甲%, 伤害类型位（同 skSlots）, 无视盾牌]，行动点不含骑乘税，疲劳口径同 skFatRaw
+// `[AP, Fatigue, HitBonus, MaxRange, DirectPct, DamageBits (matching skSlots), IgnoresShield]`; AP excludes mounted tax, Fatigue matches `skFatRaw`.
 F.spareSkillRows <- function( _isLance, _item, _properties, _skills )
 {
     local own = _item.m.FatigueOnSkillUse;
@@ -360,7 +420,7 @@ F.weaponTypeBits <- function( _item )
     return bits;
 };
 
-// lnc：手里的骑枪。spr：骑兵 AI 会换上的那把武器（mounts_ai.nut 的 evaluateLanceSwitch），数值写成与手里武器的差
+// `lnc`: equipped mainhand lance. `spr`: bag backup weapon selected by `mounts_ai.nut::evaluateLanceSwitch`, encoded as deltas vs mainhand.
 F.serializeLanceJson <- function( _actor, _properties )
 {
     if (!("PaleSovereign" in ::getroottable()) || !("Mounts" in ::PaleSovereign))
@@ -372,7 +432,7 @@ F.serializeLanceJson <- function( _actor, _properties )
     local spare = held ? M.AI.findBestBagBackupMelee(_actor) : (M.isMounted(_actor) ? M.AI.findIntactBagLance(_actor) : null);
     if (spare == null)
         return out;
-    // 背包里的武器只按一半计重
+    // Bagged weapons count at half stamina weight when `special.bag_fatigue` is active.
     local bagged = @(_item) _actor.getSkills().hasSkill("special.bag_fatigue") ? _item.getStaminaModifier() / 2 : 0;
     local resolve = @(_item) "PaleBraveryBonus" in _item.m ? _item.m.PaleBraveryBonus : 0;
     local fields = {
@@ -391,7 +451,7 @@ F.serializeLanceJson <- function( _actor, _properties )
     return out;
 };
 
-// 顺序即引擎 LanceRules::from_json
+// Order matches Rust `LanceRules::from_json`.
 F.lanceRulesJson <- function( _m )
 {
     return ",\"lncR\":[" + _m.LanceChargeDmgPerTile * 0.01 + "," + _m.LanceChargeDirectPerTile * 0.01 + "," + _m.LanceChargeArmorPerTile * 0.01
@@ -399,7 +459,7 @@ F.lanceRulesJson <- function( _m )
         + "," + _m.LanceFootDmgMult + "," + _m.LancePokeFootDmgMult + "]";
 };
 
-// 本轮已迎刺、已被背冲、已受铁蹄震慑的角色
+// Actor IDs already braced, pincered, or morale-checked by cavalry hooves on the current round.
 F.serializeCavalryRoundJson <- function()
 {
     if (!("PaleSovereign" in ::getroottable()) || !("Mounts" in ::PaleSovereign) || !::PaleSovereign.Mounts.Battle.HasRiders)

@@ -71,7 +71,7 @@ pub(super) fn block_ghost_hit(b: &mut FlatBattleState, uid: usize, target: usize
         return false;
     }
     let a = &mut b.actors[target];
-    if a.pale.ward > 0 {
+    if a.pale.ward > 0 && profile.is_physical_for_ghost_ward() {
         if !profile.later_hit {
             a.pale.ward -= 1;
             return true;

@@ -37,12 +37,25 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.approx(E.getDayMultiplier(100), 1.0, 0.001, "Day 100 mult == 1.0");
 
             // 2. Per-unit probability hard caps (Normal <= 30%, Champion <= 45%, Grandmaster Fixed=true exempt).
+            local allowedFixed = {
+                pale_crusader_boss_grandmaster = true,
+                orc_sky_raider = true,
+                orc_wyvern_rider = true,
+                goblin_bat_rider = true,
+                goblin_sky_hunter = true,
+                noble_pegasus_scout = true,
+                noble_pegasus_knight = true,
+                noble_gryphon_knight = true
+            };
             foreach (k, def in E.Units)
             {
                 if (def.Fixed)
                 {
-                    c.eq(k, "pale_crusader_boss_grandmaster", "only Grandmaster is Fixed=true");
-                    c.approx(E.getEffectiveChance(k, false, 1), 100.0, 0.01, "Grandmaster ignores Day<50 gate (100%)");
+                    c.ok(k in allowedFixed, k + " is an authorized Fixed=true rider");
+                    if (k == "pale_crusader_boss_grandmaster")
+                        c.approx(E.getEffectiveChance(k, false, 1), 100.0, 0.01, "Grandmaster ignores Day<50 gate (100%)");
+                    else
+                        c.approx(E.getEffectiveChance(k, false, 120), 100.0, 0.01, k + " Fixed=true rider mounts 100% past gate");
                     continue;
                 }
                 c.ok(def.Normal <= 30, k + " Normal <= 30% (" + def.Normal + ")");
@@ -89,7 +102,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 if (lc != null)
                 {
                     ++legatusChampMounted;
-                    if (lc.Mount == "nightmare" || lc.Mount == "gilded_necroserpent") ++legatusNightmare;
+                    if (lc.Mount == "nightmare" || lc.Mount == "gilded_necroserpent" || lc.Mount == "dread_gryphon" || lc.Mount == "bone_pegasus")
+                        ++legatusNightmare;
                 }
             }
             c.inRange(m40, 80, 175, "Day 40 knight 6.25% batch within [80,175]/2000");
@@ -139,25 +153,38 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.equipLoadout(gm, "scripts/items/weapons/two_handed_flanged_mace", null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             T.setExactArmorWeight(gm, 55);
             E.registerCandidate(gm, "pale_crusader_boss_grandmaster", "unicorn");
-            if ("unicorn" in M.Mounts)
+            local flightOn = ("Flight" in ::PaleSovereign) && ::PaleSovereign.Flight != null && ::PaleSovereign.Flight.isEnabled() && ("sanctum_gryphon" in M.Mounts);
+            local expMountID = flightOn ? "sanctum_gryphon" : "unicorn";
+            if (expMountID in M.Mounts)
             {
                 local act = E.activateActor(gm);
-                c.eq(act.OK, true, "Grandmaster activates on Unicorn");
+                c.eq(act.OK, true, "Grandmaster activates on " + expMountID);
                 local st = M.getState(gm);
-                c.ok(st != null && st.Mount.ID == "unicorn", "Grandmaster rides unicorn");
-                local expUniDur = M.floor(M.Mounts.unicorn.Durability * 1.15).tointeger();
-                c.eq(st.Record.DurMax, expUniDur, "Unicorn base 150 + Iron Hooves 15% = " + expUniDur + " DurMax");
-                c.eq(st.Record.Dur, expUniDur, "Grandmaster starts at full " + expUniDur + " Dur");
+                c.ok(st != null && st.Mount.ID == expMountID, "Grandmaster rides " + expMountID);
+                local expDur = M.floor(M.Mounts[expMountID].Durability * 1.15).tointeger();
+                c.eq(st.Record.DurMax, expDur, expMountID + " + Iron Hooves 15% = " + expDur + " DurMax");
+                c.eq(st.Record.Dur, expDur, "Grandmaster starts at full " + expDur + " Dur");
                 c.eq(M.hasPerk(gm, "Hooves"), true, "Grandmaster granted Iron Hooves");
 
-                // Normal dismount on Dur==0: no daze (Hooves), AP cleared, NoCorpseDecal set (retreats to altar).
+                // Dismount on Dur==0: ground unicorn clears AP (no daze due to Hooves); airborne sanctum_gryphon crash-lands to ground with fall damage & NoCorpseDecal set.
+                if (flightOn)
+                    ::PaleSovereign.Flight.enterAirborne(gm, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+                local hpPreFall = gm.getHitpoints();
                 gm.setActionPoints(7);
                 st.Record.Dur = 0;
                 M.dismount(gm, "destroyed");
-                c.eq(M.isMounted(gm), false, "Grandmaster dismounts normally when Unicorn falls");
-                c.eq(gm.getActionPoints(), 0, "Grandmaster AP cleared on dismount");
-                c.ok(!gm.getSkills().hasSkill("effects.dazed"), "Grandmaster Hooves prevents daze on dismount");
-                c.eq(("NoCorpseDecal" in st) && st.NoCorpseDecal, true, "Unicorn leaves NoCorpseDecal on destroy");
+                c.eq(M.isMounted(gm), false, "Grandmaster dismounts when " + expMountID + " falls");
+                if (flightOn)
+                {
+                    c.eq(::PaleSovereign.Flight.isAirborne(gm), false, "Grandmaster crash-landed to ground when sanctum_gryphon fell");
+                    c.ok(gm.getHitpoints() < hpPreFall, "airborne sanctum_gryphon destruction deals unified crash-fall HP damage");
+                }
+                else
+                {
+                    c.eq(gm.getActionPoints(), 0, "Grandmaster AP cleared on ground dismount");
+                    c.ok(!gm.getSkills().hasSkill("effects.dazed"), "Grandmaster Hooves prevents daze on ground dismount");
+                }
+                c.eq(("NoCorpseDecal" in st) && st.NoCorpseDecal, true, expMountID + " leaves NoCorpseDecal on destroy");
 
                 // First-clear HQ guarantee: strictly 1 Unicorn total, even if destroyed; second call returns null!
                 local prevFlag = ::World.Flags.get(E.HQUnicornFlag);

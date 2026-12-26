@@ -21,7 +21,7 @@ S.collectAllUndeadPets <- function()
     if (main != null)
     {
         this.upgradeLich(main);
-        pushUnique(main, "出战主勇士", "main");
+        pushUnique(main, "勇士", "main");
     }
 
     local reserve = this.reservePet();
@@ -66,6 +66,275 @@ S.collectAllUndeadPets <- function()
                 pushUnique(item, "战团仓库", "stash");
     }
     catch (e) {}
+
+    return out;
+};
+
+// Flyer pet metadata cache & inspector resolver (§7.7.4 #15):
+// Computes size label, hover fatigue, net fatigue recovery per turn, and saddle restriction from Flight specs.
+S.FlyerPetTemplateCache <- {};
+S.SoloFlyerSpeciesLabels <- {
+    wild_wyvern_young = "荒野双足飞龙幼龙",
+    wild_wyvern = "荒野双足飞龙",
+    wild_gryphon = "荒野狮鹫",
+    wild_eagle = "荒野巨鹰",
+    frost_eagle = "荒野寒岭巨鹰",
+    bp_gargoyle = "石像鬼",
+    bp_ash_vulture = "荒野腐鹫",
+    vampiric_bat = "吸血巨蝠",
+    rf_draugr_frost_raven = "霜翼渡鸦",
+    pale_barrow_crows = "荒坟鸦群",
+    bp_flamewing_wyvern_boss = "炎翼双足飞龙"
+};
+S.SoloFlyerDefaultFatRec <- {
+    wild_wyvern_young = 24,
+    wild_wyvern = 28,
+    wild_gryphon = 26,
+    wild_eagle = 22,
+    frost_eagle = 24,
+    bp_gargoyle = 20,
+    bp_ash_vulture = 20,
+    vampiric_bat = 22,
+    rf_draugr_frost_raven = 20,
+    pale_barrow_crows = 20,
+    bp_flamewing_wyvern_boss = 35
+};
+S.SoloFlyerDefaultAP <- {
+    wild_wyvern_young = 9,
+    wild_wyvern = 9,
+    wild_gryphon = 9,
+    wild_eagle = 10,
+    frost_eagle = 10,
+    bp_gargoyle = 9,
+    bp_ash_vulture = 10,
+    vampiric_bat = 10,
+    rf_draugr_frost_raven = 10,
+    pale_barrow_crows = 10,
+    bp_flamewing_wyvern_boss = 9
+};
+
+S.inspectSoloFlyerPetItem <- function( _item )
+{
+    if (_item == null)
+        return null;
+    local F = ("Flight" in this) ? this.Flight : null;
+    if (F == null || !("SoloFlyerSpecs" in F))
+        return null;
+
+    local pt = null;
+    try { pt = _item.getType(); } catch (e0) { pt = null; }
+    if (typeof pt != "integer")
+        pt = null;
+
+    local candScripts = [];
+    local speciesName = "";
+    local libNameFallback = "";
+    if (pt != null)
+    {
+        try
+        {
+            if ("BGP" in ::getroottable() && "NecroPet" in ::BGP && (pt in ::BGP.NecroPet.TypeDefs))
+            {
+                local td = ::BGP.NecroPet.TypeDefs[pt];
+                if ("Short" in td && typeof td.Short == "string" && td.Short != "")
+                    candScripts.push(td.Short);
+                if ("Pet" in td && typeof td.Pet == "string" && td.Pet != "")
+                    candScripts.push(td.Pet);
+                if ("Name" in td && typeof td.Name == "string")
+                    speciesName = td.Name;
+            }
+        }
+        catch (e1) {}
+
+        try
+        {
+            if ("Companions" in ::Const && "Library" in ::Const.Companions && pt >= 0 && pt < ::Const.Companions.Library.len())
+            {
+                local libEntry = ::Const.Companions.Library[pt];
+                if (libEntry != null)
+                {
+                    if (("Script" in libEntry) && typeof libEntry.Script == "string" && libEntry.Script != "")
+                        candScripts.push(libEntry.Script);
+                    if (("ID" in libEntry) && typeof libEntry.ID == "string" && libEntry.ID != "")
+                        candScripts.push(libEntry.ID);
+                    if ("Name" in libEntry)
+                    {
+                        if (typeof libEntry.Name == "string" && libEntry.Name != "")
+                            libNameFallback = libEntry.Name;
+                        else if (typeof libEntry.Name == "function")
+                        {
+                            local nm = libEntry.Name();
+                            if (typeof nm == "string" && nm != "")
+                                libNameFallback = nm;
+                        }
+                    }
+                }
+            }
+        }
+        catch (e2) {}
+    }
+
+    try
+    {
+        local itemId = _item.getID();
+        if (typeof itemId == "string" && (itemId.find("accessory.pale_pet_") == 0 || itemId.find("accessory.bgp_pet_") == 0))
+            candScripts.push(itemId);
+    }
+    catch (eId) {}
+
+    if (candScripts.len() == 0)
+        return null;
+
+    local matchedKey = "";
+    local fullEntityScript = "";
+    foreach (cs in candScripts)
+    {
+        if (cs in F.SoloFlyerSpecs)
+        {
+            matchedKey = cs;
+            fullEntityScript = "scripts/entity/tactical/enemies/" + cs;
+            break;
+        }
+        foreach (k, _spec in F.SoloFlyerSpecs)
+        {
+            if (k.find("pale_test_") == 0)
+                continue;
+            // Match exact leaf name or companions_pale_<key> / companions_<key> wrapper (avoid wild_wyvern matching wild_wyvern_young)
+            if (cs == "scripts/entity/tactical/enemies/" + k
+                || cs == "scripts/companions/types/companions_pale_" + k
+                || cs == "companions_pale_" + k
+                || cs == "scripts/companions/types/companions_" + k
+                || cs == "companions_" + k
+                || cs == "accessory.pale_pet_" + k
+                || cs == "accessory.bgp_pet_" + k)
+            {
+                matchedKey = k;
+                fullEntityScript = "scripts/entity/tactical/enemies/" + k;
+                break;
+            }
+        }
+        if (matchedKey != "")
+            break;
+    }
+    if (matchedKey == "")
+        return null;
+
+    local spec = F.SoloFlyerSpecs[matchedKey];
+    local sizeVal = ("Size" in spec) ? spec.Size : ((matchedKey == "wild_eagle" || matchedKey == "frost_eagle") ? 7 : 5);
+    local fallbackLbl = sizeVal <= 3 ? "小型" : (sizeVal <= 5 ? "中型" : (sizeVal <= 7 ? "大型" : (sizeVal <= 9 ? "巨型" : "超巨型")));
+    local sizeLbl = ("SizeLabels" in F && sizeVal in F.SizeLabels) ? F.SizeLabels[sizeVal] : fallbackLbl;
+    local hoverFat = sizeVal + (("SelfWeight" in spec) ? spec.SelfWeight : 0);
+
+    if (!(matchedKey in this.FlyerPetTemplateCache))
+    {
+        local hasDefaultFat = (matchedKey in this.SoloFlyerDefaultFatRec);
+        local hasDefaultAP = (matchedKey in this.SoloFlyerDefaultAP);
+        local fatRec = hasDefaultFat ? this.SoloFlyerDefaultFatRec[matchedKey] : 20;
+        local apVal = hasDefaultAP ? this.SoloFlyerDefaultAP[matchedKey] : 9;
+        if (!hasDefaultFat || !hasDefaultAP)
+        {
+            local probePath = fullEntityScript != "" ? fullEntityScript : ("scripts/entity/tactical/enemies/" + matchedKey);
+            try
+            {
+                local inst = ::new(probePath);
+                if (inst != null && ("getBaseProperties" in inst))
+                {
+                    local bp = inst.getBaseProperties();
+                    if (bp != null)
+                    {
+                        if (!hasDefaultFat && "FatigueRecoveryRate" in bp && bp.FatigueRecoveryRate > 0)
+                            fatRec = bp.FatigueRecoveryRate;
+                        else if (!hasDefaultFat && "FatigueRecoveryPerTurn" in bp && bp.FatigueRecoveryPerTurn > 0)
+                            fatRec = bp.FatigueRecoveryPerTurn;
+                        if (!hasDefaultAP && "ActionPoints" in bp && bp.ActionPoints > 0)
+                            apVal = bp.ActionPoints;
+                    }
+                }
+            }
+            catch (eProbe) {}
+        }
+        this.FlyerPetTemplateCache[matchedKey] <- { FatRec = fatRec, AP = apVal };
+    }
+
+    local cached = this.FlyerPetTemplateCache[matchedKey];
+    local netRec = ::Math.max(0, cached.FatRec - hoverFat);
+    local noSaddle = (("NoMount" in spec) && spec.NoMount == true)
+        || matchedKey == "pale_barrow_crows"
+        || matchedKey == "rf_draugr_frost_raven";
+    if (speciesName == "" && (matchedKey in this.SoloFlyerSpeciesLabels))
+        speciesName = this.SoloFlyerSpeciesLabels[matchedKey];
+    if (speciesName == "" && libNameFallback != "")
+        speciesName = libNameFallback;
+
+    return {
+        key = matchedKey,
+        speciesName = speciesName != "" ? speciesName : "飞行宠物",
+        baseAP = cached.AP,
+        sizeVal = sizeVal,
+        sizeLabel = sizeLbl,
+        hoverFatigue = hoverFat,
+        fatigueRecovery = cached.FatRec,
+        netFatigueRecovery = netRec,
+        summaryLine = "体型 " + sizeLbl + " · 滞空费 " + hoverFat + " · 每回合净回复疲劳 " + netRec,
+        ruleLine = "不会力竭，也不会等待",
+        cannotSaddle = noSaddle,
+        saddleNote = noSaddle ? "不能上鞍" : ""
+    };
+};
+
+S.collectAllInspectablePets <- function()
+{
+    local out = clone this.collectAllUndeadPets();
+    local seen = [];
+    foreach (r in out)
+        seen.push(r.Item);
+
+    local function pushFlyerIfNew( _item, _role, _roleKey )
+    {
+        if (_item == null || S.inspectSoloFlyerPetItem(_item) == null)
+            return;
+        foreach (prev in seen)
+            if (::MSU.isEqual(prev, _item))
+                return;
+        seen.push(_item);
+        out.push({ Item = _item, Role = _role, RoleKey = _roleKey });
+    }
+
+    try
+    {
+        local roster = ::World.getPlayerRoster();
+        if (roster != null)
+        {
+            foreach (bro in roster.getAll())
+            {
+                if (bro == null || ::MSU.isNull(bro))
+                    continue;
+                local items = bro.getItems();
+                if (items == null)
+                    continue;
+                local acc = null;
+                try { acc = items.getItemAtSlot(::Const.ItemSlot.Accessory); } catch (e0) { acc = null; }
+                if (acc != null)
+                    pushFlyerIfNew(acc, bro.getName() + " 佩戴", "bro");
+                try
+                {
+                    foreach (bagItem in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                        if (bagItem != null)
+                            pushFlyerIfNew(bagItem, bro.getName() + " 背包", "bro");
+                }
+                catch (e1) {}
+            }
+        }
+    }
+    catch (e2) {}
+
+    try
+    {
+        foreach (item in ::World.Assets.getStash().getItems())
+            if (item != null)
+                pushFlyerIfNew(item, "战团仓库", "stash");
+    }
+    catch (e3) {}
 
     return out;
 };
@@ -214,9 +483,9 @@ S.inspectGearItem <- function( _item, _slotName, _slotKey, _source, _isNamed = f
         try { md = _item.getMeleeDefense(); } catch (e) { try { md = ::Math.round(_item.m.MeleeDefense); } catch (e2) {} }
         try { rd = _item.getRangedDefense(); } catch (e) { try { rd = ::Math.round(_item.m.RangedDefense); } catch (e2) {} }
         if (md != 0)
-            tags.push("近防 +" + md);
+            tags.push("近战防御 +" + md);
         if (rd != 0)
-            tags.push("远防 +" + rd);
+            tags.push("远程防御 +" + rd);
 
         local cond = 0;
         try { cond = ::Math.round(_item.getConditionMax()); } catch (e) { try { cond = ::Math.round(_item.m.ConditionMax); } catch (e2) {} }
@@ -503,7 +772,7 @@ S.PetQuirkMechanicDesc <- {
     ["quirk.bgp_rot_stench"] = "自己回合开始时，相邻的每个敌人疲劳 +5。",
     ["quirk.bgp_soul_siphon"] = "击杀敌人时回复 20 点生命与 20 点疲劳。",
     ["quirk.bgp_undying_flesh"] = "受到的所有伤害 −10%。",
-    ["quirk.bgp_unlife"] = "每场战斗一次：受到致命伤害时不死，生命回到上限的 30%（普通死灵宠物旧档保留者为 15%，已移出普通升级池），并清除所有持续伤害效果（流血、中毒等；与「不灭勇士」下回合复活不叠加）。"
+    ["quirk.bgp_unlife"] = "每场战斗一次：受到致命伤害时不死，生命值回到最大生命值的 30%（普通亡灵宠物旧档保留者为 15%，已移出普通升级池），并清除所有持续伤害效果（流血、中毒等；与「不灭勇士」下回合复活不叠加）。"
 };
 
 S.stripBBCodeSimple <- function( _text )
@@ -886,7 +1155,7 @@ S.buildSoulCodexData <- function( _companyPets, _mainPet, _reservePet )
         local wildcardNote = "";
         if (sp == 1) wildcardNote = "（含其他模组重/中甲古帝禁卫）";
         else if (sp == 2) wildcardNote = "（含其他模组堕落英雄/骑士）";
-        else if (sp == 3) wildcardNote = "（含其他模组血族单位）";
+        else if (sp == 3) wildcardNote = "（含其他模组死灵学者同类单位）";
         else if (sp == 4) wildcardNote = "事件「第三面残旗」专属授予荒坟守卫，不可锁链标记";
 
         codex.push({
@@ -917,7 +1186,8 @@ S.buildSoulCodexData <- function( _companyPets, _mainPet, _reservePet )
 
 S.buildPetInspectorData <- function()
 {
-    local list = this.collectAllUndeadPets();
+    local undeadList = this.collectAllUndeadPets();
+    local list = this.collectAllInspectablePets();
     local main = this.mainPet();
     local reserve = this.reservePet();
     local twinMode = this.get("TwinMode");
@@ -926,8 +1196,10 @@ S.buildPetInspectorData <- function()
     foreach (idx, rec in list)
     {
         local pet = rec.Item;
-        local pid = pet.m.PaleID;
-        local speciesName = "亡灵棺椁";
+        local pid = 0;
+        try { pid = pet.m.PaleID; } catch (ePid) { pid = 0; }
+        local flyerInfo = this.inspectSoloFlyerPetItem(pet);
+        local speciesName = flyerInfo != null ? flyerInfo.speciesName : "亡灵棺椁";
         try
         {
             local pt = pet.getType();
@@ -1055,7 +1327,7 @@ S.buildPetInspectorData <- function()
 
         local breakthrough = pid != 0 ? this.petGet(pet, "Breakthrough") : 0;
         local breakthroughCap = ("BreakCost" in this) ? this.BreakCost.MarrowLimit : 3;
-        local baseAP = 9;
+        local baseAP = flyerInfo != null ? flyerInfo.baseAP : 9;
         try
         {
             local pt = pet.getType();
@@ -1068,21 +1340,43 @@ S.buildPetInspectorData <- function()
         }
         catch (e) {}
 
+        local petName = speciesName;
+        try { if (typeof pet.m.Name == "string" && pet.m.Name != "") petName = pet.m.Name; } catch (eN0) {}
+        if (petName == speciesName)
+        {
+            try { local gn = pet.getName(); if (typeof gn == "string" && gn != "") petName = gn; } catch (eN1) {}
+        }
+        local petLevel = 1;
+        try { petLevel = pet.m.Level; } catch (eLv) { try { petLevel = pet.getLevel(); } catch (eLv2) { petLevel = 1; } }
+        local petXP = 0;
+        try { petXP = ::Math.round(pet.m.XP); } catch (eXp) { petXP = 0; }
+        local petWounds = 0;
+        try { petWounds = ::Math.round(pet.m.Wounds); } catch (eWd) { petWounds = 0; }
+
         petsOut.push({
             index = idx,
-            name = pet.m.Name,
+            name = petName,
             speciesName = speciesName,
             role = rec.Role,
             roleKey = rec.RoleKey,
             icon = petIcon,
-            level = pet.m.Level,
-            xp = ::Math.round(pet.m.XP),
-            wounds = ::Math.round(pet.m.Wounds),
-            isLich = this.isLich(pet),
+            level = petLevel,
+            xp = petXP,
+            wounds = petWounds,
+            isLich = this.isCoffin(pet) && this.isLich(pet),
+            isCoffin = this.isCoffin(pet),
+            isFlyer = flyerInfo != null,
+            flyerSizeLabel = flyerInfo != null ? flyerInfo.sizeLabel : "",
+            flyerHoverFatigue = flyerInfo != null ? flyerInfo.hoverFatigue : 0,
+            flyerNetFatigueRecovery = flyerInfo != null ? flyerInfo.netFatigueRecovery : 0,
+            flyerSummary = flyerInfo != null ? flyerInfo.summaryLine : "",
+            flyerRule = flyerInfo != null ? flyerInfo.ruleLine : "",
+            cannotSaddle = flyerInfo != null ? flyerInfo.cannotSaddle : false,
+            saddleNote = flyerInfo != null ? flyerInfo.saddleNote : "",
             actionPoints = baseAP + ::Math.min(breakthroughCap, breakthrough),
             attrs = attrs,
             devours = pid != 0 ? this.petGet(pet, "Devours") : 0,
-            devourCap = this.devourCap(pet),
+            devourCap = this.isCoffin(pet) ? this.devourCap(pet) : 0,
             souls = souls,
             championRacial = isChampRacial,
             championRacialDesc = champRacialDesc,
@@ -1109,7 +1403,7 @@ S.buildPetInspectorData <- function()
         twinMode = twinMode,
         reserveName = reserve != null ? reserve.m.Name : "",
         pets = petsOut,
-        soulCodex = this.buildSoulCodexData(list, main, reserve)
+        soulCodex = this.buildSoulCodexData(undeadList, main, reserve)
     };
 };
 

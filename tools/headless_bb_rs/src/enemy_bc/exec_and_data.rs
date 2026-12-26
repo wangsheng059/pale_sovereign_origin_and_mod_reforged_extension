@@ -489,14 +489,12 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
         EACT_CC_DEBUFF => {
             if cand.sub_op == ESUB_SWAP_NET && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
-                if ti < b.n_actors && b.actors[ti].alive() && b.actors[uid].ap >= cand.ap_cost as i16 && b.actors[uid].can_afford_skill_fat(cand.fat_cost as i16) {
+                if ti < b.n_actors && crate::combat::can_net_target(&b.actors[ti]) && b.actors[uid].ap >= cand.ap_cost as i16 && b.actors[uid].can_afford_skill_fat(cand.fat_cost as i16) {
                     b.actors[uid].ap -= cand.ap_cost as i16;
                     b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
                     b.actors[uid].flags &= !FL_BAG_NET;
-                    if (b.actors[ti].flags & FL_IMM_ROOT) == 0 {
-                        b.actors[ti].effects |= EFF_NET;
-                    }
+                    let _ = crate::combat::resolve_net_or_web_hit(b, uid, ti, false);
                     1
                 } else { 0 }
             } else if cand.sub_op == ESUB_SWAP_WHIP_DISARM && cand.target_uid >= 0 {
@@ -546,7 +544,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 1
             } else if cand.sub_op == ESUB_THROW_NET && cand.target_uid >= 0 {
                 let ti = cand.target_uid as usize;
-                if ti < b.n_actors && b.actors[ti].alive() {
+                if ti < b.n_actors && crate::combat::can_net_target(&b.actors[ti]) {
                     b.actors[uid].ap -= cand.ap_cost as i16;
                     b.actors[uid].spend_skill_fat(cand.fat_cost as i16);
                     b.actors[uid].used_skill = 1;
@@ -555,9 +553,7 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                         b.actors[uid].let_go_of_net();
                         b.actors[uid].lose_offhand();
                     }
-                    if (b.actors[ti].flags & FL_IMM_ROOT) == 0 {
-                        b.actors[ti].effects |= EFF_NET;
-                    }
+                    let _ = crate::combat::resolve_net_or_web_hit(b, uid, ti, false);
                     1
                 } else { 0 }
             } else if cand.sub_op == ESUB_INSECTS && cand.target_uid >= 0 {

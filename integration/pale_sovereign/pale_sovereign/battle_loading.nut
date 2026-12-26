@@ -4,6 +4,10 @@ local attackBattles = ["SecretPassage", "AssaultTheGate", "BurnTheCastle", "Assa
 local defenseBattles = ["Stronghold", "ConquestSiege", "DefendHolySite"];
 
 local enemyScenes = [
+    { Scene = "FlightFlamewingBoss", Scripts = ["bp_flamewing_wyvern_boss"] },
+    { Scene = "FlightSwampWyverns", Scripts = ["wild_wyvern", "orc_sky_raider", "orc_wyvern_rider", "orc_shaman", "_wyvern"] },
+    { Scene = "FlightMountainGryphons", Scripts = ["wild_gryphon", "wild_eagle", "frost_eagle", "bp_ash_vulture", "bp_gargoyle", "noble_gryphon_knight", "noble_pegasus_", "_gryphon", "_pegasus", "_eagle", "_vulture"] },
+    { Scene = "FlightNightSwarms", Scripts = ["vampiric_bat", "rf_draugr_frost_raven", "pale_barrow_crows", "goblin_bat_rider", "goblin_sky_hunter", "_bat"] },
     { Scene = "CrusaderRoam", Scripts = ["pale_crusader_"] },
     { Scene = "Barbarian", Scripts = ["barbarian_"] },
     { Scene = "Orc", Scripts = ["orc_"] },
@@ -14,15 +18,77 @@ local enemyScenes = [
     { Scene = "Desert", Scripts = ["sand_golem"] }
 ];
 
+local flightSceneSet = {
+    FlightFlamewingBoss = true,
+    FlightSwampWyverns = true,
+    FlightMountainGryphons = true,
+    FlightNightSwarms = true
+};
+
 local scenes = {
     CrusaderHQ = [
         {
-            Covers = ["crusader_hq_in"],
-            Tips = ["圣火铜盆沿石阶彻夜长明，瓦勒里安、红衣主教与首席猎巫人已列阵高地。击斩大团长与红衣主教即可崩碎圣廷结界！"]
+            Covers = ["crusader_hq_in", "pale_flight_battle_sanctum_gryphon"],
+            Tips = [
+                "圣火铜盆沿石阶彻夜长明，瓦勒里安、红衣主教与首席猎巫人已列阵高地。击斩大团长与红衣主教即可崩碎圣廷结界！",
+                "净世圣廷主阶之上，大团长瓦勒里安跨坐披挂祝圣重铠的圣廷狮鹫压阵高空。稳住防空火力削弱狮鹫双翼，谨防高空重枪俯冲撕裂后排！"
+            ]
         },
         {
             Covers = ["crusader_hq_out"],
             Tips = ["净世圣廷的圣火已被黑烟吞没，苍白战旗高悬主祭坛之巅。清点地下宝库的古代魂玉与传奇圣器，踏过残阶凯旋。"]
+        }
+    ],
+    FlightSwampWyverns = [
+        {
+            Covers = ["pale_flight_battle_swamp_wyverns"],
+            Tips = ["沼泽上空掠过双足飞龙的暗绿翼影，部落骨杖的绿焰正在木栅后亮起。备好投网与弓弩压制翼伤，留神剧毒喷吐与越障俯冲。"]
+        },
+        {
+            Covers = ["orc_out", "orc_out_2", "orc_out_3"],
+            Tips = [
+                "采石场与泥沼重归寂静。收拢双足飞龙褪落的厚鳞与毒腺，再把合格遗骸装车。",
+                "泥地里到处是碎裂的铁盾与折断的骨杖。把能封存的尸骸装上辎重车，尽快撤离营地。"
+            ]
+        }
+    ],
+    FlightMountainGryphons = [
+        {
+            Covers = ["pale_flight_battle_mountain_gryphons"],
+            Tips = ["山脊风声骤紧，披甲狮鹫与盘旋的巨鹰已锁定高地阵线。架起矛墙迎击俯冲落点（俯冲撞上矛墙承伤 ×2.00），优先射落施加【巨鹰标记】的斥候。"]
+        },
+        {
+            Covers = ["beast_out", "beast_out_2", "beast_out_3"],
+            Tips = [
+                "山谷间的狂风吹散了残羽。清点狮鹫羽翼、利爪与巨鹰羽毛，赶在天黑前离开高地。",
+                "在浅溪边洗净锁甲上的血污与爪痕，点起营灯歇一口气，再清点剩余箭矢。"
+            ]
+        }
+    ],
+    FlightNightSwarms = [
+        {
+            Covers = ["pale_flight_battle_night_swarms"],
+            Tips = ["残月被成群的夜蝠与寒鸦遮蔽，古墓火把在冷雾里摇晃。暗洞轻蝠与吸血巨蝠无视夜战视野惩罚，收紧后排阵型，以燃烧箭与火器驱散空袭。"]
+        },
+        {
+            Covers = ["salvage", "revenant_out_2", "revenant_out_3"],
+            Tips = [
+                "夜雾里的扑翼声终于平息。收好完整的血蝠翼膜与寒鸦霜羽，再清点可封存的遗骸。",
+                "荒原墓地渐渐透出晨光。踏过泥泞车辙离开这里，把未散的寒气留在身后。"
+            ]
+        }
+    ],
+    FlightFlamewingBoss = [
+        {
+            Covers = ["pale_flight_battle_flamewing_boss"],
+            Tips = ["黑金字塔断柱之上，炎翼双足飞龙展开焦裂炽红的巨翼。散开队列避开三格烈焰吐息；将它重创至折翼落地后，再合围应对二阶段狂暴反扑！"]
+        },
+        {
+            Covers = ["desert_out", "desert_out_2", "desert_out_3"],
+            Tips = [
+                "断柱间的烈焰渐渐熄灭，焦黑沙地上留下了完整的炎翼龙骸。将其妥善封存，运回魂炉重铸冥铁骸骨飞龙。",
+                "暮色铺满干裂盐滩。扎紧车上的龙骸、盐箱与棺木，照着残图赶往远处的绿洲火光。"
+            ]
         }
     ],
     CrusaderRoam = [
@@ -321,15 +387,36 @@ local function selectScene( _combatID, _tile, _enemies, _parties, _atDavkulCamp,
         return "CrusaderHQ";
     local crusaders = 0;
     local cultists = 0;
+    local flightBoss = 0;
+    local flightCounts = {};
+    local bestFlightScene = null;
+    local bestFlightCount = 0;
     foreach (enemy in _enemies)
     {
         if (enemy.Script.find("pale_crusader_") != null)
             ++crusaders;
         else if (enemy.Script.find("scripts/entity/tactical/cultist/mod_cultist_") == 0)
             ++cultists;
+        local eScene = enemyScene(enemy.Script);
+        if (eScene in flightSceneSet)
+        {
+            if (eScene == "FlightFlamewingBoss")
+                ++flightBoss;
+            local fc = (eScene in flightCounts) ? flightCounts[eScene] + 1 : 1;
+            flightCounts[eScene] <- fc;
+            if (fc > bestFlightCount)
+            {
+                bestFlightCount = fc;
+                bestFlightScene = eScene;
+            }
+        }
     }
+    if (flightBoss > 0)
+        return "FlightFlamewingBoss";
     if (crusaders > 0 && !_paleOrigin && ::PaleSovereign.isCrusadersEnabled() && crusaders * 2 >= _enemies.len())
         return "CrusaderRoam";
+    if (bestFlightScene != null && !_paleOrigin)
+        return bestFlightScene;
     // Defenders may be populated only after the entry screen, by location.onBeforeCombatStarted().
     local camp = _atDavkulCamp && (cultists != 0 || _enemies.len() == 0);
     if (!_paleOrigin && !camp && cultists == 0)
@@ -352,6 +439,8 @@ local function selectScene( _combatID, _tile, _enemies, _parties, _atDavkulCamp,
         return "DavkulRoam";
     if (!_paleOrigin)
         return null;
+    if (bestFlightScene != null)
+        return bestFlightScene;
 
     local counts = {};
     local best = "Field";
@@ -442,8 +531,11 @@ S.battleLoadingData <- function( _entering, _scene )
     local tip = (tipIdx != null && tipIdx < slot.Tips.len())
         ? slot.Tips[tipIdx]
         : slot.Tips[::Math.rand(0, slot.Tips.len() - 1)];
+    local imgPath = cover.find("pale_flight_battle_") == 0
+        ? ("ui/screens/" + cover + ".jpg")
+        : ("ui/screens/pale_sovereign_battle_" + cover + ".jpg");
     return {
-        imagePath = "ui/screens/pale_sovereign_battle_" + cover + ".jpg",
+        imagePath = imgPath,
         text = tip,
         PaleSovereignTitle = _entering ? "战前军令" : "战后手记"
     };

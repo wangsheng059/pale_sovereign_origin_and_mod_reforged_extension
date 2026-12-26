@@ -112,17 +112,17 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["vulture", {
-                Name = "秃鹫", Reach = 1, Share = 35, Initiative = 25, Light = "armor", LimitWeight = false,
+                Name = "腐鹫", Reach = 1, Share = 35, Initiative = 25, Light = "armor", LimitWeight = false,
                 MountFatMax = 82, MountFatRec = 14, IsFlying = true, SizeClass = 5,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["raptor", {
-                Name = "猛禽", Reach = 1, Share = 35, Initiative = 40, Light = "always", LimitWeight = true,
-                MountFatMax = 86, MountFatRec = 16, IsFlying = true, SizeClass = 5,
+                Name = "巨鹰", Reach = 1, Share = 35, Initiative = 40, Light = "always", LimitWeight = true,
+                MountFatMax = 86, MountFatRec = 16, IsFlying = true, SizeClass = 7,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["pegasus", {
-                Name = "天马", Reach = 2, Share = 40, Initiative = 30, Light = "armor", LimitWeight = false, IsHorse = true,
+                Name = "飞马", Reach = 2, Share = 40, Initiative = 30, Light = "armor", LimitWeight = false, IsHorse = true,
                 MountFatMax = 96, MountFatRec = 15, IsFlying = true, SizeClass = 7,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16, 20], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
             }],
@@ -154,7 +154,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Value = 400, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 3
             }],
             ["test_fly_medium", {
-                Name = "测试中型天马", Family = "pegasus", Tier = 2, Undead = false, Durability = 85,
+                Name = "测试中型飞马", Family = "pegasus", Tier = 2, Undead = false, Durability = 85,
                 Value = 900, Icon = "mounts/pale_mount_test_fly_medium_70x70.png", IsFlying = true, SizeClass = 7
             }],
             ["test_fly_heavy", {
@@ -164,10 +164,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             // Helper test-only records for raptor/vulture/undead/sanctum_gryphon/raise-dead formulas (reuse P1 test sprites via VisualMountID)
             ["test_fly_raptor", {
                 Name = "测试三阶金雕", Family = "raptor", Tier = 3, Undead = false, Durability = 80,
-                Value = 1200, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 5
+                Value = 1200, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 7
             }],
             ["test_fly_vulture", {
-                Name = "测试食腐秃鹫", Family = "vulture", Tier = 2, Undead = false, Durability = 80,
+                Name = "测试食腐腐鹫", Family = "vulture", Tier = 2, Undead = false, Durability = 80,
                 Value = 750, Icon = "mounts/pale_mount_test_fly_medium_70x70.png", IsFlying = true, SizeClass = 5
             }],
             ["test_fly_undead", {
@@ -329,7 +329,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     }
 
     // -------------------------------------------------------------------------
-    // #101: Baseline PaleFlight_Enabled == false default, MSU settings & grounded fallback
+    // #101: Baseline PaleFlight_Enabled == true default (P3+), MSU settings & runtime disabled grounded fallback
     // -------------------------------------------------------------------------
     local function test_101_default_off_and_msu_settings( _ws )
     {
@@ -339,11 +339,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(S.MSU.ModSettings.hasSetting("PaleFlight_Bob"), true, "MSU setting PaleFlight_Bob registered");
             c.eq(S.MSU.ModSettings.hasSetting("PaleFlight_FX"), true, "MSU setting PaleFlight_FX registered");
 
-            c.eq(S.MSU.ModSettings.getSetting("PaleFlight_Enabled").getValue(), false, "PaleFlight_Enabled defaults to false in P1");
-            c.eq(F.isEnabled(), false, "F.isEnabled() is false by default in P1");
+            c.eq(S.MSU.ModSettings.getSetting("PaleFlight_Enabled").getValue(), true, "PaleFlight_Enabled defaults to true in P3+");
+            c.eq(F.isEnabled(), true, "F.isEnabled() is true by default in P3+");
             c.eq(F.isBobEnabled(), true, "PaleFlight_Bob defaults to true");
             c.eq(F.isFXEnabled(), true, "PaleFlight_FX defaults to true");
 
+            // Toggle off in memory (setPersistence(false)) to verify grounded fallback when disabled.
+            setFlightSettingInMemory("PaleFlight_Enabled", false);
+            c.eq(F.isEnabled(), false, "F.isEnabled() becomes false when toggled off in memory");
             local bro = ::World.getPlayerRoster().getAll()[0];
             local rec = M.newRecord("test_fly_medium", { Source = "test" });
             M.attach(bro, rec);
@@ -354,7 +357,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(takeOffSk != null && takeOffSk.isHidden(), "pale_take_off hidden when flight disabled");
             M.detach(bro);
 
-            // Enable flight strictly in memory (setPersistence(false)) for the rest of G11.
+            // Re-enable flight strictly in memory (setPersistence(false)) for the rest of G11.
             setFlightSettingInMemory("PaleFlight_Enabled", true);
             c.eq(F.isEnabled(), true, "F.isEnabled() becomes true after in-memory toggle");
         });
@@ -687,9 +690,72 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local soloSmall = spawnSoloPlaceholder("pale_test_flyer_small", ::Const.Faction.Enemy, ox + 3, oy);
             c.eq(M.getLoadWeight(zeroRider), 0, "zeroRider has 0 load weight");
             c.eq(F.getHoverFatigue(soloSmall, null, null, false, false), 3, "Size-3 solo flyer daytime hover == 3");
-            c.eq(F.getHoverFatigue(zeroRider, null, null, false, false), 7, "zero-load Size-3 rider hover == solo(3) + 4 == 7");
+            c.eq(F.getHoverFatigue(zeroRider, null, null, false, false), 7, "zero-load human (selfW=4) Size-3 rider hover == 3 + 4 == 7");
             c.eq(F.getHoverFatigue(zeroRider, null, null, false, true), 4, "giant_bat night hover discount -3 -> 4");
             c.eq(F.getHoverFatigue(soloSmall, null, null, false, true), 0, "Size-3 giant_bat solo night hover 3 - 3 -> 0");
+
+            // 1b. Spec Addendum 3 (#139): Per-Race F.getRiderSelfWeight (0 / 3 / 4 / 5 / 6) -> HoverFatigue, Full Fall (24 + 2*W) & UI Preview/Tooltip!
+            local specGhost = T.spawnUnit("scripts/entity/tactical/enemies/ghost", ::Const.Faction.Player, ox + 5, oy, false);
+            T.equipLoadout(specGhost, null, null, null, null);
+            M.attach(specGhost, M.newRecord("test_fly_light"));
+            c.eq(F.getRiderSelfWeight(specGhost), 0, "pure spectral ghost rider self-weight == 0");
+            c.eq(F.getHoverFatigue(specGhost, null, null, false, false), 3, "0-load spectral ghost on Size-3 bat HoverFatigue == 3 + 0 == 3");
+            c.eq(F.calcFullFallDamage(specGhost), 30, "0-load spectral ghost on Size-3 bat Full fall == 24 + 3*2 == 30");
+            M.detach(specGhost);
+            T.despawnUnit(specGhost);
+
+            local skelR = T.spawnUnit("scripts/entity/tactical/enemies/skeleton_light", ::Const.Faction.Player, ox + 5, oy, false);
+            local gobR = T.spawnUnit("scripts/entity/tactical/enemies/goblin_fighter", ::Const.Faction.Player, ox + 6, oy, false);
+            T.equipLoadout(skelR, null, null, null, null);
+            T.equipLoadout(gobR, null, null, null, null);
+            M.attach(skelR, M.newRecord("test_fly_light"));
+            c.eq(F.getRiderSelfWeight(skelR), 3, "pure skeleton rider self-weight == 3");
+            c.eq(F.getRiderSelfWeight(gobR), 3, "goblin rider self-weight == 3");
+            c.eq(F.getHoverFatigue(skelR, null, null, false, false), 6, "0-load skeleton on Size-3 bat HoverFatigue == 3 + 3 == 6");
+            c.eq(F.calcFullFallDamage(skelR), 36, "0-load skeleton on Size-3 bat Full fall == 24 + 6*2 == 36");
+            // Use a real player actor (player.getImagePath accepts _ignoreLayers) to verify U.buildRiderInfoFromBro + computeRidePreview + recordTooltip!
+            local uiRaceBro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, ox + 4, oy + 1, false);
+            T.equipLoadout(uiRaceBro, null, null, null, null);
+            uiRaceBro.getFlags().add("skeleton");
+            local skelPrev = U.computeRidePreview(U.buildRiderInfoFromBro(uiRaceBro), M.newRecord("test_fly_light"), null, true);
+            c.eq(skelPrev.hoverFatigue, 6, "Camp computeRidePreview reflects skeleton riderSelfWeight == 3 -> hoverFatigue 6");
+            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("test_fly_light"), uiRaceBro), "给他骑：滞空费 " + ::MSU.Text.colorNegative("6")), true, "selected skeleton recordTooltip shows 滞空费 6");
+            uiRaceBro.getFlags().remove("skeleton");
+            uiRaceBro.getFlags().add("orc");
+            local orcPrev = U.computeRidePreview(U.buildRiderInfoFromBro(uiRaceBro), M.newRecord("test_fly_medium"), null, true);
+            c.eq(orcPrev.hoverFatigue, 12, "Camp computeRidePreview reflects orc riderSelfWeight == 5 -> hoverFatigue 12");
+            c.eq(tooltipHasText(M.recordTooltip(M.newRecord("test_fly_medium"), uiRaceBro), "给他骑：滞空费 " + ::MSU.Text.colorNegative("12")), true, "selected orc recordTooltip shows 滞空费 12");
+            T.despawnUnit(uiRaceBro);
+            M.detach(skelR);
+            T.despawnUnit(skelR);
+            T.despawnUnit(gobR);
+
+            local zomR = T.spawnUnit("scripts/entity/tactical/enemies/zombie", ::Const.Faction.Player, ox + 5, oy, false);
+            local vampR = T.spawnUnit("scripts/entity/tactical/enemies/vampire", ::Const.Faction.Player, ox + 6, oy, false);
+            T.equipLoadout(zomR, null, null, null, null);
+            T.equipLoadout(vampR, null, null, null, null);
+            c.eq(F.getRiderSelfWeight(zeroRider), 4, "human rider self-weight == 4");
+            c.eq(F.getRiderSelfWeight(zomR), 4, "regular flesh zombie rider self-weight == 4");
+            c.eq(F.getRiderSelfWeight(vampR), 4, "vampire rider self-weight == 4");
+            zomR.getFlags().set("PaleUnit", "bloated_zombie");
+            c.eq(F.getRiderSelfWeight(zomR), 5, "heavy bloated_zombie rider self-weight == 5");
+            zomR.getFlags().set("PaleUnit", "corpse_colossus");
+            M.attach(zomR, M.newRecord("test_fly_medium"));
+            c.eq(F.getRiderSelfWeight(zomR), 6, "colossal corpse_colossus rider self-weight == 6");
+            c.eq(F.getHoverFatigue(zomR, null, null, false, false), 13, "0-load corpse_colossus on Size-7 pegasus HoverFatigue == 7 + 6 == 13");
+            c.eq(F.calcFullFallDamage(zomR), 50, "0-load corpse_colossus on Size-7 pegasus Full fall == 24 + 13*2 == 50");
+            M.detach(zomR);
+            T.despawnUnit(zomR);
+            T.despawnUnit(vampR);
+
+            local orcR = T.spawnUnit("scripts/entity/tactical/enemies/orc_young", ::Const.Faction.Player, ox + 5, oy, false);
+            T.equipLoadout(orcR, null, null, null, null);
+            M.attach(orcR, M.newRecord("test_fly_medium"));
+            c.eq(F.getRiderSelfWeight(orcR), 5, "orc rider self-weight == 5");
+            c.eq(F.getHoverFatigue(orcR, null, null, false, false), 12, "0-load orc on Size-7 pegasus HoverFatigue == 7 + 5 == 12");
+            c.eq(F.calcFullFallDamage(orcR), 48, "0-load orc on Size-7 pegasus Full fall == 24 + 12*2 == 48");
+            M.detach(orcR);
+            T.despawnUnit(orcR);
 
             // Swap heavy armor + bag item + pet (+10) in combat -> HoverFatigue updates immediately!
             T.equipLoadout(zeroRider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
@@ -1069,46 +1135,52 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 _u.setHitpoints(_hp);
             };
 
-            // 1. Exact Full fall formula check: Rider 30 + floor(Load*0.5), Gargoyle stone solo 24 + (5+14)*2 == 62, Obsidian Plate -20%.
+            // 1. Unified Full fall formula check: Full = 24 + W * 2 (Half = 12 + W), where W is base hover weight:
+            //    - Flying Rider: W = MountSizeValue(7) + 4 + floor((Load(40) + Saddle(12)) * 0.15) = 11 + 7 = 18 -> Full = 24 + 36 = 60!
+            //    - Gargoyle stone solo: W = Size(5) + SelfWeight(14) = 19 -> Full = 24 + 38 = 62!
             local plateRider = spawnMountedFlyer("test_fly_medium", "test_wing_barding_heavy", ::Const.Faction.Player, ox, oy, true);
             T.equipLoadout(plateRider, null, null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
-            T.setExactArmorWeight(plateRider, 40); // LoadWeight = 40 -> Full = 30 + 20 = 50
+            T.setExactArmorWeight(plateRider, 40); // LoadWeight = 40, SaddleWeight = 12 -> W = 18 -> Full = 60
             setExactHP(plateRider, 100);
-            c.eq(F.calcFullFallDamage(plateRider), 50, "rider Full fall damage == 30 + floor(40*0.5) == 50");
+            if ("getBaseHoverWeight" in F)
+                c.eq(F.getBaseHoverWeight(plateRider), 18, "rider base hover weight W == 7 + 4 + floor((40+12)*0.15) == 18");
+            c.eq(F.calcFullFallDamage(plateRider), 60, "rider Full fall damage == 24 + 18*2 == 60");
 
             local stoneSolo = spawnSoloPlaceholder("pale_test_flyer_medium", ::Const.Faction.Enemy, ox + 2, oy, { SoloKey = "bp_gargoyle", SizeClass = 5, SelfWeight = 14 });
+            if ("getBaseHoverWeight" in F)
+                c.eq(F.getBaseHoverWeight(stoneSolo), 19, "stone solo flyer base hover weight W == 5 + 14 == 19");
             c.eq(F.calcFullFallDamage(stoneSolo), 62, "stone solo flyer (Size 5 + SelfWeight 14) Full fall == 24 + 19*2 == 62");
             T.despawnUnit(stoneSolo);
 
-            // 2. Scenario 1 (Mount destroyed aloft): Rider takes 100% Full (50) direct HP damage bypassing 300+ Coat of Plates!
+            // 2. Scenario 1 (Mount destroyed aloft): Rider takes 100% Full (60) direct HP damage bypassing 300+ Coat of Plates!
             local bodyArmorBefore = plateRider.getArmor(::Const.BodyPart.Body);
             M.dismount(plateRider, "destroyed");
             c.eq(F.isAirborne(plateRider), false, "mount destruction aloft forces rider grounded");
-            c.eq(plateRider.getHitpoints(), 50, "mount destroyed aloft deals 100% Full (50) direct HP to rider");
+            c.eq(plateRider.getHitpoints(), 40, "mount destroyed aloft deals 100% Full (60) direct HP to rider (100 -> 40)");
             c.eq(plateRider.getArmor(::Const.BodyPart.Body), bodyArmorBefore, "fall damage completely bypasses rider body armor");
             T.despawnUnit(plateRider);
 
-            // 3. Scenario 2 (Net/Web pull-down): 50%/50% split (25 rider HP / 25 mount Dur) bypassing rider armor & 115 wing barding!
+            // 3. Scenario 2 (Net/Web pull-down): 50%/50% split (12 + W = 30 rider HP / 30 mount Dur) bypassing rider armor & 115 wing barding!
             local netVictim = spawnMountedFlyer("test_fly_medium", "test_wing_barding_heavy", ::Const.Faction.Player, ox, oy, true, 80);
             T.equipLoadout(netVictim, null, null, "scripts/items/armor/coat_of_plates", null);
-            T.setExactArmorWeight(netVictim, 40); // Full = 50 -> 25 / 25
+            T.setExactArmorWeight(netVictim, 40); // W = 18 -> Full = 60 -> 30 / 30
             setExactHP(netVictim, 100);
             local bardingBefore = M.getState(netVictim).Record.ArmorVal;
             local resNet = F.crashLand(netVictim, "net", null);
-            c.eq(resNet.RiderLoss, 25, "net crash deals 50% Full (25) to rider HP");
-            c.eq(resNet.MountLoss, 25, "net crash deals 50% Full (25) directly to mount durability");
-            c.eq(M.getState(netVictim).Record.Dur, 55, "mount durability reduced 80 -> 55");
+            c.eq(resNet.RiderLoss, 30, "net crash deals 12 + W (30) to rider HP");
+            c.eq(resNet.MountLoss, 30, "net crash deals 12 + W (30) directly to mount durability");
+            c.eq(M.getState(netVictim).Record.Dur, 50, "mount durability reduced 80 -> 50");
             c.eq(M.getState(netVictim).Record.ArmorVal, bardingBefore, "wing barding does NOT absorb crash-fall mount share");
             T.despawnUnit(netVictim);
 
-            // 4. Anti-double-dismount guard: low-durability mount (Dur = 5) destroyed by its 50% net-fall share NEVER triggers a 2nd fall!
+            // 4. Anti-double-dismount guard: low-durability mount (Dur = 5, Saddle = 0 -> W = 17, Full = 58, Half = 29) destroyed by its net-fall share NEVER triggers a 2nd fall!
             local lowDurRider = spawnMountedFlyer("test_fly_medium", null, ::Const.Faction.Player, ox, oy, true, 5);
             T.equipLoadout(lowDurRider, null, null, "scripts/items/armor/coat_of_plates", null);
-            T.setExactArmorWeight(lowDurRider, 40); // Full = 50 -> rider share = 25 (NOT 25 + 50 = 75!)
+            T.setExactArmorWeight(lowDurRider, 40); // Saddle = 0 -> W = 7 + 4 + 6 = 17 -> Full = 58 -> rider share = 29 (NOT 29 + 58 = 87!)
             setExactHP(lowDurRider, 100);
             F.crashLand(lowDurRider, "net", null);
             c.eq(M.isMounted(lowDurRider), false, "Dur=5 mount destroyed by crash share dismounts rider");
-            c.eq(lowDurRider.getHitpoints(), 75, "anti-double-dismount: rider takes 25 HP once (100 -> 75), NEVER a second 50 HP fall!");
+            c.eq(lowDurRider.getHitpoints(), 71, "anti-double-dismount: rider takes 29 HP once (100 -> 71), NEVER a second 58 HP fall!");
             T.despawnUnit(lowDurRider);
 
             // 5. Scenario 3 vs 4: Head-hit stun aloft (pale_rider_stunned_aloft, 0 fall, whitelist skills + land usable!) vs Body-hit stun (50% Full = 25 -> 12/13)!
@@ -1147,30 +1219,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(stunRider.getActionPoints(), 0, "landing while head-stunned zeroes remaining AP");
             T.despawnUnit(stunRider);
 
-            // Body-hit stun aloft -> 50% Full crash fall (Full=40 -> Pool=20 -> 10 rider / 10 mount) + grounded + stunned!
+            // Body-hit stun aloft -> 50% Full crash fall (W = 7 + 4 + floor(20*0.15) = 14 -> Half = 12 + 14 = 26 -> 13 rider / 13 mount) + grounded + stunned!
             local bodyStunRider = spawnMountedFlyer("test_fly_medium", null, ::Const.Faction.Player, ox + 1, oy + 1, true, 80);
             T.equipLoadout(bodyStunRider, null, null, "scripts/items/armor/linen_tunic", null);
-            T.setExactArmorWeight(bodyStunRider, 20); // LoadWeight = 20 -> Full = 40 -> Pool = 20 -> 10 / 10
+            T.setExactArmorWeight(bodyStunRider, 20); // LoadWeight = 20, Saddle = 0 -> W = 14 -> Half = 26 -> 13 / 13
             setExactHP(bodyStunRider, 100);
             F.LastHitBodyPart[bodyStunRider.getID()] <- ::Const.BodyPart.Body;
             bodyStunRider.getSkills().add(::new("scripts/skills/effects/stunned_effect"));
             if (bodyStunRider.getID() in F.LastHitBodyPart)
                 delete F.LastHitBodyPart[bodyStunRider.getID()];
             c.eq(F.isAirborne(bodyStunRider), false, "body-hit stun crashes rider to ground");
-            c.eq(bodyStunRider.getHitpoints(), 90, "body-hit stun deals 25% Full (10) to rider HP");
-            c.eq(M.getState(bodyStunRider).Record.Dur, 70, "body-hit stun deals 25% Full (10) to mount durability");
+            c.eq(bodyStunRider.getHitpoints(), 87, "body-hit stun deals floor(Half*0.5) == 13 to rider HP (100 -> 87)");
+            c.eq(M.getState(bodyStunRider).Record.Dur, 67, "body-hit stun deals Half - 13 == 13 to mount durability (80 -> 67)");
             c.eq(bodyStunRider.getSkills().hasSkill("effects.stunned"), true, "body-hit stun keeps stunned_effect on ground");
             T.despawnUnit(bodyStunRider);
 
-            // 6. Scenario 5 (Alp sleep aloft): 50% Full crash fall (10 / 10) AND does NOT wake from fall damage!
+            // 6. Scenario 5 (Alp sleep aloft): 50% Full crash fall (W = 14 -> Half = 26 -> 13 / 13) AND does NOT wake from fall damage!
             local sleepRider = spawnMountedFlyer("test_fly_medium", null, ::Const.Faction.Player, ox + 1, oy + 1, true, 80);
             T.equipLoadout(sleepRider, null, null, "scripts/items/armor/linen_tunic", null);
-            T.setExactArmorWeight(sleepRider, 20); // LoadWeight = 20 -> Full = 40 -> Pool = 20 -> 10 / 10
+            T.setExactArmorWeight(sleepRider, 20); // LoadWeight = 20, Saddle = 0 -> W = 14 -> Half = 26 -> 13 / 13
             setExactHP(sleepRider, 100);
             sleepRider.getSkills().add(::new("scripts/skills/effects/sleeping_effect"));
             c.eq(F.isAirborne(sleepRider), false, "Alp sleep forces airborne rider to crash-land");
-            c.eq(sleepRider.getHitpoints(), 90, "Alp sleep crash deals 25% Full (10) to rider HP");
-            c.eq(M.getState(sleepRider).Record.Dur, 70, "Alp sleep crash deals 25% Full (10) to mount durability");
+            c.eq(sleepRider.getHitpoints(), 87, "Alp sleep crash deals floor(Half*0.5) == 13 to rider HP (100 -> 87)");
+            c.eq(M.getState(sleepRider).Record.Dur, 67, "Alp sleep crash deals Half - 13 == 13 to mount durability (80 -> 67)");
             c.eq(sleepRider.getSkills().hasSkill("effects.sleeping"), true, "sleeping_effect is NOT woken by its own crash-fall damage!");
 
             T.despawnUnit(sleepRider);
@@ -1320,22 +1392,35 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 T.placeAt(liveFlyer, line.Tiles[0].SquareCoords.X, line.Tiles[0].SquareCoords.Y);
                 T.placeAt(grdTarget, line.Tiles[4].SquareCoords.X, line.Tiles[4].SquareCoords.Y);
-                line.Tiles[1].Type = ::Const.Tactical.TerrainType.Impassable;
+                T.equipLoadout(grdTarget, "scripts/items/weapons/wooden_stick", null, null, null);
+                grdTarget.setHitpoints(400);
+                // Surround Tiles[0] with Impassable obstacles + DeepWater on Tiles[2] so even Turn=="any" MUST fly over Impassable walls!
+                local modStepB = [];
+                for (local dB = 0; dB < 6; ++dB)
+                {
+                    if (!line.Tiles[0].hasNextTile(dB)) continue;
+                    local ntB = line.Tiles[0].getNextTile(dB);
+                    if (ntB.IsEmpty) { ntB.Type = ::Const.Tactical.TerrainType.Impassable; modStepB.push(ntB); }
+                }
                 line.Tiles[2].Type = ::Const.Tactical.TerrainType.DeepWater;
+                modStepB.push(line.Tiles[2]);
                 liveFlyer.setActionPoints(9);
                 M.getState(liveFlyer).MountFat = 0;
                 M.getState(liveFlyer).ChargeRound = -99;
                 M.getState(liveFlyer).Turn.Charged = false;
                 M.getState(liveFlyer).Turn.Wheeled = false;
                 local chargeSk = liveFlyer.getSkills().getSkillByID(M.ChargeID);
-                c.eq(chargeSk.getActionPointCost(), 7, "gryphon airborne dive costs 6 + 1 == 7 AP");
+                chargeSk.m.PreferredLanding = line.Tiles[3].ID;
+                local expDiveAP = M.Families.gryphon.Charge.AP + 1;
+                c.eq(chargeSk.getActionPointCost(), expDiveAP, "gryphon airborne dive costs base(" + M.Families.gryphon.Charge.AP + ") + 1 == " + expDiveAP + " AP");
                 c.eq(chargeSk.onVerifyTarget(line.Tiles[0], line.Tiles[4]), true, "dive verifies over Impassable + DeepWater midpoints");
                 local hpPre = grdTarget.getHitpoints();
                 c.eq(chargeSk.use(line.Tiles[4]), true, "live dive charge launches");
                 T.waitUntilIdle(function()
                 {
-                    line.Tiles[1].Type = ::Const.Tactical.TerrainType.FlatGround;
-                    line.Tiles[2].Type = ::Const.Tactical.TerrainType.FlatGround;
+                    chargeSk.m.PreferredLanding = null;
+                    foreach (mt in modStepB)
+                        mt.Type = ::Const.Tactical.TerrainType.FlatGround;
                     c.eq(liveFlyer.getTile().ID, line.Tiles[3].ID, "dive lands adjacent to ground target");
                     c.ok(grdTarget.getHitpoints() < hpPre, "dive deals ram + weapon damage to ground target");
                     c.eq(F.isAirborne(liveFlyer), false, "dive enforces mandatory landing on completion");
@@ -1409,15 +1494,30 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     }
                 }
 
-                // Make midpoint Tiles[1] Impassable so landing is Tiles[2], midpoint is Impassable, and only Tiles[0] is canHoverAt!
-                line.Tiles[1].Type = ::Const.Tactical.TerrainType.Impassable;
+                // Make ALL step-1 neighbors around Tiles[0] Impassable + PreferredLanding = Tiles[2] so landing is Tiles[2],
+                // every intermediate tile back toward Tiles[0] is Impassable, and only Tiles[0] is canHoverAt!
+                local modStepC = [];
+                for (local dC = 0; dC < 6; ++dC)
+                {
+                    if (!line.Tiles[0].hasNextTile(dC)) continue;
+                    local ntC = line.Tiles[0].getNextTile(dC);
+                    if (ntC.IsEmpty && ntC.ID != line.Tiles[2].ID)
+                    {
+                        ntC.Type = ::Const.Tactical.TerrainType.Impassable;
+                        modStepC.push(ntC);
+                    }
+                }
                 local chargeSk = liveFlyer.getSkills().getSkillByID(M.ChargeID);
+                chargeSk.m.PreferredLanding = line.Tiles[2].ID;
                 local origRand = ::Math.rand;
                 ::Math.rand = function( ... ) { return vargv.len() >= 1 ? vargv[0] : 0; };
                 local launched = false;
                 try { launched = chargeSk.use(line.Tiles[3]); }
                 catch (eSW)
                 {
+                    chargeSk.m.PreferredLanding = null;
+                    foreach (mtC in modStepC)
+                        mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
                     ::Math.rand = origRand;
                     if (origActX >= 0)
                         T.placeAt(activeEnt, origActX, origActY);
@@ -1426,6 +1526,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(launched, true, "dive into spearwall launches");
                 T.waitUntilIdle(function()
                 {
+                    chargeSk.m.PreferredLanding = null;
                     ::Math.rand = origRand;
                     if (origActX >= 0)
                     {
@@ -1437,7 +1538,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.ok(liveFlyer.getHitpoints() < 300, "landing spearwall inflicts counter-damage on diving rider");
                     c.eq(F.canHoverAt(liveFlyer.getTile(), liveFlyer), true, "repelled flyer never ends on an Impassable tile");
                     c.eq(F.isAirborne(liveFlyer), false, "repelled dive still enforces mandatory landing + 2T stance CD");
-                    line.Tiles[1].Type = ::Const.Tactical.TerrainType.FlatGround;
+                    foreach (mtC in modStepC)
+                        mtC.Type = ::Const.Tactical.TerrainType.FlatGround;
                     grdTarget.getSkills().removeByID("effects.spearwall");
                     stepDone();
                 });
@@ -1578,7 +1680,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local enemyBow = archerFoe.getSkills().getSkillByID("actives.quick_shot");
 
             // Hit with 60 base projectile damage and 0% direct damage so 500-armor plate rider takes 0 HP damage!
-            // Share = 45 -> floor(60 * 0.45 * 0.75) = floor(20.25) = 20 mount durability loss!
+            // Real §3.2 gryphon Share = 35 -> floor(60 * 0.35 * 0.75) = floor(15.75) = 15 mount durability loss (130 -> 115)!
+            local gryphonShare = M.Families.gryphon.Share;
+            local expWingLoss = M.floor(60 * (gryphonShare / 100.0) * 0.75).tointeger();
             local arrowHit = clone ::Const.Tactical.HitInfo;
             arrowHit.DamageRegular = 60;
             arrowHit.DamageArmor = 30;
@@ -1590,29 +1694,65 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             arrowHit.MV_PropertiesForUse <- archerFoe.getSkills().buildPropertiesForUse(enemyBow, tankFlyer);
             tankFlyer.onDamageReceived(archerFoe, enemyBow, arrowHit);
             c.eq(tankFlyer.getHitpoints(), 100, "500-armor plate rider took 0 HP damage from arrow");
-            c.eq(M.getState(tankFlyer).Record.Dur, 110, "Wingspan Exposure dealt floor(60*0.45*0.75)=20 mount damage despite 0 rider HP damage!");
+            c.eq(M.getState(tankFlyer).Record.Dur, 130 - expWingLoss, "Wingspan Exposure dealt floor(60*" + (gryphonShare / 100.0) + "*0.75)=" + expWingLoss + " mount damage despite 0 rider HP damage!");
 
-            // Same arrow against skeletal undead wyvern (test_fly_undead, Share=45, SkeletalPiercingResist -> 0.33x): floor(20 * 0.33) = 6!
+            // Same arrow against skeletal undead wyvern (test_fly_undead, wyvern Share=32, SkeletalPiercingResist -> 0.33x):
+            // unreduced floor(60 * 0.32 * 0.75) = 14 -> floor(14 * 0.33) = 4 -> Dur 86/90!
+            local wyvShare = M.Families.wyvern.Share;
+            local rawWyvLoss = M.floor(60 * (wyvShare / 100.0) * 0.75).tointeger();
             local skelMountRider = spawnMountedFlyer("test_fly_undead", null, ::Const.Faction.Player, ox + 2, oy + 3, true, 90);
             T.equipLoadout(skelMountRider, null, null, "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
             skelMountRider.getItems().getItemAtSlot(::Const.ItemSlot.Body).setArmor(500);
             local arrowHit2 = clone arrowHit;
             arrowHit2.MV_PropertiesForUse <- archerFoe.getSkills().buildPropertiesForUse(enemyBow, skelMountRider);
             skelMountRider.onDamageReceived(archerFoe, enemyBow, arrowHit2);
-            c.ok(M.getState(skelMountRider).Record.Dur > 90 - 20 && M.getState(skelMountRider).Record.Dur <= 84, "SkeletalPiercingResist reduces Wingspan Exposure arrow loss (got Dur=" + M.getState(skelMountRider).Record.Dur + "/90)");
+            c.ok(M.getState(skelMountRider).Record.Dur > 90 - rawWyvLoss && M.getState(skelMountRider).Record.Dur < 90,
+                "SkeletalPiercingResist reduces Wingspan Exposure arrow loss below unreduced " + rawWyvLoss + " (got Dur=" + M.getState(skelMountRider).Record.Dur + "/90)");
 
-            // 4. Throw Net / Spider Web ranged roll + Reach >= 9 giant immunity + Size-9 rider nettable + Kraken tentacle override!
+            // 4. Throw Net / Spider Web ranged roll + Size >= 9 giant immunity (both solo flyers AND riders on Size >= 9 mounts, Airborne & Grounded!)
+            //    + Size <= 7 rider nettable + Kraken tentacle override!
             T.equipLoadout(archerFoe, "scripts/items/weapons/arming_sword", "scripts/items/tools/throwing_net", "scripts/items/armor/linen_tunic", null);
             archerFoe.getBaseProperties().RangedSkill = 200; // cap 95% hit
             archerFoe.getSkills().update();
             local netSk = archerFoe.getSkills().getSkillByID("actives.throw_net");
 
             local giantSolo = spawnSoloPlaceholder("pale_test_flyer_large", ::Const.Faction.Player, ox + 4, oy + 2);
-            c.eq(F.isGiantNetImmune(giantSolo), true, "Size-9 giant solo flyer has Reach >= 9 giant net immunity");
+            c.eq(F.isGiantNetImmune(giantSolo), true, "Size-9 giant solo flyer has Size >= 9 giant net immunity");
             c.eq(netSk.onVerifyTarget(archerFoe.getTile(), giantSolo.getTile()), false, "throw_net cannot target Size-9 giant solo flyer");
-            c.eq(F.isGiantNetImmune(tankFlyer), false, "human rider on Size-9 gryphon is NOT giant-net-immune");
+
+            // tankFlyer rides test_fly_heavy (SizeClass = 9 gryphon): immune to throw_net & pale_mount_web in BOTH Airborne AND Grounded stances!
             T.placeAt(tankFlyer, ox + 4, oy + 3);
-            c.eq(netSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), true, "throw_net CAN target human rider on Size-9 gryphon");
+            T.ensureVisible(archerFoe, tankFlyer.getTile());
+            c.eq(F.isGiantNetImmune(tankFlyer), true, "rider on Size-9 gryphon IS giant-net-immune while Airborne");
+            c.eq(netSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), false, "throw_net CANNOT target Airborne rider on Size-9 gryphon");
+            c.eq(tooltipHasText(netSk.getHitFactors(tankFlyer.getTile()), "体型过大，网不住"), true, "throw_net hit factors on Airborne Size-9 gryphon rider show 体型过大，网不住");
+
+            F.landActor(tankFlyer, "reset", null, 0);
+            c.eq(F.isGiantNetImmune(tankFlyer), true, "rider on Size-9 gryphon stays giant-net-immune when Grounded");
+            c.eq(netSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), false, "throw_net CANNOT target Grounded rider on Size-9 gryphon");
+            c.eq(tooltipHasText(netSk.getHitFactors(tankFlyer.getTile()), "体型过大，网不住"), true, "throw_net hit factors on Grounded Size-9 gryphon rider show 体型过大，网不住");
+            if (scriptExists("scripts/skills/actives/pale_mount_web_skill"))
+            {
+                local webTestSk = ::new("scripts/skills/actives/pale_mount_web_skill");
+                archerFoe.getSkills().add(webTestSk);
+                c.eq(webTestSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), false, "pale_mount_web CANNOT target Grounded rider on Size-9 gryphon");
+                F.enterAirborne(tankFlyer, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
+                c.eq(webTestSk.onVerifyTarget(archerFoe.getTile(), tankFlyer.getTile()), false, "pale_mount_web CANNOT target Airborne rider on Size-9 gryphon");
+                archerFoe.getSkills().remove(webTestSk);
+            }
+            else
+            {
+                F.enterAirborne(tankFlyer, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "test" });
+            }
+
+            // Size <= 7 flying mount rider (test_fly_medium, SizeClass = 7 pegasus) remains nettable in BOTH Airborne & Grounded stances!
+            local medNetRider = spawnMountedFlyer("test_fly_medium", null, ::Const.Faction.Player, ox + 5, oy + 3, true);
+            T.ensureVisible(archerFoe, medNetRider.getTile());
+            c.eq(F.isGiantNetImmune(medNetRider), false, "rider on Size-7 pegasus is NOT giant-net-immune");
+            c.eq(netSk.onVerifyTarget(archerFoe.getTile(), medNetRider.getTile()), true, "throw_net CAN target Airborne rider on Size-7 pegasus");
+            F.landActor(medNetRider, "reset", null, 0);
+            c.eq(netSk.onVerifyTarget(archerFoe.getTile(), medNetRider.getTile()), true, "throw_net CAN target Grounded rider on Size-7 pegasus");
+            T.despawnUnit(medNetRider);
 
             // Kraken tentacle grab (kraken_ensnare_skill) overrides Size-9 giant immunity and pulls giant flyer down with full fall damage!
             if (scriptExists("scripts/skills/actives/kraken_ensnare_skill"))
@@ -1973,9 +2113,21 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         if (lineP != null)
         {
             T.placeAt(visRider, lineP.Tiles[0].SquareCoords.X, lineP.Tiles[0].SquareCoords.Y);
-            lineP.Tiles[1].Type = ::Const.Tactical.TerrainType.DeepWater;
+            local waterTilesP = [];
+            for (local dP = 0; dP < 6; ++dP)
+            {
+                if (!lineP.Tiles[0].hasNextTile(dP)) continue;
+                local ntP = lineP.Tiles[0].getNextTile(dP);
+                if (ntP.IsEmpty && ntP.ID != lineP.Tiles[2].ID)
+                {
+                    ntP.Type = ::Const.Tactical.TerrainType.DeepWater;
+                    waterTilesP.push(ntP);
+                }
+            }
             T.placeAt(grdSpear, lineP.Tiles[3].SquareCoords.X, lineP.Tiles[3].SquareCoords.Y);
             T.ensureVisible(visRider, grdSpear.getTile());
+            local chgPrevSk = visRider.getSkills().getSkillByID(M.ChargeID);
+            chgPrevSk.m.PreferredLanding = lineP.Tiles[2].ID;
             liveDivePreview = U.buildChargePreview(visRider, grdSpear.getTile());
             c.ok(liveDivePreview != null && liveDivePreview.valid && liveDivePreview.skillName == "俯冲", "dive preview skillName == 俯冲");
             local alertDump = "";
@@ -1983,11 +2135,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             {
                 foreach (al in liveDivePreview.active.flightAlerts)
                     alertDump += al.text + " | ";
-                U.markPlan(visRider, visRider.getSkills().getSkillByID(M.ChargeID).getPlan(grdSpear.getTile()), true);
+                U.markPlan(visRider, chgPrevSk.getPlan(grdSpear.getTile()), true);
             }
+            chgPrevSk.m.PreferredLanding = null;
             c.ok(alertDump.find("飞越") != null && alertDump.find("深水") != null, "dive preview alerts summarize flown-over obstacle (" + alertDump + ")");
             c.ok(alertDump.find("×2.00") != null, "dive preview alerts warn of ×2.00 landing spearwall (" + alertDump + ")");
-            lineP.Tiles[1].Type = ::Const.Tactical.TerrainType.FlatGround;
+            foreach (wtP in waterTilesP)
+                wtP.Type = ::Const.Tactical.TerrainType.FlatGround;
         }
         obsTile.Type = ::Const.Tactical.TerrainType.FlatGround;
 

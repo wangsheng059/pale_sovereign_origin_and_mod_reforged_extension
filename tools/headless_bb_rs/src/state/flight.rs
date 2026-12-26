@@ -14,6 +14,9 @@ pub const FL_FLIGHT_CAN_WING_BUFFET: u16 = 1 << 8;
 pub const FL_FLIGHT_HEAVY_BARDING: u16 = 1 << 9;
 pub const FL_FLIGHT_CAN_SCAVENGE: u16 = 1 << 10;
 pub const FL_FLIGHT_SPIT_VENOM: u16 = 1 << 11;
+pub const FL_FLIGHT_GIANT_NET_IMM: u16 = 1 << 12;
+pub const FL_FLIGHT_HOV_QUOTED: u16 = 1 << 13;
+pub const FL_FLIGHT_BONE_DRAGON_BREATH: u16 = 1 << 14;
 
 /// Compact 18-byte `Copy` flight state stored inline on `FlatActor` (zero heap allocations).
 #[repr(C)]
@@ -46,6 +49,15 @@ pub struct FlightState {
     pub marked_target_uid: i8,
     /// Remaining or spent uses of `pale_vulture_scavenge` (`0..=2` uses left when `FL_FLIGHT_CAN_SCAVENGE` is set).
     pub scavenge_left: u8,
+    /// Per-race rider self-weight (`0` spectral, `3` goblin/skeleton/mummy/Lich, `4` human/zombie/vampire/default,
+    /// `5` orc/draugr/bloated, `6` corpse_colossus/flesh_golem; Spec Addendum 3 `#139`).
+    pub rider_self_weight: i32,
+    /// Root `base_hover_weight` captured at parse time when `hov` was quoted, so mid-rollout load/saddle/`rsw` changes update `hover_cost`.
+    pub root_hover_w: i16,
+    /// Remaining cooldown turns (`0..=2`) of T5 `actives.pale_mount_bone_dragon_breath` (`冥焰龙息`).
+    pub breath_cd: u8,
+    /// Remaining cooldown turns (`0..=3`) of `actives.pale_wing_buffet_takeoff` (`振翼起飞`).
+    pub wing_buffet_cd: u8,
 }
 
 impl Default for FlightState {
@@ -66,6 +78,10 @@ impl Default for FlightState {
             no_melee_turns: 0,
             marked_target_uid: -1,
             scavenge_left: 0,
+            rider_self_weight: 4,
+            root_hover_w: 0,
+            breath_cd: 0,
+            wing_buffet_cd: 0,
         }
     }
 }
@@ -124,11 +140,17 @@ impl FlightState {
         if b_of("spitV") {
             s.flags |= FL_FLIGHT_SPIT_VENOM;
         }
+        if b_of("bdb") {
+            s.flags |= FL_FLIGHT_BONE_DRAGON_BREATH;
+        }
 
         s.takeoff_round = i_of("tko", -1).clamp(-1, 9999) as i16;
         s.stance_lock_until = i_of("stl", 0).clamp(0, 9999) as u16;
         s.last_upkeep_round = i_of("lup", 0).clamp(0, 9999) as u16;
 
+        if v.get("hov").is_some() {
+            s.flags |= FL_FLIGHT_HOV_QUOTED;
+        }
         let raw_hov = i_of("hov", 0).clamp(0, 100) as i8;
         // `F.getHoverFatigue` in Squirrel includes `+5` when wing-injured; store uninjured base so
         // mid-rollout wing injury or scavenge heal never double-adds or under-subtracts `+5`.
@@ -149,12 +171,23 @@ impl FlightState {
             ((grm * 100.0).round() as i64).clamp(25, 150) as u8
         };
 
-        let bw = i_of("bw", 5).clamp(1, 40) as u8;
+        let bw = v
+            .get("w")
+            .or_else(|| v.get("bw"))
+            .and_then(Value::as_i64)
+            .unwrap_or(5)
+            .clamp(1, 60) as u8;
         s.body_weight = bw;
         s.size_value = i_of("sz", i64::from(bw.min(11))).clamp(1, 20) as u8;
+        if b_of("netImm") || s.size_value >= 9 {
+            s.flags |= FL_FLIGHT_GIANT_NET_IMM;
+        }
         s.forced_land_turns = i_of("fl", 0).clamp(0, 10) as i8;
         s.no_melee_turns = i_of("noMel", 0).clamp(0, 20) as u8;
         s.scavenge_left = i_of("scavL", if (s.flags & FL_FLIGHT_CAN_SCAVENGE) != 0 { 2 } else { 0 }).clamp(0, 4) as u8;
+        s.rider_self_weight = i_of("rsw", 4).clamp(0, 20) as i32;
+        s.breath_cd = i_of("bdbCd", 0).clamp(0, 10) as u8;
+        s.wing_buffet_cd = i_of("wBufCd", 0).clamp(0, 10) as u8;
         s
     }
 
@@ -211,6 +244,21 @@ impl FlightState {
     #[inline]
     pub const fn has_spit_venom(&self) -> bool {
         (self.flags & FL_FLIGHT_SPIT_VENOM) != 0
+    }
+
+    #[inline]
+    pub const fn has_bone_dragon_breath(&self) -> bool {
+        (self.flags & FL_FLIGHT_BONE_DRAGON_BREATH) != 0
+    }
+
+    #[inline]
+    pub const fn can_wing_buffet(&self) -> bool {
+        (self.flags & FL_FLIGHT_CAN_WING_BUFFET) != 0
+    }
+
+    #[inline]
+    pub const fn has_giant_net_imm_flag(&self) -> bool {
+        (self.flags & FL_FLIGHT_GIANT_NET_IMM) != 0
     }
 
     /// Effective hover fatigue per round, including `+5` when wing-injured.

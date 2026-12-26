@@ -8,7 +8,7 @@ this.pale_eagle_marked_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_eagle_marked";
         this.m.Name = "巨鹰标记";
-        this.m.Description = "被高空猛禽锁定行踪，更难闪避箭矢、弩矢与投网。";
+        this.m.Description = "被高空巨鹰锁定行踪，更难闪避箭矢、弩矢与投网。";
         this.m.Icon = "skills/pale_eagle_marked.png";
         this.m.IconDisabled = "skills/pale_eagle_marked.png";
         this.m.IconMini = "pale_eagle_marked_mini";

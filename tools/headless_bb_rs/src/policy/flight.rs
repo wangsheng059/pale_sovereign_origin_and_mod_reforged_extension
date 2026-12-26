@@ -44,11 +44,19 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 
         // (b) Pre-exhaustion voluntary landing: if mount fatigue cannot afford next turn's hover upkeep,
         //     land voluntarily (`2 AP`) unless an immediate Dive Charge onto a ground target will land for free!
-        let next_hov = a.flight.effective_hover_fat();
+        let next_hov = crate::combat::hover_cost(&a, b.map.is_night);
         if a.mount.fat + next_hov > a.mount.fat_max && can_land(b, uid) && !has_immediate_dive_charge(b, uid) {
             if execute_land(b, uid) {
                 return Some(1);
             }
+        }
+
+        // (c0) T5 Bone Dragon `actives.pale_mount_bone_dragon_breath` (`4 AP`, `20` mount fat, 2T CD, 3-tile same-layer cone).
+        if can_bone_dragon_breath(b, uid)
+            && a.mount.fat_left() >= 20 + next_hov
+            && try_bone_dragon_breath(b, uid)
+        {
+            return Some(1);
         }
 
         // (c) Wyvern / Vulture ranged spit (`4 AP`, `14` mount fat, r=2..4) when mount fatigue has headroom.
@@ -91,8 +99,22 @@ pub fn step_flyer(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
         return Some(1);
     }
 
+    // (b0) Grounded `bone_dragon` rider: break out of ground ZoC with `振翼起飞` (`4 AP`, `26` mount fat, `0` OA, ignores >=3 foes)
+    //      when engaged by >= 1 ground enemy, or cast `冥焰龙息` (`1..=2` range) on clustered ground foes!
+    let hov = crate::combat::hover_cost(&a, b.map.is_night);
+    if can_wing_buffet_takeoff(b, uid)
+        && a.mount.fat_left() >= 26 + hov * 2
+        && zoc_count_at_layer(b, a.tile, a.side, false) >= 1
+        && has_living_foe(b, a.side)
+        && execute_wing_buffet_takeoff(b, uid)
+    {
+        return Some(1);
+    }
+    if can_bone_dragon_breath(b, uid) && a.mount.fat_left() >= 20 && try_bone_dragon_breath(b, uid) {
+        return Some(1);
+    }
+
     // (b) Take off when unengaged on ground and mount has enough fatigue for takeoff + 2 turns of hover!
-    let hov = a.flight.effective_hover_fat();
     let min_fat_room = i16::from(a.flight.takeoff_fat) + hov * 2;
     if can_take_off(b, uid)
         && a.mount.fat_left() >= min_fat_room
@@ -111,6 +133,9 @@ fn step_rider_stunned_aloft(b: &mut FlatBattleState, uid: usize) -> u8 {
     if try_eagle_mark(b, uid) {
         return 1;
     }
+    if can_bone_dragon_breath(b, uid) && try_bone_dragon_breath(b, uid) {
+        return 1;
+    }
     let a = b.actors[uid];
     if a.flight.has_spit_venom() && a.mount.fat_left() >= 14 && try_flyer_spit(b, uid) {
         return 1;
@@ -125,7 +150,7 @@ fn step_rider_stunned_aloft(b: &mut FlatBattleState, uid: usize) -> u8 {
         }
     }
     let a = b.actors[uid];
-    let hov = a.flight.effective_hover_fat();
+    let hov = crate::combat::hover_cost(&a, b.map.is_night);
     let dur_crit = i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35;
     if (a.mount.fat + hov > a.mount.fat_max || dur_crit) && can_land(b, uid) && execute_land(b, uid) {
         return 1;
@@ -198,7 +223,14 @@ fn step_solo_flyer(b: &mut FlatBattleState, uid: usize) -> u8 {
         return 1;
     }
 
-    // 7. Grounded Takeoff when unengaged (`0` ground ZoC) and wing is uninjured.
+    // 7. Grounded Takeoff: break out via Wing Buffet Takeoff when pinned in ground ZoC, or regular takeoff when unengaged.
+    if !a.is_airborne()
+        && zoc_count_at_layer(b, a.tile, a.side, false) >= 1
+        && can_wing_buffet_takeoff(b, uid)
+        && execute_wing_buffet_takeoff(b, uid)
+    {
+        return 1;
+    }
     if !a.is_airborne()
         && can_take_off(b, uid)
         && zoc_count_at_layer(b, a.tile, a.side, false) == 0
@@ -297,6 +329,60 @@ fn try_eagle_mark(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].flight.marked_target_uid = (ti as i8).max(-1);
     b.actors[ti].flight.flags |= FL_FLIGHT_EAGLE_MARKED;
     true
+}
+
+/// T5 Bone Dragon `actives.pale_mount_bone_dragon_breath` (`4 AP`, `20` mount fat, 2T CD, 3-tile same-layer cone).
+/// Avoids hitting friendly living allies while freely sweeping over friendly undead (`0` friendly fire on undead).
+fn try_bone_dragon_breath(b: &mut FlatBattleState, uid: usize) -> bool {
+    if !can_bone_dragon_breath(b, uid) {
+        return false;
+    }
+    let a = b.actors[uid];
+    let origin = a.tile;
+    let user_air = a.is_airborne();
+    let max_r = if user_air { 3 } else { 2 };
+    let mut best: Option<(f32, i16)> = None;
+    for t in 0..b.map.n_tiles {
+        let aim = t as i16;
+        let d = b.map.tile_dist(origin, aim);
+        if !(1..=max_r).contains(&d) {
+            continue;
+        }
+        if !user_air && (b.map.levels[t] - b.map.levels[origin as usize]).abs() > 4 {
+            continue;
+        }
+        let (cone, nc) = bone_dragon_cone_tiles(&b.map, origin, aim);
+        let mut score = 0.0f32;
+        let mut foe_cnt = 0usize;
+        let mut hit_living_ally = false;
+        for &ct in &cone[..nc] {
+            if ct < 0 {
+                continue;
+            }
+            let occ = b.occ_actor[ct as usize];
+            if occ < 0 || (occ as usize) == uid {
+                continue;
+            }
+            let ou = occ as usize;
+            let o = &b.actors[ou];
+            if !o.alive_on_map() || o.non_combatant() || o.is_airborne() != user_air {
+                continue;
+            }
+            if o.side == a.side {
+                if !o.is_undead() {
+                    hit_living_ally = true;
+                    break;
+                }
+            } else {
+                foe_cnt += 1;
+                score += enemy_threat_score(o) + if !o.is_undead() { 10.0 } else { 0.0 };
+            }
+        }
+        if !hit_living_ally && foe_cnt > 0 && best.is_none_or(|(bs, _)| score > bs) {
+            best = Some((score, aim));
+        }
+    }
+    best.is_some_and(|(_, aim)| execute_bone_dragon_breath(b, uid, aim))
 }
 
 /// Wyvern / Vulture ranged spit (`4 AP`, `14` mount/actor fat, range `2..=4`).
@@ -574,7 +660,7 @@ fn try_airborne_ranged_step(b: &mut FlatBattleState, uid: usize) -> bool {
             }
             let d = b.map.tile_dist(t, e.tile);
             nearest = nearest.min(d);
-            if d <= 2 && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0) {
+            if !a.is_giant_net_immune() && d <= 2 && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0) {
                 netter_near = true;
             }
         }
@@ -645,7 +731,7 @@ fn try_stage_for_dive(b: &mut FlatBattleState, uid: usize) -> bool {
 
     // Reserve hover headroom for flying riders so staging does not exhaust the mount!
     let max_ap = if a.is_flying_rider() {
-        let room = (a.mount.fat_left() - a.flight.effective_hover_fat()).max(0);
+        let room = (a.mount.fat_left() - crate::combat::hover_cost(&a, b.map.is_night)).max(0);
         a.ap.min((room / 3) * 2)
     } else {
         a.ap
@@ -662,13 +748,14 @@ fn try_stage_for_dive(b: &mut FlatBattleState, uid: usize) -> bool {
         }
         let d = b.map.tile_dist(t, foe_tile);
         let in_band = (2..=dive_r).contains(&d);
-        let netter_near = (0..b.n_actors).any(|i| {
-            let e = &b.actors[i];
-            e.alive_on_map()
-                && e.side != a.side
-                && b.map.tile_dist(t, e.tile) <= 2
-                && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0)
-        });
+        let netter_near = !a.is_giant_net_immune()
+            && (0..b.n_actors).any(|i| {
+                let e = &b.actors[i];
+                e.alive_on_map()
+                    && e.side != a.side
+                    && b.map.tile_dist(t, e.tile) <= 2
+                    && ((e.skills & SK_THROW_NET) != 0 || (e.flags & FL_BAG_NET) != 0)
+            });
         let sc = if in_band { 50.0 - d as f32 * 2.0 } else { -((d - dive_r).abs() as f32) * 8.0 }
             - if netter_near { 28.0 } else { 0.0 }
             - f32::from(rg.best_ap[t as usize]) * 0.6;

@@ -25,7 +25,7 @@ pub const HORSE_HOOVES: u8 = 1 << 4;
 const RAM_HEAVY_PCT: [i32; 2] = [50, 75];
 const RAM_LIGHT_PCT: [i32; 2] = [25, 50];
 const RAM_INIT_PCT: i32 = 15;
-const RAM_TIERS: [i32; 5] = [0, 5, 10, 18, 28];
+pub const RAM_TIERS: [i32; 6] = [0, 5, 10, 18, 28, 38];
 const ARMOR_SHARE_CAP: f32 = 35.0;
 pub const BRACE_MULT: f32 = 1.35;
 pub const SPEARWALL_MULT: f32 = 1.70;
@@ -33,8 +33,8 @@ pub const DIVE_BRACE_MULT: f32 = 1.60;
 pub const DIVE_SPEARWALL_MULT: f32 = 2.00;
 const SLAY_MULT: f32 = 2.0;
 const SLAY_DIRECT_MIN: f32 = 0.5;
-pub const TRAMPLE_DAMAGE: [(i32, i32); 5] = [(0, 0), (15, 22), (18, 28), (22, 34), (28, 40)];
-pub const WOLF_BLEED: [u8; 5] = [0, 8, 10, 13, 16];
+pub const TRAMPLE_DAMAGE: [(i32, i32); 6] = [(0, 0), (15, 22), (18, 28), (22, 34), (28, 40), (34, 48)];
+pub const WOLF_BLEED: [u8; 6] = [0, 8, 10, 13, 16, 16];
 pub const STILL_JOLT: f32 = -10.0;
 pub const ARCHERY_HIT: f32 = 5.0;
 pub const RUNNING_SHOT_MULT: f32 = 1.20;
@@ -86,8 +86,7 @@ impl MountFamily {
         match self {
             Self::GiantBat => 100,
             Self::Vulture => 105,
-            Self::Raptor => 112,
-            Self::Pegasus => 120,
+            Self::Raptor | Self::Pegasus => 120,
             Self::Wyvern => 128,
             Self::Gryphon => 130,
             _ => 100,
@@ -99,7 +98,7 @@ impl MountFamily {
         match self {
             Self::GiantBat => 50,
             Self::Vulture => 55,
-            Self::Raptor => 60,
+            Self::Raptor => 66,
             Self::Pegasus => 68,
             Self::Wyvern | Self::Gryphon => 75,
             _ => 100,
@@ -118,6 +117,7 @@ pub enum MountBreed {
     TamedDirewolf,
     FrenziedDirewolf,
     FrenziedHellwolf,
+    HellwolfKing,
     FrenziedHyena,
     FrenziedRottenHyena,
     IronmaneBoar,
@@ -130,6 +130,7 @@ pub enum MountBreed {
     SanctumGryphon,
     GoldenEagle,
     BoneEagle,
+    BoneDragon,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -197,6 +198,10 @@ pub struct MountState {
     pub family: MountFamily,
     pub breed: MountBreed,
     pub tier: u8,
+    /// Unified `SizeClass` (`3, 5, 7, 9`; `0` = unset -> inferred via `effective_size_value()`).
+    pub size_value: u8,
+    /// Optional explicit ground ram size multiplier in percent (`80, 90, 100, 110`; `0` = unset -> formula from `effective_size_value()`).
+    pub ground_ram_pct: u8,
     pub undead: bool,
     pub rider: RiderKind,
     pub light: bool,
@@ -365,6 +370,7 @@ impl MountState {
                 "tamed_direwolf" => MountBreed::TamedDirewolf,
                 "frenzied_direwolf" => MountBreed::FrenziedDirewolf,
                 "frenzied_hellwolf" => MountBreed::FrenziedHellwolf,
+                "hellwolf_king" => MountBreed::HellwolfKing,
                 "frenzied_hyena" => MountBreed::FrenziedHyena,
                 "frenzied_rotten_hyena" => MountBreed::FrenziedRottenHyena,
                 "ironmane_boar" | "ironmane_rotten_boar" => MountBreed::IronmaneBoar,
@@ -377,9 +383,31 @@ impl MountState {
                 "sanctum_gryphon" => MountBreed::SanctumGryphon,
                 "golden_eagle" => MountBreed::GoldenEagle,
                 "bone_eagle" => MountBreed::BoneEagle,
+                "bone_dragon" => MountBreed::BoneDragon,
                 _ => MountBreed::Plain,
             },
-            tier: n("tier").clamp(1, 4) as u8,
+            tier: if v["id"].as_str() == Some("bone_dragon") && v.get("tier").is_none() {
+                5
+            } else {
+                n("tier").clamp(1, 5) as u8
+            },
+            size_value: if let Some(sz) = v.get("sz").and_then(Value::as_i64).filter(|&s| s > 0) {
+                sz.clamp(1, 20) as u8
+            } else if v["id"].as_str() == Some("bone_dragon") {
+                11
+            } else if v["id"].as_str() == Some("wyvern_young") {
+                7
+            } else {
+                0
+            },
+            ground_ram_pct: v
+                .get("grm")
+                .and_then(Value::as_f64)
+                .filter(|&g| g > 0.0 && g.is_finite())
+                .map_or(0, |g| {
+                    let pct = if g > 3.0 { g.round() } else { (g * 100.0).round() };
+                    pct.clamp(25.0, 200.0) as u8
+                }),
             undead: on("und"),
             rider: match n("rk") { 1 => RiderKind::Ghost, 2 => RiderKind::Spectral, _ => RiderKind::Normal },
             light: on("lt"),
@@ -400,7 +428,17 @@ impl MountState {
             fat: i16_of("fat"),
             fat_max: i16_of("fatM"),
             fat_rec: i16_of("fatR"),
-            share: v["sh"].as_f64().unwrap_or(0.0) as f32,
+            share: if let Some(sh) = v.get("sh").and_then(Value::as_f64) {
+                sh as f32
+            } else if v["id"].as_str() == Some("bone_dragon") {
+                match n("rk") {
+                    1 => 20.0,
+                    2 => 30.0,
+                    _ => 40.0,
+                }
+            } else {
+                0.0
+            },
             ranged_loss: mult("rL"),
             skeletal_piercing: on("skP"),
             fire_loss: mult("fL"),
@@ -458,6 +496,51 @@ impl MountState {
     #[inline]
     pub fn has_perk(&self, perk: u8) -> bool {
         self.perks & perk != 0
+    }
+
+    /// Unified `SizeClass` across all 14 mount families (37 ground + 26 flying; Spec Addendum 2):
+    /// - `3`: `spider`, `giant_bat`
+    /// - `5`: `wolf` (except `hellwolf_king`!), `hyena`, `hellhound`, `vulture`
+    /// - `7`: `horse`, `camel`, `boar`, `serpent`, `hellwolf_king`, `pegasus`, `raptor`, `wyvern_young` (and unset `Other`)
+    /// - `9`: adult `wyvern`, `gryphon`
+    #[inline]
+    pub const fn effective_size_value(&self) -> u8 {
+        if self.size_value > 0 {
+            return self.size_value;
+        }
+        match self.family {
+            MountFamily::Spider | MountFamily::GiantBat => 3,
+            MountFamily::Wolf => match self.breed {
+                MountBreed::HellwolfKing => 7,
+                _ => 5,
+            },
+            MountFamily::Hyena | MountFamily::Hellhound | MountFamily::Vulture => 5,
+            MountFamily::Horse
+            | MountFamily::Camel
+            | MountFamily::Boar
+            | MountFamily::Serpent
+            | MountFamily::Pegasus
+            | MountFamily::Raptor
+            | MountFamily::Other => 7,
+            MountFamily::Wyvern => match self.breed {
+                MountBreed::BoneDragon => 11,
+                _ => 9,
+            },
+            MountFamily::Gryphon => 9,
+        }
+    }
+
+    /// Scheme 2 ground cavalry ram size multiplier (`1.00 + (SizeValue - 7) * 0.05`):
+    /// applies ONLY to non-flying ground mounts (`Size 3 -> 0.80`, `Size 5 -> 0.90`, `Size 7 -> 1.00`, `Size 9 -> 1.10`).
+    #[inline]
+    pub fn ground_size_ram_mult(&self) -> f32 {
+        if self.family.is_flying_family() {
+            return 1.0;
+        }
+        if self.ground_ram_pct > 0 {
+            return f32::from(self.ground_ram_pct) * 0.01;
+        }
+        1.0 + (i32::from(self.effective_size_value()) - 7) as f32 * 0.05
     }
 
     /// Moved by something other than its own steps (`M.onMoved`). `escaped`: the rider left contact on purpose.
@@ -750,7 +833,7 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
     if charge.startled && matches!(m.family, MountFamily::Horse | MountFamily::Pegasus) {
         out.distance /= 2;
     }
-    out.tier = RAM_TIERS[usize::from(m.tier).min(4)];
+    out.tier = RAM_TIERS[usize::from(m.tier).min(5)];
     let range = i32::from(rules.range).max(1);
     let run = charge.distance.min(range);
     // A spectral charge has no body behind it.
@@ -774,6 +857,12 @@ pub fn ram(m: &MountState, charge: &RamInput) -> RamOutput {
         1 => mount_floor(base as f32 * 1.25),
         _ => mount_floor(base as f32 * 1.5),
     };
+    if !m.family.is_flying_family() {
+        let g_mult = m.ground_size_ram_mult();
+        if (g_mult - 1.0).abs() > 1e-4 {
+            out.total = mount_floor(out.total as f32 * g_mult);
+        }
+    }
     out
 }
 

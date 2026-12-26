@@ -601,7 +601,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
             let has_net_hvt = (a.skills & SK_THROW_NET) != 0 && a.ap >= 5 && a.can_afford_skill_fat(15)
                 && foes[..nf].iter().any(|&fi| {
                     let fe = &b.actors[fi];
-                    !fe.is_rooted() && (fe.flags & FL_IMM_ROOT) == 0 && fe.base_reach < 9
+                    crate::combat::can_net_target(fe)
                         && (fe.flags & (FL_HVT_ELITE | FL_HVT_CASTER)) != 0
                         && b.map.tile_dist(a.tile, fe.tile) <= 2
                 });

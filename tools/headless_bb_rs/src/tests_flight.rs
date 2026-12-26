@@ -632,7 +632,7 @@ fn flight_crash_falls_nets_giant_immunity_anti_double_dismount_stuns_sleep_and_m
     netter["canNet"] = json!(true);
     netter["rsk"] = json!(220);
 
-    let mut eagle_fragile = flying_rider_json(2, 1, 5, 7, "golden_eagle", "raptor", 3, true, -1, 1.12, 0.60, 5);
+    let mut eagle_fragile = flying_rider_json(2, 1, 5, 7, "golden_eagle", "raptor", 3, true, -1, 1.20, 0.66, 7);
     eagle_fragile["hp"] = json!(100);
     eagle_fragile["bArm"] = json!(250);
     eagle_fragile["hArm"] = json!(250);
@@ -643,18 +643,32 @@ fn flight_crash_falls_nets_giant_immunity_anti_double_dismount_stuns_sleep_and_m
     let gryphon_giant = flying_rider_json(3, 1, 6, 6, "royal_gryphon", "gryphon", 4, true, -1, 1.30, 0.75, 9);
 
     let mut b = build_board(2, false, vec![netter, eagle_fragile, gryphon_giant], vec![]);
-    assert!(can_net_target(&b.actors[1]), "size 5 eagle is nettable");
+    assert!(can_net_target(&b.actors[1]), "size 7 eagle is nettable");
     assert!(!can_net_target(&b.actors[2]), "size 9 gryphon is immune to throw_net and mount_web");
+    // V4.1 Rule 1 + Spec Addendum 2: eagle sz=7, load=30, sadW=0 -> W = 7 + 4 + floor(30 * 0.15) = 15 -> Full = 24 + 30 = 54 -> 27 rider / 27 mount.
+    assert_eq!(base_hover_weight(&b.actors[1]), 15);
 
     assert!(resolve_net_or_web_hit(&mut b, 0, 1, false), "ranged net hits airborne eagle");
     assert!(!b.actors[1].is_airborne() && b.actors[1].is_rooted(), "net forces landing + root");
-    assert!(!b.actors[1].mount.riding, "15-dur mount died from its 23-dmg fall share");
+    assert!(!b.actors[1].mount.riding, "15-dur mount died from its 27-dmg fall share");
     assert_eq!(b.actors[1].body_arm, 250, "crash fall bypasses rider armor completely");
     assert_eq!(
         b.actors[1].hp,
-        100 - 22,
-        "rider takes ONLY its 50% share (floor(45 * 0.50) = 22) with anti-double-dismount preventing a second 45-dmg fall!"
+        100 - 27,
+        "rider takes ONLY its 50% share (12 + W = 27 of 54) with anti-double-dismount preventing a second 54-dmg fall!"
     );
+
+    // SaddleWeight (`0 / 6 / 12`) enters `W` while saddle durability > 0, and drops to 0 once saddle breaks.
+    let mut eagle_barded = flying_rider_json(4, 1, 7, 7, "golden_eagle", "raptor", 3, true, -1, 1.20, 0.66, 7);
+    eagle_barded["mt"]["load"] = json!(28);
+    eagle_barded["mt"]["sad"] = json!(120);
+    eagle_barded["mt"]["sadW"] = json!(12);
+    let mut b_sad = build_board(2, false, vec![base_unit(1, 0, 5, 5), eagle_barded], vec![]);
+    assert_eq!(base_hover_weight(&b_sad.actors[1]), 17, "7 + 4 + floor((28 + 12) * 0.15) = 17");
+    assert_eq!(full_crash_fall_base(&b_sad.actors[1]), 58, "Full = 24 + 17 * 2 = 58");
+    b_sad.actors[1].mount.saddle = 0;
+    assert_eq!(base_hover_weight(&b_sad.actors[1]), 15, "broken saddle drops SaddleWeight to 0 -> 7 + 4 + floor(28 * 0.15) = 15");
+    assert_eq!(full_crash_fall_base(&b_sad.actors[1]), 54);
 
     on_kraken_ensnare_flyer(&mut b, 0, 2);
     assert!(!b.actors[2].is_airborne(), "Kraken ensnare pulls down even size-9 Gryphon");
@@ -668,18 +682,18 @@ fn flight_crash_falls_nets_giant_immunity_anti_double_dismount_stuns_sleep_and_m
     assert!(resolve_net_or_web_hit(&mut bg, 0, 1, false));
     assert_eq!(bg.actors[1].hp, 100 - 49, "Gargoyle obsidian plate reduces 62 solo fall by 20% to 49");
 
-    let mut sleeper = flying_rider_json(20, 0, 5, 5, "golden_eagle", "raptor", 3, true, -1, 1.12, 0.60, 5);
+    let mut sleeper = flying_rider_json(20, 0, 5, 5, "golden_eagle", "raptor", 3, true, -1, 1.20, 0.66, 7);
     sleeper["hp"] = json!(100);
-    sleeper["mt"]["load"] = json!(20); // Full = 30 + 10 = 40 -> 50% Full = 20 -> 10 rider / 10 mount
+    sleeper["mt"]["load"] = json!(20); // W = 7 + 4 + floor(20 * 0.15) = 14 -> Full = 52 -> Half = 26 -> 13 rider / 13 mount
     let mut b_slp = build_board(2, false, vec![sleeper, base_unit(21, 1, 8, 5)], vec![]);
     b_slp.actors[0].effects |= EFF_SLEEPING;
     on_sleep_applied_to_flyer(&mut b_slp, Some(1), 0);
     assert!(!b_slp.actors[0].is_airborne(), "Alp sleep forces crash landing");
-    assert_eq!(b_slp.actors[0].hp, 90, "rider takes 25% Full (10 of 40)");
-    assert_eq!(b_slp.actors[0].mount.dur, 130, "mount takes 25% Full (10 of 40)");
+    assert_eq!(b_slp.actors[0].hp, 87, "rider takes 25% Full (13 of 52)");
+    assert_eq!(b_slp.actors[0].mount.dur, 127, "mount takes 25% Full (13 of 52)");
     assert!(b_slp.actors[0].is_sleeping(), "crash damage must NOT wake sleeping unit");
 
-    let mut r_head = flying_rider_json(30, 0, 5, 5, "golden_eagle", "raptor", 3, true, -1, 1.12, 0.60, 5);
+    let mut r_head = flying_rider_json(30, 0, 5, 5, "golden_eagle", "raptor", 3, true, -1, 1.20, 0.66, 7);
     r_head["hp"] = json!(100);
     r_head["mt"]["load"] = json!(20);
     r_head["fl"]["canEMark"] = json!(1);
@@ -704,17 +718,23 @@ fn flight_crash_falls_nets_giant_immunity_anti_double_dismount_stuns_sleep_and_m
 
     b_st.stun_part(1, 1, false);
     assert!(!b_st.actors[1].is_airborne() && b_st.actors[1].is_stunned());
-    assert_eq!(b_st.actors[1].hp, 90);
-    assert_eq!(b_st.actors[1].mount.dur, 130);
+    assert_eq!(b_st.actors[1].hp, 87);
+    assert_eq!(b_st.actors[1].mount.dur, 127);
 
-    let mut r_md = flying_rider_json(40, 0, 5, 5, "golden_eagle", "raptor", 3, true, -1, 1.12, 0.60, 5);
+    let mut r_md = flying_rider_json(40, 0, 5, 5, "golden_eagle", "raptor", 3, true, -1, 1.20, 0.66, 7);
     r_md["hp"] = json!(100);
     r_md["bArm"] = json!(200);
     r_md["mt"]["load"] = json!(20);
-    let mut b_md = build_board(3, false, vec![r_md, base_unit(41, 1, 8, 5)], vec![]);
+    let mut r_md_obs = r_md.clone();
+    r_md_obs["id"] = json!(42);
+    r_md_obs["x"] = json!(6);
+    r_md_obs["fl"]["obsP"] = json!(1);
+    let mut b_md = build_board(3, false, vec![r_md, base_unit(41, 1, 8, 5), r_md_obs], vec![]);
     apply_aerial_mount_death_fall(&mut b_md, 0);
     assert!(!b_md.actors[0].is_airborne());
-    assert_eq!(b_md.actors[0].hp, 60, "mount destroyed aloft deals 100% Full (40) to rider");
+    assert_eq!(b_md.actors[0].hp, 48, "mount destroyed aloft deals 100% Full (24 + 14*2 = 52) to rider");
+    apply_aerial_mount_death_fall(&mut b_md, 2);
+    assert_eq!(b_md.actors[2].hp, 100 - 41, "obsidian plate reduces 52 rider fall by 20% to floor(52 * 0.80) = 41");
 }
 
 #[test]
@@ -927,4 +947,675 @@ fn flight_g13_boards_abcd_decide_plan_b_debug_4table_and_legal_parity() {
         !dec_d.pre_prune_cands.iter().any(|c| c.kind == THROW_BOMB_KIND && c.target_uid == BOMB_SUB_FIRE && (c.dest_tile == state_d.actors[1].tile || c.dest_tile == state_d.actors[2].tile)),
         "Board D must never target airborne tiles with ground-only bag:fire_bomb"
     );
+}
+
+#[test]
+fn v41_rule2_giant_mount_riders_net_web_kingfisher_immunity_both_stances_and_flamewing_reach() {
+    // Flamewing Boss (`bp_flamewing_wyvern_boss`): locked at Reach = 11, W = 11 -> Full = 46, Half = 23, net-immune.
+    let flamewing = solo_flyer_json(90, 1, 5, 6, true, 11, 11, 17);
+    let b_fw = build_board(1, false, vec![base_unit(89, 0, 5, 5), flamewing], vec![]);
+    assert_eq!(b_fw.actors[1].base_reach, 11, "Flamewing Boss base reach is locked at 11");
+    assert_eq!(full_crash_fall_base(&b_fw.actors[1]), 46, "Flamewing Boss Full = 24 + 11 * 2 = 46");
+    assert!(!can_net_target(&b_fw.actors[1]), "Flamewing Boss is net-immune");
+
+    // All 8 Size >= 9 giant flying mounts (3 adult wyverns + 5 gryphons), with human rider `bReach = 2`,
+    // MUST be immune to `throw_net`, `bag:throw_net`, `pale_mount_web`, and `perk.rf_kingfisher` in BOTH stances!
+    let giant_mounts = [
+        ("wyvern_tamed", "wyvern"),
+        ("undead_wyvern", "wyvern"),
+        ("nether_bone_wyvern", "wyvern"),
+        ("tamed_gryphon", "gryphon"),
+        ("royal_gryphon", "gryphon"),
+        ("sanctum_gryphon", "gryphon"),
+        ("undead_gryphon", "gryphon"),
+        ("dread_gryphon", "gryphon"),
+    ];
+    for (mid, fam) in giant_mounts {
+        for airborne in [false, true] {
+            let mut kf_netter = base_unit(1, 0, 5, 5);
+            kf_netter["msk"] = json!(220);
+            kf_netter["rsk"] = json!(220);
+            kf_netter["canNet"] = json!(true);
+            kf_netter["offNet"] = json!(true);
+            kf_netter["hasKingF"] = json!(true);
+            if airborne {
+                kf_netter["fl"] = json!({"air": 1, "solo": 1, "bw": 5, "sz": 5});
+            }
+
+            let mut rider = flying_rider_json(2, 1, 5, 6, mid, fam, 4, airborne, -1, 1.30, 0.75, 9);
+            rider["bReach"] = json!(2); // Human rider base reach is 2, NOT 9!
+            rider["hp"] = json!(150);
+
+            // Also verify `mt`-only fallback when `fl` is omitted on grounded giant mount.
+            let mut rider_no_fl = rider.clone();
+            rider_no_fl["id"] = json!(3);
+            rider_no_fl["x"] = json!(6);
+            if !airborne {
+                rider_no_fl["fl"] = json!(null);
+            }
+
+            let mut b = build_board(1, false, vec![kf_netter, rider, rider_no_fl], vec![]);
+            b.active_uid = 0;
+            assert!(
+                !can_net_target(&b.actors[1]) && !can_net_target(&b.actors[2]),
+                "Size >= 9 mount {mid} (airborne={airborne}) must block net/web/kingfisher even with human bReach=2"
+            );
+            assert!(!resolve_net_or_web_hit(&mut b, 0, 1, false), "{mid} immune to throw_net");
+            assert!(!resolve_net_or_web_hit(&mut b, 0, 1, true), "{mid} immune to pale_mount_web");
+
+            let prof = AttackProfile::primary_of(&b.actors[0]);
+            assert!(execute_attack(&mut b, 0, 1, &prof));
+            assert_eq!(
+                b.actors[1].effects & EFF_NET,
+                0,
+                "perk.rf_kingfisher melee hit must NOT net {mid} rider (airborne={airborne})"
+            );
+            assert_eq!(b.actors[0].kingfisher_trapped_uid, -1, "Kingfisher must remain unspent");
+        }
+    }
+
+    // Non-giant flying mounts (`wyvern_young` 7, `royal_pegasus` 7, `golden_eagle` 7, `carrion_vulture` 5, `cave_bat` 3)
+    // and ground mounts (`warhorse`) remain nettable, as does a dismounted former gryphon rider!
+    let nettable_mounts = [
+        ("wyvern_young", "wyvern", 7),
+        ("royal_pegasus", "pegasus", 7),
+        ("golden_eagle", "raptor", 7),
+        ("carrion_vulture", "vulture", 5),
+        ("cave_bat", "giant_bat", 3),
+    ];
+    for (mid, fam, sz) in nettable_mounts {
+        let mut r = flying_rider_json(2, 1, 5, 6, mid, fam, 2, false, -1, 1.15, 0.65, sz);
+        r["bReach"] = json!(2);
+        let b = build_board(1, false, vec![base_unit(1, 0, 5, 5), r], vec![]);
+        assert!(can_net_target(&b.actors[1]), "mount {mid} (sz={sz}) must remain nettable");
+    }
+
+    // Kingfisher melee hit DOES trap grounded `wyvern_young` rider and releases net when holder steps away;
+    // and dismounted former `royal_gryphon` rider becomes nettable on foot.
+    let mut kf = base_unit(1, 0, 5, 5);
+    kf["msk"] = json!(220);
+    kf["canNet"] = json!(true);
+    kf["offNet"] = json!(true);
+    kf["hasKingF"] = json!(true);
+    kf["dMin"] = json!(10);
+    kf["dMax"] = json!(15);
+    let mut young_w = flying_rider_json(2, 1, 5, 6, "wyvern_young", "wyvern", 2, false, -1, 1.20, 0.70, 7);
+    young_w["bReach"] = json!(2);
+    let mut dismounted_gryph = flying_rider_json(3, 1, 6, 5, "royal_gryphon", "gryphon", 4, false, -1, 1.30, 0.75, 9);
+    dismounted_gryph["bReach"] = json!(2);
+    let mut b_kf = build_board(1, false, vec![kf, young_w, dismounted_gryph], vec![]);
+    b_kf.active_uid = 0;
+    b_kf.actors[2].mount.riding = false;
+    assert!(can_net_target(&b_kf.actors[2]), "dismounted former gryphon rider is nettable on foot");
+
+    let reach_before = b_kf.actors[0].reach;
+    let prof_kf = AttackProfile::primary_of(&b_kf.actors[0]);
+    assert!(execute_attack(&mut b_kf, 0, 1, &prof_kf));
+    assert_ne!(b_kf.actors[1].effects & EFF_NET, 0, "Kingfisher melee hit nets wyvern_young rider");
+    assert_eq!(b_kf.actors[0].kingfisher_trapped_uid, 1);
+    assert_eq!(b_kf.actors[0].skills & SK_THROW_NET, 0, "throw_net hidden while holding target");
+    assert_eq!(b_kf.actors[0].reach, reach_before - 2, "Kingfisher reduces holder reach by 2 while trapping");
+
+    let far_tile = (3 * 18 + 5) as i16;
+    assert!(move_actor_opts(&mut b_kf, 0, far_tile, 4, 8, 2, true));
+    assert_eq!(b_kf.actors[0].kingfisher_trapped_uid, -1, "moving >1 hex releases Kingfisher hold");
+    assert_eq!(b_kf.actors[1].effects & EFF_NET, 0, "moving >1 hex releases target from Kingfisher net");
+    assert_ne!(b_kf.actors[0].skills & SK_THROW_NET, 0, "throw_net restored after release");
+    assert_eq!(b_kf.actors[0].reach, reach_before, "reach restored after release");
+
+    // Plan B MCTS live board candidate parity: grounded `royal_gryphon` (201) vs grounded `wyvern_young` (202).
+    let payload_g = json!({
+        "w": 16, "h": 16, "round": 1, "rootId": 101,
+        "tq": [101, 201, 202],
+        "actors": [
+            {"id": 101, "side": 0, "fac": 1, "x": 5, "y": 5, "ap": 9, "apMax": 9, "hp": 100, "hpMax": 100, "fat": 0, "fatMax": 110, "msk": 84, "rsk": 70, "mdef": 25, "rdef": 10, "init": 105, "brav": 65, "vis": 7, "canNet": true, "offNet": true, "dMin": 35, "dMax": 45, "armM": 1.0, "dirM": 0.25, "pAp": 4, "pFat": 10, "pMaxR": 1, "skSlots": [["actives.slash", 4, 10, 1, 1, 10, 9, 100, 100, 25, 0], ["actives.throw_net", 4, 25, 1, 3, 0, 8, 100, 0, 0, 0]]},
+            {"id": 201, "side": 1, "fac": 3, "x": 5, "y": 6, "ap": 9, "apMax": 9, "hp": 110, "hpMax": 110, "fat": 0, "fatMax": 110, "msk": 80, "rsk": 50, "mdef": 20, "rdef": 0, "init": 120, "brav": 75, "vis": 7, "bReach": 2, "dMin": 40, "dMax": 55, "armM": 1.0, "dirM": 0.30, "pAp": 4, "pFat": 10, "pMaxR": 1, "mt": {"id": "royal_gryphon", "fam": "gryphon", "tier": 4, "on": 1, "lt": 0, "dur": 160, "durM": 160, "sad": 80, "sadW": 6, "load": 32, "fat": 0, "fatM": 110, "fatR": 15, "sh": 45.0, "rL": 1.0, "fL": 1.0, "swA": 4}, "fl": {"air": 0, "solo": 0, "hov": 18, "tkoFat": 16, "bw": 18, "sz": 9, "netImm": true}},
+            {"id": 202, "side": 1, "fac": 3, "x": 6, "y": 5, "ap": 9, "apMax": 9, "hp": 95, "hpMax": 95, "fat": 0, "fatMax": 105, "msk": 74, "rsk": 45, "mdef": 15, "rdef": 0, "init": 115, "brav": 65, "vis": 7, "bReach": 2, "dMin": 35, "dMax": 48, "armM": 0.9, "dirM": 0.25, "pAp": 4, "pFat": 10, "pMaxR": 1, "mt": {"id": "wyvern_young", "fam": "wyvern", "tier": 2, "on": 1, "lt": 0, "dur": 115, "durM": 115, "sad": 0, "sadW": 0, "load": 22, "fat": 0, "fatM": 95, "fatR": 14, "sh": 35.0, "rL": 1.0, "fL": 1.0, "swA": 4}, "fl": {"air": 0, "solo": 0, "hov": 14, "tkoFat": 14, "bw": 14, "sz": 7}}
+        ],
+        "tiles": []
+    });
+    let (st_g, ruid_g, _) = parse_live_public_value_with_skill_maps(&payload_g, 9201).expect("parse grounded giant board");
+    let mut cfg = crate::plan_b_eval::PlanBDecisionConfig::default();
+    cfg.budget_ms = 80;
+    cfg.capture_4table = true;
+    let dec_g = crate::plan_b_eval::decide_plan_b_on_state(&st_g, ruid_g, &cfg);
+    assert!(
+        !dec_g.pre_prune_cands.iter().any(|c| c.kind == 6 && c.target_uid == 1),
+        "MCTS must emit 0 throw_net candidates against grounded Size-9 royal_gryphon rider"
+    );
+    assert!(
+        dec_g.pre_prune_cands.iter().any(|c| c.kind == 6 && c.target_uid == 2),
+        "MCTS must still emit throw_net against grounded Size-7 wyvern_young rider"
+    );
+}
+
+#[test]
+fn v41_rule3_all_origin_ghost_physical_ward_blocks_physical_only_and_passes_spells_holy_flasks_dots() {
+    // 1. Live JSON parsing of `gWard: 1` (fresh enemy ghost) vs `gWard: 0` (popped enemy ghost).
+    let mut ghost_fresh = base_unit(201, 1, 5, 6);
+    ghost_fresh["cls"] = json!("ghost");
+    ghost_fresh["isGhost"] = json!(true);
+    ghost_fresh["hp"] = json!(70);
+    ghost_fresh["hpMax"] = json!(70);
+    ghost_fresh["bArm"] = json!(0);
+    ghost_fresh["hArm"] = json!(0);
+    ghost_fresh["gWard"] = json!(1);
+
+    let mut ghost_popped = ghost_fresh.clone();
+    ghost_popped["id"] = json!(202);
+    ghost_popped["x"] = json!(6);
+    ghost_popped["gWard"] = json!(0);
+
+    let mut attacker = base_unit(101, 0, 5, 5);
+    attacker["msk"] = json!(240);
+    attacker["rsk"] = json!(240);
+    attacker["dMin"] = json!(40);
+    attacker["dMax"] = json!(40);
+    attacker["dirM"] = json!(1.0);
+    attacker["skSlots"] = json!([
+        ["actives.slash", 4, 10, 1, 1, 10, 9, 100, 100, 100, 0],
+        ["actives.orc_shaman_skull_crack", 5, 18, 1, 6, 99, 25, 100, 100, 100, 0],
+        ["actives.orc_shaman_totem_gaze", 4, 15, 1, 5, 99, 25, 100, 0, 100, 0]
+    ]);
+    attacker["skDmg"] = json!([3, 5, 5]); // Live packet even if shaman skills reported blunt bit -> live.rs strips physical bits!
+
+    let b0 = build_board(1, false, vec![attacker, ghost_fresh, ghost_popped], vec![]);
+    assert_eq!(b0.actors[1].pale.ward, 1, "fresh enemy ghost parses gWard=1");
+    assert_eq!(b0.actors[2].pale.ward, 0, "popped enemy ghost preserves gWard=0");
+
+    // Hover preview (`calc_hitchance` / `expected_damage_against`) never consumes ward charges.
+    let phys_melee = AttackProfile::primary_of(&b0.actors[0]);
+    let _ = calc_hitchance(&b0, 0, 1, &phys_melee);
+    let _ = expected_damage_against(&b0, 0, 1, &phys_melee);
+    assert_eq!(b0.actors[1].pale.ward, 1);
+
+    // 2. Physical melee, physical ranged, and 3-headed flail cascade (both RNG & expected_afterstate_mode) consume 1 charge on 1st hit ONLY.
+    let mut b_mel = b0.fast_clone(101);
+    assert!(execute_attack(&mut b_mel, 0, 1, &phys_melee));
+    assert_eq!(b_mel.actors[1].pale.ward, 0, "physical melee consumes 1 ward charge");
+    assert_eq!(b_mel.actors[1].hp, 70, "1st physical melee hit is completely negated");
+    b_mel.actors[0].ap = 9;
+    assert!(execute_attack(&mut b_mel, 0, 1, &phys_melee));
+    assert!(b_mel.actors[1].hp < 70, "2nd physical melee hit deals normal damage once ward=0");
+
+    let mut b_rng = b0.fast_clone(102);
+    let mut phys_bow = AttackProfile::primary_of(&b_rng.actors[0]);
+    phys_bow.is_ranged = true;
+    phys_bow.max_r = 6;
+    phys_bow.is_quick_shot = true;
+    b_rng.actors[0].ammo = 10;
+    assert!(execute_attack(&mut b_rng, 0, 1, &phys_bow));
+    assert_eq!(b_rng.actors[1].pale.ward, 0, "physical arrow consumes 1 ward charge");
+    assert_eq!(b_rng.actors[1].hp, 70, "1st physical arrow is completely negated");
+
+    // 3-headed flail cascade vs 2-charge ghost: blocks ONLY segment 1, segments 2 & 3 deal damage and leave ward == 1!
+    for exp_mode in [false, true] {
+        let mut b_cas = b0.fast_clone(103);
+        b_cas.expected_afterstate_mode = exp_mode;
+        b_cas.actors[0].pri_is_cascade = true;
+        b_cas.actors[1].pale.ward = 2;
+        let p_cas = AttackProfile::primary_of(&b_cas.actors[0]);
+        assert!(p_cas.cascade);
+        assert!(execute_attack(&mut b_cas, 0, 1, &p_cas));
+        assert_eq!(
+            b_cas.actors[1].pale.ward,
+            1,
+            "cascade (expected_mode={exp_mode}) must consume ONLY 1 charge on 1st segment"
+        );
+        assert!(
+            b_cas.actors[1].hp < 70,
+            "cascade segments 2 & 3 (expected_mode={exp_mode}) must deal HP damage past remaining ward"
+        );
+    }
+
+    // 3. Spells, Soul Strike, Corpse Shot, Ghastly Touch, Crusader Holy Smite, Orc Shaman skull_crack/totem_gaze,
+    //    Corpse Explosion, Holy Water / Direct Flask, and periodic DoT MUST pass through with 0 charge loss!
+    for exp_mode in [false, true] {
+        // Soul Strike (`actives.pale_soul_strike`)
+        let mut b_ss = b0.fast_clone(201);
+        b_ss.expected_afterstate_mode = exp_mode;
+        let mut p_ss = AttackProfile::primary_of(&b_ss.actors[0]);
+        p_ss.is_soul_strike = true;
+        p_ss.is_ranged = true;
+        p_ss.max_r = 4;
+        p_ss.no_hitchance = true;
+        assert!(!p_ss.is_physical_for_ghost_ward());
+        assert!(execute_attack(&mut b_ss, 0, 1, &p_ss));
+        assert_eq!(b_ss.actors[1].pale.ward, 1, "pale_soul_strike preserves gWard");
+        assert!(b_ss.actors[1].hp < 70, "pale_soul_strike deals HP damage through gWard");
+
+        // Corpse Shot (`actives.pale_corpse_shot`)
+        let mut b_cs = b0.fast_clone(202);
+        b_cs.expected_afterstate_mode = exp_mode;
+        let mut p_cs = AttackProfile::primary_of(&b_cs.actors[0]);
+        p_cs.is_corpse_shot = true;
+        p_cs.is_ranged = true;
+        p_cs.max_r = 6;
+        assert!(!p_cs.is_physical_for_ghost_ward());
+        assert!(execute_attack(&mut b_cs, 0, 1, &p_cs));
+        assert_eq!(b_cs.actors[1].pale.ward, 1, "pale_corpse_shot preserves gWard");
+        assert!(b_cs.actors[1].hp < 70, "pale_corpse_shot deals HP damage through gWard");
+
+        // Ghastly Touch (`actives.pale_ghost_touch` / `actives.ghastly_touch`)
+        let mut b_gt = b0.fast_clone(203);
+        b_gt.expected_afterstate_mode = exp_mode;
+        let mut p_gt = AttackProfile::primary_of(&b_gt.actors[0]);
+        p_gt.ghost_touch = true;
+        assert!(!p_gt.is_physical_for_ghost_ward());
+        assert!(execute_attack(&mut b_gt, 0, 1, &p_gt));
+        assert_eq!(b_gt.actors[1].pale.ward, 1, "ghost_touch preserves gWard");
+        assert!(b_gt.actors[1].hp < 70, "ghost_touch deals HP damage through gWard");
+
+        // Orc Shaman `actives.orc_shaman_skull_crack` & `actives.orc_shaman_totem_gaze` from live `skSlots`
+        for slot_idx in [1i16, 2i16] {
+            let mut b_sh = b0.fast_clone(210 + slot_idx as u64);
+            b_sh.expected_afterstate_mode = exp_mode;
+            let p_sh = AttackProfile::secondary_slot_of(&b_sh.actors[0], slot_idx).expect("shaman spell slot");
+            assert!(!p_sh.is_physical_for_ghost_ward(), "shaman slot {slot_idx} must bypass ghost ward");
+            assert!(execute_attack(&mut b_sh, 0, 1, &p_sh));
+            assert_eq!(b_sh.actors[1].pale.ward, 1, "orc shaman spell slot {slot_idx} preserves gWard");
+            assert!(b_sh.actors[1].hp < 70, "orc shaman spell slot {slot_idx} damages ghost through gWard");
+        }
+    }
+
+    // Crusader Holy Smite (`CRUS_SUB_HOLY_SMITE`)
+    let mut b_hs = b0.fast_clone(301);
+    b_hs.actors[0].tac_abil_mask |= TAC_CRUS_HOLY_SMITE;
+    b_hs.actors[0].holy_wrath = 2;
+    b_hs.actors[0].holy_wrath_known = true;
+    assert!(crate::policy::execute_crusader_skill_rs(&mut b_hs, 0, 1, CRUS_SUB_HOLY_SMITE));
+    assert_eq!(b_hs.actors[1].pale.ward, 1, "Crusader Holy Smite preserves gWard");
+    assert!(b_hs.actors[1].hp < 70, "Crusader Holy Smite damages ghost through gWard");
+
+    // Corpse Explosion, Holy Water / Flask direct blast, and periodic Fire/DoT
+    let mut b_ce = b0.fast_clone(302);
+    apply_corpse_blast_stage(&mut b_ce, 0, 1, 25, 1.0, false);
+    assert_eq!(b_ce.actors[1].pale.ward, 1, "Corpse Explosion preserves gWard");
+    assert!(b_ce.actors[1].hp < 70, "Corpse Explosion damages ghost through gWard");
+
+    let mut b_hw = b0.fast_clone(303);
+    apply_direct_hp_damage(&mut b_hw, 0, 1, 20);
+    assert_eq!(b_hw.actors[1].pale.ward, 1, "Holy Water / direct flask damage preserves gWard");
+    assert_eq!(b_hw.actors[1].hp, 50);
+
+    let mut b_dot = b0.fast_clone(304);
+    let gt = b_dot.actors[1].tile as usize;
+    b_dot.fire_tile_turns[gt] = 2;
+    apply_fire_tile_damage(&mut b_dot, 1);
+    assert_eq!(b_dot.actors[1].pale.ward, 1, "Ground fire / periodic DoT preserves gWard");
+    assert!(b_dot.actors[1].hp < 70);
+}
+
+#[test]
+fn v41_spec_addendum2_raptor_size7_and_ground_mount_sizeclass_scheme2_ram_mult() {
+    // 1. Raptor (`golden_eagle`, `wild_eagle`, `frost_eagle`) upgraded to Large (Size 7):
+    //    default dive 1.20x, grounded 0.66x, air-to-air 1.00x; Vulture stays Medium (Size 5: 1.05x / 0.55x).
+    assert_eq!(MountFamily::Raptor.default_dive_ram_pct(), 120);
+    assert_eq!(MountFamily::Raptor.default_ground_ram_pct(), 66);
+    assert_eq!(MountFamily::Vulture.default_dive_ram_pct(), 105);
+    assert_eq!(MountFamily::Vulture.default_ground_ram_pct(), 55);
+
+    let wild_eagle = solo_flyer_json(11, 1, 5, 6, true, 7, 7, 7);
+    let ash_vulture = solo_flyer_json(12, 1, 6, 6, true, 5, 5, 5);
+    let mut raptor_rider_no_fl = flying_rider_json(13, 0, 5, 5, "golden_eagle", "raptor", 3, false, -1, 1.20, 0.66, 7);
+    raptor_rider_no_fl["bReach"] = json!(2);
+    raptor_rider_no_fl["fl"] = json!(null); // Verify `mt`-only fallback infers Size 7 + 120% dive / 66% ground!
+    raptor_rider_no_fl["mt"]["load"] = json!(35);
+    let b_rv = build_board(1, false, vec![raptor_rider_no_fl, wild_eagle, ash_vulture], vec![]);
+    assert_eq!(b_rv.actors[0].flight.size_value, 7);
+    assert_eq!(b_rv.actors[0].flight.dive_mult_pct, 120);
+    assert_eq!(b_rv.actors[0].flight.ground_ram_pct, 66);
+    assert_eq!(base_hover_weight(&b_rv.actors[0]), 7 + 4 + 5, "raptor W = 7 + 4 + floor(35 * 0.15) = 16");
+    assert_eq!(full_crash_fall_base(&b_rv.actors[0]), 56, "Full = 24 + 16 * 2 = 56");
+    assert!(can_net_target(&b_rv.actors[0]), "Size 7 raptor rider remains nettable");
+    assert_eq!(full_crash_fall_base(&b_rv.actors[1]), 38, "solo wild_eagle W=7 -> Full=38");
+    assert!(can_net_target(&b_rv.actors[1]), "solo wild_eagle Reach=7 remains nettable");
+    assert_eq!(full_crash_fall_base(&b_rv.actors[2]), 34, "solo ash_vulture W=5 -> Full=34");
+
+    // 2. All 8 ground mount families SizeClass + Scheme 2 Ground Cavalry Ram Multiplier (`1.00 + (SizeValue - 7) * 0.05`):
+    //    - Raw synthetic `MountState::default()` (no id/fam) -> Size 7 (`x1.00`)
+    //    - `spider` -> Size 3 (`x0.80`)
+    //    - `wolf` (except `hellwolf_king`), `hyena`, `hellhound` -> Size 5 (`x0.90`, `mount_floor(total * 0.90)`)
+    //    - `hellwolf_king`, `horse`, `camel`, `boar`, `serpent` -> Size 7 (`x1.00`)
+    //    - None of the 37 existing ground mounts is net-immune (`max Size = 7 < 9`).
+    let charge_in = RamInput {
+        spectral: false,
+        distance: 3,
+        turned: false,
+        startled: false,
+        wheel_bonus: false,
+        braced: false,
+        initiative: 120,
+        mount_fat: 20,
+        pincer: 0,
+    };
+    let make_ground_mount = |id: &str, fam: &str, tier: i64| -> MountState {
+        MountState::from_json(&json!({
+            "id": id,
+            "fam": fam,
+            "tier": tier,
+            "on": 1,
+            "lt": 1,
+            "dur": 100,
+            "durM": 100,
+            "load": 20,
+            "ram": [0, 0, 8, 14, 20],
+            "cR": 4,
+            "cT": 1,
+            "cA": 1.0,
+            "cAp": 5
+        }))
+    };
+
+    // Synthetic default MountState (MountFamily::Other, no id/fam) defaults to Size 7 -> x1.00.
+    let mut raw_synth = MountState::default();
+    raw_synth.tier = 3;
+    raw_synth.light = true;
+    raw_synth.load = 20;
+    raw_synth.charge.ram = [0, 0, 8, 14, 20];
+    raw_synth.charge.ram_len = 5;
+    raw_synth.charge.range = 4;
+    assert_eq!(raw_synth.effective_size_value(), 7);
+    let base_raw = ram(&raw_synth, &charge_in);
+    let exp_unscaled = base_raw.distance + base_raw.tier + base_raw.weight + base_raw.speed;
+    assert_eq!(base_raw.total, exp_unscaled, "raw synthetic table without id/fam defaults to Size 7 -> x1.00");
+
+    // Size 7 ground mounts (`horse`, `camel`, `boar`, `serpent`, and `hellwolf_king` override!) -> x1.00.
+    for (id, fam) in [
+        ("warhorse", "horse"),
+        ("war_camel", "camel"),
+        ("ironmane_boar", "boar"),
+        ("gilded_necroserpent", "serpent"),
+        ("hellwolf_king", "wolf"),
+    ] {
+        let m7 = make_ground_mount(id, fam, 3);
+        assert_eq!(m7.effective_size_value(), 7, "{id} ({fam}) must be Size 7");
+        assert!((m7.ground_size_ram_mult() - 1.0).abs() < 1e-6);
+        assert_eq!(ram(&m7, &charge_in).total, exp_unscaled, "{id} must deal 1.00x ground ram");
+    }
+
+    // Size 5 ground mounts (`wolf` other than `hellwolf_king`, `hyena`, `hellhound`) -> x0.90 (`mount_floor(total * 0.90)`).
+    for (id, fam) in [
+        ("tamed_direwolf", "wolf"),
+        ("undead_direwolf", "wolf"),
+        ("frenzied_direwolf", "wolf"),
+        ("frenzied_hyena", "hyena"),
+        ("hellhound", "hellhound"),
+    ] {
+        let m5 = make_ground_mount(id, fam, 3);
+        assert_eq!(m5.effective_size_value(), 5, "{id} ({fam}) must be Size 5");
+        assert!((m5.ground_size_ram_mult() - 0.90).abs() < 1e-6);
+        assert_eq!(
+            ram(&m5, &charge_in).total,
+            mount_floor(exp_unscaled as f32 * 0.90),
+            "{id} must scale M.ram Total via M.floor(total * 0.90)"
+        );
+    }
+
+    // Also verify pincer ordering: `mount_floor(mount_floor(base * 1.25) * 0.90)` on Size 5 wolf!
+    let mut pincer_in = charge_in;
+    pincer_in.pincer = 1;
+    let m_wolf = make_ground_mount("tamed_direwolf", "wolf", 3);
+    let exp_pincer_wolf = mount_floor(mount_floor(exp_unscaled as f32 * 1.25) as f32 * 0.90);
+    assert_eq!(ram(&m_wolf, &pincer_in).total, exp_pincer_wolf);
+
+    // Size 3 ground mount (`venomfang_spider`) -> Size 3 (`x0.80`), and flying mounts (`raptor`) never double-multiply in `ram()`.
+    let m_spider = make_ground_mount("venomfang_spider", "spider", 3);
+    assert_eq!(m_spider.effective_size_value(), 3);
+    assert!((m_spider.ground_size_ram_mult() - 0.80).abs() < 1e-6);
+    assert_eq!(ram(&m_spider, &charge_in).total, mount_floor(exp_unscaled as f32 * 0.80));
+
+    let m_raptor = make_ground_mount("golden_eagle", "raptor", 3);
+    assert_eq!(m_raptor.effective_size_value(), 7);
+    assert_eq!(ram(&m_raptor, &charge_in).total, exp_unscaled, "flying family is never scaled by ground_size_ram_mult");
+
+    // Verify `hellwolf_king` rider is nettable (`Size 7 < 9`, `bReach = 2` unchanged).
+    let mut hwk_rider = base_unit(51, 1, 5, 6);
+    hwk_rider["bReach"] = json!(2);
+    hwk_rider["mt"] = json!({"id": "hellwolf_king", "fam": "wolf", "tier": 4, "on": 1, "dur": 130, "durM": 130});
+    let b_hwk = build_board(1, false, vec![base_unit(50, 0, 5, 5), hwk_rider], vec![]);
+    assert_eq!(b_hwk.actors[1].mount.effective_size_value(), 7);
+    assert!(can_net_target(&b_hwk.actors[1]), "hellwolf_king (Size 7) rider must remain nettable");
+}
+
+#[test]
+fn v41_spec_addendum3_per_race_rider_self_weight_0_3_4_5_6_hover_and_crash_fall() {
+    // Verify all 5 rider self-weight tiers (`0` spectral, `3` goblin/skeleton/Lich, `4` human/zombie/vampire,
+    // `5` orc/draugr/bloated, `6` corpse_colossus/flesh_golem) replace hardcoded `+ 4` in BOTH
+    // `base_hover_weight` / `hover_cost` AND `full_crash_fall_base` (`Full = 24 + 2*W`, `Half = 12 + W`).
+    // Mount: `royal_pegasus` (`Size = 7`), `load = 20`, `sad = 60`, `sadW = 0` -> `floor(20 * 0.15) = 3`.
+    // Thus `W = 7 + rsw + 3 = 10 + rsw`:
+    //   rsw=0 -> W=10, hov=10, Full=44, Half=22
+    //   rsw=3 -> W=13, hov=13, Full=50, Half=25
+    //   rsw=4 -> W=14, hov=14, Full=52, Half=26
+    //   rsw=5 -> W=15, hov=15, Full=54, Half=27
+    //   rsw=6 -> W=16, hov=16, Full=56, Half=28
+    for (rsw, exp_w, exp_full, exp_half) in [
+        (0i64, 10i32, 44i32, 22i32),
+        (3, 13, 50, 25),
+        (4, 14, 52, 26),
+        (5, 15, 54, 27),
+        (6, 16, 56, 28),
+    ] {
+        let mut r = flying_rider_json(10 + rsw, 0, 5, 5, "royal_pegasus", "pegasus", 3, true, -1, 1.20, 0.68, 7);
+        r["mt"]["load"] = json!(20);
+        r["mt"]["sad"] = json!(60);
+        r["mt"]["sadW"] = json!(0);
+        // Omit explicit `hov` in `fl` to verify pure formula recomputation AND test quoted `hov` + mid-rollout shift!
+        r["fl"] = json!({"air": 1, "solo": 0, "sz": 7, "rsw": rsw, "bw": exp_w});
+        let mut b = build_board(1, false, vec![r, base_unit(99, 1, 9, 9)], vec![]);
+        assert_eq!(b.actors[0].flight.rider_self_weight, rsw as i32);
+        assert_eq!(base_hover_weight(&b.actors[0]), exp_w, "rsw={rsw} base_hover_weight");
+        assert_eq!(hover_cost(&b.actors[0], false), exp_w as i16, "rsw={rsw} hover_cost");
+        assert_eq!(full_crash_fall_base(&b.actors[0]), exp_full, "rsw={rsw} Full = 24 + 2*W");
+        assert_eq!(full_crash_fall_base(&b.actors[0]) / 2, exp_half, "rsw={rsw} Half = 12 + W");
+
+        // Verify turn-start upkeep deducts exact `exp_w` from mount fatigue!
+        b.actors[0].mount.fat = 0;
+        on_turn_start_flight(&mut b, 0);
+        assert_eq!(b.actors[0].mount.fat, exp_w as i16, "turn-start hover upkeep must charge exact W={exp_w} for rsw={rsw}");
+    }
+
+    // Also verify night GiantBat (`Size 3`) with Goblin rider (`rsw = 3`, `load = 16 -> +2` => `W = 8`, night `-3` => `hov = 5`, `Full = 40`).
+    let mut gob_bat = flying_rider_json(60, 1, 5, 6, "sky_hunter_bat", "giant_bat", 2, true, -1, 1.00, 0.50, 3);
+    gob_bat["cls"] = json!("goblin_sky_hunter");
+    gob_bat["mt"]["load"] = json!(16);
+    gob_bat["fl"] = json!({"air": 1, "solo": 0, "sz": 3}); // Omit `rsw` and `hov` -> auto-infers goblin `rsw = 3`!
+    let b_gob = build_board(1, true, vec![base_unit(59, 0, 5, 5), gob_bat], vec![]);
+    assert_eq!(b_gob.actors[1].flight.rider_self_weight, 3, "goblin rider auto-infers rsw=3");
+    assert_eq!(base_hover_weight(&b_gob.actors[1]), 8, "W = 3 + 3 + floor(16 * 0.15) = 8");
+    assert_eq!(hover_cost(&b_gob.actors[1], true), 5, "night GiantBat hover_cost = 8 - 3 = 5");
+    assert_eq!(full_crash_fall_base(&b_gob.actors[1]), 40, "crash-fall excludes night -3 -> Full = 24 + 8*2 = 40");
+}
+
+#[test]
+fn v41_spec_addendum4_t5_bone_dragon_breath_wing_buffet_and_tier5_tables() {
+    // 1. Tier-5 base tables (`RAM_TIERS` `[0,5,10,18,28,38]` & `TRAMPLE_DAMAGE` `[34,48]`):
+    assert_eq!(RAM_TIERS, [0, 5, 10, 18, 28, 38]);
+    assert_eq!(TRAMPLE_DAMAGE[5], (34, 48));
+
+    // 2. `bone_dragon` (`冥渊骨龙`): Tier 5, Size 11 (`超巨型`, net/web/kingfisher immune in BOTH stances),
+    //    `Share = 40`, `Dive = 1.40x`, `Grounded = 0.80x`, `+20%` dive weapon armor dmg, `-15` non-undead dive morale check.
+    let mut bd_rider = flying_rider_json(101, 0, 5, 5, "bone_dragon", "wyvern", 5, true, -1, 1.40, 0.80, 11);
+    bd_rider["mt"] = json!({
+        "id": "bone_dragon",
+        "fam": "wyvern",
+        "on": 1,
+        "dur": 165,
+        "durM": 165,
+        "fat": 0,
+        "fatM": 189,
+        "fatR": 14,
+        "load": 68,
+        "sad": 115,
+        "sadW": 12,
+        "pk": HORSE_COMBAT | HORSE_TRAMPLE,
+        "ram": [0, 0, 6, 11, 16],
+        "cR": 3,
+        "cT": 1,
+        "cA": 1.0,
+        "cAp": 6
+    });
+    // Omit `dvm`, `grm`, `sz`, `sh`, `tier` overrides in `fl` to verify auto-inference for `bone_dragon`!
+    bd_rider["fl"] = json!({"air": 1, "solo": 0, "hBard": 1, "rsw": 3});
+
+    let mut foe_living = base_unit(201, 1, 5, 7);
+    foe_living["hp"] = json!(180);
+    foe_living["hpMax"] = json!(180);
+    foe_living["bArm"] = json!(200);
+    foe_living["bArmMax"] = json!(200);
+    foe_living["brav"] = json!(35);
+    foe_living["fireM"] = json!(0.0); // Fire-immune AND poison-immune enemy!
+    foe_living["immPois"] = json!(true);
+    foe_living["gWard"] = json!(1); // Also give Ghost Ward to verify breath bypasses it!
+
+    let mut b = build_board(2, false, vec![bd_rider, foe_living], vec![]);
+    assert_eq!(b.actors[0].mount.breed, MountBreed::BoneDragon);
+    assert_eq!(b.actors[0].mount.tier, 5);
+    assert_eq!(b.actors[0].mount.effective_size_value(), 11);
+    assert!((b.actors[0].mount.share - 40.0).abs() < 1e-4, "bone_dragon Share defaults to 40%");
+    assert_eq!(b.actors[0].flight.size_value, 11);
+    assert_eq!(b.actors[0].flight.dive_mult_pct, 140);
+    assert_eq!(b.actors[0].flight.ground_ram_pct, 80);
+    assert!(b.actors[0].flight.has_bone_dragon_breath());
+    assert!(b.actors[0].flight.can_wing_buffet());
+    // W = 11 + 3 (Ascended Lich Mentor) + floor((68 + 12) * 0.15) = 14 + 12 = 26 -> Full = 76
+    assert_eq!(base_hover_weight(&b.actors[0]), 26);
+    assert_eq!(full_crash_fall_base(&b.actors[0]), 76);
+
+    // Net/web/kingfisher immunity in BOTH Airborne AND Grounded stances:
+    assert!(!can_net_target(&b.actors[0]));
+    set_airborne(&mut b, 0, false);
+    assert!(!can_net_target(&b.actors[0]), "grounded Size 11 bone_dragon rider must remain net-immune");
+    set_airborne(&mut b, 0, true);
+
+    // Verify Tier-5 `ram()` uses `RAM_TIERS[5] == 38`:
+    let ram_t5 = ram(
+        &b.actors[0].mount,
+        &RamInput {
+            spectral: false,
+            distance: 3,
+            turned: false,
+            startled: false,
+            wheel_bonus: false,
+            braced: false,
+            initiative: 110,
+            mount_fat: 0,
+            pincer: 0,
+        },
+    );
+    assert_eq!(ram_t5.tier, 38, "Tier-5 bone_dragon ram tier component must be 38");
+
+    // 3. `actives.pale_mount_bone_dragon_breath` (`冥焰龙息`):
+    //    - Airborne range `1..=3` (Grounded `1..=2`), `4 AP` / `20` mount fat (`0` rider fat) / `2T` CD
+    //    - 3-tile same-layer cone sparing friendly undead while hitting fire-immune + poison-immune + ghost-warded enemy
+    //      and applying `2` turns of `pale_weaken` (`weaken_turns == 2`, `weaken_penalty == 2`).
+    let mut ally_undead = base_unit(102, 0, 5, 7);
+    ally_undead["isUd"] = json!(true);
+    ally_undead["isSkel"] = json!(true);
+    let mut foe_cone = base_unit(202, 1, 5, 8); // Distance 3 airborne cone center!
+    foe_cone["fl"] = json!({"air": 1, "solo": 1, "sz": 7, "bw": 7});
+    foe_cone["fireM"] = json!(0.0);
+    foe_cone["immPois"] = json!(true);
+    foe_cone["gWard"] = json!(1);
+    foe_cone["rdef"] = json!(-50); // Guarantee hit
+    // Place friendly undead airborne right next to `foe_cone` inside the 3-tile cone!
+    let mut bd_air = flying_rider_json(101, 0, 5, 5, "bone_dragon", "wyvern", 5, true, -1, 1.40, 0.80, 11);
+    bd_air["rsk"] = json!(95);
+    bd_air["mt"]["fat"] = json!(0);
+    bd_air["mt"]["fatM"] = json!(189);
+    bd_air["fl"]["ffat"] = json!(0);
+    bd_air["fl"]["ffmax"] = json!(189);
+    let mut b_br = build_board(2, false, vec![bd_air, ally_undead, foe_cone], vec![]);
+    let aim_t = b_br.actors[2].tile;
+    let (cone_ts, nc) = bone_dragon_cone_tiles(&b_br.map, b_br.actors[0].tile, aim_t);
+    assert!(nc >= 2);
+    // Move airborne friendly undead onto `cone_ts[1]` inside the cone so we prove 0 friendly-undead fire!
+    let old_ally_t = b_br.actors[1].tile;
+    b_br.occ_actor[old_ally_t as usize] = -1;
+    b_br.occ_actor[cone_ts[1] as usize] = 1;
+    b_br.actors[1].tile = cone_ts[1];
+    b_br.actors[1].flight.flags |= FL_FLIGHT_CAN_FLY | FL_FLIGHT_AIRBORNE;
+    let ally_hp0 = b_br.actors[1].hp;
+    let foe_hp0 = b_br.actors[2].hp;
+
+    // Also test casting while rider is head-stunned aloft (`FL_FLIGHT_RSA`)!
+    b_br.actors[0].flight.flags |= FL_FLIGHT_RSA;
+    b_br.actors[0].stun_turns = 1;
+    assert!(can_bone_dragon_breath(&b_br, 0), "冥焰龙息 must be usable while rider is head-stunned aloft");
+    assert_eq!(crate::policy::step_flyer(&mut b_br, 0), Some(1));
+    assert_eq!(b_br.actors[0].ap, 5, "costs 4 AP");
+    assert_eq!(b_br.actors[0].fat, 0, "costs 0 rider fatigue");
+    assert_eq!(b_br.actors[0].mount.fat, 20, "costs 20 mount fatigue");
+    assert_eq!(b_br.actors[0].flight.breath_cd, 2, "sets 2-turn cooldown");
+    assert_eq!(b_br.actors[1].hp, ally_hp0, "friendly undead in cone must take 0 damage");
+    assert!(b_br.actors[2].hp < foe_hp0, "fire/poison-immune enemy in cone takes breath damage");
+    assert_eq!(b_br.actors[2].pale.ward, 1, "spell breath bypasses ghost ward without consuming charge");
+    assert_eq!(b_br.actors[2].weaken_turns, 2, "applies 2 turns of pale_weaken to non-undead target");
+    assert!(b_br.actors[2].weaken_penalty >= 2);
+    assert!(!can_bone_dragon_breath(&b_br, 0), "blocked while on 2-turn cooldown");
+
+    // Verify grounded max range is `2` (distance `3` rejected when grounded):
+    b_br.actors[0].flight.flags &= !FL_FLIGHT_RSA;
+    b_br.actors[0].stun_turns = 0;
+    b_br.actors[0].flight.breath_cd = 0;
+    set_airborne(&mut b_br, 0, false);
+    assert!(!execute_bone_dragon_breath(&mut b_br, 0, aim_t), "grounded breath max range is 2 (dist 3 must fail)");
+
+    // 4. `bone_dragon` Dive Charge (`+20%` weapon armor dmg & `-15` non-undead morale) + Grounded `振翼起飞`
+    //    surrounded by 4 ground ZoC enemies (`>= 3` foes allowed, `0` ground OA, knockback + stagger, `26` mount fat, `3T` CD)!
+    let mut bd_dive = flying_rider_json(301, 0, 5, 5, "bone_dragon", "wyvern", 5, true, -1, 1.40, 0.80, 11);
+    bd_dive["msk"] = json!(99);
+    bd_dive["mt"]["fatM"] = json!(189);
+    let mut g_foe1 = base_unit(302, 1, 5, 8);
+    g_foe1["mdef"] = json!(-40);
+    g_foe1["hp"] = json!(250);
+    g_foe1["hpMax"] = json!(250);
+    g_foe1["bArm"] = json!(200);
+    g_foe1["bArmMax"] = json!(200);
+    let mut b_dv = build_board(2, false, vec![bd_dive, g_foe1], vec![]);
+    let plan = best_charge(&b_dv, 0, 1, false).expect("bone_dragon dive plan");
+    assert_eq!(plan.mode, ChargeMode::Dive);
+    let strike_p = crate::combat::charge_strike(&b_dv, 0, &plan).expect("dive strike profile");
+    assert!(strike_p.arm_mult >= 1.19, "bone_dragon dive weapon stage gets +20% armor damage (got {})", strike_p.arm_mult);
+    assert!(execute_charge(&mut b_dv, 0, &plan));
+    assert!(!b_dv.actors[0].is_airborne(), "dive lands mandatory");
+    assert_eq!(b_dv.actors[1].mount.venom_turns, 0, "true dragon dive does not apply wyvern venom");
+
+    // Now test grounded `bone_dragon` surrounded by 4 adjacent ground ZoC enemies on Round 4 (stance lock expired):
+    let mut bd_grd = flying_rider_json(401, 0, 6, 6, "bone_dragon", "wyvern", 5, false, -1, 1.40, 0.80, 11);
+    bd_grd["mt"]["fat"] = json!(0);
+    bd_grd["mt"]["fatM"] = json!(189);
+    bd_grd["fl"]["ffat"] = json!(0);
+    bd_grd["fl"]["ffmax"] = json!(189);
+    let mut b_wb = build_board(
+        4,
+        false,
+        vec![
+            bd_grd,
+            base_unit(402, 1, 6, 5),
+            base_unit(403, 1, 6, 7),
+            base_unit(404, 1, 5, 6),
+            base_unit(405, 1, 7, 6),
+        ],
+        vec![],
+    );
+    assert!(!can_take_off(&b_wb, 0), "standard pale_take_off is blocked by >= 3 adjacent ground foes");
+    assert!(can_wing_buffet_takeoff(&b_wb, 0), "bone_dragon rider pale_wing_buffet_takeoff ignores >= 3 adjacent foes");
+    let rider_hp_before = b_wb.actors[0].hp;
+    let orig_t = b_wb.actors[0].tile;
+    assert!(execute_wing_buffet_takeoff(&mut b_wb, 0));
+    assert!(b_wb.actors[0].is_airborne(), "lifted off to airborne");
+    assert_eq!(b_wb.actors[0].hp, rider_hp_before, "0 ground Opportunity Attacks taken");
+    assert_eq!(b_wb.actors[0].ap, 5, "costs 4 AP");
+    assert_eq!(b_wb.actors[0].fat, 0, "costs 0 rider fatigue");
+    assert_eq!(b_wb.actors[0].mount.fat, 26, "costs 26 mount fatigue");
+    assert_eq!(b_wb.actors[0].flight.wing_buffet_cd, 3, "sets 3-turn skill cooldown");
+    assert_eq!(b_wb.actors[0].flight.takeoff_round, 4);
+    assert_eq!(b_wb.actors[0].flight.stance_lock_until, 6);
+    for eu in 1..=4 {
+        assert_eq!(b_wb.actors[eu].hp, 120, "wing buffet deals 0 damage");
+        assert!(b_wb.actors[eu].stagger_turns > 0, "adjacent foe {eu} staggered");
+        assert!(b_wb.map.tile_dist(orig_t, b_wb.actors[eu].tile) == 2, "adjacent foe {eu} knocked back 1 tile");
+    }
 }

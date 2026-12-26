@@ -3,9 +3,11 @@
 //! `pale_fly_over`, `pale_pass_under`, and airborne net/web hit resolution.
 
 use super::accuracy::calc_hitchance;
+use super::attack::execute_attack_report_hit;
 use super::effects::{apply_direct_hp_damage, apply_fire_tile_damage, apply_unowned_damage, clear_cover_ally_link, on_actor_used_active_skill, on_non_free_skill_executed, validate_cover_ally_links};
-use super::movement::{opportunity_attack, settle_arrival, spearwall_ready};
-use super::profile::AttackProfile;
+use super::morale::check_mental;
+use super::movement::{opportunity_attack, settle_arrival, settle_push, spearwall_ready};
+use super::profile::{AttackProfile, MountStrike};
 use crate::hex::{slips_away, zoc_count_at, zoc_count_at_layer};
 use crate::state::*;
 
@@ -85,6 +87,7 @@ pub fn set_airborne(b: &mut FlatBattleState, uid: usize, airborne: bool) {
         a.vision = (a.vision + 3).min(20);
         a.effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
         b.refresh_dynamic_auras();
+        validate_kingfisher_links(b);
     } else {
         clear_eagle_mark_owned_by(b, uid);
         let had_rsa = b.actors[uid].is_rider_stunned_aloft();
@@ -101,6 +104,7 @@ pub fn set_airborne(b: &mut FlatBattleState, uid: usize, airborne: bool) {
             }
         }
         b.refresh_dynamic_auras();
+        validate_kingfisher_links(b);
         let tile = b.actors[uid].tile;
         if tile >= 0 && (tile as usize) < b.map.n_tiles && b.fire_tile_turns[tile as usize] > 0 {
             apply_fire_tile_damage(b, uid);
@@ -145,16 +149,54 @@ pub fn refresh_wing_injury_after_heal(a: &mut FlatActor) {
     }
 }
 
-/// Base `100% Full` crash fall damage (§2.6):
-/// - Flying rider: `30 + floor(LoadWeight * 0.50)`
-/// - Solo flyer: `24 + (SizeValue + SelfWeight) * 2`
+/// V4.1 Rule 1 + Spec Addendum 3 (`#139`): Unified base hover weight `W`
+/// (excluding `+5` wing injury and `-3` bat night discount):
+/// - Solo flyer: `W = SizeValue + SelfWeight` (`3, 5, 7, 9, 11`, Gargoyle `19`)
+/// - Flying rider: `W = MountSizeValue + MountSelfWeight + RiderSelfWeight + floor((TotalLoad + SaddleWeight) * 0.15)`
+///   where `RiderSelfWeight` (`fl.rider_self_weight`, default `4`) is `0 / 3 / 4 / 5 / 6` per race.
+#[inline]
+pub fn base_hover_weight(a: &FlatActor) -> i32 {
+    if a.is_solo_flyer() || !a.mount.riding {
+        i32::from(a.flight.body_weight)
+    } else {
+        let sad_w = if a.mount.saddle > 0 {
+            i32::from(a.mount.saddle_weight.max(0))
+        } else {
+            0
+        };
+        let load_w = i32::from(a.mount.load.max(0));
+        let sz = i32::from(a.flight.size_value);
+        let rsw = a.flight.rider_self_weight.max(0);
+        (sz + rsw + mount_floor((load_w + sad_w) as f32 * 0.15)).max(0)
+    }
+}
+
+/// Dynamic per-round hover fatigue cost (`W + (wing ? 5 : 0) - (night_bat ? 3 : 0)`),
+/// tracking live `fl.hov` quotes AND mid-rollout changes to `mount.load`, `mount.saddle`, or `flight.rider_self_weight`.
+#[inline]
+pub fn hover_cost(a: &FlatActor, is_night: bool) -> i16 {
+    let wing_add = if a.flight.has_wing_injury() { 5 } else { 0 };
+    if a.is_solo_flyer() || !a.mount.riding {
+        if (a.flight.flags & FL_FLIGHT_HOV_QUOTED) != 0 {
+            return a.flight.effective_hover_fat();
+        }
+        return (base_hover_weight(a) + wing_add).max(0) as i16;
+    }
+    let cur_w = base_hover_weight(a);
+    let base_hov = if (a.flight.flags & FL_FLIGHT_HOV_QUOTED) != 0 {
+        (i32::from(a.flight.hover_fat) + (cur_w - i32::from(a.flight.root_hover_w))).max(0)
+    } else {
+        let night_disc = if is_night && a.mount.family == MountFamily::GiantBat { 3 } else { 0 };
+        (cur_w - night_disc).max(0)
+    };
+    (base_hov + wing_add).max(0) as i16
+}
+
+/// V4.1 Rule 1: Unified `100% Full` crash fall damage (`Full = 24 + W * 2`, `Half = 12 + W`)
+/// shared identically by solo flyers and flying riders (§2.6).
 #[inline]
 pub fn full_crash_fall_base(a: &FlatActor) -> i32 {
-    if a.is_solo_flyer() || !a.mount.riding {
-        24 + i32::from(a.flight.body_weight) * 2
-    } else {
-        30 + (i32::from(a.mount.load.max(0)) / 2)
-    }
+    24 + base_hover_weight(a) * 2
 }
 
 /// Apply shared crash fall (`full_share == true` -> `100% Full` 50/50 split for net/web/tentacle;
@@ -276,14 +318,111 @@ pub fn net_hitchance_vs_airborne(b: &FlatBattleState, atk_uid: usize, tgt_uid: u
     calc_hitchance(b, atk_uid, tgt_uid, &prof)
 }
 
-/// True if `tgt` can be targeted by `throw_net` or `pale_mount_web` (including `base_reach < 9` giant immunity, §2.8 / §2.9.3).
+/// V4.1 Rule 2: True if `tgt` can be targeted by `throw_net`, `bag:throw_net`, `pale_mount_web`,
+/// or `perk.rf_kingfisher` (blocks `is_giant_net_immune()` — `Reach >= 9` monsters/solo flyers AND
+/// riders mounted on `Size >= 9` giant flying mounts in BOTH Airborne and Grounded stances, §2.8 / §2.9.3).
 #[inline]
 pub fn can_net_target(t: &FlatActor) -> bool {
     t.alive_on_map()
         && !t.is_rooted()
         && (t.flags & FL_IMM_ROOT) == 0
         && (t.effects & EFF_GHOST_RACIAL) == 0
-        && t.base_reach < 9
+        && !t.is_giant_net_immune()
+}
+
+/// Validate and release any active `perk.rf_kingfisher` adjacent-net tether when the holder or trapped
+/// target dies, breaks free (`EFF_NET` cleared), changes elevation layer, or moves beyond `dist == 1`.
+pub fn validate_kingfisher_links(b: &mut FlatBattleState) {
+    for u in 0..b.n_actors {
+        let tu_i8 = b.actors[u].kingfisher_trapped_uid;
+        if tu_i8 < 0 {
+            continue;
+        }
+        let tu = tu_i8 as usize;
+        if tu >= b.n_actors {
+            b.actors[u].kingfisher_trapped_uid = -1;
+            continue;
+        }
+        let holder_alive = b.actors[u].alive_on_map();
+        let tgt_alive = b.actors[tu].alive_on_map();
+        let tgt_still_netted = (b.actors[tu].effects & EFF_NET) != 0;
+        let still_adj = holder_alive
+            && tgt_alive
+            && b.actors[u].same_layer(&b.actors[tu])
+            && b.map.tile_dist(b.actors[u].tile, b.actors[tu].tile) == 1;
+        if !holder_alive || !tgt_alive || !tgt_still_netted || !still_adj {
+            // If the target still had the Kingfisher net when the holder moved away or died,
+            // Reforged `perk_rf_kingfisher` releases the net from `TrappedEntity`.
+            if tgt_still_netted && (!holder_alive || !still_adj) {
+                b.actors[tu].effects &= !EFF_NET;
+            }
+            b.actors[u].kingfisher_trapped_uid = -1;
+            if holder_alive {
+                if (b.actors[u].flags2 & FL2_HAS_OFFHAND_NET) != 0 {
+                    b.actors[u].skills |= SK_THROW_NET;
+                }
+                b.actors[u].reach = b.actors[u].reach.saturating_add(2);
+            }
+        }
+    }
+}
+
+/// Reforged `perk.rf_kingfisher` (`perk_rf_kingfisher.nut` + `flight_hooks.nut:1605`):
+/// On own-turn landed melee hit (`!prof.is_ranged`, `!prof.later_hit`, `dist == 1`, same layer) while
+/// holding an offhand net and `!IsSpent`, rolls `ChanceToHit` to trap `tgt_uid` in `EFF_NET`
+/// (pulling down airborne targets with `100% Full` 50/50 crash fall, and respecting `can_net_target`
+/// so `Size >= 9` giant monsters AND `Size >= 9` giant flying mount riders in BOTH stances are immune!).
+pub fn apply_kingfisher_melee_net(
+    b: &mut FlatBattleState,
+    atk_uid: usize,
+    tgt_uid: usize,
+    prof: &AttackProfile,
+    chance_to_hit: i32,
+) -> bool {
+    if atk_uid >= b.n_actors
+        || tgt_uid >= b.n_actors
+        || atk_uid == tgt_uid
+        || prof.is_ranged
+        || prof.later_hit
+        || b.active_uid != atk_uid as i16
+    {
+        return false;
+    }
+    let atk = &b.actors[atk_uid];
+    if !atk.alive_on_map()
+        || !atk.talents.has(Talent::Kingfisher)
+        || atk.kingfisher_trapped_uid != -1
+        || ((atk.flags2 & FL2_HAS_OFFHAND_NET) == 0 && (atk.skills & SK_THROW_NET) == 0)
+    {
+        return false;
+    }
+    let tgt = &b.actors[tgt_uid];
+    if !atk.same_layer(tgt)
+        || b.map.tile_dist(atk.tile, tgt.tile) != 1
+        || !can_net_target(tgt)
+    {
+        return false;
+    }
+    let hc = chance_to_hit.clamp(5, 95);
+    let proc_ok = if b.expected_afterstate_mode {
+        hc >= 50
+    } else {
+        b.rng.randint(1, 100) <= hc
+    };
+    if !proc_ok {
+        return false;
+    }
+    b.actors[atk_uid].kingfisher_trapped_uid = tgt_uid as i8;
+    b.actors[atk_uid].skills &= !SK_THROW_NET;
+    b.actors[atk_uid].reach = (b.actors[atk_uid].reach - 2).max(0);
+    b.actors[tgt_uid].effects |= EFF_NET;
+    b.actors[tgt_uid].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+    validate_cover_ally_links(b, tgt_uid);
+    if b.actors[tgt_uid].is_airborne() {
+        apply_shared_crash_fall(b, Some(atk_uid), tgt_uid, true, false);
+        validate_kingfisher_links(b);
+    }
+    true
 }
 
 /// Resolve `throw_net` or `pale_mount_web` effect against `tgt_uid` (after AP/fatigue/item consumption).
@@ -327,10 +466,14 @@ pub fn on_turn_start_flight(b: &mut FlatBattleState, uid: usize) {
         return;
     }
     let round = b.round.max(1);
+    if b.actors[uid].wait_spent == 0 {
+        b.actors[uid].flight.breath_cd = b.actors[uid].flight.breath_cd.saturating_sub(1);
+        b.actors[uid].flight.wing_buffet_cd = b.actors[uid].flight.wing_buffet_cd.saturating_sub(1);
+    }
     if b.actors[uid].is_flying_rider() && b.actors[uid].is_airborne() && b.actors[uid].wait_spent == 0 {
         if b.actors[uid].flight.last_upkeep_round != round {
             b.actors[uid].flight.last_upkeep_round = round;
-            let hov = b.actors[uid].flight.effective_hover_fat();
+            let hov = hover_cost(&b.actors[uid], b.map.is_night);
             let cur_fat = b.actors[uid].mount.fat;
             let max_fat = b.actors[uid].mount.fat_max;
             if cur_fat + hov > max_fat {
@@ -721,7 +864,7 @@ pub fn execute_pass_under(b: &mut FlatBattleState, uid: usize, dest: i16) -> boo
                     p_sw.fat_is_final = true;
                     p_sw.is_free_counter = true;
                     p_sw.spearwall_reaction = true;
-                    let (_, hit) = super::attack::execute_attack_report_hit(b, eu, uid, &p_sw);
+                    let (_, hit) = execute_attack_report_hit(b, eu, uid, &p_sw);
                     if hit && b.actors[uid].alive() && b.occ_actor[old_t as usize] < 0 {
                         b.occ_actor[dest as usize] = -1;
                         b.occ_actor[old_t as usize] = uid as i16;
@@ -736,6 +879,303 @@ pub fn execute_pass_under(b: &mut FlatBattleState, uid: usize, dest: i16) -> boo
     if b.actors[uid].alive() {
         on_actor_used_active_skill(b, uid, false);
         on_non_free_skill_executed(b, uid, ap_cost, false, false, false, false, false);
+    }
+    true
+}
+
+/// Spec Addendum 4 (`#152`): Check if `actives.pale_wing_buffet_takeoff` (`振翼起飞`) is legal right now.
+/// - Grounded `bone_dragon` rider: `4 AP` + `26` mount fatigue (`0` rider fatigue) / `3`-turn cooldown.
+/// - Grounded giant solo flyer: `4 AP` + `26` actor skill fatigue / `3`-turn cooldown.
+/// - Ignores `>= 3` adjacent ground enemies block and provokes `0` ground Opportunity Attacks,
+///   while still blocked by airborne stance, wing injury, root, stun, stance cooldown, or skill cooldown.
+pub fn can_wing_buffet_takeoff(b: &FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    let a = &b.actors[uid];
+    let has_wb = a.flight.can_wing_buffet()
+        || (a.mount.riding && a.mount.breed == MountBreed::BoneDragon);
+    if !a.alive_on_map()
+        || !a.is_flyer()
+        || a.is_airborne()
+        || !has_wb
+        || a.is_rooted()
+        || a.is_stunned()
+        || a.flight.has_wing_injury()
+        || a.flight.wing_buffet_cd > 0
+        || !a.flight.stance_unlocked(b.round)
+        || a.ap < 4
+        || !can_hover_at_or_occupied_by_self(b, uid, a.tile)
+    {
+        return false;
+    }
+    if a.is_flying_rider() {
+        a.mount.riding && a.mount.fat_left() >= 26
+    } else {
+        a.can_afford_skill_fat(26)
+    }
+}
+
+/// Spec Addendum 4 (`#152`): Execute `actives.pale_wing_buffet_takeoff` (`振翼起飞`).
+/// Pushes adjacent `1`-tile grounded enemies back `1` tile (`0` damage) + applies `effects.staggered`,
+/// ignores `>= 3` adjacent ground enemies block, and lifts off with `0` ground Opportunity Attacks
+/// (`takeoff_round = round`, `stance_lock_until = round + 2`, `wing_buffet_cd = 3`).
+pub fn execute_wing_buffet_takeoff(b: &mut FlatBattleState, uid: usize) -> bool {
+    if !can_wing_buffet_takeoff(b, uid) {
+        return false;
+    }
+    b.actors[uid].ap -= 4;
+    b.actors[uid].used_skill = 1;
+    if b.actors[uid].is_flying_rider() {
+        b.actors[uid].mount.add_fat(26);
+    } else {
+        b.actors[uid].spend_skill_fat(26);
+    }
+
+    let origin = b.actors[uid].tile;
+    let orig_lvl = b.map.levels[origin as usize];
+    let side = b.actors[uid].side;
+    let mut hostiles = [(0usize, -1i16, 0usize); 6];
+    let mut nh = 0usize;
+    for dir in 0..6 {
+        let nb = b.map.neighbors[origin as usize][dir];
+        if nb < 0 || b.occ_actor[nb as usize] < 0 {
+            continue;
+        }
+        let eu = b.occ_actor[nb as usize] as usize;
+        let e = &b.actors[eu];
+        if !e.alive() || e.side == side || e.is_airborne() || (b.map.levels[nb as usize] - orig_lvl).abs() > 1 {
+            continue;
+        }
+        hostiles[nh] = (eu, nb, dir);
+        nh += 1;
+    }
+
+    for &(eu, et, dir) in &hostiles[..nh] {
+        if !b.actors[eu].alive() {
+            continue;
+        }
+        let push_t = b.map.neighbors[et as usize][dir];
+        if push_t >= 0
+            && (b.actors[eu].flags & FL_IMM_KB) == 0
+            && !b.actors[eu].is_rooted()
+            && b.occ_actor[push_t as usize] < 0
+            && b.map.static_blocked[push_t as usize] == 0
+            && !matches!(terrain_type(b, push_t), Some(0 | 9))
+            && (b.map.levels[push_t as usize] - b.map.levels[et as usize]).abs() <= 1
+        {
+            b.actors[eu].effects &= !(EFF_SHIELDWALL | EFF_SPEARWALL | EFF_RIPOSTE);
+            b.occ_actor[et as usize] = -1;
+            b.occ_actor[push_t as usize] = eu as i16;
+            b.actors[eu].tile = push_t;
+            b.refresh_dynamic_auras();
+            settle_push(b, eu);
+        }
+        if b.actors[eu].alive() {
+            b.stagger(eu);
+        }
+    }
+
+    b.actors[uid].flight.takeoff_round = b.round as i16;
+    b.actors[uid].flight.stance_lock_until = b.round.saturating_add(2);
+    b.actors[uid].flight.wing_buffet_cd = 3;
+    set_airborne(b, uid, true);
+    if b.actors[uid].alive() {
+        on_actor_used_active_skill(b, uid, false);
+        on_non_free_skill_executed(b, uid, 4, false, false, false, false, false);
+    }
+    true
+}
+
+/// Exact Battle Brothers `originTile.getDirectionTo(targetTile)` (`0..6`) for `dist in 1..=3`
+/// with odd-q cube-coordinate dot-product fallback for map edges.
+fn hex_direction_to(map: &FlatMap, origin: i16, target: i16) -> Option<usize> {
+    if origin < 0 || target < 0 || origin == target || (origin as usize) >= map.n_tiles || (target as usize) >= map.n_tiles {
+        return None;
+    }
+    let ou = origin as usize;
+    let dist = map.tile_dist(origin, target);
+    if dist == 1 {
+        if let Some(d) = (0..6).find(|&d| map.neighbors[ou][d] == target) {
+            return Some(d);
+        }
+    } else if dist == 2 {
+        for d in 0..6 {
+            let mid = map.neighbors[ou][d];
+            if mid >= 0 {
+                let mu = mid as usize;
+                if map.neighbors[mu][d] == target || map.neighbors[mu][(d + 1) % 6] == target {
+                    return Some(d);
+                }
+            }
+        }
+    } else if dist == 3 {
+        for d in 0..6 {
+            let mid1 = map.neighbors[ou][d];
+            if mid1 < 0 {
+                continue;
+            }
+            let m1u = mid1 as usize;
+            let mid2a = map.neighbors[m1u][d];
+            if mid2a >= 0 {
+                let m2au = mid2a as usize;
+                if map.neighbors[m2au][d] == target || map.neighbors[m2au][(d + 1) % 6] == target {
+                    return Some(d);
+                }
+            }
+            let mid2b = map.neighbors[m1u][(d + 1) % 6];
+            if mid2b >= 0 && map.neighbors[mid2b as usize][(d + 1) % 6] == target {
+                return Some(d);
+            }
+        }
+    }
+    let cube = |t: usize| -> (i32, i32, i32) {
+        let x = i32::from(map.pos_x[t]);
+        let y = i32::from(map.pos_y[t]);
+        let q = x;
+        let r = y - ((x - (x & 1)) / 2);
+        (q, r, -q - r)
+    };
+    let (q0, r0, s0) = cube(ou);
+    let (qt, rt, st) = cube(target as usize);
+    let (dq, dr, ds) = (qt - q0, rt - r0, st - s0);
+    let mut best: Option<(i32, usize)> = None;
+    for d in 0..6 {
+        let nb = map.neighbors[ou][d];
+        if nb >= 0 {
+            let (qn, rn, sn) = cube(nb as usize);
+            let dot = dq * (qn - q0) + dr * (rn - r0) + ds * (sn - s0);
+            if best.is_none_or(|(bd, _)| dot > bd) {
+                best = Some((dot, d));
+            }
+        }
+    }
+    best.map(|(_, d)| d)
+}
+
+/// Exact 3-tile cone (`[targetTile, targetTile.next((dir+5)%6), targetTile.next((dir+1)%6)]`)
+/// of `actives.pale_mount_bone_dragon_breath` (`pale_mount_bone_dragon_breath.nut:218-230`).
+pub fn bone_dragon_cone_tiles(map: &FlatMap, origin: i16, target_tile: i16) -> ([i16; 3], usize) {
+    let mut out = [-1i16; 3];
+    if origin < 0 || target_tile < 0 || (origin as usize) >= map.n_tiles || (target_tile as usize) >= map.n_tiles {
+        return (out, 0);
+    }
+    out[0] = target_tile;
+    let mut n = 1usize;
+    if let Some(dir) = hex_direction_to(map, origin, target_tile) {
+        for side_dir in [(dir + 5) % 6, (dir + 1) % 6] {
+            let adj = map.neighbors[target_tile as usize][side_dir];
+            if adj >= 0 && !out[..n].contains(&adj) {
+                out[n] = adj;
+                n += 1;
+            }
+        }
+    }
+    (out, n)
+}
+
+/// Spec Addendum 4 (`#152`): Check if T5 `actives.pale_mount_bone_dragon_breath` (`冥焰龙息`) is ready to fire.
+/// Allowed while head-stunned aloft (`FL_FLIGHT_RSA`, in `F.MountInnateSkills`)!
+pub fn can_bone_dragon_breath(b: &FlatBattleState, uid: usize) -> bool {
+    if uid >= b.n_actors {
+        return false;
+    }
+    let a = &b.actors[uid];
+    if !a.alive_on_map()
+        || !a.mount.riding
+        || (a.mount.breed != MountBreed::BoneDragon && !a.flight.has_bone_dragon_breath())
+        || a.flight.breath_cd > 0
+        || a.ap < 4
+        || a.mount.fat_left() < 20
+    {
+        return false;
+    }
+    if (a.stun_turns > 0 || (a.effects & EFF_STUNNED) != 0) && !a.is_rider_stunned_aloft() {
+        return false;
+    }
+    true
+}
+
+/// Spec Addendum 4 (`#152`): Execute T5 `actives.pale_mount_bone_dragon_breath` (`冥焰龙息`) aimed at `target_tile`.
+/// - Costs `4 AP` + `20` mount fatigue (`0` rider fatigue), sets `2`-turn cooldown (`breath_cd = 2`).
+/// - Range `1..=3` Airborne, `1..=2` Grounded (`|Δlevel| <= 4`).
+/// - Hits same-height-layer actors in the 3-tile cone, sparing friendly undead (`!(side == user_side && is_undead())`).
+/// - `42..=58` Blunt damage (`40%` direct, `115%` armor, `RangedSkill + 15`, no `+5` high-angle, bypasses ghost ward,
+///   poison immunity, and fire immunity).
+/// - On hit against any alive non-undead target: triggers `-10` MentalAttack morale check and applies `2` turns of
+///   `effects.pale_weaken` (`Penalty = 2, Turns = 2`).
+pub fn execute_bone_dragon_breath(b: &mut FlatBattleState, uid: usize, target_tile: i16) -> bool {
+    if !can_bone_dragon_breath(b, uid) || target_tile < 0 || (target_tile as usize) >= b.map.n_tiles {
+        return false;
+    }
+    let origin = b.actors[uid].tile;
+    let user_air = b.actors[uid].is_airborne();
+    let max_r = if user_air { 3 } else { 2 };
+    let dist = b.map.tile_dist(origin, target_tile);
+    if !(1..=max_r).contains(&dist) {
+        return false;
+    }
+    if !user_air && (b.map.levels[target_tile as usize] - b.map.levels[origin as usize]).abs() > 4 {
+        return false;
+    }
+
+    b.actors[uid].ap -= 4;
+    b.actors[uid].used_skill = 1;
+    b.actors[uid].mount.add_fat(20);
+    b.actors[uid].flight.breath_cd = 2;
+
+    let (cone, nc) = bone_dragon_cone_tiles(&b.map, origin, target_tile);
+    let user_side = b.actors[uid].side;
+    let prof = AttackProfile {
+        is_ranged: true,
+        is_aoe: true,
+        bypasses_ghost_ward: true,
+        dmg_meta: SDMG_KNOWN | SDMG_BLUNT,
+        ap_cost: 0,
+        fat_cost: 0,
+        fat_is_final: true,
+        min_r: 1,
+        max_r,
+        hit_bonus: 15,
+        dist_pen: 0,
+        dir_mult: 0.40,
+        arm_mult: 1.15,
+        dmg_mult: 1.0,
+        use_shield: true,
+        mount_strike: MountStrike::DragonBreath,
+        ..AttackProfile::default()
+    };
+
+    for &ct in &cone[..nc] {
+        if ct < 0 || !b.actors[uid].alive() {
+            continue;
+        }
+        let occ = b.occ_actor[ct as usize];
+        if occ < 0 || (occ as usize) == uid {
+            continue;
+        }
+        let tu = occ as usize;
+        if !b.actors[tu].alive() || b.actors[tu].is_airborne() != user_air {
+            continue;
+        }
+        if b.actors[tu].side == user_side && b.actors[tu].is_undead() {
+            continue;
+        }
+        let (_, landed) = execute_attack_report_hit(b, uid, tu, &prof);
+        if landed && b.actors[tu].alive() && !b.actors[tu].is_undead() {
+            check_mental(b, tu, -1, -10);
+            if b.actors[tu].alive() {
+                b.actors[tu].weaken_turns = b.actors[tu].weaken_turns.max(2);
+                if b.actors[tu].weaken_penalty < 2 {
+                    b.actors[tu].weaken_penalty = 2;
+                }
+            }
+        }
+    }
+
+    if b.actors[uid].alive() {
+        on_actor_used_active_skill(b, uid, false);
+        on_non_free_skill_executed(b, uid, 4, true, false, false, false, false);
     }
     true
 }

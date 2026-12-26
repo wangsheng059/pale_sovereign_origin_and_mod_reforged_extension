@@ -257,6 +257,7 @@ pub fn execute_break_free_rs(b: &mut FlatBattleState, uid: usize) -> bool {
         b.actors[uid].break_free_tries = 0;
         b.actors[uid].effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB);
         clear_angler_net_6ap(&mut b.actors[uid]);
+        crate::combat::validate_kingfisher_links(b);
         if b.actors[uid].ensnared {
             free_captive(b, uid, true);
         }

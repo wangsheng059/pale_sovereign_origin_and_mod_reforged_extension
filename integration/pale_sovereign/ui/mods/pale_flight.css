@@ -144,44 +144,61 @@
     box-shadow: 0 0 0.4rem #ff1a1a;
 }
 
-/* Camp Mount Prep Panel (§7.7.4 #12): 13-row compact comparison & 3-stance toggle buttons */
+/* Camp Mount Prep Panel (§7.7.4 #12 & #128): 10-row ground (.is-size-cmp) & 14-row flight (.is-flight-cmp) fit cleanly above .pm-about (top: 22.0rem) */
+.pm-cmp.is-size-cmp
+{
+    top: 0.95rem;
+}
+
+.pm-cmp.is-size-cmp > div
+{
+    height: 1.92rem;
+    line-height: 1.86rem;
+}
+
+.pm-cmp.is-size-cmp > p
+{
+    margin-top: 0.20rem;
+    line-height: 1.55rem;
+}
+
 .pm-cmp.is-flight-cmp
 {
-    top: 0.85rem;
+    top: 0.72rem;
 }
 
 .pm-cmp.is-flight-cmp > div
 {
-    height: 1.50rem;
-    line-height: 1.46rem;
+    height: 1.39rem;
+    line-height: 1.36rem;
 }
 
 .pm-cmp.is-flight-cmp span
 {
-    font-size: 1.25rem;
+    font-size: 1.22rem;
 }
 
 .pm-cmp.is-flight-cmp b,
 .pm-cmp.is-flight-cmp u
 {
-    font-size: 1.30rem;
+    font-size: 1.26rem;
 }
 
 .pm-cmp.is-flight-cmp.is-two b
 {
-    font-size: 1.26rem;
+    font-size: 1.22rem;
 }
 
 .pm-cmp.is-flight-cmp i
 {
-    font-size: 1.22rem;
+    font-size: 1.18rem;
 }
 
 .pm-cmp.is-flight-cmp > p
 {
-    margin-top: 0.15rem;
-    line-height: 1.42rem;
-    font-size: 1.18rem;
+    margin-top: 0.12rem;
+    line-height: 1.35rem;
+    font-size: 1.16rem;
 }
 
 .pale-fit-stances
@@ -219,7 +236,8 @@
     background-image: url("coui://gfx/ui/skin/list_item_03_hovered.png");
 }
 
-.pale-fit-art.is-flight-spread
+.pale-fit-art.is-flight-spread,
+.pale-fit-art.is-flight-broken.has-sheet
 {
     -webkit-transform: translate(0, 0.55rem) scale(0.78);
     -webkit-transform-origin: 8.0rem 4.0rem;
