@@ -255,7 +255,8 @@ local V = {
         hellhound = 1.000,
         serpent_mount = 0.976,
         necroserpent = 1.000,
-        gilded_necroserpent = 1.024
+        gilded_necroserpent = 1.024,
+        bone_dragon = 1.060
     },
 
     // Universal 8 families x 6 rider archetypes (48 profiles) anchor table (+X right, +Y up).

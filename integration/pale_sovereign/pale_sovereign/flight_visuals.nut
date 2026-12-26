@@ -82,6 +82,36 @@ local FV = {
         vulture = 5,
         giant_bat = 6
     },
+    // Per-mount tier scale multipliers (including T5 bone_dragon guarded strictly under SocketScale <= 1.32).
+    FlyingMountTierScales = {
+        wyvern_young = 0.968,
+        undead_wyvern_young = 0.968,
+        wyvern_tamed = 1.000,
+        undead_wyvern = 1.000,
+        nether_bone_wyvern = 1.024,
+        bone_dragon = 1.031,
+        pegasus = 0.988,
+        undead_pegasus = 0.988,
+        royal_pegasus = 1.016,
+        sanctum_pegasus = 1.016,
+        bone_pegasus = 1.008,
+        tamed_gryphon = 1.000,
+        undead_gryphon = 1.000,
+        royal_gryphon = 1.024,
+        sanctum_gryphon = 1.024,
+        dread_gryphon = 1.024,
+        desert_eagle = 0.988,
+        tamed_eagle = 1.000,
+        undead_eagle = 1.000,
+        frost_eagle_mount = 1.016,
+        golden_eagle = 1.024,
+        bone_eagle = 1.012,
+        carrion_vulture = 0.992,
+        ash_vulture = 1.012,
+        cave_bat = 0.976,
+        sky_hunter_bat = 1.000,
+        vampiric_bat_mount = 1.008
+    },
     FlyingProfiles = {
         pegasus = {
             human = { Rider = [-2, 24], Shield = [-1, 20], Arms = [-1, 22], Status = [-1, 24], Rooted = [0, 4], RootedScale = 0.72, Mount = [0, 0], MountScale = 1.00, SocketScale = 1.26, SocketOffset = [0, 4], ScaleLiftY = 24.0, StatusLiftY = 34.0, MountScaleGain = 0.16, MountScaleMax = 1.12 },
@@ -133,110 +163,221 @@ local FV = {
         }
     },
 
-    // §8.1.3 Event-Driven Flight Sound Table (P1-P3 Vanilla Placeholders, 100% verified in data_*.dat).
-    // Swap paths here in P4 without touching hooks or skill logic.
+    // §8.1.3 Event-Driven Flight Sound Table (91 Custom 16-bit 44.1 kHz Mono WAVs + Vanilla Wyvern/Fire/Stone).
     SoundTable = {
         takeoff = {
             Files = [
-                "sounds/enemies/vampire_takeoff_01.wav",
-                "sounds/enemies/vampire_takeoff_02.wav",
-                "sounds/enemies/vampire_takeoff_03.wav"
+                "sounds/pale/flight/takeoff_light_01.wav",
+                "sounds/pale/flight/takeoff_light_02.wav",
+                "sounds/pale/flight/takeoff_light_03.wav",
+                "sounds/pale/flight/takeoff_heavy_01.wav",
+                "sounds/pale/flight/takeoff_heavy_02.wav",
+                "sounds/pale/flight/takeoff_heavy_03.wav"
+            ],
+            LightFiles = [
+                "sounds/pale/flight/takeoff_light_01.wav",
+                "sounds/pale/flight/takeoff_light_02.wav",
+                "sounds/pale/flight/takeoff_light_03.wav"
+            ],
+            HeavyFiles = [
+                "sounds/pale/flight/takeoff_heavy_01.wav",
+                "sounds/pale/flight/takeoff_heavy_02.wav",
+                "sounds/pale/flight/takeoff_heavy_03.wav"
             ],
             Volume = 1.0,
+            Pitch = 1.0
+        },
+        takeoff_light = {
+            Files = [
+                "sounds/pale/flight/takeoff_light_01.wav",
+                "sounds/pale/flight/takeoff_light_02.wav",
+                "sounds/pale/flight/takeoff_light_03.wav"
+            ],
+            Volume = 0.95,
+            Pitch = 1.0
+        },
+        takeoff_heavy = {
+            Files = [
+                "sounds/pale/flight/takeoff_heavy_01.wav",
+                "sounds/pale/flight/takeoff_heavy_02.wav",
+                "sounds/pale/flight/takeoff_heavy_03.wav"
+            ],
+            Volume = 1.05,
             Pitch = 1.0
         },
         wing_buffet = {
             Files = [
-                "sounds/enemies/vampire_takeoff_01.wav",
-                "sounds/enemies/vampire_takeoff_02.wav",
-                "sounds/enemies/vampire_takeoff_03.wav"
+                "sounds/pale/flight/wing_buffet_01.wav",
+                "sounds/pale/flight/wing_buffet_02.wav",
+                "sounds/pale/flight/takeoff_heavy_01.wav"
             ],
             Volume = 1.15,
-            Pitch = 0.90
+            Pitch = 0.92
         },
         land = {
             Files = [
-                "sounds/enemies/vampire_landing_01.wav",
-                "sounds/enemies/vampire_landing_02.wav",
-                "sounds/enemies/vampire_landing_03.wav"
+                "sounds/pale/flight/land_light_01.wav",
+                "sounds/pale/flight/land_light_02.wav",
+                "sounds/pale/flight/land_light_03.wav",
+                "sounds/pale/flight/land_heavy_01.wav",
+                "sounds/pale/flight/land_heavy_02.wav",
+                "sounds/pale/flight/land_heavy_03.wav"
+            ],
+            LightFiles = [
+                "sounds/pale/flight/land_light_01.wav",
+                "sounds/pale/flight/land_light_02.wav",
+                "sounds/pale/flight/land_light_03.wav"
+            ],
+            HeavyFiles = [
+                "sounds/pale/flight/land_heavy_01.wav",
+                "sounds/pale/flight/land_heavy_02.wav",
+                "sounds/pale/flight/land_heavy_03.wav"
             ],
             Volume = 1.0,
             Pitch = 1.0
         },
+        land_light = {
+            Files = [
+                "sounds/pale/flight/land_light_01.wav",
+                "sounds/pale/flight/land_light_02.wav",
+                "sounds/pale/flight/land_light_03.wav"
+            ],
+            Volume = 0.95,
+            Pitch = 1.0
+        },
+        land_heavy = {
+            Files = [
+                "sounds/pale/flight/land_heavy_01.wav",
+                "sounds/pale/flight/land_heavy_02.wav",
+                "sounds/pale/flight/land_heavy_03.wav"
+            ],
+            Volume = 1.05,
+            Pitch = 1.0
+        },
         move = {
             Files = [
-                "sounds/combat/dlc2/lunge_move_01.wav",
-                "sounds/combat/dlc2/lunge_move_02.wav",
-                "sounds/combat/dlc2/lunge_move_03.wav",
-                "sounds/combat/dlc2/lunge_move_04.wav"
+                "sounds/pale/flight/wingflap_light_01.wav",
+                "sounds/pale/flight/wingflap_light_02.wav",
+                "sounds/pale/flight/wingflap_light_03.wav",
+                "sounds/pale/flight/wingflap_light_04.wav",
+                "sounds/pale/flight/wingflap_heavy_01.wav",
+                "sounds/pale/flight/wingflap_heavy_02.wav",
+                "sounds/pale/flight/wingflap_heavy_03.wav",
+                "sounds/pale/flight/wingflap_heavy_04.wav"
+            ],
+            LightFiles = [
+                "sounds/pale/flight/wingflap_light_01.wav",
+                "sounds/pale/flight/wingflap_light_02.wav",
+                "sounds/pale/flight/wingflap_light_03.wav",
+                "sounds/pale/flight/wingflap_light_04.wav"
+            ],
+            HeavyFiles = [
+                "sounds/pale/flight/wingflap_heavy_01.wav",
+                "sounds/pale/flight/wingflap_heavy_02.wav",
+                "sounds/pale/flight/wingflap_heavy_03.wav",
+                "sounds/pale/flight/wingflap_heavy_04.wav"
             ],
             Volume = 0.60,
             Pitch = 1.0
         },
+        move_light = {
+            Files = [
+                "sounds/pale/flight/wingflap_light_01.wav",
+                "sounds/pale/flight/wingflap_light_02.wav",
+                "sounds/pale/flight/wingflap_light_03.wav",
+                "sounds/pale/flight/wingflap_light_04.wav"
+            ],
+            Volume = 0.58,
+            Pitch = 1.0
+        },
+        move_heavy = {
+            Files = [
+                "sounds/pale/flight/wingflap_heavy_01.wav",
+                "sounds/pale/flight/wingflap_heavy_02.wav",
+                "sounds/pale/flight/wingflap_heavy_03.wav",
+                "sounds/pale/flight/wingflap_heavy_04.wav"
+            ],
+            Volume = 0.64,
+            Pitch = 1.0
+        },
         dive_bird = {
             Files = [
-                "sounds/combat/hawk_01.wav",
-                "sounds/combat/hawk_02.wav"
+                "sounds/pale/flight/eagle_idle_01.wav",
+                "sounds/pale/flight/eagle_idle_02.wav",
+                "sounds/pale/flight/dive_wind_01.wav"
             ],
             Volume = 0.95,
+            Pitch = 1.0
+        },
+        dive_gryphon = {
+            Files = [
+                "sounds/pale/flight/gryphon_idle_01.wav",
+                "sounds/pale/flight/gryphon_idle_02.wav",
+                "sounds/pale/flight/dive_wind_01.wav"
+            ],
+            Volume = 0.98,
             Pitch = 1.0
         },
         dive_wyvern = {
             Files = [
                 "sounds/enemies/lindwurm_gorge_01.wav",
                 "sounds/enemies/lindwurm_gorge_02.wav",
-                "sounds/enemies/lindwurm_gorge_03.wav"
+                "sounds/pale/flight/dive_wind_02.wav"
             ],
             Volume = 0.95,
             Pitch = 1.05
         },
+        dive_bone_dragon = {
+            Files = [
+                "sounds/enemies/lindwurm_gorge_01.wav",
+                "sounds/enemies/lindwurm_gorge_02.wav",
+                "sounds/pale/flight/dive_wind_03.wav"
+            ],
+            Volume = 1.02,
+            Pitch = 0.80
+        },
         dive_other = {
             Files = [
-                "sounds/combat/dlc2/lunge_move_01.wav",
-                "sounds/combat/dlc2/lunge_move_02.wav",
-                "sounds/combat/dlc2/lunge_move_03.wav",
-                "sounds/combat/dlc2/lunge_move_04.wav"
+                "sounds/pale/flight/dive_wind_01.wav",
+                "sounds/pale/flight/dive_wind_02.wav",
+                "sounds/pale/flight/dive_wind_03.wav"
             ],
-            Volume = 0.90,
-            Pitch = 0.92
+            Volume = 0.92,
+            Pitch = 1.0
         },
         forced_landing = {
             Files = [
-                "sounds/enemies/vampire_landing_01.wav",
-                "sounds/enemies/vampire_landing_02.wav",
-                "sounds/enemies/vampire_landing_03.wav"
+                "sounds/pale/flight/forced_land_01.wav",
+                "sounds/pale/flight/forced_land_02.wav",
+                "sounds/pale/flight/forced_land_03.wav"
             ],
-            Volume = 1.05,
-            Pitch = 0.85
+            Volume = 1.02,
+            Pitch = 0.95
         },
         crash_fall = {
             Files = [
-                "sounds/enemies/unhold_fling_hit_01.wav",
-                "sounds/enemies/unhold_fling_hit_02.wav",
-                "sounds/enemies/unhold_fling_hit_03.wav"
+                "sounds/pale/flight/crash_fall_01.wav",
+                "sounds/pale/flight/crash_fall_02.wav",
+                "sounds/pale/flight/crash_fall_03.wav"
             ],
             Volume = 1.05,
             Pitch = 1.0
         },
         wing_injury_living = {
             Files = [
-                "sounds/combat/rupture_blood_01.wav",
-                "sounds/combat/rupture_blood_02.wav",
-                "sounds/combat/rupture_blood_03.wav"
+                "sounds/pale/flight/wing_injury_tear_01.wav",
+                "sounds/pale/flight/wing_injury_tear_02.wav"
             ],
             Volume = 0.95,
             Pitch = 1.0
         },
         wing_injury_bone = {
             Files = [
-                "sounds/enemies/skeleton_hurt_01.wav",
-                "sounds/enemies/skeleton_hurt_02.wav",
-                "sounds/enemies/skeleton_hurt_03.wav",
-                "sounds/enemies/skeleton_hurt_04.wav",
-                "sounds/enemies/skeleton_hurt_06.wav"
+                "sounds/pale/flight/wing_injury_bone_01.wav",
+                "sounds/pale/flight/wing_injury_bone_02.wav"
             ],
             Volume = 0.95,
-            Pitch = 0.92
+            Pitch = 0.96
         },
         venom_spit = {
             Files = [
@@ -275,13 +416,23 @@ local FV = {
             Volume = 1.05,
             Pitch = 0.92
         },
+        bone_dragon_breath = {
+            Files = [
+                "sounds/combat/dlc6/fire_lance_01.wav",
+                "sounds/combat/dlc6/fire_lance_02.wav",
+                "sounds/combat/dlc6/fire_lance_03.wav",
+                "sounds/combat/dlc6/fire_lance_04.wav"
+            ],
+            Volume = 1.08,
+            Pitch = 0.80
+        },
         eagle_mark = {
             Files = [
-                "sounds/combat/hawk_01.wav",
-                "sounds/combat/hawk_02.wav"
+                "sounds/pale/flight/eagle_idle_01.wav",
+                "sounds/pale/flight/eagle_idle_02.wav"
             ],
             Volume = 0.90,
-            Pitch = 0.96
+            Pitch = 0.98
         }
     },
 
@@ -308,40 +459,237 @@ local FV = {
             Death = ["sounds/enemies/lindwurm_death_01.wav", "sounds/enemies/lindwurm_death_02.wav", "sounds/enemies/lindwurm_death_03.wav", "sounds/enemies/lindwurm_death_04.wav"],
             Flee = ["sounds/enemies/lindwurm_flee_01.wav", "sounds/enemies/lindwurm_flee_02.wav"]
         },
+        bone_dragon = {
+            Pitch = 0.80,
+            Idle = [
+                "sounds/enemies/lindwurm_idle_01.wav",
+                "sounds/enemies/lindwurm_idle_02.wav",
+                "sounds/enemies/lindwurm_idle_03.wav",
+                "sounds/enemies/lindwurm_idle_04.wav"
+            ],
+            Hurt = [
+                "sounds/enemies/lindwurm_hurt_01.wav",
+                "sounds/enemies/lindwurm_hurt_02.wav",
+                "sounds/enemies/lindwurm_hurt_03.wav",
+                "sounds/enemies/lindwurm_hurt_04.wav",
+                "sounds/enemies/skeleton_hurt_01.wav",
+                "sounds/enemies/skeleton_hurt_02.wav",
+                "sounds/enemies/skeleton_hurt_03.wav"
+            ],
+            Death = [
+                "sounds/enemies/lindwurm_death_01.wav",
+                "sounds/enemies/lindwurm_death_02.wav",
+                "sounds/enemies/lindwurm_death_03.wav",
+                "sounds/enemies/lindwurm_death_04.wav",
+                "sounds/enemies/skeleton_death_01.wav",
+                "sounds/enemies/skeleton_death_02.wav"
+            ],
+            Flee = [
+                "sounds/enemies/lindwurm_flee_01.wav",
+                "sounds/enemies/lindwurm_flee_02.wav"
+            ]
+        },
         eagle = {
-            Pitch = 0.95,
-            Idle = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Hurt = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Death = ["sounds/combat/hawk_02.wav"],
-            Flee = ["sounds/combat/hawk_01.wav"]
+            Pitch = 0.98,
+            Idle = [
+                "sounds/pale/flight/eagle_idle_01.wav",
+                "sounds/pale/flight/eagle_idle_02.wav",
+                "sounds/pale/flight/eagle_idle_03.wav",
+                "sounds/pale/flight/eagle_idle_04.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/eagle_hurt_01.wav",
+                "sounds/pale/flight/eagle_hurt_02.wav",
+                "sounds/pale/flight/eagle_hurt_03.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/eagle_death_01.wav",
+                "sounds/pale/flight/eagle_death_02.wav",
+                "sounds/pale/flight/eagle_death_03.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/eagle_flee_01.wav",
+                "sounds/pale/flight/eagle_flee_02.wav"
+            ]
         },
         frost_eagle = {
-            Pitch = 0.90,
-            Idle = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Hurt = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Death = ["sounds/combat/hawk_02.wav"],
-            Flee = ["sounds/combat/hawk_01.wav"]
+            Pitch = 0.91,
+            Idle = [
+                "sounds/pale/flight/eagle_idle_01.wav",
+                "sounds/pale/flight/eagle_idle_02.wav",
+                "sounds/pale/flight/eagle_idle_03.wav",
+                "sounds/pale/flight/eagle_idle_04.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/eagle_hurt_01.wav",
+                "sounds/pale/flight/eagle_hurt_02.wav",
+                "sounds/pale/flight/eagle_hurt_03.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/eagle_death_01.wav",
+                "sounds/pale/flight/eagle_death_02.wav",
+                "sounds/pale/flight/eagle_death_03.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/eagle_flee_01.wav",
+                "sounds/pale/flight/eagle_flee_02.wav"
+            ]
         },
         gryphon = {
-            Pitch = 0.75,
-            Idle = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Hurt = ["sounds/enemies/unhold_hurt_01.wav", "sounds/enemies/unhold_hurt_02.wav", "sounds/enemies/unhold_hurt_03.wav", "sounds/enemies/unhold_hurt_04.wav"],
-            Death = ["sounds/enemies/unhold_death_01.wav", "sounds/enemies/unhold_death_02.wav", "sounds/enemies/unhold_death_03.wav"],
-            Flee = ["sounds/combat/hawk_01.wav"]
+            Pitch = 0.96,
+            Idle = [
+                "sounds/pale/flight/gryphon_idle_01.wav",
+                "sounds/pale/flight/gryphon_idle_02.wav",
+                "sounds/pale/flight/gryphon_idle_03.wav",
+                "sounds/pale/flight/gryphon_idle_04.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/gryphon_hurt_01.wav",
+                "sounds/pale/flight/gryphon_hurt_02.wav",
+                "sounds/pale/flight/gryphon_hurt_03.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/gryphon_death_01.wav",
+                "sounds/pale/flight/gryphon_death_02.wav",
+                "sounds/pale/flight/gryphon_death_03.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/gryphon_flee_01.wav",
+                "sounds/pale/flight/gryphon_flee_02.wav"
+            ]
         },
         vulture = {
-            Pitch = 1.15,
-            Idle = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Hurt = ["sounds/combat/hawk_01.wav", "sounds/combat/hawk_02.wav"],
-            Death = ["sounds/combat/hawk_02.wav"],
-            Flee = ["sounds/combat/hawk_01.wav"]
+            Pitch = 1.00,
+            Idle = [
+                "sounds/pale/flight/vulture_idle_01.wav",
+                "sounds/pale/flight/vulture_idle_02.wav",
+                "sounds/pale/flight/vulture_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/vulture_hurt_01.wav",
+                "sounds/pale/flight/vulture_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/vulture_death_01.wav",
+                "sounds/pale/flight/vulture_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/vulture_flee_01.wav"
+            ]
+        },
+        raven = {
+            Pitch = 1.00,
+            Idle = [
+                "sounds/pale/flight/raven_idle_01.wav",
+                "sounds/pale/flight/raven_idle_02.wav",
+                "sounds/pale/flight/raven_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/raven_hurt_01.wav",
+                "sounds/pale/flight/raven_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/raven_death_01.wav",
+                "sounds/pale/flight/raven_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/raven_flee_01.wav"
+            ]
+        },
+        frost_raven = {
+            Pitch = 0.94,
+            Idle = [
+                "sounds/pale/flight/raven_idle_01.wav",
+                "sounds/pale/flight/raven_idle_02.wav",
+                "sounds/pale/flight/raven_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/raven_hurt_01.wav",
+                "sounds/pale/flight/raven_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/raven_death_01.wav",
+                "sounds/pale/flight/raven_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/raven_flee_01.wav"
+            ]
+        },
+        barrow_crows = {
+            Pitch = 1.00,
+            Idle = [
+                "sounds/pale/flight/crow_swarm_idle_01.wav",
+                "sounds/pale/flight/crow_swarm_idle_02.wav",
+                "sounds/pale/flight/crow_swarm_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/crow_swarm_hurt_01.wav",
+                "sounds/pale/flight/crow_swarm_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/crow_swarm_death_01.wav",
+                "sounds/pale/flight/crow_swarm_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/crow_swarm_flee_01.wav"
+            ]
+        },
+        crow_swarm = {
+            Pitch = 1.00,
+            Idle = [
+                "sounds/pale/flight/crow_swarm_idle_01.wav",
+                "sounds/pale/flight/crow_swarm_idle_02.wav",
+                "sounds/pale/flight/crow_swarm_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/crow_swarm_hurt_01.wav",
+                "sounds/pale/flight/crow_swarm_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/crow_swarm_death_01.wav",
+                "sounds/pale/flight/crow_swarm_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/crow_swarm_flee_01.wav"
+            ]
         },
         bat = {
-            Pitch = 1.20,
-            Idle = ["sounds/enemies/vampire_idle_01.wav", "sounds/enemies/vampire_idle_02.wav", "sounds/enemies/vampire_idle_03.wav"],
-            Hurt = ["sounds/enemies/vampire_hurt_01.wav", "sounds/enemies/vampire_hurt_02.wav", "sounds/enemies/vampire_hurt_03.wav"],
-            Death = ["sounds/enemies/vampire_death_01.wav", "sounds/enemies/vampire_death_02.wav", "sounds/enemies/vampire_death_03.wav"],
-            Flee = ["sounds/enemies/vampire_takeoff_01.wav"]
+            Pitch = 1.02,
+            Idle = [
+                "sounds/pale/flight/bat_idle_01.wav",
+                "sounds/pale/flight/bat_idle_02.wav",
+                "sounds/pale/flight/bat_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/bat_hurt_01.wav",
+                "sounds/pale/flight/bat_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/bat_death_01.wav",
+                "sounds/pale/flight/bat_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/bat_flee_01.wav"
+            ]
+        },
+        vampiric_bat = {
+            Pitch = 0.96,
+            Idle = [
+                "sounds/pale/flight/bat_idle_01.wav",
+                "sounds/pale/flight/bat_idle_02.wav",
+                "sounds/pale/flight/bat_idle_03.wav"
+            ],
+            Hurt = [
+                "sounds/pale/flight/bat_hurt_01.wav",
+                "sounds/pale/flight/bat_hurt_02.wav"
+            ],
+            Death = [
+                "sounds/pale/flight/bat_death_01.wav",
+                "sounds/pale/flight/bat_death_02.wav"
+            ],
+            Flee = [
+                "sounds/pale/flight/bat_flee_01.wav"
+            ]
         },
         gargoyle = {
             Pitch = 0.85,
@@ -417,6 +765,14 @@ FV.registerFlyingFamilyProfiles <- function()
     {
         if (!(famID in MV.Profiles))
             MV.Profiles[famID] <- profTbl;
+    }
+    if ("MountTierScale" in MV && typeof MV.MountTierScale == "table")
+    {
+        foreach (mid, tsc in this.FlyingMountTierScales)
+        {
+            if (!(mid in MV.MountTierScale))
+                MV.MountTierScale[mid] <- tsc;
+        }
     }
     if (!("FlightRestoreWrapped" in MV))
     {
@@ -918,6 +1274,28 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
         local flip = mvis.AppliedFlip;
         local varIdx = M.clampVariant(mountID, rec.Variant);
         local layout = MV.computeLayout(_actor, famID, flip, mountID);
+        // Tier-5 colossal mount visual scale guard: strictly clamp pedestal SocketScale <= 1.32
+        // and proportionally back-scale MountScale so T5 bone_dragon never overflows tile bounds.
+        if ("SocketScale" in layout && layout.SocketScale > 1.32)
+        {
+            local clampRatio = 1.32 / layout.SocketScale;
+            layout.MountScale *= clampRatio;
+            layout.SocketScale = 1.32;
+            foreach (sid in MV.SocketLayers)
+            {
+                if (_actor.hasSprite(sid))
+                {
+                    try { _actor.getSprite(sid).Scale = 1.32; } catch (e) {}
+                }
+            }
+            foreach (msid in MV.AllMountSpriteIDs)
+            {
+                if (_actor.hasSprite(msid))
+                {
+                    try { _actor.getSprite(msid).Scale = layout.MountScale; } catch (e) {}
+                }
+            }
+        }
         MV.fitHandhelds(_actor, layout, famID, flip);
 
         local targets = {};
@@ -1099,6 +1477,22 @@ FV.applyActor <- function( _actor, _animate = false, _setDirty = true )
             local bSpr = _actor.getSprite("body");
             this.setBrushIfChanged(bSpr, stateBrush);
         }
+        if (rootBrush != "" && _actor.hasSprite("injury"))
+        {
+            local baseStem = rootBrush;
+            foreach (vSuf in ["_v1", "_v2", "_v3"])
+            {
+                local vi = baseStem.find(vSuf);
+                if (vi != null && vi + vSuf.len() == baseStem.len())
+                {
+                    baseStem = baseStem.slice(0, vi);
+                    break;
+                }
+            }
+            local injCand = airborne ? (baseStem + "_air_injured") : (baseStem + "_injured");
+            if (::doesBrushExist(injCand))
+                this.setBrushIfChanged(_actor.getSprite("injury"), injCand);
+        }
 
         if (_actor.hasSprite(this.ShadowSpriteID))
         {
@@ -1226,7 +1620,29 @@ FV.spawnStanceFX <- function( _actor, _heavy = false )
     try { tile = _actor.getTile(); } catch (e) { tile = null; }
     if (tile == null || !tile.IsVisibleForPlayer)
         return;
-    if (!::doesBrushExist("effect_dust_01"))
+    local dustBrushes = [];
+    try
+    {
+        if (tile.Type == ::Const.Tactical.TerrainType.Snow)
+        {
+            if (::doesBrushExist("pale_fx_flight_dust_snow_01")) dustBrushes.push("pale_fx_flight_dust_snow_01");
+            if (::doesBrushExist("pale_fx_flight_dust_snow_02")) dustBrushes.push("pale_fx_flight_dust_snow_02");
+        }
+        else if (tile.Type == ::Const.Tactical.TerrainType.Sand || tile.Type == ::Const.Tactical.TerrainType.Desert)
+        {
+            if (::doesBrushExist("pale_fx_flight_dust_sand_01")) dustBrushes.push("pale_fx_flight_dust_sand_01");
+            if (::doesBrushExist("pale_fx_flight_dust_sand_02")) dustBrushes.push("pale_fx_flight_dust_sand_02");
+        }
+        else
+        {
+            if (::doesBrushExist("pale_fx_flight_dust_grass_01")) dustBrushes.push("pale_fx_flight_dust_grass_01");
+            if (::doesBrushExist("pale_fx_flight_dust_grass_02")) dustBrushes.push("pale_fx_flight_dust_grass_02");
+        }
+    }
+    catch (e) {}
+    if (dustBrushes.len() == 0 && ::doesBrushExist("effect_dust_01"))
+        dustBrushes.push("effect_dust_01");
+    if (dustBrushes.len() == 0)
         return;
     try
     {
@@ -1234,7 +1650,7 @@ FV.spawnStanceFX <- function( _actor, _heavy = false )
         local stages = [
             {
                 LifeTimeMin = 0.25, LifeTimeMax = 0.40,
-                ColorMin = ::createColor("d8cbb455"), ColorMax = ::createColor("d8cbb480"),
+                ColorMin = ::createColor("ffffff70"), ColorMax = ::createColor("ffffffa5"),
                 ScaleMin = 0.45, ScaleMax = _heavy ? 0.85 : 0.65,
                 RotationMin = 0, RotationMax = 359,
                 VelocityMin = 25, VelocityMax = 55,
@@ -1244,7 +1660,7 @@ FV.spawnStanceFX <- function( _actor, _heavy = false )
             },
             {
                 LifeTimeMin = 0.15, LifeTimeMax = 0.25,
-                ColorMin = ::createColor("d8cbb400"), ColorMax = ::createColor("d8cbb400"),
+                ColorMin = ::createColor("ffffff00"), ColorMax = ::createColor("ffffff00"),
                 ScaleMin = 0.70, ScaleMax = 1.00,
                 RotationMin = 0, RotationMax = 359,
                 VelocityMin = 10, VelocityMax = 25,
@@ -1252,7 +1668,7 @@ FV.spawnStanceFX <- function( _actor, _heavy = false )
                 ForceMin = ::createVec(0, 0), ForceMax = ::createVec(0, 0)
             }
         ];
-        ::Tactical.spawnParticleEffect(false, ["effect_dust_01"], tile, 0, qty, qty, 100, stages, ::createVec(0, 0));
+        ::Tactical.spawnParticleEffect(false, dustBrushes, tile, 0, qty, qty, 100, stages, ::createVec(0, 0));
     }
     catch (e) {}
 };
@@ -1267,18 +1683,25 @@ FV.getSizePitchScale <- function( _actor )
     else if (sz <= 5) scale = 1.04;
     else if (sz <= 7) scale = 0.98;
     else if (sz <= 9) scale = 0.90;
-    else scale = 0.84;
+    else scale = 0.80;
 
+    local isBoneDragon = false;
     local isUndead = false;
     try
     {
         local mSt = M.getState(_actor);
         if (mSt != null && mSt.Riding && mSt.Mount != null)
+        {
             isUndead = mSt.Mount.Undead == true;
+            if (mSt.Record != null && mSt.Record.Mount == "bone_dragon")
+                isBoneDragon = true;
+        }
         else if (_actor.getFlags() != null && _actor.getFlags().has("undead"))
             isUndead = true;
     }
     catch (e) {}
+    if (isBoneDragon)
+        return 0.80;
     if (isUndead)
         scale *= 0.85;
     return scale;
@@ -1325,12 +1748,36 @@ FV.playSound <- function( _actor, _category, _pitchMult = 1.0, _volMult = 1.0 )
         return false;
 
     local entry = this.SoundTable[_category];
-    if (entry.Files.len() == 0)
+    local pool = entry.Files;
+    if ("LightFiles" in entry && "HeavyFiles" in entry)
+    {
+        local isHeavy = false;
+        local sz = 5;
+        try { if ("getSizeValue" in F) sz = F.getSizeValue(_actor); } catch (e) { sz = 5; }
+        if (sz >= 7)
+            isHeavy = true;
+        else
+        {
+            try
+            {
+                local mSt = M.getState(_actor);
+                if (mSt != null && mSt.Riding && mSt.Family != null)
+                {
+                    local fid = mSt.Family.ID;
+                    if (fid == "wyvern" || fid == "gryphon" || fid == "pegasus")
+                        isHeavy = true;
+                }
+            }
+            catch (e) {}
+        }
+        pool = isHeavy ? entry.HeavyFiles : entry.LightFiles;
+    }
+    if (pool.len() == 0)
         return false;
     if (!this.canEmitSoundNow(_category))
         return false;
 
-    local snd = entry.Files[::Math.rand(0, entry.Files.len() - 1)];
+    local snd = pool[::Math.rand(0, pool.len() - 1)];
     local jitter = ::Math.rand(95, 105) * 0.01;
     local pitch = entry.Pitch * this.getSizePitchScale(_actor) * _pitchMult * jitter;
     if (pitch < 0.50) pitch = 0.50;
@@ -1351,16 +1798,26 @@ FV.playSound <- function( _actor, _category, _pitchMult = 1.0, _volMult = 1.0 )
 FV.resolveDiveSoundCategory <- function( _actor )
 {
     local fam = "";
+    local mid = "";
     try
     {
         local mSt = M.getState(_actor);
-        if (mSt != null && mSt.Riding && mSt.Family != null)
-            fam = mSt.Family.ID;
+        if (mSt != null && mSt.Riding)
+        {
+            if (mSt.Family != null)
+                fam = mSt.Family.ID;
+            if (mSt.Record != null && typeof mSt.Record.Mount == "string")
+                mid = mSt.Record.Mount;
+        }
     }
     catch (e) {}
+    if (mid == "bone_dragon")
+        return "dive_bone_dragon";
     if (fam == "wyvern")
         return "dive_wyvern";
-    if (fam == "raptor" || fam == "gryphon" || fam == "vulture")
+    if (fam == "gryphon")
+        return "dive_gryphon";
+    if (fam == "raptor" || fam == "vulture")
         return "dive_bird";
     if (fam != "")
         return "dive_other";
@@ -1374,7 +1831,9 @@ FV.resolveDiveSoundCategory <- function( _actor )
     catch (e) {}
     if (bn.find("wyvern") != null)
         return "dive_wyvern";
-    if (bn.find("eagle") != null || bn.find("gryphon") != null || bn.find("vulture") != null || bn.find("raven") != null || bn.find("crow") != null)
+    if (bn.find("gryphon") != null)
+        return "dive_gryphon";
+    if (bn.find("eagle") != null || bn.find("vulture") != null || bn.find("raven") != null || bn.find("crow") != null)
         return "dive_bird";
     return "dive_other";
 };
@@ -1426,21 +1885,52 @@ FV.preloadResources <- function()
     if (this.PreloadedBattle)
         return;
     this.PreloadedBattle = true;
-    try
+    local gfxSheets = [
+        "gfx/pale_flight_fx.png",
+        "gfx/pale_flight_icons.png",
+        "gfx/pale_flight_p3_fx.png",
+        "gfx/pale_flight_p4_1_fx.png",
+        "gfx/pale_flight_p4_34_fx.png",
+        "gfx/ui/pale_flight_p3_icons.png",
+        "gfx/ui/pale_flight_p4_1_icons.png",
+        "gfx/ui/pale_flight_p4_2_icons.png",
+        "gfx/ui/pale_flight_p4_34_icons.png",
+        "gfx/ui/pale_flight_t5_dragon_icons.png",
+        "gfx/pale_mounts_t5_dragon.png"
+    ];
+    foreach (gp in gfxSheets)
     {
-        ::Tactical.addResource("gfx/pale_flight_fx.png");
-        ::Tactical.addResource("gfx/pale_flight_icons.png");
+        try { ::Tactical.addResource(gp); } catch (e) {}
     }
-    catch (e) {}
     local seen = {};
     foreach (_, entry in this.SoundTable)
     {
-        foreach (snd in entry.Files)
+        foreach (k in ["Files", "LightFiles", "HeavyFiles"])
         {
-            if (snd in seen)
+            if (!(k in entry))
                 continue;
-            seen[snd] <- true;
-            try { ::Tactical.addResource(snd); } catch (e) {}
+            foreach (snd in entry[k])
+            {
+                if (snd in seen)
+                    continue;
+                seen[snd] <- true;
+                try { ::Tactical.addResource(snd); } catch (e) {}
+            }
+        }
+    }
+    foreach (_, prof in this.SpeciesVoices)
+    {
+        foreach (k in ["Idle", "Hurt", "Death", "Flee"])
+        {
+            if (!(k in prof))
+                continue;
+            foreach (snd in prof[k])
+            {
+                if (snd in seen)
+                    continue;
+                seen[snd] <- true;
+                try { ::Tactical.addResource(snd); } catch (e) {}
+            }
         }
     }
 };

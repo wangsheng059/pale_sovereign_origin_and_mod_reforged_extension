@@ -80,8 +80,14 @@ F.getPetBattleKey <- function( _item )
     return curKey;
 };
 
-// Ensure any undead mount registered after mount_modules/undead_mount_{fire,holy}.nut (e.g. g11 test mounts or P3/P4 mounts)
-// automatically receives FireLossMult = 1.5 ("易燃", unless fireproof) and "畏圣" TraitText.
+// Stamp unified SizeClass onto all 63 registered mounts (37 ground + 26 flying, including hellwolf_king = 7)
+// and ensure any undead mount registered after mount_modules/undead_mount_{fire,holy}.nut automatically receives FireLossMult/HolyMountMult.
+foreach (existMid, existDef in M.Mounts)
+{
+    if (!("SizeClass" in existDef) || existDef.SizeClass == null || (existMid in F.MountSizeOverrides))
+        existDef.SizeClass <- F.getMountSizeValue(existMid);
+}
+
 if ("registerMount" in M)
 {
     local origRegisterMount = M.registerMount;
@@ -91,6 +97,8 @@ if ("registerMount" in M)
         if (_id in this.Mounts)
         {
             local def = this.Mounts[_id];
+            if (!("SizeClass" in def) || def.SizeClass == null)
+                def.SizeClass <- F.getMountSizeValue(_id);
             if (def.Undead)
             {
                 local fireMult = ("UndeadFireMult" in this) ? this.UndeadFireMult : 1.5;
@@ -458,17 +466,21 @@ M.applySplit = function( _actor, _skill, _hitInfo )
 };
 
 // Airborne mount destruction -> 100% Full crash fall to rider (unless SuppressDismountFall is set during 50/50 crash).
+// Precompute preFallFull BEFORE origDismount detaches the mount & saddle so Full = 24 + 2*W retains the rider's mounted W!
 local origDismount = M.dismount;
 M.dismount = function( _actor, _reason = "destroyed" )
 {
     local wasAirborne = F.isAirborne(_actor);
     local fState = F.getState(_actor);
     local suppress = fState != null && fState.SuppressDismountFall;
+    local preFallFull = (wasAirborne && _reason == "destroyed" && !suppress && _actor != null && _actor.isAlive())
+        ? F.calcFullFallDamage(_actor)
+        : null;
     local ret = origDismount.call(this, _actor, _reason);
     if (wasAirborne)
     {
         if (_reason == "destroyed" && !suppress && _actor != null && _actor.isAlive())
-            F.crashLand(_actor, "destroyed", null);
+            F.crashLand(_actor, "destroyed", null, preFallFull);
         else
             F.landActor(_actor, "dismount", null, 0);
     }
@@ -670,6 +682,7 @@ mod.hook("scripts/skills/skill_container", function(q)
         local actor = unwrap(this.getActor());
         if (actor == null)
             return;
+        F.ensureEnemyGhostWard(actor);
         F.grantFlightSkills(actor);
         if (!F.isEnabled() || !F.isFlyer(actor) || !actor.isAlive())
             return;
@@ -757,6 +770,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.onPlacedOnMap = @(__original) function()
     {
         __original();
+        F.ensureEnemyGhostWard(this);
         F.grantFlightSkills(this);
         if (!F.isEnabled() || !this.isAlive())
             return;
@@ -1010,7 +1024,20 @@ mod.hook("scripts/entity/tactical/actor", function(q)
         F.LastHitBodyPart[myID] <- _hitInfo.BodyPart;
         _hitInfo.PaleProjBaseDmg <- _hitInfo.DamageRegular;
 
-        local ret = __original(_attacker, _skill, _hitInfo);
+        F.InLiveDamageReceivedDepth += 1;
+        local ret = 0;
+        local caughtDmg = null;
+        try
+        {
+            ret = __original(_attacker, _skill, _hitInfo);
+        }
+        catch (eDmg)
+        {
+            caughtDmg = eDmg;
+        }
+        F.InLiveDamageReceivedDepth = ::Math.max(0, F.InLiveDamageReceivedDepth - 1);
+        if (caughtDmg != null)
+            throw caughtDmg;
 
         if (myID in F.LastHitBodyPart)
             delete F.LastHitBodyPart[myID];
@@ -1348,6 +1375,7 @@ mod.hook("scripts/skills/skill", function(q)
     // Gate multi-tile AoEs (melee swings, handgonne, firelance, ground bombs/mortars) to their target layer during use.
     q.use = @(__original) function( _targetTile, _forFree = false )
     {
+        F.SkillUseSeq += 1;
         local actor = this.getActorOwnerSafe();
         local riderStunned = F.isEnabled() && actor != null && actor.getSkills().hasSkill(F.RiderStunnedAloftID) && (this.getID() in F.MountInnateSkills);
         local prevAllow = F.AllowWhitelistedStunSkill;
@@ -1476,7 +1504,79 @@ hookIfExists("scripts/skills/actives/recover_skill", function(q)
     };
 });
 
-// ───────────────────────── Nets, Spider Web, Kingfisher & Kraken Tentacle (§2.8 & §2.9.4 #3) ─────────────────────────
+// ───────────────────────── Nets, Spider Web, Kingfisher & Kraken Tentacle (§2.8 & §2.9.4 #3 & #119 Rule B) ─────────────────────────
+if ("getNetBlock" in M)
+{
+    local origGetNetBlock = M.getNetBlock;
+    M.getNetBlock = function( _target )
+    {
+        local block = origGetNetBlock.call(this, _target);
+        if (block != null)
+            return block;
+        if (F.isEnabled() && _target != null && F.isGiantNetImmune(_target))
+            return "体型过大，网不住";
+        return null;
+    };
+}
+
+// All-Origin Unified Ghost Physical Ward auto-attachment on non-player racial.ghost & ghost_knight units (#119 Rule C & #170).
+hookIfExists("scripts/skills/racial/ghost_racial", function(q)
+{
+    q.onAdded = @(__original) function()
+    {
+        __original();
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        if (actor != null)
+            F.ensureEnemyGhostWard(actor);
+    };
+});
+hookIfExists("scripts/entity/tactical/enemies/ghost_knight", function(q)
+{
+    q.onInit = @(__original) function()
+    {
+        __original();
+        F.ensureEnemyGhostWard(this);
+    };
+});
+mod.hook("scripts/skills/skill_container", function(q)
+{
+    q.onCombatStarted = @(__original) function()
+    {
+        local actor = unwrap(this.getActor());
+        if (actor != null)
+            F.ensureEnemyGhostWard(actor);
+        __original();
+    };
+});
+hookIfExists("scripts/skills/racial/alp_racial", function(q)
+{
+    q.onAdded = @(__original) function()
+    {
+        __original();
+        local c = this.getContainer();
+        if (c != null && !::MSU.isNull(c) && c.hasSkill("effects.pale_ghost_ward"))
+            c.removeByID("effects.pale_ghost_ward");
+    };
+});
+
+hookIfExists("scripts/skills/actives/rf_net_pull_skill", function(q)
+{
+    q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+    {
+        if (F.isEnabled() && _targetTile != null && _targetTile.IsOccupiedByActor && F.isGiantNetImmune(_targetTile.getEntity()))
+            return false;
+        return __original(_originTile, _targetTile);
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        if (F.isEnabled() && _targetTile != null && _targetTile.IsOccupiedByActor && F.isGiantNetImmune(_targetTile.getEntity()))
+            return false;
+        return __original(_user, _targetTile);
+    };
+});
+
 hookIfExists("scripts/skills/actives/throw_net", function(q)
 {
     q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
@@ -1517,11 +1617,12 @@ hookIfExists("scripts/skills/actives/throw_net", function(q)
         if (!F.isEnabled() || _targetTile == null || !_targetTile.IsOccupiedByActor)
             return __original(_user, _targetTile);
         local target = _targetTile.getEntity();
-        if (target == null || !F.isAirborne(target))
+        if (target == null)
             return __original(_user, _targetTile);
-
         if (F.isGiantNetImmune(target) || M.getNetBlock(target) != null)
             return false;
+        if (!F.isAirborne(target))
+            return __original(_user, _targetTile);
 
         // Roll ranged accuracy vs airborne target unless triggered from Kingfisher's already-hit melee strike.
         if (!F.InKingfisherNet)
@@ -1568,7 +1669,7 @@ hookIfExists("scripts/skills/actives/pale_mount_web", function(q)
 
     q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
     {
-        if (_targetTile != null && _targetTile.IsOccupiedByActor && F.isGiantNetImmune(_targetTile.getEntity()))
+        if (F.isEnabled() && _targetTile != null && _targetTile.IsOccupiedByActor && F.isGiantNetImmune(_targetTile.getEntity()))
             return false;
         return __original(_originTile, _targetTile);
     };
@@ -1578,11 +1679,12 @@ hookIfExists("scripts/skills/actives/pale_mount_web", function(q)
         if (!F.isEnabled() || _targetTile == null || !_targetTile.IsOccupiedByActor)
             return __original(_user, _targetTile);
         local target = _targetTile.getEntity();
-        if (target == null || !F.isAirborne(target))
+        if (target == null)
             return __original(_user, _targetTile);
-
         if (F.isGiantNetImmune(target) || M.getNetBlock(target) != null)
             return false;
+        if (!F.isAirborne(target))
+            return __original(_user, _targetTile);
 
         local chance = F.getNetHitchance(_user, target, this);
         local roll = ::Math.rand(1, 100);

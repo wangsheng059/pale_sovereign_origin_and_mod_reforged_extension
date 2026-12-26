@@ -238,10 +238,12 @@ F.enumerateLiveLegalActions <- function( _entity )
                 continue;
             }
             local emittedActorTiles = {};
+            local isNetOrWebAct = (sid == "actives.throw_net" || sid == "actives.pale_mount_web" || sid.find("throw_net") != null);
             if (sid != "actives.pale_pass_under")
             {
                 foreach (vu in visActors)
                 {
+                    if (isNetOrWebAct && this.isPlanBGiantNetImmune(vu)) continue;
                     local vt = vu.getTile();
                     if (vt != null && ask.isUsableOn(vt, myTile))
                     {
@@ -329,7 +331,7 @@ F.enumerateLiveLegalActions <- function( _entity )
                     foreach (vu in visActors)
                     {
                         if (vu.isAlliedWith(::Const.Faction.Player)) continue;
-                        if (pfBagN != null && pfBagN.isGiantNetImmune(vu)) continue;
+                        if (this.isPlanBGiantNetImmune(vu)) continue;
                         local vt = vu.getTile();
                         if (vt == null) continue;
                         local d = myTile.getDistanceTo(vt);
@@ -731,7 +733,9 @@ F.shouldQueryPlanB <- function( _actor, _agent )
             || this.isPlanBHvtCasterOrSniper(soleFoe)
             || fSk0.hasSkill("racial.champion")
             || soleFoe.ClassName == "orc_berserker"
-            || fSk0.hasSkill("actives.charge");
+            || fSk0.hasSkill("actives.charge")
+            || fSk0.hasSkill("actives.pale_flamewing_breath")
+            || fSk0.hasSkill("actives.pale_mount_bone_dragon_breath");
         if (myZoc0 == 0 && minAllyD0 > 7 && !soleThreat) return null;
     }
 
@@ -1021,7 +1025,8 @@ F.shouldQueryPlanB <- function( _actor, _agent )
                         "actives.sb_heal_skill", "actives.sb_miracle_skill", "actives.sb_puri_skill",
                         "actives.pale_marrow_paste", "actives.rf_ancestral_summons",
                         "actives.rf_adjust_dented_armor", "actives.rf_adjust_dented_armor_ally",
-                        "actives.pale_pass_under"
+                        "actives.pale_pass_under", "actives.pale_mount_bone_dragon_breath",
+                        "actives.pale_wing_buffet_takeoff"
                     ])
                     {
                         local tSk = sks.getSkillByID(tacId);

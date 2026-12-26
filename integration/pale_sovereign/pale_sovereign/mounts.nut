@@ -51,12 +51,12 @@ local M = {
     Families = {},
     Mounts = {},
     Armors = {},
-    Tiers = [0, 5, 10, 18, 28],                                      // 冲撞阶值，下标为阶
+    Tiers = [0, 5, 10, 18, 28, 38],                                   // 冲撞阶值，下标为阶（1–5 阶）
     RamHeavyPct = [50, 75],                                           // 跑满最远距离时，重骑重量计入冲撞的比例（%）：[默认, 有铁蹄冲阵]
     RamLightPct = [25, 50],                                           // 同上，轻骑
     RamInitPct = 15,                                                  // 同上，净主动值（有效主动 − 坐骑疲劳，最低 0）计入冲撞的比例（%）
-    MountFatTierGrowth = [0, 0, 14, 27, 41],                          // 坐骑疲劳上限阶位成长（1–4 阶，拉大高低阶重骑续航差）
-    MountFatRecTierGrowth = [0, 0, 1, 2, 3],                          // 坐骑疲劳每回合恢复阶位成长（1–4 阶）
+    MountFatTierGrowth = [0, 0, 14, 27, 41, 55],                      // 坐骑疲劳上限阶位成长（1–5 阶，拉大高低阶重骑续航差）
+    MountFatRecTierGrowth = [0, 0, 1, 2, 3, 4],                       // 坐骑疲劳每回合恢复阶位成长（1–5 阶）
     MountFatUndeadMaxBonus = 10,                                      // 亡灵坐骑（含缚灵）疲劳上限加成
     MountFatUndeadRecBonus = 1,                                       // 亡灵坐骑（含缚灵）每回合恢复加成
     MountFatStepRelief = 1,                                           // 骑乘走路每格比步行少花的疲劳（每格至少 1）
@@ -83,8 +83,8 @@ local M = {
     LanceFootDmgMult = 0.65,                                          // 骑枪步战 1 技能伤害倍率
     LancePokeFootDmgMult = 0.85,                                      // 骑枪步战 2 技能短握刺击伤害倍率
     IsPreviewingCharge = false,                                       // 冲锋命中预览期间关闭贴身平刺惩罚
-    TrampleDamage = [null, [15, 22], [18, 28], [22, 34], [28, 40]],   // 践踏
-    WolfBleed = [0, 8, 10, 13, 16],                                   // 狼冲锋流血
+    TrampleDamage = [null, [15, 22], [18, 28], [22, 34], [28, 40], [34, 48]], // 践踏（1–5 阶）
+    WolfBleed = [0, 8, 10, 13, 16, 20],                               // 狼冲锋流血（1–5 阶）
     Listeners = {},
     Pathfinding = null,
     Battle = null
@@ -1058,7 +1058,7 @@ M.calcMountFatigueMax <- function( _mountID, _armorID = "", _riderWeight = 0, _i
     if (!(_mountID in this.Mounts))
         return this.MountFatMinMax;
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
-    local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
+    local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
     local baseMax = fam.MountFatMax + this.MountFatTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadMaxBonus : 0);
     local armorPen = (_armorID != null && _armorID in this.Armors) ? this.ArmorClasses[this.Armors[_armorID].Class].MountFatPenalty : 0;
@@ -1072,7 +1072,7 @@ M.calcMountFatigueRec <- function( _mountID, _isSpectral = false )
     if (!(_mountID in this.Mounts))
         return 10;
     local def = this.Mounts[_mountID], fam = this.Families[def.Family];
-    local tierIdx = ::Math.max(1, ::Math.min(4, def.Tier));
+    local tierIdx = ::Math.max(1, ::Math.min(5, def.Tier));
     local isUndead = def.Undead || _isSpectral;
     return fam.MountFatRec + this.MountFatRecTierGrowth[tierIdx] + (isUndead ? this.MountFatUndeadRecBonus : 0);
 };

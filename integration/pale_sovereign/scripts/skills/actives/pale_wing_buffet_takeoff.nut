@@ -1,7 +1,8 @@
-// Active skill: Wing Buffet Takeoff (振翼起飞) — Giant solo flyer break-out takeoff (4 AP / 26 Fat / 3T skill CD).
+// Active skill: Wing Buffet Takeoff — Giant solo flyer (4 AP / 26 self Fat) & T5 bone_dragon rider (4 AP / 26 mount Fat, 0 rider Fat) break-out takeoff (3T skill CD).
 this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
     m = {
-        CooldownUntilRound = 0
+        CooldownUntilRound = 0,
+        MountFatCost = 26
     },
 
     function create()
@@ -40,6 +41,33 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
         return actor instanceof ::WeakTableRef ? actor.get() : actor;
     }
 
+    function isBoneDragonRider( _actor = null )
+    {
+        local actor = _actor != null ? _actor : this.getActorSafe();
+        if (actor == null || !("Mounts" in ::PaleSovereign))
+            return false;
+        local M = ::PaleSovereign.Mounts;
+        local st = M.getState(actor);
+        return st != null && st.Riding && st.Mount != null && st.Mount.ID == "bone_dragon";
+    }
+
+    function onUpdate( _properties )
+    {
+        this.m.FatigueCost = this.isBoneDragonRider() ? 0 : 26;
+    }
+
+    function getFatigueCost()
+    {
+        if (this.isBoneDragonRider())
+            return 0;
+        return this.skill.getFatigueCost();
+    }
+
+    function getMountFatigueCost()
+    {
+        return this.isBoneDragonRider() ? this.m.MountFatCost : 0;
+    }
+
     function onCombatStarted()
     {
         this.m.CooldownUntilRound = 0;
@@ -56,9 +84,13 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
         if (!("Flight" in ::PaleSovereign))
             return "飞行系统未启用";
         local F = ::PaleSovereign.Flight;
+        local M = ::PaleSovereign.Mounts;
         local actor = this.getActorSafe();
         if (actor == null || !F.isEnabled() || !F.isFlyer(actor) || F.isAirborne(actor))
             return "当前不可使用";
+        local onBoneDragon = this.isBoneDragonRider(actor);
+        if (F.isFlyingRider(actor) && !onBoneDragon)
+            return "只有冥渊骨龙或巨型独立飞行单位可施展振翼起飞";
         if (F.hasWingInjury(actor))
             return "翼伤恢复前无法再次起飞";
         local p = actor.getCurrentProperties();
@@ -72,6 +104,14 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
         local stanceCd = F.getStanceCooldownLeft(actor);
         if (stanceCd > 0)
             return "姿态切换冷却中（还剩 " + stanceCd + " 回合）";
+        if (onBoneDragon)
+        {
+            local mState = M.getState(actor);
+            if (mState == null || ("Overweight" in mState && mState.Overweight))
+                return "护甲超重，无法起飞";
+            if (mState.MountFat + this.m.MountFatCost > mState.MountFatMax)
+                return "坐骑疲劳不足，无法起飞";
+        }
         if (!actor.isPlacedOnMap() || !F.canHoverAt(actor.getTile(), actor))
             return "当前位置无法升空";
         return null;
@@ -83,7 +123,11 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
             return true;
         local F = ::PaleSovereign.Flight;
         local actor = this.getActorSafe();
-        return !F.isEnabled() || actor == null || !F.isFlyer(actor) || F.isAirborne(actor);
+        if (!F.isEnabled() || actor == null || !F.isFlyer(actor) || F.isAirborne(actor))
+            return true;
+        if (F.isFlyingRider(actor) && !this.isBoneDragonRider(actor))
+            return true;
+        return false;
     }
 
     function isUsable()
@@ -97,6 +141,15 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
     {
         local ret = this.getDefaultUtilityTooltip();
         local nextID = 10;
+        if (this.isBoneDragonRider())
+        {
+            ret.push({
+                id = nextID++,
+                type = "text",
+                icon = "ui/icons/fatigue.png",
+                text = "消耗坐骑疲劳 [b]" + this.m.MountFatCost + "[/b] 点（骑手 [b]0[/b] 疲劳）"
+            });
+        }
         ret.push({
             id = nextID++,
             type = "text",
@@ -127,6 +180,8 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
         if (this.getBlockReason() != null || !_user.isPlacedOnMap())
             return false;
         local F = ::PaleSovereign.Flight;
+        local M = ::PaleSovereign.Mounts;
+        local onBoneDragon = this.isBoneDragonRider(_user);
         local origin = _user.getTile();
 
         // Push & stagger adjacent grounded hostiles without dealing damage.
@@ -162,6 +217,9 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
             if (!e.getSkills().hasSkill("effects.staggered"))
                 e.getSkills().add(::new("scripts/skills/effects/staggered_effect"));
         }
+
+        if (onBoneDragon)
+            M.addMountFatigue(_user, this.m.MountFatCost);
 
         local round = ("Time" in ::getroottable() && ::Time != null) ? ::Time.getRound() : 1;
         local ok = F.performTakeOff(_user, {

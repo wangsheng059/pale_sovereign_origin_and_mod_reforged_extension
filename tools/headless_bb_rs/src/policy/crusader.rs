@@ -362,6 +362,7 @@ pub fn execute_crusader_skill_rs(b: &mut FlatBattleState, uid: usize, target_uid
             p.min_r = rmin;
             p.max_r = rmax.max(1);
             p.dmg_mult = 1.0;
+            p.bypasses_ghost_ward = true;
             let (executed, landed_hit) = execute_attack_report_hit(b, uid, tu, &p);
             if !executed {
                 return false;

@@ -428,7 +428,13 @@ pub(super) fn share_hit(
     hp: i32, wear: i32, fixed: bool, burning: f32,
 ) -> Option<SplitOutput> {
     let m = &b.actors[target].mount;
-    if !m.riding || m.dur <= 0 || prof.ghost_touch || prof.is_soul_strike || prof.is_flames() {
+    if !m.riding
+        || m.dur <= 0
+        || prof.ghost_touch
+        || prof.is_soul_strike
+        || prof.is_flames()
+        || prof.mount_strike == MountStrike::DragonBreath
+    {
         return None;
     }
     let a = &b.actors[attacker];
@@ -521,6 +527,7 @@ pub(super) fn strike_damage(a: &FlatActor, prof: &AttackProfile) -> Option<(i32,
         MountStrike::Bite => Some((20 + 10 * tier, 40 + 10 * tier)),
         MountStrike::Venom if tier >= 3 => Some((45, 65)),
         MountStrike::Venom => Some((35, 55)),
+        MountStrike::DragonBreath => Some((42, 58)),
     }
 }
 

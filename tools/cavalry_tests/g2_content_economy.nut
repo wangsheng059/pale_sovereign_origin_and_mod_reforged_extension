@@ -271,7 +271,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             gilded_necroserpent = { Family = "serpent", Tier = 3, Undead = true, Dur = 100, Factory = "bone_scale_serpent_armor", SkelP = true }
         };
 
-        c.eq(M.Mounts.len(), 37, "total registered mounts == 37");
+        local groundMountCnt = 0;
+        foreach (mid, mdef in M.Mounts)
+            if (!("IsFlying" in mdef) || !mdef.IsFlying)
+                ++groundMountCnt;
+        c.eq(groundMountCnt, 37, "total registered ground mounts == 37");
+        c.eq(M.Mounts.len(), 64, "total registered mounts == 64 (37 ground + 27 flying)");
         local undeadCnt = 0, livingCnt = 0, skelCnt = 0;
         foreach (id, spec in expectedMounts)
         {
@@ -394,7 +399,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bone_scale_serpent_armor = { Armor = 75, Class = "medium", MinTier = 2, BoneRepair = false },
             nether_gold_serpent_armor = { Armor = 155, Class = "heavy", MinTier = 3, BoneRepair = true }
         };
-        c.eq(M.Armors.len(), 16, "total registered mount armors == 16");
+        local groundArmorCnt = 0;
+        foreach (gaid, gadef in M.Armors)
+            if (!("IsWingArmor" in gadef) || !gadef.IsWingArmor)
+                ++groundArmorCnt;
+        c.eq(groundArmorCnt, 16, "total registered ground mount armors == 16");
+        c.eq(M.Armors.len(), 28, "total registered mount armors == 28 (16 ground + 12 wing)");
         foreach (aid, aspec in expectedArmors)
         {
             c.ok(aid in M.Armors, "armor exists: " + aid);
@@ -1196,9 +1206,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 local shDefSp = M.getTargetShieldDefense(eMain, spAtk);
                 local pB2Sp = M.getPincerBonus(2, eMain, spAtk);
                 local prevCh = M.Battle.Charge;
-                M.Battle.Charge = { Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 22, Pincer = false, PincerTier = 0 };
+                M.Battle.Charge = { State = state, Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 22, Pincer = false, PincerTier = 0 };
                 local spP0 = rider.getSkills().buildPropertiesForUse(spAtk, eMain);
-                M.Battle.Charge = { Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 22, Pincer = true, PincerTier = 2 };
+                M.Battle.Charge = { State = state, Spectral = true, Phase = "spectral_weapon", Rider = rider, Target = eMain, WeaponBonus = 22, Pincer = true, PincerTier = 2 };
                 local spP2 = rider.getSkills().buildPropertiesForUse(spAtk, eMain);
                 M.Battle.Charge = prevCh;
                 c.approx(spP2.MeleeSkill - spP0.MeleeSkill, 10.0 + pB2Sp.ShieldBypass, 0.2, "spectral 180° rear-charge applies +10 hit + 50% shield bypass (" + shDefSp + " -> " + pB2Sp.ShieldBypass + ")");
@@ -1464,7 +1474,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             unicorn = "nightmare",
             serpent_mount = "necroserpent"
         };
-        c.eq(MC.BoneBindMap.len(), 17, "BoneBindMap has all 17 living mounts (incl. serpent_mount -> necroserpent)");
+        c.eq(MC.BoneBindMap.len(), 32, "BoneBindMap has all 32 living mounts (17 ground + 15 flying)");
         foreach (liv, und in expMap)
             c.eq(MC.BoneBindMap[liv], und, "BoneBindMap " + liv + " -> " + und);
 
@@ -2234,7 +2244,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(loaded.m.Value, adef.Value, aid + " fixed value after save/load");
             ++armorsChecked;
         }
-        c.eq(armorsChecked, 16, "all 16 mount armors verified against BBFusion");
+        c.eq(armorsChecked, 28, "all 28 mount armors (16 ground + 12 wing) verified against BBFusion");
 
         local mountsChecked = 0;
         foreach (mid, mdef in M.Mounts)
@@ -2246,7 +2256,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(::BBFusion.IsEligible(mItem), false, mid + " BBFusion.IsEligible == false");
             ++mountsChecked;
         }
-        c.eq(mountsChecked, 37, "all 37 mounts verified against BBFusion");
+        c.eq(mountsChecked, 64, "all 64 mounts (37 ground + 27 flying) verified against BBFusion");
 
         local ctrlScripts = [
             "scripts/items/weapons/arming_sword",

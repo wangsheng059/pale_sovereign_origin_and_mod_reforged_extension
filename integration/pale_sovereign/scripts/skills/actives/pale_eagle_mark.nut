@@ -1,4 +1,4 @@
-// Active skill: Eagle Mark (巨鹰标记) — Raptor family airborne mark (2 AP / 0 Fat, -10 RDef, 1 active mark per caster).
+// Active skill: Eagle Mark — Raptor family airborne mark (2 AP / 0 Fat, -10 RDef, 1 active mark per caster).
 this.pale_eagle_mark <- ::inherit("scripts/skills/skill", {
     m = {},
 
@@ -6,7 +6,7 @@ this.pale_eagle_mark <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "actives.pale_eagle_mark";
         this.m.Name = "巨鹰标记";
-        this.m.Description = "驱使高空盘旋的猛禽死死锁定一名敌军，使其远程防御降低 10 点（对投网与远程武器均生效）。同一施法者只能维持 1 个标记，落地或阵亡后自动解除。";
+        this.m.Description = "驱使高空盘旋的巨鹰死死锁定一名敌军，使其远程防御降低 10 点（对投网与远程武器均生效）。同一施法者只能维持 1 个标记，落地或阵亡后自动解除。";
         this.m.Icon = "skills/pale_eagle_mark.png";
         this.m.IconDisabled = "skills/pale_eagle_mark_sw.png";
         this.m.Overlay = "pale_eagle_mark";

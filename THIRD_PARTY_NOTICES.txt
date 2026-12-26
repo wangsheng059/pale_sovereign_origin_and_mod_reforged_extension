@@ -1,3 +1,7 @@
 Third-party material
 
 This repository includes third-party mods and modified third-party material. The MIT License in LICENSE applies only to material that Sheng Wang owns or has the right to license under MIT. It does not grant rights to third-party code, artwork, game assets, or other material. Those materials remain subject to their respective owners' terms. The presence of a file in this repository does not establish permission to redistribute or relicense it. Consult manifest.json and Readme.txt for source and mod information; individual permissions have not been verified.
+
+Original procedural audio assets (Flight System)
+
+The 91 audio files under integration/pale_sovereign/sounds/pale/flight/*.wav (16-bit PCM WAV, 44,100 Hz, Mono: 35 flight action sounds + 56 species vocalizations across eagle/frost-eagle, gryphon, vulture, raven/frost-raven, barrow-crows swarm, and giant/vampiric bat) are 100% original procedural Digital Signal Processing (DSP) synthesis generated deterministically by art/flight_p4_34/build_flight_audio.py with zero third-party samples or recordings.

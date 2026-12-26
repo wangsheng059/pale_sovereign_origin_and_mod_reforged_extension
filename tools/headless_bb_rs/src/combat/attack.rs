@@ -749,6 +749,14 @@ fn finish_blow(b: &mut FlatBattleState, [atk_uid, tgt_uid]: [usize; 2], blow: Op
     if b.actors[atk_uid].talents.has(Talent::Lightning) && prof.is_sword_blow() {
         super::beasts::chain_lightning(b, atk_uid, tgt_uid);
     }
+    if !prof.is_ranged
+        && !prof.later_hit
+        && b.actors[atk_uid].talents.has(Talent::Kingfisher)
+        && b.actors[tgt_uid].alive()
+    {
+        let hc = calc_hitchance(b, atk_uid, tgt_uid, prof);
+        let _ = super::flight::apply_kingfisher_melee_net(b, atk_uid, tgt_uid, prof, hc);
+    }
 }
 
 fn resolve_expected_hit(
@@ -856,7 +864,7 @@ fn resolve_expected_hit(
                 consume_offhand_training_if_active(b, atk_uid);
             }
         }
-        if prof.is_ranged && !prof.is_corpse_shot {
+        if prof.is_ranged && !prof.is_corpse_shot && prof.mount_strike == super::profile::MountStrike::None {
             if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
                 b.actors[atk_uid].flags &= !FL_IS_LOADED;
             } else if b.actors[atk_uid].ammo > 0 {
@@ -1486,8 +1494,12 @@ fn resolve_expected_hit(
     }
     let adjacent_enemy = b.actors[atk_uid].side != b.actors[actual_tgt].side
         && b.map.tile_dist(b.actors[atk_uid].tile, b.actors[actual_tgt].tile) == 1;
-    // Ghost Ward blocks 100% of damaging hits (never leak damage past active Ward in expected afterstate).
-    if b.actors[actual_tgt].pale.ward > 0 && (raw_reg > 0.0 || prof.is_crush_armor) {
+    // Ghost Ward blocks 100% of damaging non-spell physical hits (1st hit only on multi-hit skills).
+    if b.actors[actual_tgt].pale.ward > 0
+        && !prof.later_hit
+        && prof.is_physical_for_ghost_ward()
+        && (raw_reg > 0.0 || prof.is_crush_armor)
+    {
         if p_eff >= 0.50 {
             let _ = block_ghost_hit(b, atk_uid, actual_tgt, prof, true);
             if adjacent_enemy && b.actors[actual_tgt].pale.traits & GHOST_VOID_DUALITY != 0 {
@@ -2260,7 +2272,7 @@ fn resolve_hit_roll(
     let had_between_eyes = !prof.is_ranged && (b.actors[atk_uid].effects & EFF_BETWEEN_THE_EYES) != 0;
 
     // Ammo / reload state
-    if prof.is_ranged && !prof.is_corpse_shot && !prof.astray {
+    if prof.is_ranged && !prof.is_corpse_shot && !prof.astray && prof.mount_strike == super::profile::MountStrike::None {
         if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
             b.actors[atk_uid].flags &= !FL_IS_LOADED;
         } else if b.actors[atk_uid].ammo > 0 {

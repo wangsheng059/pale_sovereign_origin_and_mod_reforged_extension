@@ -1018,8 +1018,12 @@ pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) ->
         strike.arm_mult *= rules.armor_mult;
         if is_dive {
             let a_ref = &b.actors[uid];
-            if a_ref.mount.family == MountFamily::Gryphon
-                || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 4)
+            if a_ref.mount.breed == MountBreed::BoneDragon
+                || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 5)
+            {
+                strike.arm_mult += 0.20;
+            } else if a_ref.mount.family == MountFamily::Gryphon
+                || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier == 4)
             {
                 strike.arm_mult *= 1.15;
             }
@@ -1089,7 +1093,7 @@ fn apply_effects(
     was_staggered: bool, death_ride: bool, death_charge: bool,
 ) {
     let (uid, target) = (charge.rider, charge.target);
-    let tier = usize::from(b.actors[uid].mount.tier).min(4);
+    let tier = usize::from(b.actors[uid].mount.tier).min(5);
     let mut push = None;
     let mut blocked = false;
     if b.actors[target].alive() {
@@ -1138,9 +1142,16 @@ fn apply_effects(
     }
     let spread_terror = charge.mode == ChargeMode::Ground;
     if charge.mode != ChargeMode::Ground {
-        // T3+ Wyvern dive/airborne impact poison & Vampiric Bat dive +10 HP heal (§3.2).
+        // T3–T4 Wyvern dive/airborne impact poison, T5 Bone Dragon dive `-15` non-undead morale check (`龙威震慑`),
+        // & Vampiric Bat dive +10 HP heal (§3.2 / Spec Addendum 4).
         let a_mount = b.actors[uid].mount;
-        if a_mount.family == MountFamily::Wyvern && a_mount.tier >= 3 && b.actors[target].alive() {
+        let is_bone_dragon = a_mount.breed == MountBreed::BoneDragon
+            || (a_mount.family == MountFamily::Wyvern && a_mount.tier >= 5);
+        if is_bone_dragon {
+            if charge.mode == ChargeMode::Dive && b.actors[target].alive() && !b.actors[target].is_undead() {
+                check_morale_dir(b, target, -1, -15);
+            }
+        } else if a_mount.family == MountFamily::Wyvern && a_mount.tier >= 3 && b.actors[target].alive() {
             let t = &mut b.actors[target];
             if t.perks2 & PERK2_IMM_POISON == 0 && !t.is_undead() {
                 if t.mount.venom_turns == 0 {
@@ -1488,6 +1499,23 @@ pub(crate) fn charge_strike(b: &FlatBattleState, uid: usize, plan: &ChargePlan) 
         p.charge_bonus = if plan.brace { 0 } else { (plan.ram.distance + plan.ram.tier).clamp(0, 255) as u8 };
     } else {
         p.arm_mult *= b.actors[uid].mount.charge.armor_mult;
+        if plan.mode == ChargeMode::Dive {
+            let a_ref = &b.actors[uid];
+            if a_ref.mount.breed == MountBreed::BoneDragon
+                || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 5)
+            {
+                p.arm_mult += 0.20;
+            } else if a_ref.mount.family == MountFamily::Gryphon
+                || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier == 4)
+            {
+                p.arm_mult *= 1.15;
+            }
+            if a_ref.mount.breed == MountBreed::SanctumPegasus
+                && b.actors[plan.target].is_crusader_undead_target()
+            {
+                p.dmg_mult *= 1.10;
+            }
+        }
     }
     couch(b, uid, plan, &mut p);
     Some(p)
@@ -1499,8 +1527,12 @@ pub fn charge_value(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> f32 {
     p.pincer = plan.pincer;
     if plan.mode == ChargeMode::Dive {
         let a_ref = &b.actors[uid];
-        if a_ref.mount.family == MountFamily::Gryphon
-            || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 4)
+        if a_ref.mount.breed == MountBreed::BoneDragon
+            || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier >= 5)
+        {
+            p.arm_mult += 0.20;
+        } else if a_ref.mount.family == MountFamily::Gryphon
+            || (a_ref.mount.family == MountFamily::Wyvern && a_ref.mount.tier == 4)
         {
             p.arm_mult *= 1.15;
         }

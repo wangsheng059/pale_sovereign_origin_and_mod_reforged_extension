@@ -167,12 +167,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["raptor", {
-                Name = "猛禽", Reach = 1, Share = 35, Initiative = 40, Light = "always", LimitWeight = true,
-                MountFatMax = 86, MountFatRec = 16, IsFlying = true, SizeClass = 5,
+                Name = "巨鹰", Reach = 1, Share = 35, Initiative = 40, Light = "always", LimitWeight = true,
+                MountFatMax = 86, MountFatRec = 16, IsFlying = true, SizeClass = 7,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16], Max = 4, Turn = "any", Forest = true, Swamp = true }
             }],
             ["pegasus", {
-                Name = "天马", Reach = 2, Share = 40, Initiative = 30, Light = "armor", LimitWeight = false, IsHorse = true,
+                Name = "飞马", Reach = 2, Share = 40, Initiative = 30, Light = "armor", LimitWeight = false, IsHorse = true,
                 MountFatMax = 96, MountFatRec = 15, IsFlying = true, SizeClass = 7,
                 Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 6, 11, 16, 20], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
             }],
@@ -203,7 +203,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 Value = 400, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 3
             }],
             ["test_fly_medium", {
-                Name = "测试中型天马", Family = "pegasus", Tier = 2, Undead = false, Durability = 85,
+                Name = "测试中型飞马", Family = "pegasus", Tier = 2, Undead = false, Durability = 85,
                 Value = 900, Icon = "mounts/pale_mount_test_fly_medium_70x70.png", IsFlying = true, SizeClass = 7
             }],
             ["test_fly_heavy", {
@@ -212,7 +212,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }],
             ["test_fly_raptor", {
                 Name = "测试三阶金雕", Family = "raptor", Tier = 3, Undead = false, Durability = 80,
-                Value = 1200, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 5
+                Value = 1200, Icon = "mounts/pale_mount_test_fly_light_70x70.png", IsFlying = true, SizeClass = 7
             }],
             ["test_fly_undead", {
                 Name = "测试骸骨飞龙", Family = "wyvern", Tier = 3, Undead = true, Durability = 90,
@@ -296,7 +296,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         G13.AddedFamilies.clear();
 
         F.ForceEnabled = null;
-        setFlightSettingInMemory("PaleFlight_Enabled", false);
+        setFlightSettingInMemory("PaleFlight_Enabled", true);
         F.resetBattleState();
     }
 
@@ -375,8 +375,75 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         return ent;
     }
 
+    local function spawnRealP34Enemy( _script, _x, _y, _forceMountID = null, _forceArmorID = null )
+    {
+        local nobleFac = ::World.FactionManager.getFactionOfType(::Const.FactionType.NobleHouse).getID();
+        local u = T.spawnUnit(_script, nobleFac, _x, _y, false);
+        disableAsyncVSE(u);
+        try { u.assignRandomEquipment(); } catch (eEq) {}
+        u.setFaction(::Const.Faction.Enemy);
+        try { u.onSpawned(); } catch (eSp) {}
+        try { u.getSkills().onCombatStarted(); } catch (eCS) {}
+        disableAsyncVSE(u);
+        if (_forceMountID != null)
+        {
+            try { M.detach(u); } catch (eDet) {}
+            local rec = M.newRecord(_forceMountID, { Source = "test" });
+            if (_forceArmorID != null && _forceArmorID != "" && (_forceArmorID in M.Armors))
+                M.putArmor(rec, M.newArmorRecord(_forceArmorID));
+            M.attach(u, rec);
+            F.grantFlightSkills(u);
+            F.enterAirborne(u, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+        }
+        if ("Visuals" in F && F.Visuals != null && "refreshActor" in F.Visuals)
+            F.Visuals.refreshActor(u, true);
+        u.setHitpoints(u.getHitpointsMax());
+        u.setFatigue(0);
+        attachEnemyAI(u, false);
+        return u;
+    }
+
     local function spawnEnemyArchetype( _kind, _x, _y )
     {
+        if (_kind == "p3_orc_shaman")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/orc_shaman", _x, _y);
+        if (_kind == "p3_orc_sky_raider")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/orc_sky_raider", _x, _y);
+        if (_kind == "p3_orc_wyvern_rider")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/orc_wyvern_rider", _x, _y);
+        if (_kind == "p3_wild_wyvern_young")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/wild_wyvern_young", _x, _y);
+        if (_kind == "p3_orc_young")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/orc_young", _x, _y);
+        if (_kind == "p4_noble_pegasus_scout")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/noble_pegasus_scout", _x, _y);
+        if (_kind == "p4_noble_pegasus_knight")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/noble_pegasus_knight", _x, _y);
+        if (_kind == "p4_noble_gryphon_knight")
+            return spawnRealP34Enemy("scripts/entity/tactical/enemies/noble_gryphon_knight", _x, _y);
+        if (_kind == "p4_crusader_pegasus_paladin")
+            return spawnRealP34Enemy("scripts/entity/tactical/humans/pale_crusader_paladin", _x, _y, "sanctum_pegasus", "mail_barding");
+        if (_kind == "p4_crusader_pegasus_oath")
+            return spawnRealP34Enemy("scripts/entity/tactical/humans/pale_crusader_oathbringer", _x, _y, "sanctum_pegasus", "linen_caparison");
+        if (_kind == "p4_crusader_paladin_foot")
+        {
+            local cp = spawnRealP34Enemy("scripts/entity/tactical/humans/pale_crusader_paladin", _x, _y);
+            try { M.detach(cp); } catch (eCP) {}
+            return cp;
+        }
+        if (_kind == "p4_crusader_battle_monk")
+        {
+            local bm = spawnRealP34Enemy("scripts/entity/tactical/humans/pale_crusader_battle_monk", _x, _y);
+            try { M.detach(bm); } catch (eBM) {}
+            return bm;
+        }
+        if (_kind == "p4_crusader_witch_hunter")
+        {
+            local wh = spawnRealP34Enemy("scripts/entity/tactical/humans/pale_crusader_witch_hunter", _x, _y);
+            try { M.detach(wh); } catch (eWH) {}
+            return wh;
+        }
+
         if (_kind == "solo_small")
             return spawnEnemySoloFlyer("pale_test_flyer_small", _x, _y, true);
         if (_kind == "solo_med")
@@ -480,16 +547,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local bro = T.spawnUnit("scripts/entity/tactical/player", ::Const.Faction.Player, _x, _y, false);
         disableAsyncVSE(bro);
         try { bro.setStartValuesEx(["sellsword_background"], false); } catch (eBg) {}
-        bro.m.Level = 8;
+        bro.m.Level = 9;
         local bp = bro.getBaseProperties();
-        bp.Hitpoints = 92;
-        bp.Stamina = 122;
-        bp.Bravery = 68;
-        bp.Initiative = 108;
-        bp.MeleeSkill = 82;
-        bp.RangedSkill = 84;
-        bp.MeleeDefense = 24;
-        bp.RangedDefense = 14;
+        bp.Hitpoints = 104;
+        bp.Stamina = 132;
+        bp.Bravery = 76;
+        bp.Initiative = 112;
+        bp.MeleeSkill = 88;
+        bp.RangedSkill = 90;
+        bp.MeleeDefense = 28;
+        bp.RangedDefense = 16;
         bp.ActionPoints = 9;
 
         local items = bro.getItems();
@@ -750,8 +817,62 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(repA.rustMeleeTargetsAir, 0, "Board A: Rust emits 0 ground melee attacks against adjacent airborne flyers");
             }
 
-            // Board B: 2-tile consecutive airborne pass-under (`Tiles[1]` & `Tiles[2]` both airborne -> lands at `Tiles[3]`) + Spearman anti-dive Spearwall!
+            // Board A2: Grounded SizeClass >= 9 Giant Flying Mount Rider (net-immune even when Grounded!) + Enemy Ghost (effects.pale_ghost_ward gWard == 1)!
             T.despawnUnit(airGiantA);
+            local grdGiantRiderA2 = spawnEnemyArchetype("heavy_fly_knight", giantSpot.SquareCoords.X, giantSpot.SquareCoords.Y);
+            F.landActor(grdGiantRiderA2, "reset", null, 0);
+            grdGiantRiderA2.getSkills().update();
+            local ghostSpot = null;
+            for (local gd = 0; gd < 6; ++gd)
+            {
+                if (!lineA.Tiles[0].hasNextTile(gd)) continue;
+                local gnt = lineA.Tiles[0].getNextTile(gd);
+                if (gnt.IsEmpty && gnt.ID != lineA.Tiles[1].ID && gnt.ID != giantSpot.ID) { ghostSpot = gnt; break; }
+            }
+            local enemyGhostA2 = null;
+            if (ghostSpot != null)
+            {
+                enemyGhostA2 = T.spawnUnit("scripts/entity/tactical/enemies/ghost", ::Const.Faction.Enemy, ghostSpot.SquareCoords.X, ghostSpot.SquareCoords.Y, false);
+                disableAsyncVSE(enemyGhostA2);
+                try { enemyGhostA2.onSpawned(); } catch (eGS) {}
+                enemyGhostA2.getSkills().update();
+                T.ensureVisible(broA, enemyGhostA2.getTile());
+            }
+            T.revealArena(_arena.X + 6, _arena.Y + 4, 12);
+            T.lightArena();
+
+            local liveLegalA2 = PF.enumerateLiveLegalActions(broA);
+            local jsonA2 = PF.serializePublicLiveJsonStr(broA, broA.getAIAgent(), false, 9109);
+            if (enemyGhostA2 != null && enemyGhostA2.getSkills().hasSkill("effects.pale_ghost_ward"))
+                c.ok(jsonA2.find("\"gWard\":1") != null, "Board A2: Plan B board serializer exports gWard == 1 on enemy ghost");
+
+            callPlanBParityProbe(tscr, {
+                label = "BoardA2_GroundedGiantMountRiderNetBlock_And_GhostWard",
+                actorId = broA.getID(),
+                normalAirId = airNormA.getID(),
+                giantAirId = grdGiantRiderA2.getID(),
+                groundId = grdBackA.getID(),
+                normalAirX = lineA.Tiles[1].SquareCoords.X,
+                normalAirY = lineA.Tiles[1].SquareCoords.Y,
+                giantAirX = giantSpot.SquareCoords.X,
+                giantAirY = giantSpot.SquareCoords.Y,
+                jsonStr = jsonA2,
+                liveLegal = liveLegalA2
+            }, function(repA2)
+            {
+                c.ok(repA2 != null && repA2.ok == true, "Board A2 /plan_b_decide returned ok == true (" + (repA2 != null ? repA2.error : "timeout") + ")");
+                if (repA2 != null && repA2.ok)
+                {
+                    c.eq(repA2.extraInRustCount, 0, "Board A2: 0 phantom/illegal Rust actions with Grounded Size-9 rider & Ghost Ward (sample=" + repA2.extraInRustSample + ")");
+                    c.eq(repA2.missingFlightInRustCount, 0, "Board A2: 1:1 throw_net / melee parity with Grounded Size-9 rider & Ghost Ward (missing=" + repA2.missingFlightSample + ")");
+                    c.eq(repA2.rustNetTargetsGiant, false, "Board A2: both client & Rust exclude Grounded SizeClass >= 9 gryphon rider from throw_net");
+                }
+                if (enemyGhostA2 != null)
+                    T.despawnUnit(enemyGhostA2);
+                try { M.detach(grdGiantRiderA2); } catch (eDG2) {}
+                T.despawnUnit(grdGiantRiderA2);
+
+            // Board B: 2-tile consecutive airborne pass-under (`Tiles[1]` & `Tiles[2]` both airborne -> lands at `Tiles[3]`) + Spearman anti-dive Spearwall!
             T.equipLoadout(broA, "scripts/items/weapons/fighting_spear", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_scales", "scripts/items/helmets/closed_flat_top_helmet");
             broA.setActionPoints(9);
             broA.setFatigue(0);
@@ -894,6 +1015,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     });
                 });
             });
+            });
         });
     }
 
@@ -923,22 +1045,22 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             G13.OrigGetRound = ::Time.getRound;
 
         local playerRoles = ["spear_tank", "sword_tank", "greatsword_2h", "billhook_netter", "xbow_netter", "warbow_archer"];
-        local seedsPerFormation = 2;
+        local seedsPerFormation = 3;
         local formations = [
             {
-                ID = "p2_bench_light_flying_cav",
-                Enemies = ["light_fly_skirmisher", "light_fly_skirmisher", "light_fly_archer", "light_fly_archer", "enemy_inf_shield"],
-                Seeds = [22101, 22102, 22103, 22104, 22105, 22106].slice(0, seedsPerFormation)
+                ID = "p34_bench_orcs_wyverns",
+                Enemies = ["p3_orc_shaman", "p3_orc_sky_raider", "p3_orc_wyvern_rider", "p3_wild_wyvern_young", "p3_orc_young"],
+                Seeds = [33101, 33102, 33103]
             },
             {
-                ID = "p2_bench_heavy_flying_cav",
-                Enemies = ["heavy_fly_lancer", "heavy_fly_knight", "heavy_fly_knight", "enemy_inf_shield", "enemy_inf_pole"],
-                Seeds = [22201, 22202, 22203, 22204, 22205, 22206].slice(0, seedsPerFormation)
+                ID = "p34_bench_nobles_flight",
+                Enemies = ["p4_noble_pegasus_scout", "p4_noble_pegasus_knight", "p4_noble_gryphon_knight", "enemy_inf_shield", "enemy_inf_pole"],
+                Seeds = [33201, 33202, 33203]
             },
             {
-                ID = "p2_bench_solo_flyers",
-                Enemies = ["solo_small", "solo_small", "solo_med", "solo_med", "solo_large"],
-                Seeds = [22301, 22302, 22303, 22304, 22305, 22306].slice(0, seedsPerFormation)
+                ID = "p34_bench_crusaders_flight",
+                Enemies = ["p4_crusader_pegasus_paladin", "p4_crusader_pegasus_oath", "p4_crusader_paladin_foot", "p4_crusader_battle_monk", "p4_crusader_witch_hunter"],
+                Seeds = [33301, 33302, 33303]
             }
         ];
         local expectedPairs = formations.len() * seedsPerFormation;
@@ -1083,15 +1205,19 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 sideE.push(foe);
             }
 
-            // Purge previous leg's units + passive anchors from TurnSequenceBar queues and run initNextRound() BEFORE removeFromMap()!
+            // Despawn previous leg's units AFTER new sideP & sideE are on the map and strictly BEFORE tsb.initNextRound()
+            // so onRemovedFromMap can never nullify TurnSequenceBar's newly activated Round-1 entity!
             local oldIds = {};
             foreach (aid, _ in G13.AnchorIDs)
                 oldIds[aid] <- true;
+            T.Leftovers = [];
             foreach (oldU in prevAlive)
             {
                 oldIds[oldU.getID()] <- true;
                 try { if ("_autopilot" in oldU.m) oldU.cancelAIControl(); } catch (eCA) {}
                 try { M.detach(oldU); } catch (eDet) {}
+                try { tsb.removeEntity(oldU); } catch (eRem) {}
+                try { if (oldU.isPlacedOnMap()) oldU.removeFromMap(); } catch (eRM) {}
             }
             ::Tactical.Entities.m.IsCombatFinished = false;
             tsb.m.IsLocked = false;
@@ -1119,8 +1245,6 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             try { tsb.initNextRound(); }
             catch (eNR) { try { tsb.initNextTurn(true); } catch (eNT) {} }
-            foreach (oldU in prevAlive)
-                T.despawnUnit(oldU);
             G13.LegStartRawRound = G13.OrigGetRound();
             PF.resetState();
 
@@ -1242,25 +1366,25 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             try { ::Time.setVirtualSpeed(1.0); } catch (eSpd) {}
 
-            T.logPair("p2_planb_pair_summary", {
+            T.logPair("p34_planb_pair_summary", {
                 pairs = expectedPairs,
                 legs = jobs.len(),
                 planAWins = stats.PlanAWins,
                 planBWins = stats.PlanBWins,
                 planASurvivors = stats.PlanASurvivors,
                 planBSurvivors = stats.PlanBSurvivors,
-                lightA = stats.ByFormation["p2_bench_light_flying_cav"].AWins,
-                lightB = stats.ByFormation["p2_bench_light_flying_cav"].BWins,
-                heavyA = stats.ByFormation["p2_bench_heavy_flying_cav"].AWins,
-                heavyB = stats.ByFormation["p2_bench_heavy_flying_cav"].BWins,
-                soloA = stats.ByFormation["p2_bench_solo_flyers"].AWins,
-                soloB = stats.ByFormation["p2_bench_solo_flyers"].BWins,
+                orcsA = stats.ByFormation["p34_bench_orcs_wyverns"].AWins,
+                orcsB = stats.ByFormation["p34_bench_orcs_wyverns"].BWins,
+                noblesA = stats.ByFormation["p34_bench_nobles_flight"].AWins,
+                noblesB = stats.ByFormation["p34_bench_nobles_flight"].BWins,
+                crusadersA = stats.ByFormation["p34_bench_crusaders_flight"].AWins,
+                crusadersB = stats.ByFormation["p34_bench_crusaders_flight"].BWins,
                 pbCalls = stats.TotalPlanBCalls,
                 pbHits = stats.TotalPlanBHits,
                 pbTimeouts = stats.TotalPlanBTimeouts
             });
 
-            c.eq(jobs.len(), expectedLegs, "executed all " + expectedLegs + " legs (" + seedsPerFormation + " seeds x 3 placeholder formations x PlanA/PlanB)");
+            c.eq(jobs.len(), expectedLegs, "executed all " + expectedLegs + " legs (" + seedsPerFormation + " seeds x 3 P3/P4 formations [Orcs/Nobles/Crusaders] x PlanA/PlanB)");
             c.eq(stats.StalledLegs, 0, "0 stalled/deadlocked benchmark legs across all " + expectedLegs + " battles");
             c.eq(stats.PlanAContaminatedLegs, 0, "0 Plan B calls leaked during all " + expectedPairs + " Plan A baseline battles");
             c.eq(stats.PlanBOfflineLegs, 0, "all " + expectedPairs + " Plan B battles executed live HTTP decisions against plan_b_server.exe (totalCalls=" + stats.TotalPlanBCalls + ")");
@@ -1291,12 +1415,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         local grdLine = T.findStraightLine(_arena, 2);
         local kTile = grdLine != null ? grdLine.Tiles[0] : ::Tactical.getTileSquare(_arena.X + 3, _arena.Y + 3);
         local f1Tile = grdLine != null ? grdLine.Tiles[1] : ::Tactical.getTileSquare(_arena.X + 4, _arena.Y + 3);
-        local f2Tile = grdLine != null ? grdLine.Tiles[2] : ::Tactical.getTileSquare(_arena.X + 5, _arena.Y + 3);
-        local keeperBro = spawnPlayerWalkingBro("greatsword_2h", kTile.SquareCoords.X, kTile.SquareCoords.Y);
+        local keeperBro = spawnPlayerWalkingBro("sword_tank", kTile.SquareCoords.X, kTile.SquareCoords.Y);
+        T.equipLoadout(keeperBro, "scripts/items/weapons/arming_sword", "scripts/items/shields/heater_shield", "scripts/items/armor/coat_of_plates", "scripts/items/helmets/full_helm");
         local grdFoe1 = spawnEnemyArchetype("enemy_inf_pole", f1Tile.SquareCoords.X, f1Tile.SquareCoords.Y);
         T.equipLoadout(grdFoe1, "scripts/items/weapons/arming_sword", null, null, null);
-        grdFoe1.setHitpoints(15); // Clear 1-swing adjacent kill so top action is unambiguous across multi-threaded Rayon MCTS!
-        local grdFoe2 = spawnEnemyArchetype("enemy_inf_pole", f2Tile.SquareCoords.X, f2Tile.SquareCoords.Y);
+        grdFoe1.setHitpoints(10); // Unambiguous 1-swing actives.slash lethal kill (no competing 2-tile cleave tie under multi-threaded Rayon MCTS!)
+        local grdFoe2 = spawnEnemyArchetype("enemy_inf_pole", _arena.X + 10, _arena.Y + 6);
         keeperBro.setActionPoints(9);
         keeperBro.setFatigue(0);
         T.revealArena(_arena.X + 5, _arena.Y + 3, 8);

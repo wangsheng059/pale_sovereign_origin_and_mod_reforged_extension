@@ -8,10 +8,11 @@ use super::actor::{AllyRole, FlatActor, PetSpawnProfile, PetTemplateKind};
 use super::battle::{CavalryRound, FlatBattleState};
 use super::loadout::LiveActorSkillMap;
 use super::flight::{
-    FlightState, FL_FLIGHT_CAN_FLY, FL_FLIGHT_SOLO, FL_FLIGHT_WING_INJ,
+    FlightState, FL_FLIGHT_BONE_DRAGON_BREATH, FL_FLIGHT_CAN_FLY, FL_FLIGHT_CAN_WING_BUFFET,
+    FL_FLIGHT_GIANT_NET_IMM, FL_FLIGHT_SOLO, FL_FLIGHT_WING_INJ,
 };
 use super::hide::Hide;
-use super::mount::MountState;
+use super::mount::{mount_floor, MountState, RiderKind};
 use super::names::{perk2_str_to_bit, perk_str_to_bit};
 use super::snapshot::parse_snapshot_json;
 use super::{LIVE_TQ_FALLBACK_COUNT, MAX_ACTORS, MAX_TILES, MAX_TQ};
@@ -1720,6 +1721,17 @@ fn parse_live_public_value_inner(
             }
 
             a.parse_pale_combat(av, false);
+            if av.get("hasKingF").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false)
+                || av
+                    .get("perks")
+                    .and_then(Value::as_array)
+                    .is_some_and(|arr| arr.iter().any(|p| p.as_str() == Some("perk.rf_kingfisher")))
+            {
+                a.talents.learn(super::Talent::Kingfisher);
+                if av.get("kfSpent").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(false) {
+                    a.kingfisher_trapped_uid = -2;
+                }
+            }
 
             if let Some(aw) = av.get("armWt").and_then(|x| x.as_i64()) {
                 a.armor_weight = aw.clamp(0, 200) as i16;
@@ -1743,9 +1755,59 @@ fn parse_live_public_value_inner(
                 a.mount.start_tile = tile("st");
                 a.mount.own_tile = tile("ot");
             }
+            let mt_giant_sz: Option<u8> = if a.mount.riding && a.mount.family.is_flying_family() {
+                Some(a.mount.effective_size_value())
+            } else {
+                None
+            };
+            let cls_low = av["cls"]
+                .as_str()
+                .or_else(|| av["class"].as_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let infer_rsw = |act: &FlatActor, cls_low: &str| -> i32 {
+                if matches!(act.mount.rider, RiderKind::Ghost | RiderKind::Spectral)
+                    || (act.effects & EFF_GHOST_RACIAL) != 0
+                {
+                    0
+                } else if act.talents.has(super::Talent::FleshGolem)
+                    || cls_low.contains("flesh_golem")
+                    || cls_low.contains("colossus")
+                {
+                    6
+                } else if cls_low.contains("orc")
+                    || act.talents.has(super::Talent::Draugr)
+                    || cls_low.contains("draugr")
+                    || cls_low.contains("bloated")
+                    || cls_low.contains("dread_corpse")
+                {
+                    5
+                } else if (act.flags & (FL_IS_GOBLIN | FL_SKELETON | FL_LICH)) != 0
+                    || cls_low.contains("goblin")
+                    || cls_low.contains("skeleton")
+                    || cls_low.contains("mummy")
+                    || cls_low.contains("pale_lich")
+                    || act.talents.has(super::Talent::LichWard)
+                {
+                    3
+                } else {
+                    4
+                }
+            };
             if av["fl"].is_object() {
                 let fl = &av["fl"];
                 a.flight = FlightState::from_json(fl);
+                if fl.get("rsw").is_none() && !a.flight.is_solo() {
+                    a.flight.rider_self_weight = infer_rsw(&a, &cls_low);
+                }
+                if let Some(msz) = mt_giant_sz {
+                    if fl.get("sz").is_none() {
+                        a.flight.size_value = msz;
+                    }
+                    if a.flight.size_value >= 9 {
+                        a.flight.flags |= FL_FLIGHT_GIANT_NET_IMM;
+                    }
+                }
                 if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() {
                     if let Some(ff) = fl.get("ffat").and_then(Value::as_i64) {
                         a.mount.fat = ff.clamp(0, 999) as i16;
@@ -1754,13 +1816,39 @@ fn parse_live_public_value_inner(
                         a.mount.fat_max = ffm.clamp(1, 999) as i16;
                         a.mount.fat = a.mount.fat.min(a.mount.fat_max);
                     }
-                    if fl.get("dvm").is_none() && a.mount.family.is_flying_family() {
-                        a.flight.dive_mult_pct = a.mount.family.default_dive_ram_pct();
+                    if a.mount.breed == crate::state::MountBreed::BoneDragon {
+                        a.mount.tier = a.mount.tier.max(5);
+                        a.mount.undead = true;
+                        a.mount.skeletal_piercing = true;
+                        a.mount.no_daze = true;
+                        a.mount.keep_ap = true;
+                        a.flight.flags |= FL_FLIGHT_GIANT_NET_IMM
+                            | FL_FLIGHT_BONE_DRAGON_BREATH
+                            | FL_FLIGHT_CAN_WING_BUFFET;
+                        if fl.get("sz").is_none() {
+                            a.flight.size_value = 11;
+                        }
+                        if fl.get("dvm").is_none() {
+                            a.flight.dive_mult_pct = 140;
+                        }
+                        if fl.get("grm").is_none() {
+                            a.flight.ground_ram_pct = 80;
+                        }
+                    } else {
+                        if fl.get("dvm").is_none() && a.mount.family.is_flying_family() {
+                            a.flight.dive_mult_pct = a.mount.family.default_dive_ram_pct();
+                        }
+                        if fl.get("grm").is_none() && a.mount.family.is_flying_family() {
+                            a.flight.ground_ram_pct = a.mount.family.default_ground_ram_pct();
+                        }
                     }
-                    if fl.get("grm").is_none() && a.mount.family.is_flying_family() {
-                        a.flight.ground_ram_pct = a.mount.family.default_ground_ram_pct();
-                    }
+                    let sad_w = if a.mount.saddle > 0 { i32::from(a.mount.saddle_weight.max(0)) } else { 0 };
+                    let w = i32::from(a.flight.size_value)
+                        + a.flight.rider_self_weight.max(0)
+                        + mount_floor((i32::from(a.mount.load.max(0)) + sad_w) as f32 * 0.15);
+                    a.flight.root_hover_w = w.clamp(0, 200) as i16;
                 } else if a.flight.is_solo() {
+                    a.flight.root_hover_w = i16::from(a.flight.body_weight);
                     if let Some(ff) = fl.get("ffat").and_then(Value::as_i64) {
                         a.fat = ff.clamp(0, 999) as i16;
                     }
@@ -1771,8 +1859,34 @@ fn parse_live_public_value_inner(
                 }
             } else if a.mount.riding && a.mount.family.is_flying_family() {
                 a.flight.flags |= FL_FLIGHT_CAN_FLY;
-                a.flight.dive_mult_pct = a.mount.family.default_dive_ram_pct();
-                a.flight.ground_ram_pct = a.mount.family.default_ground_ram_pct();
+                if a.mount.breed == crate::state::MountBreed::BoneDragon {
+                    a.mount.tier = a.mount.tier.max(5);
+                    a.mount.undead = true;
+                    a.mount.skeletal_piercing = true;
+                    a.mount.no_daze = true;
+                    a.mount.keep_ap = true;
+                    a.flight.dive_mult_pct = 140;
+                    a.flight.ground_ram_pct = 80;
+                    a.flight.flags |= FL_FLIGHT_GIANT_NET_IMM
+                        | FL_FLIGHT_BONE_DRAGON_BREATH
+                        | FL_FLIGHT_CAN_WING_BUFFET;
+                } else {
+                    a.flight.dive_mult_pct = a.mount.family.default_dive_ram_pct();
+                    a.flight.ground_ram_pct = a.mount.family.default_ground_ram_pct();
+                }
+                a.flight.rider_self_weight = infer_rsw(&a, &cls_low);
+                if let Some(msz) = mt_giant_sz {
+                    a.flight.size_value = msz;
+                    let sad_w = if a.mount.saddle > 0 { i32::from(a.mount.saddle_weight.max(0)) } else { 0 };
+                    let w = i32::from(msz)
+                        + a.flight.rider_self_weight.max(0)
+                        + mount_floor((i32::from(a.mount.load.max(0)) + sad_w) as f32 * 0.15);
+                    a.flight.body_weight = w.clamp(1, 60) as u8;
+                    a.flight.root_hover_w = w.clamp(0, 200) as i16;
+                    if msz >= 9 {
+                        a.flight.flags |= FL_FLIGHT_GIANT_NET_IMM;
+                    }
+                }
             }
             if a.mount.riding && a.flight.can_fly() && !a.flight.is_solo() && a.effects & EFF_GHOST_RACIAL == 0 {
                 if i32::from(a.mount.dur) * 100 <= i32::from(a.mount.dur_max.max(1)) * 35 {
@@ -1820,17 +1934,54 @@ fn parse_live_public_value_inner(
                         Some(SLAY_MOUNT_SID) => SWEP_SLAY_MOUNT,
                         Some(LANCE_THRUST_SID) => SWEP_LANCE_THRUST,
                         Some(LANCE_POKE_SID) => SWEP_LANCE_POKE,
-                        Some("actives.ignite_firelance") => SWEP_FLAMES,
+                        Some(
+                            "actives.ignite_firelance"
+                            | "actives.pale_vulture_ember"
+                            | "actives.pale_mount_vulture_ember"
+                            | "actives.pale_flamewing_breath",
+                        ) => SWEP_FLAMES,
                         Some("actives.bash" | "actives.knock_out" | "actives.knock_over" | "actives.crumble" | "actives.golem_bash"
                             | "actives.golem_batter" | "actives.golem_knock_out") => SWEP_TIRING,
                         Some("actives.cudgel" | "actives.strike_down") => SWEP_EXHAUSTING,
                         Some("actives.hammer" | "actives.batter") => SWEP_MIN_TEN,
-                        Some("actives.ghastly_touch" | "actives.ph_champ_ghastly_touch") => SWEP_GHASTLY,
+                        Some("actives.ghastly_touch" | "actives.ph_champ_ghastly_touch" | "actives.pale_ghost_touch") => SWEP_GHASTLY,
                         Some("actives.greater_flesh_golem_attack") => SWEP_STUNS,
                         Some("actives.censer_strike") => SWEP_CENSER,
                         _ => 0,
                     };
                     let sid = sk_slots.get(ri).and_then(|row| row[0].as_str()).unwrap_or("");
+                    if matches!(
+                        sid,
+                        "actives.orc_shaman_skull_crack"
+                            | "actives.orc_shaman_totem_gaze"
+                            | "actives.orc_shaman_ere_we_go"
+                            | "actives.pale_orc_skull_crush"
+                            | "actives.pale_orc_totem_gaze"
+                            | "actives.pale_crusader_holy_smite"
+                            | "actives.pale_crusader_holy_smite_skill"
+                            | "actives.pale_crusader_sanctify"
+                            | "actives.pale_crusader_sanctify_skill"
+                            | "actives.pale_crusader_indictment"
+                            | "actives.pale_crusader_indictment_skill"
+                            | "actives.pale_crusader_redemption"
+                            | "actives.pale_crusader_redemption_skill"
+                            | "actives.pale_soul_strike"
+                            | "actives.pale_corpse_shot"
+                            | "actives.pale_corpse_hurl"
+                            | "actives.pale_ghost_touch"
+                            | "actives.ghastly_touch"
+                            | "actives.ph_champ_ghastly_touch"
+                            | "actives.pale_bat_shriek"
+                            | "actives.pale_bat_blood_shriek"
+                            | "actives.pale_mount_bat_shriek"
+                            | "actives.pale_frost_raven_cry"
+                            | "actives.pale_crow_blind"
+                            | "actives.pale_barrow_crows_blind"
+                            | "actives.pale_mount_bone_dragon_breath"
+                    ) {
+                        a.slot_dmg_meta[idx] =
+                            (a.slot_dmg_meta[idx] & !(SDMG_CUTTING | SDMG_BLUNT | SDMG_PIERCING)) | SDMG_KNOWN;
+                    }
                     if sid.starts_with("actives.golem_") || sid.contains("flesh_golem_attack") {
                         a.talents.learn(super::Talent::FleshGolem);
                     }

@@ -1,4 +1,4 @@
-// Active skill: Beast Charge / Pounce (猛扑) — Solo flyer unified charge (Grounded 6 AP / 2-3 tiles; Airborne 7 AP / 2-4 tiles).
+// Active skill: Beast Charge / Pounce — Solo flyer unified charge (Grounded 6 AP / 2-3 tiles; Airborne 7 AP / 2-4 tiles).
 this.pale_beast_charge <- ::inherit("scripts/skills/skill", {
     m = {
         PreferredLanding = null

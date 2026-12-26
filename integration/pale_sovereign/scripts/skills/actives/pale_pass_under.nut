@@ -1,4 +1,4 @@
-// Active skill: Pass Under (从下方穿过) — Ground unit passes straight beneath 1–2 adjacent airborne units to the empty tile beyond.
+// Active skill: Pass Under — Ground unit passes straight beneath 1-2 adjacent airborne units to the empty tile beyond.
 this.pale_pass_under <- ::inherit("scripts/skills/skill", {
     m = {
         PendingCost = null

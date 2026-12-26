@@ -3518,7 +3518,7 @@ MC.refundMountForgeSlot <- function( _town, _slot )
     if (flags.getAsInt(S.forgeSlotFlag(_slot, "Paid")) != 1)
         return;
 
-    // Refund exact upfront-removed mount or armor record first.
+    // Refund exact upfront-removed mount(s) or armor record first.
     local packedMount = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec"));
     if (typeof packedMount == "string" && packedMount != "")
     {
@@ -3526,6 +3526,14 @@ MC.refundMountForgeSlot <- function( _town, _slot )
         if (mRec != null)
             M.storeRecord(mRec, false);
         flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), "");
+    }
+    local packedMount2 = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec2"));
+    if (typeof packedMount2 == "string" && packedMount2 != "")
+    {
+        local mRec2 = M.unpack(packedMount2);
+        if (mRec2 != null)
+            M.storeRecord(mRec2, false);
+        flags.set(S.forgeSlotFlag(_slot, "PaidMountRec2"), "");
     }
     local packedArmor = flags.get(S.forgeSlotFlag(_slot, "PaidArmorRec"));
     if (typeof packedArmor == "string" && packedArmor != "")
@@ -3563,6 +3571,7 @@ MC.clearMountForgeFlags <- function( _town, _slot )
 {
     local flags = _town.getFlags();
     flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), "");
+    flags.set(S.forgeSlotFlag(_slot, "PaidMountRec2"), "");
     flags.set(S.forgeSlotFlag(_slot, "PaidArmorRec"), "");
     foreach (k, _ in this.ItemRelPaths)
         flags.set(S.forgeSlotFlag(_slot, "PaidMKey." + k), 0);
@@ -3580,23 +3589,97 @@ MC.payMountForgeUpfront <- function( _town, _slot, _job, _extra )
         local recipe = this.findForgeRecipe(parsed.First);
         if (recipe == null || tier < recipe.MinCastle)
             return false;
-        local reqItem = null, reqRec = null;
-        if (recipe.ReqMount != null)
+        if (("ReqAscended" in recipe) && recipe.ReqAscended && !("isAscended" in S && S.isAscended()))
+            return false;
+
+        local reqCount = ("ReqMountCount" in recipe && recipe.ReqMountCount != null)
+            ? recipe.ReqMountCount.tointeger()
+            : (recipe.ReqMount != null ? 1 : 0);
+        local reqItems = [];
+        local reqRecs = [];
+        if (recipe.ReqMount != null && reqCount > 0)
         {
-            reqItem = this.findStashMountByUID(parsed.Second);
-            if (reqItem == null)
-                return false;
-            reqRec = reqItem.getRecord();
-            if (!this.matchesForgeReqMount(recipe, reqRec))
-                return false;
+            if (reqCount >= 2)
+            {
+                local rawUids = parsed.Second;
+                local commaIdx = rawUids.find(",");
+                if (commaIdx != null)
+                {
+                    local u1 = rawUids.slice(0, commaIdx);
+                    local u2 = rawUids.slice(commaIdx + 1);
+                    if (u1 == "" || u2 == "" || u1 == u2)
+                        return false;
+                    local it1 = this.findStashMountByUID(u1);
+                    local it2 = this.findStashMountByUID(u2);
+                    if (it1 == null || it2 == null || it1 == it2)
+                        return false;
+                    local r1 = it1.getRecord(), r2 = it2.getRecord();
+                    if (r1 == null || r2 == null || r1.UID == r2.UID || !this.matchesForgeReqMount(recipe, r1) || !this.matchesForgeReqMount(recipe, r2))
+                        return false;
+                    reqItems.push(it1);
+                    reqItems.push(it2);
+                    reqRecs.push(r1);
+                    reqRecs.push(r2);
+                }
+                else
+                {
+                    local allMats = this.stashMountItems(@(it, rec) MC.matchesForgeReqMount(recipe, rec));
+                    local it1 = rawUids != "" ? this.findStashMountByUID(rawUids) : (allMats.len() > 0 ? allMats[0].Item : null);
+                    if (it1 == null || !this.matchesForgeReqMount(recipe, it1.getRecord()))
+                        return false;
+                    local r1 = it1.getRecord();
+                    local it2 = null, r2 = null;
+                    foreach (cand in allMats)
+                    {
+                        if (cand.Record != null && cand.Record.UID != r1.UID && cand.Item != it1)
+                        {
+                            it2 = cand.Item;
+                            r2 = cand.Record;
+                            break;
+                        }
+                    }
+                    if (it2 == null || r2 == null)
+                        return false;
+                    reqItems.push(it1);
+                    reqItems.push(it2);
+                    reqRecs.push(r1);
+                    reqRecs.push(r2);
+                }
+            }
+            else
+            {
+                local it1 = this.findStashMountByUID(parsed.Second);
+                if (it1 == null)
+                    return false;
+                local r1 = it1.getRecord();
+                if (!this.matchesForgeReqMount(recipe, r1))
+                    return false;
+                reqItems.push(it1);
+                reqRecs.push(r1);
+            }
         }
         if (!this.payCost(recipe.Reserve, recipe.Money, recipe.Items))
             return false;
 
-        if (reqItem != null)
+        if (reqItems.len() >= 2)
         {
-            flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), M.pack(reqRec));
-            ::World.Assets.getStash().remove(reqItem);
+            // Strip any attached bardings from both prerequisite mounts back to stash upfront before consuming them.
+            for (local mi = 0; mi < reqRecs.len(); ++mi)
+            {
+                local strippedArm = M.takeArmor(reqRecs[mi]);
+                if (strippedArm != null)
+                    M.storeRecord(strippedArm, true);
+            }
+            flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), M.pack(reqRecs[0]));
+            flags.set(S.forgeSlotFlag(_slot, "PaidMountRec2"), M.pack(reqRecs[1]));
+            foreach (rmIt in reqItems)
+                ::World.Assets.getStash().remove(rmIt);
+        }
+        else if (reqItems.len() == 1)
+        {
+            flags.set(S.forgeSlotFlag(_slot, "PaidMountRec"), M.pack(reqRecs[0]));
+            flags.set(S.forgeSlotFlag(_slot, "PaidMountRec2"), "");
+            ::World.Assets.getStash().remove(reqItems[0]);
         }
         foreach (pair in recipe.Items)
             if (pair[1] > 0)
@@ -3709,6 +3792,14 @@ MC.completeMountForgeSlot <- function( _town, _slot, _job )
         local packedMount = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec"));
         if (typeof packedMount == "string" && packedMount != "")
             oldMountRec = M.unpack(packedMount);
+        local packedMount2 = flags.get(S.forgeSlotFlag(_slot, "PaidMountRec2"));
+        if (typeof packedMount2 == "string" && packedMount2 != "")
+        {
+            local oldMountRec2 = M.unpack(packedMount2);
+            local oldArmor2 = oldMountRec2 != null ? M.takeArmor(oldMountRec2) : null;
+            if (oldArmor2 != null)
+                M.storeRecord(oldArmor2, true);
+        }
         local oldArmor = oldMountRec != null ? M.takeArmor(oldMountRec) : null;
         local outDef = M.Mounts[recipe.Output];
         local reused = this.claimMatchingOwnedFactoryArmor(oldMountRec, oldArmor, outDef.FactoryArmor);
@@ -3803,12 +3894,15 @@ MC.isMountForgeJobAffordable <- function( _key, _town = null )
         {
             if (tier < r.MinCastle)
                 continue;
+            if (("ReqAscended" in r) && r.ReqAscended && !("isAscended" in S && S.isAscended()))
+                continue;
             if (!this.canAffordCost(r.Reserve, r.Money, r.Items))
                 continue;
             if (r.ReqMount != null)
             {
+                local reqCnt = ("ReqMountCount" in r && r.ReqMountCount != null) ? r.ReqMountCount.tointeger() : 1;
                 local mats = this.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
-                if (mats.len() == 0)
+                if (mats.len() < reqCnt)
                     continue;
             }
             return true;
@@ -4047,21 +4141,24 @@ if ("CastleJobs" in S)
                 {
                     local r = fr;
                     local extra = r.Key, block = tier < r.MinCastle ? "需要古堡 " + r.MinCastle + " 级" : "", need = "";
-                    if (r.ReqMount != null)
+                    if (block == "" && ("ReqAscended" in r) && r.ReqAscended && !("isAscended" in S && S.isAscended()))
+                        block = "需要导师登阶尸妖王";
+                    local reqCnt = ("ReqMountCount" in r && r.ReqMountCount != null) ? r.ReqMountCount.tointeger() : (r.ReqMount != null ? 1 : 0);
+                    if (r.ReqMount != null && reqCnt > 0)
                     {
                         need = "ReqLabel" in r && r.ReqLabel != null ? r.ReqLabel : M.Mounts[r.ReqMount].Name + ("ReqWreck" in r && r.ReqWreck ? "残骸" : "");
                         local mats = MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
-                        if (mats.len() > 0)
-                            extra = r.Key + ":" + mats[0].Record.UID;
+                        if (mats.len() >= reqCnt)
+                            extra = reqCnt >= 2 ? (r.Key + ":" + mats[0].Record.UID + "," + mats[1].Record.UID) : (r.Key + ":" + mats[0].Record.UID);
                         else if (block == "")
-                            block = "仓库里没有" + need;
+                            block = reqCnt >= 2 ? ("需要 " + reqCnt + " 具" + need + "（当前 " + mats.len() + "/" + reqCnt + "）") : ("仓库里没有" + need);
                     }
                     local outName = r.Kind == "weapon" ? r.Name : (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name;
                     local label = (("IsUpgrade" in r) && r.IsUpgrade && r.ReqMount != null && r.ReqMount in M.Mounts)
-                        ? ("升级【" + M.Mounts[r.ReqMount].Name + " → " + outName + "】")
+                        ? ("升级【" + (reqCnt >= 2 ? (reqCnt + " 具") : "") + M.Mounts[r.ReqMount].Name + " → " + outName + "】")
                         : ("淬炼【" + outName + "】");
                     MC.recipeOption(_screen, label, r, r.Output,
-                        @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + 1 具" + need) + "（5 天）");
+                        @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + " + reqCnt + " 具" + need) + "（5 天）");
                 }
             }
             else if (recipe.Key == "mount_desecrate")

@@ -9,7 +9,7 @@ this.pale_forced_landing_effect <- ::inherit("scripts/skills/skill", {
     {
         this.m.ID = "effects.pale_forced_landing";
         this.m.Name = "失力迫降";
-        this.m.Description = "坐骑体力不支被迫降落，落地时阵脚不稳，本回合与下回合行动受限。";
+        this.m.Description = "坐骑疲劳值耗尽被迫降落，落地时阵脚不稳，本回合与下回合行动受限。";
         this.m.Icon = "skills/pale_forced_landing.png";
         this.m.IconDisabled = "skills/pale_forced_landing.png";
         this.m.IconMini = "pale_forced_landing_mini";

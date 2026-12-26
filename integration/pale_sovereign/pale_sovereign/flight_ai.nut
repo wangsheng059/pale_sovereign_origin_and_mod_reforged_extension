@@ -148,6 +148,7 @@ local FAI = {
         ["actives.pale_eagle_mark"] = true,
         ["actives.pale_wyvern_spit"] = true,
         ["actives.pale_mount_wyvern_spit"] = true,
+        ["actives.pale_mount_bone_dragon_breath"] = true,
         ["actives.pale_vulture_ember"] = true,
         ["actives.pale_mount_vulture_ember"] = true,
         ["actives.pale_ash_vulture_embers"] = true,
@@ -1482,6 +1483,50 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
     // Vulture scavenge (grounded heal or hurt land-to-scavenge).
     consider(this.findBestVultureScavengeOption(_behavior, _actor, _failedKeys));
 
+    // T5 bone_dragon cone breath evaluation (Airborne range 1-3 / Grounded range 1-2; spares friendly undead, guards mount fatigue).
+    local bdBreathSk = _actor.getSkills().getSkillByID("actives.pale_mount_bone_dragon_breath");
+    if (bdBreathSk != null && !bdBreathSk.isHidden() && bdBreathSk.isUsable() && bdBreathSk.isAffordable())
+    {
+        local bdCost = 20;
+        try { bdCost = bdBreathSk.getMountFatigueCost(); } catch (eBDC) { bdCost = 20; }
+        local reserveForHover = F.isAirborne(_actor) ? hoverCost : 0;
+        if (mountAvail - bdCost >= reserveForHover)
+        {
+            foreach (foe in _enemies)
+            {
+                if (!AI.isEntityValid(foe))
+                    continue;
+                local ft = foe.getTile();
+                local d = origin.getDistanceTo(ft);
+                if (d < bdBreathSk.getMinRange() || d > bdBreathSk.getMaxRange() || !AI.isTileVisibleForAI(_actor, ft) || !bdBreathSk.isUsableOn(ft))
+                    continue;
+                local bKey = "flyer_skill:actives.pale_mount_bone_dragon_breath:" + ft.ID;
+                if (_failedKeys != null && (bKey in _failedKeys))
+                    continue;
+                local splash = 0;
+                local cDir = origin.getDirectionTo(ft);
+                foreach (nd in [(cDir + 5) % 6, (cDir + 1) % 6])
+                {
+                    if (!ft.hasNextTile(nd))
+                        continue;
+                    local nt = ft.getNextTile(nd);
+                    if (nt.IsOccupiedByActor)
+                    {
+                        local ne = unwrap(nt.getEntity());
+                        if (AI.isEntityValid(ne) && !ne.isAlliedWith(_actor) && F.sameLayer(foe, ne))
+                            ++splash;
+                    }
+                }
+                local val = 1.40 + splash * 0.35 + (!foe.getFlags().has("undead") ? 0.15 : 0.0);
+                consider({
+                    Mode = "flyer_skill", Key = bKey, Skill = bdBreathSk, SkillID = "actives.pale_mount_bone_dragon_breath",
+                    Target = foe, TargetID = foe.getID(), TargetTile = ft, StepTile = null, LandingTile = null,
+                    Plan = null, Score = scoreBase * val, Priority = "normal", PaidAP = bdBreathSk.getActionPointCost()
+                });
+            }
+        }
+    }
+
     if (F.isAirborne(_actor))
     {
         local turnsLeft = F.getHoverTurnsLeft(_actor);
@@ -1680,9 +1725,28 @@ FAI.evaluateFlyingRiderFlightLayer <- function( _behavior, _actor, _role, _curre
         return best;
     }
 
-    // Grounded flying rider: evaluate `pale_take_off` ONLY when `!wingInj` and `mountAvail >= takeOffCost + 2 * hoverCost` (§7.4 #3)!
+    // Grounded flying rider: evaluate `pale_wing_buffet_takeoff` (T5 bone_dragon break-out vs surrounded/ZoC with 0 OA) & `pale_take_off` (§7.4 #3)!
     if (!wingInj)
     {
+        local riderWbSk = _actor.getSkills().getSkillByID(F.WingBuffetID);
+        if (riderWbSk != null && !riderWbSk.isHidden() && riderWbSk.isUsable() && riderWbSk.isAffordable())
+        {
+            local wbFat = 26;
+            try { wbFat = riderWbSk.getMountFatigueCost(); } catch (eWBF) { wbFat = 26; }
+            local adjFoes = M.countAdjacentEnemies(_actor);
+            if (adjFoes >= 2 && mountAvail >= (wbFat + 2 * hoverCost) && riderWbSk.isUsableOn(origin))
+            {
+                local wbKey = "wing_buffet:" + F.WingBuffetID + ":" + origin.ID;
+                if (_failedKeys == null || !(wbKey in _failedKeys))
+                    consider({
+                        Mode = "wing_buffet", Key = wbKey, Skill = riderWbSk, SkillID = F.WingBuffetID,
+                        Target = null, TargetID = -1, TargetTile = origin, StepTile = null, LandingTile = origin,
+                        Plan = null, Score = scoreBase * (1.35 + ::Math.min(4, adjFoes) * 0.15), Priority = "normal",
+                        PaidAP = riderWbSk.getActionPointCost()
+                    });
+            }
+        }
+
         local takeOffSk = _actor.getSkills().getSkillByID(F.TakeOffID);
         local takeOffFat = F.getTakeOffFatigue(_actor);
         if (takeOffSk != null && !takeOffSk.isHidden() && takeOffSk.isUsable() && takeOffSk.isAffordable()

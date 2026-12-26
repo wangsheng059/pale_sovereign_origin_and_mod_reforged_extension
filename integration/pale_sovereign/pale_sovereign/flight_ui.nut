@@ -10,7 +10,9 @@ local mod = S.Mod;
 local FU = {
     Version = 1,
     WarnColor = "#e2b448",
-    LastInvalidChargePreviewTileID = -1
+    LastInvalidChargePreviewTileID = -1,
+    ActiveCoffinRiderMeta = null,
+    TestSelectedBro = null
 };
 U.Flight <- FU;
 
@@ -193,7 +195,7 @@ FU.isNetOrWebSkill <- function( _skillID )
 };
 
 // ---------------------------------------------------------------------------
-// 2. MSU Settings Registration (§7.7.4 #18 & §8.2 — PaleFlight_Enabled false in P1-P2)
+// 2. MSU Settings Registration (§7.7.4 #18 & §8.2 — PaleFlight_Enabled true in P3+)
 // ---------------------------------------------------------------------------
 
 FU.registerSettings <- function()
@@ -213,7 +215,7 @@ FU.registerSettings <- function()
             page = S.MSU.ModSettings.addPage("Mounts", "骑兵系统");
 
         if (!S.MSU.ModSettings.hasSetting("PaleFlight_Enabled"))
-            page.addBooleanSetting("PaleFlight_Enabled", false,
+            page.addBooleanSetting("PaleFlight_Enabled", true,
                 "飞行系统",
                 "关闭后不再刷新飞行单位；已有的飞行坐骑保留，按落地姿态作战");
         if (!S.MSU.ModSettings.hasSetting("PaleFlight_Bob"))
@@ -425,6 +427,34 @@ M.previewMountFatigue = function( _actor, _costs )
             return state.MountFat;
         if ("PaleMountCost" in _costs)
             return ::Math.min(state.MountFatMax, state.MountFat + _costs.PaleMountCost);
+        if ("SkillID" in _costs && typeof _costs.SkillID == "string")
+        {
+            local sid = _costs.SkillID;
+            local sk = _actor != null ? _actor.getSkills().getSkillByID(sid) : null;
+            local mCost = -1;
+            if (sk != null && ("getMountFatigueCost" in sk))
+            {
+                try { mCost = sk.getMountFatigueCost(); } catch (e0) { mCost = -1; }
+            }
+            if (mCost < 0)
+            {
+                local F = FU.F();
+                if (sid == "actives.pale_take_off" && FU.isFlyingRider(_actor))
+                    mCost = (F != null && "getTakeOffFatigue" in F) ? F.getTakeOffFatigue(_actor) : 10;
+                else if (sid == "actives.pale_wing_buffet_takeoff")
+                    mCost = 26;
+                else if (sid == "actives.pale_mount_bone_dragon_breath")
+                    mCost = 20;
+                else if (sid == "actives.pale_mount_wyvern_spit")
+                    mCost = 15;
+                else if (sid == "actives.pale_mount_vulture_ember")
+                    mCost = 14;
+                else if (sid == "actives.pale_mount_bat_shriek")
+                    mCost = 12;
+            }
+            if (mCost >= 0)
+                return ::Math.min(state.MountFatMax, state.MountFat + mCost);
+        }
     }
     return origPreviewMountFatigue.call(this, _actor, _costs);
 };
@@ -434,47 +464,101 @@ mod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_ba
     q.setActiveEntityCostsPreview = @(__original) function( _costsPreview )
     {
         local active = this.getActiveEntity();
-        if (_costsPreview != null && active != null && M.isMounted(active) && FU.isFlyingRider(active))
+        local forwardCosts = _costsPreview;
+        if (_costsPreview != null && active != null && M.isMounted(active))
         {
-            if (this.m.ActiveEntityCostsPreview == null)
-                this.m.ActiveEntityCostsPreview = {};
-            local previewFat = M.previewMountFatigue(active, _costsPreview);
-            this.m.ActiveEntityCostsPreview.paleFlightPreview <- FU.buildFlightBarSnapshot(active, previewFat);
+            if (("SkillID" in _costsPreview)
+                && (_costsPreview.SkillID == "actives.pale_wing_buffet_takeoff" || _costsPreview.SkillID == "actives.pale_mount_bone_dragon_breath")
+                && ("Fatigue" in _costsPreview) && _costsPreview.Fatigue > 0)
+            {
+                forwardCosts = clone _costsPreview;
+                forwardCosts.Fatigue = 0;
+                if ("FatigueRequired" in forwardCosts)
+                    forwardCosts.FatigueRequired = 0;
+            }
+            if (FU.isFlyingRider(active))
+            {
+                if (this.m.ActiveEntityCostsPreview == null)
+                    this.m.ActiveEntityCostsPreview = {};
+                local previewFat = M.previewMountFatigue(active, forwardCosts);
+                this.m.ActiveEntityCostsPreview.paleFlightPreview <- FU.buildFlightBarSnapshot(active, previewFat);
+            }
         }
         else if (this.m.ActiveEntityCostsPreview != null && ("paleFlightPreview" in this.m.ActiveEntityCostsPreview))
         {
             delete this.m.ActiveEntityCostsPreview.paleFlightPreview;
         }
-        return __original(_costsPreview);
+        return __original(forwardCosts);
     };
 });
 
 // ---------------------------------------------------------------------------
-// 4. #7 Unit Hover Tooltip Line (M.riderLine & player.getTooltip, §7.7.3 ⑦)
+// 4. #7 Unit Hover Tooltip Line (M.riderLine & player.getTooltip, §7.7.3 ⑦ & #128)
 // ---------------------------------------------------------------------------
+
+FU.soloFlyerSizeLabelOf <- function( _actor )
+{
+    local actor = this.unwrap(_actor);
+    local F = this.F();
+    if (actor == null)
+        return "中型";
+    if (F != null)
+    {
+        if ("getActorSizeLabel" in F)
+        {
+            try { local lbl = F.getActorSizeLabel(actor); if (typeof lbl == "string" && lbl != "") return lbl; } catch (e0) {}
+        }
+        if ("getSoloFlyerSpec" in F)
+        {
+            try
+            {
+                local sp = F.getSoloFlyerSpec(actor);
+                if (typeof sp == "table" && ("Size" in sp))
+                    return this.sizeLabelOf(sp.Size);
+            }
+            catch (e1) {}
+        }
+        if ("SoloFlyerSpecs" in F)
+        {
+            try
+            {
+                local fn = ::IO.scriptFilenameByHash(actor.ClassNameHash);
+                foreach (k, sp2 in F.SoloFlyerSpecs)
+                    if ((fn == "scripts/entity/tactical/enemies/" + k || fn == k) && ("Size" in sp2))
+                        return this.sizeLabelOf(sp2.Size);
+            }
+            catch (e2) {}
+        }
+    }
+    local reach = 5;
+    try { reach = actor.getBaseProperties().Reach; } catch (e3) { reach = 5; }
+    return this.sizeLabelOf(reach);
+};
 
 local origRiderLine = M.riderLine;
 M.riderLine = function( _actor )
 {
     local actor = FU.unwrap(_actor);
-    local F = FU.F();
-    if (actor == null || F == null || !FU.isEnabled() || !FU.isFlyer(actor))
+    if (actor == null)
         return origRiderLine.call(this, _actor);
 
-    local wingInj = FU.hasWingInjury(actor);
-    local cdLeft = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
+    local F = FU.F();
+    local flightOn = F != null && FU.isEnabled();
 
-    if (FU.isSoloFlyer(actor))
+    if (flightOn && FU.isSoloFlyer(actor))
     {
-        local soloText = "";
+        local wingInj = FU.hasWingInjury(actor);
+        local cdLeft = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
+        local soloSizeLbl = FU.soloFlyerSizeLabelOf(actor);
+        local soloText = "体型 " + soloSizeLbl + " · ";
         if (FU.isAirborne(actor))
-            soloText = "腾空，不会力竭";
+            soloText += "腾空，不会力竭";
         else if (wingInj)
-            soloText = "已落地";
+            soloText += "已落地";
         else if (cdLeft > 0)
-            soloText = "已落地，" + cdLeft + " 回合后能再起飞";
+            soloText += "已落地，" + cdLeft + " 回合后能再起飞";
         else
-            soloText = "已落地，可以起飞";
+            soloText += "已落地，可以起飞";
 
         if (wingInj)
             soloText += " · " + ::MSU.Text.colorNegative("翼伤：落地后飞不起来");
@@ -485,6 +569,15 @@ M.riderLine = function( _actor )
     if (baseLine == null)
         return null;
 
+    local state = this.getState(actor);
+    if (state != null && state.Riding && ("Mount" in state) && state.Mount != null && ("ID" in state.Mount))
+        baseLine += " · 体型 " + FU.mountSizeLabelOf(state.Mount.ID);
+
+    if (!flightOn || !FU.isFlyingRider(actor))
+        return baseLine;
+
+    local wingInj2 = FU.hasWingInjury(actor);
+    local cdLeft2 = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
     if (FU.isAirborne(actor))
     {
         local turns = ("getHoverTurnsLeft" in F) ? F.getHoverTurnsLeft(actor) : 0;
@@ -497,15 +590,15 @@ M.riderLine = function( _actor )
     }
     else
     {
-        if (wingInj)
+        if (wingInj2)
             baseLine += "；已落地";
-        else if (cdLeft > 0)
-            baseLine += "；已落地，" + cdLeft + " 回合后能再起飞";
+        else if (cdLeft2 > 0)
+            baseLine += "；已落地，" + cdLeft2 + " 回合后能再起飞";
         else
             baseLine += "；已落地，可以起飞";
     }
 
-    if (wingInj)
+    if (wingInj2)
         baseLine += " · " + ::MSU.Text.colorNegative("翼伤：落地后飞不起来");
     return baseLine;
 };
@@ -573,14 +666,37 @@ mod.hook("scripts/skills/actives/recover_skill", function(q)
     };
 });
 
-// Recover Place #2: scripts/skills/racial/pale_mounted_racial tooltip (§7.7.3 ⑩)
+// Recover Place #2 & Unified Mount Size Line: scripts/skills/racial/pale_mounted_racial tooltip (§7.7.3 ⑩ & #128)
 mod.hook("scripts/skills/racial/pale_mounted_racial", function(q)
 {
     q.getTooltip = @(__original) function()
     {
         local ret = __original();
         local actor = FU.unwrap(this.getRider());
-        if (actor == null || typeof ret != "array" || !FU.isAirborne(actor))
+        if (actor == null || typeof ret != "array")
+            return ret;
+
+        local state = M.getState(actor);
+        if (state != null && state.Riding && ("Mount" in state) && state.Mount != null && ("ID" in state.Mount) && !FU.tooltipContains(ret, "体型 "))
+        {
+            local mid = state.Mount.ID;
+            local isFlyMount = FU.isCatalogFlyingMount(mid);
+            local sLbl = FU.mountSizeLabelOf(mid);
+            local sizeTxt = isFlyMount ? ("会飞 · 体型 " + sLbl) : ("体型 " + sLbl);
+            if (!isFlyMount && state.Family != null && state.Family.Charge != null)
+            {
+                local gMult = FU.groundSizeRamMultOf(mid);
+                if (::Math.abs(gMult - 1.0) > 0.001)
+                    sizeTxt += "（冲撞段伤害 " + (gMult < 1.0 ? ::MSU.Text.colorNegative(format("×%.2f", gMult)) : ::MSU.Text.colorPositive(format("×%.2f", gMult))) + "）";
+            }
+            local insertAt = ret.len();
+            foreach (idx, e0 in ret)
+                if (typeof e0 == "table" && ("type" in e0) && e0.type == "progressbar")
+                    insertAt = idx + 1;
+            ret.insert(insertAt, { id = 11, type = "text", icon = isFlyMount ? "ui/icons/vision.png" : "ui/icons/special.png", text = sizeTxt });
+        }
+
+        if (!FU.isAirborne(actor))
             return ret;
         local F = FU.F();
         local hoverFat = (F != null && "getHoverFatigue" in F) ? F.getHoverFatigue(actor) : 0;
@@ -672,9 +788,10 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
 
         local isSpectral = false;
         try { isSpectral = this.m.SpectralPhase == true; } catch (e0) {}
+        local mountKey = ("Mount" in state && state.Mount != null && "ID" in state.Mount) ? state.Mount.ID : state.Family.ID;
         if (FU.isAirborne(actor))
         {
-            local diveMult = ("getRamMult" in F) ? F.getRamMult(state.Family.ID, "dive") : 1.0;
+            local diveMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "dive") : 1.0;
             local canDive = ("canDiveChargeThisTurn" in F) ? F.canDiveChargeThisTurn(actor) : true;
             if (!FU.tooltipContains(ret, "空中发动"))
                 ret.push({ id = 84, type = "text", icon = "ui/icons/action_points.png", text = "空中发动：相比地面冲锋额外 " + ::MSU.Text.colorNegative("+1") + " 行动点，可飞越树木、石墙、深水与地面单位" });
@@ -685,6 +802,8 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
                     : ("对地面目标为「俯冲」：冲撞段 " + ::MSU.Text.colorPositive(format("×%.2f", diveMult)) + "，结算后强制落地并进入 2 回合起飞冷却；对空中目标保持飞行姿态");
                 if (!FU.tooltipContains(ret, "强制落地"))
                     ret.push({ id = 85, type = "text", icon = "ui/icons/special.png", text = diveText });
+                if (!isSpectral && mountKey == "bone_dragon" && !FU.tooltipContains(ret, "龙威震慑"))
+                    ret.push({ id = 86, type = "text", icon = "ui/icons/armor_damage.png", text = "冥渊俯冲：俯冲武器段对护甲伤害 " + ::MSU.Text.colorPositive("+20%") + "，命中非亡灵敌人触发 −15 士气检定（龙威震慑）" });
             }
             else if (!FU.tooltipContains(ret, "下回合才能俯冲"))
             {
@@ -693,7 +812,7 @@ mod.hook("scripts/skills/actives/pale_mounted_charge", function(q)
         }
         else if (!isSpectral)
         {
-            local grdMult = ("getRamMult" in F) ? F.getRamMult(state.Family.ID, "grounded") : 0.75;
+            local grdMult = ("getRamMult" in F) ? F.getRamMult(mountKey, "grounded") : 0.75;
             if (!FU.tooltipContains(ret, "落地冲撞"))
                 ret.push({ id = 85, type = "text", icon = "ui/icons/special.png", text = "落地冲撞段倍率 " + ::MSU.Text.colorNegative(format("×%.2f", grdMult)) + "（最远 3 格，落地后不能冲锋空中目标）" });
         }
@@ -722,7 +841,11 @@ FU.isFlyingCompanionItem <- function( _item )
     local F = this.F();
     if (F != null && "isFlyingCompanionItem" in F)
     {
-        try { return F.isFlyingCompanionItem(item) == true; } catch (e) {}
+        try { if (F.isFlyingCompanionItem(item) == true) return true; } catch (e) {}
+    }
+    if ("inspectSoloFlyerPetItem" in S)
+    {
+        try { if (S.inspectSoloFlyerPetItem(item) != null) return true; } catch (eS) {}
     }
     // Check flying-mounted coffin record
     try
@@ -930,7 +1053,7 @@ FU.computeFirstPassUnderBlock <- function( _actor )
 
 FU.installFlightSkillUIHooks <- function()
 {
-    // 1) Take Off (起飞) — §7.7.3 ②
+    // 1) Take Off (pale_take_off) - Section 7.7.3 #2
     mod.hook("scripts/skills/actives/pale_take_off", function(q)
     {
         q.getTooltip = @(__original) function()
@@ -972,7 +1095,7 @@ FU.installFlightSkillUIHooks <- function()
         };
     });
 
-    // 2) Land (落地) — §7.7.3 ②
+    // 2) Land (pale_land) - Section 7.7.3 #2
     mod.hook("scripts/skills/actives/pale_land", function(q)
     {
         q.getTooltip = @(__original) function()
@@ -995,7 +1118,7 @@ FU.installFlightSkillUIHooks <- function()
         };
     });
 
-    // 3) Fly Over (飞越) — §7.7.3 ② & ⑤
+    // 3) Fly Over (pale_fly_over) - Section 7.7.3 #2 & #5
     mod.hook("scripts/skills/actives/pale_fly_over", function(q)
     {
         q.getTooltip = @(__original) function()
@@ -1122,7 +1245,7 @@ FU.installFlightSkillUIHooks <- function()
         };
     });
 
-    // 4) Pass Under (从下方穿过) — §7.7.3 ②
+    // 4) Pass Under (pale_pass_under) - Section 7.7.3 #2
     mod.hook("scripts/skills/actives/pale_pass_under", function(q)
     {
         q.getTooltip = @(__original) function()
@@ -1197,10 +1320,94 @@ FU.installFlightSkillUIHooks <- function()
             }
         };
     });
+
+    // 5) Wing Buffet Takeoff (pale_wing_buffet_takeoff) - T5 bone_dragon rider & giant solo flyer (#152)
+    mod.hook("scripts/skills/actives/pale_wing_buffet_takeoff", function(q)
+    {
+        q.getTooltip = @(__original) function()
+        {
+            local ret = __original();
+            if (typeof ret != "array") return ret;
+            local c = this.getContainer();
+            local actor = (c != null && !::MSU.isNull(c)) ? FU.unwrap(c.getActor()) : null;
+            local F = FU.F();
+            if (actor == null || F == null || !M.isMounted(actor))
+                return ret;
+
+            if (!FU.tooltipContains(ret, "坐骑疲劳"))
+                ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("26") + " 点（骑手 0 疲劳）" });
+            if (!FU.tooltipContains(ret, "2 回合内不能主动落地"))
+                ret.push({ id = 61, type = "text", icon = "ui/icons/special.png", text = "起飞后 2 回合内不能主动落地，本回合不能俯冲" });
+
+            if (!FU.hasAnyRedBlockLine(ret))
+            {
+                local reason = null;
+                local props = actor.getCurrentProperties();
+                local cd = ("getCooldownLeft" in this) ? this.getCooldownLeft() : 0;
+                local stanceCd = ("getStanceCooldownLeft" in F) ? F.getStanceCooldownLeft(actor) : 0;
+                if (FU.hasWingInjury(actor))
+                    reason = "翼伤，修好前飞不起来";
+                else if (props != null && props.IsRooted)
+                    reason = "被定住了";
+                else if (props != null && props.IsStunned)
+                    reason = "击晕时无法起飞";
+                else if (cd > 0)
+                    reason = "技能冷却中（还剩 " + cd + " 回合）";
+                else if (stanceCd > 0)
+                    reason = "还需 " + stanceCd + " 回合";
+                else if (M.getMountFatigueAvailable(actor) < 26)
+                    reason = "坐骑太累";
+                else if (actor.getActionPoints() < this.getActionPointCost())
+                    reason = "行动点不够";
+                if (reason != null && !FU.tooltipContains(ret, reason))
+                    ret.push({ id = 68, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative(reason) });
+            }
+            return ret;
+        };
+    });
+
+    // 6) Bone Dragon Breath (pale_mount_bone_dragon_breath) - T5 bone_dragon innate cone breath (#152)
+    try
+    {
+        local actScripts = ::IO.enumerateFiles("scripts/skills/actives");
+        if (actScripts != null && actScripts.find("scripts/skills/actives/pale_mount_bone_dragon_breath") != null)
+        {
+            mod.hook("scripts/skills/actives/pale_mount_bone_dragon_breath", function(q)
+            {
+                q.getTooltip = @(__original) function()
+                {
+                    local ret = __original();
+                    if (typeof ret != "array") return ret;
+                    local c = this.getContainer();
+                    local actor = (c != null && !::MSU.isNull(c)) ? FU.unwrap(c.getActor()) : null;
+                    if (actor == null) return ret;
+
+                    local mCost = ("getMountFatigueCost" in this) ? this.getMountFatigueCost() : 20;
+                    if (!FU.tooltipContains(ret, "坐骑疲劳"))
+                        ret.push({ id = 59, type = "text", icon = "ui/icons/fatigue.png", text = "消耗坐骑疲劳 " + ::MSU.Text.colorNegative("" + mCost) + " 点（骑手 0 疲劳）" });
+                    local air = FU.isAirborne(actor);
+                    if (!FU.tooltipContains(ret, "扇形") && !FU.tooltipContains(ret, "友方亡灵"))
+                        ret.push({ id = 60, type = "text", icon = "ui/icons/special.png", text = (air ? "空中射程 1–3 格" : "落地射程 1–2 格") + "：3 格扇形同层冥焰，不伤友方亡灵，无视毒素与火焰免疫" });
+                    if (!this.isUsable() && !FU.hasAnyRedBlockLine(ret))
+                    {
+                        local reason = null;
+                        if (M.isMounted(actor) && M.getMountFatigueAvailable(actor) < mCost)
+                            reason = "坐骑太累";
+                        else if (actor.getActionPoints() < this.getActionPointCost())
+                            reason = "行动点不够";
+                        if (reason != null && !FU.tooltipContains(ret, reason))
+                            ret.push({ id = 68, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative(reason) });
+                    }
+                    return ret;
+                };
+            });
+        }
+    }
+    catch (eBreathHook) {}
 };
 FU.installFlightSkillUIHooks();
 
-// General skill tooltip decorator for airborne units (§7.7.3 ②: "在空中不能用" & "现在在空中：只能打空中的目标")
+// General skill tooltip decorator for airborne units (Section 7.7.3 #2: airborne-blocked & same-layer melee notes)
 FU.isCrossLayerCapableMeleeOrUtility <- function( _skill )
 {
     if (_skill == null)
@@ -1308,7 +1515,7 @@ mod.hook("scripts/skills/skill_container", function(q)
         if (!_skill.isActive() || _skill.isHidden() || !FU.isAirborne(actor))
             return;
 
-        if (sid == "actives.recover")
+        if (sid == "actives.recover" || sid == "actives.pale_wing_buffet_takeoff" || sid == "actives.pale_mount_bone_dragon_breath")
             return;
         if (F != null && (("TakeOffID" in F && sid == F.TakeOffID)
             || ("LandID" in F && sid == F.LandID)
@@ -1613,22 +1820,48 @@ local origBuildChargePreview = U.buildChargePreview;
 U.buildChargePreview = function( _actor, _targetTile, _skill = null )
 {
     local ret = origBuildChargePreview.call(this, _actor, _targetTile, _skill);
-    if (ret == null || !FU.isEnabled())
+    if (ret == null)
         return ret;
     local actor = this.unwrap(_actor);
-    local F = FU.F();
-    if (actor == null || F == null || _targetTile == null || !_targetTile.IsOccupiedByActor)
+    if (actor == null || _targetTile == null || !_targetTile.IsOccupiedByActor)
         return ret;
     local target = _targetTile.getEntity();
     local state = M.getState(actor);
     if (target == null || state == null)
         return ret;
 
-    local actorAir = FU.isAirborne(actor);
-    local targetAir = FU.isAirborne(target);
-    local flyingRider = FU.isFlyingRider(actor);
+    local mountID = ("Mount" in state && state.Mount != null && "ID" in state.Mount) ? state.Mount.ID : "";
+    local mSizeVal = FU.mountSizeOf(mountID);
+    local mSizeLbl = FU.mountSizeLabelOf(mountID);
+    local isCatalogFly = FU.isCatalogFlyingMount(mountID);
+
+    local F = FU.F();
+    local flightOn = F != null && FU.isEnabled();
+    local actorAir = flightOn && FU.isAirborne(actor);
+    local targetAir = flightOn && FU.isAirborne(target);
+    local flyingRider = flightOn && FU.isFlyingRider(actor);
+
+    // Pure ground cavalry Scheme 2 size ram multiplier annotation (#128)
     if (!actorAir && !targetAir && !flyingRider)
+    {
+        if (ret.valid && !isCatalogFly)
+        {
+            local gRamMult = FU.groundSizeRamMultOf(mountID);
+            for (local gIdx = 0; gIdx < ret.plans.len(); ++gIdx)
+            {
+                local gpOut = ret.plans[gIdx];
+                gpOut.mountSizeClass <- mSizeVal;
+                gpOut.mountSizeLabel <- mSizeLbl;
+                gpOut.groundSizeRamMult <- gRamMult;
+                gpOut.ramMultSuffix <- (!ret.isSpectralPhase && ::Math.abs(gRamMult - 1.0) > 0.001)
+                    ? format(" ·体型%s ×%.2f", mSizeLbl, gRamMult)
+                    : "";
+            }
+            if (ret.activeIndex >= 0 && ret.activeIndex < ret.plans.len())
+                ret.active = ret.plans[ret.activeIndex];
+        }
         return ret;
+    }
 
     ret.flightCharge <- true;
     local mode = actorAir ? (targetAir ? "air" : "dive") : "ground";
@@ -1641,7 +1874,7 @@ U.buildChargePreview = function( _actor, _targetTile, _skill = null )
     if (!ret.valid)
     {
         if (!actorAir && targetAir)
-            ret.blockReason = "目标在空中，落地后冲不到";
+            ret.blockReason = flyingRider ? "目标在空中，落地后冲不到" : "目标在空中，冲不到";
         else if (actorAir && !targetAir && ("canDiveChargeThisTurn" in F) && !F.canDiveChargeThisTurn(actor) && !M.isArenaChargeLocked())
             ret.blockReason = "本回合刚起飞，下回合才能俯冲";
         return ret;
@@ -1661,7 +1894,7 @@ U.buildChargePreview = function( _actor, _targetTile, _skill = null )
 
         local ramMult = (rawP != null && "RamMult" in rawP)
             ? rawP.RamMult
-            : (flyingRider && ("getRamMult" in F) ? F.getRamMult(state.Family.ID, pMode == "ground" ? "grounded" : pMode) : 1.0);
+            : (flyingRider && ("getRamMult" in F) ? F.getRamMult(mountID != "" ? mountID : state.Family.ID, pMode == "ground" ? "grounded" : pMode) : 1.0);
         pOut.ramMultSuffix <- pMode == "dive"
             ? format(" ·俯冲 ×%.2f", ramMult)
             : (pMode == "ground" && flyingRider ? format(" ·落地冲撞 ×%.2f", ramMult) : "");
@@ -1777,7 +2010,7 @@ U.buildChargePreview = function( _actor, _targetTile, _skill = null )
 };
 
 // Show blocked charge preview HUD when hovering an enemy with Charge selected and 0 plans exist
-// (e.g., "本回合刚起飞，下回合才能俯冲" or "目标在空中，落地后冲不到").
+// (e.g., same-turn takeoff dive lock or grounded rider targeting an airborne enemy).
 mod.hook("scripts/ui/screens/tooltip/tooltip_events", function(q)
 {
     q.tactical_queryTileTooltipData = @(__original) function()
@@ -1842,7 +2075,13 @@ FU.isGiantNetTarget <- function( _target )
     local F = this.F();
     if (F != null && "isGiantNetImmune" in F)
     {
-        try { return F.isGiantNetImmune(target) == true; } catch (e) {}
+        try { if (F.isGiantNetImmune(target) == true) return true; } catch (e) {}
+    }
+    if (M.isMounted(target))
+    {
+        local mSt = M.getState(target);
+        if (mSt != null && ("Mount" in mSt) && mSt.Mount != null && ("ID" in mSt.Mount) && this.mountSizeOf(mSt.Mount.ID) >= 9)
+            return true;
     }
     try { return target.getBaseProperties().Reach >= ::Reforged.Reach.Default.NetImmune; }
     catch (e2) { return target.getBaseProperties().Reach >= 9; }
@@ -1871,7 +2110,7 @@ FU.getNetAirborneHitchance <- function( _attacker, _target, _skill )
 // Returns red block string when cross-layer melee or giant net blocks targeting (hides hit%!).
 FU.getCrossLayerOrNetHitBlock <- function( _skill, _actor, _target )
 {
-    if (!this.isEnabled() || _skill == null || _actor == null || _target == null)
+    if (_skill == null || _actor == null || _target == null)
         return null;
     local sid = _skill.getID();
     if (this.isNetOrWebSkill(sid))
@@ -1880,6 +2119,8 @@ FU.getCrossLayerOrNetHitBlock <- function( _skill, _actor, _target )
             return "体型过大，网不住";
         return null;
     }
+    if (!this.isEnabled())
+        return null;
     if (sid == "actives.rf_net_pull" && this.isAirborne(_target))
         return "目标在空中，近战够不到";
 
@@ -1897,7 +2138,7 @@ FU.getCrossLayerOrNetHitBlock <- function( _skill, _actor, _target )
 
 FU.applyFlightHitFactors <- function( _skill, _targetTile, _factors )
 {
-    if (!this.isEnabled() || _skill == null || _targetTile == null || !_targetTile.IsOccupiedByActor || typeof _factors != "array")
+    if (_skill == null || _targetTile == null || !_targetTile.IsOccupiedByActor || typeof _factors != "array")
         return;
     local sid = _skill.getID();
     if (sid == M.ChargeID || sid == "actives.pale_spectral_charge")
@@ -1917,6 +2158,8 @@ FU.applyFlightHitFactors <- function( _skill, _targetTile, _factors )
         _factors.push({ icon = "ui/tooltips/negative.png", text = ::MSU.Text.colorNegative(blockReason) });
         return;
     }
+    if (!this.isEnabled())
+        return;
 
     local F = this.F();
     local actorAir = this.isAirborne(actor);
@@ -1931,7 +2174,7 @@ FU.applyFlightHitFactors <- function( _skill, _targetTile, _factors )
             _factors.push({ icon = positive, text = ::MSU.Text.colorPositive("目标在空中：远程防御 −20") });
         if (isNet)
         {
-            // Remove ground-only "必定命中" line on pale_mount_web when targeting airborne
+            // Remove ground-only guaranteed-hit line on pale_mount_web when targeting airborne
             for (local i = _factors.len() - 1; i >= 0; --i)
                 if ("text" in _factors[i] && _factors[i].text.find("必定命中") != null)
                     _factors.remove(i);
@@ -1941,7 +2184,7 @@ FU.applyFlightHitFactors <- function( _skill, _targetTile, _factors )
         }
     }
 
-    if (actorAir && !targetAir && isRangedAtk && sid != "actives.pale_mount_wyvern_spit" && sid != "actives.orc_shaman_totem_gaze")
+    if (actorAir && !targetAir && isRangedAtk && sid != "actives.pale_mount_wyvern_spit" && sid != "actives.pale_mount_bone_dragon_breath" && sid != "actives.orc_shaman_totem_gaze")
     {
         if (!this.tooltipContains(_factors, "俯射 +5"))
             _factors.push({ icon = positive, text = ::MSU.Text.colorPositive("俯射 +5") });
@@ -2000,7 +2243,7 @@ FU.installFlightMaxiTooltipPatch <- function()
         local origHitChance = tt.hitChanceTooltip;
         tt.hitChanceTooltip = function( _entity, _skill )
         {
-            if (FU.isEnabled() && _entity != null && !_entity.isPlayerControlled() && _skill != null && ::isKindOf(_skill, "skill"))
+            if (_entity != null && !_entity.isPlayerControlled() && _skill != null && ::isKindOf(_skill, "skill"))
             {
                 local tile = _entity.getTile();
                 local c = _skill.getContainer();
@@ -2017,7 +2260,7 @@ FU.installFlightMaxiTooltipPatch <- function()
                             text = ::MSU.Text.colorNegative(blockReason)
                         }];
                     }
-                    if (FU.isNetOrWebSkill(_skill.getID()) && FU.isAirborne(_entity) && _skill.isUsableOn(tile))
+                    if (FU.isEnabled() && FU.isNetOrWebSkill(_skill.getID()) && FU.isAirborne(_entity) && _skill.isUsableOn(tile))
                     {
                         local netPct = FU.getNetAirborneHitchance(attacker, _entity, _skill);
                         local children = _skill.getHitFactors(tile);
@@ -2162,8 +2405,60 @@ FU.installEventLogListeners <- function()
 FU.installEventLogListeners();
 
 // ---------------------------------------------------------------------------
-// 9. P3 Camp Prep, Item Tooltips & Workshop/Furnace Grouping Scaffolds (#12–#14)
+// 9. P3+P4 Camp Prep, Item Tooltips & Workshop/Furnace Grouping (#12–#14)
 // ---------------------------------------------------------------------------
+
+FU.FormalSheetFamilies <- {
+    wyvern = true,
+    pegasus = true,
+    gryphon = true,
+    raptor = true,
+    vulture = true,
+    giant_bat = true
+};
+
+FU.isFormalSheetMount <- function( _mountID, _famID )
+{
+    if (typeof _mountID != "string" || _mountID == "")
+        return false;
+    if (_mountID in M.Mounts)
+    {
+        local def = M.Mounts[_mountID];
+        if ("HasFlightPreviewSheet" in def)
+            return def.HasFlightPreviewSheet == true;
+        if ("IsTestPlaceholder" in def && def.IsTestPlaceholder == true)
+            return false;
+    }
+    if (_mountID.find("test_") == 0 || _mountID.find("p1_test") != null)
+        return false;
+    return (_famID in this.FormalSheetFamilies);
+};
+
+FU.FallbackFamilySizes <- {
+    // 8 Ground Families (#128)
+    spider = 3,
+    wolf = 5,
+    hyena = 5,
+    hellhound = 5,
+    horse = 7,
+    camel = 7,
+    boar = 7,
+    serpent = 7,
+    // 6 Flying Families (#128: raptor upgraded to 7 Large; vulture stays 5 Medium)
+    giant_bat = 3,
+    vulture = 5,
+    raptor = 7,
+    pegasus = 7,
+    wyvern = 9,
+    gryphon = 9
+};
+
+FU.FallbackMountSizeOverrides <- {
+    bone_dragon = 11,
+    hellwolf_king = 7,
+    wyvern_young = 7,
+    undead_wyvern_young = 7
+};
 
 FU.sizeLabelOf <- function( _sizeVal )
 {
@@ -2179,12 +2474,295 @@ FU.sizeLabelOf <- function( _sizeVal )
 
 FU.mountSizeOf <- function( _mountID )
 {
+    if (typeof _mountID != "string" || _mountID == "")
+        return 7;
     local F = this.F();
     if (F != null && "getMountSizeValue" in F)
     {
-        try { return F.getMountSizeValue(_mountID); } catch (e) {}
+        try
+        {
+            local v = F.getMountSizeValue(_mountID);
+            if (typeof v == "integer" && v > 0)
+                return v;
+        }
+        catch (e) {}
     }
+    if (_mountID in M.Mounts)
+    {
+        local def = M.Mounts[_mountID];
+        if ("SizeClass" in def && typeof def.SizeClass == "integer" && def.SizeClass > 0)
+            return def.SizeClass;
+        if (_mountID in this.FallbackMountSizeOverrides)
+            return this.FallbackMountSizeOverrides[_mountID];
+        if (def.Family in M.Families && ("SizeClass" in M.Families[def.Family]) && typeof M.Families[def.Family].SizeClass == "integer")
+            return M.Families[def.Family].SizeClass;
+        if (def.Family in this.FallbackFamilySizes)
+            return this.FallbackFamilySizes[def.Family];
+    }
+    if (_mountID in this.FallbackMountSizeOverrides)
+        return this.FallbackMountSizeOverrides[_mountID];
     return 7;
+};
+
+FU.mountSizeLabelOf <- function( _mountID )
+{
+    if (typeof _mountID == "string" && _mountID != "")
+    {
+        local F = this.F();
+        if (F != null && "getMountSizeLabel" in F)
+        {
+            try
+            {
+                local lbl = F.getMountSizeLabel(_mountID);
+                if (typeof lbl == "string" && lbl != "")
+                    return lbl;
+            }
+            catch (e) {}
+        }
+    }
+    return this.sizeLabelOf(this.mountSizeOf(_mountID));
+};
+
+FU.groundSizeRamMultOf <- function( _mountID )
+{
+    if (typeof _mountID != "string" || _mountID == "" || this.isCatalogFlyingMount(_mountID))
+        return 1.0;
+    local F = this.F();
+    if (F != null)
+    {
+        if ("getGroundSizeRamMult" in F)
+        {
+            try { return F.getGroundSizeRamMult(_mountID).tofloat(); } catch (e0) {}
+        }
+        if ("calcGroundSizeRamMult" in F)
+        {
+            try { return F.calcGroundSizeRamMult(this.mountSizeOf(_mountID)).tofloat(); } catch (e1) {}
+        }
+    }
+    return 1.0 + (this.mountSizeOf(_mountID) - 7) * 0.05;
+};
+
+// Spec Addendum 3 (#139): Per-race rider self-weight resolver (0 / 3 / 4 / 5 / 6; empty/unselected defaults to 4).
+// Delegates to F.getRiderSelfWeight(_actor) as single source of truth, with exact 6-tier priority fallback.
+FU.resolveActorSelfWeight <- function( _actor )
+{
+    local actor = this.unwrap(_actor);
+    local F = this.F();
+    if (actor == null)
+        return 4;
+    if (F != null && "getRiderSelfWeight" in F)
+    {
+        try
+        {
+            local v = F.getRiderSelfWeight(actor);
+            if (typeof v == "integer" && v >= 0)
+                return v;
+        }
+        catch (e0) {}
+    }
+
+    local skills = null, flags = null;
+    try { skills = actor.getSkills(); } catch (e1) { skills = null; }
+    try { flags = actor.getFlags(); } catch (e2) { flags = null; }
+    local hasSk = @(id) skills != null && skills.hasSkill(id);
+    local hasFl = @(k) flags != null && flags.has(k);
+    local strFl = function( k )
+    {
+        if (flags == null || !flags.has(k))
+            return "";
+        local val = flags.get(k);
+        return typeof val == "string" ? val : "";
+    };
+    local branch = "";
+    try
+    {
+        if ("getUndeadBackground" in S)
+        {
+            local ubg = S.getUndeadBackground(actor);
+            if (ubg != null && typeof ubg.m.PaleBranch == "string")
+                branch = ubg.m.PaleBranch;
+        }
+    }
+    catch (e3) {}
+
+    // 1. Pure Spectral = 0
+    if (M.isGhostRider(actor) || hasSk("racial.pale_ghost") || hasSk("racial.ghost") || hasFl("ghost") || ("isGhost" in S && S.isGhost(actor)))
+        return 0;
+
+    // 2. Colossal Zombie & Flesh Golem = 6
+    local pUnit = strFl("PaleUnit");
+    if (pUnit == "corpse_colossus" || branch == "corpse_colossus" || hasSk("racial.flesh_golem") || hasSk("racial.GrandDivinerFleshGolem") || hasFl("flesh_golem"))
+        return 6;
+
+    // 3. Orc, Zombie Orc, Northern Draugr & Heavy Bloated Zombie = 5
+    local sbKind = strFl("PaleSoulbound");
+    if (hasFl("orc") || hasSk("racial.rf_orc") || hasSk("racial.orc_shaman") || hasSk("racial.rf_draugr")
+        || sbKind == "barrow" || pUnit == "bloated_zombie" || pUnit == "bloated_corpse" || pUnit == "dread_corpse_lord"
+        || branch == "bloated_corpse" || branch == "dread_corpse_lord")
+        return 5;
+
+    // 4. Goblin (incl. Undead Goblin) = 3
+    if (hasFl("goblin") || hasSk("racial.goblin") || hasSk("racial.rf_goblin")
+        || hasSk("racial.goblin_ambusher") || hasSk("racial.goblin_shaman") || hasSk("racial.rf_goblin_wolfrider"))
+        return 3;
+
+    // 5. Pure Skeleton, Mummy & Ascended Lich King = 3
+    local isAscMentor = ("isChief" in S) && S.isChief(actor) && ("isAscended" in S) && S.isAscended();
+    if (isAscMentor || hasSk("racial.skeleton") || hasFl("skeleton") || hasFl("isChampionMummy") || hasFl("mummy") || hasSk("racial.mummy")
+        || ("isSkeletonUnit" in S && S.isSkeletonUnit(actor)) || sbKind == "legion" || sbKind == "hex")
+        return 3;
+
+    // 6. Human, Regular Flesh Zombie, Vampire & Default = 4
+    if (hasFl("human") || hasFl("zombie_minion") || hasSk("racial.vampire") || hasFl("vampire") || sbKind == "knight" || sbKind == "blood" || ("isLivingBro" in S && S.isLivingBro(actor)))
+        return 4;
+
+    try
+    {
+        local reach = actor.getBaseProperties().Reach;
+        if (typeof reach == "integer" && reach > 0)
+            return ::Math.min(6, ::Math.max(3, reach + 2));
+    }
+    catch (e4) {}
+    return 4;
+};
+
+FU.resolveCoffinSelfWeight <- function( _item, _cInfo = null )
+{
+    local item = this.unwrap(_item);
+    local F = this.F();
+    if (F != null)
+    {
+        if ("getCoffinRiderSelfWeight" in F && item != null)
+        {
+            try
+            {
+                local cw = F.getCoffinRiderSelfWeight(item);
+                if (typeof cw == "integer" && cw >= 0)
+                    return cw;
+            }
+            catch (e0) {}
+        }
+    }
+    local sp = "";
+    local isLich = false;
+    if (_cInfo != null && typeof _cInfo == "table")
+    {
+        if ("speciesShort" in _cInfo && typeof _cInfo.speciesShort == "string")
+            sp = _cInfo.speciesShort.tolower();
+        if ("isLich" in _cInfo && _cInfo.isLich == true)
+            isLich = true;
+    }
+    if (sp == "" && item != null && ("getCoffinSpeciesShort" in U))
+    {
+        try { sp = U.getCoffinSpeciesShort(item).tolower(); } catch (e1) { sp = ""; }
+    }
+    if (!isLich && item != null && ("isLich" in S))
+    {
+        try { isLich = S.isLich(item) == true; } catch (e2) {}
+    }
+
+    // 1. Pure Spectral = 0
+    if (sp.find("ghost") != null || sp.find("banshee") != null || sp.find("hollenhund") != null || sp.find("wraith") != null || sp.find("spectral") != null)
+        return 0;
+    // 2. Colossal Zombie & Flesh Golem = 6
+    if (sp.find("flesh_golem") != null || sp.find("colossus") != null)
+        return 6;
+    // 3. Orc, Zombie Orc, Northern Draugr & Heavy Bloated Zombie = 5
+    if (sp.find("orc") != null || sp.find("draugr") != null || sp.find("bloated") != null)
+        return 5;
+    // 4. Goblin = 3
+    if (sp.find("goblin") != null)
+        return 3;
+    // 5. Pure Skeleton, Mummy, Grave Guard & Lich King = 3
+    if (isLich || sp.find("lich") != null || sp == "grave_guard" || sp.find("skeleton") != null
+        || sp.find("ancient") != null || sp.find("legion") != null || sp.find("mummy") != null || sp.find("embalmed") != null)
+        return 3;
+    // 6. Human, Regular Flesh Zombie, Vampire & Default = 4
+    return 4;
+};
+
+if ("buildRiderInfoFromBro" in U)
+{
+    local origBuildRiderInfoFromBro = U.buildRiderInfoFromBro;
+    U.buildRiderInfoFromBro = function( _bro )
+    {
+        local ret = origBuildRiderInfoFromBro.call(this, _bro);
+        if (ret != null)
+            ret.riderSelfWeight <- FU.resolveActorSelfWeight(_bro);
+        return ret;
+    };
+}
+
+if ("queryCoffinMountInfo" in U)
+{
+    local origQueryCoffinMountInfo = U.queryCoffinMountInfo;
+    U.queryCoffinMountInfo = function( _item, _fallbackIdx, _holderBroID = 0, _roleKey = "stash" )
+    {
+        local ret = origQueryCoffinMountInfo.call(this, _item, _fallbackIdx, _holderBroID, _roleKey);
+        if (ret != null)
+        {
+            local csw = FU.resolveCoffinSelfWeight(_item, ret);
+            ret.riderSelfWeight <- csw;
+            ret.isSpectral <- (csw == 0);
+        }
+        return ret;
+    };
+}
+
+if ("previewRide" in U)
+{
+    local origPreviewRide = U.previewRide;
+    U.previewRide = function( _who, _mountUID, _armorUID, _rides )
+    {
+        FU.ActiveCoffinRiderMeta = null;
+        if (typeof _who == "string" && _who.find("cof:") == 0)
+        {
+            try
+            {
+                local key = _who.slice(4);
+                local live = this.scanLiveInventory();
+                if (live != null && ("CoffinsByKey" in live) && (key in live.CoffinsByKey))
+                {
+                    local cEntry = live.CoffinsByKey[key];
+                    local ci = ("Info" in cEntry) ? cEntry.Info : null;
+                    local csw = (ci != null && ("riderSelfWeight" in ci))
+                        ? ci.riderSelfWeight
+                        : FU.resolveCoffinSelfWeight(("Item" in cEntry) ? cEntry.Item : null, ci);
+                    FU.ActiveCoffinRiderMeta = {
+                        riderSelfWeight = csw,
+                        isSpectral = (csw == 0)
+                    };
+                }
+            }
+            catch (eCof) {}
+        }
+        local res = null;
+        try
+        {
+            res = origPreviewRide.call(this, _who, _mountUID, _armorUID, _rides);
+        }
+        catch (eRun)
+        {
+            FU.ActiveCoffinRiderMeta = null;
+            throw eRun;
+        }
+        FU.ActiveCoffinRiderMeta = null;
+        return res;
+    };
+}
+
+// Section 7.7.4 #12: Strict-light flying mount overweight wording
+local origCheckRide = M.checkRide;
+M.checkRide = function( _actor, _mountID )
+{
+    local res = origCheckRide.call(this, _actor, _mountID);
+    if (res != null && !res.OK && (_mountID in this.Mounts) && FU.isCatalogFlyingMount(_mountID))
+    {
+        local fam = this.Families[this.Mounts[_mountID].Family];
+        if (fam.LimitWeight && ("Weight" in res) && res.Weight > this.WeightLimit)
+            res.Reason = "甲重 " + res.Weight + "，超过 " + this.WeightLimit + "，" + fam.Name + "驮不动";
+    }
+    return res;
 };
 
 local origFormatRecordSummary = U.formatRecordSummary;
@@ -2192,7 +2770,24 @@ U.formatRecordSummary = function( _rec )
 {
     local ret = origFormatRecordSummary.call(this, _rec);
     if (ret != null)
+    {
         ret.flying <- FU.isCatalogFlyingMount(ret.mountID);
+        ret.sizeClass <- FU.mountSizeOf(ret.mountID);
+        ret.sizeLabel <- FU.mountSizeLabelOf(ret.mountID);
+        ret.armorVariant <- (_rec != null && ("ArmorVariant" in _rec) && typeof _rec.ArmorVariant == "integer") ? _rec.ArmorVariant : 0;
+    }
+    return ret;
+};
+
+local origFormatArmorSummary = U.formatArmorSummary;
+U.formatArmorSummary = function( _armorRec )
+{
+    local ret = origFormatArmorSummary.call(this, _armorRec);
+    if (ret != null)
+    {
+        ret.variant <- (_armorRec != null && ("Variant" in _armorRec) && typeof _armorRec.Variant == "integer") ? _armorRec.Variant : 0;
+        ret.wingArmor <- FU.isCatalogWingArmor(ret.armorID);
+    }
     return ret;
 };
 
@@ -2229,13 +2824,16 @@ U.buildSnapshot = function()
         });
     }
 
-    // Group flying mounts per family for 24-sheet preview indexing while keeping ground mounts isolated
+    // Group formal flying mounts per family for 24-sheet preview indexing while keeping ground mounts & test_fly_* isolated
     local byFlyFam = {};
     foreach (mid, mCat in snap.mountCatalog)
     {
         local isFly = FU.isCatalogFlyingMount(mid);
         mCat.flying <- isFly;
-        if (isFly)
+        mCat.sizeClass <- FU.mountSizeOf(mid);
+        mCat.sizeLabel <- FU.mountSizeLabelOf(mid);
+        mCat.hasFlightPreviewSheet <- false;
+        if (isFly && FU.isFormalSheetMount(mid, mCat.family))
         {
             if (!(mCat.family in byFlyFam))
                 byFlyFam[mCat.family] <- [];
@@ -2250,12 +2848,30 @@ U.buildSnapshot = function()
             local entry = snap.mountCatalog[mid];
             entry.familyPreviewIndex <- idx;
             entry.familyPreviewCount <- arr.len();
-            entry.hasFlightPreviewSheet <- ("HasFlightPreviewSheet" in M.Mounts[mid]) && M.Mounts[mid].HasFlightPreviewSheet == true;
+            entry.hasFlightPreviewSheet <- true;
         }
     }
 
     foreach (aid, aCat in snap.armorCatalog)
         aCat.wingArmor <- FU.isCatalogWingArmor(aid);
+
+    // Refresh initial bound-mount preview on coffins so non-4 coffin races (Ghost 0, Skeleton/Lich 3, Orc/Draugr 5, Flesh Golem 6) reflect exact riderSelfWeight
+    if ("coffins" in snap && typeof snap.coffins == "array" && ("previewRide" in this))
+    {
+        foreach (cInfo in snap.coffins)
+        {
+            if (cInfo != null && ("boundMount" in cInfo) && cInfo.boundMount != null && ("coffinKey" in cInfo))
+            {
+                try
+                {
+                    local refreshed = this.previewRide("cof:" + cInfo.coffinKey, cInfo.boundMount.uid, cInfo.boundMount.armorUID, cInfo.rides);
+                    if (refreshed != null)
+                        cInfo.preview = refreshed;
+                }
+                catch (eRef) {}
+            }
+        }
+    }
 
     return snap;
 };
@@ -2263,59 +2879,200 @@ U.buildSnapshot = function()
 local origComputeRidePreview = U.computeRidePreview;
 U.computeRidePreview = function( _riderInfo, _mountRec, _armorRec, _rides )
 {
+    local bro = null;
+    if (_riderInfo != null && typeof _riderInfo == "table")
+    {
+        if ("actor" in _riderInfo && _riderInfo.actor != null)
+            bro = FU.unwrap(_riderInfo.actor);
+        else if ("id" in _riderInfo && !("isCoffin" in _riderInfo && _riderInfo.isCoffin))
+            bro = this.findBroByID(_riderInfo.id);
+    }
+
+    local rsw = 4;
+    if (bro != null)
+        rsw = FU.resolveActorSelfWeight(bro);
+    else if (_riderInfo != null && typeof _riderInfo == "table")
+    {
+        if ("riderSelfWeight" in _riderInfo && typeof _riderInfo.riderSelfWeight == "integer")
+            rsw = _riderInfo.riderSelfWeight;
+        else if (("isCoffin" in _riderInfo && _riderInfo.isCoffin) && FU.ActiveCoffinRiderMeta != null)
+            rsw = FU.ActiveCoffinRiderMeta.riderSelfWeight;
+        else if ((("isSpectral" in _riderInfo) && _riderInfo.isSpectral) || (("isGhost" in _riderInfo) && _riderInfo.isGhost))
+            rsw = 0;
+    }
+
+    if (_riderInfo != null && typeof _riderInfo == "table")
+    {
+        _riderInfo.riderSelfWeight <- rsw;
+        if (rsw == 0)
+            _riderInfo.isSpectral <- true;
+    }
+
     local out = origComputeRidePreview.call(this, _riderInfo, _mountRec, _armorRec, _rides);
     if (out == null)
         return out;
-    local isFly = _mountRec != null && M.isKnown(_mountRec) && FU.isCatalogFlyingMount(_mountRec.Mount);
+    local knownMount = _mountRec != null && M.isKnown(_mountRec);
+    local isFly = knownMount && FU.isCatalogFlyingMount(_mountRec.Mount);
     out.flying <- isFly;
+    out.riderSelfWeight <- rsw;
+    out.sizeClass <- knownMount ? FU.mountSizeOf(_mountRec.Mount) : null;
+    out.sizeLabel <- knownMount ? FU.mountSizeLabelOf(_mountRec.Mount) : null;
+    out.groundRamMult <- null;
     out.hoverFatigue <- null;
     out.openHoverTurns <- null;
     out.takeOffFatigue <- null;
     out.maxDiveRam <- null;
-    if (!isFly || !out.riding)
+    if (!knownMount)
         return out;
+
+    if (!isFly)
+    {
+        local gDef = M.Mounts[_mountRec.Mount];
+        local gFam = M.Families[gDef.Family];
+        local gRamMult = gFam.Charge != null ? FU.groundSizeRamMultOf(_mountRec.Mount) : null;
+        out.groundRamMult = gRamMult;
+        if (out.riding && out.chargeRange >= 2)
+        {
+            local gArmorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
+            local gArmorDef = gArmorID in M.Armors ? M.Armors[gArmorID] : null;
+            local gLoadWeight = ("loadWeight" in _riderInfo && _riderInfo.loadWeight != null) ? _riderInfo.loadWeight : _riderInfo.weight;
+            local gInit = _riderInfo.initiative > 0 ? ::Math.max(0, _riderInfo.initiative + out.initDelta - out.chargeRiderFatigue * _riderInfo.initiativeRate) : 0;
+            out.ramSteps = [];
+            for (local gd = 2; gd <= out.chargeRange; ++gd)
+            {
+                out.ramMax = M.ram({
+                    MountID = _mountRec.Mount, Mount = _mountRec.Mount, SizeValue = out.sizeClass,
+                    Family = gDef.Family, Tier = gDef.Tier, Distance = gd, WheelBonus = false,
+                    Turned = false, Startled = false, Hooves = _riderInfo.hasHooves, Weight = gLoadWeight,
+                    Range = out.chargeRange, SaddleWeight = gArmorDef != null ? M.ArmorClasses[gArmorDef.Class].MountFatPenalty : 0,
+                    IsHeavy = !out.light,
+                    Braced = false, ExtraRam = gDef.ExtraRam, Initiative = gInit, MountFatigue = 0, PincerTier = 0
+                }).Total;
+                out.ramSteps.push({ dist = gd, total = out.ramMax });
+            }
+        }
+        if (out.riding && gRamMult != null && ::Math.abs(gRamMult - 1.0) > 0.001)
+            out.notes.insert(0, { text = "体型 " + out.sizeLabel + "：地面冲撞段伤害 " + format("×%.2f", gRamMult), kind = gRamMult < 1.0 ? "bad" : "good" });
+        return out;
+    }
+
+    if (!out.riding)
+    {
+        local fam = M.Families[M.Mounts[_mountRec.Mount].Family];
+        if (fam.LimitWeight && ("weight" in _riderInfo) && _riderInfo.weight > M.WeightLimit)
+        {
+            local owText = "甲重 " + _riderInfo.weight + "，超过 " + M.WeightLimit + "，" + fam.Name + "驮不动";
+            local hasOw = false;
+            foreach (n in out.notes)
+                if (typeof n == "table" && ("text" in n) && typeof n.text == "string" && n.text.find(owText) != null)
+                    hasOw = true;
+            if (!hasOw)
+                out.notes.insert(0, { text = owText, kind = "bad" });
+        }
+        return out;
+    }
 
     local F = FU.F();
     if (F == null)
         return out;
 
     local armorID = _armorRec != null ? _armorRec.Armor : _mountRec.Armor;
-    local loadWeight = ("loadWeight" in _riderInfo && _riderInfo.loadWeight != null) ? _riderInfo.loadWeight : _riderInfo.weight;
     local wingInj = out.durMax > 0 && (out.dur * 100 <= 35 * out.durMax);
-    local bro = ("id" in _riderInfo && !_riderInfo.isCoffin) ? this.findBroByID(_riderInfo.id) : null;
+    local isSpec = (_riderInfo != null && ("isSpectral" in _riderInfo) && _riderInfo.isSpectral) || (rsw == 0);
+    local riderArg = bro != null ? bro : _riderInfo;
 
     if ("getHoverFatigue" in F)
-        out.hoverFatigue = F.getHoverFatigue(bro != null ? bro : loadWeight, _mountRec.Mount, armorID, wingInj, false);
+        out.hoverFatigue = F.getHoverFatigue(riderArg, _mountRec.Mount, armorID, wingInj, false);
     if ("getOpenBattleHoverTurns" in F)
-        out.openHoverTurns = F.getOpenBattleHoverTurns(bro != null ? bro : loadWeight, _mountRec.Mount, armorID, _riderInfo.isSpectral);
+        out.openHoverTurns = F.getOpenBattleHoverTurns(riderArg, _mountRec.Mount, armorID, isSpec);
+    if (bro == null && out.hoverFatigue != null)
+    {
+        // Guard coffin/table preview turns in case F.getOpenBattleHoverTurns passes scalar load internally
+        out.openHoverTurns = out.hoverFatigue <= 0 ? 99 : M.floor(out.mountFatMax / (out.hoverFatigue * 1.0)).tointeger();
+    }
     if ("getTakeOffFatigue" in F)
-        out.takeOffFatigue = F.getTakeOffFatigue(bro != null ? bro : loadWeight, _mountRec.Mount, armorID);
+        out.takeOffFatigue = F.getTakeOffFatigue(riderArg, _mountRec.Mount, armorID);
     if ("getMaxDivePreviewDamage" in F)
-        out.maxDiveRam = F.getMaxDivePreviewDamage(bro != null ? bro : _riderInfo, _mountRec.Mount, armorID);
+        out.maxDiveRam = F.getMaxDivePreviewDamage(riderArg, _mountRec.Mount, armorID);
     else if (out.ramMax > 0 && "getRamMult" in F)
-        out.maxDiveRam = M.floor(out.ramMax * F.getRamMult(M.Mounts[_mountRec.Mount].Family, "dive")).tointeger();
+        out.maxDiveRam = M.floor(out.ramMax * F.getRamMult(_mountRec.Mount, "dive")).tointeger();
 
     if (wingInj)
-        out.notes.insert(0, { text = "当前耐久 ≤ 35%（带翼伤）：进场只能落地，修好前不能起飞", kind = "bad" });
+    {
+        out.notes.insert(0, { text = "背包和饰品栏的宠物也算滞空重量", kind = "" });
+        out.notes.insert(0, { text = "带翼伤进场只能落地，修好前不能起飞（当前耐久 ≤ 35%）", kind = "bad" });
+    }
     else if (out.hoverFatigue != null && out.openHoverTurns != null)
-        out.notes.insert(0, { text = "开战即腾空：每回合滞空费 " + out.hoverFatigue + "，约能滞空 " + out.openHoverTurns + " 回合（背包与饰品栏的宠物均计入滞空重量）", kind = "good" });
+    {
+        out.notes.insert(0, { text = "带翼伤（耐久 ≤ 35%）进场只能落地；背包和饰品栏的宠物也算滞空重量", kind = "" });
+        out.notes.insert(0, { text = "开战即腾空：每回合滞空费 " + out.hoverFatigue + "，约能滞空 " + out.openHoverTurns + " 回合", kind = "good" });
+    }
 
-    out.skills.push({ icon = "skills/pale_take_off.png", name = "起飞 / 落地", tip = "2 行动点，姿态切换共享 2 回合冷却；起飞后 2 回合内不能主动落地", on = !wingInj });
-    out.skills.push({ icon = "skills/pale_fly_over.png", name = "飞越", tip = "腾空时可飞越树木、石墙、深水与地面单位（每格坐骑疲劳 3）", on = !wingInj });
+    local hasPreviewSkill = function( _name )
+    {
+        foreach (sk in out.skills)
+            if (typeof sk == "table" && ("name" in sk) && sk.name == _name)
+                return true;
+        return false;
+    };
+    if (!hasPreviewSkill("起飞 / 落地"))
+        out.skills.push({ icon = "skills/pale_take_off.png", name = "起飞 / 落地", tip = "2 行动点，姿态切换共享 2 回合冷却；起飞后 2 回合内不能主动落地", on = !wingInj });
+    if (!hasPreviewSkill("飞越"))
+        out.skills.push({ icon = "skills/pale_fly_over.png", name = "飞越", tip = "腾空时可飞越树木、石墙、深水与地面单位（每格坐骑疲劳 3）", on = !wingInj });
+    if (_mountRec.Mount == "bone_dragon")
+    {
+        if (!hasPreviewSkill("振翼起飞"))
+            out.skills.push({ icon = "skills/pale_wing_buffet_takeoff.png", name = "振翼起飞", tip = "4 行动点 / 坐骑疲劳 26（3 回合冷却），震退并踉跄邻格地面敌军，无视 3 人围堵与地面借机攻击直接升空", on = !wingInj });
+        if (!hasPreviewSkill("冥焰龙息"))
+            out.skills.push({ icon = "skills/pale_mount_bone_dragon_breath.png", name = "冥焰龙息", tip = "4 行动点 / 坐骑疲劳 20（2 回合冷却），空中 3 格 / 落地 2 格扇形同层冥焰，不伤友方亡灵，命中非亡灵施加「衰弱」", on = true });
+    }
     return out;
 };
 
-// #13 Mount & Wing-Armor Item Tooltips (§7.7.4 ⑬)
+// #13 Mount & Wing-Armor Item Tooltips (§7.7.4 #13 & #152 T5 bone_dragon)
+FU.mountFatBonusOf <- function( _mountID, _def )
+{
+    if (_def != null)
+    {
+        foreach (k in ["MountFatBonus", "ExtraFatigueMax", "FatigueBonus"])
+            if ((k in _def) && typeof _def[k] == "integer" && _def[k] > 0)
+                return _def[k];
+    }
+    if (_mountID == "bone_dragon")
+        return 14;
+    if (_mountID == "nether_bone_wyvern")
+        return 12;
+    if (_mountID == "sanctum_gryphon")
+        return 10;
+    return 0;
+};
+
 local origRecordTooltip = M.recordTooltip;
-M.recordTooltip = function( _record )
+M.recordTooltip = function( _record, _selectedBro = null )
 {
     local ret = origRecordTooltip.call(this, _record);
-    if (_record == null || !this.isKnown(_record) || !FU.isCatalogFlyingMount(_record.Mount) || typeof ret != "array")
+    if (_record == null || !this.isKnown(_record) || typeof ret != "array")
         return ret;
-    local F = FU.F();
     local def = this.Mounts[_record.Mount];
     local sizeVal = FU.mountSizeOf(_record.Mount);
-    local sizeLbl = FU.sizeLabelOf(sizeVal);
+    local sizeLbl = FU.mountSizeLabelOf(_record.Mount);
+    if (!FU.isCatalogFlyingMount(_record.Mount))
+    {
+        local fam = this.Families[def.Family];
+        local gMult = FU.groundSizeRamMultOf(_record.Mount);
+        local gText = "体型 " + sizeLbl;
+        if (fam.Charge != null && ::Math.abs(gMult - 1.0) > 0.001)
+            gText += "　冲撞段倍率 " + (gMult < 1.0 ? ::MSU.Text.colorNegative(format("×%.2f", gMult)) : ::MSU.Text.colorPositive(format("×%.2f", gMult)));
+        ret.insert(2, {
+            id = 5,
+            type = "text",
+            icon = "ui/icons/special.png",
+            text = gText
+        });
+        return ret;
+    }
+
+    local F = FU.F();
     local emptyHover = (F != null && "getHoverFatigue" in F)
         ? F.getHoverFatigue(0, _record.Mount, _record.Armor, false, false)
         : (sizeVal + 4);
@@ -2327,17 +3084,22 @@ M.recordTooltip = function( _record )
         text = "会飞 · 体型 " + sizeLbl + "　空载滞空费 " + ::MSU.Text.colorNegative("" + emptyHover)
     });
 
-    if (("MountFatBonus" in def) && def.MountFatBonus > 0 && !FU.tooltipContains(ret, "坐骑疲劳值上限 +" + def.MountFatBonus))
-        ret.push({ id = 6, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + ::MSU.Text.colorPositive("+" + def.MountFatBonus) });
+    local fatBonus = FU.mountFatBonusOf(_record.Mount, def);
+    if (fatBonus > 0 && !FU.tooltipContains(ret, "坐骑疲劳值上限 +" + fatBonus))
+        ret.push({ id = 6, type = "text", icon = "ui/icons/fatigue.png", text = "坐骑疲劳值上限 " + ::MSU.Text.colorPositive("+" + fatBonus) });
 
-    if (!_record.Wreck && _record.Dur > 0 && F != null && ("getSelectedCharacterScreenBro" in this))
+    if (!_record.Wreck && _record.Dur > 0 && F != null)
     {
-        local bro = null;
-        try { bro = this.getSelectedCharacterScreenBro(); } catch (e0) { bro = null; }
+        local bro = _selectedBro != null ? FU.unwrap(_selectedBro) : (FU.TestSelectedBro != null ? FU.unwrap(FU.TestSelectedBro) : null);
+        if (bro == null && ("getSelectedCharacterScreenBro" in this))
+        {
+            try { bro = this.getSelectedCharacterScreenBro(); } catch (e0) { bro = null; }
+        }
         if (bro != null && !::MSU.isNull(bro) && this.checkRide(bro, _record.Mount).OK)
         {
+            local isSpecBro = this.isGhostRider(bro) || (FU.resolveActorSelfWeight(bro) == 0);
             local broHover = ("getHoverFatigue" in F) ? F.getHoverFatigue(bro, _record.Mount, _record.Armor, false, false) : emptyHover;
-            local broTurns = ("getOpenBattleHoverTurns" in F) ? F.getOpenBattleHoverTurns(bro, _record.Mount, _record.Armor, false) : 0;
+            local broTurns = ("getOpenBattleHoverTurns" in F) ? F.getOpenBattleHoverTurns(bro, _record.Mount, _record.Armor, isSpecBro) : 0;
             ret.push({
                 id = 63,
                 type = "text",
@@ -2363,11 +3125,54 @@ M.armorTooltip = function( _armorID, _value )
     return ret;
 };
 
-// #14 Workshop / Camp Bone-Binding Ground vs Flight Grouping Scaffold (§7.7.4 ⑭)
-// Zero change when no flying recipes/candidates exist; groups cleanly into 地面 / 飞行 once P3+ adds flying entries.
+// #14 Workshop / Camp Bone-Binding / Soul-Furnace Ground vs Flight Grouping (§7.7.4 ⑭)
 if ("Content" in M && M.Content != null)
 {
     local MC = M.Content;
+
+    if ("mountSpec" in MC)
+    {
+        local origMountSpec = MC.mountSpec;
+        MC.mountSpec = function( _mountID )
+        {
+            local txt = origMountSpec.call(this, _mountID);
+            if (!(_mountID in M.Mounts))
+                return txt;
+            local sizeVal = FU.mountSizeOf(_mountID);
+            local sizeLbl = FU.mountSizeLabelOf(_mountID);
+            if (!FU.isCatalogFlyingMount(_mountID))
+            {
+                local fam = M.Families[M.Mounts[_mountID].Family];
+                local gMult = FU.groundSizeRamMultOf(_mountID);
+                local gPrefix = "体型 " + sizeLbl;
+                if (fam.Charge != null && ::Math.abs(gMult - 1.0) > 0.001)
+                    gPrefix += format("（冲撞 ×%.2f）", gMult);
+                return gPrefix + "；" + txt;
+            }
+            local F = FU.F();
+            local emptyHover = (F != null && "getHoverFatigue" in F) ? F.getHoverFatigue(0, _mountID, "", false, false) : (sizeVal + 4);
+            local prefix = "会飞 · 体型 " + sizeLbl + "，空载滞空费 " + emptyHover;
+            local fb = FU.mountFatBonusOf(_mountID, M.Mounts[_mountID]);
+            if (fb > 0 && txt.find("坐骑疲劳值上限 +" + fb) == null)
+                prefix += "，坐骑疲劳值上限 +" + fb;
+            return prefix + "；" + txt;
+        };
+    }
+
+    if ("armorSpec" in MC)
+    {
+        local origArmorSpec = MC.armorSpec;
+        MC.armorSpec = function( _armorID )
+        {
+            local txt = origArmorSpec.call(this, _armorID);
+            if (!(_armorID in M.Armors) || !FU.isCatalogWingArmor(_armorID))
+                return txt;
+            local fatPen = M.ArmorClasses[M.Armors[_armorID].Class].MountFatPenalty;
+            local hoverAdd = M.floor(fatPen * 0.15).tointeger();
+            return "只有会飞的坐骑能披（鞍甲重量 " + fatPen + (hoverAdd > 0 ? ("，滞空费约 +" + hoverAdd) : "，不增加滞空费") + "）；" + txt;
+        };
+    }
+
     if ("workshopCraftPanel" in MC)
     {
         local origCraftPanel = MC.workshopCraftPanel;
@@ -2377,46 +3182,76 @@ if ("Content" in M && M.Content != null)
             foreach (r in this.WorkshopMountRecipes)
                 if (FU.isCatalogFlyingMount(r.ID)) { hasFlyingRecipe = true; break; }
             if (!hasFlyingRecipe)
+                foreach (u in this.WorkshopUpgradeRecipes)
+                    if (FU.isCatalogFlyingMount(u.To)) { hasFlyingRecipe = true; break; }
+            if (!hasFlyingRecipe)
                 foreach (a in this.WorkshopArmorRecipes)
                     if (FU.isCatalogWingArmor(a.ID)) { hasFlyingRecipe = true; break; }
             if (!hasFlyingRecipe)
                 return origCraftPanel.call(this, _event, _screen);
 
-            local savedM = this.WorkshopMountRecipes;
-            local savedU = this.WorkshopUpgradeRecipes;
-            local savedA = this.WorkshopArmorRecipes;
-
-            this.WorkshopMountRecipes = savedM.filter(@(_, r) !FU.isCatalogFlyingMount(r.ID));
-            this.WorkshopUpgradeRecipes = savedU.filter(@(_, u) !FU.isCatalogFlyingMount(u.To));
-            this.WorkshopArmorRecipes = savedA.filter(@(_, a) !FU.isCatalogWingArmor(a.ID));
-            origCraftPanel.call(this, _event, _screen);
-
-            local flyM = savedM.filter(@(_, r) FU.isCatalogFlyingMount(r.ID));
-            local flyU = savedU.filter(@(_, u) FU.isCatalogFlyingMount(u.To));
-            local flyA = savedA.filter(@(_, a) FU.isCatalogWingArmor(a.ID));
-            this.WorkshopMountRecipes = savedM;
-            this.WorkshopUpgradeRecipes = savedU;
-            this.WorkshopArmorRecipes = savedA;
-
             local cdLeft = this.workshopMountCooldownLeftHours();
             local resting = cdLeft > 0 ? "工坊歇工中，" + this.formatWorkshopCooldown(cdLeft) : "";
             local sworn = S.oath() != S.Oath.None;
-            foreach (r in flyM)
+            _screen.Text = "在尸骸工坊打造基础亡灵坐骑（每 5 天限造 1 匹）或拼制鞍甲与翼鞍（高阶亡灵坐骑及升级请前往古堡魂炉）。按「地面 / 飞行」分组列出；灰色条目会写明缺什么。\n\n"
+                + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗　造骑工坊：" + (cdLeft > 0 ? resting : "可以开工");
+
+            local emitWorkshopGroup = function( _wantFly, _prefix )
             {
-                local recipe = r;
-                this.recipeOption(_screen, "【飞行】制作【" + M.Mounts[recipe.ID].Name + "】", recipe, recipe.ID, @() MC.craftWorkshopMount(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : resting);
-            }
-            foreach (u in flyU)
+                foreach (r in MC.WorkshopMountRecipes)
+                {
+                    if (FU.isCatalogFlyingMount(r.ID) != _wantFly) continue;
+                    local recipe = r;
+                    MC.recipeOption(_screen, _prefix + "制作【" + M.Mounts[recipe.ID].Name + "】", recipe, recipe.ID,
+                        @() MC.craftWorkshopMount(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : resting);
+                }
+                foreach (u in MC.WorkshopUpgradeRecipes)
+                {
+                    if (FU.isCatalogFlyingMount(u.To) != _wantFly) continue;
+                    local up = u, from = M.Mounts[up.From].Name;
+                    local mats = MC.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck);
+                    local uid = mats.len() > 0 ? mats[0].Record.UID : "";
+                    MC.recipeOption(_screen, _prefix + "升级【" + from + " → " + M.Mounts[up.To].Name + "】", up, up.To,
+                        @() MC.upgradeWorkshopMount(up, uid),
+                        up.RequireOath && !sworn ? "要先立下誓约" : (uid == "" ? "仓库里没有完好的" + from : ""));
+                }
+                foreach (a in MC.WorkshopArmorRecipes)
+                {
+                    if (FU.isCatalogWingArmor(a.ID) != _wantFly) continue;
+                    local recipe = a;
+                    MC.recipeOption(_screen, _prefix + "制作【" + M.Armors[recipe.ID].Name + "】", recipe, recipe.ID,
+                        @() MC.craftWorkshopArmor(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : "");
+                }
+            };
+            emitWorkshopGroup(false, "【地面】");
+            emitWorkshopGroup(true, "【飞行】");
+        };
+    }
+
+    if ("workshopRepairPanel" in MC)
+    {
+        local origRepairPanel = MC.workshopRepairPanel;
+        MC.workshopRepairPanel = function( _event, _screen )
+        {
+            local wrecks = this.stashMountItems(@(it, r) r.Wreck && M.Mounts[r.Mount].Undead);
+            local hasFlyWreck = false;
+            foreach (w in wrecks)
+                if (FU.isCatalogFlyingMount(w.Record.Mount)) { hasFlyWreck = true; break; }
+            if (!hasFlyWreck)
+                return origRepairPanel.call(this, _event, _screen);
+
+            _screen.Text = "修复亡灵坐骑残骸按原配方材料的 50% 收费（不可分材料向上取整），不重复收前置坐骑，修后恢复至 50% 耐久。\n\n"
+                + S.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+            foreach (wantFly in [false, true])
             {
-                local up = u, from = M.Mounts[up.From].Name;
-                local mats = this.stashMountItems(@(it, rec) rec.Mount == up.From && !rec.Wreck), uid = mats.len() > 0 ? mats[0].Record.UID : "";
-                this.recipeOption(_screen, "【飞行】升级【" + from + " → " + M.Mounts[up.To].Name + "】", up, up.To, @() MC.upgradeWorkshopMount(up, uid),
-                    up.RequireOath && !sworn ? "要先立下誓约" : (uid == "" ? "仓库里没有完好的" + from : ""));
-            }
-            foreach (a in flyA)
-            {
-                local recipe = a;
-                this.recipeOption(_screen, "【飞行】制作【" + M.Armors[recipe.ID].Name + "】", recipe, recipe.ID, @() MC.craftWorkshopArmor(recipe), recipe.RequireOath && !sworn ? "要先立下誓约" : "");
+                local prefix = wantFly ? "【飞行】" : "【地面】";
+                foreach (entry in wrecks)
+                {
+                    if (FU.isCatalogFlyingMount(entry.Record.Mount) != wantFly) continue;
+                    local uid = entry.Record.UID;
+                    local def = M.Mounts[entry.Record.Mount];
+                    this.recipeOption(_screen, prefix + "修复【" + def.Name + "残骸】", this.getWreckRepairCost(def.ID), def.ID, @() MC.repairWreckMount(uid));
+                }
             }
         };
     }
@@ -2497,7 +3332,9 @@ if ("Content" in M && M.Content != null)
             local town = this.castleHere();
             if (town != null && this.castleHas(town, "pale_soul_furnace") && MC.isMountForgeJob(this.ForgeJob))
             {
-                local recipe = this.CastleJobs[this.ForgeJob];
+                local job = this.ForgeJob;
+                local recipe = this.CastleJobs[job];
+                local tier = MC.castleTierOf(town);
                 if (recipe.Key == "mount_craft")
                 {
                     local hasFlyForge = false;
@@ -2511,8 +3348,6 @@ if ("Content" in M && M.Content != null)
                     }
                     if (hasFlyForge)
                     {
-                        local job = this.ForgeJob;
-                        local tier = MC.castleTierOf(town);
                         _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n当前古堡等级：Lv." + tier + "\n"
                             + this.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
                         local emitForgeGroup = function( _wantFly, _prefix )
@@ -2523,32 +3358,125 @@ if ("Content" in M && M.Content != null)
                                 local isFlyR = (r.Kind == "mount" && FU.isCatalogFlyingMount(r.Output)) || (r.Kind == "armor" && FU.isCatalogWingArmor(r.Output));
                                 if (isFlyR != _wantFly) continue;
                                 local extra = r.Key;
-                                local block = tier < r.MinCastle ? "需要古堡 " + r.MinCastle + " 级" : "";
-                                if (block == "" && "UnlockBlockFn" in r && typeof r.UnlockBlockFn == "function")
+                                local blocks = [];
+                                if (tier < r.MinCastle)
+                                    blocks.push("需要古堡 " + r.MinCastle + " 级");
+                                if (("ReqAscended" in r) && r.ReqAscended && !(("isAscended" in S) && S.isAscended()))
+                                    blocks.push("需要导师登阶尸妖王");
+                                if ("UnlockBlockFn" in r && typeof r.UnlockBlockFn == "function")
                                 {
                                     local ub = r.UnlockBlockFn();
-                                    if (typeof ub == "string" && ub != "") block = ub;
+                                    if (typeof ub == "string" && ub != "" && blocks.find(ub) == null && !(("ReqAscended" in r) && r.ReqAscended && ub.find("登阶") != null))
+                                        blocks.push(ub);
                                 }
                                 local need = "";
+                                local reqCnt = ("ReqMountCount" in r && typeof r.ReqMountCount == "integer" && r.ReqMountCount > 1) ? r.ReqMountCount : 1;
                                 if (r.ReqMount != null)
                                 {
                                     need = "ReqLabel" in r && r.ReqLabel != null ? r.ReqLabel : M.Mounts[r.ReqMount].Name + ("ReqWreck" in r && r.ReqWreck ? "残骸" : "");
-                                    local mats = MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
-                                    if (mats.len() > 0)
-                                        extra = r.Key + ":" + mats[0].Record.UID;
-                                    else if (block == "")
-                                        block = "仓库里没有" + need;
+                                    local rawMats = MC.stashMountItems(@(it, rec) MC.matchesForgeReqMount(r, rec));
+                                    local distinctMats = [];
+                                    local seenUIDs = {};
+                                    foreach (mEntry in rawMats)
+                                    {
+                                        local mUid = (mEntry != null && ("Record" in mEntry) && mEntry.Record != null && ("UID" in mEntry.Record)) ? mEntry.Record.UID : "";
+                                        if (mUid != "" && !(mUid in seenUIDs))
+                                        {
+                                            seenUIDs[mUid] <- true;
+                                            distinctMats.push(mEntry);
+                                        }
+                                    }
+                                    if (distinctMats.len() >= reqCnt)
+                                    {
+                                        local pickedUIDs = [];
+                                        for (local ui = 0; ui < reqCnt; ++ui)
+                                            pickedUIDs.push(distinctMats[ui].Record.UID);
+                                        extra = r.Key + ":" + U.joinArr(pickedUIDs, ",");
+                                    }
+                                    else if (reqCnt >= 2)
+                                    {
+                                        blocks.push("需要 " + reqCnt + " 具" + need + "（当前 " + distinctMats.len() + "/" + reqCnt + "）");
+                                    }
+                                    else
+                                    {
+                                        blocks.push(_wantFly ? ("需要 1 具" + need) : ("仓库里没有" + need));
+                                    }
                                 }
+                                // Section 7.7.4 #14 + #152 + #153: Check flamewing_wyvern_remains ONLY when this specific recipe's Items require it,
+                                // and explicitly list all missing corpses/crowns/soul-jades even when locked by castle level, ascension, or prereq mounts.
+                                local otherItems = [];
+                                if (("Items" in r) && r.Items != null)
+                                {
+                                    foreach (pair in r.Items)
+                                    {
+                                        if (pair[0] == "flamewing_wyvern_remains")
+                                        {
+                                            if (MC.countKeyItems("flamewing_wyvern_remains") < pair[1])
+                                            {
+                                                local remMsg = "缺少炎翼龙骸（击败炎翼双足飞龙取得）";
+                                                if (blocks.find(remMsg) == null)
+                                                    blocks.push(remMsg);
+                                            }
+                                        }
+                                        else
+                                        {
+                                            otherItems.push(pair);
+                                        }
+                                    }
+                                }
+                                if (blocks.len() > 0)
+                                {
+                                    local missRes = MC.missingText(r.Reserve, r.Money, otherItems);
+                                    if (missRes != "")
+                                        blocks.push(missRes);
+                                }
+                                local block = "";
+                                foreach (bi, bStr in blocks)
+                                    block += (bi == 0 ? "" : "；") + bStr;
                                 local outName = r.Kind == "weapon" ? r.Name : (r.Kind == "armor" ? M.Armors : M.Mounts)[r.Output].Name;
-                                local label = (("IsUpgrade" in r) && r.IsUpgrade && r.ReqMount != null && r.ReqMount in M.Mounts)
-                                    ? (_prefix + "升级【" + M.Mounts[r.ReqMount].Name + " → " + outName + "】")
+                                local reqTitle = (r.ReqMount != null && r.ReqMount in M.Mounts)
+                                    ? (M.Mounts[r.ReqMount].Name + (reqCnt >= 2 ? (" ×" + reqCnt) : ""))
+                                    : "";
+                                local label = (("IsUpgrade" in r) && r.IsUpgrade && reqTitle != "")
+                                    ? (_prefix + "升级【" + reqTitle + " → " + outName + "】")
                                     : (_prefix + "淬炼【" + outName + "】");
+                                local reqSuffix = need == "" ? "" : (" + " + reqCnt + " 具" + need);
                                 MC.recipeOption(_screen, label, r, r.Output,
-                                    @() S.queueCastleForge(town, job, null, false, extra), block, (need == "" ? "" : " + 1 具" + need) + "（5 天）");
+                                    @() S.queueCastleForge(town, job, null, false, extra), block, reqSuffix + "（5 天）");
                             }
                         };
                         emitForgeGroup(false, "【地面】");
                         emitForgeGroup(true, "【飞行】");
+                        return "fort_forge";
+                    }
+                }
+                else if (recipe.Key == "mount_bind")
+                {
+                    local living = MC.stashMountItems(@(it, r) !M.Mounts[r.Mount].Undead && (r.Mount in MC.BoneBindMap));
+                    local hasFlyLiving = false;
+                    foreach (entry in living)
+                        if (FU.isCatalogFlyingMount(entry.Record.Mount)) { hasFlyLiving = true; break; }
+                    if (hasFlyLiving)
+                    {
+                        _screen.Text = "【" + recipe.Name + "】" + recipe.Desc + "\n\n当前古堡等级：Lv." + tier + "\n"
+                            + this.resourceLine() + "　资金 " + ::World.Assets.getMoney() + " 克朗";
+                        foreach (wantFly in [false, true])
+                        {
+                            local prefix = wantFly ? "【飞行】" : "【地面】";
+                            foreach (entry in living)
+                            {
+                                if (FU.isCatalogFlyingMount(entry.Record.Mount) != wantFly) continue;
+                                local uid = entry.Record.UID;
+                                local def = M.Mounts[entry.Record.Mount];
+                                local outID = MC.BoneBindMap[def.ID];
+                                local outName = M.Mounts[outID].Name;
+                                local cost = MC.getBoneBindCost(def.ID, "furnace");
+                                local itemsNeeded = cost.Jade > 0 ? [["pale_jade", cost.Jade]] : [];
+                                MC.recipeOption(_screen, prefix + "魂炉缚骨【" + def.Name + " → " + outName + "】",
+                                    { Reserve = cost.Reserve, Money = cost.Money, Items = itemsNeeded }, outID,
+                                    @() S.queueCastleForge(town, job, null, false, uid), "", "（5 天）");
+                            }
+                        }
                         return "fort_forge";
                     }
                 }
@@ -2557,3 +3485,268 @@ if ("Content" in M && M.Content != null)
         };
     }
 }
+
+// ---------------------------------------------------------------------------
+// 10. #15 Flying Pet Item Tooltip, #16 World Flight Intel & #17 Arena Contract
+// ---------------------------------------------------------------------------
+
+// #15 Flying Pet Accessory Tooltip (§7.7.4 ⑮ — complements pet_inspector.nut)
+mod.hookTree("scripts/items/accessory/accessory", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (typeof ret != "array" || !("inspectSoloFlyerPetItem" in S))
+            return ret;
+        local info = null;
+        try { info = S.inspectSoloFlyerPetItem(this); } catch (e) { info = null; }
+        if (info == null)
+            return ret;
+        if (!FU.tooltipContains(ret, "每回合净回复疲劳"))
+            ret.push({ id = 61, type = "text", icon = "ui/icons/vision.png", text = info.summaryLine });
+        if (!FU.tooltipContains(ret, "不会力竭"))
+            ret.push({ id = 62, type = "text", icon = "ui/icons/special.png", text = info.ruleLine });
+        if (info.cannotSaddle && !FU.tooltipContains(ret, "不能上鞍"))
+            ret.push({ id = 63, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("不能上鞍") });
+        return ret;
+    };
+});
+
+// #16 World-Map Enemy Flight Intel (§7.7.4 ⑯ & §8.1.4 M)
+FU.IntelIconSingle <- "ui/icons/pale_intel_flying_rider.png";
+FU.IntelIconSquad <- "ui/icons/pale_intel_flying_squad.png";
+
+FU.DedicatedFlyingRiderScripts <- {
+    ["scripts/entity/tactical/enemies/orc_sky_raider"] = "wyvern_young",
+    ["scripts/entity/tactical/enemies/orc_wyvern_rider"] = "wyvern_tamed",
+    ["scripts/entity/tactical/enemies/goblin_bat_rider"] = "cave_bat",
+    ["scripts/entity/tactical/enemies/goblin_sky_hunter"] = "sky_hunter_bat",
+    ["scripts/entity/tactical/enemies/noble_pegasus_scout"] = "pegasus",
+    ["scripts/entity/tactical/enemies/noble_pegasus_knight"] = "royal_pegasus",
+    ["scripts/entity/tactical/enemies/noble_gryphon_knight"] = "royal_gryphon"
+};
+
+FU.isTroopFlyingRider <- function( _tr )
+{
+    if (_tr == null || typeof _tr != "table" || !("Script" in _tr) || typeof _tr.Script != "string" || _tr.Script == "")
+        return false;
+    local sc = _tr.Script;
+    if (sc in this.DedicatedFlyingRiderScripts)
+        return true;
+    if (("PaleMountID" in _tr) && typeof _tr.PaleMountID == "string" && this.isCatalogFlyingMount(_tr.PaleMountID))
+        return true;
+    if ("Enemies" in M && M.Enemies != null)
+    {
+        local E = M.Enemies;
+        if (("MountedToMeta" in E) && (sc in E.MountedToMeta) && this.isCatalogFlyingMount(E.MountedToMeta[sc].Mount))
+            return true;
+        if (("GrandmasterScript" in E) && sc == E.GrandmasterScript)
+        {
+            if (("GrandmasterMount" in E) && typeof E.GrandmasterMount == "string")
+                return this.isCatalogFlyingMount(E.GrandmasterMount);
+            if ("sanctum_gryphon" in M.Mounts)
+                return true;
+        }
+    }
+    return false;
+};
+
+FU.isTroopSoloFlyer <- function( _tr )
+{
+    if (_tr == null || typeof _tr != "table" || !("Script" in _tr) || typeof _tr.Script != "string" || _tr.Script == "")
+        return false;
+    if (this.isTroopFlyingRider(_tr))
+        return false;
+    local sc = _tr.Script;
+    local F = this.F();
+    if (F != null && "isFlyingEntityScript" in F)
+    {
+        try { if (F.isFlyingEntityScript(sc)) return true; } catch (e) {}
+    }
+    if (F != null && "SoloFlyerSpecs" in F)
+    {
+        foreach (k, _spec in F.SoloFlyerSpecs)
+            if (sc == "scripts/entity/tactical/enemies/" + k || sc == k)
+                return true;
+    }
+    return false;
+};
+
+if ("Enemies" in M && M.Enemies != null && ("getWorldIntel" in M.Enemies))
+{
+    local E = M.Enemies;
+    local origGetWorldIntel = E.getWorldIntel;
+    E.getWorldIntel = function( _entity )
+    {
+        local intel = origGetWorldIntel.call(this, _entity);
+        intel.FlyingRiderCount <- 0;
+        intel.SoloFlyerCount <- 0;
+        intel.TotalFlyers <- 0;
+        if (!FU.isEnabled() || _entity == null || ::MSU.isNull(_entity))
+            return intel;
+
+        local troops = null;
+        try { troops = _entity.getTroops(); } catch (e) { troops = null; }
+        if (troops == null || troops.len() == 0)
+            return intel;
+
+        local flyRiders = 0, soloFlyers = 0;
+        foreach (tr in troops)
+        {
+            if (FU.isTroopFlyingRider(tr))
+                ++flyRiders;
+            else if (FU.isTroopSoloFlyer(tr))
+                ++soloFlyers;
+        }
+        intel.FlyingRiderCount = flyRiders;
+        intel.SoloFlyerCount = soloFlyers;
+        intel.TotalFlyers = flyRiders + soloFlyers;
+
+        if (intel.TotalFlyers > 0 && !FU.tooltipContains(intel.TooltipEntries, "有飞行骑兵") && !FU.tooltipContains(intel.TooltipEntries, "有飞兽"))
+        {
+            local iconPath = intel.TotalFlyers >= 2 ? FU.IntelIconSquad : FU.IntelIconSingle;
+            local line = "";
+            if (flyRiders > 0 && soloFlyers > 0)
+                line = "有飞行骑兵 " + flyRiders + " 名、有飞兽 " + soloFlyers + " 头";
+            else if (flyRiders > 0)
+                line = "有飞行骑兵 " + flyRiders + " 名";
+            else
+                line = "有飞兽 " + soloFlyers + " 头";
+
+            intel.TooltipEntries.push({
+                id = 27,
+                type = "hint",
+                icon = iconPath,
+                text = line
+            });
+        }
+        return intel;
+    };
+}
+
+// #17 Southern Arena & Arena Tournament Contract Flyer Warning (§7.7.4 ⑰)
+FU.ArenaFlyerKeywords <- [
+    "荒野巨鹰", "荒野腐鹫", "双足飞龙", "石像鬼", "荒野狮鹫",
+    "沙漠苍鹰", "黄金巨鹰", "沙漠巨鹰", "飞马斥候", "飞马骑士", "皇家飞马",
+    "wild_eagle", "ash_vulture", "wyvern", "gargoyle", "gryphon", "pegasus"
+];
+
+FU.doesArenaContractHaveFlyers <- function( _contract )
+{
+    if (_contract == null || !this.isEnabled())
+        return false;
+    try
+    {
+        local flags = _contract.getFlags();
+        if (flags != null)
+        {
+            foreach (fk in ["PaleArenaFlying", "PaleFlightArena", "HasFlyingOpponent", "PaleArenaHasFlyer"])
+                if (flags.has(fk) && flags.get(fk))
+                    return true;
+            foreach (tk in ["Twist", "ArenaTwist", "PaleArenaTwist", "OpponentDesc", "Opponents"])
+            {
+                if (!flags.has(tk)) continue;
+                local tv = flags.get(tk);
+                if (typeof tv == "string" && tv != "")
+                {
+                    foreach (kw in this.ArenaFlyerKeywords)
+                        if (tv.find(kw) != null)
+                            return true;
+                }
+            }
+        }
+    }
+    catch (e0) {}
+
+    try
+    {
+        foreach (k, v in _contract.m)
+        {
+            if (typeof v == "array")
+            {
+                foreach (elem in v)
+                {
+                    if (typeof elem == "table" && ("Script" in elem))
+                    {
+                        if (this.isTroopFlyingRider(elem) || this.isTroopSoloFlyer(elem))
+                            return true;
+                    }
+                    else if (typeof elem == "string")
+                    {
+                        foreach (kw in this.ArenaFlyerKeywords)
+                            if (elem.find(kw) != null)
+                                return true;
+                    }
+                }
+            }
+        }
+    }
+    catch (e1) {}
+
+    try
+    {
+        if ("ActiveScreen" in _contract.m && _contract.m.ActiveScreen != null && ("Text" in _contract.m.ActiveScreen) && typeof _contract.m.ActiveScreen.Text == "string")
+        {
+            local st = _contract.m.ActiveScreen.Text;
+            foreach (kw in this.ArenaFlyerKeywords)
+                if (st.find(kw) != null)
+                    return true;
+        }
+    }
+    catch (e2) {}
+    return false;
+};
+
+FU.isArenaPreBattleScreen <- function( _contract )
+{
+    if (_contract == null || !("ActiveScreen" in _contract.m) || _contract.m.ActiveScreen == null)
+        return false;
+    local sid = ("ID" in _contract.m.ActiveScreen && typeof _contract.m.ActiveScreen.ID == "string") ? _contract.m.ActiveScreen.ID : "";
+    if (sid.find("Success") != null || sid.find("Failure") != null || sid.find("DropOut") != null || sid.find("Victory") != null || sid.find("Defeat") != null)
+        return false;
+    return true;
+};
+
+local hookArenaContractUI = function( q )
+{
+    q.setScreen = @(__original) function( _screen, _restartIfAlreadyActive = true )
+    {
+        __original(_screen, _restartIfAlreadyActive);
+        if (!FU.isArenaPreBattleScreen(this) || !FU.doesArenaContractHaveFlyers(this))
+            return;
+        try
+        {
+            if ("BulletpointsObjectives" in this.m && typeof this.m.BulletpointsObjectives == "array")
+            {
+                local hasWarn = false, hasNoDive = false;
+                foreach (bp in this.m.BulletpointsObjectives)
+                {
+                    if (typeof bp != "string") continue;
+                    if (bp.find("对手会飞") != null) hasWarn = true;
+                    if (bp.find("第 1 回合双方都不能俯冲") != null) hasNoDive = true;
+                }
+                if (!hasWarn)
+                    this.m.BulletpointsObjectives.push("对手会飞：带上弓弩、投网和长矛");
+                if (!hasNoDive)
+                    this.m.BulletpointsObjectives.push("第 1 回合双方都不能俯冲");
+            }
+        }
+        catch (e) {}
+    };
+
+    q.buildText = @(__original) function( _text )
+    {
+        local ret = __original(_text);
+        if (typeof ret == "string" && ret != "" && FU.isArenaPreBattleScreen(this) && FU.doesArenaContractHaveFlyers(this))
+        {
+            if (ret.find("对手会飞") == null)
+                ret += "\n\n对手会飞：带上弓弩、投网和长矛；第 1 回合双方都不能俯冲。";
+            else if (ret.find("第 1 回合双方都不能俯冲") == null)
+                ret += "（第 1 回合双方都不能俯冲）";
+        }
+        return ret;
+    };
+};
+
+mod.hook("scripts/contracts/contracts/arena_contract", hookArenaContractUI);
+mod.hook("scripts/contracts/contracts/arena_tournament_contract", hookArenaContractUI);

@@ -529,6 +529,8 @@ pub fn is_rider_skill(sid: &str) -> bool {
             | "actives.pale_mount_devour" | "actives.pale_take_off" | "actives.pale_land"
             | "actives.pale_wing_buffet_takeoff" | "actives.pale_fly_over" | "actives.pale_eagle_mark"
             | "actives.pale_vulture_scavenge" | "actives.pale_beast_charge"
+            | "actives.pale_mount_bone_dragon_breath" | "actives.pale_mount_wyvern_spit"
+            | "actives.pale_mount_vulture_ember" | "actives.pale_mount_bat_shriek"
     )
 }
 

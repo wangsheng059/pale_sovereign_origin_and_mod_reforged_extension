@@ -1,4 +1,4 @@
-// Active skill: Fly Over (飞越) — Straight 1–4 tile airborne traversal over obstacles/units, 0 cooldown.
+// Active skill: Fly Over — Straight 1-4 tile airborne traversal over obstacles/units, 0 cooldown.
 this.pale_fly_over <- ::inherit("scripts/skills/skill", {
     m = {
         PendingCost = null

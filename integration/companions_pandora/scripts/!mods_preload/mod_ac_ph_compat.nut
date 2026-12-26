@@ -79,4 +79,5 @@
 {
 	::include("mod_ac_ph_compat/library");
 	::include("mod_ac_ph_compat/beast_champion_cap");
+	::include("mod_ac_ph_compat/flight_pets");
 }, ::Hooks.QueueBucket.AfterHooks);

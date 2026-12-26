@@ -1,4 +1,4 @@
-// Active skill: Take Off (起飞) — 2 AP + dynamic mount/self takeoff fatigue, 2-turn stance lock.
+// Active skill: Take Off — 2 AP + dynamic mount/self takeoff fatigue, 2-turn stance lock.
 this.pale_take_off <- ::inherit("scripts/skills/skill", {
     m = {},
 

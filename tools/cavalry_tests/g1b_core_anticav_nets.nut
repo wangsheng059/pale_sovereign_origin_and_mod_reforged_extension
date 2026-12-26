@@ -746,8 +746,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(hHoovesBr.Speed, 0, "braced zeroes Speed even at Init 170");
             c.eq(hHoovesBr.Total, 23, "T3 heavy horse W=62 Hooves braced = 23 (0+0+0+floor(46/2))");
             c.eq(hNoHoovesBr.Total, 15, "T3 heavy horse W=62 no Hooves braced = floor(31/2) = 15");
-            c.eq(wCapBr.Total, 7, "wolf capped weight 15 braced = 7");
-            c.eq(w23Br.Total, 5, "wolf W=23 (weight 11) braced = 5");
+            c.eq(wCapBr.Total, 6, "wolf (Size 5 x0.90) capped weight 15 braced = floor(7*0.90) = 6");
+            c.eq(w23Br.Total, 4, "wolf (Size 5 x0.90) W=23 (weight 11) braced = floor(5*0.90) = 4");
 
             // Live BlocksSpears x0.75 during spearwall reaction (and non-double-halving on brace reaction).
             local def = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 4, _arena.Y + 3);
@@ -1067,7 +1067,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(unhold.getBaseProperties().Reach >= ::Reforged.Reach.Default.NetImmune, true, "unhold is net-immune by size");
                 c.eq(web.getTargetBlock(wolf), null, "web takes a direwolf");
                 c.eq(web.onVerifyTarget(spinner.getTile(), wolf.getTile()), true, "web can be aimed at a direwolf");
-                c.eq(web.getTargetBlock(unhold), "体型过大，不会被网住", "web refuses an unhold by size");
+                c.eq(web.getTargetBlock(unhold), "体型过大，网不住", "web refuses an unhold by size");
                 c.eq(web.onVerifyTarget(spinner.getTile(), unhold.getTile()), false, "web cannot be aimed at an unhold");
                 c.eq(web.getUsesUsed(), 0, "checking targets costs no web");
             }

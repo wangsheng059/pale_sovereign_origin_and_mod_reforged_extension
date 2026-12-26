@@ -389,6 +389,7 @@ fn candidate_attack_profile_for_feats(a: &FlatActor, c: &CandidateAction) -> Opt
             p.min_r = rmin;
             p.max_r = rmax.max(1);
             p.dmg_mult = 1.0;
+            p.bypasses_ghost_ward = true;
             Some(p)
         }
         _ => None,

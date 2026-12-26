@@ -654,7 +654,10 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
                 + this.serializeMountJson(u, uSk, actorCtx.cp, graveKnight)
                 + this.serializeFlightJson(u, uSk, actorCtx.cp)
                 + this.serializeLanceJson(u, actorCtx.cp)
-                + "}";
+                + this.serializeGhostWardAndKingfisherJson(u, uSk, actorCtx.cp);
+            if (s.find("\"gWard\":") == null)
+                s += ",\"gWard\":" + this.readPlanBGhostWardCharges(u, uSk);
+            s += "}";
             actorParts.push(s);
         }
     }
@@ -693,4 +696,52 @@ F.serializePublicLiveJsonStr <- function( _actor, _agent, _modeMacro, _reqID )
         rootID = rootID,
         rootUid = rootUid
     });
+};
+
+// V4.1 Rule 3: Safely read remaining `effects.pale_ghost_ward` charges across all origins (`0` when absent).
+// Never uses `"m" in` or `"Charges" in` on delegated BB skill tables.
+F.readPlanBGhostWardCharges <- function( _actor, _skills )
+{
+    local gWard = 0;
+    local rt = ::getroottable();
+    if ("PaleSovereign" in rt && ::PaleSovereign != null && "Flight" in ::PaleSovereign)
+    {
+        try { gWard = ::PaleSovereign.Flight.getGhostWardCharges(_actor).tointeger(); }
+        catch (ePFW) { gWard = 0; }
+    }
+    if (_skills != null)
+    {
+        local wSk = null;
+        try { wSk = _skills.getSkillByID("effects.pale_ghost_ward"); } catch (eWS) { wSk = null; }
+        if (wSk != null && !wSk.isGarbage())
+        {
+            local skCh = -1;
+            try { skCh = wSk.getCharges().tointeger(); } catch (eWC0) { skCh = -1; }
+            if (skCh < 0)
+            {
+                try { skCh = wSk.m.Charges.tointeger(); } catch (eWC1) { skCh = -1; }
+            }
+            if (skCh > gWard)
+                gWard = skCh;
+        }
+        try {
+            if (_skills.hasSkill("effects.pale_guard_shield") && gWard < 1)
+                gWard = 1;
+        } catch (eGS) {}
+    }
+    return ::Math.max(0, gWard);
+};
+
+// V4.1 Rule 2: Export Reforged `perk.rf_kingfisher` state (`hasKingF`, `kfSpent`) for Plan B Rust parity.
+F.serializeGhostWardAndKingfisherJson <- function( _actor, _skills, _properties )
+{
+    if (_skills == null)
+        return "";
+    local kfSk = null;
+    try { kfSk = _skills.getSkillByID("perk.rf_kingfisher"); } catch (eKF0) { kfSk = null; }
+    if (kfSk == null || kfSk.isGarbage())
+        return "";
+    local kfSpent = false;
+    try { kfSpent = (kfSk.m.IsSpent == true); } catch (eKF1) { kfSpent = false; }
+    return ",\"hasKingF\":true" + (kfSpent ? ",\"kfSpent\":true" : "");
 };

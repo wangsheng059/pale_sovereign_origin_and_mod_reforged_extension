@@ -542,7 +542,7 @@
         var unitBar = $('<div class="pale-hub-unit-bar"/>');
         for (var i = 0; i < _pets.length; ++i) {
             (function (p, idx) {
-                var roleShort = p.roleKey === "main" ? "主勇士" : (p.roleKey === "reserve" ? "候补" : p.role);
+                var roleShort = p.roleKey === "main" ? "勇士" : (p.roleKey === "reserve" ? "候补" : p.role);
                 var btn = $('<div class="pale-hub-unit-pill"/>');
                 if (idx === _ui.selectedPetIdx) btn.addClass("is-active");
                 btn.html(
@@ -621,7 +621,7 @@
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-gold">承誓冠军</span><br/><span class="pale-inspect-prog-txt">' + escClean(pet.championRacialDesc) + "</span></div>");
         }
         if (pet.breakthrough > 0) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">玉髓重铸 ' + pet.breakthrough + "/" + pet.breakthroughCap + '</span><br/><span class="pale-inspect-prog-txt">永久行动点 +' + pet.breakthrough + "、疲劳上限 +" + (pet.breakthrough * 5) + "。</span></div>");
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">玉髓重铸 ' + pet.breakthrough + "/" + pet.breakthroughCap + '</span><br/><span class="pale-inspect-prog-txt">永久行动点 +' + pet.breakthrough + "、疲劳值上限 +" + (pet.breakthrough * 5) + "。</span></div>");
         }
         if (pet.jadeShell) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-cyan">不朽玉壳</span><br/><span class="pale-inspect-prog-txt">每场首次致命伤免死（锁血 20%），清除眩晕/定身/流血，1 回合受伤害 −50%。</span></div>');
@@ -642,7 +642,7 @@
         if (pet.twinMode === 1) {
             progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链 · 借魂</span><br/><span class="pale-inspect-prog-txt">出战时共享候补棺椁（' + esc(_data.reserveName || "候补") + "）的已吞魂质。</span></div>");
         } else if (pet.twinMode === 2) {
-            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链 · 替战</span><br/><span class="pale-inspect-prog-txt">主勇士战死时由候补棺椁顶替出战。</span></div>');
+            progRows.push('<div class="pale-inspect-prog-row"><span class="pale-inspect-prog-tag is-violet">双生魂链 · 替战</span><br/><span class="pale-inspect-prog-txt">勇士战死时由候补棺椁顶替出战。</span></div>');
         }
 
         // Hoverable Quirks & Permanent Injuries with concrete effect tooltips
@@ -656,6 +656,21 @@
             quirkPills.push(hoverPill("永久伤：" + injuries[inj].name, "is-red", "永久伤 · " + injuries[inj].name, injuries[inj].desc, "red"));
         }
 
+        var flyerHtml = "";
+        if (pet.isFlyer) {
+            var saddleWarn = pet.cannotSaddle ? (' ' + pill(pet.saddleNote || "不能上鞍", "is-red")) : "";
+            flyerHtml =
+                '<div class="pale-inspect-sec-title">飞行特性</div>' +
+                '<div class="pale-inspect-note-box">' +
+                    '<strong>' + esc(pet.flyerSummary || "") + '</strong>' + saddleWarn +
+                    '<br/>' + esc(pet.flyerRule || "不会力竭，也不会等待") +
+                "</div>";
+        }
+
+        var soulSectionHtml = (pet.isCoffin === false)
+            ? ""
+            : ('<div class="pale-inspect-sec-title">已吞噬魂质 <span class="pale-inspect-sec-sub">（' + (pet.devours || 0) + " / " + (pet.devourCap || 3) + " 槽）</span></div>" + soulCards.join(""));
+
         leftCol.html(
             '<div class="pale-inspect-profile">' +
                 '<div class="pale-inspect-portrait-box">' +
@@ -663,14 +678,14 @@
                 "</div>" +
                 '<div class="pale-inspect-profile-meta">' +
                     '<div class="pale-inspect-pet-name">' + esc(pet.name) + "</div>" +
-                    '<div class="pale-inspect-pet-sub">' + pill(pet.role, roleCls) + pill(pet.speciesName + " · " + (pet.level || 1) + " 级", "") + lichTag + woundHtml + "</div>" +
+                    '<div class="pale-inspect-pet-sub">' + pill(pet.role, roleCls) + pill(pet.speciesName + " · " + (pet.level || 1) + " 级", "") + (pet.isFlyer ? pill("飞宠", "is-cyan") : "") + (pet.cannotSaddle ? pill("不能上鞍", "is-red") : "") + lichTag + woundHtml + "</div>" +
                 "</div>" +
             "</div>" +
             '<div class="pale-inspect-sec-title">基础属性</div>' +
             '<div class="pale-inspect-stats-grid">' + statCells.join("") + "</div>" +
             '<div class="pale-hub-col-scroll">' +
-                '<div class="pale-inspect-sec-title">已吞噬魂质 <span class="pale-inspect-sec-sub">（' + (pet.devours || 0) + " / " + (pet.devourCap || 3) + " 槽）</span></div>" +
-                soulCards.join("") +
+                flyerHtml +
+                soulSectionHtml +
                 (progRows.length > 0 ? ('<div class="pale-inspect-sec-title">魂玉养成与强化 <span class="pale-inspect-sec-sub">（铭刻 ' + inscs.length + " / " + (pet.inscriptionCap || 3) + "）</span></div>" + progRows.join("")) : "") +
                 (quirkPills.length > 0 ? ('<div class="pale-inspect-sec-title">成长特质与伤势 <span class="pale-inspect-sec-sub">（鼠标悬停查看效果）</span></div><div class="pale-inspect-quirk-wrap">' + quirkPills.join("") + "</div>") : "") +
             "</div>"
@@ -706,7 +721,7 @@
 
         var filterDefs = [
             { key: "all", label: "全部 (" + allSouls.length + ")" },
-            { key: "main", label: "主勇士已持有 (" + (_codex.mainCount || 0) + ")" },
+            { key: "main", label: "勇士已持有 (" + (_codex.mainCount || 0) + ")" },
             { key: "reserve", label: "仅候补持有 (" + (_codex.reserveOnlyCount || 0) + ")" },
             { key: "other", label: "其他棺椁持有 (" + (_codex.otherOnlyCount || 0) + ")" },
             { key: "missing", label: "未获取 (" + Math.max(0, allSouls.length - (_codex.ownedCount || 0)) + ")" }
@@ -747,7 +762,7 @@
                 var stBadge = pill("未获取", "");
                 if (s.status === "main") {
                     stCls = "is-owned-main";
-                    stBadge = pill("主勇士已持有", "is-cyan");
+                    stBadge = pill("勇士已持有", "is-cyan");
                 } else if (s.status === "reserve") {
                     stCls = "is-owned-reserve";
                     stBadge = pill("候补已持有", "is-violet");
@@ -988,7 +1003,7 @@
                 routeHtml =
                     '<div class="pale-hub-sec">勇士路线速览</div>' +
                     '<div class="pale-row-item">' +
-                        '<div class="pale-card-title is-sm">主勇士：' + esc(cs.mainName || "未装备") + "</div>" +
+                        '<div class="pale-card-title is-sm">勇士：' + esc(cs.mainName || "未装备") + "</div>" +
                         (cs.mainName
                             ? ('<div class="pale-card-pills is-flush">' + pill((cs.mainLevel || 1) + " 级", "is-cyan") + pill("已吞 " + (cs.mainDevours || 0) + "/" + (cs.mainDevourCap || 3) + " 魂", "is-gold") + "</div>")
                             : "") +
@@ -1727,7 +1742,7 @@
                             '<div class="pale-card-title">' + esc(ct.name) + "</div>" +
                             '<div class="pale-card-pills">' +
                                 pill(ct.modeLabel, ct.mode === 2 ? "is-violet" : "is-gold") +
-                                pill("尸骸上限 +" + ct.reserveBonus, "") +
+                                pill("防腐尸骸上限 +" + ct.reserveBonus, "") +
                                 siegeTags +
                             "</div>" +
                             '<div class="pale-row-item">' +

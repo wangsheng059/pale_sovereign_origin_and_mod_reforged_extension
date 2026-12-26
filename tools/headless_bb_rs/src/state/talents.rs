@@ -90,11 +90,12 @@ talents! {
     GhostChampion = "ghost_champion", ChampionVenom = "champion_venom",
     // `effects.mummy_miasma_aura` of the black pyramid's mummy.
     MummyMiasma = "mummy_miasma",
-    // FoW `effects.rf_barrow_chant_debuff`, Druid Beast Aura (`perk.druid.beast_aura` / `effects.druid_beast_aura`), and `effects.direwolf_resolve`.
+    // FoW `effects.rf_barrow_chant_debuff`, Druid Beast Aura (`perk.druid.beast_aura` / `effects.druid_beast_aura`), `effects.direwolf_resolve`, and `perk.rf_kingfisher`.
     BarrowChanted = "barrow_chanted", DruidAura = "druid_aura", DruidBeast = "druid_beast", WolfResolve = "wolf_resolve",
+    Kingfisher = "kingfisher",
 }
 
-const _: () = assert!((Talent::WolfResolve as usize) < 256);
+const _: () = assert!((Talent::Kingfisher as usize) < 256);
 
 /// Talents the snapshots list by the id of the skill.
 pub(super) fn undead_talent(skill_id: &str) -> Option<Talent> {
@@ -110,6 +111,7 @@ pub(super) fn undead_talent(skill_id: &str) -> Option<Talent> {
         "perk.druid.beast_aura" => Talent::DruidAura,
         "effects.druid_beast_aura" => Talent::DruidBeast,
         "effects.direwolf_resolve" => Talent::WolfResolve,
+        "perk.rf_kingfisher" => Talent::Kingfisher,
         _ => return None,
     })
 }
