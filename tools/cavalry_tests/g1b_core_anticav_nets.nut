@@ -772,6 +772,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 M.Battle.Reaction = { Type = "brace", Defender = def, Target = rider };
                 local pBr = def.getSkills().buildPropertiesForUse(thrust, rider);
                 c.approx(pBr.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "knight_barding BlocksSpears multiplies brace reaction by 0.75");
+                // Active spearwall against cavalry cancels out-of-turn x0.5 halving (net x2.0 vs old spearwall, x0.75 with BlocksSpears).
+                local swEff = ::new("scripts/skills/effects/spearwall_effect");
+                def.getSkills().add(swEff);
+                M.Battle.Reaction = { Type = "spearwall", Defender = def, Target = rider };
+                local pSwActive = def.getSkills().buildPropertiesForUse(thrust, rider);
+                c.approx(pSwActive.DamageTotalMult / pNorm.DamageTotalMult, 0.75, 0.02, "active spearwall vs cavalry cancels out-of-turn halving while keeping BlocksSpears x0.75");
+                c.eq(M.getHitKind(thrust, rider), "spearwall", "getHitKind returns spearwall during spearwall reaction");
+                def.getSkills().remove(swEff);
                 M.Battle.Reaction = null;
             }
 

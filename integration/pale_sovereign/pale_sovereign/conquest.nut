@@ -341,7 +341,7 @@ S.conquestDay = function()
             foreach (attached in town.getActiveAttachedLocations())
                 if (attached.getTypeID() == "attached_location.pale_cemetery")
                 {
-                    S.changeReserve(2);
+                    S.changeReserve(4);
                     // 天灾路线：墓园每天 10% 产出 1 枚古代魂玉
                     if (S.oath() == S.Oath.Scourge && ::Math.rand(1, 100) <= 10)
                         S.pendingItem("misc/pale_jade_item");

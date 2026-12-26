@@ -32,7 +32,8 @@ local M = {
 
     WeightLimit = 30,        // 轻骑线，也是小体型坐骑的载重上限
     ArmorShareCap = 35,      // 鞍甲分担身甲磨损的比例上限（%）
-    BraceMult = 1.35,        // 拒马
+    BraceMult = 1.35,        // 普通拒马迎刺（+35%）
+    SpearwallMult = 1.70,    // 矛墙拦击骑兵拒马增伤翻倍（+70%）
     SlayMult = 2.0,          // 斩马
     SlayDirectMin = 0.5,     // 斩马对鞍甲的穿甲下限
     HoovesDurability = 15,   // 铁蹄冲阵耐久 +15%
@@ -183,7 +184,7 @@ M.registerMount <- function( _id, _definition )
         Value = 0, Icon = "mounts/pale_mount_warhorse_70x70.png", Description = "", TraitText = [],
         Consecrated = false, FactoryArmor = null,
         // 专属功能，P2 新坐骑只加键，不改已有键的含义
-        NoDaze = false, KeepAP = false, RangedLossMult = 1.0, FireLossMult = 1.0, BogTolerance = 0,
+        NoDaze = false, KeepAP = false, RangedLossMult = 1.0, SkeletalPiercingResist = false, FireLossMult = 1.0, BogTolerance = 0,
         ExtraChargeRange = 0, ExtraRam = null, PassZones = 0
     };
     foreach (key, value in _definition)
@@ -222,63 +223,63 @@ M.ArmorClasses <- {
 
 M.registerFamily("horse", {
     Name = "马", Reach = 2, Share = 35, Initiative = 30, IsHorse = true, Remains = 2,
-    MountFatMax = 78, MountFatRec = 11,
+    MountFatMax = 78, MountFatRec = 13,
     Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 6, 12, 18], Max = 4, Turn = "last", TurnDowngrades = true, Stagger = true, Push = 1 }
 });
 M.registerFamily("wolf", {
     Name = "狼", Reach = 1, Share = 25, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 59, MountFatRec = 12,
+    MountFatMax = 59, MountFatRec = 14,
     Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", Forest = true, Stagger = true, Bleed = true }
 });
 M.registerFamily("hyena", {
     Name = "鬣狗", Reach = 1, Share = 25, Initiative = 30, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 59, MountFatRec = 12,
+    MountFatMax = 59, MountFatRec = 14,
     Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", ArmorDamageMult = 1.3 }
 });
 M.registerFamily("boar", {
     Name = "战猪", Reach = 1, Share = 45, Initiative = 20, Light = "never", Remains = 2,
-    MountFatMax = 93, MountFatRec = 10,
+    MountFatMax = 93, MountFatRec = 12,
     Charge = { AP = 5, Fatigue = 33, Ram = [0, 0, 12, 22], Max = 3, Turn = "none", Swamp = true, IgnorePushback = true, TrampleMin = 2, Push = 2, StunOnBlock = true }
 });
 M.registerFamily("camel", {
     Name = "骆驼", Reach = 2, Share = 35, Initiative = 20, ImpactCap = null, StartlesHorses = true, Remains = 2,
-    MountFatMax = 88, MountFatRec = 12,
+    MountFatMax = 88, MountFatRec = 14,
     Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 9, 16], Max = 3, Turn = "any", Stagger = true }
 });
 M.registerFamily("spider", {
     Name = "蛛魔", Reach = 0, Share = 20, Initiative = 30, Light = "always", LimitWeight = true,
-    MountFatMax = 56, MountFatRec = 11,
+    MountFatMax = 56, MountFatRec = 13,
     Jolt = -15, RangedTaxFree = true, WheelRange = 1
 });
 M.registerFamily("hellhound", {
     Name = "地狱犬", Reach = 1, Share = 20, Initiative = 40, Light = "always", LimitWeight = true, ImpactCap = null,
-    MountFatMax = 64, MountFatRec = 12,
+    MountFatMax = 64, MountFatRec = 14,
     Charge = { AP = 5, Fatigue = 25, Ram = [0, 0, 4, 8, 12], Max = 4, Turn = "any", IgnoreZoneOfControl = true, IgnoreSpearwall = true, Chill = true }
 });
 M.registerFamily("serpent", {
     Name = "巨蛇", Reach = 2, Share = 40, Initiative = 25, Light = "armor", LimitWeight = false, ImpactCap = null, Remains = 2,
-    MountFatMax = 83, MountFatRec = 11,
+    MountFatMax = 83, MountFatRec = 13,
     Charge = { AP = 5, Fatigue = 29, Ram = [0, 0, 10, 18], Max = 3, Turn = "any", TurnDowngrades = false, Swamp = true, ArmorDamageMult = 1.15 }
 });
 
 // P1 样板坐骑。其余 30 种的保留标识见 cavalry_p1_contracts.md，由 P2 模块调用 registerMount 补齐。
 M.registerMount("warhorse", {
-    Name = "军马", Family = "horse", Tier = 2, Durability = 50, Value = 800, NoDaze = true,
+    Name = "军马", Family = "horse", Tier = 2, Durability = 59, Value = 800, NoDaze = true,
     Description = "受过战阵训练的坐骑，听得懂号角，也不怕刀剑相击的声响。",
     TraitText = ["训练有素：坠马时不陷入「茫然」"]
 });
 M.registerMount("bone_warhorse", {
-    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1100, RangedLossMult = 0.5,
+    Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1100, SkeletalPiercingResist = true,
     Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
-    TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
+    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
 });
 M.registerMount("knight_warhorse", {
-    Name = "骑士战马", Family = "horse", Tier = 3, Durability = 81, Value = 1600, NoDaze = true, KeepAP = true,
+    Name = "骑士战马", Family = "horse", Tier = 3, Durability = 95, Value = 1600, NoDaze = true, KeepAP = true,
     Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
     TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
 });
 M.registerMount("dire_mount_wolf", {
-    Name = "座狼", Family = "wolf", Tier = 1, Durability = 30, Value = 300, Icon = "mounts/pale_mount_dire_mount_wolf_70x70.png",
+    Name = "座狼", Family = "wolf", Tier = 1, Durability = 35, Value = 300, Icon = "mounts/pale_mount_dire_mount_wolf_70x70.png",
     Description = "地精驯养的骑乘用狼，体型不大，但在林间穿行时比任何马都快。"
 });
 
@@ -343,7 +344,7 @@ M.split <- function( _in )
         out.SaddleShare = ::Math.min(_in.Saddle, this.floor(rawWear * armorShare * 0.01));
     }
 
-    local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "brace" ? this.BraceMult : 1.0);
+    local mult = _in.Kind == "slay" ? this.SlayMult : (_in.Kind == "spearwall" ? this.SpearwallMult : (_in.Kind == "brace" ? this.BraceMult : 1.0));
     out.MountDamage = this.floor(::Math.min(_in.Durability, this.floor(rawHP * _in.Share * 0.01)) * mult * lossMult);
 
     local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));

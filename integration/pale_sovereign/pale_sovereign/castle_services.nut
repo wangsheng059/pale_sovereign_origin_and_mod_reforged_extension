@@ -58,6 +58,7 @@ S.forgeTargetName <- function( _target, _pet )
 };
 
 S.SaltCellarPeriodDays <- 5;
+S.SacrificePitDailyCorpse <- 2;
 S.sacrificeCorpseGain <- @() 2 + (("butcherSlaughterBonus" in this) ? this.butcherSlaughterBonus() : 0);
 
 S.castleDaily = function()
@@ -95,6 +96,9 @@ S.castleDaily = function()
                 this.pendingItem("trade/salt_item");
             }
         }
+        // 献祭坑每日被动封存 2 点防腐尸骸（原手工献俘换 2–3 点保留）
+        if (this.castleHas(town, "pale_sacrifice_pit"))
+            this.changeReserve(this.SacrificePitDailyCorpse);
         if ("refreshCastleContracts" in this)
             this.refreshCastleContracts(town, false);
         if (!this.castleHas(town, "pale_mausoleum"))
@@ -196,6 +200,8 @@ S.castlePanel <- function( _screen )
                 _screen.Text += "\n\n盐窖使防腐尸骸上限 +20，每 " + saltPeriod + " 天凝集产出 1 袋矿盐"
                     + (saltDay > 0 ? "（下一袋在战役第 " + saltDay + " 天）" : "") + "；留在古堡时，每日免费修补常驻亡灵。";
             }
+            if (this.castleHas(town, "pale_sacrifice_pit"))
+                _screen.Text += "\n\n献祭坑每日自动封存 " + this.SacrificePitDailyCorpse + " 点防腐尸骸；亦可将俘虏投入深坑换取尸骸或导师经验。";
             local immuneUntil = town.getFlags().getAsInt("PaleRaidImmuneUntil");
             if (immuneUntil > ::World.getTime().Days)
                 _screen.Text += "\n\n前哨已拔除：古堡在战役第 " + immuneUntil + " 天前免受周边敌营日常袭扰。";
@@ -240,7 +246,7 @@ S.castlePanel <- function( _screen )
                 break;
             local captives = this.slaughterableCaptives();
             local pitGain = this.sacrificeCorpseGain();
-            _screen.Text += "\n\n挑选一名仓库里的俘虏推入献祭坑：每名可封存 " + pitGain + " 点防腐尸骸" + (pitGain > 2 ? "（含屠夫专长 +1）" : "") + "，或为导师换取 200 点经验。\n" + this.resourceLine();
+            _screen.Text += "\n\n献祭坑每日自动封存 " + this.SacrificePitDailyCorpse + " 点防腐尸骸。挑选一名仓库里的俘虏推入献祭坑：每名可额外封存 " + pitGain + " 点防腐尸骸" + (pitGain > 2 ? "（含屠夫专长 +1）" : "") + "，或为导师换取 200 点经验。\n" + this.resourceLine();
             if (captives.len() == 0)
                 _screen.Text += "\n\n仓库里没有可以献祭的俘虏。";
             else

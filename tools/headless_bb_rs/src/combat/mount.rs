@@ -229,8 +229,9 @@ fn is_anti_cav_throwing(a: &FlatActor, p: &AttackProfile, w: WeaponUse) -> bool 
 pub(super) fn mount_attack_mult(b: &FlatBattleState, atk: usize, tgt: usize, prof: &AttackProfile) -> f32 {
     let (a, t) = (&b.actors[atk], &b.actors[tgt]);
     let mut mult = 1.0;
-    // `effects.spearwall` halves every attack outside the owner's turn; bracing pays that back.
+    // `effects.spearwall` halves every attack outside the owner's turn; bracing and spearwall vs cavalry pay that back.
     if a.effects & EFF_SPEARWALL != 0 && !prof.brace
+        && !(prof.spearwall_reaction && t.mount.is_cavalry())
         && if b.active_uid >= 0 { b.active_uid != atk as i16 } else { prof.is_free_counter || prof.spearwall_reaction }
     {
         mult *= 0.5;
@@ -391,9 +392,29 @@ pub(super) fn share_hit(
     let kind = if prof.is_slay_mount() {
         HitKind::Slay
     } else if !prof.is_ranged && weapon.is_some_and(|w| w.main && (w.spear || w.polearm)) && is_bracing(a) {
-        HitKind::Brace
+        if prof.spearwall_reaction { HitKind::Spearwall } else { HitKind::Brace }
     } else {
         HitKind::Normal
+    };
+    let type_mult = if !fixed && prof.is_handgonne {
+        let p_mult = if m.skeletal_piercing { 0.33 } else { 1.0 };
+        burning * m.fire_loss.max(1.0) + (1.0 - burning) * p_mult
+    } else {
+        let sk_mult = if m.skeletal_piercing && !fixed {
+            let is_piercing = if prof.dmg_meta & SDMG_KNOWN != 0 {
+                (prof.dmg_meta & SDMG_PIERCING) != 0
+            } else {
+                a.pri_is_pierce != 0 || prof.is_puncture
+            };
+            if is_piercing {
+                if prof.is_ranged { 0.33 } else { 0.50 }
+            } else {
+                1.0
+            }
+        } else {
+            1.0
+        };
+        sk_mult * (1.0 + burning * (m.fire_loss - 1.0).max(0.0))
     };
     let (raw_hp, raw_wear) = hit.unperked(hp, wear, fixed);
     Some(split(&SplitInput {
@@ -403,7 +424,7 @@ pub(super) fn share_hit(
         saddle: m.saddle.into(),
         direct: hit.direct,
         kind,
-        loss_mult: (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * (1.0 + burning * (m.fire_loss - 1.0).max(0.0)),
+        loss_mult: (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * type_mult,
     }))
 }
 

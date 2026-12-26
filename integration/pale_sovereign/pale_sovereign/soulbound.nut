@@ -97,35 +97,49 @@ S.SoulboundStatNames <- ["生命", "近战技能", "近战防御", "远程防御
 S.SoulboundStatMult <- 0.8;
 S.SoulboundBraveryRange <- [85, 105];
 
-// Roll fluctuated Soulbound stats around 80% of fallen enemy base stats, enforcing >= 100 Stamina (100-125 for standard).
-// Post-roll class offsets: non-blood (+10 HP, +6 MeleeSkill, +0 MeleeDefense); blood (-2 MeleeSkill, -5 MeleeDefense); Bravery 85-105 for all.
+// Roll fluctuated Soulbound stats around 80% of fallen enemy base stats, enforcing >= 95 Stamina (95-120 for standard, -5 vs V4.3).
+// Post-roll class offsets:
+//   hex (caster): +10 HP (exempt from -15 HP), +6 MeleeSkill, +0 Initiative
+//   legion: -5 HP (+10 - 15), +6 MeleeSkill, +0 Initiative
+//   knight / barrow: -5 HP (+10 - 15), +6 MeleeSkill, +12 Initiative
+//   blood: -15 HP, -2 MeleeSkill, -5 MeleeDefense, +18 Initiative
 S.rollSoulboundStats <- function( _props, _class = "" )
 {
     local sp = this.TierStatSpread;
     local m = this.SoulboundStatMult;
-    local baseSta = ::Math.floor(_props.Stamina * m);
+    local baseSta = ::Math.floor(_props.Stamina * m) - 5;
     local sta = baseSta <= this.TierStaminaRange[0]
         ? this.rollTierStamina()
         : this.rollStat(baseSta, 14, this.TierStaminaRange[0]);
     local hp = this.rollStat(::Math.max(10, ::Math.floor(_props.Hitpoints * m)), sp.Hitpoints, 10);
     local ms = this.rollStat(::Math.max(1, ::Math.floor(_props.MeleeSkill * m)), sp.MeleeSkill, 1);
     local md = this.rollStat(::Math.max(0, ::Math.floor(_props.MeleeDefense * m)), sp.MeleeDefense, 0);
-    if (_class != "blood")
+    local init = this.rollStat(::Math.max(1, ::Math.floor(_props.Initiative * m)), sp.Initiative, 1);
+    if (_class == "hex")
     {
         hp += 10;
         ms += 6;
     }
+    else if (_class != "blood")
+    {
+        hp = ::Math.max(10, hp - 5);
+        ms += 6;
+        if (_class == "knight" || _class == "barrow")
+            init += 12;
+    }
     else
     {
+        hp = ::Math.max(10, hp - 15);
         ms = ::Math.max(1, ms - 2);
         md -= 5;
+        init += 18;
     }
     return [
         hp,
         ms,
         md,
         this.rollStat(::Math.max(0, ::Math.floor(_props.RangedDefense * m)), sp.RangedDefense, 0),
-        this.rollStat(::Math.max(1, ::Math.floor(_props.Initiative * m)), sp.Initiative, 1),
+        init,
         sta,
         this.rollStat(36, sp.RangedSkill, 1),
         ::Math.rand(this.SoulboundBraveryRange[0], this.SoulboundBraveryRange[1])

@@ -7,11 +7,11 @@ local S = ::PaleSovereign, M = S.Mounts, mod = S.Mod;
 // 技能 ID → 限制。Mounted 骑乘时禁用；Locked 冲锋锁期间禁用；
 // Disengage 属于主动脱离（与回马互斥，用过后本回合不能冲锋）；MountedText 为灰显原因
 M.SkillRules <- {};
-foreach (id in ["actives.spearwall", "actives.rf_swordmaster_charge", "actives.rf_sprint", "actives.darkflight", "actives.pale_rending_pounce", "actives.pale_nether_step"])
+foreach (id in ["actives.spearwall", "actives.lunge", "actives.rf_swordmaster_charge", "actives.rf_sprint", "actives.darkflight", "actives.pale_rending_pounce", "actives.pale_nether_step"])
     M.SkillRules[id] <- { Mounted = true, Locked = true, Disengage = false };
 foreach (id in ["actives.rotation", "actives.footwork", "actives.rf_passing_step", "actives.sb_backstab_skill", "actives.sb_shadowwalk_skill", "actives.sb_swap_skill", "actives.rf_dynamic_duo_shuffle"])
     M.SkillRules[id] <- { Mounted = false, Locked = true, Disengage = true };
-foreach (id in ["actives.rf_line_breaker", "actives.rf_line_breaker_onslaught", "actives.line_breaker", "actives.rf_move_under_cover", "actives.lunge",
+foreach (id in ["actives.rf_line_breaker", "actives.rf_line_breaker_onslaught", "actives.line_breaker", "actives.rf_move_under_cover",
     "actives.rf_swordmaster_push_through", "actives.rf_swordmaster_tackle", "actives.rf_gain_ground", "actives.rf_pummel", "actives.charge", "actives.unstoppable_charge",
     "actives.gore", "actives.barbarian_fury", "actives.sb_bkcharge_skill", "actives.sb_march_skill", "actives.sb_zeroshot_skill", "actives.sb_linebreaker_skill",
     "actives.xxitem_heavylancebb_skill", "actives.xxitem_horseaa_skill"])
@@ -320,8 +320,8 @@ M.applyAttackModifiers <- function( _attacker, _skill, _target, _properties )
                     local armor = this.getActiveArmor(targetState);
                     if (armor != null && armor.BlocksSpears)
                         _properties.DamageTotalMult *= 0.75;
-                    // 迎刺不套用矛墙的回合外减半
-                    if (reaction.Type == "brace" && _attacker.getSkills().hasSkill("effects.spearwall"))
+                    // 迎刺与矛墙拦击骑兵均取消矛墙回合外减半（矛墙对骑兵增伤翻倍）
+                    if ((reaction.Type == "brace" || reaction.Type == "spearwall") && _attacker.getSkills().hasSkill("effects.spearwall"))
                         _properties.DamageTotalMult *= 2.0;
                 }
             }
@@ -501,7 +501,18 @@ M.getRawFire <- function( _skill, _hitInfo )
     return mult <= 0.0 ? 0 : ::Math.round(_hitInfo.DamageRegular / mult);
 };
 
-M.getHitKind <- function( _skill )
+// Mirrors Reforged skeleton_racial.nut: piercing hits on skeletal mounts take 50% (melee) or 33% (ranged).
+M.getSkeletalPiercingMult <- function( _mount, _skill, _hitInfo )
+{
+    if (_mount == null || !("SkeletalPiercingResist" in _mount) || !_mount.SkeletalPiercingResist)
+        return 1.0;
+    local dmgType = (_hitInfo != null && "DamageType" in _hitInfo) ? _hitInfo.DamageType : null;
+    if (dmgType != ::Const.Damage.DamageType.Piercing)
+        return 1.0;
+    return (_skill != null && _skill.isRanged()) ? 0.33 : 0.50;
+};
+
+M.getHitKind <- function( _skill, _target = null )
 {
     if (_skill == null)
         return "normal";
@@ -514,7 +525,13 @@ M.getHitKind <- function( _skill )
     if (!this.isBracing(attacker))
         return "normal";
     local attack = this.describeAttack(_skill, attacker);
-    return attack.Slot == "main" && attack.Melee && (attack.Spear || attack.Polearm) ? "brace" : "normal";
+    if (attack.Slot != "main" || !attack.Melee || (!attack.Spear && !attack.Polearm))
+        return "normal";
+    local reaction = this.Battle != null ? this.Battle.Reaction : null;
+    if (reaction != null && reaction.Type == "spearwall" && ::MSU.isEqual(reaction.Defender, attacker)
+        && (_target == null || ::MSU.isEqual(reaction.Target, _target)))
+        return "spearwall";
+    return "brace";
 };
 
 // 原版用整数版 max 计算穿透护甲后的溢出，无甲目标会少算 1 点。
@@ -610,8 +627,10 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
     local result = this.split({
         HP = hitpoints, Wear = wear, RawHP = raw.HP, RawWear = raw.Wear, Share = this.shareOf(state.Family.ID, state.Rider),
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
-        Kind = physical ? this.getHitKind(_skill) : "normal",
-        LossMult = (physical && _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0) * (fire ? state.Mount.FireLossMult : 1.0)
+        Kind = physical ? this.getHitKind(_skill, _actor) : "normal",
+        LossMult = (physical && _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0)
+            * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) : 1.0)
+            * (fire ? state.Mount.FireLossMult : 1.0)
     });
     if (!physical)
     {

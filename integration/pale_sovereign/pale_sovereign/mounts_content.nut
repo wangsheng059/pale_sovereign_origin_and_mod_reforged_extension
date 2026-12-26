@@ -393,176 +393,192 @@ mod.hook("scripts/skills/effects/pale_embalm_rite_effect", function(q)
     };
 });
 
-// ───────────────────────── 2. All 34 Mounts (35th Draft §4.2–§4.3) ─────────────────────────
-// Undead Mounts (20)
+// ───────────────────────── 2. All 37 Ground Mounts (V4.4 Balance: +17% Living Dur, +8–10% Rotten Dur, 13 Skeletal Piercing Resist) ─────────────────────────
+// Undead Mounts (20: 13 Skeletal with Reforged skeleton piercing resistance + 7 Pure-Flesh Rotten with +8–10% durability)
 M.registerMount("bone_nag", {
     Name = "骸骨驽马", Family = "horse", Tier = 1, Undead = true, Durability = 35, Value = 600,
-    RangedLossMult = 0.75, Icon = "mounts/pale_mount_bone_nag_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_nag_70x70.png",
     Description = "勉强拼合起来的枯骨瘦马，动作僵硬却不知疲倦。",
-    TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
+    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
 });
 M.registerMount("bone_warhorse", {
     Name = "骸骨战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1100,
-    RangedLossMult = 0.50, Icon = "mounts/pale_mount_bone_warhorse_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_warhorse_70x70.png",
     Description = "以旧日战马的骸骨重新缀合而成，奔跑时听不见喘息，只有骨节相叩。",
-    TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
+    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
 });
 M.registerMount("rotten_warhorse", {
-    Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 50, Value = 1000,
+    Name = "腐尸战马", Family = "horse", Tier = 2, Undead = true, Durability = 54, Value = 1000,
     Icon = "mounts/pale_mount_rotten_warhorse_70x70.png",
     Description = "半腐的战马尸骸在死灵黑线牵引下再次迈步，沉重而麻木。",
     TraitText = []
 });
 M.registerMount("hellfire_destrier", {
     Name = "冥火重骑马", Family = "horse", Tier = 3, Undead = true, Durability = 81, Value = 2200,
-    FactoryArmor = "bone_barding", Icon = "mounts/pale_mount_hellfire_destrier_70x70.png",
+    SkeletalPiercingResist = true, FactoryArmor = "bone_barding", Icon = "mounts/pale_mount_hellfire_destrier_70x70.png",
     Description = "肋骨缝隙间跃动着冷冽冥火的高大亡灵战马，出厂即披挂骸骨马甲。",
-    TraitText = ["出厂配甲：首次生成时附带「骸骨马甲」", "冥火：近战命中骑手身体的敌人受到 10–18 点火焰伤害"]
+    TraitText = [
+        "出厂配甲：首次生成时附带「骸骨马甲」",
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "冥火：近战命中骑手身体的敌人受到 10–18 点火焰伤害"
+    ]
 });
 M.registerMount("nightmare", {
     Name = "梦魇兽", Family = "horse", Tier = 4, Undead = true, Durability = 127, Value = 3800,
-    FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
+    SkeletalPiercingResist = true, FactoryArmor = "nether_iron_barding", ExtraRam = 26, Icon = "mounts/pale_mount_nightmare_70x70.png",
     Description = "骸骨战马的最高阶形态，眼窝与四蹄燃烧着摄人心魄的死界幽焰（与异兽梦魇 Alp 及梦魇之魂无关）。",
     TraitText = [
         "出厂配甲：首次生成时附带「冥铁重铠」",
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
         "噩梦缠身：冲锋命中使目标决心 −15（2 回合），每回合开始强制士气检定（仅刷新时长，无士气与祝圣者免疫）",
         "夜行：夜战最远冲锋距离 +1，5 格档冲撞伤害 26",
         "驭主限制：仅 3 阶常驻亡灵、11 级以上锁魂者、导师或尸妖王可骑"
     ]
 });
 M.registerMount("rotten_wolf", {
-    Name = "腐尸狼", Family = "wolf", Tier = 1, Undead = true, Durability = 30, Value = 500,
+    Name = "腐尸狼", Family = "wolf", Tier = 1, Undead = true, Durability = 33, Value = 500,
     Icon = "mounts/pale_mount_rotten_wolf_70x70.png",
     Description = "被黑线与死气缝合的恶狼尸骸，仍在夜色中嗅着血味疾奔。",
     TraitText = []
 });
 M.registerMount("undead_direwolf", {
     Name = "亡灵恐狼", Family = "wolf", Tier = 2, Undead = true, Durability = 40, Value = 950,
-    Icon = "mounts/pale_mount_undead_direwolf_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_undead_direwolf_70x70.png",
     Description = "高大凶戾的死灵恐狼，利齿间渗出令人血脉凝滞的墓地寒霜。",
-    TraitText = ["寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"]
+    TraitText = [
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "寒牙：「撕咬」命中使目标主动值 −20，持续 1 回合"
+    ]
 });
 M.registerMount("frenzied_hellwolf", {
     Name = "狂暴冥狼", Family = "wolf", Tier = 3, Undead = true, Durability = 68, Value = 1800,
-    FactoryArmor = "bone_plate_beast_armor", Icon = "mounts/pale_mount_frenzied_hellwolf_70x70.png",
+    SkeletalPiercingResist = true, FactoryArmor = "bone_plate_beast_armor", Icon = "mounts/pale_mount_frenzied_hellwolf_70x70.png",
     Description = "在魂炉烈焰中重塑的凶暴冥狼，一旦见血便会顺势扑咬下一个猎物。",
     TraitText = [
         "出厂配甲：首次生成时附带「骨片兽甲」",
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
         "狂猎冥牙：冲锋或撕咬击杀敌人后，本回合额外获得 1 次 0 行动点免费撕咬（仍耗疲劳，不可连锁）"
     ]
 });
 M.registerMount("hellwolf_king", {
     Name = "冥府狼王", Family = "wolf", Tier = 4, Undead = true, Durability = 105, Value = 3200,
-    FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "mounts/pale_mount_hellwolf_king_70x70.png",
+    SkeletalPiercingResist = true, FactoryArmor = "bone_plate_beast_armor", PassZones = 1, Icon = "mounts/pale_mount_hellwolf_king_70x70.png",
     Description = "堪比战马体格的冥府巨狼，在刀枪林立的敌阵间隙中肆意纵跃。",
     TraitText = [
         "出厂配甲：首次生成时附带「骨片兽甲」",
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
         "狼王突进：冲锋可额外穿过 1 格敌方控制区（与「铁蹄冲阵」叠加为 2 格）"
     ]
 });
 M.registerMount("rotten_hyena", {
-    Name = "腐尸鬣狗", Family = "hyena", Tier = 1, Undead = true, Durability = 30, Value = 500,
+    Name = "腐尸鬣狗", Family = "hyena", Tier = 1, Undead = true, Durability = 33, Value = 500,
     Icon = "mounts/pale_mount_rotten_hyena_70x70.png",
     Description = "在死灵秘术下复生的荒漠鬣狗，颚骨咬合力不减生前。",
     TraitText = []
 });
 M.registerMount("frenzied_rotten_hyena", {
-    Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 45, Value = 1000,
+    Name = "狂暴腐尸鬣狗", Family = "hyena", Tier = 2, Undead = true, Durability = 49, Value = 1000,
     Icon = "mounts/pale_mount_frenzied_rotten_hyena_70x70.png",
     Description = "被魂炉死气催至狂躁的巨型腐尸鬣狗，吞食尸骸时连骑手也会受其死气反哺。",
     TraitText = ["反哺：「食腐」同时为骑手恢复 15 点生命"]
 });
 M.registerMount("rotten_boar", {
-    Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 60, Value = 1000,
+    Name = "腐尸战猪", Family = "boar", Tier = 2, Undead = true, Durability = 65, Value = 1000,
     Icon = "mounts/pale_mount_rotten_boar_70x70.png",
     Description = "披满伤疤的死灵巨猪，冲撞时只知闷头向前碾碎一切阻挡。",
     TraitText = []
 });
 M.registerMount("ironmane_rotten_boar", {
-    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 100, Value = 2000,
+    Name = "铁鬃尸猪", Family = "boar", Tier = 3, Undead = true, Durability = 108, Value = 2000,
     Icon = "mounts/pale_mount_ironmane_rotten_boar_70x70.png",
     Description = "脊背长满铁刺般钢鬃的巨型尸猪，躯壳愈是残破，冲杀愈是凶狂。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
 });
 M.registerMount("bone_camel", {
     Name = "骸骨骆驼", Family = "camel", Tier = 1, Undead = true, Durability = 40, Value = 600,
-    RangedLossMult = 0.75, Icon = "mounts/pale_mount_bone_camel_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_camel_70x70.png",
     Description = "沙海死气拼凑出的枯骨骆驼，行过流沙如履平地，令生马惊惧。",
-    TraitText = ["枯骨：坐骑承担的远程伤害 −25%"]
+    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
 });
 M.registerMount("bone_war_camel", {
     Name = "骸骨战驼", Family = "camel", Tier = 2, Undead = true, Durability = 55, Value = 1100,
-    RangedLossMult = 0.50, Icon = "mounts/pale_mount_bone_war_camel_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_bone_war_camel_70x70.png",
     Description = "高大沉稳的枯骨战驼，肋骨间隙任凭羽箭穿过而难伤筋骨。",
-    TraitText = ["枯骨：坐骑承担的远程伤害 −50%"]
+    TraitText = ["枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%"]
 });
 M.registerMount("rotten_spider", {
-    Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 30, Value = 500,
+    Name = "腐尸蛛魔", Family = "spider", Tier = 1, Undead = true, Durability = 33, Value = 500,
     Icon = "mounts/pale_mount_rotten_spider_70x70.png",
     Description = "八足在死气驱动下重新爬行的亡灵蛛魔，能翻越高坡与密林。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("undead_spider", {
     Name = "亡灵蛛魔", Family = "spider", Tier = 2, Undead = true, Durability = 40, Value = 1050,
-    Icon = "mounts/pale_mount_undead_spider_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_undead_spider_70x70.png",
     Description = "魂炉强化的高阶亡灵蛛魔，每场战斗可喷吐两次黏网封锁敌阵。",
-    TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
+    TraitText = [
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"
+    ]
 });
 M.registerMount("hellhound", {
     Name = "地狱犬", Family = "hellhound", Tier = 3, Undead = true, Durability = 50, Value = 1900,
-    Icon = "mounts/pale_mount_hellhound_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_hellhound_70x70.png",
     Description = "由死界冥犬骸骨重塑的幽冥猎犬，能径直掠过敌方控制区与矛墙直扑后排。",
-    TraitText = ["幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"]
+    TraitText = [
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
+        "幽冥穿行：冲锋无视控制区与矛墙，命中附带「墓森骨寒」"
+    ]
 });
 M.registerMount("necroserpent", {
     Name = "亡灵大蛇", Family = "serpent", Tier = 2, Undead = true, Durability = 65, Value = 1350,
-    RangedLossMult = 0.75, Icon = "mounts/pale_mount_necroserpent_70x70.png",
+    SkeletalPiercingResist = true, Icon = "mounts/pale_mount_necroserpent_70x70.png",
     Description = "以黑曜骨片与古沙冢亡灵大蛇重塑的巨型蛇骑，兜帽展张时透出森寒冥光，游弋沙地与乱石如履平地。",
     TraitText = [
-        "枯骨鳞甲：坐骑承担的远程伤害 −25%",
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
         "沙岩游行：沙地与崎岖地形按平地计移动消耗",
         "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 35–55 伤害并施加 2 回合「冥蛇蚀毒」"
     ]
 });
 M.registerMount("gilded_necroserpent", {
     Name = "鎏金墓蛇", Family = "serpent", Tier = 3, Undead = true, Durability = 100, Value = 2400,
-    RangedLossMult = 0.75, FactoryArmor = "bone_scale_serpent_armor", Icon = "mounts/pale_mount_gilded_necroserpent_70x70.png",
+    SkeletalPiercingResist = true, FactoryArmor = "bone_scale_serpent_armor", Icon = "mounts/pale_mount_gilded_necroserpent_70x70.png",
     Description = "在魂炉烈焰中镀上古墓暗金与绿松石徽纹的高阶亡灵大蛇，出厂即覆挂骨鳞蛇甲，威压堪比古代沙冢卫队座驾。",
     TraitText = [
         "出厂配甲：首次生成时附带「骨鳞蛇甲」",
-        "枯骨鳞甲：坐骑承担的远程伤害 −25%",
+        "枯骨：坐骑承担的近战穿刺伤害 −50%、远程穿刺伤害 −66%",
         "沙岩游行：沙地与崎岖地形按平地计移动消耗",
         "毒牙突咬：3 行动点 / 坐骑 12 疲劳，1–2 格造成 45–65 伤害并施加 2 回合「冥蛇蚀毒」"
     ]
 });
 
-// Living Mounts (16)
+// Living Mounts (17)
 M.registerMount("nag", {
-    Name = "驽马", Family = "horse", Tier = 1, Undead = false, Durability = 35, Value = 350,
+    Name = "驽马", Family = "horse", Tier = 1, Undead = false, Durability = 41, Value = 350,
     Icon = "mounts/pale_mount_nag_70x70.png",
     Description = "强盗与游牧骑手常见的普通挽马，耐力一般但胜在便宜易得。",
     TraitText = []
 });
 M.registerMount("warhorse", {
-    Name = "军马", Family = "horse", Tier = 2, Undead = false, Durability = 50, Value = 800,
+    Name = "军马", Family = "horse", Tier = 2, Undead = false, Durability = 59, Value = 800,
     NoDaze = true, Icon = "mounts/pale_mount_warhorse_70x70.png",
     Description = "受过战阵训练的坐骑，听得懂号角，也不怕刀剑相击的声响。",
     TraitText = ["训练有素：坠马时不陷入「茫然」"]
 });
 M.registerMount("knight_warhorse", {
-    Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 81, Value = 1600,
+    Name = "骑士战马", Family = "horse", Tier = 3, Undead = false, Durability = 95, Value = 1600,
     NoDaze = true, KeepAP = true, Icon = "mounts/pale_mount_knight_warhorse_70x70.png",
     Description = "领主马厩里精心挑选的高大战马，足以驮着全身板甲的骑士冲锋。",
     TraitText = ["驯熟：坠马时不陷入「茫然」，且骑手保留剩余行动点"]
 });
 M.registerMount("sanctum_warhorse", {
-    Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 81, Value = 1800,
+    Name = "圣廷战马", Family = "horse", Tier = 3, Undead = false, Consecrated = true, Durability = 95, Value = 1800,
     Icon = "mounts/pale_mount_sanctum_warhorse_70x70.png",
     Description = "沐浴过圣廷净世祝圣仪式的白色骏马，周身散溢着令亡灵畏缩的微光。",
     TraitText = ["圣教祝圣：亡灵与亡灵法师不可骑乘，须缚骨转化", "圣辉：相邻亡灵的近战技能 −5"]
 });
 M.registerMount("unicorn", {
-    Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 127, Value = 3600,
+    Name = "独角兽", Family = "horse", Tier = 4, Undead = false, Consecrated = true, Durability = 150, Value = 3600,
     FactoryArmor = "blessed_barding", Icon = "mounts/pale_mount_unicorn_70x70.png",
     Description = "圣廷大团长所骑乘的传奇净世圣兽，额间螺旋圣角足以涤荡一切污秽死气。",
     TraitText = [
@@ -573,67 +589,67 @@ M.registerMount("unicorn", {
     ]
 });
 M.registerMount("war_boar", {
-    Name = "战猪", Family = "boar", Tier = 2, Undead = false, Durability = 60, Value = 850,
+    Name = "战猪", Family = "boar", Tier = 2, Undead = false, Durability = 70, Value = 850,
     Icon = "mounts/pale_mount_war_boar_70x70.png",
     Description = "兽人驯养的凶猛巨型野猪，皮糙肉厚，冲撞力惊人。",
     TraitText = []
 });
 M.registerMount("ironmane_boar", {
-    Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 100, Value = 1700,
+    Name = "铁鬃战猪", Family = "boar", Tier = 3, Undead = false, Durability = 118, Value = 1700,
     Icon = "mounts/pale_mount_ironmane_boar_70x70.png",
     Description = "兽人军阀坐下的庞然巨猪，受伤越重越是狂怒难当。",
     TraitText = ["垂死狂怒：坐骑耐久低于 50% 时，骑手近战伤害 +10%"]
 });
 M.registerMount("camel", {
-    Name = "骆驼", Family = "camel", Tier = 1, Undead = false, Durability = 40, Value = 380,
+    Name = "骆驼", Family = "camel", Tier = 1, Undead = false, Durability = 47, Value = 380,
     Icon = "mounts/pale_mount_camel_70x70.png",
     Description = "南方城邦与游牧民的沙漠坐骑，耐走沙地且天生令战马惊慌。",
     TraitText = []
 });
 M.registerMount("war_camel", {
-    Name = "战驼", Family = "camel", Tier = 2, Undead = false, Durability = 55, Value = 850,
+    Name = "战驼", Family = "camel", Tier = 2, Undead = false, Durability = 65, Value = 850,
     BogTolerance = 1, Icon = "mounts/pale_mount_war_camel_70x70.png",
     Description = "城邦军官所乘的高大战驼，高耸的战鞍令骑手不易陷入轻度围困。",
     TraitText = ["高鞍：恰好 2 名相邻敌人时仍按未陷阵处理"]
 });
 M.registerMount("dire_mount_wolf", {
-    Name = "座狼", Family = "wolf", Tier = 1, Undead = false, Durability = 30, Value = 300,
+    Name = "座狼", Family = "wolf", Tier = 1, Undead = false, Durability = 35, Value = 300,
     Icon = "mounts/pale_mount_dire_mount_wolf_70x70.png",
     Description = "地精驯养的骑乘用狼，体型不大，但在林间穿行时比任何马都快。",
     TraitText = []
 });
 M.registerMount("tamed_direwolf", {
-    Name = "驯化恐狼", Family = "wolf", Tier = 2, Undead = false, Durability = 40, Value = 750,
+    Name = "驯化恐狼", Family = "wolf", Tier = 2, Undead = false, Durability = 47, Value = 750,
     Icon = "mounts/pale_mount_tamed_direwolf_70x70.png",
     Description = "经残酷驯服的北方恐狼，嗅见鲜血后撕咬格外狠辣。",
     TraitText = ["嗜血：「撕咬」对正在流血的目标伤害 +25%"]
 });
 M.registerMount("frenzied_direwolf", {
-    Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 68, Value = 1450,
+    Name = "狂暴恐狼", Family = "wolf", Tier = 3, Undead = false, Durability = 80, Value = 1450,
     Icon = "mounts/pale_mount_frenzied_direwolf_70x70.png",
     Description = "百战余生的凶暴恐狼坐骑，凶性难驯却能在瞬息间连续撕咬猎物。",
     TraitText = ["狂猎：「撕咬」每回合可使用 2 次（每次仍耗 3 行动点）"]
 });
 M.registerMount("tamed_hyena", {
-    Name = "驯化鬣狗", Family = "hyena", Tier = 1, Undead = false, Durability = 30, Value = 300,
+    Name = "驯化鬣狗", Family = "hyena", Tier = 1, Undead = false, Durability = 35, Value = 300,
     Icon = "mounts/pale_mount_tamed_hyena_70x70.png",
     Description = "南方游牧民驯养的骑乘鬣狗，冲锋时极擅啃裂敌军甲胄。",
     TraitText = []
 });
 M.registerMount("frenzied_hyena", {
-    Name = "狂暴鬣狗", Family = "hyena", Tier = 2, Undead = false, Durability = 45, Value = 800,
+    Name = "狂暴鬣狗", Family = "hyena", Tier = 2, Undead = false, Durability = 53, Value = 800,
     Icon = "mounts/pale_mount_frenzied_hyena_70x70.png",
     Description = "嗜血成性的巨型狂暴鬣狗，借冲势扑咬时会狠狠撕开目标喉颈。",
     TraitText = ["裂喉：冲锋武器命中附带流血（每回合 10 点，持续 2 回合）"]
 });
 M.registerMount("spider", {
-    Name = "蛛魔", Family = "spider", Tier = 1, Undead = false, Durability = 30, Value = 320,
+    Name = "蛛魔", Family = "spider", Tier = 1, Undead = false, Durability = 35, Value = 320,
     Icon = "mounts/pale_mount_spider_70x70.png",
     Description = "被地精套上缰绳的巨型织网蛛魔，善于在密林与高坡间吐网猎敌。",
     TraitText = ["畏火：实际受到火焰伤害时额外损失 5 点坐骑耐久"]
 });
 M.registerMount("venomfang_spider", {
-    Name = "毒牙蛛魔", Family = "spider", Tier = 2, Undead = false, Durability = 40, Value = 820,
+    Name = "毒牙蛛魔", Family = "spider", Tier = 2, Undead = false, Durability = 47, Value = 820,
     Icon = "mounts/pale_mount_venomfang_spider_70x70.png",
     Description = "毒腺充盈的高阶织网蛛魔，喷出的黏网间混杂着致命毒液。",
     TraitText = [
@@ -642,7 +658,7 @@ M.registerMount("venomfang_spider", {
     ]
 });
 M.registerMount("serpent_mount", {
-    Name = "大蛇", Family = "serpent", Tier = 2, Undead = false, Durability = 65, Value = 950,
+    Name = "大蛇", Family = "serpent", Tier = 2, Undead = false, Durability = 76, Value = 950,
     Icon = "mounts/pale_mount_serpent_mount_70x70.png",
     Description = "被南方城邦精锐与荒漠游牧头目驯服的巨型荒漠毒蛇，体格粗壮矫健，穿梭沙丘与乱石毫不减速。",
     TraitText = [

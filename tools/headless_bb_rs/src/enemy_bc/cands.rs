@@ -1704,7 +1704,7 @@ pub fn generate_enemy_bc_cands_mode(
                     });
                 }
             }
-            SSID_SECONDARY_ATTACK if (sl.sec_flags as u16 & SEC_FL_LUNGE) != 0 && my_zoc == 0 && min_ed <= 2 && !a.is_rooted() => {
+            SSID_SECONDARY_ATTACK if (sl.sec_flags as u16 & SEC_FL_LUNGE) != 0 && !a.mount.riding && my_zoc == 0 && min_ed <= 2 && !a.is_rooted() => {
                 // 2-hex gap-close Lunge
                 let mut bt = -1i16;
                 let mut bdst = -1i16;

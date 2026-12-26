@@ -221,7 +221,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1SwordPen = a1Sword != null && a1Sword.getStaminaModifier() < 0 ? -a1Sword.getStaminaModifier() : 0;
             c.eq(a1LoadW, 10 + a1SwordPen, "getLoadWeight includes armor (10) + mainhand sword (" + a1SwordPen + ")");
             c.eq(st1.MountFatMax, M.calcMountFatigueMax("dire_mount_wolf", "", a1LoadW, false), "T1 wolf MountFatMax uses total load weight (" + a1LoadW + ")");
-            c.eq(st1.MountFatRec, 12, "T1 wolf MountFatRec=12");
+            c.eq(st1.MountFatRec, 14, "T1 wolf MountFatRec=14 (+2 recovery buff)");
+            c.eq(M.SkillRules["actives.lunge"].Mounted, true, "actives.lunge forbidden while mounted");
             c.eq(a1.getInitiative(), footInit + 40, "wolf mount adds +40 Initiative");
 
             // Mount fatigue movement isolation: exhausted rider (0 rider fat avail) can still step using mount fat!
@@ -338,7 +339,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local a1bLoadW = M.getLoadWeight(a1b);
             local a1bExpectedMax = M.calcMountFatigueMax("hellfire_destrier", "bone_barding", a1bLoadW, false);
             c.eq(st3.MountFatMax, a1bExpectedMax, "T3 undead hellfire_destrier MountFatMax=" + a1bExpectedMax + " (loadW=" + a1bLoadW + ")");
-            c.eq(st3.MountFatRec, 14, "T3 undead hellfire_destrier MountFatRec=14");
+            c.eq(st3.MountFatRec, 16, "T3 undead hellfire_destrier MountFatRec=16 (horse 13 + T3 2 + undead 1)");
             // Steep tier curve check under unified 50% weight coeff & balanced MountFatMax (horse=78):
             c.eq(M.calcMountFatigueMax("nag", "knight_barding", 90, false), 25, "T1 nag + heavy armor (w90) clamps at floor 25 (unsuited for heavy cav)");
             c.eq(M.calcMountFatigueMax("knight_warhorse", "knight_barding", 55, false), 66, "T3 knight_warhorse + heavy armor (w55) => 66");
@@ -1312,6 +1313,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(br30.DurabilityLoss, 5, "30% brace DurLoss=5");
             local br30NoA = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = 65, Saddle = 0, Direct = 0.3, Kind = "brace" });
             c.eq(br30NoA.DurabilityLoss, 18, "30% brace no saddle DurLoss=18");
+            local sw30NoA = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = 65, Saddle = 0, Direct = 0.3, Kind = "spearwall" });
+            c.eq(sw30NoA.DurabilityLoss, 23, "30% spearwall no saddle DurLoss=23 (floor(14 * 1.70))");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.bone_warhorse, null, { DamageType = ::Const.Damage.DamageType.Piercing }), 0.50, 0.001, "skeletal mount melee piercing mult == 0.50");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.bone_warhorse, { isRanged = @() true }, { DamageType = ::Const.Damage.DamageType.Piercing }), 0.33, 0.001, "skeletal mount ranged piercing mult == 0.33");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.bone_warhorse, null, { DamageType = ::Const.Damage.DamageType.Blunt }), 1.0, 0.001, "skeletal mount blunt mult == 1.0");
+            c.approx(M.getSkeletalPiercingMult(M.Mounts.rotten_warhorse, null, { DamageType = ::Const.Damage.DamageType.Piercing }), 1.0, 0.001, "rotten mount has no skeletal piercing resist");
 
             local sl30 = M.split({ HP = 40, Wear = 80, Share = 35.0, Durability = 65, Saddle = 120, Direct = 0.3, Kind = "slay" });
             c.eq(sl30.RiderHP, 13, "30% slay RiderHP=floor(26*0.5)=13");
