@@ -3104,10 +3104,28 @@ pub(super) fn batch_eval_afterstate_priors_ort(
         return Some(Vec::new());
     }
     let use_exp_afterstate = effective_expected_afterstate_prior();
-    let per_req: Vec<(Vec<CompactBoardState>, Vec<f32>, usize, u8, u8)> = reqs
-        .par_iter()
-        .map(|&(st, uid, cands, is_min)| {
-            let k = cands.len().min(MAX_NN_CANDS);
+    // Take ownership before entering Rayon. A nested request gets its own
+    // storage and can never borrow another in-flight batch or its visibility data.
+    thread_local! {
+        static PRIOR_BUFFERS: std::cell::RefCell<(Vec<CompactBoardState>, Vec<Vec<f32>>)> =
+            const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+    }
+    let (mut boards, mut features) = PRIOR_BUFFERS.with(|slot| slot.take());
+    let tot_b: usize = reqs.iter().map(|r| 1 + r.2.len().min(MAX_NN_CANDS)).sum();
+    boards.resize_with(boards.len().max(tot_b), CompactBoardState::default);
+    features.resize_with(features.len().max(n_req), Vec::new);
+    let all_boards = &mut boards[..tot_b];
+    let mut rest = &mut all_boards[..];
+    let mut spans = Vec::with_capacity(n_req);
+    for req in reqs {
+        let start = tot_b - rest.len();
+        let (span, tail) = rest.split_at_mut(1 + req.2.len().min(MAX_NN_CANDS));
+        spans.push((start, span));
+        rest = tail;
+    }
+    let offsets: Vec<_> = reqs.par_iter().zip(spans.into_par_iter()).zip(features.par_iter_mut())
+        .map(|((&(st, uid, cands, is_min), (start, span)), cf)| {
+            let k = span.len() - 1;
             let st_use = if is_min {
                 let mut fl = st.fast_clone(0);
                 fl.flip_perspective();
@@ -3119,32 +3137,19 @@ pub(super) fn batch_eval_afterstate_priors_ort(
             let doc_id = route_doctrine_state(sref, 0);
             let reg_id = route_regime_state(sref, 0);
             let view = PublicBoardView::from_state(sref);
-            let (_, cand_feats, _) = extract_public_cands_meta_view(&view, uid, Some(&cands[..k]), false);
+            super::cand_features::fill_public_cands_meta_view(&view, uid, Some(&cands[..k]), false, cf);
+            cf.truncate(k * F_CAND);
             let det_seed = ((sref.round as u64).wrapping_mul(1_000_003)) ^ ((uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
-            let mut boards = Vec::with_capacity(1 + k);
-            let (pre_b, pre_los_cache) = extract_compact_board_view(&view, None);
-            boards.push(pre_b);
+            let pre_los_cache = super::compact::fill_compact_board(&view, None, &mut span[0]);
             let base_pub = view.as_public_state_for_cands();
-            let base_ref = base_pub.as_ref();
-            for c in &cands[..k] {
-                let sp = compute_afterstate_rs(base_ref, uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
-                boards.push(extract_compact_board_cached(&sp, Some(&pre_los_cache)).0);
+            for (c, dest) in cands[..k].iter().zip(&mut span[1..]) {
+                let sp = compute_afterstate_rs(base_pub.as_ref(), uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
+                super::compact::fill_compact_board(&PublicBoardView::from_state(&sp), Some(&pre_los_cache), dest);
             }
-            (boards, cand_feats[..k * F_CAND].to_vec(), k, doc_id, reg_id)
+            (start, k, doc_id, reg_id)
         })
         .collect();
 
-    // Zero-copy ownership move into `all_boards` (no `extend_from_slice` heap Vec deep-cloning!)
-    let mut all_boards: Vec<CompactBoardState> = Vec::with_capacity(n_req * 8);
-    let mut cand_feats_vec: Vec<Vec<f32>> = Vec::with_capacity(n_req);
-    let mut offsets: Vec<(usize, usize, u8, u8)> = Vec::with_capacity(n_req);
-    for (boards, cf, k, doc_id, reg_id) in per_req {
-        let start = all_boards.len();
-        all_boards.extend(boards);
-        offsets.push((start, k, doc_id, reg_id));
-        cand_feats_vec.push(cf);
-    }
-    let tot_b = all_boards.len();
     let n_max = all_boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
 
     let mut emb_all: Vec<f32> = Vec::new();
@@ -3181,7 +3186,7 @@ pub(super) fn batch_eval_afterstate_priors_ort(
     for (ri, &(start, k, doc_id, reg_id)) in offsets.iter().enumerate() {
         let h_pre = &emb_all[start * d_model..(start + 1) * d_model];
         let v_pre = val_all[start];
-        let cf_all = &cand_feats_vec[ri];
+        let cf_all = &features[ri];
         let h_post_slices: Vec<&[f32]> = (0..k)
             .map(|ci| &emb_all[(start + 1 + ci) * d_model..(start + 2 + ci) * d_model])
             .collect();
@@ -3209,6 +3214,9 @@ pub(super) fn batch_eval_afterstate_priors_ort(
         }
         for p in &mut probs { *p /= s2.max(1e-9); }
         out.push(probs);
+    }
+    if boards.len() <= 128 && features.len() <= 32 {
+        PRIOR_BUFFERS.with(|slot| slot.replace((boards, features)));
     }
     Some(out)
 }

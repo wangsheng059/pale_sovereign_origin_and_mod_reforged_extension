@@ -44,7 +44,7 @@ pub fn f32_to_f16_bits(val: f32) -> u16 {
 
 /// Compact lossless public board state (`ent[n_ent, 40]`, `geom[n_ent, 6]`, `los_u64[n_ent]`, `glob[16]`).
 /// Reconstructs exact `pair[n_ent, n_ent, 8]` bit-for-bit on GPU or Rust CPU with 12x smaller disk/RAM footprint!
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct CompactBoardState {
     pub n_ent: u8,
     pub ent: Vec<f32>,
@@ -101,11 +101,56 @@ pub fn extract_compact_board_legacy_clone(
     extract_compact_board_from_public(&pub_s, parent_los)
 }
 
+/// Temporary lists belong to one extraction. Only capacities survive the call.
+#[derive(Default)]
+struct BoardScratch {
+    allies: Vec<(usize, i32, i32)>,
+    foes: Vec<(usize, i32, i32)>,
+    tokens: Vec<(i16, u8, i32, i32)>,
+    ally_tiles: Vec<i16>,
+    foe_tiles: Vec<i16>,
+    corpses: Vec<(i16, i32)>,
+    terrain: Vec<(i16, f32, u8)>,
+    picked: Vec<i16>,
+}
+
 /// Zero-copy `PublicBoardView` mirror of `extract_compact_board_from_public` (bit-for-bit identical!).
 pub fn extract_compact_board_view(
     view: &PublicBoardView<'_>,
     parent_los: Option<&ParentLosCache>,
 ) -> (CompactBoardState, ParentLosCache) {
+    let mut board = CompactBoardState::default();
+    let cache = fill_compact_board(view, parent_los, &mut board);
+    (board, cache)
+}
+
+pub(super) fn fill_compact_board(
+    view: &PublicBoardView<'_>,
+    parent_los: Option<&ParentLosCache>,
+    board: &mut CompactBoardState,
+) -> ParentLosCache {
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<BoardScratch> = std::cell::RefCell::default();
+    }
+    SCRATCH.with_borrow_mut(|work| fill_board_inner(view, parent_los, board, work))
+}
+
+fn fill_board_inner(
+    view: &PublicBoardView<'_>,
+    parent_los: Option<&ParentLosCache>,
+    board: &mut CompactBoardState,
+    work: &mut BoardScratch,
+) -> ParentLosCache {
+    let BoardScratch { allies: ally_pool, foes: foe_pool, tokens: tok_meta, ally_tiles,
+        foe_tiles, corpses: vis_corpses, terrain: key_tiles, picked: picked_t } = work;
+    ally_pool.clear();
+    foe_pool.clear();
+    tok_meta.clear();
+    ally_tiles.clear();
+    foe_tiles.clear();
+    vis_corpses.clear();
+    key_tiles.clear();
+    picked_t.clear();
     let raw = view.raw;
     let mut sx = 0.0f32;
     let mut sy = 0.0f32;
@@ -124,8 +169,6 @@ pub fn extract_compact_board_view(
     let cy = if cnt > 0.0 { sy / cnt } else { 12.0 };
     let rl = if cnt > 0.0 { sl / cnt } else { 0.0 };
 
-    let mut ally_pool: Vec<(usize, i32, i32)> = Vec::with_capacity(raw.n_actors);
-    let mut foe_pool: Vec<(usize, i32, i32)> = Vec::with_capacity(raw.n_actors);
     for i in 0..raw.n_actors {
         if !view.is_actor_visible(i) {
             continue;
@@ -152,8 +195,9 @@ pub fn extract_compact_board_view(
     let take_ally = ally_pool.len().min(half_cap + half_cap.saturating_sub(foe_pool.len()));
     let take_foe = foe_pool.len().min(MAX_NN_ACTORS - take_ally);
 
-    let mut tok_meta: Vec<(i16, u8, i32, i32)> = Vec::with_capacity(MAX_NN_ENTITIES);
-    let mut ent = Vec::<f32>::with_capacity(MAX_NN_ENTITIES * F_ENT);
+    let ent = &mut board.ent;
+    ent.clear();
+    ent.reserve(MAX_NN_ENTITIES * F_ENT);
     let mut my_alive = 0.0f32;
     let mut foe_vis = 0.0f32;
     let mut my_ranged = 0.0f32;
@@ -165,8 +209,6 @@ pub fn extract_compact_board_view(
     let mut my_hg_n = 0.0f32;
     let mut foe_hg_n = 0.0f32;
 
-    let mut ally_tiles: Vec<i16> = Vec::with_capacity(take_ally);
-    let mut foe_tiles: Vec<i16> = Vec::with_capacity(take_foe);
     let turn_rel_map = compute_public_turn_order_rel_view(view);
     let has_corpse_mech = battle_has_corpse_mechanics_view(view);
     let (pin_unacted, pin_acted) = compute_board_melee_pin_pressure_view(view);
@@ -251,14 +293,13 @@ pub fn extract_compact_board_view(
     }
 
     let mut min_front_d = 20.0f32;
-    for &at in &ally_tiles {
-        for &ft in &foe_tiles {
+    for &at in ally_tiles.iter() {
+        for &ft in foe_tiles.iter() {
             let d = raw.map.tile_dist(at, ft) as f32;
             if d < min_front_d { min_front_d = d; }
         }
     }
 
-    let mut vis_corpses: Vec<(i16, i32)> = Vec::new();
     if has_corpse_mech {
         view.for_each_visible_corpse(|t| {
             let mut adj_any = if view.occ_actor_at(t) >= 0 { 1i32 } else { 0i32 };
@@ -297,7 +338,6 @@ pub fn extract_compact_board_view(
         tok_meta.push((ct, 2, 0, 0));
     }
 
-    let mut key_tiles: Vec<(i16, f32, u8)> = Vec::new();
     for t in 0..raw.map.n_tiles {
         if raw.map.static_blocked[t] != 0 { continue; }
         let tx = raw.map.pos_x[t] as f32;
@@ -315,8 +355,7 @@ pub fn extract_compact_board_view(
         }
     }
     key_tiles.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap_or(std::cmp::Ordering::Equal).then(x.0.cmp(&y.0)));
-    let mut picked_t: Vec<i16> = Vec::with_capacity(MAX_NN_TERRAIN);
-    for &(tt, _, adj_blk) in &key_tiles {
+    for &(tt, _, adj_blk) in key_tiles.iter() {
         if picked_t.len() >= MAX_NN_TERRAIN || tok_meta.len() >= MAX_NN_ENTITIES { break; }
         if picked_t.iter().any(|&pt| raw.map.tile_dist(pt, tt) <= 1) { continue; }
         picked_t.push(tt);
@@ -341,8 +380,10 @@ pub fn extract_compact_board_view(
         tok_meta.push((0, 2, 0, 0));
     }
     let n_ent = tok_meta.len().min(MAX_NN_ENTITIES);
-    let mut geom = Vec::<i8>::with_capacity(n_ent * 6);
-    let mut los_u64 = vec![0u64; n_ent];
+    let (geom, los_u64) = (&mut board.geom, &mut board.los_u64);
+    geom.clear();
+    geom.reserve(n_ent * 6);
+    los_u64.resize(n_ent, 0);
     for i in 0..n_ent {
         let (ti, si, min_ri, max_ri) = tok_meta[i];
         let tu = (ti.max(0) as usize).min(raw.map.n_tiles.saturating_sub(1));
@@ -392,7 +433,7 @@ pub fn extract_compact_board_view(
         los_u64[i] = mask;
     }
 
-    let out_cache = ParentLosCache::from_tokens(&tok_meta[..n_ent], &los_u64);
+    let out_cache = ParentLosCache::from_tokens(&tok_meta[..n_ent], los_u64);
 
     let mut glob = [0.0f32; F_GLOBAL];
     glob[0] = (raw.round as f32 / 15.0).min(1.5);
@@ -412,7 +453,9 @@ pub fn extract_compact_board_view(
     glob[14] = my_hg_n / my_alive.max(1.0);
     glob[15] = foe_hg_n / foe_vis.max(1.0);
 
-    (CompactBoardState { n_ent: n_ent as u8, ent, geom, los_u64, glob }, out_cache)
+    board.n_ent = n_ent as u8;
+    board.glob = glob;
+    out_cache
 }
 
 /// Extract compact board directly from an ALREADY publicly-masked `pub_s` (avoids redundant `clone_public_belief`!).
