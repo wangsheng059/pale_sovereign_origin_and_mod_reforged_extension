@@ -737,6 +737,21 @@ static PROF_SHORT_ROLL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 static PROF_LEAF_GPU_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static PROF_HYBRID_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static PROF_LONG_ROLL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Each stage records the sum of the longest task per descent wave.
+static PROF_WAVES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+static PROF_SLOW_NS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+struct TaskClock<'a> {
+    start: Instant,
+    longest_ns: &'a std::sync::atomic::AtomicU64,
+}
+
+impl Drop for TaskClock<'_> {
+    fn drop(&mut self) {
+        self.longest_ns.fetch_max(self.start.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 static PROF_S1_TOTAL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static PROF_S2_TOTAL_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -759,6 +774,9 @@ pub fn planb_profile_record_decision(total_ns: u64, root_prior_ns: u64) {
 
 pub fn planb_profile_reset() {
     use std::sync::atomic::Ordering::Relaxed;
+    for counter in PROF_WAVES.iter().chain(&PROF_SLOW_NS) {
+        counter.store(0, Relaxed);
+    }
     PROF_CALLS.store(0, Relaxed);
     PROF_EFF_LEAF_MODE.store(0, Relaxed);
     PROF_TOTAL_NS.store(0, Relaxed);
@@ -803,6 +821,8 @@ pub fn planb_profile_summary_json() -> String {
         "pct_other_sync": (other / tot * 1000.0).round() / 10.0,
         "pct_gpu_all": (gpu_tot / tot * 1000.0).round() / 10.0,
         "pct_rollout_all": (roll_tot / tot * 1000.0).round() / 10.0,
+        "waves": PROF_WAVES.each_ref().map(|n| n.load(Relaxed)),
+        "mean_slowest_task_us": ([0, 1].map(|i| PROF_SLOW_NS[i].load(Relaxed) / PROF_WAVES[i].load(Relaxed).max(1) / 1000)),
         "pct_stage1": (s1 / tot * 1000.0).round() / 10.0,
         "pct_stage2": (s2 / tot * 1000.0).round() / 10.0,
     }).to_string()
@@ -1565,6 +1585,7 @@ fn run_wave_batched_puct_gen79(
     // One pool per decision. No allocation or lock is shared between active branches.
     let mut slots: Vec<Option<DescendResult>> =
         (0..batch_w.max(2 * n_pairs)).map(|_| None).collect();
+    let stage1_clock = prof_on.then(Instant::now);
     for wave in 0..s1_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
         if sim_cap == 0 && wave >= s1_warm_waves && elapsed_now >= stage1_budget_ms {
@@ -1604,11 +1625,13 @@ fn run_wave_batched_puct_gen79(
             chosen_arms.push(a);
         }
 
+        let slowest = std::sync::atomic::AtomicU64::new(0);
         let t_td1 = if prof_on { Some(Instant::now()) } else { None };
         // Parallel Rayon descent through shared `&arena` with worker-diversified internal c_puct (`20 / 32 / 48`)!
         let mut descended: Vec<DescendResult> = slots[..batch_w]
             .par_iter_mut().enumerate()
             .map(|(wi, slot)| {
+                let _timer = prof_on.then(|| TaskClock { start: Instant::now(), longest_ns: &slowest });
                 let traj_idx = (wave as usize) * batch_w + wi;
                 let sync_seed = rng_seed
                     ^ ((traj_idx as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
@@ -1623,6 +1646,9 @@ fn run_wave_batched_puct_gen79(
             })
             .collect();
         if let Some(ts) = t_td1 {
+            use std::sync::atomic::Ordering::Relaxed;
+            PROF_WAVES[0].fetch_add(1, Relaxed);
+            PROF_SLOW_NS[0].fetch_add(slowest.load(Relaxed), Relaxed);
             PROF_TREE_DESC_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         }
 
@@ -1840,6 +1866,10 @@ fn run_wave_batched_puct_gen79(
     // =========================================================================
     // STAGE 2: EXACT ZERO-BIAS PAIRED-CRN VERIFICATION (STAT-GATED EXPLOIT!)
     // =========================================================================
+    if let Some(start) = stage1_clock {
+        PROF_S1_TOTAL_NS.fetch_add(start.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+    let stage2_clock = prof_on.then(Instant::now);
     let n_alt = k.saturating_sub(1);
     let s2_brake_slot = effective_s2_brake_slot();
     let s2_halving = effective_s2_halving();
@@ -2133,10 +2163,12 @@ fn run_wave_batched_puct_gen79(
         // WITH Zero-Bias Symmetric Enemy HVT Min-Node Guard (arm 0 NEVER faces a stronger Min-node adversary on
         // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
         let s2_allow_probe = !s2_sym_crn && enable_enemy_min_nodes && wave < s2_warm_waves;
+        let slowest = std::sync::atomic::AtomicU64::new(0);
         let t_td2 = if prof_on { Some(Instant::now()) } else { None };
         let mut descended: Vec<(DescendResult, DescendResult)> = slots[..2 * n_pairs]
             .par_chunks_mut(2).enumerate()
             .map(|(pi, pair)| {
+                let _timer = prof_on.then(|| TaskClock { start: Instant::now(), longest_ns: &slowest });
                 let pair_idx = (wave as usize) * n_pairs + pi;
                 let sync_seed = rng_seed
                     ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
@@ -2173,6 +2205,9 @@ fn run_wave_batched_puct_gen79(
             })
             .collect();
         if let Some(ts) = t_td2 {
+            use std::sync::atomic::Ordering::Relaxed;
+            PROF_WAVES[1].fetch_add(1, Relaxed);
+            PROF_SLOW_NS[1].fetch_add(slowest.load(Relaxed), Relaxed);
             PROF_TREE_DESC_NS.fetch_add(ts.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         }
 
@@ -2351,6 +2386,9 @@ fn run_wave_batched_puct_gen79(
         }
     }
 
+    if let Some(start) = stage2_clock {
+        PROF_S2_TOTAL_NS.fetch_add(start.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut cand_q = vec![0.0f32; k];
     let mut cand_diff = vec![0.0f32; k];
     let mut cand_se = vec![0.0f32; k];

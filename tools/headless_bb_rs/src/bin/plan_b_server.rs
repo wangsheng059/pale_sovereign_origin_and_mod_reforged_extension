@@ -1978,11 +1978,15 @@ fn server_main() {
         }
     }
     if let Some(cap) = replay_cap {
+        headless_bb_rs::search::planb_profile_reset();
         for line in std::io::stdin().lock().lines() {
             let line = line.expect("read replay request");
             let payload: Value = serde_json::from_str(&line).expect("one JSON request per line");
             let result = evaluate_plan_b_gen81(&payload, line.len(), 500, &state, cap);
             println!("REPLAY {result}");
+        }
+        if headless_bb_rs::search::planb_profile_enabled() {
+            eprintln!("PROFILE {}", headless_bb_rs::search::planb_profile_summary_json());
         }
     }
     if self_test_only {

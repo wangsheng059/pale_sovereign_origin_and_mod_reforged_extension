@@ -104,6 +104,9 @@ def main():
                    sims_per_sec=rates, median_sims_per_sec=statistics.median(rates), mismatches=errors)
     report = dict(identity=identity, binary=hashlib.sha256(args.exe.read_bytes()).hexdigest(),
                   summary=summary, cases=results)
+    for line in lines:
+        if line.startswith("PROFILE "):
+            report["profile_including_warmup"] = json.loads(line[8:])
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary))
     if errors:
