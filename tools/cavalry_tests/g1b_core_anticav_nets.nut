@@ -1088,6 +1088,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     {
         T.caseRun(64, "test_64_anticav_tooltips_and_bbforge", function(c)
         {
+            // Castle garrison mummies inherit the vampire's default name and must be renamed.
+            foreach (pharaoh in [false, true])
+            {
+                local mummy = T.spawnUnit("scripts/entity/tactical/enemies/black_pyramid_mummy", ::Const.Faction.Enemy, _arena.X + 5, _arena.Y + 3);
+                c.eq(mummy.getName(), ::Const.Strings.EntityName[::Const.EntityType.Vampire], "mummy starts with the vampire unit name");
+                ::PaleSovereign.applyPaleMummyProfile(mummy, pharaoh);
+                c.eq(mummy.getName(), pharaoh ? "法老木乃伊统领" : "古墓木乃伊卫士", "garrison mummy gets its own name");
+                T.despawnUnit(mummy);
+            }
+
             local hasText = function( _tt, _needle )
             {
                 foreach (entry in _tt)
