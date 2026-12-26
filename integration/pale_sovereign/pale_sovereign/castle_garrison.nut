@@ -928,7 +928,7 @@ S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false, _i
         b.Initiative = 70;
         if (_relicBuff)
             _entity.setName(this.CastleRelicMummyTitle);
-        else if (_entity.getName() == "" || _entity.getName() == "Vampire" || _entity.getName() == "吸血鬼")
+        else if (_entity.getName() == "" || _entity.getName() == ::Const.Strings.EntityName[::Const.EntityType.Vampire])
             _entity.setName("法老木乃伊统领");
         local pharaohWeapon = _isChamp ? "scripts/items/weapons/named/named_khopesh" : "scripts/items/weapons/ancient/crypt_cleaver";
         this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, pharaohWeapon);
@@ -945,7 +945,7 @@ S.applyPaleMummyProfile <- function( _entity, _isPharaoh, _relicBuff = false, _i
         b.RangedDefense = 15;
         b.DamageDirectMult = 1.0;
         b.Initiative = 65;
-        if (_entity.getName() == "" || _entity.getName() == "Vampire" || _entity.getName() == "吸血鬼")
+        if (_entity.getName() == "" || _entity.getName() == ::Const.Strings.EntityName[::Const.EntityType.Vampire])
             _entity.setName("古墓木乃伊卫士");
         local guardWeapon = _isChamp ? "scripts/items/weapons/named/named_khopesh" : "scripts/items/weapons/ancient/ancient_sword";
         this.replaceArmorSafely(_entity, ::Const.ItemSlot.Mainhand, guardWeapon);
