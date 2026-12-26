@@ -363,8 +363,60 @@ pub fn probe_regime_base_action(
     None
 }
 
+/// A ranged attack counts every engaged frontliner. Only steady allies
+/// supply cover tiles when evaluating a move.
+struct FrontLine {
+    nearest_foe: i32,
+    engaged: bool,
+    tiles: [i16; MAX_ACTORS],
+    len: usize,
+}
+
+impl StepContext<'_> {
+    // Cached only for this decision. A completed action returns from step_ordinary,
+    // so the next skill, step or attack always starts with a fresh context.
+    #[inline]
+    fn actor_zoc(&self, b: &FlatBattleState, i: usize) -> i32 {
+        let slot = &self.contacts[i];
+        let cached = slot.get();
+        if cached >= 0 {
+            return i32::from(cached);
+        }
+        let a = &b.actors[i];
+        let count = zoc_count_at(b, a.tile, a.side);
+        slot.set(count as i8);
+        count
+    }
+
+    fn front_line(&self, b: &FlatBattleState) -> &FrontLine {
+        self.front.get_or_init(|| {
+            let mut line = FrontLine { nearest_foe: 99, engaged: false, tiles: [0; MAX_ACTORS], len: 0 };
+            for (j, al) in b.actors[..b.n_actors].iter().enumerate() {
+                if j == self.uid || !al.alive() || al.non_combatant() || al.side != self.side
+                    || al.is_summon() || al.is_ranged() || al.is_chief() || al.tile < 0
+                {
+                    continue;
+                }
+                for &fi in self.foes {
+                    line.nearest_foe = line.nearest_foe.min(b.map.tile_dist(al.tile, b.actors[fi].tile));
+                }
+                if self.actor_zoc(b, j) > 0 {
+                    line.engaged = true;
+                    if al.morale != MORALE_FLEEING {
+                        line.tiles[line.len] = al.tile;
+                        line.len += 1;
+                    }
+                }
+            }
+            line
+        })
+    }
+}
+
 /// Read-only actor and foe data captured once at the start of the decision.
 struct StepContext<'a> {
+    contacts: [std::cell::Cell<i8>; MAX_ACTORS],
+    front: std::cell::OnceCell<FrontLine>,
     uid: usize,
     regime: u8,
     a: FlatActor,
@@ -511,6 +563,8 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     }
 
     let ctx = StepContext {
+        contacts: [const { std::cell::Cell::new(-1) }; MAX_ACTORS],
+        front: std::cell::OnceCell::new(),
         uid,
         regime,
         a,
@@ -700,7 +754,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
                 && al.side == side
                 && !al.is_ranged()
                 && al.tile >= 0
-                && zoc_count_at(b, al.tile, side) >= 1
+                && ctx.actor_zoc(b, j) >= 1
         })
         .count();
     let n_active_foes_r = foes[..nf]
@@ -808,7 +862,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
             let al = &b.actors[j];
             if al.alive() && !al.non_combatant() && al.side == side && al.tile >= 0 {
                 if al.is_ranged() { n_ranged_allies_r += 1; }
-                if zoc_count_at(b, al.tile, side) >= 1 { engaged_allies_r += 1; }
+                if ctx.actor_zoc(b, j) >= 1 { engaged_allies_r += 1; }
                 if !al.is_summon() {
                     min_ally_lvl = min_ally_lvl.min(b.map.levels[al.tile as usize] as i32);
                 }
@@ -949,7 +1003,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         for &fi in &foes[..nf] {
             let fe = &b.actors[fi];
             if !fe.is_ranged() && fe.has_zoc() && fe.morale != MORALE_FLEEING && fe.is_turn_done == 0
-                && zoc_count_at(b, fe.tile, fe.side) == 0
+                && ctx.actor_zoc(b, fi) == 0
             {
                 let df = b.map.tile_dist(a.tile, fe.tile);
                 if (2..=5).contains(&df) {
