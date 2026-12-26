@@ -1,0 +1,253 @@
+/* Flight Tactical & Camp UI Styles (§7.7.3 & §7.7.4).
+   Strict Coherent GT (Chrome 45) CSS: zero grid, zero flex gap, zero CSS variables, zero sticky.
+   All backgrounds, borders, and buttons strictly reference vanilla coui://gfx/ui/skin/* assets. */
+
+/*Shift status effects container up by an extra 2.6rem (4.3rem + 2.6rem = 6.9rem) when Flight Bar is visible.*/
+.turnsequencebar-module .left-container.is-pale-mounted.is-pale-flying-mount .status-effects-container
+{
+    margin-bottom: 6.9rem;
+}
+
+.pale-flight-bar
+{
+    display: none;
+    position: absolute;
+    left: 0;
+    top: -6.8rem;
+    width: 41.0rem;
+    height: 2.6rem;
+    background-image: url("coui://gfx/ui/skin/hud_panel_right.png");
+    background-size: 41.0rem 2.6rem;
+    box-sizing: border-box;
+    -webkit-user-select: none;
+}
+
+.left-container.is-pale-mounted.is-pale-flying-mount .pale-flight-bar
+{
+    display: block;
+}
+
+.pale-flight-bar .pfb-icon
+{
+    position: absolute;
+    left: 0.9rem;
+    top: 0.3rem;
+    width: 2.0rem;
+    height: 2.0rem;
+}
+
+.pale-flight-bar .pfb-icon img
+{
+    width: 100%;
+    height: 100%;
+}
+
+.pale-flight-bar .pfb-mid
+{
+    position: absolute;
+    left: 3.4rem;
+    top: 0;
+    width: 24.4rem;
+    height: 2.6rem;
+    line-height: 2.6rem;
+    font-size: 1.28rem;
+    color: #e4d8be;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 0.1rem 0.2rem #000;
+}
+
+.pale-flight-bar .pfb-lock
+{
+    position: absolute;
+    right: 0.8rem;
+    top: 0;
+    width: 12.4rem;
+    height: 2.6rem;
+    line-height: 2.6rem;
+    font-size: 1.26rem;
+    text-align: right;
+    color: #c6b89e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 0.1rem 0.2rem #000;
+}
+
+.pale-flight-bar .pfb-mid.is-warn,
+.pale-flight-bar .pfb-lock.is-warn,
+.pale-mount-bar .pmb-charge.is-warn
+{
+    color: #f3d692;
+}
+
+.pale-flight-bar .pfb-mid.is-danger,
+.pale-flight-bar .pfb-lock.is-danger
+{
+    color: #ff9e9e;
+    font-weight: bold;
+}
+
+.pale-flight-bar .pfb-lock.is-ready
+{
+    color: #94e2a8;
+}
+
+/* 35% Wing-Injury durability threshold tick on pale-mount-bar durability bar */
+.pale-mount-bar .pmb-wing-tick
+{
+    display: none;
+    position: absolute;
+    left: 35%;
+    top: 0.1rem;
+    bottom: 0.1rem;
+    width: 0.2rem;
+    margin-left: -0.1rem;
+    background-color: rgba(243, 214, 146, 0.88);
+    box-shadow: 0 0 0.2rem rgba(0, 0, 0, 0.95);
+    z-index: 4;
+    pointer-events: none;
+}
+
+.left-container.is-pale-mounted.is-pale-flying-mount .pale-mount-bar .pmb-wing-tick.is-visible
+{
+    display: block;
+}
+
+/* Next-turn hover upkeep tick on pale-mount-bar fatigue bar */
+.pale-mount-bar .pmb-upkeep-tick
+{
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0.1rem;
+    bottom: 0.1rem;
+    width: 0.2rem;
+    margin-left: -0.1rem;
+    background-color: rgba(235, 222, 184, 0.92);
+    box-shadow: 0 0 0.2rem rgba(0, 0, 0, 0.95);
+    z-index: 4;
+    pointer-events: none;
+}
+
+.left-container.is-pale-mounted.is-pale-flying-mount .pale-mount-bar .pmb-upkeep-tick.is-visible
+{
+    display: block;
+}
+
+.pale-mount-bar .pmb-upkeep-tick.is-over
+{
+    width: 0.3rem;
+    margin-left: -0.25rem;
+    background-color: #ff4d4d;
+    box-shadow: 0 0 0.4rem #ff1a1a;
+}
+
+/* Camp Mount Prep Panel (§7.7.4 #12): 13-row compact comparison & 3-stance toggle buttons */
+.pm-cmp.is-flight-cmp
+{
+    top: 0.85rem;
+}
+
+.pm-cmp.is-flight-cmp > div
+{
+    height: 1.50rem;
+    line-height: 1.46rem;
+}
+
+.pm-cmp.is-flight-cmp span
+{
+    font-size: 1.25rem;
+}
+
+.pm-cmp.is-flight-cmp b,
+.pm-cmp.is-flight-cmp u
+{
+    font-size: 1.30rem;
+}
+
+.pm-cmp.is-flight-cmp.is-two b
+{
+    font-size: 1.26rem;
+}
+
+.pm-cmp.is-flight-cmp i
+{
+    font-size: 1.22rem;
+}
+
+.pm-cmp.is-flight-cmp > p
+{
+    margin-top: 0.15rem;
+    line-height: 1.42rem;
+    font-size: 1.18rem;
+}
+
+.pale-fit-stances
+{
+    position: absolute;
+    left: 0.35rem;
+    right: 0.35rem;
+    top: 0.3rem;
+    height: 2.0rem;
+    font-size: 0;
+    text-align: right;
+    z-index: 6;
+}
+
+.pale-fit-sbtn
+{
+    display: inline-block;
+    vertical-align: top;
+    height: 1.95rem;
+    line-height: 1.85rem;
+    padding: 0 0.52rem;
+    margin-left: 0.22rem;
+    font-size: 1.16rem;
+    color: #d6c8a4;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+    border: 0.1rem solid #5e4c32;
+    cursor: pointer;
+}
+
+.pale-fit-sbtn:hover,
+.pale-fit-sbtn.is-on
+{
+    color: #ffe7a8;
+    border-color: #6fc9ba;
+    background-image: url("coui://gfx/ui/skin/list_item_03_hovered.png");
+}
+
+.pale-fit-art.is-flight-spread
+{
+    -webkit-transform: translate(0, 0.55rem) scale(0.78);
+    -webkit-transform-origin: 8.0rem 4.0rem;
+}
+
+.pale-fit-art.is-flight-broken .fit-icon
+{
+    -webkit-filter: brightness(0.88) sepia(0.18);
+}
+
+.pale-fit-wing-badge
+{
+    position: absolute;
+    left: 0.4rem;
+    top: 0.35rem;
+    padding: 0 0.45rem;
+    height: 1.85rem;
+    line-height: 1.8rem;
+    font-size: 1.14rem;
+    color: #e9dcc0;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+    border: 0.1rem solid #5a4a31;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.pale-fit-wing-badge.is-broken
+{
+    color: #ff9e9e;
+    border-color: #a84848;
+}

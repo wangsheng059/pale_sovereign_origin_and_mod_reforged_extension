@@ -1550,10 +1550,21 @@
     // 整备面板（pale_mounts.js）里的骑手与坐骑合成图。
     // The sheet uses three 172 x 148 cells per mount, aligned at (80, 74).
     // snap.poses holds the battle seat of each rider build on each mount, so the preview keeps the battle proportions.
-    WorldEventScreen.prototype.mpShowcase = function (card, snap, rec, armor, rides, portrait, spectral, hand, lift, pose) {
+    WorldEventScreen.prototype.mpShowcase = function (card, snap, rec, armor, rides, portrait, spectral, hand, lift, pose, uiState) {
+        var cat = (snap && snap.mountCatalog) || {};
+        var isFlyingRec = !!(rec && ((cat[rec.mountID] && cat[rec.mountID].flying) || rec.flying));
+        if (isFlyingRec && typeof this.mpFlightShowcase === "function") {
+            return this.mpFlightShowcase(card, snap, rec, armor, rides, portrait, spectral, hand, lift, pose, uiState);
+        }
         var mounted = rec && rides && !rec.wreck && rec.dur > 0;
         var spirit = mounted && spectral && rec.family === "horse";
-        var ids = Object.keys(snap.mountCatalog || {}).sort();
+        var ids = [];
+        for (var mk in cat) {
+            if (cat.hasOwnProperty(mk) && !cat[mk].flying) {
+                ids.push(mk);
+            }
+        }
+        ids.sort();
         var idx = spirit ? 37 : (mounted ? ids.indexOf(rec.mountID) : -1);
         var root = "coui://gfx/ui/mounts/preview/";
         var frame = $('<div class="pale-fit"/>');

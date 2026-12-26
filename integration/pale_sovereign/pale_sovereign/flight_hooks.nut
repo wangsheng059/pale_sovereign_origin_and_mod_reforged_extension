@@ -1,0 +1,2134 @@
+// Pale Sovereign V4.0 Flight Lifecycle & Cross-System Interaction Hooks (Late Queue).
+// Implements §2.1–§2.9.5: tile-level ZoC isolation, teleport step backfilling, Raise Dead flying mount support,
+// battle-start/unleash/coffin airborne lifecycle, hover upkeep & forced landing, Wingspan Exposure,
+// bidirectional LOS & same-layer scatter, air-to-air level-independent melee & surrounding,
+// net/web ranged hit roll & crash fall, head-vs-body stun aloft, Alp sleep crash, and flaming arrows.
+local S = ::PaleSovereign;
+local M = S.Mounts;
+local F = S.Flight;
+local mod = S.Mod;
+
+local unwrap = function( _obj )
+{
+    if (_obj == null)
+        return null;
+    try { if (::MSU.isNull(_obj)) return null; } catch (e) {}
+    try { if (_obj instanceof ::WeakTableRef) return _obj.get(); } catch (e) {}
+    try { if (typeof _obj == "weakref") return _obj.ref(); } catch (e) {}
+    return _obj;
+};
+
+local enumeratedDirs = {};
+local scriptExists = function( _path )
+{
+    if (typeof _path != "string" || _path == "")
+        return false;
+    local slashIdx = -1;
+    for (local i = _path.len() - 1; i >= 0; --i)
+    {
+        if (_path.slice(i, i + 1) == "/")
+        {
+            slashIdx = i;
+            break;
+        }
+    }
+    if (slashIdx <= 0)
+        return false;
+    local dir = _path.slice(0, slashIdx);
+    if (!(dir in enumeratedDirs))
+    {
+        local set = {};
+        local files = null;
+        try { files = ::IO.enumerateFiles(dir); } catch (e) { files = null; }
+        if (files != null)
+            foreach (f in files)
+                set[f] <- true;
+        enumeratedDirs[dir] <- set;
+    }
+    return _path in enumeratedDirs[dir];
+};
+
+local hookIfExists = function( _path, _fn )
+{
+    if (scriptExists(_path))
+        mod.hook(_path, _fn);
+};
+
+// 1. Register flight MSU settings on the "Mounts" page (after mounts_ui has created the page).
+F.registerSettings();
+
+F.InBackfillSteps <- false;
+F.PetBattleStates <- {};
+F.NextPetBattleKey <- 1;
+
+F.getPetBattleKey <- function( _item )
+{
+    local it = unwrap(_item);
+    if (it == null)
+        return "";
+    local curKey = "";
+    try { curKey = it.m.PaleFlightPetKey; } catch (e0) { curKey = ""; }
+    if (curKey == null || curKey == "")
+    {
+        try
+        {
+            it.m.PaleFlightPetKey <- "pfpet-" + (this.NextPetBattleKey++);
+            curKey = it.m.PaleFlightPetKey;
+        }
+        catch (e1) { return ""; }
+    }
+    return curKey;
+};
+
+// Ensure any undead mount registered after mount_modules/undead_mount_{fire,holy}.nut (e.g. g11 test mounts or P3/P4 mounts)
+// automatically receives FireLossMult = 1.5 ("易燃", unless fireproof) and "畏圣" TraitText.
+if ("registerMount" in M)
+{
+    local origRegisterMount = M.registerMount;
+    M.registerMount = function( _id, _def )
+    {
+        local ret = origRegisterMount.call(this, _id, _def);
+        if (_id in this.Mounts)
+        {
+            local def = this.Mounts[_id];
+            if (def.Undead)
+            {
+                local fireMult = ("UndeadFireMult" in this) ? this.UndeadFireMult : 1.5;
+                local fireproof = (("FireproofMounts" in this) && (_id in this.FireproofMounts)) || _id == "ash_vulture";
+                if (!fireproof)
+                {
+                    def.FireLossMult = fireMult;
+                    local fireLine = "易燃：坐骑受到的火焰伤害为 " + ::Math.round(fireMult * 100) + "%";
+                    if (def.TraitText.find(fireLine) == null)
+                        def.TraitText.push(fireLine);
+                }
+                local holyMult = ("HolyMountMult" in this) ? this.HolyMountMult : 1.25;
+                local holyLine = "畏圣：祝圣武器与圣教军对坐骑造成的伤害 +" + ::Math.round((holyMult - 1.0) * 100) + "%";
+                if (def.TraitText.find(holyLine) == null)
+                    def.TraitText.push(holyLine);
+            }
+        }
+        return ret;
+    };
+}
+
+// ───────────────────────── §2.9.5 ③ Raise Dead Flying Mount Support ─────────────────────────
+if ("Raise" in M && M.Raise != null)
+{
+    local R = M.Raise;
+    local flyingRaiseMap = {
+        cave_bat = "vampiric_bat_mount",
+        sky_hunter_bat = "vampiric_bat_mount",
+        desert_eagle = "undead_eagle",
+        tamed_eagle = "undead_eagle",
+        frost_eagle_mount = "undead_eagle",
+        golden_eagle = "bone_eagle",
+        carrion_vulture = "ash_vulture",
+        pegasus = "undead_pegasus",
+        royal_pegasus = "bone_pegasus",
+        wyvern_young = "undead_wyvern_young",
+        wyvern_tamed = "undead_wyvern",
+        tamed_young_wyvern = "undead_wyvern_young",
+        tamed_wyvern = "undead_wyvern",
+        tamed_gryphon = "undead_gryphon",
+        royal_gryphon = "dread_gryphon"
+    };
+    foreach (k, v in flyingRaiseMap)
+        R.LivingToUndead[k] <- v;
+
+    // Cap raised temporary mount durability at min(origDurMax, undeadDurMax) * 45%, and force grounded stance with 0 cooldown.
+    local origPreviewRaise = R.previewRaise;
+    R.previewRaise = function( _user, _tile, _isSoulBind = false )
+    {
+        local out = origPreviewRaise.call(this, _user, _tile, _isSoulBind);
+        if (out != null && out.Valid && out.Mounted)
+        {
+            local pair = this.getEligiblePair(_user, _tile);
+            if (pair != null && ("OrigMountID" in pair) && (pair.OrigMountID in M.Mounts) && ("RaisedMountID" in pair) && (pair.RaisedMountID in M.Mounts))
+            {
+                local origMax = M.Mounts[pair.OrigMountID].Durability;
+                local undeadMax = M.Mounts[pair.RaisedMountID].Durability;
+                local cappedMax = ::Math.min(origMax, undeadMax);
+                out.MountDurMax = cappedMax;
+                out.MountDur = ::Math.max(1, M.floor(cappedMax * this.MountRaisePct).tointeger());
+            }
+        }
+        return out;
+    };
+
+    local origAttachRaisedTempMount = R.attachRaisedTempMount;
+    R.attachRaisedTempMount = function( _entity, _pair, _entry = null )
+    {
+        local ok = origAttachRaisedTempMount.call(this, _entity, _pair, _entry);
+        if (ok && _entity != null && _pair != null)
+        {
+            local ent = unwrap(_entity);
+            local mState = M.getState(ent);
+            if (mState != null && ("OrigMountID" in _pair) && (_pair.OrigMountID in M.Mounts) && ("RaisedMountID" in _pair) && (_pair.RaisedMountID in M.Mounts))
+            {
+                local cappedMax = ::Math.min(M.Mounts[_pair.OrigMountID].Durability, M.Mounts[_pair.RaisedMountID].Durability);
+                mState.Record.DurMax = cappedMax;
+                mState.Record.Dur = ::Math.max(1, M.floor(cappedMax * this.MountRaisePct).tointeger());
+            }
+            if (ent != null && F.isFlyer(ent))
+            {
+                local fState = F.ensureState(ent);
+                fState.Stance = "grounded";
+                fState.TakeOffRound = null;
+                fState.StanceCooldownUntil = 0;
+                fState.WingInjured = false;
+                if (ent.getSkills().hasSkill(F.AirborneID))
+                    ent.getSkills().removeByID(F.AirborneID);
+                if (ent.getSkills().hasSkill(F.WingInjuryID))
+                    ent.getSkills().removeByID(F.WingInjuryID);
+                F.grantFlightSkills(ent);
+                F.restoreGroundMovementCosts(ent);
+                F.syncTileOccupationAndBush(ent);
+            }
+        }
+        return ok;
+    };
+}
+
+// ───────────────────────── Coffin Pet BattleState Persistence (§2.3 & §2.4) ─────────────────────────
+if ("Coffins" in M && M.Coffins != null)
+{
+    local C = M.Coffins;
+    local origSyncBack = C.syncBackFromEntity;
+    C.syncBackFromEntity = function( _entity, _reason = "sync" )
+    {
+        local ent = unwrap(_entity);
+        local mState = ent != null ? M.getState(ent) : null;
+        local fState = ent != null ? F.getState(ent) : null;
+        local savedFlight = null;
+        local key = (mState != null && "CoffinKey" in mState) ? mState.CoffinKey : "";
+        if (mState != null && fState != null && key != "")
+        {
+            savedFlight = {
+                MountFat = mState.MountFat,
+                Stance = fState.Stance,
+                StanceCooldownUntil = fState.StanceCooldownUntil,
+                WingInjured = fState.WingInjured,
+                ScavengeUses = fState.ScavengeUses
+            };
+        }
+        local ok = origSyncBack.call(this, _entity, _reason);
+        if (savedFlight != null && key != "" && key in this.BattleStates)
+            this.BattleStates[key].FlightState <- savedFlight;
+        return ok;
+    };
+
+    local origAttachCoffin = C.attachCoffinMount;
+    C.attachCoffinMount = function( _entity, _petItem )
+    {
+        local key = _petItem != null ? this.getCoffinKey(_petItem) : "";
+        local priorBS = (key != "" && key in this.BattleStates && "FlightState" in this.BattleStates[key])
+            ? this.BattleStates[key].FlightState
+            : null;
+        local mState = origAttachCoffin.call(this, _entity, _petItem);
+        local ent = unwrap(_entity);
+        if (mState != null && ent != null && F.isFlyingRider(ent))
+        {
+            F.grantFlightSkills(ent);
+            local fState = F.ensureState(ent);
+            if (priorBS != null)
+            {
+                mState.MountFat = ::Math.max(0, ::Math.min(mState.MountFatMax, priorBS.MountFat));
+                fState.StanceCooldownUntil = priorBS.StanceCooldownUntil;
+                fState.ScavengeUses = priorBS.ScavengeUses;
+            }
+            local wingInj = F.refreshWingInjury(ent, true);
+            local startGrounded = !F.isEnabled() || wingInj || ("Overweight" in mState && mState.Overweight)
+                || (priorBS != null && priorBS.Stance == "grounded" && F.getRound() < priorBS.StanceCooldownUntil);
+            if (startGrounded)
+                F.landActor(ent, "reset", null, 0);
+            else
+                F.enterAirborne(ent, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "unleash" });
+
+            if (key != "" && key in this.BattleStates)
+            {
+                this.BattleStates[key].FlightState <- {
+                    MountFat = mState.MountFat,
+                    Stance = fState.Stance,
+                    StanceCooldownUntil = fState.StanceCooldownUntil,
+                    WingInjured = fState.WingInjured,
+                    ScavengeUses = fState.ScavengeUses
+                };
+            }
+        }
+        return mState;
+    };
+}
+
+// ───────────────────────── Mount Table Wrappers (Fatigue, Step, Surround, Startle, Split, Dismount) ─────────────────────────
+local origRecoverMountFat = M.recoverMountFatigue;
+M.recoverMountFatigue = function( _actor )
+{
+    if (F.isAirborne(_actor))
+        return;
+    return origRecoverMountFat.call(this, _actor);
+};
+
+local origHalveMountFat = M.halveMountFatigue;
+M.halveMountFatigue = function( _actor )
+{
+    if (F.isAirborne(_actor))
+        return;
+    return origHalveMountFat.call(this, _actor);
+};
+
+// Raptor family airborne steady-shot: moved Jolt is -15% aloft (falls back to grounded Family.Jolt -20% when grounded).
+local origGetShotJolt = M.getShotJolt;
+M.getShotJolt = function( _state )
+{
+    local jolt = origGetShotJolt.call(this, _state);
+    if (_state != null && ("Riding" in _state) && _state.Riding && ("Turn" in _state) && _state.Turn != null
+        && ("Moved" in _state.Turn) && _state.Turn.Moved
+        && ("Family" in _state) && _state.Family != null && ("ID" in _state.Family) && _state.Family.ID == "raptor")
+    {
+        local rider = F.findRiderOfMountState(_state);
+        if (rider != null && F.isAirborne(rider))
+            return -15;
+    }
+    return jolt;
+};
+
+local origCalcStepMountFat = M.calcStepMountFatigue;
+M.calcStepMountFatigue = function( _actor, _tile, _levelDifference = 0 )
+{
+    if (F.InBackfillSteps)
+        return 0;
+    if (F.isAirborne(_actor))
+        return 3;
+    return origCalcStepMountFat.call(this, _actor, _tile, _levelDifference);
+};
+
+// Same-layer countAdjacentEnemies: isolates airborne riders from ground bogging & ground wheel-about lock.
+local origCountAdjEnemies = M.countAdjacentEnemies;
+M.countAdjacentEnemies = function( _actor )
+{
+    if (!F.anyAirborne())
+        return origCountAdjEnemies.call(this, _actor);
+    _actor = unwrap(_actor);
+    if (_actor == null || !_actor.isPlacedOnMap())
+        return 0;
+    local myAir = F.isAirborne(_actor);
+    local tile = _actor.getTile(), count = 0;
+    for (local i = 0; i < 6; ++i)
+    {
+        if (!tile.hasNextTile(i))
+            continue;
+        local next = tile.getNextTile(i);
+        if (!next.IsOccupiedByActor)
+            continue;
+        if (!myAir && ::Math.abs(next.Level - tile.Level) > 1)
+            continue;
+        local other = next.getEntity();
+        if (other != null && other.isAlive() && !other.isDying() && !other.isAlliedWith(_actor) && F.isAirborne(other) == myAir)
+            ++count;
+    }
+    return count;
+};
+
+// Airborne pegasus is immune to camel StartlesHorses while aloft; landing within 2 tiles triggers normally (§2.8).
+local origIsStartled = M.isStartled;
+M.isStartled = function( _actor )
+{
+    if (F.isAirborne(_actor))
+        return false;
+    return origIsStartled.call(this, _actor);
+};
+
+local origIsStartledAt = M.isStartledAt;
+M.isStartledAt = function( _actor, _tile )
+{
+    if (!this.Battle.HasStartler)
+        return false;
+    if (!F.anyAirborne())
+        return origIsStartledAt.call(this, _actor, _tile);
+    // Only grounded camels project startle onto grounded tiles.
+    foreach (faction in ::Tactical.Entities.getAllInstances())
+        foreach (other in faction)
+        {
+            if (!this.isMounted(other) || !other.isPlacedOnMap() || other.isAlliedWith(_actor) || F.isAirborne(other))
+                continue;
+            if (this.getState(other).Family.StartlesHorses && other.getTile().getDistanceTo(_tile) <= 2)
+                return true;
+        }
+    return false;
+};
+
+// Wingspan Exposure (§3.1 #2) & Dive Spearwall/Brace multipliers (§2.5) inside M.split / M.applySplit.
+local origSplit = M.split;
+M.split = function( _in )
+{
+    local out = origSplit.call(this, _in);
+    local kind = (_in != null && "Kind" in _in) ? _in.Kind : "normal";
+    local isDiveSpear = kind == "dive_spearwall";
+    local isDiveBrace = kind == "dive_brace";
+    local wingCtx = F.CurrentSplitAirborneRanged;
+    if (!isDiveSpear && !isDiveBrace && wingCtx == null)
+        return out;
+
+    local lossMult = "LossMult" in _in ? _in.LossMult : 1.0;
+    local rawHP = "RawHP" in _in ? _in.RawHP : _in.HP;
+    local mult = isDiveSpear ? F.DiveSpearwallMult
+        : (isDiveBrace ? F.DiveBraceMult
+        : (kind == "slay" ? this.SlayMult : (kind == "spearwall" ? this.SpearwallMult : (kind == "brace" ? this.BraceMult : 1.0))));
+
+    local baseShareDmg = this.floor(rawHP * _in.Share * 0.01);
+    if (wingCtx != null)
+    {
+        local fromRaw = this.floor(rawHP * _in.Share * 0.01 * 1.25);
+        local fromProj = this.floor(wingCtx.ProjBase * _in.Share * 0.01 * 0.75);
+        baseShareDmg = ::Math.max(fromRaw, fromProj);
+    }
+
+    out.MountDamage = this.floor(::Math.min(_in.Durability, baseShareDmg) * mult * lossMult);
+    local direct = ::Math.minf(1.0, ::Math.maxf(0.0, _in.Direct));
+    if (_in.Kind == "slay")
+        direct = ::Math.maxf(this.SlayDirectMin, direct);
+    out.Pierce = 0;
+    if (out.MountDamage > 0 && direct > 0.0)
+        out.Pierce = ::Math.min(out.MountDamage, ::Math.max(1, this.floor(out.MountDamage * direct)));
+    out.SaddleBlock = ::Math.min(_in.Saddle - out.SaddleShare, out.MountDamage - out.Pierce);
+    out.DurabilityLoss = ::Math.min(_in.Durability, out.MountDamage - out.SaddleBlock);
+    return out;
+};
+
+local origApplySplit = M.applySplit;
+M.applySplit = function( _actor, _skill, _hitInfo )
+{
+    local fState = F.getState(_actor);
+    if (fState != null && fState.SuppressDismountFall)
+        return;
+
+    local airborneRanged = F.isAirborne(_actor) && _skill != null && _skill.isRanged() && this.isPhysicalHit(_skill, _hitInfo);
+    local prevCtx = F.CurrentSplitAirborneRanged;
+    if (airborneRanged)
+    {
+        local projBase = ("PaleProjBaseDmg" in _hitInfo) ? _hitInfo.PaleProjBaseDmg : _hitInfo.DamageRegular;
+        F.CurrentSplitAirborneRanged = { Actor = _actor, ProjBase = projBase };
+    }
+
+    // Even when heavy rider plate absorbs 100% of rider HP damage (raw.HP == 0 && raw.Wear == 0),
+    // Wingspan Exposure still damages the exposed flying mount / wing barding!
+    local state = this.getState(_actor);
+    local preDur = (state != null && state.Riding) ? state.Record.Dur : 0;
+    origApplySplit.call(this, _actor, _skill, _hitInfo);
+
+    if (airborneRanged && state != null && state.Riding && state.Record.Dur > 0 && _hitInfo.BodyPart == ::Const.BodyPart.Body && !("PaleMount" in _hitInfo))
+    {
+        local record = state.Record;
+        local fire = state.Mount.FireLossMult > 1.0 && this.isFireHit(_skill, _hitInfo);
+        local result = this.split({
+            HP = 0,
+            Wear = 0,
+            RawHP = 0,
+            RawWear = 0,
+            Share = this.shareOf(state.Family.ID, state.Rider),
+            Durability = record.Dur,
+            Saddle = record.ArmorVal,
+            Direct = _hitInfo.DamageDirect,
+            Kind = "normal",
+            LossMult = state.Mount.RangedLossMult
+                * this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo)
+                * this.getHolyMountMult(_actor, state, _skill, _hitInfo)
+                * (fire ? state.Mount.FireLossMult : 1.0)
+        });
+        if (result.DurabilityLoss > 0 || result.SaddleBlock > 0)
+        {
+            record.ArmorVal -= result.SaddleShare + result.SaddleBlock;
+            record.Dur -= result.DurabilityLoss;
+            _hitInfo.PaleMount <- result;
+            state.LastHit = result;
+            if (record.Dur <= 0)
+            {
+                record.Dur = 0;
+                state.Destroyed = true;
+                state.PendingDismount = "destroyed";
+            }
+        }
+    }
+
+    F.CurrentSplitAirborneRanged = prevCtx;
+
+    if (state != null && state.Riding && state.Record.Dur > 0 && state.Record.Dur != preDur)
+        F.refreshWingInjury(_actor);
+};
+
+// Airborne mount destruction -> 100% Full crash fall to rider (unless SuppressDismountFall is set during 50/50 crash).
+local origDismount = M.dismount;
+M.dismount = function( _actor, _reason = "destroyed" )
+{
+    local wasAirborne = F.isAirborne(_actor);
+    local fState = F.getState(_actor);
+    local suppress = fState != null && fState.SuppressDismountFall;
+    local ret = origDismount.call(this, _actor, _reason);
+    if (wasAirborne)
+    {
+        if (_reason == "destroyed" && !suppress && _actor != null && _actor.isAlive())
+            F.crashLand(_actor, "destroyed", null);
+        else
+            F.landActor(_actor, "dismount", null, 0);
+    }
+    return ret;
+};
+
+// Re-entrant helper to temporarily hide cross-layer tiles from C++ TacticalTile.IsOccupiedByActor getter.
+local withHiddenOccupiedTiles = function( _tiles, _fn )
+{
+    if (_tiles == null || _tiles.len() == 0)
+        return _fn();
+    local added = [];
+    foreach (t in _tiles)
+    {
+        if (t != null && !(t.ID in F.HiddenOccupiedTiles))
+        {
+            F.HiddenOccupiedTiles[t.ID] <- true;
+            added.push(t.ID);
+        }
+    }
+    local ret = null;
+    try
+    {
+        ret = _fn();
+    }
+    catch (e)
+    {
+        foreach (id in added)
+            if (id in F.HiddenOccupiedTiles)
+                delete F.HiddenOccupiedTiles[id];
+        throw e;
+    }
+    foreach (id in added)
+        if (id in F.HiddenOccupiedTiles)
+            delete F.HiddenOccupiedTiles[id];
+    return ret;
+};
+
+// ───────────────────────── §2.9.5 ① Tile-Level ZoC & IsOccupiedByActor Override (::TacticalTile) ─────────────────────────
+if ("TacticalTile" in ::getroottable())
+{
+    local origIsOccupiedByActor = ::TacticalTile.__getTable.IsOccupiedByActor;
+    ::TacticalTile.__getTable.IsOccupiedByActor <- {
+        function IsOccupiedByActor()
+        {
+            if (F.HiddenOccupiedTiles.len() > 0 && (this.ID in F.HiddenOccupiedTiles))
+                return false;
+            return origIsOccupiedByActor();
+        }
+    }.IsOccupiedByActor;
+    local factionMatchesOtherThan = function( _eFaction, _filter )
+    {
+        if (typeof _filter == "array")
+            return _filter.find(_eFaction) == null;
+        return _eFaction != _filter;
+    };
+
+    local countAirborneZoCAtTile = function( _tile, _filter, _isOtherThan )
+    {
+        local count = 0;
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!_tile.hasNextTile(d))
+                continue;
+            local nt = _tile.getNextTile(d);
+            if (!nt.IsOccupiedByActor)
+                continue;
+            local e = nt.getEntity();
+            if (e == null || ::MSU.isNull(e) || !e.isAlive() || !F.isAirborne(e))
+                continue;
+            if (!e.hasZoneOfControl() || e.getSkills().hasSkill(F.RiderStunnedAloftID))
+                continue;
+            local ef = e.getFaction();
+            local match = _isOtherThan ? factionMatchesOtherThan(ef, _filter) : (ef == _filter);
+            if (match)
+                ++count;
+        }
+        return count;
+    };
+
+    local shouldQueryAirborneZoC = function( _tile )
+    {
+        if (!F.anyAirborne())
+            return false;
+        if (_tile.IsOccupiedByActor)
+            return F.isAirborne(_tile.getEntity());
+        local active = null;
+        try { active = ::Tactical.TurnSequenceBar.getActiveEntity(); } catch (e) { active = null; }
+        return active != null && F.isAirborne(active);
+    };
+
+    local origHasZoCOtherThan = ::TacticalTile.hasZoneOfControlOtherThan;
+    ::TacticalTile.hasZoneOfControlOtherThan <- function( _faction )
+    {
+        if (!shouldQueryAirborneZoC(this))
+            return origHasZoCOtherThan.call(this, _faction);
+        return countAirborneZoCAtTile(this, _faction, true) > 0;
+    };
+
+    local origGetZoCCountOtherThan = ::TacticalTile.getZoneOfControlCountOtherThan;
+    ::TacticalTile.getZoneOfControlCountOtherThan <- function( _faction )
+    {
+        if (!shouldQueryAirborneZoC(this))
+            return origGetZoCCountOtherThan.call(this, _faction);
+        return countAirborneZoCAtTile(this, _faction, true);
+    };
+
+    local origGetZoCCount = ::TacticalTile.getZoneOfControlCount;
+    ::TacticalTile.getZoneOfControlCount <- function( _faction )
+    {
+        if (!shouldQueryAirborneZoC(this))
+            return origGetZoCCount.call(this, _faction);
+        return countAirborneZoCAtTile(this, _faction, false);
+    };
+
+    // Probe A (§2.1.2): C++ TacticalTile.hasLineOfSightTo blocks throw_net & enemy ai_attack_bow behind trees/+3 hills
+    // even when IsVisibleForEntity == true; airborne endpoints have unobstructed sky LOS within _maxVision!
+    local origHasLineOfSightTo = ::TacticalTile.hasLineOfSightTo;
+    ::TacticalTile.hasLineOfSightTo <- function( _targetTile, _maxVision )
+    {
+        if (F.anyAirborne() && _targetTile != null)
+        {
+            local fromAir = this.IsOccupiedByActor && F.isAirborne(this.getEntity());
+            local toAir = _targetTile.IsOccupiedByActor && F.isAirborne(_targetTile.getEntity());
+            if (fromAir || toAir)
+                return this.getDistanceTo(_targetTile) <= _maxVision;
+        }
+        return origHasLineOfSightTo.call(this, _targetTile, _maxVision);
+    };
+}
+
+F.hasLayerZoneOfControl <- function( _actor )
+{
+    _actor = unwrap(_actor);
+    if (_actor == null || !_actor.isPlacedOnMap())
+        return false;
+    return _actor.getTile().hasZoneOfControlOtherThan(_actor.getAlliedFactions());
+};
+
+// ───────────────────────── Bidirectional LOS & Blocked Tiles (§2.1.2 & §2.8) ─────────────────────────
+local origGetBlockedTiles = ::Const.Tactical.Common.getBlockedTiles;
+::Const.Tactical.Common.getBlockedTiles = function( _fromTile, _toTile, _faction, _visibleOnly = false )
+{
+    if (!F.anyAirborne())
+        return origGetBlockedTiles(_fromTile, _toTile, _faction, _visibleOnly);
+    // Shooting an airborne target has ZERO line-of-fire obstruction.
+    if (_toTile != null && _toTile.IsOccupiedByActor && F.isAirborne(_toTile.getEntity()))
+        return [];
+    local raw = origGetBlockedTiles(_fromTile, _toTile, _faction, _visibleOnly);
+    if (raw == null || raw.len() == 0)
+        return raw;
+    // Ground-to-ground shots never get blocked by or diverted into overhead airborne units.
+    local filtered = [];
+    foreach (t in raw)
+    {
+        if (t != null && t.IsOccupiedByActor && F.isAirborne(t.getEntity()))
+            continue;
+        filtered.push(t);
+    }
+    return filtered;
+};
+
+// ───────────────────────── Fire AI Estimate Alignment (§2.8) ─────────────────────────
+if ("FireAI" in S && S.FireAI != null)
+{
+    local FAI = S.FireAI;
+    local origFireEstimate = FAI.estimate;
+    FAI.estimate = function( _skill, _target )
+    {
+        if (!F.isAirborne(_target) || _skill == null || _skill.getID() != this.ArrowID)
+            return origFireEstimate.call(this, _skill, _target);
+
+        // Airborne target takes immediate 1.0 burn on arrow impact without ground fire stay ticks.
+        local prevCanIgnite = this.canIgnite;
+        this.canIgnite = @(_t) false;
+        local out = origFireEstimate.call(this, _skill, _target);
+        this.canIgnite = prevCanIgnite;
+        return out;
+    };
+}
+
+// ───────────────────────── Tactical Cleanup Hook ─────────────────────────
+mod.hook("scripts/states/tactical_state", function(q)
+{
+    q.onFinish = @(__original) function()
+    {
+        F.resetBattleState();
+        F.PetBattleStates = {};
+        __original();
+    };
+});
+
+// ───────────────────────── Actor & SkillContainer Lifecycle, Upkeep, Backfill & Surround Hooks ─────────────────────────
+mod.hook("scripts/skills/skill_container", function(q)
+{
+    q.onCombatStarted = @(__original) function()
+    {
+        __original();
+        local actor = unwrap(this.getActor());
+        if (actor == null)
+            return;
+        F.grantFlightSkills(actor);
+        if (!F.isEnabled() || !F.isFlyer(actor) || !actor.isAlive())
+            return;
+
+        local mState = M.getState(actor);
+        local overweight = mState != null && ("Overweight" in mState) && mState.Overweight;
+        local wingInj = F.refreshWingInjury(actor, true);
+        if (wingInj || overweight)
+            F.landActor(actor, "reset", null, 0);
+        else
+            F.enterAirborne(actor, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "battle_start" });
+    };
+
+    // High-angle shot +5 accuracy air-to-ground, Raptor +5% bow/throwing dmg, and Gryphon Talon Trophy +5/+10% vs airborne.
+    // Hooked on skill_container.buildPropertiesForUse because vanilla weapon skills (e.g. quick_shot) override onAnySkillUsed without super-chaining.
+    q.buildPropertiesForUse = @(__original) function( _caller, _targetEntity )
+    {
+        local p = __original(_caller, _targetEntity);
+        if (!F.isEnabled() || p == null)
+            return p;
+        local sk = unwrap(_caller);
+        if (sk == null || !sk.isAttack())
+            return p;
+        local actor = unwrap(this.getActor());
+        if (actor == null)
+            return p;
+
+        local target = unwrap(_targetEntity);
+        local userAir = F.isAirborne(actor);
+        local targetAir = target != null && F.isAirborne(target);
+
+        // Air-to-ground physical ranged projectile +5 hit bonus (excludes wyvern spit, ember, and nets).
+        if (userAir && target != null && !targetAir && sk.isRanged() && !(sk.getID() in F.NoHighAngleShotBonusSkills))
+            p.RangedSkill += 5;
+
+        // Raptor family innate +5% bow/throwing damage (grounded and airborne; no second +5 hit).
+        if (F.isFlyingRider(actor) && F.getFlyerFamilyID(actor) == "raptor" && sk.isRanged())
+        {
+            local it = sk.getItem();
+            if (it != null && !::MSU.isNull(it) && (it.isWeaponType(::Const.Items.WeaponType.Bow) || it.isWeaponType(::Const.Items.WeaponType.Throwing)))
+                p.DamageRegularMult *= 1.05;
+        }
+
+        // Gryphon Talon Trophy: +5 hit & +10% damage against Airborne targets (§6.4.2 #8).
+        if (targetAir && (actor.getSkills().hasSkill("accessory.gryphon_talon_trophy") || actor.getSkills().hasSkill("effects.gryphon_talon_trophy")))
+        {
+            if (sk.isRanged())
+                p.RangedSkill += 5;
+            else
+                p.MeleeSkill += 5;
+            p.DamageRegularMult *= 1.10;
+        }
+        return p;
+    };
+
+    // Solo flyer dive onto landing Spearwall (2.00x) or Brace (1.60x) incoming counter-damage (§2.5).
+    q.buildPropertiesForDefense = @(__original) function( _caller, _skill )
+    {
+        local p = __original(_caller, _skill);
+        if (p != null && F.CurrentSoloDiveReaction != null)
+        {
+            local actor = unwrap(this.getActor());
+            if (actor != null && ::MSU.isEqual(actor, F.CurrentSoloDiveReaction.Beast))
+            {
+                if (F.CurrentSoloDiveReaction.Kind == "spearwall")
+                    p.DamageReceivedTotalMult *= F.DiveSpearwallMult;
+                else if (F.CurrentSoloDiveReaction.Kind == "brace")
+                    p.DamageReceivedTotalMult *= F.DiveBraceMult;
+            }
+        }
+        return p;
+    };
+});
+
+local hookActorFn = function( _q, _key, _makeFn )
+{
+    if (_q.contains(_key, true))
+        _q[_key] = @(__original) _makeFn(__original);
+    else
+        _q[_key] = @(__native) _makeFn(__native);
+};
+
+mod.hook("scripts/entity/tactical/actor", function(q)
+{
+    q.onPlacedOnMap = @(__original) function()
+    {
+        __original();
+        F.grantFlightSkills(this);
+        if (!F.isEnabled() || !this.isAlive())
+            return;
+
+        if (F.isFlyer(this))
+        {
+            local st = F.getState(this);
+            local flags = this.getFlags();
+            local isRaisedOrReformed = ("Raise" in M && M.Raise.InPlayerRaise)
+                || flags.has("PaleAutoResurrected")
+                || flags.has("PaleForceStartGrounded");
+            if (isRaisedOrReformed)
+            {
+                F.landActor(this, "resurrect", null, 0);
+            }
+            else if (st == null || (!("InitializedOnMap" in st) || !st.InitializedOnMap))
+            {
+                st = F.ensureState(this);
+                st.InitializedOnMap <- true;
+                local mState = M.getState(this);
+                local overweight = mState != null && ("Overweight" in mState) && mState.Overweight;
+                local wingInj = F.refreshWingInjury(this, true);
+                if (wingInj || overweight)
+                    F.landActor(this, "reset", null, 0);
+                else if (st.Stance != "airborne")
+                    F.enterAirborne(this, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "placed" });
+            }
+            F.syncTileOccupationAndBush(this);
+            F.refreshAirborneVisibilityFor(this);
+        }
+    };
+
+    hookActorFn(q, "onResurrected", function( _orig )
+    {
+        return function( ... )
+        {
+            local args = [this];
+            args.extend(vargv);
+            local ret = _orig.acall(args);
+            if (F.isFlyer(this))
+            {
+                local st = F.ensureState(this);
+                st.Stance = "grounded";
+                st.TakeOffRound = null;
+                st.StanceCooldownUntil = 0;
+                F.landActor(this, "resurrect", null, 0);
+            }
+            return ret;
+        };
+    });
+
+    q.onTurnStart = @(__original) function()
+    {
+        __original();
+        if (!F.isEnabled() || !this.isAlive())
+            return;
+
+        F.refreshAirborneVisibilityFor(this);
+        if (!F.isFlyer(this))
+            return;
+
+        local st = F.ensureState(this);
+        local round = F.getRound();
+        if (st.LastUpkeepRound == round)
+            return;
+        st.LastUpkeepRound = round;
+
+        // Flying riders pay HoverFatigue from MountFat once per round; unable to pay -> non-lethal Forced Landing (-2 AP x 2 turns).
+        if (F.isFlyingRider(this) && F.isAirborne(this))
+        {
+            local hoverCost = F.getHoverFatigue(this);
+            local mState = M.getState(this);
+            if (mState != null)
+            {
+                if (mState.MountFat + hoverCost > mState.MountFatMax)
+                {
+                    mState.MountFat = mState.MountFatMax;
+                    F.crashLand(this, "forced", null);
+                }
+                else if (hoverCost > 0)
+                {
+                    M.addMountFatigue(this, hoverCost);
+                }
+            }
+        }
+    };
+
+    q.onTurnResumed = @(__original) function()
+    {
+        __original();
+        if (F.isEnabled() && this.isAlive())
+            F.refreshAirborneVisibilityFor(this);
+    };
+
+    // Probe A (§2.1.2): C++ updateVisibility / updateVisibilityForFaction wipes tile.IsVisibleForEntity back to false;
+    // post-hook both via Modern Hooks @(__native)/@(__original) to immediately restore airborne visibility & enemy AI KnownOpponents.
+    hookActorFn(q, "updateVisibility", function( _orig )
+    {
+        return function( ... )
+        {
+            local args = [this];
+            args.extend(vargv);
+            local ret = _orig.acall(args);
+            if (F.anyAirborne() && this.isAlive())
+                F.refreshAirborneVisibilityFor(this);
+            return ret;
+        };
+    });
+
+    hookActorFn(q, "updateVisibilityForFaction", function( _orig )
+    {
+        return function( ... )
+        {
+            local args = [this];
+            args.extend(vargv);
+            local ret = _orig.acall(args);
+            if (F.anyAirborne() && this.isAlive())
+                F.refreshAirborneVisibilityFor(this);
+            return ret;
+        };
+    });
+
+    q.onTurnEnd = @(__original) function()
+    {
+        // Airborne units ignore ground fire / miasma tile tick at end of turn (§2.8 & §2.9.1 #9).
+        local tile = (F.isAirborne(this) && this.isPlacedOnMap()) ? this.getTile() : null;
+        local savedEffect = null;
+        if (tile != null && tile.Properties != null && tile.Properties.Effect != null)
+        {
+            savedEffect = tile.Properties.Effect;
+            tile.Properties.Effect = null;
+        }
+        try
+        {
+            __original();
+        }
+        catch (e)
+        {
+            if (savedEffect != null)
+                tile.Properties.Effect = savedEffect;
+            throw e;
+        }
+        if (savedEffect != null)
+            tile.Properties.Effect = savedEffect;
+        if (F.isAirborne(this))
+            F.stripGroundTerrainEffects(this);
+    };
+
+    hookActorFn(q, "setZoneOfControl", function( _orig )
+    {
+        return function( ... )
+        {
+            local tileArg = vargv.len() >= 1 ? vargv[0] : null;
+            if (F.isAirborne(this))
+            {
+                local ret = _orig.acall([this, tileArg, false]);
+                if (tileArg != null)
+                    try { tileArg.removeZoneOfOccupation(this.getFaction()); } catch (e) {}
+                return ret;
+            }
+            local args = [this];
+            args.extend(vargv);
+            return _orig.acall(args);
+        };
+    });
+
+    // §2.9.5 ② Teleport step backfilling via F.FlyPath.
+    q.onMovementStart = @(__original) function( _tile, _numTiles )
+    {
+        if (F.isAirborne(this) && _tile != null)
+            F.restoreBushTile(_tile);
+
+        if (F.FlyPath != null && F.FlyPath.ActorID == this.getID())
+        {
+            local fp = F.FlyPath;
+            F.FlyPath = null;
+            __original(_tile, fp.Tiles.len());
+            local prevBackfill = F.InBackfillSteps;
+            F.InBackfillSteps = ("SkipMountStepFatigue" in fp) && fp.SkipMountStepFatigue;
+            foreach (stepTile in fp.Tiles)
+                this.m.Skills.onMovementStep(stepTile, 0);
+            F.InBackfillSteps = prevBackfill;
+            return;
+        }
+        __original(_tile, _numTiles);
+    };
+
+    q.onMovementStep = @(__original) function( _tile, _levelDifference )
+    {
+        if (F.isAirborne(this))
+        {
+            // Normal walking step while airborne: check air-to-air ZoC disengagement from previous tile & force 0 level diff.
+            local prevTile = this.isPlacedOnMap() ? this.getTile() : null;
+            if (!F.InBackfillSteps && prevTile != null && _tile != null && prevTile.ID != _tile.ID
+                && (M.Battle == null || M.Battle.FreeMove != this.getID()))
+            {
+                F.restoreBushTile(prevTile);
+                if (!F.triggerAirborneLeaveAoO(this, prevTile))
+                    return false;
+            }
+            local ret = __original(_tile, 0);
+            F.stripGroundTerrainEffects(this);
+            if (_tile != null)
+                F.suppressBushOnTile(_tile);
+            return ret;
+        }
+        return __original(_tile, _levelDifference);
+    };
+
+    q.onMovementFinish = @(__original) function( _tile )
+    {
+        if (F.FlyPath != null && F.FlyPath.ActorID == this.getID())
+        {
+            local fp = F.FlyPath;
+            F.FlyPath = null;
+            local startTile = ("OriginTile" in fp && fp.OriginTile != null) ? fp.OriginTile : _tile;
+            this.m.Skills.onMovementStart(startTile, fp.Tiles.len());
+            local prevBackfill = F.InBackfillSteps;
+            F.InBackfillSteps = ("SkipMountStepFatigue" in fp) && fp.SkipMountStepFatigue;
+            try
+            {
+                foreach (stepTile in fp.Tiles)
+                    this.m.Skills.onMovementStep(stepTile, 0);
+            }
+            catch (eStep)
+            {
+                F.InBackfillSteps = prevBackfill;
+                throw eStep;
+            }
+            F.InBackfillSteps = prevBackfill;
+        }
+        __original(_tile);
+        if (F.isEnabled() && this.isAlive())
+        {
+            F.syncTileOccupationAndBush(this);
+            F.refreshAirborneVisibilityFor(this);
+        }
+    };
+
+    q.onDamageReceived = @(__original) function( _attacker, _skill, _hitInfo )
+    {
+        local myID = this.getID();
+        local st = F.getState(this);
+        // §2.9.1 #12: Airborne units knocked back across cliffs take zero terrain elevation-drop damage.
+        if (F.isAirborne(this) && _attacker == null && _skill == null && (st == null || !st.SuppressDismountFall))
+            return 0;
+        // §2.9.4 #2: Ground-only delayed/direct blasts (fire_mortar_skill, corpse_explosion, throw_fire_bomb) never hit Airborne units.
+        if (F.isAirborne(this) && _skill != null && F.classifySkill(_skill) == "ground_only")
+            return 0;
+
+        F.LastHitBodyPart[myID] <- _hitInfo.BodyPart;
+        _hitInfo.PaleProjBaseDmg <- _hitInfo.DamageRegular;
+
+        local ret = __original(_attacker, _skill, _hitInfo);
+
+        if (myID in F.LastHitBodyPart)
+            delete F.LastHitBodyPart[myID];
+        if (this.isAlive() && F.isFlyer(this))
+            F.refreshWingInjury(this);
+        return ret;
+    };
+
+    q.onDeath = @(__original) function( _killer, _skill, _tile, _fatalityType )
+    {
+        local myID = this.getID();
+        F.clearEagleMarkOfCaster(this, "death");
+        if (myID in F.Aloft)
+            delete F.Aloft[myID];
+        if (_tile != null)
+            F.restoreBushTile(_tile);
+        if (this.isPlacedOnMap() && this.getTile() != null)
+            F.restoreBushTile(this.getTile());
+        __original(_killer, _skill, _tile, _fatalityType);
+    };
+
+    // Block Wait during pale_rider_stunned_aloft (§2.6) and for solo flyers (§2.4 / §7.5).
+    hookActorFn(q, "isWaitActionSpent", function( _orig )
+    {
+        return function( ... )
+        {
+            if (F.isEnabled())
+            {
+                if (this.getSkills().hasSkill(F.RiderStunnedAloftID))
+                    return true;
+                if (F.isSoloFlyer(this))
+                    return true;
+            }
+            local args = [this];
+            args.extend(vargv);
+            return _orig.acall(args);
+        };
+    });
+
+    // Block tile travel when rider is head-stunned aloft (§2.6: rider cannot steer movement; 16 terrain slots).
+    hookActorFn(q, "getActionPointCosts", function( _orig )
+    {
+        return function( ... )
+        {
+            if (F.isEnabled() && this.getSkills().hasSkill(F.RiderStunnedAloftID))
+                return [99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99];
+            local args = [this];
+            args.extend(vargv);
+            return _orig.acall(args);
+        };
+    });
+
+    // §2.8 & §2.1.2: Strictly same-layer surround count (air-to-air ignores ground Level difference; includes same-layer rf_long_reach).
+    q.getSurroundedCount = @(__original) function()
+    {
+        if (!F.anyAirborne() || !this.isPlacedOnMap())
+            return __original();
+
+        local p = this.getCurrentProperties();
+        local immuneSurr = false;
+        try { immuneSurr = p.IsImmuneToSurrounding == true; } catch (eIS) { immuneSurr = false; }
+        if (immuneSurr)
+            return 0;
+
+        local myAir = F.isAirborne(this);
+        local myTile = this.getTile();
+        local counted = {};
+        local total = 0;
+
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!myTile.hasNextTile(d))
+                continue;
+            local nt = myTile.getNextTile(d);
+            if (!nt.IsOccupiedByActor)
+                continue;
+            if (!myAir && ::Math.abs(nt.Level - myTile.Level) > 1)
+                continue;
+            local e = nt.getEntity();
+            if (e == null || ::MSU.isNull(e) || !e.isAlive() || e.isDying() || e.isAlliedWith(this))
+                continue;
+            if (F.isAirborne(e) != myAir || !e.hasZoneOfControl() || e.isNonCombatant() || e.getSkills().hasSkill(F.RiderStunnedAloftID))
+                continue;
+            counted[e.getID()] <- true;
+            ++total;
+        }
+
+        // Same-layer distance-2 Reforged perk.rf_long_reach check.
+        try
+        {
+            foreach (lrEnemy in ::Tactical.Entities.getHostileActors(this.getFaction(), myTile, 2, true))
+            {
+                if (lrEnemy == null || ::MSU.isNull(lrEnemy) || (lrEnemy.getID() in counted) || F.isAirborne(lrEnemy) != myAir)
+                    continue;
+                if (!lrEnemy.hasZoneOfControl() || lrEnemy.isNonCombatant() || lrEnemy.getSkills().hasSkill(F.RiderStunnedAloftID))
+                    continue;
+                if (!myAir && !lrEnemy.getTile().hasLineOfSightTo(myTile, lrEnemy.getCurrentProperties().getVision()))
+                    continue;
+                local lrPerk = lrEnemy.getSkills().getSkillByID("perk.rf_long_reach");
+                if (lrPerk == null || !lrPerk.isEnabled())
+                    continue;
+                foreach (lrSkill in lrEnemy.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+                {
+                    if (lrPerk.isSkillValid(lrSkill) && lrSkill.verifyTargetAndRange(myTile, lrEnemy.getTile()))
+                    {
+                        counted[lrEnemy.getID()] <- true;
+                        ++total;
+                        break;
+                    }
+                }
+            }
+        }
+        catch (eLR) {}
+
+        local startAt = 0;
+        try { startAt = p.StartSurroundCountAt; } catch (eS) { startAt = 0; }
+        return ::Math.max(0, total - 1 - startAt);
+    };
+
+    // §2.9.4 #1: Same-layer adjacency morale check isolation (temporarily hide cross-layer adjacent actors' ZoO/presence is native,
+    // so compensate checkMorale difficulty by removing cross-layer enemy penalty & cross-layer ally bonus).
+    q.checkMorale = @(__original) function( _change, _difficulty, _type = ::Const.MoraleCheckType.Default, _showIconBeforeMoraleIcon = "", _noNewLine = false )
+    {
+        if (F.anyAirborne() && this.isPlacedOnMap())
+        {
+            local myTile = this.getTile();
+            local myAir = F.isAirborne(this);
+            local crossAllies = 0;
+            local crossEnemies = 0;
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!myTile.hasNextTile(d))
+                    continue;
+                local nt = myTile.getNextTile(d);
+                if (!nt.IsOccupiedByActor || ::Math.abs(nt.Level - myTile.Level) > 1)
+                    continue;
+                local other = nt.getEntity();
+                if (other == null || ::MSU.isNull(other) || !other.isAlive() || F.isAirborne(other) == myAir)
+                    continue;
+                if (other.isAlliedWith(this))
+                    ++crossAllies;
+                else
+                    ++crossEnemies;
+            }
+            if (crossEnemies > 0 || crossAllies > 0)
+                _difficulty += crossEnemies * ::Const.Morale.OpponentsAdjacentMult - crossAllies * ::Const.Morale.AlliesAdjacentMult;
+        }
+        return __original(_change, _difficulty, _type, _showIconBeforeMoraleIcon, _noNewLine);
+    };
+});
+
+// ───────────────────────── Base Skill Hook (§2.2 Matrix, Scatter, Air-to-Air Melee, High-Angle +5, Raptor) ─────────────────────────
+F.ActiveLayerGate <- null;
+
+mod.hook("scripts/skills/skill", function(q)
+{
+    q.getActorOwnerSafe <- function()
+    {
+        local c = this.getContainer();
+        if (c == null || ::MSU.isNull(c))
+            return null;
+        return unwrap(c.getActor());
+    };
+
+    q.isUsable = @(__original) function()
+    {
+        if (F.isEnabled())
+        {
+            local actor = this.getActorOwnerSafe();
+            if (actor != null)
+            {
+                local id = this.getID();
+                // §2.6: Rider head-stunned aloft allows ONLY F.MountInnateSkills (including pale_land & pale_eagle_mark).
+                if (actor.getSkills().hasSkill(F.RiderStunnedAloftID))
+                {
+                    if (!(id in F.MountInnateSkills))
+                        return false;
+                    local prevAllow = F.AllowWhitelistedStunSkill;
+                    F.AllowWhitelistedStunSkill = true;
+                    local ok = __original();
+                    F.AllowWhitelistedStunSkill = prevAllow;
+                    return ok;
+                }
+
+                if (F.isAirborne(actor))
+                {
+                    // Solo flyers cannot use Recover aloft (§2.4 & §7.7.3 ⑩).
+                    if (id == "actives.recover" && F.isSoloFlyer(actor))
+                        return false;
+                    if (id == "actives.spearwall" || (id in F.AirborneBlockedSkills))
+                        return false;
+                    if (this.isActive() && F.classifySkill(this) == "ground_only")
+                        return false;
+                    // Ally-targeted potion/consumable feed skills (MaxRange == 1, non-attack utility) are blocked aloft while self-drink (MaxRange == 0) is allowed (§2.9.4 #5).
+                    local canAir = false;
+                    try { canAir = this.m.CanTargetAirborne == true; } catch (eCA) { canAir = false; }
+                    if (this.isActive() && !this.isAttack() && this.isTargeted() && this.m.MaxRange == 1
+                        && !(id in F.SkillLayerRules) && !canAir)
+                        return false;
+                }
+            }
+        }
+        return __original();
+    };
+
+    // Raptor T3 airborne +1 bow/throwing range (§3.2).
+    q.getMaxRange = @(__original) function()
+    {
+        local r = __original();
+        if (F.isEnabled() && this.isActive() && this.isAttack() && this.isRanged())
+        {
+            local actor = this.getActorOwnerSafe();
+            if (actor != null && F.isAirborne(actor) && F.isFlyingRider(actor))
+            {
+                local mState = M.getState(actor);
+                if (mState != null && mState.Family.ID == "raptor" && mState.Mount.Tier >= 3)
+                {
+                    local it = this.getItem();
+                    if (it != null && !::MSU.isNull(it) && (it.isWeaponType(::Const.Items.WeaponType.Bow) || it.isWeaponType(::Const.Items.WeaponType.Throwing)))
+                        r += 1;
+                }
+            }
+        }
+        return r;
+    };
+
+    // Enforce §2.2 Skill Layer Classification & §2.1.2 Air-to-Air equal-elevation melee verification.
+    q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+    {
+        if (!F.isEnabled() || _originTile == null || _targetTile == null || !this.isActive())
+            return __original(_originTile, _targetTile);
+
+        local actor = this.getActorOwnerSafe();
+        if (actor == null)
+            return __original(_originTile, _targetTile);
+
+        local userAir = F.isAirborne(actor);
+        local hasTargetActor = _targetTile.IsOccupiedByActor && _targetTile.getEntity() != null;
+        local targetEntity = hasTargetActor ? _targetTile.getEntity() : null;
+        local targetAir = targetEntity != null && F.isAirborne(targetEntity);
+        local rule = F.classifySkill(this);
+
+        if (rule == "ground_only")
+        {
+            if (userAir || targetAir)
+                return false;
+            return __original(_originTile, _targetTile);
+        }
+
+        if (rule == "same_layer")
+        {
+            if (hasTargetActor && userAir != targetAir)
+                return false;
+            // Air-to-air melee ignores ground Level difference and intermediate ground hill LOS (§2.1.2).
+            if (userAir && (!hasTargetActor || targetAir))
+            {
+                if (this.m.IsVisibleTileNeeded && actor.isAlliedWithPlayer() && !_targetTile.IsVisibleForPlayer)
+                    return false;
+                local prevLvl = this.m.MaxLevelDifference;
+                local prevVis = this.m.IsVisibleTileNeeded;
+                this.m.MaxLevelDifference = 9;
+                this.m.IsVisibleTileNeeded = false;
+                local ok = __original(_originTile, _targetTile);
+                this.m.MaxLevelDifference = prevLvl;
+                this.m.IsVisibleTileNeeded = prevVis;
+                return ok;
+            }
+            return __original(_originTile, _targetTile);
+        }
+
+        if (rule == "net_air_roll")
+        {
+            if (targetEntity != null && F.isGiantNetImmune(targetEntity))
+                return false;
+            if (targetAir)
+            {
+                local prevLvl = this.m.MaxLevelDifference;
+                local prevVis = this.m.IsVisibleTileNeeded;
+                this.m.MaxLevelDifference = ::Math.max(2, prevLvl);
+                this.m.IsVisibleTileNeeded = false;
+                local ok = __original(_originTile, _targetTile);
+                this.m.MaxLevelDifference = prevLvl;
+                this.m.IsVisibleTileNeeded = prevVis;
+                return ok;
+            }
+            return __original(_originTile, _targetTile);
+        }
+
+        if (rule == "kraken_grab" || rule == "ranged_single" || rule == "ranged_cone_line"
+            || rule == "flask_single_air" || rule == "cross_layer_daze" || rule == "cross_layer_both" || rule == "spell_cross_layer")
+        {
+            if (userAir || targetAir)
+            {
+                if (this.m.IsVisibleTileNeeded && actor.isAlliedWithPlayer() && !_targetTile.IsVisibleForPlayer)
+                    return false;
+                local prevLvl = this.m.MaxLevelDifference;
+                local prevVis = this.m.IsVisibleTileNeeded;
+                this.m.MaxLevelDifference = ::Math.max(4, prevLvl);
+                if (targetAir)
+                    this.m.IsVisibleTileNeeded = false;
+                local ok = __original(_originTile, _targetTile);
+                this.m.MaxLevelDifference = prevLvl;
+                this.m.IsVisibleTileNeeded = prevVis;
+                return ok;
+            }
+        }
+
+        return __original(_originTile, _targetTile);
+    };
+
+    // Air-to-air equal-elevation melee hitchance: cancel ground tile Level bonus/malus (§2.1.2).
+    q.MV_getHitchance = @(__original) function( _targetEntity, _considerDiversion = true, _propertiesForUse = null, _propertiesForDefense = null )
+    {
+        local hit = __original(_targetEntity, _considerDiversion, _propertiesForUse, _propertiesForDefense);
+        if (!F.anyAirborne() || this.isRanged() || _targetEntity == null || ::MSU.isNull(_targetEntity))
+            return hit;
+        local actor = this.getActorOwnerSafe();
+        if (actor != null && F.isAirborne(actor) && F.isAirborne(_targetEntity) && actor.isPlacedOnMap() && _targetEntity.isPlacedOnMap())
+        {
+            local lvlDiff = _targetEntity.getTile().Level - actor.getTile().Level;
+            if (lvlDiff != 0)
+            {
+                local applied = lvlDiff < 0
+                    ? ::Const.Combat.LevelDifferenceToHitBonus
+                    : (::Const.Combat.LevelDifferenceToHitMalus * lvlDiff);
+                local minHit = 5, maxHit = 95;
+                try { minHit = ::Const.Combat.MV_HitChanceMin; } catch (e1) {}
+                try { maxHit = ::Const.Combat.MV_HitChanceMax; } catch (e2) {}
+                hit = ::Math.max(minHit, ::Math.min(maxHit, hit - applied));
+            }
+        }
+        return hit;
+    };
+
+    // Gate multi-tile AoEs (melee swings, handgonne, firelance, ground bombs/mortars) to their target layer during use.
+    q.use = @(__original) function( _targetTile, _forFree = false )
+    {
+        local actor = this.getActorOwnerSafe();
+        local riderStunned = F.isEnabled() && actor != null && actor.getSkills().hasSkill(F.RiderStunnedAloftID) && (this.getID() in F.MountInnateSkills);
+        local prevAllow = F.AllowWhitelistedStunSkill;
+        if (riderStunned)
+            F.AllowWhitelistedStunSkill = true;
+
+        local prevGate = F.ActiveLayerGate;
+        if (F.anyAirborne() && actor != null && this.isActive())
+        {
+            local rule = F.classifySkill(this);
+            if (rule == "same_layer")
+            {
+                F.ActiveLayerGate = F.isAirborne(actor);
+                this.m.PaleLockedLayer <- F.ActiveLayerGate;
+            }
+            else if (rule == "ranged_cone_line")
+            {
+                F.ActiveLayerGate = (_targetTile != null && _targetTile.IsOccupiedByActor) ? F.isAirborne(_targetTile.getEntity()) : false;
+                this.m.PaleLockedLayer <- F.ActiveLayerGate;
+            }
+            else if (rule == "ground_only")
+            {
+                F.ActiveLayerGate = false;
+                this.m.PaleLockedLayer <- false;
+            }
+        }
+
+        local ok = __original(_targetTile, _forFree);
+        F.ActiveLayerGate = prevGate;
+        F.AllowWhitelistedStunSkill = prevAllow;
+        return ok;
+    };
+
+    // §2.1.2: Same-layer divertAttack scatter & AoE layer gate.
+    q.divertAttack = @(__original) function( _user, _targetEntity )
+    {
+        if (!F.anyAirborne())
+            return __original(_user, _targetEntity);
+        local prevIn = F.InDivertAttack;
+        local prevAir = F.DivertTargetAirborne;
+        F.InDivertAttack = true;
+        F.DivertTargetAirborne = F.isAirborne(_targetEntity);
+        local ret = __original(_user, _targetEntity);
+        F.InDivertAttack = prevIn;
+        F.DivertTargetAirborne = prevAir;
+        return ret;
+    };
+
+    q.attackEntity = @(__original) function( _user, _targetEntity, _allowDiversion = true )
+    {
+        if (F.anyAirborne() && _targetEntity != null && !::MSU.isNull(_targetEntity))
+        {
+            local targetAir = F.isAirborne(_targetEntity);
+            // Missed shot scatter landing on opposite-layer neighbor misses completely (§2.1.2).
+            if (!_allowDiversion && F.InDivertAttack && targetAir != F.DivertTargetAirborne)
+            {
+                if (this.m.SoundOnMiss.len() != 0 && _targetEntity.isPlacedOnMap())
+                    ::Sound.play(this.m.SoundOnMiss[::Math.rand(0, this.m.SoundOnMiss.len() - 1)], ::Const.Sound.Volume.Skill, _targetEntity.getPos());
+                return false;
+            }
+            // Enforce melee AoE / handgonne / firelance / ground bomb layer isolation (including delayed scheduled callbacks).
+            local gate = F.ActiveLayerGate;
+            if (gate == null)
+            {
+                local locked = null;
+                try { locked = this.m.PaleLockedLayer; } catch (ePL) { locked = null; }
+                if (locked != null)
+                {
+                    local rule = F.classifySkill(this);
+                    if (rule == "same_layer" || rule == "ranged_cone_line" || rule == "ground_only")
+                        gate = locked;
+                }
+            }
+            if (gate != null && targetAir != gate)
+                return false;
+        }
+        return __original(_user, _targetEntity, _allowDiversion);
+    };
+});
+
+// IsAffordablePreview for flight skills consuming mount fatigue.
+foreach (flightSkName in ["pale_take_off", "pale_fly_over"])
+{
+    hookIfExists("scripts/skills/actives/" + flightSkName, function(q)
+    {
+        q.isAffordablePreview = @(__original) function()
+        {
+            local actor = this.getActorSafe();
+            if (actor == null || !F.isFlyingRider(actor))
+                return __original();
+            return __original() && M.getPreviewMountFatigueAvailable(actor) >= this.getMountFatigueCost();
+        };
+    });
+}
+
+// Recover tooltip & airborne solo-flyer disable text (§7.7.3 ⑩).
+hookIfExists("scripts/skills/actives/recover_skill", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        if (!F.isEnabled())
+            return ret;
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        if (actor == null || !F.isAirborne(actor))
+            return ret;
+
+        if (F.isFlyingRider(actor))
+        {
+            foreach (entry in ret)
+            {
+                if ("id" in entry && entry.id == 22)
+                {
+                    entry.text = "[color=" + ::Const.UI.Color.NegativeValue + "]在空中只减自己的疲劳，坐骑要落地才歇得过来[/color]";
+                    return ret;
+                }
+            }
+            ret.push({ id = 22, type = "text", icon = "ui/icons/fatigue.png", text = "[color=" + ::Const.UI.Color.NegativeValue + "]在空中只减自己的疲劳，坐骑要落地才歇得过来[/color]" });
+        }
+        else if (F.isSoloFlyer(actor))
+        {
+            ret.push({ id = 23, type = "text", icon = "ui/tooltips/warning.png", text = ::MSU.Text.colorNegative("在空中不能用") });
+        }
+        return ret;
+    };
+});
+
+// ───────────────────────── Nets, Spider Web, Kingfisher & Kraken Tentacle (§2.8 & §2.9.4 #3) ─────────────────────────
+hookIfExists("scripts/skills/actives/throw_net", function(q)
+{
+    q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+    {
+        if (!F.isEnabled() || _targetTile == null || !_targetTile.IsOccupiedByActor)
+            return __original(_originTile, _targetTile);
+        local target = _targetTile.getEntity();
+        if (target == null)
+            return __original(_originTile, _targetTile);
+        if (F.isGiantNetImmune(target))
+            return false;
+        if (!F.isAirborne(target))
+            return __original(_originTile, _targetTile);
+
+        local prevLvl = this.m.MaxLevelDifference;
+        this.m.MaxLevelDifference = ::Math.max(2, prevLvl);
+        local ok = __original(_originTile, _targetTile);
+        this.m.MaxLevelDifference = prevLvl;
+        return ok;
+    };
+
+    q.getHitchance = @(__original) function( _targetEntity )
+    {
+        if (F.isEnabled() && _targetEntity != null && F.isAirborne(_targetEntity))
+            return F.getNetHitchance(this.getContainer().getActor(), _targetEntity, this);
+        return __original(_targetEntity);
+    };
+
+    q.MV_getHitchance = @(__original) function( _targetEntity, _considerDiversion = true, _propertiesForUse = null, _propertiesForDefense = null )
+    {
+        if (F.isEnabled() && _targetEntity != null && F.isAirborne(_targetEntity))
+            return F.getNetHitchance(this.getContainer().getActor(), _targetEntity, this);
+        return __original(_targetEntity, _considerDiversion, _propertiesForUse, _propertiesForDefense);
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        if (!F.isEnabled() || _targetTile == null || !_targetTile.IsOccupiedByActor)
+            return __original(_user, _targetTile);
+        local target = _targetTile.getEntity();
+        if (target == null || !F.isAirborne(target))
+            return __original(_user, _targetTile);
+
+        if (F.isGiantNetImmune(target) || M.getNetBlock(target) != null)
+            return false;
+
+        // Roll ranged accuracy vs airborne target unless triggered from Kingfisher's already-hit melee strike.
+        if (!F.InKingfisherNet)
+        {
+            local chance = F.getNetHitchance(_user, target, this);
+            local roll = ::Math.rand(1, 100);
+            if (roll > chance)
+            {
+                local netItem = _user.getItems().getItemAtSlot(::Const.ItemSlot.Offhand);
+                if (netItem != null && netItem != -1)
+                    netItem.removeSelf();
+                if (this.m.SoundOnMiss.len() != 0)
+                    ::Sound.play(this.m.SoundOnMiss[::Math.rand(0, this.m.SoundOnMiss.len() - 1)], ::Const.Sound.Volume.Skill, _targetTile.Pos);
+                if (!_user.isHiddenToPlayer() && !target.isHiddenToPlayer())
+                    ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 向空中投网未命中 " + ::Const.UI.getColorizedEntityName(target) + "（命中率 " + chance + "%，掷出 " + roll + "）");
+                return false;
+            }
+        }
+
+        local ok = __original(_user, _targetTile);
+        if (target.isAlive() && F.isAirborne(target))
+            F.crashLand(target, "net", _user);
+        return ok;
+    };
+});
+
+hookIfExists("scripts/skills/actives/pale_mount_web", function(q)
+{
+    q.m.IsUsingHitchance = true;
+
+    q.getHitchance = @(__original) function( _targetEntity )
+    {
+        if (F.isEnabled() && _targetEntity != null && F.isAirborne(_targetEntity))
+            return F.getNetHitchance(this.getContainer().getActor(), _targetEntity, this);
+        return 100;
+    };
+
+    q.MV_getHitchance = @(__original) function( _targetEntity, _considerDiversion = true, _propertiesForUse = null, _propertiesForDefense = null )
+    {
+        if (F.isEnabled() && _targetEntity != null && F.isAirborne(_targetEntity))
+            return F.getNetHitchance(this.getContainer().getActor(), _targetEntity, this);
+        return 100;
+    };
+
+    q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+    {
+        if (_targetTile != null && _targetTile.IsOccupiedByActor && F.isGiantNetImmune(_targetTile.getEntity()))
+            return false;
+        return __original(_originTile, _targetTile);
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        if (!F.isEnabled() || _targetTile == null || !_targetTile.IsOccupiedByActor)
+            return __original(_user, _targetTile);
+        local target = _targetTile.getEntity();
+        if (target == null || !F.isAirborne(target))
+            return __original(_user, _targetTile);
+
+        if (F.isGiantNetImmune(target) || M.getNetBlock(target) != null)
+            return false;
+
+        local chance = F.getNetHitchance(_user, target, this);
+        local roll = ::Math.rand(1, 100);
+        if (roll > chance)
+        {
+            this.m.CooldownUntil = ::Time.getRound() + 2;
+            M.addMountFatigue(_user, this.getMountFatigueCost());
+            if (!_user.isHiddenToPlayer() && !target.isHiddenToPlayer())
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 的蛛网未命中空中的 " + ::Const.UI.getColorizedEntityName(target) + "（命中率 " + chance + "%，掷出 " + roll + "）");
+            return false;
+        }
+
+        local ok = __original(_user, _targetTile);
+        if (target.isAlive() && F.isAirborne(target))
+            F.crashLand(target, "net", _user);
+        return ok;
+    };
+});
+
+hookIfExists("scripts/skills/perks/perk_rf_kingfisher", function(q)
+{
+    q.onApplyNet = @(__original) function( _tag )
+    {
+        if (_tag != null && "Target" in _tag && _tag.Target != null && !::MSU.isNull(_tag.Target))
+        {
+            if (F.isGiantNetImmune(_tag.Target) || M.getNetBlock(_tag.Target) != null)
+                return;
+            if ("User" in _tag && _tag.User != null && !F.sameLayer(_tag.User, _tag.Target))
+                return;
+        }
+        local prevKF = F.InKingfisherNet;
+        F.InKingfisherNet = true;
+        __original(_tag);
+        F.InKingfisherNet = prevKF;
+    };
+});
+
+hookIfExists("scripts/skills/actives/kraken_ensnare_skill", function(q)
+{
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        local target = (_targetTile != null && _targetTile.IsOccupiedByActor) ? _targetTile.getEntity() : null;
+        local wasAirborne = target != null && F.isAirborne(target);
+        local ok = __original(_user, _targetTile);
+        if (wasAirborne && target != null && target.isAlive() && !target.getCurrentProperties().IsImmuneToRoot)
+            F.crashLand(target, "net", _user);
+        return ok;
+    };
+
+    // Guard delayed ~750ms onNetSpawn callback if synchronous crash-fall killed the flyer or either actor died/despawned.
+    if (q.contains("onNetSpawn", true))
+    {
+        q.onNetSpawn = @(__original) function( _data )
+        {
+            if (_data == null)
+                return;
+            local c = this.getContainer();
+            if (c == null || ::MSU.isNull(c))
+                return;
+            local owner = unwrap(c.getActor());
+            if (owner == null || !owner.isAlive() || owner.isDying() || !owner.isPlacedOnMap())
+                return;
+
+            if (typeof _data == "table")
+            {
+                foreach (ek in ["TargetEntity", "Target", "User", "Entity"])
+                {
+                    if (ek in _data)
+                    {
+                        local ent = unwrap(_data[ek]);
+                        if (ent == null || !ent.isAlive() || ent.isDying() || !ent.isPlacedOnMap())
+                            return;
+                    }
+                }
+                foreach (tk in ["TargetTile", "Tile"])
+                {
+                    if (tk in _data)
+                    {
+                        local t = _data[tk];
+                        if (t == null || !t.IsOccupiedByActor)
+                            return;
+                        local te = unwrap(t.getEntity());
+                        if (te == null || !te.isAlive() || te.isDying() || !te.isPlacedOnMap())
+                            return;
+                    }
+                }
+            }
+            else
+            {
+                local occupied = false;
+                local te = null;
+                try
+                {
+                    occupied = _data.IsOccupiedByActor;
+                    if (occupied)
+                        te = unwrap(_data.getEntity());
+                }
+                catch (eTile)
+                {
+                    return;
+                }
+                if (!occupied || te == null || !te.isAlive() || te.isDying() || !te.isPlacedOnMap())
+                    return;
+            }
+            return __original(_data);
+        };
+    }
+});
+
+// ───────────────────────── Flasks Single-Tile Air Hit & Ground Delayed AoEs (§2.8 & §2.9.4 #2) ─────────────────────────
+foreach (flaskPath in [
+    "scripts/skills/actives/throw_holy_water",
+    "scripts/skills/actives/throw_acid_flask",
+    "scripts/skills/actives/rf_throw_grave_chill_bomb_skill"
+])
+{
+    hookIfExists(flaskPath, function(q)
+    {
+        q.onUse = @(__original) function( _user, _targetTile )
+        {
+            if (!F.anyAirborne() || _targetTile == null)
+                return __original(_user, _targetTile);
+
+            local targetAir = _targetTile.IsOccupiedByActor && F.isAirborne(_targetTile.getEntity());
+            // Temporarily hide cross-layer neighbors on the 6 surrounding tiles during flask splash resolution.
+            local hidden = [];
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!_targetTile.hasNextTile(d))
+                    continue;
+                local nt = _targetTile.getNextTile(d);
+                if (!nt.IsOccupiedByActor)
+                    continue;
+                local ne = nt.getEntity();
+                // Air hit -> zero neighbor splash at all; Ground hit -> do not splash overhead airborne neighbors.
+                if (targetAir || F.isAirborne(ne))
+                    hidden.push(nt);
+            }
+            local selfObj = this;
+            return withHiddenOccupiedTiles(hidden, function() { return __original.call(selfObj, _user, _targetTile); });
+        };
+    });
+}
+
+// Corpse Explosion & Mortar & Fire Bomb strictly skip Airborne actors (including direct tile.IsOccupiedByActor loops in bgp_corpse_explosion_skill, §2.9.4 #2).
+foreach (groundBlastPath in [
+    "scripts/skills/actives/corpse_explosion_skill",
+    "scripts/skills/actives/bgp_corpse_explosion_skill",
+    "scripts/skills/actives/fire_mortar_skill",
+    "scripts/skills/actives/throw_fire_bomb"
+])
+{
+    hookIfExists(groundBlastPath, function(q)
+    {
+        q.onUse = @(__original) function( _user, _targetTile )
+        {
+            if (!F.anyAirborne())
+                return __original(_user, _targetTile);
+            local prevGate = F.ActiveLayerGate;
+            F.ActiveLayerGate = false;
+            local hidden = [];
+            if (_targetTile != null)
+            {
+                if (_targetTile.IsOccupiedByActor && F.isAirborne(_targetTile.getEntity()))
+                    hidden.push(_targetTile);
+                for (local d = 0; d < 6; ++d)
+                {
+                    if (!_targetTile.hasNextTile(d))
+                        continue;
+                    local nt = _targetTile.getNextTile(d);
+                    if (nt.IsOccupiedByActor && F.isAirborne(nt.getEntity()))
+                        hidden.push(nt);
+                }
+            }
+            local selfObj = this;
+            local ret = false;
+            try
+            {
+                ret = withHiddenOccupiedTiles(hidden, function() { return __original.call(selfObj, _user, _targetTile); });
+            }
+            catch (e)
+            {
+                F.ActiveLayerGate = prevGate;
+                throw e;
+            }
+            F.ActiveLayerGate = prevGate;
+            return ret;
+        };
+    });
+}
+
+// Flaming Arrows 2-stage burn: immediate arrow burn aloft + ground fire below; fire morale check only affects same-layer neighbors (§2.8).
+hookIfExists("scripts/skills/actives/rf_flaming_arrows_skill", function(q)
+{
+    q.onTargetHit = @(__original) function( _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor )
+    {
+        if (!F.anyAirborne() || _skill != this || _targetEntity == null || this.m.TargetTile == null)
+            return __original(_skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
+
+        local targetAir = F.isAirborne(_targetEntity);
+        local tile = this.m.TargetTile;
+        local hidden = [];
+        for (local d = 0; d < 6; ++d)
+        {
+            if (!tile.hasNextTile(d))
+                continue;
+            local nt = tile.getNextTile(d);
+            if (nt.IsOccupiedByActor && F.isAirborne(nt.getEntity()) != targetAir)
+                hidden.push(nt);
+        }
+        local selfObj = this;
+        return withHiddenOccupiedTiles(hidden, function()
+        {
+            return __original.call(selfObj, _skill, _targetEntity, _bodyPart, _damageInflictedHitpoints, _damageInflictedArmor);
+        });
+    };
+});
+
+// ───────────────────────── Head vs Body Stun Aloft & Alp Sleep Crash (§2.6) ─────────────────────────
+hookIfExists("scripts/skills/effects/stunned_effect", function(q)
+{
+    q.onAdded = @(__original) function()
+    {
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        if (actor == null || F.InStunSwap || !F.isAirborne(actor))
+            return __original();
+
+        local apBefore = actor.getActionPoints();
+        __original();
+
+        local part = (actor.getID() in F.LastHitBodyPart) ? F.LastHitBodyPart[actor.getID()] : -1;
+        local turns = 1;
+        try { turns = this.m.TurnsLeft; } catch (eTL) { turns = 1; }
+
+        if (F.isFlyingRider(actor) && part == ::Const.BodyPart.Head)
+        {
+            // Head-hit stun on flying rider: keep aloft, preserve remaining AP, swap to pale_rider_stunned_aloft.
+            local prevSwap = F.InStunSwap;
+            F.InStunSwap = true;
+            this.removeSelf();
+            local existing = actor.getSkills().getSkillByID(F.RiderStunnedAloftID);
+            if (existing != null)
+            {
+                try { existing.setTurns(::Math.max(existing.getTurns(), turns)); } catch (eST) {}
+            }
+            else
+            {
+                local aloftStun = ::new("scripts/skills/effects/pale_rider_stunned_aloft_effect");
+                aloftStun.setTurns(turns);
+                actor.getSkills().add(aloftStun);
+            }
+            actor.setActionPoints(apBefore);
+            F.InStunSwap = prevSwap;
+            if (actor.isPlayerControlled() && !actor.isHiddenToPlayer())
+                ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(actor) + " 头部震晕，但坐骑仍在高空盘旋（仍可施放坐骑原生技能或「落地」）");
+        }
+        else
+        {
+            // Body stun on flying rider or any stun on solo flyer -> 50% Full crash fall + forced landing + keep stunned.
+            F.crashLand(actor, "stun", null);
+        }
+    };
+});
+
+hookIfExists("scripts/skills/effects/sleeping_effect", function(q)
+{
+    q.onAdded = @(__original) function()
+    {
+        __original();
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        if (actor != null && F.isAirborne(actor))
+            F.crashLand(actor, "sleep", null);
+    };
+
+    q.onDamageReceived = @(__original) function( ... )
+    {
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        local st = actor != null ? F.getState(actor) : null;
+        if (st != null && st.SuppressSleepWake)
+            return;
+        local args = [this];
+        args.extend(vargv);
+        return __original.acall(args);
+    };
+
+    q.onBeforeDamageReceived = @(__original) function( ... )
+    {
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        local st = actor != null ? F.getState(actor) : null;
+        if (st != null && st.SuppressSleepWake)
+            return;
+        local args = [this];
+        args.extend(vargv);
+        return __original.acall(args);
+    };
+});
+
+// ───────────────────────── Companions Unleash / Leash Airborne Rules & PetBattleStates (§2.3 & §2.8, AfterHooks per guide §1.3) ─────────────────────────
+local hookUnleashSkillObj = function( q )
+{
+    q.getUnleashPetItem <- function( _actor )
+    {
+        local it = null;
+        try { it = unwrap(this.m.Item); } catch (e0) { it = null; }
+        if (it == null)
+        {
+            try { it = unwrap(this.getItem()); } catch (e1) { it = null; }
+        }
+        if (it == null && _actor != null)
+        {
+            local acc = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Accessory);
+            if (acc != null && acc != -1)
+                it = acc;
+        }
+        return it;
+    };
+
+    q.canUnleashWhileAirborne <- function( _actor )
+    {
+        if (_actor == null || !F.isAirborne(_actor))
+            return true;
+        local it = this.getUnleashPetItem(_actor);
+        if (it == null)
+            return false;
+        return F.isFlyingCompanionItem(it);
+    };
+
+    q.isUsable = @(__original) function()
+    {
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        if (actor != null && F.isAirborne(actor) && !this.canUnleashWhileAirborne(actor))
+            return false;
+        return __original();
+    };
+
+    q.onUse = @(__original) function( _user, _targetTile )
+    {
+        local petItem = this.getUnleashPetItem(_user);
+        local pKey = petItem != null ? F.getPetBattleKey(petItem) : "";
+        local prior = (pKey != "" && pKey in F.PetBattleStates) ? F.PetBattleStates[pKey] : null;
+        local ok = __original(_user, _targetTile);
+        if (ok && _targetTile != null && _targetTile.IsOccupiedByActor)
+        {
+            local spawned = _targetTile.getEntity();
+            if (spawned != null && F.isSoloFlyer(spawned))
+            {
+                F.grantFlightSkills(spawned);
+                local fState = F.ensureState(spawned);
+                if (prior != null)
+                {
+                    fState.StanceCooldownUntil = prior.StanceCooldownUntil;
+                    fState.ScavengeUses = prior.ScavengeUses;
+                    if ("Fatigue" in prior)
+                        spawned.setFatigue(::Math.min(spawned.getFatigueMax(), prior.Fatigue));
+                }
+                local wingInj = F.refreshWingInjury(spawned, true);
+                local forceGrounded = !F.isEnabled() || wingInj
+                    || (prior != null && prior.Stance == "grounded" && F.getRound() < prior.StanceCooldownUntil);
+                if (forceGrounded)
+                    F.landActor(spawned, "reset", null, 0);
+                else
+                    F.enterAirborne(spawned, { Instant = true, IsTakeOff = false, CooldownTurns = 0, Reason = "unleash" });
+            }
+        }
+        return ok;
+    };
+};
+
+hookIfExists("scripts/skills/actives/bgp_unleash_pet", hookUnleashSkillObj);
+
+if (::Hooks.hasMod("mod_AC"))
+{
+    mod.hook("scripts/companions/onequip/companions_unleash", hookUnleashSkillObj);
+
+    mod.hook("scripts/companions/onequip/companions_leash", function(q)
+    {
+        q.onUse = @(__original) function( _user, _targetTile )
+        {
+            try
+            {
+                local entity = (_targetTile != null && _targetTile.IsOccupiedByActor) ? _targetTile.getEntity() : null;
+                if (entity != null && F.isSoloFlyer(entity))
+                {
+                    local petItem = null;
+                    try { petItem = unwrap(this.m.Item); } catch (e0) { petItem = null; }
+                    if (petItem == null)
+                    {
+                        try { petItem = unwrap(entity.m.Item); } catch (e1) { petItem = null; }
+                    }
+                    local pKey = petItem != null ? F.getPetBattleKey(petItem) : "";
+                    local fState = F.getState(entity);
+                    if (pKey != "" && fState != null)
+                    {
+                        F.PetBattleStates[pKey] <- {
+                            Stance = fState.Stance,
+                            StanceCooldownUntil = fState.StanceCooldownUntil,
+                            WingInjured = F.hasWingInjury(entity),
+                            ScavengeUses = fState.ScavengeUses,
+                            Fatigue = entity.getFatigue()
+                        };
+                    }
+                    if (entity.getID() in F.Aloft)
+                        delete F.Aloft[entity.getID()];
+                    F.restoreBushTile(_targetTile);
+                }
+            }
+            catch (eLeash) {}
+            return __original(_user, _targetTile);
+        };
+    });
+}
+
+// ───────────────────────── §2.9.2 Same-Layer Adjacency Perks & §2.9.1 #18 Ghostlike Tooltip ─────────────────────────
+local withSameLayerNeighborsOnly = function( _actor, _fn )
+{
+    if (!F.anyAirborne() || _actor == null || !_actor.isPlacedOnMap())
+        return _fn();
+    local myTile = _actor.getTile();
+    local myAir = F.isAirborne(_actor);
+    local hidden = [];
+    for (local d = 0; d < 6; ++d)
+    {
+        if (!myTile.hasNextTile(d))
+            continue;
+        local nt = myTile.getNextTile(d);
+        if (nt.IsOccupiedByActor && F.isAirborne(nt.getEntity()) != myAir)
+            hidden.push(nt);
+    }
+    return withHiddenOccupiedTiles(hidden, _fn);
+};
+
+foreach (adjSkillPath in [
+    "scripts/skills/effects/lone_wolf_effect",
+    "scripts/skills/effects/shieldwall_effect",
+    "scripts/skills/effects/return_favor_effect",
+    "scripts/skills/perks/perk_rf_polearm_adjacency",
+    "scripts/skills/perks/perk_rf_formidable_approach",
+    "scripts/skills/perks/perk_rf_shield_sergeant",
+    "scripts/skills/perks/perk_rf_phalanx",
+    "scripts/skills/perks/perk_rf_strength_in_numbers",
+    "scripts/skills/perks/perk_rf_entrenched",
+    "scripts/skills/perks/perk_rf_rebuke",
+    "scripts/skills/perks/perk_rf_follow_up",
+    "scripts/skills/perks/perk_rf_trip_artist",
+    "scripts/skills/perks/perk_rf_cover_ally",
+    "scripts/skills/perks/perk_rf_ghostlike",
+    "scripts/skills/perks/perk_rf_between_the_ribs",
+    "scripts/skills/perks/perk_rf_vengeful_spite",
+    "scripts/skills/perks/perk_rf_dynamic_duo"
+])
+{
+    hookIfExists(adjSkillPath, function(q)
+    {
+        q.onUpdate = @(__original) function( ... )
+        {
+            local c = this.getContainer();
+            local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+            local selfObj = this;
+            local callArgs = [selfObj];
+            callArgs.extend(vargv);
+            return withSameLayerNeighborsOnly(actor, function() { return __original.acall(callArgs); });
+        };
+
+        q.onAnySkillUsed = @(__original) function( ... )
+        {
+            local c = this.getContainer();
+            local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+            local selfObj = this;
+            local callArgs = [selfObj];
+            callArgs.extend(vargv);
+            return withSameLayerNeighborsOnly(actor, function() { return __original.acall(callArgs); });
+        };
+    });
+}
+
+// §2.9.2: Reforged lone_wolf_effect evaluates q.isInValidPosition() via getInstancesOfFaction + tile distance (bypassing tile.IsOccupiedByActor).
+hookIfExists("scripts/skills/effects/lone_wolf_effect", function(q)
+{
+    if (q.contains("isInValidPosition", true))
+    {
+        q.isInValidPosition = @(__original) function()
+        {
+            if (!F.anyAirborne())
+                return __original();
+            local c = this.getContainer();
+            local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+            if (actor == null || !actor.isPlacedOnMap())
+                return false;
+            local myTile = actor.getTile();
+            local myID = actor.getID();
+            local numWithinTwo = 0;
+            foreach (ally in ::Tactical.Entities.getInstancesOfFaction(actor.getFaction()))
+            {
+                if (ally == null || ::MSU.isNull(ally) || ally.getID() == myID || !ally.isAlive() || ally.isDying() || !ally.isPlacedOnMap())
+                    continue;
+                if (ally.isNonCombatant() || !F.sameLayer(actor, ally))
+                    continue;
+                local d = ally.getTile().getDistanceTo(myTile);
+                if (d == 1)
+                    return false;
+                if (d == 2)
+                {
+                    ++numWithinTwo;
+                    if (numWithinTwo > 1)
+                        return false;
+                }
+            }
+            return true;
+        };
+    }
+});
+
+// §2.9.2: Reforged polearm adjacency lives at scripts/skills/special/rf_polearm_adjacency and evaluates getModifierForSkill.
+hookIfExists("scripts/skills/special/rf_polearm_adjacency", function(q)
+{
+    q.getModifierForSkill = @(__original) function( _skill )
+    {
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        local selfObj = this;
+        return withSameLayerNeighborsOnly(actor, function() { return __original.call(selfObj, _skill); });
+    };
+});
+
+// §2.9.1 #18: Suppress redundant ZoC-ignore tooltip line on perk_rf_ghostlike when actor is already Airborne.
+hookIfExists("scripts/skills/perks/perk_rf_ghostlike", function(q)
+{
+    q.getTooltip = @(__original) function()
+    {
+        local ret = __original();
+        local c = this.getContainer();
+        local actor = (c != null && !::MSU.isNull(c)) ? unwrap(c.getActor()) : null;
+        if (actor == null || !F.isAirborne(actor) || ret == null)
+            return ret;
+        local filtered = [];
+        foreach (entry in ret)
+        {
+            if ("text" in entry && typeof entry.text == "string" && entry.text.find("控制区") != null)
+                continue;
+            filtered.push(entry);
+        }
+        return filtered;
+    };
+});

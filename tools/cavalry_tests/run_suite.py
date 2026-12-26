@@ -100,12 +100,17 @@ GROUPS = {
         "file": "g10_difficulty_scaling.nut",
         "title": "Difficulty scaling, champion multiplier and beast champion cap",
     },
+    "g11": {
+        "file": "g11_flight_p1.nut",
+        "title": "P1 Flight Engine: Stances, V4.0 Hover Fatigue, Layering, Crash Falls, 4-Quadrant Charge, Anti-Air, FlyOver/PassUnder, Raise/Holy & UI",
+    },
 }
 
 GROUP_ALIASES = {
     "g1": ["g1a", "g1b"],
     # All but the two long ones, run in a single game launch (Strategy A). g8 compares AI strength; g9 checks all units.
     "standard": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10"],
+    "p1": ["g1a", "g1b", "g2", "g3", "g4", "g5", "g6", "g7", "g10", "g11"],
 }
 
 # Strategy A single-launch plan ordering:
@@ -113,7 +118,7 @@ GROUP_ALIASES = {
 # - WORLD_GROUP_ORDER groups each get a fresh campaign in the same process via world_state.exitGame() -> main_menu_state.
 # - STANDALONE_GROUPS (g8) install custom global combat-speed hooks and stay in an isolated process.
 TACTICAL_BATCH_ORDER = ["g1b", "g1a", "g3", "g6", "g9"]
-WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10"]
+WORLD_GROUP_ORDER = ["g2", "g4", "g5", "g7", "g10", "g11"]
 STANDALONE_GROUPS = {"g8"}
 GROUP_SEEDS = {
     "g1a": "CAVTESTG1A",
@@ -126,6 +131,7 @@ GROUP_SEEDS = {
     "g7": "CAVTESTG7",
     "g9": "CAVTESTG9",
     "g10": "CAVTESTG10",
+    "g11": "CAVTESTG11",
 }
 
 # Exact 1..63 coverage matrix mapping every Section 12 verification item to its group, file, and test function.
@@ -209,7 +215,7 @@ PAIR_SCENARIOS: list[tuple[str, str]] = [
 
 
 def build_fast_ui_js() -> str:
-    """Zero-animation UI helper packaged into temporary test ZIPs for clean tactical automation."""
+    """Zero-animation UI helper + multi-resolution Flight HUD geometry probe for automated verification."""
     return r'''"use strict";
 (function () {
     if (typeof Constants !== "undefined") Constants.SCREEN_FADE_IN_OUT_DELAY = 0;
@@ -227,6 +233,122 @@ def build_fast_ui_js() -> str:
             if (this.mContainer !== null) this.mContainer.removeClass("display-block").addClass("display-none").css({ opacity: 0 });
             var self = this;
             setTimeout(function () { self.notifyBackendScreenAnimating(); self.notifyBackendScreenHidden(); }, 0);
+        };
+    }
+    if (typeof TacticalScreen !== "undefined") {
+        TacticalScreen.prototype.cavTestProbeFlightHud = function (_payload) {
+            var report = { ok: false, resolutions: [], badImages: 0, checkedImages: 0, error: "" };
+            var htmlEl = document.documentElement;
+            var bodyEl = document.body;
+            var rootEl = this.mContainer ? this.mContainer[0] : null;
+            var origHtmlFs = htmlEl ? htmlEl.style.fontSize : "";
+            var origBodyW = bodyEl ? bodyEl.style.width : "";
+            var origBodyH = bodyEl ? bodyEl.style.height : "";
+            var origRootW = rootEl ? rootEl.style.width : "";
+            var origRootH = rootEl ? rootEl.style.height : "";
+            var tsb = this.mTurnSequenceBarModule || null;
+            var restoredHidden = [];
+            var ensureAncestorsShown = function (startEl) {
+                var cur = startEl;
+                while (cur && cur !== document.body && cur !== document.documentElement) {
+                    var cs = window.getComputedStyle ? window.getComputedStyle(cur) : null;
+                    if (cs && cs.display === "none") {
+                        var hadCls = $(cur).hasClass("display-none");
+                        restoredHidden.push({ el: cur, prevInline: cur.style.display, hadClass: hadCls });
+                        if (hadCls) $(cur).removeClass("display-none");
+                        cur.style.display = "block";
+                    }
+                    cur = cur.parentNode;
+                }
+            };
+            try {
+                if (!tsb || typeof tsb.paleQueryFlightHudGeometry !== "function") {
+                    report.error = "missing TurnSequenceBarModule.paleQueryFlightHudGeometry";
+                } else {
+                    if (_payload && _payload.statsData && typeof tsb.updateStatsPanel === "function") {
+                        tsb.updateStatsPanel(_payload.statsData);
+                    }
+                    if (typeof tsb.showStatsPanel === "function") {
+                        tsb.showStatsPanel(true, true);
+                    }
+                    if (tsb.mStatsContainer && tsb.mStatsContainer[0]) {
+                        ensureAncestorsShown(tsb.mStatsContainer[0]);
+                    }
+                    if (_payload && _payload.chargePreview && typeof this.paleChargePreview === "function") {
+                        this.paleChargePreview(_payload.chargePreview);
+                    }
+                    var specs = [
+                        { label: "1280x720", w: 1280, h: 720, fs: "11px" },
+                        { label: "1920x1080", w: 1920, h: 1080, fs: "16px" },
+                        { label: "2560x1440", w: 2560, h: 1440, fs: "21px" }
+                    ];
+                    var allResOk = true;
+                    for (var i = 0; i < specs.length; ++i) {
+                        var sp = specs[i];
+                        if (htmlEl) htmlEl.style.fontSize = sp.fs;
+                        if (bodyEl) { bodyEl.style.width = sp.w + "px"; bodyEl.style.height = sp.h + "px"; }
+                        if (rootEl) { rootEl.style.width = sp.w + "px"; rootEl.style.height = sp.h + "px"; }
+                        if (rootEl) void rootEl.offsetWidth;
+                        var g = tsb.paleQueryFlightHudGeometry();
+                        var hudOverlapSkills = false;
+                        if (this.mPaleChargeHud && this.mPaleChargeHud[0] && g.skillsRect) {
+                            var cRect = this.mPaleChargeHud[0].getBoundingClientRect();
+                            if (cRect.width > 0 && cRect.height > 0 && g.skillsRect.right > 0) {
+                                var hh = cRect.right > g.skillsRect.left + 1.5 && cRect.left < g.skillsRect.right - 1.5;
+                                var vh = cRect.bottom > g.skillsRect.top + 1.5 && cRect.top < g.skillsRect.bottom - 1.5;
+                                hudOverlapSkills = hh && vh;
+                            }
+                        }
+                        var item = {
+                            label: sp.label,
+                            visible: !!g.visible,
+                            overlapStatus: !!g.overlapStatus,
+                            overlapMountBar: !!g.overlapMountBar,
+                            overlapSkills: !!g.overlapSkills,
+                            hudOverlapSkills: hudOverlapSkills,
+                            flightH: g.flightRect ? Math.round(g.flightRect.height) : 0,
+                            mountH: g.mountRect ? Math.round(g.mountRect.height) : 0
+                        };
+                        if (!item.visible || item.overlapStatus || item.overlapMountBar || item.overlapSkills || item.hudOverlapSkills) {
+                            allResOk = false;
+                        }
+                        report.resolutions.push(item);
+                    }
+                    var imgs = $(".pale-flight-bar img, .pale-mount-bar img, .pale-charge-hud img");
+                    report.checkedImages = imgs.length;
+                    for (var k = 0; k < imgs.length; ++k) {
+                        var src = imgs[k].getAttribute("src") || "";
+                        if (!src || src === "coui://gfx/" || src.slice(-1) === "/") {
+                            report.badImages += 1;
+                        }
+                    }
+                    if (typeof this.paleChargePreviewHide === "function") {
+                        this.paleChargePreviewHide();
+                    }
+                    if (!allResOk && !report.error && tsb.mPaleFlightBar && tsb.mPaleFlightBar.row[0]) {
+                        var fNode = tsb.mPaleFlightBar.row[0];
+                        var lNode = tsb.mStatsContainer ? tsb.mStatsContainer.parent()[0] : null;
+                        report.error = "fDisp=" + (window.getComputedStyle ? window.getComputedStyle(fNode).display : "?")
+                            + " leftCls=" + (lNode ? lNode.className : "none");
+                    }
+                    report.ok = allResOk && report.badImages === 0 && report.resolutions.length === 3;
+                }
+            } catch (err) {
+                report.error = String(err);
+                report.ok = false;
+            } finally {
+                for (var hIdx = restoredHidden.length - 1; hIdx >= 0; --hIdx) {
+                    var itemRest = restoredHidden[hIdx];
+                    itemRest.el.style.display = itemRest.prevInline;
+                    if (itemRest.hadClass) $(itemRest.el).addClass("display-none");
+                }
+                if (htmlEl) htmlEl.style.fontSize = origHtmlFs;
+                if (bodyEl) { bodyEl.style.width = origBodyW; bodyEl.style.height = origBodyH; }
+                if (rootEl) { rootEl.style.width = origRootW; rootEl.style.height = origRootH; }
+            }
+            if (this.mSQHandle !== null && typeof SQ !== "undefined") {
+                SQ.call(this.mSQHandle, "onCavTestFlightHudResult", report);
+            }
         };
     }
 })();
@@ -486,6 +608,7 @@ def build_suite_plan_nut(plans: list[dict]) -> str:
         "    ]\n"
         "};\n\n"
         'local runnerMod = ::Hooks.register("z_tmp_cavalry_runner", "1.0.0", "Cavalry Test Suite Runner");\n'
+        'if (!("CavTestFastUIRegistered" in ::getroottable())) { ::CavTestFastUIRegistered <- true; ::Hooks.registerJS("ui/mods/z_tmp_cavalry_fast_ui.js"); }\n'
         'runnerMod.hook("scripts/states/world_state", function(q)\n'
         "{\n"
         "    q.autosave = @(__original) function() {};\n"
@@ -703,6 +826,10 @@ def parse_log_results(raw_html: str) -> tuple[list[dict], list[dict], list[str],
             or "critical exception" in plain.lower()
             or "Failed to load script file" in plain
             or "Unable to open file" in plain
+            or "Unknown mime type" in plain
+            or "SyntaxError:" in plain
+            or "ReferenceError:" in plain
+            or "TypeError:" in plain
             or ("Brush " in plain and "does not exist" in plain)
         ):
             errors.append(plain[:320])
@@ -769,6 +896,10 @@ def parse_suite_log(raw_html: str, expected_groups: list[str]) -> tuple[dict[str
             or "critical exception" in plain.lower()
             or "Failed to load script file" in plain
             or "Unable to open file" in plain
+            or "Unknown mime type" in plain
+            or "SyntaxError:" in plain
+            or "ReferenceError:" in plain
+            or "TypeError:" in plain
             or ("Brush " in plain and "does not exist" in plain)
         ):
             msg = plain[:320]
