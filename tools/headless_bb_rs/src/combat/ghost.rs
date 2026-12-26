@@ -14,7 +14,7 @@ pub(super) fn pale_attack_mult(b: &FlatBattleState, uid: usize, target: usize, p
     if a.pale.followers & FOLLOWER_BANSHEE_DREAD != 0 && low_morale(&b.actors[target]) { mult *= 1.10; }
     if a.pale.numb_turns > 0 { mult *= 0.75; }
     if a.effects & EFF_WEB != 0 { mult *= 0.50; }
-    if (a.effects2 & EFF2_CRUS_BANE_UNDEAD) != 0 && b.actors[target].is_undead() { mult *= 1.25; }
+    if (a.effects2 & EFF2_CRUS_BANE_UNDEAD) != 0 && b.actors[target].is_crusader_undead_target() { mult *= 1.25; }
     mult * soul_attack_mult(a, &b.actors[target], prof) * talents::attack_mult(b, a, &b.actors[target], prof)
 }
 

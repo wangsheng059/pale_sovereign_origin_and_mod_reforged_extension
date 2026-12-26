@@ -378,6 +378,23 @@ pub(super) fn fire_chance(prof: &AttackProfile) -> f32 {
     if prof.is_handgonne { HANDGONNE_FIRE } else { 0.0 }
 }
 
+/// `M.getHolyMountMult`: consecrated weapons and crusaders hurt an undead mount more. What they gain against an
+/// undead rider is in the hit already.
+fn holy_loss(a: &FlatActor, t: &FlatActor, prof: &AttackProfile, main_weapon: bool) -> f32 {
+    if !t.mount.undead {
+        return 1.0;
+    }
+    let counted = t.is_crusader_undead_target();
+    let blessed = main_weapon && a.soul.consecrated_weapon;
+    let bane = a.effects2 & EFF2_CRUS_BANE_UNDEAD != 0;
+    let mult = if if bane { !counted } else { blessed } { 1.25 } else { 1.0 };
+    if counted {
+        return mult;
+    }
+    let aura = match a.crusader_aura_tier { 0 => 1.0, 4 => 1.15, _ => 1.10 };
+    mult * aura * if blessed && prof.couched > 0 && a.lance.holy { 1.15 } else { 1.0 }
+}
+
 /// `M.getUnperkedHit` + `M.split` for a hit on a rider's body. `burning`: how much of it counts as fire.
 pub(super) fn share_hit(
     b: &FlatBattleState, attacker: usize, target: usize, prof: &AttackProfile, hit: &ReceivedHit,
@@ -416,6 +433,7 @@ pub(super) fn share_hit(
         };
         sk_mult * (1.0 + burning * (m.fire_loss - 1.0).max(0.0))
     };
+    let holy = if fixed { 1.0 } else { holy_loss(a, &b.actors[target], prof, weapon.is_some_and(|w| w.main)) };
     let (raw_hp, raw_wear) = hit.unperked(hp, wear, fixed);
     Some(split(&SplitInput {
         hp, wear, raw_hp, raw_wear,
@@ -424,7 +442,7 @@ pub(super) fn share_hit(
         saddle: m.saddle.into(),
         direct: hit.direct,
         kind,
-        loss_mult: (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * type_mult,
+        loss_mult: (if prof.is_ranged && !fixed { m.ranged_loss } else { 1.0 }) * type_mult * holy,
     }))
 }
 

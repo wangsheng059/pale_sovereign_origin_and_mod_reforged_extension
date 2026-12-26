@@ -1102,6 +1102,7 @@ F.capturePaleSoulState <- function( _actor, _skills, _state )
     if (this.isHeretic(_actor, _skills)) _state.heret <- 1;
     local weapon = _actor.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
     if (weapon != null && ::PaleSovereign.isDesecratedItem(weapon)) _state.desecW <- 1;
+    if (weapon != null && ::PaleSovereign.isConsecratedItem(weapon)) _state.consW <- 1;
 };
 
 F.pickPaleGhostAction <- function( _actor, _info, _failedSkills = null )

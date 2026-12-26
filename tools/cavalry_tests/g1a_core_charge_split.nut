@@ -1372,6 +1372,83 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
         _next();
     };
 
+    // #72: a consecrated weapon or a crusader hurts an undead mount 25% more, whoever rides it; never twice.
+    local function test_72_holy_weapons_vs_undead_mounts( _arena, _next )
+    {
+        T.caseRun(72, "test_72_holy_weapons_vs_undead_mounts", function(c)
+        {
+            local S = ::PaleSovereign, bane = "racial.pale_crusader_bane_undead";
+            local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Enemy, _arena.X + 3, _arena.Y + 2);
+            local wound = function( _mount, _undeadRider, _weapon, _crusader )
+            {
+                local rider = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 2, _arena.Y + 2);
+                T.equipLoadout(rider, "scripts/items/weapons/arming_sword", null, "scripts/items/armor/linen_tunic", null);
+                foreach (id in ["perk.battle_forged", "perk.nimble", "perk.rf_poise", "perk.rf_man_of_steel"])
+                    rider.getSkills().removeByID(id);
+                if (_undeadRider)
+                    rider.getFlags().add("undead");
+                rider.getBaseProperties().Hitpoints = 500;
+                local record = M.newRecord(_mount);
+                record.ArmorVal = 0;
+                M.attach(rider, record);
+                rider.getSkills().update();
+                rider.setHitpoints(rider.getHitpointsMax());
+                rider.getItems().getItemAtSlot(::Const.ItemSlot.Body).m.Condition = 0;
+                T.equipLoadout(foe, "scripts/items/weapons/" + _weapon, null, "scripts/items/armor/linen_tunic", null);
+                foe.getSkills().removeByID(bane);
+                if (_crusader)
+                    foe.getSkills().add(::new("scripts/skills/racial/pale_crusader_bane_undead_racial"));
+                foe.getSkills().update();
+                local slash = foe.getSkills().getSkillByID("actives.slash"), props = foe.getSkills().buildPropertiesForUse(slash, rider);
+                local hit = T.makePhysicalHit(::Math.round(60 * props.DamageTotalMult), 0, 1.0, ::Const.BodyPart.Body);
+                delete hit.PaleMountFixed;
+                delete hit.PaleMountPhysical;
+                hit.MV_PropertiesForUse <- props;
+                local out = { Mult = M.getHolyMountMult(rider, M.getState(rider), slash, hit) };
+                rider.onDamageReceived(foe, slash, hit);
+                out.Dur <- record.DurMax - record.Dur;
+                out.HP <- rider.getHitpointsMax() - rider.getHitpoints();
+                T.despawnUnit(rider);
+                return out;
+            };
+            local plain = "arming_sword", holy = "pale_crusader_sword";
+            foreach (undead in [false, true])
+            {
+                local who = undead ? "undead rider" : "living rider", norm = wound("rotten_warhorse", undead, plain, false);
+                c.ok(norm.Dur >= 12, who + ": a plain sword costs the mount " + norm.Dur);
+                c.approx(norm.Mult, 1.0, 0.001, who + ": no bonus for a plain sword");
+                foreach (setup in [[holy, false], [plain, true], [holy, true]])
+                {
+                    local res = wound("rotten_warhorse", undead, setup[0], setup[1]), what = who + ", " + setup[0] + ", crusader " + setup[1];
+                    c.approx(res.Dur * 1.0 / norm.Dur, 1.25, 0.09, what + ": mount loses " + norm.Dur + " -> " + res.Dur);
+                    c.approx(res.HP * 1.0 / norm.HP, undead && setup[1] ? 1.25 : 1.0, 0.05, what + ": rider loses " + norm.HP + " -> " + res.HP);
+                }
+            }
+            c.approx(wound("knight_warhorse", false, holy, true).Mult, 1.0, 0.001, "a living mount fears no holy weapon");
+            local fallen = ::new("scripts/items/weapons/named/named_pale_crusader_sword");
+            S.desecrateCrusaderItem(fallen);
+            c.eq(S.isConsecratedItem(fallen), false, "a desecrated weapon has lost the bonus");
+
+            // Every undead mount obeys the rule and says so; no living one does.
+            local count = 0;
+            foreach (id, def in M.Mounts)
+            {
+                local told = false;
+                foreach (line in def.TraitText)
+                    if (line.find("畏圣") == 0) told = true;
+                c.eq(told, def.Undead, id + " tooltip names the weakness");
+                if (def.Undead) ++count;
+            }
+            c.ok(count >= 17, count + " undead mounts");
+            local shown = 0;
+            foreach (line in ::new("scripts/items/weapons/pale_crusader_mace").getTooltip())
+                if ("text" in line && line.text.find("对亡灵坐骑造成的伤害") != null) ++shown;
+            c.eq(shown, 1, "the weapon tooltip shows the bonus once");
+            T.despawnUnit(foe);
+        });
+        _next();
+    };
+
     // #69: a monk's extra kick waits until the first one has set its man down. Killing him in flight crashed the game.
     local function test_69_extra_kick_waits_for_landing( _arena, _next )
     {
@@ -1500,6 +1577,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 function(next) { test_45_light_mount_weight_limit(_arena, next); },
                 function(next) { test_55_saddle_armor_thresholds(_arena, next); },
                 function(next) { test_56_split_exact_ledger(_arena, next); },
+                function(next) { test_72_holy_weapons_vs_undead_mounts(_arena, next); },
                 function(next) { test_69_extra_kick_waits_for_landing(_arena, next); }
             ], _done);
         }

@@ -637,7 +637,7 @@ M.applySplit <- function( _actor, _skill, _hitInfo )
         Durability = record.Dur, Saddle = record.ArmorVal, Direct = _hitInfo.DamageDirect,
         Kind = physical ? this.getHitKind(_skill, _actor) : "normal",
         LossMult = (physical && _skill != null && _skill.isRanged() ? state.Mount.RangedLossMult : 1.0)
-            * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) : 1.0)
+            * (physical ? this.getSkeletalPiercingMult(state.Mount, _skill, _hitInfo) * this.getHolyMountMult(_actor, state, _skill, _hitInfo) : 1.0)
             * (fire ? state.Mount.FireLossMult : 1.0)
     });
     if (!physical)

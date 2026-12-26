@@ -125,6 +125,15 @@ S.appendConsecratedTooltip <- function( _item, _ret, _braveryBonus = 0, _extraLi
     }
     else if (this.isConsecratedItem(_item))
     {
+        if (_item.isItemType(::Const.Items.ItemType.Weapon))
+        {
+            _ret.push({
+                id = 77,
+                type = "text",
+                icon = "ui/icons/regular_damage.png",
+                text = "对亡灵坐骑造成的伤害 [color=" + ::Const.UI.Color.PositiveValue + "]+25%[/color]"
+            });
+        }
         _ret.push({
             id = 78,
             type = "text",
