@@ -24,7 +24,7 @@ pub enum ChargeMode {
     Air,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ChargePlan {
     pub target: usize,
     pub path: [i16; MAX_PATH],
@@ -439,6 +439,68 @@ pub fn best_charge(b: &FlatBattleState, uid: usize, target: usize, spectral: boo
     best
 }
 
+// A route has at most one 60-degree turn. Index the shapes by the axial
+// displacement from launch to target, including the last adjacent attack step.
+// No occupancy, terrain, actor state or charge price is cached.
+#[derive(Clone, Copy)]
+struct Route {
+    dir: u8,
+    len: u8,
+    turn: u8, // zero is straight
+    last: u8,
+    landing_from_target: u8,
+}
+
+const RADIUS: i32 = MAX_PATH as i32 + 1;
+const WIDTH: usize = (2 * RADIUS + 1) as usize;
+const ALL_ROUTES: usize = WIDTH * WIDTH;
+
+fn route_index(q: i32, r: i32) -> usize {
+    (q + RADIUS) as usize * WIDTH + (r + RADIUS) as usize
+}
+
+fn routes(map: &FlatMap, from: i16, target: i16) -> &'static [Route] {
+    static TABLE: std::sync::LazyLock<[Vec<Route>; ALL_ROUTES + 1]> = std::sync::LazyLock::new(|| {
+        let mut table = std::array::from_fn(|_| Vec::new());
+        const DELTA: [(i32, i32); 6] = [(0, 1), (1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1)];
+        // Preserve the original dir/length/turn order, including ties for best score.
+        for dir in 0..6 {
+            for len in 2..=MAX_PATH {
+                let bends = (1..len).flat_map(|at| [(at, (dir + 1) % 6), (at, (dir + 5) % 6)]);
+                for (turn, last) in std::iter::once((0, dir)).chain(bends) {
+                    let shape = Route {
+                        dir: dir as u8, len: len as u8, turn: turn as u8, last: last as u8,
+                        landing_from_target: 0,
+                    };
+                    table[ALL_ROUTES].push(shape);
+                    let n = turn as i32;
+                    let m = len as i32 - n;
+                    let q = n * DELTA[dir].0 + m * DELTA[last].0;
+                    let r = n * DELTA[dir].1 + m * DELTA[last].1;
+                    for facing in [last, (last + 1) % 6, (last + 5) % 6] {
+                        let (dq, dr) = DELTA[facing];
+                        table[route_index(q + dq, r + dr)].push(Route {
+                            landing_from_target: ((facing + 3) % 6) as u8, ..shape
+                        });
+                    }
+                }
+            }
+        }
+        table
+    });
+    if !map.regular_hex_grid {
+        return &TABLE[ALL_ROUTES];
+    }
+    // The caller has already checked distance <= MAX_PATH + 1.
+    let axial = |tile: i16| {
+        let q = i32::from(map.pos_x[tile as usize]);
+        (q, i32::from(map.pos_y[tile as usize]) - (q >> 1))
+    };
+    let (q, r) = axial(from);
+    let (tq, tr) = axial(target);
+    &TABLE[route_index(tq - q, tr - r)]
+}
+
 /// Hands every legal line from `start` to one target over to `visit`.
 pub(crate) fn each_charge(
     b: &FlatBattleState, uid: usize, start: &Launch, target: usize, spectral: bool, mut visit: impl FnMut(ChargePlan),
@@ -492,61 +554,65 @@ pub(crate) fn each_charge(
     let end_air = mode == ChargeMode::Air;
     let mut synth_mount = *m;
     synth_mount.charge = rules;
-    for dir in 0..6 {
-        for len in lengths.clone() {
-            let first_turn = match rules.turn {
-                _ if spectral => 1,
-                ChargeTurn::None => len,
-                ChargeTurn::Last => len - 1,
-                ChargeTurn::Any => 1,
-            };
-            let turns = std::iter::once((None, dir))
-                .chain((first_turn..len).flat_map(|at| [(Some(at), (dir + 1) % 6), (Some(at), (dir + 5) % 6)]));
-            for (turn_at, turned_dir) in turns {
-                let Some((path, passed)) = trace(b, uid, start.tile, target, dir, len, turn_at, turned_dir, spectral, mode, &rules) else { continue };
-                let landing = path[len - 1];
-                let last_dir = if turn_at.is_some() { turned_dir } else { dir };
-                let facing = match direction(b, landing, t.tile) {
-                    Some(d) if level_gap(b, landing, t.tile).abs() <= max_landing_gap => (d + 6 - last_dir) % 6,
-                    _ => continue,
-                };
-                if !matches!(facing, 0 | 1 | 5) {
-                    continue;
-                }
-                let zones = if ignores_zones {
-                    0
-                } else {
-                    path[..len - 1].iter().filter(|&&p| zoc_count_at_layer(b, p, a.side, a_air) > 0).count() as i32
-                };
-                if zones > i32::from(rules.zones) {
-                    continue;
-                }
-                let startled = !end_air && started_calm && is_startled_at_layer(b, uid, landing, false);
-                let pincer = pincer_tier(b, walkers, target, landing);
-                let hazard = if end_air || rules.flags & CHARGE_IGNORE_SPEARWALL != 0 {
-                    0
-                } else {
-                    spearwalls_around(b, a.side, landing)
-                };
-                input.distance = len as i32;
-                input.turned = turn_at.is_some() && !spectral;
-                input.startled = startled;
-                input.pincer = if spectral { 0 } else { pincer };
-                let raw_hit = if a.is_solo_flyer() {
-                    solo_flyer_ram(a, &rules, &input)
-                } else {
-                    ram(&synth_mount, &input)
-                };
-                let hit = scale_ram_for_flight(a, mode, &input, raw_hit);
-                let damage = if spectral { hit.distance + hit.tier + soul.1 + passed * soul.0 } else { hit.total };
-                let sw_pen = if mode == ChargeMode::Dive { 180 } else { 150 };
-                let score = damage * 10 + [0, 30, 60][usize::from(pincer)] - hazard * sw_pen - zones * 80
-                    - hostiles_around_layer(b, a.side, landing, end_air) * 15 - len as i32;
-                visit(ChargePlan {
-                    target, path, len, turn_at, startled, zones, hazard, brace, pincer, ram: hit, score, spectral, passed, mode,
-                });
+    for route in routes(&b.map, start.tile, t.tile) {
+        let len = usize::from(route.len);
+        if !lengths.contains(&len) {
+            continue;
+        }
+        let turn_at = (route.turn != 0).then_some(usize::from(route.turn));
+        if let Some(at) = turn_at {
+            if !spectral && (rules.turn == ChargeTurn::None || (rules.turn == ChargeTurn::Last && at != len - 1)) {
+                continue;
             }
         }
+        if b.map.regular_hex_grid {
+            let end = b.map.neighbors[t.tile as usize][usize::from(route.landing_from_target)];
+            if end < 0 || level_gap(b, end, t.tile).abs() > max_landing_gap {
+                continue;
+            }
+        }
+        let dir = usize::from(route.dir);
+        let last = usize::from(route.last);
+        let Some((path, passed)) = trace(b, uid, start.tile, target, dir, len, turn_at, last, spectral, mode, &rules) else { continue };
+        let landing = path[len - 1];
+        if !b.map.regular_hex_grid {
+            let Some(d) = direction(b, landing, t.tile) else { continue };
+            if level_gap(b, landing, t.tile).abs() > max_landing_gap || !matches!((d + 6 - last) % 6, 0 | 1 | 5) {
+                continue;
+            }
+        }
+        let zones = if ignores_zones {
+            0
+        } else {
+            path[..len - 1].iter().filter(|&&p| zoc_count_at_layer(b, p, a.side, a_air) > 0).count() as i32
+        };
+        if zones > i32::from(rules.zones) {
+            continue;
+        }
+        let startled = !end_air && started_calm && is_startled_at_layer(b, uid, landing, false);
+        let pincer = pincer_tier(b, walkers, target, landing);
+        let hazard = if end_air || rules.flags & CHARGE_IGNORE_SPEARWALL != 0 {
+            0
+        } else {
+            spearwalls_around(b, a.side, landing)
+        };
+        input.distance = len as i32;
+        input.turned = turn_at.is_some() && !spectral;
+        input.startled = startled;
+        input.pincer = if spectral { 0 } else { pincer };
+        let raw_hit = if a.is_solo_flyer() {
+            solo_flyer_ram(a, &rules, &input)
+        } else {
+            ram(&synth_mount, &input)
+        };
+        let hit = scale_ram_for_flight(a, mode, &input, raw_hit);
+        let damage = if spectral { hit.distance + hit.tier + soul.1 + passed * soul.0 } else { hit.total };
+        let sw_pen = if mode == ChargeMode::Dive { 180 } else { 150 };
+        let score = damage * 10 + [0, 30, 60][usize::from(pincer)] - hazard * sw_pen - zones * 80
+            - hostiles_around_layer(b, a.side, landing, end_air) * 15 - len as i32;
+        visit(ChargePlan {
+            target, path, len, turn_at, startled, zones, hazard, brace, pincer, ram: hit, score, spectral, passed, mode,
+        });
     }
 }
 

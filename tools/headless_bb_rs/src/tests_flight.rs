@@ -765,6 +765,51 @@ fn flight_crash_falls_nets_giant_immunity_anti_double_dismount_stuns_sleep_and_m
 }
 
 #[test]
+fn indexed_charge_routes_match_exhaustive_plans_in_order() {
+    let plans = |b: &FlatBattleState, spectral| {
+        let launch = Launch { tile: b.actors[0].tile, ap: 0, fat: 0 };
+        let mut result = Vec::new();
+        each_charge(b, 0, &launch, 1, spectral, |p| result.push(p));
+        result
+    };
+    for (x, y) in [(8, 8), (9, 9), (1, 1)] {
+        for (air, target_air) in [(false, false), (true, false), (true, true)] {
+            let rider = flying_rider_json(1, 0, x, y, "bone_dragon", "wyvern", 5, air, -1, 1.4, 0.8, 11);
+            let foe = solo_flyer_json(2, 1, 5, 5, target_air, 5, 5, 5);
+            let mut b = build_board(3, false, vec![rider, foe], vec![]);
+            if !air {
+                b.actors[0].flight = FlightState::default();
+                b.actors[0].mount.charge.range = 6;
+            }
+            let origin = b.actors[0].tile;
+            let map = std::sync::Arc::make_mut(&mut b.map);
+            for i in 0..map.n_tiles {
+                if i % 11 == 0 { map.levels[i] = 2; }
+                if i % 13 == 0 { map.static_blocked[i] = 1; }
+            }
+            let mut legal = 0;
+            for tile in 0..b.map.n_tiles {
+                if tile as i16 == origin || b.map.tile_dist(origin, tile as i16) > 7 { continue; }
+                b.occ_actor[b.actors[1].tile as usize] = -1;
+                b.actors[1].tile = tile as i16;
+                b.occ_actor[tile] = 1;
+                for turn in [ChargeTurn::None, ChargeTurn::Last, ChargeTurn::Any] {
+                    b.actors[0].mount.charge.turn = turn;
+                    for spectral in [false, true] {
+                        std::sync::Arc::make_mut(&mut b.map).regular_hex_grid = false;
+                        let expected = plans(&b, spectral);
+                        std::sync::Arc::make_mut(&mut b.map).regular_hex_grid = true;
+                        assert_eq!(plans(&b, spectral), expected, "from {origin} to {tile}, {turn:?}, spectral={spectral}");
+                        legal += expected.len();
+                    }
+                }
+            }
+            assert!(legal > 0);
+        }
+    }
+}
+
+#[test]
 fn flight_four_quadrant_dive_and_airborne_charge_spearwall_and_brace() {
     let mut horse_rider = flying_rider_json(1, 0, 5, 5, "warhorse", "horse", 3, false, -1, 1.0, 1.0, 7);
     horse_rider["fl"] = json!(null);

@@ -56,6 +56,9 @@ pub struct FlatMap {
     pub blocks_los: [u8; MAX_TILES],
     pub hides_entity: [u8; MAX_TILES],
     pub neighbors: [[i16; 6]; MAX_TILES],
+    /// Only generated even-q grids guarantee reciprocal neighbors in clockwise order.
+    /// Imported snapshots can supply arbitrary adjacency and use exhaustive routing.
+    pub regular_hex_grid: bool,
     pub dist_mat: Vec<u8>, // n_tiles * n_tiles flat BFS distances
     // Gen 91 Block 0: Pure undirected local fortification breach/window/parapet cover score in [0.0, 1.0].
     pub fort_choke_cover: [f32; MAX_TILES],
