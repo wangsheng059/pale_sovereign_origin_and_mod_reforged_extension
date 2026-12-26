@@ -808,9 +808,9 @@ V.getRiderArchetype <- function( _actor )
     catch (e) { bodyBrush = ""; }
     if (bodyBrush == "pale_lich_body")
         return "lich";
-    if (bodyBrush.find("bust_goblin") == 0)
+    if (bodyBrush.find("bust_goblin") == 0 || bodyBrush.find("bgpu_bust_goblin") == 0)
         return "goblin";
-    if (bodyBrush.find("bust_orc") == 0)
+    if (bodyBrush.find("bust_orc") == 0 || bodyBrush.find("bgpu_bust_orc") == 0 || bodyBrush.find("bust_rf_zombie_orc") == 0)
         return "orc";
     if (bodyBrush.find("pale_ghost") == 0 || bodyBrush.find("bust_ghost") == 0 || bodyBrush.find("bust_rf_banshee") == 0)
         return "ghost";
@@ -818,6 +818,100 @@ V.getRiderArchetype <- function( _actor )
     if (scale > 1.03)
         return "undead_scaled";
     return "human";
+};
+
+// Left-native Orc & Goblin sprite layers (body/head/armor/helmet/injury + custom pale_orc_flight / pale_goblin_flight trim & mask).
+// Never includes right-native pale_mount_* layers or right-native arms_icon / shield_icon (e.g. shield_orc_01), which actor.onFactionChanged flips via !isAlliedWithPlayer().
+V.LeftNativeGreenskinLayers <- [
+    "quiver",
+    "body",
+    "old_body",
+    "body_detail",
+    "tattoo_body",
+    "scar_body",
+    "injury_body",
+    "body_injury",
+    "body_blood",
+    "body_blood_always",
+    "dirt",
+    "armor",
+    "surcoat",
+    "armor_upgrade",
+    "armor_upgrade_back",
+    "armor_upgrade_front",
+    "rf_cape",
+    "rf_surcoat_adornment",
+    "head",
+    "old_head",
+    "head_detail",
+    "tattoo_head",
+    "scar_head",
+    "injury",
+    "helmet",
+    "helmet_damage",
+    "rf_helmet_adornment",
+    "head_blood",
+    "status_rage",
+    "body_rage"
+];
+
+V.isLeftNativeGreenskin <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (_actor == null)
+        return false;
+    local isPl = false;
+    try { isPl = ::isKindOf(_actor, "player"); } catch (e0) { isPl = false; }
+    if (isPl)
+        return false;
+
+    try
+    {
+        local flags = _actor.getFlags();
+        if (flags != null && (flags.has("orc") || flags.has("goblin")))
+            return true;
+    }
+    catch (e1) {}
+
+    try
+    {
+        local skills = _actor.getSkills();
+        if (skills != null && (skills.hasSkill("racial.rf_orc") || skills.hasSkill("racial.orc") || skills.hasSkill("racial.orc_shaman")
+            || skills.hasSkill("racial.goblin") || skills.hasSkill("racial.rf_goblin") || skills.hasSkill("racial.goblin_ambusher")
+            || skills.hasSkill("racial.goblin_shaman") || skills.hasSkill("racial.rf_goblin_wolfrider")))
+        {
+            return true;
+        }
+    }
+    catch (e2) {}
+
+    local bodyBrush = "";
+    try
+    {
+        if (_actor.hasSprite("body") && _actor.getSprite("body").HasBrush)
+            bodyBrush = _actor.getSprite("body").getBrush().Name;
+    }
+    catch (e3) { bodyBrush = ""; }
+    return bodyBrush.find("bust_orc") == 0 || bodyBrush.find("bust_goblin") == 0
+        || bodyBrush.find("bgpu_bust_orc") == 0 || bodyBrush.find("bgpu_bust_goblin") == 0
+        || bodyBrush.find("bust_rf_zombie_orc") == 0;
+};
+
+V.syncLeftNativeGreenskinFacing <- function( _actor )
+{
+    _actor = unwrapActor(_actor);
+    if (!this.isLeftNativeGreenskin(_actor))
+        return false;
+    local flip = false;
+    try { flip = _actor.isAlliedWithPlayer(); } catch (e) { flip = false; }
+    foreach (layer in this.LeftNativeGreenskinLayers)
+    {
+        if (_actor.hasSprite(layer))
+        {
+            try { _actor.getSprite(layer).setHorizontalFlipping(flip); } catch (eL) {}
+        }
+    }
+    return true;
 };
 
 // Return an empty name for the hands-free pose. Never change the loadout
@@ -1300,6 +1394,7 @@ V.applyMounted <- function( _actor, _state, _setDirty = true )
 
     local flip = true;
     try { flip = !_actor.isAlliedWithPlayer(); } catch (e) { flip = false; }
+    this.syncLeftNativeGreenskinFacing(_actor);
 
     local visualMountID = useSpectralHorse ? "spectral_warhorse" : mountID;
     local layout = this.computeLayout(_actor, _state.Family.ID, flip, visualMountID);
@@ -1999,6 +2094,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
             catch (e) {}
         }
         __original(_appearance, _setDirty);
+        V.syncLeftNativeGreenskinFacing(this);
         local state = M.getState(this);
         vis = V.getVis(this);
         if ((state != null && state.Riding) || (vis != null && vis.Active))
@@ -2012,6 +2108,7 @@ mod.hook("scripts/entity/tactical/actor", function(q)
     q.onFactionChanged = @(__original) function()
     {
         __original();
+        V.syncLeftNativeGreenskinFacing(this);
         local state = M.getState(this);
         local vis = V.getVis(this);
         if ((state != null && state.Riding) || (vis != null && vis.Active))

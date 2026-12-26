@@ -45,6 +45,13 @@ this.pale_bat_blood_shriek <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function onCombatStarted()
     {
         this.m.CooldownLeft = 0;
@@ -106,6 +113,8 @@ this.pale_bat_blood_shriek <- ::inherit("scripts/skills/skill", {
             return false;
 
         this.m.CooldownLeft = 2;
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("bat_shriek", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         target.getSkills().add(::new("scripts/skills/effects/pale_bat_shrieked_effect"));
         target.checkMorale(-1, -15, ::Const.MoraleCheckType.MentalAttack);
         if (!target.isHiddenToPlayer())

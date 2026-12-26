@@ -156,6 +156,7 @@
         "flight_charge",
         "flight_ai",
         "flight_visuals",
+        "flight_skill_fx",
         "flight_ui"
     ])
     {

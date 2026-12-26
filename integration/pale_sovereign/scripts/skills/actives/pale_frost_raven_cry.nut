@@ -45,6 +45,13 @@ this.pale_frost_raven_cry <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function onCombatStarted()
     {
         this.m.CooldownLeft = 0;
@@ -104,6 +111,8 @@ this.pale_frost_raven_cry <- ::inherit("scripts/skills/skill", {
             return false;
 
         this.m.CooldownLeft = 2;
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("frost_raven_cry", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         local upg = null;
         try
         {

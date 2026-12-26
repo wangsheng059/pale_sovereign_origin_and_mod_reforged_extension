@@ -35,7 +35,60 @@ local F = A.Frontline;
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_line_breaker", function(q) {
     q.onEvaluate = @(__original) function( _entity ) {
         local score = __original(_entity);
-        if (score <= 0 || !::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
+        if (score <= 0 || _entity == null || ::MSU.isNull(_entity))
+            return score;
+
+        // Allied PlayerAnimals Unhold fling_back safety (always active regardless of Autopilot settings):
+        // never target any allied unit, and never fling a dangerous melee enemy directly onto an unengaged Player caster/ranged brother behind the Unhold.
+        if (_entity.getFaction() == ::Const.Faction.PlayerAnimals || _entity.isAlliedWithPlayer())
+        {
+            if (this.m.TargetTile != null && this.m.TargetTile.IsOccupiedByActor)
+            {
+                local lbTgt = this.m.TargetTile.getEntity();
+                if (lbTgt == null || ::MSU.isNull(lbTgt) || lbTgt.isAlliedWith(_entity))
+                {
+                    this.m.TargetTile = null;
+                    return ::Const.AI.Behavior.Score.Zero;
+                }
+                if (this.m.Skill != null && this.m.Skill.getID() == "actives.fling_back" && F.isHeavyMeleeThreat(lbTgt))
+                {
+                    local myTile = _entity.getTile();
+                    if (myTile != null)
+                    {
+                        local d0 = myTile.getDirectionTo(this.m.TargetTile);
+                        local dBack = (d0 + 3) % 6;
+                        local landTile = null;
+                        foreach (cd in [dBack, (dBack + 1) % 6, (dBack + 5) % 6])
+                        {
+                            if (!myTile.hasNextTile(cd)) continue;
+                            local cand = myTile.getNextTile(cd);
+                            if (cand != null && cand.IsEmpty && ::Math.abs(cand.Level - myTile.Level) <= 1)
+                            {
+                                landTile = cand;
+                                break;
+                            }
+                        }
+                        if (landTile != null)
+                        {
+                            foreach (bro in ::Tactical.Entities.getInstancesOfFaction(::Const.Faction.Player))
+                            {
+                                if (bro == null || ::MSU.isNull(bro) || !bro.isAlive() || !bro.isPlacedOnMap()) continue;
+                                local bt = bro.getTile();
+                                if (bt != null && (F.isCasterRole(bro) || F.isRangedRole(bro))
+                                    && landTile.getDistanceTo(bt) <= 1
+                                    && bt.getZoneOfControlCountOtherThan(bro.getAlliedFactions()) == 0)
+                                {
+                                    this.m.TargetTile = null;
+                                    return ::Const.AI.Behavior.Score.Zero;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!::Autopilot.isUnderAIControl(_entity) || !::Autopilot.conf("bgpSmartFrontline"))
             return score;
         if (::BGP.hasShield(_entity))
         {
@@ -66,6 +119,73 @@ local F = A.Frontline;
                 return ::Const.AI.Behavior.Score.Zero;
         }
         return score;
+    };
+});
+
+// Allied Unhold unstoppable_charge safety: never land an Unstoppable Charge adjacent to any allied unit
+// (brothers, Mentor, or resurrected PlayerAnimals zombies/pets) where the landing shockwave could stun/shove allies;
+// re-aim to a clean 0-ally enemy-adjacent landing tile when available, or yield to normal melee walk + sweep.
+::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_charge", function(q) {
+    q.onEvaluate = @(__original) function( _entity ) {
+        local score = __original(_entity);
+        if (score <= 0 || _entity == null || ::MSU.isNull(_entity))
+            return score;
+        if (!(_entity.getFaction() == ::Const.Faction.PlayerAnimals || _entity.isAlliedWithPlayer()))
+            return score;
+        local sk = null;
+        try { sk = this.m.Skill; } catch (eChSk) { sk = null; }
+        if (sk == null || sk.getID() != "actives.unstoppable_charge" || this.m.TargetTile == null)
+            return score;
+
+        local countAdj = function( _tile )
+        {
+            local allies = 0, enemies = 0;
+            for (local d = 0; d < 6; ++d)
+            {
+                if (!_tile.hasNextTile(d)) continue;
+                local nt = _tile.getNextTile(d);
+                if (nt == null || !nt.IsOccupiedByActor || ::Math.abs(nt.Level - _tile.Level) > 1) continue;
+                local occ = nt.getEntity();
+                if (occ == null || ::MSU.isNull(occ) || !occ.isAlive() || occ.isDying() || occ.getID() == _entity.getID()) continue;
+                if (occ.isAlliedWith(_entity)) ++allies;
+                else ++enemies;
+            }
+            return { Allies = allies, Enemies = enemies };
+        };
+
+        local cur = countAdj(this.m.TargetTile);
+        if (cur.Allies == 0 && cur.Enemies >= 1)
+            return score;
+
+        local myTile = _entity.getTile();
+        if (myTile != null)
+        {
+            local maxR = sk.getMaxRange();
+            local cands = F.tilesInRange(myTile, 1, maxR);
+            local bestTile = null;
+            local bestEnemies = 0;
+            foreach (cand in cands)
+            {
+                if (cand == null || !cand.IsEmpty) continue;
+                local usable = false;
+                try { usable = sk.isUsableOn(cand, myTile); } catch (eUs) { usable = false; }
+                if (!usable) continue;
+                local adj = countAdj(cand);
+                if (adj.Allies == 0 && adj.Enemies > bestEnemies)
+                {
+                    bestEnemies = adj.Enemies;
+                    bestTile = cand;
+                }
+            }
+            if (bestTile != null)
+            {
+                this.m.TargetTile = bestTile;
+                return score;
+            }
+        }
+
+        this.m.TargetTile = null;
+        return ::Const.AI.Behavior.Score.Zero;
     };
 });
 

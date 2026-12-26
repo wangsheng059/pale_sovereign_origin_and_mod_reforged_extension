@@ -34,6 +34,13 @@ this.pale_gargoyle_petrify <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function onCombatStarted()
     {
         this.m.CooldownLeft = 0;
@@ -76,6 +83,8 @@ this.pale_gargoyle_petrify <- ::inherit("scripts/skills/skill", {
     function onUse( _user, _targetTile )
     {
         this.m.CooldownLeft = 2;
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("gargoyle_petrify", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         _user.getSkills().add(::new("scripts/skills/effects/pale_gargoyle_petrified_effect"));
         return true;
     }

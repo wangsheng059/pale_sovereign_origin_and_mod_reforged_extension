@@ -587,7 +587,7 @@ mod.hook("scripts/skills/skill_container", function(q)
 });
 
 // ───────────────────────── 5. P3 Tactical Entity Registration (§5.1, §6.1, §6.3) ─────────────────────────
-FC.registerEntity("OrcShaman", "兽人萨满", "兽人萨满", "orc_shaman_orientation", ::Const.FactionType.Orcs, {
+FC.registerEntity("OrcShaman", "兽人萨满", "兽人萨满", "orc_01_orientation", ::Const.FactionType.Orcs, {
     Unit = {
         ID = "Unit.Pale.OrcShaman",
         Troop = "OrcShaman",

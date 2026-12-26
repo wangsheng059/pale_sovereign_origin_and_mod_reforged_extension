@@ -285,12 +285,28 @@ F.hasRallyBeneficiaryInRange <- function( _actor, _maxRange = 4 )
 // Gen 35: Zero-friendly-fire & timing optimization for Polearm Reap, 2H Hammer Shatter / Swings, Line Splits, 360 Thresh/Round Swing,
 // Cleaver Decapitate (both player brothers & Lich King / PlayerAnimals), and Mace Strike Down / Knock Out!
 // Note: when empty-tile shift aiming is selected to avoid friendly fire, onExecute safely invokes skill.use(TargetTile) directly.
+local function isAlliedBeastAoEActor( _entity )
+{
+    if (_entity == null || ::MSU.isNull(_entity))
+        return false;
+    try {
+        if (_entity.getFaction() == ::Const.Faction.PlayerAnimals)
+        {
+            local sk = _entity.getSkills();
+            if (sk != null && (sk.hasSkill("actives.sweep") || sk.hasSkill("actives.uproot")))
+                return true;
+        }
+    } catch (e) {}
+    return false;
+}
+
 local function safeEmptyTileAoEExecute( _behavior, _entity )
 {
     local sk = null;
     try { sk = _behavior.m.Skill; } catch (eAoESk) { sk = null; }
-    if (::Autopilot.conf("bgpSmartFrontline")
-        && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals)
+    if (((::Autopilot.conf("bgpSmartFrontline")
+            && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
+            || isAlliedBeastAoEActor(_entity))
         && _behavior.m.TargetTile != null && !_behavior.m.TargetTile.IsOccupiedByActor
         && sk != null)
     {
@@ -333,8 +349,9 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
 
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_swing", function(q) {
     q.evaluate = @(__original) function( _entity ) {
-        if (::Autopilot.conf("bgpSmartFrontline")
-            && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
+        if ((::Autopilot.conf("bgpSmartFrontline")
+                && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
+            || isAlliedBeastAoEActor(_entity))
         {
             try { this.m.Thread = null; } catch (e) {}
             this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartMeleeAoE(this, _entity, 0.0, "swing") : ::Const.AI.Behavior.Score.Zero;
@@ -351,8 +368,9 @@ local function safeEmptyTileAoEExecute( _behavior, _entity )
 
 ::BGP.HooksMod.hook("scripts/ai/tactical/behaviors/ai_attack_split", function(q) {
     q.evaluate = @(__original) function( _entity ) {
-        if (::Autopilot.conf("bgpSmartFrontline")
-            && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
+        if ((::Autopilot.conf("bgpSmartFrontline")
+                && (::Autopilot.isUnderAIControl(_entity) || _entity.getFaction() == ::Const.Faction.PlayerAnimals))
+            || isAlliedBeastAoEActor(_entity))
         {
             try { this.m.Thread = null; } catch (e) {}
             this.m.Score = F.isLivePlacedActor(_entity) ? F.evaluateSmartMeleeAoE(this, _entity, 0.0, "split") : ::Const.AI.Behavior.Score.Zero;

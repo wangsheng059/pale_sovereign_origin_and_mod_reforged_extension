@@ -61,6 +61,13 @@ this.orc_shaman_skull_crack <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
@@ -144,6 +151,11 @@ this.orc_shaman_skull_crack <- ::inherit("scripts/skills/skill", {
             return false;
 
         this.m.CooldownLeft = 2;
+
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            ::PaleSovereign.playFlightSkillFX("orc_skull_crack", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
+        }
 
         if (this.m.SoundOnHit.len() > 0 && !target.isHiddenToPlayer())
         {

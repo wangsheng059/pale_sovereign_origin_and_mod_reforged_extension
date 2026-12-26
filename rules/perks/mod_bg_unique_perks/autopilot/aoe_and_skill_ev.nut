@@ -672,8 +672,15 @@ foreach (_k, _v in {
         local tiles = this.getAoEAffectedTiles(_originTile, _targetTile, sid, maxLvl, _lineLen);
 
         local alliesHit = 0;
+        local alliesSkipped = 0;
+        local allyImmuneArc = (sid == "actives.sweep" || sid == "actives.uproot")
+            && (_actor.isAlliedWithPlayer()
+                || _actor.getFaction() == ::Const.Faction.Player
+                || _actor.getFaction() == ::Const.Faction.PlayerAnimals
+                || _actor.getFlags().has("bgp_necro_minion"));
         local activeEnemies = 0;
         local fleeingEnemies = 0;
+        local fleeingValue = 0.0;
         local lethalKills = 0;
         local priorityKills = 0;
         local totalExpHP = 0.0;
@@ -702,7 +709,10 @@ foreach (_k, _v in {
             if (occ.getID() == _actor.getID()) continue;
             if (occ.isAlliedWith(_actor))
             {
-                ++alliesHit;
+                if (allyImmuneArc)
+                    ++alliesSkipped;
+                else
+                    ++alliesHit;
                 continue;
             }
             if (!occ.isAttackable() || occ.isHiddenToPlayer() || !t.IsVisibleForPlayer)
@@ -712,6 +722,8 @@ foreach (_k, _v in {
             if (isFleeing)
             {
                 ++fleeingEnemies;
+                local edFl = this.computeSkillExpectedDamage(_actor, _skill, occ, _originTile);
+                fleeingValue += edFl.ExpVal * 0.60;
                 continue;
             }
             ++activeEnemies;
@@ -782,12 +794,16 @@ foreach (_k, _v in {
         }
 
         local avgHit = activeEnemies > 0 ? (hitSum / activeEnemies) : 0.0;
+        if (alliesSkipped > 0)
+            totalValue = ::Math.maxf(0.1, totalValue - alliesSkipped * 0.5);
 
         return {
             AimTile = _targetTile,
             AlliesHit = alliesHit,
+            AlliesSkipped = alliesSkipped,
             ActiveEnemies = activeEnemies,
             FleeingEnemies = fleeingEnemies,
+            FleeingValue = fleeingValue,
             LethalKills = lethalKills,
             PriorityKills = priorityKills,
             TotalExpHP = totalExpHP,
@@ -1006,6 +1022,8 @@ foreach (_k, _v in {
         local availFat = _actor.getFatigueMax() - _actor.getFatigue();
         local fatAfter = availFat - skill.getFatigueCost();
         local single = this.bestSingleTargetMetric(_actor, myTile, info, skill);
+        // Monster AoE-only fighters (e.g. Unhold actives.sweep, Schrat actives.uproot) have no non-AoE weapon Skill 1.
+        local isPrimaryAoEOnly = (single.Skill == null);
 
         local bestEval = null;
         local aimCandidates = (_kind == "thresh") ? [myTile.hasNextTile(0) ? myTile.getNextTile(0) : null] : this.collectAoEAimTiles(myTile, skill);
@@ -1039,42 +1057,54 @@ foreach (_k, _v in {
             // HARD ZERO FRIENDLY-FIRE RULE: never hit ANY ally (brothers, Mentor, Lich King, pets, undead allies)!
             if (ev.AlliesHit > 0)
                 continue;
-            // Do not swing/split/thresh at dist 1 into an active enemy Riposte at unsafe hit chance (2-tile Reap is exempt).
-            if (_kind != "reap" && ("UnsafeRiposteHits" in ev) && ev.UnsafeRiposteHits > 0)
-                continue;
-            // Require at least 2 active non-fleeing enemies hit (3+ for 360-degree thresh/round_swing unless multi-kill).
-            if (_kind == "thresh")
+            if (isPrimaryAoEOnly)
             {
-                if (ev.ActiveEnemies < 3 && !(ev.ActiveEnemies == 2 && ev.LethalKills >= 2 && fatAfter >= 14))
+                if (ev.ActiveEnemies < 1 && ev.FleeingEnemies < 1)
                     continue;
+                if (ev.ActiveEnemies == 0)
+                    ev.TotalValue = ::Math.maxf(1.0, ev.FleeingValue - ev.AlliesSkipped * 0.5);
+                if (_kind != "reap" && ("UnsafeRiposteHits" in ev) && ev.UnsafeRiposteHits > 0)
+                    ev.TotalValue *= 0.65;
             }
             else
             {
-                if (ev.ActiveEnemies < 2)
+                // Do not swing/split/thresh at dist 1 into an active enemy Riposte at unsafe hit chance (2-tile Reap is exempt).
+                if (_kind != "reap" && ("UnsafeRiposteHits" in ev) && ev.UnsafeRiposteHits > 0)
+                    continue;
+                // Require at least 2 active non-fleeing enemies hit (3+ for 360-degree thresh/round_swing unless multi-kill).
+                if (_kind == "thresh")
+                {
+                    if (ev.ActiveEnemies < 3 && !(ev.ActiveEnemies == 2 && ev.LethalKills >= 2 && fatAfter >= 14))
+                        continue;
+                }
+                else
+                {
+                    if (ev.ActiveEnemies < 2)
+                        continue;
+                }
+                // Do not waste 2x fatigue grazing Shieldwall/Riposte turtles at poor hit chance with zero kills,
+                // while allowing 3-target sweeps and Reforged Sweeping Strikes (+3 Reach debuff even on miss) against shield lines.
+                local hasSweeping = (_kind == "swing" || _kind == "split") && _actor.getSkills().hasSkill("perk.rf_sweeping_strikes");
+                local defFloor = (ev.ActiveEnemies >= 3) ? 34 : (hasSweeping ? 40 : 52);
+                if (ev.LethalKills == 0 && ev.NonDefBuffEnemies == 0 && ev.AvgHit < defFloor)
+                    continue;
+                if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && ev.AvgHit < (hasSweeping ? 34 : 38))
+                    continue;
+                // Fatigue headroom gate for non-lethal 2-target AoEs.
+                if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && fatAfter < 10)
+                    continue;
+
+                // UNIVERSAL UNIFIED EXPECTED-VALUE COMPETITION GATE:
+                // Compares AoE CompVal = Sum(part-aware ExpDmg + Head/Body Injury + P(kill)*KillMorale)
+                // directly against Skill-1 AP-normalized BestCompVal * reqMult (scaled by extra Fatigue, tiredness, and 360 risk).
+                // Smooth & continuous (never absolute): a reliable Skill-1 wounded finish beats marginal 2-man AoEs,
+                // while a multi-kill AoE or overwhelming 3-man sweep still cleanly wins over a routine single finish!
+                local reqMult = this.computeAoERequiredMult(_actor, skill, single, ev, _kind, 0);
+                if (single.UrgentKillID != -1 && ev.LethalKills == 0)
+                    reqMult += (hasSweeping || ev.ActiveEnemies >= 3) ? 0.08 : 0.18;
+                if (single.BestCompVal > 0.0 && ev.CompVal < single.BestCompVal * reqMult)
                     continue;
             }
-            // Do not waste 2x fatigue grazing Shieldwall/Riposte turtles at poor hit chance with zero kills,
-            // while allowing 3-target sweeps and Reforged Sweeping Strikes (+3 Reach debuff even on miss) against shield lines.
-            local hasSweeping = (_kind == "swing" || _kind == "split") && _actor.getSkills().hasSkill("perk.rf_sweeping_strikes");
-            local defFloor = (ev.ActiveEnemies >= 3) ? 34 : (hasSweeping ? 40 : 52);
-            if (ev.LethalKills == 0 && ev.NonDefBuffEnemies == 0 && ev.AvgHit < defFloor)
-                continue;
-            if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && ev.AvgHit < (hasSweeping ? 34 : 38))
-                continue;
-            // Fatigue headroom gate for non-lethal 2-target AoEs.
-            if (ev.ActiveEnemies == 2 && ev.LethalKills == 0 && fatAfter < 10)
-                continue;
-
-            // UNIVERSAL UNIFIED EXPECTED-VALUE COMPETITION GATE:
-            // Compares AoE CompVal = Sum(part-aware ExpDmg + Head/Body Injury + P(kill)*KillMorale)
-            // directly against Skill-1 AP-normalized BestCompVal * reqMult (scaled by extra Fatigue, tiredness, and 360 risk).
-            // Smooth & continuous (never absolute): a reliable Skill-1 wounded finish beats marginal 2-man AoEs,
-            // while a multi-kill AoE or overwhelming 3-man sweep still cleanly wins over a routine single finish!
-            local reqMult = this.computeAoERequiredMult(_actor, skill, single, ev, _kind, 0);
-            if (single.UrgentKillID != -1 && ev.LethalKills == 0)
-                reqMult += (hasSweeping || ev.ActiveEnemies >= 3) ? 0.08 : 0.18;
-            if (single.BestCompVal > 0.0 && ev.CompVal < single.BestCompVal * reqMult)
-                continue;
 
             if (bestEval == null || ev.TotalValue > bestEval.TotalValue)
                 bestEval = ev;

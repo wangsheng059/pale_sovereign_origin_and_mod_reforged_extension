@@ -263,7 +263,7 @@ local goblinFacingLayers = [
 	};
 });
 
-foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "serpent", "spider"])
+foreach (beastClass in ["ghoul", "direwolf", "hyena", "wolf", "alp", "schrat", "serpent", "spider", "unhold", "unhold_bog", "unhold_frost"])
 {
 	::BGP.HooksMod.hook("scripts/entity/tactical/enemies/" + beastClass, function(q)
 	{
@@ -574,5 +574,81 @@ local function bgpIsPlayerAlliedActor( _actor )
 				a.getSkills().add(::new("scripts/skills/effects/rf_draugr_restless_effect"));
 			}
 		}
+	};
+});
+
+// Allied-safe Unhold & Schrat monster AoE/displacement skills when fighting on the player's side
+// (covers resurrected bgp_undead_unhold* / bgp_undead_schrat, bound bgp_pet_unhold*, and living companions_unhold):
+// 1. sweep_skill / sweep_zoc_skill / uproot_skill / uproot_zoc_skill never directly target an allied tile and skip
+//    allied units (`isAlliedWith(_user)`, both Player brothers and PlayerAnimals resurrected zombies/minions/pets)
+//    inside attackEntity so side-arc / line tiles inflict 0 friendly attacks, 0 damage, 0 knockback, and 0 stagger.
+// 2. fling_back_skill never targets or displaces an allied unit.
+foreach (safeArcSkill in [
+	"scripts/skills/actives/sweep_skill",
+	"scripts/skills/actives/sweep_zoc_skill",
+	"scripts/skills/actives/uproot_skill",
+	"scripts/skills/actives/uproot_zoc_skill"
+])
+{
+	::BGP.HooksMod.hook(safeArcSkill, function(q)
+	{
+		q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+		{
+			if (!__original(_originTile, _targetTile))
+				return false;
+			if (_targetTile != null && _targetTile.IsOccupiedByActor)
+			{
+				local actor = null;
+				try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+				if (bgpIsPlayerAlliedActor(actor))
+				{
+					local tgt = _targetTile.getEntity();
+					if (tgt != null && !::MSU.isNull(tgt) && tgt.isAlliedWith(actor))
+						return false;
+				}
+			}
+			return true;
+		};
+
+		q.attackEntity = @(__original) function( _user, _targetEntity, _allowDiversion = true )
+		{
+			if (_user != null && _targetEntity != null && !::MSU.isNull(_user) && !::MSU.isNull(_targetEntity)
+				&& bgpIsPlayerAlliedActor(_user) && _targetEntity.isAlliedWith(_user))
+				return false;
+			return __original(_user, _targetEntity, _allowDiversion);
+		};
+	});
+}
+
+::BGP.HooksMod.hook("scripts/skills/actives/fling_back_skill", function(q)
+{
+	q.onVerifyTarget = @(__original) function( _originTile, _targetTile )
+	{
+		if (!__original(_originTile, _targetTile))
+			return false;
+		if (_targetTile == null || !_targetTile.IsOccupiedByActor)
+			return false;
+		local actor = null;
+		try { actor = this.getContainer().getActor(); } catch (e) { actor = null; }
+		if (bgpIsPlayerAlliedActor(actor))
+		{
+			local tgt = _targetTile.getEntity();
+			if (tgt == null || ::MSU.isNull(tgt) || tgt.isAlliedWith(actor))
+				return false;
+		}
+		return true;
+	};
+
+	q.onUse = @(__original) function( _user, _targetTile )
+	{
+		if (bgpIsPlayerAlliedActor(_user))
+		{
+			if (_targetTile == null || !_targetTile.IsOccupiedByActor)
+				return false;
+			local tgt = _targetTile.getEntity();
+			if (tgt == null || ::MSU.isNull(tgt) || tgt.isAlliedWith(_user))
+				return false;
+		}
+		return __original(_user, _targetTile);
 	};
 });

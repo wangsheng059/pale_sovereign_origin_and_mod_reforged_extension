@@ -31,6 +31,13 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 3;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -171,6 +178,18 @@ this.pale_wheel_about <- ::inherit("scripts/skills/skill", {
         local M = ::PaleSovereign.Mounts, state = this.getState();
         if (state == null || !state.Riding)
             return false;
+        local originTile = _user.isPlacedOnMap() ? _user.getTile() : null;
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            local airborne = "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isAirborne(_user);
+            local isUndead = state.Mount != null && ("Undead" in state.Mount && state.Mount.Undead);
+            local famID = state.Family != null ? state.Family.ID : "";
+            ::PaleSovereign.playFlightSkillFX("wheel_about", originTile, _targetTile, {
+                Airborne = airborne,
+                IsUndead = isUndead,
+                FamilyID = famID
+            });
+        }
         state.Turn.Wheeled = true;
         state.Turn.OwnTile = _targetTile;
         state.WheelUntil = ::Time.getRound() + 1;

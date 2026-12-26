@@ -45,6 +45,13 @@ this.pale_barrow_crows_blind <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function onCombatStarted()
     {
         this.m.CooldownLeft = 0;
@@ -104,6 +111,8 @@ this.pale_barrow_crows_blind <- ::inherit("scripts/skills/skill", {
             return false;
 
         this.m.CooldownLeft = 1;
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("crows_blind", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         target.getSkills().add(::new("scripts/skills/effects/pale_crow_blinded_effect"));
         if (!target.isHiddenToPlayer())
         {

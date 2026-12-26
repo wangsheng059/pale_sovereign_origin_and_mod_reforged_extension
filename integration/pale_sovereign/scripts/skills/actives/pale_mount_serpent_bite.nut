@@ -52,6 +52,13 @@ this.pale_mount_serpent_bite <- ::inherit("scripts/skills/skill", {
         this.m.DamageType.add(::Const.Damage.DamageType.Piercing);
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -203,7 +210,10 @@ this.pale_mount_serpent_bite <- ::inherit("scripts/skills/skill", {
         local target = _targetTile.getEntity();
         ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
         this.m.UsesThisTurn += 1;
+        this.spawnAttackEffect(_targetTile, "AttackEffectClaws" in ::Const.Tactical ? ::Const.Tactical.AttackEffectClaws : ::Const.Tactical.AttackEffectThrust);
         local hit = this.attackEntity(_user, target);
+        if (hit && "PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("mount_serpent_bite", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         _user.getSkills().update();
         return hit;
     }

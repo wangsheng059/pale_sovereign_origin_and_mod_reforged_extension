@@ -45,6 +45,13 @@ this.pale_mount_bat_shriek <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -154,6 +161,8 @@ this.pale_mount_bat_shriek <- ::inherit("scripts/skills/skill", {
         local target = _targetTile.getEntity();
         this.m.CooldownLeft = 2;
         ::PaleSovereign.Mounts.addMountFatigue(_user, this.getMountFatigueCost());
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("bat_shriek", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
         target.getSkills().add(::new("scripts/skills/effects/pale_bat_shrieked_effect"));
         target.checkMorale(-1, -15, ::Const.MoraleCheckType.MentalAttack);
         if (!target.isHiddenToPlayer())

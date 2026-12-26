@@ -42,6 +42,13 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 4;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -247,10 +254,17 @@ this.pale_mount_web <- ::inherit("scripts/skills/skill", {
         this.applyWebVisual(target);
 
         local poisonNote = "";
+        local poisoned = false;
         if (state.Mount.ID == "venomfang_spider" && !target.getCurrentProperties().IsImmuneToPoison)
         {
             skills.add(::new("scripts/skills/effects/spider_poison_effect"));
             poisonNote = "并使其感染蛛毒";
+            poisoned = true;
+        }
+
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            ::PaleSovereign.playFlightSkillFX("mount_web", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, { Poisoned = poisoned });
         }
 
         skills.update();

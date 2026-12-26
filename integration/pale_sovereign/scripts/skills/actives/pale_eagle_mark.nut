@@ -29,6 +29,13 @@ this.pale_eagle_mark <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 9;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getActorSafe()
     {
         local container = this.getContainer();
@@ -127,6 +134,9 @@ this.pale_eagle_mark <- ::inherit("scripts/skills/skill", {
         local target = _targetTile.getEntity();
         if (target == null || ::MSU.isNull(target) || !target.isAlive())
             return false;
-        return ::PaleSovereign.Flight.applyEagleMark(_user, target);
+        local ok = ::PaleSovereign.Flight.applyEagleMark(_user, target);
+        if (ok && "PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("eagle_mark", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
+        return ok;
     }
 });

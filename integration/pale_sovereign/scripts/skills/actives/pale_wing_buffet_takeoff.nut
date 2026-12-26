@@ -30,6 +30,13 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
         this.m.FatigueCost = 26;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getActorSafe()
     {
         local container = this.getContainer();
@@ -201,19 +208,23 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
             hostiles.push({ Entity = e, Tile = t, Dir = dir });
         }
 
+        local pushedTiles = [];
         foreach (entry in hostiles)
         {
             local e = entry.Entity;
             local t = entry.Tile;
             local ep = e.getCurrentProperties();
+            local landedTile = t;
             if (!ep.IsImmuneToKnockBackAndGrab && !ep.IsRooted && t.hasNextTile(entry.Dir))
             {
                 local pushTile = t.getNextTile(entry.Dir);
                 if (pushTile.IsEmpty && pushTile.Type != ::Const.Tactical.TerrainType.Impassable && ::Math.abs(pushTile.Level - t.Level) <= 1)
                 {
                     ::Tactical.getNavigator().teleport(e, pushTile, null, null, true);
+                    landedTile = pushTile;
                 }
             }
+            pushedTiles.push(landedTile);
             if (!e.getSkills().hasSkill("effects.staggered"))
                 e.getSkills().add(::new("scripts/skills/effects/staggered_effect"));
         }
@@ -229,7 +240,21 @@ this.pale_wing_buffet_takeoff <- ::inherit("scripts/skills/skill", {
             CooldownTurns = 2
         });
         if (ok)
+        {
             this.m.CooldownUntilRound = round + 3;
+            if ("playFlightSkillFX" in ::PaleSovereign)
+            {
+                local mSt = M.getState(_user);
+                local isUndead = onBoneDragon || (_user.getFlags() != null && _user.getFlags().has("undead")) || (mSt != null && mSt.Mount != null && ("Undead" in mSt.Mount && mSt.Mount.Undead));
+                local famID = F.getFlyerFamilyID(_user);
+                ::PaleSovereign.playFlightSkillFX("wing_buffet_takeoff", origin, origin, {
+                    OnBoneDragon = onBoneDragon,
+                    IsUndead = isUndead,
+                    FamilyID = famID,
+                    PushedTiles = pushedTiles
+                });
+            }
+        }
         return ok;
     }
 });

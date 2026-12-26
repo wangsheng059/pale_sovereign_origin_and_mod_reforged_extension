@@ -34,6 +34,13 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 1;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getActorSafe()
     {
         local container = this.getContainer();
@@ -222,6 +229,9 @@ this.pale_vulture_scavenge <- ::inherit("scripts/skills/skill", {
             if (!_user.isHiddenToPlayer())
                 ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 掠食尸骸，恢复 [b]" + gained + "[/b] 点生命值");
         }
+
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("vulture_scavenge", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 
         F.refreshWingInjury(_user);
         _user.getSkills().update();

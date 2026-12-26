@@ -1623,18 +1623,24 @@ FV.spawnStanceFX <- function( _actor, _heavy = false )
     local dustBrushes = [];
     try
     {
-        if (tile.Type == ::Const.Tactical.TerrainType.Snow)
+        local TT = ::Const.Tactical.TerrainType;
+        local isSnow = ("Snow" in TT && tile.Type == TT.Snow) || ("Tundra" in TT && tile.Type == TT.Tundra);
+        local isSand = ("Sand" in TT && tile.Type == TT.Sand) || ("Desert" in TT && tile.Type == TT.Desert);
+        if (isSnow)
         {
+            if (::doesBrushExist("pale_fx_takeoff_dust_snow")) dustBrushes.push("pale_fx_takeoff_dust_snow");
             if (::doesBrushExist("pale_fx_flight_dust_snow_01")) dustBrushes.push("pale_fx_flight_dust_snow_01");
             if (::doesBrushExist("pale_fx_flight_dust_snow_02")) dustBrushes.push("pale_fx_flight_dust_snow_02");
         }
-        else if (tile.Type == ::Const.Tactical.TerrainType.Sand || tile.Type == ::Const.Tactical.TerrainType.Desert)
+        else if (isSand)
         {
+            if (::doesBrushExist("pale_fx_takeoff_dust_sand")) dustBrushes.push("pale_fx_takeoff_dust_sand");
             if (::doesBrushExist("pale_fx_flight_dust_sand_01")) dustBrushes.push("pale_fx_flight_dust_sand_01");
             if (::doesBrushExist("pale_fx_flight_dust_sand_02")) dustBrushes.push("pale_fx_flight_dust_sand_02");
         }
         else
         {
+            if (::doesBrushExist("pale_fx_takeoff_dust_grass")) dustBrushes.push("pale_fx_takeoff_dust_grass");
             if (::doesBrushExist("pale_fx_flight_dust_grass_01")) dustBrushes.push("pale_fx_flight_dust_grass_01");
             if (::doesBrushExist("pale_fx_flight_dust_grass_02")) dustBrushes.push("pale_fx_flight_dust_grass_02");
         }
@@ -1891,6 +1897,7 @@ FV.preloadResources <- function()
         "gfx/pale_flight_p3_fx.png",
         "gfx/pale_flight_p4_1_fx.png",
         "gfx/pale_flight_p4_34_fx.png",
+        "gfx/pale_crusader_fx.png",
         "gfx/ui/pale_flight_p3_icons.png",
         "gfx/ui/pale_flight_p4_1_icons.png",
         "gfx/ui/pale_flight_p4_2_icons.png",

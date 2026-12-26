@@ -55,6 +55,13 @@ this.pale_flamewing_breath <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function onCombatStarted()
     {
         this.m.CooldownLeft = 0;
@@ -159,6 +166,11 @@ this.pale_flamewing_breath <- ::inherit("scripts/skills/skill", {
         if (_targetTile.IsOccupiedByActor && "PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign)
         {
             targetLayerAir = ::PaleSovereign.Flight.isAirborne(_targetTile.getEntity());
+        }
+
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            ::PaleSovereign.playFlightSkillFX("flamewing_breath", originTile, _targetTile, { Tiles = tiles, TargetLayerAir = targetLayerAir });
         }
 
         local anyHit = false;

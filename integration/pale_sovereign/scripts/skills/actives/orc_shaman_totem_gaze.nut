@@ -70,6 +70,13 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getTooltip()
     {
         local ret = this.getRangedTooltip(this.getDefaultTooltip());
@@ -163,6 +170,10 @@ this.orc_shaman_totem_gaze <- ::inherit("scripts/skills/skill", {
             ::Tactical.spawnProjectileEffect(brush, _fromTile, _toTile, 1.0, 1.4, true, false);
         }
         catch (_e) {}
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            ::PaleSovereign.playFlightSkillFX("orc_totem_gaze_shot", _fromTile, _toTile);
+        }
     }
 
     function findRayContinuationTarget( _originTile, _deadTile, _user )

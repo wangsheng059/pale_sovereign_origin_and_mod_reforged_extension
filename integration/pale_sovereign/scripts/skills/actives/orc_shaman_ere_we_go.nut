@@ -49,6 +49,13 @@ this.orc_shaman_ere_we_go <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getTooltip()
     {
         local ret = this.getDefaultUtilityTooltip();
@@ -107,7 +114,7 @@ this.orc_shaman_ere_we_go <- ::inherit("scripts/skills/skill", {
         return target.isAlliedWith(user);
     }
 
-    function applyBuffToTile( _user, _tile )
+    function applyBuffToTile( _user, _tile, _buffedTiles = null )
     {
         if (_tile == null || !_tile.IsOccupiedByActor)
             return 0;
@@ -118,6 +125,8 @@ this.orc_shaman_ere_we_go <- ::inherit("scripts/skills/skill", {
             return 0;
 
         ally.getSkills().add(::new("scripts/skills/effects/orc_shaman_ere_we_go_effect"));
+        if (_buffedTiles != null)
+            _buffedTiles.push(_tile);
         if (!ally.isHiddenToPlayer())
         {
             this.spawnIcon("status_effect_94", _tile);
@@ -128,13 +137,18 @@ this.orc_shaman_ere_we_go <- ::inherit("scripts/skills/skill", {
     function onUse( _user, _targetTile )
     {
         this.m.CooldownLeft = 3;
-        local count = this.applyBuffToTile(_user, _targetTile);
+        local buffedTiles = [];
+        local count = this.applyBuffToTile(_user, _targetTile, buffedTiles);
         for (local dir = 0; dir < 6; ++dir)
         {
             if (_targetTile.hasNextTile(dir))
             {
-                count += this.applyBuffToTile(_user, _targetTile.getNextTile(dir));
+                count += this.applyBuffToTile(_user, _targetTile.getNextTile(dir), buffedTiles);
             }
+        }
+        if (count > 0 && "PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            ::PaleSovereign.playFlightSkillFX("orc_ere_we_go", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile, { BuffedTiles = buffedTiles });
         }
         if (!_user.isHiddenToPlayer() && count > 0)
         {

@@ -55,6 +55,13 @@ this.pale_mount_vulture_ember <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -192,6 +199,8 @@ this.pale_mount_vulture_ember <- ::inherit("scripts/skills/skill", {
             local brush = ::doesBrushExist("pale_proj_vulture_ember") ? "pale_proj_vulture_ember" : ::Const.ProjectileSprite[::Const.ProjectileType.FlamingArrow][0];
             try { ::Tactical.spawnProjectileEffect(brush, _user.getTile(), _targetTile, 1.0, 1.25, true, false); } catch (_e) {}
         }
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("vulture_ember", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 
         local hit = this.attackEntity(_user, target);
         if (hit && ("spawnFireOnTile" in ::Tactical.State))

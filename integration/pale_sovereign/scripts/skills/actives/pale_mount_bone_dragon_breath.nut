@@ -73,6 +73,13 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
         }
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -297,6 +304,11 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
         local tiles = this.getAffectedTiles(originTile, _targetTile);
         local userAir = "PaleSovereign" in ::getroottable() && "Flight" in ::PaleSovereign && ::PaleSovereign.Flight.isAirborne(_user);
 
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+        {
+            ::PaleSovereign.playFlightSkillFX("bone_dragon_breath", originTile, _targetTile, { Tiles = tiles });
+        }
+
         local anyHit = false;
         foreach (t in tiles)
         {
@@ -306,8 +318,6 @@ this.pale_mount_bone_dragon_breath <- ::inherit("scripts/skills/skill", {
                 {
                     if ("playBattleArt" in ::PaleSovereign)
                         ::PaleSovereign.playBattleArt("curse", t, 36, 0.85);
-                    else if (::doesBrushExist("pale_fx_undead_wing_wisp"))
-                        ::Tactical.spawnProjectileEffect("pale_fx_undead_wing_wisp", originTile, t, 1.0, 1.15, false, false);
                 }
                 catch (_e) {}
             }

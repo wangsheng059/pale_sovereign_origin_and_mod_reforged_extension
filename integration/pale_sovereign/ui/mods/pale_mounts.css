@@ -517,6 +517,22 @@
     -webkit-column-gap: 1.8rem;
 }
 
+.pl-tip
+{
+    white-space: pre-line;
+}
+
+.pm-lore
+{
+    margin: 0 0 0.45rem;
+    padding: 0 0.2rem 0.42rem;
+    line-height: 1.78rem;
+    font-size: 1.26rem;
+    color: #b5a78c;
+    border-bottom: 0.1rem solid rgba(140, 116, 76, 0.28);
+    word-wrap: break-word;
+}
+
 .pm-notes p
 {
     position: relative;

@@ -1995,7 +1995,10 @@ MC.resolveSpectralCharge <- function( _charge )
         local impact = this.spectralSoulImpact(rider);
         if (impact > 0)
         {
+            local impactTile = target.isPlacedOnMap() ? target.getTile() : null;
             this.dealSoulDamage(rider, _charge.Skill, target, impact);
+            if ("playFlightSkillFX" in ::PaleSovereign)
+                ::PaleSovereign.playFlightSkillFX("spectral_soul_impact", rider.isPlacedOnMap() ? rider.getTile() : null, impactTile);
             M.log(rider, "的灵体贯阵触发冲魂，对" + ::Const.UI.getColorizedEntityName(target) + "额外造成 [b]" + impact + "[/b] 点魂伤");
         }
         // Spectral Phase Charge receives Rear-Charge morale (120° -10 / -18, 180° -15 / -22) without ram multiplier.

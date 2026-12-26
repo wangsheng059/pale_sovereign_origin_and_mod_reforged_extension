@@ -31,6 +31,7 @@
             if (!rec || !rec.uid || m.mounts[rec.uid]) return;
             m.mounts[rec.uid] = { rec: rec, loc: loc };
             if (rec.armorID) m.armors[rec.armorUID] = { uid: rec.armorUID, armorID: rec.armorID, variant: rec.armorVariant || 0, name: rec.armorName, className: rec.armorClassName,
+                description: rec.armorDescription || (s.armorCatalog && s.armorCatalog[rec.armorID] ? s.armorCatalog[rec.armorID].description : "") || "",
                 val: rec.armorVal, maxVal: rec.armorMax, icon: rec.armorIcon, locked: !!rec.armorLocked || loc === "cof" };
         }
         function addRider(key, who, bro) {
@@ -509,15 +510,23 @@
         return '<div class="pm-cmp' + (next ? " is-two" : "") + (shown > 10 ? " is-flight-cmp" : (shown > 9 ? " is-size-cmp" : "")) + '">' + rowsHtml + "<p>" + (next ? "左边是现在，右边是换后" : "") + "</p></div>";
     }
 
-    function slot(key, on, icon, name, sub, off) {
-        return '<div class="pm-slot' + (on ? " is-on" : "") + (off ? " is-off" : "") + '" data-s="' + key + '">' + (icon || '<div class="pm-none">＋</div>') + "<b>" + esc(name) + "</b><s>" + esc(sub) + "</s></div>";
+    function mountDescOf(ui, rec) {
+        return !rec ? "" : (rec.description || (ui.snapshot && ui.snapshot.mountCatalog && ui.snapshot.mountCatalog[rec.mountID] ? ui.snapshot.mountCatalog[rec.mountID].description : "") || "");
+    }
+
+    function armorDescOf(ui, a) {
+        return !a ? "" : (a.description || (ui.snapshot && ui.snapshot.armorCatalog && ui.snapshot.armorCatalog[a.armorID] ? ui.snapshot.armorCatalog[a.armorID].description : "") || "");
+    }
+
+    function slot(key, on, icon, name, sub, off, tip) {
+        return '<div class="pm-slot' + (on ? " is-on" : "") + (off ? " is-off" : "") + '" data-s="' + key + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + (icon || '<div class="pm-none">＋</div>') + "<b>" + esc(name) + "</b><s>" + esc(sub) + "</s></div>";
     }
 
     // 图标按个数排成一列或两列，剩下的宽度都给说明；说明先写概况，再写好处，最后写代价
-    function about(p, perks) {
+    function about(p, perks, lore) {
         var n = p.skills.length, html = '<div class="pl-h">' + (p.riding ? "骑上去之后" : "出战方式") + (perks && perks.length ? "<small>骑术：" + perks.join("、") + "</small>" : "") + '</div><div class="pm-skills' + (n > 3 ? " is-two" : "") + '">', i, k;
         for (i = 0; i < p.skills.length; ++i) html += '<div class="' + (p.skills[i].on ? "" : "is-off") + '" data-tip="' + esc((p.skills[i].on ? "能用「" : "不能用「") + p.skills[i].name + "」：" + p.skills[i].tip) + '">' + pic(p.skills[i].icon) + "</div>";
-        html += '</div><div class="pl-scroll pm-notes' + (!n ? " is-wide" : n > 3 ? " is-far" : "") + '"><div class="' + (p.notes.length > 7 ? "pm-cols" : "") + '">';
+        html += '</div><div class="pl-scroll pm-notes' + (!n ? " is-wide" : n > 3 ? " is-far" : "") + '">' + (lore ? '<div class="pm-lore">' + esc(lore).replace(/\n/g, "<br/>") + "</div>" : "") + '<div class="' + (p.notes.length > 7 ? "pm-cols" : "") + '">';
         for (k = 0; k < 3; ++k) for (i = 0; i < p.notes.length; ++i) if ((p.notes[i].kind === "good" ? 1 : p.notes[i].kind === "bad" ? 2 : 0) === k)
             html += '<p class="' + (p.notes[i].kind ? "is-" + p.notes[i].kind : "") + '">' + esc(p.notes[i].text) + "</p>";
         return html + "</div></div>";
@@ -564,8 +573,8 @@
         barEl.find(".pm-turn").on("click", function () { ui.turnPage($(this).hasClass("is-back") ? -1 : 1); });
         var html = "";
         for (i = ui.page * PER; i < Math.min(list.length, (ui.page + 1) * PER); ++i) {
-            var x = list[i];
-            html += '<div class="pm-pick' + (x.on ? " is-on" : "") + (x.block ? " is-off" : "") + '" data-i="' + i + '"' + (x.block || x.tip ? ' data-tip="' + esc(x.block || x.tip) + '"' : "") + ">" + x.icon + "<b>" + esc(x.name) + "</b><s>" + esc(x.sub) + "</s><i" + (x.taken ? ' class="is-taken"' : "") + ">" + esc(x.block || x.foot) + "</i></div>";
+            var x = list[i], tipText = x.block && x.tip ? x.block + "\n" + x.tip : (x.block || x.tip || "");
+            html += '<div class="pm-pick' + (x.on ? " is-on" : "") + (x.block ? " is-off" : "") + '" data-i="' + i + '"' + (tipText ? ' data-tip="' + esc(tipText) + '"' : "") + ">" + x.icon + "<b>" + esc(x.name) + "</b><s>" + esc(x.sub) + "</s><i" + (x.taken ? ' class="is-taken"' : "") + ">" + esc(x.block || x.foot) + "</i></div>";
         }
         box.html(html || '<div class="pl-none">' + none + "</div>").children(".pm-pick").on("click", function () {
             var x = list[+$(this).attr("data-i")];
@@ -583,9 +592,9 @@
     function mountPicks(ui, r) {
         var m = ui.m, out = [], fit = m.fit[r.key];
         function add(uid) {
-            var rec = m.mounts[uid].rec, holder = m.riderOf[uid];
+            var rec = m.mounts[uid].rec, holder = m.riderOf[uid], mDesc = mountDescOf(ui, rec), hTip = holder && uid !== fit.uid ? m.byKey[holder].who.name + "骑着，换过来以后对方改为步战" : "";
             out.push({ id: uid, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + " · " + rec.dur + "/" + rec.durMax, rank: rec.tier * 1000 + rec.durMax, on: uid === fit.uid,
-                foot: uid === fit.uid ? (uid === ui.now.fit[r.key].uid ? "现在骑着" : "换成它") : holder ? short(m.byKey[holder].who.name) + "骑着" : "仓库", tip: holder && uid !== fit.uid ? m.byKey[holder].who.name + "骑着，换过来以后对方改为步战" : "", taken: holder && uid !== fit.uid,
+                foot: uid === fit.uid ? (uid === ui.now.fit[r.key].uid ? "现在骑着" : "换成它") : holder ? short(m.byKey[holder].who.name) + "骑着" : "仓库", tip: hTip && mDesc ? hTip + "\n" + mDesc : (hTip || mDesc), taken: holder && uid !== fit.uid,
                 block: uid === fit.uid ? "" : rideBlock(r, rec), go: function () { giveMount(ui, r.key, uid); } });
         }
         for (var k in m.mounts) if (m.mounts[k].loc !== "cof" || k === fit.uid || r.who.parkedMount && k === r.who.parkedMount.uid) add(k);
@@ -597,7 +606,7 @@
         function add(k) {
             var a = m.armors[k], host = m.hostOf[k];
             out.push({ id: k, icon: pic(a.icon), name: a.name, sub: a.className + "甲 · " + a.val + "/" + a.maxVal, rank: a.maxVal, on: host === uid, foot: host === uid ? "披着" : host ? m.mounts[host].rec.name + "披着" : "仓库",
-                taken: host && host !== uid, block: host === uid ? "" : armorBlock(ui, rec, a), go: function () { giveArmor(ui, uid, k); } });
+                tip: armorDescOf(ui, a), taken: host && host !== uid, block: host === uid ? "" : armorBlock(ui, rec, a), go: function () { giveArmor(ui, uid, k); } });
         }
         for (var k in m.armors) if (!m.armors[k].locked || m.hostOf[k] === uid) add(k);
         return out;
@@ -620,9 +629,9 @@
         this.fillPaleMountsCard(ui, {
             face: face(w), portrait: w.figure ? Path.PROCEDURAL + w.figure : "", pose: w.pose, rec: rec, armor: a, rides: f.rides && p.riding, spectral: w.isSpectral || w.isGhost, hand: w.reinHand, lift: [w.liftX || 0, w.liftY || 0],
             name: w.name, sub: esc(r.bro ? w.bgName : w.speciesName + " · " + w.role) + " · " + w.level + "级<br/>甲重 " + w.weight + (w.weight > 30 ? '<i class="is-bad" data-tip="甲重超过 30：骑不了' + esc(limTip) + '，骑马也算重骑">（偏重）</i>' : "") + (w.loadWeight != null && w.loadWeight !== w.weight ? ' · <span data-tip="全身装备与背包总负重（含饰品栏的宠物），用于坐骑疲劳值上限与铁蹄冲撞">负重 ' + w.loadWeight + "</span>" : ""),
-            slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + "阶" + (rec.sizeLabel ? " · 体型 " + rec.sizeLabel : "") + " · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马") +
-                slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec),
-            table: compare(now, next), about: about(p, perks),
+            slots: slot("mount", strip === "mount", rec && pic(rec.icon), rec ? rec.name : "没有坐骑", rec ? (rec.variantName ? rec.variantName + " · " : "") + RANK[rec.tier] + "阶" + (rec.sizeLabel ? " · 体型 " + rec.sizeLabel : "") + " · 耐久 " + p.dur + "/" + p.durMax : can ? "点下面挑一匹" : w.rideBlockReason || "骑不了马", false, rec ? rec.name + "\n" + mountDescOf(ui, rec) : "") +
+                slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : rec ? "点这里挑一件" : "先要有坐骑", !rec, a ? a.name + "\n" + armorDescOf(ui, a) : ""),
+            table: compare(now, next), about: about(p, perks, strip === "armor" && a ? armorDescOf(ui, a) : mountDescOf(ui, rec)),
             acts: [
                 rec && [f.rides ? "改为步战" : "骑上去", edit(self, ui, function () { seat(ui, m, r, f.uid, f.armor, !f.rides); })],
                 a && !a.locked && !(rec && rec.armorLocked) && [ "卸下鞍甲", edit(self, ui, function () { giveArmor(ui, f.uid, ""); })],
@@ -660,8 +669,8 @@
             face: pic(rec.icon), rec: rec, armor: a, rides: true, portrait: "", name: rec.name,
             sub: (rec.undead ? "亡灵" : "活物") + " · " + esc(rec.familyName) + " · " + RANK[rec.tier] + "阶" + (rec.sizeLabel ? " · 体型 " + esc(rec.sizeLabel) : "") + (rec.variantName ? " · 外观：" + esc(rec.variantName) : "") + "<br/>价值 " + rec.value + " 克朗" + (rec.isPetOrigin ? " · 宠物上鞍而来" : ""),
             slots: slot("rider", strip === "rider", owner && face(owner.who), owner ? owner.who.name : "没人骑", owner ? (f.rides ? "骑着它" : "步战，留营") : rec.wreck ? "先修好才能骑" : "点下面挑一个人") +
-                slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : "点这里挑一件", !loose),
-            table: now ? compare(now, null) : "", about: now ? about(now) : "",
+                slot("armor", strip === "armor", a && pic(a.icon), a ? a.name : "没披鞍甲", a ? a.className + "甲 " + a.val + "/" + a.maxVal : "点这里挑一件", !loose, a ? a.name + "\n" + armorDescOf(ui, a) : ""),
+            table: now ? compare(now, null) : "", about: now ? about(now, null, strip === "armor" && a ? armorDescOf(ui, a) : mountDescOf(ui, rec)) : (mountDescOf(ui, rec) ? '<div class="pl-h">出战方式</div><div class="pl-scroll pm-notes is-wide"><div class="pm-lore">' + esc(mountDescOf(ui, rec)).replace(/\n/g, "<br/>") + "</div></div>" : ""),
             acts: [
                 a && loose && !a.locked && !rec.armorLocked && ["卸下鞍甲", edit(self, ui, function () { giveArmor(ui, uid, ""); })],
                 owner && x.loc !== "cof" && ["卸下坐骑", edit(self, ui, function () { takeOff(ui, who); })],
@@ -688,9 +697,10 @@
             list.push({ id: k, icon: pic(rec.icon, rec.wreck ? "is-dead" : ""), name: rec.name, sub: m.riderOf[k] ? short(m.byKey[m.riderOf[k]].who.name) : "仓库", rank: rec.tier * 1000 + rec.durMax, on: host === k, foot: host === k ? "披着" : on ? "现披" + on.name : "没披甲",
                 block: host === k ? "" : armorBlock(ui, rec, a), go: function () { giveArmor(ui, k, uid); } });
         }(k));
+        var armorLore = armorDescOf(ui, a);
         this.fillPaleMountsCard(ui, {
             face: pic(a.icon), name: a.name, sub: a.className + "甲 · 给" + d.families.map(function (f) { return family(ui, f).name; }).join("、") + "<br/>" + (host ? esc(m.mounts[host].rec.name) + "披着" : "在仓库"),
-            table: table + "</div>", about: '<div class="pl-h">披上之后</div><div class="pl-scroll pm-notes is-wide">' + (notes || "<p>没有特别的本事。</p>") + "</div>",
+            table: table + "</div>", about: '<div class="pl-h">披上之后</div><div class="pl-scroll pm-notes is-wide">' + (armorLore ? '<div class="pm-lore">' + esc(armorLore).replace(/\n/g, "<br/>") + "</div>" : "") + (notes || "<p>没有特别的本事。</p>") + "</div>",
             acts: [host && !a.locked && (m.riderOf[host] || m.mounts[host].loc === "stash") && ["卸下来", edit(self, ui, function () { giveArmor(ui, host, ""); })]]
         });
         if (!a.locked) this.drawPalePicks(ui, "能披它的坐骑", list, "没有坐骑能披它。");

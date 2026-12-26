@@ -36,6 +36,13 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
         this.m.MaxLevelDifference = 1;
     }
 
+    function addResources()
+    {
+        this.skill.addResources();
+        if ("PaleSovereign" in ::getroottable() && "addFlightSkillFXResources" in ::PaleSovereign)
+            ::PaleSovereign.addFlightSkillFXResources();
+    }
+
     function getRider()
     {
         local container = this.getContainer();
@@ -173,6 +180,9 @@ this.pale_mount_devour <- ::inherit("scripts/skills/skill", {
             if (hpGained > 0)
                 riderHealText = "，骑手恢复 [b]" + hpGained + "[/b] 点生命";
         }
+
+        if ("PaleSovereign" in ::getroottable() && "playFlightSkillFX" in ::PaleSovereign)
+            ::PaleSovereign.playFlightSkillFX("mount_devour", _user.isPlacedOnMap() ? _user.getTile() : null, _targetTile);
 
         if (!_user.isHiddenToPlayer())
             ::Tactical.EventLog.log(::Const.UI.getColorizedEntityName(_user) + " 的" + state.Mount.Name + "吞食了尸体，恢复 [b]" + gained + "[/b] 点坐骑耐久（" + state.Record.Dur + " / " + state.Record.DurMax + "）" + riderHealText);

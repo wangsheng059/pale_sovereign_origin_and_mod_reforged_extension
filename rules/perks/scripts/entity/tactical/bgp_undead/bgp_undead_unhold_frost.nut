@@ -1,6 +1,4 @@
-// 死灵法师“死灵法术”复活出来的野兽：亡灵冰霜巨魔
-// 父类：scripts/entity/tactical/enemies/unhold_frost（属性、技能、AI 都沿用父类）
-// 改显示名：改下面的 BGP_MinionName；改模型 / 贴图：在 onInit 里 ::BGP.Necro.onMinionInit(this) 之后改各个 sprite 的 brush
+// Resurrected undead beast wrapper: Undead Frost Unhold (inherits enemies/unhold_frost with allied-safe bgp_undead_unhold_agent).
 this.bgp_undead_unhold_frost <- this.inherit("scripts/entity/tactical/enemies/unhold_frost", {
 	m = {
 		BGP_MinionName = "亡灵冰霜巨魔"
@@ -9,6 +7,8 @@ this.bgp_undead_unhold_frost <- this.inherit("scripts/entity/tactical/enemies/un
 	{
 		this.unhold_frost.create();
 		::BGP.Necro.onMinionCreate(this);
+		this.m.AIAgent = ::new("scripts/ai/tactical/agents/bgp_undead_unhold_agent");
+		this.m.AIAgent.setActor(this);
 	}
 
 	function onInit()
@@ -19,6 +19,6 @@ this.bgp_undead_unhold_frost <- this.inherit("scripts/entity/tactical/enemies/un
 
 	function onBeforeCombatResult()
 	{
-		// 复活时新生成的装备不放进战利品
+		// Mirrored equipment spawned on resurrection is never added to battle loot.
 	}
 });

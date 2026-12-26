@@ -1,9 +1,9 @@
-// 坐骑（独立杂项物品，数据全在记录里）。不带武器/护甲类型，BBFusion 按 ID 排除。
-// 右键或双击：给当前选中的兄弟绑定；已有坐骑时旧坐骑退回仓库（需要一个空位）。
+// Standalone misc mount item whose live stats live in PaleMountRecord (excluded from BBFusion by ID).
+// Right-click or double-click binds to the selected brother and returns any previous mount to the stash.
 this.pale_mount_item <- ::inherit("scripts/items/item", {
     m = {
         PaleMountRecord = null,
-        PaleFixedStats = true   // 随机属性系统的排除标识
+        PaleFixedStats = true   // Exclusion flag for random item affix mods
     },
 
     function create()
@@ -32,7 +32,7 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
         this.refresh();
     }
 
-    // 固定属性：名称、价格、图标一律按定义重算
+    // Fixed stats: name, description, icon, and value are always recomputed from catalog definitions
     function refresh()
     {
         local M = ::PaleSovereign.Mounts, record = this.m.PaleMountRecord;
@@ -46,6 +46,8 @@ this.pale_mount_item <- ::inherit("scripts/items/item", {
         local def = M.Mounts[record.Mount];
         this.m.Name = M.nameOf(record);
         this.m.Description = def.Description;
+        if (record.Wreck)
+            this.m.Description += "\n这具亡灵坐骑的骨架已在恶战中散裂损毁，需送回营地或古堡耗材修复后方可再度披挂出战。";
         this.m.Icon = M.mountIconOf(record);
         this.m.IconLarge = this.m.Icon;
         this.m.Value = def.Value;
