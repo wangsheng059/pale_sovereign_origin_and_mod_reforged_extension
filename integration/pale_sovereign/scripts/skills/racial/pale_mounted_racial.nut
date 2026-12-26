@@ -79,7 +79,7 @@ this.pale_mounted_racial <- ::inherit("scripts/skills/skill", {
         line("ui/icons/ranged_defense.png", "远程防御 " + ::MSU.Text.colorNegative("-10") + "，移动仅耗坐骑疲劳（骑手 0 耗）");
         local loadWeight = M.getLoadWeight(actor);
         local initDelta = state.Family.Initiative + (armor == null ? 0 : armor.Initiative);
-        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "；使用「大喘气」时人马疲劳同减半）");
+        line("ui/icons/fatigue.png", "坐骑疲劳恢复 " + ::MSU.Text.colorPositive("" + state.MountFatRec) + "/回合（总负重 " + loadWeight + "；使用「深呼吸」时人马疲劳同减半）");
         if (initDelta != 0)
             line("ui/icons/initiative.png", "主动值 " + (initDelta > 0 ? ::MSU.Text.colorPositive("+" + initDelta) : ::MSU.Text.colorNegative("" + initDelta)));
         line("ui/icons/action_points.png", "武器技能 " + ::MSU.Text.colorNegative("+1") + " 行动点" + (M.hasPerk(actor, "Combat") ? "（骑战免主手近战）" : "") + (state.Family.RangedTaxFree ? "（远程免除）" : (M.hasPerk(actor, "Archery") ? "（骑射免主手远程）" : "")));

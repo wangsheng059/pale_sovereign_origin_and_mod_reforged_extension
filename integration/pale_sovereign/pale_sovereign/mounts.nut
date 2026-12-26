@@ -1121,7 +1121,7 @@ M.mountTiredText <- function( _actor, _need )
     return "坐骑太累（要 " + _need + " 点疲劳，只剩 " + this.getMountFatigueAvailable(_actor) + "）";
 };
 
-// 按这一步的花费预估坐骑疲劳：走路看路径，技能看它自己的坐骑报价，大喘气减半
+// 按这一步的花费预估坐骑疲劳：走路看路径，技能看它自己的坐骑报价，深呼吸减半
 M.previewMountFatigue <- function( _actor, _costs )
 {
     local state = this.getState(_actor), cost = 0;
