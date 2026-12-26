@@ -528,6 +528,7 @@ fn probe_puct_root_visits_g82(
             let sync_seed = base_seed ^ ((g_idx as u64 + 1).wrapping_mul(104_729));
             let e_rg = resolve_enemy_regime(1, g_idx);
             let mut d = descend_puct_to_frontier(
+                None,
                 &arena,
                 &beliefs[g_idx % nb],
                 best_a,

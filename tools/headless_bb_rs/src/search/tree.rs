@@ -901,10 +901,25 @@ pub(super) struct DescendResult {
     pub(super) pending_expand: Option<(usize, usize, usize, bool, Vec<CandidateAction>)>, // (parent_node, parent_arm, next_uid, is_min_node, child_cands)
 }
 
+impl DescendResult {
+    fn prepare(previous: Option<Self>, belief: &FlatBattleState, seed: u64, depth: u8)
+        -> (Box<FlatBattleState>, Vec<(usize, usize)>)
+    {
+        if let Some(mut old) = previous {
+            old.state.reset_from_belief(belief, seed);
+            old.path.clear();
+            (old.state, old.path)
+        } else {
+            (Box::new(belief.fast_clone(seed)), Vec::with_capacity(depth as usize + 1))
+        }
+    }
+}
+
 /// Descend through existing Max/Min PUCT nodes up to `max_depth`, stopping at the first unexpanded fork
 /// so ALL newly created Max (`K=5`) and Enemy HVT Min (`K=6 -> base+Top-2`) nodes across the wave are prior-scored
 /// in ONE 4090 FP16 GPU batch!
 pub(super) fn descend_puct_to_frontier(
+    previous: Option<DescendResult>,
     arena: &[PuctNode],
     belief_state: &FlatBattleState,
     forced_root_arm: usize,
@@ -920,13 +935,12 @@ pub(super) fn descend_puct_to_frontier(
     t0: Instant,
     wall_cap_ms: u64,
 ) -> DescendResult {
-    let mut b = Box::new(belief_state.fast_clone(sync_seed));
+    let (mut b, mut path) = DescendResult::prepare(previous, belief_state, sync_seed, max_depth);
     let root_uid = arena[0].actor_uid;
     if b.tq_head < b.tq_tail && (b.turn_queue[b.tq_head] as usize) == root_uid {
         b.tq_head += 1;
     }
 
-    let mut path: Vec<(usize, usize)> = Vec::with_capacity(max_depth as usize + 1);
     let mut cur_node = 0usize;
     let mut depth = 0u8;
     let mut pending_expand: Option<(usize, usize, usize, bool, Vec<CandidateAction>)> = None;
@@ -1020,6 +1034,7 @@ pub(super) fn descend_puct_to_frontier(
 /// `root_uid`'s remaining AP under `fallback_regime` using identical RNG sync for both `arm 0` and `arm alt`.
 /// Eliminates asymmetric frozen Stage-1 Max overrides and unequal-visit Enemy HVT Min-node bias in Stage-2 CRN pairs.
 fn descend_stage2_symmetric(
+    previous: Option<DescendResult>,
     belief_state: &FlatBattleState,
     root_uid: usize,
     forced_root_arm: usize,
@@ -1027,7 +1042,8 @@ fn descend_stage2_symmetric(
     fallback_regime: u8,
     sync_seed: u64,
 ) -> DescendResult {
-    let mut b = Box::new(belief_state.fast_clone(sync_seed));
+    let (mut b, mut path) = DescendResult::prepare(previous, belief_state, sync_seed, 1);
+    path.push((0, forced_root_arm));
     if b.tq_head < b.tq_tail && (b.turn_queue[b.tq_head] as usize) == root_uid {
         b.tq_head += 1;
     }
@@ -1073,7 +1089,7 @@ fn descend_stage2_symmetric(
     let term_score = if ended { eval_battle_utility(&b, false) } else { 0.0 };
     DescendResult {
         state: b,
-        path: vec![(0, forced_root_arm)],
+        path,
         depth: 1,
         is_terminal: ended,
         term_score,
@@ -1546,6 +1562,9 @@ fn run_wave_batched_puct_gen79(
     } else {
         0
     };
+    // One pool per decision. No allocation or lock is shared between active branches.
+    let mut slots: Vec<Option<DescendResult>> =
+        (0..batch_w.max(2 * n_pairs)).map(|_| None).collect();
     for wave in 0..s1_max_waves {
         let elapsed_now = t0.elapsed().as_millis() as u64;
         if sim_cap == 0 && wave >= s1_warm_waves && elapsed_now >= stage1_budget_ms {
@@ -1587,9 +1606,9 @@ fn run_wave_batched_puct_gen79(
 
         let t_td1 = if prof_on { Some(Instant::now()) } else { None };
         // Parallel Rayon descent through shared `&arena` with worker-diversified internal c_puct (`20 / 32 / 48`)!
-        let mut descended: Vec<DescendResult> = (0..batch_w)
-            .into_par_iter()
-            .map(|wi| {
+        let mut descended: Vec<DescendResult> = slots[..batch_w]
+            .par_iter_mut().enumerate()
+            .map(|(wi, slot)| {
                 let traj_idx = (wave as usize) * batch_w + wi;
                 let sync_seed = rng_seed
                     ^ ((traj_idx as u64 + 1).wrapping_mul(0x517C_C1B7_2722_0A95));
@@ -1600,7 +1619,7 @@ fn run_wave_batched_puct_gen79(
                     1 => 32.0f64,
                     _ => 48.0f64,
                 };
-                descend_puct_to_frontier(&arena, bel, chosen_arms[wi], fallback_regime, e_rg, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, eff_wall_cap_ms)
+                descend_puct_to_frontier(slot.take(), &arena, bel, chosen_arms[wi], fallback_regime, e_rg, sync_seed, c_int, max_depth, false, enable_enemy_min_nodes, true, false, t0, eff_wall_cap_ms)
             })
             .collect();
         if let Some(ts) = t_td1 {
@@ -1812,6 +1831,9 @@ fn run_wave_batched_puct_gen79(
             s1_q_sq[jb.root_arm] += v * v;
             s1_n[jb.root_arm] += 1;
             s1_tot += 1;
+        }
+        for (slot, result) in slots.iter_mut().zip(descended) {
+            *slot = Some(result);
         }
     }
 
@@ -2112,9 +2134,9 @@ fn run_wave_batched_puct_gen79(
         // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
         let s2_allow_probe = !s2_sym_crn && enable_enemy_min_nodes && wave < s2_warm_waves;
         let t_td2 = if prof_on { Some(Instant::now()) } else { None };
-        let mut descended: Vec<(DescendResult, DescendResult)> = (0..n_pairs)
-            .into_par_iter()
-            .map(|pi| {
+        let mut descended: Vec<(DescendResult, DescendResult)> = slots[..2 * n_pairs]
+            .par_chunks_mut(2).enumerate()
+            .map(|(pi, pair)| {
                 let pair_idx = (wave as usize) * n_pairs + pi;
                 let sync_seed = rng_seed
                     ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
@@ -2122,8 +2144,8 @@ fn run_wave_batched_puct_gen79(
                 let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
                 let alt = chosen_alts[pi];
                 if s2_sym_crn {
-                    let d0 = descend_stage2_symmetric(bel, root_uid, 0, &cands[0], fallback_regime, sync_seed);
-                    let da = descend_stage2_symmetric(bel, root_uid, alt, &cands[alt], fallback_regime, sync_seed);
+                    let d0 = descend_stage2_symmetric(pair[0].take(), bel, root_uid, 0, &cands[0], fallback_regime, sync_seed);
+                    let da = descend_stage2_symmetric(pair[1].take(), bel, root_uid, alt, &cands[alt], fallback_regime, sync_seed);
                     return (d0, da);
                 }
                 // Symmetry Guard: if arm 0 and alt both lead to the SAME Enemy HVT Min node, hold arm 0's Min-node
@@ -2140,11 +2162,11 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
                 let d0 = descend_puct_to_frontier(
-                    &arena, bel, 0, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
+                    pair[0].take(), &arena, bel, 0, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
                     enable_enemy_min_nodes, d0_allow_min, s2_allow_probe, t0, eff_wall_cap_ms,
                 );
                 let da = descend_puct_to_frontier(
-                    &arena, bel, alt, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
+                    pair[1].take(), &arena, bel, alt, fallback_regime, e_rg, sync_seed, 0.0, max_depth, true,
                     enable_enemy_min_nodes, enable_enemy_min_nodes, s2_allow_probe, t0, eff_wall_cap_ms,
                 );
                 (d0, da)
@@ -2322,6 +2344,10 @@ fn run_wave_batched_puct_gen79(
             g_total_pairs += 1;
             total_sims += 2;
             max_d = max_d.max(j0.depth).max(ja.depth);
+        }
+        for (pair, (base, alt)) in slots.chunks_mut(2).zip(descended) {
+            pair[0] = Some(base);
+            pair[1] = Some(alt);
         }
     }
 
@@ -3055,6 +3081,43 @@ mod contact_coverage_tests {
     }
 
     #[test]
+    fn reused_frontier_discards_flight_and_necromancy_state() {
+        let mut source = crate::procgen::generate_procedural_battle(77123, 1, 0, 1);
+        source.graves.barrows = Some(vec![42]);
+        source.queued_shots = vec![(3, 2)];
+        let mut state = Box::new(source.fast_clone(3));
+        let address = state.as_ref() as *const _;
+        let shots = state.queued_shots.as_ptr();
+        state.actors[0].flight.flags ^= 1;
+        state.actors[0].mount.dur += 1;
+        state.uc_infections.push((2, 3));
+        state.miasma.push((4, 1, 2));
+        state.corpse_gear_meta.push((5, Default::default()));
+        state.corpse_raise_meta.push((5, 1, 2, 3));
+        state.corpse_armor_parts[5][0] = 7;
+        state.queued_shots[0].0 = 8;
+        state.graves.infected.push((6, 7, 8));
+        state.graves.barrows = None;
+        let old = DescendResult { state, path: vec![(0, 4)], depth: 1, is_terminal: true,
+            term_score: 2.0, pending_expand: None };
+        let (b, path) = DescendResult::prepare(Some(old), &source, 123, 4);
+        assert_eq!(address, b.as_ref() as *const _);
+        assert_eq!(shots, b.queued_shots.as_ptr());
+        assert!(path.is_empty());
+        assert_eq!(b.rng.state, source.fast_clone(123).rng.state);
+        assert_eq!(b.actors[0].flight.flags, source.actors[0].flight.flags);
+        assert_eq!(b.actors[0].mount.dur, source.actors[0].mount.dur);
+        assert_eq!(b.uc_infections, source.uc_infections);
+        assert_eq!(b.miasma, source.miasma);
+        assert_eq!(b.corpse_gear_meta, source.corpse_gear_meta);
+        assert_eq!(b.corpse_raise_meta, source.corpse_raise_meta);
+        assert_eq!(b.corpse_armor_parts[5], source.corpse_armor_parts[5]);
+        assert_eq!(b.queued_shots, source.queued_shots);
+        assert_eq!(b.graves.infected, source.graves.infected);
+        assert_eq!(b.graves.barrows, source.graves.barrows);
+    }
+
+    #[test]
     fn s2_sym_crn_identical_root_action_has_zero_bias() {
         let mut st = crate::procgen::generate_procedural_battle(77123, 1, 0, 1);
         st.legacy_g82 = false;
@@ -3065,8 +3128,8 @@ mod contact_coverage_tests {
         let pub_root = st.clone_public_belief(0, false);
         let base_c = CandidateAction { kind: 0, slot_idx: -1, dest_tile: -1, target_uid: -1, prio_q: 100 };
         let dup_c = base_c;
-        let d0 = descend_stage2_symmetric(&pub_root, root_uid, 0, &base_c, 0, 1234567);
-        let da = descend_stage2_symmetric(&pub_root, root_uid, 1, &dup_c, 0, 1234567);
+        let d0 = descend_stage2_symmetric(None, &pub_root, root_uid, 0, &base_c, 0, 1234567);
+        let da = descend_stage2_symmetric(None, &pub_root, root_uid, 1, &dup_c, 0, 1234567);
         assert_eq!(d0.depth, 1);
         assert_eq!(da.depth, 1);
         assert_eq!(d0.is_terminal, da.is_terminal);

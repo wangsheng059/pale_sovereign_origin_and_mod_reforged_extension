@@ -1301,6 +1301,37 @@ impl FlatBattleState {
     }
 
     /// Zero-heap-allocation `memcpy` state clone (only bumps 1 atomic refcount on `Arc<FlatMap>`!).
+    // Reuse owned buffers only after the previous wave has finished reading this slot.
+    // Exhaustive destructuring makes adding a field without a reset a compile error.
+    pub(crate) fn reset_from_belief(&mut self, source: &Self, seed: u64) {
+        macro_rules! reset {
+            ($($field:ident),* $(,)?) => {
+                let Self { $($field,)* rng: _, graves } = source;
+                $(self.$field.clone_from($field);)*
+                self.graves.reset_from(graves);
+            };
+        }
+        reset!(
+            map, actors, n_actors, init_actor_count, occ_actor, corpse_tile, corpse_max_hp,
+            corpse_armor, has_uc_dread, uc_infections, miasma, corpse_raise_meta, corpse_gear_meta,
+            queued_shots, corpse_armor_parts, turn_queue, tq_head, tq_tail, round, cavalry_round,
+            lance_rules, oath, gen82_living_tactics, g83_tac_mask, skel_free, zombie_free,
+            corpse_pool, cshot_rem, cshot_free, lich_deployed, p_dmg, e_dmg, p_kills, e_kills,
+            soul_chain_marked_uid, soul_bind_used, hold_steady_used, self_res, n_self_res,
+            focus_targets, active_uid, tq_partial, is_mirror, legacy_g82, use_u_pve,
+            max_cands_override, squad_focus_uid, squad_line_anchor, company_contact,
+            enemies_at_start, critical_budget_ms, recent_kill_tile, fire_tile_turns, blitzkrieg_used,
+            onslaught_used, soul_chain_avail, soul_chain_thr, soul_bind_avail, skill_exec_seq,
+            pending_death_bursts, n_pending_death_bursts, death_burst_defer_depth,
+            live_has_sk_tgt_ok, live_root_uid, live_root_orig_tile, live_bag_disarm,
+            live_root_orig_ap, live_root_orig_fat, live_root_orig_us, live_root_slot_tgt_mask,
+            live_root_slot_has_mask, live_root_ssid_tgt_masks, n_live_root_ssid_tgt_masks,
+            live_root_ssid_ambig_mask, expected_afterstate_mode, turn_prev_tiles, n_turn_prev_tiles,
+            live_root_tile_ok, live_root_step_rng_los, corpse_spawn_kind, is_camp, is_ambush,
+        );
+        self.rng = FastRng::new(seed);
+    }
+
     #[inline]
     pub fn fast_clone(&self, new_seed: u64) -> Self {
         let mut c = self.clone();
