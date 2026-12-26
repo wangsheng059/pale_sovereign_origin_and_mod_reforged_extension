@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--exe", type=Path, default=Path("target/release/plan_b_server.exe"))
     ap.add_argument("--models", type=Path, default=ROOT / "plan_b_ai")
     ap.add_argument("--records", type=Path, default=ROOT / "claude_project/g92/live_ab")
+    ap.add_argument("--extra-boards", type=Path, help="append fixed JSONL replay requests with rootId and crn_seed")
     ap.add_argument("--cap", type=int, default=448, help="0 uses the normal time budget")
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--threads", type=int, default=32)
@@ -45,6 +46,12 @@ def main():
     if args.compare and args.output.resolve() == args.compare.resolve():
         ap.error("choose an output separate from the reference")
     cases = list(requests(args.records))
+    if args.extra_boards:
+        for i, line in enumerate(args.extra_boards.read_text(encoding="utf-8").splitlines()):
+            payload = json.loads(line)
+            if not {"rootId", "crn_seed"} <= payload.keys():
+                ap.error(f"extra board {i} requires rootId and crn_seed")
+            cases.append((f"extra/{i}", json.dumps(payload, sort_keys=True, separators=(",", ":"))))
     data = ("\n".join(line for _, line in cases) + "\n").encode()
     models = [args.models / f for f in ("gen88_afterstate.onnx", "gen88_afterstate_head.bin", "enemy_bc_v6.1.bin")]
     identity = dict(cap=args.cap, inputs=hashlib.sha256(data).hexdigest(),
