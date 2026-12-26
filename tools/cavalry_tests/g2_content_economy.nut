@@ -1299,9 +1299,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             }
             prevChiefMount = M.unbind(chiefBro);
 
-            // Path A: Soul-Burn on living rider with damaged warhorse (40% -> clamped 50%) wearing mail_barding.
+            // Path A: Soul-Burn on living rider with damaged warhorse (20/59 -> clamped 50%) wearing mail_barding.
             livingBro = createRosterBro("scripts/skills/backgrounds/sellsword_background", 5, false, "LivingRider");
-            local whRec = M.newRecord("warhorse", { Dur = 20, DurMax = 50 });
+            local whRec = M.newRecord("warhorse", { Dur = 20, DurMax = 59 });
             local mbRec = M.newArmorRecord("mail_barding", { Val = 60 });
             M.putArmor(whRec, mbRec);
             M.bind(livingBro, whRec);
@@ -1330,15 +1330,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // Path B: Salt-Seal works even while Mentor is weak.
             addedItems.extend(giveStashItems("scripts/items/trade/salt_item", 2));
-            local whSalt = M.newRecord("warhorse", { Dur = 40, DurMax = 50 });
+            local whSalt = M.newRecord("warhorse", { Dur = 48, DurMax = 59 });
             M.storeRecord(whSalt, false);
             cleanupUIDs.push(whSalt.UID);
             local saltBefore = MC.countKeyItems("salt");
             MC.executeCampBoneBind("stash", whSalt.UID, "saltseal");
             c.eq(MC.countKeyItems("salt"), saltBefore - 1, "Salt-Seal consumes 1 salt");
             c.eq(MC.findStashMountByUID(whSalt.UID), null, "Salt-Seal consumed input warhorse");
-            local bwSalt = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Dur == 40);
-            c.ok(bwSalt.len() >= 1, "Salt-Seal produced 80% dur (40/50) bone_warhorse while Mentor weak");
+            local expSaltDur = M.floor(50 * 48.0 / 59.0).tointeger();
+            local bwSalt = MC.stashMountItems(@(it, r) r.Mount == "bone_warhorse" && r.Dur == expSaltDur);
+            c.ok(bwSalt.len() >= 1, "Salt-Seal produced ~80% dur (" + expSaltDur + "/50) bone_warhorse while Mentor weak");
             if (bwSalt.len() >= 1)
                 cleanupUIDs.push(bwSalt[bwSalt.len() - 1].Record.UID);
 
@@ -1366,7 +1367,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local bindJob = findCastleJobIdx("mount_bind");
             c.ok(bindJob >= 0, "CastleJobs contains mount_bind");
 
-            local fHorse = M.newRecord("warhorse", { Dur = 18, DurMax = 50 });
+            local fHorse = M.newRecord("warhorse", { Dur = 18, DurMax = 59 });
             local fArmor = M.newArmorRecord("linen_caparison", { Val = 22 });
             M.putArmor(fHorse, fArmor);
             M.storeRecord(fHorse, false);

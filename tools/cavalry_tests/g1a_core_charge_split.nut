@@ -374,20 +374,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
 
             // C: Pull at >=50% resists (-10 Dur, stays mounted); pull at <50% dismounts & preserves Dur.
             local a4 = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", ::Const.Faction.Player, _arena.X + 4, _arena.Y + 1);
-            local rec4 = M.newRecord("warhorse", { Dur = 25 }); // 25/50 == 50%
+            local rec4 = M.newRecord("warhorse", { Dur = 30 }); // 30/59 >= 50%
             M.attach(a4, rec4);
             local tileBefore = a4.getTile().ID;
             local r1 = M.resolvePull(a4);
-            c.eq(r1, "resist", "50% Dur resists pull");
+            c.eq(r1, "resist", ">=50% Dur resists pull");
             c.eq(M.isMounted(a4), true, "still mounted after resist");
-            c.eq(rec4.Dur, 15, "resist deducts 10 Dur (25->15)");
+            c.eq(rec4.Dur, 20, "resist deducts 10 Dur (30->20)");
             c.eq(a4.getTile().ID, tileBefore, "rider stays on original tile");
 
-            local r2 = M.resolvePull(a4); // 15/50 == 30% < 50%
+            local r2 = M.resolvePull(a4); // 20/59 < 50%
             c.eq(r2, "dismount", "<50% Dur dismounts on pull");
             c.eq(M.isMounted(a4), false, "dismounted after <50% pull");
             c.eq(M.getState(a4).Destroyed, false, "pulled dismount is NOT destroyed");
-            c.eq(rec4.Dur, 15, "pulled dismount preserves remaining 15 Dur");
+            c.eq(rec4.Dur, 20, "pulled dismount preserves remaining 20 Dur");
             T.despawnUnit(a4);
         });
         _next();
@@ -646,7 +646,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.eq(unpacked.UID, rec.UID, "UID roundtrip exact");
             c.eq(unpacked.Mount, "knight_warhorse", "Mount ID roundtrip exact");
             c.eq(unpacked.Dur, 41, "damaged Dur=41 NOT healed on unpack");
-            c.eq(unpacked.DurMax, 81, "DurMax stays 81");
+            c.eq(unpacked.DurMax, 95, "DurMax stays 95");
             c.eq(unpacked.Rides, false, "Rides=false roundtrip exact");
             c.eq(unpacked.Armor, "knight_barding", "Armor ID roundtrip exact");
             c.eq(unpacked.ArmorVal, 73, "ArmorVal=73 NOT healed on unpack");

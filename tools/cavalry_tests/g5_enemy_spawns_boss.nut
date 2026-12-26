@@ -145,8 +145,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(act.OK, true, "Grandmaster activates on Unicorn");
                 local st = M.getState(gm);
                 c.ok(st != null && st.Mount.ID == "unicorn", "Grandmaster rides unicorn");
-                c.eq(st.Record.DurMax, 146, "Unicorn base 127 + Iron Hooves 15% = 146 DurMax");
-                c.eq(st.Record.Dur, 146, "Grandmaster starts at full 146 Dur");
+                local expUniDur = M.floor(M.Mounts.unicorn.Durability * 1.15).tointeger();
+                c.eq(st.Record.DurMax, expUniDur, "Unicorn base 150 + Iron Hooves 15% = " + expUniDur + " DurMax");
+                c.eq(st.Record.Dur, expUniDur, "Grandmaster starts at full " + expUniDur + " Dur");
                 c.eq(M.hasPerk(gm, "Hooves"), true, "Grandmaster granted Iron Hooves");
 
                 // Normal dismount on Dur==0: no daze (Hooves), AP cleared, NoCorpseDecal set (retreats to altar).
